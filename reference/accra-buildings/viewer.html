@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accra buildings - chunk viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1020; overflow: hidden; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; top: 10px; left: 10px; color: #e8edf3; background: rgba(8,12,20,.62); padding: 8px 10px; border-radius: 6px; white-space: pre; pointer-events: none; }
+  #panel { position: fixed; top: 10px; right: 10px; display: flex; gap: 6px; }
+  #panel select, #panel button { font: inherit; background: rgba(8,12,20,.75); color: #e8edf3; border: 1px solid #3a4558; border-radius: 5px; padding: 4px 6px; }
+  #attr { position: fixed; right: 10px; bottom: 8px; color: #e8edf3; background: rgba(8,12,20,.55); padding: 3px 7px; border-radius: 4px; font-size: 11px; }
+  #help { position: fixed; left: 10px; bottom: 8px; color: #cfd6df; font-size: 11px; background: rgba(8,12,20,.55); padding: 3px 7px; border-radius: 4px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="hud">loading manifest...</div>
+<div id="panel"><select id="jump"><option value="">Jump to landmark...</option></select><button id="night">Night</button></div>
+<div id="attr"></div>
+<div id="help">click to fly · mouse look · WASD move · E/Q up/down · Shift boost · wheel speed · N night</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const params = new URLSearchParams(location.search);
+const DATA = (params.get('data') || 'out').replace(/\/$/, '');
+const LOAD_RADIUS = Number(params.get('radius') || 1600);   // metres
+const MAX_INFLIGHT = 6;
+
+const manifest = await (await fetch(`${DATA}/manifest.json`)).json();
+const FLOOR = manifest.floor_height || 3.2, BAY = 3.0;
+document.getElementById('attr').textContent = manifest.attribution.join(' · ');
+
+// ---------------------------------------------------------------- renderer/scene
+const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 1, 30000);
+camera.rotation.order = 'YXZ';
+
+const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x8a6f52, 1.1);
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+sun.position.set(-0.55, 0.8, 0.35);
+scene.add(hemi, sun);
+
+const groundY = Math.min(0, ...manifest.chunks.map(c => c.min[1])) - 0.05;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000),
+  new THREE.MeshStandardMaterial({ color: 0x9b7f63, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = groundY;
+scene.add(ground);
+
+// ------------------------------------------------------------- shared materials
+const night = { value: 0 };
+const facade = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+facade.defines = { USE_UV: '' };            // exposes vUv (metres along wall, metres above ground)
+facade.onBeforeCompile = (shader) => {
+  shader.uniforms.uNight = night;
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>
+      uniform float uNight;
+      float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 cellF = vUv / vec2(${BAY.toFixed(2)}, ${FLOOR.toFixed(2)});
+      vec2 cell = fract(cellF), cellId = floor(cellF);
+      vec2 aa = fwidth(cellF) * 1.5;
+      float win = smoothstep(0.18 - aa.x, 0.18 + aa.x, cell.x) * (1.0 - smoothstep(0.82 - aa.x, 0.82 + aa.x, cell.x))
+                * smoothstep(0.30 - aa.y, 0.30 + aa.y, cell.y) * (1.0 - smoothstep(0.84 - aa.y, 0.84 + aa.y, cell.y))
+                * step(0.0, cellF.y);
+      float seed = hash12(cellId + vColor.rg * 97.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.06, 0.075), win * 0.9);`)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, 0.12, win);`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += uNight * win * step(0.58, seed) * mix(vec3(1.0, 0.72, 0.38), vec3(0.75, 0.85, 1.0), step(0.85, seed)) * 1.6;`);
+};
+const roof = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.15 });
+
+function setNight(on) {
+  night.value = on ? 1 : 0;
+  const sky = new THREE.Color(on ? 0x0b1020 : 0xa9c9e8);
+  scene.background = sky;
+  scene.fog = new THREE.FogExp2(sky, on ? 0.00022 : 0.00016);
+  hemi.intensity = on ? 0.12 : 1.1;
+  sun.intensity = on ? 0.05 : 2.6;
+  document.getElementById('night').textContent = on ? 'Day' : 'Night';
+}
+setNight(false);
+
+// --------------------------------------------------------------- chunk streaming
+const loader = new GLTFLoader();
+const state = new Map();   // file -> { status: 'loading' | 'ready', obj }
+let inflight = 0, triCount = 0;
+
+function distXZ(c, x, z) {
+  const dx = Math.max(c.min[0] - x, 0, x - c.max[0]);
+  const dz = Math.max(c.min[2] - z, 0, z - c.max[2]);
+  return Math.hypot(dx, dz);
+}
+
+function load(c) {
+  state.set(c.file, { status: 'loading' });
+  inflight++;
+  loader.load(`${DATA}/${c.file}`, (gltf) => {
+    inflight--;
+    const s = state.get(c.file);
+    if (!s) { dispose(gltf.scene); return; }        // unloaded while in flight
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = o.material.name === 'roof' ? roof : facade;
+      o.matrixAutoUpdate = false; o.updateMatrix();
+    });
+    gltf.scene.matrixAutoUpdate = false;
+    scene.add(gltf.scene);
+    state.set(c.file, { status: 'ready', obj: gltf.scene });
+    triCount += c.triangles;
+  }, undefined, (err) => { inflight--; console.warn(c.file, err); });
+}
+
+function dispose(obj) { obj.traverse((o) => o.isMesh && o.geometry.dispose()); }
+
+function unload(c) {
+  const s = state.get(c.file);
+  if (s?.status === 'ready') { scene.remove(s.obj); dispose(s.obj); triCount -= c.triangles; }
+  state.delete(c.file);
+}
+
+function stream() {
+  const { x, z } = camera.position;
+  const want = [];
+  for (const c of manifest.chunks) {
+    const d = distXZ(c, x, z);
+    if (d < LOAD_RADIUS && !state.has(c.file)) want.push([d, c]);
+    else if (d > LOAD_RADIUS * 1.3 && state.has(c.file)) unload(c);
+  }
+  want.sort((a, b) => a[0] - b[0]);
+  for (const [, c] of want) { if (inflight >= MAX_INFLIGHT) break; load(c); }
+}
+setInterval(stream, 200);
+
+// ---------------------------------------------------------------- fly controls
+const keys = new Set();
+let speed = 70, yaw = Math.PI * 0.25, pitch = -0.32;
+camera.position.set(0, 260, 0);
+addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.code === 'KeyN') setNight(!night.value);
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock());
+addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  yaw -= e.movementX * 0.0022;
+  pitch = Math.max(-1.5, Math.min(1.5, pitch - e.movementY * 0.0022));
+});
+addEventListener('wheel', (e) => { speed = Math.max(5, Math.min(2000, speed * (e.deltaY > 0 ? 0.85 : 1.18))); });
+document.getElementById('night').onclick = () => setNight(!night.value);
+
+// landmarks
+try {
+  const lms = await (await fetch(`${DATA}/landmarks.json`)).json();
+  const sel = document.getElementById('jump');
+  for (const l of lms.slice(0, 200)) {
+    const o = document.createElement('option');
+    o.value = JSON.stringify(l); o.textContent = `${l.name} (${Math.round(l.height)} m)`;
+    sel.appendChild(o);
+  }
+  sel.onchange = () => {
+    if (!sel.value) return;
+    const l = JSON.parse(sel.value);
+    camera.position.set(l.x - 120, l.ground + Math.max(60, l.height * 1.6), l.z + 160);
+    yaw = Math.atan2(-(l.x - camera.position.x), -(l.z - camera.position.z));
+    pitch = -0.38; sel.blur();
+  };
+} catch { /* landmarks optional */ }
+
+// ------------------------------------------------------------------- main loop
+const hud = document.getElementById('hud');
+const clock = new THREE.Clock();
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+let frames = 0, fpsT = 0, fps = 0;
+const { lat: lat0, lon: lon0 } = manifest.origin;
+const mLat = 110574, mLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  camera.rotation.set(pitch, yaw, 0);
+  camera.getWorldDirection(fwd);
+  right.crossVectors(fwd, up).normalize();
+  const v = speed * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 5 : 1) * dt;
+  if (keys.has('KeyW')) camera.position.addScaledVector(fwd, v);
+  if (keys.has('KeyS')) camera.position.addScaledVector(fwd, -v);
+  if (keys.has('KeyD')) camera.position.addScaledVector(right, v);
+  if (keys.has('KeyA')) camera.position.addScaledVector(right, -v);
+  if (keys.has('KeyE') || keys.has('Space')) camera.position.y += v;
+  if (keys.has('KeyQ')) camera.position.y -= v;
+  camera.position.y = Math.max(groundY + 1.7, camera.position.y);
+  renderer.render(scene, camera);
+
+  frames++; fpsT += dt;
+  if (fpsT > 0.5) {
+    fps = Math.round(frames / fpsT); frames = 0; fpsT = 0;
+    const p = camera.position;
+    const lat = lat0 - p.z / mLat, lon = lon0 + p.x / mLon;
+    const ready = [...state.values()].filter(s => s.status === 'ready').length;
+    hud.textContent =
+      `fps ${fps}   speed ${Math.round(speed)} m/s\n` +
+      `chunks ${ready}/${manifest.chunks.length} (+${inflight} loading)   tris ${(triCount / 1e6).toFixed(2)}M\n` +
+      `draw calls ${renderer.info.render.calls}\n` +
+      `pos ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)}   ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  }
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
