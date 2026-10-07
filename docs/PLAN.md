@@ -134,10 +134,11 @@ The current viewer, rebuilt from the original sources on the new architecture, p
    - perf overlay with fps, 1% low, draw calls, triangles, GPU memory estimate, chunks and worker queue, plus GPU pass timers;
    - Playwright screenshot harness with a GPU-enabled Chromium;
    - benchmark flight (camera on rails until the aircraft exists).
-7. **Deploy:** `npm run deploy` and a first deploy, so you can open it on your phone.
+7. **Deploy:** `npm run deploy` (Cloudflare Pages) is written but **deferred at your request (7 Oct): everything stays offline for now**.
 8. **Docs:** `PROGRESS.md`, `ATTRIBUTION.md`, `reference-notes.md` (started), `landmarks.md` (all 11 with OSM ids, status "extruded").
+9. **Orbital mouse navigation** (added at your request, 7 Oct; was planned for M1): orbit, pan, zoom-to-cursor, look, double-click fly-to and touch gestures, alongside the keyboard flying.
 
-**Accept when:** the M0 screenshots and old-viewer baselines are committed; the data report shows height sources; parity or better against the old viewer; benchmark within budget on High and Low; the deployed URL works on your phone.
+**Accept when:** the M0 screenshots and old-viewer baselines are committed; the data report shows height sources; parity or better against the old viewer; benchmark within budget on High and Low. (The phone check via a deployed URL waits until you want to deploy.)
 
 ### M1 Flight (L)
 
@@ -158,7 +159,7 @@ The current viewer, rebuilt from the original sources on the new architecture, p
    - take off from the real runway geometry (default runway 21, threshold at the north end, into the usual SW sea breeze);
    - air-start at any bookmark;
    - crash effect and respawn.
-4. **Cameras:** chase, cockpit (separate near pass), cinematic flyby, orbit/free debug (more orbit and zoom features) and **walk mode**.
+4. **Cameras:** chase, cockpit (separate near pass), cinematic flyby and **walk mode**. (The orbit/free debug camera already exists from M0.)
 5. **Controls:** keyboard and mouse, gamepad, touch. All three tested: Playwright touch emulation, a gamepad in the preview, and your phone.
 6. **Collision:** terrain, per-chunk building BVH, water.
 7. **HUD:** airspeed and vertical speed, altitude above sea level and above ground, heading tape, throttle, minimap, area name, landmark callouts. The menu takes over teleport, settings and a credits stub.

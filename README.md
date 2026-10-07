@@ -1,0 +1,27 @@
+# Accra Flight
+
+A browser flight game over a faithful 3D Accra, built from OpenStreetMap, Google Open Buildings and Copernicus data.
+Brief: [BRIEF.md](BRIEF.md). Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Milestones: [docs/PLAN.md](docs/PLAN.md).
+Progress: [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Run it
+
+```bash
+npm install
+npm run data     # rebuild public/data from the original sources (needs uv + GDAL; first run downloads ~1.7 GB)
+npm run dev      # http://127.0.0.1:5173
+```
+
+Controls: drag to look, W A S D to fly, E / Q up and down, Shift boost, wheel for speed, N night, P perf overlay,
+L labels. URL options: `?q=low|medium|high|ultra`, `?qset=key:value,...` (override any quality field), `?bm=<bookmark>&view=overview|low`,
+`?perf=1`, `#@lat,lon,agl,heading,pitch` (the reference viewer's hash).
+
+## Tools
+
+| Command | What it does |
+|---|---|
+| `npm run data` | Pipeline: fetch + lock sources, OSM, Open Buildings, heights, terrain, overview, packs, `docs/data-report.md` |
+| `npm run wasm` | Build the Rust kernels (`wasm/accra-gen`) into `src/wasm/pkg` (needs Rust + wasm-bindgen-cli + binaryen) |
+| `npm run shots -- M0 [--baseline]` | Screenshot harness: 14 bookmarks x (600 m overview, low pass) -> `docs/screens/M0/` |
+| `npm run bench -- M0` | Benchmark flight on High and Low + time to flyable at 25 Mbit/s -> `docs/perf/` |
+| `npm run deploy` | Build and publish to Cloudflare Pages (run `npx wrangler@4.148.0 login` once first) |

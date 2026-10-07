@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Accra Flight</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23c4561f' d='M16 2l3 10 11 5v3l-11-2-1 7 4 3v2l-6-1-6 1v-2l4-3-1-7-11 2v-3l11-5z'/%3E%3C/svg%3E">
+<meta name="description" content="A browser flight over a faithful 3D Accra, built from OpenStreetMap, Google Open Buildings and Copernicus data.">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="top">
+  <div id="hud" class="panel"><div class="where">Accra</div><div class="stats">starting…</div></div>
+  <div id="controls">
+    <select id="jump" aria-label="Fly to a place"><option value="">Fly to…</option></select>
+    <button id="nightBtn" type="button">Night</button>
+  </div>
+</div>
+<div id="touch">
+  <button data-k="KeyQ" aria-label="Down">⤓</button>
+  <button data-k="KeyW" aria-label="Forward">▲</button>
+  <button data-k="KeyE" aria-label="Up">⤒</button>
+  <button data-k="Boost" aria-label="Boost">»</button>
+  <button data-k="KeyS" aria-label="Back">▼</button>
+  <button data-k="Slow" aria-label="Slower">«</button>
+</div>
+<div id="bottom">
+  <div id="help" class="panel">drag orbit · right-drag or Shift-drag pan · wheel zoom · Alt-drag look · double-click fly to · W A S D fly · E / Q up and down · Shift boost · + / − speed · N night · P perf · L labels</div>
+  <div id="attr" class="panel"></div>
+</div>
+<div id="loading"><div class="big">Unpacking Accra</div><div class="bar"><div id="bar"></div></div><div class="msg" id="msg">starting…</div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

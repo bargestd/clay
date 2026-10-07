@@ -1,0 +1,271 @@
+{
+ "date": "2026-10-07",
+ "viewport": "1600x900",
+ "network": "25 Mbit/s, 40 ms RTT, cold cache",
+ "uncapped": true,
+ "load": {
+  "newApp": {
+   "flyableS": 2.414,
+   "appFlyableS": 2.411,
+   "mb": 5.01
+  },
+  "oldViewer": {
+   "flyableS": 3.399,
+   "mb": 9.09
+  }
+ },
+ "poses": [
+  {
+   "id": "black-star-square",
+   "view": "overview",
+   "newFps": 404,
+   "newBuildings": 85265,
+   "newDraws": 19,
+   "oldFps": 445,
+   "oldBuildings": 42465
+  },
+  {
+   "id": "black-star-square",
+   "view": "low",
+   "newFps": 729,
+   "newBuildings": 56954,
+   "newDraws": 10,
+   "oldFps": 397,
+   "oldBuildings": 18490
+  },
+  {
+   "id": "jamestown",
+   "view": "overview",
+   "newFps": 337,
+   "newBuildings": 70586,
+   "newDraws": 42,
+   "oldFps": 325,
+   "oldBuildings": 32913
+  },
+  {
+   "id": "jamestown",
+   "view": "low",
+   "newFps": 592,
+   "newBuildings": 49654,
+   "newDraws": 33,
+   "oldFps": 377,
+   "oldBuildings": 18426
+  },
+  {
+   "id": "makola",
+   "view": "overview",
+   "newFps": 453,
+   "newBuildings": 91379,
+   "newDraws": 51,
+   "oldFps": 286,
+   "oldBuildings": 49387
+  },
+  {
+   "id": "makola",
+   "view": "low",
+   "newFps": 597,
+   "newBuildings": 65248,
+   "newDraws": 32,
+   "oldFps": 371,
+   "oldBuildings": 25484
+  },
+  {
+   "id": "oxford-street",
+   "view": "overview",
+   "newFps": 498,
+   "newBuildings": 93415,
+   "newDraws": 45,
+   "oldFps": 317,
+   "oldBuildings": 48867
+  },
+  {
+   "id": "oxford-street",
+   "view": "low",
+   "newFps": 608,
+   "newBuildings": 50423,
+   "newDraws": 29,
+   "oldFps": 329,
+   "oldBuildings": 21817
+  },
+  {
+   "id": "kwame-nkrumah-interchange",
+   "view": "overview",
+   "newFps": 401,
+   "newBuildings": 133927,
+   "newDraws": 79,
+   "oldFps": 240,
+   "oldBuildings": 71629
+  },
+  {
+   "id": "kwame-nkrumah-interchange",
+   "view": "low",
+   "newFps": 508,
+   "newBuildings": 97559,
+   "newDraws": 52,
+   "oldFps": 302,
+   "oldBuildings": 37788
+  },
+  {
+   "id": "sports-stadium",
+   "view": "overview",
+   "newFps": 516,
+   "newBuildings": 98810,
+   "newDraws": 49,
+   "oldFps": 318,
+   "oldBuildings": 48012
+  },
+  {
+   "id": "sports-stadium",
+   "view": "low",
+   "newFps": 613,
+   "newBuildings": 48828,
+   "newDraws": 31,
+   "oldFps": 399,
+   "oldBuildings": 19133
+  },
+  {
+   "id": "airport-city",
+   "view": "overview",
+   "newFps": 447,
+   "newBuildings": 78534,
+   "newDraws": 69,
+   "oldFps": 333,
+   "oldBuildings": 40156
+  },
+  {
+   "id": "airport-city",
+   "view": "low",
+   "newFps": 607,
+   "newBuildings": 41506,
+   "newDraws": 49,
+   "oldFps": 351,
+   "oldBuildings": 14630
+  },
+  {
+   "id": "kotoka-runway",
+   "view": "overview",
+   "newFps": 453,
+   "newBuildings": 62204,
+   "newDraws": 87,
+   "oldFps": 288,
+   "oldBuildings": 29244
+  },
+  {
+   "id": "kotoka-runway",
+   "view": "low",
+   "newFps": 568,
+   "newBuildings": 33186,
+   "newDraws": 53,
+   "oldFps": 356,
+   "oldBuildings": 8396
+  },
+  {
+   "id": "achimota-forest",
+   "view": "overview",
+   "newFps": 452,
+   "newBuildings": 89854,
+   "newDraws": 66,
+   "oldFps": 254,
+   "oldBuildings": 51088
+  },
+  {
+   "id": "achimota-forest",
+   "view": "low",
+   "newFps": 506,
+   "newBuildings": 61785,
+   "newDraws": 52,
+   "oldFps": 272,
+   "oldBuildings": 23896
+  },
+  {
+   "id": "korle-lagoon",
+   "view": "overview",
+   "newFps": 561,
+   "newBuildings": 87810,
+   "newDraws": 34,
+   "oldFps": 339,
+   "oldBuildings": 49533
+  },
+  {
+   "id": "korle-lagoon",
+   "view": "low",
+   "newFps": 643,
+   "newBuildings": 68193,
+   "newDraws": 21,
+   "oldFps": 387,
+   "oldBuildings": 27709
+  },
+  {
+   "id": "labadi-beach",
+   "view": "overview",
+   "newFps": 736,
+   "newBuildings": 47135,
+   "newDraws": 11,
+   "oldFps": 550,
+   "oldBuildings": 30305
+  },
+  {
+   "id": "labadi-beach",
+   "view": "low",
+   "newFps": 797,
+   "newBuildings": 32714,
+   "newDraws": 6,
+   "oldFps": 481,
+   "oldBuildings": 18944
+  },
+  {
+   "id": "legon",
+   "view": "overview",
+   "newFps": 297,
+   "newBuildings": 50414,
+   "newDraws": 68,
+   "oldFps": 300,
+   "oldBuildings": 27983
+  },
+  {
+   "id": "legon",
+   "view": "low",
+   "newFps": 553,
+   "newBuildings": 36199,
+   "newDraws": 53,
+   "oldFps": 332,
+   "oldBuildings": 9138
+  },
+  {
+   "id": "tetteh-quarshie",
+   "view": "overview",
+   "newFps": 474,
+   "newBuildings": 48518,
+   "newDraws": 82,
+   "oldFps": 301,
+   "oldBuildings": 24270
+  },
+  {
+   "id": "tetteh-quarshie",
+   "view": "low",
+   "newFps": 570,
+   "newBuildings": 27117,
+   "newDraws": 50,
+   "oldFps": 349,
+   "oldBuildings": 9259
+  },
+  {
+   "id": "weija",
+   "view": "overview",
+   "newFps": 597,
+   "newBuildings": 34207,
+   "newDraws": 30,
+   "oldFps": 6637,
+   "oldBuildings": 8887
+  },
+  {
+   "id": "weija",
+   "view": "low",
+   "newFps": 608,
+   "newBuildings": 19867,
+   "newDraws": 23,
+   "oldFps": 6619,
+   "oldBuildings": 0
+  }
+ ]
+}

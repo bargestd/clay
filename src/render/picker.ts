@@ -1,0 +1,59 @@
+// Exact 3D point under a screen pixel: render depth for a 1x1 viewport (setViewOffset) and read it back.
+// Works for buildings, terrain and sea alike, without CPU raycasts against 100k-triangle chunk meshes.
+// Depth is packed into RGBA8 (three's packDepthToRGBA) so it runs on every WebGL2 device.
+import * as THREE from 'three';
+
+const UD = 255 / 256;
+
+export class Picker {
+  private readonly rt = new THREE.WebGLRenderTarget(1, 1);
+  private readonly mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  private readonly cam = new THREE.PerspectiveCamera();
+  private readonly buf = new Uint8Array(4);
+  private readonly clear = new THREE.Color();
+
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene,
+    private readonly hide: THREE.Object3D[]) {
+    this.mat.side = THREE.DoubleSide;
+  }
+
+  /** World point under client pixel (x, y), or null when the pixel shows sky. */
+  pick(camera: THREE.PerspectiveCamera, x: number, y: number): THREE.Vector3 | null {
+    const w = innerWidth, h = innerHeight;
+    this.cam.copy(camera);
+    this.cam.setViewOffset(w, h, Math.floor(x), Math.floor(y), 1, 1);
+    this.cam.updateProjectionMatrix();
+    const vis = this.hide.map((o) => o.visible);
+    this.hide.forEach((o) => (o.visible = false));
+    const override = this.scene.overrideMaterial, fog = this.scene.fog, bg = this.scene.background;
+    const alpha = this.renderer.getClearAlpha();
+    this.renderer.getClearColor(this.clear);
+    const target = this.renderer.getRenderTarget();
+    this.scene.overrideMaterial = this.mat;
+    this.scene.fog = null;
+    this.scene.background = null;
+    this.renderer.setRenderTarget(this.rt);
+    this.renderer.setClearColor(0xffffff, 1);          // packed depth 1.0 = nothing hit
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.cam);
+    this.renderer.readRenderTargetPixels(this.rt, 0, 0, 1, 1, this.buf);
+    this.renderer.setRenderTarget(target);
+    this.renderer.setClearColor(this.clear, alpha);
+    this.scene.overrideMaterial = override;
+    this.scene.fog = fog;
+    this.scene.background = bg;
+    this.hide.forEach((o, i) => (o.visible = vis[i]));
+    const [r, g, b, a] = this.buf;
+    if (r === 255 && g === 255 && b === 255 && a === 255) return null;
+    // three's unpackRGBAToDepth: dot(v, vec4(UD, UD / 256, UD / 65536, 1 / 16777216)) with v = bytes / 255
+    const d = (r / 255) * UD + (g / 255) * (UD / 256) + (b / 255) * (UD / 65536) + (a / 255) / 16777216;
+    if (d >= 0.99999) return null;
+    const ndc = new THREE.Vector3(((x + 0.5) / w) * 2 - 1, -(((y + 0.5) / h) * 2 - 1), d * 2 - 1);
+    return ndc.unproject(camera);
+  }
+
+  dispose(): void {
+    this.rt.dispose();
+    this.mat.dispose();
+  }
+}

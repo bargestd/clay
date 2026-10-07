@@ -1,0 +1,147 @@
+// Keyboard flying (WASD/arrows, E/Q or Space/C up/down, Shift boost, +/- speed), on-screen touch buttons, bookmark views
+// and the fly-to tween. Mouse and touch navigation (orbit, pan, zoom, look) lives in MouseNav. M1 adds the aircraft
+// cameras (chase, cockpit, flyby) and walk mode.
+import * as THREE from 'three';
+import type { TerrainSampler } from '../gen/terrainSampler';
+import type { Bounds } from '../geo/frame';
+
+export interface View { x: number; y: number; z: number; yaw: number; pitch: number }
+
+export class FreeCamera {
+  yaw = 0;
+  pitch = -0.2;
+  /** user multiplier on the altitude-scaled fly speed (+/- keys) */
+  speedScale = 1;
+  boost = false;
+  slow = false;
+  enabled = true;
+  readonly velocity = new THREE.Vector3();
+  private readonly keys = new Set<string>();
+  private drag: { id: number; x: number; y: number } | null = null;
+  private flight: { from: THREE.Vector3; to: THREE.Vector3; yaw0: number; yaw1: number; pitch0: number; pitch1: number; t: number; dur: number } | null = null;
+  private readonly fwd = new THREE.Vector3();
+  private readonly right = new THREE.Vector3();
+  private readonly prev = new THREE.Vector3();
+  onKey: (code: string) => void = () => {};
+
+  constructor(readonly camera: THREE.PerspectiveCamera, private readonly terrain: TerrainSampler, private readonly limits: Bounds) {
+    camera.rotation.order = 'YXZ';
+    addEventListener('keydown', (e) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
+      this.keys.add(e.code);
+      if (e.code === 'Equal' || e.code === 'NumpadAdd') this.speedScale = Math.min(8, this.speedScale * 1.25);
+      if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.speedScale = Math.max(0.125, this.speedScale / 1.25);
+      this.onKey(e.code);
+      if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => this.keys.clear());
+  }
+
+  /** Bind the on-screen touch buttons (data-k = key code, or Boost / Slow toggles). */
+  bindTouch(root: HTMLElement): void {
+    root.querySelectorAll<HTMLButtonElement>('button').forEach((btn) => {
+      const k = btn.dataset.k ?? '';
+      if (k === 'Boost' || k === 'Slow') {
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          if (k === 'Boost') { this.boost = !this.boost; this.slow = false; } else { this.slow = !this.slow; this.boost = false; }
+          root.querySelector('[data-k=Boost]')?.classList.toggle('on', this.boost);
+          root.querySelector('[data-k=Slow]')?.classList.toggle('on', this.slow);
+        });
+        return;
+      }
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.keys.add(k); btn.setPointerCapture(e.pointerId); this.flight = null; });
+      const up = () => this.keys.delete(k);
+      btn.addEventListener('pointerup', up); btn.addEventListener('pointercancel', up); btn.addEventListener('lostpointercapture', up);
+    });
+  }
+
+  /** Camera that looks at local (x, y) along `heading` (deg, clockwise from north) from `back` metres, `agl` up. */
+  viewOf(x: number, y: number, heading: number, agl: number, back: number): View {
+    const h = (heading * Math.PI) / 180;
+    const dx = Math.sin(h), dy = Math.cos(h);            // look direction in local x/y
+    const cx = x - dx * back, cy = y - dy * back;
+    const g = Math.max(this.terrain.heightAt(x, y), 0);
+    const cz = Math.max(this.terrain.heightAt(cx, cy), g) + agl;
+    const pitch = Math.atan2(g + Math.min(agl * 0.05, 20) - cz, back);
+    return { x: cx, y: cz, z: -cy, yaw: -h, pitch };
+  }
+
+  set(v: View): void {
+    this.flight = null;
+    this.camera.position.set(v.x, v.y, v.z);
+    this.yaw = v.yaw; this.pitch = v.pitch;
+    this.apply();
+  }
+
+  flyTo(v: View): void {
+    const to = new THREE.Vector3(v.x, v.y, v.z);
+    let dyaw = v.yaw - this.yaw;
+    dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+    this.flight = { from: this.camera.position.clone(), to, yaw0: this.yaw, yaw1: this.yaw + dyaw, pitch0: this.pitch, pitch1: v.pitch,
+      t: 0, dur: Math.min(6, 1.5 + this.camera.position.distanceTo(to) / 2500) };
+  }
+
+  get flying(): boolean { return this.flight !== null; }
+
+  cancelFlight(): void { this.flight = null; }
+
+  /** Fly speed (m/s): scales with height above ground like a map, times the +/- scale and Shift/slow. */
+  get flySpeed(): number {
+    const p = this.camera.position;
+    const agl = p.y - this.terrain.heightAt(p.x, -p.z);
+    return Math.min(Math.max(agl * 0.7, 12), 1400) * this.speedScale * this.speedMult;
+  }
+
+  update(dt: number): void {
+    this.prev.copy(this.camera.position);
+    const p = this.camera.position;
+    if (this.flight) {
+      const f = this.flight;
+      f.t += dt / f.dur;
+      const k = ease(Math.min(f.t, 1));
+      p.lerpVectors(f.from, f.to, k);
+      p.y += Math.sin(Math.PI * k) * Math.min(1200, f.from.distanceTo(f.to) * 0.15);
+      this.yaw = f.yaw0 + (f.yaw1 - f.yaw0) * k;
+      this.pitch = f.pitch0 + (f.pitch1 - f.pitch0) * k;
+      if (f.t >= 1) this.flight = null;
+    } else if (this.enabled) {
+      this.apply();
+      this.camera.getWorldDirection(this.fwd);
+      this.right.crossVectors(this.fwd, THREE.Object3D.DEFAULT_UP).normalize();
+      const s = this.flySpeed * dt;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) p.addScaledVector(this.fwd, s);
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) p.addScaledVector(this.fwd, -s);
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) p.addScaledVector(this.right, s);
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) p.addScaledVector(this.right, -s);
+      if (this.keys.has('KeyE') || this.keys.has('Space')) p.y += s;
+      if (this.keys.has('KeyQ') || this.keys.has('KeyC')) p.y -= s;
+    }
+    const L = this.limits;
+    p.x = Math.max(L[0], Math.min(L[2], p.x));
+    p.z = Math.max(-L[3], Math.min(-L[1], p.z));
+    p.y = Math.max(this.terrain.heightAt(p.x, -p.z) + 2.5, Math.min(9000, p.y));
+    this.apply();
+    if (dt > 0) this.velocity.subVectors(p, this.prev).divideScalar(dt);
+  }
+
+  get speedMult(): number {
+    const shift = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.boost;
+    return (shift ? 5 : 1) * (this.slow ? 0.25 : 1);
+  }
+
+  applyRotation(): void {
+    this.apply();
+  }
+
+  private apply(): void {
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.camera.updateMatrixWorld();
+  }
+}
+
+function ease(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}

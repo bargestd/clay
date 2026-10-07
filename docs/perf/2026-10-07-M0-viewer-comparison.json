@@ -1,0 +1,422 @@
+[
+ {
+  "id": "black-star-square",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.544,
+   "buildings": 85265,
+   "calls": 19,
+   "trisM": 0.58,
+   "fps": 45
+  },
+  "oldViewer": {
+   "loadS": 1.003,
+   "fps": 59
+  }
+ },
+ {
+  "id": "black-star-square",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.877,
+   "buildings": 56954,
+   "calls": 10,
+   "trisM": 0.54,
+   "fps": 50
+  },
+  "oldViewer": {
+   "loadS": 0.602,
+   "fps": 60
+  }
+ },
+ {
+  "id": "jamestown",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.155,
+   "buildings": 70586,
+   "calls": 42,
+   "trisM": 0.88,
+   "fps": 51
+  },
+  "oldViewer": {
+   "loadS": 0.623,
+   "fps": 60
+  }
+ },
+ {
+  "id": "jamestown",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.858,
+   "buildings": 49654,
+   "calls": 33,
+   "trisM": 0.7,
+   "fps": 53
+  },
+  "oldViewer": {
+   "loadS": 0.675,
+   "fps": 60
+  }
+ },
+ {
+  "id": "makola",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.117,
+   "buildings": 91379,
+   "calls": 51,
+   "trisM": 1.04,
+   "fps": 54
+  },
+  "oldViewer": {
+   "loadS": 0.629,
+   "fps": 60
+  }
+ },
+ {
+  "id": "makola",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.869,
+   "buildings": 65248,
+   "calls": 32,
+   "trisM": 0.78,
+   "fps": 55
+  },
+  "oldViewer": {
+   "loadS": 0.656,
+   "fps": 60
+  }
+ },
+ {
+  "id": "oxford-street",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.173,
+   "buildings": 93415,
+   "calls": 45,
+   "trisM": 0.74,
+   "fps": 55
+  },
+  "oldViewer": {
+   "loadS": 0.616,
+   "fps": 60
+  }
+ },
+ {
+  "id": "oxford-street",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.863,
+   "buildings": 50423,
+   "calls": 29,
+   "trisM": 0.67,
+   "fps": 56
+  },
+  "oldViewer": {
+   "loadS": 0.776,
+   "fps": 60
+  }
+ },
+ {
+  "id": "kwame-nkrumah-interchange",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.312,
+   "buildings": 133927,
+   "calls": 79,
+   "trisM": 1.29,
+   "fps": 56
+  },
+  "oldViewer": {
+   "loadS": 0.668,
+   "fps": 60
+  }
+ },
+ {
+  "id": "kwame-nkrumah-interchange",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.87,
+   "buildings": 97559,
+   "calls": 52,
+   "trisM": 1.11,
+   "fps": 57
+  },
+  "oldViewer": {
+   "loadS": 0.745,
+   "fps": 60
+  }
+ },
+ {
+  "id": "sports-stadium",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.067,
+   "buildings": 98810,
+   "calls": 49,
+   "trisM": 0.99,
+   "fps": 57
+  },
+  "oldViewer": {
+   "loadS": 0.736,
+   "fps": 60
+  }
+ },
+ {
+  "id": "sports-stadium",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.864,
+   "buildings": 48828,
+   "calls": 31,
+   "trisM": 0.71,
+   "fps": 59
+  },
+  "oldViewer": {
+   "loadS": 0.635,
+   "fps": 60
+  }
+ },
+ {
+  "id": "airport-city",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.327,
+   "buildings": 78534,
+   "calls": 69,
+   "trisM": 0.67,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.838,
+   "fps": 60
+  }
+ },
+ {
+  "id": "airport-city",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.87,
+   "buildings": 41506,
+   "calls": 49,
+   "trisM": 0.62,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.663,
+   "fps": 60
+  }
+ },
+ {
+  "id": "kotoka-runway",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.094,
+   "buildings": 62204,
+   "calls": 87,
+   "trisM": 0.96,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.852,
+   "fps": 60
+  }
+ },
+ {
+  "id": "kotoka-runway",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.864,
+   "buildings": 33186,
+   "calls": 53,
+   "trisM": 0.7,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.629,
+   "fps": 60
+  }
+ },
+ {
+  "id": "achimota-forest",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.34,
+   "buildings": 89854,
+   "calls": 66,
+   "trisM": 1.02,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.653,
+   "fps": 60
+  }
+ },
+ {
+  "id": "achimota-forest",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.872,
+   "buildings": 61785,
+   "calls": 52,
+   "trisM": 0.91,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.681,
+   "fps": 60
+  }
+ },
+ {
+  "id": "korle-lagoon",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.287,
+   "buildings": 87810,
+   "calls": 34,
+   "trisM": 0.88,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.578,
+   "fps": 60
+  }
+ },
+ {
+  "id": "korle-lagoon",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.859,
+   "buildings": 68193,
+   "calls": 21,
+   "trisM": 0.68,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.734,
+   "fps": 60
+  }
+ },
+ {
+  "id": "labadi-beach",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.23,
+   "buildings": 47135,
+   "calls": 11,
+   "trisM": 0.53,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.647,
+   "fps": 60
+  }
+ },
+ {
+  "id": "labadi-beach",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.869,
+   "buildings": 32714,
+   "calls": 6,
+   "trisM": 0.52,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.653,
+   "fps": 60
+  }
+ },
+ {
+  "id": "legon",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.442,
+   "buildings": 50414,
+   "calls": 68,
+   "trisM": 0.8,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.712,
+   "fps": 60
+  }
+ },
+ {
+  "id": "legon",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.856,
+   "buildings": 36199,
+   "calls": 53,
+   "trisM": 0.74,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.609,
+   "fps": 60
+  }
+ },
+ {
+  "id": "tetteh-quarshie",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.251,
+   "buildings": 48518,
+   "calls": 82,
+   "trisM": 0.79,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.636,
+   "fps": 60
+  }
+ },
+ {
+  "id": "tetteh-quarshie",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.864,
+   "buildings": 27117,
+   "calls": 50,
+   "trisM": 0.71,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.661,
+   "fps": 60
+  }
+ },
+ {
+  "id": "weija",
+  "view": "overview",
+  "newApp": {
+   "idleS": 1.287,
+   "buildings": 34207,
+   "calls": 30,
+   "trisM": 0.56,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.753,
+   "fps": 60
+  }
+ },
+ {
+  "id": "weija",
+  "view": "low",
+  "newApp": {
+   "idleS": 0.866,
+   "buildings": 19867,
+   "calls": 23,
+   "trisM": 0.55,
+   "fps": 60
+  },
+  "oldViewer": {
+   "loadS": 0.755,
+   "fps": 60
+  }
+ }
+]

@@ -349,7 +349,7 @@ Targets: LOD1 under 40 µs per building in wasm; LOD0 under 0.8 ms per building.
   - chase: critically damped spring with speed-dependent distance and FOV;
   - cockpit: rendered in its own near-plane pass;
   - cinematic flyby;
-  - orbit/free debug camera: zoom-to-cursor, pan, orbit, terrain clamp, bookmark jump;
+  - orbit/free camera (M0): orbit around the GPU-picked point under the cursor, grab-pan, zoom-to-cursor, look, double-click fly-to, touch pinch/twist/tilt, plus keyboard flying with altitude-scaled speed;
   - **walk mode:** on foot, 1.6 m eye height, building collision.
 - **Input:** an action map (pitch, roll, yaw, throttle, flaps, brakes, camera, look, menu) fed by three providers:
   - keyboard and mouse;

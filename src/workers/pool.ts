@@ -1,0 +1,72 @@
+// Generation worker pool: priority queue per worker, pack affinity (a pack is decompressed once, by one worker),
+// a cap on in-flight jobs so priorities stay fresh, and cancellation of jobs the camera no longer needs.
+import type { GenChunk, GenInit, GenResponse } from './protocol';
+
+export interface Job { id: number; ci: number; cj: number; file: string; affinity: number; priority: number }
+
+interface Slot { worker: Worker; queue: Job[]; inFlight: Map<number, Job> }
+
+export class GenPool {
+  private slots: Slot[] = [];
+  private nextId = 1;
+  onResult: (r: GenResponse, job: Job) => void = () => {};
+  readonly maxInFlight = 2;
+
+  constructor(readonly size: number) {
+    for (let i = 0; i < size; i++) {
+      const worker = new Worker(new URL('./gen.worker.ts', import.meta.url), { type: 'module', name: `gen-${i}` });
+      const slot: Slot = { worker, queue: [], inFlight: new Map() };
+      worker.onmessage = (e: MessageEvent) => {
+        const r = e.data as GenResponse;
+        const job = slot.inFlight.get(r.id);
+        slot.inFlight.delete(r.id);
+        if (job) this.onResult(r, job);
+        this.pump(slot);
+      };
+      worker.onerror = (e) => console.error('gen worker error', e.message);
+      this.slots.push(slot);
+    }
+  }
+
+  init(msg: Omit<GenInit, 'workerIndex'>): void {
+    this.slots.forEach((s, i) => s.worker.postMessage({ ...msg, workerIndex: i } satisfies GenInit));
+  }
+
+  submit(job: Omit<Job, 'id'>): Job {
+    const j: Job = { ...job, id: this.nextId++ };
+    const slot = this.slots[j.affinity % this.slots.length];
+    slot.queue.push(j);
+    this.pump(slot);
+    return j;
+  }
+
+  /** Drop a queued job or tell the worker to discard an in-flight one. */
+  cancel(job: Job): void {
+    const slot = this.slots[job.affinity % this.slots.length];
+    const qi = slot.queue.indexOf(job);
+    if (qi >= 0) slot.queue.splice(qi, 1);
+    else if (slot.inFlight.has(job.id)) slot.worker.postMessage({ type: 'cancel', id: job.id });
+  }
+
+  /** Re-sort queues after priorities changed (called by the streaming manager). */
+  reprioritize(): void {
+    for (const s of this.slots) {
+      s.queue.sort((a, b) => a.priority - b.priority);
+      this.pump(s);
+    }
+  }
+
+  get queued(): number { return this.slots.reduce((n, s) => n + s.queue.length, 0); }
+  get inFlight(): number { return this.slots.reduce((n, s) => n + s.inFlight.size, 0); }
+
+  private pump(slot: Slot): void {
+    while (slot.inFlight.size < this.maxInFlight && slot.queue.length) {
+      let best = 0;
+      for (let k = 1; k < slot.queue.length; k++) if (slot.queue[k].priority < slot.queue[best].priority) best = k;
+      const job = slot.queue.splice(best, 1)[0];
+      slot.inFlight.set(job.id, job);
+      const msg: GenChunk = { type: 'chunk', id: job.id, ci: job.ci, cj: job.cj, file: job.file };
+      slot.worker.postMessage(msg);
+    }
+  }
+}

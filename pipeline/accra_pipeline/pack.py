@@ -232,7 +232,9 @@ def run() -> None:
     sec |= {"ar_cat": np.array([a["cat"] for a in areas], np.uint8),
             "ar_rings": np.array([len(a["rings"]) for a in areas], "<u2"),
             **line_sections("ar", [r for a in areas for r in a["rings"]], unit=0.1)}
-    ov_bytes = write(OUT / "overview.bin", container({"kind": "overview", "version": DATA_VERSION, "unit": 0.1}, sec))
+    ov_bytes = write(OUT / "overview.bin", container({"kind": "overview", "version": DATA_VERSION,
+                                                     "units": {"rd": 0.1, "ww": 0.1, "rl": 0.1, "ae": 0.1, "br": 0.1,
+                                                               "cl": 0.5, "ar": 0.1}}, sec))
 
     # terrain + land cover
     def enc_h(a):

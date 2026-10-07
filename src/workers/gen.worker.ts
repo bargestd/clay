@@ -1,0 +1,70 @@
+// Building generation worker: fetch + decompress + decode packs (LRU per worker), build chunk meshes.
+import { fetchContainer } from '../data/container';
+import { decodePack, type DecodedPack } from '../data/pack';
+import { buildChunkMesh } from '../gen/buildings';
+import { TerrainSampler } from '../gen/terrainSampler';
+import type { Bounds } from '../geo/frame';
+import type { GenChunk, GenRequest, GenResponse, WorkerScope } from './protocol';
+
+const scope = self as unknown as WorkerScope;
+let terrain: TerrainSampler | null = null;
+let dataRoot = '';
+let detail: Bounds = [0, 0, 0, 0];
+let chunkSize = 500;
+const cancelled = new Set<number>();
+const active = new Set<number>();
+const packs = new Map<string, Promise<DecodedPack>>();
+const MAX_PACKS = 8;
+
+function getPack(file: string): { pack: Promise<DecodedPack>; cached: boolean } {
+  const hit = packs.get(file);
+  if (hit) {
+    packs.delete(file);
+    packs.set(file, hit);                      // LRU touch
+    return { pack: hit, cached: true };
+  }
+  const p = fetchContainer(dataRoot + file).then(({ container, bytes }) => decodePack(container, bytes));
+  p.catch(() => packs.delete(file));
+  packs.set(file, p);
+  while (packs.size > MAX_PACKS) packs.delete(packs.keys().next().value as string);
+  return { pack: p, cached: false };
+}
+
+async function handleChunk(m: GenChunk): Promise<void> {
+  const t0 = performance.now();
+  active.add(m.id);
+  const { pack: pp, cached } = getPack(m.file);
+  const pack = await pp;
+  const fetchMs = cached ? 0 : performance.now() - t0;
+  if (cancelled.delete(m.id)) {
+    active.delete(m.id);
+    scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
+    return;
+  }
+  const slice = pack.chunks.find((c) => c.ci === m.ci && c.cj === m.cj);
+  const centre: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
+  const mesh = slice && terrain ? buildChunkMesh(pack, slice, centre, terrain) : null;
+  const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, mesh, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
+  const transfer = mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer] : [];
+  active.delete(m.id);
+  scope.postMessage(msg, transfer as Transferable[]);
+}
+
+scope.onmessage = (e: MessageEvent) => {
+  const m = e.data as GenRequest;
+  if (m.type === 'init') {
+    terrain = new TerrainSampler(m.terrain);
+    dataRoot = m.dataRoot;
+    detail = m.detail;
+    chunkSize = m.chunk;
+  } else if (m.type === 'cancel') {
+    if (active.has(m.id)) cancelled.add(m.id);
+  } else if (m.type === 'chunk') {
+    handleChunk(m).catch((err: unknown) => {
+      cancelled.delete(m.id);
+      active.delete(m.id);
+      const msg: GenResponse = { type: 'error', id: m.id, message: err instanceof Error ? err.message : String(err) };
+      scope.postMessage(msg);
+    });
+  }
+};
