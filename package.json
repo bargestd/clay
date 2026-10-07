@@ -10,6 +10,7 @@
     "preview": "vite preview --port 4173 --host 127.0.0.1 --strictPort",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "data": "cd pipeline && uv run python -m accra_pipeline.run",
+    "textures": "cd pipeline && uv run --with pillow python -m accra_pipeline.textures",
     "wasm": "node tools/build-wasm.mjs",
     "shots": "node tools/shots.mjs",
     "bench": "node tools/bench.mjs",

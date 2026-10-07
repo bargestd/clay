@@ -1,0 +1,420 @@
+// Street furniture (M4): low-poly procedural models, one InstancedMesh per model, rebuilt when the set of LOD0 road
+// chunks changes. Placements come from the pipeline (roads.py furniture: OSM where mapped, rules elsewhere, M4
+// reference pass). Model space: Y up, front = -Z (the pipeline heading), so rotation.y = -heading.
+// Vertex attributes: colour, aTint (1 = takes the instance colour: container paint, ad panels, umbrellas) and
+// aGlow (1 = lamp, emissive at night).
+import * as THREE from 'three';
+import { hash32 } from '../core/hash';
+import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
+
+/** roads.py F */
+export const PROP = {
+  streetlight: 0, streetlightDouble: 1, streetlightSolar: 2, utilityPole: 3, utilityPoleLamp: 4, trafficLight: 5,
+  stopSign: 6, giveWaySign: 7, speedSign: 8, nameSign: 9, busStopPole: 10, busShelter: 11, billboardLarge: 12,
+  billboardMedium: 13, kioskContainer: 14, kioskSmall: 15, umbrellaStall: 16, speedBump: 17, palm: 18, bollard: 19,
+} as const;
+
+const C = {
+  galv: 0x9c9e9b, galvDark: 0x6e7174, concrete: 0xaaa69e, timber: 0x6b5643, black: 0x16171a, darkGrey: 0x3b3d40,
+  lampLens: 0xfff2d2, red: 0xb5141c, white: 0xe9e7e0, green: 0x1d6b3c, blue: 0x1f4f9a, solar: 0x1b2740, wood: 0x8a6a48,
+  trunk: 0x7d6c5a, frond: 0x4f6d2c, frondDark: 0x3d5622, bump: 0x9a8f6a, bumpPaint: 0xc9a227, insulator: 0xd8d4c8,
+  amber: 0xf2a614, sigGreen: 0x27c26a, sigRed: 0xe0281e, glass: 0x2a3138, rust: 0x8c5a3c,
+};
+
+// --------------------------------------------------------------------------------------------- modelling kit
+class Model {
+  pos: number[] = []; nrm: number[] = []; col: number[] = []; tint: number[] = []; glow: number[] = [];
+  private c = new THREE.Color();
+
+  tri(a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, hex: number, tint = 0, glow = 0): void {
+    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a)).normalize();
+    this.c.setHex(hex);
+    for (const p of [a, b, d]) {
+      this.pos.push(p.x, p.y, p.z); this.nrm.push(n.x, n.y, n.z);
+      this.col.push(this.c.r, this.c.g, this.c.b); this.tint.push(tint); this.glow.push(glow);
+    }
+  }
+  quad(a: THREE.Vector3, b: THREE.Vector3, d: THREE.Vector3, e: THREE.Vector3, hex: number, tint = 0, glow = 0): void {
+    this.tri(a, b, d, hex, tint, glow); this.tri(a, d, e, hex, tint, glow);
+  }
+  /** box centred at (x, y, z) (y = centre height), optional rotation about X then Y; `faces` overrides per-face colour */
+  box(x: number, y: number, z: number, sx: number, sy: number, sz: number, hex: number,
+    o: { tint?: number; glow?: number; rx?: number; ry?: number; bottom?: boolean; faces?: Partial<Record<'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz', [number, number, number]>> } = {}): void {
+    const m = new THREE.Matrix4().makeRotationY(o.ry ?? 0).multiply(new THREE.Matrix4().makeRotationX(o.rx ?? 0));
+    const v = (a: number, b: number, d: number) => new THREE.Vector3(a * sx / 2, b * sy / 2, d * sz / 2).applyMatrix4(m).add(new THREE.Vector3(x, y, z));
+    const P = [v(-1, -1, -1), v(1, -1, -1), v(1, 1, -1), v(-1, 1, -1), v(-1, -1, 1), v(1, -1, 1), v(1, 1, 1), v(-1, 1, 1)];
+    const face = (k: 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz', a: number, b: number, d: number, e: number) => {
+      const f = o.faces?.[k];
+      this.quad(P[a], P[b], P[d], P[e], f ? f[0] : hex, f ? f[1] : o.tint ?? 0, f ? f[2] : o.glow ?? 0);
+    };
+    face('nz', 1, 0, 3, 2); face('pz', 4, 5, 6, 7); face('nx', 0, 4, 7, 3); face('px', 5, 1, 2, 6); face('py', 3, 7, 6, 2);
+    if (o.bottom !== false) face('ny', 0, 1, 5, 4);
+  }
+  /** tube between two points (n-gon), optional radius taper; caps on request */
+  tube(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, sides: number, hex: number, capTop = false): void {
+    const axis = new THREE.Vector3().subVectors(b, a).normalize();
+    const u = Math.abs(axis.y) < 0.95 ? new THREE.Vector3(0, 1, 0).cross(axis).normalize() : new THREE.Vector3(1, 0, 0).cross(axis).normalize();
+    const w = new THREE.Vector3().crossVectors(axis, u);
+    const ring = (p: THREE.Vector3, r: number) => Array.from({ length: sides }, (_, k) => {
+      const t = (k / sides) * Math.PI * 2;
+      return p.clone().addScaledVector(u, Math.cos(t) * r).addScaledVector(w, Math.sin(t) * r);
+    });
+    const A = ring(a, r0), B = ring(b, r1);
+    for (let k = 0; k < sides; k++) { const k2 = (k + 1) % sides; this.quad(A[k], A[k2], B[k2], B[k], hex); }
+    if (capTop) for (let k = 1; k + 1 < sides; k++) this.tri(B[0], B[k], B[k + 1], hex);
+  }
+  /** flat regular polygon facing -Z (front), centred at (x, y, z) */
+  plate(x: number, y: number, z: number, r: number, sides: number, rot: number, hex: number, back = C.galvDark): void {
+    const P = Array.from({ length: sides }, (_, k) => {
+      const t = rot + (k / sides) * Math.PI * 2;
+      return new THREE.Vector3(x + Math.cos(t) * r, y + Math.sin(t) * r, z);
+    });
+    const c = new THREE.Vector3(x, y, z);
+    for (let k = 0; k < sides; k++) {
+      const k2 = (k + 1) % sides;
+      this.tri(c, P[k2], P[k], hex);       // front (-Z)
+      this.tri(c, P[k], P[k2], back);      // back (+Z)
+    }
+  }
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aTint', new THREE.Float32BufferAttribute(this.tint, 1));
+    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+function lampHead(m: Model, x: number, y: number, z: number, len = 0.62): void {
+  m.box(x, y, z, 0.3, 0.12, len, C.galvDark, { faces: { ny: [C.lampLens, 0, 1] } });
+}
+
+function streetlight(kind: 'single' | 'double' | 'solar'): Model {
+  const m = new Model();
+  const h = kind === 'solar' ? 7 : kind === 'double' ? 10 : 9;
+  m.box(0, 0.2, 0, 0.34, 0.4, 0.34, C.concrete);
+  m.tube(V(0, 0.4, 0), V(0, h, 0), 0.095, 0.06, 6, C.galv, true);
+  const reach = kind === 'solar' ? 1.2 : 1.8;
+  for (const dir of kind === 'double' ? [-1, 1] : [-1]) {
+    m.tube(V(0, h - 0.25, 0), V(0, h + 0.1, dir * reach), 0.04, 0.035, 5, C.galv);
+    lampHead(m, 0, h + 0.05, dir * (reach + 0.2));
+  }
+  if (kind === 'solar') {
+    m.box(0, h + 0.55, 0, 1.25, 0.05, 0.85, C.solar, { rx: 0.3 });
+    m.box(0, 3.1, 0.1, 0.32, 0.45, 0.2, C.galvDark);
+  }
+  return m;
+}
+
+function utilityPole(timber: boolean, lamp: boolean): Model {
+  const m = new Model();
+  const col = timber ? C.timber : C.concrete;
+  m.tube(V(0, 0, 0), V(0, 9.2, 0), timber ? 0.13 : 0.15, timber ? 0.11 : 0.09, 6, col, true);
+  m.box(0, 8.55, 0, 1.6, 0.1, 0.1, timber ? C.timber : C.galvDark);         // cross-arm, across the street direction
+  for (const x of [-0.62, 0, 0.62]) m.box(x, 8.68, 0, 0.07, 0.16, 0.07, C.insulator);
+  m.box(0, 7.4, 0.18, 0.1, 0.1, 0.25, C.galvDark);                           // low-voltage bracket
+  m.box(0.0, 6.1, 0.2, 0.42, 0.55, 0.32, C.galvDark);                        // transformer / meter box on some
+  if (lamp) {
+    m.tube(V(0, 6.6, 0), V(0, 6.85, -1.0), 0.03, 0.03, 4, C.galv);
+    lampHead(m, 0, 6.8, -1.15, 0.4);
+  }
+  return m;
+}
+
+function trafficLight(mast: boolean): Model {
+  const m = new Model();
+  const head = (x: number, y: number, z: number) => {
+    m.box(x, y, z + 0.06, 0.52, 1.15, 0.05, C.black);                        // backplate
+    m.box(x, y, z, 0.3, 0.95, 0.26, C.darkGrey);
+    [[C.sigRed, 0.3], [C.amber, 0], [C.sigGreen, -0.3]].forEach(([c, dy], i) => {
+      m.box(x, y + (dy as number), z - 0.14, 0.2, 0.2, 0.03, c as number, { glow: i === 2 ? 1 : 0.15 });
+      m.box(x, y + (dy as number) + 0.12, z - 0.2, 0.24, 0.03, 0.12, C.black);   // visor
+    });
+  };
+  if (!mast) {
+    m.tube(V(0, 0, 0), V(0, 3.3, 0), 0.065, 0.06, 6, C.darkGrey, true);
+    head(0, 2.75, -0.1);
+  } else {
+    m.tube(V(0, 0, 0), V(0, 6.2, 0), 0.13, 0.1, 8, C.darkGrey, true);
+    m.tube(V(0, 5.9, 0), V(4.6, 5.9, 0), 0.07, 0.05, 6, C.darkGrey, true);   // over the carriageway (+X)
+    head(3.2, 5.25, -0.1);
+    head(0, 2.75, -0.15);
+  }
+  return m;
+}
+
+function postSign(kind: 'stop' | 'giveway' | 'speed' | 'bus'): Model {
+  const m = new Model();
+  m.tube(V(0, 0, 0), V(0, 2.5, 0), 0.03, 0.03, 5, C.galv, true);
+  const y = 2.15, z = -0.05;
+  if (kind === 'stop') { m.plate(0, y, z, 0.4, 8, Math.PI / 8, C.white); m.plate(0, y, z - 0.004, 0.36, 8, Math.PI / 8, C.red); }
+  else if (kind === 'giveway') { m.plate(0, y, z, 0.48, 3, -Math.PI / 2, C.red); m.plate(0, y - 0.03, z - 0.004, 0.33, 3, -Math.PI / 2, C.white); }
+  else if (kind === 'speed') { m.plate(0, y, z, 0.32, 14, 0, C.red); m.plate(0, y, z - 0.004, 0.26, 14, 0, C.white); }
+  else { m.box(0, 2.3, z, 0.46, 0.46, 0.02, C.blue, { faces: { nz: [C.white, 0, 0] } }); m.box(0, 2.3, z - 0.012, 0.36, 0.36, 0.005, C.blue); }
+  return m;
+}
+
+function nameSign(): Model {
+  const m = new Model();
+  for (const x of [-0.75, 0.75]) m.tube(V(x, 0, 0), V(x, 2.7, 0), 0.03, 0.03, 5, C.galv, true);
+  m.box(0, 2.4, -0.03, 1.7, 0.42, 0.03, C.green, { tint: 1, faces: { pz: [C.galvDark, 0, 0] } });
+  m.box(0, 2.4, -0.05, 1.55, 0.06, 0.005, C.white);        // the lettering band, read from afar
+  return m;
+}
+
+function busShelter(): Model {
+  const m = new Model();
+  for (const [x, z] of [[-1.75, -0.7], [1.75, -0.7], [-1.75, 0.75], [1.75, 0.75]]) m.box(x, 1.2, z, 0.07, 2.4, 0.07, C.galv);
+  m.box(0, 2.45, 0, 3.8, 0.08, 1.7, C.galv, { tint: 1 });
+  m.box(0, 1.35, 0.77, 3.5, 1.5, 0.04, C.glass, { tint: 1 });
+  m.box(0, 0.45, 0.45, 2.6, 0.05, 0.4, C.wood);
+  m.box(-1.0, 0.22, 0.45, 0.06, 0.44, 0.3, C.galvDark); m.box(1.0, 0.22, 0.45, 0.06, 0.44, 0.3, C.galvDark);
+  return m;
+}
+
+function billboard(large: boolean): Model {
+  const m = new Model();
+  const [w, h, y0] = large ? [12, 4, 8] : [6, 3, 3.2];
+  if (large) {
+    m.tube(V(0, 0, 0), V(0, y0 + 0.2, 0), 0.38, 0.32, 8, C.galvDark, true);
+    m.box(0, y0 - 0.25, 0, w * 0.6, 0.2, 0.9, C.galvDark);                   // service walkway
+  } else {
+    for (const x of [-w / 3, w / 3]) m.box(x, y0 / 2, 0, 0.18, y0, 0.18, C.galvDark);
+  }
+  // two-faced panel: both faces take the instance colour (the ad), the frame stays steel
+  m.box(0, y0 + h / 2, 0, w, h, 0.35, C.galvDark, { faces: { nz: [0xffffff, 1, 0], pz: [0xdddddd, 1, 0] } });
+  m.box(0, y0 + h * 0.62, -0.18, w * 0.8, h * 0.18, 0.01, C.white);        // headline band
+  m.box(-w * 0.3, y0 + h * 0.3, -0.18, w * 0.25, h * 0.35, 0.01, 0x202020, { tint: 0 });
+  m.box(0, y0 + h * 0.62, 0.18, w * 0.8, h * 0.18, 0.01, C.white);
+  return m;
+}
+
+function kioskContainer(): Model {
+  const m = new Model();
+  m.box(0, 1.3, 0, 6.06, 2.59, 2.44, 0xffffff, { tint: 1, faces: { py: [C.galv, 0, 0] } });
+  m.box(0.6, 1.45, -1.23, 2.6, 1.1, 0.03, C.black);                        // serving hatch
+  m.box(0.6, 2.25, -1.55, 2.9, 0.05, 0.7, C.galv, { rx: -0.25 });          // awning
+  m.box(0.6, 1.0, -1.45, 2.6, 0.06, 0.45, C.wood);                         // counter
+  m.box(-2.2, 1.0, -1.23, 0.9, 2.0, 0.03, C.darkGrey);                     // door
+  for (let k = -2; k <= 2; k++) m.box(k * 1.2, 1.3, 1.23, 0.05, 2.5, 0.03, 0xd8d8d8, { tint: 1 });   // ribs
+  return m;
+}
+
+function kioskSmall(): Model {
+  const m = new Model();
+  m.box(0, 1.1, 0, 2.0, 2.2, 1.6, 0xffffff, { tint: 1 });
+  m.box(0, 1.35, -0.81, 1.5, 0.7, 0.02, C.black);
+  m.box(0, 2.3, -0.1, 2.5, 0.06, 2.1, C.galv, { rx: -0.1 });
+  m.box(0, 0.95, -0.95, 1.7, 0.05, 0.3, C.wood);
+  return m;
+}
+
+function umbrellaStall(): Model {
+  const m = new Model();
+  m.box(0, 0.38, 0, 1.3, 0.76, 0.8, C.wood, { faces: { py: [0xc9b79a, 0, 0] } });
+  m.box(-0.3, 0.88, 0.05, 0.5, 0.2, 0.4, 0xd15a2c);          // produce
+  m.box(0.35, 0.86, -0.1, 0.4, 0.16, 0.35, 0x6e9a3a);
+  m.tube(V(0.1, 0.0, 0.25), V(0.1, 2.25, 0.25), 0.025, 0.025, 4, C.galv);
+  const apex = V(0.1, 2.55, 0.25), r = 1.25, sides = 8;
+  for (let k = 0; k < sides; k++) {
+    const t0 = (k / sides) * Math.PI * 2, t1 = ((k + 1) / sides) * Math.PI * 2;
+    const a = V(0.1 + Math.cos(t0) * r, 2.15, 0.25 + Math.sin(t0) * r), b = V(0.1 + Math.cos(t1) * r, 2.15, 0.25 + Math.sin(t1) * r);
+    const shade = k % 2 ? 0xffffff : 0xe6e6e6;
+    m.tri(apex, b, a, shade, 1); m.tri(apex, a, b, shade, 1);
+  }
+  return m;
+}
+
+function speedBump(): Model {
+  // 1 m long across the road (X; scaled to the road width per instance), 0.9 m deep, 8 cm high
+  const m = new Model();
+  const prof = [[-0.45, 0], [-0.3, 0.05], [-0.1, 0.08], [0.1, 0.08], [0.3, 0.05], [0.45, 0]];
+  for (let k = 0; k + 1 < prof.length; k++) {
+    const [z0, y0] = prof[k], [z1, y1] = prof[k + 1];
+    const col = k === 2 ? C.bumpPaint : C.bump;
+    m.quad(V(-0.5, y0, z0), V(-0.5, y1, z1), V(0.5, y1, z1), V(0.5, y0, z0), col);
+  }
+  return m;
+}
+
+function palm(): Model {
+  const m = new Model();
+  const H = 7.5;
+  const pts = [V(0, 0, 0), V(0.05, 2, 0.02), V(0.18, 4, 0.05), V(0.36, 6, 0.08), V(0.55, H, 0.1)];
+  for (let k = 0; k + 1 < pts.length; k++) m.tube(pts[k], pts[k + 1], 0.2 - k * 0.012, 0.2 - (k + 1) * 0.012, 6, C.trunk);
+  const top = pts[pts.length - 1];
+  const fronds = 11;
+  for (let f = 0; f < fronds; f++) {
+    const az = (f / fronds) * Math.PI * 2 + (f % 2) * 0.2;
+    const dir = V(Math.cos(az), 0, Math.sin(az)), side = V(-dir.z, 0, dir.x);
+    const L = 2.6 + (f % 3) * 0.35, lift = f % 2 ? 0.55 : 0.25;
+    let prev: THREE.Vector3 | null = null, prevW = 0;
+    for (let s = 0; s <= 4; s++) {
+      const t = s / 4;
+      const p = top.clone().addScaledVector(dir, L * t).add(V(0, lift * Math.sin(t * Math.PI * 0.8) - 1.4 * t * t, 0));
+      const w = 0.45 * Math.sin(Math.min(1, t * 1.3) * Math.PI) + 0.04;
+      if (prev) {
+        const a = prev.clone().addScaledVector(side, prevW), b = prev.clone().addScaledVector(side, -prevW);
+        const d = p.clone().addScaledVector(side, -w), e = p.clone().addScaledVector(side, w);
+        const col = f % 2 ? C.frond : C.frondDark;
+        m.quad(a, b, d, e, col); m.quad(a, e, d, b, col);
+      }
+      prev = p; prevW = w;
+    }
+  }
+  return m;
+}
+
+function bollard(): Model {
+  const m = new Model();
+  m.tube(V(0, 0, 0), V(0, 0.9, 0), 0.08, 0.08, 6, C.darkGrey, true);
+  m.tube(V(0, 0.7, 0), V(0, 0.8, 0), 0.085, 0.085, 6, C.white);
+  return m;
+}
+
+// instance colours
+const PAL = {
+  container: [0xf2c200, 0xd61f26, 0xc8102e, 0x1f5fa8, 0x2e8b3d, 0xe8e8e2, 0xe8731c, 0x1a8a8a],
+  kiosk: [0x2c62a0, 0x3f8f4a, 0xe0b52e, 0xb83a2e, 0xdedbd2, 0x5fa8d3, 0xd9792b, 0xc7578f],
+  umbrella: [0xc8302c, 0x2d5fb0, 0xe5c02a, 0x3a8c46, 0xe6e6e6, 0xe07a26, 0x7f2fb0, 0x24a3a3],
+  ads: [0xd8262e, 0xf4c20d, 0x0f6cb6, 0x1a9e4a, 0xf07d1a, 0x6b2d8f, 0xe5e5e5, 0x111111, 0x00a3d8, 0xb5121b],
+};
+
+interface ModelDef { key: number; geom: THREE.BufferGeometry }
+
+/** (type, variant) -> model key */
+function modelKey(type: number, variant: number): number {
+  if (type === PROP.utilityPole || type === PROP.utilityPoleLamp) return type * 4 + (variant & 1);
+  if (type === PROP.trafficLight) return type * 4 + (variant & 1);
+  return type * 4;
+}
+
+export class Props {
+  private readonly meshes = new Map<number, THREE.InstancedMesh>();
+  private readonly chunks = new Map<number, Float32Array>();
+  private dirty = false;
+  readonly material: THREE.MeshStandardMaterial;
+  count = 0;
+
+  constructor(private readonly scene: THREE.Scene, shared: SharedUniforms) {
+    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
+    this.material.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uNight: shared.uNight }, streetLightUniforms(shared));
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aTint;\nattribute float aGlow;\nvarying float vGlow;\nvarying vec3 vPW;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          #else
+            vPW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          #endif`)
+        .replace('#include <color_vertex>', /* glsl */ `
+          vColor = vec4(color, 1.0);
+          #ifdef USE_INSTANCING_COLOR
+            vColor.rgb *= mix(vec3(1.0), instanceColor, aTint);
+          #endif
+          vGlow = aGlow;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying float vGlow;\nvarying vec3 vPW;\n${STREETLIGHT_GLSL}`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance += uNight * (vGlow * vColor.rgb * 3.5 + streetLit(diffuseColor.rgb, streetLight(vPW)) * 0.5);`);
+    };
+    this.material.customProgramCacheKey = () => 'props';
+    const defs: [number, number, Model][] = [
+      [PROP.streetlight, 0, streetlight('single')], [PROP.streetlightDouble, 0, streetlight('double')],
+      [PROP.streetlightSolar, 0, streetlight('solar')],
+      [PROP.utilityPole, 0, utilityPole(false, false)], [PROP.utilityPole, 1, utilityPole(true, false)],
+      [PROP.utilityPoleLamp, 0, utilityPole(false, true)], [PROP.utilityPoleLamp, 1, utilityPole(true, true)],
+      [PROP.trafficLight, 0, trafficLight(false)], [PROP.trafficLight, 1, trafficLight(true)],
+      [PROP.stopSign, 0, postSign('stop')], [PROP.giveWaySign, 0, postSign('giveway')], [PROP.speedSign, 0, postSign('speed')],
+      [PROP.nameSign, 0, nameSign()], [PROP.busStopPole, 0, postSign('bus')], [PROP.busShelter, 0, busShelter()],
+      [PROP.billboardLarge, 0, billboard(true)], [PROP.billboardMedium, 0, billboard(false)],
+      [PROP.kioskContainer, 0, kioskContainer()], [PROP.kioskSmall, 0, kioskSmall()], [PROP.umbrellaStall, 0, umbrellaStall()],
+      [PROP.speedBump, 0, speedBump()], [PROP.palm, 0, palm()], [PROP.bollard, 0, bollard()],
+    ];
+    for (const [type, variant, model] of defs) {
+      const def: ModelDef = { key: modelKey(type, variant), geom: model.geometry() };
+      this.meshes.set(def.key, this.makeMesh(def.geom, 64));
+    }
+  }
+
+  private makeMesh(geom: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
+    const m = new THREE.InstancedMesh(geom, this.material, capacity);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
+    m.count = 0;
+    m.frustumCulled = false;      // instances span the whole LOD0 disc
+    m.matrixAutoUpdate = false;
+    m.name = 'props';
+    this.scene.add(m);
+    return m;
+  }
+
+  /** Props of a chunk (from RoadDetail.props), or null to drop them. */
+  set(chunkKey: number, props: Float32Array | null): void {
+    if (props && props.length) this.chunks.set(chunkKey, props);
+    else if (!this.chunks.delete(chunkKey)) return;
+    this.dirty = true;
+  }
+
+  /** Rebuild the instance buffers after chunk changes (call once per frame). */
+  update(): void {
+    if (!this.dirty) return;
+    this.dirty = false;
+    const counts = new Map<number, number>();
+    for (const arr of this.chunks.values()) {
+      for (let i = 0; i < arr.length; i += 6) {
+        const k = modelKey(arr[i], arr[i + 5]);
+        counts.set(k, (counts.get(k) ?? 0) + 1);
+      }
+    }
+    for (const [k, mesh] of this.meshes) {
+      const need = counts.get(k) ?? 0;
+      if (need > mesh.instanceMatrix.count) {
+        this.scene.remove(mesh);
+        mesh.dispose();
+        this.meshes.set(k, this.makeMesh(mesh.geometry, Math.ceil(need * 1.5)));
+      }
+    }
+    const fill = new Map<number, number>();
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
+    const up = new THREE.Vector3(0, 1, 0);
+    let total = 0;
+    for (const arr of this.chunks.values()) {
+      for (let i = 0; i < arr.length; i += 6) {
+        const type = arr[i], x = arr[i + 1], y = arr[i + 2], z = arr[i + 3], head = arr[i + 4], variant = arr[i + 5];
+        const k = modelKey(type, variant);
+        const mesh = this.meshes.get(k);
+        if (!mesh) continue;
+        const n = fill.get(k) ?? 0;
+        fill.set(k, n + 1);
+        const hsh = hash32((Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(y * 10), 19349663)) >>> 0);
+        s.set(1, 1, 1);
+        if (type === PROP.speedBump) s.x = Math.max(3, variant / 10);
+        if (type === PROP.palm) s.setScalar(0.8 + 0.12 * (variant & 3));
+        q.setFromAxisAngle(up, -head);
+        p.set(x, z, -y);
+        m4.compose(p, q, s);
+        mesh.setMatrixAt(n, m4);
+        const pal = type === PROP.kioskContainer ? PAL.container : type === PROP.kioskSmall ? PAL.kiosk
+          : type === PROP.umbrellaStall ? PAL.umbrella : type === PROP.billboardLarge || type === PROP.billboardMedium || type === PROP.busShelter ? PAL.ads : null;
+        col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : hsh) % pal.length] : 0xffffff);
+        mesh.setColorAt(n, col);
+        total++;
+      }
+    }
+    for (const [k, mesh] of this.meshes) {
+      mesh.count = fill.get(k) ?? 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    this.count = total;
+  }
+
+  get drawCalls(): number { let n = 0; for (const m of this.meshes.values()) if (m.count) n++; return n; }
+}

@@ -1,10 +1,14 @@
 // Messages between the main thread and the workers. Results carry transferable buffers.
 import type { ChunkMesh } from '../gen/buildings';
+import type { RoadBase, RoadDetail } from '../gen/roads';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 
+/** what a chunk job builds: buildings, the road base (surfaces, decals, bridges) or the LOD0 street detail */
+export type LayerKind = 'buildings' | 'roads' | 'detail';
+
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number }
-export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string }
+export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind }
 export interface GenCancel { type: 'cancel'; id: number }
 export type GenRequest = GenInit | GenChunk | GenCancel;
 
@@ -13,7 +17,10 @@ export interface GenChunkResult {
   id: number;
   ci: number;
   cj: number;
+  kind: LayerKind;
   mesh: ChunkMesh | null;
+  road: RoadBase | null;
+  detail: RoadDetail | null;
   fetchMs: number;      // pack fetch + decompress + decode (0 when cached)
   fetchBytes: number;   // compressed pack bytes downloaded for this job (0 when cached)
 }
@@ -39,7 +46,7 @@ export interface TerrainMeshData {
 export type WorldResponse =
   | { type: 'terrain'; data: TerrainData; ms: number; bytes: number }
   | { type: 'terrainMesh'; detail: TerrainMeshData; ring: TerrainMeshData; ms: number }
-  | { type: 'ground'; day: ImageBitmap; night: ImageBitmap; ring: ImageBitmap; ms: number; bytes: number }
+  | { type: 'ground'; day: ImageBitmap; night: ImageBitmap; ring: ImageBitmap; roads: Uint8Array; roadsW: number; roadsH: number; ms: number; bytes: number }
   | { type: 'error'; message: string };
 
 /** Minimal typing for a dedicated worker scope (avoids pulling the WebWorker lib into the DOM build). */

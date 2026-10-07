@@ -8,6 +8,7 @@ wasm/**/target/
 pipeline/cache/
 pipeline/.venv/
 public/data/
+public/textures/
 
 # tooling output
 playwright-report/

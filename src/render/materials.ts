@@ -2,11 +2,38 @@
 // vertex-coloured buildings, painted-ground terrain with fbm micro-variation. All GLSL lives in src/render/ so a WebGPU
 // port (TSL) only touches this folder (docs/ARCHITECTURE.md §8.9).
 import * as THREE from 'three';
+import type { RoadUniforms } from './roadMaterial';
 
 export const BAY = 3.0;      // facade bay width (m)
 export const FLOOR = 3.2;    // storey height (m)
 
-export interface SharedUniforms { uNight: { value: number } }
+export interface SharedUniforms {
+  uNight: { value: number };
+  /** painted street-light illuminance over the detail domain (the ground night texture), lit surfaces multiply it */
+  uNightTex: { value: THREE.Texture | null };
+  /** detail domain for uNightTex: x0, y1, 1 / width, 1 / height (local metres) */
+  uGroundRect: { value: THREE.Vector4 };
+}
+
+/** GLSL: street-light illuminance at a world position (three.js axes), 0 outside the detail domain. */
+export const STREETLIGHT_GLSL = /* glsl */ `
+  uniform sampler2D uNightTex;
+  uniform vec4 uGroundRect;
+  vec3 streetLight(vec3 wp) {
+    vec2 g = vec2((wp.x - uGroundRect.x) * uGroundRect.z, (uGroundRect.y + wp.z) * uGroundRect.w);
+    if (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) return vec3(0.0);
+    return texture2D(uNightTex, g).rgb;
+  }
+  // surfaces reflect the street lighting by their albedo, plus a faint haze so black asphalt is not a void
+  // falls off faster than the painted glow (pools under the lamps), keeps its hue, a little whiter than sodium
+  vec3 streetLit(vec3 albedo, vec3 light) {
+    float l = dot(light, vec3(0.2126, 0.7152, 0.0722));
+    return mix(vec3(l), light, 0.7) * l * (albedo * 1.9 + 0.006);
+  }`;
+
+export function streetLightUniforms(shared: SharedUniforms): Record<string, { value: unknown }> {
+  return { uNightTex: shared.uNightTex, uGroundRect: shared.uGroundRect };
+}
 
 const NOISE_GLSL = /* glsl */ `
   float vhash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -47,22 +74,77 @@ export function createBuildingMaterial(shared: SharedUniforms): THREE.MeshStanda
   return m;
 }
 
-export function createTerrainMaterial(shared: SharedUniforms, map: THREE.Texture | null, night: THREE.Texture | null): THREE.MeshStandardMaterial {
+export interface TerrainOptions {
+  /** road texture arrays and floating origin (src/render/roadMaterial.ts): close-range ground detail */
+  road?: RoadUniforms;
+  /** paved road coverage mask (detail domain only): roads are painted beyond the road-mesh radius */
+  roadMask?: { value: THREE.Texture | null };
+  /** road-mesh radius around the camera (m); 0 = painted roads everywhere */
+  roadNear?: { value: number };
+}
+
+export function createTerrainMaterial(shared: SharedUniforms, map: THREE.Texture | null, night: THREE.Texture | null, o: TerrainOptions = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     color: map ? 0xffffff : 0xa8805e, map, roughness: 0.97, metalness: 0,
     emissive: 0xffffff, emissiveMap: night, emissiveIntensity: 0,
   });
+  const detail = !!o.road, masked = !!o.roadMask;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = shared.uNight;
+    if (o.road) Object.assign(sh.uniforms, { uAlbedo: o.road.uAlbedo, uNormal: o.road.uNormal, uTex: o.road.uTex, uOrigin: o.road.uOrigin, uOff: o.road.uOff, uTile: o.road.uTile });
+    if (o.roadMask) Object.assign(sh.uniforms, { uRoadMask: o.roadMask, uRoadNear: o.roadNear ?? { value: 0 } });
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
+      #ifdef USE_EMISSIVEMAP
+        totalEmissiveRadiance *= streetLit(diffuseColor.rgb, texture2D(emissiveMap, vEmissiveMapUv).rgb);
+      #endif`);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec2 vGUv;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGUv = uv;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;' + NOISE_GLSL)
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWPos;
+        varying vec2 vGUv;
+        vec3 streetLit(vec3 albedo, vec3 light) {
+          float l = dot(light, vec3(0.2126, 0.7152, 0.0722));
+          return mix(vec3(l), light, 0.7) * l * (albedo * 1.9 + 0.006);
+        }
+        ${masked ? 'uniform sampler2D uRoadMask; uniform float uRoadNear;' : ''}
+        ${detail ? 'uniform sampler2DArray uAlbedo; uniform sampler2DArray uNormal; uniform float uTex; uniform vec3 uOrigin; uniform vec3 uOff[9]; uniform float uTile[9];' : ''}
+        ${NOISE_GLSL}`)
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
         float nz = fbm(vWPos.xz * 0.045) * 0.6 + fbm(vWPos.xz * 0.37) * 0.4;
-        diffuseColor.rgb *= 0.82 + 0.36 * nz;`);
+        diffuseColor.rgb *= 0.82 + 0.36 * nz;
+        ${masked ? `{
+          // paved roads from the mask, only where no road meshes are loaded
+          float rm = texture2D(uRoadMask, vGUv).r;
+          float dh = length(vWPos.xz - cameraPosition.xz);
+          float far = uRoadNear > 0.0 ? smoothstep(uRoadNear * 0.86, uRoadNear * 0.98, dh) : 1.0;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.052, 0.052, 0.056), rm * far);
+        }` : ''}
+        ${detail ? `
+        // close range: the laterite scan's luminance and bumps over the painted colour (M3 replaces this with splatting)
+        float gd = (1.0 - smoothstep(70.0, 260.0, length(vWPos - cameraPosition))) * uTex;
+        vec3 gRel = vWPos - uOrigin;
+        vec2 guv = vec2(gRel.x, -gRel.z) / uTile[6] + uOff[6].xz;
+        if (gd > 0.0) {
+          vec3 g1 = texture(uAlbedo, vec3(guv, 6.0)).rgb, g2 = texture(uAlbedo, vec3(guv * 0.37 + 0.31, 7.0)).rgb;
+          vec3 gm1 = textureLod(uAlbedo, vec3(0.5, 0.5, 6.0), 12.0).rgb, gm2 = textureLod(uAlbedo, vec3(0.5, 0.5, 7.0), 12.0).rgb;
+          float l1 = dot(g1, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(gm1, vec3(0.2126, 0.7152, 0.0722)));
+          float l2 = dot(g2, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(gm2, vec3(0.2126, 0.7152, 0.0722)));
+          diffuseColor.rgb *= mix(1.0, clamp(mix(l1, l2, 0.35), 0.45, 1.7), gd * 0.8);
+        }` : ''}`);
+    if (detail) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (gd > 0.0) {
+          vec3 tn = texture(uNormal, vec3(guv, 6.0)).xyz * 2.0 - 1.0;
+          vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+          vec3 T = normalize(vec3(1.0, 0.0, 0.0) - nW * nW.x), B = cross(nW, T);
+          vec3 nP = normalize(T * tn.x * gd + B * tn.y * gd + nW * mix(1.0, max(tn.z, 0.2), gd));
+          normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
+        }`);
+    }
   };
+  m.customProgramCacheKey = () => `terrain-${detail ? 1 : 0}${masked ? 1 : 0}`;
   return m;
 }
 

@@ -30,5 +30,51 @@ vegetation, as relevant to the milestone.
 
 ## Notes
 
-M0 is a port of the existing viewer onto the new architecture; it has no visual subject of its own, so the first pass
-is M1's.
+M0 is a port of the existing viewer onto the new architecture; it had no visual subject of its own.
+
+### M4 Roads (7 Oct 2026, Google Street View, looking only)
+
+**Ring Road Central at Kwame Nkrumah Circle** (5.5712, −0.2085, Oct 2024)
+- Dual carriageway: main lanes in mid-grey asphalt with **white solid edge lines**; a **narrow raised median**
+  (~2 m) of plain grey concrete kerbs with grass and red laterite dust inside.
+- A parallel **frontage lane** in smooth grey asphalt without markings, lined with parked cars against shopfronts.
+- **Streetlights:** tall galvanised single poles with a curved arm; palms in the distance along the road.
+- Big projecting fast-food signs, banner flags on poles, a shipping-container shop at the kerb.
+- Trotros: blue Sprinter-type minibuses with a yellow stripe; white box trucks.
+
+**Osu, 1st Lane and 6th Street** (5.5597, −0.1829 and 5.5622, −0.1825, Aug 2024)
+- **Drains covered by precast concrete slabs with dark rectangular grate slots**, between the carriageway and a dusty
+  concrete walkway; slab crossings in front of gates and forecourts.
+- Worn grey asphalt, no markings on side streets.
+- **A dense web of overhead power and telecom cables** on concrete poles with transformers.
+- White-painted compound walls (~2 m) with maroon sheet-metal gates, red bollards, white-painted kerb edging.
+- Taxis: any body colour with **yellow corner panels**. Pole-mounted billboard boxes.
+
+**Nima Road, Nima** (5.5850, −0.1975, Sep 2024)
+- Narrow, dusty, worn asphalt market street; edges crumble into laterite dust; no markings.
+- Goods, crates and tricycle carts (aboboyaa) at the road edge; white and red market umbrellas.
+- Green trotros, tuk-tuks (pragya), motorbikes, pickups.
+
+**New Road, Madina** (5.6680, −0.1651, Sep 2024)
+- Two-lane asphalt with a **long-dash white centre line**; red laterite dust shoulders.
+- **Drain line covered with precast slabs, several broken or missing** (dark gaps), slab crossings at shop entrances.
+- Wooden and concrete poles with cable webs; single-arm streetlights; container shops with large vinyl banners.
+
+**Residential street, Madina** (5.6735, −0.1610, Sep 2024)
+- **Unpaved laterite road: light orange-tan, sandy, gently rutted** (dry season).
+- Compound wall with stone cladding and cream render, decorative medallions, laser-cut grey metal gate,
+  **electric-fence wires** on top; **grey interlocking concrete pavers** in front of the gate.
+- Construction-sand piles at the roadside; wooden utility pole; banana plants and coconut palms.
+
+**Near Tetteh Quarshie Interchange** (5.6218, −0.1760, Aug 2024)
+- Wide divided highway in darker asphalt; **laterite shoulder strip** then grass verge; chain-link fence on concrete posts.
+- Tall single-arm streetlights, some **with a small solar panel on top**; large double-sided billboards on tall poles.
+
+**What this means for the road build**
+- Surfaces: three asphalt tones (fresh dark on highways, mid-grey arterials, dusty light-grey side streets), compacted
+  laterite (orange-tan to red), concrete walkways, grey interlocking pavers at forecourts and gates.
+- Edges: laterite dust shoulders everywhere; kerbs mostly plain grey concrete (painted kerbs are the exception);
+  **slab-covered drains along most built-up streets**, open U-drains on others, broken slabs common.
+- Markings: white edge lines and long-dash white centre lines on arterials; side streets mostly unmarked.
+- Furniture: single-arm galvanised streetlights (solar heads on newer roads), concrete and wooden utility poles with
+  dense cables, pole billboards, umbrellas and container kiosks at the kerb, medians with grass and palms.

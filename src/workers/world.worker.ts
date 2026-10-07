@@ -36,7 +36,7 @@ scope.onmessage = async (e: MessageEvent) => {
     const { container: ov, bytes: oBytes } = await ovP;
     const imgs = paintGround(ov, terr, m.groundTexWidth, grids.h_detail.bounds);
     const groundMsg: WorldResponse = { type: 'ground', ...imgs, ms: performance.now() - t2, bytes: oBytes };
-    scope.postMessage(groundMsg, [imgs.day, imgs.night, imgs.ring] as Transferable[]);
+    scope.postMessage(groundMsg, [imgs.day, imgs.night, imgs.ring, imgs.roads.buffer] as Transferable[]);
   } catch (err) {
     scope.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) } satisfies WorldResponse);
   }

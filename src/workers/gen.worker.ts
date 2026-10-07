@@ -1,7 +1,9 @@
-// Building generation worker: fetch + decompress + decode packs (LRU per worker), build chunk meshes.
+// Generation worker: fetch + decompress + decode packs (LRU per worker), build chunk meshes for the three layers
+// (buildings, road base, LOD0 street detail).
 import { fetchContainer } from '../data/container';
 import { decodePack, type DecodedPack } from '../data/pack';
 import { buildChunkMesh } from '../gen/buildings';
+import { buildRoadBase, buildRoadDetail, type RoadBase, type RoadDetail } from '../gen/roads';
 import { TerrainSampler } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 import type { GenChunk, GenRequest, GenResponse, WorkerScope } from './protocol';
@@ -14,7 +16,7 @@ let chunkSize = 500;
 const cancelled = new Set<number>();
 const active = new Set<number>();
 const packs = new Map<string, Promise<DecodedPack>>();
-const MAX_PACKS = 8;
+const MAX_PACKS = 12;          // building and road packs of the ~6 packs around the camera
 
 function getPack(file: string): { pack: Promise<DecodedPack>; cached: boolean } {
   const hit = packs.get(file);
@@ -30,6 +32,16 @@ function getPack(file: string): { pack: Promise<DecodedPack>; cached: boolean } 
   return { pack: p, cached: false };
 }
 
+function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike[] {
+  const out: ArrayBufferLike[] = [];
+  if (r?.surface) out.push(r.surface.positions.buffer, r.surface.layers.buffer, r.surface.colors.buffer, r.surface.indices.buffer, r.surface.bounds.buffer);
+  if (r?.decals) out.push(r.decals.positions.buffer, r.decals.uvs.buffer, r.decals.params.buffer, r.decals.indices.buffer, r.decals.bounds.buffer);
+  if (d?.solid) out.push(d.solid.positions.buffer, d.solid.layers.buffer, d.solid.colors.buffer, d.solid.indices.buffer, d.solid.bounds.buffer);
+  if (d?.mask) out.push(d.mask.positions.buffer, d.mask.indices.buffer, d.mask.bounds.buffer);
+  if (d) out.push(d.props.buffer, d.cables.buffer);
+  return out;
+}
+
 async function handleChunk(m: GenChunk): Promise<void> {
   const t0 = performance.now();
   active.add(m.id);
@@ -43,9 +55,14 @@ async function handleChunk(m: GenChunk): Promise<void> {
   }
   const slice = pack.chunks.find((c) => c.ci === m.ci && c.cj === m.cj);
   const centre: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
-  const mesh = slice && terrain ? buildChunkMesh(pack, slice, centre, terrain) : null;
-  const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, mesh, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
-  const transfer = mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer] : [];
+  let mesh = null, road = null, det = null;
+  if (slice && terrain) {
+    if (m.kind === 'buildings') mesh = buildChunkMesh(pack, slice, centre, terrain);
+    else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
+    else det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);
+  }
+  const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, road, detail: det, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
+  const transfer: ArrayBufferLike[] = mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer] : roadTransfer(road, det);
   active.delete(m.id);
   scope.postMessage(msg, transfer as Transferable[]);
 }

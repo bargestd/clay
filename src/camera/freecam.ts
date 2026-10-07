@@ -7,6 +7,9 @@ import type { Bounds } from '../geo/frame';
 
 export interface View { x: number; y: number; z: number; yaw: number; pitch: number }
 
+/** lowest camera height above the ground: standing eye level */
+export const EYE = 1.7;
+
 export class FreeCamera {
   yaw = 0;
   pitch = -0.2;
@@ -92,7 +95,7 @@ export class FreeCamera {
   get flySpeed(): number {
     const p = this.camera.position;
     const agl = p.y - this.terrain.heightAt(p.x, -p.z);
-    return Math.min(Math.max(agl * 0.7, 12), 1400) * this.speedScale * this.speedMult;
+    return Math.min(Math.max(agl * 0.7, 3.5), 1400) * this.speedScale * this.speedMult;
   }
 
   update(dt: number): void {
@@ -122,9 +125,14 @@ export class FreeCamera {
     const L = this.limits;
     p.x = Math.max(L[0], Math.min(L[2], p.x));
     p.z = Math.max(-L[3], Math.min(-L[1], p.z));
-    p.y = Math.max(this.terrain.heightAt(p.x, -p.z) + 2.5, Math.min(9000, p.y));
+    p.y = Math.max(this.groundAt(p.x, -p.z) + EYE, Math.min(9000, p.y));
     this.apply();
     if (dt > 0) this.velocity.subVectors(p, this.prev).divideScalar(dt);
+  }
+
+  /** the higher of the sampled ground and the rendered terrain triangles (they differ by up to a metre) */
+  groundAt(x: number, y: number): number {
+    return Math.max(this.terrain.heightAt(x, y), this.terrain.meshHeightAt(x, y));
   }
 
   get speedMult(): number {

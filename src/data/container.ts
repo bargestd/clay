@@ -35,6 +35,7 @@ export class Container {
   i8(name: string): Int8Array { return this.get(name, 'i8') as Int8Array; }
   u16(name: string): Uint16Array { return this.get(name, 'u16') as Uint16Array; }
   u32(name: string): Uint32Array { return this.get(name, 'u32') as Uint32Array; }
+  i16(name: string): Int16Array { return this.get(name, 'i16') as Int16Array; }
   i32(name: string): Int32Array { return this.get(name, 'i32') as Int32Array; }
 
   private get(name: string, expect: DType): TypedArray {

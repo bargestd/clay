@@ -26,7 +26,7 @@ from .frame import CHUNK, CHUNKS_PER_PACK, DETAIL, PACK, PACK_GRID, QUANT, RING,
 STAGE = CACHE / "stage"
 REPO = PIPE_ROOT.parent
 OUT = REPO / "public" / "data" / "v1"
-DATA_VERSION = 1
+DATA_VERSION = 2
 H_OFFSET, H_STEP = -50.0, 0.02      # heightmap encoding: metres = H_OFFSET + u16 * H_STEP
 
 DTYPES = {np.dtype("u1"): "u8", np.dtype("i1"): "i8", np.dtype("<u2"): "u16", np.dtype("<i2"): "i16",
@@ -114,25 +114,49 @@ def ring_q(coords: np.ndarray, ox: float, oy: float) -> np.ndarray | None:
     return q
 
 
-def write_packs(B: list[dict]) -> tuple[list[dict], Counter]:
+LINE_KIND = {"kerb": 0, "kerb_painted": 1, "drain_open": 10, "drain_slab": 11, "ditch": 12, "drain_crossing": 13,
+             "mk_centre_dash": 20, "mk_centre_solid": 21, "mk_lane_dash": 22, "mk_edge": 23, "mk_stop": 24, "mk_zebra": 25,
+             "mk_rut": 26, "mk_arrow": 27, "rail": 30, "guardrail": 31, "barrier": 32}
+SURF_KIND = {"surfaces": 0, "sidewalks": 1, "shoulders": 2}
+MARK_KIND = {0: "mk_centre_dash", 1: "mk_centre_solid", 2: "mk_lane_dash", 3: "mk_edge", 4: "mk_stop", 5: "mk_zebra",
+             6: "mk_rut", 7: "mk_arrow"}
+GUARD_KIND = {0: "guardrail", 1: "barrier"}
+DRAIN_KIND = {1: "drain_open", 2: "drain_slab", 3: "ditch"}
+
+
+def line_q(coords, ox: float, oy: float) -> np.ndarray | None:
+    q = np.round((np.asarray(coords, np.float64)[:, :2] - (ox, oy)) / QUANT).astype(np.int64)
+    keep = np.ones(len(q), bool)
+    keep[1:] = np.any(q[1:] != q[:-1], axis=1)
+    q = q[keep]
+    if len(q) < 2 or np.abs(q).max() >= 32768:
+        return None
+    return q
+
+
+def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
+    """Packs carry, per 500 m chunk: building footprints (v1) and road data (v2): surface polygons, typed polylines
+    (kerbs, drains, markings, rails), bridge decks with an elevation profile, furniture and cable spans."""
     stats = Counter()
     by_chunk = defaultdict(list)
     for b in B:
         ci = int(math.floor((b["cx"] - DETAIL[0]) / CHUNK)); cj = int(math.floor((b["cy"] - DETAIL[1]) / CHUNK))
         by_chunk[(ci, cj)].append(b)
+    keys = set(by_chunk) | set(R)
     by_pack = defaultdict(list)
-    for (ci, cj) in by_chunk:
+    for (ci, cj) in keys:
         by_pack[(ci // CHUNKS_PER_PACK, cj // CHUNKS_PER_PACK)].append((ci, cj))
     packs = []
     for (pi, pj) in sorted(by_pack):
         cols = defaultdict(list)
         chunk_ij, chunk_n = [], []
+        rn = defaultdict(list)      # per-chunk counts of road items
         for (ci, cj) in sorted(by_pack[(pi, pj)], key=lambda c: (c[1], c[0])):
             ox, oy = chunk_centre(ci, cj)
             # OSM first, sorted by id so ids delta-code; Open Buildings after, in spatial order (their seed is derived
             # from the quantised first vertex at runtime, so no key is shipped)
-            items = sorted(by_chunk[(ci, cj)], key=lambda b: (b["src"] == 2, b["key"] if b["src"] != 2 else 0,
-                                                              round(b["cy"], 1), round(b["cx"], 1)))
+            items = sorted(by_chunk.get((ci, cj), []), key=lambda b: (b["src"] == 2, b["key"] if b["src"] != 2 else 0,
+                                                                     round(b["cy"], 1), round(b["cx"], 1)))
             n = 0
             prev_key = 0
             for b in items:
@@ -166,14 +190,80 @@ def write_packs(B: list[dict]) -> tuple[list[dict], Counter]:
                 stats["buildings"] += 1
                 stats["vertices"] += sum(len(r) for r in rings)
                 stats[f"src{b['src']}"] += 1
-            if n:
+
+            # ---- roads
+            rc = R.get((ci, cj), {})
+            ns = 0
+            for key in ("surfaces", "sidewalks", "shoulders"):
+                for poly, mat in rc.get(key, []):
+                    rings = [ring_q(poly.exterior.coords, ox, oy)] + [ring_q(r.coords, ox, oy) for r in poly.interiors]
+                    if rings[0] is None:
+                        continue
+                    rings = [r for r in rings if r is not None]
+                    cols["rs_mat"].append(mat); cols["rs_kind"].append(SURF_KIND[key]); cols["rs_rings"].append(len(rings))
+                    for r in rings:
+                        cols["rs_rlen"].append(len(r)); cols["rs_v"].append(np.concatenate(([r[0]], np.diff(r, axis=0))))
+                    ns += 1
+            nl = 0
+            lines = [(g, "kerb", 0) for g, _ in rc.get("kerbs", [])]
+            lines += [(g, DRAIN_KIND[typ], int(round(dw * 10))) for g, typ, dw in rc.get("drains", [])]
+            lines += [(g, MARK_KIND[typ], int(round(min(25.0, wd) * 10))) for g, typ, wd in rc.get("marks", [])]
+            lines += [(g, "rail", int(round(gauge * 100))) for g, gauge in rc.get("rails", [])]
+            lines += [(g, GUARD_KIND[typ], 0) for g, typ in rc.get("guards", [])]
+            lines += [(g, "drain_crossing", int(round(dw * 10))) for g, dw in rc.get("crossings", [])]
+            for g, kind, param in lines:
+                q = line_q(g.coords, ox, oy)
+                if q is None:
+                    continue
+                cols["ln_kind"].append(LINE_KIND[kind]); cols["ln_w"].append(min(255, param)); cols["ln_len"].append(len(q))
+                cols["ln_v"].append(np.concatenate(([q[0]], np.diff(q, axis=0))))
+                nl += 1
+            nb = 0
+            for br in rc.get("bridges", []):
+                q = line_q(br["line"].coords, ox, oy)
+                if q is None or len(q) != len(br["z"]):
+                    continue
+                cols["br_w"].append(min(65535, int(round(br["width"] * 10)))); cols["br_mat"].append(br["mat"])
+                cols["br_clear"].append(min(255, int(round(br["clearance"] * 10)))); cols["br_len"].append(len(q))
+                cols["br_v"].append(np.concatenate(([q[0]], np.diff(q, axis=0))))
+                cols["br_z"].append(np.clip(np.round((br["z"] - H_OFFSET) / H_STEP), 0, 65535).astype(np.int64))
+                nb += 1
+            nf = 0
+            for typ, x, y, head, var in rc.get("furniture", []):
+                qx, qy = round((x - ox) / QUANT), round((y - oy) / QUANT)
+                if abs(qx) >= 32768 or abs(qy) >= 32768:
+                    continue
+                cols["fx_type"].append(typ); cols["fx_q"] += [qx, qy]
+                cols["fx_head"].append(int(round((head % (2 * math.pi)) / (2 * math.pi) * 256)) % 256); cols["fx_var"].append(var & 255)
+                nf += 1
+            nc = 0
+            for x0, y0, x1, y1 in rc.get("spans", []):
+                q = [round((x0 - ox) / QUANT), round((y0 - oy) / QUANT), round((x1 - ox) / QUANT), round((y1 - oy) / QUANT)]
+                if max(abs(v) for v in q) >= 32768:
+                    continue
+                cols["cb_q"] += q
+                nc += 1
+            if n or ns or nl or nb or nf or nc:
                 chunk_ij += [ci - pi * CHUNKS_PER_PACK, cj - pj * CHUNKS_PER_PACK]
                 chunk_n.append(n)
+                for k_, v_ in (("rs_n", ns), ("ln_n", nl), ("br_n", nb), ("fx_n", nf), ("cb_n", nc)):
+                    rn[k_].append(v_)
+                stats["road_polys"] += ns; stats["road_lines"] += nl; stats["bridges"] += nb
+                stats["furniture"] += nf; stats["cable_spans"] += nc
         if not chunk_n:
             continue
-        v = np.concatenate(cols["v"]).reshape(-1)
-        assert np.abs(v).max() < 32768
-        lo, hi = planes(v)
+
+        def planes_of(key):
+            if not cols[key]:
+                z = np.zeros(0, np.uint8)
+                return z, z
+            v = np.concatenate(cols[key]).reshape(-1)
+            assert np.abs(v).max() < 32768
+            return planes(v)
+        lo, hi = planes_of("v")
+        rs_lo, rs_hi = planes_of("rs_v")
+        ln_lo, ln_hi = planes_of("ln_v")
+        br_lo, br_hi = planes_of("br_v")
         sections = {
             "chunk_ij": np.array(chunk_ij, np.uint8), "chunk_n": np.array(chunk_n, "<u4"),
             "b_kdelta": np.array(cols["b_kdelta"], "<u4"), "b_flags": np.array(cols["b_flags"], np.uint8),
@@ -183,14 +273,33 @@ def write_packs(B: list[dict]) -> tuple[list[dict], Counter]:
             "b_rcol": np.array(cols["b_rcol"], "<u2"), "b_col": np.array(cols["b_col"], "<u2"),
             "b_rings": np.array(cols["b_rings"], np.uint8), "r_len": np.array(cols["r_len"], "<u2"),
             "v_lo": lo, "v_hi": hi,
+            "rs_n": np.array(rn["rs_n"], "<u4"), "rs_mat": np.array(cols["rs_mat"], np.uint8),
+            "rs_kind": np.array(cols["rs_kind"], np.uint8), "rs_rings": np.array(cols["rs_rings"], "<u2"),
+            "rs_rlen": np.array(cols["rs_rlen"], "<u2"), "rs_lo": rs_lo, "rs_hi": rs_hi,
+            "ln_n": np.array(rn["ln_n"], "<u4"), "ln_kind": np.array(cols["ln_kind"], np.uint8),
+            "ln_w": np.array(cols["ln_w"], np.uint8), "ln_len": np.array(cols["ln_len"], "<u2"), "ln_lo": ln_lo, "ln_hi": ln_hi,
+            "br_n": np.array(rn["br_n"], "<u4"), "br_w": np.array(cols["br_w"], "<u2"), "br_mat": np.array(cols["br_mat"], np.uint8),
+            "br_clear": np.array(cols["br_clear"], np.uint8), "br_len": np.array(cols["br_len"], "<u2"), "br_lo": br_lo, "br_hi": br_hi,
+            "br_z": (np.concatenate(cols["br_z"]).astype("<u2") if cols["br_z"] else np.zeros(0, "<u2")),
+            "fx_n": np.array(rn["fx_n"], "<u4"), "fx_type": np.array(cols["fx_type"], np.uint8),
+            "fx_q": np.array(cols["fx_q"], "<i2"), "fx_head": np.array(cols["fx_head"], np.uint8), "fx_var": np.array(cols["fx_var"], np.uint8),
+            "cb_n": np.array(rn["cb_n"], "<u4"), "cb_q": np.array(cols["cb_q"], "<i2"),
         }
-        meta = {"kind": "pack", "version": DATA_VERSION, "pack": [pi, pj], "quant": QUANT,
+        # buildings and roads ship as separate files: the city is flyable on the buildings alone, roads stream after
+        road_keys = [k for k in sections if k[:3] in ("rs_", "ln_", "br_", "fx_", "cb_")]
+        bsec = {k: v for k, v in sections.items() if k not in road_keys}
+        rsec = {"chunk_ij": sections["chunk_ij"], "chunk_n": np.zeros(len(chunk_n), "<u4"), **{k: sections[k] for k in road_keys}}
+        meta = {"kind": "pack", "version": DATA_VERSION, "pack": [pi, pj], "quant": QUANT, "hOffset": H_OFFSET, "hStep": H_STEP,
                 "origin": "chunk centre", "buildings": int(sum(chunk_n))}
-        raw = container(meta, sections)
+        raw = container(meta, bsec)
         rel = f"packs/p_{pi}_{pj}.bin"
         size = write(OUT / rel, raw)
-        packs.append({"i": pi, "j": pj, "file": rel, "bytes": size, "raw": len(raw), "buildings": int(sum(chunk_n)),
-                      "chunks": len(chunk_n)})
+        entry = {"i": pi, "j": pj, "file": rel, "bytes": size, "raw": len(raw), "buildings": int(sum(chunk_n)), "chunks": len(chunk_n)}
+        if any(len(sections[k]) for k in ("rs_mat", "ln_kind", "br_w", "fx_type", "cb_q")):
+            rraw = container({**meta, "kind": "roads", "buildings": 0}, rsec)
+            rrel = f"packs/r_{pi}_{pj}.bin"
+            entry.update(roads=rrel, roadBytes=write(OUT / rrel, rraw), roadRaw=len(rraw))
+        packs.append(entry)
     return packs, stats
 
 
@@ -206,7 +315,11 @@ def run() -> None:
     for old in (OUT / "packs").glob("*.bin") if (OUT / "packs").exists() else []:
         old.unlink()
 
-    packs, pstats = write_packs(bd["buildings"])
+    roads = {"chunks": {}}
+    if (STAGE / "roads.pkl").exists():
+        with open(STAGE / "roads.pkl", "rb") as f:
+            roads = pickle.load(f)
+    packs, pstats = write_packs(bd["buildings"], roads["chunks"])
     print(f"  packs: {len(packs)} files, {sum(p['bytes'] for p in packs) / 1e6:.2f} MB gz "
           f"({sum(p['raw'] for p in packs) / 1e6:.2f} MB raw), {dict(pstats)}", file=sys.stderr)
 
@@ -263,8 +376,9 @@ def run() -> None:
         "frame": frame_json(), "packGrid": [PACK_GRID.nx, PACK_GRID.ny],
         "files": {"overview": "overview.bin", "terrain": "terrain.bin", "places": "places.json",
                   "bookmarks": "bookmarks.json", "landmarks": "landmarks.json"},
-        "bytes": {"overview": ov_bytes, "terrain": t_bytes, "packs": sum(p["bytes"] for p in packs)},
-        "packs": [{k: p[k] for k in ("i", "j", "file", "bytes", "buildings", "chunks")} for p in packs],
+        "bytes": {"overview": ov_bytes, "terrain": t_bytes, "packs": sum(p["bytes"] for p in packs),
+                  "roadPacks": sum(p.get("roadBytes", 0) for p in packs)},
+        "packs": [{k: p[k] for k in ("i", "j", "file", "bytes", "buildings", "chunks", "roads", "roadBytes") if k in p} for p in packs],
         "stats": {"buildings": bd["stats"], "packs": dict(pstats), "overview": ov["stats"]},
         "sources": sources,
         "attribution": [
@@ -272,6 +386,8 @@ def run() -> None:
             "Google Open Buildings v3 and 2.5D Temporal (CC BY 4.0)",
             "Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
             "ESA WorldCover 2021 (CC BY 4.0); contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+            "Road surfaces classified from modified Copernicus Sentinel-2 data (2023-2025)",
+            "Road textures: ambientCG (CC0)",
         ],
     }
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))

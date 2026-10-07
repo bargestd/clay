@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import time
 
-from . import buildings, fetch, heights, openbuildings, osm, overview, pack, terrain
+from . import buildings, fetch, heights, openbuildings, osm, overview, pack, roads, sentinel, terrain
 
 STAGES = {
     "fetch": lambda: fetch.main(["all"]),
@@ -14,8 +14,11 @@ STAGES = {
     "heights": heights.run,
     "terrain": terrain.run,
     "overview": overview.run,
+    "sentinel": sentinel.run,       # Sentinel-2 dry-season composite (road-surface classifier)
+    "roads": roads.run,
     "pack": pack.run,
 }
+# not in the default run (needs Pillow and a basisu build): uv run --with pillow python -m accra_pipeline.textures
 
 
 def main(argv: list[str]) -> None:

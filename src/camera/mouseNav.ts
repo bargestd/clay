@@ -15,7 +15,7 @@ type Mode = 'none' | 'orbit' | 'pan' | 'look';
 const ORBIT_SPEED = 0.005;   // rad per pixel
 const LOOK_SPEED = 0.0032;
 const MIN_PITCH = -1.55, MAX_PITCH = 0.3;
-const MIN_CLEARANCE = 3;     // metres above ground / roofs we never go below
+const MIN_CLEARANCE = 1.7;   // metres above ground we never go below (standing eye level)
 
 export class MouseNav {
   private mode: Mode = 'none';

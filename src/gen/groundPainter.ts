@@ -25,7 +25,8 @@ const ROAD_W = [24, 20, 16, 13, 11, 9, 9, 8, 7, 7, 8, 7, 6, 4.5, 3.5, 6, 2, 2, 2
 const MAJOR = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 const UNPAVED = new Set([5, 6, 7, 8, 9, 14]);       // compacted, gravel, dirt, sand, unpaved, grass
 
-export interface GroundImages { day: ImageBitmap; night: ImageBitmap; ring: ImageBitmap }
+/** day: ground colour without paved roads; roads: paved road coverage (R8, same size as day, north-first rows) */
+export interface GroundImages { day: ImageBitmap; night: ImageBitmap; ring: ImageBitmap; roads: Uint8Array; roadsW: number; roadsH: number }
 
 export function paintGround(ov: Container, terr: Container, W: number, detail: Bounds): GroundImages {
   const [x0, y0, x1, y1] = detail;
@@ -131,11 +132,22 @@ export function paintGround(ov: Container, terr: Container, W: number, detail: B
     if (lit) pathOf(rd.xy, rd.first[k], rd.len[k], false, 0.5, gp.pn);
   }
   const ordered = [...groups.values()].sort((a, b) => b.cls - a.cls);
+  // Paved roads go to a coverage mask instead of the colour: the terrain shader paints them only beyond the road-mesh
+  // radius (M4), so the 5 m texels never bleed dark halos around the real road meshes. Unpaved roads and footways
+  // stay in the colour (laterite on laterite ground barely shows).
+  const mask = new OffscreenCanvas(W, H);
+  const mctx = mask.getContext('2d') as Ctx;
+  mctx.fillStyle = '#000'; mctx.fillRect(0, 0, W, H);
+  mctx.lineCap = 'round'; mctx.lineJoin = 'round'; mctx.strokeStyle = '#fff';
   for (const pass of [0, 1]) {
     for (const gp of ordered) {
+      const paved = !gp.unpaved && gp.cls < 16;
+      if (paved) {
+        if (pass === 1) { mctx.lineWidth = Math.max(1.2, gp.w * s); mctx.stroke(gp.p); }
+        continue;
+      }
       if (gp.cls >= 16 && pass === 0) continue;                   // footways: no casing
-      ctx.strokeStyle = pass === 0 ? (gp.unpaved ? '#8f6a4c' : '#8a8378')
-        : gp.unpaved ? '#a5714d' : gp.cls <= 4 || (gp.cls >= 5 && gp.cls <= 9) ? '#3d3d40' : gp.cls >= 16 ? '#9b9184' : '#4d4c4b';
+      ctx.strokeStyle = pass === 0 ? '#8f6a4c' : gp.unpaved ? '#a5714d' : '#9b9184';
       ctx.lineWidth = Math.max(pass ? 1.2 : 1.6, (gp.w + (pass ? 0 : 3)) * s);
       ctx.stroke(gp.p);
     }
@@ -175,7 +187,14 @@ export function paintGround(ov: Container, terr: Container, W: number, detail: B
   }
   rctx.putImageData(rimg, 0, 0);
 
-  return { day: day.transferToImageBitmap(), night: night.transferToImageBitmap(), ring: ring.transferToImageBitmap() };
+  // mask: red channel only, read back in strips to keep the transient memory down
+  const roads = new Uint8Array(W * H);
+  for (let y = 0; y < H; y += 256) {
+    const h = Math.min(256, H - y);
+    const px = mctx.getImageData(0, y, W, h).data;
+    for (let k = 0, o = y * W; k < W * h; k++) roads[o + k] = px[k * 4];
+  }
+  return { day: day.transferToImageBitmap(), night: night.transferToImageBitmap(), ring: ring.transferToImageBitmap(), roads, roadsW: W, roadsH: H };
 }
 
 function lerp(a: number, b: number, t: number): number {

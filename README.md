@@ -13,17 +13,20 @@ npm run dev      # http://127.0.0.1:5173
 ```
 
 Controls: drag to look, W A S D to fly, E / Q up and down, Shift boost, wheel for speed, N night, P perf overlay,
-L labels. URL options: `?q=low|medium|high|ultra`, `?qset=key:value,...` (override any quality field), `?bm=<bookmark>&view=overview|low`,
-`?perf=1`, `#@lat,lon,agl,heading,pitch` (the reference viewer's hash).
+L labels. You can fly down to standing eye level (1.7 m) to walk the streets; speed scales with height.
+URL options: `?q=low|medium|high|ultra`, `?qset=key:value,...` (override any quality field, e.g. `roadTex:uastc`),
+`?bm=<bookmark>&view=overview|low`, `?perf=1`, `#@lat,lon,agl,heading,pitch` (the reference viewer's hash).
 
 ## Tools
 
 | Command | What it does |
 |---|---|
-| `npm run data` | Pipeline: fetch + lock sources, OSM, Open Buildings, heights, terrain, overview, packs, `docs/data-report.md` |
+| `npm run data` | Pipeline: fetch + lock sources, OSM, Open Buildings, heights, terrain, overview, Sentinel-2 composite, roads, packs, `docs/data-report.md` |
+| `npm run textures` | Road texture arrays from the ambientCG scans -> `public/textures/` (needs the basisu build in `pipeline/cache/tools`) |
 | `npm run wasm` | Build the Rust kernels (`wasm/accra-gen`) into `src/wasm/pkg` (needs Rust + wasm-bindgen-cli + binaryen) |
 | `npm run shots -- M0 [--baseline]` | Screenshot harness: 14 bookmarks x (600 m overview, low pass) -> `docs/screens/M0/` |
 | `npm run bench -- M0` | Benchmark flight on High and Low (uncapped) + time to flyable at 25 Mbit/s -> `docs/perf/` |
+| `node tools/street.mjs M4 [--dev] [--night] [--only=ring,oxford]` | Street-level and drone shots at named poses on real roads -> `docs/screens/M4-street/` |
 | `node tools/parity.mjs` | Cold load and uncapped fps against the old viewer at every bookmark pose |
 | `uv run --no-project --with pillow python tools/contact_sheet.py M1 M0` | Side-by-side contact sheet of two milestones |
 | `npm run deploy` | Build and publish to Cloudflare Pages (run `npx wrangler@4.148.0 login` once first) |

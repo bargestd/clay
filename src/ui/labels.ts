@@ -26,8 +26,10 @@ export class Labels {
     }
   }
 
-  update(camera: THREE.PerspectiveCamera): void {
-    if (!this.visible) { for (const el of this.pool) el.style.display = 'none'; return; }
+  /** agl: camera height above ground; area names fade out below ~110 m (they float over the street otherwise) */
+  update(camera: THREE.PerspectiveCamera, agl = 1000): void {
+    const fade = Math.min(1, Math.max(0, (agl - 35) / 75));
+    if (!this.visible || fade <= 0) { for (const el of this.pool) el.style.display = 'none'; return; }
     const cam = camera.position, W = innerWidth, H = innerHeight;
     const cands: { p: P; d: number; sx: number; sy: number }[] = [];
     for (const p of this.places) {
@@ -51,7 +53,7 @@ export class Labels {
       if (el.textContent !== c.p.n) el.textContent = c.p.n;
       el.className = 'lbl t' + c.p.t;
       el.style.display = 'block';
-      el.style.opacity = String(Math.min(1, (MAXD[c.p.t] - c.d) / 600));
+      el.style.opacity = String(Math.min(1, (MAXD[c.p.t] - c.d) / 600) * fade);
       el.style.transform = `translate(${c.sx.toFixed(1)}px, ${c.sy.toFixed(1)}px) translate(-50%, -100%)`;
     }
     for (let i = used; i < POOL; i++) this.pool[i].style.display = 'none';

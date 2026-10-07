@@ -1,0 +1,135 @@
+// The streamed chunk layers: buildings (M0), road base and LOD0 street detail (M4). Each turns a worker result into
+// scene objects; the streamer handles radii, priorities, the upload budget and eviction.
+import * as THREE from 'three';
+import type { Quality } from '../core/quality';
+import type { ChunkMesh } from '../gen/buildings';
+import type { DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
+import type { Props } from '../render/props';
+import type { GenChunkResult } from '../workers/protocol';
+import type { Attached, LayerSpec } from './streaming';
+
+function box(b: Float32Array): THREE.Box3 {
+  return new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
+}
+
+function finish(g: THREE.BufferGeometry, indices: Uint32Array | Uint16Array, bounds: Float32Array): THREE.BufferGeometry {
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+  g.boundingBox = box(bounds);
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+  return g;
+}
+
+function solidGeometry(m: SolidMesh): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
+  g.setAttribute('aLayer', new THREE.BufferAttribute(m.layers, 1));
+  return finish(g, m.indices, m.bounds);
+}
+
+function decalGeometry(m: DecalMesh): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  g.setAttribute('aUv', new THREE.BufferAttribute(m.uvs, 2));
+  g.setAttribute('aPrm', new THREE.BufferAttribute(m.params, 4));
+  return finish(g, m.indices, m.bounds);
+}
+
+function maskGeometry(m: MaskMesh): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  return finish(g, m.indices, m.bounds);
+}
+
+const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.layers.byteLength + m.colors.byteLength + m.indices.byteLength : 0);
+const decalBytes = (m: DecalMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
+const meshBytes = (m: ChunkMesh) => m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + m.indices.byteLength;
+
+function named<T extends THREE.Object3D>(o: T, name: string, renderOrder = 0): T {
+  o.name = name;
+  o.renderOrder = renderOrder;
+  return o;
+}
+
+/** Render order: opaque detail (0) before the drain stencil mask (5) before terrain and road surfaces (10). */
+export const ORDER = { detail: 0, mask: 5, cut: 10 } as const;
+
+export function buildingLayer(material: THREE.Material, q: Quality): LayerSpec {
+  return {
+    kind: 'buildings', memKind: 'buildings', bias: 1,
+    radius: (agl) => Math.min(Math.max(q.minLoadRadius + agl * 2.2, q.minLoadRadius), q.maxLoadRadius),
+    bytes: (r) => (r.mesh ? meshBytes(r.mesh) : 0),
+    gen: (r) => (r.mesh ? { ms: r.mesh.genMs, items: r.mesh.buildings } : null),
+    attach(c, r) {
+      const m = r.mesh!;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
+      finish(g, m.indices, m.bounds);
+      return { objects: [named(new THREE.Mesh(g, material), `chunk_${c.ci}_${c.cj}`)], bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
+    },
+  };
+}
+
+export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality): LayerSpec {
+  return {
+    kind: 'roads', memKind: 'roads', bias: 0.9,
+    // from high up the painted ground carries the roads (and the draw calls go to buildings)
+    radius: (agl) => (agl < q.roadMaxAgl ? q.roadRadius : 0),
+    bytes: (r) => solidBytes(r.road?.surface ?? null) + decalBytes(r.road?.decals ?? null),
+    gen: (r) => (r.road && (r.road.surface || r.road.decals) ? { ms: r.road.genMs, items: 1 } : null),
+    attach(c, r) {
+      const rb = r.road!;
+      const objects: THREE.Object3D[] = [];
+      let tris = 0;
+      if (rb.surface) {
+        objects.push(named(new THREE.Mesh(solidGeometry(rb.surface), roadMat), `roads_${c.ci}_${c.cj}`, ORDER.cut));
+        tris += rb.surface.indices.length / 3;
+      }
+      if (rb.decals) {
+        objects.push(named(new THREE.Mesh(decalGeometry(rb.decals), decalMat), `decals_${c.ci}_${c.cj}`, ORDER.cut));
+        tris += rb.decals.indices.length / 3;
+      }
+      return { objects, bytes: solidBytes(rb.surface) + decalBytes(rb.decals), tris, items: 1 };
+    },
+  };
+}
+
+export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, cableMat: THREE.LineBasicMaterial, props: Props, q: Quality): LayerSpec {
+  return {
+    kind: 'detail', memKind: 'detail', bias: 0.5,
+    // kerbs and drains vanish from a couple of hundred metres up; props stay legible a little higher
+    radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
+    bytes: (r) => {
+      const d = r.detail;
+      return d ? solidBytes(d.solid) + (d.mask ? d.mask.positions.byteLength + d.mask.indices.byteLength : 0) + d.cables.byteLength : 0;
+    },
+    gen: (r) => (r.detail ? { ms: r.detail.genMs, items: r.detail.props.length / 6 } : null),
+    attach(c, r) {
+      const d = r.detail!;
+      const objects: THREE.Object3D[] = [];
+      let tris = 0, bytes = 0;
+      if (d.solid) {
+        objects.push(named(new THREE.Mesh(solidGeometry(d.solid), solidMat), `detail_${c.ci}_${c.cj}`, ORDER.detail));
+        tris += d.solid.indices.length / 3;
+        bytes += solidBytes(d.solid);
+      }
+      if (d.mask) {
+        objects.push(named(new THREE.Mesh(maskGeometry(d.mask), maskMat), `drainmask_${c.ci}_${c.cj}`, ORDER.mask));
+        bytes += d.mask.positions.byteLength + d.mask.indices.byteLength;
+      }
+      if (d.cables.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(d.cables, 3));
+        g.computeBoundingSphere();
+        objects.push(named(new THREE.LineSegments(g, cableMat), `cables_${c.ci}_${c.cj}`, ORDER.detail));
+        bytes += d.cables.byteLength;
+      }
+      props.set(c.key, d.props);
+      if (!objects.length && !d.props.length) return null;
+      return { objects, bytes, tris, items: d.props.length / 6 };
+    },
+    detach(c: { key: number }, _a: Attached) { props.set(c.key, null); },
+  };
+}

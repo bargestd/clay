@@ -1,6 +1,6 @@
 # Data report
 
-Generated 2026-10-07 by `npm run data` (pipeline stage `pack`). Data version 1.
+Generated 2026-10-07 by `npm run data` (pipeline stage `pack`). Data version 2.
 
 Encoding (M0 A/B on a 120k-building sample, gzip -9 city-wide estimate): 2 cm + raw keys 16.9 MB; 5 cm + delta OSM ids, no Open Buildings keys 13.2 MB (chosen); 10 cm 12.4 MB; varint coordinates 14.6 MB. zstd -19 and brotli -11 were only 3-4% smaller than gzip -9, which decodes natively (DecompressionStream), so packs ship gzip.
 

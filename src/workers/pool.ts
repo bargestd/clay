@@ -1,8 +1,8 @@
 // Generation worker pool: priority queue per worker, pack affinity (a pack is decompressed once, by one worker),
 // a cap on in-flight jobs so priorities stay fresh, and cancellation of jobs the camera no longer needs.
-import type { GenChunk, GenInit, GenResponse } from './protocol';
+import type { GenChunk, GenInit, GenResponse, LayerKind } from './protocol';
 
-export interface Job { id: number; ci: number; cj: number; file: string; affinity: number; priority: number }
+export interface Job { id: number; ci: number; cj: number; file: string; kind: LayerKind; affinity: number; priority: number }
 
 interface Slot { worker: Worker; queue: Job[]; inFlight: Map<number, Job> }
 
@@ -65,7 +65,7 @@ export class GenPool {
       for (let k = 1; k < slot.queue.length; k++) if (slot.queue[k].priority < slot.queue[best].priority) best = k;
       const job = slot.queue.splice(best, 1)[0];
       slot.inFlight.set(job.id, job);
-      const msg: GenChunk = { type: 'chunk', id: job.id, ci: job.ci, cj: job.cj, file: job.file };
+      const msg: GenChunk = { type: 'chunk', id: job.id, ci: job.ci, cj: job.cj, file: job.file, kind: job.kind };
       slot.worker.postMessage(msg);
     }
   }
