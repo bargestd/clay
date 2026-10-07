@@ -32,7 +32,9 @@ export interface RoadData {
   lnVerts: Int32Array;
   brW: Uint16Array;         // deck width, dm
   brMat: Uint8Array;
-  brClear: Uint8Array;      // clearance, dm
+  brKind: Uint8Array;       // 0 bridge span (deck slab on piers), 1 approach on an embankment (retaining walls)
+  brLanes: Uint8Array;      // lanes, bit 7 one-way
+  brF: Uint8Array;          // per vertex: bit 0 / 1 no parapet on the left / right (merging decks, near the ground)
   brLen: Uint16Array;
   brVert: Uint32Array;
   brVerts: Int32Array;
@@ -105,7 +107,8 @@ function decodeRoads(c: Container): RoadData | null {
   return {
     rsMat: c.u8('rs_mat'), rsKind: c.u8('rs_kind'), rsRings, rsRingFirst, rsRingLen, rsRingVert: rs.first, rsVerts: rs.verts,
     lnKind: c.u8('ln_kind'), lnW: c.u8('ln_w'), lnLen, lnVert: ln.first, lnVerts: ln.verts,
-    brW: c.u16('br_w'), brMat: c.u8('br_mat'), brClear: c.u8('br_clear'), brLen, brVert: br.first, brVerts: br.verts, brZ,
+    brW: c.u16('br_w'), brMat: c.u8('br_mat'), brKind: c.u8('br_kind'), brLanes: c.u8('br_lanes'), brF: c.u8('br_f'),
+    brLen, brVert: br.first, brVerts: br.verts, brZ,
     fxType: c.u8('fx_type'), fxQ: c.i16('fx_q'), fxHead: c.u8('fx_head'), fxVar: c.u8('fx_var'), cbQ: c.i16('cb_q'),
   };
 }

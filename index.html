@@ -13,7 +13,11 @@
 <div id="top">
   <div id="hud" class="panel"><div class="where">Accra</div><div class="stats">starting…</div></div>
   <div id="controls">
-    <select id="jump" aria-label="Fly to a place"><option value="">Fly to…</option></select>
+    <div id="jumpbox">
+      <input id="jump" type="search" role="combobox" aria-label="Fly to a place" aria-autocomplete="list" aria-expanded="false"
+        aria-controls="jumplist" placeholder="Fly to…   /" autocomplete="off" spellcheck="false">
+      <ul id="jumplist" role="listbox" class="panel" aria-label="Places" hidden></ul>
+    </div>
     <button id="nightBtn" type="button">Night</button>
   </div>
 </div>

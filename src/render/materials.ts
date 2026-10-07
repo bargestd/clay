@@ -9,11 +9,26 @@ export const FLOOR = 3.2;    // storey height (m)
 
 export interface SharedUniforms {
   uNight: { value: number };
+  /** aerial haze on ground surfaces: e-folding distance (m); the ridges 25 km out still read through it */
+  uHaze: { value: number };
+  /** building streaming radius (m): buildings dither out over its last 14% instead of fogging into pale ghosts */
+  uFadeR: { value: number };
   /** painted street-light illuminance over the detail domain (the ground night texture), lit surfaces multiply it */
   uNightTex: { value: THREE.Texture | null };
   /** detail domain for uNightTex: x0, y1, 1 / width, 1 / height (local metres) */
   uGroundRect: { value: THREE.Vector4 };
 }
+
+/** Replaces three's fog on ground-level surfaces: haze grows with distance, never quite hides distant terrain. */
+export const HAZE_FOG = /* glsl */ `
+  #ifdef USE_FOG
+    {
+      float hzd = length(vHazeW - cameraPosition);
+      float hz = 1.0 - exp(-pow(hzd / uHaze, 1.3));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(hz, 0.0, 0.9));
+    }
+  #endif`;
+export const HAZE_PARS = /* glsl */ `uniform float uHaze;`;
 
 /** GLSL: street-light illuminance at a world position (three.js axes), 0 outside the detail domain. */
 export const STREETLIGHT_GLSL = /* glsl */ `
@@ -45,9 +60,25 @@ export function createBuildingMaterial(shared: SharedUniforms): THREE.MeshStanda
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   m.defines = { USE_UV: '' };
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = shared.uNight;
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <fog_fragment>', HAZE_FOG)
+      .replace('#include <clipping_planes_fragment>', /* glsl */ `#include <clipping_planes_fragment>
+        {
+          // screen-door fade at the streaming edge (M2's TAA will smooth it)
+          float fd = length(vHazeW.xz - cameraPosition.xz);
+          float fade = smoothstep(uFadeR * 0.86, uFadeR * 0.99, fd);
+          // interleaved gradient noise: no visible hatching, unlike an ordered pattern
+          float ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+          if (fade > ign + 0.001) discard;
+        }`)
       .replace('#include <common>', /* glsl */ `#include <common>
+        varying vec3 vHazeW;
+        ${HAZE_PARS}
+        uniform float uFadeR;
         uniform float uNight;
         float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
@@ -91,6 +122,7 @@ export function createTerrainMaterial(shared: SharedUniforms, map: THREE.Texture
   const detail = !!o.road, masked = !!o.roadMask;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = shared.uNight;
+    sh.uniforms.uHaze = shared.uHaze;
     if (o.road) Object.assign(sh.uniforms, { uAlbedo: o.road.uAlbedo, uNormal: o.road.uNormal, uTex: o.road.uTex, uOrigin: o.road.uOrigin, uOff: o.road.uOff, uTile: o.road.uTile });
     if (o.roadMask) Object.assign(sh.uniforms, { uRoadMask: o.roadMask, uRoadNear: o.roadNear ?? { value: 0 } });
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
@@ -100,10 +132,12 @@ export function createTerrainMaterial(shared: SharedUniforms, map: THREE.Texture
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec2 vGUv;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGUv = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, 'vWPos'));
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWPos;
         varying vec2 vGUv;
+        ${HAZE_PARS}
         vec3 streetLit(vec3 albedo, vec3 light) {
           float l = dot(light, vec3(0.2126, 0.7152, 0.0722));
           return mix(vec3(l), light, 0.7) * l * (albedo * 1.9 + 0.006);
@@ -112,7 +146,8 @@ export function createTerrainMaterial(shared: SharedUniforms, map: THREE.Texture
         ${detail ? 'uniform sampler2DArray uAlbedo; uniform sampler2DArray uNormal; uniform float uTex; uniform vec3 uOrigin; uniform vec3 uOff[9]; uniform float uTile[9];' : ''}
         ${NOISE_GLSL}`)
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
-        float nz = fbm(vWPos.xz * 0.045) * 0.6 + fbm(vWPos.xz * 0.37) * 0.4;
+        float tdist = length(vWPos - cameraPosition);
+        float nz = fbm(vWPos.xz * 0.045) * 0.6 + mix(fbm(vWPos.xz * 0.37), 0.5, smoothstep(250.0, 900.0, tdist)) * 0.4;
         diffuseColor.rgb *= 0.82 + 0.36 * nz;
         ${masked ? `{
           // paved roads from the mask, only where no road meshes are loaded

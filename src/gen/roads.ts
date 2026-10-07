@@ -561,22 +561,29 @@ function scatterBlobs(c: Ctx, rings: Float64Array[], dec: Decals, density: numbe
   }
 }
 
+/**
+ * An elevated part from the pipeline's elevation solve: a bridge span (deck slab, parapets, piers, seen from below) or
+ * an approach on an embankment (deck between retaining walls down to the ground). Parapets drop out per vertex where
+ * the edge runs onto another deck (ramps merging) or the deck is still almost on the ground.
+ */
 function buildBridge(c: Ctx, s: Solid, dec: Decals, k: number): void {
   const rd = c.rd;
   const n = rd.brLen[k], v0 = rd.brVert[k];
   if (n < 2) return;
-  const W = rd.brW[k] / 10, hw = W / 2, layer = rd.brMat[k];
-  const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n);
+  const W = rd.brW[k] / 10, hw = W / 2, layer = rd.brMat[k], span = rd.brKind[k] === 0;
+  const lanes = rd.brLanes[k] & 127, oneway = (rd.brLanes[k] & 128) !== 0;
+  const xs = new Float64Array(n), ys = new Float64Array(n), zs = new Float64Array(n), gs = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     xs[i] = c.ox + rd.brVerts[(v0 + i) * 2] * c.q;
     ys[i] = c.oy + rd.brVerts[(v0 + i) * 2 + 1] * c.q;
     // the pipeline's deck height is above its bilinear DTM; re-base it on the rendered mesh, and meet the ground roads
-    // (lifted ROAD_Y) a couple of centimetres above them at the ramp ends
+    // (lifted ROAD_Y) a couple of centimetres above them where the deck comes down
+    gs[i] = H(c, xs[i], ys[i]);
     const clear = rd.brZ[v0 + i] - c.t.heightAt(xs[i], ys[i]);
-    zs[i] = H(c, xs[i], ys[i]) + Math.max(ROAD_Y + 0.02, clear - 0.1);
+    zs[i] = gs[i] + Math.max(ROAD_Y + 0.02, clear - 0.1);
   }
-  const thick = 1.0, par = 0.9, pw = 0.32;
-  const concrete: Rgb = [206, 204, 198];
+  const thick = span ? 1.0 : 0.0, par = 0.9, pw = 0.32;
+  const concrete: Rgb = [206, 204, 198], wallCol: Rgb = [196, 192, 184];
   const CB = L.concreteClean;
   let prev: number[] | null = null;
   let along = 0, nextPier = 12;
@@ -589,25 +596,33 @@ function buildBridge(c: Ctx, s: Solid, dec: Decals, k: number): void {
     const nx = -ty, ny = tx;
     const x = xs[i], y = ys[i], z = zs[i];
     const lx = x + nx * hw, ly = y + ny * hw, rx = x - nx * hw, ry = y - ny * hw;
+    const lo = lx + nx * pw, loy = ly + ny * pw, ro = rx - nx * pw, roy = ry - ny * pw;
+    // the bottom of the side faces: the slab soffit on spans, the ground (and a bit below) on embankments
+    const lb = span ? z - thick : H(c, lo, loy) - 0.3, rb = span ? z - thick : H(c, ro, roy) - 0.3;
     const cur = [
-      s.v(lx, ly, z, layer), s.v(rx, ry, z, layer),                                                       // 0-1 deck top
-      s.v(lx, ly, z, CB, concrete), s.v(lx, ly, z + par, CB, concrete),                                 // 2-5 left parapet
-      s.v(lx + nx * pw, ly + ny * pw, z + par, CB, concrete), s.v(lx + nx * pw, ly + ny * pw, z - thick, CB, concrete),
-      s.v(rx, ry, z, CB, concrete), s.v(rx, ry, z + par, CB, concrete),                                 // 6-9 right parapet
-      s.v(rx - nx * pw, ry - ny * pw, z + par, CB, concrete), s.v(rx - nx * pw, ry - ny * pw, z - thick, CB, concrete),
+      s.v(lx, ly, z, layer), s.v(rx, ry, z, layer),                                          // 0-1 deck top
+      s.v(lx, ly, z, CB, concrete), s.v(lx, ly, z + par, CB, concrete),                     // 2-5 left parapet
+      s.v(lo, loy, z + par, CB, concrete), s.v(lo, loy, lb, CB, span ? concrete : wallCol),
+      s.v(rx, ry, z, CB, concrete), s.v(rx, ry, z + par, CB, concrete),                     // 6-9 right parapet
+      s.v(ro, roy, z + par, CB, concrete), s.v(ro, roy, rb, CB, span ? concrete : wallCol),
+      s.v(lo, loy, z, CB, wallCol), s.v(ro, roy, z, CB, wallCol),                           // 10-11 wall tops without parapet
     ];
     if (prev) {
-      // two-sided: decks are seen from above and below, parapets from both sides
+      const f0 = rd.brF[v0 + i - 1], f1 = rd.brF[v0 + i];
+      const parL = !((f0 | f1) & 1), parR = !((f0 | f1) & 2);
+      // two-sided: decks are seen from above and below, walls and parapets from both sides
       s.quad(prev[0], prev[1], cur[1], cur[0]); s.quad(prev[0], cur[0], cur[1], prev[1]);
-      for (const [a, b] of [[2, 3], [3, 4], [4, 5], [6, 7], [7, 8], [8, 9], [5, 9]] as const) {
-        s.quad(prev[a], cur[a], cur[b], prev[b]); s.quad(prev[a], prev[b], cur[b], cur[a]);
-      }
+      const faces: [number, number][] = [];
+      if (parL) faces.push([2, 3], [3, 4], [4, 5]); else faces.push([0, 10], [10, 5]);
+      if (parR) faces.push([6, 7], [7, 8], [8, 9]); else faces.push([1, 11], [11, 9]);
+      if (span) faces.push([5, 9]);                                                      // soffit
+      for (const [a, b] of faces) { s.quad(prev[a], cur[a], cur[b], prev[b]); s.quad(prev[a], prev[b], cur[b], cur[a]); }
     }
     prev = cur;
     if (i > 0) {
       const seg = Math.hypot(x - xs[i - 1], y - ys[i - 1]);
       along += seg;
-      while (along >= nextPier) {      // piers every 24 m where the deck is high enough
+      while (span && along >= nextPier) {      // piers every 24 m where the deck is high enough
         const f = 1 - (along - nextPier) / Math.max(1e-6, seg);
         const pxp = xs[i - 1] + (x - xs[i - 1]) * f, pyp = ys[i - 1] + (y - ys[i - 1]) * f, zp = zs[i - 1] + (z - zs[i - 1]) * f;
         const gp = H(c, pxp, pyp);
@@ -616,16 +631,28 @@ function buildBridge(c: Ctx, s: Solid, dec: Decals, k: number): void {
       }
     }
   }
-  // centre line on wider decks
-  if (W >= 6) {
+  // markings on the deck: centre line (two-way), lane lines, edge lines on wide decks
+  const offs: [number, number, number][] = [];         // offset from the centreline, half-width, decal kind
+  if (W >= 5.5) {
+    if (!oneway) offs.push([0, 0.06, W >= 12 ? DK.solid : DK.dash]);
+    const per = oneway ? Math.max(1, lanes) : Math.max(1, Math.floor(lanes / 2));
+    const lw = (oneway ? W : hw) / per;
+    for (let li = 1; li < per; li++) {
+      if (oneway) offs.push([-hw + li * lw, 0.06, DK.laneDash]);
+      else { offs.push([li * lw, 0.06, DK.laneDash]); offs.push([-li * lw, 0.06, DK.laneDash]); }
+    }
+    if (W >= 6) { offs.push([hw - 0.35, 0.075, DK.edge]); offs.push([-(hw - 0.35), 0.075, DK.edge]); }
+  }
+  for (const [o, mw, kind] of offs) {
     let pl = -1, pr = -1, al = 0;
     for (let i = 0; i < n; i++) {
       if (i) al += Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
       const dx = i < n - 1 ? xs[i + 1] - xs[i] : xs[i] - xs[i - 1], dy = i < n - 1 ? ys[i + 1] - ys[i] : ys[i] - ys[i - 1];
       const dl = Math.hypot(dx, dy) || 1;
-      const nx = (-dy / dl) * 0.06, ny = (dx / dl) * 0.06;
-      const l = dec.v(xs[i] + nx, ys[i] + ny, zs[i] + DECAL_Y, al, -1, DK.dash, 230, 7, 0);
-      const r = dec.v(xs[i] - nx, ys[i] - ny, zs[i] + DECAL_Y, al, 1, DK.dash, 230, 7, 0);
+      const nx = -dy / dl, ny = dx / dl;
+      const cx = xs[i] + nx * o, cy = ys[i] + ny * o;
+      const l = dec.v(cx + nx * mw, cy + ny * mw, zs[i] + DECAL_Y, al, -1, kind, 220, 7, 0);
+      const r = dec.v(cx - nx * mw, cy - ny * mw, zs[i] + DECAL_Y, al, 1, kind, 220, 7, 0);
       if (pl >= 0) dec.quadUp(pl, pr, r, l);
       pl = l; pr = r;
     }

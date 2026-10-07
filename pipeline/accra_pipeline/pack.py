@@ -26,7 +26,7 @@ from .frame import CHUNK, CHUNKS_PER_PACK, DETAIL, PACK, PACK_GRID, QUANT, RING,
 STAGE = CACHE / "stage"
 REPO = PIPE_ROOT.parent
 OUT = REPO / "public" / "data" / "v1"
-DATA_VERSION = 2
+DATA_VERSION = 3
 H_OFFSET, H_STEP = -50.0, 0.02      # heightmap encoding: metres = H_OFFSET + u16 * H_STEP
 
 DTYPES = {np.dtype("u1"): "u8", np.dtype("i1"): "i8", np.dtype("<u2"): "u16", np.dtype("<i2"): "i16",
@@ -134,6 +134,17 @@ def line_q(coords, ox: float, oy: float) -> np.ndarray | None:
     return q
 
 
+def line_q_keep(coords, ox: float, oy: float):
+    """line_q plus the mask of the vertices it kept (per-vertex attributes must drop the same ones)."""
+    q = np.round((np.asarray(coords, np.float64)[:, :2] - (ox, oy)) / QUANT).astype(np.int64)
+    keep = np.ones(len(q), bool)
+    keep[1:] = np.any(q[1:] != q[:-1], axis=1)
+    q = q[keep]
+    if len(q) < 2 or np.abs(q).max() >= 32768:
+        return None, None
+    return q, keep
+
+
 def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
     """Packs carry, per 500 m chunk: building footprints (v1) and road data (v2): surface polygons, typed polylines
     (kerbs, drains, markings, rails), bridge decks with an elevation profile, furniture and cable spans."""
@@ -220,13 +231,15 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
                 nl += 1
             nb = 0
             for br in rc.get("bridges", []):
-                q = line_q(br["line"].coords, ox, oy)
-                if q is None or len(q) != len(br["z"]):
+                q, keep = line_q_keep(br["line"].coords, ox, oy)
+                if q is None:
                     continue
                 cols["br_w"].append(min(65535, int(round(br["width"] * 10)))); cols["br_mat"].append(br["mat"])
-                cols["br_clear"].append(min(255, int(round(br["clearance"] * 10)))); cols["br_len"].append(len(q))
+                cols["br_kind"].append(br["kind"]); cols["br_lanes"].append(min(127, br["lanes"]) | (128 if br["oneway"] else 0))
+                cols["br_len"].append(len(q))
                 cols["br_v"].append(np.concatenate(([q[0]], np.diff(q, axis=0))))
-                cols["br_z"].append(np.clip(np.round((br["z"] - H_OFFSET) / H_STEP), 0, 65535).astype(np.int64))
+                cols["br_z"].append(np.clip(np.round((np.asarray(br["z"])[keep] - H_OFFSET) / H_STEP), 0, 65535).astype(np.int64))
+                cols["br_f"].append(np.asarray(br["flags"], np.uint8)[keep])
                 nb += 1
             nf = 0
             for typ, x, y, head, var in rc.get("furniture", []):
@@ -279,8 +292,10 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
             "ln_n": np.array(rn["ln_n"], "<u4"), "ln_kind": np.array(cols["ln_kind"], np.uint8),
             "ln_w": np.array(cols["ln_w"], np.uint8), "ln_len": np.array(cols["ln_len"], "<u2"), "ln_lo": ln_lo, "ln_hi": ln_hi,
             "br_n": np.array(rn["br_n"], "<u4"), "br_w": np.array(cols["br_w"], "<u2"), "br_mat": np.array(cols["br_mat"], np.uint8),
-            "br_clear": np.array(cols["br_clear"], np.uint8), "br_len": np.array(cols["br_len"], "<u2"), "br_lo": br_lo, "br_hi": br_hi,
+            "br_kind": np.array(cols["br_kind"], np.uint8), "br_lanes": np.array(cols["br_lanes"], np.uint8),
+            "br_len": np.array(cols["br_len"], "<u2"), "br_lo": br_lo, "br_hi": br_hi,
             "br_z": (np.concatenate(cols["br_z"]).astype("<u2") if cols["br_z"] else np.zeros(0, "<u2")),
+            "br_f": (np.concatenate(cols["br_f"]).astype(np.uint8) if cols["br_f"] else np.zeros(0, np.uint8)),
             "fx_n": np.array(rn["fx_n"], "<u4"), "fx_type": np.array(cols["fx_type"], np.uint8),
             "fx_q": np.array(cols["fx_q"], "<i2"), "fx_head": np.array(cols["fx_head"], np.uint8), "fx_var": np.array(cols["fx_var"], np.uint8),
             "cb_n": np.array(rn["cb_n"], "<u4"), "cb_q": np.array(cols["cb_q"], "<i2"),

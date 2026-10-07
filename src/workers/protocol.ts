@@ -46,7 +46,7 @@ export interface TerrainMeshData {
 export type WorldResponse =
   | { type: 'terrain'; data: TerrainData; ms: number; bytes: number }
   | { type: 'terrainMesh'; detail: TerrainMeshData; ring: TerrainMeshData; ms: number }
-  | { type: 'ground'; day: ImageBitmap; night: ImageBitmap; ring: ImageBitmap; roads: Uint8Array; roadsW: number; roadsH: number; ms: number; bytes: number }
+  | { type: 'ground'; day: ImageBitmap; night: ImageBitmap; ring: ImageBitmap; roads: ImageBitmap; ms: number; bytes: number }
   | { type: 'error'; message: string };
 
 /** Minimal typing for a dedicated worker scope (avoids pulling the WebWorker lib into the DOM build). */

@@ -22,9 +22,14 @@ export const POSES = [
   { id: 'guardrail', name: 'Guardrail outside the built-up area', x: 4837.1, y: 1011.2, heading: 174, side: 3, agl: 1.7, pitch: -4, back: 15 },
   { id: 'gates', name: 'Open drain with slab crossings at gates', x: -102.3, y: -6820.1, heading: 324, side: -1.6, agl: 1.7, pitch: -14, back: 8 },
   { id: 'gates-drone', name: 'Drains and gate slabs from 8 m', x: -102.3, y: -6820.1, heading: 324, side: -1.6, agl: 8, pitch: -50, back: 6 },
+  { id: 'ug-overpass', name: 'University of Ghana main entrance overpass, 70 m', x: 4430, y: 4495, heading: 20, side: 0, agl: 70, pitch: -38, back: 110 },
+  { id: 'ug-overpass-street', name: 'UG main entrance overpass from the trunk road', x: 4444, y: 4497, heading: 2, side: 0, agl: 1.7, pitch: 3, back: 95 },
   { id: 'circle-drone', name: 'Kwame Nkrumah Circle, 40 m', x: 443, y: -4424, heading: 20, side: 0, agl: 40, pitch: -32, back: 90 },
   { id: 'osu-drone', name: 'Osu, 25 m', x: 4519.6, y: -6148.7, heading: 64, side: 0, agl: 25, pitch: -38, back: 40 },
   { id: 'cbd-air', name: 'CBD, 300 m', x: 697.7, y: -5253.1, heading: 340, side: 0, agl: 300, pitch: -30, back: 600 },
+  { id: 'north-ridge', name: 'Looking north to Legon and the Akuapem hills, 250 m', x: 2500, y: -2000, heading: 10, side: 0, agl: 250, pitch: -6, back: 0 },
+  { id: 'west-ridge', name: 'Weija and the western ridge, 300 m', x: -9000, y: -6500, heading: 300, side: 0, agl: 300, pitch: -10, back: 0 },
+  { id: 'legon-hill', name: 'Legon hill from the airport, 120 m', x: 5500, y: -500, heading: 330, side: 0, agl: 120, pitch: -5, back: 0 },
 ];
 
 const args = process.argv.slice(2);

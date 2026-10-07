@@ -9,7 +9,7 @@ import type { TerrainMeshData, WorldInit, WorldResponse } from './workers/protoc
 import { Streaming } from './stream/streaming';
 import { buildingLayer, detailLayer, ORDER, roadLayer } from './stream/layers';
 import { memory, textureBytes } from './stream/memory';
-import { createBuildingMaterial, createTerrainMaterial, groundTexture, type SharedUniforms } from './render/materials';
+import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, createTerrainMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
 import { Props } from './render/props';
 import { Sky } from './render/sky';
@@ -80,7 +80,8 @@ async function main(): Promise<void> {
   const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 2, 90000);
-  const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() } };
+  const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
+    uHaze: { value: 26000 }, uFadeR: { value: q.minLoadRadius } };
   {
     const [x0, y0, x1, y1] = frame.detail;
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
@@ -108,6 +109,13 @@ async function main(): Promise<void> {
   const sky = new Sky(renderer, scene, shared, [detailMat, ringMat]);
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(160000, 160000),
     new THREE.MeshStandardMaterial({ color: 0x1d5566, roughness: 0.12, metalness: 0.0, envMapIntensity: 0.9 }));
+  (sea.material as THREE.MeshStandardMaterial).onBeforeCompile = (sh) => {
+    sh.uniforms.uHaze = shared.uHaze;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vHazeW;\n${HAZE_PARS}`)
+      .replace('#include <fog_fragment>', HAZE_FOG);
+  };
   sea.rotation.x = -Math.PI / 2;
   sea.updateMatrix();
   sea.matrixAutoUpdate = false;
@@ -136,13 +144,10 @@ async function main(): Promise<void> {
         detailMat.map = day; detailMat.emissiveMap = night; detailMat.color.set(0xffffff); detailMat.needsUpdate = true;
         shared.uNightTex.value = night;
         ringMat.map = ring; ringMat.color.set(0xffffff); ringMat.needsUpdate = true;
-        const mask = new THREE.DataTexture(m.roads, m.roadsW, m.roadsH, THREE.RedFormat, THREE.UnsignedByteType);
-        mask.generateMipmaps = true; mask.minFilter = THREE.LinearMipmapLinearFilter; mask.magFilter = THREE.LinearFilter;
-        mask.anisotropy = renderer.capabilities.getMaxAnisotropy(); mask.needsUpdate = true;
-        roadMask.value = mask;
+        roadMask.value = groundTexture(m.roads, renderer, false);
         detailMat.needsUpdate = true;
         memory.add('ground', textureBytes(m.day.width, m.day.height) + textureBytes(m.night.width, m.night.height) + textureBytes(m.ring.width, m.ring.height)
-          + textureBytes(m.roadsW, m.roadsH, true, 1));
+          + textureBytes(m.roads.width, m.roads.height));
         groundReady = true;
         workerBytes += m.bytes;
         timings.ground = m.ms;
@@ -218,7 +223,7 @@ async function main(): Promise<void> {
   }
   cam.bindTouch($('touch'));
   const labels = new Labels($('labels'), places, terrain);
-  buildMenu($<HTMLSelectElement>('jump'), bookmarks, landmarks, places, (t) => {
+  buildMenu($<HTMLInputElement>('jump'), $<HTMLUListElement>('jumplist'), bookmarks, landmarks, places, (t) => {
     if (t.kind === 'bookmark') cam.flyTo(bmView(t.b, 'overview'));
     else cam.flyTo(cam.viewOf(t.p.x, t.p.y, 200, t.p.t === 3 ? 170 : 330, t.p.t === 3 ? 450 : 950));
   });
@@ -377,9 +382,11 @@ async function main(): Promise<void> {
       const R = streaming.loadRadius;
       sky.fog.near += (R * 0.38 - sky.fog.near) * 0.25;
       sky.fog.far += (R * 1.02 - sky.fog.far) * 0.25;
+      shared.uFadeR.value += (R - shared.uFadeR.value) * 0.25;
     }
     streaming.pump();
     props.update();
+    roadUniforms.uTime.value = now / 1000;
     roadNear.value = p.y - ground < q.roadMaxAgl ? q.roadRadius : 0;
     updateRoadOrigin(roadUniforms, camera);
     sky.follow(camera);

@@ -31,7 +31,7 @@ export class FreeCamera {
     camera.rotation.order = 'YXZ';
     addEventListener('keydown', (e) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
+      if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT' || t.isContentEditable)) return;
       this.keys.add(e.code);
       if (e.code === 'Equal' || e.code === 'NumpadAdd') this.speedScale = Math.min(8, this.speedScale * 1.25);
       if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.speedScale = Math.max(0.125, this.speedScale / 1.25);

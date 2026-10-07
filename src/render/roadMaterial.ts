@@ -7,7 +7,7 @@
 // Open drains cut the terrain with the stencil buffer: the mask writes 1, terrain and road surfaces skip those pixels.
 import * as THREE from 'three';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
+import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 
 /** texture-array layers, mirrored in pipeline/accra_pipeline/textures.py LAYERS and src/gen/roads.ts L */
 export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean'];
@@ -30,6 +30,10 @@ export interface RoadUniforms {
   uTile: { value: number[] };
   uFlat: { value: THREE.Color[] };
   uTint: { value: THREE.Color[] };
+  /** seconds, for the heat shimmer */
+  uTime: { value: number };
+  /** 0..1 strength of the hot-asphalt mirage (daytime) */
+  uHeat: { value: number };
 }
 
 export function createRoadUniforms(): RoadUniforms {
@@ -41,6 +45,8 @@ export function createRoadUniforms(): RoadUniforms {
     uTile: { value: TILE.slice() },
     uFlat: { value: FLAT.map((c) => new THREE.Color(c)) },
     uTint: { value: TINT.map((c) => new THREE.Color(c)) },
+    uTime: { value: 0 },
+    uHeat: { value: 1 },
   };
 }
 
@@ -63,7 +69,13 @@ export function updateRoadOrigin(u: RoadUniforms, camera: THREE.Camera): void {
 const NOISE = /* glsl */ `
   float rhash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float rnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(rhash(i), rhash(i + vec2(1,0)), u.x), mix(rhash(i + vec2(0,1)), rhash(i + vec2(1,1)), u.x), u.y); }`;
+    return mix(mix(rhash(i), rhash(i + vec2(1,0)), u.x), mix(rhash(i + vec2(0,1)), rhash(i + vec2(1,1)), u.x), u.y); }
+  // half the gap between the nearest two cell centres: distance to a crack in a cellular (alligator) pattern
+  float cellEdge(vec2 p){ vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 g = vec2(float(x), float(y)); vec2 o = vec2(rhash(i + g), rhash(i + g + 17.31));
+      float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    return (d2 - d1) * 0.5; }`;
 
 /** origin-relative world position (exact: the origin is a multiple of 512 m) */
 const VERT_REL = /* glsl */ `
@@ -83,7 +95,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   stencilCut(m);
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uNight: shared.uNight }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
         attribute float aLayer;
@@ -105,10 +117,14 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
         uniform vec3 uTint[9];
         uniform vec3 uOrigin;
         uniform float uNight;
+        uniform float uTime;
+        uniform float uHeat;
+        ${HAZE_PARS}
         flat varying float vLayer;
         varying vec3 vRel;
         ${NOISE}
         ${STREETLIGHT_GLSL}`)
+      .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `
@@ -132,12 +148,70 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
           vec3 orm = texture(uOrm, vec3(uv, vLayer)).rgb;
           vec3 tn = texture(uNormal, vec3(uv, vLayer)).xyz * 2.0 - 1.0;
           float macro = rnoise(wxz * 0.021) * 0.6 + rnoise(wxz * 0.13) * 0.4;
+          vec3 toCam = cameraPosition - (vRel + uOrigin);
+          float dist = length(toCam);
+          vec3 V = toCam / max(dist, 1e-3);
+          bool asphalt = li <= 2;
+          float rough = mix(0.92, clamp(orm.g * 1.05, 0.35, 1.0), uTex);
+          // close range: a 4x detail sample of the same scan (about 1 mm a texel at your feet)
+          float nearF = top ? (1.0 - smoothstep(5.0, 22.0, dist)) * uTex : 0.0;
+          if (nearF > 0.0) {
+            vec2 duv = uv * 4.03 + 0.37;
+            vec3 dA = texture(uAlbedo, vec3(duv, vLayer)).rgb, dM = textureLod(uAlbedo, vec3(0.5, 0.5, vLayer), 12.0).rgb;
+            float r = dot(dA, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(dM, vec3(0.2126, 0.7152, 0.0722)));
+            alb *= mix(1.0, clamp(r, 0.5, 1.6), nearF * 0.55);
+            vec3 dN = texture(uNormal, vec3(duv, vLayer)).xyz * 2.0 - 1.0;
+            tn = normalize(vec3(tn.xy + dN.xy * nearF * 0.7, tn.z));
+          }
+          // cracking on worn and dusty asphalt, in patches; faded out before it can alias
+          if (top && (li == 1 || li == 2) && dist < 60.0 && uTex > 0.5) {
+            // ~0.45 m cells in patches a few metres across, hairline and low-contrast like real fatigue cracking
+            vec2 cp = wxz * 2.2;
+            float wpx = fwidth(cp.x) + fwidth(cp.y);
+            float zone = smoothstep(0.62, 0.8, rnoise(wxz * 0.11 + 3.1)) * (li == 1 ? 1.0 : 0.55);
+            if (zone > 0.0 && wpx < 0.3) {
+              float e = cellEdge(cp + (rnoise(wxz * 1.9) - 0.5) * 0.45);
+              float crack = (1.0 - smoothstep(0.018, 0.018 + wpx * 1.2, e)) * zone
+                * (1.0 - smoothstep(25.0, 60.0, dist)) * (1.0 - smoothstep(0.12, 0.3, wpx));
+              alb *= 1.0 - 0.42 * crack;
+              rough = mix(rough, 1.0, crack * 0.5);
+            }
+          }
+          // aggregate glints: a few stone faces tilted at random and nearly polished catch the sun as you move
+          if (top && asphalt && dist < 30.0 && uTex > 0.5) {
+            vec2 sc = wxz * 40.0;
+            float fw = fwidth(sc.x) + fwidth(sc.y);
+            vec2 ci = floor(sc);
+            float chip = step(0.962, rhash(ci + 3.7)) * (1.0 - smoothstep(0.6, 1.2, fw)) * (1.0 - smoothstep(15.0, 30.0, dist));
+            if (chip > 0.0) {
+              vec2 rd = vec2(rhash(ci + 9.1), rhash(ci + 4.2)) * 2.0 - 1.0;
+              tn = normalize(mix(tn, vec3(rd * 0.4, 1.0), chip));
+              rough = mix(rough, 0.1, chip);
+            }
+          }
+          // heat shimmer: hot asphalt seen at a grazing angle mirrors the sky in wavering patches (daytime)
+          float mir = 0.0;
+          if (top && asphalt && uNight < 0.5 && uHeat > 0.0) {
+            float graze = 1.0 - smoothstep(0.012, 0.055, abs(dot(V, nW)));
+            float win = smoothstep(25.0, 70.0, dist) * (1.0 - smoothstep(450.0, 1000.0, dist));
+            if (graze * win > 0.0) {
+              float wob = rnoise(wxz * 0.16 + vec2(uTime * 0.33, -uTime * 0.19)) * 0.6
+                + rnoise(wxz * 0.52 + vec2(-uTime * 0.85, uTime * 0.47)) * 0.4;
+              mir = graze * win * smoothstep(0.35, 0.72, wob) * uHeat;
+            }
+          }
+          // far away: calmer normals and rougher surfaces, so nothing sparkles or swims
+          float farF = smoothstep(40.0, 160.0, dist);
+          tn.xy *= mix(1.0, 0.35, farF);
+          rough = mix(rough, max(rough, 0.85), smoothstep(80.0, 250.0, dist));
           // laterite: keep the scan's detail but pull its colour to the dry-season street tone (sRGB ~180,128,92)
           if (li == 6) { float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(alb, ll * vec3(1.62, 0.92, 0.6), 0.6); }
           else if (li == 5) alb = mix(alb, vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))), 0.75); // grey concrete pavers
           vec3 base = mix(uFlat[li], alb * uTint[li], uTex);
           diffuseColor.rgb *= base * (0.86 + 0.28 * macro) * mix(1.0, mix(1.0, orm.r, 0.55), uTex);
-          roughnessFactor = mix(0.92, clamp(orm.g * 1.05, 0.35, 1.0), uTex);
+          // the mirage is a reflection: darker albedo, near-mirror roughness, the sky comes from the environment map
+          diffuseColor.rgb *= 1.0 - 0.6 * mir;
+          roughnessFactor = mix(rough, 0.04, mir);
           vec3 nP = normalize(T * tn.x * uTex + B * tn.y * uTex + nW * mix(1.0, max(tn.z, 0.2), uTex));
           normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
         }`);
@@ -154,7 +228,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): TH
   });
   stencilCut(m);
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uOrigin: u.uOrigin, uNight: shared.uNight }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, { uOrigin: u.uOrigin, uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
         attribute vec2 aUv;
@@ -172,6 +246,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): TH
         varying vec3 vRel;
         uniform vec3 uOrigin;
         uniform float uNight;
+        ${HAZE_PARS}
         ${NOISE}
         ${STREETLIGHT_GLSL}
         // signed coverage of [a, b] along x, anti-aliased by the pixel footprint w
@@ -186,7 +261,8 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): TH
           float fw = fwidth(along) * 1.2;
           vec3 paint = vec3(0.74, 0.73, 0.69);
           vec3 col = paint; float a = 0.0; float rough = 0.62;
-          float wear = smoothstep(0.18, 0.62, rnoise(wxz * 2.7 + seed) * 0.6 + rnoise(wxz * 0.35 + seed) * 0.4 + fade * 0.45 - 0.2);
+          float fineW = 1.0 - smoothstep(0.3, 1.0, fwidth(wxz.x * 2.7) + fwidth(wxz.y * 2.7));
+          float wear = smoothstep(0.18, 0.62, mix(0.5, rnoise(wxz * 2.7 + seed), fineW) * 0.6 + rnoise(wxz * 0.35 + seed) * 0.4 + fade * 0.45 - 0.2);
           if (kind == 1) { float ph = mod(along + seed * 0.03, 9.0); a = band(ph, 0.0, 3.0, fw); }
           else if (kind == 2 || kind == 4 || kind == 5) { a = 1.0; }
           else if (kind == 3) { float ph = mod(along + seed * 0.03, 12.0); a = band(ph, 0.0, 3.0, fw); }
@@ -256,6 +332,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): TH
           dRough = rough;
         }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = dRough;')
+      .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));`);
   };

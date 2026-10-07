@@ -1,39 +1,50 @@
 # Progress
 
-## M4 Roads (7 Oct 2026) — checkpoint; terrain and elevated-road fixes in progress
+## M4 Roads (7 Oct 2026) — awaiting your review
 
-Your feedback on this checkpoint (flat terrain, disconnected interchange ramps, surface realism, a searchable Fly-to)
-is being worked on next; this section records where the roads stand.
+### Your feedback on the checkpoint, and what changed
 
-### What changed
+| You saw | Cause | Fix |
+|---|---|---|
+| Terrain looks flat everywhere | The heights were right (Kotoka runway 60 m vs 62 m real, UG Balme Library 94 m, Makola 10 m, Madina 65 m; the city rises ~190 m from the coast, median slope 2.3%), but linear fog hid everything past ~6 km, so no ridge ever showed, and the flat painted ground carried no shading | Ground surfaces (terrain, roads, sea) get their own long-range aerial haze, so the Weija hills, the Legon ridge and the Akuapem range read on the horizon; a hillshade relief cue in the ground textures (shading only, 2.5x exaggerated; the geometry is untouched); buildings dither out at the streaming edge instead of fogging into pale ghosts |
+| Interchanges and overpasses disconnected (UG main entrance) | OSM tags only the 40 m bridge spans; the ramps are ordinary roads, so decks ended mid-air next to ground-level roads | **Elevation solver** in the pipeline: every road node gets a height above ground. Bridge decks need their clearance where they cross a road (5.5 m, plus 6 m per extra layer), a railway (6.5 m) or water (2.5 m); the profile falls away along all connected roads at a design grade (5% majors, 7% links, 6% minor, 10% paths). Roads passing under a bridge are pinned to the ground for 100 m either side. Ways near bridges are densified to 12 m so ramps end where the grade says. Elevated parts render as bridge spans (slab, piers) or approaches on retaining walls, with lane markings; parapets drop out where ramps merge |
+| Road textures: shimmer and real textures | | A 4x detail layer up close (about 1 mm a texel at your feet), patchy hairline fatigue cracking on worn asphalt, aggregate glints that catch the sun as you move, and heat shimmer: hot asphalt mirrors the sky in wavering patches at a grazing angle 25 m–1 km ahead (daytime). Fine noise, normal maps and roughness calm down with distance so nothing flickers |
+| A searchable Fly-to | | Combobox: type to filter bookmarks, landmarks, areas and neighbourhoods (accent-insensitive, ranked exact > prefix > word > contains); arrows and Enter; `/` focuses it from anywhere; typing never moves the camera |
+
+Along the way: time-to-flyable on High swung between 2.6 and 10 s. Profiling the ground painter showed a synchronous
+canvas readback of the road mask waiting 3.6–7.1 s behind the renderer's GPU work; the mask is now handed over as a
+bitmap at half resolution (same memory), and the ground paints in 0.2 s every time.
+
+### What M4 delivers
 
 - **Road pipeline** (`pipeline/accra_pipeline/roads.py`, 60 s): 51,476 OSM road ways become per-chunk surfaces
   (union of carriageway buffers per material with a precedence order, so junctions and roundabouts are clean shared
-  areas), raised sidewalks, kerbs, drains, laterite shoulders, markings, bridge decks, railways and furniture. The heavy
-  overlays run per 500 m chunk on 9 processes; the first, city-wide version was still running after 14 minutes.
+  areas), raised sidewalks, kerbs, drains, laterite shoulders, markings, elevated decks, railways and furniture. The
+  heavy overlays run per 500 m chunk on 9 processes (a city-wide version was still running after 14 minutes).
 - **Surface classifier:** a logistic regression on a 10 m Sentinel-2 dry-season median composite (24 clearest scenes,
   12.9 clear observations per pixel, no gaps; `sentinel.py`) labels the 40,616 roads without a `surface` tag. Trained
   on 6,300 tagged residential and tertiary roads, threshold chosen on out-of-fold probabilities for balanced accuracy:
   **5-fold CV accuracy 0.77, paved recall 0.74, unpaved recall 0.84** (at the default 0.5 threshold unpaved recall was
-  only 0.50). Result: 62% of ways are laterite, which matches the suburbs.
+  only 0.50). 62% of ways come out laterite, which matches the suburbs.
 - **Street cross-sections** from the reference pass: kerbs (a fifth painted black-and-yellow or black-and-white),
   grey paver or concrete sidewalks, open U-drains (cut into the terrain with the stencil buffer), slab-covered drains with
-  grate slots and broken slabs, earth ditches, slab crossings at likely compound gates (61,646), laterite shoulders.
+  grate slots and broken slabs, earth ditches, slab crossings at likely compound gates (61,325), laterite shoulders.
 - **Markings and wear:** centre, lane and edge lines, stop lines, zebras, lane arrows at signals, wheel ruts and puddles
-  on laterite, dust on asphalt edges, patches, potholes, oil stains, gully grates and manhole covers, with per-line
-  paint wear.
-- **Bridges and flyovers:** decks with parapets and piers, ramps where they meet the ground. Kwame Nkrumah and Tetteh
-  Quarshie read correctly from the air; some approach ramps still end mid-air (being fixed, see Known issues).
-- **Furniture (226,829, plus 128,940 cable spans):** streetlights (single, double on medians, solar), utility poles
+  on laterite, dust on asphalt edges, patches, potholes, oil stains, cracking, gully grates and manhole covers, with
+  per-line paint wear.
+- **Elevated roads:** 541 bridge ways and their approaches as 2,270 elevated parts (9,629 nodes above ground). Checked
+  at Kwame Nkrumah Circle, Tetteh Quarshie and the UG main entrance (a raised roundabout over the J.J. Rawlings Avenue
+  trunk, with ramps on retaining walls).
+- **Furniture (226,000, plus 129,000 cable spans):** streetlights (single, double on medians, solar), utility poles
   with sagging cables, traffic lights (mast arms on majors), stop / give-way / name signs, trotro stops and shelters,
   billboards, container and small kiosks, umbrella stalls, speed bumps, median palms, guardrails and median barriers.
   Procedural low-poly models, one instanced draw per model (~20 draws).
 - **Runtime:** three streamed layers on the worker pool: buildings, road base (2.4 km on High) and LOD0 street detail
   (450 m, shrinking with height). Roads are draped exactly on the rendered terrain triangles (polygons split on the
-  terrain grid, no clipping or floating). Road packs are separate files that load after the city is flyable.
-- **Materials:** KTX2 texture arrays (9 CC0 ambientCG scans: albedo, normal, AO/roughness) with world-space UVs on a
-  floating origin (crisp 20 km out), an anti-tiling second sample and macro variation; procedural decals; street
-  lighting at night lights roads through their albedo.
+  terrain grid). Road packs are separate files fetched after the city is flyable.
+- **Materials:** KTX2 texture arrays (9 CC0 ambientCG scans: albedo, normal, AO/roughness) on world-space UVs with a
+  floating origin (crisp 20 km out), anti-tiling, close-range detail, cracks, glints, heat shimmer; procedural decals;
+  street lighting at night lights surfaces through their albedo.
 - **Street level:** the camera goes down to eye level (1.7 m) with an adaptive near plane; area labels fade out below
   ~110 m; cables fade with distance; close-range ground detail on the painted terrain (stop-gap until M3).
 
@@ -41,16 +52,16 @@ is being worked on next; this section records where the roads stand.
 
 | | High | Low | Budget |
 |---|---|---|---|
-| fps average / 1% low | 324 / 166 (M0: 436 / 187) | 687 / 273 | |
-| p50 / p99 / worst frame | 2.9 / 5.0 / 22.1 ms | 2.2 / 2.9 / 16.2 ms | |
+| fps average / 1% low | 302 / 142 (M0: 436 / 187) | 658 / 232 | |
+| p50 / p99 / worst frame | 3.0 / 5.8 / 26.6 ms | 1.4 / 3.4 / 22.3 ms | |
 | Frames over 33 ms | **0** | **0** | 0 |
-| GPU per frame | 4.35 ms (M0 2.5) | 1.53 ms | ≤ 6.5 ms here (≈ 14 ms M1) |
-| Draw calls / triangles (max) | 154 / 1.43 M | 42 / 0.81 M | ≤ 1,200 / ≤ 4 M |
+| GPU per frame | 4.55 ms (M0 2.5) | 1.58 ms | ≤ 6.5 ms here (≈ 14 ms M1) |
+| Draw calls / triangles (max) | 154 / 1.48 M | 42 / 0.83 M | ≤ 1,200 / ≤ 4 M |
 | GPU memory (max) | 283 MB | 89 MB | ≤ 1.2 GB / ≤ 450 MB |
 | Flyable at 25 Mbit/s | **2.6 s**, 5.1 MB | **2.3 s**, 4.6 MB | ≤ 10 s, ≤ 10 / 6 MB |
 
-At street level on High: 104–177 draws, 0.95–1.46 M triangles. Road base chunks generate in ~5 ms, detail chunks in
-~4 ms (workers). Building packs are back to 13.6 MB; road packs are 9.4 MB on top, fetched after flyable.
+At street level on High: 104–177 draws, 0.9–1.5 M triangles. Road base chunks generate in ~5 ms, detail chunks in
+~4 ms (workers). Building packs are 13.6 MB; road packs 9.4 MB on top.
 
 ### A/B results
 
@@ -58,9 +69,11 @@ At street level on High: 104–177 draws, 0.95–1.46 M triangles. Road base chu
 |---|---|---|
 | Road albedo: UASTC vs ETC1S | download 9.7 vs 4.4 MB (all three arrays), GPU 16.5 vs 10.5 MB; UASTC a touch crisper in the aggregate at eye level ([crops](screens/M4-ab/)) | **ETC1S** on Low–High, UASTC on Ultra (`?qset=roadTex:uastc`) |
 | Roads in the building packs vs separate road packs held until flyable | High flyable 3.5 s / 5.9 MB vs 2.6 s / 5.1 MB; Low 2.7 s / 5.3 MB vs 2.3 s / 4.6 MB | **Separate packs** |
-| Paved roads painted in the ground colour vs a mask faded out where road meshes are | painted roads bled 5 m dark halos around every mesh road | **Mask** (R8, 31 MB on High) |
+| Paved roads painted in the ground colour vs a mask faded out where road meshes are | painted roads bled 5 m dark halos around every mesh road | **Mask** |
+| Road mask as an R8 readback vs a bitmap | readback stalled 3.6–7.1 s on High; bitmap 0.2 s total ground time | **Bitmap at half resolution** |
 | Classifier threshold 0.5 vs balanced | balanced accuracy 0.70 vs 0.79 | **Balanced (0.75)** |
 | City-wide vs per-chunk overlays | > 14 min (stopped) vs 12 s | **Per chunk** |
+| Ordered vs interleaved-gradient dither for the building fade | ordered showed diagonal hatching at the edge | **Interleaved gradient noise** |
 
 Not A/B tested, decided by construction: road surfaces use world-space projected UVs because the unioned junction
 polygons have no per-road parameterisation (per-way UV strips would overlap at every junction); markings use mesh UVs.
@@ -68,17 +81,19 @@ Draping splits polygons on the terrain grid rather than subdividing, which is ex
 
 ### Screenshots
 
-Street level and drone views: [docs/screens/M4-street/](screens/M4-street/), night: [M4-street-night](screens/M4-street-night/).
-Bookmarks: [docs/screens/M4/](screens/M4/).
+Street level, drone and relief views (incl. the UG main entrance overpass from above and from the trunk road, Weija and
+the western ridge, Legon hill from the airport): [docs/screens/M4-street/](screens/M4-street/), night:
+[M4-street-night](screens/M4-street-night/). Bookmarks: [docs/screens/M4/](screens/M4/); M0 vs M4 side by side:
+[M4-contact-sheet.jpg](screens/M4-contact-sheet.jpg).
 
 ### Known issues
 
-- **Terrain reads flat** and elevated roads have no height solver: approach ramps that OSM maps as separate
-  non-bridge ways stay on the ground, so some decks end mid-air (e.g. the University of Ghana main entrance overpass).
-  Next.
-- The ground is the painted stand-in with close-range detail; M3 replaces it.
+- The terrain mesh is 62.5 m on High (31 m on Ultra); M3's terrain LOD brings the full 31 m DEM near the camera, and
+  splatting replaces the painted ground. Underpasses (`layer=-1`) are drawn at ground level, not in a cutting.
+- Elevated decks follow the terrain plus their clearance, so a long viaduct over a valley dips with it.
 - Night street lighting is the painted glow used as illuminance; M2 and M8 bring real lights.
 - Slab crossings at gates are placed where a building is within 3 m of an open drain (OSM has few gates).
+- The building fade at the streaming edge is a screen-door dither; M2's TAA will smooth it.
 
 ## M0 Foundation (7 Oct 2026) — reviewed
 
