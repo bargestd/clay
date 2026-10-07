@@ -39,7 +39,7 @@ Port study of `reference/accra-3d.html`:
 | Heights | u8 whole metres. Only 21,001 tagged; the rest guessed from area. | Replace with OSM, then the Open Buildings 2.5D raster, then a type-based guess (§5.3). |
 | Ground | One 4096² canvas (≈5.4 m/px) with roads, drains and lagoons painted on | Replace with real road meshes (M4) and splatted land-cover materials (M3). |
 | Terrain | 512² grid at 43 m, smoothed | Replace with the 30 m DEM, cleaned of building and tree bumps, plus a 40 km horizon ring (M3). |
-| Georeferencing | Affine lat/lon fit. Place names are **off by 200–400 m against OSM** (Jamestown Lighthouse: viewer 5.5316, −0.2153; OSM 5.5331, −0.2121). | Rebuild with a proper projection (§4) and validate against known landmarks. |
+| Georeferencing | Affine lat/lon fit. Footprints match OSM (median 0.42 m, 89% within 2 m; checked in M0). Some place labels sit on different OSM features than the landmark outlines (Jamestown Lighthouse label 380 m from the lighthouse way). | Rebuild with a proper projection (§4). Labels come from the same features as the geometry. |
 
 ## 3. Repository layout
 

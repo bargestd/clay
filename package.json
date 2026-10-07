@@ -1,0 +1,31 @@
+{
+  "name": "accra-flight",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser flight game over a faithful 3D Accra",
+  "scripts": {
+    "dev": "vite --port 5173 --host 127.0.0.1 --strictPort",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview --port 4173 --host 127.0.0.1 --strictPort",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "data": "cd pipeline && uv run python -m accra_pipeline.run",
+    "wasm": "node tools/build-wasm.mjs",
+    "shots": "node tools/shots.mjs",
+    "bench": "node tools/bench.mjs",
+    "deploy": "node tools/deploy.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "earcut": "3.2.4",
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/three": "0.186.0",
+    "playwright": "1.63.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.3"
+  }
+}

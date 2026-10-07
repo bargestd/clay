@@ -40,7 +40,7 @@ Status: **draft for approval** (7 Oct 2026). No game code is written until you a
 
   Context-based typology, height rasters, inferred surfaces, generated walls and rule-placed furniture will therefore carry most of the realism.
 - **Landmarks are mostly in OSM, but some are mis-tagged** (World Trade Centre as `hut`, the Octagon as `shed`). The National Theatre's name is only on a point (node/107538150); its footprint is matched in M0. IDs are below and go into `landmarks.md` in M0.
-- **The old viewer's lat/lon fit is off by 200–400 m** against OSM. We rebuild georeferencing rather than reuse it.
+- **The old viewer's georeferencing is fine.** Its footprints match OSM to a 0.42 m median, checked at the start of M0. My planning-pass claim of a 200–400 m offset was wrong: some of its *place labels* sit on different OSM features than the landmark outlines. We still rebuild with a proper projection.
 - **No free robust straight-skeleton library exists.**
   - The robust ones are GPL: CGAL wasm builds and the Rust crates. Pure-JS ones are fragile.
   - So we write our own in Rust, with fallbacks (ARCHITECTURE §7.5, §11).

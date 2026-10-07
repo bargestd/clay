@@ -1,0 +1,84 @@
+{
+ "copernicus_dem_glo30": {
+  "fetched": "2026-10-07",
+  "files": [
+   {
+    "bytes": 29649343,
+    "md5": "88398124d524ac3dc4e78239fdfb1082",
+    "path": "cache/dem/Copernicus_DSM_COG_10_N05_00_W001_00_DEM.tif",
+    "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N05_00_W001_00_DEM/Copernicus_DSM_COG_10_N05_00_W001_00_DEM.tif"
+   },
+   {
+    "bytes": 10975203,
+    "md5": "2c0eb8b4df85871cad35673be6dcfc96",
+    "path": "cache/dem/Copernicus_DSM_COG_10_N05_00_E000_00_DEM.tif",
+    "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N05_00_E000_00_DEM/Copernicus_DSM_COG_10_N05_00_E000_00_DEM.tif"
+   }
+  ],
+  "licence": "Copernicus DEM GLO-30: (c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved"
+ },
+ "esa_worldcover_2021_v200": {
+  "fetched": "2026-10-07",
+  "files": [
+   {
+    "bytes": 24531225,
+    "md5": "bd46257c3dcc95cbd6ba7ab93deeebd0",
+    "path": "cache/worldcover/ESA_WorldCover_10m_2021_v200_N03W003_Map.tif",
+    "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N03W003_Map.tif"
+   },
+   {
+    "bytes": 5437434,
+    "md5": "3acaff82cf7fc4582a7fd575426d50d3",
+    "path": "cache/worldcover/ESA_WorldCover_10m_2021_v200_N03E000_Map.tif",
+    "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N03E000_Map.tif"
+   }
+  ],
+  "licence": "CC BY 4.0, (c) ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
+ },
+ "openbuildings_25d": {
+  "bands": [
+   "building_height",
+   "building_presence"
+  ],
+  "bytes": 715068455,
+  "fetched": "2026-10-07",
+  "licence": "CC BY 4.0 (dual-licensed ODbL; CC BY chosen), Google Open Buildings 2.5D Temporal",
+  "path": "cache/openbuildings/temporal/heights_2023_2m.tif",
+  "resolution_m": 2,
+  "tiles": [
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_ilZ8J1yJGN4.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_Dy0b_7fIsMk.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_dx2qNR4s8yw.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_RBlGaShos5c.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_GncQPs3naac.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_7Hpukv7JoXs.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_h1l5Wg1jejQ.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_Aqyet8604eE.tif"
+  ],
+  "year": 2023
+ },
+ "openbuildings_v3": {
+  "bytes": 1464149305,
+  "fetched": "2026-10-07",
+  "licence": "CC BY 4.0, Google Open Buildings v3",
+  "md5": "d7295ac9c99ebb978053b6147781b2dc",
+  "path": "cache/openbuildings/0fd_buildings.csv.gz",
+  "url": "https://storage.googleapis.com/open-buildings-data/v3/polygons_s2_level_4_gzip/0fd_buildings.csv.gz"
+ },
+ "osm": {
+  "bytes": 116047149,
+  "fetched": "2026-10-07",
+  "licence": "ODbL 1.0, (c) OpenStreetMap contributors",
+  "md5": "a6740a9022bb4c5f889e6afea8615021",
+  "path": "cache/osm/ghana-261006.osm.pbf",
+  "url": "https://download.geofabrik.de/africa/ghana-261006.osm.pbf"
+ },
+ "sentinel2_l2a_scenes": {
+  "catalogue": "https://earth-search.aws.element84.com/v1",
+  "collection": "sentinel-2-l2a",
+  "fetched": "2026-10-07",
+  "licence": "Copernicus Sentinel data; credit: contains modified Copernicus Sentinel data",
+  "path": "cache/sentinel/scenes.json",
+  "scenes": 301
+ }
+}

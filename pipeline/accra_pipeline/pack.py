@@ -1,0 +1,322 @@
+"""Stage 7: write public/data/v1 (manifest, packs, overview, terrain, json) + docs/data-report.md
+
+Container format (read by src/data/container.ts):
+  "ACR1" | u32 header length | header JSON | pad to 8 | sections (each 8-byte aligned)
+  header.sections[name] = {offset, length, dtype, count}; offsets are from the start of the section area.
+Files are gzip-compressed as a whole (decompressed in workers with DecompressionStream).
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import os
+import pickle
+import sys
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from .common import BTYPE
+from .fetch import CACHE, LOCK, ROOT as PIPE_ROOT
+from .frame import CHUNK, CHUNKS_PER_PACK, DETAIL, PACK, PACK_GRID, QUANT, RING, frame_json
+
+STAGE = CACHE / "stage"
+REPO = PIPE_ROOT.parent
+OUT = REPO / "public" / "data" / "v1"
+DATA_VERSION = 1
+H_OFFSET, H_STEP = -50.0, 0.02      # heightmap encoding: metres = H_OFFSET + u16 * H_STEP
+
+DTYPES = {np.dtype("u1"): "u8", np.dtype("i1"): "i8", np.dtype("<u2"): "u16", np.dtype("<i2"): "i16",
+          np.dtype("<u4"): "u32", np.dtype("<i4"): "i32", np.dtype("<f4"): "f32"}
+
+
+def container(meta: dict, sections: dict[str, np.ndarray]) -> bytes:
+    table, blobs, off = {}, [], 0
+    for name, arr in sections.items():
+        a = np.ascontiguousarray(arr)
+        if a.dtype.byteorder == ">":
+            a = a.astype(a.dtype.newbyteorder("<"))
+        b = a.tobytes()
+        table[name] = {"offset": off, "length": len(b), "dtype": DTYPES[a.dtype], "count": int(a.size)}
+        pad = (-len(b)) % 8
+        blobs.append(b + b"\0" * pad)
+        off += len(b) + pad
+    header = json.dumps({**meta, "sections": table}, separators=(",", ":")).encode()
+    hpad = (-(8 + len(header))) % 8
+    return b"ACR1" + np.uint32(len(header)).tobytes() + header + b" " * hpad + b"".join(blobs)
+
+
+def write(path: Path, data: bytes) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    z = gzip.compress(data, compresslevel=9, mtime=0)
+    path.write_bytes(z)
+    return len(z)
+
+
+def planes(v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """int16 -> (low bytes, high bytes): separating the planes roughly halves the gzip size of small deltas."""
+    u = v.astype("<i2").view("<u2")
+    return (u & 0xFF).astype(np.uint8), (u >> 8).astype(np.uint8)
+
+
+# ------------------------------------------------------------------------------------------- polylines
+def encode_lines(lines: list[np.ndarray], unit: float = 0.1, max_step: float = 3000.0):
+    """Polylines -> (len u32[n], start i32[2n], dlo u8[], dhi u8[]) with int16 deltas in `unit` metres."""
+    lim = int(max_step / unit)
+    lens, starts, deltas = [], [], []
+    for xy in lines:
+        q = np.round(np.asarray(xy, np.float64) / unit).astype(np.int64)
+        # split long segments exactly so every delta fits int16 (k = n lands on the original vertex)
+        pts = [q[0]]
+        for p in q[1:]:
+            base = pts[-1]
+            d = p - base
+            n = max(1, -(-int(np.abs(d).max()) // lim))
+            for k in range(1, n + 1):
+                pts.append(base + (d * k) // n)
+        a = np.array(pts, np.int64)
+        lens.append(len(a))
+        starts.append(a[0])
+        if len(a) > 1:
+            deltas.append(np.diff(a, axis=0))
+    start = np.array(starts, np.int64).reshape(-1, 2).astype("<i4").reshape(-1)
+    d = np.concatenate(deltas).reshape(-1) if deltas else np.zeros(0, np.int64)
+    assert np.abs(d).max(initial=0) < 32768
+    lo, hi = planes(d)
+    return np.array(lens, "<u4"), start, lo, hi
+
+
+def line_sections(prefix: str, lines, unit=0.1) -> dict:
+    n, s, lo, hi = encode_lines(lines, unit)
+    return {f"{prefix}_len": n, f"{prefix}_start": s, f"{prefix}_dlo": lo, f"{prefix}_dhi": hi}
+
+
+# ------------------------------------------------------------------------------------------- buildings
+def chunk_centre(ci: int, cj: int) -> tuple[float, float]:
+    return DETAIL[0] + (ci + 0.5) * CHUNK, DETAIL[1] + (cj + 0.5) * CHUNK
+
+
+def ring_q(coords: np.ndarray, ox: float, oy: float) -> np.ndarray | None:
+    c = np.asarray(coords, np.float64)
+    if len(c) > 1 and np.allclose(c[0], c[-1]):
+        c = c[:-1]
+    q = np.round((c - (ox, oy)) / QUANT).astype(np.int64)
+    keep = np.ones(len(q), bool)
+    keep[1:] = np.any(q[1:] != q[:-1], axis=1)
+    q = q[keep]
+    if len(q) > 1 and np.all(q[0] == q[-1]):
+        q = q[:-1]
+    if len(q) < 3 or np.abs(q).max() >= 32768:
+        return None
+    return q
+
+
+def write_packs(B: list[dict]) -> tuple[list[dict], Counter]:
+    stats = Counter()
+    by_chunk = defaultdict(list)
+    for b in B:
+        ci = int(math.floor((b["cx"] - DETAIL[0]) / CHUNK)); cj = int(math.floor((b["cy"] - DETAIL[1]) / CHUNK))
+        by_chunk[(ci, cj)].append(b)
+    by_pack = defaultdict(list)
+    for (ci, cj) in by_chunk:
+        by_pack[(ci // CHUNKS_PER_PACK, cj // CHUNKS_PER_PACK)].append((ci, cj))
+    packs = []
+    for (pi, pj) in sorted(by_pack):
+        cols = defaultdict(list)
+        chunk_ij, chunk_n = [], []
+        for (ci, cj) in sorted(by_pack[(pi, pj)], key=lambda c: (c[1], c[0])):
+            ox, oy = chunk_centre(ci, cj)
+            # OSM first, sorted by id so ids delta-code; Open Buildings after, in spatial order (their seed is derived
+            # from the quantised first vertex at runtime, so no key is shipped)
+            items = sorted(by_chunk[(ci, cj)], key=lambda b: (b["src"] == 2, b["key"] if b["src"] != 2 else 0,
+                                                              round(b["cy"], 1), round(b["cx"], 1)))
+            n = 0
+            prev_key = 0
+            for b in items:
+                p = b["poly"]
+                rings = [ring_q(p.exterior.coords, ox, oy)] + [ring_q(r.coords, ox, oy) for r in p.interiors]
+                if rings[0] is None:
+                    stats["dropped_degenerate"] += 1
+                    continue
+                rings = [r for r in rings if r is not None]
+                flags = (b["src"] & 3) | ((b["hsrc"] & 3) << 2) | ((1 if b.get("name") else 0) << 4) \
+                    | ((1 if b.get("roof_colour") is not None else 0) << 5) | ((1 if b.get("colour") is not None else 0) << 6)
+                if b["src"] == 2:
+                    cols["b_kdelta"].append(0)
+                else:
+                    cols["b_kdelta"].append((b["key"] - prev_key) & 0xFFFFFFFF)
+                    prev_key = b["key"]
+                cols["b_flags"].append(flags)
+                cols["b_type"].append(b["type"])
+                cols["b_h"].append(min(65535, int(round(b["height"] * 10))))
+                cols["b_minh"].append(min(65535, int(round(b["min_height"] * 10))))
+                cols["b_levels"].append(min(255, int(b["levels_est"])))
+                cols["b_roof"].append((b["roof_shape"] & 15) | ((b["roof_material"] & 15) << 4))
+                cols["b_mat"].append(b["material"])
+                cols["b_rcol"].append(b.get("roof_colour") or 0)
+                cols["b_col"].append(b.get("colour") or 0)
+                cols["b_rings"].append(len(rings))
+                for r in rings:
+                    cols["r_len"].append(len(r))
+                    cols["v"].append(np.concatenate(([r[0]], np.diff(r, axis=0))))
+                n += 1
+                stats["buildings"] += 1
+                stats["vertices"] += sum(len(r) for r in rings)
+                stats[f"src{b['src']}"] += 1
+            if n:
+                chunk_ij += [ci - pi * CHUNKS_PER_PACK, cj - pj * CHUNKS_PER_PACK]
+                chunk_n.append(n)
+        if not chunk_n:
+            continue
+        v = np.concatenate(cols["v"]).reshape(-1)
+        assert np.abs(v).max() < 32768
+        lo, hi = planes(v)
+        sections = {
+            "chunk_ij": np.array(chunk_ij, np.uint8), "chunk_n": np.array(chunk_n, "<u4"),
+            "b_kdelta": np.array(cols["b_kdelta"], "<u4"), "b_flags": np.array(cols["b_flags"], np.uint8),
+            "b_type": np.array(cols["b_type"], np.uint8), "b_h": np.array(cols["b_h"], "<u2"),
+            "b_minh": np.array(cols["b_minh"], "<u2"), "b_levels": np.array(cols["b_levels"], np.uint8),
+            "b_roof": np.array(cols["b_roof"], np.uint8), "b_mat": np.array(cols["b_mat"], np.uint8),
+            "b_rcol": np.array(cols["b_rcol"], "<u2"), "b_col": np.array(cols["b_col"], "<u2"),
+            "b_rings": np.array(cols["b_rings"], np.uint8), "r_len": np.array(cols["r_len"], "<u2"),
+            "v_lo": lo, "v_hi": hi,
+        }
+        meta = {"kind": "pack", "version": DATA_VERSION, "pack": [pi, pj], "quant": QUANT,
+                "origin": "chunk centre", "buildings": int(sum(chunk_n))}
+        raw = container(meta, sections)
+        rel = f"packs/p_{pi}_{pj}.bin"
+        size = write(OUT / rel, raw)
+        packs.append({"i": pi, "j": pj, "file": rel, "bytes": size, "raw": len(raw), "buildings": int(sum(chunk_n)),
+                      "chunks": len(chunk_n)})
+    return packs, stats
+
+
+# ------------------------------------------------------------------------------------------- main
+def run() -> None:
+    t0 = time.time()
+    with open(STAGE / "buildings_h.pkl", "rb") as f:
+        bd = pickle.load(f)
+    with open(STAGE / "overview.pkl", "rb") as f:
+        ov = pickle.load(f)
+    terr = np.load(STAGE / "terrain.npz")
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in (OUT / "packs").glob("*.bin") if (OUT / "packs").exists() else []:
+        old.unlink()
+
+    packs, pstats = write_packs(bd["buildings"])
+    print(f"  packs: {len(packs)} files, {sum(p['bytes'] for p in packs) / 1e6:.2f} MB gz "
+          f"({sum(p['raw'] for p in packs) / 1e6:.2f} MB raw), {dict(pstats)}", file=sys.stderr)
+
+    # overview vectors
+    roads = ov["roads"]
+    sec = {"rd_cls": np.array([r["cls"] for r in roads], np.uint8),
+           "rd_surf": np.array([r["surface"] for r in roads], np.uint8),
+           "rd_lanes": np.array([r["lanes"] for r in roads], np.uint8),
+           "rd_flags": np.array([r["flags"] for r in roads], np.uint8),
+           "rd_layer": np.array([r["layer"] for r in roads], np.int8),
+           "rd_width": np.array([min(65535, int(round(r["width"] * 10))) for r in roads], "<u2"),
+           **line_sections("rd", [r["xy"] for r in roads])}
+    ww = ov["lines"]["waterway"]
+    sec |= {"ww_cls": np.array([w["cls"] for w in ww], np.uint8), **line_sections("ww", [w["xy"] for w in ww])}
+    sec |= line_sections("rl", [w["xy"] for w in ov["lines"]["railway"]])
+    ae = ov["lines"]["aeroway"]
+    sec |= {"ae_cls": np.array([a["cls"] for a in ae], np.uint8),
+            "ae_width": np.array([int(round(a["width"] * 10)) for a in ae], "<u2"),
+            **line_sections("ae", [a["xy"] for a in ae])}
+    sec |= line_sections("br", [w["xy"] for w in ov["lines"]["barrier"]])
+    sec |= line_sections("cl", [w["xy"] for w in ov["lines"]["coastline"]], unit=0.5)
+    areas = ov["areas"]
+    sec |= {"ar_cat": np.array([a["cat"] for a in areas], np.uint8),
+            "ar_rings": np.array([len(a["rings"]) for a in areas], "<u2"),
+            **line_sections("ar", [r for a in areas for r in a["rings"]], unit=0.1)}
+    ov_bytes = write(OUT / "overview.bin", container({"kind": "overview", "version": DATA_VERSION, "unit": 0.1}, sec))
+
+    # terrain + land cover
+    def enc_h(a):
+        return np.clip(np.round((a - H_OFFSET) / H_STEP), 0, 65535).astype("<u2")
+    cover = np.clip(np.round(terr["cover20"] * 255), 0, 255).astype(np.uint8)
+    tsec = {"h_detail": enc_h(terr["dtm"]), "h_ring": enc_h(terr["ring"]),
+            "lc_detail": terr["lc_detail"].astype(np.uint8), "cover_detail": cover, "lc_ring": terr["lc_ring"].astype(np.uint8)}
+    tmeta = {"kind": "terrain", "version": DATA_VERSION, "hOffset": H_OFFSET, "hStep": H_STEP, "rowOrder": "north-first",
+             "grids": {"h_detail": {"bounds": DETAIL, "shape": list(terr["dtm"].shape), "res": 31.25},
+                       "h_ring": {"bounds": RING, "shape": list(terr["ring"].shape), "res": 125.0},
+                       "lc_detail": {"bounds": DETAIL, "shape": list(terr["lc_detail"].shape), "res": 20.0},
+                       "cover_detail": {"bounds": DETAIL, "shape": list(cover.shape), "res": 20.0},
+                       "lc_ring": {"bounds": RING, "shape": list(terr["lc_ring"].shape), "res": 125.0}},
+             "landCoverClasses": ["none", "tree", "shrub", "grass", "crop", "built", "bare", "snow", "water", "wetland",
+                                  "mangrove", "moss", "sea"]}
+    t_bytes = write(OUT / "terrain.bin", container(tmeta, tsec))
+
+    (OUT / "places.json").write_text(json.dumps(ov["places"], ensure_ascii=False, separators=(",", ":")))
+    (OUT / "bookmarks.json").write_text(json.dumps(ov["bookmarks"], ensure_ascii=False, indent=1))
+    (OUT / "landmarks.json").write_text(json.dumps(ov["landmarks"], ensure_ascii=False, indent=1))
+
+    lock = json.loads(LOCK.read_text())
+    sources = {k: {kk: v[kk] for kk in ("url", "catalogue", "year", "licence", "fetched") if kk in v} for k, v in lock.items()}
+    manifest = {
+        "version": DATA_VERSION, "generated": time.strftime("%Y-%m-%d"), "compression": "gzip",
+        "frame": frame_json(), "packGrid": [PACK_GRID.nx, PACK_GRID.ny],
+        "files": {"overview": "overview.bin", "terrain": "terrain.bin", "places": "places.json",
+                  "bookmarks": "bookmarks.json", "landmarks": "landmarks.json"},
+        "bytes": {"overview": ov_bytes, "terrain": t_bytes, "packs": sum(p["bytes"] for p in packs)},
+        "packs": [{k: p[k] for k in ("i", "j", "file", "bytes", "buildings", "chunks")} for p in packs],
+        "stats": {"buildings": bd["stats"], "packs": dict(pstats), "overview": ov["stats"]},
+        "sources": sources,
+        "attribution": [
+            "Map data © OpenStreetMap contributors (ODbL)",
+            "Google Open Buildings v3 and 2.5D Temporal (CC BY 4.0)",
+            "Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
+            "ESA WorldCover 2021 (CC BY 4.0); contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+        ],
+    }
+    (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
+    report(manifest, bd["stats"], pstats, ov["stats"], packs)
+    print(f"pack: {len(packs)} packs, overview {ov_bytes / 1e6:.2f} MB, terrain {t_bytes / 1e6:.2f} MB "
+          f"in {time.time() - t0:.0f} s -> {OUT}", file=sys.stderr)
+
+
+def report(manifest, bstats, pstats, ostats, packs) -> None:
+    hs = bstats.get("height_sources", {})
+    tot = sum(hs.values()) or 1
+    cal = bstats.get("height_calibration", {})
+    sizes = sorted(p["bytes"] for p in packs)
+    lines = [
+        "# Data report", "",
+        f"Generated {manifest['generated']} by `npm run data` (pipeline stage `pack`). Data version {manifest['version']}.", "",
+        "Encoding (M0 A/B on a 120k-building sample, gzip -9 city-wide estimate): 2 cm + raw keys 16.9 MB; 5 cm + delta OSM ids,"
+        " no Open Buildings keys 13.2 MB (chosen); 10 cm 12.4 MB; varint coordinates 14.6 MB. zstd -19 and brotli -11 were only"
+        " 3-4% smaller than gzip -9, which decodes natively (DecompressionStream), so packs ship gzip.", "",
+        "## Buildings", "",
+        "| Source | Count |", "|---|---|",
+        f"| OSM footprints (ways + multipolygons) | {bstats.get('osm_buildings', 0):,} |",
+        f"| OSM `building:part` outlines | {bstats.get('osm_parts', 0):,} |",
+        f"| Open Buildings v3 gap-fill (confidence ≥ 0.75, ≤ 20% overlap with OSM) | {bstats.get('ob_added', 0):,} |",
+        f"| Dropped: OSM outlines replaced by parts | {bstats.get('osm_replaced_by_parts', 0):,} |",
+        f"| Dropped: degenerate after 2 cm quantisation | {pstats.get('dropped_degenerate', 0):,} |",
+        f"| **Shipped** | **{pstats.get('buildings', 0):,}** ({pstats.get('vertices', 0):,} vertices) |", "",
+        "## Heights by source", "",
+        "| Source | Buildings | Share |", "|---|---|---|",
+        *[f"| {k} | {v:,} | {100 * v / tot:.1f}% |" for k, v in hs.items()], "",
+        f"Open Buildings 2.5D calibration against {cal.get('pairs', 0):,} OSM buildings with `building:levels`: "
+        f"piecewise-linear through the per-level medians (raster knots {cal.get('knots_raster')} → heights "
+        f"{cal.get('knots_height')}), MAE {cal.get('mae_raw_m')} m raw / {cal.get('mae_calibrated_m')} m calibrated.", "",
+        "| Levels | Pairs | Raster median (m) | Target (m) |", "|---|---|---|---|",
+        *[f"| {l} | {v['n']:,} | {v['raster_median']} | {v['target']} |" for l, v in cal.get("per_level", {}).items()], "",
+        "## Overview layer", "",
+        f"Roads {ostats.get('roads', 0):,} ({ostats.get('road_vertices', 0):,} vertices), waterways {ostats.get('waterway', 0):,}, "
+        f"railways {ostats.get('railway', 0)}, aeroways {ostats.get('aeroway', 0)}, walls/fences {ostats.get('barrier', 0)}, "
+        f"coastline {ostats.get('coastline', 0)}, areas {ostats.get('areas', 0):,}, places {ostats.get('places', 0):,}.", "",
+        "## Bytes (gzip)", "",
+        "| File | Size |", "|---|---|",
+        f"| Building packs ({len(packs)} × 2 km) | {manifest['bytes']['packs'] / 1e6:.2f} MB (median {sizes[len(sizes) // 2] / 1e3:.0f} KB, max {sizes[-1] / 1e3:.0f} KB) |",
+        f"| Overview vectors | {manifest['bytes']['overview'] / 1e6:.2f} MB |",
+        f"| Terrain + land cover | {manifest['bytes']['terrain'] / 1e6:.2f} MB |", "",
+    ]
+    (REPO / "docs" / "data-report.md").write_text("\n".join(lines))
+
+
+if __name__ == "__main__":
+    run()
