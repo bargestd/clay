@@ -81,6 +81,7 @@ counters fixed it.
 
 Every bookmark at a 600 m overview and a 60–120 m low pass, High preset, 1600×900:
 [docs/screens/M0/](screens/M0/). The old viewer at the same camera poses: [docs/screens/baseline/](screens/baseline/).
+Side by side: [M0-contact-sheet.jpg](screens/M0-contact-sheet.jpg) (`tools/contact_sheet.py`).
 
 Parity with the old viewer (`tools/parity.mjs`, same poses, uncapped, 1600×900; raw numbers in
 `docs/perf/2026-10-07-M0-parity.json`):
