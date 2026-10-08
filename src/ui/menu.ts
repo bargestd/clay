@@ -1,6 +1,7 @@
-// Fly-to search: a combobox that filters bookmarks, landmarks, areas and neighbourhoods as you type
+// Fly-to search: a combobox that filters bookmarks, landmarks, authored buildings, areas and neighbourhoods as you type
 // (WAI-ARIA combobox with a listbox popup). `/` focuses it, arrows move, Enter flies, Escape closes.
 import type { Bookmark, Landmark, Place } from '../data/manifest';
+import { HERO_NAMES } from '../hero/names.gen';
 
 export type Target =
   | { kind: 'bookmark'; b: Bookmark }
@@ -8,7 +9,7 @@ export type Target =
 
 interface Item { name: string; key: string; group: number; t: Target }
 
-const GROUPS = ['Bookmark', 'Landmark', 'Area', 'Neighbourhood'];
+const GROUPS = ['Bookmark', 'Landmark', 'Building', 'Area', 'Neighbourhood'];
 const MAX_RESULTS = 60;
 
 /** lower case, accents stripped, punctuation as spaces: "Labadí Beach" -> "labadi beach" */
@@ -28,10 +29,13 @@ export function buildMenu(input: HTMLInputElement, list: HTMLUListElement, bookm
     add(l.name, 1, { kind: 'place', p: { n: l.name, t: 3, x: l.x, y: l.y } });
   }
   for (const p of places) {
-    if (p.t === 3 && !seen.has(p.n)) add(p.n, 1, { kind: 'place', p });
-    else if (p.t === 0) add(p.n, 2, { kind: 'place', p });
-    else if (p.t === 1) add(p.n, 3, { kind: 'place', p });
+    if (p.t === 3 && !seen.has(p.n)) { seen.add(p.n); add(p.n, 1, { kind: 'place', p }); }
+    else if (p.t === 0) add(p.n, 3, { kind: 'place', p });
+    else if (p.t === 1) add(p.n, 4, { kind: 'place', p });
   }
+  // the authored buildings and hand-built models (M5 street by street; src/hero/names.gen.ts), framed like landmarks
+  const seenKeys = new Set([...seen].map(norm));
+  for (const h of HERO_NAMES) if (!seenKeys.has(norm(h.n))) add(h.n, 2, { kind: 'place', p: { n: h.n, t: 3, x: h.x, y: h.y } });
 
   let shown: Item[] = [];
   let active = -1;

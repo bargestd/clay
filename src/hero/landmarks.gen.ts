@@ -265,5 +265,77 @@ export const LANDMARKS: LandmarkEntry[] = [
     "replace": [
       "p389939159"
     ]
+  },
+  {
+    "id": "calbank-hq",
+    "name": "CalBank head office",
+    "file": "landmarks/calbank-hq.glb",
+    "anchor": [
+      2690.0,
+      -5051.0
+    ],
+    "bounds": [
+      2648,
+      -5093,
+      2733,
+      -5009
+    ],
+    "replace": [
+      "w902213083"
+    ]
+  },
+  {
+    "id": "ecobank-hq",
+    "name": "Ecobank Ghana head office",
+    "file": "landmarks/ecobank-hq.glb",
+    "anchor": [
+      2301.0,
+      -5773.0
+    ],
+    "bounds": [
+      2247,
+      -5830,
+      2358,
+      -5722
+    ],
+    "replace": [
+      "w1306326896"
+    ]
+  },
+  {
+    "id": "stanchart-hq",
+    "name": "Standard Chartered head office",
+    "file": "landmarks/stanchart-hq.glb",
+    "anchor": [
+      3197.0,
+      -4223.0
+    ],
+    "bounds": [
+      3140,
+      -4282,
+      3254,
+      -4163
+    ],
+    "replace": [
+      "w766565426"
+    ]
+  },
+  {
+    "id": "accra-temple",
+    "name": "Accra Ghana Temple",
+    "file": "landmarks/accra-temple.glb",
+    "anchor": [
+      2906.0,
+      -4706.0
+    ],
+    "bounds": [
+      2853,
+      -4754,
+      2958,
+      -4657
+    ],
+    "replace": [
+      "w295287636"
+    ]
   }
 ];

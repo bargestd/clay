@@ -73,6 +73,11 @@ MODELS = {
         "site": "octagon", "name": "The Octagon",
         "replaces": ["w663861439", "p389939159"],
     },
+    # street 3 (Independence Avenue): distinctive buildings modelled in Blender rather than authored as specs
+    "calbank-hq": {"site": "calbank-hq", "name": "CalBank head office", "replaces": ["w902213083"]},
+    "ecobank-hq": {"site": "ecobank-hq", "name": "Ecobank Ghana head office", "replaces": ["w1306326896"]},
+    "stanchart-hq": {"site": "stanchart-hq", "name": "Standard Chartered head office", "replaces": ["w766565426"]},
+    "accra-temple": {"site": "accra-temple", "name": "Accra Ghana Temple", "replaces": ["w295287636"]},
 }
 
 

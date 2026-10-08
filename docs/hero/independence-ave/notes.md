@@ -1,0 +1,42 @@
+# Street 3: Independence Avenue, the Octagon to the 37 junction (M5 Track B)
+
+Street 3 runs from the Octagon to the University of Ghana: Independence Avenue north-east to the 37 junction, Liberation
+Road and the Tetteh Quarshie Interchange (authored with Airport City), then J.J. Rawlings Avenue (N4) north to the
+university's gate and Legon Road into the campus to the Balme Library. This file covers Independence Avenue.
+
+Inventory and map: `inventory.json`, `inventory.md`, `map.png` here (`tools/hero/inventory.py independence-ave
+--road="Independence Avenue" --buffer=110 --clip=5.5495,-0.2060,5.5905,-0.1790`): 696 buildings, 51 of 15 m and more,
+119 of 8-15 m.
+
+## How
+
+The distinctive buildings are hand-built in Blender like the landmarks (`blender/landmarks/<id>.py`, sites from
+`tools/hero/landmark_sites.py` with an explicit anchor, registered in `tools/hero/landmark_registry.py`); the ordinary
+ones will be authored specs (`src/hero/areas/independenceAve.ts`). Every named building goes into the Fly-to search
+(`tools/hero/name_index.py` -> `src/hero/names.gen.ts`, group "Building").
+
+## References (looked at only, nothing saved or traced)
+
+| Building | Looked at |
+|---|---|
+| CalBank head office (way/902213083) | Commons "CalBank Head Office.jpg" (Gradexx911, CC BY-SA 4.0); Street View at the entrance, Sept 2018 |
+| Ecobank Ghana head office (way/1306326896) | Commons "Ecobank Ghana Limited - Head Office.jpg", "... - 2.jpg" (Fquasie, CC BY-SA 4.0); "New Ecobank Ghana Head Office in Accra.jpg" (Fkoku, CC BY-SA 4.0) |
+| Standard Chartered head office (way/766565426) | Commons "Standard Chartered Bank Headquarters Accra 01.jpg" to "05.jpg" (Owula kpakpo, CC BY-SA 4.0); "Charter-night.jpg" (Kallulu, CC BY-SA 4.0) |
+| Accra Ghana Temple (way/295287636) | Commons "The Church of Jesus Christ of Latter-day Saints Ghana.jpg" (Amuzujoe, CC BY-SA 4.0); "Accra Temple - panoramio.jpg" (Nate N., CC BY-SA 3.0) |
+
+## Built
+
+- **CalBank head office** (`calbank_hq.py`): a three-storey podium wrapped in white bands that undulate over the glass;
+  the tower set back on the north and the front, blue glass behind gold frames two storeys high, split at alternating
+  points row to row like brickwork, a louvred slot low in the front; two white floors and a roof frame. 76 m.
+- **Ecobank Ghana head office** (`ecobank_hq.py`): the round tower of the OSM plan, its east half to 66 m behind close
+  vertical silver fins, its west half to 60 m in dark horizontal bands, a silver spine where they meet and a mast; the
+  bronze band over a dark glass ground floor round the whole plan; the bronze drum (five storeys, curved bands).
+- **Standard Chartered head office** (`stanchart_hq.py`): a fifteen-storey tower of pale green-grey glass in a square
+  grid with grey floor bands, between two seven-storey wings standing forward of it, wrapped in a white diamond
+  lattice over their glass.
+- **Accra Ghana Temple** (`accra_temple.py`): the granite block with slim dark windows, the front pavilion with its
+  arched window, the four-stage spire with slots, the gold sphere and statue (about 39 m).
+
+Next: the ordinary buildings along the avenue (GNAT Heights, MTN, the Ministry of Roads and Highways, Accra City Hotel,
+GCB, ADB, the Ridge and 37 blocks), as specs.

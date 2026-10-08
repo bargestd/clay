@@ -82,6 +82,11 @@ P = [
  ("lm-oct-ne", "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')", 5.552209, -0.203204, 225, 1.7, 22, 80),
  ("lm-oct-west", "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')", 5.551848, -0.204061, 90, 1.7, 22, 62),
  ("lm-oct-air", "The Octagon from 130 m, north", 5.551848, -0.203592, 200, 130, -32, 210),
+ # Independence Avenue (street 3)
+ ("ia-calbank", "CalBank head office from the front, east (as Commons 'CalBank Head Office.jpg')", 5.56432, -0.19572, 298, 1.7, 30, 58),
+ ("ia-ecobank", "Ecobank head office from the south-east (as Commons 'Ecobank Ghana Limited - Head Office.jpg')", 5.55780, -0.19923, 300, 1.7, 18, 120),
+ ("ia-stanchart", "Standard Chartered head office from Independence Avenue (cf. Commons 'Standard Chartered Bank Headquarters Accra 02.jpg')", 5.57181, -0.19115, 297, 14, 14, 115),
+ ("ia-temple", "Accra Ghana Temple from Independence Avenue (as Commons 'The Church of Jesus Christ of Latter-day Saints Ghana.jpg')", 5.56744, -0.19377, 299, 1.7, 14, 95),
  ("an-site", "Construction site north of Airport Rd (SV 5.60860,-0.17560 h345)", 5.6086, -0.1756, 345, 1.7, 12, 0),
  ("an-polo", "Polo Heights from 120 m", 5.6153, -0.1750, 250, 120, -25, 200),
  ("an-air", "Liberation Rd corridor from the south, 300 m up", 5.6060, -0.1775, 8, 300, -22, 300),

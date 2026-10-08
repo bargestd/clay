@@ -828,6 +828,54 @@
   "back": 210
  },
  {
+  "id": "ia-calbank",
+  "name": "CalBank head office from the front, east (as Commons 'CalBank Head Office.jpg')",
+  "lat": 5.56432,
+  "lon": -0.19572,
+  "x": 2690.2,
+  "y": -5051.5,
+  "heading": 298,
+  "agl": 1.7,
+  "pitch": 30,
+  "back": 58
+ },
+ {
+  "id": "ia-ecobank",
+  "name": "Ecobank head office from the south-east (as Commons 'Ecobank Ghana Limited - Head Office.jpg')",
+  "lat": 5.5578,
+  "lon": -0.19923,
+  "x": 2301.3,
+  "y": -5772.5,
+  "heading": 300,
+  "agl": 1.7,
+  "pitch": 18,
+  "back": 120
+ },
+ {
+  "id": "ia-stanchart",
+  "name": "Standard Chartered head office from Independence Avenue (cf. Commons 'Standard Chartered Bank Headquarters Accra 02.jpg')",
+  "lat": 5.57181,
+  "lon": -0.19115,
+  "x": 3196.5,
+  "y": -4223.2,
+  "heading": 297,
+  "agl": 14,
+  "pitch": 14,
+  "back": 115
+ },
+ {
+  "id": "ia-temple",
+  "name": "Accra Ghana Temple from Independence Avenue (as Commons 'The Church of Jesus Christ of Latter-day Saints Ghana.jpg')",
+  "lat": 5.56744,
+  "lon": -0.19377,
+  "x": 2906.2,
+  "y": -4706.4,
+  "heading": 299,
+  "agl": 1.7,
+  "pitch": 14,
+  "back": 95
+ },
+ {
   "id": "an-site",
   "name": "Construction site north of Airport Rd (SV 5.60860,-0.17560 h345)",
   "lat": 5.6086,

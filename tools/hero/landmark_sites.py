@@ -35,6 +35,11 @@ SITES = {
     "world-trade-centre": {"radius": 90},
     "balme-library": {"radius": 140},
     "octagon": {"radius": 130},
+    # hand-built models of buildings that are not in landmarks.json (street 3, Independence Avenue): anchor and name here
+    "calbank-hq": {"radius": 80, "at": [2690.0, -5051.0], "name": "CalBank head office", "osm": ["way/902213083"]},
+    "ecobank-hq": {"radius": 90, "at": [2301.0, -5773.0], "name": "Ecobank Ghana head office", "osm": ["way/1306326896"]},
+    "stanchart-hq": {"radius": 90, "at": [3197.0, -4223.0], "name": "Standard Chartered head office", "osm": ["way/766565426"]},
+    "accra-temple": {"radius": 90, "at": [2906.0, -4706.0], "name": "Accra Ghana Temple", "osm": ["way/295287636"]},
 }
 
 
@@ -56,7 +61,8 @@ def main() -> None:
     out_dir = ROOT / "blender/sites"
     out_dir.mkdir(parents=True, exist_ok=True)
     for lid in want:
-        lm, cfg = lms[lid], SITES[lid]
+        cfg = SITES[lid]
+        lm = lms.get(lid) or {"name": cfg["name"], "x": cfg["at"][0], "y": cfg["at"][1], "osm": cfg.get("osm", [])}
         ax, ay = lm["x"], lm["y"]
         anchor = Point(ax, ay)
         area = anchor.buffer(cfg["radius"])
