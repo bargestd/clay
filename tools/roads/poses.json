@@ -240,6 +240,54 @@
   "back": 260
  },
  {
+  "id": "ic-atomic",
+  "name": "Atomic Junction Interchange from 120 m",
+  "lat": 5.6664,
+  "lon": -0.17725,
+  "x": 4735.8,
+  "y": 6237.2,
+  "heading": 20,
+  "agl": 120,
+  "pitch": -28,
+  "back": 300
+ },
+ {
+  "id": "ic-achimota",
+  "name": "Achimota Flyover (Nsawam Road) from 120 m",
+  "lat": 5.63452,
+  "lon": -0.23992,
+  "x": -2206.8,
+  "y": 2711.6,
+  "heading": 20,
+  "agl": 120,
+  "pitch": -28,
+  "back": 300
+ },
+ {
+  "id": "ic-ofankor",
+  "name": "Ofankor Flyover from 100 m",
+  "lat": 5.65824,
+  "lon": -0.26596,
+  "x": -5091.5,
+  "y": 5334.8,
+  "heading": 20,
+  "agl": 100,
+  "pitch": -26,
+  "back": 260
+ },
+ {
+  "id": "ic-hillalimann",
+  "name": "Hilla Limann Highway Flyover from 90 m",
+  "lat": 5.57344,
+  "lon": -0.19879,
+  "x": 2350.0,
+  "y": -4042.9,
+  "heading": 60,
+  "agl": 90,
+  "pitch": -26,
+  "back": 220
+ },
+ {
   "id": "fb-shiashie",
   "name": "Shiashie Footbridge from 15 m, along J.J. Rawlings Avenue",
   "lat": 5.62764,

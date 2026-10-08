@@ -31,6 +31,10 @@ P = [
  ("ic-circle-c", "Kwame Nkrumah Interchange from 90 m, east", 5.56959, -0.21535, 270, 90, -26, 240),
  ("ic-circle-s", "Kwame Nkrumah Interchange from 35 m, south", 5.56959, -0.21535, 0, 35, -10, 170),
  ("ic-pokuase-n", "Pokuase Interchange from 80 m, north", 5.68363, -0.27695, 200, 80, -22, 260),
+ ("ic-atomic", "Atomic Junction Interchange from 120 m", 5.66640, -0.17725, 20, 120, -28, 300),
+ ("ic-achimota", "Achimota Flyover (Nsawam Road) from 120 m", 5.63452, -0.23992, 20, 120, -28, 300),
+ ("ic-ofankor", "Ofankor Flyover from 100 m", 5.65824, -0.26596, 20, 100, -26, 260),
+ ("ic-hillalimann", "Hilla Limann Highway Flyover from 90 m", 5.57344, -0.19879, 60, 90, -26, 220),
  # footbridges
  ("fb-shiashie", "Shiashie Footbridge from 15 m, along J.J. Rawlings Avenue", 5.62764, -0.17650, 180, 15, -6, 70),
  ("fb-shiashie-st", "Shiashie Footbridge from the road", 5.62764, -0.17650, 180, 1.7, 6, 60),

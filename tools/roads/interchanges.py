@@ -36,6 +36,10 @@ SITES = [
     ("ic-apenkwa", "Apenkwa Interchange", 5.62018, -0.22980, 200),
     ("ic-mallam", "Mallam Interchange", 5.57133, -0.28350, 500),
     ("ic-airporthills", "Airport Hills Flyover", 5.61934, -0.15268, 220),
+    ("ic-atomic", "Atomic Junction Interchange", 5.66640, -0.17725, 300),
+    ("ic-achimota", "Achimota Flyover", 5.63452, -0.23992, 300),
+    ("ic-ofankor", "Ofankor Flyover", 5.65824, -0.26596, 300),
+    ("ic-hillalimann", "Hilla Limann Highway Flyover", 5.57344, -0.19879, 220),
 ]
 
 
