@@ -1,7 +1,7 @@
 // Generation worker pool: priority queue per worker, pack affinity (a pack is decompressed once, by one worker),
 // a cap on in-flight jobs so priorities stay fresh, and cancellation of jobs the camera no longer needs.
 import { m5Enabled } from '../core/flags';
-import type { GenChunk, GenInit, GenResponse, LayerKind } from './protocol';
+import type { GenChunk, GenInit, GenResponse, GenZones, LayerKind } from './protocol';
 
 export interface Job { id: number; ci: number; cj: number; file: string; kind: LayerKind; affinity: number; priority: number }
 
@@ -32,6 +32,11 @@ export class GenPool {
   init(msg: Omit<GenInit, 'workerIndex'>): void {
     const m5 = m5Enabled();
     this.slots.forEach((s, i) => s.worker.postMessage({ ...msg, workerIndex: i, m5 } satisfies GenInit));
+  }
+
+  /** structure zones to every worker (before the road chunks they affect are generated) */
+  setZones(msg: GenZones): void {
+    for (const s of this.slots) s.worker.postMessage(msg);
   }
 
   submit(job: Omit<Job, 'id'>): Job {

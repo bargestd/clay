@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
+import { cityEdits } from './tools/vite.edits';
 
 export default defineConfig({
+  // the toolbox saves city edits into public/edits/city-edits.json (dev server only)
+  plugins: [cityEdits(new URL('.', import.meta.url).pathname)],
   worker: { format: 'es' },
   build: {
     target: 'es2022',

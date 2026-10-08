@@ -33,7 +33,8 @@ const PLACE_KIND: Record<number, Kind> = {
 };
 /** names.json categories (pipeline names.py CATS) */
 const CAT_KIND: Record<string, Kind> = {
-  locality: K(5, 1500, 40, 900, 45, 't2'), estate: K(5, 1400, 30, 900, 30, 'es'), junction: K(3, 1300, 0, 700, 16, 'jn'),
+  locality: K(5, 1500, 40, 900, 45, 't2'), estate: K(5, 1400, 30, 900, 30, 'es'), district: K(6, 1000, 20, 600, 25, 'es'),
+  junction: K(3, 1300, 0, 700, 16, 'jn'),
   stop: K(7, 650, 0, 380, 9, 'sp', 6.5), school: K(8, 550, 0, 260, 14, 'po ps'), worship: K(8, 550, 0, 260, 16, 'po pw'),
   health: K(7, 700, 0, 320, 16, 'po ph'), market: K(6, 900, 0, 450, 12, 'po pm'), hotel: K(8, 550, 0, 260, 22, 'po pl'),
   mall: K(6, 900, 0, 450, 16, 'po pm'), civic: K(7, 650, 0, 300, 16, 'po pc'), park: K(7, 800, 0, 400, 8, 'po pp'),
@@ -45,7 +46,7 @@ const STREET_KIND: Kind[] = [
   K(10, 160, 0, 90, 2.5, 'st s6', 6),
 ];
 const AREA_KIND: Record<NamedArea['kind'], Kind> = {
-  building: K(1.5, 1500, 0, 1e9, 30, 't3 ua'), road: K(2, 1200, 0, 900, 4, 'st ua'), place: K(1.5, 2500, 0, 1e9, 50, 't1 ua'),
+  building: K(1.5, 1500, 0, 1e9, 12, 't3 ua'), road: K(2, 1200, 0, 900, 3, 'st ua'), place: K(1.5, 2500, 0, 1e9, 24, 't1 ua'),
 };
 
 interface Item { n: string; k: Kind; X: number; Y: number; Z: number; ang?: number; tag: number }

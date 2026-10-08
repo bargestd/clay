@@ -23,12 +23,28 @@ server: preview `accra-roads` on :5177 (`tools/vite.roads.config.ts`, HMR off, o
 
 | # | Item | State | Where |
 |---|---|---|---|
-| 1 | Block paving: procedural interlocking pavers on every raised sidewalk and pedestrian area | in progress | `src/render/roadMaterial.ts` (layer 5), `src/gen/roads.ts` |
-| 6 | Label modes (All / Here / Off, `L` cycles, remembered) | todo | `src/ui/labels.ts`, `src/main.ts` |
-| 4 | More names: junctions, localities, POIs, street names along roads | todo | `pipeline/accra_pipeline/names.py` -> `public/data/names.json` |
-| 2 | Footbridges: two designs (steel bowstring arch: Shiashie, Spanner; concrete girder with mesh railing: N1), placed from OSM | todo | `src/roads/footbridge.ts` |
-| 5 | Toolbox: select + transform structures, draw and name areas, save to `public/edits/city-edits.json` | todo | `src/ui/toolbox.ts` |
-| 3 | Interchange kit (decks on smoothed alignments, vertical curves, box girders, hammerhead piers, MSE approaches, merges and gores) fitted per interchange | todo | `src/roads/interchange.ts`, `src/roads/specs/*` |
+| 1 | Block paving: procedural interlocking pavers on every raised sidewalk and pedestrian area | **done** (ab8ff7f) | `src/render/roadMaterial.ts` PAVERS_GLSL, `src/gen/roads.ts` paverParams |
+| 6 | Label modes (All / Here / Off, `L` and a button, remembered) | **done** (ab8ff7f) | `src/ui/labels.ts`, `src/main.ts` |
+| 4 | More names: junctions, stops, estates, public places, street names along roads; detailed "where" line | **done** (ab8ff7f) | `pipeline/accra_pipeline/names.py` -> `public/data/v1/names.json` |
+| 2 | Footbridges: steel bowstring arch (Shiashie, Spanner) and concrete girder (N1), 29 OSM sites | **done** | `src/roads/footbridge.ts`, `footbridges.gen.ts` (`tools/roads/footbridges.py`) |
+| 5 | Toolbox: select + move / turn / stretch structures, design and deck settings, duplicate / reset / hide; draw and name areas (building, road stretch, place); saves to `public/edits/city-edits.json` | **done** | `src/ui/toolbox.ts`, `src/roads/edits.ts`, `tools/vite.edits.ts` |
+| 3 | Interchange kit fitted per interchange | next | `src/roads/interchange.ts` |
+
+### How the placed structures work
+
+- Sites come from OSM (`tools/roads/footbridges.py`): chains of footway bridges >= 25 m crossing a road, minus the
+  sidewalks OSM draws beside road bridges. Each site: walkway path in the bridge's own axes, main span, carriageways
+  under it (piers go in the gaps), stairs from the OSM steps at the ends (else down along the road).
+- `src/roads/structures.ts` builds them near the camera (2.6 km, one per frame) as `structroot_<id>` groups with
+  `struct_<id>` (road material copy, concrete), `struct_<id>_steel` (painted steel) and `structfence_<id>` (procedural
+  welded mesh, transparent, not a shadow caster). ~7.5k triangles each.
+- Zones: each structure's footprint (padded 30 m, decks <= 6.5 m wide, any vertex inside) goes to the gen workers
+  (`GenZones`), and `buildRoadBase` leaves those pipeline decks out, ramps included. A moved structure's old site keeps
+  its zone. Edits call `streaming.invalidate(['roads'], rect)` for the old and new footprints.
+- Edits: `public/edits/city-edits.json` (tracked). Dev servers save there through `POST /__edits` (plugin in
+  `vite.config.ts`); static builds keep edits in localStorage and offer Download.
+- Harness: `window.__accra.roads = { structures, toolbox }`; `node tools/roads/tooltest.mjs [--area]` clicks, drags
+  the gizmo, draws an area (Playwright; the Browser pane pauses rendering when hidden, so do not script it there).
 
 ## Reference (look only, never traced)
 
@@ -59,3 +75,7 @@ Apenkwa 5.6202,-0.2298 · Mallam 5.5713,-0.2835 · Airport Hills flyover 5.6193,
 
 - 8 Oct: read the road pipeline and runtime, listed footbridges (189 OSM footway bridges, ~45 over major roads) and
   interchange clusters, shot the before views, looked at the reference.
+- 8 Oct: slice 1 committed (ab8ff7f): block paving, names stage, layered labels, label modes.
+- 8 Oct: footbridges (two designs, 29 sites), zones, toolbox (select / transform / settings / areas / save), checked
+  with tooltest.mjs (select, drag, area saved to the file). Fixed: old ramps left behind (touch zones), sidewalks of
+  road overpasses mistaken for footbridges, gizmo axes, area labels too high, commercial landuse names in "where".

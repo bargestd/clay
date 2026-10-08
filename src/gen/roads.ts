@@ -12,6 +12,7 @@ import earcut from 'earcut';
 import { hash32, rand01 } from '../core/hash';
 import type { ChunkSlice, DecodedPack, RoadData } from '../data/pack';
 import { MESH_STEP, type TerrainSampler } from './terrainSampler';
+import type { RoadZone } from '../roads/types';
 
 /** texture-array layers (pipeline textures.py LAYERS, roads.py M_*) */
 export const L = { asphalt: 0, asphaltWorn: 1, asphaltLight: 2, concrete: 3, concreteOld: 4, pavers: 5, laterite: 6, gravel: 7, concreteClean: 8 } as const;
@@ -576,6 +577,52 @@ function slice(pts: Float64Array, a: number, b: number): Float64Array {
   return new Float64Array(out);
 }
 
+// ------------------------------------------------------------------------------------------------ structure zones
+/** Placed structures (src/roads/structures.ts) replace the pipeline's bridge decks under them: a deck no wider than
+ *  the zone's maxWidth whose middle lies inside the zone is left out. Set by the page (gen.worker.ts 'zones'). */
+let ZONES: (RoadZone & { bb: [number, number, number, number] })[] = [];
+export function setRoadZones(zones: RoadZone[]): void {
+  ZONES = zones.map((z) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of z.ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    return { ...z, bb: [x0, y0, x1, y1] };
+  });
+}
+
+function zonedOut(c: Ctx, k: number): boolean {
+  if (!ZONES.length) return false;
+  const rd = c.rd, n = rd.brLen[k], v0 = rd.brVert[k];
+  if (n < 2) return false;
+  const w = rd.brW[k] / 10;
+  // the deck's middle by length
+  let total = 0;
+  for (let i = 1; i < n; i++) total += Math.hypot(rd.brVerts[(v0 + i) * 2] - rd.brVerts[(v0 + i - 1) * 2], rd.brVerts[(v0 + i) * 2 + 1] - rd.brVerts[(v0 + i - 1) * 2 + 1]) * c.q;
+  let acc = 0, mx = c.ox + rd.brVerts[v0 * 2] * c.q, my = c.oy + rd.brVerts[v0 * 2 + 1] * c.q;
+  for (let i = 1; i < n; i++) {
+    const ax = c.ox + rd.brVerts[(v0 + i - 1) * 2] * c.q, ay = c.oy + rd.brVerts[(v0 + i - 1) * 2 + 1] * c.q;
+    const bx = c.ox + rd.brVerts[(v0 + i) * 2] * c.q, by = c.oy + rd.brVerts[(v0 + i) * 2 + 1] * c.q;
+    const l = Math.hypot(bx - ax, by - ay);
+    if (acc + l >= total / 2 && l > 0) { const f = (total / 2 - acc) / l; mx = ax + (bx - ax) * f; my = ay + (by - ay) * f; break; }
+    acc += l;
+  }
+  const inZone = (z: (typeof ZONES)[number], x: number, y: number) => {
+    if (x < z.bb[0] || x > z.bb[2] || y < z.bb[1] || y > z.bb[3]) return false;
+    let inside = false;
+    const r = z.ring;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  };
+  for (const z of ZONES) {
+    if (w > z.maxWidth) continue;
+    if (inZone(z, mx, my)) return true;
+    if (z.touch) for (let i = 0; i < n; i++) if (inZone(z, c.ox + rd.brVerts[(v0 + i) * 2] * c.q, c.oy + rd.brVerts[(v0 + i) * 2 + 1] * c.q)) return true;
+  }
+  return false;
+}
+
 // ------------------------------------------------------------------------------------------------ base
 export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler): RoadBase | null {
   const t0 = performance.now();
@@ -662,7 +709,7 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   }
 
   // ---- bridge decks
-  for (let k = s.bridge.first; k < s.bridge.first + s.bridge.count; k++) buildBridge(c, solid, dec, k);
+  for (let k = s.bridge.first; k < s.bridge.first + s.bridge.count; k++) if (!zonedOut(c, k)) buildBridge(c, solid, dec, k);
 
   // ---- rail ballast: a trapezoid bank of gravel
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {

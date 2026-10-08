@@ -15,6 +15,8 @@ import { createHeroMaterials } from './render/heroMaterial';
 import { Landmarks } from './render/landmarks';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
 import { Props } from './render/props';
+import { EditStore } from './roads/edits';
+import { Structures } from './roads/structures';
 import { loadImages, loadKtx2 } from './render/ktx2';
 import { TerrainRenderer, type TerrainMode } from './render/terrain';
 import { Sky } from './render/sky';
@@ -23,6 +25,8 @@ import { MouseNav } from './camera/mouseNav';
 import { Picker } from './render/picker';
 import { LABEL_MODES, Labels, type LabelMode, type NamesData } from './ui/labels';
 import { buildMenu, MENU_GROUP } from './ui/menu';
+import { Toolbox } from './ui/toolbox';
+import type { AreaEdit } from './roads/types';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
 import type { Lighting } from './render/lighting';
@@ -44,6 +48,8 @@ interface AccraApi {
   setNight(on: boolean): void;
   /** lighting upgrade (High and Ultra; ?light=0|1): shadows, AO, post chain and grade, for look-dev from the harness */
   lighting: Lighting | null;
+  /** roads upgrade: placed structures and the toolbox, for scripted checks */
+  roads?: { structures: Structures; toolbox: Toolbox };
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
   look(x: number, y: number, agl: number, heading: number, pitch: number): void;
   /** resolves when the road texture arrays are on the GPU (or failed / disabled) */
@@ -148,6 +154,9 @@ async function main(): Promise<void> {
   scene.add(sea);
 
   const pickOwn: { obj: THREE.Mesh; material: THREE.Material }[] = [];
+  // toolbox edits (structure placements, named areas): public/edits/city-edits.json, fetched while the terrain decodes
+  const cityEdits = new EditStore();
+  const editsLoaded = cityEdits.load();
   // ------------------------------------------------------------------ world worker: heightmaps, terrain maps, night light
   setProgress(0.15, 'decoding terrain…');
   const maxTex = renderer.capabilities.maxTextureSize;
@@ -231,6 +240,12 @@ async function main(): Promise<void> {
   setProgress(0.35, 'starting the builders…');
   const pool = new GenPool(q.workers);
   pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, hero: m5Enabled() && q.hero });
+  // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
+  // before any road chunk is generated, so the pipeline's decks under them are left out
+  const structMat = createRoadMaterial(roadUniforms, shared);
+  structMat.stencilWrite = false;                     // drains never cut a bridge
+  const structures = new Structures(scene, terrain, structMat, cityEdits);
+  pool.setZones({ type: 'zones', zones: structures.zones() });
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroMats = m5Enabled() && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined;
@@ -241,6 +256,11 @@ async function main(): Promise<void> {
     ...(m5Enabled() ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
   ], q);
   streaming.held.add('roads').add('detail').add('walls').add('bdetail');      // first the buildings around the start: flyable sooner
+  structures.onZones = (zones, dirty) => {
+    pool.setZones({ type: 'zones', zones });
+    for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);
+  };
+  editsLoaded.then(() => { structures.sync(); pool.setZones({ type: 'zones', zones: structures.zones() }); });
   const landmarkModels = heroMats ? new Landmarks(scene, terrain, heroMats, () => streaming.loadRadius) : null;
   // compile the road, decal, mask, cable and prop programs now (in parallel where KHR_parallel_shader_compile exists),
   // not on the frame the first road chunk appears
@@ -297,6 +317,18 @@ async function main(): Promise<void> {
   });
   const setNight = (on: boolean) => { sky.set(on); lighting?.setNight(on); $('nightBtn').textContent = on ? 'Day' : 'Night'; };
   $('nightBtn').addEventListener('click', () => setNight(!sky.night));
+  // toolbox: alter structures, name areas (src/ui/toolbox.ts); named areas feed the labels, the where line and search
+  const userAreas = (areas: AreaEdit[]) => {
+    labels.setUserAreas(areas);
+    menu.add(areas.map((a) => {
+      const c = a.ring.reduce((m, [x, y]) => [m[0] + x / a.ring.length, m[1] + y / a.ring.length], [0, 0]);
+      return { name: a.name, group: MENU_GROUP.named, t: { kind: 'place' as const, p: { n: a.name, t: 3, x: c[0], y: c[1] } } };
+    }), MENU_GROUP.named);
+  };
+  editsLoaded.then(() => userAreas(cityEdits.data.areas));
+  const toolbox = new Toolbox({ canvas, camera, scene, nav, picker, terrain, structures, edits: cityEdits, onAreas: userAreas,
+    flyTo: (x, y) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, 160, 380)) });
+  $('toolsBtn').addEventListener('click', () => { toolbox.toggle(); $('toolsBtn').classList.toggle('on', toolbox.open); });
   const frames = new FrameStats();
   const gpuTimer = new GpuTimer(gl);
   const perf = new PerfOverlay(document.body, frames, gpuTimer, params.has('perf') && !harness);
@@ -304,6 +336,7 @@ async function main(): Promise<void> {
     if (code === 'KeyN') setNight(!sky.night);
     if (code === 'KeyP' || code === 'Backquote') perf.toggle();
     if (code === 'KeyL') cycleLabels();
+    if (code === 'KeyT') { toolbox.toggle(); $('toolsBtn').classList.toggle('on', toolbox.open); }
   };
   if (params.get('night') === '1') setNight(true);
 
@@ -405,7 +438,8 @@ async function main(): Promise<void> {
         props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near, gpuMs: gpuTimer.last,
         cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3) },
         terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
-        laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null };
+        laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null,
+        structures: { built: structures.built, tris: structures.tris } };
     },
     bench() {
       return new Promise<BenchResult>((resolve) => {
@@ -470,6 +504,7 @@ async function main(): Promise<void> {
       }
     },
   };
+  api.roads = { structures, toolbox };
   window.__accra = api;
   if (params.has('debug')) debugPanel(api);
 
@@ -540,6 +575,8 @@ async function main(): Promise<void> {
       shared.uFadeR.value += (R - shared.uFadeR.value) * 0.25;
     }
     streaming.pump();
+    structures.update(camera);
+    toolbox.update();
     props.update();
     roadUniforms.uTime.value = now / 1000;
     updateRoadOrigin(roadUniforms, camera);

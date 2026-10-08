@@ -1,0 +1,89 @@
+// City edits made in the toolbox: structure placements and named areas. The shared copy is public/edits/city-edits.json
+// (in the repository); on the dev server the toolbox saves straight into it (tools/vite.edits.ts, POST /__edits), on a
+// static build it keeps them in this browser and offers the file to download. Loaded before the road chunks generate,
+// so the pipeline's decks under moved structures give way from the start.
+import type { AreaEdit, CityEdits, StructureEdit } from './types';
+
+const LOCAL_KEY = 'accra.cityEdits';
+const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [] });
+
+interface Stored extends CityEdits { savedAt?: number }
+
+export class EditStore {
+  data: CityEdits = EMPTY();
+  /** where the last save went */
+  savedTo: 'file' | 'browser' | null = null;
+  private listeners: (() => void)[] = [];
+  private fileAt = 0;
+
+  async load(): Promise<void> {
+    let file: Stored | null = null;
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}edits/city-edits.json`, { cache: 'no-store' });
+      if (r.ok) file = (await r.json()) as Stored;
+    } catch { /* no file yet */ }
+    let local: Stored | null = null;
+    try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
+    this.fileAt = file?.savedAt ?? 0;
+    const pick = local && (local.savedAt ?? 0) > this.fileAt ? local : file;
+    this.data = pick ? { v: 1, structures: pick.structures ?? [], areas: pick.areas ?? [] } : EMPTY();
+  }
+
+  onChange(fn: () => void): void { this.listeners.push(fn); }
+  private changed(): void { for (const f of this.listeners) f(); }
+
+  structure(id: string): StructureEdit | undefined { return this.data.structures.find((s) => s.id === id); }
+
+  setStructure(e: StructureEdit): void {
+    const i = this.data.structures.findIndex((s) => s.id === e.id);
+    if (i >= 0) this.data.structures[i] = { ...this.data.structures[i], ...e };
+    else this.data.structures.push(e);
+    this.changed();
+  }
+
+  /** back to the OSM site (a structure added in the toolbox keeps only where it stands) */
+  resetStructure(id: string): void {
+    const e = this.structure(id);
+    if (!e) return;
+    if (e.base) Object.keys(e).forEach((k) => { if (!['id', 'base', 'name', 'x', 'y', 'heading'].includes(k)) delete (e as unknown as Record<string, unknown>)[k]; });
+    else this.data.structures = this.data.structures.filter((s) => s.id !== id);
+    this.changed();
+  }
+
+  removeStructure(id: string): void { this.data.structures = this.data.structures.filter((s) => s.id !== id); this.changed(); }
+
+  setArea(a: AreaEdit): void {
+    const i = this.data.areas.findIndex((x) => x.id === a.id);
+    if (i >= 0) this.data.areas[i] = a; else this.data.areas.push(a);
+    this.changed();
+  }
+
+  removeArea(id: string): void { this.data.areas = this.data.areas.filter((a) => a.id !== id); this.changed(); }
+
+  json(): string {
+    const out: Stored = { ...this.data, savedAt: Date.now() };
+    return JSON.stringify(out, null, 1) + '\n';
+  }
+
+  /** save: to the repository file on the dev server, else to this browser */
+  async save(): Promise<'file' | 'browser'> {
+    const body = this.json();
+    try { localStorage.setItem(LOCAL_KEY, body); } catch { /* private mode */ }
+    if (import.meta.env.DEV) {
+      try {
+        const r = await fetch('/__edits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+        if (r.ok) { this.savedTo = 'file'; return 'file'; }
+      } catch { /* dev server without the endpoint */ }
+    }
+    this.savedTo = 'browser';
+    return 'browser';
+  }
+
+  download(): void {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([this.json()], { type: 'application/json' }));
+    a.download = 'city-edits.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+}

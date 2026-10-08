@@ -30,6 +30,11 @@ P = [
  ("fb-spanner", "Spanner footbridge from 15 m, along Liberation Road", 5.62061, -0.17628, 0, 15, -6, 70),
  ("fb-n1-abelenkpe", "N1 footbridge near Abelenkpe from 15 m", 5.61526, -0.21336, 90, 15, -6, 70),
  ("fb-n1-lapaz", "N1 footbridge at Lapaz from 15 m", 5.60471, -0.25336, 70, 15, -6, 70),
+ ("fb-shiashie-close", "Shiashie Footbridge from the road, 45 m north", 5.62764, -0.17650, 180, 3, 8, 45),
+ ("fb-shiashie-stair", "Shiashie Footbridge, west end and stairs", 5.62764, -0.17668, 135, 6, -4, 30),
+ ("fb-spanner-close", "Spanner footbridge from Liberation Road, 50 m south", 5.62061, -0.17628, 0, 3, 8, 50),
+ ("fb-lapaz-close", "N1 footbridge at Lapaz from the road", 5.60471, -0.25336, 69, 3, 7, 45),
+ ("fb-lapaz-stair", "N1 footbridge at Lapaz, a stair", 5.60471, -0.25336, 160, 8, -10, 35),
  # sidewalks
  ("sw-oxford", "Oxford Street sidewalk, eye level", 5.5560, -0.1830, 20, 1.7, -8, 0),
  ("sw-liberation", "Liberation Road sidewalk at Airport City, eye level", 5.5995, -0.1792, 15, 1.7, -12, 0),

@@ -164,6 +164,18 @@ export class Streaming {
     for (const l of this.layers) l.spec.update?.(camera);
   }
 
+  /** Drop the given layers' chunks that touch a rectangle (local metres) so they generate again (structure edits). */
+  invalidate(kinds: LayerKind[], x0: number, y0: number, x1: number, y1: number): void {
+    for (const l of this.layers) {
+      if (!kinds.includes(l.spec.kind)) continue;
+      for (let i = 0; i < this.cells.length; i++) {
+        const c = this.cells[i];
+        if (c.x1 < x0 || c.x0 > x1 || c.y1 < y0 || c.y0 > y1) continue;
+        this.evict(l, i);
+      }
+    }
+  }
+
   /** Upload finished chunks within the frame budget (call every frame). */
   pump(): void {
     this.uploadedFrame = 0;

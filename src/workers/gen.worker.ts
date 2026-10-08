@@ -11,7 +11,7 @@ import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn } from '../hero/index';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
-import { buildRoadBase, buildRoadDetail, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildRoadBase, buildRoadDetail, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
 import { TerrainSampler } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 import type { GenChunk, GenRequest, GenResponse, WorkerScope } from './protocol';
@@ -148,6 +148,8 @@ scope.onmessage = (e: MessageEvent) => {
     chunkSize = m.chunk;
     hero = !!m.hero;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
+  } else if (m.type === 'zones') {
+    setRoadZones(m.zones);
   } else if (m.type === 'cancel') {
     if (active.has(m.id)) cancelled.add(m.id);
   } else if (m.type === 'chunk') {

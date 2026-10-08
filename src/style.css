@@ -95,6 +95,38 @@ body {
 .lbl.st.s0 { font-size: 12.5px; color: #ffe2a8; } .lbl.st.s1 { font-size: 12px; color: #fff0cf; }
 .lbl.st.s5, .lbl.st.s6 { font-size: 10px; font-weight: 550; }
 .lbl.ua { color: #9fe7ff; }
+/* toolbox (src/ui/toolbox.ts) */
+#toolbox {
+  position: fixed; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 58px); z-index: 4; width: 290px;
+  max-height: calc(100vh - 140px); overflow: auto; padding: 10px 12px; font-size: 12.5px; pointer-events: auto;
+  -webkit-user-select: text; user-select: text;
+}
+#toolbox .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+#toolbox .head button { font-size: 18px; line-height: 1; padding: 0 6px; }
+#toolbox button, #toolbox input, #toolbox select {
+  font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--panel-border); border-radius: 7px; padding: 5px 8px;
+}
+#toolbox button { cursor: pointer; }
+#toolbox button:disabled { opacity: .45; cursor: default; }
+#toolbox button.on, #controls button.on { background: var(--accent); color: #fff; border-color: transparent; }
+#toolbox .modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-bottom: 9px; }
+#toolbox label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
+#toolbox label input, #toolbox label select { width: 150px; }
+#toolbox label input[type=number] { width: 80px; }
+#toolbox .row { display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 8px; }
+#toolbox .row span { margin-right: auto; color: var(--muted); }
+#toolbox .sel { font-weight: 650; margin-bottom: 4px; }
+#toolbox .tag { font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 6px; }
+#toolbox .hint { color: var(--muted); margin: 4px 0 8px; }
+#toolbox details { margin-top: 10px; }
+#toolbox summary { cursor: pointer; color: var(--muted); }
+#toolbox .list { list-style: none; padding: 0; margin: 6px 0 0; max-height: 160px; overflow: auto; }
+#toolbox .list li { display: flex; align-items: center; justify-content: space-between; margin: 3px 0; }
+#toolbox .list button { border: none; background: none; padding: 2px 0; text-align: left; color: var(--accent); }
+#toolbox .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+#toolbox .status { color: var(--muted); font-size: 11px; }
+body.harness #toolbox { display: none; }
+@media (max-width: 640px) { #toolbox { width: auto; left: 10px; top: auto; bottom: 70px; max-height: 45vh; } }
 #hud .where .sub { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 1px; }
 #hud.nowhere .where { display: none; }
 #bottom {

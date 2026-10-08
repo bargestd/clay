@@ -5,6 +5,7 @@ import type { RoadBase, RoadDetail } from '../gen/roads';
 import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
+import type { RoadZone } from '../roads/types';
 
 /** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates */
 export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail';
@@ -12,7 +13,9 @@ export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail';
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean }
 export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind }
 export interface GenCancel { type: 'cancel'; id: number }
-export type GenRequest = GenInit | GenChunk | GenCancel;
+/** placed structures' zones: the road base leaves the pipeline's decks under them out (src/gen/roads.ts setRoadZones) */
+export interface GenZones { type: 'zones'; zones: RoadZone[] }
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones;
 
 export interface GenChunkResult {
   type: 'chunk';

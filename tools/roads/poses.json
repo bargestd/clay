@@ -216,6 +216,66 @@
   "back": 70
  },
  {
+  "id": "fb-shiashie-close",
+  "name": "Shiashie Footbridge from the road, 45 m north",
+  "lat": 5.62764,
+  "lon": -0.1765,
+  "x": 4819.2,
+  "y": 1950.9,
+  "heading": 180,
+  "agl": 3,
+  "pitch": 8,
+  "back": 45
+ },
+ {
+  "id": "fb-shiashie-stair",
+  "name": "Shiashie Footbridge, west end and stairs",
+  "lat": 5.62764,
+  "lon": -0.17668,
+  "x": 4799.3,
+  "y": 1950.9,
+  "heading": 135,
+  "agl": 6,
+  "pitch": -4,
+  "back": 30
+ },
+ {
+  "id": "fb-spanner-close",
+  "name": "Spanner footbridge from Liberation Road, 50 m south",
+  "lat": 5.62061,
+  "lon": -0.17628,
+  "x": 4843.6,
+  "y": 1173.5,
+  "heading": 0,
+  "agl": 3,
+  "pitch": 8,
+  "back": 50
+ },
+ {
+  "id": "fb-lapaz-close",
+  "name": "N1 footbridge at Lapaz from the road",
+  "lat": 5.60471,
+  "lon": -0.25336,
+  "x": -3696.0,
+  "y": -584.9,
+  "heading": 69,
+  "agl": 3,
+  "pitch": 7,
+  "back": 45
+ },
+ {
+  "id": "fb-lapaz-stair",
+  "name": "N1 footbridge at Lapaz, a stair",
+  "lat": 5.60471,
+  "lon": -0.25336,
+  "x": -3696.0,
+  "y": -584.9,
+  "heading": 160,
+  "agl": 8,
+  "pitch": -10,
+  "back": 35
+ },
+ {
   "id": "sw-oxford",
   "name": "Oxford Street sidewalk, eye level",
   "lat": 5.556,

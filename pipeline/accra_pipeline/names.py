@@ -3,7 +3,7 @@
 places.json (overview stage) keeps the areas, neighbourhoods and landmarks. This adds what people in Accra navigate by:
   - junctions and trotro stops (bus stops with the same name within 600 m become one label: "Spanner", "Shiashie",
     "Mallam Junction"), named traffic signals and motorway junctions;
-  - localities, villages and hamlets, and named estates and commercial / industrial areas (landuse polygons);
+  - localities, villages and hamlets, named estates (residential landuse) and commercial / industrial districts;
   - public places: schools and colleges, places of worship, hospitals and clinics, markets, hotels, malls, government
     offices, police and fire stations, post offices, parks, sports grounds, stations and lorry parks;
   - street names: named roads merged by name, label anchors along them (position and direction), and simplified
@@ -34,7 +34,7 @@ OUT = ROOT / "public" / "data" / "v1" / "names.json"
 
 # label categories (src/ui/labels.ts NAME_CATS mirrors this order)
 CATS = ["locality", "estate", "junction", "stop", "school", "worship", "health", "market", "hotel", "mall", "civic",
-        "park", "sport", "station", "building"]
+        "park", "sport", "station", "building", "district"]
 C = {k: i for i, k in enumerate(CATS)}
 
 ROAD_CLASS = {"motorway": 0, "trunk": 0, "motorway_link": 1, "trunk_link": 1, "primary": 1, "primary_link": 2,
@@ -140,8 +140,10 @@ def run() -> None:
         if not name or geom.is_empty or name.lower() in known:
             continue
         c = poi_cat(t)
-        if c is None and t.get("landuse") in ("residential", "commercial", "industrial", "military", "retail"):
+        if c is None and t.get("landuse") == "residential":
             c = C["estate"]
+        if c is None and t.get("landuse") in ("commercial", "industrial", "military", "retail"):
+            c = C["district"]          # labelled, but never "where you are" (often a company's name)
         if c is None and t.get("building") and (t.get("building") in ("commercial", "office", "apartments", "university",
                                                                        "government", "public", "hotel", "retail")
                                                  or t.get("office")):
