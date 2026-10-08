@@ -5,6 +5,7 @@
 //   node tools/profile.mjs '{"on":{"terrainVisible":true},"off":{"terrainVisible":false}}'
 //   node tools/profile.mjs '{"cdlod":{"mode":"cdlod"},"clipmap":{"mode":"clipmap"}}' --q=low --poses=bench,air
 //   node tools/profile.mjs --qset=texAniso:4        (quality overrides apply to the whole run)
+//   node tools/profile.mjs '{"hero":{}}' --url=http://127.0.0.1:5175/ --extra=m5=1 --pose=4786,-940,1.7,330,5   (any pose, extra URL params)
 // Toggles: terrainVisible, seaVisible, gtex, cls, splatNear, splatFar, mode, carpet, coast, layers ({"chunk_": false}
 // hides buildings; roads_, decals_, detail_, props, cables_ the rest).
 import { launchGpuBrowser, waitForApp } from './lib.mjs';
@@ -21,6 +22,10 @@ const preset = opt('q', 'high');
 const qset = opt('qset', '');
 const url = opt('url', 'http://localhost:5173/');
 const poses = opt('poses', Object.keys(POSES).join(',')).split(',');
+// --extra=m5=1&hero=1 adds URL parameters; --pose=x,y,agl,heading,pitch adds a pose named "custom"
+const extra = opt('extra', '');
+const custom = opt('pose', '');
+if (custom) { const [x, y, agl, heading, pitch] = custom.split(',').map(Number); POSES.custom = { x, y, agl, heading, pitch }; if (!args.some((a) => a.startsWith('--poses='))) poses.splice(0, poses.length, 'custom'); }
 
 const browser = await launchGpuBrowser({ uncapped: true });
 try {
@@ -28,7 +33,7 @@ try {
     ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
     : { viewport: { width: 1920, height: 1080 } });
   page.on('pageerror', (e) => console.log('  page error:', e.message));
-  await page.goto(`${url}?harness=1&q=${preset}${qset ? `&qset=${qset}` : ''}`);
+  await page.goto(`${url}?harness=1&q=${preset}${qset ? `&qset=${qset}` : ''}${extra ? `&${extra}` : ''}`);
   await waitForApp(page);
   for (const pid of poses) {
     const p = POSES[pid];

@@ -197,6 +197,7 @@ Done early because it changes how everything else should look.
 6. Rain: wet materials and streaks. Harmattan haze.
 7. **Quality presets** Low, Medium, High and Ultra, with URL overrides and shader warm-up.
 8. Night baseline: lit windows, placeholder streetlight pools, aircraft lights.
+9. The lighting upgrade for the authored buildings (later task 1 below) lands here at the latest.
 
 **A/B:**
 - sky: takram vs custom;
@@ -300,9 +301,11 @@ Manhattan or GTA V/VI at their highest settings.
 3. **Materials:** physically based; glass with reflections, Fresnel and **interior mapping** (rooms, ceiling lights,
    blinds; lit at night); concrete, render, aluminium cladding, stone and metal with CC0 detail textures and weathering.
 4. **Streets, in this order** (each one closes with screenshots next to its reference links before the next starts):
-   1. **Airport City** (Liberation Road to the Airport Bypass, the Marriott to Opeibea): One Airport Square, Atlantic
-      Tower, Stanbic Heights, Marina Mall, Ibis Styles, Icon House, Telecel HQ, the Marriott and every other building
-      in the district.
+   1. **Airport City, up to the Tetteh Quarshie Interchange** (Liberation Road to the Airport Bypass, Opeibea to the
+      Marriott, then north along Liberation Road to Tetteh Quarshie and the buildings around the interchange; scope
+      extended 8 Oct at your request): One Airport Square, Atlantic Tower, Stanbic Heights, Marina Mall, Ibis Styles,
+      Telecel HQ, the Marriott, the Liberation Road frontage north of the airport roundabout, the Accra Mall corner,
+      and every other building in that area.
    2. **The important landmarks** (the hand-built list from the brief, previously M6): Independence Arch and Black Star
       Square, the Mausoleum, the National Theatre, Jamestown Lighthouse, Osu Castle, the Sports Stadium, Kotoka T3,
       the World Trade Centre and Balme Library.
@@ -407,6 +410,21 @@ Manhattan or GTA V/VI at their highest settings.
 3. **Mobile pass:** touch UX, memory, thermal throttling.
 4. Complete credits screen.
 5. Final deploy and benchmark.
+
+### Later tasks (individual; added 8 Oct 2026 at your request)
+
+Each is its own task with its own close-out (screenshots, numbers, your review); none blocks the authored streets.
+
+1. **Lighting upgrade for the authored buildings.** Part of M2 when M2 runs, or pulled forward on your word: sun
+   shadows (CSM) on facades, roofs and streets; ambient occlusion in reveals, soffits and arcades; tone mapping and a
+   colour grade; reflections of the city in the glass (reflection probes per district; SSR on Ultra); night lighting
+   of lobbies, signs and car parks. Accept when the Airport City reference views are shot again next to the M5 ones.
+2. **Signage on buildings.** Business and brand names, logos and sign boxes on authored buildings (CBG, Stanbic,
+   Société Générale, the Marriott, Marina Mall, shopfronts), lit at night; generic sign boards for the procedural
+   city. Off until you decide which names may appear (BRIEF §2).
+3. **Roads upgrade: car parks.** Surface car parks with bays, markings, kerbs, shade structures and parked cars (M9
+   assets when they exist), from OSM `amenity=parking` and the forecourts of authored buildings; raised car-park decks
+   (Marina Mall's front deck over the bypass), multi-storey car parks as authored buildings; entrances and barriers.
 
 ### After M10 (backlog)
 

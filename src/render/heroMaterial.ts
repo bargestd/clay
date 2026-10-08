@@ -1,0 +1,337 @@
+// Materials for authored buildings (docs/ARCHITECTURE.md §7.5.1; streams in src/gen/hero/out.ts).
+// Opaque: physically based, per-vertex sRGB colour, finish, roughness, metalness, baked occlusion and wear; procedural
+// detail per finish (concrete mottling, render, cladding, stone joints, louvres), rain streaks and dust near the ground.
+// Glass: tinted coated glass (metalness 1 so the diffuse term is zero and F0 is the tinted reflectance), the sky from
+// the environment map above the horizon and a dark city below it, and interior mapping behind every pane: a room box
+// (floor, ceiling with light panels, side and back walls, desks), blinds at random heights, some rooms lit, more at night.
+import * as THREE from 'three';
+import type { HeroMeshPart } from '../gen/hero/out';
+import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
+
+/** Tileable value noise, four octaves in RGBA (4, 8, 16 and 32 cells across), sampled with mipmaps: one texture
+ *  fetch replaces a dozen hashes per pixel, and distant surfaces get filtered noise instead of aliasing. */
+function noiseTexture(): THREE.DataTexture {
+  const N = 256, data = new Uint8Array(N * N * 4);
+  const h = (x: number, y: number, s: number) => {
+    let v = Math.imul(x * 374761393 + y * 668265263 + s * 2147483647, 0x27d4eb2d);
+    v = Math.imul(v ^ (v >>> 15), 0x85ebca6b);
+    return ((v ^ (v >>> 13)) >>> 0) / 4294967295;
+  };
+  [4, 8, 16, 32].forEach((cells, ch) => {
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const fx = (x / N) * cells, fy = (y / N) * cells;
+        const ix = Math.floor(fx), iy = Math.floor(fy);
+        let tx = fx - ix, ty = fy - iy;
+        tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+        const a = h(ix % cells, iy % cells, ch), b = h((ix + 1) % cells, iy % cells, ch);
+        const c = h(ix % cells, (iy + 1) % cells, ch), d = h((ix + 1) % cells, (iy + 1) % cells, ch);
+        data[(y * N + x) * 4 + ch] = Math.round(255 * (a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty));
+      }
+    }
+  });
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
+
+const COMMON = /* glsl */ `
+  uniform sampler2D uNoise;
+  float hh12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+  // value noise with one cell per unit, and three-octave fbm, from the noise texture (16 units per tile)
+  float vn(vec2 p){ return texture2D(uNoise, p * 0.25).r; }
+  float fbm3(vec2 p){ vec4 n = texture2D(uNoise, p * 0.25); return dot(n.rgb, vec3(0.5, 0.25, 0.125)) + 0.0625; }
+  vec3 srgb2lin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+  // dither out at the edge of the building streaming radius, like the procedural buildings
+  void streamFade(vec3 wp, float R) {
+    float fd = length(wp.xz - cameraPosition.xz);
+    float fade = smoothstep(R * 0.86, R * 0.99, fd);
+    float ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    if (fade > ign + 0.001) discard;
+  }`;
+
+export interface HeroMaterials {
+  opaque: THREE.MeshStandardMaterial;
+  /** the small parts: the opaque material with a dithered fade out to `detailR` */
+  detail: THREE.MeshStandardMaterial;
+  glass: THREE.MeshStandardMaterial;
+  detailR: { value: number };
+}
+
+export function createHeroMaterials(shared: SharedUniforms, detailR: number): HeroMaterials {
+  const uNoise = { value: noiseTexture() };
+  const uDetailR = { value: detailR };
+  // ---------------------------------------------------------------------------------------------- opaque
+  const makeOpaque = (detail: boolean) => {
+  const opaque = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
+  opaque.defines = detail ? { USE_UV: '', HERO_DETAIL: '' } : { USE_UV: '' };
+  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque');
+  opaque.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec4 aCol; attribute vec4 aPbr;
+        varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vCol = aCol; vPbr = aPbr;
+        vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWN = normal;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;
+        uniform float uNight; uniform float uFadeR; uniform float uDetailR;
+        ${HAZE_PARS}
+        ${COMMON}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        streamFade(vHazeW, uFadeR);
+        #ifdef HERO_DETAIL
+        {
+          // small parts dither out between 70% and 100% of their range; the glass draws the mullion lines beyond
+          float dd = length(vHazeW - cameraPosition);
+          float fd = smoothstep(uDetailR * 0.7, uDetailR, dd);
+          float ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy) + 17.0, vec2(0.06711056, 0.00583715))));
+          if (fd > ign + 0.001) discard;
+        }
+        #endif`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float hFin = floor(vCol.a * 255.0 + 0.5);
+        vec3 hBase = srgb2lin(vCol.rgb);
+        vec2 hFu = vUv;                                     // metres along the facade, metres above the datum
+        float hPx = max(max(fwidth(hFu.x), fwidth(hFu.y)), 1e-4);
+        float hNear = 1.0 - smoothstep(0.02, 0.12, hPx);    // fine detail fades with the size of a pixel
+        float hHoriz = step(0.7, abs(vWN.y));
+        vec2 hWq = hHoriz > 0.5 ? vHazeW.xz : hFu;
+        float hMot = fbm3(hWq * vec2(0.9, 0.7));
+        float hK = 1.0;
+        if (hFin < 0.5) {               // render / paint
+          hK = 0.93 + 0.1 * hMot + hNear * 0.05 * (vn(hWq * 9.0) - 0.5);
+        } else if (hFin < 1.5) {        // concrete: mottling and formwork lines
+          hK = 0.86 + 0.24 * hMot;
+          float tie = hNear * (1.0 - smoothstep(0.0, 0.02, abs(fract(hWq.y / 1.2) - 0.5) - 0.48));
+          hK *= 1.0 - 0.06 * tie;
+        } else if (hFin < 2.5) {        // aluminium composite panels: faint per-panel tone
+          vec2 pid = floor(hWq / vec2(1.25, 0.95));
+          hK = 0.95 + 0.08 * hh12(pid);
+        } else if (hFin < 3.5) {        // stone cladding: joints every 0.6 x 1.2 m
+          vec2 sq = hWq / vec2(1.2, 0.6);
+          sq.x += 0.5 * mod(floor(sq.y), 2.0);
+          vec2 sf = fract(sq);
+          float j = hNear * (1.0 - smoothstep(0.0, 0.025, min(min(sf.x, 1.0 - sf.x) * 1.2, min(sf.y, 1.0 - sf.y) * 0.6)));
+          hK = (0.9 + 0.16 * hh12(floor(sq))) * (1.0 - 0.35 * j);
+        } else if (hFin < 4.5) {        // tile
+          vec2 tf = fract(hWq / 0.3);
+          float j = hNear * (1.0 - smoothstep(0.0, 0.05, min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y))));
+          hK = (0.94 + 0.08 * hh12(floor(hWq / 0.3))) * (1.0 - 0.3 * j);
+        } else if (hFin < 5.5) {        // brick
+          vec2 bq = hWq / vec2(0.225, 0.075);
+          bq.x += 0.5 * mod(floor(bq.y), 2.0);
+          vec2 bf = fract(bq);
+          float j = hNear * (1.0 - smoothstep(0.0, 0.1, min(min(bf.x, 1.0 - bf.x) * 3.0, min(bf.y, 1.0 - bf.y))));
+          hK = (0.85 + 0.25 * hh12(floor(bq))) * (1.0 - 0.4 * j);
+        } else if (hFin < 6.5) {        // metal: brushed
+          hK = 0.96 + 0.06 * vn(hWq * vec2(0.5, 30.0));
+        } else if (hFin < 7.5) {        // precast
+          hK = 0.9 + 0.14 * hMot;
+        } else if (hFin < 8.5) {        // louvres: horizontal blades every 0.12 m
+          float bl = fract(hWq.y / 0.12);
+          hK = mix(0.45, 1.05, smoothstep(0.0, 0.25, bl) * (1.0 - smoothstep(0.75, 1.0, bl)));
+          hK = mix(0.8, hK, hNear);
+        }
+        hBase *= hK;
+        // occlusion baked by the generator (reveals, soffits)
+        hBase *= vPbr.z;
+        // weathering: rain streaks below edges (vertical surfaces) and dust near the ground
+        float hWear = vPbr.w;
+        if (hHoriz < 0.5) {
+          float streak = smoothstep(0.55, 0.85, fbm3(vec2(hFu.x * 2.3, hFu.y * 0.08))) * (0.6 + 0.4 * fract(hFu.y / 3.6));
+          hBase *= 1.0 - 0.22 * hWear * streak;
+          float dust = 1.0 - smoothstep(0.0, 1.4, hFu.y + 0.3 * vn(hFu * 1.7));
+          hBase = mix(hBase, hBase * vec3(0.78, 0.6, 0.48), dust * 0.5);
+        } else {
+          hBase *= 1.0 - 0.18 * hWear * smoothstep(0.5, 0.8, fbm3(vHazeW.xz * 0.25));
+        }
+        diffuseColor.rgb = hBase;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(vPbr.x + 0.08 * (hMot - 0.5), 0.04, 1.0);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = vPbr.y;`)
+      .replace('#include <fog_fragment>', HAZE_FOG);
+  };
+  return opaque;
+  };
+  const opaque = makeOpaque(false), detail = makeOpaque(true);
+
+  // ---------------------------------------------------------------------------------------------- glass
+  const glass = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 1 });
+  glass.defines = { USE_UV: '' };
+  glass.customProgramCacheKey = () => 'hero-glass';
+  glass.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec4 aCol; attribute vec4 aRoom; attribute vec4 aFrame;
+        varying vec4 vCol; varying vec4 vRoom; varying vec4 vFrame; varying vec3 vHazeW; varying vec3 vWN;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vCol = aCol; vRoom = aRoom; vFrame = aFrame;
+        vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWN = normal;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vCol; varying vec4 vRoom; varying vec4 vFrame; varying vec3 vHazeW; varying vec3 vWN;
+        uniform float uNight; uniform float uFadeR; uniform float uDetailR;
+        ${HAZE_PARS}
+        ${COMMON}
+        // interior behind a pane: returns radiance (emitted, linear)
+        vec3 interior(vec2 uv, vec3 dirW, vec3 nW, float roomW, float floorH, float seed, float night, float litCls) {
+          vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), nW));
+          vec3 d = vec3(dot(dirW, T), dirW.y, dot(dirW, nW));
+          d.z = min(d.z, -1e-3);
+          float depth = mix(4.5, 8.0, hh12(vec2(seed, 3.1)));
+          vec3 p = vec3(clamp(uv.x, 0.0, roomW), clamp(uv.y, 0.0, floorH), 0.0);
+          float tx = d.x > 0.0 ? (roomW - p.x) / d.x : -p.x / min(d.x, -1e-4);
+          float ceilH = floorH - 0.6;                       // suspended ceiling below the slab
+          float ty = d.y > 0.0 ? (ceilH - p.y) / d.y : -p.y / min(d.y, -1e-4);
+          float tz = -depth / d.z;
+          float t = min(tx, min(ty, tz));
+          vec3 h = p + d * t;
+          float lit = step(night > 0.5 ? 0.45 : 0.62, hh12(vec2(seed, 7.7)));
+          if (litCls > 0.5) lit = step(night > 0.5 ? 0.25 : 0.4, hh12(vec2(seed, 7.7)));
+          if (litCls > 1.5) lit = 1.0;
+          if (litCls > 2.5) lit = 0.0;
+          float warm = step(0.6, hh12(vec2(seed, 9.2)));
+          vec3 lightC = mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.82, 0.6), warm);
+          vec3 wallC = mix(vec3(0.62, 0.6, 0.56), vec3(0.75, 0.74, 0.7), hh12(vec2(seed, 1.3)));
+          vec3 c;
+          vec3 em = vec3(0.0);
+          if (t == ty && d.y > 0.0) {
+            // ceiling tiles with light panels on a 1.2 m grid
+            vec2 g = fract(h.xz / 1.2);
+            float panel = step(0.3, g.x) * step(g.x, 0.7) * step(0.15, g.y) * step(g.y, 0.85);
+            c = vec3(0.7);
+            em = panel * lightC * lit * (night > 0.5 ? 1.6 : 0.55);
+          } else if (t == ty) {
+            c = mix(vec3(0.16, 0.15, 0.15), vec3(0.3, 0.27, 0.24), hh12(vec2(seed, 5.5)));   // floor
+          } else if (t == tz) {
+            c = wallC;
+            // desks and partitions along the back
+            float dx = fract(h.x / 2.4 + hh12(vec2(seed, 2.0)));
+            float desk = step(h.y, 1.1) * step(0.12, dx) * step(dx, 0.85);
+            c = mix(c, vec3(0.12, 0.11, 0.1), desk * 0.85);
+          } else {
+            c = wallC * 0.85;                               // side walls (room dividers)
+            float door = step(h.y, 2.1) * step(abs(-h.z - depth * 0.7), 0.5);
+            c = mix(c, vec3(0.2, 0.17, 0.14), door);
+          }
+          // light falls off away from the window, rooms are lit by daylight and their panels
+          float day = 1.0 - night;
+          float fall = exp(-(-h.z) * 0.18);
+          vec3 amb = vec3(0.1) * day * (0.5 + 0.5 * fall) + lightC * lit * (night > 0.5 ? 0.22 : 0.05);
+          return c * amb + em;
+        }`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        streamFade(vHazeW, uFadeR);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 gTint = srgb2lin(vCol.rgb);
+        float gRefl = vCol.a;
+        float gRoomW = vRoom.x * 25.5;                      // 0.1 m units
+        float gFloorH = vRoom.y * 12.75;                    // 0.05 m units
+        float gSeedR = vRoom.z * 255.0;
+        float gFlags = floor(vRoom.w * 255.0 + 0.5);
+        float gRooms = mod(gFlags, 2.0);
+        float gPanes = mod(floor(gFlags / 2.0), 8.0) + 1.0;
+        float gSpandrel = mod(floor(gFlags / 16.0), 2.0);
+        float gRail = mod(floor(gFlags / 32.0), 2.0);
+        float gLit = floor(gFlags / 64.0);                  // 0 offices, 1 busier, 2 always lit (lobbies, shops), 3 never
+        vec3 gNW = normalize(vWN);
+        vec3 gDirW = normalize(vHazeW - cameraPosition);
+        float gCosv = clamp(dot(-gDirW, gNW), 0.0, 1.0);
+        // F0 of coated glass, tinted; metalness 1 makes the diffuse term zero
+        vec3 gF0 = mix(vec3(0.045), gTint * 0.9 + 0.05, gRefl);
+        diffuseColor.rgb = gF0;
+        vec3 gFv = gF0 + (1.0 - gF0) * pow(1.0 - gCosv, 5.0);
+        vec3 gInside = vec3(0.012, 0.014, 0.016);
+        float gPxm = max(max(fwidth(vUv.x), fwidth(vUv.y)), 1e-4);
+        if (gRooms > 0.5 && gSpandrel < 0.5) {
+          gInside = interior(vUv, gDirW, gNW, gRoomW, gFloorH, gSeedR, uNight, gLit);
+          // blinds: per room, a random share of the window from the top, horizontal slats
+          float gBlind = hh12(vec2(gSeedR, 11.0));
+          gBlind = gBlind < 0.35 || gLit > 1.5 ? 0.0 : gBlind * gBlind;
+          float gBl = step(gFloorH * (1.0 - gBlind) - 0.3, vUv.y);
+          float gSlat = mix(0.85, 1.0, step(0.5, fract(vUv.y / 0.05))) ;
+          gSlat = mix(0.93, gSlat, 1.0 - smoothstep(0.004, 0.02, gPxm));
+          vec3 gBlindC = mix(vec3(0.55, 0.52, 0.47), vec3(0.36, 0.38, 0.4), step(0.5, hh12(vec2(gSeedR, 13.0))));
+          gInside = mix(gInside, gBlindC * gSlat * (0.09 * (1.0 - uNight) + 0.04 * uNight), gBl);
+          // the panes' own joints
+          float gPu = fract(vUv.x / (gRoomW / gPanes));
+          float gJoint = 1.0 - smoothstep(0.0, 0.004 + gPxm, min(gPu, 1.0 - gPu) * (gRoomW / gPanes));
+          gInside *= 1.0 - 0.7 * gJoint;
+          // far away the interiors average out
+          float gFarv = smoothstep(0.08, 0.6, gPxm);
+          // (lit rooms stay lit: per room, so nothing flickers as the camera moves)
+          float gLitFar = step(gLit > 1.5 ? -1.0 : (gLit > 0.5 ? 0.25 : 0.45), hh12(vec2(gSeedR, 7.7))) * (gLit > 2.5 ? 0.0 : 1.0);
+          vec3 gFarC = vec3(0.02, 0.022, 0.024) * (1.0 - uNight) + mix(vec3(0.004), vec3(1.0, 0.8, 0.55) * 0.75, gLitFar) * uNight;
+          gInside = mix(gInside, gFarC, gFarv);
+        }
+        if (gRail > 0.5) gInside = vec3(0.05, 0.055, 0.06);
+        // mullion lines where the detail geometry has faded out (near the camera the real mullions cover them)
+        float gMw = vFrame.w * 255.0 * 0.005;
+        float gLine = 0.0;
+        if (gMw > 0.0) {
+          float gPw = gRoomW / gPanes;
+          float gDu = min(fract(vUv.x / gPw), 1.0 - fract(vUv.x / gPw)) * gPw;
+          float gDv = min(fract(vUv.y / gFloorH), 1.0 - fract(vUv.y / gFloorH)) * gFloorH;
+          float gD = min(gDu, gDv);
+          gLine = (1.0 - smoothstep(gMw * 0.5, gMw * 0.5 + gPxm, gD)) * min(1.0, (gMw + 0.25 * gPxm) / gPxm);
+          gLine *= smoothstep(uDetailR * 0.55, uDetailR * 0.75, length(vHazeW - cameraPosition));
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, srgb2lin(vFrame.rgb), gLine);
+        gInside *= 1.0 - gLine;
+        vec3 gTrans = (1.0 - gFv) * mix(vec3(1.0), gTint, 0.85) * (1.0 - 0.55 * gRefl);
+        vec3 gGlassEmit = gInside * gTrans;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        // each pane bows a little: a tiny normal tilt per pane breaks up the reflection like real glazing
+        roughnessFactor = 0.035 + 0.03 * hh12(floor(vUv * vec2(1.0 / max(gRoomW / gPanes, 0.3), 0.3)) + gSeedR);
+        roughnessFactor = mix(roughnessFactor, 0.4, gLine);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = 1.0;`)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        #if defined( RE_IndirectSpecular )
+        {
+          // the environment map is only sky: below the horizon the glass would mirror the city and the ground
+          // (the sky dome is horizon-coloured down there): hazy city towards the horizon, sunlit ground straight down
+          vec3 gRv = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+          float gAbove = smoothstep(-0.03, 0.06, gRv.y);
+          vec3 gBelow = mix(vec3(0.62, 0.6, 0.58), vec3(0.5, 0.44, 0.37), smoothstep(-0.02, -0.45, gRv.y));
+          radiance *= mix(gBelow, vec3(1.0), gAbove);
+        }
+        #endif`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += gGlassEmit;`)
+      .replace('#include <fog_fragment>', HAZE_FOG);
+  };
+  return { opaque, detail, glass, detailR: uDetailR };
+}
+
+/** BufferGeometry for one hero stream. */
+export function heroGeometry(m: HeroMeshPart, glass: boolean, bounds: Float32Array): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  const nb = new THREE.InterleavedBuffer(m.normals, 4);
+  g.setAttribute('normal', new THREE.InterleavedBufferAttribute(nb, 3, 0, true));
+  g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
+  g.setAttribute('aCol', new THREE.BufferAttribute(m.colors, 4, true));
+  g.setAttribute(glass ? 'aRoom' : 'aPbr', new THREE.BufferAttribute(m.extra, 4, true));
+  if (glass && m.frame) g.setAttribute('aFrame', new THREE.BufferAttribute(m.frame, 4, true));
+  g.setIndex(new THREE.BufferAttribute(m.indices, 1));
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(bounds[0], bounds[1], bounds[2]), new THREE.Vector3(bounds[3], bounds[4], bounds[5]));
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+  return g;
+}
+
+export function heroBytes(m: HeroMeshPart | null): number {
+  return m ? m.positions.byteLength + m.normals.byteLength + m.uvs.byteLength + m.colors.byteLength + m.extra.byteLength + (m.frame?.byteLength ?? 0) + m.indices.byteLength : 0;
+}

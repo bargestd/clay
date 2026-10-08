@@ -81,7 +81,7 @@ means its real massing (tiers, setbacks, podium, curves), its real floor count a
 rhythm (curtain wall, punched windows, concrete frame, cladding, fins, balconies) with the right proportions, its
 colours and materials, its roof plant and crown, and its ground floor (lobby, canopy, shopfronts). Detail is real
 geometry close up, with physically based materials, glass that reflects and shows interiors, and weathering.
-- **Built street by street,** in this order: **Airport City**, then the **important landmarks**, then the stretch from
+- **Built street by street,** in this order: **Airport City** (up to the Tetteh Quarshie Interchange), then the **important landmarks**, then the stretch from
   **the Octagon to the University of Ghana**, then **the N1**, then other places.
 - **Low and Medium keep the procedural look** (typology, straight-skeleton roofs, shader facades), which is the right
   quality there. The procedural city also stays as the fallback for every building nobody has authored yet.

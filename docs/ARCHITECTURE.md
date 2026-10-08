@@ -290,6 +290,8 @@ flowchart LR
 | LOD | Range (High) | Buildings | Other layers |
 |---|---|---|---|
 | LOD0 | ≤ 400 m | Full detail: window reveals, balconies, burglar bars, AC units, shutters, rooftop clutter, compound walls with gates | Road furniture, kerbs, drains, props, full-mesh trees, pedestrians |
+| Authored LOD0 (High, Ultra) | ≤ 800 m / 1.2 km | Authored buildings (§7.5.1): real mullions, frames, reveals, slab edges, fins, rails, plant; glass with interior mapping | |
+| Authored shell | to the building radius | Same massing and runs as flat planes, rhythm in the shader; never a generic box | |
 | LOD1 | ≤ 2 km | Shader facades (trim sheets and weathering), real roofs, merged per chunk | Road meshes and markings, impostor trees, traffic |
 | LOD2 | beyond | Merged blocks or impostors (A/B in M5) | Terrain and land cover, far traffic as flowing lights |
 | Ring | 20–40 km | Built-up carpet (coverage and height) | Low-res terrain, land cover, water |
@@ -323,6 +325,47 @@ Targets: LOD1 under 40 µs per building in wasm; LOD0 under 0.8 ms per building.
 - A validation tool runs every footprint in the city and reports the fallback rate. Target: under 0.5%.
 
 **Other generators** follow the same pattern: deterministic, seeded and LOD-aware. They cover roads, walls, stadium bowls and other landmark generators, and vegetation scatter.
+
+#### 7.5.1 Authored buildings (M5 Track B, High and Ultra; added 8 Oct 2026)
+
+The brief now asks for buildings faithful to the real ones on High and Ultra (Spider-Man / GTA level), street by
+street. Procedural rules cannot get a specific building right, so those buildings are **authored**: one typed spec per
+building, written by looking at reference, turned into geometry by a generator in the workers.
+
+- **Where things live.** Specs: `src/hero/areas/<street>.ts` (TypeScript, so a typo fails the typecheck), each area
+  with its local-metre bounds; `src/hero/index.ts` lists the areas and imports them lazily in the workers. Generator:
+  `src/gen/hero/`. Materials: `src/render/heroMaterial.ts`. Per street, `docs/hero/<street>/` holds the inventory
+  (`tools/hero/inventory.py`: every shipped building in the area with tags, height source and look-only links), the
+  reference notes with links, and the status and screenshots of each building.
+- **Matching.** A spec's `id` is the pack's building id: `w<osm way>`, `r<relation>`, `p<building:part>`, or
+  `ob<Open Buildings key>` where OSM has no footprint. The footprint always comes from the pack (OSM or Open Buildings);
+  specs only transform it (insets, cantilevers, rounded or chamfered corners, tiers). Nothing is traced from imagery.
+- **Spec.** Floors and storey heights (counted from reference; they override the height raster), tiers (floor range,
+  inset or outset, own facade), a facade system per side (selected by compass direction, run index or "front"): curtain
+  wall (module, mullion size and colour, glass tint, spandrel bands, fins), punched windows (module, window size, sill,
+  reveal, frame, surround, wall material), concrete frame with recessed infill, ribbon windows, solid cladding panels,
+  balconies and railings, sunshades; ground floor (lobby glazing, columns, canopy, shopfronts); roof (parapet, plant
+  rooms and screens, crown, mast, helipad); extras (canopies, signs without brands, external stairs). A `custom` hook
+  names a hand-written part generator for features no system covers; free-form landmarks are Blender Python glTF
+  models placed by id.
+- **Runs, not edges.** The footprint's outer ring is split into runs at corners sharper than about 25°; along a run
+  the facade module is laid out by arc length and the run is resampled at the module's mullion points, so curved
+  facades come out faceted at the real panel size (as built), not at the OSM vertex spacing.
+- **Geometry.** LOD0 (within `heroLod0Radius`, about 800 m on High, 1.2 km on Ultra): real mullions and transoms, glass
+  set back behind them, punched windows with reveals, frames and sills, slab edges, fins, balcony slabs and rails,
+  parapets, plant rooms, canopies. Shell (out to the building streaming radius): the same tiers and runs as flat
+  planes with the module and floor rhythm drawn by the shader. Both are merged per chunk in two draws (opaque and
+  glass); the chunk swaps shell for detail with the dithered crossfade. The silhouette is identical at both levels,
+  so nothing faithful is lost at distance.
+- **Integration.** The building job of a chunk returns the procedural mesh with the authored buildings left out, plus
+  the authored meshes, so no building is ever missing or doubled. Authored buildings are excluded from LOD2 blocks,
+  compound-wall generation keeps clear of them, and the rooftop clutter skips them (their roofs are authored).
+- **Materials.** Glass: environment reflection with Fresnel, tint, slight per-pane variation, and interior mapping
+  (a room box per pane: floor, ceiling with light panels, side and back walls, blinds at random heights, some rooms
+  dark; lit rooms at night). Opaque: physically based with per-vertex roughness and metalness, CC0 detail textures for
+  concrete, render and cladding, edge wear and rain streaks below slab edges and sills.
+- **Presets.** `Quality.hero` is on for High and Ultra, off for Low and Medium (`?hero=0|1` overrides); Track A covers
+  every building without a spec and everything on Low and Medium.
 
 ### 7.6 WASM
 
@@ -495,7 +538,8 @@ A later port replaces those two folders.
 
 **Targets** (from the brief):
 
-- 60 fps at 1080p on **High** on an M1 / Iris Xe-class laptop.
+- 60 fps at 1080p on **Medium** on an M1 / Iris Xe-class laptop; on **High** on a desktop-class GPU (Apple M-series Pro or
+  Max, mid-range discrete), since High now carries the faithful authored buildings (brief amended 8 Oct 2026).
 - 30 fps on **Low** on a mid-range phone.
 - Flyable within 10 s on broadband.
 - **No frame over 33 ms while streaming at top speed.**

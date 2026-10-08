@@ -11,7 +11,7 @@ export class BuildingMesher {
     /**
      * `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
      * (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
-     * uOff, front edge, party-wall mask, 0. `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, 0.
+     * uOff, front edge, party-wall mask, 0 (style < 0 skips the building). `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, 0.
      */
     add(rings: Uint8Array, ring_len: Uint16Array, verts: Int32Array, params: Float32Array, bytes: Uint8Array, ox: number, oy: number, quant: number): void;
     clear(): void;

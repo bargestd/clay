@@ -1,5 +1,6 @@
 // Messages between the main thread and the workers. Results carry transferable buffers.
 import type { ChunkMesh } from '../gen/buildings';
+import type { HeroMesh } from '../gen/hero/out';
 import type { RoadBase, RoadDetail } from '../gen/roads';
 import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
@@ -8,7 +9,7 @@ import type { Bounds } from '../geo/frame';
 /** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates */
 export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail';
 
-export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean }
+export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean }
 export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind }
 export interface GenCancel { type: 'cancel'; id: number }
 export type GenRequest = GenInit | GenChunk | GenCancel;
@@ -20,6 +21,8 @@ export interface GenChunkResult {
   cj: number;
   kind: LayerKind;
   mesh: ChunkMesh | null;
+  /** M5 authored buildings of a buildings job (src/gen/hero) */
+  hero?: HeroMesh | null;
   road: RoadBase | null;
   detail: RoadDetail | null;
   fetchMs: number;      // pack fetch + decompress + decode (0 when cached)

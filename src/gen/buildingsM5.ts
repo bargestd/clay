@@ -88,7 +88,8 @@ export function planBuilding(o: BuildingPlan, p: DecodedPack, b: number, ox: num
   return o;
 }
 
-export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler): ChunkMesh | null {
+/** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero). */
+export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>): ChunkMesh | null {
   const t0 = performance.now();
   if (s.count === 0 || !kernel) return null;
   const q = p.quant;
@@ -106,6 +107,7 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     params[o] = plan.style; params[o + 1] = plan.pitch; params[o + 2] = plan.overhang; params[o + 3] = plan.maxRise;
     params[o + 4] = bp.yBase; params[o + 5] = bp.yEave; params[o + 6] = bp.g; params[o + 7] = plan.parapet; params[o + 8] = (bp.seed & 255) * 0.37;
     params[o + 9] = bp.typed ? p.front![b] : 255; params[o + 10] = bp.typed ? p.party![b] : 0;
+    if (skip?.has(b)) params[o] = -1;
     const c = i * BYTES;
     bytes[c] = wallC[0]; bytes[c + 1] = wallC[1]; bytes[c + 2] = wallC[2];
     bytes[c + 3] = roofC[0]; bytes[c + 4] = roofC[1]; bytes[c + 5] = roofC[2];
@@ -134,7 +136,7 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   }
   const counts = kernel.counts();
   return {
-    ci: s.ci, cj: s.cj, buildings: n - counts[5],
+    ci: s.ci, cj: s.cj, buildings: n - counts[5] - (skip?.size ?? 0),
     positions, uvs: kernel.uvs(), colors: kernel.colors(), styles: kernel.styles(), walls: kernel.walls(),
     indices: nv < 65536 ? new Uint16Array(idx32) : idx32,
     bounds: new Float32Array([minX, minY, minZ, maxX, maxY, maxZ]),

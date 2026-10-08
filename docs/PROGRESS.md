@@ -12,7 +12,7 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 - [x] **M0 Foundation**, reviewed
 - [x] **M4 Roads**, reviewed (8 Oct: on to M3, then M5)
 - [x] **M3 Terrain and ground**, done 8 Oct, completion pass the same day (coast, texture filtering), awaiting your review
-- [ ] **M5 Buildings**: in progress in a separate session, behind `?m5=1`, nothing committed yet
+- [ ] **M5 Buildings**: in progress, behind `?m5=1`; 8 Oct target raised: faithful authored buildings on High and Ultra, street by street (Track B)
 - [ ] M7 Water
 - [ ] M2 Light and atmosphere
 - [ ] M6 Landmarks
@@ -76,6 +76,23 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 - [x] Final heights refined from known neighbours (67,966 buildings)
 - [ ] A/Bs: TypeScript vs wasm roofs, LOD2 blocks vs impostors, LOD0 geometry vs parallax
 - [ ] Benchmark, screenshots, commit, your review
+- **Track B, faithful authored buildings (High and Ultra, added 8 Oct at your request):**
+- [x] Brief, plan and architecture amended (BRIEF "Quality target", PLAN M5 Track B, ARCHITECTURE §7.5.1)
+- [x] Authoring system: typed specs per building (`src/hero/`), generator with real facade geometry (`src/gen/hero/`),
+      glass with reflections and interior mapping, detail that fades with distance; tools for inventories, maps,
+      Street View viewpoints and matching camera poses (`tools/hero/`)
+- [ ] Street 1, Airport City up to the Tetteh Quarshie Interchange (scope extended 8 Oct): 72 buildings authored so
+      far, 32 in the core district (Stanbic Heights rebuilt from a close look) and 40 along Liberation Road to the
+      interchange (KASS Towers, Villagio Vista, Polo Heights, Accra Mall, African Regent, the leaning slab); notes in
+      `docs/hero/airport-city/notes.md` and `docs/hero/airport-north/notes.md`; the rest (listed there), a second
+      look at each, your sign-off
+- [ ] Street 2, the landmarks; 3, the Octagon to Legon (route to confirm); 4, the N1; 5, other places
+
+### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
+
+- [ ] Lighting upgrade for the authored buildings (with M2 at the latest): shadows, AO, grading, city reflections
+- [ ] Signage on buildings: names, logos, sign boxes, lit at night (which names may appear: your call)
+- [ ] Roads upgrade: car parks (surface car parks with bays and markings, raised decks, multi-storey, entrances)
 
 ### Still to come (from the plan)
 
@@ -92,7 +109,6 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 
 ### Open questions for you
 
-- [ ] M5: carried by the separate session, or here?
 - [ ] Validation hardware: an M1 or Iris Xe laptop, and which phone? Budgets are scaled on the M3 Pro until then
 - [ ] Code licence (the shipped data is ODbL; the code is all rights reserved until you choose)
 - [ ] Road "shimmer": I built sun glints on the aggregate and a heat mirage; confirm that is what you meant

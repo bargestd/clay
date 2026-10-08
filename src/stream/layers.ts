@@ -5,6 +5,7 @@ import type { Quality } from '../core/quality';
 import type { ChunkMesh } from '../gen/buildings';
 import type { DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
 import type { Props } from '../render/props';
+import { heroBytes, heroGeometry, type HeroMaterials } from '../render/heroMaterial';
 import type { GenChunkResult } from '../workers/protocol';
 import type { Attached, LayerSpec } from './streaming';
 
@@ -54,22 +55,55 @@ function named<T extends THREE.Object3D>(o: T, name: string, renderOrder = 0): T
 /** Render order: opaque detail (0) before the drain stencil mask (5) before terrain and road surfaces (10). */
 export const ORDER = { detail: 0, mask: 5, cut: 10 } as const;
 
-export function buildingLayer(material: THREE.Material, q: Quality): LayerSpec {
+/** Buildings: the procedural chunk mesh, plus (M5, High and Ultra) the chunk's authored buildings in two draws. */
+export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroMaterials): LayerSpec {
+  const heroB = (r: GenChunkResult) => (r.hero ? heroBytes(r.hero.opaque) + heroBytes(r.hero.detail) + heroBytes(r.hero.glass) : 0);
+  // authored buildings' small parts are drawn only within their range (they also dither out towards it)
+  const details = new Set<THREE.Mesh>();
+  const sphere = new THREE.Sphere();
   return {
+    update(camera) {
+      const R = q.heroDetailR;
+      for (const m of details) {
+        sphere.copy(m.geometry.boundingSphere!);
+        m.visible = camera.position.distanceTo(sphere.center) - sphere.radius < R;
+      }
+    },
+    detach(_c, a) {
+      for (const o of a.objects) if (o instanceof THREE.Mesh) details.delete(o);
+    },
     kind: 'buildings', memKind: 'buildings', bias: 1,
     radius: (agl) => Math.min(Math.max(q.minLoadRadius + agl * 2.2, q.minLoadRadius), q.maxLoadRadius),
-    bytes: (r) => (r.mesh ? meshBytes(r.mesh) : 0),
-    gen: (r) => (r.mesh ? { ms: r.mesh.genMs, items: r.mesh.buildings } : null),
+    bytes: (r) => (r.mesh ? meshBytes(r.mesh) : 0) + heroB(r),
+    gen: (r) => (r.mesh || r.hero ? { ms: (r.mesh?.genMs ?? 0) + (r.hero?.genMs ?? 0), items: (r.mesh?.buildings ?? 0) + (r.hero?.buildings ?? 0) } : null),
     attach(c, r) {
-      const m = r.mesh!;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
-      g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
-      if (m.styles) g.setAttribute('aStyle', new THREE.BufferAttribute(m.styles, 4, false));
-      if (m.walls) g.setAttribute('aWall', new THREE.BufferAttribute(m.walls, 4, false));
-      finish(g, m.indices, m.bounds);
-      return { objects: [named(new THREE.Mesh(g, material), `chunk_${c.ci}_${c.cj}`)], bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
+      const objects: THREE.Object3D[] = [];
+      let tris = 0, items = 0;
+      const m = r.mesh;
+      if (m) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+        g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
+        g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
+        if (m.styles) g.setAttribute('aStyle', new THREE.BufferAttribute(m.styles, 4, false));
+        if (m.walls) g.setAttribute('aWall', new THREE.BufferAttribute(m.walls, 4, false));
+        finish(g, m.indices, m.bounds);
+        objects.push(named(new THREE.Mesh(g, material), `chunk_${c.ci}_${c.cj}`));
+        tris += m.indices.length / 3; items += m.buildings;
+      }
+      const h = r.hero;
+      if (h && hero) {
+        if (h.opaque) objects.push(named(new THREE.Mesh(heroGeometry(h.opaque, false, h.bounds), hero.opaque), `hero_${c.ci}_${c.cj}`));
+        if (h.detail) {
+          const dm = named(new THREE.Mesh(heroGeometry(h.detail, false, h.bounds), hero.detail), `herodetail_${c.ci}_${c.cj}`);
+          details.add(dm);
+          objects.push(dm);
+        }
+        if (h.glass) objects.push(named(new THREE.Mesh(heroGeometry(h.glass, true, h.bounds), hero.glass), `heroglass_${c.ci}_${c.cj}`));
+        tris += h.tris; items += h.buildings;
+      }
+      if (!objects.length) return null;
+      return { objects, bytes: (m ? meshBytes(m) : 0) + heroB(r), tris, items };
     },
   };
 }

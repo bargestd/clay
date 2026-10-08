@@ -11,6 +11,7 @@ import { buildingDetailLayer, buildingLayer, detailLayer, ORDER, roadLayer, wall
 import { m5Enabled } from './core/flags';
 import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
+import { createHeroMaterials } from './render/heroMaterial';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
 import { Props } from './render/props';
 import { loadImages, loadKtx2 } from './render/ktx2';
@@ -222,10 +223,10 @@ async function main(): Promise<void> {
   const terrain = new TerrainSampler(tdata);
   setProgress(0.35, 'starting the builders…');
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, hero: m5Enabled() && q.hero });
   const props = new Props(scene, shared);
   const streaming = new Streaming(frame, manifest, pool, scene, [
-    buildingLayer(buildingMat, q),
+    buildingLayer(buildingMat, q, m5Enabled() && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined),
     roadLayer(roadMat, decalMat, q),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q),
     ...(m5Enabled() ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail

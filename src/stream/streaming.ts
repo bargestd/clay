@@ -46,6 +46,8 @@ export interface LayerSpec {
   attach(cell: Cell, r: GenChunkResult): Attached | null;
   /** remove scene objects (the streamer disposes geometries of Mesh/LineSegments objects itself) */
   detach?(cell: Cell, a: Attached): void;
+  /** called with every streaming update (~4 Hz), e.g. to show or hide parts by distance */
+  update?(camera: THREE.PerspectiveCamera): void;
 }
 
 interface Slot { state: State; job: Job | null; att: Attached | null }
@@ -159,6 +161,7 @@ export class Streaming {
       }
     }
     this.pool.reprioritize();
+    for (const l of this.layers) l.spec.update?.(camera);
   }
 
   /** Upload finished chunks within the frame budget (call every frame). */

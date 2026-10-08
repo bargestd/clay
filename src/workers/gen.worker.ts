@@ -1,11 +1,14 @@
 // Generation worker: fetch + decompress + decode packs (LRU per worker), build chunk meshes for the three layers
 // (buildings, road base, LOD0 street detail).
 import { fetchContainer } from '../data/container';
-import { decodePack, decodeWalls, type DecodedPack, type WallData } from '../data/pack';
+import { decodePack, decodeWalls, type ChunkSlice, type DecodedPack, type WallData } from '../data/pack';
 import { buildChunkMesh } from '../gen/buildings';
 import { buildChunkMeshM5, initBuildingKernel } from '../gen/buildingsM5';
 import { buildWallMesh } from '../gen/walls';
 import { buildBuildingDetail } from '../gen/buildingDetail';
+import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
+import type { HeroMesh } from '../gen/hero/out';
+import { heroSpecsIn } from '../hero/index';
 import { buildRoadBase, buildRoadDetail, type RoadBase, type RoadDetail } from '../gen/roads';
 import { TerrainSampler } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
@@ -17,6 +20,7 @@ let dataRoot = '';
 let detail: Bounds = [0, 0, 0, 0];
 let chunkSize = 500;
 let m5: Promise<void> | null = null;       // M5 building kernel (wasm), when the page asked for it
+let hero = false;                          // M5 authored buildings (High and Ultra)
 const cancelled = new Set<number>();
 const active = new Set<number>();
 const packs = new Map<string, Promise<DecodedPack>>();
@@ -91,22 +95,40 @@ async function handleChunk(m: GenChunk): Promise<void> {
   const slice = pack.chunks.find((c) => c.ci === m.ci && c.cj === m.cj);
   const centre: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
   let mesh = null, road = null, det = null;
+  let heroMesh: HeroMesh | null = null;
   if (slice && terrain) {
     if (m.kind === 'bdetail') {
       if (m5) await m5;
-      const bd = buildBuildingDetail(pack, slice, centre, terrain);
+      const skip = hero ? await heroSkip(pack, slice, centre) : undefined;
+      const bd = buildBuildingDetail(pack, slice, centre, terrain, skip);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
     } else if (m.kind === 'buildings') {
       if (m5) await m5;
-      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain) : buildChunkMesh(pack, slice, centre, terrain);
+      let skip: Set<number> | undefined;
+      if (m5 && hero) {
+        const specs = await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
+        if (specs) {
+          const hc = buildHeroChunk(pack, slice, centre, terrain, specs);
+          heroMesh = hc.mesh;
+          skip = hc.skip;
+        }
+      }
+      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain, skip) : buildChunkMesh(pack, slice, centre, terrain);
     }
     else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);
   }
-  const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, road, detail: det, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
+  const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, hero: heroMesh, road, detail: det, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
   const transfer: ArrayBufferLike[] = mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer, ...(mesh.styles ? [mesh.styles.buffer] : []), ...(mesh.walls ? [mesh.walls.buffer] : [])] : roadTransfer(road, det);
+  transfer.push(...heroTransfer(heroMesh));
   active.delete(m.id);
   scope.postMessage(msg, transfer as Transferable[]);
+}
+
+/** Pack indices of the chunk's authored buildings (the building detail layer leaves their roofs alone). */
+async function heroSkip(pack: DecodedPack, slice: ChunkSlice, centre: [number, number]): Promise<Set<number> | undefined> {
+  const specs = await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
+  return specs ? heroIndices(pack, slice, centre, specs) : undefined;
 }
 
 scope.onmessage = (e: MessageEvent) => {
@@ -116,6 +138,7 @@ scope.onmessage = (e: MessageEvent) => {
     dataRoot = m.dataRoot;
     detail = m.detail;
     chunkSize = m.chunk;
+    hero = !!m.hero;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
   } else if (m.type === 'cancel') {
     if (active.has(m.id)) cancelled.add(m.id);

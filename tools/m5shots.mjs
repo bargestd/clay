@@ -3,6 +3,7 @@
 //   node tools/m5shots.mjs --out=m5-wip --poses=nima-air,makola-kojo      (starts its own vite dev server on :5175)
 //   node tools/m5shots.mjs --out=m5-wip --bm=makola:low,legon:overview --m5=0   (flag off: the M4 look, for comparison)
 //   options: --base=URL (use a running server instead) --q=high|low --size=1600x900 --night --qset=a:b --wait=ms --stats
+//            --posefile=tools/hero/poses.json (authored-street poses) --hero=0|1 (authored buildings on or off)
 //            --flyable (print the time to flyable under 25 Mbit/s / 40 ms throttling with a cold cache; with no poses it only does that)
 import { spawn } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -30,7 +31,7 @@ const base = args.base ?? server.url;
 const out = args.out ?? 'm5-wip';
 const [W, H] = (args.size ?? '1600x900').split('x').map(Number);
 const m5 = args.m5 ?? '1';
-const poses = JSON.parse(await readFile(join(ROOT, 'tools/m5poses.json'), 'utf8'));
+const poses = JSON.parse(await readFile(join(ROOT, args.posefile ?? 'tools/m5poses.json'), 'utf8'));
 const want = args.poses ? args.poses.split(',') : args.bm || args.flyable ? [] : poses.map((p) => p.id);
 const bms = args.bm ? args.bm.split(',').map((s) => s.split(':')) : [];
 
@@ -41,7 +42,7 @@ try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   page.on('console', (m) => { if (m.type() === 'error') console.error('  console error:', m.text().slice(0, 300)); });
   page.on('pageerror', (e) => console.error('  page error:', e.message));
-  const q = `?harness=1&q=${args.q ?? 'high'}&m5=${m5}${args.night ? '&night=1' : ''}${args.qset ? '&qset=' + args.qset : ''}`;
+  const q = `?harness=1&q=${args.q ?? 'high'}&m5=${m5}${args.night ? '&night=1' : ''}${args.qset ? '&qset=' + args.qset : ''}${args.hero ? '&hero=' + args.hero : ''}`;
   let cdp = null;
   if (args.flyable) {
     cdp = await page.context().newCDPSession(page);

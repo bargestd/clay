@@ -70,7 +70,8 @@ function bayLayout(typ: number, glass: boolean, length: number, seed: number, ed
   return { margin, nb, bw, hs, sd, hash, inst, ww, fh: tower ? 3.6 : inst ? 3.5 : shop ? 3.4 : arch ? 6.5 : 3.0, doorBay: Math.floor(fract(sd * 7.31 + hs) * nb) };
 }
 
-export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler): BuildingDetail | null {
+/** `skip`: pack building indices that are authored (src/gen/hero); they get no generated clutter. */
+export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, skip?: Set<number>): BuildingDetail | null {
   const t0 = performance.now();
   if (s.count === 0 || !p.typ) return null;
   const q = p.quant;
@@ -80,6 +81,7 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
   const ring = new Float64Array(2 * 256);
   for (let i = 0; i < s.count; i++) {
     const b = s.first + i;
+    if (skip?.has(b)) continue;
     planBuilding(bp, p, b, ox, oy, terrain);
     const { typ, seed, n0, v0, area, hgt } = bp;
     if (n0 < 3 || n0 > 256 || area < 12) continue;

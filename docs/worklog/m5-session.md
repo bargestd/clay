@@ -10,14 +10,23 @@ HEAD when this was written: `f7eb904` (M3 committed by the other session). All M
 
 ## Now
 
-8 Oct 2026, ~09:15 BST. Compound walls and gates are in (pipeline `plots.py`, wall packs, runtime `walls.ts`, wall layer behind `?m5=1`). Next: §5.2 LOD0 detail and rooftop clutter. Nothing committed.
+8 Oct 2026, ~19:00 BST. Airport City now runs up to the Tetteh Quarshie Interchange (Kobina, 8 Oct). 72 buildings
+authored: core district 32 (`src/hero/areas/airportCity.ts`; Stanbic Heights rebuilt on Kobina's reminder) and the
+Liberation Road corridor 40 (`src/hero/areas/airportNorth.ts`, inventory/map/notes in `docs/hero/airport-north/`). Sheets:
+`docs/screens/hero-airport-north-v1-sheet.jpg` (latest), `hero-airport-city-v2-sheet.jpg`. Not committed since `0cdb02e`.
+A separate "Lighting task" session works in the same tree behind `?light=1` (src/render/lighting/*); it will send hunks for
+glass probe hooks in heroMaterial.ts. Its in-progress files can make `tsc` fail (not ours).
+Next: the remaining buildings of both lists (end of each notes file), a second look at every building against its
+reference, the far LOD shell for authored buildings, then Kobina's sign-off before the landmarks.
 
 ## Waiting on you
 
+- [ ] The Octagon to Legon route (PLAN M5 Track B, street 3), to confirm before that street starts.
 - [ ] Roof palette direction (rust and galvanised grey in dense areas, painted colours and tile on estates).
-- [ ] Commit work in progress, or leave it uncommitted until close-out.
-- [ ] Order of the remaining work (I am doing walls and gates, then LOD0 detail and clutter, then LOD2).
-- [ ] Who carries M5 from here: this session, or the other one (the other session's log asks the same).
+- [ ] Commit the work in progress, or wait for the end of Airport City.
+
+Decided 8 Oct: lighting, signage and car parks are later individual tasks (PLAN §4 "Later tasks"); Airport City extends
+north along Liberation Road to the Tetteh Quarshie Interchange.
 
 ---
 
@@ -315,3 +324,34 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Refactored the per-building planning into `planBuilding()` in `buildingsM5.ts` so the shell and the detail agree on heights and roofs. Written, not yet compiled or looked at when this was logged.
 - Tooling: `tools/lib.mjs` now takes `PREVIEW_PORT` and `OUT_DIR` (default 4173 and dist), `bench.mjs` and `shots.mjs` take `--m5`; `dist-*/` is git-ignored. Preliminary benchmark (M5 on, then the same build with the flag off) runs on :4175 into `dist-m5`.
 - LOD2 decision (§5.3): merged blocks computed offline per chunk, `lod2.py` -> one section per tile (height bin, buffer-close +1.2 m / -1.2 m, simplify 1 m, representative type, district and roof colour index of the largest member), a cheap runtime mesh (flat-roofed prisms, vertex colours, no facade shader), crossfade by complementary screen-door dither with per-mesh uniforms set in `onBeforeRender`. The A/B against impostors is still owed.
+
+**8 Oct 2026, new session ("Buildings task quality and scope")**
+
+- ~11:20 Read the log, brief, plan and progress; typecheck clean; shot Airport City as it is (`docs/screens/hero-before/`): generic boxes.
+- Kobina raised the target (faithful buildings on High and Ultra, street by street). Amended BRIEF (quality target, buildings, LOD, presets
+  and targets: High becomes a desktop-class preset, the M1 60 fps target moves to Medium), PLAN (M5 Track A procedural, Track B authored,
+  streets in order, risks 15 to 19), ARCHITECTURE §7.5.1 (authored buildings), the LOD table and the targets.
+- `tools/hero/inventory.py`: every building in a box or along a road ref, with tags, height source and look-only links ->
+  `docs/hero/<name>/inventory.{json,md}`. Airport City (wide box): 282 buildings of 9 m or more; most heights come from the raster, so floors are counted from reference.
+- 11:45-15:30 Authored buildings, first working version (`?m5=1`, High/Ultra, `?hero=0|1`):
+  - spec types `src/hero/types.ts` (curtain, punched, ribbon, frame, solid, diagrid, mosaic skins; tiers; parts anchored to a side or a rect,
+    with their own storey ladder; balconies; arcades with arches; canopies; roof parapet, plant, crown, canopy, mast, antennas);
+    registry `src/hero/index.ts` (areas load lazily in the workers); Airport City specs `src/hero/areas/airportCity.ts` (24 buildings).
+  - generator `src/gen/hero/` (outline runs and arc-length resampling, insets, rounded corners; facade systems as real geometry; three
+    streams: structure, small detail that fades out beyond `heroDetailR` (450 m High, 800 m Ultra), glass); the wasm kernel skips authored
+    buildings (style < 0); the building detail layer skips them; Open Buildings footprints match `ob@x,y` by area centroid within 3 m.
+  - materials `src/render/heroMaterial.ts`: opaque PBR with finish detail from a tileable noise texture, weathering; glass with tinted
+    reflectance, a darker city reflection below the horizon, interior mapping (rooms, ceiling panels, desks, blinds, lit rooms), mullion
+    lines drawn at range.
+  - tools: `tools/hero/inventory.py` (now with OSM point names inside each footprint), `map.py` (labelled footprint map),
+    `look.py` (Street View viewpoints aimed at a building), `make_poses.py` -> `tools/hero/poses.json` (`m5shots.mjs --posefile=`),
+    `tools/profile.mjs --extra= --pose=`.
+  - reference pass: notes `docs/hero/airport-city/notes.md` (Street View 2024 on the main roads, 2016 inside, Commons photos).
+  - cost (1080p, M3 Pro, uncapped): street 4.4 -> 4.9 ms, from 250 m 6.3 -> 6.0 ms (noise), after splitting the detail stream and moving
+    noise to a texture (first version cost +1.7 ms). Screens: `docs/screens/hero-v1/`, `hero-v2/`, sheet `docs/screens/hero-airport-city-v1-sheet.jpg`.
+- 16:30-19:00 Later tasks recorded (PLAN §4 "Later tasks": lighting upgrade, signage, roads upgrade with car parks). Stanbic Heights rebuilt
+  from two close views and the satellite (curved balcony bay under a slatted steel sail on a mast, sign blade, ledges, taupe east box and blue
+  slot, set-back glass top floor; the annex on a stone terrace). New generator features: floor ledges, raised terraces, part balconies, sail
+  canopies, blades, tier shifts (leaning slabs), tower cranes, skip specs for duplicate footprints. Corridor inventory (718 buildings, 45 of 15 m+)
+  with `inventory.py --road --clip --circle`; reference pass on Liberation Rd (Aug/Sept 2024); 40 buildings authored. Cost at the interchange:
+  street 4.3 -> 4.8 ms, 300 m up 6.3 -> 6.5-6.8 ms (1080p, uncapped).

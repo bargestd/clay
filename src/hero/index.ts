@@ -1,0 +1,31 @@
+// Registry of authored streets and districts (docs/ARCHITECTURE.md §7.5.1). Each area's specs load lazily in the
+// generation workers the first time a chunk overlaps its bounds (local metres).
+import type { HeroArea, HeroSpec } from './types';
+
+interface AreaEntry {
+  id: string;
+  bounds: [number, number, number, number];
+  load: () => Promise<HeroArea>;
+}
+
+export const HERO_AREAS: AreaEntry[] = [
+  { id: 'airport-city', bounds: [3870, -1550, 5770, 120], load: () => import('./areas/airportCity').then((m) => m.default) },
+  { id: 'airport-north', bounds: [4357, -639, 5418, 2046], load: () => import('./areas/airportNorth').then((m) => m.default) },
+];
+
+const loaded = new Map<string, Promise<HeroArea>>();
+
+/** Specs of every area overlapping the box, by pack id (w123, r123, p123, ob123). */
+export async function heroSpecsIn(x0: number, y0: number, x1: number, y1: number): Promise<Map<string, HeroSpec> | null> {
+  let out: Map<string, HeroSpec> | null = null;
+  for (const a of HERO_AREAS) {
+    const [ax0, ay0, ax1, ay1] = a.bounds;
+    if (ax1 < x0 || ax0 > x1 || ay1 < y0 || ay0 > y1) continue;
+    let p = loaded.get(a.id);
+    if (!p) { p = a.load(); loaded.set(a.id, p); }
+    const area = await p;
+    out ??= new Map();
+    for (const s of area.specs) out.set(s.id, s);
+  }
+  return out;
+}

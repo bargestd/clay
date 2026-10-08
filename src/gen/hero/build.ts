@@ -1,0 +1,1079 @@
+// Authored building generator (docs/ARCHITECTURE.md §7.5.1): a spec (src/hero/types.ts) on a footprint -> real geometry.
+// Each tier's outline is split into runs (stretches between sharp corners); a run is divided into bays at its facade
+// system's module by arc length, so curved facades are faceted at the real panel size. Every bay of every floor is
+// built by its facade system: curtain wall (glass, mullions, transoms, spandrels, fins, sunshades), punched windows
+// (wall, reveals, frames, sills, surrounds), ribbon windows, an exposed concrete frame with infill, or solid cladding.
+// Then the ground floor, setbacks and roof terraces, the roof (deck, parapet, plant, crown, mast), balconies, canopies.
+import earcut from 'earcut';
+import type {
+  Arcade, Balconies, Canopy, CurtainSkin, DiagridSkin, Finish, FrameSkin, Glass, HeroSpec, MosaicSkin, Part, PunchedSkin, RibbonSkin, RoofSpec,
+  Side, Skin, SkinRule, SolidSkin, Terrace, Tier,
+} from '../../hero/types';
+import { FIN, rgbHex, type Stream } from './out';
+import { bearing, centroid, cleanRing, mainAxis, offsetRing, resample, roundRing, signedArea, splitRuns, type Run, type V2 } from './outline';
+
+export interface Site {
+  /** outer ring, local metres, counter-clockwise */
+  ring: V2[];
+  /** ground datum (terrain at the centroid) and the lowest terrain point under the footprint */
+  g: number;
+  gmin: number;
+  seed: number;
+}
+
+/** op: structure; dt: small parts (mullions, frames, sills) that fade out with distance; gl: glass */
+interface Ctx { op: Stream; dt: Stream; gl: Stream; seed: number; g: number }
+
+const DEF_FLOOR = 3.6, DEF_GROUND = 4.5;
+const ROUGH: Record<Finish, [number, number]> = {
+  render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0],
+  metal: [0.38, 0.85], precast: [0.8, 0], louvre: [0.5, 0.6],
+};
+const LOBBY: CurtainSkin = { kind: 'curtain', module: 2.4, mullion: '#3a3d40', mullionW: 0.08, mullionD: 0.1, glass: { tint: '#a9bcc2', refl: 0.15, lit: 'always', roomPanes: 4 } };
+
+// ------------------------------------------------------------------------------------------------ small helpers
+
+function hash(a: number, b: number, c = 0, d = 0): number {
+  let h = (a * 0x9e3779b1) ^ (b * 0x85ebca77) ^ (c * 0xc2b2ae3d) ^ (d * 0x27d4eb2f);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+
+function setOpaque(st: Stream, hex: string, finish: Finish | 'glassy', ao = 1, wear = 0): void {
+  const c = rgbHex(hex);
+  st.c[0] = c[0]; st.c[1] = c[1]; st.c[2] = c[2]; st.c[3] = FIN[finish];
+  const r = finish === 'glassy' ? [0.1, 0.2] : ROUGH[finish];
+  st.e[0] = Math.round(r[0] * 255); st.e[1] = Math.round(r[1] * 255); st.e[2] = Math.round(ao * 255); st.e[3] = Math.round(wear * 255);
+}
+
+const LIT = { office: 0, busy: 1, always: 2, never: 3 } as const;
+
+/** Mullion colour and face width for the glass shader's distant lines (set per pane by the facade systems). */
+function setFrame(st: Stream, hex: string, w: number): void {
+  const c = rgbHex(hex);
+  st.e2[0] = c[0]; st.e2[1] = c[1]; st.e2[2] = c[2]; st.e2[3] = Math.min(255, Math.round(w / 0.005));
+}
+
+function setGlass(st: Stream, g: Glass, roomW: number, floorH: number, seed: number, flags: number): void {
+  flags |= LIT[g.lit ?? 'office'] << 6;
+  const c = rgbHex(g.tint);
+  st.c[0] = c[0]; st.c[1] = c[1]; st.c[2] = c[2]; st.c[3] = Math.round((g.refl ?? 0.45) * 255);
+  st.e[0] = Math.min(255, Math.round(roomW * 10)); st.e[1] = Math.min(255, Math.round(floorH * 20)); st.e[2] = seed & 255; st.e[3] = flags;
+}
+
+/** A planar facade panel: chord a->b of a run at a given run position, outward normal n. */
+class Face {
+  ax = 0; ay = 0; tx = 1; ty = 0; nx = 0; ny = -1; len = 1; u0 = 0;
+  set(a: V2, b: V2, u0: number): this {
+    this.ax = a[0]; this.ay = a[1];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    this.len = Math.hypot(dx, dy) || 1e-6;
+    this.tx = dx / this.len; this.ty = dy / this.len;
+    this.nx = this.ty; this.ny = -this.tx;
+    this.u0 = u0;
+    return this;
+  }
+  /** the same panel moved `d` along its normal (negative = set back) */
+  shifted(d: number): Face {
+    const f = new Face();
+    f.ax = this.ax + this.nx * d; f.ay = this.ay + this.ny * d;
+    f.tx = this.tx; f.ty = this.ty; f.nx = this.nx; f.ny = this.ny; f.len = this.len; f.u0 = this.u0;
+    return f;
+  }
+  X(s: number, d: number): number { return this.ax + this.tx * s + this.nx * d; }
+  Z(s: number, d: number): number { return -(this.ay + this.ty * s + this.ny * d); }
+}
+
+/** Facade-plane quad at depth d, facing out (or in, `back`). uv: run metres and height above the datum. */
+function fq(st: Stream, f: Face, s0: number, s1: number, h0: number, h1: number, d: number, g: number, back = false): void {
+  if (s1 - s0 < 1e-4 || h1 - h0 < 1e-4) return;
+  const x0 = f.X(s0, d), z0 = f.Z(s0, d), x1 = f.X(s1, d), z1 = f.Z(s1, d);
+  if (!back) st.quad(x0, h0, z0, x1, h0, z1, x1, h1, z1, x0, h1, z0, f.u0 + s0, h0 - g, f.u0 + s1, h1 - g);
+  else st.quad(x1, h0, z1, x0, h0, z0, x0, h1, z0, x1, h1, z1, f.u0 + s1, h0 - g, f.u0 + s0, h1 - g);
+}
+
+/** Glass pane with room-local uv. */
+function gq(st: Stream, f: Face, s0: number, s1: number, h0: number, h1: number, d: number, uRoom: number, vFloor: number): void {
+  if (s1 - s0 < 1e-4 || h1 - h0 < 1e-4) return;
+  const x0 = f.X(s0, d), z0 = f.Z(s0, d), x1 = f.X(s1, d), z1 = f.Z(s1, d);
+  st.quad(x0, h0, z0, x1, h0, z1, x1, h1, z1, x0, h1, z0, uRoom, vFloor, uRoom + (s1 - s0), vFloor + (h1 - h0));
+}
+
+// box faces
+const F_FRONT = 1, F_LEFT = 2, F_RIGHT = 4, F_TOP = 8, F_BOTTOM = 16, F_BACK = 32;
+const F_SIDES = F_FRONT | F_LEFT | F_RIGHT, F_ALL = 63;
+
+/** Box in the facade frame: s along the panel, h height, d out from the facade plane. */
+function box(st: Stream, f: Face, s0: number, s1: number, h0: number, h1: number, d0: number, d1: number, g: number, faces = F_ALL): void {
+  if (faces & F_FRONT) fq(st, f, s0, s1, h0, h1, d1, g);
+  if (faces & F_BACK) fq(st, f, s0, s1, h0, h1, d0, g, true);
+  const X = (s: number, d: number) => f.X(s, d), Z = (s: number, d: number) => f.Z(s, d);
+  const u = f.u0;
+  if (faces & F_LEFT) {   // at s0, facing -t
+    st.quad(X(s0, d0), h0, Z(s0, d0), X(s0, d1), h0, Z(s0, d1), X(s0, d1), h1, Z(s0, d1), X(s0, d0), h1, Z(s0, d0), u + s0 - (d1 - d0), h0 - g, u + s0, h1 - g);
+  }
+  if (faces & F_RIGHT) {  // at s1, facing +t
+    st.quad(X(s1, d1), h0, Z(s1, d1), X(s1, d0), h0, Z(s1, d0), X(s1, d0), h1, Z(s1, d0), X(s1, d1), h1, Z(s1, d1), u + s1, h0 - g, u + s1 + (d1 - d0), h1 - g);
+  }
+  if (faces & F_TOP) {    // at h1, facing up
+    st.quad(X(s0, d1), h1, Z(s0, d1), X(s1, d1), h1, Z(s1, d1), X(s1, d0), h1, Z(s1, d0), X(s0, d0), h1, Z(s0, d0), u + s0, d1, u + s1, d0);
+  }
+  if (faces & F_BOTTOM) { // at h0, facing down
+    st.quad(X(s0, d0), h0, Z(s0, d0), X(s1, d0), h0, Z(s1, d0), X(s1, d1), h0, Z(s1, d1), X(s0, d1), h0, Z(s0, d1), u + s0, d0, u + s1, d1);
+  }
+}
+
+/** Straight member of square section w between two points of the facade frame (s, h, d): four side faces. */
+function beam(st: Stream, f: Face, s0: number, h0: number, d0: number, s1: number, h1: number, d1: number, w: number, g: number): void {
+  const P = (s: number, h: number, d: number): [number, number, number] => [f.X(s, d), h, f.Z(s, d)];
+  const a = P(s0, h0, d0), b = P(s1, h1, d1);
+  let ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2];
+  const al = Math.hypot(ax, ay, az) || 1;
+  ax /= al; ay /= al; az /= al;
+  // u: the facade normal made perpendicular to the axis; v = axis x u
+  let ux = f.nx, uy = 0, uz = -f.ny;
+  const du = ux * ax + uy * ay + uz * az;
+  ux -= du * ax; uy -= du * ay; uz -= du * az;
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  ux /= ul; uy /= ul; uz /= ul;
+  const vx = ay * uz - az * uy, vy = az * ux - ax * uz, vz = ax * uy - ay * ux;
+  const r = w / 2;
+  const sides: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  for (const [cu, cv] of sides) {
+    // face centred on direction (cu * u + cv * v), spanned by the perpendicular in-plane direction
+    const ox = (cu * ux + cv * vx) * r, oy = (cu * uy + cv * vy) * r, oz = (cu * uz + cv * vz) * r;
+    const px = (-cv * ux + cu * vx) * r, py = (-cv * uy + cu * vy) * r, pz = (-cv * uz + cu * vz) * r;
+    // corners counter-clockwise seen from outside (normal = o direction)
+    const c0: [number, number, number] = [a[0] + ox - px, a[1] + oy - py, a[2] + oz - pz];
+    const c1: [number, number, number] = [a[0] + ox + px, a[1] + oy + py, a[2] + oz + pz];
+    const c2: [number, number, number] = [b[0] + ox + px, b[1] + oy + py, b[2] + oz + pz];
+    const c3: [number, number, number] = [b[0] + ox - px, b[1] + oy - py, b[2] + oz - pz];
+    // check winding against the outward direction and flip if needed
+    const ex = c2[0] - c0[0], ey = c2[1] - c0[1], ez = c2[2] - c0[2], fx = c3[0] - c1[0], fy = c3[1] - c1[1], fz = c3[2] - c1[2];
+    const nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+    const u0 = f.u0 + s0;
+    if (nx * ox + ny * oy + nz * oz >= 0) st.quad(...c0, ...c1, ...c2, ...c3, u0, h0 - g, u0 + w, h1 - g);
+    else st.quad(...c1, ...c0, ...c3, ...c2, u0, h0 - g, u0 + w, h1 - g);
+  }
+}
+
+/** Horizontal polygon (with holes) at height y, facing up or down; uv = world metres. */
+function cap(st: Stream, outer: V2[], holes: V2[][], y: number, up: boolean): void {
+  const flat: number[] = [], hi: number[] = [];
+  for (const p of outer) flat.push(p[0], p[1]);
+  for (const h of holes) { hi.push(flat.length / 2); for (const p of h) flat.push(p[0], p[1]); }
+  const tris = earcut(flat, hi.length ? hi : undefined, 2);
+  const base = st.vertexCount;
+  const ny = up ? 1 : -1;
+  for (let i = 0; i < flat.length; i += 2) st.vert(flat[i], y, -flat[i + 1], 0, ny, 0, flat[i], flat[i + 1]);
+  for (let i = 0; i < tris.length; i += 3) {
+    // a triangle counter-clockwise in local x, y faces up in three.js axes
+    const a = tris[i], b = tris[i + 1], cc = tris[i + 2];
+    const ccw = (flat[b * 2] - flat[a * 2]) * (flat[cc * 2 + 1] - flat[a * 2 + 1]) - (flat[b * 2 + 1] - flat[a * 2 + 1]) * (flat[cc * 2] - flat[a * 2]) > 0;
+    if (ccw === up) st.tri(base + a, base + b, base + cc);
+    else st.tri(base + a, base + cc, base + b);
+  }
+}
+
+function sideMatches(side: Side | undefined, run: Run, idx: number, runs: Run[]): boolean {
+  if (!side || side === 'all') return true;
+  if (typeof side === 'object' && 'runs' in side) return side.runs.includes(idx);
+  if (side === 'longest') return run.len >= Math.max(...runs.map((r) => r.len)) - 0.01;
+  if (side === 'shortest') return run.len <= Math.min(...runs.map((r) => r.len)) + 0.01;
+  const nl = Math.hypot(run.normal[0], run.normal[1]);
+  if (nl < 0.3) return false;
+  const b = bearing(run.normal);
+  const COMPASS: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+  const target = typeof side === 'object' ? side.facing : COMPASS[side];
+  const spread = typeof side === 'object' ? side.spread ?? 50 : 50;
+  const dd = Math.abs(((b - target + 540) % 360) - 180);
+  return dd <= spread;
+}
+
+function pickSkin(rules: SkinRule[], floor: number, run: Run, idx: number, runs: Run[]): Skin | null {
+  for (const r of rules) {
+    if (r.floors && (floor < r.floors[0] || floor > r.floors[1])) continue;
+    if (!sideMatches(r.sides, run, idx, runs)) continue;
+    return r.skin;
+  }
+  return null;
+}
+
+function dominantColour(s: Skin): string {
+  switch (s.kind) {
+    case 'curtain': return s.mullion;
+    case 'punched': return s.wall;
+    case 'ribbon': return s.band;
+    case 'frame': return s.frame;
+    case 'solid': return s.wall;
+    case 'diagrid': return s.colour;
+    case 'mosaic': return s.colours[0];
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ facade systems
+
+interface Bay {
+  f: Face;
+  /** floor index, floor bottom and top (m), storey height used by the rooms */
+  floor: number;
+  y0: number;
+  y1: number;
+  /** half spandrel shares at the bottom and top of this floor (curtain walls) */
+  first: boolean;
+  last: boolean;
+  /** run metres at the start of this bay, and the bay's index along the run */
+  uRun: number;
+  k: number;
+  runIdx: number;
+  /** tan(turn / 2) at the run's start corner (first bay) and end corner (last bay), 0 elsewhere: a plane set back by
+   *  r is trimmed by r * trim so neighbouring runs' set-back planes meet instead of crossing */
+  trimA: number;
+  trimB: number;
+}
+
+/** One bay rectangle [s0, s1] of one floor, built by its system. Run-level verticals (mullions at bay edges, columns)
+ *  are emitted separately by `verticals`. */
+function emitBay(c: Ctx, skin: Skin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  switch (skin.kind) {
+    case 'curtain': return curtainBay(c, skin, b, s0, s1, h0, h1);
+    case 'punched': return punchedBay(c, skin, b, s0, s1, h0, h1);
+    case 'ribbon': return ribbonBay(c, skin, b, s0, s1, h0, h1);
+    case 'frame': return frameBay(c, skin, b, s0, s1, h0, h1);
+    case 'solid': return solidBay(c, skin, b, s0, s1, h0, h1);
+    case 'diagrid': return diagridBay(c, skin, b, s0, s1, h0, h1);
+    case 'mosaic': return mosaicBay(c, skin, b, s0, s1, h0, h1);
+  }
+}
+
+function diagridBay(c: Ctx, sk: DiagridSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  const f = b.f, g = c.g;
+  const fin = sk.finish ?? 'concrete';
+  const lean = sk.lean ?? 0;
+  // slab at the bottom of every floor, projecting, deep enough to show its underside up to the set-back glass
+  setOpaque(c.op, sk.colour, fin, 1, 0.55);
+  // slab edges run on past convex corners by their projection so neighbouring runs' slabs meet (a mitre)
+  const ea = sk.slabD * b.trimA, eb = sk.slabD * b.trimB;
+  box(c.op, f, s0 - ea, s1 + eb, h0 - sk.slabH, h0, -sk.recess, sk.slabD, g, F_FRONT | F_TOP | F_BOTTOM);
+  if (b.last) box(c.op, f, s0 - ea, s1 + eb, h1 - sk.slabH, h1, -sk.recess + lean, sk.slabD + lean, g, F_FRONT | F_TOP | F_BOTTOM);
+  // glass well behind
+  emitBay(c, sk.infill, { ...b, f: f.shifted(-sk.recess) }, s0 + sk.recess * b.trimA, s1 - sk.recess * b.trimB, h0, h1 - (b.last ? sk.slabH : 0));
+  // one diagonal per bay, alternating with the floor so the struts read as Vs and inverted Vs
+  const up = (b.k + b.floor) % 2 === 0;
+  const dm = sk.slabD * 0.45;
+  setOpaque(c.op, sk.colour, fin, 0.95, 0.5);
+  if (up) beam(c.op, f, s0, h0, dm, s1, h1 - sk.slabH, dm + lean, sk.strut, g);
+  else beam(c.op, f, s1, h0, dm, s0, h1 - sk.slabH, dm + lean, sk.strut, g);
+}
+
+function mosaicBay(c: Ctx, sk: MosaicSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  const f = b.f, g = c.g;
+  const fin = sk.finish ?? 'acp';
+  const rows = Math.max(1, sk.rows ?? 2);
+  const col = (r: number) => sk.colours[hash(c.seed, b.runIdx * 977 + b.k, b.floor * 7 + r) % sk.colours.length];
+  const w = sk.windows;
+  const every = w ? Math.max(1, w.every) : 0;
+  const hasWin = !!w && ((b.k + (w.stagger ? b.floor * Math.ceil(every / 2) : 0)) % every === 0);
+  if (!hasWin) {
+    const ch = (h1 - h0) / rows;
+    const off = sk.stagger && b.k % 2 === 1 ? ch / 2 : 0;
+    for (let r = off > 0 ? -1 : 0; r < rows; r++) {
+      const a = Math.max(h0, h0 + off + r * ch), e = Math.min(h1, h0 + off + (r + 1) * ch);
+      if (e - a < 0.01) continue;
+      setOpaque(c.op, col(r + 1), fin, 1, 0.2);
+      // alternate cells stand 15 mm proud so the joints catch the light
+      fq(c.op, f, s0, s1, a, e, ((b.k + r + 2) % 2) * 0.015, g);
+    }
+    return;
+  }
+  // a window column: one colour around a recessed window
+  const ww = Math.min(w!.w, s1 - s0 - 0.1);
+  const pun: PunchedSkin = { kind: 'punched', wall: col(0), finish: fin, module: s1 - s0, win: [ww, w!.h], sill: w!.sill, reveal: 0.12, frame: w!.frame, glass: w!.glass, sillBox: false, lights: 1 };
+  punchedBay(c, pun, b, s0, s1, h0, h1);
+}
+
+function curtainBay(c: Ctx, sk: CurtainSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  const f = b.f, g = c.g;
+  const mw = sk.flush ? 0.025 : sk.mullionW ?? 0.07;
+  const md = sk.flush ? 0.012 : sk.mullionD ?? 0.12;
+  // each floor carries its own halves of the spandrel bands at its bottom and top slab lines
+  const sp = sk.spandrel?.h ?? 0;
+  const gb = h0 + (b.first ? 0 : sp / 2), gt = h1 - (b.last ? 0 : sp / 2);
+  // panes within the bay at the module (a bay usually is one pane; frame infill subdivides)
+  const m = Math.max(1, Math.round((s1 - s0) / sk.module));
+  const pw = (s1 - s0) / m;
+  const roomPanes = Math.max(1, sk.glass.roomPanes ?? 3);
+  const roomW = pw * roomPanes;
+  const fh = b.y1 - b.y0;
+  const rooms = sk.glass.rooms !== false ? 1 : 0;
+  for (let i = 0; i < m; i++) {
+    const a = s0 + i * pw, e = a + pw;
+    const paneIdx = b.k * m + i;
+    const roomIdx = Math.floor(paneIdx / roomPanes);
+    const uRoom = (paneIdx - roomIdx * roomPanes) * pw;
+    setFrame(c.gl, sk.mullion, mw);
+    setGlass(c.gl, sk.glass, roomW, fh, hash(c.seed, b.floor, roomIdx, b.runIdx), rooms | ((roomPanes - 1) << 1));
+    gq(c.gl, f, a, e, gb, gt, 0, uRoom, gb - b.y0);
+    if (sp > 0) {
+      const bands: [number, number][] = [];
+      if (gb > h0 + 1e-3) bands.push([h0, gb]);
+      if (gt < h1 - 1e-3) bands.push([gt, h1]);
+      for (const [q0, q1] of bands) {
+        if (sk.spandrel!.glass) {
+          setGlass(c.gl, { tint: sk.spandrel!.colour, refl: sk.glass.refl }, roomW, fh, 0, 16);
+          gq(c.gl, f, a, e, q0, q1, 0, uRoom, q0 - b.y0);
+        } else {
+          setOpaque(c.op, sk.spandrel!.colour, 'acp', 1);
+          fq(c.op, f, a, e, q0, q1, 0, g);
+        }
+      }
+    }
+    // interior mullions (bay-edge mullions come from `verticals`)
+    if (i > 0) {
+      setOpaque(c.dt, sk.mullion, 'metal');
+      box(c.dt, f, a - mw / 2, a + mw / 2, h0, h1, 0, md, g, F_SIDES);
+    }
+  }
+  // transom at the slab line (the top of this floor) and an optional extra transom (detail: fades out with distance,
+  // the glass shader draws the lines beyond)
+  setOpaque(c.dt, sk.mullion, 'metal');
+  if (!b.last) box(c.dt, f, s0, s1, h1 - mw / 2, h1 + mw / 2, 0, md, g, F_FRONT | F_TOP | F_BOTTOM);
+  if (b.first) box(c.dt, f, s0, s1, h0, h0 + mw, 0, md, g, F_FRONT | F_TOP);
+  if (sk.transom && sk.transom < fh - 0.3) box(c.dt, f, s0, s1, b.y0 + sk.transom - mw / 2, b.y0 + sk.transom + mw / 2, 0, md * 0.8, g, F_FRONT | F_TOP | F_BOTTOM);
+  if (sk.shades) {
+    const at = b.y0 + (sk.shades.at ?? fh);
+    setOpaque(c.op, sk.shades.colour, 'metal', 1);
+    box(c.op, f, s0, s1, at - 0.06, at + 0.04, md, md + sk.shades.depth, g, F_FRONT | F_TOP | F_BOTTOM);
+  }
+}
+
+function punchedBay(c: Ctx, sk: PunchedSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  const f = b.f, g = c.g;
+  const fin = sk.finish ?? 'render';
+  const per = Math.max(1, sk.perModule ?? 1);
+  const sub = (s1 - s0) / per;
+  const [ww0, wh0] = sk.win;
+  const ww = Math.min(ww0, sub - 0.3);
+  const fh = b.y1 - b.y0;
+  const wb = Math.max(h0 + 0.05, b.y0 + sk.sill), wt = Math.min(h1 - 0.15, wb + wh0);
+  const rv = sk.reveal ?? 0.18;
+  if (ww < 0.25 || wt - wb < 0.3) { solidBay(c, { kind: 'solid', wall: sk.wall, finish: fin }, b, s0, s1, h0, h1); return; }
+  let prev = s0;
+  for (let i = 0; i < per; i++) {
+    const cx = s0 + (i + 0.5) * sub;
+    const a = cx - ww / 2, e = cx + ww / 2;
+    // wall around the opening
+    setOpaque(c.op, sk.wall, fin, 1, 0.3);
+    fq(c.op, f, prev, a, h0, h1, 0, g);
+    fq(c.op, f, a, e, h0, wb, 0, g);
+    fq(c.op, f, a, e, wt, h1, 0, g);
+    prev = e;
+    // reveals: sides, sill and head, darker inside
+    setOpaque(c.op, sk.wall, fin, 0.62);
+    revealQuads(c.op, f, a, e, wb, wt, -rv, g);
+    // frame and glass
+    const fw = 0.055;
+    setOpaque(c.dt, sk.frame, 'metal', 0.9);
+    const fd = -rv + 0.06;
+    fq(c.dt, f, a, e, wb, wb + fw, fd, g);
+    fq(c.dt, f, a, e, wt - fw, wt, fd, g);
+    fq(c.dt, f, a, a + fw, wb + fw, wt - fw, fd, g);
+    fq(c.dt, f, e - fw, e, wb + fw, wt - fw, fd, g);
+    const lights = Math.max(1, sk.lights ?? (ww > 1.4 ? 2 : 1));
+    for (let L = 1; L < lights; L++) {
+      const xs = a + ((e - a) * L) / lights;
+      fq(c.dt, f, xs - fw / 2, xs + fw / 2, wb + fw, wt - fw, fd, g);
+    }
+    const roomIdx = b.k * per + i;
+    setFrame(c.gl, sk.frame, 0);
+    setGlass(c.gl, sk.glass, sub, fh, hash(c.seed, b.floor, roomIdx, b.runIdx), (sk.glass.rooms !== false ? 1 : 0));
+    gq(c.gl, f, a + fw, e - fw, wb + fw, wt - fw, -rv + 0.04, (sub - ww) / 2 + fw, wb + fw - b.y0);
+    if (sk.sillBox !== false) {
+      setOpaque(c.dt, sk.surround?.colour ?? sk.wall, fin, 1);
+      box(c.dt, f, a - 0.06, e + 0.06, wb - 0.07, wb, -0.02, 0.05, g, F_FRONT | F_TOP | F_LEFT | F_RIGHT);
+    }
+    if (sk.surround) {
+      const sw = sk.surround.w, sd = sk.surround.d ?? 0.05;
+      setOpaque(c.op, sk.surround.colour, fin, 1);
+      box(c.op, f, a - sw, a, wb, wt + sw, 0, sd, g, F_FRONT | F_LEFT | F_TOP);
+      box(c.op, f, e, e + sw, wb, wt + sw, 0, sd, g, F_FRONT | F_RIGHT | F_TOP);
+      box(c.op, f, a, e, wt, wt + sw, 0, sd, g, F_FRONT | F_TOP | F_BOTTOM);
+    }
+  }
+  setOpaque(c.op, sk.wall, fin, 1, 0.3);
+  fq(c.op, f, prev, s1, h0, h1, 0, g);
+  if (sk.ledge && !b.last) {
+    const lh = sk.ledge.h ?? 0.2;
+    setOpaque(c.op, sk.ledge.colour ?? sk.wall, fin, 1, 0.45);
+    box(c.op, f, s0 - sk.ledge.d * b.trimA, s1 + sk.ledge.d * b.trimB, h1 - lh, h1, 0, sk.ledge.d, g, F_FRONT | F_TOP | F_BOTTOM);
+  }
+}
+
+/** The four inward-facing quads of a rectangular opening recessed to depth d (< 0). */
+function revealQuads(st: Stream, f: Face, a: number, e: number, wb: number, wt: number, d: number, g: number): void {
+  const X = (s: number, dd: number) => f.X(s, dd), Z = (s: number, dd: number) => f.Z(s, dd);
+  const u = f.u0;
+  // left jamb faces +t
+  st.quad(X(a, 0), wb, Z(a, 0), X(a, d), wb, Z(a, d), X(a, d), wt, Z(a, d), X(a, 0), wt, Z(a, 0), u + a, wb - g, u + a - d, wt - g);
+  // right jamb faces -t
+  st.quad(X(e, d), wb, Z(e, d), X(e, 0), wb, Z(e, 0), X(e, 0), wt, Z(e, 0), X(e, d), wt, Z(e, d), u + e, wb - g, u + e - d, wt - g);
+  // sill faces up
+  st.quad(X(a, 0), wb, Z(a, 0), X(e, 0), wb, Z(e, 0), X(e, d), wb, Z(e, d), X(a, d), wb, Z(a, d), u + a, 0, u + e, -d);
+  // head faces down
+  st.quad(X(a, d), wt, Z(a, d), X(e, d), wt, Z(e, d), X(e, 0), wt, Z(e, 0), X(a, 0), wt, Z(a, 0), u + a, 0, u + e, -d);
+}
+
+function ribbonBay(c: Ctx, sk: RibbonSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  const f = b.f, g = c.g;
+  const fin = sk.finish ?? 'acp';
+  const bd = sk.bandD ?? 0.08;
+  const gb = Math.max(h0, b.y0 + sk.sill), gt = Math.min(h1, gb + sk.glassH);
+  const fh = b.y1 - b.y0;
+  setOpaque(c.op, sk.band, fin, 1, 0.2);
+  if (gb > h0 + 0.01) box(c.op, f, s0, s1, h0, gb, 0, bd, g, F_FRONT | F_TOP);
+  if (gt < h1 - 0.01) box(c.op, f, s0, s1, gt, h1, 0, bd, g, F_FRONT | F_BOTTOM);
+  const m = Math.max(1, Math.round((s1 - s0) / sk.module));
+  const pw = (s1 - s0) / m;
+  for (let i = 0; i < m; i++) {
+    const a = s0 + i * pw;
+    const idx = b.k * m + i;
+    const roomIdx = Math.floor(idx / 3);
+    setFrame(c.gl, sk.mullion, 0.06);
+    setGlass(c.gl, sk.glass, pw * 3, fh, hash(c.seed, b.floor, roomIdx, b.runIdx), (sk.glass.rooms !== false ? 1 : 0) | (2 << 1));
+    gq(c.gl, f, a, a + pw, gb, gt, -0.02, (idx - roomIdx * 3) * pw, gb - b.y0);
+    if (i > 0) {
+      setOpaque(c.dt, sk.mullion, 'metal');
+      box(c.dt, f, a - 0.03, a + 0.03, gb, gt, -0.02, 0.05, g, F_SIDES);
+    }
+  }
+}
+
+function frameBay(c: Ctx, sk: FrameSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  const f = b.f, g = c.g;
+  const fin = sk.finish ?? 'concrete';
+  const rec = sk.recess ?? 0;
+  // slab edge band at the top of this floor (the bottom of the next); the ground's base band comes from the plinth.
+  // With a set-back infill the slab runs back to it, so its underside shows.
+  setOpaque(c.op, sk.frame, fin, rec > 0.5 ? 0.85 : 1, 0.35);
+  const hs = sk.slabH / 2;
+  const ea = sk.slabD * b.trimA, eb = sk.slabD * b.trimB;
+  if (!b.last) box(c.op, f, s0 - ea, s1 + eb, h1 - hs, h1 + hs, -rec, sk.slabD, g, F_FRONT | F_TOP | F_BOTTOM);
+  else box(c.op, f, s0 - ea, s1 + eb, h1 - sk.slabH, h1, -rec, sk.slabD, g, F_FRONT | F_TOP | F_BOTTOM);
+  // infill between the columns and slab bands
+  const cw = sk.colW / 2;
+  const fi = rec > 0 ? { ...b, f: f.shifted(-rec) } : b;
+  emitBay(c, sk.infill, fi, s0 + (rec > 0 ? rec * b.trimA : cw), s1 - (rec > 0 ? rec * b.trimB : cw), h0 + (b.first ? 0 : hs), h1 - (b.last ? sk.slabH : hs));
+}
+
+function solidBay(c: Ctx, sk: SolidSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  setOpaque(c.op, sk.wall, sk.finish ?? 'render', 1, 0.25);
+  fq(c.op, b.f, s0, s1, h0, h1, 0, c.g);
+  if (sk.panel) {
+    // recessed joints as thin dark strips just proud of the wall
+    const [pw, ph] = sk.panel;
+    setOpaque(c.op, sk.joint ?? '#2b2d30', 'metal', 0.6);
+    const nH = Math.max(1, Math.round((h1 - h0) / ph));
+    for (let k = 1; k < nH; k++) {
+      const y = h0 + ((h1 - h0) * k) / nH;
+      fq(c.op, b.f, s0, s1, y - 0.008, y + 0.008, 0.003, c.g);
+    }
+    const nW = Math.max(1, Math.round((s1 - s0) / pw));
+    for (let k = 1; k < nW; k++) {
+      const x = s0 + ((s1 - s0) * k) / nW;
+      fq(c.op, b.f, x - 0.008, x + 0.008, h0, h1, 0.003, c.g);
+    }
+  }
+}
+
+/** Run-level verticals at bay edges: curtain mullions and fins, frame columns. */
+function verticals(c: Ctx, skin: Skin, f: Face, k: number, n: number, closed: boolean, h0: number, h1: number, atEnd: boolean, roofTop = false): void {
+  const g = c.g;
+  const s = atEnd ? f.len : 0;
+  if (skin.kind === 'curtain') {
+    const mw = skin.flush ? 0.025 : skin.mullionW ?? 0.07;
+    const md = skin.flush ? 0.012 : skin.mullionD ?? 0.12;
+    setOpaque(c.dt, skin.mullion, 'metal');
+    box(c.dt, f, s - mw / 2, s + mw / 2, h0, h1, 0, md, g, F_SIDES);
+    if (skin.fins && k % Math.max(1, skin.fins.every) === 0) {
+      const fw = skin.fins.w ?? 0.1;
+      setOpaque(c.op, skin.fins.colour, 'metal', 1);
+      const above = roofTop ? skin.fins.above ?? 0 : 0;
+      box(c.op, f, s - fw / 2, s + fw / 2, h0, h1 + above, md, md + skin.fins.depth, g, F_SIDES | (above > 0 ? F_TOP : 0));
+      // crown blades rise past the parapet as their own full-depth plates
+      if (above > 0) box(c.op, f, s - fw / 2, s + fw / 2, h1, h1 + above, -0.4, md, g, F_LEFT | F_RIGHT | F_TOP);
+    }
+  } else if (skin.kind === 'frame') {
+    setOpaque(c.op, skin.frame, skin.finish ?? 'concrete', 1, 0.35);
+    box(c.op, f, s - skin.colW / 2, s + skin.colW / 2, h0, h1, -(skin.recess ?? 0), skin.colD, g, F_SIDES);
+  }
+  void n; void closed;
+}
+
+// ------------------------------------------------------------------------------------------------ building
+
+export interface Built { tris: number }
+
+/** Builds one authored building into the chunk's opaque and glass streams. */
+export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl: Stream): void {
+  const c: Ctx = { op, dt, gl, seed: site.seed, g: site.g };
+  const floorH = spec.floorH ?? DEF_FLOOR, groundH = spec.groundH ?? DEF_GROUND;
+  const base = site.g + (spec.plinth ?? 0);
+  const floorY = (f: number) => (f <= 0 ? base : base + groundH + (f - 1) * floorH);
+  const top = floorY(spec.floors);
+  let ring = cleanRing(site.ring);
+  if (spec.round) ring = roundRing(ring, spec.round);
+  const tiers: Tier[] = spec.tiers?.length ? spec.tiers : [{ floors: [0, spec.floors - 1] }];
+
+  // plinth from below the lowest ground to the ground floor
+  const bottomOutline = tierOutline(ring, tiers[0]);
+  if (base - site.gmin > -0.2) {
+    const runs = splitRuns(bottomOutline);
+    const f = new Face();
+    setOpaque(op, spec.plinthWall?.colour ?? '#8d8a84', spec.plinthWall?.finish ?? 'concrete', 0.9, 0.5);
+    for (const r of runs) {
+      for (let i = 1; i < r.pts.length; i++) {
+        f.set(r.pts[i - 1], r.pts[i], r.cum[i - 1]);
+        fq(op, f, 0, f.len, site.gmin - 0.6, base, 0, site.g);
+      }
+    }
+  }
+
+  let prevOutline: V2[] | null = null, prevTop = base;
+  tiers.forEach((tier) => {
+    const outline = tierOutline(ring, tier);
+    const fA = Math.max(0, tier.floors[0]), fB = Math.min(spec.floors - 1, tier.floors[1]);
+    const y0 = floorY(fA), y1 = floorY(fB + 1);
+    // setback terrace or cantilever soffit where this tier meets the one below
+    if (prevOutline && tier.shift) {
+      // a sideways step: the lower tier's roof and this tier's underside, each whole (the overlap is inside the building)
+      setOpaque(op, '#a7a39b', 'concrete', 1, 0.4);
+      cap(op, prevOutline, [], prevTop, true);
+      setOpaque(op, dominantColour(spec.skin[0].skin), 'concrete', 0.7, 0.4);
+      cap(op, outline, [], y0, false);
+    } else if (prevOutline) {
+      const grows = Math.abs(signedArea2(outline)) > Math.abs(signedArea2(prevOutline));
+      setOpaque(op, grows ? dominantColour(spec.skin[0].skin) : '#a7a39b', 'concrete', grows ? 0.7 : 1, 0.4);
+      if (grows) cap(op, outline, [prevOutline.slice().reverse()], y0, false);
+      else {
+        cap(op, prevOutline, [outline.slice().reverse()], prevTop, true);
+        parapet(c, prevOutline, prevTop, 1.05, '#d8d4cc');
+      }
+    }
+    emitVolume(c, spec, outline, tier.skin ?? spec.skin, fA, fB, floorY, fB === spec.floors - 1);
+    if (tier.cap) {
+      const capOut = offsetRing(outline, tier.cap.d);
+      const h = tier.cap.h ?? 0.35;
+      setOpaque(op, tier.cap.colour, 'concrete', 1, 0.3);
+      cap(op, capOut, [outline.slice().reverse()], y1, true);
+      cap(op, capOut, [outline.slice().reverse()], y1 - h, false);
+      ringBand(c, capOut, y1 - h, y1, 0);
+    }
+    prevOutline = outline;
+    prevTop = y1;
+  });
+
+  const lastColour = dominantColour(spec.skin[spec.skin.length - 1].skin);
+  emitRoof(c, prevOutline ?? ring, top, spec.roof ?? {}, lastColour);
+
+  // extra volumes: towers on podiums, glass blocks, wings
+  for (const part of spec.parts ?? []) {
+    const outline = partOutline(ring, part);
+    const fA = Math.max(0, part.floors[0]), fB = part.floors[1];
+    const pb = part.base ?? fA;
+    const pY = part.floorH ? (f: number) => (f <= pb ? floorY(f) : floorY(pb) + (f - pb) * part.floorH!) : floorY;
+    const ptop = pY(fB + 1);
+    emitVolume(c, spec, outline, part.skin ?? spec.skin, fA, fB, pY, true);
+    if (fA > 0) {
+      setOpaque(op, '#9c9890', 'concrete', 0.8, 0.4);
+      cap(op, outline, [], pY(fA), false);
+    }
+    emitRoof(c, outline, ptop, part.roof ?? { parapet: 0.9 }, part.skin ? dominantColour(part.skin[0].skin) : lastColour);
+    for (const bal of part.balconies ?? []) balconiesOn(c, part.skin ?? spec.skin, [{ outline, floors: [fA, fB] }], bal, pY, spec.floors);
+  }
+  for (const bl of spec.blades ?? []) blade(c, tierOutline(ring, tiers[0]), bl, floorY);
+  if (spec.cranes) { const cen = centroid(ring); for (const cr of spec.cranes) crane(c, cen[0] + cr.at[0], cen[1] + cr.at[1], site.gmin, cr); }
+  for (const t of spec.ground?.terrace ?? []) terrace(c, tierOutline(ring, tiers[0]), t, base, site.gmin);
+
+  for (const ar of spec.ground?.arcade ?? []) arcade(c, tierOutline(ring, tiers[0]), ar, floorY);
+  for (const bal of spec.balconies ?? []) balconies(c, spec, ring, tiers, bal, floorY);
+  for (const can of spec.ground?.canopies ?? []) canopy(c, tierOutline(ring, tiers[0]), can, base);
+}
+
+function signedPerimeter(r: V2[]): number {
+  let l = 0;
+  for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; l += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  return l;
+}
+
+function pointAlong(r: V2[], s: number): V2 {
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i], b = r[(i + 1) % r.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (s <= l) return [a[0] + ((b[0] - a[0]) * s) / (l || 1), a[1] + ((b[1] - a[1]) * s) / (l || 1)];
+    s -= l;
+  }
+  return r[0];
+}
+
+function signedArea2(r: V2[]): number {
+  let a = 0;
+  for (let i = 0, n = r.length; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; }
+  return a;
+}
+
+function tierOutline(ring: V2[], tier: Tier): V2[] {
+  let o = tier.inset ? offsetRing(ring, -tier.inset) : ring;
+  if (tier.shift) {
+    const run = pickRun(ring, tier.shift.side);
+    const [nx, ny] = run.normal, nl = Math.hypot(nx, ny) || 1;
+    const dx = (nx / nl) * tier.shift.d, dy = (ny / nl) * tier.shift.d;
+    o = o.map(([x, y]) => [x + dx, y + dy] as V2);
+  }
+  if (tier.round) o = roundRing(o, tier.round);
+  return o;
+}
+
+function floorSkin(spec: HeroSpec, rules: SkinRule[], floor: number, run: Run, ri: number, runs: Run[]): Skin {
+  if (floor === 0) {
+    const gs = spec.ground?.skin;
+    if (gs) { const s = pickSkin(gs, 0, run, ri, runs); if (s) return s; }
+    const s = pickSkin(rules, 0, run, ri, runs) ?? rules[0].skin;
+    // explicit ground-floor rules win; glass and frame buildings otherwise get lobby glazing, the rest carry on down
+    if (rules.some((r) => r.floors && r.floors[0] === 0)) return s;
+    return s.kind === 'curtain' || s.kind === 'frame' ? LOBBY : s;
+  }
+  return pickSkin(rules, floor, run, ri, runs) ?? pickSkin(rules.filter((r) => !r.sides || r.sides === 'all'), floor, run, ri, runs) ?? rules[0].skin;
+}
+
+function moduleOf(s: Skin): number {
+  return s.kind === 'solid' ? 3 : s.module;
+}
+
+/** Floors fs..fe of every run of an outline, grouped by skin. */
+function emitVolume(c: Ctx, spec: HeroSpec, outline: V2[], rules: SkinRule[], fA: number, fB: number, floorY: (f: number) => number, topOfBuilding: boolean): void {
+  const runs = splitRuns(outline);
+  runs.forEach((run, ri) => {
+    if (run.len < 0.3) return;
+    let fs = fA;
+    while (fs <= fB) {
+      const skin = floorSkin(spec, rules, fs, run, ri, runs);
+      let fe = fs;
+      while (fe + 1 <= fB && floorSkin(spec, rules, fe + 1, run, ri, runs) === skin) fe++;
+      emitRunGroup(c, skin, run, ri, runs, fs, fe, floorY, fA, fB, topOfBuilding && fe === fB);
+      fs = fe + 1;
+    }
+  });
+}
+
+/** Roof of a volume: deck, parapet, canopy, crown, plant rooms, mast. */
+function emitRoof(c: Ctx, outline: V2[], top: number, roof: RoofSpec, colour: string): void {
+  const op = c.op;
+  setOpaque(op, roof.deck ?? '#9c9890', 'concrete', 1, 0.6);
+  cap(op, outline, [], top, true);
+  const par = roof.parapet ?? 1.0;
+  if (par > 0) parapet(c, outline, top, par, roof.coping ?? colour);
+  if (roof.canopy) {
+    const cn = roof.canopy;
+    const y = top + (cn.h ?? par + 0.6), t = cn.t ?? 0.45, rise = cn.rise ?? 0;
+    const outer = offsetRing(outline, cn.overhang);
+    setOpaque(op, cn.colour, 'acp', 1, 0.3);
+    // inner deck, then a sloped strip out to the upturned edge, top and underside
+    cap(op, outline, [], y + t, true);
+    cap(op, outline, [], y, false);
+    const f = new Face();
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i], b2 = outline[(i + 1) % outline.length], oa = outer[i], ob = outer[(i + 1) % outline.length];
+      op.quad(a[0], y + t, -a[1], b2[0], y + t, -b2[1], ob[0], y + t + rise, -ob[1], oa[0], y + t + rise, -oa[1], 0, 0, 1, 1);
+      op.quad(oa[0], y + rise, -oa[1], ob[0], y + rise, -ob[1], b2[0], y, -b2[1], a[0], y, -a[1], 0, 0, 1, 1);
+      f.set(oa, ob, 0);
+      fq(op, f, 0, f.len, y + rise, y + rise + t, 0, c.g);
+    }
+    // a few slender posts carry it
+    setOpaque(op, '#6d6e70', 'metal');
+    for (let i = 0; i < outline.length; i += Math.max(1, Math.floor(outline.length / 6))) {
+      const p = outline[i];
+      const sq: V2[] = [[p[0] - 0.15, p[1] - 0.15], [p[0] + 0.15, p[1] - 0.15], [p[0] + 0.15, p[1] + 0.15], [p[0] - 0.15, p[1] + 0.15]];
+      ringBand(c, sq, top, y, 0);
+    }
+  }
+  if (roof.crown) {
+    const out = roof.crown.inset ? offsetRing(outline, -roof.crown.inset) : outline;
+    const runs = splitRuns(out);
+    const fy = (f: number) => (f <= 0 ? top : top + roof.crown!.h);
+    runs.forEach((run, ri) => emitRunGroup(c, roof.crown!.skin, run, ri, runs, 0, 0, fy, 0, 0, false));
+    setOpaque(op, '#3a3c3f', 'concrete', 0.5);
+    ringBand(c, out, top, top + roof.crown.h, -0.05, true);
+  }
+  const axis = mainAxis(outline);
+  const cen = centroid(outline);
+  const ca = Math.cos(axis), sa = Math.sin(axis);
+  for (const p of roof.plant ?? []) {
+    const [ox, oy] = p.at ?? [0, 0];
+    const px = cen[0] + ca * ox - sa * oy, py = cen[1] + sa * ox + ca * oy;
+    const hw = p.w / 2, hd = p.d / 2;
+    const corners: V2[] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, y]) => [px + ca * x - sa * y, py + sa * x + ca * y] as V2);
+    setOpaque(op, p.colour ?? '#c9c6bf', p.screen ? 'louvre' : 'render', 1, 0.4);
+    ringBand(c, corners, top, top + p.h, 0);
+    setOpaque(op, '#8e8b85', 'concrete', 1, 0.5);
+    cap(op, corners, [], top + p.h, true);
+  }
+  if (roof.sail) sail(c, outline, top, roof.sail);
+  if (roof.antennas) {
+    // lattice masts read as thin dark posts with a ring of panel antennas, spread around the inside of the parapet
+    const inner = offsetRing(outline, -1.5);
+    const per = signedPerimeter(inner);
+    for (let k = 0; k < roof.antennas.n; k++) {
+      const p = pointAlong(inner, (per * (k + 0.37)) / roof.antennas.n);
+      const h = roof.antennas.h * (0.75 + 0.25 * ((hash(c.seed, k) & 255) / 255));
+      const r = 0.18;
+      setOpaque(op, '#9a9c9e', 'metal', 1);
+      ringBand(c, [[p[0] - r, p[1] - r], [p[0] + r, p[1] - r], [p[0] + r, p[1] + r], [p[0] - r, p[1] + r]], top, top + h, 0);
+      setOpaque(op, '#e4e4e2', 'acp', 1);
+      const q = 0.55, y0 = top + h - 2.2;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const cx = p[0] + dx * q, cy = p[1] + dy * q;
+        ringBand(c, [[cx - 0.15, cy - 0.15], [cx + 0.15, cy - 0.15], [cx + 0.15, cy + 0.15], [cx - 0.15, cy + 0.15]], y0, y0 + 1.6, 0);
+      }
+    }
+  }
+  if (roof.mast) {
+    const [ox, oy] = roof.mast.at ?? [0, 0];
+    const px = cen[0] + ca * ox - sa * oy, py = cen[1] + sa * ox + ca * oy;
+    const r = 0.25;
+    const sq: V2[] = [[px - r, py - r], [px + r, py - r], [px + r, py + r], [px - r, py + r]];
+    setOpaque(op, '#b8b8b8', 'metal', 1);
+    ringBand(c, sq, top, top + roof.mast.h, 0);
+  }
+}
+
+/** Outline of a part: a rectangle in the footprint's main-axis frame, or the footprint inset. */
+function partOutline(ring: V2[], part: Part): V2[] {
+  let o: V2[];
+  if (part.anchor) {
+    const an = part.anchor;
+    const runs = splitRuns(ring);
+    let best: Run | null = null;
+    runs.forEach((r, i) => { if (sideMatches(an.side, r, i, runs) && (!best || r.len > best.len)) best = r; });
+    const run: Run = best ?? runs.reduce((a, b) => (b.len > a.len ? b : a));
+    const sMid = Math.min(Math.max(an.at * run.len, an.w / 2), run.len - an.w / 2);
+    const pts = resample(run, 64);
+    const ia = Math.max(0, Math.floor(((sMid - an.w / 2) / run.len) * 64)), ib = Math.min(64, Math.ceil(((sMid + an.w / 2) / run.len) * 64));
+    const a = pts[ia], b = pts[ib];
+    const tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const tx = (b[0] - a[0]) / tl, ty = (b[1] - a[1]) / tl, nx = ty, ny = -tx;
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, out = an.out ?? 0;
+    const P = (s: number, d: number): V2 => [mx + tx * s + nx * d, my + ty * s + ny * d];
+    o = [P(-an.w / 2, -an.d), P(an.w / 2, -an.d), P(an.w / 2, out), P(-an.w / 2, out)];
+  } else if (part.rect) {
+    const axis = mainAxis(ring), cen = centroid(ring);
+    const ca = Math.cos(axis), sa = Math.sin(axis);
+    const [ox, oy, w, d] = part.rect;
+    const px = cen[0] + ca * ox - sa * oy, py = cen[1] + sa * ox + ca * oy;
+    o = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, y]) => [px + ca * x - sa * y, py + sa * x + ca * y] as V2);
+  } else {
+    o = offsetRing(ring, -(part.inset ?? 0));
+  }
+  if (signedArea(o) < 0) o.reverse();
+  if (part.round) o = roundRing(o, part.round);
+  return o;
+}
+
+/** Columns, lintel and arches in front of the ground floors. */
+function arcade(c: Ctx, outline: V2[], ar: Arcade, floorY: (f: number) => number): void {
+  const runs = splitRuns(outline);
+  const base = floorY(0), topY = floorY(ar.floors ?? 2);
+  const lintel = Math.min(1.0, (topY - base) * 0.15);
+  runs.forEach((run, ri) => {
+    if (!sideMatches(ar.sides, run, ri, runs)) return;
+    const w = Math.min(ar.w ?? run.len, run.len);
+    const mid = (ar.at ?? 0.5) * run.len;
+    const n = Math.max(1, Math.round(w / ar.module));
+    // the arcade's chord around its centre
+    const sA = Math.max(0, mid - w / 2), sB = Math.min(run.len, mid + w / 2);
+    const k0 = resample(run, 64);
+    const p0 = k0[Math.round((sA / run.len) * 64)], p1 = k0[Math.round((sB / run.len) * 64)];
+    const f = new Face().set(p0, p1, 0);
+    const bw = f.len / n;
+    const d = ar.depth, cw = ar.colW;
+    setOpaque(c.op, ar.colour, 'render', 1, 0.3);
+    for (let k = 0; k <= n; k++) {
+      const sc = k * bw;
+      box(c.op, f, sc - cw / 2, sc + cw / 2, base - 0.2, topY - lintel, d - cw, d, c.g, F_ALL & ~F_TOP & ~F_BOTTOM);
+    }
+    // lintel and the arcade's ceiling
+    box(c.op, f, -cw / 2, f.len + cw / 2, topY - lintel, topY, 0, d, c.g, F_FRONT | F_TOP | F_BOTTOM | F_LEFT | F_RIGHT);
+    if (ar.arch) {
+      // spandrel panels with a round arch cut out of each bay, in the column front plane
+      const spring = topY - lintel - (bw - cw) / 2 - 0.1;
+      for (let k = 0; k < n; k++) {
+        const a = k * bw + cw / 2, e = (k + 1) * bw - cw / 2, r = (e - a) / 2, cx = (a + e) / 2;
+        const steps = 10;
+        const pts: [number, number][] = [];
+        for (let i = 0; i <= steps; i++) {
+          const ang = Math.PI - (Math.PI * i) / steps;
+          pts.push([cx + Math.cos(ang) * r, spring + Math.sin(ang) * r]);
+        }
+        const yT = topY - lintel;
+        for (let i = 0; i < steps; i++) {
+          const [sx0, hy0] = pts[i], [sx1, hy1] = pts[i + 1];
+          // quad from the arc segment up to the lintel underside
+          const X = (s: number) => f.X(s, d), Z = (s: number) => f.Z(s, d);
+          c.op.quad(X(sx0), hy0, Z(sx0), X(sx1), hy1, Z(sx1), X(sx1), yT, Z(sx1), X(sx0), yT, Z(sx0), sx0, hy0 - c.g, sx1, yT - c.g);
+          // the arch's soffit, back to the facade
+          const X0 = (s: number, dd: number) => f.X(s, dd), Z0 = (s: number, dd: number) => f.Z(s, dd);
+          c.op.quad(X0(sx1, d), hy1, Z0(sx1, d), X0(sx0, d), hy0, Z0(sx0, d), X0(sx0, d - cw), hy0, Z0(sx0, d - cw), X0(sx1, d - cw), hy1, Z0(sx1, d - cw), 0, 0, 1, 1);
+        }
+      }
+    }
+  });
+}
+
+/** Floors fs..fe of one run with one skin: bays by arc length, each floor's bays, then the verticals. */
+function emitRunGroup(c: Ctx, skin: Skin, run: Run, ri: number, runs: Run[], fs: number, fe: number, floorY: (f: number) => number, fA: number, fB: number, roofTop = false): void {
+  const n = Math.max(1, Math.round(run.len / moduleOf(skin)));
+  const pts = resample(run, n);
+  const f = new Face();
+  let u = 0;
+  const h0 = floorY(fs), h1 = floorY(fe + 1);
+  for (let k = 0; k < n; k++) {
+    f.set(pts[k], pts[k + 1], u);
+    for (let fl = fs; fl <= fe; fl++) {
+      const y0 = floorY(fl), y1 = floorY(fl + 1);
+      const trimA = k === 0 && !run.closed ? Math.tan(Math.max(0, run.turnIn) / 2) : 0;
+      const trimB = k === n - 1 && !run.closed ? Math.tan(Math.max(0, run.turnOut) / 2) : 0;
+      const bay: Bay = { f, floor: fl, y0, y1, first: fl === fA, last: fl === fB, uRun: u, k, runIdx: ri, trimA, trimB };
+      emitBay(c, skin, bay, 0, f.len, y0, y1);
+    }
+    verticals(c, skin, f, k, n, run.closed, h0, h1, false, roofTop);
+    if (k === n - 1 && !run.closed) verticals(c, skin, f, k + 1, n, run.closed, h0, h1, true, roofTop);
+    u += f.len;
+  }
+  void runs;
+}
+
+/** Vertical band around a ring between two heights at offset d (outward faces; `inward` adds the inner faces). */
+function ringBand(c: Ctx, ring: V2[], y0: number, y1: number, d: number, inward = false): void {
+  const f = new Face();
+  let u = 0;
+  for (let i = 0; i < ring.length; i++) {
+    f.set(ring[i], ring[(i + 1) % ring.length], u);
+    fq(c.op, f, 0, f.len, y0, y1, d, c.g, false);
+    if (inward) fq(c.op, f, 0, f.len, y0, y1, d - 0.2, c.g, true);
+    u += f.len;
+  }
+}
+
+function parapet(c: Ctx, outline: V2[], y: number, h: number, colour: string): void {
+  const inner = offsetRing(outline, -0.25);
+  setOpaque(c.op, colour, 'render', 1, 0.5);
+  ringBand(c, outline, y, y + h, 0);
+  setOpaque(c.op, colour, 'render', 0.8, 0.5);
+  const f = new Face();
+  for (let i = 0; i < inner.length; i++) {
+    f.set(inner[i], inner[(i + 1) % inner.length], 0);
+    fq(c.op, f, 0, f.len, y, y + h, 0, c.g, true);
+  }
+  setOpaque(c.op, '#c8c4bc', 'concrete', 1, 0.6);
+  cap(c.op, outline, [inner.slice().reverse()], y + h, true);
+}
+
+function balconies(c: Ctx, spec: HeroSpec, ring: V2[], tiers: Tier[], bal: Balconies, floorY: (f: number) => number): void {
+  for (const tier of tiers) balconiesOn(c, tier.skin ?? spec.skin, [{ outline: tierOutline(ring, tier), floors: tier.floors }], bal, floorY, spec.floors);
+}
+
+function balconiesOn(c: Ctx, rules: SkinRule[], vols: { outline: V2[]; floors: [number, number] }[], bal: Balconies, floorY: (f: number) => number, nFloors: number): void {
+  const every = Math.max(1, bal.every ?? 1), w = Math.max(1, bal.w ?? 1);
+  const [fa, fb] = bal.floors ?? [1, nFloors + 40];
+  for (const vol of vols) {
+    const outline = vol.outline;
+    const runs = splitRuns(outline);
+    const tf0 = Math.max(fa, vol.floors[0], 1), tf1 = Math.min(fb, vol.floors[1]);
+    if (tf1 < tf0) continue;
+    runs.forEach((run, ri) => {
+      if (!sideMatches(bal.sides, run, ri, runs)) return;
+      const skin = pickSkin(rules, tf0, run, ri, runs) ?? rules[0].skin;
+      const n = Math.max(1, Math.round(run.len / moduleOf(skin)));
+      const pts = resample(run, n);
+      const f = new Face();
+      for (let k = 0; k + w <= n; k += every) {
+        // the balcony spans w bays: use the chord from the first to the last point
+        f.set(pts[k], pts[k + w], 0);
+        for (let fl = tf0; fl <= tf1; fl++) {
+          const y = floorY(fl);
+          setOpaque(c.op, bal.slab, 'concrete', 1, 0.4);
+          box(c.op, f, 0.05, f.len - 0.05, y - 0.22, y, 0, bal.depth, c.g, F_FRONT | F_LEFT | F_RIGHT | F_TOP | F_BOTTOM);
+          const rh = 1.05;
+          if (bal.rail === 'glass') {
+            setFrame(c.gl, bal.railColour, 0);
+            setGlass(c.gl, { tint: '#b9cfd3', refl: 0.12 }, 1, 1, 0, 32);
+            gq(c.gl, f, 0.1, f.len - 0.1, y, y + rh - 0.05, bal.depth - 0.04, 0, 0);
+            setOpaque(c.dt, bal.railColour, 'metal');
+            box(c.dt, f, 0.05, f.len - 0.05, y + rh - 0.05, y + rh, bal.depth - 0.07, bal.depth - 0.01, c.g, F_FRONT | F_TOP | F_BOTTOM | F_LEFT | F_RIGHT);
+          } else {
+            setOpaque(c.op, bal.railColour, bal.rail === 'solid' ? 'render' : 'louvre', 1, 0.3);
+            box(c.op, f, 0.05, f.len - 0.05, y, y + rh, bal.depth - 0.1, bal.depth, c.g, F_FRONT | F_TOP | F_BACK);
+          }
+        }
+      }
+    });
+  }
+}
+
+/** The chord of a run around `at` (0..1) spanning `w` metres, as a facade panel. */
+function runPanel(run: Run, at: number, w: number): Face {
+  const pts = resample(run, 64);
+  const mid = Math.min(Math.max(at * run.len, w / 2), run.len - w / 2);
+  const ia = Math.max(0, Math.floor(((mid - w / 2) / run.len) * 64)), ib = Math.min(64, Math.ceil(((mid + w / 2) / run.len) * 64));
+  return new Face().set(pts[ia], pts[Math.max(ib, ia + 1)], 0);
+}
+
+function pickRun(outline: V2[], side: Side): Run {
+  const runs = splitRuns(outline);
+  let best: Run | null = null;
+  runs.forEach((r, i) => { if (sideMatches(side, r, i, runs) && (!best || r.len > best.len)) best = r; });
+  return best ?? runs.reduce((a, b) => (b.len > a.len ? b : a));
+}
+
+function blade(c: Ctx, outline: V2[], bl: NonNullable<HeroSpec['blades']>[number], floorY: (f: number) => number): void {
+  const run = pickRun(outline, bl.side);
+  const f = runPanel(run, bl.at, Math.min(run.len, bl.w + 0.5));
+  const sm = f.len / 2;
+  setOpaque(c.op, bl.colour, 'acp', 1, 0.2);
+  box(c.op, f, sm - bl.w / 2, sm + bl.w / 2, floorY(bl.floors[0]), floorY(bl.floors[1] + 1), 0, bl.d, c.g, F_ALL & ~F_BACK);
+}
+
+function terrace(c: Ctx, outline: V2[], t: Terrace, base: number, gmin: number): void {
+  const runs = splitRuns(outline);
+  runs.forEach((run, ri) => {
+    if (!sideMatches(t.sides, run, ri, runs)) return;
+    const pts = resample(run, Math.max(1, Math.round(run.len / 4)));
+    const f = new Face();
+    let u = 0;
+    for (let k = 0; k + 1 < pts.length; k++) {
+      f.set(pts[k], pts[k + 1], u);
+      const ea = k === 0 ? t.d * Math.tan(Math.max(0, run.turnIn) / 2) : 0, eb = k === pts.length - 2 ? t.d * Math.tan(Math.max(0, run.turnOut) / 2) : 0;
+      // retaining wall and paving
+      setOpaque(c.op, t.wall ?? '#5e4a3c', 'stone', 0.95, 0.5);
+      box(c.op, f, -ea, f.len + eb, gmin - 0.8, base, 0, t.d, c.g, F_FRONT | F_LEFT | F_RIGHT);
+      setOpaque(c.op, '#b9b1a3', 'concrete', 1, 0.5);
+      box(c.op, f, -ea, f.len + eb, base - 0.05, base, 0, t.d, c.g, F_TOP);
+      if (t.rail) {
+        setOpaque(c.dt, t.rail, 'metal', 1);
+        box(c.dt, f, -ea, f.len + eb, base + 1.0, base + 1.06, t.d - 0.06, t.d, c.g, F_FRONT | F_TOP | F_BOTTOM);
+        setOpaque(c.op, t.rail, 'louvre', 1, 0.2);
+        box(c.op, f, -ea, f.len + eb, base, base + 1.0, t.d - 0.04, t.d - 0.02, c.g, F_FRONT | F_BACK);
+      }
+      u += f.len;
+    }
+  });
+}
+
+/** Tower crane: lattice mast (corner chords and zig-zag bracing), slewing deck and cab, jib and counter-jib with
+ *  its ballast, trolley line. Drawn in a facade frame facing the jib heading. */
+function crane(c: Ctx, x: number, y: number, g0: number, cr: NonNullable<HeroSpec['cranes']>[number]): void {
+  const hd = (cr.heading * Math.PI) / 180;
+  const tx = Math.sin(hd), ty = Math.cos(hd);
+  const f = new Face().set([x - ty * 0.0001, y + tx * 0.0001], [x + tx, y + ty], 0);
+  // the frame: s along the jib, d across it (f's normal), h up; origin at the mast centre
+  f.ax = x; f.ay = y; f.tx = tx; f.ty = ty; f.nx = ty; f.ny = -tx; f.len = 1;
+  const col = cr.colour ?? '#e2b52b';
+  const m = 0.8, top = g0 + cr.h;
+  setOpaque(c.op, col, 'metal', 1, 0.3);
+  // mast chords
+  for (const [ss, dd] of [[-m, -m], [m, -m], [m, m], [-m, m]]) beam(c.op, f, ss, g0, dd, ss, top, dd, 0.14, c.g);
+  // bracing: one zig-zag diagonal per face per 3 m panel (detail stream: it fades out with distance)
+  setOpaque(c.dt, col, 'metal', 1, 0.3);
+  const panels = Math.floor(cr.h / 3);
+  for (let k = 0; k < panels; k++) {
+    const h0 = g0 + k * 3, h1 = h0 + 3, z = k % 2 === 0;
+    beam(c.dt, f, -m, z ? h0 : h1, -m, m, z ? h1 : h0, -m, 0.08, c.g);
+    beam(c.dt, f, m, z ? h0 : h1, m, -m, z ? h1 : h0, m, 0.08, c.g);
+    beam(c.dt, f, -m, z ? h0 : h1, m, -m, z ? h1 : h0, -m, 0.08, c.g);
+    beam(c.dt, f, m, z ? h0 : h1, -m, m, z ? h1 : h0, m, 0.08, c.g);
+  }
+  // slewing deck, cab, apex
+  setOpaque(c.op, col, 'metal', 1, 0.3);
+  box(c.op, f, -1.4, 1.4, top, top + 1.2, -1.2, 1.2, c.g, F_ALL);
+  setOpaque(c.op, '#e8e8e6', 'metal', 1, 0.2);
+  box(c.op, f, 1.0, 2.6, top - 1.6, top + 0.2, 0.9, 2.3, c.g, F_ALL);
+  setOpaque(c.op, col, 'metal', 1, 0.3);
+  beam(c.op, f, 0, top + 1.2, 0, 0, top + 7, 0, 0.3, c.g);
+  // jib (triangular in section: two bottom chords and a top chord), counter-jib, ties to the apex
+  const L = cr.jib, cj = Math.max(8, L * 0.3);
+  beam(c.op, f, 0, top + 1.2, -0.6, L, top + 1.2, -0.6, 0.12, c.g);
+  beam(c.op, f, 0, top + 1.2, 0.6, L, top + 1.2, 0.6, 0.12, c.g);
+  beam(c.op, f, 0, top + 2.4, 0, L, top + 2.0, 0, 0.12, c.g);
+  beam(c.op, f, -cj, top + 1.2, 0, 0, top + 1.2, 0, 0.5, c.g);
+  beam(c.op, f, 0, top + 7, 0, L * 0.6, top + 2.2, 0, 0.06, c.g);
+  beam(c.op, f, 0, top + 7, 0, -cj, top + 1.6, 0, 0.06, c.g);
+  setOpaque(c.op, '#7d8084', 'concrete', 1, 0.5);
+  box(c.op, f, -cj, -cj + 3, top - 1.2, top + 1.2, -1, 1, c.g, F_ALL);
+  // trolley and hook line partway out
+  setOpaque(c.dt, '#2b2b2b', 'metal', 1, 0.2);
+  const tr = L * 0.55;
+  beam(c.dt, f, tr, top + 1.1, 0, tr, top - cr.h * 0.45, 0, 0.04, c.g);
+}
+
+/** Steel sail canopy over a corner: a slatted kite rising to a tip beyond the facade, its frame and an inclined mast. */
+function sail(c: Ctx, outline: V2[], top: number, sl: NonNullable<RoofSpec['sail']>): void {
+  const run = pickRun(outline, sl.side);
+  const f = runPanel(run, sl.at ?? 0.5, Math.min(run.len, sl.w));
+  const sm = f.len / 2;
+  const P = (s: number, d: number, h: number): [number, number, number] => [f.X(s, d), h, f.Z(s, d)];
+  const back = P(sm, -sl.d, top + sl.h), left = P(sm - sl.w / 2, sl.out * 0.15, top + sl.h + sl.rise * 0.45);
+  const tip = P(sm, sl.out, top + sl.h + sl.rise), right = P(sm + sl.w / 2, sl.out * 0.15, top + sl.h + sl.rise * 0.45);
+  const col = sl.colour ?? '#eef0f1';
+  // slats: thin strips across the kite, both faces
+  setOpaque(c.op, col, 'metal', 1, 0.15);
+  const n = 16;
+  const lerp = (a: number[], b: number[], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t] as [number, number, number];
+  for (let i = 0; i < n; i++) {
+    const t0 = (i + 0.15) / n, t1 = (i + 0.75) / n;
+    // strip between the back-left-tip and back-right-tip edges, at parameter t along back -> tip
+    const a0 = t0 < 0.5 ? lerp(back, left, t0 * 2) : lerp(left, tip, t0 * 2 - 1);
+    const b0 = t0 < 0.5 ? lerp(back, right, t0 * 2) : lerp(right, tip, t0 * 2 - 1);
+    const a1 = t1 < 0.5 ? lerp(back, left, t1 * 2) : lerp(left, tip, t1 * 2 - 1);
+    const b1 = t1 < 0.5 ? lerp(back, right, t1 * 2) : lerp(right, tip, t1 * 2 - 1);
+    c.op.quad(...a0, ...b0, ...b1, ...a1, 0, 0, 1, 1);
+    c.op.quad(...b0, ...a0, ...a1, ...b1, 0, 0, 1, 1);
+  }
+  // perimeter frame and the mast from the roof edge below the tip
+  setOpaque(c.op, col, 'metal', 1, 0.1);
+  const tube = (p: [number, number, number], q: [number, number, number], w: number) => {
+    // beam() takes facade-frame coordinates; express the points back in that frame
+    const toF = (v: [number, number, number]) => {
+      const dx = v[0] - f.ax, dy = -v[2] - f.ay;
+      return [dx * f.tx + dy * f.ty, v[1], dx * f.nx + dy * f.ny] as [number, number, number];
+    };
+    const a = toF(p), b = toF(q);
+    beam(c.op, f, a[0], a[1], a[2], b[0], b[1], b[2], w, c.g);
+  };
+  tube(back, left, 0.35); tube(left, tip, 0.35); tube(tip, right, 0.35); tube(right, back, 0.35); tube(back, tip, 0.3);
+  tube(P(sm, -1.5, top - 6), tip, 0.55);
+  tube(P(sm - sl.w * 0.3, -sl.d * 0.6, top), lerp(back, left, 0.6), 0.25);
+  tube(P(sm + sl.w * 0.3, -sl.d * 0.6, top), lerp(back, right, 0.6), 0.25);
+}
+
+function canopy(c: Ctx, outline: V2[], can: Canopy, base: number): void {
+  const runs = splitRuns(outline);
+  runs.forEach((run, ri) => {
+    if (!sideMatches(can.sides, run, ri, runs)) return;
+    const mid = (can.at ?? 0.5) * run.len;
+    const w = Math.min(can.w ?? run.len, run.len);
+    const pts = resample(run, Math.max(1, Math.round(run.len / 0.5)));
+    // canopy along the chord around the centre
+    const k0 = Math.max(0, Math.floor(((mid - w / 2) / run.len) * (pts.length - 1)));
+    const k1 = Math.min(pts.length - 1, Math.ceil(((mid + w / 2) / run.len) * (pts.length - 1)));
+    const f = new Face().set(pts[k0], pts[k1], 0);
+    const t = can.t ?? 0.3;
+    setOpaque(c.op, can.colour, 'acp', 1, 0.2);
+    box(c.op, f, 0, f.len, base + can.h, base + can.h + t, 0, can.depth, c.g, F_FRONT | F_LEFT | F_RIGHT | F_TOP | F_BOTTOM);
+    if (can.posts) {
+      setOpaque(c.op, '#9a9a9a', 'metal');
+      const p = 0.12;
+      box(c.op, f, 0.2, 0.2 + p, base - 0.3, base + can.h, can.depth - 0.4, can.depth - 0.4 + p, c.g, F_ALL);
+      box(c.op, f, f.len - 0.2 - p, f.len - 0.2, base - 0.3, base + can.h, can.depth - 0.4, can.depth - 0.4 + p, c.g, F_ALL);
+    }
+  });
+}
