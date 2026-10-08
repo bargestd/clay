@@ -6,6 +6,13 @@ Session: "Roads upgrade and city tools" (Claude Desktop), started 8 Oct 2026 on 
 the Buildings (M5), Lighting and Terrain sessions: stage by path or hunk only, never stash / reset / `add -A`. Dev
 server: preview `accra-roads` on :5177 (`tools/vite.roads.config.ts`, HMR off, own dep cache).
 
+## Now
+
+8 Oct 2026, late. All six items are done and committed (ab8ff7f, ca96c41, 4f7f113, 5e6ade2, 237b73f, 17794c8). Waiting
+on Kobina's review. Open: what exactly is still wrong at Kwame Nkrumah Circle (he said it "has its own issues"); which
+design the footbridges away from the N1 and Shiashie/Spanner use (they default to the N1 girder; the toolbox switches
+them); whether to commit his toolbox edits as they come.
+
 ## The request (Kobina, 8 Oct)
 
 1. Paved walkways all read as concrete; they should look like the real block paving.
@@ -26,25 +33,56 @@ server: preview `accra-roads` on :5177 (`tools/vite.roads.config.ts`, HMR off, o
 | 1 | Block paving: procedural interlocking pavers on every raised sidewalk and pedestrian area | **done** (ab8ff7f) | `src/render/roadMaterial.ts` PAVERS_GLSL, `src/gen/roads.ts` paverParams |
 | 6 | Label modes (All / Here / Off, `L` and a button, remembered) | **done** (ab8ff7f) | `src/ui/labels.ts`, `src/main.ts` |
 | 4 | More names: junctions, stops, estates, public places, street names along roads; detailed "where" line | **done** (ab8ff7f) | `pipeline/accra_pipeline/names.py` -> `public/data/v1/names.json` |
-| 2 | Footbridges: steel bowstring arch (Shiashie, Spanner) and concrete girder (N1), 29 OSM sites | **done** | `src/roads/footbridge.ts`, `footbridges.gen.ts` (`tools/roads/footbridges.py`) |
-| 5 | Toolbox: select + move / turn / stretch structures, design and deck settings, duplicate / reset / hide; draw and name areas (building, road stretch, place); saves to `public/edits/city-edits.json` | **done** | `src/ui/toolbox.ts`, `src/roads/edits.ts`, `tools/vite.edits.ts` |
-| 3 | Interchange kit fitted per interchange | next | `src/roads/interchange.ts` |
+| 2 | Footbridges: steel bowstring arch (Shiashie, Spanner) and concrete girder (N1), 29 OSM sites | **done** (ca96c41) | `src/roads/footbridge.ts`, `footbridges.gen.ts` (`tools/roads/footbridges.py`) |
+| 5 | Toolbox: select + move / turn / stretch structures, design and deck settings, duplicate / reset / hide; draw and name areas (building, road stretch, place); saves to `public/edits/city-edits.json` | **done** (ca96c41, 5e6ade2) | `src/ui/toolbox.ts`, `src/roads/edits.ts`, `tools/vite.edits.ts` |
+| 3a | Every bridge deck built as a real structure (box girder, F-shape barriers, hammerhead / portal piers clear of roads, MSE panel approaches, lamps, merges resolved, 8% max grade) | **done** (4f7f113, 5e6ade2) | `src/gen/deck.ts` (shared), `src/gen/roads.ts` |
+| 3b | Interchange kits (13: Circle, Ako Adjei, Obetsebi Lamptey, Tetteh Quarshie, Pokuase, Flowerpot, Apenkwa, Mallam, Airport Hills, Atomic Junction, Achimota, Ofankor, Hilla Limann) placed and editable: move / turn / stretch, levels, per-deck raise / lower / span-or-walls / hide | **done** (5e6ade2, 17794c8) | `src/roads/interchange.ts`, `interchanges.gen.ts` (`tools/roads/interchanges.py`), `src/workers/structures.worker.ts` |
 
 ### How the placed structures work
 
 - Sites come from OSM (`tools/roads/footbridges.py`): chains of footway bridges >= 25 m crossing a road, minus the
   sidewalks OSM draws beside road bridges. Each site: walkway path in the bridge's own axes, main span, carriageways
   under it (piers go in the gaps), stairs from the OSM steps at the ends (else down along the road).
-- `src/roads/structures.ts` builds them near the camera (2.6 km, one per frame) as `structroot_<id>` groups with
-  `struct_<id>` (road material copy, concrete), `struct_<id>_steel` (painted steel) and `structfence_<id>` (procedural
-  welded mesh, transparent, not a shadow caster). ~7.5k triangles each.
-- Zones: each structure's footprint (padded 30 m, decks <= 6.5 m wide, any vertex inside) goes to the gen workers
-  (`GenZones`), and `buildRoadBase` leaves those pipeline decks out, ramps included. A moved structure's old site keeps
-  its zone. Edits call `streaming.invalidate(['roads'], rect)` for the old and new footprints.
+- `src/roads/structures.ts` places them and asks `src/workers/structures.worker.ts` to build those within the road
+  layer's radius (`q.roadRadius + 200`, hidden above `roadMaxAgl`), at most 3 in flight; a rebuilt structure swaps in
+  when its result arrives. Meshes: `structroot_<id>` group with `struct_<id>` (road material copy, stencil off),
+  `struct_<id>_steel` (painted steel), `structfence_<id>` (procedural welded mesh, transparent, not a caster),
+  `structdecal_<id>` (kit markings). Footbridge ~7.5k triangles; kits 11k (TQ) to 74k (Pokuase), 2-69 ms in the worker.
+- Zones: a footbridge's footprint (padded 30 m, decks <= 6.5 m wide, any vertex inside: its old ramps too); a kit's
+  zone (its hull, any width, deck middle inside). They go to the gen workers (`GenZones`) before any road chunk is
+  generated, and `buildRoadBase` leaves those pipeline decks out. A moved structure's OSM site keeps its zone. Edits call
+  `streaming.invalidate(['roads'], rect)` for the old and new footprints.
+
+### The deck builder (src/gen/deck.ts)
+
+- `makeDeck(input, env)`: centreline + heights above ground (`e`) or absolute (`z`), resampled every 3 m, then
+  `relax()` (no climb steeper than 8%, raising the low side: the pipeline flattens lifted roundabouts after its solve and
+  left 2.8 m steps at Ako Adjei).
+- `resolveDecks(decks)`: ends that meet take the higher height; a surface lying on a wider deck is hidden, an overlap is
+  sunk 3 cm; barriers standing on another deck are dropped; ends that butt into a deck get no abutment face. Points past
+  a deck's square-cut end are not "on" it (that was the black holes at roundabouts).
+- `buildDeck(env, sink, decals, deck)`: spans (deck, cantilevers, box girder D = 1.15 + 0.035 W), approaches (MSE panel
+  walls: road layer 9 `L.msePanel`, procedural in the road shader), F-shape barriers, abutments, `deckPiers` (every
+  ~28 m, shifted up to 10 m along the deck to clear `env.inRoad`; hammerhead under <= 11 m decks, portal frames above),
+  `deckLights` (36 m), `deckMarkings`.
+- Road chunks: `deckOf()` in roads.ts turns pack bridge records into decks; `env.inRoad` = the chunk's carriageway
+  polygons; `env.cut` = chunk borders. Kits: `interchange.ts`, `env.inRoad` = the seed's `under` ground-road segments.
+- Road layer cost at Circle: +11% triangles, gen 8.7 -> 10.2 ms per chunk.
 - Edits: `public/edits/city-edits.json` (tracked). Dev servers save there through `POST /__edits` (plugin in
   `vite.config.ts`); static builds keep edits in localStorage and offer Download.
-- Harness: `window.__accra.roads = { structures, toolbox }`; `node tools/roads/tooltest.mjs [--area]` clicks, drags
-  the gizmo, draws an area (Playwright; the Browser pane pauses rendering when hidden, so do not script it there).
+- Harness: `window.__accra.roads = { structures, toolbox, labels }`; `node tools/roads/tooltest.mjs [--area]` clicks,
+  drags the gizmo, draws an area; `node tools/roads/kittest.mjs [--id=ic-tq]` picks a kit deck, raises it, scales the
+  levels, resets (Playwright; the Browser pane pauses rendering when hidden, so do not script it there).
+
+### Labels and names
+
+- `names.py` (pipeline stage `names`, after `overview`): 4,817 points (208 junctions, 1,331 trotro stops, 180 estates,
+  93 districts, schools, worship, health, hotels, civic, parks, sport, stations, 626 named buildings) and 4,725 streets
+  (anchors every 220-700 m by class, simplified centrelines). Commercial points stay out (PLAN risk 18).
+- `labels.ts`: kinds with range, height window and rank; street names rotated along their road; ranges shrink at eye
+  level. Elements stay bound to their label while it is on screen and at most 6 new labels appear per update (a full
+  re-text of the pool cost frames of 30-65 ms). `where()`: named area you are inside > road under you (< 260 m up) >
+  junction or stop within 380 m > neighbourhood / locality / estate > district.
 
 ## Reference (look only, never traced)
 
@@ -69,7 +107,25 @@ Apenkwa 5.6202,-0.2298 · Mallam 5.5713,-0.2835 · Airport Hills flyover 5.6193,
 
 - Poses: `tools/roads/make_poses.py` -> `tools/roads/poses.json`; shoot with
   `node tools/m5shots.mjs --base=http://127.0.0.1:5177/ --posefile=tools/roads/poses.json --out=NAME [--poses=a,b]`.
-- Before shots: `docs/screens/roads-before/`.
+- Interchange look-dev: `node tools/roads/icshots.mjs --posefile=tools/roads/ringposes.json --out=NAME --poses=... --bare`
+  (`--bare` hides buildings, walls and landmarks so decks and piers read).
+- Regenerate sites: `cd pipeline && uv run python ../tools/roads/footbridges.py` and `../tools/roads/interchanges.py`
+  (read cache/stage/osm.pkl and roads.pkl; after a `roads` stage run, rerun interchanges.py so kits match the packs).
+- Bench without touching dist/ or :4173: `OUT_DIR=dist-roads PREVIEW_PORT=4178 node tools/bench.mjs roads --presets=high,low`.
+  Results: `docs/perf/2026-10-08-roads-{high,low}.json`; the session's starting commit (aa8a97f) as `roads-base-*`.
+- Before shots: `docs/screens/roads-before/`; after: `roads-pavers`, `roads-labels`, `roads-fb`, `roads-tools`,
+  `roads-ic-v1`, `roads-ic-kit`, `roads-circle`, `roads-kit-edit*`, `roads-ic-more`.
+
+## Gotchas
+
+- A hash-only URL change does not reload the app in the Browser pane: change the query (`&r=N`).
+- The Browser pane pauses rendering when hidden: `__accra.ready` never resolves there; use Playwright scripts.
+- Street View does not render in headless Playwright (black, "no imagery"); look at it in the Browser pane (shown).
+- `vColor` is a vec4 in three r186's fragment shader (`vColor.rgb`).
+- After changing a Vite config import, restart the dev server (`preview_stop` / `preview_start accra-roads`).
+- The pipeline's bridge records carry no OSM id at runtime: zones work by geometry (deck middle or any vertex inside).
+- Low: one long frame (~380 ms) when the road texture arrays upload after flyable (compressedTexSubImage3D); it lands in
+  the bench's warm-up window now. Not new, but worth a look (upload layer by layer).
 
 ## Log
 
@@ -79,3 +135,10 @@ Apenkwa 5.6202,-0.2298 · Mallam 5.5713,-0.2835 · Airport Hills flyover 5.6193,
 - 8 Oct: footbridges (two designs, 29 sites), zones, toolbox (select / transform / settings / areas / save), checked
   with tooltest.mjs (select, drag, area saved to the file). Fixed: old ramps left behind (touch zones), sidewalks of
   road overpasses mistaken for footbridges, gizmo axes, area labels too high, commercial landuse names in "where".
+- 8 Oct: diagnosed interchanges (topology from OSM mostly right; decks were thin slabs on posts, approaches blank walls,
+  merges z-fighting) and rebuilt every deck as a structure (4f7f113). Fixed on the way: black holes where approaches end
+  on roundabouts, walls and caps of hidden decks, 2.8 m steps at lifted roundabouts (8% grade relax, joined ends).
+- 8 Oct: interchange kits (shared deck builder, seed tool, structures worker, toolbox per-deck controls), 13 kits.
+- 8 Oct: benchmark found new 30-65 ms frames from the labels (DOM re-texting) and a 710 ms frame on Low from processing
+  names in one go; fixed (stable label elements, 6 new per update, names in 4 ms slices after the road textures).
+  High 164.6 fps / p99 9.4 / worst 13 (base 163.3 / 10.7 / 13); Low 577 / 3.2 (588 / 3.0).
