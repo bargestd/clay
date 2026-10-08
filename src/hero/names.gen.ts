@@ -72,6 +72,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1010.7
 },
 {
+"n": "Been-To Complex",
+"x": -5730.9,
+"y": -2455.1
+},
+{
 "n": "CFAO Mobility showroom",
 "x": 4835.9,
 "y": -1260.1
@@ -247,6 +252,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4529.2
 },
 {
+"n": "Famous Hotel",
+"x": -3712.4,
+"y": -540.5
+},
+{
 "n": "Fidelity Bank",
 "x": 4806.2,
 "y": 312.2
@@ -297,6 +307,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1021.2
 },
 {
+"n": "Hotel De Kofcee",
+"x": -4079.3,
+"y": -653.0
+},
+{
 "n": "Hotel Obama",
 "x": 4864.2,
 "y": 2592.4
@@ -330,6 +345,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "KASS Towers",
 "x": 4684.6,
 "y": 113.9
+},
+{
+"n": "Kata Hostel",
+"x": -4408.1,
+"y": -828.3
 },
 {
 "n": "LECIAD",
@@ -575,6 +595,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "University of Ghana Business School",
 "x": 3494.7,
 "y": 4734.6
+},
+{
+"n": "Victory Bible Church International",
+"x": -6039.1,
+"y": -2699.7
 },
 {
 "n": "Villagio",

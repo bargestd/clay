@@ -16,6 +16,12 @@ const frame = (id: string, floors: number, extra: Partial<HeroSpec> = {}): HeroS
   roof: { parapet: 0, deck: '#8d887f' }, ...extra,
 });
 
+// a pitched-roof block drawn by the procedural kernel with the colours, roof and height seen
+const pitched = (id: string, floors: number, wall: Hex, roofColour: Hex, extra: Partial<HeroSpec['procedural']> = {}): HeroSpec => ({
+  id, floors, groundH: 3.6, floorH: 3.2, skin: [],
+  procedural: { roof: 'hip', roofMat: 'sheet', roofColour, wall, wallMat: 'render', pitch: 0.25, ...extra },
+});
+
 const specs: HeroSpec[] = [
   // ---------------------------------------------------------------------------------------------- Tetteh Quarshie to Dzorwulu
   // The dark glass tower on the highway at Dzorwulu (the SEED innovation centre in the data). ref: Street View
@@ -173,6 +179,181 @@ const specs: HeroSpec[] = [
     ],
     roof: { parapet: 1.0, coping: '#d6b52a' },
   },
+  // ---------------------------------------------------------------------------------------------- Kwashieman to Mallam
+  // West of Kwashieman the westbound carriageway has only 2016 Street View, but the eastbound one has Aug/Sept 2024:
+  // everything below is from those panos (each given). Pitched-roof blocks of two and three storeys go through the
+  // procedural kernel with the roof, colours and height seen (`pitched`).
+  // Kwashieman, south side: four storeys of blue glass in a blue-grey frame, the east end grey panels with windows,
+  // open ground floor. ref: Street View N1 Aug 2024 (5.60502,-0.25279 h345).
+  {
+    id: 'ob@-3646.4,-522.2', floors: 4, groundH: 4.2, floorH: 3.6,
+    skin: [{ skin: { kind: 'curtain', module: 1.6, mullion: '#5d6f86', mullionW: 0.12, glass: { tint: '#2d5fa8', refl: 0.5 }, spandrel: { h: 0.5, colour: '#6f7f93' } } }],
+    parts: [{ anchor: { side: { facing: 105 }, at: 0.35, w: 8, d: 6, out: 0.2 }, floors: [0, 3],
+      skin: [{ skin: punched('#8d949b', 3.5, [1.3, 1.6], { tint: '#2d5fa8', refl: 0.45 }, '#d9dde0', { finish: 'acp' }) }], roof: { parapet: 1.0, coping: '#8d949b' } }],
+    roof: { parapet: 1.0, coping: '#5d6f86' },
+  },
+  // Famous Hotel: three teal storeys over open shops, two wide blue windows a floor on the front (its rooftop sign
+  // left out). ref: Street View N1 Aug 2024 (5.60463,-0.25375 h24).
+  {
+    id: 'ob@-3712.4,-540.5', name: 'Famous Hotel', floors: 4, groundH: 4.0, floorH: 3.5,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.0, mullion: '#55595e', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: punched('#2f8f86', 4.6, [2.6, 1.6], { tint: '#3f6fb8', refl: 0.45 }, '#eef0ee', { lights: 3 }) },
+    ],
+    roof: { parapet: 1.0, coping: '#2a7f77' },
+  },
+  // Across the highway from it: three storeys of galleries with railings over green-columned shops, the top storey a
+  // bare frame; a green three-storey house with a gable roof; a beige block, unfinished, under a hip roof. ref: as above
+  // (h150-h190).
+  {
+    id: 'ob@-3711.0,-643.1', floors: 4, groundH: 4.0, floorH: 3.3,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'frame', frame: '#4f9a5e', module: 4.0, colW: 0.5, colD: 0.2, slabH: 0.4, slabD: 0.1, recess: 0.6, infill: { kind: 'curtain', module: 2.0, mullion: '#4f5357', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } } },
+      { floors: [1, 2], skin: punched('#bdb5a6', 3.0, [1.2, 1.3], OFFICE, '#e9e9e4') },
+      { floors: [3, 3], skin: { kind: 'frame', frame: '#a39d91', finish: 'concrete', module: 4.0, colW: 0.45, colD: 0.05, slabH: 0.3, slabD: 0.1, recess: 4.0, infill: { kind: 'solid', wall: '#6a655d', finish: 'concrete' } } },
+    ],
+    balconies: [{ sides: { facing: 331 }, floors: [1, 2], every: 1, w: 1, depth: 1.5, slab: '#b9b1a2', rail: 'bars', railColour: '#5b5f63' }],
+    roof: { parapet: 0, deck: '#8d887f' },
+  },
+  pitched('ob@-3722.7,-679.9', 3, '#4da35a', '#7a4a36', { roof: 'gable' }),
+  pitched('ob@-3748.5,-655.2', 3, '#d8cbb0', '#66756c'),
+  // Hotel De Kofcee: two storeys of shops, pale green-grey with green windows above, a low hip roof. ref: Street View
+  // N1 Aug 2024 (5.60359,-0.25661 h338).
+  { ...pitched('w276971956', 2, '#a9c2ae', '#7d5b48', { pitch: 0.2 }), id: 'w276971956', name: 'Hotel De Kofcee' },
+  // Kata Hostel: five storeys of dun render, galleries with brown parapets along every upper floor, blue-grey walls
+  // behind them, a stair shaft of perforated brick-red blocks, an arcade on the ground floor. ref: Street View N1 Aug
+  // 2024 (5.60204,-0.25955 h327).
+  {
+    id: 'w310082431', name: 'Kata Hostel', floors: 5, groundH: 3.8, floorH: 3.0,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.2, mullion: '#4f5357', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: punched('#9fa7ae', 3.2, [1.0, 1.2], DARK, '#ecebe6') },
+    ],
+    balconies: [{ sides: { facing: 147 }, floors: [1, 4], every: 1, w: 1, depth: 1.6, slab: '#7a6553', rail: 'solid', railColour: '#7d6856' }],
+    parts: [{ anchor: { side: { facing: 147 }, at: 0.62, w: 4.5, d: 3, out: 1.8 }, floors: [0, 4],
+      skin: [{ skin: { kind: 'solid', wall: '#9a5b43', finish: 'brick' } }], roof: { parapet: 0.8, coping: '#8a5a44' } }],
+    ground: { arcade: [{ sides: { facing: 147 }, floors: 1, module: 3.6, depth: 1.8, colW: 0.5, colour: '#7d6856', arch: true }] },
+    roof: { parapet: 1.0, coping: '#7d6856' },
+  },
+  // Sakaman: four storeys of charcoal render with a red band at every floor over grouped dark windows, red fascia over
+  // the shops, a low grey roof; its salmon neighbour under a tile hip roof. ref: Street View N1 Aug 2024 (5.59802,-0.26384
+  // h315, h295).
+  {
+    id: 'ob@-4898.2,-1288.6', floors: 4, groundH: 4.0, floorH: 3.4,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.0, mullion: '#4f5357', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: punched('#62656a', 3.0, [2.2, 1.4], DARK, '#7a7d82', { lights: 4, ledge: { d: 0.08, h: 0.9, colour: '#b8323a' } }) },
+    ],
+    ground: { canopies: [{ sides: { facing: 131 }, depth: 1.2, h: 3.8, t: 0.6, colour: '#b8323a' }] },
+    roof: { parapet: 1.0, coping: '#5d5f63' },
+  },
+  pitched('ob@-4908.2,-1311.6', 3, '#e9a77d', '#a5553a', { roofMat: 'tile', pitch: 0.4 }),
+  // Across the highway at the junction: a red three-storey block with balconies and white-framed windows under a beige
+  // top band, a pink-mauve block and a yellow one under hip roofs. ref: Street View N1 Aug 2024 (5.59795,-0.26389 h100-h150).
+  {
+    id: 'w1454029835', floors: 3, groundH: 3.8, floorH: 3.3,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.0, mullion: '#4f5357', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: punched('#a8443a', 3.0, [1.3, 1.4], OFFICE, '#f2f1ec') },
+    ],
+    balconies: [{ sides: { facing: 300 }, floors: [1, 2], every: 2, w: 1, depth: 1.2, slab: '#a8443a', rail: 'bars', railColour: '#3f4246' }],
+    roof: { parapet: 1.2, coping: '#d9cba8' },
+  },
+  pitched('ob@-4831.6,-1387.3', 3, '#c98a7f', '#7a4a36', { roofMat: 'tile', pitch: 0.4 }),
+  pitched('ob@-4775.7,-1338.9', 3, '#e9c75a', '#7a4a36'),
+  // An unfinished institutional block of three storeys in bare blocks under a maroon sheet roof with three front gables.
+  // ref: Street View N1 Aug 2024 (5.59567,-0.26553 h306).
+  pitched('ob@-5095.8,-1534.9', 3, '#9c9a94', '#8a3a3a', { wallMat: 'block', pitch: 0.35 }),
+  // Odorkor: three storeys, white render over shops, a glass shopfront floor under a band, the top storey bare blocks
+  // under a sheet roof on posts. ref: Street View N1 Aug 2024 (5.59054,-0.26920 h110).
+  {
+    id: 'ob@-5413.3,-2173.8', floors: 3, groundH: 3.8, floorH: 3.4,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.0, mullion: '#4f5357', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { floors: [1, 1], skin: { kind: 'curtain', module: 1.5, mullion: '#eeeeea', glass: { tint: '#4a6070', refl: 0.4 }, spandrel: { h: 0.9, colour: '#5d4f86' } } },
+      { floors: [2, 2], skin: punched('#8e8a82', 3.0, [1.2, 1.2], DARK, '#6a655d', { finish: 'concrete' }) },
+    ],
+    roof: { parapet: 0.3, canopy: { overhang: 0.8, t: 0.15, colour: '#8f9190', h: 2.2 } },
+  },
+  // Been-To Complex: three storeys, pink, green balcony fronts and green glass, a red roof edge. ref: Street View N1 Aug
+  // 2024 (5.58733,-0.27152 h323).
+  {
+    id: 'w657940510', name: 'Been-To Complex', floors: 3, groundH: 3.6, floorH: 3.2,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.0, mullion: '#4f5357', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: punched('#e3a9b5', 3.0, [1.4, 1.4], { tint: '#3f7a5a', refl: 0.4 }, '#4f9a5e') },
+    ],
+    balconies: [{ sides: { facing: 150 }, floors: [1, 2], every: 2, w: 1, depth: 1.2, slab: '#e3a9b5', rail: 'solid', railColour: '#58a86a' }],
+    roof: { parapet: 0.9, coping: '#b8423a' },
+  },
+  // Across from it: a bare frame of three storeys with a hip roof already on it, and a beige galleried block. ref: as
+  // above (h149, h166).
+  frame('ob@-5679.3,-2562.9', 3),
+  {
+    id: 'ob@-5675.0,-2589.5', floors: 3, groundH: 3.6, floorH: 3.2,
+    skin: [{ skin: punched('#d9c497', 3.0, [1.2, 1.3], OFFICE, '#ecebe6') }],
+    balconies: [{ sides: { facing: 346 }, floors: [1, 2], every: 1, w: 1, depth: 1.4, slab: '#d4bf92', rail: 'bars', railColour: '#5b5f63' }],
+    roof: { parapet: 1.0, coping: '#cdb98c' },
+  },
+  // Awoshie: four storeys clad in brick-brown tiles, white-framed windows, balconies with grey rails, a louvred top
+  // storey and a brick corner tower. ref: Street View N1 Aug 2024 (5.58383,-0.27445 h317).
+  {
+    id: 'ob@-6062.8,-2861.9', floors: 5, groundH: 3.6, floorH: 3.0,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.0, mullion: '#4f5357', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { floors: [4, 4], skin: { kind: 'solid', wall: '#6e4a37', finish: 'louvre' } },
+      { skin: punched('#a0674a', 3.0, [1.2, 1.3], DARK, '#f2f2ee', { finish: 'brick' }) },
+    ],
+    balconies: [{ sides: { facing: 137 }, floors: [1, 3], every: 2, w: 1, depth: 1.2, slab: '#9b9187', rail: 'bars', railColour: '#6b7075' }],
+    parts: [{ anchor: { side: { facing: 137 }, at: 0.93, w: 4, d: 4, out: 0.3 }, floors: [0, 4],
+      skin: [{ skin: punched('#8f5a40', 2.0, [0.9, 1.2], DARK, '#f2f2ee', { finish: 'brick' }) }], roof: { parapet: 0.8, coping: '#7d4f3a' } }],
+    roof: { parapet: 0.8, coping: '#6e4a37' },
+  },
+  // Victory Bible Church International, Awoshie: the hall in sandstone tiles under a band of dark slate panels (wavy in
+  // the original), a taller block beside it with a dark top storey and a projecting roof, a grey bay with white-framed
+  // windows (the sign and cross left out). ref: Street View N1 Aug 2024 (5.58493,-0.27363 h310).
+  {
+    id: 'w615840843', name: 'Victory Bible Church International', floors: 2, groundH: 5.0, floorH: 4.5,
+    skin: [{ skin: punched('#d2b49a', 4.0, [2.4, 1.2], DARK, '#e9e9e4', { finish: 'stone' }) }],
+    roof: { parapet: 0, crown: { h: 4.0, skin: { kind: 'solid', wall: '#4c545e', finish: 'acp' } } },
+  },
+  {
+    id: 'w615840837', floors: 4, groundH: 4.5, floorH: 3.6,
+    skin: [
+      { floors: [3, 3], skin: { kind: 'ribbon', band: '#4a5260', finish: 'acp', glassH: 1.6, sill: 1.0, module: 1.8, mullion: '#2f353b', glass: DARK } },
+      { skin: punched('#d2b49a', 3.2, [1.5, 1.4], DARK, '#e9e9e4', { finish: 'stone' }) },
+    ],
+    roof: { parapet: 0.3, canopy: { overhang: 1.2, t: 0.3, colour: '#5a626b' } },
+  },
+  {
+    id: 'w615840838', floors: 2, groundH: 3.6, floorH: 3.4,
+    skin: [{ skin: punched('#55606e', 3.0, [1.2, 1.4], DARK, '#f4f4f0', { finish: 'acp', surround: { w: 0.2, d: 0.08, colour: '#f4f4f0' } }) }],
+    roof: { parapet: 1.0, coping: '#55606e' },
+  },
+  // Mallam: an L of four storeys, cream with orange pilasters and coping, dark stone-clad stair towers, recessed
+  // balconies, a band of windows over roller-shuttered shops (the tenants' signs left out). ref: Street View George
+  // Bush Hwy Aug 2024 (5.57316,-0.28367 h307).
+  ...['ob@-7076.5,-4059.2', 'ob@-7067.2,-4035.8'].map((id): HeroSpec => ({
+    id, floors: 4, groundH: 4.0, floorH: 3.5,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'solid', wall: '#9a9ea3', finish: 'ribbed' } },
+      { floors: [1, 1], skin: { kind: 'ribbon', band: '#efe6d6', glassH: 1.8, sill: 0.9, module: 1.5, mullion: '#d9dcde', glass: { tint: '#5d7f95', refl: 0.45 } } },
+      { skin: punched('#efe6d6', 3.2, [1.4, 1.4], OFFICE, '#f4f4f0') },
+    ],
+    balconies: [{ sides: { facing: 127 }, floors: [2, 3], every: 3, w: 1, depth: 0.2, slab: '#efe6d6', rail: 'solid', railColour: '#efe6d6' }],
+    parts: [{ anchor: { side: { facing: 127 }, at: 0.3, w: 3.5, d: 3.5, out: 0.3 }, floors: [0, 3],
+      skin: [{ skin: { kind: 'solid', wall: '#5d5a57', finish: 'stone', panel: [0.6, 0.3], joint: '#4a4744' } }], roof: { parapet: 1.0, coping: '#d9682f' } }],
+    blades: [0.12, 0.55, 0.8].map((at) => ({ side: { facing: 127 }, at, floors: [1, 3] as [number, number], w: 0.5, d: 0.25, colour: '#d9682f' })),
+    roof: { parapet: 1.0, coping: '#d9682f' },
+  })),
+  // Mallam bus stop: three storeys of sand-coloured tiles with blue-framed windows under a low blue-green sheet roof.
+  // ref: Street View Sept 2024 (5.56868,-0.28720 h311).
+  pitched('w666131927', 3, '#d6c29c', '#4f7f86', { pitch: 0.2 }),
+  // South of Mallam Junction: a salmon block of galleries under a tile hip roof, and a cream-yellow one under a green
+  // sheet roof. ref: Street View Sept 2024 (5.56688,-0.28829 h106).
+  pitched('w594130414', 3, '#e1a98a', '#b5532f', { roofMat: 'tile', pitch: 0.4 }),
+  pitched('w594130412', 3, '#ecd99a', '#4f8a5a'),
+  pitched('w594130416', 3, '#ecd99a', '#4f8a5a'),
 ];
 
 const area: HeroArea = { id: 'n1', name: 'N1, George Walker Bush Highway', bounds: [-7700, -4900, 4600, 1500], specs };

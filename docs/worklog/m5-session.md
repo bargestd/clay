@@ -398,3 +398,9 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Kwashieman the highway's Street View is May 2016, so it waits. Notes `docs/hero/n1/notes.md`, sheet
   `docs/screens/hero-n1-sheet.jpg`. Next: street 5, other places (Legon's Great Hall, the halls and the main gate
   first).
+- 8 Oct night: the N1 finished, Kwashieman to Mallam (Kobina: "finish n1"). The eastbound carriageway has Aug/Sept 2024
+  Street View all the way (only the westbound one is 2016): 30 more footprints, among them Famous Hotel, Hotel De
+  Kofcee, Kata Hostel, Been-To Complex, Victory Bible Church International and the Mallam L block; two- and
+  three-storey pitched-roof blocks through the procedural kernel (`pitched()` in n1.ts). Shots `docs/screens/n1-v2/`,
+  sheet `docs/screens/hero-n1-west-sheet.jpg`. The lighting upgrade is now on by default on High (b374f3c): shots from
+  here on are lit; `light=0` for like-for-like with older ones. Next: street 5.

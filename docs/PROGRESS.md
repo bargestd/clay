@@ -97,10 +97,12 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       Ridge, Kanda to 37 (Christ the King Parish hand-built), the N4 to Legon and the University of Ghana core (216
       buildings in the Legon style); the Kanda interchange's three tiers fixed in the road solver. Every named building
       is searchable in Fly-to ("Building"). Notes `docs/hero/independence-ave/notes.md`, `docs/hero/n4-legon/notes.md`
-- [ ] Street 4, the N1 (George Walker Bush Highway, Tetteh Quarshie to Mallam): 20 specs and the green faceted building
-      at Achimota hand-built; the SEED tower, Tullow, Deloitte, Nestle, 20 N1, Assemblies of God Liberty Centre,
-      Akro-Gate Towers, Kwashieman; the bare frames as frames. West of Kwashieman Street View is mostly 2016, so left for
-      newer imagery. Notes `docs/hero/n1/notes.md`, sheet `docs/screens/hero-n1-sheet.jpg`
+- [x] Street 4, the N1 (George Walker Bush Highway, Tetteh Quarshie to Mallam): 50 footprints authored and the green
+      faceted building at Achimota hand-built; the SEED tower, Tullow, Deloitte, Nestle, 20 N1, Assemblies of God
+      Liberty Centre, Akro-Gate Towers, Famous Hotel, Kata Hostel, Been-To Complex, Victory Bible Church, the Mallam L
+      block; the bare frames as frames. West of Kwashieman from the eastbound carriageway's 2024 Street View (the
+      westbound one is 2016). Notes `docs/hero/n1/notes.md`, sheets `docs/screens/hero-n1-sheet.jpg`,
+      `docs/screens/hero-n1-west-sheet.jpg`
 - [ ] Street 5, other places
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
