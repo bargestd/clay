@@ -362,13 +362,53 @@ def _cum(coords) -> np.ndarray:
     return np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
 
 
-def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, stats: Counter) -> dict:
-    """Height above ground per OSM node (plus virtual nodes inserted on densified ways). Sets w["dcoords"], w["dids"]."""
+def roundabout_rings(ways: list) -> list[list[int]]:
+    """Roundabouts as rings: the junction=roundabout ways joined by shared nodes (way indices per ring)."""
+    rb = [k for k, w in enumerate(ways) if w["roundabout"]]
+    by_node: dict[int, list] = defaultdict(list)
+    for k in rb:
+        for n in ways[k]["ids"]:
+            by_node[int(n)].append(k)
+    seen, rings = set(), []
+    for k in rb:
+        if k in seen:
+            continue
+        stack, ring = [k], []
+        seen.add(k)
+        while stack:
+            a = stack.pop()
+            ring.append(a)
+            for n in ways[a]["ids"]:
+                for b in by_node[int(n)]:
+                    if b not in seen:
+                        seen.add(b)
+                        stack.append(b)
+        rings.append(ring)
+    return rings
+
+
+def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, stats: Counter, ground=None) -> dict:
+    """Height above ground per OSM node (plus virtual nodes inserted on densified ways). Sets w["dcoords"], w["dids"].
+    `ground(x, y)` (terrain height) lets elevated roundabouts come out as one flat deck."""
     next_id = [-1]
 
     def virt() -> int:
         next_id[0] -= 1
         return next_id[0]
+
+    # A roundabout on an interchange is one deck, but OSM often tags only the arcs that span the road below as bridge
+    # (Ako Adjei / Kanda): the rest of the ring would be pinned to the ground under the flyover above it. If any arc of
+    # a ring is a bridge, the whole ring is, at the highest layer among its arcs.
+    lifted_rings = []
+    for ring in roundabout_rings(ways):
+        if any(ways[k]["bridge"] for k in ring) and not all(ways[k]["bridge"] for k in ring):
+            top = max(ways[k]["layer"] for k in ring if ways[k]["bridge"])
+            for k in ring:
+                ways[k]["bridge"] = True
+                ways[k]["layer"] = max(ways[k]["layer"], top)
+            stats["roundabouts_lifted"] += 1
+        if all(ways[k]["bridge"] for k in ring):
+            lifted_rings.append(ring)
 
     bridge_lines = [w["line"] for w in ways if w["bridge"]]
     near = set()
@@ -400,7 +440,9 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
                 if o["cls"] in PATHS:
                     c = 3.4
                 else:
-                    c = 6.0 * max(1, w["layer"] - (max(0, o["layer"]) if o["bridge"] else 0)) - 0.5
+                    # height above the ground: one storey of clearance per level, so a deck over a lower deck clears
+                    # that deck (a layer-2 flyover over a layer-1 roundabout needs ~11.5 m, not 5.5)
+                    c = 6.0 * max(1, w["layer"], (o["layer"] + 1) if o["bridge"] else 1) - 0.5
                 cross_at[k].append((line.project(p), c))
                 if not o["bridge"]:
                     pin_spans[j].append(o["line"].project(p))
@@ -463,6 +505,16 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
             if any(a - 8 <= s_ <= b + 8 for a, b in wet):
                 need = max(need, 2.5)
             src[n] = max(src.get(n, 0.0), need)
+    # an elevated roundabout is one flat deck: every node of the ring at the highest absolute height any of them needs
+    ring_nodes = []
+    if ground is not None:
+        for ring in lifted_rings:
+            ns = [(n, c) for k in ring for n, c in zip(ways[k]["dids"], ways[k]["dcoords"])]
+            gs = {n: ground(*c) for n, c in ns}
+            top = max(gs[n] + src.get(n, 1.0) for n, _ in ns)
+            for n, _ in ns:
+                src[n] = top - gs[n]
+            ring_nodes.append(gs)
     # pins: roads passing under a bridge stay down for 100 m either side; underpasses stay down entirely
     for j, spans in pin_spans.items():
         for n, s_ in zip(ways[j]["dids"], ways[j]["ds"]):
@@ -516,6 +568,10 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
         e = v if n in src else min(v, up.get(n, 1e9))
         if e > 0.02:
             elev[n] = e
+    for gs in ring_nodes:                  # keep the ring flat after the solve (a neighbour may have raised a node)
+        top = max(gs[n] + elev.get(n, 0.0) for n in gs)
+        for n in gs:
+            elev[n] = top - gs[n]
     stats["elevated_nodes"] = sum(1 for e in elev.values() if e > ELEV_T)
     stats["pinned_nodes"] = len(pins)
     return elev
@@ -830,9 +886,10 @@ def run() -> None:
     rail_lines = [LineString(xy) for kind, wid, t, xy, ids in osm["lines"]
                   if kind == "railway" and t.get("railway") in ("rail", "light_rail", "narrow_gauge") and t.get("tunnel") in (None, "no")]
     rl_tree = shapely.STRtree(rail_lines) if rail_lines else None
-    elev = solve_elevations(ways, water_u, ww_tree, rail_lines, rl_tree, stats)
+    elev = solve_elevations(ways, water_u, ww_tree, rail_lines, rl_tree, stats, ground=ground_h)
     print(f"  elevated roads: {stats['bridge_ways']} bridge ways, {stats['elevated_nodes']} nodes above ground, "
-          f"{stats['pinned_nodes']} pinned under bridges ({time.time() - t0:.0f} s)", file=sys.stderr)
+          f"{stats['pinned_nodes']} pinned under bridges, {stats['roundabouts_lifted']} roundabouts lifted whole "
+          f"({time.time() - t0:.0f} s)", file=sys.stderr)
 
     ground, bridges = [], []
     for k, w in enumerate(ways):

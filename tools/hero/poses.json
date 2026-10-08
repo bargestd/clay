@@ -912,6 +912,78 @@
   "back": 58
  },
  {
+  "id": "ia-kanda-air",
+  "name": "Ako Adjei Interchange (Kanda overpass) from 70 m, south-west",
+  "lat": 5.57211,
+  "lon": -0.190318,
+  "x": 3288.7,
+  "y": -4190.0,
+  "heading": 40,
+  "agl": 70,
+  "pitch": -32,
+  "back": 120
+ },
+ {
+  "id": "ia-kanda-low",
+  "name": "Ako Adjei Interchange from 12 m, west, along Ring Road",
+  "lat": 5.57211,
+  "lon": -0.190318,
+  "x": 3288.7,
+  "y": -4190.0,
+  "heading": 100,
+  "agl": 12,
+  "pitch": -6,
+  "back": 110
+ },
+ {
+  "id": "ia-kanda-st",
+  "name": "Ako Adjei Interchange from Independence Ave, south-west, eye level",
+  "lat": 5.57211,
+  "lon": -0.190318,
+  "x": 3288.7,
+  "y": -4190.0,
+  "heading": 30,
+  "agl": 1.7,
+  "pitch": 6,
+  "back": 160
+ },
+ {
+  "id": "ia-kanda-close",
+  "name": "Ako Adjei Interchange from 30 m, east-south-east",
+  "lat": 5.57211,
+  "lon": -0.190318,
+  "x": 3288.7,
+  "y": -4190.0,
+  "heading": 300,
+  "agl": 30,
+  "pitch": -24,
+  "back": 85
+ },
+ {
+  "id": "ia-kanda-ring",
+  "name": "Ako Adjei Interchange from Ring Road East, 5 m up",
+  "lat": 5.57211,
+  "lon": -0.190318,
+  "x": 3288.7,
+  "y": -4190.0,
+  "heading": 300,
+  "agl": 5,
+  "pitch": 4,
+  "back": 110
+ },
+ {
+  "id": "ia-kanda-ramp",
+  "name": "Ako Adjei Interchange: the north slip road onto the ring, 15 m up from the north-east",
+  "lat": 5.57211,
+  "lon": -0.190318,
+  "x": 3288.7,
+  "y": -4190.0,
+  "heading": 215,
+  "agl": 15,
+  "pitch": -14,
+  "back": 70
+ },
+ {
   "id": "ia-ecobank",
   "name": "Ecobank head office from the south-east (as Commons 'Ecobank Ghana Limited - Head Office.jpg')",
   "lat": 5.5578,
