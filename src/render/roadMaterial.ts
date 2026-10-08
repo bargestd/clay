@@ -199,6 +199,9 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         {
           int li = int(vLayer + 0.5);
+          bool panel = li == 9;                        // precast retaining-wall panels: the clean concrete scan plus joints
+          if (panel) li = 8;
+          float lay = float(li);
           float tile = uTile[li];
           vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);     // flat geometric normal, world space
           vec2 uv; vec3 T, B;
@@ -207,15 +210,15 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
           else if (abs(nW.x) > abs(nW.z)) { uv = vec2(vRel.z / tile + uOff[li].y, vRel.y / tile); T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
           else { uv = vec2(vRel.x / tile + uOff[li].x, vRel.y / tile); T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 1.0, 0.0); }
           vec2 wxz = vRel.xz + uOrigin.xz;                                  // only for low-frequency noise
-          vec3 alb = texture(uAlbedo, vec3(uv, vLayer)).rgb;
+          vec3 alb = texture(uAlbedo, vec3(uv, lay)).rgb;
           if (top) {
             vec2 uv2 = mat2(${ROT.c}, ${ROT.s}, ${-ROT.s}, ${ROT.c}) * ((uv - uOff[li].xz) * ${ROT.scale}) + uOff2[li];
-            vec3 alb2 = texture(uAlbedo, vec3(uv2, vLayer)).rgb;
+            vec3 alb2 = texture(uAlbedo, vec3(uv2, lay)).rgb;
             float bl = smoothstep(0.3, 0.7, rnoise(wxz * 0.045 + 17.0));
             alb = mix(alb, alb2, bl);
           }
-          vec3 orm = texture(uOrm, vec3(uv, vLayer)).rgb;
-          vec3 tn = texture(uNormal, vec3(uv, vLayer)).xyz * 2.0 - 1.0;
+          vec3 orm = texture(uOrm, vec3(uv, lay)).rgb;
+          vec3 tn = texture(uNormal, vec3(uv, lay)).xyz * 2.0 - 1.0;
           float macro = rnoise(wxz * 0.021) * 0.6 + rnoise(wxz * 0.13) * 0.4;
           vec3 toCam = cameraPosition - (vRel + uOrigin);
           float dist = length(toCam);
@@ -226,10 +229,10 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
           float nearF = top ? (1.0 - smoothstep(5.0, 22.0, dist)) * uTex : 0.0;
           if (nearF > 0.0) {
             vec2 duv = uv * 4.03 + 0.37;
-            vec3 dA = texture(uAlbedo, vec3(duv, vLayer)).rgb, dM = textureLod(uAlbedo, vec3(0.5, 0.5, vLayer), 12.0).rgb;
+            vec3 dA = texture(uAlbedo, vec3(duv, lay)).rgb, dM = textureLod(uAlbedo, vec3(0.5, 0.5, lay), 12.0).rgb;
             float r = dot(dA, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(dM, vec3(0.2126, 0.7152, 0.0722)));
             alb *= mix(1.0, clamp(r, 0.5, 1.6), nearF * 0.55);
-            vec3 dN = texture(uNormal, vec3(duv, vLayer)).xyz * 2.0 - 1.0;
+            vec3 dN = texture(uNormal, vec3(duv, lay)).xyz * 2.0 - 1.0;
             tn = normalize(vec3(tn.xy + dN.xy * nearF * 0.7, tn.z));
           }
           // cracking on worn and dusty asphalt, in patches; faded out before it can alias
@@ -276,6 +279,19 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
           // laterite: keep the scan's detail but pull its colour to the dry-season street tone (sRGB ~180,128,92)
           if (li == 6) { float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(alb, ll * vec3(1.62, 0.92, 0.6), 0.6); }
           vec3 base = mix(uFlat[li], alb * uTint[li], uTex);
+          if (panel && !top) {
+            // 1.5 m panels in staggered rows, 2 cm joints, a tone per panel, rain streaks under the joints
+            vec2 wp = vec2(abs(nW.x) > abs(nW.z) ? vRel.z + mod(uOrigin.z, 3.0) : vRel.x + mod(uOrigin.x, 3.0), vRel.y + uOrigin.y);
+            float row = floor(wp.y / 1.5);
+            vec2 pc = vec2((wp.x + 0.75 * mod(row, 2.0)) / 1.5, wp.y / 1.5);
+            vec2 f = fract(pc), fw2 = fwidth(pc);
+            float jx = 1.0 - smoothstep(0.012, 0.012 + fw2.x * 1.5, min(f.x, 1.0 - f.x));
+            float jy = 1.0 - smoothstep(0.012, 0.012 + fw2.y * 1.5, min(f.y, 1.0 - f.y));
+            float joint = max(jx, jy) * (1.0 - smoothstep(0.08, 0.2, max(fw2.x, fw2.y)));
+            float tonePanel = rhash(floor(pc) + vec2(row * 3.1, 7.7));
+            float streak = smoothstep(0.55, 1.0, rnoise(vec2(wp.x * 3.0, wp.y * 0.25))) * (1.0 - f.y) * 0.25;
+            base *= (0.9 + 0.16 * tonePanel) * (1.0 - 0.5 * joint) * (1.0 - streak);
+          }
           if (li == 5) {
             // block paving: the vertex colour is the pattern, not a tint (src/gen/roads.ts paverParams)
             vec3 prm = vColor.rgb;

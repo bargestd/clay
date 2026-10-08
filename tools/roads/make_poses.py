@@ -24,6 +24,13 @@ P = [
  ("ic-flowerpot", "Flowerpot Interchange from 180 m", 5.62912, -0.15405, 20, 180, -32, 400),
  ("ic-apenkwa", "Achimota Forest Road interchange from 120 m", 5.62018, -0.22980, 20, 120, -30, 300),
  ("ic-mallam", "Mallam Interchange from 200 m", 5.57133, -0.28350, 60, 200, -30, 450),
+ ("ic-kanda-n", "Ako Adjei Interchange from 60 m, north-east", 5.57212, -0.19030, 225, 60, -22, 200),
+ ("ic-kanda-w", "Ako Adjei Interchange from 40 m, west", 5.57212, -0.19030, 90, 40, -14, 180),
+ ("ic-obetsebi-n", "Obetsebi Lamptey Interchange from 70 m, north", 5.56075, -0.22929, 200, 70, -22, 230),
+ ("ic-tq-n", "Tetteh Quarshie Interchange from 60 m, north-east", 5.6229, -0.1766, 225, 60, -18, 260),
+ ("ic-circle-c", "Kwame Nkrumah Interchange from 90 m, east", 5.56959, -0.21535, 270, 90, -26, 240),
+ ("ic-circle-s", "Kwame Nkrumah Interchange from 35 m, south", 5.56959, -0.21535, 0, 35, -10, 170),
+ ("ic-pokuase-n", "Pokuase Interchange from 80 m, north", 5.68363, -0.27695, 200, 80, -22, 260),
  # footbridges
  ("fb-shiashie", "Shiashie Footbridge from 15 m, along J.J. Rawlings Avenue", 5.62764, -0.17650, 180, 15, -6, 70),
  ("fb-shiashie-st", "Shiashie Footbridge from the road", 5.62764, -0.17650, 180, 1.7, 6, 60),
