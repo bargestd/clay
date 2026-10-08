@@ -47,6 +47,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -650.7
 },
 {
+"n": "Akro-Gate Towers",
+"x": -2346.1,
+"y": -96.3
+},
+{
+"n": "Assemblies of God",
+"x": -2222.5,
+"y": -49.3
+},
+{
 "n": "Atlantic Tower",
 "x": 4718.1,
 "y": -682.8

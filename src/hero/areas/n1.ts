@@ -100,6 +100,49 @@ const specs: HeroSpec[] = [
   // (5.61489,-0.21452 h160).
   frame('ob@614.6,482.4', 10),
   frame('ob@637.0,470.5', 6),
+  // ---------------------------------------------------------------------------------------------- Achimota west to Mallam
+  // Assemblies of God, Liberty Centre, Akweteyman. ref: Street View George W. Bush Hwy Aug 2024 (5.60892,-0.23997 h355):
+  // a grey-beige stone front with a tall arched window of blue glass, a square tower to its west with a white cross, a
+  // white hall behind. (Open Buildings' 28.8 m is the tower's top.)
+  {
+    id: 'w633108239', name: 'Assemblies of God, Liberty Centre', floors: 3, groundH: 5.0, floorH: 4.2,
+    skin: [{ skin: { kind: 'solid', wall: '#b4aa98', finish: 'stone', panel: [1.2, 0.6], joint: '#9d9483' } }],
+    parts: [
+      // the arched window: blue glass in the middle of the front, a stone surround
+      { anchor: { side: { facing: 170 }, at: 0.5, w: 9, d: 0.5, out: 0.2 }, floors: [0, 2],
+        skin: [{ skin: { kind: 'curtain', module: 1.0, mullion: '#d8dcdf', glass: { tint: '#2f6fb4', refl: 0.5, lit: 'always' } } }], roof: { parapet: 0 } },
+      // the tower with the cross
+      { anchor: { side: { facing: 170 }, at: 0.1, w: 6, d: 6, out: 0.4 }, floors: [0, 4], floorH: 4.2,
+        skin: [{ skin: { kind: 'solid', wall: '#7f7a70', finish: 'stone', panel: [1.2, 0.6], joint: '#6c675e' } }], roof: { parapet: 0.6, coping: '#efeee9' } },
+    ],
+    blades: [{ side: { facing: 170 }, at: 0.1, floors: [3, 4], w: 0.6, d: 0.6, colour: '#f4f4f1' }],
+    roof: { parapet: 1.0, coping: '#efeee9' },
+  },
+  // Akro-Gate Towers, Achimota. ref: Street View George W. Bush Hwy Aug 2024 (5.60875,-0.24112 h0): four storeys of tan
+  // render, the upper floors banded with vertical louvre fins, glass shopfronts under a red canopy (the bank's sign
+  // left out); its beige neighbour of four storeys with punched windows.
+  // Akro-Gate Towers (OSM's name; Street View shows the louvred building as the western of the pair), Achimota. ref:
+  // Street View George W. Bush Hwy Aug 2024 (5.60875,-0.24112 h0): to the west, four storeys of tan render banded with
+  // vertical louvre fins over glass shopfronts under a red canopy (the bank's sign left out); to the east, four beige
+  // storeys with punched windows over the same canopy.
+  {
+    id: 'w633139380', floors: 4, groundH: 4.2, floorH: 3.4,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#4d5258', glass: { tint: '#3d5566', refl: 0.35, lit: 'always' } } },
+      { skin: { kind: 'curtain', module: 0.9, mullion: '#c9b48e', mullionW: 0.14, glass: { tint: '#2f3a40', refl: 0.35 }, fins: { every: 1, depth: 0.5, w: 0.14, colour: '#cdb894' }, spandrel: { h: 1.4, colour: '#c8b089' } } },
+    ],
+    ground: { canopies: [{ sides: { facing: 175 }, depth: 2.2, h: 4.0, t: 0.6, colour: '#c8302c' }] },
+    roof: { parapet: 1.2, coping: '#b9a27c' },
+  },
+  {
+    id: 'w633139379', name: 'Akro-Gate Towers', floors: 4, groundH: 4.2, floorH: 3.3,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#4d5258', glass: { tint: '#3d5566', refl: 0.35, lit: 'always' } } },
+      { skin: punched('#d9c6a3', 3.0, [1.5, 1.4], OFFICE, '#5a4f45') },
+    ],
+    ground: { canopies: [{ sides: { facing: 175 }, depth: 2.0, h: 4.0, t: 0.5, colour: '#c8302c' }] },
+    roof: { parapet: 1.0, coping: '#c7b48f' },
+  },
 ];
 
 const area: HeroArea = { id: 'n1', name: 'N1, George Walker Bush Highway', bounds: [-7700, -4900, 4600, 1500], specs };

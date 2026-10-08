@@ -936,6 +936,42 @@
   "back": 0
  },
  {
+  "id": "n1-aog",
+  "name": "N1 Akweteyman: Assemblies of God, Liberty Centre (as Street View 5.60892,-0.23997 h355)",
+  "lat": 5.608923,
+  "lon": -0.239972,
+  "x": -2212.7,
+  "y": -119.1,
+  "heading": 355,
+  "agl": 2.5,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "n1-akro",
+  "name": "N1 Achimota: Akro-Gate Towers (as Street View 5.60875,-0.24112 h0)",
+  "lat": 5.608752,
+  "lon": -0.241117,
+  "x": -2339.6,
+  "y": -138.0,
+  "heading": 0,
+  "agl": 2.5,
+  "pitch": 14,
+  "back": 0
+ },
+ {
+  "id": "n1-west-air",
+  "name": "N1 from Achimota west to Kwashieman from 200 m, south",
+  "lat": 5.602,
+  "lon": -0.245,
+  "x": -2769.8,
+  "y": -884.6,
+  "heading": 300,
+  "agl": 200,
+  "pitch": -22,
+  "back": 300
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,
