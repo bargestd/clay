@@ -876,6 +876,42 @@
   "back": 85
  },
  {
+  "id": "ia-ridge-air",
+  "name": "Ridge (CalBank, MTN, GNAT Heights, Zenith) from 110 m, north-east",
+  "lat": 5.5642,
+  "lon": -0.1948,
+  "x": 2792.1,
+  "y": -5064.7,
+  "heading": 225,
+  "agl": 110,
+  "pitch": -24,
+  "back": 230
+ },
+ {
+  "id": "ia-gnat",
+  "name": "GNAT Heights from Independence Ave (as Street View 5.56555,-0.19373 h119)",
+  "lat": 5.56538,
+  "lon": -0.19342,
+  "x": 2945.0,
+  "y": -4934.2,
+  "heading": 119,
+  "agl": 2.5,
+  "pitch": 24,
+  "back": 40
+ },
+ {
+  "id": "ia-zenith",
+  "name": "Zenith Bank from Independence Ave (as Street View 5.56538,-0.19391 h298)",
+  "lat": 5.56562,
+  "lon": -0.19439,
+  "x": 2837.5,
+  "y": -4907.7,
+  "heading": 298,
+  "agl": 2.5,
+  "pitch": 16,
+  "back": 58
+ },
+ {
   "id": "ia-ecobank",
   "name": "Ecobank head office from the south-east (as Commons 'Ecobank Ghana Limited - Head Office.jpg')",
   "lat": 5.5578,

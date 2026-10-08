@@ -77,6 +77,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5051.0
 },
 {
+"n": "CalBank head office car park",
+"x": 2662.3,
+"y": -5085.6
+},
+{
 "n": "Consolidated Bank Ghana HQ",
 "x": 4727.3,
 "y": -1125.0
@@ -117,6 +122,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -456.1
 },
 {
+"n": "GNAT Heights",
+"x": 2945.6,
+"y": -4934.7
+},
+{
 "n": "Horizons offices",
 "x": 4684.9,
 "y": -1021.2
@@ -130,6 +140,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "KASS Towers",
 "x": 4684.6,
 "y": 113.9
+},
+{
+"n": "MTN House",
+"x": 2675.7,
+"y": -5168.2
 },
 {
 "n": "Marina Mall",
@@ -245,5 +260,10 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Villagio Vista",
 "x": 4726.9,
 "y": 1142.3
+},
+{
+"n": "Zenith Bank Ghana head office",
+"x": 2838.1,
+"y": -4908.2
 }
 ];

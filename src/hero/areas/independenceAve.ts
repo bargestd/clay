@@ -93,6 +93,84 @@ const specs: HeroSpec[] = [
     skin: [{ skin: punched('#ece6d6', 3.4, [1.8, 1.6], OFFICE, '#4b4f53', { lights: 2 }) }],
     roof: { parapet: 1.0, coping: '#d9d1bd' },
   },
+
+  // ---------------------------------------------------------------------------------------------- Ridge
+  // MTN House (MTN Ghana head office). ref: Commons "Ghana College of Physicians and Surgeons over-looking the skyline of
+  // Accra - panoramio.jpg" (Simon Ontoyin, CC BY-SA 3.0; the tower in the middle); Street View at the entrance (Jan 2017)
+  // and from Independence Ave (Aug 2024). Teal glass bays between grey stone piers, a deep flat roof canopy with
+  // antennas, a glass entrance canopy on granite columns. Medium confidence on the floor count.
+  {
+    id: 'w881384322', name: 'MTN House', floors: 10, groundH: 5.0, floorH: 3.4,
+    skin: [{ skin: { kind: 'frame', frame: '#8f8c86', finish: 'stone', module: 4.8, colW: 1.1, colD: 0.35, slabH: 0.5, slabD: 0.1, recess: 0.4,
+      infill: { kind: 'curtain', module: 1.2, mullion: '#3d5a58', glass: { tint: '#3f8a86', refl: 0.5 } } } }],
+    ground: { canopies: [{ sides: { facing: 62 }, depth: 9, h: 6.5, t: 0.4, colour: '#9aa3a8', posts: true }] },
+    roof: { canopy: { overhang: 2.2, t: 0.6, colour: '#d9d8d4', h: 3.2 }, antennas: { n: 6, h: 4.5 }, parapet: 0.8 },
+  },
+  // GNAT Heights (Ghana National Association of Teachers). ref: Street View Independence Ave Aug 2024 (5.56555,-0.19373
+  // h119). Green glass in bays between silver piers; the middle bay of the front framed in gold, rising past the roof;
+  // a grey cornice; antennas.
+  {
+    id: 'w652497570', name: 'GNAT Heights', floors: 10, groundH: 5.0, floorH: 3.6,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 2.0, mullion: '#9aa3a8', glass: { tint: '#3d5a4c', refl: 0.35, lit: 'always' } } },
+      { skin: { kind: 'curtain', module: 1.3, mullion: '#b9c0c4', glass: { tint: '#3f8f5e', refl: 0.5 }, fins: { every: 4, depth: 0.45, w: 0.7, colour: '#c9ced2' } } },
+    ],
+    parts: [
+      { anchor: { side: { facing: 299 }, at: 0.5, w: 11, d: 1.0, out: 1.2 }, floors: [1, 10], floorH: 3.6,
+        skin: [{ skin: { kind: 'frame', frame: '#b49b62', finish: 'acp', module: 11, colW: 1.4, colD: 0.3, slabH: 0.4, slabD: 0.05, recess: 0.3,
+          infill: { kind: 'curtain', module: 1.3, mullion: '#6b8a6a', glass: { tint: '#3f8f5e', refl: 0.5 } } } }],
+        roof: { parapet: 3.4, coping: '#b49b62' } },
+    ],
+    roof: { parapet: 1.4, coping: '#8f969b', antennas: { n: 5, h: 4.0 }, plant: [{ w: 10, d: 7, h: 3.0 }] },
+  },
+  // Zenith Bank Ghana head office. ref: Street View Independence Ave Sept 2024 (5.56538,-0.19391 h298). A blue glass
+  // tower with a white band at the top (its sign band), a lower wing clad in silver panels.
+  {
+    id: 'w879118545', name: 'Zenith Bank Ghana head office', floors: 8, groundH: 5.0, floorH: 3.7,
+    skin: [
+      { floors: [7, 7], skin: { kind: 'ribbon', band: '#dfe3e6', finish: 'acp', glassH: 1.6, sill: 1.4, module: 1.5, mullion: '#8aa0b4', glass: BLUE_REFL, bandD: 0.15 } },
+      { skin: { kind: 'curtain', module: 1.5, mullion: '#8aa0b4', mullionW: 0.05, glass: { tint: '#2f6aa8', refl: 0.58 } } },
+    ],
+    roof: { parapet: 1.3, coping: '#dfe3e6', plant: [{ w: 9, d: 6, h: 3.0 }] },
+  },
+  // The beige apartment slab behind Zenith Bank. ref: as Zenith (distant): seven storeys, columns of windows with brown
+  // frames, a deep dark roof overhang. Name unknown.
+  {
+    id: 'w879118543', floors: 7, groundH: 3.6, floorH: 3.3,
+    skin: [{ skin: punched('#d9c8a6', 3.2, [1.5, 1.7], OFFICE, '#5a4535', { perModule: 2, lights: 2 }) }],
+    roof: { canopy: { overhang: 1.6, t: 0.5, colour: '#5d4a3d' }, parapet: 0.3 },
+  },
+  // The block with red frames on the east side of Independence Ave, south of MTN. ref: Street View Aug 2024
+  // (5.56244,-0.19543 h119), half hidden by trees and a precast wall: silver panels and glass, red vertical frames at
+  // its corners and front, a white entrance canopy. Low confidence above the third floor. Name unknown.
+  {
+    id: 'r8256758', floors: 7, groundH: 4.5, floorH: 3.4,
+    skin: [{ skin: { kind: 'frame', frame: '#c43a32', finish: 'acp', module: 9, colW: 1.2, colD: 0.6, slabH: 0.45, slabD: 0.1, recess: 0.4,
+      infill: { kind: 'ribbon', band: '#b9bec2', finish: 'acp', glassH: 2.1, sill: 0.8, module: 1.5, mullion: '#6d7378', glass: OFFICE, bandD: 0.08 } } }],
+    ground: { canopies: [{ sides: { facing: 299 }, at: 0.5, w: 16, depth: 6, h: 5.0, colour: '#eeeeec' }] },
+    roof: { parapet: 1.2, coping: '#c43a32', plant: [{ w: 10, d: 7, h: 3.0 }] },
+  },
+  // CalBank's multi-storey car park, behind the head office. ref: Commons "CalBank Head Office.jpg" (its edge), Street
+  // View at the entrance (Sept 2018): open decks behind white horizontal bands, a yellow stair core.
+  {
+    id: 'w902213084', name: 'CalBank head office car park', floors: 7, groundH: 3.4, floorH: 3.2,
+    skin: [
+      { sides: { facing: 118 }, floors: [0, 6], skin: { kind: 'frame', frame: '#efeeea', finish: 'concrete', module: 8, colW: 0.5, colD: 0.1, slabH: 1.0, slabD: 0.25, recess: 3.5,
+        infill: { kind: 'solid', wall: '#55585a', finish: 'concrete' } } },
+      { skin: { kind: 'frame', frame: '#efeeea', finish: 'concrete', module: 8, colW: 0.5, colD: 0.1, slabH: 1.0, slabD: 0.25, recess: 3.5,
+        infill: { kind: 'solid', wall: '#55585a', finish: 'concrete' } } },
+    ],
+    blades: [{ side: { facing: 118 }, at: 0.15, floors: [0, 6], w: 5, d: 0.8, colour: '#e3b021' }],
+    roof: { parapet: 1.1, coping: '#efeeea', deck: '#8d8f90' },
+  },
+  // The white block with blue glass between CalBank and MTN, on Independence Ave. ref: Street View Aug 2024
+  // (5.56334,-0.19502 h265): white bands and blue glass panels, its top storeys stepped back. Name unknown.
+  {
+    id: 'w601250025', floors: 7, groundH: 4.2, floorH: 3.5,
+    tiers: [{ floors: [0, 5] }, { floors: [6, 6], inset: 1.6 }],
+    skin: [{ skin: { kind: 'ribbon', band: '#f1f1ee', finish: 'acp', glassH: 1.9, sill: 0.9, module: 1.6, mullion: '#5a7aa0', glass: { tint: '#2f5f9a', refl: 0.55 }, bandD: 0.2 } }],
+    roof: { parapet: 1.1, coping: '#f1f1ee' },
+  },
 ];
 
 const area: HeroArea = { id: 'independence-ave', name: 'Independence Avenue', bounds: [1450, -6750, 4450, -2050], specs };
