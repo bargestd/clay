@@ -13,7 +13,7 @@ import { centroid, type V2 } from './outline';
 const PREFIX = ['w', 'r', 'ob', 'p'];
 const OB_MATCH = 3.0;   // metres between an ob@ spec point and the footprint centroid
 
-export interface HeroChunk { mesh: HeroMesh | null; skip: Set<number> }
+export interface HeroChunk { mesh: HeroMesh | null; skip: Set<number>; /** pack index -> spec for buildings the procedural kernel draws with authored settings */ overrides: Map<number, HeroSpec> }
 
 export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, specs: Map<string, HeroSpec>): HeroChunk {
   const t0 = performance.now();
@@ -21,6 +21,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
   const [ox, oy] = centre;
   const oqx = Math.round(ox / q), oqy = Math.round(oy / q);
   const skip = new Set<number>();
+  const overrides = new Map<number, HeroSpec>();
   // Open Buildings specs by position
   const obSpecs: { x: number; y: number; spec: HeroSpec }[] = [];
   for (const [id, spec] of specs) {
@@ -46,6 +47,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     }
     if (!spec) continue;
     if (spec.skip) { skip.add(b); continue; }
+    if (spec.procedural) { overrides.set(b, spec); continue; }
     const g = terrain.heightAt(cx, cy);
     let gmin = g;
     for (const [x, y] of ring) gmin = Math.min(gmin, terrain.heightAt(x, y));
@@ -58,14 +60,14 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       console.error(`hero ${spec.id}:`, e);
     }
   }
-  if (!n) return { mesh: null, skip };
+  if (!n) return { mesh: null, skip, overrides };
   const opaque = op.part(), detail = dt.part(), glass = gl.part(true);
   const bounds = new Float32Array([
     Math.min(op.minX, dt.minX, gl.minX), Math.min(op.minY, dt.minY, gl.minY), Math.min(op.minZ, dt.minZ, gl.minZ),
     Math.max(op.maxX, dt.maxX, gl.maxX), Math.max(op.maxY, dt.maxY, gl.maxY), Math.max(op.maxZ, dt.maxZ, gl.maxZ),
   ]);
   const tris = ((opaque?.indices.length ?? 0) + (detail?.indices.length ?? 0) + (glass?.indices.length ?? 0)) / 3;
-  return { mesh: { opaque, detail, glass, buildings: n, tris, bounds, genMs: performance.now() - t0 }, skip };
+  return { mesh: { opaque, detail, glass, buildings: n, tris, bounds, genMs: performance.now() - t0 }, skip, overrides };
 }
 
 export function heroTransfer(m: HeroMesh | null): ArrayBufferLike[] {
@@ -82,10 +84,10 @@ export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, numb
   const q = p.quant;
   const out = new Set<number>();
   const obs: [number, number][] = [];
-  for (const id of specs.keys()) if (id.startsWith('ob@')) obs.push(id.slice(3).split(',').map(Number) as [number, number]);
+  for (const [id, sp] of specs) if (id.startsWith('ob@') && !sp.procedural) obs.push(id.slice(3).split(',').map(Number) as [number, number]);
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
-    if (src !== 2) { if (specs.has(PREFIX[src] + p.key[b])) out.add(b); continue; }
+    if (src !== 2) { const sp = specs.get(PREFIX[src] + p.key[b]); if (sp && !sp.procedural) out.add(b); continue; }
     if (!obs.length) continue;
     const r0 = p.ringFirst[b], v0 = p.ringVert[r0], nv = p.ringLen[r0];
     const ring: V2[] = [];

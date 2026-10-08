@@ -136,6 +136,10 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
           hK = 0.96 + 0.06 * vn(hWq * vec2(0.5, 30.0));
         } else if (hFin < 7.5) {        // precast
           hK = 0.9 + 0.14 * hMot;
+        } else if (hFin > 9.5) {        // ribbed metal cladding: vertical ribs every 0.2 m, panel seams every 6 m
+          float rb = fract(hWq.x / 0.2);
+          hK = mix(0.86, 1.04, smoothstep(0.1, 0.3, rb) * (1.0 - smoothstep(0.6, 0.85, rb)));
+          hK = mix(0.96, hK, hNear) * (0.94 + 0.08 * hh12(vec2(floor(hWq.x / 1.0), 3.0)));
         } else if (hFin < 8.5) {        // louvres: horizontal blades every 0.12 m
           float bl = fract(hWq.y / 0.12);
           hK = mix(0.45, 1.05, smoothstep(0.0, 0.25, bl) * (1.0 - smoothstep(0.75, 1.0, bl)));

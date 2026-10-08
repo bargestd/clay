@@ -10,14 +10,14 @@ HEAD when this was written: `f7eb904` (M3 committed by the other session). All M
 
 ## Now
 
-8 Oct 2026, ~19:00 BST. Airport City now runs up to the Tetteh Quarshie Interchange (Kobina, 8 Oct). 72 buildings
-authored: core district 32 (`src/hero/areas/airportCity.ts`; Stanbic Heights rebuilt on Kobina's reminder) and the
-Liberation Road corridor 40 (`src/hero/areas/airportNorth.ts`, inventory/map/notes in `docs/hero/airport-north/`). Sheets:
-`docs/screens/hero-airport-north-v1-sheet.jpg` (latest), `hero-airport-city-v2-sheet.jpg`. Not committed since `0cdb02e`.
-A separate "Lighting task" session works in the same tree behind `?light=1` (src/render/lighting/*); it will send hunks for
-glass probe hooks in heroMaterial.ts. Its in-progress files can make `tsc` fail (not ours).
-Next: the remaining buildings of both lists (end of each notes file), a second look at every building against its
-reference, the far LOD shell for authored buildings, then Kobina's sign-off before the landmarks.
+8 Oct 2026, ~21:00 BST. Committed the authored-buildings work as `42f55c6` (Kobina asked; by path, other sessions' hunks
+left unstaged). Since then (uncommitted): The Signature apartments (terraced V slabs), Villagio Vista reworked on Kobina's
+review (green block in its mosaic, yellow tower's top box overhanging both ways, low annex), the second pass of the core
+district (Nester Square, cargo village, Shell, car-park shades, Opeibea blocks) and the Airport Residential quarter
+(apartment estate, tile-roofed villas, Pinnacle Place, Embassy of Spain, Goldfields, Palm Court, the Ministry of Foreign
+Affairs corrected to violet hip roofs). 175 buildings done in Airport City (149 authored, 26 through the procedural kernel
+with authored settings). Sheet: `docs/screens/hero-airport-city-v3-sheet.jpg`.
+Next: Kobina's review of Airport City; then the landmarks street (Terminal 3 is part of it).
 
 ## Waiting on you
 
@@ -355,3 +355,6 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   canopies, blades, tier shifts (leaning slabs), tower cranes, skip specs for duplicate footprints. Corridor inventory (718 buildings, 45 of 15 m+)
   with `inventory.py --road --clip --circle`; reference pass on Liberation Rd (Aug/Sept 2024); 40 buildings authored. Cost at the interchange:
   street 4.3 -> 4.8 ms, 300 m up 6.3 -> 6.5-6.8 ms (1080p, uncapped).
+- 19:00-21:00 Commit 42f55c6. The Signature (Commons photo + satellite; new `cut` tiers with planted terraces). Villagio rework (white ends, green
+  mosaic, overhang). New: `procedural` spec overrides (roof, pitch, material, colours, height through the wasm kernel), `open` skin (canopies),
+  `ribbed` metal finish, rooftop `solar` arrays, labelled zoom maps (`map.py --clip --out`). Second pass of the core: 70 more buildings.

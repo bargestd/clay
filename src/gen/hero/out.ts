@@ -30,7 +30,7 @@ export interface HeroMesh {
   genMs: number;
 }
 
-export const FIN = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9 } as const;
+export const FIN = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10 } as const;
 
 class Grow {
   f: Float32Array;

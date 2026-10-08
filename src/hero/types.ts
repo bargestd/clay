@@ -14,7 +14,7 @@ export type Side =
   | 'longest' | 'shortest';
 
 /** Surface finishes the opaque shader knows (detail texture, roughness and wear). */
-export type Finish = 'render' | 'concrete' | 'acp' | 'stone' | 'tile' | 'brick' | 'metal' | 'precast' | 'louvre';
+export type Finish = 'render' | 'concrete' | 'acp' | 'stone' | 'tile' | 'brick' | 'metal' | 'precast' | 'louvre' | 'ribbed';
 
 export interface Glass {
   tint: Hex;
@@ -157,7 +157,20 @@ export interface MosaicSkin {
   };
 }
 
-export type Skin = CurtainSkin | PunchedSkin | RibbonSkin | FrameSkin | SolidSkin | DiagridSkin | MosaicSkin;
+/** Open structure (fuel canopies, car-park shades, pavilions): columns at the module and a fascia band, no walls;
+ *  the roof gets an underside. */
+export interface OpenSkin {
+  kind: 'open';
+  module: number;
+  colW: number;
+  colour: Hex;
+  /** fascia band at the top: height (m) and colour, with an optional stripe across its middle */
+  fascia: number;
+  fasciaColour: Hex;
+  stripe?: Hex;
+}
+
+export type Skin = CurtainSkin | PunchedSkin | RibbonSkin | FrameSkin | SolidSkin | DiagridSkin | MosaicSkin | OpenSkin;
 
 /** First rule whose side and floor range match wins; floors are [first, last] inclusive, 0 = ground. */
 export interface SkinRule { sides?: Side; floors?: [number, number]; skin: Skin }
@@ -181,6 +194,9 @@ export interface Tier {
   inset?: number;
   /** move the whole outline out from one side by `d` metres (floors that step out to one side: a leaning slab) */
   shift?: { side: Side; d: number };
+  /** cut the outline back from one side by `d` metres (terraced slabs: each floor shorter than the one below); the
+   *  exposed strip of the floor below becomes a terrace with a planted deck and a glass rail */
+  cut?: { side: Side; d: number; deck?: Hex; rail?: Hex };
   /** corner radius for this tier's outline (m) */
   round?: number;
   skin?: SkinRule[];
@@ -209,6 +225,8 @@ export interface RoofSpec {
   /** a screen or crown rising above the roof on the outline (inset m), with its own skin */
   crown?: { h: number; inset?: number; skin: Skin };
   mast?: { h: number; at?: [number, number] };
+  /** solar panels in rows across the roof (as the satellite shows them): rows x columns of 1.0 x 1.7 m panels, tilted */
+  solar?: { rows: number; cols: number; tilt?: number };
   /** telecom masts along the roof edge: count, height (m), with panel antennas near the top */
   antennas?: { n: number; h: number };
   /** a steel sail canopy over a corner (Stanbic Heights): a slatted kite-shaped frame rising towards its tip, which
@@ -293,6 +311,8 @@ export interface HeroSpec {
   name?: string;
   /** drawn by nobody: a duplicate or sliver footprint covered by another authored building */
   skip?: boolean;
+  /** drawn by the procedural kernel with these settings instead of the authored generator */
+  procedural?: ProceduralOverride;
   /** where it was looked at (look-only links) */
   look?: string[];
   note?: string;
@@ -317,6 +337,19 @@ export interface HeroSpec {
   balconies?: Balconies[];
   ground?: GroundSpec;
   roof?: RoofSpec;
+}
+
+/** For buildings the procedural shell already does well (pitched-roof villas, compounds): the reference sets the roof
+ *  shape and pitch, the roof and wall colours and materials and the height, and the procedural kernel builds it
+ *  (straight-skeleton roof, shader facade). The spec's `floors` and `floorH` give the height. */
+export interface ProceduralOverride {
+  roof?: 'hip' | 'gable' | 'flat' | 'skillion';
+  /** rise over run (default 0.5 for tile, 0.27 for sheet) */
+  pitch?: number;
+  roofMat?: 'sheet' | 'tile' | 'concrete';
+  roofColour?: Hex;
+  wall?: Hex;
+  wallMat?: 'render' | 'block' | 'glass' | 'metal';
 }
 
 export interface HeroArea {

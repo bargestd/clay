@@ -8,7 +8,8 @@ import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { ChunkMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
 import { rgb565ToLinear, type RGB } from './palettes';
-import { CTX, ST, TYP, planRoof, planWall, roofColour, specOf, wallColour, type RoofPlan } from './typology';
+import { CLS, CTX, ST, TYP, planRoof, planWall, roofColour, specOf, wallColour, type RoofPlan } from './typology';
+import type { HeroSpec } from '../hero/types';
 
 const PARAMS = 12;
 const BYTES = 12;
@@ -88,8 +89,37 @@ export function planBuilding(o: BuildingPlan, p: DecodedPack, b: number, ox: num
   return o;
 }
 
-/** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero). */
-export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>): ChunkMesh | null {
+const srgbToLinearByte = (v: number) => Math.round(Math.pow(v / 255, 2.2) * 255);
+function hexLinear(hex: string): RGB {
+  const v = parseInt(hex.slice(1), 16);
+  return [srgbToLinearByte((v >> 16) & 255), srgbToLinearByte((v >> 8) & 255), srgbToLinearByte(v & 255)];
+}
+
+/** Authored settings on a procedurally built building (HeroSpec.procedural): roof shape, pitch, colours, height. */
+function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
+  const ov = spec.procedural!;
+  const plan = { ...bp.roof };
+  if (ov.roof) plan.style = ST[ov.roof];
+  if (ov.roofMat) plan.roofCls = CLS[ov.roofMat];
+  if (ov.roof) {
+    plan.pitch = ov.pitch ?? (plan.roofCls === CLS.tile ? 0.5 : 0.27);
+    plan.parapet = ov.roof === 'flat' ? 0.9 : 0;
+    plan.overhang = ov.roof === 'flat' ? 0 : plan.roofCls === CLS.tile ? 0.55 : 0.4;
+    plan.maxRise = 0;
+  }
+  bp.roof = plan;
+  bp.pitched = plan.style === ST.hip || plan.style === ST.gable || plan.style === ST.skillion;
+  bp.hgt = (spec.groundH ?? 3.2) + (spec.floors - 1) * (spec.floorH ?? 3.1) + (bp.pitched ? 0.8 : 0.25);
+  bp.yEave = bp.pitched ? bp.g + Math.max(bp.hgt - 0.8, 2.4) : bp.g + bp.hgt - 0.25;
+  if (ov.wall) bp.wallC = hexLinear(ov.wall);
+  if (ov.roofColour) bp.roofC = hexLinear(ov.roofColour);
+  if (ov.wallMat) bp.wallCls = ov.wallMat === 'render' ? CLS.wall : CLS[ov.wallMat];
+}
+
+/** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero); `overrides`: buildings built
+ *  here with authored settings. */
+export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
+  overrides?: Map<number, HeroSpec>): ChunkMesh | null {
   const t0 = performance.now();
   if (s.count === 0 || !kernel) return null;
   const q = p.quant;
@@ -102,6 +132,8 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   for (let i = 0; i < n; i++) {
     const b = s.first + i;
     planBuilding(bp, p, b, ox, oy, terrain);
+    const ovs = overrides?.get(b);
+    if (ovs) applyOverride(bp, ovs);
     const plan = bp.roof, wallC = bp.wallC, roofC = bp.roofC;
     const o = i * PARAMS;
     params[o] = plan.style; params[o + 1] = plan.pitch; params[o + 2] = plan.overhang; params[o + 3] = plan.maxRise;
@@ -112,7 +144,7 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     bytes[c] = wallC[0]; bytes[c + 1] = wallC[1]; bytes[c + 2] = wallC[2];
     bytes[c + 3] = roofC[0]; bytes[c + 4] = roofC[1]; bytes[c + 5] = roofC[2];
     bytes[c + 6] = bp.wallCls; bytes[c + 7] = plan.roofCls; bytes[c + 8] = bp.typ;
-    bytes[c + 9] = Math.min(255, Math.max(1, p.levels[b])); bytes[c + 10] = bp.seed & 255;
+    bytes[c + 9] = Math.min(255, Math.max(1, ovs ? ovs.floors : p.levels[b])); bytes[c + 10] = bp.seed & 255;
   }
 
   // the chunk's slice of the pack arrays

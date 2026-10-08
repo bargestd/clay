@@ -9,6 +9,7 @@ import { buildBuildingDetail } from '../gen/buildingDetail';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn } from '../hero/index';
+import type { HeroSpec } from '../hero/types';
 import { buildRoadBase, buildRoadDetail, type RoadBase, type RoadDetail } from '../gen/roads';
 import { TerrainSampler } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
@@ -105,15 +106,17 @@ async function handleChunk(m: GenChunk): Promise<void> {
     } else if (m.kind === 'buildings') {
       if (m5) await m5;
       let skip: Set<number> | undefined;
+      let overrides: Map<number, HeroSpec> | undefined;
       if (m5 && hero) {
         const specs = await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
         if (specs) {
           const hc = buildHeroChunk(pack, slice, centre, terrain, specs);
           heroMesh = hc.mesh;
           skip = hc.skip;
+          overrides = hc.overrides;
         }
       }
-      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain, skip) : buildChunkMesh(pack, slice, centre, terrain);
+      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain, skip, overrides) : buildChunkMesh(pack, slice, centre, terrain);
     }
     else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);

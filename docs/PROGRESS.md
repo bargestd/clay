@@ -81,11 +81,11 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 - [x] Authoring system: typed specs per building (`src/hero/`), generator with real facade geometry (`src/gen/hero/`),
       glass with reflections and interior mapping, detail that fades with distance; tools for inventories, maps,
       Street View viewpoints and matching camera poses (`tools/hero/`)
-- [ ] Street 1, Airport City up to the Tetteh Quarshie Interchange (scope extended 8 Oct): 72 buildings authored so
-      far, 32 in the core district (Stanbic Heights rebuilt from a close look) and 40 along Liberation Road to the
-      interchange (KASS Towers, Villagio Vista, Polo Heights, Accra Mall, African Regent, the leaning slab); notes in
-      `docs/hero/airport-city/notes.md` and `docs/hero/airport-north/notes.md`; the rest (listed there), a second
-      look at each, your sign-off
+- [ ] Street 1, Airport City up to the Tetteh Quarshie Interchange (scope extended 8 Oct): 175 buildings done,
+      149 authored and 26 drawn by the procedural kernel with authored roofs, colours and heights; the core district
+      (136) and Liberation Road to the interchange with The Signature and the reworked Villagio Vista (39). Notes in
+      `docs/hero/airport-city/notes.md` and `docs/hero/airport-north/notes.md`. Left: Terminal 3 (landmarks), small
+      houses under 8 m, second looks at the low-confidence ones, your sign-off
 - [ ] Street 2, the landmarks; 3, the Octagon to Legon (route to confirm); 4, the N1; 5, other places
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")

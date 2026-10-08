@@ -50,9 +50,34 @@ Commons photos looked at (licences recorded, nothing kept):
 | 31 | w163072384 | Silver Star Tower | Two-storey showroom (the OSM footprint) with a tower on its north-west part: white/grey piers and blue glass in vertical bays, a wider two-storey cap with bands, a thin projecting roof slab. Liberation Rd 5.60002,-0.17878 h60 (Aug 2024). | specced |
 | 32 | w232684179 | Ministry of Foreign Affairs | Satellite only so far. | specced, low confidence |
 
+## Second pass (8 Oct, evening)
+
+Mostly from the satellite (z20+) with the labelled maps `map-nw.png` and `map-nw-north.png`; Street View has no recent
+coverage on the service roads and the residential lanes. Low confidence unless noted.
+
+| area | buildings | what was seen | status |
+|---|---|---|---|
+| Nester Square | w537231691, ob@4754.7,-1271.1 | A curved, banded tower over a lower block (Absa, Qatar Airways in the base). | specced, low confidence |
+| beside One Airport Square | ob@4740.4,-1095.6, ob@4684.9,-1021.2 | Office blocks, blue glass and grey cladding. | specced, low confidence |
+| construction north of Atlantic Tower | ob@4783.7,-849.6, ob@4799.3,-869.5, ob@4770.8,-864.3 | Frames going up. | specced |
+| The Palms by Eagles, Bank of Africa | ob@4844.9,-1023.5, w667439199, ob@4796.9,-1010.7 | Cream wings; a small office. | specced |
+| CFAO Mobility | w448357587 | Showroom glass towards the bypass, ribbed metal shed, solar panels on the roof. | specced |
+| airport cargo village (east of the bypass) | w163072382 (GRA customs), w598559572, ob@5011.2,-1413.7, ob@4986.2,-1473.3, w242360039, w1068436501, w598559568, w598559570, ob@5009.1,-787.3, w626883869 | Large ribbed-metal cargo sheds with office heads, customs offices, smaller blocks. | specced (new ribbed-metal finish) |
+| airport car-park shades, Airport Shell | w1338018704-6, w604081147, w604081145 | White shade canopies; the Shell canopy (yellow fascia, red stripe) and its shop/food court. | specced (new open-structure skin) |
+| Opeibea side of Liberation Rd | w1335966840, w1243174819 (Millennium Heights), ob@4489.1,-938.0, ob@4518.3,-971.0 (Smollensky's), w1335969459, w1335969460, w1335966839, ob@4414.4,-1069.6 | Glimpses through trees from Liberation Rd; a frame under construction behind green netting. | specced, low confidence |
+| apartment estate south of Drake Close | 19 footprints (w1238713376, w1259367259, …) | A walled estate of four 4-storey cream blocks with stair bulkheads, lower linked wings, a larger square block and low blocks along the wall. Satellite 5.6063,-0.1796. | specced |
+| villas north of Drake Close | w984917460-469 | Two-storey villas under dark red tile hips with boys' quarters. | procedural kernel, steered (roof, colours, height) |
+| Pinnacle Place (Goldkey Properties) | w1238713654, w1238713655, w1180702249, w1238713653 | Four flat-roofed apartment blocks around a pool. Satellite 5.6071,-0.1786. | specced |
+| Agostinho Neto Rd, east side | Embassy of Spain w519339267, Goldfields Guesthouse (3), Mobius Property, Samsung head office, GCB branch, villas with solar panels, office blocks | Maroon tile hip (embassy), red tile hips (guesthouse), flat-roofed modern villas with solar arrays. Satellite 5.6060,-0.1784. | specced / steered |
+| Ministry of Foreign Affairs | w232684179 + annexes w1238360468, w1238360472 | Corrected: an H of wings under slate-violet metal hip roofs, not a flat block. Satellite 5.6040,-0.1796. | steered (pitched roofs need the kernel for now) |
+| Palm Court Apartments and neighbours | ob@4439.9,-685.0, ob@4417.1,-670.5, ob@4406.7,-704.4, ob@4435.5,-713.8; ob@4400.7,-623.8, ob@4388.6,-658.7 | Three-storey blocks under dark maroon tile hips around a pool; two houses under orange tile hips. | steered |
+
+New since the first pass: specs can steer the procedural kernel (`procedural`: roof shape, pitch, material, colours,
+height) for pitched-roof houses, which the authored generator does not build yet.
+
 ## Still to look at and author
 
-#12, #19 Nester Square (no street coverage; interior photospheres only), #25, #27, #28, #29, #30, #35 Millennium
-Heights, #37, #39 (Smollenskys), #40, #41, #42 (Absa), #43/#45/#49, #48 Ghana Revenue Authority,
-and every building under 15 m in the box. Internal roads only have 2016 Street View; several of these need the satellite
-and photos.
+Kotoka Terminal 3 and its arrivals canopy (w598559575, w1210036876, and the 70 x 70 m block w940757709 that is part of the
+terminal) belong to the landmarks street. Left to the procedural city for now: about 60 one- and two-storey houses,
+compounds and outbuildings below 8 m, the small blocks south of the Ministry, the airport clinic and Ghana Airports head
+office (north of T3). Second looks at #18, #23, Nester Square, CalBank and the Opeibea blocks when better views turn up.

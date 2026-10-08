@@ -6,7 +6,7 @@
 // Then the ground floor, setbacks and roof terraces, the roof (deck, parapet, plant, crown, mast), balconies, canopies.
 import earcut from 'earcut';
 import type {
-  Arcade, Balconies, Canopy, CurtainSkin, DiagridSkin, Finish, FrameSkin, Glass, HeroSpec, MosaicSkin, Part, PunchedSkin, RibbonSkin, RoofSpec,
+  Arcade, Balconies, Canopy, CurtainSkin, DiagridSkin, Finish, FrameSkin, Glass, HeroSpec, MosaicSkin, OpenSkin, Part, PunchedSkin, RibbonSkin, RoofSpec,
   Side, Skin, SkinRule, SolidSkin, Terrace, Tier,
 } from '../../hero/types';
 import { FIN, rgbHex, type Stream } from './out';
@@ -27,7 +27,7 @@ interface Ctx { op: Stream; dt: Stream; gl: Stream; seed: number; g: number }
 const DEF_FLOOR = 3.6, DEF_GROUND = 4.5;
 const ROUGH: Record<Finish, [number, number]> = {
   render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0],
-  metal: [0.38, 0.85], precast: [0.8, 0], louvre: [0.5, 0.6],
+  metal: [0.38, 0.85], precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7],
 };
 const LOBBY: CurtainSkin = { kind: 'curtain', module: 2.4, mullion: '#3a3d40', mullionW: 0.08, mullionD: 0.1, glass: { tint: '#a9bcc2', refl: 0.15, lit: 'always', roomPanes: 4 } };
 
@@ -209,6 +209,7 @@ function dominantColour(s: Skin): string {
     case 'solid': return s.wall;
     case 'diagrid': return s.colour;
     case 'mosaic': return s.colours[0];
+    case 'open': return s.fasciaColour;
   }
 }
 
@@ -244,7 +245,21 @@ function emitBay(c: Ctx, skin: Skin, b: Bay, s0: number, s1: number, h0: number,
     case 'solid': return solidBay(c, skin, b, s0, s1, h0, h1);
     case 'diagrid': return diagridBay(c, skin, b, s0, s1, h0, h1);
     case 'mosaic': return mosaicBay(c, skin, b, s0, s1, h0, h1);
+    case 'open': return openBay(c, skin, b, s0, s1, h0, h1);
   }
+}
+
+function openBay(c: Ctx, sk: OpenSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  if (!b.last) return;
+  // the fascia band around the top, facing out and in, with its stripe; the underside comes with the roof
+  const f = b.f, g = c.g;
+  setOpaque(c.op, sk.fasciaColour, 'acp', 1, 0.25);
+  box(c.op, f, s0, s1, h1 - sk.fascia, h1, -0.15, 0.05, g, F_FRONT | F_BACK | F_BOTTOM);
+  if (sk.stripe) {
+    setOpaque(c.op, sk.stripe, 'acp', 1, 0.2);
+    fq(c.op, f, s0, s1, h1 - sk.fascia * 0.62, h1 - sk.fascia * 0.38, 0.06, g);
+  }
+  void h0;
 }
 
 function diagridBay(c: Ctx, sk: DiagridSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
@@ -503,6 +518,10 @@ function verticals(c: Ctx, skin: Skin, f: Face, k: number, n: number, closed: bo
       // crown blades rise past the parapet as their own full-depth plates
       if (above > 0) box(c.op, f, s - fw / 2, s + fw / 2, h1, h1 + above, -0.4, md, g, F_LEFT | F_RIGHT | F_TOP);
     }
+  } else if (skin.kind === 'open') {
+    setOpaque(c.op, skin.colour, 'metal', 1, 0.3);
+    const cw = skin.colW;
+    box(c.op, f, s - cw / 2, s + cw / 2, h0 - 0.5, h1 - skin.fascia, -cw - 0.4, -0.4, g, F_ALL & ~F_TOP);
   } else if (skin.kind === 'frame') {
     setOpaque(c.op, skin.frame, skin.finish ?? 'concrete', 1, 0.35);
     box(c.op, f, s - skin.colW / 2, s + skin.colW / 2, h0, h1, -(skin.recess ?? 0), skin.colD, g, F_SIDES);
@@ -527,7 +546,7 @@ export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl
 
   // plinth from below the lowest ground to the ground floor
   const bottomOutline = tierOutline(ring, tiers[0]);
-  if (base - site.gmin > -0.2) {
+  if (base - site.gmin > -0.2 && !spec.skin.every((r) => r.skin.kind === 'open')) {
     const runs = splitRuns(bottomOutline);
     const f = new Face();
     setOpaque(op, spec.plinthWall?.colour ?? '#8d8a84', spec.plinthWall?.finish ?? 'concrete', 0.9, 0.5);
@@ -545,7 +564,15 @@ export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl
     const fA = Math.max(0, tier.floors[0]), fB = Math.min(spec.floors - 1, tier.floors[1]);
     const y0 = floorY(fA), y1 = floorY(fB + 1);
     // setback terrace or cantilever soffit where this tier meets the one below
-    if (prevOutline && tier.shift) {
+    if (prevOutline && tier.cut) {
+      // a terrace: the floor below shows where this tier is cut back; whole caps (the overlap is inside), then a
+      // planted deck and a glass rail around the exposed strip (the edges of the lower outline this tier left)
+      setOpaque(op, '#a7a39b', 'concrete', 1, 0.4);
+      cap(op, prevOutline, [], prevTop, true);
+      setOpaque(op, dominantColour(spec.skin[spec.skin.length - 1].skin), 'render', 0.75, 0.4);
+      cap(op, outline, [], y0, false);
+      terraceStrip(c, prevOutline, outline, prevTop, tier.cut.deck ?? '#6f8c52', tier.cut.rail ?? '#f3f2ee');
+    } else if (prevOutline && tier.shift) {
       // a sideways step: the lower tier's roof and this tier's underside, each whole (the overlap is inside the building)
       setOpaque(op, '#a7a39b', 'concrete', 1, 0.4);
       cap(op, prevOutline, [], prevTop, true);
@@ -575,6 +602,13 @@ export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl
 
   const lastColour = dominantColour(spec.skin[spec.skin.length - 1].skin);
   emitRoof(c, prevOutline ?? ring, top, spec.roof ?? {}, lastColour);
+  if (spec.skin.every((r) => r.skin.kind === 'open')) {
+    const sk = spec.skin[0].skin as OpenSkin;
+    setOpaque(op, '#d9d9d6', 'metal', 0.85, 0.2);
+    cap(op, prevOutline ?? ring, [], top - 0.3, false);
+    // lights under the canopy at night come with the lighting task; for now a lighter underside
+    void sk;
+  }
 
   // extra volumes: towers on podiums, glass blocks, wings
   for (const part of spec.parts ?? []) {
@@ -622,8 +656,39 @@ function signedArea2(r: V2[]): number {
   return a;
 }
 
+/** Moves the run facing `side` inwards by d: its end vertices slide along the neighbouring edges (exact for the
+ *  rectangles and convex plans this is used on), interior points of a curved run move along the run's normal. */
+function cutRing(ring: V2[], side: Side, d: number): V2[] {
+  if (d <= 0) return ring;
+  const n = ring.length;
+  const runs = splitRuns(ring);
+  let best = -1;
+  runs.forEach((r, i) => { if (sideMatches(side, r, i, runs) && (best < 0 || r.len > runs[best].len)) best = i; });
+  if (best < 0) return ring;
+  const run = runs[best];
+  const out = ring.map((p) => [p[0], p[1]] as V2);
+  const count = run.closed ? n : run.pts.length;
+  const [nx, ny] = run.normal, nl = Math.hypot(nx, ny) || 1;
+  for (let k = 0; k < count; k++) {
+    const i = (run.start + k) % n;
+    const p = ring[i];
+    if (k === 0 || k === count - 1) {
+      // slide along the edge that leaves the run here
+      const q = k === 0 ? ring[(i + n - 1) % n] : ring[(i + 1) % n];
+      const ex = q[0] - p[0], ey = q[1] - p[1], el = Math.hypot(ex, ey) || 1;
+      const cos = -((ex / el) * (nx / nl) + (ey / el) * (ny / nl));
+      const t = d / Math.max(cos, 0.2);
+      out[i] = [p[0] + (ex / el) * Math.min(t, el * 0.98), p[1] + (ey / el) * Math.min(t, el * 0.98)];
+    } else {
+      out[i] = [p[0] - (nx / nl) * d, p[1] - (ny / nl) * d];
+    }
+  }
+  return out;
+}
+
 function tierOutline(ring: V2[], tier: Tier): V2[] {
   let o = tier.inset ? offsetRing(ring, -tier.inset) : ring;
+  if (tier.cut) o = cutRing(o, tier.cut.side, tier.cut.d);
   if (tier.shift) {
     const run = pickRun(ring, tier.shift.side);
     const [nx, ny] = run.normal, nl = Math.hypot(nx, ny) || 1;
@@ -641,7 +706,7 @@ function floorSkin(spec: HeroSpec, rules: SkinRule[], floor: number, run: Run, r
     const s = pickSkin(rules, 0, run, ri, runs) ?? rules[0].skin;
     // explicit ground-floor rules win; glass and frame buildings otherwise get lobby glazing, the rest carry on down
     if (rules.some((r) => r.floors && r.floors[0] === 0)) return s;
-    return s.kind === 'curtain' || s.kind === 'frame' ? LOBBY : s;
+    return s.kind === 'curtain' || s.kind === 'frame' || s.kind === 'diagrid' ? LOBBY : s;
   }
   return pickSkin(rules, floor, run, ri, runs) ?? pickSkin(rules.filter((r) => !r.sides || r.sides === 'all'), floor, run, ri, runs) ?? rules[0].skin;
 }
@@ -719,6 +784,23 @@ function emitRoof(c: Ctx, outline: V2[], top: number, roof: RoofSpec, colour: st
     cap(op, corners, [], top + p.h, true);
   }
   if (roof.sail) sail(c, outline, top, roof.sail);
+  if (roof.solar) {
+    // rows along the main axis, panels tilted ~10 degrees towards the equator side of the row (looks right from any side)
+    const tilt = ((roof.solar.tilt ?? 10) * Math.PI) / 180;
+    const pw = 1.0, pl = 1.7, gap = 0.25, rowGap = 0.9;
+    const W = roof.solar.cols * (pw + gap), D = roof.solar.rows * (pl * Math.cos(tilt) + rowGap);
+    const y0 = top + 0.35;
+    setOpaque(op, '#1d2738', 'glassy', 1, 0.05);
+    for (let r = 0; r < roof.solar.rows; r++) {
+      for (let k = 0; k < roof.solar.cols; k++) {
+        const lx = -W / 2 + k * (pw + gap), ly = -D / 2 + r * (pl * Math.cos(tilt) + rowGap);
+        const corners = [[lx, ly, 0], [lx + pw, ly, 0], [lx + pw, ly + pl * Math.cos(tilt), pl * Math.sin(tilt)], [lx, ly + pl * Math.cos(tilt), pl * Math.sin(tilt)]]
+          .map(([x, y, z]) => [cen[0] + ca * x - sa * y, y0 + z, -(cen[1] + sa * x + ca * y)]);
+        op.quad(corners[0][0], corners[0][1], corners[0][2], corners[1][0], corners[1][1], corners[1][2], corners[2][0], corners[2][1], corners[2][2], corners[3][0], corners[3][1], corners[3][2], 0, 0, 1, 1);
+        op.quad(corners[1][0], corners[1][1], corners[1][2], corners[0][0], corners[0][1], corners[0][2], corners[3][0], corners[3][1], corners[3][2], corners[2][0], corners[2][1], corners[2][2], 0, 0, 1, 1);
+      }
+    }
+  }
   if (roof.antennas) {
     // lattice masts read as thin dark posts with a ring of panel antennas, spread around the inside of the parapet
     const inner = offsetRing(outline, -1.5);
@@ -967,6 +1049,37 @@ function terrace(c: Ctx, outline: V2[], t: Terrace, base: number, gmin: number):
       u += f.len;
     }
   });
+}
+
+/** Terrace on the strip between a lower outline and the cut-back one above it: deck and rails along the lower
+ *  outline's edges that moved (vertex by vertex: the points that differ). */
+function terraceStrip(c: Ctx, lower: V2[], upper: V2[], y: number, deck: string, rail: string): void {
+  if (lower.length !== upper.length) return;
+  const n = lower.length;
+  const moved = lower.map((p, i) => Math.hypot(p[0] - upper[i][0], p[1] - upper[i][1]) > 0.05);
+  const f = new Face();
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    if (!moved[i] && !moved[j]) continue;
+    // quad between the lower edge i->j and the upper edge i->j: deck, and a rail on the lower edge where both ends moved
+    const a = lower[i], b = lower[j], a2 = upper[i], b2 = upper[j];
+    setOpaque(c.op, deck, 'render', 0.95, 0.3);
+    c.op.quad(a[0], y + 0.03, -a[1], b[0], y + 0.03, -b[1], b2[0], y + 0.03, -b2[1], a2[0], y + 0.03, -a2[1], a[0], a[1], b[0], b[1]);
+    c.op.quad(a2[0], y + 0.03, -a2[1], b2[0], y + 0.03, -b2[1], b[0], y + 0.03, -b[1], a[0], y + 0.03, -a[1], a[0], a[1], b[0], b[1]);
+    // rail: on the lower edge, or on the moved side edges (from the old corner to the new one)
+    const railEdge = (p: V2, q: V2) => {
+      f.set(p, q, 0);
+      if (f.len < 0.2) return;
+      setOpaque(c.op, rail, 'render', 1, 0.3);
+      box(c.op, f, 0, f.len, y, y + 0.35, -0.2, 0, c.g, F_FRONT | F_TOP | F_BACK);
+      setGlass(c.gl, { tint: '#b9cfd3', refl: 0.12 }, 1, 1, 0, 32);
+      setFrame(c.gl, rail, 0);
+      gq(c.gl, f, 0, f.len, y + 0.35, y + 1.1, -0.1, 0, 0);
+    };
+    if (moved[i] && moved[j]) railEdge(a, b);
+    else if (moved[i]) railEdge(a, a2);
+    else railEdge(b2, b);
+  }
 }
 
 /** Tower crane: lattice mast (corner chords and zig-zag bracing), slewing deck and cab, jib and counter-jib with

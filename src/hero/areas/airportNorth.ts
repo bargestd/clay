@@ -1,7 +1,7 @@
 // Airport City north to the Tetteh Quarshie Interchange (M5 Track B, street 1 continued; scope extended 8 Oct 2026):
 // the Liberation Road frontage from the Airport roundabout to the interchange, and the buildings around the interchange.
 // Inventory and map: docs/hero/airport-north/; reference notes: docs/hero/airport-north/notes.md.
-import type { Glass, HeroArea, HeroSpec, MosaicSkin, Part, Side } from '../types';
+import type { Glass, HeroArea, HeroSpec, MosaicSkin, Part, PunchedSkin, Side } from '../types';
 
 const SKIP = (id: string, why: string): HeroSpec => ({ id, name: why, skip: true, floors: 1, skin: [] });
 
@@ -9,14 +9,27 @@ const RES_GLASS: Glass = { tint: '#4c5f6b', refl: 0.35, lit: 'busy', roomPanes: 
 
 // Villagio Vista's panel mosaics (Street View Liberation Rd 5.61950,-0.17620 h295, Sept 2024)
 const VILLAGIO_YELLOW: MosaicSkin = {
-  kind: 'mosaic', module: 1.2, rows: 1, stagger: true, finish: 'acp',
-  colours: ['#c9a93a', '#b5952c', '#8f8a3c', '#d8c46a', '#c9a93a', '#b8a24a', '#9c8f3e', '#d8c46a', '#e6e2d4'],
-  windows: { every: 4, stagger: true, w: 0.9, h: 1.5, sill: 0.8, frame: '#2e2e2c', glass: { tint: '#2f3a40', refl: 0.3, lit: 'busy' } },
+  kind: 'mosaic', module: 1.5, rows: 1, stagger: true, finish: 'acp',
+  colours: ['#c9a93a', '#b5952c', '#a39440', '#d8c46a', '#c9a93a', '#b8a24a', '#bfa53c', '#d8c46a'],
+  windows: { every: 5, stagger: true, w: 0.9, h: 1.5, sill: 0.8, frame: '#2e2e2c', glass: { tint: '#2f3a40', refl: 0.3, lit: 'busy' } },
 };
+const VILLAGIO_GREEN: MosaicSkin = {
+  kind: 'mosaic', module: 1.5, rows: 1, stagger: true, finish: 'acp',
+  colours: ['#9cc43a', '#b5d24a', '#8fb83a', '#c9dc6a', '#8db336', '#a8c84a', '#7fa832'],
+  windows: { every: 4, stagger: true, w: 1.0, h: 1.5, sill: 0.8, frame: '#2e2e2c', glass: { tint: '#2f3a40', refl: 0.3, lit: 'busy' } },
+};
+// the short ends of all three Villagio buildings are white render with punched windows and a ledge at each floor
+const VILLAGIO_END: PunchedSkin = { kind: 'punched', wall: '#f2f1ec', finish: 'render', module: 2.6, win: [1.6, 1.6], sill: 0.8, reveal: 0.14,
+  frame: '#6b7076', glass: { tint: '#3e5160', refl: 0.35, lit: 'busy' }, ledge: { d: 0.35, h: 0.18 } };
+const villagioSkin = (mosaic: MosaicSkin, ends: Side[]): HeroSpec['skin'] => [
+  { floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.18, lit: 'always' } } },
+  ...ends.map((side) => ({ sides: side, skin: VILLAGIO_END })),
+  { skin: mosaic },
+];
 const VILLAGIO_RED: MosaicSkin = {
-  kind: 'mosaic', module: 1.2, rows: 1, stagger: true, finish: 'acp',
+  kind: 'mosaic', module: 1.5, rows: 1, stagger: true, finish: 'acp',
   colours: ['#a8322a', '#c4462c', '#8a2622', '#a8322a', '#c86a2e', '#7c2520', '#d9a43a'],
-  windows: { every: 4, stagger: true, w: 0.9, h: 1.5, sill: 0.8, frame: '#2e2e2c', glass: { tint: '#2f3a40', refl: 0.3, lit: 'busy' } },
+  windows: { every: 5, stagger: true, w: 0.9, h: 1.5, sill: 0.8, frame: '#2e2e2c', glass: { tint: '#2f3a40', refl: 0.3, lit: 'busy' } },
 };
 
 // Accra Mall's entrance towers: a steel and glass frame, louvred above, under a wide dark canopy
@@ -25,6 +38,26 @@ const mallEntrance = (side: Side, at: number): Part => ({
   skin: [{ floors: [0, 1], skin: { kind: 'frame', frame: '#7d8287', finish: 'metal', module: 4, colW: 0.35, colD: 0.2, slabH: 0.5, slabD: 0.2, recess: 0.6,
     infill: { kind: 'curtain', module: 2, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.2, lit: 'always' } } } }],
   roof: { parapet: 0.4, canopy: { overhang: 3.5, t: 0.5, rise: 0.8, colour: '#4e5256', h: 0.6 } },
+});
+
+// The Signature: one terraced slab (floors 4 and up cut back from `cutSide` by `step` metres a floor)
+const SIGNATURE_SKIN: HeroSpec['skin'] = [
+  { floors: [0, 0], skin: { kind: 'curtain', module: 2.6, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.18, lit: 'always' } } },
+  { floors: [1, 1], skin: { kind: 'ribbon', band: '#f4f3ef', finish: 'render', glassH: 2.4, sill: 0.6, module: 2.6, mullion: '#4b4f53', glass: { tint: '#7d939c', refl: 0.22, lit: 'busy' }, bandD: 0.15 } },
+  { skin: { kind: 'frame', frame: '#f4f3ef', finish: 'render', module: 3.2, colW: 0.4, colD: 0.25, slabH: 0.75, slabD: 0.35,
+    infill: { kind: 'punched', wall: '#f1f0eb', finish: 'render', module: 2.8, win: [1.3, 2.2], sill: 0.3, reveal: 0.12, frame: '#2e2b29', glass: { tint: '#3a4248', refl: 0.35, lit: 'busy', roomPanes: 1 }, sillBox: false,
+      surround: { w: 0.5, d: 0.04, colour: '#7b4a2c' } } } },
+];
+const signature = (id: string, name: string, floors: number, cutSide: Side, step: number, endSide: Side): HeroSpec => ({
+  id, name, floors, groundH: 5, floorH: 3.45,
+  tiers: [
+    { floors: [0, 3] },
+    ...Array.from({ length: floors - 4 }, (_, k) => ({ floors: [k + 4, k + 4] as [number, number], cut: { side: cutSide, d: (k + 1) * step } })),
+  ],
+  skin: SIGNATURE_SKIN,
+  balconies: [{ sides: endSide, floors: [2, floors - 1], every: 1, w: 1, depth: 1.5, slab: '#f4f3ef', rail: 'glass', railColour: '#e9e9e7' }],
+  ground: { canopies: [{ sides: 'SE', at: 0.5, w: 14, depth: 4, h: 4.6, t: 0.4, colour: '#f4f3ef' }] },
+  roof: { parapet: 1.1, coping: '#f4f3ef', deck: '#6f8c52', plant: [{ w: 6, d: 5, h: 3.2, colour: '#f0efea' }] },
 });
 
 const specs: HeroSpec[] = [
@@ -70,28 +103,42 @@ const specs: HeroSpec[] = [
     roof: { parapet: 1.1, coping: '#8c6a4c' },
   },
 
-  // #5 Villagio Vista, the yellow tower, with #7 (its western piece in OSM, "Sky Bar 25"). ref: Street View Liberation Rd
-  // 5.61950,-0.17620 h295 fov 30, Sept 2024; satellite (rooftop pools). About 25 floors; a six-storey box cantilevers off
-  // the north-east end near the top.
+  // Villagio Vista: three buildings in panel mosaics, red, yellow and green, their short ends white. ref: Street View
+  // Liberation Rd 5.61950,-0.17620 h295 fov 30 (from the south-east) and 5.62150,-0.17640 h248-255 (from the north-east),
+  // Sept 2024; satellite (rooftop pools and gardens). Kobina, 8 Oct: "a very important building in the city".
+  // #5 the yellow tower: about 25 floors; a wide box of floors 16-22 cantilevers well out at the east corner, past both the
+  // north-east end and the south-east face (seen from both sides).
   {
     id: 'w1133326040', name: 'Villagio Vista, yellow tower', floors: 25, groundH: 4.5, floorH: 3.05,
-    skin: [{ floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.18, lit: 'always' } } }, { skin: VILLAGIO_YELLOW }],
-    parts: [{ anchor: { side: 'NE', at: 0.4, w: 15, d: 9, out: 6 }, floors: [17, 22], skin: [{ skin: VILLAGIO_YELLOW }], roof: { parapet: 1.0 } }],
+    skin: villagioSkin(VILLAGIO_YELLOW, ['NE', 'SW']),
+    parts: [{ anchor: { side: 'NE', at: 0.3, w: 34, d: 10, out: 8 }, floors: [16, 22], skin: villagioSkin(VILLAGIO_YELLOW, ['NE']), roof: { parapet: 1.0, deck: '#6f8c52' } }],
     roof: { parapet: 1.3, deck: '#5f8fa8', plant: [{ w: 8, d: 6, h: 3.2, at: [-10, 0] }] },
   },
+  // #7 (OSM part "Sky Bar 25") stands beside the yellow tower's north-west face, not inside it; Street View from the
+  // north-east shows nothing tall there, so it is the low white annex.
   {
-    id: 'p608141166', name: 'Villagio Vista, yellow tower (west piece)', floors: 25, groundH: 4.5, floorH: 3.05,
-    skin: [{ floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.18, lit: 'always' } } }, { skin: VILLAGIO_YELLOW }],
-    roof: { parapet: 1.3 },
+    id: 'p608141166', name: 'Villagio Vista annex', floors: 4, groundH: 4.5, floorH: 3.2,
+    skin: [{ floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.18, lit: 'always' } } }, { skin: VILLAGIO_END }],
+    roof: { parapet: 1.1, deck: '#6f8c52' },
   },
-  // #12 Villagio Vista, the red tower. Same refs. About 16 floors; a white band of floors cantilevers off the south-west side.
+  // #12 the red tower: about 16 floors, red-orange-yellow mosaic on the long faces, a white band of floors cantilevering
+  // off the south-west side.
   {
     id: 'w608141164', name: 'Villagio Vista, red tower', floors: 16, groundH: 4.5, floorH: 3.05,
-    skin: [{ floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.18, lit: 'always' } } }, { skin: VILLAGIO_RED }],
+    skin: villagioSkin(VILLAGIO_RED, ['NE', 'SW']),
     parts: [{ anchor: { side: 'SW', at: 0.5, w: 16, d: 6, out: 4 }, floors: [5, 7],
       skin: [{ skin: { kind: 'ribbon', band: '#f1f0ec', finish: 'render', glassH: 1.8, sill: 1.0, module: 1.8, mullion: '#5a6168', glass: RES_GLASS, bandD: 0.2 } }], roof: { parapet: 1.0 } }],
     roof: { parapet: 1.3, deck: '#5f8fa8' },
   },
+  // #33 (+ #22) the green building ("Aqua Tower" in OSM): a long 7-storey block in lime and olive mosaic with an
+  // 11-storey block at its north-west end, white short ends, roof gardens.
+  {
+    id: 'w608141169', name: 'Villagio, green block', floors: 7, groundH: 4.5, floorH: 3.0,
+    skin: villagioSkin(VILLAGIO_GREEN, ['SE', 'NW']),
+    parts: [{ anchor: { side: 'NW', at: 0.5, w: 16.4, d: 24.5, out: 0 }, floors: [7, 10], skin: villagioSkin(VILLAGIO_GREEN, ['SE', 'NW']), roof: { parapet: 1.2, deck: '#6f8c52' } }],
+    roof: { parapet: 1.2, deck: '#6f8c52', plant: [{ w: 3, d: 3, h: 2.5, colour: '#5f7d45', at: [-20, 0] }, { w: 3, d: 3, h: 2.5, colour: '#5f7d45', at: [10, 0] }] },
+  },
+  SKIP('p608141168', 'the green block\'s tall end (drawn as a part of #33)'),
   SKIP('ob@4662.2,1101.5', 'sliver over the red Villagio tower (Open Buildings)'),
   SKIP('w608141163', 'sliver beside the red Villagio tower'),
 
@@ -121,27 +168,19 @@ const specs: HeroSpec[] = [
     roof: { parapet: 1.4, coping: '#8d9297', deck: '#a9a59c', plant: [{ w: 14, d: 8, h: 2.5 }, { w: 10, d: 8, h: 2.5, at: [40, 10] }, { w: 10, d: 8, h: 2.5, at: [-45, -10] }] },
   },
 
-  // #1 and #8: the towers north-east of the interchange. ref: Street View interchange ramp 5.62470,-0.17560 h48 fov 30,
-  // Aug 2024. #1: about 20 floors of white balcony bands and grey glass, a railed roof terrace. #8: a long slab whose
-  // floors step out towards the north-west one after another, so the whole building leans (towards #1 in the view).
-  {
-    id: 'w1124774602', name: 'Residential tower (Tetteh Quarshie north)', floors: 21, groundH: 5, floorH: 3.3,
-    skin: [{ skin: { kind: 'ribbon', band: '#f2f2f0', finish: 'render', glassH: 2.2, sill: 0.5, module: 1.8, mullion: '#6b7278', glass: RES_GLASS, bandD: 1.2 } }],
-    roof: { parapet: 1.2, coping: '#f1f0ec' },
-  },
-  {
-    id: 'w1124774603', name: 'Leaning residential slab (Tetteh Quarshie north)', floors: 16, groundH: 5, floorH: 3.3,
-    tiers: Array.from({ length: 16 }, (_, k) => ({ floors: [k, k] as [number, number], shift: { side: 'NW' as const, d: Math.max(0, k - 2) * 0.75 } })),
-    skin: [
-      { floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.18, lit: 'always' } } },
-      { skin: { kind: 'ribbon', band: '#f2f2f0', finish: 'render', glassH: 2.3, sill: 0.4, module: 1.8, mullion: '#6b7278', glass: RES_GLASS, bandD: 0.6 } },
-    ],
-    roof: { parapet: 1.2, coping: '#f2f2f0' },
-  },
+  // #1 and #8: The Signature apartments (OSM landuse "The Signature", way 1124774601), north-east of the interchange.
+  // ref: Commons "The Signature Apartments, Ayawaso West (P1100124).jpg" (from the south-east; looked at only), the
+  // satellite (two parallel slabs, planted terraces) and Street View from the interchange ramp 5.62470,-0.17560 h48 fov
+  // 30 (Aug 2024). Two terraced slabs whose floors step back towards each other, so from the south-east they make a V:
+  // the south-east slab (#1) is full height at its north-east end and steps down to the south-west; the north-west slab
+  // (#8) the reverse. A white grid of slab edges and columns with dark timber-look panels and tall dark windows,
+  // planted terraces behind white parapets and glass rails, a glazed white podium.
+  signature('w1124774602', 'The Signature, south-east tower', 19, 'SW', 2.8, 'NE'),
+  signature('w1124774603', 'The Signature, north-west tower', 18, 'NE', 3.4, 'SW'),
   // #6 the dark glass tower beside them (same view, left edge). Low confidence.
   {
     id: 'w444487591', name: 'Dark glass tower (Tetteh Quarshie north)', floors: 15, groundH: 5, floorH: 3.4,
-    skin: [{ skin: { kind: 'curtain', module: 1.5, mullion: '#2b2f33', glass: { tint: '#222a30', refl: 0.5 } } }],
+    skin: [{ skin: { kind: 'curtain', module: 1.5, mullion: '#3a4148', glass: { tint: '#46535e', refl: 0.5 } } }],
     roof: { parapet: 1.3, coping: '#2b2f33' },
   },
 
@@ -195,19 +234,6 @@ const specs: HeroSpec[] = [
       cranes: crane ? [{ at: [4, -3], h: 48 + k * 3, jib: 45, heading: [210, 300, 20][k % 3] }] : undefined,
     })),
 
-  // #33 Aqua Tower with its taller part #22, beside the Villagio towers. ref: satellite only: low confidence.
-  {
-    id: 'w608141169', name: 'Aqua Tower', floors: 6, groundH: 4.5, floorH: 3.1,
-    skin: [{ skin: { kind: 'curtain', module: 1.8, mullion: '#6b7278', glass: { tint: '#3f7d8f', refl: 0.45, lit: 'busy' } } }],
-    balconies: [{ sides: 'longest', floors: [1, 5], every: 1, w: 1, depth: 1.4, slab: '#f1f0ec', rail: 'glass', railColour: '#d6dde0' }],
-    roof: { parapet: 1.1 },
-  },
-  {
-    id: 'p608141168', name: 'Aqua Tower, upper block', floors: 9, groundH: 4.5, floorH: 3.1,
-    skin: [{ skin: { kind: 'curtain', module: 1.8, mullion: '#6b7278', glass: { tint: '#3f7d8f', refl: 0.45, lit: 'busy' } } }],
-    balconies: [{ sides: 'longest', floors: [1, 8], every: 1, w: 1, depth: 1.4, slab: '#f1f0ec', rail: 'glass', railColour: '#d6dde0' }],
-    roof: { parapet: 1.1, plant: [{ w: 6, d: 5, h: 3 }] },
-  },
   // the Villagio podium pieces (#45, #156, #191, #82, #83): low white blocks with glass. Satellite; low confidence.
   ...(['w608141162', 'w1133326039', 'ob@4634.0,1105.1', 'ob@4699.9,1109.1', 'ob@4707.3,1117.1'] as const).map((id): HeroSpec => ({
     id, name: 'Villagio podium', floors: 2, groundH: 4.5, floorH: 3.4,

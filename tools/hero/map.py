@@ -21,6 +21,9 @@ for b in bt:
     r = want.get((round(b["cx"], 1), round(b["cy"], 1)))
     if r:
         polys.append((b["poly"], r))
+if "clip" in opts:
+    la0, lo0, la1, lo1 = [float(v) for v in opts["clip"].split(",")]
+    polys = [(p, r) for p, r in polys if la0 - 0.0006 <= r["lat"] <= la1 + 0.0006 and lo0 - 0.0006 <= r["lon"] <= lo1 + 0.0006]
 xs = [p.bounds for p, _ in polys]
 x0 = min(b[0] for b in xs) - 30; y0 = min(b[1] for b in xs) - 30; x1 = max(b[2] for b in xs) + 30; y1 = max(b[3] for b in xs) + 30
 W, H = int((x1 - x0) / mpp), int((y1 - y0) / mpp)
@@ -48,12 +51,16 @@ for poly, r in sorted(polys, key=lambda pr: pr[1]["height"]):
     k = max(0, min(1, (h - 3) / 60))
     col = (int(250 - 170 * k), int(220 - 160 * k), int(170 - 60 * k))
     dr.polygon([P(x, y) for x, y in poly.exterior.coords], fill=col, outline=(60, 60, 60))
+clip = [float(v) for v in opts["clip"].split(",")] if "clip" in opts else None   # lat0,lon0,lat1,lon1: label everything inside
 for poly, r in polys:
-    if r["height"] < 8 and r["area"] < 250:
+    if clip:
+        if not (clip[0] <= r["lat"] <= clip[2] and clip[1] <= r["lon"] <= clip[3]):
+            continue
+    elif r["height"] < 8 and r["area"] < 250:
         continue
     c = poly.representative_point()
     lab = str(r["n"])
     dr.text(P(c.x, c.y), lab, fill=(0, 0, 0), font=font, anchor="mm", stroke_width=2, stroke_fill=(255, 255, 255))
-out = ROOT / "docs/hero" / street / "map.png"
+out = ROOT / "docs/hero" / street / (opts.get("out", "map") + ".png")
 img.save(out)
 print(out.relative_to(ROOT), W, H)
