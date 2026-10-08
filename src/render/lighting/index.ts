@@ -22,8 +22,8 @@ export interface LightingOptions {
 }
 
 /** Streamed objects that cast sun shadows (procedural buildings, authored buildings and their parts, hand-built
- *  landmarks, compound walls). */
-const CASTERS = ['chunk_', 'hero_', 'heroglass_', 'herodetail_', 'landmark_', 'landmarkglass_', 'walls_'];
+ *  landmarks, compound walls, footbridges and interchange structures from the roads upgrade). */
+const CASTERS = ['chunk_', 'hero_', 'heroglass_', 'herodetail_', 'landmark_', 'landmarkglass_', 'walls_', 'struct_'];
 /** small casters: only the nearest cascades take them (in the far ones they are under a texel and cost triangles) */
 const SMALL_CASTERS = new Set(['herodetail_', 'walls_', 'props']);
 /** small objects the reflection probes skip */
