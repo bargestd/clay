@@ -16,7 +16,7 @@ export const MENU_GROUP = { named: 5, junction: 6, street: 7, place: 8, stop: 9,
 
 export interface Menu {
   /** add searchable items (names.json, toolbox areas); `replaceGroup` drops that group's earlier items first */
-  add(items: { name: string; group: number; t: Target }[], replaceGroup?: number): void;
+  add(items: { name: string; group: number; t: Target }[], replaceGroup?: number): Promise<void>;
 }
 const MAX_RESULTS = 60;
 
@@ -157,10 +157,13 @@ export function buildMenu(input: HTMLInputElement, list: HTMLUListElement, bookm
   });
   close();
   return {
-    add(more, replaceGroup) {
+    async add(more, replaceGroup) {
       if (replaceGroup !== undefined) items = items.filter((i) => i.group !== replaceGroup);
       const have = new Set(items.map((i) => i.key + '|' + i.group));
+      let t0 = performance.now();
       for (const m of more) {
+        // a few milliseconds at a time: thousands of names arrive at once
+        if (performance.now() - t0 > 4) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); }
         const key = norm(m.name);
         if (have.has(key + '|' + m.group)) continue;
         have.add(key + '|' + m.group);

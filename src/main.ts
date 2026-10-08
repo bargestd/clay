@@ -49,7 +49,7 @@ interface AccraApi {
   /** lighting upgrade (High and Ultra; ?light=0|1): shadows, AO, post chain and grade, for look-dev from the harness */
   lighting: Lighting | null;
   /** roads upgrade: placed structures and the toolbox, for scripted checks */
-  roads?: { structures: Structures; toolbox: Toolbox };
+  roads?: { structures: Structures; toolbox: Toolbox; labels: Labels };
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
   look(x: number, y: number, agl: number, heading: number, pitch: number): void;
   /** resolves when the road texture arrays are on the GPU (or failed / disabled) */
@@ -273,7 +273,9 @@ async function main(): Promise<void> {
     tri.setAttribute('aLayer', new THREE.Uint8BufferAttribute([0, 0, 0], 1));
     tri.setAttribute('aUv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
     tri.setAttribute('aPrm', new THREE.Uint8BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
-    const warm: THREE.Object3D[] = [roadMat, detailSolidMat, decalMat, drainMaskMat].map((m: THREE.Material) => new THREE.Mesh(tri, m));
+    tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+    tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+    const warm: THREE.Object3D[] = [roadMat, detailSolidMat, decalMat, drainMaskMat, ...structures.materials].map((m: THREE.Material) => new THREE.Mesh(tri, m));
     warm.push(new THREE.LineSegments(tri, cableMat));
     const group = new THREE.Group();
     group.add(...warm);
@@ -362,9 +364,10 @@ async function main(): Promise<void> {
       return (roadTexInfo = 'failed');
     }
   });
-  // detailed names after the city is flyable (pipeline names.py): labels, the where line and Fly-to search
-  ready.then(() => fetchJson<NamesData>('names.json')).then((d) => {
-    labels.addNames(d);
+  // detailed names after the city is flyable and the road textures are up (pipeline names.py): labels, the where line
+  // and Fly-to search
+  roadTextures.then(() => fetchJson<NamesData>('names.json')).then(async (d) => {
+    await labels.addNames(d);
     const add: Parameters<typeof menu.add>[0] = [];
     for (const [n, c, x, y] of d.pts) {
       const cat = d.cats[c];
@@ -377,7 +380,7 @@ async function main(): Promise<void> {
       const x = a.length ? a[0] : l[0], y = a.length ? a[1] : l[1];
       if (r.c <= 4) add.push({ name: r.n, group: MENU_GROUP.street, t: { kind: 'place', p: { n: r.n, t: 3, x, y } } });
     }
-    menu.add(add);
+    await menu.add(add);
   }).catch((e: unknown) => console.warn('names', e));
   // after flyable: the night light, the roof-free ground colour, the ground classes and the ground textures for close range
   ready.then(async () => {
@@ -506,7 +509,7 @@ async function main(): Promise<void> {
       }
     },
   };
-  api.roads = { structures, toolbox };
+  api.roads = { structures, toolbox, labels };
   window.__accra = api;
   if (params.has('debug')) debugPanel(api);
 

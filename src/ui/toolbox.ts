@@ -52,6 +52,8 @@ export class Toolbox {
   private readonly draftDots: THREE.Points;
   private readonly areaLines = new THREE.Group();
   private readonly box = new THREE.Box3Helper(new THREE.Box3(), 0xffd24a);
+  /** the selected structure's zone (where the pipeline's decks give way to it), drawn on the ground */
+  private readonly zoneLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xffd24a, dashSize: 4, gapSize: 3, depthTest: false, transparent: true }));
   private readonly ray = new THREE.Raycaster();
   private down: { x: number; y: number; t: number } | null = null;
   private status = '';
@@ -87,7 +89,9 @@ export class Toolbox {
     this.draftDots.frustumCulled = false;
     this.areaLines.name = 'toolbox_areas';
     this.box.visible = false;
-    for (const o of [this.draftLine, this.draftDots, this.areaLines, this.box]) { o.visible = false; d.scene.add(o); }
+    this.zoneLine.renderOrder = 997;
+    this.zoneLine.frustumCulled = false;
+    for (const o of [this.draftLine, this.draftDots, this.areaLines, this.box, this.zoneLine]) { o.visible = false; d.scene.add(o); }
 
     // pointer: capture phase, before the camera controls see it (so a gizmo drag never orbits the camera)
     d.canvas.addEventListener('pointerdown', (e) => {
@@ -131,7 +135,7 @@ export class Toolbox {
     this.open = on;
     this.panel.hidden = !on;
     document.body.classList.toggle('tools-open', on);
-    if (!on) { this.select(null); this.draft = []; this.drawDraft(); this.d.nav.enabled = true; }
+    if (!on) { this.select(null); this.draft = []; this.drawDraft(); this.d.nav.enabled = true; this.zoneLine.visible = false; }
     this.areaLines.visible = on;
     this.drawAreas();
     this.render();
@@ -199,12 +203,32 @@ export class Toolbox {
     this.selectedDeck = null;
     this.selectedArea = area;
     this.box.visible = false;
-    if (id) this.attach(); else { this.tc.detach(); this.helper.visible = false; }
+    if (id) this.attach(); else { this.tc.detach(); this.helper.visible = false; this.zoneLine.visible = false; }
     this.drawAreas();
+  }
+
+  private drawZone(): void {
+    const p = this.selected ? this.d.structures.placed.get(this.selected) : undefined;
+    this.zoneLine.visible = !!p;
+    if (!p) return;
+    const ring = this.d.structures.footprint(p);
+    const pts: number[] = [];
+    for (let i = 0; i < ring.length; i++) {
+      const [x0, y0] = ring[i], [x1, y1] = ring[(i + 1) % ring.length];
+      const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8));
+      for (let k = 0; k < n; k++) { const x = x0 + ((x1 - x0) * k) / n, y = y0 + ((y1 - y0) * k) / n; pts.push(x, this.d.terrain.heightAt(x, y) + 1, -y); }
+    }
+    pts.push(pts[0], pts[1], pts[2]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    this.zoneLine.geometry.dispose();
+    this.zoneLine.geometry = g;
+    this.zoneLine.computeLineDistances();
   }
 
   private attach(): void {
     const p = this.selected ? this.d.structures.placed.get(this.selected) : undefined;
+    this.drawZone();
     if (!p?.root) { this.tc.detach(); this.helper.visible = false; return; }
     this.tc.attach(p.root);
     this.gizmo(this.mode === 'area' ? 'translate' : this.mode);

@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { cityEdits } from './tools/vite.edits';
+import { cityEdits } from './tools/vite.edits.ts';
 
 export default defineConfig({
   // the toolbox saves city edits into public/edits/city-edits.json (dev server only)

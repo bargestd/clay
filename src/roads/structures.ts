@@ -269,6 +269,9 @@ export class Structures {
     return fbFootprint(s, s.x, s.y, s.heading, 30);
   }
 
+  /** the materials only structures use (compiled ahead with the road programs, not on the first footbridge's frame) */
+  get materials(): THREE.Material[] { return [this.paintMat, this.fenceMat]; }
+
   /** a structure's id from an object hit by a raycast */
   idOf(o: THREE.Object3D | null): string | null {
     while (o) { if (o.userData.structure) return o.userData.structure as string; o = o.parent; }

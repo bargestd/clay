@@ -52,10 +52,15 @@ const AREA_KIND: Record<NamedArea['kind'], Kind> = {
 interface Item { n: string; k: Kind; X: number; Y: number; Z: number; ang?: number; tag: number }
 const TAG = { area: 0, neighbourhood: 1, locality: 2, landmark: 3, junction: 4, stop: 5, poi: 6, street: 7, user: 8, estate: 9 } as const;
 const POOL = 64;
+/** labels that may appear per update (each new one costs a text layout) */
+const NEW_PER_UPDATE = 6;
 
 export class Labels {
   private items: Item[] = [];
   private pool: HTMLDivElement[] = [];
+  /** labels on screen and their elements; elements not in use */
+  private readonly bound = new Map<Item, HTMLDivElement>();
+  private free: HTMLDivElement[] = [];
   private readonly v = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
   /** named roads: centrelines for "on which road" (flat x, y per road, NaN between parts) */
@@ -73,6 +78,7 @@ export class Labels {
       d.className = 'lbl';
       root.appendChild(d);
       this.pool.push(d);
+      this.free.push(d);
     }
   }
 
@@ -80,15 +86,23 @@ export class Labels {
     return { n, k, X: x, Z: -y, Y: Math.max(this.terrain.heightAt(x, y), 0) + k.yOff, tag, ang };
   }
 
-  /** the detailed names (loaded after the city is flyable) */
-  addNames(d: NamesData): void {
+  /** the detailed names (loaded after the city is flyable), taken in slices of a few milliseconds so no frame stalls */
+  async addNames(d: NamesData): Promise<void> {
+    let t0 = performance.now();
+    const yieldSometimes = async () => {
+      if (performance.now() - t0 < 4) return;
+      await new Promise((r) => setTimeout(r, 0));
+      t0 = performance.now();
+    };
     for (const [n, c, x, y] of d.pts) {
+      await yieldSometimes();
       const cat = d.cats[c], k = CAT_KIND[cat];
       if (!k) continue;
       const tag = cat === 'junction' ? TAG.junction : cat === 'stop' ? TAG.stop : cat === 'locality' ? TAG.locality : cat === 'estate' ? TAG.estate : TAG.poi;
       this.items.push(this.item(n, k, x, y, tag));
     }
     for (const r of d.roads) {
+      await yieldSometimes();
       const k = STREET_KIND[Math.min(r.c, STREET_KIND.length - 1)];
       for (let i = 0; i + 2 < r.a.length; i += 3) this.items.push(this.item(r.n, k, r.a[i], r.a[i + 1], TAG.street, (r.a[i + 2] * Math.PI) / 180));
       const flat: number[] = [];
@@ -110,6 +124,7 @@ export class Labels {
   /** areas named in the toolbox: a label at their centre, and they win the "where" line when you are inside one */
   setUserAreas(areas: NamedArea[]): void {
     this.items = this.items.filter((i) => i.tag !== TAG.user);
+    for (const [item, el] of this.bound) if (item.tag === TAG.user) { this.bound.delete(item); el.style.display = 'none'; this.free.push(el); }
     this.user = [];
     for (const a of areas) {
       if (a.ring.length < 3) continue;
@@ -129,7 +144,11 @@ export class Labels {
   }
 
   update(camera: THREE.PerspectiveCamera, agl = 1000): void {
-    if (this.mode !== 'all') { for (const el of this.pool) el.style.display = 'none'; return; }
+    if (this.mode !== 'all') {
+      for (const [, el] of this.bound) { el.style.display = 'none'; this.free.push(el); }
+      this.bound.clear();
+      return;
+    }
     const cam = camera.position, W = innerWidth, H = innerHeight;
     const cands: { p: Item; d: number; sx: number; sy: number; rot: number; op: number }[] = [];
     for (const p of this.items) {
@@ -163,9 +182,9 @@ export class Labels {
     cands.sort((a, b) => a.p.k.rank - b.p.k.rank || a.d - b.d);
     const placed: number[][] = [];
     const shownStreets = new Map<string, number[][]>();
-    let used = 0;
+    const show: { c: (typeof cands)[number]; street: boolean }[] = [];
     for (const c of cands) {
-      if (used >= POOL) break;
+      if (show.length >= POOL) break;
       const w = c.p.n.length * c.p.k.w + 14, h = 18;
       const cr = Math.abs(Math.cos(c.rot)), sr = Math.abs(Math.sin(c.rot));
       const bw = w * cr + h * sr, bh = w * sr + h * cr;
@@ -179,17 +198,29 @@ export class Labels {
         if (prev) prev.push([c.sx, c.sy]); else shownStreets.set(c.p.n, [[c.sx, c.sy]]);
       }
       placed.push(box);
-      const el = this.pool[used++];
-      if (el.textContent !== c.p.n) el.textContent = c.p.n;
-      const cls = 'lbl ' + c.p.k.cls;
-      if (el.className !== cls) el.className = cls;
-      el.style.display = 'block';
-      el.style.opacity = String(Math.min(1, c.op).toFixed(2));
+      show.push({ c, street });
+    }
+    // Each label keeps its element while it stays on screen (changing an element's text makes the browser lay it out
+    // again, and a whole pool of them at once stalls the frame); new labels take free elements, a few per update.
+    const keep = new Set(show.map((x) => x.c.p));
+    for (const [item, el] of this.bound) if (!keep.has(item)) { this.bound.delete(item); el.style.display = 'none'; this.free.push(el); }
+    let fresh = 0;
+    for (const { c, street } of show) {
+      let el = this.bound.get(c.p);
+      if (!el) {
+        if (fresh >= NEW_PER_UPDATE || !this.free.length) continue;
+        el = this.free.pop()!;
+        fresh++;
+        this.bound.set(c.p, el);
+        el.textContent = c.p.n;
+        el.className = 'lbl ' + c.p.k.cls;
+        el.style.display = 'block';
+      }
+      el.style.opacity = Math.min(1, c.op).toFixed(2);
       el.style.transform = street
         ? `translate(${c.sx.toFixed(1)}px, ${c.sy.toFixed(1)}px) translate(-50%, -50%) rotate(${c.rot.toFixed(3)}rad)`
         : `translate(${c.sx.toFixed(1)}px, ${c.sy.toFixed(1)}px) translate(-50%, -100%)`;
     }
-    for (let i = used; i < POOL; i++) this.pool[i].style.display = 'none';
   }
 
   /** where the camera is (local x, y), most specific first: a named area you are inside, the road under you, the

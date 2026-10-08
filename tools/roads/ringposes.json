@@ -706,5 +706,77 @@
   "agl": 30,
   "pitch": -50,
   "back": 25
+ },
+ {
+  "id": "circle-v0",
+  "name": "circle ring 0",
+  "lat": 5.56959,
+  "lon": -0.21535,
+  "x": 515,
+  "y": -4469,
+  "heading": 0,
+  "agl": 220,
+  "pitch": -60,
+  "back": 160
+ },
+ {
+  "id": "circle-v1",
+  "name": "circle ring 0",
+  "lat": 5.56959,
+  "lon": -0.21535,
+  "x": 515,
+  "y": -4469,
+  "heading": 90,
+  "agl": 60,
+  "pitch": -20,
+  "back": 200
+ },
+ {
+  "id": "circle-v2",
+  "name": "circle ring 0",
+  "lat": 5.56959,
+  "lon": -0.21535,
+  "x": 515,
+  "y": -4469,
+  "heading": 200,
+  "agl": 40,
+  "pitch": -12,
+  "back": 170
+ },
+ {
+  "id": "circle-v3",
+  "name": "circle ring 0",
+  "lat": 5.56959,
+  "lon": -0.21535,
+  "x": 515,
+  "y": -4469,
+  "heading": 300,
+  "agl": 25,
+  "pitch": -6,
+  "back": 140
+ },
+ {
+  "id": "circle-v4",
+  "name": "circle ring 0",
+  "lat": 5.56959,
+  "lon": -0.21535,
+  "x": 515,
+  "y": -4469,
+  "heading": 45,
+  "agl": 14,
+  "pitch": -2,
+  "back": 90
+ },
+ {
+  "id": "circle-v5",
+  "name": "circle ring 0",
+  "lat": 5.56959,
+  "lon": -0.21535,
+  "x": 515,
+  "y": -4469,
+  "heading": 150,
+  "agl": 90,
+  "pitch": -35,
+  "back": 160
  }
 ]
