@@ -12,6 +12,7 @@ interface AreaEntry {
 export const HERO_AREAS: AreaEntry[] = [
   { id: 'airport-city', bounds: [3870, -1550, 5770, 120], load: () => import('./areas/airportCity').then((m) => m.default) },
   { id: 'airport-north', bounds: [4357, -639, 5418, 2046], load: () => import('./areas/airportNorth').then((m) => m.default) },
+  { id: 'independence-ave', bounds: [1450, -6750, 4450, -2050], load: () => import('./areas/independenceAve').then((m) => m.default) },
   // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out
   ...LANDMARKS.map((l): AreaEntry => ({
     id: `landmark:${l.id}`, bounds: l.bounds,

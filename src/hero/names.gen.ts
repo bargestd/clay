@@ -2,6 +2,16 @@
 // Fly-to search (src/ui/menu.ts). Do not edit by hand.
 export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 {
+"n": "ADB House",
+"x": 2070.2,
+"y": -6094.5
+},
+{
+"n": "Accra City Hotel",
+"x": 1800.5,
+"y": -6302.4
+},
+{
 "n": "Accra Ghana Temple",
 "x": 2906.0,
 "y": -4706.0
@@ -15,6 +25,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Accra Marriott Hotel",
 "x": 4816.5,
 "y": -559.9
+},
+{
+"n": "Accra Metropolitan Assembly",
+"x": 1824.1,
+"y": -6546.5
 },
 {
 "n": "African Regent Hotel",
@@ -92,6 +107,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 312.2
 },
 {
+"n": "GCB Bank head office",
+"x": 2137.1,
+"y": -6303.1
+},
+{
 "n": "GCB bank branch",
 "x": 4623.6,
 "y": -456.1
@@ -125,6 +145,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Ministry of Foreign Affairs",
 "x": 4544.9,
 "y": -659.5
+},
+{
+"n": "Ministry of Roads and Highways",
+"x": 2054.2,
+"y": -6299.9
 },
 {
 "n": "Mirage Residence",
