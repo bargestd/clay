@@ -10,10 +10,23 @@ export interface Quality {
   minLoadRadius: number;
   maxLoadRadius: number;
   workers: number;
-  /** painted ground texture size for the detail domain (32 x 20 km) */
-  groundTexWidth: number;
-  /** terrain mesh: one vertex every `terrainStride` heightmap samples (31.25 m each) */
-  terrainStride: number;
+  /** night street-light texture over the detail domain (32 x 20 km), pixels wide */
+  nightTexWidth: number;
+  /** terrain LOD (M3 A/B): 'cdlod' = quadtree by 3D distance, 'clipmap' = nested rings around the camera */
+  terrain: string;
+  /** CDLOD: LOD range in grid spacings (>= 128 keeps neighbouring nodes within one LOD) */
+  terrainRatio: number;
+  /** clipmap: ring half-size in blocks (even) */
+  terrainRings: number;
+  /** Sentinel-2 ground colour at 20 m instead of 10 m (a quarter of the download and memory) */
+  macroHalf: boolean;
+  /** ground colour format (M3 A/B): 'ktx2' (GPU-compressed) or 'webp' */
+  macroFmt: string;
+  /** ground textures splatted within this distance (m): beyond ~0.3 m a pixel their detail is gone, the cost is not
+   *  (M3 profile, 1080p: 1200 m cost 0.9 ms a frame at 600 m up for nothing visible) */
+  splatFar: number;
+  /** splatting (M3 A/B): 'blend' = four 10 m cells height-blended, 'nearest' = the dominant class only */
+  splat: string;
   /** GPU upload budget per frame */
   uploadMB: number;
   maxNewMeshesPerFrame: number;
@@ -29,24 +42,27 @@ export interface Quality {
 
 const PRESETS: Record<PresetName, Quality> = {
   low: {
-    preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, groundTexWidth: 2048,
-    terrainStride: 2, uploadMB: 1, maxNewMeshesPerFrame: 2, antialias: true,
+    preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536,
+    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend',
+    uploadMB: 1, maxNewMeshesPerFrame: 2, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s',
   },
   medium: {
-    preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, groundTexWidth: 4096,
-    terrainStride: 2, uploadMB: 2, maxNewMeshesPerFrame: 4, antialias: true,
+    preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
+    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend',
+    uploadMB: 2, maxNewMeshesPerFrame: 4, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s',
   },
   high: {
-    preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, groundTexWidth: 6144,
-    // terrainStride 2: M0 A/B, the 31 m mesh was 1.5 M of 2.6 M triangles on screen and ~2 ms GPU; M3 brings terrain LOD
-    terrainStride: 2, uploadMB: 3, maxNewMeshesPerFrame: 6, antialias: true,
+    preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
+    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend',
+    uploadMB: 3, maxNewMeshesPerFrame: 6, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s',
   },
   ultra: {
-    preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, groundTexWidth: 8192,
-    terrainStride: 1, uploadMB: 4, maxNewMeshesPerFrame: 8, antialias: true,
+    preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
+    terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend',
+    uploadMB: 4, maxNewMeshesPerFrame: 8, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc',
   },
 };

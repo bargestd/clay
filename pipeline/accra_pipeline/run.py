@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import time
 
-from . import buildings, fetch, heights, openbuildings, osm, overview, pack, roads, sentinel, terrain
+from . import buildings, fetch, ground, heights, openbuildings, osm, overview, pack, roads, sentinel, terrain
 
 STAGES = {
     "fetch": lambda: fetch.main(["all"]),
@@ -14,11 +14,12 @@ STAGES = {
     "heights": heights.run,
     "terrain": terrain.run,
     "overview": overview.run,
-    "sentinel": sentinel.run,       # Sentinel-2 dry-season composite (road-surface classifier)
+    "sentinel": sentinel.run,       # Sentinel-2 dry-season composites: road-surface classifier, ground colour (detail + ring)
     "roads": roads.run,
+    "ground": ground.run,           # ground classes and Sentinel-2 ground colour (after roads: inpaints their surfaces)
     "pack": pack.run,
 }
-# not in the default run (needs Pillow and a basisu build): uv run --with pillow python -m accra_pipeline.textures
+# not in the default run (needs a basisu build): uv run python -m accra_pipeline.textures
 
 
 def main(argv: list[str]) -> None:

@@ -5,13 +5,15 @@ import { Frame } from './geo/frame';
 import { DATA_ROOT, fetchJson, type Bookmark, type Landmark, type Manifest, type Place } from './data/manifest';
 import { TerrainSampler, type TerrainData } from './gen/terrainSampler';
 import { GenPool } from './workers/pool';
-import type { TerrainMeshData, WorldInit, WorldResponse } from './workers/protocol';
+import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming } from './stream/streaming';
 import { buildingLayer, detailLayer, ORDER, roadLayer } from './stream/layers';
 import { memory, textureBytes } from './stream/memory';
-import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, createTerrainMaterial, groundTexture, type SharedUniforms } from './render/materials';
+import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
 import { Props } from './render/props';
+import { loadImages, loadKtx2 } from './render/ktx2';
+import { TerrainRenderer, type TerrainMode } from './render/terrain';
 import { Sky } from './render/sky';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
@@ -40,6 +42,16 @@ interface AccraApi {
   look(x: number, y: number, agl: number, heading: number, pitch: number): void;
   /** resolves when the road texture arrays are on the GPU (or failed / disabled) */
   roadTextures: Promise<string>;
+  /** the 3D point under a client pixel (local x, y, height) and the terrain height there, or null for sky */
+  pick(x: number, y: number): { x: number; y: number; h: number; ground: number } | null;
+  /** terrain debug / A/B: LOD mode, height exaggeration, Earth curvature, normal relief boost */
+  setTerrain(o: { mode?: TerrainMode; exag?: number; curve?: boolean; relief?: number; sat?: number; warm?: [number, number, number]; env?: number; haze?: number; splat?: 'blend' | 'nearest'; bg?: number;
+    /** wireframe terrain; cracks: magenta sky, no sea or buildings, so any gap in the terrain shows */
+    wire?: boolean; cracks?: boolean;
+    /** profiling: draw the terrain / sea at all, ground textures and classes on or off */
+    terrainVisible?: boolean; seaVisible?: boolean; gtex?: number; cls?: number; splatNear?: number; splatFar?: number;
+    /** profiling: show or hide scene objects by name prefix (chunk_, roads_, decals_, detail_, props, ...) */
+    layers?: Record<string, boolean>; water?: [number, number, number, number] }): void;
 }
 declare global { interface Window { __accra: AccraApi } }
 
@@ -81,18 +93,13 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 2, 90000);
   const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
-    uHaze: { value: 26000 }, uFadeR: { value: q.minLoadRadius } };
+    uHaze: { value: 40000 }, uFadeR: { value: q.minLoadRadius } };
   {
     const [x0, y0, x1, y1] = frame.detail;
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
   }
   const buildingMat = createBuildingMaterial(shared);
   const roadUniforms = createRoadUniforms();
-  const roadMask = { value: null as THREE.Texture | null }, roadNear = { value: 0 };
-  const detailMat = createTerrainMaterial(shared, null, null, { road: roadUniforms, roadMask, roadNear });
-  const ringMat = createTerrainMaterial(shared, null, null);
-  applyDrainCut(detailMat);
-  applyDrainCut(ringMat);
   const roadMat = createRoadMaterial(roadUniforms, shared);
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;   // 5 cm above the terrain at any range
   const detailSolidMat = createRoadMaterial(roadUniforms, shared);
@@ -106,27 +113,38 @@ async function main(): Promise<void> {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vCamD;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(70.0, 190.0, vCamD);');
   };
-  const sky = new Sky(renderer, scene, shared, [detailMat, ringMat]);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(160000, 160000),
-    new THREE.MeshStandardMaterial({ color: 0x1d5566, roughness: 0.12, metalness: 0.0, envMapIntensity: 0.9 }));
+  const sky = new Sky(renderer, scene, shared);
+  // the sea: a plane that follows the camera (tessellated so the optional Earth curvature can bend it with the terrain);
+  // M7 replaces it with real water
+  const curve = { value: params.get('curve') === '1' ? 1 / (2 * 6371000) : 0 };
+  const seaGeo = new THREE.PlaneGeometry(180000, 180000, 144, 144);
+  seaGeo.rotateX(-Math.PI / 2);
+  const sea = new THREE.Mesh(seaGeo, new THREE.MeshStandardMaterial({ color: 0x1d5566, roughness: 0.12, metalness: 0.0, envMapIntensity: 0.9 }));
   (sea.material as THREE.MeshStandardMaterial).onBeforeCompile = (sh) => {
     sh.uniforms.uHaze = shared.uHaze;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.uniforms.uCurv = curve;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\nuniform float uCurv;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        { vec2 d = vHazeW.xz - cameraPosition.xz; transformed.y -= uCurv * dot(d, d); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vHazeW;\n${HAZE_PARS}`)
       .replace('#include <fog_fragment>', HAZE_FOG);
   };
-  sea.rotation.x = -Math.PI / 2;
-  sea.updateMatrix();
+  sea.frustumCulled = false;
   sea.matrixAutoUpdate = false;
+  sea.renderOrder = ORDER.cut + 1;        // after the terrain: mostly hidden below it, so depth-rejected before shading
   scene.add(sea);
 
-  // ------------------------------------------------------------------ world worker: terrain, meshes, painted ground
+  const pickOwn: { obj: THREE.Mesh; material: THREE.Material }[] = [];
+  // ------------------------------------------------------------------ world worker: heightmaps, terrain maps, night light
   setProgress(0.15, 'decoding terrain…');
   const maxTex = renderer.capabilities.maxTextureSize;
   const world = new Worker(new URL('./workers/world.worker.ts', import.meta.url), { type: 'module', name: 'world' });
-  let terrainReady = false, groundReady = false, workerBytes = 0;
+  let terrainR: TerrainRenderer | null = null;
+  let terrainReady = false, macroReady = false, groundDone = false, workerBytes = 0;
   const timings: Record<string, number> = {};
+  let mapsResolve!: (m: TerrainMaps) => void;
+  const terrainMaps = new Promise<TerrainMaps>((r) => (mapsResolve = r));
   const terrainData = new Promise<TerrainData>((resolve, reject) => {
     world.onmessage = (e: MessageEvent) => {
       const m = e.data as WorldResponse;
@@ -134,50 +152,68 @@ async function main(): Promise<void> {
         timings.terrainDecode = m.ms;
         workerBytes += m.bytes;
         resolve(m.data);
-      } else if (m.type === 'terrainMesh') {
-        addTerrain(m.detail, detailMat, 'terrain');
-        addTerrain(m.ring, ringMat, 'terrain');
-        terrainReady = true;
-        timings.terrainMesh = m.ms;
+      } else if (m.type === 'terrainMaps') {
+        timings.terrainMaps = m.ms;
+        mapsResolve(m.maps);
+      } else if (m.type === 'night') {
+        shared.uNightTex.value = groundTexture(m.night, renderer);
+        memory.add('night', textureBytes(m.night.width, m.night.height));
+        laterBytes += m.bytes;
+        timings.night = m.ms;
+        laterParts.night = true;
       } else if (m.type === 'ground') {
-        const day = groundTexture(m.day, renderer), night = groundTexture(m.night, renderer), ring = groundTexture(m.ring, renderer);
-        detailMat.map = day; detailMat.emissiveMap = night; detailMat.color.set(0xffffff); detailMat.needsUpdate = true;
-        shared.uNightTex.value = night;
-        ringMat.map = ring; ringMat.color.set(0xffffff); ringMat.needsUpdate = true;
-        roadMask.value = groundTexture(m.roads, renderer, false);
-        detailMat.needsUpdate = true;
-        memory.add('ground', textureBytes(m.day.width, m.day.height) + textureBytes(m.night.width, m.night.height) + textureBytes(m.ring.width, m.ring.height)
-          + textureBytes(m.roads.width, m.roads.height));
-        groundReady = true;
-        workerBytes += m.bytes;
-        timings.ground = m.ms;
+        terrainR?.setClasses(m.classes, m.w, m.h);
+        memory.add('ground', m.w * m.h);
+        timings.groundClasses = m.ms;
+        laterBytes += m.bytes;
+        laterParts.classes = true;
       } else if (m.type === 'error') {
+        console.error('world worker', m.message);
         reject(new Error(m.message));
       }
     };
   });
   const init: WorldInit = {
-    type: 'init', dataRoot: DATA_ROOT, files: { overview: manifest.files.overview, terrain: manifest.files.terrain },
-    groundTexWidth: Math.min(q.groundTexWidth, maxTex), terrainStride: q.terrainStride,
+    type: 'init', dataRoot: DATA_ROOT,
+    files: { overview: manifest.files.overview, terrain: manifest.files.terrain, ground: manifest.files.ground },
+    nightTexWidth: Math.min(q.nightTexWidth, maxTex),
   };
   world.postMessage(init);
 
-  function addTerrain(d: TerrainMeshData, mat: THREE.Material, kind: string): void {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(d.positions, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(d.normals, 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(d.uvs, 2));
-    g.setIndex(new THREE.BufferAttribute(d.indices, 1));
-    g.computeBoundingSphere();
-    const mesh = new THREE.Mesh(g, mat);
-    mesh.matrixAutoUpdate = false;
-    mesh.renderOrder = ORDER.cut;           // after the drain masks
-    scene.add(mesh);
-    memory.add(kind, d.positions.byteLength + d.normals.byteLength + d.uvs.byteLength + d.indices.byteLength);
-  }
+  // Sentinel-2 colour for the first view: the city as photographed and the 40 km ring (the roof-free ground layer, the
+  // ground classes and their textures follow once the city is flyable)
+  const mf = manifest.files.macro;
+  /** compressed bytes fetched after the city is flyable (worker and main thread) */
+  let laterBytes = 0;
+  const laterParts = { night: false, classes: false, macro: false, textures: false };
+  // M3 A/B: ?qset=macroFmt:webp loads the same colour as WebP (full resolution only)
+  const loadMacro = (files: string[]) => q.macroFmt === 'webp'
+    ? loadImages(renderer, files.map((f) => DATA_ROOT + f.replace(/(_half)?\.ktx2$/, '.webp')))
+    : loadKtx2(renderer, files.map((f) => DATA_ROOT + f));
+  const macroP = loadMacro([q.macroHalf ? mf.carpetHalf : mf.carpet, mf.ringHalf])
+    .then((r) => {
+      memory.add('macro', r.gpuBytes);
+      timings.macroKB = Math.round(r.bytes / 1024);      // main-thread fetch: counted in the resource timings
+      return r.textures;
+    });
+  Promise.all([terrainData, terrainMaps, macroP]).then(([data, maps, macro]) => {
+    const t0 = performance.now();
+    terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
+      { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat });
+    terrainR.u.uCurv = curve;
+    terrainR.setMacro(macro[0], macro[1], null);
+    applyDrainCut(terrainR.material);
+    for (const m of terrainR.meshes) {
+      m.renderOrder = ORDER.cut;                       // after the drain masks
+      pickOwn.push({ obj: m, material: terrainR.pickMaterial });
+    }
+    scene.add(terrainR.object);
+    memory.add('terrain', terrainR.gpuBytes);
+    timings.terrainGpu = Math.round(performance.now() - t0);
+    terrainReady = macroReady = true;
+  }).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));
 
   const tdata = await terrainData;
-  tdata.meshStride = q.terrainStride;      // roads drape on the rendered triangles (TerrainSampler.meshHeightAt)
   const terrain = new TerrainSampler(tdata);
   setProgress(0.35, 'starting the builders…');
   const pool = new GenPool(q.workers);
@@ -208,7 +244,8 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------------ camera, UI
   const cam = new FreeCamera(camera, terrain, frame.ring);
-  const nav = new MouseNav(cam, canvas, new Picker(renderer, scene, [sky.mesh]), terrain);
+  const picker = new Picker(renderer, scene, [sky.mesh, sea], pickOwn);
+  const nav = new MouseNav(cam, canvas, picker, terrain);
   const bmView = (b: Bookmark, v: 'overview' | 'low'): View => cam.viewOf(b.x, b.y, b.heading, b.views[v].agl, b.views[v].back);
   const startBm = bookmarks.find((b) => b.id === (params.get('bm') ?? '')) ?? null;
   const hash = location.hash.match(/^#@(-?[\d.]+),(-?[\d.]+)(?:,([\d.]+))?(?:,(-?[\d.]+))?(?:,(-?[\d.]+))?/);
@@ -259,6 +296,29 @@ async function main(): Promise<void> {
       return (roadTexInfo = 'failed');
     }
   });
+  // after flyable: the night light, the roof-free ground colour, the ground classes and the ground textures for close range
+  ready.then(async () => {
+    const t0 = performance.now();
+    world.postMessage({ type: 'night' });
+    world.postMessage({ type: 'ground' });
+    const macroG = loadMacro([q.macroHalf ? mf.groundHalf : mf.ground]).then((r) => {
+      memory.add('macro', r.gpuBytes);
+      laterBytes += r.bytes;
+      terrainR?.setMacro(null, null, r.textures[0]);
+      laterParts.macro = true;
+    });
+    const base = `${import.meta.env.BASE_URL}textures/`;
+    const tex = loadKtx2(renderer, ['ground_albedo.ktx2', 'ground_normal.ktx2', 'ground_orm.ktx2'].map((f) => base + f),
+      { repeat: true, color: [true, false, false] }).then((r) => {
+      memory.add('groundTextures', r.gpuBytes);
+      laterBytes += r.bytes;
+      terrainR?.setGroundTextures(r.textures[0], r.textures[1], r.textures[2]);
+      laterParts.textures = true;
+    });
+    await Promise.allSettled([macroG, tex]);
+    timings.groundLoad = Math.round(performance.now() - t0);
+  }).catch((e: unknown) => console.error('ground', e));
+
   const api: AccraApi = {
     ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures,
     goto(id, view = 'overview') {
@@ -280,7 +340,8 @@ async function main(): Promise<void> {
         const start = performance.now();
         let settled = 0;
         const tick = () => {
-          const ok = terrainReady && groundReady && streaming.idle() && !cam.flying;
+          groundDone ||= Object.values(laterParts).every(Boolean);
+          const ok = terrainReady && macroReady && (!loaded || groundDone) && streaming.idle() && !cam.flying;
           settled = ok ? settled + 1 : 0;
           if (settled >= 30) resolve(true);
           else if (performance.now() - start > timeoutMs) resolve(false);
@@ -293,7 +354,10 @@ async function main(): Promise<void> {
       const s = streaming.stats(), f = frames.summary();
       return { ...s, fps: f.fps, low1: f.low1, calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
         gpuMemMB: memory.total() / 1048576, memory: memory.byKind(), flyableMs: api.flyableMs, timings, preset: q.preset, gpu: gpuName,
-        props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near };
+        props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near, gpuMs: gpuTimer.last,
+        cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3) },
+        terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
+        laterMB: +(laterBytes / 1048576).toFixed(2) };
     },
     bench() {
       return new Promise<BenchResult>((resolve) => {
@@ -317,18 +381,55 @@ async function main(): Promise<void> {
     },
     setNight,
     look(x, y, agl, heading, pitch) {
-      const g = Math.max(terrain.heightAt(x, y), terrain.meshHeightAt(x, y));
+      const g = terrain.heightAt(x, y);
       cam.set({ x, y: g + agl, z: -y, yaw: (-heading * Math.PI) / 180, pitch: (pitch * Math.PI) / 180 });
       streamT = 1;
     },
+    pick(x, y) {
+      const p = picker.pick(camera, x, y);
+      return p ? { x: p.x, y: -p.z, h: p.y, ground: terrain.heightAt(p.x, -p.z) } : null;
+    },
+    setTerrain(o) {
+      if (!terrainR) return;
+      if (o.mode) terrainR.setMode(o.mode);
+      if (o.exag !== undefined) terrainR.u.uExag.value = o.exag;
+      if (o.curve !== undefined) curve.value = o.curve ? 1 / (2 * 6371000) : 0;
+      if (o.relief !== undefined) terrainR.u.uRelief.value = o.relief;
+      if (o.sat !== undefined) terrainR.u.uMacSat.value = o.sat;
+      if (o.warm) terrainR.u.uMacWarm.value.set(...o.warm);
+      if (o.env !== undefined) terrainR.material.envMapIntensity = o.env;
+      if (o.haze !== undefined) shared.uHaze.value = o.haze;
+      if (o.splat) terrainR.u.uSplat1.value = o.splat === 'nearest' ? 1 : 0;
+      if (o.bg !== undefined) terrainR.u.uMacBG.value = o.bg;
+      if (o.wire !== undefined) terrainR.material.wireframe = o.wire;
+      if (o.terrainVisible !== undefined) terrainR.object.visible = o.terrainVisible;
+      if (o.seaVisible !== undefined) sea.visible = o.seaVisible;
+      if (o.gtex !== undefined) terrainR.u.uGTex.value = o.gtex;
+      if (o.cls !== undefined) terrainR.u.uClsOn.value = o.cls;
+      if (o.splatNear !== undefined) terrainR.u.uSplatNear.value = o.splatNear;
+      if (o.splatFar !== undefined) terrainR.u.uSplatFar.value = o.splatFar;
+      if (o.water) terrainR.u.uWater.value.set(...o.water);
+      if (o.layers) {
+        const L = o.layers;
+        scene.traverse((ob) => { for (const k in L) if (ob.name.startsWith(k)) ob.visible = L[k]; });
+      }
+      if (o.cracks !== undefined) {
+        sky.mesh.visible = sea.visible = !o.cracks;
+        scene.background = o.cracks ? new THREE.Color(0xff00ff) : null;
+        scene.traverse((ob) => { if (ob.name.startsWith('chunk_')) ob.visible = !o.cracks; });
+      }
+    },
   };
   window.__accra = api;
+  if (params.has('debug')) debugPanel(api);
 
   // ------------------------------------------------------------------ loop
   const hudWhere = $('hud').querySelector('.where') as HTMLElement, hudStats = $('hud').querySelector('.stats') as HTMLElement;
   let last = performance.now(), streamT = 1, hudT = 1, frameNo = 0, loaded = false;
   const camVel = new THREE.Vector3(), prevPos = camera.position.clone(), tmpV = new THREE.Vector3();
   let lastStreamPass = false;
+  /** CPU ms per frame (moving averages): terrain node selection, three's render submission, the whole frame callback */
+  let terrainCpuMs = 0, renderCpuMs = 0, frameCpuMs = 0;
   const loadStart = performance.now();
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -348,7 +449,9 @@ async function main(): Promise<void> {
       const heap = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0;
       benchRun.flight.update(camera, dt, { ms: rawMs, calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
         buildings: s.buildings, ready: s.ready, queued: s.queued + s.inFlight, upMB: s.uploadedMBFrame, gpuMs: gpuTimer.last,
-        attached: streaming.attachedFrame, streamPass: lastStreamPass, heapMB: Math.round(heap / 1048576) });
+        attached: streaming.attachedFrame, streamPass: lastStreamPass, heapMB: Math.round(heap / 1048576),
+        programs: renderer.info.programs?.length ?? 0, nodes: terrainR ? terrainR.nodes[0] + terrainR.nodes[1] : 0,
+        x: Math.round(camera.position.x), y: Math.round(-camera.position.z) });
       if (benchRun.flight.done) {
         const r = benchRun.flight.result({ preset: q.preset, gpuMemMaxMB: gpuMemMax, genUsPerBuilding: s.usPerBuilding,
           gpu: gpuName, pixelRatio: renderer.getPixelRatio() });
@@ -364,7 +467,7 @@ async function main(): Promise<void> {
     const p = camera.position;
     const ground = terrain.heightAt(p.x, -p.z);
     // near plane follows the height above ground: 25 cm at eye level (kerbs, drains), 2 m from the air (depth precision)
-    const near = Math.min(2, Math.max(0.2, (p.y - Math.max(ground, terrain.meshHeightAt(p.x, -p.z))) * 0.12));
+    const near = Math.min(2, Math.max(0.2, (p.y - ground) * 0.12));
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
     // velocity from the camera itself (free flight, fly-to, bench rails): feeds the streaming prefetch
     if (dt > 0) {
@@ -387,11 +490,21 @@ async function main(): Promise<void> {
     streaming.pump();
     props.update();
     roadUniforms.uTime.value = now / 1000;
-    roadNear.value = p.y - ground < q.roadMaxAgl ? q.roadRadius : 0;
     updateRoadOrigin(roadUniforms, camera);
     sky.follow(camera);
+    sea.position.set(Math.round(p.x / 1250) * 1250, 0, Math.round(p.z / 1250) * 1250);
+    sea.updateMatrix();
+    if (terrainR) {
+      terrainR.u.uRoadNear.value = p.y - ground < q.roadMaxAgl ? q.roadRadius : 0;
+      camera.updateMatrixWorld();
+      const tu = performance.now();
+      terrainR.update(camera, p.y - ground);
+      terrainCpuMs += (performance.now() - tu - terrainCpuMs) * 0.05;
+    }
     gpuTimer.begin();
+    const r0 = performance.now();
     renderer.render(scene, camera);
+    renderCpuMs += (performance.now() - r0 - renderCpuMs) * 0.05;
     gpuTimer.end();
     gpuMemMax = Math.max(gpuMemMax, memory.total() / 1048576);
     if ((frameNo++ & 1) === 0) labels.update(camera, p.y - ground);
@@ -400,7 +513,7 @@ async function main(): Promise<void> {
       const s = streaming.stats();
       setProgress(0.35 + 0.65 * Math.min(1, s.ready / Math.max(8, s.ready + s.queued + s.inFlight)),
         `building the city… ${s.buildings.toLocaleString()} buildings`);
-      if (terrainReady && groundReady && (streaming.idle(['buildings']) || now - loadStart > 12000)) {
+      if (terrainReady && macroReady && (streaming.idle(['buildings']) || now - loadStart > 12000)) {
         loaded = true;
         api.flyableMs = Math.round(performance.now());
         const mainBytes = performance.getEntriesByType('resource').reduce((a, e) => a + ((e as PerformanceResourceTiming).transferSize || 0), 0);
@@ -429,9 +542,29 @@ async function main(): Promise<void> {
         roads: `${r.ready} chunks ${(r.tris / 1e6).toFixed(2)} M tris r ${(r.radius / 1000).toFixed(1)} km ${r.genMsAvg.toFixed(0)} ms/chunk`,
         detail: `${d.ready} chunks ${(d.tris / 1e3).toFixed(0)} k tris, ${props.count} props (${props.drawCalls} draws) ${d.genMsAvg.toFixed(0)} ms/chunk`,
         near: camera.near.toFixed(2) + ' m',
+        terrain: terrainR ? `${terrainR.modeName} ${terrainR.nodes.join(' + ')} nodes ${(terrainR.triangles / 1e3).toFixed(0)} k tris` : '…',
       });
     }
+    frameCpuMs += (performance.now() - now - frameCpuMs) * 0.05;
   });
+}
+
+/** ?debug: terrain exaggeration (debug only: roads and buildings keep true heights), curvature, LOD mode */
+function debugPanel(api: AccraApi): void {
+  const d = document.createElement('div');
+  d.id = 'tdebug';
+  d.className = 'panel';
+  d.innerHTML = `<label>relief × <input id="dExag" type="range" min="1" max="6" step="0.5" value="1"> <span id="dExagV">1</span></label>
+    <label><input id="dCurve" type="checkbox"> Earth curvature</label>
+    <label>terrain LOD <select id="dMode"><option value="cdlod">CDLOD</option><option value="clipmap">clipmap</option></select></label>`;
+  document.body.appendChild(d);
+  const exag = d.querySelector('#dExag') as HTMLInputElement, curveBox = d.querySelector('#dCurve') as HTMLInputElement;
+  const mode = d.querySelector('#dMode') as HTMLSelectElement;
+  curveBox.checked = new URLSearchParams(location.search).get('curve') === '1';
+  exag.addEventListener('input', () => { api.setTerrain({ exag: +exag.value }); (d.querySelector('#dExagV') as HTMLElement).textContent = exag.value; });
+  curveBox.addEventListener('change', () => api.setTerrain({ curve: curveBox.checked }));
+  mode.addEventListener('change', () => api.setTerrain({ mode: mode.value as TerrainMode }));
+  for (const el of [exag, curveBox, mode]) el.addEventListener('keydown', (e) => e.stopPropagation());
 }
 
 main().catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));

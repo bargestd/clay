@@ -1,6 +1,7 @@
 // Messages between the main thread and the workers. Results carry transferable buffers.
 import type { ChunkMesh } from '../gen/buildings';
 import type { RoadBase, RoadDetail } from '../gen/roads';
+import type { SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 
@@ -31,22 +32,22 @@ export type GenResponse = GenChunkResult | GenError | GenCancelled;
 export interface WorldInit {
   type: 'init';
   dataRoot: string;
-  files: { overview: string; terrain: string };
-  groundTexWidth: number;
-  terrainStride: number;
+  files: { overview: string; terrain: string; ground: string };
+  /** night street-light texture width over the detail domain (px) */
+  nightTexWidth: number;
 }
+/** after the city is flyable: paint the night light, fetch the ground classes */
+export interface WorldLater { type: 'night' | 'ground' }
+export type WorldRequest = WorldInit | WorldLater;
 
-export interface TerrainMeshData {
-  positions: Float32Array;
-  normals: Float32Array;
-  uvs: Float32Array;
-  indices: Uint32Array;
-}
+/** GPU terrain inputs (src/gen/terrainMaps.ts): RG half-float slope maps with mips and the node height bounds pyramid */
+export interface TerrainMaps { slopeDetail: SlopeLevel[]; slopeRing: SlopeLevel[]; nodeBounds: Float32Array }
 
 export type WorldResponse =
   | { type: 'terrain'; data: TerrainData; ms: number; bytes: number }
-  | { type: 'terrainMesh'; detail: TerrainMeshData; ring: TerrainMeshData; ms: number }
-  | { type: 'ground'; day: ImageBitmap; night: ImageBitmap; ring: ImageBitmap; roads: ImageBitmap; ms: number; bytes: number }
+  | { type: 'terrainMaps'; maps: TerrainMaps; ms: number }
+  | { type: 'night'; night: ImageBitmap; ms: number; bytes: number }
+  | { type: 'ground'; classes: Uint8Array; w: number; h: number; ms: number; bytes: number }
   | { type: 'error'; message: string };
 
 /** Minimal typing for a dedicated worker scope (avoids pulling the WebWorker lib into the DOM build). */

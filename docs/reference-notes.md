@@ -78,3 +78,35 @@ M0 is a port of the existing viewer onto the new architecture; it had no visual 
 - Markings: white edge lines and long-dash white centre lines on arterials; side streets mostly unmarked.
 - Furniture: single-arm galvanised streetlights (solar heads on newer roads), concrete and wooden utility poles with
   dense cables, pole billboards, umbrellas and container kiosks at the kerb, medians with grass and palms.
+
+## M3 Terrain and ground (7 Oct 2026)
+
+Looked at Google Maps terrain and satellite layers only; nothing saved, traced or used as texture.
+
+**Terrain shape (terrain layer, z11–z13)**
+- The **Akuapem / Akwapim ridge** is the one big relief feature: a steep scarp running SW–NE from around Pokuase and
+  Aburi (5.75°N) past 5.95°N, 25–35 km north-east of the centre, ~300–450 m high. Everything south of it is a gently
+  sloping coastal plain. It sits in our 40 km ring, not the detail area.
+- **Weija:** the reservoir fills a valley; a ridge runs north from Weija along its east side towards Gbawe and
+  Mallam; lower hills south-west towards Kasoa.
+- **North-west:** a hilly band around Ofankor, Pokuase and Taifa; **Legon hill** stands up north of Achimota;
+  **Achimota forest** is flat.
+- The coastal strip is low and flat with short bluffs at Jamestown and Osu; lagoons (Korle, Sakumono, the Densu delta)
+  sit at sea level.
+- Our DTM hillshade shows the same features in the same places (ridges, Legon hill, the Weija valley).
+
+**Ground from above (satellite, z16–z17)**
+- **Madina:** roofs almost touch; the little open ground is dusty **grey-brown compacted earth and concrete yards**, not
+  bright orange; streets are brownish laterite or grey asphalt; scattered dark tree canopies.
+- **University of Ghana, Legon:** red clay-tile roofs, dense tree canopy, **dry olive-brown grass** on open ground,
+  sports fields in a patchy green-brown, laterite paths.
+- (From the M4 street pass) unpaved roads and empty plots are orange-tan in the dry season; compound fronts often have
+  grey concrete pavers.
+
+**What this means for the ground build**
+- Materials: dusty grey-brown compacted earth (most built-up ground), concrete yards, orange-tan laterite (unpaved
+  plots, roads), dry grass and scrub (olive to straw), greener grass on maintained fields, beach sand, dark wetland mud
+  around lagoons, rock on the ridge.
+- Colour: the Sentinel-2 dry-season composite carries the real distribution; built-up ground should lean grey-brown.
+- Horizon: the Akuapem ridge must read from the city on clear days; harmattan haze often hides it, so haze is a range,
+  not a constant.

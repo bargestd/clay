@@ -368,17 +368,40 @@ def run() -> None:
     def enc_h(a):
         return np.clip(np.round((a - H_OFFSET) / H_STEP), 0, 65535).astype("<u2")
     cover = np.clip(np.round(terr["cover20"] * 255), 0, 255).astype(np.uint8)
-    tsec = {"h_detail": enc_h(terr["dtm"]), "h_ring": enc_h(terr["ring"]),
-            "lc_detail": terr["lc_detail"].astype(np.uint8), "cover_detail": cover, "lc_ring": terr["lc_ring"].astype(np.uint8)}
+    ring_res = float(terr["ring_res"]) if "ring_res" in terr.files else 125.0
+    cover_ring = np.clip(np.round(terr["cover_ring"] * 255), 0, 255).astype(np.uint8) if "cover_ring" in terr.files \
+        else np.zeros(terr["ring"].shape, np.uint8)
+    def delta_planes(u: np.ndarray):
+        """u16 heights -> per-row deltas (first column absolute) as int16 split into byte planes: smooth terrain makes
+        the high plane almost constant, so gzip shrinks it ~3x better than raw u16"""
+        d = u.astype(np.int32).copy()
+        d[:, 1:] = np.diff(u.astype(np.int32), axis=1)
+        assert np.abs(d[:, 1:]).max() < 32768
+        d16 = d.astype(np.int64)
+        d16[:, 1:] &= 0xFFFF
+        lo = (d16 & 0xFF).astype(np.uint8)
+        hi = ((d16 >> 8) & 0xFF).astype(np.uint8)
+        return lo, hi
+    hd_lo, hd_hi = delta_planes(enc_h(terr["dtm"]))
+    hr_lo, hr_hi = delta_planes(enc_h(terr["ring"]))
+    tsec = {"hd_lo": hd_lo, "hd_hi": hd_hi, "hr_lo": hr_lo, "hr_hi": hr_hi, "cover_ring": cover_ring}
     tmeta = {"kind": "terrain", "version": DATA_VERSION, "hOffset": H_OFFSET, "hStep": H_STEP, "rowOrder": "north-first",
+             "heightEncoding": "u16 in hStep steps from hOffset; per row: first value absolute, then deltas mod 2^16; lo/hi byte planes",
              "grids": {"h_detail": {"bounds": DETAIL, "shape": list(terr["dtm"].shape), "res": 31.25},
-                       "h_ring": {"bounds": RING, "shape": list(terr["ring"].shape), "res": 125.0},
-                       "lc_detail": {"bounds": DETAIL, "shape": list(terr["lc_detail"].shape), "res": 20.0},
-                       "cover_detail": {"bounds": DETAIL, "shape": list(cover.shape), "res": 20.0},
-                       "lc_ring": {"bounds": RING, "shape": list(terr["lc_ring"].shape), "res": 125.0}},
-             "landCoverClasses": ["none", "tree", "shrub", "grass", "crop", "built", "bare", "snow", "water", "wetland",
-                                  "mangrove", "moss", "sea"]}
+                       "h_ring": {"bounds": RING, "shape": list(terr["ring"].shape), "res": ring_res},
+                       "cover_ring": {"bounds": RING, "shape": list(cover_ring.shape), "res": ring_res}},
+             "water": json.loads(str(terr["water"])) if "water" in terr.files else [],
+             "airfield": json.loads(str(terr["airfield"])) if "airfield" in terr.files else []}
     t_bytes = write(OUT / "terrain.bin", container(tmeta, tsec))
+    # ground classes (10 m) load after the city is flyable, with the ground texture arrays
+    g_bytes = 0
+    if (STAGE / "ground.npz").exists():
+        gr = np.load(STAGE / "ground.npz")
+        gmeta = {"kind": "ground", "version": DATA_VERSION, "rowOrder": "north-first",
+                 "classes": ["laterite", "earth", "grass", "leaves", "sparse", "sand", "mud", "rock", "concrete", "water"],
+                 "grids": {"ground": {"bounds": DETAIL, "shape": list(gr["ground"].shape), "res": float(gr["res"])}},
+                 "packing": "class in the low nibble, building coverage 0..15 in the high nibble"}
+        g_bytes = write(OUT / "ground.bin", container(gmeta, {"ground": gr["ground"].astype(np.uint8)}))
 
     (OUT / "places.json").write_text(json.dumps(ov["places"], ensure_ascii=False, separators=(",", ":")))
     (OUT / "bookmarks.json").write_text(json.dumps(ov["bookmarks"], ensure_ascii=False, indent=1))
@@ -390,8 +413,11 @@ def run() -> None:
         "version": DATA_VERSION, "generated": time.strftime("%Y-%m-%d"), "compression": "gzip",
         "frame": frame_json(), "packGrid": [PACK_GRID.nx, PACK_GRID.ny],
         "files": {"overview": "overview.bin", "terrain": "terrain.bin", "places": "places.json",
-                  "bookmarks": "bookmarks.json", "landmarks": "landmarks.json"},
-        "bytes": {"overview": ov_bytes, "terrain": t_bytes, "packs": sum(p["bytes"] for p in packs),
+                  "bookmarks": "bookmarks.json", "landmarks": "landmarks.json", "ground": "ground.bin",
+                  "macro": {"carpet": "ground/macro_carpet.ktx2", "ground": "ground/macro_ground.ktx2",
+                            "ring": "ground/macro_ring.ktx2", "carpetHalf": "ground/macro_carpet_half.ktx2",
+                            "groundHalf": "ground/macro_ground_half.ktx2", "ringHalf": "ground/macro_ring_half.ktx2"}},
+        "bytes": {"overview": ov_bytes, "terrain": t_bytes, "ground": g_bytes, "packs": sum(p["bytes"] for p in packs),
                   "roadPacks": sum(p.get("roadBytes", 0) for p in packs)},
         "packs": [{k: p[k] for k in ("i", "j", "file", "bytes", "buildings", "chunks", "roads", "roadBytes") if k in p} for p in packs],
         "stats": {"buildings": bd["stats"], "packs": dict(pstats), "overview": ov["stats"]},
@@ -402,16 +428,20 @@ def run() -> None:
             "Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
             "ESA WorldCover 2021 (CC BY 4.0); contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
             "Road surfaces classified from modified Copernicus Sentinel-2 data (2023-2025)",
-            "Road textures: ambientCG (CC0)",
+            "Ground colour: modified Copernicus Sentinel-2 data (2023-2025)",
+            "Road and ground textures: ambientCG (CC0)",
         ],
     }
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
-    report(manifest, bd["stats"], pstats, ov["stats"], packs)
+    tinfo = {"detail": (float(terr["dtm"].min()), float(terr["dtm"].max())), "ring": (float(terr["ring"].min()), float(terr["ring"].max())),
+             "water": tmeta["water"], "airfield": tmeta["airfield"]}
+    ginfo = json.loads(str(np.load(STAGE / "ground.npz")["stats"])) if (STAGE / "ground.npz").exists() else {}
+    report(manifest, bd["stats"], pstats, ov["stats"], packs, tinfo, ginfo)
     print(f"pack: {len(packs)} packs, overview {ov_bytes / 1e6:.2f} MB, terrain {t_bytes / 1e6:.2f} MB "
           f"in {time.time() - t0:.0f} s -> {OUT}", file=sys.stderr)
 
 
-def report(manifest, bstats, pstats, ostats, packs) -> None:
+def report(manifest, bstats, pstats, ostats, packs, tinfo=None, ginfo=None) -> None:
     hs = bstats.get("height_sources", {})
     tot = sum(hs.values()) or 1
     cal = bstats.get("height_calibration", {})
@@ -442,13 +472,55 @@ def report(manifest, bstats, pstats, ostats, packs) -> None:
         f"Roads {ostats.get('roads', 0):,} ({ostats.get('road_vertices', 0):,} vertices), waterways {ostats.get('waterway', 0):,}, "
         f"railways {ostats.get('railway', 0)}, aeroways {ostats.get('aeroway', 0)}, walls/fences {ostats.get('barrier', 0)}, "
         f"coastline {ostats.get('coastline', 0)}, areas {ostats.get('areas', 0):,}, places {ostats.get('places', 0):,}.", "",
+        *terrain_lines(tinfo, ginfo or {}),
         "## Bytes (gzip)", "",
         "| File | Size |", "|---|---|",
         f"| Building packs ({len(packs)} × 2 km) | {manifest['bytes']['packs'] / 1e6:.2f} MB (median {sizes[len(sizes) // 2] / 1e3:.0f} KB, max {sizes[-1] / 1e3:.0f} KB) |",
-        f"| Overview vectors | {manifest['bytes']['overview'] / 1e6:.2f} MB |",
-        f"| Terrain + land cover | {manifest['bytes']['terrain'] / 1e6:.2f} MB |", "",
+        f"| Road packs (loaded once the city is flyable) | {manifest['bytes'].get('roadPacks', 0) / 1e6:.2f} MB |",
+        f"| Overview vectors (night lights, after flyable) | {manifest['bytes']['overview'] / 1e6:.2f} MB |",
+        f"| Terrain heights (31.25 m detail, 62.5 m ring) | {manifest['bytes']['terrain'] / 1e6:.2f} MB |",
+        f"| Ground classes (10 m, after flyable) | {manifest['bytes'].get('ground', 0) / 1e6:.2f} MB |",
+        *macro_lines((ginfo or {}).get("macro")), "",
     ]
     (REPO / "docs" / "data-report.md").write_text("\n".join(lines))
+
+
+def macro_lines(m) -> list[str]:
+    if not m:
+        return []
+    mb = lambda v: f"{v / 1e6:.2f} MB"
+    return [f"| Ground colour, KTX2 (half resolution) | city {mb(m['carpet']['ktx2'])} ({mb(m['carpet']['ktx2_half'])}), ground without "
+            f"roofs and roads {mb(m['ground']['ktx2'])} ({mb(m['ground']['ktx2_half'])}), ring {mb(m['ring']['ktx2'])} ({mb(m['ring']['ktx2_half'])}) |",
+            f"| Ground colour, WebP (M3 A/B only) | {mb(m['carpet']['webp'])}, {mb(m['ground']['webp'])}, {mb(m['ring']['webp'])} |"]
+
+
+def terrain_lines(tinfo, ginfo) -> list[str]:
+    if not tinfo:
+        return []
+    kinds: dict[str, int] = {}
+    for w in tinfo["water"]:
+        kinds[w["kind"]] = kinds.get(w["kind"], 0) + 1
+    named = [f"{w['name']} {w['level']:.2f} m" for w in tinfo["water"] if w.get("name") and w["area_m2"] > 100000]
+    rw = [a for a in tinfo["airfield"] if a["kind"] == "runway"]
+    main = max(rw, key=lambda a: a["length_m"]) if rw else None
+    count = lambda k: sum(1 for a in tinfo["airfield"] if a["kind"] == k)
+    out = ["## Terrain and ground", "",
+           f"Bare-earth heights (Copernicus DEM GLO-30, buildings and trees removed): detail {tinfo['detail'][0]:.1f} to "
+           f"{tinfo['detail'][1]:.1f} m at 31.25 m; ring {tinfo['ring'][0]:.1f} to {tinfo['ring'][1]:.1f} m at 62.5 m to 40 km.", "",
+           f"Water flattened: {len(tinfo['water'])} bodies ({', '.join(f'{v} {k}' for k, v in sorted(kinds.items(), key=lambda x: -x[1]))}); "
+           f"named levels: {', '.join(named)}.", ""]
+    if main:
+        out += [f"Airfield: {count('runway')} runways, {count('taxiway')} taxiways and {count('apron')} aprons flattened by fitted "
+                f"profiles; the main runway {main['length_m']:,} m from {main['start_m']:.1f} m at {main['gradient_pct']:+.2f}% "
+                f"(fit RMS {main['fit_rms_m']:.2f} m).", ""]
+    if ginfo.get("classes"):
+        tot = sum(ginfo["classes"].values()) or 1
+        out += ["Ground classes at 10 m (WorldCover, OSM areas and waterways, Sentinel-2 refinement):", "",
+                "| Class | Share |", "|---|---|",
+                *[f"| {k} | {100 * v / tot:.1f}% |" for k, v in sorted(ginfo["classes"].items(), key=lambda x: -x[1]) if v], "",
+                f"Ground colour: Sentinel-2 dry-season composite, a uniform haze offset of {ginfo['haze']:.4f} then gains "
+                f"{', '.join(f'{g:.2f}' for g in ginfo['gain'])} (red, green, blue), so the median land colour is the dry-season grey-brown.", ""]
+    return out
 
 
 if __name__ == "__main__":

@@ -48,8 +48,8 @@ def items_for(ids: list[str]):
     return list(cat.search(collections=["sentinel-2-l2a"], ids=ids, max_items=len(ids)).items())
 
 
-def warp(href: str, dst, resampling: str) -> None:
-    """One COG window warped onto the detail grid by a separate gdalwarp process (parallel = fast range reads)."""
+def warp(href: str, dst, resampling: str, bounds=DETAIL, res: float = RES) -> None:
+    """One COG window warped onto a local grid by a separate gdalwarp process (parallel = fast range reads)."""
     import os
     import subprocess
     from .frame import PROJ4
@@ -61,7 +61,7 @@ def warp(href: str, dst, resampling: str) -> None:
                AWS_NO_SIGN_REQUEST="YES", VSI_CACHE="TRUE")
     tmp = dst.with_suffix(".tmp.tif")
     for attempt in range(4):        # S3 range reads occasionally drop; the whole window is retried
-        r = subprocess.run(["gdalwarp", "-q", "-overwrite", "-t_srs", PROJ4, "-te", *map(str, DETAIL), "-tr", str(RES), str(RES),
+        r = subprocess.run(["gdalwarp", "-q", "-overwrite", "-t_srs", PROJ4, "-te", *map(str, bounds), "-tr", str(res), str(res),
                             "-r", resampling, "-srcnodata", "0", "-dstnodata", "0", "-co", "COMPRESS=DEFLATE", "-co", "TILED=YES",
                             "/vsicurl/" + href, str(tmp)], env=env, capture_output=True, text=True)
         if r.returncode == 0:
@@ -76,6 +76,15 @@ def run() -> None:
     ids = pick_scenes()
     items = items_for(ids)
     print(f"  {len(items)} scenes", file=sys.stderr)
+    composite(items, "", DETAIL, RES, STAGE / "s2_composite.npz", t0)
+    from .frame import RING
+    composite(items, "_ring", RING, RING_RES, STAGE / "s2_ring.npz", t0)
+
+
+RING_RES = 40.0
+
+
+def composite(items, suffix: str, bounds, res: float, out_path, t0: float) -> None:
 
     def scale_offset(item, key):
         a = item.assets[key]
@@ -88,9 +97,9 @@ def run() -> None:
     WARPED.mkdir(parents=True, exist_ok=True)
     jobs = []
     for it in items:
-        jobs.append((it.assets["scl"].href, WARPED / f"{it.id}_scl.tif", "near"))
+        jobs.append((it.assets["scl"].href, WARPED / f"{it.id}{suffix}_scl.tif", "near", bounds, res))
         for name in BANDS:
-            jobs.append((it.assets[name].href, WARPED / f"{it.id}_{name}.tif", "bilinear"))
+            jobs.append((it.assets[name].href, WARPED / f"{it.id}{suffix}_{name}.tif", "average" if res > 20 else "bilinear", bounds, res))
     with ThreadPoolExecutor(16) as ex:
         list(ex.map(lambda j: warp(*j), jobs))
     print(f"  warped {len(jobs)} windows in {time.time() - t0:.0f} s", file=sys.stderr)
@@ -98,14 +107,14 @@ def run() -> None:
     # 2) masks from SCL, then a per-band median over the clear observations
     valid = []
     for it in items:
-        with rasterio.open(WARPED / f"{it.id}_scl.tif") as ds:
+        with rasterio.open(WARPED / f"{it.id}{suffix}_scl.tif") as ds:
             valid.append(np.isin(ds.read(1), VALID_SCL))
     out = {}
     for name in BANDS:
         layers = []
         for i, it in enumerate(items):
             sc, of = scale_offset(it, name)
-            with rasterio.open(WARPED / f"{it.id}_{name}.tif") as ds:
+            with rasterio.open(WARPED / f"{it.id}{suffix}_{name}.tif") as ds:
                 a = ds.read(1)
             v = np.where((a > 0) & valid[i], a.astype(np.float32) * sc + of, np.nan).astype(np.float32)
             layers.append(v)
@@ -115,8 +124,8 @@ def run() -> None:
         del stack, layers
         print(f"  {name}: median of {len(items)} scenes, pixels with no clear obs {int((cnt == 0).sum())}, "
               f"mean obs {cnt.mean():.1f} ({time.time() - t0:.0f} s)", file=sys.stderr)
-    np.savez_compressed(STAGE / "s2_composite.npz", **out, res=RES, bounds=np.array(DETAIL))
-    print(f"sentinel: composite {out['red'].shape} in {time.time() - t0:.0f} s -> {STAGE / 's2_composite.npz'}", file=sys.stderr)
+    np.savez_compressed(out_path, **out, res=res, bounds=np.array(bounds))
+    print(f"sentinel: composite {out['red'].shape} at {res} m in {time.time() - t0:.0f} s -> {out_path}", file=sys.stderr)
 
 
 if __name__ == "__main__":

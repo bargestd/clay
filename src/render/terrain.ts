@@ -1,0 +1,585 @@
+// GPU terrain (M3). One 20 x 20-quad patch drawn instanced over terrain nodes picked each frame, either from a quadtree
+// by 3D distance (CDLOD; a node partly in the next finer range draws its far quarters as quarter patches) or as nested
+// square rings around the camera (geometry clipmap); ?qset=terrain:clipmap.
+// The vertex shader fetches heights from the 31.25 m detail and 62.5 m ring heightmaps with the same Catmull-Rom
+// bicubic and edge cross-fade as TerrainSampler, so roads, buildings and the camera stand on what is drawn. Odd
+// vertices slide onto the coarser grid towards the end of each LOD's range (morphing): no cracks, no popping.
+// Shading: per-pixel normals from slope maps (full detail at any mesh LOD), Sentinel-2 colour (the city as photographed
+// beyond the road radius, the ground without roofs and roads inside it, a 40 m ring outside the detail domain), and
+// close up nine CC0 ground textures splatted by the 10 m ground classes, modulating that colour rather than replacing it.
+import * as THREE from 'three';
+import { NODE, nodeLevelOffset, type SlopeLevel } from '../gen/terrainMaps';
+import { EDGE_FADE, MESH_STEP, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
+import type { TerrainMaps } from '../workers/protocol';
+import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
+
+const P = 20;                          // quads per patch edge; NODE.size0 = P * MESH_STEP
+const MAX_NODES = 6000;
+export type TerrainMode = 'cdlod' | 'clipmap';
+
+/** ground texture layers = ground classes 0..8 (pipeline ground.py CLASSES; 9 is water, untextured) */
+export const GROUND_LAYERS = ['laterite', 'earth', 'grass', 'leaves', 'sparse', 'sand', 'mud', 'rock', 'concrete'];
+/** metres per texture repeat */
+const GTILE = [4.0, 3.6, 2.6, 3.0, 3.4, 3.6, 3.2, 5.0, 3.4];
+const ROT = { c: 0.8, s: 0.6, scale: 0.71 };       // anti-tiling second sample, as on the roads
+
+export interface TerrainOptions {
+  mode: TerrainMode;
+  /** CDLOD: LOD range in grid spacings (>= 128 keeps neighbours within one LOD); clipmap: ring half-size in blocks (even) */
+  ratio: number;
+  rings: number;
+  /** ground splat distance (m) */
+  splatFar: number;
+  /** 'blend' (four cells, height-blended) or 'nearest' (dominant class) */
+  splat: string;
+}
+
+const fract = (x: number) => x - Math.floor(x);
+
+export class TerrainRenderer {
+  /** the terrain in the scene: full patches and quarter patches, one material */
+  readonly object = new THREE.Group();
+  readonly material: THREE.MeshStandardMaterial;
+  readonly meshes: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>[];
+  readonly pickMaterial: THREE.MeshDepthMaterial;
+  readonly u = {
+    uHD: { value: null as THREE.Texture | null }, uHR: { value: null as THREE.Texture | null },
+    uSlD: { value: null as THREE.Texture | null }, uSlR: { value: null as THREE.Texture | null },
+    uDRect: { value: new THREE.Vector4() }, uRRect: { value: new THREE.Vector4() },
+    uDB: { value: new THREE.Vector4() }, uRB: { value: new THREE.Vector4() },
+    uHQ: { value: new THREE.Vector2() },
+    uExag: { value: 1 }, uCurv: { value: 0 }, uCheb: { value: 0 }, uRelief: { value: 1.5 },
+    uMorph: { value: Array.from({ length: NODE.levels }, () => new THREE.Vector2(1e9, 1)) },
+    uMacC: { value: null as THREE.Texture | null }, uMacG: { value: null as THREE.Texture | null }, uMacR: { value: null as THREE.Texture | null },
+    uMacGOn: { value: 0 }, uRoadNear: { value: 0 },
+    /** grade of the Sentinel colour until M2's lighting: saturation, then a warm balance */
+    uMacSat: { value: 1.2 }, uMacWarm: { value: new THREE.Vector3(1.0, 0.99, 0.84) }, uMacBG: { value: 0.65 },
+    /** interim inland water: linear colour, share of the photographed colour kept */
+    uWater: { value: new THREE.Vector4(0.011, 0.045, 0.05, 0.3) },
+    uCls: { value: null as THREE.Texture | null }, uClsOn: { value: 0 },
+    uGAlb: { value: null as THREE.Texture | null }, uGNrm: { value: null as THREE.Texture | null }, uGOrm: { value: null as THREE.Texture | null },
+    uGTex: { value: 0 }, uSplatFar: { value: 500 },
+    /** splatting A/B: 0 = the four nearest cells height-blended, 1 = the dominant class only (one texture set) */
+    uSplat1: { value: 0 },
+    /** beyond this distance (m) only the dominant ground class is textured */
+    uSplatNear: { value: 150 },
+    uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGOff2: { value: GTILE.map(() => new THREE.Vector2()) }, uGTile: { value: GTILE.slice() },
+  };
+  /** nodes drawn last frame, per LOD */
+  readonly drawn = new Array<number>(NODE.levels).fill(0);
+  private readonly inst: THREE.InstancedBufferAttribute;
+  private readonly instQ: THREE.InstancedBufferAttribute;
+  private nq = 0;
+  private readonly nb: Float32Array;
+  private readonly lvlOff: number[];
+  private readonly range: number[] = [];
+  private n = 0;
+  private readonly frustum = new THREE.Frustum();
+  private readonly pv = new THREE.Matrix4();
+  private readonly box = new THREE.Box3();
+  private lastOrigin = new THREE.Vector3(NaN, NaN, NaN);
+  private mode: TerrainMode;
+
+  constructor(private readonly t: TerrainData, maps: TerrainMaps, shared: SharedUniforms,
+    private readonly origin: { value: THREE.Vector3 }, private readonly o: TerrainOptions) {
+    this.mode = o.mode;
+    this.nb = maps.nodeBounds;
+    this.lvlOff = Array.from({ length: NODE.levels }, (_, l) => nodeLevelOffset(l));
+    const u = this.u;
+    u.uHD.value = heightTexture(t.detail);
+    u.uHR.value = heightTexture(t.ring);
+    u.uSlD.value = slopeTexture(maps.slopeDetail);
+    u.uSlR.value = slopeTexture(maps.slopeRing);
+    const d = t.detail.bounds, r = t.ring.bounds;
+    u.uDRect.value.set(d[0], d[3], 1 / t.detail.res, 0);
+    u.uRRect.value.set(r[0], r[3], 1 / t.ring.res, 0);
+    u.uDB.value.set(d[0], d[1], d[2], d[3]);
+    u.uRB.value.set(r[0], r[1], r[2], r[3]);
+    u.uHQ.value.set(t.hOffset, t.hStep);
+    u.uSplatFar.value = o.splatFar;
+    u.uSplat1.value = o.splat === 'nearest' ? 1 : 0;
+    // integer samplers need an integer texture bound even while unused (three's placeholder is a float texture)
+    this.setClasses(new Uint8Array(1), 1, 1);
+    u.uClsOn.value = 0;
+    this.setMode(o.mode);
+
+    const pos = new Float32Array((P + 1) * (P + 1) * 3);
+    for (let j = 0; j <= P; j++) for (let i = 0; i <= P; i++) { const v = j * (P + 1) + i; pos[v * 3] = i; pos[v * 3 + 2] = j; }
+    const idx = new Uint16Array(P * P * 6);
+    let k = 0;
+    // the north-west quadrant's cells first: drawn alone (drawRange) they make the quarter patch
+    for (const quadrant of [true, false]) {
+      for (let j = 0; j < P; j++) {
+        for (let i = 0; i < P; i++) {
+          if ((i < P / 2 && j < P / 2) !== quadrant) continue;
+          // tl-bl-tr, tr-bl-br: the diagonal runs tr-bl, the family x/s + y/s = const the roads are split along
+          const tl = j * (P + 1) + i, tr = tl + 1, bl = tl + P + 1, br = bl + 1;
+          idx[k++] = tl; idx[k++] = bl; idx[k++] = tr; idx[k++] = tr; idx[k++] = bl; idx[k++] = br;
+        }
+      }
+    }
+    const posAttr = new THREE.BufferAttribute(pos, 3), idxAttr = new THREE.BufferAttribute(idx, 1);
+    const patch = (inst: THREE.InstancedBufferAttribute, indexCount: number) => {
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.setAttribute('position', posAttr);
+      geo.setIndex(idxAttr);
+      inst.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aNode', inst);
+      geo.setDrawRange(0, indexCount);
+      geo.instanceCount = 0;
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+      return geo;
+    };
+    this.inst = new THREE.InstancedBufferAttribute(new Float32Array(MAX_NODES * 4), 4);
+    this.instQ = new THREE.InstancedBufferAttribute(new Float32Array(MAX_NODES * 4), 4);
+    const g = patch(this.inst, P * P * 6), gq = patch(this.instQ, (P / 2) * (P / 2) * 6);
+
+    // the M0 sky's blue ambient comes twice (hemisphere light and environment map); less of the latter on the ground
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze });
+      sh.vertexShader = patchVertex(sh.vertexShader);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
+        .replace('#include <map_fragment>', FRAG_MAP)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
+        .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));`)
+        .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'));
+    };
+    m.customProgramCacheKey = () => 'terrain-m3';
+    this.material = m;
+    this.meshes = [g, gq].map((geo, n) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      mesh.name = n ? 'terrain-quarters' : 'terrain';
+      this.object.add(mesh);
+      return mesh;
+    });
+
+    // the picker renders depth with this (the patch grid only becomes terrain in the vertex shader)
+    this.pickMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    this.pickMaterial.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u, { uOrigin: origin });
+      sh.vertexShader = patchVertex(sh.vertexShader);
+    };
+    this.pickMaterial.customProgramCacheKey = () => 'terrain-m3-pick';
+  }
+
+  setMode(mode: TerrainMode): void {
+    this.mode = mode;
+    const u = this.u;
+    u.uCheb.value = mode === 'clipmap' ? 1 : 0;
+    for (let l = 0; l < NODE.levels; l++) {
+      const s = MESH_STEP * 2 ** l, size = s * P;
+      let start: number, end: number;
+      if (mode === 'cdlod') {
+        end = this.o.ratio * s;
+        start = end * 0.75;
+        this.range[l] = end;
+      } else {
+        end = (this.o.rings - 1) * size;              // the level's outer edge is never nearer than this (Chebyshev)
+        start = end - 1.4 * size;
+      }
+      u.uMorph.value[l].set(start, 1 / (end - start));
+    }
+  }
+
+  get modeName(): TerrainMode { return this.mode; }
+
+  setMacro(carpet: THREE.Texture | null, ring: THREE.Texture | null, ground: THREE.Texture | null): void {
+    if (carpet) this.u.uMacC.value = carpet;
+    if (ring) this.u.uMacR.value = ring;
+    if (ground) { this.u.uMacG.value = ground; this.u.uMacGOn.value = 1; }
+  }
+
+  setClasses(data: Uint8Array, w: number, h: number): void {
+    const tex = new THREE.DataTexture(data, w, h, THREE.RedIntegerFormat, THREE.UnsignedByteType);
+    tex.internalFormat = 'R8UI';
+    tex.minFilter = tex.magFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.unpackAlignment = 1;
+    tex.needsUpdate = true;
+    this.u.uCls.value = tex;
+    this.u.uClsOn.value = 1;
+  }
+
+  setGroundTextures(albedo: THREE.Texture, normal: THREE.Texture, orm: THREE.Texture): void {
+    this.u.uGAlb.value = albedo; this.u.uGNrm.value = normal; this.u.uGOrm.value = orm;
+    this.u.uGTex.value = 1;
+  }
+
+  /** GPU bytes of the textures this owns (heights, slopes) */
+  get gpuBytes(): number {
+    const t = this.t;
+    return (t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 2 + Math.round((t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 4 * 4 / 3);
+  }
+
+  get triangles(): number { return this.n * P * P * 2 + this.nq * (P / 2) * (P / 2) * 2; }
+
+  /** nodes drawn last frame: full patches, quarter patches */
+  get nodes(): [number, number] { return [this.n, this.nq]; }
+
+  /** pick the nodes for this frame */
+  update(camera: THREE.Camera, agl: number): void {
+    this.updateOrigin();
+    this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.pv);
+    this.n = this.nq = 0;
+    this.drawn.fill(0);
+    const c = camera.position;
+    if (this.mode === 'cdlod') this.visit(NODE.levels - 1, 0, 0, c);
+    else this.clipmap(c, agl);
+    const upload = (mesh: THREE.Mesh<THREE.InstancedBufferGeometry>, inst: THREE.InstancedBufferAttribute, n: number) => {
+      mesh.geometry.instanceCount = n;
+      mesh.visible = n > 0;
+      if (!n) return;
+      inst.clearUpdateRanges();
+      inst.addUpdateRange(0, n * 4);
+      inst.needsUpdate = true;
+    };
+    upload(this.meshes[0], this.inst, this.n);
+    upload(this.meshes[1], this.instQ, this.nq);
+  }
+
+  private nodeBox(l: number, i: number, j: number, c: THREE.Vector3): THREE.Box3 {
+    const size = NODE.size0 * 2 ** l, n = NODE.n0 >> l;
+    const x0 = NODE.x0 + i * size, y1 = NODE.y1 - j * size;
+    const o = this.lvlOff[l] + (j * n + i) * 2;
+    const k = this.u.uExag.value;
+    let lo = this.nb[o] * k;
+    const hi = this.nb[o + 1] * k;
+    if (this.u.uCurv.value > 0) {
+      const dx = Math.max(Math.abs(x0 - c.x), Math.abs(x0 + size - c.x)), dz = Math.max(Math.abs(-y1 - c.z), Math.abs(-y1 + size - c.z));
+      lo -= this.u.uCurv.value * (dx * dx + dz * dz);
+    }
+    this.box.min.set(x0, lo, -y1);
+    this.box.max.set(x0 + size, hi, -y1 + size);
+    return this.box;
+  }
+
+  private add(l: number, i: number, j: number): void {
+    if (this.n >= MAX_NODES) return;
+    const size = NODE.size0 * 2 ** l;
+    const a = this.inst.array as Float32Array, k = this.n * 4;
+    a[k] = NODE.x0 + i * size; a[k + 1] = NODE.y1 - j * size; a[k + 2] = size / P; a[k + 3] = l;
+    this.n++;
+    this.drawn[l]++;
+  }
+
+  /** the area of child node (ci, cj) of a level-`l` node, drawn at level l's spacing (the patch's north-west quarter) */
+  private addQuarter(l: number, ci: number, cj: number): void {
+    if (this.nq >= MAX_NODES) return;
+    const half = NODE.size0 * 2 ** (l - 1);
+    const a = this.instQ.array as Float32Array, k = this.nq * 4;
+    a[k] = NODE.x0 + ci * half; a[k + 1] = NODE.y1 - cj * half; a[k + 2] = (2 * half) / P; a[k + 3] = l;
+    this.nq++;
+    this.drawn[l] += 0.25;
+  }
+
+  /**
+   * CDLOD: a node is drawn at its LOD unless part of it lies within the next finer LOD's range; then each quarter
+   * that does is refined and each that does not is drawn at this LOD
+   */
+  private visit(l: number, i: number, j: number, c: THREE.Vector3): void {
+    const b = this.nodeBox(l, i, j, c);
+    if (!this.frustum.intersectsBox(b)) return;
+    if (l === 0 || b.distanceToPoint(c) > this.range[l - 1]) { this.add(l, i, j); return; }
+    for (let q = 0; q < 4; q++) {
+      const ci = 2 * i + (q & 1), cj = 2 * j + (q >> 1);
+      const cb = this.nodeBox(l - 1, ci, cj, c);
+      if (!this.frustum.intersectsBox(cb)) continue;
+      if (cb.distanceToPoint(c) > this.range[l - 1]) this.addQuarter(l, ci, cj);
+      else this.visit(l - 1, ci, cj, c);
+    }
+  }
+
+  /** clipmap: per level a square of 2h x 2h blocks around the camera, minus the next finer level's square */
+  private clipmap(c: THREE.Vector3, agl: number): void {
+    const h = this.o.rings;
+    let lmin = 0;
+    while (lmin < NODE.levels - 1 && h * NODE.size0 * 2 ** lmin < 1.5 * agl) lmin++;
+    let hole: [number, number] | null = null;               // finer level's centre in its own node units
+    for (let l = lmin; l < NODE.levels; l++) {
+      const size = NODE.size0 * 2 ** l, n = NODE.n0 >> l;
+      const ci = 2 * Math.round((c.x - NODE.x0) / size / 2), cj = 2 * Math.round((NODE.y1 + c.z) / size / 2);
+      const hi0 = hole ? (hole[0] - h) / 2 : 0, hi1 = hole ? (hole[0] + h) / 2 : 0;
+      const hj0 = hole ? (hole[1] - h) / 2 : 0, hj1 = hole ? (hole[1] + h) / 2 : 0;
+      for (let j = Math.max(0, cj - h); j < Math.min(n, cj + h); j++) {
+        for (let i = Math.max(0, ci - h); i < Math.min(n, ci + h); i++) {
+          if (hole && i >= hi0 && i < hi1 && j >= hj0 && j < hj1) continue;
+          if (this.frustum.intersectsBox(this.nodeBox(l, i, j, c))) this.add(l, i, j);
+        }
+      }
+      if (ci - h <= 0 && cj - h <= 0 && ci + h >= n && cj + h >= n) break;     // this level covers the whole domain
+      hole = [ci, cj];
+    }
+  }
+
+  /** ground texture coordinates relative to the floating origin (exact: the origin is a multiple of 512 m) */
+  private updateOrigin(): void {
+    const o = this.origin.value;
+    if (o.equals(this.lastOrigin)) return;
+    this.lastOrigin.copy(o);
+    for (let k = 0; k < GTILE.length; k++) {
+      const t = GTILE[k], ux = o.x / t, uy = -o.z / t;
+      this.u.uGOff.value[k].set(fract(ux), fract(o.z / t), fract(uy));
+      this.u.uGOff2.value[k].set(fract((ROT.c * ux - ROT.s * uy) * ROT.scale), fract((ROT.s * ux + ROT.c * uy) * ROT.scale));
+    }
+  }
+}
+
+function heightTexture(g: HeightGrid): THREE.DataTexture {
+  const tex = new THREE.DataTexture(g.data, g.w, g.h, THREE.RedIntegerFormat, THREE.UnsignedShortType);
+  tex.internalFormat = 'R16UI';
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.unpackAlignment = 2;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function slopeTexture(levels: SlopeLevel[]): THREE.DataTexture {
+  const tex = new THREE.DataTexture(levels[0].data, levels[0].w, levels[0].h, THREE.RGFormat, THREE.HalfFloatType);
+  tex.internalFormat = 'RG16F';
+  tex.mipmaps = levels.map((l) => ({ data: l.data, width: l.w, height: l.h })) as unknown as typeof tex.mipmaps;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.unpackAlignment = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// ------------------------------------------------------------------------------------------------ shaders
+/** heights: mirrors TerrainSampler.heightAt (Catmull-Rom on u16 samples, ring outside the detail domain, cross-fade) */
+const HEIGHT_GLSL = /* glsl */ `
+  uniform highp usampler2D uHD;
+  uniform highp usampler2D uHR;
+  uniform vec4 uDRect;      // detail heightmap: x0, y1, 1 / res
+  uniform vec4 uRRect;
+  uniform vec4 uDB;         // detail domain x0, y0, x1, y1
+  uniform vec2 uHQ;         // hOffset, hStep
+  uniform float uExag;
+  float bicubicH(highp usampler2D t, vec4 rect, vec2 p) {
+    ivec2 mx = textureSize(t, 0) - 1;
+    vec2 f = vec2(p.x - rect.x, rect.y - p.y) * rect.z - 0.5;
+    vec2 fi = floor(f), u = f - fi, u2 = u * u, u3 = u2 * u;
+    vec2 w0 = 0.5 * (-u3 + 2.0 * u2 - u), w1 = 0.5 * (3.0 * u3 - 5.0 * u2 + 2.0);
+    vec2 w2 = 0.5 * (-3.0 * u3 + 4.0 * u2 + u), w3 = 0.5 * (u3 - u2);
+    ivec2 b = ivec2(fi) - 1;
+    int x0 = clamp(b.x, 0, mx.x), x1 = clamp(b.x + 1, 0, mx.x), x2 = clamp(b.x + 2, 0, mx.x), x3 = clamp(b.x + 3, 0, mx.x);
+    float acc = 0.0;
+    for (int k = 0; k < 4; k++) {
+      int y = clamp(b.y + k, 0, mx.y);
+      float row = float(texelFetch(t, ivec2(x0, y), 0).r) * w0.x + float(texelFetch(t, ivec2(x1, y), 0).r) * w1.x
+                + float(texelFetch(t, ivec2(x2, y), 0).r) * w2.x + float(texelFetch(t, ivec2(x3, y), 0).r) * w3.x;
+      acc += row * (k == 0 ? w0.y : k == 1 ? w1.y : k == 2 ? w2.y : w3.y);
+    }
+    return uHQ.x + uHQ.y * acc;
+  }
+  float terrainH(vec2 p) {
+    float e = min(min(p.x - uDB.x, uDB.z - p.x), min(p.y - uDB.y, uDB.w - p.y));
+    float h;
+    if (e <= 0.0) h = bicubicH(uHR, uRRect, p);
+    else {
+      h = bicubicH(uHD, uDRect, p);
+      if (e < ${EDGE_FADE.toFixed(1)}) {
+        float k = e / ${EDGE_FADE.toFixed(1)};
+        k = k * k * (3.0 - 2.0 * k);
+        h = bicubicH(uHR, uRRect, p) * (1.0 - k) + h * k;
+      }
+    }
+    return h * uExag;
+  }`;
+
+function patchVertex(vs: string): string {
+  return vs
+    .replace('#include <common>', /* glsl */ `#include <common>
+      attribute vec4 aNode;       // west x, north y, grid spacing, LOD
+      uniform vec2 uMorph[${NODE.levels}];
+      uniform float uCheb;
+      uniform float uCurv;
+      uniform vec3 uOrigin;
+      varying vec3 vRel;
+      varying vec2 vLoc;
+      ${HEIGHT_GLSL}`)
+    .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+    .replace('#include <begin_vertex>', /* glsl */ `
+      vec2 gi = position.xz;
+      float sp = aNode.z;
+      vec2 p0 = vec2(aNode.x + gi.x * sp, aNode.y - gi.y * sp);
+      float h0 = terrainH(p0);
+      vec3 dc = vec3(p0.x, h0, -p0.y) - cameraPosition;
+      float dm = uCheb > 0.5 ? max(abs(dc.x), abs(dc.z)) : length(dc);
+      vec2 mp = uMorph[int(aNode.w + 0.5)];
+      float mk = clamp((dm - mp.x) * mp.y, 0.0, 1.0);
+      // odd vertices slide west / north onto the next LOD's grid
+      vec2 odd = fract(gi * 0.5) * 2.0;
+      vec2 gm = gi - odd * mk;
+      vec2 pl = vec2(aNode.x + gm.x * sp, aNode.y - gm.y * sp);
+      float h = (mk > 0.0 && odd.x + odd.y > 0.0) ? terrainH(pl) : h0;
+      vec3 transformed = vec3(pl.x, h, -pl.y);
+      vRel = vec3((aNode.x - uOrigin.x) + gm.x * sp, h, (-aNode.y - uOrigin.z) + gm.y * sp);
+      vLoc = pl;
+      transformed.y -= uCurv * dot(dc.xz, dc.xz);`);
+}
+
+const FRAG_PARS = /* glsl */ `
+  uniform sampler2D uSlD;
+  uniform sampler2D uSlR;
+  uniform vec4 uDB;
+  uniform vec4 uRB;
+  uniform float uExag;
+  uniform float uRelief;
+  uniform sampler2D uMacC;
+  uniform sampler2D uMacG;
+  uniform sampler2D uMacR;
+  uniform float uMacGOn;
+  uniform float uRoadNear;
+  uniform float uMacSat;
+  uniform vec3 uMacWarm;
+  uniform float uMacBG;
+  uniform vec4 uWater;
+  uniform highp usampler2D uCls;
+  uniform float uClsOn;
+  uniform mediump sampler2DArray uGAlb;
+  uniform mediump sampler2DArray uGNrm;
+  uniform mediump sampler2DArray uGOrm;
+  uniform float uGTex;
+  uniform float uSplatFar;
+  uniform float uSplat1;
+  uniform float uSplatNear;
+  uniform vec3 uGOff[9];
+  uniform vec2 uGOff2[9];
+  uniform float uGTile[9];
+  uniform vec3 uOrigin;
+  uniform float uNight;
+  ${HAZE_PARS}
+  varying vec3 vRel;
+  varying vec2 vLoc;
+  ${STREETLIGHT_GLSL}
+  float ghash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float gnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(ghash(i), ghash(i + vec2(1,0)), u.x), mix(ghash(i + vec2(0,1)), ghash(i + vec2(1,1)), u.x), u.y); }
+  float glum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+  // one ground layer: albedo relative to the layer's mean (so the Sentinel colour keeps the hue), tangent normal, ORM
+  vec3 gLayer(int li, vec2 rel, float bl, bool near, out vec3 tn, out vec3 orm) {
+    vec2 uv = rel / uGTile[li] + uGOff[li].xz;
+    vec2 uv2 = mat2(${ROT.c}, ${ROT.s}, ${-ROT.s}, ${ROT.c}) * ((uv - uGOff[li].xz) * ${ROT.scale}) + uGOff2[li];
+    float L = float(li);
+    vec3 a = mix(texture(uGAlb, vec3(uv, L)).rgb, texture(uGAlb, vec3(uv2, L)).rgb, bl);
+    // the normal map's anti-tiling sample only matters up close
+    tn = (near ? mix(texture(uGNrm, vec3(uv, L)).xyz, texture(uGNrm, vec3(uv2, L)).xyz, bl) : texture(uGNrm, vec3(uv, L)).xyz) * 2.0 - 1.0;
+    orm = texture(uGOrm, vec3(uv, L)).rgb;
+    vec3 mean = textureLod(uGAlb, vec3(0.5, 0.5, L), 12.0).rgb;
+    vec3 rc = a / max(mean, vec3(0.02));
+    return clamp(mix(vec3(glum(a) / max(glum(mean), 0.02)), rc, 0.35), 0.3, 2.2);
+  }`;
+
+const FRAG_MAP = /* glsl */ `
+  vec3 wpos = vRel + uOrigin;
+  vec2 wxz = vec2(wpos.x, -wpos.z);                  // local x, y: low-frequency noise only
+  vec3 toCam = cameraPosition - wpos;
+  float dist = length(toCam);
+  float dH = length(toCam.xz);
+  float eD = min(min(vLoc.x - uDB.x, uDB.z - vLoc.x), min(vLoc.y - uDB.y, uDB.w - vLoc.y));
+  vec2 dUv = vec2((vLoc.x - uDB.x) / (uDB.z - uDB.x), (uDB.w - vLoc.y) / (uDB.w - uDB.y));
+  vec2 rUv = vec2((vLoc.x - uRB.x) / (uRB.z - uRB.x), (uRB.w - vLoc.y) / (uRB.w - uRB.y));
+  // ---- slopes -> macro normal (world)
+  vec2 sl = texture(uSlR, rUv).rg;
+  if (eD > 0.0) {
+    float k = smoothstep(0.0, 1.0, clamp(eD / ${EDGE_FADE.toFixed(1)}, 0.0, 1.0));
+    sl = mix(sl, texture(uSlD, dUv).rg, k);
+  }
+  sl *= uExag * uRelief;
+  vec3 nMacro = normalize(vec3(-sl.x, 1.0, sl.y));
+  // ---- Sentinel-2 colour: ring outside the detail domain; inside, the city as photographed, except within the road
+  // radius where the ground without roofs and roads lies under the road and building meshes
+  vec3 mac = texture(uMacR, rUv).rgb;
+  if (eD > 0.0) {
+    float nearW = uRoadNear > 0.0 ? 1.0 - smoothstep(uRoadNear * 0.86, uRoadNear * 0.98, dH) : 0.0;
+    vec3 md = texture(uMacC, dUv).rgb;
+    if (nearW * uMacGOn > 0.0) md = mix(md, texture(uMacG, dUv).rgb, nearW * uMacGOn);
+    mac = mix(mac, md, smoothstep(0.0, 300.0, eD));
+  }
+  mac = max(mix(vec3(glum(mac)), mac, uMacSat), 0.0) * uMacWarm;
+  // bare and built ground keeps its blue well under its green (dusty ground here is about 0.63 in linear terms): mixed
+  // 10 m pixels of red, grey and blue roofs come out mauve, and the M0 sky light pushes further that way. Water keeps
+  // its colour (below).
+  vec3 macW = mac;
+  mac.b = min(mac.b, mac.g * uMacBG);
+  // ---- ground classes: the four nearest 10 m cells (jittered borders) at any distance for water; close up their
+  // textures, height-blended
+  vec3 gMod = vec3(1.0);
+  vec3 gTn = vec3(0.0, 0.0, 1.0);
+  float tRough = 0.94, gAo = 1.0, gWet = 0.0;
+  if (uClsOn > 0.5 && eD > 0.0) {
+    vec2 gp = vec2(vLoc.x - uDB.x, uDB.w - vLoc.y) * 0.1 - 0.5;
+    gp += (vec2(gnoise(wxz * 0.11), gnoise(wxz * 0.11 + 5.7)) - 0.5) * 1.3 + (vec2(gnoise(wxz * 0.7 + 1.3), gnoise(wxz * 0.7 + 9.1)) - 0.5) * 0.4;
+    ivec2 i0 = ivec2(floor(gp));
+    vec2 f = gp - floor(gp);
+    ivec2 mx = textureSize(uCls, 0) - 1;
+    int c[4];
+    c[0] = int(texelFetch(uCls, clamp(i0, ivec2(0), mx), 0).r & 15u);
+    c[1] = int(texelFetch(uCls, clamp(i0 + ivec2(1, 0), ivec2(0), mx), 0).r & 15u);
+    c[2] = int(texelFetch(uCls, clamp(i0 + ivec2(0, 1), ivec2(0), mx), 0).r & 15u);
+    c[3] = int(texelFetch(uCls, clamp(i0 + ivec2(1, 1), ivec2(0), mx), 0).r & 15u);
+    float w[4];
+    w[0] = (1.0 - f.x) * (1.0 - f.y); w[1] = f.x * (1.0 - f.y); w[2] = (1.0 - f.x) * f.y; w[3] = f.x * f.y;
+    for (int k = 1; k < 4; k++) for (int q = 0; q < k; q++) if (w[k] > 0.0 && w[q] > 0.0 && c[k] == c[q]) { w[q] += w[k]; w[k] = 0.0; }
+    float wet = 0.0;
+    for (int k = 0; k < 4; k++) wet += c[k] == 9 ? w[k] : 0.0;
+    gWet = smoothstep(0.35, 0.65, wet);
+    // the four-cell blend up close; beyond uSplatNear only the dominant class (one texture set instead of up to four),
+    // switched over a band dithered on a 0.5 m world grid so there is no ring
+    if (uSplat1 > 0.5 || dist > uSplatNear * (0.8 + 0.4 * ghash(floor(wxz * 2.0)))) {
+      int best = 0;
+      for (int k = 1; k < 4; k++) if (w[k] > w[best]) best = k;
+      for (int k = 0; k < 4; k++) w[k] = k == best ? 1.0 : 0.0;
+    }
+    float splat = uGTex * (1.0 - smoothstep(uSplatFar * 0.6, uSplatFar, dist));
+    if (splat > 0.0) {
+      float bl = smoothstep(0.3, 0.7, gnoise(wxz * 0.045 + 17.0));
+      vec2 gRel = vec2(vRel.x, -vRel.z);
+      vec3 m4[4]; vec3 n4[4]; vec3 o4[4]; float hb[4];
+      float hmax = -1.0;
+      for (int k = 0; k < 4; k++) {
+        m4[k] = vec3(1.0); n4[k] = vec3(0.0, 0.0, 1.0); o4[k] = vec3(1.0, 1.0, 0.0); hb[k] = -1.0;
+        if (w[k] <= 0.0) continue;
+        if (c[k] < 9) m4[k] = gLayer(c[k], gRel, bl, dist < 120.0, n4[k], o4[k]);
+        hb[k] = w[k] + (c[k] < 9 ? o4[k].r : 0.55) * 0.5;
+        hmax = max(hmax, hb[k]);
+      }
+      float tot = 0.0;
+      vec3 sm = vec3(0.0), sn = vec3(0.0), so = vec3(0.0);
+      for (int k = 0; k < 4; k++) {
+        float b = max(hb[k] - (hmax - 0.16), 0.0);
+        tot += b; sm += m4[k] * b; sn += n4[k] * b; so += o4[k] * b;
+      }
+      sm /= tot; sn /= tot; so /= tot;
+      // detail fades with distance before it can alias; up close a little stronger
+      float near = 1.0 - smoothstep(25.0, 140.0, dist);
+      float s = splat * mix(0.75, 1.0, near);
+      gMod = mix(vec3(1.0), sm, s);
+      gTn = normalize(vec3(sn.xy * s * mix(0.55, 1.0, near), max(sn.z, 0.2)));
+      gAo = mix(1.0, so.r, 0.55 * s);
+      // ground is rough at any scale that shows here: the scans' roughness only varies it (no sheen towards the sun)
+      tRough = mix(tRough, clamp(so.g * 1.05, 0.8, 1.0), s);
+    }
+  }
+  // open water inside the detail domain (lagoons, the reservoir, rivers) until M7 brings real water: a dark teal body
+  // keeping a little of the photographed murk, glossy, so the sky's reflection carries it like on the sea
+  vec3 waterCol = mix(uWater.rgb, macW * 0.35, uWater.a);
+  diffuseColor.rgb = mix(mac * gMod * gAo, waterCol, gWet);
+  tRough = mix(tRough, 0.05, gWet);
+  gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), gWet));`;
+
+const FRAG_NORMAL = /* glsl */ `
+  {
+    vec3 T = normalize(vec3(1.0, 0.0, 0.0) - nMacro * nMacro.x), B = cross(nMacro, T);
+    vec3 nP = normalize(T * gTn.x + B * gTn.y + nMacro * gTn.z);
+    normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
+  }`;

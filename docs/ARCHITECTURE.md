@@ -204,9 +204,10 @@ We sample the Sentinel-2 composite along each untagged centreline (median R, G, 
 
 ### 6.2 Rasters
 
-- Heightmaps: raw u16 in 2 cm steps from −50 m (covers up to 1,260 m), compressed, tiled 512².
-- Material class: R8.
-- Macro colour: KTX2 (UASTC), transcoded to BC7, ASTC or ETC2 per device.
+- Heightmaps: u16 in 2 cm steps from −50 m (covers up to 1,260 m), delta-coded per row as lo/hi byte planes, gzip
+  (2.1 MB for the 31.25 m detail and the 62.5 m ring; M3). Whole grids rather than 512² tiles: they fit in GPU memory.
+- Material class: R8 at 10 m, class in the low nibble and building coverage in the high one (M3).
+- Macro colour: KTX2 (ETC1S), transcoded to BC7, ASTC or ETC2 per device; half-resolution variants for Low (M3).
 - Ring carpet: R8 coverage and R8 height.
 
 ### 6.3 Models and textures
@@ -568,8 +569,8 @@ Any regression against the previous milestone is reported to you before moving o
 | Clouds | takram volumetric / layered + impostor cumulus | M2 |
 | AO | N8AO / GTAO | M2 |
 | AA | SMAA / custom TAA | M2 |
-| Terrain | geometry clipmap / chunked meshes | M3 |
-| Ground detail | texture-array splatting / per-chunk baked splat atlases | M3 |
+| Terrain | geometry clipmap / chunked meshes | M3: CDLOD (chunked quadtree, GPU heights); same cost, smoother with altitude |
+| Ground detail | texture-array splatting / per-chunk baked splat atlases | M3: texture-array splatting, four-cell blend near, dominant class far |
 | Road surfaces | mesh UV + arrays / projected decals | M4 |
 | LOD2 | merged blocks / impostors | M5 |
 | Facade LOD0 | real geometry / parallax | M5 |

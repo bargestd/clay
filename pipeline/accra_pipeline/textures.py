@@ -1,5 +1,8 @@
-"""Road material texture arrays: CC0 ambientCG scans -> public/textures/roads_{albedo,normal,orm}.ktx2 (2D arrays,
-mipmapped: albedo 1K UASTC+RDO, normals 512 UASTC, AO/roughness 512 ETC1S). Layer order is mirrored in src/render/roadMaterial.ts (ROAD_LAYERS).
+"""Material texture arrays from CC0 ambientCG scans (downloaded on first use):
+  roads  -> public/textures/roads_{albedo,albedo_etc1s,normal,orm}.ktx2   (layers: src/render/roadMaterial.ts ROAD_LAYERS)
+  ground -> public/textures/ground_{albedo,normal,orm}.ktx2               (layers: ground.py classes, terrainMaterial.ts)
+2D arrays, mipmapped: albedo 1K (UASTC+RDO and ETC1S for roads, ETC1S for ground), normals 512 UASTC, AO/roughness
+512 ETC1S.
 
 Run with Pillow available:  uv run --with pillow python -m accra_pipeline.textures
 """
@@ -49,7 +52,39 @@ def laterite(rgb: np.ndarray) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+# ground layers = ground.py classes 0..8 (9 = water is procedural)
+GROUND = [
+    ("laterite", "Ground109", "laterite"),
+    ("earth", "Ground103", None),
+    ("grass", "Grass004", None),
+    ("leaves", "ScatteredLeaves009", None),
+    ("sparse", "Ground013", None),
+    ("sand", "Ground080", None),
+    ("mud", "Ground051", None),
+    ("rock", "Rock062", None),
+    ("concrete", "Concrete047A", None),
+]
+
+
+def fetch_asset(asset: str) -> None:
+    """Download and unpack an ambientCG 1K JPG set (CC0) unless it is cached."""
+    import io
+    import urllib.request
+    import zipfile
+    d = SRC / asset
+    if glob.glob(str(d / "*_Color.jpg")):
+        return
+    url = f"https://ambientcg.com/get?file={asset}_1K-JPG.zip"
+    req = urllib.request.Request(url, headers={"User-Agent": "accra-flight-pipeline/1.0"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        data = r.read()
+    d.mkdir(parents=True, exist_ok=True)
+    zipfile.ZipFile(io.BytesIO(data)).extractall(d)
+    print(f"  fetched {asset} ({len(data) / 1e6:.1f} MB)", file=sys.stderr)
+
+
 def load(asset: str, kind: str, mode: str) -> Image.Image:
+    fetch_asset(asset)
     f = glob.glob(str(SRC / asset / f"*_{kind}.jpg"))
     if not f:
         raise FileNotFoundError(f"{asset} {kind}")
@@ -58,10 +93,16 @@ def load(asset: str, kind: str, mode: str) -> Image.Image:
 
 
 def run() -> None:
+    build_set("roads", LAYERS, albedo_flags=[("albedo", ["-uastc", "-uastc_level", "2", "-uastc_rdo_l", "5", "-srgb"]),
+                                             ("albedo_etc1s", ["-q", "255", "-srgb"])])
+    build_set("ground", GROUND, albedo_flags=[("albedo", ["-q", "255", "-srgb"])])
+
+
+def build_set(set_name: str, layers: list, albedo_flags: list) -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     albedo, normal, orm = [], [], []
-    for name, asset, xf in LAYERS:
+    for name, asset, xf in layers:
         c = np.asarray(load(asset, "Color", "RGB"))
         if xf == "laterite":
             c = laterite(c)
@@ -75,26 +116,25 @@ def run() -> None:
         half = (SIZE // 2, SIZE // 2)
         for lst, img, tag in ((albedo, Image.fromarray(c), "albedo"), (normal, n.resize(half, Image.LANCZOS), "normal"),
                               (orm, Image.fromarray(o).resize(half, Image.LANCZOS), "orm")):
-            p = WORK / f"{name}_{tag}.png"
+            p = WORK / f"{set_name}_{name}_{tag}.png"
             img.save(p)
             lst.append(p)
         print(f"  {name}: {asset}", file=sys.stderr)
     sizes = {}
-    # albedo 1K UASTC with strong RDO, and an ETC1S albedo (the default on Low-High: M4 A/B, docs/PROGRESS.md);
+    # roads: albedo 1K UASTC with strong RDO and an ETC1S albedo (the default on Low-High: M4 A/B, docs/PROGRESS.md);
     # normals 512 UASTC; AO/roughness 512 ETC1S (size-first, M4 perf pass)
     UASTC = ["-uastc", "-uastc_level", "2"]
-    for tag, files, flags in (("albedo", albedo, UASTC + ["-uastc_rdo_l", "5", "-srgb"]),
-                              ("albedo_etc1s", albedo, ["-q", "255", "-srgb"]),
-                              ("normal", normal, UASTC + ["-uastc_rdo_l", "3", "-linear", "-normal_map"]),
-                              ("orm", orm, ["-q", "220", "-linear"])):
-        out = OUT / f"roads_{tag}.ktx2"
+    jobs = [(tag, albedo, flags) for tag, flags in albedo_flags]
+    jobs += [("normal", normal, UASTC + ["-uastc_rdo_l", "3", "-linear", "-normal_map"]), ("orm", orm, ["-q", "220", "-linear"])]
+    for tag, files, flags in jobs:
+        out = OUT / f"{set_name}_{tag}.ktx2"
         cmd = [str(BASISU), "-ktx2", "-mipmap", "-tex_type", "2darray", *flags, "-output_file", str(out), *map(str, files)]
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
         sizes[tag] = out.stat().st_size
-        print(f"  roads_{tag}.ktx2: {sizes[tag] / 1e6:.2f} MB", file=sys.stderr)
-    (OUT / "roads.json").write_text(json.dumps({"layers": [n for n, _, _ in LAYERS], "size": SIZE,
-                                                "source": {n: f"ambientCG {a} (CC0)" for n, a, _ in LAYERS},
-                                                "bytes": sizes}, indent=1))
+        print(f"  {set_name}_{tag}.ktx2: {sizes[tag] / 1e6:.2f} MB", file=sys.stderr)
+    (OUT / f"{set_name}.json").write_text(json.dumps({"layers": [n for n, _, _ in layers], "size": SIZE,
+                                                      "source": {n: f"ambientCG {a} (CC0)" for n, a, _ in layers},
+                                                      "bytes": sizes}, indent=1))
 
 
 if __name__ == "__main__":

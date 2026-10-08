@@ -20,8 +20,7 @@ export class Sky {
   private readonly envScene = new THREE.Scene();
   private envRT: THREE.WebGLRenderTarget | null = null;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly shared: SharedUniforms,
-    private readonly terrainMats: THREE.MeshStandardMaterial[]) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly shared: SharedUniforms) {
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uni, side: THREE.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -57,7 +56,6 @@ export class Sky {
     this.sun.intensity = P.sun;
     this.renderer.toneMappingExposure = P.exposure;
     this.fog.color.set(P.fog);
-    for (const m of this.terrainMats) m.emissiveIntensity = night ? 1.0 : 0.0;
     this.envRT?.dispose();
     this.envRT = this.pmrem.fromScene(this.envScene, 0.02);
     this.scene.environment = this.envRT.texture;

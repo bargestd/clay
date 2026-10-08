@@ -1,6 +1,6 @@
 # Accra Flight: plan
 
-Status: **approved** (7 Oct 2026). Done: M0, M4 (awaiting your review). Progress and numbers: [PROGRESS.md](PROGRESS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md); this document covers what gets built, in what order, what could go wrong, and what I need from you.
+Status: **approved** (7 Oct 2026). Done: M0, M4, M3 (awaiting your review). Progress and numbers: [PROGRESS.md](PROGRESS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md); this document covers what gets built, in what order, what could go wrong, and what I need from you.
 
 ## 0. What the planning pass found
 
@@ -103,7 +103,8 @@ Each milestone also meets the brief's definition of done (§2 step 4). Relative 
 
 **Order (changed at your request, 7 Oct, after M0):** M0 → **M4 Roads → M5 Buildings → M7 Water** → M2 Light and
 atmosphere → M3 Terrain and ground → M6 Landmarks → M8 Vegetation → M9 Traffic and pedestrians → M10 Polish →
-**M1 Flight last**. Road, building and water materials are physically based so they hold up when M2's lighting lands;
+**M1 Flight last**. After M4 (8 Oct) you asked for M3 next, then M5: real terrain heights were what the interchanges and
+overpasses needed. Road, building and water materials are physically based so they hold up when M2's lighting lands;
 the sky and environment-light pieces that water needs are pulled forward into M7. Milestone numbers below are kept as
 labels. M4 also pulled two small pieces forward because street level looked wrong without them: close-range ground
 detail on the painted terrain (M3 replaces it) and street lighting at night as albedo-weighted illuminance (M2 and M8

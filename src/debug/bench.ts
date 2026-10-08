@@ -18,6 +18,8 @@ export const BENCH_SPEED = 70;
 export interface BenchSample {
   ms: number; calls: number; tris: number; buildings: number; ready: number; queued: number; upMB: number; gpuMs: number;
   attached: number; streamPass: boolean; heapMB: number;
+  /** shader programs compiled so far (a jump = a compile mid-flight), terrain nodes drawn, camera x / y (local) */
+  programs?: number; nodes?: number; x?: number; y?: number;
 }
 
 export interface BenchResult {

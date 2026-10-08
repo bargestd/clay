@@ -9,8 +9,12 @@ export interface Manifest {
   compression: 'gzip';
   frame: FrameJson;
   packGrid: [number, number];
-  files: { overview: string; terrain: string; places: string; bookmarks: string; landmarks: string };
-  bytes: { overview: number; terrain: number; packs: number };
+  files: {
+    overview: string; terrain: string; places: string; bookmarks: string; landmarks: string; ground: string;
+    /** Sentinel-2 ground colour (KTX2): the city as photographed, the ground without roofs and roads, the 40 km ring */
+    macro: Record<'carpet' | 'ground' | 'ring' | 'carpetHalf' | 'groundHalf' | 'ringHalf', string>;
+  };
+  bytes: { overview: number; terrain: number; packs: number; ground: number; roadPacks: number };
   packs: PackInfo[];
   stats: Record<string, unknown>;
   attribution: string[];

@@ -130,9 +130,9 @@ export class FreeCamera {
     if (dt > 0) this.velocity.subVectors(p, this.prev).divideScalar(dt);
   }
 
-  /** the higher of the sampled ground and the rendered terrain triangles (they differ by up to a metre) */
+  /** the terrain surface (the rendered mesh is the same bicubic within centimetres near the camera) */
   groundAt(x: number, y: number): number {
-    return Math.max(this.terrain.heightAt(x, y), this.terrain.meshHeightAt(x, y));
+    return this.terrain.heightAt(x, y);
   }
 
   get speedMult(): number {

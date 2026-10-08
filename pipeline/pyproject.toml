@@ -16,6 +16,7 @@ dependencies = [
     "requests>=2.32",
     "zstandard>=0.25.0",
     "brotli>=1.2.0",
+    "pillow>=11",
 ]
 
 [tool.uv]

@@ -1,6 +1,116 @@
 # Progress
 
-## M4 Roads (7 Oct 2026) — awaiting your review
+## M3 Terrain and ground (8 Oct 2026) — awaiting your review
+
+### What M3 delivers
+
+- **Terrain pipeline** (`terrain.py`, 60 s): bare earth from the Copernicus DEM. Building volume comes off (Open Buildings
+  heights × coverage), tree canopy is inpainted (WorldCover), and a progressive morphological filter removes what is
+  left, so no building or tree bumps remain. Hydro flattening: the sea slopes away below 0 m, 259 inland water bodies sit
+  at their shore level (Weija reservoir 14.04 m, Korle Lagoon 1.59 m) with banks raised just above, rivers never run
+  uphill. The airfield is flattened by fitted profiles: runway 03/21 2,989 m from 56.3 m at +0.21% (fit RMS 0.9 m), two
+  short runways, 12 taxiways and 6 aprons. Heights: detail −12 to 174 m at 31.25 m; a **62.5 m ring to 40 km** (−17 to 489 m: the
+  Akuapem ridge, the Weija hills) joins it without a seam.
+- **Ground** (`ground.py`, 40 s): ten classes at 10 m (laterite, compacted earth, grass, leaf litter, sparse scrub, sand,
+  mud, rock, concrete, water) from WorldCover, OSM areas and waterways (502 rivers, canals and streams), refined by
+  Sentinel-2 (dry grass vs green, red laterite vs grey earth; beach sand within 70 m of the sea). **Ground colour** from
+  the Sentinel-2 dry-season composite: the city as photographed (used beyond the road radius, so the unloaded city
+  still reads as a city), the same with roofs and road surfaces inpainted from the ground beside them (under the road and
+  building meshes, no halos), and a 40 m ring. Nine more CC0 ambientCG scans as KTX2 texture arrays.
+- **GPU terrain** (`src/render/terrain.ts`): one 20 × 20-quad patch drawn instanced (2 draws). Heights come from the
+  heightmaps in the vertex shader with the same Catmull-Rom bicubic as the CPU sampler, so roads, buildings and the
+  camera stand on exactly what is drawn. CDLOD quadtree by 3D distance with morphing (7.8 m near the camera, coarser
+  with distance; no cracks found in a magenta-sky check at six views, either mode). Per-pixel normals from slope maps
+  carry the full 31 m relief at any mesh LOD (1.5× relief boost in the shading only).
+- **Ground shading:** Sentinel-2 colour, graded warm until M2's lighting (the M0 sky's blue ambient turned the dusty
+  grey-brown mauve); up close the class textures, the four nearest 10 m cells height-blended within 150 m and the
+  dominant class to 500 m, modulating that colour rather than replacing it, so every plot keeps its real colour.
+  Lagoons, the reservoir and rivers are dark and glossy until M7 brings water. Street lighting at night as before.
+- **Roads on the new terrain:** split along the terrain LODs' grid lines coarsest first, only until each piece lies
+  within 1 cm of the surface (merged into convex pieces first), lines only where their chord leaves it; a small lift
+  with distance where the terrain mesh is coarser than the roads. The bridge decks were re-solved on the new heights.
+- **Loading:** the first view needs the terrain (2.1 MB), the city colour (1.2 MB on High, 0.3 MB on Low) and the 80 m
+  ring colour (0.2 MB). The roof-free ground colour, the ground classes (2.6 MB), the ground textures (5.2 MB) and the
+  night light (overview, 1.2 MB) load once the city is flyable.
+- **Debug:** `?debug` panel with relief exaggeration (×1–6, terrain only), Earth curvature and the LOD mode;
+  `?curve=1` turns curvature on from the start (terrain and sea drop by d²/2R: 125 m at 40 km).
+
+### Acceptance checks
+
+| Check | Result |
+|---|---|
+| Akuapem ridge and Weija on the horizon | The ridge reads as a green hill line behind Ashongman–Adenta from the city at 60 m (it rises only ~0.5° above the horizon, as in reality); unmistakable from the air. Weija's hills and reservoir from the west ridge view. Haze e-folding 40 km (was 26) |
+| No building or tree bumps | None seen in 21 street/drone/horizon views and 28 bookmark shots |
+| Lagoons and the runway flat | Picked points on Weija reservoir: 13.73–13.74 m everywhere; runway profile fitted, ±0.9 m RMS from the DEM |
+| M4 vs M3 side by side | [M3-contact-sheet.jpg](screens/M3-contact-sheet.jpg), street sets in [M3-street](screens/M3-street/) vs [M4-street](screens/M4-street/) |
+
+### Performance (uncapped, M3 Pro, same flight as M0 and M4)
+
+| | High | Low | Budget |
+|---|---|---|---|
+| fps average / 1% low | 193 / 90 (M4: 302 / 142) | 371 / 138 (M4: 658 / 232) | |
+| p50 / p99 / worst frame | 4.6 / 9.9 / 28.8 ms (M4: 3.1 / 5.8 / 26.6) | 2.8 / 6.5 / 14.4 ms (M4: 2.1 / 3.4 / 22.3) | |
+| Frames over 33 ms | **0** | **0** | 0 |
+| Frame time while GPU-bound (p50) | 4.6 ms | 2.8 ms | ≤ 6.5 ms here (≈ 14 ms M1) |
+| Draw calls / triangles (max) | 154 / 1.41 M (M4: 154 / 1.48 M) | 42 / 0.49 M (M4: 42 / 0.83 M) | ≤ 1,200 / ≤ 4 M |
+| GPU memory (max) | **180 MB** (M4: 286) | 102 MB (M4: 90) | ≤ 1.2 GB / ≤ 450 MB |
+| Flyable at 25 Mbit/s | 2.97 s, 5.7 MB (M4: 2.6 s, 5.1 MB) | **2.20 s, 4.3 MB** (M4: 2.3 s, 4.6 MB) | ≤ 10 s, ≤ 10 / 6 MB |
+
+**Regression, flagged:** average frame rate is down a third on High and 44% on Low, though every frame stays inside the
+budget. Profiling at fixed poses (uncapped, toggling one thing at a time) puts the cost in two places:
+
+- **The terrain, about 1–1.5 ms a frame on High at 1080p** (0.3 ms on Low): the surface is evaluated in the vertex
+  shader (16 height fetches a vertex, 32 where LODs morph) and shaded per pixel from Sentinel colour, slopes and the
+  ground classes; the close-range texture splat is about a third of it. M4 drew a static mesh with one painted texture.
+- **The roads, about 0.5 ms:** draped on a 7.8 m terrain instead of a 62.5 m one they carry about twice the triangles
+  (1.1 M at street level), even after adaptive splitting brought the first version's 2.9 M down.
+
+Two things cut the cost on the way: textures only out to 500 m on High (beyond ~0.3 m a pixel their detail is gone; at
+600 m up the 1.2 km version cost 0.9 ms for nothing visible), and proper CDLOD quarter patches (my first version drew
+all four children of a split node, over-tessellating every LOD band). Building generation is unchanged (3.1 µs a
+building).
+
+**The GPU timer is not trustworthy on this machine.** With nothing drawn but the sky it reports 6.7 ms while frames take
+0.2 ms, and M4's 4.55 ms "GPU per frame" was already above its own 3.3 ms average frame. ANGLE's Metal timer seems to
+follow clock state and frame pacing rather than work. The table therefore gives the frame time while GPU-bound; the
+raw timer value stays in the JSON (`gpuMsAvg`, 8.0 ms High, 2.7 ms Low) for comparison only.
+
+Early runs on this milestone showed clusters of 50–160 ms GPU frames (2–11 per flight, in both LOD modes). The
+benchmark now records the shader program count, terrain node count and position with every long frame; on the final
+build none occurred in either preset, and the program count stayed flat (no compiles mid-flight). I'm keeping an eye on
+it.
+
+### A/B results
+
+| Choice | Result | Decision |
+|---|---|---|
+| Terrain LOD: clipmap vs CDLOD | Benchmark flight on the first build: clipmap 245 fps / CDLOD 177 on High, 428 / 458 on Low. That CDLOD drew all four children of every split node; with proper quarter patches, at three fixed poses, they cost the same (4.6 vs 4.8, 4.1 vs 4.1, 4.6 vs 4.5 ms; 170–190 k triangles each) | **CDLOD**: same cost, and its LOD follows 3D distance, so climbing morphs detail away smoothly where the clipmap drops whole levels at altitude thresholds. `?qset=terrain:clipmap` keeps the other |
+| Splatting: four 10 m cells height-blended vs dominant class only | first build, flight on High: 177 vs 193 fps; at fixed poses the dominant class saves ~0.1 ms within 500 m. The blend softens class borders and lets grass blades or pebbles cross them, which shows within ~150 m | **Hybrid**: the blend within 150 m, the dominant class to 500 m (dithered switch, no ring) |
+| Macro colour: KTX2 vs WebP | download 1.84 vs 1.58 MB (city + ring, full resolution), first load 3.21 vs 2.83 s on High (no Basis transcoder before the city appears), **GPU memory 182 vs 257 MB** (3200 × 2000 RGBA8 with mipmaps is 34 MB a texture, ETC2 4.3 MB) | **KTX2**: the transcoder is needed for the road and ground textures anyway, and 75 MB of GPU memory matters on Low |
+| Splat distance 1200 vs 500 m (High) | frame at 600 m up 5.4 vs 4.5 ms; bench pose 4.9 vs 4.5 ms; no visible difference | **500 m** (Low 300, Medium 400, Ultra 800) |
+| CDLOD range 128 vs 192 grid steps | 1.43 vs 1.61 M triangles max, fps within noise | **128** on Low–High, 192 on Ultra |
+| Road draping: fixed 7.8 m grid vs adaptive | 2.9 M vs 1.1 M road triangles at a street pose (62.5 m grid as in M4: 0.5 M, but roads would float or sink up to a metre on the new terrain) | **Adaptive** (1 cm surfaces, 6 mm lines) |
+| Ground colour grade | raw Sentinel colour rendered mauve-grey under the M0 sky; a blue-under-green guard at 0.9 / 0.75 / 0.65 of green, plus saturation 1.2 and a warm balance | **0.65 guard**, until M2's physical lighting re-tunes it |
+| Haze e-folding 26 / 40 / 55 km | the Akuapem ridge barely shows at 26 km; at 40 km it reads without flattening the mid-distance | **40 km** |
+
+### Screenshots
+
+Bookmarks: [docs/screens/M3/](screens/M3/); M4 vs M3 side by side: [M3-contact-sheet.jpg](screens/M3-contact-sheet.jpg).
+Street level, drone and horizon views at the same poses as M4: [M3-street](screens/M3-street/) (compare
+[M4-street](screens/M4-street/)), night: [M3-street-night](screens/M3-street-night/).
+
+### Known issues
+
+- The ground colour is Sentinel-2 at 10 m: from 100–300 m up the ground between buildings is soft, and the city
+  colour carries roof colours a few metres around buildings beyond the road radius. Up close the textures carry it.
+- Water inside the detail area (lagoons, the reservoir, rivers) is a dark glossy ground until M7 brings water surfaces;
+  outside it, inland water is only its photographed colour.
+- The colour grade (saturation, warmth, blue guard) compensates the M0 sky's blue ambient; M2 should replace it.
+- Relief exaggeration is debug-only and moves the terrain alone: buildings, roads and the camera keep true heights.
+- The Odaw and other narrow rivers are 10 m pixels wide in the classes, so they read as thin dark lines from the air.
+- Roads at 1–2.4 km are lifted up to 1 m above the terrain so coarser terrain LODs never cover them (under a pixel).
+
+## M4 Roads (7 Oct 2026) — reviewed (8 Oct: on to M3, then M5)
 
 ### Your feedback on the checkpoint, and what changed
 

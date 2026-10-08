@@ -6,7 +6,7 @@
 // Decals (markings, ruts, edge dust, patches, potholes, stains) are procedural and alpha-blended over the surface.
 // Open drains cut the terrain with the stencil buffer: the mask writes 1, terrain and road surfaces skip those pixels.
 import * as THREE from 'three';
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { loadKtx2 } from './ktx2';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 
 /** texture-array layers, mirrored in pipeline/accra_pipeline/textures.py LAYERS and src/gen/roads.ts L */
@@ -81,6 +81,13 @@ const NOISE = /* glsl */ `
 const VERT_REL = /* glsl */ `
   vRel = (modelMatrix * vec4(transformed, 1.0)).xyz - uOrigin;`;
 
+/**
+ * Beyond the terrain's finest LOD the terrain mesh is coarser than the roads draped on its 7.8 m grid, and in hollows its
+ * chords pass above the road; a lift growing with distance (under a pixel at that range) keeps the road on top.
+ */
+const FAR_LIFT = /* glsl */ `
+  transformed.y += max(length((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition) - 500.0, 0.0) * 0.0005;`;
+
 function stencilCut(m: THREE.Material): void {
   m.stencilWrite = true;                 // enables the stencil test in three.js
   m.stencilWriteMask = 0x00;
@@ -103,7 +110,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
         varying vec3 vRel;
         uniform vec3 uOrigin;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vLayer = aLayer;${VERT_REL}`);
+        vLayer = aLayer;${FAR_LIFT}${VERT_REL}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         uniform sampler2DArray uAlbedo;
@@ -238,7 +245,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): TH
         varying vec3 vRel;
         uniform vec3 uOrigin;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vDUv = aUv; vPrm = aPrm;${VERT_REL}`);
+        vDUv = aUv; vPrm = aPrm;${FAR_LIFT}${VERT_REL}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         varying vec2 vDUv;
@@ -351,31 +358,10 @@ export function createDrainMaskMaterial(): THREE.MeshBasicMaterial {
 
 /** Load the three road texture arrays (KTX2, Basis Universal transcoded to what the GPU supports). */
 export async function loadRoadTextures(renderer: THREE.WebGLRenderer, u: RoadUniforms, albedoVariant: 'uastc' | 'etc1s'): Promise<{ bytes: number; gpuBytes: number; format: string }> {
-  const base = `${import.meta.env.BASE_URL}`;
-  const loader = new KTX2Loader().setTranscoderPath(`${base}basis/`).detectSupport(renderer);
+  const base = `${import.meta.env.BASE_URL}textures/`;
   const files = [albedoVariant === 'etc1s' ? 'roads_albedo_etc1s.ktx2' : 'roads_albedo.ktx2', 'roads_normal.ktx2', 'roads_orm.ktx2'];
-  let bytes = 0;
-  const texs = await Promise.all(files.map(async (f) => {
-    const url = `${base}textures/${f}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-    const buf = await res.arrayBuffer();
-    bytes += buf.byteLength;
-    return new Promise<THREE.CompressedArrayTexture>((resolve, reject) => loader.parse(buf, resolve as (t: THREE.CompressedTexture) => void, reject));
-  }));
-  loader.dispose();
-  const aniso = renderer.capabilities.getMaxAnisotropy();
-  let gpuBytes = 0;
-  texs.forEach((t, i) => {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.magFilter = THREE.LinearFilter;
-    t.anisotropy = aniso;
-    if (i > 0) t.colorSpace = THREE.NoColorSpace;
-    t.needsUpdate = true;
-    for (const mip of t.mipmaps as unknown as { data: ArrayBufferView }[]) gpuBytes += mip.data.byteLength;
-  });
-  u.uAlbedo.value = texs[0]; u.uNormal.value = texs[1]; u.uOrm.value = texs[2];
+  const r = await loadKtx2(renderer, files.map((f) => base + f), { repeat: true, color: [true, false, false] });
+  [u.uAlbedo.value, u.uNormal.value, u.uOrm.value] = r.textures;
   u.uTex.value = 1;
-  return { bytes, gpuBytes, format: String(texs[0].format) };
+  return r;
 }

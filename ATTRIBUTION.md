@@ -12,19 +12,22 @@ The map packs are a **derivative database of OpenStreetMap** that the game uses 
 | OpenStreetMap, Geofabrik Ghana extract (2026-10-06) | Building footprints and tags, roads, waterways, rail, aeroways, land use, places, landmarks | © OpenStreetMap contributors, ODbL 1.0 |
 | Google Open Buildings v3 polygons | Footprint gap-fill where OSM has none (confidence ≥ 0.75) | CC BY 4.0, Google Open Buildings |
 | Google Open Buildings 2.5D Temporal (2023) | Building heights | CC BY 4.0 (dual-licensed with ODbL; CC BY chosen) |
-| Copernicus DEM GLO-30 | Terrain | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
-| ESA WorldCover 10 m 2021 v200 | Land cover (ground base, sea mask, tree mask) | CC BY 4.0, © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium |
-| Copernicus Sentinel-2 L2A via Element 84 Earth Search (24 clearest dry-season scenes, tiles 30NYM and 30NZM) | Road-surface classifier (paved vs laterite) from a 10 m median composite (M4); macro ground colour (M3) | Contains modified Copernicus Sentinel data 2023-2025 |
+| Copernicus DEM GLO-30 | Terrain: bare earth (building and tree removal), hydro and runway flattening, 31.25 m detail and 62.5 m ring to 40 km (M3) | © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
+| ESA WorldCover 10 m 2021 v200 | Land cover: ground classes, sea mask, tree mask for the bare earth | CC BY 4.0, © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium |
+| Copernicus Sentinel-2 L2A via Element 84 Earth Search (24 clearest dry-season scenes, tiles 30NYM and 30NZM; 40 m ring composite over the 40 km ring) | Road-surface classifier (paved vs laterite) from a 10 m median composite (M4); ground colour at 10 m over the city and 40 m over the ring, ground-class refinement (M3) | Contains modified Copernicus Sentinel data 2023-2025 |
 
-## Textures shipped in `public/textures` (M4)
+## Textures shipped in `public/textures` (M4, M3)
 
-Road surface texture arrays, built by `pipeline/accra_pipeline/textures.py` from ambientCG scans (laterite recoloured):
+Road surface (M4) and ground (M3) texture arrays, built by `pipeline/accra_pipeline/textures.py` from ambientCG scans
+(laterite recoloured):
 
 | Layer | Source | Licence |
 |---|---|---|
 | asphalt, asphalt_worn, asphalt_light | ambientCG Road012A, Road013A, Asphalt031 | CC0 1.0 |
 | concrete, concrete_old, concrete_clean | ambientCG Concrete048, Concrete044D, Concrete034 | CC0 1.0 |
 | pavers, laterite, gravel | ambientCG PavingStones128, Ground109, Gravel022 | CC0 1.0 |
+| ground: laterite, earth, grass, leaves, sparse | ambientCG Ground109, Ground103, Grass004, ScatteredLeaves009, Ground013 | CC0 1.0 |
+| ground: sand, mud, rock, concrete | ambientCG Ground080, Ground051, Rock062, Concrete047A | CC0 1.0 |
 
 CC0 needs no credit; ambientCG is credited anyway in the attribution bar.
 
@@ -45,8 +48,8 @@ it is stored, traced or used as texture.
 Vite (MIT), TypeScript (Apache-2.0), Playwright (Apache-2.0), wrangler (MIT OR Apache-2.0, via npx), Rust toolchain,
 binaryen (Apache-2.0). Pipeline: pyosmium (BSD-2-Clause), shapely (BSD-3-Clause), pyproj (MIT), numpy, scipy, rasterio
 (BSD-3-Clause), GDAL (MIT), DuckDB (MIT), pystac-client (Apache-2.0), s2sphere (MIT), zstandard (BSD-3-Clause),
-brotli (MIT), uv (MIT OR Apache-2.0), Pillow (MIT-CMU, textures stage), basisu 2.50 encoder (Apache-2.0, built from
-source).
+brotli (MIT), uv (MIT OR Apache-2.0), Pillow (MIT-CMU, ground and textures stages), basisu 2.50 encoder (Apache-2.0,
+built from source).
 
 ## Reference only
 

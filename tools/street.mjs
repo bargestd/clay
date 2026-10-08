@@ -56,9 +56,8 @@ try {
   await page.waitForFunction(() => window.__accra !== undefined, null, { timeout: 180000, polling: 250 });
   await page.evaluate(() => window.__accra.ready);
   console.log(`GPU: ${await page.evaluate(() => window.__accra.gpu)}  road textures: ${await page.evaluate(() => window.__accra.roadTextures)}`);
-  let n = 0;
   for (const p of POSES.filter((q) => !only || only.includes(q.id))) {
-    n++;
+    const n = POSES.indexOf(p) + 1;                    // stable file names whatever --only picks
     const h = (p.heading * Math.PI) / 180;
     const nx = -Math.cos(h), ny = Math.sin(h);          // left of the heading
     const back = p.back ?? 0;
