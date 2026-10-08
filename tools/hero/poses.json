@@ -852,6 +852,54 @@
   "back": 60
  },
  {
+  "id": "n1-seed",
+  "name": "N1 at Dzorwulu: the dark glass tower (as Street View 5.62035,-0.18518 h342)",
+  "lat": 5.620349,
+  "lon": -0.18518,
+  "x": 3857.6,
+  "y": 1144.6,
+  "heading": 342,
+  "agl": 2.5,
+  "pitch": 18,
+  "back": 0
+ },
+ {
+  "id": "n1-tullow",
+  "name": "N1: Tullow and the curved Deloitte building (as Street View 5.62158,-0.18139 h330)",
+  "lat": 5.621579,
+  "lon": -0.181391,
+  "x": 4277.4,
+  "y": 1280.6,
+  "heading": 330,
+  "agl": 2.5,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "n1-petcom",
+  "name": "N1: the curved glass office and the crane (as Street View 5.61760,-0.19396 h170)",
+  "lat": 5.617604,
+  "lon": -0.193958,
+  "x": 2885.2,
+  "y": 841.0,
+  "heading": 170,
+  "agl": 2.5,
+  "pitch": 16,
+  "back": 0
+ },
+ {
+  "id": "n1-east-air",
+  "name": "N1 from Tetteh Quarshie to Dzorwulu from 180 m, south-west",
+  "lat": 5.617,
+  "lon": -0.188,
+  "x": 3545.2,
+  "y": 774.2,
+  "heading": 50,
+  "agl": 180,
+  "pitch": -24,
+  "back": 320
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

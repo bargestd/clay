@@ -84,6 +84,11 @@ P = [
  ("n4-air", "N4 from Shiashie to Legon from 200 m, south", 5.6330, -0.1770, 350, 200, -22, 300),
  ("ug-air", "University of Ghana campus core from 150 m, south-east", 5.6525, -0.1872, 315, 150, -28, 260),
  ("ug-low", "Campus core from 30 m, south of the Balme Library", 5.6505, -0.1870, 0, 30, -10, 60),
+ # N1 (street 4)
+ ("n1-seed", "N1 at Dzorwulu: the dark glass tower (as Street View 5.62035,-0.18518 h342)", 5.620349, -0.18518, 342, 2.5, 18, 0),
+ ("n1-tullow", "N1: Tullow and the curved Deloitte building (as Street View 5.62158,-0.18139 h330)", 5.621579, -0.181391, 330, 2.5, 12, 0),
+ ("n1-petcom", "N1: the curved glass office and the crane (as Street View 5.61760,-0.19396 h170)", 5.617604, -0.193958, 170, 2.5, 16, 0),
+ ("n1-east-air", "N1 from Tetteh Quarshie to Dzorwulu from 180 m, south-west", 5.6170, -0.1880, 50, 180, -24, 320),
  ("lm-oct-ne", "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')", 5.552209, -0.203204, 225, 1.7, 22, 80),
  ("lm-oct-west", "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')", 5.551848, -0.204061, 90, 1.7, 22, 62),
  ("lm-oct-air", "The Octagon from 130 m, north", 5.551848, -0.203592, 200, 130, -32, 210),

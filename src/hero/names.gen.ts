@@ -132,6 +132,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1125.0
 },
 {
+"n": "Deloitte Ghana offices",
+"x": 4321.2,
+"y": 1388.6
+},
+{
 "n": "Department of Chemistry",
 "x": 3801.1,
 "y": 4644.9
@@ -407,6 +412,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1228.6
 },
 {
+"n": "Nestle Ghana",
+"x": 3303.2,
+"y": 1047.4
+},
+{
 "n": "New N Block",
 "x": 3549.3,
 "y": 5080.7
@@ -502,6 +512,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4223.0
 },
 {
+"n": "Stanford SEED Innovation Center",
+"x": 3839.5,
+"y": 1218.4
+},
+{
 "n": "Telecel Ghana HQ",
 "x": 4857.2,
 "y": -1110.3
@@ -520,6 +535,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "The Signature",
 "x": 5016.0,
 "y": 1774.2
+},
+{
+"n": "Tullow Ghana offices",
+"x": 4258.3,
+"y": 1348.4
 },
 {
 "n": "UMB Head Office",

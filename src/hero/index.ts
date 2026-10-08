@@ -14,6 +14,7 @@ export const HERO_AREAS: AreaEntry[] = [
   { id: 'airport-north', bounds: [4357, -639, 5418, 2046], load: () => import('./areas/airportNorth').then((m) => m.default) },
   { id: 'independence-ave', bounds: [1450, -6750, 4450, -2050], load: () => import('./areas/independenceAve').then((m) => m.default) },
   { id: 'n4-legon', bounds: [3000, 1300, 5100, 5500], load: () => import('./areas/n4Legon').then((m) => m.default) },
+  { id: 'n1', bounds: [-7700, -4900, 4600, 1500], load: () => import('./areas/n1').then((m) => m.default) },
   // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out
   ...LANDMARKS.map((l): AreaEntry => ({
     id: `landmark:${l.id}`, bounds: l.bounds,
