@@ -77,6 +77,26 @@ body {
 }
 .lbl.t0 { font-size: 14px; text-transform: uppercase; letter-spacing: .08em; }
 .lbl.t3::before { content: "◆ "; color: #ffb37a; }
+/* detailed names (src/ui/labels.ts): localities and estates, junctions, trotro stops, public places, streets */
+.lbl.t2, .lbl.es { font-size: 11.5px; font-style: italic; font-weight: 550; color: #fff6e6; }
+.lbl.jn { font-size: 12px; color: #ffe08a; }
+.lbl.jn::before { content: "● "; color: #ffc23d; font-size: 9px; vertical-align: 1px; }
+.lbl.sp { font-size: 10.5px; color: #eef5ff; font-weight: 550; }
+.lbl.sp::before { content: "■ "; color: #43c6b4; font-size: 8px; vertical-align: 1px; }
+.lbl.po { font-size: 11px; font-weight: 550; }
+.lbl.po::before { content: "● "; font-size: 8px; vertical-align: 1px; color: #e6e6e6; }
+.lbl.ps::before { color: #8fc2ff; } .lbl.pw::before { color: #d5b3ff; } .lbl.ph::before { color: #ff8a8a; }
+.lbl.pm::before { color: #ffc06b; } .lbl.pl::before { color: #ffa3d1; } .lbl.pc::before { color: #b8c7d9; }
+.lbl.pp::before { color: #8fe39b; } .lbl.pt::before { color: #7fe0e0; }
+.lbl.st {
+  font-size: 11px; color: #fdfaf2; letter-spacing: .05em; font-weight: 600;
+  text-shadow: 0 0 2px rgba(0, 0, 0, .95), 0 0 6px rgba(0, 0, 0, .7);
+}
+.lbl.st.s0 { font-size: 12.5px; color: #ffe2a8; } .lbl.st.s1 { font-size: 12px; color: #fff0cf; }
+.lbl.st.s5, .lbl.st.s6 { font-size: 10px; font-weight: 550; }
+.lbl.ua { color: #9fe7ff; }
+#hud .where .sub { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 1px; }
+#hud.nowhere .where { display: none; }
 #bottom {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; pointer-events: none;
   padding: 0 10px calc(env(safe-area-inset-bottom, 0px) + 8px) 10px;

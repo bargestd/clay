@@ -371,8 +371,12 @@ function convexMerge(flat: number[], tris: number[]): number[][] {
   return polys.filter((p): p is number[] => p !== null);
 }
 
-/** Triangulate a polygon, split it on the terrain grid and drape it `lift` metres above the ground. */
-function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, lift: number, col: Rgb = WHITE): void {
+/**
+ * Triangulate a polygon, split it on the terrain grid and drape it `lift` metres above the ground. With `perPiece`, every
+ * draped piece gets its own vertices and the colour the callback returns for its centroid (paver pattern parameters).
+ */
+function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, lift: number, col: Rgb = WHITE,
+  perPiece?: (cx: number, cy: number) => Rgb): void {
   const flat: number[] = [], holes: number[] = [];
   rings.forEach((r, i) => {
     if (i) holes.push(flat.length / 2);
@@ -401,12 +405,100 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
   }
   for (const p of pieces) {
     const ids: number[] = [];
-    for (let i = 0; i < p.length; i += 2) {
-      const id = vid(p[i], p[i + 1]);
-      if (ids[ids.length - 1] !== id && ids[0] !== id) ids.push(id);
+    if (perPiece) {
+      let cx = 0, cy = 0;
+      for (let i = 0; i < p.length; i += 2) { cx += p[i]; cy += p[i + 1]; }
+      const pc = perPiece(cx / (p.length / 2), cy / (p.length / 2));
+      let lx = NaN, ly = NaN;
+      for (let i = 0; i < p.length; i += 2) {
+        const x = p[i], y = p[i + 1];
+        const dupLast = Math.abs(x - lx) < 0.005 && Math.abs(y - ly) < 0.005;
+        const dupFirst = i > 0 && Math.abs(x - p[0]) < 0.005 && Math.abs(y - p[1]) < 0.005;
+        if (dupLast || dupFirst) continue;
+        ids.push(s.v(x, y, H(c, x, y) + lift, layer, pc));
+        lx = x; ly = y;
+      }
+    } else {
+      for (let i = 0; i < p.length; i += 2) {
+        const id = vid(p[i], p[i + 1]);
+        if (ids[ids.length - 1] !== id && ids[0] !== id) ids.push(id);
+      }
     }
     for (let i = 1; i + 1 < ids.length; i++) s.tri(ids[0], ids[i], ids[i + 1]);
   }
+}
+
+// ------------------------------------------------------------------------------------------------ block paving
+/**
+ * Interlocking concrete pavers are drawn procedurally by the road shader (src/render/roadMaterial.ts PAVERS_GLSL); on the
+ * pavers layer the vertex colour carries the pattern instead of a tint: r = laying direction (0..255 -> 0..pi, map
+ * angle of the long axis), g = pattern * 64 + colour scheme * 4, b = tone. Accra sidewalks (reference pass): 200 x 100 mm
+ * pavers in a 90-degree herringbone, faded terracotta or grey, interlocking zig-zag "uni" pavers, plain stretcher bond,
+ * often in two colours.
+ */
+export const PAVE = { herringbone: 0, uni: 1, stretcher: 2, herringbone45: 3 } as const;
+export function paverParams(angle: number, pattern: number, scheme: number, tone: number): Rgb {
+  let a = angle % Math.PI;
+  if (a < 0) a += Math.PI;
+  return [Math.round((a / Math.PI) * 255) % 256, pattern * 64 + scheme * 4, Math.max(0, Math.min(255, Math.round(tone * 255)))];
+}
+
+/** pattern, scheme and tone of a stretch of paving: chosen per polygon from its position, so a street keeps one look */
+function paverStyle(x: number, y: number): [number, number, number] {
+  const h = hash32((Math.imul(Math.floor(x / 380), 73856093) ^ Math.imul(Math.floor(y / 380), 19349663)) >>> 0);
+  const r = rand01(h, 3);
+  const pattern = r < 0.36 ? PAVE.herringbone : r < 0.6 ? PAVE.herringbone45 : r < 0.86 ? PAVE.uni : PAVE.stretcher;
+  const s = rand01(h, 5);
+  // 0 grey, 1 faded terracotta, 2 grey with red bands, 3 grey with charcoal, 4 red and grey squares, 5 grey with ochre
+  const scheme = s < 0.3 ? 0 : s < 0.52 ? 1 : s < 0.66 ? 2 : s < 0.8 ? 3 : s < 0.9 ? 4 : 5;
+  return [pattern, scheme, 0.4 + 0.35 * rand01(h, 7)];
+}
+
+/** laying direction at a point: the direction of the nearest long boundary edge (sidewalks run along their kerb) */
+function boundaryAngle(rings: Float64Array[], x: number, y: number): number {
+  let best = Infinity, ang = 0, bestAny = Infinity, angAny = 0;
+  for (const r of rings) {
+    const n = r.length / 2;
+    for (let e = 0; e < n; e++) {
+      const x0 = r[2 * e], y0 = r[2 * e + 1], x1 = r[2 * ((e + 1) % n)], y1 = r[2 * ((e + 1) % n) + 1];
+      const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy;
+      if (l2 < 1e-6) continue;
+      const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / l2));
+      const d = Math.hypot(x0 + dx * t - x, y0 + dy * t - y);
+      if (d < bestAny) { bestAny = d; angAny = Math.atan2(dy, dx); }
+      if (l2 >= 2.25 && d < best) { best = d; ang = Math.atan2(dy, dx); }
+    }
+  }
+  return best < Infinity ? ang : angAny;
+}
+
+/** main axis of a polygon (second moments of its outer ring's vertices), for squares and pedestrian areas */
+function principalAngle(r: Float64Array): number {
+  const n = r.length / 2;
+  let mx = 0, my = 0;
+  for (let i = 0; i < n; i++) { mx += r[2 * i]; my += r[2 * i + 1]; }
+  mx /= n; my /= n;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (let i = 0; i < n; i++) { const dx = r[2 * i] - mx, dy = r[2 * i + 1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+  return 0.5 * Math.atan2(2 * sxy, sxx - syy);
+}
+
+function ringCentre(r: Float64Array): [number, number] {
+  let x = 0, y = 0;
+  const n = r.length / 2;
+  for (let i = 0; i < n; i++) { x += r[2 * i]; y += r[2 * i + 1]; }
+  return [x / n, y / n];
+}
+
+/** drape a paved polygon with per-piece laying directions (sidewalks) or one direction (squares) */
+function drapePavers(c: Ctx, rings: Float64Array[], s: Solid, lift: number, alongEdges: boolean): void {
+  const [cx, cy] = ringCentre(rings[0]);
+  const [pattern, scheme, tone] = paverStyle(cx, cy);
+  if (!alongEdges) {
+    drapePolygon(c, rings, s, L.pavers, lift, paverParams(principalAngle(rings[0]), pattern, scheme, tone));
+    return;
+  }
+  drapePolygon(c, rings, s, L.pavers, lift, WHITE, (x, y) => paverParams(boundaryAngle(rings, x, y), pattern, scheme, tone));
 }
 
 /**
@@ -517,7 +609,8 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     if (kind === 1) continue;                       // raised sidewalks are LOD0 detail
     const rings = ringsOf(c, k);
     const layer = rd.rsMat[k];
-    drapePolygon(c, rings, solid, layer, kind === 2 ? SHOULDER_Y : ROAD_Y);
+    if (layer === L.pavers) drapePavers(c, rings, solid, kind === 2 ? SHOULDER_Y : ROAD_Y, false);
+    else drapePolygon(c, rings, solid, layer, kind === 2 ? SHOULDER_Y : ROAD_Y);
     if (kind !== 0 || layer === L.concreteClean) continue;
     const loose = layer === L.laterite || layer === L.gravel;
     edgeDust(c, dec, rings, k, otherRoadAt, loose);
@@ -799,7 +892,8 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
     if (rd.rsKind[k] !== 1) continue;
     const rings = ringsOf(c, k);
-    drapePolygon(c, rings, solid, rd.rsMat[k], SIDEWALK_Y);
+    // every raised sidewalk is block paving (the pipeline's concrete ones read as plain slabs; Kobina, 8 Oct)
+    drapePavers(c, rings, solid, SIDEWALK_Y, true);
     rings.forEach((r, ri) => {
       const leftIsInside = (ri === 0) === (signedArea(r) > 0);
       const n = r.length / 2;

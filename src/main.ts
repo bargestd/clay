@@ -21,8 +21,8 @@ import { Sky } from './render/sky';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
 import { Picker } from './render/picker';
-import { Labels } from './ui/labels';
-import { buildMenu } from './ui/menu';
+import { LABEL_MODES, Labels, type LabelMode, type NamesData } from './ui/labels';
+import { buildMenu, MENU_GROUP } from './ui/menu';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
 import type { Lighting } from './render/lighting';
@@ -277,7 +277,21 @@ async function main(): Promise<void> {
   }
   cam.bindTouch($('touch'));
   const labels = new Labels($('labels'), places, terrain);
-  buildMenu($<HTMLInputElement>('jump'), $<HTMLUListElement>('jumplist'), bookmarks, landmarks, places, (t) => {
+  // label mode: all, only where you are (the panel line), or none; remembered per browser
+  const setLabelMode = (m: LabelMode) => {
+    labels.mode = m;
+    $('labelBtn').textContent = `Labels: ${m}`;
+    $('hud').classList.toggle('nowhere', m === 'off');
+    try { localStorage.setItem('accra.labels', m); } catch { /* private mode */ }
+  };
+  {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem('accra.labels'); } catch { /* private mode */ }
+    setLabelMode(LABEL_MODES.includes(saved as LabelMode) ? saved as LabelMode : 'all');
+  }
+  const cycleLabels = () => setLabelMode(LABEL_MODES[(LABEL_MODES.indexOf(labels.mode) + 1) % LABEL_MODES.length]);
+  $('labelBtn').addEventListener('click', cycleLabels);
+  const menu = buildMenu($<HTMLInputElement>('jump'), $<HTMLUListElement>('jumplist'), bookmarks, landmarks, places, (t) => {
     if (t.kind === 'bookmark') cam.flyTo(bmView(t.b, 'overview'));
     else cam.flyTo(cam.viewOf(t.p.x, t.p.y, 200, t.p.t === 3 ? 170 : 330, t.p.t === 3 ? 450 : 950));
   });
@@ -289,7 +303,7 @@ async function main(): Promise<void> {
   cam.onKey = (code) => {
     if (code === 'KeyN') setNight(!sky.night);
     if (code === 'KeyP' || code === 'Backquote') perf.toggle();
-    if (code === 'KeyL') labels.visible = !labels.visible;
+    if (code === 'KeyL') cycleLabels();
   };
   if (params.get('night') === '1') setNight(true);
 
@@ -313,6 +327,23 @@ async function main(): Promise<void> {
       return (roadTexInfo = 'failed');
     }
   });
+  // detailed names after the city is flyable (pipeline names.py): labels, the where line and Fly-to search
+  ready.then(() => fetchJson<NamesData>('names.json')).then((d) => {
+    labels.addNames(d);
+    const add: Parameters<typeof menu.add>[0] = [];
+    for (const [n, c, x, y] of d.pts) {
+      const cat = d.cats[c];
+      const group = cat === 'junction' ? MENU_GROUP.junction : cat === 'stop' ? MENU_GROUP.stop
+        : cat === 'locality' || cat === 'estate' ? MENU_GROUP.neighbourhood : MENU_GROUP.place;
+      add.push({ name: n, group, t: { kind: 'place', p: { n, t: 3, x, y } } });
+    }
+    for (const r of d.roads) {
+      const l = r.l[0], a = r.a;
+      const x = a.length ? a[0] : l[0], y = a.length ? a[1] : l[1];
+      if (r.c <= 4) add.push({ name: r.n, group: MENU_GROUP.street, t: { kind: 'place', p: { n: r.n, t: 3, x, y } } });
+    }
+    menu.add(add);
+  }).catch((e: unknown) => console.warn('names', e));
   // after flyable: the night light, the roof-free ground colour, the ground classes and the ground textures for close range
   ready.then(async () => {
     const t0 = performance.now();
@@ -549,8 +580,9 @@ async function main(): Promise<void> {
     hudT += dt;
     if (hudT > 0.5) {
       hudT = 0;
-      const area = labels.nearestArea(p.x, p.z);
-      hudWhere.innerHTML = area ? `Over <span>${area.replace(/[<>&]/g, '')}</span>` : 'Greater Accra';
+      const w = labels.where(p.x, -p.z, p.y - ground), esc = (t: string) => t.replace(/[<>&]/g, '');
+      hudWhere.innerHTML = (w.place ? `Over <span>${esc(w.place)}</span>${w.area ? ', ' + esc(w.area) : ''}` : 'Greater Accra')
+        + (w.detail.length ? `<span class="sub">${esc(w.detail.join(' · '))}</span>` : '');
       const ll = frame.toLatLon(p.x, -p.z);
       const s = streaming.stats();
       hudStats.textContent = `${Math.round(p.y - ground)} m up · ${Math.round(cam.flySpeed)} m/s · ${frames.summary().fps.toFixed(0)} fps\n`

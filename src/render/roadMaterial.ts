@@ -77,6 +77,67 @@ const NOISE = /* glsl */ `
       float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
     return (d2 - d1) * 0.5; }`;
 
+
+/**
+ * Interlocking concrete block paving, drawn procedurally so the joints stay crisp at your feet and fade cleanly with
+ * distance. The pavers layer's vertex colour carries the pattern (src/gen/roads.ts paverParams): laying direction,
+ * pattern (0 herringbone 200 x 100 mm, 1 zig-zag "uni" 225 x 112.5 mm, 2 stretcher bond), colour scheme and tone.
+ * Pattern coordinates are relative to the floating origin, reduced by the pattern's period (in double precision terms:
+ * the large origin term is wrapped before it meets the per-fragment term), and brick ids are made global again so the
+ * per-brick colours never change when the origin moves.
+ */
+const PAVERS_GLSL = /* glsl */ `
+  uint pvHash(ivec3 v){ uvec3 u = uvec3(v) * uvec3(1664525u, 22695477u, 2891336453u);
+    uint h = u.x ^ (u.y >> 3u) ^ (u.z << 7u); h ^= h >> 16u; h *= 2246822519u; h ^= h >> 13u; h *= 3266489917u; h ^= h >> 16u; return h; }
+  float pvRand(ivec3 v, uint salt){ return float(pvHash(v + ivec3(int(salt) * 7919, int(salt) * 104729, 0)) & 65535u) / 65535.0; }
+  // herringbone of 2 x 1 bricks (units): lattice (1,1), (2,-2); tile A = [0,2]x[0,1] horizontal, B = [0,1]x[1,3] vertical.
+  // returns the distance to the brick's edge (units), the outward direction to that edge, and the brick id (m, n, type)
+  float pvHerring(vec2 p, out vec2 dir, out ivec3 id){
+    vec2 mn = floor(vec2((p.x + p.y) * 0.5, (p.x - p.y) * 0.25));
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+      vec2 c = mn + vec2(float(i), float(j));
+      vec2 q = p - vec2(c.x + 2.0 * c.y, c.x - 2.0 * c.y);
+      vec4 e = vec4(-1.0);
+      if (q.x >= 0.0 && q.x <= 2.0 && q.y >= 0.0 && q.y <= 1.0) { e = vec4(q.x, 2.0 - q.x, q.y, 1.0 - q.y); id = ivec3(c, 0); }
+      else if (q.x >= 0.0 && q.x <= 1.0 && q.y >= 1.0 && q.y <= 3.0) { e = vec4(q.x, 1.0 - q.x, q.y - 1.0, 3.0 - q.y); id = ivec3(c, 1); }
+      if (e.x >= 0.0) {
+        float d = min(min(e.x, e.y), min(e.z, e.w));
+        dir = d == e.x ? vec2(-1.0, 0.0) : d == e.y ? vec2(1.0, 0.0) : d == e.z ? vec2(0.0, -1.0) : vec2(0.0, 1.0);
+        return d;
+      }
+    }
+    dir = vec2(0.0); id = ivec3(0); return 1.0;
+  }
+  // running bond of 2 x 1 bricks along x, every other row shifted half a brick
+  float pvStretcher(vec2 p, out vec2 dir, out ivec3 id){
+    float r = floor(p.y);
+    float x = p.x + mod(r, 2.0);
+    float col = floor(x * 0.5);
+    float fx = x - col * 2.0, fy = p.y - r;
+    vec4 e = vec4(fx, 2.0 - fx, fy, 1.0 - fy);
+    float d = min(min(e.x, e.y), min(e.z, e.w));
+    dir = d == e.x ? vec2(-1.0, 0.0) : d == e.y ? vec2(1.0, 0.0) : d == e.z ? vec2(0.0, -1.0) : vec2(0.0, 1.0);
+    id = ivec3(int(col), int(r), 2);
+    return d;
+  }
+  // zig-zag "uni" pavers: 2 x 1 units with wavy long sides (two waves a side), rows shifted half a brick
+  float pvUni(vec2 p, out vec2 dir, out ivec3 id){
+    float w = abs(fract(p.x * 1.0 + 0.25) - 0.5) * 2.0 - 0.5;        // triangle wave, period 1 unit (half a brick)
+    float amp = 0.11;
+    float y = p.y - amp * w;
+    float r = floor(y);
+    float x = p.x + mod(r, 2.0);
+    float col = floor(x * 0.5);
+    float fx = x - col * 2.0, fy = y - r;
+    // the wave makes the long-side distance shorter by its slope: scale by cos(atan(2 * 2 * amp))
+    float k = 0.75;
+    vec4 e = vec4(fx, 2.0 - fx, fy * k, (1.0 - fy) * k);
+    float d = min(min(e.x, e.y), min(e.z, e.w));
+    dir = d == e.x ? vec2(-1.0, 0.0) : d == e.y ? vec2(1.0, 0.0) : d == e.z ? vec2(0.0, -1.0) : vec2(0.0, 1.0);
+    id = ivec3(int(col), int(r), 3);
+    return d;
+  }`;
+
 /** origin-relative world position (exact: the origin is a multiple of 512 m) */
 const VERT_REL = /* glsl */ `
   vRel = (modelMatrix * vec4(transformed, 1.0)).xyz - uOrigin;`;
@@ -130,6 +191,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
         flat varying float vLayer;
         varying vec3 vRel;
         ${NOISE}
+        ${PAVERS_GLSL}
         ${STREETLIGHT_GLSL}`)
       .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -213,13 +275,70 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
           rough = mix(rough, max(rough, 0.85), smoothstep(80.0, 250.0, dist));
           // laterite: keep the scan's detail but pull its colour to the dry-season street tone (sRGB ~180,128,92)
           if (li == 6) { float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(alb, ll * vec3(1.62, 0.92, 0.6), 0.6); }
-          else if (li == 5) alb = mix(alb, vec3(dot(alb, vec3(0.2126, 0.7152, 0.0722))), 0.75); // grey concrete pavers
           vec3 base = mix(uFlat[li], alb * uTint[li], uTex);
-          diffuseColor.rgb *= base * (0.86 + 0.28 * macro) * mix(1.0, mix(1.0, orm.r, 0.55), uTex);
+          if (li == 5) {
+            // block paving: the vertex colour is the pattern, not a tint (src/gen/roads.ts paverParams)
+            vec3 prm = vColor.rgb;
+            diffuseColor.rgb = vec3(1.0);
+            float ang = prm.r * 3.14159265, pg = floor(prm.g * 255.0 + 0.5);
+            int pat = int(pg / 64.0), scheme = int(mod(pg, 64.0) / 4.0);
+            if (pat == 3) { pat = 0; ang += 0.78539816; }       // herringbone laid at 45 degrees to the kerb
+            float ca = cos(ang), sa = sin(ang);
+            mat2 R = mat2(ca, -sa, sa, ca);                     // map axes -> laying axes (x along the long side)
+            float U = pat == 1 ? 0.1125 : 0.1;                  // a unit: half a brick's length
+            vec2 per = pat == 1 ? vec2(0.45, 0.225) : vec2(0.4, 0.4);
+            vec2 C = R * vec2(uOrigin.x, -uOrigin.z);
+            vec2 K = floor(C / per);
+            vec2 p = (R * vec2(vRel.x, -vRel.z) + (C - K * per)) / U;
+            vec2 dir; ivec3 id;
+            float d = pat == 0 ? pvHerring(p, dir, id) : pat == 1 ? pvUni(p, dir, id) : pvStretcher(p, dir, id);
+            ivec2 k = ivec2(K);
+            // global brick id: a period shift is a whole number of lattice steps
+            if (pat == 0) id.xy += ivec2(2 * k.x + 2 * k.y, k.x - k.y);
+            else if (pat == 1) id.xy += ivec2(2 * k.x, 2 * k.y);
+            else id.xy += ivec2(2 * k.x, 4 * k.y);
+            float fw = length(fwidth(p));                       // units per pixel
+            float detail = (1.0 - smoothstep(0.35, 1.1, fw)) * (top ? 1.0 : 0.0);
+            // colours (linear): grey concrete, faded terracotta, charcoal, ochre
+            vec3 grey = vec3(0.19, 0.185, 0.172), red = vec3(0.25, 0.115, 0.085), dark = vec3(0.06, 0.059, 0.057), ochre = vec3(0.33, 0.2, 0.08);
+            float r1 = pvRand(id, 1u), r2 = pvRand(id, 2u);
+            vec3 c0 = grey, cAvg = grey;
+            if (scheme == 1) { c0 = red; cAvg = red; }
+            else if (scheme == 2) { bool band = pat == 0 ? (((id.x % 5) + 5) % 5 == 0) : (((id.y % 7) + 7) % 7 == 0); c0 = band ? red : grey; cAvg = mix(grey, red, 0.2); }
+            else if (scheme == 3) { c0 = r2 < 0.18 ? dark : grey; cAvg = mix(grey, dark, 0.18); }
+            else if (scheme == 4) { ivec2 b = (pat == 0 ? id.xy / ivec2(3) : id.xy / ivec2(3, 6)); bool odd = ((b.x + b.y) & 1) == 1; c0 = odd ? red : grey; cAvg = mix(grey, red, 0.5); }
+            else if (scheme == 5) { c0 = r2 < 0.3 ? ochre : grey; cAvg = mix(grey, ochre, 0.3); }
+            float tone = 0.8 + prm.b * 0.5;
+            float r3 = pvRand(id, 5u);
+            vec3 brick = c0 * (0.8 + 0.36 * r1) * tone * (r3 < 0.06 ? 0.72 : 1.0);    // the odd stained or newer brick
+            // joints: 6 mm, sand and laterite dust; chamfered edges 8 mm
+            float jw = 0.03, bw = 0.08;
+            float joint = 1.0 - smoothstep(jw - fw * 0.5, jw + fw * 0.5, d);
+            float bevel = 1.0 - smoothstep(jw, bw, d);
+            vec3 jointCol = vec3(0.07, 0.05, 0.038);
+            float dust = smoothstep(0.45, 0.8, rnoise(wxz * 0.6 + 4.0)) * 0.5 + smoothstep(0.6, 0.9, rnoise(wxz * 3.1)) * 0.25;
+            float grime = smoothstep(0.35, 0.85, rnoise(wxz * 0.22 + 9.0)) * 0.22 + smoothstep(0.55, 0.9, rnoise(wxz * 1.3 + 2.0)) * 0.12;
+            vec3 dustCol = vec3(0.2, 0.12, 0.075);
+            vec3 near = mix(brick * (1.0 - 0.22 * bevel), jointCol, joint * 0.9);
+            near = mix(near, dustCol, dust * 0.4) * (1.0 - grime);
+            // from afar: the average of bricks and joints, with the same dust and grime
+            vec3 far = mix(cAvg * tone * 0.9, dustCol, dust * 0.35) * (1.0 - grime);
+            alb = mix(far, near, detail);
+            base = alb;
+            rough = mix(0.88, mix(0.8 + 0.12 * r2, 0.97, joint), detail);
+            // chamfer and a slightly uneven bed: each brick tilts a little
+            vec2 tilt = (vec2(pvRand(id, 3u), pvRand(id, 4u)) - 0.5) * 0.05;
+            vec2 g = (dir * bevel * 0.55 + tilt) * detail;
+            vec2 gm = vec2(ca * g.x - sa * g.y, sa * g.x + ca * g.y);   // laying axes -> map axes
+            tn = normalize(vec3(gm, 1.0));
+            orm.r = mix(1.0, 0.7, joint * detail);
+          }
+          float useTex = li == 5 ? 1.0 : uTex;                  // block paving is procedural: no texture needed
+          diffuseColor.rgb *= base * (0.86 + 0.28 * macro) * mix(1.0, mix(1.0, orm.r, 0.55), useTex);
           // the mirage is a reflection: darker albedo, near-mirror roughness, the sky comes from the environment map
           diffuseColor.rgb *= 1.0 - 0.6 * mir;
           roughnessFactor = mix(rough, 0.04, mir);
-          vec3 nP = normalize(T * tn.x * uTex + B * tn.y * uTex + nW * mix(1.0, max(tn.z, 0.2), uTex));
+          vec3 nP = normalize(T * tn.x * useTex + B * tn.y * useTex + nW * mix(1.0, max(tn.z, 0.2), useTex));
           normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
         }`);
   };

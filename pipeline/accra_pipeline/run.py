@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import time
 
-from . import buildings, fetch, ground, heights, lod2, openbuildings, osm, overview, pack, plots, roads, sentinel, terrain, typology
+from . import buildings, fetch, ground, heights, lod2, names, openbuildings, osm, overview, pack, plots, roads, sentinel, terrain, typology
 
 STAGES = {
     "fetch": lambda: fetch.main(["all"]),
@@ -14,6 +14,7 @@ STAGES = {
     "heights": heights.run,
     "terrain": terrain.run,
     "overview": overview.run,
+    "names": names.run,             # detailed names: junctions, stops, public places, street names (labels, search)
     "typology": typology.run,       # M5: building types, street context, neighbour-aware palettes, final heights
     "plots": plots.run,             # M5: compound plots, walls and gates (after typology and roads)
     "lod2": lod2.run,               # M5: merged blocks for the far field

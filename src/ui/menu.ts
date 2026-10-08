@@ -1,5 +1,6 @@
 // Fly-to search: a combobox that filters bookmarks, landmarks, authored buildings, areas and neighbourhoods as you type
-// (WAI-ARIA combobox with a listbox popup). `/` focuses it, arrows move, Enter flies, Escape closes.
+// (WAI-ARIA combobox with a listbox popup), plus junctions, streets and public places once names.json has loaded and
+// the areas named in the toolbox. `/` focuses it, arrows move, Enter flies, Escape closes.
 import type { Bookmark, Landmark, Place } from '../data/manifest';
 import { HERO_NAMES } from '../hero/names.gen';
 
@@ -9,7 +10,14 @@ export type Target =
 
 interface Item { name: string; key: string; group: number; t: Target }
 
-const GROUPS = ['Bookmark', 'Landmark', 'Building', 'Area', 'Neighbourhood'];
+const GROUPS = ['Bookmark', 'Landmark', 'Building', 'Area', 'Neighbourhood', 'Named', 'Junction', 'Street', 'Place', 'Stop'];
+/** groups for items added after start (Menu.add) */
+export const MENU_GROUP = { named: 5, junction: 6, street: 7, place: 8, stop: 9, neighbourhood: 4 } as const;
+
+export interface Menu {
+  /** add searchable items (names.json, toolbox areas); `replaceGroup` drops that group's earlier items first */
+  add(items: { name: string; group: number; t: Target }[], replaceGroup?: number): void;
+}
 const MAX_RESULTS = 60;
 
 /** lower case, accents stripped, punctuation as spaces: "Labadí Beach" -> "labadi beach" */
@@ -18,8 +26,8 @@ function norm(s: string): string {
 }
 
 export function buildMenu(input: HTMLInputElement, list: HTMLUListElement, bookmarks: Bookmark[], landmarks: Landmark[],
-  places: Place[], onPick: (t: Target) => void): void {
-  const items: Item[] = [];
+  places: Place[], onPick: (t: Target) => void): Menu {
+  let items: Item[] = [];
   const add = (name: string, group: number, t: Target) => items.push({ name, key: norm(name), group, t });
   for (const b of bookmarks) add(b.name, 0, { kind: 'bookmark', b });
   const seen = new Set<string>();
@@ -31,7 +39,7 @@ export function buildMenu(input: HTMLInputElement, list: HTMLUListElement, bookm
   for (const p of places) {
     if (p.t === 3 && !seen.has(p.n)) { seen.add(p.n); add(p.n, 1, { kind: 'place', p }); }
     else if (p.t === 0) add(p.n, 3, { kind: 'place', p });
-    else if (p.t === 1) add(p.n, 4, { kind: 'place', p });
+    else if (p.t === 1 || p.t === 2) add(p.n, 4, { kind: 'place', p });
   }
   // the authored buildings and hand-built models (M5 street by street; src/hero/names.gen.ts), framed like landmarks
   const seenKeys = new Set([...seen].map(norm));
@@ -148,4 +156,16 @@ export function buildMenu(input: HTMLInputElement, list: HTMLUListElement, bookm
     }
   });
   close();
+  return {
+    add(more, replaceGroup) {
+      if (replaceGroup !== undefined) items = items.filter((i) => i.group !== replaceGroup);
+      const have = new Set(items.map((i) => i.key + '|' + i.group));
+      for (const m of more) {
+        const key = norm(m.name);
+        if (have.has(key + '|' + m.group)) continue;
+        have.add(key + '|' + m.group);
+        items.push({ name: m.name, key, group: m.group, t: m.t });
+      }
+    },
+  };
 }
