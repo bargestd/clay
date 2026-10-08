@@ -36,11 +36,13 @@ carpet, tools and this log). Nothing of mine is left uncommitted; waiting on you
 
 ## Notes for picking this up again
 
-- **Shared tree with the M5 session.** It edits these in small hunks and asked that they stay unstaged in my commits:
-  `src/workers/protocol.ts` (GenInit.m5), `pool.ts`, `gen.worker.ts`, `src/stream/layers.ts`, `src/render/materials.ts`,
-  `src/gen/buildings.ts`, `src/data/pack.ts`, `src/gen/palettes.ts`, `pipeline/accra_pipeline/pack.py` and `run.py`,
+- **Shared tree with the M5 session** (its log: `docs/worklog/m5-session.md`). It edits these in small hunks and
+  asked that they stay unstaged in my commits: `src/main.ts` (wall layer behind ?m5=1), `src/data/manifest.ts`,
+  `src/stream/streaming.ts`, `src/stream/layers.ts`, `src/workers/protocol.ts` (GenInit.m5, LayerKind 'walls'),
+  `pool.ts`, `gen.worker.ts`, `src/render/materials.ts`, `src/gen/buildings.ts`, `src/data/pack.ts`,
+  `src/gen/palettes.ts`, `pipeline/accra_pipeline/pack.py` and `run.py`,
   `docs/{PROGRESS,PLAN,ARCHITECTURE,data-report,reference-notes}.md`, `.claude/launch.json`, `src/wasm/pkg/*`,
-  `wasm/accra-gen/**`. Commit mixed files by building the index content with `git hash-object -w` and
+  `wasm/accra-gen/**`; its own new files (typology, plots, walls, buildingsM5, tools/m5*) are untracked. Commit mixed files by building the index content with `git hash-object -w` and
   `git update-index --cacheinfo` (never stash or check out in the shared tree), then verify the index in a scratch
   copy (`git checkout-index -a --prefix=...`, typecheck and build) before committing.
 - **Data runs:** tell the M5 session before running `npm run data` or the pack stage; it does the same.
