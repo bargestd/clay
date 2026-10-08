@@ -116,6 +116,7 @@ body {
 #toolbox .row { display: flex; gap: 6px; align-items: center; justify-content: flex-end; margin-top: 8px; }
 #toolbox .row span { margin-right: auto; color: var(--muted); }
 #toolbox .sel { font-weight: 650; margin-bottom: 4px; }
+#toolbox .sel.sub { font-weight: 600; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--panel-border); }
 #toolbox .tag { font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 6px; }
 #toolbox .hint { color: var(--muted); margin: 4px 0 8px; }
 #toolbox details { margin-top: 10px; }

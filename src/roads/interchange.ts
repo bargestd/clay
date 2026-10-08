@@ -1,0 +1,99 @@
+// Procedural interchanges: a kit of decks seeded from the pipeline's elevated parts (tools/roads/interchanges.py ->
+// interchanges.gen.ts), built with the same structural deck builder as every flyover in the city (src/gen/deck.ts:
+// box girders, F-shape barriers, hammerhead or portal piers clear of the roads below, panel-walled approaches, lamp
+// posts, merges resolved), and placed like any structure: the toolbox moves, turns and stretches the whole kit, scales
+// its levels, and raises, lowers, hides or re-types single decks to fit the real one. Its zone tells the road chunks to
+// leave the pipeline's own decks out, so the kit merges with the ground roads where its ramps come down.
+import { buildDeck, makeDeck, resolveDecks, type Deck, type DeckEnv } from '../gen/deck';
+import type { InterchangeSite, StructureEdit } from './types';
+
+export interface KitMeshes {
+  solid: { positions: Float32Array; colors: Uint8Array; layers: Uint8Array; indices: Uint32Array } | null;
+  decals: { positions: Float32Array; uvs: Float32Array; params: Uint8Array; indices: Uint32Array } | null;
+  /** per triangle of `solid`: the deck it belongs to (index into deckIds) */
+  triDeck: Uint16Array;
+  deckIds: string[];
+  /** the root's height: geometry is relative to it */
+  z0: number;
+  tris: number;
+}
+
+class Grow<T extends Float32Array | Uint8Array | Uint32Array | Uint16Array> {
+  n = 0;
+  constructor(public a: T) {}
+  push(...v: number[]): void {
+    if (this.n + v.length > this.a.length) {
+      const b = new (this.a.constructor as new (n: number) => T)(Math.max(this.a.length * 2, this.n + v.length));
+      b.set(this.a);
+      this.a = b;
+    }
+    for (const x of v) this.a[this.n++] = x;
+  }
+  out(): T { return this.a.slice(0, this.n) as T; }
+}
+
+/**
+ * Build a kit in its own axes: u along the heading, v to its left (the root object places it). `ground(u, v)` is the
+ * terrain under a kit point, `inRoad(u, v)` whether a point is on a road below (piers keep clear).
+ */
+export function buildInterchange(site: InterchangeSite, e: StructureEdit | undefined, ground: (u: number, v: number) => number,
+  inRoad: (u: number, v: number) => boolean): KitMeshes {
+  const [su, sh, sv] = e?.scale ?? [1, 1, 1];
+  const levels = (e?.levels ?? 1) * sh;
+  const z0 = ground(0, 0);
+  const env: DeckEnv = { ground, inRoad, cut: () => false };
+  const decks: Deck[] = [];
+  const deckIds: string[] = [];
+  site.decks.forEach((kd, i) => {
+    const de = e?.decks?.[kd.id];
+    if (de?.hidden) return;
+    const dh = de?.dh ?? 0;
+    // levels scale the height above the ground; a raised or lowered deck keeps its ends where they meet the ground
+    const eh = kd.e.map((h) => {
+      const base = Math.max(0.07, (h - 0.1) * levels);
+      const tie = Math.min(1, Math.max(0, (h - 0.5) / 2.5));
+      return Math.max(0.07, base + dh * tie);
+    });
+    const d = makeDeck({ k: i, W: kd.w, span: de?.span ?? kd.span, layer: kd.mat, lanes: kd.lanes, oneway: kd.oneway,
+      x: kd.path.map((p) => p[0] * su), y: kd.path.map((p) => p[1] * sv), e: eh, fl: kd.fl }, env);
+    if (d) { decks.push(d); deckIds.push(kd.id); }
+  });
+  resolveDecks(decks);
+  const P = new Grow(new Float32Array(8192)), C = new Grow(new Uint8Array(8192)), Lr = new Grow(new Uint8Array(4096)), I = new Grow(new Uint32Array(8192));
+  const T = new Grow(new Uint16Array(4096));
+  const DP = new Grow(new Float32Array(4096)), DU = new Grow(new Float32Array(2048)), DM = new Grow(new Uint8Array(4096)), DI = new Grow(new Uint32Array(4096));
+  let nv = 0, nd = 0, cur = 0;
+  const sink = {
+    v(x: number, y: number, h: number, layer: number, col: [number, number, number] = [255, 255, 255]): number {
+      P.push(x, h - z0, -y); C.push(col[0], col[1], col[2]); Lr.push(layer);
+      return nv++;
+    },
+    tri(a: number, b: number, c: number): void { I.push(a, b, c); T.push(cur); },
+    quad(a: number, b: number, c: number, d: number): void { I.push(a, b, c, a, c, d); T.push(cur, cur); },
+  };
+  const decal = {
+    v(x: number, y: number, h: number, u: number, w: number, kind: number, fade: number, seed: number, size: number): number {
+      DP.push(x, h - z0, -y); DU.push(u, w); DM.push(kind, fade, seed, size);
+      return nd++;
+    },
+    quadUp(a: number, b: number, c: number, d: number): void {
+      // wound to face up whatever order the corners came in (local axes: x = u, z = -v)
+      const pa = DP.a, ax = pa[a * 3], az = pa[a * 3 + 2];
+      const cross = (pa[b * 3 + 2] - az) * (pa[c * 3] - ax) - (pa[b * 3] - ax) * (pa[c * 3 + 2] - az);
+      if (cross >= 0) DI.push(a, b, c, a, c, d); else DI.push(a, c, b, a, d, c);
+    },
+  };
+  decks.forEach((d, i) => { cur = i; buildDeck(env, sink, decal, d); });
+  return {
+    solid: I.n ? { positions: P.out(), colors: C.out(), layers: Lr.out(), indices: I.out() } : null,
+    decals: DI.n ? { positions: DP.out(), uvs: DU.out(), params: DM.out(), indices: DI.out() } : null,
+    triDeck: T.out(), deckIds, z0, tris: (I.n + DI.n) / 3,
+  };
+}
+
+/** the kit's zone in world coordinates for a placement */
+export function kitZone(site: InterchangeSite, x: number, y: number, heading: number, e?: StructureEdit): [number, number][] {
+  const [su, , sv] = e?.scale ?? [1, 1, 1];
+  const ch = Math.cos(heading), sh = Math.sin(heading);
+  return site.zone.map(([u, v]) => [x + u * su * ch - v * sv * sh, y + u * su * sh + v * sv * ch] as [number, number]);
+}

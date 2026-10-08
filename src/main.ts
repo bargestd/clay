@@ -244,7 +244,9 @@ async function main(): Promise<void> {
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared);
   structMat.stencilWrite = false;                     // drains never cut a bridge
-  const structures = new Structures(scene, terrain, structMat, cityEdits);
+  const structDecalMat = createDecalMaterial(roadUniforms, shared);
+  structDecalMat.stencilWrite = false;
+  const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
   pool.setZones({ type: 'zones', zones: structures.zones() });
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
@@ -575,7 +577,7 @@ async function main(): Promise<void> {
       shared.uFadeR.value += (R - shared.uFadeR.value) * 0.25;
     }
     streaming.pump();
-    structures.update(camera);
+    structures.update(camera, p.y - ground);
     toolbox.update();
     props.update();
     roadUniforms.uTime.value = now / 1000;

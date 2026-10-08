@@ -1,28 +1,37 @@
-// Placed road structures in the scene: the procedural footbridges at their OSM sites (and, next, the interchanges),
-// with the toolbox's edits applied. Each structure is a root object at its walking-surface height and heading, with
-// up to three meshes: concrete and asphalt (the road material, so textures and lighting match the streets), painted
-// steel, and see-through mesh panels. Built near the camera, one per frame; geometry depends on the terrain (piers and
-// stairs reach the ground), so a moved structure is rebuilt where it now stands.
+// Placed road structures in the scene, with the toolbox's edits applied: the procedural footbridges at their OSM sites
+// and the interchange kits. Each structure is a root object at its reference height and heading. Footbridges have up
+// to three meshes (concrete in the road material, painted steel, see-through mesh panels); interchanges a deck mesh in
+// the road material and their markings. Built near the camera (the road layer's radius), one per frame; geometry
+// depends on the terrain (piers and stairs reach the ground), so a moved structure is rebuilt where it now stands.
+// The geometry is generated in a worker (src/workers/structures.worker.ts); a rebuilt structure swaps in when ready.
 import * as THREE from 'three';
-import { buildFootbridge, footbridgeParams, type StructureMeshes } from './footbridge';
+import type { StructureMeshes } from './footbridge';
 import { FOOTBRIDGE_SITES } from './footbridges.gen';
+import { kitZone, type KitMeshes } from './interchange';
+import { INTERCHANGE_SITES } from './interchanges.gen';
 import type { EditStore } from './edits';
-import type { FootbridgeSite, RoadZone, StructureEdit } from './types';
-import type { TerrainSampler } from '../gen/terrainSampler';
+import type { FootbridgeSite, InterchangeSite, RoadZone, StructureEdit } from './types';
+import type { TerrainData } from '../gen/terrainSampler';
+import type { StructBuild, StructResult } from '../workers/structures.worker';
 
-export interface Placed {
+interface Common {
   id: string;
   name: string;
-  kind: 'footbridge';
-  site: FootbridgeSite;
   /** current placement (site merged with the edit) */
   x: number; y: number; heading: number;
   root: THREE.Group | null;
-  meshes: StructureMeshes | null;
   hidden: boolean;
+  tris: number;
 }
+export type Placed = Common & ({ kind: 'footbridge'; site: FootbridgeSite; meshes: StructureMeshes | null }
+  | { kind: 'interchange'; site: InterchangeSite; meshes: KitMeshes | null });
 
-const BUILD_R = 2600;                // build within this distance of the camera (m), drop beyond 1.3x
+export interface StructureOptions {
+  /** build within this distance of the camera (m; the road layer's radius), drop beyond 1.25x */
+  radius: number;
+  /** above this height the roads are not drawn: neither are the structures */
+  maxAgl: number;
+}
 
 export class Structures {
   readonly placed = new Map<string, Placed>();
@@ -33,77 +42,144 @@ export class Structures {
   onZones: (zones: RoadZone[], dirty: [number, number, number, number][]) => void = () => {};
   /** called after a structure's meshes are (re)built */
   onBuilt: (p: Placed) => void = () => {};
+  /** last build time in the worker (ms), for the perf panel */
+  lastBuildMs = 0;
+  private readonly worker: Worker;
+  private req = 0;
+  /** structures with a build in flight: the request number that counts */
+  private readonly pending = new Map<string, number>();
 
-  constructor(scene: THREE.Scene, private readonly terrain: TerrainSampler, private readonly solidMat: THREE.Material,
-    readonly edits: EditStore) {
+  constructor(scene: THREE.Scene, terrain: TerrainData, private readonly solidMat: THREE.Material,
+    private readonly decalMat: THREE.Material, readonly edits: EditStore, private readonly opt: StructureOptions) {
     this.group.name = 'structures';
     scene.add(this.group);
     this.paintMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.1 });
     this.fenceMat = createFenceMaterial();
+    this.worker = new Worker(new URL('../workers/structures.worker.ts', import.meta.url), { type: 'module', name: 'structures' });
+    this.worker.postMessage({ type: 'init', terrain });
+    this.worker.onmessage = (e: MessageEvent) => this.arrived(e.data as StructResult);
+    this.worker.onerror = (e) => console.error('structures worker', e.message);
     this.sync();
   }
 
   /** (re)read sites and edits into placements */
   sync(): void {
     const seen = new Set<string>();
-    const sites = new Map(FOOTBRIDGE_SITES.map((s) => [s.id, s]));
-    const add = (site: FootbridgeSite, e: StructureEdit | undefined, id = site.id) => {
+    const fsites = new Map(FOOTBRIDGE_SITES.map((s) => [s.id, s]));
+    const isites = new Map(INTERCHANGE_SITES.map((s) => [s.id, s]));
+    const add = (kind: 'footbridge' | 'interchange', site: FootbridgeSite | InterchangeSite, e: StructureEdit | undefined, id = site.id) => {
       seen.add(id);
-      const x = e?.x ?? site.x, y = e?.y ?? site.y, heading = e?.heading ?? site.heading;
+      const x = e?.x ?? site.x, y = e?.y ?? site.y, heading = e?.heading ?? ('heading' in site ? site.heading : 0);
       const hidden = !!e?.hidden;
       let p = this.placed.get(id);
       if (!p) {
-        p = { id, name: e?.name ?? site.name, kind: 'footbridge', site, x, y, heading, root: null, meshes: null, hidden };
+        p = (kind === 'footbridge'
+          ? { id, name: site.name, kind, site: site as FootbridgeSite, x, y, heading, root: null, meshes: null, hidden, tris: 0 }
+          : { id, name: site.name, kind, site: site as InterchangeSite, x, y, heading, root: null, meshes: null, hidden, tris: 0 }) as Placed;
         this.placed.set(id, p);
-      } else if (p.x !== x || p.y !== y || p.heading !== heading || p.hidden !== hidden) {
+      } else {
         p.x = x; p.y = y; p.heading = heading; p.hidden = hidden;
       }
       p.name = e?.name ?? site.name;
     };
-    for (const s of FOOTBRIDGE_SITES) add(s, this.edits.structure(s.id));
+    for (const s of FOOTBRIDGE_SITES) add('footbridge', s, this.edits.structure(s.id));
+    for (const s of INTERCHANGE_SITES) add('interchange', s, this.edits.structure(s.id));
     for (const e of this.edits.data.structures) {
-      if (!e.base || sites.has(e.id)) continue;
-      const base = sites.get(e.base);
-      if (base) add(base, e, e.id);
+      if (!e.base || fsites.has(e.id) || isites.has(e.id)) continue;
+      const fb = fsites.get(e.base), ic = isites.get(e.base);
+      if (fb) add('footbridge', fb, e, e.id); else if (ic) add('interchange', ic, e, e.id);
     }
     for (const id of [...this.placed.keys()]) if (!seen.has(id)) this.drop(id, true);
   }
 
   /** build what is near, drop what is far; at most one build per call (every frame) */
-  update(camera: THREE.Camera): void {
-    const cx = camera.position.x, cy = -camera.position.z;
+  update(camera: THREE.Camera, agl: number): void {
+    const cx = camera.position.x, cy = -camera.position.z, R = this.opt.radius;
+    const off = agl > this.opt.maxAgl;
+    this.group.visible = !off;
     let best: Placed | null = null, bd = Infinity;
     for (const p of this.placed.values()) {
-      const d = Math.hypot(p.x - cx, p.y - cy);
-      if (p.root && (d > BUILD_R * 1.3 || p.hidden)) { this.drop(p.id, false); continue; }
-      if (!p.root && !p.hidden && d < BUILD_R && d < bd) { bd = d; best = p; }
+      const d = Math.max(0, Math.hypot(p.x - cx, p.y - cy) - this.extent(p));
+      if ((p.root || this.pending.has(p.id)) && (d > R * 1.25 || p.hidden)) { this.drop(p.id, false); continue; }
+      if (!off && !p.root && !this.pending.has(p.id) && !p.hidden && d < R && d < bd) { bd = d; best = p; }
     }
-    if (best) this.build(best);
+    if (best && this.pending.size < 3) this.request(best);
   }
 
-  /** rebuild a structure now (after an edit) */
+  /** a structure's reach from its placement point (m) */
+  private extent(p: Placed): number {
+    if (p.kind === 'footbridge') return 40;
+    let r = 0;
+    for (const [u, v] of p.site.zone) r = Math.max(r, Math.hypot(u, v));
+    return r;
+  }
+
+  /** rebuild a structure (after an edit): the new one swaps in when the worker is done */
   rebuild(id: string): void {
     const p = this.placed.get(id);
     if (!p) return;
-    this.drop(id, false);
-    if (!p.hidden) this.build(p);
+    if (p.hidden) { this.drop(id, false); return; }
+    this.request(p);
   }
 
-  private build(p: Placed): void {
-    const e = this.edits.structure(p.id);
-    const prm = footbridgeParams(p.site, e);
-    const ch = Math.cos(p.heading), sh = Math.sin(p.heading);
-    const ground = (u: number, v: number) => this.terrain.heightAt(p.x + u * ch - v * sh, p.y + u * sh + v * ch);
-    const m = buildFootbridge(p.site, prm, ground);
-    p.meshes = m;
+  private request(p: Placed): void {
+    const req = ++this.req;
+    this.pending.set(p.id, req);
+    const msg: StructBuild = { type: 'build', req, id: p.id, site: p.site.id, kind: p.kind, x: p.x, y: p.y, heading: p.heading, edit: this.edits.structure(p.id) };
+    this.worker.postMessage(msg);
+  }
+
+  private arrived(r: StructResult): void {
+    const p = this.placed.get(r.id);
+    if (!p || this.pending.get(r.id) !== r.req) return;          // dropped, or a newer request is on its way
+    this.pending.delete(r.id);
+    this.lastBuildMs = r.ms;
+    if (!r.meshes || p.hidden) return;
+    const old = p.root;
+    if (old) { this.group.remove(old); old.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); p.root = null; }
     const root = new THREE.Group();
     root.name = `structroot_${p.id}`;
-    root.position.set(p.x, m.z0, -p.y);
     root.rotation.y = p.heading;
     root.userData.structure = p.id;
-    if (m.solid) root.add(this.mesh(m.solid, this.solidMat, `struct_${p.id}`, true));
-    if (m.paint) root.add(this.mesh(m.paint, this.paintMat, `struct_${p.id}_steel`, false));
-    if (m.fence) root.add(this.mesh(m.fence, this.fenceMat, `structfence_${p.id}`, false));
+    if (p.kind === 'footbridge') {
+      const m = r.meshes as StructureMeshes;
+      p.meshes = m;
+      p.tris = m.tris;
+      root.position.set(p.x, m.z0, -p.y);
+      if (m.solid) root.add(this.mesh(m.solid, this.solidMat, `struct_${p.id}`, true));
+      if (m.paint) root.add(this.mesh(m.paint, this.paintMat, `struct_${p.id}_steel`, false));
+      if (m.fence) root.add(this.mesh(m.fence, this.fenceMat, `structfence_${p.id}`, false));
+    } else {
+      const m = r.meshes as KitMeshes;
+      p.meshes = m;
+      p.tris = m.tris;
+      root.position.set(p.x, m.z0, -p.y);
+      if (m.solid) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(m.solid.positions, 3));
+        g.setAttribute('color', new THREE.BufferAttribute(m.solid.colors, 3, true));
+        g.setAttribute('aLayer', new THREE.BufferAttribute(m.solid.layers, 1));
+        g.setIndex(new THREE.BufferAttribute(m.solid.indices, 1));
+        g.computeBoundingSphere();
+        const mesh = new THREE.Mesh(g, this.solidMat);
+        mesh.name = `struct_${p.id}`;
+        mesh.userData.structure = p.id;
+        root.add(mesh);
+      }
+      if (m.decals) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(m.decals.positions, 3));
+        g.setAttribute('aUv', new THREE.BufferAttribute(m.decals.uvs, 2));
+        g.setAttribute('aPrm', new THREE.BufferAttribute(m.decals.params, 4));
+        g.setIndex(new THREE.BufferAttribute(m.decals.indices, 1));
+        g.computeBoundingSphere();
+        const mesh = new THREE.Mesh(g, this.decalMat);
+        mesh.name = `structdecal_${p.id}`;
+        mesh.renderOrder = 10;
+        mesh.userData.structure = p.id;
+        root.add(mesh);
+      }
+    }
     root.updateMatrixWorld(true);
     this.group.add(root);
     p.root = root;
@@ -126,6 +202,7 @@ export class Structures {
   }
 
   private drop(id: string, forget: boolean): void {
+    this.pending.delete(id);
     const p = this.placed.get(id);
     if (p?.root) {
       this.group.remove(p.root);
@@ -136,57 +213,60 @@ export class Structures {
   }
 
   /**
-   * Apply a toolbox change to a structure (an edit, a reset to its OSM site, or removing one added in the toolbox):
-   * store it, rebuild it where it now stands, and let the road chunks under its old and new footprints regenerate.
+   * Apply a toolbox change to a structure (an edit, a reset to its site, or removing one added in the toolbox): store
+   * it, rebuild it where it now stands, and let the road chunks under its old and new footprints regenerate.
    */
   change(id: string, how: { edit?: StructureEdit; reset?: boolean; remove?: boolean }): void {
-    const rect = (r: [number, number][]): [number, number, number, number] => {
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const [x, y] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      return [x0, y0, x1, y1];
-    };
     const dirty: [number, number, number, number][] = [];
     const before = this.placed.get(id);
-    if (before) dirty.push(rect(this.footprint(before, 30)));
-    const site = FOOTBRIDGE_SITES.find((s) => s.id === id);
-    if (site) dirty.push(rect(this.siteFootprint(site, site.x, site.y, site.heading, 30)));
+    if (before) dirty.push(rect(this.footprint(before)));
+    const site = this.siteOf(id);
+    if (site) dirty.push(rect(this.siteFootprint(site)));
     if (how.remove) this.edits.removeStructure(id);
     else if (how.reset) this.edits.resetStructure(id);
     else if (how.edit) this.edits.setStructure(how.edit);
     this.sync();
     const p = this.placed.get(id);
-    if (p) { this.rebuild(id); dirty.push(rect(this.footprint(p, 30))); }
+    if (p) { this.rebuild(id); dirty.push(rect(this.footprint(p))); }
     this.onZones(this.zones(), dirty);
   }
 
-  /** zones where the pipeline's footbridge decks give way: the structure's footprint, padded */
+  private siteOf(id: string): FootbridgeSite | InterchangeSite | undefined {
+    return FOOTBRIDGE_SITES.find((s) => s.id === id) ?? INTERCHANGE_SITES.find((s) => s.id === id);
+  }
+
+  /**
+   * Zones where the pipeline's decks give way: a footbridge's footprint (padded 30 m: its old ramps too; decks up to
+   * 6.5 m wide, any vertex inside), an interchange's zone (any deck with its middle inside). The OSM site of a moved
+   * structure keeps its zone, so the original never comes back beside the moved one.
+   */
   zones(): RoadZone[] {
     const out: RoadZone[] = [];
     for (const p of this.placed.values()) {
       if (p.hidden) continue;
-      out.push({ id: p.id, ring: this.footprint(p, 30), maxWidth: 6.5, touch: true });      // the old ramps too
+      if (p.kind === 'footbridge') out.push({ id: p.id, ring: this.footprint(p), maxWidth: 6.5, touch: true });
+      else out.push({ id: p.id, ring: this.footprint(p), maxWidth: 99 });
     }
-    // the OSM sites whose structure was moved away still own their old deck: keep those decks out too
     for (const s of FOOTBRIDGE_SITES) {
       const p = this.placed.get(s.id);
-      if (p && (p.x !== s.x || p.y !== s.y || p.heading !== s.heading)) out.push({ id: s.id + '@osm', ring: this.siteFootprint(s, s.x, s.y, s.heading, 30), maxWidth: 6.5, touch: true });
+      if (p && (p.x !== s.x || p.y !== s.y || p.heading !== s.heading)) out.push({ id: s.id + '@osm', ring: this.siteFootprint(s), maxWidth: 6.5, touch: true });
+    }
+    for (const s of INTERCHANGE_SITES) {
+      const p = this.placed.get(s.id);
+      if (p && (p.x !== s.x || p.y !== s.y || p.heading !== 0)) out.push({ id: s.id + '@osm', ring: this.siteFootprint(s), maxWidth: 99 });
     }
     return out;
   }
 
-  footprint(p: Placed, pad: number): [number, number][] {
+  footprint(p: Placed): [number, number][] {
     const e = this.edits.structure(p.id);
-    const su = e?.scale?.[0] ?? 1;
-    return this.siteFootprint(p.site, p.x, p.y, p.heading, pad, su);
+    if (p.kind === 'interchange') return kitZone(p.site, p.x, p.y, p.heading, e);
+    return fbFootprint(p.site, p.x, p.y, p.heading, 30, e?.scale?.[0] ?? 1);
   }
 
-  private siteFootprint(s: FootbridgeSite, x: number, y: number, heading: number, pad: number, su = 1): [number, number][] {
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (const [u, v] of s.path) { u0 = Math.min(u0, u * su); u1 = Math.max(u1, u * su); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-    u0 = Math.min(u0, s.main[0] * su); u1 = Math.max(u1, s.main[1] * su);
-    const ch = Math.cos(heading), sh = Math.sin(heading);
-    return [[u0 - pad, v0 - pad], [u1 + pad, v0 - pad], [u1 + pad, v1 + pad], [u0 - pad, v1 + pad]]
-      .map(([u, v]) => [x + u * ch - v * sh, y + u * sh + v * ch] as [number, number]);
+  private siteFootprint(s: FootbridgeSite | InterchangeSite): [number, number][] {
+    if ('decks' in s) return kitZone(s, s.x, s.y, 0);
+    return fbFootprint(s, s.x, s.y, s.heading, 30);
   }
 
   /** a structure's id from an object hit by a raycast */
@@ -195,8 +275,23 @@ export class Structures {
     return null;
   }
 
-  get tris(): number { let n = 0; for (const p of this.placed.values()) if (p.root && p.meshes) n += p.meshes.tris; return n; }
+  get tris(): number { let n = 0; for (const p of this.placed.values()) if (p.root) n += p.tris; return n; }
   get built(): number { let n = 0; for (const p of this.placed.values()) if (p.root) n++; return n; }
+}
+
+function fbFootprint(s: FootbridgeSite, x: number, y: number, heading: number, pad: number, su = 1): [number, number][] {
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const [u, v] of s.path) { u0 = Math.min(u0, u * su); u1 = Math.max(u1, u * su); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  u0 = Math.min(u0, s.main[0] * su); u1 = Math.max(u1, s.main[1] * su);
+  const ch = Math.cos(heading), sh = Math.sin(heading);
+  return [[u0 - pad, v0 - pad], [u1 + pad, v0 - pad], [u1 + pad, v1 + pad], [u0 - pad, v1 + pad]]
+    .map(([u, v]) => [x + u * ch - v * sh, y + u * sh + v * ch] as [number, number]);
+}
+
+function rect(r: [number, number][]): [number, number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return [x0, y0, x1, y1];
 }
 
 /** welded steel mesh: thin wires 60 x 120 mm, see-through; averaged to a faint grey once the cells are under ~2 px */

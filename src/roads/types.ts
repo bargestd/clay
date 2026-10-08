@@ -22,6 +22,36 @@ export interface FootbridgeSite {
 
 export type FootbridgeStyle = 'arch' | 'girder';
 
+/** an interchange kit seeded from the pipeline's elevated parts (tools/roads/interchanges.py -> interchanges.gen.ts) */
+export interface InterchangeSite {
+  id: string;
+  name: string;
+  /** centre (local metres): decks and the zone are relative to it */
+  x: number; y: number;
+  /** pipeline decks with their middle inside are replaced by the kit (any width) */
+  zone: [number, number][];
+  decks: KitDeck[];
+  /** ground roads crossing the zone, as segments u0, v0, u1, v1, half width (piers keep clear of them) */
+  under: [number, number, number, number, number][];
+}
+
+/** one deck of a kit: a centreline relative to the interchange centre, heights above the ground, barrier flags */
+export interface KitDeck {
+  id: string;
+  name?: string;
+  w: number; lanes: number; oneway: boolean;
+  /** a span on piers (true) or an approach between retaining walls */
+  span: boolean;
+  /** road surface texture layer */
+  mat: number;
+  path: [number, number][];
+  e: number[];
+  fl: number[];
+}
+
+/** per-deck changes in an interchange edit */
+export interface KitDeckEdit { dh?: number; hidden?: boolean; span?: boolean }
+
 /** a toolbox edit of a structure: placement and per-site settings, merged over the site */
 export interface StructureEdit {
   id: string;
@@ -35,6 +65,9 @@ export interface StructureEdit {
   /** a structure added in the toolbox (a copy of another, or a new one) */
   base?: string;
   name?: string;
+  /** interchanges: heights of every deck times this (1 = as built), and per-deck changes */
+  levels?: number;
+  decks?: Record<string, KitDeckEdit>;
 }
 
 /** where a structure replaces the pipeline's bridge decks: decks no wider than `maxWidth` with their middle inside

@@ -44,6 +44,8 @@ export class Toolbox {
   private readonly helper: THREE.Object3D;
   private mode: Mode = 'translate';
   private selected: string | null = null;
+  /** interchanges: the deck picked inside the selected kit */
+  private selectedDeck: string | null = null;
   private selectedArea: string | null = null;
   private draft: [number, number][] = [];
   private readonly draftLine: THREE.Line;
@@ -172,9 +174,20 @@ export class Toolbox {
     // structures first (raycast their meshes), then named areas under the clicked ground point
     const nx = (x / innerWidth) * 2 - 1, ny = -(y / innerHeight) * 2 + 1;
     this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.d.camera);
-    const hits = this.ray.intersectObject(this.d.structures.group, true);
+    const hits = this.ray.intersectObject(this.d.structures.group, true).filter((h) => !h.object.name.startsWith('structdecal_'));
     const id = hits.length ? this.d.structures.idOf(hits[0].object) : null;
-    if (id) { this.select(id); this.render(); return; }
+    if (id) {
+      // inside an interchange the click also picks the deck under it
+      const p = this.d.structures.placed.get(id);
+      let deck: string | null = null;
+      if (p?.kind === 'interchange' && p.meshes && hits[0].faceIndex != null && hits[0].object.name === `struct_${id}`) {
+        deck = p.meshes.deckIds[p.meshes.triDeck[hits[0].faceIndex]] ?? null;
+      }
+      if (id !== this.selected) this.select(id);
+      this.selectedDeck = deck;
+      this.render();
+      return;
+    }
     const g = this.d.picker.pick(this.d.camera, x, y);
     const area = g ? this.d.edits.data.areas.find((a) => inRing(g.x, -g.z, a.ring)) : undefined;
     this.select(null, area?.id ?? null);
@@ -183,6 +196,7 @@ export class Toolbox {
 
   private select(id: string | null, area: string | null = null): void {
     this.selected = id;
+    this.selectedDeck = null;
     this.selectedArea = area;
     this.box.visible = false;
     if (id) this.attach(); else { this.tc.detach(); this.helper.visible = false; }
@@ -312,6 +326,22 @@ export class Toolbox {
         <div class="row"><span>${this.draft.length} point${this.draft.length === 1 ? '' : 's'}</span>
           <button type="button" id="tbUndo" ${this.draft.length ? '' : 'disabled'}>Undo point</button>
           <button type="button" id="tbDone" ${this.draft.length >= 3 ? '' : 'disabled'}>Done</button></div>`;
+    } else if (s?.kind === 'interchange') {
+      const deck = this.selectedDeck ? s.site.decks.find((d) => d.id === this.selectedDeck) : undefined;
+      const de = deck ? e?.decks?.[deck.id] : undefined;
+      const hiddenDecks = Object.entries(e?.decks ?? {}).filter(([, v]) => v.hidden).map(([k]) => k);
+      body = `<div class="sel">${esc(s.name)} <span class="tag">interchange · ${s.site.decks.length} decks${e?.base ? ' · copy' : ''}</span></div>
+        <label>Name <input id="tbName" type="text" value="${esc(s.name)}" autocomplete="off"></label>
+        <label>Levels × <input id="tbLevels" type="number" step="0.05" min="0.3" max="2.5" value="${(e?.levels ?? 1).toFixed(2)}"></label>
+        ${deck ? `<div class="sel sub">Deck: ${esc(deck.name ?? deck.id)} <span class="tag">${deck.w} m, ${deck.lanes} lane${deck.lanes === 1 ? '' : 's'}${deck.oneway ? ', one way' : ''}</span></div>
+        <label>Raise / lower (m) <input id="tbDeckDh" type="number" step="0.25" min="-12" max="12" value="${(de?.dh ?? 0).toFixed(2)}"></label>
+        <label>Built as <select id="tbDeckSpan"><option value="span" ${(de?.span ?? deck.span) ? 'selected' : ''}>Span on piers</option>
+          <option value="wall" ${(de?.span ?? deck.span) ? '' : 'selected'}>Between walls</option></select></label>
+        <div class="row"><button type="button" id="tbDeckHide">Hide deck</button></div>`
+        : `<p class="hint">Click a deck of the interchange to raise, lower, re-type or hide it. Drag the gizmo to fit the whole kit.</p>`}
+        ${hiddenDecks.length ? `<details><summary>Hidden decks (${hiddenDecks.length})</summary><ul class="list">${hiddenDecks.map((k) =>
+          `<li><button type="button" data-undeck="${k}">${esc(s.site.decks.find((d) => d.id === k)?.name ?? k)}</button></li>`).join('')}</ul></details>` : ''}
+        <div class="row"><button type="button" id="tbReset">Reset</button><button type="button" id="tbDel">${e?.base ? 'Delete' : 'Hide'}</button></div>`;
     } else if (s) {
       const sc = e?.scale ?? [1, 1, 1];
       body = `<div class="sel">${esc(s.name)} <span class="tag">${s.kind}${e?.base ? ' copy' : ''}</span></div>
@@ -330,7 +360,7 @@ export class Toolbox {
         <label>Kind <select id="tbAreaKind">${AREA_KINDS.map((k) => `<option value="${k.k}" ${k.k === area.kind ? 'selected' : ''}>${k.label}</option>`).join('')}</select></label>
         <div class="row"><button type="button" id="tbAreaDel">Delete area</button></div>`;
     } else {
-      body = `<p class="hint">Click a footbridge to select it, or a named area. Drag the gizmo to move, turn or stretch it.</p>`;
+      body = `<p class="hint">Click a footbridge or an interchange to select it, or a named area. Drag the gizmo to move, turn or stretch it.</p>`;
     }
     const hidden = this.d.edits.data.structures.filter((x) => x.hidden);
     const areas = this.d.edits.data.areas;
@@ -363,7 +393,23 @@ export class Toolbox {
       this.d.structures.change(id, { edit: { id, hidden: false } });
       this.saved();
     }));
-    if (s) {
+    if (s?.kind === 'interchange') {
+      const id = s.id;
+      const set = (patch: Partial<NonNullable<typeof e>>) => { this.d.structures.change(id, { edit: { id, ...patch } }); this.saved(); };
+      const setDeck = (k: string, patch: NonNullable<NonNullable<typeof e>['decks']>[string]) =>
+        set({ decks: { ...(e?.decks ?? {}), [k]: { ...(e?.decks?.[k] ?? {}), ...patch } } });
+      q<HTMLInputElement>('#tbName')?.addEventListener('change', (ev) => set({ name: (ev.target as HTMLInputElement).value.trim() || undefined }));
+      q<HTMLInputElement>('#tbLevels')?.addEventListener('change', (ev) => set({ levels: +(ev.target as HTMLInputElement).value }));
+      const dk = this.selectedDeck;
+      if (dk) {
+        q<HTMLInputElement>('#tbDeckDh')?.addEventListener('change', (ev) => setDeck(dk, { dh: +(ev.target as HTMLInputElement).value }));
+        q<HTMLSelectElement>('#tbDeckSpan')?.addEventListener('change', (ev) => setDeck(dk, { span: (ev.target as HTMLSelectElement).value === 'span' }));
+        q('#tbDeckHide')?.addEventListener('click', () => { setDeck(dk, { hidden: true }); this.selectedDeck = null; this.render(); });
+      }
+      this.panel.querySelectorAll<HTMLButtonElement>('[data-undeck]').forEach((b) => b.addEventListener('click', () => setDeck(b.dataset.undeck!, { hidden: false })));
+      q('#tbReset')?.addEventListener('click', () => { this.d.structures.change(id, { reset: true }); this.saved(); });
+      q('#tbDel')?.addEventListener('click', () => this.removeSelected());
+    } else if (s) {
       const id = s.id;
       const set = (patch: Partial<NonNullable<typeof e>>) => { this.d.structures.change(id, { edit: { id, ...patch } }); this.saved(); };
       q<HTMLInputElement>('#tbName')?.addEventListener('change', (ev) => set({ name: (ev.target as HTMLInputElement).value.trim() || undefined }));
