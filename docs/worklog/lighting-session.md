@@ -58,6 +58,8 @@ lobbies, signs and car parks. **Accept when the Airport City reference views are
 - With the M0 balance, a shadow removed only a third of the light (sky env ~0.14, hemisphere ~0.05, sun ~0.1 radiance
   on albedo 0.2 ground): rebalanced to sun x3.5, hemisphere x0.5, exposure 0.62 (`index.ts` `DAY`).
 - The terrain uses 16 texture units; the shadow atlas makes 17: `capabilities.maxTextures` raised to the combined limit.
+  Its fragment stage is at ~14 of 16 samplers when lit (terrain session's count): tell that session before adding any
+  texture the terrain material would sample (e.g. cloud shadows or sky irradiance in M2).
 - Pre-existing, not lighting: some far authored buildings show a red/yellow speckle (also with `light=0`).
 
 ## Coordination
