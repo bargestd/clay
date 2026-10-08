@@ -1,5 +1,151 @@
 # Progress
 
+Last updated 8 Oct 2026, after M3. The order you set: M0 → M4 Roads → M3 Terrain and ground → M5 Buildings →
+M7 Water → M2 Light and atmosphere → M6 Landmarks → M8 Vegetation → M9 Traffic and pedestrians → M10 Polish →
+M1 Flight last. Details for each milestone follow the checklist and stats, newest first.
+
+## Checklist
+
+### Milestones
+
+- [x] Plan and architecture, approved 7 Oct
+- [x] **M0 Foundation**, reviewed
+- [x] **M4 Roads**, reviewed (8 Oct: on to M3, then M5)
+- [x] **M3 Terrain and ground**, done 8 Oct, awaiting your review
+- [ ] **M5 Buildings**: in progress in a separate session, behind `?m5=1`, nothing committed yet
+- [ ] M7 Water
+- [ ] M2 Light and atmosphere
+- [ ] M6 Landmarks
+- [ ] M8 Vegetation
+- [ ] M9 Traffic and pedestrians
+- [ ] M10 Polish
+- [ ] M1 Flight (last, at your request)
+
+### M0 Foundation
+
+- [x] Project: Vite 8, TypeScript strict, three r186, npm scripts, preview launch config
+- [x] Pipeline v1: OSM, Open Buildings v3 polygons and 2.5D heights, Copernicus DEM, packing, data report with height sources
+- [x] Runtime: local frame, manifest and pack loader, worker pool, streaming with velocity prefetch, GPU upload budget,
+      buildings generated in workers, sea, labels, free camera, fly-to, night mode
+- [x] Parity with the old viewer (faster first frame and fps) and its baseline screenshots
+- [x] A/Bs: pack compression, TypeScript vs Rust/wasm extrusion, merged geometry vs BatchedMesh
+- [x] Measurement: perf overlay, GPU timers, Playwright screenshot harness, benchmark flight
+- [x] Docs: PROGRESS, ATTRIBUTION, reference notes, landmarks list
+- [x] Orbital mouse navigation (your request)
+- [ ] Deploy to Cloudflare Pages: written, deferred at your request (offline for now)
+
+### M4 Roads
+
+- [x] Road meshes: junction polygons, roundabouts, ramps, bridges and flyovers with decks, piers and parapets
+- [x] Elevation solver so interchanges connect (UG main entrance, Kwame Nkrumah, Tetteh Quarshie)
+- [x] Surfaces from `surface` tags and a Sentinel-2 classifier (5-fold CV accuracy 0.77)
+- [x] Markings, lane arrows, paint wear, patches, potholes, ruts, dust, puddles
+- [x] Kerbs, sidewalks, open U-drains with slab crossings at gates, ditches, laterite shoulders
+- [x] Furniture (226k items) and overhead cables (129k spans)
+- [x] Railways with ballast and sleepers
+- [x] Road texture arrays (CC0 scans), close-range detail, cracks, glints and heat shimmer
+- [x] Fly-to combobox that filters as you type (your request)
+- [x] A/Bs: UASTC vs ETC1S, separate road packs, mask vs painted roads, classifier threshold
+
+### M3 Terrain and ground
+
+- [x] Bare-earth DEM (no building or tree bumps), hydro flattening, runway and airfield flattening
+- [x] Horizon ring to 40 km: terrain, ground colour, water
+- [x] Sentinel-2 composites: 10 m over the city, 40 m over the ring
+- [x] Ground classes from WorldCover, OSM areas and waterways, refined by Sentinel-2
+- [x] GPU terrain (CDLOD) with bicubic heights shared by roads, buildings and the camera; morphing, no cracks
+- [x] Splatting with nine CC0 ground textures, tinted by the Sentinel colour; interim water
+- [x] Debug relief exaggeration and Earth curvature
+- [x] Roads re-draped on the new terrain (adaptive, 1.1 M instead of 2.9 M triangles)
+- [x] A/Bs: clipmap vs CDLOD, splatting approach, KTX2 vs WebP
+- [x] Acceptance: Akuapem ridge and Weija on the horizon, no bumps, lagoons and runway flat, M4 vs M3 side by side
+- [ ] Your review
+
+### M5 Buildings (separate session; its state as it reports it, uncommitted)
+
+- [x] Reference pass
+- [x] Typology: 25 types, 6 district profiles
+- [x] Roofs from our own straight skeleton in wasm: 1 raw failure in 913,895 footprints, 0 fall back to flat
+- [x] Roof materials: corrugated sheet, clay tile, flat concrete
+- [ ] Facades: first version of the LOD1 shader done; LOD0 geometry and rooftop clutter not started
+- [ ] Compound walls and gates
+- [ ] LOD2 with the dithered crossfade
+- [x] Variety: 0 of 533,267 neighbouring pairs share both colours
+- [x] Final heights refined from known neighbours (67,966 buildings)
+- [ ] A/Bs: TypeScript vs wasm roofs, LOD2 blocks vs impostors, LOD0 geometry vs parallax
+- [ ] Benchmark, screenshots, commit, your review
+
+### Still to come (from the plan)
+
+- [ ] **M7 Water:** ocean waves, depth colour, shore break and foam; lagoons and wetlands; the Odaw and drains flowing;
+      Weija as a lake; canoes at Jamestown and Chorkor; A/B Gerstner vs FFT
+- [ ] **M2 Light and atmosphere:** HDR chain, physical sky and aerial perspective with time of day and presets,
+      cascaded shadows, AO, bloom, AA, clouds with shadows, rain and harmattan haze, quality presets, night baseline
+- [ ] **M6 Landmarks:** generators for every matching OSM feature, hand-built models of the 11 landmarks
+- [ ] **M8 Vegetation:** trees with LODs and impostors, placement from land cover and OSM, wind, dry or green season
+- [ ] **M9 Traffic and pedestrians:** lane-graph simulation, far flowing lights, seven vehicle types, pedestrians
+- [ ] **M10 Polish:** weather transitions, preset tuning, mobile pass, credits, final deploy and benchmark
+- [ ] **M1 Flight:** aircraft, flight model, take-off from Kotoka and respawn, cameras including walk mode, keyboard,
+      gamepad and touch, collision, HUD, streaming at speed, audio
+
+### Open questions for you
+
+- [ ] M5: carried by the separate session, or here?
+- [ ] Validation hardware: an M1 or Iris Xe laptop, and which phone? Budgets are scaled on the M3 Pro until then
+- [ ] Code licence (the shipped data is ODbL; the code is all rights reserved until you choose)
+- [ ] Road "shimmer": I built sun glints on the aggregate and a heat mirage; confirm that is what you meant
+
+## Key stats
+
+### Performance (benchmark flight, uncapped, M3 Pro)
+
+High is 1920 × 1080; Low is a phone viewport. Each milestone's numbers are from its close-out run.
+
+| | M0 | M4 | M3 | Budget |
+|---|---|---|---|---|
+| High: fps average / 1% low | 436 / 187 | 302 / 142 | 193 / 90 | |
+| High: p50 / p99 frame | 2.4 / 4.3 ms | 3.1 / 5.8 ms | 4.6 / 9.9 ms | GPU ≤ 6.5 ms here (≈ 14 ms on an M1) |
+| Low: fps average / 1% low | 757 / 262 | 658 / 232 | 371 / 138 | Low ≥ 30 fps on a phone (M2) |
+| Frames over 33 ms (High, Low) | 0, 0 | 0, 0 | 0, 0 | 0 |
+| Draw calls / triangles, High (max) | 49 / 1.06 M | 154 / 1.48 M | 154 / 1.41 M | ≤ 1,200 / ≤ 4 M |
+| GPU memory, High / Low (max) | 215 / 68 MB | 286 / 90 MB | 180 / 102 MB | ≤ 1.2 GB / ≤ 450 MB |
+| First load at 25 Mbit/s, High | 2.5 s, 5.0 MB | 2.6 s, 5.1 MB | 3.0 s, 5.7 MB | ≤ 10 s, ≤ 10 MB |
+| First load at 25 Mbit/s, Low | 2.3 s, 4.6 MB | 2.3 s, 4.6 MB | 2.2 s, 4.3 MB | ≤ 10 s, ≤ 6 MB |
+
+M3's drop in frame rate is flagged in its section below: the terrain and the denser roads, every frame still in budget.
+
+### The city in data
+
+| | |
+|---|---|
+| Buildings | 913,895 shipped: 347,925 OSM footprints, 582,080 Open Buildings v3 gap-fill, 284 OSM building parts |
+| Roads | 51,476 OSM ways (~6,600 km); 541 bridge ways, 2,270 elevated parts; 61,325 drain crossings at gates |
+| Street furniture | 222,553 items and 127,043 cable spans |
+| Terrain | 31.25 m detail from −12 to 174 m; 62.5 m ring to 40 km, up to 489 m on the Akuapem ridge |
+| Water | 259 water bodies flattened; 502 rivers, canals and streams in the ground classes |
+| Ground | 10 classes at 10 m; Sentinel-2 colour at 10 m over the city and 40 m over the ring |
+| Download for the whole city | building packs 13.6 MB, road packs 10.2 MB, terrain 2.1 MB, ground classes 2.6 MB, ground colour 2.6 MB (High), night-light vectors 1.2 MB, textures 9.6 MB |
+| Code committed | TypeScript 6,655 lines, Python pipeline 4,123, Rust 331, tools 445; 7 commits, 185 screenshots |
+
+### Tokens used (to 8 Oct 2026, 07:20 UTC)
+
+Summed from the session transcripts, one record per API request. "Processed" counts everything each request sends
+and receives: fresh input, cache writes, cache reads and output. Cache reads dominate (542 M): every request re-reads
+the conversation so far.
+
+| Work | Model | API requests | Output tokens | Tokens processed |
+|---|---|---|---|---|
+| Planning (brief, plan, architecture) | Opus 5.5 | 86 | 0.31 M | 17.0 M |
+| M0 Foundation | Opus 5.5 | 260 | 0.70 M | 148.2 M |
+| M4 Roads | Opus 5.5 | 266 | 0.56 M | 149.2 M |
+| M3 Terrain and ground | Opus 5.5 | 295 | 0.46 M | 154.8 M |
+| After M3 (wrap-up, this update) | Opus 5.5 | 24 | 0.02 M | 16.8 M |
+| M5 Buildings so far (separate session) | Sonnet 5.5 | 141 | 0.39 M | 64.6 M |
+| **Total** | | **1,072** | **2.44 M** | **550.5 M** |
+
+Plan usage when this was written: 45% of the current 5-hour window and **94% of the weekly limit** (it resets on
+11 Oct). This session's context window is 71% full.
+
 ## M3 Terrain and ground (8 Oct 2026) — awaiting your review
 
 ### What M3 delivers
