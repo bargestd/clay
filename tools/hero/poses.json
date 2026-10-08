@@ -504,6 +504,66 @@
   "back": 60
  },
  {
+  "id": "lm-arch-front",
+  "name": "Independence Arch from the parade ground (as Commons 'The Independence Arch.jpg')",
+  "lat": 5.546474,
+  "lon": -0.192408,
+  "x": 3057.2,
+  "y": -7024.9,
+  "heading": 168,
+  "agl": 1.7,
+  "pitch": 13,
+  "back": 80
+ },
+ {
+  "id": "lm-arch-back",
+  "name": "Independence Arch from the land side, south-west (as 'Independence Square, Korle-Klottey (IMG 20230201 124359 1).jpg')",
+  "lat": 5.546474,
+  "lon": -0.192408,
+  "x": 3057.2,
+  "y": -7024.9,
+  "heading": 40,
+  "agl": 1.7,
+  "pitch": 16,
+  "back": 62
+ },
+ {
+  "id": "lm-stand",
+  "name": "A west grandstand from the parade ground (as 'Ghana 54th 2011 Pic003 B004.jpg')",
+  "lat": 5.546839,
+  "lon": -0.193635,
+  "x": 2921.3,
+  "y": -6984.6,
+  "heading": 259,
+  "agl": 1.7,
+  "pitch": 9,
+  "back": 42
+ },
+ {
+  "id": "lm-arch-air",
+  "name": "Independence Arch and the south stands from 45 m, north-west",
+  "lat": 5.546474,
+  "lon": -0.192408,
+  "x": 3057.2,
+  "y": -7024.9,
+  "heading": 140,
+  "agl": 45,
+  "pitch": -12,
+  "back": 110
+ },
+ {
+  "id": "lm-stand-back",
+  "name": "West stands from behind, south-west (as Kobina's side and back photo, 8 Oct)",
+  "lat": 5.546617,
+  "lon": -0.193593,
+  "x": 2925.9,
+  "y": -7009.1,
+  "heading": 40,
+  "agl": 1.7,
+  "pitch": 16,
+  "back": 36
+ },
+ {
   "id": "lm-nt-air",
   "name": "National Theatre from 140 m, south-east",
   "lat": 5.5537,

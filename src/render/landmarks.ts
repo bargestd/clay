@@ -101,22 +101,49 @@ export class Landmarks {
       if (s.state !== 'loading') return;
       const opaque: THREE.BufferGeometry[] = [], glass: THREE.BufferGeometry[] = [];
       gltf.scene.updateMatrixWorld(true);
+      // objects named drape_* in Blender (glTF node names; three appends _1, _2 to split primitives) hug the terrain;
+      // objects named ground-<group>-* stay rigid but stand on the lowest ground under their group (a landmark spread
+      // over a sloping site: the stands round a square), instead of the anchor's ground level
+      const parts: { mesh: THREE.Mesh; geo: THREE.BufferGeometry; drape: boolean; group: string | null }[] = [];
       gltf.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
-        const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
-        // objects named drape_* in Blender (glTF node names; three appends _1, _2 to split primitives) hug the terrain
-        let drape = false;
-        for (let q: THREE.Object3D | null = mesh; q; q = q.parent) if (q.name.startsWith('drape')) drape = true;
+        let drape = false, group: string | null = null;
+        for (let q: THREE.Object3D | null = mesh; q; q = q.parent) {
+          if (q.name.startsWith('drape')) drape = true;
+          const m = /^ground-([A-Za-z0-9]+)/.exec(q.name);
+          if (m && !group) group = m[1];
+        }
+        parts.push({ mesh, geo: mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), drape, group });
+      });
+      const boxes = new Map<string, THREE.Box3>();
+      for (const p of parts) {
+        if (!p.group) continue;
+        p.geo.computeBoundingBox();
+        const b = boxes.get(p.group) ?? new THREE.Box3();
+        boxes.set(p.group, b.union(p.geo.boundingBox!));
+      }
+      const bases = new Map<string, number>();
+      for (const [k, b] of boxes) {
+        // three.js x east, z = -north, relative to the anchor
+        let lo = Infinity;
+        for (const [fx, fz] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]]) {
+          const x = ax + b.min.x + (b.max.x - b.min.x) * fx, z = b.min.z + (b.max.z - b.min.z) * fz;
+          lo = Math.min(lo, this.terrain.heightAt(x, ay - z));
+        }
+        bases.set(k, lo);
+      }
+      for (const { mesh, geo, drape, group } of parts) {
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         const groups = geo.groups.length ? geo.groups : [{ start: 0, count: geo.index ? geo.index.count : geo.getAttribute('position').count, materialIndex: 0 }];
+        const base = group ? bases.get(group)! : g0;
         for (const gr of groups) {
           const look = parseLook(mats[gr.materialIndex ?? 0]?.name ?? '');
           const part = groups.length > 1 ? subGeometry(geo, gr.start, gr.count) : geo;
-          (look.glass ? glass : opaque).push(convert(part, look, ax, g0, -ay, drape ? this.terrain : null));
+          (look.glass ? glass : opaque).push(convert(part, look, ax, base, -ay, drape ? this.terrain : null));
         }
         geo.dispose();
-      });
+      }
       for (const [list, mat, tag] of [[opaque, this.mats.landmark, 'landmark_'], [glass, this.mats.landmarkGlass, 'landmarkglass_']] as const) {
         if (!list.length) continue;
         const merged = mergeGeometries(list, false);

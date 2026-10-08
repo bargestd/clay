@@ -368,3 +368,10 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Balme's forecourt). Stadium terrain: the DTM's stand embankments bury the east lower tier; fix proposed to the terrain session
   (`flatten_stadiums`), which reviewed it (crash on Tema outside the grid, a no-op blend band, level too high: all fixed), waiting
   on Kobina. T3's departures road is drawn about 1 m up by the roads layer (no crossing to lift it): roads upgrade task.
+- 8 Oct, after 427d1ae (landmarks committed; stadium terrain fix approved, handed to the terrain session): Independence Arch and
+  the Black Star Square stands rebuilt from closer photos (three ribs on sloping legs, closed land side, open VIP level, lower
+  stand on piers, star tripod; stands with flared-column arcades, flag-striped fascias, ribbed roofs, sectioned tiers). Loader:
+  `ground-<group>-*` objects stand on the lowest ground under their group. Shots `docs/screens/lm-v2/`.
+- 8 Oct: Kobina: the arch is good, the stands were not (no V-fork pillars; sent a side and back photo). Stands rebuilt on that
+  photo: butterfly roof on a valley beam with flared-head columns, V-fork frames at both ends with the coat of arms and the
+  stripes, ochre back box on posts and fins, raked tiers open underneath. Shots `docs/screens/lm-v3/`.

@@ -18,7 +18,8 @@ footprints. The Octagon and the Airport City towers come with their streets (Air
   third, or stands inside a `clear` area), and optionally where its ground level is sampled (`ground`) and where
   generated compound walls are left out (`nowalls`, open forecourts).
 - **Runtime:** `src/render/landmarks.ts` loads a model when the camera comes within the streaming radius and turns its
-  materials into the authored-building attributes (`src/render/heroMaterial.ts`, double-sided variants). The workers
+  materials into the authored-building attributes (`src/render/heroMaterial.ts`, double-sided variants). Objects named
+  `ground-<group>-*` stay rigid but stand on the lowest ground under their group instead of the anchor's. The workers
   leave out the replaced footprints and the walls in `noWalls` rectangles (`src/gen/walls.ts` `cut`).
 - **Shots:** poses `lm-*` in `tools/hero/make_poses.py`; `node tools/m5shots.mjs --out=lm-v1 --posefile=tools/hero/poses.json
   --poses=lm-...`. Sheet: `docs/screens/hero-landmarks-v1-sheet.jpg`.
@@ -30,7 +31,7 @@ view for roofs and plan where no photo shows them. Signage and lettering are lef
 
 | Landmark | Commons photos looked at |
 |---|---|
-| Black Star Square, Gate, Independence Arch | "Black stars square.jpg" (Youssefbhy, CC BY-SA 4.0); "Black Star Gate, Accra.jpg" (Celestinesucess, CC BY-SA 4.0); "The independence square of Ghana.jpg" (Shannon Kwabi, CC BY-SA 4.0); "Outside view of Independence Square, Accra, Ghana.jpg" (Ijon, CC BY-SA 4.0); "Independence Square, Ghana.JPG" (J3Lda77, CC BY-SA 3.0); "Independence Square, Korle-Klottey (IMG 20230201 120939).jpg" (Matti Blume, CC BY-SA 4.0) |
+| Black Star Square, Gate, Independence Arch | "The Independence Arch.jpg" (Bambiwa, CC BY 4.0); "Independence Square, Korle-Klottey (IMG 20230201 124359 1).jpg" (Matti Blume, CC BY-SA 4.0); "Ghanas 50th Independence Anniversary national parade.jpg" (CC BY 2.0); "Ghana 54th 2011 Pic003 B004.jpg" and "Ghana 54th Pic001 B003.jpg" (Ben Sutherland, CC BY 2.0); "Black stars square.jpg" (Youssefbhy, CC BY-SA 4.0); "Black Star Gate, Accra.jpg" (Celestinesucess, CC BY-SA 4.0); "The independence square of Ghana.jpg" (Shannon Kwabi, CC BY-SA 4.0); "Outside view of Independence Square, Accra, Ghana.jpg" (Ijon, CC BY-SA 4.0); "Independence Square, Ghana.JPG" (J3Lda77, CC BY-SA 3.0); "Independence Square, Korle-Klottey (IMG 20230201 120939).jpg" (Matti Blume, CC BY-SA 4.0) |
 | National Theatre | "National Theater of Ghana - Accra.jpg" (Amuzujoe, CC BY-SA 4.0); "National Theatre of Ghana 20060826.jpg" (Guido Sohne, CC BY-SA 2.0); "Ghana National Theater (21927550006).jpg" (David Stanley, CC BY 2.0); "A drone footage of Accra central, Ghana.jpg" (Amanor kwaku, CC BY-SA 4.0) |
 | Kwame Nkrumah Mausoleum | "Kwame Nkrumah Memorial Park & Mausoleum.jpg" and "... 3.jpg" (Fquasie, CC BY-SA 4.0); "Kwame Nkrumah mausoleum - panoramio.jpg" (Simon Ontoyin, CC BY-SA 3.0) |
 | Jamestown Lighthouse | "Jamestown Lighthouse (Accra, Ghana 2017).jpg" (Dan Sloan, CC BY-SA 2.0) |
@@ -43,8 +44,23 @@ view for roofs and plan where no photo shows them. Signage and lettering are lef
 ## Per landmark
 
 - **Black Star Square** (`black_star_square.py`, site `black-star-gate`): the gate (piers, columns, entablature, attic,
-  bronze rings, black star), the Independence Arch stand (decks, gold fascias, glass lounge, white elliptical arch) and
-  eight grandstands round the parade ground. The parade ground is cleared of footprints detected in it (event tents).
+  bronze rings, black star) and, rebuilt at Kobina's request (8 Oct, second pass, `docs/screens/lm-v2/`):
+  - the **Independence Arch**: three parallel tan ribs (one ellipse, 16.3 m half-span, crown ~33 m from the front photo
+    scaled by the 50.7 m deck) rising from two solid sloping legs through the upper deck and the roof; the upper deck
+    cantilevered past the legs, closed towards the land (two rows of small square windows, a glazed loggia), open towards
+    the square (cream back wall, the central VIP box and the east box, balustrade); the deep roof slab with masts; the
+    lower stand on square piers with maroon tiers and the emblem; the steel tripod with its ring carrying the black star.
+    The "BLACK STAR SQUARE" lettering on the roof fascia is left to the signage task.
+  - the eight **grandstands** (third pass, on Kobina's side and back photo; the satellite shows the same valley line
+    on all eight): concrete tiers raked from the parade ground (1.2 m) up to a cantilevered ochre back box (the back
+    gallery) on posts and triangular fins, open underneath on raking beams; a butterfly roof (back edge 10.5 m, valley
+    8.9 m, front edge 10.8 m, cantilevered over the front rows) carried along its valley by columns whose heads flare
+    into haunches (the arcade seen from the front, "Ghana 54th 2011 Pic003 B004.jpg") and at each end by a **V-fork
+    frame**: two leaning legs meeting under the coat of arms, the roof's V on top, rounded soffits; haunched ribs under
+    the roof. The forks and the fascias are painted red over gold over green, the black star in the middle of the front
+    fascia. Cross-section scaled from the photo by the 15.3 m footprint depth (`FORK`, `RIB` in the script).
+  The parade ground is cleared of footprints detected in it (event tents). The arch and the stands are `ground-<group>-*`
+  objects: rigid, on the lowest ground under each group (the square slopes about a metre from the gate).
 - **National Theatre** (`national_theatre.py`): granite podium, three white flared hulls on short legs rising to the fly
   tower, from the OSM parts.
 - **Nkrumah Mausoleum** (`nkrumah_mausoleum.py`): flared corner legs, arched openings, the statue, the moat and the
