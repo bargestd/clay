@@ -40,6 +40,7 @@ SITES = {
     "ecobank-hq": {"radius": 90, "at": [2301.0, -5773.0], "name": "Ecobank Ghana head office", "osm": ["way/1306326896"]},
     "stanchart-hq": {"radius": 90, "at": [3197.0, -4223.0], "name": "Standard Chartered head office", "osm": ["way/766565426"]},
     "accra-temple": {"radius": 90, "at": [2906.0, -4706.0], "name": "Accra Ghana Temple", "osm": ["way/295287636"]},
+    "christ-the-king": {"radius": 70, "at": [3844.0, -3384.0], "name": "Christ the King Parish", "osm": ["way/600309582"]},
 }
 
 

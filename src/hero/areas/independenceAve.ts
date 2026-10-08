@@ -252,6 +252,50 @@ const specs: HeroSpec[] = [
     id: 'w854887318', name: 'Latter-day Saints chapel, Independence Avenue', floors: 2, groundH: 5.0, floorH: 4.0, skin: [],
     procedural: { roof: 'gable', roofMat: 'sheet', roofColour: '#5b4b42', wall: '#e3d3b8', pitch: 0.75 },
   },
+
+  // ---------------------------------------------------------------------------------------------- Kanda to 37
+  // The government estate flats along Independence Ave (1970s). ref: Street View Independence Ave Aug 2024
+  // (5.57659,-0.18779 h116): four-storey weathered cream slabs, open access galleries along the long sides, blank end
+  // walls (billboards painted on them: left out).
+  ...['w157012698', 'w157012699', 'w157012700', 'w157012695', 'w610782444'].map((id): HeroSpec => ({
+    id, floors: 4, groundH: 3.1, floorH: 2.9,
+    skin: [
+      { sides: 'shortest', skin: { kind: 'solid', wall: '#cdbb98', finish: 'render' } },
+      { skin: punched('#d6c6a4', 3.0, [1.3, 1.3], OFFICE, '#5c5246', { lights: 2 }) },
+    ],
+    // the galleries run along both long sides (north and south); the end walls face the avenue
+    balconies: [12, 192].map((f) => ({ sides: { facing: f, spread: 30 }, floors: [1, 3] as [number, number], every: 1, w: 1, depth: 1.8, slab: '#b9a98c', rail: 'solid' as const, railColour: '#c7b796' })),
+    roof: { parapet: 0.8, coping: '#b9a98c', deck: '#8e8a82' },
+  })),
+  // Adinkra Heights, by the 37 junction. ref: Street View Liberation Rd Aug 2024 (5.58556,-0.18412 h113): white
+  // apartment blocks of twelve and eight storeys with continuous balconies, their fascias green on the lowest floors,
+  // yellow in the middle, orange above; a white stair tower between them with dark windows and adinkra symbols down it.
+  ...([['p1490974015', 12], ['p1490974016', 8]] as const).map(([id, n]): HeroSpec => ({
+    id, name: 'Adinkra Heights', floors: n, groundH: 4.0, floorH: 3.1,
+    skin: [{ skin: { kind: 'punched', wall: '#f1f0ec', finish: 'render', module: 3.0, win: [1.6, 1.8], sill: 0.8, reveal: 0.12, frame: '#5f6468', glass: { tint: '#33444f', refl: 0.4, lit: 'busy' }, lights: 2 } }],
+    balconies: [
+      // solid parapets in the band's colour: the fascias read as coloured stripes across the white blocks
+      { sides: { facing: 293 }, floors: [1, 2], every: 1, w: 1, depth: 1.5, slab: '#3f9a4a', rail: 'solid', railColour: '#3f9a4a' },
+      { sides: { facing: 293 }, floors: [3, 5], every: 1, w: 1, depth: 1.5, slab: '#e8c53a', rail: 'solid', railColour: '#e8c53a' },
+      { sides: { facing: 293 }, floors: [6, n - 1], every: 1, w: 1, depth: 1.5, slab: '#e8862e', rail: 'solid', railColour: '#e8862e' },
+    ],
+    blades: n === 12 ? [{ side: { facing: 293 }, at: 0.02, floors: [1, 11], w: 3.0, d: 0.4, colour: '#f4f4f1' }] : undefined,
+    roof: { parapet: 1.2, coping: '#f1f0ec', plant: [{ w: 5, d: 4, h: 3.0, colour: '#f1f0ec' }] },
+  })),
+  // 37 Military Hospital, the new blocks on Liberation Rd. ref: Street View Liberation Rd Mar 2016 (5.58735,-0.18324
+  // h300): three storeys clad in grey-blue metal panels, bands of windows, curved metal roofs.
+  ...['w238521666', 'w288619012', 'w238521682'].map((id): HeroSpec => ({
+    id, name: '37 Military Hospital', floors: 3, groundH: 4.2, floorH: 3.6,
+    skin: [{ skin: { kind: 'ribbon', band: '#6c7a89', finish: 'acp', glassH: 1.6, sill: 1.0, module: 1.8, mullion: '#3e464e', glass: { tint: '#3a4a56', refl: 0.4, lit: 'busy' }, bandD: 0.1 } }],
+    roof: { canopy: { overhang: 0.8, t: 0.35, rise: 1.6, colour: '#6f7c88' }, parapet: 0.2 },
+  })),
+  // The cream apartment blocks behind the trees on Liberation Rd, south of 37. ref: Street View Aug 2024
+  // (5.58339,-0.18498 h110), half hidden: four storeys, cream render. Low confidence.
+  ...['ob@3910.8,-2986.4', 'ob@3927.7,-2981.6', 'ob@3918.7,-2956.6', 'ob@3933.6,-2951.4'].map((id): HeroSpec => ({
+    id, floors: 4, groundH: 3.2, floorH: 3.0,
+    skin: [{ skin: punched('#e6d7b8', 3.0, [1.4, 1.4], OFFICE, '#5a4f45', { lights: 2 }) }],
+    roof: { parapet: 0.9, coping: '#d6c5a2' },
+  })),
 ];
 
 const area: HeroArea = { id: 'independence-ave', name: 'Independence Avenue', bounds: [1450, -6750, 4450, -2050], specs };

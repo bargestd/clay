@@ -78,6 +78,7 @@ MODELS = {
     "ecobank-hq": {"site": "ecobank-hq", "name": "Ecobank Ghana head office", "replaces": ["w1306326896"]},
     "stanchart-hq": {"site": "stanchart-hq", "name": "Standard Chartered head office", "replaces": ["w766565426"]},
     "accra-temple": {"site": "accra-temple", "name": "Accra Ghana Temple", "replaces": ["w295287636"]},
+    "christ-the-king": {"site": "christ-the-king", "name": "Christ the King Parish", "replaces": ["w600309582"]},
 }
 
 

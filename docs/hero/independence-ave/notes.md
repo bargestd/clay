@@ -54,6 +54,13 @@ its gatehouse, the cream hip-roofed blocks beside it, the insurance company's op
 Saints chapel by the Temple. Most from Street View on Independence Ave (Aug/Sept 2024); the avenue's trees hide much
 of the frontage, so several come from side roads (Castle Rd, Gamel Abdul Nasser Ave).
 
+Kanda to 37: the 1970s government estate flats (four-storey slabs, access galleries on the long sides, blank end
+walls), Adinkra Heights (white blocks of twelve and eight storeys, balcony parapets green, yellow and orange by floor),
+the 37 Military Hospital blocks on Liberation Rd (grey-blue metal cladding, curved roofs; Street View Mar 2016), the
+cream apartment blocks south of 37 (half hidden, low confidence), and Christ the King Parish hand-built
+(`blender/landmarks/christ_the_king.py`: the hall under a ribbed gable roof and the free-standing pylon with its
+cross-shaped head; Commons "Christ the King Parish in Accra.jpg", Fkoku, CC BY-SA 4.0).
+
 Left procedural for now (no clear view): the College of Physicians and Surgeons, the Netherlands Embassy (behind trees
 at the Kanda end), a few North Ridge villas.
 

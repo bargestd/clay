@@ -82,6 +82,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5085.6
 },
 {
+"n": "Christ the King Parish",
+"x": 3844.0,
+"y": -3384.0
+},
+{
 "n": "Consolidated Bank Ghana HQ",
 "x": 4727.3,
 "y": -1125.0

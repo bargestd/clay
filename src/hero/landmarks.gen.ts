@@ -337,5 +337,23 @@ export const LANDMARKS: LandmarkEntry[] = [
     "replace": [
       "w295287636"
     ]
+  },
+  {
+    "id": "christ-the-king",
+    "name": "Christ the King Parish",
+    "file": "landmarks/christ-the-king.glb",
+    "anchor": [
+      3844.0,
+      -3384.0
+    ],
+    "bounds": [
+      3799,
+      -3427,
+      3889,
+      -3342
+    ],
+    "replace": [
+      "w600309582"
+    ]
   }
 ];
