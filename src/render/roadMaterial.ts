@@ -357,10 +357,10 @@ export function createDrainMaskMaterial(): THREE.MeshBasicMaterial {
 }
 
 /** Load the three road texture arrays (KTX2, Basis Universal transcoded to what the GPU supports). */
-export async function loadRoadTextures(renderer: THREE.WebGLRenderer, u: RoadUniforms, albedoVariant: 'uastc' | 'etc1s'): Promise<{ bytes: number; gpuBytes: number; format: string }> {
+export async function loadRoadTextures(renderer: THREE.WebGLRenderer, u: RoadUniforms, albedoVariant: 'uastc' | 'etc1s', aniso = 0): Promise<{ bytes: number; gpuBytes: number; format: string }> {
   const base = `${import.meta.env.BASE_URL}textures/`;
   const files = [albedoVariant === 'etc1s' ? 'roads_albedo_etc1s.ktx2' : 'roads_albedo.ktx2', 'roads_normal.ktx2', 'roads_orm.ktx2'];
-  const r = await loadKtx2(renderer, files.map((f) => base + f), { repeat: true, color: [true, false, false] });
+  const r = await loadKtx2(renderer, files.map((f) => base + f), { repeat: true, color: [true, false, false], aniso });
   [u.uAlbedo.value, u.uNormal.value, u.uOrm.value] = r.textures;
   u.uTex.value = 1;
   return r;

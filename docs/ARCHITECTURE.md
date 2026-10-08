@@ -141,6 +141,10 @@ Not used: FABDEM (CC BY-NC-SA, needs your approval) and Mapillary imagery (refer
    - Hydro-flatten: the sea at 0 m with a beach slope, and lagoons and the reservoir at their shoreline level.
    - Flatten the Kotoka runway along its OSM geometry (aerodrome elevation 62 m).
    - Output: 30 m full-detail and 90 m ring heightmaps.
+   - Coast field (added in the M3 completion pass): 15.6 m, signed distance to a smooth waterline and to the coastal
+     bluffs' mid-height line, with the bluffs' top and toe heights. The runtime reshapes the ground near the sea from it
+     (a smooth beach, steep bluff faces) in the same height function the GPU and the CPU samplers share, since neither
+     a smooth waterline nor a 10 m bank fits a 31 m grid.
 8. **sentinel:**
    - Query the STAC catalogue for dry-season scenes. Mask each scene with SCL (cloud, shadow and cirrus out).
    - Take the per-pixel median of B04/B03/B02 (+B08) and colour-balance to sRGB with dark-object subtraction for harmattan haze.
@@ -329,7 +333,7 @@ Targets: LOD1 under 40 µs per building in wasm; LOD0 under 0.8 ms per building.
 
 ### 7.7 Collision
 
-- **Terrain:** analytic bicubic sample of the same heightmap the GPU uses.
+- **Terrain:** analytic bicubic sample of the same heightmap the GPU uses, plus the same coast model.
 - **Buildings:** a per-chunk `three-mesh-bvh` BVH over LOD1 collision meshes. It's built in the worker and serialized across.
 - **Water:** a plane per water body.
 - **Aircraft:** a small set of capsules (fuselage, wings, tail), swept along each physics step. A crash triggers the crash effect, then respawn.

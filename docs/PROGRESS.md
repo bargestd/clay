@@ -1,6 +1,6 @@
 # Progress
 
-Last updated 8 Oct 2026, after M3. The order you set: M0 → M4 Roads → M3 Terrain and ground → M5 Buildings →
+Last updated 8 Oct 2026, after the M3 completion pass. The order you set: M0 → M4 Roads → M3 Terrain and ground → M5 Buildings →
 M7 Water → M2 Light and atmosphere → M6 Landmarks → M8 Vegetation → M9 Traffic and pedestrians → M10 Polish →
 M1 Flight last. Details for each milestone follow the checklist and stats, newest first.
 
@@ -11,7 +11,7 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 - [x] Plan and architecture, approved 7 Oct
 - [x] **M0 Foundation**, reviewed
 - [x] **M4 Roads**, reviewed (8 Oct: on to M3, then M5)
-- [x] **M3 Terrain and ground**, done 8 Oct, awaiting your review
+- [x] **M3 Terrain and ground**, done 8 Oct, completion pass the same day (coast, texture filtering), awaiting your review
 - [ ] **M5 Buildings**: in progress in a separate session, behind `?m5=1`, nothing committed yet
 - [ ] M7 Water
 - [ ] M2 Light and atmosphere
@@ -59,6 +59,8 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 - [x] Roads re-draped on the new terrain (adaptive, 1.1 M instead of 2.9 M triangles)
 - [x] A/Bs: clipmap vs CDLOD, splatting approach, KTX2 vs WebP
 - [x] Acceptance: Akuapem ridge and Weija on the horizon, no bumps, lagoons and runway flat, M4 vs M3 side by side
+- [x] Completion pass (8 Oct): the coastal bluffs at Jamestown, Osu and La and a smooth waterline (coast field);
+      ground and road textures at 4x anisotropic filtering (0.7 ms a frame less at street level)
 - [ ] Your review
 
 ### M5 Buildings (separate session; its state as it reports it, uncommitted)
@@ -101,18 +103,21 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 
 High is 1920 × 1080; Low is a phone viewport. Each milestone's numbers are from its close-out run.
 
-| | M0 | M4 | M3 | Budget |
-|---|---|---|---|---|
-| High: fps average / 1% low | 436 / 187 | 302 / 142 | 193 / 90 | |
-| High: p50 / p99 frame | 2.4 / 4.3 ms | 3.1 / 5.8 ms | 4.6 / 9.9 ms | GPU ≤ 6.5 ms here (≈ 14 ms on an M1) |
-| Low: fps average / 1% low | 757 / 262 | 658 / 232 | 371 / 138 | Low ≥ 30 fps on a phone (M2) |
-| Frames over 33 ms (High, Low) | 0, 0 | 0, 0 | 0, 0 | 0 |
-| Draw calls / triangles, High (max) | 49 / 1.06 M | 154 / 1.48 M | 154 / 1.41 M | ≤ 1,200 / ≤ 4 M |
-| GPU memory, High / Low (max) | 215 / 68 MB | 286 / 90 MB | 180 / 102 MB | ≤ 1.2 GB / ≤ 450 MB |
-| First load at 25 Mbit/s, High | 2.5 s, 5.0 MB | 2.6 s, 5.1 MB | 3.0 s, 5.7 MB | ≤ 10 s, ≤ 10 MB |
-| First load at 25 Mbit/s, Low | 2.3 s, 4.6 MB | 2.3 s, 4.6 MB | 2.2 s, 4.3 MB | ≤ 10 s, ≤ 6 MB |
+| | M0 | M4 | M3 | M3 final | Budget |
+|---|---|---|---|---|---|
+| High: fps average / 1% low | 436 / 187 | 302 / 142 | 193 / 90 | 249 / 129 | |
+| High: p50 / p99 frame | 2.4 / 4.3 ms | 3.1 / 5.8 ms | 4.6 / 9.9 ms | 4.0 / 6.4 ms | GPU ≤ 6.5 ms here (≈ 14 ms on an M1) |
+| Low: fps average / 1% low | 757 / 262 | 658 / 232 | 371 / 138 | 592 / 257 | Low ≥ 30 fps on a phone (M2) |
+| Frames over 33 ms (High, Low) | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0 |
+| Draw calls / triangles, High (max) | 49 / 1.06 M | 154 / 1.48 M | 154 / 1.41 M | 154 / 1.40 M | ≤ 1,200 / ≤ 4 M |
+| GPU memory, High / Low (max) | 215 / 68 MB | 286 / 90 MB | 180 / 102 MB | 185 / 106 MB | ≤ 1.2 GB / ≤ 450 MB |
+| First load at 25 Mbit/s, High | 2.5 s, 5.0 MB | 2.6 s, 5.1 MB | 3.0 s, 5.7 MB | 3.3 s, 6.4 MB | ≤ 10 s, ≤ 10 MB |
+| First load at 25 Mbit/s, Low | 2.3 s, 4.6 MB | 2.3 s, 4.6 MB | 2.2 s, 4.3 MB | 2.3 s, 4.9 MB | ≤ 10 s, ≤ 6 MB |
 
 M3's drop in frame rate is flagged in its section below: the terrain and the denser roads, every frame still in budget.
+"M3 final" is after the completion pass, on the same flight; read it with care (M3 section, "Completion pass"): most of
+the gain over the M3 close-out is run-to-run variation and the M5 session's working tree, not this pass, and 0.3 MB of
+the larger first load is the coast field (the rest is M5's building columns).
 
 ### The city in data
 
@@ -121,10 +126,10 @@ M3's drop in frame rate is flagged in its section below: the terrain and the den
 | Buildings | 913,895 shipped: 347,925 OSM footprints, 582,080 Open Buildings v3 gap-fill, 284 OSM building parts |
 | Roads | 51,476 OSM ways (~6,600 km); 541 bridge ways, 2,270 elevated parts; 61,325 drain crossings at gates |
 | Street furniture | 222,553 items and 127,043 cable spans |
-| Terrain | 31.25 m detail from −12 to 174 m; 62.5 m ring to 40 km, up to 489 m on the Akuapem ridge |
+| Terrain | 31.25 m detail from −12 to 174 m; 62.5 m ring to 40 km, up to 489 m on the Akuapem ridge; a 15.6 m coast field (smooth waterline, bluffs along 14.8 km of shore) |
 | Water | 259 water bodies flattened; 502 rivers, canals and streams in the ground classes |
 | Ground | 10 classes at 10 m; Sentinel-2 colour at 10 m over the city and 40 m over the ring |
-| Download for the whole city | building packs 13.6 MB, road packs 10.2 MB, terrain 2.1 MB, ground classes 2.6 MB, ground colour 2.6 MB (High), night-light vectors 1.2 MB, textures 9.6 MB |
+| Download for the whole city | building packs 13.6 MB, road packs 10.2 MB, terrain 2.4 MB, ground classes 2.6 MB, ground colour 2.6 MB (High), night-light vectors 1.2 MB, textures 9.6 MB |
 | Code committed | TypeScript 6,655 lines, Python pipeline 4,123, Rust 331, tools 445; 7 commits, 185 screenshots |
 
 ### Tokens used (to 8 Oct 2026, 07:20 UTC)
@@ -185,6 +190,58 @@ Plan usage when this was written: 45% of the current 5-hour window and **94% of 
 - **Debug:** `?debug` panel with relief exaggeration (×1–6, terrain only), Earth curvature and the LOD mode;
   `?curve=1` turns curvature on from the start (terrain and sea drop by d²/2R: 125 m at 40 km).
 
+### Completion pass (8 Oct, after the M3 commit)
+
+You asked to complete the terrain work. Everything in the plan was ticked, so I went back over what M3 had left open:
+the reference views the plan names but the acceptance never checked, and the frame-rate regression.
+
+**Reference views.** Legon hill (138 m) and Achimota (89 m) are right. **The coastal bluffs at Jamestown and Osu were
+not:** the coast between Korle Gonno and La stands on a 10–17 m terrace that ends in a short, steep bank (beach, then a
+bare bank about 40 m wide in plan with gullies, then the plateau, at Osu Castle and Ussher Town on the satellite
+layer), but the 30 m DEM spreads that drop over ~100 m, so from the sea it read as a gentle slope. On the way I found the
+waterline itself was a 31 m staircase (land and sea cells), the scalloped shoreline in the M3 shots at Labadi.
+
+**The coast field.** A 31.25 m heightmap can hold neither, so a small field carries them instead and the ground is
+reshaped from it at any resolution:
+
+- **Pipeline** (`terrain.py coast_field`, 9 s; `python -m accra_pipeline.terrain coast` recomputes it alone, then
+  `python -m accra_pipeline.pack terrain` rewrites only terrain.bin): on a 3.9 m analysis grid, the signed distance to a
+  smooth waterline (the 10 m WorldCover sea, the same edge the ground classes and Sentinel colour show, smoothed), and
+  the bluffs: the mid-height line between the ground 50–80 m inland of a first guess and the beach in front of it, kept
+  where the ground rises 4 m or more within ~200 m of the water and the line faces the sea (it fades out where it turns
+  up a valley side), a few metres of irregularity along it. Out at 15.6 m: waterline distance, distance to the bluff
+  line, top and toe heights. Bluffs along 14.8 km of shore; rise p10 / p50 / p90 5.9 / 8.4 / 14.4 m. +0.31 MB in
+  terrain.bin (delta-coded like the heights; float16 would have been 0.45 MB).
+- **Runtime** (`coastHeight` in `terrainSampler.ts`, mirrored in the terrain vertex shader on the same half floats):
+  within 45 m of the waterline the ground follows a 1:16 beach, so the waterline is smooth; at a bluff the plateau
+  holds its height to the edge, a face 1.4 × its height wide (~35° on average) drops to the toe, and the beach in front
+  is cut to the toe height. Roads, buildings and the camera stand on it like on the rest of the terrain. The fragment
+  shader takes the slope from the model (central differences), so the faces shade at full sharpness at any mesh LOD;
+  steep faces get the rock texture and a weathered laterite tint. The CPU keeps only the texels where the model acts
+  (20% of them, ~2 MB per sampler rather than 5).
+- **Checks:** heights picked from the rendered depth against the CPU sampler: median 3–150 mm with the model on (metres
+  when it is switched off on the GPU only), so both run the same function. Two million random points: the CPU's sparse
+  grid, the full field and both shader paths give identical heights. Korle Lagoon and the other inland water are
+  untouched. Cost: +22 ms of decoding in the world worker before buildings start, +8 ms on the main thread, +5 MB GPU
+  memory; no measurable frame cost.
+
+Before and after at six views: [M3-coast-sheet.jpg](screens/M3-coast-sheet.jpg) (in "before" the model is switched off
+in the shader only, so buildings stand where it puts them); single shots in [M3-coast](screens/M3-coast/); every
+bookmark again in [M3c](screens/M3c/).
+
+**Frame time.** Profiling at the three fixed poses, uncapped: the terrain costs ~1–1.2 ms a frame on High and all of it
+is fragment work (drawn with a depth-only shader, it costs nothing measurable). Switching off its parts one at a time
+(street light, class border noise, the class merge loops, the ring textures inside the city, the coast) saved under
+0.2 ms together; the rest is texture sampling and three's standard PBR lighting, which M2 replaces. One real saving:
+the ground and road texture arrays used the GPU's maximum anisotropic filtering (16×). At street level, 1080p, 4× takes
+the frame from 3.6 to 2.8 ms with no visible difference (the detail fades with distance anyway; crops compared at 16×,
+8× and 4×). `texAniso` is now 4 on Low–High and 8 on Ultra (`?qset=texAniso:0` for the maximum).
+
+The benchmark flight cannot see it: it is mostly aerial, and the same build with 16× and 4× gives 254 and 249 fps on
+High, 593 and 592 on Low. Its numbers did rise since the M3 close-out (High 193 → 249 fps, p99 9.9 → 6.4 ms; Low 371 →
+592), but the M5 session's flag-off run this morning already measured 247 fps on High with M3's code, so that is run
+conditions and M5's working tree rather than this pass. JSON: `docs/perf/2026-10-08-M3c-*.json`.
+
 ### Acceptance checks
 
 | Check | Result |
@@ -193,6 +250,7 @@ Plan usage when this was written: 45% of the current 5-hour window and **94% of 
 | No building or tree bumps | None seen in 21 street/drone/horizon views and 28 bookmark shots |
 | Lagoons and the runway flat | Picked points on Weija reservoir: 13.73–13.74 m everywhere; runway profile fitted, ±0.9 m RMS from the DEM |
 | M4 vs M3 side by side | [M3-contact-sheet.jpg](screens/M3-contact-sheet.jpg), street sets in [M3-street](screens/M3-street/) vs [M4-street](screens/M4-street/) |
+| Coastal bluffs at Jamestown and Osu (reference pass) | Added in the completion pass: banks of 6–15 m with a beach below from Korle Gonno to La, [M3-coast-sheet.jpg](screens/M3-coast-sheet.jpg) |
 
 ### Performance (uncapped, M3 Pro, same flight as M0 and M4)
 
@@ -259,6 +317,10 @@ Street level, drone and horizon views at the same poses as M4: [M3-street](scree
 - Relief exaggeration is debug-only and moves the terrain alone: buildings, roads and the camera keep true heights.
 - The Odaw and other narrow rivers are 10 m pixels wide in the classes, so they read as thin dark lines from the air.
 - Roads at 1–2.4 km are lifted up to 1 m above the terrain so coarser terrain LODs never cover them (under a pixel).
+- Bluffs are one smooth face each (a few metres of irregularity along the line); no gullies, boulders or rock
+  platforms at the toe yet. The 7.8 m terrain mesh cannot follow the crest exactly: between vertices it can sit up to
+  ~1–2 m below the true surface there (roads follow the mesh; buildings sink 0.6 m, which hides most of it).
+- Buildings whose footprint straddles a bluff stand on foundations down to its toe.
 
 ## M4 Roads (7 Oct 2026) — reviewed (8 Oct: on to M3, then M5)
 

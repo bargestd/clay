@@ -27,6 +27,9 @@ export interface Quality {
   splatFar: number;
   /** splatting (M3 A/B): 'blend' = four 10 m cells height-blended, 'nearest' = the dominant class only */
   splat: string;
+  /** anisotropic filtering of the ground and road texture arrays (0 = the GPU's maximum). M3 A/B at street level,
+   *  1080p: 16x to 4x took the frame from 3.6 to 2.8 ms, no visible difference (the detail fades with distance) */
+  texAniso: number;
   /** GPU upload budget per frame */
   uploadMB: number;
   maxNewMeshesPerFrame: number;
@@ -43,25 +46,25 @@ export interface Quality {
 const PRESETS: Record<PresetName, Quality> = {
   low: {
     preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536,
-    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend',
+    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s',
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
-    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend',
+    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s',
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
-    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend',
+    terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s',
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
-    terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend',
+    terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc',
   },

@@ -4,7 +4,7 @@ import { fetchContainer } from '../data/container';
 import type { GridInfo } from '../data/manifest';
 import type { Bounds } from '../geo/frame';
 import { paintNight } from '../gen/nightPainter';
-import { decodeDeltaPlanes, nodeBounds, slopeMips } from '../gen/terrainMaps';
+import { decodeCoast, decodeDeltaPlanes, nodeBounds, slopeMips } from '../gen/terrainMaps';
 import type { HeightGrid, TerrainData } from '../gen/terrainSampler';
 import type { WorkerScope, WorldInit, WorldRequest, WorldResponse } from './protocol';
 
@@ -27,6 +27,11 @@ async function start(m: WorldInit): Promise<void> {
     detail: grid('h_detail', 'hd'), ring: grid('h_ring', 'hr'),
     hOffset: terr.meta.hOffset as number, hStep: terr.meta.hStep as number,
   };
+  const co = grids.coast as (GridInfo & { unit: number[] }) | undefined;
+  if (co && terr.has('co_dw_lo')) {
+    const planes = ['dw', 's', 'top', 'toe'].map((k) => [terr.u8(`co_${k}_lo`), terr.u8(`co_${k}_hi`)] as [Uint8Array, Uint8Array]);
+    data.coast = decodeCoast(planes, co.unit, co.shape[1], co.shape[0], co.bounds, co.res);
+  }
   // the heightmaps first: they unblock building generation
   scope.postMessage({ type: 'terrain', data, ms: performance.now() - t0, bytes: tBytes } satisfies WorldResponse);
 

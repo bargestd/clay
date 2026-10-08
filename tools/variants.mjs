@@ -3,6 +3,7 @@
 // changes between frames.
 //   node tools/variants.mjs '{"off":{"carpet":0},"on":{"carpet":4.5}}' --poses=ring-west,bm:weija:overview
 //   node tools/variants.mjs '{"a":{"sat":1.2},"b":{"sat":1.4}}' --poses=cbd,median --q=low --url=http://localhost:5175/
+//   node tools/variants.mjs --poses=median --qset=texAniso:4 --tag=-a4      (quality overrides for the whole run)
 // Poses: names below, or bm:<bookmark>:<overview|low>. Output: test-results/variants/<pose>-<variant>.jpg (git-ignored);
 // lay them out side by side with tools/sheet.py.
 import { mkdir } from 'node:fs/promises';
@@ -25,6 +26,20 @@ export const POSES = {
   coast: { x: 3000, y: -9000, heading: 80, agl: 40, pitch: -6 },
   'ring-west': { x: -17500, y: -6500, heading: 270, agl: 400, pitch: -12 },
   'ring-east': { x: 10500, y: -3000, heading: 80, agl: 400, pitch: -10 },
+  // the plan's terrain reference views: the coastal bluffs from the sea, Legon hill and Achimota from the south
+  'jamestown-bluff': { x: 700, y: -8900, heading: 20, agl: 25, pitch: -2 },
+  'osu-bluff': { x: 3900, y: -7400, heading: 10, agl: 25, pitch: -2 },
+  'legon-hill': { x: 2800, y: 2300, heading: 20, agl: 25, pitch: 1 },
+  achimota: { x: -600, y: 600, heading: 20, agl: 40, pitch: -3 },
+  // the bluffs from ~120 m offshore, ~10 m up, and the coast from Jamestown to Osu from the air
+  'jamestown-fort': { x: 760, y: -8770, heading: 15, agl: 12, pitch: 0 },
+  'osu-castle': { x: 3990, y: -7210, heading: 15, agl: 12, pitch: 0 },
+  'blackstar-bluff': { x: 2950, y: -7410, heading: 10, agl: 12, pitch: 0 },
+  'la-bluff': { x: 6950, y: -6090, heading: 15, agl: 10, pitch: 0 },
+  'coast-air': { x: 1200, y: -8500, heading: 60, agl: 120, pitch: -14 },
+  'crest-beach': { x: 3000, y: -7262, heading: 0, agl: 2, pitch: 12 },
+  'crest-top': { x: 4150, y: -6990, heading: 200, agl: 25, pitch: -25 },
+  'jamestown-crest': { x: 860, y: -8600, heading: 330, agl: 30, pitch: -25 },
 };
 
 const args = process.argv.slice(2);
@@ -33,6 +48,8 @@ const opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length 
 const poses = opt('poses', 'cbd').split(',');
 const url = opt('url', 'http://localhost:5173/');
 const preset = opt('q', 'high');
+const qset = opt('qset', '');
+const tag = opt('tag', '');
 const outDir = join(ROOT, 'test-results/variants');
 await mkdir(outDir, { recursive: true });
 
@@ -41,7 +58,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => console.log('  page error:', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('  console error:', m.text().slice(0, 300)); });
-  await page.goto(`${url}?harness=1&q=${preset}`);
+  await page.goto(`${url}?harness=1&q=${preset}${qset ? `&qset=${qset}` : ''}`);
   await waitForApp(page);
   for (const id of poses) {
     if (id.startsWith('bm:')) {
@@ -60,7 +77,7 @@ try {
         window.__accra.setTerrain(t);
       }, v);
       await page.waitForTimeout(400);
-      const file = join(outDir, `${id.replaceAll(':', '_')}-${name}.jpg`);
+      const file = join(outDir, `${id.replaceAll(':', '_')}-${name}${tag}.jpg`);
       await page.screenshot({ path: file, type: 'jpeg', quality: 85 });
       console.log(file.replace(ROOT, ''));
     }

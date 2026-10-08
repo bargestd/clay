@@ -53,7 +53,9 @@ interface AccraApi {
     /** profiling: show or hide scene objects by name prefix (chunk_, roads_, decals_, detail_, props, ...) */
     layers?: Record<string, boolean>; water?: [number, number, number, number];
     /** built-up carpet height at full coverage (m; 0 = off) */
-    carpet?: number }): void;
+    carpet?: number;
+    /** the coast model (smooth waterline, bluffs) on the GPU; the CPU samplers keep it (debug A/B only) */
+    coast?: boolean }): void;
 }
 declare global { interface Window { __accra: AccraApi } }
 
@@ -289,7 +291,7 @@ async function main(): Promise<void> {
     if (q.roadTex === 'none') return (roadTexInfo = 'off');
     const t0 = performance.now();
     try {
-      const r = await loadRoadTextures(renderer, roadUniforms, q.roadTex === 'uastc' ? 'uastc' : 'etc1s');
+      const r = await loadRoadTextures(renderer, roadUniforms, q.roadTex === 'uastc' ? 'uastc' : 'etc1s', q.texAniso);
       memory.add('roadTextures', r.gpuBytes);
       timings.roadTextures = Math.round(performance.now() - t0);
       return (roadTexInfo = `${q.roadTex} ${(r.bytes / 1048576).toFixed(1)} MB, gpu ${(r.gpuBytes / 1048576).toFixed(1)} MB, format ${r.format}`);
@@ -311,7 +313,7 @@ async function main(): Promise<void> {
     });
     const base = `${import.meta.env.BASE_URL}textures/`;
     const tex = loadKtx2(renderer, ['ground_albedo.ktx2', 'ground_normal.ktx2', 'ground_orm.ktx2'].map((f) => base + f),
-      { repeat: true, color: [true, false, false] }).then((r) => {
+      { repeat: true, color: [true, false, false], aniso: q.texAniso }).then((r) => {
       memory.add('groundTextures', r.gpuBytes);
       laterBytes += r.bytes;
       terrainR?.setGroundTextures(r.textures[0], r.textures[1], r.textures[2]);
@@ -412,6 +414,7 @@ async function main(): Promise<void> {
       if (o.splatFar !== undefined) terrainR.u.uSplatFar.value = o.splatFar;
       if (o.water) terrainR.u.uWater.value.set(...o.water);
       if (o.carpet !== undefined) terrainR.u.uCarpetH.value = o.carpet;
+      if (o.coast !== undefined) terrainR.u.uCoastR.value.w = o.coast && terrainR.u.uCoastR.value.z > 0 ? 1 : 0;
       if (o.layers) {
         const L = o.layers;
         scene.traverse((ob) => { for (const k in L) if (ob.name.startsWith(k)) ob.visible = L[k]; });

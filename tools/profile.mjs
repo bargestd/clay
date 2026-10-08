@@ -4,8 +4,9 @@
 // the sky drawn), so it is printed only for reference.
 //   node tools/profile.mjs '{"on":{"terrainVisible":true},"off":{"terrainVisible":false}}'
 //   node tools/profile.mjs '{"cdlod":{"mode":"cdlod"},"clipmap":{"mode":"clipmap"}}' --q=low --poses=bench,air
-// Toggles: terrainVisible, seaVisible, gtex, cls, splatNear, splatFar, mode, carpet, layers ({"chunk_": false} hides
-// buildings; roads_, decals_, detail_, props, cables_ the rest).
+//   node tools/profile.mjs --qset=texAniso:4        (quality overrides apply to the whole run)
+// Toggles: terrainVisible, seaVisible, gtex, cls, splatNear, splatFar, mode, carpet, coast, layers ({"chunk_": false}
+// hides buildings; roads_, decals_, detail_, props, cables_ the rest).
 import { launchGpuBrowser, waitForApp } from './lib.mjs';
 
 const POSES = {
@@ -17,6 +18,7 @@ const args = process.argv.slice(2);
 const variants = JSON.parse(args.find((a) => !a.startsWith('--')) ?? '{"base":{}}');
 const opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const preset = opt('q', 'high');
+const qset = opt('qset', '');
 const url = opt('url', 'http://localhost:5173/');
 const poses = opt('poses', Object.keys(POSES).join(',')).split(',');
 
@@ -26,7 +28,7 @@ try {
     ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
     : { viewport: { width: 1920, height: 1080 } });
   page.on('pageerror', (e) => console.log('  page error:', e.message));
-  await page.goto(`${url}?harness=1&q=${preset}`);
+  await page.goto(`${url}?harness=1&q=${preset}${qset ? `&qset=${qset}` : ''}`);
   await waitForApp(page);
   for (const pid of poses) {
     const p = POSES[pid];

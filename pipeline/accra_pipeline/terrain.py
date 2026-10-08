@@ -13,6 +13,11 @@ Hydro flattening: the sea below 0 m with a shelving bottom; land never below 0.4
   flat at their shoreline level (kept in `water` for M7); rivers descend monotonically along their course.
 Runway flattening: every runway, taxiway and apron on a fitted plane or profile, blended into the surroundings.
 Land cover: WorldCover classes at 20 m (detail) and 62.5 m (ring); building coverage at 20 m (detail) and 62.5 m (ring).
+Coast field (15.625 m, `coast_field`): a 31.25 m grid can neither hold a smooth waterline (the land / sea cells make a
+  staircase) nor the short bluffs at Jamestown, Osu and La (the DEM spreads a 10-15 m bank over 100 m). Four channels
+  the runtime reshapes the ground near the sea with (src/gen/terrainSampler.ts coastHeight, mirrored in the shader):
+  signed distance to a smooth waterline (the 10 m WorldCover sea, as the ground classes and Sentinel colour see it),
+  signed distance to the bluff's mid-height line, and the bluff's top and toe heights (top = toe where there is none).
 """
 from __future__ import annotations
 
@@ -221,6 +226,177 @@ def flatten_airfield(z: np.ndarray, bounds, res: float, lines: list, aprons: lis
 
 
 # ------------------------------------------------------------------------------------------- ring built-up coverage
+# ------------------------------------------------------------------------------------------- coast
+COAST_RES = DETAIL_RES / 2          # output grid
+COAST_AN = DETAIL_RES / 8           # analysis grid
+COAST_EDGE = 300.0                  # the runtime fades the coast model out over this much at the field's edges
+# beach profile: keep in step with src/gen/terrainSampler.ts (COAST), which also shapes the bluffs
+BEACH_UP, BEACH_DOWN, BEACH_IN, BEACH_OUT = 0.06, 0.035, 20.0, 45.0
+
+
+def _cr(t):
+    t2 = t * t
+    t3 = t2 * t
+    return [0.5 * (-t3 + 2 * t2 - t), 0.5 * (3 * t3 - 5 * t2 + 2), 0.5 * (-3 * t3 + 4 * t2 + t), 0.5 * (t3 - t2)]
+
+
+def bicubic_grid(z: np.ndarray, bounds, res: float, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """The runtime's Catmull-Rom surface (TerrainSampler.heightAt) on a grid of x columns and y rows."""
+    H, W = z.shape
+    fx = (xs - bounds[0]) / res - 0.5
+    ix = np.floor(fx).astype(int)
+    wx = _cr(fx - ix)
+    tmp = sum(z[:, np.clip(ix - 1 + a, 0, W - 1)] * wx[a][None, :] for a in range(4))
+    fy = (bounds[3] - ys) / res - 0.5
+    iy = np.floor(fy).astype(int)
+    wy = _cr(fy - iy)
+    return sum(tmp[np.clip(iy - 1 + b, 0, H - 1), :] * wy[b][:, None] for b in range(4)).astype(np.float32)
+
+
+def _smoothstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def _signed_dist(inside: np.ndarray, res: float, phi: np.ndarray | None = None) -> np.ndarray:
+    """metres, positive inside; within ~15 m of the contour phi / |grad phi| (sub-cell, no staircase)"""
+    di = ndimage.distance_transform_edt(inside) * res
+    do = ndimage.distance_transform_edt(~inside) * res
+    s = np.where(inside, di - 0.5 * res, -(do - 0.5 * res))
+    if phi is not None:
+        gy, gx = np.gradient(phi, res)
+        g = np.hypot(gx, gy)
+        near = np.clip(phi / np.maximum(g, 0.02), -40, 40)
+        k = (1 - _smoothstep(8, 20, np.abs(s))) * (g > 0.02)
+        s = s * (1 - k) + near * k
+    return s.astype(np.float32)
+
+
+def _value_noise(x: np.ndarray, y: np.ndarray, wavelength: float, seed: int) -> np.ndarray:
+    """smooth noise in -1..1 on a lattice of `wavelength` metres"""
+    rng = np.random.default_rng(seed)
+    lat = rng.uniform(-1, 1, (256, 256))
+    fx, fy = x / wavelength, y / wavelength
+    ix, iy = np.floor(fx).astype(int), np.floor(fy).astype(int)
+    tx, ty = fx - ix, fy - iy
+    tx, ty = tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)
+    v = lambda i, j: lat[j % 256, i % 256]
+    return (v(ix, iy) * (1 - tx) + v(ix + 1, iy) * tx) * (1 - ty) + (v(ix, iy + 1) * (1 - tx) + v(ix + 1, iy + 1) * tx) * ty
+
+
+def coast_field(dtm: np.ndarray) -> dict:
+    """The coast field (see the module notes). Returns arrays for terrain.npz: coast (4, h, w) float32 as dw, s, top,
+    toe; coast_bounds; and a summary."""
+    t0 = time.time()
+    # the sea at 31.25 m (as hydro left it) bounds the work and keeps lagoons out of the 10 m sea
+    sea_c = dtm < 0
+    lab, _ = ndimage.label(sea_c)
+    sea_c = np.isin(lab, np.unique(lab[-1, :])[1:])
+    near = ndimage.distance_transform_edt(~sea_c) * DETAIL_RES
+    js, is_ = np.nonzero((near > 0) & (near < 400))
+    inset = 0.0                      # the runtime fades the model out over COAST_EDGE at the field's edges
+    x0 = max(DETAIL[0] + inset, DETAIL[0] + is_.min() * DETAIL_RES - 300)
+    x1 = min(DETAIL[2] - inset, DETAIL[0] + (is_.max() + 1) * DETAIL_RES + 300)
+    y1 = min(DETAIL[3] - inset, DETAIL[3] - js.min() * DETAIL_RES + 300)
+    y0 = max(DETAIL[1] + inset, DETAIL[3] - (js.max() + 1) * DETAIL_RES - 300)
+    x0 = DETAIL[0] + math.floor((x0 - DETAIL[0]) / COAST_RES) * COAST_RES
+    y1 = DETAIL[3] - math.floor((DETAIL[3] - y1) / COAST_RES) * COAST_RES
+    nxo, nyo = int((x1 - x0) // COAST_RES), int((y1 - y0) // COAST_RES)
+    bounds = (x0, y1 - nyo * COAST_RES, x0 + nxo * COAST_RES, y1)
+    k = int(round(COAST_RES / COAST_AN))
+    xs = x0 + (np.arange(nxo * k) + 0.5) * COAST_AN
+    ys = y1 - (np.arange(nyo * k) + 0.5) * COAST_AN
+    XX, YY = np.meshgrid(xs, ys)
+
+    # ---- waterline: the 10 m WorldCover sea (as the ground classes see it) next to the 31.25 m sea, smoothed
+    wcs = [CACHE / "worldcover" / f"ESA_WorldCover_10m_2021_v200_{t}_Map.tif" for t in WC_TILES]
+    wc = warp(wcs, STAGE / "rasters" / "lc_detail10.tif", DETAIL, 10.0, "near", "Byte")
+    sea10 = (wc == 80) | (wc == 0)
+    near10 = ndimage.zoom(near, DETAIL_RES / 10.0, order=0)[: wc.shape[0], : wc.shape[1]]
+    sea10 &= near10 < 100
+    lab, _ = ndimage.label(sea10)
+    sea10 = np.isin(lab, np.unique(lab[-1, :])[1:])
+    sd10 = ndimage.gaussian_filter(_signed_dist(~sea10, 10.0), 1.0)          # positive on land
+    ci = (XX - DETAIL[0]) / 10.0 - 0.5
+    cj = (DETAIL[3] - YY) / 10.0 - 0.5
+    dw = ndimage.map_coordinates(sd10, [cj, ci], order=1, mode="nearest").astype(np.float32)
+    sea = dw < 0
+
+    # ---- the ground as the runtime will have it before the bluff step: the bicubic, then the beach profile
+    Z = bicubic_grid(dtm, DETAIL, DETAIL_RES, xs, ys)
+    beach = np.where(dw > 0, dw * BEACH_UP, dw * BEACH_DOWN)
+    Z = Z + (beach - Z) * (1 - _smoothstep(BEACH_IN, BEACH_OUT, np.abs(dw)))
+
+    # ---- bluffs: the mid-height line between toe and top, where the ground rises 4 m or more within ~200 m of the sea
+    def midline(level: np.ndarray, reach: float) -> np.ndarray:
+        phi = Z - level
+        inside = ((phi >= 0) | (dw >= reach)) & ~sea
+        lab, _ = ndimage.label(inside)
+        keep = np.unique(lab[dw >= reach])
+        inside = np.isin(lab, keep[keep > 0])
+        lab, _ = ndimage.label(~inside)                 # no pockets of "outside" inland
+        keep = np.unique(lab[sea])
+        return _signed_dist(~np.isin(lab, keep[keep > 0]), COAST_AN, phi)
+
+    def carry(band: np.ndarray, default: float) -> np.ndarray:
+        """mean of Z over the band, smoothed along the coast, carried to every cell from its nearest band cell"""
+        sig = 60 / COAST_AN
+        num = ndimage.gaussian_filter(np.where(band, Z, 0), sig)
+        den = ndimage.gaussian_filter(band.astype(np.float32), sig)
+        v = np.where(den > 1e-3, num / np.maximum(den, 1e-3), default)
+        if not band.any():
+            return np.full(Z.shape, default, np.float32)
+        idx = ndimage.distance_transform_edt(~band, return_distances=False, return_indices=True)
+        return v[tuple(idx)].astype(np.float32)
+
+    zb = np.where((dw > 40) & (dw < 200), Z, -1e9)
+    hmax = ndimage.maximum_filter(zb, size=int(300 / COAST_AN) | 1)
+    hmax = np.where(hmax < -1e8, 2.0, hmax)
+    s0 = midline(2.0 + 0.5 * np.maximum(hmax - 2.0, 0), 220)
+    top = np.maximum(carry((s0 >= 50) & (s0 <= 80) & (dw < 400), 2.0), 0.5)
+    toe = np.clip(carry((s0 <= -50) & (s0 >= -80) & ~sea, 1.0), 0.8, None)
+    toe = np.minimum(toe, top - 1.0)
+    rise = top - toe
+    s = midline(toe + 0.5 * rise, 220)
+    # a bluff faces the sea: where the line turns inland (up a valley side) it fades out
+    gsy, gsx = np.gradient(s, COAST_AN)
+    gwy, gwx = np.gradient(dw, COAST_AN)
+    align = (gsx * gwx + gsy * gwy) / (np.hypot(gsx, gsy) * np.hypot(gwx, gwy) + 1e-6)
+    del gsx, gsy, gwx, gwy
+    mid = np.abs(s) < COAST_AN
+    if mid.any():
+        idx = ndimage.distance_transform_edt(~mid, return_distances=False, return_indices=True)
+        dw_mid = np.where(mid, dw, 0)[tuple(idx)]
+        align_mid = np.where(mid, align, 0)[tuple(idx)]
+    else:
+        dw_mid = np.full(Z.shape, 1e9, np.float32)
+        align_mid = np.zeros(Z.shape, np.float32)
+    B = _smoothstep(3.5, 6.0, rise) * (1 - _smoothstep(140, 200, dw_mid)) * _smoothstep(0.45, 0.8, align_mid)
+    # irregular line: a few metres in and out over 60-150 m
+    s = s + 3.0 * _value_noise(XX, YY, 140.0, 7) + 1.5 * _value_noise(XX, YY, 55.0, 11)
+    B = ndimage.gaussian_filter(B.astype(np.float32), 40 / COAST_AN)
+    edge = np.minimum.reduce([XX - bounds[0], bounds[2] - XX, YY - bounds[1], bounds[3] - YY])
+    B *= _smoothstep(COAST_EDGE, COAST_EDGE + 200, edge)
+    top_eff = toe + B * rise
+
+    o = k // 2
+    sub = lambda a: a[o::k, o::k]
+    coast = np.stack([np.clip(sub(dw), -150, 150), np.clip(sub(s), -150, 150), sub(top_eff), sub(toe)]).astype(np.float32)
+    bl = sub(B) > 0.5
+    info = {"res": COAST_RES, "shape": list(coast.shape[1:]), "bluff_km": round(float(bl.any(axis=0).sum()) * COAST_RES / 1000, 1),
+            "bluff_rise_m": [round(float(np.percentile(sub(rise)[bl], p)), 1) for p in (10, 50, 90)] if bl.any() else []}
+    print(f"  coast field {coast.shape[1:]} at {COAST_RES} m over {bounds}: bluffs along ~{info['bluff_km']} km, "
+          f"rise p10/50/90 {info['bluff_rise_m']} m, in {time.time() - t0:.0f} s", file=sys.stderr)
+    return {"coast": coast, "coast_bounds": np.array(bounds), "coast_info": json.dumps(info)}
+
+
+def add_coast() -> None:
+    """Recompute only the coast field on the terrain already in terrain.npz (python -m accra_pipeline.terrain coast)."""
+    terr = dict(np.load(STAGE / "terrain.npz"))
+    terr.update(coast_field(terr["dtm"]))
+    np.savez_compressed(STAGE / "terrain.npz", **terr)
+
+
 def ring_coverage() -> np.ndarray:
     """Open Buildings v3 footprint area per 62.5 m ring cell (from centroids + areas, no polygon parsing)."""
     import duckdb
@@ -346,11 +522,11 @@ def run() -> None:
     np.savez_compressed(STAGE / "terrain.npz", dsm=dsm.astype(np.float32), dtm=dtm.astype(np.float32),
                         ring=ring.astype(np.float32), lc_detail=lc_d, lc_ring=lc_r, cover20=cover20, vol_dem=vol_dem,
                         cover_ring=cover_r, water=json.dumps(bodies), airfield=json.dumps(air),
-                        ring_res=RING_RES, detail_res=DETAIL_RES)
+                        ring_res=RING_RES, detail_res=DETAIL_RES, **coast_field(dtm))
     print(f"terrain: detail {dtm.shape} ({dtm.min():.1f}..{dtm.max():.1f} m), ring {ring.shape} at {RING_RES} m "
           f"({ring.min():.1f}..{ring.max():.1f} m), {len(bodies)} inland water bodies, airfield {air}, "
           f"in {time.time() - t0:.0f} s", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    run()
+    add_coast() if sys.argv[1:] == ["coast"] else run()

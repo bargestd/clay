@@ -1,6 +1,7 @@
-// Terrain data for the GPU (world worker): decoding the packed heightmaps, slope maps for per-pixel normals, and the
-// height bounds of every terrain LOD node for culling (src/render/terrain.ts).
-import type { HeightGrid, TerrainData } from './terrainSampler';
+// Terrain data for the GPU (world worker): decoding the packed heightmaps and the coast field, slope maps for
+// per-pixel normals, and the height bounds of every terrain LOD node for culling (src/render/terrain.ts).
+import type { Bounds } from '../geo/frame';
+import { COAST, COAST_ACTIVE, type CoastGrid, type HeightGrid, type TerrainData } from './terrainSampler';
 
 /** quadtree of terrain nodes over the ring domain: LOD0 nodes are 156.25 m (20 quads of 7.8125 m), the root is 80 km */
 export const NODE = { x0: -40000, y1: 40000, size0: 156.25, n0: 512, levels: 10 } as const;
@@ -37,6 +38,79 @@ export function toHalf(v: number): number {
   }
   if (e >= 31) return sign | 0x7c00;
   return sign | (e << 10) | ((m + 0x1000) >>> 13);     // a carry out of the mantissa rounds up the exponent
+}
+
+/** IEEE half float bits to a number */
+export function fromHalf(h: number): number {
+  const e = (h >> 10) & 0x1f, m = h & 0x3ff, s = h & 0x8000 ? -1 : 1;
+  if (e === 0) return s * m * 2 ** -24;
+  if (e === 31) return m ? NaN : s * Infinity;
+  return s * (1 + m / 1024) * 2 ** (e - 15);
+}
+
+/**
+ * The coast field from its four delta-coded channels (pack.py write_terrain), rounded to the half floats the GPU texture
+ * will hold (coastTexture), keeping per row only the span of texels where the model can act, plus one texel.
+ */
+export function decodeCoast(planes: [Uint8Array, Uint8Array][], unit: number[], w: number, h: number, bounds: Bounds,
+  res: number): CoastGrid {
+  const ch = planes.map(([lo, hi], k) => {
+    const q = decodeDeltaPlanes(lo, hi, w, h), v = new Float32Array(w * h);
+    for (let o = 0; o < w * h; o++) v[o] = (q[o] - 32768) * unit[k];
+    return v;
+  });
+  const [dw, s] = ch;
+  const active = new Uint8Array(w * h);
+  for (let o = 0; o < w * h; o++) if (Math.abs(dw[o]) < COAST_ACTIVE.dw || Math.abs(s[o]) < COAST_ACTIVE.s) active[o] = 1;
+  // a stored texel is active or next to one, so a bilinear sample that touches an unstored texel touches no active one.
+  // Outside a row's span dw and s keep the sign of the span's end texels (a sign change is an active texel), recorded
+  // for the GPU texture (coastTexels)
+  const rows = new Int32Array(h * 4);
+  let n = 0;
+  for (let j = 0; j < h; j++) {
+    let i0 = w, i1 = 0;
+    for (let jj = Math.max(0, j - 1); jj <= Math.min(h - 1, j + 1); jj++) {
+      const r = jj * w;
+      for (let i = 0; i < w; i++) if (active[r + i]) { if (i - 1 < i0) i0 = i - 1; if (i + 2 > i1) i1 = i + 2; }
+    }
+    i0 = Math.max(0, i0); i1 = Math.min(w, i1);
+    if (i1 <= i0) { i0 = i1 = 0; }
+    const l = j * w + (i1 > i0 ? i0 : 0), r = j * w + (i1 > i0 ? i1 - 1 : 0);
+    rows[j * 4] = i0; rows[j * 4 + 1] = i1; rows[j * 4 + 2] = n * 4;
+    rows[j * 4 + 3] = (dw[l] < 0 ? 1 : 0) | (dw[r] < 0 ? 2 : 0) | (s[l] < 0 ? 4 : 0) | (s[r] < 0 ? 8 : 0);
+    n += i1 - i0;
+  }
+  // the stored values as the GPU's half floats will hold them
+  const data = new Float32Array(n * 4);
+  for (let j = 0; j < h; j++) {
+    const i0 = rows[j * 4], i1 = rows[j * 4 + 1], o = rows[j * 4 + 2];
+    for (let i = i0; i < i1; i++) for (let k = 0; k < 4; k++) data[o + (i - i0) * 4 + k] = fromHalf(toHalf(ch[k][j * w + i]));
+  }
+  return { bounds, res, w, h, rows, data };
+}
+
+/** |dw| and |s| of a texel the CPU grid does not store: any bilinear sample touching one leaves the ground alone */
+export const COAST_NONE = 4096;
+
+/**
+ * RGBA half floats for the GPU: the stored texels as the CPU sees them; elsewhere +-COAST_NONE with the sign of the
+ * row's nearest stored texel, so interpolating towards them never crosses zero and never switches the model on
+ */
+export function coastTexels(c: CoastGrid): Uint16Array {
+  const out = new Uint16Array(c.w * c.h * 4);
+  const pos = toHalf(COAST_NONE), neg = toHalf(-COAST_NONE);       // top and toe stay 0
+  for (let j = 0; j < c.h; j++) {
+    const i0 = c.rows[j * 4], i1 = c.rows[j * 4 + 1], o = c.rows[j * 4 + 2], sg = c.rows[j * 4 + 3];
+    const row = j * c.w * 4;
+    const lw = sg & 1 ? neg : pos, ls = sg & 4 ? neg : pos, rw = sg & 2 ? neg : pos, rs = sg & 8 ? neg : pos;
+    // an empty row is all on one side (its "left" signs)
+    const left = i1 > i0 ? i0 : c.w;
+    for (let i = 0; i < left; i++) { out[row + i * 4] = lw; out[row + i * 4 + 1] = ls; }
+    if (i1 <= i0) continue;
+    for (let k = 0; k < (i1 - i0) * 4; k++) out[row + i0 * 4 + k] = toHalf(c.data[o + k]);
+    for (let i = i1; i < c.w; i++) { out[row + i * 4] = rw; out[row + i * 4 + 1] = rs; }
+  }
+  return out;
 }
 
 /**
@@ -119,6 +193,28 @@ export function nodeBounds(t: TerrainData): Float32Array {
   };
   grid(t.ring);
   grid(t.detail);
+  // the coast model puts the ground between the heightmap and its beach (-1.6..2.7 m) or bluff (toe..top) heights
+  const c = t.coast;
+  if (c) {
+    for (let j = 0; j < c.h; j++) {
+      const i0 = c.rows[j * 4], i1 = c.rows[j * 4 + 1], o = c.rows[j * 4 + 2];
+      const cy = c.bounds[3] - (j + 0.5) * c.res;
+      const nj0 = Math.max(0, Math.floor((NODE.y1 - cy - c.res) / s0)), nj1 = Math.min(n0 - 1, Math.floor((NODE.y1 - cy + c.res) / s0));
+      for (let i = i0; i < i1; i++) {
+        const top = c.data[o + (i - i0) * 4 + 2], toe = c.data[o + (i - i0) * 4 + 3];
+        const lo = Math.min(-COAST.down * COAST.beachOut, toe), hi = Math.max(COAST.up * COAST.beachOut, top);
+        const cx = c.bounds[0] + (i + 0.5) * c.res;
+        const ni0 = Math.max(0, Math.floor((cx - c.res - NODE.x0) / s0)), ni1 = Math.min(n0 - 1, Math.floor((cx + c.res - NODE.x0) / s0));
+        for (let nj = nj0; nj <= nj1; nj++) {
+          for (let ni = ni0; ni <= ni1; ni++) {
+            const q = (nj * n0 + ni) * 2;
+            if (lo < mn[q]) mn[q] = lo;
+            if (hi > mn[q + 1]) mn[q + 1] = hi;
+          }
+        }
+      }
+    }
+  }
   for (let k = 0; k < n0 * n0; k++) { mn[2 * k] -= 1; mn[2 * k + 1] += 1; }
   for (let l = 1; l < NODE.levels; l++) {
     const n = n0 >> l, src = nodeLevelOffset(l - 1), dst = nodeLevelOffset(l);

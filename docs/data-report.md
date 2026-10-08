@@ -45,6 +45,8 @@ Bare-earth heights (Copernicus DEM GLO-30, buildings and trees removed): detail 
 
 Water flattened: 259 bodies (213 pond, 31 water, 11 river, 2 lake, 1 reservoir, 1 salt_pond); named levels: Densu River 2.69 m, Weija Reservoir 14.04 m, Pambros Salt Ponds 1.00 m, Korle Lagoon 1.59 m.
 
+Coast field at 15.625 m: a smooth waterline from the 10 m WorldCover sea, and coastal bluffs along 14.8 km of shore (rise p10 / p50 / p90 5.9 / 8.4 / 14.4 m).
+
 Airfield: 3 runways, 12 taxiways and 6 aprons flattened by fitted profiles; the main runway 2,989 m from 56.3 m at +0.21% (fit RMS 0.92 m).
 
 Ground classes at 10 m (WorldCover, OSM areas and waterways, Sentinel-2 refinement):

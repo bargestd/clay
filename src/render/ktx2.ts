@@ -5,8 +5,9 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
 export interface Ktx2Result { textures: THREE.CompressedTexture[]; bytes: number; gpuBytes: number; format: string }
 
-/** Load a batch of KTX2 files (one transcoder pool for the batch). `color[i]` marks albedo-like textures (sRGB). */
-export async function loadKtx2(renderer: THREE.WebGLRenderer, urls: string[], o: { repeat?: boolean; color?: boolean[] } = {}): Promise<Ktx2Result> {
+/** Load a batch of KTX2 files (one transcoder pool for the batch). `color[i]` marks albedo-like textures (sRGB);
+ *  `aniso` caps anisotropic filtering (0: the GPU's maximum). */
+export async function loadKtx2(renderer: THREE.WebGLRenderer, urls: string[], o: { repeat?: boolean; color?: boolean[]; aniso?: number } = {}): Promise<Ktx2Result> {
   const loader = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(renderer);
   let bytes = 0;
   try {
@@ -17,7 +18,7 @@ export async function loadKtx2(renderer: THREE.WebGLRenderer, urls: string[], o:
       bytes += buf.byteLength;
       return new Promise<THREE.CompressedTexture>((resolve, reject) => loader.parse(buf, resolve as (t: THREE.CompressedTexture) => void, reject));
     }));
-    const aniso = renderer.capabilities.getMaxAnisotropy();
+    const aniso = Math.min(o.aniso || Infinity, renderer.capabilities.getMaxAnisotropy());
     let gpuBytes = 0;
     textures.forEach((t, i) => {
       t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;

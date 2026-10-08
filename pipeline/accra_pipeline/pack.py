@@ -364,35 +364,7 @@ def run() -> None:
                                                      "units": {"rd": 0.1, "ww": 0.1, "rl": 0.1, "ae": 0.1, "br": 0.1,
                                                                "cl": 0.5, "ar": 0.1}}, sec))
 
-    # terrain + land cover
-    def enc_h(a):
-        return np.clip(np.round((a - H_OFFSET) / H_STEP), 0, 65535).astype("<u2")
-    cover = np.clip(np.round(terr["cover20"] * 255), 0, 255).astype(np.uint8)
-    ring_res = float(terr["ring_res"]) if "ring_res" in terr.files else 125.0
-    cover_ring = np.clip(np.round(terr["cover_ring"] * 255), 0, 255).astype(np.uint8) if "cover_ring" in terr.files \
-        else np.zeros(terr["ring"].shape, np.uint8)
-    def delta_planes(u: np.ndarray):
-        """u16 heights -> per-row deltas (first column absolute) as int16 split into byte planes: smooth terrain makes
-        the high plane almost constant, so gzip shrinks it ~3x better than raw u16"""
-        d = u.astype(np.int32).copy()
-        d[:, 1:] = np.diff(u.astype(np.int32), axis=1)
-        assert np.abs(d[:, 1:]).max() < 32768
-        d16 = d.astype(np.int64)
-        d16[:, 1:] &= 0xFFFF
-        lo = (d16 & 0xFF).astype(np.uint8)
-        hi = ((d16 >> 8) & 0xFF).astype(np.uint8)
-        return lo, hi
-    hd_lo, hd_hi = delta_planes(enc_h(terr["dtm"]))
-    hr_lo, hr_hi = delta_planes(enc_h(terr["ring"]))
-    tsec = {"hd_lo": hd_lo, "hd_hi": hd_hi, "hr_lo": hr_lo, "hr_hi": hr_hi, "cover_ring": cover_ring}
-    tmeta = {"kind": "terrain", "version": DATA_VERSION, "hOffset": H_OFFSET, "hStep": H_STEP, "rowOrder": "north-first",
-             "heightEncoding": "u16 in hStep steps from hOffset; per row: first value absolute, then deltas mod 2^16; lo/hi byte planes",
-             "grids": {"h_detail": {"bounds": DETAIL, "shape": list(terr["dtm"].shape), "res": 31.25},
-                       "h_ring": {"bounds": RING, "shape": list(terr["ring"].shape), "res": ring_res},
-                       "cover_ring": {"bounds": RING, "shape": list(cover_ring.shape), "res": ring_res}},
-             "water": json.loads(str(terr["water"])) if "water" in terr.files else [],
-             "airfield": json.loads(str(terr["airfield"])) if "airfield" in terr.files else []}
-    t_bytes = write(OUT / "terrain.bin", container(tmeta, tsec))
+    t_bytes, tmeta = write_terrain(terr)
     # ground classes (10 m) load after the city is flyable, with the ground texture arrays
     g_bytes = 0
     if (STAGE / "ground.npz").exists():
@@ -434,11 +406,65 @@ def run() -> None:
     }
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
     tinfo = {"detail": (float(terr["dtm"].min()), float(terr["dtm"].max())), "ring": (float(terr["ring"].min()), float(terr["ring"].max())),
-             "water": tmeta["water"], "airfield": tmeta["airfield"]}
+             "water": tmeta["water"], "airfield": tmeta["airfield"],
+             "coast": json.loads(str(terr["coast_info"])) if "coast_info" in terr.files else None}
     ginfo = json.loads(str(np.load(STAGE / "ground.npz")["stats"])) if (STAGE / "ground.npz").exists() else {}
     report(manifest, bd["stats"], pstats, ov["stats"], packs, tinfo, ginfo)
     print(f"pack: {len(packs)} packs, overview {ov_bytes / 1e6:.2f} MB, terrain {t_bytes / 1e6:.2f} MB "
           f"in {time.time() - t0:.0f} s -> {OUT}", file=sys.stderr)
+
+
+def write_terrain(terr) -> tuple[int, dict]:
+    """terrain.bin: heightmaps, ring building coverage, the coast field; water bodies and airfield in the meta"""
+    def enc_h(a):
+        return np.clip(np.round((a - H_OFFSET) / H_STEP), 0, 65535).astype("<u2")
+    ring_res = float(terr["ring_res"]) if "ring_res" in terr.files else 125.0
+    cover_ring = np.clip(np.round(terr["cover_ring"] * 255), 0, 255).astype(np.uint8) if "cover_ring" in terr.files \
+        else np.zeros(terr["ring"].shape, np.uint8)
+    def delta_planes(u: np.ndarray):
+        """u16 heights -> per-row deltas (first column absolute) as int16 split into byte planes: smooth terrain makes
+        the high plane almost constant, so gzip shrinks it ~3x better than raw u16"""
+        d = u.astype(np.int32).copy()
+        d[:, 1:] = np.diff(u.astype(np.int32), axis=1)
+        assert np.abs(d[:, 1:]).max() < 32768
+        d16 = d.astype(np.int64)
+        d16[:, 1:] &= 0xFFFF
+        lo = (d16 & 0xFF).astype(np.uint8)
+        hi = ((d16 >> 8) & 0xFF).astype(np.uint8)
+        return lo, hi
+    hd_lo, hd_hi = delta_planes(enc_h(terr["dtm"]))
+    hr_lo, hr_hi = delta_planes(enc_h(terr["ring"]))
+    tsec = {"hd_lo": hd_lo, "hd_hi": hd_hi, "hr_lo": hr_lo, "hr_hi": hr_hi, "cover_ring": cover_ring}
+    grids = {"h_detail": {"bounds": DETAIL, "shape": list(terr["dtm"].shape), "res": 31.25},
+             "h_ring": {"bounds": RING, "shape": list(terr["ring"].shape), "res": ring_res},
+             "cover_ring": {"bounds": RING, "shape": list(cover_ring.shape), "res": ring_res}}
+    if "coast" in terr.files:
+        # four channels (waterline distance, bluff-line distance, bluff top, toe), each quantised to u16 around 32768
+        # and delta-coded like the heights (0.31 MB gzip instead of 0.45 MB as float16)
+        c = terr["coast"]
+        unit = [0.1, 0.1, 0.02, 0.02]
+        for k, name in enumerate(("dw", "s", "top", "toe")):
+            q = (np.clip(np.round(c[k] / unit[k]), -32768, 32767) + 32768).astype("<u2")
+            tsec[f"co_{name}_lo"], tsec[f"co_{name}_hi"] = delta_planes(q)
+        grids["coast"] = {"bounds": [float(v) for v in terr["coast_bounds"]], "shape": list(c.shape[1:]),
+                          "res": json.loads(str(terr["coast_info"]))["res"], "channels": ["dw", "s", "top", "toe"],
+                          "unit": unit, "encoding": "per channel: metres = (u16 - 32768) * unit, delta-coded as the heights"}
+    tmeta = {"kind": "terrain", "version": DATA_VERSION, "hOffset": H_OFFSET, "hStep": H_STEP, "rowOrder": "north-first",
+             "heightEncoding": "u16 in hStep steps from hOffset; per row: first value absolute, then deltas mod 2^16; lo/hi byte planes",
+             "grids": grids,
+             "water": json.loads(str(terr["water"])) if "water" in terr.files else [],
+             "airfield": json.loads(str(terr["airfield"])) if "airfield" in terr.files else []}
+    return write(OUT / "terrain.bin", container(tmeta, tsec)), tmeta
+
+
+def terrain_only() -> None:
+    """Rewrite terrain.bin alone (and its size in the manifest): python -m accra_pipeline.pack terrain"""
+    t_bytes, _ = write_terrain(np.load(STAGE / "terrain.npz"))
+    mf = OUT / "manifest.json"
+    manifest = json.loads(mf.read_text())
+    manifest["bytes"]["terrain"] = t_bytes
+    mf.write_text(json.dumps(manifest, ensure_ascii=False, indent=1))
+    print(f"pack: terrain {t_bytes / 1e6:.2f} MB -> {OUT}", file=sys.stderr)
 
 
 def report(manifest, bstats, pstats, ostats, packs, tinfo=None, ginfo=None) -> None:
@@ -509,6 +535,10 @@ def terrain_lines(tinfo, ginfo) -> list[str]:
            f"{tinfo['detail'][1]:.1f} m at 31.25 m; ring {tinfo['ring'][0]:.1f} to {tinfo['ring'][1]:.1f} m at 62.5 m to 40 km.", "",
            f"Water flattened: {len(tinfo['water'])} bodies ({', '.join(f'{v} {k}' for k, v in sorted(kinds.items(), key=lambda x: -x[1]))}); "
            f"named levels: {', '.join(named)}.", ""]
+    co = tinfo.get("coast")
+    if co:
+        out += [f"Coast field at {co['res']} m: a smooth waterline from the 10 m WorldCover sea, and coastal bluffs along "
+                f"{co['bluff_km']} km of shore (rise p10 / p50 / p90 {' / '.join(f'{v:.1f}' for v in co['bluff_rise_m'])} m).", ""]
     if main:
         out += [f"Airfield: {count('runway')} runways, {count('taxiway')} taxiways and {count('apron')} aprons flattened by fitted "
                 f"profiles; the main runway {main['length_m']:,} m from {main['start_m']:.1f} m at {main['gradient_pct']:+.2f}% "
@@ -524,4 +554,4 @@ def terrain_lines(tinfo, ginfo) -> list[str]:
 
 
 if __name__ == "__main__":
-    run()
+    terrain_only() if sys.argv[1:] == ["terrain"] else run()

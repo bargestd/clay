@@ -3,7 +3,8 @@
 // square rings around the camera (geometry clipmap); ?qset=terrain:clipmap.
 // The vertex shader fetches heights from the 31.25 m detail and 62.5 m ring heightmaps with the same Catmull-Rom
 // bicubic and edge cross-fade as TerrainSampler, so roads, buildings and the camera stand on what is drawn. Odd
-// vertices slide onto the coarser grid towards the end of each LOD's range (morphing): no cracks, no popping.
+// vertices slide onto the coarser grid towards the end of each LOD's range (morphing): no cracks, no popping. Near the
+// sea the coast model (TerrainSampler coastHeight) gives a smooth waterline and the bluffs at Jamestown, Osu and La.
 // Shading: per-pixel normals from slope maps (full detail at any mesh LOD), Sentinel-2 colour (the city as photographed
 // beyond the road radius, the ground without roofs and roads inside it, a 40 m ring outside the detail domain), and
 // close up nine CC0 ground textures splatted by the 10 m ground classes, modulating that colour rather than replacing it.
@@ -11,8 +12,8 @@
 // coverage times the ring's mean height, putting back what the bare-earth step took off (a pixel at most at those
 // ranges; the far city's look is the photographed colour, its mass comes with M5's LOD2).
 import * as THREE from 'three';
-import { NODE, nodeLevelOffset, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
-import { EDGE_FADE, MESH_STEP, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
+import { coastTexels, NODE, nodeLevelOffset, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
+import { COAST, COAST_ACTIVE, EDGE_FADE, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import type { TerrainMaps } from '../workers/protocol';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 
@@ -71,6 +72,8 @@ export class TerrainRenderer {
     uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGOff2: { value: GTILE.map(() => new THREE.Vector2()) }, uGTile: { value: GTILE.slice() },
     /** built-up coverage on the ring grid, and the carpet height (m) at full coverage */
     uCover: { value: null as THREE.Texture | null }, uCarpetH: { value: CARPET_H },
+    /** coast field: texture, (x0, y1, 1 / res, on), bounds */
+    uCoast: { value: null as THREE.Texture | null }, uCoastR: { value: new THREE.Vector4() }, uCoastB: { value: new THREE.Vector4() },
   };
   /** nodes drawn last frame, per LOD */
   readonly drawn = new Array<number>(NODE.levels).fill(0);
@@ -98,6 +101,12 @@ export class TerrainRenderer {
     u.uSlD.value = slopeTexture(maps.slopeDetail);
     u.uSlR.value = slopeTexture(maps.slopeRing);
     u.uCover.value = coverTexture(maps.coverRing);
+    const c = t.coast;
+    u.uCoast.value = c ? coastTexture(c) : coastTexture({ bounds: [0, 0, 1, 1], res: 1, w: 1, h: 1, rows: new Int32Array(4), data: new Float32Array(0) });
+    if (c) {
+      u.uCoastR.value.set(c.bounds[0], c.bounds[3], 1 / c.res, 1);
+      u.uCoastB.value.set(c.bounds[0], c.bounds[1], c.bounds[2], c.bounds[3]);
+    }
     const d = t.detail.bounds, r = t.ring.bounds;
     u.uDRect.value.set(d[0], d[3], 1 / t.detail.res, 0);
     u.uRRect.value.set(r[0], r[3], 1 / t.ring.res, 0);
@@ -219,10 +228,11 @@ export class TerrainRenderer {
     this.u.uGTex.value = 1;
   }
 
-  /** GPU bytes of the textures this owns (heights, slopes) */
+  /** GPU bytes of the textures this owns (heights, slopes, coast field) */
   get gpuBytes(): number {
     const t = this.t;
-    return (t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 2 + Math.round((t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 4 * 4 / 3);
+    return (t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 2 + Math.round((t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 4 * 4 / 3)
+      + (t.coast ? t.coast.w * t.coast.h * 8 : 0);
   }
 
   get triangles(): number { return this.n * P * P * 2 + this.nq * (P / 2) * (P / 2) * 2; }
@@ -360,6 +370,17 @@ function coverTexture(g: Grid8): THREE.DataTexture {
   return tex;
 }
 
+/** RGBA16F; texelFetch in the vertex shader (exactly the CPU's values), filtered in the fragment shader */
+function coastTexture(c: CoastGrid): THREE.DataTexture {
+  const tex = new THREE.DataTexture(coastTexels(c), c.w, c.h, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.internalFormat = 'RGBA16F';
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.unpackAlignment = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function slopeTexture(levels: SlopeLevel[]): THREE.DataTexture {
   const tex = new THREE.DataTexture(levels[0].data, levels[0].w, levels[0].h, THREE.RGFormat, THREE.HalfFloatType);
   tex.internalFormat = 'RG16F';
@@ -373,7 +394,33 @@ function slopeTexture(levels: SlopeLevel[]): THREE.DataTexture {
 }
 
 // ------------------------------------------------------------------------------------------------ shaders
-/** heights: mirrors TerrainSampler.heightAt (Catmull-Rom on u16 samples, ring outside the detail domain, cross-fade) */
+const f1 = (v: number) => v.toFixed(4);
+/** central-difference step (m) for the coast model's slope in the fragment shader */
+const CD = 3;
+/** the coast model on one sample of the field: mirrors terrainSampler.ts coastModel */
+const COAST_GLSL = /* glsl */ `
+  uniform highp sampler2D uCoast;
+  uniform vec4 uCoastR;      // x0, y1, 1 / res, on
+  uniform vec4 uCoastB;      // bounds
+  float coastFade(vec2 p) {
+    float e = min(min(p.x - uCoastB.x, uCoastB.z - p.x), min(p.y - uCoastB.y, uCoastB.w - p.y));
+    return smoothstep(0.0, ${f1(COAST.edge)}, e);
+  }
+  float coastModel(float base, vec4 c, float fade) {
+    float wb = (1.0 - smoothstep(${f1(COAST.beachIn)}, ${f1(COAST.beachOut)}, abs(c.x))) * fade;
+    float h = base + ((c.x > 0.0 ? c.x * ${f1(COAST.up)} : c.x * ${f1(COAST.down)}) - base) * wb;
+    float rise = c.z - c.w;
+    float f = clamp(${f1(COAST.bluffK)} * rise, ${f1(COAST.fMin)}, ${f1(COAST.fMax)});
+    float hb = c.w + rise * smoothstep(-0.5, 0.5, c.y / f);
+    float lo = min(h, hb), hi = max(h, hb);
+    float hs = lo + (hi - lo) * smoothstep(-2.0, 2.0, c.y);
+    float w = smoothstep(1.0, 3.0, rise) * (1.0 - smoothstep(f * 0.5 + 10.0, f * 0.5 + 70.0, c.y))
+            * smoothstep(-(f * 0.5 + 90.0), -(f * 0.5 + 40.0), c.y) * fade;
+    return h + (hs - h) * w;
+  }`;
+
+/** heights: mirrors TerrainSampler.heightAt (Catmull-Rom on u16 samples, ring outside the detail domain, cross-fade,
+ * the coast model) */
 const HEIGHT_GLSL = /* glsl */ `
   uniform highp usampler2D uHD;
   uniform highp usampler2D uHR;
@@ -399,7 +446,7 @@ const HEIGHT_GLSL = /* glsl */ `
     }
     return uHQ.x + uHQ.y * acc;
   }
-  float terrainH(vec2 p) {
+  float terrainBase(vec2 p) {
     float e = min(min(p.x - uDB.x, uDB.z - p.x), min(p.y - uDB.y, uDB.w - p.y));
     float h;
     if (e <= 0.0) h = bicubicH(uHR, uRRect, p);
@@ -411,7 +458,23 @@ const HEIGHT_GLSL = /* glsl */ `
         h = bicubicH(uHR, uRRect, p) * (1.0 - k) + h * k;
       }
     }
-    return h * uExag;
+    return h;
+  }
+  ${COAST_GLSL}
+  // mirrors terrainSampler.ts coastHeight: the same four texels, bilinear in float; a texel the CPU does not store
+  // (|dw| = COAST_NONE) leaves the ground alone, as on the CPU
+  float coastH(float base, vec2 p) {
+    if (uCoastR.w < 0.5) return base;
+    vec2 f = vec2(p.x - uCoastR.x, uCoastR.y - p.y) * uCoastR.z - 0.5;
+    ivec2 sz = textureSize(uCoast, 0);
+    if (!(f.x >= 0.0 && f.y >= 0.0 && f.x < float(sz.x - 1) && f.y < float(sz.y - 1))) return base;
+    ivec2 i = ivec2(floor(f));
+    vec2 t = f - floor(f);
+    vec4 c00 = texelFetch(uCoast, i, 0), c10 = texelFetch(uCoast, i + ivec2(1, 0), 0);
+    vec4 c01 = texelFetch(uCoast, i + ivec2(0, 1), 0), c11 = texelFetch(uCoast, i + ivec2(1, 1), 0);
+    if (max(max(abs(c00.x), abs(c10.x)), max(abs(c01.x), abs(c11.x))) > 1000.0) return base;
+    vec4 c = (c00 * (1.0 - t.x) + c10 * t.x) * (1.0 - t.y) + (c01 * (1.0 - t.x) + c11 * t.x) * t.y;
+    return coastModel(base, c, coastFade(p));
   }`;
 
 function patchVertex(vs: string): string {
@@ -427,13 +490,15 @@ function patchVertex(vs: string): string {
       uniform float uFadeR;
       varying vec3 vRel;
       varying vec2 vLoc;
+      varying float vBase;
       ${HEIGHT_GLSL}`)
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
     .replace('#include <begin_vertex>', /* glsl */ `
       vec2 gi = position.xz;
       float sp = aNode.z;
       vec2 p0 = vec2(aNode.x + gi.x * sp, aNode.y - gi.y * sp);
-      float h0 = terrainH(p0);
+      float b0 = terrainBase(p0);
+      float h0 = coastH(b0, p0) * uExag;
       vec3 dc = vec3(p0.x, h0, -p0.y) - cameraPosition;
       float dm = uCheb > 0.5 ? max(abs(dc.x), abs(dc.z)) : length(dc);
       vec2 mp = uMorph[int(aNode.w + 0.5)];
@@ -442,7 +507,10 @@ function patchVertex(vs: string): string {
       vec2 odd = fract(gi * 0.5) * 2.0;
       vec2 gm = gi - odd * mk;
       vec2 pl = vec2(aNode.x + gm.x * sp, aNode.y - gm.y * sp);
-      float h = (mk > 0.0 && odd.x + odd.y > 0.0) ? terrainH(pl) : h0;
+      bool moved = mk > 0.0 && odd.x + odd.y > 0.0;
+      float bl = moved ? terrainBase(pl) : b0;
+      float h = moved ? coastH(bl, pl) * uExag : h0;
+      vBase = bl;
       // the built-up carpet rises where the buildings have streamed out (they dither out by 0.99 of the radius)
       {
         float cfade = clamp((length(vec2(pl.x - cameraPosition.x, -pl.y - cameraPosition.z)) - uFadeR) / (0.25 * uFadeR), 0.0, 1.0);
@@ -490,7 +558,9 @@ const FRAG_PARS = /* glsl */ `
   ${HAZE_PARS}
   varying vec3 vRel;
   varying vec2 vLoc;
+  varying float vBase;
   ${STREETLIGHT_GLSL}
+  ${COAST_GLSL}
   float ghash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float gnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(ghash(i), ghash(i + vec2(1,0)), u.x), mix(ghash(i + vec2(0,1)), ghash(i + vec2(1,1)), u.x), u.y); }
@@ -524,6 +594,24 @@ const FRAG_MAP = /* glsl */ `
     float k = smoothstep(0.0, 1.0, clamp(eD / ${EDGE_FADE.toFixed(1)}, 0.0, 1.0));
     sl = mix(sl, texture(uSlD, dUv).rg, k);
   }
+  // ---- near the sea the coast model reshapes the ground (waterline, bluff faces): its slope by central differences of
+  // the model, the heightmap carried along by its own slope
+  float cSteep = 0.0;
+  if (uCoastR.w > 0.5) {
+    vec2 csz = vec2(textureSize(uCoast, 0));
+    vec2 cuv = vec2(vLoc.x - uCoastR.x, uCoastR.y - vLoc.y) * uCoastR.z / csz;
+    vec4 c0 = texture(uCoast, cuv);
+    if (abs(c0.x) < ${COAST_ACTIVE.dw.toFixed(1)} || abs(c0.y) < ${COAST_ACTIVE.s.toFixed(1)}) {
+      float fade = coastFade(vLoc);
+      vec2 de = vec2(${CD.toFixed(1)} * uCoastR.z / csz.x, 0.0), ds = vec2(0.0, ${CD.toFixed(1)} * uCoastR.z / csz.y);
+      float hE = coastModel(vBase + ${CD.toFixed(1)} * sl.x, texture(uCoast, cuv + de), fade);
+      float hW = coastModel(vBase - ${CD.toFixed(1)} * sl.x, texture(uCoast, cuv - de), fade);
+      float hN = coastModel(vBase + ${CD.toFixed(1)} * sl.y, texture(uCoast, cuv - ds), fade);
+      float hS = coastModel(vBase - ${CD.toFixed(1)} * sl.y, texture(uCoast, cuv + ds), fade);
+      sl = vec2(hE - hW, hN - hS) / ${(2 * CD).toFixed(1)};
+      cSteep = length(sl);
+    }
+  }
   sl *= uExag * uRelief;
   vec3 nMacro = normalize(vec3(-sl.x, 1.0, sl.y));
   // ---- Sentinel-2 colour: ring outside the detail domain; inside, the city as photographed, except within the road
@@ -536,6 +624,9 @@ const FRAG_MAP = /* glsl */ `
     mac = mix(mac, md, smoothstep(0.0, 300.0, eD));
   }
   mac = max(mix(vec3(glum(mac)), mac, uMacSat), 0.0) * uMacWarm;
+  // bare faces of the coastal bluffs: weathered laterite and rock whatever the 10 m photo caught there
+  float rk = smoothstep(0.45, 0.85, cSteep);
+  mac = mix(mac, vec3(0.20, 0.12, 0.075) * (0.85 + 0.3 * gnoise(wxz * 0.15)), rk * 0.75);
   // bare and built ground keeps its blue well under its green (dusty ground here is about 0.63 in linear terms): mixed
   // 10 m pixels of red, grey and blue roofs come out mauve, and the M0 sky light pushes further that way. Water keeps
   // its colour (below).
@@ -590,6 +681,12 @@ const FRAG_MAP = /* glsl */ `
         tot += b; sm += m4[k] * b; sn += n4[k] * b; so += o4[k] * b;
       }
       sm /= tot; sn /= tot; so /= tot;
+      // steep ground (the coast's bluff faces) is rock
+      if (rk > 0.0) {
+        vec3 rn, ro;
+        vec3 rm = gLayer(7, gRel, bl, dist < 120.0, rn, ro);
+        sm = mix(sm, rm, rk); sn = mix(sn, rn, rk); so = mix(so, ro, rk);
+      }
       // detail fades with distance before it can alias; up close a little stronger
       float near = 1.0 - smoothstep(25.0, 140.0, dist);
       float s = splat * mix(0.75, 1.0, near);

@@ -1,7 +1,8 @@
 // Ground height shared by the main thread (camera, labels, picking fallbacks), the generation workers (building bases,
 // roads) and, mirrored line for line, the terrain vertex shader (src/render/terrain.ts): Catmull-Rom bicubic on the
 // 31.25 m detail heightmap, the 62.5 m ring heightmap outside it, cross-faded over the last 600 m inside the detail
-// domain so there is no seam. One function everywhere, so what is drawn is what everything else stands on.
+// domain so there is no seam; then near the sea the coast model (coastHeight). One function everywhere, so what is
+// drawn is what everything else stands on.
 import type { Bounds } from '../geo/frame';
 
 export interface HeightGrid {
@@ -12,11 +13,77 @@ export interface HeightGrid {
   res: number;
 }
 
+/**
+ * The coast field (pipeline terrain.py coast_field), 15.625 m: per texel the signed distance to a smooth waterline
+ * (dw, + on land), the signed distance to the bluff's mid-height line (s, + inland), the bluff's top and toe heights.
+ * Values are the half floats the GPU texture holds. Only the texels where the model can act are kept here (per row a
+ * column span, one texel of margin): anywhere else it leaves the ground as it is.
+ */
+export interface CoastGrid {
+  bounds: Bounds;
+  res: number;
+  w: number;
+  h: number;
+  /**
+   * per row: first stored column, end column, offset of the first stored texel in `data`, and sign bits for the GPU
+   * texture's unstored texels (terrainMaps.ts coastTexels)
+   */
+  rows: Int32Array;
+  /** dw, s, top, toe per stored texel */
+  data: Float32Array;
+}
+
 export interface TerrainData {
   detail: HeightGrid;
   ring: HeightGrid;
   hOffset: number;
   hStep: number;
+  coast?: CoastGrid;
+}
+
+/**
+ * Coast model constants, mirrored in the terrain shader; the beach ones and the edge also in the pipeline (terrain.py
+ * BEACH_*, COAST_EDGE). Beach: within `beachIn` m of the waterline the ground follows a 1:16 beach (1:29 under water),
+ * blended back to the heightmap by `beachOut`. Bluff: a face `bluffK` x its height wide (8-30 m, ~35 degrees on
+ * average) on the mid-height line, the plateau held at its top up to it and the beach cut to the toe in front of it,
+ * blended back over 60-90 m.
+ */
+export const COAST = { up: 0.06, down: 0.035, beachIn: 20, beachOut: 45, edge: 300, bluffK: 1.4, fMin: 8, fMax: 30 } as const;
+/** a texel takes part when |dw| or |s| is below these (anything further leaves the ground alone) */
+export const COAST_ACTIVE = { dw: 60, s: 140 } as const;
+
+function smoothstep(a: number, b: number, x: number): number {
+  const t = x <= a ? 0 : x >= b ? 1 : (x - a) / (b - a);
+  return t * t * (3 - 2 * t);
+}
+
+/** the coast model on one bilinear sample of the field; `fade` takes it out towards the field's edges */
+export function coastModel(base: number, dw: number, s: number, top: number, toe: number, fade: number): number {
+  const wb = (1 - smoothstep(COAST.beachIn, COAST.beachOut, Math.abs(dw))) * fade;
+  let h = base + ((dw > 0 ? dw * COAST.up : dw * COAST.down) - base) * wb;
+  const rise = top - toe;
+  const f = Math.min(COAST.fMax, Math.max(COAST.fMin, COAST.bluffK * rise));
+  const hb = toe + rise * smoothstep(-0.5, 0.5, s / f);
+  const lo = Math.min(h, hb), hi = Math.max(h, hb);
+  const hs = lo + (hi - lo) * smoothstep(-2, 2, s);
+  const w = smoothstep(1, 3, rise) * (1 - smoothstep(f * 0.5 + 10, f * 0.5 + 70, s)) * smoothstep(-(f * 0.5 + 90), -(f * 0.5 + 40), s) * fade;
+  h += (hs - h) * w;
+  return h;
+}
+
+/** the ground near the sea (identity elsewhere), mirrored in the terrain vertex shader (coastH) */
+export function coastHeight(c: CoastGrid, base: number, x: number, y: number): number {
+  const fx = (x - c.bounds[0]) / c.res - 0.5, fy = (c.bounds[3] - y) / c.res - 0.5;
+  if (!(fx >= 0 && fy >= 0 && fx < c.w - 1 && fy < c.h - 1)) return base;
+  const i = Math.floor(fx), j = Math.floor(fy);
+  const r0 = j * 4, r1 = r0 + 4;
+  // both rows must hold columns i and i + 1; otherwise no texel of this sample is active
+  if (i < c.rows[r0] || i + 1 >= c.rows[r0 + 1] || i < c.rows[r1] || i + 1 >= c.rows[r1 + 1]) return base;
+  const tx = fx - i, ty = fy - j;
+  const a = c.rows[r0 + 2] + (i - c.rows[r0]) * 4, b = c.rows[r1 + 2] + (i - c.rows[r1]) * 4, d = c.data;
+  const ch = (k: number) => (d[a + k] * (1 - tx) + d[a + 4 + k] * tx) * (1 - ty) + (d[b + k] * (1 - tx) + d[b + 4 + k] * tx) * ty;
+  const edge = Math.min(x - c.bounds[0], c.bounds[2] - x, y - c.bounds[1], c.bounds[3] - y);
+  return coastModel(base, ch(0), ch(1), ch(2), ch(3), smoothstep(0, COAST.edge, edge));
 }
 
 /** width of the detail-to-ring cross-fade inside the detail domain (m) */
@@ -36,8 +103,14 @@ export class TerrainSampler {
     this.rz = toMetres(t.ring.data, t.hOffset, t.hStep);
   }
 
-  /** Height of the rendered terrain (bicubic, detail and ring cross-faded). */
+  /** Height of the rendered terrain (bicubic, detail and ring cross-faded, then the coast model). */
   heightAt(x: number, y: number): number {
+    const h = this.baseAt(x, y);
+    return this.t.coast ? coastHeight(this.t.coast, h, x, y) : h;
+  }
+
+  /** the heightmaps alone (no coast model) */
+  baseAt(x: number, y: number): number {
     const d = this.t.detail.bounds;
     const edge = Math.min(x - d[0], d[2] - x, y - d[1], d[3] - y);
     if (edge <= 0) return bicubic(this.rz, this.t.ring, x, y);
