@@ -912,6 +912,54 @@
   "back": 58
  },
  {
+  "id": "ia-castle",
+  "name": "The curved block on Castle Rd (as Street View 5.56018,-0.19793 h42)",
+  "lat": 5.560176,
+  "lon": -0.197933,
+  "x": 2445.0,
+  "y": -5509.7,
+  "heading": 42,
+  "agl": 2.5,
+  "pitch": 18,
+  "back": 0
+ },
+ {
+  "id": "ia-republic",
+  "name": "Republic Bank from Independence Ave (as Street View 5.55879,-0.19776 h300)",
+  "lat": 5.558788,
+  "lon": -0.197757,
+  "x": 2464.5,
+  "y": -5663.2,
+  "heading": 300,
+  "agl": 2.5,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "ia-courtyard",
+  "name": "The courtyard block from Gamel Abdul Nasser Ave (as Street View 5.55764,-0.19673 h290)",
+  "lat": 5.557644,
+  "lon": -0.196726,
+  "x": 2578.8,
+  "y": -5789.7,
+  "heading": 290,
+  "agl": 2.5,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "ia-57",
+  "name": "57 Independence Ave: the new finned building and the cream blocks (as Street View h345)",
+  "lat": 5.567683,
+  "lon": -0.19268,
+  "x": 3027.0,
+  "y": -4679.5,
+  "heading": 345,
+  "agl": 2.5,
+  "pitch": 22,
+  "back": 0
+ },
+ {
   "id": "ia-kanda-air",
   "name": "Ako Adjei Interchange (Kanda overpass) from 70 m, south-west",
   "lat": 5.57211,

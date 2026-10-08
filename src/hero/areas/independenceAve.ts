@@ -171,6 +171,72 @@ const specs: HeroSpec[] = [
     skin: [{ skin: { kind: 'ribbon', band: '#f1f1ee', finish: 'acp', glassH: 1.9, sill: 0.9, module: 1.6, mullion: '#5a7aa0', glass: { tint: '#2f5f9a', refl: 0.55 }, bandD: 0.2 } }],
     roof: { parapet: 1.1, coping: '#f1f1ee' },
   },
+
+  // The curved block on Castle Road by Independence Ave. ref: Street View Castle Rd Sept 2024 (5.56018,-0.19793 h42):
+  // seven storeys in beige tile, curved strip windows following the front, a glazed stair strip at its west end.
+  // Name unknown.
+  {
+    id: 'w723279969', floors: 7, groundH: 4.0, floorH: 3.4,
+    skin: [{ skin: { kind: 'ribbon', band: '#e2d1b8', finish: 'tile', glassH: 1.25, sill: 1.1, module: 1.4, mullion: '#8a939a', glass: { tint: '#557e98', refl: 0.42 }, bandD: 0.25 } }],
+    blades: [{ side: { facing: 300 }, at: 0.2, floors: [0, 6], w: 2.4, d: 0.3, colour: '#7fa7b8' }],
+    roof: { parapet: 1.1, coping: '#d6c4a8', plant: [{ w: 6, d: 4, h: 2.8, colour: '#e2d1b8' }] },
+  },
+  {
+    id: 'ob@2461.9,-5484.7', floors: 7, groundH: 4.0, floorH: 3.4,
+    skin: [{ skin: { kind: 'ribbon', band: '#e2d1b8', finish: 'tile', glassH: 1.5, sill: 1.0, module: 1.4, mullion: '#6f7880', glass: { tint: '#3d5f7a', refl: 0.45 }, bandD: 0.25 } }],
+    roof: { parapet: 1.1, coping: '#d6c4a8' },
+  },
+  // Republic Bank Ghana head office. ref: Street View Independence Ave Aug 2024 (5.55879,-0.19776 h300): a grey stone
+  // block, a large square of blue glass set in its upper front, a blue-glass ground floor under a white band; a grey
+  // clad wing with blue glass to the north.
+  {
+    id: 'w685747349', name: 'Republic Bank Ghana head office', floors: 5, groundH: 5.0, floorH: 3.8,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 1.6, mullion: '#d9e2ea', glass: { tint: '#2f78c4', refl: 0.5, lit: 'always' } } },
+      { skin: { kind: 'solid', wall: '#8d9093', finish: 'stone', panel: [1.2, 0.6], joint: '#7a7d80' } },
+    ],
+    // the square of blue glass in the upper front, framed by the stone
+    parts: [
+      { anchor: { side: { facing: 120 }, at: 0.5, w: 11, d: 0.6, out: 0.15 }, floors: [2, 4],
+        skin: [{ skin: { kind: 'curtain', module: 1.4, mullion: '#2f6aa8', glass: { tint: '#2f78c4', refl: 0.55 } } }], roof: { parapet: 0 } },
+    ],
+    ground: { canopies: [{ sides: { facing: 120 }, depth: 2.5, h: 4.8, t: 0.5, colour: '#f2f2f0' }] },
+    roof: { parapet: 1.4, coping: '#7f8285' },
+  },
+  // The courtyard block between Castle Rd and Gamel Abdul Nasser Ave. ref: Street View Gamel Abdul Nasser Ave Aug 2024
+  // (5.55764,-0.19673 h290): four storeys, white with bands of blue windows, a corner bay of blue glass with yellow
+  // fins and grey stone panels. (Open Buildings' 36 m is wrong.) Name unknown.
+  {
+    id: 'r12238301', floors: 4, groundH: 4.2, floorH: 3.5,
+    skin: [{ skin: { kind: 'ribbon', band: '#f1f1ee', finish: 'render', glassH: 1.7, sill: 0.9, module: 1.5, mullion: '#2f5f9a', glass: { tint: '#2f5f9a', refl: 0.5 }, bandD: 0.12 } }],
+    parts: [
+      { anchor: { side: { facing: 110 }, at: 0.88, w: 12, d: 8, out: 0.6 }, floors: [0, 4],
+        skin: [{ skin: { kind: 'curtain', module: 1.2, mullion: '#2f5f9a', glass: { tint: '#2f6fc4', refl: 0.55 }, fins: { every: 10, depth: 0.5, w: 0.8, colour: '#e3c04a' } } }],
+        roof: { parapet: 1.0, coping: '#e3c04a' } },
+    ],
+    roof: { parapet: 1.0, coping: '#e9e9e6', deck: '#8f9497' },
+  },
+  // The new dark building at 57 Independence Ave (finishing in Aug 2024, crane still up). ref: Street View Independence
+  // Ave Aug 2024 (5.56768,-0.19268 h345): a charcoal box wrapped in close vertical fins on a light stone podium, about
+  // nine storeys (Open Buildings saw it lower, mid-construction). Name unknown.
+  {
+    id: 'ob@3008.6,-4602.9', floors: 9, groundH: 5.0, floorH: 3.7,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'solid', wall: '#c9c4ba', finish: 'stone', panel: [1.5, 0.75], joint: '#b5b0a6' } },
+      { skin: { kind: 'curtain', module: 0.9, mullion: '#2e3134', mullionW: 0.12, glass: { tint: '#2a2e33', refl: 0.4 }, fins: { every: 1, depth: 0.6, w: 0.18, colour: '#3a3d41' } } },
+    ],
+    cranes: [{ at: [22, 18], h: 46, jib: 40, heading: 230 }],
+    roof: { parapet: 1.2, coping: '#3a3d41' },
+  },
+  // its light stone gatehouse on the avenue (Open Buildings drew it mid-construction)
+  {
+    id: 'ob@3024.9,-4658.2', floors: 1, groundH: 4.0,
+    skin: [{ skin: { kind: 'solid', wall: '#c9c4ba', finish: 'stone', panel: [1.5, 0.75], joint: '#b5b0a6' } }],
+    roof: { parapet: 0.6, coping: '#b5b0a6' },
+  },
+  // Cream four-storey blocks with tiled hip roofs, 57 Independence Ave. ref: as above (5.56768,-0.19268 h298).
+  { id: 'w621762353', floors: 4, groundH: 3.4, floorH: 3.2, skin: [], procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#8a5a43', wall: '#ece0c6', pitch: 0.4 } },
+  { id: 'w621762354', floors: 4, groundH: 3.4, floorH: 3.2, skin: [], procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#8a5a43', wall: '#ece0c6', pitch: 0.4 } },
 ];
 
 const area: HeroArea = { id: 'independence-ave', name: 'Independence Avenue', bounds: [1450, -6750, 4450, -2050], specs };
