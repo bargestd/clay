@@ -25,6 +25,7 @@ import { Labels } from './ui/labels';
 import { buildMenu } from './ui/menu';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
+import type { Lighting } from './render/lighting';
 
 interface AccraApi {
   ready: Promise<void>;
@@ -41,6 +42,8 @@ interface AccraApi {
   /** M0 A/B: TypeScript vs Rust/wasm extrusion on the same packs (runs in a worker) */
   genbench(files?: string[], runs?: number): Promise<Record<string, unknown>>;
   setNight(on: boolean): void;
+  /** lighting upgrade (High and Ultra; ?light=0|1): shadows, AO, post chain and grade, for look-dev from the harness */
+  lighting: Lighting | null;
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
   look(x: number, y: number, agl: number, heading: number, pitch: number): void;
   /** resolves when the road texture arrays are on the GPU (or failed / disabled) */
@@ -90,7 +93,8 @@ async function main(): Promise<void> {
   // ------------------------------------------------------------------ renderer
   const canvas = $<HTMLCanvasElement>('c');
   // stencil: open drains cut the terrain (src/render/roadMaterial.ts)
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance', stencil: true });
+  // with the lighting upgrade the post chain anti-aliases (FXAA by default); MSAA on the canvas would only cost
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias && !q.light, powerPreference: 'high-performance', stencil: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatioCap));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -121,6 +125,7 @@ async function main(): Promise<void> {
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(70.0, 190.0, vCamD);');
   };
   const sky = new Sky(renderer, scene, shared);
+  const lighting = q.light ? await import('./render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
   // the sea: a plane that follows the camera (tessellated so the optional Earth curvature can bend it with the terrain);
   // M7 replaces it with real water
   const curve = { value: params.get('curve') === '1' ? 1 / (2 * 6371000) : 0 };
@@ -222,6 +227,7 @@ async function main(): Promise<void> {
 
   const tdata = await terrainData;
   const terrain = new TerrainSampler(tdata);
+  lighting?.setGround((x, y) => terrain.heightAt(x, y));
   setProgress(0.35, 'starting the builders…');
   const pool = new GenPool(q.workers);
   pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, hero: m5Enabled() && q.hero });
@@ -275,7 +281,7 @@ async function main(): Promise<void> {
     if (t.kind === 'bookmark') cam.flyTo(bmView(t.b, 'overview'));
     else cam.flyTo(cam.viewOf(t.p.x, t.p.y, 200, t.p.t === 3 ? 170 : 330, t.p.t === 3 ? 450 : 950));
   });
-  const setNight = (on: boolean) => { sky.set(on); $('nightBtn').textContent = on ? 'Day' : 'Night'; };
+  const setNight = (on: boolean) => { sky.set(on); lighting?.setNight(on); $('nightBtn').textContent = on ? 'Day' : 'Night'; };
   $('nightBtn').addEventListener('click', () => setNight(!sky.night));
   const frames = new FrameStats();
   const gpuTimer = new GpuTimer(gl);
@@ -331,7 +337,7 @@ async function main(): Promise<void> {
   }).catch((e: unknown) => console.error('ground', e));
 
   const api: AccraApi = {
-    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures,
+    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting,
     goto(id, view = 'overview') {
       const b = bookmarks.find((x) => x.id === id);
       if (!b) return false;
@@ -368,7 +374,7 @@ async function main(): Promise<void> {
         props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near, gpuMs: gpuTimer.last,
         cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3) },
         terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
-        laterMB: +(laterBytes / 1048576).toFixed(2) };
+        laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null };
     },
     bench() {
       return new Promise<BenchResult>((resolve) => {
@@ -448,6 +454,7 @@ async function main(): Promise<void> {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    lighting?.setSize();
   });
 
   renderer.setAnimationLoop(() => {
@@ -515,9 +522,10 @@ async function main(): Promise<void> {
       terrainR.update(camera, p.y - ground);
       terrainCpuMs += (performance.now() - tu - terrainCpuMs) * 0.05;
     }
+    lighting?.update(p.y - ground);
     gpuTimer.begin();
     const r0 = performance.now();
-    renderer.render(scene, camera);
+    if (lighting) lighting.render(dt); else renderer.render(scene, camera);
     renderCpuMs += (performance.now() - r0 - renderCpuMs) * 0.05;
     gpuTimer.end();
     gpuMemMax = Math.max(gpuMemMax, memory.total() / 1048576);

@@ -438,6 +438,11 @@ building, written by looking at reference, turned into geometry by a generator i
   - Cascade layout is tuned by altitude.
   - Shadow casters are LOD1 proxies; small LOD0 details don't cast.
 - **Cloud shadows:** takram's Beer shadow map, or a projected coverage map on Low.
+- *As built (lighting task, 8 Oct 2026, `src/render/lighting/`, on High and Ultra):* three r186's `SunLight` instead of the
+  CSM addon (one light, cascades in one depth atlas, read by the built-in chunks, so no per-material setup), extended
+  to N cascades with height-driven splits, per-cascade offsets and staggered far-cascade updates (the city is static).
+  Small casters only in the two nearest cascades. Reflection probes per 400 m cell for the authored glass; night light
+  pools as screen-space light volumes.
 
 ### 8.4 Sky, atmosphere, clouds and time of day
 
@@ -466,6 +471,10 @@ RenderPass (MRT colour, normal, velocity) → **AO** (N8AO or GTAO) → **Clouds
 
 - pmndrs has no TAA. If TAA wins the A/B, we write it: jittered projection, velocity buffer, YCoCg neighbourhood clamp, history rejection on camera cuts. Spiderbench shows the same approach (studied, not copied).
 - The pass order is validated in M2. AO has to apply before the aerial perspective.
+- *As built (lighting task, 8 Oct 2026):* RenderPass (half float, stencil cleared each frame for the drains) → night
+  light pools → SSR (Ultra) → N8AO → grade (exposure, white balance, ACES, look; bloom at night) → FXAA. FXAA won the
+  AA A/B in this chain (MSAA's depth resolve for the AO costs ~3 ms through ANGLE/Metal, SMAA ~6 ms more); TAA stays an
+  M2 A/B. AO runs only below ~600 m above the ground.
 
 ### 8.6 Night
 

@@ -61,6 +61,13 @@ export class Sky {
     this.scene.environment = this.envRT.texture;
   }
 
+  /** look-dev: move the sun (unit vector towards it); the dome's glow, the light and the environment follow */
+  setSunDirection(d: THREE.Vector3): void {
+    this.uni.uSunDir.value.copy(d).normalize();
+    this.sun.position.copy(this.uni.uSunDir.value);
+    this.set(this.night);
+  }
+
   follow(camera: THREE.Camera): void {
     this.mesh.position.copy(camera.position);
   }

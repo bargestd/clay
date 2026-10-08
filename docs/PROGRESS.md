@@ -105,7 +105,13 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
 
-- [ ] Lighting upgrade for the authored buildings (with M2 at the latest): shadows, AO, grading, city reflections
+- [x] Lighting upgrade for the authored buildings (pulled forward 8 Oct on your word; accepted, on by default on High and Ultra):
+  - [x] Sun shadows: three r186 SunLight with 3 cascades on High, 4 on Ultra (one atlas), staggered far cascades
+  - [x] Ambient occlusion (N8AO, half resolution on High, fades out above 250-600 m)
+  - [x] Tone mapping (ACES chosen over AgX on screenshots) and a day and a night grade; bloom at night; FXAA
+  - [x] City reflections in the glass: a reflection probe per 400 m cell; screen-space reflections on Ultra
+  - [x] Night lighting of lobbies and shopfronts (screen-space light pools); signs and car parks wait for their tasks
+  - [x] Your review of the Airport City reference views (`docs/screens/light-v1-sheet.jpg`, `light-v1-night-sheet.jpg`)
 - [ ] Signage on buildings: names, logos, sign boxes, lit at night (which names may appear: your call)
 - [ ] Roads upgrade: car parks (surface car parks with bays and markings, raised decks, multi-storey, entrances)
 
@@ -181,6 +187,62 @@ the conversation so far.
 
 Plan usage when this was written: 45% of the current 5-hour window and **94% of the weekly limit** (it resets on
 11 Oct). This session's context window is 71% full.
+
+## Lighting upgrade for the authored buildings (8 Oct 2026) — accepted, on by default on High and Ultra
+
+PLAN §4 later task 1, pulled forward on your word; M2's sky, clouds, time of day and TAA are not part of it. Work log:
+[worklog/lighting-session.md](worklog/lighting-session.md). Everything is in `src/render/lighting/`; it is on by default on
+High and Ultra (you accepted it 8 Oct) and loads only there; `?light=0|1` overrides on any preset (the knobs are at the
+end of `Quality`).
+
+**What changed**
+- **Sun shadows** from three r186's `SunLight` (one light, cascades in one depth atlas, read by the built-in shader
+  chunks, so every material in the scene receives them unchanged), extended to N cascades: splits from the nearest
+  possible roof to 1.2 km (High) growing with height, sphere-fitted and texel-snapped, depth and normal offsets per
+  cascade texel. The city does not move, so only the nearest cascade re-renders every frame and the far ones take turns
+  (their tiles alone are cleared). Small casters (facade detail, walls, props) only in the two nearest cascades.
+- **Light balance:** the M0 fill (sky environment plus hemisphere) was twice the sun, right without shadows; with them
+  a shadow took a third of the light away. Now sun x3.5, hemisphere x0.5, exposure 0.62, so a shadow keeps about a fifth.
+- **Post chain** (pmndrs postprocessing 6.39.5 + N8AO 2.0.1, as pinned in ARCHITECTURE §12): half-float scene with the
+  drains' stencil → night light pools → SSR (Ultra) → N8AO → grade (exposure, white balance, ACES, saturation, contrast;
+  bloom at night) → FXAA.
+- **Reflections:** a cube capture of the city at a probe point per 400 m cell (one face a frame, sky first, then the
+  city to 3 km), prefiltered and given to the authored glass as its environment; the glass shader's stand-in for the
+  city below the horizon steps aside (`HERO_PROBE`, added by the M5 session). Ultra adds screen-space reflections on the
+  glass (the glass marks itself in the scene buffer's alpha).
+- **Night:** warm spill from always-lit lobbies and shopfronts (ground-floor authored glass) onto pavements and
+  soffits, as screen-space light volumes (no forward lights); more sky fill so the masses read; bloom.
+
+**A/B results (1080p, M3 Pro, uncapped frame time, interleaved rounds)**
+
+| Choice | Result |
+|---|---|
+| AA in the chain | FXAA 10.8 ms, SMAA 17.1, MSAA x4 16.1 (resolving the MSAA depth for the AO costs ~3 ms through ANGLE/Metal) → FXAA |
+| Tone mapping | ACES vs AgX on three views: AgX washed out the shaded streets → ACES, saturation 0.92 |
+| AO quality | N8AO Performance / Low / Medium / full resolution all within noise: its cost is fixed passes, not samples → Medium, half res |
+| Shadow updates | staggered far cascades: no visible difference in motion, a third fewer shadow draws |
+
+**Benchmark flight, High, authored buildings on** (`docs/perf/2026-10-08-LIGHT*-high*.json`)
+
+| | fps avg | p50 ms | p99 ms | frames > 33 ms | draws max | tris max (M) |
+|---|---|---|---|---|---|---|
+| light off | 150 | 6.0 | 12.6 | 3 | 182 | 1.94 |
+| light on | 95 | 10.9 | 20.0 | 3 | 493 | 5.58 |
+
+Lighting costs ~5 ms a frame at 1080p on this machine (shadows ~2.6, AO ~2.6, the rest the chain); 60 fps holds on
+High on a desktop-class GPU, as the amended brief targets. The worst frame (~650 ms) is in both runs, so it predates
+the lighting. The shadow passes are over the 2 M triangle budget: shadow proxies for the far cascade are the next step
+if needed.
+
+**Screenshots:** `docs/screens/light-v1-sheet.jpg` (Airport City reference views, M5 look vs lit) and
+`light-v1-night-sheet.jpg`; singles in `light-v1/`, `light-v1-night/`, A/Bs in `light-grade/`, `light-ssr/`.
+
+**Known issues**
+- The M0 sun is fixed (azimuth 215°, 38° up): it sits right behind the `ac-air` pose, so that view shows few shadows.
+  Real sun positions and time of day come with M2.
+- Car-park and sign lighting wait for those tasks (no car-park geometry or sign parts yet); the light-pool pass takes
+  their sources when they exist.
+- SSR shows some stepping noise on large panes (Ultra only); the probe reflections are not parallax-corrected.
 
 ## M5 Buildings (8 Oct 2026) — in progress, first checkpoint
 

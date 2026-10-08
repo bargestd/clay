@@ -46,6 +46,27 @@ export interface Quality {
   /** authored buildings' small parts (mullions, frames, sills, rails) within this distance (m); beyond, the glass
    *  shader draws the mullion lines */
   heroDetailR: number;
+  /** lighting upgrade (PLAN §4 later task 1, M2 pulled forward): sun shadows, AO, bloom, tone mapping and grade in a
+   *  post chain (src/render/lighting). On High and Ultra since 8 Oct 2026 (accepted); `?light=0|1` overrides */
+  light: boolean;
+  /** sun shadow cascades (0 = none), each a square tile of `shadowRes` texels, out to `shadowFar` m at street level
+   *  (farther with height) */
+  shadowCascades: number;
+  shadowRes: number;
+  shadowFar: number;
+  /** street and rooftop props cast shadows too */
+  shadowProps: boolean;
+  /** ambient occlusion (N8AO): 0 off, 1 half resolution, 2 full */
+  ao: number;
+  /** reflection probe for the authored glass: cube face size (0 = sky-only environment) */
+  probeRes: number;
+  /** screen-space reflections on the authored glass (Ultra) */
+  ssr: boolean;
+  /** bloom on the night lights */
+  bloom: boolean;
+  /** anti-aliasing in the post chain: 'fxaa', 'smaa', 'msaa' (4x scene buffer: resolving its depth for the AO costs
+   *  ~3 ms on Apple GPUs through ANGLE), 'none'. Lighting A/B, 8 Oct, 1080p: FXAA 10.8 ms, SMAA 17.1, MSAA 16.1 a frame */
+  aa: string;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -54,24 +75,28 @@ const PRESETS: Record<PresetName, Quality> = {
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', hero: false, heroDetailR: 250,
+    light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa',
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', hero: false, heroDetailR: 300,
+    light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa',
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', hero: true, heroDetailR: 450,
+    light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa',
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
     terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', hero: true, heroDetailR: 800,
+    light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa',
   },
 };
 
@@ -84,6 +109,7 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
   const q: Quality = { ...PRESETS[name && name in PRESETS ? name : defaultPreset()] };
   q.workers = Math.min(q.workers, Math.max(2, (navigator.hardwareConcurrency || 4) - 2));
   if (params.has('hero')) q.hero = params.get('hero') === '1';
+  if (params.has('light')) q.light = params.get('light') === '1';
   const overrides = params.get('qset');
   if (overrides) {
     for (const kv of overrides.split(',')) {

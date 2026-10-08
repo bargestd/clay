@@ -1,0 +1,241 @@
+// Lighting upgrade (PLAN §4 later task 1; M2 pieces pulled forward): cascaded sun shadows, ambient occlusion, bloom,
+// tone mapping and a colour grade in a post chain. Loaded with a dynamic import only when the quality's `light` is on
+// (High and Ultra since 8 Oct 2026; `?light=0|1` overrides), so Low and Medium never fetch it. Shadows are wired from
+// outside the layer code: every mesh added to the scene receives them, and casters are chosen by the streamed
+// objects' name prefixes.
+import * as THREE from 'three';
+import type { SunLight } from 'three/addons/lights/SunLight.js';
+import type { Quality } from '../../core/quality';
+import type { Sky } from '../sky';
+import { CityShadow, createSun } from './sunShadow';
+import { DAY_GRADE, Post, type Grade } from './post';
+import { NO_PROBE_LAYER, ReflectionProbe, SKY_LAYER } from './probes';
+import { NightLightsPass, lobbyLights } from './nightLights';
+import { GLASS_ALPHA_GLSL, SSRPass } from './ssr';
+
+export interface LightingOptions {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  sky: Sky;
+  q: Quality;
+}
+
+/** Streamed objects that cast sun shadows (procedural buildings, authored buildings and their parts, hand-built
+ *  landmarks, compound walls). */
+const CASTERS = ['chunk_', 'hero_', 'heroglass_', 'herodetail_', 'landmark_', 'landmarkglass_', 'walls_'];
+/** small casters: only the nearest cascades take them (in the far ones they are under a texel and cost triangles) */
+const SMALL_CASTERS = new Set(['herodetail_', 'walls_', 'props']);
+/** small objects the reflection probes skip */
+const NO_PROBE = new Set(['herodetail_', 'props', 'detail_', 'decals_', 'cables_', 'drainmask_']);
+/** the authored glass, which takes the probe as its environment */
+const GLASS = new Set(['heroglass_', 'landmarkglass_']);
+
+/** Look of the day and night light, tuned on the Airport City reference views. The M0 sky lit the city with a fill
+ *  (sky environment + hemisphere) about twice the sun's, which is right without shadows; with them, a shadow would
+ *  only take a third of the light away. A clear sky gives roughly a fifth of the sun's light on the ground, and a
+ *  sunlit surface of albedo 0.2 is about as bright as the sky behind it: so the sun goes up 3.5x against the same sky,
+ *  the hemisphere fill halves and the exposure comes down to match. */
+interface LightLook {
+  /** sun (and moon) intensity relative to the M0 sky's light */
+  sun: number;
+  /** hemisphere fill relative to the M0 sky's */
+  hemi: number;
+  /** environment (sky PMREM) intensity on every PBR material */
+  env: number;
+  grade: Grade;
+  bloomThreshold: number;
+}
+// ACES over AgX (A/B on ac-air-n, ref-oas-w, ref-stanbic-e, 8 Oct): AgX washed the shaded streets out; ACES with the
+// saturation down a little and a slightly cooler balance keeps the laterite ground from going orange under the sun
+const DAY: LightLook = {
+  sun: 3.5, hemi: 0.5, env: 1.0, bloomThreshold: 0.9,
+  grade: { ...DAY_GRADE, exposure: 0.62, saturation: 0.92, contrast: 1.04, balance: [0.98, 1.0, 1.03] },
+};
+// night: a little more sky fill than the M0 night so the masses read against the sky glow; bloom on the lights
+const NIGHT: LightLook = { sun: 1.0, hemi: 1.6, env: 1.4, grade: { ...DAY_GRADE, saturation: 0.95, balance: [1.0, 1.0, 1.04] }, bloomThreshold: 0.9 };
+
+export class Lighting {
+  readonly sun: SunLight;
+  readonly shadow: CityShadow | null;
+  readonly post: Post;
+  readonly probe: ReflectionProbe | null;
+  readonly nightLights: NightLightsPass;
+  readonly ssr: SSRPass | null;
+  private readonly marked = new WeakSet<THREE.Material>();
+  private ground = 0;
+  private groundAt: ((x: number, y: number) => number) | null = null;
+  night = false;
+  look = { day: DAY, night: NIGHT };
+  private readonly hemiBase: number;
+  private casters: Set<string>;
+  private readonly small = new Set<THREE.Object3D>();
+  /** AO strength at street level (N8AO's exponent) and the debug switch */
+  aoIntensity = 2.5;
+  private aoOn = true;
+
+  /** shadow flags by name prefix: everything receives, the listed streamed objects cast */
+  private flag(root: THREE.Object3D): void {
+    root.traverse((ob) => {
+      const pre = ob.name.slice(0, ob.name.indexOf('_') + 1) || ob.name;
+      if (NO_PROBE.has(pre)) ob.layers.set(NO_PROBE_LAYER);
+      if (!(ob as THREE.Mesh).isMesh) return;
+      ob.receiveShadow = true;
+      ob.castShadow = this.casters.has(pre);
+      if (SMALL_CASTERS.has(pre) && ob.castShadow) this.small.add(ob); else this.small.delete(ob);
+      if (GLASS.has(pre)) {
+        const m = (ob as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        this.probe?.addTarget(m);
+        if (this.ssr && !this.marked.has(m)) {
+          // the glass marks itself (and its reflectivity) in the scene buffer's alpha for the reflections pass
+          this.marked.add(m);
+          const prev = m.onBeforeCompile.bind(m);
+          m.onBeforeCompile = (sh, r) => {
+            prev(sh, r);
+            sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${GLASS_ALPHA_GLSL}`);
+          };
+          m.needsUpdate = true;
+        }
+        this.nightLights?.set(ob, lobbyLights((ob as THREE.Mesh).geometry, this.groundAt));
+      }
+    });
+  }
+
+  /** terrain height at local (x, y), for placing ground-level lights */
+  setGround(fn: (x: number, y: number) => number): void { this.groundAt = fn; }
+
+  constructor(private readonly o: LightingOptions) {
+    const { renderer, scene, camera, sky, q } = o;
+    renderer.toneMapping = THREE.NoToneMapping;           // tone mapping happens in the post chain
+    renderer.shadowMap.enabled = q.shadowCascades > 0;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;                // once per frame in render(), not again for the picker's renders
+    // the shadow atlas takes one more texture unit, and the terrain already used 16 (vertex and fragment together).
+    // Units only have to be below the combined limit; each stage's own sampler limit is checked when the shader links.
+    const gl = renderer.getContext();
+    renderer.capabilities.maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
+    renderer.info.autoReset = false;                      // draws and triangles summed over all passes of a frame
+    this.sun = createSun(Math.max(1, q.shadowCascades), q.shadowRes);
+    this.sun.castShadow = q.shadowCascades > 0;
+    this.shadow = q.shadowCascades > 0 ? (this.sun.shadow as CityShadow) : null;
+    if (this.shadow) this.shadow.far = q.shadowFar;
+    // the SunLight replaces the M0 directional light (same direction, colour and intensity, followed every frame)
+    scene.remove(sky.sun);
+    this.sun.position.copy(sky.sun.position).normalize();
+    scene.add(this.sun);
+    this.hemiBase = sky.hemi.intensity;
+
+    camera.layers.enable(NO_PROBE_LAYER);
+    sky.mesh.layers.enable(SKY_LAYER);
+    this.probe = q.probeRes > 0 ? new ReflectionProbe(renderer, scene, q.probeRes) : null;
+    this.casters = new Set(CASTERS);
+    if (q.shadowProps) this.casters.add('props');
+    this.nightLights = new NightLightsPass(camera);
+    this.ssr = q.ssr ? new SSRPass(camera) : null;
+    this.flag(scene);
+    scene.addEventListener('childadded', (e) => this.flag(e.child));
+    scene.addEventListener('childremoved', (e) => e.child.traverse((ob) => { this.nightLights.set(ob, null); this.small.delete(ob); }));
+    if (this.shadow) {
+      // small casters in the first two cascades only (-1: the shadow pass is over, everything back as flagged)
+      this.shadow.onCascade = (i) => { const on = i < 2; for (const ob of this.small) ob.castShadow = on; };
+    }
+
+    this.post = new Post(renderer, scene, camera, { ao: q.ao, bloom: q.bloom, aa: q.aa });
+    this.post.composer.addPass(this.nightLights, 1);       // into the HDR scene, before the AO
+    if (this.ssr) this.post.composer.addPass(this.ssr, 2);
+    this.apply();
+  }
+
+  setNight(night: boolean): void {
+    this.night = night;
+    this.apply();
+    this.probe?.invalidate();
+  }
+
+  /** day or night look into the lights, the environment and the post chain */
+  apply(): void {
+    const L = this.night ? this.look.night : this.look.day;
+    this.o.scene.environmentIntensity = L.env;
+    this.post.setGrade(L.grade);
+    this.post.setNight(this.night);
+    this.nightLights.enabled = this.night;
+    if (this.post.bloom) this.post.bloom.luminanceMaterial.threshold = L.bloomThreshold;
+  }
+
+  /** per frame, before render: the sun follows the sky (day / night), the cascades and the AO radius follow the height */
+  update(agl: number): void {
+    const { sky } = this.o;
+    this.ground = this.o.camera.position.y - agl;
+    const L = this.night ? this.look.night : this.look.day;
+    this.sun.color.copy(sky.sun.color);
+    this.sun.intensity = sky.sun.intensity * L.sun;
+    sky.hemi.intensity = this.hemiBase * L.hemi;
+    if (this.shadow) {
+      // nothing is nearer than the roofs below (towers reach ~110 m); the shadows reach farther the higher the camera
+      this.shadow.nearHint = Math.max(0, agl - 130) * 0.9;
+      this.shadow.far = Math.min(this.o.q.shadowFar + agl * 2.5, this.o.q.shadowFar * 3.5);
+    }
+    const ao = this.post.ao;
+    if (ao && this.aoOn) {
+      // AO is a near-range effect: from high up its radius is under a pixel. It fades out from 250 to 600 m above the
+      // ground and the pass stops above that (2-3 ms a frame saved in flight)
+      const k = 1 - THREE.MathUtils.smoothstep(agl, 250, 600);
+      ao.enabled = k > 0.01;
+      const radius = Math.round(Math.min(1.5 + agl * 0.012, 8) * 10) / 10, intensity = Math.round(this.aoIntensity * k * 20) / 20;
+      if (ao.configuration.aoRadius !== radius) ao.configuration.aoRadius = radius;
+      if (ao.configuration.intensity !== intensity) ao.configuration.intensity = intensity;
+    }
+  }
+
+  setSize(): void { this.post.setSize(); }
+
+  render(dt: number): void {
+    this.o.renderer.info.reset();
+    this.o.renderer.shadowMap.needsUpdate = true;
+    if (this.shadow && this.sun.castShadow) this.shadow.beginFrame(this.o.camera, this.sun.position);
+    this.post.render(dt);
+    this.probe?.step(this.o.camera, this.ground);
+  }
+
+  /** the sun from an azimuth (degrees clockwise from north) and an elevation (degrees) */
+  setSunAngles(az: number, el: number): void {
+    const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
+    const d = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
+    this.o.sky.setSunDirection(d);
+    this.sun.position.copy(d);
+    this.probe?.invalidate();
+  }
+
+  /** profiling and look-dev switches (tools/lightprof.mjs) */
+  debug(o: { ssr?: boolean; stagger?: boolean; shadows?: boolean; ao?: boolean; aa?: boolean; casters?: string[] | null; aoMode?: string; aoHalf?: boolean;
+    aoUpsample?: boolean; aoIter?: number }): void {
+    if (o.stagger !== undefined && this.shadow) this.shadow.stagger = o.stagger;
+    if (o.ssr !== undefined && this.ssr) this.ssr.intensity = o.ssr ? 1 : 0;     // (the pass still writes alpha 1)
+    const ao = this.post.ao;
+    if (ao && o.aoMode) ao.setQualityMode(o.aoMode as Parameters<typeof ao.setQualityMode>[0]);
+    if (ao && o.aoHalf !== undefined) ao.configuration.halfRes = o.aoHalf;
+    if (ao && o.aoUpsample !== undefined) ao.configuration.depthAwareUpsampling = o.aoUpsample;
+    if (ao && o.aoIter !== undefined) ao.configuration.denoiseIterations = o.aoIter;
+    if (o.shadows !== undefined) this.sun.castShadow = o.shadows && this.shadow !== null;
+    if (o.ao !== undefined && this.post.ao) { this.aoOn = o.ao; this.post.ao.enabled = o.ao; }
+    if (o.aa !== undefined && this.post.aaPass) this.post.aaPass.enabled = o.aa;
+    if (o.casters !== undefined) {
+      this.casters = new Set(o.casters ?? [...CASTERS, ...(this.o.q.shadowProps ? ['props'] : [])]);
+      this.flag(this.o.scene);
+    }
+  }
+
+  stats(): Record<string, unknown> {
+    return {
+      cascades: this.shadow?.cascades ?? 0, splits: this.shadow?.splits.map((s) => Math.round(s)) ?? [],
+      aoRadius: this.post.ao ? +this.post.ao.configuration.aoRadius.toFixed(2) : 0,
+      probe: this.probe ? { at: this.probe.position.toArray().map(Math.round), ...this.probe.timing } : null,
+      nightLights: this.nightLights.sourceCount,
+    };
+  }
+}
+
+export async function createLighting(o: LightingOptions): Promise<Lighting> {
+  if (import.meta.env.DEV) (window as unknown as { THREE: typeof THREE }).THREE = THREE;     // console look-dev
+  return new Lighting(o);
+}
