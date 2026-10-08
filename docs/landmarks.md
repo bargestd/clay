@@ -20,3 +20,4 @@ extruded footprints.
 | The Octagon | way/663861439 | in game (High, Ultra) | Mis-tagged `building=shed`; built on part 389939159. |
 | Airport City towers (One Airport Square, Atlantic Tower) | way/374926578, way/400795306, way/400795311 | in game (High, Ultra) | Authored specs with Airport City (`src/hero/areas/airportCity.ts`). |
 | Balme Library | relation/7304886 | in game (High, Ultra) | |
+| Great Hall, University of Ghana | way/720486436 | in game (High, Ultra) | M5 Track B street 5, with its clock tower: `blender/landmarks/great_hall.py`, notes `docs/hero/legon-hill/notes.md`. |

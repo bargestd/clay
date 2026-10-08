@@ -1152,6 +1152,78 @@
   "back": 300
  },
  {
+  "id": "lh-tower",
+  "name": "Legon Hill: the Great Hall and its tower from the south-east (as Commons 'Legon Tower.JPG')",
+  "lat": 5.649969,
+  "lon": -0.19552,
+  "x": 2712.0,
+  "y": 4420.0,
+  "heading": 314,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "lh-stairs",
+  "name": "Legon Hill: up the hill to the Great Hall from the east (as Commons 'Great hall university of Ghana.jpg')",
+  "lat": 5.650647,
+  "lon": -0.194184,
+  "x": 2860.0,
+  "y": 4495.0,
+  "heading": 270,
+  "agl": 1.7,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "lh-cw",
+  "name": "Commonwealth Hall from the south (as Commons 'Side view of Commonwealth Hall Legon.jpg')",
+  "lat": 5.649652,
+  "lon": -0.19283,
+  "x": 3010.0,
+  "y": 4385.0,
+  "heading": 320,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "lh-air",
+  "name": "Legon Hill from 180 m, south-east",
+  "lat": 5.648431,
+  "lon": -0.193823,
+  "x": 2900.0,
+  "y": 4250.0,
+  "heading": 300,
+  "agl": 180,
+  "pitch": -25,
+  "back": 250
+ },
+ {
+  "id": "lh-hall-s",
+  "name": "The Great Hall from the south, 55 m",
+  "lat": 5.650139,
+  "lon": -0.196306,
+  "x": 2624.9,
+  "y": 4438.8,
+  "heading": 5,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "lh-hall-air",
+  "name": "The Great Hall from 70 m, south-east",
+  "lat": 5.650641,
+  "lon": -0.196171,
+  "x": 2639.8,
+  "y": 4494.3,
+  "heading": 315,
+  "agl": 70,
+  "pitch": -30,
+  "back": 120
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

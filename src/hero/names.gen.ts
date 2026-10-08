@@ -137,6 +137,26 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4439.3
 },
 {
+"n": "Commonwealth Hall",
+"x": 2978.7,
+"y": 4521.0
+},
+{
+"n": "Commonwealth Hall Chapel",
+"x": 3039.1,
+"y": 4433.6
+},
+{
+"n": "Commonwealth Hall Dining Hall",
+"x": 2976.2,
+"y": 4465.9
+},
+{
+"n": "Commonwealth Hall Library",
+"x": 2931.4,
+"y": 4495.3
+},
+{
 "n": "Confucius Institute",
 "x": 3352.7,
 "y": 4317.3
@@ -290,6 +310,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Graduate School",
 "x": 3243.5,
 "y": 4781.6
+},
+{
+"n": "Great Hall, University of Ghana",
+"x": 2635.0,
+"y": 4494.0
 },
 {
 "n": "Gulf House",
@@ -595,6 +620,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "University of Ghana Business School",
 "x": 3494.7,
 "y": 4734.6
+},
+{
+"n": "University of Ghana Registry",
+"x": 2722.5,
+"y": 4443.3
 },
 {
 "n": "Victory Bible Church International",

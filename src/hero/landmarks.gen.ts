@@ -375,5 +375,31 @@ export const LANDMARKS: LandmarkEntry[] = [
       "w1424426389",
       "w1424426390"
     ]
+  },
+  {
+    "id": "great-hall",
+    "name": "Great Hall, University of Ghana",
+    "file": "landmarks/great-hall.glb",
+    "anchor": [
+      2635.0,
+      4494.0
+    ],
+    "bounds": [
+      2597,
+      4454,
+      2673,
+      4533
+    ],
+    "replace": [
+      "w720486436"
+    ],
+    "noWalls": [
+      [
+        2375.0,
+        4134.0,
+        3155.0,
+        4794.0
+      ]
+    ]
   }
 ];

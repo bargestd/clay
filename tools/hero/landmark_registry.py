@@ -81,6 +81,12 @@ MODELS = {
     "christ-the-king": {"site": "christ-the-king", "name": "Christ the King Parish", "replaces": ["w600309582"]},
     # street 4 (N1)
     "n1-green": {"site": "n1-green", "name": "The green faceted building, N1 Achimota", "replaces": ["w1424426389", "w1424426390", "w1424426388"]},
+    # street 5, other places: Legon Hill
+    "great-hall": {
+        "site": "great-hall", "name": "Great Hall, University of Ghana", "replaces": ["w720486436"],
+        # Legon Hill, like the campus core, has no compound walls round its buildings
+        "nowalls": [[-260, -360, 520, 300]],
+    },
 }
 
 

@@ -42,6 +42,8 @@ SITES = {
     "accra-temple": {"radius": 90, "at": [2906.0, -4706.0], "name": "Accra Ghana Temple", "osm": ["way/295287636"]},
     "christ-the-king": {"radius": 70, "at": [3844.0, -3384.0], "name": "Christ the King Parish", "osm": ["way/600309582"]},
     "n1-green": {"radius": 50, "at": [135.0, 442.0], "name": "The green faceted building, N1 Achimota", "osm": ["way/1424426389"]},
+    # street 5, other places
+    "great-hall": {"radius": 60, "at": [2635.0, 4494.0], "name": "Great Hall, University of Ghana", "osm": ["way/720486436"]},
 }
 
 
