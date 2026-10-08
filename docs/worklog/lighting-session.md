@@ -68,6 +68,8 @@ lobbies, signs and car parks. **Accept when the Airport City reference views are
   hunks unstaged) and "Terrain work completion". Same rules as their logs: never `git add -A`/stash/reset; stage by
   path; build a temporary index for mixed files. The Buildings session offered a hook in `heroMaterial.ts` for probes
   (`#ifdef HERO_PROBE` in its `lights_fragment_maps` replacement).
+- 8 Oct: a third session, "Roads upgrade and city tools" (dev server :5177), owns roads.ts, roadMaterial.ts, labels,
+  menu, toolbox and new src/roads/*; its footbridge/interchange meshes are `struct_*` (added to CASTERS, 4b6d25a).
 - My files: `src/render/lighting/*` (index, sunShadow, post, probes, nightLights, ssr, n8ao.d.ts), `tools/lightshots.mjs`,
   `tools/lightprof.mjs`, `tools/vite.light.config.ts`, this log, `docs/screens/light-*`, `docs/perf/2026-10-08-LIGHT*`;
   hunks in `src/main.ts`, `src/core/quality.ts`, `src/render/sky.ts`, `package.json`, `package-lock.json`,
