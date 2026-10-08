@@ -85,6 +85,8 @@ P = [
  # Independence Avenue (street 3)
  ("ia-calbank", "CalBank head office from the front, east (as Commons 'CalBank Head Office.jpg')", 5.56432, -0.19572, 298, 1.7, 30, 58),
  ("ia-calbank-sv", "CalBank from Independence Ave, where Street View stands (5.56398,-0.19455 h294, Aug 2024)", 5.56432, -0.19572, 286, 2.5, 18, 135),
+ ("ia-calbank-side", "CalBank's front and north-north-east side, closer (as Kobina's Street View close-up)", 5.56432, -0.19572, 280, 2.5, 22, 85),
+ ("ia-calbank-nne", "CalBank's north-north-east side (the Nsaa with its corner squares filled)", 5.56432, -0.19572, 208, 20, 12, 85),
  ("ia-ecobank", "Ecobank head office from the south-east (as Commons 'Ecobank Ghana Limited - Head Office.jpg')", 5.55780, -0.19923, 300, 1.7, 18, 120),
  ("ia-stanchart", "Standard Chartered head office from Independence Avenue (cf. Commons 'Standard Chartered Bank Headquarters Accra 02.jpg')", 5.57181, -0.19115, 297, 14, 14, 115),
  ("ia-temple", "Accra Ghana Temple from Independence Avenue (as Commons 'The Church of Jesus Christ of Latter-day Saints Ghana.jpg')", 5.56744, -0.19377, 299, 1.7, 14, 95),

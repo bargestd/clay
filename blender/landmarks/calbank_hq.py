@@ -80,36 +80,50 @@ fr, l = A.frame_of(*[XY(U1, V1), XY(U0, V1)][::-1])
 b.obox(fr, 2.0, 12.0, 0.0, 6.0, 5.6, 5.9, GREY, skip_bottom=False)
 
 # ---------------------------------------------------------------- tower: blue glass behind the gold Nsaa
-# Each face carries one Nsaa (the adinkra of excellence and authenticity): four squares at the corners and one in the
-# middle overlapping their inner corners, drawn as deep gold bands over the glass; the bands run through the middle
-# square as the symbol's lines cross. The gaps between the squares hold dark louvred slots: the top gap rises to the
-# white top floors, the bottom gap runs down towards the podium. Positions as fractions of the face (u, left to right
-# from outside) and of the glazed height (v, up), measured on Street View from Independence Ave (Aug 2024).
-NSAA = [(0.0, 0.37, 0.572, 0.834), (0.62, 1.0, 0.572, 0.834),     # the top squares
-        (0.33, 0.64, 0.373, 0.710),                                 # the middle square
-        (0.0, 0.37, 0.138, 0.420), (0.60, 1.0, 0.138, 0.420)]      # the bottom squares
-SLOTS = [(0.37, 0.62, 0.710, 1.0), (0.38, 0.58, 0.028, 0.359)]
-CROSS = [(0.33, 0.64, 0.572)]          # the top squares' base runs on across the middle square
+# Each face carries one Nsaa (the adinkra of excellence and authenticity), drawn in deep gold bands over the glass, as
+# Street View from Independence Ave shows it (5.56398,-0.19455 h294, Aug 2024; Kobina's close-up of the same, 8 Oct):
+# two full-width bands bound the middle square, with its own two verticals; the corner squares' outer edges and
+# their top and bottom bands close them, but their inner edges stop halfway (hooks), so the symbol is drawn open, with
+# the louvred slots in the top gap (up to the white top floors) and the bottom gap. On the side faces (north-north-east
+# and south-south-west) the four corner squares are filled with gold. u: fraction of the face, left to right from
+# outside; v: fraction of the glazed height, up.
+V_TOP, V_MID_HI, V_MID_LO, V_BOT = 0.834, 0.572, 0.40, 0.138          # top band, the two full bands, bottom band
+V_HOOK_TOP, V_HOOK_BOT = 0.713, 0.26                                  # where the inner edges stop
+U_IN_L, U_IN_R = (0.335, 0.38), (0.60, 0.645)                         # the inner edges (hooks, middle verticals)
+SLOTS = [(0.38, 0.60, V_HOOK_TOP, 1.0), (0.39, 0.60, 0.028, V_HOOK_BOT)]
 BAND_H, BAND_W, BAND_D = 2.1, 1.4, 0.9
 
 
-def nsaa(fr, l):
+def nsaa(fr, l, filled):
     H = Z_TOW - Z_POD
+    Z = lambda v: Z_POD + H * v
+    hb = BAND_H / H
+    ow = BAND_W / l
+    S = lambda u: l * u + (-0.45 if u <= 0.0 else 0.45 if u >= 1.0 else 0.0)
     for u0, u1, v0, v1 in SLOTS:
-        b.obox(fr, l * u0, l * u1, 0.02, 0.35, Z_POD + H * v0, Z_POD + H * v1, LOUVRE)
+        b.obox(fr, l * u0, l * u1, 0.02, 0.35, Z(v0), Z(v1), LOUVRE)
         for k in range(int((v1 - v0) * H / 0.45)):
-            z = Z_POD + H * v0 + 0.3 + k * 0.45
+            z = Z(v0) + 0.3 + k * 0.45
             b.obox(fr, l * u0, l * u1, 0.02, 0.5, z, z + 0.08, LOUVRE)
-    for u0, u1, v in CROSS:
-        z = Z_POD + H * v
-        b.obox(fr, l * u0, l * u1, 0, BAND_D, z, z + BAND_H, GOLD, skip_bottom=False)
-    for u0, u1, v0, v1 in NSAA:
-        s0, s1 = l * u0 - (0.45 if u0 == 0.0 else 0.0), l * u1 + (0.45 if u1 == 1.0 else 0.0)
-        z0, z1 = Z_POD + H * v0, Z_POD + H * v1
-        b.obox(fr, s0, s1, 0, BAND_D, z0, z0 + BAND_H, GOLD, skip_bottom=False)
-        b.obox(fr, s0, s1, 0, BAND_D, z1 - BAND_H, z1, GOLD, skip_bottom=False)
-        b.obox(fr, s0, s0 + BAND_W, 0, BAND_D, z0, z1, GOLD)
-        b.obox(fr, s1 - BAND_W, s1, 0, BAND_D, z0, z1, GOLD)
+    bands = [
+        # horizontals: the corner squares' tops and bottoms, the two full-width bands
+        (0.0, U_IN_L[1], V_TOP - hb, V_TOP), (U_IN_R[0], 1.0, V_TOP - hb, V_TOP),
+        (0.0, 1.0, V_MID_HI, V_MID_HI + hb), (0.0, 1.0, V_MID_LO - hb, V_MID_LO),
+        (0.0, U_IN_L[1], V_BOT, V_BOT + hb), (U_IN_R[0], 1.0, V_BOT, V_BOT + hb),
+        # verticals: the outer edges, the hooks, the middle square's sides
+        (0.0, ow, V_BOT, V_TOP), (1.0 - ow, 1.0, V_BOT, V_TOP),
+        (*U_IN_L, V_HOOK_TOP, V_TOP), (*U_IN_R, V_HOOK_TOP, V_TOP),
+        (*U_IN_L, V_MID_LO, V_MID_HI), (*U_IN_R, V_MID_LO, V_MID_HI),
+        (*U_IN_L, V_BOT, V_HOOK_BOT), (*U_IN_R, V_BOT, V_HOOK_BOT),
+    ]
+    for u0, u1, v0, v1 in bands:
+        b.obox(fr, S(u0), S(u1), 0, BAND_D, Z(v0), Z(v1), GOLD, skip_bottom=False)
+    if filled:
+        # the fill stops at the hooks' line, so beside each filled square a dark strip stays open where its hook stops
+        # short of the band
+        for u0, u1, v0, v1 in ((0.0, U_IN_L[0], V_MID_HI, V_TOP), (U_IN_R[1], 1.0, V_MID_HI, V_TOP),
+                               (0.0, U_IN_L[0], V_BOT, V_MID_LO), (U_IN_R[1], 1.0, V_BOT, V_MID_LO)):
+            b.obox(fr, S(u0), S(u1), 0, 0.3, Z(v0), Z(v1), GOLD, skip_bottom=False)
 
 
 tow = rect(TU0, TU1, TV0, TV1)
@@ -124,7 +138,10 @@ for i in range(4):
     for f in range(TFL + 1):
         z = Z_POD + f * FH
         b.obox(fr, 0, l, 0, 0.12, z - 0.15, z + 0.15, GREY)
-    nsaa(fr, l)
+    nx, ny = fr[2]
+    bearing = math.degrees(math.atan2(nx, ny)) % 360
+    side = min(abs((bearing - 28 + 180) % 360 - 180), abs((bearing - 208 + 180) % 360 - 180)) < 45
+    nsaa(fr, l, filled=side)
 
 # ---------------------------------------------------------------- the white top floors and the roof frame
 top = rect(TU0 + 0.6, TU1 - 0.6, TV0 + 0.6, TV1 - 0.6)

@@ -852,6 +852,30 @@
   "back": 135
  },
  {
+  "id": "ia-calbank-side",
+  "name": "CalBank's front and north-north-east side, closer (as Kobina's Street View close-up)",
+  "lat": 5.56432,
+  "lon": -0.19572,
+  "x": 2690.2,
+  "y": -5051.5,
+  "heading": 280,
+  "agl": 2.5,
+  "pitch": 22,
+  "back": 85
+ },
+ {
+  "id": "ia-calbank-nne",
+  "name": "CalBank's north-north-east side (the Nsaa with its corner squares filled)",
+  "lat": 5.56432,
+  "lon": -0.19572,
+  "x": 2690.2,
+  "y": -5051.5,
+  "heading": 208,
+  "agl": 20,
+  "pitch": 12,
+  "back": 85
+ },
+ {
   "id": "ia-ecobank",
   "name": "Ecobank head office from the south-east (as Commons 'Ecobank Ghana Limited - Head Office.jpg')",
   "lat": 5.5578,

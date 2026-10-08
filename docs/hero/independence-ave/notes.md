@@ -28,8 +28,10 @@ ones will be authored specs (`src/hero/areas/independenceAve.ts`). Every named b
 
 - **CalBank head office** (`calbank_hq.py`): a three-storey podium wrapped in white bands that undulate over the glass;
   the tower, eleven glazed floors of blue glass, carries on each face the **Nsaa** adinkra in deep gold bands (Kobina,
-  8 Oct): four squares at the corners and one in the middle, the top squares' base running on across it as the
-  symbol's lines cross; dark louvred slots fill its top gap (up to the white top floors) and its bottom gap. Positions
+  8 Oct, with a Street View close-up): two full-width bands bound the middle square and its two verticals; the corner
+  squares are closed by their outer edges and their top and bottom bands, but their inner edges stop halfway (open
+  hooks), where the louvred slots of the top gap (up to the white top floors) and the bottom gap end. On the side faces
+  (north-north-east, south-south-west) the corner squares are filled with gold up to the hook lines. Positions
   measured on Street View from Independence Ave (5.56398,-0.19455 h294, Aug 2024); the face (31 m) is about as wide as
   the glazing is tall, so the tower is about 60 m to its roof frame (Open Buildings: 76 m). Two white floors on top.
 - **Ecobank Ghana head office** (`ecobank_hq.py`): the round tower of the OSM plan, its east half to 66 m behind close
