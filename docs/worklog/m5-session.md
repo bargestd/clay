@@ -404,3 +404,12 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   three-storey pitched-roof blocks through the procedural kernel (`pitched()` in n1.ts). Shots `docs/screens/n1-v2/`,
   sheet `docs/screens/hero-n1-west-sheet.jpg`. The lighting upgrade is now on by default on High (b374f3c): shots from
   here on are lit; `light=0` for like-for-like with older ones. Next: street 5.
+- 8 Oct night: street 5 started with Legon Hill (ec5fcef): the Great Hall and its clock tower hand-built
+  (`great_hall.py`), the rest of the hill in the Legon style via the procedural kernel (area `legon-hill`), notes
+  `docs/hero/legon-hill/notes.md`. Checked the two other roundabouts the Kanda fix lifted whole: Dimples Roundabout on
+  the N1 at Abelemkpe and the University junction on the N4 (Okponglo). Both come out as one flat deck over the road
+  below, with the slip roads ramping up to it (`docs/screens/rb-check/`). The stadium's east lower tier still loses
+  its bottom row or two to terrain at the north-east end (`lm-ss-in`): left as it is. Next on campus (references
+  needed; no Street View on the campus roads): the University of Ghana Medical Centre, the four new halls (Sey,
+  Kwapong, Nelson Aka, Limann), Jubilee Hall, ISH 1 and 2, the Central Cafeteria, JQB, then Mensah Sarbah and the main
+  gate; then Oxford Street, Ring Road, Makola and the CBD.

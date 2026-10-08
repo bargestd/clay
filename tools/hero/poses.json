@@ -1224,6 +1224,54 @@
   "back": 120
  },
  {
+  "id": "rb-dimples-air",
+  "name": "Dimples Roundabout (N1, Abelemkpe), lifted whole by the road solver: from 90 m, south-east",
+  "lat": 5.61519,
+  "lon": -0.21384,
+  "x": 682.5,
+  "y": 573.9,
+  "heading": 315,
+  "agl": 90,
+  "pitch": -32,
+  "back": 170
+ },
+ {
+  "id": "rb-dimples-st",
+  "name": "Dimples Roundabout from the N1 below it, east",
+  "lat": 5.6153,
+  "lon": -0.2129,
+  "x": 786.6,
+  "y": 586.1,
+  "heading": 270,
+  "agl": 2.5,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "rb-legon-air",
+  "name": "The roundabout at the University junction on the N4 (Okponglo), lifted whole: from 90 m, south-east",
+  "lat": 5.65066,
+  "lon": -0.1801,
+  "x": 4420.2,
+  "y": 4496.5,
+  "heading": 315,
+  "agl": 90,
+  "pitch": -32,
+  "back": 170
+ },
+ {
+  "id": "rb-legon-st",
+  "name": "The University junction from the N4, south",
+  "lat": 5.6496,
+  "lon": -0.18025,
+  "x": 4403.6,
+  "y": 4379.3,
+  "heading": 0,
+  "agl": 2.5,
+  "pitch": 6,
+  "back": 0
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,
