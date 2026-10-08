@@ -375,3 +375,11 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 8 Oct: Kobina: the arch is good, the stands were not (no V-fork pillars; sent a side and back photo). Stands rebuilt on that
   photo: butterfly roof on a valley beam with flared-head columns, V-fork frames at both ends with the coat of arms and the
   stripes, ochre back box on posts and fins, raked tiers open underneath. Shots `docs/screens/lm-v3/`.
+- 8 Oct: committed the arch and stands (6a44342), The Octagon (f002069). Street 3 started (route: Independence Avenue from the
+  Octagon to 37, Liberation Rd done, J.J. Rawlings Ave (N4) to the University of Ghana gate, Legon Road to Balme). Inventory and
+  map `docs/hero/independence-ave/` (696 buildings). Hand-built in Blender (sites tool now takes explicit anchors): CalBank head
+  office, Ecobank head office, Standard Chartered head office, Accra Ghana Temple (7365345). Specs `src/hero/areas/independenceAve.ts`:
+  Accra City Hotel, Ministry of Roads and Highways, GCB head office, ADB House, the sand slab west of the National Theatre, AMA
+  (33cda1c). Kobina asked that every built building be searchable: `tools/hero/name_index.py` -> `src/hero/names.gen.ts`, the
+  "Building" group in Fly-to (`src/ui/menu.ts`); rerun after adding specs or models. Next: the Ridge cluster (MTN, GNAT Heights,
+  the tower by Ecobank, the North Ridge blocks, College of Physicians and Surgeons, CalBank's car park), then 37.

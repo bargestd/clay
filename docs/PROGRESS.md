@@ -91,7 +91,11 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       Terminal 3; World Trade Centre; Balme Library), Blender scripts on OSM outlines. Notes `docs/hero/landmarks/notes.md`,
       sheet `docs/screens/hero-landmarks-v1-sheet.jpg`. Left: the terrain fix under the stadium pitch (your yes, then
       the terrain session runs it), your review. The Octagon and the Airport City towers come with their streets
-- [ ] Streets 3, the Octagon to Legon (route to confirm); 4, the N1; 5, other places
+- [ ] Street 3, the Octagon to the University of Ghana (Independence Avenue, Liberation Rd, J.J. Rawlings Ave, Legon Road):
+      The Octagon (landmark); CalBank, Ecobank and Standard Chartered head offices and the Accra Ghana Temple hand-built;
+      the south end of Independence Avenue as specs (Accra City Hotel, Ministry of Roads and Highways, GCB, ADB House).
+      Every named building is searchable in Fly-to ("Building"). Notes `docs/hero/independence-ave/notes.md`
+- [ ] Streets 4, the N1; 5, other places
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
 
