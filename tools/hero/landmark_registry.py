@@ -79,6 +79,8 @@ MODELS = {
     "stanchart-hq": {"site": "stanchart-hq", "name": "Standard Chartered head office", "replaces": ["w766565426"]},
     "accra-temple": {"site": "accra-temple", "name": "Accra Ghana Temple", "replaces": ["w295287636"]},
     "christ-the-king": {"site": "christ-the-king", "name": "Christ the King Parish", "replaces": ["w600309582"]},
+    # street 4 (N1)
+    "n1-green": {"site": "n1-green", "name": "The green faceted building, N1 Achimota", "replaces": ["w1424426389", "w1424426390", "w1424426388"]},
 }
 
 

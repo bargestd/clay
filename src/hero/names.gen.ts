@@ -537,6 +537,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 1774.2
 },
 {
+"n": "The green faceted building, N1 Achimota",
+"x": 135.0,
+"y": 442.0
+},
+{
 "n": "Tullow Ghana offices",
 "x": 4258.3,
 "y": 1348.4

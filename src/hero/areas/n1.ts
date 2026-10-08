@@ -84,6 +84,18 @@ const specs: HeroSpec[] = [
   frame('ob@2856.3,738.0', 8, { cranes: [{ at: [6, 4], h: 40, jib: 35, heading: 20 }] }),
   frame('ob@2839.6,734.3', 8),
   // ---------------------------------------------------------------------------------------------- Abelemkpe and Achimota
+  // The office at 20 N1, Achimota. ref: Street View N1 Sept 2024 (5.61372,-0.22325 h164): seven storeys, white and
+  // grey panel piers between bays of blue glass, the top storey rounded with a grey band, a stepped entrance.
+  {
+    id: 'w1131101039', floors: 7, groundH: 4.5, floorH: 3.5,
+    tiers: [{ floors: [0, 5] }, { floors: [6, 6], inset: 0.8, round: 9 }],
+    skin: [
+      { floors: [6, 6], skin: { kind: 'curtain', module: 1.4, mullion: '#8f9aa3', glass: { tint: '#3b6f9e', refl: 0.5 }, spandrel: { h: 0.5, colour: '#9aa1a7' } } },
+      { skin: { kind: 'frame', frame: '#e9e9e6', finish: 'acp', module: 4.2, colW: 1.4, colD: 0.35, slabH: 0.45, slabD: 0.1, recess: 0.4,
+        infill: { kind: 'curtain', module: 1.4, mullion: '#4a6d8c', glass: { tint: '#2f6aa8', refl: 0.5 } } } },
+    ],
+    roof: { parapet: 1.2, coping: '#9aa1a7' },
+  },
   // A bare frame of ten storeys with a six-storey wing on the highway at Abelemkpe (Aug 2024). ref: Street View
   // (5.61489,-0.21452 h160).
   frame('ob@614.6,482.4', 10),

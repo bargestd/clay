@@ -900,6 +900,42 @@
   "back": 320
  },
  {
+  "id": "n1-green-n",
+  "name": "N1 Achimota: the green faceted building (as Street View 5.61438,-0.21879 h172)",
+  "lat": 5.61438,
+  "lon": -0.218788,
+  "x": 134.3,
+  "y": 484.4,
+  "heading": 172,
+  "agl": 2.5,
+  "pitch": 14,
+  "back": 0
+ },
+ {
+  "id": "n1-green-ne",
+  "name": "The green faceted building and its block (as Street View 5.61441,-0.21838 h225)",
+  "lat": 5.614415,
+  "lon": -0.218379,
+  "x": 179.6,
+  "y": 488.2,
+  "heading": 225,
+  "agl": 2.5,
+  "pitch": 14,
+  "back": 0
+ },
+ {
+  "id": "n1-20",
+  "name": "20 N1, Achimota (as Street View 5.61372,-0.22325 h164)",
+  "lat": 5.613724,
+  "lon": -0.223254,
+  "x": -360.5,
+  "y": 411.8,
+  "heading": 164,
+  "agl": 2.5,
+  "pitch": 14,
+  "back": 0
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

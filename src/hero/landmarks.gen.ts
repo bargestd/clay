@@ -355,5 +355,25 @@ export const LANDMARKS: LandmarkEntry[] = [
     "replace": [
       "w600309582"
     ]
+  },
+  {
+    "id": "n1-green",
+    "name": "The green faceted building, N1 Achimota",
+    "file": "landmarks/n1-green.glb",
+    "anchor": [
+      135.0,
+      442.0
+    ],
+    "bounds": [
+      100,
+      401,
+      171,
+      477
+    ],
+    "replace": [
+      "w1424426388",
+      "w1424426389",
+      "w1424426390"
+    ]
   }
 ];
