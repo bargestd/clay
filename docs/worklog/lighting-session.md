@@ -3,15 +3,14 @@
 **Keep this file current.** It is written so a new session can continue without this one's history.
 
 Session: "Lighting task" (Claude Desktop), started 8 Oct 2026 on Kobina's word ("work on the lighting task").
-State: **in progress, behind `?light=1`, nothing committed.**
+State: **done and accepted; committed b374f3c; on by default on High and Ultra.**
 
 ## Now
 
-8 Oct 2026, late. All five parts of the task work behind `?light=1`: shadows, AO, tone mapping and grade, glass
-reflections (probe on High/Ultra, SSR on Ultra), night lobby lighting. Acceptance sheets made
-(`docs/screens/light-v1-sheet.jpg`, `light-v1-night-sheet.jpg`), PROGRESS and ARCHITECTURE updated. **Waiting on
-Kobina's review; not committed.** Possible next steps: shadow proxies for the far cascade (shadow triangles over budget),
-parallax-corrected probes, SSR noise, flip `light` on by default for High/Ultra once accepted.
+8 Oct 2026, late. **Accepted by Kobina and committed (b374f3c); lighting is on by default on High and Ultra**
+(`?light=0` turns it off; Low and Medium never load it). Possible next steps: shadow proxies for the far cascade
+(shadow triangles over the 2 M budget), parallax-corrected probes, SSR noise, car-park and sign lights when those tasks
+land, and the rest of M2 (sky, time of day, clouds, TAA).
 
 ## The task (PLAN §4 "Later tasks", item 1)
 
