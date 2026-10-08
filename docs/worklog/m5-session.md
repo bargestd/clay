@@ -383,3 +383,7 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   (33cda1c). Kobina asked that every built building be searchable: `tools/hero/name_index.py` -> `src/hero/names.gen.ts`, the
   "Building" group in Fly-to (`src/ui/menu.ts`); rerun after adding specs or models. Next: the Ridge cluster (MTN, GNAT Heights,
   the tower by Ecobank, the North Ridge blocks, College of Physicians and Surgeons, CalBank's car park), then 37.
+- 8 Oct evening: CalBank's Nsaa drawn open with filled side squares (Kobina's close-up). Kanda (Ako Adjei) interchange fixed in the
+  road solver (whole roundabout lifted as one flat deck; deck-over-deck clearance), then regenerated terrain (the approved stadium
+  fix, run here since the terrain session had not), roads and pack (d317574); messaged the terrain and lighting sessions before.
+  More Ridge specs (Republic Bank, Castle Rd curved block, courtyard block, 57 Independence Ave, insurance block, LDS chapel).

@@ -107,10 +107,10 @@ const specs: HeroSpec[] = [
     roof: { canopy: { overhang: 2.2, t: 0.6, colour: '#d9d8d4', h: 3.2 }, antennas: { n: 6, h: 4.5 }, parapet: 0.8 },
   },
   // GNAT Heights (Ghana National Association of Teachers). ref: Street View Independence Ave Aug 2024 (5.56555,-0.19373
-  // h119). Green glass in bays between silver piers; the middle bay of the front framed in gold, rising past the roof;
+  // h119; 5.56577,-0.19359 h119). Green glass in bays between silver piers; the middle bay of the front framed in gold, rising past the roof;
   // a grey cornice; antennas.
   {
-    id: 'w652497570', name: 'GNAT Heights', floors: 10, groundH: 5.0, floorH: 3.6,
+    id: 'w652497570', name: 'GNAT Heights', floors: 10, groundH: 5.0, floorH: 3.6, round: 6,   // its west end rounded (Street View h119)
     skin: [
       { floors: [0, 0], skin: { kind: 'curtain', module: 2.0, mullion: '#9aa3a8', glass: { tint: '#3d5a4c', refl: 0.35, lit: 'always' } } },
       { skin: { kind: 'curtain', module: 1.3, mullion: '#b9c0c4', glass: { tint: '#3f8f5e', refl: 0.5 }, fins: { every: 4, depth: 0.45, w: 0.7, colour: '#c9ced2' } } },
@@ -237,6 +237,21 @@ const specs: HeroSpec[] = [
   // Cream four-storey blocks with tiled hip roofs, 57 Independence Ave. ref: as above (5.56768,-0.19268 h298).
   { id: 'w621762353', floors: 4, groundH: 3.4, floorH: 3.2, skin: [], procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#8a5a43', wall: '#ece0c6', pitch: 0.4 } },
   { id: 'w621762354', floors: 4, groundH: 3.4, floorH: 3.2, skin: [], procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#8a5a43', wall: '#ece0c6', pitch: 0.4 } },
+
+  // The insurance company's block beside GNAT Heights. ref: Street View Independence Ave Aug 2024 (5.56577,-0.19359
+  // h119): four storeys of open decks behind white bands, the sign band on the top (signage left out).
+  {
+    id: 'w879121276', name: 'Unique Insurance building', floors: 4, groundH: 3.8, floorH: 3.3,
+    skin: [{ skin: { kind: 'frame', frame: '#eceae5', finish: 'concrete', module: 7.5, colW: 0.45, colD: 0.1, slabH: 1.05, slabD: 0.3, recess: 2.6,
+      infill: { kind: 'solid', wall: '#5d6064', finish: 'concrete' } } }],
+    roof: { parapet: 1.3, coping: '#eceae5', plant: [{ w: 8, d: 5, h: 2.6, colour: '#eceae5' }] },
+  },
+  // The Church of Jesus Christ of Latter-day Saints chapel beside the Accra Ghana Temple. ref: Street View Independence
+  // Ave Aug 2024 (5.56645,-0.19333 h298): beige walls, a steep dark gabled roof, a slim spire.
+  {
+    id: 'w854887318', name: 'Latter-day Saints chapel, Independence Avenue', floors: 2, groundH: 5.0, floorH: 4.0, skin: [],
+    procedural: { roof: 'gable', roofMat: 'sheet', roofColour: '#5b4b42', wall: '#e3d3b8', pitch: 0.75 },
+  },
 ];
 
 const area: HeroArea = { id: 'independence-ave', name: 'Independence Avenue', bounds: [1450, -6750, 4450, -2050], specs };

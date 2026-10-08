@@ -142,6 +142,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 113.9
 },
 {
+"n": "Latter-day Saints chapel",
+"x": 2892.2,
+"y": -4782.1
+},
+{
 "n": "MTN House",
 "x": 2675.7,
 "y": -5168.2
@@ -255,6 +260,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "UMB Head Office",
 "x": 4700.6,
 "y": -696.3
+},
+{
+"n": "Unique Insurance building",
+"x": 2971.6,
+"y": -4920.2
 },
 {
 "n": "Villagio",

@@ -94,6 +94,8 @@ P = [
  ("ia-republic", "Republic Bank from Independence Ave (as Street View 5.55879,-0.19776 h300)", 5.558788, -0.197757, 300, 2.5, 12, 0),
  ("ia-courtyard", "The courtyard block from Gamel Abdul Nasser Ave (as Street View 5.55764,-0.19673 h290)", 5.557644, -0.196726, 290, 2.5, 12, 0),
  ("ia-57", "57 Independence Ave: the new finned building and the cream blocks (as Street View h345)", 5.567683, -0.19268, 345, 2.5, 22, 0),
+ ("ia-gnat-sv", "GNAT Heights and the insurance block (as Street View 5.56577,-0.19359 h119)", 5.565767, -0.193592, 119, 2.5, 12, 0),
+ ("ia-chapel", "The chapel by the Temple (as Street View 5.56645,-0.19333 h298)", 5.566454, -0.193333, 298, 2.5, 10, 0),
  ("ia-kanda-air", "Ako Adjei Interchange (Kanda overpass) from 70 m, south-west", 5.57211, -0.190318, 40, 70, -32, 120),
  ("ia-kanda-low", "Ako Adjei Interchange from 12 m, west, along Ring Road", 5.57211, -0.190318, 100, 12, -6, 110),
  ("ia-kanda-st", "Ako Adjei Interchange from Independence Ave, south-west, eye level", 5.57211, -0.190318, 30, 1.7, 6, 160),

@@ -960,6 +960,30 @@
   "back": 0
  },
  {
+  "id": "ia-gnat-sv",
+  "name": "GNAT Heights and the insurance block (as Street View 5.56577,-0.19359 h119)",
+  "lat": 5.565767,
+  "lon": -0.193592,
+  "x": 2926.0,
+  "y": -4891.4,
+  "heading": 119,
+  "agl": 2.5,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "ia-chapel",
+  "name": "The chapel by the Temple (as Street View 5.56645,-0.19333 h298)",
+  "lat": 5.566454,
+  "lon": -0.193333,
+  "x": 2954.7,
+  "y": -4815.5,
+  "heading": 298,
+  "agl": 2.5,
+  "pitch": 10,
+  "back": 0
+ },
+ {
   "id": "ia-kanda-air",
   "name": "Ako Adjei Interchange (Kanda overpass) from 70 m, south-west",
   "lat": 5.57211,

@@ -43,5 +43,26 @@ ones will be authored specs (`src/hero/areas/independenceAve.ts`). Every named b
 - **Accra Ghana Temple** (`accra_temple.py`): the granite block with slim dark windows, the front pavilion with its
   arched window, the four-stage spire with slots, the gold sphere and statue (about 39 m).
 
-Next: the ordinary buildings along the avenue (GNAT Heights, MTN, the Ministry of Roads and Highways, Accra City Hotel,
-GCB, ADB, the Ridge and 37 blocks), as specs.
+## Specs (src/hero/areas/independenceAve.ts)
+
+South end: Accra City Hotel, Ministry of Roads and Highways, GCB Bank head office, ADB House, the sand slab west of the
+National Theatre, Accra Metropolitan Assembly. Ridge: MTN House, GNAT Heights (rounded west end), Zenith Bank head
+office, the beige slab behind it, the red-framed block, CalBank's car park, the white and blue block by MTN, Republic
+Bank head office, the curved tile block on Castle Rd, the four-storey courtyard block between Castle Rd and Gamel Abdul
+Nasser Ave (Open Buildings' 36 m is wrong), the new finned building at 57 Independence Ave (crane up in Aug 2024) and
+its gatehouse, the cream hip-roofed blocks beside it, the insurance company's open-deck block by GNAT, the Latter-day
+Saints chapel by the Temple. Most from Street View on Independence Ave (Aug/Sept 2024); the avenue's trees hide much
+of the frontage, so several come from side roads (Castle Rd, Gamel Abdul Nasser Ave).
+
+Left procedural for now (no clear view): the College of Physicians and Surgeons, the Netherlands Embassy (behind trees
+at the Kanda end), a few North Ridge villas.
+
+## Roads: the Ako Adjei (Kanda) interchange
+
+Three tiers: Ring Road on the ground, the roundabout one level up, the Independence Avenue flyover on top. OSM tags
+only the roundabout arcs over Ring Road as bridges, so the elevation solver kept the rest of the ring on the ground
+under the flyover and the ring went up and down. Fixed in `pipeline/accra_pipeline/roads.py` (8 Oct): a roundabout with
+any bridge arc is lifted whole as one flat deck (one absolute height), the slip roads ramp up to it, and a deck over a
+lower deck clears it. Three roundabouts in the city were lifted. Shots `docs/screens/kanda-v1/`.
+
+Next: Kanda to the 37 junction, then Liberation Road is done (Airport City), then J.J. Rawlings Ave (N4) to Legon.
