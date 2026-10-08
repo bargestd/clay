@@ -10,20 +10,21 @@ HEAD when this was written: `f7eb904` (M3 committed by the other session). All M
 
 ## Now
 
-8 Oct 2026, ~21:00 BST. Committed the authored-buildings work as `42f55c6` (Kobina asked; by path, other sessions' hunks
-left unstaged). Since then (uncommitted): The Signature apartments (terraced V slabs), Villagio Vista reworked on Kobina's
-review (green block in its mosaic, yellow tower's top box overhanging both ways, low annex), the second pass of the core
-district (Nester Square, cargo village, Shell, car-park shades, Opeibea blocks) and the Airport Residential quarter
-(apartment estate, tile-roofed villas, Pinnacle Place, Embassy of Spain, Goldfields, Palm Court, the Ministry of Foreign
-Affairs corrected to violet hip roofs). 175 buildings done in Airport City (149 authored, 26 through the procedural kernel
-with authored settings). Sheet: `docs/screens/hero-airport-city-v3-sheet.jpg`.
-Next: Kobina's review of Airport City; then the landmarks street (Terminal 3 is part of it).
+8 Oct 2026, ~14:30 BST. Committed Airport City as `0924200`. Since then (uncommitted):
+street 2, the landmarks: nine hand-built models in game on High and Ultra (Black Star Square with the gate, the arch
+stand and the grandstands; National Theatre; Nkrumah Mausoleum; Jamestown Lighthouse; Osu Castle; Accra Sports
+Stadium; Kotoka Terminal 3; World Trade Centre; Balme Library). Blender scripts on OSM outlines, a registry, a runtime
+loader. Notes `docs/hero/landmarks/notes.md`, sheet `docs/screens/hero-landmarks-v1-sheet.jpg`.
+Next: Kobina's review of the landmarks; the stadium terrain fix (below); then street 3 once the route is confirmed.
 
 ## Waiting on you
 
 - [ ] The Octagon to Legon route (PLAN M5 Track B, street 3), to confirm before that street starts.
 - [ ] Roof palette direction (rust and galvanised grey in dense areas, painted colours and tile on estates).
-- [ ] Commit the work in progress, or wait for the end of Airport City.
+- [ ] Commit the landmarks (uncommitted since `0924200`).
+- [ ] Yes or no to the stadium terrain fix: `flatten_stadiums` in `pipeline/accra_pipeline/terrain.py` (pitches inside
+      stadiums flat at the pitch level; 6 stadiums, 108 cells of 31.25 m). The terrain session reviewed it and will run
+      `run terrain` and `pack terrain` (shared data) on your yes.
 
 Decided 8 Oct: lighting, signage and car parks are later individual tasks (PLAN §4 "Later tasks"); Airport City extends
 north along Liberation Road to the Tetteh Quarshie Interchange.
@@ -358,3 +359,12 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 19:00-21:00 Commit 42f55c6. The Signature (Commons photo + satellite; new `cut` tiers with planted terraces). Villagio rework (white ends, green
   mosaic, overhang). New: `procedural` spec overrides (roof, pitch, material, colours, height through the wasm kernel), `open` skin (canopies),
   `ribbed` metal finish, rooftop `solar` arrays, labelled zoom maps (`map.py --clip --out`). Second pass of the core: 70 more buildings.
+- 8 Oct, after 0924200: Landmarks, street 2: Blender 5.2 headless pipeline (`blender/lib/accra.py`, `blender/landmarks/*.py`, sites from
+  `tools/hero/landmark_sites.py`, registry `tools/hero/landmark_registry.py` -> `src/hero/landmarks.gen.ts`, loader
+  `src/render/landmarks.ts`; material names carry the look; `drape_*` objects follow the terrain; double-sided hero materials).
+  Nine models; replaced footprints include imagery false positives inside `clear` areas (event tents on the parade ground, the
+  mausoleum pools, parked aircraft on T3's aprons). New: registry `ground` (where a model's ground level is sampled, for the
+  stadium's pitch) and `nowalls` (world rectangles where generated compound walls are left out, `buildWallMesh(..., cut)`;
+  Balme's forecourt). Stadium terrain: the DTM's stand embankments bury the east lower tier; fix proposed to the terrain session
+  (`flatten_stadiums`), which reviewed it (crash on Tema outside the grid, a no-op blend band, level too high: all fixed), waiting
+  on Kobina. T3's departures road is drawn about 1 m up by the roads layer (no crossing to lift it): roads upgrade task.

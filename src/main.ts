@@ -12,6 +12,7 @@ import { m5Enabled } from './core/flags';
 import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { createHeroMaterials } from './render/heroMaterial';
+import { Landmarks } from './render/landmarks';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
 import { Props } from './render/props';
 import { loadImages, loadKtx2 } from './render/ktx2';
@@ -225,13 +226,16 @@ async function main(): Promise<void> {
   const pool = new GenPool(q.workers);
   pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, hero: m5Enabled() && q.hero });
   const props = new Props(scene, shared);
+  // M5 authored buildings and hand-built landmarks (High and Ultra)
+  const heroMats = m5Enabled() && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined;
   const streaming = new Streaming(frame, manifest, pool, scene, [
-    buildingLayer(buildingMat, q, m5Enabled() && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined),
+    buildingLayer(buildingMat, q, heroMats),
     roadLayer(roadMat, decalMat, q),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q),
     ...(m5Enabled() ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
   ], q);
   streaming.held.add('roads').add('detail').add('walls').add('bdetail');      // first the buildings around the start: flyable sooner
+  const landmarkModels = heroMats ? new Landmarks(scene, terrain, heroMats, () => streaming.loadRadius) : null;
   // compile the road, decal, mask, cable and prop programs now (in parallel where KHR_parallel_shader_compile exists),
   // not on the frame the first road chunk appears
   {
@@ -491,6 +495,7 @@ async function main(): Promise<void> {
       streamT = 0;
       lastStreamPass = true;
       streaming.update(camera, camVel, p.y - ground);
+      landmarkModels?.update(camera);
       const R = streaming.loadRadius;
       sky.fog.near += (R * 0.38 - sky.fog.near) * 0.25;
       sky.fog.far += (R * 1.02 - sky.fog.far) * 0.25;

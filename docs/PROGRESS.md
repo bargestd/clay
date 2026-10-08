@@ -86,7 +86,12 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       (136) and Liberation Road to the interchange with The Signature and the reworked Villagio Vista (39). Notes in
       `docs/hero/airport-city/notes.md` and `docs/hero/airport-north/notes.md`. Left: Terminal 3 (landmarks), small
       houses under 8 m, second looks at the low-confidence ones, your sign-off
-- [ ] Street 2, the landmarks; 3, the Octagon to Legon (route to confirm); 4, the N1; 5, other places
+- [ ] Street 2, the landmarks: 9 hand-built models in game on High and Ultra (Black Star Square with the gate, arch and
+      stands; National Theatre; Nkrumah Mausoleum; Jamestown Lighthouse; Osu Castle; Accra Sports Stadium; Kotoka
+      Terminal 3; World Trade Centre; Balme Library), Blender scripts on OSM outlines. Notes `docs/hero/landmarks/notes.md`,
+      sheet `docs/screens/hero-landmarks-v1-sheet.jpg`. Left: the terrain fix under the stadium pitch (your yes, then
+      the terrain session runs it), your review. The Octagon and the Airport City towers come with their streets
+- [ ] Streets 3, the Octagon to Legon (route to confirm); 4, the N1; 5, other places
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
 

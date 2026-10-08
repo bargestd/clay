@@ -1,0 +1,77 @@
+# Street 2: the landmarks (M5 Track B)
+
+Hand-built models of the landmarks in `docs/landmarks.md`, on High and Ultra (`?m5=1`), in place of the shipped
+footprints. The Octagon and the Airport City towers come with their streets (Airport City: `docs/hero/airport-city/`).
+
+## How they are made
+
+- **Sites:** `tools/hero/landmark_sites.py <id>` writes `blender/sites/<id>.json`: the OSM buildings, parts and areas
+  within a radius, in metres from the landmark's anchor (`public/data/v1/landmarks.json`), and the shipped footprints
+  around it. Every model is drawn on these outlines, so it sits exactly where OSM has it.
+- **Models:** one Blender script per landmark, `blender/landmarks/<id>.py`, run headless
+  (`/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/landmarks/<id>.py`), with the
+  helpers in `blender/lib/accra.py`. Output: `public/data/v1/landmarks/<id>.glb` (generated data, git-ignored; rerun the
+  scripts to rebuild). Material names carry the look: `op_<finish>_<rrggbb>[_r%][_m%][_w%]` for opaque surfaces,
+  `gl_<rrggbb>_<refl%>[_rooms]` for glass. Objects named `drape_*` follow the terrain (pools, pitches, paving).
+- **Registry:** `tools/hero/landmark_registry.py` (run from `pipeline/` with `uv run`) writes `src/hero/landmarks.gen.ts`:
+  each model, its anchor, bounds, the shipped footprints it replaces (any that overlaps its OSM outlines by more than a
+  third, or stands inside a `clear` area), and optionally where its ground level is sampled (`ground`) and where
+  generated compound walls are left out (`nowalls`, open forecourts).
+- **Runtime:** `src/render/landmarks.ts` loads a model when the camera comes within the streaming radius and turns its
+  materials into the authored-building attributes (`src/render/heroMaterial.ts`, double-sided variants). The workers
+  leave out the replaced footprints and the walls in `noWalls` rectangles (`src/gen/walls.ts` `cut`).
+- **Shots:** poses `lm-*` in `tools/hero/make_poses.py`; `node tools/m5shots.mjs --out=lm-v1 --posefile=tools/hero/poses.json
+  --poses=lm-...`. Sheet: `docs/screens/hero-landmarks-v1-sheet.jpg`.
+
+## References
+
+Looked at only, nothing saved or traced: Wikimedia Commons photos (author and licence below), and the Google satellite
+view for roofs and plan where no photo shows them. Signage and lettering are left out (the signage task decides).
+
+| Landmark | Commons photos looked at |
+|---|---|
+| Black Star Square, Gate, Independence Arch | "Black stars square.jpg" (Youssefbhy, CC BY-SA 4.0); "Black Star Gate, Accra.jpg" (Celestinesucess, CC BY-SA 4.0); "The independence square of Ghana.jpg" (Shannon Kwabi, CC BY-SA 4.0); "Outside view of Independence Square, Accra, Ghana.jpg" (Ijon, CC BY-SA 4.0); "Independence Square, Ghana.JPG" (J3Lda77, CC BY-SA 3.0); "Independence Square, Korle-Klottey (IMG 20230201 120939).jpg" (Matti Blume, CC BY-SA 4.0) |
+| National Theatre | "National Theater of Ghana - Accra.jpg" (Amuzujoe, CC BY-SA 4.0); "National Theatre of Ghana 20060826.jpg" (Guido Sohne, CC BY-SA 2.0); "Ghana National Theater (21927550006).jpg" (David Stanley, CC BY 2.0); "A drone footage of Accra central, Ghana.jpg" (Amanor kwaku, CC BY-SA 4.0) |
+| Kwame Nkrumah Mausoleum | "Kwame Nkrumah Memorial Park & Mausoleum.jpg" and "... 3.jpg" (Fquasie, CC BY-SA 4.0); "Kwame Nkrumah mausoleum - panoramio.jpg" (Simon Ontoyin, CC BY-SA 3.0) |
+| Jamestown Lighthouse | "Jamestown Lighthouse (Accra, Ghana 2017).jpg" (Dan Sloan, CC BY-SA 2.0) |
+| Osu Castle | "Osu Castle (also known as Fort Christiansborg or Christiansborg Castle) in Accra, Ghana.jpg" (Twi inaccr, CC0); "Accra Christiansborg Castle (Osu Castle).jpg" (Danieljatuat, CC BY-SA 4.0); "Christiansborg Castle (also known as Osu Castle) 2 (cropped).jpg" (Owula kpakpo, CC BY-SA 4.0) |
+| Accra Sports Stadium | "Ohene Djan Sports Stadium, Accra.jpg" (Celestinesucess, CC BY-SA 4.0); "Accra Sports Stadium, Ghana.jpg" (Fanti Salms, CC BY-SA 4.0) |
+| Kotoka Terminal 3 | "Kotoka Int. Airport T3.jpg" (Enock4seth, CC BY-SA 4.0); "Jan 2019 Kotoka Airport Terminal 3.jpg" (Sm105, CC BY-SA 4.0) |
+| World Trade Centre Accra | "World Trade Center, Accra.jpg" and "... 2.jpg" (Fquasie, CC BY-SA 4.0) |
+| Balme Library | "Balme Library of University of Ghana, Accra, Ghana.jpg" (Rjruiziii, CC BY-SA 3.0); "The Balme Library, Legon 2.jpg" (Enock4seth, CC BY-SA 3.0) |
+
+## Per landmark
+
+- **Black Star Square** (`black_star_square.py`, site `black-star-gate`): the gate (piers, columns, entablature, attic,
+  bronze rings, black star), the Independence Arch stand (decks, gold fascias, glass lounge, white elliptical arch) and
+  eight grandstands round the parade ground. The parade ground is cleared of footprints detected in it (event tents).
+- **National Theatre** (`national_theatre.py`): granite podium, three white flared hulls on short legs rising to the fly
+  tower, from the OSM parts.
+- **Nkrumah Mausoleum** (`nkrumah_mausoleum.py`): flared corner legs, arched openings, the statue, the moat and the
+  reflecting pool draped on the terrain (both were detected as buildings; cleared).
+- **Jamestown Lighthouse** (`jamestown_lighthouse.py`): banded tower, gallery, lantern, keeper's house with shutters.
+- **Osu Castle** (`osu_castle.py`): crenellated fort with sparse arched windows, the keep, the turret.
+- **Accra Sports Stadium** (`sports_stadium.py`): the horseshoe bowl on OSM's outline, yellow lower and red upper tiers
+  with blue blocks, the covered main stand on the west, floodlights, a striped pitch with markings and goals, a grass
+  surround. The model's ground is the pitch's (registry `ground`). **Waiting:** at 31.25 m the terrain spreads the
+  stands' embankments over the pitch (14.3 m at the pitch, 18-21 m under the east stands), which buries the lower east
+  seating and ramps the draped grass. A fix is proposed in `pipeline/accra_pipeline/terrain.py` (`flatten_stadiums`:
+  pitches inside stadiums flat at the 10th percentile, 6 stadiums, 108 cells), reviewed by the terrain session; it needs
+  your yes before `run terrain` and `pack terrain` (shared data).
+- **Kotoka Terminal 3** (`kotoka_t3.py`): the 375 m pier (service level, glazed gate level, curved roof with a skylight),
+  the processor behind the forecourt, the two halls north and south, the steel-and-glass forecourt canopy on splayed
+  columns over a departures deck, six fixed links with rotundas and telescopic bridges, the two arched walkway canopies.
+  Aprons B and C are cleared of footprints (parked aircraft and bare concrete were detected as buildings). **Open:** the
+  departures road (OSM way 626883875, a bridge) is drawn by the roads layer at about 1 m, because nothing crosses it;
+  it should be at the departures level (~6 m). Roads upgrade task.
+- **World Trade Centre** (`world_trade_centre.py`): the banded slab with its teal glass cylinder, crown and mast on the
+  brick podium with arched windows; the annex with pediment bays, three-storey arched windows, colonnades, horizontal
+  windows and a recessed top floor.
+- **Balme Library** (`balme_library.py`): the ranges round the courts under broad-eaved terracotta hip roofs, the
+  timber-boarded end wings, the entrance range with its arched doorway and steps, the central block and the stepped
+  clock tower. The forecourt's generated compound wall is left out (`nowalls`).
+
+## Cost
+
+Each model is one or two draw calls (opaque, glass), 0.8-1.0 MB of glTF, loaded only near the camera. Shots at the
+landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).

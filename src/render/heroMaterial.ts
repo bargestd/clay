@@ -59,6 +59,10 @@ export interface HeroMaterials {
   /** the small parts: the opaque material with a dithered fade out to `detailR` */
   detail: THREE.MeshStandardMaterial;
   glass: THREE.MeshStandardMaterial;
+  /** double-sided twins for the hand-built landmark models (src/render/landmarks.ts), whose faces are not all wound
+   *  outwards: same shaders, no back-face culling */
+  landmark: THREE.MeshStandardMaterial;
+  landmarkGlass: THREE.MeshStandardMaterial;
   detailR: { value: number };
 }
 
@@ -66,10 +70,10 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
   const uNoise = { value: noiseTexture() };
   const uDetailR = { value: detailR };
   // ---------------------------------------------------------------------------------------------- opaque
-  const makeOpaque = (detail: boolean) => {
-  const opaque = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
+  const makeOpaque = (detail: boolean, double = false) => {
+  const opaque = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   opaque.defines = detail ? { USE_UV: '', HERO_DETAIL: '' } : { USE_UV: '' };
-  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque');
+  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '');
   opaque.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR });
     sh.vertexShader = sh.vertexShader
@@ -167,12 +171,13 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
   };
   return opaque;
   };
-  const opaque = makeOpaque(false), detail = makeOpaque(true);
+  const opaque = makeOpaque(false), detail = makeOpaque(true), landmark = makeOpaque(false, true);
 
   // ---------------------------------------------------------------------------------------------- glass
-  const glass = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 1 });
+  const makeGlass = (double = false) => {
+  const glass = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 1, side: double ? THREE.DoubleSide : THREE.FrontSide });
   glass.defines = { USE_UV: '' };
-  glass.customProgramCacheKey = () => 'hero-glass';
+  glass.customProgramCacheKey = () => 'hero-glass' + (double ? '-2s' : '');
   glass.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR });
     sh.vertexShader = sh.vertexShader
@@ -303,9 +308,10 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = 1.0;`)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-        #if defined( RE_IndirectSpecular )
+        #if defined( RE_IndirectSpecular ) && !defined( HERO_PROBE )
         {
           // the environment map is only sky: below the horizon the glass would mirror the city and the ground
+          // (skipped when the lighting upgrade sets HERO_PROBE and a captured city probe as the envMap)
           // (the sky dome is horizon-coloured down there): hazy city towards the horizon, sunlit ground straight down
           vec3 gRv = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
           float gAbove = smoothstep(-0.03, 0.06, gRv.y);
@@ -317,7 +323,10 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
         totalEmissiveRadiance += gGlassEmit;`)
       .replace('#include <fog_fragment>', HAZE_FOG);
   };
-  return { opaque, detail, glass, detailR: uDetailR };
+  return glass;
+  };
+  const glass = makeGlass(), landmarkGlass = makeGlass(true);
+  return { opaque, detail, glass, landmark, landmarkGlass, detailR: uDetailR };
 }
 
 /** BufferGeometry for one hero stream. */

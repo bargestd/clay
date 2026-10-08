@@ -1,5 +1,6 @@
 // Registry of authored streets and districts (docs/ARCHITECTURE.md §7.5.1). Each area's specs load lazily in the
 // generation workers the first time a chunk overlaps its bounds (local metres).
+import { LANDMARKS } from './landmarks.gen';
 import type { HeroArea, HeroSpec } from './types';
 
 interface AreaEntry {
@@ -11,6 +12,11 @@ interface AreaEntry {
 export const HERO_AREAS: AreaEntry[] = [
   { id: 'airport-city', bounds: [3870, -1550, 5770, 120], load: () => import('./areas/airportCity').then((m) => m.default) },
   { id: 'airport-north', bounds: [4357, -639, 5418, 2046], load: () => import('./areas/airportNorth').then((m) => m.default) },
+  // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out
+  ...LANDMARKS.map((l): AreaEntry => ({
+    id: `landmark:${l.id}`, bounds: l.bounds,
+    load: async () => ({ id: l.id, name: l.name, bounds: l.bounds, specs: l.replace.map((id) => ({ id, name: `replaced by ${l.id}`, skip: true, floors: 1, skin: [] })) }),
+  })),
 ];
 
 const loaded = new Map<string, Promise<HeroArea>>();

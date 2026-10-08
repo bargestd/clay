@@ -44,7 +44,9 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
   }
 }
 
-export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler): ChunkMesh | null {
+/** `cut` leaves out the pieces of wall (and gates) it is true for: the forecourts of the hand-built landmarks (M5). */
+export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
+  cut?: (x: number, y: number) => boolean): ChunkMesh | null {
   const t0 = performance.now();
   const ch = w.chunks.find((c) => c.ci === ci && c.cj === cj);
   if (!ch) return null;
@@ -103,6 +105,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
         let ax = px[s] + dx * f0, ay = py[s] + dy * f0, bx = px[s] + dx * f1, by = py[s] + dy * f1;
         if (pc === 0 && s > 0) { ax -= tx * t / 2; ay -= ty * t / 2; }
         if (pc === pieces - 1 && s + 2 < n) { bx += tx * t / 2; by += ty * t / 2; }
+        if (cut?.((ax + bx) / 2, (ay + by) / 2)) continue;
         const ga = terrain.heightAt(ax, ay), gb = terrain.heightAt(bx, by);
         const u0 = run + len * f0, u1 = run + len * f1;
         const ha = hgt, hb = hgt;
@@ -120,8 +123,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       if (mat === MAT.panel) {
         while (nextPilaster <= run + len) {
           const f = (nextPilaster - run) / len;
-          if (f >= 0) {
-            const x = px[s] + dx * f, y = py[s] + dy * f;
+          const x = px[s] + dx * f, y = py[s] + dy * f;
+          if (f >= 0 && !cut?.(x, y)) {
             box(x, y, tx, ty, 0.36, 0.36, terrain.heightAt(x, y), -0.2, hgt + 0.18, lighten(c, 0.08), cls, seed, hash);
           }
           nextPilaster += 4;
@@ -135,6 +138,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   // gates: a metal leaf between two posts
   for (let k = ch.gt.first; k < ch.gt.first + ch.gt.count; k++) {
     const x = ox + w.gq[2 * k] * q, y = oy + w.gq[2 * k + 1] * q;
+    if (cut?.(x, y)) continue;
     const head = (w.gHead[k] / 256) * Math.PI * 2, width = w.gW[k] / 10;
     const tx = Math.cos(head), ty = Math.sin(head);
     const g = terrain.heightAt(x, y);

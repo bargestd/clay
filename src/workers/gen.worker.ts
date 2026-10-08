@@ -9,6 +9,7 @@ import { buildBuildingDetail } from '../gen/buildingDetail';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn } from '../hero/index';
+import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { buildRoadBase, buildRoadDetail, type RoadBase, type RoadDetail } from '../gen/roads';
 import { TerrainSampler } from '../gen/terrainSampler';
@@ -66,6 +67,10 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
   return out;
 }
 
+/** generated compound walls left out round the hand-built landmarks (their open forecourts), with the authored buildings */
+const WALL_CUTS = LANDMARKS.flatMap((l) => l.noWalls ?? []);
+const wallCut = (x: number, y: number): boolean => WALL_CUTS.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+
 async function handleChunk(m: GenChunk): Promise<void> {
   const t0 = performance.now();
   active.add(m.id);
@@ -79,7 +84,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       return;
     }
     const centreW: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain) : null;
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero && WALL_CUTS.length ? wallCut : undefined) : null;
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
     scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer] : []) as Transferable[]);

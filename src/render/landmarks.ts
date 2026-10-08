@@ -1,0 +1,155 @@
+// Hand-built landmark models (blender/landmarks/*.py -> public/data/v1/landmarks/*.glb; registry src/hero/landmarks.gen.ts),
+// placed at their anchors on High and Ultra and drawn with the authored-building materials: each glTF material's name
+// carries its look (blender/lib/accra.py), which becomes the per-vertex attributes of src/render/heroMaterial.ts.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { DATA_ROOT } from '../data/manifest';
+import type { TerrainSampler } from '../gen/terrainSampler';
+import { LANDMARKS, type LandmarkEntry } from '../hero/landmarks.gen';
+import type { HeroMaterials } from './heroMaterial';
+
+const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10 };
+const ROUGH: Record<string, [number, number]> = {
+  render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0], metal: [0.38, 0.85],
+  precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7],
+};
+
+interface Look { glass: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
+
+/** op_<finish>_<rrggbb>[_r..][_m..][_w..] or gl_<rrggbb>_<refl>[_rooms] (blender/lib/accra.py). */
+function parseLook(name: string): Look {
+  const p = name.split('_');
+  const hex = (h: string): [number, number, number] => { const v = parseInt(h, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+  if (p[0] === 'gl') {
+    const rooms = p.includes('rooms');
+    return { glass: true, rgb: hex(p[1] ?? '445566'), a: Math.round((Number(p[2] ?? 45) / 100) * 255),
+      e: [30, 70, 0, (rooms ? 1 : 0) | (2 << 1)] };
+  }
+  const finish = p[1] in FIN ? p[1] : 'render';
+  let [r, m] = ROUGH[finish];
+  let w = 0.3;
+  for (const t of p.slice(3)) {
+    const v = Number(t.slice(1)) / 100;
+    if (t[0] === 'r') r = v; else if (t[0] === 'm') m = v; else if (t[0] === 'w') w = v;
+  }
+  return { glass: false, rgb: hex(p[2] ?? 'cccccc'), a: FIN[finish], e: [Math.round(r * 255), Math.round(m * 255), 255, Math.round(w * 255)] };
+}
+
+/** One glTF primitive -> non-indexed world-space geometry with the hero attributes. */
+function convert(src: THREE.BufferGeometry, look: Look, ox: number, oy: number, oz: number, drape: TerrainSampler | null): THREE.BufferGeometry {
+  const g = src.index ? src.toNonIndexed() : src.clone();
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
+  const n = pos.count;
+  const P = new Float32Array(n * 3), N = new Float32Array(n * 3), UV = new Float32Array(n * 2);
+  const C = new Uint8Array(n * 4), E = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i) + ox, z = pos.getZ(i) + oz;
+    // draped parts (pools, paving, kerbs) follow the terrain instead of the anchor's ground level
+    const y = pos.getY(i) + (drape ? drape.heightAt(x, -z) : oy);
+    const nx = nrm.getX(i), ny = nrm.getY(i), nz = nrm.getZ(i);
+    P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+    N[i * 3] = nx; N[i * 3 + 1] = ny; N[i * 3 + 2] = nz;
+    // facade uv: metres along the wall and above the anchor's ground; horizontals use world metres in the shader
+    const hl = Math.hypot(nx, nz) || 1;
+    UV[i * 2] = Math.abs(ny) < 0.7 ? x * (-nz / hl) + z * (nx / hl) : x;
+    UV[i * 2 + 1] = Math.abs(ny) < 0.7 ? y - oy : -z;
+    C[i * 4] = look.rgb[0]; C[i * 4 + 1] = look.rgb[1]; C[i * 4 + 2] = look.rgb[2]; C[i * 4 + 3] = look.a;
+    E[i * 4] = look.e[0]; E[i * 4 + 1] = look.e[1]; E[i * 4 + 2] = look.e[2]; E[i * 4 + 3] = look.e[3];
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(UV, 2));
+  out.setAttribute('aCol', new THREE.BufferAttribute(C, 4, true));
+  out.setAttribute(look.glass ? 'aRoom' : 'aPbr', new THREE.BufferAttribute(E, 4, true));
+  if (look.glass) out.setAttribute('aFrame', new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true));
+  g.dispose();
+  return out;
+}
+
+interface Slot { entry: LandmarkEntry; state: 'idle' | 'loading' | 'ready'; objects: THREE.Object3D[] }
+
+export class Landmarks {
+  private readonly slots: Slot[] = LANDMARKS.map((entry) => ({ entry, state: 'idle', objects: [] }));
+  private readonly loader = new GLTFLoader();
+  triangles = 0;
+
+  constructor(private readonly scene: THREE.Scene, private readonly terrain: TerrainSampler, private readonly mats: HeroMaterials,
+    private readonly radius: () => number) {}
+
+  /** Load models within the building radius, drop them beyond 1.2x (call at ~4 Hz). */
+  update(camera: THREE.Camera): void {
+    const R = this.radius();
+    for (const s of this.slots) {
+      const [x0, y0, x1, y1] = s.entry.bounds;
+      const dx = Math.max(x0 - camera.position.x, 0, camera.position.x - x1), dy = Math.max(y0 + camera.position.z, 0, -camera.position.z - y1);
+      const d = Math.hypot(dx, dy);
+      if (d < R && s.state === 'idle') this.load(s);
+      else if (d > R * 1.2 && s.state === 'ready') this.unload(s);
+    }
+  }
+
+  private load(s: Slot): void {
+    s.state = 'loading';
+    const [ax, ay] = s.entry.anchor;
+    const [gx, gy] = s.entry.ground ?? [0, 0];
+    const g0 = this.terrain.heightAt(ax + gx, ay + gy);
+    this.loader.loadAsync(DATA_ROOT + s.entry.file).then((gltf) => {
+      if (s.state !== 'loading') return;
+      const opaque: THREE.BufferGeometry[] = [], glass: THREE.BufferGeometry[] = [];
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+        // objects named drape_* in Blender (glTF node names; three appends _1, _2 to split primitives) hug the terrain
+        let drape = false;
+        for (let q: THREE.Object3D | null = mesh; q; q = q.parent) if (q.name.startsWith('drape')) drape = true;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const groups = geo.groups.length ? geo.groups : [{ start: 0, count: geo.index ? geo.index.count : geo.getAttribute('position').count, materialIndex: 0 }];
+        for (const gr of groups) {
+          const look = parseLook(mats[gr.materialIndex ?? 0]?.name ?? '');
+          const part = groups.length > 1 ? subGeometry(geo, gr.start, gr.count) : geo;
+          (look.glass ? glass : opaque).push(convert(part, look, ax, g0, -ay, drape ? this.terrain : null));
+        }
+        geo.dispose();
+      });
+      for (const [list, mat, tag] of [[opaque, this.mats.landmark, 'landmark_'], [glass, this.mats.landmarkGlass, 'landmarkglass_']] as const) {
+        if (!list.length) continue;
+        const merged = mergeGeometries(list, false);
+        list.forEach((g) => g.dispose());
+        if (!merged) continue;
+        merged.computeBoundingSphere();
+        const m = new THREE.Mesh(merged, mat);
+        m.name = tag + s.entry.id;
+        m.matrixAutoUpdate = false;
+        this.scene.add(m);
+        s.objects.push(m);
+        this.triangles += merged.getAttribute('position').count / 3;
+      }
+      s.state = 'ready';
+    }).catch((e: unknown) => { console.error(`landmark ${s.entry.id}:`, e); s.state = 'idle'; });
+  }
+
+  private unload(s: Slot): void {
+    for (const o of s.objects) {
+      this.scene.remove(o);
+      const m = o as THREE.Mesh;
+      this.triangles -= m.geometry.getAttribute('position').count / 3;
+      m.geometry.dispose();
+    }
+    s.objects = [];
+    s.state = 'idle';
+  }
+}
+
+function subGeometry(g: THREE.BufferGeometry, start: number, count: number): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);
+  if (g.index) out.setIndex(new THREE.BufferAttribute((g.index.array as Uint32Array).slice(start, start + count), 1));
+  else out.setDrawRange(start, count);
+  return out;
+}

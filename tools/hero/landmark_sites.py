@@ -1,0 +1,91 @@
+"""Site data for the hand-built landmarks (M5 Track B street 2): for each landmark in public/data/v1/landmarks.json, the
+OSM outlines around it (buildings, parts and areas within `radius`) in local metres relative to an anchor, and the pack
+ids of the shipped footprints the model replaces. Blender scripts (blender/landmarks/*.py) build on these outlines, so
+the models sit exactly on OSM; src/hero/areas/landmarks.ts skips the replaced footprints.
+
+  cd pipeline && uv run python ../tools/hero/landmark_sites.py [id ...]     -> blender/sites/<id>.json
+"""
+from __future__ import annotations
+
+import json
+import pickle
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pipeline"))
+import shapely  # noqa: E402
+from shapely.geometry import Point  # noqa: E402
+
+from accra_pipeline.frame import to_lonlat  # noqa: E402
+
+STAGE = ROOT / "pipeline/cache/stage"
+SRC = {0: "w", 1: "r", 2: "ob", 3: "p"}
+
+# per landmark: search radius (m) and the OSM ids whose shipped footprints the model replaces (besides the listed ones)
+SITES = {
+    "independence-arch": {"radius": 90},
+    "black-star-gate": {"radius": 330},
+    "nkrumah-mausoleum": {"radius": 140},
+    "national-theatre": {"radius": 110},
+    "jamestown-lighthouse": {"radius": 70},
+    "osu-castle": {"radius": 150},
+    "sports-stadium": {"radius": 200},
+    "kotoka-t3": {"radius": 330},
+    "world-trade-centre": {"radius": 90},
+    "balme-library": {"radius": 140},
+}
+
+
+def rings(geom):
+    out = []
+    for g in getattr(geom, "geoms", [geom]):
+        if g.geom_type == "Polygon":
+            out.append({"outer": [[round(x, 2), round(y, 2)] for x, y in g.exterior.coords[:-1]],
+                        "holes": [[[round(x, 2), round(y, 2)] for x, y in h.coords[:-1]] for h in g.interiors]})
+    return out
+
+
+def main() -> None:
+    want = sys.argv[1:] or list(SITES)
+    lms = {l["id"]: l for l in json.load(open(ROOT / "public/data/v1/landmarks.json"))}
+    osm = pickle.load(open(STAGE / "osm.pkl", "rb"))
+    bt = pickle.load(open(STAGE / "buildings_t.pkl", "rb"))["buildings"]
+    btree = shapely.STRtree([b["poly"] for b in bt])
+    out_dir = ROOT / "blender/sites"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for lid in want:
+        lm, cfg = lms[lid], SITES[lid]
+        ax, ay = lm["x"], lm["y"]
+        anchor = Point(ax, ay)
+        area = anchor.buffer(cfg["radius"])
+        listed = {s.replace("way/", "w").replace("relation/", "r").replace("node/", "n") for s in lm["osm"]}
+
+        def rel(geom):
+            return shapely.affinity.translate(geom, -ax, -ay)
+
+        feats = []
+        for coll, kind in (("buildings", "building"), ("parts", "part"), ("areas", "area")):
+            for key, tags, geom in osm[coll]:
+                if geom is None or geom.is_empty or not geom.intersects(area):
+                    continue
+                if kind == "area" and geom.area > 400000:
+                    continue
+                kid = ("p" + key[1:]) if kind == "part" else key
+                feats.append({"id": kid, "kind": kind, "listed": key in listed, "tags": {k: v for k, v in tags.items() if k != "source"},
+                              "rings": rings(rel(geom))})
+        replaced = []
+        for i in btree.query(area, predicate="intersects"):
+            b = bt[i]
+            sid = SRC[b["src"]] + str(b["key"]) if b["src"] != 2 else f"ob@{b['cx']:.1f},{b['cy']:.1f}"
+            replaced.append({"id": sid, "height": round(float(b["height"]), 1), "x": round(b["cx"] - ax, 1), "y": round(b["cy"] - ay, 1),
+                             "listed": (SRC[b["src"]] + str(b["key"])) in listed, "rings": rings(rel(b["poly"]))})
+        lon, lat = to_lonlat(ax, ay)
+        site = {"id": lid, "name": lm["name"], "anchor": [ax, ay], "lat": round(lat, 6), "lon": round(lon, 6), "radius": cfg["radius"],
+                "features": feats, "footprints": replaced}
+        json.dump(site, open(out_dir / f"{lid}.json", "w"), indent=0)
+        print(f"{lid}: {len(feats)} OSM features, {len(replaced)} shipped footprints within {cfg['radius']} m")
+
+
+if __name__ == "__main__":
+    main()

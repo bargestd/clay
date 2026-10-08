@@ -12,6 +12,9 @@ Bare earth (GLO-30 is a radar surface model: it sees roofs and tree canopy)
 Hydro flattening: the sea below 0 m with a shelving bottom; land never below 0.4 m; lagoons, the reservoir and ponds
   flat at their shoreline level (kept in `water` for M7); rivers descend monotonically along their course.
 Runway flattening: every runway, taxiway and apron on a fitted plane or profile, blended into the surroundings.
+Stadium pitches: the pitch and track inside each stadium flat at the pitch level (10th percentile of the cells over it).
+  At 31.25 m the stands' embankments (or what the filter leaves of the stands) spread over the pitch and bury the lower
+  seating of the authored stadiums.
 Land cover: WorldCover classes at 20 m (detail) and 62.5 m (ring); building coverage at 20 m (detail) and 62.5 m (ring).
 Coast field (15.625 m, `coast_field`): a 31.25 m grid can neither hold a smooth waterline (the land / sea cells make a
   staircase) nor the short bluffs at Jamestown, Osu and La (the DEM spreads a 10-15 m bank over 100 m). Four channels
@@ -222,6 +225,33 @@ def flatten_airfield(z: np.ndarray, bounds, res: float, lines: list, aprons: lis
         target = coef[0] * X + coef[1] * Y + coef[2]
         blend(poly.buffer(10), target, 60.0)
         report.append({"kind": "apron", "osm": key, "cells": int(m.sum())})
+    return z, report
+
+
+def flatten_stadiums(z: np.ndarray, bounds, res: float, stadiums: list, fields: list) -> tuple[np.ndarray, list]:
+    """The pitches and tracks (2500-15000 m2, holes filled) inside each stadium flat at a low percentile of the cells
+    over them; the cells touching the pitch (+6 m) take that level, and the runtime's bicubic makes the one-cell ramp
+    out of it, which the lower stands cover."""
+    z = z.copy()
+    tf = grid_transform(bounds, res)
+    report = []
+    for key, name, st in stadiums:
+        inside = [g for g in fields if 2500 <= g.area <= 15000 and st.buffer(5).contains(g.representative_point())]
+        if not inside:
+            continue
+        core = shapely.union_all([shapely.Polygon(p.exterior) for g in inside for p in getattr(g, "geoms", [g])])
+        m = rasterize([(core, 1)], out_shape=z.shape, transform=tf, fill=0, dtype="uint8").astype(bool)
+        if m.sum() < 2:
+            m = rasterize([(core, 1)], out_shape=z.shape, transform=tf, fill=0, dtype="uint8", all_touched=True).astype(bool)
+        if not m.any():
+            report.append({"stadium": key, "name": name, "skipped": "outside the grid"})
+            continue
+        level = float(np.percentile(z[m], 10))
+        near = rasterize([(core.buffer(6), 1)], out_shape=z.shape, transform=tf, fill=0, dtype="uint8", all_touched=True).astype(bool)
+        before = z[near].copy()
+        z[near] = level
+        report.append({"stadium": key, "name": name, "level_m": round(level, 2), "cells": int(near.sum()),
+                       "max_cut_m": round(float(np.max(before - level)), 2), "max_raise_m": round(float(np.max(level - before)), 2)})
     return z, report
 
 
@@ -501,6 +531,10 @@ def run() -> None:
             air_lines.append((t.get("aeroway"), LineString(xy), wdt))
     aprons = [(key, shapely.make_valid(g)) for key, t, g in osm["areas"] if t.get("aeroway") == "apron"]
     dtm, air = flatten_airfield(dtm, DETAIL, DETAIL_RES, air_lines, aprons)
+    stadiums = [(key, t.get("name"), shapely.make_valid(g)) for key, t, g in osm["areas"] if t.get("leisure") == "stadium"]
+    fields = [shapely.make_valid(g) for key, t, g in osm["areas"] if t.get("leisure") in ("pitch", "track")]
+    dtm, pads = flatten_stadiums(dtm, DETAIL, DETAIL_RES, stadiums, fields)
+    print(f"  stadium pitches: {pads}", file=sys.stderr)
     ring, _ = hydro(ring, sea_r, RING, RING_RES, [w for w in water_polys if w[3].area > 20000], [])
 
     # ---------------------------------------------------------------- ring meets the detail terrain

@@ -1,0 +1,125 @@
+"""Registry of the hand-built landmark models -> src/hero/landmarks.gen.ts (read by the runtime loader and by the
+generation workers, which leave out the shipped footprints a model replaces).
+
+For each model: its site (blender/sites/<site>.json, the anchor), the OSM outlines it stands in for, and from those the
+pack footprints to leave out: every shipped footprint that overlaps the union of the outlines by more than a third of
+its own area.
+
+  cd pipeline && uv run python ../tools/hero/landmark_registry.py
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "pipeline"))
+import shapely  # noqa: E402
+from shapely.geometry import Polygon  # noqa: E402
+
+# model id -> site, display name, OSM outlines it replaces
+MODELS = {
+    "black-star-square": {
+        "site": "black-star-gate", "name": "Black Star Square: Black Star Gate, Independence Arch, grandstands",
+        "replaces": ["w169866126", "w169866122", "w169866121", "w169866123", "w169866124", "w169866125", "w169866127", "w169866128",
+                     "w169866129", "w169866130"],
+        # the parade ground is empty: footprints detected inside it (event tents in the imagery) go too
+        "clear": ["w11529315"],
+    },
+    "nkrumah-mausoleum": {
+        "site": "nkrumah-mausoleum", "name": "Kwame Nkrumah Mausoleum and Memorial Park",
+        "replaces": ["w316143864"],
+        # the moat and the reflecting pool were detected as buildings in the imagery
+        "clear": ["r4254180", "r4254181"],
+    },
+    "jamestown-lighthouse": {
+        "site": "jamestown-lighthouse", "name": "Jamestown Lighthouse and keeper's house",
+        "replaces": ["w316143859", "p777917225", "p777917226", "w272612102"],
+    },
+    "osu-castle": {
+        "site": "osu-castle", "name": "Osu Castle (Fort Christiansborg)",
+        "replaces": ["w557305325", "w557305326"],
+    },
+    "national-theatre": {
+        "site": "national-theatre", "name": "National Theatre of Ghana",
+        "replaces": ["w156362159", "p775640495", "p775640496", "p775640497", "p775640498", "p775640499", "p775640500", "p775640501",
+                     "p775640503"],
+    },
+    "sports-stadium": {
+        "site": "sports-stadium", "name": "Accra Sports Stadium",
+        "replaces": ["w169866131", "w169866120"],
+        # the model's ground level is the pitch's (flat in the terrain, pipeline terrain.flatten_stadiums)
+        "ground": [46, -4],
+    },
+    "kotoka-t3": {
+        "site": "kotoka-t3", "name": "Kotoka International Airport Terminal 3",
+        "replaces": ["w598559575", "w940757709", "w1068436501", "w1210036876", "w1338018704", "w1338018705", "w1338018706",
+                     "w1338018707", "w1338018708", "w1338018709", "w1210009229", "w1210009230"],
+        # parked aircraft were detected as buildings on the aprons
+        "clear": ["w1250943682", "w1250943683"],
+    },
+    "world-trade-centre": {
+        "site": "world-trade-centre", "name": "World Trade Centre Accra (tower and annex)",
+        "replaces": ["w155291670", "w155291658"],
+    },
+    "balme-library": {
+        "site": "balme-library", "name": "The Balme Library, University of Ghana",
+        "replaces": ["r7304886"],
+        # the forecourt is open (steps, planters): no generated compound wall across it
+        "nowalls": [[-45, -75, 45, -36]],
+    },
+}
+
+
+def poly(rings):
+    out = []
+    for r in rings:
+        p = Polygon(r["outer"], r["holes"])
+        if p.is_valid and p.area > 0:
+            out.append(p)
+    return shapely.union_all(out) if out else None
+
+
+def main() -> None:
+    entries = []
+    for mid, m in MODELS.items():
+        glb = ROOT / "public/data/v1/landmarks" / f"{mid}.glb"
+        if not glb.exists():
+            print(f"{mid}: no model yet ({glb.relative_to(ROOT)}), skipped")
+            continue
+        s = json.load(open(ROOT / "blender/sites" / f"{m['site']}.json"))
+        geoms = [poly(f["rings"]) for f in s["features"] if f["id"] in m["replaces"] and f["kind"] != "area"]
+        union = shapely.union_all([g for g in geoms if g is not None]).buffer(0.5)
+        clear = [poly(f["rings"]) for f in s["features"] if f["id"] in m.get("clear", [])]
+        clear_u = shapely.union_all([c for c in clear if c is not None]) if clear else None
+        replace = []
+        for fp in s["footprints"]:
+            g = poly(fp["rings"])
+            if g is None:
+                continue
+            if g.intersection(union).area > g.area / 3 or (clear_u is not None and clear_u.contains(g.representative_point())):
+                replace.append(fp["id"])
+        minx, miny, maxx, maxy = union.bounds
+        ax, ay = s["anchor"]
+        entries.append({"id": mid, "name": m["name"], "file": f"landmarks/{mid}.glb", "anchor": [ax, ay],
+                        "bounds": [round(ax + minx - 20), round(ay + miny - 20), round(ax + maxx + 20), round(ay + maxy + 20)],
+                        "replace": sorted(replace), **({"ground": m["ground"]} if "ground" in m else {}),
+                        **({"noWalls": [[ax + r[0], ay + r[1], ax + r[2], ay + r[3]] for r in m["nowalls"]]} if "nowalls" in m else {})})
+        print(f"{mid}: replaces {len(replace)} shipped footprints")
+    out = ROOT / "src/hero/landmarks.gen.ts"
+    out.write_text("// Generated by tools/hero/landmark_registry.py: hand-built landmark models (blender/landmarks/*.py) and the shipped\n"
+                   "// footprints each replaces. Do not edit by hand.\n"
+                   "export interface LandmarkEntry {\n"
+                   "  id: string; name: string; file: string; anchor: [number, number]; bounds: [number, number, number, number]; replace: string[];\n"
+                   "  /** where the model's ground level is sampled, metres from the anchor (default the anchor) */\n"
+                   "  ground?: [number, number];\n"
+                   "  /** world rectangles [x0, y0, x1, y1] where generated compound walls are left out (open forecourts) */\n"
+                   "  noWalls?: [number, number, number, number][];\n"
+                   "}\n\n"
+                   f"export const LANDMARKS: LandmarkEntry[] = {json.dumps(entries, indent=2)};\n")
+    print(f"wrote {out.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
