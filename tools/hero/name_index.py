@@ -36,6 +36,9 @@ def main() -> None:
         for m in re.finditer(r"\b(\w+)\('([^']+)', '((?:[^'\\]|\\.)*)'", s):
             if m.group(1) != "SKIP":
                 pairs.append((m.group(2), m.group(3).replace("\\'", "'")))
+        # [id, name, storeys] tables (src/hero/areas/n4Legon.ts CAMPUS)
+        for m in re.finditer(r"\['([^']+)', '((?:[^'\\]|\\.)+)', \d+\]", s):
+            pairs.append((m.group(1), m.group(2).replace("\\'", "'")))
     bt = pickle.load(open(ROOT / "pipeline/cache/stage/buildings_t.pkl", "rb"))["buildings"]
     pos = {SRC[b["src"]] + str(b["key"]): (float(b["cx"]), float(b["cy"]), float(b["poly"].area)) for b in bt if b["src"] != 2}
     names: dict[str, tuple[float, float, float]] = {}

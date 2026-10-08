@@ -792,6 +792,66 @@
   "back": 220
  },
  {
+  "id": "n4-shiashie",
+  "name": "N4 at Shiashie: Gulf House (as Street View 5.62894,-0.17672 h262)",
+  "lat": 5.628942,
+  "lon": -0.17672,
+  "x": 4794.8,
+  "y": 2094.9,
+  "heading": 262,
+  "agl": 2.5,
+  "pitch": 10,
+  "back": 0
+ },
+ {
+  "id": "n4-obama",
+  "name": "N4 at East Legon: the blue blocks and Hotel Obama (as Street View 5.63301,-0.17694 h60)",
+  "lat": 5.633007,
+  "lon": -0.176938,
+  "x": 4770.6,
+  "y": 2544.4,
+  "heading": 60,
+  "agl": 2.5,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "n4-air",
+  "name": "N4 from Shiashie to Legon from 200 m, south",
+  "lat": 5.633,
+  "lon": -0.177,
+  "x": 4763.8,
+  "y": 2543.6,
+  "heading": 350,
+  "agl": 200,
+  "pitch": -22,
+  "back": 300
+ },
+ {
+  "id": "ug-air",
+  "name": "University of Ghana campus core from 150 m, south-east",
+  "lat": 5.6525,
+  "lon": -0.1872,
+  "x": 3633.6,
+  "y": 4700.0,
+  "heading": 315,
+  "agl": 150,
+  "pitch": -28,
+  "back": 260
+ },
+ {
+  "id": "ug-low",
+  "name": "Campus core from 30 m, south of the Balme Library",
+  "lat": 5.6505,
+  "lon": -0.187,
+  "x": 3655.8,
+  "y": 4478.8,
+  "heading": 0,
+  "agl": 30,
+  "pitch": -10,
+  "back": 60
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

@@ -37,6 +37,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 990.1
 },
 {
+"n": "Agric Science Extension",
+"x": 3963.4,
+"y": 4390.6
+},
+{
 "n": "Airport Shell",
 "x": 4960.4,
 "y": -650.7
@@ -82,14 +87,124 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5085.6
 },
 {
+"n": "Careers and Counselling Centre",
+"x": 3294.6,
+"y": 4360.4
+},
+{
+"n": "Cedi Conference Centre",
+"x": 3514.8,
+"y": 4596.8
+},
+{
+"n": "Centre for Biodiversity Conservation Research",
+"x": 3575.6,
+"y": 4893.0
+},
+{
+"n": "Chemistry Department Extension",
+"x": 3790.1,
+"y": 4753.7
+},
+{
 "n": "Christ the King Parish",
 "x": 3844.0,
 "y": -3384.0
 },
 {
+"n": "Chukka Block",
+"x": 4978.7,
+"y": 629.9
+},
+{
+"n": "College of Agric and Consumer Science",
+"x": 4014.7,
+"y": 4439.3
+},
+{
+"n": "Confucius Institute",
+"x": 3352.7,
+"y": 4317.3
+},
+{
 "n": "Consolidated Bank Ghana HQ",
 "x": 4727.3,
 "y": -1125.0
+},
+{
+"n": "Department of Chemistry",
+"x": 3801.1,
+"y": 4644.9
+},
+{
+"n": "Department of Computer Science",
+"x": 4016.4,
+"y": 4914.8
+},
+{
+"n": "Department of Earth Science",
+"x": 3917.5,
+"y": 4545.8
+},
+{
+"n": "Department of Economics",
+"x": 3610.2,
+"y": 4545.8
+},
+{
+"n": "Department of Geography and Resource Development",
+"x": 4065.3,
+"y": 4531.5
+},
+{
+"n": "Department of History",
+"x": 3356.6,
+"y": 4462.6
+},
+{
+"n": "Department of Mathematics",
+"x": 3940.4,
+"y": 4852.6
+},
+{
+"n": "Department of Modern Languages",
+"x": 3340.7,
+"y": 4363.9
+},
+{
+"n": "Department of Nutrition and Food Sciences",
+"x": 3460.4,
+"y": 4826.8
+},
+{
+"n": "Department of Physics",
+"x": 3794.9,
+"y": 4542.2
+},
+{
+"n": "Department of Plant and Environmental Biology",
+"x": 3743.2,
+"y": 4833.2
+},
+{
+"n": "Department of Sociology",
+"x": 3309.8,
+"y": 4434.6
+},
+{
+"n": "Department of Soil Science",
+"x": 3899.7,
+"y": 4437.7
+},
+{
+"n": "Department of Statistics",
+"x": 3978.7,
+"y": 4867.2
+},
+{
+"n": "ECOWAS Coastal & Marine Resources",
+"x": 3993.6,
+"y": 4732.6
 },
 {
 "n": "Ecobank Ghana head office",
@@ -112,14 +227,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -924.2
 },
 {
+"n": "Faculty of Arts",
+"x": 3507.6,
+"y": 4529.2
+},
+{
 "n": "Fidelity Bank",
 "x": 4806.2,
 "y": 312.2
 },
 {
+"n": "Frank Torto Chemistry Building",
+"x": 3818.0,
+"y": 4744.3
+},
+{
 "n": "GCB Bank head office",
 "x": 2137.1,
 "y": -6303.1
+},
+{
+"n": "GCB Lecture Building",
+"x": 3505.6,
+"y": 4972.4
 },
 {
 "n": "GCB bank branch",
@@ -132,9 +262,34 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4934.7
 },
 {
+"n": "Graduate School",
+"x": 3243.5,
+"y": 4781.6
+},
+{
+"n": "Gulf House",
+"x": 4717.2,
+"y": 2086.5
+},
+{
+"n": "Home Science",
+"x": 3930.8,
+"y": 4734.0
+},
+{
 "n": "Horizons offices",
 "x": 4684.9,
 "y": -1021.2
+},
+{
+"n": "Hotel Obama",
+"x": 4864.2,
+"y": 2592.4
+},
+{
+"n": "ISSER Building",
+"x": 3940.1,
+"y": 4910.9
 },
 {
 "n": "Ibis Styles Accra Airport",
@@ -142,9 +297,39 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -956.7
 },
 {
+"n": "Information Studies Department",
+"x": 3650.4,
+"y": 5005.4
+},
+{
+"n": "Information Studies Labs",
+"x": 3610.9,
+"y": 5018.9
+},
+{
+"n": "K Folson Building",
+"x": 3693.5,
+"y": 5025.9
+},
+{
 "n": "KASS Towers",
 "x": 4684.6,
 "y": 113.9
+},
+{
+"n": "LECIAD",
+"x": 3957.3,
+"y": 4660.6
+},
+{
+"n": "Language Centre",
+"x": 3378.1,
+"y": 4408.7
+},
+{
+"n": "Larway Oraca Building",
+"x": 3382.2,
+"y": 4816.5
 },
 {
 "n": "Latter-day Saints chapel",
@@ -152,9 +337,24 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4782.1
 },
 {
+"n": "Legon Post Office",
+"x": 3585.6,
+"y": 4523.0
+},
+{
 "n": "MTN House",
 "x": 2675.7,
 "y": -5168.2
+},
+{
+"n": "Maison Francais",
+"x": 3592.8,
+"y": 4347.4
+},
+{
+"n": "Mallet Block",
+"x": 5009.9,
+"y": 569.8
 },
 {
 "n": "Marina Mall",
@@ -187,14 +387,34 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -329.3
 },
 {
+"n": "N Block",
+"x": 3651.6,
+"y": 4944.1
+},
+{
 "n": "National Investment Bank",
 "x": 4833.9,
 "y": -1147.3
 },
 {
+"n": "Nature and Food Development Foundatiom",
+"x": 3536.8,
+"y": 4875.0
+},
+{
 "n": "Nester Square",
 "x": 4751.3,
 "y": -1228.6
+},
+{
+"n": "New N Block",
+"x": 3549.3,
+"y": 5080.7
+},
+{
+"n": "Office of The Dean of Students",
+"x": 3588.9,
+"y": 4569.4
 },
 {
 "n": "One Airport Square",
@@ -212,9 +432,34 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1152.3
 },
 {
+"n": "Political Science Department",
+"x": 3722.8,
+"y": 4962.1
+},
+{
+"n": "Psychology Department",
+"x": 3685.2,
+"y": 4985.6
+},
+{
+"n": "RIPS building",
+"x": 3974.3,
+"y": 4922.5
+},
+{
+"n": "RSGIS Lab",
+"x": 4039.3,
+"y": 4568.3
+},
+{
 "n": "Republic Bank Ghana head office",
 "x": 2428.9,
 "y": -5627.6
+},
+{
+"n": "Saddle Block",
+"x": 4979.3,
+"y": 591.7
 },
 {
 "n": "Samsung head office",
@@ -222,9 +467,24 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -391.8
 },
 {
+"n": "School Of Nursing and Midwifery",
+"x": 3313.1,
+"y": 4812.6
+},
+{
+"n": "School of Social Science",
+"x": 3622.0,
+"y": 4985.4
+},
+{
 "n": "Silver Star Tower",
 "x": 4615.7,
 "y": -1077.9
+},
+{
+"n": "Social Work Department",
+"x": 3589.9,
+"y": 4972.3
 },
 {
 "n": "Société Générale / Africa World Airlines",
@@ -272,6 +532,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4920.2
 },
 {
+"n": "University of Ghana Bookshop",
+"x": 3694.0,
+"y": 4547.1
+},
+{
+"n": "University of Ghana Business School",
+"x": 3494.7,
+"y": 4734.6
+},
+{
 "n": "Villagio",
 "x": 4631.9,
 "y": 1197.0
@@ -280,6 +550,21 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Villagio Vista",
 "x": 4726.9,
 "y": 1142.3
+},
+{
+"n": "Volta Hall",
+"x": 3372.1,
+"y": 4685.2
+},
+{
+"n": "West Africa Centre for Crop Improvement",
+"x": 3973.8,
+"y": 4324.8
+},
+{
+"n": "West African Centre for Cell Biology of Infectious Pathogens",
+"x": 3372.6,
+"y": 4950.7
 },
 {
 "n": "Zenith Bank Ghana head office",

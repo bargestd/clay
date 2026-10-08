@@ -66,8 +66,8 @@ MODELS = {
     "balme-library": {
         "site": "balme-library", "name": "The Balme Library, University of Ghana",
         "replaces": ["r7304886"],
-        # the forecourt is open (steps, planters): no generated compound wall across it
-        "nowalls": [[-45, -75, 45, -36]],
+        # the campus has no compound walls round its buildings (the satellite, Commons photos): none generated in the core
+        "nowalls": [[-480, -480, 480, 480]],
     },
     "octagon": {
         "site": "octagon", "name": "The Octagon",

@@ -387,3 +387,6 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   road solver (whole roundabout lifted as one flat deck; deck-over-deck clearance), then regenerated terrain (the approved stadium
   fix, run here since the terrain session had not), roads and pack (d317574); messaged the terrain and lighting sessions before.
   More Ridge specs (Republic Bank, Castle Rd curved block, courtyard block, 57 Independence Ave, insurance block, LDS chapel).
+- 8 Oct night: Kanda to 37 (estate flats, Adinkra Heights, 37 Military Hospital, Christ the King Parish hand-built), then the N4 to
+  Legon (Gulf House, the East Legon blocks seen on Street View) and the University of Ghana core (216 buildings in the Legon style
+  via the procedural kernel, 59 named; no generated compound walls on campus). Notes docs/hero/n4-legon/notes.md.
