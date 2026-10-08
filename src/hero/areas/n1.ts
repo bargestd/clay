@@ -118,9 +118,6 @@ const specs: HeroSpec[] = [
     blades: [{ side: { facing: 170 }, at: 0.1, floors: [3, 4], w: 0.6, d: 0.6, colour: '#f4f4f1' }],
     roof: { parapet: 1.0, coping: '#efeee9' },
   },
-  // Akro-Gate Towers, Achimota. ref: Street View George W. Bush Hwy Aug 2024 (5.60875,-0.24112 h0): four storeys of tan
-  // render, the upper floors banded with vertical louvre fins, glass shopfronts under a red canopy (the bank's sign
-  // left out); its beige neighbour of four storeys with punched windows.
   // Akro-Gate Towers (OSM's name; Street View shows the louvred building as the western of the pair), Achimota. ref:
   // Street View George W. Bush Hwy Aug 2024 (5.60875,-0.24112 h0): to the west, four storeys of tan render banded with
   // vertical louvre fins over glass shopfronts under a red canopy (the bank's sign left out); to the east, four beige
@@ -142,6 +139,39 @@ const specs: HeroSpec[] = [
     ],
     ground: { canopies: [{ sides: { facing: 175 }, depth: 2.0, h: 4.0, t: 0.5, colour: '#c8302c' }] },
     roof: { parapet: 1.0, coping: '#c7b48f' },
+  },
+  // Kwashieman: a four-storey market block on the highway (the shops' signs and the billboard left out). ref: Street
+  // View George W. Bush Hwy Aug 2024 (5.60618,-0.24995 h157): beige render, galleries with railings along the front on
+  // the upper floors, small blue-framed windows, open shopfronts and a passage on the ground; its green two-storey
+  // neighbour to the west with white window surrounds over shops.
+  {
+    id: 'ob@-3289.7,-480.9', floors: 4, groundH: 4.2, floorH: 3.3,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.0, mullion: '#55595e', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: punched('#c9b48e', 3.0, [1.2, 1.2], OFFICE, '#3a64a8') },
+    ],
+    balconies: [{ sides: { facing: 337 }, floors: [1, 3], every: 1, w: 1, depth: 1.4, slab: '#cbb994', rail: 'bars', railColour: '#5b5f63' }],
+    roof: { parapet: 1.2, coping: '#bba680' },
+  },
+  {
+    id: 'ob@-3316.8,-467.9', floors: 2, groundH: 3.8, floorH: 3.3,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 2.6, mullion: '#4f5357', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: punched('#2f8a4e', 2.8, [1.2, 1.3], OFFICE, '#e9e9e4', { surround: { w: 0.2, d: 0.06, colour: '#f1f1ec' } }) },
+    ],
+    roof: { parapet: 0.8, coping: '#f1f1ec' },
+  },
+  // Kwashieman, north of the highway: a five-storey block still under scaffolding in Aug 2024, built here as finished.
+  // ref: Street View (5.60086,-0.26065 h170): a grey frame infilled with warm stone-pattern tiles, arched windows with
+  // yellow surrounds (square-headed here), yellow vertical strips, a yellow roof edge.
+  {
+    id: 'ob@-4487.2,-1049.5', floors: 5, groundH: 3.8, floorH: 3.4,
+    skin: [{ skin: punched('#9d8a76', 3.6, [1.4, 2.0], OFFICE, '#7b7f84', { finish: 'tile', surround: { w: 0.14, d: 0.06, colour: '#d6b52a' }, ledge: { d: 0.12, h: 0.45, colour: '#86898c' } }) }],
+    blades: [
+      { side: { facing: 350 }, at: 0.36, floors: [1, 4], w: 0.6, d: 0.12, colour: '#d6b52a' },
+      { side: { facing: 350 }, at: 0.64, floors: [1, 4], w: 0.6, d: 0.12, colour: '#d6b52a' },
+    ],
+    roof: { parapet: 1.0, coping: '#d6b52a' },
   },
 ];
 

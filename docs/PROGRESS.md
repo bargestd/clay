@@ -93,9 +93,15 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       the terrain session runs it), your review. The Octagon and the Airport City towers come with their streets
 - [ ] Street 3, the Octagon to the University of Ghana (Independence Avenue, Liberation Rd, J.J. Rawlings Ave, Legon Road):
       The Octagon (landmark); CalBank, Ecobank and Standard Chartered head offices and the Accra Ghana Temple hand-built;
-      the south end of Independence Avenue as specs (Accra City Hotel, Ministry of Roads and Highways, GCB, ADB House).
-      Every named building is searchable in Fly-to ("Building"). Notes `docs/hero/independence-ave/notes.md`
-- [ ] Streets 4, the N1; 5, other places
+      the south end of Independence Avenue as specs (Accra City Hotel, Ministry of Roads and Highways, GCB, ADB House),
+      Ridge, Kanda to 37 (Christ the King Parish hand-built), the N4 to Legon and the University of Ghana core (216
+      buildings in the Legon style); the Kanda interchange's three tiers fixed in the road solver. Every named building
+      is searchable in Fly-to ("Building"). Notes `docs/hero/independence-ave/notes.md`, `docs/hero/n4-legon/notes.md`
+- [ ] Street 4, the N1 (George Walker Bush Highway, Tetteh Quarshie to Mallam): 20 specs and the green faceted building
+      at Achimota hand-built; the SEED tower, Tullow, Deloitte, Nestle, 20 N1, Assemblies of God Liberty Centre,
+      Akro-Gate Towers, Kwashieman; the bare frames as frames. West of Kwashieman Street View is mostly 2016, so left for
+      newer imagery. Notes `docs/hero/n1/notes.md`, sheet `docs/screens/hero-n1-sheet.jpg`
+- [ ] Street 5, other places
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
 

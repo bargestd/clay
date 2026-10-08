@@ -960,6 +960,30 @@
   "back": 0
  },
  {
+  "id": "n1-kwash",
+  "name": "N1 Kwashieman: the market block and its green neighbour (as Street View 5.60618,-0.24995 h157)",
+  "lat": 5.606183,
+  "lon": -0.24995,
+  "x": -3318.2,
+  "y": -422.0,
+  "heading": 157,
+  "agl": 2.5,
+  "pitch": 10,
+  "back": 0
+ },
+ {
+  "id": "n1-kwash-n",
+  "name": "N1 Kwashieman: the yellow-trimmed block north of the highway (as Street View 5.60086,-0.26065 h170)",
+  "lat": 5.600861,
+  "lon": -0.26065,
+  "x": -4503.7,
+  "y": -1010.5,
+  "heading": 170,
+  "agl": 2.5,
+  "pitch": 12,
+  "back": 0
+ },
+ {
   "id": "n1-west-air",
   "name": "N1 from Achimota west to Kwashieman from 200 m, south",
   "lat": 5.602,

@@ -390,3 +390,11 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 8 Oct night: Kanda to 37 (estate flats, Adinkra Heights, 37 Military Hospital, Christ the King Parish hand-built), then the N4 to
   Legon (Gulf House, the East Legon blocks seen on Street View) and the University of Ghana core (216 buildings in the Legon style
   via the procedural kernel, 59 named; no generated compound walls on campus). Notes docs/hero/n4-legon/notes.md.
+- 8 Oct late: street 4, the N1 (4df3b54, c9254ba, 29b8f9f, then this one): inventory `docs/hero/n1/` (8,143 buildings).
+  Dzorwulu (SEED tower, Tullow, Deloitte, Nestle and the tower behind it, the curved glass office by the Petroleum
+  Commission and the crane beside it), Achimota (20 N1; the green faceted building hand-built, `n1_green.py`),
+  Akweteyman (Assemblies of God Liberty Centre, Akro-Gate Towers) and Kwashieman (the market block, the yellow-trimmed
+  block). Many of the tallest footprints are frames or building sites in 2024 (`frame()` helper) or stale; west of
+  Kwashieman the highway's Street View is May 2016, so it waits. Notes `docs/hero/n1/notes.md`, sheet
+  `docs/screens/hero-n1-sheet.jpg`. Next: street 5, other places (Legon's Great Hall, the halls and the main gate
+  first).

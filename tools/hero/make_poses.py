@@ -94,6 +94,8 @@ P = [
  ("n1-20", "20 N1, Achimota (as Street View 5.61372,-0.22325 h164)", 5.613724, -0.223254, 164, 2.5, 14, 0),
  ("n1-aog", "N1 Akweteyman: Assemblies of God, Liberty Centre (as Street View 5.60892,-0.23997 h355)", 5.608923, -0.239972, 355, 2.5, 12, 0),
  ("n1-akro", "N1 Achimota: Akro-Gate Towers (as Street View 5.60875,-0.24112 h0)", 5.608752, -0.241117, 0, 2.5, 14, 0),
+ ("n1-kwash", "N1 Kwashieman: the market block and its green neighbour (as Street View 5.60618,-0.24995 h157)", 5.606183, -0.24995, 157, 2.5, 10, 0),
+ ("n1-kwash-n", "N1 Kwashieman: the yellow-trimmed block north of the highway (as Street View 5.60086,-0.26065 h170)", 5.600861, -0.26065, 170, 2.5, 12, 0),
  ("n1-west-air", "N1 from Achimota west to Kwashieman from 200 m, south", 5.6020, -0.2450, 300, 200, -22, 300),
  ("lm-oct-ne", "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')", 5.552209, -0.203204, 225, 1.7, 22, 80),
  ("lm-oct-west", "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')", 5.551848, -0.204061, 90, 1.7, 22, 62),
