@@ -44,8 +44,10 @@ for (const preset of presets) {
   const result = { milestone, date: today(), qset, uncapped: !args.includes('--vsync'), ...r, flyableMs, initialMB: +(bytes / 1e6).toFixed(2), network: '25 Mbit/s, 40 ms RTT, cold cache' };
   const file = join(ROOT, 'docs/perf', `${today()}-${milestone}-${preset}${tag}.json`);
   await writeFile(file, JSON.stringify(result, null, 1) + '\n');
-  console.log(`${preset}: ${r.fpsAvg} fps avg, 1% low ${r.low1Fps}, p99 ${r.p99Ms} ms, worst ${r.worstMs} ms, ` +
-    `${r.framesOver33ms} frames > 33 ms, ${r.drawCallsMax} draws max, ${r.trianglesMaxM} M tris max, GPU ${r.gpuMsAvg ?? 'n/a'} ms -> ${file.replace(ROOT, '')}`);
+  // the WebGL timer query over-reports on Apple GPUs (6.7 ms with only the sky drawn): the uncapped frame p50 is the
+  // GPU cost while GPU-bound; the timer stays in the JSON for comparison with older runs
+  console.log(`${preset}: ${r.fpsAvg} fps avg, 1% low ${r.low1Fps}, p50 ${r.p50Ms} ms, p99 ${r.p99Ms} ms, worst ${r.worstMs} ms, ` +
+    `${r.framesOver33ms} frames > 33 ms, ${r.drawCallsMax} draws max, ${r.trianglesMaxM} M tris max (GPU timer ${r.gpuMsAvg ?? 'n/a'} ms) -> ${file.replace(ROOT, '')}`);
   await ctx.close();
 }
 } finally {

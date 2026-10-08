@@ -1,7 +1,7 @@
 // Messages between the main thread and the workers. Results carry transferable buffers.
 import type { ChunkMesh } from '../gen/buildings';
 import type { RoadBase, RoadDetail } from '../gen/roads';
-import type { SlopeLevel } from '../gen/terrainMaps';
+import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 
@@ -40,8 +40,11 @@ export interface WorldInit {
 export interface WorldLater { type: 'night' | 'ground' }
 export type WorldRequest = WorldInit | WorldLater;
 
-/** GPU terrain inputs (src/gen/terrainMaps.ts): RG half-float slope maps with mips and the node height bounds pyramid */
-export interface TerrainMaps { slopeDetail: SlopeLevel[]; slopeRing: SlopeLevel[]; nodeBounds: Float32Array }
+/**
+ * GPU terrain inputs (src/gen/terrainMaps.ts): RG half-float slope maps with mips, the node height bounds pyramid, and
+ * built-up coverage (0..255) on the ring grid for the far-field carpet
+ */
+export interface TerrainMaps { slopeDetail: SlopeLevel[]; slopeRing: SlopeLevel[]; nodeBounds: Float32Array; coverRing: Grid8 }
 
 export type WorldResponse =
   | { type: 'terrain'; data: TerrainData; ms: number; bytes: number }

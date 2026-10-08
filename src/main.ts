@@ -51,7 +51,9 @@ interface AccraApi {
     /** profiling: draw the terrain / sea at all, ground textures and classes on or off */
     terrainVisible?: boolean; seaVisible?: boolean; gtex?: number; cls?: number; splatNear?: number; splatFar?: number;
     /** profiling: show or hide scene objects by name prefix (chunk_, roads_, decals_, detail_, props, ...) */
-    layers?: Record<string, boolean>; water?: [number, number, number, number] }): void;
+    layers?: Record<string, boolean>; water?: [number, number, number, number];
+    /** built-up carpet height at full coverage (m; 0 = off) */
+    carpet?: number }): void;
 }
 declare global { interface Window { __accra: AccraApi } }
 
@@ -409,6 +411,7 @@ async function main(): Promise<void> {
       if (o.splatNear !== undefined) terrainR.u.uSplatNear.value = o.splatNear;
       if (o.splatFar !== undefined) terrainR.u.uSplatFar.value = o.splatFar;
       if (o.water) terrainR.u.uWater.value.set(...o.water);
+      if (o.carpet !== undefined) terrainR.u.uCarpetH.value = o.carpet;
       if (o.layers) {
         const L = o.layers;
         scene.traverse((ob) => { for (const k in L) if (ob.name.startsWith(k)) ob.visible = L[k]; });

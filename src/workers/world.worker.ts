@@ -31,9 +31,11 @@ async function start(m: WorldInit): Promise<void> {
   scope.postMessage({ type: 'terrain', data, ms: performance.now() - t0, bytes: tBytes } satisfies WorldResponse);
 
   const t1 = performance.now();
-  const maps = { slopeDetail: slopeMips(data.detail, data.hStep), slopeRing: slopeMips(data.ring, data.hStep), nodeBounds: nodeBounds(data) };
+  const cg = grids.cover_ring;
+  const coverRing = { data: terr.u8('cover_ring').slice(), w: cg.shape[1], h: cg.shape[0] };
+  const maps = { slopeDetail: slopeMips(data.detail, data.hStep), slopeRing: slopeMips(data.ring, data.hStep), nodeBounds: nodeBounds(data), coverRing };
   scope.postMessage({ type: 'terrainMaps', maps, ms: performance.now() - t1 } satisfies WorldResponse,
-    [...maps.slopeDetail, ...maps.slopeRing].map((l) => l.data.buffer).concat(maps.nodeBounds.buffer) as Transferable[]);
+    [...maps.slopeDetail, ...maps.slopeRing, coverRing].map((l) => l.data.buffer).concat(maps.nodeBounds.buffer) as Transferable[]);
   detailBounds = grids.h_detail.bounds;
 }
 

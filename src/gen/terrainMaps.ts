@@ -79,6 +79,9 @@ export function slopeMips(g: HeightGrid, hStep: number): SlopeLevel[] {
 
 export interface SlopeLevel { data: Uint16Array; w: number; h: number }
 
+/** an 8-bit grid, north-first rows (built-up coverage on the ring grid, 0..255) */
+export interface Grid8 { data: Uint8Array; w: number; h: number }
+
 /** offset (in floats) of LOD `l` in the node-bounds pyramid; each node holds min, max */
 export function nodeLevelOffset(l: number): number {
   let o = 0;

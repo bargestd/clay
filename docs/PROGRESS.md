@@ -50,7 +50,7 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 ### M3 Terrain and ground
 
 - [x] Bare-earth DEM (no building or tree bumps), hydro flattening, runway and airfield flattening
-- [x] Horizon ring to 40 km: terrain, ground colour, water
+- [x] Horizon ring to 40 km: terrain, ground colour, water, and the built-up carpet (8 Oct, after the M3 commit)
 - [x] Sentinel-2 composites: 10 m over the city, 40 m over the ring
 - [x] Ground classes from WorldCover, OSM areas and waterways, refined by Sentinel-2
 - [x] GPU terrain (CDLOD) with bicubic heights shared by roads, buildings and the camera; morphing, no cracks
@@ -178,6 +178,10 @@ Plan usage when this was written: 45% of the current 5-hour window and **94% of 
 - **Loading:** the first view needs the terrain (2.1 MB), the city colour (1.2 MB on High, 0.3 MB on Low) and the 80 m
   ring colour (0.2 MB). The roof-free ground colour, the ground classes (2.6 MB), the ground textures (5.2 MB) and the
   night light (overview, 1.2 MB) load once the city is flyable.
+- **Built-up carpet** (finished 8 Oct, after the M3 commit): beyond the building streaming radius the terrain rises by
+  the ring's building coverage × 4.5 m, the mean building volume the bare-earth step removed. At those ranges that is
+  a pixel at most; a roof texture for the ring's 40 m colour was tried and dropped because a roof there is under a
+  pixel. The far city's real mass comes with M5's LOD2 buildings.
 - **Debug:** `?debug` panel with relief exaggeration (×1–6, terrain only), Earth curvature and the LOD mode;
   `?curve=1` turns curvature on from the start (terrain and sea drop by d²/2R: 125 m at 40 km).
 
@@ -216,7 +220,7 @@ Two things cut the cost on the way: textures only out to 500 m on High (beyond ~
 all four children of a split node, over-tessellating every LOD band). Building generation is unchanged (3.1 µs a
 building).
 
-**The GPU timer is not trustworthy on this machine.** With nothing drawn but the sky it reports 6.7 ms while frames take
+**The GPU timer is not trustworthy on this machine** (`npm run bench` now prints the frame p50 first). With nothing drawn but the sky it reports 6.7 ms while frames take
 0.2 ms, and M4's 4.55 ms "GPU per frame" was already above its own 3.3 ms average frame. ANGLE's Metal timer seems to
 follow clock state and frame pacing rather than work. The table therefore gives the frame time while GPU-bound; the
 raw timer value stays in the JSON (`gpuMsAvg`, 8.0 ms High, 2.7 ms Low) for comparison only.

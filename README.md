@@ -31,4 +31,7 @@ URL options: `?q=low|medium|high|ultra`, `?qset=key:value,...` (override any qua
 | `node tools/street.mjs M4 [--dev] [--night] [--only=ring,oxford]` | Street-level, drone and horizon shots at named poses -> `docs/screens/M4-street/` |
 | `node tools/parity.mjs` | Cold load and uncapped fps against the old viewer at every bookmark pose |
 | `uv run --no-project --with pillow python tools/contact_sheet.py M1 M0` | Side-by-side contact sheet of two milestones |
+| `node tools/variants.mjs '{"a":{...},"b":{...}}' --poses=cbd,bm:weija:overview` | Same poses under different debug settings (`setTerrain` options, night), against the dev server -> `test-results/variants/` |
+| `node tools/profile.mjs '{"on":{},"off":{"terrainVisible":false}}' [--q=low]` | Uncapped frame time at fixed poses with features or layers switched off: what each part costs |
+| `uv run --no-project --with pillow python tools/sheet.py out.jpg 3 a=x.jpg b=y.jpg` | Labelled grid of screenshots |
 | `npm run deploy` | Build and publish to Cloudflare Pages (run `npx wrangler@4.148.0 login` once first) |

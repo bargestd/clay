@@ -7,8 +7,11 @@
 // Shading: per-pixel normals from slope maps (full detail at any mesh LOD), Sentinel-2 colour (the city as photographed
 // beyond the road radius, the ground without roofs and roads inside it, a 40 m ring outside the detail domain), and
 // close up nine CC0 ground textures splatted by the 10 m ground classes, modulating that colour rather than replacing it.
+// Beyond the building streaming radius a built-up carpet takes over from the buildings: the ground rises by building
+// coverage times the ring's mean height, putting back what the bare-earth step took off (a pixel at most at those
+// ranges; the far city's look is the photographed colour, its mass comes with M5's LOD2).
 import * as THREE from 'three';
-import { NODE, nodeLevelOffset, type SlopeLevel } from '../gen/terrainMaps';
+import { NODE, nodeLevelOffset, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
 import { EDGE_FADE, MESH_STEP, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import type { TerrainMaps } from '../workers/protocol';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
@@ -22,6 +25,8 @@ export const GROUND_LAYERS = ['laterite', 'earth', 'grass', 'leaves', 'sparse', 
 /** metres per texture repeat */
 const GTILE = [4.0, 3.6, 2.6, 3.0, 3.4, 3.6, 3.2, 5.0, 3.4];
 const ROT = { c: 0.8, s: 0.6, scale: 0.71 };       // anti-tiling second sample, as on the roads
+/** mean building height in the ring (pipeline terrain.py RING_BUILT_H): the carpet's full height */
+const CARPET_H = 4.5;
 
 export interface TerrainOptions {
   mode: TerrainMode;
@@ -64,6 +69,8 @@ export class TerrainRenderer {
     /** beyond this distance (m) only the dominant ground class is textured */
     uSplatNear: { value: 150 },
     uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGOff2: { value: GTILE.map(() => new THREE.Vector2()) }, uGTile: { value: GTILE.slice() },
+    /** built-up coverage on the ring grid, and the carpet height (m) at full coverage */
+    uCover: { value: null as THREE.Texture | null }, uCarpetH: { value: CARPET_H },
   };
   /** nodes drawn last frame, per LOD */
   readonly drawn = new Array<number>(NODE.levels).fill(0);
@@ -90,6 +97,7 @@ export class TerrainRenderer {
     u.uHR.value = heightTexture(t.ring);
     u.uSlD.value = slopeTexture(maps.slopeDetail);
     u.uSlR.value = slopeTexture(maps.slopeRing);
+    u.uCover.value = coverTexture(maps.coverRing);
     const d = t.detail.bounds, r = t.ring.bounds;
     u.uDRect.value.set(d[0], d[3], 1 / t.detail.res, 0);
     u.uRRect.value.set(r[0], r[3], 1 / t.ring.res, 0);
@@ -137,7 +145,7 @@ export class TerrainRenderer {
     // the M0 sky's blue ambient comes twice (hemisphere light and environment map); less of the latter on the ground
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze });
+      Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
@@ -162,7 +170,7 @@ export class TerrainRenderer {
     // the picker renders depth with this (the patch grid only becomes terrain in the vertex shader)
     this.pickMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.pickMaterial.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u, { uOrigin: origin });
+      Object.assign(sh.uniforms, u, { uOrigin: origin, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
     };
     this.pickMaterial.customProgramCacheKey = () => 'terrain-m3-pick';
@@ -250,7 +258,7 @@ export class TerrainRenderer {
     const o = this.lvlOff[l] + (j * n + i) * 2;
     const k = this.u.uExag.value;
     let lo = this.nb[o] * k;
-    const hi = this.nb[o + 1] * k;
+    const hi = this.nb[o + 1] * k + this.u.uCarpetH.value;
     if (this.u.uCurv.value > 0) {
       const dx = Math.max(Math.abs(x0 - c.x), Math.abs(x0 + size - c.x)), dz = Math.max(Math.abs(-y1 - c.z), Math.abs(-y1 + size - c.z));
       lo -= this.u.uCurv.value * (dx * dx + dz * dz);
@@ -341,6 +349,17 @@ function heightTexture(g: HeightGrid): THREE.DataTexture {
   return tex;
 }
 
+function coverTexture(g: Grid8): THREE.DataTexture {
+  const tex = new THREE.DataTexture(g.data, g.w, g.h, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.internalFormat = 'R8';
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.unpackAlignment = 1;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function slopeTexture(levels: SlopeLevel[]): THREE.DataTexture {
   const tex = new THREE.DataTexture(levels[0].data, levels[0].w, levels[0].h, THREE.RGFormat, THREE.HalfFloatType);
   tex.internalFormat = 'RG16F';
@@ -403,6 +422,9 @@ function patchVertex(vs: string): string {
       uniform float uCheb;
       uniform float uCurv;
       uniform vec3 uOrigin;
+      uniform sampler2D uCover;
+      uniform float uCarpetH;
+      uniform float uFadeR;
       varying vec3 vRel;
       varying vec2 vLoc;
       ${HEIGHT_GLSL}`)
@@ -421,6 +443,14 @@ function patchVertex(vs: string): string {
       vec2 gm = gi - odd * mk;
       vec2 pl = vec2(aNode.x + gm.x * sp, aNode.y - gm.y * sp);
       float h = (mk > 0.0 && odd.x + odd.y > 0.0) ? terrainH(pl) : h0;
+      // the built-up carpet rises where the buildings have streamed out (they dither out by 0.99 of the radius)
+      {
+        float cfade = clamp((length(vec2(pl.x - cameraPosition.x, -pl.y - cameraPosition.z)) - uFadeR) / (0.25 * uFadeR), 0.0, 1.0);
+        if (cfade > 0.0) {
+          vec2 cuv = vec2(pl.x - uRRect.x, uRRect.y - pl.y) * uRRect.z / vec2(textureSize(uCover, 0));
+          h += uCarpetH * cfade * textureLod(uCover, cuv, 0.0).r;
+        }
+      }
       vec3 transformed = vec3(pl.x, h, -pl.y);
       vRel = vec3((aNode.x - uOrigin.x) + gm.x * sp, h, (-aNode.y - uOrigin.z) + gm.y * sp);
       vLoc = pl;
