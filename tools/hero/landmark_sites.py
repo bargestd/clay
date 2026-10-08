@@ -34,6 +34,7 @@ SITES = {
     "kotoka-t3": {"radius": 330},
     "world-trade-centre": {"radius": 90},
     "balme-library": {"radius": 140},
+    "octagon": {"radius": 130},
 }
 
 

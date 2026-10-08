@@ -247,5 +247,23 @@ export const LANDMARKS: LandmarkEntry[] = [
         4611.9
       ]
     ]
+  },
+  {
+    "id": "octagon",
+    "name": "The Octagon",
+    "file": "landmarks/octagon.glb",
+    "anchor": [
+      1818.0,
+      -6420.8
+    ],
+    "bounds": [
+      1746,
+      -6516,
+      1890,
+      -6358
+    ],
+    "replace": [
+      "p389939159"
+    ]
   }
 ];

@@ -69,6 +69,10 @@ MODELS = {
         # the forecourt is open (steps, planters): no generated compound wall across it
         "nowalls": [[-45, -75, 45, -36]],
     },
+    "octagon": {
+        "site": "octagon", "name": "The Octagon",
+        "replaces": ["w663861439", "p389939159"],
+    },
 }
 
 

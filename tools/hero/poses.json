@@ -792,6 +792,42 @@
   "back": 220
  },
  {
+  "id": "lm-oct-ne",
+  "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
+  "lat": 5.552209,
+  "lon": -0.203204,
+  "x": 1861.0,
+  "y": -6390.8,
+  "heading": 225,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 80
+ },
+ {
+  "id": "lm-oct-west",
+  "name": "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')",
+  "lat": 5.551848,
+  "lon": -0.204061,
+  "x": 1766.1,
+  "y": -6430.7,
+  "heading": 90,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 62
+ },
+ {
+  "id": "lm-oct-air",
+  "name": "The Octagon from 130 m, north",
+  "lat": 5.551848,
+  "lon": -0.203592,
+  "x": 1818.0,
+  "y": -6430.7,
+  "heading": 200,
+  "agl": 130,
+  "pitch": -32,
+  "back": 210
+ },
+ {
   "id": "an-site",
   "name": "Construction site north of Airport Rd (SV 5.60860,-0.17560 h345)",
   "lat": 5.6086,

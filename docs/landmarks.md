@@ -17,6 +17,6 @@ extruded footprints.
 | Accra Sports Stadium | way/11526929 | in game (High, Ultra) | Bowl on way/169866131, main stand way/169866120. Terrain fix under the pitch waiting (see notes). |
 | Kotoka Terminal 3 | way/598559575 | in game (High, Ultra) | With the halls, forecourt canopy, fixed links and walkway canopies. |
 | World Trade Centre Accra | way/155291670, way/155291658 | in game (High, Ultra) | Mis-tagged `building=hut` in OSM; tower and annex built on the `building:part`s. |
-| The Octagon | way/663861439 | extruded footprint | Mis-tagged `building=shed`. |
-| Airport City towers (One Airport Square, Atlantic Tower) | way/374926578, way/400795306, way/400795311 | extruded footprint | |
+| The Octagon | way/663861439 | in game (High, Ultra) | Mis-tagged `building=shed`; built on part 389939159. |
+| Airport City towers (One Airport Square, Atlantic Tower) | way/374926578, way/400795306, way/400795311 | in game (High, Ultra) | Authored specs with Airport City (`src/hero/areas/airportCity.ts`). |
 | Balme Library | relation/7304886 | in game (High, Ultra) | |

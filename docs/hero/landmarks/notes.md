@@ -1,7 +1,7 @@
 # Street 2: the landmarks (M5 Track B)
 
 Hand-built models of the landmarks in `docs/landmarks.md`, on High and Ultra (`?m5=1`), in place of the shipped
-footprints. The Octagon and the Airport City towers come with their streets (Airport City: `docs/hero/airport-city/`).
+footprints. The Airport City towers came with their street (`docs/hero/airport-city/`).
 
 ## How they are made
 
@@ -39,6 +39,7 @@ view for roofs and plan where no photo shows them. Signage and lettering are lef
 | Accra Sports Stadium | "Ohene Djan Sports Stadium, Accra.jpg" (Celestinesucess, CC BY-SA 4.0); "Accra Sports Stadium, Ghana.jpg" (Fanti Salms, CC BY-SA 4.0) |
 | Kotoka Terminal 3 | "Kotoka Int. Airport T3.jpg" (Enock4seth, CC BY-SA 4.0); "Jan 2019 Kotoka Airport Terminal 3.jpg" (Sm105, CC BY-SA 4.0) |
 | World Trade Centre Accra | "World Trade Center, Accra.jpg" and "... 2.jpg" (Fquasie, CC BY-SA 4.0) |
+| The Octagon | "The Octagon - Ghana.jpg" (Fquasie, CC BY-SA 4.0); "Octagon Ghana.jpg" (Amuzujoe, CC BY-SA 4.0); "The Octagon, Accra .jpg" (Enock4seth, CC BY-SA 4.0) |
 | Balme Library | "Balme Library of University of Ghana, Accra, Ghana.jpg" (Rjruiziii, CC BY-SA 3.0); "The Balme Library, Legon 2.jpg" (Enock4seth, CC BY-SA 3.0) |
 
 ## Per landmark
@@ -83,6 +84,11 @@ view for roofs and plan where no photo shows them. Signage and lettering are lef
 - **World Trade Centre** (`world_trade_centre.py`): the banded slab with its teal glass cylinder, crown and mast on the
   brick podium with arched windows; the annex with pediment bays, three-storey arched windows, colonnades, horizontal
   windows and a recessed top floor.
+- **The Octagon** (`octagon.py`): a U of office floors round a courtyard open to the south, on a podium of shops behind
+  a colonnade and a band of louvres; the chamfered north-west and north-east corners are faceted bays of ribbon glazing
+  between white pylons rising past the roof; the west front (Independence Avenue) a grid of dark glass in silver frames;
+  the other faces a white grid of punched windows (flat quads, to keep the model under 1 MB). Twelve storeys, 40 m to
+  the parapet, from the photos (OSM: 30 m). Signage left out.
 - **Balme Library** (`balme_library.py`): the ranges round the courts under broad-eaved terracotta hip roofs, the
   timber-boarded end wings, the entrance range with its arched doorway and steps, the central block and the stepped
   clock tower. The forecourt's generated compound wall is left out (`nowalls`).
