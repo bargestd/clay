@@ -3,9 +3,10 @@
 Reference (looked at only; docs/hero/independence-ave/notes.md): Wikimedia Commons "CalBank Head Office.jpg" (Gradexx911,
 CC BY-SA 4.0), the front and the north side at dusk; Street View at the entrance (Sept 2018, look only). A three-storey
 podium wrapped in white bands that undulate across the glass; above it, set back on the north and the front, a tower of
-blue glass behind gold frames two storeys high, staggered row to row like brickwork, with a louvred slot low in the
-front; two white floors at the top and a roof frame. Outline from OSM (blender/sites/calbank-hq.json): way/902213083,
-76 m in Open Buildings. Signage left out.
+blue glass whose gold bands draw the Nsaa adinkra on each face, dark louvred slots in its gaps; two white floors at the
+top and a roof frame (Kobina, 8 Oct: "the yellow parts form the nsaa adinkra symbol"; Street View from Independence Ave,
+Aug 2024, look only). Outline from OSM (blender/sites/calbank-hq.json): way/902213083
+(Open Buildings has 76 m; the floors counted on Street View give about 60 m to the roof frame). Signage left out.
 """
 import math
 import sys
@@ -37,10 +38,10 @@ uv = [UV(p) for p in ring]
 U0, U1 = min(p[0] for p in uv), max(p[0] for p in uv)
 V0, V1 = min(p[1] for p in uv), max(p[1] for p in uv)
 
-Z_POD, FH, TFL = 13.2, 3.8, 14
+Z_POD, FH, TFL = 13.2, 3.3, 11   # 11 glazed floors: the face (31 m) is as wide as the glazing is tall (Street View)
 Z_TOW = Z_POD + FH * TFL            # 66.4
-Z_TOP = Z_TOW + 7.2                 # two white floors
-TU0, TU1, TV0, TV1 = U0, U1 - 6.0, V0, V1 - 3.0     # the tower, set back from the podium's front and its south end
+Z_TOP = Z_TOW + 6.8                 # two white floors
+TU0, TU1, TV0, TV1 = U0, U1, V0, V1 - 1.5           # the tower, set back a little from the podium's front
 
 
 def rect(u0, u1, v0, v1):
@@ -78,7 +79,39 @@ for i in range(4):
 fr, l = A.frame_of(*[XY(U1, V1), XY(U0, V1)][::-1])
 b.obox(fr, 2.0, 12.0, 0.0, 6.0, 5.6, 5.9, GREY, skip_bottom=False)
 
-# ---------------------------------------------------------------- tower: blue glass behind staggered gold frames
+# ---------------------------------------------------------------- tower: blue glass behind the gold Nsaa
+# Each face carries one Nsaa (the adinkra of excellence and authenticity): four squares at the corners and one in the
+# middle overlapping their inner corners, drawn as deep gold bands over the glass; the bands run through the middle
+# square as the symbol's lines cross. The gaps between the squares hold dark louvred slots: the top gap rises to the
+# white top floors, the bottom gap runs down towards the podium. Positions as fractions of the face (u, left to right
+# from outside) and of the glazed height (v, up), measured on Street View from Independence Ave (Aug 2024).
+NSAA = [(0.0, 0.37, 0.572, 0.834), (0.62, 1.0, 0.572, 0.834),     # the top squares
+        (0.33, 0.64, 0.373, 0.710),                                 # the middle square
+        (0.0, 0.37, 0.138, 0.420), (0.60, 1.0, 0.138, 0.420)]      # the bottom squares
+SLOTS = [(0.37, 0.62, 0.710, 1.0), (0.38, 0.58, 0.028, 0.359)]
+CROSS = [(0.33, 0.64, 0.572)]          # the top squares' base runs on across the middle square
+BAND_H, BAND_W, BAND_D = 2.1, 1.4, 0.9
+
+
+def nsaa(fr, l):
+    H = Z_TOW - Z_POD
+    for u0, u1, v0, v1 in SLOTS:
+        b.obox(fr, l * u0, l * u1, 0.02, 0.35, Z_POD + H * v0, Z_POD + H * v1, LOUVRE)
+        for k in range(int((v1 - v0) * H / 0.45)):
+            z = Z_POD + H * v0 + 0.3 + k * 0.45
+            b.obox(fr, l * u0, l * u1, 0.02, 0.5, z, z + 0.08, LOUVRE)
+    for u0, u1, v in CROSS:
+        z = Z_POD + H * v
+        b.obox(fr, l * u0, l * u1, 0, BAND_D, z, z + BAND_H, GOLD, skip_bottom=False)
+    for u0, u1, v0, v1 in NSAA:
+        s0, s1 = l * u0 - (0.45 if u0 == 0.0 else 0.0), l * u1 + (0.45 if u1 == 1.0 else 0.0)
+        z0, z1 = Z_POD + H * v0, Z_POD + H * v1
+        b.obox(fr, s0, s1, 0, BAND_D, z0, z0 + BAND_H, GOLD, skip_bottom=False)
+        b.obox(fr, s0, s1, 0, BAND_D, z1 - BAND_H, z1, GOLD, skip_bottom=False)
+        b.obox(fr, s0, s0 + BAND_W, 0, BAND_D, z0, z1, GOLD)
+        b.obox(fr, s1 - BAND_W, s1, 0, BAND_D, z0, z1, GOLD)
+
+
 tow = rect(TU0, TU1, TV0, TV1)
 g.prism(tow, Z_POD, Z_TOW, GLASS)
 for i in range(4):
@@ -91,20 +124,7 @@ for i in range(4):
     for f in range(TFL + 1):
         z = Z_POD + f * FH
         b.obox(fr, 0, l, 0, 0.12, z - 0.15, z + 0.15, GREY)
-    # gold frames: two floors high, split at alternating points row to row, projecting 0.9 m
-    rows = TFL // 2
-    for r in range(rows):
-        z0 = Z_POD + r * 2 * FH
-        z1 = z0 + 2 * FH
-        split = l * (0.42 if (r + i) % 2 == 0 else 0.63)
-        for zz in (z0, z1):
-            b.obox(fr, -0.45, l + 0.45, 0, 0.9, zz - 0.35, zz + 0.35, GOLD, skip_bottom=False)
-        for s in (0.0, split, l):
-            b.obox(fr, max(-0.45, s - 0.4), min(l + 0.45, s + 0.4), 0, 0.9, z0, z1, GOLD)
-# the louvred slot low in the front
-fl = TU1 - TU0
-fr2, _ = A.frame_of(XY(TU1, TV1), XY(TU0, TV1))
-b.obox(fr2, fl * 0.42 + 0.4, fl * 0.42 + 4.6, 0.02, 0.6, Z_POD, Z_POD + 4 * FH, LOUVRE)
+    nsaa(fr, l)
 
 # ---------------------------------------------------------------- the white top floors and the roof frame
 top = rect(TU0 + 0.6, TU1 - 0.6, TV0 + 0.6, TV1 - 0.6)
@@ -115,7 +135,7 @@ for i in range(4):
     n = int(l / 2.4)
     for k in range(n):
         s = (k + 0.5) * l / n
-        for z in (Z_TOW + 1.2, Z_TOW + 4.8):
+        for z in (Z_TOW + 1.0, Z_TOW + 4.4):
             g.obox(fr, s - 0.7, s + 0.7, 0.0, 0.05, z, z + 1.4, GLASS)
 b.polygon(top, Z_TOP, ROOF)
 b.obox(((cx, cy), u_, v_), TU0 + 0.6, TU1 - 0.6, TV0 + 0.6, TV1 - 0.6, Z_TOP, Z_TOP + 0.5, WHITE)

@@ -19,7 +19,7 @@ ones will be authored specs (`src/hero/areas/independenceAve.ts`). Every named b
 
 | Building | Looked at |
 |---|---|
-| CalBank head office (way/902213083) | Commons "CalBank Head Office.jpg" (Gradexx911, CC BY-SA 4.0); Street View at the entrance, Sept 2018 |
+| CalBank head office (way/902213083) | Commons "CalBank Head Office.jpg" (Gradexx911, CC BY-SA 4.0); "North Ridge, Korle-Klottey (P1090870).jpg" (Matti Blume, CC BY-SA 4.0); Street View at the entrance (Sept 2018) and from Independence Ave (Aug 2024) |
 | Ecobank Ghana head office (way/1306326896) | Commons "Ecobank Ghana Limited - Head Office.jpg", "... - 2.jpg" (Fquasie, CC BY-SA 4.0); "New Ecobank Ghana Head Office in Accra.jpg" (Fkoku, CC BY-SA 4.0) |
 | Standard Chartered head office (way/766565426) | Commons "Standard Chartered Bank Headquarters Accra 01.jpg" to "05.jpg" (Owula kpakpo, CC BY-SA 4.0); "Charter-night.jpg" (Kallulu, CC BY-SA 4.0) |
 | Accra Ghana Temple (way/295287636) | Commons "The Church of Jesus Christ of Latter-day Saints Ghana.jpg" (Amuzujoe, CC BY-SA 4.0); "Accra Temple - panoramio.jpg" (Nate N., CC BY-SA 3.0) |
@@ -27,8 +27,11 @@ ones will be authored specs (`src/hero/areas/independenceAve.ts`). Every named b
 ## Built
 
 - **CalBank head office** (`calbank_hq.py`): a three-storey podium wrapped in white bands that undulate over the glass;
-  the tower set back on the north and the front, blue glass behind gold frames two storeys high, split at alternating
-  points row to row like brickwork, a louvred slot low in the front; two white floors and a roof frame. 76 m.
+  the tower, eleven glazed floors of blue glass, carries on each face the **Nsaa** adinkra in deep gold bands (Kobina,
+  8 Oct): four squares at the corners and one in the middle, the top squares' base running on across it as the
+  symbol's lines cross; dark louvred slots fill its top gap (up to the white top floors) and its bottom gap. Positions
+  measured on Street View from Independence Ave (5.56398,-0.19455 h294, Aug 2024); the face (31 m) is about as wide as
+  the glazing is tall, so the tower is about 60 m to its roof frame (Open Buildings: 76 m). Two white floors on top.
 - **Ecobank Ghana head office** (`ecobank_hq.py`): the round tower of the OSM plan, its east half to 66 m behind close
   vertical silver fins, its west half to 60 m in dark horizontal bands, a silver spine where they meet and a mast; the
   bronze band over a dark glass ground floor round the whole plan; the bronze drum (five storeys, curved bands).

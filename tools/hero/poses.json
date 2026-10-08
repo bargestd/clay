@@ -840,6 +840,18 @@
   "back": 58
  },
  {
+  "id": "ia-calbank-sv",
+  "name": "CalBank from Independence Ave, where Street View stands (5.56398,-0.19455 h294, Aug 2024)",
+  "lat": 5.56432,
+  "lon": -0.19572,
+  "x": 2690.2,
+  "y": -5051.5,
+  "heading": 286,
+  "agl": 2.5,
+  "pitch": 18,
+  "back": 135
+ },
+ {
   "id": "ia-ecobank",
   "name": "Ecobank head office from the south-east (as Commons 'Ecobank Ghana Limited - Head Office.jpg')",
   "lat": 5.5578,
