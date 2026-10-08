@@ -172,7 +172,9 @@ Each building gets a type code from a rule cascade:
 - Footprint shape: area, rectangularity, compactness, aspect, vertex count, courtyard detection.
 - Context: the containing `landuse`, nearest road class and distance, building density within 50 m, and named districts such as Airport City, Ridge and Cantonments for towers.
 
-Types: compound house, bungalow, 2–4-storey block, mixed-use with shops, unfinished-upper-floor, kiosk/container, warehouse/industrial, church, mosque, school, hospital, hotel, glass tower.
+Types (built in M5, `typology.py`, 25 codes): compound house, bungalow, villa, 2–4-storey block, mixed-use with shops, unfinished-upper-floor, kiosk/container, hut, shed, warehouse/industrial, church, mosque, school, hospital, hotel, glass tower, mid-rise, retail, civic, market, fuel canopy, carport, construction, stadium, transport.
+
+Besides the type, the stage writes a district profile (informal, commercial, planned, estate, industrial, sparse: from built coverage within ~100 m, mean footprint and land use), the outer-ring edge that faces the nearest street, the edges shared with a neighbour (party walls), and a wall and a roof colour index from a greedy colouring of the graph of buildings within 3 m, so no two neighbours share both (checked and reported). Guessed heights are refined from the known heights around them.
 
 OSM shows why context matters. 230k of the 260k building ways are `building=yes`, and landmarks are mis-tagged (World Trade Centre `hut`, the Octagon `shed`).
 
@@ -199,7 +201,7 @@ We sample the Sentinel-2 composite along each untagged centreline (median R, G, 
   - Each pack has its own string table.
 - **Compression:** decided in M0 by measurement. Candidates: gzip via native `DecompressionStream`, zstd in wasm, or the meshopt codec plus gzip.
 - **Layers per chunk:**
-  - **BLDG:** rings (with holes), type, roof shape and colour, material, levels, height and min-height (dm), flags for footprint and height source, part and landmark.
+  - **BLDG:** rings (with holes), type, roof shape and colour, material, levels, height and min-height (dm), flags for footprint and height source, part and landmark. M5 adds optional columns: typology code, flags (shopfront, courtyard, corner), street-facing edge, nearest-street distance, district profile, wall and roof colour indices, party-wall mask (u16).
   - **PLOT/WALL:** plot polygons, wall polylines, gates.
   - **ROAD:** centrelines with class, surface and condition, lanes, width, layer, and flags (oneway, bridge, tunnel, lit, sidewalk L/R, drain L/R). Also junction polygons, plus global node ids so the graph connects across chunks.
   - **AREA:** water, land use, leisure and `natural` polygons, clipped.
@@ -311,6 +313,8 @@ flowchart LR
    - Weathering masks: rain streaks under windows, laterite dust near the ground.
 
 Targets: LOD1 under 40 µs per building in wasm; LOD0 under 0.8 ms per building.
+
+**Roof kernel as built (M5).** `wasm/accra-gen/src/skeleton.rs` is a weighted straight skeleton: every wavefront edge has a speed, and speed 0 is a vertical wall, which is how gables come out of the same machinery as hips. Topology changes are handled ring by ring: after an event the affected ring is advanced to the event time, coincident vertices are merged, zero-width spikes cancelled and parallel neighbours of different speed resolved, so the simultaneous events of rectangles, squares and symmetric plans need no special cases. `roof.rs` turns faces into meshes (eaves, capped hips, flat tops, courtyards, parapets, mono-pitch) and `lib.rs` exposes it as `BuildingMesher`. Validated on all 913,895 shipped footprints (`docs/perf/2026-10-08-M5-roofcheck.txt`): 1 raw skeleton failure, 0 flat fallbacks.
 
 **Roof robustness** (all permissively licensed straight-skeleton libraries we found are fragile, and the robust ones are GPL; see §11):
 

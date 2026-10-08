@@ -61,6 +61,14 @@ export interface DecodedPack {
   mat: Uint8Array;
   rcol: Uint16Array;       // RGB565
   col: Uint16Array;        // RGB565
+  // M5 typology columns (pipeline typology.py); absent in packs built before M5
+  typ?: Uint8Array;        // type code (src/gen/typology.ts TYP)
+  fl?: Uint8Array;         // flag bits (FL)
+  front?: Uint8Array;      // outer-ring edge facing the nearest street (255 = none)
+  pal?: Uint8Array;        // wall colour index (low nibble), roof colour index (high nibble)
+  rdd?: Uint8Array;        // distance to the nearest street in 0.5 m units (255 = far)
+  ctx?: Uint8Array;        // district profile (CTX)
+  party?: Uint16Array;     // bit k set: outer-ring edge k is shared with a neighbouring building
   rings: Uint8Array;       // rings per building (1 = no courtyard)
   ringFirst: Uint32Array;  // per building: first ring index
   ringLen: Uint16Array;    // per ring: vertex count
@@ -110,6 +118,47 @@ function decodeRoads(c: Container): RoadData | null {
     brW: c.u16('br_w'), brMat: c.u8('br_mat'), brKind: c.u8('br_kind'), brLanes: c.u8('br_lanes'), brF: c.u8('br_f'),
     brLen, brVert: br.first, brVerts: br.verts, brZ,
     fxType: c.u8('fx_type'), fxQ: c.i16('fx_q'), fxHead: c.u8('fx_head'), fxVar: c.u8('fx_var'), cbQ: c.i16('cb_q'),
+  };
+}
+
+/** Compound walls and gates of a 2 km tile (pipeline pack.py write_walls); coordinates are 5 cm units relative to the owning chunk's centre. */
+export interface WallChunk { ci: number; cj: number; wl: Range; gt: Range }
+export interface WallData {
+  chunks: WallChunk[];
+  mat: Uint8Array;         // 0 white panel, 1 cement render, 2 bare block, 3 sheet, 4 hoarding
+  h: Uint8Array;           // height, dm
+  typ: Uint8Array;         // type of the owning building (colour group)
+  cs: Uint8Array;          // district profile (low nibble) | source (high nibble: 0 generated, 1 mapped in OSM)
+  pal: Uint8Array;         // wall colour index of the owning building
+  len: Uint16Array;
+  vert: Uint32Array;       // first vertex of each line
+  verts: Int32Array;
+  gq: Int16Array;          // gate x, y
+  gHead: Uint8Array;       // heading, 256 steps per turn
+  gW: Uint8Array;          // width, dm
+  gTyp: Uint8Array;
+  gCs: Uint8Array;
+  gPal: Uint8Array;
+  quant: number;
+  bytes: number;
+}
+
+export function decodeWalls(c: Container, bytes: number): WallData {
+  const [pi, pj] = c.meta.pack as [number, number];
+  const per = 4;
+  const ij = c.u8('chunk_ij'), wn = c.u32('wl_n'), gn = c.u32('gt_n');
+  const chunks: WallChunk[] = [];
+  let wl = 0, gt = 0;
+  for (let k = 0; k < wn.length; k++) {
+    chunks.push({ ci: pi * per + ij[2 * k], cj: pj * per + ij[2 * k + 1], wl: { first: wl, count: wn[k] }, gt: { first: gt, count: gn[k] } });
+    wl += wn[k]; gt += gn[k];
+  }
+  const len = c.u16('wl_len');
+  const r = decodeRuns(c.u8('wl_lo'), c.u8('wl_hi'), len);
+  return {
+    chunks, mat: c.u8('wl_mat'), h: c.u8('wl_h'), typ: c.u8('wl_typ'), cs: c.u8('wl_cs'), pal: c.u8('wl_pal'), len, vert: r.first, verts: r.verts,
+    gq: c.i16('gt_q'), gHead: c.u8('gt_head'), gW: c.u8('gt_w'), gTyp: c.u8('gt_typ'), gCs: c.u8('gt_cs'), gPal: c.u8('gt_pal'),
+    quant: c.meta.quant as number, bytes,
   };
 }
 
@@ -173,5 +222,6 @@ export function decodePack(c: Container, bytes: number): DecodedPack {
     pi, pj, chunks, key, flags, type: c.u8('b_type'), h: c.u16('b_h'), minh: c.u16('b_minh'), levels: c.u8('b_levels'),
     roof: c.u8('b_roof'), mat: c.u8('b_mat'), rcol: c.u16('b_rcol'), col: c.u16('b_col'), rings, ringFirst, ringLen,
     ringVert, verts, quant: c.meta.quant as number, bytes, roads,
+    ...(c.has('b_typ') ? { typ: c.u8('b_typ'), fl: c.u8('b_fl'), front: c.u8('b_front'), pal: c.u8('b_pal'), rdd: c.u8('b_rdd'), ctx: c.u8('b_ctx'), party: c.u16('b_party') } : {}),
   };
 }

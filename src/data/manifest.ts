@@ -1,7 +1,7 @@
 import type { Bounds, FrameJson } from '../geo/frame';
 
-/** file: buildings; roads: the pack's road layers (M4), absent where a pack has no roads */
-export interface PackInfo { i: number; j: number; file: string; bytes: number; buildings: number; chunks: number; roads?: string; roadBytes?: number }
+/** file: buildings; roads: the pack's road layers (M4), absent where a pack has no roads; walls: compound walls and gates (M5) */
+export interface PackInfo { i: number; j: number; file: string; bytes: number; buildings: number; chunks: number; roads?: string; roadBytes?: number; walls?: string; wallBytes?: number }
 
 export interface Manifest {
   version: number;

@@ -1,0 +1,6821 @@
+{
+ "name": "airport-city-wide",
+ "area": "box 5.5960,-0.1850,5.6110,-0.1680",
+ "count": 282,
+ "buildings": [
+  {
+   "id": "w400795311",
+   "name": "Atlantic Towers",
+   "lat": 5.602875,
+   "lon": -0.177878,
+   "x": 4666.7,
+   "y": -787.8,
+   "height": 71.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 20,
+   "typ": "tower",
+   "area": 1315,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    53.6,
+    30.8
+   ],
+   "tags": {
+    "building": "commercial",
+    "name": "Atlantic Towers"
+   },
+   "sat": "https://www.google.com/maps/@5.602875,-0.177878,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602875,-0.177878"
+  },
+  {
+   "id": "w523334752",
+   "name": null,
+   "lat": 5.601641,
+   "lon": -0.176204,
+   "x": 4852.2,
+   "y": -924.2,
+   "height": 67.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 19,
+   "typ": "midrise",
+   "area": 1875,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    75.6,
+    48.2
+   ],
+   "tags": {
+    "building": "commercial"
+   },
+   "sat": "https://www.google.com/maps/@5.601641,-0.176204,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601641,-0.176204"
+  },
+  {
+   "id": "w448285307",
+   "name": "KASS Towers",
+   "lat": 5.611028,
+   "lon": -0.177717,
+   "x": 4684.6,
+   "y": 113.9,
+   "height": 65.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 22,
+   "typ": "block",
+   "area": 2115,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    59.6,
+    35.5
+   ],
+   "tags": {
+    "building": "apartments",
+    "name": "KASS Towers"
+   },
+   "sat": "https://www.google.com/maps/@5.611028,-0.177717,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.611028,-0.177717"
+  },
+  {
+   "id": "w343681376",
+   "name": null,
+   "lat": 5.599825,
+   "lon": -0.177331,
+   "x": 4727.3,
+   "y": -1125.0,
+   "height": 62.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 17,
+   "typ": "midrise",
+   "area": 1132,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    54.6,
+    20.8
+   ],
+   "tags": {
+    "building": "office"
+   },
+   "sat": "https://www.google.com/maps/@5.599825,-0.177331,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599825,-0.177331"
+  },
+  {
+   "id": "w311373313",
+   "name": "IRIS Boutique Apartments",
+   "lat": 5.610028,
+   "lon": -0.183149,
+   "x": 4082.7,
+   "y": 3.2,
+   "height": 58.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 19,
+   "typ": "tower",
+   "area": 659,
+   "verts": 17,
+   "holes": 0,
+   "obb": [
+    34.3,
+    24.8
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "IRIS Boutique Apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.610028,-0.183149,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610028,-0.183149"
+  },
+  {
+   "id": "w374926578",
+   "name": "One Airport Square",
+   "lat": 5.600671,
+   "lon": -0.177202,
+   "x": 4741.7,
+   "y": -1031.5,
+   "height": 56.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 16,
+   "typ": "midrise",
+   "area": 3970,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    101.5,
+    74.0
+   ],
+   "tags": {
+    "building": "commercial",
+    "name": "One Airport Square"
+   },
+   "sat": "https://www.google.com/maps/@5.600671,-0.177202,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600671,-0.177202"
+  },
+  {
+   "id": "w1238360471",
+   "name": null,
+   "lat": 5.604287,
+   "lon": -0.17993,
+   "x": 4439.3,
+   "y": -631.6,
+   "height": 55.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 18,
+   "typ": "block",
+   "area": 134,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    17.4,
+    7.7
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.604287,-0.179930,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604287,-0.179930"
+  },
+  {
+   "id": "w163072386",
+   "name": null,
+   "lat": 5.599624,
+   "lon": -0.176369,
+   "x": 4833.9,
+   "y": -1147.3,
+   "height": 55.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 15,
+   "typ": "tower",
+   "area": 903,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    31.0,
+    29.3
+   ],
+   "tags": {
+    "building": "commercial"
+   },
+   "sat": "https://www.google.com/maps/@5.599624,-0.176369,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599624,-0.176369"
+  },
+  {
+   "id": "w343681373",
+   "name": "Icon House",
+   "lat": 5.599189,
+   "lon": -0.177665,
+   "x": 4690.4,
+   "y": -1195.4,
+   "height": 54.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 18,
+   "typ": "tower",
+   "area": 2734,
+   "verts": 11,
+   "holes": 0,
+   "obb": [
+    63.6,
+    55.1
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "Icon House"
+   },
+   "sat": "https://www.google.com/maps/@5.599189,-0.177665,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599189,-0.177665"
+  },
+  {
+   "id": "ob1134116270",
+   "name": null,
+   "lat": 5.607739,
+   "lon": -0.180429,
+   "x": 4384.1,
+   "y": -249.9,
+   "height": 51.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 17,
+   "typ": "tower",
+   "area": 926,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    54.4,
+    17.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.607739,-0.180429,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607739,-0.180429"
+  },
+  {
+   "id": "w163072383",
+   "name": "Telecel Ghana Headquarters",
+   "lat": 5.599958,
+   "lon": -0.176159,
+   "x": 4857.2,
+   "y": -1110.3,
+   "height": 50.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 14,
+   "typ": "midrise",
+   "area": 833,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    29.8,
+    28.2
+   ],
+   "tags": {
+    "building": "commercial",
+    "name": "Telecel Ghana Headquarters",
+    "office": "telecommunication"
+   },
+   "sat": "https://www.google.com/maps/@5.599958,-0.176159,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599958,-0.176159"
+  },
+  {
+   "id": "w1081273413",
+   "name": null,
+   "lat": 5.608842,
+   "lon": -0.171395,
+   "x": 5384.9,
+   "y": -127.8,
+   "height": 48.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 16,
+   "typ": "midrise",
+   "area": 785,
+   "verts": 9,
+   "holes": 0,
+   "obb": [
+    52.1,
+    27.6
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.608842,-0.171395,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608842,-0.171395"
+  },
+  {
+   "id": "ob3554972323",
+   "name": null,
+   "lat": 5.600385,
+   "lon": -0.176319,
+   "x": 4839.4,
+   "y": -1063.1,
+   "height": 47.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 16,
+   "typ": "block",
+   "area": 154,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    19.8,
+    7.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600385,-0.176319,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600385,-0.176319"
+  },
+  {
+   "id": "w400795310",
+   "name": "Ibis Styles",
+   "lat": 5.601347,
+   "lon": -0.177963,
+   "x": 4657.3,
+   "y": -956.7,
+   "height": 47.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 14,
+   "typ": "hotel",
+   "area": 763,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    53.7,
+    21.3
+   ],
+   "tags": {
+    "building": "hotel",
+    "name": "Ibis Styles",
+    "tourism": "hotel"
+   },
+   "sat": "https://www.google.com/maps/@5.601347,-0.177963,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601347,-0.177963"
+  },
+  {
+   "id": "ob2377913574",
+   "name": null,
+   "lat": 5.610361,
+   "lon": -0.16949,
+   "x": 5596.0,
+   "y": 40.1,
+   "height": 46.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 15,
+   "typ": "block",
+   "area": 36,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    7.0,
+    5.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610361,-0.169490,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610361,-0.169490"
+  },
+  {
+   "id": "w400795306",
+   "name": "Atlantic Tower",
+   "lat": 5.603824,
+   "lon": -0.177415,
+   "x": 4718.1,
+   "y": -682.8,
+   "height": 44.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 13,
+   "typ": "midrise",
+   "area": 2633,
+   "verts": 39,
+   "holes": 0,
+   "obb": [
+    127.5,
+    50.2
+   ],
+   "tags": {
+    "building": "commercial",
+    "name": "Atlantic Tower"
+   },
+   "sat": "https://www.google.com/maps/@5.603824,-0.177415,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603824,-0.177415"
+  },
+  {
+   "id": "ob523026010",
+   "name": null,
+   "lat": 5.598504,
+   "lon": -0.177085,
+   "x": 4754.7,
+   "y": -1271.1,
+   "height": 43.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 14,
+   "typ": "tower",
+   "area": 600,
+   "verts": 14,
+   "holes": 0,
+   "obb": [
+    36.0,
+    21.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.598504,-0.177085,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598504,-0.177085"
+  },
+  {
+   "id": "w157012701",
+   "name": "Opeibea House",
+   "lat": 5.5989,
+   "lon": -0.179638,
+   "x": 4471.8,
+   "y": -1227.4,
+   "height": 42.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 12,
+   "typ": "midrise",
+   "area": 604,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    31.5,
+    31.4
+   ],
+   "tags": {
+    "building": "office",
+    "name": "Opeibea House"
+   },
+   "sat": "https://www.google.com/maps/@5.598900,-0.179638,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598900,-0.179638"
+  },
+  {
+   "id": "ob1269182533",
+   "name": null,
+   "lat": 5.600433,
+   "lon": -0.176507,
+   "x": 4818.7,
+   "y": -1057.8,
+   "height": 42.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 14,
+   "typ": "tower",
+   "area": 639,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    35.8,
+    19.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600433,-0.176507,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600433,-0.176507"
+  },
+  {
+   "id": "ob1927041513",
+   "name": null,
+   "lat": 5.607701,
+   "lon": -0.181018,
+   "x": 4318.8,
+   "y": -254.1,
+   "height": 40.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 13,
+   "typ": "tower",
+   "area": 902,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    54.5,
+    16.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.607701,-0.181018,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607701,-0.181018"
+  },
+  {
+   "id": "ob1003565151",
+   "name": null,
+   "lat": 5.602285,
+   "lon": -0.177824,
+   "x": 4672.7,
+   "y": -853.0,
+   "height": 40.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 13,
+   "typ": "tower",
+   "area": 270,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    17.5,
+    17.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602285,-0.177824,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602285,-0.177824"
+  },
+  {
+   "id": "ob3785384729",
+   "name": null,
+   "lat": 5.610334,
+   "lon": -0.175992,
+   "x": 4875.6,
+   "y": 37.1,
+   "height": 40.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 13,
+   "typ": "tower",
+   "area": 847,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    37.9,
+    32.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610334,-0.175992,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610334,-0.175992"
+  },
+  {
+   "id": "ob1969137657",
+   "name": null,
+   "lat": 5.600387,
+   "lon": -0.176169,
+   "x": 4856.1,
+   "y": -1062.9,
+   "height": 38.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 13,
+   "typ": "tower",
+   "area": 455,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    26.0,
+    17.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600387,-0.176169,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600387,-0.176169"
+  },
+  {
+   "id": "w163072387",
+   "name": null,
+   "lat": 5.600594,
+   "lon": -0.176426,
+   "x": 4827.7,
+   "y": -1040.0,
+   "height": 38.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 13,
+   "typ": "tower",
+   "area": 1102,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    60.8,
+    21.9
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.600594,-0.176426,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600594,-0.176426"
+  },
+  {
+   "id": "w1308447520",
+   "name": null,
+   "lat": 5.602785,
+   "lon": -0.177459,
+   "x": 4713.1,
+   "y": -797.7,
+   "height": 38.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "tower",
+   "area": 1983,
+   "verts": 9,
+   "holes": 0,
+   "obb": [
+    71.7,
+    42.0
+   ],
+   "tags": {
+    "building": "retail"
+   },
+   "sat": "https://www.google.com/maps/@5.602785,-0.177459,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602785,-0.177459"
+  },
+  {
+   "id": "ob2285530329",
+   "name": null,
+   "lat": 5.608842,
+   "lon": -0.180353,
+   "x": 4392.5,
+   "y": -127.9,
+   "height": 37.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 12,
+   "typ": "tower",
+   "area": 798,
+   "verts": 18,
+   "holes": 0,
+   "obb": [
+    37.6,
+    24.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.608842,-0.180353,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608842,-0.180353"
+  },
+  {
+   "id": "w1285548189",
+   "name": null,
+   "lat": 5.600265,
+   "lon": -0.18451,
+   "x": 3932.0,
+   "y": -1076.5,
+   "height": 37.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 12,
+   "typ": "tower",
+   "area": 1179,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    39.4,
+    30.0
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.600265,-0.184510,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600265,-0.184510"
+  },
+  {
+   "id": "ob383177246",
+   "name": null,
+   "lat": 5.602656,
+   "lon": -0.182083,
+   "x": 4200.9,
+   "y": -812.0,
+   "height": 37.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 12,
+   "typ": "tower",
+   "area": 537,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    31.5,
+    29.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602656,-0.182083,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602656,-0.182083"
+  },
+  {
+   "id": "w537231691",
+   "name": "Nester Square",
+   "lat": 5.598889,
+   "lon": -0.177115,
+   "x": 4751.3,
+   "y": -1228.6,
+   "height": 37.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "midrise",
+   "area": 2411,
+   "verts": 11,
+   "holes": 0,
+   "obb": [
+    60.2,
+    59.5
+   ],
+   "tags": {
+    "building": "office",
+    "name": "Nester Square"
+   },
+   "sat": "https://www.google.com/maps/@5.598889,-0.177115,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598889,-0.177115"
+  },
+  {
+   "id": "ob801114426",
+   "name": null,
+   "lat": 5.604098,
+   "lon": -0.18175,
+   "x": 4237.8,
+   "y": -652.5,
+   "height": 37.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 12,
+   "typ": "tower",
+   "area": 540,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    24.7,
+    21.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604098,-0.181750,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604098,-0.181750"
+  },
+  {
+   "id": "w400795308",
+   "name": null,
+   "lat": 5.604935,
+   "lon": -0.176526,
+   "x": 4816.5,
+   "y": -559.9,
+   "height": 36.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 11,
+   "typ": "hotel",
+   "area": 4248,
+   "verts": 24,
+   "holes": 0,
+   "obb": [
+    177.5,
+    49.8
+   ],
+   "tags": {
+    "building": "hotel"
+   },
+   "sat": "https://www.google.com/maps/@5.604935,-0.176526,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604935,-0.176526"
+  },
+  {
+   "id": "w1243174820",
+   "name": "The Grand Oyeema",
+   "lat": 5.59901,
+   "lon": -0.180018,
+   "x": 4429.7,
+   "y": -1215.2,
+   "height": 36.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 12,
+   "typ": "tower",
+   "area": 740,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    31.1,
+    23.9
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "The Grand Oyeema"
+   },
+   "sat": "https://www.google.com/maps/@5.599010,-0.180018,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599010,-0.180018"
+  },
+  {
+   "id": "ob1080994111",
+   "name": null,
+   "lat": 5.60198,
+   "lon": -0.17794,
+   "x": 4659.9,
+   "y": -886.7,
+   "height": 35.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 12,
+   "typ": "tower",
+   "area": 352,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    21.1,
+    21.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601980,-0.177940,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601980,-0.177940"
+  },
+  {
+   "id": "ob865369497",
+   "name": null,
+   "lat": 5.61069,
+   "lon": -0.175564,
+   "x": 4923.1,
+   "y": 76.5,
+   "height": 34.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 11,
+   "typ": "tower",
+   "area": 525,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    29.0,
+    20.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610690,-0.175564,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610690,-0.175564"
+  },
+  {
+   "id": "w400795307",
+   "name": null,
+   "lat": 5.603635,
+   "lon": -0.176799,
+   "x": 4786.3,
+   "y": -703.7,
+   "height": 34.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "midrise",
+   "area": 2765,
+   "verts": 17,
+   "holes": 0,
+   "obb": [
+    64.2,
+    58.6
+   ],
+   "tags": {
+    "building": "office"
+   },
+   "sat": "https://www.google.com/maps/@5.603635,-0.176799,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603635,-0.176799"
+  },
+  {
+   "id": "ob1772364862",
+   "name": null,
+   "lat": 5.610382,
+   "lon": -0.175232,
+   "x": 4959.8,
+   "y": 42.4,
+   "height": 34.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 11,
+   "typ": "tower",
+   "area": 477,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    25.3,
+    18.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610382,-0.175232,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610382,-0.175232"
+  },
+  {
+   "id": "w984916867",
+   "name": null,
+   "lat": 5.608598,
+   "lon": -0.180721,
+   "x": 4351.7,
+   "y": -154.9,
+   "height": 34.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 11,
+   "typ": "tower",
+   "area": 1524,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    58.7,
+    35.0
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.608598,-0.180721,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608598,-0.180721"
+  },
+  {
+   "id": "w984916685",
+   "name": null,
+   "lat": 5.609033,
+   "lon": -0.180302,
+   "x": 4398.2,
+   "y": -106.8,
+   "height": 33.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 11,
+   "typ": "tower",
+   "area": 615,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    32.7,
+    18.8
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.609033,-0.180302,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609033,-0.180302"
+  },
+  {
+   "id": "ob819283020",
+   "name": null,
+   "lat": 5.610297,
+   "lon": -0.175529,
+   "x": 4927.0,
+   "y": 33.0,
+   "height": 33.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 11,
+   "typ": "block",
+   "area": 40,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    10.1,
+    3.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610297,-0.175529,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610297,-0.175529"
+  },
+  {
+   "id": "ob3460853995",
+   "name": null,
+   "lat": 5.604368,
+   "lon": -0.181646,
+   "x": 4249.2,
+   "y": -622.7,
+   "height": 32.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 11,
+   "typ": "tower",
+   "area": 565,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    26.1,
+    21.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604368,-0.181646,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604368,-0.181646"
+  },
+  {
+   "id": "ob2177802508",
+   "name": null,
+   "lat": 5.602391,
+   "lon": -0.182312,
+   "x": 4175.4,
+   "y": -841.3,
+   "height": 31.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "tower",
+   "area": 545,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    30.6,
+    30.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602391,-0.182312,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602391,-0.182312"
+  },
+  {
+   "id": "ob2389123393",
+   "name": null,
+   "lat": 5.601354,
+   "lon": -0.177849,
+   "x": 4670.0,
+   "y": -955.9,
+   "height": 31.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "tower",
+   "area": 324,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.5,
+    15.1
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601354,-0.177849,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601354,-0.177849"
+  },
+  {
+   "id": "ob560572200",
+   "name": null,
+   "lat": 5.597214,
+   "lon": -0.17477,
+   "x": 5011.2,
+   "y": -1413.7,
+   "height": 30.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "tower",
+   "area": 1308,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    76.0,
+    17.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.597214,-0.174770,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.597214,-0.174770"
+  },
+  {
+   "id": "ob478225157",
+   "name": null,
+   "lat": 5.603702,
+   "lon": -0.177572,
+   "x": 4700.6,
+   "y": -696.3,
+   "height": 30.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "tower",
+   "area": 452,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    25.1,
+    20.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603702,-0.177572,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603702,-0.177572"
+  },
+  {
+   "id": "ob1183311873",
+   "name": null,
+   "lat": 5.600091,
+   "lon": -0.177213,
+   "x": 4740.4,
+   "y": -1095.6,
+   "height": 30.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "tower",
+   "area": 991,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    36.1,
+    30.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600091,-0.177213,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600091,-0.177213"
+  },
+  {
+   "id": "ob1356746917",
+   "name": null,
+   "lat": 5.610633,
+   "lon": -0.175271,
+   "x": 4955.6,
+   "y": 70.2,
+   "height": 30.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "tower",
+   "area": 775,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    36.7,
+    24.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610633,-0.175271,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610633,-0.175271"
+  },
+  {
+   "id": "ob356104084",
+   "name": null,
+   "lat": 5.604229,
+   "lon": -0.182048,
+   "x": 4204.7,
+   "y": -638.0,
+   "height": 30.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "block",
+   "area": 208,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.4,
+    9.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604229,-0.182048,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604229,-0.182048"
+  },
+  {
+   "id": "ob1587446458",
+   "name": null,
+   "lat": 5.596675,
+   "lon": -0.174995,
+   "x": 4986.2,
+   "y": -1473.3,
+   "height": 29.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 10,
+   "typ": "tower",
+   "area": 387,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    22.8,
+    17.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.596675,-0.174995,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.596675,-0.174995"
+  },
+  {
+   "id": "ob4095003332",
+   "name": null,
+   "lat": 5.604185,
+   "lon": -0.181947,
+   "x": 4215.9,
+   "y": -642.9,
+   "height": 29.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "block",
+   "area": 207,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.5,
+    9.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604185,-0.181947,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604185,-0.181947"
+  },
+  {
+   "id": "w446363479",
+   "name": "StarLife Insurance",
+   "lat": 5.608389,
+   "lon": -0.182024,
+   "x": 4207.4,
+   "y": -178.0,
+   "height": 28.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "tower",
+   "area": 588,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    30.9,
+    23.1
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "StarLife Insurance"
+   },
+   "sat": "https://www.google.com/maps/@5.608389,-0.182024,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608389,-0.182024"
+  },
+  {
+   "id": "w666130061",
+   "name": null,
+   "lat": 5.600766,
+   "lon": -0.184961,
+   "x": 3882.0,
+   "y": -1021.0,
+   "height": 28.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "tower",
+   "area": 1157,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    83.9,
+    15.2
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.600766,-0.184961,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600766,-0.184961"
+  },
+  {
+   "id": "w1335966840",
+   "name": null,
+   "lat": 5.598652,
+   "lon": -0.179738,
+   "x": 4460.7,
+   "y": -1254.8,
+   "height": 28.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 8,
+   "typ": "midrise",
+   "area": 405,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    23.9,
+    21.4
+   ],
+   "tags": {
+    "building": "office"
+   },
+   "sat": "https://www.google.com/maps/@5.598652,-0.179738,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598652,-0.179738"
+  },
+  {
+   "id": "ob922618817",
+   "name": null,
+   "lat": 5.601893,
+   "lon": -0.184992,
+   "x": 3878.5,
+   "y": -896.3,
+   "height": 27.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "tower",
+   "area": 391,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    29.9,
+    22.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601893,-0.184992,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601893,-0.184992"
+  },
+  {
+   "id": "ob382273459",
+   "name": null,
+   "lat": 5.601516,
+   "lon": -0.179481,
+   "x": 4489.1,
+   "y": -938.0,
+   "height": 26.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "tower",
+   "area": 719,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    41.1,
+    19.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601516,-0.179481,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601516,-0.179481"
+  },
+  {
+   "id": "ob1690329165",
+   "name": null,
+   "lat": 5.609653,
+   "lon": -0.175842,
+   "x": 4892.3,
+   "y": -38.1,
+   "height": 26.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "tower",
+   "area": 371,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    25.3,
+    15.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609653,-0.175842,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609653,-0.175842"
+  },
+  {
+   "id": "w493875244",
+   "name": null,
+   "lat": 5.60589,
+   "lon": -0.171802,
+   "x": 5339.9,
+   "y": -454.3,
+   "height": 26.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "tower",
+   "area": 768,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    29.2,
+    26.4
+   ],
+   "tags": {
+    "building": "yes",
+    "man_made": "tower"
+   },
+   "sat": "https://www.google.com/maps/@5.605890,-0.171802,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605890,-0.171802"
+  },
+  {
+   "id": "ob3503500094",
+   "name": null,
+   "lat": 5.609838,
+   "lon": -0.176093,
+   "x": 4864.5,
+   "y": -17.7,
+   "height": 26.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 9,
+   "typ": "tower",
+   "area": 1472,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    62.6,
+    34.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609838,-0.176093,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609838,-0.176093"
+  },
+  {
+   "id": "w163072384",
+   "name": "Silver Star Tower",
+   "lat": 5.600251,
+   "lon": -0.178339,
+   "x": 4615.7,
+   "y": -1077.9,
+   "height": 26.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "midrise",
+   "area": 2054,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    60.3,
+    43.1
+   ],
+   "tags": {
+    "building": "office",
+    "building:material": "concrete",
+    "name": "Silver Star Tower",
+    "roof:shape": "flat"
+   },
+   "sat": "https://www.google.com/maps/@5.600251,-0.178339,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600251,-0.178339"
+  },
+  {
+   "id": "ob1826033073",
+   "name": null,
+   "lat": 5.60991,
+   "lon": -0.175861,
+   "x": 4890.2,
+   "y": -9.8,
+   "height": 25.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 8,
+   "typ": "block",
+   "area": 676,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    39.4,
+    18.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609910,-0.175861,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609910,-0.175861"
+  },
+  {
+   "id": "w232684179",
+   "name": "Ministry of Foreign Affairs and Regional Integration",
+   "lat": 5.604035,
+   "lon": -0.178977,
+   "x": 4544.9,
+   "y": -659.5,
+   "height": 25.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "civic",
+   "area": 2168,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    58.3,
+    55.5
+   ],
+   "tags": {
+    "building": "government",
+    "name": "Ministry of Foreign Affairs and Regional Integration"
+   },
+   "sat": "https://www.google.com/maps/@5.604035,-0.178977,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604035,-0.178977"
+  },
+  {
+   "id": "w187123392",
+   "name": null,
+   "lat": 5.607439,
+   "lon": -0.182084,
+   "x": 4200.8,
+   "y": -283.1,
+   "height": 25.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 8,
+   "typ": "block",
+   "area": 392,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    34.4,
+    11.4
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607439,-0.182084,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607439,-0.182084"
+  },
+  {
+   "id": "w1431919723",
+   "name": null,
+   "lat": 5.601987,
+   "lon": -0.183773,
+   "x": 4013.6,
+   "y": -886.0,
+   "height": 25.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 8,
+   "typ": "block",
+   "area": 544,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    24.6,
+    23.6
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.601987,-0.183773,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601987,-0.183773"
+  },
+  {
+   "id": "w579949088",
+   "name": null,
+   "lat": 5.607515,
+   "lon": -0.171494,
+   "x": 5374.0,
+   "y": -274.5,
+   "height": 25.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 8,
+   "typ": "midrise",
+   "area": 954,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    55.6,
+    20.7
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607515,-0.171494,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607515,-0.171494"
+  },
+  {
+   "id": "w313071709",
+   "name": null,
+   "lat": 5.602977,
+   "lon": -0.176184,
+   "x": 4854.4,
+   "y": -776.4,
+   "height": 24.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "midrise",
+   "area": 3147,
+   "verts": 29,
+   "holes": 0,
+   "obb": [
+    86.1,
+    52.4
+   ],
+   "tags": {
+    "building": "retail"
+   },
+   "sat": "https://www.google.com/maps/@5.602977,-0.176184,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602977,-0.176184"
+  },
+  {
+   "id": "w1431919724",
+   "name": null,
+   "lat": 5.601706,
+   "lon": -0.183728,
+   "x": 4018.7,
+   "y": -917.1,
+   "height": 23.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 8,
+   "typ": "block",
+   "area": 636,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    27.4,
+    25.5
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.601706,-0.183728,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601706,-0.183728"
+  },
+  {
+   "id": "w1431919725",
+   "name": null,
+   "lat": 5.601732,
+   "lon": -0.184043,
+   "x": 3983.7,
+   "y": -914.2,
+   "height": 23.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "block",
+   "area": 613,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    27.3,
+    24.8
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.601732,-0.184043,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601732,-0.184043"
+  },
+  {
+   "id": "w369427338",
+   "name": "Terminal 2Domestic Departures",
+   "lat": 5.606897,
+   "lon": -0.171422,
+   "x": 5381.9,
+   "y": -342.9,
+   "height": 23.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "block",
+   "area": 10712,
+   "verts": 13,
+   "holes": 0,
+   "obb": [
+    206.9,
+    58.6
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "Terminal 2Domestic Departures"
+   },
+   "sat": "https://www.google.com/maps/@5.606897,-0.171422,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606897,-0.171422"
+  },
+  {
+   "id": "ob2506325441",
+   "name": null,
+   "lat": 5.609533,
+   "lon": -0.175512,
+   "x": 4928.8,
+   "y": -51.5,
+   "height": 22.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "midrise",
+   "area": 2128,
+   "verts": 20,
+   "holes": 0,
+   "obb": [
+    50.8,
+    44.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609533,-0.175512,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609533,-0.175512"
+  },
+  {
+   "id": "w343681375",
+   "name": "UNA",
+   "lat": 5.602056,
+   "lon": -0.176041,
+   "x": 4870.3,
+   "y": -878.3,
+   "height": 22.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "midrise",
+   "area": 1411,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    63.9,
+    43.5
+   ],
+   "tags": {
+    "building": "office",
+    "name": "UNA"
+   },
+   "sat": "https://www.google.com/maps/@5.602056,-0.176041,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602056,-0.176041"
+  },
+  {
+   "id": "w1243174819",
+   "name": "Millennium Heights",
+   "lat": 5.598623,
+   "lon": -0.180338,
+   "x": 4394.2,
+   "y": -1258.0,
+   "height": 21.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "block",
+   "area": 1006,
+   "verts": 16,
+   "holes": 0,
+   "obb": [
+    38.7,
+    30.2
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "Millennium Heights"
+   },
+   "sat": "https://www.google.com/maps/@5.598623,-0.180338,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598623,-0.180338"
+  },
+  {
+   "id": "ob3148623922",
+   "name": null,
+   "lat": 5.609848,
+   "lon": -0.180438,
+   "x": 4383.1,
+   "y": -16.7,
+   "height": 21.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "midrise",
+   "area": 195,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    15.6,
+    12.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609848,-0.180438,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609848,-0.180438"
+  },
+  {
+   "id": "ob2417226044",
+   "name": null,
+   "lat": 5.609611,
+   "lon": -0.178052,
+   "x": 4647.4,
+   "y": -42.9,
+   "height": 21.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "school",
+   "area": 1575,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    42.3,
+    37.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609611,-0.178052,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609611,-0.178052"
+  },
+  {
+   "id": "ob834331716",
+   "name": null,
+   "lat": 5.605131,
+   "lon": -0.178145,
+   "x": 4637.2,
+   "y": -538.3,
+   "height": 21.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "block",
+   "area": 297,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    24.2,
+    12.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.605131,-0.178145,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605131,-0.178145"
+  },
+  {
+   "id": "ob3532336950",
+   "name": null,
+   "lat": 5.600764,
+   "lon": -0.177714,
+   "x": 4684.9,
+   "y": -1021.2,
+   "height": 20.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "block",
+   "area": 1564,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    46.0,
+    34.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600764,-0.177714,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600764,-0.177714"
+  },
+  {
+   "id": "w1244069151",
+   "name": null,
+   "lat": 5.605023,
+   "lon": -0.178246,
+   "x": 4625.9,
+   "y": -550.3,
+   "height": 20.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "block",
+   "area": 359,
+   "verts": 15,
+   "holes": 0,
+   "obb": [
+    29.3,
+    17.8
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.605023,-0.178246,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605023,-0.178246"
+  },
+  {
+   "id": "w1238360933",
+   "name": null,
+   "lat": 5.602425,
+   "lon": -0.183392,
+   "x": 4055.8,
+   "y": -837.6,
+   "height": 20.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 7,
+   "typ": "block",
+   "area": 292,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.0,
+    13.9
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.602425,-0.183392,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602425,-0.183392"
+  },
+  {
+   "id": "w1272832967",
+   "name": "Energy Commission -HEAD OFFICE",
+   "lat": 5.596085,
+   "lon": -0.180699,
+   "x": 4354.3,
+   "y": -1538.6,
+   "height": 19.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "midrise",
+   "area": 3492,
+   "verts": 14,
+   "holes": 0,
+   "obb": [
+    118.5,
+    36.4
+   ],
+   "tags": {
+    "building": "commercial",
+    "name": "Energy Commission -HEAD OFFICE"
+   },
+   "sat": "https://www.google.com/maps/@5.596085,-0.180699,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.596085,-0.180699"
+  },
+  {
+   "id": "w793161942",
+   "name": null,
+   "lat": 5.610432,
+   "lon": -0.183607,
+   "x": 4032.0,
+   "y": 47.9,
+   "height": 19.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 1022,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    36.5,
+    28.0
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.610432,-0.183607,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610432,-0.183607"
+  },
+  {
+   "id": "ob3344339795",
+   "name": null,
+   "lat": 5.610346,
+   "lon": -0.171246,
+   "x": 5401.5,
+   "y": 38.5,
+   "height": 19.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 153,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    18.2,
+    8.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610346,-0.171246,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610346,-0.171246"
+  },
+  {
+   "id": "w1180703566",
+   "name": null,
+   "lat": 5.608991,
+   "lon": -0.183701,
+   "x": 4021.6,
+   "y": -111.4,
+   "height": 19.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 888,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    45.6,
+    20.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.608991,-0.183701,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608991,-0.183701"
+  },
+  {
+   "id": "ob2618003320",
+   "name": null,
+   "lat": 5.601218,
+   "lon": -0.179218,
+   "x": 4518.3,
+   "y": -971.0,
+   "height": 19.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 563,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    36.7,
+    18.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601218,-0.179218,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601218,-0.179218"
+  },
+  {
+   "id": "w343681374",
+   "name": "Icon House",
+   "lat": 5.599436,
+   "lon": -0.178224,
+   "x": 4628.4,
+   "y": -1168.1,
+   "height": 18.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "midrise",
+   "area": 1267,
+   "verts": 7,
+   "holes": 0,
+   "obb": [
+    76.1,
+    22.6
+   ],
+   "tags": {
+    "building": "office",
+    "name": "Icon House"
+   },
+   "sat": "https://www.google.com/maps/@5.599436,-0.178224,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599436,-0.178224"
+  },
+  {
+   "id": "ob3480750696",
+   "name": null,
+   "lat": 5.601392,
+   "lon": -0.184921,
+   "x": 3886.5,
+   "y": -951.8,
+   "height": 18.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 466,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    37.6,
+    13.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601392,-0.184921,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601392,-0.184921"
+  },
+  {
+   "id": "ob4225464930",
+   "name": null,
+   "lat": 5.609704,
+   "lon": -0.180458,
+   "x": 4380.8,
+   "y": -32.6,
+   "height": 18.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "midrise",
+   "area": 231,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    16.8,
+    13.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609704,-0.180458,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609704,-0.180458"
+  },
+  {
+   "id": "w458235458",
+   "name": "Block A",
+   "lat": 5.604,
+   "lon": -0.181279,
+   "x": 4289.9,
+   "y": -663.4,
+   "height": 18.8,
+   "hsrc": "osm_levels",
+   "levels": 6.0,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 428,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.9,
+    20.3
+   ],
+   "tags": {
+    "building": "yes",
+    "building:levels": "6",
+    "name": "Block A"
+   },
+   "sat": "https://www.google.com/maps/@5.604000,-0.181279,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604000,-0.181279"
+  },
+  {
+   "id": "w458235457",
+   "name": "Block B",
+   "lat": 5.604103,
+   "lon": -0.181502,
+   "x": 4265.3,
+   "y": -652.0,
+   "height": 18.8,
+   "hsrc": "osm_levels",
+   "levels": 6.0,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 454,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    22.5,
+    20.4
+   ],
+   "tags": {
+    "building": "yes",
+    "building:levels": "6",
+    "name": "Block B"
+   },
+   "sat": "https://www.google.com/maps/@5.604103,-0.181502,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604103,-0.181502"
+  },
+  {
+   "id": "w458235456",
+   "name": "Block C",
+   "lat": 5.604349,
+   "lon": -0.181403,
+   "x": 4276.2,
+   "y": -624.8,
+   "height": 18.8,
+   "hsrc": "osm_levels",
+   "levels": 6.0,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 430,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.2,
+    20.7
+   ],
+   "tags": {
+    "building": "house",
+    "building:levels": "6",
+    "name": "Block C"
+   },
+   "sat": "https://www.google.com/maps/@5.604349,-0.181403,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604349,-0.181403"
+  },
+  {
+   "id": "ob3616108768",
+   "name": null,
+   "lat": 5.609392,
+   "lon": -0.176358,
+   "x": 4835.1,
+   "y": -67.0,
+   "height": 18.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 248,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    24.8,
+    10.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609392,-0.176358,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609392,-0.176358"
+  },
+  {
+   "id": "w446363482",
+   "name": null,
+   "lat": 5.608443,
+   "lon": -0.181237,
+   "x": 4294.6,
+   "y": -172.0,
+   "height": 18.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 1601,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    54.4,
+    36.0
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.608443,-0.181237,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608443,-0.181237"
+  },
+  {
+   "id": "w598559572",
+   "name": null,
+   "lat": 5.59666,
+   "lon": -0.174166,
+   "x": 5078.0,
+   "y": -1475.0,
+   "height": 18.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 8948,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    108.1,
+    83.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.596660,-0.174166,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.596660,-0.174166"
+  },
+  {
+   "id": "w940757709",
+   "name": null,
+   "lat": 5.602914,
+   "lon": -0.172487,
+   "x": 5264.0,
+   "y": -783.4,
+   "height": 17.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 4525,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    70.5,
+    70.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.602914,-0.172487,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602914,-0.172487"
+  },
+  {
+   "id": "ob2064595155",
+   "name": null,
+   "lat": 5.609935,
+   "lon": -0.170934,
+   "x": 5436.1,
+   "y": -6.9,
+   "height": 17.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "midrise",
+   "area": 481,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    23.3,
+    23.1
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609935,-0.170934,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609935,-0.170934"
+  },
+  {
+   "id": "ob1499570314",
+   "name": null,
+   "lat": 5.609179,
+   "lon": -0.180481,
+   "x": 4378.3,
+   "y": -90.6,
+   "height": 17.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 193,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    21.7,
+    11.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609179,-0.180481,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609179,-0.180481"
+  },
+  {
+   "id": "w187123394",
+   "name": null,
+   "lat": 5.607741,
+   "lon": -0.182016,
+   "x": 4208.2,
+   "y": -249.6,
+   "height": 17.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 402,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    29.7,
+    13.5
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607741,-0.182016,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607741,-0.182016"
+  },
+  {
+   "id": "ob180948336",
+   "name": null,
+   "lat": 5.602315,
+   "lon": -0.176822,
+   "x": 4783.7,
+   "y": -849.6,
+   "height": 17.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 543,
+   "verts": 14,
+   "holes": 0,
+   "obb": [
+    31.7,
+    26.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602315,-0.176822,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602315,-0.176822"
+  },
+  {
+   "id": "w1238362763",
+   "name": null,
+   "lat": 5.604544,
+   "lon": -0.182321,
+   "x": 4174.5,
+   "y": -603.2,
+   "height": 17.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 6,
+   "typ": "block",
+   "area": 185,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    15.9,
+    11.7
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.604544,-0.182321,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604544,-0.182321"
+  },
+  {
+   "id": "w1431919721",
+   "name": null,
+   "lat": 5.602246,
+   "lon": -0.183748,
+   "x": 4016.4,
+   "y": -857.3,
+   "height": 17.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "block",
+   "area": 231,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    16.2,
+    14.3
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.602246,-0.183748,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602246,-0.183748"
+  },
+  {
+   "id": "ob844608100",
+   "name": null,
+   "lat": 5.60149,
+   "lon": -0.177999,
+   "x": 4653.4,
+   "y": -940.9,
+   "height": 17.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "block",
+   "area": 68,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    10.3,
+    6.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601490,-0.177999,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601490,-0.177999"
+  },
+  {
+   "id": "ob3178805892",
+   "name": null,
+   "lat": 5.608506,
+   "lon": -0.179651,
+   "x": 4470.3,
+   "y": -165.0,
+   "height": 17.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "mixed",
+   "area": 646,
+   "verts": 42,
+   "holes": 0,
+   "obb": [
+    64.5,
+    13.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.608506,-0.179651,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608506,-0.179651"
+  },
+  {
+   "id": "ob2809563767",
+   "name": null,
+   "lat": 5.602136,
+   "lon": -0.176681,
+   "x": 4799.3,
+   "y": -869.5,
+   "height": 16.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "block",
+   "area": 540,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    32.2,
+    18.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602136,-0.176681,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602136,-0.176681"
+  },
+  {
+   "id": "ob1822514114",
+   "name": null,
+   "lat": 5.602508,
+   "lon": -0.176752,
+   "x": 4791.5,
+   "y": -828.3,
+   "height": 16.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "compound",
+   "area": 2782,
+   "verts": 42,
+   "holes": 0,
+   "obb": [
+    84.7,
+    67.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602508,-0.176752,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602508,-0.176752"
+  },
+  {
+   "id": "w1180745179",
+   "name": null,
+   "lat": 5.602105,
+   "lon": -0.18523,
+   "x": 3852.3,
+   "y": -873.0,
+   "height": 16.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "compound",
+   "area": 1049,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    67.4,
+    32.8
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.602105,-0.185230,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602105,-0.185230"
+  },
+  {
+   "id": "w1238362761",
+   "name": null,
+   "lat": 5.604686,
+   "lon": -0.182563,
+   "x": 4147.7,
+   "y": -587.5,
+   "height": 15.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "villa",
+   "area": 199,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    18.2,
+    16.2
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.604686,-0.182563,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604686,-0.182563"
+  },
+  {
+   "id": "ob503722085",
+   "name": null,
+   "lat": 5.60218,
+   "lon": -0.182083,
+   "x": 4200.9,
+   "y": -864.6,
+   "height": 15.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "block",
+   "area": 586,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    30.5,
+    19.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602180,-0.182083,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602180,-0.182083"
+  },
+  {
+   "id": "ob482751105",
+   "name": null,
+   "lat": 5.608555,
+   "lon": -0.179021,
+   "x": 4540.1,
+   "y": -159.6,
+   "height": 15.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "villa",
+   "area": 384,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    36.0,
+    14.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.608555,-0.179021,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608555,-0.179021"
+  },
+  {
+   "id": "ob1398392366",
+   "name": null,
+   "lat": 5.599327,
+   "lon": -0.180987,
+   "x": 4322.3,
+   "y": -1180.1,
+   "height": 15.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "villa",
+   "area": 168,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    18.5,
+    11.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.599327,-0.180987,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599327,-0.180987"
+  },
+  {
+   "id": "ob1904297221",
+   "name": null,
+   "lat": 5.602548,
+   "lon": -0.181826,
+   "x": 4229.4,
+   "y": -824.0,
+   "height": 15.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "villa",
+   "area": 517,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    29.3,
+    17.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602548,-0.181826,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602548,-0.181826"
+  },
+  {
+   "id": "ob458927172",
+   "name": null,
+   "lat": 5.608504,
+   "lon": -0.179424,
+   "x": 4495.4,
+   "y": -165.3,
+   "height": 14.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "block",
+   "area": 929,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    59.8,
+    17.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.608504,-0.179424,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608504,-0.179424"
+  },
+  {
+   "id": "ob437345114",
+   "name": null,
+   "lat": 5.603629,
+   "lon": -0.180225,
+   "x": 4406.7,
+   "y": -704.4,
+   "height": 14.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "villa",
+   "area": 489,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    26.0,
+    23.1
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603629,-0.180225,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603629,-0.180225"
+  },
+  {
+   "id": "w163072382",
+   "name": "Ghana Revenue Authority",
+   "lat": 5.598335,
+   "lon": -0.174438,
+   "x": 5047.9,
+   "y": -1289.8,
+   "height": 14.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "block",
+   "area": 7111,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    141.1,
+    50.7
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "Ghana Revenue Authority"
+   },
+   "sat": "https://www.google.com/maps/@5.598335,-0.174438,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598335,-0.174438"
+  },
+  {
+   "id": "w1339781346",
+   "name": null,
+   "lat": 5.60878,
+   "lon": -0.177567,
+   "x": 4701.1,
+   "y": -134.7,
+   "height": 14.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "villa",
+   "area": 491,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    29.8,
+    16.5
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.608780,-0.177567,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608780,-0.177567"
+  },
+  {
+   "id": "ob70988853",
+   "name": null,
+   "lat": 5.602182,
+   "lon": -0.176938,
+   "x": 4770.8,
+   "y": -864.3,
+   "height": 14.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "compound",
+   "area": 43,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    9.9,
+    4.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602182,-0.176938,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602182,-0.176938"
+  },
+  {
+   "id": "ob3662280653",
+   "name": null,
+   "lat": 5.600326,
+   "lon": -0.180156,
+   "x": 4414.4,
+   "y": -1069.6,
+   "height": 14.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 317,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    30.0,
+    10.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600326,-0.180156,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600326,-0.180156"
+  },
+  {
+   "id": "w667439199",
+   "name": null,
+   "lat": 5.600525,
+   "lon": -0.175473,
+   "x": 4933.2,
+   "y": -1047.6,
+   "height": 14.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "block",
+   "area": 849,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    38.0,
+    22.4
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.600525,-0.175473,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600525,-0.175473"
+  },
+  {
+   "id": "w1238713202",
+   "name": null,
+   "lat": 5.605051,
+   "lon": -0.17846,
+   "x": 4602.2,
+   "y": -547.1,
+   "height": 14.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 5,
+   "typ": "villa",
+   "area": 267,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    26.7,
+    10.0
+   ],
+   "tags": {
+    "building": "house"
+   },
+   "sat": "https://www.google.com/maps/@5.605051,-0.178460,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605051,-0.178460"
+  },
+  {
+   "id": "ob2271403988",
+   "name": null,
+   "lat": 5.605613,
+   "lon": -0.179017,
+   "x": 4540.6,
+   "y": -484.9,
+   "height": 14.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 203,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    17.5,
+    11.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.605613,-0.179017,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605613,-0.179017"
+  },
+  {
+   "id": "ob2900071601",
+   "name": null,
+   "lat": 5.600769,
+   "lon": -0.184046,
+   "x": 3983.4,
+   "y": -1020.6,
+   "height": 14.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 290,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    20.8,
+    13.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600769,-0.184046,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600769,-0.184046"
+  },
+  {
+   "id": "w666130059",
+   "name": null,
+   "lat": 5.600829,
+   "lon": -0.184353,
+   "x": 3949.3,
+   "y": -1014.1,
+   "height": 14.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 277,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    35.2,
+    7.9
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.600829,-0.184353,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600829,-0.184353"
+  },
+  {
+   "id": "ob669903610",
+   "name": null,
+   "lat": 5.609228,
+   "lon": -0.180252,
+   "x": 4403.7,
+   "y": -85.2,
+   "height": 14.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 301,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    30.6,
+    11.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609228,-0.180252,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609228,-0.180252"
+  },
+  {
+   "id": "w604081130",
+   "name": "VAMED Health Projects Ghana Limited",
+   "lat": 5.610932,
+   "lon": -0.179477,
+   "x": 4489.5,
+   "y": 103.2,
+   "height": 13.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 378,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    25.9,
+    14.6
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "VAMED Health Projects Ghana Limited"
+   },
+   "sat": "https://www.google.com/maps/@5.610932,-0.179477,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610932,-0.179477"
+  },
+  {
+   "id": "w1510268610",
+   "name": "Pinocchio",
+   "lat": 5.609386,
+   "lon": -0.182934,
+   "x": 4106.5,
+   "y": -67.7,
+   "height": 13.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 435,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    29.7,
+    15.5
+   ],
+   "tags": {
+    "amenity": "restaurant",
+    "building": "yes",
+    "name": "Pinocchio"
+   },
+   "sat": "https://www.google.com/maps/@5.609386,-0.182934,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609386,-0.182934"
+  },
+  {
+   "id": "ob1350154889",
+   "name": null,
+   "lat": 5.603804,
+   "lon": -0.179926,
+   "x": 4439.9,
+   "y": -685.0,
+   "height": 13.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 527,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    25.7,
+    24.1
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603804,-0.179926,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603804,-0.179926"
+  },
+  {
+   "id": "w666130058",
+   "name": null,
+   "lat": 5.600981,
+   "lon": -0.18436,
+   "x": 3948.6,
+   "y": -997.2,
+   "height": 13.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 285,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    34.6,
+    8.2
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.600981,-0.184360,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600981,-0.184360"
+  },
+  {
+   "id": "w1431919734",
+   "name": null,
+   "lat": 5.60171,
+   "lon": -0.181911,
+   "x": 4219.9,
+   "y": -916.6,
+   "height": 13.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 627,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    32.1,
+    31.6
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.601710,-0.181911,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601710,-0.181911"
+  },
+  {
+   "id": "ob3754742024",
+   "name": null,
+   "lat": 5.609822,
+   "lon": -0.171085,
+   "x": 5419.3,
+   "y": -19.5,
+   "height": 13.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 449,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    23.0,
+    22.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609822,-0.171085,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609822,-0.171085"
+  },
+  {
+   "id": "ob482678278",
+   "name": null,
+   "lat": 5.600939,
+   "lon": -0.184607,
+   "x": 3921.2,
+   "y": -1001.8,
+   "height": 13.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 128,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    15.3,
+    8.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600939,-0.184607,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600939,-0.184607"
+  },
+  {
+   "id": "ob2673223950",
+   "name": null,
+   "lat": 5.602631,
+   "lon": -0.184844,
+   "x": 3895.0,
+   "y": -814.8,
+   "height": 13.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "mixed",
+   "area": 171,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    14.7,
+    12.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602631,-0.184844,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602631,-0.184844"
+  },
+  {
+   "id": "ob3474766132",
+   "name": null,
+   "lat": 5.609363,
+   "lon": -0.180488,
+   "x": 4377.5,
+   "y": -70.3,
+   "height": 13.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 92,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    11.4,
+    8.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609363,-0.180488,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609363,-0.180488"
+  },
+  {
+   "id": "ob672457234",
+   "name": null,
+   "lat": 5.602628,
+   "lon": -0.184572,
+   "x": 3925.1,
+   "y": -815.2,
+   "height": 13.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "mixed",
+   "area": 321,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    26.4,
+    12.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602628,-0.184572,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602628,-0.184572"
+  },
+  {
+   "id": "ob2864223564",
+   "name": null,
+   "lat": 5.607622,
+   "lon": -0.17901,
+   "x": 4541.3,
+   "y": -262.8,
+   "height": 13.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 593,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    39.6,
+    18.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.607622,-0.179010,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607622,-0.179010"
+  },
+  {
+   "id": "w666130057",
+   "name": null,
+   "lat": 5.601167,
+   "lon": -0.184374,
+   "x": 3947.1,
+   "y": -976.7,
+   "height": 13.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 248,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    30.8,
+    8.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.601167,-0.184374,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601167,-0.184374"
+  },
+  {
+   "id": "w1238362762",
+   "name": null,
+   "lat": 5.604855,
+   "lon": -0.182451,
+   "x": 4160.0,
+   "y": -568.8,
+   "height": 13.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 300,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    30.1,
+    18.3
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.604855,-0.182451,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604855,-0.182451"
+  },
+  {
+   "id": "w1068436501",
+   "name": null,
+   "lat": 5.601343,
+   "lon": -0.173225,
+   "x": 5182.3,
+   "y": -957.1,
+   "height": 13.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "warehouse",
+   "area": 2725,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    71.8,
+    38.0
+   ],
+   "tags": {
+    "building": "house"
+   },
+   "sat": "https://www.google.com/maps/@5.601343,-0.173225,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601343,-0.173225"
+  },
+  {
+   "id": "w1259367259",
+   "name": null,
+   "lat": 5.606239,
+   "lon": -0.179994,
+   "x": 4432.3,
+   "y": -415.7,
+   "height": 13.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 241,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    19.5,
+    12.4
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.606239,-0.179994,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606239,-0.179994"
+  },
+  {
+   "id": "ob1879091800",
+   "name": null,
+   "lat": 5.609286,
+   "lon": -0.180488,
+   "x": 4377.6,
+   "y": -78.8,
+   "height": 13.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 52,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    8.9,
+    5.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609286,-0.180488,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609286,-0.180488"
+  },
+  {
+   "id": "ob4102834975",
+   "name": null,
+   "lat": 5.604694,
+   "lon": -0.181686,
+   "x": 4244.9,
+   "y": -586.6,
+   "height": 13.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 212,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    22.8,
+    9.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604694,-0.181686,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604694,-0.181686"
+  },
+  {
+   "id": "ob155417687",
+   "name": null,
+   "lat": 5.600972,
+   "lon": -0.183919,
+   "x": 3997.5,
+   "y": -998.3,
+   "height": 13.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "mixed",
+   "area": 90,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    9.9,
+    9.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600972,-0.183919,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600972,-0.183919"
+  },
+  {
+   "id": "ob2260720703",
+   "name": null,
+   "lat": 5.601004,
+   "lon": -0.184054,
+   "x": 3982.5,
+   "y": -994.7,
+   "height": 13.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 98,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    10.7,
+    9.1
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601004,-0.184054,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601004,-0.184054"
+  },
+  {
+   "id": "w1431919735",
+   "name": null,
+   "lat": 5.601484,
+   "lon": -0.181724,
+   "x": 4240.7,
+   "y": -941.6,
+   "height": 13.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 625,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    31.9,
+    31.9
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.601484,-0.181724,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601484,-0.181724"
+  },
+  {
+   "id": "ob1088677129",
+   "name": null,
+   "lat": 5.603748,
+   "lon": -0.183836,
+   "x": 4006.7,
+   "y": -691.2,
+   "height": 13.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 369,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    25.8,
+    15.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603748,-0.183836,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603748,-0.183836"
+  },
+  {
+   "id": "w1238713659",
+   "name": null,
+   "lat": 5.605716,
+   "lon": -0.181027,
+   "x": 4317.9,
+   "y": -473.6,
+   "height": 13.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 92,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    13.0,
+    7.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.605716,-0.181027,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605716,-0.181027"
+  },
+  {
+   "id": "w519339258",
+   "name": null,
+   "lat": 5.609142,
+   "lon": -0.176581,
+   "x": 4810.4,
+   "y": -94.7,
+   "height": 13.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 243,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    25.5,
+    9.5
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.609142,-0.176581,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609142,-0.176581"
+  },
+  {
+   "id": "ob1712741314",
+   "name": null,
+   "lat": 5.603544,
+   "lon": -0.179965,
+   "x": 4435.5,
+   "y": -713.8,
+   "height": 13.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 624,
+   "verts": 18,
+   "holes": 0,
+   "obb": [
+    35.2,
+    24.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603544,-0.179965,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603544,-0.179965"
+  },
+  {
+   "id": "ob2407895211",
+   "name": null,
+   "lat": 5.602264,
+   "lon": -0.180775,
+   "x": 4345.8,
+   "y": -855.4,
+   "height": 12.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 99,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    16.5,
+    6.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602264,-0.180775,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602264,-0.180775"
+  },
+  {
+   "id": "ob3949180010",
+   "name": null,
+   "lat": 5.599769,
+   "lon": -0.181998,
+   "x": 4210.3,
+   "y": -1131.3,
+   "height": 12.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 880,
+   "verts": 22,
+   "holes": 0,
+   "obb": [
+    59.6,
+    23.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.599769,-0.181998,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599769,-0.181998"
+  },
+  {
+   "id": "ob4143494750",
+   "name": null,
+   "lat": 5.609679,
+   "lon": -0.171079,
+   "x": 5419.9,
+   "y": -35.3,
+   "height": 12.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 94,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    14.3,
+    6.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609679,-0.171079,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609679,-0.171079"
+  },
+  {
+   "id": "w1238713654",
+   "name": null,
+   "lat": 5.607375,
+   "lon": -0.178608,
+   "x": 4585.9,
+   "y": -290.1,
+   "height": 12.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 193,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    15.4,
+    12.6
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607375,-0.178608,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607375,-0.178608"
+  },
+  {
+   "id": "ob175603131",
+   "name": null,
+   "lat": 5.610623,
+   "lon": -0.182191,
+   "x": 4188.9,
+   "y": 69.1,
+   "height": 12.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 187,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    15.7,
+    13.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610623,-0.182191,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610623,-0.182191"
+  },
+  {
+   "id": "ob2213542486",
+   "name": null,
+   "lat": 5.600574,
+   "lon": -0.184619,
+   "x": 3919.9,
+   "y": -1042.3,
+   "height": 12.8,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "unfinished",
+   "area": 215,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    18.9,
+    14.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600574,-0.184619,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600574,-0.184619"
+  },
+  {
+   "id": "ob2967639898",
+   "name": null,
+   "lat": 5.601841,
+   "lon": -0.184821,
+   "x": 3897.5,
+   "y": -902.1,
+   "height": 12.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "mixed",
+   "area": 237,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    17.9,
+    16.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601841,-0.184821,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601841,-0.184821"
+  },
+  {
+   "id": "w1238362760",
+   "name": null,
+   "lat": 5.605004,
+   "lon": -0.182312,
+   "x": 4175.5,
+   "y": -552.3,
+   "height": 12.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "mixed",
+   "area": 322,
+   "verts": 14,
+   "holes": 0,
+   "obb": [
+    30.6,
+    17.6
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.605004,-0.182312,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605004,-0.182312"
+  },
+  {
+   "id": "ob687737005",
+   "name": null,
+   "lat": 5.605452,
+   "lon": -0.180857,
+   "x": 4336.7,
+   "y": -502.8,
+   "height": 12.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 179,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    18.6,
+    9.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.605452,-0.180857,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605452,-0.180857"
+  },
+  {
+   "id": "ob3451625681",
+   "name": null,
+   "lat": 5.600468,
+   "lon": -0.18366,
+   "x": 4026.2,
+   "y": -1054.0,
+   "height": 12.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 144,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    14.3,
+    10.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600468,-0.183660,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600468,-0.183660"
+  },
+  {
+   "id": "ob1785889052",
+   "name": null,
+   "lat": 5.600497,
+   "lon": -0.183799,
+   "x": 4010.8,
+   "y": -1050.8,
+   "height": 12.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 145,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    14.3,
+    10.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600497,-0.183799,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600497,-0.183799"
+  },
+  {
+   "id": "w666130060",
+   "name": null,
+   "lat": 5.600654,
+   "lon": -0.184365,
+   "x": 3948.1,
+   "y": -1033.4,
+   "height": 12.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 243,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    34.2,
+    7.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.600654,-0.184365,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600654,-0.184365"
+  },
+  {
+   "id": "ob347707082",
+   "name": null,
+   "lat": 5.600743,
+   "lon": -0.17627,
+   "x": 4844.9,
+   "y": -1023.5,
+   "height": 12.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 467,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    27.9,
+    21.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600743,-0.176270,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600743,-0.176270"
+  },
+  {
+   "id": "w1180702246",
+   "name": null,
+   "lat": 5.607314,
+   "lon": -0.177872,
+   "x": 4667.4,
+   "y": -296.9,
+   "height": 12.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 257,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    26.7,
+    9.6
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607314,-0.177872,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607314,-0.177872"
+  },
+  {
+   "id": "w1238362768",
+   "name": null,
+   "lat": 5.603807,
+   "lon": -0.182767,
+   "x": 4125.1,
+   "y": -684.8,
+   "height": 12.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 299,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    19.7,
+    15.2
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.603807,-0.182767,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603807,-0.182767"
+  },
+  {
+   "id": "ob4936327",
+   "name": null,
+   "lat": 5.600517,
+   "lon": -0.183893,
+   "x": 4000.3,
+   "y": -1048.6,
+   "height": 12.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 129,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    14.3,
+    9.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600517,-0.183893,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600517,-0.183893"
+  },
+  {
+   "id": "ob567781107",
+   "name": null,
+   "lat": 5.606207,
+   "lon": -0.1795,
+   "x": 4487.1,
+   "y": -419.3,
+   "height": 12.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 275,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.5,
+    12.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.606207,-0.179500,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606207,-0.179500"
+  },
+  {
+   "id": "ob3092996722",
+   "name": null,
+   "lat": 5.600933,
+   "lon": -0.18383,
+   "x": 4007.4,
+   "y": -1002.5,
+   "height": 12.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 127,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    15.6,
+    10.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600933,-0.183830,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600933,-0.183830"
+  },
+  {
+   "id": "ob1059980173",
+   "name": null,
+   "lat": 5.601564,
+   "lon": -0.184251,
+   "x": 3960.7,
+   "y": -932.8,
+   "height": 12.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 281,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    21.6,
+    13.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601564,-0.184251,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601564,-0.184251"
+  },
+  {
+   "id": "w489809465",
+   "name": null,
+   "lat": 5.597907,
+   "lon": -0.182775,
+   "x": 4124.3,
+   "y": -1337.1,
+   "height": 12.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 692,
+   "verts": 13,
+   "holes": 0,
+   "obb": [
+    47.6,
+    26.3
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.597907,-0.182775,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.597907,-0.182775"
+  },
+  {
+   "id": "ob2280766712",
+   "name": null,
+   "lat": 5.5994,
+   "lon": -0.182181,
+   "x": 4190.0,
+   "y": -1172.1,
+   "height": 12.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 749,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    39.0,
+    24.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.599400,-0.182181,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599400,-0.182181"
+  },
+  {
+   "id": "w1238713376",
+   "name": null,
+   "lat": 5.606558,
+   "lon": -0.179612,
+   "x": 4474.6,
+   "y": -380.4,
+   "height": 12.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 256,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.3,
+    12.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.606558,-0.179612,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606558,-0.179612"
+  },
+  {
+   "id": "w1180744494",
+   "name": null,
+   "lat": 5.610791,
+   "lon": -0.184849,
+   "x": 3894.3,
+   "y": 87.6,
+   "height": 12.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 1549,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    41.6,
+    39.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.610791,-0.184849,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610791,-0.184849"
+  },
+  {
+   "id": "ob3838268553",
+   "name": null,
+   "lat": 5.600448,
+   "lon": -0.183564,
+   "x": 4036.8,
+   "y": -1056.2,
+   "height": 12.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 144,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    14.3,
+    10.1
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600448,-0.183564,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600448,-0.183564"
+  },
+  {
+   "id": "w1238713948",
+   "name": null,
+   "lat": 5.607767,
+   "lon": -0.18007,
+   "x": 4423.8,
+   "y": -246.8,
+   "height": 11.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 675,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    32.0,
+    21.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607767,-0.180070,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607767,-0.180070"
+  },
+  {
+   "id": "ob2835727376",
+   "name": null,
+   "lat": 5.604686,
+   "lon": -0.181466,
+   "x": 4269.2,
+   "y": -587.6,
+   "height": 11.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 287,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    23.5,
+    16.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604686,-0.181466,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604686,-0.181466"
+  },
+  {
+   "id": "w242360039",
+   "name": null,
+   "lat": 5.599599,
+   "lon": -0.174294,
+   "x": 5063.8,
+   "y": -1150.0,
+   "height": 11.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 1815,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    47.6,
+    38.3
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.599599,-0.174294,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599599,-0.174294"
+  },
+  {
+   "id": "w369427337",
+   "name": "Domestic Arrivals",
+   "lat": 5.60747,
+   "lon": -0.172024,
+   "x": 5315.2,
+   "y": -279.5,
+   "height": 11.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 1843,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    46.2,
+    40.0
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "Domestic Arrivals"
+   },
+   "sat": "https://www.google.com/maps/@5.607470,-0.172024,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607470,-0.172024"
+  },
+  {
+   "id": "w1431919720",
+   "name": null,
+   "lat": 5.602247,
+   "lon": -0.183876,
+   "x": 4002.2,
+   "y": -857.3,
+   "height": 11.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "compound",
+   "area": 98,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    11.2,
+    10.2
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.602247,-0.183876,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602247,-0.183876"
+  },
+  {
+   "id": "ob2899136870",
+   "name": null,
+   "lat": 5.603646,
+   "lon": -0.18313,
+   "x": 4084.9,
+   "y": -702.6,
+   "height": 11.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 230,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    19.3,
+    11.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603646,-0.183130,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603646,-0.183130"
+  },
+  {
+   "id": "w1238362769",
+   "name": null,
+   "lat": 5.603689,
+   "lon": -0.18323,
+   "x": 4073.7,
+   "y": -697.7,
+   "height": 11.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 229,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.1,
+    10.9
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.603689,-0.183230,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603689,-0.183230"
+  },
+  {
+   "id": "ob2015234665",
+   "name": null,
+   "lat": 5.603936,
+   "lon": -0.180131,
+   "x": 4417.1,
+   "y": -670.5,
+   "height": 11.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 495,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    24.7,
+    23.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603936,-0.180131,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603936,-0.180131"
+  },
+  {
+   "id": "ob3618103455",
+   "name": null,
+   "lat": 5.600859,
+   "lon": -0.176703,
+   "x": 4796.9,
+   "y": -1010.7,
+   "height": 11.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "mixed",
+   "area": 208,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    19.8,
+    10.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600859,-0.176703,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600859,-0.176703"
+  },
+  {
+   "id": "w369427336",
+   "name": "Terminal 1",
+   "lat": 5.608197,
+   "lon": -0.170911,
+   "x": 5438.6,
+   "y": -199.1,
+   "height": 11.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "block",
+   "area": 1485,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    68.8,
+    22.7
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "Terminal 1"
+   },
+   "sat": "https://www.google.com/maps/@5.608197,-0.170911,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608197,-0.170911"
+  },
+  {
+   "id": "ob3500612728",
+   "name": null,
+   "lat": 5.604984,
+   "lon": -0.180926,
+   "x": 4329.1,
+   "y": -554.5,
+   "height": 11.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 199,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    25.1,
+    7.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604984,-0.180926,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604984,-0.180926"
+  },
+  {
+   "id": "ob2137137027",
+   "name": null,
+   "lat": 5.60048,
+   "lon": -0.180361,
+   "x": 4391.6,
+   "y": -1052.6,
+   "height": 11.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "villa",
+   "area": 362,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    23.7,
+    21.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600480,-0.180361,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600480,-0.180361"
+  },
+  {
+   "id": "w1180702253",
+   "name": null,
+   "lat": 5.606986,
+   "lon": -0.1784,
+   "x": 4608.9,
+   "y": -333.1,
+   "height": 11.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 4,
+   "typ": "mixed",
+   "area": 510,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    37.2,
+    14.7
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.606986,-0.178400,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606986,-0.178400"
+  },
+  {
+   "id": "w1180702294",
+   "name": "Aguila Holdings",
+   "lat": 5.609066,
+   "lon": -0.17795,
+   "x": 4658.7,
+   "y": -103.1,
+   "height": 11.3,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "midrise",
+   "area": 86,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    18.2,
+    4.8
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "Aguila Holdings",
+    "office": "company"
+   },
+   "sat": "https://www.google.com/maps/@5.609066,-0.177950,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609066,-0.177950"
+  },
+  {
+   "id": "w1335969459",
+   "name": null,
+   "lat": 5.599426,
+   "lon": -0.179478,
+   "x": 4489.5,
+   "y": -1169.2,
+   "height": 11.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 738,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    29.2,
+    25.4
+   ],
+   "tags": {
+    "building": "house"
+   },
+   "sat": "https://www.google.com/maps/@5.599426,-0.179478,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599426,-0.179478"
+  },
+  {
+   "id": "w448357587",
+   "name": null,
+   "lat": 5.598603,
+   "lon": -0.176352,
+   "x": 4835.9,
+   "y": -1260.1,
+   "height": 11.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "warehouse",
+   "area": 3458,
+   "verts": 13,
+   "holes": 0,
+   "obb": [
+    90.3,
+    44.6
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.598603,-0.176352,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598603,-0.176352"
+  },
+  {
+   "id": "ob472288194",
+   "name": null,
+   "lat": 5.606597,
+   "lon": -0.184746,
+   "x": 3905.9,
+   "y": -376.3,
+   "height": 11.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 213,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    21.8,
+    12.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.606597,-0.184746,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606597,-0.184746"
+  },
+  {
+   "id": "ob3039867105",
+   "name": null,
+   "lat": 5.610367,
+   "lon": -0.182196,
+   "x": 4188.3,
+   "y": 40.7,
+   "height": 11.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 200,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    15.8,
+    13.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610367,-0.182196,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610367,-0.182196"
+  },
+  {
+   "id": "w598559568",
+   "name": null,
+   "lat": 5.597614,
+   "lon": -0.17462,
+   "x": 5027.7,
+   "y": -1369.5,
+   "height": 11.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 376,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    20.4,
+    18.5
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.597614,-0.174620,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.597614,-0.174620"
+  },
+  {
+   "id": "w1335969460",
+   "name": null,
+   "lat": 5.599579,
+   "lon": -0.179565,
+   "x": 4479.9,
+   "y": -1152.3,
+   "height": 11.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 813,
+   "verts": 9,
+   "holes": 0,
+   "obb": [
+    56.2,
+    22.4
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.599579,-0.179565,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599579,-0.179565"
+  },
+  {
+   "id": "ob913274073",
+   "name": null,
+   "lat": 5.607245,
+   "lon": -0.177918,
+   "x": 4662.3,
+   "y": -304.4,
+   "height": 11.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 41,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    8.4,
+    4.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.607245,-0.177918,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607245,-0.177918"
+  },
+  {
+   "id": "w1180704386",
+   "name": null,
+   "lat": 5.608501,
+   "lon": -0.182304,
+   "x": 4176.3,
+   "y": -165.6,
+   "height": 11.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 297,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    21.5,
+    15.7
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.608501,-0.182304,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608501,-0.182304"
+  },
+  {
+   "id": "ob1010776899",
+   "name": null,
+   "lat": 5.602051,
+   "lon": -0.1848,
+   "x": 3899.9,
+   "y": -878.9,
+   "height": 11.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 227,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    16.9,
+    15.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602051,-0.184800,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602051,-0.184800"
+  },
+  {
+   "id": "ob3662308518",
+   "name": null,
+   "lat": 5.601732,
+   "lon": -0.184264,
+   "x": 3959.3,
+   "y": -914.2,
+   "height": 11.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 253,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    18.1,
+    16.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601732,-0.184264,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601732,-0.184264"
+  },
+  {
+   "id": "w1133327185",
+   "name": null,
+   "lat": 5.603469,
+   "lon": -0.184976,
+   "x": 3880.3,
+   "y": -722.1,
+   "height": 11.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 839,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    41.6,
+    20.2
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.603469,-0.184976,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603469,-0.184976"
+  },
+  {
+   "id": "ob1308750813",
+   "name": null,
+   "lat": 5.604412,
+   "lon": -0.180621,
+   "x": 4362.8,
+   "y": -617.8,
+   "height": 11.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 296,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    25.4,
+    13.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604412,-0.180621,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604412,-0.180621"
+  },
+  {
+   "id": "ob2092341215",
+   "name": null,
+   "lat": 5.599808,
+   "lon": -0.185023,
+   "x": 3875.2,
+   "y": -1126.9,
+   "height": 10.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 143,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    12.9,
+    12.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.599808,-0.185023,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599808,-0.185023"
+  },
+  {
+   "id": "ob1363799126",
+   "name": null,
+   "lat": 5.600885,
+   "lon": -0.183667,
+   "x": 4025.4,
+   "y": -1007.9,
+   "height": 10.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 312,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    20.0,
+    15.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600885,-0.183667,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600885,-0.183667"
+  },
+  {
+   "id": "w1361259615",
+   "name": null,
+   "lat": 5.609145,
+   "lon": -0.179702,
+   "x": 4464.7,
+   "y": -94.4,
+   "height": 10.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 548,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    27.3,
+    22.9
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.609145,-0.179702,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609145,-0.179702"
+  },
+  {
+   "id": "ob3603648171",
+   "name": null,
+   "lat": 5.610938,
+   "lon": -0.176216,
+   "x": 4850.8,
+   "y": 103.9,
+   "height": 10.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 82,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    11.7,
+    7.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610938,-0.176216,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610938,-0.176216"
+  },
+  {
+   "id": "ob1799283287",
+   "name": null,
+   "lat": 5.610476,
+   "lon": -0.182194,
+   "x": 4188.5,
+   "y": 52.8,
+   "height": 10.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 167,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    15.8,
+    12.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610476,-0.182194,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610476,-0.182194"
+  },
+  {
+   "id": "ob4160486461",
+   "name": null,
+   "lat": 5.600627,
+   "lon": -0.183544,
+   "x": 4039.1,
+   "y": -1036.4,
+   "height": 10.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 122,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    13.1,
+    9.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600627,-0.183544,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600627,-0.183544"
+  },
+  {
+   "id": "ob2672386962",
+   "name": null,
+   "lat": 5.60495,
+   "lon": -0.178115,
+   "x": 4640.4,
+   "y": -558.2,
+   "height": 10.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 113,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    13.8,
+    10.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604950,-0.178115,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604950,-0.178115"
+  },
+  {
+   "id": "ob927633465",
+   "name": null,
+   "lat": 5.601773,
+   "lon": -0.184468,
+   "x": 3936.6,
+   "y": -909.7,
+   "height": 10.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "unfinished",
+   "area": 253,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    18.0,
+    15.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601773,-0.184468,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601773,-0.184468"
+  },
+  {
+   "id": "ob1674721996",
+   "name": null,
+   "lat": 5.601805,
+   "lon": -0.184617,
+   "x": 3920.1,
+   "y": -906.2,
+   "height": 10.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "unfinished",
+   "area": 259,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    17.9,
+    16.4
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601805,-0.184617,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601805,-0.184617"
+  },
+  {
+   "id": "w1238713371",
+   "name": null,
+   "lat": 5.605486,
+   "lon": -0.180988,
+   "x": 4322.2,
+   "y": -499.1,
+   "height": 10.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 66,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    15.1,
+    4.4
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.605486,-0.180988,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605486,-0.180988"
+  },
+  {
+   "id": "ob2103213953",
+   "name": null,
+   "lat": 5.607253,
+   "lon": -0.181754,
+   "x": 4237.2,
+   "y": -303.6,
+   "height": 10.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 386,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    22.8,
+    18.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.607253,-0.181754,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607253,-0.181754"
+  },
+  {
+   "id": "ob1654522161",
+   "name": null,
+   "lat": 5.609979,
+   "lon": -0.171167,
+   "x": 5410.2,
+   "y": -2.1,
+   "height": 10.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 416,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    46.4,
+    10.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609979,-0.171167,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609979,-0.171167"
+  },
+  {
+   "id": "ob1634992709",
+   "name": null,
+   "lat": 5.610424,
+   "lon": -0.171192,
+   "x": 5407.4,
+   "y": 47.1,
+   "height": 10.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 200,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    17.9,
+    11.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610424,-0.171192,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610424,-0.171192"
+  },
+  {
+   "id": "ob1391468718",
+   "name": null,
+   "lat": 5.607862,
+   "lon": -0.184674,
+   "x": 3913.8,
+   "y": -236.3,
+   "height": 10.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 277,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    17.6,
+    16.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.607862,-0.184674,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607862,-0.184674"
+  },
+  {
+   "id": "ob2181713157",
+   "name": null,
+   "lat": 5.600642,
+   "lon": -0.183624,
+   "x": 4030.1,
+   "y": -1034.7,
+   "height": 10.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 58,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    9.9,
+    5.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600642,-0.183624,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600642,-0.183624"
+  },
+  {
+   "id": "w1218836852",
+   "name": null,
+   "lat": 5.605941,
+   "lon": -0.171343,
+   "x": 5390.8,
+   "y": -448.6,
+   "height": 10.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "carport",
+   "area": 761,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    60.7,
+    12.7
+   ],
+   "tags": {
+    "building": "roof",
+    "layer": "1"
+   },
+   "sat": "https://www.google.com/maps/@5.605941,-0.171343,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605941,-0.171343"
+  },
+  {
+   "id": "w1180702254",
+   "name": null,
+   "lat": 5.607108,
+   "lon": -0.178216,
+   "x": 4629.3,
+   "y": -319.6,
+   "height": 10.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 97,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    11.1,
+    9.5
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607108,-0.178216,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607108,-0.178216"
+  },
+  {
+   "id": "w1180702248",
+   "name": null,
+   "lat": 5.607195,
+   "lon": -0.17797,
+   "x": 4656.5,
+   "y": -310.0,
+   "height": 10.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 69,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    8.9,
+    7.8
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607195,-0.177970,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607195,-0.177970"
+  },
+  {
+   "id": "ob80317558",
+   "name": null,
+   "lat": 5.600527,
+   "lon": -0.184898,
+   "x": 3889.0,
+   "y": -1047.5,
+   "height": 10.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 859,
+   "verts": 16,
+   "holes": 0,
+   "obb": [
+    35.5,
+    35.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.600527,-0.184898,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600527,-0.184898"
+  },
+  {
+   "id": "ob3568945797",
+   "name": null,
+   "lat": 5.603908,
+   "lon": -0.183024,
+   "x": 4096.6,
+   "y": -673.6,
+   "height": 10.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 253,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    17.5,
+    15.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603908,-0.183024,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603908,-0.183024"
+  },
+  {
+   "id": "ob2763632633",
+   "name": null,
+   "lat": 5.606232,
+   "lon": -0.178134,
+   "x": 4638.3,
+   "y": -416.5,
+   "height": 10.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 137,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    15.3,
+    8.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.606232,-0.178134,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606232,-0.178134"
+  },
+  {
+   "id": "w1361259614",
+   "name": null,
+   "lat": 5.606442,
+   "lon": -0.180482,
+   "x": 4378.2,
+   "y": -393.3,
+   "height": 10.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 583,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    26.5,
+    22.7
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.606442,-0.180482,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606442,-0.180482"
+  },
+  {
+   "id": "w205347574",
+   "name": null,
+   "lat": 5.608362,
+   "lon": -0.180407,
+   "x": 4386.5,
+   "y": -181.0,
+   "height": 10.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 214,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    17.8,
+    12.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.608362,-0.180407,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608362,-0.180407"
+  },
+  {
+   "id": "ob3083138316",
+   "name": null,
+   "lat": 5.602729,
+   "lon": -0.184734,
+   "x": 3907.2,
+   "y": -804.0,
+   "height": 10.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 212,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    15.1,
+    15.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602729,-0.184734,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602729,-0.184734"
+  },
+  {
+   "id": "r3657149",
+   "name": null,
+   "lat": 5.596619,
+   "lon": -0.182948,
+   "x": 4105.0,
+   "y": -1479.6,
+   "height": 10.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 582,
+   "verts": 12,
+   "holes": 1,
+   "obb": [
+    32.5,
+    28.6
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.596619,-0.182948,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.596619,-0.182948"
+  },
+  {
+   "id": "w1441913720",
+   "name": null,
+   "lat": 5.610216,
+   "lon": -0.179355,
+   "x": 4503.1,
+   "y": 24.1,
+   "height": 10.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 69,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    11.3,
+    11.0
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.610216,-0.179355,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610216,-0.179355"
+  },
+  {
+   "id": "w1238713197",
+   "name": null,
+   "lat": 5.606252,
+   "lon": -0.179596,
+   "x": 4476.4,
+   "y": -414.3,
+   "height": 10.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 260,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    20.1,
+    13.0
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.606252,-0.179596,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606252,-0.179596"
+  },
+  {
+   "id": "ob2467566226",
+   "name": null,
+   "lat": 5.606946,
+   "lon": -0.180616,
+   "x": 4363.3,
+   "y": -337.6,
+   "height": 10.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 83,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    15.3,
+    5.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.606946,-0.180616,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606946,-0.180616"
+  },
+  {
+   "id": "ob123026489",
+   "name": null,
+   "lat": 5.610421,
+   "lon": -0.184202,
+   "x": 3966.1,
+   "y": 46.7,
+   "height": 10.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 282,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    20.8,
+    13.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610421,-0.184202,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610421,-0.184202"
+  },
+  {
+   "id": "w1431919736",
+   "name": null,
+   "lat": 5.601292,
+   "lon": -0.181959,
+   "x": 4214.6,
+   "y": -962.8,
+   "height": 10.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 581,
+   "verts": 11,
+   "holes": 0,
+   "obb": [
+    32.2,
+    31.3
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.601292,-0.181959,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601292,-0.181959"
+  },
+  {
+   "id": "w1285547750",
+   "name": null,
+   "lat": 5.599307,
+   "lon": -0.183212,
+   "x": 4075.8,
+   "y": -1182.3,
+   "height": 10.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 454,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    25.1,
+    22.7
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.599307,-0.183212,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599307,-0.183212"
+  },
+  {
+   "id": "w598559570",
+   "name": null,
+   "lat": 5.597672,
+   "lon": -0.174792,
+   "x": 5008.7,
+   "y": -1363.1,
+   "height": 10.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "unfinished",
+   "area": 403,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    20.8,
+    19.4
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.597672,-0.174792,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.597672,-0.174792"
+  },
+  {
+   "id": "w1259367258",
+   "name": null,
+   "lat": 5.606865,
+   "lon": -0.181725,
+   "x": 4240.5,
+   "y": -346.5,
+   "height": 10.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 232,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    17.8,
+    15.5
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.606865,-0.181725,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606865,-0.181725"
+  },
+  {
+   "id": "w611225800",
+   "name": null,
+   "lat": 5.609896,
+   "lon": -0.183532,
+   "x": 4040.3,
+   "y": -11.4,
+   "height": 10.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 408,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    34.5,
+    17.4
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.609896,-0.183532,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609896,-0.183532"
+  },
+  {
+   "id": "w1335966836",
+   "name": null,
+   "lat": 5.599906,
+   "lon": -0.180974,
+   "x": 4323.7,
+   "y": -1116.1,
+   "height": 9.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 487,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    34.0,
+    14.7
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.599906,-0.180974,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599906,-0.180974"
+  },
+  {
+   "id": "ob2994406339",
+   "name": null,
+   "lat": 5.598874,
+   "lon": -0.176388,
+   "x": 4831.8,
+   "y": -1230.2,
+   "height": 9.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 88,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    11.4,
+    7.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.598874,-0.176388,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598874,-0.176388"
+  },
+  {
+   "id": "ob1979332882",
+   "name": null,
+   "lat": 5.601326,
+   "lon": -0.18454,
+   "x": 3928.6,
+   "y": -959.1,
+   "height": 9.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 323,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    22.1,
+    14.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601326,-0.184540,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601326,-0.184540"
+  },
+  {
+   "id": "ob2318719400",
+   "name": null,
+   "lat": 5.605949,
+   "lon": -0.180904,
+   "x": 4331.5,
+   "y": -447.8,
+   "height": 9.9,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 240,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    18.9,
+    14.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.605949,-0.180904,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605949,-0.180904"
+  },
+  {
+   "id": "ob4070331365",
+   "name": null,
+   "lat": 5.598452,
+   "lon": -0.180519,
+   "x": 4374.1,
+   "y": -1276.9,
+   "height": 9.8,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "unfinished",
+   "area": 156,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    29.9,
+    5.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.598452,-0.180519,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.598452,-0.180519"
+  },
+  {
+   "id": "w1338018704",
+   "name": null,
+   "lat": 5.600249,
+   "lon": -0.172871,
+   "x": 5221.5,
+   "y": -1078.1,
+   "height": 9.8,
+   "hsrc": "osm_levels",
+   "levels": 3.0,
+   "levels_est": 3,
+   "typ": "carport",
+   "area": 231,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    35.7,
+    12.4
+   ],
+   "tags": {
+    "building": "roof",
+    "building:levels": "3"
+   },
+   "sat": "https://www.google.com/maps/@5.600249,-0.172871,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600249,-0.172871"
+  },
+  {
+   "id": "w1338018705",
+   "name": null,
+   "lat": 5.60086,
+   "lon": -0.172625,
+   "x": 5248.8,
+   "y": -1010.6,
+   "height": 9.8,
+   "hsrc": "osm_levels",
+   "levels": 3.0,
+   "levels_est": 3,
+   "typ": "carport",
+   "area": 224,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    34.4,
+    13.0
+   ],
+   "tags": {
+    "building": "roof",
+    "building:levels": "3"
+   },
+   "sat": "https://www.google.com/maps/@5.600860,-0.172625,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600860,-0.172625"
+  },
+  {
+   "id": "w1338018706",
+   "name": null,
+   "lat": 5.60146,
+   "lon": -0.172368,
+   "x": 5277.2,
+   "y": -944.1,
+   "height": 9.8,
+   "hsrc": "osm_levels",
+   "levels": 3.0,
+   "levels_est": 3,
+   "typ": "carport",
+   "area": 227,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    34.9,
+    12.4
+   ],
+   "tags": {
+    "building": "roof",
+    "building:levels": "3"
+   },
+   "sat": "https://www.google.com/maps/@5.601460,-0.172368,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601460,-0.172368"
+  },
+  {
+   "id": "w598559575",
+   "name": "Terminal 3",
+   "lat": 5.60201,
+   "lon": -0.172682,
+   "x": 5242.4,
+   "y": -883.4,
+   "height": 9.8,
+   "hsrc": "osm_levels",
+   "levels": 3.0,
+   "levels_est": 3,
+   "typ": "warehouse",
+   "area": 16851,
+   "verts": 21,
+   "holes": 0,
+   "obb": [
+    375.7,
+    109.9
+   ],
+   "tags": {
+    "building": "yes",
+    "building:levels": "3",
+    "name": "Terminal 3"
+   },
+   "sat": "https://www.google.com/maps/@5.602010,-0.172682,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602010,-0.172682"
+  },
+  {
+   "id": "w1338018707",
+   "name": null,
+   "lat": 5.602067,
+   "lon": -0.172117,
+   "x": 5305.0,
+   "y": -877.0,
+   "height": 9.8,
+   "hsrc": "osm_levels",
+   "levels": 3.0,
+   "levels_est": 3,
+   "typ": "carport",
+   "area": 223,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    34.3,
+    12.4
+   ],
+   "tags": {
+    "building": "roof",
+    "building:levels": "3"
+   },
+   "sat": "https://www.google.com/maps/@5.602067,-0.172117,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602067,-0.172117"
+  },
+  {
+   "id": "w1338018709",
+   "name": null,
+   "lat": 5.60268,
+   "lon": -0.171868,
+   "x": 5332.5,
+   "y": -809.3,
+   "height": 9.8,
+   "hsrc": "osm_levels",
+   "levels": 3.0,
+   "levels_est": 3,
+   "typ": "carport",
+   "area": 218,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    33.4,
+    12.4
+   ],
+   "tags": {
+    "building": "roof",
+    "building:levels": "3"
+   },
+   "sat": "https://www.google.com/maps/@5.602680,-0.171868,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602680,-0.171868"
+  },
+  {
+   "id": "w1338018708",
+   "name": null,
+   "lat": 5.603279,
+   "lon": -0.171614,
+   "x": 5360.8,
+   "y": -743.0,
+   "height": 9.8,
+   "hsrc": "osm_levels",
+   "levels": 3.0,
+   "levels_est": 3,
+   "typ": "carport",
+   "area": 219,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    33.6,
+    12.4
+   ],
+   "tags": {
+    "building": "roof",
+    "building:levels": "3"
+   },
+   "sat": "https://www.google.com/maps/@5.603279,-0.171614,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603279,-0.171614"
+  },
+  {
+   "id": "w1210036876",
+   "name": "International Arrivals",
+   "lat": 5.602096,
+   "lon": -0.173219,
+   "x": 5182.9,
+   "y": -873.8,
+   "height": 9.8,
+   "hsrc": "osm_levels",
+   "levels": 3.0,
+   "levels_est": 3,
+   "typ": "carport",
+   "area": 2281,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    74.7,
+    30.7
+   ],
+   "tags": {
+    "building": "roof",
+    "building:levels": "3",
+    "name": "International Arrivals"
+   },
+   "sat": "https://www.google.com/maps/@5.602096,-0.173219,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602096,-0.173219"
+  },
+  {
+   "id": "ob3957986826",
+   "name": null,
+   "lat": 5.606522,
+   "lon": -0.184744,
+   "x": 3906.0,
+   "y": -384.5,
+   "height": 9.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 63,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    11.1,
+    5.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.606522,-0.184744,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606522,-0.184744"
+  },
+  {
+   "id": "w1180704388",
+   "name": null,
+   "lat": 5.60775,
+   "lon": -0.182215,
+   "x": 4186.2,
+   "y": -248.6,
+   "height": 9.8,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 553,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    30.2,
+    18.3
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607750,-0.182215,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607750,-0.182215"
+  },
+  {
+   "id": "ob3684567487",
+   "name": null,
+   "lat": 5.608788,
+   "lon": -0.181142,
+   "x": 4305.1,
+   "y": -133.9,
+   "height": 9.8,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 118,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.0,
+    5.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.608788,-0.181142,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608788,-0.181142"
+  },
+  {
+   "id": "ob3260320820",
+   "name": null,
+   "lat": 5.610245,
+   "lon": -0.18399,
+   "x": 3989.6,
+   "y": 27.2,
+   "height": 9.8,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 144,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    16.0,
+    9.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610245,-0.183990,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610245,-0.183990"
+  },
+  {
+   "id": "ob1885035161",
+   "name": null,
+   "lat": 5.601315,
+   "lon": -0.184374,
+   "x": 3947.1,
+   "y": -960.3,
+   "height": 9.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "unfinished",
+   "area": 336,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    25.5,
+    14.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601315,-0.184374,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601315,-0.184374"
+  },
+  {
+   "id": "ob2184815998",
+   "name": null,
+   "lat": 5.601338,
+   "lon": -0.184708,
+   "x": 3910.0,
+   "y": -957.8,
+   "height": 9.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 302,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    20.9,
+    15.1
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601338,-0.184708,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601338,-0.184708"
+  },
+  {
+   "id": "ob2449204144",
+   "name": null,
+   "lat": 5.60199,
+   "lon": -0.182901,
+   "x": 4110.2,
+   "y": -885.7,
+   "height": 9.8,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 119,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    19.2,
+    6.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601990,-0.182901,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601990,-0.182901"
+  },
+  {
+   "id": "w1238362764",
+   "name": null,
+   "lat": 5.603571,
+   "lon": -0.181638,
+   "x": 4250.1,
+   "y": -710.9,
+   "height": 9.8,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 191,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    26.1,
+    7.3
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.603571,-0.181638,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603571,-0.181638"
+  },
+  {
+   "id": "ob1229924344",
+   "name": null,
+   "lat": 5.603825,
+   "lon": -0.179016,
+   "x": 4540.6,
+   "y": -682.7,
+   "height": 9.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 253,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    22.6,
+    13.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603825,-0.179016,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603825,-0.179016"
+  },
+  {
+   "id": "w1238360468",
+   "name": null,
+   "lat": 5.603899,
+   "lon": -0.179472,
+   "x": 4490.1,
+   "y": -674.5,
+   "height": 9.8,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 166,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    17.1,
+    9.7
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.603899,-0.179472,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603899,-0.179472"
+  },
+  {
+   "id": "w1238713370",
+   "name": null,
+   "lat": 5.605703,
+   "lon": -0.181219,
+   "x": 4296.5,
+   "y": -475.0,
+   "height": 9.8,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "unfinished",
+   "area": 415,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    29.8,
+    24.8
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.605703,-0.181219,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605703,-0.181219"
+  },
+  {
+   "id": "ob921711532",
+   "name": null,
+   "lat": 5.606488,
+   "lon": -0.180009,
+   "x": 4430.7,
+   "y": -388.2,
+   "height": 9.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 257,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.3,
+    12.1
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.606488,-0.180009,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606488,-0.180009"
+  },
+  {
+   "id": "w1547979707",
+   "name": null,
+   "lat": 5.610501,
+   "lon": -0.18407,
+   "x": 3980.7,
+   "y": 55.5,
+   "height": 9.7,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 767,
+   "verts": 11,
+   "holes": 0,
+   "obb": [
+    36.8,
+    27.4
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.610501,-0.184070,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610501,-0.184070"
+  },
+  {
+   "id": "ob2278711833",
+   "name": null,
+   "lat": 5.602879,
+   "lon": -0.174788,
+   "x": 5009.1,
+   "y": -787.3,
+   "height": 9.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "unfinished",
+   "area": 443,
+   "verts": 14,
+   "holes": 0,
+   "obb": [
+    51.2,
+    16.8
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.602879,-0.174788,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602879,-0.174788"
+  },
+  {
+   "id": "w187538630",
+   "name": null,
+   "lat": 5.608351,
+   "lon": -0.181742,
+   "x": 4238.6,
+   "y": -182.3,
+   "height": 9.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 438,
+   "verts": 10,
+   "holes": 0,
+   "obb": [
+    28.6,
+    21.1
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.608351,-0.181742,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608351,-0.181742"
+  },
+  {
+   "id": "w1361259619",
+   "name": null,
+   "lat": 5.610886,
+   "lon": -0.182228,
+   "x": 4184.8,
+   "y": 98.1,
+   "height": 9.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 439,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    24.6,
+    18.8
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.610886,-0.182228,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610886,-0.182228"
+  },
+  {
+   "id": "w446363465",
+   "name": "3",
+   "lat": 5.605689,
+   "lon": -0.181736,
+   "x": 4239.3,
+   "y": -476.6,
+   "height": 9.6,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 168,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    14.8,
+    11.3
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "3"
+   },
+   "sat": "https://www.google.com/maps/@5.605689,-0.181736,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605689,-0.181736"
+  },
+  {
+   "id": "w1335966838",
+   "name": null,
+   "lat": 5.599566,
+   "lon": -0.18081,
+   "x": 4342.0,
+   "y": -1153.7,
+   "height": 9.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 508,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    33.7,
+    15.1
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.599566,-0.180810,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599566,-0.180810"
+  },
+  {
+   "id": "ob1888181092",
+   "name": null,
+   "lat": 5.608758,
+   "lon": -0.179241,
+   "x": 4515.6,
+   "y": -137.2,
+   "height": 9.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 281,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    21.0,
+    15.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.608758,-0.179241,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608758,-0.179241"
+  },
+  {
+   "id": "w793161944",
+   "name": null,
+   "lat": 5.611074,
+   "lon": -0.183243,
+   "x": 4072.3,
+   "y": 118.8,
+   "height": 9.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 278,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    19.8,
+    14.0
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.611074,-0.183243,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.611074,-0.183243"
+  },
+  {
+   "id": "ob3809146995",
+   "name": null,
+   "lat": 5.601588,
+   "lon": -0.184417,
+   "x": 3942.3,
+   "y": -930.1,
+   "height": 9.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 268,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    19.8,
+    14.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601588,-0.184417,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601588,-0.184417"
+  },
+  {
+   "id": "w446363467",
+   "name": "4",
+   "lat": 5.605804,
+   "lon": -0.181737,
+   "x": 4239.2,
+   "y": -463.9,
+   "height": 9.5,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 167,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    14.8,
+    11.3
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "4"
+   },
+   "sat": "https://www.google.com/maps/@5.605804,-0.181737,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605804,-0.181737"
+  },
+  {
+   "id": "ob3744269911",
+   "name": null,
+   "lat": 5.599646,
+   "lon": -0.177264,
+   "x": 4734.9,
+   "y": -1144.8,
+   "height": 9.4,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "mixed",
+   "area": 817,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    48.2,
+    17.0
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.599646,-0.177264,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599646,-0.177264"
+  },
+  {
+   "id": "w626883869",
+   "name": null,
+   "lat": 5.600024,
+   "lon": -0.17331,
+   "x": 5172.9,
+   "y": -1103.0,
+   "height": 9.4,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 522,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    44.2,
+    11.8
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.600024,-0.173310,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600024,-0.173310"
+  },
+  {
+   "id": "ob3607672671",
+   "name": null,
+   "lat": 5.604731,
+   "lon": -0.168878,
+   "x": 5663.9,
+   "y": -582.4,
+   "height": 9.4,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "warehouse",
+   "area": 7750,
+   "verts": 46,
+   "holes": 0,
+   "obb": [
+    183.4,
+    83.2
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.604731,-0.168878,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604731,-0.168878"
+  },
+  {
+   "id": "ob4081174509",
+   "name": null,
+   "lat": 5.608396,
+   "lon": -0.179924,
+   "x": 4440.0,
+   "y": -177.2,
+   "height": 9.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 187,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    16.3,
+    11.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.608396,-0.179924,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608396,-0.179924"
+  },
+  {
+   "id": "w1431919728",
+   "name": null,
+   "lat": 5.602015,
+   "lon": -0.183049,
+   "x": 4093.9,
+   "y": -882.9,
+   "height": 9.4,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 306,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    23.2,
+    13.2
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.602015,-0.183049,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.602015,-0.183049"
+  },
+  {
+   "id": "w202404727",
+   "name": null,
+   "lat": 5.604957,
+   "lon": -0.179716,
+   "x": 4463.1,
+   "y": -557.6,
+   "height": 9.4,
+   "hsrc": "type_guess",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 552,
+   "verts": 8,
+   "holes": 0,
+   "obb": [
+    32.3,
+    19.6
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.604957,-0.179716,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.604957,-0.179716"
+  },
+  {
+   "id": "w446363463",
+   "name": "2",
+   "lat": 5.605569,
+   "lon": -0.181736,
+   "x": 4239.2,
+   "y": -489.9,
+   "height": 9.4,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 167,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    14.8,
+    11.3
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "2"
+   },
+   "sat": "https://www.google.com/maps/@5.605569,-0.181736,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.605569,-0.181736"
+  },
+  {
+   "id": "w1335966839",
+   "name": null,
+   "lat": 5.599823,
+   "lon": -0.180537,
+   "x": 4372.2,
+   "y": -1125.3,
+   "height": 9.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 489,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    32.0,
+    15.3
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.599823,-0.180537,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.599823,-0.180537"
+  },
+  {
+   "id": "w984917463",
+   "name": null,
+   "lat": 5.607326,
+   "lon": -0.180574,
+   "x": 4368.0,
+   "y": -295.6,
+   "height": 9.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "compound",
+   "area": 89,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    16.0,
+    5.6
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.607326,-0.180574,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.607326,-0.180574"
+  },
+  {
+   "id": "ob1377054402",
+   "name": null,
+   "lat": 5.601208,
+   "lon": -0.1825,
+   "x": 4154.6,
+   "y": -972.1,
+   "height": 9.3,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 183,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    13.6,
+    13.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601208,-0.182500,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601208,-0.182500"
+  },
+  {
+   "id": "w1335966837",
+   "name": null,
+   "lat": 5.60016,
+   "lon": -0.180704,
+   "x": 4353.6,
+   "y": -1088.0,
+   "height": 9.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 529,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    33.8,
+    15.7
+   ],
+   "tags": {
+    "building": "apartments"
+   },
+   "sat": "https://www.google.com/maps/@5.600160,-0.180704,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.600160,-0.180704"
+  },
+  {
+   "id": "ob4051928881",
+   "name": null,
+   "lat": 5.603798,
+   "lon": -0.174476,
+   "x": 5043.6,
+   "y": -685.7,
+   "height": 9.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "shed",
+   "area": 10,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    3.5,
+    2.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.603798,-0.174476,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.603798,-0.174476"
+  },
+  {
+   "id": "ob4235985581",
+   "name": null,
+   "lat": 5.608298,
+   "lon": -0.18223,
+   "x": 4184.6,
+   "y": -188.1,
+   "height": 9.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 272,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    23.8,
+    12.9
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.608298,-0.182230,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.608298,-0.182230"
+  },
+  {
+   "id": "ob3151870411",
+   "name": null,
+   "lat": 5.609336,
+   "lon": -0.181629,
+   "x": 4251.1,
+   "y": -73.3,
+   "height": 9.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 393,
+   "verts": 6,
+   "holes": 0,
+   "obb": [
+    22.9,
+    21.3
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609336,-0.181629,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609336,-0.181629"
+  },
+  {
+   "id": "ob1046376458",
+   "name": null,
+   "lat": 5.610926,
+   "lon": -0.180035,
+   "x": 4427.7,
+   "y": 102.5,
+   "height": 9.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "unfinished",
+   "area": 390,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    33.3,
+    11.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.610926,-0.180035,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610926,-0.180035"
+  },
+  {
+   "id": "ob2538245296",
+   "name": null,
+   "lat": 5.601294,
+   "lon": -0.184219,
+   "x": 3964.2,
+   "y": -962.7,
+   "height": 9.2,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 293,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.6,
+    13.5
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.601294,-0.184219,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.601294,-0.184219"
+  },
+  {
+   "id": "ob39243618",
+   "name": null,
+   "lat": 5.609395,
+   "lon": -0.17008,
+   "x": 5530.6,
+   "y": -66.7,
+   "height": 9.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 405,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    21.7,
+    18.7
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.609395,-0.170080,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.609395,-0.170080"
+  },
+  {
+   "id": "w418520456",
+   "name": "GIZ Green Building",
+   "lat": 5.606548,
+   "lon": -0.184564,
+   "x": 3926.0,
+   "y": -381.6,
+   "height": 9.1,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 2,
+   "typ": "midrise",
+   "area": 633,
+   "verts": 12,
+   "holes": 0,
+   "obb": [
+    37.0,
+    25.2
+   ],
+   "tags": {
+    "building": "yes",
+    "name": "GIZ Green Building",
+    "office": "ngo"
+   },
+   "sat": "https://www.google.com/maps/@5.606548,-0.184564,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.606548,-0.184564"
+  },
+  {
+   "id": "w604081131",
+   "name": null,
+   "lat": 5.61097,
+   "lon": -0.179094,
+   "x": 4532.0,
+   "y": 107.4,
+   "height": 9.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "block",
+   "area": 228,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    16.5,
+    13.8
+   ],
+   "tags": {
+    "building": "yes"
+   },
+   "sat": "https://www.google.com/maps/@5.610970,-0.179094,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.610970,-0.179094"
+  },
+  {
+   "id": "ob1357442354",
+   "name": null,
+   "lat": 5.611044,
+   "lon": -0.181,
+   "x": 4320.8,
+   "y": 115.6,
+   "height": 9.0,
+   "hsrc": "open_buildings_2_5d",
+   "levels": null,
+   "levels_est": 3,
+   "typ": "villa",
+   "area": 122,
+   "verts": 4,
+   "holes": 0,
+   "obb": [
+    11.5,
+    10.6
+   ],
+   "tags": {},
+   "sat": "https://www.google.com/maps/@5.611044,-0.181000,80m/data=!3m1!1e3",
+   "pano": "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=5.611044,-0.181000"
+  }
+ ]
+}

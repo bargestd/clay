@@ -193,6 +193,10 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
                 cols["b_mat"].append(b["material"])
                 cols["b_rcol"].append(b.get("roof_colour") or 0)
                 cols["b_col"].append(b.get("colour") or 0)
+                if "typ" in b:                       # M5 typology (typology.py); optional so older stage files still pack
+                    cols["b_typ"].append(b["typ"]); cols["b_fl"].append(b["fl"]); cols["b_front"].append(b["front"])
+                    cols["b_pal"].append(b["pal"]); cols["b_rdd"].append(b["rdd"]); cols["b_ctx"].append(b["ctx"])
+                    cols["b_party"].append(b["party"])
                 cols["b_rings"].append(len(rings))
                 for r in rings:
                     cols["r_len"].append(len(r))
@@ -285,6 +289,10 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
             "b_roof": np.array(cols["b_roof"], np.uint8), "b_mat": np.array(cols["b_mat"], np.uint8),
             "b_rcol": np.array(cols["b_rcol"], "<u2"), "b_col": np.array(cols["b_col"], "<u2"),
             "b_rings": np.array(cols["b_rings"], np.uint8), "r_len": np.array(cols["r_len"], "<u2"),
+            **({"b_typ": np.array(cols["b_typ"], np.uint8), "b_fl": np.array(cols["b_fl"], np.uint8),
+                "b_front": np.array(cols["b_front"], np.uint8), "b_pal": np.array(cols["b_pal"], np.uint8),
+                "b_rdd": np.array(cols["b_rdd"], np.uint8), "b_ctx": np.array(cols["b_ctx"], np.uint8),
+                "b_party": np.array(cols["b_party"], "<u2")} if cols["b_typ"] else {}),
             "v_lo": lo, "v_hi": hi,
             "rs_n": np.array(rn["rs_n"], "<u4"), "rs_mat": np.array(cols["rs_mat"], np.uint8),
             "rs_kind": np.array(cols["rs_kind"], np.uint8), "rs_rings": np.array(cols["rs_rings"], "<u2"),
@@ -318,10 +326,145 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
     return packs, stats
 
 
+# ------------------------------------------------------------------------------------------- compound walls (M5)
+def write_walls(W: dict, packs: list[dict]) -> dict:
+    """Wall polylines (clipped to 500 m chunks) and gates of walls.pkl as one `w_i_j.bin` per 2 km pack tile that has buildings.
+    Sections: chunk_ij, wl_n / gt_n (per chunk counts), wl_mat, wl_h (dm), wl_typ, wl_cs (district | source << 4), wl_pal,
+    wl_len + wl_lo/wl_hi (5 cm deltas relative to the chunk centre), gt_q (x, y), gt_head (256 steps), gt_w (dm), gt_typ, gt_cs, gt_pal."""
+    from shapely import clip_by_rect
+    from shapely.geometry import LineString
+    by_chunk = defaultdict(lambda: {"lines": [], "gates": []})
+    for w in W["walls"]:
+        xy = np.asarray(w["xy"], np.float64)
+        ci0, cj0 = int(math.floor((xy[:, 0].min() - DETAIL[0]) / CHUNK)), int(math.floor((xy[:, 1].min() - DETAIL[1]) / CHUNK))
+        ci1, cj1 = int(math.floor((xy[:, 0].max() - DETAIL[0]) / CHUNK)), int(math.floor((xy[:, 1].max() - DETAIL[1]) / CHUNK))
+        ls = None
+        for ci in range(ci0, ci1 + 1):
+            for cj in range(cj0, cj1 + 1):
+                if ci0 == ci1 and cj0 == cj1:
+                    parts = [xy]
+                else:
+                    ls = ls or LineString(xy)
+                    x0, y0 = DETAIL[0] + ci * CHUNK, DETAIL[1] + cj * CHUNK
+                    g = clip_by_rect(ls, x0, y0, x0 + CHUNK, y0 + CHUNK)
+                    parts = [np.asarray(q.coords) for q in getattr(g, "geoms", [g]) if q.geom_type == "LineString" and q.length > 0.25]
+                for part in parts:
+                    by_chunk[(ci, cj)]["lines"].append((part, w))
+    for g in W["gates"]:
+        ci, cj = int(math.floor((g["x"] - DETAIL[0]) / CHUNK)), int(math.floor((g["y"] - DETAIL[1]) / CHUNK))
+        by_chunk[(ci, cj)]["gates"].append(g)
+    entries = {(p["i"], p["j"]): p for p in packs}
+    by_pack = defaultdict(list)
+    for (ci, cj) in by_chunk:
+        by_pack[(ci // CHUNKS_PER_PACK, cj // CHUNKS_PER_PACK)].append((ci, cj))
+    total = Counter()
+    for (pi, pj), chunks in sorted(by_pack.items()):
+        if (pi, pj) not in entries:
+            continue
+        cols = defaultdict(list)
+        chunk_ij, wl_n, gt_n = [], [], []
+        for (ci, cj) in sorted(chunks, key=lambda c: (c[1], c[0])):
+            ox, oy = chunk_centre(ci, cj)
+            nl = 0
+            for xy, w in by_chunk[(ci, cj)]["lines"]:
+                q = line_q(xy, ox, oy)
+                if q is None:
+                    continue
+                cols["wl_mat"].append(w["mat"]); cols["wl_h"].append(min(255, w["h"])); cols["wl_typ"].append(w["typ"])
+                cols["wl_cs"].append((w["ctx"] & 15) | ((w["src"] & 15) << 4)); cols["wl_pal"].append(w["pal"] & 255)
+                cols["wl_len"].append(len(q)); cols["wl_v"].append(np.concatenate(([q[0]], np.diff(q, axis=0))))
+                nl += 1
+                total["lines"] += 1
+                total["metres"] += int(LineString(xy).length)
+                total[f"src{w['src']}_m"] += int(LineString(xy).length)
+            ng = 0
+            for g in by_chunk[(ci, cj)]["gates"]:
+                qx, qy = round((g["x"] - ox) / QUANT), round((g["y"] - oy) / QUANT)
+                if abs(qx) >= 32768 or abs(qy) >= 32768:
+                    continue
+                cols["gt_q"] += [qx, qy]
+                cols["gt_head"].append(int(round((g["head"] % (2 * math.pi)) / (2 * math.pi) * 256)) % 256)
+                cols["gt_w"].append(min(255, int(round(g["w"] * 10)))); cols["gt_typ"].append(g["typ"])
+                cols["gt_cs"].append((g["ctx"] & 15) | ((g["src"] & 15) << 4)); cols["gt_pal"].append(g["pal"] & 255)
+                ng += 1
+                total["gates"] += 1
+            if nl or ng:
+                chunk_ij += [ci - pi * CHUNKS_PER_PACK, cj - pj * CHUNKS_PER_PACK]
+                wl_n.append(nl); gt_n.append(ng)
+        if not wl_n:
+            continue
+        v = np.concatenate(cols["wl_v"]).reshape(-1) if cols["wl_v"] else np.zeros(0, np.int64)
+        lo, hi = planes(v) if len(v) else (np.zeros(0, np.uint8), np.zeros(0, np.uint8))
+        sec = {"chunk_ij": np.array(chunk_ij, np.uint8), "wl_n": np.array(wl_n, "<u4"), "gt_n": np.array(gt_n, "<u4"),
+               "wl_mat": np.array(cols["wl_mat"], np.uint8), "wl_h": np.array(cols["wl_h"], np.uint8), "wl_typ": np.array(cols["wl_typ"], np.uint8),
+               "wl_cs": np.array(cols["wl_cs"], np.uint8), "wl_pal": np.array(cols["wl_pal"], np.uint8), "wl_len": np.array(cols["wl_len"], "<u2"),
+               "wl_lo": lo, "wl_hi": hi, "gt_q": np.array(cols["gt_q"], "<i2"), "gt_head": np.array(cols["gt_head"], np.uint8),
+               "gt_w": np.array(cols["gt_w"], np.uint8), "gt_typ": np.array(cols["gt_typ"], np.uint8), "gt_cs": np.array(cols["gt_cs"], np.uint8),
+               "gt_pal": np.array(cols["gt_pal"], np.uint8)}
+        raw = container({"kind": "walls", "version": DATA_VERSION, "pack": [pi, pj], "quant": QUANT, "origin": "chunk centre"}, sec)
+        rel = f"packs/w_{pi}_{pj}.bin"
+        size = write(OUT / rel, raw)
+        entries[(pi, pj)].update(walls=rel, wallBytes=size)
+        total["bytes"] += size
+    return dict(total)
+
+
+# ------------------------------------------------------------------------------------------- LOD2 blocks (M5)
+def write_lod2(L2: dict, packs: list[dict]) -> dict:
+    """Merged building blocks (lod2.py) as one `l_i_j.bin` per 2 km tile: per chunk block counts, then per block height (dm), type,
+    district, colour index, ring count, and the rings as 5 cm deltas relative to the chunk centre (outer ring CCW, holes CW)."""
+    from shapely.geometry.polygon import orient
+    entries = {(p["i"], p["j"]): p for p in packs}
+    by_pack = defaultdict(list)
+    for (ci, cj) in L2["chunks"]:
+        by_pack[(ci // CHUNKS_PER_PACK, cj // CHUNKS_PER_PACK)].append((ci, cj))
+    total = Counter()
+    for (pi, pj), chunks in sorted(by_pack.items()):
+        if (pi, pj) not in entries:
+            continue
+        cols = defaultdict(list)
+        chunk_ij, l2_n = [], []
+        for (ci, cj) in sorted(chunks, key=lambda c: (c[1], c[0])):
+            ox, oy = chunk_centre(ci, cj)
+            nb = 0
+            for blk in L2["chunks"][(ci, cj)]:
+                g = orient(blk["poly"], 1.0)
+                rings = [ring_q(g.exterior.coords, ox, oy)] + [ring_q(r.coords, ox, oy) for r in g.interiors]
+                if rings[0] is None:
+                    continue
+                rings = [r for r in rings if r is not None]
+                cols["l2_h"].append(min(65535, int(round(blk["h"] * 10)))); cols["l2_typ"].append(blk["typ"]); cols["l2_ctx"].append(blk["ctx"])
+                cols["l2_pal"].append(blk["pal"]); cols["l2_rings"].append(len(rings))
+                for r in rings:
+                    cols["l2_rlen"].append(len(r))
+                    cols["l2_v"].append(np.concatenate(([r[0]], np.diff(r, axis=0))))
+                nb += 1
+                total["blocks"] += 1
+                total["vertices"] += sum(len(r) for r in rings)
+            if nb:
+                chunk_ij += [ci - pi * CHUNKS_PER_PACK, cj - pj * CHUNKS_PER_PACK]
+                l2_n.append(nb)
+        if not l2_n:
+            continue
+        lo, hi = planes(np.concatenate(cols["l2_v"]).reshape(-1))
+        sec = {"chunk_ij": np.array(chunk_ij, np.uint8), "l2_n": np.array(l2_n, "<u4"), "l2_h": np.array(cols["l2_h"], "<u2"),
+               "l2_typ": np.array(cols["l2_typ"], np.uint8), "l2_ctx": np.array(cols["l2_ctx"], np.uint8), "l2_pal": np.array(cols["l2_pal"], np.uint8),
+               "l2_rings": np.array(cols["l2_rings"], np.uint8), "l2_rlen": np.array(cols["l2_rlen"], "<u2"), "l2_lo": lo, "l2_hi": hi}
+        raw = container({"kind": "lod2", "version": DATA_VERSION, "pack": [pi, pj], "quant": QUANT, "origin": "chunk centre"}, sec)
+        rel = f"packs/l_{pi}_{pj}.bin"
+        size = write(OUT / rel, raw)
+        entries[(pi, pj)].update(lod2=rel, lod2Bytes=size)
+        total["bytes"] += size
+    return dict(total)
+
+
 # ------------------------------------------------------------------------------------------- main
 def run() -> None:
     t0 = time.time()
-    with open(STAGE / "buildings_h.pkl", "rb") as f:
+    bsrc = STAGE / "buildings_t.pkl"
+    if not bsrc.exists():
+        bsrc = STAGE / "buildings_h.pkl"
+    with open(bsrc, "rb") as f:
         bd = pickle.load(f)
     with open(STAGE / "overview.pkl", "rb") as f:
         ov = pickle.load(f)
@@ -335,6 +478,18 @@ def run() -> None:
         with open(STAGE / "roads.pkl", "rb") as f:
             roads = pickle.load(f)
     packs, pstats = write_packs(bd["buildings"], roads["chunks"])
+    if (STAGE / "walls.pkl").exists():
+        with open(STAGE / "walls.pkl", "rb") as f:
+            W = pickle.load(f)
+        wst = write_walls(W, packs)
+        bd["stats"]["walls"] = {**W["stats"], **{"packed": wst}}
+        print(f"  walls: {wst}", file=sys.stderr)
+    if (STAGE / "lod2.pkl").exists():
+        with open(STAGE / "lod2.pkl", "rb") as f:
+            L2 = pickle.load(f)
+        lst = write_lod2(L2, packs)
+        bd["stats"]["lod2"] = {**L2["stats"], "packed": lst}
+        print(f"  lod2: {lst}", file=sys.stderr)
     print(f"  packs: {len(packs)} files, {sum(p['bytes'] for p in packs) / 1e6:.2f} MB gz "
           f"({sum(p['raw'] for p in packs) / 1e6:.2f} MB raw), {dict(pstats)}", file=sys.stderr)
 
@@ -390,8 +545,9 @@ def run() -> None:
                             "ring": "ground/macro_ring.ktx2", "carpetHalf": "ground/macro_carpet_half.ktx2",
                             "groundHalf": "ground/macro_ground_half.ktx2", "ringHalf": "ground/macro_ring_half.ktx2"}},
         "bytes": {"overview": ov_bytes, "terrain": t_bytes, "ground": g_bytes, "packs": sum(p["bytes"] for p in packs),
-                  "roadPacks": sum(p.get("roadBytes", 0) for p in packs)},
-        "packs": [{k: p[k] for k in ("i", "j", "file", "bytes", "buildings", "chunks", "roads", "roadBytes") if k in p} for p in packs],
+                  "roadPacks": sum(p.get("roadBytes", 0) for p in packs), "wallPacks": sum(p.get("wallBytes", 0) for p in packs),
+                  "lod2Packs": sum(p.get("lod2Bytes", 0) for p in packs)},
+        "packs": [{k: p[k] for k in ("i", "j", "file", "bytes", "buildings", "chunks", "roads", "roadBytes", "walls", "wallBytes", "lod2", "lod2Bytes") if k in p} for p in packs],
         "stats": {"buildings": bd["stats"], "packs": dict(pstats), "overview": ov["stats"]},
         "sources": sources,
         "attribution": [
@@ -494,6 +650,9 @@ def report(manifest, bstats, pstats, ostats, packs, tinfo=None, ginfo=None) -> N
         f"{cal.get('knots_height')}), MAE {cal.get('mae_raw_m')} m raw / {cal.get('mae_calibrated_m')} m calibrated.", "",
         "| Levels | Pairs | Raster median (m) | Target (m) |", "|---|---|---|---|",
         *[f"| {l} | {v['n']:,} | {v['raster_median']} | {v['target']} |" for l, v in cal.get("per_level", {}).items()], "",
+        *typology_lines(bstats.get("typology")),
+        *wall_lines(bstats.get("walls")),
+        *lod2_lines(bstats.get("lod2")),
         "## Overview layer", "",
         f"Roads {ostats.get('roads', 0):,} ({ostats.get('road_vertices', 0):,} vertices), waterways {ostats.get('waterway', 0):,}, "
         f"railways {ostats.get('railway', 0)}, aeroways {ostats.get('aeroway', 0)}, walls/fences {ostats.get('barrier', 0)}, "
@@ -503,12 +662,69 @@ def report(manifest, bstats, pstats, ostats, packs, tinfo=None, ginfo=None) -> N
         "| File | Size |", "|---|---|",
         f"| Building packs ({len(packs)} × 2 km) | {manifest['bytes']['packs'] / 1e6:.2f} MB (median {sizes[len(sizes) // 2] / 1e3:.0f} KB, max {sizes[-1] / 1e3:.0f} KB) |",
         f"| Road packs (loaded once the city is flyable) | {manifest['bytes'].get('roadPacks', 0) / 1e6:.2f} MB |",
+        f"| Wall packs (compound walls and gates, only near the camera) | {manifest['bytes'].get('wallPacks', 0) / 1e6:.2f} MB |",
+        f"| LOD2 block packs (far field) | {manifest['bytes'].get('lod2Packs', 0) / 1e6:.2f} MB |",
         f"| Overview vectors (night lights, after flyable) | {manifest['bytes']['overview'] / 1e6:.2f} MB |",
         f"| Terrain heights (31.25 m detail, 62.5 m ring) | {manifest['bytes']['terrain'] / 1e6:.2f} MB |",
         f"| Ground classes (10 m, after flyable) | {manifest['bytes'].get('ground', 0) / 1e6:.2f} MB |",
         *macro_lines((ginfo or {}).get("macro")), "",
     ]
     (REPO / "docs" / "data-report.md").write_text("\n".join(lines))
+
+
+def typology_lines(t) -> list[str]:
+    """M5: type distribution, district profiles and the neighbour-variety check (typology.py)."""
+    if not t:
+        return []
+    tot = sum(t["types"].values()) or 1
+    v = t["variety_violations"]
+    return [
+        "## Building types (M5)", "",
+        "Rule cascade in `pipeline/accra_pipeline/typology.py`: OSM tags first (`building`, `amenity`, `religion`, `shop`, `tourism`, "
+        "`healthcare`, `construction`), then land use, footprint shape and size, height, street proximity and the built-up context.", "",
+        "| Type | Buildings | Share |", "|---|---|---|",
+        *[f"| {k} | {n:,} | {100 * n / tot:.1f}% |" for k, n in t["types"].items()], "",
+        f"{t['tagged_types']:,} types came from OSM tags alone. District profiles (built coverage within ~100 m, mean footprint, land use): "
+        + ", ".join(f"{k} {n:,}" for k, n in t["contexts"].items()) + ".", "",
+        "**Neighbour-variety check** (walls and roofs get a colour index by greedy colouring of the graph of buildings within 3 m of "
+        f"each other, 16 wall and 12 roof indices): {v['adjacent_pairs']:,} adjacent pairs, **{v['same_both']} share both** a wall and a "
+        f"roof index ({v['same_wall']} share a wall index, {v['same_roof']} a roof index); highest neighbour count {v['max_degree']}, "
+        f"{v['buildings_over_16_neighbours']} buildings with more than 16 neighbours.", "",
+        f"Heights of guessed buildings were refined from the known heights within ~65 m for {t['neighbour_heights']:,} buildings "
+        f"({t['heights_changed']:,} changed; they stay counted as `type_guess` above).", "",
+    ]
+
+
+def wall_lines(w) -> list[str]:
+    """M5: compound walls and gates (plots.py)."""
+    if not w:
+        return []
+    pk = w.get("packed", {})
+    return [
+        "## Compound walls and gates (M5)", "",
+        "Generated by `pipeline/accra_pipeline/plots.py`: an oriented plot rectangle in the frame of the nearest street, sized by the building "
+        "type and clipped by half-planes at the bisector to each neighbour and just inside the street edge; buildings under 2.2 m apart share a "
+        "compound; stretches along facades and along an earlier wall are dropped; OSM `barrier=wall/fence` lines replace generated walls within 1.5 m.", "",
+        "| | Lines | Length | Gates |", "|---|---|---|---|",
+        f"| Generated | {w['generated_lines']:,} | {w['generated_km']:,.1f} km | {w['gates']:,} |",
+        f"| Mapped in OSM | {w['mapped_lines']:,} | {w['mapped_km']:,.1f} km | {w['mapped_gates']:,} |", "",
+        f"{w['walled_buildings']:,} of {w['buildings']:,} buildings stand in a walled compound ({w['plots']:,} compounds). Packed into chunks "
+        f"(lines clipped at chunk edges): {pk.get('lines', 0):,} lines, {pk.get('metres', 0) / 1000:,.1f} km, {pk.get('gates', 0):,} gates, "
+        f"{pk.get('bytes', 0) / 1e6:.2f} MB gzip.", "",
+    ]
+
+
+def lod2_lines(l) -> list[str]:
+    """M5: merged blocks for the far field (lod2.py)."""
+    if not l:
+        return []
+    pk = l.get("packed", {})
+    return [
+        "## LOD2 blocks (M5)", "",
+        f"`pipeline/accra_pipeline/lod2.py` merges the buildings of each 500 m chunk by 3 m height bin (grown 1.2 m, unioned, shrunk back, simplified to 1 m): "
+        f"{l['buildings']:,} buildings become {pk.get('blocks', 0):,} blocks ({pk.get('blocks', 0) / max(l['buildings'], 1):.3f} per building, "
+        f"{pk.get('vertices', 0):,} vertices), {pk.get('bytes', 0) / 1e6:.2f} MB gzip in 2 km tiles, fetched only beyond the full-detail radius.", "",
+    ]
 
 
 def macro_lines(m) -> list[str]:

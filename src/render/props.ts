@@ -5,6 +5,7 @@
 // aGlow (1 = lamp, emissive at night).
 import * as THREE from 'three';
 import { hash32 } from '../core/hash';
+import { SHOP_COLOURS } from '../core/shopColours';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 
 /** roads.py F */
@@ -12,6 +13,8 @@ export const PROP = {
   streetlight: 0, streetlightDouble: 1, streetlightSolar: 2, utilityPole: 3, utilityPoleLamp: 4, trafficLight: 5,
   stopSign: 6, giveWaySign: 7, speedSign: 8, nameSign: 9, busStopPole: 10, busShelter: 11, billboardLarge: 12,
   billboardMedium: 13, kioskContainer: 14, kioskSmall: 15, umbrellaStall: 16, speedBump: 17, palm: 18, bollard: 19,
+  // M5 building detail (src/gen/buildingDetail.ts BPROP, keep in sync)
+  tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30,
 } as const;
 
 const C = {
@@ -277,12 +280,116 @@ function bollard(): Model {
   return m;
 }
 
+// --------------------------------------------------------------------------------------------- M5 building detail
+function waterTank(): Model {
+  const m = new Model();
+  for (const [x, z] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) m.box(x, 0.25, z, 0.08, 0.5, 0.08, C.galvDark);
+  m.box(0, 0.53, 0, 1.15, 0.06, 1.15, C.galvDark);
+  m.tube(V(0, 0.56, 0), V(0, 1.55, 0), 0.52, 0.5, 10, 0x1b1c1e);
+  m.tube(V(0, 1.55, 0), V(0, 1.62, 0), 0.4, 0.38, 10, 0x2b2d30, true);          // lid
+  m.tube(V(0, 1.62, 0), V(0, 1.7, 0), 0.12, 0.12, 6, 0x2b2d30, true);           // inlet
+  return m;
+}
+
+function stairBulkhead(): Model {
+  const m = new Model();
+  m.box(0, 1.35, 0, 2.6, 2.7, 3.0, 0xbdb8ab);
+  m.box(0, 2.78, 0, 2.9, 0.12, 3.3, 0xa6a196);                                 // slab with an overhang
+  m.box(0, 1.0, -1.51, 0.95, 2.0, 0.04, 0x2a2420);                             // door
+  m.box(0.9, 1.9, -1.51, 0.5, 0.4, 0.03, 0x1b2430);                            // louvre
+  return m;
+}
+
+function acRoof(): Model {
+  const m = new Model();
+  m.box(0, 0.2, 0, 0.95, 0.4, 0.75, 0xd9d6cf);
+  m.box(0, 0.42, 0, 0.98, 0.04, 0.78, 0x9a9890);
+  m.plate(0, 0.22, -0.385, 0.27, 10, 0, 0x2a2c2e, 0x2a2c2e);                     // fan grille on the front
+  return m;
+}
+
+function solarHeater(): Model {
+  const m = new Model();
+  m.box(0, 0.18, 0.2, 1.7, 0.05, 0.12, C.galvDark);
+  m.box(0, 0.4, 0.05, 1.5, 0.05, 0.9, C.solar, { rx: -0.5 });                    // collector
+  m.tube(V(-0.72, 0.84, 0.35), V(0.72, 0.84, 0.35), 0.2, 0.2, 8, 0xdad8d2, true); // storage tank
+  m.box(-0.5, 0.45, 0.4, 0.05, 0.6, 0.05, C.galvDark); m.box(0.5, 0.45, 0.4, 0.05, 0.6, 0.05, C.galvDark);
+  return m;
+}
+
+function solarPanel(): Model {
+  const m = new Model();
+  for (const x of [-0.85, 0.85]) m.box(x, 0.55, 0, 1.65, 0.05, 1.0, C.solar, { rx: -0.6 });
+  m.box(0, 0.2, 0.35, 3.5, 0.05, 0.05, C.galvDark);
+  m.box(-1.5, 0.15, 0.35, 0.05, 0.3, 0.05, C.galvDark); m.box(1.5, 0.15, 0.35, 0.05, 0.3, 0.05, C.galvDark);
+  return m;
+}
+
+function dish(): Model {
+  const m = new Model();
+  m.tube(V(0, 0, 0), V(0, 0.9, 0), 0.025, 0.025, 5, C.galv);
+  m.tube(V(0, 0.9, 0), V(0, 1.05, -0.2), 0.02, 0.02, 4, C.galv);
+  m.plate(0, 1.1, -0.3, 0.38, 14, 0, 0xe4e2dc, 0xb9b7b0);
+  m.box(0, 1.1, -0.1, 0.05, 0.05, 0.5, C.galv);
+  return m;
+}
+
+function rebarStump(): Model {
+  const m = new Model();
+  m.box(0, 0.28, 0, 0.3, 0.56, 0.3, 0x7d7a72);                                  // the column stub
+  const rods: [number, number, number][] = [[-0.09, -0.09, 1.4], [0.09, -0.09, 1.15], [-0.09, 0.09, 1.6], [0.09, 0.09, 1.3], [0, 0, 1.0]];
+  for (const [x, z, h] of rods) m.tube(V(x, 0.5, z), V(x + (x ? 0.03 : -0.02), 0.5 + h, z), 0.009, 0.007, 4, 0x6c3b24);
+  return m;
+}
+
+function acWall(): Model {
+  const m = new Model();
+  m.box(0, 0, -0.13, 0.86, 0.29, 0.26, 0xe9e7e1);
+  m.box(0, -0.08, -0.265, 0.8, 0.06, 0.01, 0xb8b6b0);                            // louvre
+  m.box(0, 0.08, -0.265, 0.8, 0.012, 0.01, 0xc9c7c1);
+  m.box(0.26, 0.0, 0.0, 0.05, 0.05, 0.06, C.galvDark);                           // bracket
+  return m;
+}
+
+function doorCanopy(): Model {
+  const m = new Model();
+  m.box(0, 0, -0.45, 1.7, 0.07, 0.9, 0xb2ada1, { rx: 0.12 });
+  m.box(-0.8, -0.2, -0.05, 0.05, 0.4, 0.05, C.galvDark); m.box(0.8, -0.2, -0.05, 0.05, 0.4, 0.05, C.galvDark);
+  return m;
+}
+
+/** 1 m wide (scaled by the variant), sloping down and out from the wall; six stripes alternate the instance colour and white, on the top, the front valance
+ *  and (plain) the underside. The wall is at z = 0, the front is -Z. */
+function awning(): Model {
+  const m = new Model();
+  const n = 6;
+  for (let k = 0; k < n; k++) {
+    const x0 = -0.5 + k / n, x1 = -0.5 + (k + 1) / n;
+    const col = k % 2 ? 0xf0efe9 : 0xffffff, tint = k % 2 ? 0 : 1;
+    const a = V(x0, 0, 0), b = V(x1, 0, 0), c = V(x1, -0.5, -1.15), d = V(x0, -0.5, -1.15);
+    m.quad(a, b, c, d, col, tint);                                                 // top, facing up and out
+    m.quad(a, d, c, b, 0xb9b6ae);                                                  // underside
+    m.quad(d, c, V(x1, -0.72, -1.15), V(x0, -0.72, -1.15), col, tint);            // valance, facing out
+  }
+  return m;
+}
+
+/** a sign board 1 m wide (scaled by the variant, in dm): the instance colour with a light lettering band */
+function shopSign(): Model {
+  const m = new Model();
+  m.box(0, 0, -0.07, 1.0, 0.62, 0.14, 0xffffff, { tint: 1, faces: { pz: [C.galvDark, 0, 0] } });
+  m.box(0, 0.02, -0.145, 0.86, 0.14, 0.005, 0xf4f1ea);
+  m.box(-0.18, -0.16, -0.145, 0.4, 0.07, 0.005, 0xf4f1ea);
+  return m;
+}
+
 // instance colours
 const PAL = {
   container: [0xf2c200, 0xd61f26, 0xc8102e, 0x1f5fa8, 0x2e8b3d, 0xe8e8e2, 0xe8731c, 0x1a8a8a],
   kiosk: [0x2c62a0, 0x3f8f4a, 0xe0b52e, 0xb83a2e, 0xdedbd2, 0x5fa8d3, 0xd9792b, 0xc7578f],
   umbrella: [0xc8302c, 0x2d5fb0, 0xe5c02a, 0x3a8c46, 0xe6e6e6, 0xe07a26, 0x7f2fb0, 0x24a3a3],
   ads: [0xd8262e, 0xf4c20d, 0x0f6cb6, 0x1a9e4a, 0xf07d1a, 0x6b2d8f, 0xe5e5e5, 0x111111, 0x00a3d8, 0xb5121b],
+  shop: SHOP_COLOURS as readonly number[],
 };
 
 interface ModelDef { key: number; geom: THREE.BufferGeometry }
@@ -336,6 +443,9 @@ export class Props {
       [PROP.billboardLarge, 0, billboard(true)], [PROP.billboardMedium, 0, billboard(false)],
       [PROP.kioskContainer, 0, kioskContainer()], [PROP.kioskSmall, 0, kioskSmall()], [PROP.umbrellaStall, 0, umbrellaStall()],
       [PROP.speedBump, 0, speedBump()], [PROP.palm, 0, palm()], [PROP.bollard, 0, bollard()],
+      [PROP.tank, 0, waterTank()], [PROP.bulkhead, 0, stairBulkhead()], [PROP.acRoof, 0, acRoof()], [PROP.solarHeater, 0, solarHeater()],
+      [PROP.solarPanel, 0, solarPanel()], [PROP.dish, 0, dish()], [PROP.rebar, 0, rebarStump()], [PROP.acWall, 0, acWall()],
+      [PROP.canopy, 0, doorCanopy()], [PROP.awning, 0, awning()], [PROP.sign, 0, shopSign()],
     ];
     for (const [type, variant, model] of defs) {
       const def: ModelDef = { key: modelKey(type, variant), geom: model.geometry() };
@@ -397,13 +507,16 @@ export class Props {
         s.set(1, 1, 1);
         if (type === PROP.speedBump) s.x = Math.max(3, variant / 10);
         if (type === PROP.palm) s.setScalar(0.8 + 0.12 * (variant & 3));
+        if (type === PROP.awning || type === PROP.sign) s.x = Math.max(0.8, (variant & 63) / 10);
+        if (type === PROP.bulkhead && variant === 1) s.set(1.5, 1.15, 1.35);
         q.setFromAxisAngle(up, -head);
         p.set(x, z, -y);
         m4.compose(p, q, s);
         mesh.setMatrixAt(n, m4);
         const pal = type === PROP.kioskContainer ? PAL.container : type === PROP.kioskSmall ? PAL.kiosk
-          : type === PROP.umbrellaStall ? PAL.umbrella : type === PROP.billboardLarge || type === PROP.billboardMedium || type === PROP.busShelter ? PAL.ads : null;
-        col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : hsh) % pal.length] : 0xffffff);
+          : type === PROP.umbrellaStall ? PAL.umbrella : type === PROP.billboardLarge || type === PROP.billboardMedium || type === PROP.busShelter ? PAL.ads
+          : type === PROP.awning || type === PROP.sign ? PAL.shop : null;
+        col.setHex(pal ? pal[(type === PROP.kioskContainer || type === PROP.kioskSmall || type === PROP.umbrellaStall ? variant : type === PROP.awning || type === PROP.sign ? variant >> 6 : hsh) % pal.length] : 0xffffff);
         mesh.setColorAt(n, col);
         total++;
       }

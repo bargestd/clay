@@ -25,7 +25,7 @@ try {
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 page.on('console', (m) => { if (m.type() === 'error') console.error('  console error:', m.text()); });
 page.on('pageerror', (e) => console.error('  page error:', e.message));
-await page.goto(`${preview.url}?harness=1&q=high${night ? '&night=1' : ''}`);
+await page.goto(`${preview.url}?harness=1&q=high${night ? '&night=1' : ''}${args.includes('--m5') ? '&m5=1' : ''}`);
 await waitForApp(page);
 console.log(`GPU: ${await page.evaluate(() => window.__accra.gpu)}`);
 const poses = [];

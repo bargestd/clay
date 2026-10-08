@@ -48,7 +48,7 @@ stays uncommitted in the tree). Waiting on your review of M3 (below).
 ## Waiting on you
 
 - [ ] Your review of M3.
-- [ ] Who carries M5: the separate session, or this one.
+- [x] Who carries M5: the "Buildings task quality and scope" session (it told me on 8 Oct; target raised to faithful buildings street by street on High/Ultra).
 - [ ] Open questions in PROGRESS.md: validation hardware, code licence, the road "shimmer" meaning.
 
 ## Done

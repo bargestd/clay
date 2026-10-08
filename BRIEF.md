@@ -74,6 +74,20 @@ Match that level of polish. Its licence is non-commercial with no redistribution
 
 Ground-level detail matters near landmarks and on low passes. Budget it with levels of detail (LOD).
 
+**Buildings on High and Ultra must be faithful to the real buildings** (amended 8 Oct 2026, at Kobina's request; this
+overrides anything below that asks for less). The bar is Marvel's Spider-Man's Manhattan, or GTA V/VI at their highest
+settings: every building on an authored street is recognisable as itself, from the air and from the pavement. That
+means its real massing (tiers, setbacks, podium, curves), its real floor count and storey heights, its facade system and
+rhythm (curtain wall, punched windows, concrete frame, cladding, fins, balconies) with the right proportions, its
+colours and materials, its roof plant and crown, and its ground floor (lobby, canopy, shopfronts). Detail is real
+geometry close up, with physically based materials, glass that reflects and shows interiors, and weathering.
+- **Built street by street,** in this order: **Airport City**, then the **important landmarks**, then the stretch from
+  **the Octagon to the University of Ghana**, then **the N1**, then other places.
+- **Low and Medium keep the procedural look** (typology, straight-skeleton roofs, shader facades), which is the right
+  quality there. The procedural city also stays as the fallback for every building nobody has authored yet.
+- **Reference:** each authored building is modelled by looking at it (Street View, satellite, photos), never by
+  tracing imagery or using it as texture (see "Looking at the real city"). Footprints come from OSM or Open Buildings.
+
 **Architecture principle:** ship compact data and generate detail at runtime in workers. Make all generation deterministic, seeded by OSM id, so the same building always looks the same.
 
 ## Tech stack
@@ -205,7 +219,15 @@ Use these for reference passes and for the screenshot harness. Shoot each one tw
 
 ### 2. Buildings
 
-**Building types.** Choose a type from the OSM tags, the footprint's shape and size, and the context around it (land use, nearby road class, neighbourhood density):
+**Faithful authored buildings (High and Ultra; amended 8 Oct 2026).** Along the authored streets (order in "Quality
+target": Airport City, landmarks, the Octagon to the University of Ghana, the N1, then the rest), each building is
+recreated from reference as itself: massing, floors, facade system, materials and colours, roof plant, ground floor and
+signage placement. Real geometry for mullions, frames, reveals, slab edges, fins, balconies, railings and canopies
+close up; glass with reflections and interiors; the silhouette stays faithful at every distance (it never falls back to
+a generic box). Low and Medium, and every building not yet authored, use the procedural buildings below. Brand logos
+and business names on buildings stay off until Kobina decides.
+
+**Building types** (procedural; Low and Medium, and the unauthored city). Choose a type from the OSM tags, the footprint's shape and size, and the context around it (land use, nearby road class, neighbourhood density):
 - compound houses: single-storey rooms around a courtyard, with a perimeter wall and gate;
 - bungalows;
 - 2–4 storey residential blocks;
@@ -243,8 +265,9 @@ Use these for reference passes and for the screenshot harness. Shoot each one tw
 Report how many buildings came from each source.
 
 **Levels of detail**
-- **LOD0** (within about 400 m): full detail and props.
-- **LOD1** (within about 2 km): shader facades, merged per chunk.
+- **LOD0** (within about 400 m; authored buildings within about 800 m on High and 1.2 km on Ultra): full detail and props.
+- **LOD1** (within about 2 km): shader facades, merged per chunk. Authored buildings keep their faithful massing and
+  facade rhythm at LOD1 and LOD2.
 - **LOD2** (beyond): simplified merged blocks or impostors.
 - Transitions use a dithered crossfade, with no popping visible from cruising altitude.
 
@@ -261,7 +284,9 @@ Report how many buildings came from each source.
 - **Airport:** runway, taxiways and apron, with markings.
 - **The harbour.**
 
-**Hand-built models.** Build these in Blender Python with accurate proportions taken from reference:
+**Hand-built models.** Build these in Blender Python with accurate proportions taken from reference (amended 8 Oct
+2026: the landmark buildings are built in M5 as the second authored "street", right after Airport City; the Octagon
+and the Airport City towers come with their streets):
 - Independence Arch and Black Star Gate/Square
 - Kwame Nkrumah Mausoleum
 - National Theatre
@@ -402,11 +427,14 @@ Give them headlights at night. Render them instanced, with LODs and culling.
 **Presets**
 - **Low:** phones.
 - **Medium:** laptops with integrated graphics.
-- **High:** the desktop default.
-- **Ultra:** discrete GPUs, adding screen-space reflections, screen-space GI and more shadow cascades.
+- **High:** the desktop default, with the faithful authored buildings.
+- **Ultra:** discrete GPUs, adding screen-space reflections, screen-space GI and more shadow cascades, and the authored
+  buildings' detail to a longer range.
 
-**Targets**
-- 60 fps at 1080p on High, on an M1 or Iris Xe class laptop.
+**Targets** (amended 8 Oct 2026: the faithful-buildings target makes High a desktop-class preset)
+- 60 fps at 1080p on Medium, on an M1 or Iris Xe class laptop.
+- 60 fps at 1080p on High, on a desktop-class GPU (Apple M-series Pro or Max, or a mid-range discrete GPU); Ultra on a
+  discrete GPU.
 - 30 fps on Low, on a mid-range phone.
 - Flyable within 10 s of opening the page on broadband.
 - No frame longer than 33 ms while streaming at top speed.
@@ -433,8 +461,10 @@ Give them headlights at night. Render them instanced, with LODs and culling.
 - **M2 Light and atmosphere baseline:** sky, sun, shadows, post-processing and time of day. Do this early, because it changes how everything else should look.
 - **M3 Terrain and ground:** full-resolution DEM, the horizon ring, land-cover materials.
 - **M4 Roads:** meshes, surfaces, markings, interchanges, drains and furniture.
-- **M5 Buildings:** building types, roofs, facades, compound walls and LODs.
-- **M6 Landmarks:** the generators (stadiums and the rest) and the hand-built list.
+- **M5 Buildings:** building types, roofs, facades, compound walls and LODs; and (amended 8 Oct 2026) faithful
+  authored buildings for High and Ultra, street by street: Airport City, the landmarks, the Octagon to the University
+  of Ghana, the N1, then other places.
+- **M6 Landmarks:** the generators (stadiums and the rest); the hand-built landmark buildings moved into M5's street order.
 - **M7 Water.**
 - **M8 Vegetation.**
 - **M9 Traffic and pedestrians.**

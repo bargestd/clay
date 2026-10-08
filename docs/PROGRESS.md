@@ -70,7 +70,7 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
 - [x] Roofs from our own straight skeleton in wasm: 1 raw failure in 913,895 footprints, 0 fall back to flat
 - [x] Roof materials: corrugated sheet, clay tile, flat concrete
 - [ ] Facades: first version of the LOD1 shader done; LOD0 geometry and rooftop clutter not started
-- [ ] Compound walls and gates
+- [x] Compound walls and gates: first version (386,791 walled buildings, 20,325 km of generated wall, 171,751 gates; needs a close-up gate pass and a bench)
 - [ ] LOD2 with the dithered crossfade
 - [x] Variety: 0 of 533,267 neighbouring pairs share both colours
 - [x] Final heights refined from known neighbours (67,966 buildings)
@@ -150,6 +150,73 @@ the conversation so far.
 
 Plan usage when this was written: 45% of the current 5-hour window and **94% of the weekly limit** (it resets on
 11 Oct). This session's context window is 71% full.
+
+## M5 Buildings (8 Oct 2026) — in progress, first checkpoint
+
+**Handover, current state, what is left and a running log: [worklog/m5-session.md](worklog/m5-session.md).** Switched on with `?m5=1` while it is being built (the data stays compatible either way, so the M3 view is untouched). Before and
+after at five views: [M5-wip-before-after.jpg](screens/M5-wip-before-after.jpg); working shots in [screens/m5-wip/](screens/m5-wip/).
+
+### Done so far
+
+| Plan item | State |
+|---|---|
+| Reference pass | Done: 17 Google Maps views (satellite and Street View, looking only) plus Commons categories, in [reference-notes.md](reference-notes.md) |
+| 1. Typology | **Done** (`pipeline/accra_pipeline/typology.py`, 25 types, 6 district profiles): see the table in [data-report.md](data-report.md) |
+| 2. Roofs: own straight skeleton in wasm | **Done**: weighted skeleton (hips, gables as zero-speed ends, height-capped hips, courtyards), eaves, flat roofs with parapets, mono-pitch, fallback chain. Rust crate `wasm/accra-gen` |
+| Roof materials | Corrugated sheet (sheets, ribs, seams, rust), clay tile, flat concrete with staining; `roof:shape` and `roof:colour` respected. New / painted / rusted come from the district palettes and the rust patches |
+| 3. Facades, LOD1 shader | **First version**: bays laid out per wall segment, framed windows with reveals, sills, burglar bars, louvres, doors, shopfronts with shutters and sign boards, arched windows on places of worship, curtain-wall towers, open frames on unfinished top floors, dado, laterite dust, rain streaks |
+| 6. Variety | **Done**, checked: 0 of 533,267 adjacent building pairs share both a wall and a roof colour index |
+| 7. Final heights | Guessed heights refined from the known heights around them (67,966 buildings); full source counts in the data report |
+| 3. LOD0 facade geometry, rooftop clutter (tanks, bulkheads, dishes, AC units, solar, rebar) | Not started |
+| 4. Compound walls and gates | **First version**: `plots.py`, wall packs, wall and gate meshes; see the data report |
+| 5. LOD2 and the dithered crossfade | Not started |
+| A/Bs | Not run yet: TS vs wasm roofs, LOD2 merged blocks vs impostors, LOD0 facades as geometry vs parallax |
+
+### What was measured
+
+Roof kernel on **every shipped footprint** (913,895, quantised exactly as the packs store them; `docs/perf/2026-10-08-M5-roofcheck.txt`,
+tools `wasm/accra-gen/examples/{skelcheck,roofcheck}.rs`):
+
+| | Result |
+|---|---|
+| Raw straight skeleton | **1 failure in 913,895** (a 24-vertex footprint); 75% of footprints are 4-vertex rectangles with none |
+| Hip roofs | 913,385 from the skeleton, 510 without eaves, **0 fall back to a flat roof** (target: under 0.5%) |
+| Gable roofs | 912,252 from the skeleton, 1,643 without eaves, 0 flat |
+| Speed (native, walls and roof) | 3.2 µs per building on average; slowest footprint 9.5 ms (a 43-vertex compound with two courtyards) |
+| Output checks | 0 bad indices, 0 non-finite positions |
+| Skeleton fuzzing | 4,000 random skyline (integer and real-valued), star-shaped, weighted and capped shapes: 0 failures |
+
+Streaming and rendering on this machine (High preset, same poses, flag off vs on): chunk generation 1.4–1.7 ms → 2.6–3.0 ms,
+triangles +20–27% (0.76 → 0.96 M at Nima, 1.12 → 1.35 M at Makola), GPU memory +45–70 MB. Building packs 13.58 → 16.59 MB gzip because of
+the new per-building columns (type, district, front edge, colours, party walls); the flyable download will grow by about a fifth,
+and I will trim columns before close-out. The full benchmark flight and the screenshot set at all 14 bookmarks run at close-out.
+
+### How it is built
+
+- **Offline**: `typology.py` reads the footprints, the OSM tags, roads and land use. It writes, per building: type, district profile,
+  the outer-ring edge that faces the nearest street, the edges shared with a neighbour (party walls), a neighbour-aware wall and roof
+  colour index, and refined heights. They ship as optional pack sections (`b_typ`, `b_fl`, `b_front`, `b_pal`, `b_rdd`, `b_ctx`,
+  `b_party`), so packs and runtime of either age still work together.
+- **Runtime**: `src/gen/typology.ts` holds what each type looks like (roof odds, pitch, finish, parapets, palettes); `src/gen/buildingsM5.ts`
+  decides per building and calls the wasm `BuildingMesher`, which returns positions, uvs, colours, a 4-byte style
+  (surface class, type, floors, seed) and a 4-byte wall attribute (segment length, edge class, hash).
+- **Shader**: `src/render/materials.ts` reads those attributes; fine detail fades with the footprint of a pixel.
+
+### Decisions and observations
+
+- **Trim sheets**: the facade trim and weathering are procedural in the shader instead of a texture atlas. It costs no download, every
+  building gets its own bay layout, and nothing tiles visibly; the A/B listed in the plan was not needed for this part.
+- **Heights**: the roof sits on top of the data height minus 0.8 m for pitched roofs (the calibration targets "levels x storey +
+  0.8 m"), so the ridge is a little above the old flat-topped box.
+- The roof palettes are district-aware (rust and galvanised grey in dense areas, painted colours and tile on estates) and still need an
+  art pass with you; the sheet greys read pale under the M0 lighting.
+
+### Known issues so far
+
+- No walls, gates, balconies, awnings, tanks or other props yet; soffits are in the roof mesh only for pitched roofs.
+- Buildings are still one merged mesh per chunk out to the streaming radius (no LOD2), so a high cruise loads many more triangles than needed.
+- Shop signs are plain coloured boards; towers have no crown or podium.
+- The M3 working copy and M5 share the tree: `?m5=1` is required to see any of this until it is accepted.
 
 ## M3 Terrain and ground (8 Oct 2026) — awaiting your review
 

@@ -43,7 +43,7 @@ function maskGeometry(m: MaskMesh): THREE.BufferGeometry {
 
 const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.layers.byteLength + m.colors.byteLength + m.indices.byteLength : 0);
 const decalBytes = (m: DecalMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
-const meshBytes = (m: ChunkMesh) => m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + m.indices.byteLength;
+const meshBytes = (m: ChunkMesh) => m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + m.indices.byteLength;
 
 function named<T extends THREE.Object3D>(o: T, name: string, renderOrder = 0): T {
   o.name = name;
@@ -66,6 +66,8 @@ export function buildingLayer(material: THREE.Material, q: Quality): LayerSpec {
       g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
       g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
+      if (m.styles) g.setAttribute('aStyle', new THREE.BufferAttribute(m.styles, 4, false));
+      if (m.walls) g.setAttribute('aWall', new THREE.BufferAttribute(m.walls, 4, false));
       finish(g, m.indices, m.bounds);
       return { objects: [named(new THREE.Mesh(g, material), `chunk_${c.ci}_${c.cj}`)], bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
     },
@@ -131,5 +133,43 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
       return { objects, bytes, tris, items: d.props.length / 6 };
     },
     detach(c: { key: number }, _a: Attached) { props.set(c.key, null); },
+  };
+}
+
+/** M5: compound walls and gates around the camera (the same material and attributes as the buildings). */
+export function wallLayer(material: THREE.Material, q: Quality): LayerSpec {
+  return {
+    kind: 'walls', memKind: 'walls', bias: 0.6,
+    radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
+    bytes: (r) => (r.mesh ? meshBytes(r.mesh) : 0),
+    gen: (r) => (r.mesh ? { ms: r.mesh.genMs, items: r.mesh.buildings } : null),
+    attach(c, r) {
+      const m = r.mesh!;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
+      g.setAttribute('aStyle', new THREE.BufferAttribute(m.styles!, 4, false));
+      g.setAttribute('aWall', new THREE.BufferAttribute(m.walls!, 4, false));
+      finish(g, m.indices, m.bounds);
+      return { objects: [named(new THREE.Mesh(g, material), `walls_${c.ci}_${c.cj}`)], bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
+    },
+  };
+}
+
+/** M5: LOD0 building detail (rooftop clutter and facade add-ons) as instanced props; keys are offset from the road detail's. */
+const BUILDING_PROPS_KEY = 50_000_000;
+export function buildingDetailLayer(props: Props, q: Quality): LayerSpec {
+  return {
+    kind: 'bdetail', memKind: 'bdetail', bias: 0.55,
+    radius: (agl) => Math.max(0, q.lod0Radius * 0.8 - agl * 2),
+    bytes: (r) => r.detail?.props.byteLength ?? 0,
+    gen: (r) => (r.detail ? { ms: r.detail.genMs, items: r.detail.props.length / 6 } : null),
+    attach(c, r) {
+      const d = r.detail!;
+      props.set(BUILDING_PROPS_KEY + c.key, d.props);
+      return { objects: [], bytes: d.props.byteLength, tris: 0, items: d.props.length / 6 };
+    },
+    detach(c: { key: number }, _a: Attached) { props.set(BUILDING_PROPS_KEY + c.key, null); },
   };
 }

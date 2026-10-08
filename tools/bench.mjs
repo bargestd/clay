@@ -31,7 +31,7 @@ for (const preset of presets) {
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (25e6 / 8), uploadThroughput: (5e6 / 8) });
-  await page.goto(`${preview.url}?harness=1&q=${preset}${qset ? '&qset=' + qset : ''}`);
+  await page.goto(`${preview.url}?harness=1&q=${preset}${qset ? '&qset=' + qset : ''}${args.includes('--m5') ? '&m5=1' : ''}`);
   await waitForApp(page);
   const flyableMs = await page.evaluate(() => window.__accra.flyableMs);
   const bytes = await page.evaluate(() => window.__accra.flyableBytes);

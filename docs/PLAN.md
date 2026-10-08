@@ -1,6 +1,6 @@
 # Accra Flight: plan
 
-Status: **approved** (7 Oct 2026). Done: M0, M4, M3 (awaiting your review). Progress and numbers: [PROGRESS.md](PROGRESS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md); this document covers what gets built, in what order, what could go wrong, and what I need from you.
+Status: **approved** (7 Oct 2026). Done: M0, M4, M3 (awaiting your review). In progress: M5 (first checkpoint in PROGRESS.md). **8 Oct: M5's target raised by you:** on High and Ultra, buildings are faithful to the real ones (Spider-Man / GTA level), authored street by street (Airport City, landmarks, the Octagon to the University of Ghana, the N1, then the rest); see M5 below and the amended BRIEF. Progress and numbers: [PROGRESS.md](PROGRESS.md). The design is in [ARCHITECTURE.md](ARCHITECTURE.md); this document covers what gets built, in what order, what could go wrong, and what I need from you.
 
 ## 0. What the planning pass found
 
@@ -263,11 +263,16 @@ Done early because it changes how everything else should look.
 
 **Accept when:** the road hierarchy reads at 600 m; bookmarks 5 and 13 show correct layered interchanges; the surface classifier's accuracy is reported; benchmark within budget.
 
-### M5 Buildings (XL)
+### M5 Buildings (XL, raised 8 Oct)
 
-**Reference pass:** compound houses, unfinished upper floors with rebar, kiosks and containers, warehouses, churches, mosques, schools, hospitals, hotels and towers; facade colours and materials; burglar bars, AC units, water tanks; roofs from above.
+M5 now has two tracks. **Track A** is the procedural city (what was planned): it is the look on Low and Medium and the
+fallback for every building nobody has authored yet. **Track B** (added 8 Oct at your request) is the faithful city on
+High and Ultra: real buildings recreated as themselves, street by street, to the standard of Marvel's Spider-Man's
+Manhattan or GTA V/VI at their highest settings.
 
-**Build:**
+**Reference pass:** compound houses, unfinished upper floors with rebar, kiosks and containers, warehouses, churches, mosques, schools, hospitals, hotels and towers; facade colours and materials; burglar bars, AC units, water tanks; roofs from above. For Track B, **every authored building** is looked at (Street View from two or more sides, the oblique satellite, Commons photos), and the notes go into `docs/hero/<street>/notes.md` with the links.
+
+**Track A: procedural (Low, Medium, and the unauthored city)**
 1. **Typology** (ARCHITECTURE §5.4).
 2. **Roofs:**
    - own straight skeleton (wasm) for hipped and gabled roofs on any footprint;
@@ -283,16 +288,48 @@ Done early because it changes how everything else should look.
 6. **Variety:** no identical neighbours.
 7. **Final heights**, with counts by source.
 
+**Track B: faithful authored buildings (High and Ultra)** (ARCHITECTURE §7.5.1)
+1. **Authoring system:** a typed spec per building, keyed by its OSM (or Open Buildings) id: floors and storey heights
+   counted from reference, tiers and setbacks, podium, curved runs, a facade system per side (curtain wall, punched
+   windows, concrete frame, ribbon windows, cladding, fins, balconies), roof plant, crown and parapet, ground floor
+   (lobby glazing, canopies, columns, shopfronts), colours and materials. Custom parts for buildings no system covers.
+   Blender Python models (glTF) for the landmarks that need free-form modelling.
+2. **Generator** in the workers: spec + footprint → real geometry close up (mullions, frames, reveals, slab edges,
+   spandrels, fins, rails, canopies, plant) and a lighter shell farther out that keeps the same massing and rhythm;
+   swapped with the dithered crossfade.
+3. **Materials:** physically based; glass with reflections, Fresnel and **interior mapping** (rooms, ceiling lights,
+   blinds; lit at night); concrete, render, aluminium cladding, stone and metal with CC0 detail textures and weathering.
+4. **Streets, in this order** (each one closes with screenshots next to its reference links before the next starts):
+   1. **Airport City** (Liberation Road to the Airport Bypass, the Marriott to Opeibea): One Airport Square, Atlantic
+      Tower, Stanbic Heights, Marina Mall, Ibis Styles, Icon House, Telecel HQ, the Marriott and every other building
+      in the district.
+   2. **The important landmarks** (the hand-built list from the brief, previously M6): Independence Arch and Black Star
+      Square, the Mausoleum, the National Theatre, Jamestown Lighthouse, Osu Castle, the Sports Stadium, Kotoka T3,
+      the World Trade Centre and Balme Library.
+   3. **The Octagon to the University of Ghana:** from the Octagon (Barnes Road, Accra Central, way/663861439) to
+      Legon, every building that fronts the route. Likely Independence Avenue and Liberation Road north through Ridge,
+      the Airport and Tetteh Quarshie, then the N4 to the university; I confirm the route with you before starting it.
+   4. **The N1:** the George W. Bush Highway (Mallam to Achimota) and the motorway sections, every building that fronts it.
+   5. **Other places**, in an order you choose (likely Oxford Street, Ring Road, Makola and the CBD, Cantonments, East Legon).
+5. **Quality presets:** authored buildings on High and Ultra (`hero` quality field, `?hero=0|1` to override); Low and
+   Medium keep Track A.
+
 **A/B:**
 - TypeScript vs wasm for roofs and facades;
 - LOD2 merged blocks vs impostors;
-- LOD0 facades as geometry vs parallax.
+- LOD0 facades as geometry vs parallax (for Track B: geometry close up, the shell's shader farther out);
+- glass: interior mapping vs a flat tinted pane, for cost and look.
 
 **Accept when:**
 - roof fallback rate under 0.5%;
 - the neighbour-variety check passes;
 - type distribution reported;
-- LOD0 within budget in the densest bookmark (Makola).
+- LOD0 within budget in the densest bookmark (Makola);
+- **Track B, per street:** every building in the street's inventory is authored (or listed with the reason it is not),
+  and each authored building has a screenshot from the street and from the air next to its reference links in
+  `docs/hero/<street>/`; you sign off each street before the next.
+- **Track B, performance:** High at 60 fps at 1080p on this machine's class of GPU in Airport City at street level and
+  on the benchmark flight; no frame over 33 ms.
 
 ### M6 Landmarks (XL)
 
@@ -323,6 +360,8 @@ Done early because it changes how everything else should look.
    Each replaces its OSM footprint, and status is tracked in `landmarks.md`.
 
 **Accept when:** each landmark sits next to its reference photo (link) in PROGRESS.md; bookmarks 1, 2, 6, 7, 8 and 12 read clearly at 600 m and on the low pass.
+
+*8 Oct: the hand-built landmark buildings moved into M5 Track B (the second street, after Airport City), at your request. M6 keeps the generators (stadium bowls, pitches, markets, fuel stations, bridges, airport markings, the harbour); the Sports Stadium's bowl generator is shared.*
 
 ### M7 Water (M)
 
@@ -381,7 +420,7 @@ The helicopter, as "later" in the brief, with the same flight framework and its 
 | M2 | light and sky | 1, 7, 11 + Commons photos |
 | M3 | terrain and ground | 9, 10, 12, 14, ridge views |
 | M4 | roads | 3, 4, 5, 13 + residential streets |
-| M5 | buildings | 2, 3, 4, 7, 12 + Nima, Dansoman, East Legon |
+| M5 | buildings | 2, 3, 4, 7, 12 + Nima, Dansoman, East Legon; Track B: every authored building, street by street |
 | M6 | landmarks | 1, 2, 6, 7, 8, 12 + castle, theatre, mausoleum |
 | M7 | water | 2, 10, 11, 14 |
 | M8 | vegetation | 9, 11, 12 + medians |
@@ -405,6 +444,11 @@ The helicopter, as "later" in the brief, with the same flight framework and its 
 | 12 | **Headless GPU rendering for the harness** on macOS | Med / Low | Chromium with Metal ANGLE, headed if needed. Proven in M0. |
 | 13 | **Repo size** | Low / Low | JPEG q85 at 1600×900 (~7 MB per milestone); generated data out of git. |
 | 14 | **Scope**: eleven milestones, several XL | Certain / High | Strict per-milestone definition of done, visible progress, nothing dropped or shrunk without asking. Any deferral is proposed explicitly. |
+| 15 | **Authoring volume for faithful buildings** (hundreds per street, thousands city-wide) | Certain / High | Street by street in your order; an inventory per street; a spec system with good defaults so a plain building is a few lines; shared parts; the procedural city covers the rest until it is authored. |
+| 16 | **Reference limits**: Google imagery is look-only, Street View is patchy or old in places, no 3D mesh of Accra | Certain / Med | Model from looking (floor counts, rhythm, colours), never tracing; footprints from OSM and Open Buildings; Commons photos with licences recorded; buildings with poor coverage are listed with what is guessed. |
+| 17 | **Faithful buildings without M2 lighting look flat** (no shadows, AO or screen-space reflections yet) | High / High | Glass uses the environment map and interior mapping now; propose pulling M2's sun shadows, AO and tone mapping forward once the first street is authored; you decide the order. |
+| 18 | **Brands and trademarks** on real buildings (logos, bank names on crowns) | Med / Med | Off by default; signage boxes and lettering only where you say so. |
+| 19 | **GPU cost of real facade geometry** across whole districts | Med / High | Detail only within the hero LOD0 radius, a light shell beyond, merged per chunk, measured per street; High targets a desktop-class GPU (amended brief). |
 
 ## 7. Tooling to install once you approve
 

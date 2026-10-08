@@ -1,0 +1,146 @@
+// M5 typology on the runtime side: the type and district codes written by pipeline/accra_pipeline/typology.py, and what
+// each type looks like (roof style odds, pitch, wall finish, parapets). Content only: tuning a look never needs a
+// data rebuild or the wasm kernel. All draws come from the building's seed, so a building looks the same every time.
+import { rand01 } from '../core/hash';
+import {
+  CONCRETE_ROOF, KIOSK_WALL, RES_BRIGHT, RES_DULL, SHEET_ESTATE, SHEET_INFORMAL, SHEET_PLANNED, TILE_ROOF, TOWER_WALL, COM_WALL, IND_WALL,
+  INST_WALL, WORSHIP_WALL, type RGB,
+} from './palettes';
+
+export const TYP = {
+  unknown: 0, compound: 1, bungalow: 2, villa: 3, block: 4, mixed: 5, unfinished: 6, kiosk: 7, hut: 8, shed: 9, warehouse: 10,
+  church: 11, mosque: 12, school: 13, hospital: 14, hotel: 15, tower: 16, midrise: 17, retail: 18, civic: 19, market: 20, fuel: 21,
+  carport: 22, construction: 23, stadium: 24, transport: 25,
+} as const;
+export const CTX = { informal: 0, commercial: 1, planned: 2, estate: 3, industrial: 4, sparse: 5 } as const;
+/** flag bits of the `fl` column */
+export const FL = { shop: 1, court: 2, corner: 4, landmark: 8 } as const;
+
+/** Surface classes written to the style attribute (src/render/materials.ts reads them). */
+export const CLS = { wall: 0, block: 1, glass: 2, metal: 3, gable: 4, parapet: 5, sheet: 6, tile: 7, concrete: 8, underside: 9, fence: 10 } as const;
+/** Roof styles understood by the kernel (wasm/accra-gen/src/roof.rs). */
+export const ST = { flat: 0, hip: 1, gable: 2, skillion: 3 } as const;
+
+type WallGroup = 'res' | 'com' | 'ind' | 'kiosk' | 'worship' | 'tower' | 'inst';
+
+interface Spec {
+  /** roof style odds: flat, hip, gable, skillion */
+  roof: [number, number, number, number];
+  /** rise / run of sheet roofs */
+  pitch: [number, number];
+  /** probability of a clay-tile roof, by district profile (informal, commercial, planned, estate, industrial, sparse) */
+  tile: [number, number, number, number, number, number];
+  parapet: number;
+  wall: WallGroup;
+  /** wall finish odds: glass curtain, metal sheeting, bare block (the rest is plaster) */
+  glass: number; metal: number; block: number;
+  storey: number;
+}
+
+const NO_TILE: Spec['tile'] = [0, 0, 0, 0, 0, 0];
+const R = (...a: number[]) => a as [number, number, number, number];
+
+const SPEC: Record<number, Spec> = {
+  [TYP.unknown]: { roof: R(0.2, 0.4, 0.3, 0.1), pitch: [0.16, 0.27], tile: [0, 0.05, 0.12, 0.3, 0, 0.1], parapet: 0.55, wall: 'res', glass: 0, metal: 0, block: 0.2, storey: 3 },
+  [TYP.compound]: { roof: R(0.08, 0.40, 0.38, 0.14), pitch: [0.14, 0.26], tile: [0, 0.03, 0.08, 0.2, 0, 0.05], parapet: 0.45, wall: 'res', glass: 0, metal: 0, block: 0.38, storey: 3 },
+  [TYP.bungalow]: { roof: R(0.12, 0.50, 0.32, 0.06), pitch: [0.17, 0.28], tile: [0, 0.1, 0.2, 0.5, 0, 0.2], parapet: 0.5, wall: 'res', glass: 0, metal: 0, block: 0.12, storey: 3 },
+  [TYP.villa]: { roof: R(0.16, 0.66, 0.14, 0.04), pitch: [0.2, 0.3], tile: [0, 0.2, 0.4, 0.62, 0, 0.35], parapet: 0.6, wall: 'res', glass: 0, metal: 0, block: 0.03, storey: 3.2 },
+  [TYP.block]: { roof: R(0.84, 0.08, 0.08, 0), pitch: [0.14, 0.24], tile: NO_TILE, parapet: 0.8, wall: 'res', glass: 0, metal: 0, block: 0.15, storey: 3 },
+  [TYP.mixed]: { roof: R(0.9, 0.04, 0.06, 0), pitch: [0.14, 0.24], tile: NO_TILE, parapet: 0.8, wall: 'com', glass: 0.02, metal: 0, block: 0.08, storey: 3.4 },
+  [TYP.unfinished]: { roof: R(1, 0, 0, 0), pitch: [0.14, 0.2], tile: NO_TILE, parapet: 0.35, wall: 'res', glass: 0, metal: 0, block: 0.45, storey: 3 },
+  [TYP.kiosk]: { roof: R(0.12, 0, 0.3, 0.58), pitch: [0.08, 0.16], tile: NO_TILE, parapet: 0, wall: 'kiosk', glass: 0, metal: 1, block: 0, storey: 2.6 },
+  [TYP.hut]: { roof: R(0, 0, 0.4, 0.6), pitch: [0.12, 0.2], tile: NO_TILE, parapet: 0, wall: 'res', glass: 0, metal: 0.45, block: 0.4, storey: 2.6 },
+  [TYP.shed]: { roof: R(0.1, 0.08, 0.37, 0.45), pitch: [0.1, 0.2], tile: NO_TILE, parapet: 0, wall: 'res', glass: 0, metal: 0.2, block: 0.4, storey: 2.8 },
+  [TYP.warehouse]: { roof: R(0.08, 0, 0.87, 0.05), pitch: [0.07, 0.14], tile: NO_TILE, parapet: 0.5, wall: 'ind', glass: 0, metal: 0.6, block: 0.1, storey: 6 },
+  [TYP.church]: { roof: R(0, 0, 1, 0), pitch: [0.38, 0.55], tile: [0, 0.1, 0.25, 0.4, 0, 0.2], parapet: 0, wall: 'worship', glass: 0, metal: 0, block: 0, storey: 7 },
+  [TYP.mosque]: { roof: R(1, 0, 0, 0), pitch: [0.2, 0.3], tile: NO_TILE, parapet: 0.9, wall: 'worship', glass: 0, metal: 0, block: 0, storey: 5 },
+  [TYP.school]: { roof: R(0.1, 0.45, 0.45, 0), pitch: [0.17, 0.3], tile: [0, 0.1, 0.25, 0.5, 0, 0.2], parapet: 0.5, wall: 'inst', glass: 0, metal: 0, block: 0.05, storey: 3.4 },
+  [TYP.hospital]: { roof: R(0.75, 0.25, 0, 0), pitch: [0.17, 0.26], tile: NO_TILE, parapet: 0.8, wall: 'inst', glass: 0.05, metal: 0, block: 0, storey: 3.6 },
+  [TYP.hotel]: { roof: R(0.95, 0.05, 0, 0), pitch: [0.2, 0.3], tile: NO_TILE, parapet: 0.9, wall: 'com', glass: 0.25, metal: 0, block: 0, storey: 3.3 },
+  [TYP.tower]: { roof: R(1, 0, 0, 0), pitch: [0.2, 0.3], tile: NO_TILE, parapet: 1.0, wall: 'tower', glass: 0.85, metal: 0, block: 0, storey: 3.6 },
+  [TYP.midrise]: { roof: R(0.95, 0.05, 0, 0), pitch: [0.2, 0.3], tile: NO_TILE, parapet: 0.9, wall: 'com', glass: 0.4, metal: 0, block: 0, storey: 3.6 },
+  [TYP.retail]: { roof: R(0.6, 0, 0.4, 0), pitch: [0.07, 0.12], tile: NO_TILE, parapet: 0.8, wall: 'com', glass: 0.1, metal: 0.25, block: 0, storey: 5 },
+  [TYP.civic]: { roof: R(0.45, 0.4, 0.15, 0), pitch: [0.2, 0.32], tile: [0, 0.2, 0.3, 0.5, 0, 0.3], parapet: 0.7, wall: 'inst', glass: 0.05, metal: 0, block: 0, storey: 3.6 },
+  [TYP.market]: { roof: R(0.2, 0, 0.8, 0), pitch: [0.08, 0.16], tile: NO_TILE, parapet: 0.5, wall: 'ind', glass: 0, metal: 0.5, block: 0.2, storey: 5 },
+  [TYP.fuel]: { roof: R(1, 0, 0, 0), pitch: [0.1, 0.15], tile: NO_TILE, parapet: 0, wall: 'com', glass: 0, metal: 0, block: 0, storey: 5 },
+  [TYP.carport]: { roof: R(1, 0, 0, 0), pitch: [0.1, 0.15], tile: NO_TILE, parapet: 0, wall: 'ind', glass: 0, metal: 0.8, block: 0, storey: 3 },
+  [TYP.construction]: { roof: R(1, 0, 0, 0), pitch: [0.14, 0.2], tile: NO_TILE, parapet: 0.2, wall: 'res', glass: 0, metal: 0, block: 0.9, storey: 3.2 },
+  [TYP.stadium]: { roof: R(1, 0, 0, 0), pitch: [0.1, 0.15], tile: NO_TILE, parapet: 0.8, wall: 'ind', glass: 0, metal: 0, block: 0, storey: 8 },
+  [TYP.transport]: { roof: R(0.7, 0, 0.3, 0), pitch: [0.1, 0.2], tile: NO_TILE, parapet: 0.8, wall: 'com', glass: 0.2, metal: 0.2, block: 0, storey: 6 },
+};
+
+export function specOf(typ: number): Spec {
+  return SPEC[typ] ?? SPEC[TYP.unknown];
+}
+
+const WALL_PAL: Record<WallGroup, RGB[]> = {
+  res: RES_DULL, com: COM_WALL, ind: IND_WALL, kiosk: KIOSK_WALL, worship: WORSHIP_WALL, tower: TOWER_WALL, inst: INST_WALL,
+};
+
+/** Wall colour: the neighbour-aware index picks within the type's palette (estates use the brighter residential one). */
+export function wallColour(spec: Spec, ctx: number, idx: number): RGB {
+  const pal = spec.wall === 'res' && (ctx === CTX.estate || ctx === CTX.sparse) ? RES_BRIGHT : WALL_PAL[spec.wall];
+  return pal[idx % pal.length];
+}
+
+export function roofColour(cls: number, ctx: number, idx: number): RGB {
+  if (cls === CLS.tile) return TILE_ROOF[idx % TILE_ROOF.length];
+  if (cls === CLS.concrete) return CONCRETE_ROOF[idx % CONCRETE_ROOF.length];
+  const pal = ctx === CTX.informal ? SHEET_INFORMAL : ctx === CTX.estate || ctx === CTX.sparse ? SHEET_ESTATE : SHEET_PLANNED;
+  return pal[idx % pal.length];
+}
+
+export interface RoofPlan { style: number; pitch: number; overhang: number; maxRise: number; roofCls: number; parapet: number }
+
+function pick(odds: number[], u: number): number {
+  let acc = 0;
+  for (let i = 0; i < odds.length; i++) { acc += odds[i]; if (u < acc) return i; }
+  return odds.length - 1;
+}
+
+/** OSM roof:shape codes (pipeline common.py ROOF_SHAPE) and roof:material codes (ROOF_MATERIAL). */
+const RS = { flat: 1, gabled: 2, hipped: 3, pyramidal: 4, skillion: 5, halfHipped: 7, gambrel: 8, mansard: 9, saltbox: 13, gabledRow: 14 } as const;
+const RM = { metal: 1, concrete: 2, tile: 3 } as const;
+
+/** Roof for one building: tagged shape and material first, then the type's odds; every draw is seeded. */
+export function planRoof(typ: number, ctx: number, shapeTag: number, roofMat: number, hgt: number, area: number, seed: number): RoofPlan {
+  const spec = specOf(typ);
+  const ua = rand01(seed, 31), ub = rand01(seed, 32), uc = rand01(seed, 33), ud = rand01(seed, 34);
+  let style: number = [ST.flat, ST.hip, ST.gable, ST.skillion][pick(spec.roof, ua)];
+  switch (shapeTag) {
+    case RS.flat: style = ST.flat; break;
+    case RS.gabled: case RS.saltbox: case RS.gabledRow: style = ST.gable; break;
+    case RS.hipped: case RS.pyramidal: case RS.halfHipped: case RS.gambrel: case RS.mansard: style = ST.hip; break;
+    case RS.skillion: style = ST.skillion; break;
+    default: if (typ !== TYP.kiosk && typ !== TYP.hut && typ !== TYP.shed && area < 9) style = ST.skillion;
+  }
+  // tall buildings do not get pitched roofs unless tagged
+  if (shapeTag === 0 && hgt > 12 && typ !== TYP.church && typ !== TYP.warehouse) style = ST.flat;
+  const tileP = spec.tile[Math.min(ctx, 5)];
+  const tile = roofMat === RM.tile || (roofMat === 0 && style !== ST.flat && style !== ST.skillion && ub < tileP);
+  let roofCls: number = tile ? CLS.tile : CLS.sheet;
+  if (roofMat === RM.concrete) roofCls = CLS.concrete;
+  let pitch = spec.pitch[0] + uc * (spec.pitch[1] - spec.pitch[0]);
+  if (tile) pitch = Math.max(pitch, 0.4) + ud * 0.1;
+  let overhang = tile ? 0.4 + ud * 0.15 : 0.25 + ud * 0.15;
+  let parapet = 0;
+  if (style === ST.flat) {
+    roofCls = CLS.concrete;
+    overhang = 0;
+    parapet = spec.parapet * (0.8 + 0.4 * ud);
+  }
+  if (style === ST.skillion) overhang = 0.15;
+  const maxRise = style === ST.hip || style === ST.gable ? (typ === TYP.warehouse || typ === TYP.market || typ === TYP.retail ? 2.2 : 2.6) : 3;
+  return { style, pitch, overhang, maxRise, roofCls, parapet };
+}
+
+/** Wall surface class and finish for the building's type. */
+export function planWall(typ: number, ctx: number, seed: number): number {
+  const spec = specOf(typ);
+  const u = rand01(seed, 41);
+  if (u < spec.glass) return CLS.glass;
+  if (u < spec.glass + spec.metal) return CLS.metal;
+  const dull = ctx === CTX.informal || ctx === CTX.planned || ctx === CTX.industrial;
+  if (u < spec.glass + spec.metal + spec.block * (dull ? 1 : 0.5)) return CLS.block;
+  return CLS.wall;
+}

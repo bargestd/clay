@@ -21,6 +21,8 @@ export interface Cell {
   file: string;
   /** road pack (null: no roads in this pack) */
   roadFile: string | null;
+  /** compound walls and gates (null: none in this pack) */
+  wallFile: string | null;
   affinity: number;
   dist: number;
 }
@@ -107,7 +109,7 @@ export class Streaming {
           const ci = p.i * per + a, cj = p.j * per + b;
           const [x0, y0, x1, y1] = frame.chunkBounds(ci, cj);
           this.index.set(ci * 4096 + cj, this.cells.length);
-          this.cells.push({ ci, cj, key: ci * 4096 + cj, x0, y0, x1, y1, file: p.file, roadFile: p.roads ?? null, affinity: p.j * 64 + p.i, dist: Infinity });
+          this.cells.push({ ci, cj, key: ci * 4096 + cj, x0, y0, x1, y1, file: p.file, roadFile: p.roads ?? null, wallFile: p.walls ?? null, affinity: p.j * 64 + p.i, dist: Infinity });
         }
       }
     }
@@ -138,7 +140,7 @@ export class Streaming {
         const s = l.slots[i], R = l.R;
         if (R > 0 && (d < R || dp < R * 0.6)) {
           if (s.state === 'idle') {
-            const file = l.spec.kind === 'buildings' ? c.file : c.roadFile;
+            const file = l.spec.kind === 'buildings' || l.spec.kind === 'bdetail' ? c.file : l.spec.kind === 'walls' ? c.wallFile : c.roadFile;
             if (!file) { s.state = 'empty'; continue; }
             s.state = 'queued';
             l.nQueued++;

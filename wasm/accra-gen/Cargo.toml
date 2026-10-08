@@ -2,12 +2,12 @@
 name = "accra-gen"
 version = "0.1.0"
 edition = "2021"
-description = "Accra Flight geometry kernels (wasm): building extrusion A/B for M0; roofs and road meshing later"
+description = "Accra Flight geometry kernels (wasm): building extrusion A/B (M0), straight-skeleton roofs (M5)"
 license = "UNLICENSED"
 publish = false
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 wasm-bindgen = "=0.2.129"

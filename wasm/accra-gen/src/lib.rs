@@ -7,6 +7,9 @@
 use earcut::Earcut;
 use wasm_bindgen::prelude::*;
 
+pub mod roof;
+pub mod skeleton;
+
 struct Grid {
     data: Vec<u16>,
     w: usize,
@@ -206,5 +209,123 @@ fn reverse(a: &mut [f64], n: usize) {
         let o = n - 1 - k;
         a.swap(2 * k, 2 * o);
         a.swap(2 * k + 1, 2 * o + 1);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ M5: building shells
+use roof::{Bld, Roofer};
+
+/// Walls and roofs of a chunk's buildings (straight-skeleton roofs, parapets, eaves). The caller decides what to build
+/// (style, pitch, colours, heights) per building; this builds the geometry. See `roof.rs` for the output layout.
+#[wasm_bindgen]
+pub struct BuildingMesher {
+    roofer: Roofer,
+}
+
+pub const PARAM_STRIDE: usize = 12;
+pub const BYTE_STRIDE: usize = 12;
+
+#[wasm_bindgen]
+impl BuildingMesher {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> BuildingMesher {
+        BuildingMesher { roofer: Roofer::new() }
+    }
+
+    pub fn clear(&mut self) {
+        self.roofer.clear();
+    }
+
+    /// `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
+    /// (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
+    /// uOff, front edge, party-wall mask, 0. `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, 0.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add(&mut self, rings: &[u8], ring_len: &[u16], verts: &[i32], params: &[f32], bytes: &[u8], ox: f64, oy: f64, quant: f64) {
+        let mut r = 0usize;
+        let mut v = 0usize;
+        for (b, &nr) in rings.iter().enumerate() {
+            let nr = nr as usize;
+            let p = &params[b * PARAM_STRIDE..(b + 1) * PARAM_STRIDE];
+            let c = &bytes[b * BYTE_STRIDE..(b + 1) * BYTE_STRIDE];
+            let mut rr: Vec<Vec<[f64; 2]>> = Vec::with_capacity(nr);
+            let mut vv = v;
+            for k in 0..nr {
+                let n = ring_len[r + k] as usize;
+                let mut ring: Vec<[f64; 2]> = Vec::with_capacity(n);
+                for i in 0..n {
+                    ring.push([ox + verts[(vv + i) * 2] as f64 * quant, oy + verts[(vv + i) * 2 + 1] as f64 * quant]);
+                }
+                vv += n;
+                // outer ring counter-clockwise, courtyards clockwise
+                let a = skeleton::signed_area(&ring);
+                if (k == 0 && a < 0.0) || (k > 0 && a > 0.0) {
+                    ring.reverse();
+                }
+                rr.push(ring);
+            }
+            v = vv;
+            r += nr;
+            if rr[0].len() < 3 || rr[0].len() > 1024 {
+                continue;
+            }
+            let b = Bld {
+                rings: rr,
+                style: p[0] as u8,
+                pitch: p[1] as f64,
+                overhang: p[2] as f64,
+                max_rise: p[3] as f64,
+                y_base: p[4] as f64,
+                y_eave: p[5] as f64,
+                y_ground: p[6] as f64,
+                parapet: p[7] as f64,
+                u_off: p[8] as f64,
+                wall_rgb: [c[0], c[1], c[2]],
+                roof_rgb: [c[3], c[4], c[5]],
+                wall_cls: c[6],
+                roof_cls: c[7],
+                typ: c[8],
+                floors: c[9],
+                seed: c[10],
+                front: p[9] as u8,
+                party: p[10] as u16,
+            };
+            self.roofer.add(&b);
+        }
+    }
+
+    pub fn vertex_count(&self) -> u32 {
+        self.roofer.mesh.vertex_count()
+    }
+    pub fn index_count(&self) -> u32 {
+        self.roofer.mesh.idx.len() as u32
+    }
+    pub fn positions(&self) -> Vec<f32> {
+        self.roofer.mesh.pos.clone()
+    }
+    pub fn uvs(&self) -> Vec<f32> {
+        self.roofer.mesh.uv.clone()
+    }
+    pub fn colors(&self) -> Vec<u8> {
+        self.roofer.mesh.col.clone()
+    }
+    pub fn styles(&self) -> Vec<u8> {
+        self.roofer.mesh.sty.clone()
+    }
+    /// Per vertex [wall segment length (0.25 m), edge class, segment hash, 0].
+    pub fn walls(&self) -> Vec<u8> {
+        self.roofer.mesh.wall.clone()
+    }
+    pub fn indices(&self) -> Vec<u32> {
+        self.roofer.mesh.idx.clone()
+    }
+    /// Outcome counts: skeleton, without eaves, hip instead of gable, flat fallback, skillion, skipped.
+    pub fn counts(&self) -> Vec<u32> {
+        self.roofer.counts.to_vec()
+    }
+}
+
+impl Default for BuildingMesher {
+    fn default() -> Self {
+        Self::new()
     }
 }

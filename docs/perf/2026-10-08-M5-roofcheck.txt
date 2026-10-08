@@ -1,0 +1,20 @@
+M5 roof kernel validation, 8 Oct 2026 (native release build, Apple M3 Pro)
+cargo run --release --example skelcheck / roofcheck over every shipped footprint (tools/export_footprints.py)
+
+913895 footprints
+hip (no cap): 1 failures of 913895 (0.000%), 1.98 us/building, 2.5 events/building
+   by outer vertex count (<=4, <=6, <=8, <=12, <=24, more): failed [0, 0, 0, 0, 1, 0] of [685914, 128925, 60347, 29900, 8283, 526]
+   e.g. key 9937514 type 1 outer 24 area 394.9
+hip capped at 3 m offset: 1 failures of 913895 (0.000%), 1.35 us/building, 1.0 events/building
+   by outer vertex count (<=4, <=6, <=8, <=12, <=24, more): failed [0, 0, 0, 0, 1, 0] of [685914, 128925, 60347, 29900, 8283, 526]
+   e.g. key 9937514 type 1 outer 24 area 394.9
+
+913895 footprints
+hip       skeleton 913385 / no-eaves 510 / hip-instead 0 / flat 0 / skillion 0 / skipped 0   57.7 verts, 28.3 tris per building, 3.24 us/building (worst 9499 us)
+          checks: bad indices 0, non-finite 0, downward roof triangles 62 of 1142583 sampled
+gable     skeleton 912252 / no-eaves 1643 / hip-instead 0 / flat 0 / skillion 0 / skipped 0   49.5 verts, 24.2 tris per building, 3.26 us/building (worst 6703 us)
+          checks: bad indices 0, non-finite 0, downward roof triangles 56 of 862424 sampled
+flat      skeleton 0 / no-eaves 0 / hip-instead 0 / flat 913895 / skillion 0 / skipped 0   48.0 verts, 32.3 tris per building, 0.61 us/building (worst 83 us)
+          checks: bad indices 0, non-finite 0, downward roof triangles 15 of 377529 sampled
+skillion  skeleton 0 / no-eaves 0 / hip-instead 0 / flat 10 / skillion 913885 / skipped 0   24.5 verts, 12.7 tris per building, 0.44 us/building (worst 16 us)
+          checks: bad indices 0, non-finite 0, downward roof triangles 15 of 377529 sampled

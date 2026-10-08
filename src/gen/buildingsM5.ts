@@ -1,0 +1,143 @@
+// M5 building shells (runs in generation workers): decides roof style, pitch, colours and heights per building from the
+// pack data and hands the geometry to the Rust kernel (wasm/accra-gen: straight skeleton roofs, eaves, parapets).
+// Output attributes: position, uv, colour and a 4-byte style [surface class, building type, floors, seed] the shaders read.
+import init, { BuildingMesher } from '../wasm/pkg/accra_gen.js';
+import wasmUrl from '../wasm/pkg/accra_gen_bg.wasm?url';
+import { osmSeed, locationSeed } from '../core/hash';
+import type { ChunkSlice, DecodedPack } from '../data/pack';
+import type { ChunkMesh } from './buildings';
+import type { TerrainSampler } from './terrainSampler';
+import { rgb565ToLinear, type RGB } from './palettes';
+import { CTX, ST, TYP, planRoof, planWall, roofColour, specOf, wallColour, type RoofPlan } from './typology';
+
+const PARAMS = 12;
+const BYTES = 12;
+
+/** Coarse M0 type codes (common.py BTYPE) -> M5 types, for packs built before the typology stage. */
+const LEGACY: Record<number, number> = {
+  0: TYP.unknown, 1: TYP.compound, 2: TYP.block, 3: TYP.mixed, 4: TYP.kiosk, 5: TYP.warehouse, 6: TYP.church, 7: TYP.mosque, 8: TYP.school,
+  9: TYP.hospital, 10: TYP.hotel, 11: TYP.civic, 12: TYP.shed, 13: TYP.carport, 14: TYP.construction, 15: TYP.stadium, 16: TYP.transport,
+  17: TYP.midrise, 18: TYP.retail, 19: TYP.mixed,
+};
+
+let kernel: BuildingMesher | null = null;
+
+export async function initBuildingKernel(): Promise<void> {
+  await init({ module_or_path: wasmUrl });
+  kernel = new BuildingMesher();
+}
+
+/** Everything the shell and the LOD0 detail need to know about one building; filled by `planBuilding` (reused to avoid garbage). */
+export interface BuildingPlan {
+  seed: number; typed: boolean; typ: number; ctx: number; pal: number;
+  hgt: number; minh: number; n0: number; v0: number;
+  cx: number; cy: number; area: number; g: number; gmin: number;
+  roof: RoofPlan; pitched: boolean;
+  yEave: number; yBase: number;
+  wallCls: number; wallC: RGB; roofC: RGB;
+}
+
+export function newPlan(): BuildingPlan {
+  return { seed: 0, typed: false, typ: 0, ctx: 0, pal: 0, hgt: 0, minh: 0, n0: 0, v0: 0, cx: 0, cy: 0, area: 0, g: 0, gmin: 0,
+    roof: null as unknown as RoofPlan, pitched: false, yEave: 0, yBase: 0, wallCls: 0, wallC: [0, 0, 0], roofC: [0, 0, 0] };
+}
+
+/** Roof style, colours, heights and ground for building `b` of a pack (the chunk centre is (ox, oy)). */
+export function planBuilding(o: BuildingPlan, p: DecodedPack, b: number, ox: number, oy: number, terrain: TerrainSampler): BuildingPlan {
+  const q = p.quant;
+  const oqx = Math.round(ox / q), oqy = Math.round(oy / q);
+  const src = p.flags[b] & 3;
+  const r0 = p.ringFirst[b];
+  const v0 = p.ringVert[r0];
+  const n0 = p.ringLen[r0];
+  const seed = src === 2 ? locationSeed(oqx + p.verts[v0 * 2], oqy + p.verts[v0 * 2 + 1]) : osmSeed(p.key[b], src);
+  const typed = !!p.typ;
+  const typ = typed ? p.typ![b] : LEGACY[p.type[b]] ?? TYP.unknown;
+  const ctx = typed ? p.ctx![b] : CTX.planned;
+  const pal = typed ? p.pal![b] : (seed & 15) | (((seed >> 4) % 12) << 4);
+  const hgt = Math.max(p.h[b] / 10, 2.5);
+  const minh = p.minh[b] / 10;
+  const shapeTag = p.roof[b] & 15, roofMat = p.roof[b] >> 4;
+
+  // ground: centroid for the facade datum, lowest corner for the base so slopes never show a gap
+  let sx = 0, sy = 0, area2 = 0;
+  for (let k = 0; k < n0; k++) {
+    const x = ox + p.verts[(v0 + k) * 2] * q, y = oy + p.verts[(v0 + k) * 2 + 1] * q;
+    sx += x; sy += y;
+    const k2 = (k + 1) % n0;
+    area2 += x * (oy + p.verts[(v0 + k2) * 2 + 1] * q) - (ox + p.verts[(v0 + k2) * 2] * q) * y;
+  }
+  const cx = sx / n0, cy = sy / n0, area = Math.abs(area2) / 2;
+  const g = terrain.heightAt(cx, cy);
+  let gmin = g;
+  for (let k = 0; k < n0; k++) gmin = Math.min(gmin, terrain.heightAt(ox + p.verts[(v0 + k) * 2] * q, oy + p.verts[(v0 + k) * 2 + 1] * q));
+
+  const plan = planRoof(typ, ctx, shapeTag, roofMat, hgt, area, seed);
+  const pitched = plan.style === ST.hip || plan.style === ST.gable || plan.style === ST.skillion;
+  const yEave = typ === TYP.carport ? g + hgt : pitched ? g + Math.max(hgt - 0.8, 2.4) : g + hgt - 0.25;
+  const yTopMin = Math.max(yEave, g + minh + 0.5);
+  const yBase = typ === TYP.carport ? yTopMin - 0.5 : minh > 0 ? g + minh : gmin - 0.6;
+
+  // colours: tagged colours win, otherwise the type's palette at the neighbour-aware index
+  const spec = specOf(typ);
+  o.seed = seed; o.typed = typed; o.typ = typ; o.ctx = ctx; o.pal = pal; o.hgt = hgt; o.minh = minh; o.n0 = n0; o.v0 = v0;
+  o.cx = cx; o.cy = cy; o.area = area; o.g = g; o.gmin = gmin; o.roof = plan; o.pitched = pitched; o.yEave = yEave; o.yBase = yBase;
+  o.wallCls = planWall(typ, ctx, seed);
+  o.wallC = (p.flags[b] >> 6) & 1 ? rgb565ToLinear(p.col[b]) : wallColour(spec, ctx, pal & 15);
+  o.roofC = (p.flags[b] >> 5) & 1 ? rgb565ToLinear(p.rcol[b]) : roofColour(plan.roofCls, ctx, pal >> 4);
+  return o;
+}
+
+export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler): ChunkMesh | null {
+  const t0 = performance.now();
+  if (s.count === 0 || !kernel) return null;
+  const q = p.quant;
+  const [ox, oy] = chunkCentre;
+  const n = s.count;
+  const params = new Float32Array(n * PARAMS);
+  const bytes = new Uint8Array(n * BYTES);
+  const bp = newPlan();
+
+  for (let i = 0; i < n; i++) {
+    const b = s.first + i;
+    planBuilding(bp, p, b, ox, oy, terrain);
+    const plan = bp.roof, wallC = bp.wallC, roofC = bp.roofC;
+    const o = i * PARAMS;
+    params[o] = plan.style; params[o + 1] = plan.pitch; params[o + 2] = plan.overhang; params[o + 3] = plan.maxRise;
+    params[o + 4] = bp.yBase; params[o + 5] = bp.yEave; params[o + 6] = bp.g; params[o + 7] = plan.parapet; params[o + 8] = (bp.seed & 255) * 0.37;
+    params[o + 9] = bp.typed ? p.front![b] : 255; params[o + 10] = bp.typed ? p.party![b] : 0;
+    const c = i * BYTES;
+    bytes[c] = wallC[0]; bytes[c + 1] = wallC[1]; bytes[c + 2] = wallC[2];
+    bytes[c + 3] = roofC[0]; bytes[c + 4] = roofC[1]; bytes[c + 5] = roofC[2];
+    bytes[c + 6] = bp.wallCls; bytes[c + 7] = plan.roofCls; bytes[c + 8] = bp.typ;
+    bytes[c + 9] = Math.min(255, Math.max(1, p.levels[b])); bytes[c + 10] = bp.seed & 255;
+  }
+
+  // the chunk's slice of the pack arrays
+  const r0 = p.ringFirst[s.first];
+  const last = s.first + s.count;
+  const r1 = last < p.rings.length ? p.ringFirst[last] : p.ringLen.length;
+  const v0 = p.ringVert[r0];
+  const v1 = r1 < p.ringLen.length ? p.ringVert[r1] : p.verts.length / 2;
+  kernel.clear();
+  kernel.add(p.rings.subarray(s.first, last), p.ringLen.subarray(r0, r1), p.verts.subarray(v0 * 2, v1 * 2), params, bytes, ox, oy, q);
+  const nv = kernel.vertex_count();
+  if (nv === 0) return null;
+  const positions = kernel.positions();
+  const idx32 = kernel.indices();
+  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let k = 0; k < positions.length; k += 3) {
+    const x = positions[k], y = positions[k + 1], z = positions[k + 2];
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  const counts = kernel.counts();
+  return {
+    ci: s.ci, cj: s.cj, buildings: n - counts[5],
+    positions, uvs: kernel.uvs(), colors: kernel.colors(), styles: kernel.styles(), walls: kernel.walls(),
+    indices: nv < 65536 ? new Uint16Array(idx32) : idx32,
+    bounds: new Float32Array([minX, minY, minZ, maxX, maxY, maxZ]),
+    genMs: performance.now() - t0,
+  };
+}

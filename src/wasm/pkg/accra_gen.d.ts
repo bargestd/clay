@@ -1,6 +1,38 @@
 /* tslint:disable */
 /* eslint-disable */
 
+/**
+ * Walls and roofs of a chunk's buildings (straight-skeleton roofs, parapets, eaves). The caller decides what to build
+ * (style, pitch, colours, heights) per building; this builds the geometry. See `roof.rs` for the output layout.
+ */
+export class BuildingMesher {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * `rings`: rings per building; `ring_len`: vertices per ring; `verts`: x, y pairs in `quant` units relative to
+     * (ox, oy). `params` (f32 x 12 per building): style, pitch, overhang, maxRise, yBase, yEave, yGround, parapet,
+     * uOff, front edge, party-wall mask, 0. `bytes` (u8 x 12): wall rgb, roof rgb, wall class, roof class, type, floors, seed, 0.
+     */
+    add(rings: Uint8Array, ring_len: Uint16Array, verts: Int32Array, params: Float32Array, bytes: Uint8Array, ox: number, oy: number, quant: number): void;
+    clear(): void;
+    colors(): Uint8Array;
+    /**
+     * Outcome counts: skeleton, without eaves, hip instead of gable, flat fallback, skillion, skipped.
+     */
+    counts(): Uint32Array;
+    index_count(): number;
+    indices(): Uint32Array;
+    constructor();
+    positions(): Float32Array;
+    styles(): Uint8Array;
+    uvs(): Float32Array;
+    vertex_count(): number;
+    /**
+     * Per vertex [wall segment length (0.25 m), edge class, segment hash, 0].
+     */
+    walls(): Uint8Array;
+}
+
 export class Extruder {
     free(): void;
     [Symbol.dispose](): void;
@@ -19,7 +51,20 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_buildingmesher_free: (a: number, b: number) => void;
     readonly __wbg_extruder_free: (a: number, b: number) => void;
+    readonly buildingmesher_add: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => void;
+    readonly buildingmesher_clear: (a: number) => void;
+    readonly buildingmesher_colors: (a: number) => [number, number];
+    readonly buildingmesher_counts: (a: number) => [number, number];
+    readonly buildingmesher_index_count: (a: number) => number;
+    readonly buildingmesher_indices: (a: number) => [number, number];
+    readonly buildingmesher_new: () => number;
+    readonly buildingmesher_positions: (a: number) => [number, number];
+    readonly buildingmesher_styles: (a: number) => [number, number];
+    readonly buildingmesher_uvs: (a: number) => [number, number];
+    readonly buildingmesher_vertex_count: (a: number) => number;
+    readonly buildingmesher_walls: (a: number) => [number, number];
     readonly extruder_extrude: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => number;
     readonly extruder_index_count: (a: number) => number;
     readonly extruder_indices: (a: number) => [number, number];

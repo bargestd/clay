@@ -5,10 +5,10 @@ import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 
-/** what a chunk job builds: buildings, the road base (surfaces, decals, bridges) or the LOD0 street detail */
-export type LayerKind = 'buildings' | 'roads' | 'detail';
+/** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates */
+export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail';
 
-export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number }
+export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean }
 export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind }
 export interface GenCancel { type: 'cancel'; id: number }
 export type GenRequest = GenInit | GenChunk | GenCancel;

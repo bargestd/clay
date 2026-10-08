@@ -6,16 +6,18 @@ import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright';
 
 export const ROOT = new URL('..', import.meta.url).pathname;
-export const PREVIEW_PORT = 4173;
+export const PREVIEW_PORT = Number(process.env.PREVIEW_PORT ?? 4173);
+/** build output folder: set OUT_DIR (and PREVIEW_PORT) to run next to another session's harness without sharing dist/ or :4173 */
+export const OUT_DIR = process.env.OUT_DIR ?? 'dist';
 
 export function build() {
-  execSync('npx vite build', { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+  execSync(`npx vite build --outDir ${OUT_DIR}`, { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
 }
 
 /** Start `vite preview` on the production build; resolves once it answers. */
 export async function startPreview() {
   // spawn vite itself (not npx) so stop() kills the server rather than orphaning it
-  const proc = spawn(join(ROOT, 'node_modules/.bin/vite'), ['preview', '--port', String(PREVIEW_PORT), '--host', '127.0.0.1', '--strictPort'],
+  const proc = spawn(join(ROOT, 'node_modules/.bin/vite'), ['preview', '--outDir', OUT_DIR, '--port', String(PREVIEW_PORT), '--host', '127.0.0.1', '--strictPort'],
     { cwd: ROOT, stdio: 'ignore' });
   const url = `http://127.0.0.1:${PREVIEW_PORT}/`;
   for (let i = 0; i < 100; i++) {

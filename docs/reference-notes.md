@@ -110,3 +110,83 @@ Looked at Google Maps terrain and satellite layers only; nothing saved, traced o
 - Colour: the Sentinel-2 dry-season composite carries the real distribution; built-up ground should lean grey-brown.
 - Horizon: the Akuapem ridge must read from the city on clear days; harmattan haze often hides it, so haze is a range,
   not a constant.
+
+## M5 Buildings (8 Oct 2026)
+
+Looked at Google Maps satellite and Street View only (nothing saved, traced or used as texture), plus Wikimedia Commons
+category pages (nothing kept). Street View links are `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=<lat>,<lon>`;
+capture dates are the ones Google showed.
+
+### From above (satellite, z19-z20)
+
+- **Makola market** (5.5476, -0.2056, z20): the main market is a long run of dark, weathered corrugated-sheet gables
+  next to strips of rust-orange, red-brown and green sheet. Neighbouring compounds have flat concrete roofs with
+  parapets. Market umbrellas (pink, white, red) line Independence Avenue.
+- **Nima** (5.5852, -0.1975, z19): roofs almost touch. Dominant colour is **rust-brown corrugated sheet**, patchy, with
+  grey galvanised, some blue and red. Very low pitch (mono-pitch and gable), speckled where stones and tyres hold the
+  sheets down. A few larger flat grey blocks along Nima Road. Almost no open ground.
+- **Osu, Oxford Street** (5.5605, -0.1826, z19): terracotta-red and brown pitched sheet roofs mixed with grey flat
+  concrete roofs; bigger blocks and a mall along Oxford Street; tree canopies between compounds; cleared plots.
+- **Airport Residential, Drake Close** (5.6066, -0.1800, z20): newer estates have **uniform terracotta tile hips** on
+  walled plots; 3-4 storey apartment blocks have **flat cream roofs, rain-stained, with stair bulkheads, water tanks and
+  solar heaters**; lawns between blocks.
+- **University of Ghana, Balme Library** (5.6523, -0.1868, z19): **red clay-tile hipped roofs**, cruciform plans around
+  courtyards, circular drives and fountains.
+
+### At street level (Street View, looking only)
+
+- **1st Lane, Osu** (5.5597, -0.1829, Aug 2024): two-storey pale-yellow house with a low hipped roof and small barred
+  windows; forged black metal gate in a compound wall; rust-red sheet roofs on roadside shops; a 4-storey grey/blue
+  block in the distance.
+- **Prof. Atta Mills High St, Jamestown** (5.5336, -0.2118, Sep 2024): white-painted wall topped with a **terracotta
+  baluster rail**, red-and-white kerbs, a brick tower, low colonial-era buildings with rusty corrugated roofs and a
+  3-storey building with a red hipped roof.
+- **Djanie Ashie Rd, East Legon** (5.6362, -0.1590, Sep 2024): villas with **bright blue and dark-brown tile hipped
+  roofs**, lilac and white walls, **white split AC units on the wall, wrought-iron balcony rails**, compound walls of
+  white precast panels with pilasters, palms.
+- **Airport City** (5.6015, -0.1768, Feb 2016): concrete-frame towers under construction (rounded corners, exposed
+  floor slabs) behind green sheet site hoarding; finished blue-glass office towers beyond.
+- **Kaneshie** (5.5738, -0.2303, Aug 2024): single-storey compound behind a **grey cement-rendered wall about 2.2 m high
+  topped with razor wire**, roofs of grey galvanised sheet, low hips and gables overlapping each other, dull unpainted
+  walls.
+- **Madina residential street** (5.6738, -0.1604, Sep 2024): yellow single-storey house with a **grey unpainted dado
+  band** (the lowest ~0.9 m) and dark window openings; behind it a white **block with an unfinished upper floor**
+  (rough openings, exposed columns, no glazing); opposite a long **cream compound wall with dark rain streaks** and wire
+  mesh above it; red laterite dust staining the base of walls.
+- **Nii Nortey Omaboe St, Osu** (5.5586, -0.1827, Aug 2024): fuel-station canopy in orange and yellow with blue
+  tarpaulin awnings; a 5-6 storey beige apartment block with **repeating bays of dark-tinted windows in grey frames**.
+- **Kojo Thompson Rd, Makola** (5.5496, -0.2076, Sep 2024): 2-3 storey shop terraces with a **continuous first-floor
+  balcony and decorative concrete lattice balustrade painted blue and white**, red and blue fabric **awnings** over the
+  shopfronts, hand-painted **signboards**, roller shutters, air-conditioner boxes, billboards, cable webs.
+- **Korle Bu Teaching Hospital, Harley St** (5.5372, -0.2260, Feb 2016): long 2-storey blocks in white and cream with
+  brown trim, **ribbon windows with louvres**, **deep flat-roof overhangs with a fascia**, covered links, carports
+  with corrugated roofs, green site hoarding.
+- **Weija / Trinity Academy** (5.6525, -0.2202, Nov 2024): exposed terracotta-coloured sandcrete block compound walls,
+  a white two-storey house with a red hipped roof, white panel walls, laterite road, palms.
+- **Hilla Limann Highway** (5.5903, -0.1909, Sep 2024): a roadside row of **container and plywood kiosks painted pink,
+  magenta, purple and blue**, with satellite dishes on top and lean-to awnings.
+- **Action Chapel, Spintex** (5.6255, -0.1651, Dec 2017, user photosphere): a very long hall with a **white
+  tent-style roof and a continuous row of arched windows**, paved forecourt.
+
+### What this means for the buildings
+
+- **Roofs** (from the air, the first read of a district): low-pitch (10-15 degrees) corrugated sheet dominates. The
+  colour mix depends on the district: rust-brown and galvanised grey in Nima, Jamestown and Makola; painted red, blue
+  and green in the middle-income suburbs; terracotta and clay tile on estates and the university; **flat concrete
+  roofs with parapets, bulkheads and tanks** on blocks. Sheet roofs show long sheet stripes, a speckle of stones and
+  tyres, rust patches and eaves that overhang the wall by 25-40 cm.
+- **Footprints** in dense areas are tiny and nearly touching, so every neighbour needs a different wall colour or roof.
+  Compounds are single-storey rooms in L, U or row plans; rooms overlap their neighbours' roofs at different heights.
+- **Wall finishes**: plaster in cream, white, pale yellow, pastel green and blue, salmon and lilac; an unpainted grey
+  **dado** on the lowest ~0.9 m; unpainted grey sandcrete; terracotta block; rain streaks from sills and parapets;
+  red laterite dust at the base. Kiosk rows are vivid (pink, magenta, purple, blue, red, green).
+- **Facade elements**: small barred windows (burglar bars) on houses; louvred ribbon windows on institutions; dark
+  tinted glass bays on mid-rise blocks; curtain wall on towers; first-floor balconies with painted lattice rails on
+  shop terraces; roller shutters, awnings and signboards on shopfronts; wall-mounted split AC units.
+- **Upper floors left unfinished** (rough openings, exposed columns, rebar at the roof corners) are common on 2-4
+  storey residential blocks; towers under construction show bare concrete frames.
+- **Compound walls**: about 2 m, precast white panels with pilasters in the suburbs, cement render in dense areas
+  (often with razor or electric wire), exposed block in outer areas, sheet metal fences in informal areas; metal gates
+  in black, maroon or blue.
+- **Large buildings**: churches are long halls with tall roofs and rows of arched windows; hospitals are long low
+  blocks with ribbon windows and deep eaves; hotels and apartment estates are flat-roofed 4-8 storey slabs.

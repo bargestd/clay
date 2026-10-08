@@ -15,6 +15,10 @@ export interface ChunkMesh {
   positions: Float32Array;
   uvs: Float32Array;
   colors: Uint8Array;
+  /** M5: per-vertex [surface class, building type, floors, seed] (4 bytes), read by the building shader */
+  styles?: Uint8Array;
+  /** M5: per-vertex [wall segment length (0.25 m), edge class (0 side, 1 front, 2 party), segment hash, 0] */
+  walls?: Uint8Array;
   indices: Uint16Array | Uint32Array;
   bounds: Float32Array;     // minX, minY, minZ, maxX, maxY, maxZ (three.js axes)
   genMs: number;

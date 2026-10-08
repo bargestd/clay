@@ -1,0 +1,317 @@
+# Work log and handover: M5 Buildings
+
+**Keep this file current.** Whoever works on M5 appends to the log (§9), ticks §5 and updates §1 as things land. It is written so
+that a new session or account can continue without the history of the one that started M5.
+
+Last updated: 8 Oct 2026, ~08:40 BST. State: **first checkpoint done, nothing committed, behind `?m5=1`.**
+HEAD when this was written: `f7eb904` (M3 committed by the other session). All M5 work is uncommitted in the working tree (§8).
+
+---
+
+## Now
+
+8 Oct 2026, ~09:15 BST. Compound walls and gates are in (pipeline `plots.py`, wall packs, runtime `walls.ts`, wall layer behind `?m5=1`). Next: §5.2 LOD0 detail and rooftop clutter. Nothing committed.
+
+## Waiting on you
+
+- [ ] Roof palette direction (rust and galvanised grey in dense areas, painted colours and tile on estates).
+- [ ] Commit work in progress, or leave it uncommitted until close-out.
+- [ ] Order of the remaining work (I am doing walls and gates, then LOD0 detail and clutter, then LOD2).
+- [ ] Who carries M5 from here: this session, or the other one (the other session's log asks the same).
+
+---
+
+## 0. Read this first
+
+- **What M5 is:** [PLAN.md](../PLAN.md) §4 "M5 Buildings", [BRIEF.md](../../BRIEF.md) §2 "Buildings", [ARCHITECTURE.md](../ARCHITECTURE.md) §5.4 (typology),
+  §7.4 (LOD), §7.5 (generators and the roof kernel). The acceptance criteria are at the end of the PLAN entry; they are repeated in §5.
+- **Rules of the project** (from the brief): look at the result in a real browser after every meaningful change; prototype A/Bs
+  where listed and record the numbers; no needless tests; ask before dropping or shrinking a feature; milestone close-out = clean
+  build, screenshots of every bookmark, benchmark on High and Low, PROGRESS.md and ATTRIBUTION.md updated, commit, show the user.
+- **User:** Kobina, an experienced three.js engineer and 3D artist. They steer with feedback and reference images.
+- **Open questions to the user** (asked 8 Oct, unanswered so far; defaults I am proceeding with are in brackets):
+  1. Roof palette direction: rust and galvanised grey in dense areas, painted colours and tile on estates [keep, they said nothing].
+  2. Commit work in progress? [no: nothing is committed until they ask or the milestone closes].
+  3. Order of the remaining work [compound walls and gates, then LOD0 detail and rooftop clutter, then LOD2].
+- **Another Claude session works in the same checkout** (the M3 terrain session, listed as "BRIEF.md planning"). Rules in §8.
+
+Quick orientation (all from the repo root):
+
+```bash
+git status --short                      # the uncommitted M5 files are listed in §8
+npx tsc --noEmit -p tsconfig.json       # typecheck
+(cd wasm/accra-gen && cargo test --lib --release)   # 16 tests: skeleton, fuzz, roof builder
+node tools/m5shots.mjs --out=check --poses=makola-air,east-legon    # real-GPU screenshots with M5 on (§2)
+```
+
+---
+
+## 1. Current state
+
+| Plan item | State | Where |
+|---|---|---|
+| Reference pass | **Done** (17 Google Maps views, looking only, plus Commons category pages) | [reference-notes.md](../reference-notes.md) "## M5 Buildings" |
+| 1. Typology | **Done**: 25 types, 6 district profiles, street context, party walls | `pipeline/accra_pipeline/typology.py`, `src/gen/typology.ts` |
+| 2. Roofs: own straight skeleton in wasm | **Done**: weighted skeleton, hips, gables (zero-speed ends), capped hips, courtyards, eaves, flat roofs with parapets, mono-pitch, fallback chain | `wasm/accra-gen/src/{skeleton,roof,lib}.rs`, `src/gen/buildingsM5.ts` |
+| Roof materials | **Done** first version: corrugated sheet (sheets, ribs, seams, rust), clay tile, flat concrete with staining | `src/render/materials.ts` |
+| 3. Facades, LOD1 shader | **First version done**: per wall segment bays, framed windows with reveals, sills, bars, louvres, doors, shopfronts with shutters and sign boards, arched windows on worship buildings, curtain-wall towers, unfinished top floors, dado, dust, rain streaks | `src/render/materials.ts` `FACADE_GLSL` |
+| 3. LOD0 facade geometry and rooftop clutter | **Not started** | §5.2 |
+| 4. Compound walls and gates | **First version done**: plots stage, wall packs, wall and gate meshes; needs a close-up gate pass, wire and a bench | `pipeline/accra_pipeline/plots.py`, `src/gen/walls.ts`, `pack.py write_walls` |
+| 5. LOD2 with dithered crossfade | **Not started** | §5.3 |
+| 6. Variety | **Done and checked**: 0 of 533,267 adjacent pairs share both a wall and a roof colour index | `typology.py` `neighbour_palettes` |
+| 7. Final heights | **Done** (refine guesses from known neighbours; counts in the data report) | `typology.py` |
+| A/Bs (TS vs wasm roofs, LOD2 blocks vs impostors, LOD0 facades geometry vs parallax) | **Not run** | §5.4 |
+| Close-out (shots at 14 bookmarks, bench High and Low, docs, commit, review) | **Not started** | §5.7 |
+
+Measured so far: §4. Known issues: §7.
+
+---
+
+## 2. How to run, view and verify
+
+**See it** (any dev server on this tree): `npm run dev`, then open `/?m5=1&bm=makola&view=low` (also `view=overview`; any bookmark id from
+`public/data/v1/bookmarks.json`). Without `?m5=1` you get the M3/M4 look. The flag is `m5Enabled()` in `src/core/flags.ts`; the page forwards
+it to the generation workers in their init message (`src/workers/pool.ts`). Flip the default to on when the user accepts M5.
+
+**Screenshots** (real GPU Chromium via Playwright; starts and stops its own vite on :5175, does not touch :4173 or `dist/`):
+
+```bash
+node tools/m5shots.mjs --out=NAME --poses=nima-air,makola-kojo      # named poses from tools/m5poses.json -> docs/screens/NAME/
+node tools/m5shots.mjs --out=NAME --bm=makola:low,legon:overview    # bookmarks
+node tools/m5shots.mjs --out=NAME-before --m5=0 --poses=...         # flag off = the M4/M3 look, for before/after
+# options: --base=URL (use a running server) --q=high|low --size=1600x900 --night --qset=a:b --wait=ms --stats
+```
+
+Poses (lat/lon to local metres) are generated by `tools/m5/make_poses.py` into `tools/m5poses.json`. The in-app Browser pane **pauses animation
+frames when it is hidden**, so page scripts that wait for `window.__accra.ready` time out there; use the Playwright tool instead.
+
+**Pipeline** (Python via uv; from `pipeline/`):
+
+```bash
+uv run python -m accra_pipeline.run typology pack     # typology ~35 s, then pack ~45 s (rewrites public/data/v1 and docs/data-report.md)
+uv run python ../tools/export_footprints.py           # cache/stage/footprints.fp (88 MB, git-ignored) for the Rust validators
+uv run python ../tools/m5/district_types.py           # type and district mix around each pose
+```
+
+`pack` deletes and rewrites every pack and regenerates the tracked `docs/data-report.md`; tell the other session before running it.
+
+**Rust kernel** (from `wasm/accra-gen/`):
+
+```bash
+cargo test --lib --release                                    # 16 tests incl. a 4,000-shape fuzz of the skeleton
+cargo run --release --example skelcheck -- ../../pipeline/cache/stage/footprints.fp     # raw skeleton over every footprint
+cargo run --release --example roofcheck -- ../../pipeline/cache/stage/footprints.fp [fallbacks.txt]   # whole shell, all styles
+npm run wasm                                                  # (repo root) rebuild src/wasm/pkg/*, which is tracked in git
+```
+
+**Checks before saying done:** `npx tsc --noEmit -p tsconfig.json`, `npm run build`, no console errors in the shots output.
+
+---
+
+## 3. Reference: data, formats, parameters
+
+### Pipeline order and files
+
+`overview` → **`typology`** → … → `pack`. `typology.py` reads `cache/stage/{buildings_h,osm,overview}.pkl` and writes
+`cache/stage/buildings_t.pkl` (atomically); `pack.py` uses `buildings_t.pkl` when it exists, else `buildings_h.pkl`. Registered in
+`pipeline/accra_pipeline/run.py`. Everything is deterministic (`hash_arr(key, salt)` is lowbias32, the same function as `src/core/hash.ts`).
+
+### Building pack columns added in M5 (all optional; `src/data/pack.ts` decodes them when present)
+
+| Section | Type | Meaning |
+|---|---|---|
+| `b_typ` | u8 | type code, table below |
+| `b_fl` | u8 | flag bits: 1 shopfront, 2 courtyard, 4 corner (unused), 8 landmark (unused) |
+| `b_front` | u8 | index of the outer-ring edge facing the nearest street (255 = none); numbered on the quantised ring exactly as stored |
+| `b_pal` | u8 | wall colour index (low nibble, 0 to 15), roof colour index (high nibble, 0 to 11); neighbours within 3 m never share both |
+| `b_rdd` | u8 | distance footprint to street, 0.5 m units (255 = 120 m or more). Not used by the runtime yet |
+| `b_ctx` | u8 | district profile |
+| `b_party` | u16 | bit k set: outer-ring edge k (k < 16) lies within 30 cm of another building (terraces, shared walls) |
+
+Types (`TYP` in `src/gen/typology.ts`, `typology.py`): 0 unknown, 1 compound, 2 bungalow, 3 villa, 4 block, 5 mixed, 6 unfinished, 7 kiosk, 8 hut,
+9 shed, 10 warehouse, 11 church, 12 mosque, 13 school, 14 hospital, 15 hotel, 16 tower, 17 midrise, 18 retail, 19 civic, 20 market, 21 fuel,
+22 carport, 23 construction, 24 stadium, 25 transport. District profiles (`CTX`): 0 informal, 1 commercial, 2 planned, 3 estate, 4 industrial, 5 sparse.
+
+Typology rules in short (thresholds in `typology.py`): OSM tags decide first (`tag_type`); then land use areas (education, hospital, stadium, market,
+military, industrial); then height and footprint (tower: 26 m+ and 220 m²+; midrise 17 m+ near arterials or commercial land; large boxes;
+tiny things: kiosk only beside a street in a shopfront context, else hut in informal areas, else shed); mid-height buildings become mixed
+(near a street, probability by district), unfinished (2 to 4 storeys, probability 0.24 informal, 0.18 planned, 0.12 sparse, 0.05 else), villa
+(low-density areas), block, or compound; one-storey buildings become compound (courtyard, rows, dense areas) or bungalow (detached,
+squarish, low coverage). District: coverage within about 100 m (10 m raster, 21-cell box blur), mean footprint, land use.
+
+### Runtime attribute formats (per vertex, `ChunkMesh` in `src/gen/buildings.ts`)
+
+position f32x3, uv f32x2, colour u8x3 (normalised, linear), `aStyle` u8x4 = [surface class, type, floors, seed], `aWall` u8x4 = [wall segment length in
+0.25 m units, edge class (0 side, 1 front, 2 party), segment hash, 0]. Surface classes (`CLS`): 0 wall plaster, 1 bare block, 2 glass, 3 metal,
+4 gable wall, 5 parapet, 6 sheet roof, 7 tile roof, 8 flat concrete roof, 9 underside (soffit). Wall uv = (metres along this segment from 0,
+metres above the ground datum = terrain at the building centroid). Roof uv = (metres along the eave, metres up the slope); flat roofs use world metres.
+
+### wasm API (`BuildingMesher`, `wasm/accra-gen/src/lib.rs`; layout produced by `src/gen/buildingsM5.ts`)
+
+`add(rings:u8[], ring_len:u16[], verts:i32[], params:f32[12 per building], bytes:u8[12 per building], ox, oy, quant)` for one chunk's slice of the pack
+arrays (quantised, relative to the chunk centre). `params`: 0 style (0 flat, 1 hip, 2 gable, 3 mono-pitch), 1 pitch (rise/run), 2 overhang m, 3 max
+rise m (0 none; capped hips get a flat top), 4 yBase, 5 yEave (wall top), 6 yGround (uv datum), 7 parapet height m, 8 unused, 9 front edge, 10 party
+mask, 11 spare. `bytes`: 0-2 wall rgb, 3-5 roof rgb, 6 wall class, 7 roof class, 8 type, 9 floors, 10 seed, 11 spare. Getters: `positions, uvs, colors,
+styles, walls, indices, vertex_count, index_count, counts` (counts = skeleton, without eaves, hip instead of gable, flat fallback, mono-pitch, skipped).
+Fallback chain per building: requested style with eaves, then without eaves, then hip, then flat with parapet. Heights: pitched eave = data height
+minus 0.8 m (the height calibration targets levels x storey + 0.8 m), flat deck = height minus 0.25 m plus the parapet.
+
+### Shader (`createBuildingMaterial` in `src/render/materials.ts`)
+
+`defines.M5` is set when the flag is on; the old M0 window shader is kept in the `#else` branch. Roof classes (6 to 8) get sheet, tile or concrete shading;
+all other classes go through `facade()`. Fine detail fades with `lod = smoothstep(0.06, 0.45, metres per pixel)`. `fwidth` must stay outside branches.
+
+---
+
+## 4. Measured results so far
+
+Roof kernel on every shipped footprint (913,895; `docs/perf/2026-10-08-M5-roofcheck.txt`): raw skeleton 1 failure; hips 913,385 skeleton + 510 without eaves, 0 flat;
+gables 912,252 + 1,643 without eaves, 0 flat; 3.2 µs per building natively (walls and roof), slowest footprint 9.5 ms; 0 bad indices, 0 non-finite values.
+Typology and variety: [data-report.md](../data-report.md) "## Building types (M5)". Rendering (High, same poses, flag off vs on): chunk generation 1.4 to 1.7 ms →
+2.6 to 3.0 ms, triangles +20 to 27%, GPU memory +45 to 70 MB; building packs 13.58 → 16.59 MB gzip (+22%). **The benchmark flight and the 14-bookmark
+set have not been run for M5 in their final form.** Baselines for the comparison are the M3 numbers in [PROGRESS.md](../PROGRESS.md).
+
+Preliminary benchmark (8 Oct, work in progress build `dist-m5` on :4175, same build with `?m5=1` and without, `docs/perf/2026-10-08-M5wip*.json`, no building detail yet):
+
+| Preset | | flyable (25 Mbit/s) | fps avg | p50 ms | p99 ms | worst ms | frames > 33 ms | draws | tris (M) | GPU timer ms |
+|---|---|---|---|---|---|---|---|---|---|---|
+| High | M5 on | 6.28 s* | 194 | 4.7 | 10.1 | 21 | 0 | 159 | 1.81 | 8.05 |
+| High | M5 off | 2.93 s | 247 | 4.0 | 7.1 | 35.5 | 1 | 154 | 1.40 | 6.23 |
+| Low | M5 on | 2.40 s | 545 | 2.3 | 3.9 | 21.1 | 0 | 42 | 0.66 | 1.83 |
+| Low | M5 off | 2.44 s | 480 | 2.4 | 5.6 | 20.3 | 0 | 42 | 0.48 | 1.99 |
+
+\* The 6.28 s was not reproduced by the throttled `--flyable` probe in `tools/m5shots.mjs` (25 Mbit/s, 40 ms RTT, cache off): M5 on 2.84 s, off 2.49 s, M5 on with `uploadMB:12,maxNewMeshesPerFrame:24` 2.48 s.
+So the real cost is about +0.35 s on High and it is the per-frame upload budget (larger meshes), not the download (6.06 MB both). Decide at close-out whether `Streaming.pump()` should raise the upload budget until the view is flyable; re-run the bench to confirm the 6.28 s was variance.
+
+---
+
+## 5. What is left, in the order I am doing it
+
+### 5.1 Compound walls and gates (pipeline plots stage + runtime)
+
+Goal: plausible walls along plot edges in residential areas, a gate on the street frontage, mapped `barrier=wall/fence/gate` winning (544 mapped lines are in
+`overview.pkl["lines"]["barrier"]`, gate nodes in `osm.pkl["points"]`).
+Plan: new stage `pipeline/accra_pipeline/plots.py` after `typology`. (1) street area from the road centrelines; blocks by `polygonize`; (2) in blocks with
+walled types in `planned`, `estate` or `sparse` districts, plots from a Voronoi partition of the building boundaries (samples every 3 m), clipped to the block
+shrunk by the street setback and to 14 m around the building; (3) wall segments along the plot edges on the street frontage and (only when both neighbours
+are walled) between plots; skip where the building front already sits on the street line; (4) one gate per plot on the frontage nearest the building's front
+edge, width 3 to 3.6 m (vehicle) or about 1.2 m (pedestrian), colour by hash; (5) mapped walls replace generated ones within 1.5 m. Informal-dense areas get
+no walls (maybe sheet fences along some frontages). Output: wall polylines with kind, height class, material and gate records, shipped as a new pack kind
+(`w_i_j.bin`, listed in the manifest like the road packs `r_i_j.bin`, fetched only near the camera).
+Runtime: `src/gen/walls.ts` in the workers, a new layer kind (`protocol.ts` `LayerKind`, `streaming.ts` layer spec, `layers.ts`) with a radius like the road
+detail (about 450 m minus 2 x height above ground). Wall: extruded box 1.8 to 2.4 m, 0.2 m thick, pilasters every 3 to 4 m on panel walls, terrain draped,
+materials: white panel, cement render, bare block, sheet; gates as metal leafs (black, maroon, blue). Optional wire above. Triangle budget: about 6 to 8
+per 3 m of wall, keep under 350k in the LOD0 radius. Report wall km by source (mapped vs generated) in the data report.
+Acceptance: walls and gates visible at the low passes in Osu, East Legon, Legon and Madina; mapped walls respected; counts reported.
+
+### 5.2 LOD0 facade geometry and rooftop clutter
+
+New layer kind `bdetail` (building detail inside `lod0Radius`, shrinking with height): (a) merged mesh per chunk: window frames, reveals and sills as thin boxes, burglar-bar
+grilles on ground-floor windows, balconies with lattice rails on mixed fronts (Kojo Thompson Road is the reference), roller shutters, awnings, sign boards,
+AC units under windows, soffits and fascia; (b) instanced props through `src/render/props.ts` (`Props.set(key, Float32Array)`, stride 6: type, x, y, z, heading,
+variant; use a key range that does not clash with the road detail's chunk keys): black water tanks on stands, stair bulkheads, dishes, AC condensers,
+solar panels and water heaters, rebar columns on `unfinished` roofs, antennas. Placement per building is seeded and type driven. Keep the shader windows underneath;
+the geometry sits on top. Budget: under 0.8 ms generation per building, LOD0 within budget at Makola (bookmark 3) on High.
+
+### 5.3 LOD2 with the dithered crossfade
+
+Today buildings stream to `min(max(minLoadRadius + agl x 2.2, minLoadRadius), maxLoadRadius)` (High 2.3 to 6 km) as full LOD1 meshes (about 50 vertices each). Plan: LOD1 out
+to about 2 km on High (`quality.ts`, shared with the M3 session, keep hunks small), a coarse layer beyond. Candidates for the A/B: (a) merged blocks computed offline per chunk
+(group by height bin and roof class, `buffer(+1.2).buffer(-1.2)`, simplify 1.5 m, one extrusion per block, shipped as a section or file); (b) impostors; a cheap first version is
+"simplified boxes" built at runtime from the same data (no soffits or detail, about 8 vertices each). Crossfade: per-mesh fade value set from `onBeforeRender`, screen-door discard
+with interleaved gradient noise (the building material already has such a fade at the streaming edge, `uFadeR`), hysteresis so nothing flickers; both levels visible during the overlap.
+Acceptance (from the brief): no popping visible from cruise altitude.
+
+### 5.4 A/Bs required by the plan (record numbers in PROGRESS.md)
+
+1. TypeScript vs wasm for roofs and facades: needs a TS twin of the skeleton and roof builder (about 600 lines); measure µs per building in a worker the way the M0 `genbench` does (`window.__accra.genbench`).
+2. LOD2 merged blocks vs impostors (§5.3). 3. LOD0 facades as geometry vs parallax (§5.2).
+
+### 5.5 Data size
+
+Building packs grew 22% from the new columns. `b_rdd` is unused (drop it or use it for shopfront decisions), `b_fl` is mostly derivable from the type and the ring count, `b_ctx` could
+share a byte with `b_fl`. Target: building packs at most about 15 MB gzip, flyable download still under 10 MB High and 6 MB Low (`tools/bench.mjs` measures it).
+
+### 5.6 Polish backlog (do after the above, in this order of visibility)
+
+Sign boards with lettering and per-shop colours; church steeple or cross and a mosque dome and minaret generator (types 11 and 12); tower podium and crown; school verandahs and hospital deep eaves;
+fuel canopies; ridge caps and roof clutter on sheet roofs; palette review with the user (the greys read pale under the M0 lighting; M2 will change the light); night look of lit windows on the
+new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof mesh only for pitched roofs.
+
+### 5.7 Close-out checklist (PLAN §2 step 4, plus the M5 acceptance)
+
+- [ ] roof fallback under 0.5% (already met: report the numbers in the final PROGRESS entry), neighbour-variety check passes (met), type distribution reported (met)
+- [ ] LOD0 within budget at Makola on High; no frame over 33 ms in the benchmark flight on High and Low; compare with the M3 numbers and flag any regression with its cause
+- [ ] `npm run build` clean, no console errors
+- [ ] `npm run shots -- M5` (14 bookmarks, overview and low, into `docs/screens/M5/`): the harness builds `dist/` and serves `vite preview` on :4173, so tell the other session first, and add `&m5=1` to the URL in `tools/shots.mjs` (or flip the default flag). Delete the WIP folders `docs/screens/m5-wip*` or keep the before/after sheet
+- [ ] `npm run bench -- M5` into `docs/perf/`
+- [ ] PROGRESS.md final entry (changes, perf table against M3, screenshots, A/B results, known issues); ATTRIBUTION.md (nothing new so far: palettes are original, references are links only); the M5 checklist block near the top of PROGRESS.md; landmarks.md unaffected
+- [ ] flip `m5Enabled()` to default on; decide whether to keep the legacy shader path
+- [ ] commit by path (§8), then show the user the screenshots and wait for their go
+
+---
+
+## 6. Decisions
+
+| Date | Decision | By |
+|---|---|---|
+| 8 Oct | Work in the same checkout as the M3 session (not a worktree) | user |
+| 8 Oct | M5 behind `?m5=1`; pack format changes additive only (optional sections) so either side keeps working | me |
+| 8 Oct | Facade trim and weathering are procedural in the shader, not a texture atlas (no download, per-wall layout, no tiling) | me |
+| 8 Oct | Roof skeleton: ring-based event handling with cleaning, weights per edge (0 = vertical wall) instead of a special gable construction | me |
+| 8 Oct | Walls are one quad per wall segment with its own vertices so the shader gets length, class and hash | me |
+| 8 Oct | Typology and street context are offline; palettes and looks are runtime content (`typology.ts`), so tuning never needs a data rebuild | me |
+
+---
+
+## 7. Known issues and gotchas
+
+- One footprint defeats the raw skeleton (key 9937514, 24 vertices); 510 hips and 1,643 gables lose their eaves; the slowest footprint takes 9.5 ms in one job.
+- Heights are loose: guessed heights are 29.5% of buildings (type guess), refined from neighbours for 67,966.
+- Shop sign boards are plain; burglar bars alias a little at mid distance; no balconies, AC units, tanks, dishes, walls or gates yet; towers have no crown or podium.
+- The M0 lighting is flat, so sheet greys and whites look pale and some walls over-bright; M2 owns that.
+- GPU memory and triangles rise (§4) and LOD2 does not exist yet, so a high cruise loads far more than needed.
+- `src/wasm/pkg/*` is tracked: rebuild with `npm run wasm` after any Rust change and keep those files in the commit. The M0 `Extruder` API is kept (the genbench worker uses it). The crate is `["cdylib", "rlib"]` so native tests and examples build.
+- Editing worker modules while another session's page is open makes vite reload that page; avoid long runs of edits to imported files while the other session is running its harness.
+- GLSL: `patch` is reserved; define `hash12` before functions that use it; derivatives (`fwidth`) outside non-uniform branches.
+- Building bases use `TerrainSampler.heightAt` (bicubic since M3); do not use removed APIs (`meshHeightAt`, `TerrainData.meshStride`).
+- `tools/export_footprints.py` must be rerun after any change to footprints or typology if the Rust validators are to see them.
+
+---
+
+## 8. Coordination and git
+
+- **The other session** is the M3 terrain session (listed as "BRIEF.md planning"). It committed M3 as `a97a78d` and `f7eb904`, owns `src/render/terrain.ts`, `terrainMaps.ts`, `world.worker.ts`, the ground pipeline,
+  and usually has a vite dev server on :5173. Message it (SendMessage, address from ListAgents) before: running `pack` or any stage that rewrites `public/data`, running `npm run shots`/`bench`
+  (they use :4173 and `dist/`), or editing `quality.ts`, `main.ts`, `protocol.ts` beyond a tiny hunk. It asked for notice and has been cooperative.
+- **Never** `git add -A`, `git stash`, `git reset` or `git checkout` over files you did not write. Stage by path.
+- Uncommitted M5 files at the time of writing: modified `.claude/launch.json` (entry `accra-m5`, port 5175; remove if unwanted), `docs/{ARCHITECTURE,PLAN,PROGRESS,data-report,reference-notes}.md`,
+  `pipeline/accra_pipeline/{pack,run}.py`, `src/data/pack.ts`, `src/gen/{buildings,palettes}.ts`, `src/render/materials.ts`, `src/stream/layers.ts`, `src/wasm/pkg/*`,
+  `src/workers/{gen.worker,pool,protocol}.ts`, `wasm/accra-gen/{Cargo.toml,src/lib.rs}`; new `pipeline/accra_pipeline/typology.py`, `src/core/flags.ts`, `src/gen/{buildingsM5,typology}.ts`,
+  `tools/{export_footprints.py,m5poses.json,m5shots.mjs}`, `tools/m5/`, `wasm/accra-gen/{src/roof.rs,src/skeleton.rs,examples/}`, `docs/M5-handover.md`, `docs/perf/2026-10-08-M5-roofcheck.txt`,
+  `docs/screens/M5-wip-before-after.jpg`, `docs/screens/m5-wip/`, `docs/screens/m5-wip-before/`. Do not commit until the user asks (or the milestone closes); then commit these paths only.
+- Memory: `~/.claude/projects/-Users-kobina-WebstormProjects-accra-above-1-files/memory/m5-buildings-in-progress.md` holds a short version of §0 and §8.
+
+---
+
+## 9. Log (newest last; append as you go)
+
+**8 Oct 2026**
+
+- ~03:00 Started. Found another session busy in the same checkout (M3 terrain, uncommitted work, dev server on :5173, pack stage running). Asked the user how to coexist; they chose the same checkout.
+- 03:30-08:00 Read the plan, architecture, pipeline and runtime. Reference pass (17 views). Wrote the weighted straight skeleton and roof/wall builder in Rust (`skeleton.rs`, `roof.rs`), unit tests and a 4,000-shape fuzz;
+  validated on all 913,895 footprints (1 raw failure, 0 flat fallbacks); fixed the cases that failed (parallel edges of different speed overtaking each other, near-event caps, per-edge fragment lists for speed).
+- Wired it into the app behind `?m5=1`: wasm `BuildingMesher`, `buildingsM5.ts`, roof shading, attributes. Built `typology.py` (25 types, district profiles, street context, party walls, neighbour-aware palettes, refined heights),
+  added optional pack columns, recalibrated the district rules against Nima, Makola, East Legon, Airport Residential.
+- Wrote the facade shader (bays per wall segment, openings, shopfronts, towers, unfinished floors, weathering) and the per-segment wall attributes. Made a before/after sheet; updated PROGRESS, PLAN, ARCHITECTURE, data report; production build clean.
+- 08:30 Messaged the user with the checkpoint; the other session confirmed M3 still loads on the regenerated packs. Wrote this handover at the user's request ("log where you are and what's left, update as you go").
+- Next: §5.1 compound walls and gates.
+- 08:00-09:15 Compound walls and gates (§5.1): `plots.py` (oriented plot per building in the frame of the nearest street, half-plane clips by neighbour bisectors and the street edge, compounds merged under 2.2 m, walls minus facades and earlier walls, gates, OSM mapped walls win),
+  ran city-wide in 132 s: 386,791 walled buildings, 234,892 compounds, 607,246 generated wall lines (20,325 km), 171,751 gates, plus 544 mapped lines (71.6 km) and 549 mapped gates. `pack.py write_walls` writes one `w_i_j.bin` per 2 km tile (152 files, 9.5 MB gzip in total, 16 to 80 KB each, fetched only near the camera).
+  Runtime: `decodeWalls` in `pack.ts`, `buildWallMesh` in `src/gen/walls.ts` (boxes along the polylines draped on the terrain, pilasters every 4 m on panel walls, gate leaf between two posts), layer kind `walls` through protocol, worker, streaming and `wallLayer`; walls use the building material with the new surface class `fence` (10).
+  Checked at Osu, East Legon, Kaneshie and from the air (`docs/screens/m5-wip/`); debug map tool `tools/m5/plots_debug.py`.
+- 09:15-09:50 LOD0 building detail (§5.2, v1 as instanced props): `src/gen/buildingDetail.ts` places, per building and seeded: water tanks, stair bulkheads, roof AC condensers, solar heaters and panels, dishes (flat roofs only), rebar stumps at the corners of `unfinished` roofs, and on the street-facing wall
+  shop awnings and sign boards (mixed), door canopies and wall AC units (houses), wall AC units (mid-rise). `src/render/props.ts` got eleven models (PROP ids 20 to 30, BPROP in the worker). New layer kind `bdetail` (protocol, streaming file = building pack, worker route returning the props as a RoadDetail, `buildingDetailLayer`), added in `main.ts` with the wall layer when `?m5=1`.
+  Refactored the per-building planning into `planBuilding()` in `buildingsM5.ts` so the shell and the detail agree on heights and roofs. Written, not yet compiled or looked at when this was logged.
+- Tooling: `tools/lib.mjs` now takes `PREVIEW_PORT` and `OUT_DIR` (default 4173 and dist), `bench.mjs` and `shots.mjs` take `--m5`; `dist-*/` is git-ignored. Preliminary benchmark (M5 on, then the same build with the flag off) runs on :4175 into `dist-m5`.
+- LOD2 decision (§5.3): merged blocks computed offline per chunk, `lod2.py` -> one section per tile (height bin, buffer-close +1.2 m / -1.2 m, simplify 1 m, representative type, district and roof colour index of the largest member), a cheap runtime mesh (flat-roofed prisms, vertex colours, no facade shader), crossfade by complementary screen-door dither with per-mesh uniforms set in `onBeforeRender`. The A/B against impostors is still owed.

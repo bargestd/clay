@@ -7,7 +7,8 @@ import { TerrainSampler, type TerrainData } from './gen/terrainSampler';
 import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming } from './stream/streaming';
-import { buildingLayer, detailLayer, ORDER, roadLayer } from './stream/layers';
+import { buildingDetailLayer, buildingLayer, detailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
+import { m5Enabled } from './core/flags';
 import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
@@ -227,8 +228,9 @@ async function main(): Promise<void> {
     buildingLayer(buildingMat, q),
     roadLayer(roadMat, decalMat, q),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q),
+    ...(m5Enabled() ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
   ], q);
-  streaming.held.add('roads').add('detail');      // first the buildings around the start: flyable sooner
+  streaming.held.add('roads').add('detail').add('walls').add('bdetail');      // first the buildings around the start: flyable sooner
   // compile the road, decal, mask, cable and prop programs now (in parallel where KHR_parallel_shader_compile exists),
   // not on the frame the first road chunk appears
   {
