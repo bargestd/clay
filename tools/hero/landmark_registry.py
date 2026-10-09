@@ -117,6 +117,20 @@ MODELS = {
     },
     # no footprint of its own (missing from OSM and Open Buildings): placed from the satellite at the hall's west corner
     "accra-academy-tower": {"site": "accra-academy-tower", "name": "Accra Academy clock tower", "replaces": [], "extent": 6},
+    # the court building, the Judicial Service blocks behind it (relation/4007661) and the covered walkway over the road
+    # between them (way/1211246299, layer -1); the model has its own fence along the south road and the High Street
+    "supreme-court": {
+        "site": "supreme-court", "name": "Supreme Court of Ghana", "replaces": ["w1211246299", "w1211246300", "r4007661"],
+        "nowalls": [[-68, -63, 152, 62]],
+    },
+    # the High Court's divisions under one roof (relation/8448044); the model draws the annex on the High Street and the
+    # gatehouse on Liberia Avenue too, and its own fence
+    "law-courts": {
+        "site": "law-courts", "name": "Law Courts Complex", "replaces": ["r8448044"],
+        # and the car park's shades on the west, which Open Buildings took for buildings
+        "drop": ["w888719649", "w888719650", "ob@2344.3,-6841.5", "ob@2340.0,-6822.0", "ob@2338.9,-6816.9", "ob@2333.1,-6800.1"],
+        "nowalls": [[-48, -92, 96, 82]],
+    },
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],

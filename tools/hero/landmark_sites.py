@@ -52,6 +52,8 @@ SITES = {
     "kaneshie-market": {"radius": 130, "at": [-1818.6, -4836.7], "name": "Kaneshie Market Complex", "osm": ["way/276981508"]},
     "accra-academy-tower": {"radius": 30, "at": [-2680.5, -4137.0], "name": "Accra Academy clock tower", "osm": ["way/452666541"]},
     "accra-academy": {"radius": 470, "at": [-2604.0, -4182.0], "name": "Accra Academy", "osm": ["way/339660117"], "grounds": True},
+    "supreme-court": {"radius": 170, "at": [1679.4, -7134.0], "name": "Supreme Court of Ghana", "osm": ["way/1211246299"], "grounds": True},
+    "law-courts": {"radius": 120, "at": [2379.7, -6795.9], "name": "Law Courts Complex", "osm": ["relation/8448044"], "grounds": True},
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
 }
 

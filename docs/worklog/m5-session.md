@@ -501,3 +501,11 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   over maximal rectangles. 2.7 MB with 10k instances.
 - 9 Oct: Kaneshie: the Open Buildings "building" south of the market was the Kaneshie Second footbridge lying across
   Dr. Busia High Street; skipped (Kobina), the roads' footbridge shows (`docs/screens/kn-v1/kn-footbridge.jpg`).
+- 9 Oct: the Supreme Court of Ghana and the Law Courts Complex hand-built (Kobina), both with their grounds and fences:
+  `supreme_court.py` (563 KB, 2.2k instances: columns, balusters, windows, AC units, fence parts, trees) and
+  `law_courts.py` (600 KB, 4.2k instances). Notes and references: `docs/hero/courts/notes.md`. Gotchas:
+  - a Builder that is never `.done()` exports nothing, and no error says so (the Law Courts' curtain walls went missing);
+  - `ground-<group>` takes one alphanumeric token, so `ground-sccourt-walls` and `ground-scnorth-roofs`, not
+    `ground-sc-court`;
+  - the generated compound walls round an old footprint show as a red-brown band unless the registry's `nowalls`
+    covers them.

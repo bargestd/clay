@@ -182,3 +182,5 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
   - Holy Trinity Cathedral: sandstone rubble walls with lancets under steep green-grey roofs, drawn by the kernel over
     the authored walls; OSM maps the nave and tower as building parts. Commons "Anglican Holy Trinity Cathedral
     Accra.jpg" (Guido Sohne, CC BY-SA 2.0).
+- **The Supreme Court of Ghana** (`blender/landmarks/supreme_court.py`) and **the Law Courts Complex**
+  (`blender/landmarks/law_courts.py`): see `docs/hero/courts/notes.md`.

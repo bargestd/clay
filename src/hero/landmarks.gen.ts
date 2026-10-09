@@ -1571,6 +1571,66 @@ export const LANDMARKS: LandmarkEntry[] = [
     "replace": []
   },
   {
+    "id": "supreme-court",
+    "name": "Supreme Court of Ghana",
+    "file": "landmarks/supreme-court.glb",
+    "anchor": [
+      1679.4,
+      -7134.0
+    ],
+    "bounds": [
+      1599,
+      -7166,
+      1760,
+      -7055
+    ],
+    "replace": [
+      "r4007661",
+      "w1211246299",
+      "w1211246300"
+    ],
+    "noWalls": [
+      [
+        1611.4,
+        -7197.0,
+        1831.4,
+        -7072.0
+      ]
+    ]
+  },
+  {
+    "id": "law-courts",
+    "name": "Law Courts Complex",
+    "file": "landmarks/law-courts.glb",
+    "anchor": [
+      2379.7,
+      -6795.9
+    ],
+    "bounds": [
+      2318,
+      -6866,
+      2442,
+      -6725
+    ],
+    "replace": [
+      "ob@2333.1,-6800.1",
+      "ob@2338.9,-6816.9",
+      "ob@2340.0,-6822.0",
+      "ob@2344.3,-6841.5",
+      "r8448044",
+      "w888719649",
+      "w888719650"
+    ],
+    "noWalls": [
+      [
+        2331.7,
+        -6887.9,
+        2475.7,
+        -6713.9
+      ]
+    ]
+  },
+  {
     "id": "bank-square",
     "name": "The Bank Square, Bank of Ghana head office",
     "file": "landmarks/bank-square.glb",

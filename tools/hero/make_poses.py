@@ -221,6 +221,18 @@ P = [
  ("kn-market-close", "Kaneshie Market Complex's screens close up from the footbridge, 10 m up", 5.566060, -0.236900, 30, 10, 6, 22),
  ("kn-market-roof", "Kaneshie Market Complex's roof of parallel vaults from 80 m, south-west", 5.566260, -0.236410, 30, 80, -25, 200),
  ("kn-footbridge", "The Kaneshie Second footbridge over Dr. Busia High Street, south of the market, from 15 m up", 5.565310, -0.235930, 300, 15, -10, 60),
+ # Supreme Court of Ghana
+ ("sc-sw", "The Supreme Court of Ghana from 35 m up, south-west (as Commons 'Supreme Court of Ghana.jpg')", 5.545488, -0.204843, 45, 35, -12, 150),
+ ("sc-front", "The Supreme Court of Ghana from the south road across its garden, eye level", 5.545488, -0.204870, 0, 1.7, 9, 65),
+ ("sc-gate", "The Supreme Court's main entrance from outside the main gate, eye level", 5.545385, -0.204682, 353, 1.7, 9, 55),
+ ("sc-east", "The Supreme Court's east portico from Prof. Atta Mills High Street (SV 5.545254,-0.203624 h286)", 5.545254, -0.203624, 286, 1.7, 6, 0),
+ ("sc-air", "The Supreme Court and the Judicial Service blocks from 150 m, south-east", 5.545488, -0.204843, 320, 150, -32, 260),
+ # Law Courts Complex (the High Court)
+ ("lc-east", "The Law Courts Complex's entrance from Liberia Avenue (SV 5.548541,-0.197703 h268)", 5.548541, -0.197703, 268, 1.7, 14, 0),
+ ("lc-south", "The Law Courts Complex from Prof. Atta Mills High Street (SV 5.547845,-0.198515 h10)", 5.547845, -0.198515, 10, 1.7, 14, 0),
+ ("lc-sw", "The Law Courts Complex from the High Street, south-west (SV 5.547604,-0.198955 h30)", 5.547604, -0.198955, 30, 1.7, 8, 0),
+ ("lc-se", "The Law Courts Complex from 40 m up, south-east (as Commons 'Law Courts Complex Ghana.jpg')", 5.548545, -0.198523, 315, 40, -12, 150),
+ ("lc-air", "The Law Courts Complex from 160 m, south-west", 5.548545, -0.198523, 40, 160, -34, 250),
  # Achimota School
  ("ach-air", "Achimota School from 150 m, south", 5.627633, -0.212328, 10, 150, -28, 320),
  # Accra Academy

@@ -812,6 +812,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4782.1
 },
 {
+"n": "Law Courts Complex",
+"x": 2379.7,
+"y": -6795.9
+},
+{
 "n": "Legon Hall Annex A",
 "x": 3500.5,
 "y": 4197.5
@@ -1155,6 +1160,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Stanford SEED Innovation Center",
 "x": 3839.5,
 "y": 1218.4
+},
+{
+"n": "Supreme Court of Ghana",
+"x": 1679.4,
+"y": -7134.0
 },
 {
 "n": "Telecel Ghana HQ",
