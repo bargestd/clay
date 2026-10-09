@@ -49,6 +49,33 @@ const specs: HeroSpec[] = [
       fins: { every: 3, depth: 0.55, w: 0.45, colour: '#b7b6b0', above: 3.0 } } }],
     roof: { parapet: 1.0, coping: '#b7b6b0' },
   },
+  // Heritage Tower, UBA Ghana's head office, Cruickshank Road (the Ambassadorial Enclave; OSM tags it a "hut" named UBA).
+  // ref: Street View 3 Cruickshank Road Sept 2024 (5.55709,-0.20189 h95): a white podium of six storeys in ribbons of
+  // blue-green glass between white bands with thin red-brown lines, on brown square columns round a glazed ground
+  // floor; a slender white tower rising from it to sixteen storeys (lists give 16 storeys and about 57 m; the height
+  // data's 89 m runs high).
+  {
+    id: 'w155291662', name: 'Heritage Tower', floors: 16, groundH: 4.5, floorH: 3.4,
+    skin: [{ skin: { kind: 'ribbon', band: '#f1efea', finish: 'render', glassH: 2.1, sill: 0.7, module: 1.5, mullion: '#8a4a35', glass: { tint: '#3f7f8a', refl: 0.5 }, bandD: 0.35 } }],
+    tiers: [{ floors: [0, 6] }, { floors: [7, 15], inset: 9.0 }],
+    ground: {
+      colonnade: { inset: 2.0, module: 4.5, colW: 0.9, colour: '#8a4a35' },
+      skin: [{ skin: { kind: 'curtain', module: 2.2, mullion: '#8a4a35', mullionW: 0.12, glass: DARK } }],
+    },
+    roof: { parapet: 1.2, coping: '#f1efea' },
+  },
+  // Africa Trade House (the AfCFTA Secretariat since 2020; built as the Export Trade House of GEXIM and the Ghana Export
+  // Promotion Authority, 2018), Liberia Road by the British Council. ref: Street View Liberia Road (5.55615,-0.20212 h50,
+  // low resolution) and the satellite, looked at only: a rounded front of blue glass in bands towards Cruickshank Road,
+  // the rest a dark grey block in ribbons of windows; fifteen storeys (reported), not the height data's 88 m.
+  {
+    id: 'w685747347', name: 'Africa Trade House', floors: 15, groundH: 5.0, floorH: 3.6,
+    skin: [
+      { sides: { facing: 290, spread: 75 }, skin: { kind: 'curtain', module: 1.4, mullion: '#6f7d88', mullionW: 0.08, glass: { tint: '#3f6fa8', refl: 0.55 }, spandrel: { h: 0.9, colour: '#5d6f80', glass: true } } },
+      { skin: { kind: 'ribbon', band: '#4d5257', finish: 'acp', glassH: 1.6, sill: 0.9, module: 1.5, mullion: '#2f3337', glass: DARK, bandD: 0.15 } },
+    ],
+    roof: { parapet: 1.2, coping: '#4d5257' },
+  },
   // Advantage Place, Mayor Road (Ridge). ref: Street View Mayor Road Sept 2024 (5.56092,-0.20086 h312): about twelve
   // storeys of sand-coloured stone with a convex front, a ribbon of blue glass on every floor, over a double-height
   // glazed lobby on a stone base; a cornice at the top. The height data's 60 m runs high; drawn at twelve storeys.

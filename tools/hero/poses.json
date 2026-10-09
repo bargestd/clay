@@ -2460,6 +2460,30 @@
   "back": 0
  },
  {
+  "id": "circ-heritage",
+  "name": "Heritage Tower (UBA) from Cruickshank Road (SV 5.55709,-0.201894 h95, Sept 2024)",
+  "lat": 5.55709,
+  "lon": -0.201894,
+  "x": 2006.1,
+  "y": -5851.0,
+  "heading": 95,
+  "agl": 1.7,
+  "pitch": 28,
+  "back": 0
+ },
+ {
+  "id": "circ-tradehouse",
+  "name": "Africa Trade House from Liberia Road (SV 5.556152,-0.202125 h50)",
+  "lat": 5.556152,
+  "lon": -0.202125,
+  "x": 1980.5,
+  "y": -5954.7,
+  "heading": 40,
+  "agl": 1.7,
+  "pitch": 25,
+  "back": 0
+ },
+ {
   "id": "hs-front",
   "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
   "lat": 5.562609,

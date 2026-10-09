@@ -65,10 +65,21 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py circl
   - The height data's 57 to 60 m runs high for both (as elsewhere in Ridge).
   - Shots `circ-premium.jpg`, `circ-advantage.jpg`.
 
+- **Heritage Tower and Africa Trade House** behind the World Trade Centre (9 Oct, from the "Left" list). These are
+  the two footprints the height data put at 88 m; both are about 57 m by the published lists.
+  - **Heritage Tower** (UBA Ghana's head office; OSM's "UBA", tagged a hut), from Street View on Cruickshank Road
+    (Sept 2024):
+    - a white podium of six storeys in ribbons of blue-green glass, on brown square columns;
+    - a slimmer tower stepping back above it, to sixteen storeys.
+  - **Africa Trade House** (the AfCFTA Secretariat since 2020, built as the Export Trade House of GEXIM and the Export
+    Promotion Authority; OSM names it for the authority):
+    - fifteen storeys;
+    - blue glass in bands on the rounded front towards Cruickshank Road (the footprint's facets);
+    - the rest a dark grey block in ribbons of windows.
+  - Shots `circ-heritage.jpg`, `circ-tradehouse.jpg`.
+
 ## Left
 
-- **UBA and the Export Promotion Authority behind the World Trade Center:** 88 m in the height data, with no view.
-  They may be the Heritage Tower complex, so they are left as they are.
 - The rest of Adabraka and Asylum Down (two- to five-storey blocks, still procedural).
 
 Shots: `docs/screens/circ-v1/`.

@@ -540,3 +540,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   is drawn as a 4.4 m glazed ground storey under the canopy plus the wall above, so the glass doesn't run full height.
 - 9 Oct: Premium Place and Advantage Place (Ridge) as specs from Street View; both are drawn at twelve storeys, not
   the height data's 57 to 60 m. Kaneshie First Light: no office blocks to author.
+- 9 Oct: Heritage Tower (UBA) and Africa Trade House identified behind the WTC and given specs at 16 and 15 storeys
+  (the height data had 88 m for both).

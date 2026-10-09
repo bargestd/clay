@@ -229,6 +229,8 @@ P = [
  ("lp-gate-air", "La-Palm Royal Beach Hotel's gate and the hotel from 40 m, north", 5.563245, -0.142737, 170, 40, -24, 90),
  ("circ-premium", "Premium Place from King Tackie Avenue (SV 5.56435,-0.20179 h245)", 5.56435, -0.201786, 245, 1.7, 25, 0),
  ("circ-advantage", "Advantage Place from Mayor Road (SV 5.560924,-0.200858 h312, Sept 2024)", 5.560924, -0.200858, 312, 1.7, 22, 0),
+ ("circ-heritage", "Heritage Tower (UBA) from Cruickshank Road (SV 5.55709,-0.201894 h95, Sept 2024)", 5.55709, -0.201894, 95, 1.7, 28, 0),
+ ("circ-tradehouse", "Africa Trade House from Liberia Road (SV 5.556152,-0.202125 h50)", 5.556152, -0.202125, 40, 1.7, 25, 0),
  # Holy Spirit Cathedral
  ("hs-front", "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)", 5.562609, -0.206155, 255, 1.7, 20, 0),
  ("hs-junction", "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')", 5.562069, -0.206327, 330, 1.7, 16, 0),
