@@ -7,8 +7,10 @@ from OSM: way/276981508; its long south-west side (the longest edge) faces the h
 
 - The roof is one wave: a row of parallel barrel vaults, one per bay of the highway front, running from the front to
   the back of the building.
-- On the highway front only, the parapet is a wavy band of constant depth whose top and bottom follow each bay's
-  arch; the upper screens end in arched tops under it. The other sides have straight parapets.
+- On the highway front only, the parapet is a wavy band of its own, standing in front of the pilasters, which run up
+  behind it: its bottom is an arch over each bay with a cusp at each pilaster, and its top is the mirror image, a sharp
+  peak over each pilaster sagging in a scallop over the bay, where the vault behind shows; the upper screens end in
+  arched tops under it. The other sides have straight parapets.
 - Bays of about 6.7 m between yellow pilasters. Each screen is made of concrete blocks, each with a slot round a
   tongue: in one row the tongue hangs from the top of the block (a U-shaped slot), in the row above it rises from the
   bottom (an arch-shaped slot), so each pair of tongues joins across the joint into one long bar. The slots are real
@@ -40,6 +42,7 @@ COLUMN = A.op("concrete", "#d6d2c9", rough=0.8, wear=0.3)
 STALLS = A.op("concrete", "#3d3f41", rough=0.9)
 VAULT = A.op("ribbed", "#8f9396", rough=0.5, metal=0.5, wear=0.3)
 DECK = A.op("concrete", "#8a8780", rough=0.9, wear=0.4)
+RIM = A.op("metal", "#4a4e52", rough=0.5, metal=0.5)
 WIN = A.gl("#2f3a40", 0.35)
 
 ring = A.ccw(A.outline(S, "w276981508"))
@@ -59,9 +62,11 @@ LOW0 = FAS                 # the lower storey's screens (front: four rows)
 MID = (LOW0 + 4 * BH, 11.2)
 UP0 = MID[1]               # the upper storey's screens
 SPRING = UP0 + 4 * BH      # the front arches spring here (at the pilasters)
-RISE = 1.0                 # the arches' rise
-BAND = 1.4                 # the wavy band's depth
-VS, VR = 15.2, 1.7         # the vaults: springing and rise (the crowns just clear the band's crests, by 0.2 m)
+RISE = 1.1                 # the band's bottom: an arch over each bay, rising this much from the cusp at the pilaster
+TOPC = SPRING + 3.1        # the band's top: a sharp peak over each pilaster ...
+DROP = 0.8                 # ... sagging this much in a scallop over each bay (the bottom's mirror image)
+DBAND = 0.45               # the band stands this far out of the screen plane, in front of the pilasters
+VS, VR = 15.4, 2.2         # the vaults: springing and rise (the crowns fill the band's dips, 0.2 m over its peaks, as in the photos)
 SIDE_TOP = 16.0            # the straight parapet on the other sides
 BAY = 6.75
 PIL = 1.0
@@ -185,7 +190,7 @@ for i in range(n):
         a0, a1 = k * bw + PIL / 2, (k + 1) * bw - PIL / 2
         if front and (k == 0 or k == nb - 1):
             # the stairs: solid yellow with a small window on each storey
-            for z0, z1 in ((FAS, MID[0]), (UP0, SPRING + RISE)):
+            for z0, z1 in ((FAS, MID[0]), (UP0, SPRING + 2.5)):
                 b.obox(fr, a0, a1, -0.1, 0.05, z0, z1, YELLOW)
                 sm = (a0 + a1) / 2
                 g.quad(P(sm - 0.6, 0.07, z0 + 1.0), P(sm + 0.6, 0.07, z0 + 1.0), P(sm + 0.6, 0.07, z0 + 2.2), P(sm - 0.6, 0.07, z0 + 2.2), WIN)
@@ -200,21 +205,23 @@ for i in range(n):
     # pilasters
     for k in range(nb + 1):
         s = k * bw
-        b.obox(fr, max(0.0, s - PIL / 2), min(l, s + PIL / 2), -0.1, DPROUD, FAS, SPRING if front else SIDE_TOP, YELLOW)
+        # on the front they run on up behind the band, which covers their tops
+        b.obox(fr, max(0.0, s - PIL / 2), min(l, s + PIL / 2), -0.1, DPROUD, FAS, SPRING + 2.5 if front else SIDE_TOP, YELLOW)
     if not front:
         band(fr, 0.0, l, UP0 + 4 * BH, SIDE_TOP, YELLOW)
         continue
-    # the wavy band over the front: its top and bottom follow each bay's arch
+    # the wavy parapet over the front, a band of its own in front of the pilasters: its bottom an arch over each bay
+    # with a cusp at each pilaster, its top the mirror image, a sharp peak over each pilaster sagging over the bay
     SEG = 12
     for k in range(nb):
         for m in range(SEG):
             qa, qb = m / SEG, (m + 1) / SEG
             sa, sb = (k + qa) * bw, (k + qb) * bw
             la, lb = SPRING + RISE * arch(qa), SPRING + RISE * arch(qb)
-            ua, ub = la + BAND, lb + BAND
-            b.quad(P(sa, DPROUD, la), P(sb, DPROUD, lb), P(sb, DPROUD, ub), P(sa, DPROUD, ua), YELLOW)          # face
-            b.quad(P(sa, DPROUD, ua), P(sb, DPROUD, ub), P(sb, 0.02, ub), P(sa, 0.02, ua), YELLOW)              # top
-            b.quad(P(sa, 0.02, la), P(sb, 0.02, lb), P(sb, DPROUD, lb), P(sa, DPROUD, la), YELLOW)              # soffit
+            ua, ub = TOPC - DROP * arch(qa), TOPC - DROP * arch(qb)
+            b.quad(P(sa, DBAND, la), P(sb, DBAND, lb), P(sb, DBAND, ub), P(sa, DBAND, ua), YELLOW)              # face
+            b.quad(P(sa, DBAND, ua), P(sb, DBAND, ub), P(sb, 0.02, ub), P(sa, 0.02, ua), YELLOW)                # top
+            b.quad(P(sa, 0.02, la), P(sb, 0.02, lb), P(sb, DBAND, lb), P(sa, DBAND, la), YELLOW)                # soffit
             b.quad(P(sb, 0.02, lb), P(sa, 0.02, la), P(sa, 0.02, ua), P(sb, 0.02, ub), YELLOW)                  # back
 
 # ------------------------------------------------------------------------------------------------ the roof: one wave
@@ -225,7 +232,7 @@ inward = (-nn[0], -nn[1])
 nb = max(1, round(l / BAY))
 bw = l / nb
 SEG = 8
-FRONT_SET = 0.8                                              # the vaults start this far behind the front
+FRONT_SET = 0.3                                              # the vaults start right behind the band
 vz = lambda q: VS + VR * math.sin(math.pi * q) ** 0.75
 for k in range(nb):
     depth = min(depth_from(P((k + q) * bw, -0.01, 0.0)[:2], inward) for q in (0.08, 0.5, 0.92))
@@ -237,6 +244,9 @@ for k in range(nb):
         (sa, za), (sb, zb) = prof[m], prof[m + 1]
         b.quad(P(sa, -FRONT_SET, za), P(sb, -FRONT_SET, zb), P(sb, -d1, zb), P(sa, -d1, za), VAULT)
     b.face([P(s, -FRONT_SET, z) for s, z in prof][::-1], VAULT)          # the end behind the band
+    for m in range(SEG):                                                 # its dark rim, the edge of the roof sheets
+        (sa, za), (sb, zb) = prof[m], prof[m + 1]
+        b.quad(P(sa, -FRONT_SET + 0.02, za - 0.14), P(sb, -FRONT_SET + 0.02, zb - 0.14), P(sb, -FRONT_SET + 0.02, zb + 0.02), P(sa, -FRONT_SET + 0.02, za + 0.02), RIM)
     b.face([P(s, -d1, z) for s, z in prof], VAULT)                       # the end at the back
 b.polygon(A.offset_ring(ring, -0.5), VS - 0.05, DECK)
 

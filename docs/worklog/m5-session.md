@@ -490,3 +490,6 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   prefix still applies); `heroMaterial.ts` routes the haze position, normal and facade uv through `instanceMatrix`
   under USE_INSTANCING (the non-instanced path is unchanged). Kaneshie Market: 4,614 blocks as two shapes, GLB 2.8 to
   0.6 MB; the vaults lowered to clear the band by 0.2 m. Instancing saves file size and GPU memory, not drawn triangles.
+- 9 Oct: Kaneshie Market's parapet reshaped from Kobina's note and the panorama: a separate band in front of the
+  pilasters (which run up behind it), its bottom arches and its top the mirror image (peaks over the pilasters,
+  scallops over the bays), the vault ends with dark rims showing in the dips just over the peaks.

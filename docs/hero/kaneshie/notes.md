@@ -13,8 +13,13 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
     to the back. Their crowns clear the band's crests by only 0.2 m (Kobina: the waves stood far above the parapet).
     The first version ran vaults in from every side, so they crossed and doubled the roof.
   - **The parapet:** wavy only on the highway front (Dr. Busia High Street, the outline's long south-west side). It
-    is a band of constant depth whose top and bottom follow each bay's arch; the upper screens end in arched tops
-    under it. The other sides have straight parapets.
+    is a band of its own, standing in front of the pilasters, which run up behind it and are covered by it:
+    - its bottom is an arch over each bay with a cusp at each pilaster;
+    - its top is the mirror image, a sharp peak over each pilaster sagging in a scallop over the bay;
+    - so it is thick over the pilasters and thin over the bays (measured on Kobina's panorama: about 3.1 and 1.2 m);
+    - each vault's end, with a dark rim, shows in the dip and stands 0.2 m over the peaks;
+    - the first versions had both edges parallel, which read as an arcade resting on the pilasters;
+    - the other sides have straight parapets.
   - **The screen blocks**, from Kobina's close-up:
     - each block has a narrow slot round a fat tongue;
     - in one row the tongue hangs from the top (a U-shaped slot), in the row above it rises from the bottom (an
