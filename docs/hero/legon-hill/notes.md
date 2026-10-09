@@ -79,4 +79,17 @@ There is no Street View on the campus roads.
   - References: Commons "UG Stadium 1.jpg", "UG Stadium 7.jpg", "UG Stadium 13.jpg" (Cca Raheem, CC BY 4.0); the
     satellite.
 
+- **International Students Hostels 1 and 2** (`ugSouth.ts`):
+  - a white frame round recessed galleries, louvred windows, a red base;
+  - their L-shaped plans under tile hip roofs, which the kernel draws over the authored walls (`procedural.roofOnly`,
+    new on 9 Oct).
+  - References: Commons "International Students Hostel (1). 1.jpg" (Nanakwafoa), "International Students Hostel 2,
+    University of Ghana.jpg" (Pre-inz), both CC BY-SA 3.0.
+- **The rest of the old campus** (`src/hero/areas/ugCampus.ts`, area `ug-campus`):
+  - 218 buildings between Mensah Sarbah Hall and the north of the campus: halls and their annexes, faculties,
+    churches, the banking square, Vikings Hostel.
+  - They are white with terracotta hip roofs, as the satellite shows, at the storeys of OSM or the height data.
+  - Left as they were: the newer hostels (Valco Trust, Pentagon, Kampala Courts, the Ayido Valley flats) and modern
+    blocks of four storeys and more. They wait for references.
+
 Shots: `docs/screens/lh-v1/`, `docs/screens/ug-v2/`.

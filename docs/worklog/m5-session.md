@@ -413,3 +413,8 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   needed; no Street View on the campus roads): the University of Ghana Medical Centre, the four new halls (Sey,
   Kwapong, Nelson Aka, Limann), Jubilee Hall, ISH 1 and 2, the Central Cafeteria, JQB, then Mensah Sarbah and the main
   gate; then Oxford Street, Ring Road, Makola and the CBD.
+- 9 Oct: the University of Ghana, beyond the core: UGMC (stone-panel blocks), the four 2010s halls and Jubilee Hall
+  (procedural courtyard rings), the UG Stadium hand-built (`ug_stadium.py`), ISH 1 and 2, and 218 buildings of the old
+  campus in the Legon style (`ugCampus.ts`). New in the generator: `procedural.roofOnly` (the kernel's roof over
+  authored walls, for L/T/U plans) and `roof.hip` (a hip over a rectangle). Note: one Commons API call (credits for the
+  UGMC photos) went out with Kobina's email in the User-Agent header by mistake; later calls use a plain one.
