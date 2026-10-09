@@ -377,6 +377,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 5018.9
 },
 {
+"n": "International Students Hostel 1",
+"x": 3861.1,
+"y": 3291.3
+},
+{
+"n": "International Students Hostel 2",
+"x": 3756.2,
+"y": 3488.0
+},
+{
 "n": "Jean Nelson Aka Hall",
 "x": 3491.4,
 "y": 2804.7

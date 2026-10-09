@@ -732,11 +732,52 @@ function emitVolume(c: Ctx, spec: HeroSpec, outline: V2[], rules: SkinRule[], fA
 }
 
 /** Roof of a volume: deck, parapet, canopy, crown, plant rooms, mast. */
+/** A hipped roof over the outline's oriented bounding rectangle: the eaves `overhang` out and as far below the wall top
+ *  as the slope falls over it, the ridge along the longer side; a fascia round the eaves and a soffit under them. */
+function hipRoof(c: Ctx, outline: V2[], top: number, hip: NonNullable<RoofSpec['hip']>): void {
+  const op = c.op;
+  const axis = mainAxis(outline), ca = Math.cos(axis), sa = Math.sin(axis);
+  const cen = centroid(outline);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const p of outline) {
+    const dx = p[0] - cen[0], dy = p[1] - cen[1];
+    const u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  }
+  const ov = hip.overhang ?? 0.6;
+  u0 -= ov; u1 += ov; v0 -= ov; v1 += ov;
+  const alongU = u1 - u0 >= v1 - v0;
+  const half = (alongU ? v1 - v0 : u1 - u0) / 2;
+  const yE = top - ov * hip.pitch, yR = yE + half * hip.pitch;
+  const P = (u: number, v: number, y: number) => [cen[0] + ca * u - sa * v, y, -(cen[1] + sa * u + ca * v)];
+  const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+  const r0 = alongU ? P(u0 + half, vm, yR) : P(um, v0 + half, yR);
+  const r1 = alongU ? P(u1 - half, vm, yR) : P(um, v1 - half, yR);
+  const e = [P(u0, v0, yE), P(u1, v0, yE), P(u1, v1, yE), P(u0, v1, yE)];
+  const face = (a: number[], b: number[], cc: number[], d: number[]) => {
+    op.quad(a[0], a[1], a[2], b[0], b[1], b[2], cc[0], cc[1], cc[2], d[0], d[1], d[2], 0, 0, 1, 1);
+    op.quad(d[0], d[1], d[2], cc[0], cc[1], cc[2], b[0], b[1], b[2], a[0], a[1], a[2], 0, 0, 1, 1);
+  };
+  setOpaque(op, hip.colour, hip.finish ?? 'tile', 1, 0.35);
+  if (alongU) {
+    face(e[0], e[1], r1, r0); face(e[2], e[3], r0, r1); face(e[3], e[0], r0, r0); face(e[1], e[2], r1, r1);
+  } else {
+    face(e[1], e[2], r1, r0); face(e[3], e[0], r0, r1); face(e[0], e[1], r0, r0); face(e[2], e[3], r1, r1);
+  }
+  // fascia and soffit
+  const f = (u: number, v: number, y: number) => P(u, v, y);
+  const eb = [f(u0, v0, yE - 0.22), f(u1, v0, yE - 0.22), f(u1, v1, yE - 0.22), f(u0, v1, yE - 0.22)];
+  for (let i = 0; i < 4; i++) face(e[i], e[(i + 1) % 4], eb[(i + 1) % 4], eb[i]);
+  setOpaque(op, '#d9d4c8', 'render', 0.8);
+  face(eb[0], eb[1], eb[2], eb[3]);
+}
+
 function emitRoof(c: Ctx, outline: V2[], top: number, roof: RoofSpec, colour: string): void {
   const op = c.op;
   setOpaque(op, roof.deck ?? '#9c9890', 'concrete', 1, 0.6);
   cap(op, outline, [], top, true);
-  const par = roof.parapet ?? 1.0;
+  if (roof.hip) hipRoof(c, outline, top, roof.hip);
+  const par = roof.hip ? 0 : roof.parapet ?? 1.0;
   if (par > 0) parapet(c, outline, top, par, roof.coping ?? colour);
   if (roof.canopy) {
     const cn = roof.canopy;

@@ -47,14 +47,17 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     }
     if (!spec) continue;
     if (spec.skip) { skip.add(b); continue; }
-    if (spec.procedural) { overrides.set(b, spec); continue; }
+    if (spec.procedural) {
+      overrides.set(b, spec);
+      if (!spec.procedural.roofOnly) continue;
+    }
     const g = terrain.heightAt(cx, cy);
     let gmin = g;
     for (const [x, y] of ring) gmin = Math.min(gmin, terrain.heightAt(x, y));
     const seed = src === 2 ? locationSeed(oqx + p.verts[v0 * 2], oqy + p.verts[v0 * 2 + 1]) : osmSeed(p.key[b], src);
     try {
       buildHero(spec, { ring, g, gmin, seed }, op, dt, gl);
-      skip.add(b);
+      if (!spec.procedural?.roofOnly) skip.add(b);
       n++;
     } catch (e) {
       console.error(`hero ${spec.id}:`, e);
@@ -84,10 +87,11 @@ export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, numb
   const q = p.quant;
   const out = new Set<number>();
   const obs: [number, number][] = [];
-  for (const [id, sp] of specs) if (id.startsWith('ob@') && !sp.procedural) obs.push(id.slice(3).split(',').map(Number) as [number, number]);
+  const authored = (sp: HeroSpec) => !sp.procedural || !!sp.procedural.roofOnly;
+  for (const [id, sp] of specs) if (id.startsWith('ob@') && authored(sp)) obs.push(id.slice(3).split(',').map(Number) as [number, number]);
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
-    if (src !== 2) { const sp = specs.get(PREFIX[src] + p.key[b]); if (sp && !sp.procedural) out.add(b); continue; }
+    if (src !== 2) { const sp = specs.get(PREFIX[src] + p.key[b]); if (sp && authored(sp)) out.add(b); continue; }
     if (!obs.length) continue;
     const r0 = p.ringFirst[b], v0 = p.ringVert[r0], nv = p.ringLen[r0];
     const ring: V2[] = [];

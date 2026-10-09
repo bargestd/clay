@@ -234,6 +234,9 @@ export interface RoofSpec {
    *  (`h`) and at the tip (`h + rise`), with an inclined mast */
   sail?: { side: Side; at?: number; w: number; d: number; out: number; h: number; rise: number; colour?: Hex };
   helipad?: boolean;
+  /** a hipped roof over the outline's oriented bounding rectangle instead of the flat deck and parapet (rectangular
+   *  blocks): rise over run, eaves overhang (m, default 0.6), colour and material */
+  hip?: { pitch: number; overhang?: number; colour: Hex; finish?: 'tile' | 'metal' | 'ribbed' };
 }
 
 export interface Canopy {
@@ -350,6 +353,9 @@ export interface ProceduralOverride {
   roofColour?: Hex;
   wall?: Hex;
   wallMat?: 'render' | 'block' | 'glass' | 'metal';
+  /** the kernel draws only the roof (its straight skeleton fits any plan, courtyards too) and the spec's skin the walls
+   *  below it: authored facades under pitched roofs on L, T and U plans */
+  roofOnly?: boolean;
 }
 
 export interface HeroArea {

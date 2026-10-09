@@ -114,6 +114,8 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   if (ov.wall) bp.wallC = hexLinear(ov.wall);
   if (ov.roofColour) bp.roofC = hexLinear(ov.roofColour);
   if (ov.wallMat) bp.wallCls = ov.wallMat === 'render' ? CLS.wall : CLS[ov.wallMat];
+  // the authored skin draws the walls (src/gen/hero): the kernel's walls shrink to nothing under its roof
+  if (ov.roofOnly) bp.yBase = bp.yEave - 0.02;
 }
 
 /** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero); `overrides`: buildings built

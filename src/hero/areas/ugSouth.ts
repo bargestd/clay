@@ -23,6 +23,21 @@ const hall = (id: string, name: string, floors: number): HeroSpec => ({
   procedural: { roof: 'hip', roofMat: 'sheet', roofColour: '#8e4a3a', wall: '#f0eee8', wallMat: 'render', pitch: 0.25 },
 });
 
+// International Students Hostels 1 and 2: four storeys, a white frame of slab edges and piers round recessed galleries
+// (pale yellow behind), louvred windows, a red base, a gabled porch; tile hip roofs over their L-shaped plans, drawn by
+// the kernel (roofOnly) over the authored walls (Commons "International Students Hostel (1). 1.jpg", Nanakwafoa;
+// "International Students Hostel 2, University of Ghana.jpg", Pre-inz; both CC BY-SA 3.0)
+const ish = (id: string, name: string): HeroSpec => ({
+  id, name, floors: 4, groundH: 3.6, floorH: 3.1,
+  skin: [
+    { floors: [0, 0], skin: { kind: 'punched', wall: '#f2f1ec', finish: 'render', module: 3.4, win: [2.4, 1.5], sill: 0.9, reveal: 0.12, frame: '#3a3d40', glass: { tint: '#262b2f', refl: 0.2 }, lights: 6 } },
+    { skin: { kind: 'frame', frame: '#f4f3ef', finish: 'render', module: 3.4, colW: 0.3, colD: 0.1, slabH: 0.5, slabD: 0.15, recess: 1.5,
+      infill: { kind: 'punched', wall: '#e2d08a', finish: 'render', module: 3.4, win: [2.2, 1.6], sill: 0.9, reveal: 0.08, frame: '#3a3d40', glass: { tint: '#262b2f', refl: 0.2 }, lights: 6 } } },
+  ],
+  roof: { parapet: 0 },
+  procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#b4552f', wall: '#f2f1ec', pitch: 0.45, roofOnly: true },
+});
+
 const specs: HeroSpec[] = [
   // ---------------------------------------------------------------------------------------------- UGMC
   {
@@ -76,6 +91,8 @@ const specs: HeroSpec[] = [
   hall('r5288833', 'Dr. Hilla Limann Hall', 4),
   hall('r5288834', 'Elizabeth Frances Sey Hall', 4),
   hall('r3697984', 'Jubilee Hall', 4),
+  ish('w278303018', 'International Students Hostel 1'),
+  ish('w278303020', 'International Students Hostel 2'),
   // ---------------------------------------------------------------------------------------------- the UG Stadium
   // hand-built (blender/landmarks/ug_stadium.py); its main stand building is an Open Buildings footprint outside the OSM
   // stands the model replaces

@@ -1344,6 +1344,42 @@
   "back": 250
  },
  {
+  "id": "ug-ish1",
+  "name": "International Students Hostel 1 from the south-west",
+  "lat": 5.639397,
+  "lon": -0.185555,
+  "x": 3816.0,
+  "y": 3251.0,
+  "heading": 45,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "ug-ish-air",
+  "name": "International Students Hostels from 90 m, south-west",
+  "lat": 5.639759,
+  "lon": -0.185148,
+  "x": 3861.1,
+  "y": 3291.0,
+  "heading": 40,
+  "agl": 90,
+  "pitch": -30,
+  "back": 160
+ },
+ {
+  "id": "ug-ish1-mid",
+  "name": "International Students Hostel 1 from 25 m up, south-west",
+  "lat": 5.639759,
+  "lon": -0.185148,
+  "x": 3861.1,
+  "y": 3291.0,
+  "heading": 40,
+  "agl": 25,
+  "pitch": -10,
+  "back": 90
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

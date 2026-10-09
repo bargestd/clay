@@ -366,6 +366,12 @@ building, written by looking at reference, turned into geometry by a generator i
   concrete, render and cladding, edge wear and rain streaks below slab edges and sills.
 - **Presets.** `Quality.hero` is on for High and Ultra, off for Low and Medium (`?hero=0|1` overrides); Track A covers
   every building without a spec and everything on Low and Medium.
+- **Pitched roofs and the kernel** (added 9 Oct). A spec with `procedural` hands the building to the Track A kernel
+  with authored roof shape, pitch, colours and height (villas, courtyard ranges: its straight skeleton handles any plan,
+  courtyards included). With `procedural.roofOnly` the kernel draws only the roof and the spec's skin draws the walls
+  under it (authored facades under hip roofs on L, T and U plans); `roof.hip` is a lighter hip over the outline's
+  oriented rectangle for plain rectangular blocks. The authored walls follow the outer ring only, so courtyard buildings
+  stay fully procedural.
 
 ### 7.6 WASM
 
