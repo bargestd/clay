@@ -422,3 +422,8 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   folded aqua glass tower, from its own outline), Oxford Street Mall with the frame going up behind, 37 Oxford Street,
   Urbano Hotel and the Hemingway block, the Danquah Circle block, Piccadilly Casino, Mark Cofie House. Notes
   `docs/hero/oxford-st/notes.md`, sheet `docs/screens/hero-oxford-st-sheet.jpg`. Next: Ring Road, Makola and the CBD.
+- 9 Oct: Ring Road (inventory, Societe Generale) and the city's other landmarks: the Ghana National Mosque and Jubilee
+  House hand-built (`national_mosque.py`, `jubilee_house.py`; OSM's "Flagstaff House" points sit about 400 m off, the
+  building is relation/7892588); the Ministries district (Job 600, AICC, Kempinski, `ministries.ts`); street 3's unnamed
+  slab is the Movenpick Ambassador Hotel (rewritten); central Accra (Bank of Ghana, Holy Trinity Cathedral, `cbd.ts`).
+  Sheet `docs/screens/hero-city-landmarks-sheet.jpg`. Next: Makola and the CBD, Cantonments, East Legon.
