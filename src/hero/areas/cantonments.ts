@@ -110,6 +110,46 @@ const specs: HeroSpec[] = [
     skin: [{ skin: { kind: 'open', module: 6.0, colW: 0.3, colour: '#d6d6d2', fascia: 0.7, fasciaColour: '#ecebe7' } }],
     roof: { parapet: 0.3, coping: '#ecebe7' },
   })),
+  // The Bank Hospital's annex, Second Shippi Close. ref: Street View Aug 2024 (5.58332,-0.16116 h228): five storeys of
+  // grey panels with slot windows in white frames, a bay of glass framed in the hospital's amber on the left, glass
+  // round the right-hand corner (the lettering left out); the height data's 30 m runs high.
+  {
+    id: 'ob@6508.7,-2977.2', name: 'The Bank Hospital Annex', floors: 5, groundH: 4.5, floorH: 3.8,
+    skin: [{ skin: { kind: 'punched', wall: '#8e9399', finish: 'acp', module: 3.2, win: [2.2, 0.45], sill: 1.4, reveal: 0.1, frame: '#f2f2ef', glass: DARK, surround: { w: 0.15, d: 0.06, colour: '#f2f2ef' } } }],
+    parts: [
+      { anchor: { side: { facing: 48, spread: 60 }, at: 0.2, w: 9, d: 1.0, out: 0.4 }, floors: [0, 4],
+        skin: [{ skin: { kind: 'frame', frame: '#e3a52a', finish: 'acp', module: 9, colW: 0.9, colD: 0.2, slabH: 0.5, slabD: 0.05, recess: 0.2,
+          infill: { kind: 'curtain', module: 1.0, mullion: '#d9dde1', mullionW: 0.06, glass: { tint: '#3d5f80', refl: 0.5 } } } }], roof: { parapet: 1.2, coping: '#e3a52a' } },
+      { anchor: { side: { facing: 48, spread: 60 }, at: 0.88, w: 6, d: 4, out: 0.1 }, floors: [0, 4],
+        skin: [{ skin: { kind: 'curtain', module: 1.0, mullion: '#d9dde1', mullionW: 0.06, glass: { tint: '#3d5f80', refl: 0.5 } } }], roof: { parapet: 1.2, coping: '#8e9399' } },
+    ],
+    roof: { parapet: 1.2, coping: '#8e9399' },
+  },
+  // The flats on Second Cantonments Close. ref: Street View 24 Second Cantonments Close Aug 2024 (5.58150,-0.17938 h275):
+  // about seven storeys of white render round a beige strip up the middle, balconies with glass rails, a white fascia at
+  // the top; the height data's 46 m runs high.
+  {
+    ...flats('ob@4457.6,-3136.7', '', 7),
+    parts: [{ anchor: { side: 'longest', at: 0.5, w: 4, d: 3, out: 0.3 }, floors: [0, 6],
+      skin: [{ skin: { kind: 'punched', wall: '#cdb89a', finish: 'render', module: 2.0, win: [0.8, 1.4], sill: 1.0, reveal: 0.12, frame: '#5b5f63', glass: DARK } }], roof: { parapet: 1.4, coping: '#cdb89a' } }],
+  },
+  // The cream flats at 15 Abokobi Road and their neighbour. ref: Street View Aug 2024 (5.58642,-0.16621 h345): about ten
+  // storeys of cream render, stacks of rounded balconies on the east side, the top floors stepping back.
+  {
+    ...flats('w428159474', '', 10, '#e9dfc6'),
+    tiers: [{ floors: [0, 8] }, { floors: [9, 9], inset: 2.5 }],
+    balconies: [{ sides: 'E', floors: [1, 8], every: 1, w: 1, depth: 1.6, slab: '#e9dfc6', rail: 'glass', railColour: '#c8cdd1' }],
+  },
+  flats('w428159473', '', 8, '#e9dfc6'),
+  // The unfinished block building at 31 Fifth Circular Road (Crystal Court). ref: Street View Aug 2024 (5.58367,-0.16638
+  // h275): about eight storeys of bare grey blockwork with openings, the balcony slabs out; the height data's 29 to 32 m
+  // about right. Open Buildings splits it in two.
+  ...['ob@5917.5,-2892.2', 'ob@5892.7,-2889.3'].map((id): HeroSpec => ({
+    id, floors: 8, groundH: 3.8, floorH: 3.2,
+    skin: [{ skin: { kind: 'punched', wall: '#8f8b84', finish: 'concrete', module: 3.0, win: [1.4, 1.5], sill: 0.9, reveal: 0.2, frame: '#3a3c3e', glass: { tint: '#1d1f21', refl: 0.05 } } }],
+    balconies: [{ sides: 'longest', floors: [1, 7], every: 2, w: 1, depth: 1.4, slab: '#9b978f', rail: 'solid', railColour: '#8f8b84' }],
+    roof: { parapet: 0, deck: '#8d887f' },
+  })),
 ];
 
 const area: HeroArea = { id: 'cantonments', name: 'Cantonments', bounds: [4400, -4650, 7800, -1400], specs };

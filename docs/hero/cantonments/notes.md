@@ -32,11 +32,23 @@ specs are the towers, the institutions and the stadium.
 - **El-Wak Stadium:** the long low stand on slim columns with a two-storey white pavilion on its middle, and the side
   stands. The Open Buildings heights (36 m) were guesses.
 
+- **The residential blocks of the Left list** (9 Oct), all from Street View Aug 2024. The height data ran high again,
+  by up to half.
+  - **The Bank Hospital Annex,** Second Shippi Close: five storeys of grey panels with slot windows, a glass bay framed
+    in the hospital's amber, glass round the corner.
+  - **The flats on Second Cantonments Close:** about seven storeys of white render round a beige middle strip, with
+    glass-railed balconies.
+  - **15 Abokobi Road and its neighbour:** cream flats of about ten and eight storeys, rounded balconies on the east,
+    the top floor set back.
+  - **The unfinished block at 31 Fifth Circular Road** (Crystal Court): about eight storeys of bare grey blockwork with
+    slab balconies (Open Buildings splits it in two).
+  - Shots `cant-bankannex.jpg`, `cant-cantclose.jpg`, `cant-abokobi.jpg`, `cant-fifthcirc.jpg`.
+
 ## Left
 
 - **No Street View near:** the Ministry of Defence and Burma Camp (r2644483), and Ghana International School.
 - **Under construction in Aug 2024:** the block next to the Free Zones Authority (w702221744).
-- The residential towers round Crystal Court, Sapphire Court and Arabella Residency, and the blocks east of Fifth
-  Circular Road.
+- The smaller blocks of five storeys and under, and the slab near the Airport Bypass (ob@5011.2,-1413.7: no Street View
+  within 140 m).
 
 Shots: `docs/screens/cant-v1/`.
