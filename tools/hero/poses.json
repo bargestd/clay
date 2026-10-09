@@ -2316,6 +2316,18 @@
   "back": 380
  },
  {
+  "id": "kn-market",
+  "name": "Kaneshie Market Complex from 12 m up over the station (as Commons 'Kaneshie market.jpg')",
+  "lat": 5.56626,
+  "lon": -0.23641,
+  "x": -1818.2,
+  "y": -4837.0,
+  "heading": 20,
+  "agl": 12,
+  "pitch": 2,
+  "back": 90
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

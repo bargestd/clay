@@ -215,6 +215,8 @@ P = [
  ("kb-admin", "Korle Bu Teaching Hospital's administration block from Guggisberg Avenue (as Commons 'Korle-Bu Teaching Hospital.jpg')", 5.536460, -0.227500, 35, 1.7, 8, 70),
  ("kb-bukom", "Bukom Boxing Arena (as Commons 'Bukom Boxing Arena.jpg')", 5.536620, -0.220980, 20, 1.7, 8, 85),
  ("kb-air", "Korle Bu Teaching Hospital from 200 m, south", 5.537500, -0.227000, 15, 200, -28, 380),
+ # Kaneshie
+ ("kn-market", "Kaneshie Market Complex from 12 m up over the station (as Commons 'Kaneshie market.jpg')", 5.566260, -0.236410, 20, 12, 2, 90),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

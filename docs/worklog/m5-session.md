@@ -471,3 +471,4 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   towers beside it): skipped in `ministries.ts`. Next: Korle Bu, Kaneshie, Achimota.
 - 9 Oct: Korle Bu (area `korle-bu`): the Teaching Hospital's administration block and pavilion, five ward blocks, the
   Bukom Boxing Arena's patterned drum (Commons references).
+- 9 Oct: Kaneshie (area `kaneshie`): the Kaneshie Market Complex in its pre-branding cream.

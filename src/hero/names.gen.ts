@@ -682,6 +682,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 113.9
 },
 {
+"n": "Kaneshie Market Complex",
+"x": -1818.6,
+"y": -4836.7
+},
+{
 "n": "Kata Hostel",
 "x": -4408.1,
 "y": -828.3
