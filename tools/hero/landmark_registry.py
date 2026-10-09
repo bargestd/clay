@@ -108,6 +108,13 @@ MODELS = {
     "number-one-oxford": {"site": "number-one-oxford", "name": "Number One Oxford Street", "replaces": ["w853036295"]},
     # the next places: Kwame Nkrumah Circle, Adabraka, Asylum Down, North Ridge
     "su-tower": {"site": "su-tower", "name": "SU Tower", "replaces": ["w607178005"]},
+    "bank-square": {
+        "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
+        "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],
+        # the site (OSM landuse "The Bank Square"): sheds detected inside it during the works go too; it has its own wall
+        "clear": ["w1336499415"],
+        "nowalls": [[-95, -138, 128, 86]],
+    },
 }
 
 

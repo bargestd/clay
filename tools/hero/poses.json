@@ -2088,6 +2088,30 @@
   "back": 500
  },
  {
+  "id": "lm-banksq-air",
+  "name": "The Bank Square from 75 m, north (as Commons 'DJI 0062-Enhanced-NR.jpg')",
+  "lat": 5.560984,
+  "lon": -0.200008,
+  "x": 2215.1,
+  "y": -5420.4,
+  "heading": 172,
+  "agl": 75,
+  "pitch": -14,
+  "back": 230
+ },
+ {
+  "id": "lm-banksq-street",
+  "name": "The Bank Square's tower from the north-east road",
+  "lat": 5.560984,
+  "lon": -0.200008,
+  "x": 2215.1,
+  "y": -5420.4,
+  "heading": 225,
+  "agl": 1.7,
+  "pitch": 26,
+  "back": 90
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

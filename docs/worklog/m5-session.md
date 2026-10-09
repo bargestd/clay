@@ -453,3 +453,7 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Wesley Towers, Holy Spirit Cathedral, the mast tower, two Open Buildings heights corrected (86 m and 71 m blocks that
   are 4 and 7 storeys). SU Tower hand-built (`su_tower.py`) after Kobina pointed out its slanted corner frames: the
   spec kernel cannot draw slanted facets, so it is a landmark. Next: The Bank Square (new BoG head office).
+- 9 Oct: The Bank Square (the new Bank of Ghana head office, Adjaye Associates) hand-built (`bank_square.py`): the
+  Tower and the Urban Block in the precast grid with lantern crowns, the east block, the pavilions, the solar canopy,
+  the site wall; the registry clears the works-era sheds on the site. Next: La and Labadi, then Airport Residential
+  and Roman Ridge.

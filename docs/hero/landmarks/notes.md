@@ -151,6 +151,20 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
     - Commons "The Golden Jubilee House.jpg" (James Cridland, CC BY 2.0);
     - Commons "Jubilee House.jpg" (Amuzujoe, CC BY-SA 4.0).
   - Poses `lm-jubilee-gate`, `-entrance`, `-wing` and `-back` match the four photos. Shots: `docs/screens/lm-v5/`.
+- **The Bank Square**, the Bank of Ghana's head office (`blender/landmarks/bank_square.py`, Adjaye Associates, 2024),
+  on its OSM outlines:
+  - **The Tower** (about 100 m, 22 floors) and **the Urban Block** (nine storeys) share one facade: a deep grid of
+    warm beige precast piers that taper from the wall to a narrow face, a projecting spandrel at every floor, tall
+    windows set back between them, and a lantern crown of taller openings with a lit back wall.
+  - **The ground floors** stand back behind the piers as colonnades.
+  - **Around them:** the east block of six storeys in thin fins; the flat-roofed pavilions on slim columns (the
+    entrance pavilion towards the north-east road with a round oculus, and the canopy over the south court); a solar
+    canopy over the Urban Block; the site wall of ribbed precast.
+  - **The registry** clears the sheds the Open Buildings data detected on the site during the works.
+  - References: Commons "DJI 0062-Enhanced-NR.jpg" (Peoplelikeme2000, CC BY-SA 4.0); the Daily Graphic's photo of
+    18 Nov 2024; Wikipedia "The Bank Square".
+  - Shots: `docs/screens/lm-v5/lm-banksq-*`.
+- **SU Tower** (`blender/landmarks/su_tower.py`, Boogertman + Partners): see `docs/hero/circle/notes.md`.
 - **The Ministries district** (`src/hero/areas/ministries.ts`), as specs:
   - Job 600: the 152 m slab of twelve storeys with three glazed stair towers on its front, teal at the ends and blue in
     the middle; the coat of arms is left out. Commons "Ghana Job 600.jpg" (Fkoku, CC BY-SA 4.0).

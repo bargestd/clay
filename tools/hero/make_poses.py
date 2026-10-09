@@ -192,6 +192,8 @@ P = [
  ("circ-wesley", "Wesley Towers from 20 m up, south", 5.557350, -0.202080, 0, 20, 4, 80),
  ("circ-ridge", "North Ridge from Cruickshank Road, 30 m up (the mast tower, The Bank Square)", 5.559831, -0.199452, 250, 30, 6, 60),
  ("circ-air", "Adabraka and Asylum Down from 250 m, south-east", 5.564000, -0.207000, 315, 250, -28, 500),
+ ("lm-banksq-air", "The Bank Square from 75 m, north (as Commons \'DJI 0062-Enhanced-NR.jpg\')", 5.560984, -0.200008, 172, 75, -14, 230),
+ ("lm-banksq-street", "The Bank Square\'s tower from the north-east road", 5.560984, -0.200008, 225, 1.7, 26, 90),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

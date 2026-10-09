@@ -1007,6 +1007,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -2752.5
 },
 {
+"n": "The Bank Square, Bank of Ghana head office",
+"x": 2215.1,
+"y": -5420.4
+},
+{
 "n": "The Gallery",
 "x": 5365.9,
 "y": 1777.6
