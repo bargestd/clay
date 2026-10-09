@@ -50,6 +50,8 @@ SITES = {
     "number-one-oxford": {"radius": 40, "at": [4280.0, -4822.7], "name": "Number One Oxford Street", "osm": ["way/853036295"]},
     "su-tower": {"radius": 60, "at": [1968.8, -5147.9], "name": "SU Tower", "osm": ["way/607178005"]},
     "kaneshie-market": {"radius": 130, "at": [-1818.6, -4836.7], "name": "Kaneshie Market Complex", "osm": ["way/276981508"]},
+    "accra-academy-tower": {"radius": 30, "at": [-2680.5, -4137.0], "name": "Accra Academy clock tower", "osm": ["way/452666541"]},
+    "accra-academy": {"radius": 470, "at": [-2604.0, -4182.0], "name": "Accra Academy", "osm": ["way/339660117"], "grounds": True},
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
 }
 
@@ -98,9 +100,20 @@ def main() -> None:
             sid = SRC[b["src"]] + str(b["key"]) if b["src"] != 2 else f"ob@{b['cx']:.1f},{b['cy']:.1f}"
             replaced.append({"id": sid, "height": round(float(b["height"]), 1), "x": round(b["cx"] - ax, 1), "y": round(b["cy"] - ay, 1),
                              "listed": (SRC[b["src"]] + str(b["key"])) in listed, "rings": rings(rel(b["poly"]))})
+        # mapped points (trees, gates) and the roads and paths, for models that draw their grounds (a school's campus)
+        points, roads = [], []
+        if cfg.get("grounds"):
+            for key, tags, x, y in osm["points"]:
+                if area.contains(Point(x, y)) and any(k in tags for k in ("natural", "barrier", "amenity", "historic", "entrance")):
+                    points.append({"id": key, "tags": {k: v for k, v in tags.items() if k != "source"}, "x": round(x - ax, 2), "y": round(y - ay, 2)})
+            for item in osm["roads"]:
+                key, tags, coords = item[0], item[1], item[2]
+                pts = [(float(c[0]), float(c[1])) for c in coords]
+                if len(pts) >= 2 and shapely.LineString(pts).intersects(area):
+                    roads.append({"id": key, "tags": {k: v for k, v in tags.items() if k != "source"}, "line": [[round(x - ax, 2), round(y - ay, 2)] for x, y in pts]})
         lon, lat = to_lonlat(ax, ay)
         site = {"id": lid, "name": lm["name"], "anchor": [ax, ay], "lat": round(lat, 6), "lon": round(lon, 6), "radius": cfg["radius"],
-                "features": feats, "footprints": replaced}
+                "features": feats, "footprints": replaced, **({"points": points, "roads": roads} if cfg.get("grounds") else {})}
         json.dump(site, open(out_dir / f"{lid}.json", "w"), indent=0)
         print(f"{lid}: {len(feats)} OSM features, {len(replaced)} shipped footprints within {cfg['radius']} m")
 

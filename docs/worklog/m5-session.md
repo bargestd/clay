@@ -493,3 +493,9 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: Kaneshie Market's parapet reshaped from Kobina's note and the panorama: a separate band in front of the
   pilasters (which run up behind it), its bottom arches and its top the mirror image (peaks over the pilasters,
   scallops over the bays), the vault ends with dark rims showing in the dips just over the peaks.
+- 9 Oct: Accra Academy hand-built as a campus (Kobina: "very important, attention to detail"): `accra_academy.py` and
+  the clock tower `accra_academy_tower.py` (the tower is in neither OSM nor Open Buildings: placed from the satellite at
+  the hall's west corner). New: the site tool exports points and roads (`"grounds": True`); the registry takes
+  `"clear"` without outlines (a campus) and an `extent` for a model with no footprint; the loader stands instances under
+  a `perch_*` Empty on their building's ground group or on the terrain. Hip roofs on L/T/U plans as the union of hips
+  over maximal rectangles. 2.7 MB with 10k instances.

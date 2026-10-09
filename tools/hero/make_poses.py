@@ -222,6 +222,12 @@ P = [
  ("kn-market-roof", "Kaneshie Market Complex's roof of parallel vaults from 80 m, south-west", 5.566260, -0.236410, 30, 80, -25, 200),
  # Achimota School
  ("ach-air", "Achimota School from 150 m, south", 5.627633, -0.212328, 10, 150, -28, 320),
+ # Accra Academy
+ ("aa-hall", "Accra Academy's K. G. Konuah Hall and clock tower from the forecourt, east (as Commons 'K. G. Konuah hall of Accra Academy.jpg')", 5.572608, -0.244036, 222, 1.7, 14, 40),
+ ("aa-air", "Accra Academy from 180 m, south-east", 5.572279, -0.243250, 315, 180, -30, 330),
+ ("aa-gate", "Accra Academy's South Gate from the road outside (as Commons 'South Gate- Main school entrance - panoramio.jpg')", 5.571063, -0.244977, 34, 1.7, 6, 28),
+ ("aa-tower", "Accra Academy's clock tower and the K. G. Konuah group from 25 m, south-west", 5.572589, -0.244193, 40, 25, 4, 70),
+ ("aa-low", "Accra Academy from 60 m, south-west over the Astro pitch", 5.572279, -0.243250, 60, 60, -16, 260),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

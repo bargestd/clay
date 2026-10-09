@@ -109,6 +109,14 @@ MODELS = {
     # the next places: Kwame Nkrumah Circle, Adabraka, Asylum Down, North Ridge
     "su-tower": {"site": "su-tower", "name": "SU Tower", "replaces": ["w607178005"]},
     "kaneshie-market": {"site": "kaneshie-market", "name": "Kaneshie Market Complex", "replaces": ["w276981508"]},
+    # the whole campus, its buildings and grounds (blender/landmarks/accra_academy.py): every shipped footprint on it goes,
+    # and the generated compound walls inside it (the model has the perimeter wall and gates)
+    "accra-academy": {
+        "site": "accra-academy", "name": "Accra Academy", "replaces": [], "clear": ["w339660117"],
+        "nowalls": [[-340, -16, -300, 24], [-340, 24, -300, 64], [-340, 64, -300, 104], [-300, -56, -260, -16], [-300, -16, -260, 24], [-300, 24, -260, 64], [-300, 64, -260, 104], [-300, 104, -260, 144], [-260, -56, -220, -16], [-260, -16, -220, 24], [-260, 24, -220, 64], [-260, 64, -220, 104], [-260, 104, -220, 144], [-260, 144, -220, 184], [-220, -96, -180, -56], [-220, -56, -180, -16], [-220, -16, -180, 24], [-220, 24, -180, 64], [-220, 64, -180, 104], [-220, 104, -180, 144], [-220, 144, -180, 184], [-180, -136, -140, -96], [-180, -96, -140, -56], [-180, -56, -140, -16], [-180, -16, -140, 24], [-180, 24, -140, 64], [-180, 64, -140, 104], [-180, 104, -140, 144], [-180, 144, -140, 184], [-180, 184, -140, 224], [-140, -136, -100, -96], [-140, -96, -100, -56], [-140, -56, -100, -16], [-140, -16, -100, 24], [-140, 24, -100, 64], [-140, 64, -100, 104], [-140, 104, -100, 144], [-140, 144, -100, 184], [-140, 184, -100, 224], [-100, -176, -60, -136], [-100, -136, -60, -96], [-100, -96, -60, -56], [-100, -56, -60, -16], [-100, -16, -60, 24], [-100, 24, -60, 64], [-100, 64, -60, 104], [-100, 104, -60, 144], [-100, 144, -60, 184], [-100, 184, -60, 224], [-60, -176, -20, -136], [-60, -136, -20, -96], [-60, -96, -20, -56], [-60, -56, -20, -16], [-60, -16, -20, 24], [-60, 24, -20, 64], [-60, 64, -20, 104], [-60, 104, -20, 144], [-60, 144, -20, 184], [-20, -216, 20, -176], [-20, -176, 20, -136], [-20, -136, 20, -96], [-20, -96, 20, -56], [-20, -56, 20, -16], [-20, -16, 20, 24], [-20, 24, 20, 64], [-20, 64, 20, 104], [-20, 104, 20, 144], [-20, 144, 20, 184], [20, -256, 60, -216], [20, -216, 60, -176], [20, -176, 60, -136], [20, -136, 60, -96], [20, -96, 60, -56], [20, -56, 60, -16], [20, -16, 60, 24], [20, 24, 60, 64], [20, 64, 60, 104], [20, 104, 60, 144], [20, 144, 60, 184], [20, 184, 60, 224], [60, -256, 100, -216], [60, -216, 100, -176], [60, -176, 100, -136], [60, -136, 100, -96], [60, -96, 100, -56], [60, -56, 100, -16], [60, -16, 100, 24], [60, 24, 100, 64], [60, 64, 100, 104], [60, 104, 100, 144], [60, 144, 100, 184], [100, -256, 140, -216], [100, -216, 140, -176], [100, -176, 140, -136], [100, -136, 140, -96], [100, -96, 140, -56], [100, -56, 140, -16], [100, -16, 140, 24], [100, 24, 140, 64], [100, 64, 140, 104], [100, 104, 140, 144], [100, 144, 140, 184], [140, -256, 180, -216], [140, -216, 180, -176], [140, -176, 180, -136], [140, -136, 180, -96], [140, -96, 180, -56], [140, -56, 180, -16], [140, -16, 180, 24], [140, 24, 180, 64], [140, 64, 180, 104], [140, 104, 180, 144], [180, -216, 220, -176], [180, -176, 220, -136], [180, -136, 220, -96], [180, -96, 220, -56], [180, -56, 220, -16], [180, -16, 220, 24], [180, 24, 220, 64], [180, 64, 220, 104], [180, 104, 220, 144], [220, -136, 260, -96], [220, -96, 260, -56], [220, -56, 260, -16], [220, -16, 260, 24], [220, 24, 260, 64], [220, 64, 260, 104], [260, -56, 300, -16], [260, -16, 300, 24], [260, 24, 300, 64], [300, -16, 340, 24], [300, 24, 340, 64]],
+    },
+    # no footprint of its own (missing from OSM and Open Buildings): placed from the satellite at the hall's west corner
+    "accra-academy-tower": {"site": "accra-academy-tower", "name": "Accra Academy clock tower", "replaces": [], "extent": 6},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],
@@ -140,6 +148,14 @@ def main() -> None:
         union = shapely.union_all([g for g in geoms if g is not None]).buffer(0.5)
         clear = [poly(f["rings"]) for f in s["features"] if f["id"] in m.get("clear", [])]
         clear_u = shapely.union_all([c for c in clear if c is not None]) if clear else None
+        # the model's extent: its outlines, the areas it clears (a whole campus), or a square round the anchor (a tower
+        # missing from the data)
+        extent = union
+        if clear_u is not None:
+            extent = shapely.union_all([g for g in (union, clear_u) if not g.is_empty])
+        if extent.is_empty:
+            e = m.get("extent", 10)
+            extent = shapely.box(-e, -e, e, e)
         replace = []
         for fp in s["footprints"]:
             g = poly(fp["rings"])
@@ -148,7 +164,7 @@ def main() -> None:
             if g.intersection(union).area > g.area / 3 or (clear_u is not None and clear_u.contains(g.representative_point())) \
                     or fp["id"] in m.get("drop", []):
                 replace.append(fp["id"])
-        minx, miny, maxx, maxy = union.bounds
+        minx, miny, maxx, maxy = extent.bounds
         ax, ay = s["anchor"]
         entries.append({"id": mid, "name": m["name"], "file": f"landmarks/{mid}.glb", "anchor": [ax, ay],
                         "bounds": [round(ax + minx - 20), round(ay + miny - 20), round(ax + maxx + 20), round(ay + maxy + 20)],

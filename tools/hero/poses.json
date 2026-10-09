@@ -2376,6 +2376,66 @@
   "back": 320
  },
  {
+  "id": "aa-hall",
+  "name": "Accra Academy's K. G. Konuah Hall and clock tower from the forecourt, east (as Commons 'K. G. Konuah hall of Accra Academy.jpg')",
+  "lat": 5.572608,
+  "lon": -0.244036,
+  "x": -2663.1,
+  "y": -4134.9,
+  "heading": 222,
+  "agl": 1.7,
+  "pitch": 14,
+  "back": 40
+ },
+ {
+  "id": "aa-air",
+  "name": "Accra Academy from 180 m, south-east",
+  "lat": 5.572279,
+  "lon": -0.24325,
+  "x": -2576.0,
+  "y": -4171.3,
+  "heading": 315,
+  "agl": 180,
+  "pitch": -30,
+  "back": 330
+ },
+ {
+  "id": "aa-gate",
+  "name": "Accra Academy's South Gate from the road outside (as Commons 'South Gate- Main school entrance - panoramio.jpg')",
+  "lat": 5.571063,
+  "lon": -0.244977,
+  "x": -2767.4,
+  "y": -4305.8,
+  "heading": 34,
+  "agl": 1.7,
+  "pitch": 6,
+  "back": 28
+ },
+ {
+  "id": "aa-tower",
+  "name": "Accra Academy's clock tower and the K. G. Konuah group from 25 m, south-west",
+  "lat": 5.572589,
+  "lon": -0.244193,
+  "x": -2680.5,
+  "y": -4137.0,
+  "heading": 40,
+  "agl": 25,
+  "pitch": 4,
+  "back": 70
+ },
+ {
+  "id": "aa-low",
+  "name": "Accra Academy from 60 m, south-west over the Astro pitch",
+  "lat": 5.572279,
+  "lon": -0.24325,
+  "x": -2576.0,
+  "y": -4171.3,
+  "heading": 60,
+  "agl": 60,
+  "pitch": -16,
+  "back": 260
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

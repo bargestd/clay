@@ -162,17 +162,36 @@ export class Landmarks {
         this.triangles += m.userData.tris as number;
       }
       // instanced parts: the shape converted once, each instance placed through the model's frame at the anchor's
-      // ground level (heroMaterial.ts reads the instance matrix for the haze, the normal and the facade uv)
-      const im = new THREE.Matrix4();
+      // ground level (heroMaterial.ts reads the instance matrix for the haze, the normal and the facade uv). Under an
+      // Empty named perch_* (a campus spread over sloping ground) each instance stands on the base of the ground group
+      // whose box holds it (a building's windows), or else on the terrain under it (its trees).
+      const im = new THREE.Matrix4(), lift = new THREE.Matrix4(), at = new THREE.Vector3();
+      const groupAt = (x: number, z: number): number | null => {
+        let best: string | null = null, bd = Infinity;
+        for (const [k, b] of boxes) {
+          if (x < b.min.x - 0.5 || x > b.max.x + 0.5 || z < b.min.z - 0.5 || z > b.max.z + 0.5) continue;
+          const d = Math.hypot(x - (b.min.x + b.max.x) / 2, z - (b.min.z + b.max.z) / 2);
+          if (d < bd) { bd = d; best = k; }
+        }
+        return best === null ? null : bases.get(best)!;
+      };
       for (const src of instanced) {
         const mats = Array.isArray(src.material) ? src.material : [src.material];
         const look = parseLook(mats[0]?.name ?? '');
         const geo = convert(src.geometry, look, 0, 0, 0, null);
         geo.computeBoundingSphere();
+        let perch = false;
+        for (let q: THREE.Object3D | null = src; q; q = q.parent) if (q.name.startsWith('perch')) perch = true;
         const m = new THREE.InstancedMesh(geo, look.glass ? this.mats.landmarkGlass : this.mats.landmark, src.count);
         for (let i = 0; i < src.count; i++) {
           src.getMatrixAt(i, im);
-          m.setMatrixAt(i, im.premultiply(src.matrixWorld));
+          im.premultiply(src.matrixWorld);
+          if (perch) {
+            at.setFromMatrixPosition(im);
+            const base = groupAt(at.x, at.z) ?? this.terrain.heightAt(ax + at.x, ay - at.z);
+            im.premultiply(lift.makeTranslation(0, base - g0, 0));
+          }
+          m.setMatrixAt(i, im);
         }
         m.position.set(ax, g0, -ay);
         m.updateMatrix();

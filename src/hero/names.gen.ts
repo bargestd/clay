@@ -17,6 +17,41 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6094.5
 },
 {
+"n": "Accra Academy",
+"x": -2604.0,
+"y": -4182.0
+},
+{
+"n": "Accra Academy Administration Block",
+"x": -2699.6,
+"y": -4134.1
+},
+{
+"n": "Accra Academy Canteen",
+"x": -2507.3,
+"y": -4108.0
+},
+{
+"n": "Accra Academy Computer Laboratory",
+"x": -2588.3,
+"y": -4025.8
+},
+{
+"n": "Accra Academy Dining Hall",
+"x": -2481.0,
+"y": -4201.0
+},
+{
+"n": "Accra Academy Science Resource Centre",
+"x": -2608.4,
+"y": -4053.1
+},
+{
+"n": "Accra Academy clock tower",
+"x": -2680.5,
+"y": -4137.0
+},
+{
 "n": "Accra City Hotel",
 "x": 1800.5,
 "y": -6302.4
@@ -702,6 +737,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4742.5
 },
 {
+"n": "K. G. Konuah Hall",
+"x": -2663.1,
+"y": -4134.9
+},
+{
 "n": "KASS Towers",
 "x": 4684.6,
 "y": 113.9
@@ -910,6 +950,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "N Block",
 "x": 3651.6,
 "y": 4944.1
+},
+{
+"n": "Nana Akuoko Sarpong Hall",
+"x": -2539.9,
+"y": -4302.5
 },
 {
 "n": "National Investment Bank",
