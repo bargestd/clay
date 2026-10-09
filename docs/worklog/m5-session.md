@@ -551,3 +551,4 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Garden Road, and an unfinished 10-storey frame on Spintex Road (detected twice).
 - 9 Oct: East Legon: 80 Spintex Road (the GCB branch) and Radford University College as specs. Gotcha: an anchored
   part needs a straight run, so `round` on the outline can leave it with nowhere to go.
+- 9 Oct: La: Zenith University College as a spec; La General Hospital left procedural (no picture of the new building).

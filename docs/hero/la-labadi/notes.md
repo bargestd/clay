@@ -36,9 +36,13 @@ procedural kernel draws.
   - The hotel itself stays the spec (white under terracotta hips).
   - Shots: `lp-gate.jpg`, `lp-gate-air.jpg`.
 
+- **Zenith University College** on the Lagoon Bypass (9 Oct, from the "Left" list), Street View Aug 2024: five storeys
+  of concrete painted pale green, deep floor bands over ribbons of windows, a mast on the roof. Shot `la-zenith.jpg`.
+
 ## Left
 
-- **La General Hospital:** being rebuilt (a building site in Aug 2024).
-- **No view yet:** Zenith University and the Regimanuel Gray block.
+- **La General Hospital:** being rebuilt. OSM now maps the new building (w1474529185, 106 x 62 m), but Street View
+  (Aug 2024) shows only the walled site, so it stays procedural until there is a picture.
+- **No view yet:** the Regimanuel Gray block.
 
 Shots: `docs/screens/la-v1/`.

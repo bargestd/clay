@@ -2592,6 +2592,18 @@
   "back": 0
  },
  {
+  "id": "la-zenith",
+  "name": "Zenith University College on the Lagoon Bypass (SV 5.57301,-0.144635 h54)",
+  "lat": 5.5730104,
+  "lon": -0.1446346,
+  "x": 8350.2,
+  "y": -4090.0,
+  "heading": 54,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 0
+ },
+ {
   "id": "hs-front",
   "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
   "lat": 5.562609,

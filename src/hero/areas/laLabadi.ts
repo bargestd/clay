@@ -40,6 +40,13 @@ const specs: HeroSpec[] = [
     // its low hip roofs as a dark parapet: the outline is irregular, and a hip over its bounding box overhangs the street
     roof: { parapet: 1.2, coping: '#5b4a44' },
   },
+  // Zenith University College on the Lagoon Bypass (La). ref: Street View Aug 2024 (5.57301,-0.14463 h54): five storeys of
+  // concrete painted pale green, deep projecting floor bands over ribbons of windows, a telecom mast on the roof.
+  {
+    id: 'w293833407', name: 'Zenith University College', floors: 5, groundH: 3.8, floorH: 3.3,
+    skin: [{ skin: { kind: 'ribbon', band: '#a9bd86', finish: 'concrete', glassH: 1.4, sill: 1.0, module: 1.8, mullion: '#4b4f53', glass: { tint: '#2a3135', refl: 0.35 }, bandD: 0.7 } }],
+    roof: { parapet: 1.0, coping: '#a9bd86', antennas: { n: 1, h: 14 } },
+  },
 ];
 
 const area: HeroArea = { id: 'la-labadi', name: 'La and Labadi', bounds: [5540, -6640, 9640, -3750], specs };

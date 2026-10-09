@@ -1405,5 +1405,10 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Zenith Bank Ghana head office",
 "x": 2838.1,
 "y": -4908.2
+},
+{
+"n": "Zenith University College",
+"x": 8396.3,
+"y": -4070.2
 }
 ];
