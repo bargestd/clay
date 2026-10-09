@@ -22,3 +22,4 @@ extruded footprints.
 | Balme Library | relation/7304886 | in game (High, Ultra) | |
 | Great Hall, University of Ghana | way/720486436 | in game (High, Ultra) | M5 Track B street 5, with its clock tower: `blender/landmarks/great_hall.py`, notes `docs/hero/legon-hill/notes.md`. |
 | University of Ghana Sports Stadium | way/1273337678 | in game (High, Ultra) | M5 Track B street 5 (2023 African Games): bowl, main stand with its cantilevered roof, track and pitch, floodlights: `blender/landmarks/ug_stadium.py`. |
+| Number One Oxford Street | way/853036295 | in game (High, Ultra) | M5 Track B street 5 (Oxford Street): the staggered balcony slabs, crown and mast: `blender/landmarks/number_one_oxford.py`. |

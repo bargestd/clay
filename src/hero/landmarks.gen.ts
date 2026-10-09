@@ -426,5 +426,23 @@ export const LANDMARKS: LandmarkEntry[] = [
       0,
       0
     ]
+  },
+  {
+    "id": "number-one-oxford",
+    "name": "Number One Oxford Street",
+    "file": "landmarks/number-one-oxford.glb",
+    "anchor": [
+      4280.0,
+      -4822.7
+    ],
+    "bounds": [
+      4236,
+      -4860,
+      4324,
+      -4785
+    ],
+    "replace": [
+      "w853036295"
+    ]
   }
 ];

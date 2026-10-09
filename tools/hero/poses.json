@@ -1404,6 +1404,42 @@
   "back": 700
  },
  {
+  "id": "ox-no1-circle",
+  "name": "Number One Oxford Street from Danquah Circle (as Street View 5.56727,-0.18074 h230)",
+  "lat": 5.567273,
+  "lon": -0.180743,
+  "x": 4349.6,
+  "y": -4724.8,
+  "heading": 230,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "ox-no1-gate",
+  "name": "Number One Oxford Street at its entrance (as Street View 5.56637,-0.18106 h272)",
+  "lat": 5.566373,
+  "lon": -0.181055,
+  "x": 4315.0,
+  "y": -4824.3,
+  "heading": 272,
+  "agl": 1.7,
+  "pitch": 35,
+  "back": 0
+ },
+ {
+  "id": "ox-no1-air",
+  "name": "Number One Oxford Street from 120 m, south-east",
+  "lat": 5.566388,
+  "lon": -0.181371,
+  "x": 4280.0,
+  "y": -4822.7,
+  "heading": 315,
+  "agl": 120,
+  "pitch": -22,
+  "back": 200
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

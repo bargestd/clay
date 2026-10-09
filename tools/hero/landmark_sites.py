@@ -45,6 +45,7 @@ SITES = {
     # street 5, other places
     "great-hall": {"radius": 60, "at": [2635.0, 4494.0], "name": "Great Hall, University of Ghana", "osm": ["way/720486436"]},
     "ug-stadium": {"radius": 140, "at": [4422.0, 3210.0], "name": "University of Ghana Sports Stadium", "osm": ["way/1273337678"]},
+    "number-one-oxford": {"radius": 40, "at": [4280.0, -4822.7], "name": "Number One Oxford Street", "osm": ["way/853036295"]},
 }
 
 

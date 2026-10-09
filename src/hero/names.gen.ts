@@ -652,6 +652,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 5080.7
 },
 {
+"n": "Number One Oxford Street",
+"x": 4280.0,
+"y": -4822.7
+},
+{
 "n": "Office of The Dean of Students",
 "x": 3588.9,
 "y": 4569.4
