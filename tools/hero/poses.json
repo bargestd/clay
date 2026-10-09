@@ -2160,6 +2160,54 @@
   "back": 0
  },
  {
+  "id": "ar-iris",
+  "name": "IRIS Boutique Apartments from Volta Street (as Street View 5.61035,-0.18289 h224)",
+  "lat": 5.610346,
+  "lon": -0.182886,
+  "x": 4111.9,
+  "y": 38.4,
+  "heading": 224,
+  "agl": 1.7,
+  "pitch": 28,
+  "back": 0
+ },
+ {
+  "id": "ar-lennox",
+  "name": "The Lennox from Patrice Lumumba Street (as Street View 5.60624,-0.18596 h306)",
+  "lat": 5.606245,
+  "lon": -0.185962,
+  "x": 3771.1,
+  "y": -415.1,
+  "heading": 306,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "ar-cascades",
+  "name": "Tower Cascades from Odotei Tsui Avenue (as Street View 5.61250,-0.20145 h214)",
+  "lat": 5.612497,
+  "lon": -0.201453,
+  "x": 2054.8,
+  "y": 276.2,
+  "heading": 214,
+  "agl": 1.7,
+  "pitch": 20,
+  "back": 0
+ },
+ {
+  "id": "ar-air",
+  "name": "Airport Residential from 220 m, south (The Lennox, IRIS, Astoria Palms, Meridian)",
+  "lat": 5.605,
+  "lon": -0.184,
+  "x": 3988.5,
+  "y": -552.8,
+  "heading": 10,
+  "agl": 220,
+  "pitch": -28,
+  "back": 450
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

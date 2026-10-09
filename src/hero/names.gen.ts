@@ -3,8 +3,8 @@
 export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 {
 "n": "",
-"x": 4457.6,
-"y": -3136.7
+"x": 4384.1,
+"y": -249.9
 },
 {
 "n": "A&C Mall",
@@ -170,6 +170,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Assemblies of God",
 "x": -2222.5,
 "y": -49.3
+},
+{
+"n": "Astoria Palms",
+"x": 4200.9,
+"y": -812.0
 },
 {
 "n": "Atlantic Tower",
@@ -587,6 +592,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 2592.4
 },
 {
+"n": "IRIS Boutique Apartments",
+"x": 4082.7,
+"y": 3.2
+},
+{
 "n": "ISSER Building",
 "x": 3940.1,
 "y": 4910.9
@@ -785,6 +795,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Mensvic Grand Hotel",
 "x": 5303.2,
 "y": 2997.4
+},
+{
+"n": "Meridian 2 Apartments",
+"x": 4237.8,
+"y": -652.5
 },
 {
 "n": "Millennium Heights",
@@ -1037,6 +1052,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1215.2
 },
 {
+"n": "The Lennox",
+"x": 3744.2,
+"y": -393.8
+},
+{
 "n": "The Palms by Eagles",
 "x": 4827.7,
 "y": -1040.0
@@ -1050,6 +1070,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "The green faceted building, N1 Achimota",
 "x": 135.0,
 "y": 442.0
+},
+{
+"n": "Tower Cascades",
+"x": 2040.9,
+"y": 250.3
 },
 {
 "n": "Trust Towers",

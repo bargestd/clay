@@ -103,15 +103,15 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       block; the bare frames as frames. West of Kwashieman from the eastbound carriageway's 2024 Street View (the
       westbound one is 2016). Notes `docs/hero/n1/notes.md`, sheets `docs/screens/hero-n1-sheet.jpg`,
       `docs/screens/hero-n1-west-sheet.jpg`
-- [ ] Street 5, other places (in progress): Legon Hill (the Great Hall and its clock tower hand-built, Commonwealth
-      Hall), the University of Ghana beyond the core (UG Stadium hand-built, UGMC, the 2010s halls, ISH 1 and 2, 218
-      old-campus buildings in the Legon style), Oxford Street (Number One Oxford Street hand-built, 14 Oxford Street,
-      the mall, 37 Oxford Street, Urbano Hotel), the city's other landmarks (the Ghana National Mosque and Jubilee House
-      hand-built; Job 600, the Conference Centre, Kempinski, Movenpick; Bank of Ghana, Holy Trinity Cathedral; Societe
-      Generale on Ring Road). Notes `docs/hero/legon-hill/notes.md`, `docs/hero/oxford-st/notes.md`,
-      `docs/hero/landmarks/notes.md`; sheets `hero-legon-hill-sheet.jpg`, `hero-ug-sheet.jpg`,
-      `hero-oxford-st-sheet.jpg`, `hero-city-landmarks-sheet.jpg`. Next: Makola and the rest of the CBD, Cantonments,
-      East Legon
+- [x] Street 5, other places: Legon Hill (the Great Hall hand-built, Commonwealth Hall), the University of Ghana beyond
+      the core (UG Stadium hand-built, UGMC, the 2010s halls, ISH 1 and 2, 218 old-campus buildings), Oxford Street
+      (Number One Oxford Street hand-built), the city's other landmarks (the Ghana National Mosque and Jubilee House
+      hand-built, Jubilee House rebuilt with its compound from your photos; Job 600, the Conference Centre, Kempinski,
+      Movenpick; Bank of Ghana, Holy Trinity), Ring Road, Makola and the CBD (with the buildings still missing, from web
+      photos), Cantonments, East Legon. Notes in `docs/hero/<place>/notes.md`
+- [ ] The next places (in progress; order chosen 9 Oct): Kwame Nkrumah Circle, Adabraka, Asylum Down and North Ridge
+      (SU Tower and The Bank Square, the new Bank of Ghana head office, hand-built), La and Labadi, Airport Residential
+      and Roman Ridge. Notes `docs/hero/circle/`, `docs/hero/la-labadi/`, `docs/hero/airport-residential/`
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
 

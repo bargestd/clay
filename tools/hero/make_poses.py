@@ -199,6 +199,11 @@ P = [
  ("la-labadi", "Labadi Beach Hotel from 35 m, north", 5.564000, -0.138000, 180, 35, -14, 140),
  ("la-towers", "La Beach Towers from La Road (as Street View 5.56192,-0.14558 h225)", 5.561917, -0.145580, 225, 1.7, 8, 0),
  ("la-gallery", "Artists Alliance Gallery from La Road (as Street View 5.55729,-0.15612 h176)", 5.557289, -0.156123, 176, 1.7, 10, 0),
+ # Airport Residential Area and Roman Ridge
+ ("ar-iris", "IRIS Boutique Apartments from Volta Street (as Street View 5.61035,-0.18289 h224)", 5.610346, -0.182886, 224, 1.7, 28, 0),
+ ("ar-lennox", "The Lennox from Patrice Lumumba Street (as Street View 5.60624,-0.18596 h306)", 5.606245, -0.185962, 306, 1.7, 22, 0),
+ ("ar-cascades", "Tower Cascades from Odotei Tsui Avenue (as Street View 5.61250,-0.20145 h214)", 5.612497, -0.201453, 214, 1.7, 20, 0),
+ ("ar-air", "Airport Residential from 220 m, south (The Lennox, IRIS, Astoria Palms, Meridian)", 5.605000, -0.184000, 10, 220, -28, 450),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

@@ -460,3 +460,6 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: La and Labadi (area `la-labadi`): La-Palm Royal Beach Hotel and Labadi Beach Hotel through the kernel's hip
   roofs, La Beach Towers as frames, the Artists Alliance Gallery. Note: `procedural.roofOnly` over an irregular outline
   drew only roof edges (the gallery); `roof.hip` covers the bounding box, so it overhangs irregular plans.
+- 9 Oct: Airport Residential and Roman Ridge (area `airport-residential`): IRIS Boutique Apartments, The Lennox, the
+  Mankata Avenue blocks, Astoria Palms, Meridian 2, Tower Cascades, the Yooyi Loop frame; the Open Buildings heights
+  run high here (8 storeys read 51 m). PROGRESS: street 5 ticked, "the next places" added.
