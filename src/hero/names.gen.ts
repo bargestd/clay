@@ -162,6 +162,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4737.4
 },
 {
+"n": "Artists Alliance Gallery",
+"x": 7076.9,
+"y": -5871.0
+},
+{
 "n": "Assemblies of God",
 "x": -2222.5,
 "y": -49.3
@@ -670,6 +675,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "LECIAD",
 "x": 3957.3,
 "y": 4660.6
+},
+{
+"n": "La-Palm Royal Beach Hotel",
+"x": 8525.6,
+"y": -5257.4
+},
+{
+"n": "Labadi Beach Hotel",
+"x": 9172.8,
+"y": -5063.4
 },
 {
 "n": "Language Centre",

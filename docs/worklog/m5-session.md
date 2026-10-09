@@ -457,3 +457,6 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Tower and the Urban Block in the precast grid with lantern crowns, the east block, the pavilions, the solar canopy,
   the site wall; the registry clears the works-era sheds on the site. Next: La and Labadi, then Airport Residential
   and Roman Ridge.
+- 9 Oct: La and Labadi (area `la-labadi`): La-Palm Royal Beach Hotel and Labadi Beach Hotel through the kernel's hip
+  roofs, La Beach Towers as frames, the Artists Alliance Gallery. Note: `procedural.roofOnly` over an irregular outline
+  drew only roof edges (the gallery); `roof.hip` covers the bounding box, so it overhangs irregular plans.

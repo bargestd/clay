@@ -2112,6 +2112,54 @@
   "back": 90
  },
  {
+  "id": "la-palm",
+  "name": "La-Palm Royal Beach Hotel from 40 m, north-west",
+  "lat": 5.562454,
+  "lon": -0.143053,
+  "x": 8525.6,
+  "y": -5257.3,
+  "heading": 135,
+  "agl": 40,
+  "pitch": -12,
+  "back": 180
+ },
+ {
+  "id": "la-labadi",
+  "name": "Labadi Beach Hotel from 35 m, north",
+  "lat": 5.564,
+  "lon": -0.138,
+  "x": 9085.5,
+  "y": -5086.3,
+  "heading": 180,
+  "agl": 35,
+  "pitch": -14,
+  "back": 140
+ },
+ {
+  "id": "la-towers",
+  "name": "La Beach Towers from La Road (as Street View 5.56192,-0.14558 h225)",
+  "lat": 5.561917,
+  "lon": -0.14558,
+  "x": 8245.7,
+  "y": -5316.7,
+  "heading": 225,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "la-gallery",
+  "name": "Artists Alliance Gallery from La Road (as Street View 5.55729,-0.15612 h176)",
+  "lat": 5.557289,
+  "lon": -0.156123,
+  "x": 7077.6,
+  "y": -5828.7,
+  "heading": 176,
+  "agl": 1.7,
+  "pitch": 10,
+  "back": 0
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,
