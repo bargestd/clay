@@ -1292,6 +1292,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 2476.6
 },
 {
+"n": "University of Ghana Medical School",
+"x": -1077.8,
+"y": -7801.6
+},
+{
 "n": "University of Ghana Registry",
 "x": 2722.5,
 "y": 4443.3

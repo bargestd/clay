@@ -35,6 +35,20 @@ const specs: HeroSpec[] = [
   ward('w303162783', 'Korle Bu Medical Wards', 5),
   ward('w303162780', '', 5),
   ward('w918183580', '', 5),
+  // University of Ghana Medical School, round its courtyard off Alexander Avenue. ref: Street View, Alexander Avenue
+  // (5.53963,-0.23011 h139, low resolution): three storeys of pinkish-beige render under deep grey projecting floor
+  // slabs, broad fins between the bays, a flat roof behind a deep grey fascia.
+  {
+    id: 'w781757526', name: 'University of Ghana Medical School', floors: 3, groundH: 4.0, floorH: 3.8,
+    skin: [{ skin: { kind: 'frame', frame: '#8d8b87', finish: 'concrete', module: 3.6, colEvery: 2, colW: 0.6, colD: 0.7, slabH: 0.55, slabD: 1.1,
+      recess: 0.6, infill: { kind: 'punched', wall: '#d6b4a3', finish: 'render', module: 1.8, win: [1.2, 1.6], sill: 0.9, reveal: 0.1, frame: '#5d6064', glass: DARK } } }],
+    // the ground floor set back in shade behind the frame's columns, its windows like the floors above
+    ground: {
+      colonnade: { inset: 1.6, module: 7.2, colW: 0.6, colour: '#8d8b87' },
+      skin: [{ skin: { kind: 'punched', wall: '#c9a797', finish: 'render', module: 1.8, win: [1.2, 1.6], sill: 0.9, reveal: 0.1, frame: '#5d6064', glass: DARK } }],
+    },
+    roof: { parapet: 1.1, coping: '#8d8b87' },
+  },
   // Bukom Boxing Arena (2016). ref: Commons "Bukom Boxing Arena.jpg" (Enock4seth, 2019): a round arena whose drum is
   // painted in orange and yellow patterns, behind a three-storey white front block with blue windows and a red band
   // (its lettering left out).

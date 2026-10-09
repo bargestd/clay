@@ -24,9 +24,16 @@ All from Commons:
 - **Bukom Boxing Arena:** the round drum painted in orange and yellow patterns. The white front block waits for its
   own footprint.
 
+- **University of Ghana Medical School** (9 Oct, from the "Left" list), round its courtyard off Alexander Avenue:
+  - three storeys of pinkish-beige render under deep grey projecting floor slabs;
+  - broad grey fins between the bays;
+  - a flat roof behind a grey fascia.
+  - From Street View on Alexander Avenue (low resolution). Shot `kb-ugms.jpg`.
+
 ## Left
 
-- The Urology and Nephrology Centre (new, no reference yet), the medical school, the polyclinic.
+- **The Urology and Nephrology Centre:** new; Street View near it is old and blurred, and Commons has interiors only
+  (the "Korle Bu 2" to "11" series). The polyclinic is not identified in the data.
 - Korle-Gonno and the beach resorts.
 
 Shots: `docs/screens/kb-v1/`.

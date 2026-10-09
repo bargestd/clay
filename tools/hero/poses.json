@@ -2592,6 +2592,18 @@
   "back": 250
  },
  {
+  "id": "kb-ugms",
+  "name": "University of Ghana Medical School from Alexander Avenue (as SV 5.539634,-0.230106 h139), 30 m back",
+  "lat": 5.539451,
+  "lon": -0.229727,
+  "x": -1077.8,
+  "y": -7801.6,
+  "heading": 139,
+  "agl": 4,
+  "pitch": 6,
+  "back": 55
+ },
+ {
   "id": "ach-air",
   "name": "Achimota School from 150 m, south",
   "lat": 5.627633,

@@ -243,6 +243,7 @@ P = [
  ("lc-sw", "The Law Courts Complex from the High Street, south-west (SV 5.547604,-0.198955 h30)", 5.547604, -0.198955, 30, 1.7, 8, 0),
  ("lc-se", "The Law Courts Complex from 40 m up, south-east (as Commons 'Law Courts Complex Ghana.jpg')", 5.548545, -0.198523, 315, 40, -12, 150),
  ("lc-air", "The Law Courts Complex from 160 m, south-west", 5.548545, -0.198523, 40, 160, -34, 250),
+ ("kb-ugms", "University of Ghana Medical School from Alexander Avenue (as SV 5.539634,-0.230106 h139), 30 m back", 5.539451, -0.229727, 139, 4, 6, 55),
  # Achimota School
  ("ach-air", "Achimota School from 150 m, south", 5.627633, -0.212328, 10, 150, -28, 320),
  ("ach-admin", "Achimota School's administration block from the path, eye level (as Commons 'ACHIMOTA.jpg')", 5.628179, -0.212617, 14, 1.7, 13, 70),

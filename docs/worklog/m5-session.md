@@ -534,3 +534,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   flags, island (Commons photos). The flags are a drape object so each hangs at its pole's ground.
 - 9 Oct: Kaneshie's "Oil Dome" identified (Royalhouse Chapel's auditorium). With no photograph it is a spec: a maroon
   hip roof over plain cream walls (`roofOnly` with a solid skin, so no office windows).
+- 9 Oct: Korle Bu: University of Ghana Medical School as a spec (frame of grey slabs and fins, pink render). The
+  Urology Centre stays procedural: there is no usable reference.
