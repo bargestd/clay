@@ -692,6 +692,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4918.4
 },
 {
+"n": "Piccadilly Casino",
+"x": 4201.4,
+"y": -5334.9
+},
+{
 "n": "Political Science Department",
 "x": 3722.8,
 "y": 4962.1
@@ -880,6 +885,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "University of Ghana banking square",
 "x": 3803.4,
 "y": 3624.8
+},
+{
+"n": "Urbano Hotel",
+"x": 4316.9,
+"y": -4957.5
 },
 {
 "n": "Vice Chancellor's Residence",

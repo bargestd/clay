@@ -137,6 +137,8 @@ P = [
  ("ox-14", "14 Oxford Street from across the street (Street View 5.56555,-0.18115 h110, stepped back)", 5.565546, -0.181146, 110, 1.7, 22, 22),
  ("ox-mall", "Oxford Street Mall (as Street View 5.56075,-0.18197 h245)", 5.560746, -0.181969, 245, 1.7, 25, 0),
  ("ox-air", "Oxford Street from 200 m, south-east", 5.5615, -0.1815, 330, 200, -28, 330),
+ ("ox-37", "37 Oxford Street (as Street View 5.55994,-0.18211 h103)", 5.559936, -0.182112, 103, 1.7, 25, 6),
+ ("ox-urbano", "Urbano Hotel and the Hemingway block (as Street View 5.56518,-0.18121 h100)", 5.56518, -0.18121, 100, 1.7, 15, 4),
  ("lm-oct-ne", "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')", 5.552209, -0.203204, 225, 1.7, 22, 80),
  ("lm-oct-west", "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')", 5.551848, -0.204061, 90, 1.7, 22, 62),
  ("lm-oct-air", "The Octagon from 130 m, north", 5.551848, -0.203592, 200, 130, -32, 210),

@@ -1476,6 +1476,30 @@
   "back": 330
  },
  {
+  "id": "ox-37",
+  "name": "37 Oxford Street (as Street View 5.55994,-0.18211 h103)",
+  "lat": 5.559936,
+  "lon": -0.182112,
+  "x": 4198.0,
+  "y": -5536.2,
+  "heading": 103,
+  "agl": 1.7,
+  "pitch": 25,
+  "back": 6
+ },
+ {
+  "id": "ox-urbano",
+  "name": "Urbano Hotel and the Hemingway block (as Street View 5.56518,-0.18121 h100)",
+  "lat": 5.56518,
+  "lon": -0.18121,
+  "x": 4297.9,
+  "y": -4956.3,
+  "heading": 100,
+  "agl": 1.7,
+  "pitch": 15,
+  "back": 4
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,
