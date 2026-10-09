@@ -549,3 +549,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   core, an ochre tower of fourteen with a crane, a four-storey block.
 - 9 Oct: East Legon's three "towers" identified: an office block on Boundary Road (9 storeys), the 5-storey block on
   Garden Road, and an unfinished 10-storey frame on Spintex Road (detected twice).
+- 9 Oct: East Legon: 80 Spintex Road (the GCB branch) and Radford University College as specs. Gotcha: an anchored
+  part needs a straight run, so `round` on the outline can leave it with nowhere to go.

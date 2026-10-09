@@ -39,10 +39,17 @@ the procedural kernel draws well; the specs are the apartment towers, the hotel,
     it twice): a bare concrete frame of about ten storeys.
   - Shots `el-boundary.jpg`, `el-garden.jpg`, `el-spintexframe.jpg`.
 
+- **80 Spintex Road and Radford University College** (9 Oct, from the "Left" list):
+  - **80 Spintex Road** (the GCB branch's building), Street View Aug 2024: seven storeys; wings in bands of blue glass
+    and mauve cladding round a dark grey middle with square white-framed windows.
+  - **Radford University College,** Lagos Avenue, from a visitor's photo sphere: about eight storeys of blue glass
+    between tall orange piers, beside a white block of punched windows.
+  - Shots `el-spintex80.jpg`, `el-radford.jpg`.
+
 ## Left (no clear view)
 
-- **Behind trees:** Radford and Knutsford University Colleges on Lagos Avenue.
-- **Not identified on Street View:** the GCB branch on Spintex Road, American House.
+- **Knutsford University College:** its buildings are low (8 to 10 m) and stay procedural.
+- **American House:** a three-storey mall (11 m), procedural.
 - **No Street View:** Accra STEM Academy.
 
 Shots: `docs/screens/el-v1/`.

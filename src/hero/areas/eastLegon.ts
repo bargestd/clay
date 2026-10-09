@@ -92,6 +92,31 @@ const specs: HeroSpec[] = [
     ground: { skin: [{ skin: { kind: 'frame', frame: '#a9a398', finish: 'concrete', module: 5, colW: 0.5, colD: 0.05, slabH: 0.35, slabD: 0.3, recess: 4.0, infill: { kind: 'solid', wall: '#6f6a62', finish: 'concrete' } } }] },
     roof: { parapet: 0, deck: '#8d887f' },
   })),
+  // The office building at 80 Spintex Road (a GCB branch on its ground floor). ref: Street View Aug 2024 (5.63264,-0.13890
+  // h158): seven storeys, two wings with rounded ends in bands of blue glass and mauve cladding, round a dark grey middle
+  // with square white-framed windows (the signs left out).
+  {
+    id: 'w692395003', floors: 7, groundH: 4.5, floorH: 3.6,
+    skin: [{ skin: { kind: 'ribbon', band: '#b8a3b4', finish: 'acp', glassH: 2.0, sill: 0.8, module: 1.5, mullion: '#3d5f8a', glass: { tint: '#2f6db8', refl: 0.55 }, bandD: 0.1 } }],
+    parts: [{ anchor: { side: { facing: 338, spread: 60 }, at: 0.5, w: 14, d: 6, out: 0.1 }, floors: [1, 6],
+      skin: [{ skin: { kind: 'punched', wall: '#4d5155', finish: 'acp', module: 3.0, win: [1.4, 1.4], sill: 1.0, reveal: 0.15, frame: '#f2f2ef', glass: DARK, surround: { w: 0.18, d: 0.08, colour: '#f2f2ef' } } }],
+      roof: { parapet: 1.0, coping: '#4d5155' } }],
+    roof: { parapet: 1.0, coping: '#9a8798' },
+  },
+  // Radford University College, Lagos Avenue. ref: a visitor's photo sphere on Lagos Avenue (5.63768,-0.17136 h300, look
+  // only): about eight storeys of blue glass between tall orange piers, beside a white block of punched windows; the
+  // height data's 28 to 35 m about right.
+  {
+    id: 'ob@5363.0,3081.7', name: 'Radford University College', floors: 8, groundH: 4.5, floorH: 3.6,
+    skin: [{ skin: { kind: 'curtain', module: 1.6, mullion: '#d9dde1', mullionW: 0.1, glass: { tint: '#3a7cc4', refl: 0.5 },
+      fins: { every: 3, depth: 0.6, w: 0.5, colour: '#e0702a', above: 1.5 } } }],
+    roof: { parapet: 1.2, coping: '#f1f0ec' },
+  },
+  {
+    id: 'ob@5377.7,3116.6', floors: 7, groundH: 4.5, floorH: 3.4,
+    skin: [{ skin: { kind: 'punched', wall: '#eceae4', finish: 'render', module: 2.8, win: [1.4, 1.5], sill: 0.9, reveal: 0.15, frame: '#5b5f63', glass: DARK } }],
+    roof: { parapet: 1.1, coping: '#dcdad4' },
+  },
 ];
 
 const area: HeroArea = { id: 'east-legon', name: 'East Legon', bounds: [4650, 1430, 9980, 5100], specs };

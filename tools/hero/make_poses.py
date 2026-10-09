@@ -238,6 +238,8 @@ P = [
  ("el-boundary", "The office block on Boundary Road, East Legon (SV 5.628247,-0.171152 h352)", 5.6282466, -0.1711519, 345, 1.7, 22, 0),
  ("el-garden", "The block at 36 Garden Road by A&C Mall (SV 5.642615,-0.152042 h342)", 5.6426148, -0.1520421, 342, 1.7, 22, 0),
  ("el-spintexframe", "The unfinished frame off Spintex Road (SV 5.628322,-0.149172 h337)", 5.6283215, -0.1491722, 337, 1.7, 22, 0),
+ ("el-spintex80", "The office building at 80 Spintex Road (SV 5.632638,-0.138904 h158)", 5.6326382, -0.1389037, 158, 1.7, 18, 0),
+ ("el-radford", "Radford University College on Lagos Avenue (5.63768,-0.17136 h300)", 5.6376787, -0.1713606, 300, 1.7, 20, 0),
  # Holy Spirit Cathedral
  ("hs-front", "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)", 5.562609, -0.206155, 255, 1.7, 20, 0),
  ("hs-junction", "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')", 5.562069, -0.206327, 330, 1.7, 16, 0),
