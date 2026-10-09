@@ -161,6 +161,14 @@ P = [
  ("cbd-wesley", "Wesley Cathedral from Hansen Road (as Street View 5.54117,-0.21529 h72)", 5.541174, -0.215294, 72, 1.7, 18, 0),
  ("cbd-air2", "Central Accra from 220 m, south-east (Premier Towers, Cedi House, Makola)", 5.5460, -0.2010, 315, 220, -26, 380),
  ("cbd-28high", "28 High Street (as Street View 5.53953,-0.20790 h310)", 5.539526, -0.207903, 310, 1.7, 25, 6),
+ # the CBD buildings added on 9 Oct from web photos and Street View
+ ("cbd-gcb-makola", "GCB Bank tower by Makola from 25 m up, south-west (as Commons 'Ghana Commercial Bank Building.jpg')", 5.547574, -0.211062, 45, 25, 2, 110),
+ ("cbd-gcb-high", "GCB Bank on High Street (as Street View 5.54343,-0.20505 h300)", 5.543431, -0.205048, 300, 1.7, 14, 0),
+ ("cbd-akosa", "Akosa Plaza and the new yellow-banded block, Asafoatse Nettey Road, from 25 m up, south-east", 5.542300, -0.208700, 300, 25, 2, 110),
+ ("cbd-tuc", "Hall of Trade Unions from 20 m up over Liberia Lane, south-east", 5.555608, -0.204829, 315, 20, 2, 75),
+ ("cbd-r78", "The pyramid-panelled block on Bishop Lamaire Lake from 25 m up, north-east", 5.541686, -0.207361, 225, 25, 0, 100),
+ ("cbd-epa", "EPA and the Treasury Road block from 60 m, south", 5.550900, -0.200500, 10, 60, -20, 140),
+ ("cbd-atu", "Accra Technical University from 60 m, south-east", 5.554260, -0.206309, 315, 60, -18, 150),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

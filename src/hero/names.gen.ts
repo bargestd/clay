@@ -37,6 +37,51 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6546.5
 },
 {
+"n": "Accra Technical University Administration",
+"x": 1612.3,
+"y": -6223.1
+},
+{
+"n": "Accra Technical University BTech Block",
+"x": 1559.0,
+"y": -6196.9
+},
+{
+"n": "Accra Technical University Engineering Block",
+"x": 1507.4,
+"y": -6148.7
+},
+{
+"n": "Accra Technical University Fashion Block",
+"x": 1435.7,
+"y": -6154.9
+},
+{
+"n": "Accra Technical University Learning Center",
+"x": 1589.8,
+"y": -6257.9
+},
+{
+"n": "Accra Technical University New Hostel",
+"x": 1543.6,
+"y": -6314.2
+},
+{
+"n": "Accra Technical University New IT Block",
+"x": 1514.8,
+"y": -6243.4
+},
+{
+"n": "Accra Technical University Old Hostel",
+"x": 1553.3,
+"y": -6362.0
+},
+{
+"n": "Accra Technical University SRC Complex",
+"x": 1574.0,
+"y": -6280.3
+},
+{
 "n": "African Regent Hotel",
 "x": 4787.3,
 "y": 990.1
@@ -55,6 +100,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Airport Shell",
 "x": 4960.4,
 "y": -650.7
+},
+{
+"n": "Akosa Plaza",
+"x": 1327.2,
+"y": -7470.3
 },
 {
 "n": "Akro-Gate Towers",
@@ -362,6 +412,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -924.2
 },
 {
+"n": "Environmental Protection Agency",
+"x": 2237.5,
+"y": -6468.8
+},
+{
 "n": "Faculty of Arts",
 "x": 3507.6,
 "y": 4529.2
@@ -385,6 +440,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Frank Torto Chemistry Building",
 "x": 3818.0,
 "y": 4744.3
+},
+{
+"n": "GCB Bank High Street",
+"x": 1629.4,
+"y": -7337.5
+},
+{
+"n": "GCB Bank Makola",
+"x": 984.7,
+"y": -6909.3
 },
 {
 "n": "GCB Bank head office",
@@ -440,6 +505,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Gulf House",
 "x": 4717.2,
 "y": 2086.5
+},
+{
+"n": "Hall of Trade Unions",
+"x": 1680.9,
+"y": -6014.9
 },
 {
 "n": "Holy Trinity Cathedral",

@@ -31,11 +31,33 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py cbd -
 - **28 High Street:** green glass on the south-west face; on the south-east front, a red band with round porthole
   windows (drawn square) between silver panel bands round rounded corners. It stands behind a hoarding.
 
+- **Added on 9 Oct** from web photos and Street View, at Kobina's request for the buildings still missing:
+  - **GCB Bank Makola** (Kojo Thompson Road): nine storeys of deep white slab bands over strips of dark windows,
+    with solid ends, on a two-storey banking hall. Commons "Ghana Commercial Bank Building.jpg" and "... 2.jpg"
+    (Fquasie, CC BY-SA 4.0).
+  - **GCB Bank High Street** (beside the Bank of Ghana): three storeys of blue glass between tapering white fins, and
+    a set-back top floor with a mast. Street View Sept 2024; Commons "GCB, Accra Street.jpg" (jbdodane, CC BY 2.0).
+  - **Akosa Plaza** (Asafoatse Nettey Road): grey stone piers, recessed balconies with bar rails, blue glass on the
+    top two floors. Street View Sept 2024.
+  - **The new block by the post office** (Asafoatse Nettey Road): six storeys, finished since the Open Buildings
+    data. It has grey stone piers and yellow slab bands round silver-framed glass. Street View Sept 2024.
+  - **The block on Bishop Lamaire Lake** (r7809204): cream panels in a relief of small pyramids, and cantilevered
+    balconies over a granite ground floor. Street View Sept 2024.
+  - **Hall of Trade Unions** (Liberia Lane): a white egg-crate of fins and slabs on the long faces, tan ends with
+    small windows, and an open frame along the roof. Street View Jan 2016, and the Daily Graphic's photo of Feb 2019
+    (Enoch Darfah Frimpong), looked at only.
+  - **The government block on Treasury Road**: cream render with deep-set windows. Street View Jan 2016.
+  - **Environmental Protection Agency**: cream render with bands of windows under a salmon top floor. It is only
+    seen through trees from Starlets 91 Road, so confidence is low.
+  - **Accra Technical University**: fifteen blocks in cream render with blue frames and open galleries, and the New
+    Hostel's courtyard ring by the kernel. Commons photos by Amuzujoe, Serieminou and Saliousoft (all CC BY-SA 4.0).
+  - Two ids in the inventory were not missing: p775642523 is part of the World Trade Center and p389939159 part of
+    the Octagon, both hand-built landmarks.
+
 ## Left
 
-- The GCB buildings on Thorpe Road and Kwame Nkrumah Avenue, which are too far back to read from the street.
-- The EPA, which has no Street View.
 - The market streets of Makola and Tudu (stalls and two-storey shops, still procedural).
-- Akosa Plaza, the Accra Technical University blocks, and the Hall of Trade Unions.
+- The other GCB branches (w772867057, w773060031) and the smaller blocks round Accra Technical University.
+- The EPA, from a clear view when there is one.
 
-Shots: `docs/screens/cbd-v1/`. Sheet: `docs/screens/hero-cbd-sheet.jpg`.
+Shots: `docs/screens/cbd-v1/`, `docs/screens/cbd-v2/`. Sheet: `docs/screens/hero-cbd-sheet.jpg`.

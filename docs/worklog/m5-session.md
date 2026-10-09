@@ -433,3 +433,9 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   gatehouses. The landmark registry takes `drop` now (footprints a model draws itself). Draped ground polygons are cut
   into triangles of at most 8 m, or big ones cut through the terrain and hide each other. Shots
   `docs/screens/lm-v5/`.
+- 9 Oct: the CBD buildings still missing, from web photos (Commons; one Daily Graphic photo, looked at only) and Street
+  View: GCB Bank Makola and High Street, Akosa Plaza, the new block by the post office, r7809204, the Hall of Trade
+  Unions, the Treasury Road block, the EPA (low confidence), and fifteen Accra Technical University blocks
+  (`cbd.ts`). The inventory's p775642523 and p389939159 are parts of the World Trade Center and the Octagon, already
+  hand-built. Commons rate-limits its API after a few calls; `index.php?action=raw` and `Special:FilePath` still
+  answer. Shots `docs/screens/cbd-v2/`. Next: Cantonments, East Legon.
