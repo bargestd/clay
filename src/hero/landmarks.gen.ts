@@ -1668,6 +1668,33 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
+    "id": "la-palm-gate",
+    "name": "La-Palm Royal Beach Hotel gate",
+    "file": "landmarks/la-palm-gate.glb",
+    "anchor": [
+      8557.9,
+      -5164.2
+    ],
+    "bounds": [
+      8527,
+      -5196,
+      8594,
+      -5143
+    ],
+    "replace": [
+      "w538212838",
+      "w538212840"
+    ],
+    "noWalls": [
+      [
+        8447.9,
+        -5199.2,
+        8637.9,
+        -5149.2
+      ]
+    ]
+  },
+  {
     "id": "bank-square",
     "name": "The Bank Square, Bank of Ghana head office",
     "file": "landmarks/bank-square.glb",

@@ -23,10 +23,22 @@ procedural kernel draws.
 - **Artists Alliance Gallery (Omanye House):** maroon render with a dark parapet. Its low hip roofs are left out,
   because a hip over its irregular outline overhangs the street.
 
+- **La-Palm Royal Beach Hotel's gate, hand-built** (`blender/landmarks/la_palm_gate.py`, 9 Oct, from the "Left"
+  list), from Commons "La-Palm Royal Beach Hotel 02.jpg" and "03.jpg":
+  - **The towers:** two square white towers either side of the drive, where OSM traced them round their pent roofs.
+    Each has a terracotta pent near the top, a small white lantern with openings, a second small pent, and a pointed
+    bronze spire with a finial.
+  - **The wing walls:** on each tower's outer side, a white wall whose terracotta-capped top sweeps down to the fence,
+    with planters at their feet. The hotel's name on them is left out.
+  - **The fence:** along La Road, on the car parks' edges: white piers on a white base, with panels of terracotta
+    lattice blocks.
+  - **In front:** six flagpoles a side, the flags as plain colours; the planted island; the lift gate.
+  - The hotel itself stays the spec (white under terracotta hips).
+  - Shots: `lp-gate.jpg`, `lp-gate-air.jpg`.
+
 ## Left
 
 - **La General Hospital:** being rebuilt (a building site in Aug 2024).
 - **No view yet:** Zenith University and the Regimanuel Gray block.
-- **The gatehouses of La-Palm:** pointed terracotta caps, worth hand-building with the hotel later.
 
 Shots: `docs/screens/la-v1/`.

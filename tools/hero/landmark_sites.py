@@ -55,6 +55,7 @@ SITES = {
     "law-courts": {"radius": 120, "at": [2379.7, -6795.9], "name": "Law Courts Complex", "osm": ["relation/8448044"], "grounds": True},
     "achimota-admin": {"radius": 110, "at": [819.2, 2019.9], "name": "Achimota School Administration Block", "osm": ["way/146922939"], "grounds": True},
     "holy-spirit": {"radius": 70, "at": [1454.9, -5254.4], "name": "Holy Spirit Cathedral", "osm": ["way/426158380"], "grounds": True},
+    "la-palm-gate": {"radius": 90, "at": [8557.9, -5164.2], "name": "La-Palm Royal Beach Hotel gate", "osm": ["way/11949226"], "grounds": True},
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
 }
 

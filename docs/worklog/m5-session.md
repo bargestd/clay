@@ -530,3 +530,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: Holy Spirit Cathedral hand-built with its bell tower (`holy_spirit.py`, 490 KB). The tower stands in the notch
   at the north-east corner of OSM's plan (Street View on Barnes Avenue). The registry drops an Open Buildings ghost at
   the south transept; the spec in `circle.ts` is gone.
+- 9 Oct: La-Palm Royal Beach Hotel's gate hand-built (`la_palm_gate.py`, 250 KB): towers, wing walls, lattice fence,
+  flags, island (Commons photos). The flags are a drape object so each hangs at its pole's ground.

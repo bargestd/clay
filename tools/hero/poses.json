@@ -2400,6 +2400,30 @@
   "back": 45
  },
  {
+  "id": "lp-gate",
+  "name": "La-Palm Royal Beach Hotel's gate from La Road (as Commons 'La-Palm Royal Beach Hotel 03.jpg')",
+  "lat": 5.563245,
+  "lon": -0.142737,
+  "x": 8560.6,
+  "y": -5169.8,
+  "heading": 175,
+  "agl": 1.7,
+  "pitch": 9,
+  "back": 34
+ },
+ {
+  "id": "lp-gate-air",
+  "name": "La-Palm Royal Beach Hotel's gate and the hotel from 40 m, north",
+  "lat": 5.563245,
+  "lon": -0.142737,
+  "x": 8560.6,
+  "y": -5169.8,
+  "heading": 170,
+  "agl": 40,
+  "pitch": -24,
+  "back": 90
+ },
+ {
   "id": "hs-front",
   "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
   "lat": 5.562609,

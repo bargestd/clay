@@ -223,6 +223,9 @@ P = [
  ("kn-footbridge", "The Kaneshie Second footbridge over Dr. Busia High Street, south of the market, from 15 m up", 5.565310, -0.235930, 300, 15, -10, 60),
  ("kn-corner", "Kaneshie Market Complex's east corner and its stair bays from 10 m up, south-south-east (as Commons 'Kaneshi market - 2.jpg')", 5.565605, -0.236034, 346, 10, -2, 60),
  ("kn-corner-w", "Kaneshie Market Complex's west end and its stair bay, 8 m up", 5.566424, -0.237388, 40, 8, 0, 45),
+ # La-Palm Royal Beach Hotel gate
+ ("lp-gate", "La-Palm Royal Beach Hotel's gate from La Road (as Commons 'La-Palm Royal Beach Hotel 03.jpg')", 5.563245, -0.142737, 175, 1.7, 9, 34),
+ ("lp-gate-air", "La-Palm Royal Beach Hotel's gate and the hotel from 40 m, north", 5.563245, -0.142737, 170, 40, -24, 90),
  # Holy Spirit Cathedral
  ("hs-front", "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)", 5.562609, -0.206155, 255, 1.7, 20, 0),
  ("hs-junction", "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')", 5.562069, -0.206327, 330, 1.7, 16, 0),

@@ -792,6 +792,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5257.4
 },
 {
+"n": "La-Palm Royal Beach Hotel gate",
+"x": 8557.9,
+"y": -5164.2
+},
+{
 "n": "Labadi Beach Hotel",
 "x": 9172.8,
 "y": -5063.4

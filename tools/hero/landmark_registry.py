@@ -136,6 +136,9 @@ MODELS = {
     # (and an Open Buildings ghost of the south transept's end, 18 m, where the satellite has trees and parking)
     "holy-spirit": {"site": "holy-spirit", "name": "Holy Spirit Cathedral", "replaces": ["w426158380"],
                     "drop": ["ob@1450.3,-5280.0"], "nowalls": [[-50, -40, 70, 32]]},
+    # the gate's two towers (OSM traced them round their pent roofs); the model has the fence along La Road
+    "la-palm-gate": {"site": "la-palm-gate", "name": "La-Palm Royal Beach Hotel gate", "replaces": ["w538212838", "w538212840"],
+                     "nowalls": [[-110, -35, 80, 15]]},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],
