@@ -1380,6 +1380,30 @@
   "back": 90
  },
  {
+  "id": "ug-sarbah-air",
+  "name": "Mensah Sarbah Hall and the mid campus from 150 m, south",
+  "lat": 5.644814,
+  "lon": -0.186601,
+  "x": 3700.1,
+  "y": 3850.0,
+  "heading": 0,
+  "agl": 150,
+  "pitch": -30,
+  "back": 260
+ },
+ {
+  "id": "ug-campus-air",
+  "name": "The University of Ghana from 400 m, south",
+  "lat": 5.644,
+  "lon": -0.188,
+  "x": 3545.1,
+  "y": 3760.0,
+  "heading": 5,
+  "agl": 400,
+  "pitch": -25,
+  "back": 700
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

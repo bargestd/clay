@@ -37,6 +37,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 990.1
 },
 {
+"n": "African Studies Dept",
+"x": 4221.4,
+"y": 4547.0
+},
+{
 "n": "Agric Science Extension",
 "x": 3963.4,
 "y": 4390.6
@@ -52,9 +57,44 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -96.3
 },
 {
+"n": "Akuafo Hall Annex A",
+"x": 3801.0,
+"y": 4193.1
+},
+{
+"n": "Akuafo Hall Annex B",
+"x": 3803.4,
+"y": 4081.4
+},
+{
+"n": "Akuafo Hall Annex C",
+"x": 3850.2,
+"y": 4137.2
+},
+{
+"n": "Akuafo Hall Annex D",
+"x": 3778.0,
+"y": 4135.0
+},
+{
 "n": "Alexander Kwapong Hall",
 "x": 3795.9,
 "y": 2975.5
+},
+{
+"n": "Anglican Church Legon Hall",
+"x": 3267.7,
+"y": 5085.9
+},
+{
+"n": "Anglican Church- Main Church",
+"x": 3284.0,
+"y": 5142.3
+},
+{
+"n": "Archeology Lecturers Offices",
+"x": 4304.1,
+"y": 4737.4
 },
 {
 "n": "Assemblies of God",
@@ -142,6 +182,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4439.3
 },
 {
+"n": "College of Education",
+"x": 4306.4,
+"y": 4710.1
+},
+{
 "n": "Commonwealth Hall",
 "x": 2978.7,
 "y": 4521.0
@@ -172,9 +217,19 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1125.0
 },
 {
+"n": "Dance practical room",
+"x": 4297.3,
+"y": 4348.7
+},
+{
 "n": "Deloitte Ghana offices",
 "x": 4321.2,
 "y": 1388.6
+},
+{
+"n": "Department of Archaelogy",
+"x": 4304.8,
+"y": 4648.3
 },
 {
 "n": "Department of Chemistry",
@@ -247,6 +302,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4867.2
 },
 {
+"n": "Distance Education Center",
+"x": 4322.9,
+"y": 4544.5
+},
+{
 "n": "Dr. Hilla Limann Hall",
 "x": 3915.5,
 "y": 3042.9
@@ -297,6 +357,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 312.2
 },
 {
+"n": "Florence A.Dolphyne Charlets",
+"x": 2431.3,
+"y": 3452.6
+},
+{
 "n": "Frank Torto Chemistry Building",
 "x": 3818.0,
 "y": 4744.3
@@ -320,6 +385,21 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "GNAT Heights",
 "x": 2945.6,
 "y": -4934.7
+},
+{
+"n": "Geography Lecturers office",
+"x": 4139.2,
+"y": 4550.9
+},
+{
+"n": "Ghana Dance Ensemble",
+"x": 4305.6,
+"y": 4468.8
+},
+{
+"n": "Graduate Block C Legon",
+"x": 3453.6,
+"y": 4079.7
 },
 {
 "n": "Graduate School",
@@ -387,6 +467,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 3488.0
 },
 {
+"n": "J.H. Kwabena Nketia Archives",
+"x": 4289.7,
+"y": 4444.7
+},
+{
+"n": "James Quartey Building",
+"x": 4213.2,
+"y": 4680.5
+},
+{
 "n": "Jean Nelson Aka Hall",
 "x": 3491.4,
 "y": 2804.7
@@ -400,6 +490,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "K Folson Building",
 "x": 3693.5,
 "y": 5025.9
+},
+{
+"n": "K. A. Busia Building",
+"x": 4104.2,
+"y": 4742.5
 },
 {
 "n": "KASS Towers",
@@ -432,9 +527,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4782.1
 },
 {
+"n": "Legon Hall Annex A",
+"x": 3500.5,
+"y": 4197.5
+},
+{
+"n": "Legon Hall Annex B",
+"x": 3497.1,
+"y": 4083.6
+},
+{
+"n": "Legon Interdenominational Church",
+"x": 3268.5,
+"y": 5047.6
+},
+{
 "n": "Legon Post Office",
 "x": 3585.6,
 "y": 4523.0
+},
+{
+"n": "Legon hall barbeque joint",
+"x": 3354.3,
+"y": 4278.8
 },
 {
 "n": "MTN House",
@@ -455,6 +570,31 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Marina Mall",
 "x": 4854.4,
 "y": -776.4
+},
+{
+"n": "Mensah Sarbah Annex A",
+"x": 3824.9,
+"y": 3967.7
+},
+{
+"n": "Mensah Sarbah Annex B",
+"x": 3825.6,
+"y": 3854.1
+},
+{
+"n": "Mensah Sarbah Annex C",
+"x": 3845.7,
+"y": 3910.8
+},
+{
+"n": "Mensah Sarbah Annex D",
+"x": 3802.8,
+"y": 3914.9
+},
+{
+"n": "Mensah Sarbah Hall",
+"x": 3699.2,
+"y": 4010.8
 },
 {
 "n": "Millennium Heights",
@@ -517,6 +657,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4569.4
 },
 {
+"n": "Old law faculty",
+"x": 4263.1,
+"y": 4739.2
+},
+{
 "n": "One Airport Square",
 "x": 4741.7,
 "y": -1031.5
@@ -557,6 +702,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5627.6
 },
 {
+"n": "SRC Union Building",
+"x": 3576.0,
+"y": 4087.8
+},
+{
 "n": "Saddle Block",
 "x": 4979.3,
 "y": 591.7
@@ -570,6 +720,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "School Of Nursing and Midwifery",
 "x": 3313.1,
 "y": 4812.6
+},
+{
+"n": "School of Performing Arts",
+"x": 4283.0,
+"y": 4393.3
 },
 {
 "n": "School of Social Science",
@@ -590,6 +745,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Société Générale / Africa World Airlines",
 "x": 4870.3,
 "y": -878.3
+},
+{
+"n": "Soil Science",
+"x": 4131.9,
+"y": 4439.9
+},
+{
+"n": "St. Thomas Aquinas Catholic Church",
+"x": 3285.4,
+"y": 4949.8
 },
 {
 "n": "Stanbic Heights",
@@ -697,9 +862,24 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 3210.0
 },
 {
+"n": "University of Ghana banking square",
+"x": 3803.4,
+"y": 3624.8
+},
+{
+"n": "Vice Chancellor's Residence",
+"x": 2537.9,
+"y": 4376.6
+},
+{
 "n": "Victory Bible Church International",
 "x": -6039.1,
 "y": -2699.7
+},
+{
+"n": "Vikings Hostel",
+"x": 3801.7,
+"y": 3801.5
 },
 {
 "n": "Villagio",

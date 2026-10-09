@@ -129,6 +129,8 @@ P = [
  ("ug-ish1", "International Students Hostel 1 from the south-west", 5.639397, -0.185555, 45, 1.7, 12, 0),
  ("ug-ish-air", "International Students Hostels from 90 m, south-west", 5.639759, -0.185148, 40, 90, -30, 160),
  ("ug-ish1-mid", "International Students Hostel 1 from 25 m up, south-west", 5.639759, -0.185148, 40, 25, -10, 90),
+ ("ug-sarbah-air", "Mensah Sarbah Hall and the mid campus from 150 m, south", 5.644814, -0.186601, 0, 150, -30, 260),
+ ("ug-campus-air", "The University of Ghana from 400 m, south", 5.6440, -0.1880, 5, 400, -25, 700),
  ("lm-oct-ne", "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')", 5.552209, -0.203204, 225, 1.7, 22, 80),
  ("lm-oct-west", "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')", 5.551848, -0.204061, 90, 1.7, 22, 62),
  ("lm-oct-air", "The Octagon from 130 m, north", 5.551848, -0.203592, 200, 130, -32, 210),
