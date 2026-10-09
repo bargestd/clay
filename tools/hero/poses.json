@@ -1500,6 +1500,18 @@
   "back": 4
  },
  {
+  "id": "rr-socgen",
+  "name": "Societe Generale Ghana head office from Ring Road Central (as Street View 5.57158,-0.20775 h346)",
+  "lat": 5.571584,
+  "lon": -0.207749,
+  "x": 1357.4,
+  "y": -4248.2,
+  "heading": 346,
+  "agl": 1.7,
+  "pitch": 15,
+  "back": 0
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

@@ -6,6 +6,7 @@ look-only links for the reference pass. Writes docs/hero/<name>/inventory.{json,
   uv run python ../tools/hero/inventory.py airport-city --box=5.5975,-0.1830,5.6085,-0.1690
   uv run python ../tools/hero/inventory.py n1 --road=N1 --buffer=60
   uv run python ../tools/hero/inventory.py airport-north --road="Liberation Road" --buffer=180 --clip=5.6055,-0.1850,5.6260,-0.1680 --circle=5.6233,-0.1755,420
+  several roads: --road="Ring Road Central|Ring Road East"
   options: --min-h=0 (skip buildings lower than this, m)  --named (only named or tagged-height buildings)
 """
 from __future__ import annotations
@@ -49,11 +50,12 @@ def main() -> None:
         desc = f"box {args['box']}"
     elif "road" in args:
         want = args["road"]
+        wants = want.split("|")                         # several roads: --road="Ring Road Central|Ring Road East"
         buf = float(args.get("buffer", 60))
         lines = []
         for _, t, coords, *_ in osm["roads"]:
             refs = (t.get("ref") or "").split(";")
-            if want in refs or t.get("name") == want:
+            if any(w in refs or t.get("name") == w for w in wants):
                 lines.append(LineString(coords))
         if not lines:
             sys.exit(f"no road with ref or name {want!r}")

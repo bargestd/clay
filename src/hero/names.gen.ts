@@ -767,6 +767,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4972.3
 },
 {
+"n": "Societe Generale Ghana",
+"x": 1351.8,
+"y": -4209.0
+},
+{
 "n": "Société Générale / Africa World Airlines",
 "x": 4870.3,
 "y": -878.3
