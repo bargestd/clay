@@ -8,8 +8,8 @@ satellite is blacked out over the compound); OSM for the outline, the ring road,
 
 The building, on the Golden Stool (and the user's photos of 9 Oct 2026: the front from the gate, the front at the
 entrance, a corner from the side, an aerial from behind):
-- four towers at the corners of a square under one roof. Each sweeps out on its two outer faces in a concave curve to
-  about twice its width at the podium, clad in a golden lattice: cream ribs every 1.6 m on the face as it is at the top
+- four towers at the corners of a square under one roof. Each sweeps out on its two outer faces in a concave curve,
+  the sides about 14 m at the podium and the fronts and backs about 7 m, clad in a golden lattice: cream ribs every 1.6 m on the face as it is at the top
   and a fan of ribs in the sweep, slim golden members and rails between them. The faces towards the slots between the
   towers are maroon and straight;
 - the slot at the front is wide: two boxes of glass one above the other with a dark band between them, the terrace
@@ -106,7 +106,7 @@ def clip(poly, keep):
 # the sides and back narrow. The bases of the sweeps reach the podium's edges (the OSM outline).
 PL = 7.0                    # the podium of mint panels the towers stand on
 H = 30.0                    # the top of the lattice
-F0 = 14.0                   # how far an outer face sweeps out at the podium
+FU, FV = 14.0, 7.0          # how far the outer side faces and the fronts and backs sweep out at the podium
 TOWERS = (((-19.0, -5.5, 10.5, 25.5), ("u-", "v+")),
           ((5.5, 19.0, 10.5, 25.5), ("u+", "v+")),
           ((-19.0, -3.0, -13.0, 6.0), ("u-", "v-")),
@@ -117,15 +117,15 @@ ZS = [PL + (H - PL) * (k / NZ) ** 0.85 for k in range(NZ + 1)]       # closer to
 CU = 33.5                                                            # the podium's half width; the wings beyond it
 
 
-def flare(z):
-    return F0 * max(0.0, (H - z) / (H - PL)) ** 1.6
+def sweep(z):
+    return max(0.0, (H - z) / (H - PL)) ** 1.6
 
 
 def section(tw, z):
     (u0, u1, v0, v1), outer = tw
-    f = flare(z)
-    return (u0 - f if "u-" in outer else u0, u1 + f if "u+" in outer else u1,
-            v0 - f if "v-" in outer else v0, v1 + f if "v+" in outer else v1)
+    fu, fv = FU * sweep(z), FV * sweep(z)
+    return (u0 - fu if "u-" in outer else u0, u1 + fu if "u+" in outer else u1,
+            v0 - fv if "v-" in outer else v0, v1 + fv if "v+" in outer else v1)
 
 
 def corners(s):
@@ -231,11 +231,11 @@ for k in range(7):
     b.obox(efr, k * 13.0 / 6 - 0.08, k * 13.0 / 6 + 0.08, 0.0, 0.14, 0.0, 4.6, WHITE)
 b.obox(efr, -0.2, 13.2, 0.0, 0.16, 2.9, 3.05, WHITE)
 # the canopy: a white slab with a tapered edge on four columns banded in brown
-b.prism(rect(-12.5, 12.5, 40.0, 50.5), 5.1, 5.8, WHITE, WHITE, bottom=True)
-b.prism(rect(-13.2, 13.2, 49.6, 51.2), 4.9, 5.9, WHITE, WHITE, bottom=True)
+b.prism(rect(-12.5, 12.5, 40.0, 50.5), 7.4, 8.1, WHITE, WHITE, bottom=True)
+b.prism(rect(-13.2, 13.2, 49.6, 51.2), 7.2, 8.2, WHITE, WHITE, bottom=True)
 for cu, cv, r in ((-7.6, 48.6, 0.55), (7.6, 48.6, 0.55), (-3.8, 43.5, 0.45), (3.8, 43.5, 0.45)):
     x, y = XY(cu, cv)
-    prof = [(r, 0.0, WHITE), (r, 0.9, BAND), (r, 1.25, WHITE), (r, 2.4, BAND), (r, 2.75, WHITE), (r, 5.1, WHITE), (0.0, 5.1, WHITE)]
+    prof = [(r, 0.0, WHITE), (r, 1.2, BAND), (r, 1.6, WHITE), (r, 3.2, BAND), (r, 3.6, WHITE), (r, 7.4, WHITE), (0.0, 7.4, WHITE)]
     b.lathe(x, y, [(0.0, 0.0, WHITE)] + prof, seg=14)
 
 # at the back: a white porte-cochere over the drive on slim columns, glazed roofs sloping up from it to the podium
@@ -268,8 +268,10 @@ for tw in TOWERS:
         top = secs[-1]
         W = math.dist(top[A_i], top[B_i])
         td = ((top[B_i][0] - top[A_i][0]) / W, (top[B_i][1] - top[A_i][1]) / W)
+        F = FU if name[0] == "v" else FV                     # the face grows by the other outer face's sweep
+        flare = lambda z: F * sweep(z)
         nW = max(2, round(W / 1.6))
-        nF = max(2, round(F0 / 1.6))
+        nF = max(2, round(F / 1.6))
         pos = [W * q / nW for q in range(nW + 1)]
         ribs = [(lambda z, s=s: s) for s in pos] + [(lambda z, mm=mm: W + flare(z) * mm / nF) for mm in range(1, nF + 1)]
         mids = [(lambda z, s=s: s + W / nW / 2) for s in pos[:-1]] + \

@@ -1801,15 +1801,15 @@
  },
  {
   "id": "lm-jubilee-wing",
-  "name": "Jubilee House's north-west corner tower over the wing (as the user's corner photo)",
-  "lat": 5.579626,
-  "lon": -0.188369,
-  "x": 3504.6,
-  "y": -3358.8,
-  "heading": 342,
-  "agl": 6,
-  "pitch": 9,
-  "back": 79
+  "name": "Jubilee House's back corner tower over the west wing's berm (as the user's corner photo)",
+  "lat": 5.579673,
+  "lon": -0.188528,
+  "x": 3487.0,
+  "y": -3353.6,
+  "heading": 68,
+  "agl": 2,
+  "pitch": 14,
+  "back": 70
  },
  {
   "id": "lm-jubilee-back",

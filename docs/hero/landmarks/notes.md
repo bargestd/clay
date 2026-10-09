@@ -114,8 +114,9 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
   Rebuilt on 9 Oct from four photos Kobina sent (the front from the main gate, the entrance canopy, a corner tower over
   the wing, an aerial from behind). They show four towers, not two:
   - **Four corner towers under one roof**, about 45 m square at the top:
-    - each tower's two outer faces sweep out in a concave curve to about 14 m at the podium, meeting in a ridge at the
-      corner;
+    - each tower's two outer faces sweep out in a concave curve, meeting in a ridge at the corner: the sides about
+      14 m at the podium, the fronts and backs about 7 m. The entrance photo shows nearly flat fronts, and the corner
+      photo's ridge leans a little to the side;
     - the faces towards the slots between the towers are maroon and straight;
     - the slot at the front is 11 m wide (the OSM outline's notch), the slots at the sides and back 4 to 6 m;
     - the front towers are narrower than the back ones, as the photos show.
@@ -124,7 +125,7 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
   - **The front slot:** two boxes of glass one above the other with a dark band between, the terrace open above under an
     arch. The narrow slots are glazed deep inside.
   - **The podium:** mint-green panels with a white band at the top (the sweeps land on it), the entrance of dark glass
-    under a white cantilevered canopy on four columns banded in brown. At the back, a porte-cochère with glazed roofs
+    under a white cantilevered canopy (just over the podium, at about 7.5 m) on four columns banded in brown. At the back, a porte-cochère with glazed roofs
     sloping up to the podium.
   - **The roof:** a white space frame with light panels and a solid white edge, floating on slim columns, its ends
     sweeping up; a flag.
