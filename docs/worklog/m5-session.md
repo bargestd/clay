@@ -532,3 +532,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   the south transept; the spec in `circle.ts` is gone.
 - 9 Oct: La-Palm Royal Beach Hotel's gate hand-built (`la_palm_gate.py`, 250 KB): towers, wing walls, lattice fence,
   flags, island (Commons photos). The flags are a drape object so each hangs at its pole's ground.
+- 9 Oct: Kaneshie's "Oil Dome" identified (Royalhouse Chapel's auditorium). With no photograph it is a spec: a maroon
+  hip roof over plain cream walls (`roofOnly` with a solid skin, so no office windows).

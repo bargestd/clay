@@ -47,9 +47,16 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
   (`ob@-1761.1,-4944.5`); skipped (Kobina, 9 Oct), so the footbridge the roads draw shows again
   (`kn-footbridge.jpg`).
 
+- **The Oil Dome** (9 Oct, from the "Left" list): Royalhouse Chapel International's auditorium (about 21,000 seats,
+  Citi Newsroom), the large footprint OSM's "Oil Dome" area holds (Open Buildings, 7,100 m2, 24 m).
+  - No clear photograph: Street View has it hidden behind the shops on Dr. Busia Highway and an unfinished block on
+    Ring Road West, with only a cream wall showing; Commons has none.
+  - So a spec: one great low hipped roof of maroon sheet over the irregular plan (the satellite, looked at only),
+    plain cream walls, the 24 m kept for the ridge.
+  - Searchable in Fly-to as "Oil Dome". Shot `kn-oildome.jpg`.
+
 ## Left
 
-- The large footprint OSM calls "Oil Dome" (135 x 65 m, unidentified).
 - The office blocks by the Kaneshie First Light junction.
 
 Shots: `docs/screens/kn-v1/`.

@@ -1007,6 +1007,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4569.4
 },
 {
+"n": "Oil Dome",
+"x": -1066.8,
+"y": -5217.7
+},
+{
 "n": "Old law faculty",
 "x": 4263.1,
 "y": 4739.2

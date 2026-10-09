@@ -2364,6 +2364,18 @@
   "back": 200
  },
  {
+  "id": "kn-oildome",
+  "name": "The Oil Dome (Royalhouse Chapel) from 60 m, south-east over Ring Road West",
+  "lat": 5.562711,
+  "lon": -0.22951,
+  "x": -1053.7,
+  "y": -5229.4,
+  "heading": 315,
+  "agl": 60,
+  "pitch": -20,
+  "back": 170
+ },
+ {
   "id": "kn-footbridge",
   "name": "The Kaneshie Second footbridge over Dr. Busia High Street, south of the market, from 15 m up",
   "lat": 5.56531,
