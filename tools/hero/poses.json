@@ -2364,6 +2364,18 @@
   "back": 200
  },
  {
+  "id": "kn-footbridge",
+  "name": "The Kaneshie Second footbridge over Dr. Busia High Street, south of the market, from 15 m up",
+  "lat": 5.56531,
+  "lon": -0.23593,
+  "x": -1765.0,
+  "y": -4942.0,
+  "heading": 300,
+  "agl": 15,
+  "pitch": -10,
+  "back": 60
+ },
+ {
   "id": "ach-air",
   "name": "Achimota School from 150 m, south",
   "lat": 5.627633,

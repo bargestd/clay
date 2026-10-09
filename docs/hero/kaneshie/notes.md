@@ -38,6 +38,11 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
     - "Kaneshi market - 2.jpg" (Fquasie, 2021);
     - all CC BY-SA 4.0.
 
+- **The Kaneshie Second footbridge** (OSM way/632223480) over Dr. Busia High Street, south of the market: Open
+  Buildings took the bridge for a 51 m long, 6.8 m tall building lying across the carriageways
+  (`ob@-1761.1,-4944.5`); skipped (Kobina, 9 Oct), so the footbridge the roads draw shows again
+  (`kn-footbridge.jpg`).
+
 ## Left
 
 - The large footprint OSM calls "Oil Dome" (135 x 65 m, unidentified).

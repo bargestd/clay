@@ -220,6 +220,7 @@ P = [
  ("kn-market-pano", "Kaneshie Market Complex's long front from 10 m up at its west end (as Kobina's panorama)", 5.566260, -0.236410, 75, 10, 2, 120),
  ("kn-market-close", "Kaneshie Market Complex's screens close up from the footbridge, 10 m up", 5.566060, -0.236900, 30, 10, 6, 22),
  ("kn-market-roof", "Kaneshie Market Complex's roof of parallel vaults from 80 m, south-west", 5.566260, -0.236410, 30, 80, -25, 200),
+ ("kn-footbridge", "The Kaneshie Second footbridge over Dr. Busia High Street, south of the market, from 15 m up", 5.565310, -0.235930, 300, 15, -10, 60),
  # Achimota School
  ("ach-air", "Achimota School from 150 m, south", 5.627633, -0.212328, 10, 150, -28, 320),
  # Accra Academy

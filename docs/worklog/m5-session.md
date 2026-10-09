@@ -499,3 +499,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   `"clear"` without outlines (a campus) and an `extent` for a model with no footprint; the loader stands instances under
   a `perch_*` Empty on their building's ground group or on the terrain. Hip roofs on L/T/U plans as the union of hips
   over maximal rectangles. 2.7 MB with 10k instances.
+- 9 Oct: Kaneshie: the Open Buildings "building" south of the market was the Kaneshie Second footbridge lying across
+  Dr. Busia High Street; skipped (Kobina), the roads' footbridge shows (`docs/screens/kn-v1/kn-footbridge.jpg`).
