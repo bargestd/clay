@@ -110,13 +110,21 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
     fountain in the middle. The OSM relation's inner ring is the courtyard.
   - References: Commons "Ghana National Mosque 2.jpg" (daSupremo) and "Architecture National Mosque Kanda, Accra
     Ghana.jpg" (Warmglow), both CC BY-SA 4.0; the satellite.
-- **Jubilee House** (Flagstaff House; `blender/landmarks/jubilee_house.py`), on the Golden Stool:
-  - two towers clad in a bronze lattice, their outer sides, fronts and backs flaring out towards the ground;
-  - a glazed bridge set back between them on columns;
-  - a wide white roof over both whose ends turn up, with white beams under it;
-  - a podium on the OSM outline (relation/7892588, its inner rings the light wells).
-  - OSM's "Flagstaff House" points sit about 400 m off, east of Liberation Road; the building is the relation.
-  - References: Commons "Golden Jubilee House.jpg" (Jessica Gardner, CC BY 2.0); the satellite.
+- **Jubilee House** (Flagstaff House; `blender/landmarks/jubilee_house.py`), on the Golden Stool. Reworked on 9 Oct at
+  Kobina's request, with two more photos:
+  - two towers, each about 18 m wide at the top with the lattice to about 32 m, on either side of a 13 m bridge;
+  - each tower's outer side, front and back flare out towards the ground (steep above, spreading near the ground);
+  - a golden lattice of small cells with white ribs running down the curves, over a darker screen;
+  - a maroon pier on the inner edge of the front and back of each tower;
+  - the lowest storey a band of pale green glass between white mullions that keeps to the flare;
+  - the bridge of blue-green glass set back between the towers;
+  - the white roof floating on slim columns: a deep overhang, a fascia of white ribs, a grid of beams under it, the
+    long ends sweeping up; a flagpole;
+  - the office wings round them as one storey of the same green glass on the OSM outline (relation/7892588).
+  - OSM's "Flagstaff House" points sit about 400 m off, east of Liberation Road. The satellite is blacked out over the
+    compound.
+  - References: Commons "Golden Jubilee House.jpg" (Jessica Gardner, CC BY 2.0), "The Golden Jubilee House.jpg"
+    (James Cridland, CC BY 2.0), "Jubilee House.jpg" (Amuzujoe, CC BY-SA 4.0).
 - **The Ministries district** (`src/hero/areas/ministries.ts`), as specs:
   - Job 600: the 152 m slab of twelve storeys with three glazed stair towers on its front, teal at the ends and blue in
     the middle; the coat of arms is left out. Commons "Ghana Job 600.jpg" (Fkoku, CC BY-SA 4.0).
