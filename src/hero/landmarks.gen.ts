@@ -1631,6 +1631,32 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
+    "id": "achimota-admin",
+    "name": "Achimota School Administration Block",
+    "file": "landmarks/achimota-admin.glb",
+    "anchor": [
+      819.2,
+      2019.9
+    ],
+    "bounds": [
+      765,
+      1983,
+      873,
+      2067
+    ],
+    "replace": [
+      "w146922939"
+    ],
+    "noWalls": [
+      [
+        769.2,
+        1914.9,
+        859.2,
+        2054.9
+      ]
+    ]
+  },
+  {
     "id": "bank-square",
     "name": "The Bank Square, Bank of Ghana head office",
     "file": "landmarks/bank-square.glb",

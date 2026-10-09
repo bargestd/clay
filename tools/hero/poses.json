@@ -2508,6 +2508,30 @@
   "back": 320
  },
  {
+  "id": "ach-admin",
+  "name": "Achimota School's administration block from the path, eye level (as Commons 'ACHIMOTA.jpg')",
+  "lat": 5.628179,
+  "lon": -0.212617,
+  "x": 817.9,
+  "y": 2010.3,
+  "heading": 14,
+  "agl": 1.7,
+  "pitch": 13,
+  "back": 70
+ },
+ {
+  "id": "ach-admin-air",
+  "name": "Achimota School's administration block and clock tower from 50 m, south-west",
+  "lat": 5.628179,
+  "lon": -0.212617,
+  "x": 817.9,
+  "y": 2010.3,
+  "heading": 40,
+  "agl": 50,
+  "pitch": -14,
+  "back": 130
+ },
+ {
   "id": "aa-hall",
   "name": "Accra Academy's K. G. Konuah Hall and clock tower from the forecourt, east (as Commons 'K. G. Konuah hall of Accra Academy.jpg')",
   "lat": 5.572608,

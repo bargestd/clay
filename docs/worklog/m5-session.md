@@ -509,3 +509,7 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
     `ground-sc-court`;
   - the generated compound walls round an old footprint show as a red-brown band unless the registry's `nowalls`
     covers them.
+- 9 Oct: the next places' "Left" items begin (Kobina: "continue with the original list"; the list itself is done).
+  First, Achimota School's administration block hand-built with its clock tower (`achimota_admin.py`, 140 KB), placed
+  on way/146922939 with the entrance where the satellite has it, not on OSM's path. The registry takes out the
+  generated walls round the old plot.

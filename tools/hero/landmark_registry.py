@@ -131,6 +131,9 @@ MODELS = {
         "drop": ["w888719649", "w888719650", "ob@2344.3,-6841.5", "ob@2340.0,-6822.0", "ob@2338.9,-6816.9", "ob@2333.1,-6800.1"],
         "nowalls": [[-48, -92, 96, 82]],
     },
+    # the block, and the generated walls round its old plot: the forecourt and the path in front are open lawn
+    "achimota-admin": {"site": "achimota-admin", "name": "Achimota School Administration Block", "replaces": ["w146922939"],
+                       "nowalls": [[-50, -105, 40, 35]]},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],

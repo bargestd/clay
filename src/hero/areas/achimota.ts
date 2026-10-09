@@ -2,7 +2,7 @@
 // docs/hero/achimota/. ref: Commons "ACHIMOTA.jpg" and "ACHIMOTA SCHOOL.jpg" (Kandymotownie, 2009: the administration block),
 // "Aggrey Chapel.jpg" (Kandymotownie, public domain): white colonial blocks with rows of windows and arcades under dark grey
 // tile hip roofs. The kernel draws the roofs over the plans (the courtyard houses included); storeys from the height data.
-// The administration block's clock tower waits for its footprint to be told apart.
+// The administration block (w146922939) is hand-built with its clock tower (blender/landmarks/achimota_admin.py).
 import type { HeroArea, HeroSpec } from '../types';
 
 const CAMPUS: [string, string, number][] = [

@@ -54,6 +54,7 @@ SITES = {
     "accra-academy": {"radius": 470, "at": [-2604.0, -4182.0], "name": "Accra Academy", "osm": ["way/339660117"], "grounds": True},
     "supreme-court": {"radius": 170, "at": [1679.4, -7134.0], "name": "Supreme Court of Ghana", "osm": ["way/1211246299"], "grounds": True},
     "law-courts": {"radius": 120, "at": [2379.7, -6795.9], "name": "Law Courts Complex", "osm": ["relation/8448044"], "grounds": True},
+    "achimota-admin": {"radius": 110, "at": [819.2, 2019.9], "name": "Achimota School Administration Block", "osm": ["way/146922939"], "grounds": True},
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
 }
 

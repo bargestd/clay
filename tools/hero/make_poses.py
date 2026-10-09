@@ -235,6 +235,8 @@ P = [
  ("lc-air", "The Law Courts Complex from 160 m, south-west", 5.548545, -0.198523, 40, 160, -34, 250),
  # Achimota School
  ("ach-air", "Achimota School from 150 m, south", 5.627633, -0.212328, 10, 150, -28, 320),
+ ("ach-admin", "Achimota School's administration block from the path, eye level (as Commons 'ACHIMOTA.jpg')", 5.628179, -0.212617, 14, 1.7, 13, 70),
+ ("ach-admin-air", "Achimota School's administration block and clock tower from 50 m, south-west", 5.628179, -0.212617, 40, 50, -14, 130),
  # Accra Academy
  ("aa-hall", "Accra Academy's K. G. Konuah Hall and clock tower from the forecourt, east (as Commons 'K. G. Konuah hall of Accra Academy.jpg')", 5.572608, -0.244036, 222, 1.7, 14, 40),
  ("aa-air", "Accra Academy from 180 m, south-east", 5.572279, -0.243250, 315, 180, -30, 330),

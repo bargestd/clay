@@ -127,6 +127,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6280.3
 },
 {
+"n": "Achimota School Administration Block",
+"x": 819.2,
+"y": 2019.9
+},
+{
 "n": "Achimota School Assembly Hall",
 "x": 709.5,
 "y": 1979.4
