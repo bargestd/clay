@@ -2328,6 +2328,18 @@
   "back": 90
  },
  {
+  "id": "kn-market-pano",
+  "name": "Kaneshie Market Complex's long front from 10 m up at its west end (as Kobina's panorama)",
+  "lat": 5.56626,
+  "lon": -0.23641,
+  "x": -1818.2,
+  "y": -4837.0,
+  "heading": 75,
+  "agl": 10,
+  "pitch": 2,
+  "back": 120
+ },
+ {
   "id": "ach-air",
   "name": "Achimota School from 150 m, south",
   "lat": 5.627633,

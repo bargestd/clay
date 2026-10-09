@@ -108,6 +108,7 @@ MODELS = {
     "number-one-oxford": {"site": "number-one-oxford", "name": "Number One Oxford Street", "replaces": ["w853036295"]},
     # the next places: Kwame Nkrumah Circle, Adabraka, Asylum Down, North Ridge
     "su-tower": {"site": "su-tower", "name": "SU Tower", "replaces": ["w607178005"]},
+    "kaneshie-market": {"site": "kaneshie-market", "name": "Kaneshie Market Complex", "replaces": ["w276981508"]},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],

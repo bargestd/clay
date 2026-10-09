@@ -49,6 +49,7 @@ SITES = {
     "jubilee-house": {"radius": 240, "at": [3498.0, -3346.0], "name": "Jubilee House", "osm": ["relation/7892588"]},
     "number-one-oxford": {"radius": 40, "at": [4280.0, -4822.7], "name": "Number One Oxford Street", "osm": ["way/853036295"]},
     "su-tower": {"radius": 60, "at": [1968.8, -5147.9], "name": "SU Tower", "osm": ["way/607178005"]},
+    "kaneshie-market": {"radius": 130, "at": [-1818.6, -4836.7], "name": "Kaneshie Market Complex", "osm": ["way/276981508"]},
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
 }
 

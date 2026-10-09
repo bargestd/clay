@@ -474,3 +474,7 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: Kaneshie (area `kaneshie`): the Kaneshie Market Complex in its pre-branding cream.
 - 9 Oct: Achimota School (area `achimota`): all 58 OSM buildings in its style (white, dark grey tile hip roofs through
   the kernel), the halls and houses in Fly-to; the clock tower waits. PROGRESS "next places" updated.
+- 9 Oct: Kaneshie Market Complex hand-built (`kaneshie_market.py`) after Kobina pointed out its missing exterior and
+  colour: yellow frames, white block screens, the teal fascia, the cresting parapet and the barrel vaults behind it.
+  The yellow is drawn on Kobina's word (the brand-colour rule gives way to what the building is known by); logos and
+  slogans still out.

@@ -628,6 +628,24 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
+    "id": "kaneshie-market",
+    "name": "Kaneshie Market Complex",
+    "file": "landmarks/kaneshie-market.glb",
+    "anchor": [
+      -1818.6,
+      -4836.7
+    ],
+    "bounds": [
+      -1947,
+      -4930,
+      -1711,
+      -4753
+    ],
+    "replace": [
+      "w276981508"
+    ]
+  },
+  {
     "id": "bank-square",
     "name": "The Bank Square, Bank of Ghana head office",
     "file": "landmarks/bank-square.glb",

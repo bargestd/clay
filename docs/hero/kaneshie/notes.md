@@ -7,19 +7,26 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
 
 ## Built
 
-- **Kaneshie Market Complex:** the long three-storey block. The upper floors are screens of grey decorative concrete
-  blocks between cream columns and slab bands; the ground floor is open stalls behind the columns. Since 2020 it has
-  been painted in a telecom brand's yellow with slogans, so it is drawn in the cream of the 2014 photo instead.
-- References: Commons:
-  - "Kaneshie market.jpg" (Kwameghana, 2014);
-  - "Kaneshie Market Accra.jpg" (NanaYawBotar, 2020);
-  - "Kaneshi market - 2.jpg" (Fquasie, 2021);
-  - all CC BY-SA 4.0.
+- **Kaneshie Market Complex**, hand-built (`blender/landmarks/kaneshie_market.py`) after Kobina pointed out its
+  missing exterior and colour:
+  - bays of about 6.7 m between deep yellow pilasters;
+  - two storeys of white decorative concrete-block screens with their pattern of openings, and yellow bands at the
+    floors;
+  - a deep teal fascia band over the open stalls (its advertising and slogans left out);
+  - a tall yellow parapet that crests in a wave over every bay, with a grey barrel vault of the roof behind each
+    crest.
+  - The yellow is drawn as Kobina asked: it is the colour the building is known by now, though it came with a
+    telecom brand's paint in 2020. The logos and slogans stay out.
+  - References: Kobina's two photos (9 Oct 2026: the long front, and a 2024 panorama), and Commons:
+    - "Kaneshie market.jpg" (Kwameghana, 2014);
+    - "Kaneshie Market Accra.jpg" (NanaYawBotar, 2020);
+    - "Kaneshi market - 2.jpg" (Fquasie, 2021);
+    - all CC BY-SA 4.0.
 
 ## Left
 
 - The large footprint OSM calls "Oil Dome" (135 x 65 m, unidentified).
 - The office blocks by the Kaneshie First Light junction.
-- The market's arched parapet edge.
+- The market's stair towers and solid yellow end walls with small windows.
 
 Shots: `docs/screens/kn-v1/`.
