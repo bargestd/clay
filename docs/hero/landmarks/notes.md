@@ -97,3 +97,16 @@ view for roofs and plan where no photo shows them. Signage and lettering are lef
 
 Each model is one or two draw calls (opaque, glass), 0.8-1.0 MB of glTF, loaded only near the camera. Shots at the
 landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
+
+## Street 5: the city's other landmarks (9 Oct)
+
+- **Ghana National Mosque** (Kawukudi, Kanda; `blender/landmarks/national_mosque.py`): the Ottoman-style mosque.
+  - The prayer hall has sandstone walls with two tiers of paired arched windows behind lattice, under striped beige and
+    red-brown arches.
+  - A central dome sits on a drum of windows, with four half-domes, four corner domes and small domes along the side
+    galleries.
+  - Four pencil minarets, about 55 m, each with two balconies, stand at the hall's corners.
+  - The courtyard on the west is ringed by arcades on marble columns, every bay under its own small dome, with a
+    fountain in the middle. The OSM relation's inner ring is the courtyard.
+  - References: Commons "Ghana National Mosque 2.jpg" (daSupremo) and "Architecture National Mosque Kanda, Accra
+    Ghana.jpg" (Warmglow), both CC BY-SA 4.0; the satellite.

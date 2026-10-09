@@ -1512,6 +1512,42 @@
   "back": 0
  },
  {
+  "id": "lm-mosque-w",
+  "name": "Ghana National Mosque from 25 m up, west, along its axis",
+  "lat": 5.590602,
+  "lon": -0.189646,
+  "x": 3363.0,
+  "y": -2145.0,
+  "heading": 69,
+  "agl": 25,
+  "pitch": 5,
+  "back": 110
+ },
+ {
+  "id": "lm-mosque-se",
+  "name": "Ghana National Mosque from 15 m up, south-east",
+  "lat": 5.590602,
+  "lon": -0.189646,
+  "x": 3363.0,
+  "y": -2145.0,
+  "heading": 300,
+  "agl": 15,
+  "pitch": 12,
+  "back": 85
+ },
+ {
+  "id": "lm-mosque-air",
+  "name": "Ghana National Mosque from 70 m, south",
+  "lat": 5.590602,
+  "lon": -0.189646,
+  "x": 3363.0,
+  "y": -2145.0,
+  "heading": 10,
+  "agl": 70,
+  "pitch": -32,
+  "back": 120
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

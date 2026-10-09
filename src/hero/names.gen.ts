@@ -397,6 +397,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4468.8
 },
 {
+"n": "Ghana National Mosque",
+"x": 3363.0,
+"y": -2145.0
+},
+{
 "n": "Graduate Block C Legon",
 "x": 3453.6,
 "y": 4079.7

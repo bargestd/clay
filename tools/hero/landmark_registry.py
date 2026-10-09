@@ -93,6 +93,8 @@ MODELS = {
         # the pitch is flat in the terrain (terrain.flatten_stadiums): the model stands on it
         "ground": [0, 0],
     },
+    # street 5: the city's other landmarks
+    "national-mosque": {"site": "national-mosque", "name": "Ghana National Mosque", "replaces": ["r13161605"]},
     # street 5: Oxford Street (Osu)
     "number-one-oxford": {"site": "number-one-oxford", "name": "Number One Oxford Street", "replaces": ["w853036295"]},
 }

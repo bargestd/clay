@@ -428,6 +428,24 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
+    "id": "national-mosque",
+    "name": "Ghana National Mosque",
+    "file": "landmarks/national-mosque.glb",
+    "anchor": [
+      3363.0,
+      -2145.0
+    ],
+    "bounds": [
+      3290,
+      -2204,
+      3425,
+      -2086
+    ],
+    "replace": [
+      "r13161605"
+    ]
+  },
+  {
     "id": "number-one-oxford",
     "name": "Number One Oxford Street",
     "file": "landmarks/number-one-oxford.glb",
