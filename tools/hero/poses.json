@@ -2652,6 +2652,18 @@
   "back": 0
  },
  {
+  "id": "cbd-gcbknk",
+  "name": "The GCB branch at 38 Kwame Nkrumah Avenue (SV 5.55454,-0.21151 h74)",
+  "lat": 5.5545396,
+  "lon": -0.2115086,
+  "x": 940.8,
+  "y": -6133.1,
+  "heading": 74,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 0
+ },
+ {
   "id": "hs-front",
   "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
   "lat": 5.562609,

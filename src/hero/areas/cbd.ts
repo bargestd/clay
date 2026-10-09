@@ -260,6 +260,14 @@ const specs: HeroSpec[] = [
     id: 'r4250578', name: 'Accra Technical University New Hostel', floors: 6, groundH: 3.6, floorH: 3.1, skin: [],
     procedural: { roof: 'flat', wall: '#efe3c4', wallMat: 'render' },
   },
+  // The GCB branch at 38 Kwame Nkrumah Avenue (Adabraka). ref: Street View (5.55454,-0.21151 h74, low resolution): four
+  // storeys of dark blue glass between broad beige stone piers, a stone crown over the middle (its emblem left out).
+  {
+    id: 'w772867057', floors: 4, groundH: 4.5, floorH: 3.6,
+    skin: [{ skin: { kind: 'curtain', module: 1.5, mullion: '#3d4a5a', mullionW: 0.08, glass: { tint: '#24406a', refl: 0.55 },
+      fins: { every: 5, depth: 0.9, w: 1.0, colour: '#cbb89a', above: 2.2 } } }],
+    roof: { parapet: 1.4, coping: '#cbb89a' },
+  },
   // Environmental Protection Agency, opposite the Registrar General's Department. ref: Street View Starlets 91 Rd Sept
   // 2024 (5.55125,-0.19981 h0; through trees): about six storeys of cream render with long bands of windows under a
   // salmon top. Low confidence: no clear view.

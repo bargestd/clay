@@ -245,6 +245,7 @@ P = [
  ("cant-cantclose", "The flats on Second Cantonments Close (SV 5.581503,-0.179377 h275)", 5.5815033, -0.1793767, 275, 1.7, 20, 0),
  ("cant-abokobi", "The cream flats at 15 Abokobi Road (SV 5.58642,-0.16621 h345)", 5.5864203, -0.1662098, 345, 1.7, 22, 0),
  ("cant-fifthcirc", "The unfinished block at 31 Fifth Circular Road (SV 5.583673,-0.166376 h275)", 5.5836725, -0.1663756, 275, 1.7, 22, 0),
+ ("cbd-gcbknk", "The GCB branch at 38 Kwame Nkrumah Avenue (SV 5.55454,-0.21151 h74)", 5.5545396, -0.2115086, 74, 1.7, 12, 0),
  # Holy Spirit Cathedral
  ("hs-front", "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)", 5.562609, -0.206155, 255, 1.7, 20, 0),
  ("hs-junction", "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')", 5.562069, -0.206327, 330, 1.7, 16, 0),

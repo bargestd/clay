@@ -54,10 +54,14 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py cbd -
   - Two ids in the inventory were not missing: p775642523 is part of the World Trade Center and p389939159 part of
     the Octagon, both hand-built landmarks.
 
+- **The GCB branch at 38 Kwame Nkrumah Avenue** (w772867057; 9 Oct, from the "Left" list), Street View (low
+  resolution): four storeys of dark blue glass between broad beige stone piers, a stone crown (its emblem left out).
+  Shot `cbd-v2/cbd-gcbknk.jpg`.
+
 ## Left
 
 - The market streets of Makola and Tudu (stalls and two-storey shops, still procedural).
-- The other GCB branches (w772867057, w773060031) and the smaller blocks round Accra Technical University.
+- The smaller blocks round Accra Technical University. (The GCB footprint w773060031 is a two-storey "hut": procedural.)
 - The EPA, from a clear view when there is one.
 
 Shots: `docs/screens/cbd-v1/`, `docs/screens/cbd-v2/`. Sheet: `docs/screens/hero-cbd-sheet.jpg`.
