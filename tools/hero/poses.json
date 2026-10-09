@@ -1440,6 +1440,42 @@
   "back": 200
  },
  {
+  "id": "ox-14",
+  "name": "14 Oxford Street from across the street (Street View 5.56555,-0.18115 h110, stepped back)",
+  "lat": 5.565546,
+  "lon": -0.181146,
+  "x": 4305.0,
+  "y": -4915.8,
+  "heading": 110,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 22
+ },
+ {
+  "id": "ox-mall",
+  "name": "Oxford Street Mall (as Street View 5.56075,-0.18197 h245)",
+  "lat": 5.560746,
+  "lon": -0.181969,
+  "x": 4213.8,
+  "y": -5446.6,
+  "heading": 245,
+  "agl": 1.7,
+  "pitch": 25,
+  "back": 0
+ },
+ {
+  "id": "ox-air",
+  "name": "Oxford Street from 200 m, south-east",
+  "lat": 5.5615,
+  "lon": -0.1815,
+  "x": 4265.8,
+  "y": -5363.2,
+  "heading": 330,
+  "agl": 200,
+  "pitch": -28,
+  "back": 330
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

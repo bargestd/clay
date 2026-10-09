@@ -18,6 +18,7 @@ export const HERO_AREAS: AreaEntry[] = [
   { id: 'legon-hill', bounds: [2400, 4100, 3250, 4800], load: () => import('./areas/legonHill').then((m) => m.default) },
   { id: 'ug-south', bounds: [3300, 2100, 4550, 3500], load: () => import('./areas/ugSouth').then((m) => m.default) },
   { id: 'ug-campus', bounds: [2400, 3300, 4350, 5400], load: () => import('./areas/ugCampus').then((m) => m.default) },
+  { id: 'oxford-st', bounds: [3800, -6550, 4500, -4630], load: () => import('./areas/oxfordSt').then((m) => m.default) },
   // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out
   ...LANDMARKS.map((l): AreaEntry => ({
     id: `landmark:${l.id}`, bounds: l.bounds,
