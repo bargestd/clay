@@ -19,10 +19,17 @@ from Street View (Aug 2024, the Lennox Jul 2024); the panos are in each spec's c
 - **Tower Cascades** (Roman Ridge): dark grey bands between white slab edges, and a strip of timber-look panels.
 - **The tower going up on Yooyi Loop:** about eighteen storeys, as a frame.
 
+- **The cluster by the Airport junction** (9 Oct, from the "Left" list): Street View on Agostinho Neto Road (Aug 2024)
+  shows it from the north, where the earlier viewpoints had none. The height data's 68 to 72 m is half again too
+  high.
+  - **An unfinished concrete frame** of about twelve storeys: open floors on bare columns, its stair core a little
+    taller.
+  - **A tower of about fourteen storeys** in ochre render, with recessed balconies down its face and a crane beside it.
+  - **A lower ochre block** of four storeys.
+  - Shots `ar-netocluster*.jpg`.
+
 ## Left
 
-- **No Street View:** the cluster by the Airport junction that reads 72 m (w1311489612 and the Open Buildings
-  footprints round it).
 - **The other apartment blocks of six storeys and more:** they keep the procedural shell at the height data, which
   runs high.
 

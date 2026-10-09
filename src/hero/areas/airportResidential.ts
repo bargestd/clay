@@ -80,6 +80,34 @@ const specs: HeroSpec[] = [
     skin: [{ skin: { kind: 'frame', frame: '#a39d91', finish: 'concrete', module: 5, colW: 0.5, colD: 0.05, slabH: 0.3, slabD: 0.1, recess: 2.0, infill: { kind: 'solid', wall: '#6d675e', finish: 'concrete' } } }],
     roof: { parapet: 0, deck: '#8d887f' },
   },
+  // The cluster by the Airport junction on Agostinho Neto Road (Airport Residential). ref: Street View 13 Agostinho Neto
+  // Road Aug 2024 (5.60033,-0.18710 h250 and h320); the height data's 68 to 72 m is half again too high:
+  // - an unfinished concrete frame of about twelve storeys, open floors on bare columns, its stair core a little taller;
+  // - a tower of about fourteen storeys in ochre render with recessed balconies down its face, a crane beside it;
+  // - a lower ochre block of four storeys with an external stair.
+  {
+    id: 'ob@3582.1,-1111.5', floors: 12, groundH: 4.0, floorH: 3.3,
+    skin: [{ skin: { kind: 'frame', frame: '#a8a296', finish: 'concrete', module: 5, colW: 0.55, colD: 0.05, slabH: 0.35, slabD: 0.3, recess: 4.0, infill: { kind: 'solid', wall: '#6f6a62', finish: 'concrete' } } }],
+    ground: { skin: [{ skin: { kind: 'frame', frame: '#a8a296', finish: 'concrete', module: 5, colW: 0.55, colD: 0.05, slabH: 0.35, slabD: 0.3, recess: 4.0, infill: { kind: 'solid', wall: '#6f6a62', finish: 'concrete' } } }] },
+    roof: { parapet: 0, deck: '#8d887f' },
+  },
+  {
+    id: 'w1311489612', floors: 14, groundH: 4.0, floorH: 3.3,
+    skin: [{ skin: { kind: 'punched', wall: '#a8a296', finish: 'concrete', module: 4.0, win: [0.7, 2.2], sill: 0.6, reveal: 0.3, frame: '#3a3d40', glass: { tint: '#24292d', refl: 0.2 } } }],
+    roof: { parapet: 0.8, coping: '#a8a296' },
+  },
+  {
+    id: 'ob@3610.7,-1019.6', floors: 14, groundH: 4.0, floorH: 3.2,
+    skin: [{ skin: { kind: 'punched', wall: '#d6aa5c', finish: 'render', module: 3.0, win: [1.4, 1.6], sill: 0.8, reveal: 0.15, frame: '#5b5f63', glass: DARK, surround: { w: 0.15, d: 0.05, colour: '#e9d3a4' } } }],
+    balconies: [{ sides: 'longest', floors: [1, 13], every: 2, w: 1, depth: 1.2, slab: '#e9d3a4', rail: 'solid', railColour: '#d6aa5c' }],
+    roof: { parapet: 1.2, coping: '#e9d3a4' },
+    cranes: [{ at: [-14, 6], h: 58, jib: 40, heading: 210 }],
+  },
+  {
+    id: 'ob@3625.2,-1052.2', floors: 4, groundH: 3.6, floorH: 3.2,
+    skin: [{ skin: { kind: 'punched', wall: '#d6aa5c', finish: 'render', module: 3.0, win: [1.4, 1.5], sill: 0.9, reveal: 0.15, frame: '#5b5f63', glass: DARK } }],
+    roof: { parapet: 1.0, coping: '#e9d3a4' },
+  },
 ];
 
 const area: HeroArea = { id: 'airport-residential', name: 'Airport Residential Area and Roman Ridge', bounds: [1550, -1660, 4440, 560], specs };

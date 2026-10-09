@@ -545,3 +545,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: Osu's two unclear blocks: Access Bank (a white frame drawn as a part one storey 10.8 m tall, with a frame
   skin round a curtain infill) and the slim grey tower with its red stripe (a part 0.9 m wide anchored to the south
   face).
+- 9 Oct: Airport Residential's 72 m cluster, from Agostinho Neto Road: an unfinished frame of twelve storeys and its
+  core, an ochre tower of fourteen with a crane, a four-storey block.

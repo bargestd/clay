@@ -233,6 +233,8 @@ P = [
  ("circ-advantage", "Advantage Place from Mayor Road (SV 5.560924,-0.200858 h312, Sept 2024)", 5.560924, -0.200858, 312, 1.7, 22, 0),
  ("circ-heritage", "Heritage Tower (UBA) from Cruickshank Road (SV 5.55709,-0.201894 h95, Sept 2024)", 5.55709, -0.201894, 95, 1.7, 28, 0),
  ("circ-tradehouse", "Africa Trade House from Liberia Road (SV 5.556152,-0.202125 h50)", 5.556152, -0.202125, 40, 1.7, 25, 0),
+ ("ar-netocluster", "The cluster on Agostinho Neto Road by the Airport junction (SV 5.60033,-0.18710 h280)", 5.6003304, -0.1871015, 280, 1.7, 22, 0),
+ ("ar-netocluster-air", "The Agostinho Neto Road cluster from 80 m, north-east", 5.59975, -0.18728, 225, 80, -24, 160),
  # Holy Spirit Cathedral
  ("hs-front", "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)", 5.562609, -0.206155, 255, 1.7, 20, 0),
  ("hs-junction", "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')", 5.562069, -0.206327, 330, 1.7, 16, 0),

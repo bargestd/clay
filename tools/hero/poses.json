@@ -2508,6 +2508,30 @@
   "back": 0
  },
  {
+  "id": "ar-netocluster",
+  "name": "The cluster on Agostinho Neto Road by the Airport junction (SV 5.60033,-0.18710 h280)",
+  "lat": 5.6003304,
+  "lon": -0.1871015,
+  "x": 3644.9,
+  "y": -1069.2,
+  "heading": 280,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "ar-netocluster-air",
+  "name": "The Agostinho Neto Road cluster from 80 m, north-east",
+  "lat": 5.59975,
+  "lon": -0.18728,
+  "x": 3625.1,
+  "y": -1133.4,
+  "heading": 225,
+  "agl": 80,
+  "pitch": -24,
+  "back": 160
+ },
+ {
   "id": "hs-front",
   "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
   "lat": 5.562609,
