@@ -76,7 +76,11 @@ const specs: HeroSpec[] = [
   hall('r5288833', 'Dr. Hilla Limann Hall', 4),
   hall('r5288834', 'Elizabeth Frances Sey Hall', 4),
   hall('r3697984', 'Jubilee Hall', 4),
+  // ---------------------------------------------------------------------------------------------- the UG Stadium
+  // hand-built (blender/landmarks/ug_stadium.py); its main stand building is an Open Buildings footprint outside the OSM
+  // stands the model replaces
+  { id: 'ob@4340.5,3207.5', name: 'replaced by ug-stadium', skip: true, floors: 1, skin: [] },
 ];
 
-const area: HeroArea = { id: 'ug-south', name: 'University of Ghana, south campus', bounds: [3300, 2100, 4300, 3500], specs };
+const area: HeroArea = { id: 'ug-south', name: 'University of Ghana, south campus', bounds: [3300, 2100, 4550, 3500], specs };
 export default area;

@@ -44,6 +44,7 @@ SITES = {
     "n1-green": {"radius": 50, "at": [135.0, 442.0], "name": "The green faceted building, N1 Achimota", "osm": ["way/1424426389"]},
     # street 5, other places
     "great-hall": {"radius": 60, "at": [2635.0, 4494.0], "name": "Great Hall, University of Ghana", "osm": ["way/720486436"]},
+    "ug-stadium": {"radius": 140, "at": [4422.0, 3210.0], "name": "University of Ghana Sports Stadium", "osm": ["way/1273337678"]},
 }
 
 

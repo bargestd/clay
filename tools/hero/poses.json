@@ -1308,6 +1308,42 @@
   "back": 330
  },
  {
+  "id": "ug-stadium-track",
+  "name": "UG Stadium from the south-west bend at track level (as Commons 'UG Stadium 1.jpg')",
+  "lat": 5.638393,
+  "lon": -0.180446,
+  "x": 4382.0,
+  "y": 3140.0,
+  "heading": 20,
+  "agl": 1.7,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "ug-stadium-ms",
+  "name": "UG Stadium from the main stand across the bowl (as Commons 'UG Stadium 13.jpg')",
+  "lat": 5.638936,
+  "lon": -0.180716,
+  "x": 4352.1,
+  "y": 3200.0,
+  "heading": 70,
+  "agl": 11,
+  "pitch": -10,
+  "back": 0
+ },
+ {
+  "id": "ug-stadium-air",
+  "name": "UG Stadium from 150 m, south-east",
+  "lat": 5.639026,
+  "lon": -0.180085,
+  "x": 4422.0,
+  "y": 3210.0,
+  "heading": 315,
+  "agl": 150,
+  "pitch": -32,
+  "back": 250
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

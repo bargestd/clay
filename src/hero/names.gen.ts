@@ -682,6 +682,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4443.3
 },
 {
+"n": "University of Ghana Sports Stadium",
+"x": 4422.0,
+"y": 3210.0
+},
+{
 "n": "Victory Bible Church International",
 "x": -6039.1,
 "y": -2699.7

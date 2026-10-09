@@ -51,4 +51,32 @@ There is no Street View on the campus roads.
 - The other halls of residence: Legon, Akuafo and Volta are in the campus core; Mensah Sarbah is still to come.
 - The main gate.
 
-Shots: `docs/screens/lh-v1/`.
+## The rest of the campus
+
+- **University of Ghana Medical Centre** (`src/hero/areas/ugSouth.ts`, area `ug-south`):
+  - the main block, the Women and Children Block, the Outpatients and Administration Block, the Surgical Unit and
+    Buildings 7 and 8;
+  - stone-panel cladding in grey and warm sand, windows set deep in rows of slots, dark-glass lobbies and rooftop plant.
+  - References: Commons "University of Ghana Medical Centre.jpg" and "... 01.jpg" (Jwale2), "... 12.jpg" and
+    "... 20.jpg" (Amuzujoe), all CC BY-SA 4.0; the satellite.
+- **The four halls of 2010-2014** (Alexander Kwapong, Jean Nelson Aka, Dr. Hilla Limann, Elizabeth Frances Sey) and
+  **Jubilee Hall**:
+  - one plan for the four: a 158 x 79 m ring of four storeys round a courtyard;
+  - white render and red-brown sheet hip roofs, through the procedural kernel, which draws courtyards; the authored
+    generator only builds the outer ring.
+  - References: Commons "Alexander Kwapong Hall.jpg" and "Elizabeth Frances Sey Hall.jpg" (Nanakwafoa, CC BY-SA 3.0);
+    the satellite.
+  - Their porticoes, arched entrance windows and recessed balconies wait for facade detail.
+- **University of Ghana Sports Stadium** (hand-built, `blender/landmarks/ug_stadium.py`, built for the 2023 African
+  Games):
+  - a low bowl of green seats in four stands with openings at the corners;
+  - the main stand on the west straight: red seats on a podium of rooms, two glazed levels of boxes, and a deep
+    cantilevered roof, dark on top, white underneath, with steel ribs;
+  - an eight-lane blue track with the sprint straight run on past the south bend, the pitch and its markings, and four
+    lattice floodlight masts.
+  - The pitch is flat in the terrain (`flatten_stadiums`), and the model stands on it. The stand building (an Open
+    Buildings footprint) is skipped in `ugSouth.ts`.
+  - References: Commons "UG Stadium 1.jpg", "UG Stadium 7.jpg", "UG Stadium 13.jpg" (Cca Raheem, CC BY 4.0); the
+    satellite.
+
+Shots: `docs/screens/lh-v1/`, `docs/screens/ug-v2/`.

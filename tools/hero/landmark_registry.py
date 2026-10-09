@@ -87,6 +87,12 @@ MODELS = {
         # Legon Hill, like the campus core, has no compound walls round its buildings
         "nowalls": [[-260, -360, 520, 300]],
     },
+    "ug-stadium": {
+        "site": "ug-stadium", "name": "University of Ghana Sports Stadium",
+        "replaces": ["w1273337670", "w1273337671", "w1273337672", "w1273337673"],  # the OB stand building: skip spec in ugSouth.ts
+        # the pitch is flat in the terrain (terrain.flatten_stadiums): the model stands on it
+        "ground": [0, 0],
+    },
 }
 
 

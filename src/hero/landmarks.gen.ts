@@ -401,5 +401,30 @@ export const LANDMARKS: LandmarkEntry[] = [
         4794.0
       ]
     ]
+  },
+  {
+    "id": "ug-stadium",
+    "name": "University of Ghana Sports Stadium",
+    "file": "landmarks/ug-stadium.glb",
+    "anchor": [
+      4422.0,
+      3210.0
+    ],
+    "bounds": [
+      4326,
+      3071,
+      4518,
+      3349
+    ],
+    "replace": [
+      "w1273337670",
+      "w1273337671",
+      "w1273337672",
+      "w1273337673"
+    ],
+    "ground": [
+      0,
+      0
+    ]
   }
 ];
