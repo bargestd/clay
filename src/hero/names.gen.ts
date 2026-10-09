@@ -2,6 +2,11 @@
 // Fly-to search (src/ui/menu.ts). Do not edit by hand.
 export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 {
+"n": "",
+"x": 4457.6,
+"y": -3136.7
+},
+{
 "n": "ADB House",
 "x": 2070.2,
 "y": -6094.5
@@ -397,6 +402,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -797.7
 },
 {
+"n": "El-Wak Stadium",
+"x": 5311.5,
+"y": -2640.4
+},
+{
 "n": "Elizabeth Frances Sey Hall",
 "x": 3613.9,
 "y": 2869.8
@@ -405,6 +415,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Embassy of Spain",
 "x": 4583.1,
 "y": -390.2
+},
+{
+"n": "Embassy of the United States",
+"x": 5515.2,
+"y": -3388.3
 },
 {
 "n": "Empire Business Centre",
@@ -480,6 +495,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Ghana Dance Ensemble",
 "x": 4305.6,
 "y": 4468.8
+},
+{
+"n": "Ghana Free Zones Authority",
+"x": 6077.1,
+"y": -3677.5
 },
 {
 "n": "Ghana National Mosque",
@@ -942,6 +962,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1110.3
 },
 {
+"n": "The Bank Hospital",
+"x": 6432.5,
+"y": -2752.5
+},
+{
 "n": "The Grand Oyeema",
 "x": 4429.7,
 "y": -1215.2
@@ -997,6 +1022,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -696.3
 },
 {
+"n": "USAID Ghana and West Africa",
+"x": 5462.5,
+"y": -3439.1
+},
+{
 "n": "Unique Insurance building",
 "x": 2971.6,
 "y": -4920.2
@@ -1035,6 +1065,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Urbano Hotel",
 "x": 4316.9,
 "y": -4957.5
+},
+{
+"n": "Vanguard Heights",
+"x": 5951.4,
+"y": -2524.7
 },
 {
 "n": "Vice Chancellor's Residence",

@@ -169,6 +169,15 @@ P = [
  ("cbd-r78", "The pyramid-panelled block on Bishop Lamaire Lake from 25 m up, north-east", 5.541686, -0.207361, 225, 25, 0, 100),
  ("cbd-epa", "EPA and the Treasury Road block from 60 m, south", 5.550900, -0.200500, 10, 60, -20, 140),
  ("cbd-atu", "Accra Technical University from 60 m, south-east", 5.554260, -0.206309, 315, 60, -18, 150),
+ # Cantonments
+ ("cant-gfza", "Ghana Free Zones Authority from 15 m up, south-west (as Commons 'The Ghana Free Zones Authority Head Office Accra.jpg')", 5.576740, -0.165150, 40, 15, 12, 70),
+ ("cant-curve", "The curved glass office on Rangoon Lane (as Street View 5.57270,-0.18006 h342)", 5.572703, -0.180059, 342, 1.7, 22, 0),
+ ("cant-dade", "The office on Dade Street (as Street View 5.57690,-0.17270 h267)", 5.576902, -0.172704, 267, 1.7, 18, 8),
+ ("cant-bank", "The Bank Hospital from 18 m up over Bank Hospital Road, west", 5.585100, -0.161950, 95, 18, 4, 75),
+ ("cant-vanguard", "Vanguard Heights from Fifth Circular Road (as Street View 5.58641,-0.16667 h51)", 5.586414, -0.166667, 51, 1.7, 18, 0),
+ ("cant-embassy", "The US Embassy from Old Fort Road (as Street View 5.57918,-0.17135 h84)", 5.579183, -0.171348, 84, 1.7, 9, 0),
+ ("cant-elwak", "El-Wak Stadium from 60 m, south-west", 5.586300, -0.172900, 40, 60, -25, 150),
+ ("cant-air", "Cantonments from 250 m, south (Free Zones, the Embassy, El-Wak, Vanguard Heights)", 5.581000, -0.168000, 10, 250, -28, 520),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

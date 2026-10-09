@@ -439,3 +439,8 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   (`cbd.ts`). The inventory's p775642523 and p389939159 are parts of the World Trade Center and the Octagon, already
   hand-built. Commons rate-limits its API after a few calls; `index.php?action=raw` and `Special:FilePath` still
   answer. Shots `docs/screens/cbd-v2/`. Next: Cantonments, East Legon.
+- 9 Oct: Cantonments: inventory (12,879 buildings; the file lists the 1,344 of 7 m and more), area `cantonments` (`cantonments.ts`): Ghana Free Zones Authority,
+  the curved glass office on Rangoon Lane, the Dade Street office, The Bank Hospital, Vanguard Heights, the Second
+  Cantonments Close block, two frames, the US Embassy and USAID, El-Wak Stadium's stands. Notes
+  `docs/hero/cantonments/notes.md`, shots `docs/screens/cant-v1/`. East Legon inventory done (24,986; the file lists
+  the 3,841 of 7 m and more, `--min-h=7`, to keep the files small). Next: East Legon.
