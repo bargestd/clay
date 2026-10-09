@@ -57,11 +57,18 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py circl
   - the block south of the mast tower: 86 m in the data, drawn as four storeys;
   - the white block on Cruickshank Road: 71 m in the data, drawn as seven.
 
+- **Premium Place and Advantage Place** (9 Oct, from the "Left" list; Street View from the other side of the trees):
+  - **Premium Place,** King Tackie Avenue: about twelve storeys of blue glass between grey stone fins that rise past
+    the roof.
+  - **Advantage Place,** Mayor Road (Sept 2024): about twelve storeys of sand-coloured stone with a convex front, a blue
+    ribbon window on every floor, over a double-height glazed lobby.
+  - The height data's 57 to 60 m runs high for both (as elsewhere in Ridge).
+  - Shots `circ-premium.jpg`, `circ-advantage.jpg`.
+
 ## Left
 
 - **UBA and the Export Promotion Authority behind the World Trade Center:** 88 m in the height data, with no view.
   They may be the Heritage Tower complex, so they are left as they are.
-- **Behind trees:** Premium Place and Advantage Place.
 - The rest of Adabraka and Asylum Down (two- to five-storey blocks, still procedural).
 
 Shots: `docs/screens/circ-v1/`.

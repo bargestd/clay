@@ -40,6 +40,24 @@ const specs: HeroSpec[] = [
     roof: { parapet: 1.0, coping: '#d98b3f' },
   },
   // Holy Spirit Cathedral, Adabraka, is hand-built with its bell tower (blender/landmarks/holy_spirit.py).
+  // Premium Place, King Tackie Avenue (North Ridge, north of SU Tower). ref: Street View, Hilla Limann Highway at King
+  // Tackie Avenue (5.56435,-0.20179 h245, low resolution): about twelve storeys of blue glass between grey stone fins,
+  // under an open grey frame at the top. The height data's 57 m runs high (as in Ridge); drawn at twelve storeys.
+  {
+    id: 'w639750437', name: 'Premium Place', floors: 12, groundH: 4.5, floorH: 3.6,
+    skin: [{ skin: { kind: 'curtain', module: 1.5, mullion: '#9a9c9c', mullionW: 0.1, glass: { tint: '#2f5f9a', refl: 0.55 },
+      fins: { every: 3, depth: 0.55, w: 0.45, colour: '#b7b6b0', above: 3.0 } } }],
+    roof: { parapet: 1.0, coping: '#b7b6b0' },
+  },
+  // Advantage Place, Mayor Road (Ridge). ref: Street View Mayor Road Sept 2024 (5.56092,-0.20086 h312): about twelve
+  // storeys of sand-coloured stone with a convex front, a ribbon of blue glass on every floor, over a double-height
+  // glazed lobby on a stone base; a cornice at the top. The height data's 60 m runs high; drawn at twelve storeys.
+  {
+    id: 'w187124276', name: 'Advantage Place', floors: 12, groundH: 6.0, floorH: 3.5,
+    skin: [{ skin: { kind: 'ribbon', band: '#d8c7a6', finish: 'stone', glassH: 1.5, sill: 0.9, module: 1.5, mullion: '#3d5f86', glass: { tint: '#2f63a8', refl: 0.5 }, bandD: 0.25 } }],
+    ground: { skin: [{ skin: { kind: 'curtain', module: 1.8, mullion: '#c9b994', mullionW: 0.25, glass: { tint: '#2f63a8', refl: 0.5 } } }] },
+    roof: { parapet: 1.4, coping: '#c9b994' },
+  },
   // The tower with the masts off Cruickshank Road (North Ridge). ref: Street View Cruickshank Rd Sept 2024 (5.55983,
   // -0.19945 h250): about fourteen storeys, a face of blue-green glass between grey panelled sides with punched windows,
   // telecom masts on the roof. The height data's 88 m is too high.

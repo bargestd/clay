@@ -538,3 +538,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Urology Centre stays procedural: there is no usable reference.
 - 9 Oct: Achimota Mall in a new area `achimota-mall` (module written before its import in `index.ts`). Its 8 m storey
   is drawn as a 4.4 m glazed ground storey under the canopy plus the wall above, so the glass doesn't run full height.
+- 9 Oct: Premium Place and Advantage Place (Ridge) as specs from Street View; both are drawn at twelve storeys, not
+  the height data's 57 to 60 m. Kaneshie First Light: no office blocks to author.

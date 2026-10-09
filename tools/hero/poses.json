@@ -2436,6 +2436,30 @@
   "back": 90
  },
  {
+  "id": "circ-premium",
+  "name": "Premium Place from King Tackie Avenue (SV 5.56435,-0.20179 h245)",
+  "lat": 5.56435,
+  "lon": -0.201786,
+  "x": 2018.1,
+  "y": -5048.2,
+  "heading": 245,
+  "agl": 1.7,
+  "pitch": 25,
+  "back": 0
+ },
+ {
+  "id": "circ-advantage",
+  "name": "Advantage Place from Mayor Road (SV 5.560924,-0.200858 h312, Sept 2024)",
+  "lat": 5.560924,
+  "lon": -0.200858,
+  "x": 2120.9,
+  "y": -5427.0,
+  "heading": 312,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
   "id": "hs-front",
   "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
   "lat": 5.562609,

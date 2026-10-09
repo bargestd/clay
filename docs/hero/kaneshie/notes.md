@@ -57,6 +57,7 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
 
 ## Left
 
-- The office blocks by the Kaneshie First Light junction.
+- The "office blocks" by the First Light junction: on a closer look nothing there passes 12 m (two churches and
+  three-storey blocks), so nothing to author.
 
 Shots: `docs/screens/kn-v1/`.
