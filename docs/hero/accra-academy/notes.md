@@ -1,7 +1,7 @@
 # Accra Academy, Bubuashie (M5 Track B, the next places)
 
 The whole campus is hand-built in Blender by a script (`blender/landmarks/accra_academy.py`, site `accra-academy`), and
-the clock tower is its own model (`blender/landmarks/accra_academy_tower.py`). The registry clears every shipped
+since 9 Oct the clock tower is part of it (it was `accra_academy_tower.py`). The registry clears every shipped
 footprint on the campus (OSM way/339660117) and the generated compound walls inside it. `src/hero/areas/accraAcademy.ts`
 only carries the building names for Fly-to.
 
@@ -58,12 +58,12 @@ only carries the building names for Fly-to.
   - the roundabout's island with a monument;
   - the K. G. Konuah courtyard paved round a bust.
 - **The perimeter wall:** white, with piers and coping. Its gates:
-  - the South Gate (main entrance) on Darko Kwame Close: blue sliding gates between white piers, and the gatehouse on
-    the wall line to the right with its gable over the wall;
+  - the main gate on Darko Kwame Close (rebuilt 9 Oct, below; the older Commons photograph showed blue sliding
+    gates between white piers);
   - the east gate;
   - the north footpath gate.
 - **The trees:** the 152 mapped ones and the woods filled at about 9 m (410 in all), as two canopy shapes.
-- **Fly-to:** Accra Academy and its clock tower, the K. G. Konuah Hall, the Dining Hall, the Nana Akuoko Sarpong Hall,
+- **Fly-to:** Accra Academy, the K. G. Konuah Hall and clock tower, the Dining Hall, the Nana Akuoko Sarpong Hall,
   the Science Resource Centre, the Computer Laboratory, the Canteen and the Administration Block.
 
 ## Added on 9 Oct (from the "Left" list)
@@ -79,6 +79,32 @@ only carries the building names for Fly-to.
   4 m down, so the uphill sides are no longer buried. The Dining Hall's ground rises 4 m across its front and 9 m to
   the end of its wing; it now reads as a hall on a raised platform, as in the photograph. The loader's `mid*` ground
   groups (`src/render/landmarks.ts`) do this.
+
+## Rebuilt on 9 Oct from Kobina's photos (the gateway, the gate with the avenue, the hall's front)
+
+- **The main gateway** where Darko Kwame Close comes in from Dr. Busia High Street, square to the avenue:
+  - two tall white pylons, battered at the foot and tapering;
+  - on each, a brown pent ledge, a small white lantern of lattice screens and a brown pyramid cap;
+  - between them a great round arch (14.6 m span, crown 8.3 m) with a brown archivolt on both faces and a soffit of
+    terracotta tiles, the white attic above under a brown coping that curves up to the middle, and the crest as a gilt
+    plaque (its lettering left out);
+  - under the arch, two white gatehouses (maroon base, windows, a door at the back) and the black sliding gate;
+  - hedges and white kerbs along the approach. The wall's opening was widened to take the pylons.
+- **The avenue:** oil palms either side of the road from the gate up to the hall (38).
+- **The K. G. Konuah Hall's front:**
+  - the hall faces the avenue; on that side a landing and a flight of fourteen white steps run the length of the hall
+    and on past the clock tower;
+  - the mean ground under the hall is lower than the road in front, so the hall, its tower and their windows and doors
+    stand 1 m higher (`HALL_LIFT`);
+  - the crest is on the front.
+- **The clock tower,** now part of the campus model on the hall's ground and standing on its platform:
+  - a slender shaft (3.2 m) with one slit on each face at three heights;
+  - square dials under a low brown skirt roof;
+  - a white lantern of lattice screens, a brown cornice, a low pyramid cap and a finial.
+  - The separate model (`accra_academy_tower.py`) and its registry entry are gone.
+- **The administration block** beside the tower stands on a terrace walled in rubble stone along its front and its
+  end towards the hall, with a white coping. The mural on its gable is left out.
+- Shots: `aa-gate.jpg`, `aa-gate-air.jpg`, `aa-hall-front.jpg`, `aa-air.jpg`.
 
 ## Left
 

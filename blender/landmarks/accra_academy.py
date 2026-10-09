@@ -4,24 +4,30 @@ References (looked at only; docs/hero/accra-academy/notes.md): Wikimedia Commons
 "Accra Academy Administration Block.jpg", "Accra Academy campus.jpg", "Accra Academy Science Resource Centre.JPG",
 "Dining hall of Accra Academy.jpg", "Nana Akuako Sarpong hall.jpg", "K. G. Konuah hall of Accra Academy.jpg", "S.S Sackey
 Block.jpg", "Aglionby library of Accra Academy.jpg"; "South Gate- Main school entrance - panoramio.jpg" (Simon Ontoyin,
-CC BY-SA 3.0); the satellite, looked at only, for roof colours and where the clock tower stands. OSM (blender/sites/
+CC BY-SA 3.0); Kobina's photos (9 Oct 2026) of the arched main gateway, the gateway with the palm avenue up to the
+K. G. Konuah Hall, and the hall's front steps with the clock tower; the satellite, looked at only, for roof colours and
+where the clock tower stands. OSM (blender/sites/
 accra-academy.json): the campus (way/339660117), its buildings, lawns, woods, pitches, the parade square (Interact
 Square), its roads and paths, and 150 mapped trees.
 
-- Every building on its own ground (an object per building named ground-b<k>: the runtime stands each on the lowest
-  ground under it; the campus falls about 10 m from north-west to south-east).
+- Every building on its own ground (an object per building named ground-midb<k>: the runtime stands each on the mean
+  ground under it, its walls running 4 m down; the campus falls about 10 m from north-west to south-east).
 - White walls; the maroon base band on the newer, red- and blue-roofed blocks; dark-brown framed windows and maroon
   doors; verandas (galleries on the upper floors) along one long side of the long classroom and dormitory blocks, facing
   the middle of the campus; breeze-block screens at their ends; low hip roofs of sheet with broad eaves and dark fascias
   (brown-grey, red, or blue on the Nana Akuoko Sarpong Hall), drawn as the union of hips over the plan's maximal
   rectangles, so L, T and U plans get their valleys; the Dining Hall under a gable.
-- The K. G. Konuah Hall: eight bays between white pilasters, tall maroon double doors on a stepped plinth, clerestory
-  windows under the eaves, the crest over the middle, breeze-block screens at the ends. (The clock tower at its west
-  corner is its own model, accra_academy_tower.py.)
+- The K. G. Konuah Hall: eight bays between white pilasters, tall maroon double doors, clerestory windows under the
+  eaves, the crest, breeze-block screens at the ends; on its platform facing the avenue a broad flight of white steps
+  the length of the hall and past the clock tower. The clock tower at its west corner shares the hall's ground: a
+  slender white shaft with slits, square dials under a low brown skirt roof, a lantern of lattice screens, a brown cap.
+  The administration block beside it stands on a terrace walled in rubble stone.
 - The grounds, draped over the terrain: the lawns and woods, the Astro pitch and the tennis courts with their markings,
   the parade square, the roundabout's island with its monument, the K. G. Konuah courtyard and its bust.
-- The perimeter wall (white, piers, coping) with the South Gate (blue sliding gates between white piers, the gatehouse),
-  the east gate and the north footpath gate.
+- The perimeter wall (white, piers, coping), the east gate and the north footpath gate; the main gate on Darko Kwame
+  Close an arched gateway: two tall white pylons battered at the foot carrying lattice lanterns under brown caps, the
+  great round arch between them with its brown archivolt, terracotta soffit and curved brown coping, the crest (no
+  lettering), two gatehouses and the black sliding gate under it; the avenue of oil palms up to the hall.
 - The trees: the 150 mapped ones and the woods filled at about 9 m, instanced, each on the ground under it.
 Windows, doors, screen blocks and trees are instances (EXT_mesh_gpu_instancing) under an Empty named perch_*.
 """
@@ -44,7 +50,7 @@ WHITE = A.op("render", "#f2f0ea", rough=0.75, wear=0.3)
 MAROON = A.op("render", "#7a2e2a", rough=0.7, wear=0.3)
 FASCIA = A.op("render", "#4a3528", rough=0.7, wear=0.3)
 WOOD = A.op("render", "#4a3225", rough=0.6, wear=0.2)
-DOOR = A.op("render", "#7b3424", rough=0.6, wear=0.25)
+DOOR = A.op("render", "#66291f", rough=0.6, wear=0.25)
 GOLD = A.op("metal", "#c9a24a", rough=0.4, metal=0.7)
 DARK = A.op("concrete", "#26292b", rough=0.95)
 GREY = A.op("concrete", "#b9b5ac", rough=0.85, wear=0.4)
@@ -233,6 +239,16 @@ WIN_FRAME = A.template_mesh("aa_window_frame", unit_quads([
     (0.5 - _fb / 2, 0.5 + _fb / 2, 0, 1, -0.03), (0, 1, 0.62 - _fb / 2, 0.62 + _fb / 2, -0.03)]), WOOD)
 WIN_GLASS = A.template_mesh("aa_window_glass", unit_quads([(0, 1, 0, 1, -0.01)]), GLASS)
 DOME = A.op("metal", "#7f9289", rough=0.45, metal=0.5, wear=0.3)
+BROWN = A.op("render", "#5a3b2c", rough=0.6, wear=0.3)                # the clock tower's skirt and cap
+ARCH_BROWN = A.op("render", "#9a6844", rough=0.6, wear=0.3)           # the gateway's archivolt and coping
+TERRA_SOFFIT = A.op("tile", "#c58a63", rough=0.8, wear=0.3)
+DIAL = A.op("render", "#fbfaf6", rough=0.5)
+BLACK = A.op("metal", "#1d1d1d", rough=0.5, metal=0.3)
+STEPS_W = A.op("concrete", "#e3e0d8", rough=0.85, wear=0.45)
+RUBBLE = A.op("stone", "#6e5242", rough=0.9, wear=0.45)
+GATE_BLACK = A.op("metal", "#1b1c1e", rough=0.5, metal=0.6)
+FROND = A.op("render", "#4a7432", rough=0.9)
+PALM_BARK = A.op("render", "#6f5e49", rough=0.9)
 DOORS = A.template_mesh("aa_door", unit_quads([
     (0, 1, 0, 1, -0.02), (0.48, 0.52, 0, 0.82, -0.04), (0, 1, 0.82, 0.86, -0.04)]), DOOR)
 _bm = 0.14
@@ -257,6 +273,20 @@ def tree_mesh(name, mat, prof, seg=7):
 TREE_TRUNK = tree_mesh("aa_tree_trunk", TRUNK, [(0.35, -0.5), (0.3, 2.6), (0.22, 3.6)], seg=6)
 TREE_CANOPY = tree_mesh("aa_tree_canopy", LEAF, [(0.0, 2.6), (2.6, 3.0), (3.9, 4.4), (4.2, 5.8), (3.6, 7.2), (2.0, 8.2), (0.0, 8.6)])
 TREE_CANOPY2 = tree_mesh("aa_tree_canopy2", LEAF2, [(0.0, 3.0), (2.0, 3.4), (3.2, 5.0), (3.4, 6.8), (2.6, 8.4), (1.2, 9.4), (0.0, 9.7)])
+# oil palms for the avenue (Kobina's photo from the gate): a short rough trunk under a bushy crown of drooping fronds
+PALM_STEM = tree_mesh("aa_palm_trunk", PALM_BARK, [(0.32, -0.5), (0.26, 2.5), (0.3, 4.6), (0.4, 5.3)], seg=6)
+_fr = []
+for k in range(13):
+    a = 2 * math.pi * k / 13 + (0.25 if k % 2 else 0.0)
+    ca, sa = math.cos(a), math.sin(a)
+    rise = 0.6 if k % 2 else 0.0
+    pts = [(0.0, 5.2), (1.0, 6.1 + rise), (2.2, 6.3 + rise), (3.2, 5.7 + rise), (3.7, 4.8 + rise)]
+    for (r0, z0), (r1, z1) in zip(pts, pts[1:]):
+        w0, w1 = 0.45 * (1 - r0 / 4.0) + 0.08, 0.45 * (1 - r1 / 4.0) + 0.08
+        p0, p1, qq = (ca * r0, sa * r0), (ca * r1, sa * r1), (-sa, ca)
+        _fr += [[(p0[0] - qq[0] * w0, p0[1] - qq[1] * w0, z0), (p0[0] + qq[0] * w0, p0[1] + qq[1] * w0, z0), (p1[0] + qq[0] * w1, p1[1] + qq[1] * w1, z1)],
+                [(p0[0] - qq[0] * w0, p0[1] - qq[1] * w0, z0), (p1[0] + qq[0] * w1, p1[1] + qq[1] * w1, z1), (p1[0] - qq[0] * w1, p1[1] - qq[1] * w1, z1)]]
+PALM_CROWN = A.template_mesh("aa_palm_crown", _fr, FROND)
 PLACE = []                                                         # (mesh, location, heading, scale)
 
 
@@ -289,6 +319,76 @@ def slot_panel(bld, fr, s0, s1, z0, z1):
             on_wall(fr, lo, z0 + r * bh, hi - lo, bh, SLOT_BLOCK, 0.0)
 
 
+def lattice(bld, P, s0, s1, z0, z1, cols, rows, bar=0.05):
+    """A white lattice over a dark opening on a face: P(s, d, z) maps the face's (along, out, up) to the world."""
+    bld.quad(P(s0, 0.015, z0), P(s1, 0.015, z0), P(s1, 0.015, z1), P(s0, 0.015, z1), DARK)
+    for c in range(cols + 1):
+        x = s0 + (s1 - s0) * c / cols
+        bld.quad(P(x - bar, 0.035, z0), P(x + bar, 0.035, z0), P(x + bar, 0.035, z1), P(x - bar, 0.035, z1), WHITE)
+    for r in range(rows + 1):
+        z = z0 + (z1 - z0) * r / rows
+        bld.quad(P(s0, 0.035, z - bar), P(s1, 0.035, z - bar), P(s1, 0.035, z + bar), P(s0, 0.035, z + bar), WHITE)
+
+
+def clock_tower(name, centre, au, av, z0):
+    """The K. G. Konuah Hall's clock tower (Kobina's photo, 9 Oct 2026): a slender white shaft standing on the hall's
+    platform, a slit on each face at three heights, a square dial on each face under a low brown skirt roof, a white
+    lantern of lattice screens, a brown cornice and a low pyramid cap with a finial."""
+    tb = A.Builder(name)
+    cx, cy = centre
+    XYt = lambda u, v: (cx + au[0] * u + av[0] * v, cy + au[1] * u + av[1] * v)
+    P3t = lambda u, v, z: (*XYt(u, v), z)
+    sq = lambda h, z: [P3t(-h, -h, z), P3t(h, -h, z), P3t(h, h, z), P3t(-h, h, z)]
+    FACES = ((0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0))
+
+    def face_P(k, half):
+        nu, nv = FACES[k]
+        tu, tv = -nv, nu
+        return lambda s_, d, z: P3t(nu * (half + d) + tu * s_, nv * (half + d) + tv * s_, z)
+
+    SW, TOP = 1.6, z0 + 17.0
+    tb.loft([sq(SW, ZB), sq(SW, TOP)], WHITE)
+    tb.loft([sq(SW + 0.06, TOP - 0.7), sq(SW + 0.06, TOP)], WHITE)                 # the band under the eaves
+    for k in range(4):
+        P = face_P(k, SW)
+        for zs in (5.1, 8.2, 11.3):
+            tb.quad(P(-0.09, 0.01, z0 + zs), P(0.09, 0.01, z0 + zs), P(0.09, 0.01, z0 + zs + 0.65), P(-0.09, 0.01, z0 + zs + 0.65), DARK)
+        ZC, R = z0 + 15.3, 1.0
+        tb.quad(P(-R - 0.07, 0.04, ZC - R - 0.07), P(R + 0.07, 0.04, ZC - R - 0.07), P(R + 0.07, 0.04, ZC + R + 0.07), P(-R - 0.07, 0.04, ZC + R + 0.07), DARK)
+        tb.quad(P(-R, 0.07, ZC - R), P(R, 0.07, ZC - R), P(R, 0.07, ZC + R), P(-R, 0.07, ZC + R), DIAL)
+        for hh in range(12):                                       # dashes round the dial, longer at the quarters
+            ang = 2 * math.pi * hh / 12
+            ux, uz = math.sin(ang), math.cos(ang)
+            r1, r0 = 0.88, (0.62 if hh % 3 == 0 else 0.72)
+            w = 0.045
+            px, pz = -uz, ux
+            tb.quad(P(ux * r0 - px * w, 0.09, ZC + uz * r0 - pz * w), P(ux * r0 + px * w, 0.09, ZC + uz * r0 + pz * w),
+                    P(ux * r1 + px * w, 0.09, ZC + uz * r1 + pz * w), P(ux * r1 - px * w, 0.09, ZC + uz * r1 - pz * w), BLACK)
+        for ang, ln, w in ((math.radians(-60 + 9 * k), 0.5, 0.06), (math.radians(115 + 5 * k), 0.78, 0.045)):
+            ux, uz = math.sin(ang), math.cos(ang)
+            px, pz = -uz, ux
+            tb.quad(P(-px * w, 0.1, ZC - pz * w), P(px * w, 0.1, ZC + pz * w), P(ux * ln + px * w, 0.1, ZC + uz * ln + pz * w),
+                    P(ux * ln - px * w, 0.1, ZC + uz * ln - pz * w), BLACK)
+    # the low brown skirt roof, the lantern of lattice screens, its cornice, the pyramid cap, the finial
+    E = 2.5
+    tb.loft([sq(E, TOP - 0.15), sq(E, TOP), sq(1.1, TOP + 0.6)], BROWN)
+    tb.face(sq(E, TOP - 0.15)[::-1], WHITE)
+    LW, L0, L1 = 0.95, TOP + 0.6, TOP + 3.4
+    tb.loft([sq(LW, L0), sq(LW, L1)], WHITE)
+    for k in range(4):
+        lattice(tb, face_P(k, LW), -0.72, 0.72, L0 + 0.3, L1 - 0.3, 6, 10, bar=0.03)
+    tb.loft([sq(1.25, L1), sq(1.25, L1 + 0.22)], BROWN)
+    tb.face(sq(1.25, L1)[::-1], WHITE)
+    apex = P3t(0.0, 0.0, L1 + 1.05)
+    ring = sq(1.35, L1 + 0.22)
+    for i in range(4):
+        tb.face([ring[i], ring[(i + 1) % 4], apex], BROWN)
+    x, y = XYt(0.0, 0.0)
+    tb.lathe(x, y, [(0.0, L1 + 1.0, DARK), (0.08, L1 + 1.0, DARK), (0.12, L1 + 1.2, DARK), (0.05, L1 + 1.35, DARK), (0.02, L1 + 1.9, DARK),
+                    (0.0, L1 + 1.92, DARK)], seg=6)
+    return tb.done()
+
+
 def screen_panel(bld, fr, s0, s1, z0, z1):
     """Breeze blocks over a dark backing."""
     (o, t, nn) = fr
@@ -307,6 +407,9 @@ RED = {"w452666123", "w452668298", "w452671185", "w614834700", "w614834698", "w7
 BLUE = {"w452663390", "w741341027"}
 FLOORS = {"w452663390": 3, "w452663431": 2, "w452666123": 1, "w741342130": 3}
 HALL = "w452666541"                                                # the K. G. Konuah Hall
+ADMIN = "w741341025"                                               # the administration block west of the tower
+TOWER_AT = (-76.5, 45.0)                                           # the clock tower (the hall's west corner, from the satellite)
+HALL_LIFT = 1.0
 SRC = "w452663431"                                                 # the Science Resource Centre
 DINING = "w452666123"
 FLAT = {"w741342130"}
@@ -363,6 +466,8 @@ def building(k, fp):
     dado = col != "grey"
     # mid*: each building stands on the mean ground under it (the campus falls ~10 m), its walls and plinth running deep
     b = A.Builder(f"ground-midb{k}-{bid.replace('@', 'x').replace(',', '_').replace('.', 'p').replace('-', 'm')}")
+    n_place = len(PLACE)
+    lifted = []
     stats["buildings"] += 1
 
     # a veranda (galleries above) along the long side facing the middle of the campus
@@ -479,12 +584,24 @@ def building(k, fp):
 
     # the hall: pilasters, tall maroon doors on a stepped plinth, clerestory windows, the crest
     if bid == HALL:
+        # the front faces the avenue and the main gate (Kobina's photos): a landing and a broad flight of white steps the
+        # length of the hall, carried on past the clock tower's end; three steps at the back
+        to_gate = (-0.52, -0.85)
+        front = V1 if fr.v[0] * to_gate[0] + fr.v[1] * to_gate[1] > 0 else V0
+        tu = fr.to(TOWER_AT)[0]
+        ua, ub = (U0 - 6.5, U1) if tu < (U0 + U1) / 2 else (U0, U1 + 6.5)
         for v_side in (V0, V1):
             outward = 1 if v_side == V1 else -1
-            for st in range(3):                                    # the steps along the front
-                d = 1.8 - st * 0.6
-                vv = (v_side, v_side + outward * d)
-                b.prism(fr.rect(U0, U1, min(vv), max(vv)), ZB, 0.2 + st * 0.2, GREY, GREY)
+            if v_side == front:
+                for st in range(14):
+                    d = 1.6 + 0.36 * st
+                    vv = (v_side, v_side + outward * d)
+                    b.prism(fr.rect(ua, ub, min(vv), max(vv)), ZB, 0.6 - 0.17 * st, STEPS_W, STEPS_W)
+            else:
+                for st in range(3):
+                    d = 1.8 - st * 0.6
+                    vv = (v_side, v_side + outward * d)
+                    b.prism(fr.rect(U0, U1, min(vv), max(vv)), ZB, 0.2 + st * 0.2, GREY, GREY)
             nb = 8
             bw = (U1 - U0) / nb
             for j in range(nb + 1):
@@ -498,7 +615,7 @@ def building(k, fp):
                 sc = (j + 0.5) * bw
                 on_wall(fr_e, sc - 0.85, 0.6, 1.7, 2.9, DOORS, 0.0)
                 window(fr_e, sc - 1.1, 5.0, 2.2, 1.0)
-            if outward > 0:
+            if v_side == front:
                 (o, t, nn) = fr_e[0], fr_e[1], fr_e[2]
                 P = lambda s, d, z: (o[0] + t[0] * s + nn[0] * d, o[1] + t[1] * s + nn[1] * d, z)
                 s = l / 2
@@ -508,6 +625,22 @@ def building(k, fp):
             fr_e, l = A.frame_of(a, c)
             for s0 in (1.5, l - 5.0):
                 screen_panel(b, fr_e, s0, s0 + 3.5, 1.0, 5.6)
+        # the clock tower at the hall's west corner, on the same ground (it stands on the hall's platform)
+        lifted.append(clock_tower(f"ground-midb{k}-tower", TOWER_AT, fr.u, fr.v, 0.6))
+
+    # the administration block beside the tower stands on a terrace walled in rubble stone along its front and its end
+    # towards the hall (Kobina's photo), a white coping on top
+    if bid == ADMIN:
+        for a_, c_ in (((-114.6, 51.1), (-80.9, 30.7)), ((-80.9, 30.7), (-74.8, 40.6))):
+            ia = min(range(len(ring)), key=lambda i: math.dist(ring[i], a_))
+            ic = min(range(len(ring)), key=lambda i: math.dist(ring[i], c_))
+            pa, pc = ring[ia], ring[ic]
+            fr_t, lt = A.frame_of(pa, pc)
+            if (ic - ia) % len(ring) != 1:                         # the ring runs the other way: keep the outward side
+                fr_t, lt = A.frame_of(pc, pa)
+            b.obox(fr_t, -3.0, lt + 3.0, 0.0, 3.0, ZB, 0.95, RUBBLE)
+            b.obox(fr_t, -3.0, lt + 3.0, 2.75, 3.1, 0.95, 1.15, WHITE, skip_bottom=False)
+            b.obox(fr_t, -3.0, lt + 3.0, 0.0, 2.75, 0.95, 1.0, PAVING)
 
     # the roof
     mat = ROOFS[col]
@@ -525,7 +658,15 @@ def building(k, fp):
         for j in range(3):
             x, y = fr.back(U0 + (U1 - U0) * (0.3 + 0.2 * j), (V0 + V1) / 2)
             b.lathe(x, y, [(0.0, H + 1.0, TANK), (0.8, H + 1.0, TANK), (0.8, H + 2.6, TANK), (0.0, H + 2.7, TANK)], seg=10)
-    b.done()
+    lifted.append(b.done())
+    if bid == HALL:
+        # the hall stands on a platform above the road in front of it (Kobina's photo: a flight of a dozen steps); the
+        # mean ground under it is lower than that, so the hall, its tower and their windows and doors go up together
+        for ob in lifted:
+            ob.location.z += HALL_LIFT
+        for i in range(n_place, len(PLACE)):
+            mesh, (x, y, z), rot, scl = PLACE[i]
+            PLACE[i] = (mesh, (x, y, z + HALL_LIFT), rot, scl)
 
 
 campus_fps = []
@@ -638,7 +779,7 @@ for r in S["roads"]:
                 name = r["tags"].get("name", "")
                 kind = "south" if name == "Darko Kwame Close" else "gate" if hw == "service" else "path"
                 if all(math.dist(pt, g[0]) > 4.0 for g in GATES):
-                    GATES.append((pt, 9.0 if kind == "south" else 6.5 if kind == "gate" else 2.0, kind, j))
+                    GATES.append((pt, 23.0 if kind == "south" else 6.5 if kind == "gate" else 2.0, kind, j))
 print("gates", [(round(g[0][0]), round(g[0][1]), g[2]) for g in GATES])
 
 wl = A.Builder("drape_aa_wall")
@@ -652,10 +793,10 @@ for j in range(len(CAMPUS)):
         s = (pt[0] - o[0]) * t[0] + (pt[1] - o[1]) * t[1]
         off = abs((pt[0] - o[0]) * nn[0] + (pt[1] - o[1]) * nn[1])
         if off < 1.0 and -w / 2 < s < l + w / 2:
-            cuts.append((s - w / 2, s + w / 2))
+            cuts.append((s - w / 2, s + w / 2, kind))
     cuts.sort()
     spans, s0 = [], 0.0
-    for a, c in cuts:
+    for a, c, _ in cuts:
         if a > s0:
             spans.append((s0, a))
         s0 = max(s0, c)
@@ -670,14 +811,16 @@ for j in range(len(CAMPUS)):
         for m in range(npier + 1):
             s = a + m * (c - a) / npier
             wl.obox(fr_e, s - 0.22, s + 0.22, -0.22, 0.22, -0.6, WH + 0.25, WALL)
-    for a, c in cuts:                                              # gate piers either side of each opening
+    for a, c, kind in cuts:                                        # gate piers either side of each opening
+        if kind == "south":                                        # the gateway's pylons stand there
+            continue
         for s in (a, c):
             if not 0.0 <= s <= l:
                 continue
             wl.obox(fr_e, s - 0.4, s + 0.4, -0.4, 0.4, -0.6, 3.0, WALL)
             wl.obox(fr_e, s - 0.48, s + 0.48, -0.48, 0.48, 3.0, 3.18, GREY, skip_bottom=False)
 for pt, w, kind, je in GATES:
-    if kind == "path":
+    if kind in ("path", "south"):
         continue
     p, q = CAMPUS[je], CAMPUS[(je + 1) % len(CAMPUS)]
     fr_e, l = A.frame_of(p, q)
@@ -693,27 +836,122 @@ for pt, w, kind, je in GATES:
             x0 = lo + r * 0.25
             wl.obox(fr_e, x0, x0 + 0.05, 0.35, 0.39, 0.1, 2.5, GATE_BLUE)
 wl.done()
-# the gatehouse at the South Gate: inside, to the right seen from the road, under a gable
+# ------------------------------------------------------------------------------------------------ the main gate
+# The arched gateway where Darko Kwame Close comes in from Dr. Busia High Street (Kobina's photos, 9 Oct 2026): two tall
+# white pylons battered at the foot, each carrying a small white lantern of lattice screens over a brown pent ledge and
+# under a brown pyramid cap; between them a great round arch with a brown archivolt and a soffit of terracotta tiles, the
+# white attic above it under a brown coping that curves up to the middle, the crest at its centre (its lettering left
+# out); under the arch two white gatehouses either side of the black sliding gate; hedges along the approach.
 south = next((g for g in GATES if g[2] == "south"), None)
 if south:
-    pt, w, kind, je = south
-    p, q = CAMPUS[je], CAMPUS[(je + 1) % len(CAMPUS)]
-    fr_e, l = A.frame_of(p, q)
-    (o, t, nn) = fr_e
-    s = (pt[0] - o[0]) * t[0] + (pt[1] - o[1]) * t[1]
-    gh = A.Builder("ground-gh-aa")
-    inward = (-nn[0], -nn[1])
-    # its front wall on the wall line, right of the gate seen from the road, its gable showing over the wall
-    c0 = (o[0] + t[0] * (s + w / 2 + 3.2) + inward[0] * 2.2, o[1] + t[1] * (s + w / 2 + 3.2) + inward[1] * 2.2)
-    ring = A.ccw([(c0[0] + t[0] * a + inward[0] * b2, c0[1] + t[1] * a + inward[1] * b2) for a, b2 in ((-2.6, -2.2), (2.6, -2.2), (2.6, 2.2), (-2.6, 2.2))])
-    gh.prism(ring, -0.8, 3.3, WHITE)
-    gfr = Frame(ring)
-    guv = [gfr.to(p2) for p2 in ring]
-    gu, gv = [p2[0] for p2 in guv], [p2[1] for p2 in guv]
-    gable(gh, gfr, min(gu), max(gu), min(gv), max(gv), 3.3, ROOFS["grey"], over=0.6)
-    fe, fl2 = A.frame_of(ring[0], ring[1])
-    gh.done()
-    window(fe, fl2 / 2 - 0.6, 1.0, 1.2, 1.1)
+    G = south[0]
+    road = [tuple(p) for p in next(r for r in S["roads"] if r["tags"].get("name") == "Darko Kwame Close")["line"]]
+    ti = max(range(len(road) - 1), key=lambda i: -min(math.dist(road[i], G), math.dist(road[i + 1], G)))
+    rd = (road[ti + 1][0] - road[ti][0], road[ti + 1][1] - road[ti][1])
+    rl = math.hypot(*rd)
+    out = (-rd[0] / rl, -rd[1] / rl)                               # outwards: back down the road, away from the campus
+    if out[0] * (road[0][0] - G[0]) + out[1] * (road[0][1] - G[1]) < 0:
+        out = (-out[0], -out[1])
+    tg = (-out[1], out[0])                                         # along the gateway
+    gfr = (G, tg, out)
+    GP = lambda s_, d, z: (G[0] + tg[0] * s_ + out[0] * d, G[1] + tg[1] * s_ + out[1] * d, z)
+    gw = A.Builder("ground-gate-aa")
+    # the pylons
+    for sc in (-9.0, 9.0):
+        rect = lambda hs, hd, z: [GP(sc - hs, -hd, z), GP(sc + hs, -hd, z), GP(sc + hs, hd, z), GP(sc - hs, hd, z)]
+        gw.loft([rect(2.45, 2.0, -1.5), rect(2.4, 1.95, 0.0), rect(1.85, 1.55, 3.0), rect(1.7, 1.45, 6.0), rect(1.5, 1.3, 11.0)], WHITE)
+        gw.loft([rect(1.7, 1.5, 11.0), rect(1.7, 1.5, 11.3)], WHITE)
+        gw.face(rect(1.7, 1.5, 11.3), WHITE)
+        gw.loft([rect(1.95, 1.75, 11.3), rect(1.05, 1.05, 11.75)], BROWN)       # the pent ledge
+        gw.face(rect(1.95, 1.75, 11.3)[::-1], WHITE)
+        gw.loft([rect(1.0, 1.0, 11.75), rect(1.0, 1.0, 13.85)], WHITE)        # the lantern
+        for fs in (0, 1, 2, 3):
+            # each face's own (along, out) axes
+            ou, ov = ((0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0))[fs]
+            au_, av_ = -ov, ou
+            P = lambda a, d, z, ou=ou, ov=ov, au_=au_, av_=av_: GP(sc + ou * (1.0 + d) + au_ * a, ov * (1.0 + d) + av_ * a, z)
+            lattice(gw, P, -0.6, 0.6, 12.15, 13.45, 5, 6, bar=0.035)
+        gw.loft([rect(1.25, 1.25, 13.85), rect(1.25, 1.25, 14.05)], BROWN)
+        cap = rect(1.35, 1.35, 14.05)
+        top = GP(sc, 0.0, 15.15)
+        for i in range(4):
+            gw.face([cap[i], cap[(i + 1) % 4], top], BROWN)
+        gw.face(cap[::-1], WHITE)
+        x, y = GP(sc, 0.0, 0.0)[:2]
+        gw.lathe(x, y, [(0.0, 15.1, DARK), (0.06, 15.1, DARK), (0.1, 15.3, DARK), (0.0, 15.6, DARK)], seg=6)
+    # the arch: faces of the attic over the opening, the soffit, the archivolt, the coping
+    R, ZA, HW = 7.3, 1.0, 1.25
+    z_arch = lambda s_: ZA + math.sqrt(max(0.0, R * R - s_ * s_))
+    z_top = lambda s_: 10.4 + 2.0 * (1 - (s_ / R) ** 2)
+    N = 28
+    for m in range(N):
+        sa, sb = -R + 2 * R * m / N, -R + 2 * R * (m + 1) / N
+        for d in (-HW, HW):
+            gw.quad(GP(sa, d, z_arch(sa)), GP(sb, d, z_arch(sb)), GP(sb, d, z_top(sb)), GP(sa, d, z_top(sa)), WHITE)
+        gw.quad(GP(sa, -HW, z_arch(sa)), GP(sb, -HW, z_arch(sb)), GP(sb, HW, z_arch(sb)), GP(sa, HW, z_arch(sa)), TERRA_SOFFIT)
+        # the coping: a brown cap along the curved top
+        ta, tb_ = z_top(sa), z_top(sb)
+        gw.quad(GP(sa, -HW - 0.15, ta + 0.25), GP(sb, -HW - 0.15, tb_ + 0.25), GP(sb, HW + 0.15, tb_ + 0.25), GP(sa, HW + 0.15, ta + 0.25), ARCH_BROWN)
+        for d in (-HW - 0.15, HW + 0.15):
+            gw.quad(GP(sa, d, ta - 0.1), GP(sb, d, tb_ - 0.1), GP(sb, d, tb_ + 0.25), GP(sa, d, ta + 0.25), ARCH_BROWN)
+    for m in range(N):                                             # the archivolt on both faces
+        a0, a1 = math.pi * m / N, math.pi * (m + 1) / N
+        for d in (-HW - 0.04, HW + 0.04):
+            p0 = GP(-R * math.cos(a0), d, ZA + R * math.sin(a0))
+            p1 = GP(-R * math.cos(a1), d, ZA + R * math.sin(a1))
+            q1 = GP(-(R + 0.55) * math.cos(a1), d, ZA + (R + 0.55) * math.sin(a1))
+            q0 = GP(-(R + 0.55) * math.cos(a0), d, ZA + (R + 0.55) * math.sin(a0))
+            gw.quad(p0, p1, q1, q0, ARCH_BROWN)
+    # the crest at the middle of the attic, both faces: a gilt plaque (no lettering)
+    for d in (-HW - 0.06, HW + 0.06):
+        gw.face([GP(-0.5, d, 9.55), GP(0.5, d, 9.55), GP(0.5, d, 10.7), GP(0.0, d, 10.95), GP(-0.5, d, 10.7)], GOLD)
+    # the two gatehouses under the arch and the black sliding gate between them
+    for s0_, s1_ in ((-6.9, -3.9), (3.9, 6.9)):
+        gw.obox(gfr, s0_, s1_, -1.7, 0.9, -1.0, 3.0, WHITE)
+        gw.obox(gfr, s0_ - 0.25, s1_ + 0.25, -1.95, 1.15, 3.0, 3.3, WHITE, skip_bottom=False)
+        gw.obox(gfr, s0_ - 0.02, s1_ + 0.02, -1.72, 0.92, -1.0, 0.55, MAROON)
+        inner = s1_ if s0_ < 0 else s0_
+        sg = 1 if s0_ < 0 else -1
+        # a window towards the road and one facing out, a door at the back
+        gw.quad(GP(inner + sg * 0.01, -0.9, 1.1), GP(inner + sg * 0.01, 0.4, 1.1), GP(inner + sg * 0.01, 0.4, 2.2), GP(inner + sg * 0.01, -0.9, 2.2), DARK)
+        mid_ = (s0_ + s1_) / 2
+        gw.quad(GP(mid_ - 0.7, 0.91, 1.1), GP(mid_ + 0.7, 0.91, 1.1), GP(mid_ + 0.7, 0.91, 2.2), GP(mid_ - 0.7, 0.91, 2.2), DARK)
+        gw.quad(GP(mid_ - 0.45, -1.71, 0.0), GP(mid_ + 0.45, -1.71, 0.0), GP(mid_ + 0.45, -1.71, 2.2), GP(mid_ - 0.45, -1.71, 2.2), DOOR)
+    gw.obox(gfr, -3.9, 3.9, -1.25, -1.15, 0.1, 0.25, GATE_BLACK, skip_bottom=False)
+    gw.obox(gfr, -3.9, 3.9, -1.25, -1.15, 2.2, 2.32, GATE_BLACK, skip_bottom=False)
+    gw.obox(gfr, -3.9, 3.9, -1.25, -1.15, 1.2, 1.27, GATE_BLACK, skip_bottom=False)
+    for m in range(64):
+        x0 = -3.85 + m * 7.7 / 63
+        gw.quad(GP(x0 - 0.018, -1.2, 0.1), GP(x0 + 0.018, -1.2, 0.1), GP(x0 + 0.018, -1.2, 2.45), GP(x0 - 0.018, -1.2, 2.45), GATE_BLACK)
+    gw.done()
+    hg = A.Builder("drape_aa_gate")                                # hedges and white kerbs along the approach
+    for sgn in (-1, 1):
+        for k in range(3):
+            d0 = 2.6 + k * 3.4
+            hg.obox(gfr, sgn * 10.6 - 0.6, sgn * 10.6 + 0.6, d0, d0 + 3.3, -0.2, 1.0, LEAF2)
+            hg.obox(gfr, sgn * 9.7 - 0.12, sgn * 9.7 + 0.12, d0, d0 + 3.3, -0.2, 0.25, WHITE)
+    hg.done()
+    # the avenue of oil palms from the gate up to the hall
+    total = sum(math.dist(road[i], road[i + 1]) for i in range(len(road) - 1))
+    acc, posts = 0.0, []
+    for i in range(len(road) - 1):
+        a_, c_ = road[i], road[i + 1]
+        L = math.dist(a_, c_)
+        t_ = ((c_[0] - a_[0]) / L, (c_[1] - a_[1]) / L)
+        nrm = (-t_[1], t_[0])
+        sd = 0.0
+        while sd < L:
+            pos = (a_[0] + t_[0] * sd, a_[1] + t_[1] * sd)
+            if inside(pos, CAMPUS) and math.dist(pos, G) > 12.0 and math.dist(pos, road[-1]) > 22.0:
+                for side in (-1, 1):
+                    posts.append((pos[0] + nrm[0] * side * 5.2, pos[1] + nrm[1] * side * 5.2))
+            sd += 7.0
+    for x, y in posts:
+        sc = random.uniform(0.85, 1.15)
+        rot = random.uniform(0, 2 * math.pi)
+        PLACE.append((PALM_STEM, (x, y, 0.0), rot, (sc, sc, sc)))
+        PLACE.append((PALM_CROWN, (x, y, 0.0), rot, (sc, sc, sc)))
+    print("gateway at", [round(v, 1) for v in G], len(posts), "avenue palms")
 
 # ------------------------------------------------------------------------------------------------ the trees
 trees = [(p["x"], p["y"]) for p in S["points"] if p["tags"].get("natural") == "tree" and inside((p["x"], p["y"]), CAMPUS)]

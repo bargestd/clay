@@ -1555,22 +1555,6 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
-    "id": "accra-academy-tower",
-    "name": "Accra Academy clock tower",
-    "file": "landmarks/accra-academy-tower.glb",
-    "anchor": [
-      -2680.5,
-      -4137.0
-    ],
-    "bounds": [
-      -2706,
-      -4163,
-      -2654,
-      -4111
-    ],
-    "replace": []
-  },
-  {
     "id": "supreme-court",
     "name": "Supreme Court of Ghana",
     "file": "landmarks/supreme-court.glb",

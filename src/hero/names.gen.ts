@@ -47,11 +47,6 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4053.1
 },
 {
-"n": "Accra Academy clock tower",
-"x": -2680.5,
-"y": -4137.0
-},
-{
 "n": "Accra City Hotel",
 "x": 1800.5,
 "y": -6302.4
@@ -742,7 +737,7 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4742.5
 },
 {
-"n": "K. G. Konuah Hall",
+"n": "K. G. Konuah Hall and clock tower",
 "x": -2663.1,
 "y": -4134.9
 },

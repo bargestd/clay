@@ -2581,14 +2581,38 @@
  },
  {
   "id": "aa-gate",
-  "name": "Accra Academy's South Gate from the road outside (as Commons 'South Gate- Main school entrance - panoramio.jpg')",
+  "name": "Accra Academy's arched main gateway from Darko Kwame Close outside (as Kobina's photo, 9 Oct)",
   "lat": 5.571063,
   "lon": -0.244977,
   "x": -2767.4,
   "y": -4305.8,
-  "heading": 34,
+  "heading": 32,
   "agl": 1.7,
-  "pitch": 6,
+  "pitch": 11,
+  "back": 40
+ },
+ {
+  "id": "aa-gate-air",
+  "name": "Accra Academy's gateway and the palm avenue up to the K. G. Konuah Hall, 16 m up outside the gate (as Kobina's photo)",
+  "lat": 5.571063,
+  "lon": -0.244977,
+  "x": -2767.4,
+  "y": -4305.8,
+  "heading": 32,
+  "agl": 16,
+  "pitch": -12,
+  "back": 32
+ },
+ {
+  "id": "aa-hall-front",
+  "name": "The K. G. Konuah Hall's front steps and clock tower from the road (as Kobina's photo, 9 Oct)",
+  "lat": 5.572562,
+  "lon": -0.244134,
+  "x": -2674.0,
+  "y": -4140.0,
+  "heading": 30,
+  "agl": 1.7,
+  "pitch": 14,
   "back": 28
  },
  {

@@ -519,3 +519,8 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   as an L under two gables, with its lean-to and steps. New in the loader: a ground group named `mid*` stands on the
   mean of its five ground samples instead of the lowest. All the campus buildings use it, with walls 4 m deep, because
   the slope buried uphill sides by up to 9 m (the Dining Hall's wing).
+- 9 Oct: Accra Academy refined from Kobina's photos: the arched main gateway (pylons with lattice lanterns, the great
+  arch, gatehouses, black gate), the palm avenue, the hall's broad front steps, and the clock tower rebuilt to the photo.
+  The tower is now part of the campus model on the hall's ground; it used to be a separate model on its own lower
+  ground, below the hall's platform. Gotcha: a lattice drawn at a box's face plane is hidden by the box; put it a few
+  centimetres in front.
