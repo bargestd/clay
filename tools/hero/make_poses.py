@@ -178,6 +178,12 @@ P = [
  ("cant-embassy", "The US Embassy from Old Fort Road (as Street View 5.57918,-0.17135 h84)", 5.579183, -0.171348, 84, 1.7, 9, 0),
  ("cant-elwak", "El-Wak Stadium from 60 m, south-west", 5.586300, -0.172900, 40, 60, -25, 150),
  ("cant-air", "Cantonments from 250 m, south (Free Zones, the Embassy, El-Wak, Vanguard Heights)", 5.581000, -0.168000, 10, 250, -28, 520),
+ # East Legon
+ ("el-gallery", "The Gallery towers, Shiashie (as Street View 5.62637,-0.17169 h133)", 5.626366, -0.171688, 133, 1.7, 22, 0),
+ ("el-oasis", "Oasis Park Residences (as Street View 5.62687,-0.16959 h326)", 5.626874, -0.169590, 326, 1.7, 16, 0),
+ ("el-mensvic", "Mensvic Grand Hotel from Lome Street (as Street View 5.63669,-0.17192 h338)", 5.636691, -0.171922, 338, 1.7, 10, 0),
+ ("el-despite", "Despite Automobile Museum and A&C Mall from 30 m, south-west", 5.642700, -0.152100, 40, 30, -8, 150),
+ ("el-air", "East Legon from 250 m, south-west (The Gallery, Oasis Park, the Signature)", 5.628000, -0.170000, 40, 250, -30, 500),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

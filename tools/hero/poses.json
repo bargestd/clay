@@ -1944,6 +1944,66 @@
   "back": 520
  },
  {
+  "id": "el-gallery",
+  "name": "The Gallery towers, Shiashie (as Street View 5.62637,-0.17169 h133)",
+  "lat": 5.626366,
+  "lon": -0.171688,
+  "x": 5352.3,
+  "y": 1810.1,
+  "heading": 133,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "el-oasis",
+  "name": "Oasis Park Residences (as Street View 5.62687,-0.16959 h326)",
+  "lat": 5.626874,
+  "lon": -0.16959,
+  "x": 5584.8,
+  "y": 1866.3,
+  "heading": 326,
+  "agl": 1.7,
+  "pitch": 16,
+  "back": 0
+ },
+ {
+  "id": "el-mensvic",
+  "name": "Mensvic Grand Hotel from Lome Street (as Street View 5.63669,-0.17192 h338)",
+  "lat": 5.636691,
+  "lon": -0.171922,
+  "x": 5326.3,
+  "y": 2951.8,
+  "heading": 338,
+  "agl": 1.7,
+  "pitch": 10,
+  "back": 0
+ },
+ {
+  "id": "el-despite",
+  "name": "Despite Automobile Museum and A&C Mall from 30 m, south-west",
+  "lat": 5.6427,
+  "lon": -0.1521,
+  "x": 7522.2,
+  "y": 3616.6,
+  "heading": 40,
+  "agl": 30,
+  "pitch": -8,
+  "back": 150
+ },
+ {
+  "id": "el-air",
+  "name": "East Legon from 250 m, south-west (The Gallery, Oasis Park, the Signature)",
+  "lat": 5.628,
+  "lon": -0.17,
+  "x": 5539.3,
+  "y": 1990.8,
+  "heading": 40,
+  "agl": 250,
+  "pitch": -30,
+  "back": 500
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

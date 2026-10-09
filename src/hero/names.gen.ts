@@ -7,6 +7,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -3136.7
 },
 {
+"n": "A&C Mall",
+"x": 7545.1,
+"y": 3510.1
+},
+{
 "n": "ADB House",
 "x": 2070.2,
 "y": -6094.5
@@ -247,6 +252,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 629.9
 },
 {
+"n": "Clifton Place Apartments",
+"x": 5435.7,
+"y": 1863.1
+},
+{
 "n": "Cocoa House",
 "x": 987.6,
 "y": -6464.3
@@ -375,6 +385,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Department of Statistics",
 "x": 3978.7,
 "y": 4867.2
+},
+{
+"n": "Despite Automobile Museum",
+"x": 7501.9,
+"y": 3717.5
 },
 {
 "n": "Distance Education Center",
@@ -742,6 +757,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4010.8
 },
 {
+"n": "Mensvic Grand Hotel",
+"x": 5303.2,
+"y": 2997.4
+},
+{
 "n": "Millennium Heights",
 "x": 4394.2,
 "y": -1258.0
@@ -805,6 +825,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Number One Oxford Street",
 "x": 4280.0,
 "y": -4822.7
+},
+{
+"n": "Oasis Park Residences",
+"x": 5557.1,
+"y": 1892.2
 },
 {
 "n": "Office of The Dean of Students",
@@ -965,6 +990,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "The Bank Hospital",
 "x": 6432.5,
 "y": -2752.5
+},
+{
+"n": "The Gallery",
+"x": 5365.9,
+"y": 1777.6
 },
 {
 "n": "The Grand Oyeema",

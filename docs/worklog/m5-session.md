@@ -444,3 +444,7 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Cantonments Close block, two frames, the US Embassy and USAID, El-Wak Stadium's stands. Notes
   `docs/hero/cantonments/notes.md`, shots `docs/screens/cant-v1/`. East Legon inventory done (24,986; the file lists
   the 3,841 of 7 m and more, `--min-h=7`, to keep the files small). Next: East Legon.
+- 9 Oct: East Legon: area `east-legon` (`eastLegon.ts`): The Gallery's four towers, Oasis Park Residences, the block
+  beside Clifton Place, Mensvic Grand Hotel, Despite Automobile Museum, A&C Mall, the Spintex Road furniture box.
+  Notes `docs/hero/east-legon/notes.md`, shots `docs/screens/el-v1/`. Street 5's last places done for now; what is
+  left (no view or no reference) is listed in each area's notes.
