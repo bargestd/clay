@@ -20,6 +20,7 @@ export const HERO_AREAS: AreaEntry[] = [
   { id: 'ug-campus', bounds: [2400, 3300, 4350, 5400], load: () => import('./areas/ugCampus').then((m) => m.default) },
   { id: 'oxford-st', bounds: [3800, -6550, 4500, -4630], load: () => import('./areas/oxfordSt').then((m) => m.default) },
   { id: 'ring-road', bounds: [-1450, -8800, 6050, -3800], load: () => import('./areas/ringRoad').then((m) => m.default) },
+  { id: 'ministries', bounds: [2300, -6400, 3500, -5600], load: () => import('./areas/ministries').then((m) => m.default) },
   // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out
   ...LANDMARKS.map((l): AreaEntry => ({
     id: `landmark:${l.id}`, bounds: l.bounds,

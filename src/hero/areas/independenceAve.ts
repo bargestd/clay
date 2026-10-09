@@ -76,15 +76,21 @@ const specs: HeroSpec[] = [
     roof: { parapet: 1.0, coping: '#8a8783' },
   },
 
-  // The long sand-coloured slab west of the National Theatre (11 storeys in OSM). ref: Street View Independence Ave
-  // Sept 2024 (5.55325,-0.20195 h320, distant): blank end walls, rows of windows along the long sides. Name unknown.
+  // Movenpick Ambassador Hotel (first written as an unnamed slab; the name from OSM's hotel point beside it and Commons
+  // "Mövenpick Ambassador Hotel Accra.jpg", Friedmut Abel, CC BY-SA 4.0). A bent slab of ten storeys, cream-yellow with
+  // punched windows and brown pilaster strips; at the bend, facing the pool garden, a round tower of stacked balconies
+  // (the sign on its top band left out); glazing along the ground floor.
   {
-    id: 'w169866119', floors: 11, groundH: 4.2, floorH: 3.5,
+    id: 'w169866119', name: 'Movenpick Ambassador Hotel', floors: 10, groundH: 5.0, floorH: 3.3,
     skin: [
-      { sides: 'shortest', skin: { kind: 'solid', wall: '#d8cbb0', finish: 'render' } },
-      { skin: punched('#d8cbb0', 3.0, [1.6, 1.4], OFFICE, '#5a5248', { lights: 2 }) },
+      { floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#6b5a48', glass: { tint: '#3d4a52', refl: 0.4, lit: 'always' } } },
+      { skin: punched('#ead9a8', 2.6, [1.3, 1.6], OFFICE, '#7a5a3c') },
     ],
-    roof: { parapet: 1.0, coping: '#cbbd9f', plant: [{ w: 8, d: 6, h: 3.0, colour: '#d8cbb0' }, { w: 8, d: 6, h: 3.0, colour: '#d8cbb0', at: [40, 0] }] },
+    parts: [{ anchor: { side: { facing: 229 }, at: 0.5, w: 18, d: 6, out: 4 }, round: 7, floors: [0, 10],
+      skin: [{ skin: punched('#e2c48f', 2.0, [1.4, 2.2], OFFICE, '#7a5a3c', { ledge: { d: 1.3, h: 0.35, colour: '#9a5a35' } }) }],
+      roof: { parapet: 1.8, coping: '#c9915c' } }],
+    blades: [213, 251].flatMap((facing) => [0.2, 0.45, 0.7].map((at) => ({ side: { facing }, at, floors: [1, 9] as [number, number], w: 0.8, d: 0.2, colour: '#a0673d' as const }))),
+    roof: { parapet: 1.2, coping: '#cdb98c', plant: [{ w: 8, d: 6, h: 3.0, colour: '#ead9a8' }] },
   },
 
   // Accra Metropolitan Assembly. ref: satellite and the shipped height (3 storeys); low confidence.

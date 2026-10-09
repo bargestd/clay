@@ -17,6 +17,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4706.0
 },
 {
+"n": "Accra International Conference Centre",
+"x": 2957.7,
+"y": -6161.0
+},
+{
 "n": "Accra Mall",
 "x": 5178.9,
 "y": 1337.8
@@ -487,6 +492,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 2804.7
 },
 {
+"n": "Job 600",
+"x": 3326.8,
+"y": -5741.2
+},
+{
 "n": "Jubilee Hall",
 "x": 3741.4,
 "y": 3372.0
@@ -515,6 +525,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Kata Hostel",
 "x": -4408.1,
 "y": -828.3
+},
+{
+"n": "Kempinski Hotel Gold Coast City",
+"x": 2446.0,
+"y": -6109.1
 },
 {
 "n": "LECIAD",
@@ -635,6 +650,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Mobius Property office",
 "x": 4585.7,
 "y": -329.3
+},
+{
+"n": "Movenpick Ambassador Hotel",
+"x": 1913.1,
+"y": -6146.2
 },
 {
 "n": "N Block",

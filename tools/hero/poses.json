@@ -1572,6 +1572,54 @@
   "back": 220
  },
  {
+  "id": "gq-job600",
+  "name": "Job 600 from State House's gate (as Commons 'Ghana Job 600.jpg')",
+  "lat": 5.556808,
+  "lon": -0.19112,
+  "x": 3199.9,
+  "y": -5882.1,
+  "heading": 42,
+  "agl": 8,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "gq-movenpick",
+  "name": "Movenpick Ambassador Hotel from the pool garden (as Commons 'M\u00f6venpick Ambassador Hotel Accra.jpg')",
+  "lat": 5.55377,
+  "lon": -0.203484,
+  "x": 1830.0,
+  "y": -6218.2,
+  "heading": 49,
+  "agl": 2,
+  "pitch": 14,
+  "back": 0
+ },
+ {
+  "id": "gq-kempinski-air",
+  "name": "Kempinski Hotel Gold Coast City from 130 m, south-west",
+  "lat": 5.554386,
+  "lon": -0.197708,
+  "x": 2470.0,
+  "y": -6150.0,
+  "heading": 40,
+  "agl": 130,
+  "pitch": -30,
+  "back": 220
+ },
+ {
+  "id": "gq-aicc-air",
+  "name": "Accra International Conference Centre and Job 600 from 150 m, south",
+  "lat": 5.554286,
+  "lon": -0.193303,
+  "x": 2958.0,
+  "y": -6161.1,
+  "heading": 20,
+  "agl": 150,
+  "pitch": -26,
+  "back": 260
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,
