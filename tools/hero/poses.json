@@ -2232,6 +2232,54 @@
   "back": 450
  },
  {
+  "id": "osu-pink",
+  "name": "The pink towers on Asafoatse Tempong Street (as Street View 5.56140,-0.18594 h311)",
+  "lat": 5.5614,
+  "lon": -0.185936,
+  "x": 3774.3,
+  "y": -5374.3,
+  "heading": 311,
+  "agl": 1.7,
+  "pitch": 24,
+  "back": 0
+ },
+ {
+  "id": "osu-ringway",
+  "name": "The tower on Gamel Abdul Nasser Avenue (as Street View 5.56730,-0.18949 h116)",
+  "lat": 5.567302,
+  "lon": -0.189489,
+  "x": 3380.6,
+  "y": -4721.7,
+  "heading": 116,
+  "agl": 1.7,
+  "pitch": 18,
+  "back": 0
+ },
+ {
+  "id": "osu-stilts",
+  "name": "The tower on stilts, Nii Nortey Omaboe Street (as Street View 5.55797,-0.18307 h322)",
+  "lat": 5.557974,
+  "lon": -0.183072,
+  "x": 4091.6,
+  "y": -5753.2,
+  "heading": 322,
+  "agl": 1.7,
+  "pitch": 26,
+  "back": 0
+ },
+ {
+  "id": "osu-air",
+  "name": "Osu and Ringway from 220 m, south-east (the pink towers, Job 600)",
+  "lat": 5.561,
+  "lon": -0.1865,
+  "x": 3711.8,
+  "y": -5418.5,
+  "heading": 315,
+  "agl": 220,
+  "pitch": -26,
+  "back": 450
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

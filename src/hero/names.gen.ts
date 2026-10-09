@@ -3,8 +3,8 @@
 export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 {
 "n": "",
-"x": 4384.1,
-"y": -249.9
+"x": 3408.6,
+"y": -5038.9
 },
 {
 "n": "A&C Mall",
@@ -645,6 +645,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Job 600",
 "x": 3326.8,
 "y": -5741.2
+},
+{
+"n": "Job 600 stair tower duplicate",
+"x": 3397.0,
+"y": -5796.2
 },
 {
 "n": "Jubilee Hall",

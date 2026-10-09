@@ -23,6 +23,10 @@ const specs: HeroSpec[] = [
     })),
     roof: { parapet: 1.2, coping: '#9a9fa3', mast: { h: 22, at: [8, 0] } },
   },
+  // Job 600's stair towers again, detected by Open Buildings as two footprints at the mast's height (72 and 77 m): the
+  // spec above draws them as parts.
+  { id: 'ob@3397.0,-5796.2', name: 'Job 600 stair tower duplicate', skip: true, floors: 1, skin: [] },
+  { id: 'ob@3393.3,-5821.7', name: 'Job 600 stair tower duplicate', skip: true, floors: 1, skin: [] },
   // Accra International Conference Centre. ref: Commons "Accra International Conference Center, Accra.jpg" (Fkoku,
   // CC BY-SA 4.0): salmon-pink render in stepped blocks of three tall storeys, a pale grey band, tall slots of glass,
   // porticoes of square columns and beams at the entrances (the glass lantern on top left out: an inset of the stepped
