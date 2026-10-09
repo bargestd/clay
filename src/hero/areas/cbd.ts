@@ -43,7 +43,99 @@ const specs: HeroSpec[] = [
     roof: { parapet: 0 },
     procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#6f8478', wall: '#b98a5a', pitch: 1.4, roofOnly: true },
   },
+  // Premier Towers (the banks on its podium). ref: Street View Pension Dr Sept 2024 (5.55268,-0.19962 h185): a podium of
+  // three storeys in pinkish render with deep bands of dark windows, the tower above it set back: reflective blue glass
+  // between grey solid flanks, a railing round the roof and a mast (about 61 m).
+  {
+    id: 'w156362145', name: 'Premier Towers', floors: 3, groundH: 4.5, floorH: 3.8,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#3d3530', glass: { tint: '#2a2f33', refl: 0.4, lit: 'always' } } },
+      { skin: { kind: 'ribbon', band: '#d7a98d', finish: 'render', glassH: 1.9, sill: 1.0, module: 2.4, mullion: '#3e4246', glass: DARK, bandD: 0.5 } },
+    ],
+    // the tower set back on the podium: blue glass on its long faces (north and south), grey flanks east and west
+    parts: [{ inset: 9, floors: [3, 15], floorH: 3.6, base: 3,
+      skin: [
+        ...[85, 265].map((facing) => ({ sides: { facing }, skin: { kind: 'solid' as const, wall: '#a7a49b' as Hex, finish: 'acp' as const, panel: [1.5, 1.2] as [number, number], joint: '#8f8c84' as Hex } })),
+        { skin: { kind: 'curtain', module: 1.5, mullion: '#8a939b', mullionW: 0.1, glass: { tint: '#3f6c9a', refl: 0.45 }, spandrel: { h: 0.35, colour: '#8a939b' } } },
+      ],
+      roof: { parapet: 1.2, coping: '#8f8c84', mast: { h: 9, at: [4, 0] } } }],
+    roof: { parapet: 0.9, coping: '#c99a7e' },
+  },
+  // The car park on Pension Drive (shops below). ref: as above (h354, h290): six levels of open decks, their white
+  // concrete edges and railings stepping along the curved front, columns inside, shops on the ground floor.
+  {
+    id: 'w395250893', floors: 6, groundH: 4.0, floorH: 3.3,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'punched', wall: '#f0efea', finish: 'render', module: 3.2, win: [2.2, 2.6], sill: 0.3, reveal: 0.12, frame: '#4b4f53', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: { kind: 'frame', frame: '#efeee9', finish: 'concrete', module: 5.0, colW: 0.6, colD: 0.1, slabH: 0.9, slabD: 0.6, recess: 3.0, infill: { kind: 'solid', wall: '#55595d', finish: 'concrete' } } },
+    ],
+    balconies: [{ sides: 'all', floors: [1, 5], every: 1, w: 1, depth: 0.4, slab: '#efeee9', rail: 'bars', railColour: '#8e9296' }],
+    roof: { parapet: 1.1, coping: '#efeee9' },
+  },
+  // Social Security and National Insurance Trust. ref: as above (h290): a long block of six storeys behind a grid of
+  // beige concrete sunshades (an egg-crate of slab edges and fins) over dark windows.
+  {
+    id: 'w306115135', name: 'Social Security and National Insurance Trust', floors: 6, groundH: 4.0, floorH: 3.5,
+    skin: [{ skin: { kind: 'frame', frame: '#c9b79a', finish: 'concrete', module: 1.6, colW: 0.22, colD: 0.6, slabH: 0.3, slabD: 0.6, recess: 0.5,
+      infill: { kind: 'punched', wall: '#b8a68a', finish: 'render', module: 1.6, win: [1.2, 1.6], sill: 0.8, reveal: 0.1, frame: '#4b4f53', glass: DARK } } }],
+    roof: { parapet: 1.0, coping: '#bfae92' },
+  },
+  // An abandoned concrete frame of twelve storeys off Starlets 91 Road. ref: Street View Sept 2024 (5.55080,-0.20226
+  // h175).
+  {
+    id: 'w156362151', floors: 12, groundH: 4.0, floorH: 3.3,
+    skin: [{ skin: { kind: 'frame', frame: '#a39d91', finish: 'concrete', module: 5, colW: 0.6, colD: 0.05, slabH: 0.35, slabD: 0.15, recess: 4.0,
+      infill: { kind: 'solid', wall: '#5f5a52', finish: 'concrete' } } }],
+    roof: { parapet: 0, deck: '#8d887f' },
+  },
+  // Cedi House, Liberia Road. ref: Street View Liberia Rd Mar 2016 (5.55583,-0.20186 h221; no newer pano here, the
+  // building unchanged): fourteen storeys of beige spandrel bands with vertical louvre fins between them, dark corner
+  // columns; a heavy beige podium band cantilevered over a recessed glazed ground floor; the name on the crown left out.
+  {
+    id: 'p775666404', name: 'Cedi House', floors: 14, groundH: 4.5, floorH: 3.2,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 2.4, mullion: '#3e3a35', glass: { tint: '#2a2f33', refl: 0.4, lit: 'always' } } },
+      { floors: [1, 2], skin: { kind: 'solid', wall: '#bdb4a3', finish: 'concrete', panel: [3.0, 1.6], joint: '#a8a090' } },
+      { skin: { kind: 'curtain', module: 1.2, mullion: '#7a6f62', glass: { tint: '#3b4650', refl: 0.4 }, fins: { every: 1, depth: 0.35, w: 0.08, colour: '#cfc8bb' }, spandrel: { h: 1.0, colour: '#c2b8a4' } } },
+    ],
+    blades: [42, 222].flatMap((facing) => [0.02, 0.98].map((at) => ({ side: { facing }, at, floors: [3, 13] as [number, number], w: 1.2, d: 0.4, colour: '#5a4636' as Hex }))),
+    roof: { parapet: 1.6, coping: '#bdb4a3' },
+  },
+  // Makola Shopping Mall, Kojo Thompson Road. ref: Street View Sept 2024 (5.54690,-0.20693 h77): five storeys of shop
+  // galleries round the block, cantilevered slabs with cream lattice balustrades, salmon render behind; the shop signs
+  // left out.
+  {
+    id: 'w775919000', name: 'Makola Shopping Mall', floors: 6, groundH: 4.0, floorH: 3.6,
+    skin: [
+      { floors: [0, 0], skin: { kind: 'curtain', module: 3.0, mullion: '#55595e', glass: { tint: '#3b4249', refl: 0.25, lit: 'always' } } },
+      { skin: { kind: 'punched', wall: '#d9a07a', finish: 'render', module: 3.0, win: [2.0, 2.4], sill: 0.4, reveal: 0.1, frame: '#5b4b3c', glass: { tint: '#3b4249', refl: 0.25 } } },
+    ],
+    balconies: [{ sides: 'all', floors: [1, 5], every: 1, w: 1, depth: 2.0, slab: '#e3c8a8', rail: 'solid', railColour: '#e8c9a0' }],
+    roof: { parapet: 1.0, coping: '#d9a07a' },
+  },
+  // Cocoa House (Cocobod's head office). ref: Street View Kwame Nkrumah Ave Oct 2024 (5.55162,-0.21078 h256): seven
+  // storeys of pink render in a cream frame of projecting slab edges and piers, louvred lower panes, a deep roof on
+  // piers over an open top level, dark red columns along the recessed ground floor; the sign left out.
+  {
+    id: 'w388245712', name: 'Cocoa House, Cocobod', floors: 7, groundH: 4.5, floorH: 3.4,
+    skin: [
+      { sides: 'shortest', skin: { kind: 'punched', wall: '#d9aaa2', finish: 'render', module: 3.0, win: [1.0, 1.2], sill: 1.0, reveal: 0.15, frame: '#e9e5dc', glass: DARK, ledge: { d: 0.6, h: 0.3, colour: '#eadccc' } } },
+      { skin: { kind: 'frame', frame: '#eadccc', finish: 'concrete', module: 3.0, colW: 0.35, colD: 0.4, slabH: 0.35, slabD: 0.6, recess: 0.6,
+        infill: { kind: 'punched', wall: '#d9aaa2', finish: 'render', module: 3.0, win: [1.6, 1.9], sill: 0.7, reveal: 0.1, frame: '#e9e5dc', glass: DARK, lights: 2 } } },
+    ],
+    ground: { arcade: [{ sides: 'longest', floors: 1, module: 4.5, depth: 1.6, colW: 0.6, colour: '#7a3b33' }] },
+    roof: { parapet: 0.3, canopy: { overhang: 1.6, t: 0.5, colour: '#eadccc', h: 2.6 } },
+  },
+  // Wesley Cathedral, Hansen Road. ref: Street View Sept 2024 (5.54117,-0.21529 h72): Gothic revival in warm sandstone
+  // rubble, the gable with tall lancets and pinnacles on its buttresses, paired lancets along the aisles, dark roofs
+  // (drawn by the kernel over the authored walls).
+  {
+    id: 'w177958837', name: 'Wesley Cathedral', floors: 2, groundH: 5.0, floorH: 4.5,
+    skin: [{ skin: stone('#a87a52', 3.0, [0.8, 3.0], DARK, '#5a4636', { surround: { w: 0.2, d: 0.1, colour: '#c69e70' } }) }],
+    roof: { parapet: 0 },
+    procedural: { roof: 'gable', roofMat: 'tile', roofColour: '#5a4d46', wall: '#a87a52', pitch: 0.9, roofOnly: true },
+  },
 ];
 
-const area: HeroArea = { id: 'cbd', name: 'Central Accra', bounds: [900, -8200, 2300, -6600], specs };
+const area: HeroArea = { id: 'cbd', name: 'Central Accra', bounds: [500, -8200, 2350, -5950], specs };
 export default area;

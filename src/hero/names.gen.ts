@@ -167,6 +167,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4596.8
 },
 {
+"n": "Cedi House",
+"x": 1981.7,
+"y": -6022.4
+},
+{
 "n": "Centre for Biodiversity Conservation Research",
 "x": 3575.6,
 "y": 4893.0
@@ -185,6 +190,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Chukka Block",
 "x": 4978.7,
 "y": 629.9
+},
+{
+"n": "Cocoa House",
+"x": 987.6,
+"y": -6464.3
 },
 {
 "n": "College of Agric and Consumer Science",
@@ -597,6 +607,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4347.4
 },
 {
+"n": "Makola Shopping Mall",
+"x": 1477.2,
+"y": -6967.1
+},
+{
 "n": "Mallet Block",
 "x": 5009.9,
 "y": 569.8
@@ -747,6 +762,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4962.1
 },
 {
+"n": "Premier Towers",
+"x": 2253.4,
+"y": -6385.9
+},
+{
 "n": "Psychology Department",
 "x": 3685.2,
 "y": 4985.6
@@ -800,6 +820,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Silver Star Tower",
 "x": 4615.7,
 "y": -1077.9
+},
+{
+"n": "Social Security and National Insurance Trust",
+"x": 2192.2,
+"y": -6318.1
 },
 {
 "n": "Social Work Department",
@@ -970,6 +995,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Volta Hall",
 "x": 3372.1,
 "y": 4685.2
+},
+{
+"n": "Wesley Cathedral",
+"x": 549.0,
+"y": -7606.5
 },
 {
 "n": "West Africa Centre for Crop Improvement",
