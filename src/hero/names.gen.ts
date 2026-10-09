@@ -52,6 +52,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -96.3
 },
 {
+"n": "Alexander Kwapong Hall",
+"x": 3795.9,
+"y": 2975.5
+},
+{
 "n": "Assemblies of God",
 "x": -2222.5,
 "y": -49.3
@@ -242,6 +247,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4867.2
 },
 {
+"n": "Dr. Hilla Limann Hall",
+"x": 3915.5,
+"y": 3042.9
+},
+{
 "n": "ECOWAS Coastal & Marine Resources",
 "x": 3993.6,
 "y": 4732.6
@@ -255,6 +265,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "El Padrino / The Lenox block",
 "x": 4713.1,
 "y": -797.7
+},
+{
+"n": "Elizabeth Frances Sey Hall",
+"x": 3613.9,
+"y": 2869.8
 },
 {
 "n": "Embassy of Spain",
@@ -360,6 +375,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Information Studies Labs",
 "x": 3610.9,
 "y": 5018.9
+},
+{
+"n": "Jean Nelson Aka Hall",
+"x": 3491.4,
+"y": 2804.7
+},
+{
+"n": "Jubilee Hall",
+"x": 3741.4,
+"y": 3372.0
 },
 {
 "n": "K Folson Building",
@@ -602,6 +627,31 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 1348.4
 },
 {
+"n": "UGMC Building 7",
+"x": 3944.6,
+"y": 2404.7
+},
+{
+"n": "UGMC Building 8",
+"x": 3738.0,
+"y": 2387.8
+},
+{
+"n": "UGMC Outpatients and Administration Block",
+"x": 3813.6,
+"y": 2604.3
+},
+{
+"n": "UGMC Surgical Unit",
+"x": 3811.2,
+"y": 2403.2
+},
+{
+"n": "UGMC Women and Children Block",
+"x": 3724.2,
+"y": 2551.1
+},
+{
 "n": "UMB Head Office",
 "x": 4700.6,
 "y": -696.3
@@ -620,6 +670,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "University of Ghana Business School",
 "x": 3494.7,
 "y": 4734.6
+},
+{
+"n": "University of Ghana Medical Centre",
+"x": 3768.9,
+"y": 2476.6
 },
 {
 "n": "University of Ghana Registry",

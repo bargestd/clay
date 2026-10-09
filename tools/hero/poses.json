@@ -1272,6 +1272,42 @@
   "back": 0
  },
  {
+  "id": "ug-ugmc",
+  "name": "UGMC from the entrance road (as Commons 'University of Ghana Medical Centre.jpg')",
+  "lat": 5.634415,
+  "lon": -0.185068,
+  "x": 3870.0,
+  "y": 2700.0,
+  "heading": 215,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "ug-ugmc-air",
+  "name": "The University of Ghana Medical Centre from 150 m, south-east",
+  "lat": 5.632425,
+  "lon": -0.18579,
+  "x": 3790.0,
+  "y": 2480.0,
+  "heading": 315,
+  "agl": 150,
+  "pitch": -30,
+  "back": 260
+ },
+ {
+  "id": "ug-halls-air",
+  "name": "The four halls (Sey, Nelson Aka, Kwapong, Limann) from 180 m, south",
+  "lat": 5.636495,
+  "lon": -0.186602,
+  "x": 3700.0,
+  "y": 2930.1,
+  "heading": 20,
+  "agl": 180,
+  "pitch": -30,
+  "back": 330
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,
