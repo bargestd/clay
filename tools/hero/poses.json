@@ -2340,6 +2340,30 @@
   "back": 120
  },
  {
+  "id": "kn-market-close",
+  "name": "Kaneshie Market Complex's screens close up from the footbridge, 10 m up",
+  "lat": 5.56606,
+  "lon": -0.2369,
+  "x": -1872.5,
+  "y": -4859.1,
+  "heading": 30,
+  "agl": 10,
+  "pitch": 6,
+  "back": 22
+ },
+ {
+  "id": "kn-market-roof",
+  "name": "Kaneshie Market Complex's roof of parallel vaults from 80 m, south-west",
+  "lat": 5.56626,
+  "lon": -0.23641,
+  "x": -1818.2,
+  "y": -4837.0,
+  "heading": 30,
+  "agl": 80,
+  "pitch": -25,
+  "back": 200
+ },
+ {
   "id": "ach-air",
   "name": "Achimota School from 150 m, south",
   "lat": 5.627633,

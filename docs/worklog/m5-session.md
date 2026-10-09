@@ -478,3 +478,9 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   colour: yellow frames, white block screens, the teal fascia, the cresting parapet and the barrel vaults behind it.
   The yellow is drawn on Kobina's word (the brand-colour rule gives way to what the building is known by); logos and
   slogans still out.
+- 9 Oct: Kaneshie Market reworked from Kobina's notes: the roof one row of parallel vaults (the first version ran vaults
+  in from every side, crossing and doubling the roof); the wavy band on the highway front only, following the roof; the
+  screen blocks modelled from his close-up (slot round a tongue, U and arch rows whose tongues join, dots at those
+  joints), as real openings. Gotcha: the glTF export keeps one vertex per face corner for flat-shaded faces; welding
+  (`bmesh.ops.remove_doubles`) and `done(smooth=True)` on coplanar facade geometry halved the file (5.1 to 2.6 MB), and
+  splitting it below 65,535 vertices per object keeps 16-bit indices.

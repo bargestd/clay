@@ -7,17 +7,25 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
 
 ## Built
 
-- **Kaneshie Market Complex**, hand-built (`blender/landmarks/kaneshie_market.py`) after Kobina pointed out its
-  missing exterior and colour:
-  - bays of about 6.7 m between deep yellow pilasters;
-  - two storeys of white decorative concrete-block screens with their pattern of openings, and yellow bands at the
-    floors;
-  - a deep teal fascia band over the open stalls (its advertising and slogans left out);
-  - a tall yellow parapet that crests in a wave over every bay, with a grey barrel vault of the roof behind each
-    crest.
-  - The yellow is drawn as Kobina asked: it is the colour the building is known by now, though it came with a
-    telecom brand's paint in 2020. The logos and slogans stay out.
-  - References: Kobina's two photos (9 Oct 2026: the long front, and a 2024 panorama), and Commons:
+- **Kaneshie Market Complex**, built in Blender by a script (`blender/landmarks/kaneshie_market.py`), reworked twice
+  from Kobina's photos:
+  - **The roof:** one wave, a row of parallel barrel vaults, one per bay of the highway front, running from the front
+    to the back. The first version ran vaults in from every side, so they crossed and doubled the roof.
+  - **The parapet:** wavy only on the highway front (Dr. Busia High Street, the outline's long south-west side). It
+    is a band of constant depth whose top and bottom follow each bay's arch; the upper screens end in arched tops
+    under it. The other sides have straight parapets.
+  - **The screen blocks**, from Kobina's close-up:
+    - each block has a narrow slot round a fat tongue;
+    - in one row the tongue hangs from the top (a U-shaped slot), in the row above it rises from the bottom (an
+      arch-shaped slot), so each pair of tongues joins into one long bar across the joint;
+    - where the tongues meet, the block corners are cut back and leave the small dark dots;
+    - the slots are real openings onto the dark interior. About 4,600 blocks, welded per facade to keep the model at
+      2.8 MB.
+  - **The rest:** bays of about 6.7 m between deep yellow pilasters; a teal fascia over the stalls on the front (its
+    advertising left out), yellow on the sides; solid yellow end bays (the stairs); on the sides, the lower storey
+    white under two rows of screen (the older photo).
+  - **Colour:** the yellow is drawn as Kobina asked; the logos and slogans stay out.
+  - References: Kobina's photos (9 Oct 2026: the long front, a 2024 panorama, the block close-up), and Commons:
     - "Kaneshie market.jpg" (Kwameghana, 2014);
     - "Kaneshie Market Accra.jpg" (NanaYawBotar, 2020);
     - "Kaneshi market - 2.jpg" (Fquasie, 2021);

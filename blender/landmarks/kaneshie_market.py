@@ -1,20 +1,30 @@
 """Kaneshie Market Complex, Kaneshie, Accra (1970s; painted yellow since 2020).
 
-References (looked at only; docs/hero/kaneshie/notes.md): Kobina's two photos of 9 Oct 2026 (the long front from the
-station, and a panorama of 2024); Commons "Kaneshie market.jpg" (Kwameghana, 2014), "Kaneshie Market Accra.jpg"
-(NanaYawBotar, 2020) and "Kaneshi market - 2.jpg" (Fquasie, 2021), CC BY-SA 4.0. Outline from OSM: way/276981508.
+References (looked at only; docs/hero/kaneshie/notes.md): Kobina's photos of 9 Oct 2026 (the long front from the
+station, a 2024 panorama, and a close-up of the screen blocks); Commons "Kaneshie market.jpg" (Kwameghana, 2014),
+"Kaneshie Market Accra.jpg" (NanaYawBotar, 2020) and "Kaneshi market - 2.jpg" (Fquasie, 2021), CC BY-SA 4.0. Outline
+from OSM: way/276981508; its long south-west side (the longest edge) faces the highway (Dr. Busia High Street).
 
-- Bays of about 6.7 m between bright yellow pilasters; in each, two storeys of white decorative concrete blocks (a
-  screen with its pattern of openings) above a yellow band at every floor.
-- Over the open stalls of the ground floor, a deep teal fascia band (its advertising and slogans left out); light
-  grey columns and the dark stalls behind them.
-- A tall yellow parapet whose top rises into a rounded crest over every bay, the low points over the pilasters.
-- Behind each crest, a grey barrel vault of the roof, running back across the building.
+- The roof is one wave: a row of parallel barrel vaults, one per bay of the highway front, running from the front to
+  the back of the building.
+- On the highway front only, the parapet is a wavy band of constant depth whose top and bottom follow each bay's
+  arch; the upper screens end in arched tops under it. The other sides have straight parapets.
+- Bays of about 6.7 m between yellow pilasters. Each screen is made of concrete blocks, each with a slot round a
+  tongue: in one row the tongue hangs from the top of the block (a U-shaped slot), in the row above it rises from the
+  bottom (an arch-shaped slot), so each pair of tongues joins across the joint into one long bar. The slots are real
+  openings onto the dark interior.
+- On the front, a deep teal fascia band over the open stalls (its advertising and slogans left out); a yellow band
+  between the storeys; solid yellow end bays (the stairs).
+- On the sides (the older photo): a yellow fascia; the lower storey white below two rows of screen.
 Kobina asked for the yellow (the colour the building is known by now); the logos and slogans stay out.
 """
 import math
 import sys
 from pathlib import Path
+
+import bmesh
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import accra as A  # noqa: E402
@@ -24,32 +34,49 @@ S = A.site("kaneshie-market")
 
 YELLOW = A.op("render", "#e8a300", rough=0.55, wear=0.15)
 TEAL = A.op("acp", "#2d6a72", rough=0.5, metal=0.2)
-SCREEN = A.op("concrete", "#ebe9e2", rough=0.8, wear=0.25)
-HOLE = A.op("concrete", "#45484b", rough=0.9)
+BLOCK = A.op("concrete", "#e4e1d8", rough=0.8, wear=0.3)
+BACK = A.op("concrete", "#2b2d2f", rough=0.95)
+WHITE = A.op("render", "#efede6", rough=0.7, wear=0.25)
 COLUMN = A.op("concrete", "#d6d2c9", rough=0.8, wear=0.3)
 STALLS = A.op("concrete", "#3d3f41", rough=0.9)
 VAULT = A.op("ribbed", "#8f9396", rough=0.5, metal=0.5, wear=0.3)
 DECK = A.op("concrete", "#8a8780", rough=0.9, wear=0.4)
+WIN = A.gl("#2f3a40", 0.35)
 
 ring = A.ccw(A.outline(S, "w276981508"))
 n = len(ring)
+FRONT = max(range(n), key=lambda i: math.dist(ring[i], ring[(i + 1) % n]))
+
 b = A.Builder("kaneshie_market")
+scr_front = A.Builder("kaneshie_market_screens_front")
+scr_side = A.Builder("kaneshie_market_screens_side")
+g = A.Builder("kaneshie_market_glass")
 
-G = 5.0             # the open ground floor
-FASCIA = 6.6        # the teal band's top
-MID = (10.4, 11.4)  # the yellow band between the two storeys of screens
-SCR_TOP = 15.2      # the top of the upper screens
-PAR = 17.2          # the parapet's height at the pilasters
-CREST = 2.0         # how much higher it rises over the middle of each bay
-BAY = 6.7
-PIL = 1.15          # pilaster width
-ROOF = 15.6
-VAULT_Z = 16.8      # where the vaults spring
+# heights
+G = 5.0                    # the open ground floor
+FAS = 6.3                  # the fascia band's top
+BH = 0.78                  # a block's height
+LOW0 = FAS                 # the lower storey's screens (front: four rows)
+MID = (LOW0 + 4 * BH, 11.2)
+UP0 = MID[1]               # the upper storey's screens
+SPRING = UP0 + 4 * BH      # the front arches spring here (at the pilasters)
+RISE = 1.0                 # the arches' rise
+BAND = 1.4                 # the wavy band's depth
+VS, VR = 15.2, 2.7         # the vaults: springing and rise
+SIDE_TOP = 16.0            # the straight parapet on the other sides
+BAY = 6.75
+PIL = 1.0
+BW = 0.64                  # a block's target width
+DPROUD = 0.37              # pilasters and bands stand this far out of the screen plane
 
 
-def inward(i):
-    (o, t, nn), l = A.frame_of(ring[i], ring[(i + 1) % n])
-    return (-nn[0], -nn[1])
+def arch(q):
+    return math.sin(math.pi * min(1.0, max(0.0, q))) ** 0.8
+
+
+def frame_P(fr):
+    (o, t, nn) = fr
+    return lambda s, d, z: (o[0] + t[0] * s + nn[0] * d, o[1] + t[1] * s + nn[1] * d, z)
 
 
 def depth_from(p, d):
@@ -63,73 +90,161 @@ def depth_from(p, d):
             continue
         s = ((a[0] - p[0]) * ey - (a[1] - p[1]) * ex) / den
         u = ((a[0] - p[0]) * d[1] - (a[1] - p[1]) * d[0]) / den
-        if s > 0.5 and 0.0 <= u <= 1.0:
+        if s > 0.05 and -1e-6 <= u <= 1.0 + 1e-6:
             best = min(best, s)
     return best if best < 1e9 else 0.0
 
 
+# ------------------------------------------------------------------------------------------------ the screen blocks
+_templates = {}
+
+
+def block_template(w, h, up):
+    """A block's face as triangles in its own (s, z) frame: the square with its slot. `up`: the tongue rises from the
+    bottom (an arch-shaped slot); otherwise it hangs from the top (a U-shaped slot)."""
+    key = (round(w, 3), round(h, 3), up)
+    if key in _templates:
+        return _templates[key]
+    # proportions from Kobina's close-up: a thick frame, a fat tongue reaching most of the way, narrow slots
+    m = 0.12 * w
+    x0, x1, y0, y1 = m, w - m, m, h - m
+    c = 0.11 * w
+    tw = 0.42 * w
+    xl, xr = w / 2 - tw / 2, w / 2 + tw / 2
+    tc = tw * 0.35
+    yb = y1 - 0.8 * (y1 - y0)                                # the tongue's end (hanging from the top)
+    hole = [(x0 + c, y0), (x1 - c, y0), (x1, y0 + c), (x1, y1 - c), (x1 - c, y1), (xr, y1), (xr, yb + tc), (xr - tc, yb),
+            (xl + tc, yb), (xl, yb + tc), (xl, y1), (x0 + c, y1), (x0, y1 - c), (x0, y0 + c)]
+    if up:
+        hole = [(x, h - z) for x, z in hole][::-1]
+    # the corners on the joint where the tongues meet are cut back, so the four blocks there leave a small dark
+    # opening (the dots of the photo); the other joint is plain
+    dd = 0.08 * w
+    if up:
+        outer = [(dd, 0.0), (w - dd, 0.0), (w, dd), (w, h), (0.0, h), (0.0, dd)]
+    else:
+        outer = [(0.0, 0.0), (w, 0.0), (w, h - dd), (w - dd, h), (dd, h), (0.0, h - dd)]
+    loops = [[Vector((x, z, 0.0)) for x, z in outer], [Vector((x, z, 0.0)) for x, z in hole]]
+    flat = [v for loop in loops for v in loop]
+    tris = []
+    for tri in tessellate_polygon(loops):
+        a, bb, cc = (flat[i] for i in tri)
+        if (bb - a).cross(cc - a).z < 0:
+            bb, cc = cc, bb
+        tris.append(((a.x, a.y), (bb.x, bb.y), (cc.x, cc.y)))
+    _templates[key] = tris
+    return tris
+
+
+def screen(scr, fr, s0, s1, z0, rows, top=None):
+    """A panel of blocks from s0 to s1, `rows` rows up from z0 (rows alternate: U-shaped slots, then arch-shaped).
+    `top(s)`: an arched top; blocks reaching above it are left solid (the band in front hides them). Returns the
+    panel's top."""
+    P = frame_P(fr)
+    cols = max(1, round((s1 - s0) / BW))
+    w = (s1 - s0) / cols
+    zt = z0 + rows * BH
+    for r in range(rows):
+        za = z0 + r * BH
+        tris = block_template(w, BH, up=(r % 2 == 1))
+        for k in range(cols):
+            sa = s0 + k * w
+            if top is not None and za + BH > min(top(sa), top(sa + w)) - 0.05:
+                scr.quad(P(sa, 0.0, za), P(sa + w, 0.0, za), P(sa + w, 0.0, za + BH), P(sa, 0.0, za + BH), BLOCK)   # hidden
+                continue
+            for (ax, az), (bx, bz), (cx, cz) in tris:
+                scr.face([P(sa + ax, 0.0, za + az), P(sa + bx, 0.0, za + bz), P(sa + cx, 0.0, za + cz)], BLOCK)
+    # the dark interior seen through the slots
+    b.quad(P(s0, -0.6, z0), P(s1, -0.6, z0), P(s1, -0.6, zt), P(s0, -0.6, zt), BACK)
+    return zt
+
+
+def band(fr, s0, s1, z0, z1, mat):
+    b.obox(fr, s0, s1, -0.1, DPROUD, z0, z1, mat, skip_bottom=False)
+
+
+# ------------------------------------------------------------------------------------------------ the facades
 for i in range(n):
     fr, l = A.frame_of(ring[i], ring[(i + 1) % n])
-    (o, t, nn) = fr
-    P = lambda s, d, z: (o[0] + t[0] * s + nn[0] * d, o[1] + t[1] * s + nn[1] * d, z)
-    if l < BAY:
-        # short returns of the notches: plain yellow wall
-        b.obox(fr, 0.0, l, -0.3, 0.0, 0.0, PAR + 0.4, YELLOW)
-        continue
-    nb = max(1, round(l / BAY))
-    bw = l / nb
-    # the ground floor: stalls in the dark behind light columns, a soffit, the teal fascia band
+    P = frame_P(fr)
+    front = i == FRONT
+    # the ground floor: stalls in the dark behind light columns, a soffit
     b.obox(fr, 0.0, l, -3.2, -3.0, 0.0, G, STALLS)
     b.obox(fr, 0.0, l, -3.2, 0.0, G - 0.2, G, COLUMN, skip_bottom=False)
-    b.obox(fr, 0.0, l, -0.1, 0.35, G, FASCIA, TEAL, skip_bottom=False)
-    for k in range(nb + 1):
-        s = k * bw
-        b.obox(fr, max(0.0, s - 0.3), min(l, s + 0.3), -0.3, 0.3, 0.0, G, COLUMN)
-    # the screens, the yellow bands and the pilasters
-    for z0, z1 in ((FASCIA, MID[0]), (MID[1], SCR_TOP)):
-        b.obox(fr, 0.0, l, -0.45, -0.25, z0, z1, SCREEN)
-        for k in range(nb):
-            s0, s1 = k * bw + PIL / 2, (k + 1) * bw - PIL / 2
-            cols = max(1, int((s1 - s0) / 0.5))
-            rows = max(1, int((z1 - z0 - 0.3) / 0.5))
-            cw, rh = (s1 - s0) / cols, (z1 - z0 - 0.3) / rows
-            for c in range(cols):
-                for r in range(rows):
-                    a0, a1 = s0 + c * cw + cw * 0.18, s0 + (c + 1) * cw - cw * 0.18
-                    h0, h1 = z0 + 0.15 + r * rh + rh * 0.18, z0 + 0.15 + (r + 1) * rh - rh * 0.18
-                    b.quad(P(a0, -0.24, h0), P(a1, -0.24, h0), P(a1, -0.24, h1), P(a0, -0.24, h1), HOLE)
-    b.obox(fr, 0.0, l, -0.3, 0.2, MID[0], MID[1], YELLOW, skip_bottom=False)
-    b.obox(fr, 0.0, l, -0.3, 0.2, FASCIA - 0.05, FASCIA + 0.25, YELLOW, skip_bottom=False)
-    for k in range(nb + 1):
-        s = k * bw
-        b.obox(fr, max(0.0, s - PIL / 2), min(l, s + PIL / 2), -0.3, 0.35, FASCIA, PAR, YELLOW)
-    # the parapet, cresting over every bay, and a vault behind each crest
-    SEG = 10
+    nb = max(1, round(l / BAY))
+    bw = l / nb
+    for k in range(nb * 2 + 1):
+        s = k * bw / 2
+        b.obox(fr, max(0.0, s - 0.25), min(l, s + 0.25), -0.25, 0.25, 0.0, G, COLUMN)
+    band(fr, 0.0, l, G, FAS, TEAL if front else YELLOW)
+    band(fr, 0.0, l, MID[0], MID[1], YELLOW)
+    if l < 4.0:
+        b.obox(fr, 0.0, l, -0.1, DPROUD, FAS, SIDE_TOP, YELLOW)
+        continue
     for k in range(nb):
-        s0 = k * bw
-        top = lambda q: PAR + CREST * math.sin(math.pi * q) ** 0.9
+        a0, a1 = k * bw + PIL / 2, (k + 1) * bw - PIL / 2
+        if front and (k == 0 or k == nb - 1):
+            # the stairs: solid yellow with a small window on each storey
+            for z0, z1 in ((FAS, MID[0]), (UP0, SPRING + RISE)):
+                b.obox(fr, a0, a1, -0.1, 0.05, z0, z1, YELLOW)
+                sm = (a0 + a1) / 2
+                g.quad(P(sm - 0.6, 0.07, z0 + 1.0), P(sm + 0.6, 0.07, z0 + 1.0), P(sm + 0.6, 0.07, z0 + 2.2), P(sm - 0.6, 0.07, z0 + 2.2), WIN)
+            continue
+        if front:
+            screen(scr_front, fr, a0, a1, LOW0, 4)
+            screen(scr_front, fr, a0, a1, UP0, 5, top=lambda s, k=k: SPRING + RISE * arch((s - k * bw) / bw))
+        else:
+            b.obox(fr, a0, a1, -0.1, 0.05, FAS, MID[0] - 2 * BH, WHITE)
+            screen(scr_side, fr, a0, a1, MID[0] - 2 * BH, 2)
+            screen(scr_side, fr, a0, a1, UP0, 4)
+    # pilasters
+    for k in range(nb + 1):
+        s = k * bw
+        b.obox(fr, max(0.0, s - PIL / 2), min(l, s + PIL / 2), -0.1, DPROUD, FAS, SPRING if front else SIDE_TOP, YELLOW)
+    if not front:
+        band(fr, 0.0, l, UP0 + 4 * BH, SIDE_TOP, YELLOW)
+        continue
+    # the wavy band over the front: its top and bottom follow each bay's arch
+    SEG = 12
+    for k in range(nb):
         for m in range(SEG):
             qa, qb = m / SEG, (m + 1) / SEG
-            sa, sb = s0 + qa * bw, s0 + qb * bw
-            for d in (0.35, -0.05):
-                b.quad(P(sa, d, SCR_TOP), P(sb, d, SCR_TOP), P(sb, d, top(qb)), P(sa, d, top(qa)), YELLOW)
-            b.quad(P(sa, 0.35, top(qa)), P(sb, 0.35, top(qb)), P(sb, -0.05, top(qb)), P(sa, -0.05, top(qa)), YELLOW)
-        # the vault: a half barrel the bay's width, from behind the parapet back across the building
-        mid = P(s0 + bw / 2, -0.6, 0.0)
-        run = depth_from((mid[0], mid[1]), inward(i))
-        if run > 4.0:
-            run = min(run - 0.6, 90.0)
-            R = bw / 2 - 0.2
-            for m in range(SEG):
-                a0, a1 = math.pi * m / SEG, math.pi * (m + 1) / SEG
-                p0 = (s0 + bw / 2 - R * math.cos(a0), VAULT_Z + R * 1.1 * math.sin(a0))
-                p1 = (s0 + bw / 2 - R * math.cos(a1), VAULT_Z + R * 1.1 * math.sin(a1))
-                b.quad(P(p0[0], -0.6, p0[1]), P(p1[0], -0.6, p1[1]), P(p1[0], -0.6 - run, p1[1]), P(p0[0], -0.6 - run, p0[1]), VAULT)
-            # the vault's end, filled under the arch
-            pts = [P(s0 + bw / 2 - R * math.cos(math.pi * m / SEG), -0.6, VAULT_Z + R * 1.1 * math.sin(math.pi * m / SEG)) for m in range(SEG + 1)]
-            b.face(pts, VAULT)
+            sa, sb = (k + qa) * bw, (k + qb) * bw
+            la, lb = SPRING + RISE * arch(qa), SPRING + RISE * arch(qb)
+            ua, ub = la + BAND, lb + BAND
+            b.quad(P(sa, DPROUD, la), P(sb, DPROUD, lb), P(sb, DPROUD, ub), P(sa, DPROUD, ua), YELLOW)          # face
+            b.quad(P(sa, DPROUD, ua), P(sb, DPROUD, ub), P(sb, 0.02, ub), P(sa, 0.02, ua), YELLOW)              # top
+            b.quad(P(sa, 0.02, la), P(sb, 0.02, lb), P(sb, DPROUD, lb), P(sa, DPROUD, la), YELLOW)              # soffit
+            b.quad(P(sb, 0.02, lb), P(sa, 0.02, la), P(sa, 0.02, ua), P(sb, 0.02, ub), YELLOW)                  # back
 
-# the roof deck under the vaults, raised to their springing line
-b.polygon(A.offset_ring(ring, -0.5), VAULT_Z, DECK)
+# ------------------------------------------------------------------------------------------------ the roof: one wave
+fr, l = A.frame_of(ring[FRONT], ring[(FRONT + 1) % n])
+P = frame_P(fr)
+(o, t, nn) = fr
+inward = (-nn[0], -nn[1])
+nb = max(1, round(l / BAY))
+bw = l / nb
+SEG = 12
+FRONT_SET = 0.8                                              # the vaults start this far behind the front
+vz = lambda q: VS + VR * math.sin(math.pi * q) ** 0.75
+for k in range(nb):
+    depth = min(depth_from(P((k + q) * bw, -0.01, 0.0)[:2], inward) for q in (0.08, 0.5, 0.92))
+    d1 = depth - 0.6
+    if d1 - FRONT_SET < 2.0:
+        continue
+    prof = [((k + m / SEG) * bw, vz(m / SEG)) for m in range(SEG + 1)]
+    for m in range(SEG):
+        (sa, za), (sb, zb) = prof[m], prof[m + 1]
+        b.quad(P(sa, -FRONT_SET, za), P(sb, -FRONT_SET, zb), P(sb, -d1, zb), P(sa, -d1, za), VAULT)
+    b.face([P(s, -FRONT_SET, z) for s, z in prof][::-1], VAULT)          # the end behind the band
+    b.face([P(s, -d1, z) for s, z in prof], VAULT)                       # the end at the back
+b.polygon(A.offset_ring(ring, -0.5), VS - 0.05, DECK)
+
 b.done()
+# the blocks share their corners: welded, and smooth-shaded so the exporter keeps one vertex per corner (each facade
+# is one plane, so the normals stay flat)
+for sb in (scr_front, scr_side):
+    bmesh.ops.remove_doubles(sb.bm, verts=sb.bm.verts, dist=0.0005)
+    sb.done(smooth=True)
+g.done()
 A.export("kaneshie-market")
