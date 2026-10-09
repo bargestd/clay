@@ -113,7 +113,8 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       (SU Tower and The Bank Square, the new Bank of Ghana head office, hand-built; Ridge Hospital), La and Labadi,
       Airport Residential and Roman Ridge, Osu and Labone, Korle Bu and Bukom, Kaneshie (the market hand-built),
       Achimota School; then, on your word, Accra Academy (the whole campus hand-built), the Supreme Court and the Law
-      Courts Complex (hand-built). All visited; now the items each place's notes leave for later ("Left"). Notes in
+      Courts Complex (hand-built). All visited, and the items each place's notes left for later ("Left") worked through on 9 Oct: what remains has no
+      usable reference (no Street View, no photograph) or is low enough for the procedural look. Notes in
       `docs/hero/<place>/notes.md`
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")

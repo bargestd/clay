@@ -46,7 +46,8 @@ specs are the towers, the institutions and the stadium.
 
 ## Left
 
-- **No Street View near:** the Ministry of Defence and Burma Camp (r2644483), and Ghana International School.
+- **No Street View near:** the Ministry of Defence and Burma Camp (r2644483), and Ghana International School. Commons
+  (checked 9 Oct) has only events and old camp views, nothing of the buildings.
 - **Under construction in Aug 2024:** the block next to the Free Zones Authority (w702221744).
 - The smaller blocks of five storeys and under, and the slab near the Airport Bypass (ob@5011.2,-1413.7: no Street View
   within 140 m).

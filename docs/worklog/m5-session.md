@@ -554,3 +554,9 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: La: Zenith University College as a spec; La General Hospital left procedural (no picture of the new building).
 - 9 Oct: Cantonments' residential Left items: The Bank Hospital Annex, the Second Cantonments Close flats,
   15 Abokobi Road and its neighbour, the unfinished block on Fifth Circular Road.
+- 9 Oct: the "Left" lists are worked through. What remains in them:
+  - no reference: Burma Camp and the MoD, Ghana International School, Accra STEM Academy, the Regimanuel Gray block, the
+    Korle Bu Urology Centre, La General Hospital's new building;
+  - procedural by choice: the market streets, the small blocks round ATU, the rest of Adabraka and Asylum Down,
+    Korle-Gonno, the Achimota Hospital site;
+  - unverified: Accra Academy's veranda sides.

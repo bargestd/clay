@@ -45,6 +45,6 @@ buildings are churches, still procedural. The school lies just east of that box 
 ## Left
 
 - The steps up to the block: in the photograph it stands on a terrace above the lawn, but here the ground is level.
-- The Achimota Hospital site.
+- The Achimota Hospital site: checked 9 Oct, nothing on it passes three storeys (8 to 11 m), so procedural.
 
 Shots: `docs/screens/ach-v1/`.

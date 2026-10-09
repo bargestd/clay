@@ -34,6 +34,7 @@ All from Commons:
 
 - **The Urology and Nephrology Centre:** new; Street View near it is old and blurred, and Commons has interiors only
   (the "Korle Bu 2" to "11" series). The polyclinic is not identified in the data.
-- Korle-Gonno and the beach resorts.
+- Korle-Gonno and the beach resorts: checked 9 Oct, nothing there passes 14 m except the hospital's own parts; the one
+  resort (Royal Dede) is small. Procedural.
 
 Shots: `docs/screens/kb-v1/`.
