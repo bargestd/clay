@@ -513,3 +513,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   First, Achimota School's administration block hand-built with its clock tower (`achimota_admin.py`, 140 KB), placed
   on way/146922939 with the entrance where the satellite has it, not on OSM's path. The registry takes out the
   generated walls round the old plot.
+- 9 Oct: Kaneshie Market's stair bays from the Commons photos: the corners' bays on the front and the sides solid
+  yellow with one small barred window, closed below (Left list).

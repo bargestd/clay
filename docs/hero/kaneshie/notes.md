@@ -38,6 +38,10 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
     - "Kaneshi market - 2.jpg" (Fquasie, 2021);
     - all CC BY-SA 4.0.
 
+- **The stair bays** (9 Oct, from the "Left" list): the front's two end bays and the side bays that meet them at the
+  corners are solid yellow, with one small barred window on the lower storey towards the outer side. Below them the
+  ground floor is closed (a roller shutter on the side). From the Commons photos ("Kaneshi market - 2.jpg" shows the
+  east corner); shots `kn-corner.jpg`, `kn-corner-w.jpg`.
 - **The Kaneshie Second footbridge** (OSM way/632223480) over Dr. Busia High Street, south of the market: Open
   Buildings took the bridge for a 51 m long, 6.8 m tall building lying across the carriageways
   (`ob@-1761.1,-4944.5`); skipped (Kobina, 9 Oct), so the footbridge the roads draw shows again
@@ -47,6 +51,5 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
 
 - The large footprint OSM calls "Oil Dome" (135 x 65 m, unidentified).
 - The office blocks by the Kaneshie First Light junction.
-- The market's stair towers and solid yellow end walls with small windows.
 
 Shots: `docs/screens/kn-v1/`.

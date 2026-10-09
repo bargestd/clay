@@ -221,6 +221,8 @@ P = [
  ("kn-market-close", "Kaneshie Market Complex's screens close up from the footbridge, 10 m up", 5.566060, -0.236900, 30, 10, 6, 22),
  ("kn-market-roof", "Kaneshie Market Complex's roof of parallel vaults from 80 m, south-west", 5.566260, -0.236410, 30, 80, -25, 200),
  ("kn-footbridge", "The Kaneshie Second footbridge over Dr. Busia High Street, south of the market, from 15 m up", 5.565310, -0.235930, 300, 15, -10, 60),
+ ("kn-corner", "Kaneshie Market Complex's east corner and its stair bays from 10 m up, south-south-east (as Commons 'Kaneshi market - 2.jpg')", 5.565605, -0.236034, 346, 10, -2, 60),
+ ("kn-corner-w", "Kaneshie Market Complex's west end and its stair bay, 8 m up", 5.566424, -0.237388, 40, 8, 0, 45),
  # Supreme Court of Ghana
  ("sc-sw", "The Supreme Court of Ghana from 35 m up, south-west (as Commons 'Supreme Court of Ghana.jpg')", 5.545488, -0.204843, 45, 35, -12, 150),
  ("sc-front", "The Supreme Court of Ghana from the south road across its garden, eye level", 5.545488, -0.204870, 0, 1.7, 9, 65),

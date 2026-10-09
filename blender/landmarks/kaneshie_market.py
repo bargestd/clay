@@ -16,7 +16,8 @@ from OSM: way/276981508; its long south-west side (the longest edge) faces the h
   bottom (an arch-shaped slot), so each pair of tongues joins across the joint into one long bar. The slots are real
   openings onto the dark interior.
 - On the front, a deep teal fascia band over the open stalls (its advertising and slogans left out); a yellow band
-  between the storeys; solid yellow end bays (the stairs).
+  between the storeys; the stair bays at the front's corners (the front's end bays and the side bays meeting them) solid
+  yellow with one small barred window, closed below with a roller shutter on the side (Commons photos).
 - On the sides (the older photo): a yellow fascia; the lower storey white below two rows of screen.
 Kobina asked for the yellow (the colour the building is known by now); the logos and slogans stay out.
 """
@@ -44,6 +45,8 @@ VAULT = A.op("ribbed", "#8f9396", rough=0.5, metal=0.5, wear=0.3)
 DECK = A.op("concrete", "#8a8780", rough=0.9, wear=0.4)
 RIM = A.op("metal", "#4a4e52", rough=0.5, metal=0.5)
 WIN = A.gl("#2f3a40", 0.35)
+BARS = A.op("metal", "#3b3d3f", rough=0.6, metal=0.4)
+SHUTTER = A.op("ribbed", "#d8d2bf", rough=0.6, metal=0.3, wear=0.4)
 
 ring = A.ccw(A.outline(S, "w276981508"))
 n = len(ring)
@@ -168,6 +171,22 @@ def band(fr, s0, s1, z0, z1, mat):
     b.obox(fr, s0, s1, -0.1, DPROUD, z0, z1, mat, skip_bottom=False)
 
 
+def stair_window(fr, sm, z0):
+    """The small barred window of a stair bay (photos: one, on the lower storey, towards the bay's outer side)."""
+    P = frame_P(fr)
+    g.quad(P(sm - 0.65, 0.07, z0), P(sm + 0.65, 0.07, z0), P(sm + 0.65, 0.07, z0 + 1.15), P(sm - 0.65, 0.07, z0 + 1.15), WIN)
+    b.obox(fr, sm - 0.75, sm + 0.75, 0.05, 0.12, z0 - 0.1, z0, WHITE)                    # the sill
+    for k in range(6):
+        x = sm - 0.6 + k * 0.24
+        b.obox(fr, x - 0.02, x + 0.02, 0.07, 0.1, z0, z0 + 1.15, BARS)
+
+
+def corner_bay(i, k, nb):
+    """The stair bays at the front's two corners: the front's end bays and the side bays that meet them."""
+    return ((i == FRONT and k in (0, nb - 1)) or (i == (FRONT + 1) % n and k == 0) or
+            (i == (FRONT - 1) % n and k == nb - 1))
+
+
 # ------------------------------------------------------------------------------------------------ the facades
 for i in range(n):
     fr, l = A.frame_of(ring[i], ring[(i + 1) % n])
@@ -181,6 +200,13 @@ for i in range(n):
     for k in range(nb * 2 + 1):
         s = k * bw / 2
         b.obox(fr, max(0.0, s - 0.25), min(l, s + 0.25), -0.25, 0.25, 0.0, G, COLUMN)
+    for k in range(nb):                                       # under the stair bays the ground floor is closed
+        if corner_bay(i, k, nb):
+            a0, a1 = k * bw + 0.25, (k + 1) * bw - 0.25
+            b.obox(fr, a0, a1, -0.3, 0.05, -0.5, G - 0.2, YELLOW)
+            if not front:                                     # a roller shutter on the side
+                sm = (a0 + a1) / 2
+                b.obox(fr, sm - 1.4, sm + 1.4, 0.05, 0.12, 0.0, 3.2, SHUTTER)
     band(fr, 0.0, l, G, FAS, TEAL if front else YELLOW)
     band(fr, 0.0, l, MID[0], MID[1], YELLOW)
     if l < 4.0:
@@ -188,12 +214,11 @@ for i in range(n):
         continue
     for k in range(nb):
         a0, a1 = k * bw + PIL / 2, (k + 1) * bw - PIL / 2
-        if front and (k == 0 or k == nb - 1):
-            # the stairs: solid yellow with a small window on each storey
-            for z0, z1 in ((FAS, MID[0]), (UP0, SPRING + 2.5)):
-                b.obox(fr, a0, a1, -0.1, 0.05, z0, z1, YELLOW)
-                sm = (a0 + a1) / 2
-                g.quad(P(sm - 0.6, 0.07, z0 + 1.0), P(sm + 0.6, 0.07, z0 + 1.0), P(sm + 0.6, 0.07, z0 + 2.2), P(sm - 0.6, 0.07, z0 + 2.2), WIN)
+        if corner_bay(i, k, nb):
+            # the stairs: solid yellow, one small barred window on the lower storey towards the outer side
+            b.obox(fr, a0, a1, -0.1, 0.05, FAS, (SPRING + 2.5) if front else SIDE_TOP, YELLOW)
+            outer = a0 + 0.3 * (a1 - a0) if k == 0 else a0 + 0.7 * (a1 - a0)
+            stair_window(fr, outer, FAS + 1.6)
             continue
         if front:
             screen(fr, a0, a1, LOW0, 4)

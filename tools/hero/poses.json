@@ -2376,6 +2376,30 @@
   "back": 60
  },
  {
+  "id": "kn-corner",
+  "name": "Kaneshie Market Complex's east corner and its stair bays from 10 m up, south-south-east (as Commons 'Kaneshi market - 2.jpg')",
+  "lat": 5.565605,
+  "lon": -0.236034,
+  "x": -1776.5,
+  "y": -4909.4,
+  "heading": 346,
+  "agl": 10,
+  "pitch": -2,
+  "back": 60
+ },
+ {
+  "id": "kn-corner-w",
+  "name": "Kaneshie Market Complex's west end and its stair bay, 8 m up",
+  "lat": 5.566424,
+  "lon": -0.237388,
+  "x": -1926.6,
+  "y": -4818.8,
+  "heading": 40,
+  "agl": 8,
+  "pitch": 0,
+  "back": 45
+ },
+ {
   "id": "sc-sw",
   "name": "The Supreme Court of Ghana from 35 m up, south-west (as Commons 'Supreme Court of Ghana.jpg')",
   "lat": 5.545488,
