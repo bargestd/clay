@@ -2640,6 +2640,30 @@
   "back": 130
  },
  {
+  "id": "ach-mall",
+  "name": "Achimota Mall from its entrance on the Nsawam Road (SV 5.637722,-0.241721 h50, Oct 2024)",
+  "lat": 5.637722,
+  "lon": -0.241721,
+  "x": -2406.4,
+  "y": 3065.7,
+  "heading": 50,
+  "agl": 1.7,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "ach-mall-air",
+  "name": "Achimota Mall from 70 m, west over the Nsawam Road",
+  "lat": 5.638173,
+  "lon": -0.240809,
+  "x": -2305.3,
+  "y": 3115.6,
+  "heading": 60,
+  "agl": 70,
+  "pitch": -28,
+  "back": 150
+ },
+ {
   "id": "aa-hall",
   "name": "Accra Academy's K. G. Konuah Hall and clock tower from the forecourt, east (as Commons 'K. G. Konuah hall of Accra Academy.jpg')",
   "lat": 5.572608,

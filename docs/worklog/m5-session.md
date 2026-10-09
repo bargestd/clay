@@ -536,3 +536,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   hip roof over plain cream walls (`roofOnly` with a solid skin, so no office windows).
 - 9 Oct: Korle Bu: University of Ghana Medical School as a spec (frame of grey slabs and fins, pink render). The
   Urology Centre stays procedural: there is no usable reference.
+- 9 Oct: Achimota Mall in a new area `achimota-mall` (module written before its import in `index.ts`). Its 8 m storey
+  is drawn as a 4.4 m glazed ground storey under the canopy plus the wall above, so the glass doesn't run full height.

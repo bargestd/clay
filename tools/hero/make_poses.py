@@ -248,6 +248,8 @@ P = [
  ("ach-air", "Achimota School from 150 m, south", 5.627633, -0.212328, 10, 150, -28, 320),
  ("ach-admin", "Achimota School's administration block from the path, eye level (as Commons 'ACHIMOTA.jpg')", 5.628179, -0.212617, 14, 1.7, 13, 70),
  ("ach-admin-air", "Achimota School's administration block and clock tower from 50 m, south-west", 5.628179, -0.212617, 40, 50, -14, 130),
+ ("ach-mall", "Achimota Mall from its entrance on the Nsawam Road (SV 5.637722,-0.241721 h50, Oct 2024)", 5.637722, -0.241721, 50, 1.7, 4, 0),
+ ("ach-mall-air", "Achimota Mall from 70 m, west over the Nsawam Road", 5.638173, -0.240809, 60, 70, -28, 150),
  # Accra Academy
  ("aa-hall", "Accra Academy's K. G. Konuah Hall and clock tower from the forecourt, east (as Commons 'K. G. Konuah hall of Accra Academy.jpg')", 5.572608, -0.244036, 222, 1.7, 14, 40),
  ("aa-air", "Accra Academy from 180 m, south-east", 5.572279, -0.243250, 315, 180, -30, 330),

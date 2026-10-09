@@ -32,6 +32,7 @@ export const HERO_AREAS: AreaEntry[] = [
   { id: 'kaneshie', bounds: [-3550, -5750, -550, -3310], load: () => import('./areas/kaneshie').then((m) => m.default) },
   { id: 'achimota', bounds: [200, 1440, 1500, 2470], load: () => import('./areas/achimota').then((m) => m.default) },
   { id: 'accra-academy', bounds: [-2990, -4480, -2240, -3920], load: () => import('./areas/accraAcademy').then((m) => m.default) },
+  { id: 'achimota-mall', bounds: [-2500, 2950, -2150, 3320], load: () => import('./areas/achimotaMall').then((m) => m.default) },
   // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out
   ...LANDMARKS.map((l): AreaEntry => ({
     id: `landmark:${l.id}`, bounds: l.bounds,

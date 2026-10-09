@@ -34,9 +34,17 @@ buildings are churches, still procedural. The school lies just east of that box 
   - **The registry** takes out the generated walls round the old plot (they crossed the forecourt and the path).
   - Shots: `docs/screens/ach-v1/ach-admin*.jpg`.
 
+- **Achimota Mall (Achimota Retail Centre, 2015)** on the Nsawam Road at St John's (9 Oct, from the "Left" list), in
+  its own small area `achimota-mall` (`src/hero/areas/achimotaMall.ts`; no area covered it):
+  - the four OSM buildings as one tall storey of pale grey wall about 8 m high;
+  - the glazed shopfronts under a dark grey canopy band on the car park's side;
+  - flat roofs, and the round pavilion by the car park.
+  - From Street View at the entrance (Oct 2024); the anchors' signs and brand boxes are left out.
+  - Shots `ach-mall.jpg`, `ach-mall-air.jpg`.
+
 ## Left
 
 - The steps up to the block: in the photograph it stands on a terrace above the lawn, but here the ground is level.
-- Achimota Mall, and the Achimota Hospital site.
+- The Achimota Hospital site.
 
 Shots: `docs/screens/ach-v1/`.
