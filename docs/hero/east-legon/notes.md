@@ -29,12 +29,20 @@ the procedural kernel draws well; the specs are the apartment towers, the hotel,
 - **A&C Mall:** white blocks under hip roofs covered in solar panels.
 - **The furniture store on Spintex Road:** a windowless panelled box (its brand red left out).
 
+- **The "towers" of the first pass, found from other viewpoints** (9 Oct, from the "Left" list); none is a tower, so
+  the height data ran far too high for all three:
+  - **The office block on Boundary Road** (w1431912227; listed as "on Ange Hill Street"), Street View Sept 2024: about
+    nine storeys, the west half grey-brown tile with punched windows, the east half blue glass.
+  - **The block at 36 Garden Road by A&C Mall** (w1194104113 and its back, w1194104136; listed as "near the Despite
+    museum"): five storeys, two of shops behind a dark band, three of charcoal flats with balconies.
+  - **The unfinished frame off Spintex Road** behind the stacked containers (the "twin towers": Open Buildings found
+    it twice): a bare concrete frame of about ten storeys.
+  - Shots `el-boundary.jpg`, `el-garden.jpg`, `el-spintexframe.jpg`.
+
 ## Left (no clear view)
 
-- **No Street View:** the twin towers off Spintex Road (ob@7826.9,2063.9, ob@7823.3,2045.6) and Accra STEM Academy.
-- **Hidden behind hedges:** the 60 m tower on Ange Hill Street (w1431912227).
 - **Behind trees:** Radford and Knutsford University Colleges on Lagos Avenue.
-- **Not identified on Street View:** the towers near the Despite museum (w1194104113, w1194104136), the GCB branch on
-  Spintex Road, American House.
+- **Not identified on Street View:** the GCB branch on Spintex Road, American House.
+- **No Street View:** Accra STEM Academy.
 
 Shots: `docs/screens/el-v1/`.

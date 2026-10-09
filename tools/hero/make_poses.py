@@ -235,6 +235,9 @@ P = [
  ("circ-tradehouse", "Africa Trade House from Liberia Road (SV 5.556152,-0.202125 h50)", 5.556152, -0.202125, 40, 1.7, 25, 0),
  ("ar-netocluster", "The cluster on Agostinho Neto Road by the Airport junction (SV 5.60033,-0.18710 h280)", 5.6003304, -0.1871015, 280, 1.7, 22, 0),
  ("ar-netocluster-air", "The Agostinho Neto Road cluster from 80 m, north-east", 5.59975, -0.18728, 225, 80, -24, 160),
+ ("el-boundary", "The office block on Boundary Road, East Legon (SV 5.628247,-0.171152 h352)", 5.6282466, -0.1711519, 345, 1.7, 22, 0),
+ ("el-garden", "The block at 36 Garden Road by A&C Mall (SV 5.642615,-0.152042 h342)", 5.6426148, -0.1520421, 342, 1.7, 22, 0),
+ ("el-spintexframe", "The unfinished frame off Spintex Road (SV 5.628322,-0.149172 h337)", 5.6283215, -0.1491722, 337, 1.7, 22, 0),
  # Holy Spirit Cathedral
  ("hs-front", "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)", 5.562609, -0.206155, 255, 1.7, 20, 0),
  ("hs-junction", "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')", 5.562069, -0.206327, 330, 1.7, 16, 0),

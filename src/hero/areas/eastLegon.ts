@@ -61,6 +61,37 @@ const specs: HeroSpec[] = [
     skin: [{ skin: { kind: 'solid', wall: '#9a9ea2', finish: 'acp', panel: [3.0, 1.5], joint: '#86898c' } }],
     roof: { parapet: 1.2, coping: '#86898c' },
   },
+  // The office block on Boundary Road (the "60 m tower on Ange Hill Street" of the first pass). ref: Street View Boundary
+  // Road Sept 2024 (5.62825,-0.17115 h352): about nine storeys, the west half grey-brown tile with punched windows, the
+  // east half a face of blue glass, a white pier at the east corner; the height data's 60 m is too high.
+  {
+    id: 'w1431912227', floors: 9, groundH: 4.2, floorH: 3.4,
+    skin: [{ skin: { kind: 'punched', wall: '#8f857c', finish: 'tile', module: 2.4, win: [1.5, 1.6], sill: 0.9, reveal: 0.12, frame: '#e9e9e6', glass: DARK } }],
+    parts: [{ anchor: { side: 'S', at: 0.72, w: 14, d: 8, out: 0.3 }, floors: [0, 8],
+      skin: [{ skin: { kind: 'curtain', module: 1.4, mullion: '#9aa7b2', mullionW: 0.08, glass: { tint: '#2f6db8', refl: 0.55 } } }], roof: { parapet: 1.2, coping: '#e9e9e6' } }],
+    roof: { parapet: 1.2, coping: '#e9e9e6' },
+  },
+  // The block at 36 Garden Road by A&C Mall (the "towers near the Despite museum" of the first pass). ref: Street View
+  // Sept 2024 (5.64261,-0.15204 h342): five storeys, two of shops behind a dark band, three of flats in charcoal render
+  // with a lighter middle and balconies with black rails; the height data's 33 to 40 m is far too high. The second
+  // footprint is its back.
+  ...['w1194104113', 'w1194104136'].map((id): HeroSpec => ({
+    id, floors: 5, groundH: 4.2, floorH: 3.3,
+    skin: [{ floors: [1, 1], skin: { kind: 'ribbon', band: '#3a3c3f', finish: 'render', glassH: 2.0, sill: 0.6, module: 2.0, mullion: '#2a2c2e', glass: DARK, bandD: 0.4 } },
+      { skin: { kind: 'punched', wall: '#45484c', finish: 'render', module: 3.0, win: [1.4, 1.5], sill: 0.9, reveal: 0.15, frame: '#2a2c2e', glass: DARK } }],
+    ground: { skin: [{ skin: { kind: 'curtain', module: 2.4, mullion: '#2a2c2e', mullionW: 0.2, glass: DARK } }] },
+    balconies: [{ sides: 'longest', floors: [2, 4], every: 3, w: 1, depth: 1.2, slab: '#3a3c3f', rail: 'bars', railColour: '#1d1e20' }],
+    roof: { parapet: 1.0, coping: '#3a3c3f' },
+  })),
+  // The unfinished frame off Spintex Road behind the containers (the "twin towers" of the first pass: Open Buildings
+  // found it twice). ref: Street View Spintex Road Aug 2024 (5.62832,-0.14917 h337): a bare concrete frame of about ten
+  // storeys, open floors on columns; the height data's 43 to 45 m runs high.
+  ...['ob@7826.9,2063.9', 'ob@7823.3,2045.6'].map((id): HeroSpec => ({
+    id, floors: 10, groundH: 4.0, floorH: 3.3,
+    skin: [{ skin: { kind: 'frame', frame: '#a9a398', finish: 'concrete', module: 5, colW: 0.5, colD: 0.05, slabH: 0.35, slabD: 0.3, recess: 4.0, infill: { kind: 'solid', wall: '#6f6a62', finish: 'concrete' } } }],
+    ground: { skin: [{ skin: { kind: 'frame', frame: '#a9a398', finish: 'concrete', module: 5, colW: 0.5, colD: 0.05, slabH: 0.35, slabD: 0.3, recess: 4.0, infill: { kind: 'solid', wall: '#6f6a62', finish: 'concrete' } } }] },
+    roof: { parapet: 0, deck: '#8d887f' },
+  })),
 ];
 
 const area: HeroArea = { id: 'east-legon', name: 'East Legon', bounds: [4650, 1430, 9980, 5100], specs };

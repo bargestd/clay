@@ -2532,6 +2532,42 @@
   "back": 160
  },
  {
+  "id": "el-boundary",
+  "name": "The office block on Boundary Road, East Legon (SV 5.628247,-0.171152 h352)",
+  "lat": 5.6282466,
+  "lon": -0.1711519,
+  "x": 5411.7,
+  "y": 2018.0,
+  "heading": 345,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "el-garden",
+  "name": "The block at 36 Garden Road by A&C Mall (SV 5.642615,-0.152042 h342)",
+  "lat": 5.6426148,
+  "lon": -0.1520421,
+  "x": 7528.6,
+  "y": 3607.1,
+  "heading": 342,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "el-spintexframe",
+  "name": "The unfinished frame off Spintex Road (SV 5.628322,-0.149172 h337)",
+  "lat": 5.6283215,
+  "lon": -0.1491722,
+  "x": 7846.8,
+  "y": 2026.6,
+  "heading": 337,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
   "id": "hs-front",
   "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
   "lat": 5.562609,

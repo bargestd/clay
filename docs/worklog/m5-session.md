@@ -547,3 +547,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   face).
 - 9 Oct: Airport Residential's 72 m cluster, from Agostinho Neto Road: an unfinished frame of twelve storeys and its
   core, an ochre tower of fourteen with a crane, a four-storey block.
+- 9 Oct: East Legon's three "towers" identified: an office block on Boundary Road (9 storeys), the 5-storey block on
+  Garden Road, and an unfinished 10-storey frame on Spintex Road (detected twice).
