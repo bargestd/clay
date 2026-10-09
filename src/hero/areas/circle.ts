@@ -1,0 +1,74 @@
+// Kwame Nkrumah Circle, Adabraka, Asylum Down and the west of North Ridge (M5 Track B, street 5, the next places).
+// Inventory and notes: docs/hero/circle/. The Bank Square (the new Bank of Ghana head office) is hand-built. "ref" in
+// each comment says what the spec rests on; brands, signs and murals are left out. SU Tower is hand-built too
+// (blender/landmarks/su_tower.py: its corner frames splay out across the faces).
+import type { Glass, HeroArea, HeroSpec } from '../types';
+
+const DARK: Glass = { tint: '#1f262c', refl: 0.5 };
+
+const specs: HeroSpec[] = [
+  // GCB Towers, Kwame Nkrumah Circle. ref: Commons "Kwame Nkrumah Circle, Accra, Ghana 3.jpg" and "Ghana Commerical Bank
+  // in Accra.jpg" (Oluniyi Ajao, CC BY-SA 2.0, 2007-08) and Street View St Stephen Rd Sept 2024 (5.56844,-0.21597 h158):
+  // about twelve storeys of tan tile in deep horizontal bands round bands of windows, the floors stepping back up one
+  // side, a cluster of telecom masts on the roof.
+  {
+    id: 'w306111851', name: 'GCB Towers', floors: 12, groundH: 4.5, floorH: 3.4,
+    skin: [{ skin: { kind: 'ribbon', band: '#cfae8e', finish: 'tile', glassH: 1.6, sill: 0.9, module: 1.6, mullion: '#4b4f53', glass: DARK, bandD: 0.6 } }],
+    roof: { parapet: 1.2, coping: '#bf9f80', plant: [{ w: 10, d: 7, h: 3.0, colour: '#cfae8e' }], antennas: { n: 4, h: 14 } },
+  },
+  // Trust Towers, Farrar Avenue. ref: Street View Farrar Ave Sept 2024 (5.56486,-0.20697 h343): nine storeys, a tower of
+  // blue-green glass between brown concrete piers with small windows, on a two-storey podium of glass and panels (its
+  // relief mural and signs left out).
+  {
+    id: 'w156362146', name: 'Trust Towers', floors: 9, groundH: 5.0, floorH: 3.5,
+    skin: [
+      { floors: [0, 1], skin: { kind: 'curtain', module: 2.4, mullion: '#8f9397', mullionW: 0.12, glass: { tint: '#7c98a0', refl: 0.35, lit: 'always' }, spandrel: { h: 0.9, colour: '#c9c2b8' } } },
+      { sides: 'shortest', skin: { kind: 'punched', wall: '#6e4337', finish: 'concrete', module: 2.4, win: [0.9, 1.4], sill: 1.0, reveal: 0.2, frame: '#3b2c27', glass: DARK } },
+      { skin: { kind: 'curtain', module: 1.5, mullion: '#4c6b6a', glass: { tint: '#4f8a8c', refl: 0.55 }, fins: { every: 4, depth: 0.6, w: 1.0, colour: '#6e4337' } } },
+    ],
+    roof: { parapet: 1.4, coping: '#6e4337' },
+  },
+  // Wesley Towers, the Methodist Church of Ghana's head office (2023). ref: Commons "Wesley Towers front view.jpg" (Joseph
+  // Baah, CC BY-SA 4.0): bands of ochre render stacked like boxes, each with a strip of blue glass, over a yellow base
+  // with a dark panel and a timber pergola at the entrance.
+  {
+    id: 'w307927559', name: 'Wesley Towers', floors: 9, groundH: 5.0, floorH: 3.4,
+    skin: [
+      { floors: [0, 1], skin: { kind: 'solid', wall: '#e6bf2a', finish: 'render' } },
+      { skin: { kind: 'ribbon', band: '#d98b3f', finish: 'render', glassH: 1.0, sill: 1.4, module: 1.8, mullion: '#2f4f6e', glass: { tint: '#3f6c9a', refl: 0.5 }, bandD: 0.8 } },
+    ],
+    roof: { parapet: 1.0, coping: '#d98b3f' },
+  },
+  // Holy Spirit Cathedral, Adabraka. ref: Commons "Holy Spirit Cathedral Accra 01.jpg" (Adoscam, CC0, 2024): grey render
+  // with tall narrow windows under a pitched roof, a round window in the gable (the bell tower waits for its footprint).
+  {
+    id: 'w426158380', name: 'Holy Spirit Cathedral', floors: 2, groundH: 6.0, floorH: 5.0,
+    skin: [{ skin: { kind: 'punched', wall: '#b9bcbd', finish: 'render', module: 3.0, win: [0.9, 3.6], sill: 1.2, reveal: 0.3, frame: '#5b5f63', glass: DARK } }],
+    roof: { parapet: 0 },
+    procedural: { roof: 'gable', roofMat: 'sheet', roofColour: '#8a9096', wall: '#b9bcbd', pitch: 0.55, roofOnly: true },
+  },
+  // The tower with the masts off Cruickshank Road (North Ridge). ref: Street View Cruickshank Rd Sept 2024 (5.55983,
+  // -0.19945 h250): about fourteen storeys, a face of blue-green glass between grey panelled sides with punched windows,
+  // telecom masts on the roof. The height data's 88 m is too high.
+  {
+    id: 'w890073176', floors: 14, groundH: 4.5, floorH: 3.5,
+    skin: [
+      { sides: 'shortest', skin: { kind: 'punched', wall: '#b5b8bb', finish: 'acp', module: 2.6, win: [1.4, 1.6], sill: 0.9, reveal: 0.15, frame: '#5b5f63', glass: DARK } },
+      { skin: { kind: 'curtain', module: 1.5, mullion: '#5d7f86', glass: { tint: '#3f8a92', refl: 0.55 } } },
+    ],
+    roof: { parapet: 1.2, coping: '#a9adb1', antennas: { n: 3, h: 12 } },
+  },
+  // The block just south of it: the height data's 86 m is wrong (Street View from Cruickshank Road shows only the mast
+  // tower standing high there); four storeys, the kernel's look.
+  { id: 'ob@2187.8,-5588.5', floors: 4, groundH: 4.0, floorH: 3.4, skin: [], procedural: { roof: 'flat' } },
+  // The white block on Cruickshank Road, south of the mast tower. ref: Street View Cruickshank Rd Sept 2024 (5.55983,
+  // -0.19945 h195): about seven storeys of white render with large dark windows; the height data's 71 m is wrong.
+  {
+    id: 'w601250003', floors: 7, groundH: 4.5, floorH: 3.5,
+    skin: [{ skin: { kind: 'punched', wall: '#eeeeea', finish: 'render', module: 3.0, win: [2.0, 2.0], sill: 0.8, reveal: 0.15, frame: '#5b5f63', glass: { tint: '#2f4a66', refl: 0.45 } } }],
+    roof: { parapet: 1.0, coping: '#dcdad4' },
+  },
+];
+
+const area: HeroArea = { id: 'circle', name: 'Kwame Nkrumah Circle, Adabraka, Asylum Down', bounds: [-560, -5980, 2350, -3420], specs };
+export default area;

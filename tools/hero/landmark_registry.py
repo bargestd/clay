@@ -106,6 +106,8 @@ MODELS = {
     },
     # street 5: Oxford Street (Osu)
     "number-one-oxford": {"site": "number-one-oxford", "name": "Number One Oxford Street", "replaces": ["w853036295"]},
+    # the next places: Kwame Nkrumah Circle, Adabraka, Asylum Down, North Ridge
+    "su-tower": {"site": "su-tower", "name": "SU Tower", "replaces": ["w607178005"]},
 }
 
 

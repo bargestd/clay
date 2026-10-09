@@ -448,3 +448,8 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   beside Clifton Place, Mensvic Grand Hotel, Despite Automobile Museum, A&C Mall, the Spintex Road furniture box.
   Notes `docs/hero/east-legon/notes.md`, shots `docs/screens/el-v1/`. Street 5's last places done for now; what is
   left (no view or no reference) is listed in each area's notes.
+- 9 Oct afternoon: the next places, chosen in this order: Kwame Nkrumah Circle, Adabraka, Asylum Down and North Ridge
+  (area `circle`), then La and Labadi, then Airport Residential and Roman Ridge. Circle: GCB Towers, Trust Towers,
+  Wesley Towers, Holy Spirit Cathedral, the mast tower, two Open Buildings heights corrected (86 m and 71 m blocks that
+  are 4 and 7 storeys). SU Tower hand-built (`su_tower.py`) after Kobina pointed out its slanted corner frames: the
+  spec kernel cannot draw slanted facets, so it is a landmark. Next: The Bank Square (new BoG head office).

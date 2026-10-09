@@ -184,6 +184,14 @@ P = [
  ("el-mensvic", "Mensvic Grand Hotel from Lome Street (as Street View 5.63669,-0.17192 h338)", 5.636691, -0.171922, 338, 1.7, 10, 0),
  ("el-despite", "Despite Automobile Museum and A&C Mall from 30 m, south-west", 5.642700, -0.152100, 40, 30, -8, 150),
  ("el-air", "East Legon from 250 m, south-west (The Gallery, Oasis Park, the Signature)", 5.628000, -0.170000, 40, 250, -30, 500),
+ # Kwame Nkrumah Circle, Adabraka, Asylum Down, North Ridge
+ ("circ-gcb", "GCB Towers over Kwame Nkrumah Circle from 25 m up, east (as Commons 'Kwame Nkrumah Circle, Accra, Ghana 3.jpg')", 5.568290, -0.215640, 255, 25, 4, 120),
+ ("circ-trust", "Trust Towers from Farrar Avenue (as Street View 5.56486,-0.20697 h343)", 5.564857, -0.206972, 343, 1.7, 20, 0),
+ ("circ-su", "SU Tower from Castle Road (as Street View 5.56302,-0.20262 h45)", 5.563021, -0.202616, 45, 1.7, 18, 0),
+ ("circ-su-junction", "SU Tower from the Castle Road junction, south-east (as the architect's photo in Crown Publications, 2019)", 5.563450, -0.202230, 315, 1.7, 18, 85),
+ ("circ-wesley", "Wesley Towers from 20 m up, south", 5.557350, -0.202080, 0, 20, 4, 80),
+ ("circ-ridge", "North Ridge from Cruickshank Road, 30 m up (the mast tower, The Bank Square)", 5.559831, -0.199452, 250, 30, 6, 60),
+ ("circ-air", "Adabraka and Asylum Down from 250 m, south-east", 5.564000, -0.207000, 315, 250, -28, 500),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

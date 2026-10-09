@@ -608,5 +608,23 @@ export const LANDMARKS: LandmarkEntry[] = [
     "replace": [
       "w853036295"
     ]
+  },
+  {
+    "id": "su-tower",
+    "name": "SU Tower",
+    "file": "landmarks/su-tower.glb",
+    "anchor": [
+      1968.8,
+      -5147.9
+    ],
+    "bounds": [
+      1930,
+      -5188,
+      2008,
+      -5108
+    ],
+    "replace": [
+      "w607178005"
+    ]
   }
 ];

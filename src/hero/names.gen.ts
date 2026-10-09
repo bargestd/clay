@@ -492,6 +492,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4972.4
 },
 {
+"n": "GCB Towers",
+"x": 483.0,
+"y": -4612.0
+},
+{
 "n": "GCB bank branch",
 "x": 4623.6,
 "y": -456.1
@@ -545,6 +550,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Hall of Trade Unions",
 "x": 1680.9,
 "y": -6014.9
+},
+{
+"n": "Holy Spirit Cathedral",
+"x": 1454.9,
+"y": -5254.4
 },
 {
 "n": "Holy Trinity Cathedral",
@@ -907,6 +917,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4087.8
 },
 {
+"n": "SU Tower",
+"x": 1968.8,
+"y": -5147.9
+},
+{
 "n": "Saddle Block",
 "x": 4979.3,
 "y": 591.7
@@ -1015,6 +1030,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "The green faceted building, N1 Achimota",
 "x": 135.0,
 "y": 442.0
+},
+{
+"n": "Trust Towers",
+"x": 1434.5,
+"y": -4941.3
 },
 {
 "n": "Tullow Ghana offices",
@@ -1135,6 +1155,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Wesley Cathedral",
 "x": 549.0,
 "y": -7606.5
+},
+{
+"n": "Wesley Towers",
+"x": 1985.9,
+"y": -5821.9
 },
 {
 "n": "West Africa Centre for Crop Improvement",
