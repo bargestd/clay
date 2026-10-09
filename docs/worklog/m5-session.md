@@ -427,3 +427,9 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   building is relation/7892588); the Ministries district (Job 600, AICC, Kempinski, `ministries.ts`); street 3's unnamed
   slab is the Movenpick Ambassador Hotel (rewritten); central Accra (Bank of Ghana, Holy Trinity Cathedral, `cbd.ts`).
   Sheet `docs/screens/hero-city-landmarks-sheet.jpg`. Next: Makola and the CBD, Cantonments, East Legon.
+- 9 Oct: Jubilee House rebuilt with its compound from four photos Kobina sent: four corner towers (not two) whose
+  outer faces sweep out to a ridge at each corner, maroon slots, the glazed front slot, the mint podium and canopy, the
+  wings on grass berms, the forecourt and lawns, the ring road and roundabouts, the front wall, the gate and the two
+  gatehouses. The landmark registry takes `drop` now (footprints a model draws itself). Draped ground polygons are cut
+  into triangles of at most 8 m, or big ones cut through the terrain and hide each other. Shots
+  `docs/screens/lm-v5/`.

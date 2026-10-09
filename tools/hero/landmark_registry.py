@@ -3,7 +3,7 @@ generation workers, which leave out the shipped footprints a model replaces).
 
 For each model: its site (blender/sites/<site>.json, the anchor), the OSM outlines it stands in for, and from those the
 pack footprints to leave out: every shipped footprint that overlaps the union of the outlines by more than a third of
-its own area.
+its own area, and any listed under "drop" (footprints the model draws itself, such as a compound's gatehouses).
 
   cd pipeline && uv run python ../tools/hero/landmark_registry.py
 """
@@ -95,7 +95,15 @@ MODELS = {
     },
     # street 5: the city's other landmarks
     "national-mosque": {"site": "national-mosque", "name": "Ghana National Mosque", "replaces": ["r13161605"]},
-    "jubilee-house": {"site": "jubilee-house", "name": "Jubilee House", "replaces": ["r7892588"]},
+    "jubilee-house": {
+        "site": "jubilee-house", "name": "Jubilee House", "replaces": ["r7892588"],
+        # footprints detected on the compound that the model draws itself: the forecourt (a 7,400 m2 block), the two
+        # gatehouses, the porte-cochere and the drive at the back
+        "drop": ["ob@3582.8,-3393.6", "ob@3625.4,-3449.7", "ob@3654.6,-3394.3", "ob@3462.6,-3344.6", "ob@3453.7,-3324.1",
+                 "ob@3440.8,-3316.8"],
+        # the compound (u -155..155, v -80..178 in the model's frame) in boxes: the model has its own front wall
+        "nowalls": [[-145, -128, -59, -43], [-89, -159, -2, -74], [-32, -191, 54, -105], [24, -222, 111, -136], [-115, -74, -29, 12], [-59, -105, 28, -20], [-2, -136, 84, -51], [54, -168, 141, -82], [-85, -20, 1, 66], [-29, -51, 58, 35], [28, -82, 114, 3], [84, -113, 171, -28], [-55, 35, 32, 120], [1, 3, 88, 89], [58, -28, 144, 58], [114, -59, 201, 26], [-25, 89, 62, 174], [32, 58, 118, 143], [88, 26, 174, 112], [144, -5, 231, 81]],
+    },
     # street 5: Oxford Street (Osu)
     "number-one-oxford": {"site": "number-one-oxford", "name": "Number One Oxford Street", "replaces": ["w853036295"]},
 }
@@ -127,7 +135,8 @@ def main() -> None:
             g = poly(fp["rings"])
             if g is None:
                 continue
-            if g.intersection(union).area > g.area / 3 or (clear_u is not None and clear_u.contains(g.representative_point())):
+            if g.intersection(union).area > g.area / 3 or (clear_u is not None and clear_u.contains(g.representative_point())) \
+                    or fp["id"] in m.get("drop", []):
                 replace.append(fp["id"])
         minx, miny, maxx, maxy = union.bounds
         ax, ay = s["anchor"]

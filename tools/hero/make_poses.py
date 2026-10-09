@@ -161,6 +161,12 @@ P = [
  ("cbd-wesley", "Wesley Cathedral from Hansen Road (as Street View 5.54117,-0.21529 h72)", 5.541174, -0.215294, 72, 1.7, 18, 0),
  ("cbd-air2", "Central Accra from 220 m, south-east (Premier Towers, Cedi House, Makola)", 5.5460, -0.2010, 315, 220, -26, 380),
  ("cbd-28high", "28 High Street (as Street View 5.53953,-0.20790 h310)", 5.539526, -0.207903, 310, 1.7, 25, 6),
+ ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
+ # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
+ ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),
+ ("lm-jubilee-entrance", "Jubilee House's entrance canopy from the forecourt (as the user's entrance photo)", 5.579622, -0.188268, 299, 1.7, 15, 50),
+ ("lm-jubilee-wing", "Jubilee House's north-west corner tower over the wing (as the user's corner photo)", 5.579626, -0.188369, 342, 6, 9, 79),
+ ("lm-jubilee-back", "Jubilee House from 200 m, behind (as the user's aerial photo)", 5.579716, -0.188381, 159, 200, -36, 267),
  ("lm-oct-ne", "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')", 5.552209, -0.203204, 225, 1.7, 22, 80),
  ("lm-oct-west", "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')", 5.551848, -0.204061, 90, 1.7, 22, 62),
  ("lm-oct-air", "The Octagon from 130 m, north", 5.551848, -0.203592, 200, 130, -32, 210),

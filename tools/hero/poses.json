@@ -1764,6 +1764,66 @@
   "back": 6
  },
  {
+  "id": "lm-jubilee-top",
+  "name": "Jubilee House compound from 260 m, south-east, looking down",
+  "lat": 5.579742,
+  "lon": -0.188428,
+  "x": 3498.0,
+  "y": -3346.0,
+  "heading": 300,
+  "agl": 260,
+  "pitch": -50,
+  "back": 260
+ },
+ {
+  "id": "lm-jubilee-gate",
+  "name": "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)",
+  "lat": 5.579585,
+  "lon": -0.188257,
+  "x": 3517.0,
+  "y": -3363.3,
+  "heading": 299,
+  "agl": 1.7,
+  "pitch": 6,
+  "back": 175
+ },
+ {
+  "id": "lm-jubilee-entrance",
+  "name": "Jubilee House's entrance canopy from the forecourt (as the user's entrance photo)",
+  "lat": 5.579622,
+  "lon": -0.188268,
+  "x": 3515.8,
+  "y": -3359.3,
+  "heading": 299,
+  "agl": 1.7,
+  "pitch": 15,
+  "back": 50
+ },
+ {
+  "id": "lm-jubilee-wing",
+  "name": "Jubilee House's north-west corner tower over the wing (as the user's corner photo)",
+  "lat": 5.579626,
+  "lon": -0.188369,
+  "x": 3504.6,
+  "y": -3358.8,
+  "heading": 342,
+  "agl": 6,
+  "pitch": 9,
+  "back": 79
+ },
+ {
+  "id": "lm-jubilee-back",
+  "name": "Jubilee House from 200 m, behind (as the user's aerial photo)",
+  "lat": 5.579716,
+  "lon": -0.188381,
+  "x": 3503.2,
+  "y": -3348.9,
+  "heading": 159,
+  "agl": 200,
+  "pitch": -36,
+  "back": 267
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

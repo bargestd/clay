@@ -110,21 +110,46 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
     fountain in the middle. The OSM relation's inner ring is the courtyard.
   - References: Commons "Ghana National Mosque 2.jpg" (daSupremo) and "Architecture National Mosque Kanda, Accra
     Ghana.jpg" (Warmglow), both CC BY-SA 4.0; the satellite.
-- **Jubilee House** (Flagstaff House; `blender/landmarks/jubilee_house.py`), on the Golden Stool. Reworked on 9 Oct at
-  Kobina's request, with two more photos:
-  - two towers, each about 18 m wide at the top with the lattice to about 32 m, on either side of a 13 m bridge;
-  - each tower's outer side, front and back flare out towards the ground (steep above, spreading near the ground);
-  - a golden lattice of small cells with white ribs running down the curves, over a darker screen;
-  - a maroon pier on the inner edge of the front and back of each tower;
-  - the lowest storey a band of pale green glass between white mullions that keeps to the flare;
-  - the bridge of blue-green glass set back between the towers;
-  - the white roof floating on slim columns: a deep overhang, a fascia of white ribs, a grid of beams under it, the
-    long ends sweeping up; a flagpole;
-  - the office wings round them as one storey of the same green glass on the OSM outline (relation/7892588).
-  - OSM's "Flagstaff House" points sit about 400 m off, east of Liberation Road. The satellite is blacked out over the
-    compound.
-  - References: Commons "Golden Jubilee House.jpg" (Jessica Gardner, CC BY 2.0), "The Golden Jubilee House.jpg"
-    (James Cridland, CC BY 2.0), "Jubilee House.jpg" (Amuzujoe, CC BY-SA 4.0).
+- **Jubilee House** (Flagstaff House; `blender/landmarks/jubilee_house.py`), on the Golden Stool, with its compound.
+  Rebuilt on 9 Oct from four photos Kobina sent (the front from the main gate, the entrance canopy, a corner tower over
+  the wing, an aerial from behind). They show four towers, not two:
+  - **Four corner towers under one roof**, about 45 m square at the top:
+    - each tower's two outer faces sweep out in a concave curve to about 14 m at the podium, meeting in a ridge at the
+      corner;
+    - the faces towards the slots between the towers are maroon and straight;
+    - the slot at the front is 11 m wide (the OSM outline's notch), the slots at the sides and back 4 to 6 m;
+    - the front towers are narrower than the back ones, as the photos show.
+  - **The lattice:** cream ribs every 1.6 m on each face as it is at the top, a fan of ribs in the sweep from the top
+    of the corner, slim golden members between them, golden rails every 1.2 m.
+  - **The front slot:** two boxes of glass one above the other with a dark band between, the terrace open above under an
+    arch. The narrow slots are glazed deep inside.
+  - **The podium:** mint-green panels with a white band at the top (the sweeps land on it), the entrance of dark glass
+    under a white cantilevered canopy on four columns banded in brown. At the back, a porte-cochère with glazed roofs
+    sloping up to the podium.
+  - **The roof:** a white space frame with light panels and a solid white edge, floating on slim columns, its ends
+    sweeping up; a flag.
+  - **The office wings** (the OSM outline beyond the podium): two storeys over grass berms, maroon walls between cream
+    columns, a band of windows, a cream fascia and mint-green roofs floating out over them round the light wells.
+  - **The compound** (drawn by the model, the ground draped over the terrain in triangles of at most 8 m):
+    - the forecourt in beige paving with the red band, broken by the ring road;
+    - the formal lawns (OSM landuse=grass inside the ring road) with rows of trees and small pavilions;
+    - the dual-carriageway ring road with its four roundabouts;
+    - the front wall on Independence Avenue: a low white plinth, black railings in a key pattern, white piers with
+      lanterns, emblem panels;
+    - the main gate with two closed sliding leaves;
+    - the two gatehouses with their leaning cream frames (the Open Buildings footprints on either side of the gate);
+    - rows of flags behind the wall.
+  - **The registry** (`landmark_registry.py`) drops the footprints the model draws itself: the 7,400 m² block detected
+    on the forecourt, the gatehouses, and those at the back. Its `nowalls` boxes keep generated compound walls off the
+    grounds.
+  - OSM's "Flagstaff House" points sit about 400 m off, east of Liberation Road. Google's satellite is blacked out
+    over the compound; Bing's aerial (Maxar) was looked at for the layout.
+  - References:
+    - Kobina's four photos (9 Oct; looked at only, not kept in the repository);
+    - Commons "Golden Jubilee House.jpg" (Jessica Gardner, CC BY 2.0);
+    - Commons "The Golden Jubilee House.jpg" (James Cridland, CC BY 2.0);
+    - Commons "Jubilee House.jpg" (Amuzujoe, CC BY-SA 4.0).
+  - Poses `lm-jubilee-gate`, `-entrance`, `-wing` and `-back` match the four photos. Shots: `docs/screens/lm-v5/`.
 - **The Ministries district** (`src/hero/areas/ministries.ts`), as specs:
   - Job 600: the 152 m slab of twelve storeys with three glazed stair towers on its front, teal at the ends and blue in
     the middle; the coat of arms is left out. Commons "Ghana Job 600.jpg" (Fkoku, CC BY-SA 4.0).
