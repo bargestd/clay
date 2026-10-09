@@ -110,8 +110,9 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       Movenpick; Bank of Ghana, Holy Trinity), Ring Road, Makola and the CBD (with the buildings still missing, from web
       photos), Cantonments, East Legon. Notes in `docs/hero/<place>/notes.md`
 - [ ] The next places (in progress; order chosen 9 Oct): Kwame Nkrumah Circle, Adabraka, Asylum Down and North Ridge
-      (SU Tower and The Bank Square, the new Bank of Ghana head office, hand-built), La and Labadi, Airport Residential
-      and Roman Ridge. Notes `docs/hero/circle/`, `docs/hero/la-labadi/`, `docs/hero/airport-residential/`
+      (SU Tower and The Bank Square, the new Bank of Ghana head office, hand-built; Ridge Hospital), La and Labadi,
+      Airport Residential and Roman Ridge, Osu and Labone, Korle Bu and Bukom, Kaneshie, Achimota School. Notes in
+      `docs/hero/<place>/notes.md`
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
 

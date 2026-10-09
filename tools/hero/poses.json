@@ -2328,6 +2328,18 @@
   "back": 90
  },
  {
+  "id": "ach-air",
+  "name": "Achimota School from 150 m, south",
+  "lat": 5.627633,
+  "lon": -0.212328,
+  "x": 850.0,
+  "y": 1949.9,
+  "heading": 10,
+  "agl": 150,
+  "pitch": -28,
+  "back": 320
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

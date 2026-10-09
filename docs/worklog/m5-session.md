@@ -472,3 +472,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: Korle Bu (area `korle-bu`): the Teaching Hospital's administration block and pavilion, five ward blocks, the
   Bukom Boxing Arena's patterned drum (Commons references).
 - 9 Oct: Kaneshie (area `kaneshie`): the Kaneshie Market Complex in its pre-branding cream.
+- 9 Oct: Achimota School (area `achimota`): all 58 OSM buildings in its style (white, dark grey tile hip roofs through
+  the kernel), the halls and houses in Fly-to; the clock tower waits. PROGRESS "next places" updated.

@@ -1,0 +1,75 @@
+// Achimota School (1927), the campus north of the Achimota Forest (M5 Track B, the next places). Inventory and notes:
+// docs/hero/achimota/. ref: Commons "ACHIMOTA.jpg" and "ACHIMOTA SCHOOL.jpg" (Kandymotownie, 2009: the administration block),
+// "Aggrey Chapel.jpg" (Kandymotownie, public domain): white colonial blocks with rows of windows and arcades under dark grey
+// tile hip roofs. The kernel draws the roofs over the plans (the courtyard houses included); storeys from the height data.
+// The administration block's clock tower waits for its footprint to be told apart.
+import type { HeroArea, HeroSpec } from '../types';
+
+const CAMPUS: [string, string, number][] = [
+  ['w146922939', '', 3],
+  ['w146922978', '', 2],
+  ['w146922979', '', 1],
+  ['w146922981', '', 2],
+  ['w146922983', 'Aggrey Chapel', 2],
+  ['w146922984', '', 3],
+  ['w146922986', 'Achimota School Assembly Hall', 3],
+  ['w146922988', '', 3],
+  ['w146922990', '', 2],
+  ['w169866132', '', 1],
+  ['w169866133', '', 1],
+  ['w169866134', '', 2],
+  ['w169902504', '', 2],
+  ['w452668568', 'Aggrey House', 2],
+  ['w452671170', 'Livingstone House', 2],
+  ['w452671171', 'Lugard House', 2],
+  ['w452671172', 'Clark House', 2],
+  ['w452671173', 'Slessor House', 2],
+  ['w452671328', 'Macarthy House', 2],
+  ['w484432682', '', 2],
+  ['w484432683', '', 4],
+  ['w484432684', '', 2],
+  ['w484432685', '', 2],
+  ['w484432686', '', 1],
+  ['w484432687', '', 1],
+  ['w484432688', '', 2],
+  ['w484432689', '', 2],
+  ['w665113990', '', 1],
+  ['w665113991', '', 1],
+  ['w665113992', '', 1],
+  ['w665122464', '', 1],
+  ['w665122465', '', 1],
+  ['w665122466', '', 2],
+  ['w665122467', '', 1],
+  ['w665122468', '', 1],
+  ['w665122469', '', 2],
+  ['w665122470', '', 1],
+  ['w665122471', '', 1],
+  ['w665122472', '', 1],
+  ['w665122473', '', 1],
+  ['w665125858', '', 1],
+  ['w665125881', 'Achimota School New Assembly Hall', 4],
+  ['w665128228', '', 2],
+  ['w665128229', '', 2],
+  ['w665128230', '', 1],
+  ['w817027086', '', 2],
+  ['w817027087', '', 2],
+  ['w817027089', '', 2],
+  ['w817027092', '', 2],
+  ['w817027093', '', 2],
+  ['w817027094', '', 1],
+  ['w817027095', '', 2],
+  ['w817027096', '', 2],
+  ['w817027097', '', 1],
+  ['w817027098', '', 1],
+  ['w817027099', '', 1],
+  ['w817027100', '', 2],
+  ['w910648833', '', 1],
+];
+
+const specs: HeroSpec[] = CAMPUS.map(([id, name, floors]) => ({
+  id, ...(name ? { name: name.includes('Achimota') ? name : `${name}, Achimota School` } : {}), floors, groundH: 3.6, floorH: 3.4, skin: [],
+  procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#4f4a46', wall: '#f2f0ea', wallMat: 'render', pitch: 0.42 },
+}));
+
+const area: HeroArea = { id: 'achimota', name: 'Achimota School', bounds: [200, 1440, 1500, 2470], specs };
+export default area;

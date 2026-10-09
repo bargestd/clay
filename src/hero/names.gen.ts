@@ -92,6 +92,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6280.3
 },
 {
+"n": "Achimota School Assembly Hall",
+"x": 709.5,
+"y": 1979.4
+},
+{
+"n": "Achimota School New Assembly Hall",
+"x": 980.9,
+"y": 2253.1
+},
+{
 "n": "African Regent Hotel",
 "x": 4787.3,
 "y": 990.1
@@ -100,6 +110,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "African Studies Dept",
 "x": 4221.4,
 "y": 4547.0
+},
+{
+"n": "Aggrey Chapel",
+"x": 786.4,
+"y": 1881.9
+},
+{
+"n": "Aggrey House",
+"x": 679.1,
+"y": 2048.9
 },
 {
 "n": "Agric Science Extension",
@@ -265,6 +285,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Chukka Block",
 "x": 4978.7,
 "y": 629.9
+},
+{
+"n": "Clark House",
+"x": 989.5,
+"y": 1978.1
 },
 {
 "n": "Clifton Place Apartments",
@@ -772,9 +797,24 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4278.8
 },
 {
+"n": "Livingstone House",
+"x": 563.8,
+"y": 2031.2
+},
+{
+"n": "Lugard House",
+"x": 446.2,
+"y": 2022.4
+},
+{
 "n": "MTN House",
 "x": 2675.7,
 "y": -5168.2
+},
+{
+"n": "Macarthy House",
+"x": 628.0,
+"y": 2156.4
 },
 {
 "n": "Maison Francais",
@@ -1020,6 +1060,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Silver Star Tower",
 "x": 4615.7,
 "y": -1077.9
+},
+{
+"n": "Slessor House",
+"x": 1056.0,
+"y": 1889.7
 },
 {
 "n": "Social Security and National Insurance Trust",

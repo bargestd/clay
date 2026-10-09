@@ -217,6 +217,8 @@ P = [
  ("kb-air", "Korle Bu Teaching Hospital from 200 m, south", 5.537500, -0.227000, 15, 200, -28, 380),
  # Kaneshie
  ("kn-market", "Kaneshie Market Complex from 12 m up over the station (as Commons 'Kaneshie market.jpg')", 5.566260, -0.236410, 20, 12, 2, 90),
+ # Achimota School
+ ("ach-air", "Achimota School from 150 m, south", 5.627633, -0.212328, 10, 150, -28, 320),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),
