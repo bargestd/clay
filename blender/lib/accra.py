@@ -45,13 +45,16 @@ def outline(site_data: dict, osm_id: str, ring: int = 0) -> list[tuple[float, fl
     raise KeyError(osm_id)
 
 
-def export(lid: str) -> Path:
+def export(lid: str, gpu_instances: bool = False) -> Path:
+    """Write the model. With `gpu_instances`, objects sharing one mesh under an Empty (see instances()) are written
+    once with EXT_mesh_gpu_instancing: the runtime draws them as an InstancedMesh (src/render/landmarks.ts)."""
     out = ROOT / "public/data/v1/landmarks" / f"{lid}.glb"
     out.parent.mkdir(parents=True, exist_ok=True)
     for o in bpy.data.objects:
-        o.select_set(o.type == "MESH")
+        o.select_set(o.type == "MESH" or (gpu_instances and o.type == "EMPTY"))
     bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
-                              export_normals=True, export_texcoords=False, export_materials="EXPORT", export_extras=False)
+                              export_normals=True, export_texcoords=False, export_materials="EXPORT", export_extras=False,
+                              export_gpu_instances=gpu_instances)
     print(f"wrote {out.relative_to(ROOT)} ({out.stat().st_size / 1024:.0f} KB)")
     return out
 
@@ -268,6 +271,47 @@ class Builder:
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.scene.collection.objects.link(ob)
         return ob
+
+
+def template_mesh(name: str, tris, mat) -> bpy.types.Mesh:
+    """A mesh from triangles [(p, q, r), ...] of 3D points, vertices shared, smooth-shaded (for a flat part the normals
+    stay flat): the shape every instance of it shares."""
+    bm = bmesh.new()
+    index = {}
+
+    def vert(p):
+        k = (round(p[0], 5), round(p[1], 5), round(p[2], 5))
+        if k not in index:
+            index[k] = bm.verts.new(Vector(p))
+        return index[k]
+
+    for tri in tris:
+        try:
+            bm.faces.new([vert(p) for p in tri])
+        except ValueError:
+            pass
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(mat)
+    for poly in me.polygons:
+        poly.use_smooth = True
+    return me
+
+
+def instances(name: str, placements) -> None:
+    """Objects sharing meshes under one Empty, for export(..., gpu_instances=True): placements are
+    (mesh, (x, y, z), heading in radians about z, (sx, sy, sz))."""
+    root = bpy.data.objects.new(name, None)
+    coll = bpy.context.scene.collection
+    coll.objects.link(root)
+    for k, (me, loc, rot, scale) in enumerate(placements):
+        ob = bpy.data.objects.new(f"{name}_{k}", me)
+        ob.parent = root
+        ob.location = loc
+        ob.rotation_euler = (0.0, 0.0, rot)
+        ob.scale = scale
+        coll.objects.link(ob)
 
 
 def frame_of(a, b):

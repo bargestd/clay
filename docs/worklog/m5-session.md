@@ -484,3 +484,9 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   joints), as real openings. Gotcha: the glTF export keeps one vertex per face corner for flat-shaded faces; welding
   (`bmesh.ops.remove_doubles`) and `done(smooth=True)` on coplanar facade geometry halved the file (5.1 to 2.6 MB), and
   splitting it below 65,535 vertices per object keeps 16-bit indices.
+- 9 Oct: GPU instancing for landmark parts that repeat. `accra.py`: `template_mesh()`, `instances()` (linked
+  duplicates under an Empty) and `export(..., gpu_instances=True)` write EXT_mesh_gpu_instancing. `landmarks.ts` turns
+  each instanced node into one THREE.InstancedMesh at the anchor (named `landmark_<id>_inst`, so the lighting's caster
+  prefix still applies); `heroMaterial.ts` routes the haze position, normal and facade uv through `instanceMatrix`
+  under USE_INSTANCING (the non-instanced path is unchanged). Kaneshie Market: 4,614 blocks as two shapes, GLB 2.8 to
+  0.6 MB; the vaults lowered to clear the band by 0.2 m. Instancing saves file size and GPU memory, not drawn triangles.

@@ -22,7 +22,6 @@ import math
 import sys
 from pathlib import Path
 
-import bmesh
 from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
@@ -48,8 +47,8 @@ n = len(ring)
 FRONT = max(range(n), key=lambda i: math.dist(ring[i], ring[(i + 1) % n]))
 
 b = A.Builder("kaneshie_market")
-scr_front = A.Builder("kaneshie_market_screens_front")
-scr_side = A.Builder("kaneshie_market_screens_side")
+scr = A.Builder("kaneshie_market_screens")
+PLACE = []                                                   # the blocks: (template, origin, heading, scale)
 g = A.Builder("kaneshie_market_glass")
 
 # heights
@@ -62,11 +61,12 @@ UP0 = MID[1]               # the upper storey's screens
 SPRING = UP0 + 4 * BH      # the front arches spring here (at the pilasters)
 RISE = 1.0                 # the arches' rise
 BAND = 1.4                 # the wavy band's depth
-VS, VR = 15.2, 2.7         # the vaults: springing and rise
+VS, VR = 15.2, 1.7         # the vaults: springing and rise (the crowns just clear the band's crests, by 0.2 m)
 SIDE_TOP = 16.0            # the straight parapet on the other sides
 BAY = 6.75
 PIL = 1.0
 BW = 0.64                  # a block's target width
+W0 = 0.62                  # the template block's width (instances scale it to their facade's)
 DPROUD = 0.37              # pilasters and bands stand this far out of the screen plane
 
 
@@ -136,24 +136,24 @@ def block_template(w, h, up):
     return tris
 
 
-def screen(scr, fr, s0, s1, z0, rows, top=None):
+def screen(fr, s0, s1, z0, rows, top=None):
     """A panel of blocks from s0 to s1, `rows` rows up from z0 (rows alternate: U-shaped slots, then arch-shaped).
     `top(s)`: an arched top; blocks reaching above it are left solid (the band in front hides them). Returns the
     panel's top."""
     P = frame_P(fr)
+    (o, t, nn) = fr
+    heading = math.atan2(t[1], t[0])                         # the template's x along the facade, its -y outwards
     cols = max(1, round((s1 - s0) / BW))
     w = (s1 - s0) / cols
     zt = z0 + rows * BH
     for r in range(rows):
         za = z0 + r * BH
-        tris = block_template(w, BH, up=(r % 2 == 1))
         for k in range(cols):
             sa = s0 + k * w
             if top is not None and za + BH > min(top(sa), top(sa + w)) - 0.05:
                 scr.quad(P(sa, 0.0, za), P(sa + w, 0.0, za), P(sa + w, 0.0, za + BH), P(sa, 0.0, za + BH), BLOCK)   # hidden
                 continue
-            for (ax, az), (bx, bz), (cx, cz) in tris:
-                scr.face([P(sa + ax, 0.0, za + az), P(sa + bx, 0.0, za + bz), P(sa + cx, 0.0, za + cz)], BLOCK)
+            PLACE.append((r % 2 == 1, P(sa, 0.0, za), heading, (w / W0, 1.0, 1.0)))
     # the dark interior seen through the slots
     b.quad(P(s0, -0.6, z0), P(s1, -0.6, z0), P(s1, -0.6, zt), P(s0, -0.6, zt), BACK)
     return zt
@@ -191,12 +191,12 @@ for i in range(n):
                 g.quad(P(sm - 0.6, 0.07, z0 + 1.0), P(sm + 0.6, 0.07, z0 + 1.0), P(sm + 0.6, 0.07, z0 + 2.2), P(sm - 0.6, 0.07, z0 + 2.2), WIN)
             continue
         if front:
-            screen(scr_front, fr, a0, a1, LOW0, 4)
-            screen(scr_front, fr, a0, a1, UP0, 5, top=lambda s, k=k: SPRING + RISE * arch((s - k * bw) / bw))
+            screen(fr, a0, a1, LOW0, 4)
+            screen(fr, a0, a1, UP0, 5, top=lambda s, k=k: SPRING + RISE * arch((s - k * bw) / bw))
         else:
             b.obox(fr, a0, a1, -0.1, 0.05, FAS, MID[0] - 2 * BH, WHITE)
-            screen(scr_side, fr, a0, a1, MID[0] - 2 * BH, 2)
-            screen(scr_side, fr, a0, a1, UP0, 4)
+            screen(fr, a0, a1, MID[0] - 2 * BH, 2)
+            screen(fr, a0, a1, UP0, 4)
     # pilasters
     for k in range(nb + 1):
         s = k * bw
@@ -224,7 +224,7 @@ P = frame_P(fr)
 inward = (-nn[0], -nn[1])
 nb = max(1, round(l / BAY))
 bw = l / nb
-SEG = 12
+SEG = 8
 FRONT_SET = 0.8                                              # the vaults start this far behind the front
 vz = lambda q: VS + VR * math.sin(math.pi * q) ** 0.75
 for k in range(nb):
@@ -241,10 +241,13 @@ for k in range(nb):
 b.polygon(A.offset_ring(ring, -0.5), VS - 0.05, DECK)
 
 b.done()
-# the blocks share their corners: welded, and smooth-shaded so the exporter keeps one vertex per corner (each facade
-# is one plane, so the normals stay flat)
-for sb in (scr_front, scr_side):
-    bmesh.ops.remove_doubles(sb.bm, verts=sb.bm.verts, dist=0.0005)
-    sb.done(smooth=True)
+scr.done()
 g.done()
-A.export("kaneshie-market")
+# the blocks: two shapes (the U-shaped and the arch-shaped slot) stored once, every block an instance of one of them,
+# scaled to its facade's block width
+TEMPLATE = {up: A.template_mesh(f"kaneshie_block_{'up' if up else 'down'}",
+                                [[(x, 0.0, z) for x, z in tri] for tri in block_template(W0, BH, up)], BLOCK)
+            for up in (False, True)}
+A.instances("kaneshie_market_blocks", [(TEMPLATE[up], loc, rot, scale) for up, loc, rot, scale in PLACE])
+print(f"{len(PLACE)} blocks")
+A.export("kaneshie-market", gpu_instances=True)

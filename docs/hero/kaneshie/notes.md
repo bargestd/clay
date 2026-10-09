@@ -10,7 +10,8 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
 - **Kaneshie Market Complex**, built in Blender by a script (`blender/landmarks/kaneshie_market.py`), reworked twice
   from Kobina's photos:
   - **The roof:** one wave, a row of parallel barrel vaults, one per bay of the highway front, running from the front
-    to the back. The first version ran vaults in from every side, so they crossed and doubled the roof.
+    to the back. Their crowns clear the band's crests by only 0.2 m (Kobina: the waves stood far above the parapet).
+    The first version ran vaults in from every side, so they crossed and doubled the roof.
   - **The parapet:** wavy only on the highway front (Dr. Busia High Street, the outline's long south-west side). It
     is a band of constant depth whose top and bottom follow each bay's arch; the upper screens end in arched tops
     under it. The other sides have straight parapets.
@@ -19,8 +20,9 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py kanes
     - in one row the tongue hangs from the top (a U-shaped slot), in the row above it rises from the bottom (an
       arch-shaped slot), so each pair of tongues joins into one long bar across the joint;
     - where the tongues meet, the block corners are cut back and leave the small dark dots;
-    - the slots are real openings onto the dark interior. About 4,600 blocks, welded per facade to keep the model at
-      2.8 MB.
+    - the slots are real openings onto the dark interior;
+    - about 4,600 blocks, stored once per shape and placed by reference (glTF EXT_mesh_gpu_instancing; at runtime
+      one InstancedMesh per shape): the model went from 2.8 MB to 0.6 MB.
   - **The rest:** bays of about 6.7 m between deep yellow pilasters; a teal fascia over the stalls on the front (its
     advertising left out), yellow on the sides; solid yellow end bays (the stairs); on the sides, the lower storey
     white under two rows of screen (the older photo).

@@ -66,6 +66,21 @@ export interface HeroMaterials {
   detailR: { value: number };
 }
 
+/** World position and normal for the haze, fades and weathering. Instanced landmark parts (src/render/landmarks.ts:
+ *  a market's screen blocks) go through their instance matrix, and get the facade uv that convert() gives merged parts
+ *  (metres along the wall, height above the model's base, which is the mesh's own position). */
+const INSTANCED_WORLD = `
+        #ifdef USE_INSTANCING
+          vec4 hIW = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+          vHazeW = hIW.xyz;
+          vWN = normalize(mat3(instanceMatrix) * normal);
+          float hIL = length(vWN.xz) + 1e-6;
+          vUv = abs(vWN.y) < 0.7 ? vec2(hIW.x * (-vWN.z / hIL) + hIW.z * (vWN.x / hIL), hIW.y - modelMatrix[3].y) : vec2(hIW.x, -hIW.z);
+        #else
+          vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vWN = normal;
+        #endif`;
+
 export function createHeroMaterials(shared: SharedUniforms, detailR: number): HeroMaterials {
   const uNoise = { value: noiseTexture() };
   const uDetailR = { value: detailR };
@@ -82,8 +97,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
         varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCol = aCol; vPbr = aPbr;
-        vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vWN = normal;`);
+        ${INSTANCED_WORLD}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;
@@ -186,8 +200,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
         varying vec4 vCol; varying vec4 vRoom; varying vec4 vFrame; varying vec3 vHazeW; varying vec3 vWN;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCol = aCol; vRoom = aRoom; vFrame = aFrame;
-        vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vWN = normal;`);
+        ${INSTANCED_WORLD}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vRoom; varying vec4 vFrame; varying vec3 vHazeW; varying vec3 vWN;

@@ -105,9 +105,12 @@ export class Landmarks {
       // objects named ground-<group>-* stay rigid but stand on the lowest ground under their group (a landmark spread
       // over a sloping site: the stands round a square), instead of the anchor's ground level
       const parts: { mesh: THREE.Mesh; geo: THREE.BufferGeometry; drape: boolean; group: string | null }[] = [];
+      // parts repeated many times (EXT_mesh_gpu_instancing: a market's screen blocks) stay instanced
+      const instanced: THREE.InstancedMesh[] = [];
       gltf.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
+        if ((o as THREE.InstancedMesh).isInstancedMesh) { instanced.push(o as THREE.InstancedMesh); return; }
         let drape = false, group: string | null = null;
         for (let q: THREE.Object3D | null = mesh; q; q = q.parent) {
           if (q.name.startsWith('drape')) drape = true;
@@ -155,7 +158,32 @@ export class Landmarks {
         m.matrixAutoUpdate = false;
         this.scene.add(m);
         s.objects.push(m);
-        this.triangles += merged.getAttribute('position').count / 3;
+        m.userData.tris = merged.getAttribute('position').count / 3;
+        this.triangles += m.userData.tris as number;
+      }
+      // instanced parts: the shape converted once, each instance placed through the model's frame at the anchor's
+      // ground level (heroMaterial.ts reads the instance matrix for the haze, the normal and the facade uv)
+      const im = new THREE.Matrix4();
+      for (const src of instanced) {
+        const mats = Array.isArray(src.material) ? src.material : [src.material];
+        const look = parseLook(mats[0]?.name ?? '');
+        const geo = convert(src.geometry, look, 0, 0, 0, null);
+        geo.computeBoundingSphere();
+        const m = new THREE.InstancedMesh(geo, look.glass ? this.mats.landmarkGlass : this.mats.landmark, src.count);
+        for (let i = 0; i < src.count; i++) {
+          src.getMatrixAt(i, im);
+          m.setMatrixAt(i, im.premultiply(src.matrixWorld));
+        }
+        m.position.set(ax, g0, -ay);
+        m.updateMatrix();
+        m.matrixAutoUpdate = false;
+        m.computeBoundingSphere();
+        m.name = (look.glass ? 'landmarkglass_' : 'landmark_') + s.entry.id + '_inst';
+        m.userData.tris = (geo.getAttribute('position').count / 3) * src.count;
+        this.scene.add(m);
+        s.objects.push(m);
+        this.triangles += m.userData.tris as number;
+        src.geometry.dispose();
       }
       s.state = 'ready';
     }).catch((e: unknown) => { console.error(`landmark ${s.entry.id}:`, e); s.state = 'idle'; });
@@ -165,8 +193,9 @@ export class Landmarks {
     for (const o of s.objects) {
       this.scene.remove(o);
       const m = o as THREE.Mesh;
-      this.triangles -= m.geometry.getAttribute('position').count / 3;
+      this.triangles -= m.userData.tris as number;
       m.geometry.dispose();
+      if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose();
     }
     s.objects = [];
     s.state = 'idle';
