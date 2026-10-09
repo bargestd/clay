@@ -35,7 +35,23 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py circl
 - **GCB Towers:** tan tile bands with telecom masts on the roof.
 - **Trust Towers:** blue-green glass between brown piers, on a glazed podium.
 - **Wesley Towers:** ochre bands with strips of blue glass over a yellow base.
-- **Holy Spirit Cathedral:** grey render with tall windows under a pitched roof.
+- **Holy Spirit Cathedral, hand-built with its bell tower** (`blender/landmarks/holy_spirit.py`, 9 Oct, from the "Left"
+  list); it replaces the spec, which drew a gabled box. Street View on Barnes Avenue (Sept 2024) and the Commons photo
+  show:
+  - **The east front:** a frontispiece 17.5 m high with rounded shoulders and a cross in relief, and in its middle the
+    pointed oval window with white tracery, between two tall channels of slotted breeze blocks. Below the window a band
+    of breeze blocks, a canopy and the main door. Either side, the lower east walls.
+  - **The bell tower:** in the notch at the north-east corner of OSM's plan, set back behind the front. A slender square
+    shaft, 5 m across and 30 m to the cap, with grooves of small openings down each face. On top, a louvred belfry with
+    three openings a face, a projecting cap and a tall cross. The statue and a side door are at its foot.
+  - **The rest:**
+    - the nave and transepts under flat roofs behind parapets (OSM `roof:shape=flat`; the satellite's grey-green
+      roofs with skylights);
+    - the walls in bays between pilasters, each with a tall breeze-block panel over coloured glass;
+    - the round chapel on the south side near the east end (the satellite);
+    - the white breeze-block fence along Barnes Avenue and Castle Road.
+  - **The registry** drops an Open Buildings ghost (18 m) at the south transept's end, where the satellite has trees.
+  - Shots: `hs-front.jpg`, `hs-junction.jpg`, `hs-air.jpg`.
 - **The mast tower off Cruickshank Road:** fourteen storeys, a glass face between panelled sides.
 - **Height data that was wrong** (Street View shows them low):
   - the block south of the mast tower: 86 m in the data, drawn as four storeys;
@@ -47,6 +63,5 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py circl
   They may be the Heritage Tower complex, so they are left as they are.
 - **Behind trees:** Premium Place and Advantage Place.
 - The rest of Adabraka and Asylum Down (two- to five-storey blocks, still procedural).
-- **The Holy Spirit Cathedral bell tower:** it needs its own footprint.
 
 Shots: `docs/screens/circ-v1/`.

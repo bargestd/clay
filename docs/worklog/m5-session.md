@@ -527,3 +527,6 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: the K. G. Konuah Hall's front from Kobina's marked-up aerial: two steps to the long landing L2 (run out between
   the two blocks), a flight to L1 and a flight to the drop-off; two-level steps behind the hall to the higher ground.
   The tan landings and the white steps are drawn as slabs in the hall's own axes.
+- 9 Oct: Holy Spirit Cathedral hand-built with its bell tower (`holy_spirit.py`, 490 KB). The tower stands in the notch
+  at the north-east corner of OSM's plan (Street View on Barnes Avenue). The registry drops an Open Buildings ghost at
+  the south transept; the spec in `circle.ts` is gone.

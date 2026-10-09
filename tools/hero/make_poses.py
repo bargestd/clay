@@ -223,6 +223,10 @@ P = [
  ("kn-footbridge", "The Kaneshie Second footbridge over Dr. Busia High Street, south of the market, from 15 m up", 5.565310, -0.235930, 300, 15, -10, 60),
  ("kn-corner", "Kaneshie Market Complex's east corner and its stair bays from 10 m up, south-south-east (as Commons 'Kaneshi market - 2.jpg')", 5.565605, -0.236034, 346, 10, -2, 60),
  ("kn-corner-w", "Kaneshie Market Complex's west end and its stair bay, 8 m up", 5.566424, -0.237388, 40, 8, 0, 45),
+ # Holy Spirit Cathedral
+ ("hs-front", "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)", 5.562609, -0.206155, 255, 1.7, 20, 0),
+ ("hs-junction", "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')", 5.562069, -0.206327, 330, 1.7, 16, 0),
+ ("hs-air", "Holy Spirit Cathedral from 70 m, south-east", 5.562485, -0.206869, 315, 70, -26, 140),
  # Supreme Court of Ghana
  ("sc-sw", "The Supreme Court of Ghana from 35 m up, south-west (as Commons 'Supreme Court of Ghana.jpg')", 5.545488, -0.204843, 45, 35, -12, 150),
  ("sc-front", "The Supreme Court of Ghana from the south road across its garden, eye level", 5.545488, -0.204870, 0, 1.7, 9, 65),

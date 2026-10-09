@@ -132,6 +132,10 @@ MODELS = {
     # the block, and the generated walls round its old plot: the forecourt and the path in front are open lawn
     "achimota-admin": {"site": "achimota-admin", "name": "Achimota School Administration Block", "replaces": ["w146922939"],
                        "nowalls": [[-50, -105, 40, 35]]},
+    # the cathedral and its bell tower (the notch at the north-east corner of OSM's plan); it has its own fence
+    # (and an Open Buildings ghost of the south transept's end, 18 m, where the satellite has trees and parking)
+    "holy-spirit": {"site": "holy-spirit", "name": "Holy Spirit Cathedral", "replaces": ["w426158380"],
+                    "drop": ["ob@1450.3,-5280.0"], "nowalls": [[-50, -40, 70, 32]]},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],

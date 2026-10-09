@@ -2400,6 +2400,42 @@
   "back": 45
  },
  {
+  "id": "hs-front",
+  "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
+  "lat": 5.562609,
+  "lon": -0.206155,
+  "x": 1534.0,
+  "y": -5240.7,
+  "heading": 255,
+  "agl": 1.7,
+  "pitch": 20,
+  "back": 0
+ },
+ {
+  "id": "hs-junction",
+  "name": "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')",
+  "lat": 5.562069,
+  "lon": -0.206327,
+  "x": 1515.0,
+  "y": -5300.4,
+  "heading": 330,
+  "agl": 1.7,
+  "pitch": 16,
+  "back": 0
+ },
+ {
+  "id": "hs-air",
+  "name": "Holy Spirit Cathedral from 70 m, south-east",
+  "lat": 5.562485,
+  "lon": -0.206869,
+  "x": 1454.9,
+  "y": -5254.4,
+  "heading": 315,
+  "agl": 70,
+  "pitch": -26,
+  "back": 140
+ },
+ {
   "id": "sc-sw",
   "name": "The Supreme Court of Ghana from 35 m up, south-west (as Commons 'Supreme Court of Ghana.jpg')",
   "lat": 5.545488,

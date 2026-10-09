@@ -1641,6 +1641,33 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
+    "id": "holy-spirit",
+    "name": "Holy Spirit Cathedral",
+    "file": "landmarks/holy-spirit.glb",
+    "anchor": [
+      1454.9,
+      -5254.4
+    ],
+    "bounds": [
+      1398,
+      -5298,
+      1514,
+      -5215
+    ],
+    "replace": [
+      "ob@1450.3,-5280.0",
+      "w426158380"
+    ],
+    "noWalls": [
+      [
+        1404.9,
+        -5294.4,
+        1524.9,
+        -5222.4
+      ]
+    ]
+  },
+  {
     "id": "bank-square",
     "name": "The Bank Square, Bank of Ghana head office",
     "file": "landmarks/bank-square.glb",

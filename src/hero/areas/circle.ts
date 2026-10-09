@@ -39,14 +39,7 @@ const specs: HeroSpec[] = [
     ],
     roof: { parapet: 1.0, coping: '#d98b3f' },
   },
-  // Holy Spirit Cathedral, Adabraka. ref: Commons "Holy Spirit Cathedral Accra 01.jpg" (Adoscam, CC0, 2024): grey render
-  // with tall narrow windows under a pitched roof, a round window in the gable (the bell tower waits for its footprint).
-  {
-    id: 'w426158380', name: 'Holy Spirit Cathedral', floors: 2, groundH: 6.0, floorH: 5.0,
-    skin: [{ skin: { kind: 'punched', wall: '#b9bcbd', finish: 'render', module: 3.0, win: [0.9, 3.6], sill: 1.2, reveal: 0.3, frame: '#5b5f63', glass: DARK } }],
-    roof: { parapet: 0 },
-    procedural: { roof: 'gable', roofMat: 'sheet', roofColour: '#8a9096', wall: '#b9bcbd', pitch: 0.55, roofOnly: true },
-  },
+  // Holy Spirit Cathedral, Adabraka, is hand-built with its bell tower (blender/landmarks/holy_spirit.py).
   // The tower with the masts off Cruickshank Road (North Ridge). ref: Street View Cruickshank Rd Sept 2024 (5.55983,
   // -0.19945 h250): about fourteen storeys, a face of blue-green glass between grey panelled sides with punched windows,
   // telecom masts on the roof. The height data's 88 m is too high.
