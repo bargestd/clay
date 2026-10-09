@@ -40,6 +40,31 @@ const specs: HeroSpec[] = [
     groundH: 5.5,
     ground: { colonnade: { inset: 4.0, module: 6.0, colW: 0.9, colour: '#c9c2b4' } },
   },
+  // Access Bank's office on Starlets '91 Road at Rev. Hesse Street. ref: Street View Starlets '91 Road (5.55243,-0.19031
+  // h100): six storeys of blue glass on a white base, a broad white frame round a glazed panel on the front, a dark
+  // entrance portal; a steel lattice on the roof (its lettering and brand colour left out). The height data's 47 m is
+  // too high.
+  {
+    id: 'w889488318', floors: 6, groundH: 4.5, floorH: 3.6,
+    skin: [{ skin: { kind: 'curtain', module: 1.5, mullion: '#8a99a8', mullionW: 0.08, glass: { tint: '#2f63b0', refl: 0.55 } } }],
+    // the white frame: one storey three floors high, its border the frame's columns and slab bands round the glass
+    parts: [{ anchor: { side: 'W', at: 0.3, w: 12, d: 0.4, out: 0.5 }, floors: [2, 2], floorH: 10.8,
+      skin: [{ skin: { kind: 'frame', frame: '#f2f2ef', finish: 'acp', module: 12, colW: 1.0, colD: 0.15, slabH: 1.0, slabD: 0.15,
+        recess: 0.3, infill: { kind: 'curtain', module: 1.5, mullion: '#8a99a8', mullionW: 0.08, glass: { tint: '#2f63b0', refl: 0.55 } } } }],
+      roof: { parapet: 0 } }],
+    ground: { skin: [{ skin: { kind: 'solid', wall: '#f2f2ef', finish: 'acp', panel: [1.5, 4.5] } }] },
+    roof: { parapet: 1.0, coping: '#d9dcdf', antennas: { n: 1, h: 8 } },
+  },
+  // The slim tower on Nmetsobu Crescent. ref: Street View 59 Nmetsobu Street Aug 2024 (5.55628,-0.17801 h344): about
+  // twelve storeys of grey render, windows in white frames in pairs, a red stripe running up the west end of the south
+  // face, a white band at the top.
+  {
+    id: 'w1536959403', floors: 12, groundH: 4.0, floorH: 3.1,
+    skin: [{ skin: { kind: 'punched', wall: '#7f8489', finish: 'render', module: 2.6, win: [1.0, 1.6], sill: 0.9, reveal: 0.12, frame: '#f2f2ef', glass: DARK, perModule: 2, surround: { w: 0.12, d: 0.05, colour: '#f2f2ef' } } }],
+    parts: [{ anchor: { side: 'S', at: 0.06, w: 0.9, d: 0.2, out: 0.25 }, floors: [0, 11],
+      skin: [{ skin: { kind: 'solid', wall: '#c7302b', finish: 'render' } }], roof: { parapet: 0 } }],
+    roof: { parapet: 1.2, coping: '#f2f2ef' },
+  },
   // The cream block on South Link. ref: Street View 16 South Link Aug 2024 (5.56466,-0.18948 h142): about seven storeys
   // of cream render behind trees; the height data's 32 m is too high.
   flats('w884814651', '', 7, '#ece2c8'),

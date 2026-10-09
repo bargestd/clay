@@ -2280,6 +2280,30 @@
   "back": 450
  },
  {
+  "id": "osu-accessbank",
+  "name": "Access Bank's office on Starlets '91 Road (SV 5.552434,-0.190306 h100)",
+  "lat": 5.552434,
+  "lon": -0.190306,
+  "x": 3290.1,
+  "y": -6365.8,
+  "heading": 100,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 0
+ },
+ {
+  "id": "osu-nmetsobu",
+  "name": "The slim tower on Nmetsobu Crescent from Nmetsobu Street (SV 5.556278,-0.178007 h344)",
+  "lat": 5.556278,
+  "lon": -0.178007,
+  "x": 4652.8,
+  "y": -5940.7,
+  "heading": 344,
+  "agl": 1.7,
+  "pitch": 16,
+  "back": 0
+ },
+ {
   "id": "kb-admin",
   "name": "Korle Bu Teaching Hospital's administration block from Guggisberg Avenue (as Commons 'Korle-Bu Teaching Hospital.jpg')",
   "lat": 5.53646,

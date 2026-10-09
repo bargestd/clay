@@ -19,10 +19,19 @@ among them. Storeys come from Street View (Aug 2024); the Open Buildings heights
   mast's height (72 and 77 m), which stood as two pale towers beside it. They are now skipped, since the Job 600 spec
   draws the stair towers.
 
+- **The two blocks left unclear** (9 Oct, from the "Left" list; both found again from other viewpoints):
+  - **Access Bank's office** on Starlets '91 Road at Rev. Hesse Street (w889488318):
+    - six storeys of blue glass on a white base;
+    - a broad white frame round a glazed panel on the front, standing proud;
+    - a mast on the roof.
+    - The data's 47 m is too high. Its lettering and brand colour are left out.
+  - **The slim tower on Nmetsobu Crescent** (w1536959403), from Nmetsobu Street (Aug 2024):
+    - about twelve storeys of grey render, the windows in white frames;
+    - a red stripe up the west end of the south face.
+  - Shots `osu-accessbank.jpg`, `osu-nmetsobu.jpg`.
+
 ## Left
 
-- **Unclear on Street View:** the block on Reverend Hesse Street (47 m in the data), and the striped tower on
-  Nmetsobu Street.
 - The rest of Osu and Labone: houses and small blocks, still procedural.
 
 Shots: `docs/screens/osu-v1/`.

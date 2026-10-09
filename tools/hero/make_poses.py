@@ -211,6 +211,8 @@ P = [
  ("osu-ringway", "The tower on Gamel Abdul Nasser Avenue (as Street View 5.56730,-0.18949 h116)", 5.567302, -0.189489, 116, 1.7, 18, 0),
  ("osu-stilts", "The tower on stilts, Nii Nortey Omaboe Street (as Street View 5.55797,-0.18307 h322)", 5.557974, -0.183072, 322, 1.7, 26, 0),
  ("osu-air", "Osu and Ringway from 220 m, south-east (the pink towers, Job 600)", 5.561000, -0.186500, 315, 220, -26, 450),
+ ("osu-accessbank", "Access Bank's office on Starlets '91 Road (SV 5.552434,-0.190306 h100)", 5.552434, -0.190306, 100, 1.7, 22, 0),
+ ("osu-nmetsobu", "The slim tower on Nmetsobu Crescent from Nmetsobu Street (SV 5.556278,-0.178007 h344)", 5.556278, -0.178007, 344, 1.7, 16, 0),
  # Korle Bu
  ("kb-admin", "Korle Bu Teaching Hospital's administration block from Guggisberg Avenue (as Commons 'Korle-Bu Teaching Hospital.jpg')", 5.536460, -0.227500, 35, 1.7, 8, 70),
  ("kb-bukom", "Bukom Boxing Arena (as Commons 'Bukom Boxing Arena.jpg')", 5.536620, -0.220980, 20, 1.7, 8, 85),

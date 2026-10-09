@@ -542,3 +542,6 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   the height data's 57 to 60 m. Kaneshie First Light: no office blocks to author.
 - 9 Oct: Heritage Tower (UBA) and Africa Trade House identified behind the WTC and given specs at 16 and 15 storeys
   (the height data had 88 m for both).
+- 9 Oct: Osu's two unclear blocks: Access Bank (a white frame drawn as a part one storey 10.8 m tall, with a frame
+  skin round a curtain infill) and the slim grey tower with its red stripe (a part 0.9 m wide anchored to the south
+  face).
