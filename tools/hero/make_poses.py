@@ -245,6 +245,8 @@ P = [
  ("aa-gate", "Accra Academy's arched main gateway from Darko Kwame Close outside (as Kobina's photo, 9 Oct)", 5.571063, -0.244977, 32, 1.7, 11, 40),
  ("aa-gate-air", "Accra Academy's gateway and the palm avenue up to the K. G. Konuah Hall, 16 m up outside the gate (as Kobina's photo)", 5.571063, -0.244977, 32, 16, -12, 32),
  ("aa-hall-front", "The K. G. Konuah Hall's front steps and clock tower from the road (as Kobina's photo, 9 Oct)", 5.572562, -0.244134, 30, 1.7, 14, 28),
+ ("aa-hall-aerial", "The K. G. Konuah Hall's front, its steps and landings and the clock tower from 30 m, south-west (as Kobina's aerial, 9 Oct)", 5.572507, -0.244098, 48, 30, -30, 48),
+ ("aa-hall-back", "The steps behind the K. G. Konuah Hall up to the higher ground, 20 m up from the north-east", 5.572747, -0.243969, 212, 20, -28, 38),
  ("aa-tower", "Accra Academy's clock tower and the K. G. Konuah group from 25 m, south-west", 5.572589, -0.244193, 40, 25, 4, 70),
  ("aa-low", "Accra Academy from 60 m, south-west over the Astro pitch", 5.572279, -0.243250, 60, 60, -16, 260),
  ("aa-src", "Accra Academy's Science Resource Centre and its stair tower, eye level from the south-east (as Commons 'Accra Academy Science Resource Centre.JPG')", 5.573348, -0.243542, 315, 1.7, 9, 42),

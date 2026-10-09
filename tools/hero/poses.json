@@ -2616,6 +2616,30 @@
   "back": 28
  },
  {
+  "id": "aa-hall-aerial",
+  "name": "The K. G. Konuah Hall's front, its steps and landings and the clock tower from 30 m, south-west (as Kobina's aerial, 9 Oct)",
+  "lat": 5.572507,
+  "lon": -0.244098,
+  "x": -2670.0,
+  "y": -4146.1,
+  "heading": 48,
+  "agl": 30,
+  "pitch": -30,
+  "back": 48
+ },
+ {
+  "id": "aa-hall-back",
+  "name": "The steps behind the K. G. Konuah Hall up to the higher ground, 20 m up from the north-east",
+  "lat": 5.572747,
+  "lon": -0.243969,
+  "x": -2655.7,
+  "y": -4119.6,
+  "heading": 212,
+  "agl": 20,
+  "pitch": -28,
+  "back": 38
+ },
+ {
   "id": "aa-tower",
   "name": "Accra Academy's clock tower and the K. G. Konuah group from 25 m, south-west",
   "lat": 5.572589,

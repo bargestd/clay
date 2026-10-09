@@ -91,11 +91,20 @@ only carries the building names for Fly-to.
   - under the arch, two white gatehouses (maroon base, windows, a door at the back) and the black sliding gate;
   - hedges and white kerbs along the approach. The wall's opening was widened to take the pylons.
 - **The avenue:** oil palms either side of the road from the gate up to the hall (38).
-- **The K. G. Konuah Hall's front:**
-  - the hall faces the avenue; on that side a landing and a flight of fourteen white steps run the length of the hall
-    and on past the clock tower;
-  - the mean ground under the hall is lower than the road in front, so the hall, its tower and their windows and doors
-    stand 1 m higher (`HALL_LIFT`);
+- **The K. G. Konuah Hall's front** (reworked the same evening from Kobina's marked-up aerial and his photo):
+  - three sets of steps, white treads on white sides:
+    - two steps along the doors;
+    - a long landing, L2, the length of the front, which runs out about 10 m between the administration block and
+      the block opposite;
+    - a flight of six steps to a narrow landing, L1;
+    - a second flight of nine down to the drop-off;
+  - the landings are tan concrete; cheek walls step down beside the flights (rubble stone on the administration
+    block's side, white on the other), and there is a planter at the administration block's end;
+  - the drop-off in front: asphalt with a dashed white line;
+  - behind the hall: a paved apron at the back doors, then two flights of four steps with a landing between, up to the
+    higher ground and the building behind;
+  - the hall's floor stands about 2.2 m over the drop-off: the hall, its tower and its steps go up together by
+    0.5 m (`HALL_LIFT`);
   - the crest is on the front.
 - **The clock tower,** now part of the campus model on the hall's ground and standing on its platform:
   - a slender shaft (3.2 m) with one slit on each face at three heights;
@@ -104,7 +113,7 @@ only carries the building names for Fly-to.
   - The separate model (`accra_academy_tower.py`) and its registry entry are gone.
 - **The administration block** beside the tower stands on a terrace walled in rubble stone along its front and its
   end towards the hall, with a white coping. The mural on its gable is left out.
-- Shots: `aa-gate.jpg`, `aa-gate-air.jpg`, `aa-hall-front.jpg`, `aa-air.jpg`.
+- Shots: `aa-gate.jpg`, `aa-gate-air.jpg`, `aa-hall-front.jpg`, `aa-hall-aerial.jpg`, `aa-hall-back.jpg`, `aa-air.jpg`.
 
 ## Left
 

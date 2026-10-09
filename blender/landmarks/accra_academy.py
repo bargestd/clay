@@ -246,6 +246,8 @@ DIAL = A.op("render", "#fbfaf6", rough=0.5)
 BLACK = A.op("metal", "#1d1d1d", rough=0.5, metal=0.3)
 STEPS_W = A.op("concrete", "#e3e0d8", rough=0.85, wear=0.45)
 RUBBLE = A.op("stone", "#6e5242", rough=0.9, wear=0.45)
+ASPHALT = A.op("concrete", "#4b4d50", rough=0.9, wear=0.3)
+LANDING = A.op("concrete", "#b3a895", rough=0.9, wear=0.45)          # the hall's landings (tan concrete in the aerial)
 GATE_BLACK = A.op("metal", "#1b1c1e", rough=0.5, metal=0.6)
 FROND = A.op("render", "#4a7432", rough=0.9)
 PALM_BARK = A.op("render", "#6f5e49", rough=0.9)
@@ -409,7 +411,7 @@ FLOORS = {"w452663390": 3, "w452663431": 2, "w452666123": 1, "w741342130": 3}
 HALL = "w452666541"                                                # the K. G. Konuah Hall
 ADMIN = "w741341025"                                               # the administration block west of the tower
 TOWER_AT = (-76.5, 45.0)                                           # the clock tower (the hall's west corner, from the satellite)
-HALL_LIFT = 1.0
+HALL_LIFT = 0.5
 SRC = "w452663431"                                                 # the Science Resource Centre
 DINING = "w452666123"
 FLAT = {"w741342130"}
@@ -584,24 +586,57 @@ def building(k, fp):
 
     # the hall: pilasters, tall maroon doors on a stepped plinth, clerestory windows, the crest
     if bid == HALL:
-        # the front faces the avenue and the main gate (Kobina's photos): a landing and a broad flight of white steps the
-        # length of the hall, carried on past the clock tower's end; three steps at the back
         to_gate = (-0.52, -0.85)
         front = V1 if fr.v[0] * to_gate[0] + fr.v[1] * to_gate[1] > 0 else V0
-        tu = fr.to(TOWER_AT)[0]
-        ua, ub = (U0 - 6.5, U1) if tu < (U0 + U1) / 2 else (U0, U1 + 6.5)
+        # The front, from Kobina's photos and his marked-up aerial (9 Oct 2026), in the hall's own axes (s along the front
+        # from its west corner, d out towards the avenue): two steps up into the hall from a long paved landing (L2) the
+        # length of the front, which runs out between the administration block and the S. S. Sackey Block; then a flight
+        # down to a narrow landing (L1) and a second flight down to the drop-off. Behind the hall a paved apron at its back
+        # doors and two flights with a landing between rise to the higher ground. Treads white, landings paved, sides white.
+        HF = A.frame_of((-77.4, 47.9), (-50.5, 30.9))[0]
+        FL = 0.6                                                   # the floor at the doors
+
+        def slab(s0, s1, d0, d1, top, tread=LANDING):
+            b.obox(HF, s0, s1, min(d0, d1), max(d0, d1), ZB, top - 0.06, WHITE)
+            b.obox(HF, s0, s1, min(d0, d1), max(d0, d1), top - 0.06, top, tread, skip_bottom=False)
+
+        slab(3.9, 31.8, 0.0, 0.42, FL, STEPS_W)                    # the two steps along the doors
+        slab(3.9, 31.8, 0.42, 0.84, FL - 0.15, STEPS_W)
+        L2 = FL - 0.3
+        slab(3.9, 31.8, 0.84, 4.8, L2)                             # L2: the length of the front ...
+        slab(7.4, 25.6, 4.8, 10.0, L2)                             # ... and out between the two blocks
+        b.obox(HF, 6.2, 7.4, 4.8, 10.0, ZB, L2 + 0.35, RUBBLE)     # a planter along the administration block's end
+        b.obox(HF, 6.25, 7.35, 4.85, 9.95, L2 + 0.35, L2 + 0.4, LAWN, skip_bottom=False)
+        b.obox(HF, 25.6, 26.0, 4.8, 10.0, ZB, L2 + 0.4, WHITE)     # and a low white wall at the other side
+        d, z = 10.0, L2
+        flights = [(6, None), (0, 1.0), (9, None)]                 # six risers, L1, nine risers (the last few in the ground)
+        for risers, landing in flights:
+            if landing:
+                slab(7.4, 25.6, d, d + landing, z)
+                for s0 in (7.0, 25.6):
+                    b.obox(HF, s0, s0 + 0.4, d, d + landing, ZB, z + 0.4, RUBBLE if s0 < 10 else WHITE)
+                d += landing
+                continue
+            for _ in range(risers):
+                z -= 0.16
+                slab(7.4, 25.6, d, d + 0.3, z, STEPS_W)
+                for s0 in (7.0, 25.6):                             # cheek walls stepping down beside the flights
+                    b.obox(HF, s0, s0 + 0.4, d, d + 0.3, ZB, z + 0.4, RUBBLE if s0 < 10 else WHITE)
+                d += 0.3
+        HB = 18.2                                                  # the hall's depth: the back wall
+        slab(1.0, 31.8, -HB - 6.0, -HB, FL - 0.15)                 # the apron at the back doors
+        d, z = -HB - 6.0, FL - 0.15
+        for risers, landing in ((4, None), (0, 1.6), (4, None), (0, 3.0)):
+            if landing:
+                slab(5.0 if landing < 2 else 2.0, 23.0 if landing < 2 else 27.0, d - landing, d, z)
+                d -= landing
+                continue
+            for _ in range(risers):
+                z += 0.16
+                slab(5.0, 23.0, d - 0.35, d, z, STEPS_W)
+                d -= 0.35
         for v_side in (V0, V1):
             outward = 1 if v_side == V1 else -1
-            if v_side == front:
-                for st in range(14):
-                    d = 1.6 + 0.36 * st
-                    vv = (v_side, v_side + outward * d)
-                    b.prism(fr.rect(ua, ub, min(vv), max(vv)), ZB, 0.6 - 0.17 * st, STEPS_W, STEPS_W)
-            else:
-                for st in range(3):
-                    d = 1.8 - st * 0.6
-                    vv = (v_side, v_side + outward * d)
-                    b.prism(fr.rect(U0, U1, min(vv), max(vv)), ZB, 0.2 + st * 0.2, GREY, GREY)
             nb = 8
             bw = (U1 - U0) / nb
             for j in range(nb + 1):
@@ -631,16 +666,18 @@ def building(k, fp):
     # the administration block beside the tower stands on a terrace walled in rubble stone along its front and its end
     # towards the hall (Kobina's photo), a white coping on top
     if bid == ADMIN:
-        for a_, c_ in (((-114.6, 51.1), (-80.9, 30.7)), ((-80.9, 30.7), (-74.8, 40.6))):
-            ia = min(range(len(ring)), key=lambda i: math.dist(ring[i], a_))
-            ic = min(range(len(ring)), key=lambda i: math.dist(ring[i], c_))
-            pa, pc = ring[ia], ring[ic]
-            fr_t, lt = A.frame_of(pa, pc)
-            if (ic - ia) % len(ring) != 1:                         # the ring runs the other way: keep the outward side
-                fr_t, lt = A.frame_of(pc, pa)
-            b.obox(fr_t, -3.0, lt + 3.0, 0.0, 3.0, ZB, 0.95, RUBBLE)
-            b.obox(fr_t, -3.0, lt + 3.0, 2.75, 3.1, 0.95, 1.15, WHITE, skip_bottom=False)
-            b.obox(fr_t, -3.0, lt + 3.0, 0.0, 2.75, 0.95, 1.0, PAVING)
+        a_, c_ = (-114.6, 51.1), (-80.9, 30.7)                     # its front; the east end meets the hall's steps
+        ia = min(range(len(ring)), key=lambda i: math.dist(ring[i], a_))
+        ic = min(range(len(ring)), key=lambda i: math.dist(ring[i], c_))
+        pa, pc = ring[ia], ring[ic]
+        fr_t, lt = A.frame_of(pa, pc)
+        if (ic - ia) % len(ring) != 1:                             # the ring runs the other way: keep the outward side
+            fr_t, lt = A.frame_of(pc, pa)
+        east0 = math.dist(fr_t[0], c_) < 1.0
+        e0, e1 = (0.0, lt + 3.0) if east0 else (-3.0, lt)
+        b.obox(fr_t, e0, e1, 0.0, 3.0, ZB, 0.95, RUBBLE)
+        b.obox(fr_t, e0, e1, 2.75, 3.1, 0.95, 1.15, WHITE, skip_bottom=False)
+        b.obox(fr_t, e0, e1, 0.0, 2.75, 0.95, 1.0, PAVING)
 
     # the roof
     mat = ROOFS[col]
@@ -660,8 +697,8 @@ def building(k, fp):
             b.lathe(x, y, [(0.0, H + 1.0, TANK), (0.8, H + 1.0, TANK), (0.8, H + 2.6, TANK), (0.0, H + 2.7, TANK)], seg=10)
     lifted.append(b.done())
     if bid == HALL:
-        # the hall stands on a platform above the road in front of it (Kobina's photo: a flight of a dozen steps); the
-        # mean ground under it is lower than that, so the hall, its tower and their windows and doors go up together
+        # the hall's floor stands some 2.2 m over the drop-off (Kobina's photos), more than the mean ground under it gives:
+        # the hall, its tower, its steps and their windows and doors go up together
         for ob in lifted:
             ob.location.z += HALL_LIFT
         for i in range(n_place, len(PLACE)):
@@ -731,6 +768,12 @@ hall_fp = next(fp for fp in campus_fps if fp["id"] == HALL)
 hfr = Frame(A.ccw([tuple(p) for p in hall_fp["rings"][0]["outer"]]))
 cu, cv = hfr.to(COURT_C)
 fine(gr, hfr.rect(cu - 9, cu + 9, cv - 8, cv + 8), [], 0.08, TERRACOTTA, maxe=6.0)
+# the drop-off in front of the hall's steps: asphalt with a dashed white line (Kobina's photo; the satellite)
+HQ = lambda s_, d_: (-77.4 + 0.8454 * s_ - 0.5343 * d_, 47.9 - 0.5343 * s_ - 0.8454 * d_)
+fine(gr, A.ccw([HQ(6.5, 15.4), HQ(38.0, 15.4), HQ(38.0, 29.5), HQ(-6.0, 29.5), HQ(-6.0, 19.8), HQ(6.5, 19.8)]), [], 0.05, ASPHALT)
+for k in range(14):
+    s_ = -4.0 + k * 3.0
+    gr.polygon(A.ccw([HQ(s_, 22.4), HQ(s_ + 1.6, 22.4), HQ(s_ + 1.6, 22.55), HQ(s_, 22.55)]), 0.08, LINE)
 gr.done()
 
 # monuments: the bust in the courtyard, the founders' monument on the roundabout's island, the flagstaff on the square
