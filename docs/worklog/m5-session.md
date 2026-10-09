@@ -418,3 +418,7 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   campus in the Legon style (`ugCampus.ts`). New in the generator: `procedural.roofOnly` (the kernel's roof over
   authored walls, for L/T/U plans) and `roof.hip` (a hip over a rectangle). Note: one Commons API call (credits for the
   UGMC photos) went out with Kobina's email in the User-Agent header by mistake; later calls use a plain one.
+- 9 Oct: Oxford Street (Osu): inventory (766 buildings), Number One Oxford Street hand-built, 14 Oxford Street (the
+  folded aqua glass tower, from its own outline), Oxford Street Mall with the frame going up behind, 37 Oxford Street,
+  Urbano Hotel and the Hemingway block, the Danquah Circle block, Piccadilly Casino, Mark Cofie House. Notes
+  `docs/hero/oxford-st/notes.md`, sheet `docs/screens/hero-oxford-st-sheet.jpg`. Next: Ring Road, Makola and the CBD.

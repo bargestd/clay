@@ -84,6 +84,14 @@ const specs: HeroSpec[] = [
     id: 'w157012447', name: 'Piccadilly Casino', floors: 2, groundH: 3.6, floorH: 3.3, skin: [],
     procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#7a4a3a', wall: '#e8b896', wallMat: 'render', pitch: 0.35 },
   },
+  // Mark Cofie House (computer shops), 36 Oxford Street. ref: Street View Oxford St Aug 2024 (5.55912,-0.18225 h277):
+  // three storeys of silver panels framing large blue-green glass, a glazed stair at the north corner, a tall parapet
+  // (its lettering left out), a car park in front.
+  {
+    id: 'w235101370', name: 'Mark Cofie House', floors: 3, groundH: 4.5, floorH: 4.0,
+    skin: [shopfront(3.0, '#9a9fa3'), { skin: { kind: 'curtain', module: 3.0, mullion: '#cdd0d2', mullionW: 0.35, glass: { tint: '#6f8f98', refl: 0.5 }, spandrel: { h: 1.0, colour: '#d4d7d9' } } }],
+    roof: { parapet: 1.8, coping: '#d4d7d9' },
+  },
 ];
 
 const area: HeroArea = { id: 'oxford-st', name: 'Oxford Street, Osu', bounds: [3800, -6550, 4500, -4630], specs };

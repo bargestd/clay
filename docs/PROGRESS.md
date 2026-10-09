@@ -103,7 +103,12 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       block; the bare frames as frames. West of Kwashieman from the eastbound carriageway's 2024 Street View (the
       westbound one is 2016). Notes `docs/hero/n1/notes.md`, sheets `docs/screens/hero-n1-sheet.jpg`,
       `docs/screens/hero-n1-west-sheet.jpg`
-- [ ] Street 5, other places
+- [ ] Street 5, other places (in progress): Legon Hill (the Great Hall and its clock tower hand-built, Commonwealth
+      Hall), the University of Ghana beyond the core (UG Stadium hand-built, UGMC, the 2010s halls, ISH 1 and 2, 218
+      old-campus buildings in the Legon style), Oxford Street (Number One Oxford Street hand-built, 14 Oxford Street,
+      the mall, 37 Oxford Street, Urbano Hotel). Notes `docs/hero/legon-hill/notes.md`, `docs/hero/oxford-st/notes.md`;
+      sheets `hero-legon-hill-sheet.jpg`, `hero-ug-sheet.jpg`, `hero-oxford-st-sheet.jpg`. Next: Ring Road, Makola and
+      the CBD, Cantonments, East Legon
 
 ### Later tasks (individual, added 8 Oct; PLAN §4 "Later tasks")
 

@@ -572,6 +572,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -776.4
 },
 {
+"n": "Mark Cofie House",
+"x": 4142.9,
+"y": -5626.9
+},
+{
 "n": "Mensah Sarbah Annex A",
 "x": 3824.9,
 "y": 3967.7
