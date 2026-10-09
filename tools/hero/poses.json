@@ -2088,6 +2088,30 @@
   "back": 500
  },
  {
+  "id": "circ-ridge-hosp",
+  "name": "Ridge Hospital from Castle Road, south-east (as Commons 'Greater Accra Regional Hospital.jpg')",
+  "lat": 5.561483,
+  "lon": -0.198606,
+  "x": 2370.4,
+  "y": -5365.2,
+  "heading": 300,
+  "agl": 1.7,
+  "pitch": 10,
+  "back": 85
+ },
+ {
+  "id": "circ-ridge-hosp-air",
+  "name": "Ridge Hospital from 70 m, north-west",
+  "lat": 5.561483,
+  "lon": -0.198606,
+  "x": 2370.4,
+  "y": -5365.2,
+  "heading": 135,
+  "agl": 70,
+  "pitch": -22,
+  "back": 190
+ },
+ {
   "id": "lm-banksq-air",
   "name": "The Bank Square from 75 m, north (as Commons 'DJI 0062-Enhanced-NR.jpg')",
   "lat": 5.560984,

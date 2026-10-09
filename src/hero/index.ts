@@ -24,7 +24,7 @@ export const HERO_AREAS: AreaEntry[] = [
   { id: 'cbd', bounds: [500, -8200, 2350, -5950], load: () => import('./areas/cbd').then((m) => m.default) },
   { id: 'cantonments', bounds: [4400, -4650, 7800, -1400], load: () => import('./areas/cantonments').then((m) => m.default) },
   { id: 'east-legon', bounds: [4650, 1430, 9980, 5100], load: () => import('./areas/eastLegon').then((m) => m.default) },
-  { id: 'circle', bounds: [-560, -5980, 2350, -3420], load: () => import('./areas/circle').then((m) => m.default) },
+  { id: 'circle', bounds: [-560, -5980, 2500, -3420], load: () => import('./areas/circle').then((m) => m.default) },
   { id: 'la-labadi', bounds: [5540, -6640, 9640, -3750], load: () => import('./areas/laLabadi').then((m) => m.default) },
   { id: 'airport-residential', bounds: [1550, -1660, 4440, 560], load: () => import('./areas/airportResidential').then((m) => m.default) },
   // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out

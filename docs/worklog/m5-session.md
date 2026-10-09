@@ -463,3 +463,6 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: Airport Residential and Roman Ridge (area `airport-residential`): IRIS Boutique Apartments, The Lennox, the
   Mankata Avenue blocks, Astoria Palms, Meridian 2, Tower Cascades, the Yooyi Loop frame; the Open Buildings heights
   run high here (8 storeys read 51 m). PROGRESS: street 5 ticked, "the next places" added.
+- 9 Oct: Ridge Hospital (Greater Accra Regional Hospital) at Kobina's request, in `circle.ts`: the plank-mosaic block
+  (mosaic cells widened to 6 m to get its long staggered windows: a mosaic window fills at most one cell), the blue
+  glass top floor, the colonnade. The circle area's bounds now reach x 2500.

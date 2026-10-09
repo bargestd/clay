@@ -192,6 +192,8 @@ P = [
  ("circ-wesley", "Wesley Towers from 20 m up, south", 5.557350, -0.202080, 0, 20, 4, 80),
  ("circ-ridge", "North Ridge from Cruickshank Road, 30 m up (the mast tower, The Bank Square)", 5.559831, -0.199452, 250, 30, 6, 60),
  ("circ-air", "Adabraka and Asylum Down from 250 m, south-east", 5.564000, -0.207000, 315, 250, -28, 500),
+ ("circ-ridge-hosp", "Ridge Hospital from Castle Road, south-east (as Commons 'Greater Accra Regional Hospital.jpg')", 5.561483, -0.198606, 300, 1.7, 10, 85),
+ ("circ-ridge-hosp-air", "Ridge Hospital from 70 m, north-west", 5.561483, -0.198606, 135, 70, -22, 190),
  ("lm-banksq-air", "The Bank Square from 75 m, north (as Commons \'DJI 0062-Enhanced-NR.jpg\')", 5.560984, -0.200008, 172, 75, -14, 230),
  ("lm-banksq-street", "The Bank Square\'s tower from the north-east road", 5.560984, -0.200008, 225, 1.7, 26, 90),
  # La and Labadi

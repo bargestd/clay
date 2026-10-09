@@ -942,6 +942,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5627.6
 },
 {
+"n": "Ridge Hospital",
+"x": 2370.5,
+"y": -5365.2
+},
+{
 "n": "SRC Union Building",
 "x": 3576.0,
 "y": 4087.8

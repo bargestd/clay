@@ -68,7 +68,25 @@ const specs: HeroSpec[] = [
     skin: [{ skin: { kind: 'punched', wall: '#eeeeea', finish: 'render', module: 3.0, win: [2.0, 2.0], sill: 0.8, reveal: 0.15, frame: '#5b5f63', glass: { tint: '#2f4a66', refl: 0.45 } } }],
     roof: { parapet: 1.0, coping: '#dcdad4' },
   },
+  // Ridge Hospital, the Greater Accra Regional Hospital (rebuilt 2018), Castle Road. ref: Commons "Ridge Hospital
+  // Accra.jpg" and "Ridge Hospital Ghana.jpg" (Amuzujoe), "Greater Accra Regional Hospital.jpg" (Fquasie), "The greater
+  // Accra regional hospital in Ghana.jpg" (Sir Amugi), all CC BY-SA 4.0: a long block whose first and second floors are
+  // clad in staggered planks of timber-look panels in tans, browns and greys, with ribbon windows of different
+  // lengths; the ground floor set back behind white columns; the top floor of blue glass in a white grid under a
+  // floating white roof frame over its west end (the lettering and signs left out).
+  {
+    id: 'w298260318', name: 'Ridge Hospital, Greater Accra Regional Hospital', floors: 4, groundH: 4.8, floorH: 3.9,
+    ground: { colonnade: { inset: 2.8, module: 7.2, colW: 0.6, colour: '#f2f2ef' } },
+    skin: [
+      { floors: [3, 3], skin: { kind: 'curtain', module: 1.5, mullion: '#eceded', mullionW: 0.12, glass: { tint: '#3f6c9a', refl: 0.5 } } },
+      { floors: [1, 2], skin: { kind: 'mosaic', module: 6.0, rows: 5, stagger: true, finish: 'acp',
+        colours: ['#b88a5e', '#8a6446', '#cfb08a', '#a07a58', '#7d7b78', '#c4a27a', '#9a8f84'],
+        windows: { every: 2, stagger: true, w: 5.6, h: 1.6, sill: 1.0, frame: '#e9eaea', glass: { tint: '#3d5a6c', refl: 0.5 } } } },
+    ],
+    // the floating white roof frame over the west end is left out: as a canopy it covered the whole block
+    roof: { parapet: 1.0, coping: '#f2f2ef' },
+  },
 ];
 
-const area: HeroArea = { id: 'circle', name: 'Kwame Nkrumah Circle, Adabraka, Asylum Down', bounds: [-560, -5980, 2350, -3420], specs };
+const area: HeroArea = { id: 'circle', name: 'Kwame Nkrumah Circle, Adabraka, Asylum Down', bounds: [-560, -5980, 2500, -3420], specs };
 export default area;

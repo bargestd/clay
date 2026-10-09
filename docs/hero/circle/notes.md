@@ -24,6 +24,14 @@ Inventory: `inventory.json`, `inventory.md` here (`tools/hero/inventory.py circl
   floor. On the corner facing the Castle Road junction, a recessed strip of clear glass rises the full height between
   two dark frames. From the third floor down, the frames curve out across both faces to the ground, with strips of
   warm light along them. Kobina pointed out the missing slanted parts; the spec version could not draw them.
+- **Ridge Hospital** (the Greater Accra Regional Hospital, rebuilt 2018), added at Kobina's request:
+  - the long main block on Castle Road, its first and second floors in staggered planks of timber-look panels in tans,
+    browns and greys with long staggered windows (a 6 m mosaic);
+  - the ground floor set back behind white columns, and the top floor of blue glass;
+  - the floating white roof frame over the west end is left out, because as a canopy it covered the whole block;
+  - its older buildings round the site keep the procedural look;
+  - references: Commons "Ridge Hospital Accra.jpg", "Ridge Hospital Ghana.jpg" (Amuzujoe), "Greater Accra Regional
+    Hospital.jpg" (Fquasie), "The greater Accra regional hospital in Ghana.jpg" (Sir Amugi), all CC BY-SA 4.0.
 - **GCB Towers:** tan tile bands with telecom masts on the roof.
 - **Trust Towers:** blue-green glass between brown piers, on a glazed podium.
 - **Wesley Towers:** ochre bands with strips of blue glass over a yellow base.
