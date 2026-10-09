@@ -160,6 +160,7 @@ P = [
  ("cbd-cocoa", "Cocoa House from Kwame Nkrumah Avenue (as Street View 5.55162,-0.21078 h256)", 5.551622, -0.210780, 256, 1.7, 18, 0),
  ("cbd-wesley", "Wesley Cathedral from Hansen Road (as Street View 5.54117,-0.21529 h72)", 5.541174, -0.215294, 72, 1.7, 18, 0),
  ("cbd-air2", "Central Accra from 220 m, south-east (Premier Towers, Cedi House, Makola)", 5.5460, -0.2010, 315, 220, -26, 380),
+ ("cbd-28high", "28 High Street (as Street View 5.53953,-0.20790 h310)", 5.539526, -0.207903, 310, 1.7, 25, 6),
  ("lm-oct-ne", "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')", 5.552209, -0.203204, 225, 1.7, 22, 80),
  ("lm-oct-west", "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')", 5.551848, -0.204061, 90, 1.7, 22, 62),
  ("lm-oct-air", "The Octagon from 130 m, north", 5.551848, -0.203592, 200, 130, -32, 210),

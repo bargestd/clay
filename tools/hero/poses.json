@@ -1752,6 +1752,18 @@
   "back": 380
  },
  {
+  "id": "cbd-28high",
+  "name": "28 High Street (as Street View 5.53953,-0.20790 h310)",
+  "lat": 5.539526,
+  "lon": -0.207903,
+  "x": 1340.4,
+  "y": -7793.3,
+  "heading": 310,
+  "agl": 1.7,
+  "pitch": 25,
+  "back": 6
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

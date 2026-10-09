@@ -135,6 +135,20 @@ const specs: HeroSpec[] = [
     roof: { parapet: 0 },
     procedural: { roof: 'gable', roofMat: 'tile', roofColour: '#5a4d46', wall: '#a87a52', pitch: 0.9, roofOnly: true },
   },
+  // 28 High Street. ref: Street View High St Sept 2024 (5.53953,-0.20790 h310): about ten storeys behind a hoarding (works
+  // or abandoned): the south-west face a grid of green glass; on the south-east front a red band with round porthole
+  // windows (drawn as small square ones), then silver panel bands with ribbon glazing round a rounded corner.
+  {
+    id: 'w546664070', floors: 10, groundH: 4.5, floorH: 3.5, round: 4,
+    skin: [{ skin: { kind: 'ribbon', band: '#c3c7ca', finish: 'acp', glassH: 1.6, sill: 0.9, module: 1.8, mullion: '#4b5258', glass: { tint: '#3c5a63', refl: 0.5 }, bandD: 0.35 } }],
+    parts: [
+      { anchor: { side: { facing: 213 }, at: 0.45, w: 22, d: 8, out: 0.6 }, floors: [0, 9],
+        skin: [{ skin: { kind: 'curtain', module: 1.5, mullion: '#6b7a73', glass: { tint: '#5f8f7e', refl: 0.45 } } }], roof: { parapet: 0.6, coping: '#7d8a84' } },
+      { anchor: { side: { facing: 123 }, at: 0.47, w: 6, d: 4, out: 0.7 }, floors: [0, 9],
+        skin: [{ skin: { kind: 'punched', wall: '#c8302c', finish: 'acp', module: 3.0, win: [1.3, 1.3], sill: 1.2, reveal: 0.2, frame: '#e9e9e6', glass: { tint: '#2f3a40', refl: 0.4 } } }], roof: { parapet: 0.8, coping: '#b02a26' } },
+    ],
+    roof: { parapet: 1.0, coping: '#b9bdc0' },
+  },
 ];
 
 const area: HeroArea = { id: 'cbd', name: 'Central Accra', bounds: [500, -8200, 2350, -5950], specs };
