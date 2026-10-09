@@ -1620,6 +1620,42 @@
   "back": 260
  },
  {
+  "id": "cbd-trinity",
+  "name": "Holy Trinity Cathedral from 25 m up, south-west",
+  "lat": 5.541347,
+  "lon": -0.205975,
+  "x": 1554.0,
+  "y": -7592.0,
+  "heading": 40,
+  "agl": 25,
+  "pitch": -18,
+  "back": 55
+ },
+ {
+  "id": "cbd-bog",
+  "name": "Bank of Ghana tower and annex from 25 m up, east",
+  "lat": 5.543625,
+  "lon": -0.20565,
+  "x": 1590.0,
+  "y": -7340.0,
+  "heading": 260,
+  "agl": 25,
+  "pitch": 8,
+  "back": 90
+ },
+ {
+  "id": "cbd-air",
+  "name": "Central Accra (Bank of Ghana, High Street) from 160 m, south-east",
+  "lat": 5.5425,
+  "lon": -0.2055,
+  "x": 1606.6,
+  "y": -7464.5,
+  "heading": 315,
+  "agl": 160,
+  "pitch": -28,
+  "back": 260
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

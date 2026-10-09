@@ -117,3 +117,20 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
   - a podium on the OSM outline (relation/7892588, its inner rings the light wells).
   - OSM's "Flagstaff House" points sit about 400 m off, east of Liberation Road; the building is the relation.
   - References: Commons "Golden Jubilee House.jpg" (Jessica Gardner, CC BY 2.0); the satellite.
+- **The Ministries district** (`src/hero/areas/ministries.ts`), as specs:
+  - Job 600: the 152 m slab of twelve storeys with three glazed stair towers on its front, teal at the ends and blue in
+    the middle; the coat of arms is left out. Commons "Ghana Job 600.jpg" (Fkoku, CC BY-SA 4.0).
+  - The Accra International Conference Centre: stepped blocks of salmon render with porticoes. Commons "Accra
+    International Conference Center, Accra.jpg" (Fkoku, CC BY-SA 4.0).
+  - Kempinski Hotel Gold Coast City: cream stone with glass bays and timber louvres. Commons "Kempinski Hotel in
+    Accra.jpg" (daSupremo, CC BY-SA 4.0).
+  - The Galleria box beside the Kempinski, from the satellite only; low confidence.
+- **Movenpick Ambassador Hotel** (`independenceAve.ts`): street 3 had it as an unnamed sand slab. It is now the bent
+  cream slab with brown pilasters and the round balcony tower at the bend. Commons "Mövenpick Ambassador Hotel
+  Accra.jpg" (Friedmut Abel, CC BY-SA 4.0).
+- **Central Accra** (`src/hero/areas/cbd.ts`):
+  - the Bank of Ghana tower, with full-height white fins and beige ends, and its annex of stone and glass block. Commons
+    "Bank of Ghana High Street.jpg" (Natsubee, CC BY-SA 3.0).
+  - Holy Trinity Cathedral: sandstone rubble walls with lancets under steep green-grey roofs, drawn by the kernel over
+    the authored walls; OSM maps the nave and tower as building parts. Commons "Anglican Holy Trinity Cathedral
+    Accra.jpg" (Guido Sohne, CC BY-SA 2.0).
