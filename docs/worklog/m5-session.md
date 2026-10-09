@@ -515,3 +515,7 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   generated walls round the old plot.
 - 9 Oct: Kaneshie Market's stair bays from the Commons photos: the corners' bays on the front and the sides solid
   yellow with one small barred window, closed below (Left list).
+- 9 Oct: Accra Academy's Left items: the Science Resource Centre's breeze-block stair tower and dome; the Dining Hall
+  as an L under two gables, with its lean-to and steps. New in the loader: a ground group named `mid*` stands on the
+  mean of its five ground samples instead of the lowest. All the campus buildings use it, with walls 4 m deep, because
+  the slope buried uphill sides by up to 9 m (the Dining Hall's wing).

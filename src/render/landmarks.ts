@@ -128,13 +128,16 @@ export class Landmarks {
       }
       const bases = new Map<string, number>();
       for (const [k, b] of boxes) {
-        // three.js x east, z = -north, relative to the anchor
-        let lo = Infinity;
+        // three.js x east, z = -north, relative to the anchor. A group named mid* (a building on a steep slope, its walls
+        // run deep) stands on the mean ground under it instead of the lowest, so its uphill side is not buried
+        let lo = Infinity, sum = 0;
         for (const [fx, fz] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]]) {
           const x = ax + b.min.x + (b.max.x - b.min.x) * fx, z = b.min.z + (b.max.z - b.min.z) * fz;
-          lo = Math.min(lo, this.terrain.heightAt(x, ay - z));
+          const h = this.terrain.heightAt(x, ay - z);
+          lo = Math.min(lo, h);
+          sum += h;
         }
-        bases.set(k, lo);
+        bases.set(k, k.startsWith('mid') ? sum / 5 : lo);
       }
       for (const { mesh, geo, drape, group } of parts) {
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];

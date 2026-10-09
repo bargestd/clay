@@ -66,12 +66,24 @@ only carries the building names for Fly-to.
 - **Fly-to:** Accra Academy and its clock tower, the K. G. Konuah Hall, the Dining Hall, the Nana Akuoko Sarpong Hall,
   the Science Resource Centre, the Computer Laboratory, the Canteen and the Administration Block.
 
+## Added on 9 Oct (from the "Left" list)
+
+- **The Science Resource Centre's stair tower:** at the right-hand end of the veranda front, standing proud. Its face
+  has two panels of breeze blocks with horizontal slots laid like bricks; a strip of square blocks runs down its
+  side; the maroon base; a small grey-green dome on top. From Commons "Accra Academy Science Resource Centre.JPG"
+  (`aa-src.jpg`).
+- **The Dining Hall:** an L, the hall (36 x 25 m) and its side wing, each under its own gable (they were hips). On the
+  hall's gable end towards the middle of the campus: a lean-to of sheet along the eaves on slim posts, and broad steps.
+  From Commons "Dining hall of Accra Academy.jpg" (`aa-dining.jpg`).
+- **On the slope:** every building now stands on the mean ground under it, not the lowest. Its walls and plinth run
+  4 m down, so the uphill sides are no longer buried. The Dining Hall's ground rises 4 m across its front and 9 m to
+  the end of its wing; it now reads as a hall on a raised platform, as in the photograph. The loader's `mid*` ground
+  groups (`src/render/landmarks.ts`) do this.
+
 ## Left
 
 - **Unverified:** which side of each block the veranda is on (taken as the side facing the middle of the campus),
   and which blocks have the maroon band.
-- **Not modelled:** the Science Resource Centre's breeze-block stair tower and its small dome; the gable ends of the
-  Dining Hall's side wing.
 - **Not paved:** the courtyard's exact shape, and the parade square's edges beyond OSM's outline.
 
 Shots: `docs/screens/aa-v1/` (the gate, the hall and tower, the air).

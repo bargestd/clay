@@ -127,6 +127,30 @@ class Frame:
         return A.ccw([self.back(u0, v0), self.back(u1, v0), self.back(u1, v1), self.back(u0, v1)])
 
 
+class DiningFrame:
+    """The Dining Hall's own axes (u along the hall's long side, origin at its west corner): the hall is u 0..36, v
+    0..25.2; the side wing u 0..19.2, v 25.2..51; a small end piece beyond."""
+    o = (98.2, -31.2)
+    u = (30.6 / 35.9, -18.8 / 35.9)
+    v = (18.8 / 35.9, 30.6 / 35.9)
+
+    def back(self, u, v):
+        return (self.o[0] + self.u[0] * u + self.v[0] * v, self.o[1] + self.u[1] * u + self.v[1] * v)
+
+    def rect(self, u0, u1, v0, v1):
+        return A.ccw([self.back(u0, v0), self.back(u1, v0), self.back(u1, v1), self.back(u0, v1)])
+
+
+class Swap:
+    """A frame with its axes swapped, for a gable whose ridge runs along v."""
+
+    def __init__(self, fr):
+        self.fr = fr
+
+    def back(self, u, v):
+        return self.fr.back(v, u)
+
+
 def orthogonal(uv):
     n = len(uv)
     for i in range(n):
@@ -208,9 +232,13 @@ WIN_FRAME = A.template_mesh("aa_window_frame", unit_quads([
     (0, 1, 0, _fb, -0.03), (0, 1, 1 - _fb, 1, -0.03), (0, _fb, 0, 1, -0.03), (1 - _fb, 1, 0, 1, -0.03),
     (0.5 - _fb / 2, 0.5 + _fb / 2, 0, 1, -0.03), (0, 1, 0.62 - _fb / 2, 0.62 + _fb / 2, -0.03)]), WOOD)
 WIN_GLASS = A.template_mesh("aa_window_glass", unit_quads([(0, 1, 0, 1, -0.01)]), GLASS)
+DOME = A.op("metal", "#7f9289", rough=0.45, metal=0.5, wear=0.3)
 DOORS = A.template_mesh("aa_door", unit_quads([
     (0, 1, 0, 1, -0.02), (0.48, 0.52, 0, 0.82, -0.04), (0, 1, 0.82, 0.86, -0.04)]), DOOR)
 _bm = 0.14
+# the Science Resource Centre's stair tower: blocks with a horizontal slot (unit block)
+SLOT_BLOCK = A.template_mesh("aa_slot_block", unit_quads([
+    (0, 1, 0, 0.32, -0.03), (0, 1, 0.68, 1, -0.03), (0, 0.1, 0.32, 0.68, -0.03), (0.9, 1, 0.32, 0.68, -0.03)]), SCREEN)
 SCREEN_BLOCK = A.template_mesh("aa_screen_block", unit_quads([
     (0, 1, 0, _bm, -0.03), (0, 1, 1 - _bm, 1, -0.03), (0, _bm, _bm, 1 - _bm, -0.03), (1 - _bm, 1, _bm, 1 - _bm, -0.03)]), SCREEN)
 
@@ -244,6 +272,23 @@ def window(fr, s, z, w=1.5, h=1.3):
     on_wall(fr, s, z, w, h, WIN_FRAME, 0.0)
 
 
+def slot_panel(bld, fr, s0, s1, z0, z1):
+    """Breeze blocks with horizontal slots, laid like bricks, over a dark backing (the stair tower's faces)."""
+    (o, t, nn) = fr
+    P = lambda s, d, z: (o[0] + t[0] * s + nn[0] * d, o[1] + t[1] * s + nn[1] * d, z)
+    bld.quad(P(s0, 0.01, z0), P(s1, 0.01, z0), P(s1, 0.01, z1), P(s0, 0.01, z1), DARK)
+    cols, rows = max(1, round((s1 - s0) / 0.42)), max(1, round((z1 - z0) / 0.26))
+    bw, bh = (s1 - s0) / cols, (z1 - z0) / rows
+    for r in range(rows):
+        off = (bw / 2) if r % 2 else 0.0
+        for c in range(cols + (1 if off else 0)):
+            a = s0 + c * bw - off
+            lo, hi = max(s0, a), min(s1, a + bw)
+            if hi - lo < 0.05:
+                continue
+            on_wall(fr, lo, z0 + r * bh, hi - lo, bh, SLOT_BLOCK, 0.0)
+
+
 def screen_panel(bld, fr, s0, s1, z0, z1):
     """Breeze blocks over a dark backing."""
     (o, t, nn) = fr
@@ -262,10 +307,12 @@ RED = {"w452666123", "w452668298", "w452671185", "w614834700", "w614834698", "w7
 BLUE = {"w452663390", "w741341027"}
 FLOORS = {"w452663390": 3, "w452663431": 2, "w452666123": 1, "w741342130": 3}
 HALL = "w452666541"                                                # the K. G. Konuah Hall
+SRC = "w452663431"                                                 # the Science Resource Centre
 DINING = "w452666123"
 FLAT = {"w741342130"}
 TANKS = {"w452663390"}
 PITCH = 0.3
+ZB = -4.0                                                          # walls and plinths run this far below the floor
 CENTRE = (0.0, 0.0)                                                # the anchor: the middle of the campus
 
 stats = {"buildings": 0, "verandas": 0}
@@ -314,7 +361,8 @@ def building(k, fp):
     H = (7.2 if bid == HALL else 3.9 if floors == 1 else 3.6 + (floors - 1) * FH)
     col = "red" if bid in RED else "blue" if bid in BLUE else "grey"
     dado = col != "grey"
-    b = A.Builder(f"ground-b{k}-{bid.replace('@', 'x').replace(',', '_').replace('.', 'p').replace('-', 'm')}")
+    # mid*: each building stands on the mean ground under it (the campus falls ~10 m), its walls and plinth running deep
+    b = A.Builder(f"ground-midb{k}-{bid.replace('@', 'x').replace(',', '_').replace('.', 'p').replace('-', 'm')}")
     stats["buildings"] += 1
 
     # a veranda (galleries above) along the long side facing the middle of the campus
@@ -336,9 +384,9 @@ def building(k, fp):
         fr_e, l = A.frame_of(wall_ring[i], wall_ring[(i + 1) % n])
         (o, t, nn) = fr_e
         P = lambda s, d, z: (o[0] + t[0] * s + nn[0] * d, o[1] + t[1] * s + nn[1] * d, z)
-        b.quad(P(0, 0, -0.8), P(l, 0, -0.8), P(l, 0, H), P(0, 0, H), WHITE)
+        b.quad(P(0, 0, ZB), P(l, 0, ZB), P(l, 0, H), P(0, 0, H), WHITE)
         if dado:
-            b.quad(P(0, 0.015, -0.8), P(l, 0.015, -0.8), P(l, 0.015, 0.9), P(0, 0.015, 0.9), MAROON)
+            b.quad(P(0, 0.015, ZB), P(l, 0.015, ZB), P(l, 0.015, 0.9), P(0, 0.015, 0.9), MAROON)
         if l < 2.6:
             continue
         mid = ((wall_ring[i][0] + wall_ring[(i + 1) % n][0]) / 2, (wall_ring[i][1] + wall_ring[(i + 1) % n][1]) / 2)
@@ -367,7 +415,7 @@ def building(k, fp):
     if veranda:
         ve, vi = (V0, V0 + VD) if veranda == "v0" else (V1, V1 - VD)
         P2 = lambda u, v, z: (*fr.back(u, v), z)
-        b.prism(fr.rect(U0, U1, min(ve, vi), max(ve, vi)), -0.8, 0.3, GREY, GREY)
+        b.prism(fr.rect(U0, U1, min(ve, vi), max(ve, vi)), ZB, 0.3, GREY, GREY)
         nc = max(2, round((U1 - U0) / 3.2))
         for c in range(nc + 1):
             uc = U0 + 0.15 + c * (U1 - U0 - 0.3) / nc
@@ -381,6 +429,54 @@ def building(k, fp):
             b.prism(fr.rect(U0, U1, e0, e1), zf, zf + 0.95, WHITE, WOOD)
         b.prism(fr.rect(U0, U1, min(ve, vi), max(ve, vi)), H - 0.25, H, WHITE, WHITE, bottom=True)   # the ceiling
 
+    # the Science Resource Centre's stair tower: proud of the veranda at its right-hand end (seen from the veranda),
+    # breeze blocks with horizontal slots on its face, a strip of square blocks down its side, the maroon base, and a
+    # small dome on top (Commons "Accra Academy Science Resource Centre.JPG")
+    if bid == SRC and veranda:
+        out = -1 if veranda == "v0" else 1
+        ve = V0 if veranda == "v0" else V1
+        u_end = U1 if veranda == "v0" else U0
+        du = 1 if u_end == U1 else -1
+        ua, ub = sorted((u_end - du * 0.6, u_end + du * 4.0))
+        va, vb = sorted((ve + out * 1.4, ve - out * 4.6))
+        TH = H + 3.0
+        ring_t = fr.rect(ua, ub, va, vb)
+        b.prism(ring_t, ZB, TH, WHITE, WHITE)
+        b.prism(A.offset_ring(ring_t, 0.02), ZB, 0.9, MAROON)
+        b.prism(A.offset_ring(ring_t, 0.12), TH, TH + 0.25, WHITE, WHITE, bottom=True)
+        for i in range(4):
+            a, c = ring_t[i], ring_t[(i + 1) % 4]
+            fr_t, lt = A.frame_of(a, c)
+            nrm = fr_t[2]
+            facing = nrm[0] * fr.v[0] * out + nrm[1] * fr.v[1] * out
+            side = nrm[0] * fr.u[0] * du + nrm[1] * fr.u[1] * du
+            if facing > 0.7:                                       # the face: two panels of slotted blocks
+                slot_panel(b, fr_t, 0.45, lt - 0.45, 1.2, 3.0)
+                slot_panel(b, fr_t, 0.45, lt - 0.45, 3.4, TH - 0.8)
+            elif side > 0.7:                                       # the outer side: a strip of square blocks
+                s0 = lt - 1.6 if facing >= 0 else 0.6
+                screen_panel(b, fr_t, s0, s0 + 0.9, 3.4, TH - 0.8)
+        cx, cy = fr.back((ua + ub) / 2, (va + vb) / 2 - out * 0.6)
+        b.lathe(cx, cy, [(1.45, TH + 0.25, WHITE), (1.45, TH + 0.75, WHITE), (1.5, TH + 0.75, DOME), (1.42, TH + 1.15, DOME),
+                         (1.2, TH + 1.6, DOME), (0.85, TH + 1.98, DOME), (0.4, TH + 2.2, DOME), (0.0, TH + 2.26, DOME)], seg=14)
+
+    # the Dining Hall: an L, the hall (36 x 25 m) and its side wing, each under a gable; on the hall's gable end towards
+    # the middle of the campus a lean-to of sheet along the eaves on slim posts, and broad steps (Commons "Dining hall of
+    # Accra Academy.jpg")
+    if bid == DINING:
+        M = DiningFrame()
+        u_front, sg = 0.0, -1
+        P2 = lambda u, v, z: (*M.back(u, v), z)
+        uo = u_front + sg * 2.6
+        v0, v1 = -0.6, 25.8
+        b.quad(P2(u_front, v0, H - 0.15), P2(uo, v0, H - 0.85), P2(uo, v1, H - 0.85), P2(u_front, v1, H - 0.15), ROOFS["red"])
+        b.quad(P2(uo, v0, H - 1.1), P2(uo, v1, H - 1.1), P2(uo, v1, H - 0.85), P2(uo, v0, H - 0.85), FASCIA)
+        for j in range(9):
+            x, y = M.back(uo + 0.2, 25.2 * j / 8)
+            b.lathe(x, y, [(0.0, -0.5, WOOD), (0.05, -0.5, WOOD), (0.05, H - 0.95, WOOD), (0.0, H - 0.95, WOOD)], seg=5)
+        for st in range(4):
+            b.prism(M.rect(-3.4 + 0.4 * st, 0.0, 0.0, 25.2), ZB, 0.05 + 0.12 * st, GREY, GREY)
+
     # the hall: pilasters, tall maroon doors on a stepped plinth, clerestory windows, the crest
     if bid == HALL:
         for v_side in (V0, V1):
@@ -388,7 +484,7 @@ def building(k, fp):
             for st in range(3):                                    # the steps along the front
                 d = 1.8 - st * 0.6
                 vv = (v_side, v_side + outward * d)
-                b.prism(fr.rect(U0, U1, min(vv), max(vv)), -0.8, 0.2 + st * 0.2, GREY, GREY)
+                b.prism(fr.rect(U0, U1, min(vv), max(vv)), ZB, 0.2 + st * 0.2, GREY, GREY)
             nb = 8
             bw = (U1 - U0) / nb
             for j in range(nb + 1):
@@ -418,8 +514,11 @@ def building(k, fp):
     if bid in FLAT:
         b.prism(A.offset_ring(ring, 0.05), H, H + 1.0, WHITE)
         b.polygon(ring, H + 0.2, DECK)
-    elif bid == DINING and rect_like:
-        gable(b, fr, U0, U1, V0, V1, H, mat)
+    elif bid == DINING:
+        M = DiningFrame()
+        gable(b, M, 0.0, 36.0, 0.0, 25.2, H, mat)                  # the hall
+        gable(b, Swap(M), 25.2, 51.1, 0.1, 19.2, H, mat)            # the side wing, its ridge the other way
+        b.hip_roof(M.rect(0.1, 15.4, 46.4, 57.2), H, PITCH * 5.4, 0.9, mat, fascia=FASCIA)
     else:
         hip_union(b, fr, uv, H, mat)
     if bid in TANKS:                                               # black water tanks on the roof

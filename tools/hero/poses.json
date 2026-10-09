@@ -2616,6 +2616,30 @@
   "back": 260
  },
  {
+  "id": "aa-src",
+  "name": "Accra Academy's Science Resource Centre and its stair tower, eye level from the south-east (as Commons 'Accra Academy Science Resource Centre.JPG')",
+  "lat": 5.573348,
+  "lon": -0.243542,
+  "x": -2608.4,
+  "y": -4053.1,
+  "heading": 315,
+  "agl": 1.7,
+  "pitch": 9,
+  "back": 42
+ },
+ {
+  "id": "aa-dining",
+  "name": "Accra Academy's Dining Hall, its gable end and lean-to from the west (as Commons 'Dining hall of Accra Academy.jpg')",
+  "lat": 5.571997,
+  "lon": -0.242557,
+  "x": -2499.2,
+  "y": -4202.5,
+  "heading": 121,
+  "agl": 1.7,
+  "pitch": 10,
+  "back": 20
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

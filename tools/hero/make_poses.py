@@ -245,6 +245,8 @@ P = [
  ("aa-gate", "Accra Academy's South Gate from the road outside (as Commons 'South Gate- Main school entrance - panoramio.jpg')", 5.571063, -0.244977, 34, 1.7, 6, 28),
  ("aa-tower", "Accra Academy's clock tower and the K. G. Konuah group from 25 m, south-west", 5.572589, -0.244193, 40, 25, 4, 70),
  ("aa-low", "Accra Academy from 60 m, south-west over the Astro pitch", 5.572279, -0.243250, 60, 60, -16, 260),
+ ("aa-src", "Accra Academy's Science Resource Centre and its stair tower, eye level from the south-east (as Commons 'Accra Academy Science Resource Centre.JPG')", 5.573348, -0.243542, 315, 1.7, 9, 42),
+ ("aa-dining", "Accra Academy's Dining Hall, its gable end and lean-to from the west (as Commons 'Dining hall of Accra Academy.jpg')", 5.571997, -0.242557, 121, 1.7, 10, 20),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),
