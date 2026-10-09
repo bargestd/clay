@@ -211,6 +211,10 @@ P = [
  ("osu-ringway", "The tower on Gamel Abdul Nasser Avenue (as Street View 5.56730,-0.18949 h116)", 5.567302, -0.189489, 116, 1.7, 18, 0),
  ("osu-stilts", "The tower on stilts, Nii Nortey Omaboe Street (as Street View 5.55797,-0.18307 h322)", 5.557974, -0.183072, 322, 1.7, 26, 0),
  ("osu-air", "Osu and Ringway from 220 m, south-east (the pink towers, Job 600)", 5.561000, -0.186500, 315, 220, -26, 450),
+ # Korle Bu
+ ("kb-admin", "Korle Bu Teaching Hospital's administration block from Guggisberg Avenue (as Commons 'Korle-Bu Teaching Hospital.jpg')", 5.536460, -0.227500, 35, 1.7, 8, 70),
+ ("kb-bukom", "Bukom Boxing Arena (as Commons 'Bukom Boxing Arena.jpg')", 5.536620, -0.220980, 20, 1.7, 8, 85),
+ ("kb-air", "Korle Bu Teaching Hospital from 200 m, south", 5.537500, -0.227000, 15, 200, -28, 380),
  ("lm-jubilee-top", "Jubilee House compound from 260 m, south-east, looking down", 5.579742, -0.188428, 300, 260, -50, 260),
  # Jubilee House as the user's photos of 9 Oct 2026 (the main gate, the entrance, the corner by the wing, the aerial from behind)
  ("lm-jubilee-gate", "Jubilee House from the main gate on Independence Avenue (as the user's gate photo)", 5.579585, -0.188257, 299, 1.7, 6, 175),

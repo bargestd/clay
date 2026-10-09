@@ -2280,6 +2280,42 @@
   "back": 450
  },
  {
+  "id": "kb-admin",
+  "name": "Korle Bu Teaching Hospital's administration block from Guggisberg Avenue (as Commons 'Korle-Bu Teaching Hospital.jpg')",
+  "lat": 5.53646,
+  "lon": -0.2275,
+  "x": -831.0,
+  "y": -8132.4,
+  "heading": 35,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 70
+ },
+ {
+  "id": "kb-bukom",
+  "name": "Bukom Boxing Arena (as Commons 'Bukom Boxing Arena.jpg')",
+  "lat": 5.53662,
+  "lon": -0.22098,
+  "x": -108.6,
+  "y": -8114.7,
+  "heading": 20,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 85
+ },
+ {
+  "id": "kb-air",
+  "name": "Korle Bu Teaching Hospital from 200 m, south",
+  "lat": 5.5375,
+  "lon": -0.227,
+  "x": -775.6,
+  "y": -8017.4,
+  "heading": 15,
+  "agl": 200,
+  "pitch": -28,
+  "back": 380
+ },
+ {
   "id": "lm-jubilee-top",
   "name": "Jubilee House compound from 260 m, south-east, looking down",
   "lat": 5.579742,

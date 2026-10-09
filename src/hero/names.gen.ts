@@ -3,8 +3,8 @@
 export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 {
 "n": "",
-"x": 3408.6,
-"y": -5038.9
+"x": -857.8,
+"y": -7854.4
 },
 {
 "n": "A&C Mall",
@@ -200,6 +200,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Been-To Complex",
 "x": -5730.9,
 "y": -2455.1
+},
+{
+"n": "Bukom Boxing Arena",
+"x": -109.1,
+"y": -8114.7
 },
 {
 "n": "CFAO Mobility showroom",
@@ -685,6 +690,26 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Kempinski Hotel Gold Coast City",
 "x": 2446.0,
 "y": -6109.1
+},
+{
+"n": "Korle Bu Maternity Block",
+"x": -958.2,
+"y": -8078.1
+},
+{
+"n": "Korle Bu Medical Wards",
+"x": -627.4,
+"y": -7877.0
+},
+{
+"n": "Korle Bu Surgical Department",
+"x": -875.2,
+"y": -7902.0
+},
+{
+"n": "Korle Bu Teaching Hospital",
+"x": -831.4,
+"y": -8131.9
 },
 {
 "n": "LECIAD",

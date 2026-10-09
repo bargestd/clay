@@ -469,3 +469,5 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - 9 Oct: Osu and Labone (area `osu-labone`): the Ringway tower, the four pink towers, the Odweni Lane block, the tower
   on stilts, the South Link block. Job 600's stair towers had been detected twice by Open Buildings (72 and 77 m pale
   towers beside it): skipped in `ministries.ts`. Next: Korle Bu, Kaneshie, Achimota.
+- 9 Oct: Korle Bu (area `korle-bu`): the Teaching Hospital's administration block and pavilion, five ward blocks, the
+  Bukom Boxing Arena's patterned drum (Commons references).
