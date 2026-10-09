@@ -492,6 +492,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 3372.0
 },
 {
+"n": "Jubilee House",
+"x": 3498.0,
+"y": -3346.0
+},
+{
 "n": "K Folson Building",
 "x": 3693.5,
 "y": 5025.9

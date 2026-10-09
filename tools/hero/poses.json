@@ -1548,6 +1548,30 @@
   "back": 120
  },
  {
+  "id": "lm-jubilee-front",
+  "name": "Jubilee House from the Liberation Road side (as Commons 'Golden Jubilee House.jpg')",
+  "lat": 5.579128,
+  "lon": -0.187323,
+  "x": 3620.5,
+  "y": -3413.9,
+  "heading": 299,
+  "agl": 3,
+  "pitch": 10,
+  "back": 0
+ },
+ {
+  "id": "lm-jubilee-air",
+  "name": "Jubilee House from 120 m, east",
+  "lat": 5.579742,
+  "lon": -0.188428,
+  "x": 3498.0,
+  "y": -3346.0,
+  "heading": 280,
+  "agl": 120,
+  "pitch": -30,
+  "back": 220
+ },
+ {
   "id": "lm-oct-ne",
   "name": "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')",
   "lat": 5.552209,

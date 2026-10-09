@@ -446,6 +446,24 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
+    "id": "jubilee-house",
+    "name": "Jubilee House",
+    "file": "landmarks/jubilee-house.glb",
+    "anchor": [
+      3498.0,
+      -3346.0
+    ],
+    "bounds": [
+      3410,
+      -3453,
+      3580,
+      -3237
+    ],
+    "replace": [
+      "r7892588"
+    ]
+  },
+  {
     "id": "number-one-oxford",
     "name": "Number One Oxford Street",
     "file": "landmarks/number-one-oxford.glb",

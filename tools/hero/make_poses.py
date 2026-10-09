@@ -143,6 +143,8 @@ P = [
  ("lm-mosque-w", "Ghana National Mosque from 25 m up, west, along its axis", 5.590602, -0.189646, 69, 25, 5, 110),
  ("lm-mosque-se", "Ghana National Mosque from 15 m up, south-east", 5.590602, -0.189646, 300, 15, 12, 85),
  ("lm-mosque-air", "Ghana National Mosque from 70 m, south", 5.590602, -0.189646, 10, 70, -32, 120),
+ ("lm-jubilee-front", "Jubilee House from the Liberation Road side (as Commons 'Golden Jubilee House.jpg')", 5.579128, -0.187323, 299, 3, 10, 0),
+ ("lm-jubilee-air", "Jubilee House from 120 m, east", 5.579742, -0.188428, 280, 120, -30, 220),
  ("lm-oct-ne", "The Octagon's north-east corner from the junction (as Commons 'The Octagon - Ghana.jpg')", 5.552209, -0.203204, 225, 1.7, 22, 80),
  ("lm-oct-west", "The Octagon from Independence Avenue (as 'The Octagon, Accra .jpg')", 5.551848, -0.204061, 90, 1.7, 22, 62),
  ("lm-oct-air", "The Octagon from 130 m, north", 5.551848, -0.203592, 200, 130, -32, 210),

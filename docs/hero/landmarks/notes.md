@@ -110,3 +110,10 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
     fountain in the middle. The OSM relation's inner ring is the courtyard.
   - References: Commons "Ghana National Mosque 2.jpg" (daSupremo) and "Architecture National Mosque Kanda, Accra
     Ghana.jpg" (Warmglow), both CC BY-SA 4.0; the satellite.
+- **Jubilee House** (Flagstaff House; `blender/landmarks/jubilee_house.py`), on the Golden Stool:
+  - two towers clad in a bronze lattice, their outer sides, fronts and backs flaring out towards the ground;
+  - a glazed bridge set back between them on columns;
+  - a wide white roof over both whose ends turn up, with white beams under it;
+  - a podium on the OSM outline (relation/7892588, its inner rings the light wells).
+  - OSM's "Flagstaff House" points sit about 400 m off, east of Liberation Road; the building is the relation.
+  - References: Commons "Golden Jubilee House.jpg" (Jessica Gardner, CC BY 2.0); the satellite.

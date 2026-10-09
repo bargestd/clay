@@ -95,6 +95,7 @@ MODELS = {
     },
     # street 5: the city's other landmarks
     "national-mosque": {"site": "national-mosque", "name": "Ghana National Mosque", "replaces": ["r13161605"]},
+    "jubilee-house": {"site": "jubilee-house", "name": "Jubilee House", "replaces": ["r7892588"]},
     # street 5: Oxford Street (Osu)
     "number-one-oxford": {"site": "number-one-oxford", "name": "Number One Oxford Street", "replaces": ["w853036295"]},
 }
