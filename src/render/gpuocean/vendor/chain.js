@@ -46,6 +46,9 @@ export class ChainSim {
     this.levelLP = new Float32Array(COLS)
     this.ve = new Float32Array(COLS)
     this.key = ''
+    // ACCRA: columns that are simulated. gpuocean's 96 island columns have no island here (the host sets MAIN_COLS):
+    // they kept their rest state and cost a third of the simulation
+    this.cols = COLS
     this.texData = new Float32Array(NODES * COLS * 4)
     this.texture = device.createTexture({
       size: [NODES, COLS],
@@ -154,7 +157,7 @@ export class ChainSim {
       // never filters the drive; the level's short-period components get
       // an explicit low-pass instead
       const kLP = 1 - Math.exp(-dt / LEVEL_TAU)
-      for (let j = 0; j < COLS; j++) {
+      for (let j = 0; j < this.cols; j++) {
         const level = sampleLevel(this.juncWorld[j * 2], this.juncWorld[j * 2 + 1])
         this.levelLP[j] += (level - this.levelLP[j]) * kLP
         const xi = this.levelLP[j]
@@ -164,17 +167,19 @@ export class ChainSim {
       }
       const sub = Math.min(dt, 0.04) / SUBSTEPS
       for (let s = 0; s < SUBSTEPS; s++) {
-        for (let j = 0; j < COLS; j++) this.stepColumn(j, sub, params)
+        for (let j = 0; j < this.cols; j++) this.stepColumn(j, sub, params)
       }
       for (let i = 0; i < NODES; i++) {
         smoothSeg(this.x, i, NODES, 0, MAIN_COLS, false, 0.04)
         smoothSeg(this.u, i, NODES, 0, MAIN_COLS, false, 0.04)
-        smoothSeg(this.x, i, NODES, MAIN_COLS, COLS, true, 0.04)
-        smoothSeg(this.u, i, NODES, MAIN_COLS, COLS, true, 0.04)
+        if (this.cols > MAIN_COLS) {
+          smoothSeg(this.x, i, NODES, MAIN_COLS, COLS, true, 0.04)
+          smoothSeg(this.u, i, NODES, MAIN_COLS, COLS, true, 0.04)
+        }
       }
     }
 
-    for (let j = 0; j < COLS; j++) {
+    for (let j = 0; j < this.cols; j++) {
       const base = j * NODES
       const tip = this.x[base + NODES - 1]
       for (let i = 0; i < NODES; i++) {

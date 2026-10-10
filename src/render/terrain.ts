@@ -62,6 +62,9 @@ export class TerrainRenderer {
     uMacSat: { value: 1.2 }, uMacWarm: { value: new THREE.Vector3(1.0, 0.99, 0.84) }, uMacBG: { value: 0.65 },
     /** interim inland water: linear colour, share of the photographed colour kept */
     uWater: { value: new THREE.Vector4(0.011, 0.045, 0.05, 0.3) },
+    /** gpuocean's inland water (setWater): its frame for this view, the size of the drawing buffer it was rendered
+     *  for, scene radiance per unit of its own, and whether this render takes it */
+    uWaterTex: { value: null as THREE.Texture | null }, uWaterRes: { value: new THREE.Vector2(1, 1) }, uWaterGain: { value: 1 }, uWaterOn: { value: 0 },
     uCls: { value: null as THREE.Texture | null }, uClsOn: { value: 0 },
     uGAlb: { value: null as THREE.Texture | null }, uGNrm: { value: null as THREE.Texture | null }, uGOrm: { value: null as THREE.Texture | null },
     uGTex: { value: 0 }, uSplatFar: { value: 500 },
@@ -72,9 +75,14 @@ export class TerrainRenderer {
     uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGOff2: { value: GTILE.map(() => new THREE.Vector2()) }, uGTile: { value: GTILE.slice() },
     /** built-up coverage on the ring grid, and the carpet height (m) at full coverage */
     uCover: { value: null as THREE.Texture | null }, uCarpetH: { value: CARPET_H },
+    /** ground below this height (m) is not drawn: the sea covers it (setSeaCull) */
+    uSeaCull: { value: -1e9 },
     /** coast field: texture, (x0, y1, 1 / res, on), bounds */
     uCoast: { value: null as THREE.Texture | null }, uCoastR: { value: new THREE.Vector4() }, uCoastB: { value: new THREE.Vector4() },
   };
+  private waterCamera: THREE.Camera | null = null;
+  /** raw top (m, without the carpet) of the node nodeBox() was last asked for */
+  private nodeTop = 0;
   /** nodes drawn last frame, per LOD */
   readonly drawn = new Array<number>(NODE.levels).fill(0);
   private readonly inst: THREE.InstancedBufferAttribute;
@@ -163,12 +171,21 @@ export class TerrainRenderer {
         .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));`)
-        .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'));
+        // gpuocean's inland water goes on where the terrain has water, under the haze (see setWater): its frame is
+        // premultiplied linear radiance with its coverage in alpha, first row at the top
+        .replace('#include <fog_fragment>', `
+          if (uWaterOn > 0.5 && gWet > 0.02) {
+            vec4 wo = texture2D(uWaterTex, vec2(gl_FragCoord.x, uWaterRes.y - gl_FragCoord.y) / uWaterRes);
+            gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - gWet * wo.a) + gWet * wo.rgb * uWaterGain;
+          }
+          ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
     m.customProgramCacheKey = () => 'terrain-m3';
     this.material = m;
     this.meshes = [g, gq].map((geo, n) => {
       const mesh = new THREE.Mesh(geo, m);
+      // (the water frame is one camera's view: the reflection probes' captures keep the terrain's own water)
+      mesh.onBeforeRender = (_r, _s, camera) => { u.uWaterOn.value = this.waterCamera !== null && camera === this.waterCamera ? 1 : 0; };
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
       mesh.name = n ? 'terrain-quarters' : 'terrain';
@@ -205,6 +222,30 @@ export class TerrainRenderer {
   }
 
   get modeName(): TerrainMode { return this.mode; }
+
+  /**
+   * The sea bed is not drawn where the sea hides it: nodes wholly below `h` (m) are left out of the selection, and in
+   * the others the vertices far enough below it for their triangles to be under water all over are put behind the far
+   * plane. At a sea view the bed was most of the screen, shaded and then covered (2 to 3 ms a frame at 1080p).
+   * `h` = -Infinity draws everything (no sea drawn: the debug views).
+   */
+  setSeaCull(h: number): void { this.u.uSeaCull.value = Math.max(h, -1e9); }
+
+  /**
+   * gpuocean's inland water for this frame (High and Ultra; null: the terrain paints its own). `frame` is its picture
+   * of the lagoons, the reservoir and the rivers as `camera` sees them, rendered for a drawing buffer of `width` x
+   * `height` (gpuocean/host.ts: premultiplied linear radiance, coverage in alpha); `gain` is scene radiance per unit
+   * of it. The two renderers share no depth buffer, and a lagoon lies among banks, bridges and boats at any height, so
+   * the terrain is what puts that water in the scene: where it has water it paints the ground under it, wet, and lays
+   * the frame's pixel over that. The water then has the terrain's edge, and whatever is drawn over the terrain covers
+   * it like anything else.
+   */
+  setWater(frame: THREE.Texture | null, width: number, height: number, gain: number, camera: THREE.Camera | null): void {
+    this.u.uWaterTex.value = frame;
+    this.u.uWaterRes.value.set(width, height);
+    this.u.uWaterGain.value = gain;
+    this.waterCamera = frame ? camera : null;
+  }
 
   setMacro(carpet: THREE.Texture | null, ring: THREE.Texture | null, ground: THREE.Texture | null): void {
     if (carpet) this.u.uMacC.value = carpet;
@@ -267,6 +308,7 @@ export class TerrainRenderer {
     const x0 = NODE.x0 + i * size, y1 = NODE.y1 - j * size;
     const o = this.lvlOff[l] + (j * n + i) * 2;
     const k = this.u.uExag.value;
+    this.nodeTop = this.nb[o + 1] * k;
     let lo = this.nb[o] * k;
     const hi = this.nb[o + 1] * k + this.u.uCarpetH.value;
     if (this.u.uCurv.value > 0) {
@@ -303,12 +345,12 @@ export class TerrainRenderer {
    */
   private visit(l: number, i: number, j: number, c: THREE.Vector3): void {
     const b = this.nodeBox(l, i, j, c);
-    if (!this.frustum.intersectsBox(b)) return;
+    if (this.nodeTop < this.u.uSeaCull.value || !this.frustum.intersectsBox(b)) return;
     if (l === 0 || b.distanceToPoint(c) > this.range[l - 1]) { this.add(l, i, j); return; }
     for (let q = 0; q < 4; q++) {
       const ci = 2 * i + (q & 1), cj = 2 * j + (q >> 1);
       const cb = this.nodeBox(l - 1, ci, cj, c);
-      if (!this.frustum.intersectsBox(cb)) continue;
+      if (this.nodeTop < this.u.uSeaCull.value || !this.frustum.intersectsBox(cb)) continue;
       if (cb.distanceToPoint(c) > this.range[l - 1]) this.addQuarter(l, ci, cj);
       else this.visit(l - 1, ci, cj, c);
     }
@@ -328,7 +370,7 @@ export class TerrainRenderer {
       for (let j = Math.max(0, cj - h); j < Math.min(n, cj + h); j++) {
         for (let i = Math.max(0, ci - h); i < Math.min(n, ci + h); i++) {
           if (hole && i >= hi0 && i < hi1 && j >= hj0 && j < hj1) continue;
-          if (this.frustum.intersectsBox(this.nodeBox(l, i, j, c))) this.add(l, i, j);
+          if (this.frustum.intersectsBox(this.nodeBox(l, i, j, c)) && this.nodeTop >= this.u.uSeaCull.value) this.add(l, i, j);
         }
       }
       if (ci - h <= 0 && cj - h <= 0 && ci + h >= n && cj + h >= n) break;     // this level covers the whole domain
@@ -488,6 +530,7 @@ function patchVertex(vs: string): string {
       uniform sampler2D uCover;
       uniform float uCarpetH;
       uniform float uFadeR;
+      uniform float uSeaCull;
       varying vec3 vRel;
       varying vec2 vLoc;
       varying float vBase;
@@ -522,7 +565,11 @@ function patchVertex(vs: string): string {
       vec3 transformed = vec3(pl.x, h, -pl.y);
       vRel = vec3((aNode.x - uOrigin.x) + gm.x * sp, h, (-aNode.y - uOrigin.z) + gm.y * sp);
       vLoc = pl;
-      transformed.y -= uCurv * dot(dc.xz, dc.xz);`);
+      transformed.y -= uCurv * dot(dc.xz, dc.xz);`)
+    // under the sea (setSeaCull): the margin grows with the grid spacing by more than the bed can rise over a triangle
+    // (it shelves at 1:29 at most), so a vertex put away takes no triangle that reaches the waterline with it
+    .replace('#include <project_vertex>', `#include <project_vertex>
+      if (h < uSeaCull - 0.09 * sp) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
 }
 
 const FRAG_PARS = /* glsl */ `
@@ -541,6 +588,10 @@ const FRAG_PARS = /* glsl */ `
   uniform vec3 uMacWarm;
   uniform float uMacBG;
   uniform vec4 uWater;
+  uniform sampler2D uWaterTex;
+  uniform vec2 uWaterRes;
+  uniform float uWaterGain;
+  uniform float uWaterOn;
   uniform highp usampler2D uCls;
   uniform float uClsOn;
   uniform mediump sampler2DArray uGAlb;
@@ -596,11 +647,13 @@ const FRAG_MAP = /* glsl */ `
   }
   // ---- near the sea the coast model reshapes the ground (waterline, bluff faces): its slope by central differences of
   // the model, the heightmap carried along by its own slope
-  float cSteep = 0.0;
+  float cSteep = 0.0, cBeach = 0.0;
   if (uCoastR.w > 0.5) {
     vec2 csz = vec2(textureSize(uCoast, 0));
     vec2 cuv = vec2(vLoc.x - uCoastR.x, uCoastR.y - vLoc.y) * uCoastR.z / csz;
     vec4 c0 = texture(uCoast, cuv);
+    // the open coast's beach and shallows, where the coast model has shaped the ground
+    cBeach = (1.0 - smoothstep(${f1(COAST.beachOut)}, ${f1(COAST.beachOut + 13)}, abs(c0.x))) * coastFade(vLoc);
     if (abs(c0.x) < ${COAST_ACTIVE.dw.toFixed(1)} || abs(c0.y) < ${COAST_ACTIVE.s.toFixed(1)}) {
       float fade = coastFade(vLoc);
       vec2 de = vec2(${CD.toFixed(1)} * uCoastR.z / csz.x, 0.0), ds = vec2(0.0, ${CD.toFixed(1)} * uCoastR.z / csz.y);
@@ -653,7 +706,9 @@ const FRAG_MAP = /* glsl */ `
     for (int k = 1; k < 4; k++) for (int q = 0; q < k; q++) if (w[k] > 0.0 && w[q] > 0.0 && c[k] == c[q]) { w[q] += w[k]; w[k] = 0.0; }
     float wet = 0.0;
     for (int k = 0; k < 4; k++) wet += c[k] == 9 ? w[k] : 0.0;
-    gWet = smoothstep(0.35, 0.65, wet);
+    // (cells the 10 m land cover calls water on the open beach are surf: the beach there is the coast model's, and
+    // the water the sea's)
+    gWet = smoothstep(0.35, 0.65, wet) * (1.0 - cBeach);
     // the four-cell blend up close; beyond uSplatNear only the dominant class (one texture set instead of up to four),
     // switched over a band dithered on a 0.5 m world grid so there is no ring
     if (uSplat1 > 0.5 || dist > uSplatNear * (0.8 + 0.4 * ghash(floor(wxz * 2.0)))) {
@@ -699,9 +754,11 @@ const FRAG_MAP = /* glsl */ `
   }
   // open water inside the detail domain (lagoons, the reservoir, rivers) until M7 brings real water: a dark teal body
   // keeping a little of the photographed murk, glossy, so the sky's reflection carries it like on the sea
-  vec3 waterCol = mix(uWater.rgb, macW * 0.35, uWater.a);
+  // Where gpuocean draws that water (High and Ultra, uWaterOn), this is the ground under it instead: wet, and seen
+  // only through the water's thin edge.
+  vec3 waterCol = uWaterOn > 0.5 ? mac * gMod * gAo * 0.5 : mix(uWater.rgb, macW * 0.35, uWater.a);
   diffuseColor.rgb = mix(mac * gMod * gAo, waterCol, gWet);
-  tRough = mix(tRough, 0.05, gWet);
+  tRough = mix(tRough, uWaterOn > 0.5 ? 0.45 : 0.05, gWet);
   gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), gWet));`;
 
 const FRAG_NORMAL = /* glsl */ `

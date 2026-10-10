@@ -2,8 +2,8 @@ import type { ChainSim } from './chain';
 import type { LayerCache, NoiseSet, OceanParams } from './types';
 export interface OceanOptions {
   gridN?: number; ribbonCells?: number; cell?: number; linearCells?: number; sampleCount?: number;
-  /** the game's sea bed textures and the host's uniform block (bindings 13, 14, 16) */
-  accra: { bedDetailView: GPUTextureView; bedRingView: GPUTextureView; buffer: GPUBuffer };
+  /** the game's sea bed textures, the host's uniform block and the surface's level (bindings 13, 14, 16, 17) */
+  accra: { bedDetailView: GPUTextureView; bedRingView: GPUTextureView; buffer: GPUBuffer; levelView: GPUTextureView; calmView: GPUTextureView };
 }
 export class Ocean {
   constructor(device: GPUDevice, code: string, waveTexture: GPUTexture, capTexture: GPUTexture, foamViews: GPUTextureView[],

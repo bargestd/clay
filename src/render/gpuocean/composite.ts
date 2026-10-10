@@ -1,8 +1,10 @@
-// Puts the gpuocean frame (host.ts) into the game's HDR scene. The two renderers share a camera but no depth buffer, so
-// the sea is laid over the scene per pixel: the ocean frame carries premultiplied linear radiance and, in alpha, how
-// much water or foam covers the ground there; the scene's own depth says whether something of the city stands in front
-// of the water. Runs after the ambient occlusion (the sea bed's must not show through) and before the grade, so the
-// sea takes the game's haze, exposure and tone mapping like everything else.
+// Puts the sea's gpuocean frame (host.ts) into the game's HDR scene. The two renderers share a camera but no depth
+// buffer, so the sea is laid over the scene per pixel: the ocean frame carries premultiplied linear radiance and, in
+// alpha, how much water or foam covers the ground there; the scene's own depth says whether something of the city
+// stands in front of the water. Runs after the ambient occlusion (the sea bed's must not show through) and before the
+// grade, so the sea takes the game's haze, exposure and tone mapping like everything else.
+// (The inland water has no one level to test the depth against, and needs no pass: the terrain lays its frame on its
+// own water pixels, see terrain.ts setWater.)
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 

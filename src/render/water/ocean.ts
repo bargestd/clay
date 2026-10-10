@@ -390,7 +390,7 @@ export function createOcean(o: OceanOptions): Promise<Ocean> {
     const { detail, ring, hOffset, hStep } = o.data;
     const req: WaterRequest = {
       plateUrls: ['foam_sparse.jpg', 'foam_mid.jpg', 'foam_dense.jpg'].map(abs),
-      detail: { data: detail.data, w: detail.w, h: detail.h }, ring: { data: ring.data, w: ring.w, h: ring.h }, hOffset, hStep,
+      detail: { data: detail.data, w: detail.w, h: detail.h, res: detail.res }, ring: { data: ring.data, w: ring.w, h: ring.h }, hOffset, hStep,
     };
     w.postMessage(req);
   });

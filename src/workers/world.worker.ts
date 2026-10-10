@@ -5,7 +5,7 @@ import type { GridInfo } from '../data/manifest';
 import type { Bounds } from '../geo/frame';
 import { paintNight } from '../gen/nightPainter';
 import { decodeCoast, decodeDeltaPlanes, nodeBounds, slopeMips } from '../gen/terrainMaps';
-import type { HeightGrid, TerrainData } from '../gen/terrainSampler';
+import type { HeightGrid, TerrainData, WaterBody } from '../gen/terrainSampler';
 import type { WorkerScope, WorldInit, WorldRequest, WorldResponse } from './protocol';
 
 const scope = self as unknown as WorkerScope;
@@ -26,6 +26,7 @@ async function start(m: WorldInit): Promise<void> {
   const data: TerrainData = {
     detail: grid('h_detail', 'hd'), ring: grid('h_ring', 'hr'),
     hOffset: terr.meta.hOffset as number, hStep: terr.meta.hStep as number,
+    water: terr.meta.water as WaterBody[] | undefined,
   };
   const co = grids.coast as (GridInfo & { unit: number[] }) | undefined;
   if (co && terr.has('co_dw_lo')) {

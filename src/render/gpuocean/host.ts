@@ -13,8 +13,7 @@
 // under a pixel; the foam and swash simulations rest while what they feed is out of sight; and nothing is rendered
 // when no sea is in view. The shader's own savings are in vendor/shaders (marked ACCRA).
 import * as THREE from 'three';
-import type { TerrainData } from '../../gen/terrainSampler';
-import type { WaterAssets, WaterRequest } from '../water/water.worker';
+import type { CoastGrid } from '../../gen/terrainSampler';
 import { AccraCoast } from './accraCoast';
 import { ChainSim, SLOPE, sampleWaveHeight, sampleWaveLevel } from './vendor/chain';
 import { Clouds } from './vendor/clouds';
@@ -71,8 +70,57 @@ export const OCEAN_PARAMS: OceanParams = {
   pause: false, wireframe: false,
 };
 
+/** a half-float grid over a rectangle of the world (rows north first, bounds as xmin, ymin, xmax, ymax in local
+ *  metres), with its coarser levels if it has any (each half the size of the one before, rounded down) */
+export interface Grid16 { data: Uint16Array; w: number; h: number; bounds: readonly number[]; res: number; mips?: Uint16Array[] }
+
+/**
+ * What one instance of gpuocean renders over: the sea, or the inland water (scenes.ts). The shaders read either
+ * through the same functions (vendor/shaders/wave_common.wgsl accraSea, accraInland, accraLevel).
+ */
+export interface WaterScene {
+  /** the sea: height of the ground under it (m, + on land), near and far. Inland water (`level` set): `bedDetail` is
+   *  instead where there is any water at all, with coarser levels (water.worker.ts InlandAssets.wet) */
+  bedDetail: Grid16;
+  bedRing: Grid16;
+  /** signed distance to the shore (m, + on land; +-4096 where it is not known), or none */
+  shore: Grid16 | null;
+  /** inland water: the height of its surface; null = sea level */
+  level: Grid16 | null;
+  /** the sea: where it is sheltered water (0 to 1, on `bedDetail`'s grid), which is stiller and siltier than the look
+   *  (`calmLook`: its turbidity, its chlorophyll, the share of the waves it lacks; `calmBed`: the ground under it) */
+  calm: Grid16 | null;
+  calmLook: readonly [number, number, number];
+  calmBed: readonly [number, number, number];
+  /** the sea: the coast field, for the beach film (null: no film) */
+  coast: CoastGrid | null;
+  /** inland water: how far (m) `shore` has the water reach beyond the game's own water edge, and the slope its bed
+   *  falls away at from there */
+  reach: number;
+  bedSlope: number;
+  /** albedo of the ground under the water */
+  bedColor: readonly [number, number, number];
+  /** lowest the bed and highest the surface can be (m): what the culling takes the water's extent in height to be */
+  heights: readonly [number, number];
+  /** whether any of this water can be on screen */
+  inView(camera: THREE.PerspectiveCamera): boolean;
+  /** whether a rectangle of the world (min x, min z, max x, max z) holds any of this water; null = any may */
+  occupied: ((x0: number, z0: number, x1: number, z1: number) => boolean) | null;
+}
+
+/** what the instances share: the device, the wave noise and the foam plates */
+export interface GpuShared {
+  device: GPUDevice;
+  noise: ReturnType<typeof generateGravityNoiseSet>;
+  capNoise: ReturnType<typeof generateCapillaryNoiseTexture>;
+  foamPattern: ReturnType<typeof generateFoamPatternTexture>;
+  foamPlates: Awaited<ReturnType<typeof loadFoamPlates>>;
+}
+
 export interface GpuOceanOptions {
-  data: TerrainData;
+  scene: WaterScene;
+  /** gpuocean's parameters to start from (OCEAN_PARAMS for the sea) */
+  params: OceanParams;
   /** 'high' or 'ultra' (gpuocean's quality level) */
   quality: string;
   /** size of the ocean frame relative to the game's drawing buffer */
@@ -81,6 +129,8 @@ export interface GpuOceanOptions {
   samples: number;
   /** size of the sea floor's refraction target relative to the ocean frame */
   refraction: number;
+  /** whether the wave foam buffer is simulated (whitecaps; not worth it on water without them) */
+  foam: boolean;
 }
 
 interface Targets { depth: GPUTexture; msaa: GPUTexture | null; refrColor: GPUTexture; refrDepth: GPUTexture }
@@ -139,7 +189,7 @@ function gridBlocks(device: GPUDevice, n: number, cell: number, linearCells: num
 
 export class GpuOcean {
   /** look-dev: gpuocean's parameters, read every frame */
-  readonly params: OceanParams = { ...OCEAN_PARAMS };
+  readonly params: OceanParams;
   /** the ocean frame as the game's texture (premultiplied linear radiance, coverage in alpha, first row at the top) */
   texture: THREE.Texture;
   /** set when the device is lost: the game falls back */
@@ -159,13 +209,18 @@ export class GpuOcean {
   private readonly ocean: Ocean;
   private readonly coast: AccraCoast;
   private readonly accra: GPUBuffer;
-  private readonly accraData = new Float32Array(40);
+  private readonly accraData = new Float32Array(60);
   /** radiance of the game's scene per unit of gpuocean's (the composite pass's gain): the sky colours go in divided by it */
   gain = 1;
   /** the film and its ribbon are drawn within this distance (m) of the coast point nearest the camera, while the
-   *  camera is within `filmRange` of that point (from farther off a film of centimetres cannot be seen) */
+   *  camera is within `filmRange` of that point. From farther off a film of centimetres cannot be told from the
+   *  shoreline the grid draws without it (compared at 150 and 300 m: tools/watershots.mjs shore150, shore300), and it
+   *  is the dearest thing here: the swash simulation is 1 ms of CPU a frame, the ribbon up to another of GPU. */
   filmRadius = 140;
-  filmRange = 450;
+  filmRange = 200;
+  /** profiling (tools/waterprof.mjs): the ocean frame's size relative to the drawing buffer, and passes to leave out */
+  scale: number;
+  readonly skip = { floor: false, foam: false, ribbon: false };
   /** look-dev: reflect gpuocean's own sky (Preetham, and its cloud deck if `params.cloudCover` > 0) instead of the game's */
   ownSky = false;
   private readonly c4 = new Float32Array(4);
@@ -180,11 +235,10 @@ export class GpuOcean {
   private readonly box = new THREE.Box3();
   /** drawn last frame: grid blocks out of BLOCKS x BLOCKS, and whether the floor was */
   readonly drawn = { blocks: 0, floor: false };
-  /** frames since sea was last found in view (seaInView) */
+  /** frames since water was last found in view (the scene's inView) */
   private dry = 0;
-  /** false while the sea is out of view: nothing was rendered, and the pass has nothing to composite */
+  /** false while the water is out of view: nothing was rendered, and the pass has nothing to composite */
   visible = true;
-  private readonly ray = new THREE.Vector3();
   private readonly m = new THREE.Matrix4();
   private readonly t = new THREE.Matrix4();
   private readonly viewProj = new Float32Array(16);
@@ -192,34 +246,46 @@ export class GpuOcean {
   private readonly sun = [0, 1, 0];
   private readonly moon = [0, -1, 0];
 
-  private constructor(private readonly device: GPUDevice, private readonly o: GpuOceanOptions, a: WaterAssets,
-    foamPlates: Awaited<ReturnType<typeof loadFoamPlates>>) {
+  private readonly device: GPUDevice;
+
+  constructor(shared: GpuShared, private readonly o: GpuOceanOptions) {
+    const { device, foamPattern, foamPlates } = shared, scene = o.scene;
+    this.device = device;
     const q = QUALITY[o.quality] ?? QUALITY.high;
+    this.scale = o.scale;
+    this.params = { ...o.params };
+    this.skip.foam = !o.foam;
     this.params.quality = o.quality in QUALITY ? o.quality : 'high';
     this.canvas = new OffscreenCanvas(4, 4);
     this.context = this.canvas.getContext('webgpu') as GPUCanvasContext;
     this.context.configure({ device, format: FORMAT, alphaMode: 'premultiplied' });
     this.texture = this.makeTexture();
 
-    const r16 = (data: Uint16Array, w: number, h: number): GPUTextureView => {
-      const tex = device.createTexture({ size: [w, h], format: 'r16float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
-      device.queue.writeTexture({ texture: tex }, data, { bytesPerRow: w * 2 }, [w, h]);
+    const r16 = (data: Uint16Array, w: number, h: number, mips: Uint16Array[] = []): GPUTextureView => {
+      const tex = device.createTexture({ size: [w, h], format: 'r16float', mipLevelCount: 1 + mips.length,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      [data, ...mips].forEach((level, k) => {
+        const lw = Math.max(1, w >> k), lh = Math.max(1, h >> k);
+        device.queue.writeTexture({ texture: tex, mipLevel: k }, level, { bytesPerRow: lw * 2 }, [lw, lh]);
+      });
       return tex.createView();
     };
-    const { detail, ring, coast } = o.data;
-    const coastView = coast && a.coastDw ? r16(a.coastDw, coast.w, coast.h) : r16(new Uint16Array(1), 1, 1);
+    const grid = (g: Grid16 | null) => (g ? r16(g.data, g.w, g.h, g.mips) : r16(new Uint16Array(1), 1, 1));
+    const coastView = grid(scene.shore);
     this.accra = device.createBuffer({ size: this.accraData.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const accra = { bedDetailView: r16(a.bedDetail, detail.w, detail.h), bedRingView: r16(a.bedRing, ring.w, ring.h), buffer: this.accra };
+    const accra = { bedDetailView: grid(scene.bedDetail), bedRingView: grid(scene.bedRing), buffer: this.accra, levelView: grid(scene.level),
+      calmView: grid(scene.calm) };
 
-    // from here on, gpuocean's main() (src/main.js)
-    this.noise = generateGravityNoiseSet(device);
-    this.capNoise = generateCapillaryNoiseTexture(device);
+    // from here on, gpuocean's main() (src/main.js); the noise is the same for every instance, the fields it is
+    // scrolled into are each instance's own (they move at its own waves' speed)
+    this.noise = shared.noise;
+    this.capNoise = shared.capNoise;
     this.waveField = new WaveField(device, waveFieldCode, this.noise);
     this.capField = new WaveField(device, waveFieldCode, this.capNoise);
-    const foamPattern = generateFoamPatternTexture(device);
     this.foam = new FoamSim(device, waveCommonCode + foamCode);
-    this.coast = new AccraCoast(device, coast ?? null);
+    this.coast = new AccraCoast(device, scene.coast);
     this.chain = new ChainSim(device, this.coast);
+    this.chain.cols = MAIN_COLS;          // (no island)
     this.filmFoam = new FoamSim(device, waveCommonCode + filmFoamCode, [128, 256]);
     this.clouds = new Clouds(device);
     this.ocean = new Ocean(device, atmosphereCode + waveCommonCode + oceanCode, this.waveField.texture, this.capField.texture,
@@ -236,30 +302,26 @@ export class GpuOcean {
     device.lost.then(() => { this.failed = true; });
   }
 
-  /** null when the browser has no WebGPU (or no adapter, or the canvas cannot be floating point): the caller falls back */
-  static async create(o: GpuOceanOptions): Promise<GpuOcean | null> {
+  /** The device and what every instance shares. null when the browser has no WebGPU (or no adapter): the caller falls
+   *  back. */
+  static async shared(): Promise<GpuShared | null> {
     if (!('gpu' in navigator) || typeof OffscreenCanvas === 'undefined') return null;
     const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) return null;
     const device = await adapter.requestDevice();
-    const base = `${import.meta.env.BASE_URL}water/`;
-    const assets = new Promise<WaterAssets>((resolve, reject) => {
-      const w = new Worker(new URL('../water/water.worker.ts', import.meta.url), { type: 'module', name: 'water' });
-      w.onmessage = (e: MessageEvent<WaterAssets>) => { w.terminate(); resolve(e.data); };
-      w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-      const { detail, ring, hOffset, hStep, coast } = o.data;
-      const req: WaterRequest = {
-        detail: { data: detail.data, w: detail.w, h: detail.h }, ring: { data: ring.data, w: ring.w, h: ring.h }, hOffset, hStep, coast,
-      };
-      w.postMessage(req);
-    });
-    // coverage ramp order (sparse lace, mid sheets, dense raft), as gpuocean loads them
-    const plates = loadFoamPlates(device, ['foam_sparse.jpg', 'foam_mid.jpg', 'foam_dense.jpg'].map((f) => new URL(base + f, location.href)));
-    device.pushErrorScope('validation');
-    const ocean = new GpuOcean(device, o, await assets, await plates);
-    const err = await device.popErrorScope();
-    if (err) throw new Error(`gpuocean: ${err.message}`);
     device.addEventListener('uncapturederror', (e) => console.error('gpuocean', (e as GPUUncapturedErrorEvent).error.message));
+    const base = `${import.meta.env.BASE_URL}water/`;
+    // coverage ramp order (sparse lace, mid sheets, dense raft), as gpuocean loads them
+    const foamPlates = await loadFoamPlates(device, ['foam_sparse.jpg', 'foam_mid.jpg', 'foam_dense.jpg'].map((f) => new URL(base + f, location.href)));
+    return { device, noise: generateGravityNoiseSet(device), capNoise: generateCapillaryNoiseTexture(device), foamPattern: generateFoamPatternTexture(device), foamPlates };
+  }
+
+  /** an instance, with the shader and pipeline errors of its making thrown rather than left to the console */
+  static async create(shared: GpuShared, o: GpuOceanOptions): Promise<GpuOcean> {
+    shared.device.pushErrorScope('validation');
+    const ocean = new GpuOcean(shared, o);
+    const err = await shared.device.popErrorScope();
+    if (err) throw new Error(`gpuocean: ${err.message}`);
     return ocean;
   }
 
@@ -311,15 +373,20 @@ export class GpuOcean {
     this.coast.upload();
     // (the film's mainland columns hold local positions)
     if (this.chain.juncWorld) for (let j = 0; j < MAIN_COLS; j++) this.chain.mainlandGeometry(j);
-    const { detail, ring, coast } = this.o.data, a = this.accraData;
-    const rect = (o: number, b: readonly number[], res: number, on: number) => { a[o] = b[0] - x; a[o + 1] = -b[3] - z; a[o + 2] = 1 / res; a[o + 3] = on; };
+    const { bedDetail, bedRing, shore, level, reach, bedSlope, bedColor, calm, calmLook, calmBed } = this.o.scene, a = this.accraData;
+    const rect = (o: number, g: Grid16 | null) => { const b = g?.bounds ?? [0, 0, 1, 1]; a[o] = b[0] - x; a[o + 1] = -b[3] - z; a[o + 2] = 1 / (g?.res ?? 1); a[o + 3] = g ? 1 : 0; };
     const bounds = (o: number, b: readonly number[]) => { a[o] = b[0] - x; a[o + 1] = -b[3] - z; a[o + 2] = b[2] - x; a[o + 3] = -b[1] - z; };
-    rect(0, coast?.bounds ?? [0, 0, 1, 1], coast?.res ?? 1, coast ? 1 : 0);
-    rect(4, detail.bounds, detail.res, 1);
-    rect(8, ring.bounds, ring.res, 1);
-    bounds(12, coast?.bounds ?? [0, 0, 0, 0]);
-    bounds(16, detail.bounds);
+    rect(0, shore);
+    rect(4, bedDetail);
+    rect(8, bedRing);
+    bounds(12, shore?.bounds ?? [0, 0, 0, 0]);
+    bounds(16, bedDetail.bounds);
     a[20] = x; a[21] = z;
+    rect(40, level);
+    a[44] = reach; a[45] = bedSlope;
+    a[48] = bedColor[0]; a[49] = bedColor[1]; a[50] = bedColor[2];
+    a[52] = calmLook[0]; a[53] = calmLook[1]; a[54] = calmLook[2]; a[55] = calm ? 1 : 0;
+    a[56] = calmBed[0]; a[57] = calmBed[1]; a[58] = calmBed[2];
   }
 
   /**
@@ -333,11 +400,11 @@ export class GpuOcean {
     if (this.failed) return;
     const t0 = performance.now();
     // nothing to do while the camera looks at land only (a few frames of grace, then the simulations simply pause)
-    this.dry = this.seaInView(camera) ? 0 : this.dry + 1;
+    this.dry = this.o.scene.inView(camera) ? 0 : this.dry + 1;
     this.visible = this.dry < 8;
     if (!this.visible) return;
     const { device, params, ocean, chain, noise, capNoise, waveField, capField, foam, filmFoam } = this;
-    const w = Math.max(4, Math.round(width * this.o.scale)), h = Math.max(4, Math.round(height * this.o.scale));
+    const w = Math.max(4, Math.round(width * this.scale)), h = Math.max(4, Math.round(height * this.scale));
     if (w !== this.canvas.width || h !== this.canvas.height || !this.targets) this.resize(w, h);
     const targets = this.targets!;
 
@@ -403,21 +470,22 @@ export class GpuOcean {
     ocean.update(waveDt, params, noise, capNoise, this.viewProj, eye, this.sun, this.moon, camDepth, q.lodScale, q.maxLayers);
 
     // ---- which blocks of the grid are in view (the same blocks serve the surface and the floor under it)
-    const runs = this.runs, blocks = this.blocks, bb = blocks.box;
+    const runs = this.runs, blocks = this.blocks, bb = blocks.box, occupied = this.o.scene.occupied, [yMin, yMax] = this.o.scene.heights;
     runs.length = 0;
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // (the vertex shader's snap of the grid's centre, in world coordinates; the margin covers the choppy displacement)
     const cx = Math.floor(eye[0] / this.cell + 0.5) * this.cell + ox, cz = Math.floor(eye[2] / this.cell + 0.5) * this.cell + oz, pad = 4;
     let nb = 0;
     for (let b = 0; b < BLOCKS * BLOCKS; b++) {
-      this.box.min.set(cx + bb[b * 4] - pad, -60, cz + bb[b * 4 + 1] - pad);
-      this.box.max.set(cx + bb[b * 4 + 2] + pad, 8, cz + bb[b * 4 + 3] + pad);
+      this.box.min.set(cx + bb[b * 4] - pad, yMin, cz + bb[b * 4 + 1] - pad);
+      this.box.max.set(cx + bb[b * 4 + 2] + pad, yMax, cz + bb[b * 4 + 3] + pad);
       if (!this.frustum.intersectsBox(this.box)) continue;
+      if (occupied && !occupied(this.box.min.x, this.box.min.z, this.box.max.x, this.box.max.z)) continue;
       nb++;
       const f = blocks.first[b], k = runs.length;
       if (k && runs[k - 2] + runs[k - 1] === f) runs[k - 1] += blocks.count[b]; else runs.push(f, blocks.count[b]);
     }
-    const low = p.y < NO_FLOOR_ABOVE;
+    const low = p.y < NO_FLOOR_ABOVE && !this.skip.floor;
     this.drawn.blocks = nb; this.drawn.floor = low;
     const drawGrid = (pass: GPURenderPassEncoder) => {
       pass.setVertexBuffer(0, ocean.vertexBuffer);
@@ -431,7 +499,7 @@ export class GpuOcean {
     // while paused the decay factors are exp(0) = 1 but generation would keep pumping the accumulation to saturation;
     // the film's foam is only read on the ribbon
     if (waveDt > 0) {
-      foam.render(encoder);
+      if (!this.skip.foam) foam.render(encoder);
       if (film > 0) filmFoam.render(encoder);
     }
     // the sea floor, drawn first into its own linear target so the surface can refract it
@@ -459,7 +527,7 @@ export class GpuOcean {
     pass.setBindGroup(1, ocean.filmGroups[filmFoam.index]);
     pass.setPipeline(ocean.fillGridPipeline);
     drawGrid(pass);
-    if (film > 0) {
+    if (film > 0 && !this.skip.ribbon) {
       pass.setPipeline(ocean.fillRibbonPipeline);
       pass.setVertexBuffer(0, ocean.ribbonVertexBuffer);
       pass.setIndexBuffer(ocean.ribbonTriIndices, 'uint32');
@@ -469,35 +537,6 @@ export class GpuOcean {
     device.queue.submit([encoder.finish()]);
     this.texture.needsUpdate = true;
     this.cpuMs += (performance.now() - t0 - this.cpuMs) * 0.05;
-  }
-
-  /**
-   * Whether any sea can be on screen: rays through a grid of screen points are followed down to sea level (or out to
-   * the far plane) and the ring heightmap is asked, at steps along the ground between the camera and each ray's end,
-   * whether it is sea there. Coarse, and that is enough: the sea is large, and a miss only delays it by a frame or two
-   * as the camera turns (the samples jitter from frame to frame).
-   */
-  private seaInView(camera: THREE.PerspectiveCamera): boolean {
-    const { ring, hOffset, hStep } = this.o.data, p = camera.position, r = this.ray, b = ring.bounds;
-    const sea = (x: number, z: number): boolean => {
-      const i = Math.min(ring.w - 1, Math.max(0, Math.floor((x - b[0]) / ring.res))), j = Math.min(ring.h - 1, Math.max(0, Math.floor((b[3] + z) / ring.res)));
-      return hOffset + ring.data[j * ring.w + i] * hStep < 0;
-    };
-    if (sea(p.x, p.z)) return true;
-    const jx = Math.random() - 0.5, jy = Math.random() - 0.5;
-    for (let a = 0; a < 9; a++) {
-      for (let c = 0; c < 5; c++) {
-        r.set(((a + 0.5 + jx) / 9) * 2 - 1, ((c + 0.5 + jy) / 5) * 2 - 1, 0.5).unproject(camera).sub(p).normalize();
-        // where the ray meets sea level; rays at or above the horizon reach out along the ground to the far plane
-        const reach = Math.min(r.y < -1e-4 ? p.y / -r.y : Infinity, camera.far) * Math.hypot(r.x, r.z);
-        const hl = Math.hypot(r.x, r.z) || 1, dx = r.x / hl, dz = r.z / hl;
-        for (let k = 1; k <= 12; k++) {
-          const d = reach * (k / 12) ** 2;
-          if (sea(p.x + dx * d, p.z + dz * d)) return true;
-        }
-      }
-    }
-    return false;
   }
 
   /** the beach slope the film runs on (the terrain's, above the waterline) */

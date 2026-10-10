@@ -30,6 +30,12 @@ struct VSOut {
   @location(4) waveXZ: vec2f,
   // film stretch: rendered world meters per band meter (rest ~0.07)
   @location(5) stretch: f32,
+  // ACCRA: height of the water's surface above sea level here (wave_common.wgsl accraLevel): 0 for the sea. Everything
+  // in these shaders takes the surface to be at y = 0, as gpuocean had it; the level is only added where a position
+  // leaves for the screen, and taken off the camera where a fragment looks back at it.
+  @location(6) lvl: f32,
+  // ACCRA: how sheltered the water is here (wave_common.wgsl accraCalm): 0 on the open sea
+  @location(7) calm: f32,
 }
 
 fn coastAt(col: f32) -> vec4f {
@@ -530,7 +536,11 @@ fn vs_grid(in: VSIn) -> VSOut {
     far.clip = vec4f(0.0, 0.0, 2.0, 1.0);
     return far;
   }
-  let w = sampleWaves(xz, wv.z);
+  // ACCRA: sheltered water has only a share of the sea's waves (gpuocean: let w = sampleWaves(xz, wv.z))
+  let calm = accraCalm(xz);
+  var w = sampleWaves(xz, wv.z);
+  w.height *= 1.0 - accra.calmLook.z * calm;
+  w.disp *= 1.0 - accra.calmLook.z * calm;
   let dispXZ = xz + w.disp;
   let ty = terrainHeight(dispXZ);
   // The cut keys on the DISPLACED position: a vertex materially seaward
@@ -568,7 +578,9 @@ fn vs_grid(in: VSIn) -> VSOut {
   out.st = vec2f(-1000.0, 0.0);
   out.waveXZ = xz;
   out.stretch = 1.0;
-  out.clip = u.viewProj * vec4f(out.world, 1.0);
+  out.lvl = accraLevel(xz);
+  out.calm = calm;
+  out.clip = u.viewProj * vec4f(out.world.x, out.world.y + out.lvl, out.world.z, 1.0);
   return out;
 }
 
@@ -702,7 +714,9 @@ struct NormalSample {
 // about three times as long as its waves (noise.js: sigmaCross 14 against a band of 3 to 9 texels).
 const FOOT_CROSS: f32 = 0.35;
 
-fn surfaceNormal(xz: vec2f, rippleXZ: vec2f, dist: f32, eta: f32, hScale: f32) -> NormalSample {
+// ACCRA: fpx and fpy are dpdx(xz) and dpdy(xz), which gpuocean took in here; the caller takes them now, before it can
+// leave early (see fs)
+fn surfaceNormal(xz: vec2f, rippleXZ: vec2f, dist: f32, eta: f32, hScale: f32, fpx: vec2f, fpy: vec2f) -> NormalSample {
   var dPx = vec3f(1.0, 0.0, 0.0);
   var dPz = vec3f(0.0, 0.0, 1.0);
   var varC = 0.0;
@@ -710,14 +724,12 @@ fn surfaceNormal(xz: vec2f, rippleXZ: vec2f, dist: f32, eta: f32, hScale: f32) -
   // per-pixel sampling footprint in meters; the same band-limited-noise
   // argument as the vertex shader replaces mip filtering with a smooth
   // per-layer attenuation (texels per pixel against the band's wavelength)
-  let mpp = length(fwidth(xz));
+  let mpp = length(abs(fpx) + abs(fpy));
   // ACCRA: the footprint is taken per layer, along its travel direction (gpuocean used the isotropic mpp for all).
   // Seen at a grazing angle a pixel is long along the view and narrow across it: a layer travelling across the view
   // still has its waves resolved there, long after one travelling along it has not. With one footprint for all, every
   // layer went out at the same distance and the sea ended in a line; now they go out one after another, the last of
   // them near the horizon.
-  let fpx = dpdx(xz);
-  let fpy = dpdy(xz);
   var lost = 0.0;
   for (var i = 0; i < i32(u.numLayers); i++) {
     let l = u.layers[i];
@@ -803,7 +815,21 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   if (in.cut > 0.0) {
     discard;
   }
-  let dist = distance(u.cameraPos, in.world);
+  // ACCRA: The grid runs on over the land wherever a cell holds some water (most of all inland, where it follows
+  // rivers with cells far wider than they are), and what it draws there comes to nothing: the coverage at the end of
+  // this function is zero where the ground stands clear of the water. Those fragments leave here. WGSL takes no
+  // screen-space derivative after a return that not every fragment makes, so the ones this function needs are taken
+  // first (gpuocean took them where they were used).
+  let fpxWave = dpdx(in.waveXZ);
+  let fpyWave = dpdy(in.waveXZ);
+  let fwWorld = length(fwidth(in.world.xz));
+  let ty = terrainHeight(in.world.xz);
+  if (in.st.x < -500.0 && ty >= 0.0) {
+    return vec4f(0.0);
+  }
+  // ACCRA: the camera in the surface's own frame (see VSOut.lvl); gpuocean read u.cameraPos here and below
+  let camPos = u.cameraPos - vec3f(0.0, in.lvl, 0.0);
+  let dist = distance(camPos, in.world);
   let sbF = simBlend(in.st.x);
   // Gravity-wave normal detail follows the geometry, whose height dies
   // across the handover band; sampled in the film's compressed material it
@@ -813,9 +839,15 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // material sampling would compress them onto the wedge with a step at
   // the junction — so they survive onto the film without artifacts
   let rippleXZ = mix(in.gridXZ, in.world.xz, sbF);
-  let ns = surfaceNormal(in.waveXZ, rippleXZ, dist, max(in.world.y * u.ampInv, 0.0), 1.0 - sbF);
+  // ACCRA: (and with the share of the waves that sheltered water keeps: gpuocean passed 1.0 - sbF)
+  let ns = surfaceNormal(in.waveXZ, rippleXZ, dist, max(in.world.y * u.ampInv, 0.0), (1.0 - sbF) * (1.0 - accra.calmLook.z * in.calm),
+                         fpxWave, fpyWave);
+  // ACCRA: the water's own colour and the ground under it are the look's (u.sTurbidity, u.chlorophyll * u.sChlorophyll,
+  // which gpuocean read directly below) except in sheltered water
+  let sTurb = mix(u.sTurbidity, accra.calmLook.x, in.calm);
+  let sChl = mix(u.chlorophyll * u.sChlorophyll, accra.calmLook.y, in.calm);
+  let bedCol = mix(accra.bedColor.rgb, accra.calmBed.rgb, in.calm);
   var n = ns.n;
-  let ty = terrainHeight(in.world.xz);
   // The lower edge sits above the residual softmax offset left on dry sand,
   // which otherwise keeps fresnel and ripple glints alive landward of the film
   let column = max(in.world.y - ty, 0.0);
@@ -833,7 +865,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
     let nTerr = normalize(vec3f(-hx / (2.0 * eT), 1.0, -hz / (2.0 * eT)));
     n = normalize(mix(nTerr, n, waterM));
   }
-  let v = normalize(u.cameraPos - in.world);
+  let v = normalize(camPos - in.world);
   let SKY = skyState(u.sunDir, u.moonDir, u.skyTurbidity, u.skyRayleigh, u.skyIntensity);
   if (dot(n, v) < 0.0) { n = -n; }
   // ACCRA: the waves a pixel can no longer resolve are still there, as roughness (ns.lost is their slope variance).
@@ -917,7 +949,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // if seen through meters of water
   let lateral = mix(1.0 / max(-refr.y, 0.05), min(1.0 / max(-refr.y, 0.05), 2.0), sbF);
   let pathLen = column * (lateral + 1.4);
-  let trans = exp(-waterSigma(u.sTurbidity, u.chlorophyll * u.sChlorophyll) * pathLen);
+  let trans = exp(-waterSigma(sTurb, sChl) * pathLen);
   // Sampled at the refracted bottom point so the web swims with the surface;
   // defocus fades it with column depth
   let tHit = column * lateral * u.distortionScale;
@@ -935,13 +967,14 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // brightness along every one of those silhouettes.
   // The footprint comes from in.world.xz rather than bottomXZ, which inherits
   // the ripple normals' wobble and would turn into noise on the shadow edge.
-  let fwBed = max(length(fwidth(in.world.xz)), 0.03);
+  let fwBed = max(fwWorld, 0.03);
   // ACCRA: all of the bed (the analytic fallback, the two refraction taps) is computed only where the column lets
   // some of it through. Over deep water, most of a sea view, `trans` is zero and it was multiplied away.
   var sand = vec3f(0.0);
   if (max(trans.r, max(trans.g, trans.b)) > 0.003) {
   let bedP = vec3f(bottomXZ.x, in.world.y - column, bottomXZ.y);
-  let sandA = vec3f(0.86, 0.78, 0.58) * bedLit(bedP, focus, fwBed);
+  // ACCRA: (the bed's albedo is the host's, here and in the two places below: gpuocean's was sand, 0.86, 0.78, 0.58)
+  let sandA = bedCol * bedLit(bedP, focus, fwBed);
   // Screen-space refraction. The offset is the parallax between where the
   // refracted ray actually lands on the floor and this fragment's own pixel —
   // view-consistent by construction, shrinking with distance through the
@@ -951,7 +984,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // ACCRA: the refraction target may be smaller than this frame (the host renders it at a fraction of the size), so
   // the pixel's uv comes from the frame's size, not the target's
   let uvSelf = in.clip.xy / accra.frame.xy;
-  let hitClip = u.viewProj * vec4f(bottomXZ.x, in.world.y - column, bottomXZ.y, 1.0);
+  let hitClip = u.viewProj * vec4f(bottomXZ.x, in.world.y - column + in.lvl, bottomXZ.y, 1.0);
   var uvTap = uvSelf;
   if (hitClip.w > 1e-4) {
     let uvHit = (hitClip.xy / hitClip.w) * vec2f(0.5, -0.5) + 0.5;
@@ -984,8 +1017,8 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // pixels and one uniform branch when there are no bodies.
   let bedT = column * min(lateral, 8.0);
   let beamS = beamVis(in.world, refr, bedT,
-                      waterSigma(u.sTurbidity, u.chlorophyll * u.sChlorophyll).g);
-  var water = mix(waterHue(u.sTurbidity, u.chlorophyll * u.sChlorophyll) * 0.16 * beamS,
+                      waterSigma(sTurb, sChl).g);
+  var water = mix(waterHue(sTurb, sChl) * 0.16 * beamS,
                   sand, trans) * lightTint;
   water += vec3f(0.05, 0.45, 0.38) * sss;
   water *= sunLev * mix(1.0, shade, CLOUD_DIRECT_WATER);
@@ -996,7 +1029,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   if (accra.skyTop.w > 0.5) { skyR = accraSky(rSky, SKY); } else { skyR = skyColorRough(rSky, SKY, 16.0); }
   var color = mix(water, skyR, fresnel) + spec;
   // Dry sand above the runup line: matte, no fresnel reflection or caustics
-  let sandMatte = vec3f(0.86, 0.78, 0.58) * lightTint * sunLev
+  let sandMatte = bedCol * lightTint * sunLev
                 * mix(1.0, shade, CLOUD_DIRECT_SAND) * dryLit(in.world, n, fwBed);
   // ACCRA: gpuocean blended to its own dry sand here (color = mix(sandMatte, color, waterM)). The beach is the game's
   // terrain, so above sea level a thin column fades out through the alpha at the end instead. Below sea level the
@@ -1020,7 +1053,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // window's sky lookup costs the same as the mirror reflection's, and paying
   // for it on every above-water pixel was most of the deck's cost.
   if (u.camDepth > -u.lensR) {
-    let chop = textureSample(capTex, samp, in.world.xz * 0.8 + vec2f(0.031, -0.019) * u.time).zw
+    let chop = textureSampleLevel(capTex, samp, in.world.xz * 0.8 + vec2f(0.031, -0.019) * u.time, 0.0).zw
              * (0.28 * u.rippleStrength);
     let nUW = normalize(n + vec3f(chop.x, 0.0, chop.y));
     let tRay = refract(-v, nUW, WATER_TO_AIR);
@@ -1061,7 +1094,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   let waveFlow = u.layers[0].dirScaleAmp.xy;
   // Level from the pixel's world footprint against the plate's tile size, so
   // the film's compressed material frame cannot pick a level that shimmers
-  let plateLod = max(log2(max(length(fwidth(in.world.xz)) / (5.0 * u.noiseScale), 1e-6) * 1024.0), 0.0);
+  let plateLod = max(log2(max(fwWorld / (5.0 * u.noiseScale), 1e-6) * 1024.0), 0.0);
   var patWave = 0.0;
   if (accR > 0.04) { patWave = foamPlate(in.gridXZ, waveFlow, accR, plateLod); }
   // The film's material band compresses onto the still-water wedge about
@@ -1085,7 +1118,9 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // system says so — a blend would half-fade both across the handover
   // ACCRA: what remains of the whitecaps where they are no longer resolved is their mean, the share of the sea they
   // cover (see `resolved` above)
-  let foamMask = min(maskWave + maskFilm + rim + cover * (1.0 - smoothstep(0.2, 0.75, resolved)) * waterGateF, 1.0) * u.opacity;
+  // (and sheltered water does not break)
+  let foamMask = min(maskWave + maskFilm + rim + cover * (1.0 - smoothstep(0.2, 0.75, resolved)) * waterGateF, 1.0) * u.opacity
+               * (1.0 - in.calm);
   // The mask is a near-binary cut, so at full coverage the dense plate passes
   // everywhere and the raft renders as flat white paint. Feed the plate's own
   // density back in as shading so its bubble structure survives where the
@@ -1122,7 +1157,9 @@ fn vs_land(in: VSIn) -> VSOut {
   out.st = vec2f(-1000.0, 0.0);
   out.waveXZ = xz;
   out.stretch = 1.0;
-  out.clip = u.viewProj * vec4f(out.world, 1.0);
+  out.lvl = accraLevel(xz);
+  out.calm = accraCalm(xz);
+  out.clip = u.viewProj * vec4f(out.world.x, out.world.y + out.lvl, out.world.z, 1.0);
   // ACCRA: only the sea floor is ever drawn with this (into the refraction target): the land is the game's, and
   // inland the grid is clipped away as in vs_grid. So is the floor too deep to show through the column (45 m passes
   // under 0.2% of the green; the slope term keeps a clipped vertex's neighbours deep too).
@@ -1181,7 +1218,8 @@ fn fs_land(in: VSOut) -> @location(0) vec4f {
 @fragment
 fn fs_land_refract(in: VSOut) -> @location(0) vec4f {
   let column = max(-in.world.y, 0.0);
-  let dist = distance(u.cameraPos, in.world);
+  // ACCRA: (the camera in the surface's own frame, see VSOut.lvl)
+  let dist = distance(u.cameraPos - vec3f(0.0, in.lvl, 0.0), in.world);
   let focus = u.causticStrength * exp(-column * 0.12) * clamp(1.0 - dist / (120.0 * u.lodScale), 0.0, 1.0);
   let fw = max(length(fwidth(in.world.xz)), 0.03);
   // Both bed paths go through bedLit, so "the refracted floor equals the direct
@@ -1189,7 +1227,7 @@ fn fs_land_refract(in: VSOut) -> @location(0) vec4f {
   let lit = bedLit(in.world, focus, fw);
   // Soft over ~15 cm of terrain height so the mask ramps instead of popping
   let submerged = smoothstep(0.02, 0.15, column);
-  return vec4f(vec3f(0.86, 0.78, 0.58) * lit, submerged);
+  return vec4f(mix(accra.bedColor.rgb, accra.calmBed.rgb, in.calm) * lit, submerged);
 }
 
 @fragment

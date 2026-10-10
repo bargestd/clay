@@ -76,7 +76,8 @@ export interface Quality {
   skyScale: number;
   /** the sea: 0 the flat M0 plane; 1 a GLSL ocean after gpuocean's wave model (src/render/water); 2 gpuocean itself,
    *  on WebGPU next to the game and composited into the post chain (src/render/gpuocean), falling back to 1 where the
-   *  browser has no WebGPU or `light` is off */
+   *  browser has no WebGPU or `light` is off. With 2 the inland water (lagoons, the reservoir, rivers) is gpuocean's
+   *  too; otherwise the terrain paints it */
   ocean: number;
   /** gpuocean's frame size relative to the drawing buffer (it is laid over the scene with a linear filter) */
   oceanScale: number;

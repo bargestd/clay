@@ -146,6 +146,8 @@ export class Ocean {
         { binding: 13, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 14, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 16, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: {} },
+        { binding: 17, visibility: GPUShaderStage.VERTEX, texture: {} },
+        { binding: 18, visibility: GPUShaderStage.VERTEX, texture: {} },
       ],
     })
     const filmLayout = device.createBindGroupLayout({
@@ -273,6 +275,8 @@ export class Ocean {
       { binding: 13, resource: opts.accra.bedDetailView },
       { binding: 14, resource: opts.accra.bedRingView },
       { binding: 16, resource: { buffer: opts.accra.buffer } },
+      { binding: 17, resource: opts.accra.levelView },
+      { binding: 18, resource: opts.accra.calmView },
     ]
     // One bind group per foam ping-pong texture
     const patternView = foamPattern.texture.createView()

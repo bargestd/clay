@@ -152,6 +152,13 @@ fn layerUV(xz: vec2f, i: i32) -> vec2f {
 @group(0) @binding(9) var sdfTex: texture_2d<f32>;
 @group(0) @binding(13) var bedDetailTex: texture_2d<f32>;
 @group(0) @binding(14) var bedRingTex: texture_2d<f32>;
+// Inland water (lagoons, the reservoir, rivers) is the same renderer over other textures (accraPond): binding 9 is then
+// the distance to the banks, 13 says where there is any water at all (accraInland), and this is the height of the
+// water's surface (accraLevel).
+@group(0) @binding(17) var levelTex: texture_2d<f32>;
+// The sea is not all open sea: 1 where it is sheltered water (a lagoon open to it, a harbour basin), on the detail
+// heightmap's grid. See accraCalm.
+@group(0) @binding(18) var calmTex: texture_2d<f32>;
 
 struct AccraUniforms {
   // x of the west edge, z of the north edge, 1 / texel size, 1 when the texture is there
@@ -172,6 +179,18 @@ struct AccraUniforms {
   skyHorizon: vec4f,
   // xy: size of the surface's frame in pixels (the refraction target may be smaller)
   frame: vec4f,
+  // binding 17's rect; w: 1 when the water's surface is at that height (inland water), 0 when it is at sea level
+  levelRect: vec4f,
+  // inland water. x: how far (m) the water in binding 9 reaches beyond the game's own water edge (the game cuts it
+  // there), y: the slope its bed falls away at from that edge, down to u.seaDepth
+  shore: vec4f,
+  // rgb: albedo of the ground under the water (gpuocean's sand is 0.86, 0.78, 0.58)
+  bedColor: vec4f,
+  // sheltered water (binding 18). x: its turbidity, y: its chlorophyll, z: the share of the waves it does not have,
+  // w: 1 when the texture is there
+  calmLook: vec4f,
+  // rgb: albedo of the ground under it
+  calmBed: vec4f,
 }
 @group(0) @binding(16) var<uniform> accra: AccraUniforms;
 
@@ -199,13 +218,45 @@ fn accraBed(xz: vec2f) -> f32 {
 // neighbours can be): the vertex shaders put such vertices behind the far plane, so the triangles over the city are
 // clipped rather than shaded. gpuocean's own land was a beach, hidden under its land mesh.
 fn accraInland(xz: vec2f, cell: f32) -> bool {
+  // Inland water is the other way round: land with a little water in it, and a channel is narrower than a far cell,
+  // so point samples would miss it. Binding 13 is then a pyramid of "any water in this texel" (-1000, else 0.5), read
+  // at the level whose texels are as large as the vertex's triangles reach.
+  if (accra.levelRect.w > 0.5) {
+    let size = vec2f(textureDimensions(bedDetailTex, 0));
+    let lod = clamp(ceil(log2(2.0 * (2.4 * cell + 8.0) * accra.detailRect.z)), 0.0, f32(textureNumLevels(bedDetailTex)) - 1.0);
+    let uv = clamp((xz - accra.detailRect.xy) * accra.detailRect.z / size, vec2f(0.0), vec2f(1.0));
+    return textureSampleLevel(bedDetailTex, samp, uv, lod).r > 0.45;
+  }
   let r = 2.2 * cell + 4.0;
   return accraBed(xz) > 0.45 && accraBed(xz + vec2f(r, 0.0)) > 0.45 && accraBed(xz - vec2f(r, 0.0)) > 0.45
       && accraBed(xz + vec2f(0.0, r)) > 0.45 && accraBed(xz - vec2f(0.0, r)) > 0.45;
 }
 
+// Height of the water's surface above sea level: 0 for the sea; inland, the terrain's where the nearest water is (the
+// pipeline flattened it under every water body, and the game paints it as water there).
+fn accraLevel(xz: vec2f) -> f32 {
+  if (accra.levelRect.w < 0.5) { return 0.0; }
+  return accraTap(levelTex, accra.levelRect, xz);
+}
+
+// Inland water, as accraSea gives the sea: the distance to the bank, and a bed that lies 0.3 m under the surface out
+// to the game's own water edge and shelves from there to the look's depth.
+fn accraPond(xz: vec2f) -> vec2f {
+  let s = accraTap(sdfTex, accra.coastRect, xz);
+  let bed = select(-min(0.3 + max(-s - accra.shore.x, 0.0) * accra.shore.y, u.seaDepth), 0.5, s > 0.0);
+  return vec2f(s, bed);
+}
+
+// How sheltered the sea is here, 0 to 1: gpuocean's sea is one water, open to the swell everywhere; Accra's has
+// lagoons and basins behind the beach that are at sea level too, and are still, silted water.
+fn accraCalm(xz: vec2f) -> f32 {
+  if (accra.calmLook.w < 0.5) { return 0.0; }
+  return accraTap(calmTex, accra.detailRect, xz) * smoothstep(0.0, 300.0, accraEdge(xz, accra.detailBounds));
+}
+
 // x: signed distance to the waterline (negative in the sea), y: height of the ground under the sea
 fn accraSea(xz: vec2f) -> vec2f {
+  if (accra.levelRect.w > 0.5) { return accraPond(xz); }
   var bed = accraBed(xz);
   // Away from the coast field the heightmap stands in for the distance: the shelf falls 1:50 from 0.3 m at the shore,
   // so in the sea the depth IS the distance offshore; on land only the sign matters.

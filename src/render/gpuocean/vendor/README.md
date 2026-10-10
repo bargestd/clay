@@ -13,6 +13,7 @@ says what gpuocean had there:
 grep -rn ACCRA src/render/gpuocean/vendor            # the edits
 S=~/WebstormProjects/gpuocean                         # what changed against the originals
 for f in gpu noise waveField foam chain clouds ocean; do diff "$S/src/$f.js" "src/render/gpuocean/vendor/$f.js"; done
+diff <(sed -n 232,333p "$S/src/ui.js") <(sed -n 4,105p src/render/gpuocean/vendor/presets.js)   # (ui.js as of 10 Oct 2026)
 for f in atmosphere wave_common wave_field ocean foam filmfoam; do diff "$S/shaders/$f.wgsl" "src/render/gpuocean/vendor/shaders/$f.wgsl"; done
 ```
 
@@ -20,10 +21,11 @@ for f in atmosphere wave_common wave_field ocean foam filmfoam; do diff "$S/shad
 |---|---|---|
 | `gpu.js`, `noise.js`, `waveField.js`, `clouds.js` | no | half floats, the wave noise and foam plates, the scrolled wave fields, the cloud deck's uniforms |
 | `shaders/wave_field.wgsl`, `foam.wgsl`, `filmfoam.wgsl` | no | |
-| `chain.js` | 1 line | `SLOPE` 0.15 → 0.06, the game's beach above the waterline |
+| `chain.js` | `SLOPE`, `cols` | `SLOPE` 0.15 → 0.06, the game's beach above the waterline; the number of columns simulated is a field (`cols`), so the host can leave the island's 96 out |
+| `presets.js` | cut out | the `PRESETS` table of `src/ui.js`, lines unchanged, exported (the river, lake and lagoon looks of the inland water) |
 | `foam.js` | `bind()` | takes extra bind group entries (the sea bed the terrain function now reads) |
-| `ocean.js` | bindings, `update()` | bindings 13, 14, 16 (sea bed, host uniforms); the layers' scrolls absorb the floating origin; each gravity layer's slope variance in its unused `scroll.z`; the coast table's valid stretch in the unused `padC` / `qPad1` |
-| `shaders/wave_common.wgsl` | `coastSDF`, `terrainHeight` | read the game's coast field and heightmaps (`accraSea`) instead of the baked 768 m SDF; `AccraUniforms`; `accraInland` |
+| `ocean.js` | bindings, `update()` | bindings 13, 14, 16, 17, 18 (sea bed, host uniforms, water level, sheltered water); the layers' scrolls absorb the floating origin; each gravity layer's slope variance in its unused `scroll.z`; the coast table's valid stretch in the unused `padC` / `qPad1` |
+| `shaders/wave_common.wgsl` | `coastSDF`, `terrainHeight` | read the game's coast field and heightmaps (`accraSea`) instead of the baked 768 m SDF; `AccraUniforms`; `accraInland`; for inland water `accraPond` and `accraLevel`; `accraCalm` |
 | `shaders/atmosphere.wgsl` | 1 line | cloud shadows take the floating origin |
 | `shaders/ocean.wgsl` | see below | |
 
@@ -46,8 +48,18 @@ for f in atmosphere wave_common wave_field ocean foam filmfoam; do diff "$S/shad
   with the share of the breaking measure still rendered and leave their mean. Where nothing is filtered out, all of it
   reduces to gpuocean's own expressions.
 
+- **Leaving early.** `fs` returns at its first lines for grid fragments over ground that stands clear of the water
+  (their coverage was zero at the end). For that it takes its screen-space derivatives first and hands them to
+  `surfaceNormal`, and the submerged view's one `textureSample` became `textureSampleLevel`.
+- **Inland water.** The same shaders draw the lagoons, the reservoir and the rivers for a second instance
+  (`../scenes.ts`). `VSOut.lvl` is the height of the water's surface: everything still takes the surface to be at
+  y = 0, the level is added where a position leaves for the screen and taken off the camera where a fragment looks
+  back at it. The bed's albedo is the host's (`accra.bedColor`; gpuocean's sand for the sea).
+- **Sheltered sea.** `VSOut.calm` (from `accraCalm`): where the sea is a lagoon or a basin it keeps a share of the
+  waves, does not break, and takes the host's turbidity, chlorophyll and bed colour in place of the look's.
+
 Not copied: `main.js` (its frame loop is `../host.ts`), `coast.js` (the authored coastline; `../accraCoast.ts` traces
-the game's), `camera.js`, `mat4.js`, `ui.js`, `sky.js` + `shaders/sky.wgsl`, `gputimer.js`, `debug.js`. The three
+the game's), `camera.js`, `mat4.js`, `ui.js` (but for its presets, above), `sky.js` + `shaders/sky.wgsl`, `gputimer.js`, `debug.js`. The three
 foam plates are in `public/water/`.
 
 Not from gpuocean: the `.d.ts` files (the project is strict TypeScript without `allowJs`).

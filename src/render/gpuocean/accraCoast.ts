@@ -5,6 +5,7 @@
 // the smooth waterline, the same field the terrain shapes its beach from) traced both ways from the point nearest the
 // camera, and slid along as the camera moves so that arclengths, and with them the film's state, carry over.
 import type { CoastGrid } from '../../gen/terrainSampler';
+import { coastDistance as dwAt } from './coastField';
 import type { Coast } from './vendor/types';
 
 /** entries and spacing of the table: MAIN_TABLE_N and MAIN_TABLE_STEP in vendor/shaders/ocean.wgsl */
@@ -13,16 +14,6 @@ export const TABLE_STEP = 0.8;
 const CENTRE = (TABLE_N - 1) / 2;
 /** the table is slid when the camera's place on it is this far (m of arclength) from its centre */
 const SLIDE_AT = 320;
-
-/** signed distance to the waterline (+ on land) at world (x, z), bilinear on the stored texels; NaN where none are */
-function dwAt(c: CoastGrid, x: number, z: number): number {
-  const fx = (x - c.bounds[0]) / c.res - 0.5, fy = (c.bounds[3] + z) / c.res - 0.5;
-  if (!(fx >= 0 && fy >= 0 && fx < c.w - 1 && fy < c.h - 1)) return NaN;
-  const i = Math.floor(fx), j = Math.floor(fy), r0 = j * 4, r1 = r0 + 4, rows = c.rows;
-  if (i < rows[r0] || i + 1 >= rows[r0 + 1] || i < rows[r1] || i + 1 >= rows[r1 + 1]) return NaN;
-  const tx = fx - i, ty = fy - j, a = rows[r0 + 2] + (i - rows[r0]) * 4, b = rows[r1 + 2] + (i - rows[r1]) * 4, d = c.data;
-  return (d[a] * (1 - tx) + d[a + 4] * tx) * (1 - ty) + (d[b] * (1 - tx) + d[b + 4] * tx) * ty;
-}
 
 export class AccraCoast implements Coast {
   /** gpuocean's island loop: none here, so its 96 chain columns are parked out of sight */

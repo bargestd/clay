@@ -32,7 +32,7 @@ import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
 import type { Lighting } from './render/lighting';
 import type { Ocean } from './render/water/ocean';
-import type { GpuSea } from './render/gpuocean';
+import type { GpuInland, GpuSea } from './render/gpuocean';
 
 interface AccraApi {
   ready: Promise<void>;
@@ -52,7 +52,8 @@ interface AccraApi {
   /** lighting upgrade (High and Ultra; ?light=0|1): shadows, AO, post chain and grade, for look-dev from the harness */
   lighting: Lighting | null;
   /** the sea on High and Ultra, once loaded, for look-dev from the harness: gpuocean on WebGPU (its renderer and the
-   *  pass that composites it), or the GLSL ocean where that cannot run (`?qset=ocean:1`; `ocean:0` keeps the plane) */
+   *  pass that composites it, and in `inland` the second instance that draws the lagoons, the reservoir and the
+   *  rivers), or the GLSL ocean where that cannot run (`?qset=ocean:1`; `ocean:0` keeps the plane) */
   gpuSea: GpuSea | null;
   water: Ocean | null;
   /** roads upgrade: placed structures and the toolbox, for scripted checks */
@@ -73,6 +74,8 @@ interface AccraApi {
     layers?: Record<string, boolean>; water?: [number, number, number, number];
     /** A/B: the wave ocean (true) or the plane it replaced */
     ocean?: boolean;
+    /** A/B: leave the sea bed under the sea undrawn (the default) or draw it */
+    seaCull?: boolean;
     /** built-up carpet height at full coverage (m; 0 = off) */
     carpet?: number;
     /** the coast model (smooth waterline, bluffs) on the GPU; the CPU samplers keep it (debug A/B only) */
@@ -165,6 +168,16 @@ async function main(): Promise<void> {
   scene.add(sea);
   let ocean: Ocean | null = null;
   let gpuSea: GpuSea | null = null;
+  let seaCull = true;
+  /** the ground classes, kept for gpuocean's inland water (whichever of the two arrives last asks for it) */
+  let groundClasses: { classes: Uint8Array; w: number; h: number } | null = null;
+  let inlandAsked = false;
+  const tryInland = () => {
+    if (!gpuSea || !groundClasses || inlandAsked) return;
+    inlandAsked = true;
+    const g = gpuSea, c = groundClasses;
+    terrainData.then((data) => g.addInland({ ...c, data })).catch((e: unknown) => console.error('gpuocean inland', e));
+  };
   /** what the picker leaves out: it wants the ground under the water */
   const pickHide: THREE.Object3D[] = [sky.mesh, sea];
 
@@ -199,6 +212,8 @@ async function main(): Promise<void> {
         laterParts.night = true;
       } else if (m.type === 'ground') {
         terrainR?.setClasses(m.classes, m.w, m.h);
+        groundClasses = { classes: m.classes, w: m.w, h: m.h };
+        tryInland();
         memory.add('ground', m.w * m.h);
         timings.groundClasses = m.ms;
         laterBytes += m.bytes;
@@ -268,6 +283,7 @@ async function main(): Promise<void> {
             gpuSea = g;
             g.on = sea.visible;
             sea.visible = false;
+            tryInland();
           }).catch((e: unknown) => { console.error('gpuocean', e); return glslOcean(); });
       } else glslOcean();
     }
@@ -560,6 +576,7 @@ async function main(): Promise<void> {
       if (o.wire !== undefined) terrainR.material.wireframe = o.wire;
       if (o.terrainVisible !== undefined) terrainR.object.visible = o.terrainVisible;
       if (o.seaVisible !== undefined) { if (gpuSea) gpuSea.on = o.seaVisible; else (ocean?.mesh ?? sea).visible = o.seaVisible; }
+      if (o.seaCull !== undefined) seaCull = o.seaCull;
       if (o.ocean !== undefined) {
         if (gpuSea) { gpuSea.on = o.ocean; sea.visible = !o.ocean; } else if (ocean) { ocean.mesh.visible = o.ocean; sea.visible = !o.ocean; }
       }
@@ -665,6 +682,9 @@ async function main(): Promise<void> {
     sea.updateMatrix();
     if (terrainR) {
       terrainR.u.uRoadNear.value = p.y - ground < q.roadMaxAgl ? q.roadRadius : 0;
+      // the sea bed under a drawn sea is not drawn (the GLSL ocean's troughs dip lower than the other two)
+      // (and with gpuocean only while it finds sea in view: what its look misses then still has a bed)
+      terrainR.setSeaCull(seaCull && (gpuSea ? gpuSea.on && gpuSea.ocean.visible : (ocean?.mesh ?? sea).visible) ? (ocean && !gpuSea ? -1.6 : -1) : -Infinity);
       camera.updateMatrixWorld();
       const tu = performance.now();
       terrainR.update(camera, p.y - ground);
@@ -672,6 +692,7 @@ async function main(): Promise<void> {
     }
     lighting?.update(p.y - ground);
     if (ocean?.mesh.visible) ocean.update(dt, camera, lighting?.sun ?? sky.sun);
+    let inlandFrame: GpuInland | null = null;
     if (gpuSea) {
       if (gpuSea.ocean.failed) {
         // the WebGPU device was lost: back to the plane
@@ -687,11 +708,22 @@ async function main(): Promise<void> {
         // the sea reflects the sky the game shows: the dome's colours (the volumetric sky keeps them up to date)
         const du = (sky.mesh.material as THREE.ShaderMaterial).uniforms;
         seaSky.top = du.uTop.value as THREE.Color; seaSky.horizon = du.uHorizon.value as THREE.Color; seaSky.glow = sky.night ? 0 : 0.18;
-        gpuSea.ocean.gain = gpuSea.pass.gain;
+        const gain = gpuSea.pass.gain = gpuSea.gain * (sky.night ? gpuSea.nightGain : 1);
+        gpuSea.ocean.gain = gain;
         gpuSea.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
         gpuSea.pass.enabled = gpuSea.ocean.visible;
+        // the inland water: a second frame, which the terrain lays on its own water
+        const inl = gpuSea.inland;
+        if (inl?.on) {
+          inl.ocean.gain = gain;
+          inl.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
+          inl.looks.update(dt);
+          if (inl.ocean.visible) inlandFrame = inl;
+        }
       }
     }
+    // (without it the terrain paints the inland water itself)
+    terrainR?.setWater(inlandFrame ? inlandFrame.ocean.texture : null, seaSize.x, seaSize.y, inlandFrame?.ocean.gain ?? 1, camera);
     gpuTimer.begin();
     const r0 = performance.now();
     if (lighting) lighting.render(dt); else renderer.render(scene, camera);

@@ -8,6 +8,8 @@ export class ChainSim {
   coastView: GPUTextureView;
   /** arclength of the film window's centre */
   zBase: number;
+  /** columns simulated (256 with gpuocean's island, 160 without) */
+  cols: number;
   /** film-foam rows the window moved by in the last update */
   lastShift: number;
   /** set to '' to make the next update start the film from rest */

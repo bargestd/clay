@@ -17,7 +17,8 @@ L labels. You can fly down to standing eye level (1.7 m) to walk the streets; sp
 URL options: `?q=low|medium|high|ultra`, `?qset=key:value,...` (override any quality field, e.g. `roadTex:uastc`,
 `terrain:clipmap`, `splat:nearest`, `macroFmt:webp`), `?bm=<bookmark>&view=overview|low`, `?perf=1`,
 `?curve=1` (Earth curvature), `?debug` (terrain panel: relief exaggeration, curvature, LOD mode),
-`?qset=ocean:0|1|2` (the sea: the plane, the GLSL ocean, gpuocean on WebGPU; High and Ultra default to 2),
+`?qset=ocean:0|1|2` (the sea: the plane, the GLSL ocean, gpuocean on WebGPU, which also draws the lagoons, the
+reservoir and the rivers; High and Ultra default to 2),
 `#@lat,lon,agl,heading,pitch` (the reference viewer's hash).
 
 ## Tools
@@ -35,6 +36,6 @@ URL options: `?q=low|medium|high|ultra`, `?qset=key:value,...` (override any qua
 | `node tools/variants.mjs '{"a":{...},"b":{...}}' --poses=cbd,bm:weija:overview` | Same poses under different debug settings (`setTerrain` options, night), against the dev server -> `test-results/variants/` |
 | `node tools/profile.mjs '{"on":{},"off":{"terrainVisible":false}}' [--q=low]` | Uncapped frame time at fixed poses with features or layers switched off: what each part costs |
 | `uv run --no-project --with pillow python tools/sheet.py out.jpg 3 a=x.jpg b=y.jpg` | Labelled grid of screenshots |
-| `node tools/watershots.mjs [--plane] [--night] [--q=ultra]` | The sea at fixed poses, in a browser with WebGPU -> `test-results/water/` |
-| `node tools/waterprof.mjs [--q=ultra]` | What the sea costs: uncapped frame time with the plane and with the ocean |
+| `node tools/watershots.mjs [--plane] [--night] [--q=ultra] [--poses=lagoon,weija,…]` | The sea and the inland water at fixed poses, in a browser with WebGPU -> `test-results/water/` |
+| `node tools/waterprof.mjs [--q=ultra] [--poses=…] [--variants=…]` | What the water costs: uncapped frame time with the plane and painted water, and with gpuocean |
 | `npm run deploy` | Build and publish to Cloudflare Pages (run `npx wrangler@4.148.0 login` once first) |
