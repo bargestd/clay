@@ -6,6 +6,8 @@ export interface LandmarkEntry {
   ground?: [number, number];
   /** world rectangles [x0, y0, x1, y1] where generated compound walls are left out (open forecourts) */
   noWalls?: [number, number, number, number][];
+  /** a low-poly version drawn on Low and Medium: a place missing from the building data */
+  low?: string;
 }
 
 export const LANDMARKS: LandmarkEntry[] = [
@@ -1718,6 +1720,31 @@ export const LANDMARKS: LandmarkEntry[] = [
         2031.9,
         6363.4,
         2151.9
+      ]
+    ]
+  },
+  {
+    "id": "koomsons",
+    "name": "The Koomson's",
+    "file": "landmarks/koomsons.glb",
+    "anchor": [
+      -4726.05,
+      503.34
+    ],
+    "bounds": [
+      -4772,
+      457,
+      -4680,
+      549
+    ],
+    "replace": [],
+    "low": "landmarks/koomsons-low.glb",
+    "noWalls": [
+      [
+        -4736.05,
+        481.34,
+        -4703.55,
+        523.8399999999999
       ]
     ]
   },

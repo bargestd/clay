@@ -334,6 +334,20 @@ P = [
  ("an-polo", "Polo Heights from 120 m", 5.6153, -0.1750, 250, 120, -25, 200),
  ("an-air", "Liberation Rd corridor from the south, 300 m up", 5.6060, -0.1775, 8, 300, -22, 300),
  ("an-air-tq", "Tetteh Quarshie and the Villagio cluster, 220 m up", 5.6210, -0.1760, 330, 220, -25, 420),
+ # The Koomson's, Tabora (docs/hero/tabora/notes.md): the camera stands on the roads as the game draws them, a few
+ # metres from the Street View positions named
+ ("k-air-sw", "The Koomson's from 40 m, south-west", 5.614541, -0.262627, 32, 40, -30, 70),
+ ("k-air-nw", "The Koomson's from 35 m, north-west", 5.614541, -0.262627, 117, 35, -28, 65),
+ ("k-air-ne", "The Koomson's from 40 m, north-east", 5.614546, -0.26261, 206, 40, -30, 70),
+ ("k-top", "The Koomson's from straight above", 5.614537, -0.262607, 343, 85, -89, 0),
+ ("k-cash-s", "The Koomson's from Cash Link, south (as SV 5.61437,-0.26271)", 5.614269, -0.26268, 3, 1.7, 14, 0),
+ ("k-cash-sw", "The Koomson's wall and long house from Cash Link (as SV 5.61446,-0.26274)", 5.614371, -0.262716, 18, 1.7, 16, 0),
+ ("k-cash-w", "The Koomson's gate from Cash Link (as SV 5.61455,-0.26277)", 5.614521, -0.262782, 67, 1.7, 24, 0),
+ ("k-cash-n", "The Koomson's from Cash Link, north (as SV 5.61463,-0.26279)", 5.614665, -0.262807, 128, 1.7, 20, 0),
+ ("k-precious", "The Koomson's from Precious Street (as SV 5.61476,-0.26271)", 5.61474, -0.262688, 166, 1.7, 16, 0),
+ ("k-precious-e", "The Koomson's third building from Precious Street (as SV 5.61479,-0.26263)", 5.614777, -0.262567, 187, 1.7, 14, 0),
+ ("k-gate", "The Koomson's gate pier and wall, close", 5.614507, -0.262735, 25, 1.6, 6, 0),
+ ("k-wall-nw", "The Koomson's north-west wall piers, close", 5.614627, -0.262776, 112, 1.6, 8, 0),
 ]
 out = []
 for id_, name, lat, lon, h, agl, pitch, back in P:

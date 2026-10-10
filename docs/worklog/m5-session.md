@@ -566,3 +566,18 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
     to be built from an inset outline (the laboratory block's galleries);
   - on a sloping site a building's most-seen front decides its level: `mid*` ground group plus a lift, with walls deep
     enough for the low side (here 4.5 m).
+- 10 Oct: The Koomson's, Tabora (`koomsons.py`; 521 KB and 152 KB): a compound missing from both OSM and Open
+  Buildings, so it is drawn at every quality. New for it:
+  - registry `low: True` writes `low` (a `<id>-low.glb`) into the entry; `Landmarks` takes `lowOnly`, and `main.ts`
+    builds it on Low and Medium too, where only models with a low file load (with hero materials made for the purpose);
+  - instances under an Empty named `perchT_*` always stand on the terrain, even inside a ground group's box (tiles on a
+    draped wall beside the house);
+  - one script builds both models: `build(low=False)`, `build(low=True)`, with `A._mats.clear()` after `A.reset()`.
+  Gotchas:
+  - where things stand cannot be read off one Street View position: the mast looked as if it stood against the house,
+    and bearings from three positions put it 5 m away in the yard. Work it out from two or three views;
+  - Street View positions on different streets can be several metres off against each other; fix a position from what
+    it sees (a corner dead ahead) before using it;
+  - Kobina knows the place: ask nothing, but take what he says over the imagery (the single-storey house ran the other
+    way from what the satellite seemed to show under the trees).
+

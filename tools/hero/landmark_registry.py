@@ -144,6 +144,10 @@ MODELS = {
         "site": "stem-academy", "name": "Accra STEM Academy", "replaces": ["w1492579168", "w1492579169"],
         "nowalls": [[-60, -75, 95, 45]],
     },
+    # a family compound that neither OSM nor Open Buildings has: no footprint to replace, so it is drawn at every quality
+    # (the full model on High and Ultra, koomsons-low.glb on Low and Medium); it has its own walls
+    "koomsons": {"site": "koomsons", "name": "The Koomson's", "replaces": [], "extent": 26, "low": True,
+                 "nowalls": [[-10, -22, 22.5, 20.5]]},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],
@@ -196,6 +200,7 @@ def main() -> None:
         entries.append({"id": mid, "name": m["name"], "file": f"landmarks/{mid}.glb", "anchor": [ax, ay],
                         "bounds": [round(ax + minx - 20), round(ay + miny - 20), round(ax + maxx + 20), round(ay + maxy + 20)],
                         "replace": sorted(replace), **({"ground": m["ground"]} if "ground" in m else {}),
+                        **({"low": f"landmarks/{mid}-low.glb"} if m.get("low") else {}),
                         **({"noWalls": [[ax + r[0], ay + r[1], ax + r[2], ay + r[3]] for r in m["nowalls"]]} if "nowalls" in m else {})})
         print(f"{mid}: replaces {len(replace)} shipped footprints")
     out = ROOT / "src/hero/landmarks.gen.ts"
@@ -207,6 +212,8 @@ def main() -> None:
                    "  ground?: [number, number];\n"
                    "  /** world rectangles [x0, y0, x1, y1] where generated compound walls are left out (open forecourts) */\n"
                    "  noWalls?: [number, number, number, number][];\n"
+                   "  /** a low-poly version drawn on Low and Medium: a place missing from the building data */\n"
+                   "  low?: string;\n"
                    "}\n\n"
                    f"export const LANDMARKS: LandmarkEntry[] = {json.dumps(entries, indent=2)};\n")
     print(f"wrote {out.relative_to(ROOT)}")

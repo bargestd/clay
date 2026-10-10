@@ -265,7 +265,9 @@ async function main(): Promise<void> {
     for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);
   };
   editsLoaded.then(() => { structures.sync(); pool.setZones({ type: 'zones', zones: structures.zones() }); });
-  const landmarkModels = heroMats ? new Landmarks(scene, terrain, heroMats, () => streaming.loadRadius) : null;
+  // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
+  // building data misses altogether)
+  const landmarkModels = new Landmarks(scene, terrain, heroMats ?? createHeroMaterials(shared, q.heroDetailR), () => streaming.loadRadius, !heroMats);
   // compile the road, decal, mask, cable and prop programs now (in parallel where KHR_parallel_shader_compile exists),
   // not on the frame the first road chunk appears
   {

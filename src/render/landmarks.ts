@@ -1,6 +1,8 @@
 // Hand-built landmark models (blender/landmarks/*.py -> public/data/v1/landmarks/*.glb; registry src/hero/landmarks.gen.ts),
 // placed at their anchors on High and Ultra and drawn with the authored-building materials: each glTF material's name
 // carries its look (blender/lib/accra.py), which becomes the per-vertex attributes of src/render/heroMaterial.ts.
+// On Low and Medium only the models with a low-poly version load (`low` in the registry: places the building data
+// misses altogether), from that file.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -73,12 +75,15 @@ function convert(src: THREE.BufferGeometry, look: Look, ox: number, oy: number, 
 interface Slot { entry: LandmarkEntry; state: 'idle' | 'loading' | 'ready'; objects: THREE.Object3D[] }
 
 export class Landmarks {
-  private readonly slots: Slot[] = LANDMARKS.map((entry) => ({ entry, state: 'idle', objects: [] }));
+  private readonly slots: Slot[];
   private readonly loader = new GLTFLoader();
   triangles = 0;
 
+  /** `lowOnly` (Low and Medium): only the models that have a low-poly file, drawn from it. */
   constructor(private readonly scene: THREE.Scene, private readonly terrain: TerrainSampler, private readonly mats: HeroMaterials,
-    private readonly radius: () => number) {}
+    private readonly radius: () => number, private readonly lowOnly = false) {
+    this.slots = LANDMARKS.filter((l) => !lowOnly || l.low).map((entry) => ({ entry, state: 'idle', objects: [] }));
+  }
 
   /** Load models within the building radius, drop them beyond 1.2x (call at ~4 Hz). */
   update(camera: THREE.Camera): void {
@@ -97,7 +102,7 @@ export class Landmarks {
     const [ax, ay] = s.entry.anchor;
     const [gx, gy] = s.entry.ground ?? [0, 0];
     const g0 = this.terrain.heightAt(ax + gx, ay + gy);
-    this.loader.loadAsync(DATA_ROOT + s.entry.file).then((gltf) => {
+    this.loader.loadAsync(DATA_ROOT + (this.lowOnly ? s.entry.low! : s.entry.file)).then((gltf) => {
       if (s.state !== 'loading') return;
       const opaque: THREE.BufferGeometry[] = [], glass: THREE.BufferGeometry[] = [];
       gltf.scene.updateMatrixWorld(true);
@@ -167,7 +172,8 @@ export class Landmarks {
       // instanced parts: the shape converted once, each instance placed through the model's frame at the anchor's
       // ground level (heroMaterial.ts reads the instance matrix for the haze, the normal and the facade uv). Under an
       // Empty named perch_* (a campus spread over sloping ground) each instance stands on the base of the ground group
-      // whose box holds it (a building's windows), or else on the terrain under it (its trees).
+      // whose box holds it (a building's windows), or else on the terrain under it (its trees); under perchT_* always on
+      // the terrain (tiles on a draped wall beside a building).
       const im = new THREE.Matrix4(), lift = new THREE.Matrix4(), at = new THREE.Vector3();
       const groupAt = (x: number, z: number): number | null => {
         let best: string | null = null, bd = Infinity;
@@ -183,15 +189,18 @@ export class Landmarks {
         const look = parseLook(mats[0]?.name ?? '');
         const geo = convert(src.geometry, look, 0, 0, 0, null);
         geo.computeBoundingSphere();
-        let perch = false;
-        for (let q: THREE.Object3D | null = src; q; q = q.parent) if (q.name.startsWith('perch')) perch = true;
+        let perch = false, onTerrain = false;
+        for (let q: THREE.Object3D | null = src; q; q = q.parent) {
+          if (q.name.startsWith('perch')) perch = true;
+          if (q.name.startsWith('perchT')) onTerrain = true;
+        }
         const m = new THREE.InstancedMesh(geo, look.glass ? this.mats.landmarkGlass : this.mats.landmark, src.count);
         for (let i = 0; i < src.count; i++) {
           src.getMatrixAt(i, im);
           im.premultiply(src.matrixWorld);
           if (perch) {
             at.setFromMatrixPosition(im);
-            const base = groupAt(at.x, at.z) ?? this.terrain.heightAt(ax + at.x, ay - at.z);
+            const base = (onTerrain ? null : groupAt(at.x, at.z)) ?? this.terrain.heightAt(ax + at.x, ay - at.z);
             im.premultiply(lift.makeTranslation(0, base - g0, 0));
           }
           m.setMatrixAt(i, im);
