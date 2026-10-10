@@ -1,6 +1,6 @@
 # Data report
 
-Generated 2026-10-08 by `npm run data` (pipeline stage `pack`). Data version 3.
+Generated 2026-10-10 by `npm run data` (pipeline stage `pack`). Data version 3.
 
 Encoding (M0 A/B on a 120k-building sample, gzip -9 city-wide estimate): 2 cm + raw keys 16.9 MB; 5 cm + delta OSM ids, no Open Buildings keys 13.2 MB (chosen); 10 cm 12.4 MB; varint coordinates 14.6 MB. zstd -19 and brotli -11 were only 3-4% smaller than gzip -9, which decodes natively (DecompressionStream), so packs ship gzip.
 
@@ -119,7 +119,7 @@ Ground colour: Sentinel-2 dry-season composite, a uniform haze offset of 0.0305 
 | File | Size |
 |---|---|
 | Building packs (153 × 2 km) | 16.59 MB (median 112 KB, max 329 KB) |
-| Road packs (loaded once the city is flyable) | 10.15 MB |
+| Road packs (loaded once the city is flyable) | 10.31 MB |
 | Wall packs (compound walls and gates, only near the camera) | 9.48 MB |
 | LOD2 block packs (far field) | 0.00 MB |
 | Overview vectors (night lights, after flyable) | 1.17 MB |

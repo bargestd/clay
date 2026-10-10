@@ -17,6 +17,7 @@ import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoad
 import { Props } from './render/props';
 import { EditStore } from './roads/edits';
 import { Structures } from './roads/structures';
+import { SurfacePatches, WayIndex } from './roads/ways';
 import { loadImages, loadKtx2 } from './render/ktx2';
 import { TerrainRenderer, type TerrainMode } from './render/terrain';
 import { Sky } from './render/sky';
@@ -345,8 +346,20 @@ async function main(): Promise<void> {
     }), MENU_GROUP.named);
   };
   editsLoaded.then(() => userAreas(cityEdits.data.areas));
+  // road surfaces set by hand: shown as ribbons until the next data run bakes them (the road index loads only when
+  // there are any, or when the toolbox's surface tool opens)
+  const wayIndex = new WayIndex();
+  const surfacePatches = new SurfacePatches(scene, roadMat, wayIndex, terrain);
+  editsLoaded.then(async () => {
+    if (!cityEdits.data.surfaces.length) return;
+    // ways-baked.json lists the hand-set surfaces already in the packs: nothing to load when every edit is among them
+    const baked = await fetchJson<{ baked: [number, string][] }>('ways-baked.json').then((d) => new Map(d.baked)).catch(() => new Map<number, string>());
+    if (cityEdits.data.surfaces.every((e) => baked.get(e.way) === e.surface)) return;
+    await wayIndex.load();
+    surfacePatches.refresh(cityEdits.data.surfaces);
+  }).catch((e: unknown) => console.warn('ways', e));
   const toolbox = new Toolbox({ canvas, camera, scene, nav, picker, terrain, structures, edits: cityEdits, onAreas: userAreas,
-    flyTo: (x, y) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, 160, 380)) });
+    flyTo: (x, y) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, 160, 380)), ways: wayIndex, patches: surfacePatches });
   $('toolsBtn').addEventListener('click', () => { toolbox.toggle(); $('toolsBtn').classList.toggle('on', toolbox.open); });
   const frames = new FrameStats();
   const gpuTimer = new GpuTimer(gl);

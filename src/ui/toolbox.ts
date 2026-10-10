@@ -4,9 +4,12 @@
 //           Clicking inside a named area selects the area (rename, change kind, delete).
 //   Area    click points on the ground to demarcate an area, Enter (or Done) to close it, then name it as a building,
 //           a stretch of road or a place: it becomes a label, a Fly-to entry and the "where" line when you are inside.
+//   Surface click a street to see its surface and where it came from (OSM tag, the classifier, set by hand) and set it
+//           to asphalt, dirt, concrete or gravel; with a brush chosen every click paints the street. It shows at once
+//           (a ribbon over the road) and the next roads + pack run bakes it with kerbs, drains and markings.
 // Every change is saved at once: into public/edits/city-edits.json on the dev server, in this browser otherwise
 // (Download gives the file). Keys while the toolbox is open: 1 move, 2 turn, 3 stretch, 4 draw an area, Enter close
-// the area, Esc cancel / deselect, Delete remove.
+// the area, 5 road surfaces, Esc cancel / deselect, Delete remove.
 import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { MouseNav } from '../camera/mouseNav';
@@ -14,9 +17,10 @@ import type { TerrainSampler } from '../gen/terrainSampler';
 import type { Picker } from '../render/picker';
 import type { EditStore } from '../roads/edits';
 import type { Structures } from '../roads/structures';
-import type { AreaEdit, FootbridgeStyle } from '../roads/types';
+import type { AreaEdit, FootbridgeStyle, SurfaceKind } from '../roads/types';
+import { SURFACES, WAY_CLASS, surfaceOfMat, wayLine, type SurfacePatches, type Way, type WayIndex } from '../roads/ways';
 
-type Mode = 'translate' | 'rotate' | 'scale' | 'area';
+type Mode = 'translate' | 'rotate' | 'scale' | 'area' | 'surface';
 
 export interface ToolboxDeps {
   canvas: HTMLCanvasElement;
@@ -31,6 +35,9 @@ export interface ToolboxDeps {
   onAreas: (areas: AreaEdit[]) => void;
   /** fly the camera to a point */
   flyTo: (x: number, y: number) => void;
+  /** minor roads and their surfaces (loaded when the surface tool opens), and the ribbons of hand-set ones */
+  ways: WayIndex;
+  patches: SurfacePatches;
 }
 
 const AREA_KINDS: { k: AreaEdit['kind']; label: string }[] = [
@@ -59,6 +66,10 @@ export class Toolbox {
   private status = '';
   private newName = '';
   private newKind: AreaEdit['kind'] = 'building';
+  /** surface tool: the street picked, and the brush (a surface every click applies; null = just select) */
+  private way: Way | null = null;
+  private brush: SurfaceKind | null = null;
+  private readonly wayLineObj = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffd24a, depthTest: false, transparent: true }));
 
   constructor(private readonly d: ToolboxDeps) {
     this.panel = document.createElement('div');
@@ -91,7 +102,9 @@ export class Toolbox {
     this.box.visible = false;
     this.zoneLine.renderOrder = 997;
     this.zoneLine.frustumCulled = false;
-    for (const o of [this.draftLine, this.draftDots, this.areaLines, this.box, this.zoneLine]) { o.visible = false; d.scene.add(o); }
+    this.wayLineObj.renderOrder = 999;
+    this.wayLineObj.frustumCulled = false;
+    for (const o of [this.draftLine, this.draftDots, this.areaLines, this.box, this.zoneLine, this.wayLineObj]) { o.visible = false; d.scene.add(o); }
 
     // pointer: capture phase, before the camera controls see it (so a gizmo drag never orbits the camera)
     d.canvas.addEventListener('pointerdown', (e) => {
@@ -119,6 +132,7 @@ export class Toolbox {
       else if (e.code === 'Digit2') this.setMode('rotate');
       else if (e.code === 'Digit3') this.setMode('scale');
       else if (e.code === 'Digit4') this.setMode('area');
+      else if (e.code === 'Digit5') this.setMode('surface');
       else if (e.code === 'Enter' && this.mode === 'area') this.finishArea();
       else if (e.code === 'Escape') { if (this.draft.length) { this.draft = []; this.drawDraft(); } else this.select(null); this.render(); }
       else if (e.code === 'Delete' || e.code === 'Backspace') this.removeSelected();
@@ -135,7 +149,7 @@ export class Toolbox {
     this.open = on;
     this.panel.hidden = !on;
     document.body.classList.toggle('tools-open', on);
-    if (!on) { this.select(null); this.draft = []; this.drawDraft(); this.d.nav.enabled = true; this.zoneLine.visible = false; }
+    if (!on) { this.select(null); this.draft = []; this.drawDraft(); this.d.nav.enabled = true; this.zoneLine.visible = false; this.pickWay(null); }
     this.areaLines.visible = on;
     this.drawAreas();
     this.render();
@@ -150,23 +164,57 @@ export class Toolbox {
 
   // ------------------------------------------------------------------ selection and transforms
   /** move on the ground plane, turn about the vertical, stretch on all three axes */
-  private gizmo(m: Exclude<Mode, 'area'>): void {
+  private gizmo(m: Exclude<Mode, 'area' | 'surface'>): void {
     this.tc.setMode(m);
     this.tc.showX = m !== 'rotate'; this.tc.showZ = m !== 'rotate'; this.tc.showY = m !== 'translate';
   }
 
   private setMode(m: Mode): void {
     this.mode = m;
-    if (m !== 'area') {
+    if (m !== 'surface') this.pickWay(null);
+    if (m === 'area' || m === 'surface') {
+      this.select(null);
+      if (m === 'surface') {
+        this.draft = []; this.drawDraft();
+        if (!this.d.ways.loaded) {
+          this.status = 'Loading the roads…';
+          this.d.ways.load().then(() => { this.status = ''; this.d.patches.refresh(this.d.edits.data.surfaces); this.render(); })
+            .catch(() => { this.status = 'No road index (run the pipeline roads stage)'; this.render(); });
+        }
+      }
+    } else {
       this.gizmo(m);
       this.draft = []; this.drawDraft();
-    } else {
-      this.select(null);
     }
     this.render();
   }
 
+  // ------------------------------------------------------------------ road surfaces
+  private pickWay(w: Way | null): void {
+    this.way = w;
+    this.wayLineObj.visible = !!w;
+    if (!w) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(wayLine(w, this.d.terrain), 3));
+    this.wayLineObj.geometry.dispose();
+    this.wayLineObj.geometry = g;
+  }
+
+  private setSurface(w: Way, k: SurfaceKind | null): void {
+    this.d.edits.setSurface(w.id, k);
+    this.d.patches.refresh(this.d.edits.data.surfaces);
+    this.saved();
+  }
+
   private click(x: number, y: number): void {
+    if (this.mode === 'surface') {
+      const g = this.d.picker.pick(this.d.camera, x, y);
+      const w = g && this.d.ways.loaded ? this.d.ways.nearest(g.x, -g.z, 7) : null;
+      this.pickWay(w);
+      if (w && this.brush) this.setSurface(w, this.brush);
+      this.render();
+      return;
+    }
     if (this.mode === 'area') {
       const p = this.d.picker.pick(this.d.camera, x, y);
       if (!p) return;
@@ -231,7 +279,7 @@ export class Toolbox {
     this.drawZone();
     if (!p?.root) { this.tc.detach(); this.helper.visible = false; return; }
     this.tc.attach(p.root);
-    this.gizmo(this.mode === 'area' ? 'translate' : this.mode);
+    this.gizmo(this.mode === 'area' || this.mode === 'surface' ? 'translate' : this.mode);
     this.helper.visible = true;
   }
 
@@ -386,10 +434,28 @@ export class Toolbox {
     } else {
       body = `<p class="hint">Click a footbridge or an interchange to select it, or a named area. Drag the gizmo to move, turn or stretch it.</p>`;
     }
+    if (this.mode === 'surface') {
+      const w = this.way;
+      const set = w ? this.d.edits.surface(w.id) : undefined;
+      const SRC = ['OSM tag', 'classifier', 'road class', 'set by hand'];
+      const now = w ? (set ?? surfaceOfMat(w.mat)) : null;
+      const label = (k: string | null) => SURFACES.find((x) => x.k === k)?.label ?? (k === 'pavers' ? 'Block paving' : '');
+      body = `<p class="hint">Click a street to see and set its surface. Choose a brush to paint every street you click.</p>
+        <label>Brush <select id="tbBrush"><option value="">None (just select)</option>${SURFACES.map((x) =>
+          `<option value="${x.k}" ${this.brush === x.k ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
+        ${w ? `<div class="sel sub">${WAY_CLASS[w.cls] ?? 'road'}, ${Math.round(w.length)} m <span class="tag">way ${w.id}</span></div>
+          <p class="hint">Now: <b>${label(now)}</b> ${set ? '(set by hand' + (surfaceOfMat(w.mat) === set ? ', in the road data' : ', shown as a ribbon until the next data run') + ')'
+            : `(${SRC[w.src] ?? ''}${w.src === 1 && w.p >= 0 ? `, ${w.p}% paved` : ''})`}</p>
+          <div class="row wrap">${SURFACES.map((x) => `<button type="button" data-surf="${x.k}" class="${now === x.k ? 'on' : ''}">${x.label}</button>`).join('')}
+            <button type="button" data-surf="" ${set ? '' : 'disabled'}>Auto</button></div>`
+        : (this.d.ways.loaded ? '' : '<p class="hint">Loading the roads…</p>')}
+        <p class="hint">${this.d.edits.data.surfaces.length} street${this.d.edits.data.surfaces.length === 1 ? '' : 's'} set by hand, ${this.d.patches.count} not yet in the road data
+          (<code>npm run data -- roads pack</code> bakes them with kerbs, drains and markings).</p>`;
+    }
     const hidden = this.d.edits.data.structures.filter((x) => x.hidden);
     const areas = this.d.edits.data.areas;
     this.panel.innerHTML = `<div class="head"><b>Toolbox</b><button type="button" id="tbClose" aria-label="Close toolbox">×</button></div>
-      <div class="modes">${btn('translate', 'Move', '1')}${btn('rotate', 'Turn', '2')}${btn('scale', 'Stretch', '3')}${btn('area', 'Name an area', '4')}</div>
+      <div class="modes">${btn('translate', 'Move', '1')}${btn('rotate', 'Turn', '2')}${btn('scale', 'Stretch', '3')}${btn('area', 'Name an area', '4')}${btn('surface', 'Road surface', '5')}</div>
       ${body}
       ${areas.length ? `<details ${this.selectedArea ? 'open' : ''}><summary>Named areas (${areas.length})</summary><ul class="list">${areas.map((a) =>
         `<li><button type="button" data-area="${a.id}">${esc(a.name)}</button><span class="tag">${AREA_KINDS.find((k) => k.k === a.kind)?.label ?? ''}</span></li>`).join('')}</ul></details>` : ''}
@@ -404,6 +470,10 @@ export class Toolbox {
     q<HTMLInputElement>('#tbNewName')?.addEventListener('input', (ev) => { this.newName = (ev.target as HTMLInputElement).value; });
     q<HTMLSelectElement>('#tbNewKind')?.addEventListener('change', (ev) => { this.newKind = (ev.target as HTMLSelectElement).value as AreaEdit['kind']; });
     q('#tbDone')?.addEventListener('click', () => this.finishArea());
+    q<HTMLSelectElement>('#tbBrush')?.addEventListener('change', (ev) => { this.brush = ((ev.target as HTMLSelectElement).value || null) as SurfaceKind | null; });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-surf]').forEach((b) => b.addEventListener('click', () => {
+      if (this.way) this.setSurface(this.way, (b.dataset.surf || null) as SurfaceKind | null);
+    }));
     this.panel.querySelectorAll<HTMLButtonElement>('[data-area]').forEach((b) => b.addEventListener('click', () => {
       const a = this.d.edits.data.areas.find((x) => x.id === b.dataset.area);
       if (!a) return;

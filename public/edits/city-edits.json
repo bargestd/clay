@@ -2,5 +2,12 @@
  "v": 1,
  "structures": [],
  "areas": [],
- "savedAt": 0
+ "surfaces": [
+  {
+   "way": 42782261,
+   "surface": "asphalt",
+   "note": "Kobina, 10 Oct 2026: the road from the left fork of the Y junction at Tabora No. 6 is asphalt"
+  }
+ ],
+ "savedAt": 1791594542806
 }

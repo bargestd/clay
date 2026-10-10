@@ -46,6 +46,11 @@ P = [
  ("fb-spanner-close", "Spanner footbridge from Liberation Road, 50 m south", 5.62061, -0.17628, 0, 3, 8, 50),
  ("fb-lapaz-close", "N1 footbridge at Lapaz from the road", 5.60471, -0.25336, 69, 3, 7, 45),
  ("fb-lapaz-stair", "N1 footbridge at Lapaz, a stair", 5.60471, -0.25336, 160, 8, -10, 35),
+ # Tabora (road surfaces)
+ ("tabora-6", "Tabora No. 6: the Y junction from 60 m, looking north", 5.6128, -0.2608, 350, 60, -32, 150),
+ ("tabora-6-st", "Tabora No. 6: the left fork from the junction, eye level", 5.61295, -0.26085, 335, 3, -4, 0),
+ ("tabora-air", "Tabora from 350 m, looking north", 5.6150, -0.2615, 0, 350, -50, 420),
+ ("tabora-fork", "The left fork (Ayi Kushie) from 45 m, looking north-west", 5.6150, -0.2620, 335, 45, -24, 120),
  # sidewalks
  ("sw-oxford", "Oxford Street sidewalk, eye level", 5.5560, -0.1830, 20, 1.7, -8, 0),
  ("sw-liberation", "Liberation Road sidewalk at Airport City, eye level", 5.5995, -0.1792, 15, 1.7, -12, 0),

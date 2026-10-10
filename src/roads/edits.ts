@@ -2,10 +2,10 @@
 // (in the repository); on the dev server the toolbox saves straight into it (tools/vite.edits.ts, POST /__edits), on a
 // static build it keeps them in this browser and offers the file to download. Loaded before the road chunks generate,
 // so the pipeline's decks under moved structures give way from the start.
-import type { AreaEdit, CityEdits, StructureEdit } from './types';
+import type { AreaEdit, CityEdits, StructureEdit, SurfaceKind } from './types';
 
 const LOCAL_KEY = 'accra.cityEdits';
-const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [] });
+const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [], surfaces: [] });
 
 interface Stored extends CityEdits { savedAt?: number }
 
@@ -25,8 +25,10 @@ export class EditStore {
     let local: Stored | null = null;
     try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     this.fileAt = file?.savedAt ?? 0;
-    const pick = local && (local.savedAt ?? 0) > this.fileAt ? local : file;
-    this.data = pick ? { v: 1, structures: pick.structures ?? [], areas: pick.areas ?? [] } : EMPTY();
+    // on the dev server the repository file is the truth (saves go straight into it); a static build has only the
+    // browser's copy to add to what it shipped with
+    const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > this.fileAt ? local : file ?? local;
+    this.data = pick ? { v: 1, structures: pick.structures ?? [], areas: pick.areas ?? [], surfaces: pick.surfaces ?? [] } : EMPTY();
   }
 
   onChange(fn: () => void): void { this.listeners.push(fn); }
@@ -59,6 +61,15 @@ export class EditStore {
   }
 
   removeArea(id: string): void { this.data.areas = this.data.areas.filter((a) => a.id !== id); this.changed(); }
+
+  surface(way: number): SurfaceKind | undefined { return this.data.surfaces.find((s) => s.way === way)?.surface; }
+
+  /** set a road's surface by hand, or `null` to leave it to OSM and the classifier again */
+  setSurface(way: number, surface: SurfaceKind | null): void {
+    this.data.surfaces = this.data.surfaces.filter((s) => s.way !== way);
+    if (surface) this.data.surfaces.push({ way, surface });
+    this.changed();
+  }
 
   json(): string {
     const out: Stored = { ...this.data, savedAt: Date.now() };

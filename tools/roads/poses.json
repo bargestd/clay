@@ -408,6 +408,54 @@
   "back": 35
  },
  {
+  "id": "tabora-6",
+  "name": "Tabora No. 6: the Y junction from 60 m, looking north",
+  "lat": 5.6128,
+  "lon": -0.2608,
+  "x": -4520.2,
+  "y": 309.8,
+  "heading": 350,
+  "agl": 60,
+  "pitch": -32,
+  "back": 150
+ },
+ {
+  "id": "tabora-6-st",
+  "name": "Tabora No. 6: the left fork from the junction, eye level",
+  "lat": 5.61295,
+  "lon": -0.26085,
+  "x": -4525.7,
+  "y": 326.4,
+  "heading": 335,
+  "agl": 3,
+  "pitch": -4,
+  "back": 0
+ },
+ {
+  "id": "tabora-air",
+  "name": "Tabora from 350 m, looking north",
+  "lat": 5.615,
+  "lon": -0.2615,
+  "x": -4597.7,
+  "y": 553.1,
+  "heading": 0,
+  "agl": 350,
+  "pitch": -50,
+  "back": 420
+ },
+ {
+  "id": "tabora-fork",
+  "name": "The left fork (Ayi Kushie) from 45 m, looking north-west",
+  "lat": 5.615,
+  "lon": -0.262,
+  "x": -4653.1,
+  "y": 553.1,
+  "heading": 335,
+  "agl": 45,
+  "pitch": -24,
+  "back": 120
+ },
+ {
   "id": "sw-oxford",
   "name": "Oxford Street sidewalk, eye level",
   "lat": 5.556,

@@ -77,5 +77,10 @@ export interface RoadZone { id: string; ring: [number, number][]; maxWidth: numb
 /** an area named in the toolbox (also src/ui/labels.ts NamedArea) */
 export interface AreaEdit { id: string; name: string; kind: 'building' | 'road' | 'place'; ring: [number, number][] }
 
+/** a road's surface set by hand (toolbox surface tool): the pipeline's roads stage reads these (they win over OSM tags
+ *  and the classifier) and the page shows them at once as a ribbon over the road until the next data run bakes them */
+export type SurfaceKind = 'asphalt' | 'dirt' | 'pavers' | 'concrete' | 'gravel';
+export interface SurfaceEdit { way: number; surface: SurfaceKind; note?: string }
+
 /** public/edits/city-edits.json */
-export interface CityEdits { v: 1; structures: StructureEdit[]; areas: AreaEdit[] }
+export interface CityEdits { v: 1; structures: StructureEdit[]; areas: AreaEdit[]; surfaces: SurfaceEdit[] }

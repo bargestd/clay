@@ -8,10 +8,11 @@ server: preview `accra-roads` on :5177 (`tools/vite.roads.config.ts`, HMR off, o
 
 ## Now
 
-8 Oct 2026, late. All six items are done and committed (ab8ff7f, ca96c41, 4f7f113, 5e6ade2, 237b73f, 17794c8). Waiting
-on Kobina's review. Open: what exactly is still wrong at Kwame Nkrumah Circle (he said it "has its own issues"); which
-design the footbridges away from the N1 and Shiashie/Spanner use (they default to the N1 girder; the toolbox switches
-them); whether to commit his toolbox edits as they come.
+10 Oct 2026. Kobina: the road from the left fork of the Y junction at Tabora No. 6, and a lot of other streets in
+Tabora that have been asphalted, were drawn as dirt. Done: the surface classifier takes a neighbourhood prior and an
+evidence-weighted cut-off (below), that fork is set by hand, `roads` and `pack` were re-run (both other sessions agreed),
+and the toolbox has a road-surface tool for the streets only he knows about. Waiting on his review; open questions from
+8 Oct still stand (what is wrong at Kwame Nkrumah Circle; the designs of the other footbridges).
 
 ## The request (Kobina, 8 Oct)
 
@@ -84,6 +85,36 @@ them); whether to commit his toolbox edits as they come.
   re-text of the pool cost frames of 30-65 ms). `where()`: named area you are inside > road under you (< 260 m up) >
   junction or stop within 380 m > neighbourhood / locality / estate > district.
 
+### Road surfaces (10 Oct)
+
+- **Why Tabora was dirt:** 87% of residential roads have no `surface` tag, so a logistic classifier on a Sentinel-2
+  composite decides. The composite is the median of the 12 clearest scenes per tile from Nov 2023 to Jan 2026, so a
+  street asphalted in the last year still reads as laterite, and 10 m pixels on 6 m streets between rusty roofs are weak
+  evidence anyway: in Tabora it recognised 32% of the streets mappers had tagged paved (75% city-wide), and called
+  20 of ~300 untagged streets paved while 86% of the surveyed ones there are.
+- **Neighbourhood prior** (`roads.py neighbourhood_prior`): the share of paved among tagged minor roads nearby
+  (Gaussian kernel 400 m, short ways count less, 2 pseudo-roads at the overall share) shifts the classifier's log-odds.
+  The posterior is well calibrated on leave-one-out (60-70% bin: 69% paved).
+- **Evidence-weighted cut-off** (`evidence_threshold`): 0.5 where many surveyed roads lie nearby, the cautious
+  balanced-accuracy threshold (0.74) where none do, half way at 6 kernel-weighted roads.
+- **Leave-one-out on 6,301 tagged minor roads:** accuracy 77.5% -> 89.5%, paved recall 75% -> 92%, unpaved recall
+  84% -> 82%. Untagged minor roads called paved: 11,941 -> 15,833 of 40,615. Tabora (1.3 km round the suburb node):
+  189 of 296 untagged streets paved.
+- **Hand overrides:** `public/edits/city-edits.json` `surfaces: [{way, surface}]` (asphalt, dirt, concrete, gravel,
+  pavers) win over tags and the classifier and count as surveyed roads. Way 42782261 (the left fork, "Ayi Kushie" on
+  Google) = asphalt.
+- **Toolbox, Road surface (5):** click a street: class, length, way id, current surface and its source (OSM tag,
+  classifier %, set by hand); set it, or pick a brush and paint streets. Needs `public/data/v1/ways.json` (45k minor
+  roads, 2.5 MB, 0.83 MB gzip; written by the roads stage, loaded when the tool opens). A hand-set surface the packs do
+  not hold yet is drawn as a ribbon over the road (`src/roads/ways.ts SurfacePatches`); `npm run data -- roads pack`
+  bakes it with kerbs, drains and markings, and writes `ways-baked.json` so viewers skip the road index.
+- **After any `roads` run:** rerun `tools/roads/interchanges.py` (kits read roads.pkl), then `pack`. Tell the Buildings
+  and Terrain sessions before `pack`; after it, terrain.bin must still list the eight `co_*` sections (2.44 MB).
+- **Evidence I could not use:** Google's satellite and Street View (Sept 2024) are older than the paving (Tulip Link is
+  tagged asphalt in OSM and still tan there; the Buildings session saw Cash Link and Precious St as laterite in 2024),
+  and Street View does not render headless. Look-only shots stayed in the scratchpad.
+- Scripted check: `node tools/roads/surftest.mjs` (restores the edits file when it ends).
+
 ## Reference (look only, never traced)
 
 - **Shiashie footbridge** (OSM way 647531074, "Shiashie Footbridge", J.J. Rawlings Ave / Legon East Rd, SV Sept 2024
@@ -142,3 +173,6 @@ Apenkwa 5.6202,-0.2298 · Mallam 5.5713,-0.2835 · Airport Hills flyover 5.6193,
 - 8 Oct: benchmark found new 30-65 ms frames from the labels (DOM re-texting) and a 710 ms frame on Low from processing
   names in one go; fixed (stable label elements, 6 new per update, names in 4 ms slices after the road textures).
   High 164.6 fps / p99 9.4 / worst 13 (base 163.3 / 10.7 / 13); Low 577 / 3.2 (588 / 3.0).
+- 10 Oct: Tabora road surfaces. Diagnosed the classifier (composite age, local bias), validated a neighbourhood prior
+  and an evidence-weighted cut-off on held-out tagged roads, hand override for the Tabora No. 6 left fork, re-ran
+  `roads` (60-77 s) and `pack` (92 s), regenerated the kits, added the road-surface tool with live ribbons.

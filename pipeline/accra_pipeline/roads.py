@@ -206,6 +206,75 @@ def predict(w: np.ndarray, X: np.ndarray) -> np.ndarray:
 
 
 
+# ------------------------------------------------------------------------------------------- surface overrides and prior
+EDITS = CACHE.parent.parent / "public" / "edits" / "city-edits.json"
+OVERRIDE_TAG = {"asphalt": "asphalt", "dirt": "unpaved", "laterite": "unpaved", "gravel": "gravel", "concrete": "concrete",
+                "pavers": "paving_stones"}
+
+
+def surface_overrides() -> dict[int, str]:
+    """Road surfaces set by hand in the toolbox (public/edits/city-edits.json "surfaces": way id -> surface): they win
+    over OSM tags and the classifier, and count as surveyed roads for the classifier and the neighbourhood prior."""
+    import json
+    if not EDITS.exists():
+        return {}
+    try:
+        rows = json.loads(EDITS.read_text()).get("surfaces", [])
+    except (ValueError, OSError):
+        return {}
+    return {int(r["way"]): OVERRIDE_TAG[r["surface"]] for r in rows if r.get("surface") in OVERRIDE_TAG and "way" in r}
+
+
+PRIOR_SIGMA, PRIOR_ALPHA = 400.0, 2.0
+
+
+def neighbourhood_prior(pos: np.ndarray, paved: np.ndarray, length: np.ndarray, at: np.ndarray, skip_self: bool):
+    """Share of paved among the surveyed (tagged) minor roads around each point of `at`, and how much evidence that
+    share rests on (the sum of the weights): a Gaussian kernel of PRIOR_SIGMA metres on the distance between midpoints,
+    short ways counting less, shrunk to the overall share with PRIOR_ALPHA pseudo-roads. `skip_self` leaves each road
+    out of its own estimate (leave-one-out, `at` = `pos`).
+
+    The Sentinel-2 classifier alone under-calls asphalt in dense, dusty neighbourhoods (10 m pixels on 6 m streets
+    between rusty roofs: in Tabora it recognised 32% of the streets mappers had tagged paved, against 75% city-wide),
+    and its composite spans three dry seasons, so a street asphalted last year still reads as laterite. Streets in a
+    neighbourhood whose surveyed streets are nearly all asphalt are most likely asphalt too."""
+    pi0 = float(paved.mean())
+    out = np.full(len(at), pi0)
+    weight = np.zeros(len(at))
+    cell = PRIOR_SIGMA * 2.5
+    grid: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for i, (x, y) in enumerate(pos):
+        grid[(int(x // cell), int(y // cell))].append(i)
+    for q, (x, y) in enumerate(at):
+        cx, cy = int(x // cell), int(y // cell)
+        idx = [i for dx in (-1, 0, 1) for dy in (-1, 0, 1) for i in grid.get((cx + dx, cy + dy), ())]
+        if skip_self:
+            idx = [i for i in idx if i != q]
+        if not idx:
+            continue
+        ii = np.array(idx)
+        d = np.hypot(pos[ii, 0] - x, pos[ii, 1] - y)
+        k = np.exp(-0.5 * (d / PRIOR_SIGMA) ** 2) * np.minimum(1.0, length[ii] / 150.0) * (d < cell)
+        out[q] = (float(np.sum(k * paved[ii])) + PRIOR_ALPHA * pi0) / (float(np.sum(k)) + PRIOR_ALPHA)
+        weight[q] = float(np.sum(k))
+    return out, weight
+
+
+EVIDENCE_HALF = 6.0
+
+
+def evidence_threshold(cautious: float, weight: np.ndarray) -> np.ndarray:
+    """The cut-off on the (calibrated) paved probability: "more likely than not" where many surveyed roads lie nearby,
+    the cautious balanced-accuracy threshold where none do (the unsurveyed outskirts lean unpaved, which the tagged
+    roads cannot show). Half way at EVIDENCE_HALF kernel-weighted surveyed roads."""
+    return cautious - (cautious - 0.5) * weight / (weight + EVIDENCE_HALF)
+
+
+def _logit(p):
+    p = np.clip(p, 1e-4, 1 - 1e-4)
+    return np.log(p / (1 - p))
+
+
 # ------------------------------------------------------------------------------------------- per-chunk overlays
 _T: dict = {}          # sources, set by run() before the worker processes fork
 KERBED = ASPHALTS + (M_CONCRETE, M_PAVERS)
@@ -647,6 +716,40 @@ def parapet_flags(parts: list) -> None:
         b["flags"] = flags
 
 
+def write_way_index(ways: list) -> None:
+    """public/data/v1/ways.json: the minor roads with their surface and where it came from, for the toolbox's surface tool
+    (click a road, set its surface): id, class, width (dm), material, source, classifier probability, and the centreline
+    simplified to 2 m as x0, y0, dx, dy ... in metres."""
+    import json
+    out = []
+    src_code = {"tag": 0, "classifier": 1, "class": 2, "override": 3}
+    for w in ways:
+        if w["cls"] not in (4, 9, 10, 11, 12, 13, 14) or w["line"].length < 12:
+            continue
+        mid = w["line"].interpolate(0.5, normalized=True)
+        if not (DETAIL[0] <= mid.x < DETAIL[2] and DETAIL[1] <= mid.y < DETAIL[3]):
+            continue
+        q = np.round(np.asarray(w["line"].simplify(2.0).coords)).astype(np.int64)
+        flat = [int(q[0, 0]), int(q[0, 1])]
+        for i in range(1, len(q)):
+            flat += [int(q[i, 0] - q[i - 1, 0]), int(q[i, 1] - q[i - 1, 1])]
+        out.append([int(w["id"]), int(w["cls"]), int(round(w["width"] * 10)), int(w["mat"]), src_code.get(w["surf_src"], 2),
+                    int(round(100 * w.get("p_paved", -0.01))), flat])
+    dst = CACHE.parent.parent / "public" / "data" / "v1" / "ways.json"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(json.dumps({"v": 1, "ways": out}, separators=(",", ":")))
+    print(f"  way index: {len(out)} minor roads -> {dst.name} ({dst.stat().st_size / 1e6:.2f} MB)", file=sys.stderr)
+    # the hand-set surfaces this run baked: the page only needs the (large) way index while some edit is newer than this
+    baked = []
+    if EDITS.exists():
+        try:
+            baked = [[int(r["way"]), r["surface"]] for r in json.loads(EDITS.read_text()).get("surfaces", [])
+                     if r.get("surface") in OVERRIDE_TAG and "way" in r]
+        except (ValueError, OSError):
+            baked = []
+    (dst.parent / "ways-baked.json").write_text(json.dumps({"v": 1, "baked": baked}, separators=(",", ":")))
+
+
 # ------------------------------------------------------------------------------------------- main
 def run() -> None:
     t0 = time.time()
@@ -668,6 +771,9 @@ def run() -> None:
         return float(cover[j0:j1, i0:i1].mean())
 
     # ---------------------------------------------------------------- ways
+    overrides = surface_overrides()
+    if overrides:
+        print(f"  {len(overrides)} road surfaces set by hand (public/edits/city-edits.json)", file=sys.stderr)
     ways = []
     for wid, t, xy, ids in osm["roads"]:
         hw = t.get("highway")
@@ -688,6 +794,8 @@ def run() -> None:
         bridge = t.get("bridge") not in (None, "no")
         mid = line.interpolate(0.5, normalized=True)
         surf = (t.get("surface") or "").split(";")[0]
+        if wid in overrides:
+            surf = overrides[wid]
         ways.append({"id": wid, "cls": cls, "line": line, "ids": ids, "oneway": oneway, "width": width,
                      "lanes": lanes_of(t, cls, oneway, width), "layer": layer, "bridge": bridge,
                      "lit": t.get("lit") == "yes", "sidewalk": t.get("sidewalk") or t.get("sidewalk:both"),
@@ -698,17 +806,19 @@ def run() -> None:
     print(f"  {len(ways)} road ways in {time.time() - t0:.0f} s", file=sys.stderr)
 
     # ---------------------------------------------------------------- surfaces: tags, then the Sentinel-2 classifier
+    # with a neighbourhood prior from the surveyed roads nearby
     s2 = S2Sampler()
-    Xtr, ytr, Xun, un_idx = [], [], [], []
+    Xtr, ytr, Ptr, Ltr, Xun, un_idx = [], [], [], [], [], []
     for k, w in enumerate(ways):
         st = w["surface_tag"]
         if st in PAVED or st in UNPAVED:
             w["mat"] = paved_mat(st, w["cls"], w["id"]) if st in PAVED else SURFACE_MAT.get(st, M_LATERITE)
-            w["surf_src"] = "tag"
+            w["surf_src"] = "override" if w["id"] in overrides else "tag"
             if w["cls"] in (4, 9, 10, 11, 12, 13, 14):
                 f = features(s2, w["line"], w["width"], w["density"], w["cls"])
                 if f is not None:
-                    Xtr.append(f); ytr.append(1.0 if st in PAVED else 0.0)
+                    mid = w["line"].interpolate(0.5, normalized=True)
+                    Xtr.append(f); ytr.append(1.0 if st in PAVED else 0.0); Ptr.append((mid.x, mid.y)); Ltr.append(w["line"].length)
         elif w["cls"] in MAJOR or w["cls"] in (0, 20):
             w["mat"], w["surf_src"] = asphalt_for(w["cls"], w["id"]), "class"
         elif w["cls"] in PATHS:
@@ -719,11 +829,12 @@ def run() -> None:
                 w["mat"], w["surf_src"] = asphalt_for(w["cls"], w["id"]) if w["cls"] in (4, 9) else M_LATERITE, "class"
             else:
                 Xun.append(f); un_idx.append(k)
-    Xtr, ytr = np.array(Xtr), np.array(ytr)
+    Xtr, ytr, Ptr, Ltr = np.array(Xtr), np.array(ytr), np.array(Ptr), np.array(Ltr)
     mu, sd = Xtr.mean(axis=0), Xtr.std(axis=0) + 1e-9
     Z = (Xtr - mu) / sd
-    # 5-fold cross-validation: out-of-fold probabilities pick the threshold with the best balanced accuracy (the
-    # tagged roads are 3:1 paved, the untagged ones lean the other way, so 0.5 under-calls laterite)
+    # 5-fold cross-validation: out-of-fold probabilities, shifted by each road's leave-one-out neighbourhood prior, pick
+    # the threshold with the best balanced accuracy (the tagged roads are 3:1 paved, the untagged ones lean the other
+    # way, so 0.5 under-calls laterite)
     rng = np.random.default_rng(7)
     folds = rng.integers(0, 5, len(Z))
     oof = np.zeros(len(Z))
@@ -731,22 +842,40 @@ def run() -> None:
         tr, te = folds != f, folds == f
         oof[te] = predict(fit_logistic(Z[tr], ytr[tr]), Z[te])
     yt = ytr >= 0.5
-    best = max(np.linspace(0.3, 0.8, 51), key=lambda th: ((oof >= th) & yt).sum() / yt.sum() + ((oof < th) & ~yt).sum() / (~yt).sum())
-    thr = float(best)
-    pp = oof >= thr
+    pi0 = float(yt.mean())
+
+    def balanced(pred):
+        return (pred & yt).sum() / yt.sum() + (~pred & ~yt).sum() / (~yt).sum()
+
+    thr0 = float(max(np.linspace(0.3, 0.8, 51), key=lambda th: balanced(oof >= th)))
+    loo, loo_w = neighbourhood_prior(Ptr, ytr, Ltr, Ptr, skip_self=True)
+    post = 1 / (1 + np.exp(-(_logit(oof) + _logit(loo) - _logit(pi0))))
+    thr = float(max(np.linspace(0.3, 0.9, 61), key=lambda th: balanced(post >= th)))
+    pp, pp0 = post >= evidence_threshold(thr, loo_w), oof >= thr0
     cv = {"pairs": int(len(Z)), "paved": int(yt.sum()), "unpaved": int((~yt).sum()), "threshold": round(thr, 3),
           "accuracy": round(float((pp == yt).mean()), 3), "paved_recall": round(float((pp & yt).sum() / yt.sum()), 3),
-          "unpaved_recall": round(float((~pp & ~yt).sum() / (~yt).sum()), 3)}
+          "unpaved_recall": round(float((~pp & ~yt).sum() / (~yt).sum()), 3),
+          "prior": {"sigma_m": PRIOR_SIGMA, "pseudo_roads": PRIOR_ALPHA, "evidence_half": EVIDENCE_HALF},
+          "without_prior": {"threshold": round(thr0, 3), "accuracy": round(float((pp0 == yt).mean()), 3),
+                            "paved_recall": round(float((pp0 & yt).sum() / yt.sum()), 3),
+                            "unpaved_recall": round(float((~pp0 & ~yt).sum() / (~yt).sum()), 3)}}
     wts = fit_logistic(Z, ytr)
     if Xun:
         pr = predict(wts, (np.array(Xun) - mu) / sd)
-        for k, p in zip(un_idx, pr):
-            ways[k]["mat"] = asphalt_for(ways[k]["cls"], ways[k]["id"]) if p >= thr else M_LATERITE
+        mids = np.array([[m.x, m.y] for m in (ways[k]["line"].interpolate(0.5, normalized=True) for k in un_idx)])
+        prior, pw = neighbourhood_prior(Ptr, ytr, Ltr, mids, skip_self=False)
+        pq = 1 / (1 + np.exp(-(_logit(pr) + _logit(prior) - _logit(pi0))))
+        cut = evidence_threshold(thr, pw)
+        for k, p, p_s2, pri, c in zip(un_idx, pq, pr, prior, cut):
+            ways[k]["mat"] = asphalt_for(ways[k]["cls"], ways[k]["id"]) if p >= c else M_LATERITE
             ways[k]["surf_src"] = "classifier"
             ways[k]["p_paved"] = float(p)
+            ways[k]["p_s2"], ways[k]["prior"] = float(p_s2), float(pri)
+        cv["untagged"] = {"ways": len(un_idx), "paved": int((pq >= cut).sum()), "paved_without_prior": int((pr >= thr0).sum())}
     src_counts = Counter(w["surf_src"] for w in ways)
     mat_counts = Counter(w["mat"] for w in ways)
     print(f"  surface classifier: {cv}; sources {dict(src_counts)}; materials {dict(mat_counts)}", file=sys.stderr)
+    write_way_index(ways)
 
     # ---------------------------------------------------------------- dual carriageways (medians)
     oneway_major = [k for k, w in enumerate(ways) if w["oneway"] and w["cls"] in MAJOR and not w["roundabout"] and w["line"].length > 40]
