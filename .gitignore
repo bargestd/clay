@@ -12,6 +12,7 @@ public/data/
 public/textures/
 
 # tooling output
+__pycache__/
 playwright-report/
 test-results/
 .wrangler/
