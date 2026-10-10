@@ -19,6 +19,8 @@ export class Sky {
   private readonly pmrem: THREE.PMREMGenerator;
   private readonly envScene = new THREE.Scene();
   private envRT: THREE.WebGLRenderTarget | null = null;
+  /** colours from the volumetric sky (linear) instead of the day or night palette: the dome's, and the distance haze's */
+  private override: { dome: { top: THREE.Color; horizon: THREE.Color } | null; haze: THREE.Color } | null = null;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly shared: SharedUniforms) {
     const mat = new THREE.ShaderMaterial({
@@ -56,9 +58,22 @@ export class Sky {
     this.sun.intensity = P.sun;
     this.renderer.toneMappingExposure = P.exposure;
     this.fog.color.set(P.fog);
+    if (this.override) {
+      const { dome, haze } = this.override;
+      if (dome) { this.uni.uTop.value.copy(dome.top); this.uni.uHorizon.value.copy(dome.horizon); }
+      this.fog.color.copy(haze);
+    }
     this.envRT?.dispose();
     this.envRT = this.pmrem.fromScene(this.envScene, 0.02);
     this.scene.environment = this.envRT.texture;
+  }
+
+  /** High and Ultra, where the volumetric sky is drawn instead of the dome: the distance haze takes that sky's horizon
+   *  colour (linear, as rendered), and the dome, which the reflection probes and the environment still see, its
+   *  colours high up and at the horizon (`dome` null keeps the palette's). `haze` null = the palette again. */
+  setColours(haze: THREE.Color | null, dome: { top: THREE.Color; horizon: THREE.Color } | null = null): void {
+    this.override = haze ? { haze: haze.clone(), dome: dome ? { top: dome.top.clone(), horizon: dome.horizon.clone() } : null } : null;
+    this.set(this.night);
   }
 
   /** look-dev: move the sun (unit vector towards it); the dome's glow, the light and the environment follow */

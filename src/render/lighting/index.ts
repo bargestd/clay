@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { SunLight } from 'three/addons/lights/SunLight.js';
 import type { Quality } from '../../core/quality';
 import type { Sky } from '../sky';
+import type { VolumetricSky } from '../../sky/volumetricSky';
 import { CityShadow, createSun } from './sunShadow';
 import { DAY_GRADE, Post, type Grade } from './post';
 import { NO_PROBE_LAYER, ReflectionProbe, SKY_LAYER } from './probes';
@@ -19,6 +20,8 @@ export interface LightingOptions {
   camera: THREE.PerspectiveCamera;
   sky: Sky;
   q: Quality;
+  /** the volumetric sky (quality `sky`): its quad at the far plane joins the scene; null = the M0 dome */
+  vsky?: VolumetricSky | null;
 }
 
 /** Streamed objects that cast sun shadows (procedural buildings, authored buildings and their parts, hand-built
@@ -62,6 +65,9 @@ export class Lighting {
   readonly probe: ReflectionProbe | null;
   readonly nightLights: NightLightsPass;
   readonly ssr: SSRPass | null;
+  readonly vsky: VolumetricSky | null;
+  /** the volumetric sky is being drawn (it is baked and has not failed): the main camera skips the M0 dome */
+  private volumetric = false;
   private readonly marked = new WeakSet<THREE.Material>();
   private ground = 0;
   private groundAt: ((x: number, y: number) => number) | null = null;
@@ -104,6 +110,9 @@ export class Lighting {
   /** terrain height at local (x, y), for placing ground-level lights */
   setGround(fn: (x: number, y: number) => number): void { this.groundAt = fn; }
 
+  /** nothing of the sky is still loading (the volumetric sky bakes its noise volumes while the city loads) */
+  get skySettled(): boolean { return !this.vsky || this.vsky.failed || (this.vsky.ready && this.vsky.coloursReady); }
+
   constructor(private readonly o: LightingOptions) {
     const { renderer, scene, camera, sky, q } = o;
     renderer.toneMapping = THREE.NoToneMapping;           // tone mapping happens in the post chain
@@ -143,11 +152,25 @@ export class Lighting {
     this.post = new Post(renderer, scene, camera, { ao: q.ao, bloom: q.bloom, aa: q.aa });
     this.post.composer.addPass(this.nightLights, 1);       // into the HDR scene, before the AO
     if (this.ssr) this.post.composer.addPass(this.ssr, 2);
+    this.vsky = o.vsky ?? null;
+    if (this.vsky) {
+      const vsky = this.vsky;
+      vsky.setLook(false, this.sun.position);
+      scene.add(vsky.quad);
+      // the distance haze takes the new sky's horizon colour; by day so does the dome the probes and the sky
+      // environment still see (at night it keeps the M0 palette: the accepted night light on the city is its blue)
+      vsky.onColours = (first) => {
+        sky.setColours(vsky.horizon, vsky.night ? null : { top: vsky.upper, horizon: vsky.horizon });
+        if (first) this.probe?.invalidate();              // (a drift with height waits for the probe's next cell)
+      };
+    }
     this.apply();
   }
 
   setNight(night: boolean): void {
     this.night = night;
+    // (the palette's haze and dome until the new look's colours are read back, not the other look's)
+    if (this.vsky) { this.vsky.setLook(night, this.sun.position); if (this.volumetric) this.o.sky.setColours(null); }
     this.apply();
     this.probe?.invalidate();
   }
@@ -166,6 +189,13 @@ export class Lighting {
   update(agl: number): void {
     const { sky } = this.o;
     this.ground = this.o.camera.position.y - agl;
+    const vol = this.vsky?.active ?? false;
+    if (vol !== this.volumetric) {
+      this.volumetric = vol;
+      if (vol) sky.mesh.layers.disable(0); else { sky.mesh.layers.enable(0); sky.setColours(null); }
+    }
+    // (the terrain debug's `cracks` hides the dome to show the clear colour: the quad goes with it)
+    if (this.vsky) this.vsky.quad.visible = vol && sky.mesh.visible;
     const L = this.night ? this.look.night : this.look.day;
     this.sun.color.copy(sky.sun.color);
     this.sun.intensity = sky.sun.intensity * L.sun;
@@ -187,13 +217,18 @@ export class Lighting {
     }
   }
 
-  setSize(): void { this.post.setSize(); }
+  setSize(): void { this.post.setSize(); this.vsky?.setSize(); }
 
   render(dt: number): void {
-    this.o.renderer.info.reset();
-    this.o.renderer.shadowMap.needsUpdate = true;
-    if (this.shadow && this.sun.castShadow) this.shadow.beginFrame(this.o.camera, this.sun.position);
+    const { renderer, camera } = this.o;
+    renderer.info.reset();
+    // the sky first, into its own buffer; its quad then draws with the scene (and only there: see its `layer`)
+    if (this.vsky) { this.vsky.update(dt); this.vsky.render(dt, camera); }
+    renderer.shadowMap.needsUpdate = true;
+    if (this.shadow && this.sun.castShadow) this.shadow.beginFrame(camera, this.sun.position);
+    if (this.vsky) camera.layers.enable(this.vsky.layer);
     this.post.render(dt);
+    if (this.vsky) camera.layers.disable(this.vsky.layer);
     this.probe?.step(this.o.camera, this.ground);
   }
 
@@ -203,6 +238,7 @@ export class Lighting {
     const d = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
     this.o.sky.setSunDirection(d);
     this.sun.position.copy(d);
+    this.vsky?.setSun(d);
     this.probe?.invalidate();
   }
 
@@ -231,11 +267,20 @@ export class Lighting {
       aoRadius: this.post.ao ? +this.post.ao.configuration.aoRadius.toFixed(2) : 0,
       probe: this.probe ? { at: this.probe.position.toArray().map(Math.round), ...this.probe.timing } : null,
       nightLights: this.nightLights.sourceCount,
+      sky: this.vsky ? { quality: this.vsky.quality, scale: this.o.q.skyScale, floor: +this.vsky.skyFloor.toFixed(2), ready: this.vsky.ready, failed: this.vsky.failed } : null,
     };
   }
 }
 
 export async function createLighting(o: LightingOptions): Promise<Lighting> {
   if (import.meta.env.DEV) (window as unknown as { THREE: typeof THREE }).THREE = THREE;     // console look-dev
-  return new Lighting(o);
+  // the volumetric sky (High and Ultra): its own chunk, so `?sky=0` never fetches it; without it the M0 dome stays
+  let vsky: VolumetricSky | null = null;
+  if (o.q.sky !== 'off') {
+    try {
+      const m = await import('../../sky/volumetricSky');
+      vsky = new m.VolumetricSky(o.renderer, o.q.sky as ConstructorParameters<typeof m.VolumetricSky>[1], o.q.skyScale);
+    } catch (e) { console.error('volumetric sky', e); }
+  }
+  return new Lighting({ ...o, vsky });
 }

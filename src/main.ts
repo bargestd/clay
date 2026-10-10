@@ -457,7 +457,7 @@ async function main(): Promise<void> {
         let settled = 0;
         const tick = () => {
           groundDone ||= Object.values(laterParts).every(Boolean);
-          const ok = terrainReady && macroReady && (!loaded || groundDone) && streaming.idle() && !cam.flying;
+          const ok = terrainReady && macroReady && (!loaded || groundDone) && streaming.idle() && !cam.flying && (lighting?.skySettled ?? true);
           settled = ok ? settled + 1 : 0;
           if (settled >= 30) resolve(true);
           else if (performance.now() - start > timeoutMs) resolve(false);

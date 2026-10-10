@@ -1,0 +1,76 @@
+[
+ {
+  "id": "sky-sun",
+  "x": 4708.6,
+  "y": -939.8,
+  "agl": 300,
+  "heading": 215,
+  "pitch": 12
+ },
+ {
+  "id": "sky-anti",
+  "x": 4708.6,
+  "y": -939.8,
+  "agl": 300,
+  "heading": 35,
+  "pitch": 6
+ },
+ {
+  "id": "sky-east",
+  "x": 4708.6,
+  "y": -939.8,
+  "agl": 120,
+  "heading": 110,
+  "pitch": -4
+ },
+ {
+  "id": "sky-high",
+  "x": 4708.6,
+  "y": -939.8,
+  "agl": 2500,
+  "heading": 180,
+  "pitch": -8
+ },
+ {
+  "id": "sky-street",
+  "x": 4700.0,
+  "y": -1068.7,
+  "agl": 1.7,
+  "heading": 55,
+  "pitch": 20,
+  "back": 0
+ },
+ {
+  "id": "sky-atsun",
+  "x": 4708.6,
+  "y": -939.8,
+  "agl": 300,
+  "heading": 215,
+  "pitch": 36
+ },
+ {
+  "id": "sky-down",
+  "x": 4708.6,
+  "y": -939.8,
+  "agl": 250,
+  "heading": 35,
+  "pitch": -24,
+  "back": 520
+ },
+ {
+  "id": "sky-in",
+  "x": 4708.6,
+  "y": -939.8,
+  "agl": 5000,
+  "heading": 180,
+  "pitch": -10
+ },
+ {
+  "id": "sky-above",
+  "x": 4708.6,
+  "y": -939.8,
+  "agl": 8800,
+  "heading": 180,
+  "pitch": -12
+ }
+]
