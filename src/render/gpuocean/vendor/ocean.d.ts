@@ -1,0 +1,38 @@
+import type { ChainSim } from './chain';
+import type { LayerCache, NoiseSet, OceanParams } from './types';
+export interface OceanOptions {
+  gridN?: number; ribbonCells?: number; cell?: number; linearCells?: number; sampleCount?: number;
+  /** the game's sea bed textures and the host's uniform block (bindings 13, 14, 16) */
+  accra: { bedDetailView: GPUTextureView; bedRingView: GPUTextureView; buffer: GPUBuffer };
+}
+export class Ocean {
+  constructor(device: GPUDevice, code: string, waveTexture: GPUTexture, capTexture: GPUTexture, foamViews: GPUTextureView[],
+    filmFoamViews: GPUTextureView[], foamPattern: { texture: GPUTexture }, foamPlates: { texture: GPUTexture }, simView: GPUTextureView,
+    coastView: GPUTextureView, sdfView: GPUTextureView, mainTableView: GPUTextureView, cloudBuffer: GPUBuffer, format: GPUTextureFormat,
+    opts: OceanOptions);
+  uniform: GPUBuffer;
+  chain: ChainSim;
+  bodies: unknown[];
+  layerCache: LayerCache[];
+  /** world foam window centre (local frame), once the first update has run */
+  foamC?: [number, number];
+  origin: [number, number];
+  tableRange: [number, number];
+  bindGroups: GPUBindGroup[];
+  filmGroups: GPUBindGroup[];
+  fillGridPipeline: GPURenderPipeline;
+  /** the sea floor into the refraction target, and its bind groups (the target itself is not bound there) */
+  refractPipeline: GPURenderPipeline;
+  refrBindGroups: GPUBindGroup[];
+  fillRibbonPipeline: GPURenderPipeline;
+  vertexBuffer: GPUBuffer;
+  triIndices: GPUBuffer;
+  triCount: number;
+  ribbonVertexBuffer: GPUBuffer;
+  ribbonTriIndices: GPUBuffer;
+  ribbonTriCount: number;
+  setRefractionTarget(view: GPUTextureView): void;
+  drawRefraction(pass: GPURenderPassEncoder, foamIndex: number, filmIndex: number): void;
+  update(dt: number, params: OceanParams, noise: NoiseSet, capNoise: NoiseSet, viewProj: Float32Array, eye: ArrayLike<number>,
+    sunDir: ArrayLike<number>, moonDir: ArrayLike<number>, camDepth: number, lodScale: number, maxLayers: number): void;
+}

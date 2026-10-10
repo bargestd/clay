@@ -31,6 +31,12 @@ Road surface (M4) and ground (M3) texture arrays, built by `pipeline/accra_pipel
 
 CC0 needs no credit; ambientCG is credited anyway in the attribution bar.
 
+## The sea (`src/render/gpuocean/vendor`, `public/water`)
+
+gpuocean, Kobina's WebGPU ocean (`~/WebstormProjects/gpuocean`, commit `67f28af`): its renderer and shaders, and its
+three photographic foam plates (`public/water/foam_*.jpg`). **The plates' source and licence are not recorded here
+yet** (they came with gpuocean): to be filled in before the game is published.
+
 Not used: FABDEM (CC BY-NC-SA, would need Kobina's approval). Google Maps imagery is used for looking only; nothing from
 it is stored, traced or used as texture.
 

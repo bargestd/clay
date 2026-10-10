@@ -31,6 +31,8 @@ import type { AreaEdit } from './roads/types';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
 import type { Lighting } from './render/lighting';
+import type { Ocean } from './render/water/ocean';
+import type { GpuSea } from './render/gpuocean';
 
 interface AccraApi {
   ready: Promise<void>;
@@ -49,6 +51,10 @@ interface AccraApi {
   setNight(on: boolean): void;
   /** lighting upgrade (High and Ultra; ?light=0|1): shadows, AO, post chain and grade, for look-dev from the harness */
   lighting: Lighting | null;
+  /** the sea on High and Ultra, once loaded, for look-dev from the harness: gpuocean on WebGPU (its renderer and the
+   *  pass that composites it), or the GLSL ocean where that cannot run (`?qset=ocean:1`; `ocean:0` keeps the plane) */
+  gpuSea: GpuSea | null;
+  water: Ocean | null;
   /** roads upgrade: placed structures and the toolbox, for scripted checks */
   roads?: { structures: Structures; toolbox: Toolbox; labels: Labels };
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
@@ -65,6 +71,8 @@ interface AccraApi {
     terrainVisible?: boolean; seaVisible?: boolean; gtex?: number; cls?: number; splatNear?: number; splatFar?: number;
     /** profiling: show or hide scene objects by name prefix (chunk_, roads_, decals_, detail_, props, ...) */
     layers?: Record<string, boolean>; water?: [number, number, number, number];
+    /** A/B: the wave ocean (true) or the plane it replaced */
+    ocean?: boolean;
     /** built-up carpet height at full coverage (m; 0 = off) */
     carpet?: number;
     /** the coast model (smooth waterline, bluffs) on the GPU; the CPU samplers keep it (debug A/B only) */
@@ -134,8 +142,9 @@ async function main(): Promise<void> {
   };
   const sky = new Sky(renderer, scene, shared);
   const lighting = q.light ? await import('./render/lighting').then((m) => m.createLighting({ renderer, scene, camera, sky, q })) : null;
-  // the sea: a plane that follows the camera (tessellated so the optional Earth curvature can bend it with the terrain);
-  // M7 replaces it with real water
+  // the sea: a plane that follows the camera (tessellated so the optional Earth curvature can bend it with the terrain).
+  // On High and Ultra gpuocean takes over once the terrain is there (src/render/gpuocean; the GLSL ocean in
+  // src/render/water where the browser has no WebGPU)
   const curve = { value: params.get('curve') === '1' ? 1 / (2 * 6371000) : 0 };
   const seaGeo = new THREE.PlaneGeometry(180000, 180000, 144, 144);
   seaGeo.rotateX(-Math.PI / 2);
@@ -154,6 +163,10 @@ async function main(): Promise<void> {
   sea.matrixAutoUpdate = false;
   sea.renderOrder = ORDER.cut + 1;        // after the terrain: mostly hidden below it, so depth-rejected before shading
   scene.add(sea);
+  let ocean: Ocean | null = null;
+  let gpuSea: GpuSea | null = null;
+  /** what the picker leaves out: it wants the ground under the water */
+  const pickHide: THREE.Object3D[] = [sky.mesh, sea];
 
   const pickOwn: { obj: THREE.Mesh; material: THREE.Material }[] = [];
   // toolbox edits (structure placements, named areas): public/edits/city-edits.json, fetched while the terrain decodes
@@ -234,6 +247,30 @@ async function main(): Promise<void> {
     memory.add('terrain', terrainR.gpuBytes);
     timings.terrainGpu = Math.round(performance.now() - t0);
     terrainReady = macroReady = true;
+    if (q.ocean > 0) {
+      const terrainRef = terrainR;
+      const glslOcean = () => import('./render/water/ocean')
+        .then((m) => m.createOcean({ renderer, terrain: terrainRef, data, shared, curve, level: q.preset === 'ultra' ? 2 : 1 })).then((o) => {
+          ocean = o;
+          o.mesh.renderOrder = sea.renderOrder;
+          o.mesh.visible = sea.visible;
+          sea.visible = false;
+          scene.add(o.mesh);
+          pickHide.push(o.mesh);
+          memory.add('ocean', o.gpuBytes);
+        }).catch((e: unknown) => console.error('ocean', e));
+      if (q.ocean >= 2 && lighting) {
+        const post = lighting.post;
+        import('./render/gpuocean')
+          .then((m) => m.createGpuSea({ data, camera, composer: post.composer, ao: post.ao, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1, refraction: q.preset === 'ultra' ? 0.75 : 0.5 }))
+          .then((g) => {
+            if (!g) return glslOcean();
+            gpuSea = g;
+            g.on = sea.visible;
+            sea.visible = false;
+          }).catch((e: unknown) => { console.error('gpuocean', e); return glslOcean(); });
+      } else glslOcean();
+    }
   }).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));
 
   const tdata = await terrainData;
@@ -289,7 +326,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------------ camera, UI
   const cam = new FreeCamera(camera, terrain, frame.ring);
-  const picker = new Picker(renderer, scene, [sky.mesh, sea], pickOwn);
+  const picker = new Picker(renderer, scene, pickHide, pickOwn);
   const nav = new MouseNav(cam, canvas, picker, terrain);
   const bmView = (b: Bookmark, v: 'overview' | 'low'): View => cam.viewOf(b.x, b.y, b.heading, b.views[v].agl, b.views[v].back);
   const startBm = bookmarks.find((b) => b.id === (params.get('bm') ?? '')) ?? null;
@@ -437,6 +474,8 @@ async function main(): Promise<void> {
 
   const api: AccraApi = {
     ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting,
+    get water() { return ocean; },
+    get gpuSea() { return gpuSea; },
     goto(id, view = 'overview') {
       const b = bookmarks.find((x) => x.id === id);
       if (!b) return false;
@@ -520,7 +559,10 @@ async function main(): Promise<void> {
       if (o.bg !== undefined) terrainR.u.uMacBG.value = o.bg;
       if (o.wire !== undefined) terrainR.material.wireframe = o.wire;
       if (o.terrainVisible !== undefined) terrainR.object.visible = o.terrainVisible;
-      if (o.seaVisible !== undefined) sea.visible = o.seaVisible;
+      if (o.seaVisible !== undefined) { if (gpuSea) gpuSea.on = o.seaVisible; else (ocean?.mesh ?? sea).visible = o.seaVisible; }
+      if (o.ocean !== undefined) {
+        if (gpuSea) { gpuSea.on = o.ocean; sea.visible = !o.ocean; } else if (ocean) { ocean.mesh.visible = o.ocean; sea.visible = !o.ocean; }
+      }
       if (o.gtex !== undefined) terrainR.u.uGTex.value = o.gtex;
       if (o.cls !== undefined) terrainR.u.uClsOn.value = o.cls;
       if (o.splatNear !== undefined) terrainR.u.uSplatNear.value = o.splatNear;
@@ -533,7 +575,8 @@ async function main(): Promise<void> {
         scene.traverse((ob) => { for (const k in L) if (ob.name.startsWith(k)) ob.visible = L[k]; });
       }
       if (o.cracks !== undefined) {
-        sky.mesh.visible = sea.visible = !o.cracks;
+        sky.mesh.visible = !o.cracks;
+        if (gpuSea) gpuSea.on = !o.cracks; else (ocean?.mesh ?? sea).visible = !o.cracks;
         scene.background = o.cracks ? new THREE.Color(0xff00ff) : null;
         scene.traverse((ob) => { if (ob.name.startsWith('chunk_')) ob.visible = !o.cracks; });
       }
@@ -548,6 +591,7 @@ async function main(): Promise<void> {
   let last = performance.now(), streamT = 1, hudT = 1, frameNo = 0, loaded = false;
   const camVel = new THREE.Vector3(), prevPos = camera.position.clone(), tmpV = new THREE.Vector3();
   let lastStreamPass = false;
+  const seaSun = new THREE.Vector3(), seaSize = new THREE.Vector2(), seaSky = { top: new THREE.Color(), horizon: new THREE.Color(), glow: 0 };
   /** CPU ms per frame (moving averages): terrain node selection, three's render submission, the whole frame callback */
   let terrainCpuMs = 0, renderCpuMs = 0, frameCpuMs = 0;
   const loadStart = performance.now();
@@ -586,7 +630,8 @@ async function main(): Promise<void> {
       cam.update(dt);
     }
     const p = camera.position;
-    const ground = terrain.heightAt(p.x, -p.z);
+    // (over the sea the water is the ground: the bed shelves away below it)
+    const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);
     // near plane follows the height above ground: 25 cm at eye level (kerbs, drains), 2 m from the air (depth precision)
     const near = Math.min(2, Math.max(0.2, (p.y - ground) * 0.12));
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -626,6 +671,27 @@ async function main(): Promise<void> {
       terrainCpuMs += (performance.now() - tu - terrainCpuMs) * 0.05;
     }
     lighting?.update(p.y - ground);
+    if (ocean?.mesh.visible) ocean.update(dt, camera, lighting?.sun ?? sky.sun);
+    if (gpuSea) {
+      if (gpuSea.ocean.failed) {
+        // the WebGPU device was lost: back to the plane
+        if (gpuSea.on) sea.visible = true;
+        gpuSea.pass.enabled = false;
+        gpuSea = null;
+      } else if (!gpuSea.on) gpuSea.pass.enabled = false;
+      else {
+        // gpuocean's night is a sun below the horizon (its moon rises opposite); the game's is a look on the same sun
+        const sd = seaSun.copy((lighting?.sun ?? sky.sun).position).normalize();
+        if (sky.night) sd.set(-sd.x, -sd.y, -sd.z);
+        renderer.getDrawingBufferSize(seaSize);
+        // the sea reflects the sky the game shows: the dome's colours (the volumetric sky keeps them up to date)
+        const du = (sky.mesh.material as THREE.ShaderMaterial).uniforms;
+        seaSky.top = du.uTop.value as THREE.Color; seaSky.horizon = du.uHorizon.value as THREE.Color; seaSky.glow = sky.night ? 0 : 0.18;
+        gpuSea.ocean.gain = gpuSea.pass.gain;
+        gpuSea.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
+        gpuSea.pass.enabled = gpuSea.ocean.visible;
+      }
+    }
     gpuTimer.begin();
     const r0 = performance.now();
     if (lighting) lighting.render(dt); else renderer.render(scene, camera);

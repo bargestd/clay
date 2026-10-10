@@ -80,6 +80,22 @@
       "autoPort": false
     },
     {
+      "name": "accra-water",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.water.config.ts",
+        "--port",
+        "5178",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5178,
+      "autoPort": false
+    },
+    {
       "name": "accra-sky",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

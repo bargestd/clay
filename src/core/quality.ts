@@ -74,6 +74,12 @@ export interface Quality {
   /** the volumetric sky's internal resolution relative to the drawing buffer (its cloud march is most of its cost
    *  and scales with it; the sky is soft, and the city's edges against it stay at full resolution) */
   skyScale: number;
+  /** the sea: 0 the flat M0 plane; 1 a GLSL ocean after gpuocean's wave model (src/render/water); 2 gpuocean itself,
+   *  on WebGPU next to the game and composited into the post chain (src/render/gpuocean), falling back to 1 where the
+   *  browser has no WebGPU or `light` is off */
+  ocean: number;
+  /** gpuocean's frame size relative to the drawing buffer (it is laid over the scene with a linear filter) */
+  oceanScale: number;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -83,6 +89,7 @@ const PRESETS: Record<PresetName, Quality> = {
     uploadMB: 1, maxNewMeshesPerFrame: 2, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', hero: false, heroDetailR: 250,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
+    ocean: 0, oceanScale: 0.5,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
@@ -90,6 +97,7 @@ const PRESETS: Record<PresetName, Quality> = {
     uploadMB: 2, maxNewMeshesPerFrame: 4, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', hero: false, heroDetailR: 300,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
+    ocean: 0, oceanScale: 0.5,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
@@ -97,6 +105,7 @@ const PRESETS: Record<PresetName, Quality> = {
     uploadMB: 3, maxNewMeshesPerFrame: 6, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', hero: true, heroDetailR: 450,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
+    ocean: 2, oceanScale: 0.75,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
@@ -104,6 +113,7 @@ const PRESETS: Record<PresetName, Quality> = {
     uploadMB: 4, maxNewMeshesPerFrame: 8, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', hero: true, heroDetailR: 800,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
+    ocean: 2, oceanScale: 1,
   },
 };
 
