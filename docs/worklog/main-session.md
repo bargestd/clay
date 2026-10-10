@@ -62,6 +62,9 @@ stays uncommitted in the tree). Waiting on your review of M3 (below).
 - **Coast field:** `cd pipeline && uv run python -m accra_pipeline.terrain coast` (9 s, recomputes it on the existing
   terrain.npz), then `uv run python -m accra_pipeline.pack terrain` (rewrites terrain.bin alone, not the packs). The full
   `terrain` stage computes it too. Runtime constants in `terrainSampler.ts COAST` (beach slope, bluff face width).
+- **Lighting is on by default on High and Ultra** since b374f3c (shadows, N8AO, ACES, FXAA in a post chain). For
+  like-for-like comparisons with the M3 shots and bench add `?light=0` / `--qset=light:0`. Lit, the terrain shader uses
+  17 texture units in all (about 14 in the fragment stage, limit 16 here): little headroom for new terrain samplers.
 - **Look-dev tools:** `tools/variants.mjs` has coast poses (jamestown-fort, osu-castle, blackstar-bluff, crest-beach,
   jamestown-crest, la-bluff, coast-air) and takes `--qset=...` and `--tag=...`; `setTerrain({coast:false})` switches the
   model off in the shader only. `tools/profile.mjs` takes `--qset=...` too.

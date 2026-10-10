@@ -85,6 +85,7 @@ const fail = (msg: string) => {
 async function main(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const q = getQuality(params);
+  $<HTMLSelectElement>('qualitySel').value = q.preset;      // shown from the start; switching works once the city loads
   const harness = params.has('harness');
   document.body.classList.toggle('harness', harness);
 
@@ -321,6 +322,20 @@ async function main(): Promise<void> {
   });
   const setNight = (on: boolean) => { sky.set(on); lighting?.setNight(on); $('nightBtn').textContent = on ? 'Day' : 'Night'; };
   $('nightBtn').addEventListener('click', () => setNight(!sky.night));
+  // quality preset: the presets size workers, textures and streaming at start, so a switch reloads the app at the new
+  // preset where the camera is now (#@lat,lon,agl,heading,pitch), keeping night and the other URL settings
+  const qSel = $<HTMLSelectElement>('qualitySel');
+  qSel.addEventListener('change', () => {
+    const p = camera.position, ll = frame.toLatLon(p.x, -p.z);
+    const u = new URL(location.href);
+    u.searchParams.set('q', qSel.value);
+    u.searchParams.delete('bm');
+    u.searchParams.delete('view');
+    if (sky.night) u.searchParams.set('night', '1'); else u.searchParams.delete('night');
+    const agl = Math.max(1, p.y - terrain.heightAt(p.x, -p.z));
+    u.hash = `@${ll.lat.toFixed(6)},${ll.lon.toFixed(6)},${agl.toFixed(1)},${((-cam.yaw * 180) / Math.PI).toFixed(1)},${((cam.pitch * 180) / Math.PI).toFixed(1)}`;
+    location.assign(u.toString());
+  });
   // toolbox: alter structures, name areas (src/ui/toolbox.ts); named areas feed the labels, the where line and search
   const userAreas = (areas: AreaEdit[]) => {
     labels.setUserAreas(areas);

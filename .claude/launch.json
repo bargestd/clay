@@ -48,6 +48,22 @@
       "port": 5176
     },
     {
+      "name": "accra-snapshot",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--outDir",
+        "dist-snapshot",
+        "--port",
+        "4174",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 4174
+    },
+    {
       "name": "accra-roads",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
@@ -60,7 +76,8 @@
         "127.0.0.1",
         "--strictPort"
       ],
-      "port": 5177
+      "port": 5177,
+      "autoPort": false
     }
   ]
 }
