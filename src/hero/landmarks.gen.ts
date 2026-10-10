@@ -1695,6 +1695,33 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
+    "id": "stem-academy",
+    "name": "Accra STEM Academy",
+    "file": "landmarks/stem-academy.glb",
+    "anchor": [
+      6268.4,
+      2106.9
+    ],
+    "bounds": [
+      6213,
+      2036,
+      6363,
+      2160
+    ],
+    "replace": [
+      "w1492579168",
+      "w1492579169"
+    ],
+    "noWalls": [
+      [
+        6208.4,
+        2031.9,
+        6363.4,
+        2151.9
+      ]
+    ]
+  },
+  {
     "id": "bank-square",
     "name": "The Bank Square, Bank of Ghana head office",
     "file": "landmarks/bank-square.glb",

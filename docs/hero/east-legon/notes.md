@@ -46,10 +46,37 @@ the procedural kernel draws well; the specs are the apartment towers, the hotel,
     between tall orange piers, beside a white block of punched windows.
   - Shots `el-spintex80.jpg`, `el-radford.jpg`.
 
+- **Accra STEM Academy, hand-built** (`blender/landmarks/stem_academy.py`, site `stem-academy`; 10 Oct) from Kobina's
+  photos, where Street View has nothing. The architect's model and render show an earlier design and were not used.
+  - **The classroom building** (OSM way/1492579168, an L with a chamfered corner and a notch between its end blocks):
+    - four storeys in two double-loaded wings, under dark sheet roofs behind a white parapet, with a skylight strip over
+      each wing's middle and a bridge across it at the stairs;
+    - white walls with broad lemon-yellow pilasters, each window in a deep white box;
+    - glazed stair towers of dark glass in the road front and the courtyard front;
+    - at the south end of the west wing, two end blocks, each with a white frame on two slanted legs round stacked
+      balconies with black railings over a yellow back wall.
+  - **The corner block on the road:**
+    - yellow walls with big black-framed windows;
+    - a deep orange band round the top;
+    - a loggia at the corner;
+    - the orange "A" over the two-storey glazed entrance. The coloured drapes of the opening day are left out.
+  - **The laboratory block** (way/1492579169, which OSM names "Asa Auditorium"):
+    - three storeys of white under a broad low hipped roof, with grey piers at its corners;
+    - on the courtyard end, the stair in orange bands with black railings, and round windows with deep orange rims;
+    - on the long sides, a first-floor gallery behind black louvre screens over an arcade with orange walls and black
+      V struts, and tall glazed strips framed in orange;
+    - orange A-shaped piers on the side facing the classrooms.
+  - **Round it:** the fence of white piers and black bars, the gravel, the red-earth courtyard, the flag.
+  - **The ground:** the data falls about 3 m from the road front to the courtyard and the laboratory block, where the
+    real site is graded. Each block stands on the mean ground under it and is lifted (the classrooms 1.3 m, to road
+    level; the laboratory block 0.5 m), so the classroom building shows a plinth of about 2 m on its courtyard side.
+  - **Placed from the satellite crop and OSM, not seen directly:** which wing each stair tower is in, the laboratory
+    block's east end, the corner block's north side.
+  - Shots: `docs/screens/el-v1/st-*.jpg`.
+
 ## Left (no clear view)
 
 - **Knutsford University College:** its buildings are low (8 to 10 m) and stay procedural.
 - **American House:** a three-storey mall (11 m), procedural.
-- **No Street View:** Accra STEM Academy.
 
 Shots: `docs/screens/el-v1/`.

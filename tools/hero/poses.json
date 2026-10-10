@@ -2664,6 +2664,78 @@
   "back": 0
  },
  {
+  "id": "st-road",
+  "name": "Accra STEM Academy's road front: the A-frame corner block and the long yellow wing",
+  "lat": 5.6289,
+  "lon": -0.16364,
+  "x": 6243.9,
+  "y": 2090.4,
+  "heading": 78,
+  "agl": 2,
+  "pitch": 7,
+  "back": 50
+ },
+ {
+  "id": "st-entrance",
+  "name": "Accra STEM Academy's corner block and its orange A from the road",
+  "lat": 5.629068,
+  "lon": -0.163708,
+  "x": 6236.4,
+  "y": 2108.9,
+  "heading": 88,
+  "agl": 2,
+  "pitch": 9,
+  "back": 42
+ },
+ {
+  "id": "st-court",
+  "name": "Accra STEM Academy's courtyard: the two wings and the laboratory block's stair end",
+  "lat": 5.628977,
+  "lon": -0.163383,
+  "x": 6272.4,
+  "y": 2098.9,
+  "heading": 335,
+  "agl": 1.7,
+  "pitch": 9,
+  "back": 44
+ },
+ {
+  "id": "st-lab",
+  "name": "Accra STEM Academy's laboratory block from outside its fence, south-west",
+  "lat": 5.628796,
+  "lon": -0.163058,
+  "x": 6308.4,
+  "y": 2078.9,
+  "heading": 45,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 36
+ },
+ {
+  "id": "st-ends",
+  "name": "Accra STEM Academy's two end blocks with their white slanted frames",
+  "lat": 5.628634,
+  "lon": -0.163455,
+  "x": 6264.4,
+  "y": 2060.9,
+  "heading": 20,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 32
+ },
+ {
+  "id": "st-air",
+  "name": "Accra STEM Academy from 90 m, south-west",
+  "lat": 5.628959,
+  "lon": -0.163284,
+  "x": 6283.4,
+  "y": 2096.9,
+  "heading": 40,
+  "agl": 90,
+  "pitch": -32,
+  "back": 150
+ },
+ {
   "id": "hs-front",
   "name": "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)",
   "lat": 5.562609,

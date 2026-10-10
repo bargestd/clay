@@ -184,3 +184,4 @@ landmarks: 54-157 draws, 0.4-1.9 M triangles (1080p, M3 Pro).
     Accra.jpg" (Guido Sohne, CC BY-SA 2.0).
 - **The Supreme Court of Ghana** (`blender/landmarks/supreme_court.py`) and **the Law Courts Complex**
   (`blender/landmarks/law_courts.py`): see `docs/hero/courts/notes.md`.
+- **Accra STEM Academy** (`blender/landmarks/stem_academy.py`): see `docs/hero/east-legon/notes.md`.

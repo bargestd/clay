@@ -139,6 +139,11 @@ MODELS = {
     # the gate's two towers (OSM traced them round their pent roofs); the model has the fence along La Road
     "la-palm-gate": {"site": "la-palm-gate", "name": "La-Palm Royal Beach Hotel gate", "replaces": ["w538212838", "w538212840"],
                      "nowalls": [[-110, -35, 80, 15]]},
+    # the classroom building and the laboratory block (OSM's "Asa Auditorium"); the model has its own fence
+    "stem-academy": {
+        "site": "stem-academy", "name": "Accra STEM Academy", "replaces": ["w1492579168", "w1492579169"],
+        "nowalls": [[-60, -75, 95, 45]],
+    },
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],

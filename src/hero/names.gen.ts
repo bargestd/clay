@@ -77,6 +77,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6546.5
 },
 {
+"n": "Accra STEM Academy",
+"x": 6268.4,
+"y": 2106.9
+},
+{
 "n": "Accra Technical University Administration",
 "x": 1612.3,
 "y": -6223.1

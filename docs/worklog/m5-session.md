@@ -560,3 +560,9 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   - procedural by choice: the market streets, the small blocks round ATU, the rest of Adabraka and Asylum Down,
     Korle-Gonno, the Achimota Hospital site;
   - unverified: Accra Academy's veranda sides.
+- 10 Oct: Accra STEM Academy hand-built from Kobina's photos (`stem_academy.py`, 387 KB, 880 instances): classroom
+  wings, slanted-frame end blocks, the corner block's orange "A", the laboratory block. Gotchas:
+  - a recess cannot be cut into a prism: glazing "behind" a portal has to sit in front of the wall plane, or the body has
+    to be built from an inset outline (the laboratory block's galleries);
+  - on a sloping site a building's most-seen front decides its level: `mid*` ground group plus a lift, with walls deep
+    enough for the low side (here 4.5 m).

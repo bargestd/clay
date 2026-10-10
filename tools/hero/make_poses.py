@@ -246,6 +246,13 @@ P = [
  ("cant-abokobi", "The cream flats at 15 Abokobi Road (SV 5.58642,-0.16621 h345)", 5.5864203, -0.1662098, 345, 1.7, 22, 0),
  ("cant-fifthcirc", "The unfinished block at 31 Fifth Circular Road (SV 5.583673,-0.166376 h275)", 5.5836725, -0.1663756, 275, 1.7, 22, 0),
  ("cbd-gcbknk", "The GCB branch at 38 Kwame Nkrumah Avenue (SV 5.55454,-0.21151 h74)", 5.5545396, -0.2115086, 74, 1.7, 12, 0),
+ # Accra STEM Academy (East Legon), as Kobina's photos of 10 Oct
+ ("st-road", "Accra STEM Academy's road front: the A-frame corner block and the long yellow wing", 5.628900, -0.163640, 78, 2, 7, 50),
+ ("st-entrance", "Accra STEM Academy's corner block and its orange A from the road", 5.629068, -0.163708, 88, 2, 9, 42),
+ ("st-court", "Accra STEM Academy's courtyard: the two wings and the laboratory block's stair end", 5.628977, -0.163383, 335, 1.7, 9, 44),
+ ("st-lab", "Accra STEM Academy's laboratory block from outside its fence, south-west", 5.628796, -0.163058, 45, 1.7, 8, 36),
+ ("st-ends", "Accra STEM Academy's two end blocks with their white slanted frames", 5.628634, -0.163455, 20, 1.7, 12, 32),
+ ("st-air", "Accra STEM Academy from 90 m, south-west", 5.628959, -0.163284, 40, 90, -32, 150),
  # Holy Spirit Cathedral
  ("hs-front", "Holy Spirit Cathedral's front and bell tower from Barnes Avenue (SV 5.562609,-0.206155 h255)", 5.562609, -0.206155, 255, 1.7, 20, 0),
  ("hs-junction", "Holy Spirit Cathedral from the Castle Road junction (as Commons 'Holy Spirit Cathedral Accra 01.jpg')", 5.562069, -0.206327, 330, 1.7, 16, 0),
