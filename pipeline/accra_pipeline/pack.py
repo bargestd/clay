@@ -116,7 +116,9 @@ def ring_q(coords: np.ndarray, ox: float, oy: float) -> np.ndarray | None:
 
 LINE_KIND = {"kerb": 0, "kerb_painted": 1, "drain_open": 10, "drain_slab": 11, "ditch": 12, "drain_crossing": 13,
              "mk_centre_dash": 20, "mk_centre_solid": 21, "mk_lane_dash": 22, "mk_edge": 23, "mk_stop": 24, "mk_zebra": 25,
-             "mk_rut": 26, "mk_arrow": 27, "rail": 30, "guardrail": 31, "barrier": 32}
+             "mk_rut": 26, "mk_arrow": 27, "rail": 30, "guardrail": 31, "barrier": 32,
+             # a paved carriageway's centre line, for the road shader's wear: width in ln_w, the rest in the ax_* columns
+             "axis": 40}
 SURF_KIND = {"surfaces": 0, "sidewalks": 1, "shoulders": 2}
 MARK_KIND = {0: "mk_centre_dash", 1: "mk_centre_solid", 2: "mk_lane_dash", 3: "mk_edge", 4: "mk_stop", 5: "mk_zebra",
              6: "mk_rut", 7: "mk_arrow"}
@@ -233,6 +235,15 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
                 cols["ln_kind"].append(LINE_KIND[kind]); cols["ln_w"].append(min(255, param)); cols["ln_len"].append(len(q))
                 cols["ln_v"].append(np.concatenate(([q[0]], np.diff(q, axis=0))))
                 nl += 1
+            # wear axes, after the other lines: one ax_* entry per axis line, in line order (older stage files have none)
+            for g, width, attr, seed, wear, s0 in rc.get("axes", []):
+                q = line_q(g.coords, ox, oy)
+                if q is None:
+                    continue
+                cols["ln_kind"].append(LINE_KIND["axis"]); cols["ln_w"].append(min(255, int(round(width * 10)))); cols["ln_len"].append(len(q))
+                cols["ln_v"].append(np.concatenate(([q[0]], np.diff(q, axis=0))))
+                cols["ax_a"].append(attr); cols["ax_b"].append(seed); cols["ax_c"].append(wear); cols["ax_s"].append(s0)
+                nl += 1; stats["road_axes"] += 1
             nb = 0
             for br in rc.get("bridges", []):
                 q, keep = line_q_keep(br["line"].coords, ox, oy)
@@ -299,6 +310,10 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
             "rs_rlen": np.array(cols["rs_rlen"], "<u2"), "rs_lo": rs_lo, "rs_hi": rs_hi,
             "ln_n": np.array(rn["ln_n"], "<u4"), "ln_kind": np.array(cols["ln_kind"], np.uint8),
             "ln_w": np.array(cols["ln_w"], np.uint8), "ln_len": np.array(cols["ln_len"], "<u2"), "ln_lo": ln_lo, "ln_hi": ln_hi,
+            # per axis line (ln_kind 40), in line order: lanes (bits 0-3) | one-way (bit 4) | traffic level (bits 5-7);
+            # seed; wear 0..255; metres along the way at the line's first vertex
+            **({"ln_ax_a": np.array(cols["ax_a"], np.uint8), "ln_ax_b": np.array(cols["ax_b"], np.uint8),
+                "ln_ax_c": np.array(cols["ax_c"], np.uint8), "ln_ax_s": np.array(cols["ax_s"], "<f4")} if cols["ax_a"] else {}),
             "br_n": np.array(rn["br_n"], "<u4"), "br_w": np.array(cols["br_w"], "<u2"), "br_mat": np.array(cols["br_mat"], np.uint8),
             "br_kind": np.array(cols["br_kind"], np.uint8), "br_lanes": np.array(cols["br_lanes"], np.uint8),
             "br_len": np.array(cols["br_len"], "<u2"), "br_lo": br_lo, "br_hi": br_hi,

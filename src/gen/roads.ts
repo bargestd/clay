@@ -19,18 +19,28 @@ import { DECAL_Y, DK, L, ROAD_Y, type Rgb } from './roadKinds';
 export { DK, L };
 
 /** pack.py LINE_KIND */
-const LK = { kerb: 0, kerbPainted: 1, drainOpen: 10, drainSlab: 11, ditch: 12, drainCrossing: 13, centreDash: 20, centreSolid: 21, laneDash: 22, edge: 23, stop: 24, zebra: 25, rut: 26, arrow: 27, rail: 30, guardrail: 31, barrier: 32 } as const;
+const LK = { kerb: 0, kerbPainted: 1, drainOpen: 10, drainSlab: 11, ditch: 12, drainCrossing: 13, centreDash: 20, centreSolid: 21, laneDash: 22, edge: 23, stop: 24, zebra: 25, rut: 26, arrow: 27, rail: 30, guardrail: 31, barrier: 32, axis: 40 } as const;
 /** furniture types (roads.py F) */
 export const FT = { speedBump: 17 } as const;
 
 const SHOULDER_Y = 0.035, KERB_H = 0.15, KERB_W = 0.18, SIDEWALK_Y = 0.18;
+/** a half-battered kerbstone's section: metres back from the road face, metres above the road surface */
+const KERB_PROFILE: [number, number][] = [[0, -0.02], [0.004, 0.072], [0.02, 0.122], [0.036, 0.143], [0.058, KERB_H], [KERB_W, KERB_H], [KERB_W, -0.1]];
 /** draping tolerances (m): surfaces, and lines lying on them (together under DECAL_Y) */
 const TOL_SURF = 0.01, TOL_LINE = 0.006;
 /** grid levels: 7.8125 m (the terrain's finest LOD) times 2^k */
 const LEVELS = 4;
 const WHITE: Rgb = [255, 255, 255];
 
-export interface SolidMesh { positions: Float32Array; layers: Uint8Array; colors: Uint8Array; indices: Uint32Array; bounds: Float32Array }
+/** Road wear (High and Ultra): carriageways carry road coordinates for the shader's wear, kerbs their profile, and the
+ *  scattered patch / pothole decals give way to the shader's own. Set by the page (gen.worker.ts 'init'). */
+let WEAR = false;
+export function setRoadWear(on: boolean): void { WEAR = on; }
+
+export interface SolidMesh { positions: Float32Array; layers: Uint8Array; colors: Uint8Array; indices: Uint32Array; bounds: Float32Array;
+  /** road coordinates per vertex (the shader's aRd), where the mesh has any: carriageways (metres along the road, offset
+   *  from its centre line, half width) and kerbs (metres along, across and above the road) */
+  road?: Float32Array }
 export interface DecalMesh { positions: Float32Array; uvs: Float32Array; params: Uint8Array; indices: Uint32Array; bounds: Float32Array }
 export interface MaskMesh { positions: Float32Array; indices: Uint32Array; bounds: Float32Array }
 export interface RoadBase { surface: SolidMesh | null; decals: DecalMesh | null; genMs: number }
@@ -87,10 +97,21 @@ class Bounds3 {
 /** Opaque geometry with a texture layer and a colour multiplier per vertex (three.js axes: X = x, Y = up, Z = -y). */
 class Solid {
   p = new F32(); l = new U8(); c = new U8(); i = new U32(); b = new Bounds3();
+  /** road coordinates (three per vertex), made when the first vertex that has them arrives */
+  rd: F32 | null = null;
   nv = 0;
   v(x: number, y: number, h: number, layer: number, col: Rgb = WHITE): number {
     this.p.push3(x, h, -y); this.l.push1(layer); this.c.push3(col[0], col[1], col[2]);
     this.b.add(x, h, -y);
+    if (this.rd) this.rd.push3(0, 0, 0);
+    return this.nv++;
+  }
+  /** a vertex with road coordinates */
+  vr(x: number, y: number, h: number, layer: number, col: Rgb, a: number, b: number, w: number): number {
+    if (!this.rd) { this.rd = new F32(); for (let k = 0; k < this.nv; k++) this.rd.push3(0, 0, 0); }
+    this.p.push3(x, h, -y); this.l.push1(layer); this.c.push3(col[0], col[1], col[2]);
+    this.b.add(x, h, -y);
+    this.rd.push3(a, b, w);
     return this.nv++;
   }
   tri(a: number, b: number, c: number): void { this.i.push3(a, b, c); }
@@ -98,7 +119,8 @@ class Solid {
   quad(a: number, b: number, c: number, d: number): void { this.i.push3(a, b, c); this.i.push3(a, c, d); }
   out(): SolidMesh | null {
     if (!this.i.n) return null;
-    return { positions: this.p.out(), layers: this.l.out(), colors: this.c.out(), indices: this.i.out(), bounds: this.b.out() };
+    return { positions: this.p.out(), layers: this.l.out(), colors: this.c.out(), indices: this.i.out(), bounds: this.b.out(),
+      ...(this.rd ? { road: this.rd.out() } : {}) };
   }
 }
 
@@ -376,7 +398,7 @@ function convexMerge(flat: number[], tris: number[]): number[][] {
  * draped piece gets its own vertices and the colour the callback returns for its centroid (paver pattern parameters).
  */
 function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, lift: number, col: Rgb = WHITE,
-  perPiece?: (cx: number, cy: number) => Rgb): void {
+  perPiece?: (cx: number, cy: number) => Rgb, axes?: AxisIndex): void {
   const flat: number[] = [], holes: number[] = [];
   rings.forEach((r, i) => {
     if (i) holes.push(flat.length / 2);
@@ -403,19 +425,30 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
     for (const i of poly) pts.push(flat[2 * i], flat[2 * i + 1]);
     drapePieces(c, pts, LEVELS - 1, pieces);
   }
-  for (const p of pieces) {
+  const st: number[] = [0, 0, 0, 0];
+  // a piece of carriageway takes the road coordinates of the centre line it belongs to (and that road's wear
+  // parameters as its colour), cut where it runs on to another road; a piece with no centre line near stays welded
+  // and plain
+  let parts: { p: number[]; ax: Axis | null }[] = [];
+  if (axes) for (const p of pieces) axes.split(p, parts);
+  else parts = pieces.map((p) => ({ p, ax: null }));
+  for (const { p, ax } of parts) {
     const ids: number[] = [];
+    let cx = 0, cy = 0;
     if (perPiece) {
-      let cx = 0, cy = 0;
       for (let i = 0; i < p.length; i += 2) { cx += p[i]; cy += p[i + 1]; }
-      const pc = perPiece(cx / (p.length / 2), cy / (p.length / 2));
+      cx /= p.length / 2; cy /= p.length / 2;
+    }
+    if (perPiece || ax) {
+      const pc = ax ? ax.col : perPiece!(cx, cy);
       let lx = NaN, ly = NaN;
       for (let i = 0; i < p.length; i += 2) {
         const x = p[i], y = p[i + 1];
         const dupLast = Math.abs(x - lx) < 0.005 && Math.abs(y - ly) < 0.005;
         const dupFirst = i > 0 && Math.abs(x - p[0]) < 0.005 && Math.abs(y - p[1]) < 0.005;
         if (dupLast || dupFirst) continue;
-        ids.push(s.v(x, y, H(c, x, y) + lift, layer, pc));
+        if (ax) { axisAt(ax, x, y, true, st); ids.push(s.vr(x, y, H(c, x, y) + lift, layer, pc, st[0], st[1], ax.hw)); }
+        else ids.push(s.v(x, y, H(c, x, y) + lift, layer, pc));
         lx = x; ly = y;
       }
     } else {
@@ -425,6 +458,148 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
       }
     }
     for (let i = 1; i + 1 < ids.length; i++) s.tri(ids[0], ids[i], ids[i + 1]);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ wear axes
+/**
+ * A paved carriageway's centre line (pack line kind 40). The road shader draws wear in the road's own coordinates:
+ * metres along the way (running on across chunk borders), offset from the centre line (left of travel positive) and
+ * the half width, with the lanes, traffic level, wear and seed as the vertex colour (r, g, b = attr, wear, seed).
+ */
+interface Axis { x: Float64Array; y: Float64Array; cum: Float64Array; hw: number; col: Rgb; rank: number }
+
+function axesOf(c: Ctx, s: ChunkSlice): Axis[] {
+  const rd = c.rd, out: Axis[] = [];
+  if (!rd.lnAx) return out;
+  for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
+    const a = rd.lnAx[k];
+    if (a < 0) continue;
+    const pts = lineOf(c, k), n = pts.length / 2;
+    if (n < 2) continue;
+    const x = new Float64Array(n), y = new Float64Array(n), cum = new Float64Array(n);
+    cum[0] = rd.axS[a];
+    for (let i = 0; i < n; i++) {
+      x[i] = pts[2 * i]; y[i] = pts[2 * i + 1];
+      if (i) cum[i] = cum[i - 1] + Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1]);
+    }
+    const hw = Math.max(1, rd.lnW[k] / 20);
+    out.push({ x, y, cum, hw, col: [rd.axA[a], rd.axC[a], rd.axB[a]], rank: (rd.axA[a] >> 5) + Math.min(hw, 20) / 40 });
+  }
+  return out;
+}
+
+/**
+ * The nearest point of an axis to (px, py): out = metres along the way, signed offset, distance, segment. With `open`
+ * the end segments run on up to 30 m past the line's ends, so a vertex beyond a way's end keeps a square offset from it.
+ */
+function axisAt(a: Axis, px: number, py: number, open: boolean, out: number[]): void {
+  let best = Infinity, bs = 0, bt = 0, bi = 0;
+  const n = a.x.length;
+  for (let i = 0; i + 1 < n; i++) {
+    const ax = a.x[i], ay = a.y[i], dx = a.x[i + 1] - ax, dy = a.y[i + 1] - ay, l2 = dx * dx + dy * dy;
+    if (l2 < 1e-9) continue;
+    const l = Math.sqrt(l2);
+    let u = ((px - ax) * dx + (py - ay) * dy) / l2;
+    u = Math.max(open && i === 0 ? -30 / l : 0, Math.min(open && i === n - 2 ? 1 + 30 / l : 1, u));
+    const qx = ax + dx * u, qy = ay + dy * u, d2 = (px - qx) * (px - qx) + (py - qy) * (py - qy);
+    if (d2 < best) {
+      best = d2;
+      bi = i;
+      bs = a.cum[i] + u * l;
+      bt = Math.sqrt(d2) * (dx * (py - ay) - dy * (px - ax) >= 0 ? 1 : -1);
+    }
+  }
+  out[0] = bs; out[1] = bt; out[2] = Math.sqrt(best); out[3] = bi;
+}
+
+/** the part of a convex polygon (flat x, y) where nx * x + ny * y <= c */
+function clipConvex(p: number[], nx: number, ny: number, c: number): number[] {
+  const out: number[] = [];
+  const n = p.length / 2;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const fi = nx * p[2 * i] + ny * p[2 * i + 1] - c, fj = nx * p[2 * j] + ny * p[2 * j + 1] - c;
+    if (fi <= 0) out.push(p[2 * i], p[2 * i + 1]);
+    if ((fi < 0 && fj > 0) || (fi > 0 && fj < 0)) {
+      const t = fi / (fi - fj);
+      out.push(p[2 * i] + (p[2 * j] - p[2 * i]) * t, p[2 * i + 1] + (p[2 * j + 1] - p[2 * i + 1]) * t);
+    }
+  }
+  return out;
+}
+
+/** The chunk's axes on a coarse grid, to find the road a piece of carriageway belongs to. */
+class AxisIndex {
+  private static readonly CELL = 24;
+  /** a piece up to this far outside a road's nominal width still takes its coordinates (junction fillets, bell mouths) */
+  private static readonly OVER = 4;
+  private cells = new Map<number, number[]>();
+  private tmp: number[] = [0, 0, 0, 0];
+  constructor(private axes: Axis[], private x0: number, private y0: number) {
+    const C = AxisIndex.CELL;
+    axes.forEach((a, ai) => {
+      const pad = a.hw + AxisIndex.OVER + 1;
+      for (let i = 0; i + 1 < a.x.length; i++) {
+        const i0 = Math.floor((Math.min(a.x[i], a.x[i + 1]) - pad - x0) / C), i1 = Math.floor((Math.max(a.x[i], a.x[i + 1]) + pad - x0) / C);
+        const j0 = Math.floor((Math.min(a.y[i], a.y[i + 1]) - pad - y0) / C), j1 = Math.floor((Math.max(a.y[i], a.y[i + 1]) + pad - y0) / C);
+        for (let ci = i0; ci <= i1; ci++) for (let cj = j0; cj <= j1; cj++) {
+          const key = (ci + 64) * 4096 + cj + 64;
+          let list = this.cells.get(key);
+          if (!list) this.cells.set(key, list = []);
+          if (list[list.length - 1] !== ai) list.push(ai);
+        }
+      }
+    });
+  }
+  /** the axis of a piece with this centroid: inside a road's width the busier (then wider) road wins, so its wear runs
+   *  through junctions; outside every road's width, the nearest within reach */
+  pick(cx: number, cy: number, skip?: Axis): Axis | null {
+    const C = AxisIndex.CELL;
+    const list = this.cells.get((Math.floor((cx - this.x0) / C) + 64) * 4096 + Math.floor((cy - this.y0) / C) + 64);
+    if (!list) return null;
+    let best: Axis | null = null, bestKey = -Infinity;
+    for (const ai of list) {
+      const a = this.axes[ai];
+      if (a === skip) continue;
+      axisAt(a, cx, cy, false, this.tmp);
+      const over = this.tmp[2] - a.hw;
+      if (over > AxisIndex.OVER) continue;
+      const key = over <= 0.3 ? 1000 + a.rank * 10 - this.tmp[2] / a.hw : -over;
+      if (key > bestKey) { bestKey = key; best = a; }
+    }
+    return best;
+  }
+
+  /**
+   * A draped piece of carriageway as pieces that each belong to one road: where a piece reaches more than a hand's
+   * width past the edge of the road its middle lies on (a junction, a neighbouring carriageway), it is cut along that
+   * edge and the far part finds its own road. So the seams between roads' wear follow the roads' edges, not whatever
+   * diagonals the triangulation left.
+   */
+  split(p: number[], out: { p: number[]; ax: Axis | null }[], depth = 0, skip?: Axis): void {
+    let cx = 0, cy = 0;
+    const n = p.length / 2;
+    for (let i = 0; i < p.length; i += 2) { cx += p[i]; cy += p[i + 1]; }
+    cx /= n; cy /= n;
+    const ax = this.pick(cx, cy, skip);
+    if (!ax || depth >= 3) { out.push({ p, ax }); return; }
+    const tmp = this.tmp;
+    axisAt(ax, cx, cy, false, tmp);
+    if (tmp[2] > ax.hw + 0.3) { out.push({ p, ax }); return; }       // its middle is already outside: nothing to cut off
+    const i = tmp[3], dx = ax.x[i + 1] - ax.x[i], dy = ax.y[i + 1] - ax.y[i], l = Math.hypot(dx, dy) || 1;
+    const nx = -dy / l, ny = dx / l, c0 = nx * ax.x[i] + ny * ax.y[i];        // offset = nx * x + ny * y - c0, left positive
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < p.length; k += 2) { const t = nx * p[k] + ny * p[k + 1] - c0; if (t < lo) lo = t; if (t > hi) hi = t; }
+    let inside = p;
+    const EDGE = 0.4;
+    for (const sgn of [1, -1]) {
+      if ((sgn > 0 ? hi : -lo) <= ax.hw + EDGE) continue;
+      const far = clipConvex(inside, -nx * sgn, -ny * sgn, -(c0 * sgn + ax.hw));     // offset * sgn >= hw
+      inside = clipConvex(inside, nx * sgn, ny * sgn, c0 * sgn + ax.hw);            // offset * sgn <= hw
+      if (far.length >= 6) this.split(far, out, depth + 1, ax);
+    }
+    if (inside.length >= 6) out.push({ p: inside, ax });
   }
 }
 
@@ -650,18 +825,21 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   };
 
   // ---- surfaces (carriageways, aprons, squares) and laterite shoulders
+  const axes = WEAR ? axesOf(c, s) : [];
+  const axisIndex = axes.length ? new AxisIndex(axes, c.bounds[0], c.bounds[1]) : undefined;
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
     const kind = rd.rsKind[k];
     if (kind === 1) continue;                       // raised sidewalks are LOD0 detail
     const rings = ringsOf(c, k);
     const layer = rd.rsMat[k];
+    const worn = WEAR && kind === 0 && layer <= L.asphaltLight;        // asphalt: the shader draws its wear
     if (layer === L.pavers) drapePavers(c, rings, solid, kind === 2 ? SHOULDER_Y : ROAD_Y, false);
-    else drapePolygon(c, rings, solid, layer, kind === 2 ? SHOULDER_Y : ROAD_Y);
+    else drapePolygon(c, rings, solid, layer, kind === 2 ? SHOULDER_Y : ROAD_Y, WHITE, undefined, worn ? axisIndex : undefined);
     if (kind !== 0 || layer === L.concreteClean) continue;
     const loose = layer === L.laterite || layer === L.gravel;
-    edgeDust(c, dec, rings, k, otherRoadAt, loose);
+    if (!worn) edgeDust(c, dec, rings, k, otherRoadAt, loose);      // the wear shader lays its own dust along the edges
     if (layer === L.laterite) scatterBlobs(c, rings, dec, 1 / 420, k, false, true);
-    if (loose) continue;
+    if (loose || worn) continue;
     // patches, potholes and oil stains, scattered by area: worn and dusty asphalt mostly
     if (layer === L.asphaltWorn || layer === L.asphaltLight || layer === L.asphalt) {
       const density = layer === L.asphaltWorn ? 1 / 240 : layer === L.asphaltLight ? 1 / 380 : 1 / 2000;
@@ -903,14 +1081,32 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
       prev = cur;
     });
   };
+  // With road wear: precast half-battered kerbstones (a battered face, a rounded nose) in one run, with their
+  // coordinates (metres along, across from the road face, above the road) for the shader, which draws the 915 mm units,
+  // their joints, chips and grime, and the paint block by block. The colour is the paint (black = bare concrete).
+  const kerbStones = (pts: Float64Array, paint: Rgb) => {
+    let prev: number[] | null = null, first: number[] | null = null;
+    const cap = (r: number[]) => { for (let j = 1; j + 1 < r.length; j++) { solid.tri(r[0], r[j], r[j + 1]); solid.tri(r[0], r[j + 1], r[j]); } };
+    walk(c, pts, (x, y, nx, ny, along, h) => {
+      const hr = H(c, x - nx * KERB_W, y - ny * KERB_W);
+      const cur = KERB_PROFILE.map(([o, z]) =>
+        solid.vr(x - nx * o, y - ny * o, h + (hr - h) * (o / KERB_W) + ROAD_Y + z, L.kerb, paint, along, o, z));
+      if (prev) for (let j = 0; j + 1 < cur.length; j++) solid.quad(prev[j], prev[j + 1], cur[j + 1], cur[j]);
+      else first = cur;
+      prev = cur;
+    });
+    if (first && prev && first !== prev) { cap(first); cap(prev); }
+  };
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
     const kind = rd.lnKind[k];
     if (kind !== LK.kerb && kind !== LK.kerbPainted) continue;
     const pts = lineOf(c, k);
     const total = polyLength(pts);
     const hk = hash32((Math.imul(Math.round(pts[0]), 73856093) ^ Math.imul(Math.round(pts[1]), 19349663)) >>> 0);
-    if ((kind === LK.kerbPainted || rand01(hk, 17) < 0.2) && total >= 12) {
-      const paint: Rgb = rand01(hk, 19) < 0.55 ? [236, 188, 36] : [236, 236, 230];
+    const painted = (kind === LK.kerbPainted || rand01(hk, 17) < 0.2) && total >= 12;
+    const paint: Rgb = rand01(hk, 19) < 0.55 ? [236, 188, 36] : [236, 236, 230];
+    if (WEAR) kerbStones(pts, painted ? paint : [0, 0, 0]);
+    else if (painted) {
       for (let d = 0, i = 0; d < total; d += 1, i++) kerbRun(slice(pts, d, Math.min(total, d + 1)), i % 2 ? [42, 42, 42] : paint);
     } else {
       kerbRun(pts, kerbCol);

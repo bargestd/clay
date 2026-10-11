@@ -1,0 +1,322 @@
+[
+ {
+  "id": "ring-eye",
+  "name": "Ring Road Central: eye level along the road",
+  "x": 1089.9,
+  "y": -4328.8,
+  "heading": 77,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "ring-kerb",
+  "name": "Ring Road Central: the kerb, GTA-reference framing",
+  "x": 1089.8,
+  "y": -4328.4,
+  "heading": 105,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "ring-down",
+  "name": "Ring Road Central: the carriageway from 7 m",
+  "x": 1089.7,
+  "y": -4327.9,
+  "heading": 77,
+  "agl": 7,
+  "pitch": -48,
+  "back": 0
+ },
+ {
+  "id": "independence-eye",
+  "name": "Independence Avenue: eye level along the road",
+  "x": 2859.7,
+  "y": -4986.1,
+  "heading": 208,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "independence-kerb",
+  "name": "Independence Avenue: the kerb, GTA-reference framing",
+  "x": 2860.2,
+  "y": -4986.3,
+  "heading": 236,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "independence-down",
+  "name": "Independence Avenue: the carriageway from 7 m",
+  "x": 2860.6,
+  "y": -4986.5,
+  "heading": 208,
+  "agl": 7,
+  "pitch": -48,
+  "back": 0
+ },
+ {
+  "id": "oxford-eye",
+  "name": "Oxford Street, Osu: eye level along the road",
+  "x": 4210.4,
+  "y": -5434.8,
+  "heading": 190,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "oxford-kerb",
+  "name": "Oxford Street, Osu: the kerb, GTA-reference framing",
+  "x": 4210.9,
+  "y": -5434.8,
+  "heading": 218,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "oxford-down",
+  "name": "Oxford Street, Osu: the carriageway from 7 m",
+  "x": 4211.4,
+  "y": -5434.9,
+  "heading": 190,
+  "agl": 7,
+  "pitch": -48,
+  "back": 0
+ },
+ {
+  "id": "liberation-eye",
+  "name": "Liberation Road: eye level along the road",
+  "x": 4403.0,
+  "y": -1712.0,
+  "heading": 192,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "liberation-kerb",
+  "name": "Liberation Road: the kerb, GTA-reference framing",
+  "x": 4403.5,
+  "y": -1712.1,
+  "heading": 220,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "liberation-down",
+  "name": "Liberation Road: the carriageway from 7 m",
+  "x": 4404.0,
+  "y": -1712.2,
+  "heading": 192,
+  "agl": 7,
+  "pitch": -48,
+  "back": 0
+ },
+ {
+  "id": "knave-eye",
+  "name": "Kwame Nkrumah Avenue: eye level along the road",
+  "x": 695.8,
+  "y": -5253.7,
+  "heading": 163,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "knave-kerb",
+  "name": "Kwame Nkrumah Avenue: the kerb, GTA-reference framing",
+  "x": 696.3,
+  "y": -5253.5,
+  "heading": 191,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "knave-down",
+  "name": "Kwame Nkrumah Avenue: the carriageway from 7 m",
+  "x": 696.7,
+  "y": -5253.4,
+  "heading": 163,
+  "agl": 7,
+  "pitch": -48,
+  "back": 0
+ },
+ {
+  "id": "osu-eye",
+  "name": "Lokko Street, Osu: eye level along the road",
+  "x": 4520.5,
+  "y": -6150.5,
+  "heading": 64,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "osu-kerb",
+  "name": "Lokko Street, Osu: the kerb, GTA-reference framing",
+  "x": 4520.3,
+  "y": -6150.0,
+  "heading": 92,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "osu-down",
+  "name": "Lokko Street, Osu: the carriageway from 7 m",
+  "x": 4520.0,
+  "y": -6149.6,
+  "heading": 64,
+  "agl": 7,
+  "pitch": -48,
+  "back": 0
+ },
+ {
+  "id": "legon-eye",
+  "name": "Otele Avenue, East Legon: eye level along the road",
+  "x": 7317.6,
+  "y": 2984.2,
+  "heading": 0,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "legon-kerb",
+  "name": "Otele Avenue, East Legon: the kerb, GTA-reference framing",
+  "x": 7317.1,
+  "y": 2984.2,
+  "heading": 28,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "legon-down",
+  "name": "Otele Avenue, East Legon: the carriageway from 7 m",
+  "x": 7316.6,
+  "y": 2984.2,
+  "heading": 0,
+  "agl": 7,
+  "pitch": -48,
+  "back": 0
+ },
+ {
+  "id": "nima-eye",
+  "name": "Nii Abossey Lane, Nima: eye level along the road",
+  "x": 3019.0,
+  "y": -1575.2,
+  "heading": 121,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "nima-kerb",
+  "name": "Nii Abossey Lane, Nima: the kerb, GTA-reference framing",
+  "x": 3019.2,
+  "y": -1574.8,
+  "heading": 149,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "nima-down",
+  "name": "Nii Abossey Lane, Nima: the carriageway from 7 m",
+  "x": 3019.5,
+  "y": -1574.4,
+  "heading": 121,
+  "agl": 7,
+  "pitch": -48,
+  "back": 0
+ },
+ {
+  "id": "ring-air",
+  "name": "ring: from 120 m, along the road",
+  "x": 1089.5,
+  "y": -4326.9,
+  "heading": 77,
+  "agl": 120,
+  "pitch": -42,
+  "back": 110
+ },
+ {
+  "id": "independence-air",
+  "name": "independence: from 120 m, along the road",
+  "x": 2861.5,
+  "y": -4987.0,
+  "heading": 208,
+  "agl": 120,
+  "pitch": -42,
+  "back": 110
+ },
+ {
+  "id": "liberation-air",
+  "name": "liberation: from 120 m, along the road",
+  "x": 4405.0,
+  "y": -1712.4,
+  "heading": 192,
+  "agl": 120,
+  "pitch": -42,
+  "back": 110
+ },
+ {
+  "id": "legon-air",
+  "name": "legon: from 120 m, along the road",
+  "x": 7315.6,
+  "y": 2984.2,
+  "heading": 0,
+  "agl": 120,
+  "pitch": -42,
+  "back": 110
+ },
+ {
+  "id": "oxford-air",
+  "name": "oxford: from 120 m, along the road",
+  "x": 4212.4,
+  "y": -5435.1,
+  "heading": 190,
+  "agl": 120,
+  "pitch": -42,
+  "back": 110
+ },
+ {
+  "id": "legon-grain",
+  "name": "legon: the surface from 0.8 m",
+  "x": 7316.8,
+  "y": 2984.2,
+  "heading": 20,
+  "agl": 0.8,
+  "pitch": -32,
+  "back": 0
+ },
+ {
+  "id": "oxford-grain",
+  "name": "oxford: the surface from 0.8 m",
+  "x": 4210.9,
+  "y": -5434.8,
+  "heading": 210,
+  "agl": 0.8,
+  "pitch": -32,
+  "back": 0
+ },
+ {
+  "id": "ring-grain",
+  "name": "ring: the surface from 0.8 m",
+  "x": 1090.1,
+  "y": -4329.3,
+  "heading": 97,
+  "agl": 0.8,
+  "pitch": -32,
+  "back": 0
+ }
+]

@@ -78,6 +78,11 @@ export interface Quality {
   /** the volumetric sky's internal resolution relative to the drawing buffer (its cloud march is most of its cost
    *  and scales with it; the sky is soft, and the city's edges against it stay at full resolution) */
   skyScale: number;
+  /** road wear (graphics pass, 11 Oct 2026): asphalt drawn in each road's own coordinates (wheel paths, lane-centre
+   *  oil, long and transverse cracks, alligator cracking, repair patches and trenches, potholes, dust towards the edges)
+   *  and kerbs as precast kerbstones. 0 off (the M4 look), 1 on, 2 with close-range relief (crack and patch edges
+   *  shaded from a height field). `?wear=0|1|2` overrides */
+  roadWear: number;
   /** the sea: 0 the flat M0 plane; 1 a GLSL ocean after gpuocean's wave model (src/render/water), only ever by
    *  request (`?qset=ocean:1`); 2 gpuocean itself, on WebGPU next to the game and composited into the post chain
    *  (src/render/gpuocean). Where 2 cannot run (no WebGPU in the browser, `light` off) the plane stays and the HUD
@@ -96,6 +101,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 250,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
+    roadWear: 0,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
@@ -104,6 +110,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 300,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
+    roadWear: 0,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
@@ -112,6 +119,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroDetailR: 450,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75,
+    roadWear: 1,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
@@ -120,6 +128,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroDetailR: 800,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1,
+    roadWear: 2,
   },
 };
 
@@ -134,6 +143,7 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
   if (params.has('m5')) q.m5 = params.get('m5') === '1';
   if (params.has('hero')) q.hero = params.get('hero') === '1';
   if (params.has('light')) q.light = params.get('light') === '1';
+  if (params.has('wear')) q.roadWear = Math.max(0, Math.min(2, Number(params.get('wear')) || 0));
   if (params.has('sky')) q.sky = params.get('sky') === '0' ? 'off' : q.sky === 'off' ? 'medium' : q.sky;
   const overrides = params.get('qset');
   if (overrides) {

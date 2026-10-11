@@ -79,6 +79,292 @@ const NOISE = /* glsl */ `
 
 
 /**
+ * Road wear (Quality.roadWear): helpers shared by the surface and decal shaders. The lattice hash works on integers, so
+ * it is exact however far from the origin (the float hash above runs out of bits a few kilometres out, where anything
+ * finer than a metre turns blocky), and world-space noise takes the origin's share of the lattice index as a whole
+ * number: the origin moves in 512 m steps, so 512 f must be whole for a noise of f cycles a metre.
+ */
+const WEAR_NOISE = /* glsl */ `
+  float ih(ivec2 c){ uvec2 u = uvec2(c); uint h = (u.x * 1664525u) ^ (u.y * 22695477u + 2654435769u);
+    h ^= h >> 16u; h *= 2246822519u; h ^= h >> 13u; h *= 3266489917u; h ^= h >> 16u; return float(h & 65535u) / 65535.0; }
+  float in1(float x, int salt){ float i = floor(x), f = x - i; int c = int(i); f = f * f * (3.0 - 2.0 * f);
+    return mix(ih(ivec2(c, salt)), ih(ivec2(c + 1, salt)), f); }
+  float in2(vec2 p, int salt){ vec2 i = floor(p), f = p - i; ivec2 c = ivec2(i) + ivec2(salt * 131, salt * 7919); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(ih(c), ih(c + ivec2(1, 0)), f.x), mix(ih(c + ivec2(0, 1)), ih(c + ivec2(1, 1)), f.x), f.y); }
+  float wn(vec2 rel, float f, int salt){ vec2 p = rel * f; vec2 i = floor(p), fr = p - i;
+    ivec2 c = ivec2(i) + ivec2(uOrigin.xz * f) + ivec2(salt * 131, salt * 7919); fr = fr * fr * (3.0 - 2.0 * fr);
+    return mix(mix(ih(c), ih(c + ivec2(1, 0)), fr.x), mix(ih(c + ivec2(0, 1)), ih(c + ivec2(1, 1)), fr.x), fr.y); }
+  // coverage of a line w metres wide at distance d from its middle, seen at px metres a pixel: anti-aliased while it
+  // resolves, then fading by its share of the pixel
+  float lineCov(float d, float w, float px){
+    return px < w ? clamp((0.5 * w - abs(d)) / max(px, 1e-5) + 0.5, 0.0, 1.0) : max(0.0, 1.0 - abs(d) / px) * (w / px); }`;
+
+/**
+ * Asphalt wear in road coordinates (vRd: metres along the road, offset from its centre line, half width; the vertex
+ * colour carries lanes, traffic, wear and a seed: src/gen/roads.ts Axis). Away from any centre line (parking, aprons,
+ * bridge decks) the same wear is laid out on map axes without the lane features.
+ */
+const WEAR_PARS = /* glsl */ `
+  // cellular pattern: half the gap between the two nearest cell centres (the distance to a crack) and the cell's number
+  vec2 cellCrack(vec2 p, int salt){ vec2 i = floor(p), f = p - i; float d1 = 8.0, d2 = 8.0, id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      ivec2 c = ivec2(i) + ivec2(x, y) + ivec2(salt * 37, salt * 91);
+      vec2 o = vec2(ih(c), ih(c + ivec2(1731, 977)));
+      float d = length(vec2(float(x), float(y)) + o - f);
+      if (d < d1) { d2 = d1; d1 = d; id = ih(c + ivec2(55, 3)); } else if (d < d2) d2 = d; }
+    return vec2((d2 - d1) * 0.5, id); }
+  // a repair patch in its cell of the road (cells of len metres along it): the signed distance to its outline (m,
+  // negative inside), a random number for its look, and the outward direction of the nearest edge; nothing where the
+  // cell's draw is above prob
+  vec4 patchAt(float s, float t, float hw, float len, float maxLen, vec2 wid, int salt, float prob){
+    float c = floor(s / len); ivec2 ci = ivec2(int(c), salt);
+    float h0 = ih(ci);
+    if (h0 > prob) return vec4(1e3, 0.0, 0.0, 0.0);
+    float h1 = ih(ci + ivec2(0, 1)), h2 = ih(ci + ivec2(0, 2)), h3 = ih(ci + ivec2(0, 3)), h4 = ih(ci + ivec2(0, 4));
+    float cs = (c + 0.5 + (h1 - 0.5) * 0.5) * len;
+    float room = (0.5 - abs(h1 - 0.5) * 0.5) * len - 0.2;                 // to the cell's nearer end
+    float hl = min(mix(0.45, 0.5 * maxLen, h2 * h2), room);
+    float hwd = min(mix(wid.x, wid.y, h3), hw - 0.1);
+    float ct = (h4 * 2.0 - 1.0) * max(hw - hwd - 0.12, 0.0);
+    vec2 q = abs(vec2(s - cs, t - ct)) - vec2(hl, hwd);
+    vec2 g = q.x > q.y ? vec2(s < cs ? -1.0 : 1.0, 0.0) : vec2(0.0, t < ct ? -1.0 : 1.0);
+    return vec4(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0), h0 / prob, g); }
+  // a crack running along one road axis, d metres from its middle: its coverage, and its groove's slope across it
+  // (the relief is shaded from slopes worked out here, not from screen derivatives, which sparkle on hairlines)
+  float crackLine(float d, float w, float px, float amt, inout float sl){
+    float c = lineCov(d, w, px) * amt; sl += (d < 0.0 ? -0.9 : 0.9) * c; return c; }`;
+
+const WEAR_MAIN = /* glsl */ `
+          if (top && asphalt) {
+            bool ax = vRd.z > 0.05;
+            float s = wxz.x, t = wxz.y, hw = 4.0;
+            float lanes = 2.0, traffic = 0.3, wearL = 0.5; int seed = 7;
+            if (ax) {
+              s = vRd.x; t = vRd.y; hw = vRd.z;
+              vec3 prm = vColor.rgb; diffuseColor.rgb = vec3(1.0);    // the colour is the road, not a tint
+              float pa = floor(prm.r * 255.0 + 0.5);
+              lanes = max(1.0, mod(pa, 16.0)); traffic = floor(pa / 32.0) / 7.0;
+              wearL = prm.g; seed = int(prm.b * 255.0 + 0.5);
+            }
+            float e = hw - abs(t);                              // metres in from the road's own edge
+            float inRoad = ax ? 1.0 - smoothstep(0.15, 1.5, -e) : 0.0;   // lane features fade past the road's width
+            float tp = ax ? t : mod(t, 8.0) - 4.0;              // off the roads: rows 8 m wide
+            float px = max(fwidth(s), fwidth(t));               // metres a pixel
+            vec2 st = vec2(s, t);
+            // the road's axes on the map (unit vectors along and across), to turn slopes in road coordinates into normals
+            if (ax) {
+              vec2 dPx = dFdx(vRel.xz), dPy = dFdy(vRel.xz);
+              float det = dPx.x * dPy.y - dPx.y * dPy.x;
+              vec2 ds = vec2(dFdx(s), dFdy(s)), dt = vec2(dFdx(t), dFdy(t));
+              vec2 a = vec2(ds.x * dPy.y - ds.y * dPx.y, ds.y * dPx.x - ds.x * dPy.x), b = vec2(dt.x * dPy.y - dt.y * dPx.y, dt.y * dPx.x - dt.x * dPy.x);
+              if (abs(det) > 1e-14 && dot(a, a) > 0.0 && dot(b, b) > 0.0) { gS = normalize(a / det); gT = normalize(b / det); }
+            }
+
+            // ---- the stretch: laid at one time, so one tone, with a joint where the next begins; on some stretches
+            // one side of the centre line was relaid later
+            float secL = 70.0 + 90.0 * ih(ivec2(seed, 11));
+            float sc = s / secL, si = floor(sc);
+            float age = ih(ivec2(int(si), seed + 3));
+            if (ih(ivec2(int(si), seed + 5)) > 0.7) age = mix(age, ih(ivec2(int(si), seed + 6)), clamp(t / max(px, 1e-4) + 0.5, 0.0, 1.0) * inRoad);
+            float tone = mix(1.0, mix(0.8, 1.2, age), 0.25 + 0.5 * wearL);
+            float joint = lineCov((0.5 - abs(fract(sc) - 0.5)) * secL + (in1(t * 1.7, seed + 8) - 0.5) * 0.06, 0.012, px) * 0.8;
+
+            // ---- lanes: wheel tracks polished dark and swept clean, drips down the middle
+            float lw = 2.0 * hw / lanes;
+            float lx = (t + hw) / lw, lane = clamp(floor(lx), 0.0, lanes - 1.0);
+            float u = (lx - lane - 0.5) * lw;                   // metres from the lane's middle
+            float tro = min(0.86, lw * 0.3);
+            float trk = exp(-pow((abs(u) - tro) / 0.3, 2.0)) * inRoad;
+            float sideK = lane * 2.0 + step(0.0, u);
+            float polish = trk * (0.45 + 0.55 * in1(s * 0.04 + sideK * 7.3, seed + 12)) * (0.3 + 0.7 * traffic);
+            float oil = exp(-pow(u / 0.36, 2.0)) * inRoad * smoothstep(0.2, 0.7, traffic) * (0.3 + 0.7 * in1(s * 0.06 + lane * 3.1, seed + 13));
+
+            // ---- repairs: patches, a trench along the road, a trench across it
+            vec4 pa1 = patchAt(s + float(seed), tp, hw, 9.0, 7.0, vec2(0.35, min(1.8, hw * 0.55)), seed + 30, mix(0.04, 0.6, wearL));
+            vec4 pa2 = patchAt(s + float(seed) * 3.0, tp, hw, 37.0, 30.0, vec2(0.28, 0.55), seed + 40, mix(0.02, 0.4, wearL));
+            if (pa2.x < pa1.x) pa1 = vec4(pa2.x, fract(pa2.y * 0.6 + 0.4), pa2.zw);
+            float c3 = floor(s / 53.0), h3 = ih(ivec2(int(c3), seed + 50)), p3 = mix(0.03, 0.4, wearL);
+            if (ax && h3 < p3) {
+              float s3 = (c3 + 0.3 + 0.4 * ih(ivec2(int(c3), seed + 51))) * 53.0 + (ih(ivec2(int(c3), seed + 54)) - 0.5) * 0.5 * t;
+              float end3 = ih(ivec2(int(c3), seed + 53)) < 0.45 ? 0.0 : -hw - 2.0;      // nearly half stop at the centre line
+              float w3 = abs(s - s3) - 0.26 - 0.3 * ih(ivec2(int(c3), seed + 52));
+              float d3 = max(w3, end3 - t);
+              if (d3 < pa1.x) pa1 = vec4(d3, fract(h3 / p3 * 0.55 + 0.45), w3 > end3 - t ? vec2(s < s3 ? -1.0 : 1.0, 0.0) : vec2(0.0, -1.0));
+            }
+            float look = pa1.y, rag = fract(look * 7.31);       // look: 0 fresh .. 1 old; rag: how hand-laid the outline is
+            float pd = pa1.x + (in2(st * 2.3, seed + 60) - 0.5) * (rag > 0.6 ? 0.2 : 0.012);
+            float pin = clamp(0.5 - pd / max(px, 1e-4), 0.0, 1.0);
+            float fresh = pin * (1.0 - smoothstep(0.3, 0.5, look));
+            float pTone = look < 0.4 ? 0.56 + 0.3 * look : mix(0.8, 1.2, (look - 0.4) / 0.6);
+            float seam = lineCov(pd, 0.014, px) * 0.75;
+            float tar = fract(look * 3.17) < 0.3 ? lineCov(pd, 0.07 * (0.6 + 0.8 * in1(s * 3.0 + t * 3.0, seed + 61)), px) : 0.0;
+            slope += pa1.zw * lineCov(pd, 0.03, px) * (look < 0.4 ? -0.3 : 0.3);      // a new patch stands proud, an old one has sunk
+
+            // ---- cracks
+            float crk = 0.0;
+            float thr = mix(0.94, 0.36, wearL);
+            if (px < 0.3) {
+              // along the road: the paving joints between lanes
+              float kj = floor(lx + 0.5);
+              if (ax && kj > 0.5 && kj < lanes - 0.5) {
+                float jt = kj * lw - hw + (in1(s * 0.45 + kj * 9.1, seed + 21) - 0.5) * 0.2 + (in1(s * 3.3, seed + 22) - 0.5) * 0.03;
+                crk = max(crk, crackLine(t - jt, mix(0.005, 0.017, in1(s * 1.3 + kj, seed + 23)), px,
+                  smoothstep(thr - 0.2, thr - 0.08, in1(s * 0.04 + kj * 5.3, seed + 20)), slope.y));
+              }
+              // in the wheel tracks, and half a metre in from the edge
+              float tw = (lane + 0.5) * lw - hw + (u < 0.0 ? -tro : tro)
+                + (in1(s * 0.6 + sideK * 4.7, seed + 25) - 0.5) * 0.34 + (in1(s * 4.1 + sideK, seed + 26) - 0.5) * 0.04;
+              crk = max(crk, crackLine(t - tw, mix(0.004, 0.012, in1(s * 1.7 + sideK, seed + 27)), px,
+                smoothstep(thr + 0.06, thr + 0.18, in1(s * 0.05 + sideK * 3.9, seed + 24)) * inRoad, slope.y));
+              float sg = t < 0.0 ? -1.0 : 1.0;
+              float te = sg * (hw - 0.5) + (in1(s * 0.5 + sg * 3.0, seed + 29) - 0.5) * 0.3;
+              crk = max(crk, crackLine(t - te, 0.008, px, smoothstep(thr, thr + 0.12, in1(s * 0.045 + sg * 11.0, seed + 28)) * inRoad, slope.y));
+              // across the road
+              float lt = mix(19.0, 6.5, wearL), cz = floor(s / lt);
+              if (ih(ivec2(int(cz), seed + 40)) < mix(0.1, 0.85, wearL)) {
+                float s0 = (cz + 0.5 + (ih(ivec2(int(cz), seed + 41)) - 0.5) * 0.45) * lt;
+                float mnd = (in1(t * 0.8 + cz * 3.7, seed + 42) - 0.5) * 0.8 + (in1(t * 5.0 + cz, seed + 43) - 0.5) * 0.07;
+                float ext = ih(ivec2(int(cz), seed + 44));
+                float gate = ext < 0.5 ? 1.0 : smoothstep(-0.3, 0.3, (ext < 0.75 ? t : -t) + (ext - 0.75) * hw);
+                gate *= ax ? smoothstep(-0.2, 0.3, e) : smoothstep(0.35, 0.6, in1(t * 0.11 + cz, seed + 45));
+                crk = max(crk, crackLine(s - s0 - mnd, mix(0.005, 0.015, ih(ivec2(int(cz), seed + 46))), px, gate, slope.x));
+              }
+            }
+            // fatigue (alligator) cracking: in the wheel tracks and along the edges of worn roads, in stretches
+            float gband = ax ? max(exp(-pow((abs(u) - tro) / 0.55, 2.0)), smoothstep(1.3, 0.2, e) * 0.5) * inRoad : 1.0;
+            float gthr = mix(1.02, 0.44, wearL);
+            float zone = smoothstep(gthr, gthr + 0.12, ax ? in2(vec2(s * 0.07, sideK * 1.7), seed + 50) : in2(st * 0.07, seed + 50))
+              * smoothstep(0.25, 0.6, gband + (in2(st * 0.9, seed + 51) - 0.5) * 0.5);
+            float blk = 0.0;
+            if (zone > 0.01 && px < 0.07) {
+              vec2 cp = vec2(s / 0.17, t / 0.11) + (in2(st * 2.3, seed + 52) - 0.5) * 0.7;
+              vec2 ce = cellCrack(cp, seed + 53);
+              float a1 = lineCov(ce.x * 0.13, 0.004 + 0.007 * zone * fract(ce.y * 13.7), px) * zone;
+              #if ROAD_WEAR > 1
+              if (zone > 0.5 && px < 0.02) {                    // the middle of a patch of it breaks up finer
+                vec2 ce2 = cellCrack(cp * 2.3 + 7.0, seed + 54);
+                a1 = max(a1, lineCov(ce2.x * 0.055, 0.003, px) * smoothstep(0.5, 0.9, zone));
+              }
+              #endif
+              float fadeA = 1.0 - smoothstep(0.025, 0.07, px);
+              crk = max(crk, a1 * fadeA);
+              blk = (ce.y - 0.5) * zone * fadeA;                // the blocks settle unevenly and weather apart
+              slope += (vec2(ce.y, fract(ce.y * 57.31)) - 0.5) * 0.3 * zone * fadeA * (1.0 - a1);
+            }
+            // potholes: where the cracking has gone furthest, on roads nobody mends; the laterite base shows
+            float hole = 0.0, holeRim = 0.0;
+            {
+              float cq = floor(s / 17.0); ivec2 ci = ivec2(int(cq), seed + 70);
+              if (ih(ci) < smoothstep(0.5, 1.0, wearL) * 0.6 * (1.0 - 0.75 * traffic)) {
+                float sp = (cq + 0.25 + 0.5 * ih(ci + ivec2(0, 1))) * 17.0;
+                float tq = ax ? (floor(ih(ci + ivec2(0, 2)) * lanes) + 0.5) * lw - hw + (ih(ci + ivec2(0, 3)) < 0.5 ? -tro : tro)
+                              : (ih(ci + ivec2(0, 2)) - 0.5) * 6.0;
+                float r = mix(0.16, 0.55, ih(ci + ivec2(0, 4)));
+                vec2 hq = vec2(s - sp, (tp - tq) * 1.25);
+                float dq = length(hq) / r + (in2(st * 3.0, seed + 71) - 0.5) * 0.55 + (in2(st * 11.0, seed + 72) - 0.5) * 0.15;
+                hole = 1.0 - smoothstep(0.78, 0.78 + max(px / r, 0.03), dq);
+                holeRim = smoothstep(1.5, 0.85, dq) * (1.0 - hole);
+                slope += normalize(hq + 1e-4) * smoothstep(0.4, 0.66, dq) * (1.0 - smoothstep(0.7, 0.9, dq)) * 0.8;     // the hole's wall
+              }
+            }
+            // oil: dark, a little glossy, mostly down the middle of the lane
+            float stain = 0.0;
+            if (ax) {
+              float cg = floor(s / 5.0); ivec2 ci = ivec2(int(cg), int(lane) * 131 + seed + 80);
+              if (ih(ci) < 0.1 + 0.5 * traffic) {
+                vec2 c0 = vec2((cg + 0.2 + 0.6 * ih(ci + ivec2(0, 1))) * 5.0, (lane + 0.5) * lw - hw + (ih(ci + ivec2(0, 2)) - 0.5) * 0.9);
+                float r = mix(0.08, 0.42, pow(ih(ci + ivec2(0, 3)), 2.0));
+                stain = (1.0 - smoothstep(0.3, 1.0, length(st - c0) / r + (in2(st * 6.0, seed + 81) - 0.5) * 0.7)) * inRoad * 0.7;
+              }
+            }
+            // laterite dust: off the wheel tracks, thick towards the edges and in the gutter line, less the busier the road
+            // on a road it lies in streaks along the traffic that sweeps it; on open surfaces in drifts
+            float dn = ax ? in2(vec2(s * 0.045, t * 0.7), seed + 90) * 0.55 + in2(vec2(s * 0.21, t * 2.3), seed + 91) * 0.3
+                + mix(0.5, wn(vRel.xz, 1.75, 4), 1.0 - smoothstep(0.03, 0.2, px)) * 0.15
+              : wn(vRel.xz, 0.08984375, 3) * 0.45 + wn(vRel.xz, 0.3515625, 5) * 0.35
+                + mix(0.5, wn(vRel.xz, 1.75, 4), 1.0 - smoothstep(0.03, 0.2, px)) * 0.2;
+            float dEdge = ax ? (exp(-max(e, 0.0) / 0.5) * 0.3 + exp(-max(e, 0.0) / 0.1) * 0.45) * smoothstep(-1.0, -0.1, e)
+              * (0.45 + 0.55 * mix(0.5, wn(vRel.xz, 0.3515625, 5) * 0.6 + wn(vRel.xz, 1.75, 4) * 0.4, 1.0 - smoothstep(0.05, 0.3, px))) : 0.0;
+            float dust = clamp((mix(0.6, 0.2, traffic) * (0.55 + 0.5 * wearL) * (li == 2 ? 1.2 : li == 0 ? 0.7 : 1.0) * 0.55 + dEdge)
+              * smoothstep(0.3, 0.8, dn + dEdge * 0.35) * (1.0 - 0.85 * trk), 0.0, 1.0);
+
+            // ---- put together
+            crk *= 1.0 - fresh;                                 // a new patch has not cracked yet
+            float dark = max(crk, max(seam, joint));
+            float tones = mix(tone, pTone, pin) * (1.0 + blk * 0.25);
+            wMul = vec3(tones * (1.0 - 0.2 * polish) * (1.0 - 0.3 * oil * (1.0 - fresh)) * (1.0 - 0.72 * dark) * (1.0 - 0.6 * stain) * (1.0 - 0.4 * holeRim));
+            rough = clamp(rough * (1.0 - 0.16 * polish - 0.1 * oil) - 0.05 * fresh, 0.3, 1.0);
+            rough = mix(mix(rough, 1.0, max(dark, holeRim * 0.6)), 0.4, stain * 0.7);
+            // overlays, each over what is below: tar-sealed edges, the pothole's floor, dust on top of everything
+            vec3 holeCol = vec3(0.2, 0.115, 0.07) * (0.55 + 0.7 * in2(st * 23.0, seed + 73)) * (0.75 + 0.5 * in2(st * 5.0, seed + 74));
+            wKeep = (1.0 - tar) * (1.0 - hole);
+            wAdd = mix(vec3(0.012) * tar, holeCol, hole);
+            rough = mix(mix(rough, 0.32, tar), 1.0, hole);
+            float da = dust * 0.5 + max(crk, hole) * 0.12 * (0.4 + 0.6 * wearL);
+            wKeep *= 1.0 - da; wAdd = mix(wAdd, vec3(0.32, 0.205, 0.125), da);
+            rough = mix(rough, 0.96, da);
+            tn.xy *= 1.0 - 0.6 * max(da, max(tar, fresh * 0.5));
+            slope *= (1.0 - smoothstep(0.015, 0.06, px)) * (1.0 - smoothstep(20.0, 50.0, dist));
+
+            // ---- exposed aggregate: where traffic and the sun have taken the binder off, the stones stand proud, paler
+            // and a little polished on top, with the dark binder left between them (Kobina's reference, 11 Oct). The
+            // more worn the road the more of it, most in the wheel tracks, none on a fresh patch, under oil, tar or dust.
+            // Stones of about 14 mm resolve within a few metres; farther off they blur into a paler, rougher grey.
+            float expo = max(0.2, smoothstep(0.2, 0.75, wearL + (age - 0.5) * 0.3 + polish * 0.35)) * (li == 0 ? 0.65 : 1.0)
+              * (1.0 - fresh) * (1.0 - stain) * wKeep * (1.0 - dark);
+            float gpx = sqrt(length(dFdx(vRel.xz)) * length(dFdy(vRel.xz)));      // metres a pixel, mean of the two axes
+            float grainVis = 1.0 - smoothstep(0.003, 0.011, gpx);
+            if (grainVis > 0.0 && expo > 0.0) {
+              vec2 gp = vRel.xz * 72.0, gi = floor(gp), gf = gp - gi;
+              ivec2 gc = ivec2(gi) + ivec2(uOrigin.xz * 72.0);
+              vec2 dm = vec2(0.0); float d1 = 64.0, d2 = 64.0, sid = 0.0;
+              for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                ivec2 c = gc + ivec2(x, y);
+                vec2 v = vec2(float(x), float(y)) + vec2(ih(c), ih(c + ivec2(193, 71))) - gf;
+                float dd = dot(v, v);
+                if (dd < d1) { d2 = d1; d1 = dd; dm = v; sid = ih(c + ivec2(7, 311)); } else if (dd < d2) d2 = dd;
+              }
+              float stone = smoothstep(0.0, 0.2, sqrt(d2) - sqrt(d1));           // 0 in the binder between two stones
+              float k = expo * grainVis;
+              grain = dm * (1.7 * stone + 0.25) * k * (0.6 + 0.8 * sid);         // each stone a dome: slope towards its middle
+              wMul *= mix(1.0, mix(0.5, 0.8 + 0.7 * sid, stone), k * 0.85);
+              rough = mix(rough, mix(1.0, 0.45 + 0.35 * sid, stone), k * 0.75);
+            }
+            wMul *= 1.0 + 0.1 * expo * (1.0 - grainVis);
+          }`;
+
+/** Precast kerbstones (layer 10, with road wear): vRd = metres along the kerb, back from the road face, above the road. */
+const KERB_MAIN = /* glsl */ `
+          if (kerb) {
+            vec3 paint = vColor.rgb; diffuseColor.rgb = vec3(1.0);    // the colour is the paint (black = bare concrete)
+            float ks = vRd.x / 0.915, ku = floor(ks), kh = vRd.z, ko = vRd.y;
+            float pxk = max(fwidth(vRd.x), 1e-4);
+            float jointK = lineCov((0.5 - abs(ks - ku - 0.5)) * 0.915, 0.012, pxk);
+            float fine = 1.0 - smoothstep(0.01, 0.06, pxk);
+            vec2 kp = vec2(vRd.x, ko + kh);                     // along the stone and round its section
+            float n1 = in2(kp * vec2(1.3, 9.0), 5), n2 = mix(0.5, in2(kp * vec2(9.0, 40.0), 6), fine), n3 = mix(0.5, in2(kp * vec2(31.0, 120.0), 7), fine);
+            float unit = ih(ivec2(int(ku), 77));
+            vec3 conc = base * (0.84 + 0.26 * unit) * (0.9 + 0.2 * n1);
+            vec3 col = conc;
+            float nose = smoothstep(0.1, 0.145, kh) * (1.0 - smoothstep(0.03, 0.09, ko));    // the rounded top edge takes the knocks
+            if (paint.r + paint.g + paint.b > 0.02) {
+              // painted block by block; the paint goes from the nose first, chips anywhere, thins with the stone's age
+              vec3 pc = mod(ku, 2.0) > 0.5 ? vec3(0.022, 0.022, 0.024) : paint;
+              float keep = smoothstep(0.0, 0.14, n1 * 0.35 + n2 * 0.4 + n3 * 0.25 - mix(0.22, 0.5, nose) - 0.22 * unit + 0.14);
+              col = mix(conc * 0.92, pc * (0.8 + 0.25 * n1), keep);
+              rough = mix(rough, 0.6, keep);
+            }
+            col = mix(col, conc * 1.25, smoothstep(0.62, 0.8, n2 * 0.5 + n3 * 0.5) * nose * 0.8);     // chipped arris: fresh concrete
+            // grime: dark at the foot where water and dust sit, tyre scuffs on the face, dust on the top
+            col *= 1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.07, kh)) * (0.5 + 0.5 * n1);
+            col = mix(col, vec3(0.018), smoothstep(0.6, 0.85, in2(vec2(vRd.x * 0.7, 3.0), 9)) * smoothstep(0.02, 0.06, kh) * (1.0 - smoothstep(0.1, 0.14, kh)) * (0.4 + 0.6 * n2) * 0.6);
+            if (top) col = mix(col, vec3(0.32, 0.205, 0.125), smoothstep(0.35, 0.8, wn(vRel.xz, 0.3515625, 3) * 0.6 + n2 * 0.4) * 0.3);
+            base = col * (1.0 - 0.75 * jointK);
+            // each stone bedded a little differently
+            tn = normalize(tn + vec3((unit - 0.5) * 0.09, (ih(ivec2(int(ku), 78)) - 0.5) * 0.09, 0.0));
+          }`;
+
+/**
  * Interlocking concrete block paving, drawn procedurally so the joints stay crisp at your feet and fade cleanly with
  * distance. The pavers layer's vertex colour carries the pattern (src/gen/roads.ts paverParams): laying direction,
  * pattern (0 herringbone 200 x 100 mm, 1 zig-zag "uni" 225 x 112.5 mm, 2 stretcher bond), colour scheme and tone.
@@ -159,9 +445,11 @@ function stencilCut(m: THREE.Material): void {
 /** Terrain and road surfaces skip pixels inside open drains (drawn after the mask). */
 export function applyDrainCut(m: THREE.Material): void { stencilCut(m); }
 
-export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THREE.MeshStandardMaterial {
+/** `wear`: Quality.roadWear (0 off, 1 road wear and kerbstones, 2 with close-range relief) */
+export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   stencilCut(m);
+  m.defines = { ...m.defines, ROAD_WEAR: wear };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
@@ -169,9 +457,16 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
         attribute float aLayer;
         flat varying float vLayer;
         varying vec3 vRel;
-        uniform vec3 uOrigin;`)
+        uniform vec3 uOrigin;
+        #if ROAD_WEAR > 0
+        attribute vec3 aRd;
+        varying vec3 vRd;
+        #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vLayer = aLayer;${FAR_LIFT}${VERT_REL}`);
+        vLayer = aLayer;${FAR_LIFT}${VERT_REL}
+        #if ROAD_WEAR > 0
+        vRd = aRd;
+        #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         uniform sampler2DArray uAlbedo;
@@ -192,6 +487,11 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
         varying vec3 vRel;
         ${NOISE}
         ${PAVERS_GLSL}
+        #if ROAD_WEAR > 0
+        varying vec3 vRd;
+        ${WEAR_NOISE}
+        ${WEAR_PARS}
+        #endif
         ${STREETLIGHT_GLSL}`)
       .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -200,7 +500,8 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
         {
           int li = int(vLayer + 0.5);
           bool panel = li == 9;                        // precast retaining-wall panels: the clean concrete scan plus joints
-          if (panel) li = 8;
+          bool kerb = li == 10;                        // precast kerbstones: the same scan, units and paint drawn here
+          if (panel || kerb) li = 8;
           float lay = float(li);
           float tile = uTile[li];
           vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);     // flat geometric normal, world space
@@ -235,6 +536,12 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
             vec3 dN = texture(uNormal, vec3(duv, lay)).xyz * 2.0 - 1.0;
             tn = normalize(vec3(tn.xy + dN.xy * nearF * 0.7, tn.z));
           }
+          vec3 wMul = vec3(1.0), wAdd = vec3(0.0); float wKeep = 1.0;
+          vec2 slope = vec2(0.0), gS = vec2(1.0, 0.0), gT = vec2(0.0, 1.0);    // relief: slopes in road coordinates, the road's axes on the map
+          vec2 grain = vec2(0.0);                                              // the aggregate's slope, on the map's axes
+          #if ROAD_WEAR > 0
+${WEAR_MAIN}
+          #else
           // cracking on worn and dusty asphalt, in patches; faded out before it can alias
           if (top && (li == 1 || li == 2) && dist < 60.0 && uTex > 0.5) {
             // ~0.45 m cells in patches a few metres across, hairline and low-contrast like real fatigue cracking
@@ -249,7 +556,9 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
               rough = mix(rough, 1.0, crack * 0.5);
             }
           }
+          #endif
           // aggregate glints: a few stone faces tilted at random and nearly polished catch the sun as you move
+          #if ROAD_WEAR == 0
           if (top && asphalt && dist < 30.0 && uTex > 0.5) {
             vec2 sc = wxz * 40.0;
             float fw = fwidth(sc.x) + fwidth(sc.y);
@@ -261,6 +570,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
               rough = mix(rough, 0.1, chip);
             }
           }
+          #endif
           // heat shimmer: hot asphalt seen at a grazing angle mirrors the sky in wavering patches (daytime)
           float mir = 0.0;
           if (top && asphalt && uNight < 0.5 && uHeat > 0.0) {
@@ -278,7 +588,10 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
           rough = mix(rough, max(rough, 0.85), smoothstep(80.0, 250.0, dist));
           // laterite: keep the scan's detail but pull its colour to the dry-season street tone (sRGB ~180,128,92)
           if (li == 6) { float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(alb, ll * vec3(1.62, 0.92, 0.6), 0.6); }
-          vec3 base = mix(uFlat[li], alb * uTint[li], uTex);
+          vec3 base = mix(uFlat[li], alb * uTint[li], uTex) * wMul * wKeep + wAdd;
+          #if ROAD_WEAR > 0
+${KERB_MAIN}
+          #endif
           if (panel && !top) {
             // 1.5 m panels in staggered rows, 2 cm joints, a tone per panel, rain streaks under the joints
             vec2 wp = vec2(abs(nW.x) > abs(nW.z) ? vRel.z + mod(uOrigin.z, 3.0) : vRel.x + mod(uOrigin.x, 3.0), vRel.y + uOrigin.y);
@@ -355,20 +668,24 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms): THR
           diffuseColor.rgb *= 1.0 - 0.6 * mir;
           roughnessFactor = mix(rough, 0.04, mir);
           vec3 nP = normalize(T * tn.x * useTex + B * tn.y * useTex + nW * mix(1.0, max(tn.z, 0.2), useTex));
+          #if ROAD_WEAR > 0
+          { vec2 sw = slope.x * gS + slope.y * gT + grain; nP = normalize(nP - vec3(sw.x, 0.0, sw.y)); }
+          #endif
           normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
         }`);
   };
-  m.customProgramCacheKey = () => 'road-solid';
+  m.customProgramCacheKey = () => `road-solid-${wear}`;
   return m;
 }
 
 /** Procedural decals: kinds from src/gen/roads.ts DK. */
-export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): THREE.MeshStandardMaterial {
+export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     transparent: true, depthWrite: false, flatShading: true, roughness: 0.75, metalness: 0,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   });
   stencilCut(m);
+  m.defines = { ...m.defines, ROAD_WEAR: wear };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uOrigin: u.uOrigin, uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
@@ -390,6 +707,9 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): TH
         uniform float uNight;
         ${HAZE_PARS}
         ${NOISE}
+        #if ROAD_WEAR > 0
+        ${WEAR_NOISE}
+        #endif
         ${STREETLIGHT_GLSL}
         // signed coverage of [a, b] along x, anti-aliased by the pixel footprint w
         float band(float x, float a, float b, float w){ return clamp(min(x - a, b - x) / max(w, 1e-4) + 0.5, 0.0, 1.0); }`)
@@ -403,8 +723,24 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): TH
           float fw = fwidth(along) * 1.2;
           vec3 paint = vec3(0.74, 0.73, 0.69);
           vec3 col = paint; float a = 0.0; float rough = 0.62;
+          #if ROAD_WEAR > 0
+          // road paint: worn through in patches, crazed and chipped close up, greyed by dust and tyres
+          int sd = int(seed);
+          float mpp = fwidth(vRel.x) + fwidth(vRel.z);                // metres a pixel
+          float fineW = 1.0 - smoothstep(0.1, 0.4, mpp);
+          float n2 = wn(vRel.xz, 0.3515625, sd);
+          float wear = smoothstep(0.18, 0.62, mix(0.5, wn(vRel.xz, 2.6953125, sd + 1), fineW) * 0.6 + n2 * 0.4 + fade * 0.45 - 0.2);
+          float chipW = 1.0 - smoothstep(0.012, 0.05, mpp);
+          if (chipW > 0.0) {
+            float chips = smoothstep(0.56, 0.74, wn(vRel.xz, 11.0, sd + 2) * 0.55 + wn(vRel.xz, 37.0, sd + 3) * 0.45 + (1.0 - fade) * 0.22);
+            wear *= 1.0 - 0.9 * chips * chipW;
+          }
+          paint = mix(paint, paint * vec3(0.6, 0.54, 0.46), clamp(smoothstep(0.3, 0.8, n2) * 0.55 + (1.0 - fade) * 0.35 + 0.1, 0.0, 1.0));
+          col = paint;
+          #else
           float fineW = 1.0 - smoothstep(0.3, 1.0, fwidth(wxz.x * 2.7) + fwidth(wxz.y * 2.7));
           float wear = smoothstep(0.18, 0.62, mix(0.5, rnoise(wxz * 2.7 + seed), fineW) * 0.6 + rnoise(wxz * 0.35 + seed) * 0.4 + fade * 0.45 - 0.2);
+          #endif
           if (kind == 1) { float ph = mod(along + seed * 0.03, 9.0); a = band(ph, 0.0, 3.0, fw); }
           else if (kind == 2 || kind == 4 || kind == 5) { a = 1.0; }
           else if (kind == 3) { float ph = mod(along + seed * 0.03, 12.0); a = band(ph, 0.0, 3.0, fw); }
@@ -478,7 +814,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms): TH
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));`);
   };
-  m.customProgramCacheKey = () => 'road-decal';
+  m.customProgramCacheKey = () => `road-decal-${wear}`;
   return m;
 }
 

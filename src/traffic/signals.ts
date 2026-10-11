@@ -1,0 +1,157 @@
+// Traffic signals: one fixed-time controller per signalised junction (pipeline roads.py signal_sites ->
+// public/data/v1/signals.json). This is the part of the traffic system that exists so far: it runs the lights, and it is
+// what vehicles will ask before they cross a stop line.
+//
+// A site has approaches (a carriageway entering the junction: its stop line's middle, direction of travel, width and
+// lanes) and stages (approaches along one axis run together). A stage shows green for its time, then amber, then every
+// approach is red for the all-red before the next stage; a site with one axis (a pelican crossing) has a second stage in
+// which everything stops. Sites run on one clock (`time`, seconds) with their own offsets, so they are out of step with
+// each other but any two readers agree. Nothing here draws: src/traffic/signalHeads.ts shows the same timing on the
+// heads, computed in the shader from the same numbers.
+//
+// For a vehicle:
+//   const s = signals.ahead(x, y, headingDeg);          // the stop line it is driving at, if any within 80 m
+//   if (s && s.aspect !== GREEN && s.dist < brakingDistance) stop at s.dist
+// `ahead` matches by position and heading, so it needs no road-graph ids; `way` on an approach is the OSM way for
+// systems that have them.
+
+export interface SignalApproach {
+  /** the stop line's middle, local metres */
+  x: number; y: number;
+  /** direction of travel into the junction, degrees clockwise from north */
+  hd: number;
+  /** width of the carriageway the line spans (m) and its lanes */
+  w: number; lanes: number;
+  stage: number;
+  /** OSM way and road class (pipeline roads.py CLS) */
+  way: number; cls: number;
+}
+export interface SignalHead {
+  x: number; y: number;
+  /** the way the head faces, degrees clockwise from north (towards the traffic it controls) */
+  hd: number;
+  /** index of its approach */
+  a: number;
+  /** 1 = mast with an arm over the carriageway, 0 = post */
+  mast: number;
+  /** 1 = stands on a raised sidewalk */
+  sw: number;
+}
+export interface SignalSite {
+  id: number;
+  x: number; y: number;
+  /** radius of the junction box (m): stop lines lie on it */
+  r: number;
+  /** seconds added to the clock at this site */
+  offset: number;
+  /** green time of each stage, seconds */
+  stages: number[];
+  /** a single axis: the last stage is the pedestrians' (no approach has it) */
+  ped: boolean;
+  approaches: SignalApproach[];
+  heads: SignalHead[];
+}
+export interface SignalData { v: number; amber: number; allRed: number; sites: SignalSite[] }
+
+export const RED = 0, AMBER = 1, GREEN = 2;
+export type Aspect = typeof RED | typeof AMBER | typeof GREEN;
+export interface SignalState { aspect: Aspect; /** seconds until the aspect changes */ remaining: number }
+export interface SignalAhead extends SignalState { site: number; approach: number; /** metres to the stop line */ dist: number }
+
+const CELL = 200;
+
+export class Signals {
+  readonly sites: SignalSite[];
+  readonly amber: number;
+  readonly allRed: number;
+  /** the signals' clock, seconds: advance it with tick() by the simulation's time step */
+  time = 0;
+  /** per site: cycle length, and when each stage's green begins within the cycle */
+  readonly cycle: Float32Array;
+  private readonly start: Float32Array[];
+  private readonly grid = new Map<number, [number, number][]>();      // cell -> (site, approach) by stop-line position
+
+  constructor(data: SignalData) {
+    this.sites = data.sites;
+    this.amber = data.amber;
+    this.allRed = data.allRed;
+    this.cycle = new Float32Array(this.sites.length);
+    this.start = [];
+    this.sites.forEach((s, si) => {
+      const st = new Float32Array(s.stages.length);
+      let t = 0;
+      s.stages.forEach((g, k) => { st[k] = t; t += g + this.amber + this.allRed; });
+      this.cycle[si] = t;
+      this.start.push(st);
+      s.approaches.forEach((a, ai) => {
+        const key = this.key(a.x, a.y);
+        let list = this.grid.get(key);
+        if (!list) this.grid.set(key, list = []);
+        list.push([si, ai]);
+      });
+    });
+  }
+
+  private key(x: number, y: number): number { return (Math.floor(x / CELL) + 512) * 4096 + Math.floor(y / CELL) + 512; }
+
+  tick(dt: number): void { this.time += dt; }
+
+  /** seconds since the green of `stage` began at `site` (0 .. cycle) */
+  phase(site: number, stage: number, t = this.time): number {
+    const c = this.cycle[site];
+    return (((t + this.sites[site].offset - this.start[site][stage]) % c) + c) % c;
+  }
+
+  /** what an approach shows at time t, and for how much longer */
+  state(site: number, approach: number, t = this.time): SignalState {
+    const s = this.sites[site], k = s.approaches[approach].stage, g = s.stages[k];
+    const p = this.phase(site, k, t);
+    if (p < g) return { aspect: GREEN, remaining: g - p };
+    if (p < g + this.amber) return { aspect: AMBER, remaining: g + this.amber - p };
+    return { aspect: RED, remaining: this.cycle[site] - p };
+  }
+
+  aspect(site: number, approach: number, t = this.time): Aspect { return this.state(site, approach, t).aspect; }
+
+  /** the stage showing green or amber at a site, or -1 during an all-red */
+  stage(site: number, t = this.time): number {
+    const s = this.sites[site];
+    for (let k = 0; k < s.stages.length; k++) if (this.phase(site, k, t) < s.stages[k] + this.amber) return k;
+    return -1;
+  }
+
+  /** approaches whose stop line's middle lies within r metres of (x, y), nearest first */
+  near(x: number, y: number, r: number): { site: number; approach: number; dist: number }[] {
+    const out: { site: number; approach: number; dist: number }[] = [];
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) {
+      for (let j = Math.floor((y - r) / CELL); j <= Math.floor((y + r) / CELL); j++) {
+        for (const [si, ai] of this.grid.get((i + 512) * 4096 + j + 512) ?? []) {
+          const a = this.sites[si].approaches[ai], d = Math.hypot(a.x - x, a.y - y);
+          if (d <= r) out.push({ site: si, approach: ai, dist: d });
+        }
+      }
+    }
+    return out.sort((p, q) => p.dist - q.dist);
+  }
+
+  /**
+   * The signal a vehicle at (x, y) heading `hd` (degrees clockwise from north) is driving at: the nearest stop line
+   * ahead within `reach` metres on its own carriageway (travelling the approach's way within 40 degrees, and inside the
+   * line's span sideways), with what it shows. Null when there is none: drive on.
+   */
+  ahead(x: number, y: number, hd: number, reach = 80, t = this.time): SignalAhead | null {
+    const h = (hd * Math.PI) / 180, fx = Math.sin(h), fy = Math.cos(h);
+    let best: SignalAhead | null = null;
+    for (const c of this.near(x, y, reach + 12)) {
+      const a = this.sites[c.site].approaches[c.approach];
+      const turn = Math.abs(((a.hd - hd + 540) % 360) - 180);
+      if (turn > 40) continue;
+      const ah = (a.hd * Math.PI) / 180, ax = Math.sin(ah), ay = Math.cos(ah);
+      const dx = a.x - x, dy = a.y - y;
+      const along = dx * ax + dy * ay, across = Math.abs(dx * ay - dy * ax);
+      if (along < -1 || along > reach || across > a.w / 2 + 0.5 || dx * fx + dy * fy < -1) continue;
+      if (!best || along < best.dist) best = { site: c.site, approach: c.approach, dist: Math.max(0, along), ...this.state(c.site, c.approach, t) };
+    }
+    return best;
+  }
+}

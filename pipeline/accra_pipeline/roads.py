@@ -71,6 +71,13 @@ def paved_mat(tag: str, cls: int, key: int) -> int:
 D_NONE, D_OPEN, D_SLAB, D_DITCH = 0, 1, 2, 3
 # markings
 MK_CENTRE_DASH, MK_CENTRE_SOLID, MK_LANE_DASH, MK_EDGE, MK_STOP, MK_ZEBRA, MK_RUT, MK_ARROW = 0, 1, 2, 3, 4, 5, 6, 7
+# wear axes (centre lines for the road shader's wear): which surfaces get one, how far past a chunk they are kept (m),
+# and the traffic level by class (0 service lanes .. 7 motorway)
+AXIS_MATS = ASPHALTS + (M_CONCRETE, M_CONCRETE_OLD)
+AXIS_MARGIN = 20.0
+TRAFFIC = {0: 7, 1: 6, 2: 5, 3: 4, 4: 3, 5: 5, 6: 5, 7: 4, 8: 3, 9: 2, 10: 2, 11: 1, 12: 1, 13: 0, 14: 0, 20: 4}
+# signals: seconds of amber after each green, and of all-red before the next stage
+SIGNAL_AMBER, SIGNAL_ALL_RED = 3, 2
 # roadside barriers
 G_RAIL, G_CONCRETE = 0, 1
 ARROW_STRAIGHT, ARROW_LEFT, ARROW_RIGHT = 1.0, 2.0, 3.0
@@ -81,7 +88,7 @@ F = {"streetlight": 0, "streetlight_double": 1, "streetlight_solar": 2, "utility
      "umbrella_stall": 16, "speed_bump": 17, "palm": 18, "bollard": 19}
 
 LANE_W = {0: 3.6, 1: 3.5, 2: 3.4, 3: 3.3, 5: 3.4, 6: 3.4, 7: 3.3, 8: 3.3}
-DEFAULT_W = {0: 7.5, 1: 7.2, 2: 7.0, 3: 6.8, 4: 6.4, 5: 4.5, 6: 4.5, 7: 4.2, 8: 4.0, 9: 4.0, 10: 5.4, 11: 5.0,
+DEFAULT_W = {0: 7.5, 1: 7.2, 2: 7.0, 3: 6.8, 4: 7.0, 5: 4.5, 6: 4.5, 7: 4.2, 8: 4.0, 9: 4.0, 10: 5.4, 11: 5.0,
              12: 4.2, 13: 3.6, 14: 3.2, 15: 5.0, 16: 1.8, 17: 1.3, 18: 1.6, 19: 2.0, 20: 6.5}
 TWO_WAY_EXTRA = {0: 7.5, 1: 6.0, 2: 5.0, 3: 3.0}    # added when a major class is mapped as one two-way way
 
@@ -118,7 +125,8 @@ def lanes_of(t: dict, cls: int, oneway: bool, width: float) -> int:
         return n
     if cls in PATHS or cls in (13, 14):
         return 1
-    return max(1, int(round(width / (3.4 if cls in MAJOR else 3.0)))) if oneway else max(2, int(round(width / 3.3)))
+    # one-way: by width; two-way: the same number each way (a 9.8 m secondary is two lanes and shoulders, not three lanes)
+    return max(1, int(round(width / (3.4 if cls in MAJOR else 3.0)))) if oneway else 2 * max(1, int(round(width / 7.2)))
 
 
 def sample_line(line: LineString, step: float, trim: float) -> np.ndarray:
@@ -223,6 +231,93 @@ def surface_overrides() -> dict[int, str]:
     except (ValueError, OSError):
         return {}
     return {int(r["way"]): OVERRIDE_TAG[r["surface"]] for r in rows if r.get("surface") in OVERRIDE_TAG and "way" in r}
+
+
+# Lanes each way on the dual carriageways that OSM tags short or not at all, counted on satellite imagery (Google:
+# Airbus / Maxar 2026, looked at only, 11 Oct 2026, tools/roads/satlook.mjs). They only ever raise a count.
+LANES_CHECKED = {"Independence Avenue": 3, "Liberation Road": 3, "Ring Road Central": 3, "Nsawam Road": 3,
+                 "J.J. Rawlings Avenue": 3, "La Road": 3, "George Walker Bush Highway": 3, "Graphic Road": 3,
+                 "Teshie Road": 3, "Accra-Tema Beach Road": 3}
+# Paved shoulder outside the lanes of a one-way carriageway, by class (m), outside the built-up streets (which have
+# kerbs): the hard shoulder of the motorway and the trunk roads, the wide verges of the suburban primaries.
+SHOULDER = {0: 2.2, 1: 2.0, 2: 1.4, 5: 1.0, 6: 1.0}
+
+
+def lane_overrides() -> dict[int, int]:
+    """Lane counts set by hand (public/edits/city-edits.json "lanes": [{"way": id, "lanes": n}]; n is the way's own
+    count: one carriageway of a dual road, or both directions of a two-way road). They win over tags and the checks."""
+    import json
+    if not EDITS.exists():
+        return {}
+    try:
+        rows = json.loads(EDITS.read_text()).get("lanes", [])
+    except (ValueError, OSError):
+        return {}
+    return {int(r["way"]): int(r["lanes"]) for r in rows if "way" in r and 1 <= int(r.get("lanes", 0)) <= 12}
+
+
+def fix_lanes(ways: list, stats: Counter) -> None:
+    """Lane counts and widths beyond the tags: hand overrides, the corridors counted on imagery, short stretches tagged
+    narrower than the road on both sides of them, and the paved shoulders of the big one-way carriageways (`sh`, on the
+    right of travel: the lanes keep the left of the widened surface)."""
+    ov = lane_overrides()
+    for w in ways:
+        w["grown"] = 0.0             # metres added to the tagged width (lanes found on imagery, shoulders)
+        if w["cls"] in PATHS:
+            continue
+        n0 = w["lanes"]
+        if w["id"] in ov:
+            w["lanes"] = ov[w["id"]]
+            stats["lanes_by_hand"] += 1
+        elif w["oneway"] and not w["roundabout"] and w["cls"] in (0, 1, 2, 3) and LANES_CHECKED.get(w["name"], 0) > n0:
+            w["lanes"] = LANES_CHECKED[w["name"]]
+            stats["lanes_checked"] += 1
+        if w["lanes"] != n0:
+            w0 = w["width"]
+            w["width"] = max(w["width"], w["lanes"] * LANE_W.get(w["cls"], 3.3)) if w["lanes"] > n0 else w["lanes"] * LANE_W.get(w["cls"], 3.3)
+            w["grown"] = max(0.0, w["width"] - w0)
+    # a short stretch between two wider stretches of the same road
+    starts, ends = defaultdict(list), defaultdict(list)
+    for k, w in enumerate(ways):
+        if w["oneway"] and w["name"] and w["cls"] in MAJOR:
+            starts[(int(w["ids"][0]), w["name"])].append(k)
+            ends[(int(w["ids"][-1]), w["name"])].append(k)
+    for k, w in enumerate(ways):
+        if not (w["oneway"] and w["name"] and w["cls"] in MAJOR) or w["id"] in ov or w["line"].length > 600:
+            continue
+        before = [ways[j]["lanes"] for j in ends.get((int(w["ids"][0]), w["name"]), []) if j != k]
+        after = [ways[j]["lanes"] for j in starts.get((int(w["ids"][-1]), w["name"]), []) if j != k]
+        if before and after and min(max(before), max(after)) > w["lanes"]:
+            w["lanes"] = min(max(before), max(after))
+            w0 = w["width"]
+            w["width"] = max(w["width"], w["lanes"] * LANE_W.get(w["cls"], 3.3))
+            w["grown"] += w["width"] - w0
+            stats["lanes_gap_filled"] += 1
+    for w in ways:
+        sh = SHOULDER.get(w["cls"], 0.0) if w["oneway"] and not w["roundabout"] else 0.0
+        if sh and w["density"] > 0.2:
+            sh = 0.0            # built up: kerbs, not shoulders (and the widening would eat the planted medians)
+        w["width"] += sh
+        w["grown"] += sh
+        w["sh"] = sh
+
+
+def shift_line(line: LineString, d: float) -> LineString:
+    """the line moved d metres to its left (negative: right), vertex for vertex (mitred), so node ids stay aligned"""
+    c = np.asarray(line.coords, np.float64)[:, :2]
+    seg = c[1:] - c[:-1]
+    ln = np.maximum(np.hypot(seg[:, 0], seg[:, 1]), 1e-9)
+    nrm = np.stack([-seg[:, 1] / ln, seg[:, 0] / ln], axis=1)
+    out = c.copy()
+    for i in range(len(c)):
+        a = nrm[max(0, i - 1)]; b = nrm[min(len(nrm) - 1, i)]
+        m = a + b
+        ml = math.hypot(m[0], m[1])
+        if ml < 1e-6:
+            m, ml = a, 1.0
+        m = m / ml
+        out[i] = c[i] + m * (d / max(0.5, float(m[0] * a[0] + m[1] * a[1])))
+    return LineString(out)
 
 
 PRIOR_SIGMA, PRIOR_ALPHA = 400.0, 2.0
@@ -750,6 +845,164 @@ def write_way_index(ways: list) -> None:
     (dst.parent / "ways-baked.json").write_text(json.dumps({"v": 1, "baked": baked}, separators=(",", ":")))
 
 
+# ------------------------------------------------------------------------------------------- signalised junctions
+def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_sidewalk) -> list[dict]:
+    """One site per signalised junction, for the runtime's signal controllers (src/traffic/signals.ts) and the vehicles
+    that will obey them. OSM maps signals as nodes: on the junction node, on each carriageway's crossing node of a
+    dual-carriageway junction, on the approaches at their stop lines, or alone on a pelican crossing. Nodes within 45 m
+    are one junction. Its box is a circle round them; every carriageway that enters the box towards its middle is an
+    approach, with its stop line where it enters (so the short links inside a big junction are not approaches, which is
+    what put the old per-node lights in the middle of the road). Approaches on one axis share a stage. Each approach gets
+    a head on its kerb (a mast with an arm over a wide approach) and, on a wide one-way carriageway, one on the median,
+    each checked against every carriageway and moved out or dropped."""
+    sig = [(int(nid), x, y) for nid, t, x, y in points if t.get("highway") == "traffic_signals"
+           and DETAIL[0] <= x < DETAIL[2] and DETAIL[1] <= y < DETAIL[3]]
+    if not sig:
+        return []
+    xy = np.array([(x, y) for _, x, y in sig])
+    parent = list(range(len(sig)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    tree = shapely.STRtree([Point(x, y) for _, x, y in sig])
+    for i, (_, x, y) in enumerate(sig):
+        for j in tree.query(Point(x, y).buffer(45.0)):
+            if j != i and math.hypot(xy[j, 0] - x, xy[j, 1] - y) <= 45.0:
+                parent[find(i)] = find(int(j))
+    groups = defaultdict(list)
+    for i in range(len(sig)):
+        groups[find(i)].append(i)
+
+    drivable = [w for w in ground if w["cls"] not in PATHS and w["cls"] != 14]
+    gtree = shapely.STRtree([w["line"] for w in drivable])
+    green_for = {0: 45, 1: 45, 5: 45, 6: 45, 2: 38, 7: 38, 20: 38, 3: 30, 8: 30, 4: 24, 9: 24}
+    sites = []
+    for members in groups.values():
+        cx, cy = float(xy[members, 0].mean()), float(xy[members, 1].mean())
+        c = Point(cx, cy)
+        spread = max(math.hypot(xy[i, 0] - cx, xy[i, 1] - cy) for i in members)
+        cand = [drivable[i] for i in gtree.query(c.buffer(spread + 40.0), predicate="intersects")]
+        if not cand:
+            continue
+        # the box: a node on a crossing needs the crossing road's half width and room for a zebra behind it; a node on
+        # an approach marks the stop line itself; a pelican crossing is at least a zebra deep
+        R = 4.0
+        for i in members:
+            d = math.hypot(xy[i, 0] - cx, xy[i, 1] - cy)
+            if sig[i][0] in junction_nodes:
+                pt = Point(xy[i, 0], xy[i, 1])
+                hw = max((w["width"] / 2 for w in cand if w["line"].distance(pt) < 1.0), default=3.5)
+                R = max(R, d + hw + 3.0)
+            else:
+                R = max(R, d + 1.0)
+        ring = c.buffer(R, quad_segs=16).exterior
+        apps = []
+        for w in cand:
+            if w["line"].length < 8.0 or (w["cls"] == 13 and w["line"].length < 40.0):
+                continue
+            hit = w["line"].intersection(ring)
+            for p in getattr(hit, "geoms", [hit]):
+                if p.is_empty or p.geom_type != "Point":
+                    continue
+                sdist = w["line"].project(p)
+                a = w["line"].interpolate(max(0.0, sdist - 1.0)); b = w["line"].interpolate(min(w["line"].length, sdist + 1.0))
+                tx, ty = b.x - a.x, b.y - a.y
+                n = math.hypot(tx, ty) or 1.0
+                tx, ty = tx / n, ty / n
+                rx, ry = (cx - p.x) / R, (cy - p.y) / R                 # towards the middle of the box
+                inward = tx * rx + ty * ry
+                if abs(inward) < 0.35 or (w["oneway"] and inward < 0):
+                    continue                                              # passing by, or traffic leaving the junction
+                dx, dy = (tx, ty) if inward > 0 else (-tx, -ty)           # direction of travel into the junction
+                run_in = sdist if inward > 0 else w["line"].length - sdist
+                if run_in < 5.0 and w["cls"] in (10, 11, 12, 13):
+                    continue                                              # a stub that ends at the box
+                rgt = (dy, -dx)                                           # the right-hand side of that traffic
+                lanes_in = w["lanes"] if w["oneway"] else max(1, w["lanes"] // 2)
+                sh = w.get("sh", 0.0) if w["oneway"] else 0.0            # the stop line spans the lanes, not the shoulder
+                w_in = w["width"] - sh if w["oneway"] else w["width"] / 2
+                off = -sh / 2 if w["oneway"] else w["width"] / 4
+                px, py = p.x - dx * 0.5 + rgt[0] * off, p.y - dy * 0.5 + rgt[1] * off
+                apps.append({"x": px, "y": py, "d": (dx, dy), "r": rgt, "w": w_in, "lanes": lanes_in, "cls": w["cls"],
+                             "way": int(w["id"]), "oneway": bool(w["oneway"]), "sh": sh, "hd": math.degrees(math.atan2(dx, dy)) % 360})
+        # the same approach reached by two overlapping ways: keep the wider
+        apps.sort(key=lambda a: -a["w"])
+        kept = []
+        for a in apps:
+            if any(math.hypot(a["x"] - k["x"], a["y"] - k["y"]) < 2.5 and abs((a["hd"] - k["hd"] + 180) % 360 - 180) < 25 for k in kept):
+                continue
+            kept.append(a)
+        apps = kept
+        if not apps:
+            continue
+        # stages: approaches along one axis run together
+        axes: list[list] = []
+        for a in sorted(apps, key=lambda a: (a["cls"], -a["w"])):
+            ang = a["hd"] % 180
+            for ax in axes:
+                if min(abs(ang - ax[0]), 180 - abs(ang - ax[0])) < 38:
+                    ax[1].append(a)
+                    break
+            else:
+                axes.append([ang, [a]])
+        stages = []
+        for k, (_, group) in enumerate(axes):
+            for a in group:
+                a["stage"] = k
+            stages.append(max(green_for.get(a["cls"], 16) for a in group))
+        ped = len(stages) == 1
+        if ped:
+            stages.append(14)                                             # everything stops for the crossing
+        # heads
+        heads = []
+
+        def place(x, y, ox, oy, bx, by):
+            """a clear spot for a pole: out from the carriageway first, then back along the approach"""
+            for back in (0.0, 1.5, 3.0):
+                for out in np.arange(0.0, 4.01, 0.5):
+                    qx, qy = x + ox * out - bx * back, y + oy * out - by * back
+                    if not on_road(qx, qy, 0.35):
+                        return qx, qy
+            return None
+        for k, a in enumerate(apps):
+            dx, dy = a["d"]; rx, ry = a["r"]
+            fac = math.degrees(math.atan2(-dx, -dy)) % 360               # the head faces the traffic it controls
+            mast = a["lanes"] >= 3 or (a["lanes"] >= 2 and a["cls"] in MAJOR)
+            q = place(a["x"] + rx * (a["w"] / 2 + a["sh"] + 0.9) - dx * 0.6, a["y"] + ry * (a["w"] / 2 + a["sh"] + 0.9) - dy * 0.6, rx, ry, dx, dy)
+            if q:
+                heads.append({"x": q[0], "y": q[1], "hd": fac, "a": k, "mast": 1 if mast else 0, "sw": 1 if on_sidewalk(*q) else 0})
+            if a["oneway"] and a["lanes"] >= 2:
+                q = place(a["x"] - rx * (a["w"] / 2 + 0.9) - dx * 0.6, a["y"] - ry * (a["w"] / 2 + 0.9) - dy * 0.6, -rx, -ry, dx, dy)
+                if q:
+                    heads.append({"x": q[0], "y": q[1], "hd": fac, "a": k, "mast": 0, "sw": 1 if on_sidewalk(*q) else 0})
+        sid = min(sig[i][0] for i in members)
+        cycle = sum(stages) + len(stages) * (SIGNAL_AMBER + SIGNAL_ALL_RED)
+        sites.append({"id": sid, "x": cx, "y": cy, "r": R, "stages": stages, "ped": ped,
+                      "offset": int(hash32(sid & 0xFFFFFFFF) % cycle), "approaches": apps, "heads": heads})
+    return sites
+
+
+def write_signals(sites: list) -> None:
+    """public/data/v1/signals.json: the signalised junctions (see signal_sites and src/traffic/signals.ts). Metres in the
+    local frame; headings in degrees clockwise from north (an approach's is its direction of travel, a head's the way it
+    faces); a stage's number is its green time in seconds."""
+    import json
+    r2 = lambda v: round(float(v), 2)
+    out = [{"id": s["id"], "x": r2(s["x"]), "y": r2(s["y"]), "r": r2(s["r"]), "offset": s["offset"], "stages": s["stages"],
+            "ped": s["ped"],
+            "approaches": [{"x": r2(a["x"]), "y": r2(a["y"]), "hd": round(a["hd"], 1), "w": r2(a["w"]), "lanes": a["lanes"],
+                            "stage": a["stage"], "way": a["way"], "cls": a["cls"]} for a in s["approaches"]],
+            "heads": [{"x": r2(h["x"]), "y": r2(h["y"]), "hd": round(h["hd"], 1), "a": h["a"], "mast": h["mast"], "sw": h["sw"]}
+                      for h in s["heads"]]} for s in sites]
+    dst = CACHE.parent.parent / "public" / "data" / "v1" / "signals.json"
+    dst.write_text(json.dumps({"v": 1, "amber": SIGNAL_AMBER, "allRed": SIGNAL_ALL_RED, "sites": out}, separators=(",", ":")))
+    print(f"  signals: {len(out)} signalised junctions, {sum(len(s['approaches']) for s in out)} approaches, "
+          f"{sum(len(s['heads']) for s in out)} heads -> {dst.name} ({dst.stat().st_size / 1e3:.0f} kB)", file=sys.stderr)
+
+
 # ------------------------------------------------------------------------------------------- main
 def run() -> None:
     t0 = time.time()
@@ -803,7 +1056,9 @@ def run() -> None:
                      "roundabout": t.get("junction") in ("roundabout", "circular"),
                      "service": t.get("service"), "density": density_at(mid.x, mid.y)})
     stats["ways"] = len(ways)
-    print(f"  {len(ways)} road ways in {time.time() - t0:.0f} s", file=sys.stderr)
+    fix_lanes(ways, stats)
+    print(f"  {len(ways)} road ways in {time.time() - t0:.0f} s; lanes: {stats['lanes_checked']} ways raised by the imagery checks, "
+          f"{stats['lanes_gap_filled']} short stretches filled, {stats['lanes_by_hand']} set by hand", file=sys.stderr)
 
     # ---------------------------------------------------------------- surfaces: tags, then the Sentinel-2 classifier
     # with a neighbourhood prior from the surveyed roads nearby
@@ -910,6 +1165,58 @@ def run() -> None:
             w["median_side"] = best[2]
             w["partner"] = best[1]
             w["median_gap"] = best[0] - w["width"] / 2 - ways[best[1]]["width"] / 2
+    # A carriageway that grew (a lane found on imagery, a shoulder) was mapped as a line for a narrower road, between a
+    # median on one side and often a frontage road or a paved separator on the other. Where it grows is decided by the
+    # room: it may take the median down to 1.2 m between the pair, the rest goes outwards as long as a metre of any
+    # separator is left, and what still does not fit comes off the lane width (down to 2.9 m lanes). The line then
+    # moves by half the difference, vertex for vertex.
+    LANE_MIN = 2.9
+    grown = [k for k, w in enumerate(ways) if "partner" in w and w.get("grown", 0.0) > 0.05]
+    plan, tight = {}, 0
+    if grown:
+        drive = [k for k, w in enumerate(ways) if w["cls"] not in PATHS and w["cls"] != 14]
+        dtree = shapely.STRtree([ways[k]["line"] for k in drive])
+        for k in grown:
+            w = ways[k]
+            g, old = w["grown"], w["width"] - w["grown"]
+            line = w["line"]
+            s0 = line.length / 2
+            mid = line.interpolate(s0)
+            a = line.interpolate(max(0.0, s0 - 2)); b = line.interpolate(min(line.length, s0 + 2))
+            tx, ty = b.x - a.x, b.y - a.y
+            n = math.hypot(tx, ty) or 1.0
+            ox, oy = ty / n * w["median_side"], -tx / n * w["median_side"]        # outwards: away from the partner
+            probe = LineString([(mid.x + ox * (old / 2 + 0.5), mid.y + oy * (old / 2 + 0.5)), (mid.x + ox * (old / 2 + 16), mid.y + oy * (old / 2 + 16))])
+            room = 99.0
+            for j in dtree.query(probe, predicate="intersects"):
+                k2 = drive[j]
+                if k2 == k or k2 == w["partner"]:
+                    continue
+                o = ways[k2]
+                room = min(room, o["line"].distance(mid) - old / 2 - (o["width"] - o.get("grown", 0.0)) / 2)
+            p = ways[w["partner"]]
+            gap0 = mid.distance(p["line"]) - old / 2 - (p["width"] - p.get("grown", 0.0)) / 2       # the median as mapped
+            m_take = min(g, max(0.0, gap0 / 2 - 0.6))
+            o_take = g - m_take
+            fit = max(0.0, room - 1.0)
+            if o_take > fit:
+                give = min(o_take - fit, max(0.0, w["width"] - w.get("sh", 0.0) - w["lanes"] * LANE_MIN))
+                plan[k] = ((o_take - give - m_take) / 2, give)
+                tight += 1
+            else:
+                plan[k] = ((o_take - m_take) / 2, 0.0)
+        for k, (out, give) in plan.items():
+            w = ways[k]
+            w["width"] -= give
+            if abs(out) > 0.02:
+                w["line"] = shift_line(w["line"], -w["median_side"] * out)
+    for w in ways:
+        if "partner" in w:
+            mid = w["line"].interpolate(0.5, normalized=True)
+            w["median_gap"] = mid.distance(ways[w["partner"]]["line"]) - w["width"] / 2 - ways[w["partner"]]["width"] / 2
+    stats["carriageways_grown"] = len(grown)
+    stats["carriageways_tight"] = tight
+    stats["medians_closed"] = sum(1 for w in ways if "partner" in w and w["median_gap"] < 0.3)
     stats["dual_carriageways"] = sum(1 for w in ways if "median_side" in w)
 
     # ---------------------------------------------------------------- street cross-sections
@@ -1131,9 +1438,25 @@ def run() -> None:
     print(f"  per-chunk surfaces, sidewalks, kerbs, shoulders, drains, rails on {workers} processes "
           f"({time.time() - t0:.0f} s)", file=sys.stderr)
 
+    # ---------------------------------------------------------------- signalised junctions
+    surf_polys = [g for tl in tiles.values() for g, m in tl["surfaces"]]
+    surf_tree = shapely.STRtree(surf_polys)
+    sw_tree0 = shapely.STRtree(sw_parts) if sw_parts else None
+
+    def on_road(x: float, y: float, r: float = 0.3) -> bool:
+        """a pole here would stand on a carriageway (any road's, not only the one it belongs to)"""
+        return len(surf_tree.query(Point(x, y).buffer(r, quad_segs=2), predicate="intersects")) > 0
+
+    def on_sidewalk(x: float, y: float) -> bool:
+        return sw_tree0 is not None and len(sw_tree0.query(Point(x, y), predicate="intersects")) > 0
+    sites = signal_sites(osm["points"], ground, {int(n) for n, _, _, _ in junctions}, on_road, on_sidewalk)
+    write_signals(sites)
+    stats["signal_sites"] = len(sites)
+    stats["signal_heads"] = sum(len(s["heads"]) for s in sites)
+    site_tree = shapely.STRtree([Point(s["x"], s["y"]).buffer(s["r"] + 4.0, quad_segs=4) for s in sites]) if sites else None
+
     # ---------------------------------------------------------------- markings
     marks = []   # (LineString, type, width_m)
-    signal_nodes = {nid for nid, t, x, y in osm["points"] if t.get("highway") == "traffic_signals"}
     crossing_pts = [(x, y) for nid, t, x, y in osm["points"] if t.get("highway") == "crossing" or t.get("crossing") in ("zebra", "marked", "traffic_signals", "uncontrolled")]
     for w in ground:
         if w["mat"] not in ASPHALTS + (M_CONCRETE,) or w["cls"] in PATHS or w["cls"] in (12, 13, 14):
@@ -1150,45 +1473,35 @@ def run() -> None:
             marks.append((line, MK_CENTRE_DASH if not (w["cls"] in (1, 2) and w["width"] >= 12) else MK_CENTRE_SOLID, 0.12))
         lanes = w["lanes"]
         per_dir = lanes if w["oneway"] else max(1, lanes // 2)
+        sh = w.get("sh", 0.0)                 # paved shoulder on the right of a one-way carriageway
         if per_dir >= 2:
-            lw = (w["width"] if w["oneway"] else hw) / per_dir
+            lw = ((w["width"] - sh) if w["oneway"] else hw) / per_dir
             for li in range(1, per_dir):
-                o = (-hw + li * lw) if w["oneway"] else (li * lw)
+                o = (-hw + sh + li * lw) if w["oneway"] else (li * lw)
                 for sgn in ((1,) if w["oneway"] else (1, -1)):
                     c = line.offset_curve(sgn * o if not w["oneway"] else o)
                     if not c.is_empty:
                         marks.append((c, MK_LANE_DASH, 0.12))
         if major and w["width"] >= 6:
             for sgn in (1, -1):
-                c = line.offset_curve(sgn * (hw - 0.35))
+                c = line.offset_curve(sgn * (hw - 0.35) if not (sh and sgn < 0) else -(hw - sh - 0.1))
                 if not c.is_empty:
                     marks.append((c, MK_EDGE, 0.15))
-        # stop lines before signals
-        ids = w["ids"]
-        for end, n_i in ((0, 0), (1, len(ids) - 1)):
-            if int(ids[n_i]) in signal_nodes:
-                d = 6.0 + hw
-                if line.length > d + 5:
-                    s = d if end == 0 else line.length - d
-                    p = line.interpolate(s); q = line.interpolate(s + (1 if end == 0 else -1))
-                    tx, ty = q.x - p.x, q.y - p.y
-                    n = math.hypot(tx, ty) or 1
-                    nx, ny = -ty / n, tx / n
-                    a = hw - 0.3
-                    marks.append((LineString([(p.x - nx * a, p.y - ny * a), (p.x + nx * a, p.y + ny * a)]), MK_STOP, 0.4))
-                    # lane arrows 3-8 m before the stop line, pointing at the junction, on the approaching lanes
-                    if major and not (w["oneway"] and end == 0) and line.length > d + 14:
-                        ax, ay = -tx / n, -ty / n                                          # towards the junction
-                        rx, ry = ay, -ax                                                   # right of the approach
-                        per = w["lanes"] if w["oneway"] else max(1, w["lanes"] // 2)
-                        lw = (w["width"] if w["oneway"] else hw) / per
-                        s2 = d + 8 if end == 0 else line.length - d - 8
-                        c0 = line.interpolate(s2)
-                        for li in range(per):
-                            o = (-hw + (li + 0.5) * lw) if w["oneway"] else (li + 0.5) * lw
-                            kind = ARROW_LEFT if (li == 0 and per >= 2) else ARROW_RIGHT if (li == per - 1 and per >= 3) else ARROW_STRAIGHT
-                            bx, by = c0.x + rx * o, c0.y + ry * o
-                            marks.append((LineString([(bx, by), (bx + ax * 5.0, by + ay * 5.0)]), MK_ARROW, kind))
+    # stop lines at the signals' approaches, and lane arrows 8 m before them on the bigger roads
+    for st in sites:
+        for a in st["approaches"]:
+            (dx, dy), (rx, ry), half = a["d"], a["r"], a["w"] / 2 - 0.3
+            if half < 0.8:
+                continue
+            marks.append((LineString([(a["x"] - rx * half, a["y"] - ry * half), (a["x"] + rx * half, a["y"] + ry * half)]), MK_STOP, 0.4))
+            if a["cls"] in MAJOR or a["cls"] in (4, 9):
+                lw = a["w"] / a["lanes"]
+                for li in range(a["lanes"]):
+                    o = (li + 0.5) * lw - a["w"] / 2                     # from the centre-line side out to the kerb
+                    kind = ARROW_LEFT if (li == 0 and a["lanes"] >= 2) else ARROW_RIGHT if (li == a["lanes"] - 1 and a["lanes"] >= 3) else ARROW_STRAIGHT
+                    bx, by = a["x"] - dx * 13.0 + rx * o, a["y"] - dy * 13.0 + ry * o
+                    if on_road(bx, by, 0.2):
+                        marks.append((LineString([(bx, by), (bx + dx * 5.0, by + dy * 5.0)]), MK_ARROW, kind))
     # zebras on marked crossings
     if crossing_pts:
         road_tree = shapely.STRtree([w["line"] for w in ground])
@@ -1304,7 +1617,8 @@ def run() -> None:
                     for x, y, tx, ty in along(w["line"], 40.0, 20.0 * rnd(key, 3)):
                         nx, ny = -ty * side, tx * side
                         px, py = x + nx * off, y + ny * off
-                        furn.append((F["streetlight_double"], px, py, math.atan2(tx, ty), 0))
+                        if not on_road(px, py, 0.2):                     # the median gives way to turn lanes and crossings
+                            furn.append((F["streetlight_double"], px, py, math.atan2(tx, ty), 0))
             else:
                 k = 0
                 solar = rnd(key, 5) < 0.3 and cls in (1, 2, 6, 7)
@@ -1314,7 +1628,7 @@ def run() -> None:
                     off = hw + (0.18 if p["kerb"] else 0) + max(0.6, p["sidewalk"] - 0.4)
                     nx, ny = -ty * side, tx * side
                     px, py = x + nx * off, y + ny * off
-                    if free(px, py, 0.3, allow_sidewalk=True):
+                    if free(px, py, 0.3, allow_sidewalk=True) and not on_road(px, py, 0.4):    # not on a side road's mouth
                         furn.append((F["streetlight_solar"] if solar else F["streetlight"], px, py, math.atan2(-nx, -ny), 0))
                     k += 1
         # utility poles (+ cable spans) on built-up non-major streets
@@ -1363,12 +1677,13 @@ def run() -> None:
                 if free(px, py, rad):
                     furn.append((typ, px, py, math.atan2(-nx, -ny), int(r * 1000) % 8))
         # median palms
-        if "median_side" in w and w.get("median_gap", 0) > 1.6 and key < ways[w["partner"]]["id"] and cls in (1, 2, 3, 6, 7):
+        if "median_side" in w and w.get("median_gap", 0) > 1.0 and key < ways[w["partner"]]["id"] and cls in (1, 2, 3, 6, 7):
             side = w["median_side"]
             off = hw + w["median_gap"] / 2
             for x, y, tx, ty in along(w["line"], 13.0, 13.0 * rnd(key, 53)):
                 nx, ny = -ty * side, tx * side
-                furn.append((F["palm"], x + nx * off, y + ny * off, rnd(int(x), 59) * 6.283, int(rnd(int(y), 61) * 4)))
+                if not on_road(x + nx * off, y + ny * off, 0.25):
+                    furn.append((F["palm"], x + nx * off, y + ny * off, rnd(int(x), 59) * 6.283, int(rnd(int(y), 61) * 4)))
 
     # OSM-mapped furniture
     for nid, t, x, y in osm["points"]:
@@ -1376,6 +1691,17 @@ def run() -> None:
             continue
         hwv, tc = t.get("highway"), t.get("traffic_calming")
         if hwv == "street_lamp":
+            # mapped lamps sit where the mapper clicked, often on the road's own line: move those to the nearest kerb
+            if on_road(x, y, 0.4):
+                near = surf_tree.query(Point(x, y).buffer(0.4, quad_segs=2), predicate="intersects")
+                edge = shapely.union_all([surf_polys[i] for i in near]).boundary
+                q = edge.interpolate(edge.project(Point(x, y)))
+                d = math.hypot(q.x - x, q.y - y)
+                if d < 0.05 or d > 14.0:
+                    continue
+                x, y = q.x + (q.x - x) / d * 0.7, q.y + (q.y - y) / d * 0.7
+                if on_road(x, y, 0.3):
+                    continue
             furn.append((F["streetlight"], x, y, 0.0, 1))
         elif hwv == "bus_stop":
             furn.append(("bus_stop", x, y, t))
@@ -1387,7 +1713,8 @@ def run() -> None:
     for n, c, r, ks in junctions:
         if elev.get(n, 0.0) > 0.3:
             continue
-        sig = n in signal_nodes
+        if site_tree is not None and len(site_tree.query(Point(c), predicate="intersects")):
+            continue                                  # a signalised junction: its heads come from the signal sites
         cls_max = min(ways[k]["cls"] for k in ks)
         for k in ks:
             w = ways[k]
@@ -1412,9 +1739,9 @@ def run() -> None:
             off = w["width"] / 2 + (0.18 if w["profile"][-1]["kerb"] else 0) + 0.7
             px, py = p.x + nx * off, p.y + ny * off
             heading = math.atan2(-tx, -ty)           # faces the approaching traffic
-            if sig:
-                furn2.append((F["traffic_light"], px, py, heading, 1 if w["cls"] in MAJOR else 0))
-            elif w["cls"] in (10, 11, 12, 13) and cls_max in MAJOR | {4, 9}:
+            if on_road(px, py, 0.3):
+                continue
+            if w["cls"] in (10, 11, 12, 13) and cls_max in MAJOR | {4, 9}:
                 if rnd(n, 69) < 0.35:
                     furn2.append((F["stop_sign"], px, py, heading, 0))
             elif w["roundabout"] is False and any(ways[o]["roundabout"] for o in ks):
@@ -1471,7 +1798,7 @@ def run() -> None:
     # ---------------------------------------------------------------- assemble chunks
     chunks = defaultdict(lambda: {"surfaces": [], "sidewalks": [], "shoulders": [], "kerbs": [], "drains": [],
                                   "marks": [], "bridges": [], "rails": [], "furniture": [], "spans": [], "guards": [],
-                                  "crossings": []})
+                                  "crossings": [], "axes": []})
     for key, tl in tiles.items():
         for k in ("surfaces", "sidewalks", "shoulders", "kerbs", "drains", "rails", "crossings"):
             if tl[k]:
@@ -1497,6 +1824,63 @@ def run() -> None:
 
     split_lines(marks, "marks")
     split_lines(guards, "guards")
+
+    # wear axes: the road shader draws wear in each road's own coordinates (metres along, offset from the centre line,
+    # lanes): wheel paths, lane-centre oil, long cracks, repair patches. Every paved carriageway's centre line goes to
+    # the chunks it runs through or beside (a margin, so a road along a chunk border finds its line), with its width,
+    # lanes, traffic level, a seed, how worn it is and the distance along the way where the piece starts (so the wear
+    # runs on across chunk borders). Junctions keep their lines: the wider road's wear runs through.
+    def wear_noise(x: float, y: float) -> float:
+        gx, gy = x / 700.0, y / 700.0
+        i, j = math.floor(gx), math.floor(gy)
+        fx, fy = gx - i, gy - j
+        fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+        c = lambda a, b: hash32(((a * 73856093) ^ (b * 19349663) ^ 0x5EED) & 0xFFFFFFFF) / 4294967296.0
+        return (c(i, j) * (1 - fx) + c(i + 1, j) * fx) * (1 - fy) + (c(i, j + 1) * (1 - fx) + c(i + 1, j + 1) * fx) * fy
+
+    axes = []
+    for w in ground:
+        if w["mat"] not in AXIS_MATS or w["cls"] in PATHS or w["line"].length < 2:
+            continue
+        mid = w["line"].interpolate(0.5, normalized=True)
+        # distress: highways are kept up, arterials less so, side streets least; older surfaces more; then by district
+        # (the streets of a neighbourhood were laid and neglected together) and by street
+        base = {7: 0.16, 6: 0.24, 5: 0.36, 4: 0.46, 3: 0.52, 2: 0.6, 1: 0.66, 0: 0.6}[TRAFFIC.get(w["cls"], 1)]
+        base += {M_ASPHALT: -0.08, M_ASPHALT_WORN: 0.12, M_ASPHALT_LIGHT: 0.06}.get(w["mat"], 0.0)
+        wear = base + 0.5 * (wear_noise(mid.x, mid.y) - 0.5) + 0.36 * (rnd(w["id"], 91) - 0.5)
+        attr = min(15, max(1, w["lanes"])) | (16 if w["oneway"] else 0) | (TRAFFIC.get(w["cls"], 1) << 5)
+        # with a paved shoulder the axis is the middle of the lanes: the shoulder lies past the road's own width, where
+        # the shader draws no wheel tracks, only dust and age
+        line, sh = w["line"], w.get("sh", 0.0)
+        if sh:
+            moved = line.offset_curve(sh / 2)
+            if moved.geom_type == "LineString" and moved.length > 2:
+                if moved.project(Point(line.coords[0])) > moved.project(Point(line.coords[-1])):
+                    moved = LineString(list(moved.coords)[::-1])
+                line = moved
+            else:
+                sh = 0.0
+        axes.append((line, w["width"] - sh, attr, hash32(w["id"] & 0xFFFFFFFF) & 255, int(round(min(1.0, max(0.0, wear)) * 255))))
+    if axes:
+        ax_tree = shapely.STRtree([a[0] for a in axes])
+        for ci in range(nx_c):
+            for cj in range(ny_c):
+                rect = cell_rect(ci, cj)
+                if (ci, cj) not in chunks or not chunks[(ci, cj)]["surfaces"]:
+                    continue
+                big = rect.buffer(AXIS_MARGIN, join_style="mitre")
+                for h in ax_tree.query(big, predicate="intersects"):
+                    line = axes[h][0]
+                    g = line.intersection(big)
+                    for q in getattr(g, "geoms", [g]):
+                        if q.geom_type != "LineString" or q.length < 0.5:
+                            continue
+                        s0, s1 = line.project(Point(q.coords[0])), line.project(Point(q.coords[-1]))
+                        if s1 < s0:
+                            q, s0 = LineString(list(q.coords)[::-1]), s1
+                        chunks[(ci, cj)]["axes"].append((q, *axes[h][1:], s0))
+    stats["axes"] = sum(len(c.get("axes", [])) for c in chunks.values())
+
     for b in bridges:
         mid = b["line"].interpolate(0.5, normalized=True)
         ci, cj = int((mid.x - DETAIL[0]) // CHUNK), int((mid.y - DETAIL[1]) // CHUNK)

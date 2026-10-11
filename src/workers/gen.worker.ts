@@ -11,7 +11,7 @@ import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn } from '../hero/index';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
-import { buildRoadBase, buildRoadDetail, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildRoadBase, buildRoadDetail, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
 import { TerrainSampler } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 import type { GenChunk, GenRequest, GenResponse, WorkerScope } from './protocol';
@@ -60,6 +60,8 @@ function getWalls(file: string): { pack: Promise<WallData>; cached: boolean } {
 function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike[] {
   const out: ArrayBufferLike[] = [];
   if (r?.surface) out.push(r.surface.positions.buffer, r.surface.layers.buffer, r.surface.colors.buffer, r.surface.indices.buffer, r.surface.bounds.buffer);
+  if (r?.surface?.road) out.push(r.surface.road.buffer);
+  if (d?.solid?.road) out.push(d.solid.road.buffer);
   if (r?.decals) out.push(r.decals.positions.buffer, r.decals.uvs.buffer, r.decals.params.buffer, r.decals.indices.buffer, r.decals.bounds.buffer);
   if (d?.solid) out.push(d.solid.positions.buffer, d.solid.layers.buffer, d.solid.colors.buffer, d.solid.indices.buffer, d.solid.bounds.buffer);
   if (d?.mask) out.push(d.mask.positions.buffer, d.mask.indices.buffer, d.mask.bounds.buffer);
@@ -147,6 +149,7 @@ scope.onmessage = (e: MessageEvent) => {
     detail = m.detail;
     chunkSize = m.chunk;
     hero = !!m.hero;
+    setRoadWear(!!m.wear);
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
   } else if (m.type === 'zones') {
     setRoadZones(m.zones);

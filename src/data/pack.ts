@@ -30,6 +30,13 @@ export interface RoadData {
   lnLen: Uint16Array;
   lnVert: Uint32Array;
   lnVerts: Int32Array;
+  /** wear axes (line kind 40: a paved carriageway's centre line, width in lnW). Per line: its index into the ax*
+   *  arrays, -1 for other kinds; null in packs built before the wear pass */
+  lnAx: Int32Array | null;
+  axA: Uint8Array;          // lanes (bits 0-3) | one-way (bit 4) | traffic level 0..7 (bits 5-7)
+  axB: Uint8Array;          // seed
+  axC: Uint8Array;          // wear, 0 new .. 255 worn out
+  axS: Float32Array;        // metres along the way at the line's first vertex
   brW: Uint16Array;         // deck width, dm
   brMat: Uint8Array;
   brKind: Uint8Array;       // 0 bridge span (deck slab on piers), 1 approach on an embankment (retaining walls)
@@ -109,12 +116,21 @@ function decodeRoads(c: Container): RoadData | null {
   const brLen = c.u16('br_len');
   const br = decodeRuns(c.u8('br_lo'), c.u8('br_hi'), brLen);
   const hOff = (c.meta.hOffset as number) ?? -50, hStep = (c.meta.hStep as number) ?? 0.02;
+  const lnKind = c.u8('ln_kind');
+  let lnAx: Int32Array | null = null;
+  if (c.has('ln_ax_a')) {
+    lnAx = new Int32Array(lnKind.length);
+    for (let k = 0, a = 0; k < lnKind.length; k++) lnAx[k] = lnKind[k] === 40 ? a++ : -1;
+  }
+  const none = new Uint8Array(0);
   const zq = c.u16('br_z');
   const brZ = new Float32Array(zq.length);
   for (let k = 0; k < zq.length; k++) brZ[k] = hOff + zq[k] * hStep;
   return {
     rsMat: c.u8('rs_mat'), rsKind: c.u8('rs_kind'), rsRings, rsRingFirst, rsRingLen, rsRingVert: rs.first, rsVerts: rs.verts,
-    lnKind: c.u8('ln_kind'), lnW: c.u8('ln_w'), lnLen, lnVert: ln.first, lnVerts: ln.verts,
+    lnKind, lnW: c.u8('ln_w'), lnLen, lnVert: ln.first, lnVerts: ln.verts,
+    lnAx, axA: lnAx ? c.u8('ln_ax_a') : none, axB: lnAx ? c.u8('ln_ax_b') : none, axC: lnAx ? c.u8('ln_ax_c') : none,
+    axS: lnAx ? c.f32('ln_ax_s') : new Float32Array(0),
     brW: c.u16('br_w'), brMat: c.u8('br_mat'), brKind: c.u8('br_kind'), brLanes: c.u8('br_lanes'), brF: c.u8('br_f'),
     brLen, brVert: br.first, brVerts: br.verts, brZ,
     fxType: c.u8('fx_type'), fxQ: c.i16('fx_q'), fxHead: c.u8('fx_head'), fxVar: c.u8('fx_var'), cbQ: c.i16('cb_q'),

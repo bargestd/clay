@@ -17,7 +17,7 @@ export const PROP = {
   tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30,
 } as const;
 
-const C = {
+export const C = {
   galv: 0x9c9e9b, galvDark: 0x6e7174, concrete: 0xaaa69e, timber: 0x6b5643, black: 0x16171a, darkGrey: 0x3b3d40,
   lampLens: 0xfff2d2, red: 0xb5141c, white: 0xe9e7e0, green: 0x1d6b3c, blue: 0x1f4f9a, solar: 0x1b2740, wood: 0x8a6a48,
   trunk: 0x7d6c5a, frond: 0x4f6d2c, frondDark: 0x3d5622, bump: 0x9a8f6a, bumpPaint: 0xc9a227, insulator: 0xd8d4c8,
@@ -25,7 +25,7 @@ const C = {
 };
 
 // --------------------------------------------------------------------------------------------- modelling kit
-class Model {
+export class Model {
   pos: number[] = []; nrm: number[] = []; col: number[] = []; tint: number[] = []; glow: number[] = [];
   private c = new THREE.Color();
 
@@ -91,7 +91,7 @@ class Model {
   }
 }
 
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 function lampHead(m: Model, x: number, y: number, z: number, len = 0.62): void {
   m.box(x, y, z, 0.3, 0.12, len, C.galvDark, { faces: { ny: [C.lampLens, 0, 1] } });

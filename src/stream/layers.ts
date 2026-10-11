@@ -25,6 +25,7 @@ function solidGeometry(m: SolidMesh): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
   g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
   g.setAttribute('aLayer', new THREE.BufferAttribute(m.layers, 1));
+  if (m.road) g.setAttribute('aRd', new THREE.BufferAttribute(m.road, 3));
   return finish(g, m.indices, m.bounds);
 }
 
@@ -42,7 +43,7 @@ function maskGeometry(m: MaskMesh): THREE.BufferGeometry {
   return finish(g, m.indices, m.bounds);
 }
 
-const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.layers.byteLength + m.colors.byteLength + m.indices.byteLength : 0);
+const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.layers.byteLength + m.colors.byteLength + (m.road?.byteLength ?? 0) + m.indices.byteLength : 0);
 const decalBytes = (m: DecalMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
 const meshBytes = (m: ChunkMesh) => m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + m.indices.byteLength;
 

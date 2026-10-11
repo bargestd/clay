@@ -1,0 +1,132 @@
+[
+ {
+  "id": "sig30936304-air",
+  "name": "signal site from 45 m",
+  "x": 3410.53,
+  "y": -1616.99,
+  "heading": 302,
+  "agl": 45,
+  "pitch": -38,
+  "back": 60
+ },
+ {
+  "id": "sig30936304-eye",
+  "name": "signal approach, eye level",
+  "x": 3458.3,
+  "y": -1637.7,
+  "heading": 302,
+  "agl": 1.6,
+  "pitch": 2,
+  "back": 0
+ },
+ {
+  "id": "sig567464564-air",
+  "name": "signal site from 45 m",
+  "x": 5185.31,
+  "y": 7559.9,
+  "heading": 198,
+  "agl": 45,
+  "pitch": -38,
+  "back": 60
+ },
+ {
+  "id": "sig567464564-eye",
+  "name": "signal approach, eye level",
+  "x": 5205.3,
+  "y": 7616.5,
+  "heading": 198,
+  "agl": 1.6,
+  "pitch": 2,
+  "back": 0
+ },
+ {
+  "id": "sig104349631-air",
+  "name": "signal site from 45 m",
+  "x": 928.37,
+  "y": -6074.78,
+  "heading": 163,
+  "agl": 45,
+  "pitch": -38,
+  "back": 60
+ },
+ {
+  "id": "sig104349631-eye",
+  "name": "signal approach, eye level",
+  "x": 923.1,
+  "y": -6034.5,
+  "heading": 163,
+  "agl": 1.6,
+  "pitch": 2,
+  "back": 0
+ },
+ {
+  "id": "sig1837719740-air",
+  "name": "signal site from 45 m",
+  "x": 3067.1,
+  "y": -2463.74,
+  "heading": 16,
+  "agl": 45,
+  "pitch": -38,
+  "back": 60
+ },
+ {
+  "id": "sig1837719740-eye",
+  "name": "signal approach, eye level",
+  "x": 3059.3,
+  "y": -2506.7,
+  "heading": 16,
+  "agl": 1.6,
+  "pitch": 2,
+  "back": 0
+ },
+ {
+  "id": "sig110599942-air",
+  "name": "signal site from 45 m",
+  "x": 1976.58,
+  "y": -6348.9,
+  "heading": 31,
+  "agl": 45,
+  "pitch": -38,
+  "back": 60
+ },
+ {
+  "id": "sig110599942-eye",
+  "name": "signal approach, eye level",
+  "x": 1938.4,
+  "y": -6384.8,
+  "heading": 31,
+  "agl": 1.6,
+  "pitch": 2,
+  "back": 0
+ },
+ {
+  "id": "lane-independence",
+  "name": "Independence Avenue from 90 m",
+  "x": 2861.5,
+  "y": -4987.0,
+  "heading": 208,
+  "agl": 90,
+  "pitch": -50,
+  "back": 60
+ },
+ {
+  "id": "lane-liberation",
+  "name": "Liberation Road from 90 m",
+  "x": 4405.0,
+  "y": -1712.4,
+  "heading": 192,
+  "agl": 90,
+  "pitch": -50,
+  "back": 60
+ },
+ {
+  "id": "lane-ring",
+  "name": "Ring Road Central from 90 m",
+  "x": 1089.5,
+  "y": -4326.9,
+  "heading": 77,
+  "agl": 90,
+  "pitch": -50,
+  "back": 60
+ }
+]

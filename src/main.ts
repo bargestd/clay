@@ -12,6 +12,8 @@ import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { createHeroMaterials } from './render/heroMaterial';
 import { Landmarks } from './render/landmarks';
+import { SignalHeads } from './traffic/signalHeads';
+import { Signals, type SignalData } from './traffic/signals';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
 import { Props } from './render/props';
 import { EditStore } from './roads/edits';
@@ -59,6 +61,8 @@ interface AccraApi {
   seaNote: string;
   /** roads upgrade: placed structures and the toolbox, for scripted checks */
   roads?: { structures: Structures; toolbox: Toolbox; labels: Labels };
+  /** traffic: the signal controllers (src/traffic/signals.ts), once signals.json has loaded */
+  traffic?: { signals: Signals };
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
   look(x: number, y: number, agl: number, heading: number, pitch: number): void;
   /** resolves when the road texture arrays are on the GPU (or failed / disabled) */
@@ -131,10 +135,10 @@ async function main(): Promise<void> {
   }
   const buildingMat = createBuildingMaterial(shared, q.m5);
   const roadUniforms = createRoadUniforms();
-  const roadMat = createRoadMaterial(roadUniforms, shared);
+  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;   // 5 cm above the terrain at any range
-  const detailSolidMat = createRoadMaterial(roadUniforms, shared);
-  const decalMat = createDecalMaterial(roadUniforms, shared);
+  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
+  const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
   const drainMaskMat = createDrainMaskMaterial();
   // overhead cables: 1 px lines, so they fade out with distance instead of turning into black scribbles from the air
   const cableMat = new THREE.LineBasicMaterial({ color: 0x15161a, transparent: true, depthWrite: false });
@@ -317,12 +321,12 @@ async function main(): Promise<void> {
   lighting?.setGround((x, y) => terrain.heightAt(x, y));
   setProgress(0.35, 'starting the builders…');
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, wear: q.roadWear > 0 });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
-  const structMat = createRoadMaterial(roadUniforms, shared);
+  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
   structMat.stencilWrite = false;                     // drains never cut a bridge
-  const structDecalMat = createDecalMaterial(roadUniforms, shared);
+  const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
   structDecalMat.stencilWrite = false;
   const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
   pool.setZones({ type: 'zones', zones: structures.zones() });
@@ -625,6 +629,13 @@ async function main(): Promise<void> {
   };
   api.roads = { structures, toolbox, labels };
   window.__accra = api;
+  // traffic signals (pipeline roads.py signal_sites): the controllers and their heads. Vehicles will read `signals`
+  let signals: Signals | null = null, signalHeads: SignalHeads | null = null;
+  fetchJson<SignalData>('signals.json').then((d) => {
+    signals = new Signals(d);
+    signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y));
+    api.traffic = { signals };
+  }).catch(() => { /* data built before the signals: no lights */ });
   if (params.has('debug')) debugPanel(api);
 
   // ------------------------------------------------------------------ loop
@@ -697,6 +708,8 @@ async function main(): Promise<void> {
     }
     streaming.pump();
     structures.update(camera, p.y - ground);
+    signals?.tick(dt);
+    signalHeads?.update(p.y - ground, q.roadMaxAgl);
     toolbox.update();
     props.update();
     roadUniforms.uTime.value = now / 1000;
