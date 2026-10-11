@@ -2,7 +2,6 @@
 // vertex-coloured buildings, painted-ground terrain with fbm micro-variation. All GLSL lives in src/render/ so a WebGPU
 // port (TSL) only touches this folder (docs/ARCHITECTURE.md §8.9).
 import * as THREE from 'three';
-import { m5Enabled } from '../core/flags';
 import { SHOP_COLOURS } from '../core/shopColours';
 import type { RoadUniforms } from './roadMaterial';
 
@@ -234,10 +233,10 @@ const FACADE_GLSL = /* glsl */ `
   }
 `;
 
-export function createBuildingMaterial(shared: SharedUniforms): THREE.MeshStandardMaterial {
+/** `m5`: the M5 shells' shader (roofs, class-driven walls; Quality.m5) or the M0 one */
+export function createBuildingMaterial(shared: SharedUniforms, m5: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   m.defines = { USE_UV: '' };
-  const m5 = m5Enabled();
   if (m5) (m.defines as Record<string, string>).M5 = '';
   m.customProgramCacheKey = () => (m5 ? 'building-m5' : 'building-m0');
   m.onBeforeCompile = (sh) => {

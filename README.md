@@ -17,6 +17,7 @@ L labels. You can fly down to standing eye level (1.7 m) to walk the streets; sp
 URL options: `?q=low|medium|high|ultra`, `?qset=key:value,...` (override any quality field, e.g. `roadTex:uastc`,
 `terrain:clipmap`, `splat:nearest`, `macroFmt:webp`), `?bm=<bookmark>&view=overview|low`, `?perf=1`,
 `?curve=1` (Earth curvature), `?debug` (terrain panel: relief exaggeration, curvature, LOD mode),
+`?m5=0|1` (the M5 buildings: roofs, compound walls, the authored and hand-built ones; on by default on High and Ultra),
 `?qset=ocean:0|1|2` (the sea: the plane, the GLSL ocean, gpuocean on WebGPU, which also draws the lagoons, the
 reservoir and the rivers; High and Ultra default to 2),
 `#@lat,lon,agl,heading,pitch` (the reference viewer's hash).

@@ -41,7 +41,11 @@ export interface Quality {
   lod0Radius: number;
   /** road texture arrays: 'uastc' (7 MB albedo), 'etc1s' (1.8 MB) or 'none' (flat colours) */
   roadTex: string;
-  /** M5 authored buildings (faithful recreations, src/hero) instead of the procedural ones; needs ?m5=1 */
+  /** M5 buildings: straight-skeleton roofs, eaves, parapets, class-driven shaders, compound walls and gates, building
+   *  detail; and with `hero` the authored ones. On High and Ultra since 10 Oct 2026 (Kobina); Low and Medium keep the
+   *  M0 shells. `?m5=0|1` overrides at any quality (the building packs serve both) */
+  m5: boolean;
+  /** M5 authored buildings (faithful recreations, src/hero) instead of the procedural ones; needs `m5` */
   hero: boolean;
   /** authored buildings' small parts (mullions, frames, sills, rails) within this distance (m); beyond, the glass
    *  shader draws the mullion lines */
@@ -88,7 +92,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, antialias: true,
-    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', hero: false, heroDetailR: 250,
+    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 250,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
   },
@@ -96,7 +100,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, antialias: true,
-    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', hero: false, heroDetailR: 300,
+    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 300,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
   },
@@ -104,7 +108,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, antialias: true,
-    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', hero: true, heroDetailR: 450,
+    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroDetailR: 450,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75,
   },
@@ -112,7 +116,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
     terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, antialias: true,
-    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', hero: true, heroDetailR: 800,
+    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroDetailR: 800,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1,
   },
@@ -126,6 +130,7 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
   const name = params.get('q') as PresetName | null;
   const q: Quality = { ...PRESETS[name && name in PRESETS ? name : defaultPreset()] };
   q.workers = Math.min(q.workers, Math.max(2, (navigator.hardwareConcurrency || 4) - 2));
+  if (params.has('m5')) q.m5 = params.get('m5') === '1';
   if (params.has('hero')) q.hero = params.get('hero') === '1';
   if (params.has('light')) q.light = params.get('light') === '1';
   if (params.has('sky')) q.sky = params.get('sky') === '0' ? 'off' : q.sky === 'off' ? 'medium' : q.sky;

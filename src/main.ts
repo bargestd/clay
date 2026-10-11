@@ -8,7 +8,6 @@ import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming } from './stream/streaming';
 import { buildingDetailLayer, buildingLayer, detailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
-import { m5Enabled } from './core/flags';
 import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { createHeroMaterials } from './render/heroMaterial';
@@ -128,7 +127,7 @@ async function main(): Promise<void> {
     const [x0, y0, x1, y1] = frame.detail;
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
   }
-  const buildingMat = createBuildingMaterial(shared);
+  const buildingMat = createBuildingMaterial(shared, q.m5);
   const roadUniforms = createRoadUniforms();
   const roadMat = createRoadMaterial(roadUniforms, shared);
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;   // 5 cm above the terrain at any range
@@ -294,7 +293,7 @@ async function main(): Promise<void> {
   lighting?.setGround((x, y) => terrain.heightAt(x, y));
   setProgress(0.35, 'starting the builders…');
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, hero: m5Enabled() && q.hero });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared);
@@ -305,12 +304,12 @@ async function main(): Promise<void> {
   pool.setZones({ type: 'zones', zones: structures.zones() });
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
-  const heroMats = m5Enabled() && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined;
+  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined;
   const streaming = new Streaming(frame, manifest, pool, scene, [
     buildingLayer(buildingMat, q, heroMats),
     roadLayer(roadMat, decalMat, q),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q),
-    ...(m5Enabled() ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
+    ...(q.m5 ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
   ], q);
   streaming.held.add('roads').add('detail').add('walls').add('bdetail');      // first the buildings around the start: flyable sooner
   structures.onZones = (zones, dirty) => {

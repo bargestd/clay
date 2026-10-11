@@ -256,7 +256,7 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
 - [ ] `npm run shots -- M5` (14 bookmarks, overview and low, into `docs/screens/M5/`): the harness builds `dist/` and serves `vite preview` on :4173, so tell the other session first, and add `&m5=1` to the URL in `tools/shots.mjs` (or flip the default flag). Delete the WIP folders `docs/screens/m5-wip*` or keep the before/after sheet
 - [ ] `npm run bench -- M5` into `docs/perf/`
 - [ ] PROGRESS.md final entry (changes, perf table against M3, screenshots, A/B results, known issues); ATTRIBUTION.md (nothing new so far: palettes are original, references are links only); the M5 checklist block near the top of PROGRESS.md; landmarks.md unaffected
-- [ ] flip `m5Enabled()` to default on; decide whether to keep the legacy shader path
+- [x] default on: **on High and Ultra since 10 Oct 2026, on Kobina's word** (done by the Water session at his request). The flag is now a quality field, `Quality.m5` (`src/core/quality.ts`; `?m5=0|1` overrides at any quality); `src/core/flags.ts` and `m5Enabled()` are gone, `createBuildingMaterial` and the gen pool's init take it from `q`. Low and Medium keep the M0 shells and the legacy shader path, so that path stays
 - [ ] commit by path (§8), then show the user the screenshots and wait for their go
 
 ---
