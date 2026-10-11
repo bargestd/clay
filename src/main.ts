@@ -52,9 +52,11 @@ interface AccraApi {
   lighting: Lighting | null;
   /** the sea on High and Ultra, once loaded, for look-dev from the harness: gpuocean on WebGPU (its renderer and the
    *  pass that composites it, and in `inland` the second instance that draws the lagoons, the reservoir and the
-   *  rivers), or the GLSL ocean where that cannot run (`?qset=ocean:1`; `ocean:0` keeps the plane) */
+   *  rivers); or the GLSL ocean, which is only there when asked for (`?qset=ocean:1`; `ocean:0` keeps the plane).
+   *  `seaNote` says why gpuocean is not drawing when the quality asks for it ('' while it is, or is starting) */
   gpuSea: GpuSea | null;
   water: Ocean | null;
+  seaNote: string;
   /** roads upgrade: placed structures and the toolbox, for scripted checks */
   roads?: { structures: Structures; toolbox: Toolbox; labels: Labels };
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
@@ -177,6 +179,39 @@ async function main(): Promise<void> {
     const g = gpuSea, c = groundClasses;
     terrainData.then((data) => g.addInland({ ...c, data })).catch((e: unknown) => console.error('gpuocean inland', e));
   };
+  /** why gpuocean is not drawing the water although the quality asks for it (shown in the HUD); '' while it is */
+  let seaNote = '';
+  let seaRestarts = 0, seaUpAt = 0;
+  /**
+   * Starts gpuocean (quality `ocean` 2). Whatever stops it, the sea stays the plane and says why: the GLSL ocean is
+   * never a stand-in for it (Kobina, 11 Oct 2026: a page that had quietly fallen back to it showed him a sea that is
+   * not gpuocean's). A start that fails is tried again, and a lost device brings a fresh one (the frame loop).
+   */
+  const startGpuSea = (attempt = 0): void => {
+    if (!lighting) { seaNote = 'plain water: gpuocean needs the lighting chain (light is off)'; return; }
+    const post = lighting.post;
+    seaNote = '';
+    terrainData.then((data) => import('./render/gpuocean').then((m) => m.createGpuSea({
+      data, camera, composer: post.composer, ao: post.ao, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
+      refraction: q.preset === 'ultra' ? 0.75 : 0.5,
+    }))).then((g) => {
+      if (!g) {
+        seaNote = 'plain water: this browser has no WebGPU, which gpuocean needs';
+        console.warn(`gpuocean: ${seaNote}`);
+        return;
+      }
+      gpuSea = g;
+      g.on = sea.visible;
+      sea.visible = false;
+      seaUpAt = performance.now();
+      inlandAsked = false;
+      tryInland();
+    }).catch((e: unknown) => {
+      console.error('gpuocean', e);
+      if (attempt < 3) setTimeout(() => startGpuSea(attempt + 1), 1500 * (attempt + 1));
+      else seaNote = `plain water: gpuocean could not start (${e instanceof Error ? e.message : String(e)})`;
+    });
+  };
   /** what the picker leaves out: it wants the ground under the water */
   const pickHide: THREE.Object3D[] = [sky.mesh, sea];
 
@@ -273,18 +308,7 @@ async function main(): Promise<void> {
           pickHide.push(o.mesh);
           memory.add('ocean', o.gpuBytes);
         }).catch((e: unknown) => console.error('ocean', e));
-      if (q.ocean >= 2 && lighting) {
-        const post = lighting.post;
-        import('./render/gpuocean')
-          .then((m) => m.createGpuSea({ data, camera, composer: post.composer, ao: post.ao, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1, refraction: q.preset === 'ultra' ? 0.75 : 0.5 }))
-          .then((g) => {
-            if (!g) return glslOcean();
-            gpuSea = g;
-            g.on = sea.visible;
-            sea.visible = false;
-            tryInland();
-          }).catch((e: unknown) => { console.error('gpuocean', e); return glslOcean(); });
-      } else glslOcean();
+      if (q.ocean >= 2) startGpuSea(); else glslOcean();
     }
   }).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));
 
@@ -491,6 +515,7 @@ async function main(): Promise<void> {
     ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting,
     get water() { return ocean; },
     get gpuSea() { return gpuSea; },
+    get seaNote() { return seaNote; },
     goto(id, view = 'overview') {
       const b = bookmarks.find((x) => x.id === id);
       if (!b) return false;
@@ -694,10 +719,13 @@ async function main(): Promise<void> {
     let inlandFrame: GpuInland | null = null;
     if (gpuSea) {
       if (gpuSea.ocean.failed) {
-        // the WebGPU device was lost: back to the plane
+        // the WebGPU device was lost (the GPU process restarted, the machine slept): the plane while a new one is made
         if (gpuSea.on) sea.visible = true;
-        gpuSea.pass.enabled = false;
+        gpuSea.dispose();
         gpuSea = null;
+        if (now - seaUpAt > 60000) seaRestarts = 0;
+        if (seaRestarts++ < 4) setTimeout(() => startGpuSea(), 1000);
+        else seaNote = 'plain water: gpuocean keeps losing its WebGPU device (reload to try again)';
       } else if (!gpuSea.on) gpuSea.pass.enabled = false;
       else {
         // gpuocean's night is a sun below the horizon (its moon rises opposite); the game's is a look on the same sun
@@ -756,7 +784,8 @@ async function main(): Promise<void> {
       const s = streaming.stats();
       hudStats.textContent = `${Math.round(p.y - ground)} m up · ${Math.round(cam.flySpeed)} m/s · ${frames.summary().fps.toFixed(0)} fps\n`
         + `${s.buildings.toLocaleString()} of ${streaming.totalBuildings.toLocaleString()} buildings loaded\n`
-        + `${ll.lat.toFixed(4)}°N, ${Math.abs(ll.lon).toFixed(4)}°${ll.lon < 0 ? 'W' : 'E'}`;
+        + `${ll.lat.toFixed(4)}°N, ${Math.abs(ll.lon).toFixed(4)}°${ll.lon < 0 ? 'W' : 'E'}`
+        + (seaNote ? `\n${seaNote}` : '');
     }
     if (perf.due(dt)) {
       const s = streaming.stats(), r = s.layers.roads, d = s.layers.detail;

@@ -78,10 +78,11 @@ export interface Quality {
   /** the volumetric sky's internal resolution relative to the drawing buffer (its cloud march is most of its cost
    *  and scales with it; the sky is soft, and the city's edges against it stay at full resolution) */
   skyScale: number;
-  /** the sea: 0 the flat M0 plane; 1 a GLSL ocean after gpuocean's wave model (src/render/water); 2 gpuocean itself,
-   *  on WebGPU next to the game and composited into the post chain (src/render/gpuocean), falling back to 1 where the
-   *  browser has no WebGPU or `light` is off. With 2 the inland water (lagoons, the reservoir, rivers) is gpuocean's
-   *  too; otherwise the terrain paints it */
+  /** the sea: 0 the flat M0 plane; 1 a GLSL ocean after gpuocean's wave model (src/render/water), only ever by
+   *  request (`?qset=ocean:1`); 2 gpuocean itself, on WebGPU next to the game and composited into the post chain
+   *  (src/render/gpuocean). Where 2 cannot run (no WebGPU in the browser, `light` off) the plane stays and the HUD
+   *  says why: it never falls back to 1. With 2 the inland water (lagoons, the reservoir, rivers) is gpuocean's too;
+   *  otherwise the terrain paints it */
   ocean: number;
   /** gpuocean's frame size relative to the drawing buffer (it is laid over the scene with a linear filter) */
   oceanScale: number;

@@ -13,7 +13,8 @@ is still his to give.
 
 On High and Ultra the sea is gpuocean itself: Kobina's WebGPU / WGSL renderer running on its own device next to the
 WebGL city, with the game's camera, sun, sky colours and coast, composited into the post chain's HDR scene by depth.
-Where the browser has no WebGPU (or `?light=0`) a GLSL ocean stands in; Low and Medium keep the plane.
+Where the browser has no WebGPU (or `?light=0`) the plane stays and the page says why; the GLSL ocean is only there by
+request (`?qset=ocean:1`). Low and Medium keep the plane.
 
 The inland water (Korle Lagoon and the Odaw, Weija reservoir, the Densu and its delta, the salt ponds, every pond and
 stream the ground classes call water) is gpuocean too: a second instance on the same device, wearing his river, lake
@@ -42,6 +43,24 @@ and lagoon presets, laid on the terrain's own water pixels by the terrain shader
 - **A profiler bug to know about**: until this round `waterprof` put a variant's values back *after* switching to the
   plane, so any run with a variant that set `on` measured "plane" with the ocean still drawing. Numbers from such runs
   (ocean about equal to the plane) were wrong; nothing in this file or in a commit message came from one.
+
+## 11 Oct 2026: a page showing the GLSL port instead of gpuocean
+
+Kobina, looking at the roads session's page on :5177: "what I'm seeing for the water is not what we got from gpu-ocean
+but the broken rebuild you made before. why? FIX IT NOW!" The code and data were intact (both dev servers gave gpuocean
+in a headless WebGPU browser and in the app's own pane, every time I loaded them), so his page had fallen back at its
+own start; which of the triggers it was could not be reproduced. The mechanism was mine: any failure to start gpuocean
+(no adapter, an error while creating it, `light` off) silently put the GLSL ocean in its place, the port he had already
+turned down, and a lost WebGPU device left the plane for the rest of the page's life. Changed in `main.ts`
+(`startGpuSea`) and committed the same day on his word:
+
+- **The GLSL ocean is never a stand-in.** It exists only for `?qset=ocean:1`. Where gpuocean cannot run the sea stays
+  the plane and the HUD says why under the position readout (`__accra.seaNote`).
+- A start that fails is tried again (three times, 1.5 to 4.5 s apart); a lost device brings a fresh one
+  (`GpuSea.dispose`, then a new start, up to four times a minute).
+- Tested on :5177 with WebGPU removed, with the first two starts made to fail, and with the device destroyed while
+  running: plane and note; gpuocean on the third try; gpuocean and the inland water back within a few seconds.
+- The dev servers have HMR off: **a page already open keeps the code it loaded until it is reloaded by hand.**
 
 ## How it came to this
 

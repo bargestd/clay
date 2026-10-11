@@ -39,6 +39,8 @@ export interface GpuSea {
   inland: GpuInland | null;
   /** makes the inland water (once: the ground classes come in after the city is flyable) */
   addInland(src: InlandSource): Promise<void>;
+  /** takes its pass out of the chain and lets its textures go (after its device was lost: host.ts `failed`) */
+  dispose(): void;
 }
 
 export interface GpuSeaOptions {
@@ -90,6 +92,14 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
         refraction, foam: false });
       sea.inland = { ocean: water, looks: new InlandLooks(water, inland), scene: inland, on: true,
         ms: { data: Math.round(t1 - t0), gpu: Math.round(performance.now() - t1) } };
+    },
+    dispose() {
+      pass.enabled = false;
+      o.composer.removePass(pass);
+      pass.dispose();
+      ocean.texture.dispose();
+      sea.inland?.ocean.texture.dispose();
+      sea.inland = null;
     },
   };
   return sea;

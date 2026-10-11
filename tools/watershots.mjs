@@ -57,7 +57,8 @@ try {
   await page.goto(`${url}?harness=1&q=${opt('q', 'high')}${qset ? `&qset=${qset}` : ''}${extra ? `&${extra}` : ''}`);
   await waitForApp(page);
   await page.waitForFunction(() => window.__accra.gpuSea || window.__accra.water, null, { timeout: 30000 }).catch(() => {});
-  console.log('sea:', await page.evaluate(() => (window.__accra.gpuSea ? 'gpuocean (WebGPU)' : window.__accra.water ? 'GLSL ocean' : 'the plane')));
+  console.log('sea:', await page.evaluate(() => (window.__accra.gpuSea ? 'gpuocean (WebGPU)' : window.__accra.water ? 'GLSL ocean'
+    : `the plane${window.__accra.seaNote ? ` (${window.__accra.seaNote})` : ''}`)));
   // (the inland water follows the ground classes, which come in after the city is flyable)
   await page.waitForFunction(() => !window.__accra.gpuSea || window.__accra.gpuSea.inland, null, { timeout: 30000 }).catch(() => console.log('  no inland water'));
   await page.evaluate((p) => { if (window.__accra.gpuSea) Object.assign(window.__accra.gpuSea.ocean.params, p); }, params);
