@@ -3,6 +3,8 @@
 // pool; finished chunks are uploaded under a per-frame byte budget to keep frames under 33 ms.
 // M4: the same 500 m cells carry several layers (buildings, road base, LOD0 street detail), each with its own radius;
 // jobs of all layers share the pool and the upload budget.
+// A layer may bring its own sites instead of the cell grid (the hand-built landmark models: a rectangle and a file
+// each), and may have a result's vertex buffers put on the GPU over several frames before it is shown (`stage`).
 import * as THREE from 'three';
 import type { Manifest } from '../data/manifest';
 import type { Frame } from '../geo/frame';
@@ -38,10 +40,19 @@ export interface LayerSpec {
   radius(agl: number): number;
   /** priority multiplier: lower comes sooner */
   bias: number;
+  /** the layer's own sites, instead of the cell grid: `ci` is the site's index in this list (the job carries it back),
+   *  `cj` is free for the layer, `file` is what the worker reads */
+  sites?: Cell[];
   /** bytes the result will upload (per-frame budget) */
   bytes(r: GenChunkResult): number;
   /** generation time and item count of a result, for the stats */
   gen(r: GenChunkResult): { ms: number; items: number } | null;
+  /** optional, for results too big to upload in the frame they appear in (a model of several MB): build what `attach`
+   *  will show and name its vertex buffers. The streamer puts those on the GPU a few a frame within the upload
+   *  budget, then calls `attach`, which by then uploads nothing */
+  stage?(cell: Cell, r: GenChunkResult): THREE.BufferAttribute[];
+  /** a staged result that will not be attached after all (the camera left meanwhile): forget it */
+  unstage?(cell: Cell, r: GenChunkResult): void;
   /** create scene objects; null = nothing to show */
   attach(cell: Cell, r: GenChunkResult): Attached | null;
   /** remove scene objects (the streamer disposes geometries of Mesh/LineSegments objects itself) */
@@ -57,8 +68,66 @@ class Layer {
   R = 0;
   nReady = 0; nQueued = 0; nItems = 0; nTris = 0; nBytes = 0;
   genMs = 0; genCount = 0; genItems = 0;
-  constructor(readonly spec: LayerSpec, n: number) {
-    this.slots = Array.from({ length: n }, () => ({ state: 'idle' as State, job: null, att: null }));
+  /** the cell grid, or the layer's own sites */
+  constructor(readonly spec: LayerSpec, readonly cells: Cell[]) {
+    this.slots = Array.from({ length: cells.length }, () => ({ state: 'idle' as State, job: null, att: null }));
+  }
+}
+
+/** a finished result waiting for its turn in the upload budget; `bufs` are its staged vertex buffers, `next` the first not yet sent */
+interface Upload { layer: Layer; cell: number; c: Cell; r: GenChunkResult; bytes: number; bufs: THREE.BufferAttribute[] | null; next: number }
+
+/**
+ * Puts vertex buffers on the GPU ahead of the mesh that will use them. three keeps one GPU buffer per attribute
+ * object and uploads a geometry's attributes when it meets a mesh of it, before it looks at the material. So a mesh
+ * that is never drawn (its material is not visible: no program, no draw call) holds this frame's share of buffers,
+ * and the real geometry, made of the same attribute objects, later finds them uploaded.
+ */
+class Stager {
+  private readonly geo = new THREE.BufferGeometry();
+  readonly mesh: THREE.Mesh;
+  private n = 0;
+
+  constructor() {
+    const mat = new THREE.MeshBasicMaterial();
+    mat.visible = false;
+    this.geo.boundingSphere = new THREE.Sphere();
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.name = 'stager';
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.visible = false;
+  }
+
+  /** last frame's buffers are on the GPU: let go of them */
+  clear(): void {
+    if (!this.n) return;
+    for (let k = 0; k < this.n; k++) this.geo.deleteAttribute(`s${k}`);
+    this.n = 0;
+    this.mesh.visible = false;
+  }
+
+  /** upload with the next frame */
+  add(a: THREE.BufferAttribute): void {
+    this.geo.setAttribute(`s${this.n++}`, a);
+    this.mesh.visible = true;
+  }
+
+  /** Delete the GPU buffers of staged attributes whose mesh will never be shown (three deletes a buffer when a
+   *  geometry it has drawn is disposed with the attribute on it; ours is the only one that has met these). */
+  free(list: THREE.BufferAttribute[], count: number): void {
+    const held: THREE.BufferAttribute[] = [];
+    for (let k = 0; k < this.n; k++) {
+      const a = this.geo.getAttribute(`s${k}`) as THREE.BufferAttribute;
+      this.geo.deleteAttribute(`s${k}`);
+      if (!list.includes(a)) held.push(a);
+    }
+    for (let k = 0; k < count; k++) this.geo.setAttribute(`f${k}`, list[k]);
+    this.geo.dispose();
+    for (let k = 0; k < count; k++) this.geo.deleteAttribute(`f${k}`);
+    this.n = 0;
+    for (const a of held) this.add(a);            // still on their way (staged since the last frame)
+    if (!this.n) this.mesh.visible = false;
   }
 }
 
@@ -81,14 +150,24 @@ export interface StreamStats {
 }
 
 const PREFETCH_SECONDS = 6;
+/** staged uploads that may go at once before the rate applies (bytes): half of Chromium's 16 MB transfer buffer */
+const STAGE_BURST = 8 * 1048576;
 
 export class Streaming {
   private readonly cells: Cell[] = [];
   private readonly index = new Map<number, number>();
   private readonly layers: Layer[];
   private readonly byKind = new Map<LayerKind, Layer>();
-  private uploads: { layer: Layer; cell: number; r: GenChunkResult; bytes: number }[] = [];
+  private uploads: Upload[] = [];
+  private readonly stager = new Stager();
+  /** the layers on the cell grid, and those with their own sites */
+  private readonly grid: Layer[];
+  private readonly sited: Layer[];
+  private visible: boolean | null = null;
   private uploadedFrame = 0;
+  /** staged bytes that may still go (Quality.stageRateMB): refilled with time up to STAGE_BURST */
+  private stageRoom = STAGE_BURST;
+  private stageT = 0;
   attachedFrame = 0;
   packBytes = 0;
   private fetchMs = 0;
@@ -116,8 +195,11 @@ export class Streaming {
       }
     }
     this.totalBuildings = total;
-    this.layers = specs.map((s) => new Layer(s, this.cells.length));
+    this.layers = specs.map((s) => new Layer(s, s.sites ?? this.cells));
+    this.grid = this.layers.filter((l) => !l.spec.sites);
+    this.sited = this.layers.filter((l) => l.spec.sites);
     for (const l of this.layers) this.byKind.set(l.spec.kind, l);
+    scene.add(this.stager.mesh);
     pool.onResult = (r, job) => this.onResult(r, job);
   }
 
@@ -137,39 +219,52 @@ export class Streaming {
       const d = rectDist(c, cx, cy);
       const dp = prefetch ? rectDist(c, px, py) : Infinity;
       c.dist = d;
-      let visible: boolean | null = null;
-      for (const l of this.layers) {
-        const s = l.slots[i], R = l.R;
-        if (R > 0 && (d < R || dp < R * 0.6)) {
-          if (s.state === 'idle') {
-            const file = l.spec.kind === 'buildings' || l.spec.kind === 'bdetail' ? c.file : l.spec.kind === 'walls' ? c.wallFile : c.roadFile;
-            if (!file) { s.state = 'empty'; continue; }
-            s.state = 'queued';
-            l.nQueued++;
-            s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind: l.spec.kind, affinity: c.affinity, priority: 0 });
-          }
-          if (s.state === 'queued' && s.job) {
-            if (visible === null) {
-              this.box.min.set(c.x0, -50, -c.y1); this.box.max.set(c.x1, 400, -c.y0);
-              visible = this.frustum.intersectsBox(this.box);
-            }
-            s.job.priority = Math.min(d * (visible ? 0.6 : 1), dp * 0.9) * l.spec.bias;
-          }
-        } else if (R <= 0 || (d > R * 1.25 + 60 && dp > R * 0.8 + 60)) {
-          this.evict(l, i);
-        }
+      this.visible = null;
+      for (const l of this.grid) this.want(l, c, i, d, dp);
+    }
+    for (const l of this.sited) {
+      for (let i = 0; i < l.cells.length; i++) {
+        const c = l.cells[i];
+        const d = rectDist(c, cx, cy);
+        c.dist = d;
+        this.visible = null;
+        this.want(l, c, i, d, prefetch ? rectDist(c, px, py) : Infinity);
       }
     }
     this.pool.reprioritize();
     for (const l of this.layers) l.spec.update?.(camera);
   }
 
+  /** One layer's slot for one cell or site, `d` from the camera and `dp` from the prefetch point: ask for it, keep its job's priority fresh, or let it go. */
+  private want(l: Layer, c: Cell, i: number, d: number, dp: number): void {
+    const s = l.slots[i], R = l.R;
+    if (R > 0 && (d < R || dp < R * 0.6)) {
+      if (s.state === 'idle') {
+        const kind = l.spec.kind;
+        const file = l.spec.sites || kind === 'buildings' || kind === 'bdetail' ? c.file : kind === 'walls' ? c.wallFile : c.roadFile;
+        if (!file) { s.state = 'empty'; return; }
+        s.state = 'queued';
+        l.nQueued++;
+        s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind, affinity: c.affinity, priority: 0 });
+      }
+      if (s.state === 'queued' && s.job) {
+        if (this.visible === null) {
+          this.box.min.set(c.x0, -50, -c.y1); this.box.max.set(c.x1, 400, -c.y0);
+          this.visible = this.frustum.intersectsBox(this.box);
+        }
+        s.job.priority = Math.min(d * (this.visible ? 0.6 : 1), dp * 0.9) * l.spec.bias;
+      }
+    } else if (R <= 0 || (d > R * 1.25 + 60 && dp > R * 0.8 + 60)) {
+      this.evict(l, i);
+    }
+  }
+
   /** Drop the given layers' chunks that touch a rectangle (local metres) so they generate again (structure edits). */
   invalidate(kinds: LayerKind[], x0: number, y0: number, x1: number, y1: number): void {
     for (const l of this.layers) {
       if (!kinds.includes(l.spec.kind)) continue;
-      for (let i = 0; i < this.cells.length; i++) {
-        const c = this.cells[i];
+      for (let i = 0; i < l.cells.length; i++) {
+        const c = l.cells[i];
         if (c.x1 < x0 || c.x0 > x1 || c.y1 < y0 || c.y0 > y1) continue;
         this.evict(l, i);
       }
@@ -180,18 +275,43 @@ export class Streaming {
   pump(): void {
     this.uploadedFrame = 0;
     this.attachedFrame = 0;
+    this.stager.clear();
     if (!this.uploads.length) return;
-    this.uploads.sort((a, b) => this.cells[a.cell].dist * a.layer.spec.bias - this.cells[b.cell].dist * b.layer.spec.bias);
+    this.uploads.sort((a, b) => a.c.dist * a.layer.spec.bias - b.c.dist * b.layer.spec.bias);
     const budget = this.q.uploadMB * 1048576;
-    let made = 0;
-    while (this.uploads.length && made < this.q.maxNewMeshesPerFrame) {
-      const u = this.uploads[0];
-      if (made > 0 && this.uploadedFrame + u.bytes > budget) break;
-      this.uploads.shift();
+    const now = performance.now();
+    this.stageRoom = this.q.stageRateMB > 0 ? Math.min(STAGE_BURST, this.stageRoom + (now - this.stageT) * this.q.stageRateMB * 1048.576) : Infinity;
+    this.stageT = now;
+    let made = 0, k = 0, spent = false;         // spent: the staged allowance has run out for now
+    while (k < this.uploads.length && made < this.q.maxNewMeshesPerFrame) {
+      const u = this.uploads[k];
       const s = u.layer.slots[u.cell];
-      if (s.state !== 'queued') continue;     // evicted meanwhile
+      if (s.state !== 'queued') {               // evicted meanwhile
+        this.uploads.splice(k, 1);
+        if (u.bufs) { this.stager.free(u.bufs, u.next); u.layer.spec.unstage?.(u.c, u.r); }
+        continue;
+      }
+      if (u.bufs) {
+        // a staged result: its buffers go up a few a frame (at least one, whatever its size) and so many MB a second
+        // (a buffer bigger than the whole allowance goes when the allowance is whole), and it is shown with the last
+        let full = false;
+        while (u.next < u.bufs.length) {
+          const b = u.bufs[u.next].array.byteLength;
+          if (this.uploadedFrame > 0 && this.uploadedFrame + b > budget) { full = true; break; }
+          // (once one result waits on the allowance no later one may take what trickles in: nearest first)
+          if (spent || (b > this.stageRoom && this.stageRoom < STAGE_BURST)) { spent = true; break; }
+          this.stager.add(u.bufs[u.next++]);
+          this.uploadedFrame += b;
+          this.stageRoom -= b;
+        }
+        if (full) break;                        // the frame is full
+        if (u.next < u.bufs.length) { k++; continue; }      // the second is full: the chunks behind it still go
+      } else {
+        if ((made > 0 || this.uploadedFrame > 0) && this.uploadedFrame + u.bytes > budget) break;
+        this.uploadedFrame += u.bytes;
+      }
+      this.uploads.splice(k, 1);
       this.attach(u.layer, u.cell, u.r);
-      this.uploadedFrame += u.bytes;
       this.attachedFrame++;
       made++;
     }
@@ -225,8 +345,8 @@ export class Streaming {
   }
 
   private onResult(r: GenResponse, job: Job): void {
-    const i = this.index.get(job.ci * 4096 + job.cj);
     const l = this.byKind.get(job.kind);
+    const i = l?.spec.sites ? job.ci : this.index.get(job.ci * 4096 + job.cj);
     if (i === undefined || !l) return;
     const s = l.slots[i];
     if (s.job !== job) return;                  // stale
@@ -240,11 +360,12 @@ export class Streaming {
     const g = l.spec.gen(r);
     if (!g) { s.state = 'empty'; s.job = null; l.nQueued--; return; }
     l.genMs += g.ms; l.genItems += g.items; l.genCount++;
-    this.uploads.push({ layer: l, cell: i, r, bytes: l.spec.bytes(r) });
+    const c = l.cells[i];
+    this.uploads.push({ layer: l, cell: i, c, r, bytes: l.spec.bytes(r), bufs: l.spec.stage?.(c, r) ?? null, next: 0 });
   }
 
   private attach(l: Layer, i: number, r: GenChunkResult): void {
-    const s = l.slots[i], c = this.cells[i];
+    const s = l.slots[i], c = l.cells[i];
     const a = l.spec.attach(c, r);
     s.job = null;
     l.nQueued--;
@@ -272,7 +393,7 @@ export class Streaming {
         this.scene.remove(o);
         if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
       }
-      l.spec.detach?.(this.cells[i], a);
+      l.spec.detach?.(l.cells[i], a);
       memory.remove(l.spec.memKind, a.bytes);
     }
     s.state = 'idle'; s.job = null; s.att = null;

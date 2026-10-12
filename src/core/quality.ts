@@ -33,6 +33,14 @@ export interface Quality {
   /** GPU upload budget per frame */
   uploadMB: number;
   maxNewMeshesPerFrame: number;
+  /** staged uploads (src/stream/streaming.ts `stage`) per second, MB, on top of the budget per frame; 0 = no limit.
+   *  Chromium passes vertex data to its GPU process through a 16 MB buffer, and a page that fills it faster than that
+   *  process empties it waits there. Twenty landmark models at once (28 MB), uncapped: sent 3 MB or 1 MB a frame, one
+   *  frame of 0.33 to 0.85 s where the total passed 16 MB; sent at about 14 MB a second, none. With the frame rate
+   *  capped the wait is shorter (0.17 s, once in three). Whether this rate is low enough on a busy GPU is not settled
+   *  (docs/worklog/m5-session.md, 12 Oct 2026). The first 8 MB go at once, so one model (6.5 MB at most) never waits.
+   *  The same on every preset: it is the browser's buffer, not the machine's speed */
+  stageRateMB: number;
   antialias: boolean;
   /** road surfaces + decals within this radius (m), while the camera is below roadMaxAgl */
   roadRadius: number;
@@ -97,7 +105,7 @@ const PRESETS: Record<PresetName, Quality> = {
   low: {
     preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
-    uploadMB: 1, maxNewMeshesPerFrame: 2, antialias: true,
+    uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 250,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
@@ -106,7 +114,7 @@ const PRESETS: Record<PresetName, Quality> = {
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
-    uploadMB: 2, maxNewMeshesPerFrame: 4, antialias: true,
+    uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 300,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
@@ -115,7 +123,7 @@ const PRESETS: Record<PresetName, Quality> = {
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
-    uploadMB: 3, maxNewMeshesPerFrame: 6, antialias: true,
+    uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroDetailR: 450,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75,
@@ -124,7 +132,7 @@ const PRESETS: Record<PresetName, Quality> = {
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
     terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
-    uploadMB: 4, maxNewMeshesPerFrame: 8, antialias: true,
+    uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroDetailR: 800,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1,

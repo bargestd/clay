@@ -11,7 +11,7 @@ import { buildingDetailLayer, buildingLayer, detailLayer, ORDER, roadLayer, wall
 import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { createHeroMaterials } from './render/heroMaterial';
-import { Landmarks } from './render/landmarks';
+import { landmarkLayer } from './render/landmarks';
 import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
@@ -333,21 +333,23 @@ async function main(): Promise<void> {
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined;
-  const streaming = new Streaming(frame, manifest, pool, scene, [
+  // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
+  // building data misses altogether). A streamed layer like the others, within the building radius
+  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR);
+  const streaming: Streaming = new Streaming(frame, manifest, pool, scene, [
     buildingLayer(buildingMat, q, heroMats),
     roadLayer(roadMat, decalMat, q),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q),
     ...(q.m5 ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
+    landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats),
   ], q);
-  streaming.held.add('roads').add('detail').add('walls').add('bdetail');      // first the buildings around the start: flyable sooner
+  // first the buildings around the start: flyable sooner
+  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('landmark');
   structures.onZones = (zones, dirty) => {
     pool.setZones({ type: 'zones', zones });
     for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);
   };
   editsLoaded.then(() => { structures.sync(); pool.setZones({ type: 'zones', zones: structures.zones() }); });
-  // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
-  // building data misses altogether)
-  const landmarkModels = new Landmarks(scene, terrain, heroMats ?? createHeroMaterials(shared, q.heroDetailR), () => streaming.loadRadius, !heroMats);
   // compile the road, decal, mask, cable and prop programs now (in parallel where KHR_parallel_shader_compile exists),
   // not on the frame the first road chunk appears
   {
@@ -700,7 +702,6 @@ async function main(): Promise<void> {
       streamT = 0;
       lastStreamPass = true;
       streaming.update(camera, camVel, p.y - ground);
-      landmarkModels?.update(camera);
       const R = streaming.loadRadius;
       sky.fog.near += (R * 0.38 - sky.fog.near) * 0.25;
       sky.fog.far += (R * 1.02 - sky.fog.far) * 0.25;

@@ -7,6 +7,7 @@ import { buildChunkMeshM5, initBuildingKernel } from '../gen/buildingsM5';
 import { buildWallMesh } from '../gen/walls';
 import { buildBuildingDetail } from '../gen/buildingDetail';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
+import { buildLandmark, landmarkTransfer } from '../gen/landmark';
 import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn } from '../hero/index';
 import { LANDMARKS } from '../hero/landmarks.gen';
@@ -76,6 +77,25 @@ const wallCut = (x: number, y: number): boolean => WALL_CUTS.some(([x0, y0, x1, 
 async function handleChunk(m: GenChunk): Promise<void> {
   const t0 = performance.now();
   active.add(m.id);
+  if (m.kind === 'landmark') {
+    // a hand-built model: its file read and made ready to draw here (nothing is kept: the browser's cache holds the file)
+    const entry = LANDMARKS[m.cj];
+    const res = await fetch(dataRoot + m.file);
+    if (!res.ok) throw new Error(`${m.file}: ${res.status}`);
+    const glb = await res.arrayBuffer();
+    if (cancelled.delete(m.id)) {
+      active.delete(m.id);
+      scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
+      return;
+    }
+    const fetchMsL = performance.now() - t0;
+    const model = terrain ? buildLandmark(glb, entry.anchor, entry.ground ?? [0, 0], terrain) : null;
+    const lmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, landmark: model,
+      fetchMs: fetchMsL, fetchBytes: Number(res.headers.get('content-length')) || glb.byteLength };
+    active.delete(m.id);
+    scope.postMessage(lmsg, landmarkTransfer(model) as Transferable[]);
+    return;
+  }
   if (m.kind === 'walls') {
     const { pack: wp, cached: wc } = getWalls(m.file);
     const wd = await wp;

@@ -1,14 +1,16 @@
 // Messages between the main thread and the workers. Results carry transferable buffers.
 import type { ChunkMesh } from '../gen/buildings';
 import type { HeroMesh } from '../gen/hero/out';
+import type { LandmarkMesh } from '../gen/landmark';
 import type { RoadBase, RoadDetail } from '../gen/roads';
 import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 import type { RoadZone } from '../roads/types';
 
-/** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates */
-export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail';
+/** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates;
+ *  or, for 'landmark', a hand-built model: the job's `cj` is its index in the registry (src/hero/landmarks.gen.ts) and `file` its GLB */
+export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'landmark';
 
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean }
@@ -27,6 +29,8 @@ export interface GenChunkResult {
   mesh: ChunkMesh | null;
   /** M5 authored buildings of a buildings job (src/gen/hero) */
   hero?: HeroMesh | null;
+  /** the model of a landmark job (src/gen/landmark.ts) */
+  landmark?: LandmarkMesh | null;
   road: RoadBase | null;
   detail: RoadDetail | null;
   fetchMs: number;      // pack fetch + decompress + decode (0 when cached)

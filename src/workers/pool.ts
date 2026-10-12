@@ -66,8 +66,16 @@ export class GenPool {
 
   private pump(slot: Slot): void {
     while (slot.inFlight.size < this.maxInFlight && slot.queue.length) {
-      let best = 0;
-      for (let k = 1; k < slot.queue.length; k++) if (slot.queue[k].priority < slot.queue[best].priority) best = k;
+      // a landmark job waits on a download of its own (several MB, a second or more on a slow line): one a worker at
+      // most, so its other place stays with the chunk jobs and a run of models cannot hold the city up
+      let model = false;
+      for (const j of slot.inFlight.values()) if (j.kind === 'landmark') model = true;
+      let best = -1;
+      for (let k = 0; k < slot.queue.length; k++) {
+        if (model && slot.queue[k].kind === 'landmark') continue;
+        if (best < 0 || slot.queue[k].priority < slot.queue[best].priority) best = k;
+      }
+      if (best < 0) break;
       const job = slot.queue.splice(best, 1)[0];
       slot.inFlight.set(job.id, job);
       const msg: GenChunk = { type: 'chunk', id: job.id, ci: job.ci, cj: job.cj, file: job.file, kind: job.kind };
