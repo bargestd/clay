@@ -580,4 +580,22 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
     it sees (a corner dead ahead) before using it;
   - Kobina knows the place: ask nothing, but take what he says over the imagery (the single-storey house ran the other
     way from what the satellite seemed to show under the trees).
+- 12 Oct: the NPA office (Dzorwulu junction) and MultiChoice Ghana (Abelemkpe), both on the N1, hand-built from
+  Kobina's pictures (`npa_office.py`, `multichoice.py`; notes `docs/hero/n1/npa-multichoice.md`). Since the
+  performance gate (11 Oct):
+  - `tools/poseprof.mjs`: frame time at named poses from a pose file, uncapped, interleaved rounds, with a reference
+    pose revisited each round. For a before and after of a model: swap `src/hero/landmarks.gen.ts` (and any spec file)
+    to the old version, run, swap back, run again. Add `--extra=light=0` to read draw calls and triangles: with the
+    lighting on they change from frame to frame as the shadow cascades take turns.
+  - Landmark memory is now registered (`memory.add('landmarks', ...)` in `src/render/landmarks.ts`); it was not
+    counted before. About 2 MB with these two loaded.
+  - Parts repeated tens of times go into the model's meshes, not into instances: an instanced shape is a draw call,
+    and each draw is repeated in the shadow passes. MultiChoice went from 9 draws to 2, the NPA from 5 to 2. Instances
+    are for parts in the hundreds and up (Kaneshie's screen blocks, a wall's tiles).
+  - Registry: Open Buildings footprints are replaced with `drop` (their `ob@x,y` ids) and an `extent`; `replaces`
+    takes OSM ids only and silently matches nothing otherwise ("replaces 0 shipped footprints").
+  - A face is `Face(p0, p1)` with the outside on the right of travel: walk a building's outline anticlockwise.
+  Perf: the report is in the notes file. No frame-time increase at eight poses on High; Low and Medium do not load
+  these models. Not done: the bench flight (neither site is on its route, and the tree held other sessions' unfinished
+  work); the hitch when a model arrives, which is parsed and converted on the main thread like every landmark.
 

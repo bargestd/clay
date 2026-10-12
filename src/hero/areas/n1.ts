@@ -79,16 +79,7 @@ const specs: HeroSpec[] = [
     skin: [{ skin: punched('#f2f1ec', 3.6, [2.0, 1.6], OFFICE, '#6a6f74') }],
     roof: { parapet: 2.2, coping: '#c23a2e' },
   },
-  // The curved glass office by the Petroleum Commission, and the frame going up beside it (crane up, Jul 2024). ref:
-  // Street View N1 Jul 2024 (5.61760,-0.19396 h170): five storeys of glass with rounded corners and white floor bands.
-  // Its small front footprints carry the 44-51 m of the height data (the crane next door): drawn at its height.
-  ...['ob@2890.2,759.4', 'ob@2895.6,777.1', 'ob@2893.2,787.3'].map((id): HeroSpec => ({
-    id, floors: 5, groundH: 4.5, floorH: 3.7, round: 6,
-    skin: [{ skin: { kind: 'curtain', module: 1.5, mullion: '#a9b4bc', glass: { tint: '#5d7f95', refl: 0.55 }, spandrel: { h: 0.6, colour: '#eceeed' } } }],
-    roof: { parapet: 1.4, coping: '#e6e9ea' },
-  })),
-  frame('ob@2856.3,738.0', 8, { cranes: [{ at: [6, 4], h: 40, jib: 35, heading: 20 }] }),
-  frame('ob@2839.6,734.3', 8),
+  // (the National Petroleum Authority's two blocks, east of here, are a hand-built model: blender/landmarks/npa_office.py)
   // ---------------------------------------------------------------------------------------------- Abelemkpe and Achimota
   // The office at 20 N1, Achimota. ref: Street View N1 Sept 2024 (5.61372,-0.22325 h164): seven storeys, white and
   // grey panel piers between bays of blue glass, the top storey rounded with a grey band, a stepped entrance.

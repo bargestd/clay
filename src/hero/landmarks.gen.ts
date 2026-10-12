@@ -1749,6 +1749,67 @@ export const LANDMARKS: LandmarkEntry[] = [
     ]
   },
   {
+    "id": "npa-office",
+    "name": "National Petroleum Authority",
+    "file": "landmarks/npa-office.glb",
+    "anchor": [
+      2892.0,
+      773.0
+    ],
+    "bounds": [
+      2810,
+      691,
+      2974,
+      855
+    ],
+    "replace": [
+      "ob@2836.5,750.9",
+      "ob@2839.6,734.3",
+      "ob@2856.3,738.0",
+      "ob@2890.2,759.4",
+      "ob@2893.2,787.3",
+      "ob@2895.6,777.1",
+      "ob@2920.0,782.9"
+    ],
+    "noWalls": [
+      [
+        2808.0,
+        709.0,
+        2934.0,
+        803.0
+      ]
+    ]
+  },
+  {
+    "id": "multichoice",
+    "name": "MultiChoice Ghana",
+    "file": "landmarks/multichoice.glb",
+    "anchor": [
+      509.0,
+      487.0
+    ],
+    "bounds": [
+      434,
+      412,
+      584,
+      562
+    ],
+    "replace": [
+      "ob@467.4,473.3",
+      "ob@485.9,466.2",
+      "ob@510.1,469.6",
+      "ob@513.3,481.6"
+    ],
+    "noWalls": [
+      [
+        447.0,
+        453.0,
+        589.0,
+        521.0
+      ]
+    ]
+  },
+  {
     "id": "bank-square",
     "name": "The Bank Square, Bank of Ghana head office",
     "file": "landmarks/bank-square.glb",

@@ -348,6 +348,19 @@ P = [
  ("k-precious-e", "The Koomson's third building from Precious Street (as SV 5.61479,-0.26263)", 5.614777, -0.262567, 187, 1.7, 14, 0),
  ("k-gate", "The Koomson's gate pier and wall, close", 5.614507, -0.262735, 25, 1.6, 6, 0),
  ("k-wall-nw", "The Koomson's north-west wall piers, close", 5.614627, -0.262776, 112, 1.6, 8, 0),
+ # the NPA office at Dzorwulu junction and MultiChoice Ghana's office at Abelemkpe, both on the N1 (docs/hero/n1/npa-multichoice.md)
+ ("npa-n1", "NPA from the N1 (as SV 5.61759,-0.19406 h175)", 5.617587, -0.194056, 175, 1.7, 14, 0),
+ ("npa-w", "NPA from the west road (as SV 5.61726,-0.19476 h100)", 5.617257, -0.194757, 100, 1.7, 10, 0),
+ ("npa-front", "NPA's west glass wall and curved front, from the gate (as Kobina's photo)", 5.617098, -0.194293, 106, 1.7, 24, 0),
+ ("npa-air-nw", "NPA from 60 m, north-west", 5.616881, -0.194005, 140, 60, -28, 125),
+ ("npa-air-se", "NPA from 70 m, south-east", 5.616881, -0.194005, 314, 70, -32, 125),
+ ("npa-air-sw", "NPA's new block from 55 m, south", 5.616763, -0.194167, 6, 55, -30, 105),
+ ("mc-n1", "MultiChoice from the N1 slip road (as SV 5.61475,-0.21562 h150)", 5.614755, -0.215616, 150, 1.7, 8, 0),
+ ("mc-ne", "MultiChoice from the north-east (as SV 5.61483,-0.21501 h215)", 5.614827, -0.215007, 215, 1.7, 8, 0),
+ ("mc-front", "MultiChoice's portico and stone hall, from the track", 5.614766, -0.215315, 166, 1.7, 12, 0),
+ ("mc-west", "MultiChoice's west wing along the fence (as the 2019 photo)", 5.614621, -0.215812, 104, 1.7, 8, 0),
+ ("mc-air", "MultiChoice from 55 m, north", 5.614404, -0.21537, 193, 55, -30, 115),
+ ("mc-air-s", "MultiChoice from 60 m, south-west", 5.614404, -0.21537, 43, 60, -32, 115),
 ]
 out = []
 for id_, name, lat, lon, h, agl, pitch, back in P:

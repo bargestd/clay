@@ -148,6 +148,15 @@ MODELS = {
     # (the full model on High and Ultra, koomsons-low.glb on Low and Medium); it has its own walls
     "koomsons": {"site": "koomsons", "name": "The Koomson's", "replaces": [], "extent": 26, "low": True,
                  "nowalls": [[-10, -22, 22.5, 20.5]]},
+    # two offices on the N1 (Kobina's pictures, 12 Oct 2026). The NPA's first block is four Open Buildings pieces, its
+    # new block stands where three older footprints are; MultiChoice is one large footprint and three slivers of it
+    "npa-office": {"site": "npa-office", "name": "National Petroleum Authority", "replaces": [], "extent": 62,
+                   "drop": ["ob@2890.2,759.4", "ob@2895.6,777.1", "ob@2893.2,787.3", "ob@2920.0,782.9",
+                            "ob@2839.6,734.3", "ob@2856.3,738.0", "ob@2836.5,750.9"],
+                   "nowalls": [[-84, -64, 42, 30]]},
+    "multichoice": {"site": "multichoice", "name": "MultiChoice Ghana", "replaces": [], "extent": 55,
+                    "drop": ["ob@513.3,481.6", "ob@485.9,466.2", "ob@510.1,469.6", "ob@467.4,473.3"],
+                    "nowalls": [[-62, -34, 80, 34]]},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],

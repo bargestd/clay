@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DATA_ROOT } from '../data/manifest';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { LANDMARKS, type LandmarkEntry } from '../hero/landmarks.gen';
+import { memory } from '../stream/memory';
 import type { HeroMaterials } from './heroMaterial';
 
 const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10 };
@@ -73,6 +74,13 @@ function convert(src: THREE.BufferGeometry, look: Look, ox: number, oy: number, 
 }
 
 interface Slot { entry: LandmarkEntry; state: 'idle' | 'loading' | 'ready'; objects: THREE.Object3D[] }
+
+/** Bytes a geometry holds on the GPU (its vertex attributes and index), for the memory estimate. */
+function geometryBytes(g: THREE.BufferGeometry): number {
+  let n = g.index ? g.index.array.byteLength : 0;
+  for (const a of Object.values(g.attributes)) n += (a as THREE.BufferAttribute).array.byteLength;
+  return n;
+}
 
 export class Landmarks {
   private readonly slots: Slot[];
@@ -167,7 +175,9 @@ export class Landmarks {
         this.scene.add(m);
         s.objects.push(m);
         m.userData.tris = merged.getAttribute('position').count / 3;
+        m.userData.bytes = geometryBytes(merged);
         this.triangles += m.userData.tris as number;
+        memory.add('landmarks', m.userData.bytes as number);
       }
       // instanced parts: the shape converted once, each instance placed through the model's frame at the anchor's
       // ground level (heroMaterial.ts reads the instance matrix for the haze, the normal and the facade uv). Under an
@@ -211,9 +221,11 @@ export class Landmarks {
         m.computeBoundingSphere();
         m.name = (look.glass ? 'landmarkglass_' : 'landmark_') + s.entry.id + '_inst';
         m.userData.tris = (geo.getAttribute('position').count / 3) * src.count;
+        m.userData.bytes = geometryBytes(geo) + m.instanceMatrix.array.byteLength;
         this.scene.add(m);
         s.objects.push(m);
         this.triangles += m.userData.tris as number;
+        memory.add('landmarks', m.userData.bytes as number);
         src.geometry.dispose();
       }
       s.state = 'ready';
@@ -225,6 +237,7 @@ export class Landmarks {
       this.scene.remove(o);
       const m = o as THREE.Mesh;
       this.triangles -= m.userData.tris as number;
+      memory.remove('landmarks', m.userData.bytes as number);
       m.geometry.dispose();
       if ((m as THREE.InstancedMesh).isInstancedMesh) (m as THREE.InstancedMesh).dispose();
     }

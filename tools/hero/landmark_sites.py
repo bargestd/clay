@@ -59,6 +59,9 @@ SITES = {
     "stem-academy": {"radius": 110, "at": [6268.4, 2106.9], "name": "Accra STEM Academy", "osm": ["way/1492579168"], "grounds": True},
     # a family compound missing from both OSM and Open Buildings (Kobina, 10 Oct): the anchor is the middle of its
     # four-storey house, placed from the satellite and Street View (looked at only) relative to the roads as drawn
+    # two offices on the N1 that Kobina sent pictures of (12 Oct 2026); neither is named in OSM
+    "npa-office": {"radius": 120, "at": [2892.0, 773.0], "name": "National Petroleum Authority", "osm": [], "grounds": True},
+    "multichoice": {"radius": 110, "at": [509.0, 487.0], "name": "MultiChoice Ghana", "osm": [], "grounds": True},
     "koomsons": {"radius": 70, "at": [-4726.05, 503.34], "name": "The Koomson's", "osm": [], "grounds": True},
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
 }

@@ -982,6 +982,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6146.2
 },
 {
+"n": "MultiChoice Ghana",
+"x": 509.0,
+"y": 487.0
+},
+{
 "n": "N Block",
 "x": 3651.6,
 "y": 4944.1
@@ -995,6 +1000,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "National Investment Bank",
 "x": 4833.9,
 "y": -1147.3
+},
+{
+"n": "National Petroleum Authority",
+"x": 2892.0,
+"y": 773.0
 },
 {
 "n": "Nature and Food Development Foundatiom",
