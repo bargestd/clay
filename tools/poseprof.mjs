@@ -52,7 +52,7 @@ try {
       dt.sort((a, b) => a - b);
       const s = window.__accra.stats();
       return { frame: dt[dt.length >> 1], p99: dt[Math.floor(dt.length * 0.99)], calls: s.calls, tris: s.tris, gpuMB: s.gpuMemMB, cpu: s.cpuMs?.frame ?? -1,
-        landmarksMB: (s.memory?.landmarks ?? 0) / 1048576 };
+        landmarksMB: (s.memory?.landmarks ?? 0) / 1048576, wallsMB: (s.memory?.walls ?? 0) / 1048576 };
     });
   };
   const got = new Map(poses.map((p) => [p.id, []]));
@@ -66,9 +66,9 @@ try {
   for (const p of poses) {
     const rs = got.get(p.id), last = rs[rs.length - 1];
     out[p.id] = { frame: median(rs.map((x) => x.frame)), p99: median(rs.map((x) => x.p99)), calls: last.calls, tris: last.tris, gpuMB: last.gpuMB, cpu: median(rs.map((x) => x.cpu)),
-      landmarksMB: last.landmarksMB };
+      landmarksMB: last.landmarksMB, wallsMB: last.wallsMB };
     console.log(`${p.id.padEnd(14)} ${out[p.id].frame.toFixed(2)} ms  (rounds ${rs.map((x) => x.frame.toFixed(2)).join(' ')}; p99 ${out[p.id].p99.toFixed(2)})  ${last.calls} draws, `
-      + `${(last.tris / 1e6).toFixed(3)} M tris, ${last.gpuMB.toFixed(0)} MB GPU (landmarks ${last.landmarksMB.toFixed(2)}), main thread ${out[p.id].cpu.toFixed(2)} ms`);
+      + `${(last.tris / 1e6).toFixed(3)} M tris, ${last.gpuMB.toFixed(0)} MB GPU (landmarks ${last.landmarksMB.toFixed(2)}, walls ${last.wallsMB.toFixed(2)}), main thread ${out[p.id].cpu.toFixed(2)} ms`);
   }
   console.log(`reference (${poses[0].id} again at the end of each round): ${ref.map((d) => (d >= 0 ? '+' : '') + d.toFixed(2)).join(' ')} ms`);
   if (args.json) console.log(JSON.stringify({ preset, rounds, out, ref }));

@@ -99,7 +99,18 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       const len = Math.hypot(dx, dy);
       if (len < 0.05) continue;
       const tx = dx / len, ty = dy / len, nx = -ty, ny = tx;
-      const pieces = Math.max(1, Math.ceil(len / 8));
+      // a piece every 8 m, so the wall follows the ground; one piece where the ground under the segment is a straight line
+      // (most of Accra), which draws the same wall with a fraction of the triangles
+      let pieces = Math.max(1, Math.ceil(len / 8));
+      if (pieces > 1) {
+        const g0 = terrain.heightAt(px[s], py[s]), g1 = terrain.heightAt(px[s + 1], py[s + 1]);
+        let straight = true;
+        for (let pc = 1; pc < pieces && straight; pc++) {
+          const f = pc / pieces;
+          straight = Math.abs(terrain.heightAt(px[s] + dx * f, py[s] + dy * f) - (g0 + (g1 - g0) * f)) < 0.05;
+        }
+        if (straight) pieces = 1;
+      }
       for (let pc = 0; pc < pieces; pc++) {
         const f0 = pc / pieces, f1 = (pc + 1) / pieces;
         let ax = px[s] + dx * f0, ay = py[s] + dy * f0, bx = px[s] + dx * f1, by = py[s] + dy * f1;

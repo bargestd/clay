@@ -1,0 +1,82 @@
+[
+ {
+  "id": "w-kaneshie-air",
+  "name": "frontage wall in the road, big building on a main road",
+  "x": -3400,
+  "y": -3928,
+  "heading": 30,
+  "agl": 70,
+  "pitch": -42,
+  "back": 90
+ },
+ {
+  "id": "w-kaneshie-eye",
+  "name": "the same from the pavement",
+  "x": -3385,
+  "y": -3975,
+  "heading": 300,
+  "agl": 1.7,
+  "pitch": 2,
+  "back": 0
+ },
+ {
+  "id": "w-lane-air",
+  "name": "wall on the far side of a lane",
+  "x": 1307,
+  "y": -1212,
+  "heading": 45,
+  "agl": 70,
+  "pitch": -45,
+  "back": 80
+ },
+ {
+  "id": "w-dzorwulu-air",
+  "name": "compounds south of the NPA",
+  "x": 2880,
+  "y": 690,
+  "heading": 0,
+  "agl": 80,
+  "pitch": -50,
+  "back": 80
+ },
+ {
+  "id": "w-dzorwulu-top",
+  "name": "the same from above",
+  "x": 2880,
+  "y": 690,
+  "heading": 0,
+  "agl": 220,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "w-airport-air",
+  "name": "block ringed by a car park",
+  "x": 4544,
+  "y": -652,
+  "heading": 20,
+  "agl": 90,
+  "pitch": -45,
+  "back": 110
+ },
+ {
+  "id": "w-tabora-air",
+  "name": "Tabora, round The Koomson's",
+  "x": -4726,
+  "y": 503,
+  "heading": 0,
+  "agl": 80,
+  "pitch": -50,
+  "back": 80
+ },
+ {
+  "id": "w-hill-air",
+  "name": "walls on sloping ground, McCarthy Hill",
+  "x": -8870,
+  "y": -4090,
+  "heading": 20,
+  "agl": 45,
+  "pitch": -30,
+  "back": 60
+ }
+]

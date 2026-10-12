@@ -733,3 +733,72 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Not measured: the final code's single-model arrival on a quiet machine; the limit a second on a quiet machine;
     Ultra; any other hardware or browser; what the GPU does in the frame a model with instanced parts appears
   ```
+- 12 Oct, later still: **the compound walls laid out again** (Kobina: "check the fence walls. in a number of places the
+  walls are not correct. sometime they even enter the road").
+  - What was wrong, measured on the old `walls.pkl` with the new `tools/walls/wallcheck.py` (generated walls: 606,515
+    lines, 20,273 km): 1,471 km in 159,776 lines stood **in a roadside drain channel** (a quarter of all lines: the
+    drains are drawn just outside the sidewalk or the carriageway and `plots.py` never looked at them, so the front
+    wall was planted in the channel); 139.8 km in 16,785 lines **on a road surface, sidewalk or shoulder** (a plot was
+    clipped by one half-plane at the nearest point of each street polygon, which is no clip at all round a corner of
+    the same polygon, and none when the footprint touches the polygon); 698 km in 63,981 lines ran within 1.5 m of
+    another wall for over 4 m (two neighbours each with their own wall on the same boundary); 2,490 lines crossed
+    another wall. Plots were also rectangles in the frame of the nearest street point, cut by a half-plane per
+    neighbour: at corners and beside skewed neighbours they came out as triangles and trapezia.
+  - `pipeline/accra_pipeline/plots.py` is rewritten (its docstring is the description). In short: the land is divided
+    among the buildings by a Voronoi diagram of their footprints (scipy; points every 1.5 m along each footprint;
+    cells per compound), so plots cannot overlap; a plot is a rectangle in its main building's own axes inside its
+    cell (yards by type, less where the cell ends nearer), running to the street if the building stands within 14 m of
+    it; from it goes every road surface, sidewalk, shoulder, drain channel, bridge, cutting, water area, river and
+    storm drain, railway and airport pavement, with 0.5 m to spare; two plots that face each other under 2.5 m apart
+    share one wall (the edge of the one with the lower key; the other's side moves out to it); wall ends are carried
+    on to the facade or wall they stop at; mapped walls are cut where they cross a road.
+  - After (generated: 548,432 lines, 18,382 km, 205,779 gates): **0 km on a road, in a drain or on any barrier**, 27
+    lines crossing another, 116.5 km in 14,813 lines within 1.5 m of another wall. 17,398 compounds still get no
+    wall because no street is mapped within 30 m of them (as before), 181 have no cell, 2,040 are clipped away.
+  - `src/gen/walls.ts`: a segment over 8 m long was always cut into 8 m pieces so the wall follows the ground. It now
+    stays one piece where the ground under it is a straight line within 5 cm (checked at the same 8 m points). The
+    new walls have more gates (205,779 against 171,470: more plots reach their street) and so cost 4 to 10% more
+    geometry than the old ones with the old mesher; with this they cost 6 to 20% less than before.
+  - Published without a full `pack`: `tools/walls/packwalls.py STAGING --publish` writes the 152 `w_*.bin` and the wall
+    sizes in the manifest, each file swapped whole. `cache/stage/walls.pkl` is the new walls, so a full `pack` writes
+    the same files; `docs/data-report.md` gets the new table and text at the next full `pack`. The old packs are in
+    my scratchpad (`wallpacks-before`). The graphics and overpass sessions were told first.
+  - Tools: `tools/walls/wallcheck.py` (the audit above), `tools/walls/wallmap.py OUT x,y[,radius[,name]]` (plan
+    drawings: roads, buildings, walls, the parts on a road in red, gates), `tools/walls/poses.json` (m5shots and
+    poseprof), `PLOTS_BBOX=` (a test box into `walls_debug.pkl`), `PLOTS_OUT=` (a whole run beside `walls.pkl`).
+    `tools/poseprof.mjs` now prints the wall layer's memory at each pose. Shots: `docs/screens/walls-before`,
+    `walls-after`.
+  - Gotchas. **GEOS loses thin parts when it shrinks a shape with mitred joins** (`buffer(-d, join_style="mitre")`):
+    a 1.5 m sidewalk strip vanished from the barrier and 41 m of wall stood on it. Shrink with round joins, grow
+    back mitred, intersect with the original (`opened`). `Polygon(array)` one at a time costs 160 microseconds in
+    this numpy (`issubdtype`): build many with `shapely.polygons(shapely.linearrings(xy, indices=))`. A `plots` run
+    takes 9 minutes now (150 s before), most of it the diagram of 914,000 footprints. `wallBytes` in the manifest
+    is not read by the game.
+  - Left as it is: plots where buildings stand irregularly are bounded by the cells' lines and are not rectangles;
+    the 116 km of near-double walls are mostly tapers between two plots at an angle to each other; 0.58 km of
+    OSM-mapped wall stands in a drain as mapped (mapped walls are only cut at road polygons); gates are not lined up
+    with the slab crossings `roads.py` puts over open drains.
+
+  ```
+  Perf: compound walls laid out again (data), and wall segments on straight ground drawn as one piece (worker)
+  Scales with: wall lines and gates in the chunks within the wall radius (lod0Radius - 2 x height: 450 m on High,
+    600 m on Ultra); nothing per frame
+  Frame, before -> after (uncapped interval, median of 3 x 240 frames, M3 Pro, 1920 x 1080, High, lighting on):
+    w-dzorwulu-air: 7.0 -> 6.8 ms
+    w-tabora-air: 6.6 -> 6.3
+    w-kaneshie-eye: 6.4 -> 6.2
+    w-lane-air: 6.5 -> 6.4
+    w-airport-air: 8.0 -> 7.6
+    (reference pose within 0.2 ms through the after run; one round of the before run was 3.5 ms off: read as no
+    increase)
+  Wall layer geometry in range, MB, before -> new walls with the old mesher -> after:
+    4.50 -> 4.45 -> 3.65, 6.97 -> 7.24 -> 5.55, 6.03 -> 6.57 -> 5.14, 4.65 -> 5.13 -> 4.06, 4.89 -> 5.21 -> 4.60
+  Draws (main pass, lighting off): 93 -> 94, 122 -> 122, 209 -> 207, 98 -> 98, 141 -> 141; scene triangles within the
+    2% the traffic moves them by between runs
+  Main thread: no code changed   Worker: fewer vertices a wall chunk, time not measured
+  Download: wall packs 9.47 -> 10.07 MB in 152 files, fetched near the camera, none before flyable
+  Per preset: low and medium draw no walls (0); high and ultra as above
+  Bench flight: not run (Kobina was flying in Firefox and two sessions had just been woken; the change is data and a
+    worker loop that now emits less)
+  Not measured: worker time a wall chunk, Ultra, heap, other hardware
+  ```
