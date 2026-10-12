@@ -599,3 +599,137 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   these models. Not done: the bench flight (neither site is on its route, and the tree held other sessions' unfinished
   work); the hitch when a model arrives, which is parsed and converted on the main thread like every landmark.
 
+- 12 Oct, later: **landmark models stream through the workers** (commit `25aa9df`; Kobina's task under the
+  performance gate). The loader in `src/render/landmarks.ts` fetched each GLB with three's `GLTFLoader` and, in the
+  promise callback on the main thread, cloned, converted, merged and added everything in one frame, outside the
+  streamer. Measured first, then changed, then measured again. All numbers: this M3 Pro, Chromium, 1920 x 1080, High
+  unless said, 300 m above ground, with `tools/hero/arriveprof.mjs` (below).
+  - **Before.** Accra Academy: longest frame when it arrives 100 ms (median of 5; 60 to 131) against 28 ms before it;
+    on the main thread one task of 91 ms outside the frame loop (64 to 100), then a frame callback of 61 ms against
+    30. Jubilee House: 29 ms (26 to 33) against 17; one task of 28 ms (19 to 35). By part, from a CPU profile:
+    GLTFLoader 16 ms, the conversion in landmarks.ts 40 ms, uploads 9 ms, garbage collection 18 ms (Academy); 3, 20,
+    4 and 3 to 23 ms (Jubilee House). Twenty models arriving together over the CBD (28 MB): one frame of 1,050 ms.
+    The machine was busy that hour (other sessions on the GPU; its ordinary frame 17 to 30 ms).
+  - **What changed.**
+    - `src/gen/landmark.ts`: a generation worker reads the GLB itself (no GLTFLoader, no three objects) and returns
+      the merged opaque and glass meshes, each instanced shape with its matrices, and the bounding spheres, in
+      transferred buffers. `drape_*`, `ground-<group>-*`, `mid*` groups, `perch_*` and `perchT_*` behave as they did:
+      the arithmetic follows three's step for step, and `node tools/hero/landmark_parity.mjs --base=<dev server>`
+      compares the worker's output with the old loader's (kept in `tools/hero/parity/reference.ts`) for every file,
+      value for value: 42 of 42 the same. Screenshots of five models, old against new, differ by no more than two
+      runs of the old loader do. It is TypeScript, not Rust: the per-vertex cost that matters is the terrain sample
+      for draped parts, and the terrain sampler is TypeScript (a Rust copy would be a third one to keep in step with
+      the shader); the job is 2 to 31 ms a model, inside the 50 ms a job may take.
+    - The models are a layer of the streamer (`landmarkLayer`, memory kind `landmarks` as before), on their own
+      sites instead of the cell grid (`LayerSpec.sites`), within the building radius. So they now take the
+      streamer's rules: prefetch along the velocity, priority by distance and view, jobs cancelled when the camera
+      leaves, eviction at 1.25 radii + 60 m (it was 1.2 radii), `idle()` waits for them, and they are **held until
+      the city is flyable**, like roads and kerbs (they used to download beside the building packs during loading).
+    - `LayerSpec.stage`: a result names its vertex buffers, and the streamer puts them on the GPU a few a frame
+      within `Quality.uploadMB` through an undrawn mesh (three uploads a geometry's attributes before it looks at
+      the material), then shows the model whole. Jubilee House's 6.47 MB go as 1.89, 1.89 and 2.68 MB over three
+      frames; Accra Academy's 4.81 MB as 2.47 and 2.34.
+    - One landmark job a worker at most (`src/workers/pool.ts`): a job holds its place while its file downloads,
+      and twenty of them took every place and starved the chunk jobs until I capped it.
+    - `Quality.stageRateMB` (12 on every preset; 0 = off): staged uploads a second, 8 MB at once first. See the
+      burst below for why, and for how little is proven about it.
+    - The landmark programs are drawn once while the city loads (`warm` in `src/render/landmarks.ts`: a triangle of
+      no area with each material, plain and instanced, in the parts' vertex layout, in every pass, then removed).
+  - **After, one model** (old loader and new path in one build through a temporary URL switch, old, new, old, new;
+    4 rounds and 2 traced each; a quieter hour, ordinary frame 9 to 11 ms):
+
+    | | old | new | old | new |
+    |---|---|---|---|---|
+    | Accra Academy, longest frame on arrival (median; worst round) | 41.1 (47.9) | 25.8 (26.8) | 43.4 (44.9) | 24.5 (26.7) |
+    | its longest main-thread task outside the frame loop | 43.2 | 0.4 | 38.7 | 0.8 |
+    | Jubilee House, longest frame on arrival | 35.6 (39.6) | 18.9 (19.4) | 24.4 (40.1) | 19.6 (20.0) |
+    | its longest main-thread task outside the frame loop | 27.6 | 1.1 | 20.7 | 0.7 |
+    | longest frame callback in the 1.2 s before the file is released | 19 to 26 | 20 to 23 | 19 to 20 | 18 to 20 |
+
+    The block is gone. What is left is not over the gate because of the models: these poses have frames of 18 to
+    23 ms at rest (last row). Jubilee House now arrives inside that; Accra Academy's arrival is about 5 ms above
+    it. A trace of that frame shows 0.4 ms of `bufferData` and 0.1 ms of attach on the main thread, and the rest
+    waiting in whatever GL call came next: the GPU side. I did not find what it is; it comes with models that have
+    instanced parts (Kaneshie Market and the Supreme Court show it, Black Star Square does not, and Accra Academy
+    without its instanced meshes does not), the old loader had it too, and it is there even when the instanced
+    meshes draw no instances.
+  - **After, the first model of a session.** Low, fresh page, the first landmark to come in (cut-ako-adjei-low,
+    0.4 MB): 1,330 ms with the old loader, 690 to 1,070 ms with the new path before the warm-up, 16.9 ms with it
+    (ordinary frame 4 to 5 ms). Medium: 14.3 ms. The freeze was the program's first use (`getProgramInfoLog`
+    under three's `onFirstUse`). Two things learnt on the way: `renderer.compileAsync` does not pay for it on this
+    backend (ANGLE on Metal compiles at the first draw), and `renderer.compile` works a program out for whatever
+    render target is current, so called outside the post chain it makes 'srgb' programs the game never uses on High
+    (the warm-up block in `main.ts` makes about ten of those).
+  - **After, twenty models at once** (the camera jumps to the CBD with their files held back, then all released):
+    not fixed, and the first before-number flattered the problem. Chromium passes vertex data to its GPU process
+    through a 16 MB buffer; when a page sends 16 MB faster than that process takes it, one `bufferData` call waits.
+    Uncapped, as the bench runs, the page is about half a second of frames ahead of that process, so the wait is
+    about half a second; with the frame rate capped it is a few frames.
+
+    | 28 MB of models, how sent | uncapped | frame rate capped |
+    |---|---|---|
+    | old loader: all in one frame | 532 and 587 ms (medians of 3) | 87 ms (70 to 97) |
+    | staged, 3 MB a frame | 542 ms (534 to 545), on the frame where the total passes 16 MB | 46, 49 and 172 ms |
+    | staged, 1 MB a frame | 453 and 855 ms, at the same 16 MB | |
+    | staged, about 14 MB a second (0.25 MB a frame) | none (longest 42 and 47 ms) | |
+    | staged, 3 MB a frame and 12 MB a second (`stageRateMB`) | 488 ms (447 to 570) | 58, 74 and 100 ms |
+
+    The last row was taken with four sessions on the GPU (ordinary frame 33 to 37 ms uncapped) and with the
+    chunk-upload session's unfinished changes in the tree, so it does not show that the limit fails, only that it
+    is unproven where it matters. The clean evidence for a limit a second is the fourth row. Ordinary frames with
+    the rate capped were 24 to 34 ms in these runs, with their own longest at 35 to 48 ms.
+  - **Tools.** `node tools/hero/arriveprof.mjs --base=http://localhost:5181/ --ids=<id>[,<id>]`: holds the model's
+    file back on the network, lets everything else settle, releases it and records frame intervals. `--trace=N`
+    adds the main thread's tasks from a Chromium trace; `--why=N` the functions inside the three longest frames
+    (`--gpu` the GPU process's long events); `--budget=N --frames=M` each frame's length with the MB the streamer
+    sent in it; `--burst=x,y` every model in range at once; `--vsync` caps the frame rate; `--q=low`. Dev server:
+    `accra-landmarks` in `.claude/launch.json` (:5181, hot reload off).
+  - **After adding or re-exporting a model** run the parity check. The reader in `src/gen/landmark.ts` takes what
+    Blender's exporter writes today and stops with an error on anything else (node matrices, strips and fans,
+    interleaved or sparse accessors, more than one buffer, compression).
+  - **Not done, found on the way.** (1) The periodic frames of 18 to 25 ms at rest on High: a trace shows the GPU
+    process in `IOSurfaceImageBacking::WaitForCommandsToBeScheduled` for 13 to 15 ms about four times a second.
+    (2) The frame loop's `bufferSubData` under `projectObject` every frame (instance buffers sent again each frame)
+    goes through the same 16 MB buffer. (3) The bench's two 500 ms frames are single building chunks of 15.7 and
+    19.2 MB at Airport City; the session "Big chunk uploads per-frame budget" took that on the same day and has put
+    the chunk layers through `stage`.
+  - **Bench flight: run, not usable for frame times.** HEAD before (`119a226`) and this commit, each built and flown
+    in its own clean worktree so no other session's uncommitted work was in either. Four other sessions were
+    measuring at the same time (load average 28 to 44): High flew at a median of 40.7 ms before and 25.0 ms after
+    with worst frames of 2.6 and 2.1 s, which says nothing about either. I did not keep those files in `docs/perf`
+    (`gate.mjs` reads the newest file there). What does not depend on the load: **download before flyable on High
+    13.82 MB before, 8.29 MB after** (gate 10 MB; the models' files no longer come before the city is flyable); on
+    Low 5.15 and 5.14 MB. Time to flyable, both under that load: High 19.1 s then 15.4 s, Low 6.8 s then 6.2 s.
+    Peaks over the flight: 650 then 656 draw calls, 7.02 then 7.24 M triangles, 411 then 412 MB of GPU memory;
+    69 programs against 63 (the warm-up makes each landmark variant at load, whether or not the flight meets it).
+    To do on a quiet machine: `OUT_DIR=dist-perf PREVIEW_PORT=4190 npm run bench -- landmarks --presets=high,low`,
+    and the arrival A/B again on the final code (the table above was taken before the one-job-a-worker cap, the
+    limit a second and the warm-up went in; after them I could only check that the models arrive, that the 42
+    files still match, and the first arrival on Low and Medium).
+
+  ```
+  Perf: landmark models through the worker pool and the upload budget
+  Scales with: models within the building radius (38 in the registry; 20 at most in range, over the CBD at 300 m);
+    a model's vertices (56,420 triangles at most); bytes uploaded a frame (Quality.uploadMB: 1 / 2 / 3 / 4)
+    and a second (Quality.stageRateMB: 12 on every preset)
+  Longest frame when a model arrives, old loader -> new path (uncapped interval, medians of 4 rounds, two runs of
+  each interleaved in one build, M3 Pro, 1920 x 1080, High, ordinary frame 9 to 11 ms, frames at rest to 18-23 ms):
+    Accra Academy: 41.1 and 43.4 -> 25.8 and 24.5 ms
+    Jubilee House: 35.6 and 24.4 -> 18.9 and 19.6 ms
+    first model of a session, Low (ordinary frame 4 to 5 ms): 1,330 -> 16.9 ms; Medium: 14.3 ms after
+    twenty models at once (28 MB): 532 and 587 -> 542 ms uncapped; 87 -> 46, 49 and 172 ms with the rate capped
+      (before the limit a second; with it, on a busy machine, 488 ms uncapped and 58, 74 and 100 ms capped)
+  Draws / triangles / GPU MB / heap MB: the same meshes, value for value (42 of 42 files); a model's GPU bytes the
+    same (Jubilee House 6.47 MB, Accra Academy 4.81); heap not measured
+  Main thread: longest task outside the frame loop 21 to 43 ms -> 0.4 to 1.1 ms a model; in the frame 0.4 ms of
+    bufferData and 0.1 ms of attach   Worker: 2 to 31 ms a job (Accra Academy 31, Jubilee House 17; 8.5 ms the
+    mean of 13)   Download: before flyable 13.82 -> 8.29 MB on High; main bundle 1,146 -> 1,079 kB (GLTFLoader
+    gone), each generation worker's script 140 -> 152 kB
+  Per preset: low and medium: the four models with a low file, same path, uploadMB 1 and 2; high and ultra: all
+    models, uploadMB 3 and 4. Costs nothing while no model is arriving (the upload mesh is hidden, the layer's
+    part of the 4 Hz pass walks 38 sites)
+  Bench flight: run on High and Low before and after, under a load average of 28 to 44: not usable (p50 40.7 and
+    25.0 ms on High); gate not judged
+  Not measured: the final code's single-model arrival on a quiet machine; the limit a second on a quiet machine;
+    Ultra; any other hardware or browser; what the GPU does in the frame a model with instanced parts appears
+  ```
