@@ -116,7 +116,7 @@ export interface Quality {
   birds: number;
   /** how street life is drawn: 0 = far models (vehicles of about 200 triangles, people of 240; 2 people variants), and
    *  the middle model for people within 12 m; 1 = with the middle level (1,500 and 1,050 triangles within 110 and 30 m;
-   *  4 variants); 2 = with the near level (9,000 and 6,000 triangles within 42 and 13 m; 6 variants; another 1.5 MB of
+   *  4 variants); 2 = with the near level (9,000 and 6,000 triangles within 42 and 13 m; 6 variants; another 1.8 MB of
    *  people); 3 = the same further out (65 and 20 m, the middle level to 260 and 70 m; 8 variants). Triangle counts are
    *  what a person shows; the mesh also holds the hairstyles and footwear they do not wear (a third as much again),
    *  which cost their vertices and no pixels */
@@ -137,7 +137,7 @@ export interface Quality {
   flowRadius: number;
   /** street life's surface detail: painted faces on the nearest people (twenty of them on two sheets: colour, 1280 x
    *  1600, and the sculpted surface's direction with how matt it is, 640 x 800, which lights the face in place of
-   *  the coarse mesh; 13.6 MB together with their mipmaps, 0.27 MB to fetch: on the near level within 13 or 20 m, and
+   *  the coarse mesh; 13.6 MB together with their mipmaps, 0.28 MB to fetch: on the near level within 13 or 20 m, and
    *  where the middle level is the nearest (`lifeDetail` 1) on it within 9 m), wax prints and the hairline and grain of
    *  cropped hair drawn by the fragment shader at the near and middle levels (no texture), and an atlas for the lamp
    *  lenses, grilles and number plates of near vehicles (1024 x 1024, 5.3 MB, `lifeDetail` 2 and up). Head loads, hair

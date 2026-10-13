@@ -22,9 +22,9 @@ interface VehiclesJson {
 export interface FaceSheet { file: string; forms?: string; cols: number; rows: number; px: number; men: number; women: number; ref: number[]; thMax: number; warp: number; yTop: number; yBot: number;
   gloss?: number }
 interface PeopleJson {
-  vertex: number; nb: number; bones: { name: string; head: number[] }[]; frames: number; anim: number;
+  vertex: number; childUnit?: number; nb: number; bones: { name: string; head: number[] }[]; frames: number; anim: number;
   faces?: FaceSheet;
-  /** cropped hair as the shader paints it: nine numbers a style (tools/npc/people/hair.py CROPS), men's eight then women's */
+  /** cropped hair as the shader paints it: ten numbers a style (tools/npc/people/hair.py CROPS), men's eight then women's */
   crops?: number[][];
   variants: { name: string; female: boolean; walk: number; lods: LodRec[]; load: string | null; closed?: string;
     dress?: boolean; skirt?: boolean; suit?: boolean; formal?: boolean; sport?: boolean; print?: boolean }[];
@@ -48,7 +48,9 @@ export interface VehicleModels {
 /** what the people's shaders need beyond the models: the sheet of faces (the texture on the presets that draw it, and
  *  within how many metres: the paint fades out just short of that) and at which level it is drawn (0 the near one; 1 on
  *  the preset whose nearest level is the middle one), the cropped hairstyles, and whether prints are drawn */
-export interface PeopleLook { sheet: FaceSheet | null; faces: THREE.Texture | null; forms: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean }
+export interface PeopleLook { sheet: FaceSheet | null; faces: THREE.Texture | null; forms: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean;
+  /** metres to one step of a vertex's aChild (where it moves to on a child) */
+  childUnit: number }
 
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
@@ -165,19 +167,22 @@ export async function loadVehicles(root: string, detail: number, art: boolean): 
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (atlas?.download ?? 0) };
 }
 
-/** 28-byte vertices: position, normal + region, bones, weights, occlusion, optional-part bits, the hairstyles it is part of */
-function personGeometry(buf: ArrayBuffer, L: LodRec): { geom: THREE.BufferGeometry; bytes: number } {
-  const n = L.nv, u8 = new Uint8Array(buf, L.v, n * 28), dv = new DataView(buf, L.v, n * 28);
+/** `stride`-byte vertices: position, normal + region, bones, weights, occlusion, optional-part bits, the hairstyles it is
+ *  part of; and from byte 28 (the people's 32-byte vertices) where the vertex moves to on a child, three signed bytes */
+function personGeometry(buf: ArrayBuffer, L: LodRec, stride = 28): { geom: THREE.BufferGeometry; bytes: number } {
+  const n = L.nv, u8 = new Uint8Array(buf, L.v, n * stride), dv = new DataView(buf, L.v, n * stride);
+  const child = stride >= 32 ? new Int8Array(n * 3) : null;
   const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), ra = new Uint8Array(n * 3);
   const hair = new Uint16Array(n);
   for (let i = 0; i < n; i++) {
-    const o = i * 28;
+    const o = i * stride;
     pos[i * 3] = dv.getFloat32(o, true); pos[i * 3 + 1] = dv.getFloat32(o + 4, true); pos[i * 3 + 2] = dv.getFloat32(o + 8, true);
     for (let k = 0; k < 3; k++) nrm[i * 3 + k] = (u8[o + 12 + k] << 24) >> 24;
     ra[i * 3] = u8[o + 15];
     for (let k = 0; k < 4; k++) { si[i * 4 + k] = u8[o + 16 + k]; sw[i * 4 + k] = u8[o + 20 + k]; }
     ra[i * 3 + 1] = u8[o + 24]; ra[i * 3 + 2] = u8[o + 25];
     hair[i] = dv.getUint16(o + 26, true);
+    if (child) for (let k = 0; k < 3; k++) child[i * 3 + k] = (u8[o + 28 + k] << 24) >> 24;
   }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -186,10 +191,11 @@ function personGeometry(buf: ArrayBuffer, L: LodRec): { geom: THREE.BufferGeomet
   g.setAttribute('aSW', new THREE.BufferAttribute(sw, 4, true));
   g.setAttribute('aRA', new THREE.BufferAttribute(ra, 3));
   g.setAttribute('aHair', new THREE.BufferAttribute(hair, 1));
+  if (child) g.setAttribute('aChild', new THREE.BufferAttribute(child, 3));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf.slice(L.i, L.i + (L.nt ?? 0) * 6)), 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.3);
   g.instanceCount = 0;
-  return { geom: g, bytes: pos.byteLength + nrm.byteLength + si.byteLength * 2 + ra.byteLength + hair.byteLength + (L.nt ?? 0) * 6 };
+  return { geom: g, bytes: pos.byteLength + nrm.byteLength + si.byteLength * 2 + ra.byteLength + hair.byteLength + (child?.byteLength ?? 0) + (L.nt ?? 0) * 6 };
 }
 
 /** `variants`: how many people the preset shows; `detail` as for the vehicles (the middle level is loaded on every
@@ -207,13 +213,13 @@ export async function loadPeople(root: string, variants: number, detail: number,
   const vtab = new Float32Array(MAX_VARIANT * 4);
   for (let v = 0; v < nv; v++) {
     const V = meta.variants[v];
-    const mk = (b: ArrayBuffer, L: LodRec) => { const r = personGeometry(b, L); bytes += r.bytes; return r.geom; };
+    const mk = (b: ArrayBuffer, L: LodRec) => { const r = personGeometry(b, L, meta.vertex); bytes += r.bytes; return r.geom; };
     lods.push([buf0 ? mk(buf0, V.lods[0]) : null, mk(buf, V.lods[1]), mk(buf, V.lods[2])]);
     // what it wears, as the simulation's bits (wasm/accra-sim ped.rs VK_*), and its closed shoe
     const kind = (V.dress ? 1 : 0) | (V.skirt ? 2 : 0) | (V.suit ? 4 : 0) | (V.formal ? 8 : 0) | (V.sport ? 16 : 0) | (V.load ? 32 : 0) | (V.print ? 64 : 0);
     vtab.set([V.female ? 1 : 0, V.walk, kind, V.closed === 'leather' ? 1 : V.closed === 'flat' ? 2 : 0], v * 4);
   }
-  const dog = meta.dog.lods.map((L) => { const r = personGeometry(buf, L); bytes += r.bytes; return r.geom; });
+  const dog = meta.dog.lods.map((L) => { const r = personGeometry(buf, L, meta.vertex); bytes += r.bytes; return r.geom; });
   // the clips: per frame a row of bones, three RGBA half-float texels a bone (a 3 x 4 matrix by rows)
   const w = meta.nb * 3;
   const anim = new THREE.DataTexture(new Uint16Array(buf.slice(meta.anim, meta.anim + meta.frames * w * 8)), w, meta.frames, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -226,6 +232,7 @@ export async function loadPeople(root: string, variants: number, detail: number,
   return { lods, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
-    look: { sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art },
+    look: { sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
+      childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0 },
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

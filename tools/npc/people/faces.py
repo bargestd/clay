@@ -22,13 +22,13 @@ from pathlib import Path
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from .head import head_sdf
+from .head import head_sdf, jaw_line, mouth_line, shape
 
 PX = 320                        # a face's cell (square)
 SS = 2                          # painted at this many times that
 TH_MAX = np.radians(105.0)      # how far round the head a cell reaches, each way
 KW = 1.6                        # how much closer its columns are at the front than at the ear
-Y_TOP, Y_BOT = 1.722, 1.500
+Y_TOP, Y_BOT = 1.724, 1.476
 #: the skin the sheet is painted in (linear)
 REF = np.array([0.240, 0.125, 0.078])
 #: the second sheet's alpha is the roughness's multiplier over this
@@ -122,50 +122,57 @@ def forms(female: bool, child: bool = False, cache: Path | None = None) -> dict:
     return out
 
 
-# ---- what makes one face another. Lengths in metres.
-# `eye`: half-width, opening above and below its line, tilt of the outer corner (radians)
-# `brow`: thickness, arch, drop of the tail, lift above the eye, and how square its inner end is (0 soft .. 1 blunt)
+# ---- what makes one face another. Lengths in metres; where a feature is comes from the head (head.shape).
+# `eye`: its width and its opening above and below as multiples of the head's own, and the tilt of its outer corner
+# `iris`: its colour (linear). `white`: how light the white of the eye is
+# `brow`: its thickness where it is fullest, how far its lower edge is above the eye's line at its inner end, how far
+#   that edge rises to the arch, how far the tail drops from the arch, where along it the arch is (0 .. 1), and how
+#   square its inner end is (0 soft .. 1 blunt)
 # `lash`: the upper line's thickness; `wing`: its flick past the corner; `lashes`: how long the lashes stand (0 none);
-# `liner`: how heavily the lids are lined
+# `liner`: how heavily the lids are lined; `shadow`: a colour worn on the lid
 # `lip`: natural, or a colour worn; `lipk`: how fully it covers; `full`: how full the lips are painted (1 = the form's)
-# `beard`: none, shadow, light (a moustache and a chin's shadow), goatee, full, tache, circle; `beardk`: how dense
+# `beard`: none, shadow, light (a moustache and a chin's shadow), strap (stubble along the jaw, round the mouth and on
+#   the chin), goatee, full, tache, circle; `beardk`: how dense
 # `age` 0 .. 1 greys the brow and beard and draws the lines of a face that has laughed and frowned a while
-BASE = {"eye": (0.0170, 0.0056, 0.0044, 0.07), "iris": (0.046, 0.024, 0.012), "brow": (0.0074, 0.0024, 0.0016, 0.0148, 0.6), "lash": 0.0013, "wing": 0.0, "lashes": 0.0,
+# The first man and the first woman are Kobina's reference pictures, measured (fit/overlay.py lays one over the other).
+BASE = {"eye": (1.0, 1.0, 1.0, 0.03), "iris": (0.020, 0.009, 0.004), "white": 0.50, "brow": (0.0104, 0.0136, 0.0028, 0.0010, 0.5, 0.6), "lash": 0.0019, "wing": 0.0, "lashes": 0.0,
         "lip": "natural", "lipk": 1.0, "full": 1.0, "beard": "none", "beardk": 0.0, "age": 0.0, "shadow": None, "blush": 0.0, "mole": None, "seed": 1, "gaze": 0.0, "liner": 0.0}
 MEN = [
-    {"brow": (0.0077, 0.0022, 0.0014, 0.0146, 0.7), "beard": "light", "beardk": 0.55, "seed": 11},
-    {"eye": (0.0165, 0.0051, 0.0042, 0.04), "brow": (0.0084, 0.0016, 0.0010, 0.0140, 0.8), "beard": "circle", "beardk": 0.9, "seed": 12},
-    {"eye": (0.0174, 0.0059, 0.0046, 0.09), "brow": (0.0067, 0.0028, 0.0018, 0.0154, 0.5), "beard": "none", "seed": 13},
-    {"eye": (0.0167, 0.0051, 0.0044, 0.03), "brow": (0.0081, 0.0020, 0.0012, 0.0142, 0.8), "beard": "full", "beardk": 0.92, "seed": 14},
-    {"eye": (0.0172, 0.0058, 0.0044, 0.06), "brow": (0.0072, 0.0024, 0.0016, 0.0148, 0.6), "beard": "tache", "beardk": 0.85, "seed": 15},
-    {"eye": (0.0163, 0.0047, 0.0046, 0.01), "brow": (0.0074, 0.0014, 0.0020, 0.0144, 0.5), "beard": "shadow", "beardk": 0.4, "age": 0.75, "seed": 16},
-    {"eye": (0.0170, 0.0056, 0.0044, 0.05), "brow": (0.0079, 0.0022, 0.0012, 0.0144, 0.7), "beard": "goatee", "beardk": 0.9, "seed": 17},
-    {"eye": (0.0165, 0.0047, 0.0047, 0.00), "brow": (0.0072, 0.0012, 0.0022, 0.0142, 0.5), "beard": "full", "beardk": 0.82, "age": 1.0, "seed": 18},
+    {"beard": "strap", "beardk": 0.66, "seed": 11},
+    {"eye": (0.98, 1.10, 1.05, 0.02), "brow": (0.0084, 0.0140, 0.0022, 0.0, 0.5, 0.8), "beard": "circle", "beardk": 0.9, "seed": 12},
+    {"eye": (1.02, 1.22, 1.10, 0.05), "brow": (0.0076, 0.0146, 0.0026, 0.0006, 0.5, 0.5), "beard": "none", "seed": 13},
+    {"eye": (0.98, 1.05, 1.05, 0.02), "brow": (0.0090, 0.0140, 0.0024, 0.0, 0.5, 0.8), "beard": "full", "beardk": 0.92, "seed": 14},
+    {"eye": (1.00, 1.15, 1.08, 0.04), "brow": (0.0080, 0.0144, 0.0026, 0.0004, 0.5, 0.6), "beard": "tache", "beardk": 0.85, "seed": 15},
+    {"eye": (0.97, 1.00, 1.10, 0.00), "brow": (0.0078, 0.0140, 0.0022, 0.0004, 0.5, 0.5), "beard": "shadow", "beardk": 0.4, "age": 0.75, "seed": 16},
+    {"eye": (1.00, 1.12, 1.05, 0.04), "brow": (0.0082, 0.0142, 0.0026, 0.0, 0.5, 0.7), "beard": "goatee", "beardk": 0.9, "seed": 17},
+    {"eye": (0.97, 1.00, 1.12, 0.00), "brow": (0.0078, 0.0140, 0.0022, 0.0006, 0.5, 0.5), "beard": "full", "beardk": 0.82, "age": 1.0, "seed": 18},
 ]
+_F = {"white": 0.56, "lash": 0.0018, "lashes": 0.0024}
 WOMEN = [
-    {"eye": (0.0180, 0.0062, 0.0047, 0.08), "brow": (0.0052, 0.0032, 0.0014, 0.0160, 0.3), "lash": 0.0019, "wing": 0.0034, "lashes": 0.0030, "lip": "mauve", "liner": 0.6, "seed": 21},
-    {"eye": (0.0176, 0.0059, 0.0046, 0.06), "brow": (0.0056, 0.0027, 0.0016, 0.0154, 0.3), "lash": 0.0016, "lashes": 0.0024, "lip": "natural", "full": 1.05, "seed": 22},
-    {"eye": (0.0182, 0.0064, 0.0049, 0.10), "brow": (0.0049, 0.0035, 0.0012, 0.0164, 0.2), "lash": 0.0021, "wing": 0.0044, "lashes": 0.0034, "lip": "red", "shadow": (0.10, 0.045, 0.02), "blush": 0.5,
-     "liner": 0.8, "seed": 23},
-    {"eye": (0.0174, 0.0054, 0.0046, 0.05), "brow": (0.0058, 0.0024, 0.0018, 0.0150, 0.4), "lash": 0.0016, "lashes": 0.0022, "lip": "brown", "mole": (0.024, 1.572), "seed": 24},
-    {"eye": (0.0178, 0.0061, 0.0046, 0.08), "brow": (0.0047, 0.0034, 0.0012, 0.0160, 0.2), "lash": 0.0019, "wing": 0.0030, "lashes": 0.0030, "lip": "nude", "blush": 0.3, "liner": 0.5, "seed": 25},
-    {"eye": (0.0172, 0.0052, 0.0047, 0.03), "brow": (0.0054, 0.0021, 0.0020, 0.0148, 0.3), "lash": 0.0012, "lip": "natural", "age": 0.8, "seed": 26},
-    {"eye": (0.0180, 0.0061, 0.0047, 0.08), "brow": (0.0052, 0.0030, 0.0014, 0.0156, 0.3), "lash": 0.0019, "wing": 0.0026, "lashes": 0.0028, "lip": "berry", "shadow": (0.05, 0.03, 0.06), "liner": 0.6, "seed": 27},
-    {"eye": (0.0176, 0.0056, 0.0046, 0.06), "brow": (0.0058, 0.0026, 0.0016, 0.0152, 0.4), "lash": 0.0016, "lashes": 0.0024, "lip": "plum", "lipk": 0.7, "seed": 28},
+    _F | {"eye": (1.00, 1.00, 1.00, 0.10), "brow": (0.0058, 0.0185, 0.0065, 0.0080, 0.55, 0.3), "white": 0.20, "lash": 0.0026, "wing": 0.0030, "lashes": 0.0026, "lip": "natural",
+          "shadow": (0.030, 0.012, 0.008), "liner": 0.8, "seed": 21},
+    _F | {"eye": (0.98, 0.97, 0.98, 0.08), "brow": (0.0050, 0.0166, 0.0050, 0.0034, 0.60, 0.3), "lash": 0.0016, "lashes": 0.0022, "lip": "natural", "full": 1.05, "seed": 22},
+    _F | {"eye": (1.02, 1.04, 1.04, 0.12), "brow": (0.0042, 0.0174, 0.0062, 0.0044, 0.64, 0.2), "lash": 0.0020, "wing": 0.0040, "lashes": 0.0032, "lip": "red", "shadow": (0.10, 0.045, 0.02), "blush": 0.5,
+          "liner": 0.8, "seed": 23},
+    _F | {"eye": (0.97, 0.94, 0.98, 0.07), "brow": (0.0052, 0.0164, 0.0046, 0.0030, 0.60, 0.4), "lash": 0.0016, "lashes": 0.0020, "lip": "brown", "mole": (0.024, -0.054), "seed": 24},
+    _F | {"eye": (0.99, 1.00, 0.98, 0.10), "brow": (0.0042, 0.0170, 0.0060, 0.0042, 0.62, 0.2), "wing": 0.0028, "lashes": 0.0028, "lip": "nude", "blush": 0.3, "liner": 0.5, "seed": 25},
+    _F | {"eye": (0.95, 0.88, 0.98, 0.04), "brow": (0.0048, 0.0162, 0.0042, 0.0028, 0.60, 0.3), "lash": 0.0013, "lashes": 0.0, "lip": "natural", "age": 0.8, "seed": 26},
+    _F | {"eye": (1.00, 1.00, 1.00, 0.11), "brow": (0.0046, 0.0168, 0.0054, 0.0038, 0.62, 0.3), "wing": 0.0024, "lashes": 0.0026, "lip": "berry", "shadow": (0.05, 0.03, 0.06), "liner": 0.6, "seed": 27},
+    _F | {"eye": (0.98, 0.97, 0.98, 0.08), "brow": (0.0052, 0.0166, 0.0048, 0.0032, 0.60, 0.4), "lash": 0.0016, "lashes": 0.0022, "lip": "plum", "lipk": 0.7, "seed": 28},
 ]
-# children: wide eyes, soft brows, small plain lips
+# children: large round eyes with a great dark iris and a clear white, soft short brows, small plain lips
+_C = {"white": 0.50, "lash": 0.0012}
 BOYS = [
-    {"eye": (0.0172, 0.0066, 0.0047, 0.05), "brow": (0.0052, 0.0016, 0.0014, 0.0150, 0.2), "full": 0.9, "seed": 31},
-    {"eye": (0.0167, 0.0061, 0.0047, 0.03), "brow": (0.0056, 0.0013, 0.0012, 0.0146, 0.3), "full": 0.92, "seed": 32},
+    _C | {"eye": (1.00, 1.00, 1.00, 0.04), "brow": (0.0038, 0.0150, 0.0016, 0.0008, 0.5, 0.2), "full": 0.95, "seed": 31},
+    _C | {"eye": (0.98, 0.96, 0.96, 0.03), "brow": (0.0040, 0.0148, 0.0014, 0.0008, 0.5, 0.3), "full": 0.95, "seed": 32},
 ]
 GIRLS = [
-    {"eye": (0.0176, 0.0070, 0.0049, 0.08), "brow": (0.0045, 0.0022, 0.0012, 0.0158, 0.2), "lash": 0.0013, "lashes": 0.0012, "full": 0.92, "seed": 33},
-    {"eye": (0.0172, 0.0066, 0.0047, 0.06), "brow": (0.0047, 0.0019, 0.0014, 0.0154, 0.2), "lash": 0.0012, "lashes": 0.0010, "full": 0.9, "seed": 34},
+    _C | {"eye": (1.02, 1.03, 1.00, 0.06), "brow": (0.0034, 0.0152, 0.0022, 0.0010, 0.55, 0.2), "lash": 0.0014, "lashes": 0.0014, "full": 0.95, "seed": 33},
+    _C | {"eye": (1.00, 1.00, 0.98, 0.05), "brow": (0.0036, 0.0150, 0.0020, 0.0010, 0.55, 0.2), "lash": 0.0013, "lashes": 0.0012, "full": 0.95, "seed": 34},
 ]
 # what is worn on the lips: the upper, the lower
-LIPS = {"mauve": ((0.115, 0.036, 0.044), (0.165, 0.055, 0.064)), "plum": ((0.065, 0.014, 0.028), (0.10, 0.024, 0.04)), "red": ((0.17, 0.010, 0.014), (0.25, 0.016, 0.02)),
-        "brown": ((0.07, 0.028, 0.018), (0.11, 0.044, 0.028)), "nude": ((0.15, 0.064, 0.05), (0.22, 0.10, 0.08)), "berry": ((0.11, 0.010, 0.042), (0.17, 0.016, 0.06))}
-EYE_X, EYE_Y, MOUTH_Y = 0.0335, 1.6262, 1.5567
+LIPS = {"mauve": ((0.135, 0.045, 0.058), (0.235, 0.085, 0.105)), "plum": ((0.065, 0.014, 0.028), (0.10, 0.024, 0.04)), "red": ((0.17, 0.010, 0.014), (0.25, 0.016, 0.02)),
+        "brown": ((0.075, 0.022, 0.016), (0.115, 0.034, 0.026)), "nude": ((0.120, 0.040, 0.034), (0.190, 0.066, 0.058)), "berry": ((0.11, 0.010, 0.042), (0.17, 0.016, 0.06))}
 HAIRC = np.array([0.012, 0.010, 0.009])
 
 
@@ -179,72 +186,108 @@ def over(col, alpha, c, a, skin: float = 0.0):
 def paint(F: dict, spec: dict, female: bool, child: bool = False) -> dict:
     """one face at the painting's resolution: linear colour, the share of skin, the fine relief (m) and how matt"""
     s = BASE | spec
+    S = shape(female, child)
     W = PX * SS
     x, y, z = F["P"][..., 0], F["P"][..., 1], F["P"][..., 2]
     th = F["th"]
-    ax = np.abs(x)
+    ax, ath = np.abs(x), np.abs(th)
+    man = not (female or child)
     seed = s["seed"]
     age = s["age"]
+    # ---- the head's landmarks
+    EX, EY, BY, HL = S["eye_x"], S["eye_y"], S["brow_y"], S["hairline"]
+    N, M = S["nose"], S["mouth"]
+    MY = M["y"]
+    nwx, nwy, _, nwr = N["wing"]
+    TIP = N["tip"][0]
+    NB = nwy - nwr                                   # the nose's base
+    CB = S["chin"][0][1] - S["chin"][1]              # the chin's foot
     col = np.zeros((W, W, 3)) + REF
     alpha = np.ones((W, W))
     relief = np.zeros((W, W))
     matt = np.ones((W, W))
     hair = HAIRC * (1 - 0.85 * age) + np.array([0.21, 0.205, 0.20]) * 0.85 * age
     front = z > 0.07
-    # ---- the skin itself: not one flat colour. A little lighter down the middle of the face, where it also shines;
-    # warmer on the cheeks; deeper round the eyes and the mouth and towards the sides
+    blob = lambda cx, cy, rx, ry: np.exp(-(((ax - cx) / rx) ** 2 + ((y - cy) / ry) ** 2))
+    # ---- the skin itself, painted as a portrait is: light where a face catches it (the brow's middle, the bridge and
+    # tip of the nose, the cheekbones, the chin), deep where it turns away or is shut in (under the brow, down the
+    # nose's sides, under the nose and the lower lip, the cheek's hollow, the sides of the face). The sun then lights
+    # the forms themselves, by the second sheet
     pores = noise(th * 300.0, y * 1000.0, seed + 3) - 0.5
-    col *= (1.0 + 0.022 * pores + 0.02 * (noise(th * 9.0, y * 40.0, seed) - 0.5))[..., None]
-    tzone = gauss(x, 0.019) * sstep(1.575, 1.61, y) * sstep(1.715, 1.655, y) + 0.7 * gauss(x, 0.012) * gauss(y - 1.533, 0.012)
-    col *= (1.0 + 0.06 * tzone)[..., None]
-    matt *= 1.0 - 0.09 * tzone
-    cheek = np.exp(-(((ax - 0.043) / 0.018) ** 2 + ((y - 1.598) / 0.015) ** 2))
-    col *= 1.0 + cheek[..., None] * (np.array([0.075, 0.0, -0.02]) + s["blush"] * np.array([0.22, -0.03, 0.0]))
-    matt *= 1.0 - 0.08 * cheek
-    orbit = np.exp(-(((ax - EYE_X) / 0.022) ** 2 + ((y - 1.6245) / 0.0135) ** 2))
-    col *= (1.0 - (0.07 + 0.07 * age) * orbit)[..., None] * (1.0 - 0.04 * orbit[..., None] * np.array([0.0, 0.3, 1.0]))
-    col *= (1.0 - 0.06 * np.exp(-((x / 0.034) ** 2 + ((y - 1.556) / 0.017) ** 2)))[..., None]
-    col *= (1.0 - 0.07 * sstep(np.radians(52), np.radians(88), np.abs(th)))[..., None]
-    # ---- the forms: a little shade from the sculpture's hollows (the sun does the rest, by the second sheet)
-    col *= (0.74 + 0.26 * F["near"])[..., None] * (0.90 + 0.10 * F["wide"])[..., None]
-    # ---- the nose: the nostrils' dark, the crease round the wing, a little light on the tip
+    col *= (1.0 + 0.018 * pores + 0.02 * (noise(th * 9.0, y * 40.0, seed) - 0.5))[..., None]
+    bridge = gauss(x, 0.0062) * sstep(TIP - 0.002, TIP + 0.010, y) * sstep(EY + 0.014, EY - 0.002, y)
+    tip = blob(0.0, TIP + 0.0008, 0.0068, 0.0058)
+    cheek_top = blob(EX + 0.004, EY - 0.0190, 0.022, 0.0115)
+    # (a man's nose has a bridge the light runs down; a woman's and a child's are soft, the light on the tip)
+    light = (0.24 if man else 0.10) * blob(0.0, 0.5 * (BY + HL) + 0.004, 0.040, 0.024) + (0.45 if man else 0.14) * bridge + (0.30 if man else 0.46) * tip + (0.40 if man else 0.24) * cheek_top \
+        + 0.14 * blob(0.0, CB + 0.021, 0.015, 0.010)
+    under_brow = blob(EX - 0.003, EY + 0.0080, 0.029, 0.0105)
+    side_nose = np.exp(-(((ax - 0.0120 - 0.30 * np.clip(EY - y, 0.0, 0.04)) / 0.0050) ** 2)) * sstep(nwy - 0.004, nwy + 0.012, y) * sstep(EY + 0.006, EY - 0.008, y)
+    # under the jaw, down the neck: the head's own shadow
+    # the jaw's own line, read off the sculpture column by column (where the face's surface turns under to the neck):
+    # an oval face has an oval's shadow under it. Where there is no turn (the side of a thick neck, the nape) the
+    # line goes on up towards the ear
+    turned = (F["n"][..., 1] < -0.35) & (y < MY - 0.008) & (z > -0.02)
+    top = np.where(turned, y, -1.0).max(0)
+    guess = jaw_line(th[0], S)
+    jl = np.where(top > 0, top, guess)
+    jl = gaussian_filter(np.minimum(jl, guess + 0.012), 3.0 * SS)[None, :]
+    # (a man's jaw is drawn hard against his neck; a woman's and a child's turn under softly)
+    under_jaw = ((0.55 * sstep(jl + 0.003, jl - 0.004, y) + 0.45 * sstep(jl + 0.002, jl - 0.016, y)) if man else 0.58 * sstep(jl + 0.006, jl - 0.022, y)) \
+        * (0.55 + 0.45 * sstep(np.radians(150), np.radians(95), ath)) * (0.35 + 0.65 * sstep(Y_BOT + 0.012, Y_BOT + 0.045, y))
+    deep = (0.80 if man else 0.10 if child else 0.46) * under_brow + (0.30 if man else 0.12 if child else 0.28) * blob(EX, EY - 0.0015, 0.024, 0.0100) + (0.22 if man else 0.09) * side_nose + 0.52 * under_jaw \
+        + (0.30 if not (female or child) else 0.12) * blob(EX - S["eye"][0] - 0.002, EY + 0.001, 0.0075, 0.0095) \
+        + 0.26 * blob(0.0, NB - 0.0036, 0.017, 0.0042) + 0.24 * blob(0.0, MY - M["lo"] - 0.0046, 0.016, 0.0048) + 0.13 * blob(0.054, MY + 0.010, 0.016, 0.024) \
+        + 0.17 * np.exp(-(((ax - (nwx + nwr + 0.0030 + 0.42 * np.clip(nwy - y, 0.0, 0.05))) / 0.0052) ** 2)) * sstep(nwy + 0.006, nwy - 0.004, y) * sstep(MY - 0.012, MY + 0.004, y) * front \
+        + 0.36 * sstep(np.radians(30), np.radians(86), ath)
+    col *= (1.0 + light)[..., None]
+    col *= 1.0 - np.clip(deep, 0.0, 0.86)[..., None] * np.array([0.92, 1.0, 1.06])           # (skin in shade is deeper and warmer, not greyer)
+    matt *= 1.0 - 0.10 * np.clip(bridge + tip + cheek_top, 0.0, 1.0)
+    cheek = blob(EX + 0.008, EY - 0.030, 0.019, 0.015)
+    col *= 1.0 + cheek[..., None] * (np.array([0.07, 0.0, -0.02]) + s["blush"] * np.array([0.22, -0.03, 0.0]))
+    # ---- the forms: shade from the sculpture's hollows
+    col *= (0.72 + 0.28 * F["near"])[..., None] * (0.88 + 0.12 * F["wide"])[..., None]
+    # ---- the nose: the nostrils' dark, the crease round the wing
     nose_z = z > 0.075
     for sx in (1.0, -1.0):
-        dx, dy = (x * sx - 0.0080), (y - 1.5770)
-        rx, ry = dx * 0.94 + dy * 0.34, -dx * 0.34 + dy * 0.94
-        hole = sstep(1.2, 0.55, np.hypot(rx / 0.0044, ry / 0.0023)) * nose_z
-        over(col, alpha, (0.020, 0.009, 0.007), 0.85 * hole)
+        dx, dy = (x * sx - (nwx * 0.84 + 0.0008)), (y - (NB + 0.0050))
+        rx_, ry_ = dx * 0.95 + dy * 0.31, -dx * 0.31 + dy * 0.95
+        hole = sstep(1.25, 0.40, np.hypot(rx_ / (0.0062 if man else 0.0036), ry_ / (0.0034 if man else 0.0021))) * nose_z
+        over(col, alpha, (0.020, 0.008, 0.006), (0.74 if man else 0.58) * hole)
         relief -= 0.0010 * hole
-        rr = np.hypot(x * sx - 0.0124, y - 1.5842)
-        ang = np.arctan2(y - 1.5842, x * sx - 0.0124)
-        crease = np.exp(-((rr - 0.0104) / 0.0016) ** 2) * sstep(-0.5, 0.4, ang) * sstep(2.5, 1.5, ang) * nose_z
-        col *= (1.0 - 0.15 * crease)[..., None]
+        rr = np.hypot(x * sx - nwx + 0.0026, y - nwy)
+        ang = np.arctan2(y - nwy, x * sx - nwx + 0.0026)
+        crease = np.exp(-((rr - (nwr + 0.0018)) / 0.0018) ** 2) * sstep(-0.6, 0.4, ang) * sstep(2.5, 1.5, ang) * nose_z
+        col *= (1.0 - (0.30 if man else 0.14) * crease)[..., None]
         relief -= 0.00025 * crease
-    tip = np.exp(-((x / 0.0058) ** 2 + ((y - 1.5905) / 0.0052) ** 2)) + 0.6 * gauss(x, 0.0042) * sstep(1.642, 1.62, y) * sstep(1.592, 1.606, y)
-    col *= (1.0 + 0.05 * tip * nose_z)[..., None]
     matt *= 1.0 - 0.12 * np.clip(tip, 0, 1) * nose_z
     # ---- lips: the upper with its bow, the deeper of the two; the lower fuller, lighter and rosier towards its middle
     kf = s["full"]
-    WU, WL = (0.0222, 0.0200) if child else (0.0256, 0.0232)
+    WU, WL = M["w"], M["w"] * 0.92
     kx = np.clip(1.0 - (x / WU) ** 2, 0.0, 1.0)
-    bow = 1.0 - 0.20 * gauss(x, 0.0040) + 0.06 * gauss(ax - 0.0062, 0.004)
-    hu_, hl_ = (0.0080, 0.0102) if child else (0.0100, 0.0128) if female else (0.0092, 0.0120)
-    top = MOUTH_Y + hu_ * kf * kx ** 0.5 * bow
-    bot = MOUTH_Y - hl_ * kf * np.clip(1.0 - (x / WL) ** 2, 0.0, 1.0) ** 0.46
-    up_m = sstep(-0.0005, 0.0005, top - y) * sstep(-0.0003, 0.0004, y - MOUTH_Y) * (ax < WU) * front
-    lo_m = sstep(-0.0005, 0.0005, y - bot) * sstep(-0.0003, 0.0004, MOUTH_Y - y) * (ax < WL) * front
+    bow = 1.0 - 0.22 * gauss(x, 0.0042) + 0.07 * gauss(ax - 0.0072, 0.004)
+    hu_, hl_ = M["up"], M["lo"]
+    line_y = mouth_line(x, M)                        # (its corners a little up: the sculpture's own line)
+    top = line_y + hu_ * kf * kx ** 0.55 * bow
+    bot = line_y - hl_ * kf * np.clip(1.0 - (x / WL) ** 2, 0.0, 1.0) ** 0.5
+    up_m = sstep(-0.0006, 0.0006, top - y) * sstep(-0.0003, 0.0004, y - line_y) * (ax < WU) * front
+    lo_m = sstep(-0.0007, 0.0007, y - bot) * sstep(-0.0003, 0.0004, line_y - y) * (ax < WL) * front
     lip_m = np.maximum(up_m, lo_m)
-    crease = 0.94 + 0.12 * noise(x * 2400.0, y * 110.0, seed + 5)
+    crease = 0.95 + 0.10 * noise(x * 2400.0, y * 110.0, seed + 5)
     skin_now = col.copy()
-    tu = np.clip((y - MOUTH_Y) / np.maximum(top - MOUTH_Y, 1e-5), 0.0, 1.0)
-    tl = np.clip((MOUTH_Y - y) / np.maximum(MOUTH_Y - bot, 1e-5), 0.0, 1.0)
-    round_up = 0.80 + 0.20 * np.sin(np.pi * tu ** 0.8)
-    round_lo = 0.74 + 0.26 * np.sin(np.pi * tl ** 0.75)
-    up_c = skin_now * np.array([0.56, 0.38, 0.39]) * (crease * round_up)[..., None]
-    rosy = np.exp(-((x / 0.012) ** 2 + ((y - (MOUTH_Y - 0.0058 * kf)) / 0.0048) ** 2))[..., None]
-    lo_c = skin_now * (np.array([0.76, 0.50, 0.48]) + rosy * (np.array([0.30, 0.09, 0.11]) if female or child else np.array([0.17, 0.05, 0.06]))) * (crease * round_lo)[..., None]
-    if child:
-        up_c, lo_c = up_c * 1.12, lo_c * 1.06
+    tu = np.clip((y - line_y) / np.maximum(top - line_y, 1e-5), 0.0, 1.0)
+    tl = np.clip((line_y - y) / np.maximum(line_y - bot, 1e-5), 0.0, 1.0)
+    round_up = 0.78 + 0.22 * np.sin(np.pi * tu ** 0.8)
+    # the lower lip turns under: light along its upper middle, deep at its lower edge and its corners
+    round_lo = (0.82 + 0.22 * gauss(tl - 0.36, 0.30) * gauss(x, WL * 0.62) - 0.26 * tl ** 2.5) * (1.0 - 0.25 * (ax / WL) ** 2)
+    up_c = skin_now * np.array([0.27, 0.115, 0.09]) * (crease * round_up)[..., None]
+    lo_c = (skin_now * np.array([0.74, 0.46, 0.50]) + np.array([0.070, 0.017, 0.021])) * (crease * round_lo)[..., None]
+    if female and not child:
+        up_c = skin_now * np.array([0.37, 0.20, 0.21]) * (crease * round_up)[..., None]
+        lo_c = (skin_now * np.array([0.52, 0.28, 0.36]) + np.array([0.030, 0.006, 0.012])) * (crease * round_lo)[..., None]
+    if child:                                           # a child's lips are hardly darker than its skin
+        up_c = skin_now * np.array([0.62, 0.40, 0.40]) * (crease * round_up)[..., None]
+        lo_c = (skin_now * np.array([0.80, 0.54, 0.56]) + np.array([0.040, 0.010, 0.012])) * (crease * round_lo)[..., None]
     worn = 0.0
     if s["lip"] != "natural":
         wu, wl = LIPS[s["lip"]]
@@ -254,45 +297,50 @@ def paint(F: dict, spec: dict, female: bool, child: bool = False) -> dict:
         lo_c = lo_c * (1 - worn) + np.asarray(wl) * sh * round_lo[..., None] * worn
     col[:] = col * (1 - up_m[..., None]) + up_c * up_m[..., None]
     col[:] = col * (1 - lo_m[..., None]) + lo_c * lo_m[..., None]
-    alpha[:] = alpha * (1 - lip_m * worn)
-    shine = np.exp(-((x / 0.0085) ** 2 + ((y - (MOUTH_Y - 0.0050 * kf)) / 0.0020) ** 2)) * lo_m
-    col *= (1.0 + (0.12 + 0.14 * worn) * shine)[..., None]
-    matt *= 1.0 - lip_m * (0.03 + 0.07 * worn)         # (lips shine a little; more, and the sky lies along the lower one as a white line)
+    alpha[:] = alpha * (1 - lip_m * (0.25 + 0.75 * worn))
+    # (lips are matt here, the upper one most: it faces the sky, and with any gloss the sky lay along it and it was no darker than skin)
+    matt = matt * (1 - up_m) + 1.10 * up_m
+    matt = matt * (1 - lo_m) + (1.04 - 0.06 * worn) * lo_m
     relief += 0.00022 * (np.sin(np.pi * tu) * up_m + np.sin(np.pi * tl) * lo_m) + 0.00004 * (crease - 1.0) / 0.06 * lip_m
-    line = np.exp(-(((y - MOUTH_Y - 0.0008 * (ax / 0.026) ** 2) / 0.0007) ** 2)) * sstep(WU + 0.0016, WU - 0.004, ax) * front
-    over(col, alpha, (0.022, 0.009, 0.009), 0.9 * line)
+    line = np.exp(-(((y - line_y) / 0.0008) ** 2)) * sstep(WU + 0.0018, WU - 0.004, ax) * front
+    over(col, alpha, (0.018, 0.007, 0.007), 0.92 * line)
     relief -= 0.00022 * line
-    corner = np.exp(-(((ax - WU - 0.0004) / 0.0028) ** 2 + ((y - MOUTH_Y) / 0.0028) ** 2)) * front
-    col *= (1.0 - 0.28 * corner)[..., None]
-    # the lip's edge: a faint light rim above the upper lip, shade below the lower
-    col *= (1.0 + 0.07 * np.exp(-(((y - top - 0.0011) / 0.0009) ** 2)) * (ax < 0.021) * front)[..., None]
-    col *= (1.0 - 0.13 * np.exp(-(((y - bot + 0.0022) / 0.0022) ** 2)) * (ax < 0.019) * front)[..., None]
+    corner = np.exp(-(((ax - WU - 0.0006) / 0.0032) ** 2 + ((y - line_y) / 0.0030) ** 2)) * front
+    col *= (1.0 - 0.22 * corner)[..., None]
+    # the lip's edge: a faint light rim above the upper lip
+    col *= (1.0 + 0.09 * np.exp(-(((y - top - 0.0013) / 0.0011) ** 2)) * (ax < WU * 0.75) * front)[..., None]
     # ---- a beard, or its shadow: hair where it grows, each kind by its own outline
     b = s["beard"]
     if b != "none":
-        ath = np.abs(th)
         ragged = 0.0025 * (noise(th * 40.0, y * 150.0, seed + 9) - 0.5)
         # where the cheek's hair stops: from in front of the ear down round to the corner of the mouth
-        cheek_line = 1.553 + 0.062 * sstep(np.radians(22), np.radians(88), ath) ** 1.3 + ragged
+        cheek_line = MY - 0.0037 + 0.062 * sstep(np.radians(22), np.radians(88), ath) ** 1.3 + ragged
         # and where it stops below: under the jaw's edge, which rises from the chin towards the ear
-        under = 1.509 + 0.036 * sstep(np.radians(18), np.radians(86), ath) ** 1.4 + ragged
+        under = CB - 0.009 + 0.036 * sstep(np.radians(18), np.radians(86), ath) ** 1.4 + ragged
         jaw = sstep(-0.002, 0.004, cheek_line - y) * sstep(np.radians(106), np.radians(90), ath) * sstep(-0.004, 0.006, y - under)
         # a moustache: thickest under the nose, thinning out and turning down past the corners of the mouth
-        mt = np.clip(1.0 - (x / 0.034) ** 2, 0.0, 1.0)
-        lip_top = np.where(ax < WU, top, MOUTH_Y - 0.004 * np.clip((ax - WU) / 0.007, 0.0, 1.0))
+        mt = np.clip(1.0 - (x / (WU + 0.0045)) ** 2, 0.0, 1.0)
+        lip_top = np.where(ax < WU, top, MY - 0.004 * np.clip((ax - WU) / 0.007, 0.0, 1.0))
         tache = sstep(-0.0004, 0.0014, y - lip_top) * sstep(0.0018, -0.0014, y - lip_top - 0.0074 * mt ** 0.6 + ragged) * (mt > 0) * (z > 0.06)
         tache *= 1.0 - 0.55 * gauss(x, 0.0022) * sstep(0.004, 0.0, y - lip_top - 0.004)                 # thinner in the groove
-        chin = sstep(1.3, 0.7, np.hypot(x / 0.0235, (y - 1.5245) / 0.0190) + 8.0 * ragged) * sstep(0.0, 0.003, bot - 0.0018 - y) * sstep(-0.004, 0.006, y - 1.509) * (z > 0.02)
-        patch = sstep(1.2, 0.6, np.hypot(x / 0.0055, (y - 1.5405) / 0.0058)) * sstep(0.0, 0.001, bot - 0.0006 - y) * (z > 0.06)
+        chin = sstep(1.3, 0.7, np.hypot(x / 0.0235, (y - CB - 0.0145) / 0.0190) + 8.0 * ragged) * sstep(0.0, 0.003, bot - 0.0018 - y) * sstep(-0.004, 0.006, y - CB + 0.009) * (z > 0.02)
+        patch = sstep(1.2, 0.6, np.hypot(x / 0.0055, (y - (MY - hl_ - 0.0034)) / 0.0058)) * sstep(0.0, 0.001, bot - 0.0006 - y) * (z > 0.06)
         # from the moustache's ends down round the mouth to the chin's beard, coming in as it goes
-        link_x = 0.0215 + 0.0085 * sstep(1.528, MOUTH_Y + 0.002, y)
-        link = sstep(1.25, 0.5, np.abs(ax - link_x) / 0.0036) * sstep(1.522, 1.534, y) * sstep(MOUTH_Y + 0.006, MOUTH_Y - 0.001, y) * (z > 0.05)
-        m = {"shadow": np.maximum(np.maximum(jaw, tache), chin), "light": np.maximum(np.maximum(tache, 0.85 * chin), 0.7 * link), "full": np.maximum(np.maximum(jaw, tache), np.maximum(chin, patch)),
+        link_x = WU - 0.006 + 0.0085 * sstep(CB + 0.010, MY + 0.002, y)
+        link = sstep(1.25, 0.5, np.abs(ax - link_x) / 0.0040) * sstep(CB + 0.004, CB + 0.016, y) * sstep(MY + 0.006, MY - 0.001, y) * (z > 0.05)
+        edge = sstep(0.050, 0.014, y - under)                                  # the jaw's own edge
+        strap = np.maximum(np.maximum(jaw * (0.45 + 0.55 * edge), 0.80 * tache), np.maximum(0.42 * chin, 0.70 * link))
+        m = {"strap": strap, "shadow": np.maximum(np.maximum(jaw, tache), chin), "light": np.maximum(np.maximum(tache, 0.85 * chin), 0.7 * link), "full": np.maximum(np.maximum(jaw, tache), np.maximum(chin, patch)),
              "tache": tache, "goatee": np.maximum(chin, patch), "circle": np.maximum(np.maximum(chin, tache), np.maximum(patch, link))}[b]
         m = m * (1.0 - lip_m)
-        if b in ("shadow", "light"):
+        if b in ("shadow", "light", "strap"):
+            m = gaussian_filter(m, 2.2 * SS) if b == "strap" else m             # stubble has no outline
             dots = sstep(0.38, 0.72, noise(th * 620.0, y * 1800.0, seed + 7))
-            over(col, alpha, hair, m * s["beardk"] * (0.30 + 0.5 * dots))
+            if b == "strap":
+                col *= 1.0 - np.clip(m * s["beardk"] * (0.62 + 0.16 * dots), 0.0, 0.9)[..., None] * (np.array([0.96, 1.0, 1.02]) - 0.25 * age)
+                over(col, alpha, hair, 0.22 * m * s["beardk"] * dots)
+            else:
+                over(col, alpha, hair, m * s["beardk"] * (0.30 + 0.5 * dots))
             relief += 0.00012 * dots * m
         else:
             tex = 0.70 + 0.30 * noise(th * 480.0, y * 1250.0, seed + 7) + 0.25 * (noise(th * 90.0, y * 260.0, seed + 8) - 0.5)
@@ -300,101 +348,106 @@ def paint(F: dict, spec: dict, female: bool, child: bool = False) -> dict:
             relief += 0.00035 * (tex - 0.7) * m
             matt = matt * (1 - m) + 1.1 * m
     # ---- eyes and brows
-    w, hu, hl, tilt = s["eye"]
+    kw, ku, kl, tilt = s["eye"]
+    w, hu, hl = S["eye"][0] * kw, S["eye"][1] * ku, S["eye"][2] * kl
     for sx in (1.0, -1.0):
-        ex0, ey0 = (x * sx - EYE_X), (y - EYE_Y)
+        ex0, ey0 = (x * sx - EX), (y - EY)
         ex, ey = ex0 * np.cos(tilt) + ey0 * np.sin(tilt), -ex0 * np.sin(tilt) + ey0 * np.cos(tilt)
-        near_eye = (np.abs(ex) < w * 1.7) & (np.abs(ey) < 0.022) & (z > 0.05)
+        near_eye = (np.abs(ex) < w * 1.7) & (np.abs(ey) < 0.024) & (z > 0.05)
         k = np.clip(1.0 - (ex / w) ** 2, 0.0, 1.0)
         # the upper lid peaks a little towards the nose, the lower sags a little towards the temple
-        up = hu * k ** 0.72 * (1.0 - 0.20 * ex / w)
-        lo = -hl * k ** 0.60 * (1.0 + 0.24 * ex / w)
+        up = hu * k ** 0.70 * (1.0 - 0.18 * ex / w)
+        lo = -hl * k ** 0.60 * (1.0 + 0.22 * ex / w)
         inside = np.minimum(up - ey, ey - lo)
         m = sstep(-0.00030, 0.00035, inside) * (np.abs(ex) < w) * near_eye
-        # ---- the lid above: its fold, the deeper tone of the lid itself, what is worn on it, the light under the brow
-        fold_y = up + 0.0026 + 0.0030 * k ** 0.8
+        # ---- the lid above: its fold, the deeper tone of the lid itself, what is worn on it
+        fold_y = up + 0.0024 + 0.0030 * k ** 0.8
         lid = sstep(-0.0004, 0.0005, ey - up) * sstep(0.0008, -0.0003, ey - fold_y) * (np.abs(ex) < w * 1.12) * near_eye
-        col *= (1.0 - 0.08 * lid)[..., None]
-        matt *= 1.0 - 0.18 * lid
+        col *= (1.0 - (0.30 if man else 0.40 if female and not child else 0.12) * lid)[..., None]
         if s["shadow"] is not None:
-            over(col, alpha, s["shadow"], 0.5 * lid * sstep(-w, w * 0.4, ex), 0.3)
-        fold = np.exp(-(((ey - fold_y) / 0.00075) ** 2)) * sstep(w * 1.12, w * 0.45, np.abs(ex)) * near_eye
-        col *= (1.0 - 0.30 * fold)[..., None]
-        relief -= 0.00040 * fold
-        under_brow = np.exp(-(((ey - fold_y - 0.0042) / 0.003) ** 2)) * sstep(w * 1.2, w * 0.3, np.abs(ex - 0.2 * w)) * near_eye
-        col *= (1.0 + 0.05 * under_brow)[..., None]
-        # ---- under the eye: the lower lid's roll, then a faint hollow
-        roll = np.exp(-(((ey - lo + 0.0016) / 0.0012) ** 2)) * sstep(w * 1.05, w * 0.4, np.abs(ex)) * near_eye
-        col *= (1.0 + 0.045 * roll)[..., None]
-        hollow = np.exp(-(((ey - lo + 0.0056) / 0.0032) ** 2)) * sstep(w * 1.1, w * 0.2, np.abs(ex + 0.25 * w)) * near_eye
-        col *= (1.0 - (0.035 + 0.16 * age) * hollow)[..., None]
-        # ---- the eye: its white (never white: it sits in the lid's shade), the iris, the pupil, the light in it
-        shade = (0.62 + 0.38 * sstep(0.0, 0.0034, up - ey)) * (1.0 - 0.26 * np.abs(ex / w) ** 3)
-        white = np.array([0.42, 0.39, 0.36]) * (1 - 0.25 * age) * shade[..., None]
-        over(col, alpha, white, m, 0.45)
-        over(col, alpha, (0.30, 0.11, 0.09), 0.55 * np.exp(-(((ex + w - 0.0016) / 0.0015) ** 2 + ((ey + 0.0004) / 0.0012) ** 2)) * m, 0.5)   # the corner by the nose
+            over(col, alpha, s["shadow"], 0.72 * lid * sstep(-w * 1.1, w * 0.2, ex), 0.3)
+        fold = np.exp(-(((ey - fold_y) / 0.00085) ** 2)) * sstep(w * 1.12, w * 0.45, np.abs(ex)) * near_eye
+        col *= (1.0 - (0.22 if man else 0.34) * fold)[..., None]
+        relief -= 0.00008 * fold
+        # ---- under the eye: the lower lid's roll, light, then a faint hollow
+        roll = np.exp(-(((ey - lo + 0.0020) / 0.0015) ** 2)) * sstep(w * 1.05, w * 0.4, np.abs(ex)) * near_eye
+        col *= (1.0 + 0.07 * roll)[..., None]
+        hollow = np.exp(-(((ey - lo + 0.0062) / 0.0032) ** 2)) * sstep(w * 1.1, w * 0.2, np.abs(ex + 0.25 * w)) * near_eye
+        col *= (1.0 - (0.03 + 0.16 * age) * hollow)[..., None]
+        # ---- the eye: its white (lightest beside the iris, in the lid's shade above and towards its corners), the
+        # iris, large and dark, the pupil, the light in it
+        R = 0.0068 if child else 0.0058 if man else 0.0066            # the iris
+        shade = (0.45 + 0.55 * sstep(0.0, 0.0026, up - ey)) * ((0.08 + 0.92 * np.exp(-(((np.abs(ex) - R - 0.0018) / 0.0018) ** 2))) if man else (1.0 - 0.80 * sstep(R + 0.002, R + 0.009, np.abs(ex))))
+        white = np.array([1.0, 0.80, 0.72]) * s["white"] * (1.5 if man else 1.0) * (1 - 0.25 * age) * shade[..., None]
+        over(col, alpha, white, m, 0.25)
+        over(col, alpha, (0.26, 0.09, 0.075), 0.55 * np.exp(-(((ex + w - 0.0016) / 0.0015) ** 2 + ((ey + 0.0004) / 0.0012) ** 2)) * m, 0.5)   # the corner by the nose
         gz = s["gaze"] * sx
-        ir = np.hypot(ex - gz, ey - 0.0009)
-        R = 0.0068
-        ang = np.arctan2(ey - 0.0009, ex - gz)
+        IY = 0.0005
+        ir = np.hypot(ex - gz, ey - IY)
+        ang = np.arctan2(ey - IY, ex - gz)
         fibre = 0.86 + 0.28 * noise(ang * 11.0, ir * 700.0, seed + 2)
-        lower = 0.75 + 0.5 * sstep(0.003, -0.004, ey - 0.0009)                               # light comes through from above: the lower iris glows
-        iris = np.asarray(s["iris"]) * (0.5 + 1.0 * sstep(0.0022, R * 0.78, ir) - 1.05 * sstep(R * 0.74, R, ir))[..., None] * (fibre * lower * shade)[..., None]
-        over(col, alpha, np.maximum(iris, 0.004), m * sstep(R + 0.00035, R - 0.0003, ir))
-        over(col, alpha, (0.004, 0.003, 0.003), m * sstep(0.0029, 0.0023, ir))
-        gx, gy = ex - gz + 0.0019 * sx, ey - 0.0024                                           # the light: from the same side of the world in both eyes
-        over(col, alpha, (0.80, 0.80, 0.80), m * sstep(0.0014, 0.0007, np.hypot(gx, gy * 1.15)), 0.25)
-        over(col, alpha, (0.42, 0.42, 0.42), 0.35 * m * sstep(0.0011, 0.0003, np.hypot(gx - 0.0036 * sx, gy + 0.0040)), 0.25)
-        relief += 0.00055 * np.clip(1.0 - (ir / (R * 1.15)) ** 2, 0.0, 1.0) * m             # the dome over the iris
-        matt = matt * (1 - m) + 0.50 * m                                                     # an eye is wet
+        lower = 0.75 + 0.5 * sstep(0.003, -0.004, ey - IY)                               # light comes through from above: the lower iris glows
+        lid_shade = 0.55 + 0.45 * sstep(0.0, 0.0030, up - ey)
+        iris = np.asarray(s["iris"]) * (0.5 + 1.0 * sstep(0.0022, R * 0.78, ir) - 1.05 * sstep(R * 0.74, R, ir))[..., None] * (fibre * lower * lid_shade)[..., None]
+        over(col, alpha, np.maximum(iris, 0.004), m * sstep(R + 0.00040, R - 0.0004, ir))
+        over(col, alpha, (0.004, 0.003, 0.003), m * sstep(0.0030, 0.0023, ir))
+        gx, gy = ex - gz + 0.0019 * sx, ey - 0.0016                                           # the light: from the same side of the world in both eyes
+        over(col, alpha, (0.80, 0.80, 0.80), (0.55 if man else 1.0) * m * sstep(0.0011, 0.0004, np.hypot(gx, gy * 1.15)), 0.25)
+        relief += 0.00030 * np.clip(1.0 - (ir / (R * 1.15)) ** 2, 0.0, 1.0) * m             # the dome over the iris
+        matt = matt * (1 - m) + 0.80 * m                                                     # an eye is wet (its light is painted: a true gloss put the whole sky in it)
         # ---- lashes: a dark line on the upper lid, heavier towards the outer corner; a finer one below; lashes
         # standing off it and a line drawn out past the corner where they are worn
-        t_up = s["lash"] * (0.45 + 0.55 * sstep(-w, w * 0.5, ex)) * (1.0 + s["liner"] * 0.6)
-        lash = sstep(-0.0003, 0.0002, ey - up) * sstep(t_up + 0.0003, t_up - 0.0002, ey - up) * (np.abs(ex) < w * 1.03) * near_eye
-        over(col, alpha, (0.007, 0.006, 0.006), lash)
-        relief += 0.00030 * lash
+        t_up = s["lash"] * (0.55 + 0.45 * sstep(-w, w * 0.5, ex)) * (1.0 + s["liner"] * 0.6)
+        lash = sstep(-0.0004, 0.0002, ey - up) * sstep(t_up + 0.0004, t_up - 0.0002, ey - up) * (np.abs(ex) < w * 1.03) * near_eye
+        over(col, alpha, (0.007, 0.005, 0.004), lash)
+        matt = matt * (1 - lash) + 1.1 * lash
         if s["lashes"] > 0:
             comb = 0.5 + 0.5 * np.sin((ex / w) * 46.0 + 3.0 * noise(ex * 900.0, 3.0, seed + 12))
             reach = s["lashes"] * (0.35 + 0.65 * sstep(-w * 0.6, w * 0.9, ex))
             st = sstep(0.0, 0.0002, ey - up - t_up) * sstep(reach, reach * 0.2, ey - up - t_up) * sstep(0.35, 0.75, comb) * (np.abs(ex) < w * 1.06) * near_eye
             over(col, alpha, (0.007, 0.006, 0.006), 0.8 * st)
         if s["wing"] > 0:
-            wx = ex - w
-            wy = ey - (0.85 * wx + 0.0002)
-            over(col, alpha, (0.007, 0.006, 0.006), sstep(0.0, 0.0006, wx + 0.001) * sstep(s["wing"], s["wing"] * 0.4, wx) * sstep(0.0011, 0.0003, np.abs(wy) + 0.25 * np.maximum(wx, 0)) * near_eye)
-        low_line = sstep(0.00025, -0.0002, ey - lo) * sstep(-0.0010, -0.0004, ey - lo) * sstep(-w * 0.55, w * 0.25, ex) * (np.abs(ex) < w) * near_eye
-        over(col, alpha, (0.018, 0.011, 0.009), (0.5 + 0.3 * s["liner"]) * low_line)
-        # ---- the brow: hairs lying along it, close-set through its body, thinning at its edges and its tail
-        thick, arch, drop, lift, blunt = s["brow"]
-        bx0, bx1 = -0.0200, 0.0262
+            wx_ = ex - w
+            wy_ = ey - (0.85 * wx_ + 0.0002)
+            over(col, alpha, (0.007, 0.006, 0.006), sstep(0.0, 0.0006, wx_ + 0.001) * sstep(s["wing"], s["wing"] * 0.4, wx_) * sstep(0.0011, 0.0003, np.abs(wy_) + 0.25 * np.maximum(wx_, 0)) * near_eye)
+        low_line = sstep(0.00030, -0.0002, ey - lo) * sstep(-0.0013, -0.0004, ey - lo) * sstep(-w * 0.9, w * 0.0, ex) * (np.abs(ex) < w) * near_eye
+        over(col, alpha, (0.016, 0.010, 0.008), (0.70 + 0.28 * s["liner"]) * low_line)
+        # ---- the brow: its lower edge rises gently from the nose to the arch and its thickness is all above that
+        # edge, fullest before the arch and thinning to nothing at the tail. (Drawn about a middle line it thinned
+        # upward from below at the nose, and every face frowned.) Hairs lie along it, close-set through its body
+        thick, lift, rise, drop, peak, blunt = s["brow"]
+        bx0, bx1 = -0.0215, 0.0240
         t = (ex0 - bx0) / (bx1 - bx0)
-        yb = lift + arch * sstep(0.0, 0.62, t) - (arch * 0.6 + drop) * sstep(0.58, 1.0, t)
-        tb = thick * (0.62 + 0.38 * sstep(0.0, 0.25, t)) * (1.0 - 0.74 * sstep(0.48, 1.0, t))
-        dy_ = ey0 - yb
-        body = sstep(0.60, 0.42, np.abs(dy_) / np.maximum(tb, 1e-5)) * sstep(-0.045 + 0.03 * blunt, 0.03 + 0.05 * (1 - blunt), t) * sstep(1.0, 0.9, t)
+        y_low = lift + rise * sstep(0.0, peak, t) - drop * sstep(peak, 1.0, t)
+        tb = thick * (0.80 + 0.20 * sstep(0.0, 0.35, t)) * (1.0 - 0.66 * sstep(peak + 0.10, 1.0, t) ** 1.3)
+        dy_ = ey0 - (y_low + 0.5 * tb)
+        soft = 0.0021 if man else 0.0007
+        body = sstep(0.5 * tb + soft, 0.5 * tb - soft, np.abs(dy_)) * sstep(-0.05 + 0.03 * blunt, 0.03 + 0.07 * (1 - blunt), t) * sstep(1.0, 0.92, t)
         # hairs: fine streaks along the brow's own way (rising at its start, lying over towards its tail)
         lean = 1.05 - 1.25 * sstep(0.0, 0.7, t)
         ca, sa = np.cos(lean), np.sin(lean)
         along, across = ex0 * ca + dy_ * sa, -ex0 * sa + dy_ * ca
         hairs = noise(across * 6500.0, along * 950.0, seed + 4) * 0.6 + noise(across * 3600.0 + 7.0, along * 520.0, seed + 14) * 0.4
-        a = np.clip(body * (0.74 + 0.60 * sstep(0.25, 0.7, hairs)), 0.0, 1.0) * (z > 0.05)
-        over(col, alpha, hair * (0.9 + 0.5 * hairs[..., None]), a * (0.96 - 0.25 * age) * (0.72 if child else 1.0))
+        a = np.clip(body * (0.80 + 0.42 * sstep(0.25, 0.7, hairs)), 0.0, 1.0) * (z > 0.05)
+        # (a brow is hair over skin: a deep warm brown, not a black bar)
+        over(col, alpha, (hair * (0.55 if man else 0.8) + np.array([0.012, 0.0015, 0.0]) * (1 - age) * (1.0 if man else 0.3)) * (0.8 + 0.6 * hairs[..., None]), a * (0.95 - 0.25 * age) * (0.6 if child else 1.0), 0.1)
         relief += 0.00022 * a * hairs
         matt = matt * (1 - a) + 1.05 * a
     # ---- what the years draw
     if age > 0:
-        for k_, yy in enumerate((1.668, 1.679, 1.690)):
+        for k_ in range(3):
+            yy = BY + 0.018 + 0.011 * k_
             wob = 0.0012 * (noise(x * 70.0, k_ * 3.0, seed + 6) - 0.5)
             ln = np.exp(-(((y - yy - wob) / 0.0007) ** 2)) * sstep(0.045, 0.02, ax) * front
             col *= (1.0 - 0.12 * age * ln)[..., None]
             relief -= 0.00025 * age * ln
-        fold = np.exp(-((np.abs(ax - (0.016 + 0.55 * (1.584 - y))) / 0.0012) ** 2)) * sstep(1.586, 1.578, y) * sstep(1.548, 1.556, y) * front
+        fold = np.exp(-((np.abs(ax - (nwx + 0.55 * (nwy - y))) / 0.0012) ** 2)) * sstep(nwy + 0.002, nwy - 0.006, y) * sstep(MY - 0.008, MY, y) * front
         col *= (1.0 - 0.22 * age * fold)[..., None]
         relief -= 0.0004 * age * fold
-        crow = np.exp(-(((ax - EYE_X - w - 0.004) / 0.004) ** 2)) * (0.5 + 0.5 * np.sin((y - EYE_Y) * 1500.0)) * gauss(y - EYE_Y, 0.006) * (z > 0.03)
+        crow = np.exp(-(((ax - EX - w - 0.004) / 0.004) ** 2)) * (0.5 + 0.5 * np.sin((y - EY) * 1500.0)) * gauss(y - EY, 0.006) * (z > 0.03)
         col *= (1.0 - 0.10 * age * crow)[..., None]
-    if s["mole"] is not None:
-        over(col, alpha, (0.03, 0.014, 0.01), 0.85 * sstep(0.0012, 0.0006, np.hypot(x - s["mole"][0], y - s["mole"][1])) * (z > 0.05))
+    if s["mole"] is not None:                          # (x, and its height from the eye's line)
+        over(col, alpha, (0.03, 0.014, 0.01), 0.85 * sstep(0.0012, 0.0006, np.hypot(x - s["mole"][0], y - EY - s["mole"][1])) * (z > 0.05))
     return {"col": col, "alpha": alpha, "relief": relief, "matt": np.clip(matt, 0.15, GLOSS_MAX)}
 
 

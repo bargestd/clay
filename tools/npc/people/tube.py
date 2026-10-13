@@ -159,11 +159,13 @@ class Tube:
             if end != "pole" or not self.shoulders[level]:
                 continue
             ref = mean[n // 5] if k == 0 else mean[n - 1 - n // 5]
-            idx = np.nonzero(mean >= 0.78 * ref)[0]
-            if len(idx):
-                i = int(idx[0] if k == 0 else idx[-1])
-                if 0 < i < n - 1:
-                    chosen.add(i)
+            # (and, at the near level, two more on the way in: a point is round, not a cone)
+            for frac in ((0.78, 0.5, 0.25) if level == 0 else (0.78,)):
+                idx = np.nonzero(mean >= frac * ref)[0]
+                if len(idx):
+                    i = int(idx[0] if k == 0 else idx[-1])
+                    if 0 < i < n - 1:
+                        chosen.add(i)
         while len(chosen) < want:
             idx = sorted(chosen)
             best, where = 0.0, -1

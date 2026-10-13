@@ -124,14 +124,14 @@ def outfit(kind: str, b: dict[str, Tube], female: bool) -> list[tuple[Tube, bool
                    weights=w_torso, levels=(0, 1))
         out.append((belt, False))
     elif kind == "dress":          # a dress to the knee: fitted above the waist, falling full from the hip
-        t = lay("dress", [torso] + legs + caps, 0.50, 1.448, region=TOP, ease=lambda s, th: ramp(s, 0.95, 0.016, 1.12, 0.006) + 0.0 * th, hull_k=0.9, hang_below=0.90, taper=0.0,
+        t = lay("dress", [torso] + legs + caps, 0.50, 1.464, region=TOP, ease=lambda s, th: ramp(s, 0.95, 0.016, 1.12, 0.006) + 0.0 * th, hull_k=0.9, hang_below=0.90, taper=0.0,
                 flare=0.16, sides=(22, 10, 6), rings=(22, 9, 5), keys=((0.90, 1.10, 1.27, YOKE - 0.012, YOKE + 0.02, 1.40, 1.432, J_KNEE + 0.1), (0.90, 1.10, YOKE - 0.012, 1.40), (1.10, 1.40)), ends=("rim", "rim"),
                 weights=w_skirt, soft=(0.012, 0.13), floor=0.05)
         out.append((t, False))
         sleeve(1.30, 0.010, 0.016)
     elif kind == "kaba":           # kaba and slit: a fitted top flaring over the hip, a long straight skirt to the ankle
         skirt(0.115, 1.0, 0.012, taper=0.16, flare=0.0, region=BOTTOM)
-        top(0.915, 0.007, 0.012, taper=0.0, hull_k=0.9, peplum=0.13, collar=1.448)
+        top(0.915, 0.007, 0.012, taper=0.0, hull_k=0.9, peplum=0.13, collar=1.464)
         sleeve(1.27, 0.012, 0.03)
     elif kind == "casual":         # a fitted top and slim jeans
         trousers(0.10, 0.009, 0.014, taper=0.6)

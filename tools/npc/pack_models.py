@@ -21,9 +21,10 @@ Writes:
   destination board and roof band for the bus. Nothing else of the original is in it.
 - people.json + people.bin (the middle and far levels of 8 people, the dog, the clips) and people0.bin (the near
   level, fetched on the presets that draw it). The people are made here, by tools/npc/people (their own bodies, heads,
-  hair, clothes and footwear, on spiderbench's rig so that its clips play on them). A vertex is 28 bytes: position
+  hair, clothes and footwear, on spiderbench's rig so that its clips play on them). A vertex is 32 bytes: position
   (3 x f32), normal (3 x i8) and region (u8), four bones (u8) and weights (u8), occlusion, optional-part bits, and the
-  hairstyles it belongs to (u16, a bit each; 0 = everyone's). The clips are half floats: per frame per bone three RGBA
+  hairstyles it belongs to (u16, a bit each; 0 = everyone's), and 4 more: where it moves to on a child (3 x i8, half
+  millimetres) and a spare. The clips are half floats: per frame per bone three RGBA
   texels (a 3 x 4 matrix by rows); the walks, the jog and the run are baked from spiderbench's Spider-Man gait
   (tools/npc/gait_bake.mjs, run it first), the others are spiderbench's. Every person but the office worker carries a
   head load on optional-part bit 64 (a basin of goods, a heaped tray, a tied bundle or a sack: about 60, 30 and 15
@@ -381,7 +382,10 @@ def pack_vehicles() -> None:
 # has an outer garment, and it carries nothing); TOP (1) cloth, which takes the person's top and its print; WHITE (8)
 R_TOP, R_OUTER, R_ACC, R_WHITE = 1, 5, 6, 8
 R_FACE = 13
-VERTEX = np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("reg", "u1"), ("si", "u1", 4), ("sw", "u1", 4), ("ao", "u1"), ("opt", "u1"), ("hair", "<u2")])
+VERTEX = np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("reg", "u1"), ("si", "u1", 4), ("sw", "u1", 4), ("ao", "u1"), ("opt", "u1"), ("hair", "<u2"),
+                   ("child", "i1", 3), ("pad", "u1")])
+#: a child's move is stored in these (m): half a millimetre, up to 6 cm
+CHILD_UNIT = 0.0005
 LOAD_BIT = 64
 HEAD_BONE = 4
 
@@ -523,6 +527,7 @@ def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
     v["si"], v["sw"] = rig.pack_weights(m["w"])
     v["ao"] = np.round(np.clip(m["shade"], 0, 1) * 255)
     v["opt"], v["hair"] = m["opt"], m["hair"]
+    v["child"] = np.clip(np.round(m["child"] / CHILD_UNIT), -127, 127)
     return v, m["tri"].reshape(-1)
 
 
@@ -632,7 +637,7 @@ def pack_people() -> None:
     (OUT / "people0.bin").write_bytes(near)
     from people import rig
     (OUT / "people.json").write_text(json.dumps({
-        "v": 3, "vertex": 28, "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
+        "v": 4, "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM")},
         "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT}, separators=(",", ":")))
     print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, "

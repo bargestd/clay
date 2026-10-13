@@ -60,10 +60,10 @@ def to_srgb(lin: np.ndarray) -> np.ndarray:
     return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(lin, 1 / 2.4) - 0.055)
 
 
-def light(g: dict, albedo: np.ndarray, rough: np.ndarray, bg=(0.42, 0.62, 0.86)) -> np.ndarray:
+def light(g: dict, albedo: np.ndarray, rough: np.ndarray, bg=(0.42, 0.62, 0.86), sun=(0.28, 0.62, 0.73)) -> np.ndarray:
     """a sunny day: sun high to one side, sky from above, the ground's bounce from below, a little gloss"""
     n, cam = g["n"], g["cam"]
-    sun = np.array([0.45, 0.72, 0.52])
+    sun = np.asarray(sun, np.float64)                           # from the front and above, a little to one side
     sun = sun / np.linalg.norm(sun)
     ndl = np.clip(n @ sun, 0.0, 1.0)
     up = n[..., 1] * 0.5 + 0.5

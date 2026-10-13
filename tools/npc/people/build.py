@@ -43,6 +43,8 @@ def _hair_tubes(female: bool) -> list[Tube]:
     for p, m in masks.items():
         if p == "band":
             out.append(hair.band(female, m))
+        elif p == "puff":
+            out += hair.puff(female, m)
         elif p == "wrap":
             out.append(hair.rimmed("wrap", female, m, TOP))
         else:
@@ -56,17 +58,66 @@ def _jewels(b: dict, female: bool) -> list[tuple[Tube, bool]]:
     out: list[tuple[Tube, bool]] = []
     if not female:
         return out
-    d, e1, e2 = np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0]), np.array([0.0, 1.0, 0.0])
-    for r, inner in ((0.0125, False), (0.0108, True)):               # the hoop's outside, and its inside
-        t = Tube("hoop", 0.0755, 0.0785, frame=(d, e1, e2), origin=(0.0, 1.5705, -0.004), step=0.001, region=GOLD, sides=(10, 0, 0), rings=(2, 0, 0),
-                 ends=("open", "open"), weights=body.w_head, opt=O_JEWEL, levels=(0,))
-        t.R[:] = r
-        t.inner = inner
-        out.append((t, True))
+    # a long strand of pearls from each ear (Kobina's reference): fine, with a bead at its foot
+    ex, _, _, eh, _ = head.shape(True)["ear"][:5]
+    x, top = ex + 0.0045, head.shape(True)["ear"][1] - eh + 0.004
+    rows = [(top - 0.0560, 0.0010, 0.0010, 0.0010, x, -0.006, 2.0), (top - 0.0535, 0.0030, 0.0030, 0.0030, x, -0.006, 2.0), (top - 0.0490, 0.0030, 0.0030, 0.0030, x, -0.006, 2.0),
+            (top - 0.0460, 0.0014, 0.0014, 0.0014, x, -0.006, 2.0), (top, 0.0013, 0.0013, 0.0013, x, -0.006, 2.0)]
+    drop = Tube("drop", top - 0.0560, top, step=0.0015, region=rig.WHITE, sides=(5, 3, 0), rings=(5, 3, 0), keys=((top - 0.0535, top - 0.0490, top - 0.0460), (top - 0.0535, top - 0.0460), ()),
+                weights=body.w_head, opt=O_JEWEL, levels=(0, 1)).profile(rows)
+    drop.gap = 0.0
+    out.append((drop, True))
     chain = clothes.lay("chain", [b["torso"], b["neck"]], 1.466, 1.476, region=GOLD, ease=lambda s, th: 0.003 + 0.0 * s * th, sides=(14, 8, 0), rings=(2, 2, 0),
                         ends=("open", "open"), weights=body.w_neck, opt=O_JEWEL, levels=(0, 1), step=0.002, soft=(0.0, 0.05))
     out.append((chain, False))
     return out
+
+
+#: a child's shape for each sex of grown model (made once)
+CHILD: dict = {}
+
+
+class ChildShape:
+    """What moves a grown person's vertices to a child's: the head and neck to a child's own (round the head's axis,
+    by the difference of the two sculptures at the same height and angle, so the painted face still lies where it
+    did), the collar in with the neck, the shoulders and arms in a little, a woman's bust flat. The game applies it to
+    the people it draws as children (src/npc/materials.ts, attribute aChild)."""
+    def __init__(self, female: bool):
+        self.female = female
+        self.mesh = [head.head_tube(female), head.head_tube(female, True)]
+
+        def skull(child: bool) -> Tube:
+            t = Tube("skull", 1.40, 1.80, step=0.004, nt=192)
+            t.R = tube.envelope([tube.Field(lambda P: head.head_sdf(P, female, "skull", child))], t, rho_max=0.2, step=0.004)
+            return t
+        self.skull = [skull(False), skull(True)]
+
+    def delta(self, m: dict) -> np.ndarray:
+        p, reg, w = m["p"], m["reg"], m["w"]
+        x, y, z = p[:, 0], p[:, 1], p[:, 2]
+        th = np.arctan2(x, z)
+        rad = np.stack([np.sin(th), np.zeros_like(th), np.cos(th)], 1)
+        d = np.zeros_like(p)
+
+        def radial(pair, yy):
+            s = np.clip(yy, pair[0].S[0], pair[0].S[-1])
+            return pair[1].r(s, th) - pair[0].r(s, th)
+        headed = w[:, rig.B["head"]] > 0.5
+        # the head's own mesh, feature for feature; what is worn on the head, by the skull under it
+        face = (reg == rig.FACE) & (y >= head.BOTTOM - 1e-6)
+        d[face] = (radial(self.mesh, y) [face])[:, None] * rad[face]
+        other = headed & ~face
+        d[other] = (radial(self.skull, y)[other])[:, None] * rad[other]
+        # the neck's foot on the torso, and the collar round it
+        low = ~face & ~headed & (y > 1.40) & (np.hypot(x, z) < 0.13)
+        d[low] = (radial(self.skull, np.maximum(y, 1.44))[low] * rig.smooth(1.40, 1.45, y[low]) * rig.smooth(0.13, 0.09, np.hypot(x, z)[low]))[:, None] * rad[low]
+        # narrower shoulders: the arms and the shoulders' slope come in
+        body_ = ~headed & ~face
+        d[body_, 0] -= np.sign(x[body_]) * 0.016 * rig.smooth(0.07, 0.16, np.abs(x[body_])) * rig.smooth(0.55, 0.95, y[body_]) * rig.smooth(1.50, 1.44, y[body_])
+        if self.female:
+            k = 0.030 * np.exp(-((y - 1.262) / 0.062) ** 2) * (1.0 - rig.smooth(0.5, 1.15, np.abs(th))) * (z > 0) * body_
+            d -= k[:, None] * rad
+        return d
 
 
 class Person:
@@ -108,6 +159,9 @@ class Person:
         self.parts += [(t, False) for t in _hair_tubes(f)]
         self.parts += _jewels(b, f)
         self.parts += self._far(b, g)
+        if f not in CHILD:
+            CHILD[f] = ChildShape(f)
+        self.child = CHILD[f]
 
     @staticmethod
     def _far(b: dict, g: dict) -> list[tuple[Tube, bool]]:
@@ -150,6 +204,7 @@ class Person:
             if both:
                 ms.append(tube.mirror(m, body.SWAP))
         m = tube.join(ms)
+        m["child"] = self.child.delta(m)
         if occlude:
             # hair and what is worn on the head and feet come and go: each is shaded by the body and by itself only, or
             # everyone would carry the shadow of every hairstyle
@@ -161,6 +216,8 @@ class Person:
             # shade there draws that crossing as a ragged line
             skin = np.isin(m["reg"], (rig.SKIN, rig.FACE, rig.PALM))
             m["shade"] = np.where(skin, 0.55 + 0.45 * m["shade"], m["shade"])
+            # the head's own shadow on the foot of the neck and the collarbones (the faces' sheet shades the neck above)
+            m["shade"] = np.where(np.isin(m["reg"], (rig.SKIN, rig.FACE)), m["shade"] * (1.0 - 0.6 * head.chin_shadow(m["p"], self.v["female"])), m["shade"])
         return m
 
 

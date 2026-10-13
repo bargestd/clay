@@ -178,8 +178,9 @@ const TRAINERS: [u32; 8] = [0xf2f2ee, 0xf2f2ee, 0x17181b, 0x17181b, 0xc8281e, 0x
 const LEATHER: [u32; 4] = [0x121214, 0x121214, 0x2e1b10, 0x6b4426];
 const FLATS: [u32; 8] = [0x121214, 0x121214, 0x8a1f24, 0xa57a4c, 0x1d2b45, 0xc9a23a, 0xe9e6dc, 0x5a2a3a];
 const SLIDES: [u32; 8] = [0x121214, 0x121214, 0x3a2416, 0x1f4f9a, 0xb4322a, 0x1f7a4a, 0xd85a8a, 0xe9e6dc];
-// skin, deep to light (linear): most people are in the middle three
-const SKIN: [[f32; 3]; 5] = [[0.088, 0.048, 0.033], [0.130, 0.071, 0.046], [0.180, 0.099, 0.062], [0.240, 0.136, 0.086], [0.330, 0.200, 0.130]];
+// skin, deep to light (linear), warm: most people are in the middle three
+// (their warmth is the reference pictures': red to green near 3 to 1, measured with the model laid over them)
+const SKIN: [[f32; 3]; 5] = [[0.100, 0.034, 0.016], [0.150, 0.051, 0.024], [0.200, 0.068, 0.031], [0.245, 0.082, 0.038], [0.300, 0.104, 0.050]];
 // hairstyles and how common each is (tools/npc/people/build.py STYLES_M, STYLES_F, in their order)
 const HAIR_M: [u32; 8] = [10, 28, 24, 10, 12, 4, 6, 6];
 const HAIR_F: [u32; 8] = [14, 12, 12, 22, 12, 12, 6, 10];
@@ -344,9 +345,9 @@ impl Sim {
             roll -= weights[s];
         }
         if child {
-            // schools keep hair short: a boy's shaved, low or faded; a girl's cropped natural hair, or rows, a bun, a puff
+            // schools keep hair short: a boy's shaved, low or faded; a girl's in plaited rows with a bun, a bun, or a puff
             let r = h(13) % 100;
-            style = if female { if r < 55 { 2 } else if r < 75 { 4 } else if r < 90 { 1 } else { 0 } } else if r < 30 { 0 } else if r < 90 { 1 } else { 2 };
+            style = if female { if r < 45 { 4 } else if r < 75 { 1 } else { 0 } } else if r < 30 { 0 } else if r < 90 { 1 } else { 2 };
         }
         // black, a softer black, brown, grey
         let hair_col = if old && h(11) % 5 != 0 { 3 } else { match h(11) % 20 { 0..=13 => 0, 14..=18 => 1, _ => 2 } };
@@ -390,8 +391,8 @@ impl Sim {
         p.look[i] = (face | (style + if female { 8 } else { 0 }) << 5 | mask << 9 | pattern << 17 | worn << 20 | hair_col << 22) as f32;
         p.skin[i] = skin;
         p.shoe[i] = pack_hex(shoe);
-        // (a child's jaw is narrow and its chin short)
-        p.look2[i] = if child { sole | (h(35) % 2) << 2 | (h(36) % 2) << 5 | 1 << 8 | (female as u32) << 9 } else { sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 } as f32;
+        // (a child's head is its own shape, the vertices' aChild: its jaw and chin stay near the middle of the range)
+        p.look2[i] = if child { sole | (3 + h(35) % 2) << 2 | (3 + h(36) % 2) << 5 | 1 << 8 | (female as u32) << 9 } else { sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 } as f32;
         // build: most people near the middle, some slight, some heavy; nobody out running is heavy
         let b = unit(h(37));
         p.build[i] = if child { -0.12 + 0.08 * b } else if jog { -0.08 + 0.1 * b } else if b < 0.16 { -0.12 + 0.06 * unit(h(38)) } else if b < 0.80 { -0.05 + 0.12 * unit(h(38)) } else { 0.08 + 0.2 * unit(h(38)) }

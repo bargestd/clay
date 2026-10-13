@@ -287,15 +287,16 @@ const HAIR_COLOURS = 'c < 0.5 ? vec3(0.012, 0.010, 0.009) : c < 1.5 ? vec3(0.022
  * Cropped hair, painted on the head from the rest pose (tools/npc/people/hair.py is the same rule, for the previews):
  * a hairline that is a height round the head (across the brow, down at the temple's corner to the sideburn's foot,
  * up over the ear, down to the nape), sharp where a barber lines it up and a fade's width elsewhere, and how fully
- * the hair covers. Sixteen styles (the men's eight, then the women's), their numbers from people.json.
+ * the hair covers; and, where a barber has squared the temple, an edge straight down the side of the brow. Sixteen
+ * styles (the men's eight, then the women's), their numbers from people.json.
  */
 function cropGlsl(crops: number[][]): string {
-  const rows = Array.from({ length: 16 }, (_, k) => crops[k] ?? [2, 52, 7, 2, 2, 0, 0, 0, 0.004]);
+  const rows = Array.from({ length: 16 }, (_, k) => crops[k] ?? [2, 52, 7, 2, 2, 0, 0, 0, 0.004, 0]);
   const f = (x: number) => x.toFixed(5);
   return /* glsl */ `
   const vec4 lCropA[16] = vec4[16](${rows.map((c) => `vec4(${f(c[0])}, ${f(c[1])}, ${f(c[2])}, ${f(c[3])})`).join(', ')});
   const vec4 lCropB[16] = vec4[16](${rows.map((c) => `vec4(${f(c[4])}, ${f(c[5])}, ${f(c[6])}, ${f(c[7])})`).join(', ')});
-  const float lCropC[16] = float[16](${rows.map((c) => f(c[8])).join(', ')});
+  const vec2 lCropC[16] = vec2[16](${rows.map((c) => `vec2(${f(c[8])}, ${f(c[9] ?? 0)})`).join(', ')});
   // how fully style \`id\` covers the head at p; \`grain\`: 0 curls, 1 waves, 2 drawn back, 3 plaited rows
   float lCrop(vec3 p, float id, out float grain) {
     int k = int(id + 0.5);
@@ -303,12 +304,15 @@ function cropGlsl(crops: number[][]): string {
     grain = B.w;
     if (B.z <= 0.0) return 0.0;
     float a = degrees(abs(atan(p.x, p.z + (abs(p.z) < 1e-5 ? 1e-5 : 0.0))));
-    float t = clamp(a / A.y, 0.0, 1.0);
-    float L = mix(A.x - 0.005 * t * t, A.w, smoothstep(A.y, A.y + A.z, a));
+    float L = mix(A.x, A.w, smoothstep(A.y, A.y + A.z, a));              // (straight across the brow)
     L = mix(L, 1.648 + 0.005 * sin(3.14159 * clamp((a - 82.0) / 40.0, 0.0, 1.0)), smoothstep(79.0, 87.0, a));
     L = mix(L, B.x + 0.010 * (1.0 - smoothstep(135.0, 180.0, a)), smoothstep(112.0, 126.0, a));
-    float w = a < A.y + A.z * 0.5 ? lCropC[k] : max(B.y, lCropC[k]);
-    return smoothstep(L - 0.25 * w, L + w, p.y) * B.z;
+    vec2 C = lCropC[k];
+    float w = a < A.y + A.z * 0.5 ? C.x : max(B.y, C.x);
+    float c = smoothstep(L - 0.25 * w, L + w, p.y);
+    // a squared temple: in front of the ear, outside its edge, down to the sideburn's foot
+    if (C.y > 0.0) c = max(c, smoothstep(C.y - C.x, C.y + C.x, abs(p.x)) * smoothstep(A.w - 0.25 * B.y, A.w + B.y, p.y) * step(-0.012, p.z));
+    return c * B.z;
   }`;
 }
 
@@ -343,6 +347,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
   const forms = faces ? look?.forms ?? null : null;
   const faceFar = look?.faceFar ?? 13;
   const crop = cropGlsl(look?.crops ?? []);
+  const childUnit = look?.childUnit ?? 0;
   mat.onBeforeCompile = (sh, renderer) => {
     Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim } }));
     if (faces) {
@@ -358,6 +363,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         ${READ}
         attribute vec4 aSI; attribute vec4 aSW; attribute vec3 aRA;     // bones, weights, (region, occlusion, optional-part bit)
         attribute float aHair;                                          // the hairstyles a vertex is part of, a bit each (0: everyone's)
+        ${childUnit > 0 ? 'attribute vec3 aChild;                                          // where the vertex moves to on a child, in steps of childUnit' : ''}
         uniform highp sampler2D uAnim;
         varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;
         ${art ? 'varying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair;' : cast || !prints ? '' : PRINT_INKS}
@@ -401,23 +407,22 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         float R = aRA.x;
         vec3 lRest = position;
         if (R > 12.5 && R < 13.5) {
-          // a face's own shape: the jaw a little wider or narrower, the chin a little longer or shorter
+          // a face's own shape: the jaw a very little wider or narrower, the chin a very little longer or shorter (the
+          // heads are fitted to Kobina's references: more than this and a face is no longer one of them)
           float lJaw = (mod(floor(lF.y / 4.0), 8.0) - 3.5) / 3.5, lChin = (mod(floor(lF.y / 32.0), 8.0) - 3.5) / 3.5;
           float lFront = smoothstep(-0.02, 0.05, lRest.z);
-          lRest.x *= 1.0 + 0.075 * lJaw * (1.0 - smoothstep(1.545, 1.615, lRest.y)) * lFront;
-          lRest.y -= 0.0075 * lChin * (1.0 - smoothstep(1.52, 1.60, lRest.y)) * lFront;
+          lRest.x *= 1.0 + 0.028 * lJaw * (1.0 - smoothstep(1.545, 1.615, lRest.y)) * lFront;
+          lRest.y -= 0.0028 * lChin * (1.0 - smoothstep(1.52, 1.60, lRest.y)) * lFront;
         }
         if (mod(floor(lF.y / 256.0), 2.0) > 0.5) {
-          // a child: the same models drawn small, with a child's head for its body (grown about its joint, more the
-          // smaller the child: a five-year-old's head is five sixths of a grown one on a body two thirds the height)
+          // a child: the same models drawn small, their vertices moved to a child's shape (a child's own head and neck,
+          // narrow shoulders, a flat chest: tools/npc/people/build.py ChildShape), with a child's head for its body
+          // (grown about its joint, more the smaller the child: a five-year-old's head is five sixths of a grown one
+          // on a body two thirds the height)
+          ${childUnit > 0 ? `lRest += aChild * ${childUnit.toFixed(5)};` : ''}
           float lHw = (abs(aSI.x - 4.0) < 0.5 ? aSW.x : 0.0) + (abs(aSI.y - 4.0) < 0.5 ? aSW.y : 0.0) + (abs(aSI.z - 4.0) < 0.5 ? aSW.z : 0.0) + (abs(aSI.w - 4.0) < 0.5 ? aSW.w : 0.0);
           const vec3 lHj = vec3(${HEAD_JOINT.map((x) => x.toFixed(4)).join(', ')});
           lRest = mix(lRest, lHj + (lRest - lHj) * clamp(1.0 + (0.9 - lD.z) * 1.25, 1.0, 1.4), lHw);
-          // a girl wears a woman's dress or top: it is drawn flat over the chest
-          if (mod(floor(lF.y / 512.0), 2.0) > 0.5 && lRest.z > 0.0 && lRest.y > 1.1 && lRest.y < 1.42) {
-            float lAng = abs(atan(lRest.x, lRest.z));
-            lRest.xz -= normalize(lRest.xz) * 0.030 * exp(-pow((lRest.y - 1.262) / 0.062, 2.0)) * (1.0 - smoothstep(0.5, 1.15, lAng));
-          }
         }
         iM = vec4(0.0, 0.0, (lF.w + 0.2) * 100.0 + 0.5, 0.0);
         vec3 transformed = turnY((lSk * vec4(bodyShape(lRest), 1.0)).xyz * lD.z, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
@@ -464,7 +469,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
     if (cast) castFragment(sh);
     else if (art) {
       const S = sheet;
-      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0;${PRINT_GLSL}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}`, /* glsl */ `
+      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0; float lSpecK = 1.0;${PRINT_GLSL}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}`, /* glsl */ `
         {
           // gradients outside the branches (they are undefined inside one); the work only where there is something to paint
           vec3 lDx = dFdx(vPRest), lDy = dFdy(vPRest);
@@ -491,7 +496,9 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
             vec4 lN = textureGrad(uFaceForms, (lCell + clamp(lFuv, vec2(${(1 / S.px).toFixed(5)}), vec2(${(1 - 1 / S.px).toFixed(5)}))) / vec2(${S.cols.toFixed(1)}, ${S.rows.toFixed(1)}), lGx, lGy);
             vec2 lE = min(lFuv, 1.0 - lFuv);
             lForm = vec4(lN.xyz * 2.0 - 1.0, lNear * smoothstep(0.0, 0.07, min(lE.x, lE.y)));
-            lRoughK = mix(1.0, lN.a * ${(S.gloss ?? 1.25).toFixed(3)}, lForm.w);` : ''}
+            lRoughK = mix(1.0, lN.a * ${(S.gloss ?? 1.25).toFixed(3)}, lForm.w);
+            // (what is painted matt, a brow, a lash, a beard, is hair: it has no shine to speak of)
+            lSpecK = 1.0 - 0.8 * lForm.w * smoothstep(1.01, 1.08, lN.a * ${(S.gloss ?? 1.25).toFixed(3)});` : ''}
           }` : ''}
           if (lHead) {
             float lKind;
@@ -502,10 +509,13 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
               if (lKind > 2.5) lCov *= mix(1.0, 0.25 + 0.75 * clamp(abs(sin(atan(vPRest.x, vPRest.z) * 7.0 + 0.4)) * 3.0, 0.0, 1.0), 1.0 - smoothstep(0.004, 0.012, lFoot));
               diffuseColor.rgb = mix(diffuseColor.rgb, vPHair.rgb * lG * vPArt.y, lCov);
               lRoughK = mix(lRoughK, 1.25, lCov);
+              lSpecK = mix(lSpecK, 0.2, lCov);
             }
-          } else if (vPArt.x > 1.5) diffuseColor.rgb *= mix(1.0, lGrain(vPRest, 0.0), 1.0 - smoothstep(0.0008, 0.003, lFoot));
+          } else if (vPArt.x > 1.5) { diffuseColor.rgb *= mix(1.0, lGrain(vPRest, 0.0), 1.0 - smoothstep(0.0008, 0.003, lFoot)); lSpecK = 0.2; }
         }`);
-      sh.fragmentShader = sh.fragmentShader.replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = clamp(vLMat.x * lRoughK, 0.05, 1.0);');
+      sh.fragmentShader = sh.fragmentShader.replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = clamp(vLMat.x * lRoughK, 0.05, 1.0);')
+        // hair, brows and beards do not mirror the sky as skin and cloth do: black hair in the sun was a grey cap
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n        material.specularColor *= lSpecK; material.specularColorBlended *= lSpecK; material.specularF90 *= lSpecK;');
       if (forms) {
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         if (lForm.w > 0.0) {
@@ -517,7 +527,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
       }
     } else fragment(sh);
   };
-  mat.customProgramCacheKey = () => `life-ped4-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `life-ped6-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}`;
   return mat;
 }
 

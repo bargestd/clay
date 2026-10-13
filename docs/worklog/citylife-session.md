@@ -454,3 +454,113 @@ Medium 14.6 MB (9.95), Low 1.02 MB: the colour sheet is a row taller and the for
 (the near people program has one more fetch on a head's pixels and two more varyings). Not run: the bench flight.
 
 Screens: `docs/screens/citylife/people2/`. `peopleshots.mjs` can now pick by `--face=N`, `--child`, `--adult`.
+
+## Fifth pass: heads, faces, hair and children fitted to the reference pictures by laying the model over them (13 Oct)
+
+Kobina on the fourth pass: "these models look stupid. bulged back of neck, angry looking faces, bulged, long cheeks, v
+chin ... why do the kids look like adults. you keep lying that you made them look like my reference images but the
+evidence shows otherwise", and then: "why don't you put your screenshots on the reference to see if they match."
+
+He was right on both counts. The fourth pass was built from written notes on the pictures and judged on a small
+side-by-side; nothing was ever laid over them. (The pictures were on disk the whole time; they are now in
+`docs/screens/citylife/ref/`.)
+
+### The method
+
+1. **Measure the reference in its own pixels** (`tools/npc/fit/grid.py`: a gridded enlargement): the head's outline,
+   the hairline, each brow's two edges, the eyes' corners, the nose's wings and base, the mouth's line, corners and
+   both lips, the chin, the ears, the neck.
+2. **Render the model in the reference's camera and pixels and lay it on the picture** (`tools/npc/fit/overlay.py
+   man|woman|side`): reference, mine, the two blended half and half, the reference's half against mine, each
+   outline drawn on the other, the head's outline row by row in millimetres for both, colours probed at the same
+   points. Change the sculpture and the paint until the blend is one face.
+3. **Do the same with a screenshot from the game** (`peopleshots.mjs --face= --hair= --nocap --aim` at a long lens,
+   then `tools/npc/fit/ingame.py`, which finds where the screenshot agrees best with my own render and cuts it to
+   the reference's frame). The game's light showed what the preview had not: in shade the painted eye-socket shadow
+   read as a scowl, lips with any gloss mirrored the sky and went pale, black hair in the sun was a grey cap.
+
+### What the first overlay showed (man, in the model's metres)
+
+| | reference | fourth pass |
+|---|---|---|
+| hairline | 1.718 | 1.699 |
+| brow, its middle | 1.648, 10 mm thick | 1.640, 7.6 mm |
+| eyes | 1.629, 71 mm apart, 6 mm open | 1.626, 65 mm apart, 8 mm open |
+| nose's base | 1.588 (41 mm under the eyes) | 1.577 (49 mm): the "long cheeks" |
+| mouth's line | 1.564, 55 mm wide | 1.557, 61 mm |
+| chin's foot | 1.518 | 1.510 |
+| jaw at the mouth's height | 70 mm half-width, widest ahead of the ear | 74 to 78 mm, widest at the ear: the "bulge" |
+| neck | 70 mm half-width | 63 mm |
+
+The woman's head was 14 mm too wide at the skull and 20 mm at the cheeks, her jaw's shadow was painted as a V whatever
+the form, and her puff was a mushroom above the band where the picture has a leaning egg that wraps the back of the
+head down to the nape.
+
+### What changed
+
+- **Every head carries its own landmarks** (`head.py` `shape()`: eyes, brow, nose, mouth with the curve of its line,
+  chin, ears, hairline, neck), the sculpture, the mesh's rings and the paint all read them, so nothing is a number
+  repeated in three places. The man's and the woman's are the references', read off the overlays.
+- **Man:** eyes wider apart and narrower, dark, the white showing only as a small light either side of the iris;
+  thick soft brows whose thickness is above a nearly level lower edge; a short broad nose; the mouth up, its corners
+  a little up (the sculpture's lips follow the same line); a jaw that is widest in front of the ear and a neck as
+  wide as the jaw; ears that stand out; stubble painted as skin darkened, along the jaw, round the mouth and on the
+  chin; the fade lined up square at the temple (a tenth number in `CROPS`, `lCrop` in the shader); a deeper, redder
+  skin (the simulation's five tones are now about 3 red to 1 green, as the pictures are).
+- **Woman:** a narrower skull, an oval face with full lower cheeks and a small round chin (it was a V), heavy lids,
+  thin arched brows set high, a small nose with the light on its tip, full deep-rose lips; the jaw's shadow is read
+  off the sculpture column by column and is soft.
+- **The puff** (`hair.puff`): a leaning egg measured off both pictures (230 mm wide, its top 80 mm above the
+  hairline, 250 mm front to back), in two rounded pieces each meshed about an axis inside it, so its cuts are clean
+  faces: the crown, whose rings lie in the band's own plane, and the fall behind the ears to the nape. A thin band
+  of pearls along the hairline, a long strand of pearls from each ear.
+- **Children** now have a child's own shape, not only a child's size: every vertex carries where it moves to on a
+  child (`aChild`, three signed bytes; `build.ChildShape`: a child's head and neck feature for feature, the collar
+  in with the neck, shoulders in, a flat chest), which the shader adds for the people it draws as children before it
+  grows the head. The vertex is 32 bytes (was 28). Smaller, lighter lips and a softer brow.
+- **Shader** (`materials.ts`): hair, and what the face sheet marks as matt (brows, lashes, beard, lips), reflect a
+  fifth of what skin and cloth do (`lSpecK`, two multiplies after `lights_physical_fragment`); the per-person change
+  of jaw and chin is a third of what it was (it was undoing the fit); the squared temple; `aChild`. No texture,
+  draw or program added; the people's program key is `life-ped6`.
+- The faces' sheet now runs down the neck (to 1.476) so the head's shadow under the jaw is painted; the vertices'
+  shade carries it on down to the collar.
+
+### What the sheets show (`docs/screens/citylife/ref-fit/`)
+
+`ov_man.png`, `ov_woman.png`, `ov_side.png` (my render on each picture, with `_zoom` crops), `game_man.png`,
+`game_woman.png` (the game's own screenshots on the pictures), and the game's photographs themselves.
+
+- Outline overlap with the reference (intersection over union of the head's silhouette): man 0.94, woman front 0.86,
+  woman side 0.80. The man's outline is within 4 mm of the picture's from the crown to the collar, but for one ear
+  (5 to 7 mm). The woman's is within 8 mm over most of her hair and face, 12 mm out at the top of the hair and 10 to
+  27 mm where the hair ends beside her jaw.
+- Still different, plainly: the pictures are lit hard from one side and are redder in their lights than the game's
+  sky allows; the woman's picture is turned and tilted more than one camera angle explains, so her far cheek and the
+  lower right of her hair are 5 to 15 mm out; her band is a plain line where the picture's is beads; her neck shows
+  longer because the picture's dress has a higher collar; the hair is smooth where the picture's has curls and a
+  shine; the other seven men and seven women are the same two heads with other paint, and were not fitted to anything.
+
+### Cost (`lifeprof`, off -> on, 3 rounds x 240 frames, M3 Pro, Chromium uncapped, off spread 0 to 0.3)
+
+| Preset, viewport | kerb | Makola |
+|---|---|---|
+| Low 412x915 | 2.30 -> 2.30 (0.00) | 2.40 -> 2.40 (0.00) |
+| Medium 1600x900 | 2.80 -> 2.90 (+0.10) | 2.80 -> 2.90 (+0.10) |
+| High 1920x1080 | 8.10 -> 8.00 (-0.10) | 6.90 -> 7.10 (+0.20) |
+
+Within the noise of the fourth pass's readings (0.00 / 0.00, 0.00 / +0.10, +0.20 / +0.10). GPU memory (`life`): High
+23.24 MB (was 23.1), Medium 14.66 (14.6), Low 1.04 (1.02): four more bytes a vertex. Download: people 1.14 MB (was
+1.07), near level 1.78 MB (1.52), faces 200 + 76 kB (183 + 88). Triangles of a woman with every hairstyle: about
+9,800 to 10,300 near, 1,600 to 1,700 middle, 380 to 410 far. Simulation unchanged but for the skin table: 0.185 ms a
+step natively (`simcheck`, 700 vehicles), wasm 221 kB. No page or shader error on Low, Medium or High. Not run: the
+bench flight; Ultra.
+
+### Tools
+
+- `cd pipeline && uv run python ../tools/npc/fit/overlay.py man --zoom=60,180,420,520` (4 s once the forms are cached).
+- `node tools/npc/peopleshots.mjs --at=kerb --face=0 --hair=2 --adult --nocap --aim --dist=5 --fov=6 --side=4.5 --n=2 --every=0.05`
+  (it prints px/m), then `uv run python ../tools/npc/fit/ingame.py man <jpg> <px/m x the person's scale x 1.06>`.
+  A person is only comparable while walking with the head up and out of a building's shade: try `--settle=8|12|16`.
+- `tools/npc/fit/allfaces.py`: all twenty faces on their heads; `cell.py N`: one face's two sheet cells.
+- A pack takes several minutes now (the forms of four heads when `head.py` has changed, then the people); it was not timed.
+

@@ -56,7 +56,7 @@ def albedo(g: dict, look: dict | None = None, faces=None) -> tuple[np.ndarray, n
         m = reg == rig.FACE
         rest = g["rest"][m]
         th = np.arctan2(rest[:, 0], rest[:, 2])
-        cov = crop_cover(th, rest[:, 1], cr)
+        cov = crop_cover(th, rest[:, 1], cr, rest[:, 0], rest[:, 2])
         grain = hair_grain(rest, th, int(cr[7]))
         if cr[7] == 3:                                            # between the rows the scalp shows
             cov = cov * (0.25 + 0.75 * np.clip(np.abs(np.sin(th * 7.0 + 0.4)) * 3.0, 0.0, 1.0))
