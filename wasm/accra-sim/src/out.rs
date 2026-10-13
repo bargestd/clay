@@ -1,0 +1,392 @@
+//! The snapshot: one float texture of instance records, grouped by what draws them (a model at a level of detail),
+//! with a header in its first row saying where each group starts and how many it holds. Each record carries the
+//! entity's place at the last snapshot and at this one, so the vertex shader moves it between the two and the main
+//! thread touches nothing per entity. What cannot be in view is left out here. src/npc/layout.ts mirrors the layout.
+
+use crate::birds::{B_GROUND, B_TRANSIT, SP_EGRET};
+use crate::ped::{K_STAND, K_STRAY, PF_DOG};
+use crate::util::{hash32, turn, unit};
+use crate::{Sim, N_MODEL};
+
+pub const H_TIME: usize = 1;
+pub const H_OX: usize = 2;
+pub const H_OY: usize = 3;
+pub const H_EVENTS: usize = 5;
+pub const H_VEH: usize = 6;
+pub const H_PED: usize = 7;
+pub const H_BIRD: usize = 8;
+/// the vehicles' records as one run (their shadows), and the people's and dogs'
+pub const H_VEH_RUN: usize = 10;
+pub const H_PED_RUN: usize = 12;
+pub const H_BATCH: usize = 16;
+pub const H_EVENT: usize = 128;
+
+pub const B_VEH_NEAR: usize = 0;
+pub const B_VEH_MID: usize = N_MODEL;
+pub const B_VEH_FAR: usize = 2 * N_MODEL;
+pub const B_PED: usize = B_VEH_FAR + 1;
+pub const B_DOG: usize = B_PED + 3 * crate::MAX_VARIANT;
+pub const B_LEASH: usize = B_DOG + 2;
+pub const B_BIRD: usize = B_LEASH + 1;
+pub const N_BATCH: usize = B_BIRD + 1;
+
+const VEH_TEXELS: usize = 3;
+const PED_TEXELS: usize = 6;
+const LEASH_TEXELS: usize = 4;
+const BIRD_TEXELS: usize = 3;
+const SKIP: u8 = 255;
+
+impl Sim {
+    pub(crate) fn write_out(&mut self) {
+        let w = self.cfg.tex_w;
+        let cam = self.cam;
+        let (ox, oy) = ((cam.x / 64.0).round() * 64.0, (cam.y / 64.0).round() * 64.0);
+        for v in &mut self.out[..w * 4] {
+            *v = 0.0;
+        }
+        let mut count = [0usize; N_BATCH];
+        let mut start = [0usize; N_BATCH];
+        let detail = self.cfg.detail;
+        // ---- vehicles: which group each is in
+        let (near, mid) = match detail { 0 => (0.0f32, 0.0f32), 1 => (0.0, 110.0), 2 => (42.0, 170.0), _ => (65.0, 260.0) };
+        for i in 0..self.v.hi {
+            let mut b = SKIP;
+            if self.v.alive[i] {
+                let (x, y, z) = (self.v.x[i], self.v.y[i], self.v.z[i]);
+                if cam.sees(x, y, z + 1.0, 9.0) {
+                    let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
+                    let m = self.v.kind[i] as usize;
+                    let k = if d2 < near * near { B_VEH_NEAR + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
+                    count[k] += 1;
+                    b = k as u8;
+                }
+            }
+            self.scratch[i] = b;
+        }
+        // parked cars: the same groups, no near level beyond 30 m
+        let n_veh = self.v.hi;
+        for k in 0..self.k.n {
+            let mut b = SKIP;
+            let (x, y, z) = (self.k.x[k], self.k.y[k], self.k.z[k]);
+            if cam.sees(x, y, z + 1.0, 9.0) {
+                let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
+                let m = self.k.kind[k] as usize;
+                let g = if d2 < (near * near).min(900.0) { B_VEH_NEAR + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
+                count[g] += 1;
+                b = g as u8;
+            }
+            self.scratch[n_veh + k] = b;
+        }
+        let mut at = w; // records begin in the second row
+        for k in 0..=B_VEH_FAR {
+            start[k] = at;
+            at += count[k] * VEH_TEXELS;
+        }
+        let veh_run = (w, (at - w) / VEH_TEXELS);
+        let mut cur = start;
+        let age_t = self.t;
+        let night = if cam.night > 0.5 { 4.0 } else { 0.0 };
+        for i in 0..self.v.hi {
+            if !self.v.alive[i] {
+                continue;
+            }
+            let v = &mut self.v;
+            let h = v.oh[i] + turn(v.oh[i], v.h[i]);
+            let b = self.scratch[i];
+            if b != SKIP {
+                let k = cur[b as usize] * 4;
+                cur[b as usize] += VEH_TEXELS;
+                if k + VEH_TEXELS * 4 <= self.out.len() {
+                    let o = &mut self.out[k..k + VEH_TEXELS * 4];
+                    o[0] = v.ox[i] - ox;
+                    o[1] = v.oz[i];
+                    o[2] = -(v.oy[i] - oy);
+                    o[3] = v.oh[i];
+                    o[4] = v.x[i] - ox;
+                    o[5] = v.z[i];
+                    o[6] = -(v.y[i] - oy);
+                    o[7] = h;
+                    o[8] = v.col[i];
+                    o[9] = (v.flags[i] & 3) as f32 + night + v.kind[i] as f32 * 8.0;
+                    o[10] = v.slope[i];
+                    o[11] = ((age_t - v.born[i]) * 1.6).min(1.0);
+                }
+            }
+            v.ox[i] = v.x[i];
+            v.oy[i] = v.y[i];
+            v.oz[i] = v.z[i];
+            v.oh[i] = v.h[i];
+        }
+        for k in 0..self.k.n {
+            let b = self.scratch[n_veh + k];
+            if b == SKIP {
+                continue;
+            }
+            let q = cur[b as usize] * 4;
+            cur[b as usize] += VEH_TEXELS;
+            if q + VEH_TEXELS * 4 <= self.out.len() {
+                let p = &self.k;
+                let o = &mut self.out[q..q + VEH_TEXELS * 4];
+                o[0] = p.x[k] - ox;
+                o[1] = p.z[k];
+                o[2] = -(p.y[k] - oy);
+                o[3] = p.h[k];
+                o[4] = o[0];
+                o[5] = o[1];
+                o[6] = o[2];
+                o[7] = o[3];
+                o[8] = p.col[k];
+                o[9] = (p.flags[k] & 2) as f32 + p.kind[k] as f32 * 8.0; // lamps out
+                o[10] = 0.0;
+                o[11] = ((age_t - p.born[k]) * 1.6).min(1.0);
+            }
+        }
+        // ---- people, then dogs (strays, and the ones on a leash), in records of one size
+        // (the lowest preset has no near level, and draws the middle one only for whoever is within a few metres)
+        let (pnear, pmid) = match detail { 0 => (0.0f32, 12.0f32), 1 => (0.0, 30.0), 2 => (13.0, 46.0), _ => (20.0, 70.0) };
+        let nv = self.cfg.n_variant;
+        let mut dogs = 0usize;
+        let dog_cap = self.cfg.dog_cap;
+        for i in 0..self.p.hi {
+            let mut b = SKIP;
+            if self.p.alive[i] {
+                let (x, y, z) = (self.p.x[i], self.p.y[i], self.p.z[i]);
+                if cam.sees(x, y, z + 1.0, 2.5) {
+                    let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
+                    let dog_lod = if d2 < 28.0 * 28.0 && detail >= 2 { 0 } else { 1 };
+                    if self.p.kind[i] == K_STRAY {
+                        if dogs < dog_cap {
+                            dogs += 1;
+                            b = (B_DOG + dog_lod) as u8;
+                            count[B_DOG + dog_lod] += 1;
+                        }
+                    } else {
+                        let l = if d2 < pnear * pnear { 0 } else if d2 < pmid * pmid { 1 } else { 2 };
+                        let k = B_PED + (self.p.variant[i] as usize).min(nv - 1) * 3 + l;
+                        count[k] += 1;
+                        b = k as u8;
+                        // the dog it walks, drawn out to 110 m, and the leash to 60
+                        if self.p.flags[i] & PF_DOG != 0 && self.p.kind[i] != K_STAND && d2 < 110.0 * 110.0 && dogs < dog_cap {
+                            dogs += 1;
+                            count[B_DOG + dog_lod] += 1;
+                            b |= 0x40 << dog_lod.min(1);
+                            if d2 < 60.0 * 60.0 {
+                                count[B_LEASH] += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            self.scratch[i] = b;
+        }
+        let ped_first = at;
+        for k in B_PED..B_LEASH {
+            start[k] = at;
+            at += count[k] * PED_TEXELS;
+        }
+        let ped_run = (ped_first, (at - ped_first) / PED_TEXELS);
+        start[B_LEASH] = at;
+        at += count[B_LEASH] * LEASH_TEXELS;
+        let mut cur = start;
+        let len = self.out.len();
+        for i in 0..self.p.hi {
+            if !self.p.alive[i] {
+                continue;
+            }
+            let p = &mut self.p;
+            let h = p.oh[i] + turn(p.oh[i], p.h[i]);
+            let raw = self.scratch[i];
+            if raw != SKIP {
+                let stray = p.kind[i] == K_STRAY;
+                let (b, dog) = if stray { (raw as usize, 0) } else { ((raw & 0x3F) as usize, raw >> 6) };
+                let k = cur[b] * 4;
+                cur[b] += PED_TEXELS;
+                if k + PED_TEXELS * 4 <= len {
+                    let o = &mut self.out[k..k + PED_TEXELS * 4];
+                    o[0] = p.ox[i] - ox;
+                    o[1] = p.oz[i];
+                    o[2] = -(p.oy[i] - oy);
+                    o[3] = p.oh[i];
+                    o[4] = p.x[i] - ox;
+                    o[5] = p.z[i];
+                    o[6] = -(p.y[i] - oy);
+                    o[7] = h;
+                    if stray {
+                        let moving = p.state[i] == 0;
+                        o[8] = p.speed[i] * 6.6;
+                        o[9] = if moving { 1.0 } else { 0.0 };
+                        o[10] = unit(p.seed[i]);
+                        o[11] = 1.0; // no collar
+                        o[12] = 0.0;
+                        o[13] = 0.0;
+                        o[14] = -p.scale[i];
+                        o[15] = 0.0;
+                        o[16] = p.dog_col[i];
+                        o[17..24].fill(0.0);
+                    } else {
+                        let c = self.clip[p.clip[i] as usize];
+                        o[8] = c[0];
+                        o[9] = c[1];
+                        o[10] = p.clip_rate[i];
+                        o[11] = p.clip_t0[i];
+                        o[12] = p.clipb[i];
+                        o[13] = p.look[i];
+                        o[14] = p.scale[i];
+                        o[15] = p.clipb_t[i];
+                        o[16] = p.c_top[i];
+                        o[17] = p.c_bot[i];
+                        o[18] = p.c_out[i];
+                        o[19] = p.c_acc[i];
+                        o[20] = p.skin[i];
+                        o[21] = p.look2[i];
+                        o[22] = p.shoe[i];
+                        o[23] = p.build[i];
+                    }
+                }
+                if dog != 0 {
+                    // half a metre to the owner's left and a leash length ahead; the leash from the hand to the collar
+                    let ds = 0.75 + 0.35 * unit(hash32(p.seed[i] ^ 0xD06));
+                    let sc = p.scale[i];
+                    let place = |x: f32, y: f32, z: f32, hd: f32| {
+                        let (fx, fy) = (hd.sin(), -hd.cos());
+                        let (lx, ly) = (-fy, fx);
+                        let dog = (x + lx * 0.5 + fx * 0.95, y + ly * 0.5 + fy * 0.95, z);
+                        let hand = (x + lx * 0.27 * sc + fx * 0.1, y + ly * 0.27 * sc + fy * 0.1, z + 0.84 * sc);
+                        let collar = (dog.0 + fx * 0.3 * ds, dog.1 + fy * 0.3 * ds, z + 0.6 * ds);
+                        (dog, hand, collar)
+                    };
+                    let (d0, h0, c0) = place(p.ox[i], p.oy[i], p.oz[i], p.oh[i]);
+                    let (d1, h1, c1) = place(p.x[i], p.y[i], p.z[i], h);
+                    let b = B_DOG + (dog as usize >> 1).min(1);
+                    let k = cur[b] * 4;
+                    cur[b] += PED_TEXELS;
+                    if k + PED_TEXELS * 4 <= len {
+                        let moving = p.state[i] == 0 || p.state[i] == 2;
+                        let o = &mut self.out[k..k + PED_TEXELS * 4];
+                        o[0] = d0.0 - ox;
+                        o[1] = d0.2;
+                        o[2] = -(d0.1 - oy);
+                        o[3] = p.oh[i];
+                        o[4] = d1.0 - ox;
+                        o[5] = d1.2;
+                        o[6] = -(d1.1 - oy);
+                        o[7] = h;
+                        o[8] = p.speed[i] * 6.6 / ds;
+                        o[9] = if moving { 1.0 } else { 0.0 };
+                        o[10] = unit(p.seed[i]);
+                        o[11] = 0.0;
+                        o[12] = 0.0;
+                        o[13] = 0.0;
+                        o[14] = -ds;
+                        o[15] = 0.0;
+                        o[16] = p.dog_col[i];
+                        o[17..24].fill(0.0);
+                    }
+                    let dx = p.x[i] - cam.x;
+                    let dy = p.y[i] - cam.y;
+                    let dz = p.z[i] - cam.z;
+                    if dx * dx + dy * dy + dz * dz < 60.0 * 60.0 {
+                        let k = cur[B_LEASH] * 4;
+                        cur[B_LEASH] += LEASH_TEXELS;
+                        if k + LEASH_TEXELS * 4 <= len && cur[B_LEASH] <= start[B_LEASH] + count[B_LEASH] * LEASH_TEXELS {
+                            let o = &mut self.out[k..k + LEASH_TEXELS * 4];
+                            for (q, pt) in [h0, h1, c0, c1].iter().enumerate() {
+                                o[q * 4] = pt.0 - ox;
+                                o[q * 4 + 1] = pt.2;
+                                o[q * 4 + 2] = -(pt.1 - oy);
+                                o[q * 4 + 3] = 0.0;
+                            }
+                        }
+                    }
+                }
+            }
+            p.ox[i] = p.x[i];
+            p.oy[i] = p.y[i];
+            p.oz[i] = p.z[i];
+            p.oh[i] = p.h[i];
+        }
+        // the leash count is what was written (a dog can fall outside its 60 m between the two passes' tests)
+        count[B_LEASH] = (cur[B_LEASH] - start[B_LEASH]) / LEASH_TEXELS;
+        // ---- birds: a record a bird, all of it the flock's numbers
+        start[B_BIRD] = at;
+        let now = self.t;
+        let mut k = at * 4;
+        let mut nb = 0;
+        for f in self.b.flocks.iter().filter(|f| f.alive) {
+            let (px, py, reach) = match f.mode {
+                B_GROUND => (f.x, f.y, 34.0),
+                B_TRANSIT => (f.x + f.a.sin() * f.b * (now - f.t0), f.y + f.a.cos() * f.b * (now - f.t0), 26.0),
+                _ => (f.x, f.y, f.a + 14.0),
+            };
+            if !cam.sees(px, py, f.z, reach) {
+                continue;
+            }
+            let tint = Sim::bird_tint(f.species, f.seed);
+            for b in 0..f.n as u32 {
+                if k + BIRD_TEXELS * 4 > len {
+                    break;
+                }
+                let h = hash32(f.seed.wrapping_add(b.wrapping_mul(0x9E37_79B9)));
+                let o = &mut self.out[k..k + BIRD_TEXELS * 4];
+                o[0] = f.x - ox;
+                o[1] = f.z;
+                o[2] = -(f.y - oy);
+                o[3] = unit(h);
+                o[4] = f.mode as f32;
+                match f.mode {
+                    B_GROUND => {
+                        o[5] = f.t0.max(-1e5);
+                        o[6] = f.t1;
+                        o[7] = f.a;
+                    }
+                    B_TRANSIT => {
+                        // egrets fly in a V, the rest in a loose bunch
+                        let rank = ((b + 1) / 2) as f32;
+                        let (across, back) = if f.species == SP_EGRET {
+                            (if b & 1 == 0 { rank } else { -rank } * 1.7, rank * 2.0)
+                        } else {
+                            ((unit(h >> 3) - 0.5) * 11.0, unit(h >> 7) * 12.0)
+                        };
+                        o[5] = f.t0;
+                        o[6] = across;
+                        o[7] = back;
+                    }
+                    _ => {
+                        o[5] = f.t0 + b as f32 * 1.9;
+                        o[6] = f.a * (0.75 + 0.5 * unit(h >> 5));
+                        o[7] = b as f32 * 11.0;
+                    }
+                }
+                o[8] = f.a;
+                o[9] = f.b;
+                o[10] = tint;
+                o[11] = f.species as f32 + (0.85 + 0.3 * unit(h >> 9)) * 0.25;
+                k += BIRD_TEXELS * 4;
+                nb += 1;
+            }
+        }
+        count[B_BIRD] = nb;
+        // ---- header
+        let o = &mut self.out;
+        o[0] = 1.0;
+        o[H_TIME] = self.t;
+        o[H_OX] = ox;
+        o[H_OY] = oy;
+        o[H_EVENTS] = self.n_events as f32;
+        o[H_VEH] = self.v.n as f32;
+        o[H_PED] = self.p.n as f32;
+        o[H_BIRD] = nb as f32;
+        o[H_VEH_RUN] = veh_run.0 as f32;
+        o[H_VEH_RUN + 1] = veh_run.1 as f32;
+        o[H_PED_RUN] = ped_run.0 as f32;
+        o[H_PED_RUN + 1] = ped_run.1 as f32;
+        for b in 0..N_BATCH {
+            o[H_BATCH + b * 2] = start[b] as f32;
+            o[H_BATCH + b * 2 + 1] = count[b] as f32;
+        }
+        for e in 0..self.n_events {
+            o[H_EVENT + e * 4..H_EVENT + e * 4 + 4].copy_from_slice(&self.events[e]);
+        }
+        self.n_events = 0;
+    }
+}

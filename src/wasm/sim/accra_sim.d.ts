@@ -1,0 +1,167 @@
+/* tslint:disable */
+/* eslint-disable */
+
+export class Sim {
+    free(): void;
+    [Symbol.dispose](): void;
+    birds(): number;
+    bx_ptr(): number;
+    by_ptr(): number;
+    bz_ptr(): number;
+    /**
+     * The far traffic (src/npc/flow.ts), asked after a step: -1 while the instance records stand; otherwise they
+     * have been laid out again round the camera and this many end points await a height (east in `flow_qx`, north in
+     * `flow_qy`; `flow_qz` NaN where the host is to write its terrain's height, a deck's own elsewhere; `flow_qh` = 1
+     * where the ground as it was beside a cutting is meant). Then `flow_commit`.
+     */
+    flow_begin(): number;
+    /**
+     * the heights are written: finish the records (`flow_ptr`, REC floats each) and say how many there are
+     */
+    flow_commit(): number;
+    /**
+     * four floats about the last layout: its origin east and north (the records are relative to it), how far from
+     * the camera it is complete (m; short of the radius only when the cap cut it), and the share of its wanted
+     * vehicles the near tier's cap leaves it (the far tier is thinned by the same)
+     */
+    flow_info_ptr(): number;
+    /**
+     * floats the record buffer holds at most (the cap times REC)
+     */
+    flow_len(): number;
+    flow_ptr(): number;
+    flow_qh_ptr(): number;
+    flow_qx_ptr(): number;
+    flow_qy_ptr(): number;
+    flow_qz_ptr(): number;
+    honks(): number;
+    kx_ptr(): number;
+    ky_ptr(): number;
+    kz_ptr(): number;
+    n_bird_spots(): number;
+    n_parking(): number;
+    n_points(): number;
+    n_spots(): number;
+    n_wander(): number;
+    /**
+     * `data`: traffic.bin after gunzip. `cfg`: vehicle cap, vehicle radius, people cap, people radius, bird cap,
+     * detail, texture width, texture rows, people variants, dog cap, vehicle ceiling, people ceiling, parked-car cap,
+     * the far traffic's radius and its cap of records (flow.rs; absent or 0 = none).
+     * `models`: length and width per vehicle model. `clips`: row, frames, stride per clip. `variants`: woman (0 / 1),
+     * walk clip, what it wears (ped.rs VK_*), its closed shoe (0 trainer, 1 leather, 2 flat), per people variant.
+     */
+    constructor(data: Uint8Array, cfg: Float32Array, models: Float32Array, clips: Float32Array, variants: Float32Array, seed: number);
+    /**
+     * false when the data was not a lane graph this build reads
+     */
+    ok(): boolean;
+    out_len(): number;
+    /**
+     * the snapshot: a float texture's worth of instance records, its first row the header (src/npc/layout.ts)
+     */
+    out_ptr(): number;
+    people(): number;
+    /**
+     * Height profiles of the roads coming into use: lay out up to `max` sample points (east in `qx`, north in `qy`;
+     * `qz` NaN where the host is to write its terrain's height, a deck's own height elsewhere; `qh` = 1 where the
+     * ground as it was beside a cutting is meant), and, once they are written, keep them
+     */
+    profile_begin(max: number): number;
+    profile_commit(): void;
+    qh_ptr(): number;
+    qx_ptr(): number;
+    qy_ptr(): number;
+    qz_ptr(): number;
+    /**
+     * a line about the traffic's state, for the checks: mean speed, how many stand still and why
+     */
+    report(): string;
+    /**
+     * Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
+     * signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the
+     * cosine of the view cone's half angle, height above ground, night (0 / 1).
+     */
+    step(dt: number, sig_t: number, cx: number, cy: number, cz: number, vx: number, vy: number, fx: number, fy: number, fz: number, cos_half: number, agl: number, night: number): number;
+    sx_ptr(): number;
+    sy_ptr(): number;
+    sz_ptr(): number;
+    vehicles(): number;
+    wx_ptr(): number;
+    wy_ptr(): number;
+    wz_ptr(): number;
+}
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_sim_free: (a: number, b: number) => void;
+    readonly sim_birds: (a: number) => number;
+    readonly sim_bx_ptr: (a: number) => number;
+    readonly sim_by_ptr: (a: number) => number;
+    readonly sim_bz_ptr: (a: number) => number;
+    readonly sim_flow_begin: (a: number) => number;
+    readonly sim_flow_commit: (a: number) => number;
+    readonly sim_flow_info_ptr: (a: number) => number;
+    readonly sim_flow_len: (a: number) => number;
+    readonly sim_flow_ptr: (a: number) => number;
+    readonly sim_flow_qh_ptr: (a: number) => number;
+    readonly sim_flow_qx_ptr: (a: number) => number;
+    readonly sim_flow_qy_ptr: (a: number) => number;
+    readonly sim_flow_qz_ptr: (a: number) => number;
+    readonly sim_honks: (a: number) => number;
+    readonly sim_kx_ptr: (a: number) => number;
+    readonly sim_ky_ptr: (a: number) => number;
+    readonly sim_kz_ptr: (a: number) => number;
+    readonly sim_n_bird_spots: (a: number) => number;
+    readonly sim_n_parking: (a: number) => number;
+    readonly sim_n_points: (a: number) => number;
+    readonly sim_n_spots: (a: number) => number;
+    readonly sim_n_wander: (a: number) => number;
+    readonly sim_new: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly sim_ok: (a: number) => number;
+    readonly sim_out_len: (a: number) => number;
+    readonly sim_out_ptr: (a: number) => number;
+    readonly sim_people: (a: number) => number;
+    readonly sim_profile_begin: (a: number, b: number) => number;
+    readonly sim_profile_commit: (a: number) => void;
+    readonly sim_qh_ptr: (a: number) => number;
+    readonly sim_qx_ptr: (a: number) => number;
+    readonly sim_qy_ptr: (a: number) => number;
+    readonly sim_qz_ptr: (a: number) => number;
+    readonly sim_report: (a: number) => [number, number];
+    readonly sim_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
+    readonly sim_sx_ptr: (a: number) => number;
+    readonly sim_sy_ptr: (a: number) => number;
+    readonly sim_sz_ptr: (a: number) => number;
+    readonly sim_vehicles: (a: number) => number;
+    readonly sim_wx_ptr: (a: number) => number;
+    readonly sim_wy_ptr: (a: number) => number;
+    readonly sim_wz_ptr: (a: number) => number;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_start: () => void;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

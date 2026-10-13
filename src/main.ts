@@ -12,6 +12,7 @@ import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { createHeroMaterials } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
+import { StreetLife } from './npc/life';
 import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
@@ -63,6 +64,8 @@ interface AccraApi {
   roads?: { structures: Structures; toolbox: Toolbox; labels: Labels };
   /** traffic: the signal controllers (src/traffic/signals.ts), once signals.json has loaded */
   traffic?: { signals: Signals };
+  /** street life (src/npc): vehicles, people, dogs and birds, once the city is flyable */
+  life?: StreetLife;
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
   look(x: number, y: number, agl: number, heading: number, pitch: number): void;
   /** resolves when the road texture arrays are on the GPU (or failed / disabled) */
@@ -559,7 +562,7 @@ async function main(): Promise<void> {
         cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3) },
         terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
         laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null,
-        structures: { built: structures.built, tris: structures.tris } };
+        structures: { built: structures.built, tris: structures.tris }, life: life?.stats() ?? null };
     },
     bench() {
       return new Promise<BenchResult>((resolve) => {
@@ -638,6 +641,18 @@ async function main(): Promise<void> {
     signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y));
     api.traffic = { signals };
   }).catch(() => { /* data built before the signals: no lights */ });
+  // street life (src/npc): vehicles, people, dogs and birds round the camera, simulated in a worker. Its models and
+  // the lane graph load once the city is flyable and the road textures are up
+  let life: StreetLife | null = null;
+  if (q.traffic > 0 || q.people > 0 || q.birds > 0) {
+    roadTextures.then(() => {
+      const l = new StreetLife({ scene, renderer, camera, q, shared, dataRoot: DATA_ROOT, terrain: tdata, layer: lighting ? 2 : 0,
+        sun: () => (lighting?.sun ?? sky.sun).position, sceneTarget: () => lighting?.post.composer.inputBuffer ?? null });
+      pickHide.push(l.group);
+      life = api.life = l;
+      return l.start();
+    }).catch((e: unknown) => console.error('street life', e));
+  }
   if (params.has('debug')) debugPanel(api);
 
   // ------------------------------------------------------------------ loop
@@ -711,6 +726,8 @@ async function main(): Promise<void> {
     structures.update(camera, p.y - ground);
     signals?.tick(dt);
     signalHeads?.update(p.y - ground, q.roadMaxAgl);
+    // street life: two uniforms a frame, a step message to its worker every 50 ms of game time
+    life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night);
     toolbox.update();
     props.update();
     roadUniforms.uTime.value = now / 1000;
@@ -799,7 +816,7 @@ async function main(): Promise<void> {
       hudStats.textContent = `${Math.round(p.y - ground)} m up · ${Math.round(cam.flySpeed)} m/s · ${frames.summary().fps.toFixed(0)} fps\n`
         + `${s.buildings.toLocaleString()} of ${streaming.totalBuildings.toLocaleString()} buildings loaded\n`
         + `${ll.lat.toFixed(4)}°N, ${Math.abs(ll.lon).toFixed(4)}°${ll.lon < 0 ? 'W' : 'E'}`
-        + (seaNote ? `\n${seaNote}` : '');
+        + (seaNote ? `\n${seaNote}` : '') + (life?.note ? `\n${life.note}` : '');
     }
     if (perf.due(dt)) {
       const s = streaming.stats(), r = s.layers.roads, d = s.layers.detail;
@@ -809,6 +826,7 @@ async function main(): Promise<void> {
         detail: `${d.ready} chunks ${(d.tris / 1e3).toFixed(0)} k tris, ${props.count} props (${props.drawCalls} draws) ${d.genMsAvg.toFixed(0)} ms/chunk`,
         near: camera.near.toFixed(2) + ' m',
         terrain: terrainR ? `${terrainR.modeName} ${terrainR.nodes.join(' + ')} nodes ${(terrainR.triangles / 1e3).toFixed(0)} k tris` : '…',
+        ...(life ? { life: ((l) => `${l.vehicles} vehicles ${l.people} people ${l.birds} birds, ${l.drawn} drawn in ${l.draws} draws, step ${l.stepMs} ms`)(life.stats()) } : {}),
       });
     }
     frameCpuMs += (performance.now() - now - frameCpuMs) * 0.05;

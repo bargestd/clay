@@ -1,0 +1,71 @@
+// Close looks at people in the running game: the camera goes to a pose, picks someone out of the simulation's snapshot
+// (the nearest playing a given clip: a walker, a jogger, someone carrying a load) and stands in front of them, a few
+// frames in a row, so faces, hair, clothes and the gait can be judged where they are drawn, in the game's own light.
+//   node tools/npc/peopleshots.mjs --out=people-wip --at=kerb [--clip=walk,walkF] [--n=4] [--dist=3] [--fov=30]
+//   options: --base= --q=high --size=1600x900 --side=25 (degrees off straight ahead) --every=0.25 (seconds between
+//   frames) --height=1.5 --pitch=-3 --whole (frame the whole person) --pick=0 (0 nearest, 1 the next ...) --night --qset= --extra=
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ROOT, launchGpuBrowser } from '../lib.mjs';
+
+const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
+  const [k, ...v] = a.slice(2).split('=');
+  return [k, v.length ? v.join('=') : '1'];
+}));
+const base = args.base ?? 'http://127.0.0.1:5183/';
+const [W, H] = (args.size ?? '1600x900').split('x').map(Number);
+const poses = JSON.parse(await readFile(join(ROOT, 'tools/npc/poses.json'), 'utf8'));
+const at = poses.find((p) => p.id === (args.at ?? 'kerb'));
+const meta = JSON.parse(await readFile(join(ROOT, 'public/data/v1/npc/people.json'), 'utf8'));
+const want = (args.clip ?? 'walk,walkF,walkBrisk,walkStroll').split(',');
+const rows = meta.clips.filter((c) => want.includes(c.name)).map((c) => c.row);
+const outDir = join(ROOT, 'docs/screens/citylife', args.out ?? 'people-wip');
+await mkdir(outDir, { recursive: true });
+const browser = await launchGpuBrowser();
+try {
+  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  page.on('console', (m) => { if (m.type() === 'error') console.error('  console error:', m.text().slice(0, 600)); });
+  page.on('pageerror', (e) => console.error('  page error:', e.message));
+  await page.goto(`${base}?harness=1&q=${args.q ?? 'high'}${args.night ? '&night=1' : ''}${args.qset ? '&qset=' + args.qset : ''}${args.extra ? '&' + args.extra : ''}`);
+  await page.waitForFunction(() => window.__accra !== undefined, null, { timeout: 180000, polling: 250 });
+  await page.evaluate(() => window.__accra.ready);
+  await page.evaluate(([x, y, a, hd, pt]) => window.__accra.look(x, y, a, hd, pt), [at.x, at.y, at.agl, at.heading, at.pitch]);
+  await page.evaluate(() => window.__accra.idle(120000));
+  await page.waitForFunction(() => { const l = window.__accra.stats().life; return l && l.loadMs > 0; }, null, { timeout: 60000, polling: 250 });
+  await page.waitForTimeout(Number(args.settle ?? 8) * 1000);
+  // someone to look at: the pick-th nearest to the pose playing one of the wanted clips
+  const find = (rows_, origin, pick, lock) => page.evaluate(([rows__, o, pk, lk]) => {
+    const f = window.__accra.life.u.uLife.value.image.data;
+    const start = f[12], n = f[13], ox = f[2], oy = f[3];
+    const found = [];
+    for (let i = 0; i < n; i++) {
+      const k = (start + i * 6) * 4;
+      if (!rows__.includes(f[k + 8]) || f[k + 14] < 0) continue;
+      const e = f[k + 4] + ox, nn = oy - f[k + 6];
+      found.push({ e, n: nn, z: f[k + 5], h: f[k + 7], look: f[k + 13], d: Math.hypot(e - o[0], nn - o[1]) });
+    }
+    if (lk) found.sort((a, b) => Math.hypot(a.e - lk.e, a.n - lk.n) - Math.hypot(b.e - lk.e, b.n - lk.n));
+    else found.sort((a, b) => a.d - b.d);
+    return found[lk ? 0 : pk] ?? null;
+  }, [rows_, origin, pick, lock]);
+  let who = await find(rows, [at.x, at.y], Number(args.pick ?? 0), null);
+  if (!who) throw new Error(`nobody near ${at.id} is playing ${want.join(', ')}`);
+  const dist = Number(args.dist ?? 3), side = (Number(args.side ?? 25) * Math.PI) / 180, height = Number(args.height ?? (args.whole ? 1.0 : 1.5));
+  const fov = Number(args.fov ?? (args.whole ? 38 : 30));
+  for (let k = 0; k < Number(args.n ?? 4); k++) {
+    who = (await find(rows, [at.x, at.y], 0, who)) ?? who;
+    // in front of them (they face east sin h, north -cos h), a little to one side, looking back at them
+    const ce = who.e + dist * Math.sin(who.h + side), cn = who.n - dist * Math.cos(who.h + side);
+    const heading = (Math.atan2(who.e - ce, who.n - cn) * 180) / Math.PI;
+    await page.evaluate(([x, y, a, hd, pt, fv]) => {
+      window.__accra.look(x, y, a, hd, pt);
+      const c = window.__accra.life.o.camera; c.fov = fv; c.updateProjectionMatrix();
+    }, [ce, cn, height, heading, Number(args.pitch ?? (args.whole ? -2 : -3)), fov]);
+    await page.waitForTimeout(k === 0 ? 2500 : Number(args.every ?? 0.25) * 1000);
+    const file = join(outDir, `${args.name ?? want[0]}-${k}.jpg`);
+    await page.screenshot({ path: file, type: 'jpeg', quality: 92 });
+    console.log(`${file.replace(ROOT, '')}  look ${who.look}`);
+  }
+} finally {
+  await browser.close();
+}

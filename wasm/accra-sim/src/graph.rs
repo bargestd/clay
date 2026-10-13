@@ -1,0 +1,815 @@
+//! The lane graph (pipeline traffic.py -> traffic.bin): nodes, road sections between them with their lanes, widths,
+//! sidewalks and signals, their centre lines, and the grids everything near the camera is found through.
+//!
+//! A directed edge is `e * 2 + d`: d = 0 travels from the section's first point to its last, d = 1 back. Distances
+//! along a directed edge start where it is entered.
+
+use crate::util::NONE;
+
+pub const F_ONEWAY: u8 = 1;
+pub const F_ROUNDABOUT: u8 = 2;
+pub const F_DECK: u8 = 4;
+pub const F_HIGH: u8 = 8;
+pub const F_PAVED: u8 = 16;
+pub const F_STUB: u8 = 32;
+pub const F_KERB_L: u8 = 64;
+pub const F_KERB_R: u8 = 128;
+
+pub const NO_SIG: u16 = 0xFFFF;
+/// an edge whose height profile has been asked of the host and not yet come
+pub const PENDING: u32 = u32::MAX - 1;
+/// metres between the stations of a height profile, and the floats the profiles of the roads in use may take
+pub const PSTEP: f32 = 4.0;
+const PROF_FLOATS: usize = 800_000;
+/// cells of the edge and bird grids, and of the grid of standing spots (m)
+pub const CELL: f32 = 128.0;
+pub const SCELL: f32 = 64.0;
+
+/// a point on a centre line
+#[derive(Clone, Copy, Default)]
+pub struct At {
+    pub x: f32,
+    pub y: f32,
+    /// the surface's height there, NaN while the road's height profile has not come (`Graph::z_at`)
+    pub z: f32,
+    /// unit direction of travel (east, north) and the climb (rise over run)
+    pub tx: f32,
+    pub ty: f32,
+    pub slope: f32,
+}
+
+#[derive(Default)]
+pub struct Grid {
+    pub x0: f32,
+    pub y0: f32,
+    pub cell: f32,
+    pub w: usize,
+    pub h: usize,
+    pub start: Vec<u32>,
+    pub items: Vec<u32>,
+}
+
+impl Grid {
+    #[inline]
+    pub fn col(&self, x: f32) -> usize {
+        (((x - self.x0) / self.cell) as isize).clamp(0, self.w as isize - 1) as usize
+    }
+    #[inline]
+    pub fn row(&self, y: f32) -> usize {
+        (((y - self.y0) / self.cell) as isize).clamp(0, self.h as isize - 1) as usize
+    }
+    #[inline]
+    pub fn cell_items(&self, i: usize, j: usize) -> &[u32] {
+        let c = j * self.w + i;
+        &self.items[self.start[c] as usize..self.start[c + 1] as usize]
+    }
+    /// a grid over points, by counting sort
+    fn of_points(xs: &[f32], ys: &[f32], cell: f32) -> Grid {
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for (&x, &y) in xs.iter().zip(ys) {
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+        if xs.is_empty() {
+            return Grid { cell, w: 1, h: 1, start: vec![0, 0], ..Default::default() };
+        }
+        let mut g = Grid { x0, y0, cell, w: ((x1 - x0) / cell) as usize + 1, h: ((y1 - y0) / cell) as usize + 1, ..Default::default() };
+        g.start = vec![0; g.w * g.h + 1];
+        for (&x, &y) in xs.iter().zip(ys) {
+            let c = g.row(y) * g.w + g.col(x);
+            g.start[c + 1] += 1;
+        }
+        for c in 0..g.w * g.h {
+            g.start[c + 1] += g.start[c];
+        }
+        let mut fill = g.start[..g.w * g.h].to_vec();
+        g.items = vec![0; xs.len()];
+        for (k, (&x, &y)) in xs.iter().zip(ys).enumerate() {
+            let c = g.row(y) * g.w + g.col(x);
+            g.items[fill[c] as usize] = k as u32;
+            fill[c] += 1;
+        }
+        g
+    }
+}
+
+#[derive(Default)]
+pub struct Graph {
+    pub nx: Vec<f32>,
+    pub ny: Vec<f32>,
+    pub ea: Vec<u32>,
+    pub eb: Vec<u32>,
+    pub ep0: Vec<u32>,
+    pub epn: Vec<u16>,
+    pub ecls: Vec<u8>,
+    pub eflags: Vec<u8>,
+    pub elf: Vec<u8>,
+    pub elb: Vec<u8>,
+    pub ehw: Vec<f32>,
+    pub esh: Vec<f32>,
+    /// sidewalk width left and right of the first-to-last direction (0 = none)
+    pub esw: Vec<[f32; 2]>,
+    /// signal approach at the end of each direction, and its stop line's distance along that direction
+    pub esig: Vec<[u16; 2]>,
+    pub esigs: Vec<[f32; 2]>,
+    pub ebuilt: Vec<u8>,
+    pub elen: Vec<f32>,
+    /// marked crossings on an edge: first index into `cross_s` (sorted by edge) and how many
+    pub ecross: Vec<u32>,
+    pub ecrossn: Vec<u8>,
+    pub cross_s: Vec<f32>,
+    /// trotro stops on an edge (the stop and shelter spots, put on the road they stand beside): first index and count
+    /// into the lists below, which hold the distance along the edge, the side (1 left, -1 right) and the spot
+    pub estop: Vec<u32>,
+    pub estopn: Vec<u8>,
+    pub stop_u: Vec<f32>,
+    pub stop_side: Vec<i8>,
+    pub stop_spot: Vec<u32>,
+    pub px: Vec<f32>,
+    pub py: Vec<f32>,
+    /// height of a deck's surface at its points (from the file); NaN where the road lies on the ground
+    pub pz: Vec<f32>,
+    /// Height profiles: for a road in use, the surface's height every PSTEP metres along it at its left and its right
+    /// edge (sidewalks included), taken by the host from the terrain as drawn, so wheels and feet meet the ground on
+    /// rises between far-apart corner points and on cross slopes. `eprof`: where an edge's profile starts in `prof`
+    /// (NONE = not asked for, PENDING = asked). Asked for as roads come into range; a fixed arena, started again when full.
+    pub eprof: Vec<u32>,
+    pub prof: Vec<f32>,
+    pub prof_used: usize,
+    pub need: Vec<u32>,
+    pub qx: Vec<f32>,
+    pub qy: Vec<f32>,
+    pub qz: Vec<f32>,
+    pub qh: Vec<u8>,
+    qbatch: Vec<(u32, u32)>,
+    /// 1 = the host takes this point's height from the ground as it was beside a cutting (a ring over it)
+    pub ph: Vec<u8>,
+    pub pcum: Vec<f32>,
+    /// per node: directed edges leaving it, by the angle they leave at
+    pub noff: Vec<u32>,
+    pub nadj: Vec<u32>,
+    pub nang: Vec<f32>,
+    /// how far back from a node a vehicle waits (the widest road meeting there)
+    pub nrad: Vec<f32>,
+    /// per directed edge, about the node it ends at: bit 0 = roads meet there (3 or more), bit 1 = it gives way
+    pub de_ctl: Vec<u8>,
+    /// signal approaches: cycle, when the green begins in it, the green's length
+    pub appr: Vec<f32>,
+    pub amber: f32,
+    pub all_red: f32,
+    pub sx: Vec<f32>,
+    pub sy: Vec<f32>,
+    pub sz: Vec<f32>,
+    pub shd: Vec<f32>,
+    pub skind: Vec<u8>,
+    pub bx: Vec<f32>,
+    pub by: Vec<f32>,
+    pub bz: Vec<f32>,
+    pub bkind: Vec<u8>,
+    /// verge parking spots: place, height (host), the way the car faces
+    pub kx: Vec<f32>,
+    pub ky: Vec<f32>,
+    pub kz: Vec<f32>,
+    pub khd: Vec<f32>,
+    /// where people are on foot away from the roads: points (a kind each) and, per point, the points it is linked to
+    pub wx: Vec<f32>,
+    pub wy: Vec<f32>,
+    pub wz: Vec<f32>,
+    pub wkind: Vec<u8>,
+    pub woff: Vec<u32>,
+    pub wadj: Vec<u32>,
+    /// How busy each part of the city is (the pipeline's activity map, 200 m cells, rows from the south): a
+    /// multiplier in sixteenths for people on foot and one for vehicles. Empty = the same everywhere
+    pub act_w: usize,
+    pub act_h: usize,
+    pub act_x0: f32,
+    pub act_y0: f32,
+    pub act_cell: f32,
+    pub act_ped: Vec<u8>,
+    pub act_veh: Vec<u8>,
+    pub kgrid: Grid,
+    pub wgrid: Grid,
+    pub grid: Grid,
+    pub sgrid: Grid,
+    pub bgrid: Grid,
+}
+
+fn u32le(d: &[u8], o: usize) -> u32 {
+    u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]])
+}
+fn i32le(d: &[u8], o: usize) -> i32 {
+    u32le(d, o) as i32
+}
+fn u16le(d: &[u8], o: usize) -> u16 {
+    u16::from_le_bytes([d[o], d[o + 1]])
+}
+fn f32le(d: &[u8], o: usize) -> f32 {
+    f32::from_bits(u32le(d, o))
+}
+
+/// priority of a road where roads meet without signals: lower goes first
+#[inline]
+pub fn tier(cls: u8, flags: u8) -> u8 {
+    if flags & F_ROUNDABOUT != 0 {
+        return 0;
+    }
+    match cls {
+        0 | 1 => 1,
+        2 => 2,
+        3 | 5 | 6 | 7 | 8 => 3,
+        4 | 9 => 4,
+        10..=12 => 5,
+        _ => 6,
+    }
+}
+
+impl Graph {
+    /// traffic.bin after gunzip. Heights of the points on the ground are NaN until the host has written them.
+    pub fn parse(d: &[u8]) -> Option<Graph> {
+        if d.len() < 60 || &d[0..4] != b"ATRF" {
+            return None;
+        }
+        // version 1: eight counts; version 2: three more (parking, wander points, wander links)
+        let version = u32le(d, 4);
+        let counts = match version { 1 => 8, 2 | 3 => 11, _ => return None };
+        let c = |k: usize| if k < counts { u32le(d, 8 + 4 * k) as usize } else { 0 };
+        let (nn, ne, np, ndeck, na, nc, ns, nb) = (c(0), c(1), c(2), c(3), c(4), c(5), c(6), c(7));
+        let (nk, nw, nl) = (c(8), c(9), c(10));
+        let mut o = 8 + 4 * counts;
+        let mut g = Graph { amber: f32le(d, o), all_red: f32le(d, o + 4), ..Default::default() };
+        o += 8;
+        g.nx.reserve(nn);
+        g.ny.reserve(nn);
+        for _ in 0..nn {
+            g.nx.push(f32le(d, o));
+            g.ny.push(f32le(d, o + 4));
+            o += 8;
+        }
+        for _ in 0..ne {
+            g.ea.push(u32le(d, o));
+            g.eb.push(u32le(d, o + 4));
+            g.ep0.push(u32le(d, o + 8));
+            g.epn.push(u16le(d, o + 12));
+            g.ecls.push(d[o + 14]);
+            g.eflags.push(d[o + 15]);
+            g.elf.push(d[o + 16]);
+            g.elb.push(d[o + 17]);
+            g.ehw.push(d[o + 18] as f32 * 0.1);
+            g.esh.push(d[o + 19] as f32 * 0.1);
+            g.esw.push([d[o + 20] as f32 * 0.1, d[o + 21] as f32 * 0.1]);
+            g.esig.push([u16le(d, o + 22), u16le(d, o + 24)]);
+            g.esigs.push([u16le(d, o + 26) as f32 * 0.1, u16le(d, o + 28) as f32 * 0.1]);
+            g.ebuilt.push(d[o + 30]);
+            o += 32;
+        }
+        let first = o;
+        let mut delta = first + ne * 8;
+        g.px = vec![0.0; np];
+        g.py = vec![0.0; np];
+        g.pz = vec![f32::NAN; np];
+        g.ph = vec![0; np];
+        for e in 0..ne {
+            let (p0, pn) = (g.ep0[e] as usize, g.epn[e] as usize);
+            let (mut x, mut y) = (i32le(d, first + e * 8), i32le(d, first + e * 8 + 4));
+            let high = (g.eflags[e] & F_HIGH != 0) as u8;
+            for k in 0..pn {
+                if k > 0 {
+                    x += u16le(d, delta) as i16 as i32;
+                    y += u16le(d, delta + 2) as i16 as i32;
+                    delta += 4;
+                }
+                g.px[p0 + k] = x as f32 * 0.1;
+                g.py[p0 + k] = y as f32 * 0.1;
+                g.ph[p0 + k] = high;
+            }
+        }
+        o = delta;
+        let mut zcount = 0;
+        for e in 0..ne {
+            if g.eflags[e] & F_DECK == 0 {
+                continue;
+            }
+            let (p0, pn) = (g.ep0[e] as usize, g.epn[e] as usize);
+            for k in 0..pn {
+                let v = u16le(d, o) as i16;
+                o += 2;
+                zcount += 1;
+                if v != i16::MIN {
+                    g.pz[p0 + k] = v as f32 * 0.01;
+                }
+            }
+        }
+        let _ = ndeck;
+        o += (zcount & 1) * 2;
+        for _ in 0..na * 3 {
+            g.appr.push(f32le(d, o));
+            o += 4;
+        }
+        // crossings, by edge
+        let mut cr: Vec<(u32, f32)> = (0..nc).map(|k| (u32le(d, o + k * 8), f32le(d, o + k * 8 + 4))).collect();
+        o += nc * 8;
+        cr.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap_or(core::cmp::Ordering::Equal)));
+        g.ecross = vec![NONE; ne];
+        g.ecrossn = vec![0; ne];
+        for (k, &(e, s)) in cr.iter().enumerate() {
+            let e = e as usize;
+            if e < ne {
+                if g.ecross[e] == NONE {
+                    g.ecross[e] = k as u32;
+                }
+                g.ecrossn[e] = g.ecrossn[e].saturating_add(1);
+            }
+            g.cross_s.push(s);
+        }
+        for _ in 0..ns {
+            g.sx.push(i32le(d, o) as f32 * 0.1);
+            g.sy.push(i32le(d, o + 4) as f32 * 0.1);
+            g.shd.push(d[o + 8] as f32 * (core::f32::consts::TAU / 256.0));
+            g.skind.push(d[o + 9]);
+            o += 12;
+        }
+        g.sz = vec![f32::NAN; ns];
+        for _ in 0..nb {
+            g.bx.push(i32le(d, o) as f32 * 0.1);
+            g.by.push(i32le(d, o + 4) as f32 * 0.1);
+            g.bkind.push(d[o + 8]);
+            o += 12;
+        }
+        g.bz = vec![f32::NAN; nb];
+        for _ in 0..nk {
+            g.kx.push(i32le(d, o) as f32 * 0.1);
+            g.ky.push(i32le(d, o + 4) as f32 * 0.1);
+            g.khd.push(d[o + 8] as f32 * (core::f32::consts::TAU / 256.0));
+            o += 12;
+        }
+        g.kz = vec![f32::NAN; nk];
+        for _ in 0..nw {
+            g.wx.push(i32le(d, o) as f32 * 0.1);
+            g.wy.push(i32le(d, o + 4) as f32 * 0.1);
+            g.wkind.push(d[o + 8]);
+            o += 12;
+        }
+        g.wz = vec![f32::NAN; nw];
+        // links, both ways, as lists per point
+        g.woff = vec![0; nw + 1];
+        if o + nl * 8 > d.len() {
+            return None;
+        }
+        for k in 0..nl {
+            let (a, b) = (u32le(d, o + k * 8) as usize, u32le(d, o + k * 8 + 4) as usize);
+            if a < nw && b < nw {
+                g.woff[a + 1] += 1;
+                g.woff[b + 1] += 1;
+            }
+        }
+        for k in 0..nw {
+            g.woff[k + 1] += g.woff[k];
+        }
+        g.wadj = vec![0; g.woff[nw] as usize];
+        let mut fill = g.woff[..nw].to_vec();
+        for k in 0..nl {
+            let (a, b) = (u32le(d, o + k * 8) as usize, u32le(d, o + k * 8 + 4) as usize);
+            if a < nw && b < nw {
+                g.wadj[fill[a] as usize] = b as u32;
+                fill[a] += 1;
+                g.wadj[fill[b] as usize] = a as u32;
+                fill[b] += 1;
+            }
+        }
+        o += nl * 8;
+        if o > d.len() {
+            return None;
+        }
+        // version 3: the activity map
+        // (a 16-byte header: cells across and up, the south-west corner, the cell's size; then the two maps)
+        if version >= 3 && o + 16 <= d.len() {
+            let (gw, gh) = (u16le(d, o) as usize, u16le(d, o + 2) as usize);
+            if o + 16 + 2 * gw * gh <= d.len() && gw > 0 && gh > 0 {
+                g.act_w = gw;
+                g.act_h = gh;
+                g.act_x0 = f32le(d, o + 4);
+                g.act_y0 = f32le(d, o + 8);
+                g.act_cell = f32le(d, o + 12).max(1.0);
+                g.act_ped = d[o + 16..o + 16 + gw * gh].to_vec();
+                g.act_veh = d[o + 16 + gw * gh..o + 16 + 2 * gw * gh].to_vec();
+            }
+        }
+        g.eprof = vec![NONE; ne];
+        g.prof = vec![0.0; PROF_FLOATS];
+        g.need = Vec::with_capacity(1024);
+        g.qx = Vec::with_capacity(16384);
+        g.qy = Vec::with_capacity(16384);
+        g.qz = Vec::with_capacity(16384);
+        g.qh = Vec::with_capacity(16384);
+        g.qbatch = Vec::with_capacity(1024);
+        g.build();
+        Some(g)
+    }
+
+    fn build(&mut self) {
+        let (ne, nn) = (self.ea.len(), self.nx.len());
+        // lengths
+        self.pcum = vec![0.0; self.px.len()];
+        self.elen = vec![0.0; ne];
+        for e in 0..ne {
+            let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+            let mut s = 0.0f32;
+            for k in 1..pn {
+                let (dx, dy) = (self.px[p0 + k] - self.px[p0 + k - 1], self.py[p0 + k] - self.py[p0 + k - 1]);
+                s += (dx * dx + dy * dy).sqrt();
+                self.pcum[p0 + k] = s;
+            }
+            self.elen[e] = s.max(0.01);
+        }
+        // adjacency, by angle
+        self.noff = vec![0; nn + 1];
+        for e in 0..ne {
+            self.noff[self.ea[e] as usize + 1] += 1;
+            self.noff[self.eb[e] as usize + 1] += 1;
+        }
+        for n in 0..nn {
+            self.noff[n + 1] += self.noff[n];
+        }
+        let mut fill = self.noff[..nn].to_vec();
+        self.nadj = vec![0; ne * 2];
+        self.nang = vec![0.0; ne * 2];
+        for e in 0..ne {
+            for d in 0..2u32 {
+                let n = if d == 0 { self.ea[e] } else { self.eb[e] } as usize;
+                let a = self.at_de(e as u32 * 2 + d, 0.0);
+                let k = fill[n] as usize;
+                fill[n] += 1;
+                self.nadj[k] = e as u32 * 2 + d;
+                self.nang[k] = a.ty.atan2(a.tx);
+            }
+        }
+        self.nrad = vec![3.0; nn];
+        self.de_ctl = vec![0; ne * 2];
+        for n in 0..nn {
+            let (a, b) = (self.noff[n] as usize, self.noff[n + 1] as usize);
+            // insertion sort by angle (a node has a handful of roads)
+            for i in a + 1..b {
+                let mut j = i;
+                while j > a && self.nang[j - 1] > self.nang[j] {
+                    self.nang.swap(j - 1, j);
+                    self.nadj.swap(j - 1, j);
+                    j -= 1;
+                }
+            }
+            let mut best = u8::MAX;
+            let mut rad = 2.5f32;
+            for k in a..b {
+                let e = (self.nadj[k] >> 1) as usize;
+                best = best.min(tier(self.ecls[e], self.eflags[e]));
+                rad = rad.max(self.ehw[e] + 1.5);
+            }
+            self.nrad[n] = rad.min(14.0);
+            if b - a >= 3 {
+                for k in a..b {
+                    let de = self.nadj[k] ^ 1; // the same road, arriving
+                    let e = (de >> 1) as usize;
+                    self.de_ctl[de as usize] = 1 | if tier(self.ecls[e], self.eflags[e]) > best { 2 } else { 0 };
+                }
+            }
+        }
+        // edges into the grid cells their boxes touch
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for (&x, &y) in self.px.iter().zip(&self.py) {
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+        let mut g = Grid { x0, y0, cell: CELL, w: ((x1 - x0) / CELL) as usize + 1, h: ((y1 - y0) / CELL) as usize + 1, ..Default::default() };
+        g.start = vec![0; g.w * g.h + 1];
+        let mut boxes = Vec::with_capacity(ne);
+        for e in 0..ne {
+            let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+            let (mut ax, mut ay, mut bx, mut by) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+            for k in p0..p0 + pn {
+                ax = ax.min(self.px[k]);
+                ay = ay.min(self.py[k]);
+                bx = bx.max(self.px[k]);
+                by = by.max(self.py[k]);
+            }
+            let bb = (g.col(ax), g.row(ay), g.col(bx), g.row(by));
+            for j in bb.1..=bb.3 {
+                for i in bb.0..=bb.2 {
+                    g.start[j * g.w + i + 1] += 1;
+                }
+            }
+            boxes.push(bb);
+        }
+        for c in 0..g.w * g.h {
+            g.start[c + 1] += g.start[c];
+        }
+        let mut fill = g.start[..g.w * g.h].to_vec();
+        g.items = vec![0; *g.start.last().unwrap() as usize];
+        for (e, bb) in boxes.iter().enumerate() {
+            for j in bb.1..=bb.3 {
+                for i in bb.0..=bb.2 {
+                    let c = j * g.w + i;
+                    g.items[fill[c] as usize] = e as u32;
+                    fill[c] += 1;
+                }
+            }
+        }
+        self.grid = g;
+        self.sgrid = Grid::of_points(&self.sx, &self.sy, SCELL);
+        self.bgrid = Grid::of_points(&self.bx, &self.by, CELL);
+        // the stops, each on the nearest road within 14 m
+        let mut stops: Vec<(u32, f32, i8, u32)> = Vec::new();
+        for s in 0..self.sx.len() {
+            if self.skind[s] >= 2 {
+                if let Some((e, u, q)) = self.nearest_edge(self.sx[s], self.sy[s], 14.0) {
+                    if self.ecls[e] <= 12 {
+                        stops.push((e as u32, u, if q > 0.0 { 1 } else { -1 }, s as u32));
+                    }
+                }
+            }
+        }
+        stops.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.partial_cmp(&b.1).unwrap_or(core::cmp::Ordering::Equal)));
+        self.estop = vec![NONE; ne];
+        self.estopn = vec![0; ne];
+        for (k, &(e, u, side, spot)) in stops.iter().enumerate() {
+            let e = e as usize;
+            if self.estop[e] == NONE {
+                self.estop[e] = k as u32;
+            }
+            self.estopn[e] = self.estopn[e].saturating_add(1);
+            self.stop_u.push(u);
+            self.stop_side.push(side);
+            self.stop_spot.push(spot);
+        }
+        self.kgrid = Grid::of_points(&self.kx, &self.ky, CELL);
+        self.wgrid = Grid::of_points(&self.wx, &self.wy, SCELL);
+    }
+
+    /// How busy it is at a point: the multipliers for people on foot and for vehicles (1 = the city's ordinary level),
+    /// blended between the map's cells. O(1).
+    #[inline]
+    pub fn activity(&self, x: f32, y: f32) -> (f32, f32) {
+        if self.act_ped.is_empty() {
+            return (1.0, 1.0);
+        }
+        let fx = ((x - self.act_x0) / self.act_cell - 0.5).clamp(0.0, self.act_w as f32 - 1.001);
+        let fy = ((y - self.act_y0) / self.act_cell - 0.5).clamp(0.0, self.act_h as f32 - 1.001);
+        let (i, j) = (fx as usize, fy as usize);
+        let (tx, ty) = (fx - i as f32, fy - j as f32);
+        let k = j * self.act_w + i;
+        let (i1, j1) = (if i + 1 < self.act_w { 1 } else { 0 }, if j + 1 < self.act_h { self.act_w } else { 0 });
+        let mix = |m: &[u8]| {
+            let (a, b, c, e) = (m[k] as f32, m[k + i1] as f32, m[k + j1] as f32, m[k + j1 + i1] as f32);
+            ((a + (b - a) * tx) * (1.0 - ty) + (c + (e - c) * tx) * ty) * (1.0 / 16.0)
+        };
+        (mix(&self.act_ped), mix(&self.act_veh))
+    }
+
+    /// the road nearest a point within `reach` metres: the edge, the distance along it, and how far left of its centre
+    /// line the point lies (load-time: it walks the edges of the grid cells round the point)
+    pub fn nearest_edge(&self, x: f32, y: f32, reach: f32) -> Option<(usize, f32, f32)> {
+        let g = &self.grid;
+        let mut best: Option<(usize, f32, f32)> = None;
+        let mut bd = reach * reach;
+        for j in g.row(y - reach)..=g.row(y + reach) {
+            for i in g.col(x - reach)..=g.col(x + reach) {
+                for &e in g.cell_items(i, j) {
+                    let e = e as usize;
+                    let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+                    for k in 0..pn - 1 {
+                        let (ax, ay, bx, by) = (self.px[p0 + k], self.py[p0 + k], self.px[p0 + k + 1], self.py[p0 + k + 1]);
+                        let (dx, dy) = (bx - ax, by - ay);
+                        let l2 = (dx * dx + dy * dy).max(1e-6);
+                        let t = (((x - ax) * dx + (y - ay) * dy) / l2).clamp(0.0, 1.0);
+                        let (qx, qy) = (x - ax - dx * t, y - ay - dy * t);
+                        let d2 = qx * qx + qy * qy;
+                        if d2 < bd {
+                            bd = d2;
+                            let l = l2.sqrt();
+                            best = Some((e, self.pcum[p0 + k] + t * l, (-dy * qx + dx * qy) / l));
+                        }
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    #[inline]
+    pub fn n_edges(&self) -> usize {
+        self.ea.len()
+    }
+    #[inline]
+    pub fn end_node(&self, de: u32) -> u32 {
+        if de & 1 == 0 { self.eb[(de >> 1) as usize] } else { self.ea[(de >> 1) as usize] }
+    }
+    #[inline]
+    pub fn lanes(&self, de: u32) -> u8 {
+        if de & 1 == 0 { self.elf[(de >> 1) as usize] } else { self.elb[(de >> 1) as usize] }
+    }
+    #[inline]
+    pub fn lane_w(&self, e: usize) -> f32 {
+        if self.elb[e] == 0 {
+            (2.0 * self.ehw[e] - self.esh[e]) / self.elf[e].max(1) as f32
+        } else {
+            self.ehw[e] / self.elf[e].max(1) as f32
+        }
+    }
+    /// how far right of the centre line a lane's middle runs, for travel along `de` (lane 0 is the innermost)
+    #[inline]
+    pub fn lane_right(&self, de: u32, lane: u8) -> f32 {
+        let e = (de >> 1) as usize;
+        let lw = self.lane_w(e);
+        if self.elb[e] == 0 { -self.ehw[e] + (lane as f32 + 0.5) * lw } else { (lane as f32 + 0.5) * lw }
+    }
+
+    /// the centre line `u` metres from the section's first point
+    pub fn at(&self, e: usize, u: f32) -> At {
+        let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+        let cum = &self.pcum[p0..p0 + pn];
+        let u = u.clamp(0.0, self.elen[e]);
+        // binary search for the segment
+        let (mut lo, mut hi) = (0usize, pn - 1);
+        while hi - lo > 1 {
+            let mid = (lo + hi) >> 1;
+            if cum[mid] <= u { lo = mid } else { hi = mid }
+        }
+        let (i, j) = (p0 + lo, p0 + lo + 1);
+        let l = (cum[lo + 1] - cum[lo]).max(1e-4);
+        let t = (u - cum[lo]) / l;
+        let (dx, dy) = (self.px[j] - self.px[i], self.py[j] - self.py[i]);
+        At { x: self.px[i] + dx * t, y: self.py[i] + dy * t, z: f32::NAN, tx: dx / l, ty: dy / l, slope: 0.0 }
+    }
+
+    /// the deck's own height `u` metres along an edge, NaN where it lies on the ground there
+    fn deck_z(&self, e: usize, u: f32) -> f32 {
+        let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+        let cum = &self.pcum[p0..p0 + pn];
+        let (mut lo, mut hi) = (0usize, pn - 1);
+        while hi - lo > 1 {
+            let mid = (lo + hi) >> 1;
+            if cum[mid] <= u { lo = mid } else { hi = mid }
+        }
+        let t = (u - cum[lo]) / (cum[lo + 1] - cum[lo]).max(1e-4);
+        let (z0, z1) = (self.pz[p0 + lo], self.pz[p0 + lo + 1]);
+        z0 + (z1 - z0) * t.clamp(0.0, 1.0)
+    }
+
+    /// how far left and right of the centre line an edge's profile is taken: the carriageway and its sidewalk, or the
+    /// verge people walk on where there is none
+    #[inline]
+    fn reach(&self, e: usize) -> (f32, f32) {
+        (self.ehw[e] + self.esw[e][0].max(1.2), self.ehw[e] + self.esw[e][1].max(1.2))
+    }
+
+    #[inline]
+    fn stations(&self, e: usize) -> usize {
+        ((self.elen[e] / PSTEP).ceil() as usize + 1).clamp(2, 3000)
+    }
+
+    /// ask the host for this edge's height profile (it comes a step or two later)
+    #[inline]
+    pub fn want(&mut self, e: usize) {
+        if self.eprof[e] == NONE && self.need.len() < 1000 {
+            self.eprof[e] = PENDING;
+            self.need.push(e as u32);
+        }
+    }
+    #[inline]
+    pub fn has_profile(&self, e: usize) -> bool {
+        self.eprof[e] < PENDING
+    }
+
+    /// Lay out the sample points of the profiles asked for (at most `max` points this time): `qx`, `qy`, and in `qz`
+    /// the deck's height where the road is a deck (the host fills the rest from its terrain; `qh` = the ground as it
+    /// was beside a cutting). Returns the number of points.
+    pub fn profile_begin(&mut self, max: usize) -> usize {
+        self.qx.clear();
+        self.qy.clear();
+        self.qz.clear();
+        self.qh.clear();
+        self.qbatch.clear();
+        let max = max.min(self.qx.capacity());
+        while let Some(&e) = self.need.last() {
+            let e = e as usize;
+            let n = self.stations(e);
+            if self.qx.len() + 2 * n > max {
+                if self.qbatch.is_empty() && 2 * n > max {
+                    self.need.pop(); // longer than a batch can hold: it keeps the heights it has
+                    self.eprof[e] = NONE;
+                    continue;
+                }
+                break;
+            }
+            self.need.pop();
+            let len = self.elen[e];
+            let (wl, wr) = self.reach(e);
+            let deck = self.eflags[e] & F_DECK != 0;
+            let high = (self.eflags[e] & F_HIGH != 0) as u8;
+            for k in 0..n {
+                let u = len * k as f32 / (n - 1) as f32;
+                let a = self.at(e, u);
+                let dz = if deck { self.deck_z(e, u) } else { f32::NAN };
+                for (sg, w) in [(1.0f32, wl), (-1.0, wr)] {
+                    self.qx.push(a.x - a.ty * sg * w);
+                    self.qy.push(a.y + a.tx * sg * w);
+                    self.qz.push(dz);
+                    self.qh.push(high);
+                }
+            }
+            self.qbatch.push((e as u32, n as u32));
+        }
+        self.qx.len()
+    }
+
+    /// the host has written the heights: keep them
+    pub fn profile_commit(&mut self) {
+        let mut at = 0usize;
+        for k in 0..self.qbatch.len() {
+            let (e, n) = self.qbatch[k];
+            let floats = 2 * n as usize;
+            if self.prof_used + floats > self.prof.len() {
+                // the arena is full: every road gives its profile up and asks again when it is next used
+                for p in self.eprof.iter_mut() {
+                    *p = NONE;
+                }
+                for &w in &self.need {
+                    self.eprof[w as usize] = PENDING;
+                }
+                self.prof_used = 0;
+            }
+            self.prof[self.prof_used..self.prof_used + floats].copy_from_slice(&self.qz[at..at + floats]);
+            self.eprof[e as usize] = self.prof_used as u32;
+            self.prof_used += floats;
+            at += floats;
+        }
+        self.qbatch.clear();
+    }
+
+    /// The surface's height `u` metres along an edge and `q` metres left of its centre line, and the climb along it.
+    /// NaN while the edge's profile has not come.
+    #[inline]
+    pub fn z_at(&self, e: usize, u: f32, q: f32) -> (f32, f32) {
+        let o = self.eprof[e];
+        if o >= PENDING {
+            return (f32::NAN, 0.0);
+        }
+        let n = self.stations(e);
+        let step = self.elen[e] / (n - 1) as f32;
+        let t = (u / step).clamp(0.0, (n - 1) as f32 - 1e-3);
+        let i = t as usize;
+        let f = t - i as f32;
+        let p = &self.prof[o as usize + 2 * i..o as usize + 2 * i + 4];
+        let (zl, zr) = (p[0] + (p[2] - p[0]) * f, p[1] + (p[3] - p[1]) * f);
+        let (wl, wr) = self.reach(e);
+        let w = ((q + wr) / (wl + wr)).clamp(0.0, 1.0);
+        (zr + (zl - zr) * w, ((p[2] + p[3]) - (p[0] + p[1])) * 0.5 / step)
+    }
+
+    /// the centre line `s` metres along a directed edge, facing the way of travel
+    #[inline]
+    pub fn at_de(&self, de: u32, s: f32) -> At {
+        let e = (de >> 1) as usize;
+        if de & 1 == 0 {
+            self.at(e, s)
+        } else {
+            let mut a = self.at(e, self.elen[e] - s);
+            a.tx = -a.tx;
+            a.ty = -a.ty;
+            a
+        }
+    }
+
+    /// a point `right` metres to the right of travel
+    #[inline]
+    pub fn at_lane(&self, de: u32, s: f32, right: f32) -> At {
+        let mut a = self.at_de(de, s);
+        a.x += a.ty * right;
+        a.y -= a.tx * right;
+        let e = (de >> 1) as usize;
+        let (z, slope) = if de & 1 == 0 { self.z_at(e, s, -right) } else { self.z_at(e, self.elen[e] - s, right) };
+        a.z = z;
+        a.slope = if de & 1 == 0 { slope } else { -slope };
+        a
+    }
+
+    /// what a signal approach shows on the signals' clock: 2 green, 1 amber, 0 red; and for how much longer
+    #[inline]
+    pub fn aspect(&self, ai: u16, t: f32) -> (u8, f32) {
+        let k = ai as usize * 3;
+        let (cyc, start, green) = (self.appr[k], self.appr[k + 1], self.appr[k + 2]);
+        let mut p = (t - start) % cyc;
+        if p < 0.0 {
+            p += cyc;
+        }
+        if p < green {
+            (2, green - p)
+        } else if p < green + self.amber {
+            (1, green + self.amber - p)
+        } else {
+            (0, cyc - p)
+        }
+    }
+}

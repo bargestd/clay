@@ -1,0 +1,228 @@
+// The street-life models (tools/npc/pack_models.py -> public/data/v1/npc): vehicles, people with their rig and clips,
+// the dog. One geometry per model per level of detail, made once here and instanced by src/npc/life.ts; the far
+// vehicles of every model share one geometry and one draw. With the near level (lifeDetail 2 and up) come its two
+// textures, and only then: the vehicles' atlas (lamp lenses, grilles, number plates) and the people's faces.
+import * as THREE from 'three';
+import { MAX_VARIANT, MODELS, N_MODEL } from './layout';
+
+/** clips, in the simulation's order (wasm/accra-sim/src/ped.rs C_*, tools/npc/pack_models.py CLIPS) */
+export const N_CLIP = 20;
+
+interface LodRec { nv: number; ni?: number; nt?: number; v: number; i: number }
+interface VehiclesJson {
+  vertex: number;
+  /** the near level's vertex size (with the atlas coordinate) and its atlas */
+  vertex0?: number; atlas?: { file: string };
+  models: { name: string; len?: number; wid?: number; hgt?: number; lods: LodRec[] }[];
+}
+/** the sheet of painted faces (tools/npc/people/faces.py): cells of `px`, men's then women's; the skin it is painted in
+ *  (linear); how a cell is laid round the head (the angle it reaches each way, how much closer its columns are at the
+ *  front, the heights of its top and bottom edge) */
+export interface FaceSheet { file: string; cols: number; rows: number; px: number; men: number; women: number; ref: number[]; thMax: number; warp: number; yTop: number; yBot: number }
+interface PeopleJson {
+  vertex: number; nb: number; bones: { name: string; head: number[] }[]; frames: number; anim: number;
+  faces?: FaceSheet;
+  /** cropped hair as the shader paints it: nine numbers a style (tools/npc/people/hair.py CROPS), men's eight then women's */
+  crops?: number[][];
+  variants: { name: string; female: boolean; walk: number; lods: LodRec[]; load: string | null; closed?: string;
+    dress?: boolean; skirt?: boolean; suit?: boolean; formal?: boolean; sport?: boolean; print?: boolean }[];
+  dog: { lods: LodRec[]; parts: Record<string, number>; pivots: Record<string, number[]> };
+  clips: { name: string; row: number; len: number; stride: number }[];
+}
+
+export interface VehicleModels {
+  /** per model: near and middle geometry (null where the preset does not draw that level or the model is missing) */
+  near: (THREE.BufferGeometry | null)[];
+  mid: (THREE.BufferGeometry | null)[];
+  /** every model's far level in one geometry: `aModel` says whose a vertex is */
+  far: THREE.BufferGeometry;
+  /** length, width per model (for the simulation) and half length, half width, height (for the shaders) */
+  sizes: Float32Array;
+  half: Float32Array; halfW: Float32Array; height: Float32Array;
+  /** lamp lenses, grilles and number plates for the near level (null where the preset has no near level) */
+  atlas: THREE.Texture | null;
+  bytes: number; download: number;
+}
+/** what the people's shaders need beyond the models: the sheet of faces (the texture on the presets that draw it, and
+ *  within how many metres: the paint fades out just short of that) and at which level it is drawn (0 the near one; 1 on
+ *  the preset whose nearest level is the middle one), the cropped hairstyles, and whether prints are drawn */
+export interface PeopleLook { sheet: FaceSheet | null; faces: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean }
+
+export interface PeopleModels {
+  /** [variant][level]; level 0 only where the preset draws it */
+  lods: (THREE.BufferGeometry | null)[][];
+  dog: THREE.BufferGeometry[];
+  dogParts: Record<string, number>; dogPivots: Record<string, number[]>;
+  anim: THREE.DataTexture;
+  /** row, frames, stride per clip, and woman / walk clip / what it wears / its closed shoe per variant: the simulation's tables */
+  clips: Float32Array; variants: Float32Array;
+  look: PeopleLook;
+  bytes: number; download: number;
+}
+
+async function bin(url: string): Promise<ArrayBuffer> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.arrayBuffer();
+}
+async function json<T>(url: string): Promise<T> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return (await r.json()) as T;
+}
+/** A colour texture with its mipmaps (v runs down, as the packer's coordinates do). `bytes`: what it holds on the GPU.
+ *  Null when it cannot be had: the models are then drawn as they are without it. */
+async function image(url: string, anisotropy: number): Promise<{ tex: THREE.Texture; bytes: number; download: number } | null> {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const blob = await r.blob();
+    const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const tex = new THREE.Texture(bmp);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = false;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = anisotropy;
+    tex.needsUpdate = true;
+    return { tex, bytes: Math.round((bmp.width * bmp.height * 4 * 4) / 3), download: blob.size };
+  } catch (e) {
+    console.warn(`street life: ${url} is missing (${e instanceof Error ? e.message : String(e)})`);
+    return null;
+  }
+}
+
+/** 20-byte vertices: position, normal + part, colour + occlusion. The near level's are 24: with the atlas coordinate
+ *  (two normalised u16; 0, 0 where the colour is the vertex's own) */
+function vehicleGeometry(buf: ArrayBuffer, L: LodRec, model: number, size = 20): { pos: Float32Array; nrm: Int8Array; col: Uint8Array; part: Uint8Array; uv: Uint16Array | null; idx: Uint16Array; model: number } {
+  const n = L.nv, u8 = new Uint8Array(buf, L.v, n * size), f32 = new DataView(buf, L.v, n * size);
+  const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), col = new Uint8Array(n * 4), part = new Uint8Array(n);
+  const uv = size >= 24 ? new Uint16Array(n * 2) : null;
+  for (let i = 0; i < n; i++) {
+    const o = i * size;
+    pos[i * 3] = f32.getFloat32(o, true); pos[i * 3 + 1] = f32.getFloat32(o + 4, true); pos[i * 3 + 2] = f32.getFloat32(o + 8, true);
+    nrm[i * 3] = (u8[o + 12] << 24) >> 24; nrm[i * 3 + 1] = (u8[o + 13] << 24) >> 24; nrm[i * 3 + 2] = (u8[o + 14] << 24) >> 24;
+    part[i] = u8[o + 15];
+    col[i * 4] = u8[o + 16]; col[i * 4 + 1] = u8[o + 17]; col[i * 4 + 2] = u8[o + 18]; col[i * 4 + 3] = u8[o + 19];
+    if (uv) { uv[i * 2] = f32.getUint16(o + 20, true); uv[i * 2 + 1] = f32.getUint16(o + 22, true); }
+  }
+  return { pos, nrm, col, part, uv, idx: new Uint16Array(buf.slice(L.i, L.i + (L.ni ?? 0) * 2)), model };
+}
+
+function toGeometry(parts: ReturnType<typeof vehicleGeometry>[], radius: number): { geom: THREE.BufferGeometry; bytes: number } {
+  let nv = 0, ni = 0;
+  for (const p of parts) { nv += p.part.length; ni += p.idx.length; }
+  const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 3), col = new Uint8Array(nv * 4), pm = new Uint8Array(nv * 2);
+  const idx = nv < 65536 ? new Uint16Array(ni) : new Uint32Array(ni);
+  let v0 = 0, i0 = 0;
+  for (const p of parts) {
+    pos.set(p.pos, v0 * 3); nrm.set(p.nrm, v0 * 3); col.set(p.col, v0 * 4);
+    for (let i = 0; i < p.part.length; i++) { pm[(v0 + i) * 2] = p.part[i]; pm[(v0 + i) * 2 + 1] = p.model; }
+    for (let i = 0; i < p.idx.length; i++) idx[i0 + i] = p.idx[i] + v0;
+    v0 += p.part.length; i0 += p.idx.length;
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+  g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true));
+  g.setAttribute('aPM', new THREE.BufferAttribute(pm, 2));
+  // the near level alone: where in the atlas (a model on its own, so the one array is the geometry's)
+  const uv = parts.length === 1 ? parts[0].uv : null;
+  if (uv) g.setAttribute('aUv', new THREE.BufferAttribute(uv, 2, true));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius);
+  g.instanceCount = 0;
+  return { geom: g, bytes: pos.byteLength + nrm.byteLength + col.byteLength + pm.byteLength + idx.byteLength + (uv?.byteLength ?? 0) };
+}
+
+/** `detail`: Quality.lifeDetail (0 = far models only, 1 = with the middle ones, 2 and 3 = with the near ones) */
+/** `art`: Quality.lifeArt (the atlas on the near vehicles; without it no texture is fetched and their program is the plain one) */
+export async function loadVehicles(root: string, detail: number, art: boolean): Promise<VehicleModels> {
+  const [meta, buf, buf0] = await Promise.all([json<VehiclesJson>(root + 'vehicles.json'), bin(root + 'vehicles.bin'),
+    detail >= 2 ? bin(root + 'vehicles0.bin') : Promise.resolve(null)]);
+  // the atlas only with the level that shows it; anisotropy 4 (plates are read along the side of a queue)
+  const atlas = art && buf0 && meta.atlas && (meta.vertex0 ?? 20) >= 24 ? await image(root + meta.atlas.file, 4) : null;
+  const near: (THREE.BufferGeometry | null)[] = [], mid: (THREE.BufferGeometry | null)[] = [], far: ReturnType<typeof vehicleGeometry>[] = [];
+  const sizes = new Float32Array(N_MODEL * 2), half = new Float32Array(N_MODEL), halfW = new Float32Array(N_MODEL), height = new Float32Array(N_MODEL);
+  let bytes = 0;
+  MODELS.forEach((name, m) => {
+    const rec = meta.models.find((x) => x.name === name);
+    // a model not built yet: the simulation still has it as a road user of a plausible size, and nothing is drawn
+    const len = rec?.len ?? 2, wid = rec?.wid ?? 0.8;
+    // the packed width takes in the mirrors: the body is narrower
+    sizes[m * 2] = len; sizes[m * 2 + 1] = name === 'moto' ? wid : wid * 0.84;
+    half[m] = len / 2; halfW[m] = sizes[m * 2 + 1] / 2; height[m] = rec?.hgt ?? 1.4;
+    if (!rec || rec.lods.length < 3) { near.push(null); mid.push(null); return; }
+    const mk = (b: ArrayBuffer, L: LodRec, size = 20) => { const r = toGeometry([vehicleGeometry(b, L, m, size)], len); bytes += r.bytes; return r.geom; };
+    near.push(buf0 ? mk(buf0, rec.lods[0], meta.vertex0 ?? meta.vertex) : null);
+    mid.push(detail >= 1 ? mk(buf, rec.lods[1]) : null);
+    far.push(vehicleGeometry(buf, rec.lods[2], m));
+  });
+  const f = toGeometry(far, 8);
+  return { near, mid, far: f.geom, sizes, half, halfW, height, atlas: atlas?.tex ?? null, bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
+    download: buf.byteLength + (buf0?.byteLength ?? 0) + (atlas?.download ?? 0) };
+}
+
+/** 28-byte vertices: position, normal + region, bones, weights, occlusion, optional-part bits, the hairstyles it is part of */
+function personGeometry(buf: ArrayBuffer, L: LodRec): { geom: THREE.BufferGeometry; bytes: number } {
+  const n = L.nv, u8 = new Uint8Array(buf, L.v, n * 28), dv = new DataView(buf, L.v, n * 28);
+  const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), ra = new Uint8Array(n * 3);
+  const hair = new Uint16Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = i * 28;
+    pos[i * 3] = dv.getFloat32(o, true); pos[i * 3 + 1] = dv.getFloat32(o + 4, true); pos[i * 3 + 2] = dv.getFloat32(o + 8, true);
+    for (let k = 0; k < 3; k++) nrm[i * 3 + k] = (u8[o + 12 + k] << 24) >> 24;
+    ra[i * 3] = u8[o + 15];
+    for (let k = 0; k < 4; k++) { si[i * 4 + k] = u8[o + 16 + k]; sw[i * 4 + k] = u8[o + 20 + k]; }
+    ra[i * 3 + 1] = u8[o + 24]; ra[i * 3 + 2] = u8[o + 25];
+    hair[i] = dv.getUint16(o + 26, true);
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+  g.setAttribute('aSI', new THREE.BufferAttribute(si, 4));
+  g.setAttribute('aSW', new THREE.BufferAttribute(sw, 4, true));
+  g.setAttribute('aRA', new THREE.BufferAttribute(ra, 3));
+  g.setAttribute('aHair', new THREE.BufferAttribute(hair, 1));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf.slice(L.i, L.i + (L.nt ?? 0) * 6)), 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.3);
+  g.instanceCount = 0;
+  return { geom: g, bytes: pos.byteLength + nrm.byteLength + si.byteLength * 2 + ra.byteLength + hair.byteLength + (L.nt ?? 0) * 6 };
+}
+
+/** `variants`: how many people the preset shows; `detail` as for the vehicles (the middle level is loaded on every
+ *  preset: the lowest draws it for whoever is within a few metres) */
+/** `art`: Quality.lifeArt (painted faces on the nearest people, prints at the near and middle levels) */
+export async function loadPeople(root: string, variants: number, detail: number, art: boolean): Promise<PeopleModels> {
+  const [meta, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
+    detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
+  // the faces where there is a level close enough to show them: the near one, or the middle one where that is the nearest
+  const faces = art && detail >= 1 && meta.faces ? await image(root + meta.faces.file, 2) : null;
+  let bytes = faces?.bytes ?? 0;
+  const lods: (THREE.BufferGeometry | null)[][] = [];
+  const nv = Math.min(variants, meta.variants.length, MAX_VARIANT);
+  const vtab = new Float32Array(MAX_VARIANT * 4);
+  for (let v = 0; v < nv; v++) {
+    const V = meta.variants[v];
+    const mk = (b: ArrayBuffer, L: LodRec) => { const r = personGeometry(b, L); bytes += r.bytes; return r.geom; };
+    lods.push([buf0 ? mk(buf0, V.lods[0]) : null, mk(buf, V.lods[1]), mk(buf, V.lods[2])]);
+    // what it wears, as the simulation's bits (wasm/accra-sim ped.rs VK_*), and its closed shoe
+    const kind = (V.dress ? 1 : 0) | (V.skirt ? 2 : 0) | (V.suit ? 4 : 0) | (V.formal ? 8 : 0) | (V.sport ? 16 : 0) | (V.load ? 32 : 0) | (V.print ? 64 : 0);
+    vtab.set([V.female ? 1 : 0, V.walk, kind, V.closed === 'leather' ? 1 : V.closed === 'flat' ? 2 : 0], v * 4);
+  }
+  const dog = meta.dog.lods.map((L) => { const r = personGeometry(buf, L); bytes += r.bytes; return r.geom; });
+  // the clips: per frame a row of bones, three RGBA half-float texels a bone (a 3 x 4 matrix by rows)
+  const w = meta.nb * 3;
+  const anim = new THREE.DataTexture(new Uint16Array(buf.slice(meta.anim, meta.anim + meta.frames * w * 8)), w, meta.frames, THREE.RGBAFormat, THREE.HalfFloatType);
+  anim.minFilter = anim.magFilter = THREE.NearestFilter;
+  anim.generateMipmaps = false;
+  anim.needsUpdate = true;
+  bytes += meta.frames * w * 8;
+  const clips = new Float32Array(N_CLIP * 3);
+  meta.clips.slice(0, N_CLIP).forEach((c, k) => clips.set([c.row, c.len, c.stride], k * 3));
+  return { lods, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, bytes,
+    // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
+    // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
+    look: { sheet: meta.faces ?? null, faces: faces?.tex ?? null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art },
+    download: buf.byteLength + (buf0?.byteLength ?? 0) + (faces?.download ?? 0) };
+}

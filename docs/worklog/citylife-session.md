@@ -1,0 +1,400 @@
+# Street life session: vehicles, people, dogs, birds
+
+Started 12 Oct 2026 on Kobina's request: "build the NPC system (human and animals) and vehicle traffic system": cars
+that obey the traffic rules and honk, rarely, when someone gets in their way; people who obey the lights, some who
+jaywalk; people walking dogs; birds that gather and play; birds flying; stray dogs on very rare occasions; modelled
+for every quality level and instanced; spiderbench as the starting point. Built under the performance gate
+(`CLAUDE.md`; skills `perf-gate`, `perf-world`, `perf-rust-wasm`, `perf-gpu`, `perf-measure`).
+
+## What there is
+
+| Part | Where | Notes |
+|---|---|---|
+| Lane graph | `pipeline/accra_pipeline/traffic.py` -> `public/data/v1/traffic.bin` (3.0 MB gzip) | 79,026 nodes, 99,598 road sections, 8,727 km, 17,542 lane km. Lanes, widths, shoulders, sidewalks and kerbs each side, deck heights, the signal approach and stop line at each end (all 202 placed), 273 marked crossings, 24,898 stalls / kiosks / stops / shelters, 3,787 bird spots |
+| Simulation | `wasm/accra-sim` (Rust, 158 kB wasm) | graph, vehicles, people, birds, snapshot writer |
+| Worker | `src/workers/sim.worker.ts` | loads the graph, writes terrain heights into it, steps, posts snapshots |
+| Drawing | `src/npc/` (`life.ts`, `materials.ts`, `assets.ts`, `layout.ts`, `horn.ts`) | instanced from the snapshot texture |
+| Models | `tools/npc/pack_models.py` -> `public/data/v1/npc/` | spiderbench's people, dog, cars, pickup, truck, bus; `blender/npc/accra_vehicles.py` for the trotro and the okada |
+| Quality | `src/core/quality.ts`: `traffic`, `trafficRadius`, `people`, `peopleRadius`, `birds`, `lifeDetail`; `?life=0` | values per preset below |
+| Tools | `tools/npc/lifeshots.mjs`, `tools/npc/lifeprof.mjs`, `tools/npc/poses.json`; `wasm/accra-sim/examples/simcheck.rs` | shots, on/off frame cost, a native run over the real graph |
+| Dev server | `accra-life` (:5183, `tools/vite.life.config.ts`, HMR off) | |
+
+### How it behaves
+
+- **Vehicles** drive on the right, in lanes that match the painted ones (the same lane arithmetic as the markings in
+  `roads.py`), follow the vehicle ahead (intelligent-driver model), take turns on an arc, stop at red and at amber when
+  they can (the signals' own clock and timing, so the heads and the traffic cannot disagree), give way to the bigger
+  road and to the roundabout where there are no lights (first come first served between equals, through a short
+  reservation of the junction), and brake for anyone on the carriageway ahead of them. The horn: only when a person or
+  a dog made a vehicle brake hard or stands in front of it, then with a chance (higher for jaywalkers), with a
+  cool-down per vehicle and one for the whole street. Mix: taxis (cars with the four corner panels in yellow),
+  trotros, okadas, cars, 4x4s, pickups, a few trucks and buses on the through roads. Density by road class, paved or
+  not, and day or night.
+- **People** walk the sidewalk where there is one, the road's edge on back streets, the verge on main roads without a
+  sidewalk; never on motorways, decks without a sidewalk, or the median side of a carriageway. At a corner they follow
+  the sidewalk round, turn back, or cross the arm they turned into: with the lights where the arm is signalled (they
+  wait for its red), in a gap otherwise. They cross mid-block at marked crossings. One in nine is a jaywalker: crosses
+  anywhere on a road up to primary, against the lights, in shorter gaps, sometimes at a run. People stand at stalls
+  (vendor behind, customer beside), at kiosk counters, beside stop poles and under shelters; the same people each time
+  a place comes back into range.
+- **Dogs**: one walker in sixteen has a dog on a leash at their left; one or two strays in the whole radius, on back
+  streets, trotting, stopping to sniff, crossing like jaywalkers (vehicles brake and may honk).
+- **Birds**: gatherings on open ground (parks, pitches, beaches, markets, yards from OSM, clear of buildings and roads)
+  and at the edge of quiet streets: egrets on grass, pied crows and pigeons elsewhere. They peck, shuffle, flutter up
+  and down; a vehicle within 8 m, a person within 2 m or the aircraft within 30 m sends them up to circle and come
+  back. In the air: flocks crossing (egrets in a V), kites circling at 70 to 240 m. All of a bird's motion is the
+  vertex shader's; the simulation keeps flocks, not birds.
+
+### Design decisions (perf-gate's ten questions)
+
+- **Runs only where it can be seen**: vehicles below `roadMaxAgl`, people below 1.3 x `peopleRadius`; out of the view
+  cone is not written to the snapshot (so not drawn); nothing at all with the fields at 0.
+- **Decided earlier**: the graph, lanes, stop lines, crossings, spots are the pipeline's; heights once at load; models
+  and clips once per session; a far vehicle or person is one of 8 shared geometries.
+- **Constant per frame**: main thread two uniforms and an accumulator; per snapshot (20 a second) one texture upload
+  and 45 header pairs. The simulation is bounded by the caps: fixed arrays, lane lists, grids, a few edges scanned per
+  spawn pass with a budget.
+- **One of each**: one geometry per model per level, instanced by `gl_InstanceID` from one RGBA32F texture; every far
+  vehicle of every model is ONE draw (the merged geometry drops other models' vertices per instance).
+- **No extra pass**: nothing casts into the sun's shadow cascades (moving casters would make the cached cascades redraw
+  every frame); a soft quad under each thing stands in, one draw for all vehicles and one for people and dogs.
+- **No frame-loop allocation**: buffers ping-pong with the worker; one typed-array view per snapshot.
+
+## Data and tools
+
+```bash
+cd pipeline && uv run python -m accra_pipeline.traffic     # the lane graph (about 70 s; needs the roads stage's inputs)
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/npc/accra_vehicles.py   # trotro, okada
+cd pipeline && uv run python ../tools/npc/pack_models.py   # public/data/v1/npc (spiderbench at ~/WebstormProjects/spiderbench)
+npm run wasm -- sim                                         # wasm/accra-sim -> src/wasm/sim
+gunzip -c public/data/v1/traffic.bin > /tmp/traffic.raw && (cd wasm/accra-sim && cargo run --release --example simcheck -- /tmp/traffic.raw 2080 -5850 200)
+node tools/npc/lifeshots.mjs --out=wip --poses=kerb-up,circle-low [--night] [--q=low --size=412x915]
+node tools/npc/lifeprof.mjs --poses=kerb-up,junction-eye,ring-air,air --q=high --rounds=3
+```
+
+- `traffic.py` does not run the roads stage for its outputs: it runs `roads.run()` with the writers taken out, keeps the
+  ways as built and the node heights, and stops it after the cuttings (nothing shared is written). It is registered as
+  stage `traffic` after `roads`. If `roads.py` changes how ways are laid out, re-run it; if signals.json changes, too.
+- A road section's centre line is the pipeline's as built, so lanes line up with the painted ones. Points on the
+  ground take the runtime terrain's height (`heightAt`, or `highAt` on a ring over a cutting); deck points carry the
+  pipeline's absolute height (the same number the deck is built from).
+- `public/data/v1/npc` and `traffic.bin` are generated (git-ignored like the rest of `public/data`).
+- Snapshot layout: `src/npc/layout.ts` mirrors `wasm/accra-sim/src/out.rs`. Change both.
+- `StreetLife.hide('ped2')`, `?lifehide=ped,dog`, `StreetLife.setEnabled(false)`: leave groups out or switch it all
+  off on a running page (what a group costs; which group is at fault).
+
+## Gotchas met
+
+- **A zero normal is a black screen at night.** The far people meshes carry a few zero-length normals; `normalize(0)`
+  is NaN, one NaN pixel in the HDR buffer and the bloom pass (night only) spreads it over the frame. All life shaders
+  go through `safeN()`.
+- Skin albedo has to be dark in linear terms (0.06 to 0.19 red): spiderbench's lighter tones blew out to white in the
+  tropical sun.
+- The Browser pane gets no frames while hidden: use `lifeshots.mjs` (Playwright, real GPU), not the pane.
+- A bus stop pole can stand inside a kiosk container (furniture rules overlap): people are placed by furniture type
+  in its own frame (`ped.rs spawn_stander`), not by trial at one place.
+- `tools/build-wasm.mjs` now builds several crates (`gen`, `sim`, and the vegetation session's `veg`).
+
+## Log
+
+- 12 Oct: graph stage, simulation, worker, drawing, models, quality fields, tools. Checked at Independence Avenue /
+  Liberia Road (signals, queues, lanes against the arrows), the Kwame Nkrumah and Tetteh Quarshie interchanges
+  (vehicles on decks and ramps), Efua Sutherland park (egrets), a shelter and stops (standers), night, Low.
+
+## Cost (12 Oct 2026), and what could not be measured
+
+The machine was not quiet on the day: three other sessions were running Playwright browsers, Blender and the pipeline
+(load average 25 to 50 on 12 cores; frames that take 6 ms took 10 to 35). Counts below are exact; times are upper
+bounds or unusable, as marked. **Re-run `tools/npc/lifeprof.mjs` and the bench on a quiet machine before quoting a
+frame cost.**
+
+Preset values (`src/core/quality.ts`):
+
+| | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| vehicles / radius | 120 / 450 m | 220 / 600 m | 380 / 800 m | 600 / 1,100 m |
+| people / radius | 60 / 140 m | 150 / 200 m | 320 / 280 m | 500 / 340 m |
+| birds | 40 | 90 | 180 | 300 |
+| `lifeDetail` | 0: far models, 2 people variants | 1: + middle, 4 variants | 2: + near, 6 variants | 3: near and middle further out, 8 variants |
+
+Measured with `lifeprof` (on and off interleaved on one page; `--extra=light=0` on High so shadow passes do not move
+the counts), Apple M3 Pro, Chromium uncapped:
+
+| | High 1920x1080 | Low 412x915 |
+|---|---|---|
+| Draws, street level (Independence Ave junction) | +26 to +28 | +6 |
+| Draws, low over the Kwame Nkrumah interchange / 120 m up | +19 / +16 | +6 |
+| Triangles | +0.17 to +0.24 M | +0.03 to +0.04 M |
+| GPU memory (`memory` kind `life`) | 3.99 MB | 0.74 MB |
+| Download after flyable | 7.3 MB (graph 3.0, people 2.8, vehicles 1.9) | 4.6 MB (graph 3.0, people 1.3, vehicles 0.4) |
+| Main thread, `update()` a frame | 0.01 to 0.05 ms | 0.007 to 0.015 ms |
+| Main thread a snapshot (20 a second) | 0.002 to 0.06 ms | 0.007 to 0.04 ms |
+| Frame interval, on minus off, light off, quietest run (load 25) | +0.8 (off spread 0.3), 0.0 (2.8), +0.5 (1.2) ms | -0.3 (0.4), 0.0 (0.1) ms |
+| The same, second run | 0.0 (2.4), +0.7 (1.3), +0.3 (3.6) ms | |
+| The same, lighting on, 8 rounds, load 35 to 50 | +3.4, +3.6 ms with off spreads of 5.9 and 7.6: not usable | +1.0, +0.5 with spreads 3.5, 3.9: not usable |
+
+Simulation, natively over the real graph at the CBD with Ultra-sized caps (700 vehicles, 600 people, 300 birds),
+`examples/simcheck.rs`: 0.07 to 0.11 ms a step at moderate load (20 steps a second), the first fill 0.8 to 2.8 ms; no
+vehicle stood more than 20 s outside a red-light queue in 160 s. In the page's worker under the day's load it reported
+0.2 to 3 ms a step.
+
+Not run: the bench flight and the gate (their numbers would have been the other sessions' load). Not measured:
+Medium and Ultra frame cost; any phone; the horn by ear (headless).
+
+Where High stood before this: the newest bench that day (`docs/perf/2026-10-12-cuts2-high.json`, another session's)
+fails its gate at p50 10.9 ms against 7.0. By `perf-gate` the allowance for anything new on High is then zero, so
+street life on High is Kobina's call once the number is in front of him. The knobs, cheapest first: `lifeDetail` 2 -> 1
+(no near models: about half the triangles and the people's four-bone skinning go), `people` and `traffic` caps,
+the radii.
+
+## Not built, and known limits (after the second pass below)
+
+- Vehicles do not overtake into the oncoming lane on two-lane roads, and trotros stop only at mapped stops and
+  shelters (not wherever someone flags them).
+- Far traffic (the flow layer) never queues: its dots pass through junctions, so the seam with the simulated tier shows
+  as a change of rhythm. At night far vehicles of the simulated tier are dimmer than the dots beyond them.
+- Faces are projected from the front (they smear in profile); eight faces repeat in a crowd. Four number plates per
+  colour repeat in a queue. Nobody steadies a head load with a hand.
+- Cast shadows lie on a flat plane at the thing's own ground height: they do not climb kerbs or fall on other cars.
+- A home compound's yard is a guess (the ground just outside the house's longest wall): `walls.pkl` has no plot polygons.
+- The lane graph is one file for the whole city (3.7 MB after the city is flyable), not streamed.
+- It follows the roads stage: re-run `traffic` after `roads` (the cuttings and carriageways move).
+
+## Second pass (12 Oct, later): the ground, and Kobina's six
+
+Kobina sent a walker sunk to the waist in a road ("in many places the NPCs and cars sink half way into the ground")
+and asked for the six "not built" items to be resolved.
+
+### How the ground under a vehicle or a person is found (and why they sank)
+
+- **Before:** the lane graph's corner points took the terrain's height at load and everything between two points was a
+  straight line. The pipeline keeps only the corners of a road's shape (0.2 m tolerance), so a straight road is two
+  points that can be hundreds of metres apart: on any rise between them the line ran under the ground. Cross slope was
+  ignored too (one height across the whole width).
+- **Now:** a road gets a height profile when it comes into range: the terrain as drawn (`TerrainSampler.heightAt`, or
+  `highAt` on a ring over a cutting; a deck's own heights where it is a deck), every 4 m along it, at its left and its
+  right edge (the carriageway plus its sidewalk or 1.2 m of verge). A thing's height is read from that by its distance
+  along the road and its offset across it: `Graph::z_at`, O(1). The simulation asks for profiles (`Graph::want`), the
+  worker fills them after a step (`profiles()` in `sim.worker.ts`, at most 4,000 points a step, about a millisecond,
+  only while new roads arrive), nothing is put on a road before its profile has come, and a thing that drives onto
+  one a step early keeps the height it had. A fixed arena of 800,000 floats (about 1,600 km of road), started again
+  when full. Stalls, stops, bird spots, parking spots and wander points take their heights once at load.
+- **Check:** `node tools/npc/groundcheck.mjs` compares every vehicle's and person's height in the snapshot with the
+  terrain under it. After the change, at eight places: 933 of 955 vehicles on the ground within 10 cm, the worst 13 cm
+  low; the ones "above" are on ramps under 2.5 m and on sidewalks (16 cm).
+
+### The six
+
+1. **Far traffic**: see the flow layer below (when it lands).
+2. **Lane changes, stops, parked cars.** Each directed edge's vehicle list is kept in order of distance (`resort`), so
+   the nearest vehicle in any lane is a few steps along it. Every 0.6 s a vehicle held by a slow one looks at the next
+   lane (left first) and moves over if the gap ahead and behind allows; one with nothing to pass drifts back towards
+   the kerb. A trotro in the kerb lane decides, coming onto an edge, whether to pull in at a stop on its side (stops
+   and shelters are put on their nearest road at load: `Graph::estop`): it slows, leans to the kerb, waits 6 to 15 s
+   (someone waiting may board: never the last; someone may alight and walk off), and goes. Parked cars are the
+   pipeline's: 60,000 verge spots clear of buildings, walls, gates, drains and other roads, about half taken, the same
+   ones each time (`park.rs`); they are places and colours drawn through the vehicles' groups, nothing steps them.
+3. **Junctions.** Three additions: a vehicle does not enter a junction whose exit is full (the next edge's last
+   vehicle in its lane leaves no room); a left turn waits for the traffic arriving along the arm straight ahead; and a
+   catch-all: every vehicle looks in a 12 m grid of where vehicles are for one from another road whose box lies in the
+   corridor ahead of it, and brakes for it (of two in each other's way the lower slot goes; after 9 s it pushes on).
+4. **Cast shadows.** The same models drawn a second time, flattened onto the ground along the sun's rays, with three's
+   ShadowMaterial turned round so the shape darkens only ground the sun reaches, and a stencil bit so overlapping
+   shapes do not darken twice. One draw for every vehicle (the merged far model), one per people variant (far model,
+   one bone: the shadow walks), one for dogs. `Quality.lifeShadows`: 0 soft patch only (Low), 1 vehicles (Medium), 2
+   people and dogs too (High, Ultra). The soft patch stays underneath, fainter, and is all there is at night. No shadow
+   map, no shadow pass. (The flattened shape asks the city's shadows with the ground's normal: with the model's own a
+   side normal pushed the lookup into the terrain, which shaded itself, and no shadow showed at all.)
+5. **Faces, prints, head loads, plates**: see below (when it lands).
+6. **People away from the roads.** The pipeline's wander points (45,382: parks and pitches, beaches, markets and bus
+   stations, yards of schools and churches, and home compounds: 1 to 3 points in one compound in ten) with links
+   between points of one place that a person can walk in a straight line (37,426, clear of buildings, walls and
+   roads). A share of the points has someone (a market 55%, a compound 30%, a beach 22%, less at night), who stands a
+   while, walks to a linked point, stands again (`ped.rs step_area`).
+
+Data: `traffic.bin` is now version 2 (three more sections: parking, wander points, wander links), 3.66 MB gzip
+(was 2.99). `walls.pkl` has wall lines and gates but no plot polygons: a compound's yard is taken as the ground 2.5
+to 4 m out from the house's longest side with no wall, gate or roof between.
+
+Also fixed: a flock crossing the sky could fly through the camera (a bird filling the screen: 4 ms a frame while it
+lasted); flocks now pass 60 to 250 m to one side.
+
+### Landed after the above
+
+- **1. Far traffic (`wasm/accra-sim/src/flow.rs`, `src/npc/flow.ts`, `Quality.flowRadius` 1500 / 2500 / 3500 / 5000 m).**
+  Beyond the simulated radius the roads of class motorway to tertiary carry dots: vehicle-coloured specks by day; at
+  night a white point coming towards the viewer and a red one going away. Nothing is simulated: a record is a straight
+  piece of a lane (40 bytes: its ends, its distance along a "conveyor" that runs on from one road section into the
+  next, speed, spacing, seed and share of places taken), and the vertex shader places each dot from the simulation's
+  clock. Laid out again by the worker when the camera has moved 250 m (0.04 to 0.7 ms of wasm, then ground heights
+  3,000 a step), uploaded once; one blended draw; the main thread sets five uniforms a frame. Records capped at 3.6 a
+  metre of radius (5,400 to 18,000). Thinned by the share of its wanted vehicles the near tier holds, so the roads do
+  not look busier beyond the seam.
+- **5. Faces, prints, head loads, plates (`Quality.lifeArt`, off on Low; `?lifeart=0`).** Photo faces at the near level
+  from spiderbench's atlas (the eight darkest-skinned, 512 x 256, 0.7 MB): a person's `skin` bits are the face id and
+  the body's skin at every level is that face's cheek colour, so nobody changes complexion between levels. Wax prints
+  drawn by the fragment shader at the near and middle levels (seven motifs, colours derived from the garment's own,
+  faded by `fwidth` before they alias; the far level shows the print's mean colour). Head loads are geometry added by
+  the packer (basin, tray, bundle, sack; 48 to 66 / 30 to 35 / 12 to 16 triangles), skinned to the head, shown by
+  mask bit 64: about one woman in seven and a few men. Near vehicles sample an atlas (1024 x 1024, 5.3 MB) for lamp
+  lenses, grilles and number plates: plates are invented numbers in the Ghanaian format, white on private cars, yellow
+  on trotros, taxis, trucks and buses (Kobina to confirm). `look` is now 21 bits: skin / face 3, hair 3, shoe 2, mask
+  8, print 3, where the print is worn 2. No draw added.
+- **Programs are warmed for the buffer the scene is drawn into** (`LifeOptions.sceneTarget`): with the post chain each
+  life material was compiling a second time on the frame its first instance appeared.
+
+### Findings outside street life (for the sessions that own them)
+
+- A black frame at night at (2134.5, -6106.9), 1.3 m up, heading 208, with `night=1`, also with `life=0`, fine with
+  `light=0`: a NaN in the lighting chain there.
+- Low and Medium log "Trying to use 17 texture units while this GPU supports only 16" thousands of times, also with
+  `life=0`.
+
+### Districts differ (Kobina, 12 Oct: "not all areas have the same level of traffic")
+
+- `traffic.bin` version 3 carries an **activity map**: 160 x 100 cells of 200 m, a multiplier in sixteenths for people on
+  foot and one for vehicles (+15 kB gzip). People: homes (buildings per hectare, coverage, tall blocks; cut where pools
+  are mapped), hubs (markets, bus and lorry stations), trade (shops, banks, schools, churches, stops, commercial land
+  use). Vehicles: a trip model on the lane graph (shortest-time paths between ends sampled by floor area, plus the
+  roads that leave the domain) blended with coverage and hubs. Maps: `docs/screens/citylife/activity-*.png`.
+  Read at a point by `Graph::activity` (O(1), blended between cells) and applied to: the vehicles a road wants, walkers
+  per 100 m, how many stand at a stall or a stop, the share of wander points taken, parked cars, and the far tier.
+- **The caps were hiding it.** Every district wanted more vehicles than the preset's cap, so all of them filled to the
+  cap and looked alike. `road_density` is now scaled by 0.36 (and walkers by 0.6) so the cap is met only where the map
+  says two to three times the ordinary level. In range on High (cap 380 vehicles, 320 people), from 45 m up: Makola
+  380 / 320; Kaneshie 380 / 320; Nima 380 / 320 (its disc takes in the Ring Road); Cantonments 178 / 119; East Legon
+  199 / 87; beside the Tema motorway 88 / 83.
+- Where it is weak (the map is an estimate from what is mapped, not a count): Jamestown, Teshie, Dansoman and 37 read
+  low for people (their markets are a point or missing in OSM); Ring Road, Independence Avenue and Liberation Road read
+  lower for vehicles than the N1 and the Nsawam road; there is no time of day in it. Kobina's word on a place beats
+  it: a hand table of corrections in `traffic.py` would be the place.
+
+### Cost after the second pass
+
+`lifeprof` (street life off and on, interleaved on one page), M3 Pro, Chromium uncapped. The machine was quiet for part
+of the morning only; each line says what it was.
+
+| Preset, viewport | Pose | Off -> on | Off spread | Machine |
+|---|---|---|---|---|
+| High 1920x1080, first pass's build | street (kerb-up) | 7.90 -> 8.00 (+0.10) | 0.1 | quiet |
+| | eye level at a junction | 6.50 -> 6.50 (0.00) | 0.2 | quiet |
+| | low over the interchange | 7.50 -> 7.60 (+0.10) | 0.1 | quiet |
+| High, full second pass | low over the interchange | 7.70 -> 7.70 (0.00) | 0.3 | fairly quiet |
+| | 120 m up | 8.00 -> 8.20 (+0.20) | 1.0 | fairly quiet |
+| | 600 m up (far traffic in view) | 9.50 -> 9.70 (+0.20) | 1.0 | fairly quiet |
+| High, final build (densities scaled) | six poses | +0.2 to +0.5 on frames of 19 to 22 ms (one pose -1.1 with spread 3.1) | 0.3 to 1.0 | loaded: frames 2.5 x their quiet length |
+| Medium 1600x900 | street / 120 m up | 3.60 -> 3.60 (0.00) / 3.90 -> 4.00 (+0.10) | 0.1 | quiet |
+| Low 412x915 | street / 120 m up | 3.00 -> 3.10 (+0.10) / 2.80 -> 3.00 (+0.20) | 0.2 / 0.5 | quiet |
+
+A clean street-level reading of the full second pass on High was not obtained (other sessions' load came back). Low
+sits at its 3.0 ms gate at these poses with street life on.
+
+- Draws with it on: High 23 to 40 (was 16 to 28: the cast shadows add 1 + one per people variant in view + 1, the far
+  tier 1), Medium 9 to 19, Low 6 to 7. Triangles: High +0.3 to +0.7 M at street level (parked cars, shadows, head
+  loads), Low +0.05 M.
+- GPU memory (`life`): High 10.7 MB (4.0 before: the vehicle atlas 5.3, faces 0.7, far tier 0.5), Low under 1 MB.
+- Download after flyable: High 8.4 MB (lane graph 3.65, people 2.8, vehicles 2.1, textures 0.09), Low 5.3 MB.
+- Worker: 0.2 to 0.3 ms a step natively with Ultra-sized caps (was 0.07 to 0.11: the vehicle grid, lane changes and
+  profiles); main thread 0.005 to 0.03 ms a frame, unchanged.
+- wasm 214 kB (was 158).
+- Not run: the bench flight and the gate. Not measured: Ultra; any phone.
+
+## Third pass: the people themselves (12 Oct, evening)
+
+Kobina: "all NPCs have the same face and hair ... I want the faces and the hair of the NPCs to look like (the attached).
+Add variations for taste. improve the bodies and cloths fitting. upgrade the foot and footwaers too. improve the walking
+animation too. add jogging and random people who are jogging. look at the spider man walking for the walking animation
+and running animation inspo." Then: "the faces I added are mine, and I want us to be original with the faces and skin
+color", and, on seeing a draft, "fix the shoulders. they're off."
+
+So the people are no longer spiderbench's. They are made here, and only its rig, its standing clips, its phone and its
+dog are still used.
+
+### How a person is made (`tools/npc/people/`, numpy, run by `pack_models.py`)
+
+- **A part is a tube** (`tube.py`): slices across an axis, each a radius round its centre. One description gives the
+  mesh at any level (rings and sides are chosen, not decimated: the far level keeps the outline), an inside test, and
+  bone weights by place. Normals are the mesh's own; ends close on a ring where the part has reached its width.
+- **Bodies** (`body.py`): a man's and a woman's, from measurements. **Clothes are laid on them** (`clothes.py`): seen
+  from its own axis a garment lies on the outermost of the parts it covers, eased off by its cut, spans hollows as cloth
+  does, and below what holds it out it hangs. A garment's shoulder runs out over the top of the arm in one piece and the
+  sleeve comes from under it (the shoulders Kobina called off were a shoulder line built too narrow and low, with the
+  arm's top standing proud beside it). Skin under cloth is not made. Eight outfits: T-shirt and trousers, dress, jersey
+  and shorts, top and jeans, kaba and slit, loose shirt, blouse and skirt, office shirt with belt.
+- **Heads** (`head.py`): sculpted as a solid (rounded forms blended, hollows taken out) and read off as a tube round the
+  head's axis, columns close together on the face. Head and neck are one mesh (two met in a ragged line on the throat).
+- **Faces are painted** (`faces.py`), nobody's photograph: 8 men's and 8 women's, each a 320 px cell laid round the head
+  by angle (so it does not smear at the cheek). The shading of the forms is read off the sculpture; eyes, lids, lashes,
+  brows, lips, beards and the lines of age are paint from a short list of numbers a face. The sheet is in one reference
+  skin with the share of skin in alpha, so **every face comes in every complexion**: the simulation gives each person a
+  skin of their own on a scale from deep to light (most in the middle), a jaw and a chin.
+- **Hair** (`hair.py`): cropped hair is paint on the head, worked out per pixel from nine numbers a style (hairline,
+  temple corner, sideburn, nape, fade, grain: curls, waves, drawn back, plaited rows) and costs no triangles at any
+  level. Hair that stands off the head is a shape: short natural, afro, high-top, locs, a puff with a bead band, a bun,
+  plaits, a bob, a head tie; and a cap. Eight styles a sex, a bit each in the vertex; one person, one style.
+- **Hands and feet** (`extremities.py`): fingers and a thumb near, one piece further off. Every person carries two pairs
+  of footwear and shows one: a bare foot on a sandal with a strap, or a closed shoe (trainer, leather, a woman's flat).
+- **Occlusion** (`ao.py`): baked per vertex from 120 directions; a part that comes and goes (a hairstyle, a pair of
+  shoes) is shaded by the body and by itself only.
+- Build types are spiderbench's `bodyShape`, copied as it is (`tools/npc/copy_bodyshape.py` -> `src/npc/bodyShape.ts`).
+- Previews without a browser: `preview.py` (a small rasteriser) and `look.py` (the shader's colour rules in numpy).
+
+### The walk, the jog
+
+`tools/npc/gait_bake.mjs` runs spiderbench's Spider-Man gait (`src/player/anim/gait.js`, imported as it is) on the
+pedestrians' rig and bakes ten clips: walk, a woman's walk, brisk, stroll, old, with a phone, with a load on the head
+(steady head; and one with a hand up to it), jog, run. Checked on the baked matrices: a planted foot slides 0.11 to
+0.26 % of the clip's speed (spiderbench's own walk: 79 to 165 % through a stance), nothing under the ground by more
+than 0.1 mm, loops closed. Measured against the old clips: head bob 42 mm (was 60), head sway 15 mm (was 64).
+Known: the trailing knee folds a little early, and nothing was judged in motion by eye, only in frames.
+About one walker in fifty is out for a run (`PF_JOG`, 2.5 to 3.3 m/s, dressed for it where the preset has the jersey
+and shorts); someone hurrying over a road breaks into the same jog; a load or old age slows a walk and picks its clip.
+
+### In the game
+
+- A person's record is six texels (was five): skin, sole and face shape, footwear colour and build are the sixth.
+  `look` is 24 bits: face 5, hairstyle 4, optional parts 8, print 3, where worn 2, hair colour 2.
+- The lowest preset now draws the middle model for whoever is within 12 m (it had only the far one).
+- Faces are drawn on the near level (High, Ultra) and, where the middle level is the nearest, on it within 9 m (Medium).
+  Low has no faces and no prints (lifeArt off), as before.
+- Triangles a person, near / middle / far: about 6,000 / 1,050 / 240 shown (8,200 to 9,300 / 1,380 to 1,550 / 270 to
+  370 in the mesh with the parts not worn; spiderbench's were 5,300 to 5,900 / 1,150 / 215).
+
+### Cost (`lifeprof`, street life off and on, 3 rounds x 240 frames, M3 Pro, Chromium uncapped)
+
+Final build, machine fairly quiet (off spread 0.0 to 0.2):
+
+| Preset, viewport | Pose | Off -> on |
+|---|---|---|
+| Low 412x915 | kerb / Makola | 2.30 -> 2.30 (0.00) / 2.40 -> 2.40 (0.00) |
+| Medium 1600x900 | kerb / Makola | 2.70 -> 2.80 (+0.10) / 2.60 -> 2.70 (+0.10) |
+| High 1920x1080 | kerb / Makola | 8.00 -> 8.20 (+0.20) / 7.00 -> 7.00 (0.00) |
+
+Before and after, the afternoon's build (spiderbench's people) against this one's first complete build, served side by
+side and run in turn (A, B, A, B). Low: +0.00 / +0.20 and +0.10 / +0.10 before; +0.00 / +0.10 and +0.10 / +0.10 after.
+Medium: +0.10 / +0.20 and +0.10 / +0.10 before; +0.20 / +0.20 and +0.10 / +0.00 after. High, on a loaded machine
+(frames 13 to 15 ms): no difference outside the noise at three poses. So the new people cost what the old ones did.
+
+- GPU memory (`life`): High 18.4 MB (10.7), Medium 9.95 MB (1.68), Low 1.02 MB (0.95): the sheet of faces is 8.7 MB
+  with its mipmaps, and Medium now loads it.
+- Download: people 2.81 MB on High (1.07 + 1.52 + 0.22; was 2.81), 1.07 MB on Low (was 1.27).
+- Worker: 0.27 ms a step natively at Makola with Ultra-sized caps (0.25). wasm 218 kB (214).
+- Draws: unchanged (a draw per variant per level in view). Programs: the same count.
+- Not run: the bench flight and the gate. Not measured: Ultra; any phone.
+
+### What is not there, or weak
+
+- Low has blank faces (no sheet) and no prints.
+- Bags and glasses are gone with spiderbench's meshes (the cap, gold and head loads are there).
+- Cloth is flat colour and print: no folds, no weave.
+- Where a sleeve leaves the shoulder there is a small notch; the middle level's necklines show a little skin crossing.
+- Faces are eight a sex. A face's form is one sculpture a sex, varied by jaw and chin only.
+- A head tie takes the top's colour and print; hair colour is black, soft black, brown or grey: no dyed plaits.
+- Children and the old as body types do not exist (an old face walks an old walk on an adult body).
+
+### Tools
+
+- `node tools/npc/gait_bake.mjs` (first), then `cd pipeline && uv run python ../tools/npc/pack_models.py` (about 90 s).
+- `node tools/npc/peopleshots.mjs --at=makola --clip=walkF --n=4`: the camera walks up to someone playing a clip.
+- `node tools/npc/gait_sheet.mjs --dir=...`: the clips as jointed figures.
+- Screens: `docs/screens/citylife/people/`.

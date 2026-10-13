@@ -99,6 +99,50 @@ export interface Quality {
   ocean: number;
   /** gpuocean's frame size relative to the drawing buffer (it is laid over the scene with a linear filter) */
   oceanScale: number;
+  /** street life (src/npc, wasm/accra-sim; `?life=0|1`): vehicles simulated and drawn at most, within `trafficRadius`
+   *  metres of the camera and below `roadMaxAgl`; 0 = none. They keep lanes, obey the signals, give way and brake for
+   *  people on every preset: only how many and how far changes. The simulation is a worker's (0.1 ms a step, 20 steps a
+   *  second); the main thread uploads one 20 to 60 kB float texture a snapshot. Drawn instanced from that texture: one
+   *  draw per model per level in view, and a single draw for every far vehicle (about 200 triangles each) */
+  traffic: number;
+  trafficRadius: number;
+  /** people on the sidewalks and at stalls and stops (and the dogs some of them walk, and the rare stray) at most, within
+   *  `peopleRadius` metres and below 1.3 times that above the ground; 0 = none. Skinned on the GPU from baked clips:
+   *  a draw per variant per level in view */
+  people: number;
+  peopleRadius: number;
+  /** birds at most: gatherings on open ground and street edges, flocks crossing the sky, kites circling. Their motion is
+   *  the vertex shader's: one draw, nothing a frame on the CPU. 0 = none */
+  birds: number;
+  /** how street life is drawn: 0 = far models (vehicles of about 200 triangles, people of 240; 2 people variants), and
+   *  the middle model for people within 12 m; 1 = with the middle level (1,500 and 1,050 triangles within 110 and 30 m;
+   *  4 variants); 2 = with the near level (9,000 and 6,000 triangles within 42 and 13 m; 6 variants; another 1.5 MB of
+   *  people); 3 = the same further out (65 and 20 m, the middle level to 260 and 70 m; 8 variants). Triangle counts are
+   *  what a person shows; the mesh also holds the hairstyles and footwear they do not wear (a third as much again),
+   *  which cost their vertices and no pixels */
+  lifeDetail: number;
+  /** the shadows street life casts: 0 = a soft patch under each thing; 1 = vehicles cast their shape (their far model
+   *  flattened along the sun's rays: one more draw, about 200 triangles a vehicle, no shadow map and no shadow pass);
+   *  2 = people and dogs too (a draw per people variant and one for dogs, 215 triangles a person). Sunlit ground only:
+   *  the shapes test the city's own shadows, so nothing is darkened twice */
+  lifeShadows: number;
+  /** the far tier of traffic (src/npc/flow.ts, wasm/accra-sim flow.rs): beyond `trafficRadius` and out to this many
+   *  metres the major roads (motorways to tertiary) carry moving dots, vehicle-coloured specks by day, a white point
+   *  coming towards the viewer and a red one going away by night; 0 = none, and none without `traffic` or above
+   *  `roadMaxAgl`. Nothing is simulated: one blended draw of two triangles a record, each dot placed by the vertex
+   *  shader from the simulation's clock. A record is a straight piece of a lane (40 bytes); at most 3.6 a metre of
+   *  radius are held, the nearest (5,400 / 9,000 / 12,600 / 18,000: 0.22 to 0.72 MB on the GPU; central Accra fills
+   *  40 to 99% of that), laid out again by the simulation's worker when the camera has moved 250 m (0.05 to 0.7 ms
+   *  of wasm, then 1,300 to 12,700 ground heights, 3,000 a step) and uploaded once. Main thread: 35 ns a frame */
+  flowRadius: number;
+  /** street life's surface detail: painted faces on the nearest people (one sheet of sixteen, 1280 x 1280, 8.7 MB with
+   *  its mipmaps, 0.22 MB to fetch: on the near level within 13 or 20 m, and where the middle level is the nearest
+   *  (`lifeDetail` 1) on it within 9 m), wax prints and the hairline and grain of cropped hair drawn by the fragment
+   *  shader at the near and middle levels (no texture), and an atlas for the lamp lenses, grilles and number plates of
+   *  near vehicles (1024 x 1024, 5.3 MB, `lifeDetail` 2 and up). Head loads, hair that stands off the head and footwear
+   *  are geometry and are there regardless. Off: the plain programs, no texture, no per-pixel work (hair is coloured
+   *  per vertex, faces are bare). No draw is added either way. Measured with all of street life: +0.0 to +0.2 ms */
+  lifeArt: boolean;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -110,6 +154,7 @@ const PRESETS: Record<PresetName, Quality> = {
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
     roadWear: 0,
+    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
@@ -119,6 +164,7 @@ const PRESETS: Record<PresetName, Quality> = {
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
     roadWear: 0,
+    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, lifeShadows: 1, flowRadius: 2500, lifeArt: true,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
@@ -128,6 +174,7 @@ const PRESETS: Record<PresetName, Quality> = {
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75,
     roadWear: 1,
+    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, lifeShadows: 2, flowRadius: 3500, lifeArt: true,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
@@ -137,6 +184,7 @@ const PRESETS: Record<PresetName, Quality> = {
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1,
     roadWear: 2,
+    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, lifeShadows: 2, flowRadius: 5000, lifeArt: true,
   },
 };
 
@@ -153,6 +201,8 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
   if (params.has('light')) q.light = params.get('light') === '1';
   if (params.has('wear')) q.roadWear = Math.max(0, Math.min(2, Number(params.get('wear')) || 0));
   if (params.has('sky')) q.sky = params.get('sky') === '0' ? 'off' : q.sky === 'off' ? 'medium' : q.sky;
+  if (params.get('life') === '0') q.traffic = q.people = q.birds = 0;
+  if (params.get('lifeart') === '0') q.lifeArt = false;
   const overrides = params.get('qset');
   if (overrides) {
     for (const kv of overrides.split(',')) {

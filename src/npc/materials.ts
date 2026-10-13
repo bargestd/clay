@@ -1,0 +1,719 @@
+// Materials of the street life: vehicles, people, dogs, the leash, birds, and the soft shadow under each. All of them
+// take their instances from the simulation's snapshot texture (src/npc/layout.ts) by gl_InstanceID (from the group's
+// first texel, an attribute, so every group of a kind draws with the same material): a record holds
+// the entity's place at the last snapshot and at this one and the vertex shader moves it between the two (uAlpha), so
+// nothing is written per instance on the main thread. People are skinned from a texture of baked clips; dogs, birds
+// and wheels of fortune like wing beats are plain functions of the clock.
+//
+// Cost (perf-gate): per vertex three to five texel fetches for the record, and for people three a bone and frame
+// (twelve at the far level, where one bone and one frame are used). Standard materials, so sun, shadows received,
+// haze and the post chain treat them like everything else; nothing here casts a shadow or adds a pass.
+//
+// What is painted per pixel, and where (none of it in the far programs or the cast ones, none of it a draw):
+// - near vehicles (lifeDetail 2 and up): one fetch from the vehicles' atlas where a part's colour is the atlas's (lamp
+//   lenses, grilles, number plates, the truck's box side); paint, glass, tyres and trim stay vertex colour, no fetch.
+// - the nearest people (the near level; the middle one where a preset has no near level): one fetch from the sheet of
+//   painted faces, on the head only, gone by the distance where the next level takes over.
+// - near and middle people: wax prints on the cloth of those who wear one, a few dozen instructions with no texture,
+//   faded to the print's mean colour before a repeat is three pixels (the far level shows that mean from the vertex);
+//   and cropped hair, a hairline and a grain worked out on the head's own pixels (the far level has it per vertex).
+import * as THREE from 'three';
+import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../render/materials';
+import type { PeopleLook } from './assets';
+import { BODY_SHAPE } from './bodyShape';
+
+export interface LifeUniforms {
+  /** towards the sun (unit) */
+  uSun: { value: THREE.Vector3 };
+  uLife: { value: THREE.DataTexture | null };
+  /** 0 .. 1 from the last snapshot to this one, and the simulation's clock at the frame */
+  uAlpha: { value: number };
+  uLifeTime: { value: number };
+}
+
+const READ = /* glsl */ `
+  uniform highp sampler2D uLife;
+  attribute float aStart;        // the group's first texel: one value for all its instances, so groups share a material
+  uniform float uAlpha;
+  uniform float uLifeTime;
+  uniform vec3 uSun;
+  vec4 lifeAt(float i) { int k = int(i + 0.5); return texelFetch(uLife, ivec2(k & 255, k >> 8), 0); }
+  // a colour packed into one float by the simulation (square-root encoded, 8 bits a channel)
+  vec3 unpackRGB(float f) { float r = floor(f / 65536.0); float g = floor((f - r * 65536.0) / 256.0); float b = f - r * 65536.0 - g * 256.0; vec3 c = vec3(r, g, b) / 255.0; return c * c; }
+  vec3 turnY(vec3 p, float c, float s) { return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
+  // a unit normal whatever comes in: a reduced mesh can carry a zero one, and one NaN pixel is the whole frame once bloom has it
+  vec3 safeN(vec3 n) { float l = dot(n, n); return l > 1e-8 ? n * inversesqrt(l) : vec3(0.0, 1.0, 0.0); }`;
+
+const FRAG_PARS = /* glsl */ `
+  varying vec3 vLCol;
+  varying vec3 vLMat;      // roughness, glow, metalness
+  varying vec3 vLWorld;
+  uniform float uNight;
+  ${STREETLIGHT_GLSL}`;
+
+/** the fragment side all of them share: colour, roughness and glow from the vertex shader, the street lamps at night.
+ *  `pars` and `paint`: declarations, and what a material does to the colour per pixel (a texture, a print) */
+function fragment(sh: { fragmentShader: string }, pars = '', paint = ''): void {
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>\n${FRAG_PARS}${pars}`)
+    .replace('#include <color_fragment>', `diffuseColor.rgb = vLCol;${paint}`)
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLMat.x;')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLMat.z;')
+    .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * vLMat.y;
+      if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vLWorld)) * 0.5;`);
+}
+
+function base(u: LifeUniforms, shared: SharedUniforms, extra: Record<string, { value: unknown }>): Record<string, { value: unknown }> {
+  return { uLife: u.uLife, uAlpha: u.uAlpha, uLifeTime: u.uLifeTime, uSun: u.uSun, uNight: shared.uNight, ...streetLightUniforms(shared), ...extra };
+}
+
+// ---- cast shadows. The same models, drawn a second time flattened onto the ground along the sun's rays: the shape of
+// the thing itself (a walking person's shadow walks), no shadow map, and none of the sun's cached cascades made to
+// redraw. three's ShadowMaterial supplies the test against the city's shadows, turned round: the flattened shape darkens
+// only ground the sun reaches, so a car under a building's shadow adds none of its own. A stencil bit keeps a pixel from
+// being darkened twice where shapes overlap. Not drawn at night.
+const FLATTEN = /* glsl */ `
+        {
+          vec3 lG = mix(lA.xyz, lB.xyz, uAlpha);
+          // along the rays; a low sun's shadow is cut off at about four times the height
+          transformed.xz -= uSun.xz / max(uSun.y, 0.24) * max(transformed.y - lG.y, 0.0);
+          transformed.y = lG.y + 0.04;
+        }`;
+
+function castMaterial(): THREE.ShadowMaterial {
+  const m = new THREE.ShadowMaterial({ opacity: 0.44, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+  m.stencilWrite = true;
+  m.stencilRef = 0x80;
+  m.stencilFunc = THREE.NotEqualStencilFunc;
+  m.stencilFuncMask = 0x80;
+  m.stencilWriteMask = 0x80;
+  m.stencilZPass = THREE.ReplaceStencilOp;
+  return m;
+}
+
+function castFragment(sh: { vertexShader: string; fragmentShader: string }): void {
+  // the flattened shape lies on the ground: it asks the city's shadows about the ground's normal, not the model's (a
+  // side or underside normal pushes the lookup into the ground, which then shades itself)
+  sh.vertexShader = sh.vertexShader.replace('#include <defaultnormal_vertex>', 'objectNormal = vec3( 0.0, 1.0, 0.0 );\n#include <defaultnormal_vertex>');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uNight;')
+    .replace('( 1.0 - getShadowMask() )', '( getShadowMask() * ( 1.0 - uNight ) )');
+}
+
+/** One for the near groups, one for the middle ones, one for the far one. `far`: the geometry holds every model's far
+ *  level, and a vertex is drawn only for instances of its model. `atlas`: the near groups' texture (their geometry has
+ *  `aUv`, tools/npc/pack_models.py): lamp lenses, grilles, the truck's box side and the number plates are the atlas's
+ *  where a vertex has a coordinate; where it has none (0, 0: paint, glass, tyres, trim, all of the trotro and the okada
+ *  but their plates) the colour is the vertex's and nothing is fetched. A plate (part 23) is one of four of its colour
+ *  by the vehicle, and a taxi's are the yellow ones. */
+export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast = false, atlas: THREE.Texture | null = null): THREE.Material {
+  const mat = cast ? castMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
+  const tex = atlas !== null && !far && !cast;
+  mat.onBeforeCompile = (sh, renderer) => {
+    Object.assign(sh.uniforms, base(u, shared, { uHalf: { value: half } }));
+    if (tex) {
+      sh.uniforms.uVehTex = { value: atlas };
+      renderer.initTexture(atlas);             // on the GPU with the program, at load: not on the frame the first car comes near
+    }
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        ${READ}
+        attribute vec4 aCol;
+        attribute vec2 aPM;          // part, model
+        ${tex ? 'attribute vec2 aUv; varying vec3 vLUv;      // where in the atlas, and whether' : ''}
+        uniform float uHalf[8];
+        varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;`)
+      .replace('#include <beginnormal_vertex>', /* glsl */ `
+        float lBase = aStart + float(gl_InstanceID) * 3.0;
+        vec4 lA = lifeAt(lBase), lB = lifeAt(lBase + 1.0), lM = lifeAt(lBase + 2.0);
+        // the models face +X; the record's yaw turns +Z onto the way of travel
+        float lYaw = mix(lA.w, lB.w, uAlpha) - 1.5707963;
+        float lCs = cos(lYaw), lSn = sin(lYaw);
+        vec3 objectNormal = turnY(safeN(normal), lCs, lSn);`)
+      .replace('#include <begin_vertex>', /* glsl */ `
+        float lKind = floor(lM.y / 8.0), lFl = lM.y - lKind * 8.0;
+        vec3 lp = position * (0.3 + 0.7 * lM.w);              // grows in where it appears
+        lp.y += lp.x * lM.z;                                  // nose up on a climb
+        vec3 transformed = turnY(lp, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
+        ${far ? 'bool lHide = abs(aPM.y - lKind) > 0.5;' : 'bool lHide = false;'}
+        {
+          float P = aPM.x;
+          vec3 c = aCol.rgb * aCol.rgb;
+          vec3 paint = unpackRGB(lM.x);
+          bool brake = mod(lFl, 2.0) > 0.5, taxi = mod(floor(lFl * 0.5), 2.0) > 0.5, night = lFl > 3.5;${tex ? /* glsl */ `
+          vec2 lUv = aUv;
+          bool lTex = aUv.x + aUv.y > 0.0;
+          if (lTex) c = vec3(1.0);                             // the atlas's colour, under the vertex's shade
+          if (P > 22.5) {
+            // a number plate: its tile is the first of four of its colour (two by two); which, by the vehicle
+            float k = mod(mod(lM.x, 4.0) + mod(floor(lM.x / 256.0), 4.0) + floor(lM.x / 65536.0) + lKind, 4.0);
+            lUv += vec2(0.25 * mod(k, 2.0), 0.0625 * floor(k * 0.5));
+            if (taxi && aUv.y > 0.5) lUv.y -= 0.8125;          // white (low in the atlas) to yellow (at its top)
+          }
+          vLUv = vec3(lUv, lTex ? 1.0 : 0.0);` : ''}
+          float rough = 0.55, glow = 0.0, metal = 0.0;
+          if (P < 0.5) rough = 0.5;
+          else if (P < 1.5) {
+            c *= paint; rough = 0.3;
+            // a Ghanaian taxi: the four corner panels in yellow
+            if (taxi && abs(position.x) > uHalf[int(lKind)] * 0.5 && position.y < 0.97) c = vec3(0.86, 0.44, 0.02);
+          }
+          else if (P < 2.5) { rough = 0.36; metal = 0.7; }
+          else if (P < 3.5) { c = vec3(0.012, 0.016, 0.02); rough = 0.05; }
+          else if (P < 4.5) glow = 0.5;
+          else if (P < 5.5) rough = 0.95;
+          else if (P < 6.5) rough = 0.62;
+          else if (P < 7.5) { rough = 0.2; glow = night ? 7.0 : 0.0; }
+          else if (P < 8.5) { rough = 0.3; glow = brake ? 6.0 : night ? 1.4 : 0.0; }
+          else if (P > 16.5 && P < 17.5) {                    // a rider's shirt: its own colour from the paint's
+            float h = fract(lM.x * 0.000137) * 6.2832;
+            c = 0.42 + 0.38 * cos(h + vec3(0.0, 2.1, 4.2));
+          }
+          vLCol = c * mix(1.0, aCol.a, 0.6);
+          vLMat = vec3(rough, glow, metal);
+        }
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\nif (lHide) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+    if (cast) castFragment(sh);
+    else if (tex) {
+      // the gradients are taken outside the branch (they are undefined inside one), the fetch only where there is a coordinate
+      fragment(sh, '\nuniform sampler2D uVehTex; varying vec3 vLUv;', /* glsl */ `
+        {
+          vec2 lGx = dFdx(vLUv.xy), lGy = dFdy(vLUv.xy);
+          if (vLUv.z > 0.5) diffuseColor.rgb *= textureGrad(uVehTex, vLUv.xy, lGx, lGy).rgb;
+        }`);
+    } else fragment(sh);
+  };
+  mat.customProgramCacheKey = () => `life-veh-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}`;
+  return mat;
+}
+
+/**
+ * A print's two other colours and how much of the cloth each covers, for the vertex shader of the far level (which
+ * shows the mean) and the fragment shader of the others (which draw the motif and fade to the same mean).
+ * `c`: the cloth's own colour as lit by `shade`. The deep colour is the cloth's turned round the wheel and darkened
+ * (indigo on pale cloth); the bright one is gold, or a deep red on cloth that is already yellow.
+ */
+const PRINT_INKS = /* glsl */ `
+  void printInks(vec3 c, float shade, out vec3 c2, out vec3 c3) {
+    float l = dot(c, vec3(0.30, 0.59, 0.11));
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+    float sat = (mx - mn) / max(mx, 1e-4);
+    c2 = mix(l * vec3(0.10, 0.17, 0.62), vec3(l * 0.07) + c.brg * 0.12, sat);
+    float warm = clamp((c.r - c.b) / max(c.r, 1e-4), 0.0, 1.0) * smoothstep(0.3, 0.55, c.g / max(c.r, 1e-4));
+    c3 = shade * mix(vec3(0.80, 0.47, 0.035), vec3(0.42, 0.03, 0.025), warm);
+  }
+  // the share of the deep and of the bright colour in a motif (1 .. 7)
+  vec2 printShare(float id) {
+    return id < 1.5 ? vec2(0.32, 0.05) : id < 2.5 ? vec2(0.25, 0.06) : id < 3.5 ? vec2(0.03, 0.19) : id < 4.5 ? vec2(0.38, 0.12)
+      : id < 5.5 ? vec2(0.38, 0.33) : id < 6.5 ? vec2(0.10, 0.24) : vec2(0.28, 0.13);
+  }
+  vec3 printMean(vec3 c, float shade, float id) {
+    vec3 c2, c3; printInks(c, shade, c2, c3);
+    vec2 s = printShare(id);
+    return c * (1.0 - s.x - s.y) + c2 * s.x + c3 * s.y;
+  }`;
+
+/**
+ * Wax prints and woven cloth, per pixel, from the rest pose and nothing else: the cloth is wrapped once round the
+ * body's axis, six repeats to the turn (about 16 cm on a torso, more on a skirt), so there is no seam and no texture.
+ * Motifs: 1 rings, 2 diamonds, 3 leaves, 4 chevron bands, 5 a kente-like weave of strips, 6 eyes, 7 fans. Edges are
+ * as soft as a pixel is wide in the pattern, and the whole print fades to its mean colour before a repeat is three
+ * pixels: nothing left to alias, and nothing to see change where the far level takes over.
+ */
+const PRINT_GLSL = /* glsl */ `
+  ${PRINT_INKS}
+  float lBand(float x, float a, float b, float e) { return smoothstep(a - e, a + e, x) - smoothstep(b - e, b + e, x); }
+  float lDisc(float d, float r, float e) { return 1.0 - smoothstep(r - e, r + e, d); }
+  vec3 waxPrint(vec3 c, vec3 p, vec3 dx, vec3 dy, float id, float shade) {
+    vec3 c2, c3; printInks(c, shade, c2, c3);
+    vec2 sh = printShare(id);
+    vec3 mean = c * (1.0 - sh.x - sh.y) + c2 * sh.x + c3 * sh.y;
+    float pz = p.z + (p.z < 0.0 ? -1e-5 : 1e-5);           // never atan(0, 0)
+    float r2 = max(p.x * p.x + pz * pz, 1e-4);
+    const float RN = 0.95493, YN = 6.4;                    // repeats to the radian, and to the metre of height
+    vec2 g = vec2(atan(p.x, pz) * RN, p.y * YN);
+    // a pixel's reach in repeats, from quantities that do not jump where the angle wraps
+    vec2 gx = vec2((pz * dx.x - p.x * dx.z) / r2 * RN, dx.y * YN), gy = vec2((pz * dy.x - p.x * dy.z) / r2 * RN, dy.y * YN);
+    float fw = min(max(length(gx), length(gy)), 100.0);     // (min: a gradient that is not a number ends as the mean, not as a black frame)
+    float show = 1.0 - smoothstep(0.1, 0.3, fw);
+    if (show <= 0.0) return mean;
+    float e = fw * 0.75 + 0.012, w2 = 0.0, w3 = 0.0;
+    if (id < 1.5) {                                        // rings round a disc, rows staggered
+      vec2 f = fract(vec2(g.x + 0.5 * mod(floor(g.y), 2.0), g.y)) - 0.5;
+      float d = length(f);
+      w2 = lBand(d, 0.27, 0.42, e); w3 = lDisc(d, 0.13, e);
+    } else if (id < 2.5) {                                 // diamonds, a dot where four meet
+      vec2 f = fract(g) - 0.5;
+      float d = abs(f.x) + abs(f.y);
+      w2 = lBand(d, 0.26, 0.44, e); w3 = max(lDisc(d, 0.12, e), lDisc(length(abs(f) - 0.5), 0.1, e));
+    } else if (id < 3.5) {                                 // leaves, turned the other way in every other square
+      vec2 ci = floor(g), f = fract(g) - 0.5;
+      float s = mod(ci.x + ci.y, 2.0) < 0.5 ? 1.0 : -1.0;
+      vec2 o = vec2(0.26, 0.26 * s);
+      w3 = lDisc(max(length(f - o), length(f + o)), 0.56, e);
+      w2 = w3 * (1.0 - smoothstep(0.02, 0.02 + e, abs(dot(f, vec2(0.7071, 0.7071 * s)))));
+    } else if (id < 4.5) {                                 // broad chevron bands and a thin one
+      float t = fract(g.y * 0.9 + abs(fract(g.x * 0.5) - 0.5) * 1.1);
+      w2 = lBand(t, 0.08, 0.46, e); w3 = lBand(t, 0.62, 0.74, e);
+    } else if (id < 5.5) {                                 // strips sewn side by side: weft blocks with bars, warp blocks with stripes
+      float st = floor(g.x * 2.0), by = g.y * 1.5 + 0.5 * mod(st, 2.0);
+      vec2 f = vec2(fract(g.x * 2.0), fract(by));
+      w3 = clamp(0.5 + sin(3.14159 * by) / (e * 9.0), 0.0, 1.0);          // every other block down a strip, its ends as soft as the rest
+      w2 = mix(lBand(abs(f.x - 0.5), 0.14, 0.34, e * 2.0), lBand(abs(f.y - 0.5), 0.12, 0.26, e * 1.5), w3);
+      float seam = 1.0 - smoothstep(0.03, 0.03 + e * 2.0, min(f.x, 1.0 - f.x));
+      w2 = max(w2, seam);
+    } else if (id < 6.5) {                                 // eyes: a bright disc, ringed, with a dark centre
+      vec2 f = fract(vec2(g.x + 0.5 * mod(floor(g.y), 2.0), g.y)) - 0.5;
+      float d = length(f);
+      w3 = lDisc(d, 0.3, e); w2 = max(lDisc(d, 0.11, e), lBand(d, 0.3, 0.36, e));
+    } else {                                               // fans in staggered rows
+      float row = floor(g.y * 2.0);
+      vec2 f = vec2(fract(g.x + 0.5 * mod(row, 2.0)) - 0.5, fract(g.y * 2.0) * 0.5);
+      float d = length(f);
+      w2 = lBand(d, 0.40, 0.5, e); w3 = lBand(d, 0.16, 0.26, e);
+    }
+    return mix(mean, mix(mix(c, c3, w3), c2, w2), show);
+  }`;
+
+/** linear colours of hair: black, a softer black, brown, grey (the simulation picks one: ped.rs dress) */
+const HAIR_COLOURS = 'c < 0.5 ? vec3(0.012, 0.010, 0.009) : c < 1.5 ? vec3(0.022, 0.016, 0.012) : c < 2.5 ? vec3(0.05, 0.028, 0.016) : vec3(0.30, 0.295, 0.29)';
+
+/**
+ * Cropped hair, painted on the head from the rest pose (tools/npc/people/hair.py is the same rule, for the previews):
+ * a hairline that is a height round the head (across the brow, down at the temple's corner to the sideburn's foot,
+ * up over the ear, down to the nape), sharp where a barber lines it up and a fade's width elsewhere, and how fully
+ * the hair covers. Sixteen styles (the men's eight, then the women's), their numbers from people.json.
+ */
+function cropGlsl(crops: number[][]): string {
+  const rows = Array.from({ length: 16 }, (_, k) => crops[k] ?? [2, 52, 7, 2, 2, 0, 0, 0, 0.004]);
+  const f = (x: number) => x.toFixed(5);
+  return /* glsl */ `
+  const vec4 lCropA[16] = vec4[16](${rows.map((c) => `vec4(${f(c[0])}, ${f(c[1])}, ${f(c[2])}, ${f(c[3])})`).join(', ')});
+  const vec4 lCropB[16] = vec4[16](${rows.map((c) => `vec4(${f(c[4])}, ${f(c[5])}, ${f(c[6])}, ${f(c[7])})`).join(', ')});
+  const float lCropC[16] = float[16](${rows.map((c) => f(c[8])).join(', ')});
+  // how fully style \`id\` covers the head at p; \`grain\`: 0 curls, 1 waves, 2 drawn back, 3 plaited rows
+  float lCrop(vec3 p, float id, out float grain) {
+    int k = int(id + 0.5);
+    vec4 A = lCropA[k], B = lCropB[k];
+    grain = B.w;
+    if (B.z <= 0.0) return 0.0;
+    float a = degrees(abs(atan(p.x, p.z + (abs(p.z) < 1e-5 ? 1e-5 : 0.0))));
+    float t = clamp(a / A.y, 0.0, 1.0);
+    float L = mix(A.x - 0.005 * t * t, A.w, smoothstep(A.y, A.y + A.z, a));
+    L = mix(L, 1.648 + 0.005 * sin(3.14159 * clamp((a - 82.0) / 40.0, 0.0, 1.0)), smoothstep(79.0, 87.0, a));
+    L = mix(L, B.x + 0.010 * (1.0 - smoothstep(135.0, 180.0, a)), smoothstep(112.0, 126.0, a));
+    float w = a < A.y + A.z * 0.5 ? lCropC[k] : max(B.y, lCropC[k]);
+    return smoothstep(L - 0.25 * w, L + w, p.y) * B.z;
+  }`;
+}
+
+/** what hair looks like close to: a grain worked out from the place on the head, no texture */
+const GRAIN_GLSL = /* glsl */ `
+  float lHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
+  float lNoise(vec2 x) {
+    vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(lHash(i), lHash(i + vec2(1.0, 0.0)), f.x), mix(lHash(i + vec2(0.0, 1.0)), lHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  float lGrain(vec3 p, float kind) {
+    float th = atan(p.x, p.z + (abs(p.z) < 1e-5 ? 1e-5 : 0.0));
+    float curl = 0.65 + 1.4 * lNoise(vec2(p.x * 700.0 + p.y * 310.0, p.z * 700.0 - p.y * 420.0)) * lNoise(vec2(p.x * 260.0 - p.z * 90.0, p.y * 260.0 + p.z * 120.0));
+    if (kind < 0.5) return curl;
+    if (kind < 1.5) return curl * (0.8 + 0.35 * sin(length(vec3(p.x, (p.y - 1.745) * 1.3, p.z + 0.03)) * 640.0 + 2.0 * lNoise(vec2(th * 6.0, p.y * 30.0))));
+    if (kind < 2.5) return 0.7 + 0.6 * lNoise(vec2(th * 240.0 + p.y * 40.0, (p.y - 0.4 * p.z) * 26.0));
+    return 0.75 + 0.5 * abs(sin((p.y - 0.5 * p.z) * 520.0 + floor(th * 2.2282 + 0.13) * 1.7));
+  }`;
+
+/** `level`: 0 near (four bones, frames blended), 1 middle (two bones, blended), 2 far (one bone, the nearest frame).
+ *  `look`: the sheet of painted faces where the preset draws it and the level that samples it, the cropped hairstyles,
+ *  whether prints are drawn. A person's skin, hair, footwear and build come in their record (six texels). */
+export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THREE.Texture, level: number, cast = false, look: PeopleLook | null = null): THREE.Material {
+  const bones = level === 0 ? 4 : level === 1 ? 2 : 1;
+  const mat = cast ? castMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
+  const prints = look?.prints ?? true;
+  // work per pixel: prints, hairlines, and the faces at the level that shows them
+  const art = !cast && level < 2 && prints;
+  const sheet = look?.sheet ?? null;
+  const faces = art && sheet && level === (look?.faceLevel ?? 0) ? look?.faces ?? null : null;
+  const faceFar = look?.faceFar ?? 13;
+  const crop = cropGlsl(look?.crops ?? []);
+  mat.onBeforeCompile = (sh, renderer) => {
+    Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim } }));
+    if (faces) {
+      sh.uniforms.uFaces = { value: faces };
+      renderer.initTexture(faces);             // on the GPU with the program, at load
+    }
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        ${READ}
+        attribute vec4 aSI; attribute vec4 aSW; attribute vec3 aRA;     // bones, weights, (region, occlusion, optional-part bit)
+        attribute float aHair;                                          // the hairstyles a vertex is part of, a bit each (0: everyone's)
+        uniform highp sampler2D uAnim;
+        varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;
+        ${art ? 'varying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair;' : cast || !prints ? '' : PRINT_INKS}
+        ${art ? '' : crop}
+        vec4 iM;                 // the build, where spiderbench's bodyShape reads it
+        ${BODY_SHAPE}
+        mat4 boneRow(float row, float b) {
+          ivec2 c = ivec2(int(b + 0.5) * 3, int(row + 0.5));
+          vec4 r0 = texelFetch(uAnim, c, 0), r1 = texelFetch(uAnim, c + ivec2(1, 0), 0), r2 = texelFetch(uAnim, c + ivec2(2, 0), 0);
+          return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
+        }
+        // C: clip row, frames, rate, start. D.x: the pose being left, D.w: when the change began
+        mat4 poseBone(vec4 C, vec4 D, float b) {
+          float fr = mod((uLifeTime - C.w) * C.z * 30.0, C.y);
+          float f0 = min(floor(fr), C.y - 1.0);
+          ${level < 2 ? 'float f1 = f0 + 1.0 >= C.y ? 0.0 : f0 + 1.0; float ft = fr - f0;\n          mat4 m = boneRow(C.x + f0, b) * (1.0 - ft) + boneRow(C.x + f1, b) * ft;' : 'mat4 m = boneRow(C.x + f0, b);'}
+          float w = clamp((uLifeTime - D.w) * 4.0, 0.0, 1.0);
+          if (w < 1.0) m = boneRow(floor(D.x), b) * (1.0 - w) + m * w;
+          return m;
+        }
+        mat4 skin(vec4 C, vec4 D) {
+          ${bones === 1 ? 'return poseBone(C, D, aSI.x);'
+    : bones === 2 ? 'float w1 = aSW.y / max(aSW.x + aSW.y, 1e-4);\n          mat4 m = poseBone(C, D, aSI.x) * (1.0 - w1);\n          if (w1 > 0.01) m += poseBone(C, D, aSI.y) * w1;\n          return m;'
+      : 'mat4 m = poseBone(C, D, aSI.x) * aSW.x;\n          if (aSW.y > 0.0) m += poseBone(C, D, aSI.y) * aSW.y;\n          if (aSW.z > 0.0) m += poseBone(C, D, aSI.z) * aSW.z;\n          if (aSW.w > 0.0) m += poseBone(C, D, aSI.w) * aSW.w;\n          return m;'}
+        }`)
+      .replace('#include <beginnormal_vertex>', /* glsl */ `
+        float lBase = aStart + float(gl_InstanceID) * 6.0;
+        vec4 lA = lifeAt(lBase), lB = lifeAt(lBase + 1.0), lC = lifeAt(lBase + 2.0), lD = lifeAt(lBase + 3.0), lE = lifeAt(lBase + 4.0), lF = lifeAt(lBase + 5.0);
+        // who this is: face (5 bits), hairstyle (4), optional parts (8), print (3) and where worn (2), hair colour (2)
+        float lLook = lD.y;
+        float lHairId = mod(floor(lLook / 32.0), 16.0), lMask = mod(floor(lLook / 512.0), 256.0);
+        // parts this person does not have collapse to a point: the footwear not worn, a cap, gold, a head load, and
+        // the hair of every style but their own
+        bool lHide = (aRA.z > 0.5 && mod(floor(lMask / aRA.z), 2.0) < 0.5) || (aHair > 0.5 && mod(floor(aHair / exp2(mod(lHairId, 8.0))), 2.0) < 0.5);
+        mat4 lSk = lHide ? mat4(0.0) : skin(lC, lD);
+        float lYaw = mix(lA.w, lB.w, uAlpha);
+        float lCs = cos(lYaw), lSn = sin(lYaw);
+        vec3 objectNormal = lHide ? vec3(0.0, 1.0, 0.0) : turnY(safeN(mat3(lSk) * normal), lCs, lSn);`)
+      .replace('#include <begin_vertex>', /* glsl */ `
+        float R = aRA.x;
+        vec3 lRest = position;
+        if (R > 12.5 && R < 13.5) {
+          // a face's own shape: the jaw a little wider or narrower, the chin a little longer or shorter
+          float lJaw = (mod(floor(lF.y / 4.0), 8.0) - 3.5) / 3.5, lChin = (mod(floor(lF.y / 32.0), 8.0) - 3.5) / 3.5;
+          float lFront = smoothstep(-0.02, 0.05, lRest.z);
+          lRest.x *= 1.0 + 0.075 * lJaw * (1.0 - smoothstep(1.545, 1.615, lRest.y)) * lFront;
+          lRest.y -= 0.0075 * lChin * (1.0 - smoothstep(1.52, 1.60, lRest.y)) * lFront;
+        }
+        iM = vec4(0.0, 0.0, (lF.w + 0.2) * 100.0 + 0.5, 0.0);
+        vec3 transformed = turnY((lSk * vec4(bodyShape(lRest), 1.0)).xyz * lD.z, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
+        {
+          // the print: its motif (0 = plain cloth) and where it is worn (1 the top and what is tied in it, 2 the bottom, 3 both)
+          float patI = mod(floor(lLook / 131072.0), 8.0), patW = mod(floor(lLook / 1048576.0), 4.0);
+          bool lPrint = ${prints ? 'patI > 0.5 && ((R > 0.5 && R < 1.5 && mod(patW, 2.0) > 0.5) || (R > 1.5 && R < 2.5 && patW > 1.5))' : 'false'};
+          vec3 sk = unpackRGB(lF.x);
+          float c_ = floor(lLook / 4194304.0);
+          vec3 hr = ${HAIR_COLOURS.replace(/\bc\b/g, 'c_')};
+          float lSole = mod(lF.y, 4.0);
+          vec3 c = vec3(0.5); float rg = 0.85, mt = 0.0;
+          bool lHead = R > 12.5 && R < 13.5;
+          if (R < 0.5 || lHead) { c = sk; rg = 0.62; }
+          else if (R < 1.5) c = unpackRGB(lE.x);
+          else if (R < 2.5) c = unpackRGB(lE.y);
+          // (the far level has one plain foot: bare where a sandal is worn)
+          else if (R < 3.5) { c = unpackRGB(lF.z); rg = 0.5;${level === 2 ? ' if (mod(floor(lMask / 16.0), 2.0) > 0.5) { c = sk; rg = 0.62; }' : ''} }
+          else if (R < 4.5) { c = hr; rg = 0.78; }
+          else if (R < 5.5) c = unpackRGB(lE.z);
+          else if (R < 6.5) { c = unpackRGB(lE.w); rg = 0.5; }
+          else if (R < 7.5) { c = vec3(0.012); rg = 0.5; }
+          else if (R < 8.5) { c = vec3(0.72); rg = 0.6; }
+          else if (R < 9.5) { c = vec3(0.05, 0.08, 0.12); rg = 0.15; }
+          else if (R < 10.5) { c = vec3(0.02); rg = 0.3; }
+          else if (R < 14.5) { c = lSole < 0.5 ? vec3(0.70, 0.69, 0.66) : lSole < 1.5 ? vec3(0.02, 0.02, 0.022) : vec3(0.30, 0.19, 0.10); rg = 0.7; }
+          else if (R < 15.5) { c = vec3(0.86, 0.58, 0.17); rg = 0.32; mt = 0.45; }                // gold
+          else { c = sk * 1.35 + 0.02; rg = 0.6; }                                                 // the palm of a hand
+          // (skin is shaded less deeply than cloth: a face in a hollow is still a face)
+          float lShade = (R < 0.5 || R > 12.5 ? 0.5 : 0.35) + (R < 0.5 || R > 12.5 ? 0.5 : 0.65) * aRA.y / 255.0;
+          ${art ? /* glsl */ `
+          vPRest = position;
+          vPArt = vec4(lHead ? 1.0 : R > 3.5 && R < 4.5 ? 2.0 : 0.0, lShade, lPrint ? 1.0 : 0.0, patI + 8.0 * mod(lLook, 32.0));
+          vPSkin = sk;
+          vPHair = vec4(hr, lHairId);`
+    : cast ? '' : /* glsl */ `
+          if (lHead) { float lG; c = mix(c, hr, lCrop(position, lHairId, lG)); }                   // cropped hair, per vertex
+          ${prints ? 'if (lPrint) c = printMean(c, 1.0, patI);            // the far level: the mean colour of the print' : ''}`}
+          vLCol = c * lShade;
+          vLMat = vec3(rg, 0.0, mt);
+        }
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}`);
+    if (cast) castFragment(sh);
+    else if (art) {
+      const S = sheet;
+      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0;${PRINT_GLSL}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}`, /* glsl */ `
+        {
+          // gradients outside the branches (they are undefined inside one); the work only where there is something to paint
+          vec3 lDx = dFdx(vPRest), lDy = dFdy(vPRest);
+          float lFoot = length(lDx) + length(lDy);                 // metres of the model a pixel covers
+          float lId = floor(vPArt.w + 0.5), lMotif = mod(lId, 8.0);
+          bool lHead = vPArt.x > 0.5 && vPArt.x < 1.5;
+          ${prints ? 'if (vPArt.z > 0.5) diffuseColor.rgb = waxPrint(diffuseColor.rgb, vPRest, lDx, lDy, lMotif, vPArt.y);' : ''}
+          ${faces && S ? /* glsl */ `
+          // the painted face: a cell of the sheet laid round the head, its columns closer together at the front. It is
+          // gone just short of where the next level, which has none, takes over
+          float lTh = atan(vPRest.x, vPRest.z + (abs(vPRest.z) < 1e-5 ? 1e-5 : 0.0));
+          vec2 lFuv = vec2(0.5 + 0.5 * asinh(lTh * ${(Math.sinh(S.warp) / S.thMax).toFixed(5)}) / ${S.warp.toFixed(4)}, (${S.yTop.toFixed(4)} - vPRest.y) / ${(S.yTop - S.yBot).toFixed(4)});
+          vec2 lGx = dFdx(lFuv) / vec2(${S.cols.toFixed(1)}, ${S.rows.toFixed(1)}), lGy = dFdy(lFuv) / vec2(${S.cols.toFixed(1)}, ${S.rows.toFixed(1)});
+          float lNear = 1.0 - smoothstep(${(faceFar * 0.7).toFixed(1)}, ${(faceFar * 0.96).toFixed(1)}, length(vViewPosition));
+          if (lHead && lNear > 0.0 && abs(lTh) < ${S.thMax.toFixed(4)} && lFuv.y > 0.0 && lFuv.y < 1.0) {
+            float lFace = floor(lId * 0.125);
+            vec2 lCell = vec2(mod(lFace, ${S.cols.toFixed(1)}), floor(lFace / ${S.cols.toFixed(1)}));
+            vec4 lT = textureGrad(uFaces, (lCell + clamp(lFuv, vec2(${(0.5 / S.px).toFixed(5)}), vec2(${(1 - 0.5 / S.px).toFixed(5)}))) / vec2(${S.cols.toFixed(1)}, ${S.rows.toFixed(1)}), lGx, lGy);
+            // the sheet is painted in one skin: what is skin takes this person's, what is not (an eye, a lash) keeps its own
+            vec3 lC = lT.rgb * mix(vec3(1.0), vPSkin / vec3(${S.ref.map((x) => x.toFixed(4)).join(', ')}), lT.a) * vPArt.y;
+            diffuseColor.rgb = mix(diffuseColor.rgb, lC, lNear);
+          }` : ''}
+          if (lHead) {
+            float lKind;
+            float lCov = lCrop(vPRest, vPHair.w, lKind);
+            if (lCov > 0.0) {
+              // the grain fades before it is finer than a pixel
+              float lG = mix(1.0, lGrain(vPRest, lKind), 1.0 - smoothstep(0.0008, 0.003, lFoot));
+              if (lKind > 2.5) lCov *= mix(1.0, 0.25 + 0.75 * clamp(abs(sin(atan(vPRest.x, vPRest.z) * 7.0 + 0.4)) * 3.0, 0.0, 1.0), 1.0 - smoothstep(0.004, 0.012, lFoot));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vPHair.rgb * lG * vPArt.y, lCov);
+              lRoughK = mix(lRoughK, 1.25, lCov);
+            }
+          } else if (vPArt.x > 1.5) diffuseColor.rgb *= mix(1.0, lGrain(vPRest, 0.0), 1.0 - smoothstep(0.0008, 0.003, lFoot));
+        }`);
+      sh.fragmentShader = sh.fragmentShader.replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = clamp(vLMat.x * lRoughK, 0.05, 1.0);');
+    } else fragment(sh);
+  };
+  mat.customProgramCacheKey = () => `life-ped3-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}`;
+  return mat;
+}
+
+/** rigid parts swung about their pivots in the vertex shader: legs in diagonal pairs with the gait, the tail, the head */
+export function dogMaterial(u: LifeUniforms, shared: SharedUniforms, parts: Record<string, number>, pivots: Record<string, number[]>, cast = false): THREE.Material {
+  const v = (k: string) => `vec3(${pivots[k].map((x) => x.toFixed(4)).join(', ')})`;
+  const P = (k: string) => parts[k].toFixed(1);
+  const mat = cast ? castMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, base(u, shared, {}));
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        ${READ}
+        attribute vec4 aSI; attribute vec3 aRA;
+        varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;
+        vec3 dogPose(vec3 p, float part, float ph, float amp, float wag) {
+          bool leg = part == ${P('legFL')} || part == ${P('legFR')} || part == ${P('legBL')} || part == ${P('legBR')};
+          if (leg) {
+            vec3 pv = part == ${P('legFL')} ? ${v('legFL')} : part == ${P('legFR')} ? ${v('legFR')} : part == ${P('legBL')} ? ${v('legBL')} : ${v('legBR')};
+            float o = (part == ${P('legFL')} || part == ${P('legBR')}) ? 0.0 : 3.14159;
+            float a = sin(ph + o) * 0.5 * amp;
+            vec3 q = p - pv; float c = cos(a), s = sin(a);
+            q = vec3(q.x, c * q.y - s * q.z, s * q.y + c * q.z);
+            q.y += max(0.0, cos(ph + o)) * 0.03 * amp;
+            return pv + q;
+          }
+          if (part == ${P('tail')}) {
+            vec3 pv = ${v('tail')}; vec3 q = p - pv;
+            float a = sin(wag * 9.0) * 0.45; float c = cos(a), s = sin(a);
+            return pv + vec3(c * q.x + s * q.z, q.y, -s * q.x + c * q.z);
+          }
+          p.y += sin(ph * 2.0) * 0.012 * amp;
+          if (part == ${P('head')}) {
+            vec3 pv = ${v('head')}; vec3 q = p - pv;
+            float a = sin(wag * 0.7) * 0.3 * (1.0 - amp); float c = cos(a), s = sin(a);
+            p = pv + vec3(c * q.x + s * q.z, q.y - 0.06 * (1.0 - amp) * (0.5 + 0.5 * sin(wag * 0.31)), -s * q.x + c * q.z);
+          }
+          return p;
+        }`)
+      .replace('#include <beginnormal_vertex>', /* glsl */ `
+        float lBase = aStart + float(gl_InstanceID) * 6.0;       // (a dog's record is the size of a person's)
+        vec4 lA = lifeAt(lBase), lB = lifeAt(lBase + 1.0), lC = lifeAt(lBase + 2.0), lD = lifeAt(lBase + 3.0), lE = lifeAt(lBase + 4.0);
+        float lYaw = mix(lA.w, lB.w, uAlpha);
+        float lCs = cos(lYaw), lSn = sin(lYaw);
+        vec3 objectNormal = turnY(safeN(normal), lCs, lSn);`)
+      .replace('#include <begin_vertex>', /* glsl */ `
+        float lWag = uLifeTime + lC.z * 40.0;
+        vec3 transformed = turnY(dogPose(position, floor(aSI.x + 0.5), uLifeTime * lC.x + lC.z * 6.2832, lC.y, lWag) * -lD.z, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
+        {
+          float R = aRA.x; vec3 fur = unpackRGB(lE.x); vec3 c = fur;
+          // nose and eyes; the collar (a stray has none); the paler belly
+          if (R > 6.5 && R < 7.5) c = vec3(0.012); else if (R > 5.5 && R < 6.5) c = lC.w > 0.5 ? fur : vec3(0.3, 0.03, 0.03); else if (R > 7.5 && R < 8.5) c = mix(fur, vec3(0.6, 0.55, 0.48), 0.5);
+          vLCol = c * (0.35 + 0.65 * aRA.y / 255.0);
+          vLMat = vec3(0.85, 0.0, 0.0);
+        }
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${cast ? FLATTEN : ''}`);
+    if (cast) castFragment(sh); else fragment(sh);
+  };
+  mat.customProgramCacheKey = () => `life-dog-${cast ? 1 : 0}`;
+  return mat;
+}
+
+/** a thin strip from the walker's hand to the dog's collar, sagging a little: the geometry runs 0 .. 1 along Y */
+export function leashMaterial(u: LifeUniforms, shared: SharedUniforms): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, base(u, shared, {}));
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\n${READ}\nvarying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <begin_vertex>', /* glsl */ `
+        float lBase = aStart + float(gl_InstanceID) * 4.0;
+        vec3 lH = mix(lifeAt(lBase).xyz, lifeAt(lBase + 1.0).xyz, uAlpha), lK = mix(lifeAt(lBase + 2.0).xyz, lifeAt(lBase + 3.0).xyz, uAlpha);
+        vec3 lAlong = lK - lH;
+        vec3 lSide = normalize(cross(lAlong, vec3(0.0, 1.0, 0.0)) + vec3(1e-4));
+        vec3 transformed = lH + lAlong * position.y + lSide * position.x - vec3(0.0, 0.1 * sin(3.14159 * position.y), 0.0);
+        vLCol = vec3(0.012); vLMat = vec3(0.6, 0.0, 0.0);
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    fragment(sh);
+  };
+  mat.customProgramCacheKey = () => 'life-leash';
+  return mat;
+}
+
+/**
+ * Birds, wholly in the vertex shader. A record is a flock's numbers plus the bird's own seed: on the ground it pecks,
+ * shuffles and now and then flutters up and down again; startled, it climbs out, circles and comes back to its spot;
+ * crossing the sky it holds its place in the flock; a kite turns on a thermal. Far birds are drawn larger than life
+ * so that they stay a couple of pixels (they would vanish below one).
+ */
+export function birdMaterial(u: LifeUniforms, shared: SharedUniforms): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, base(u, shared, {}));
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        ${READ}
+        attribute vec3 color;
+        attribute float aTag;          // 0 body, 1 head, 2 left wing, 3 right wing
+        varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;
+        float bh(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+        // where a bird is at time t (relative to the flock's point), and how open its wings are (w)
+        vec4 birdAt(float t, vec4 F, vec4 M, vec4 S) {
+          float u = F.w;
+          if (M.x < 0.5) {
+            // on the ground: a spot in the patch, changed every few seconds by a short walk or a flutter
+            float period = 3.0 + 4.0 * bh(u * 7.0);
+            float k = floor(t / period + u * 9.0), f = fract(t / period + u * 9.0);
+            float a0 = bh(k + u * 31.0) * 6.2832, a1 = bh(k + 1.0 + u * 31.0) * 6.2832;
+            vec2 p0 = vec2(cos(a0), sin(a0)) * sqrt(bh(k * 1.7 + u)) * M.w, p1 = vec2(cos(a1), sin(a1)) * sqrt(bh(k * 1.7 + 1.7 + u)) * M.w;
+            float mv = smoothstep(0.72, 1.0, f);
+            bool flutter = bh(k * 3.1 + u * 5.0) > 0.72;
+            vec2 p = mix(p0, p1, mv);
+            float hop = sin(3.14159 * mv) * (flutter ? 0.9 : 0.05 + 0.04 * abs(sin(mv * 25.0)));
+            vec3 g = vec3(p.x, hop, p.y);
+            float open = flutter ? step(0.01, mv) * step(mv, 0.99) : 0.0;
+            // startled: up and out, round, and back down to the spot
+            float tt = t - M.y - u * 0.4, back = M.z + u * 1.5;
+            if (M.y > -1e4 && tt > 0.0 && t < back + 3.5) {
+              float out_ = 1.0 - exp(-tt * 0.9);
+              float ang = a0 + tt * (0.8 + 0.5 * bh(u * 3.0)) * (bh(u) > 0.5 ? 1.0 : -1.0);
+              vec3 air = vec3(cos(ang) * (2.0 + 11.0 * out_), 3.0 + 7.0 * out_ + 2.0 * sin(tt * 0.7 + u * 6.0), sin(ang) * (2.0 + 11.0 * out_));
+              float up = smoothstep(0.0, 1.2, tt), down = smoothstep(back, back + 3.5, t);
+              g = mix(mix(g, air, up), g, down);
+              open = step(0.02, up) * step(down, 0.97);
+            }
+            return vec4(g, open);
+          }
+          if (M.x < 1.5) {
+            // crossing: along the flock's heading at its speed, in its place across and behind
+            vec2 d = vec2(sin(S.x), -cos(S.x));
+            vec2 r = vec2(-d.y, d.x);
+            float along = S.y * (t - M.y) - M.w;
+            vec2 p = d * along + r * M.z;
+            return vec4(p.x, (u - 0.5) * 5.0 + 0.7 * sin(t * 1.7 + u * 20.0), p.y, 1.0);
+          }
+          // soaring: a wide circle, rising and falling slowly
+          float ang = M.y * 0.1 + t * 9.0 / M.z + M.w;
+          return vec4(cos(ang) * M.z, M.w * 2.0 + 8.0 * sin(t * 0.13 + u * 6.0), sin(ang) * M.z, 0.25);
+        }`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <begin_vertex>', /* glsl */ `
+        float lBase = aStart + float(gl_InstanceID) * 3.0;
+        vec4 lF = lifeAt(lBase), lM = lifeAt(lBase + 1.0), lS = lifeAt(lBase + 2.0);
+        vec4 lAt = birdAt(uLifeTime, lF, lM, lS), lNext = birdAt(uLifeTime + 0.12, lF, lM, lS);
+        vec3 lDir = lNext.xyz - lAt.xyz;
+        float lMoving = step(0.004, length(lDir.xz));
+        // facing the way it moves; a bird standing still keeps a heading of its own
+        float lYaw = mix(lF.w * 40.0 + floor(uLifeTime * 0.2 + lF.w * 5.0), atan(lDir.x, lDir.z), lMoving);
+        float lSpecies = floor(lS.w), lSize = fract(lS.w) * 4.0 * (lSpecies < 0.5 ? 1.0 : lSpecies < 1.5 ? 1.45 : lSpecies < 2.5 ? 1.7 : 2.7);
+        float lOpen = lAt.w;
+        vec3 p = position;
+        float beat = lSpecies < 0.5 ? 17.0 : lSpecies < 1.5 ? 10.0 : lSpecies < 2.5 ? 7.0 : 1.3;
+        if (aTag > 1.5) {
+          float s = aTag < 2.5 ? 1.0 : -1.0;
+          // folded along the body, or open and beating about the shoulder
+          float a = s * lOpen * (0.75 * sin(uLifeTime * beat + lF.w * 6.2832) * (lSpecies > 2.5 ? 0.12 : 1.0) + 0.12);
+          vec2 q = vec2(p.x - s * 0.03, p.y - 0.15);
+          float fold = 1.0 - min(1.0, lOpen * 4.0);
+          q.x *= mix(1.0, 0.18, fold) * (lSpecies > 1.5 ? 1.5 : 1.0);
+          p.z = mix(p.z, p.z - abs(q.x) * 1.2 - 0.02, fold);
+          float c = cos(a), sn = sin(a);
+          p.xy = vec2(s * 0.03, 0.15) + vec2(c * q.x - sn * q.y, sn * q.x + c * q.y);
+        } else if (aTag > 0.5) {
+          // the head: pecking when it stands, stretched forward in flight
+          float peck = (1.0 - min(1.0, lOpen * 4.0)) * (1.0 - lMoving) * step(0.45, bh(floor(uLifeTime * 0.7 + lF.w * 50.0))) * max(0.0, sin(uLifeTime * 7.0 + lF.w * 40.0));
+          vec2 q = p.zy - vec2(0.08, 0.14);
+          float c = cos(peck * 1.1), sn = sin(peck * 1.1);
+          p.zy = vec2(0.08, 0.14) + vec2(c * q.x + sn * q.y, -sn * q.x + c * q.y);
+        }
+        // level in flight (the body tips forward), legs tucked: lower it so the wings sit on the path
+        p.y -= 0.12 * min(1.0, lOpen * 4.0);
+        vec3 lWorld = lF.xyz + lAt.xyz;
+        float lDist = length((modelMatrix * vec4(lWorld, 1.0)).xyz - cameraPosition);
+        float lCs = cos(lYaw), lSn = sin(lYaw);
+        // (and smaller to nothing within a few metres of the eye: a bird across the lens is the whole screen to shade)
+        vec3 transformed = turnY(p * lSize * max(1.0, lDist / 170.0) * smoothstep(1.5, 7.0, lDist), lCs, lSn) + lWorld;
+        {
+          vec3 c = color * unpackRGB(lS.z) * 2.0;
+          // the pied crow's white breast and collar; an egret's yellow bill; a kite's paler head
+          if (lSpecies > 0.5 && lSpecies < 1.5 && aTag < 1.5 && position.z > 0.02 && position.y < 0.19) c = vec3(0.7);
+          if (lSpecies > 1.5 && lSpecies < 2.5 && aTag > 0.5 && aTag < 1.5 && position.z > 0.13) c = vec3(0.75, 0.5, 0.05);
+          vLCol = c; vLMat = vec3(0.8, 0.0, 0.0);
+        }
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    fragment(sh);
+  };
+  mat.customProgramCacheKey = () => 'life-bird';
+  return mat;
+}
+
+/**
+ * The soft shadow under a vehicle, a person or a dog: one quad each from the same records, laid on the ground and
+ * pushed away from the sun by the thing's height. It stands in for a cast shadow: moving casters would make the sun's
+ * shadow cascades redraw every frame, which the static city never needs. `stride`: texels a record (3 vehicles, 5
+ * people and dogs).
+ */
+export function shadowMaterial(u: LifeUniforms, night: { value: number },
+  stride: number, half: Float32Array, halfW: Float32Array, height: Float32Array, day = 0.5): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uLife: u.uLife, uAlpha: u.uAlpha, uLifeTime: u.uLifeTime, uSun: u.uSun, uNight: night, uDay: { value: day },
+      uHalf: { value: half }, uHalfW: { value: halfW }, uHeight: { value: height } },
+    vertexShader: /* glsl */ `
+      ${READ}
+      uniform float uNight; uniform float uHalf[8]; uniform float uHalfW[8]; uniform float uHeight[8];
+      varying vec2 vQ; varying float vFade; varying vec2 vShape;
+      void main() {
+        float base = aStart + float(gl_InstanceID) * ${stride.toFixed(1)};
+        vec4 a = lifeAt(base), b = lifeAt(base + 1.0);
+        ${stride === 3
+    ? 'vec4 m = lifeAt(base + 2.0); int k = int(floor(m.y / 8.0)); vec2 hs = vec2(uHalfW[k], uHalf[k]) * (0.3 + 0.7 * m.w); float hgt = uHeight[k]; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.72, 0.6);'
+    : 'vec4 m = lifeAt(base + 3.0); bool dog = m.z < 0.0; vec2 hs = dog ? vec2(0.2, 0.45) * -m.z : vec2(0.34, 0.3) * m.z; float hgt = dog ? 0.5 : 1.7 * m.z; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.0, 0.75);'}
+        // away from the sun, by the height: long when the sun is low (to a limit), nothing to speak of at noon
+        vec2 away = -uSun.xz / max(length(uSun.xz), 1e-4) * min(hgt * sqrt(max(1.0 - uSun.y * uSun.y, 0.0)) / max(uSun.y, 0.25), hgt * 2.2) * 0.5 * (1.0 - uNight);
+        float c = cos(yaw), s = sin(yaw);
+        vec2 q = position.xz * (hs + 0.25);
+        vec2 w = vec2(c * q.x + s * q.y, -s * q.x + c * q.y) + away;
+        vec3 p = mix(a.xyz, b.xyz, uAlpha) + vec3(w.x, 0.03, w.y);
+        vQ = position.xz;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vFade = 1.0 - smoothstep(350.0, 800.0, -mv.z);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uNight; uniform float uDay;
+      varying vec2 vQ; varying float vFade; varying vec2 vShape;
+      void main() {
+        // a rounded box (vehicles) or an ellipse (people), soft at the edge
+        vec2 d = abs(vQ);
+        float r = vShape.x > 0.0 ? length(max(d - vShape.x, 0.0)) / (1.0 - vShape.x) : length(vQ);
+        float a = (1.0 - smoothstep(vShape.x > 0.0 ? 0.0 : 0.25, 1.0, r)) * mix(uDay, 0.22, uNight) * vFade;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+      }`,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
+  });
+}

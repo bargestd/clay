@@ -1,0 +1,1048 @@
+//! People and stray dogs. A walker is on one side of one road section, some way along it; at a corner it follows
+//! the sidewalk round, crosses the arm it has just turned into (with the lights where there are any, in a gap where
+//! there are none), or turns back. Some cross mid-block, at a marked crossing or, a few of them, anywhere and against
+//! the lights. People stand at stalls, kiosks and stops. A crossing person is put on the crossed edge's list, which is
+//! what makes vehicles brake.
+
+use crate::graph::{F_DECK, F_KERB_L, F_KERB_R, NO_SIG, SCELL};
+use crate::util::{hash32, pack_hex, pack_rgb, turn, unit, NONE};
+use crate::{Sim, STEP};
+
+pub const PF_JAY: u8 = 1;
+pub const PF_DOG: u8 = 2;
+pub const PF_RUN: u8 = 4;
+pub const PF_VENDOR: u8 = 8;
+/// out for a run
+pub const PF_JOG: u8 = 16;
+
+// what a person is, decided when dressed: carries a load on the head, is old
+const T_LOAD: u8 = 1;
+const T_OLD: u8 = 2;
+
+// what a variant wears (tools/npc/pack_models.py; src/npc/assets.ts packs the bits): the top is a dress, the bottom a
+// skirt, top and bottom of one cloth (kaba and slit), office wear, sports wear, may carry a head load, often in print
+pub const VK_DRESS: u8 = 1;
+pub const VK_SKIRT: u8 = 2;
+pub const VK_SUIT: u8 = 4;
+pub const VK_FORMAL: u8 = 8;
+pub const VK_SPORT: u8 = 16;
+pub const VK_LOAD: u8 = 32;
+pub const VK_PRINT: u8 = 64;
+
+// optional parts (tools/npc/people/rig.py O_*)
+const O_CAP: u32 = 4;
+const O_JEWEL: u32 = 8;
+const O_OPEN: u32 = 16;
+const O_CLOSED: u32 = 32;
+const O_LOAD: u32 = 64;
+
+pub const K_WALK: u8 = 0;
+pub const K_STAND: u8 = 1;
+pub const K_STRAY: u8 = 2;
+/// on foot away from the roads: between the wander points of a market, a beach, a park, a yard
+pub const K_AREA: u8 = 3;
+
+const S_WALK: u8 = 0;
+const S_WAIT: u8 = 1;
+const S_CROSS: u8 = 2;
+const S_STAND: u8 = 3;
+const S_PAUSE: u8 = 4;
+
+/// why someone is waiting at the road's edge
+const W_GAP: u8 = 0;
+const W_NODE: u8 = 1;
+const W_ZEBRA: u8 = 2;
+
+// clips (src/npc/assets.ts CLIPS)
+pub const C_WALK: u8 = 0;
+pub const C_WALK_CARRY: u8 = 2;
+pub const C_WALK_BRISK: u8 = 3;
+pub const C_WALK_STROLL: u8 = 4;
+pub const C_WALK_OLD: u8 = 5;
+pub const C_WALK_PHONE: u8 = 6;
+/// (a flat-out run: nobody on the street runs like that yet)
+#[allow(dead_code)]
+pub const C_RUN: u8 = 7;
+pub const C_IDLE: u8 = 8;
+pub const C_TALK: u8 = 13;
+pub const C_PHONE: u8 = 16;
+pub const C_JOG: u8 = 18;
+pub const C_WALK_LOAD: u8 = 19;
+
+pub struct Peds {
+    pub cap: usize,
+    pub hi: usize,
+    pub n: usize,
+    pub n_stray: usize,
+    pub free: Vec<u32>,
+    pub alive: Vec<bool>,
+    pub kind: Vec<u8>,
+    pub e: Vec<u32>,
+    pub side: Vec<i8>,
+    pub dir: Vec<i8>,
+    pub s: Vec<f32>,
+    pub off: Vec<f32>,
+    pub raise: Vec<f32>,
+    pub speed: Vec<f32>,
+    pub state: Vec<u8>,
+    pub timer: Vec<f32>,
+    pub wait_kind: Vec<u8>,
+    pub wait_d: Vec<u8>,
+    /// crossing: distance along the crossed edge, signed offset left of its centre line, its rate, where it ends
+    pub cs: Vec<f32>,
+    pub cq: Vec<f32>,
+    pub cvq: Vec<f32>,
+    pub cq_to: Vec<f32>,
+    pub cnext: Vec<u32>,
+    pub variant: Vec<u8>,
+    pub c_top: Vec<f32>,
+    pub c_bot: Vec<f32>,
+    pub c_out: Vec<f32>,
+    pub c_acc: Vec<f32>,
+    /// face (5 bits), hairstyle (4: its own sex's eight, women's from 8), the optional parts' mask (8), print (3) and
+    /// where it is worn (2), hair colour (2)
+    pub look: Vec<f32>,
+    /// skin and footwear as packed colours; the sole (2 bits), the jaw and the chin (3 each); build (-0.12 slight .. 0.3 heavy)
+    pub skin: Vec<f32>,
+    pub shoe: Vec<f32>,
+    pub look2: Vec<f32>,
+    pub build: Vec<f32>,
+    pub traits: Vec<u8>,
+    pub scale: Vec<f32>,
+    pub seed: Vec<u32>,
+    pub flags: Vec<u8>,
+    pub dog_col: Vec<f32>,
+    pub clip: Vec<u8>,
+    pub clip_t0: Vec<f32>,
+    pub clip_rate: Vec<f32>,
+    /// the pose being left (an absolute frame row) and when the change began
+    pub clipb: Vec<f32>,
+    pub clipb_t: Vec<f32>,
+    pub x: Vec<f32>,
+    pub y: Vec<f32>,
+    pub z: Vec<f32>,
+    pub h: Vec<f32>,
+    pub ox: Vec<f32>,
+    pub oy: Vec<f32>,
+    pub oz: Vec<f32>,
+    pub oh: Vec<f32>,
+    pub spot: Vec<u32>,
+    /// away from the roads: the wander point that is theirs, and the one they are walking to
+    pub home: Vec<u32>,
+    pub goal: Vec<u32>,
+}
+
+impl Peds {
+    pub fn new(cap: usize) -> Peds {
+        let f = || vec![0.0f32; cap];
+        let b = || vec![0u8; cap];
+        Peds {
+            cap, hi: 0, n: 0, n_stray: 0, free: Vec::with_capacity(cap), alive: vec![false; cap], kind: b(), e: vec![0; cap],
+            side: vec![1; cap], dir: vec![1; cap], s: f(), off: f(), raise: f(), speed: f(), state: b(), timer: f(),
+            wait_kind: b(), wait_d: b(), cs: f(), cq: f(), cvq: f(), cq_to: f(), cnext: vec![NONE; cap], variant: b(),
+            c_top: f(), c_bot: f(), c_out: f(), c_acc: f(), look: f(), skin: f(), shoe: f(), look2: f(), build: f(), traits: b(), scale: f(), seed: vec![0; cap], flags: b(), dog_col: f(),
+            clip: b(), clip_t0: f(), clip_rate: f(), clipb: f(), clipb_t: vec![-10.0; cap], x: f(), y: f(), z: f(), h: f(),
+            ox: f(), oy: f(), oz: f(), oh: f(), spot: vec![NONE; cap], home: vec![NONE; cap], goal: vec![NONE; cap],
+        }
+    }
+    fn alloc(&mut self) -> Option<usize> {
+        if let Some(i) = self.free.pop() {
+            return Some(i as usize);
+        }
+        if self.hi < self.cap {
+            self.hi += 1;
+            return Some(self.hi - 1);
+        }
+        None
+    }
+}
+
+// What Accra wears: white and bright shirts, prints, football colours; jeans, khaki and dark trousers; bright dresses
+const TOPS: [u32; 20] = [0xf2f0ea, 0xe9e6dc, 0xf6f4ee, 0xd9382e, 0xe8b820, 0x2f6fc0, 0x1f8a55, 0xf08a24, 0xe06a8c, 0x7a3fa0, 0x15161a,
+    0x3a3d44, 0x9aa4ae, 0x84c8e8, 0xf4d95a, 0xc4302a, 0x2a8a8a, 0xb5651d, 0x6fbf73, 0xe9e2c8];
+const BOTTOMS: [u32; 12] = [0x23324e, 0x2d4266, 0x4a6591, 0x16171a, 0x2a2c30, 0x8c7a56, 0xb8a888, 0x55585e, 0x5a3a26, 0xd8d2c2, 0x3c4a34, 0x1c2438];
+const DRESSES: [u32; 12] = [0xd9382e, 0xe8b820, 0x1f8a55, 0x2f6fc0, 0xf08a24, 0x7a3fa0, 0xe06a8c, 0xf2f0ea, 0x15161a, 0x2a8a8a, 0xc45a1e, 0x8a1c3a];
+const BAGS: [u32; 8] = [0x16171a, 0x3a2416, 0x6a3f22, 0x9a2a24, 0x1d2b45, 0xb89a72, 0x2e7a4e, 0xd8cfc0];
+const SUITS: [u32; 6] = [0x1c1d21, 0x2d3036, 0x1d2536, 0x4b4e53, 0x3e4a5e, 0x6b5a48];
+const SHIRTS: [u32; 8] = [0xf4f3ee, 0xf4f3ee, 0xdfe8f2, 0xbcd0e6, 0xf0e2d4, 0xe7dcee, 0xd9e6d6, 0xf3ecc6];
+const TRAINERS: [u32; 8] = [0xf2f2ee, 0xf2f2ee, 0x17181b, 0x17181b, 0xc8281e, 0x2456a8, 0x7a7d82, 0x1f7a4a];
+const LEATHER: [u32; 4] = [0x121214, 0x121214, 0x2e1b10, 0x6b4426];
+const FLATS: [u32; 8] = [0x121214, 0x121214, 0x8a1f24, 0xa57a4c, 0x1d2b45, 0xc9a23a, 0xe9e6dc, 0x5a2a3a];
+const SLIDES: [u32; 8] = [0x121214, 0x121214, 0x3a2416, 0x1f4f9a, 0xb4322a, 0x1f7a4a, 0xd85a8a, 0xe9e6dc];
+// skin, deep to light (linear): most people are in the middle three
+const SKIN: [[f32; 3]; 5] = [[0.088, 0.048, 0.033], [0.130, 0.071, 0.046], [0.180, 0.099, 0.062], [0.240, 0.136, 0.086], [0.330, 0.200, 0.130]];
+// hairstyles and how common each is (tools/npc/people/build.py STYLES_M, STYLES_F, in their order)
+const HAIR_M: [u32; 8] = [10, 28, 24, 10, 12, 4, 6, 6];
+const HAIR_F: [u32; 8] = [14, 12, 12, 22, 12, 12, 6, 10];
+// which of them a load can sit on, and which a cap goes over
+const FLAT_M: u32 = 0b0000_1111;
+const FLAT_F: u32 = 0b0011_1110;
+// faces (tools/npc/people/faces.py): eight men's then eight women's; the older ones of each
+const OLD_M: [u32; 2] = [5, 7];
+const OLD_F: u32 = 5;
+const DOGS: [u32; 6] = [0xb88a4a, 0x9a6e44, 0xc9a26a, 0x4a2e1e, 0x2a211a, 0xd8cdb8];
+
+impl Sim {
+    /// Where someone walks beside (or at the edge of) a road section: metres from the centre line, and how far above
+    /// the road. None where nobody walks: motorways and decks without a sidewalk, the median side of a carriageway.
+    pub(crate) fn walk_off(&self, e: usize, side: i8, seed: u32) -> Option<(f32, f32)> {
+        let g = &self.g;
+        let (cls, fl, hw) = (g.ecls[e], g.eflags[e], g.ehw[e]);
+        if cls > 13 {
+            return None;
+        }
+        let k = if side > 0 { 0 } else { 1 };
+        let sw = g.esw[e][k];
+        let kerb = fl & if side > 0 { F_KERB_L } else { F_KERB_R } != 0;
+        let u = unit(hash32(seed ^ 0xBEEF));
+        if sw > 0.3 {
+            return Some((hw + if kerb { 0.2 } else { 0.0 } + sw * (0.25 + 0.5 * u), if kerb { 0.16 } else { 0.02 }));
+        }
+        let one_way = g.elb[e] == 0;
+        if cls <= 1 || fl & F_DECK != 0 || (one_way && cls <= 9 && side > 0) {
+            return None;
+        }
+        if cls <= 3 || (5..=9).contains(&cls) {
+            return Some((hw + 0.45 + 0.5 * u, 0.0));
+        }
+        Some(((hw - 0.3 - 0.45 * u).max(0.7), 0.0))
+    }
+
+    fn set_clip(&mut self, i: usize, clip: u8, rate: f32) {
+        let p = &mut self.p;
+        if p.clip[i] != clip {
+            let c = self.clip[p.clip[i] as usize];
+            let fr = ((self.t - p.clip_t0[i]) * p.clip_rate[i] * 30.0).rem_euclid(c[1]);
+            p.clipb[i] = c[0] + fr;
+            p.clipb_t[i] = self.t;
+            p.clip[i] = clip;
+            p.clip_t0[i] = self.t - unit(hash32(p.seed[i] ^ self.step_no)) * 3.0;
+        } else if (p.clip_rate[i] - rate).abs() > 0.02 && rate > 0.01 {
+            // the same clip at a new pace: keep the frame it is on
+            let since = self.t - p.clip_t0[i];
+            p.clip_t0[i] = self.t - since * p.clip_rate[i] / rate;
+        }
+        p.clip_rate[i] = rate;
+    }
+
+    /// the walk clip for this person at this speed, played so the feet keep up with the ground
+    fn walk_clip(&mut self, i: usize, speed: f32) {
+        let p = &self.p;
+        let (fl, tr, sd) = (p.flags[i], p.traits[i], p.seed[i]);
+        // a jogger jogs; someone hurrying over a road breaks into the same easy run
+        let clip = if p.kind[i] == K_STRAY { C_WALK } else if fl & (PF_JOG | PF_RUN) != 0 { C_JOG }
+            else if tr & T_LOAD != 0 { if (sd >> 25) & 3 == 0 { C_WALK_LOAD } else { C_WALK_CARRY } }
+            else if tr & T_OLD != 0 && (sd >> 25) & 1 == 0 { C_WALK_OLD }
+            else {
+                let base = self.var_walk[p.variant[i] as usize];
+                match sd >> 28 {
+                    0 | 1 => C_WALK_STROLL,
+                    2 => C_WALK_BRISK,
+                    3 if fl & PF_DOG == 0 => C_WALK_PHONE,
+                    _ => base,
+                }
+            };
+        let c = self.clip[clip as usize];
+        let natural = if c[2] > 0.0 { c[2] * 30.0 / c[1] } else { 1.1 };
+        let rate = speed / (natural * self.p.scale[i].max(0.5));
+        self.set_clip(i, clip, rate);
+    }
+
+    /// Who this is: which of the preset's people, in what colours and print, with which face, skin, hair, footwear
+    /// and build. `jog`: out for a run, and dressed for it where the preset has such a person.
+    fn dress(&mut self, i: usize, seed: u32, jog: bool) {
+        let nv = self.cfg.n_variant;
+        let h = |k: u32| hash32(seed ^ k.wrapping_mul(0x9E37_79B9));
+        let mut variant = h(1) as usize % nv;
+        if jog {
+            if let Some(v) = (0..nv).find(|&v| self.var_kind[v] & VK_SPORT != 0) {
+                if h(40) % 3 != 0 { variant = v }
+            }
+            if self.var_kind[variant] & (VK_FORMAL | VK_DRESS | VK_SKIRT) != 0 { variant = 0 }
+        }
+        let kind = self.var_kind[variant];
+        let female = self.var_f[variant] != 0;
+        let pick = |pal: &[u32], k: u32| pal[(h(k) >> 4) as usize % pal.len()];
+        // per-person dye and wear
+        let dye = |c: u32, k: u32| {
+            let (r, g, b) = crate::util::hex(c);
+            let m = 0.82 + 0.3 * unit(h(k));
+            pack_rgb(r * m, g * m, b * m)
+        };
+        let top = dye(if kind & VK_DRESS != 0 { pick(&DRESSES, 2) } else if kind & VK_FORMAL != 0 { pick(&SHIRTS, 2) } else if kind & VK_SUIT != 0 { pick(&DRESSES, 2) } else { pick(&TOPS, 2) }, 3);
+        let bottom = dye(if kind & VK_FORMAL != 0 { pick(&SUITS, 4) } else if kind & VK_SKIRT != 0 { pick(&DRESSES, 4) } else { pick(&BOTTOMS, 4) }, 5);
+        // A head load: about one woman in seven and one man in thirty carries a basin of goods, a tray, a tied bundle or a
+        // sack (tools/npc/pack_models.py LOADS, optional-part bit 64). The goods take the outer colour, the basin or tray the bag's.
+        const GOODS: [u32; 10] = [0xe8862a, 0xc22a1e, 0x8aa23a, 0xe0c040, 0xc99a5c, 0x8a6a48, 0xdfe9ef, 0xd8cf9a, 0xb08050, 0x2a2826];
+        const BASINS: [u32; 8] = [0xe9e8e2, 0x8fb4d6, 0xb9bcc0, 0xa3a7ab, 0x3f8a5e, 0x2f62a8, 0xb4322a, 0xe0b838];
+        let load = !jog && kind & VK_LOAD != 0 && h(20) % 100 < if female { 14 } else { 3 };
+        // The face: one of its sex's eight, the two older men's and the older woman's less often
+        let r = h(10) % 100;
+        let (face, old) = if female {
+            if r < 9 { (8 + OLD_F, true) } else { let k = h(31) % 7; (8 + if k >= OLD_F { k + 1 } else { k }, false) }
+        } else if r < 12 { (OLD_M[(h(31) & 1) as usize], true) } else {
+            let k = h(31) % 6;
+            ([0, 1, 2, 3, 4, 6][k as usize], false)
+        };
+        let old = old && !jog;
+        // Skin: a place on the scale from deep to light, most people in the middle of it, and a little of its own warmth
+        let u = unit(h(30));
+        let x = if u < 0.14 { u / 0.14 * 0.6 } else if u < 0.46 { 0.6 + (u - 0.14) / 0.32 * 0.9 } else if u < 0.80 { 1.5 + (u - 0.46) / 0.34 } else if u < 0.95 { 2.5 + (u - 0.80) / 0.15 * 0.9 }
+            else { 3.4 + (u - 0.95) / 0.05 * 0.6 };
+        let (k, t) = ((x as usize).min(3), x - (x as usize).min(3) as f32);
+        let warm = 0.07 * (unit(h(32)) - 0.5);
+        let skin = pack_rgb((SKIN[k][0] + (SKIN[k + 1][0] - SKIN[k][0]) * t) * (1.0 + warm), SKIN[k][1] + (SKIN[k + 1][1] - SKIN[k][1]) * t,
+            (SKIN[k][2] + (SKIN[k + 1][2] - SKIN[k][2]) * t) * (1.0 - warm));
+        // Hair: one of eight styles by how common each is; under a load or a cap only those that lie flat
+        let (weights, flat) = if female { (&HAIR_F, FLAT_F) } else { (&HAIR_M, FLAT_M) };
+        let cap = !load && !female && !old && h(15) % 100 < 13;
+        let total: u32 = (0..8).filter(|&s| !(load || cap) || flat >> s & 1 != 0).map(|s| weights[s]).sum();
+        let mut roll = h(13) % total.max(1);
+        let mut style = 1u32;
+        for s in 0..8 {
+            if (load || cap) && flat >> s & 1 == 0 {
+                continue;
+            }
+            if roll < weights[s] {
+                style = s as u32;
+                break;
+            }
+            roll -= weights[s];
+        }
+        // black, a softer black, brown, grey
+        let hair_col = if old && h(11) % 5 != 0 { 3 } else { match h(11) % 20 { 0..=13 => 0, 14..=18 => 1, _ => 2 } };
+        let mut mask = 0u32;
+        if cap { mask |= O_CAP }
+        if female && h(16) % 100 < 55 { mask |= O_JEWEL }
+        if load { mask |= O_LOAD }
+        // Footwear: a sandal, or the variant's closed shoe; the office and a run are no place for sandals
+        let open = kind & VK_FORMAL == 0 && !jog && h(12) % 100 < if female { 56 } else { 44 };
+        mask |= if open { O_OPEN } else { O_CLOSED };
+        let shoe_kind = self.var_shoe[variant];
+        let shoe = if open { pick(&SLIDES, 33) } else { match shoe_kind { 1 => pick(&LEATHER, 33), 2 => pick(&FLATS, 33), _ => pick(&TRAINERS, 33) } };
+        // the sole: white under a trainer more often than not, dark under leather, the sandal's own
+        let sole = if open { 1 + h(34) % 2 } else { match shoe_kind { 1 => 1, 2 => 1 + h(34) % 2, _ => if h(34) % 4 == 0 { 1 } else { 0 } } };
+        // Wax prints and woven cloth (src/npc/materials.ts waxPrint, motifs 1 to 7). `worn`: 1 the top (a dress is its
+        // top), 2 the bottom, 3 both in the one cloth. Kaba and slit is nearly always the one cloth; about half of the
+        // dresses, a man's loose shirt often, the office never
+        let r = h(24) % 100;
+        let worn = if kind & VK_FORMAL != 0 || jog { 0 }
+            else if kind & VK_SUIT != 0 { if r < 82 { 3 } else { 0 } }
+            else if kind & VK_DRESS != 0 { (r < 52) as u32 }
+            else if kind & VK_SKIRT != 0 { if r < 18 { 3 } else if r < 48 { 2 } else { (r < 64) as u32 } }
+            else if kind & VK_PRINT != 0 { (r < 55) as u32 }
+            else if female { (r < 30) as u32 }
+            else { (r < 14) as u32 };
+        let pattern = if worn == 0 { 0 } else { 1 + h(23) % 7 };
+        let p = &mut self.p;
+        p.variant[i] = variant as u8;
+        p.c_top[i] = top;
+        // one cloth: the skirt is the top's
+        p.c_bot[i] = if kind & VK_SUIT != 0 || worn == 3 { top } else { bottom };
+        p.c_out[i] = if load { dye(pick(&GOODS, 21), 7) } else { dye(pick(&SUITS, 6), 7) };
+        p.c_acc[i] = if load { dye(pick(&BASINS, 22), 9) } else { dye(pick(&BAGS, 8), 9) };
+        // exact in a float: 24 bits
+        p.look[i] = (face | (style + if female { 8 } else { 0 }) << 5 | mask << 9 | pattern << 17 | worn << 20 | hair_col << 22) as f32;
+        p.skin[i] = skin;
+        p.shoe[i] = pack_hex(shoe);
+        p.look2[i] = (sole | (h(35) % 8) << 2 | (h(36) % 8) << 5) as f32;
+        // build: most people near the middle, some slight, some heavy; nobody out running is heavy
+        let b = unit(h(37));
+        p.build[i] = if jog { -0.08 + 0.1 * b } else if b < 0.16 { -0.12 + 0.06 * unit(h(38)) } else if b < 0.80 { -0.05 + 0.12 * unit(h(38)) } else { 0.08 + 0.2 * unit(h(38)) }
+            + if female { 0.02 } else { 0.0 };
+        p.traits[i] = if load { T_LOAD } else { 0 } | if old { T_OLD } else { 0 };
+        p.scale[i] = (if female { 0.93 } else { 0.99 }) + 0.09 * unit(h(18));
+        p.seed[i] = seed;
+        p.dog_col[i] = pack_hex(DOGS[(h(19) >> 4) as usize % DOGS.len()]);
+    }
+
+    fn remove_ped(&mut self, i: usize) {
+        let p = &mut self.p;
+        if p.kind[i] == K_STAND {
+            let s = p.spot[i] as usize;
+            if s != NONE as usize {
+                self.spot_live[s >> 5] &= !(1 << (s & 31));
+            }
+        } else if p.kind[i] == K_AREA {
+            let s = p.home[i] as usize;
+            self.w_live[s >> 5] &= !(1 << (s & 31));
+        } else {
+            let k = p.e[i] as usize * 2 + if p.side[i] > 0 { 0 } else { 1 };
+            self.eside_n[k] = self.eside_n[k].saturating_sub(1);
+            if p.kind[i] == K_STRAY {
+                p.n_stray -= 1;
+            }
+        }
+        p.alive[i] = false;
+        p.free.push(i as u32);
+        p.n -= 1;
+    }
+
+    pub(crate) fn clear_peds(&mut self) {
+        for i in 0..self.p.hi {
+            if self.p.alive[i] {
+                self.remove_ped(i);
+            }
+        }
+        for k in 0..self.cross_edges.len() {
+            self.e_cross[self.cross_edges[k] as usize] = NONE;
+        }
+        self.cross_edges.clear();
+    }
+
+    fn spawn_walker(&mut self, e: usize, side: i8, s: f32, seed: u32, kind: u8) -> bool {
+        let Some((off, raise)) = self.walk_off(e, side, seed) else { return false };
+        let Some(i) = self.p.alloc() else { return false };
+        let h = hash32(seed ^ 0x7777);
+        // about one in fifty is out for a run
+        let jog = kind == K_WALK && (h >> 20) % 50 == 0;
+        self.dress(i, seed, jog);
+        let p = &mut self.p;
+        p.alive[i] = true;
+        p.n += 1;
+        p.kind[i] = kind;
+        p.e[i] = e as u32;
+        p.side[i] = side;
+        p.dir[i] = if h & 1 == 0 { 1 } else { -1 };
+        p.s[i] = s;
+        p.off[i] = off;
+        p.raise[i] = raise;
+        p.state[i] = S_WALK;
+        p.spot[i] = NONE;
+        p.cnext[i] = NONE;
+        p.clipb_t[i] = -10.0;
+        p.flags[i] = 0;
+        if kind == K_STRAY {
+            p.speed[i] = 1.5 + 0.9 * unit(h >> 3);
+            p.timer[i] = 6.0 + 14.0 * unit(h >> 5);
+            p.flags[i] = PF_JAY;
+            p.scale[i] = 0.8 + 0.25 * unit(h >> 7);
+            p.dog_col[i] = pack_hex(DOGS[(h >> 9) as usize % 4]);
+            p.n_stray += 1;
+        } else {
+            p.speed[i] = 0.95 + 0.55 * unit(h >> 3);
+            // a load on the head or the years slow a walk
+            if p.traits[i] & T_LOAD != 0 { p.speed[i] *= 0.9 }
+            if p.traits[i] & T_OLD != 0 { p.speed[i] *= 0.72 }
+            // one in nine crosses where and when it suits; one in sixteen is out with the dog
+            if (h >> 12) % 9 == 0 { p.flags[i] |= PF_JAY }
+            if jog {
+                p.speed[i] = 2.5 + 0.8 * unit(h >> 3);
+                p.flags[i] |= PF_JOG;
+            } else if (h >> 16) % 16 == 0 && self.cfg.dog_cap > 0 { p.flags[i] |= PF_DOG }
+        }
+        let k = e * 2 + if side > 0 { 0 } else { 1 };
+        self.eside_n[k] = self.eside_n[k].saturating_add(1);
+        let a = self.g.at(e, s);
+        let z = self.g.z_at(e, s, side as f32 * off).0;
+        let p = &mut self.p;
+        p.x[i] = a.x - a.ty * side as f32 * off;
+        p.y[i] = a.y + a.tx * side as f32 * off;
+        p.z[i] = z + raise;
+        p.h[i] = (a.tx * p.dir[i] as f32).atan2(-a.ty * p.dir[i] as f32);
+        p.ox[i] = p.x[i];
+        p.oy[i] = p.y[i];
+        p.oz[i] = p.z[i];
+        p.oh[i] = p.h[i];
+        p.clip[i] = C_IDLE;
+        p.clip_t0[i] = self.t;
+        p.clip_rate[i] = 1.0;
+        let sp = self.p.speed[i];
+        self.walk_clip(i, sp);
+        self.p.clipb_t[i] = -10.0;
+        true
+    }
+
+    fn spawn_stander(&mut self, spot: usize, k: u32) -> bool {
+        let g = &self.g;
+        let (sx, sy, sz, hd, kind) = (g.sx[spot], g.sy[spot], g.sz[spot], g.shd[spot], g.skind[spot]);
+        if sz.is_nan() {
+            return false;
+        }
+        let Some(i) = self.p.alloc() else { return false };
+        let seed = hash32(spot as u32 * 4 + k + 0x5107);
+        self.dress(i, seed, false);
+        // the way the stall or the stop faces (clockwise from north), and across it
+        let (fx, fy) = (hd.sin(), hd.cos());
+        let (rx, ry) = (fy, -fx);
+        let u = unit(hash32(seed ^ 1)) - 0.5;
+        // k 0: the vendor behind the stall, or the first person waiting; k 1: the customer in front, or the next one
+        // (a stop's pole and a stall stand at the kerb, facing the road: people keep to the side away from it)
+        // Where they stand, in the furniture's own frame (src/render/props.ts: its front is the way it faces):
+        // under a shelter in front of the bench; beside a stop's pole along the kerb; at a kiosk's counter; a stall's
+        // vendor behind the table and a customer at its side. `face`: 0 the way it faces, 1 back at it, 2 across to it
+        let (ahead, across, face, vendor) = match (kind, k) {
+            (3, _) => (0.15 + 0.2 * u, (k as f32 - 1.0) * 0.85 + 0.2 * u, 0, false),
+            (2, _) => (0.1 + 0.2 * u, (0.75 + k as f32 * 0.95) * if seed & 64 == 0 { 1.0 } else { -1.0 }, 0, false),
+            (1, _) => (1.55 + 0.3 * u, k as f32 * 0.8 - 0.2 + 0.3 * u, 1, false),
+            (_, 0) => (-0.8, 0.15 * u, 0, true),
+            _ => (0.2 * u, 1.3 + 0.3 * u, 2, false),
+        };
+        let p = &mut self.p;
+        p.alive[i] = true;
+        p.n += 1;
+        p.kind[i] = K_STAND;
+        p.state[i] = S_STAND;
+        p.spot[i] = spot as u32;
+        p.flags[i] = if vendor { PF_VENDOR } else { 0 };
+        p.cnext[i] = NONE;
+        p.x[i] = sx + fx * ahead + rx * across;
+        p.y[i] = sy + fy * ahead + ry * across;
+        p.z[i] = sz + 0.02;
+        let (dx, dy) = match face { 1 => (-fx, -fy), 2 => (-rx, -ry), _ => (fx, fy) };
+        p.h[i] = dx.atan2(-dy) + u * 0.5;
+        p.ox[i] = p.x[i];
+        p.oy[i] = p.y[i];
+        p.oz[i] = p.z[i];
+        p.oh[i] = p.h[i];
+        p.speed[i] = 0.0;
+        let pick = hash32(seed ^ 2) % 10;
+        let clip = if kind >= 2 { [C_IDLE, C_IDLE + 1, C_PHONE, C_IDLE + 3, C_IDLE + 2][(pick % 5) as usize] }
+            else if vendor { [C_IDLE + 4, C_IDLE + 2, C_IDLE + 1, C_TALK + 1][(pick % 4) as usize] }
+            else { [C_TALK, C_TALK + 2, C_IDLE + 1, C_PHONE][(pick % 4) as usize] };
+        p.clip[i] = clip;
+        p.clip_t0[i] = -unit(hash32(seed ^ 3)) * 8.0;
+        p.clip_rate[i] = 0.9 + 0.2 * unit(hash32(seed ^ 4));
+        p.clipb_t[i] = -10.0;
+        true
+    }
+
+    /// Stock the sidewalks and the stalls within the radius, out of sight or far enough not to be seen arriving.
+    pub(crate) fn spawn_peds(&mut self) {
+        let r = self.cfg.ped_radius;
+        let (cx, cy) = (self.cam.x + self.cam.vx, self.cam.y + self.cam.vy);
+        let warm = self.warm > 0.0;
+        let night = self.cam.night > 0.5;
+        let walkers_cap = self.cfg.ped_cap;
+        // ---- people at stalls, kiosks and stops (the same ones each time a place comes back into range)
+        {
+            let sg = &self.g.sgrid;
+            let (i0, i1, j0, j1) = (sg.col(cx - r), sg.col(cx + r), sg.row(cy - r), sg.row(cy + r));
+            let _ = SCELL;
+            'spots: for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let (c0, c1) = (self.g.sgrid.start[j * self.g.sgrid.w + i] as usize, self.g.sgrid.start[j * self.g.sgrid.w + i + 1] as usize);
+                    for q in c0..c1 {
+                        let s = self.g.sgrid.items[q] as usize;
+                        if self.spot_live[s >> 5] & (1 << (s & 31)) != 0 {
+                            continue;
+                        }
+                        let (x, y) = (self.g.sx[s], self.g.sy[s]);
+                        let d2 = (x - cx).powi(2) + (y - cy).powi(2);
+                        if d2 > r * r {
+                            continue;
+                        }
+                        let hsh = hash32(s as u32 ^ 0x51A7);
+                        let kind = self.g.skind[s];
+                        // a stall has its vendor more often than not, and sometimes a customer; a stop one to three waiting;
+                        // more of both where the city is busy on foot, fewer where it is quiet
+                        let busy = self.g.activity(x, y).0.clamp(0.3, 1.4);
+                        let odds = |day: f32, dark: f32| (hsh % 100) as f32 * 0.1 < (if night { dark } else { day }) * busy;
+                        let n = match kind {
+                            2 | 3 => (((if night { hsh % 2 } else { hsh % 4 }) as f32 * busy.max(0.5) + 0.5) as u32).min(3),
+                            0 => if odds(7.0, 3.0) { 1 + (hsh >> 8) % 4 / 3 } else { 0 },
+                            _ => if odds(5.0, 2.0) { 1 + (hsh >> 8) % 5 / 4 } else { 0 },
+                        };
+                        if n == 0 || (!warm && d2 < 70.0 * 70.0 && self.cam.sees(x, y, self.g.sz[s] + 1.0, 2.0)) {
+                            continue;
+                        }
+                        if self.p.n + n as usize > walkers_cap {
+                            break 'spots;
+                        }
+                        self.spot_live[s >> 5] |= 1 << (s & 31);
+                        for k in 0..n {
+                            self.spawn_stander(s, k);
+                        }
+                    }
+                }
+            }
+        }
+        // ---- people away from the roads: in the markets, on the beaches and pitches, in yards (the same ones each time)
+        {
+            let wg = &self.g.wgrid;
+            let (i0, i1, j0, j1) = (wg.col(cx - r), wg.col(cx + r), wg.row(cy - r), wg.row(cy + r));
+            'area: for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let (c0, c1) = (self.g.wgrid.start[j * self.g.wgrid.w + i] as usize, self.g.wgrid.start[j * self.g.wgrid.w + i + 1] as usize);
+                    for q in c0..c1 {
+                        let k = self.g.wgrid.items[q] as usize;
+                        if self.w_live[k >> 5] & (1 << (k & 31)) != 0 {
+                            continue;
+                        }
+                        let hsh = hash32(k as u32 ^ 0xA2EA_0077);
+                        let kind = self.g.wkind[k];
+                        // how many of a place's points have someone: a market is crowded, a yard has one or two
+                        let (x, y, z) = (self.g.wx[k], self.g.wy[k], self.g.wz[k]);
+                        let share = (match kind { 2 => 55, 1 => 22, 0 => 16, 3 => 14, _ => 30 } * if night { if kind == 4 { 6 } else { 3 } } else { 10 } / 10) as f32
+                            * if kind == 4 { 1.0 } else { self.g.activity(x, y).0.clamp(0.4, 1.7) };
+                        let share = share as u32;
+                        let d2 = (x - cx).powi(2) + (y - cy).powi(2);
+                        if hsh % 100 >= share || d2 > r * r || z.is_nan() || (!warm && d2 < 70.0 * 70.0 && self.cam.sees(x, y, z + 1.0, 2.0)) {
+                            continue;
+                        }
+                        if self.p.n >= walkers_cap {
+                            break 'area;
+                        }
+                        let Some(i) = self.p.alloc() else { break 'area };
+                        self.dress(i, hsh, false);
+                        self.w_live[k >> 5] |= 1 << (k & 31);
+                        let p = &mut self.p;
+                        p.alive[i] = true;
+                        p.n += 1;
+                        p.kind[i] = K_AREA;
+                        p.state[i] = S_PAUSE;
+                        p.timer[i] = unit(hsh >> 9) * 9.0;
+                        p.home[i] = k as u32;
+                        p.e[i] = k as u32;
+                        p.goal[i] = NONE;
+                        p.spot[i] = NONE;
+                        p.cnext[i] = NONE;
+                        p.flags[i] = 0;
+                        p.speed[i] = 0.8 + 0.5 * unit(hsh >> 4);
+                        p.x[i] = x;
+                        p.y[i] = y;
+                        p.z[i] = z + 0.02;
+                        p.h[i] = unit(hsh >> 12) * core::f32::consts::TAU;
+                        p.ox[i] = x;
+                        p.oy[i] = y;
+                        p.oz[i] = p.z[i];
+                        p.oh[i] = p.h[i];
+                        p.clip[i] = [C_IDLE, C_IDLE + 1, C_PHONE, C_TALK, C_IDLE + 3, C_TALK + 2][(hsh >> 20) as usize % 6];
+                        p.clip_t0[i] = -unit(hsh >> 6) * 8.0;
+                        p.clip_rate[i] = 0.9 + 0.2 * unit(hsh >> 14);
+                        p.clipb_t[i] = -10.0;
+                    }
+                }
+            }
+        }
+        // ---- walkers, by road section and side
+        if self.p.n >= walkers_cap {
+            return;
+        }
+        self.scan = self.scan.wrapping_add(1);
+        let scan = self.scan;
+        let mut budget = if warm { 60 } else { 8 };
+        let time_f = if night { 0.3 } else { 1.0 };
+        let (i0, i1, j0, j1) = (self.g.grid.col(cx - r), self.g.grid.col(cx + r), self.g.grid.row(cy - r), self.g.grid.row(cy + r));
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                let (c0, c1) = (self.g.grid.start[j * self.g.grid.w + i] as usize, self.g.grid.start[j * self.g.grid.w + i + 1] as usize);
+                for q in c0..c1 {
+                    let e = self.g.grid.items[q] as usize;
+                    if self.e_stamp[e] == scan {
+                        continue;
+                    }
+                    self.e_stamp[e] = scan;
+                    let cls = self.g.ecls[e];
+                    let len = self.g.elen[e];
+                    if cls > 13 {
+                        continue;
+                    }
+                    if !self.g.has_profile(e) {
+                        self.g.want(e);
+                        continue;
+                    }
+                    if len < 6.0 {
+                        continue;
+                    }
+                    let hs = hash32(e as u32 ^ scan.wrapping_mul(0xC2B2_AE35));
+                    let mut inside = 0u32;
+                    let mut at_u = -1.0f32;
+                    for k in 0..4u32 {
+                        let u = (k as f32 + unit(hash32(hs ^ k))) * 0.25 * len;
+                        let a = self.g.at(e, u);
+                        let d2 = (a.x - cx).powi(2) + (a.y - cy).powi(2);
+                        if d2 < r * r {
+                            inside += 1;
+                            if (warm || d2 > 85.0 * 85.0 || !self.cam.sees(a.x, a.y, a.z + 1.0, 2.0)) && (at_u < 0.0 || hash32(hs ^ k) & 1 == 0) {
+                                at_u = u;
+                            }
+                        }
+                    }
+                    if inside == 0 || at_u < 0.0 {
+                        continue;
+                    }
+                    // people per 100 m of one side: more where it is built up, most on the shopping streets
+                    let built = self.g.ebuilt[e] as f32 / 255.0;
+                    // (and by how busy this part of the city is on foot: the activity map)
+                    let u = at_u.clamp(1.5, len - 1.5);
+                    let here = self.g.at(e, u);
+                    // (0.6: so that the cap is met only in the busiest places and a quiet district is quiet)
+                    let per100 = (0.35 + 4.2 * built) * match cls { 2 | 3 => 1.5, 4 | 9 => 1.3, 10 | 11 | 12 => 0.8, 13 => 0.5, _ => 0.6 } * time_f
+                        * self.g.activity(here.x, here.y).0 * 0.6;
+                    for (si, side) in [(0usize, 1i8), (1, -1)] {
+                        let want = per100 * len * 0.01 * inside as f32 * 0.25;
+                        let target = (want + unit(hash32(e as u32 * 2 + si as u32 ^ 0x1234_5678))) as u8;
+                        if self.eside_n[e * 2 + si] >= target {
+                            continue;
+                        }
+                        if self.spawn_walker(e, side, u, hash32(hs ^ si as u32 ^ 0xFACE), K_WALK) {
+                            budget -= 1;
+                            if budget == 0 || self.p.n >= walkers_cap {
+                                return;
+                            }
+                        }
+                    }
+                    // a stray dog, very rarely: one or two in the whole radius, on the back streets
+                    if cls >= 10 && cls <= 12 && self.p.n_stray < 2 && self.cfg.dog_cap > 0 && hash32(hs ^ 0xD06) % 2600 == 0
+                        && self.spawn_walker(e, 1, u, hash32(hs ^ 0xD06D), K_STRAY)
+                    {
+                        budget -= 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// is there a gap in the traffic on `e` at `s` (from its first point) long enough to cross in
+    fn gap_ok(&self, e: usize, s: f32, need: f32) -> bool {
+        let len = self.g.elen[e];
+        for d in 0..2u32 {
+            let de = e as u32 * 2 + d;
+            if self.g.lanes(de) == 0 {
+                continue;
+            }
+            let sd = if d == 0 { s } else { len - s };
+            let mut j = self.de_tail[de as usize];
+            let mut guard = 0;
+            while j != NONE && guard < 24 {
+                let ju = j as usize;
+                let front = self.v.s[ju] + self.v.len[ju] * 0.5;
+                let back = front - self.v.len[ju];
+                if back < sd + 1.0 {
+                    let dist = sd - front;
+                    if dist < 1.5 {
+                        return false; // on the crossing
+                    }
+                    let v = self.v.v[ju];
+                    if v > 0.4 && dist / v < need {
+                        return false;
+                    }
+                }
+                j = self.v.ahead[ju];
+                guard += 1;
+            }
+        }
+        true
+    }
+
+    fn begin_wait(&mut self, i: usize, why: u8, toward: u8) {
+        let e = self.p.e[i] as usize;
+        let Some((off2, _)) = self.walk_off(e, -self.p.side[i], self.p.seed[i]) else { return };
+        let p = &mut self.p;
+        p.state[i] = S_WAIT;
+        p.timer[i] = 0.0;
+        p.wait_kind[i] = why;
+        p.wait_d[i] = toward;
+        p.cq[i] = p.side[i] as f32 * p.off[i];
+        p.cq_to[i] = -(p.side[i] as f32) * off2;
+        p.cvq[i] = 0.0;
+        let rate = 0.9 + 0.2 * unit(hash32(p.seed[i] ^ 0x1D1E));
+        self.set_clip(i, C_IDLE + (self.p.seed[i] >> 20 & 1) as u8, rate);
+    }
+
+    /// at the corner of node `n`: round it, back, or round it and across the arm just joined
+    fn corner(&mut self, i: usize) {
+        let g = &self.g;
+        let e = self.p.e[i] as usize;
+        let (dir, side) = (self.p.dir[i], self.p.side[i]);
+        // walking towards the last point: the node is the section's end, and the way out of it is the reverse direction
+        let (n, de_out) = if dir > 0 { (g.eb[e] as usize, e as u32 * 2 + 1) } else { (g.ea[e] as usize, e as u32 * 2) };
+        let (a, b) = (g.noff[n] as usize, g.noff[n + 1] as usize);
+        let deg = b - a;
+        let Some(k) = (a..b).find(|&k| g.nadj[k] == de_out) else { self.p.dir[i] = -dir; return };
+        if deg <= 1 {
+            self.p.dir[i] = -dir;
+            return;
+        }
+        // which side of the road, seen leaving the node along it: left = the next road anticlockwise
+        let sigma = if dir < 0 { side } else { -side };
+        let k2 = if sigma > 0 { if k + 1 == b { a } else { k + 1 } } else if k == a { b - 1 } else { k - 1 };
+        let o = g.nadj[k2];
+        let e2 = (o >> 1) as usize;
+        let side2 = if o & 1 == 0 { -sigma } else { sigma };
+        let r = self.rng.f();
+        let Some((off2, raise2)) = self.walk_off(e2, side2, self.p.seed[i]) else { self.p.dir[i] = -dir; return };
+        if r < if deg == 2 { 0.03 } else { 0.08 } {
+            self.p.dir[i] = -dir;
+            return;
+        }
+        let len2 = self.g.elen[e2];
+        let cr2 = self.g.nrad[n].min(0.45 * len2);
+        let k0 = e * 2 + if side > 0 { 0 } else { 1 };
+        self.eside_n[k0] = self.eside_n[k0].saturating_sub(1);
+        let k1 = e2 * 2 + if side2 > 0 { 0 } else { 1 };
+        self.eside_n[k1] = self.eside_n[k1].saturating_add(1);
+        self.g.want(e2);
+        let p = &mut self.p;
+        p.e[i] = e2 as u32;
+        p.side[i] = side2;
+        p.off[i] = off2;
+        p.raise[i] = raise2;
+        if o & 1 == 0 {
+            p.s[i] = cr2;
+            p.dir[i] = 1;
+        } else {
+            p.s[i] = len2 - cr2;
+            p.dir[i] = -1;
+        }
+        // across the arm just joined (never at a plain bend of one road). The traffic to wait for runs into the node
+        if deg >= 3 && r > 0.6 && self.g.ecls[e2] <= 12 {
+            let stray = self.p.kind[i] == K_STRAY;
+            if !stray || r > 0.85 {
+                self.begin_wait(i, W_NODE, if o & 1 == 0 { 1 } else { 0 });
+            }
+        }
+    }
+
+    /// a trotro has pulled in at stop `k` of edge `e`: someone waiting there gets on, someone gets off and walks away
+    pub(crate) fn stop_exchange(&mut self, e: usize, k: usize) {
+        let spot = self.g.stop_spot[k];
+        if self.rng.f() < 0.7 {
+            // (the last one waiting stays: the spot is theirs to give back when it goes out of range)
+            let (mut first, mut count) = (NONE, 0);
+            for i in 0..self.p.hi {
+                if self.p.alive[i] && self.p.kind[i] == K_STAND && self.p.spot[i] == spot {
+                    count += 1;
+                    first = i as u32;
+                }
+            }
+            if count >= 2 {
+                self.p.spot[first as usize] = NONE;
+                self.remove_ped(first as usize);
+            }
+        }
+        if self.rng.f() < 0.6 && self.p.n < self.cfg.ped_cap && self.g.has_profile(e) {
+            let seed = self.rng.next();
+            self.spawn_walker(e, self.g.stop_side[k], self.g.stop_u[k], seed, K_WALK);
+        }
+    }
+
+    /// someone away from the roads: stands a while at a point, walks to one it is linked to, stands again
+    fn step_area(&mut self, i: usize) {
+        let dt = STEP;
+        if self.p.state[i] == S_PAUSE {
+            self.p.timer[i] -= dt;
+            if self.p.timer[i] <= 0.0 {
+                let c = self.p.e[i] as usize;
+                let (a, b) = (self.g.woff[c], self.g.woff[c + 1]);
+                if b > a {
+                    self.p.goal[i] = self.g.wadj[(a + self.rng.below(b - a)) as usize];
+                    self.p.state[i] = S_WALK;
+                    let sp = self.p.speed[i];
+                    self.walk_clip(i, sp);
+                } else {
+                    self.p.timer[i] = 6.0 + 24.0 * self.rng.f();
+                }
+            }
+            return;
+        }
+        let gk = self.p.goal[i] as usize;
+        let (gx, gy, gz) = (self.g.wx[gk], self.g.wy[gk], self.g.wz[gk] + 0.02);
+        let (dx, dy) = (gx - self.p.x[i], gy - self.p.y[i]);
+        let d = (dx * dx + dy * dy).sqrt();
+        let step = self.p.speed[i] * dt;
+        if d <= step || gz.is_nan() {
+            let kind = self.g.wkind[gk];
+            let wait = match kind { 2 => 0.5 + 6.0 * self.rng.f(), 4 => 8.0 + 40.0 * self.rng.f(), _ => 3.0 + 18.0 * self.rng.f() };
+            let clip = [C_IDLE, C_IDLE + 1, C_PHONE, C_TALK, C_IDLE + 3, C_IDLE + 2][self.rng.below(6) as usize];
+            let p = &mut self.p;
+            p.x[i] = gx;
+            p.y[i] = gy;
+            p.e[i] = gk as u32;
+            p.state[i] = S_PAUSE;
+            p.timer[i] = wait;
+            self.set_clip(i, clip, 1.0);
+        } else {
+            let p = &mut self.p;
+            p.x[i] += dx / d * step;
+            p.y[i] += dy / d * step;
+            p.z[i] += (gz - p.z[i]) * (step / d).min(1.0);
+            p.h[i] += turn(p.h[i], dx.atan2(-dy)) * 0.3;
+        }
+    }
+
+    pub(crate) fn step_peds(&mut self) {
+        let dt = STEP;
+        for k in 0..self.cross_edges.len() {
+            self.e_cross[self.cross_edges[k] as usize] = NONE;
+        }
+        self.cross_edges.clear();
+        let far2 = (self.cfg.ped_radius * 1.25).powi(2);
+        let (cx, cy) = (self.cam.x + self.cam.vx, self.cam.y + self.cam.vy);
+        for i in 0..self.p.hi {
+            if !self.p.alive[i] {
+                continue;
+            }
+            if (self.p.x[i] - cx).powi(2) + (self.p.y[i] - cy).powi(2) > far2 {
+                self.remove_ped(i);
+                continue;
+            }
+            if self.p.kind[i] == K_AREA {
+                self.step_area(i);
+                continue;
+            }
+            let state = self.p.state[i];
+            if state == S_STAND {
+                continue;
+            }
+            let e = self.p.e[i] as usize;
+            let len = self.g.elen[e];
+            let (tx, ty, tz): (f32, f32, f32);
+            let mut face = f32::NAN;
+            let mut pace = self.p.speed[i];
+            match state {
+                S_WALK | S_PAUSE => {
+                    if self.p.kind[i] == K_STRAY {
+                        self.p.timer[i] -= dt;
+                        if self.p.timer[i] <= 0.0 {
+                            let pause = state == S_WALK;
+                            self.p.state[i] = if pause { S_PAUSE } else { S_WALK };
+                            self.p.timer[i] = if pause { 2.0 + 5.0 * self.rng.f() } else { 7.0 + 16.0 * self.rng.f() };
+                        }
+                    }
+                    if self.p.state[i] == S_WALK {
+                        let step = self.p.dir[i] as f32 * pace * dt;
+                        let s0 = self.p.s[i];
+                        self.p.s[i] = (s0 + step).clamp(0.0, len);
+                        let cls = self.g.ecls[e];
+                        // mid-block: a marked crossing as it is passed, or (the few who do) anywhere at all
+                        let mut waiting = false;
+                        if self.g.ecrossn[e] > 0 {
+                            let c0 = self.g.ecross[e] as usize;
+                            for c in c0..c0 + self.g.ecrossn[e] as usize {
+                                let cs = self.g.cross_s[c];
+                                if (s0 - cs) * (self.p.s[i] - cs) <= 0.0 && hash32(self.p.seed[i] ^ c as u32 ^ (self.t as u32 / 30)) % 10 < 4 {
+                                    self.p.s[i] = cs;
+                                    self.begin_wait(i, W_ZEBRA, 0);
+                                    waiting = self.p.state[i] == S_WAIT;
+                                }
+                            }
+                        }
+                        if !waiting && self.p.flags[i] & PF_JAY != 0 && (2..=12).contains(&cls) && self.rng.f() < dt * 0.035
+                            && self.p.s[i] > 6.0 && self.p.s[i] < len - 6.0
+                        {
+                            self.begin_wait(i, W_GAP, 0);
+                            waiting = self.p.state[i] == S_WAIT;
+                        }
+                        if !waiting {
+                            let (to_node, n) = if self.p.dir[i] > 0 { (len - self.p.s[i], self.g.eb[e]) } else { (self.p.s[i], self.g.ea[e]) };
+                            if to_node <= self.g.nrad[n as usize].min(0.45 * len) {
+                                self.corner(i);
+                            }
+                        }
+                        self.walk_clip(i, pace);
+                    } else {
+                        pace = 0.0;
+                        self.set_clip(i, C_IDLE, 1.0);
+                    }
+                    let e = self.p.e[i] as usize;
+                    let a = self.g.at(e, self.p.s[i]);
+                    let q = self.p.side[i] as f32 * self.p.off[i];
+                    tx = a.x - a.ty * q;
+                    ty = a.y + a.tx * q;
+                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i];
+                }
+                S_WAIT => {
+                    self.p.timer[i] += dt;
+                    let a = self.g.at(e, self.p.s[i]);
+                    let q = self.p.cq[i];
+                    tx = a.x - a.ty * q;
+                    ty = a.y + a.tx * q;
+                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i];
+                    // facing the road
+                    let sg = -q.signum();
+                    face = (-a.ty * sg).atan2(-a.tx * sg);
+                    pace = self.p.speed[i];
+                    if (self.step_no.wrapping_add(i as u32)) % 5 == 0 {
+                        let jay = self.p.flags[i] & PF_JAY != 0;
+                        let waited = self.p.timer[i];
+                        let width = (q - self.p.cq_to[i]).abs();
+                        let mut ok = true;
+                        if self.p.wait_kind[i] == W_NODE && !jay {
+                            let sig = self.g.esig[e][self.p.wait_d[i] as usize];
+                            if sig != NO_SIG {
+                                let (asp, left) = self.g.aspect(sig, self.sig_t);
+                                ok = asp == 0 && left > width / 1.4 * 0.6;
+                            }
+                        }
+                        let need = if jay { (2.3 - waited * 0.12).max(1.1) } else if self.p.wait_kind[i] == W_ZEBRA { (3.2 - waited * 0.35).max(1.5) } else { (4.6 - waited * 0.15).max(2.4) };
+                        if ok && self.gap_ok(e, self.p.s[i], need) {
+                            self.p.state[i] = S_CROSS;
+                            if jay && self.rng.f() < 0.35 {
+                                self.p.flags[i] |= PF_RUN;
+                            }
+                            let sp = self.p.speed[i] * if self.p.flags[i] & PF_JOG != 0 { 1.05 } else if self.p.flags[i] & PF_RUN != 0 { 2.3 } else { 1.2 };
+                            self.walk_clip(i, sp);
+                        } else if waited > 45.0 {
+                            self.p.state[i] = S_WALK;
+                        }
+                    }
+                }
+                _ => {
+                    // crossing: straight over, on the crossed edge's list for the drivers
+                    let run = self.p.flags[i] & PF_RUN != 0;
+                    pace = self.p.speed[i] * if self.p.flags[i] & PF_JOG != 0 { 1.05 } else if run { 2.3 } else { 1.2 };
+                    let (q, to) = (self.p.cq[i], self.p.cq_to[i]);
+                    let dq = to - q;
+                    let a = self.g.at(e, self.p.s[i]);
+                    let hw = self.g.ehw[e];
+                    if dq.abs() <= pace * dt {
+                        let k0 = e * 2 + if self.p.side[i] > 0 { 0 } else { 1 };
+                        self.eside_n[k0] = self.eside_n[k0].saturating_sub(1);
+                        let side = if to > 0.0 { 1 } else { -1 };
+                        let (off, raise) = self.walk_off(e, side, self.p.seed[i]).unwrap_or((to.abs(), 0.0));
+                        let k1 = e * 2 + if side > 0 { 0 } else { 1 };
+                        self.eside_n[k1] = self.eside_n[k1].saturating_add(1);
+                        let turn_back = self.rng.f() < 0.5;
+                        let p = &mut self.p;
+                        p.side[i] = side;
+                        p.off[i] = off;
+                        p.raise[i] = raise;
+                        p.cq[i] = to;
+                        p.state[i] = S_WALK;
+                        p.flags[i] &= !PF_RUN;
+                        if turn_back {
+                            p.dir[i] = -p.dir[i];
+                        }
+                    } else {
+                        let sg = dq.signum();
+                        self.p.cq[i] = q + sg * pace * dt;
+                        self.p.cvq[i] = sg * pace;
+                        self.p.cs[i] = self.p.s[i];
+                        if self.e_cross[e] == NONE {
+                            self.cross_edges.push(e as u32);
+                        }
+                        self.p.cnext[i] = self.e_cross[e];
+                        self.e_cross[e] = i as u32;
+                    }
+                    let q = self.p.cq[i];
+                    tx = a.x - a.ty * q;
+                    ty = a.y + a.tx * q;
+                    tz = self.g.z_at(e, self.p.s[i], q).0 + if q.abs() > hw + 0.1 { self.p.raise[i] } else { 0.0 };
+                }
+            }
+            // ---- move towards the target (never a jump: a corner cut or a change of side is walked)
+            let p = &mut self.p;
+            let (dx, dy) = (tx - p.x[i], ty - p.y[i]);
+            let d = (dx * dx + dy * dy).sqrt();
+            let reach = pace.max(0.6) * dt * 1.7;
+            if d > 25.0 || d <= reach {
+                p.x[i] = tx;
+                p.y[i] = ty;
+            } else {
+                p.x[i] += dx / d * reach;
+                p.y[i] += dy / d * reach;
+            }
+            if !tz.is_nan() {
+                p.z[i] += (tz - p.z[i]) * 0.35;
+            }
+            if face.is_nan() && d > 0.004 && pace > 0.0 {
+                face = dx.atan2(-dy);
+            }
+            if !face.is_nan() {
+                p.h[i] += turn(p.h[i], face) * 0.3;
+            }
+        }
+    }
+}

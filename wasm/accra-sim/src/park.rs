@@ -1,0 +1,107 @@
+//! Parked cars: the pipeline's verge spots (clear of buildings, walls and other roads), some of them taken, the same
+//! ones each time a street comes back into range. They are places and colours, not road users: nothing steps them,
+//! and they are drawn through the vehicles' own groups.
+
+use crate::util::{hash32, pack_hex, unit};
+use crate::veh::{PAINT, VF_TAXI};
+use crate::{Sim, M_HATCH, M_PICKUP, M_SEDAN, M_SUV, M_TROTRO};
+
+pub struct Parked {
+    pub cap: usize,
+    pub n: usize,
+    pub x: Vec<f32>,
+    pub y: Vec<f32>,
+    pub z: Vec<f32>,
+    pub h: Vec<f32>,
+    pub kind: Vec<u8>,
+    pub flags: Vec<u8>,
+    pub col: Vec<f32>,
+    pub spot: Vec<u32>,
+    pub born: Vec<f32>,
+    /// spots in use
+    pub live: Vec<u32>,
+}
+
+impl Parked {
+    pub fn new(cap: usize, spots: usize) -> Parked {
+        let f = || vec![0.0f32; cap];
+        Parked { cap, n: 0, x: f(), y: f(), z: f(), h: f(), kind: vec![0; cap], flags: vec![0; cap], col: f(), spot: vec![0; cap], born: f(),
+            live: vec![0; spots / 32 + 1] }
+    }
+}
+
+impl Sim {
+    /// every second: let go of the ones out of range, take up the spots that have come into it
+    pub(crate) fn step_parked(&mut self) {
+        let r = self.cfg.veh_radius.min(420.0);
+        let (cx, cy) = (self.cam.x + self.cam.vx, self.cam.y + self.cam.vy);
+        let far2 = (r * 1.2).powi(2);
+        let mut k = 0;
+        while k < self.k.n {
+            if (self.k.x[k] - cx).powi(2) + (self.k.y[k] - cy).powi(2) > far2 {
+                let s = self.k.spot[k] as usize;
+                self.k.live[s >> 5] &= !(1 << (s & 31));
+                let last = self.k.n - 1;
+                let p = &mut self.k;
+                p.x[k] = p.x[last];
+                p.y[k] = p.y[last];
+                p.z[k] = p.z[last];
+                p.h[k] = p.h[last];
+                p.kind[k] = p.kind[last];
+                p.flags[k] = p.flags[last];
+                p.col[k] = p.col[last];
+                p.spot[k] = p.spot[last];
+                p.born[k] = p.born[last];
+                p.n = last;
+            } else {
+                k += 1;
+            }
+        }
+        let warm = self.warm > 0.0;
+        let taken = if self.cam.night > 0.5 { 62 } else { 48 };
+        let g = &self.g.kgrid;
+        let (i0, i1, j0, j1) = (g.col(cx - r), g.col(cx + r), g.row(cy - r), g.row(cy + r));
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                let (c0, c1) = (self.g.kgrid.start[j * self.g.kgrid.w + i] as usize, self.g.kgrid.start[j * self.g.kgrid.w + i + 1] as usize);
+                for q in c0..c1 {
+                    let s = self.g.kgrid.items[q] as usize;
+                    let hs = hash32(s as u32 ^ 0x9A2C_11D5);
+                    if self.k.live[s >> 5] & (1 << (s & 31)) != 0 {
+                        continue;
+                    }
+                    let (x, y, z) = (self.g.kx[s], self.g.ky[s], self.g.kz[s]);
+                    // fuller where the roads are busy, emptier in quiet streets
+                    if hs % 100 >= ((taken as f32 * (0.5 + 0.5 * self.g.activity(x, y).1.min(1.8))) as u32).min(92) {
+                        continue;
+                    }
+                    let d2 = (x - cx).powi(2) + (y - cy).powi(2);
+                    if d2 > r * r || z.is_nan() || (!warm && d2 < 110.0 * 110.0 && self.cam.sees(x, y, z + 1.0, 4.0)) {
+                        continue;
+                    }
+                    if self.k.n >= self.k.cap {
+                        return;
+                    }
+                    let k = self.k.n;
+                    self.k.n += 1;
+                    self.k.live[s >> 5] |= 1 << (s & 31);
+                    let pick = (hs >> 8) % 100;
+                    let (kind, taxi) = if pick < 30 { (M_SEDAN, false) } else if pick < 54 { (M_HATCH, false) } else if pick < 74 { (M_SUV, false) }
+                        else if pick < 84 { (M_PICKUP, false) } else if pick < 95 { (if hs & 1 == 0 { M_SEDAN } else { M_HATCH }, true) } else { (M_TROTRO, false) };
+                    // the way it faces (clockwise from north), as the yaw the shaders turn models by
+                    let hd = self.g.khd[s] + (unit(hs >> 3) - 0.5) * 0.08;
+                    let p = &mut self.k;
+                    p.x[k] = x;
+                    p.y[k] = y;
+                    p.z[k] = z;
+                    p.h[k] = hd.sin().atan2(-hd.cos());
+                    p.kind[k] = kind;
+                    p.flags[k] = if taxi { VF_TAXI } else { 0 };
+                    p.col[k] = pack_hex(PAINT[(hs >> 16) as usize % PAINT.len()]);
+                    p.spot[k] = s as u32;
+                    p.born[k] = self.t;
+                }
+            }
+        }
+    }
+}

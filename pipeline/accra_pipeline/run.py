@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import time
 
-from . import buildings, fetch, ground, heights, lod2, names, openbuildings, osm, overview, pack, plots, roads, sentinel, terrain, typology
+from . import buildings, fetch, ground, heights, lod2, names, openbuildings, osm, overview, pack, plots, roads, sentinel, terrain, traffic, typology
 
 STAGES = {
     "fetch": lambda: fetch.main(["all"]),
@@ -20,6 +20,7 @@ STAGES = {
     "lod2": lod2.run,               # M5: merged blocks for the far field
     "sentinel": sentinel.run,       # Sentinel-2 dry-season composites: road-surface classifier, ground colour (detail + ring)
     "roads": roads.run,
+    "traffic": traffic.run,         # the lane graph for the traffic and street-life simulation (after roads)
     "ground": ground.run,           # ground classes and Sentinel-2 ground colour (after roads: inpaints their surfaces)
     "pack": pack.run,
 }

@@ -1,0 +1,540 @@
+/* @ts-self-types="./accra_sim.d.ts" */
+
+export class Sim {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SimFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_sim_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    birds() {
+        const ret = wasm.sim_birds(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    bx_ptr() {
+        const ret = wasm.sim_bx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    by_ptr() {
+        const ret = wasm.sim_by_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    bz_ptr() {
+        const ret = wasm.sim_bz_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The far traffic (src/npc/flow.ts), asked after a step: -1 while the instance records stand; otherwise they
+     * have been laid out again round the camera and this many end points await a height (east in `flow_qx`, north in
+     * `flow_qy`; `flow_qz` NaN where the host is to write its terrain's height, a deck's own elsewhere; `flow_qh` = 1
+     * where the ground as it was beside a cutting is meant). Then `flow_commit`.
+     * @returns {number}
+     */
+    flow_begin() {
+        const ret = wasm.sim_flow_begin(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the heights are written: finish the records (`flow_ptr`, REC floats each) and say how many there are
+     * @returns {number}
+     */
+    flow_commit() {
+        const ret = wasm.sim_flow_commit(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * four floats about the last layout: its origin east and north (the records are relative to it), how far from
+     * the camera it is complete (m; short of the radius only when the cap cut it), and the share of its wanted
+     * vehicles the near tier's cap leaves it (the far tier is thinned by the same)
+     * @returns {number}
+     */
+    flow_info_ptr() {
+        const ret = wasm.sim_flow_info_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * floats the record buffer holds at most (the cap times REC)
+     * @returns {number}
+     */
+    flow_len() {
+        const ret = wasm.sim_flow_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    flow_ptr() {
+        const ret = wasm.sim_flow_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    flow_qh_ptr() {
+        const ret = wasm.sim_flow_qh_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    flow_qx_ptr() {
+        const ret = wasm.sim_flow_qx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    flow_qy_ptr() {
+        const ret = wasm.sim_flow_qy_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    flow_qz_ptr() {
+        const ret = wasm.sim_flow_qz_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    honks() {
+        const ret = wasm.sim_honks(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    kx_ptr() {
+        const ret = wasm.sim_kx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ky_ptr() {
+        const ret = wasm.sim_ky_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    kz_ptr() {
+        const ret = wasm.sim_kz_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    n_bird_spots() {
+        const ret = wasm.sim_n_bird_spots(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    n_parking() {
+        const ret = wasm.sim_n_parking(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    n_points() {
+        const ret = wasm.sim_n_points(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    n_spots() {
+        const ret = wasm.sim_n_spots(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    n_wander() {
+        const ret = wasm.sim_n_wander(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * `data`: traffic.bin after gunzip. `cfg`: vehicle cap, vehicle radius, people cap, people radius, bird cap,
+     * detail, texture width, texture rows, people variants, dog cap, vehicle ceiling, people ceiling, parked-car cap,
+     * the far traffic's radius and its cap of records (flow.rs; absent or 0 = none).
+     * `models`: length and width per vehicle model. `clips`: row, frames, stride per clip. `variants`: woman (0 / 1),
+     * walk clip, what it wears (ped.rs VK_*), its closed shoe (0 trainer, 1 leather, 2 flat), per people variant.
+     * @param {Uint8Array} data
+     * @param {Float32Array} cfg
+     * @param {Float32Array} models
+     * @param {Float32Array} clips
+     * @param {Float32Array} variants
+     * @param {number} seed
+     */
+    constructor(data, cfg, models, clips, variants, seed) {
+        const ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(cfg, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(models, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArrayF32ToWasm0(clips, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passArrayF32ToWasm0(variants, wasm.__wbindgen_malloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ret = wasm.sim_new(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, seed);
+        this.__wbg_ptr = ret;
+        SimFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * false when the data was not a lane graph this build reads
+     * @returns {boolean}
+     */
+    ok() {
+        const ret = wasm.sim_ok(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    out_len() {
+        const ret = wasm.sim_out_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the snapshot: a float texture's worth of instance records, its first row the header (src/npc/layout.ts)
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.sim_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    people() {
+        const ret = wasm.sim_people(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Height profiles of the roads coming into use: lay out up to `max` sample points (east in `qx`, north in `qy`;
+     * `qz` NaN where the host is to write its terrain's height, a deck's own height elsewhere; `qh` = 1 where the
+     * ground as it was beside a cutting is meant), and, once they are written, keep them
+     * @param {number} max
+     * @returns {number}
+     */
+    profile_begin(max) {
+        const ret = wasm.sim_profile_begin(this.__wbg_ptr, max);
+        return ret >>> 0;
+    }
+    profile_commit() {
+        wasm.sim_profile_commit(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    qh_ptr() {
+        const ret = wasm.sim_qh_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    qx_ptr() {
+        const ret = wasm.sim_qx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    qy_ptr() {
+        const ret = wasm.sim_qy_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    qz_ptr() {
+        const ret = wasm.sim_qz_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * a line about the traffic's state, for the checks: mean speed, how many stand still and why
+     * @returns {string}
+     */
+    report() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.sim_report(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
+     * signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the
+     * cosine of the view cone's half angle, height above ground, night (0 / 1).
+     * @param {number} dt
+     * @param {number} sig_t
+     * @param {number} cx
+     * @param {number} cy
+     * @param {number} cz
+     * @param {number} vx
+     * @param {number} vy
+     * @param {number} fx
+     * @param {number} fy
+     * @param {number} fz
+     * @param {number} cos_half
+     * @param {number} agl
+     * @param {number} night
+     * @returns {number}
+     */
+    step(dt, sig_t, cx, cy, cz, vx, vy, fx, fy, fz, cos_half, agl, night) {
+        const ret = wasm.sim_step(this.__wbg_ptr, dt, sig_t, cx, cy, cz, vx, vy, fx, fy, fz, cos_half, agl, night);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sx_ptr() {
+        const ret = wasm.sim_sx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sy_ptr() {
+        const ret = wasm.sim_sy_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sz_ptr() {
+        const ret = wasm.sim_sz_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    vehicles() {
+        const ret = wasm.sim_vehicles(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    wx_ptr() {
+        const ret = wasm.sim_wx_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    wy_ptr() {
+        const ret = wasm.sim_wy_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    wz_ptr() {
+        const ret = wasm.sim_wz_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) Sim.prototype[Symbol.dispose] = Sim.prototype.free;
+function __wbg_get_imports() {
+    const import0 = {
+        __proto__: null,
+        __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
+            throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbindgen_init_externref_table: function() {
+            const table = wasm.__wbindgen_externrefs;
+            const offset = table.grow(4);
+            table.set(0, undefined);
+            table.set(offset + 0, undefined);
+            table.set(offset + 1, null);
+            table.set(offset + 2, true);
+            table.set(offset + 3, false);
+        },
+    };
+    return {
+        __proto__: null,
+        "./accra_sim_bg.js": import0,
+    };
+}
+
+const SimFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_sim_free(ptr, 1));
+
+let cachedFloat32ArrayMemory0 = null;
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
+function getStringFromWasm0(ptr, len) {
+    return decodeText(ptr >>> 0, len);
+}
+
+let cachedUint8ArrayMemory0 = null;
+function getUint8ArrayMemory0() {
+    if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
+        cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
+    }
+    return cachedUint8ArrayMemory0;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+cachedTextDecoder.decode();
+const MAX_SAFARI_DECODE_BYTES = 2146435072;
+let numBytesDecoded = 0;
+function decodeText(ptr, len) {
+    numBytesDecoded += len;
+    if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
+        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+        cachedTextDecoder.decode();
+        numBytesDecoded = len;
+    }
+    return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+}
+
+let WASM_VECTOR_LEN = 0;
+
+let wasmModule, wasmInstance, wasm;
+function __wbg_finalize_init(instance, module) {
+    wasmInstance = instance;
+    wasm = instance.exports;
+    wasmModule = module;
+    cachedFloat32ArrayMemory0 = null;
+    cachedUint8ArrayMemory0 = null;
+    wasm.__wbindgen_start();
+    return wasm;
+}
+
+async function __wbg_load(module, imports) {
+    if (typeof Response === 'function' && module instanceof Response) {
+        if (!module.ok) {
+            throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+        }
+
+        if (typeof WebAssembly.instantiateStreaming === 'function') {
+            try {
+                return await WebAssembly.instantiateStreaming(module, imports);
+            } catch (e) {
+                const validResponse = expectedResponseType(module.type);
+
+                if (validResponse && module.headers.get('Content-Type') !== 'application/wasm') {
+                    console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
+
+                } else { throw e; }
+            }
+        }
+
+        const bytes = await module.arrayBuffer();
+        return await WebAssembly.instantiate(bytes, imports);
+    } else {
+        const instance = await WebAssembly.instantiate(module, imports);
+
+        if (instance instanceof WebAssembly.Instance) {
+            return { instance, module };
+        } else {
+            return instance;
+        }
+    }
+
+    function expectedResponseType(type) {
+        switch (type) {
+            case 'basic': case 'cors': case 'default': return true;
+        }
+        return false;
+    }
+}
+
+function initSync(module) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module !== undefined) {
+        if (Object.getPrototypeOf(module) === Object.prototype) {
+            ({module} = module)
+        } else {
+            console.warn('using deprecated parameters for `initSync()`; pass a single object instead')
+        }
+    }
+
+    const imports = __wbg_get_imports();
+    if (!(module instanceof WebAssembly.Module)) {
+        module = new WebAssembly.Module(module);
+    }
+    const instance = new WebAssembly.Instance(module, imports);
+    return __wbg_finalize_init(instance, module);
+}
+
+async function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module_or_path !== undefined) {
+        if (Object.getPrototypeOf(module_or_path) === Object.prototype) {
+            ({module_or_path} = module_or_path)
+        } else {
+            console.warn('using deprecated parameters for the initialization function; pass a single object instead')
+        }
+    }
+
+    if (module_or_path === undefined) {
+        module_or_path = new URL('accra_sim_bg.wasm', import.meta.url);
+    }
+    const imports = __wbg_get_imports();
+
+    if (typeof module_or_path === 'string' || (typeof Request === 'function' && module_or_path instanceof Request) || (typeof URL === 'function' && module_or_path instanceof URL)) {
+        module_or_path = fetch(module_or_path);
+    }
+
+    const { instance, module } = await __wbg_load(await module_or_path, imports);
+
+    return __wbg_finalize_init(instance, module);
+}
+
+export { initSync, __wbg_init as default };
