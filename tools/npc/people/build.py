@@ -86,7 +86,7 @@ class Person:
         neckline = upper.S[-1]
         b["torso"].cut = None
         b["torso"].hide = lambda P, s, th: P[..., 1] < neckline - 0.014
-        b["torso"].keys = tuple(tuple(k) + (neckline - 0.01,) for k in b["torso"].keys)
+        b["torso"].keys = tuple(tuple(k) + ((neckline - 0.01,) if neckline - 0.01 < body.NECK_JOIN - 0.008 else ()) for k in b["torso"].keys)
         # a ring of the limb just inside each opening, and nothing of it beyond: a coarse sleeve does not hide a coarse arm
         b["arm"].cut = None
         b["arm"].hide = lambda P, s, th: P[..., 1] > sleeve_hem + 0.028

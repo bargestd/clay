@@ -28,7 +28,8 @@ Writes:
   (tools/npc/gait_bake.mjs, run it first), the others are spiderbench's. Every person but the office worker carries a
   head load on optional-part bit 64 (a basin of goods, a heaped tray, a tied bundle or a sack: about 60, 30 and 15
   triangles at the three levels), made here: it rides on the head bone and is drawn for those the simulation gives one.
-- faces.webp (1280 x 1280: 4 x 4 faces of 320 px, eight men then eight women), painted by tools/npc/people/faces.py.
+- faces.webp (1280 x 1600: 4 x 5 faces of 320 px: eight men, eight women, two boys, two girls) and faces_n.webp (the
+  same cells at 160 px: the surface's direction and how matt it is), painted by tools/npc/people/faces.py.
 """
 from __future__ import annotations
 
@@ -551,12 +552,19 @@ def with_load(v: np.ndarray, idx: np.ndarray, shape: str, level: int, seat: tupl
 
 
 def pack_faces(faces) -> dict:
-    """the sheet of painted faces (tools/npc/people/faces.py): sRGB, its alpha the share of skin in each texel"""
+    """The painted faces (tools/npc/people/faces.py), as two sheets. faces.webp: colour, sRGB, its alpha the share of
+    skin in each texel. faces_n.webp, at half the size (the forms are smooth; the paint is not): the way the surface
+    faces in the rest pose (x, y, z as 0 .. 255 for -1 .. 1) and in alpha how matt it is."""
     # (what the sculpted heads give every face is kept between runs, outside what the game serves)
-    sheet, info = faces.sheet(ROOT / "pipeline" / "cache" / "npc")
-    rgba = np.concatenate([srgb8(sheet[..., :3]), np.round(np.clip(sheet[..., 3:], 0, 1) * 255).astype(np.uint8)], -1)
+    colour, form, info = faces.sheet(ROOT / "pipeline" / "cache" / "npc")
+    rgba = np.concatenate([srgb8(colour[..., :3]), np.round(np.clip(colour[..., 3:], 0, 1) * 255).astype(np.uint8)], -1)
     Image.fromarray(rgba, "RGBA").save(OUT / "faces.webp", quality=92, alpha_quality=100, method=6, exact=True)
-    return {"file": "faces.webp"} | info
+    h, w = form.shape[:2]
+    half = form.reshape(h // 2, 2, w // 2, 2, 4).mean((1, 3))
+    n = half[..., :3] / np.maximum(np.linalg.norm(half[..., :3], axis=-1, keepdims=True), 1e-9)
+    nrm = np.concatenate([np.round((n * 0.5 + 0.5) * 255), np.round(np.clip(half[..., 3:], 0, 1) * 255)], -1).astype(np.uint8)
+    Image.fromarray(nrm, "RGBA").save(OUT / "faces_n.webp", quality=94, alpha_quality=100, method=6, exact=True)
+    return {"file": "faces.webp", "forms": "faces_n.webp"} | info
 
 
 def pack_people() -> None:
@@ -628,7 +636,7 @@ def pack_people() -> None:
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM")},
         "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT}, separators=(",", ":")))
     print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, "
-          f"faces {(OUT / 'faces.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}", file=sys.stderr)
+          f"faces {(OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}", file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,9 @@
 // frames in a row, so faces, hair, clothes and the gait can be judged where they are drawn, in the game's own light.
 //   node tools/npc/peopleshots.mjs --out=people-wip --at=kerb [--clip=walk,walkF] [--n=4] [--dist=3] [--fov=30]
 //   options: --base= --q=high --size=1600x900 --side=25 (degrees off straight ahead) --every=0.25 (seconds between
-//   frames) --height=1.5 --pitch=-3 --whole (frame the whole person) --pick=0 (0 nearest, 1 the next ...) --night --qset= --extra=
+//   frames) --height= (the camera's, above the ground; by default the person's own eye level) --pitch=-3 --whole (frame
+//   the whole person) --pick=0 (0 nearest, 1 the next ...) --child / --adult --face=N (only those with that face: 0 to 7
+//   men, 8 to 15 women, 16 and 17 boys, 18 and 19 girls) --night --qset= --extra=
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
@@ -18,7 +20,7 @@ const poses = JSON.parse(await readFile(join(ROOT, 'tools/npc/poses.json'), 'utf
 const at = poses.find((p) => p.id === (args.at ?? 'kerb'));
 const meta = JSON.parse(await readFile(join(ROOT, 'public/data/v1/npc/people.json'), 'utf8'));
 const want = (args.clip ?? 'walk,walkF,walkBrisk,walkStroll').split(',');
-const rows = meta.clips.filter((c) => want.includes(c.name)).map((c) => c.row);
+const rows = args.clip === 'any' ? [] : meta.clips.filter((c) => want.includes(c.name)).map((c) => c.row);
 const outDir = join(ROOT, 'docs/screens/citylife', args.out ?? 'people-wip');
 await mkdir(outDir, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -34,37 +36,45 @@ try {
   await page.waitForFunction(() => { const l = window.__accra.stats().life; return l && l.loadMs > 0; }, null, { timeout: 60000, polling: 250 });
   await page.waitForTimeout(Number(args.settle ?? 8) * 1000);
   // someone to look at: the pick-th nearest to the pose playing one of the wanted clips
-  const find = (rows_, origin, pick, lock) => page.evaluate(([rows__, o, pk, lk]) => {
+  const filt = { child: args.child ? 1 : args.adult ? 0 : -1, face: args.face === undefined ? -1 : Number(args.face) };
+  const find = (rows_, origin, pick, lock) => page.evaluate(([rows__, o, pk, lk, fl]) => {
     const f = window.__accra.life.u.uLife.value.image.data;
     const start = f[12], n = f[13], ox = f[2], oy = f[3];
     const found = [];
     for (let i = 0; i < n; i++) {
       const k = (start + i * 6) * 4;
-      if (!rows__.includes(f[k + 8]) || f[k + 14] < 0) continue;
+      if ((rows__.length && !rows__.includes(f[k + 8])) || f[k + 14] < 0) continue;
+      const child = (f[k + 21] >> 8) & 1;
+      if ((fl.child >= 0 && child !== fl.child) || (fl.face >= 0 && (f[k + 13] & 31) !== fl.face)) continue;
       const e = f[k + 4] + ox, nn = oy - f[k + 6];
-      found.push({ e, n: nn, z: f[k + 5], h: f[k + 7], look: f[k + 13], d: Math.hypot(e - o[0], nn - o[1]) });
+      found.push({ e, n: nn, z: f[k + 5], h: f[k + 7], look: f[k + 13], scale: f[k + 14], d: Math.hypot(e - o[0], nn - o[1]) });
     }
     if (lk) found.sort((a, b) => Math.hypot(a.e - lk.e, a.n - lk.n) - Math.hypot(b.e - lk.e, b.n - lk.n));
     else found.sort((a, b) => a.d - b.d);
     return found[lk ? 0 : pk] ?? null;
-  }, [rows_, origin, pick, lock]);
+  }, [rows_, origin, pick, lock, filt]);
   let who = await find(rows, [at.x, at.y], Number(args.pick ?? 0), null);
   if (!who) throw new Error(`nobody near ${at.id} is playing ${want.join(', ')}`);
-  const dist = Number(args.dist ?? 3), side = (Number(args.side ?? 25) * Math.PI) / 180, height = Number(args.height ?? (args.whole ? 1.0 : 1.5));
+  const dist = Number(args.dist ?? 3), side = (Number(args.side ?? 25) * Math.PI) / 180;
   const fov = Number(args.fov ?? (args.whole ? 38 : 30));
   for (let k = 0; k < Number(args.n ?? 4); k++) {
     who = (await find(rows, [at.x, at.y], 0, who)) ?? who;
     // in front of them (they face east sin h, north -cos h), a little to one side, looking back at them
     const ce = who.e + dist * Math.sin(who.h + side), cn = who.n - dist * Math.cos(who.h + side);
     const heading = (Math.atan2(who.e - ce, who.n - cn) * 180) / Math.PI;
+    // at their own eye level, or half their height for the whole of them. The game's camera keeps an adult's eye level
+    // above the ground at least, so at a child it looks down
+    const up = Number(args.height ?? (args.whole ? 0.95 : 1.62) * who.scale) + 0.1;
+    const agl = Math.max(1.62, up);
+    const pitch = Number(args.pitch ?? (Math.atan2(up - agl, dist) * 180) / Math.PI - (args.whole ? 2 : 0));
     await page.evaluate(([x, y, a, hd, pt, fv]) => {
       window.__accra.look(x, y, a, hd, pt);
       const c = window.__accra.life.o.camera; c.fov = fv; c.updateProjectionMatrix();
-    }, [ce, cn, height, heading, Number(args.pitch ?? (args.whole ? -2 : -3)), fov]);
+    }, [ce, cn, agl, heading, pitch, fov]);
     await page.waitForTimeout(k === 0 ? 2500 : Number(args.every ?? 0.25) * 1000);
     const file = join(outDir, `${args.name ?? want[0]}-${k}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 92 });
-    console.log(`${file.replace(ROOT, '')}  look ${who.look}`);
+    console.log(`${file.replace(ROOT, '')}  look ${who.look} (face ${who.look & 31}), scale ${who.scale.toFixed(2)}`);
   }
 } finally {
   await browser.close();

@@ -277,6 +277,9 @@ const PRINT_GLSL = /* glsl */ `
     return mix(mean, mix(mix(c, c3, w3), c2, w2), show);
   }`;
 
+/** where the head turns on the neck in the rest pose (the rig's head bone, tools/npc/people/rig.py) */
+const HEAD_JOINT = [0.0, 1.5109, 0.005];
+
 /** linear colours of hair: black, a softer black, brown, grey (the simulation picks one: ped.rs dress) */
 const HAIR_COLOURS = 'c < 0.5 ? vec3(0.012, 0.010, 0.009) : c < 1.5 ? vec3(0.022, 0.016, 0.012) : c < 2.5 ? vec3(0.05, 0.028, 0.016) : vec3(0.30, 0.295, 0.29)';
 
@@ -336,6 +339,8 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
   const art = !cast && level < 2 && prints;
   const sheet = look?.sheet ?? null;
   const faces = art && sheet && level === (look?.faceLevel ?? 0) ? look?.faces ?? null : null;
+  // the faces' second sheet: the sculpted surface's direction, which lights the head's pixels in place of the mesh's
+  const forms = faces ? look?.forms ?? null : null;
   const faceFar = look?.faceFar ?? 13;
   const crop = cropGlsl(look?.crops ?? []);
   mat.onBeforeCompile = (sh, renderer) => {
@@ -343,6 +348,10 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
     if (faces) {
       sh.uniforms.uFaces = { value: faces };
       renderer.initTexture(faces);             // on the GPU with the program, at load
+    }
+    if (forms) {
+      sh.uniforms.uFaceForms = { value: forms };
+      renderer.initTexture(forms);
     }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
@@ -352,6 +361,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         uniform highp sampler2D uAnim;
         varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;
         ${art ? 'varying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair;' : cast || !prints ? '' : PRINT_INKS}
+        ${forms ? 'varying vec3 vPB0; varying vec3 vPB1;       // the rest pose\'s x and y axes as the eye sees them, for the face\'s forms' : ''}
         ${art ? '' : crop}
         vec4 iM;                 // the build, where spiderbench's bodyShape reads it
         ${BODY_SHAPE}
@@ -397,6 +407,18 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           lRest.x *= 1.0 + 0.075 * lJaw * (1.0 - smoothstep(1.545, 1.615, lRest.y)) * lFront;
           lRest.y -= 0.0075 * lChin * (1.0 - smoothstep(1.52, 1.60, lRest.y)) * lFront;
         }
+        if (mod(floor(lF.y / 256.0), 2.0) > 0.5) {
+          // a child: the same models drawn small, with a child's head for its body (grown about its joint, more the
+          // smaller the child: a five-year-old's head is five sixths of a grown one on a body two thirds the height)
+          float lHw = (abs(aSI.x - 4.0) < 0.5 ? aSW.x : 0.0) + (abs(aSI.y - 4.0) < 0.5 ? aSW.y : 0.0) + (abs(aSI.z - 4.0) < 0.5 ? aSW.z : 0.0) + (abs(aSI.w - 4.0) < 0.5 ? aSW.w : 0.0);
+          const vec3 lHj = vec3(${HEAD_JOINT.map((x) => x.toFixed(4)).join(', ')});
+          lRest = mix(lRest, lHj + (lRest - lHj) * clamp(1.0 + (0.9 - lD.z) * 1.25, 1.0, 1.4), lHw);
+          // a girl wears a woman's dress or top: it is drawn flat over the chest
+          if (mod(floor(lF.y / 512.0), 2.0) > 0.5 && lRest.z > 0.0 && lRest.y > 1.1 && lRest.y < 1.42) {
+            float lAng = abs(atan(lRest.x, lRest.z));
+            lRest.xz -= normalize(lRest.xz) * 0.030 * exp(-pow((lRest.y - 1.262) / 0.062, 2.0)) * (1.0 - smoothstep(0.5, 1.15, lAng));
+          }
+        }
         iM = vec4(0.0, 0.0, (lF.w + 0.2) * 100.0 + 0.5, 0.0);
         vec3 transformed = turnY((lSk * vec4(bodyShape(lRest), 1.0)).xyz * lD.z, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
         {
@@ -430,7 +452,8 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           vPRest = position;
           vPArt = vec4(lHead ? 1.0 : R > 3.5 && R < 4.5 ? 2.0 : 0.0, lShade, lPrint ? 1.0 : 0.0, patI + 8.0 * mod(lLook, 32.0));
           vPSkin = sk;
-          vPHair = vec4(hr, lHairId);`
+          vPHair = vec4(hr, lHairId);${forms ? `
+          { mat3 lM = mat3(lSk); vPB0 = normalMatrix * turnY(lM[0], lCs, lSn); vPB1 = normalMatrix * turnY(lM[1], lCs, lSn); }` : ''}`
     : cast ? '' : /* glsl */ `
           if (lHead) { float lG; c = mix(c, hr, lCrop(position, lHairId, lG)); }                   // cropped hair, per vertex
           ${prints ? 'if (lPrint) c = printMean(c, 1.0, patI);            // the far level: the mean colour of the print' : ''}`}
@@ -441,7 +464,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
     if (cast) castFragment(sh);
     else if (art) {
       const S = sheet;
-      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0;${PRINT_GLSL}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}`, /* glsl */ `
+      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0;${PRINT_GLSL}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}`, /* glsl */ `
         {
           // gradients outside the branches (they are undefined inside one); the work only where there is something to paint
           vec3 lDx = dFdx(vPRest), lDy = dFdy(vPRest);
@@ -462,7 +485,13 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
             vec4 lT = textureGrad(uFaces, (lCell + clamp(lFuv, vec2(${(0.5 / S.px).toFixed(5)}), vec2(${(1 - 0.5 / S.px).toFixed(5)}))) / vec2(${S.cols.toFixed(1)}, ${S.rows.toFixed(1)}), lGx, lGy);
             // the sheet is painted in one skin: what is skin takes this person's, what is not (an eye, a lash) keeps its own
             vec3 lC = lT.rgb * mix(vec3(1.0), vPSkin / vec3(${S.ref.map((x) => x.toFixed(4)).join(', ')}), lT.a) * vPArt.y;
-            diffuseColor.rgb = mix(diffuseColor.rgb, lC, lNear);
+            diffuseColor.rgb = mix(diffuseColor.rgb, lC, lNear);${forms ? `
+            // the forms: the sculpture's direction here and how matt it is, for the lighting below; all of it but at
+            // the sheet's edge, where the mesh's own takes over
+            vec4 lN = textureGrad(uFaceForms, (lCell + clamp(lFuv, vec2(${(1 / S.px).toFixed(5)}), vec2(${(1 - 1 / S.px).toFixed(5)}))) / vec2(${S.cols.toFixed(1)}, ${S.rows.toFixed(1)}), lGx, lGy);
+            vec2 lE = min(lFuv, 1.0 - lFuv);
+            lForm = vec4(lN.xyz * 2.0 - 1.0, lNear * smoothstep(0.0, 0.07, min(lE.x, lE.y)));
+            lRoughK = mix(1.0, lN.a * ${(S.gloss ?? 1.25).toFixed(3)}, lForm.w);` : ''}
           }` : ''}
           if (lHead) {
             float lKind;
@@ -477,9 +506,18 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           } else if (vPArt.x > 1.5) diffuseColor.rgb *= mix(1.0, lGrain(vPRest, 0.0), 1.0 - smoothstep(0.0008, 0.003, lFoot));
         }`);
       sh.fragmentShader = sh.fragmentShader.replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = clamp(vLMat.x * lRoughK, 0.05, 1.0);');
+      if (forms) {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        if (lForm.w > 0.0) {
+          // (the head turns as one piece: its third axis is the cross of the two the vertices sent)
+          vec3 lB0 = normalize(vPB0), lB1 = normalize(vPB1);
+          vec3 lFn = lB0 * lForm.x + lB1 * lForm.y + cross(lB0, lB1) * lForm.z;
+          normal = normalize(mix(normal, lFn, lForm.w) + vec3(0.0, 0.0, 1e-5));       // (never nothing: a NaN pixel is the whole frame once bloom has it)
+        }`);
+      }
     } else fragment(sh);
   };
-  mat.customProgramCacheKey = () => `life-ped3-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `life-ped4-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}`;
   return mat;
 }
 

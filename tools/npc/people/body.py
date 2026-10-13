@@ -12,6 +12,8 @@ Y = lambda name: float(HEAD[B[name], 1])
 J_SPINE, J_CHEST, J_NECK, J_HEAD = Y("spine"), Y("chest"), Y("neck"), Y("head")
 J_SHOULDER, J_ELBOW, J_WRIST = Y("upperArmL"), Y("forearmL"), Y("handL")
 J_HIP, J_KNEE, J_ANKLE = Y("thighL"), Y("shinL"), Y("footL")
+#: where the torso's mesh hands over to the head's, part of the way up the neck
+NECK_JOIN = 1.462
 
 
 def _blend(w: np.ndarray, lo, hi, t) -> None:
@@ -127,7 +129,7 @@ def body(female: bool) -> dict[str, Tube]:
                 (1.33, 0.162, 0.098, 0.102, 0, -0.004, 2.3), (1.375, 0.174, 0.090, 0.098, 0, -0.008, 2.45), (1.405, 0.178, 0.080, 0.092, 0, -0.009, 2.55),
                 (1.425, 0.170, 0.068, 0.084, 0, -0.009, 2.65), (1.442, 0.126, 0.058, 0.074, 0, -0.007, 2.4), (1.458, 0.082, 0.052, 0.064, 0, -0.003, 2.2),
                 (1.475, 0.055, 0.048, 0.057, 0, 0.0, 2.0), (1.50, 0.045, 0.045, 0.05, 0, 0.004, 2.0)]
-    torso = Tube("torso", rows[0][0], 1.50, sides=(22, 10, 6), rings=(22, 9, 4), keys=((0.9, 1.09, 1.25, 1.375, 1.425, 1.458), (0.9, 1.09, 1.3, 1.425), (1.05, 1.42)),
+    torso = Tube("torso", rows[0][0], NECK_JOIN + 0.014, sides=(22, 10, 6), rings=(22, 9, 4), ends=("pole", "open"), keys=((0.9, 1.09, 1.25, 1.375, 1.425, 1.444, NECK_JOIN), (0.9, 1.09, 1.3, 1.425, NECK_JOIN), (1.05, 1.42)),
                  weights=w_torso).profile(rows)
     if not f:
         torso.bump(1.275, 0.36, 0.05, 0.32, 0.009, both=True)       # the chest
@@ -142,14 +144,22 @@ def body(female: bool) -> dict[str, Tube]:
         torso.bump(1.3, np.pi - 0.5, 0.07, 0.32, 0.004, both=True)
         torso.bump(1.14, np.pi, 0.15, 0.12, -0.008)
         torso.bump(1.0, 0.0, 0.05, 0.5, 0.004)
-    torso.soften(0.006, 0.05).dome(0, 0.06).dome(1, 0.012)
+    torso.soften(0.006, 0.05).dome(0, 0.06)
+    # The torso runs up into the neck's own surface and ends there, where the head's mesh (which is the neck's too,
+    # tools/npc/people/head.py) begins: two coarse surfaces that crossed drew a ragged line round every throat
+    from .head import head_sdf
+    from .tube import Field, envelope
+    neck = envelope([Field(lambda P: head_sdf(P, f, "skull"))], torso, rho_max=0.3, step=0.004)
+    k = smooth(NECK_JOIN - 0.024, NECK_JOIN, torso.S)[:, None]
+    inside = 0.0015 * smooth(NECK_JOIN, NECK_JOIN + 0.012, torso.S)[:, None]
+    torso.R = np.where(neck > 0.0, torso.R * (1 - k) + (neck - inside) * k, torso.R)
     t["torso"] = torso
     # ---- neck
     k = 0.86 if f else 1.0
     rows = [(1.40, 0.062 * k, 0.057 * k, 0.065 * k, 0, -0.004, 2.0), (1.45, 0.055 * k, 0.053 * k, 0.060 * k, 0, 0.0, 2.0),
             (1.50, 0.052 * k, 0.051 * k, 0.057 * k, 0, 0.005, 2.0), (1.575, 0.051 * k, 0.049 * k, 0.055 * k, 0, 0.010, 2.0)]
-    # (only its root: from there up the neck is part of the head's mesh, tools/npc/people/head.py)
-    neck = Tube("neck", 1.40, 1.452, sides=(14, 8, 5), rings=(3, 2, 2), ends=("open", "open"), weights=w_neck).profile(rows)
+    # (not meshed: the neck is the torso's top and the head's mesh. Kept as a shape for what is laid round it)
+    neck = Tube("neck", 1.40, 1.452, sides=(14, 8, 5), rings=(3, 2, 2), ends=("open", "open"), weights=w_neck, levels=()).profile(rows)
     t["neck"] = neck
     # ---- arm
     k = 0.84 if f else 1.0

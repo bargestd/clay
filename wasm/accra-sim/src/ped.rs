@@ -18,6 +18,14 @@ pub const PF_JOG: u8 = 16;
 // what a person is, decided when dressed: carries a load on the head, is old
 const T_LOAD: u8 = 1;
 const T_OLD: u8 = 2;
+const T_CHILD: u8 = 4;
+/// in a school's colours
+const T_UNIFORM: u8 = 8;
+
+/// who dress() may make: grown people only, anyone (about one in eight a child, none after dark), a child
+pub const D_ADULT: u8 = 0;
+pub const D_ANY: u8 = 1;
+pub const D_CHILD: u8 = 2;
 
 // what a variant wears (tools/npc/pack_models.py; src/npc/assets.ts packs the bits): the top is a dress, the bottom a
 // skirt, top and bottom of one cloth (kaba and slit), office wear, sports wear, may carry a head load, often in print
@@ -102,7 +110,8 @@ pub struct Peds {
     /// face (5 bits), hairstyle (4: its own sex's eight, women's from 8), the optional parts' mask (8), print (3) and
     /// where it is worn (2), hair colour (2)
     pub look: Vec<f32>,
-    /// skin and footwear as packed colours; the sole (2 bits), the jaw and the chin (3 each); build (-0.12 slight .. 0.3 heavy)
+    /// skin and footwear as packed colours; the sole (2 bits), the jaw and the chin (3 each), a child (1), a girl
+    /// (1: the woman's model she wears is drawn flat-chested); build (-0.12 slight .. 0.3 heavy)
     pub skin: Vec<f32>,
     pub shoe: Vec<f32>,
     pub look2: Vec<f32>,
@@ -180,6 +189,12 @@ const FLAT_F: u32 = 0b0011_1110;
 // faces (tools/npc/people/faces.py): eight men's then eight women's; the older ones of each
 const OLD_M: [u32; 2] = [5, 7];
 const OLD_F: u32 = 5;
+// and after the sixteen grown faces two boys' and two girls'
+const FACE_BOY: u32 = 16;
+const FACE_GIRL: u32 = 18;
+// a public basic school's colours: a mustard shirt or dress, brown shorts or skirt
+const SCHOOL_TOP: u32 = 0xd8a224;
+const SCHOOL_BOTTOM: u32 = 0x5b3b20;
 const DOGS: [u32; 6] = [0xb88a4a, 0x9a6e44, 0xc9a26a, 0x4a2e1e, 0x2a211a, 0xd8cdb8];
 
 impl Sim {
@@ -233,6 +248,8 @@ impl Sim {
         let clip = if p.kind[i] == K_STRAY { C_WALK } else if fl & (PF_JOG | PF_RUN) != 0 { C_JOG }
             else if tr & T_LOAD != 0 { if (sd >> 25) & 3 == 0 { C_WALK_LOAD } else { C_WALK_CARRY } }
             else if tr & T_OLD != 0 && (sd >> 25) & 1 == 0 { C_WALK_OLD }
+            // a child does not stroll or read a phone: its own walk, or a quick one
+            else if tr & T_CHILD != 0 { if (sd >> 28) < 5 { C_WALK_BRISK } else { self.var_walk[p.variant[i] as usize] } }
             else {
                 let base = self.var_walk[p.variant[i] as usize];
                 match sd >> 28 {
@@ -249,11 +266,27 @@ impl Sim {
     }
 
     /// Who this is: which of the preset's people, in what colours and print, with which face, skin, hair, footwear
-    /// and build. `jog`: out for a run, and dressed for it where the preset has such a person.
-    fn dress(&mut self, i: usize, seed: u32, jog: bool) {
+    /// and build. `jog`: out for a run, and dressed for it where the preset has such a person. `who`: D_*.
+    /// A child is one of the same models drawn small, with a child's head for its body (the shader's), a child's
+    /// face, cropped hair, and as often as not a school's colours.
+    fn dress(&mut self, i: usize, seed: u32, jog: bool, who: u8) {
         let nv = self.cfg.n_variant;
         let h = |k: u32| hash32(seed ^ k.wrapping_mul(0x9E37_79B9));
         let mut variant = h(1) as usize % nv;
+        let child = who == D_CHILD || (who == D_ANY && !jog && self.cam.night < 0.5 && h(50) % 100 < 13);
+        if child {
+            // a boy in one of the men's clothes, a girl in one of the women's: nothing formal, and where the preset has
+            // them the shirt and shorts more often than not
+            let girl = h(51) & 1 == 0;
+            let fits = |v: usize| (self.var_f[v] != 0) == girl && self.var_kind[v] & (VK_FORMAL | VK_SUIT) == 0;
+            let n = (0..nv).filter(|&v| fits(v)).count();
+            if n > 0 {
+                variant = (0..nv).filter(|&v| fits(v)).nth(h(52) as usize % n).unwrap_or(variant);
+                if let Some(v) = (0..nv).find(|&v| fits(v) && self.var_kind[v] & VK_SPORT != 0) {
+                    if h(53) % 3 != 0 { variant = v }
+                }
+            }
+        }
         if jog {
             if let Some(v) = (0..nv).find(|&v| self.var_kind[v] & VK_SPORT != 0) {
                 if h(40) % 3 != 0 { variant = v }
@@ -275,10 +308,11 @@ impl Sim {
         // sack (tools/npc/pack_models.py LOADS, optional-part bit 64). The goods take the outer colour, the basin or tray the bag's.
         const GOODS: [u32; 10] = [0xe8862a, 0xc22a1e, 0x8aa23a, 0xe0c040, 0xc99a5c, 0x8a6a48, 0xdfe9ef, 0xd8cf9a, 0xb08050, 0x2a2826];
         const BASINS: [u32; 8] = [0xe9e8e2, 0x8fb4d6, 0xb9bcc0, 0xa3a7ab, 0x3f8a5e, 0x2f62a8, 0xb4322a, 0xe0b838];
-        let load = !jog && kind & VK_LOAD != 0 && h(20) % 100 < if female { 14 } else { 3 };
+        let load = !jog && !child && kind & VK_LOAD != 0 && h(20) % 100 < if female { 14 } else { 3 };
+        let uniform = child && h(54) % 100 < 55;
         // The face: one of its sex's eight, the two older men's and the older woman's less often
         let r = h(10) % 100;
-        let (face, old) = if female {
+        let (face, old) = if child { (if female { FACE_GIRL } else { FACE_BOY } + (h(31) & 1), false) } else if female {
             if r < 9 { (8 + OLD_F, true) } else { let k = h(31) % 7; (8 + if k >= OLD_F { k + 1 } else { k }, false) }
         } else if r < 12 { (OLD_M[(h(31) & 1) as usize], true) } else {
             let k = h(31) % 6;
@@ -295,7 +329,7 @@ impl Sim {
             (SKIN[k][2] + (SKIN[k + 1][2] - SKIN[k][2]) * t) * (1.0 - warm));
         // Hair: one of eight styles by how common each is; under a load or a cap only those that lie flat
         let (weights, flat) = if female { (&HAIR_F, FLAT_F) } else { (&HAIR_M, FLAT_M) };
-        let cap = !load && !female && !old && h(15) % 100 < 13;
+        let cap = !load && !female && !old && h(15) % 100 < if child { 4 } else { 13 };
         let total: u32 = (0..8).filter(|&s| !(load || cap) || flat >> s & 1 != 0).map(|s| weights[s]).sum();
         let mut roll = h(13) % total.max(1);
         let mut style = 1u32;
@@ -309,24 +343,29 @@ impl Sim {
             }
             roll -= weights[s];
         }
+        if child {
+            // schools keep hair short: a boy's shaved, low or faded; a girl's cropped natural hair, or rows, a bun, a puff
+            let r = h(13) % 100;
+            style = if female { if r < 55 { 2 } else if r < 75 { 4 } else if r < 90 { 1 } else { 0 } } else if r < 30 { 0 } else if r < 90 { 1 } else { 2 };
+        }
         // black, a softer black, brown, grey
         let hair_col = if old && h(11) % 5 != 0 { 3 } else { match h(11) % 20 { 0..=13 => 0, 14..=18 => 1, _ => 2 } };
         let mut mask = 0u32;
         if cap { mask |= O_CAP }
-        if female && h(16) % 100 < 55 { mask |= O_JEWEL }
+        if female && !child && h(16) % 100 < 55 { mask |= O_JEWEL }
         if load { mask |= O_LOAD }
         // Footwear: a sandal, or the variant's closed shoe; the office and a run are no place for sandals
         let open = kind & VK_FORMAL == 0 && !jog && h(12) % 100 < if female { 56 } else { 44 };
         mask |= if open { O_OPEN } else { O_CLOSED };
         let shoe_kind = self.var_shoe[variant];
-        let shoe = if open { pick(&SLIDES, 33) } else { match shoe_kind { 1 => pick(&LEATHER, 33), 2 => pick(&FLATS, 33), _ => pick(&TRAINERS, 33) } };
+        let shoe = if open { pick(&SLIDES, 33) } else if uniform { 0x121214 } else { match shoe_kind { 1 => pick(&LEATHER, 33), 2 => pick(&FLATS, 33), _ => pick(&TRAINERS, 33) } };
         // the sole: white under a trainer more often than not, dark under leather, the sandal's own
         let sole = if open { 1 + h(34) % 2 } else { match shoe_kind { 1 => 1, 2 => 1 + h(34) % 2, _ => if h(34) % 4 == 0 { 1 } else { 0 } } };
         // Wax prints and woven cloth (src/npc/materials.ts waxPrint, motifs 1 to 7). `worn`: 1 the top (a dress is its
         // top), 2 the bottom, 3 both in the one cloth. Kaba and slit is nearly always the one cloth; about half of the
         // dresses, a man's loose shirt often, the office never
         let r = h(24) % 100;
-        let worn = if kind & VK_FORMAL != 0 || jog { 0 }
+        let worn = if kind & VK_FORMAL != 0 || jog || uniform { 0 }
             else if kind & VK_SUIT != 0 { if r < 82 { 3 } else { 0 } }
             else if kind & VK_DRESS != 0 { (r < 52) as u32 }
             else if kind & VK_SKIRT != 0 { if r < 18 { 3 } else if r < 48 { 2 } else { (r < 64) as u32 } }
@@ -336,22 +375,30 @@ impl Sim {
         let pattern = if worn == 0 { 0 } else { 1 + h(23) % 7 };
         let p = &mut self.p;
         p.variant[i] = variant as u8;
-        p.c_top[i] = top;
+        // a school's colours are the same on every child of it, give or take the wash
+        let wash = |c: u32, k: u32| {
+            let (r, g, b) = crate::util::hex(c);
+            let m = 0.94 + 0.1 * unit(h(k));
+            pack_rgb(r * m, g * m, b * m)
+        };
+        p.c_top[i] = if uniform { wash(SCHOOL_TOP, 3) } else { top };
         // one cloth: the skirt is the top's
-        p.c_bot[i] = if kind & VK_SUIT != 0 || worn == 3 { top } else { bottom };
+        p.c_bot[i] = if uniform { wash(SCHOOL_BOTTOM, 5) } else if kind & VK_SUIT != 0 || worn == 3 { top } else { bottom };
         p.c_out[i] = if load { dye(pick(&GOODS, 21), 7) } else { dye(pick(&SUITS, 6), 7) };
         p.c_acc[i] = if load { dye(pick(&BASINS, 22), 9) } else { dye(pick(&BAGS, 8), 9) };
         // exact in a float: 24 bits
         p.look[i] = (face | (style + if female { 8 } else { 0 }) << 5 | mask << 9 | pattern << 17 | worn << 20 | hair_col << 22) as f32;
         p.skin[i] = skin;
         p.shoe[i] = pack_hex(shoe);
-        p.look2[i] = (sole | (h(35) % 8) << 2 | (h(36) % 8) << 5) as f32;
+        // (a child's jaw is narrow and its chin short)
+        p.look2[i] = if child { sole | (h(35) % 2) << 2 | (h(36) % 2) << 5 | 1 << 8 | (female as u32) << 9 } else { sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 } as f32;
         // build: most people near the middle, some slight, some heavy; nobody out running is heavy
         let b = unit(h(37));
-        p.build[i] = if jog { -0.08 + 0.1 * b } else if b < 0.16 { -0.12 + 0.06 * unit(h(38)) } else if b < 0.80 { -0.05 + 0.12 * unit(h(38)) } else { 0.08 + 0.2 * unit(h(38)) }
+        p.build[i] = if child { -0.12 + 0.08 * b } else if jog { -0.08 + 0.1 * b } else if b < 0.16 { -0.12 + 0.06 * unit(h(38)) } else if b < 0.80 { -0.05 + 0.12 * unit(h(38)) } else { 0.08 + 0.2 * unit(h(38)) }
             + if female { 0.02 } else { 0.0 };
-        p.traits[i] = if load { T_LOAD } else { 0 } | if old { T_OLD } else { 0 };
-        p.scale[i] = (if female { 0.93 } else { 0.99 }) + 0.09 * unit(h(18));
+        p.traits[i] = if load { T_LOAD } else { 0 } | if old { T_OLD } else { 0 } | if child { T_CHILD } else { 0 } | if uniform { T_UNIFORM } else { 0 };
+        // a grown person's height; a child's, from about five years old to twelve (1.05 to 1.4 m)
+        p.scale[i] = if child { 0.60 + 0.20 * unit(h(18)) } else { (if female { 0.93 } else { 0.99 }) + 0.09 * unit(h(18)) };
         p.seed[i] = seed;
         p.dog_col[i] = pack_hex(DOGS[(h(19) >> 4) as usize % DOGS.len()]);
     }
@@ -391,12 +438,22 @@ impl Sim {
     }
 
     fn spawn_walker(&mut self, e: usize, side: i8, s: f32, seed: u32, kind: u8) -> bool {
-        let Some((off, raise)) = self.walk_off(e, side, seed) else { return false };
-        let Some(i) = self.p.alloc() else { return false };
+        let Some(i) = self.spawn_walker_as(e, side, s, seed, kind, None) else { return false };
+        // children go about in twos more often than alone: a second one beside the first, the same way at the same pace
+        if self.p.traits[i] & T_CHILD != 0 && hash32(seed ^ 0xC41D) % 100 < 55 {
+            self.spawn_walker_as(e, side, (s - 0.75).max(0.5), hash32(seed ^ 0x2C41D), kind, Some(i));
+        }
+        true
+    }
+
+    /// `lead`: the child this one walks with
+    fn spawn_walker_as(&mut self, e: usize, side: i8, s: f32, seed: u32, kind: u8, lead: Option<usize>) -> Option<usize> {
+        let (off, raise) = self.walk_off(e, side, seed)?;
+        let i = self.p.alloc()?;
         let h = hash32(seed ^ 0x7777);
         // about one in fifty is out for a run
-        let jog = kind == K_WALK && (h >> 20) % 50 == 0;
-        self.dress(i, seed, jog);
+        let jog = kind == K_WALK && lead.is_none() && (h >> 20) % 50 == 0;
+        self.dress(i, seed, jog, if lead.is_some() { D_CHILD } else if kind == K_WALK { D_ANY } else { D_ADULT });
         let p = &mut self.p;
         p.alive[i] = true;
         p.n += 1;
@@ -429,7 +486,26 @@ impl Sim {
             if jog {
                 p.speed[i] = 2.5 + 0.8 * unit(h >> 3);
                 p.flags[i] |= PF_JOG;
+            } else if p.traits[i] & T_CHILD != 0 {
+                // a child walks a little slower on shorter legs; one in ten runs
+                p.speed[i] = 0.85 + 0.45 * unit(h >> 3);
+                if (h >> 16) % 10 == 0 && lead.is_none() {
+                    p.speed[i] = 2.0 + 0.8 * unit(h >> 3);
+                    p.flags[i] |= PF_JOG;
+                }
             } else if (h >> 16) % 16 == 0 && self.cfg.dog_cap > 0 { p.flags[i] |= PF_DOG }
+            if let Some(l) = lead {
+                // with the first: its way, its pace, and its school's colours if it wears them
+                p.dir[i] = p.dir[l];
+                p.speed[i] = p.speed[l];
+                p.flags[i] = p.flags[l] & (PF_JAY | PF_JOG);
+                if p.traits[l] & T_UNIFORM != 0 {
+                    p.c_top[i] = p.c_top[l];
+                    p.c_bot[i] = p.c_bot[l];
+                    p.traits[i] |= T_UNIFORM;
+                    p.look[i] = (p.look[i] as u32 & !(0x1F << 17)) as f32;
+                }
+            }
         }
         let k = e * 2 + if side > 0 { 0 } else { 1 };
         self.eside_n[k] = self.eside_n[k].saturating_add(1);
@@ -450,7 +526,7 @@ impl Sim {
         let sp = self.p.speed[i];
         self.walk_clip(i, sp);
         self.p.clipb_t[i] = -10.0;
-        true
+        Some(i)
     }
 
     fn spawn_stander(&mut self, spot: usize, k: u32) -> bool {
@@ -461,7 +537,7 @@ impl Sim {
         }
         let Some(i) = self.p.alloc() else { return false };
         let seed = hash32(spot as u32 * 4 + k + 0x5107);
-        self.dress(i, seed, false);
+        self.dress(i, seed, false, D_ADULT);
         // the way the stall or the stop faces (clockwise from north), and across it
         let (fx, fy) = (hd.sin(), hd.cos());
         let (rx, ry) = (fy, -fx);
@@ -584,7 +660,7 @@ impl Sim {
                             break 'area;
                         }
                         let Some(i) = self.p.alloc() else { break 'area };
-                        self.dress(i, hsh, false);
+                        self.dress(i, hsh, false, D_ANY);
                         self.w_live[k >> 5] |= 1 << (k & 31);
                         let p = &mut self.p;
                         p.alive[i] = true;

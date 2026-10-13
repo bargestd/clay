@@ -135,13 +135,15 @@ export interface Quality {
    *  40 to 99% of that), laid out again by the simulation's worker when the camera has moved 250 m (0.05 to 0.7 ms
    *  of wasm, then 1,300 to 12,700 ground heights, 3,000 a step) and uploaded once. Main thread: 35 ns a frame */
   flowRadius: number;
-  /** street life's surface detail: painted faces on the nearest people (one sheet of sixteen, 1280 x 1280, 8.7 MB with
-   *  its mipmaps, 0.22 MB to fetch: on the near level within 13 or 20 m, and where the middle level is the nearest
-   *  (`lifeDetail` 1) on it within 9 m), wax prints and the hairline and grain of cropped hair drawn by the fragment
-   *  shader at the near and middle levels (no texture), and an atlas for the lamp lenses, grilles and number plates of
-   *  near vehicles (1024 x 1024, 5.3 MB, `lifeDetail` 2 and up). Head loads, hair that stands off the head and footwear
-   *  are geometry and are there regardless. Off: the plain programs, no texture, no per-pixel work (hair is coloured
-   *  per vertex, faces are bare). No draw is added either way. Measured with all of street life: +0.0 to +0.2 ms */
+  /** street life's surface detail: painted faces on the nearest people (twenty of them on two sheets: colour, 1280 x
+   *  1600, and the sculpted surface's direction with how matt it is, 640 x 800, which lights the face in place of
+   *  the coarse mesh; 13.6 MB together with their mipmaps, 0.27 MB to fetch: on the near level within 13 or 20 m, and
+   *  where the middle level is the nearest (`lifeDetail` 1) on it within 9 m), wax prints and the hairline and grain of
+   *  cropped hair drawn by the fragment shader at the near and middle levels (no texture), and an atlas for the lamp
+   *  lenses, grilles and number plates of near vehicles (1024 x 1024, 5.3 MB, `lifeDetail` 2 and up). Head loads, hair
+   *  that stands off the head and footwear are geometry and are there regardless. Off: the plain programs, no
+   *  texture, no per-pixel work (hair is coloured per vertex, faces are bare). No draw is added either way. Measured
+   *  with all of street life: +0.0 to +0.2 ms */
   lifeArt: boolean;
 }
 

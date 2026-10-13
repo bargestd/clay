@@ -15,10 +15,12 @@ interface VehiclesJson {
   vertex0?: number; atlas?: { file: string };
   models: { name: string; len?: number; wid?: number; hgt?: number; lods: LodRec[] }[];
 }
-/** the sheet of painted faces (tools/npc/people/faces.py): cells of `px`, men's then women's; the skin it is painted in
- *  (linear); how a cell is laid round the head (the angle it reaches each way, how much closer its columns are at the
- *  front, the heights of its top and bottom edge) */
-export interface FaceSheet { file: string; cols: number; rows: number; px: number; men: number; women: number; ref: number[]; thMax: number; warp: number; yTop: number; yBot: number }
+/** the sheets of painted faces (tools/npc/people/faces.py): cells of `px`, men's, women's, boys', girls'; the skin they
+ *  are painted in (linear); how a cell is laid round the head (the angle it reaches each way, how much closer its
+ *  columns are at the front, the heights of its top and bottom edge); the second sheet (the surface's direction, and
+ *  how matt it is as a fraction of `gloss`) */
+export interface FaceSheet { file: string; forms?: string; cols: number; rows: number; px: number; men: number; women: number; ref: number[]; thMax: number; warp: number; yTop: number; yBot: number;
+  gloss?: number }
 interface PeopleJson {
   vertex: number; nb: number; bones: { name: string; head: number[] }[]; frames: number; anim: number;
   faces?: FaceSheet;
@@ -46,7 +48,7 @@ export interface VehicleModels {
 /** what the people's shaders need beyond the models: the sheet of faces (the texture on the presets that draw it, and
  *  within how many metres: the paint fades out just short of that) and at which level it is drawn (0 the near one; 1 on
  *  the preset whose nearest level is the middle one), the cropped hairstyles, and whether prints are drawn */
-export interface PeopleLook { sheet: FaceSheet | null; faces: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean }
+export interface PeopleLook { sheet: FaceSheet | null; faces: THREE.Texture | null; forms: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean }
 
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
@@ -72,14 +74,14 @@ async function json<T>(url: string): Promise<T> {
 }
 /** A colour texture with its mipmaps (v runs down, as the packer's coordinates do). `bytes`: what it holds on the GPU.
  *  Null when it cannot be had: the models are then drawn as they are without it. */
-async function image(url: string, anisotropy: number): Promise<{ tex: THREE.Texture; bytes: number; download: number } | null> {
+async function image(url: string, anisotropy: number, colour = true): Promise<{ tex: THREE.Texture; bytes: number; download: number } | null> {
   try {
     const r = await fetch(url);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const blob = await r.blob();
     const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const tex = new THREE.Texture(bmp);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     tex.flipY = false;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -197,8 +199,9 @@ export async function loadPeople(root: string, variants: number, detail: number,
   const [meta, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
     detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
   // the faces where there is a level close enough to show them: the near one, or the middle one where that is the nearest
-  const faces = art && detail >= 1 && meta.faces ? await image(root + meta.faces.file, 2) : null;
-  let bytes = faces?.bytes ?? 0;
+  const [faces, forms] = art && detail >= 1 && meta.faces
+    ? await Promise.all([image(root + meta.faces.file, 2), meta.faces.forms ? image(root + meta.faces.forms, 2, false) : null]) : [null, null];
+  let bytes = (faces?.bytes ?? 0) + (forms?.bytes ?? 0);
   const lods: (THREE.BufferGeometry | null)[][] = [];
   const nv = Math.min(variants, meta.variants.length, MAX_VARIANT);
   const vtab = new Float32Array(MAX_VARIANT * 4);
@@ -223,6 +226,6 @@ export async function loadPeople(root: string, variants: number, detail: number,
   return { lods, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
-    look: { sheet: meta.faces ?? null, faces: faces?.tex ?? null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art },
-    download: buf.byteLength + (buf0?.byteLength ?? 0) + (faces?.download ?? 0) };
+    look: { sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art },
+    download: buf.byteLength + (buf0?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

@@ -14,7 +14,7 @@ DEFAULT = {
 
 
 def albedo(g: dict, look: dict | None = None, faces=None) -> tuple[np.ndarray, np.ndarray]:
-    """`faces`: (sheet, info) from faces.sheet(); the look's "face" picks the cell"""
+    """`faces`: (colour sheet, form sheet, info) from faces.sheet(); the look's "face" picks the cell"""
     L = DEFAULT | (look or {})
     reg = g["reg"]
     sk = np.array(L["skin"])
@@ -31,16 +31,22 @@ def albedo(g: dict, look: dict | None = None, faces=None) -> tuple[np.ndarray, n
         col[m] = c
         rough[m] = ro
     if faces is not None and "face" in L:
+        # the painted face: the colour sheet (skin takes this person's own), and the form sheet, which gives the head's
+        # pixels the sculpture's direction in place of the coarse mesh's (g["n"] is changed) and says how matt they are
         from . import faces as fc
-        sheet, info = faces
+        colour, form, info = faces
         m = reg == rig.FACE
         rest = g["rest"][m]
         th = np.arctan2(rest[:, 0], rest[:, 2])
-        c, a, on = fc.sample(sheet, info, L["face"], th, rest[:, 1])
+        c, on = fc.sample(colour, info, L["face"], th, rest[:, 1])
+        a = c[:, 3]
         ratio = sk / np.asarray(info["ref"])
-        c = c * (1.0 + (ratio - 1.0) * a[:, None])
-        col[m] = np.where(on[:, None], c, sk)
-        rough[m] = np.where(on, 0.62 - 0.3 * (1 - a), 0.62)
+        col[m] = np.where(on[:, None], c[:, :3] * (1.0 + (ratio - 1.0) * a[:, None]), sk)
+        f, _ = fc.sample(form, info, L["face"], th, rest[:, 1])
+        w = (fc.edge_weight(th, rest[:, 1]) * on)[:, None]
+        n = g["n"][m] * (1 - w) + f[:, :3] * w
+        g["n"][m] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        rough[m] = np.where(on, 0.62 * f[:, 3] * info["gloss"], 0.62)
     hc = np.array(L["hair"])
     if "crop" in L:
         # cropped hair, painted on the head: the same rule as the shader's

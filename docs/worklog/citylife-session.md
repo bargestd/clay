@@ -398,3 +398,59 @@ Medium: +0.10 / +0.20 and +0.10 / +0.10 before; +0.20 / +0.20 and +0.10 / +0.00 
 - `node tools/npc/peopleshots.mjs --at=makola --clip=walkF --n=4`: the camera walks up to someone playing a clip.
 - `node tools/npc/gait_sheet.mjs --dir=...`: the clips as jointed figures.
 - Screens: `docs/screens/citylife/people/`.
+
+## Fourth pass: children, and the faces again (13 Oct)
+
+Kobina: "commit and add children then let's improve the faces, they are not nice. [use] my reference images to make
+beautiful faces." The third pass was committed first (d36bcc5: this session's files and hunks only, type-checked and
+built on their own from a temporary index, as the other sessions commit).
+
+### Faces
+
+What was wrong: flat paint on a head whose forms the coarse mesh could not carry (a band across the mouth from a jaw
+squared off in height, a nose with separate lumps for wings, a mask of shade round the mouth), eyes too wide open over
+a small iris, thin brows, lips whose colour did not follow their form.
+
+- **The head was sculpted again** (`head.py`): a jaw squared in plan only, cheekbones, an arch of brow over each eye,
+  a nose whose wings run into its tip, lips with a bow and a fuller lower lip; a softer version for women and another
+  for children (smaller nose and brow, fuller cheeks, a small chin).
+- **A second sheet carries the forms** (`faces.py`, `faces_n.webp`): for each texel of a face, the way the sculpted
+  surface faces there, with the fine relief the paint adds (the dome of an eye, the fold of a lid, a nostril, the line
+  of the mouth), and how matt it is. The near program lights the head's pixels by it in place of the mesh's own
+  direction, so a lid, a lip and the side of a nose catch the sun as the form would. The head's mesh went back to
+  about 2,400 triangles: its job is the outline.
+- **The paint** is done at twice the sheet's size and averaged down: lids that sit lower over a larger iris with its
+  own light, a lash line and lashes, brows drawn as hairs along their own way, lips to the sculpture's own lines with
+  a rosy lower lip, a light lip colour (mauve) beside the red, beards that end under the jaw instead of on a line
+  across the neck, a softer grey for the old.
+- Torso and neck now meet on one ring (the head's mesh starts where the torso's ends): the ragged line round every
+  throat is gone.
+- Twenty faces: 8 men, 8 women, 2 boys, 2 girls.
+
+Still weak: one sculpture a sex (faces differ by paint, jaw and chin); in deep shade the faces go flat; the hair
+volumes' edges are jagged close up; the gold hoops are thin.
+
+### Children
+
+About one walker in eight by day is a child, none after dark (and among the people away from the roads too). A child
+is one of the same eight models drawn small (0.60 to 0.80: about five to twelve years old), with a child's head for
+its body (the shader grows the head about its joint, more the smaller the child), a child's face and softer head
+forms in the sheet, cropped hair, a narrow jaw, and a girl's dress or top drawn flat over the chest. A little over
+half wear a school's colours (a mustard top over brown). They walk in twos more often than alone (the second is
+spawned beside the first with its way, pace and colours), walk a little slower, never stroll or read a phone, and one
+in ten runs. No new model, draw or texture: `dress()` decides, a bit in the record tells the shader.
+
+### Cost (`lifeprof`, off -> on, 3 rounds x 240 frames, M3 Pro, Chromium uncapped, fairly quiet: off spread 0.1 to 0.4)
+
+| Preset, viewport | kerb | Makola |
+|---|---|---|
+| Low 412x915 | 2.30 -> 2.30 (0.00) | 2.40 -> 2.40 (0.00) |
+| Medium 1600x900 | 2.90 -> 2.90 (0.00) | 2.80 -> 2.90 (+0.10) |
+| High 1920x1080 | 8.00 -> 8.20 (+0.20) | 7.00 -> 7.10 (+0.10) |
+
+The same as before the pass (0.00 / 0.00, +0.10 / +0.10, +0.20 / 0.00). GPU memory (`life`): High 23.1 MB (18.4),
+Medium 14.6 MB (9.95), Low 1.02 MB: the colour sheet is a row taller and the form sheet is new. Download: faces 183 +
+88 kB (was 219). Worker 0.20 ms a step natively at Makola; wasm 221 kB (218). Draws and programs: unchanged in number
+(the near people program has one more fetch on a head's pixels and two more varyings). Not run: the bench flight.
+
+Screens: `docs/screens/citylife/people2/`. `peopleshots.mjs` can now pick by `--face=N`, `--child`, `--adult`.
