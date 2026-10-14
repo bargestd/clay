@@ -441,6 +441,24 @@ Not measured: other hardware
 ```
 Tools: `node tools/editor/tunnelprof.mjs [--n=20]`; `check.mjs --steps=tunnel`.
 
+## 15 Oct 2026: files: open, export GLB and back
+
+**Files** (one menu in the toolbar): *Download edit files* (as before), *Open world file…* (Clay's project Load: a
+`world.json` from disk replaces the world edits, is saved as Save saves it, and the page loads again on it; Clay's
+project file is its whole scene, the game's is its edit files), and *Export GLB* (Clay's `exportSceneGLTF`, three's
+GLTFExporter, binary, only what is visible) on the isolated blocks, or the block in the middle of the view: the
+ground under them (a 4 m grid of the game's heights: the GPU makes the terrain, the scene does not hold it), the
+city's buildings (the authored ones' packed faces unpacked into quads), walls, roads and street detail of those
+blocks with their vertex colours, the hand-built models and street furniture standing there, and what the editor
+placed, centred on the blocks' middle at the ground. The game's shaders do not travel: shapes and colours do. The
+file's name carries that origin (`accra-43-9-o1750.0_-5250.0_35.5.glb`), and a file with one imported through the
+Asset Library is placed at it, on its own origin (`AssetPlace.abs`) in its own units: out to Blender and back, it
+stands where it came from. A block: 1.8 MB, 126 ms to make (its longest frame 39 ms; an editor action, nothing in
+the frame otherwise).
+
+Also: a model's parts merge only when their attributes agree in layout too (an exported block's colours come in
+three and four components; the merge had dropped those parts).
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -456,6 +474,8 @@ Tools: `node tools/editor/tunnelprof.mjs [--n=20]`; `check.mjs --steps=tunnel`.
 - `node tools/editor/sculptprof.mjs`: the sculpted terrain against the terrain without the sculpt code.
 - `node tools/editor/paintprof.mjs`: the terrain with its paint path against without.
 - `__accra.editor.snapshot()`: the world edits as Save would write them, without writing (reload checks).
+- `check.mjs --steps=export`: a block out as GLB and imported back (the import's save to the project refused, so
+  nothing is written).
 
 ## Gotchas
 

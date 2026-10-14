@@ -2,12 +2,14 @@
 // transform tools (scale is X here, S flies backwards), the grid's blocks and isolation, the place tools for what the
 // game can place (with Clay's own Road and Paint Road), Clay's terrain brushes, and Save into the world data instead of Clay's project file and
 // GLB export.
+import { useRef, useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
 import { Icon } from './icons';
 import ToolGroupButton, { type GroupTool } from './ToolGroupButton';
 import { ZOOM_ICON } from './zoomIcon';
-import { saveAll, downloadAll } from '../../../actions';
+import { useDismissOnOutside } from './useDismissOnOutside';
+import { saveAll, downloadAll, exportGlb, openWorld } from '../../../actions';
 import { toolButtonList } from '../../../extensions';
 import { useTools } from '../../../tools';
 
@@ -39,6 +41,28 @@ const INFRA_GROUP: GroupTool[] = [
   { id: 'place.bridge', label: 'Bridge', icon: 'place.bridge' },
   { id: 'place.tunnel', label: 'Tunnel', icon: 'place.tunnel' },
 ];
+
+/** Accra Flight: the edit files (Clay's project Save/Load and its GLB export, as one menu) */
+function FilesMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismissOnOutside(open, ref, () => setOpen(false));
+  const item = (label: string, title: string, run: () => void) => (
+    <button type="button" className="ctx-item" title={title} onClick={() => { setOpen(false); run(); }}>{label}</button>
+  );
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button className={`tool wide ${open ? 'tool-active' : ''}`} title="The edit files: download, open, export GLB" onClick={() => setOpen(!open)}><Icon name="download" /> Files</button>
+      {open && (
+        <div className="status-dropup" style={{ top: 'calc(100% + 6px)', bottom: 'auto', width: 250, padding: 4 }}>
+          {item('Download edit files', 'world.json and city-edits.json, as downloads', downloadAll)}
+          {item('Open world file…', 'A world.json from disk replaces the world edits (saved as Save saves them), and the page loads again', openWorld)}
+          {item('Export GLB', 'The isolated blocks (or the block in the middle of the view) as shapes and colours, for Blender; imported back (Assets → Import), it stands where it came from', exportGlb)}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function Toolbar() {
   const activeTool = useEditor((s) => s.activeTool);
@@ -148,7 +172,7 @@ export default function Toolbar() {
         <button className={`tool wide ${dirty ? 'tool-active' : ''}`} title="Save into the world data (Ctrl+S)" onClick={() => void saveAll()}>
           <Icon name="save" /> {dirty ? 'Save' : 'Saved'}
         </button>
-        <button className="tool wide" title="Download the edit files (world.json, city-edits.json)" onClick={downloadAll}><Icon name="download" /> Files</button>
+        <FilesMenu />
         <button className="tool wide" title="Close the editor (T)" onClick={() => setEditing(false)}><Icon name="close" /> Play</button>
       </div>
     </div>

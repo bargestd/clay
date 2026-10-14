@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridge,tunnel').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridge,tunnel,export').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -562,6 +562,39 @@ try {
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.undo(); s.setTool('select'); });
     await page.waitForTimeout(1500);
     console.log('  undone:', await rec(), '| ground', await groundAt());
+  }
+  if (steps.has('export')) {
+    // Export GLB: an isolated block out as a file, then imported back (its saving to the project is refused here, so
+    // the check writes nothing: Clay's session-only import), standing where it came from
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('select'); s.setBlocks(['43,9']); s.isolate(['43,9']); });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => window.__accra.idle(30000));
+    await page.locator('button.tool', { hasText: 'Files' }).click();
+    // (the longest frame while it exports: its main-thread time)
+    await page.evaluate(() => { window.__worst = 0; let last = performance.now(); const f = () => { const now = performance.now(); window.__worst = Math.max(window.__worst, now - last); last = now; if (!window.__stopWorst) requestAnimationFrame(f); }; window.__stopWorst = false; requestAnimationFrame(f); });
+    const t0 = Date.now();
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByText('Export GLB', { exact: true }).click()]);
+    const tookMs = Date.now() - t0;
+    const worst = await page.evaluate(() => { window.__stopWorst = true; return window.__worst; });
+    console.log('export: took', tookMs, 'ms, longest frame', worst.toFixed(0), 'ms');
+    const file = join(out, dl.suggestedFilename());
+    await dl.saveAs(file);
+    const { readFile } = await import('node:fs/promises');
+    const buf = await readFile(file), len = buf.readUInt32LE(12), json = JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
+    console.log('export:', dl.suggestedFilename(), (buf.length / 1e6).toFixed(2), 'MB |', json.meshes?.length, 'meshes,', json.nodes?.length, 'nodes, extensions', JSON.stringify(json.extensionsUsed ?? []));
+    // (refused with a 405, which the page reads as no dev server; counted out of the errors below)
+    await page.route('**/__asset**', (r) => r.fulfill({ status: 405, body: 'not here' }));
+    const nErr = errors.length;
+    await page.evaluate(() => window.__accra.editor.store.getState().isolate([]));
+    await page.waitForTimeout(1500);
+    await page.setInputFiles('input[type=file][accept=".glb,.gltf"]', file);
+    await page.waitForTimeout(4000);
+    console.log('  imported back:', await page.evaluate(() => JSON.stringify((window.__accra.editor.host.worldEdits.data.assets ?? []).map((a) => ({ asset: a.asset, x: a.x, y: a.y, abs: a.abs, fit: a.fit })))));
+    errors.splice(nErr, errors.filter((e, i) => i >= nErr && /status of 405/.test(e)).length);
+    await shot('38-export-back');
+    await page.unroute('**/__asset**');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.setTool('select'); });
+    await page.waitForTimeout(800);
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

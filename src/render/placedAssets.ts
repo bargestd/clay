@@ -114,7 +114,10 @@ export class PlacedAssets {
         const mat = m.material, plain = plainLook(mat);
         const g = plain ? folded(m.geometry, local, plain) : m.geometry.clone().applyMatrix4(local);
         const material = plain ? this.look[plain.side === THREE.DoubleSide ? 1 : 0] : mat;
-        const key = `${material.uuid}|${Object.keys(g.attributes).sort().join(',')}|${g.index ? 'i' : 'n'}`;
+        // (what merges must agree on every attribute's layout, not only its name)
+        const layout = Object.entries(g.attributes).sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => `${k}:${v.itemSize}:${(v as THREE.BufferAttribute).array.constructor.name}:${v.normalized ? 1 : 0}`).join(',');
+        const key = `${material.uuid}|${layout}|${g.index ? 'i' : 'n'}`;
         let e = groups.get(key);
         if (!e) groups.set(key, (e = { material, list: [] }));
         e.list.push(g);
@@ -147,7 +150,10 @@ export class PlacedAssets {
 
   /** a placement's matrix: on the ground (its model's lowest point at its foot), turned, stretched, fitted */
   private matrixOf(p: AssetPlace, t: Template, out: THREE.Matrix4): THREE.Matrix4 {
-    const g = this.terrain.heightAt(p.x, p.y), f = p.fit === false ? 1 : t.fit;
+    const f = p.fit === false ? 1 : t.fit;
+    // (a model that keeps its own origin: at that height, not lifted onto the ground)
+    if (p.abs !== undefined) return out.compose(V.set(p.x, p.abs + p.dz, -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f));
+    const g = this.terrain.heightAt(p.x, p.y);
     out.compose(V.set(p.x, g + p.dz, -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f));
     return out.multiply(M.makeTranslation(0, t.box.isEmpty() ? 0 : -t.box.min.y, 0));
   }

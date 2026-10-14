@@ -23,6 +23,7 @@ import { useTools } from '../tools';
 import { setData, setDataStep, Note, Row } from '../ui/props';
 import type { AssetFile, AssetPlace } from '../../data/worldEdits';
 import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
+import { exportOrigin } from '../exportGlb';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 
 export const ASSETS = 'g:assets';
@@ -56,6 +57,7 @@ export function recOf(e: EntityBase): AssetPlace {
   };
   if (e.name !== assetStore.get(r.asset)?.name) r.name = e.name;
   if (d.fit === false) r.fit = false;
+  if (typeof d.abs === 'number') r.abs = d.abs;
   if (d.model) r.model = String(d.model);
   if (!shown(e)) r.hidden = true;
   return r;
@@ -63,11 +65,11 @@ export function recOf(e: EntityBase): AssetPlace {
 
 /** an asset's entity (filed under `parentId`: its position is then the world's, which the caller makes local) */
 function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBase {
-  const g = host().terrain.heightAt(r.x, r.y);
+  const g = r.abs ?? host().terrain.heightAt(r.x, r.y);
   return entity({
     id: `asset:${r.id}`, name: r.name ?? assetStore.get(r.asset)?.name ?? r.asset, kind: 'asset', parentId,
     position: [r.x, g + r.dz, -r.y], rotation: [0, r.turn, 0], scale: [r.scale[0], r.scale[1], r.scale[2]], visible: !r.hidden,
-    data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '' },
+    data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}) },
   });
 }
 
@@ -128,6 +130,14 @@ export function placeLibraryAsset(id: string, point: readonly number[]): void {
   s.addEntities([assetEntity({ id: pid, asset: def.id, x: point[0], y: -point[2], dz, turn, scale: [1, 1, 1] })], [`asset:${pid}`], `Add ${def.name}`);
 }
 
+/** a model exported from the city (src/editor/exportGlb.ts) placed back at the origin its file's name carries: its own
+ *  units, its own origin at that height */
+export function placeAtOrigin(id: string, o: { x: number; y: number; z: number }): void {
+  const def = assetStore.get(id), pid = nextId('asset');
+  const e = assetEntity({ id: pid, asset: id, x: o.x, y: o.y, dz: 0, turn: 0, scale: [1, 1, 1], fit: false, abs: o.z });
+  useEditor.getState().addEntities([{ ...e, data: { ...e.data, fit: false } }], [e.id], `Add ${def?.name ?? 'model'} where it came from`);
+}
+
 /** the Place Asset tool's click: the armed asset, there */
 export function placeArmedAsset(point: readonly number[]): void {
   placeLibraryAsset(useTools.getState().assetId, point);
@@ -151,7 +161,7 @@ function linkModel(e: EntityBase, r: AssetPlace): void {
 export function applyAsset(e: EntityBase, _prev: EntityBase | undefined): void {
   const r = recOf(e);
   // its height: the ground under it and its lift (a move on the ground leaves the height where it was)
-  const want = host().terrain.heightAt(r.x, r.y) + r.dz, w = worldOf(e);
+  const want = (r.abs ?? host().terrain.heightAt(r.x, r.y)) + r.dz, w = worldOf(e);
   if (Math.abs(w.y - want) > 0.01) queueMicrotask(() => {
     const cur = useEditor.getState().entities[e.id];
     if (cur) useEditor.getState().updateEntity(e.id, { position: [cur.position[0], cur.position[1] + want - w.y, cur.position[2]] });
@@ -199,7 +209,7 @@ export function assetBounds(e: EntityBase, out: THREE.Box3): boolean {
     if (lm && moduleOf(lm)?.bounds?.(lm, out)) return true;
   }
   if (drawer?.boxNow(r, out)) return true;
-  const g = host().terrain.heightAt(r.x, r.y) + r.dz;
+  const g = (r.abs ?? host().terrain.heightAt(r.x, r.y)) + r.dz;
   out.set(new THREE.Vector3(r.x - 1, g, -r.y - 1), new THREE.Vector3(r.x + 1, g + 2, -r.y + 1));
   return true;
 }
@@ -269,7 +279,11 @@ export function AssetLibrary() {
   const onImport = async (files: FileList | null) => {
     if (!files) return;
     let last = '';
-    for (const f of Array.from(files)) last = await importModel(f);
+    for (const f of Array.from(files)) {
+      const id = await importModel(f), o = exportOrigin(f.name);
+      // (a piece of the city exported from here, and back: it stands where it came from)
+      if (o) placeAtOrigin(id, o); else last = id;
+    }
     setCat('Imported');
     if (last) { useTools.getState().set({ assetId: last }); useEditor.getState().setTool('place.asset'); }
   };

@@ -53,6 +53,9 @@ export interface AssetPlace {
   x: number; y: number; dz: number; turn: number; scale: [number, number, number];
   /** the model's raw units (Clay's "fit to world scale" off) */
   fit?: false;
+  /** the height (m) of the model's own origin, which then stands there instead of its lowest point on the ground plus
+   *  `dz` (a piece of the city exported as GLB and imported back: src/editor/exportGlb.ts) */
+  abs?: number;
   /** a placeholder: it stands in for a hand-built model (`landmark:<id>`: the model stands, turns and scales with it
    *  and the placeholder is not drawn) or a custom model of the library (drawn in its place) */
   model?: string;

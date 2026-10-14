@@ -43,6 +43,39 @@ export function snapshot(): string {
   return host().worldEdits.json();
 }
 
+/** Export GLB (Clay's): the isolated blocks, or the block in the middle of the view (src/editor/exportGlb.ts) */
+export function exportGlb(): void {
+  const s = useEditor.getState();
+  s.setStatus('Exporting GLB…');
+  import('./exportGlb').then((m) => m.exportBlocksGlb())
+    .then((name) => useEditor.getState().setStatus(`Exported ${name}: import it back (Assets → Import) and it stands where it came from`))
+    .catch((e: unknown) => { console.error('export', e); useEditor.getState().setStatus(`Not exported: ${e instanceof Error ? e.message : String(e)}`); });
+}
+
+/** Open (Clay's project Load): a world file chosen from disk becomes the world edits, saved as Save saves them, and
+ *  the page loads again on it */
+export function openWorld(): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,application/json';
+  input.onchange = async () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    try {
+      const j = JSON.parse(await f.text()) as { v?: number; settings?: unknown; blocks?: unknown; landmarks?: unknown };
+      if (j.v !== 1 || typeof j.settings !== 'object' || typeof j.blocks !== 'object') throw new Error('not a world file (world.json)');
+      if (!confirm(`Open ${f.name}? It replaces the world edits (saved as Save saves them), and the page loads again.`)) return;
+      const h = host();
+      h.worldEdits.data = { ...(j as typeof h.worldEdits.data), v: 1, landmarks: (j.landmarks as typeof h.worldEdits.data.landmarks) ?? {} };
+      await h.worldEdits.save();
+      location.reload();
+    } catch (e) {
+      useEditor.getState().setStatus(`Not opened: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  input.click();
+}
+
 /** both edit files, as downloads */
 export function downloadAll(): void {
   for (const m of accraModules()) m.save?.();
