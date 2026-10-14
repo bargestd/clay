@@ -6,6 +6,7 @@ import type * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
 import type { GroundDrape } from '../editor/vendor/roads/groundDrape';
 import { buildRoadMeshesFromEntities } from '../editor/vendor/sculptor/modules/roads/roadMeshesFromEntities';
+import { buildBridgeMeshes } from '../editor/vendor/sculptor/modules/bridges/bridgeMeshes';
 import type { RoadNetworkReport } from '../editor/vendor/sculptor/modules/roads/roadStats';
 import type { TerrainSampler } from '../gen/terrainSampler';
 
@@ -27,6 +28,20 @@ export interface DrawnRoadsResult {
   props: { kind: string; matrices: Float32Array; colors: Float32Array | null; count: number }[];
   report: RoadNetworkReport;
   tris: number;
+  /** the bridges (Clay's bridges module, with the roads they carry): their structure and their deck markings */
+  bridges: { surfaces: GeomData | null; markings: GeomData | null; owners: Uint32Array; ownerIds: string[]; count: number; tris: number } | null;
+}
+
+/** each triangle's owner as an index into a list of ids */
+function ownerList(list: readonly string[], transfer: Transferable[]): { owners: Uint32Array; ownerIds: string[] } {
+  const ids = new Map<string, number>(), ownerIds: string[] = [], owners = new Uint32Array(list.length);
+  list.forEach((id, i) => {
+    let k = ids.get(id);
+    if (k === undefined) { k = ownerIds.length; ids.set(id, k); ownerIds.push(id); }
+    owners[i] = k;
+  });
+  transfer.push(owners.buffer);
+  return { owners, ownerIds };
 }
 
 /** the game's ground under three.js (x, z): the height every road vertex stands at (as the city's roads do) */
@@ -53,15 +68,9 @@ function pack(g: THREE.BufferGeometry, transfer: Transferable[]): GeomData | nul
 }
 
 export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler, transfer: Transferable[]): DrawnRoadsResult {
-  const built = buildRoadMeshesFromEntities(entities, drapeOf(terrain));
-  const ids = new Map<string, number>(), ownerIds: string[] = [];
-  const owners = new Uint32Array(built.surfaceOwners.length);
-  built.surfaceOwners.forEach((id, i) => {
-    let k = ids.get(id);
-    if (k === undefined) { k = ownerIds.length; ids.set(id, k); ownerIds.push(id); }
-    owners[i] = k;
-  });
-  transfer.push(owners.buffer);
+  const drape = drapeOf(terrain);
+  const built = buildRoadMeshesFromEntities(entities, drape);
+  const { owners, ownerIds } = ownerList(built.surfaceOwners, transfer);
   const props = built.props.map((b) => {
     // (the batch's arrays may be views of a shared buffer: copy what is ours)
     const matrices = b.matrices.slice(), colors = b.colors ? b.colors.slice() : null;
@@ -73,8 +82,17 @@ export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler,
   const tris = ((built.surfaces.index?.count ?? 0) + (built.markings.index?.count ?? 0)) / 3;
   built.surfaces.dispose();
   built.markings.dispose();
+  // the bridges, over the same ground (and the roads they carry)
+  let bridges: DrawnRoadsResult['bridges'] = null;
+  if (entities.some((e) => e.kind === 'bridge')) {
+    const b = buildBridgeMeshes(entities, drape);
+    const bo = ownerList(b.surfaceOwners, transfer);
+    bridges = { surfaces: pack(b.surfaces, transfer), markings: pack(b.markings, transfer), ...bo, count: b.stats.bridges, tris: b.stats.surfaceTriangles + b.stats.markingTriangles };
+    b.surfaces.dispose();
+    b.markings.dispose();
+  }
   return {
-    surfaces, markings, owners, ownerIds, props, tris,
+    surfaces, markings, owners, ownerIds, props, tris, bridges,
     report: { stats: built.stats, graph: built.graph, skipped: built.network.skipped, notes: built.notes },
   };
 }

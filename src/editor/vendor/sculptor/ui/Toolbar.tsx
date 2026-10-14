@@ -35,6 +35,9 @@ const ROAD_GROUP: GroupTool[] = [
   { id: 'place.structure', label: 'Footbridge', icon: 'place.structure' },
   { id: 'road.surface', label: 'Road surface', icon: 'road.surface' },
 ];
+const INFRA_GROUP: GroupTool[] = [
+  { id: 'place.bridge', label: 'Bridge', icon: 'place.bridge' },
+];
 
 export default function Toolbar() {
   const activeTool = useEditor((s) => s.activeTool);
@@ -110,6 +113,7 @@ export default function Toolbar() {
           <Icon name="place.asset" />
         </button>
         <ToolGroupButton tools={ROAD_GROUP} defaultToolId="road.edit" title="Roads" />
+        <ToolGroupButton tools={INFRA_GROUP} defaultToolId="place.bridge" title="Bridges" />
         <button className={`tool ${editActive('area.draw') ? 'tool-active' : ''}`} title="Name an area: click its corners, Enter or double-click to close it" onClick={() => setTool('area.draw')}>
           <Icon name="area.draw" />
         </button>

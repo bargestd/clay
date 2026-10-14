@@ -39,6 +39,11 @@ cursors, applied from an effect in `src/editor/GameViewport.tsx`, not during a r
 `modules/terrain/` (Clay's sculpt brushes: `sculpt.ts`, `sculptModifiers.ts`, `SculptHud.tsx`, `sculptHud.css`) and
 `math/` (`heightfield.ts`, `noise.ts`, `prng.ts`, what the brushes run on). The brushes are given a small heightfield
 round each stamp by `src/editor/modules/sculpt.tsx`: Clay's whole-world heightfield would be 42 million points here.
+`modules/bridges/` (Clay's bridges: `bridgeClasses.ts`, `bridgeEntity.ts`, `bridgeGeometry.ts`, `bridgeMeshes.ts`,
+`catenary.ts`, `gradeSeparation.ts`, `interchanges.ts`, `limits.ts`, `spanLayout.ts`, `structures.ts`,
+`verticalAlignment.ts`, `bridgeStats.ts`, `bridgeEditing.ts`, `BridgesPanel.tsx`; not `BridgesScene.tsx` (React Three
+Fiber) or `BridgesModule.tsx`, which registers it: `src/editor/modules/bridges.tsx` does, and the generation worker
+meshes the bridges with the drawn roads).
 `modules/assets/` (Clay's asset library: `assetRegistry.ts`, `proceduralCatalog.ts`, `proceduralAssets.ts`,
 `assetGroups.ts`, `assetManifest.ts`, `assetPath.ts`, `assetFit.ts`; not its `AssetsModule.tsx`, which draws with React
 Three Fiber): the Assets panel's library and Place Asset (`src/editor/modules/placedAssets.tsx`), and what the game draws
@@ -63,8 +68,8 @@ next build, as in flight-sim.
 | `state/canvasMenu.ts` | "The ground under the pointer" from the game's terrain instead of Clay's heightfield |
 | `modules/placement.ts` | The place tools are the game's (a plant, a footbridge, a building of the Buildings panel, a power line), made by the owning module's `createEntity`; Place Asset places the armed library asset as Clay's asset browser does (an arrangement as a group of pieces) |
 | `styles.css` | Tokens scoped to the editor's trees (`.clay`, `.ctx-root`, `.hint-pop`) instead of `:root`, and the page-wide `html`/`body` rules dropped: the game owns the page |
-| `ui/Toolbar.tsx` | The game's tool groups (Clay's Road and Paint Road with the footbridge and the road surface; the camera tools; Blocks opens the Blocks window; White box); Save, Files, Play |
-| `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface, Place Building, Place Asset), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look), sculpt bar, and texture paint bar with the game's ground classes for layers |
+| `ui/Toolbar.tsx` | The game's tool groups (Clay's sculpt brushes; Clay's Road and Paint Road with the footbridge and the road surface; Clay's Bridges group; Paint Ground, Place Building, Power Line, Place Asset; the camera tools; Blocks opens the Blocks window; White box); Save, Files, Play |
+| `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface, Place Building, Place Asset, power line), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look), sculpt bar, texture paint bar with the game's ground classes for layers, and bridge bar (its deck height over the ground rather than a world Y; Add Bridge where you look) |
 | `ui/Inspector.tsx` | Titled Properties; draws the owning module's fields (by the row's id first) |
 | `ui/Hierarchy.tsx` | Past 200 rows only those in view are drawn (988 rows re-rendering cost 150–225 ms an edit; windowed, 12 ms) |
 | `ui/StatusBar.tsx`, `ui/StatusToolbox.tsx`, `ui/DebugPanel.tsx` | The game's bar: Fly-to search, where you are, quality, night, trees, the edit switch; the Debug drop-up holds the labels (one switch and the kinds), the overlays, the terrain's debug and the city's layers; a Credits drop-up for the data licences |
@@ -73,8 +78,8 @@ next build, as in flight-sim.
 
 ## Not copied
 
-Clay's own modules (rivers, water bodies, bridges, tunnels, rocks, settlements…; its Power Line is
-`src/editor/modules/powerLines.tsx`, its layout with the city's pole and cables; its terrain sculpting and asset library are copied as above; its Paint Texture's `splatMap.ts` is Clay's terrain's own whole-world RGBA map, so Paint Ground (`src/editor/modules/paint.tsx`) takes its brush falloff and paints the game's ground classes instead), its R3F viewport,
+Clay's own modules (rivers, water bodies, tunnels, rocks, settlements…; its Power Line is
+`src/editor/modules/powerLines.tsx`, its layout with the city's pole and cables; its bridges are copied as above; its terrain sculpting and asset library are copied as above; its Paint Texture's `splatMap.ts` is Clay's terrain's own whole-world RGBA map, so Paint Ground (`src/editor/modules/paint.tsx`) takes its brush falloff and paints the game's ground classes instead), its R3F viewport,
 gizmos and post FX, its world document I/O, `WorldMenu.tsx`, `ProfilerOverlay.tsx`, and the tests (vitest is not in
 this project). `PlanetEarthIcon.tsx` notes that its SVG's licence (SVG Repo) is unconfirmed; it draws the toolbar's
 globe.

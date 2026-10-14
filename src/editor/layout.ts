@@ -8,7 +8,7 @@ import { host } from './host';
 
 /** a group made in the editor (Clay's ids: `group_…`) */
 const isUserGroup = (e: EntityBase) => e.kind === 'group' && e.id.startsWith('group_');
-const kept = (e: EntityBase) => e.kind !== 'building' && e.kind !== 'plant' && e.kind !== 'block' && e.kind !== 'road' && !e.data.view;
+const kept = (e: EntityBase) => e.kind !== 'building' && e.kind !== 'plant' && e.kind !== 'block' && e.kind !== 'road' && e.kind !== 'bridge' && !e.data.view;
 
 /** the saved groups and filings, over the seeded scene (in place) */
 export function applyLayout(out: Record<string, EntityBase>): void {

@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridge').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -497,6 +497,40 @@ try {
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.setTool('select'); });
     await page.waitForTimeout(800);
     console.log('  undone:', await rec());
+  }
+  if (steps.has('bridge')) {
+    // Clay's Bridge: one clicked into the view (its deck 14 m up), made a cable-stayed bridge 200 m long, picked by a click
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.6 }; });
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('place.bridge'); });
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(2500);
+    const id = await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]);
+    const built = () => page.evaluate(() => { const d = window.__accra.editor.host.drawnRoads; return { mesh: !!d.bridges, tris: d.bridges ? d.bridges.geometry.index.count / 3 : 0, owners: d.bridgeOwners?.ids ?? [] }; });
+    console.log('bridge: placed', id, JSON.stringify(await built()));
+    await page.evaluate((i) => { const s = window.__accra.editor.store.getState(), e = s.entities[i]; s.pushHistory('Bridge'); s.updateEntity(i, { rotation: [0, 0.5, 0], data: { ...e.data, structure: 'cable-stayed', type: 'cable-stayed', length: 200 } }); }, id);
+    await page.waitForTimeout(2500);
+    console.log('  cable-stayed, 200 m:', JSON.stringify(await built()));
+    await shot('35-bridge');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('select'); });
+    const at = await page.evaluate((i) => {
+      const { host, store } = window.__accra.editor, e = store.getState().entities[i], r = host.canvas.getBoundingClientRect();
+      const v = host.camera.position.clone().set(e.position[0], e.position[1], e.position[2]).project(host.camera);
+      return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+    }, id);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(400);
+    console.log('  click on its deck picks', await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]));
+    console.log('  saved with the roads:', await page.evaluate(() => JSON.parse(window.__accra.editor.snapshot()).roads.filter((r) => r.kind === 'bridge').map((r) => `${r.id}:${r.data.structure}`).join(',')));
+    await page.evaluate(async (i) => {
+      const { host, store } = window.__accra.editor, e = store.getState().entities[i];
+      host.cam.flyTo(host.cam.viewOf(e.position[0], -e.position[2], 300, 40, 260));
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+    }, id);
+    await shot('36-bridge-close');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.setTool('select'); });
+    await page.waitForTimeout(1500);
+    console.log('  undone:', JSON.stringify(await built()));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

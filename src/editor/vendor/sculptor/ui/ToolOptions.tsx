@@ -39,6 +39,8 @@ import { addRoadHere } from '../../../modules/drawnRoads';
 import { CATEGORIES } from '../../../modules/placedBuildings';
 import { assetStore } from '@sculptor/modules/assets/assetRegistry';
 import { PAINT_CLASSES } from '../../../../gen/groundPaint';
+import { BRIDGE_TYPE_KEYS, addBridgeAt, applyBridgeStructure, bridgeClassOf, groundUnder, type BridgeStructureId } from '../../../modules/bridges';
+import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
@@ -192,6 +194,7 @@ export default function ToolOptions() {
   const isolate = useEditor((s) => s.isolate);
   const setBlocks = useEditor((s) => s.setBlocks);
   const selected = useSelectedEntities();
+  const addEntity = useEditor((s) => s.addEntity);
   const t = useTools();
   const roadPaint = useEditor((s) => s.roadPaint);
   const brush = useEditor((s) => s.brush);
@@ -266,6 +269,23 @@ export default function ToolOptions() {
 
   const editRoad = (road: EntityBase) =>
     (roadPrimitiveOf(road) === 'road' ? editSplineRoad(road) : editRoadPrimitive(road));
+
+  const editBridge = (b: EntityBase) => (
+    <Col title={b.name}>
+      {/* `structure` and the legacy `type` must move together — see
+          `bridgeClasses.applyBridgeStructure`, which also coerces the material
+          into one the new structure supports. */}
+      <MiniSelect label="Type" value={bridgeClassOf(b.data).structure.id} options={BRIDGE_TYPE_KEYS.map((v) => ({ value: v, label: v }))} onChange={(v) => updateEntity(b.id, { data: applyBridgeStructure(b.data, v as BridgeStructureId) })} />
+      <MiniSlider label="Length" value={(b.data.length as number) ?? 60} min={20} max={600} step={2} onChange={(v) => updateEntity(b.id, { data: { ...b.data, length: v } })} />
+      {/* `data.width` is only the *fallback* deck width, used when the bridge carries no
+          road (see bridgeDeckSection) — so it is legitimately absent and must be defaulted
+          here rather than cast and hoped for. */}
+      <MiniSlider label="Width" value={(b.data.width as number) ?? 10} min={4} max={28} step={0.5} onChange={(v) => updateEntity(b.id, { data: { ...b.data, width: v } })} />
+      {/* Accra Flight: the deck's height above the ground under the bridge's middle (Clay's Deck Y is its world Y) */}
+      <MiniSlider label="Deck height" value={b.position[1] - groundUnder(b)} min={-10} max={80} step={0.5} onChange={(v) => updateEntity(b.id, { position: [b.position[0], groundUnder(b) + v, b.position[2]] })} />
+      <MiniSlider label="Rotation" value={b.rotation[1]} min={0} max={Math.PI * 2} step={0.05} onChange={(v) => updateEntity(b.id, { rotation: [0, v, 0] })} />
+    </Col>
+  );
 
   let content: React.ReactNode = null;
   /**
@@ -349,6 +369,15 @@ export default function ToolOptions() {
         <MiniSlider label="Radius" value={brush.radius} min={2} max={SCULPT_RADIUS_MAX} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
         <MiniSlider label="Strength" value={Math.min(1, brush.strength)} min={0.01} max={1} step={0.01} onChange={(v) => setBrush({ strength: v })} />
         <Hint>Shift to erase · on the 10 m ground cells: a cell takes the class (its textures and grass) and its colour over the photograph · strokes of one class join one layer in Layers</Hint>
+      </>
+    );
+  } else if (tool === 'place.bridge') {
+    const b = selected.find((e) => e.kind === 'bridge');
+    content = (
+      <>
+        <span className="to-name">bridge</span>
+        <Col title="Create"><MiniBtn onClick={() => addEntity(createBridge(addBridgeAt()))}>＋ Add Bridge</MiniBtn></Col>
+        {b ? editBridge(b) : <Hint>click the terrain to place a bridge (or ＋ Add) · pillars drop to terrain · carry a drawn road in the Bridges panel</Hint>}
       </>
     );
   } else if (tool === 'place.powerline') {

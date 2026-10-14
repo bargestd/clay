@@ -36,7 +36,8 @@ import { roadEntities } from '../../roads/drawn';
 /** tools during which a selected road shows its anchors (flight-sim's RoadsScene) */
 const HANDLE_TOOLS = new Set(['select', 'move', 'road.edit']);
 
-const isRoadEntity = (e: EntityBase) => e.kind === 'road' || isCompositeRoot(e);
+// (and the bridges, Clay's: they are built with the roads they carry, and saved with them: src/editor/modules/bridges.tsx)
+const isRoadEntity = (e: EntityBase) => e.kind === 'road' || e.kind === 'bridge' || isCompositeRoot(e);
 const ground = (x: number, z: number) => Math.max(host().terrain.heightAt(x, -z), 0);
 
 /** the selected spline road that can be edited (as flight-sim's RoadsScene decides it) */
@@ -115,7 +116,7 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
 }
 
 /** the middle of the view on the ground (three.js x, z) */
-function viewCentre(): { x: number; z: number } {
+export function viewCentre(): { x: number; z: number } {
   const ndc = new THREE.Vector2(0, 0);
   rc.setFromCamera(ndc, host().camera);
   const p = groundPointUnder(rc.ray);

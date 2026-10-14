@@ -387,6 +387,36 @@ Not measured: other hardware; Low and Medium (shorter range, no shadows on Low)
 ```
 Tools: `node tools/editor/linesprof.mjs [--n=40]`; `check.mjs --steps=lines`.
 
+## 15 Oct 2026: bridges
+
+**Bridge** (toolbar's Bridges group; Clay's): flight-sim's bridges module copied unchanged (`modules/bridges`: its
+five structures, beam, arch, truss, suspension and cable-stayed, in wood, concrete, steel or stone; the deck's vertical
+alignment, spans, piers and towers against the ground, catenary cables and stay fans, overpasses that hump over what
+they cross, grade separation and interchanges; its Bridges panel), all but its React Three Fiber scene. A bridge is
+saved with the drawn roads (`world.json` `roads`) and built with them in the same worker job
+(`src/workers/drawnRoads.ts`: `buildBridgeMeshes` beside `buildRoadMeshesFromEntities`, on the game's ground), drawn
+as Clay draws it: one structure mesh and one deck-markings mesh for every bridge, vertex-coloured, beside the roads'
+(`src/roads/drawn.ts`). Click the ground (the deck 14 m above the point clicked, as Clay), move it with the gizmo,
+height included; the tool's bar has Clay's Type, Length, Width, Rotation and a deck height over the ground (Clay's
+Deck Y is a world height); Properties and the Bridges tab hold Clay's panel (structure, material, the drawn road it
+carries, grade separation, interchanges). A click on a deck picks it (an interchange's part picks the interchange
+first). White box draws them white.
+
+```
+Perf: bridges
+Scales with: triangles of the bridges (a 200 m one: 1,600 beam to 4,800 cable-stayed); 2 draws for all of them
+Frame, shown -> hidden (uncapped, median of 3 x 240 frames, M3 Pro, 1920x1080, High, 10 bridges of 200 m, all five
+  structures, 55k triangles; load ~5):
+  street: 12.10 / 12.40 ms;  air: 14.70 / 15.10 ms (shown no slower)
+Memory: 1.9 MB for the 10. Draws: 2 (and the structure in the props' shadow cascades)
+Worker: 186 to 306 ms for the 10 (19 to 31 ms a bridge) in generation worker 0, every bridge rebuilt on an edit
+  (Clay's one-buffer bargain): over the 50 ms a job should take once there are more than two or three bridges; that
+  worker's chunk jobs wait meanwhile. If it bites: build each bridge into its own buffer and rebuild only the edited
+Off: no bridges, nothing built (the worker imports the bridge code with the roads' only when there are drawn roads)
+Not measured: other hardware; the first frame a bridge's material casts a shadow (its shadow program is not warmed)
+```
+Tools: `node tools/editor/bridgeprof.mjs [--n=10]`; `check.mjs --steps=bridge`.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:

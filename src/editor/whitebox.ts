@@ -22,7 +22,7 @@ for (const m of [WHITE, GREY, GLASS, NONE]) m.name = 'whitebox';
 function plainFor(name: string, mesh: THREE.Mesh, first: boolean): THREE.Material | null {
   if (/^(heroglass|landmarkglass)/.test(name)) return GLASS;
   // a drawn road's surface goes grey, its street furniture white, its markings away
-  if (name === 'drawn_roads') return (mesh as THREE.InstancedMesh).isInstancedMesh ? WHITE : first ? GREY : NONE;
+  if (name === 'drawn_roads') return mesh.name === 'bridges' || (mesh as THREE.InstancedMesh).isInstancedMesh ? WHITE : first ? GREY : NONE;
   if (/^(roads|detail)_/.test(name)) return GREY;
   if (/^(decals|drainmask)_|^surfpatch/.test(name)) return NONE;
   if (/^(chunk|hero|herodetail|bdetail|walls)_|^(landmark|structures|props|signals|placed_assets)/.test(name)) return WHITE;

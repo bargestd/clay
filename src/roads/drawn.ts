@@ -13,13 +13,17 @@ import { memory } from '../stream/memory';
 /** a drawn road as world.json keeps it: a Clay road entity (or the group of a composite such as an interchange) */
 export type DrawnRoad = EntityBase;
 
-type Mats = { surface: THREE.Material; marking: THREE.Material; body: THREE.Material; lens: THREE.Material; prop: (kind: string) => THREE.BufferGeometry };
+type Mats = { surface: THREE.Material; marking: THREE.Material; body: THREE.Material; lens: THREE.Material; prop: (kind: string) => THREE.BufferGeometry;
+  bridge: THREE.Material; bridgeMarking: THREE.Material };
 
 export class DrawnRoads {
   readonly group = new THREE.Group();
   /** the surface mesh (for picking a road by its triangles), and whose each triangle is */
   surfaces: THREE.Mesh | null = null;
   owners: { tri: Uint32Array; ids: string[] } | null = null;
+  /** the bridges' structure mesh, and whose each triangle is */
+  bridges: THREE.Mesh | null = null;
+  bridgeOwners: { tri: Uint32Array; ids: string[] } | null = null;
   /** told of each finished build (the editor's Roads panel shows its counts) */
   onBuilt: ((r: DrawnRoadsResult, ms: number) => void) | null = null;
   private mats: Promise<Mats> | null = null;
@@ -53,7 +57,7 @@ export class DrawnRoads {
     const roads = this.pending;
     this.pending = null;
     try {
-      if (!roads.some((e) => e.kind === 'road')) this.clear();
+      if (!roads.some((e) => e.kind === 'road' || e.kind === 'bridge')) this.clear();
       else {
         const r = await this.pool.drawnRoads(roads);
         if (r.result) await this.show(r.result, r.ms);
@@ -76,6 +80,9 @@ export class DrawnRoads {
         body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 }),
         lens: new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }),
         prop: (kind: string) => p.propGeometry(kind as Parameters<typeof p.propGeometry>[0]),
+        // as flight-sim's BridgesScene: the structure and the deck paint, vertex-coloured
+        bridge: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide }),
+        bridgeMarking: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
       }));
     return this.mats;
   }
@@ -105,6 +112,20 @@ export class DrawnRoads {
       bytes += b.matrices.byteLength + (b.colors?.byteLength ?? 0);
       next.add(mesh);
     }
+    let bridges: THREE.Mesh | null = null;
+    if (r.bridges?.surfaces) {
+      bytes += geomBytes(r.bridges.surfaces);
+      bridges = new THREE.Mesh(geometry(r.bridges.surfaces), m.bridge);
+      bridges.castShadow = bridges.receiveShadow = true;
+      bridges.name = 'bridges';
+      next.add(bridges);
+    }
+    if (r.bridges?.markings) {
+      bytes += geomBytes(r.bridges.markings);
+      const mk = new THREE.Mesh(geometry(r.bridges.markings), m.bridgeMarking);
+      mk.name = 'bridge_markings';
+      next.add(mk);
+    }
     // compiled before it is shown: a material's first draw must not be a frame's
     await this.renderer.compileAsync(next, this.camera, this.scene);
     this.clear();
@@ -112,6 +133,8 @@ export class DrawnRoads {
     if (!this.group.parent) this.scene.add(this.group);
     this.surfaces = surfaces;
     this.owners = { tri: r.owners, ids: r.ownerIds };
+    this.bridges = bridges;
+    this.bridgeOwners = r.bridges ? { tri: r.bridges.owners, ids: r.bridges.ownerIds } : null;
     this.bytes = bytes;
     memory.add('drawnRoads', bytes);
     this.onBuilt?.(r, ms);
@@ -128,6 +151,17 @@ export class DrawnRoads {
     this.bytes = 0;
     this.surfaces = null;
     this.owners = null;
+    this.bridges = null;
+    this.bridgeOwners = null;
+  }
+
+  /** the bridge whose structure a ray meets first */
+  bridgeAt(ray: THREE.Raycaster): { id: string; distance: number } | null {
+    if (!this.bridges || !this.bridgeOwners) return null;
+    const hit = ray.intersectObject(this.bridges, false)[0];
+    if (!hit || hit.faceIndex == null) return null;
+    const k = this.bridgeOwners.tri[hit.faceIndex];
+    return k === undefined ? null : { id: this.bridgeOwners.ids[k], distance: hit.distance };
   }
 
   /** the road whose surface a ray meets first, and where (three.js coordinates) */
