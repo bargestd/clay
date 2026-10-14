@@ -9,7 +9,8 @@
  */
 // Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/ToolOptions.tsx and cut to the game's tools:
 // the transform readouts for whatever the gizmo can move, and a bar each for the blocks, the place tools, the area
-// and the road surface. Clay's sculpt, paint, road, river, rock and power-line bars are gone with those tools.
+// and the road surface; Clay's own road bars (Road, Paint Road) came back with its roads (14 Oct 2026), Add Spline
+// Road putting the road where you look. Clay's sculpt, paint, river, rock and power-line bars are gone with those tools.
 import { useEditor, useSelectedEntities } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
 import RangeSlider from './RangeSlider';
@@ -20,6 +21,21 @@ import { gizmoFor } from '../../../accra';
 import { finishArea, undoAreaPoint } from '../../../modules/roads';
 import { toolBarFor } from '../../../extensions';
 import { SURFACES } from '../../../../roads/ways';
+import {
+  addRoadPoint,
+  removeRoadPoint,
+  breakRoadAtActive,
+  simplifyRoad,
+  smoothRoad,
+  ROAD_CLASSES,
+  ROAD_CLASS_IDS,
+  applyRoadClass,
+  defaultSurfaceWidth,
+  roadClassOf,
+  roadPrimitiveOf,
+} from '@sculptor/modules/roads/RoadsModule';
+import type { RoadClassId } from '@sculptor/modules/roads/RoadsModule';
+import { addRoadHere } from '../../../modules/drawnRoads';
 
 function MiniSlider({
   label,
@@ -172,11 +188,77 @@ export default function ToolOptions() {
   const setBlocks = useEditor((s) => s.setBlocks);
   const selected = useSelectedEntities();
   const t = useTools();
+  const roadPaint = useEditor((s) => s.roadPaint);
+  const setRoadPaint = useEditor((s) => s.setRoadPaint);
 
   /* ---- transform columns (shared) ---- */
   const posCol = (e: EntityBase) => <Col title="Position"><ToVec3 value={e.position} onChange={(v) => { pushHistory('Move'); updateEntity(e.id, { position: v }); }} /></Col>;
   const rotCol = (e: EntityBase) => <Col title="Rotation"><ToVec3 value={e.rotation} step={0.05} onChange={(v) => { pushHistory('Turn'); updateEntity(e.id, { rotation: v }); }} /></Col>;
   const sclCol = (e: EntityBase) => <Col title="Scale"><ToVec3 value={e.scale} step={0.1} onChange={(v) => { pushHistory('Stretch'); updateEntity(e.id, { scale: v }); }} /></Col>;
+
+  /* ---- per-kind editors (reused by place tools and the Select tool) ---- */
+  /**
+   * The `road` kind carries four primitives (a spline road, a roundabout, a car
+   * park and a traffic-control scheme) and only the first has a width or a
+   * control-point list. Rendering the spline controls for the others fed
+   * `undefined` into `MiniSlider`, which crashed the whole options bar on
+   * `value.toFixed` — so the others are sent to the Roads dock panel, which is
+   * where their real controls live.
+   */
+  const editRoadPrimitive = (road: EntityBase) => (
+    <Col title={road.name}>
+      {/* The primitive's kind stays on the face — it is what the author is
+          looking at — and only the "go elsewhere" instruction folds away. */}
+      <span className="to-readout">{roadPrimitiveOf(road)}</span>
+      <Hint>Open the Roads panel to edit a {roadPrimitiveOf(road)}.</Hint>
+    </Col>
+  );
+
+  const editSplineRoad = (road: EntityBase) => (
+    <>
+      <Col title={road.name}>
+        {/* `value` is the *resolved* class: a legacy road stores
+            `type: 'asphalt'`, which is not one of the options, so the raw field
+            would leave the select showing nothing. `onChange` goes through
+            `applyRoadClass` because writing `type` alone does not re-class
+            anything — `roadClassOf` prefers `class`. */}
+        <MiniSelect
+          label="Type"
+          value={roadClassOf(road.data).id}
+          options={ROAD_CLASS_IDS.map((v) => ({ value: v, label: ROAD_CLASSES[v].label }))}
+          onChange={(v) => updateEntity(road.id, { data: applyRoadClass(road.data, v as RoadClassId) })}
+        />
+        {/* min 2, not 3: a track's own default total width is 2.5 m.
+            A road authored through the class model carries no `data.width` — width is
+            derived from the class's lane count — so fall back to the class's own default
+            total rather than showing an empty slider. */}
+        <MiniSlider
+          label="Width"
+          value={(road.data.width as number) ?? defaultSurfaceWidth(roadClassOf(road.data))}
+          min={2}
+          max={24}
+          step={0.5}
+          onChange={(v) => updateEntity(road.id, { data: { ...road.data, width: v } })}
+        />
+      </Col>
+      <Col title="Shape">
+        <MiniToggle label="Closed loop" value={(road.data.closed as boolean) ?? false} onChange={(v) => updateEntity(road.id, { data: { ...road.data, closed: v } })} />
+        <div className="to-btn-row">
+          <MiniBtn onClick={() => addRoadPoint(road.id)}>＋ Pt</MiniBtn>
+          <MiniBtn onClick={() => removeRoadPoint(road.id)}>－ Pt</MiniBtn>
+          <MiniBtn onClick={() => breakRoadAtActive()}>✂ Split</MiniBtn>
+        </div>
+        <div className="to-btn-row">
+          <MiniBtn onClick={() => smoothRoad(road.id)}>〰 Smooth</MiniBtn>
+          <MiniBtn onClick={() => simplifyRoad(road.id)}>⌁ Simplify</MiniBtn>
+        </div>
+      </Col>
+      <Hint>Drag handles to reshape · double-click the road to add an anchor, an anchor to delete it</Hint>
+    </>
+  );
+
+  const editRoad = (road: EntityBase) =>
+    (roadPrimitiveOf(road) === 'road' ? editSplineRoad(road) : editRoadPrimitive(road));
 
   let content: React.ReactNode = null;
   /**
@@ -210,7 +292,7 @@ export default function ToolOptions() {
         : needsSelection(tool === 'scale' ? 'stretch' : tool === 'rotate' ? 'turn' : tool);
     } else {
       const g = gizmoFor(e);
-      content = (
+      content = e.kind === 'road' && tool === 'select' ? <><span className="to-name">road</span>{editRoad(e)}</> : (
         <>
           <span className="to-name">{e.name}</span>
           {g?.translate && (tool === 'select' || tool === 'move') && posCol(e)}
@@ -220,6 +302,27 @@ export default function ToolOptions() {
         </>
       );
     }
+  } else if (tool === 'road.edit') {
+    const road = selected.find((e) => e.kind === 'road');
+    content = (
+      <>
+        <span className="to-name">road</span>
+        <Col title="Create"><MiniBtn onClick={addRoadHere}>＋ Add Spline Road</MiniBtn></Col>
+        {road ? editRoad(road) : <Hint>click a road to edit it · hold the toolbox button for Paint Road</Hint>}
+      </>
+    );
+  } else if (tool === 'spline.road') {
+    content = (
+      <>
+        <span className="to-name">paint road</span>
+        <MiniSlider label="Spacing" value={roadPaint.spacing} min={2} max={30} onChange={(v) => setRoadPaint({ spacing: v })} />
+        <MiniSlider label="Smoothing" value={roadPaint.smoothing} min={0} max={1} step={0.05} onChange={(v) => setRoadPaint({ smoothing: v })} />
+        <MiniToggle label="Spline" value={roadPaint.spline} onChange={(v) => setRoadPaint({ spline: v })} />
+        <Hint>
+          {roadPaint.spline ? 'spline follows your exact mouse path' : 'simplified into clean control points'} · hold Ctrl/⌘ for a straight road
+        </Hint>
+      </>
+    );
   } else if (tool === 'blocks') {
     content = (
       <>

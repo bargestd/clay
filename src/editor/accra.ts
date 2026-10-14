@@ -5,7 +5,7 @@
 // placement through Clay's scene graph (`worldOf`), so grouping in Layers never moves anything.
 import type * as THREE from 'three';
 import type { EditorModule } from '@sculptor/core/EditorModule';
-import type { MenuHitCandidate } from '@sculptor/core/contextMenu';
+import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { registry } from '@sculptor/core/moduleRegistry';
 import { useEditor } from '@sculptor/state/store';
@@ -40,6 +40,16 @@ export interface AccraModule extends EditorModule {
   save?(): void;
   /** the editor opened or closed */
   editing?(on: boolean): void;
+  /** a left press in the view that this module takes for a drag of its own (a road's anchor, a road being painted):
+   *  what the drag does, or null to leave the press to the tools and the camera */
+  pressAt?(probe: MenuProbe, e: PointerEvent): PressDrag | null;
+  /** a double-click in the view, before the camera flies there: true when this module took it */
+  doubleClickAt?(probe: MenuProbe): boolean;
+}
+
+export interface PressDrag {
+  move(ray: THREE.Ray, e: PointerEvent): void;
+  end(): void;
 }
 
 const modules: AccraModule[] = [];

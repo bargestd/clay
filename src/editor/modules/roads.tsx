@@ -351,7 +351,7 @@ function wayEntity(w: Way): EntityBase {
   const set = host().cityEdits.surface(w.id);
   const mx = w.pts[0], my = w.pts[1];
   return entity({
-    id: `way:${w.id}`, name: `${WAY_CLASS[w.cls] ?? 'road'} ${w.id}`, kind: 'road', parentId: GROUP_STREETS,
+    id: `way:${w.id}`, name: `${WAY_CLASS[w.cls] ?? 'road'} ${w.id}`, kind: 'street', parentId: GROUP_STREETS,
     position: [mx, host().terrain.heightAt(mx, my), -my],
     data: { way: w.id, cls: w.cls, mat: w.mat, src: w.src, p: w.p, length: Math.round(w.length), surface: set ?? '', transient: true },
   });
@@ -417,10 +417,11 @@ function WayProps({ entity: e }: { entity: EntityBase }) {
 // ------------------------------------------------------------------ the module
 export function roadsModule(): AccraModule {
   return {
-    id: 'roads',
-    title: 'Roads',
+    // (not `roads`: that is Clay's roads module, the roads drawn in the editor, src/editor/modules/drawnRoads.tsx)
+    id: 'structures',
+    title: 'Road structures',
     kind: 'structure',
-    kinds: ['area', 'road'],
+    kinds: ['area', 'street'],
     seed() {
       const h = host();
       const out: EntityBase[] = [
@@ -454,7 +455,7 @@ export function roadsModule(): AccraModule {
         if (cur && cur.name === a.name && cur.kind === a.kind && JSON.stringify(cur.ring) === JSON.stringify(a.ring)) { if (!prev) areaLines?.draw(useEditor.getState().editing); return; }
         h.cityEdits.setArea(a);
         areasChanged();
-      } else if (e.kind === 'road') {
+      } else if (e.kind === 'street') {
         const way = e.data.way as number, want = (String(e.data.surface ?? '') || null) as SurfaceKind | null;
         if ((h.cityEdits.surface(way) ?? null) === want) return;
         h.cityEdits.setSurface(way, want);
@@ -472,7 +473,7 @@ export function roadsModule(): AccraModule {
       } else if (e.kind === 'area') {
         h.cityEdits.removeArea(String(e.data.aid));
         areasChanged();
-      } else if (e.kind === 'road') {
+      } else if (e.kind === 'street') {
         if (wayLineObj) wayLineObj.visible = false;
       }
     },
@@ -499,11 +500,11 @@ export function roadsModule(): AccraModule {
         out.max.y += 10;
         return true;
       }
-      if (e.kind === 'area' || e.kind === 'road') {
+      if (e.kind === 'area' || e.kind === 'street') {
         out.makeEmpty();
         const ring = e.kind === 'area' ? (e.data.ring as [number, number][]) : [];
         for (const [x, y] of ring) out.expandByPoint(new THREE.Vector3(x, h.terrain.heightAt(x, y), -y));
-        if (e.kind === 'road') out.setFromCenterAndSize(new THREE.Vector3(...e.position), new THREE.Vector3(40, 10, 40));
+        if (e.kind === 'street') out.setFromCenterAndSize(new THREE.Vector3(...e.position), new THREE.Vector3(40, 10, 40));
         out.max.y += 5;
         return true;
       }

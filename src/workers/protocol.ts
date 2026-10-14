@@ -8,6 +8,8 @@ import type { TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 import type { RoadZone } from '../roads/types';
 import type { BlockEdits } from '../data/worldEdits';
+import type { EntityBase } from '@sculptor/core/types';
+import type { DrawnRoadsResult } from './drawnRoads';
 
 /** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates;
  *  or, for 'landmark', a hand-built model: the job's `cj` is its index in the registry (src/hero/landmarks.gen.ts) and `file` its GLB */
@@ -21,8 +23,12 @@ export interface GenCancel { type: 'cancel'; id: number }
 export interface GenZones { type: 'zones'; zones: RoadZone[] }
 /** the editor's block edits (src/data/worldEdits.ts): hidden, changed and moved buildings, plants taken out and added
  *  (src/gen/worldEdits.ts); sent whenever they change, before the chunks they touch are generated again */
-export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits> }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits;
+export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;
+  /** while blocks are isolated in the editor: the only blocks whose plants are made (the rest come back empty) */
+  only?: string[] | null }
+/** the roads drawn in the editor (Clay road entities), to mesh with flight-sim's road system (src/workers/drawnRoads.ts) */
+export interface GenDrawnRoads { type: 'drawnRoads'; id: number; entities: EntityBase[] }
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads;
 
 export interface GenChunkResult {
   type: 'chunk';
@@ -42,6 +48,7 @@ export interface GenChunkResult {
 }
 export interface GenError { type: 'error'; id: number; message: string }
 export interface GenCancelled { type: 'cancelled'; id: number }
+export interface GenDrawnRoadsResult { type: 'drawnRoads'; id: number; result: DrawnRoadsResult | null; ms: number; message?: string }
 export type GenResponse = GenChunkResult | GenError | GenCancelled;
 
 export interface WorldInit {

@@ -8,6 +8,8 @@
 // Buildings are named the way the authored specs name them: an OSM building by its id ("w123", "r45"), an Open
 // Buildings footprint by its centroid ("ob@x,y", metres, one decimal), matched within 3 m. A plant is named by its
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
+// Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
+import type { DrawnRoad } from '../roads/drawn';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -48,6 +50,10 @@ export interface PlantEdit {
 }
 
 export interface BlockEdits {
+  /** the block's name, given in the editor (the nearest place's otherwise) */
+  label?: string;
+  /** locked: it cannot be isolated, and nothing in it is edited */
+  locked?: boolean;
   buildings?: Record<string, BuildingEdit>;
   plants?: {
     /** "qx,qy" of the pack's plants taken out (a moved plant is taken out and added again) */
@@ -68,6 +74,8 @@ export interface WorldEditsData {
   /** by block, "ci,cj" */
   blocks: Record<string, BlockEdits>;
   landmarks: Record<string, LandmarkEdit>;
+  /** roads drawn in the editor, and the roundabouts, car parks and signal schemes drawn with them */
+  roads?: DrawnRoad[];
 }
 
 const LOCAL_KEY = 'accra.worldEdits';
@@ -88,7 +96,7 @@ export class WorldEdits {
     try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
-    this.data = pick ? { v: 1, settings: pick.settings ?? {}, blocks: pick.blocks ?? {}, landmarks: pick.landmarks ?? {} } : EMPTY();
+    this.data = pick ? { v: 1, settings: pick.settings ?? {}, blocks: pick.blocks ?? {}, landmarks: pick.landmarks ?? {}, roads: pick.roads ?? [] } : EMPTY();
   }
 
   json(): string {

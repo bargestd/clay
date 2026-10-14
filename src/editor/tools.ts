@@ -15,6 +15,12 @@ export interface ToolSettings {
   surfaceBrush: SurfaceKind | 'auto' | null;
   /** corners of the area being drawn (local metres) */
   areaDraft: [number, number][];
+  /** the Blocks map (a modal) is open */
+  blocksOpen: boolean;
+  /** bumped when a block's label or lock changes (they live in the world edits, outside any store) */
+  blocksVersion: number;
+  /** white box: the city's models drawn plain, without their materials' painting (src/editor/whitebox.ts) */
+  whiteBox: boolean;
   set(p: Partial<Omit<ToolSettings, 'set'>>): void;
 }
 
@@ -24,5 +30,8 @@ export const useTools = create<ToolSettings>((set) => ({
   bridgeStyle: 'arch',
   surfaceBrush: null,
   areaDraft: [],
+  blocksOpen: false,
+  blocksVersion: 0,
+  whiteBox: false,
   set: (p) => set(p),
 }));

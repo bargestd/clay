@@ -1,6 +1,7 @@
 // Generation worker pool: priority queue per worker, pack affinity (a pack is decompressed once, by one worker),
 // a cap on in-flight jobs so priorities stay fresh, and cancellation of jobs the camera no longer needs.
-import type { GenChunk, GenEdits, GenInit, GenResponse, GenZones, LayerKind } from './protocol';
+import type { GenChunk, GenDrawnRoadsResult, GenEdits, GenInit, GenResponse, GenZones, LayerKind } from './protocol';
+import type { EntityBase } from '@sculptor/core/types';
 
 export interface Job { id: number; ci: number; cj: number; file: string; kind: LayerKind; affinity: number; priority: number }
 
@@ -17,7 +18,8 @@ export class GenPool {
       const worker = new Worker(new URL('./gen.worker.ts', import.meta.url), { type: 'module', name: `gen-${i}` });
       const slot: Slot = { worker, queue: [], inFlight: new Map() };
       worker.onmessage = (e: MessageEvent) => {
-        const r = e.data as GenResponse;
+        const r = e.data as GenResponse | GenDrawnRoadsResult;
+        if (r.type === 'drawnRoads') { this.roadsWaiting.get(r.id)?.(r); this.roadsWaiting.delete(r.id); return; }
         const job = slot.inFlight.get(r.id);
         slot.inFlight.delete(r.id);
         if (job) this.onResult(r, job);
@@ -35,6 +37,16 @@ export class GenPool {
   /** structure zones to every worker (before the road chunks they affect are generated) */
   setZones(msg: GenZones): void {
     for (const s of this.slots) s.worker.postMessage(msg);
+  }
+
+  private readonly roadsWaiting = new Map<number, (r: GenDrawnRoadsResult) => void>();
+  /** the roads drawn in the editor, meshed by the first worker (it loads the road system for it the first time) */
+  drawnRoads(entities: EntityBase[]): Promise<GenDrawnRoadsResult> {
+    const id = this.nextId++;
+    return new Promise((resolve) => {
+      this.roadsWaiting.set(id, resolve);
+      this.slots[0].worker.postMessage({ type: 'drawnRoads', id, entities });
+    });
   }
 
   /** the editor's block edits to every worker (before the chunks they touch are generated again) */

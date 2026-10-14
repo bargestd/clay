@@ -10,6 +10,8 @@ import { perfStats } from '@sculptor/viewport/perf';
 import { setHost, type EditorHost } from './host';
 import { registerAccraIcons } from './icons';
 import { frameTick } from './frame';
+import { BlocksModal } from './ui/BlocksModal';
+import { installWhiteBox } from './whitebox';
 import '@sculptor/styles.css';
 import '@sculptor/ui/hierarchy.css';
 import './editor.css';
@@ -22,6 +24,7 @@ export function boot(host: EditorHost, api: Api): void {
   // React 19's dev Performance Tracks emit a `performance.measure()` per render, and nothing drains that buffer (Clay
   // measured it running out of memory): trimmed here as in Clay's main.tsx. A no-op in production.
   installDevPerformanceBufferTrim();
+  installWhiteBox();
   host.setFrameHook((dt) => {
     perfStats.renders++;
     frameTick(dt);
@@ -31,6 +34,7 @@ export function boot(host: EditorHost, api: Api): void {
   createRoot(root).render(
     <StrictMode>
       <App />
+      <BlocksModal />
     </StrictMode>,
   );
   api.editor = {

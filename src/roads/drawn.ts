@@ -1,0 +1,152 @@
+// Roads drawn in the editor (src/editor: Clay's road tools, with flight-sim's road system in src/editor/vendor/roads),
+// shown in the game. However many there are, they are one surface mesh, one markings mesh and one instanced mesh per
+// street-furniture archetype (flight-sim's own split), meshed in a generation worker (src/workers/drawnRoads.ts) and
+// drawn with flight-sim's road materials. They are saved in public/edits/world.json `roads`; with none, nothing here is
+// loaded, built or drawn. A change while a build is out waits for it and goes next (the latest wins), and the new
+// meshes are compiled before they replace the old, so an edit never shows a hole or stalls a frame on a shader.
+import * as THREE from 'three';
+import type { EntityBase } from '@sculptor/core/types';
+import type { GenPool } from '../workers/pool';
+import type { DrawnRoadsResult, GeomData } from '../workers/drawnRoads';
+import { memory } from '../stream/memory';
+
+/** a drawn road as world.json keeps it: a Clay road entity (or the group of a composite such as an interchange) */
+export type DrawnRoad = EntityBase;
+
+type Mats = { surface: THREE.Material; marking: THREE.Material; body: THREE.Material; lens: THREE.Material; prop: (kind: string) => THREE.BufferGeometry };
+
+export class DrawnRoads {
+  readonly group = new THREE.Group();
+  /** the surface mesh (for picking a road by its triangles), and whose each triangle is */
+  surfaces: THREE.Mesh | null = null;
+  owners: { tri: Uint32Array; ids: string[] } | null = null;
+  /** told of each finished build (the editor's Roads panel shows its counts) */
+  onBuilt: ((r: DrawnRoadsResult, ms: number) => void) | null = null;
+  private mats: Promise<Mats> | null = null;
+  private pending: EntityBase[] | null = null;
+  private busy = false;
+  private bytes = 0;
+
+  constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera,
+    private readonly pool: GenPool, private readonly level: number) {
+    this.group.name = 'drawn_roads';
+  }
+
+  /** the roads as they now are (entities of kind `road`, and the composites they hang in) */
+  set(roads: EntityBase[]): void {
+    // (Quality.drawnRoads 0: none drawn)
+    this.pending = this.level > 0 ? roads : [];
+    void this.kick();
+  }
+
+  private async kick(): Promise<void> {
+    if (this.busy || !this.pending) return;
+    this.busy = true;
+    const roads = this.pending;
+    this.pending = null;
+    try {
+      if (!roads.some((e) => e.kind === 'road')) this.clear();
+      else {
+        const r = await this.pool.drawnRoads(roads);
+        if (r.result) await this.show(r.result, r.ms);
+        else console.error('drawn roads:', r.message);
+      }
+    } catch (e) {
+      console.error('drawn roads', e);
+    } finally {
+      this.busy = false;
+    }
+    void this.kick();
+  }
+
+  private materials(): Promise<Mats> {
+    this.mats ??= Promise.all([import('../editor/vendor/roads/three/roadMaterials'), import('../editor/vendor/roads/three/propGeometry')])
+      .then(([m, p]) => ({
+        surface: m.createRoadSurfaceMaterial(),
+        marking: m.createRoadMarkingMaterial(),
+        // as flight-sim's RoadsScene: one vertex-coloured body material for every prop, and unlit lenses
+        body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 }),
+        lens: new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }),
+        prop: (kind: string) => p.propGeometry(kind as Parameters<typeof p.propGeometry>[0]),
+      }));
+    return this.mats;
+  }
+
+  private async show(r: DrawnRoadsResult, ms: number): Promise<void> {
+    const m = await this.materials();
+    const next = new THREE.Group();
+    let bytes = 0, surfaces: THREE.Mesh | null = null;
+    if (r.surfaces) {
+      const g = geometry(r.surfaces);
+      bytes += geomBytes(r.surfaces);
+      surfaces = new THREE.Mesh(g, m.surface);
+      surfaces.receiveShadow = true;
+      next.add(surfaces);
+    }
+    if (r.markings) {
+      bytes += geomBytes(r.markings);
+      next.add(new THREE.Mesh(geometry(r.markings), m.marking));
+    }
+    // (Quality.drawnRoads 1: no street furniture)
+    for (const b of this.level >= 2 ? r.props : []) {
+      const mesh = new THREE.InstancedMesh(m.prop(b.kind), b.kind === 'lens' ? m.lens : m.body, b.count);
+      mesh.instanceMatrix = new THREE.InstancedBufferAttribute(b.matrices, 16);
+      if (b.colors) mesh.instanceColor = new THREE.InstancedBufferAttribute(b.colors, 3);
+      mesh.computeBoundingSphere();
+      mesh.castShadow = b.kind !== 'lens';
+      bytes += b.matrices.byteLength + (b.colors?.byteLength ?? 0);
+      next.add(mesh);
+    }
+    // compiled before it is shown: a material's first draw must not be a frame's
+    await this.renderer.compileAsync(next, this.camera, this.scene);
+    this.clear();
+    for (const c of [...next.children]) this.group.add(c);
+    if (!this.group.parent) this.scene.add(this.group);
+    this.surfaces = surfaces;
+    this.owners = { tri: r.owners, ids: r.ownerIds };
+    this.bytes = bytes;
+    memory.add('drawnRoads', bytes);
+    this.onBuilt?.(r, ms);
+  }
+
+  /** take the meshes away (the prop archetypes and the materials stay: they are shared and small) */
+  private clear(): void {
+    for (const c of [...this.group.children]) {
+      this.group.remove(c);
+      if (c instanceof THREE.InstancedMesh) c.dispose();
+      else if (c instanceof THREE.Mesh) c.geometry.dispose();
+    }
+    memory.remove('drawnRoads', this.bytes);
+    this.bytes = 0;
+    this.surfaces = null;
+    this.owners = null;
+  }
+
+  /** the road whose surface a ray meets first, and where (three.js coordinates) */
+  roadAt(ray: THREE.Raycaster): { id: string; point: THREE.Vector3; distance: number } | null {
+    if (!this.surfaces || !this.owners) return null;
+    const hit = ray.intersectObject(this.surfaces, false)[0];
+    if (!hit || hit.faceIndex == null) return null;
+    const k = this.owners.tri[hit.faceIndex];
+    return k === undefined ? null : { id: this.owners.ids[k], point: hit.point, distance: hit.distance };
+  }
+}
+
+function geometry(d: GeomData): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const a of d.attrs) g.setAttribute(a.name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+  if (d.index) g.setIndex(new THREE.BufferAttribute(d.index, 1));
+  // (the worker's bounds: the main thread never walks the vertices)
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(d.sphere[0], d.sphere[1], d.sphere[2]), d.sphere[3]);
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(d.box[0], d.box[1], d.box[2]), new THREE.Vector3(d.box[3], d.box[4], d.box[5]));
+  return g;
+}
+
+function geomBytes(d: GeomData): number {
+  return d.attrs.reduce((n, a) => n + a.array.byteLength, 0) + (d.index?.byteLength ?? 0);
+}
+
+/** the drawn roads of world.json as entities */
+export function roadEntities(saved: DrawnRoad[] | undefined): EntityBase[] {
+  return (saved ?? []).map((r) => ({ ...r, locked: r.locked ?? false, visible: r.visible ?? true }));
+}

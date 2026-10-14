@@ -20,11 +20,12 @@ import { openContextMenu, closeContextMenu } from '@sculptor/ui/ContextMenu';
 import { PLACE_TOOLS, placeAtPoint } from '@sculptor/modules/placement';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { strokeToolFor, type StrokeTool } from './extensions';
-import { gizmoFor, moduleFor, worldOf } from './accra';
+import { accraModules, gizmoFor, moduleFor, worldOf, type PressDrag } from './accra';
 import { host } from './host';
 import { onFrame } from './frame';
 import { viewRect } from '../ui/viewport';
 import { blockAt, blocksInRect } from './modules/blocks';
+import { blockLabel, isLocked } from './blockMeta';
 import { areaClick, finishArea, cancelArea, surfaceClick } from './modules/roads';
 
 const CLICK_PX = 5, CLICK_MS = 600;
@@ -43,6 +44,8 @@ export class Interaction {
   private frames = 0;
   /** a brush stroke in progress, and the ring that shows the brush on the ground */
   private stroke: StrokeTool | null = null;
+  /** a module's own drag in progress (a road's anchor, a road being painted) */
+  private drag: PressDrag | null = null;
   private readonly ring: THREE.LineLoop;
   private readonly ringPos = new Float32Array(64 * 3);
   private readonly unsub: (() => void)[] = [];
@@ -88,9 +91,15 @@ export class Interaction {
     const onMove = (e: PointerEvent) => this.onMove(e);
     const onUp = (e: PointerEvent) => this.onUp(e);
     const onDbl = (e: MouseEvent) => {
-      if (!this.editing() || useEditor.getState().activeTool !== 'area.draw') return;
-      e.stopImmediatePropagation();              // closes the area instead of flying there
-      finishArea();
+      if (!this.editing()) return;
+      if (useEditor.getState().activeTool === 'area.draw') {
+        e.stopImmediatePropagation();              // closes the area instead of flying there
+        finishArea();
+        return;
+      }
+      // a module's own double-click (a road's anchor or ribbon), instead of flying there
+      const probe = this.probe(e.clientX, e.clientY);
+      if (!useEditor.getState().navMode && accraModules().some((m) => m.doubleClickAt?.(probe))) e.stopImmediatePropagation();
     };
     const onCtx = (e: MouseEvent) => this.onContext(e);
     const onKey = (e: KeyboardEvent) => this.onKey(e);
@@ -220,6 +229,18 @@ export class Interaction {
     const h = host();
     // a press on the gizmo is the gizmo's drag, never the camera's
     if (e.button === 0 && this.tc.enabled && this.tc.axis) { h.nav.enabled = false; return; }
+    // a module's own drag (a road's anchor, a road being painted)
+    if (e.button === 0 && !useEditor.getState().navMode) {
+      const probe = this.probe(e.clientX, e.clientY);
+      for (const m of accraModules()) {
+        const d = m.pressAt?.(probe, e);
+        if (!d) continue;
+        h.nav.enabled = false;
+        this.drag = d;
+        this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, rect: false };
+        return;
+      }
+    }
     // a brush: the drag paints (the camera keeps right-drag and the wheel)
     const brush = e.button === 0 && !useEditor.getState().navMode ? strokeToolFor(tool) : undefined;
     if (brush) {
@@ -239,6 +260,7 @@ export class Interaction {
   }
 
   private onMove(e: PointerEvent): void {
+    if (this.drag) { this.drag.move(this.setRay(e.clientX, e.clientY), e); return; }
     // the brush's ring follows the pointer over the ground (the ground found on the CPU: no read-back from the GPU)
     const s = useEditor.getState();
     const brush = s.editing && !s.navMode ? strokeToolFor(s.activeTool) : undefined;
@@ -263,6 +285,7 @@ export class Interaction {
     this.down = null;
     const h = host();
     if (!this.tc.dragging) h.nav.enabled = true;
+    if (this.drag) { this.drag.end(); this.drag = null; return; }
     if (this.stroke) { this.stroke.end(); this.stroke = null; return; }
     this.rectEl.hidden = true;
     if (!this.editing()) return;
@@ -293,14 +316,21 @@ export class Interaction {
     const h = host();
     // a camera tool owns the left button
     if (s.navMode || tool === 'zoom' || strokeToolFor(tool)) return;
-    if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale') {
+    // what is outside the isolated blocks, or in a locked block, is locked: a click there picks nothing
+    const at = h.pick(x, y), atKey = at ? blockAt(at.x, -at.z) : null;
+    if (tool !== 'blocks' && atKey && (s.isolated.length ? !s.isolated.includes(atKey) : isLocked(atKey))) {
+      s.setStatus(s.isolated.length ? 'Outside the isolated blocks: locked while they are isolated (Show all, or isolate it too)' : `${blockLabel(atKey) || 'This block'} (${atKey}) is locked: unlock it in the Blocks window`);
+      if (!shift) s.select([]);
+      return;
+    }
+    if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale' || tool === 'road.edit') {
       const hit = resolveMenuHit(this.probe(x, y));
       if (!hit) { if (!shift) s.select([]); return; }
       if (!s.entities[hit.entityId]) moduleFor(hit.kind)?.materialise?.(hit);
       if (useEditor.getState().entities[hit.entityId]) s.select([hit.entityId], shift);
       return;
     }
-    const p = h.pick(x, y);
+    const p = at;
     if (!p) return;
     if (tool === 'blocks') {
       const key = blockAt(p.x, -p.z);

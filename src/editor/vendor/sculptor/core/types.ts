@@ -85,7 +85,9 @@ export type EntityKind =
   /** a hand-built model (src/hero/landmarks.gen.ts): the airport terminal, the stadium, Jubilee House… */
   | 'landmark'
   /** the vehicles, people, dogs and birds round the camera (src/npc) */
-  | 'streetlife';
+  | 'streetlife'
+  /** one of the city's streets (a pipeline way), picked with the road surface tool; drawn roads are Clay's `road` */
+  | 'street';
 
 export interface EntityBase {
   id: string;

@@ -102,3 +102,69 @@
 .deck-picked { background: var(--accent-tint); border-radius: 5px; padding: 6px; }
 /* the Blocks tool's Shift-drag rectangle */
 .block-rect { position: fixed; z-index: 50; border: 1px solid #f06808; background: rgba(240, 104, 8, 0.12); pointer-events: none; }
+
+/* the Blocks panel: the city map with the grid, and the edited blocks (src/editor/ui/BlockMap.tsx). In a side dock
+   one column, the map four by three; in a wide dock (the bottom strip) the map takes the height on the left */
+.blocks-panel { display: flex; flex-direction: column; gap: 8px; padding: 8px 7px 10px; box-sizing: border-box; }
+.blocks-panel .btn:disabled { opacity: .45; cursor: default; }
+.block-map { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bm-canvas { position: relative; aspect-ratio: 4 / 3; min-height: 120px; }
+.bm-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 6px; border: 1px solid var(--border);
+  box-sizing: border-box; cursor: crosshair; touch-action: none; background: #17191d; }
+@container dockpanel (min-width: 560px) {
+  .blocks-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 34%); grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 6px 12px; height: 100%; }
+  .blocks-panel > .block-map { grid-column: 1; grid-row: 1 / -1; min-height: 0; }
+  .blocks-panel > :not(.block-map) { grid-column: 2; }
+  .block-map .bm-canvas { aspect-ratio: auto; flex: 1; min-height: 140px; }
+}
+.bm-bar { display: flex; gap: 4px; align-items: center; }
+.bm-bar .bm-gap { flex: 1; }
+.bm-bar .mini-btn { font: inherit; font-size: 11px; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px; padding: 2px 8px; cursor: pointer; }
+.bm-bar .mini-btn.on { background: var(--accent); border-color: transparent; color: var(--accent-on); }
+.bm-info { font-size: 11px; color: var(--muted); min-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bm-info b { color: var(--text-strong); font-weight: 600; }
+.bm-list { display: flex; flex-direction: column; gap: 2px; }
+.bm-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: baseline; text-align: left; font: inherit; font-size: 12px;
+  color: var(--text); background: transparent; border: 0; border-radius: 5px; padding: 4px 6px; cursor: pointer; }
+.bm-row:hover { background: var(--accent-2-tint); }
+.bm-row.on { background: var(--accent-tint-strong); }
+.bm-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-row em { font-style: normal; color: var(--muted); font-size: 11px; }
+
+/* the Blocks window (src/editor/ui/BlocksModal.tsx) */
+.bmod-back { position: fixed; inset: 0; z-index: 60; background: rgba(8, 9, 11, 0.55); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.bmod { width: min(1280px, 100%); height: min(860px, 100%); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: var(--shadow-modal); overflow: hidden; color: var(--text); }
+.bmod-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.bmod-head b { color: var(--text-strong); font-size: 13px; }
+.bmod-sub { color: var(--muted); font-size: 11px; flex: 1; }
+.bmod-x { background: transparent; border: 0; color: var(--text); cursor: pointer; padding: 4px; border-radius: 5px; }
+.bmod-x:hover { background: var(--accent-2-tint); }
+.bmod-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; padding: 12px; }
+.bmod-body .block-map { min-height: 0; }
+.bmod-body .bm-canvas { aspect-ratio: auto; flex: 1; min-height: 200px; }
+.bmod-side { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+.bmod-side h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.bmod-side .btn-row { margin-top: 6px; }
+.bmod-side .btn:disabled { opacity: .45; cursor: default; }
+.bmod-note { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.bmod-field { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.bmod-field span { color: var(--muted); width: 40px; }
+.bmod-field input { flex: 1; font: inherit; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; padding: 5px 7px; }
+.bmod-field input:focus { outline: none; border-color: var(--accent); }
+.bmod-foot { padding: 7px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+@media (max-width: 760px) {
+  .bmod-back { padding: 0; }
+  .bmod { border-radius: 0; }
+  .bmod-body { grid-template-columns: 1fr; grid-template-rows: minmax(240px, 1fr) auto; }
+  .bmod-side { max-height: 40vh; }
+}
+
+/* the blocks' names over the view (src/editor/modules/blocks.tsx Labels3D) */
+.block-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.block-label { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: nowrap;
+  font: 600 12px system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.9); }
+.block-label span { font: 500 10px system-ui, sans-serif; color: rgba(255,255,255,.7); }
+.block-label.locked { color: rgba(220,224,232,.62); }
+.block-label.iso { color: #ffb27a; }

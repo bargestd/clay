@@ -5,7 +5,9 @@
  * belong to Clay's own world. Removed: the heightfield, terrain generation and sculpting, landmasses, rivers, the
  * atmosphere spec and its presets, world documents and world parts, post FX and Clay's render-performance settings
  * (the game has its own sky, ground and quality presets, edited through entities instead). Added: whether the editor
- * is open, the grid blocks picked and isolated, and a count of unsaved edits. A history entry keeps the entities
+ * is open, the grid blocks picked and isolated, and a count of unsaved edits; back from Clay for its roads (14 Oct 2026):
+ * the road paint settings and a `heightfield`, which here is the game's ground (src/editor/modules/drawnRoads.tsx sets
+ * it). A history entry keeps the entities
  * record by reference rather than cloning every entity: every action replaces the record and the entities it
  * changes, none mutates one in place, so the old record is already a snapshot (and an isolated block holds thousands
  * of buildings and plants, where cloning each on every edit cost milliseconds and megabytes).
@@ -18,6 +20,7 @@ import type { EntityKind } from '@sculptor/core/types';
 import type { BrushSettings, EntityBase, ToolId } from '@sculptor/core/types';
 import { additiveModifierHeld } from './selectionModifier';
 import { planMerge } from './mergeEntities';
+import type { AnalyticHeightField } from '../../roads/groundDrape';
 import {
   childIdsOf,
   cloneSubtree,
@@ -71,6 +74,10 @@ export interface EditorState {
   editing: boolean;
   /** Accra Flight: grid blocks picked with the Blocks tool, as "ci,cj" */
   blocks: string[];
+  /** Clay's road paint tool: point spacing, smoothing, and whether the stroke keeps every point */
+  roadPaint: { spacing: number; smoothing: number; spline: boolean };
+  /** the ground roads stand on (Clay: its sculpted heightfield; here the game's terrain, three.js X and Z) */
+  heightfield: AnalyticHeightField;
   /** Accra Flight: the blocks isolated for editing (empty: none, the whole city shows) */
   isolated: string[];
   /** Accra Flight: edits since the last save (0: saved) */
@@ -136,6 +143,7 @@ export interface EditorState {
   setEditing: (on: boolean) => void;
   /** Accra Flight: pick grid blocks; `additive` toggles them into the picked set */
   setBlocks: (keys: string[], additive?: boolean) => void;
+  setRoadPaint: (p: Partial<{ spacing: number; smoothing: number; spline: boolean }>) => void;
   /** Accra Flight: isolate these blocks for editing (empty: show the whole city again) */
   isolate: (keys: string[]) => void;
   /** Accra Flight: the edits were saved */
@@ -176,6 +184,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   future: [],
   editing: false,
   blocks: [],
+  roadPaint: { spacing: 8, smoothing: 0.5, spline: false },
+  heightfield: { size: 80000, sampleWorld: () => 0 },
   isolated: [],
   dirty: 0,
   status: '',
@@ -560,6 +570,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   loadProjectState: (partial) => set(() => ({ ...partial })),
 
   setEditing: (on) => set({ editing: on }),
+  setRoadPaint: (p) => set((s) => ({ roadPaint: { ...s.roadPaint, ...p } })),
   setBlocks: (keys, additive) =>
     set((s) => {
       if (!additive) return { blocks: [...new Set(keys)] };

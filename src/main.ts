@@ -30,6 +30,7 @@ import { Picker } from './render/picker';
 import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
+import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { EditorHost } from './editor/host';
 import type { AreaEdit } from './roads/types';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
@@ -651,6 +652,13 @@ async function main(): Promise<void> {
   };
   addEventListener('resize', resize);
 
+  // roads drawn in the editor (src/roads/drawn.ts; Quality.drawnRoads): flight-sim's road system meshes them in a
+  // generation worker once the city is flyable; with none in world.json nothing is loaded, built or drawn
+  const drawnRoads = new DrawnRoads(scene, renderer, camera, pool, q.drawnRoads);
+  ready.then(() => worldLoaded).then(() => {
+    if (worldEdits.data.roads?.length) drawnRoads.set(roadEntities(worldEdits.data.roads));
+  }).catch((e: unknown) => console.error('drawn roads', e));
+
   // ------------------------------------------------------------------ the editor (src/editor)
   // Its chunk (React and the Clay UI) loads once the city is flyable: the status bar (Fly-to search, labels, quality,
   // credits) in play mode, the whole editor on T. Until then, and in harness runs or with ?ui=0, there is no UI and
@@ -659,7 +667,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded,
+    worldEdits, worldLoaded, drawnRoads,
     terrainR: () => terrainR, gpuSea: () => gpuSea, ocean: () => ocean, seaPlane: () => sea, life: () => life,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),

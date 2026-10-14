@@ -1,12 +1,17 @@
 // The editor's worker: what a block holds, read out of the packs for the Layers tree and for picking, so the main
 // thread never decodes a pack. A block's buildings: their names (the authored specs' ids: w123 / r123 / p123 for OSM,
 // ob@x,y for Open Buildings, by the area centroid), outlines, heights, levels, roofs and colours. A few packs are kept
-// (an LRU), as the generation workers keep theirs. (A block's plants: src/workers/editorPlants.worker.ts.)
+// (an LRU), as the generation workers keep theirs. And the Blocks panel's map of the city (src/gen/mapPainter.ts).
+// (A block's plants: src/workers/editorPlants.worker.ts.)
 import { fetchContainer } from '../data/container';
+import { paintMap } from '../gen/mapPainter';
+import type { Bounds } from '../geo/frame';
 import { decodePack, type DecodedPack } from '../data/pack';
 import { centroid, type V2 } from '../gen/hero/outline';
 
-export type EditorRequest = { type: 'buildings'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] };
+export type EditorRequest =
+  | { type: 'buildings'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] }
+  | { type: 'map'; id: number; dataRoot: string; ground: string; overview: string; width: number; detail: Bounds };
 
 /** a block's buildings, as columns (one entry per building; outlines flattened, `ringAt` indexes them) */
 export interface BlockBuildings {
@@ -28,6 +33,7 @@ export interface BlockBuildings {
 
 export type EditorResponse =
   | { type: 'buildings'; id: number; data: BlockBuildings | null; ms: number }
+  | { type: 'map'; id: number; image: ImageBitmap; ms: number; bytes: number }
   | { type: 'error'; id: number; message: string };
 
 const PREFIX = ['w', 'r', 'ob', 'p'];
@@ -94,6 +100,14 @@ self.onmessage = (e: MessageEvent<EditorRequest>) => {
   if (m.type === 'buildings') {
     buildings(m).then((data) => post({ type: 'buildings', id: m.id, data, ms: performance.now() - t0 },
       data ? [data.idx.buffer, data.cx.buffer, data.cy.buffer, data.h.buffer, data.minh.buffer, data.levels.buffer, data.type.buffer, data.typ.buffer, data.roof.buffer, data.ring.buffer, data.ringAt.buffer] : []))
+      .catch((err: unknown) => post({ type: 'error', id: m.id, message: String(err) }));
+  } else if (m.type === 'map') {
+    // (both files are in the browser's cache by now: the game read them after it became flyable)
+    Promise.all([fetchContainer(m.dataRoot + m.ground), fetchContainer(m.dataRoot + m.overview)])
+      .then(([g, ov]) => {
+        const image = paintMap(g.container, ov.container, m.width, m.detail);
+        post({ type: 'map', id: m.id, image, ms: performance.now() - t0, bytes: g.bytes + ov.bytes }, [image]);
+      })
       .catch((err: unknown) => post({ type: 'error', id: m.id, message: String(err) }));
   }
 };

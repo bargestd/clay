@@ -13,10 +13,10 @@ import { heroSpecsIn } from '../hero/index';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { buildRoadBase, buildRoadDetail, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
-import { buildingEditsFor, setWorldEdits } from '../gen/worldEdits';
+import { buildingEditsFor, editedPack, setWorldEdits } from '../gen/worldEdits';
 import { TerrainSampler } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
-import type { GenChunk, GenRequest, GenResponse, WorkerScope } from './protocol';
+import type { GenChunk, GenDrawnRoadsResult, GenRequest, GenResponse, WorkerScope } from './protocol';
 
 const scope = self as unknown as WorkerScope;
 let terrain: TerrainSampler | null = null;
@@ -130,7 +130,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (m5) await m5;
       let skip = hero ? await heroSkip(pack, slice, centre) : undefined;
       // the editor's edited buildings stay bare: their parts would sit on the shell as it was
-      const ed = m5 ? buildingEditsFor(pack, slice, centre) : null;
+      const ed = buildingEditsFor(pack, slice, centre);
       if (ed) skip = new Set([...(skip ?? []), ...ed.edited]);
       const bd = buildBuildingDetail(pack, slice, centre, terrain, skip);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
@@ -138,6 +138,9 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (m5) await m5;
       let skip: Set<number> | undefined;
       let overrides: Map<number, HeroSpec> | undefined;
+      // the editor's edits (src/gen/worldEdits.ts): hidden, changed (over any authored settings) and moved buildings;
+      // on Low and Medium the plain shells take them from an edited copy of the pack
+      const ed = buildingEditsFor(pack, slice, centre);
       if (m5 && hero) {
         const specs = await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
         if (specs) {
@@ -147,8 +150,6 @@ async function handleChunk(m: GenChunk): Promise<void> {
           overrides = hc.overrides;
         }
       }
-      // the editor's edits (src/gen/worldEdits.ts): hidden, changed (over any authored settings) and moved buildings
-      const ed = m5 ? buildingEditsFor(pack, slice, centre) : null;
       if (ed) {
         skip = new Set([...(skip ?? []), ...ed.skip]);
         if (ed.overrides.size) {
@@ -159,7 +160,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
           }
         }
       }
-      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain, skip, overrides, ed?.moved) : buildChunkMesh(pack, slice, centre, terrain);
+      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain, skip, overrides, ed?.moved)
+        : buildChunkMesh(ed ? editedPack(pack, slice, centre, ed) : pack, slice, centre, terrain, ed?.skip);
     }
     else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);
@@ -191,6 +193,16 @@ scope.onmessage = (e: MessageEvent) => {
     setRoadZones(m.zones);
   } else if (m.type === 'edits') {
     setWorldEdits(m.blocks);
+  } else if (m.type === 'drawnRoads') {
+    // the roads drawn in the editor: the road system comes in with the first of them
+    const t0 = performance.now(), id = m.id;
+    import('./drawnRoads').then((d) => {
+      const transfer: Transferable[] = [];
+      const result = d.buildDrawnRoads(m.entities, terrain!, transfer);
+      scope.postMessage({ type: 'drawnRoads', id, result, ms: performance.now() - t0 } satisfies GenDrawnRoadsResult, [...new Set(transfer)]);
+    }).catch((err: unknown) => {
+      scope.postMessage({ type: 'drawnRoads', id, result: null, ms: performance.now() - t0, message: err instanceof Error ? err.message : String(err) } satisfies GenDrawnRoadsResult);
+    });
   } else if (m.type === 'cancel') {
     if (active.has(m.id)) cancelled.add(m.id);
   } else if (m.type === 'chunk') {

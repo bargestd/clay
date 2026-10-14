@@ -170,8 +170,8 @@ function buildingHit(probe: MenuProbe): MenuHitCandidate | null {
       if (Math.abs(x - d.cx[i]) > 120 || Math.abs(y - d.cy[i]) > 120) continue;
       if (!onRing(d, i, x, y, 0.6)) continue;
       const g = h.terrain.heightAt(d.cx[i], d.cy[i]);
-      const top = g + Math.max(d.h[i], 3) + 4 + (ed?.floors ? ed.floors * 3.2 : 0);
-      if (p.y < g - 2 || p.y > top) continue;
+      // (an authored building may stand much taller than the data says: anything over its outline up to 400 m is it)
+      if (p.y < g - 2 || p.y > g + 400) continue;
       const dist = Math.hypot(x - d.cx[i], y - d.cy[i]);
       if (!best || dist < best.d) best = { id: idOf(key, d.ids[i]), key, i, d: dist };
     }
@@ -221,7 +221,7 @@ function BuildingProps({ entity: e }: { entity: EntityBase }) {
         <Btn onClick={reset}>Reset to the data</Btn>
       </div>
       <Note>Move (M) and Turn (R) place it; the block is generated again with each change, into its one merged mesh.</Note>
-      {!host().q.m5 && <Note>This preset draws the plain shells, which take no edits: they are saved, and show on High and Ultra (the M5 shells).</Note>}
+      {!host().q.m5 && <Note>This preset draws the plain shells: they take its height, roof, colours and place; the materials show on High and Ultra.</Note>}
     </>
   );
 }

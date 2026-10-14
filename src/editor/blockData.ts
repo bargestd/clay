@@ -47,6 +47,20 @@ export function blockBuildings(key: string): Promise<BlockBuildings | null> {
 
 export const loadedBuildings = (key: string): BlockBuildings | null => readyB.get(key) ?? null;
 
+/** the Blocks panel's map: 25 m a pixel over the grid, painted once a session in the worker */
+export const MAP_WIDTH = 1280;
+let map: Promise<ImageBitmap | null> | null = null;
+export function cityMap(): Promise<ImageBitmap | null> {
+  const h = host(), f = h.frame;
+  map ??= ask({ type: 'map', dataRoot: h.dataRoot, ground: h.manifest.files.ground, overview: h.manifest.files.overview, width: MAP_WIDTH, detail: f.detail })
+    .then((r) => {
+      if (r.type !== 'map') { console.error('city map', r); return null; }
+      console.info(`editor: city map in ${r.ms.toFixed(0)} ms`);
+      return r.image;
+    });
+  return map;
+}
+
 /** a block left isolation: its data goes (and what extensions keep of it) */
 export function forgetBlock(key: string): void {
   buildings.delete(key); readyB.delete(key);

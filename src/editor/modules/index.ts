@@ -5,6 +5,7 @@ import { registerSelectionMenu } from '@sculptor/state/selectionMenu';
 import { registerAccra } from '../accra';
 import { groundModule, inlandModule, lifeModule, seaModule, skyModule } from './world';
 import { roadsModule } from './roads';
+import { drawnRoadsModule } from './drawnRoads';
 import { blocksModule } from './blocks';
 import { buildingsModule } from './buildings';
 import { assetsModule } from './assets';
@@ -23,6 +24,7 @@ export function registerAccraModules(): void {
   registerAccra(seaModule());
   registerAccra(inlandModule());
   registerAccra(lifeModule());
+  registerAccra(drawnRoadsModule());
   registerAccra(roadsModule());
   registerAccra(landmarksModule());
   registerAccra(blocksModule());

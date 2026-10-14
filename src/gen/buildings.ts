@@ -34,7 +34,8 @@ const RM = { metal: 1, concrete: 2, tile: 3 } as const;
 
 const NO_WINDOW_U = 10000; // facade u offset the shader reads as "no windows"
 
-export function buildChunkMesh(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler): ChunkMesh | null {
+/** `skip`: buildings left out (hidden in the editor: src/gen/worldEdits.ts, which also makes the edited `p`) */
+export function buildChunkMesh(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>): ChunkMesh | null {
   const t0 = performance.now();
   if (s.count === 0) return null;
   const q = p.quant;
@@ -89,6 +90,7 @@ export function buildChunkMesh(p: DecodedPack, s: ChunkSlice, chunkCentre: [numb
   let built = 0;
 
   for (let b = s.first; b < s.first + s.count; b++) {
+    if (skip?.has(b)) continue;
     const src = p.flags[b] & 3;
     const r0 = p.ringFirst[b], nr = p.rings[b];
     const v0 = p.ringVert[r0];

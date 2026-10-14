@@ -85,10 +85,83 @@ Play mode with the status bar: no difference above the noise. Editing a building
 rows): 150–225 ms long task per edit before windowing Layers; after, 12 ms per edit plus frame (median, 38 rows drawn),
 no long task. Editor chunk 128.6 KB gzip after flyable; search worker 8.1 KB, editor worker 3.6 KB.
 
+## 14 Oct 2026, second round: roads from Clay, the Blocks window, locked isolation, white box, every building
+
+Committed first: `d21d712` (everything of the first round but the plants extension, which needs the vegetation
+session's uncommitted code).
+
+**Roads, as flight-sim adds and edits them.** Clay's road tools are copied whole (`cp`, byte-identical:
+`sculptor/modules/roads/*` but `RoadsScene.tsx`, flight-sim's whole `src/roads/`, and the engine's
+`renderedGround.ts` the drape imports; `RoadsModule.tsx` edited only to drop the R3F scene). Road (road.edit): click a
+drawn road, drag its anchors, double-click the road to add one or an anchor to take it away, Shift/Ctrl on anchors for
+a section's markings; the options bar has class, width, closed loop, add/remove/split/smooth/simplify and Add Spline
+Road (placed where you look). Paint Road (spline.road): drag on the ground (Ctrl for straight). Flight-sim's Roads
+panel does the rest (lanes, surface, markings by section, kerbs and footways, furniture, bus stops, roundabouts, car
+parks, signals). The network is meshed by flight-sim's `buildRoadMeshesFromEntities` in the first generation worker,
+which imports the road system only when the first road comes (`src/workers/drawnRoads.ts`), on the game's ground
+(`TerrainSampler.heightAt`, 2 m stations); the game draws it with flight-sim's materials: one surface mesh, one
+markings mesh, one instanced mesh per furniture archetype, whatever the number of roads (`src/roads/drawn.ts`,
+compiled before it replaces the old one). Saved as Clay entities in `world.json` `roads`; play mode builds them after
+flyable, and with none nothing is loaded. `Quality.drawnRoads`: 0 none, 1 surfaces and markings (Low), 2 with
+furniture. The old "street picked for its surface" entities are kind `street` now, and the old roads module is
+`structures`, so the two do not collide. Not done: a drawn road does not join the city's own roads at a junction, and
+the city's streets are still edited through the pipeline (surface tool).
+
+**The Blocks window** (toolbar Blocks or B): the whole city as a map painted once in the editor's worker from the
+ground classes and the overview (`src/gen/mapPainter.ts`, 1280 px over 32 km), the 500 m grid, each block's name
+(its own, or the nearest place) and lock, the camera; click picks, Shift adds, Shift-drag a rectangle, double-click
+isolates and flies; a side panel names a block, locks it, isolates it; lists of isolated, named/locked and edited
+blocks. Names and locks are kept in `world.json` `blocks[key].label/locked`. A locked block cannot be isolated (the
+store refuses it) and a click in it picks nothing. The dock panel of the first round is gone.
+
+**Isolation** now hides the hand-built models and road structures outside too, and the plants (the workers make the
+outside chunks' plants empty while blocks are isolated: `GenEdits.only`, every loaded plant chunk made again), and
+lays a veil over the ground round the isolated blocks: one draped mesh 4 km out at 50 m, darkened and hatched, fading
+at its edge, made when the isolation changes. Outside the isolated blocks a click picks nothing (status: locked).
+Block names float over their blocks in the view while the Blocks tool is armed or blocks are isolated (49 labels at
+most, moved only when the camera moves). Street life is not cut to the blocks (its agents stay under the veil).
+
+**Every building in a block**: the authored ("hand-built") buildings take hide, move/turn and floors
+(`buildHeroChunk` gets the edits; their small parts follow through `hdetail`), and the plain shells on Low and Medium
+take hide, move/turn, height, roof shape and material, and colours (`editedPack`: copies of only the arrays an edit
+touches; `buildChunkMesh` skips the hidden). Picking reaches an authored building's full height (anything over its
+outline up to 400 m).
+
+**White box** (toolbar): while editing, buildings, hand-built models, walls, structures and furniture are one flat
+light Lambert material, roads grey, glass pale; decals, plants and grass not drawn. Streamed chunks are whitened as
+they arrive (child-count compare per frame, no allocation). Remembered in this browser.
+
+### Perf
+
+```
+Perf: drawn roads (Quality.drawnRoads), the Blocks window, isolation veil, white box
+Scales with: drawn roads: their count and length (one surface + one markings mesh for all, one instanced draw per
+  furniture archetype); the rest is editor-only, nothing in play
+Frame (uncapped median of 3 x 240 frames, interleaved, M3 Pro, Chromium, 1920x1080, load average 4-6.6 from other sessions;
+tools/editor/editprof.mjs):
+  High bench: play 10.0 | editor open 6.6 | white box 6.5 | block isolated 4.0 ms   (447 / 511 / 396 / 142 draws)
+  High air:   play 10.3 | editor open 8.2 | white box 6.5 | block isolated 3.4 ms   (648 / 661 / 463 / 23 draws)
+  Low bench:  play 4.3  | editor open 2.7 | white box 2.5 ms
+  (the editor's numbers draw a smaller canvas: the docks take the rest; white box against editor open is the like pair)
+  one drawn 400 m road in play, High bench: 9.8 -> 9.9 ms (+1 draw); Low: 4.4 -> 4.3 ms (+2 draws)
+Worker: road build 175 ms the first time (the road system loads into the worker), 8-18 ms after; to the screen
+  54-72 ms (the first 760 ms: two programs compiled before showing). City map: one worker job after the editor opens.
+Main thread in play: nothing added per frame (no drawn roads: no worker job, no mesh; the editor's frame hooks return
+  at once while it is closed)
+Per preset: drawnRoads low 1 (no furniture), medium/high/ultra 2
+Bench flight: not run this round (the game-side change is the drawn-roads layer, empty unless world.json has roads;
+  the first round's bench stands: High fails as it did before the editor, Low passes)
+Not measured: phones (Low measured at 1920x1080), Medium and Ultra, a city-wide road network
+```
+
 ## Tools
 
-- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,landmark] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
+- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
   screenshots of each step into `docs/screens/<out>/` on the real GPU (the Browser pane gets no frames when hidden).
+- `node tools/editor/editprof.mjs [--q=high] [--rounds=3] [--poses=bench,air]`: play, editor open, white box, a block
+  isolated, and one drawn road, interleaved, uncapped.
+- On the dev server a page can reach the editor's own modules: `await import('/src/editor/regen.ts')` is the same
+  module the page runs (handy for scripted edits).
 - `node tools/editor/uiprof.mjs [--rounds=3] [--q=low] [--extra=ui=0] ['{"play":{"edit":false},"edit":{"edit":true}}']`:
   frame intervals with the page's UI showing.
 - `window.__accra.editor`: `setOpen(on)`, `open`, `store` (Clay's zustand store), `host`.
@@ -110,7 +183,12 @@ no long task. Editor chunk 128.6 KB gzip after flyable; search worker 8.1 KB, ed
 - Vehicles and people placed one by one: a pinned-agent slot in `wasm/accra-sim` (Parked / Peds kept regardless of the
   radius, a `place` message), drawn through the same snapshot texture (no new draws). Talk to the street-life session.
 - New buildings (a footprint not in the packs): the generators take extra records per chunk.
-- Building edits on Low and Medium (the M0 shells have no override path).
 - A plant placed in a block the pipeline left bare shows after a reload (the vegetation layer's sites are fixed at
   start; edited blocks are added then).
-- Isolation hides the streamed layers; the vegetation and street life outside are still drawn.
+- Street life is not cut to the isolated blocks (its agents stay, under the veil): it needs a region in the sim or a
+  discard in its shader (the street-life session's code).
+- A drawn road and the city's roads do not join at a junction; editing a city street's line still goes through the
+  pipeline.
+- The authored buildings' hunk in `src/gen/hero/chunk.ts` (and the `hdetail` call) is not committed: that file and
+  layer carry the stream session's uncommitted work. Commit it with theirs.
+- Hidden objects in white box are the decals and the plants; the terrain keeps its photo ground.

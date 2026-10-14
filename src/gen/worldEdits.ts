@@ -30,6 +30,8 @@ export interface ChunkBuildingEdits {
   moved: Map<number, Moved>;
   /** every edited building (the building detail leaves them bare: its parts would sit on the old shell) */
   edited: Set<number>;
+  /** the edits themselves, by pack index (the plain shells and the authored buildings read them: editedPack, hero/chunk.ts) */
+  raw: Map<number, BuildingEdit>;
 }
 
 /** the chunk's building edits, by pack index, or null when it has none */
@@ -40,7 +42,7 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
   if (!ids.length) return null;
   const ob: { x: number; y: number; e: BuildingEdit }[] = [];
   for (const id of ids) if (id.startsWith('ob@')) { const [x, y] = id.slice(3).split(',').map(Number); ob.push({ x, y, e: be[id] }); }
-  const out: ChunkBuildingEdits = { skip: new Set(), overrides: new Map(), moved: new Map(), edited: new Set() };
+  const out: ChunkBuildingEdits = { skip: new Set(), overrides: new Map(), moved: new Map(), edited: new Set(), raw: new Map() };
   const q = p.quant, [ox, oy] = centre;
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
@@ -58,6 +60,7 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
     } else e = be[PREFIX[src] + p.key[b]];
     if (!e) continue;
     out.edited.add(b);
+    out.raw.set(b, e);
     if (e.hidden) { out.skip.add(b); continue; }
     if (e.dx || e.dy || e.turn) {
       if (Number.isNaN(cx)) [cx, cy] = centroid(ring());
@@ -97,6 +100,49 @@ export function movedVerts(p: DecodedPack, s: ChunkSlice, centre: [number, numbe
         out[o + 1] = Math.round((m.cy + m.dy + x * sn + y * c - oy) / q);
       }
     }
+  }
+  return out;
+}
+
+// roof:shape and roof:material codes of the pack (pipeline common.py ROOF_SHAPE, ROOF_MATERIAL)
+const ROOF_SHAPE: Record<string, number> = { flat: 1, gable: 2, hip: 3, skillion: 1 };
+const ROOF_MAT: Record<string, number> = { sheet: 1, concrete: 2, tile: 3 };
+
+/** '#rrggbb' as RGB565 */
+function hex565(hex: string): number {
+  const v = parseInt(hex.slice(1), 16);
+  return (((v >> 19) & 31) << 11) | (((v >> 10) & 63) << 5) | ((v >> 3) & 31);
+}
+
+/**
+ * The pack as the edits change it, for the plain shells (src/gen/buildings.ts, Low and Medium), which read a building's
+ * numbers straight from the pack: copies of the arrays an edit touches (height, roof shape and material, colours and
+ * their flags, the moved outlines), the rest shared. Hidden buildings are the caller's `skip`.
+ */
+export function editedPack(p: DecodedPack, s: ChunkSlice, centre: [number, number], ed: ChunkBuildingEdits): DecodedPack {
+  const out: DecodedPack = { ...p };
+  let h: Uint16Array | null = null, roof: Uint8Array | null = null, col: Uint16Array | null = null, rcol: Uint16Array | null = null, flags: Uint8Array | null = null;
+  for (const [b, e] of ed.raw) {
+    if (e.hidden) continue;
+    if (e.floors) { h ??= p.h.slice(); h[b] = Math.round((3.2 + (e.floors - 1) * (e.floorH ?? 3.1) + 0.25) * 10); }
+    if (e.roof || e.roofMat) {
+      roof ??= p.roof.slice();
+      const shape = e.roof ? ROOF_SHAPE[e.roof] ?? (roof[b] & 15) : roof[b] & 15, mat = e.roofMat ? ROOF_MAT[e.roofMat] ?? (roof[b] >> 4) : roof[b] >> 4;
+      roof[b] = (mat << 4) | shape;
+    }
+    if (e.wallColour) { col ??= p.col.slice(); flags ??= p.flags.slice(); col[b] = hex565(e.wallColour); flags[b] |= 1 << 6; }
+    if (e.roofColour) { rcol ??= p.rcol.slice(); flags ??= p.flags.slice(); rcol[b] = hex565(e.roofColour); flags[b] |= 1 << 5; }
+  }
+  if (h) out.h = h;
+  if (roof) out.roof = roof;
+  if (col) out.col = col;
+  if (rcol) out.rcol = rcol;
+  if (flags) out.flags = flags;
+  if (ed.moved.size) {
+    const r0 = p.ringFirst[s.first];
+    const verts = p.verts.slice();
+    verts.set(movedVerts(p, s, centre, ed.moved), p.ringVert[r0] * 2);
+    out.verts = verts;
   }
   return out;
 }

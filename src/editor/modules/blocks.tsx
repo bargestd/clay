@@ -3,18 +3,23 @@
 // (every streamed layer outside them is hidden), frames them, and puts a row for each in Layers whose Buildings and
 // Plants open into one entity per building and per plant: each selectable, editable and movable on its own. Saved,
 // they go back into the block's merged meshes and instanced plants, so the game draws them in the draws it always did.
+// The Blocks window shows the whole city as a map with the grid on it (src/editor/ui/BlocksModal.tsx), to find a block,
+// name it, lock it, pick it and isolate it from there.
 import * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
 import { registerExpander, useEditor } from '@sculptor/state/store';
 import { Btn, Section } from '@sculptor/ui/controls';
 import { entity, teardown, type AccraModule } from '../accra';
 import { forgetBlock } from '../blockData';
+import { useTools } from '../tools';
 import { host } from '../host';
 import { onFrame } from '../frame';
 import { Note, Row } from '../ui/props';
 import { viewRect } from '../../ui/viewport';
 import { expandBuildings } from './buildings';
 import { blockGroupList } from '../extensions';
+import { blockLabel, isLocked } from '../blockMeta';
+import { isolatePlants } from '../regen';
 
 const ORANGE = 0xf06808;
 const GRID_R = 6;                 // blocks either side of the camera's that the grid is drawn over
@@ -64,6 +69,9 @@ class Overlay {
   private readonly edgeMat = new THREE.LineBasicMaterial({ color: ORANGE, transparent: true, depthTest: false });
   private readonly fillGeo = new Map<string, THREE.BufferGeometry>();
   private centre = '';
+  /** the block under the pointer on the Blocks panel's map, outlined (one line, its points rewritten in place) */
+  private readonly hover: THREE.LineLoop;
+  private readonly hoverPts = new Float32Array(80 * 3);
 
   constructor() {
     this.grid = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
@@ -72,7 +80,29 @@ class Overlay {
     this.grid.renderOrder = 997;
     this.fills.name = 'editor_blocks';
     this.grid.visible = this.fills.visible = false;
-    host().scene.add(this.grid, this.fills);
+    this.hover = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(this.hoverPts, 3)),
+      new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false }));
+    this.hover.name = 'editor_block_hover';
+    this.hover.frustumCulled = false;
+    this.hover.renderOrder = 999;
+    this.hover.visible = false;
+    host().scene.add(this.grid, this.fills, this.hover);
+  }
+
+  /** outline a block in the view (null: none) */
+  setHover(key: string | null): void {
+    this.hover.visible = !!key;
+    if (!key) return;
+    const [x0, y0, x1, y1] = blockBounds(key), t = host().terrain, p = this.hoverPts;
+    let o = 0;
+    const edge = (ax: number, ay: number, bx: number, by: number) => {
+      for (let s = 0; s < 20; s++) {
+        const x = ax + ((bx - ax) * s) / 20, y = ay + ((by - ay) * s) / 20;
+        p[o++] = x; p[o++] = Math.max(t.heightAt(x, y), 0) + 3; p[o++] = -y;
+      }
+    };
+    edge(x0, y0, x1, y0); edge(x1, y0, x1, y1); edge(x1, y1, x0, y1); edge(x0, y1, x0, y0);
+    (this.hover.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
   }
 
   /** the grid follows the camera from block to block */
@@ -146,10 +176,12 @@ class Overlay {
 }
 
 /**
- * The streamed layers' objects (named `<layer>_<ci>_<cj>`) outside the isolated blocks are hidden while isolated. New
- * chunks are judged as they arrive: the streamer appends them to the scene, so a frame compares one number (the
- * scene's child count) and looks only at what is new. (Not three's `childadded` event: its event object is shared,
- * and a listener that adds to another scene, as the grass does, empties it for the listeners after it.)
+ * While blocks are isolated, the city outside them goes: the streamed layers' objects (named `<layer>_<ci>_<cj>`), the
+ * hand-built models and the road structures that stand outside (judged by where they stand), and the plants (made
+ * again without them, src/editor/regen.ts). New chunks are judged as they arrive: the streamer appends them to the
+ * scene, so a frame compares one number (the scene's child count) and looks only at what is new. (Not three's
+ * `childadded` event: its event object is shared, and a listener that adds to another scene, as the grass does,
+ * empties it for the listeners after it.) The ground outside is veiled and hatched (Veil): it is locked.
  */
 class Isolation {
   private readonly hidden = new Set<THREE.Object3D>();
@@ -167,12 +199,18 @@ class Isolation {
     this.seen = ch.length;
   }
 
+  private hide(o: THREE.Object3D): void {
+    if (!o.visible) return;
+    o.visible = false;
+    this.hidden.add(o);
+  }
+
   private judge(o: THREE.Object3D): void {
     if (!this.keep) return;
     const m = /_(\d+)_(\d+)$/.exec(o.name);
-    if (!m || this.keep.has(`${m[1]},${m[2]}`) || !o.visible) return;
-    o.visible = false;
-    this.hidden.add(o);
+    if (m) { if (!this.keep.has(`${m[1]},${m[2]}`)) this.hide(o); return; }
+    if (o.name.startsWith('landmark')) { const k = blockOfObject(o); if (k && !this.keep.has(k)) this.hide(o); return; }
+    if (o.name === 'structures') for (const c of o.children) { const k = blockOfObject(c); if (k && !this.keep.has(k)) this.hide(c); }
   }
 
   set(keys: string[]): void {
@@ -181,6 +219,143 @@ class Isolation {
     this.keep = keys.length ? new Set(keys) : null;
     this.seen = 0;
     this.tick();
+  }
+}
+
+const box = new THREE.Box3(), mid = new THREE.Vector3();
+/** the block an object stands in (by the middle of its bounds) */
+function blockOfObject(o: THREE.Object3D): string | null {
+  box.setFromObject(o);
+  if (box.isEmpty()) return null;
+  box.getCenter(mid);
+  return blockAt(mid.x, -mid.z);
+}
+
+const VEIL_R = 4000, VEIL_FADE = 1500, VEIL_STEP = 50, VEIL_LIFT = 3;
+
+/** the ground outside the isolated blocks, darkened and hatched as locked: one draped mesh, 4 km round them, made when
+ *  the isolation changes (never per frame), fading out at its edge */
+class Veil {
+  private mesh: THREE.Mesh | null = null;
+  private readonly mat: THREE.MeshBasicMaterial;
+
+  constructor() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgba(16,18,24,0.62)';
+    g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = 'rgba(70,74,86,0.8)';
+    g.lineWidth = 5;
+    for (let d = -64; d <= 128; d += 16) { g.beginPath(); g.moveTo(d, 64); g.lineTo(d + 64, 0); g.stroke(); }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    this.mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, vertexColors: true, depthWrite: false, polygonOffset: true,
+      polygonOffsetFactor: -4, polygonOffsetUnits: -16, fog: false });
+  }
+
+  set(keys: string[]): void {
+    const h = host();
+    if (this.mesh) { h.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh = null; }
+    if (!keys.length) return;
+    const f = h.frame, t = h.terrain, inside = new Set(keys);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const k of keys) { const b = blockBounds(k); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
+    // (on the blocks' own lines, so the veil's edge is the isolated blocks' edge)
+    const snap = (v: number, o: number) => o + Math.round((v - o) / VEIL_STEP) * VEIL_STEP;
+    const ax = snap(x0 - VEIL_R, f.detail[0]), ay = snap(y0 - VEIL_R, f.detail[1]), bx = snap(x1 + VEIL_R, f.detail[0]), by = snap(y1 + VEIL_R, f.detail[1]);
+    const nx = Math.round((bx - ax) / VEIL_STEP), ny = Math.round((by - ay) / VEIL_STEP);
+    const pos = new Float32Array((nx + 1) * (ny + 1) * 3), uv = new Float32Array((nx + 1) * (ny + 1) * 2), col = new Float32Array((nx + 1) * (ny + 1) * 4);
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+      const v = j * (nx + 1) + i, x = ax + i * VEIL_STEP, y = ay + j * VEIL_STEP;
+      pos[v * 3] = x; pos[v * 3 + 1] = Math.max(t.heightAt(x, y), 0) + VEIL_LIFT; pos[v * 3 + 2] = -y;
+      uv[v * 2] = x / 30; uv[v * 2 + 1] = y / 30;
+      // fading out over the last stretch before its edge
+      const d = Math.max(x0 - x, x - x1, y0 - y, y - y1);
+      col[v * 4] = col[v * 4 + 1] = col[v * 4 + 2] = 1;
+      col[v * 4 + 3] = 1 - Math.min(1, Math.max(0, (d - (VEIL_R - VEIL_FADE)) / VEIL_FADE));
+    }
+    const idx: number[] = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const cx = ax + (i + 0.5) * VEIL_STEP, cy = ay + (j + 0.5) * VEIL_STEP, k = blockAt(cx, cy);
+      if (k && inside.has(k)) continue;
+      const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+      idx.push(a, b, c, b, d, c);   // (counter-clockwise from above: y north is -z)
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    this.mesh = new THREE.Mesh(g, this.mat);
+    this.mesh.name = 'editor_veil';
+    this.mesh.renderOrder = 990;
+    this.mesh.matrixAutoUpdate = false;
+    h.scene.add(this.mesh);
+  }
+
+  show(on: boolean): void { if (this.mesh) this.mesh.visible = on; }
+}
+
+/** the blocks' names in the view, over their middles, while the Blocks tool is armed or blocks are isolated (a pool of
+ *  labels, moved only when the camera has moved); a locked block, or one outside the isolated ones, shows a lock */
+class Labels3D {
+  private readonly root = document.createElement('div');
+  private readonly pool: HTMLDivElement[] = [];
+  private readonly heights = new Map<string, number>();
+  private last = '';
+  private on = false;
+  private readonly v = new THREE.Vector3();
+
+  constructor() {
+    this.root.className = 'block-labels';
+  }
+
+  tick(on: boolean, version: number): void {
+    if (!on) { if (this.on) { this.root.hidden = true; this.on = false; } return; }
+    const h = host(), cam = h.camera, p = cam.position;
+    const key = `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)},${cam.quaternion.x.toFixed(4)},${cam.quaternion.y.toFixed(4)},${cam.quaternion.w.toFixed(4)},${version},${viewRect.x},${viewRect.y},${viewRect.w},${viewRect.h}`;
+    if (this.on && key === this.last) return;
+    this.on = true;
+    this.root.hidden = false;
+    this.last = key;
+    // (in the box the canvas fills, beside the game's own labels: the editor moves the canvas there after it starts)
+    const box = h.canvas.parentElement;
+    if (box && this.root.parentElement !== box) box.appendChild(this.root);
+    const f = h.frame, here = blockAt(p.x, -p.z), s = useEditor.getState(), iso = s.isolated;
+    const W = viewRect.w, H = viewRect.h;
+    let n = 0;
+    if (here) {
+      const [ci, cj] = parseKey(here), R = 3;
+      for (let i = ci - R; i <= ci + R; i++) for (let j = cj - R; j <= cj + R; j++) {
+        if (i < 0 || j < 0 || i >= f.chunksX || j >= f.chunksY) continue;
+        const k = keyOf(i, j), [x, y] = f.chunkCentre(i, j);
+        let g = this.heights.get(k);
+        if (g === undefined) { g = Math.max(h.terrain.heightAt(x, y), 0); this.heights.set(k, g); }
+        this.v.set(x, g + 25, -y).project(cam);
+        if (this.v.z > 1 || Math.abs(this.v.x) > 0.95 || Math.abs(this.v.y) > 0.95) continue;
+        const el = this.pool[n] ?? this.make();
+        n++;
+        const locked = isLocked(k) || (iso.length > 0 && !iso.includes(k));
+        const text = `${locked ? '🔒 ' : ''}${blockLabel(k) || 'Block'}`;
+        if (el.dataset.t !== text + k) { el.dataset.t = text + k; el.firstChild!.textContent = text; el.lastChild!.textContent = k; }
+        el.className = `block-label${locked ? ' locked' : ''}${iso.includes(k) ? ' iso' : ''}`;
+        el.style.transform = `translate(${((this.v.x + 1) / 2) * W}px, ${((1 - this.v.y) / 2) * H}px) translate(-50%, -50%)`;
+        el.hidden = false;
+      }
+    }
+    for (let i = n; i < this.pool.length; i++) this.pool[i].hidden = true;
+  }
+
+  private make(): HTMLDivElement {
+    const el = document.createElement('div');
+    el.append(document.createElement('b'), document.createElement('span'));
+    this.root.appendChild(el);
+    this.pool.push(el);
+    return el;
   }
 }
 
@@ -198,10 +373,17 @@ function blockEntity(key: string): EntityBase[] {
 
 let overlay: Overlay | null = null;
 let isolation: Isolation | null = null;
+let veil: Veil | null = null;
+let labels3d: Labels3D | null = null;
+
+/** the Blocks panel's map: outline this block in the view while the pointer is over it */
+export function hoverBlock(key: string | null): void { overlay?.setHover(key); }
 
 /** isolated blocks into Layers (and out again), the city hidden round them, the camera framing them */
 function isolationChanged(keys: string[]): void {
   isolation?.set(keys);
+  veil?.set(keys);
+  isolatePlants(keys);
   const s = useEditor.getState();
   const want = new Set(keys.map((k) => `block:${k}`));
   const entities = { ...s.entities };
@@ -254,15 +436,27 @@ export function blocksModule(): AccraModule {
     seed() {
       overlay ??= new Overlay();
       isolation ??= new Isolation();
+      veil ??= new Veil();
+      labels3d ??= new Labels3D();
       // the grid follows the camera while the Blocks tool is armed or blocks are isolated
       onFrame(() => {
         const s = useEditor.getState();
-        if (!s.editing) { overlay?.tick(false); return; }
+        if (!s.editing) { overlay?.tick(false); labels3d?.tick(false, 0); return; }
         overlay?.tick(s.debug.showGrid && (s.activeTool === 'blocks' || s.isolated.length > 0));
+        const tl = useTools.getState();
+        labels3d?.tick(s.debug.showGrid && !tl.blocksOpen && (s.activeTool === 'blocks' || s.isolated.length > 0), tl.blocksVersion);
         isolation?.tick();
       });
       let last = { blocks: [] as string[], isolated: [] as string[], editing: false };
       useEditor.subscribe((s) => {
+        // a locked block is never isolated
+        const free = s.isolated.filter((k) => !isLocked(k));
+        if (free.length < s.isolated.length) {
+          const st = useEditor.getState();
+          st.isolate(free);
+          st.setStatus('Locked blocks are not isolated: unlock them first (Blocks window)');
+          return;
+        }
         if (s.blocks === last.blocks && s.isolated === last.isolated && s.editing === last.editing) return;
         const iso = s.isolated !== last.isolated;
         last = { blocks: s.blocks, isolated: s.isolated, editing: s.editing };
@@ -277,8 +471,10 @@ export function blocksModule(): AccraModule {
     },
     editing(on) {
       // leaving the editor shows the whole city again (the picked blocks stay picked)
-      if (!on) isolation?.set([]);
-      else isolation?.set(useEditor.getState().isolated);
+      const keys = on ? useEditor.getState().isolated : [];
+      isolation?.set(keys);
+      veil?.show(on);
+      isolatePlants(keys);
     },
     bounds(e, out) {
       const [x0, y0, x1, y1] = blockBounds(String(e.data.key));

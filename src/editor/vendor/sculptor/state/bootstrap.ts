@@ -11,6 +11,7 @@ import { useEditor } from './store';
 import { applyZoomCommand, getZoomApi, resolveZoomShortcut } from '@sculptor/viewport/zoomShortcut';
 import { seedScene } from '../../../seed';
 import { saveAll } from '../../../actions';
+import { useTools } from '../../../tools';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -40,7 +41,7 @@ let hotkeysInstalled = false;
  * ignored while typing in a field; modifier combos (undo/redo/save) work everywhere.
  *
  *   V/M/R/X  select / move / rotate / scale (stretch)
- *   B blocks (pick grid blocks) · I isolate the picked blocks (again: show the whole city)
+ *   B blocks (the Blocks window, and picking grid blocks in the view) · I isolate the picked blocks (again: show the whole city)
  *   O / H / F  camera: orbit / pan(hand) / fly · Z zoom (scrubby)
  *   Ctrl+Shift+0 frame the selection
  *   [ / ]    brush radius  + / -
@@ -90,7 +91,7 @@ export function installHotkeys() {
       case 'r': s.setTool('rotate'); break;
       case 'x': s.setTool('scale'); break;
       // the grid
-      case 'b': s.setTool('blocks'); break;
+      case 'b': s.setTool('blocks'); useTools.getState().set({ blocksOpen: true }); break;
       case 'i': s.isolate(s.isolated.length ? [] : s.blocks); break;
       // camera modes (Clay's keys; the game's own flight keys, W A S D Q E, work in every mode)
       case 'o': s.setCameraMode('orbit'); break;

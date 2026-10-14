@@ -1,9 +1,10 @@
 // Scripted check of the editor on the real GPU (the Browser pane pauses rendering when hidden), derived from
 // tools/roads/tooltest.mjs: the status bar in play mode, Fly-to search, the Debug and Credits drop-ups, the editor (T),
 // the Sky and a footbridge in Properties, a block picked and isolated with its buildings and plants opened, a building
-// edited, a plant placed. Screenshots each step into docs/screens/<out>/. Runs against a dev server (default the
-// editor session's :5186).
-//   node tools/editor/check.mjs [--base=http://127.0.0.1:5186/] [--out=editor] [--steps=play,search,debug,editor,sky,bridge,block]
+// edited, a plant placed, the Blocks window (a block named and locked, another isolated: the city round it veiled), a
+// road painted with Clay's Paint Road and reshaped by its anchors, and white box. Screenshots each step into
+// docs/screens/<out>/. Runs against a dev server (default the editor session's :5186).
+//   node tools/editor/check.mjs [--base=http://127.0.0.1:5186/] [--out=editor] [--steps=play,search,debug,editor,sky,bridge,block,blocks,road,whitebox]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
@@ -11,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -148,7 +149,8 @@ try {
       await page.waitForTimeout(2500);
       await page.evaluate(() => window.__accra.idle(30000));
       await shot('12-building-raised');
-      await page.keyboard.press('KeyF');
+      // frame the selection (F is the fly camera now)
+      await page.evaluate(() => window.__gwmZoom.fitSelection());
       await page.waitForTimeout(4000);
       await page.evaluate(() => window.__accra.idle(30000));
       await shot('13-building-close');
@@ -248,6 +250,91 @@ try {
       await shot('17-landmark-undone');
       console.log('after undo:', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks)));
     }
+  }
+  if (steps.has('blocks')) {
+    // the Blocks window: a block named and locked, its neighbour isolated (locked blocks are refused), the city veiled
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('select'); });
+    await page.keyboard.press('KeyB');
+    await page.waitForTimeout(1500);
+    const ok = await page.evaluate(() => !!document.querySelector('.bmod'));
+    const key = await page.evaluate(() => {
+      const h = window.__accra.editor.host, c = h.camera.position, f = h.frame;
+      return `${Math.floor((c.x - f.detail[0]) / f.chunk)},${Math.floor((-c.z - f.detail[1]) / f.chunk)}`;
+    });
+    const [ci, cj] = key.split(',').map(Number), other = `${ci + 1},${cj}`;
+    await page.evaluate((k) => window.__accra.editor.store.getState().setBlocks([k]), other);
+    await page.waitForTimeout(300);
+    await page.fill('.bmod-field input', 'Checked block');
+    await page.press('.bmod-field input', 'Enter');
+    await page.click('.bmod button:has-text("Lock")');
+    await page.waitForTimeout(300);
+    await shot('18-blocks-window');
+    console.log('blocks window:', ok, 'named and locked', other, JSON.stringify(await page.evaluate((k) => window.__accra.editor.host.worldEdits.data.blocks[k], other)));
+    await page.evaluate((k) => { const s = window.__accra.editor.store.getState(); s.isolate([k]); }, other);
+    await page.waitForTimeout(300);
+    console.log('  isolating the locked block ->', JSON.stringify(await page.evaluate(() => window.__accra.editor.store.getState().isolated)));
+    await page.evaluate((k) => window.__accra.editor.store.getState().setBlocks([k]), key);
+    await page.click('.bmod button:has-text("Isolate and edit")');
+    await page.waitForTimeout(4000);
+    await page.evaluate(() => window.__accra.idle(60000));
+    await shot('19-isolated-veiled');
+    console.log('  isolated', JSON.stringify(await page.evaluate(() => window.__accra.editor.store.getState().isolated)), 'veil',
+      await page.evaluate(() => !!window.__accra.editor.host.scene.getObjectByName('editor_veil')));
+    // put it back as it was: unlocked, unnamed, nothing isolated
+    await page.evaluate((k) => { const h = window.__accra.editor.host; delete h.worldEdits.data.blocks[k]; window.__accra.editor.store.getState().isolate([]); }, other);
+    await page.waitForTimeout(1500);
+  }
+  if (steps.has('road')) {
+    // Paint Road: a stroke across the view's lower middle; then its middle anchor dragged with the Road tool
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('spline.road'); });
+    const r = await page.evaluate(() => { const c = document.getElementById('c').getBoundingClientRect(); return { x: c.left, y: c.top, w: c.width, h: c.height }; });
+    await page.mouse.move(r.x + r.w * 0.3, r.y + r.h * 0.7);
+    await page.mouse.down();
+    for (let i = 1; i <= 24; i++) { await page.mouse.move(r.x + r.w * (0.3 + i * 0.016), r.y + r.h * (0.7 - i * 0.008 - Math.sin(i / 4) * 0.01)); await page.waitForTimeout(16); }
+    await page.mouse.up();
+    await page.waitForTimeout(2500);
+    const road = await page.evaluate(() => {
+      const s = window.__accra.editor.store.getState(), e = Object.values(s.entities).filter((x) => x.kind === 'road').pop();
+      const g = window.__accra.editor.host.drawnRoads;
+      return e ? { id: e.id, points: e.data.points.length, meshes: g.group.children.length, owners: g.owners?.ids.length ?? 0 } : null;
+    });
+    console.log('painted road:', JSON.stringify(road));
+    await shot('20-road-painted');
+    if (road) {
+      // its anchors: drag the middle one 40 px up the screen with the Road tool
+      await page.evaluate((id) => { const s = window.__accra.editor.store.getState(); s.select([id]); s.setTool('road.edit'); }, road.id);
+      const a = await page.evaluate((id) => {
+        const s = window.__accra.editor.store.getState(), e = s.entities[id], h = window.__accra.editor.host;
+        const pts = e.data.points, k = Math.floor(pts.length / 2), p = pts[k];
+        const x = p[0] + e.position[0], z = p[2] + e.position[2];
+        const v = { x, y: h.terrain.heightAt(x, -z) + 2, z };
+        const c = h.camera, r = document.getElementById('c').getBoundingClientRect();
+        const m = c.projectionMatrix.clone().multiply(c.matrixWorldInverse), w = [v.x, v.y, v.z, 1];
+        const e2 = m.elements, cx = e2[0] * w[0] + e2[4] * w[1] + e2[8] * w[2] + e2[12], cy = e2[1] * w[0] + e2[5] * w[1] + e2[9] * w[2] + e2[13], cw = e2[3] * w[0] + e2[7] * w[1] + e2[11] * w[2] + e2[15];
+        return { k, before: p, sx: r.left + ((cx / cw + 1) / 2) * r.width, sy: r.top + ((1 - cy / cw) / 2) * r.height };
+      }, road.id);
+      await page.mouse.move(a.sx, a.sy);
+      await page.mouse.down();
+      for (let i = 1; i <= 8; i++) { await page.mouse.move(a.sx, a.sy - i * 5); await page.waitForTimeout(16); }
+      await page.mouse.up();
+      await page.waitForTimeout(2000);
+      const after = await page.evaluate(([id, k]) => window.__accra.editor.store.getState().entities[id].data.points[k], [road.id, a.k]);
+      console.log('  anchor', a.k, 'moved', JSON.stringify(a.before.map((v) => Math.round(v))), '->', JSON.stringify(after.map((v) => Math.round(v))));
+      await shot('21-road-reshaped');
+      console.log('  network:', JSON.stringify(await page.evaluate(() => { const g = window.__accra.editor.host.drawnRoads; return { meshes: g.group.children.length, tris: g.group.children.reduce((n, m) => n + (m.geometry?.index?.count ?? 0) / 3, 0) }; })));
+      await page.evaluate((id) => { const s = window.__accra.editor.store.getState(); s.removeEntities([id]); s.setTool('select'); }, road.id);
+      await page.waitForTimeout(1500);
+      console.log('  removed ->', await page.evaluate(() => window.__accra.editor.host.drawnRoads.group.children.length), 'meshes');
+    }
+  }
+  if (steps.has('whitebox')) {
+    await page.click('.toolbar button:has-text("White box")');
+    await page.waitForTimeout(1500);
+    await shot('22-white-box');
+    console.log('white box:', await page.evaluate(() => window.__accra.editor.host.scene.children.filter((o) => o.material?.name === 'whitebox').length), 'objects plain');
+    await page.click('.toolbar button:has-text("White box")');
+    await page.waitForTimeout(500);
+    console.log('  off:', await page.evaluate(() => window.__accra.editor.host.scene.children.filter((o) => o.material?.name === 'whitebox').length), 'objects plain');
   }
 } finally {
   await browser.close();

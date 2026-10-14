@@ -17,6 +17,7 @@ import type { SharedUniforms } from '../render/materials';
 import type { Sky } from '../render/sky';
 import type { TerrainRenderer, TerrainMode } from '../render/terrain';
 import type { Ocean } from '../render/water/ocean';
+import type { DrawnRoads } from '../roads/drawn';
 import type { EditStore } from '../roads/edits';
 import type { Structures } from '../roads/structures';
 import type { AreaEdit } from '../roads/types';
@@ -59,6 +60,8 @@ export interface EditorHost {
   readonly structures: Structures;
   readonly cityEdits: EditStore;
   readonly worldEdits: WorldEdits;
+  /** the roads drawn in the editor, as the game draws them (src/roads/drawn.ts) */
+  readonly drawnRoads: DrawnRoads;
   /** resolves when public/edits/world.json has been read */
   readonly worldLoaded: Promise<void>;
   readonly ways: WayIndex;

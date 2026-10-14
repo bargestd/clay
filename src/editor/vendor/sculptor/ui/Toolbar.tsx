@@ -1,6 +1,7 @@
 // Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/Toolbar.tsx. The groups are the game's: the
 // transform tools (scale is X here, S flies backwards), the grid's blocks and isolation, the place tools for what the
-// game can place, and Save into the world data instead of Clay's project file and GLB export.
+// game can place (with Clay's own Road and Paint Road), and Save into the world data instead of Clay's project file and
+// GLB export.
 import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
 import { Icon } from './icons';
@@ -8,6 +9,7 @@ import ToolGroupButton, { type GroupTool } from './ToolGroupButton';
 import { ZOOM_ICON } from './zoomIcon';
 import { saveAll, downloadAll } from '../../../actions';
 import { toolButtonList } from '../../../extensions';
+import { useTools } from '../../../tools';
 
 const TRANSFORM: { id: ToolId; label: string }[] = [
   { id: 'select', label: 'Select (V)' },
@@ -18,6 +20,8 @@ const TRANSFORM: { id: ToolId; label: string }[] = [
 
 // related tools housed in fly-out group buttons
 const ROAD_GROUP: GroupTool[] = [
+  { id: 'road.edit', label: 'Road', icon: 'road.edit' },
+  { id: 'spline.road', label: 'Paint Road', icon: 'spline.road' },
   { id: 'place.structure', label: 'Footbridge', icon: 'place.structure' },
   { id: 'road.surface', label: 'Road surface', icon: 'road.surface' },
 ];
@@ -40,6 +44,7 @@ export default function Toolbar() {
   const isolate = useEditor((s) => s.isolate);
   const dirty = useEditor((s) => s.dirty);
   const setEditing = useEditor((s) => s.setEditing);
+  const whiteBox = useTools((s) => s.whiteBox);
 
   return (
     <div className="toolbar">
@@ -54,7 +59,7 @@ export default function Toolbar() {
       </div>
 
       <div className="tool-group">
-        <button className={`tool wide ${editActive('blocks') ? 'tool-active' : ''}`} title="Blocks (B): the 500 m grid; click a block, Shift-click to add, Shift-drag a rectangle; the Blocks panel has the map" onClick={() => setTool('blocks')}>
+        <button className={`tool wide ${editActive('blocks') ? 'tool-active' : ''}`} title="Blocks (B): the city's map of 500 m blocks, to name, lock, pick and isolate them; in the view a click picks a block, Shift-click adds one, Shift-drag a rectangle" onClick={() => { setTool('blocks'); useTools.getState().set({ blocksOpen: true }); }}>
           <Icon name="blocks" /> Blocks
         </button>
         <button
@@ -74,7 +79,7 @@ export default function Toolbar() {
             <Icon name={b.icon} />
           </button>
         ))}
-        <ToolGroupButton tools={ROAD_GROUP} defaultToolId="place.structure" title="Roads" />
+        <ToolGroupButton tools={ROAD_GROUP} defaultToolId="road.edit" title="Roads" />
         <button className={`tool ${editActive('area.draw') ? 'tool-active' : ''}`} title="Name an area: click its corners, Enter or double-click to close it" onClick={() => setTool('area.draw')}>
           <Icon name="area.draw" />
         </button>
@@ -95,6 +100,12 @@ export default function Toolbar() {
             a `setTool` and not a `setCameraMode`: it owns its own drag. */}
         <button className={`tool ${editActive('zoom') ? 'tool-active' : ''}`} title="Zoom (Z): drag up or right to zoom in, down or left to zoom out" onClick={() => setTool('zoom')}>
           <Icon name={ZOOM_ICON} />
+        </button>
+      </div>
+
+      <div className="tool-group">
+        <button className={`tool wide ${whiteBox ? 'tool-active' : ''}`} title="White box: the city's models drawn plain, without their materials' painting (faster while editing)" onClick={() => useTools.getState().set({ whiteBox: !whiteBox })}>
+          <Icon name="whitebox" /> White box
         </button>
       </div>
 

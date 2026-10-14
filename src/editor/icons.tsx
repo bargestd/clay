@@ -2,7 +2,7 @@
 // icons.tsx: lucide by name, `registerIcon` for anything it lacks), so the toolbar, the Layers tree and the dock
 // tabs name them the way they name Clay's.
 import {
-  Building2, Car, Copyright, Crosshair, Focus, Grid3x3, Landmark, LogOut, MapPin, Moon, Pentagon, Search, Sprout, Tag, TreePine,
+  Box, Building2, Car, Copyright, Crosshair, Focus, Grid3x3, Landmark, LogOut, MapPin, Moon, Pentagon, Search, Sprout, Tag, TreePine,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -27,6 +27,7 @@ export function registerAccraIcons(): void {
   registerIcon('credits', Copyright);
   registerIcon('labels', Tag);
   registerIcon('night', Moon);
+  registerIcon('whitebox', Box);
   // kinds (Layers rows) and the panels named after them
   registerIcon('block', Grid3x3);
   registerIcon('structure', Bridge);
@@ -35,4 +36,6 @@ export function registerAccraIcons(): void {
   registerIcon('landmark', Landmark);
   registerIcon('streetlife', Car);
   registerIcon('building', Building2);
+  registerIcon('street', (p: IconProps) => <Icon name="road.edit" {...p} />);
+  registerIcon('structures', Bridge);
 }
