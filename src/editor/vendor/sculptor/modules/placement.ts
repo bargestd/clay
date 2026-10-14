@@ -4,7 +4,7 @@
  * objects land where you click instead of always at the world origin (the lake).
  *
  * Accra Flight (src/editor): copied from flight-sim's src/sculptor/modules/placement.ts. The tools are the game's
- * (a plant, a footbridge, a building of the Buildings panel's kinds, an asset of Clay's library, a power line, a bridge, a tunnel), and each is made by
+ * (a plant, a footbridge, a building of the Buildings panel's kinds, an asset of Clay's library, a power line, a bridge, a tunnel, a text), and each is made by
  * the `createEntity` of the module that owns the tool's noun, which is the registry's contract already; an asset
  * places as Clay's asset browser places it (an arrangement is a group of pieces). Clay's own factories (rocks,
  * bridges, tunnels, sound…) are not here.
@@ -22,6 +22,7 @@ export const PLACE_TOOLS = new Set<ToolId>([
   'place.powerline',
   'place.bridge',
   'place.tunnel',
+  'place.text',
 ]);
 
 /** the module that places for each tool (by the entity kind it owns) */
@@ -32,6 +33,7 @@ const TOOL_KIND: Partial<Record<ToolId, string>> = {
   'place.powerline': 'powerline',
   'place.bridge': 'bridge',
   'place.tunnel': 'tunnel',
+  'place.text': 'text',
 };
 
 /** Create + add the entity for `tool` at a terrain world point (y = surface). */

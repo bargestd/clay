@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridge,tunnel,export').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridge,tunnel,export,text').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -595,6 +595,26 @@ try {
     await page.unroute('**/__asset**');
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.setTool('select'); });
     await page.waitForTimeout(800);
+  }
+  if (steps.has('text')) {
+    // Clay's Text: a sign clicked into the view, its words and look set, shown as a label; a click on it picks it
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.6 }; });
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('place.text'); });
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(800);
+    const id = await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]);
+    await page.evaluate((i) => { const s = window.__accra.editor.store.getState(), e = s.entities[i]; s.pushHistory('Text'); s.updateEntity(i, { data: { ...e.data, text: 'Kantamanto Gate', size: 2, colour: '#ffd34d', h: 12 } }); }, id);
+    await page.waitForTimeout(1200);
+    const shownLbl = await page.evaluate(() => [...document.querySelectorAll('#labels .lbl.tx')].filter((el) => el.style.display === 'block').map((el) => `${el.textContent} ${el.className} ${el.style.color}`));
+    console.log('text: placed', id, '| shown as', JSON.stringify(shownLbl), '| saved', await page.evaluate(() => JSON.stringify(window.__accra.editor.host.worldEdits.data.texts ?? [])));
+    await shot('39-text');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('select'); });
+    const at = await page.evaluate(() => { const el = [...document.querySelectorAll('#labels .lbl.tx')].find((x) => x.style.display === 'block'); const b = el?.getBoundingClientRect(); return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null; });
+    if (at) { await page.mouse.click(at.x, at.y); await page.waitForTimeout(400); }
+    console.log('  click on the label picks', await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]));
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.setTool('select'); });
+    await page.waitForTimeout(800);
+    console.log('  undone:', await page.evaluate(() => JSON.stringify(window.__accra.editor.host.worldEdits.data.texts ?? [])));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

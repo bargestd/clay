@@ -14,6 +14,7 @@ import type { SculptLayerRec } from '../gen/sculpt';
 import type { PaintLayerRec } from '../gen/groundPaint';
 import type { PowerLinePlace } from '../render/powerLines';
 import type { TunnelPlace } from '../render/tunnels';
+import type { TextLabel } from '../ui/labels';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -139,6 +140,8 @@ export interface WorldEditsData {
   /** the ground painted in the editor: its layers, each a ground class (or an eraser) and a strength a 10 m cell of
    *  the blocks it touched (src/gen/groundPaint.ts) */
   paint?: { layers: PaintLayerRec[] };
+  /** text placed in the editor (src/ui/labels.ts setTexts) */
+  texts?: TextLabel[];
   /** tunnels placed in the editor (src/render/tunnels.ts) */
   tunnels?: TunnelPlace[];
   /** power lines placed in the editor (src/render/powerLines.ts) */

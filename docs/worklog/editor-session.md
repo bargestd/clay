@@ -459,6 +459,16 @@ the frame otherwise).
 Also: a model's parts merge only when their attributes agree in layout too (an exported block's colours come in
 three and four components; the merge had dropped those parts).
 
+## 15 Oct 2026: text
+
+**Text** (toolbar; Clay's `modules/text`: legible labels placed in the world, a gate's name, a sign, a note). Clay
+draws SDF glyphs on a plate in its scene; here a text is a label of the game's labels overlay (`src/ui/labels.ts`
+`setTexts`: the DOM pool the place names use, projected every other frame), so it costs no draw and reads the same
+from any height: Clay's words, size (small, sign, large), colour and plate, a height above the ground and the range
+it is seen within. Ranked over the city's names, it is switched with them (L) and on its own in the Debug drop-up
+("Text placed in the editor"). A click on the label picks it. Saved in `world.json` `texts`.
+Perf: no draw, no GPU memory; a text is one more item of the labels' loop every other frame (the city has thousands).
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:

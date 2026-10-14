@@ -68,7 +68,7 @@ next build, as in flight-sim.
 | `state/canvasMenu.ts` | "The ground under the pointer" from the game's terrain instead of Clay's heightfield |
 | `modules/placement.ts` | The place tools are the game's (a plant, a footbridge, a building of the Buildings panel, a power line), made by the owning module's `createEntity`; Place Asset places the armed library asset as Clay's asset browser does (an arrangement as a group of pieces) |
 | `styles.css` | Tokens scoped to the editor's trees (`.clay`, `.ctx-root`, `.hint-pop`) instead of `:root`, and the page-wide `html`/`body` rules dropped: the game owns the page |
-| `ui/Toolbar.tsx` | The game's tool groups (Clay's sculpt brushes; Clay's Road and Paint Road with the footbridge and the road surface; Clay's Bridges group; Paint Ground, Place Building, Power Line, Place Asset; the camera tools; Blocks opens the Blocks window; White box); Save, Files (download the edit files, open a world file, export GLB), Play |
+| `ui/Toolbar.tsx` | The game's tool groups (Clay's sculpt brushes; Clay's Road and Paint Road with the footbridge and the road surface; Clay's Bridges group; Paint Ground, Place Building, Power Line, Text, Place Asset; the camera tools; Blocks opens the Blocks window; White box); Save, Files (download the edit files, open a world file, export GLB), Play |
 | `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface, Place Building, Place Asset, power line, tunnel), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look), sculpt bar, texture paint bar with the game's ground classes for layers, and bridge bar (its deck height over the ground rather than a world Y; Add Bridge where you look) |
 | `ui/Inspector.tsx` | Titled Properties; draws the owning module's fields (by the row's id first) |
 | `ui/Hierarchy.tsx` | Past 200 rows only those in view are drawn (988 rows re-rendering cost 150–225 ms an edit; windowed, 12 ms) |
@@ -78,7 +78,8 @@ next build, as in flight-sim.
 
 ## Not copied
 
-Clay's own modules (rivers, water bodies, rocks, settlements…; its tunnels are `src/editor/modules/tunnels.tsx` and
+Clay's own modules (rivers, water bodies, rocks, settlements…; its Text is `src/editor/modules/text.tsx`, a label
+of the game's labels overlay; its tunnels are `src/editor/modules/tunnels.tsx` and
 `src/render/tunnels.ts`, its scene made with three and its carve a sculpt layer; its Power Line is
 `src/editor/modules/powerLines.tsx`, its layout with the city's pole and cables; its bridges are copied as above; its terrain sculpting and asset library are copied as above; its Paint Texture's `splatMap.ts` is Clay's terrain's own whole-world RGBA map, so Paint Ground (`src/editor/modules/paint.tsx`) takes its brush falloff and paints the game's ground classes instead), its R3F viewport,
 gizmos and post FX, its world document I/O (the game's project is its edit files: Files opens and downloads them; Clay's

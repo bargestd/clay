@@ -22,6 +22,10 @@ export interface NamesData {
 /** an area named in the toolbox */
 export interface NamedArea { id: string; name: string; kind: 'building' | 'road' | 'place'; ring: [number, number][] }
 
+/** text placed in the editor (Clay's Text: a gate's name, a sign, a note): at a point (local m) and a height above the
+ *  ground there, in one of three sizes, its colour, on a dark plate or not, seen within its range (m) */
+export interface TextLabel { id: string; text: string; x: number; y: number; h: number; size: 0 | 1 | 2; colour?: string; plate?: boolean; range: number; hidden?: boolean }
+
 /** label kinds: rank (lower wins), range (m), height window above ground (m), label height (m), css class */
 interface Kind { rank: number; maxD: number; minAgl: number; maxAgl: number; yOff: number; cls: string; w: number }
 const K = (rank: number, maxD: number, minAgl: number, maxAgl: number, yOff: number, cls: string, w = 7): Kind =>
@@ -48,8 +52,8 @@ const AREA_KIND: Record<NamedArea['kind'], Kind> = {
   building: K(1.5, 1500, 0, 1e9, 12, 't3 ua'), road: K(2, 1200, 0, 900, 3, 'st ua'), place: K(1.5, 2500, 0, 1e9, 24, 't1 ua'),
 };
 
-interface Item { n: string; k: Kind; X: number; Y: number; Z: number; ang?: number; tag: number }
-const TAG = { area: 0, neighbourhood: 1, locality: 2, landmark: 3, junction: 4, stop: 5, poi: 6, street: 7, user: 8, estate: 9 } as const;
+interface Item { n: string; k: Kind; X: number; Y: number; Z: number; ang?: number; tag: number; c?: string }
+const TAG = { area: 0, neighbourhood: 1, locality: 2, landmark: 3, junction: 4, stop: 5, poi: 6, street: 7, user: 8, estate: 9, text: 10 } as const;
 /** the kinds a player can switch on and off, as bits of `Labels.kinds` */
 export const LABEL_KINDS: { id: string; name: string; bits: number }[] = [
   { id: 'districts', name: 'Districts', bits: 1 << TAG.area },
@@ -61,6 +65,7 @@ export const LABEL_KINDS: { id: string; name: string; bits: number }[] = [
   { id: 'places', name: 'Public places', bits: 1 << TAG.poi },
   { id: 'streets', name: 'Street names', bits: 1 << TAG.street },
   { id: 'named', name: 'Areas named in the editor', bits: 1 << TAG.user },
+  { id: 'text', name: 'Text placed in the editor', bits: 1 << TAG.text },
 ];
 export const ALL_LABEL_KINDS = LABEL_KINDS.reduce((m, k) => m | k.bits, 0);
 const POOL = 64;
@@ -230,12 +235,26 @@ export class Labels {
         this.bound.set(c.p, el);
         el.textContent = c.p.n;
         el.className = 'lbl ' + c.p.k.cls;
+        el.style.color = c.p.c ?? '';
         el.style.display = 'block';
       }
       el.style.opacity = Math.min(1, c.op).toFixed(2);
       el.style.transform = street
         ? `translate(${c.sx.toFixed(1)}px, ${c.sy.toFixed(1)}px) translate(-50%, -50%) rotate(${c.rot.toFixed(3)}rad)`
         : `translate(${c.sx.toFixed(1)}px, ${c.sy.toFixed(1)}px) translate(-50%, -100%)`;
+    }
+  }
+
+  /** text placed in the editor: labels of their own, ranked over the city's names */
+  setTexts(texts: readonly TextLabel[]): void {
+    this.items = this.items.filter((i) => i.tag !== TAG.text);
+    for (const [item, el] of this.bound) if (item.tag === TAG.text) { this.bound.delete(item); el.style.display = 'none'; el.style.color = ''; this.free.push(el); }
+    for (const t of texts) {
+      if (t.hidden || !t.text.trim()) continue;
+      const k = K(0.5, t.range, 0, 1e9, t.h, `tx tx${t.size}${t.plate ? ' plate' : ''}`, [6.5, 8.5, 11.5][t.size] ?? 8.5);
+      const it = this.item(t.text, k, t.x, t.y, TAG.text);
+      if (t.colour) it.c = t.colour;
+      this.items.push(it);
     }
   }
 

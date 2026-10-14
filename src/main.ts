@@ -459,6 +459,8 @@ async function main(): Promise<void> {
   }
   cam.bindTouch($('touch'));
   const labels = new Labels($('labels'), places, terrain);
+  // text placed in the editor (Clay's Text): labels of their own in the same pool, no draw
+  labels.setTexts(worldEdits.data.texts ?? []);
   // labels: one switch (L, or the Debug drop-up) and the kinds shown; remembered per browser ('accra.labels' held the
   // old all / here / off mode: anything but 'off' reads as on)
   const setLabels = (on: boolean, kinds = labels.kinds) => {

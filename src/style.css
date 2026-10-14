@@ -67,6 +67,10 @@ body {
 .lbl.st.s0 { font-size: 12.5px; color: #ffe2a8; } .lbl.st.s1 { font-size: 12px; color: #fff0cf; }
 .lbl.st.s5, .lbl.st.s6 { font-size: 10px; font-weight: 550; }
 .lbl.ua { color: #9fe7ff; }
+/* text placed in the editor (src/editor/modules/text.tsx: Clay's Text) */
+.lbl.tx { font-weight: 700; color: #ffffff; }
+.lbl.tx0 { font-size: 11px; } .lbl.tx1 { font-size: 14px; } .lbl.tx2 { font-size: 19px; letter-spacing: .04em; }
+.lbl.tx.plate { background: rgba(14, 16, 20, .72); padding: 2px 7px; border-radius: 4px; text-shadow: none; }
 /* toolbox (src/ui/toolbox.ts) */
 #toolbox {
   position: fixed; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 58px); z-index: 4; width: 290px;
