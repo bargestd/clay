@@ -394,7 +394,7 @@ try {
   }
   if (steps.has('build')) {
     // Place Building: a tower clicked into the view, stretched; then linked to a hand-built model, which follows it
-    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('place.building'); (await import('/src/editor/tools.ts')).useTools.getState().set({ buildingCategory: 'tower' }); });
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('place.building'); window.__accra.editor.tools.getState().set({ buildingCategory: 'tower' }); });
     const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.62 }; });
     await page.mouse.click(c.x, c.y);
     await page.waitForTimeout(3000);

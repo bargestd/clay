@@ -12,11 +12,12 @@ import { registerAccraIcons } from './icons';
 import { frameTick } from './frame';
 import { BlocksModal } from './ui/BlocksModal';
 import { installWhiteBox } from './whitebox';
+import { useTools } from './tools';
 import '@sculptor/styles.css';
 import '@sculptor/ui/hierarchy.css';
 import './editor.css';
 
-interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; host?: EditorHost } }
+interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost } }
 
 export function boot(host: EditorHost, api: Api): void {
   setHost(host);
@@ -40,6 +41,8 @@ export function boot(host: EditorHost, api: Api): void {
   api.editor = {
     /** the scene graph and the editor's state, for scripted checks (tools/editor/check.mjs) */
     store: useEditor,
+    /** the game's own tool settings (src/editor/tools.ts: the armed building kind, white box…) */
+    tools: useTools,
     host,
     get open() { return useEditor.getState().editing; },
     async setOpen(on: boolean) {
