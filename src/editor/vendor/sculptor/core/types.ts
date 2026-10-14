@@ -89,7 +89,9 @@ export type EntityKind =
   /** one of the city's streets (a pipeline way), picked with the road surface tool; drawn roads are Clay's `road` */
   | 'street'
   /** Accra Flight: a layer of ground painted with Paint Ground (its ground class, a strength a 10 m cell) */
-  | 'paint';
+  | 'paint'
+  /** Accra Flight: a compound wall, the city's or one drawn in the editor */
+  | 'wall';
 
 export interface EntityBase {
   id: string;
@@ -159,6 +161,8 @@ export type ToolId =
   | 'place.asset'
   /** Accra Flight: click out the corners of an area to name */
   | 'area.draw'
+  /** Accra Flight: click along the ground to lay a compound wall */
+  | 'wall.draw'
   /** Accra Flight: click a street to see and set its surface */
   | 'road.surface';
 

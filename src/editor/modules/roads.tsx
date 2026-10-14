@@ -392,8 +392,97 @@ export async function surfaceClick(x: number, y: number): Promise<void> {
   wayLineObj.visible = true;
 }
 
+// ------------------------------------------------------------------ a road picked with the select tool
+const STREET_CLASS = ['Trunk road', 'Primary road', 'Secondary road', 'Tertiary road', 'Residential street', 'Service road', 'Path'];
+
+/** a named street's stretch, as a row (the city's main roads: names.json) */
+function namedEntity(st: { n: string; c: number; pts: Float32Array }): EntityBase {
+  const id = `street:${st.n}:${st.pts[0].toFixed(0)},${st.pts[1].toFixed(0)}`;
+  let len = 0;
+  for (let i = 0; i + 3 < st.pts.length; i += 2) len += Math.hypot(st.pts[i + 2] - st.pts[i], st.pts[i + 3] - st.pts[i + 1]);
+  const mx = st.pts[0], my = st.pts[1];
+  return entity({
+    id, name: st.n, kind: 'street', parentId: GROUP_STREETS, position: [mx, host().terrain.heightAt(mx, my), -my],
+    data: { named: true, cls: st.c, length: Math.round(len), pts: Array.from(st.pts), transient: true },
+  });
+}
+
+/** the road under a click: a minor road by its id (its surface can be set), else a named road's stretch */
+function streetHit(probe: MenuProbe): MenuHitCandidate | null {
+  const h = host(), p = groundPointUnder(probe.ray);
+  if (!p) return null;
+  const x = p.x, y = -p.z, dist = probe.ray.origin.distanceTo(new THREE.Vector3(p.x, p.y, p.z));
+  if (!h.ways.loaded) void h.ways.load().then(() => h.patches.refresh(h.cityEdits.data.surfaces)).catch(() => {});
+  const w = h.ways.loaded ? h.ways.nearest(x, y, 1) : null;
+  // (a road lies on the ground: anything standing on it wins the click, and so does a named area)
+  if (w) return { entityId: `way:${w.id}`, kind: 'street', subject: { way: w.id }, specificity: MENU_HIT.BODY - 1, distance: dist + 1 };
+  const st = h.labels.streetAt(x, y, 7);
+  if (st) return { entityId: namedEntity(st).id, kind: 'street', subject: { named: st }, specificity: MENU_HIT.BODY - 1, distance: dist + 1 };
+  return null;
+}
+
+/** a road the click hit, into the scene graph (under "Streets picked") */
+function materialiseStreet(hit: MenuHitCandidate): void {
+  const sub = hit.subject as { way?: number; named?: { n: string; c: number; pts: Float32Array } };
+  const h = host();
+  const e = sub.way !== undefined ? (h.ways.ways.get(sub.way) ? wayEntity(h.ways.ways.get(sub.way)!) : null) : sub.named ? namedEntity(sub.named) : null;
+  if (!e) return;
+  useEditor.setState((st) => {
+    const add: Record<string, EntityBase> = { [e.id]: e };
+    if (!st.entities[GROUP_STREETS]) add[GROUP_STREETS] = entity({ id: GROUP_STREETS, name: 'Streets picked', kind: 'group', data: {} });
+    return { entities: { ...st.entities, ...add }, order: st.entities[GROUP_STREETS] ? st.order : [...st.order, GROUP_STREETS] };
+  });
+}
+
+/** the selected road's centreline, drawn over it */
+function showStreetLine(e: EntityBase | null): void {
+  const h = host();
+  let line: Float32Array | null = null;
+  if (e?.kind === 'street') {
+    if (e.data.named) {
+      const q = e.data.pts as number[];
+      line = new Float32Array((q.length / 2) * 3);
+      for (let k = 0; k < q.length; k += 2) line.set([q[k], h.terrain.heightAt(q[k], q[k + 1]) + 0.6, -q[k + 1]], (k / 2) * 3);
+    } else {
+      const w = h.ways.ways.get(Number(e.data.way));
+      if (w) line = wayLine(w, h.terrain);
+    }
+  }
+  if (!line) { if (wayLineObj) wayLineObj.visible = false; return; }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(line, 3));
+  if (!wayLineObj) {
+    wayLineObj = new THREE.Line(g, new THREE.LineBasicMaterial({ color: ORANGE, depthTest: false, transparent: true }));
+    wayLineObj.renderOrder = 999;
+    wayLineObj.frustumCulled = false;
+    h.scene.add(wayLineObj);
+  } else { wayLineObj.geometry.dispose(); wayLineObj.geometry = g; }
+  wayLineObj.visible = true;
+}
+let lastStreetSel = '';
+useEditor.subscribe((s) => {
+  const id = s.selectedIds[0] ?? '';
+  if (id === lastStreetSel) return;
+  lastStreetSel = id;
+  const e = s.entities[id];
+  if (e?.kind === 'street' || wayLineObj?.visible) showStreetLine(e && s.editing ? e : null);
+});
+
+function NamedStreetProps({ entity: e }: { entity: EntityBase }) {
+  const d = e.data;
+  return (
+    <>
+      <Section title="Road">
+        <Row label="Name">{e.name}</Row>
+        <Row label="Kind">{STREET_CLASS[Number(d.cls)] ?? 'Road'}, this stretch {String(d.length)} m</Row>
+      </Section>
+      <Note>The city's main roads are built from OpenStreetMap by the pipeline's roads stage (lanes, markings, kerbs and surface are set there). A minor road picked here has its surface to set; a drawn road (Road tools) can be laid along this one.</Note>
+    </>
+  );
+}
+
 function WayProps({ entity: e }: { entity: EntityBase }) {
   const d = e.data;
+  if (d.named) return <NamedStreetProps entity={e} />;
   const set = String(d.surface ?? '');
   const now = set || surfaceOfMat(d.mat as number);
   return (
@@ -506,7 +595,13 @@ export function roadsModule(): AccraModule {
         out.makeEmpty();
         const ring = e.kind === 'area' ? (e.data.ring as [number, number][]) : [];
         for (const [x, y] of ring) out.expandByPoint(new THREE.Vector3(x, h.terrain.heightAt(x, y), -y));
-        if (e.kind === 'street') out.setFromCenterAndSize(new THREE.Vector3(...e.position), new THREE.Vector3(40, 10, 40));
+        if (e.kind === 'street') {
+          // its line: a named stretch's, or the minor road's
+          const q = e.data.named ? (e.data.pts as number[]) : Array.from(h.ways.ways.get(Number(e.data.way))?.pts ?? []);
+          for (let k = 0; k + 1 < q.length; k += 2) out.expandByPoint(new THREE.Vector3(q[k], h.terrain.heightAt(q[k], q[k + 1]), -q[k + 1]));
+          if (out.isEmpty()) out.setFromCenterAndSize(new THREE.Vector3(...e.position), new THREE.Vector3(40, 10, 40));
+          out.expandByScalar(3);
+        }
         out.max.y += 5;
         return true;
       }
@@ -529,9 +624,11 @@ export function roadsModule(): AccraModule {
       });
     },
     contextMenu: {
-      hitTest: (probe) => structureHit(probe) ?? areaHit(probe),
+      hitTest: (probe) => structureHit(probe) ?? streetHit(probe) ?? areaHit(probe),
       provider: () => null,
     },
+    // a road picked with the select tool: its row, made when the click lands
+    materialise: (hit) => { if (hit.kind === 'street') materialiseStreet(hit); },
     PropertiesComponent: ({ entity: e }) => (e.kind === 'structure' ? <StructureProps entity={e} /> : e.kind === 'area' ? <AreaProps entity={e} /> : <WayProps entity={e} />),
   };
 }

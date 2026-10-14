@@ -3,7 +3,7 @@
 // extension, src/editor/ext/plants/data.ts.)
 import { host } from './host';
 import { parseKey } from './modules/blocks';
-import type { BlockBuildings, EditorRequest, EditorResponse } from '../workers/editor.worker';
+import type { BlockBuildings, BlockWalls, EditorRequest, EditorResponse } from '../workers/editor.worker';
 
 let worker: Worker | null = null;
 let nextId = 1;
@@ -47,6 +47,26 @@ export function blockBuildings(key: string): Promise<BlockBuildings | null> {
 
 export const loadedBuildings = (key: string): BlockBuildings | null => readyB.get(key) ?? null;
 
+const walls = new Map<string, Promise<BlockWalls | null>>();
+const readyW = new Map<string, BlockWalls | null>();
+
+/** a block's compound walls (read once while it is isolated; none on presets without them, or in packs that have none) */
+export function blockWalls(key: string): Promise<BlockWalls | null> {
+  let p = walls.get(key);
+  if (p) return p;
+  const [ci, cj] = parseKey(key), h = host(), per = h.frame.chunksPerPack;
+  const file = h.manifest.packs.find((x) => x.i === Math.floor(ci / per) && x.j === Math.floor(cj / per))?.walls ?? null;
+  p = file
+    ? ask({ type: 'walls', dataRoot: h.dataRoot, file, ci, cj, centre: h.frame.chunkCentre(ci, cj) })
+      .then((r) => (r.type === 'walls' ? r.data : (console.error('block walls', r), null)))
+    : Promise.resolve(null);
+  p.then((d) => readyW.set(key, d));
+  walls.set(key, p);
+  return p;
+}
+
+export const loadedWalls = (key: string): BlockWalls | null => readyW.get(key) ?? null;
+
 /** the Blocks panel's map: 25 m a pixel over the grid, painted once a session in the worker */
 export const MAP_WIDTH = 1280;
 let map: Promise<ImageBitmap | null> | null = null;
@@ -63,7 +83,7 @@ export function cityMap(): Promise<ImageBitmap | null> {
 
 /** a block left isolation: its data goes (and what extensions keep of it) */
 export function forgetBlock(key: string): void {
-  buildings.delete(key); readyB.delete(key);
+  buildings.delete(key); readyB.delete(key); walls.delete(key); readyW.delete(key);
   for (const f of forgetters) f(key);
 }
 

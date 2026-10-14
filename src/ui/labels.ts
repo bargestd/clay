@@ -309,6 +309,31 @@ export class Labels {
     return best;
   }
 
+  /** the named street nearest a point within maxD (m): its name, class (0 trunk .. 6 path) and the stretch of it there
+   *  (the part of its line the point is on: local metres, x, y pairs) */
+  streetAt(x: number, y: number, maxD: number): { n: string; c: number; pts: Float32Array } | null {
+    let best: { s: Labels['streets'][number]; i: number } | null = null, bd = maxD;
+    for (const s of this.streets) {
+      if (x < s.bb[0] - maxD || x > s.bb[2] + maxD || y < s.bb[1] - maxD || y > s.bb[3] + maxD) continue;
+      const p = s.pts;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const ax = p[i], ay = p[i + 1], bx = p[i + 2], by = p[i + 3];
+        if (Number.isNaN(ax) || Number.isNaN(bx)) continue;
+        const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+        const d = Math.hypot(ax + dx * t - x, ay + dy * t - y);
+        if (d < bd) { bd = d; best = { s, i }; }
+      }
+    }
+    if (!best) return null;
+    // (the part: from the NaN before it to the NaN after)
+    const p = best.s.pts;
+    let a = best.i, b = best.i + 2;
+    while (a > 0 && !Number.isNaN(p[a - 2])) a -= 2;
+    while (b + 2 < p.length && !Number.isNaN(p[b + 2])) b += 2;
+    return { n: best.s.n, c: best.s.c, pts: p.slice(a, b + 2) };
+  }
+
   nearestArea(x: number, z: number): string | null {
     return this.where(x, -z, 1000).place;
   }

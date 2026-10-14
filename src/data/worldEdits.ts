@@ -115,7 +115,20 @@ export interface BlockEdits {
     removed?: string[];
     added?: PlantEdit[];
   };
+  /** compound walls (src/gen/walls.ts): the city's changed, by their index among the block's walls in the pack (the
+   *  generation workers' key while the data is the same), and walls drawn in the editor */
+  walls?: { edits?: Record<string, WallEdit>; added?: WallLine[] };
 }
+
+/** wall materials (pipeline plots.py MAT) */
+export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding'] as const;
+
+/** one of the city's compound walls changed in the editor */
+export interface WallEdit { hidden?: boolean; h?: number; mat?: number; colour?: string }
+
+/** a wall drawn in the editor: along the ground through its points (local metres), its height (m), material (WALL_MATS)
+ *  and colour; it is kept in the block of its first point */
+export interface WallLine { id: string; pts: [number, number][]; h: number; mat: number; colour?: string; hidden?: boolean; name?: string }
 
 /** a hand-built model moved, turned or hidden */
 export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number] }

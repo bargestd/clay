@@ -16,6 +16,9 @@ export interface ToolSettings {
   assetId: string;
   /** the ground class Paint Ground paints (src/gen/groundPaint.ts PAINT_CLASSES) */
   paintClass: number;
+  /** the next wall Draw Wall lays: height (m) and material (src/data/worldEdits.ts WALL_MATS) */
+  wallHeight: number;
+  wallMat: number;
   /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
    *  classifier, null only selects */
   surfaceBrush: SurfaceKind | 'auto' | null;
@@ -39,6 +42,8 @@ export const useTools = create<ToolSettings>((set) => ({
   buildingCategory: 'house',
   assetId: 'proc/crate',
   paintClass: 2,
+  wallHeight: 2.2,
+  wallMat: 1,
   surfaceBrush: null,
   areaDraft: [],
   blocksOpen: false,

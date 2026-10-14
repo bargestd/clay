@@ -109,7 +109,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
       return;
     }
     const centreW: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero && WALL_CUTS.length ? wallCut : undefined) : null;
+    // (with the editor's wall edits and drawn walls: src/data/worldEdits.ts)
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero && WALL_CUTS.length ? wallCut : undefined, blockEditsOf(m.ci, m.cj)?.walls) : null;
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
     scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer] : []) as Transferable[]);

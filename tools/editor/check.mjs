@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -661,6 +661,88 @@ try {
     await page.getByRole('menuitem', { name: /View/ }).click();
     await page.waitForTimeout(3000);
     console.log('  View flew the camera', JSON.stringify(before), '->', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.camera.position.toArray().map((v) => Math.round(v)))));
+  }
+  if (steps.has('walls')) {
+    // compound walls: a block isolated, a wall of the city picked by a click and made taller and blue; then a wall drawn
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('select'); s.setBlocks(['43,9']); s.isolate(['43,9']); });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => window.__accra.idle(30000));
+    // (the block's walls read, then the camera low over one of them)
+    const w = await page.evaluate(async () => {
+      const ext = await import('/src/editor/blockData.ts');
+      const d = await ext.blockWalls('43,9');
+      if (!d) return null;
+      // the longest
+      let bi = 0, bl = 0;
+      for (let i = 0; i < d.n; i++) { let l = 0; for (let k = d.at[i]; k + 3 < d.at[i + 1]; k += 2) l += Math.hypot(d.pts[k + 2] - d.pts[k], d.pts[k + 3] - d.pts[k + 1]); if (l > bl) { bl = l; bi = i; } }
+      const k = d.at[bi];
+      return { n: d.n, i: bi, x: (d.pts[k] + d.pts[k + 2]) / 2, y: (d.pts[k + 1] + d.pts[k + 3]) / 2, h: d.h[bi], len: bl };
+    });
+    console.log('walls: block 43,9 has', w?.n, 'walls; the longest', w && `#${w.i} ${w.len.toFixed(0)} m, ${w.h} m high`);
+    if (w) {
+      await page.evaluate(async (q) => { const h = window.__accra.editor.host; h.cam.flyTo(h.cam.viewOf(q.x, q.y, 30, 60, 60)); await new Promise((r) => setTimeout(r, 2500)); await window.__accra.idle(30000); }, w);
+      // a point of a wall the camera sees: a segment's middle whose picked surface is that wall
+      const at = await page.evaluate(async () => {
+        const h = window.__accra.editor.host, r = h.canvas.getBoundingClientRect(), d = await (await import('/src/editor/blockData.ts')).blockWalls('43,9');
+        for (let i = 0; i < d.n; i++) for (let k = d.at[i]; k + 3 < d.at[i + 1]; k += 2) {
+          const x = (d.pts[k] + d.pts[k + 2]) / 2, y = (d.pts[k + 1] + d.pts[k + 3]) / 2, g = h.terrain.heightAt(x, y);
+          const v = h.camera.position.clone().set(x, g + d.h[i] * 0.5, -y).project(h.camera);
+          if (v.z > 1 || Math.abs(v.x) > 0.9 || Math.abs(v.y) > 0.9) continue;
+          const sx = r.left + (v.x + 1) / 2 * r.width, sy = r.top + (1 - v.y) / 2 * r.height, p = h.pick(sx, sy);
+          if (p && Math.hypot(p.x - x, -p.z - y) < 0.4 && p.y > g && p.y < g + d.h[i]) return { x: sx, y: sy, i };
+        }
+        return null;
+      });
+      if (!at) console.log('  no wall in sight');
+      if (at) await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(600);
+      const id = await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]);
+      console.log('  click picks', id, at ? `(wall ${at.i})` : '');
+      if (id?.startsWith('wall:')) {
+        await page.evaluate((i) => { const s = window.__accra.editor.store.getState(), e = s.entities[i]; s.pushHistory('Wall'); s.updateEntity(i, { data: { ...e.data, h: 3.6, colour: '#2f6fb0' } }); }, id);
+        await page.waitForTimeout(2500);
+        console.log('  taller and blue:', await page.evaluate(() => JSON.stringify(window.__accra.editor.host.worldEdits.data.blocks['43,9']?.walls)));
+        await shot('45-wall-edited');
+      }
+      // a wall drawn: three points near it
+      await page.evaluate(() => window.__accra.editor.store.getState().setTool('wall.draw'));
+      const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+      for (const [fx, fy] of [[0.3, 0.75], [0.5, 0.8], [0.7, 0.72]]) { await page.mouse.click(c.x + c.w * fx, c.y + c.h * fy); await page.waitForTimeout(250); }
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(2500);
+      console.log('  drawn:', await page.evaluate(() => JSON.stringify(Object.values(window.__accra.editor.host.worldEdits.data.blocks).flatMap((b) => b.walls?.added ?? []).map((a) => ({ id: a.id.slice(-4), pts: a.pts.length, h: a.h, mat: a.mat })))));
+      await shot('46-wall-drawn');
+      await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.setTool('select'); });
+      await page.waitForTimeout(1500);
+      console.log('  undone:', await page.evaluate(() => JSON.stringify(window.__accra.editor.host.worldEdits.data.blocks['43,9']?.walls ?? null)));
+    }
+    await page.evaluate(() => window.__accra.editor.store.getState().isolate([]));
+  }
+  if (steps.has('streets')) {
+    // a road picked with the select tool: a minor road (its surface), then a named main road's stretch
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('select'); await window.__accra.editor.host.ways.load(); });
+    const find = (named) => page.evaluate((nm) => {
+      const h = window.__accra.editor.host, r = h.canvas.getBoundingClientRect();
+      for (let gy = 0.35; gy < 0.95; gy += 0.03) for (let gx = 0.1; gx < 0.9; gx += 0.03) {
+        const sx = r.left + r.width * gx, sy = r.top + r.height * gy, p = h.pick(sx, sy);
+        if (!p) continue;
+        const g = h.terrain.heightAt(p.x, -p.z);
+        if (p.y > g + 1) continue;                       // on the ground, not a roof
+        const w = h.ways.nearest(p.x, -p.z, 1);
+        if (!nm && w) return { x: sx, y: sy, what: `way ${w.id}` };
+        if (nm && !w) { const st = h.labels.streetAt(p.x, -p.z, 5); if (st && st.c <= 2) return { x: sx, y: sy, what: st.n }; }
+      }
+      return null;
+    }, named);
+    for (const named of [false, true]) {
+      const at = await find(named);
+      if (!at) { console.log(`streets: no ${named ? 'main road' : 'minor road'} in sight`); continue; }
+      await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(500);
+      const sel = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; return e ? `${e.kind} ${e.id} "${e.name}"` : null; });
+      console.log(`streets: click on ${at.what} picks`, sel);
+      await shot(named ? '48-street-main' : '47-street-minor');
+    }
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

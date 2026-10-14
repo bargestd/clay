@@ -6,12 +6,22 @@
 import { fetchContainer } from '../data/container';
 import { paintMap } from '../gen/mapPainter';
 import type { Bounds } from '../geo/frame';
-import { decodePack, type DecodedPack } from '../data/pack';
+import { decodePack, decodeWalls, type DecodedPack, type WallData } from '../data/pack';
 import { centroid, type V2 } from '../gen/hero/outline';
 
 export type EditorRequest =
   | { type: 'buildings'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] }
-  | { type: 'map'; id: number; dataRoot: string; ground: string; overview: string; width: number; detail: Bounds };
+  | { type: 'map'; id: number; dataRoot: string; ground: string; overview: string; width: number; detail: Bounds }
+  | { type: 'walls'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] };
+
+/** a block's compound walls (the pack's, in the block's order: their index is the editor's key), as columns */
+export interface BlockWalls {
+  n: number;
+  /** material (pipeline plots.py MAT), height (m), source (0 generated, 1 mapped in OSM) */
+  mat: Uint8Array; h: Float32Array; src: Uint8Array;
+  /** the line, local metres x, y pairs: wall k's from at[k] to at[k + 1] */
+  pts: Float32Array; at: Uint32Array;
+}
 
 /** a block's buildings, as columns (one entry per building; outlines flattened, `ringAt` indexes them) */
 export interface BlockBuildings {
@@ -34,6 +44,7 @@ export interface BlockBuildings {
 export type EditorResponse =
   | { type: 'buildings'; id: number; data: BlockBuildings | null; ms: number }
   | { type: 'map'; id: number; image: ImageBitmap; ms: number; bytes: number }
+  | { type: 'walls'; id: number; data: BlockWalls | null; ms: number }
   | { type: 'error'; id: number; message: string };
 
 const PREFIX = ['w', 'r', 'ob', 'p'];
@@ -93,6 +104,25 @@ async function buildings(m: Extract<EditorRequest, { type: 'buildings' }>): Prom
   return out;
 }
 
+const wallPacks = new Map<string, Promise<WallData>>();
+
+async function walls(m: Extract<EditorRequest, { type: 'walls' }>): Promise<BlockWalls | null> {
+  const w = await lru(wallPacks, m.file, () => fetchContainer(m.dataRoot + m.file).then(({ container, bytes }) => decodeWalls(container, bytes)));
+  const ch = w.chunks.find((c) => c.ci === m.ci && c.cj === m.cj);
+  if (!ch || !ch.wl.count) return null;
+  const n = ch.wl.count, q = w.quant, [ox, oy] = m.centre, pts: number[] = [];
+  const out: BlockWalls = { n, mat: new Uint8Array(n), h: new Float32Array(n), src: new Uint8Array(n), pts: new Float32Array(0), at: new Uint32Array(n + 1) };
+  for (let i = 0; i < n; i++) {
+    const k = ch.wl.first + i, v0 = w.vert[k];
+    out.mat[i] = w.mat[k]; out.h[i] = w.h[k] / 10; out.src[i] = w.cs[k] >> 4;
+    out.at[i] = pts.length;
+    for (let s = 0; s < w.len[k]; s++) pts.push(ox + w.verts[(v0 + s) * 2] * q, oy + w.verts[(v0 + s) * 2 + 1] * q);
+  }
+  out.at[n] = pts.length;
+  out.pts = new Float32Array(pts);
+  return out;
+}
+
 const post = (r: EditorResponse, t: Transferable[] = []) => (self as unknown as Worker).postMessage(r, t);
 
 self.onmessage = (e: MessageEvent<EditorRequest>) => {
@@ -100,6 +130,10 @@ self.onmessage = (e: MessageEvent<EditorRequest>) => {
   if (m.type === 'buildings') {
     buildings(m).then((data) => post({ type: 'buildings', id: m.id, data, ms: performance.now() - t0 },
       data ? [data.idx.buffer, data.cx.buffer, data.cy.buffer, data.h.buffer, data.minh.buffer, data.levels.buffer, data.type.buffer, data.typ.buffer, data.roof.buffer, data.ring.buffer, data.ringAt.buffer] : []))
+      .catch((err: unknown) => post({ type: 'error', id: m.id, message: String(err) }));
+  } else if (m.type === 'walls') {
+    walls(m).then((data) => post({ type: 'walls', id: m.id, data, ms: performance.now() - t0 },
+      data ? [data.mat.buffer, data.h.buffer, data.src.buffer, data.pts.buffer, data.at.buffer] : []))
       .catch((err: unknown) => post({ type: 'error', id: m.id, message: String(err) }));
   } else if (m.type === 'map') {
     // (both files are in the browser's cache by now: the game read them after it became flyable)

@@ -4,6 +4,7 @@
 // mottling of the facade shader), so a wall is painted like the house it belongs to.
 import { osmSeed } from '../core/hash';
 import type { WallData } from '../data/pack';
+import type { BlockEdits } from '../data/worldEdits';
 import type { ChunkMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
 import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
@@ -44,12 +45,13 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
   }
 }
 
-/** `cut` leaves out the pieces of wall (and gates) it is true for: the forecourts of the hand-built landmarks (M5). */
+/** `cut` leaves out the pieces of wall (and gates) it is true for: the forecourts of the hand-built landmarks (M5).
+ *  `edits`: the editor's (src/data/worldEdits.ts): the block's walls hidden or changed, and walls drawn there. */
 export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
-  cut?: (x: number, y: number) => boolean): ChunkMesh | null {
+  cut?: (x: number, y: number) => boolean, edits?: BlockEdits['walls']): ChunkMesh | null {
   const t0 = performance.now();
   const ch = w.chunks.find((c) => c.ci === ci && c.cj === cj);
-  if (!ch) return null;
+  if (!ch && !edits?.added?.length) return null;
   const [ox, oy] = centre;
   const q = w.quant;
   const pos = new F32(), uv = new F32(), col = new U8(), sty = new U8(), wal = new U8();
@@ -84,16 +86,11 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
   };
 
   let lines = 0;
-  for (let k = ch.wl.first; k < ch.wl.first + ch.wl.count; k++) {
-    const n = w.len[k], v0 = w.vert[k];
-    if (n < 2) continue;
-    const mat = w.mat[k], hgt = w.h[k] / 10, cs = w.cs[k];
-    const { c, cls } = wallColourOf(mat, w.typ[k], cs & 15, cs >> 4, w.pal[k]);
-    const seed = osmSeed(k * 7919 + ci * 131 + cj, 0) & 255, hash = (seed * 31) & 255;
+  /** a wall along px, py: its material, height (m), colour and surface class, and its look's seed */
+  const wallLine = (px: number[], py: number[], mat: number, hgt: number, c: RGB, cls: number, seed: number, hash: number): void => {
+    const n = px.length;
     const t = mat === MAT.sheet ? 0.08 : mat === MAT.hoarding ? 0.06 : 0.2;
     let run = 0, nextPilaster = 0;
-    const px: number[] = [], py: number[] = [];
-    for (let s = 0; s < n; s++) { px.push(ox + w.verts[(v0 + s) * 2] * q); py.push(oy + w.verts[(v0 + s) * 2 + 1] * q); }
     for (let s = 0; s + 1 < n; s++) {
       const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s];
       const len = Math.hypot(dx, dy);
@@ -144,10 +141,33 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
       run += len;
     }
     lines++;
+  };
+  const hexRGB = (h: string): RGB => { const v = parseInt(h.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+  for (let k = ch ? ch.wl.first : 0; ch && k < ch.wl.first + ch.wl.count; k++) {
+    const n = w.len[k], v0 = w.vert[k];
+    if (n < 2) continue;
+    // (the editor's change to it, by its index among the block's walls)
+    const ed = edits?.edits?.[k - ch.wl.first];
+    if (ed?.hidden) continue;
+    const mat = ed?.mat ?? w.mat[k], hgt = ed?.h ?? w.h[k] / 10, cs = w.cs[k];
+    const look = wallColourOf(mat, w.typ[k], cs & 15, cs >> 4, w.pal[k]);
+    const seed = osmSeed(k * 7919 + ci * 131 + cj, 0) & 255, hash = (seed * 31) & 255;
+    const px: number[] = [], py: number[] = [];
+    for (let s = 0; s < n; s++) { px.push(ox + w.verts[(v0 + s) * 2] * q); py.push(oy + w.verts[(v0 + s) * 2 + 1] * q); }
+    wallLine(px, py, mat, hgt, ed?.colour ? hexRGB(ed.colour) : look.c, look.cls, seed, hash);
+  }
+  // walls drawn in the editor
+  for (const a of edits?.added ?? []) {
+    if (a.hidden || a.pts.length < 2) continue;
+    const look = wallColourOf(a.mat, TYP.bungalow, 0, 0, 0);
+    let hs = 0;
+    for (let i = 0; i < a.id.length; i++) hs = (hs * 31 + a.id.charCodeAt(i)) >>> 0;
+    const seed = hs & 255;
+    wallLine(a.pts.map((p) => p[0]), a.pts.map((p) => p[1]), a.mat, a.h, a.colour ? hexRGB(a.colour) : look.c, look.cls, seed, (seed * 31) & 255);
   }
 
   // gates: a metal leaf between two posts
-  for (let k = ch.gt.first; k < ch.gt.first + ch.gt.count; k++) {
+  for (let k = ch ? ch.gt.first : 0; ch && k < ch.gt.first + ch.gt.count; k++) {
     const x = ox + w.gq[2 * k] * q, y = oy + w.gq[2 * k + 1] * q;
     if (cut?.(x, y)) continue;
     const head = (w.gHead[k] / 256) * Math.PI * 2, width = w.gW[k] / 10;

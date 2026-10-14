@@ -497,6 +497,28 @@ Copied from flight-sim unchanged: `atmosphere/{spec,presets,timeAxis,sunPosition
 the case-only clash with `graduatedSlider.ts`; this project's TypeScript settings do not allow that import).
 Perf: nothing per frame; the bar holds fewer elements and its location readout runs only while its drop-up is open.
 
+## 15 Oct 2026: walls and roads picked and edited, walls drawn
+
+**Walls.** The city's compound walls (the pipeline's plots stage: a few hundred lines a block, built by the generation
+workers on High and Ultra near the ground, `src/gen/walls.ts`) are picked by a click in an isolated block (a row
+under the block's new Walls group, which also lists them all when opened), and Properties sets a wall's height,
+material (white panel, cement render, bare block, metal sheet, site hoarding) and colour; the eye or Delete hides it.
+**Draw Wall** (toolbar) lays new walls: click along the ground (a point snaps to a wall's corner within 1.5 m), Enter
+or a double-click ends it, Esc drops it; the bar sets the next wall's height and material. Drawn walls are rows under
+"Drawn walls", moved and turned with the gizmo, and built by the same code as the city's (`buildWallMesh` takes the
+editor's edits: hidden, height, material, colour by the wall's index in the block, and the drawn lines). Saved in
+`world.json` `blocks["ci,cj"].walls` (`edits`, `added`: a drawn wall in the block of its first point; every block it
+crosses is rebuilt). The editor's worker reads a block's walls for picking (`blockWalls`). No draw added: they are in
+the block's walls mesh. Not on Low and Medium (no walls layer there).
+
+**Roads.** With the select tool, a click on a road picks the stretch under it: a minor road (ways.json: tertiary down
+to tracks) by its id, whose surface can be set as the surface tool sets it, or a named road's stretch (names.json:
+the main roads too), with its name, kind and length. Both are rows under "Streets picked", highlighted along their
+centreline. What the city's roads can be changed into beyond their surface (width, lanes, markings, hiding a stretch,
+realigning it) is asked of Kobina: they are baked by the pipeline's roads stage into merged surfaces, so it is either
+an edit the pipeline reads (city-edits.json, as surfaces are) or a stretch replaced by a drawn road, which needs the
+roads generator to leave the stretch out.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -512,6 +534,8 @@ Perf: nothing per frame; the bar holds fewer elements and its location readout r
 - `node tools/editor/sculptprof.mjs`: the sculpted terrain against the terrain without the sculpt code.
 - `node tools/editor/paintprof.mjs`: the terrain with its paint path against without.
 - `__accra.editor.snapshot()`: the world edits as Save would write them, without writing (reload checks).
+- `check.mjs --steps=walls,streets,sky,statusbar,layermenu`: walls picked, edited and drawn; roads picked; the Sky's
+  time; the status bar; the Layers menu.
 - `check.mjs --steps=export`: a block out as GLB and imported back (the import's save to the project refused, so
   nothing is written).
 

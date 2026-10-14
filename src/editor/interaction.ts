@@ -28,6 +28,7 @@ import { viewRect } from '../ui/viewport';
 import { blockAt, blocksInRect } from './modules/blocks';
 import { blockLabel, isLocked } from './blockMeta';
 import { areaClick, finishArea, cancelArea, surfaceClick } from './modules/roads';
+import { cancelWall, finishWall, wallClick } from './modules/walls';
 
 const CLICK_PX = 5, CLICK_MS = 600;
 
@@ -349,6 +350,8 @@ export class Interaction {
       placeAtPoint(tool, p.x, p.y, p.z);
     } else if (tool === 'area.draw') {
       areaClick(p.x, -p.z);
+    } else if (tool === 'wall.draw') {
+      wallClick(p.x, -p.z);
     } else if (tool === 'road.surface') {
       surfaceClick(p.x, -p.z);
     }
@@ -376,5 +379,7 @@ export class Interaction {
     const tool = useEditor.getState().activeTool;
     if (tool === 'area.draw' && e.key === 'Enter') { e.preventDefault(); finishArea(); }
     else if (tool === 'area.draw' && e.key === 'Escape') { cancelArea(); }
+    else if (tool === 'wall.draw' && e.key === 'Enter') { e.preventDefault(); finishWall(); }
+    else if (tool === 'wall.draw' && e.key === 'Escape') { cancelWall(); }
   }
 }
