@@ -15,6 +15,7 @@ import type { HeroSpec } from '../hero/types';
 import { buildRoadBase, buildRoadDetail, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildingEditsFor, editedPack, setWorldEdits } from '../gen/worldEdits';
 import { TerrainSampler } from '../gen/terrainSampler';
+import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
 import type { GenChunk, GenDrawnRoadsResult, GenRequest, GenResponse, WorkerScope } from './protocol';
 
@@ -191,6 +192,12 @@ scope.onmessage = (e: MessageEvent) => {
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
   } else if (m.type === 'zones') {
     setRoadZones(m.zones);
+  } else if (m.type === 'sculpt') {
+    // the editor's sculpting: every height from here on has it (the chunks it touches are made again next)
+    if (terrain) {
+      terrain.sculpt ??= new SculptField(m.grid);
+      for (const k in m.tiles) terrain.sculpt.set(k, m.tiles[k]);
+    }
   } else if (m.type === 'edits') {
     setWorldEdits(m.blocks);
   } else if (m.type === 'drawnRoads') {

@@ -1,6 +1,6 @@
 // Generation worker pool: priority queue per worker, pack affinity (a pack is decompressed once, by one worker),
 // a cap on in-flight jobs so priorities stay fresh, and cancellation of jobs the camera no longer needs.
-import type { GenChunk, GenDrawnRoadsResult, GenEdits, GenInit, GenResponse, GenZones, LayerKind } from './protocol';
+import type { GenChunk, GenDrawnRoadsResult, GenEdits, GenInit, GenResponse, GenSculpt, GenZones, LayerKind } from './protocol';
 import type { EntityBase } from '@sculptor/core/types';
 
 export interface Job { id: number; ci: number; cj: number; file: string; kind: LayerKind; affinity: number; priority: number }
@@ -47,6 +47,11 @@ export class GenPool {
       this.roadsWaiting.set(id, resolve);
       this.slots[0].worker.postMessage({ type: 'drawnRoads', id, entities });
     });
+  }
+
+  /** the editor's sculpting to every worker (before the chunks it touches are generated again) */
+  setSculpt(msg: GenSculpt): void {
+    for (const s of this.slots) s.worker.postMessage(msg);
   }
 
   /** the editor's block edits to every worker (before the chunks they touch are generated again) */

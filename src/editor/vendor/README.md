@@ -35,7 +35,10 @@ SVG in `ui/vendor/`), `ToolGroupButton.tsx`, `toolDockTab.ts`, `useDismissOnOuts
 cursors, applied from an effect in `src/editor/GameViewport.tsx`, not during a render);
 `viewport/zoomShortcut.ts`, `zoomGesture.ts`; `modules/roads/` (Clay's road tools: `compositeGroup.ts`,
 `roadEntity.ts`, `roadEditing.ts`, `roadsMenu.ts`, `nodeSelection.ts`, `networkFromEntities.ts`,
-`roadMeshesFromEntities.ts`, `roadStats.ts`, `RoadsPanel.tsx`); `modules/shared/planarTransform.ts`, `pathNodes.ts`.
+`roadMeshesFromEntities.ts`, `roadStats.ts`, `RoadsPanel.tsx`); `modules/shared/planarTransform.ts`, `pathNodes.ts`;
+`modules/terrain/` (Clay's sculpt brushes: `sculpt.ts`, `sculptModifiers.ts`, `SculptHud.tsx`, `sculptHud.css`) and
+`math/` (`heightfield.ts`, `noise.ts`, `prng.ts`, what the brushes run on). The brushes are given a small heightfield
+round each stamp by `src/editor/modules/sculpt.tsx`: Clay's whole-world heightfield would be 42 million points here.
 `roads/`: every file of flight-sim's `src/roads/` but the tests (`busStops.ts`, `carPark.ts`, `furnitureLimits.ts`,
 `geometry2d.ts`, `groundDrape.ts`, `index.ts`, `roadClasses.ts`, `surfaces.ts`; `three/curbs.ts`,
 `furnitureConfig.ts`, `furnitureMeshes.ts`, `junctions.ts`, `markingSpans.ts`, `markingStyles.ts`, `meshBuilder.ts`,

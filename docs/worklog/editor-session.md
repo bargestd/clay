@@ -198,6 +198,49 @@ The zoom tool also steps in on a click and out on an Alt-click, as in flight-sim
 Not measured as a frame cost: nothing here runs per frame (the cursor is set when the tool changes; the eye on a
 group re-hands its rows to their modules once).
 
+## 15 Oct 2026: terrain sculpting
+
+Kobina asked for every tool of the survey, sculpting first, then placing buildings, then the rest.
+
+**Sculpting** with Clay's own brushes (Raise, Lower, Flatten, Smooth, Noise, Erosion; flight-sim's kernels, strength
+modifiers and readout copied unchanged). The game's heightmap is 31.25 m, too coarse to flatten a plot, so the
+sculpting is a layer of its own: metres added on a 3.906 m lattice (128 cells a 500 m block, the finest terrain mesh's
+spacing), kept as 129 x 129 tiles for the blocks that were sculpted (`src/gen/sculpt.ts`). It is added last in
+`TerrainSampler.heightAt` (so the main thread, the generation workers and the drawn roads all stand on it) and, mirrored,
+in the terrain's vertex shader from one RGBA half-float atlas (`src/render/sculptAtlas.ts`: per texel the metres and
+their slope east and north, so the normals bend without a fragment sampler, which the terrain has none of to spare;
+the atlas's first tile is the block table). One fetch a vertex where a block is not sculpted, two where it is; not in
+the shader at all (SCULPT 0) until there is sculpting. The CDLOD culling boxes grow by the highest raise and deepest
+cut. The grass blades' field takes it too.
+
+Clay's kernels run on one whole-world heightfield; Accra's would be 42 million points, so each stamp gives them a
+heightfield round the brush (the ground there, sculpting included) and writes back what changed (into every tile a
+point is in: borders are shared). As in Clay, the strokes of one brush within two seconds are one row in Layers under
+"Sculpted ground" (eye leaves it out, trash removes it, one undo step a stroke). The ground follows the brush live
+(the main thread's heights and the atlas, rows updated in place); at the end of a stroke the workers get the new tiles
+and the blocks' buildings, details, roads, walls and plants, and the drawn roads, are made again on it. Saved in
+`world.json` `sculpt.layers` (centimetres, base64; a tile is 44 KB there) and loaded into the terrain data before any
+worker or sampler sees it, so play stands on it from the first frame.
+
+Checked: a 90 m raise of 13 m at Maamobi; the GPU's ground under the pointer (the picker's depth) and the CPU's agree
+to 0.1-0.2 m; hide, show, undo, redo; the saved form reloads to the same heights (to the centimetre).
+
+```
+Perf: terrain sculpting
+Scales with: sculpted blocks in view (two vertex fetches a vertex there, one elsewhere once any sculpting exists);
+  the atlas is 2 MB to start (32 tiles), doubling as needed; nothing without sculpting
+Frame (uncapped median, 240 frames, 1920x1080, High, M3 Pro, load average 4.2-4.7 from other sessions;
+tools/editor/sculptprof.mjs, the sculpted/empty pair interleaved x3):
+  bench: no sculpt code 16.3 / 15.9 ms | sculpted block in view 15.9 | code in, no tile 15.7
+  air:   no sculpt code 13.9 / 14.4 ms | sculpted block in view 14.2 | code in, no tile 14.4
+  (differences inside the run-to-run noise of this load; the absolute numbers are this loaded machine's)
+Main thread while sculpting: a stamp of a 90 m brush 1.9 ms at most (40 stamps a second at most); nothing per frame
+Workers: the stroke's blocks made again (one chunk job each per layer)
+Not measured: Low and Medium, phones; a quiet machine
+```
+Not live while sculpting (they follow on the next load): the footbridges (their own worker's terrain) and street life's
+agents' heights.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:

@@ -31,6 +31,8 @@ import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
+import { SculptField, composeSculpt } from './gen/sculpt';
+import { SculptAtlas } from './render/sculptAtlas';
 import type { EditorHost } from './editor/host';
 import type { AreaEdit } from './roads/types';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
@@ -297,6 +299,23 @@ async function main(): Promise<void> {
       timings.macroKB = Math.round(r.bytes / 1024);      // main-thread fetch: counted in the resource timings
       return r.textures;
     });
+  // the ground as sculpted in the editor (src/gen/sculpt.ts): in the terrain data before any sampler or worker reads
+  // it, and on the GPU as soon as both the terrain renderer and the world edits are in (or the editor's first stroke)
+  let sculptAtlas: SculptAtlas | null = null;
+  const gpuSculpt = (): SculptAtlas | null => {
+    const sd = tdataRef?.sculpt;
+    if (!terrainR || !sd) return sculptAtlas;
+    if (!sculptAtlas) {
+      const a = new SculptAtlas(sd);
+      for (const k in sd.tiles) a.set(k, sd.tiles[k]);
+      a.onGrow = () => terrainR?.setSculpt(a, terrainSampler?.sculpt?.up ?? 0, terrainSampler?.sculpt?.down ?? 0);
+      sculptAtlas = a;
+    }
+    terrainR.setSculpt(sculptAtlas, terrainSampler?.sculpt?.up ?? 0, terrainSampler?.sculpt?.down ?? 0);
+    return sculptAtlas;
+  };
+  let tdataRef: TerrainData | null = null;
+  let terrainSampler: TerrainSampler | null = null;
   Promise.all([terrainData, terrainMaps, macroP]).then(([data, maps, macro]) => {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
@@ -310,6 +329,7 @@ async function main(): Promise<void> {
     }
     scene.add(terrainR.object);
     memory.add('terrain', terrainR.gpuBytes);
+    gpuSculpt();
     timings.terrainGpu = Math.round(performance.now() - t0);
     terrainReady = macroReady = true;
     if (q.ocean > 0) {
@@ -335,6 +355,13 @@ async function main(): Promise<void> {
   // (the world edits, a small file fetched with the manifest, are in long before the terrain: the workers have them
   // before their first chunk, so an edited block is built edited from the start)
   await worldLoaded;
+  tdataRef = tdata;
+  terrainSampler = terrain;
+  {
+    const grid = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY };
+    const sd = composeSculpt(worldEdits.data.sculpt?.layers, grid);
+    if (sd) { tdata.sculpt = sd; terrain.sculpt = new SculptField(sd, sd.tiles); gpuSculpt(); }
+  }
   const pool = new GenPool(q.workers);
   pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, wear: q.roadWear > 0 });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
@@ -668,6 +695,12 @@ async function main(): Promise<void> {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
     worldEdits, worldLoaded, drawnRoads,
+    sculptAtlas: () => {
+      // (the first stroke of a session without sculpting: an empty field, then the atlas)
+      if (!tdata.sculpt) tdata.sculpt = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY, tiles: {} };
+      terrain.sculpt ??= new SculptField(tdata.sculpt, tdata.sculpt.tiles);
+      return gpuSculpt();
+    },
     terrainR: () => terrainR, gpuSea: () => gpuSea, ocean: () => ocean, seaPlane: () => sea, life: () => life,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),

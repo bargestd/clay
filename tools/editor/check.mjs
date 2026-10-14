@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -370,6 +370,26 @@ try {
     await page.evaluate(() => window.__accra.editor.store.getState().setTool('road.edit'));
     await page.waitForTimeout(200);
     console.log('  cursor (Road tool):', (await page.evaluate(() => getComputedStyle(document.getElementById('c')).cursor)).slice(0, 30));
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
+  }
+  if (steps.has('sculpt')) {
+    // Raise, dragged across the view's lower middle: one layer in Layers, the ground higher under it, undone
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('sculpt.raise'); s.setBrush({ radius: 70, strength: 2, falloff: 0.5 }); });
+    const r = await page.evaluate(() => { const c = document.getElementById('c').getBoundingClientRect(); return { x: c.left, y: c.top, w: c.width, h: c.height }; });
+    const at = await page.evaluate(([x, y]) => { const p = window.__accra.editor.host.pick(x, y); return p ? [p.x, -p.z, window.__accra.editor.host.terrain.heightAt(p.x, -p.z)] : null; }, [r.x + r.w * 0.5, r.y + r.h * 0.7]);
+    await page.mouse.move(r.x + r.w * 0.45, r.y + r.h * 0.7);
+    await page.mouse.down();
+    for (let i = 1; i <= 16; i++) { await page.mouse.move(r.x + r.w * (0.45 + i * 0.008), r.y + r.h * 0.7); await page.waitForTimeout(30); }
+    await page.mouse.up();
+    await page.waitForTimeout(2500);
+    const after = await page.evaluate(([x, y]) => window.__accra.editor.host.terrain.heightAt(x, y), at);
+    const layers = await page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'terrain' && e.data.sculpt).map((e) => e.name));
+    await shot('24-sculpted');
+    console.log('sculpt: ground', at?.[2].toFixed(1), '->', after.toFixed(1), 'm; layers', JSON.stringify(layers),
+      '; shader', await page.evaluate(() => window.__accra.editor.host.terrainR().material.defines.SCULPT));
+    await page.evaluate(() => window.__accra.editor.store.getState().undo());
+    await page.waitForTimeout(800);
+    console.log('  undone ->', (await page.evaluate(([x, y]) => window.__accra.editor.host.terrain.heightAt(x, y), at)).toFixed(1), 'm');
     await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
   }
 } finally {

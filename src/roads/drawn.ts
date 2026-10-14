@@ -32,8 +32,16 @@ export class DrawnRoads {
     this.group.name = 'drawn_roads';
   }
 
+  private last: EntityBase[] = [];
+
+  /** the same roads again (the ground under them changed: the editor's sculpting) */
+  rebuild(): void {
+    if (this.last.length) this.set(this.last);
+  }
+
   /** the roads as they now are (entities of kind `road`, and the composites they hang in) */
   set(roads: EntityBase[]): void {
+    this.last = roads;
     // (Quality.drawnRoads 0: none drawn)
     this.pending = this.level > 0 ? roads : [];
     void this.kick();

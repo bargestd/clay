@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { coastTexels, NODE, nodeLevelOffset, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
 import { GRADE_MAX, type GradeField } from '../gen/terrainSampler';
+import { SCULPT_N, SCULPT_P } from '../gen/sculpt';
 import { COAST, COAST_ACTIVE, EDGE_FADE, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import type { TerrainMaps } from '../workers/protocol';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
@@ -84,7 +85,14 @@ export class TerrainRenderer {
      *  its rectangle on that grid (i0, j0, w, h) and its first row in the texture */
     uGrade: { value: null as THREE.Texture | null }, uGrQ: { value: new THREE.Vector3() },
     uGrR: { value: Array.from({ length: GRADE_MAX }, () => new THREE.Vector4()) }, uGrO: { value: new Array<number>(GRADE_MAX).fill(0) },
+    /** the editor's sculpting (setSculpt): its texture, the block grid and the tiles a row, the blocks east and north */
+    uSculpt: { value: null as THREE.Texture | null }, uScQ: { value: new THREE.Vector4() }, uScG: { value: new THREE.Vector2() },
   };
+  /** materials that sample the terrain's heights and take SCULPT with it (the grass blades' field) */
+  readonly sculptMaterials: THREE.Material[] = [];
+  /** how far the sculpting raises and lowers the ground at most (m): the nodes' culling boxes grow by it */
+  private sculptUp = 0;
+  private sculptDown = 0;
   private waterCamera: THREE.Camera | null = null;
   private gradeBytes = 0;
   /** the grading's patches as map rectangles (x0, y0, x1, y1): a node over one may draw vertices past its own sides */
@@ -181,7 +189,7 @@ export class TerrainRenderer {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
     // the grading is compiled for the patches the data has: none, and it is not in the shader at all
     const gradeN = Math.min(GRADE_MAX, t.grade?.patches.length ?? 0);
-    m.defines = { ...m.defines, GRADE_N: gradeN };
+    m.defines = { ...m.defines, GRADE_N: gradeN, SCULPT: 0 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
@@ -201,7 +209,7 @@ export class TerrainRenderer {
           }
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}`;
+    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-s${this.material?.defines?.SCULPT ?? 0}`;
     this.material = m;
     this.meshes = [g, gq].map((geo, n) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -216,12 +224,27 @@ export class TerrainRenderer {
 
     // the picker renders depth with this (the patch grid only becomes terrain in the vertex shader)
     this.pickMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN };
+    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN, SCULPT: 0 };
     this.pickMaterial.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, { uOrigin: origin, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
     };
-    this.pickMaterial.customProgramCacheKey = () => `terrain-m3-pick-g${gradeN}`;
+    this.pickMaterial.customProgramCacheKey = () => `terrain-m3-pick-g${gradeN}-s${this.pickMaterial?.defines?.SCULPT ?? 0}`;
+  }
+
+  /** the editor's sculpting (src/render/sculptAtlas.ts), or none: compiled in or out of the shaders (SCULPT), so the
+   *  first stroke of a session without sculpting compiles the terrain once; `up`/`down`: its extremes (m) */
+  setSculpt(atlas: { texture: THREE.Texture; q: THREE.Vector4; g: THREE.Vector2 } | null, up = 0, down = 0): void {
+    const u = this.u, on = atlas ? 1 : 0;
+    u.uSculpt.value = atlas?.texture ?? null;
+    if (atlas) { u.uScQ.value.copy(atlas.q); u.uScG.value.copy(atlas.g); }
+    this.sculptUp = up;
+    this.sculptDown = down;
+    for (const m of [this.material, this.pickMaterial, ...this.sculptMaterials] as (THREE.Material & { defines?: Record<string, unknown> })[]) {
+      if (!m.defines || m.defines.SCULPT === on) continue;
+      m.defines.SCULPT = on;
+      m.needsUpdate = true;
+    }
   }
 
   setMode(mode: TerrainMode): void {
@@ -330,9 +353,9 @@ export class TerrainRenderer {
     const x0 = NODE.x0 + i * size, y1 = NODE.y1 - j * size;
     const o = this.lvlOff[l] + (j * n + i) * 2;
     const k = this.u.uExag.value;
-    this.nodeTop = this.nb[o + 1] * k;
-    let lo = this.nb[o] * k;
-    const hi = this.nb[o + 1] * k + this.u.uCarpetH.value;
+    this.nodeTop = (this.nb[o + 1] + this.sculptUp) * k;
+    let lo = (this.nb[o] - this.sculptDown) * k;
+    const hi = (this.nb[o + 1] + this.sculptUp) * k + this.u.uCarpetH.value;
     if (this.u.uCurv.value > 0) {
       const dx = Math.max(Math.abs(x0 - c.x), Math.abs(x0 + size - c.x)), dz = Math.max(Math.abs(-y1 - c.z), Math.abs(-y1 + size - c.z));
       lo -= this.u.uCurv.value * (dx * dx + dz * dz);
@@ -583,6 +606,26 @@ const GRADE_GLSL = /* glsl */ `
   }
   #endif`;
 
+/** the editor's sculpting (src/gen/sculpt.ts, src/render/sculptAtlas.ts): metres added at p and their slope east and
+ *  north; mirrors SculptField.at (bilinear on the 3.9 m lattice: the atlas's own filtering). One fetch where a block
+ *  is not sculpted. Not in the shaders at all without sculpting (SCULPT 0). */
+export const SCULPT_GLSL = /* glsl */ `
+  #if SCULPT > 0
+  uniform highp sampler2D uSculpt;      // per tile texel: metres, slope east, slope north; texel (ci, cj) of slot 0: the block's slot
+  uniform vec4 uScQ;                    // west and south edges of the block grid, block size, tiles a row of the texture
+  uniform vec2 uScG;                    // blocks east and north
+  vec3 sculptAt(vec2 p) {
+    vec2 b = (p - uScQ.xy) / uScQ.z, bi = floor(b);
+    if (bi.x < 0.0 || bi.y < 0.0 || bi.x >= uScG.x || bi.y >= uScG.y) return vec3(0.0);
+    float s = texelFetch(uSculpt, ivec2(bi), 0).r;
+    if (s < 0.5) return vec3(0.0);
+    float k = floor(s + 0.5);
+    vec2 o = vec2(mod(k, uScQ.w), floor(k / uScQ.w)) * ${SCULPT_P}.0;
+    vec2 f = min((b - bi) * ${SCULPT_N}.0, vec2(${SCULPT_N}.0));
+    return texture(uSculpt, (o + f + 0.5) / vec2(textureSize(uSculpt, 0))).rgb;
+  }
+  #endif`;
+
 /** heights: mirrors TerrainSampler.heightAt (Catmull-Rom on u16 samples, ring outside the detail domain, cross-fade,
  * the coast model, the grading) */
 const HEIGHT_GLSL = /* glsl */ `
@@ -656,8 +699,12 @@ function patchVertex(vs: string): string {
       varying vec3 vRel;
       varying vec2 vLoc;
       varying float vBase;
+      #if SCULPT > 0
+      varying vec2 vScl;
+      #endif
       ${HEIGHT_GLSL}
-      ${GRADE_GLSL}`)
+      ${GRADE_GLSL}
+      ${SCULPT_GLSL}`)
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
     .replace('#include <begin_vertex>', /* glsl */ `
       vec2 gi = position.xz;
@@ -699,6 +746,12 @@ function patchVertex(vs: string): string {
       float h = moved ? coastH(bl, pl) * uExag : h0;
       #endif
       vBase = bl;
+      #if SCULPT > 0
+      // the editor's sculpting, last (TerrainSampler.heightAt): its slope goes to the fragment shader's normal
+      vec3 sc = sculptAt(pl);
+      h += sc.x * uExag;
+      vScl = sc.yz * uExag;
+      #endif
       // the built-up carpet rises where the buildings have streamed out (they dither out by 0.99 of the radius)
       {
         float cfade = clamp((length(vec2(pl.x - cameraPosition.x, -pl.y - cameraPosition.z)) - uFadeR) / (0.25 * uFadeR), 0.0, 1.0);
@@ -755,6 +808,9 @@ const FRAG_PARS = /* glsl */ `
   varying vec3 vRel;
   varying vec2 vLoc;
   varying float vBase;
+  #if SCULPT > 0
+  varying vec2 vScl;
+  #endif
   ${STREETLIGHT_GLSL}
   ${COAST_GLSL}
   ${GRADE_GLSL}
@@ -811,6 +867,9 @@ const FRAG_MAP = /* glsl */ `
       cSteep = length(sl);
     }
   }
+  #if SCULPT > 0
+  sl += vScl;                          // the editor's sculpting bends the ground's normal with it
+  #endif
   // ---- where a road was dug through the ground (the grading): the banks' own slope
   // (and the face of its wall, where no modelled wall stands in front of it: the mesh's own vertical triangles)
   float gSteep = 0.0, gWall = 0.0;

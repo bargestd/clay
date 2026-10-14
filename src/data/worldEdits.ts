@@ -10,6 +10,7 @@
 // quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
 import type { DrawnRoad } from '../roads/drawn';
+import type { SculptLayerRec } from '../gen/sculpt';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -79,6 +80,9 @@ export interface WorldEditsData {
   /** how the editor's Layers is arranged: the groups made there (Clay entity records), and which rows are filed in
    *  them (src/editor/layout.ts) */
   layers?: { groups: DrawnRoad[]; parents: Record<string, string> };
+  /** the ground sculpted in the editor: its layers (Clay's sculpt rows), each a few 500 m tiles of metres added
+   *  (src/gen/sculpt.ts) */
+  sculpt?: { layers: SculptLayerRec[] };
 }
 
 const LOCAL_KEY = 'accra.worldEdits';
@@ -99,7 +103,7 @@ export class WorldEdits {
     try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
-    this.data = pick ? { v: 1, settings: pick.settings ?? {}, blocks: pick.blocks ?? {}, landmarks: pick.landmarks ?? {}, roads: pick.roads ?? [], ...(pick.layers ? { layers: pick.layers } : {}) } : EMPTY();
+    this.data = pick ? { v: 1, settings: pick.settings ?? {}, blocks: pick.blocks ?? {}, landmarks: pick.landmarks ?? {}, roads: pick.roads ?? [], ...(pick.layers ? { layers: pick.layers } : {}), ...(pick.sculpt ? { sculpt: pick.sculpt } : {}) } : EMPTY();
   }
 
   json(): string {

@@ -36,6 +36,8 @@ import {
 } from '@sculptor/modules/roads/RoadsModule';
 import type { RoadClassId } from '@sculptor/modules/roads/RoadsModule';
 import { addRoadHere } from '../../../modules/drawnRoads';
+import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
+import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
 function MiniSlider({
   label,
@@ -189,6 +191,8 @@ export default function ToolOptions() {
   const selected = useSelectedEntities();
   const t = useTools();
   const roadPaint = useEditor((s) => s.roadPaint);
+  const brush = useEditor((s) => s.brush);
+  const setBrush = useEditor((s) => s.setBrush);
   const setRoadPaint = useEditor((s) => s.setRoadPaint);
 
   /* ---- transform columns (shared) ---- */
@@ -302,6 +306,23 @@ export default function ToolOptions() {
         </>
       );
     }
+  } else if (tool.startsWith('sculpt')) {
+    const name = tool.split('.')[1];
+    const inverse = altVerb(tool as SculptTool);
+    content = (
+      <>
+        <span className="to-name">{name} brush</span>
+        <MiniSlider label="Radius" value={brush.radius} min={2} max={SCULPT_RADIUS_MAX} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
+        <MiniSlider label="Strength" value={brush.strength} min={0.01} max={3} step={0.01} onChange={(v) => setBrush({ strength: v })} />
+        <MiniSlider label="Falloff" value={brush.falloff} min={0} max={1} step={0.01} onChange={(v) => setBrush({ falloff: v })} />
+        <SculptModifierReadout tool={tool as SculptTool} />
+        <Hint>
+          Shift ×2 · Ctrl/⌘ ×½ · both ×1
+          {inverse === null ? ' · Alt has no inverse for this brush' : ` · Alt → ${inverse}`}
+          {' '}· radius in metres, strength in metres a stamp · the strokes of one brush join one layer in Layers
+        </Hint>
+      </>
+    );
   } else if (tool === 'road.edit') {
     const road = selected.find((e) => e.kind === 'road');
     content = (

@@ -6,6 +6,7 @@
 // (The one place they differ: along the wall of a cutting the drawn mesh has its vertices moved onto the wall's line,
 // so it is a vertical face there, where this is a step.)
 import type { Bounds } from '../geo/frame';
+import { SculptField, type SculptData } from './sculpt';
 
 export interface HeightGrid {
   data: Uint16Array;      // north-first rows
@@ -83,6 +84,8 @@ export interface TerrainData {
   grade?: GradeField;
   /** the inland water bodies the pipeline flattened the ground under (terrain.bin meta.water) */
   water?: WaterBody[];
+  /** the ground as sculpted in the editor (src/gen/sculpt.ts, world.json `sculpt`): added last, over everything */
+  sculpt?: SculptData;
 }
 
 /** a water body as the pipeline lists them: its centre (local m), its size, and what OSM calls it */
@@ -145,13 +148,24 @@ export class TerrainSampler {
   private readonly dz: Float32Array;
   private readonly rz: Float32Array;
 
+  /** the editor's sculpting (null: none) */
+  sculpt: SculptField | null;
+
   constructor(readonly t: TerrainData) {
     this.dz = toMetres(t.detail.data, t.hOffset, t.hStep);
     this.rz = toMetres(t.ring.data, t.hOffset, t.hStep);
+    this.sculpt = t.sculpt ? new SculptField(t.sculpt, t.sculpt.tiles) : null;
   }
 
-  /** Height of the rendered terrain (bicubic, detail and ring cross-faded, then the coast model, then the grading). */
+  /** Height of the rendered terrain (bicubic, detail and ring cross-faded, then the coast model, then the grading,
+   *  then the sculpting). */
   heightAt(x: number, y: number): number {
+    const h = this.unsculptedAt(x, y);
+    return this.sculpt ? h + this.sculpt.at(x, y) : h;
+  }
+
+  /** the terrain without the editor's sculpting (what a sculpt brush works over) */
+  unsculptedAt(x: number, y: number): number {
     let h = this.baseAt(x, y);
     if (this.t.coast) h = coastHeight(this.t.coast, h, x, y);
     return this.t.grade ? h + gradeAt(this.t.grade, x, y) : h;
@@ -161,13 +175,14 @@ export class TerrainSampler {
   highAt(x: number, y: number): number {
     let h = this.baseAt(x, y);
     if (this.t.coast) h = coastHeight(this.t.coast, h, x, y);
+    if (this.sculpt) h += this.sculpt.at(x, y);
     return this.t.grade ? h + gradeAt(this.t.grade, x, y, true) : h;
   }
 
   /** the heightmap's own ground, with no grading at all */
   naturalAt(x: number, y: number): number {
-    const h = this.baseAt(x, y);
-    return this.t.coast ? coastHeight(this.t.coast, h, x, y) : h;
+    const b = this.baseAt(x, y), h = this.t.coast ? coastHeight(this.t.coast, b, x, y) : b;
+    return this.sculpt ? h + this.sculpt.at(x, y) : h;
   }
 
   /** the heightmaps alone (no coast model) */

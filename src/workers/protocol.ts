@@ -10,6 +10,7 @@ import type { RoadZone } from '../roads/types';
 import type { BlockEdits } from '../data/worldEdits';
 import type { EntityBase } from '@sculptor/core/types';
 import type { DrawnRoadsResult } from './drawnRoads';
+import type { SculptData } from '../gen/sculpt';
 
 /** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates;
  *  or, for 'landmark', a hand-built model: the job's `cj` is its index in the registry (src/hero/landmarks.gen.ts) and `file` its GLB */
@@ -28,7 +29,9 @@ export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;
   only?: string[] | null }
 /** the roads drawn in the editor (Clay road entities), to mesh with flight-sim's road system (src/workers/drawnRoads.ts) */
 export interface GenDrawnRoads { type: 'drawnRoads'; id: number; entities: EntityBase[] }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads;
+/** the editor's sculpting changed (src/gen/sculpt.ts): these blocks' tiles as they now are (null: no longer sculpted) */
+export interface GenSculpt { type: 'sculpt'; grid: Omit<SculptData, 'tiles'>; tiles: Record<string, Float32Array | null> }
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt;
 
 export interface GenChunkResult {
   type: 'chunk';

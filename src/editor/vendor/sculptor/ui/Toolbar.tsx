@@ -1,6 +1,6 @@
 // Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/Toolbar.tsx. The groups are the game's: the
 // transform tools (scale is X here, S flies backwards), the grid's blocks and isolation, the place tools for what the
-// game can place (with Clay's own Road and Paint Road), and Save into the world data instead of Clay's project file and
+// game can place (with Clay's own Road and Paint Road), Clay's terrain brushes, and Save into the world data instead of Clay's project file and
 // GLB export.
 import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
@@ -16,6 +16,16 @@ const TRANSFORM: { id: ToolId; label: string }[] = [
   { id: 'move', label: 'Move (M)' },
   { id: 'rotate', label: 'Turn (R)' },
   { id: 'scale', label: 'Stretch (X)' },
+];
+
+// terrain brushes shown as individual buttons (Clay's; the game keeps P and L, so they have no keys here)
+const SCULPT: { id: ToolId; label: string }[] = [
+  { id: 'sculpt.raise', label: 'Raise' },
+  { id: 'sculpt.lower', label: 'Lower' },
+  { id: 'sculpt.flatten', label: 'Flatten' },
+  { id: 'sculpt.smooth', label: 'Smooth' },
+  { id: 'sculpt.noise', label: 'Noise' },
+  { id: 'sculpt.erosion', label: 'Erosion' },
 ];
 
 // related tools housed in fly-out group buttons
@@ -52,6 +62,14 @@ export default function Toolbar() {
 
       <div className="tool-group">
         {TRANSFORM.map((t) => (
+          <button key={t.id} className={`tool ${editActive(t.id) ? 'tool-active' : ''}`} title={t.label} onClick={() => setTool(t.id)}>
+            <Icon name={t.id} />
+          </button>
+        ))}
+      </div>
+
+      <div className="tool-group">
+        {SCULPT.map((t) => (
           <button key={t.id} className={`tool ${editActive(t.id) ? 'tool-active' : ''}`} title={t.label} onClick={() => setTool(t.id)}>
             <Icon name={t.id} />
           </button>

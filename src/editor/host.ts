@@ -18,6 +18,7 @@ import type { Sky } from '../render/sky';
 import type { TerrainRenderer, TerrainMode } from '../render/terrain';
 import type { Ocean } from '../render/water/ocean';
 import type { DrawnRoads } from '../roads/drawn';
+import type { SculptAtlas } from '../render/sculptAtlas';
 import type { EditStore } from '../roads/edits';
 import type { Structures } from '../roads/structures';
 import type { AreaEdit } from '../roads/types';
@@ -62,6 +63,9 @@ export interface EditorHost {
   readonly worldEdits: WorldEdits;
   /** the roads drawn in the editor, as the game draws them (src/roads/drawn.ts) */
   readonly drawnRoads: DrawnRoads;
+  /** the sculpting's texture on the terrain (src/render/sculptAtlas.ts), made the first time it is asked for (the
+   *  sampler's `terrain.sculpt` with it); null until the terrain renderer is up */
+  sculptAtlas(): SculptAtlas | null;
   /** resolves when public/edits/world.json has been read */
   readonly worldLoaded: Promise<void>;
   readonly ways: WayIndex;

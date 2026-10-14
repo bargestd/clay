@@ -1,0 +1,46 @@
+/* Live modifier readout in the tool-options bar. Scoped to its own file so the
+   shared `styles.css` stays owned by the shell. */
+
+.sculpt-mods {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.sculpt-mods-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+/* Boosted / damped strength has to be legible at a glance: a doubled brush that
+   looks exactly like a normal one reads as a bug, not a modifier. */
+.sculpt-mods-boosted { border-color: var(--warn); color: var(--warn); }
+.sculpt-mods-boosted .sculpt-mods-value { color: var(--warn); }
+.sculpt-mods-damped { border-color: var(--cool); color: var(--cool); }
+.sculpt-mods-damped .sculpt-mods-value { color: var(--cool); }
+
+.sculpt-mods-key {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sculpt-mods-invert {
+  background: var(--cool-tint);
+  color: var(--cool);
+}
+
+.sculpt-mods-hint {
+  opacity: 0.6;
+}
