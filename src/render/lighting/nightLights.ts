@@ -152,6 +152,16 @@ export class NightLightsPass extends Pass {
 /** Warm spill from lit lobbies and shopfronts: ground-floor panes of authored glass whose rooms are always lit
  *  (flags bits 6-7 = 2, src/gen/hero/out.ts), merged to one light every ~4 m along the facade. */
 export function lobbyLights(g: THREE.BufferGeometry, groundAt: ((x: number, y: number) => number) | null): Float32Array {
+  // packed faces (src/gen/hero/chunk.ts): the worker picked the places, [x, y, z, direction x, z] each
+  const picked = g.userData.lobby as Float32Array | undefined;
+  if (picked) {
+    const lights = new Float32Array((picked.length / 5) * LIGHT_STRIDE);
+    for (let i = 0, o = 0; i < picked.length; i += 5, o += LIGHT_STRIDE) {
+      lights.set([picked[i], picked[i + 1], picked[i + 2], 14, picked[i + 3], 0, picked[i + 4], 0.05, 14.0, 11.5, 8.6, 0], o);
+    }
+    return lights;
+  }
+  if ((g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) return new Float32Array(0);
   const pos = g.getAttribute('position'), nrm = g.getAttribute('normal'), room = g.getAttribute('aRoom'), idx = g.index;
   if (!pos || !nrm || !room || !idx) return new Float32Array(0);
   const picks: number[][] = [];

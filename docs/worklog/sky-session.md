@@ -103,7 +103,54 @@ go opaque well inside the budget); `cloudScale` 0.5 or `skyScale` 0.65 (blocky e
 What is left is the march (about 1.5 ms of the 2.0 in a level view), and that needs the library: (1) skip marching
 pixels the city covers (a scene-depth mask in the march; the largest win at street level); (2) composite straight into
 the host's target; (3) mip-mapped noise atlases for the far deck. Proposed to Kobina, not done: the vendored copy stays
-byte-identical.
+byte-identical. (Later the same day he had the library itself made faster: "Library refresh" below. (2) is done there,
+(3) became 3D textures, (1) is still open.)
+
+## Library refresh (10 Oct, third request)
+
+Kobina had the performance work done in my-sky itself (its README, "Performance": NxN temporal blocks, real 3D noise
+textures, `present: false` + `output()`, the bloom pyramid allocated on first use), looked at it standalone, and asked
+for it here. Copied with `cp`, 12 files, `cmp` clean (provenance in `src/sky/vendor/README.md`).
+
+Host changes: `present: false` and `output()` instead of the 1x1 sink target; no `bloomLevels: 0` in the host tier (the
+library no longer allocates the pyramid until its post chain runs); the type stubs. High's tier (`medium`) is now 3x3
+blocks, Ultra's (`high`) the 2x2 it always was.
+
+Two faults of mine in `lowestSkyRow`, found while checking what is shaded when (below):
+- with a low sun the row cut was switched off before the test for "no row shows sky": looking straight down then ran a
+  full-screen composite for nothing. The no-row test comes first now;
+- the low-sun rule itself had a sign wrong (`s + 0.06` for `-s + 0.06`) and dropped the cut whenever the sun was below
+  about 5 degrees (11 at 9 km). Replaced by the exact bound: the god rays are traced on screen from a pixel to the sun
+  or moon (clamped to the screen), so the cut only has to stay below that point (`GOD_MARGIN`). Cut and uncut frames
+  with the clouds held still differ by no more than two cut frames do (sun at 4 degrees and on the horizon, facing it
+  and 50 degrees off, 300 m and 2500 m).
+
+Cost of one sky render inside the game's frame (the sky drawn 9 times a frame, the difference over 8; 1080p,
+`?qset=ocean:0`): level view `medium` 1.1 ms, `high` 1.6; street level looking up 1.2 and 1.9. The same view measured
+about 2.0 for `medium` before. (Sky minus dome, single frames: +0.8 to +1.0 and +1.5; the whole frame is 9 to 11 ms
+now, the city's draws, and varies by half a millisecond with what has streamed in.)
+
+### What is shaded, and what of it is seen
+
+Counted in the page: the library's passes in a frame with the pixels each may write (its targets' scissors), and the
+scene's depth after the frame (1.0 = sky shows), sea as the opaque plane.
+
+| View | Library passes | Rows shaded | Of the shaded pixels, sky seen |
+|---|---|---|---|
+| straight down, 45 degrees down (day, low sun, night; 300 m and 8800 m) | none | 0 | |
+| 24 degrees down at 250 m | march, resolve, composite | 20% | 65% |
+| level at 300 m | same | 64 to 66% | 90 to 92% |
+| 120 m, 2500 m, in the deck, above it | same (+ god rays) | 47 to 50% | 81 to 89% |
+| street level, level and looking up 20 degrees | same | 55 to 86% | 1 to 9% |
+
+No pose had a sky pixel below the cut. (With the Water session's sea on, the sea has no depth in the scene buffer: the
+quad draws under it and the sea's composite covers it.)
+
+So: no sky in view, nothing runs; flying, a tenth of the work is behind the horizon margin and the skyline; at street
+level nearly all of it is behind buildings, because the cut is by rows and knows nothing of the city. That is the
+scene-depth mask of the list above, about 1.1 ms at High and 1.7 at Ultra at street level. Not built: the sky is
+rendered before the scene, so the mask would be the frame before's depth (turned to this frame's camera and widened),
+and masked texels need a "no history" mark in the library's resolve. Put to Kobina with these numbers.
 
 ## Limits (the library draws a backdrop; nothing here changes that)
 

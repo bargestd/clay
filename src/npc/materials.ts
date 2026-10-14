@@ -19,7 +19,8 @@
 //   and cropped hair, a hairline and a grain worked out on the head's own pixels (the far level has it per vertex).
 import * as THREE from 'three';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../render/materials';
-import type { PeopleLook } from './assets';
+import type { PeopleLook, VehicleWheels } from './assets';
+import { STEP } from './layout';
 import { BODY_SHAPE } from './bodyShape';
 
 export interface LifeUniforms {
@@ -106,12 +107,17 @@ function castFragment(sh: { vertexShader: string; fragmentShader: string }): voi
  *  `aUv`, tools/npc/pack_models.py): lamp lenses, grilles, the truck's box side and the number plates are the atlas's
  *  where a vertex has a coordinate; where it has none (0, 0: paint, glass, tyres, trim, all of the trotro and the okada
  *  but their plates) the colour is the vertex's and nothing is fetched. A plate (part 23) is one of four of its colour
- *  by the vehicle, and a taxi's are the yellow ones. */
-export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast = false, atlas: THREE.Texture | null = null): THREE.Material {
+ *  by the vehicle, and a taxi's are the yellow ones. `wheels` (Quality.lifeWheels, the nearest level a preset has):
+ *  the vertices marked as a wheel's (bit 128 of the part, the axle in bits 32 and 64) are turned about their axle by
+ *  how far the vehicle has come, and the front pair about their own uprights by its steering; a few instructions on
+ *  those vertices, nothing elsewhere and nothing where it is off. */
+export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast = false, atlas: THREE.Texture | null = null,
+  wheels: VehicleWheels | null = null): THREE.Material {
   const mat = cast ? castMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   const tex = atlas !== null && !far && !cast;
   mat.onBeforeCompile = (sh, renderer) => {
     Object.assign(sh.uniforms, base(u, shared, { uHalf: { value: half } }));
+    if (wheels) Object.assign(sh.uniforms, { uAxle: { value: wheels.axle }, uWheel: { value: wheels.wheel } });
     if (tex) {
       sh.uniforms.uVehTex = { value: atlas };
       renderer.initTexture(atlas);             // on the GPU with the program, at load: not on the frame the first car comes near
@@ -120,7 +126,8 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
       .replace('#include <common>', /* glsl */ `#include <common>
         ${READ}
         attribute vec4 aCol;
-        attribute vec2 aPM;          // part, model
+        attribute vec2 aPM;          // part (with a wheel's mark and its axle above it), model
+        ${wheels ? 'uniform vec4 uAxle[8]; uniform vec4 uWheel[8];   // per model: the axles\' x; the wheel\'s radius, the front pair\'s centre from the middle, whether they steer' : ''}
         ${tex ? 'attribute vec2 aUv; varying vec3 vLUv;      // where in the atlas, and whether' : ''}
         uniform float uHalf[8];
         varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;`)
@@ -130,22 +137,48 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         // the models face +X; the record's yaw turns +Z onto the way of travel
         float lYaw = mix(lA.w, lB.w, uAlpha) - 1.5707963;
         float lCs = cos(lYaw), lSn = sin(lYaw);
-        vec3 objectNormal = turnY(safeN(normal), lCs, lSn);`)
-      .replace('#include <begin_vertex>', /* glsl */ `
         float lKind = floor(lM.y / 8.0), lFl = lM.y - lKind * 8.0;
-        vec3 lp = position * (0.3 + 0.7 * lM.w);              // grows in where it appears
-        lp.y += lp.x * lM.z;                                  // nose up on a climb
+        // (a vehicle is drawn whole from the frame it is there: where it may appear is the simulation's care)
+        vec3 lp = position, lN = safeN(normal);
+        float lTurn = 0.0;                                    // how fast its wheels turn (radians a second)
+        ${wheels ? /* glsl */ `
+        if (aPM.x > 127.5) {
+          // a wheel: turned about its axle by how far the vehicle has come (the record has it at this snapshot; the
+          // way since the last one brings it back to now), and a front one about its own upright by the steering
+          int lMi = int(lKind + 0.5);
+          vec4 lAx = uAxle[lMi], lWh = uWheel[lMi];
+          float lAi = floor(mod(aPM.x, 128.0) / 32.0);
+          vec2 lC = vec2(lAi < 0.5 ? lAx.x : lAi < 1.5 ? lAx.y : lAi < 2.5 ? lAx.z : lAx.w, lWh.x);
+          float lDs = length(lB.xz - lA.xz);
+          float lTh = (1.0 - uAlpha) * lDs / lWh.x - lM.w;
+          float lC1 = cos(lTh), lS1 = sin(lTh);
+          vec2 lQ = lp.xy - lC;
+          lp.xy = lC + vec2(lQ.x * lC1 - lQ.y * lS1, lQ.x * lS1 + lQ.y * lC1);
+          lN.xy = vec2(lN.x * lC1 - lN.y * lS1, lN.x * lS1 + lN.y * lC1);
+          lTurn = lDs / (${STEP.toFixed(3)} * lWh.x);
+          if (lAi < 0.5 && lWh.z > 0.5) {
+            float lSt = (fract(lM.z) - 0.5) * 1.4;
+            float lC2 = cos(lSt), lS2 = sin(lSt);
+            vec2 lPv = vec2(lC.x, sign(position.z) * lWh.y);
+            vec2 lR = lp.xz - lPv;
+            lp.xz = lPv + vec2(lR.x * lC2 + lR.y * lS2, lR.y * lC2 - lR.x * lS2);
+            lN.xz = vec2(lN.x * lC2 + lN.z * lS2, lN.z * lC2 - lN.x * lS2);
+          }
+        }` : ''}
+        vec3 objectNormal = turnY(lN, lCs, lSn);`)
+      .replace('#include <begin_vertex>', /* glsl */ `
+        lp.y += lp.x * (floor(lM.z) / 4000.0 - 0.5);          // nose up on a climb (the fraction is the steering)
         vec3 transformed = turnY(lp, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
         ${far ? 'bool lHide = abs(aPM.y - lKind) > 0.5;' : 'bool lHide = false;'}
         {
-          float P = aPM.x;
+          float P = mod(aPM.x, 32.0);
           vec3 c = aCol.rgb * aCol.rgb;
           vec3 paint = unpackRGB(lM.x);
           bool brake = mod(lFl, 2.0) > 0.5, taxi = mod(floor(lFl * 0.5), 2.0) > 0.5, night = lFl > 3.5;${tex ? /* glsl */ `
           vec2 lUv = aUv;
           bool lTex = aUv.x + aUv.y > 0.0;
           if (lTex) c = vec3(1.0);                             // the atlas's colour, under the vertex's shade
-          if (P > 22.5) {
+          if (P > 22.5 && P < 23.5) {
             // a number plate: its tile is the first of four of its colour (two by two); which, by the vehicle
             float k = mod(mod(lM.x, 4.0) + mod(floor(lM.x / 256.0), 4.0) + floor(lM.x / 65536.0) + lKind, 4.0);
             lUv += vec2(0.25 * mod(k, 2.0), 0.0625 * floor(k * 0.5));
@@ -154,10 +187,9 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           vLUv = vec3(lUv, lTex ? 1.0 : 0.0);` : ''}
           float rough = 0.55, glow = 0.0, metal = 0.0;
           if (P < 0.5) rough = 0.5;
-          else if (P < 1.5) {
-            c *= paint; rough = 0.3;
-            // a Ghanaian taxi: the four corner panels in yellow
-            if (taxi && abs(position.x) > uHalf[int(lKind)] * 0.5 && position.y < 0.97) c = vec3(0.86, 0.44, 0.02);
+          else if (P < 1.5 || P > 23.5) {
+            // paint; a Ghanaian taxi's four wings (part 24) are yellow
+            c *= taxi && P > 23.5 ? vec3(0.86, 0.44, 0.02) : paint; rough = 0.3;
           }
           else if (P < 2.5) { rough = 0.36; metal = 0.7; }
           else if (P < 3.5) { c = vec3(0.012, 0.016, 0.02); rough = 0.05; }
@@ -170,6 +202,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             float h = fract(lM.x * 0.000137) * 6.2832;
             c = 0.42 + 0.38 * cos(h + vec3(0.0, 2.1, 4.2));
           }
+          ${wheels ? '// a wheel turning fast is a blur: its spokes run together\n          if (aPM.x > 127.5 && (P < 0.5 || (P > 1.5 && P < 2.5))) c = mix(c, vec3(0.2), smoothstep(12.0, 30.0, lTurn));' : ''}
           vLCol = c * mix(1.0, aCol.a, 0.6);
           vLMat = vec3(rough, glow, metal);
         }
@@ -185,7 +218,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         }`);
     } else fragment(sh);
   };
-  mat.customProgramCacheKey = () => `life-veh-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `life-veh2-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}`;
   return mat;
 }
 
@@ -738,7 +771,7 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
         float base = aStart + float(gl_InstanceID) * ${stride.toFixed(1)};
         vec4 a = lifeAt(base), b = lifeAt(base + 1.0);
         ${stride === 3
-    ? 'vec4 m = lifeAt(base + 2.0); int k = int(floor(m.y / 8.0)); vec2 hs = vec2(uHalfW[k], uHalf[k]) * (0.3 + 0.7 * m.w); float hgt = uHeight[k]; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.72, 0.6);'
+    ? 'vec4 m = lifeAt(base + 2.0); int k = int(floor(m.y / 8.0)); vec2 hs = vec2(uHalfW[k], uHalf[k]); float hgt = uHeight[k]; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.72, 0.6);'
     : 'vec4 m = lifeAt(base + 3.0); bool dog = m.z < 0.0; vec2 hs = dog ? vec2(0.2, 0.45) * -m.z : vec2(0.34, 0.3) * m.z; float hgt = dog ? 0.5 : 1.7 * m.z; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.0, 0.75);'}
         // away from the sun, by the height: long when the sun is low (to a limit), nothing to speak of at noon
         vec2 away = -uSun.xz / max(length(uSun.xz), 1e-4) * min(hgt * sqrt(max(1.0 - uSun.y * uSun.y, 0.0)) / max(uSun.y, 0.25), hgt * 2.2) * 0.5 * (1.0 - uNight);

@@ -56,7 +56,7 @@ STONE = A.op("stone", "#a39b8c", rough=0.8, wear=0.3)
 PAVING = A.op("stone", "#d9ccb2", rough=0.8, wear=0.3)
 RED_PAVING = A.op("stone", "#b45a4a", rough=0.8, wear=0.3)
 PATH = A.op("stone", "#cbbf9f", rough=0.85, wear=0.35)
-LAWN = A.op("render", "#4d7a35", rough=0.95, wear=0.1)
+LAWN = A.op("lawn", "#4d7a35", rough=0.95, wear=0.1)     # the grass shader's look, and the blades on High and Ultra
 TREE = A.op("render", "#2f5a2a", rough=0.95)
 TRUNK = A.op("render", "#5a4636", rough=0.9)
 ASPHALT = A.op("concrete", "#3d3f42", rough=0.9, wear=0.3)
@@ -484,6 +484,7 @@ for cu, cv, r in ((102.2, 135.7, 15.9), (-97.2, 140.5, 15.9), (99.2, -63.7, 17.2
 gr.done()
 
 # trees in rows on the lawns, small square pavilions where the garden paths cross
+PLANTS = []
 for f in S["features"]:
     if (f.get("tags") or {}).get("landuse") != "grass":
         continue
@@ -498,8 +499,9 @@ for f in S["features"]:
         v = v0 + 5.0
         while v < v1 - 3.0:
             x, y = XY(u, v)
-            yard.lathe(x, y, [(0.25, 0.0, TRUNK), (0.2, 2.2, TRUNK), (2.4, 2.4, TREE), (3.0, 3.8, TREE),
-                              (2.4, 5.4, TREE), (0.0, 6.2, TREE)], seg=6)
+            # (a tree here: the game's own vegetation draws it since 12 Oct 2026, Kobina; it was a lathed crown 3 m
+            # in radius and 6.2 m tall in this mesh)
+            PLANTS.append(("tree", x, y, 0.68))
             v += 9.5
         u += 9.0
 for cu in (-58.0, -25.0, 27.0, 60.0):
@@ -604,4 +606,5 @@ for sgn in (-1, 1):
         flag(yard, sgn * (17.0 + 9.0 * k), WV - 12.0, 0.0, 11.0, 2.4, 1.6)
 yard.done()
 berms.done()
+A.write_plants("jubilee-house", S, PLANTS)
 A.export("jubilee-house")

@@ -18,6 +18,9 @@ export interface SharedUniforms {
   uNightTex: { value: THREE.Texture | null };
   /** detail domain for uNightTex: x0, y1, 1 / width, 1 / height (local metres) */
   uGroundRect: { value: THREE.Vector4 };
+  /** the grass (src/render/grassGlsl.ts): time (s) for its gusts, dryness of the season (0 the rains .. 1 harmattan), the
+   *  grass blades' radius (m; 0 = none: src/render/grass.ts), - */
+  uGrass: { value: THREE.Vector4 };
 }
 
 /** Replaces three's fog on ground-level surfaces: haze grows with distance, never quite hides distant terrain. */

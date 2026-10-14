@@ -1,5 +1,5 @@
 // Types for the vendored SkySystem.js (see README.md in this folder): only what the host uses.
-import type { Camera, IUniform, ShaderMaterial, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
+import type { Camera, IUniform, ShaderMaterial, Texture, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
 import type { SkyPreset } from './presets';
 
 export type SkyQualityKey = 'low' | 'medium' | 'high' | 'ultra';
@@ -7,10 +7,12 @@ export type SkyQualityKey = 'low' | 'medium' | 'high' | 'ultra';
 export interface SkyRenderOptions {
   /** the host's camera (a rolled or mirrored one is fine) */
   camera: Camera;
-  /** null = the screen */
-  target: WebGLRenderTarget | null;
+  /** null = the screen (not needed with `present: false`) */
+  target?: WebGLRenderTarget | null;
   /** false: exposed linear HDR for a host that tone maps itself */
   post?: boolean;
+  /** false, with `post: false`: stop at the library's own HDR buffer (no copy into `target`); read it with `output()` */
+  present?: boolean;
   clouds?: boolean;
   /** names the owner of the cloud history: a second view invalidates it */
   view?: string;
@@ -31,8 +33,13 @@ export class SkySystem {
   autoExposure: { enabled: boolean; key: number; adaptationSpeed: number; minExposure: number; maxExposure: number; compensation: number };
   rtSkyView: WebGLRenderTarget;
   rtTransmittance: WebGLRenderTarget;
-  /** the per-frame targets (re-created by resize / setQuality): quarter-rate march, the two history buffers (null
-   *  without temporal amortisation), god rays, and the composited sky in linear HDR before exposure */
+  /** side of the block of cloud-buffer texels that share one marched texel a frame (1 = none), and whether the
+   *  temporal resolve runs */
+  block: number;
+  temporal: boolean;
+  /** the per-frame targets (re-created by resize / setQuality): the march (1 / block of the cloud buffer each way),
+   *  the two history buffers (null without temporal amortisation), god rays, and the composited sky in linear HDR
+   *  before exposure */
   rtCloudMarch: WebGLRenderTarget;
   rtCloudA: WebGLRenderTarget | null;
   rtCloudB: WebGLRenderTarget | null;
@@ -53,5 +60,8 @@ export class SkySystem {
   bake(seed: number): Promise<void>;
   update(dt: number): void;
   render(dt: number, options?: SkyRenderOptions): void;
+  /** the frame before the library's own last pass (linear HDR, not exposed; the texture changes with a resize or a
+   *  quality change) and the gain that pass would apply (null while auto exposure is on) */
+  output(): { texture: Texture | null; exposure: number | null };
   dispose(): void;
 }

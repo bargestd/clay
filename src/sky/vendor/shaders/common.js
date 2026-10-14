@@ -84,7 +84,7 @@ float phaseHG(float c, float g) {
 // Transmittance LUT lookup: x = cos(sun zenith), y = altitude.
 vec3 sampleTransmittance(sampler2D lut, float h, float mu) {
   vec2 uv = vec2(mu * 0.5 + 0.5, saturate1(h / (R_TOP - R_GROUND)));
-  return texture2D(lut, uv).rgb;
+  return textureLod(lut, uv, 0.0).rgb;
 }
 
 // Sky-view LUT mapping. u = angle from the sun's azimuth, v = warped zenith.
@@ -125,21 +125,24 @@ float hash13(vec3 p) {
 }
 `;
 
-/* Trilinear sample of a virtual 3D texture stored as a 2D slice atlas. */
-export const atlas3D = `
-vec4 tex3D(sampler2D tex, vec3 p, vec2 tiles, float res) {
-  p = fract(p);
-  float z = p.z * res - 0.5;
-  float z0 = floor(z);
-  float fz = z - z0;
-  float s0 = mod(z0, res);
-  float s1 = mod(z0 + 1.0, res);
-  vec2 inv = 1.0 / tiles;
-  // shrink into the tile so bilinear taps never bleed across slice borders
-  vec2 uv = p.xy * (1.0 - 1.0 / res) + 0.5 / res;
-  vec2 t0 = vec2(mod(s0, tiles.x), floor(s0 / tiles.x));
-  vec2 t1 = vec2(mod(s1, tiles.x), floor(s1 / tiles.x));
-  vec4 a = texture2D(tex, (t0 + uv) * inv);
-  vec4 b = texture2D(tex, (t1 + uv) * inv);
-  return mix(a, b, fz);
+/* One sample of a noise volume.
+
+   A real 3D texture, repeating on all three axes, so this is one hardware
+   trilinear fetch. It used to be a 2D atlas of slices standing in for one
+   (WebGL1 had no 3D textures, and three has not run on WebGL1 since r163):
+   two bilinear fetches, a blend between them and a dozen operations of slice
+   arithmetic, at every one of the seven density samples a lit march step
+   takes — and the atlas could only clamp at a tile's edge in x and y, where
+   the volume is meant to wrap.
+
+   textureLod, at level 0, here and wherever else a fetch sits inside the
+   march's loops or behind its early returns (the weather map, the LUTs, the
+   god rays' sweep). None of those textures has mipmaps, so the level is 0
+   either way and the pixels are the same; but a plain fetch asks for
+   screen-space derivatives, which are undefined inside control flow that
+   differs from pixel to pixel and which the GPU has to shade whole 2x2 quads
+   to supply. */
+export const volume = `
+vec4 tex3D(sampler3D tex, vec3 p) {
+  return textureLod(tex, p, 0.0);
 }`;

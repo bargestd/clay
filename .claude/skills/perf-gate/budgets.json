@@ -1,0 +1,34 @@
+{
+  "about": "Gates for tools/bench.mjs results (docs/perf/*.json) on the development machine: Apple M3 Pro, Chromium, uncapped. Set 11 Oct 2026 from Kobina's target (120 fps on 120 Hz screens, 60 fps on 60 Hz screens, every preset). Read by scripts/gate.mjs; explained in references/budgets.md; the frame-time table is repeated in SKILL.md, so change it there too. Draw calls and triangles are summed over all passes, shadows included, as the bench reports them. null = no gate set.",
+  "presets": {
+    "low": {
+      "standsFor": "60 fps on a mid-range phone, taken as about 5x slower than this machine (estimate)",
+      "p50Ms": 3.0, "p99Ms": 5.0, "worstAfter2sMs": 16.7,
+      "drawCallsMax": 350, "trianglesMaxM": 1.3, "gpuMemMaxMB": 450, "initialMB": 6, "flyableMs": 10000
+    },
+    "medium": {
+      "standsFor": "60 fps on an M1 or Iris Xe laptop (2.2x slower than this machine, ARCHITECTURE section 10); 120 fps here",
+      "p50Ms": 6.5, "p99Ms": 8.3, "worstAfter2sMs": 16.7,
+      "drawCallsMax": null, "trianglesMaxM": null, "gpuMemMaxMB": null, "initialMB": null, "flyableMs": 10000
+    },
+    "high": {
+      "standsFor": "120 fps on an M-series Pro or Max or a mid-range discrete GPU, which this machine is",
+      "p50Ms": 7.0, "p99Ms": 8.3, "worstAfter2sMs": 16.7,
+      "drawCallsMax": 1200, "trianglesMaxM": 6.0, "gpuMemMaxMB": 1200, "initialMB": 10, "flyableMs": 10000
+    },
+    "ultra": {
+      "standsFor": "60 fps on this machine; 120 fps on a discrete GPU",
+      "p50Ms": 14.0, "p99Ms": 16.7, "worstAfter2sMs": 33.3,
+      "drawCallsMax": null, "trianglesMaxM": null, "gpuMemMaxMB": null, "initialMB": 10, "flyableMs": 10000
+    }
+  },
+  "regression": {
+    "about": "against a baseline of the same preset: worse by more than both the percentage and the absolute amount is a regression. The flight is noisy between runs (streaming, other sessions on the GPU), so small differences mean nothing: confirm with a same-build A/B.",
+    "p50Ms": { "pct": 3, "abs": 0.2 },
+    "p99Ms": { "pct": 10, "abs": 0.5 },
+    "drawCallsMax": { "pct": 5, "abs": 10 },
+    "trianglesMaxM": { "pct": 5, "abs": 0.05 },
+    "gpuMemMaxMB": { "pct": 5, "abs": 10 },
+    "initialMB": { "pct": 5, "abs": 0.2 }
+  }
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SH } from './shaders/index.js';
 import { DEG, clamp } from './math.js';
-import { QUALITY, JITTER } from './quality.js';
+import { QUALITY, BLOCK_ORDER, blockSize } from './quality.js';
 import { sunFromTime, dirFromAngles } from './sun.js';
 import { AdaptiveScale } from './AdaptiveScale.js';
 
@@ -60,6 +60,10 @@ export const MOON_DEFAULTS = {
   discBrightness: 4,
   nightGain: MOON_NIGHT_GAIN,
 };
+
+/** Side of the base and of the erosion-detail noise volumes, texels. */
+const BASE_VOLUME = 128;
+const DETAIL_VOLUME = 32;
 
 /* The weather map scales coverage by (0.35 + 1.30 * mass), so the densest
    regions reach full cover at a raw uniform value of ~0.606 and everything
@@ -140,7 +144,10 @@ export class SkySystem {
     this.evolution = 0;
     this.qualityKey = 'medium';
     this.renderScale = 1;
-    this.temporal = QUALITY.medium.amortize;
+    /* Side of the block of history texels that one marched texel stands in
+       for: 1 with no temporal amortisation. See quality.js. */
+    this.block = blockSize(QUALITY.medium);
+    this.temporal = this.block > 1;
     this.historyValid = false;
     this.histPing = true;
     this._historyView = null;
@@ -156,6 +163,9 @@ export class SkySystem {
       up: new THREE.Vector3(0, 1, 0),
       fwd: new THREE.Vector3(0, 0, 1),
       tanHalfFov: 0.6, aspect: 1.777,
+      /* the wind offset and evolution the history was marched at — see the
+         resolve pass */
+      wind: new THREE.Vector2(0, 0), evolution: 0,
     };
 
     this.state = null;
@@ -192,7 +202,9 @@ export class SkySystem {
      */
     const fence = this.ownsRenderer || this._fenced ? null : this._saveState();
     this.quad.material = material;
-    this.renderer.setRenderTarget(target);
+    /* `layer` is the slice of a 3D target (the noise bake); three takes it in
+       the cube-face argument, and it is 0 for everything else. */
+    this.renderer.setRenderTarget(target, (options && options.layer) || 0);
     /* Tell the driver the old contents are dead. autoClear is off and nothing
        here ever cleared, so every bind began a pass with load-action Load: a
        tile-based GPU faithfully reads the whole attachment back from memory
@@ -310,18 +322,39 @@ export class SkySystem {
     return new THREE.WebGLRenderTarget(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), o);
   }
 
+  /*
+   * A cubic noise volume: a real 3D texture, repeating on every axis and
+   * rendered into one layer at a time.
+   *
+   * Bytes, like the atlases these replace — four channels of noise in [0,1].
+   * No mipmaps, deliberately: shrinking the base volume from 128^3 to 32^3
+   * (8 MB to 128 KB) does not change the frame time, so the march is not
+   * waiting on texture memory, and a mip chain would only blur the far deck.
+   */
+  _volume(size) {
+    const rt = new THREE.WebGL3DRenderTarget(size, size, size, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
+      depthBuffer: false,
+      stencilBuffer: false,
+      generateMipmaps: false,
+    });
+    rt.texture.wrapS = rt.texture.wrapT = rt.texture.wrapR = THREE.RepeatWrapping;
+    return rt;
+  }
+
   /* ----------------------------------------------------------- materials -- */
   _buildMaterials() {
     const C = SH.common;
 
     this.matBakeBase = this._mat([C, SH.noiseCommon, SH.bakeBase], {
-      uTiles: { value: new THREE.Vector2(16, 8) },
-      uRes: { value: 128 },
+      uSlice: { value: 0 },
       uSeed: { value: 0 },
     });
     this.matBakeDetail = this._mat([C, SH.noiseCommon, SH.bakeDetail], {
-      uTiles: { value: new THREE.Vector2(8, 4) },
-      uRes: { value: 32 },
+      uSlice: { value: 0 },
       uSeed: { value: 0 },
     });
     this.matBakeWeather = this._mat([C, SH.noiseCommon, SH.bakeWeather], {
@@ -356,6 +389,7 @@ export class SkySystem {
       uSmallTexel: { value: new THREE.Vector2() },
       uJitter: { value: new THREE.Vector2() },
       uHistoryValid: { value: 0 }, uBlend: { value: 0.09 },
+      uBlock: { value: 2 }, uDrift: { value: new THREE.Vector3() },
       uCamPos: { value: new THREE.Vector3() },
       uCamRight: { value: new THREE.Vector3() },
       uCamUp: { value: new THREE.Vector3() },
@@ -420,8 +454,6 @@ export class SkySystem {
     const cloudUniforms = (this.matClouds && this.matClouds.uniforms) || {
       uBaseNoise: { value: null }, uDetailNoise: { value: null },
       uWeather: { value: null }, uSkyView: { value: null },
-      uBaseTiles: { value: new THREE.Vector2(16, 8) }, uBaseRes: { value: 128 },
-      uDetailTiles: { value: new THREE.Vector2(8, 4) }, uDetailRes: { value: 32 },
       uCamPos: { value: new THREE.Vector3() },
       uCamRight: { value: new THREE.Vector3() },
       uCamUp: { value: new THREE.Vector3() },
@@ -429,7 +461,7 @@ export class SkySystem {
       uTanHalfFov: { value: 0.6 }, uAspect: { value: 1.777 },
       uMarchRes: { value: new THREE.Vector2(960, 540) },
       uJitter: { value: new THREE.Vector2() },
-      uAmortize: { value: 1 },
+      uBlock: { value: 2 },
       uSunDir: { value: new THREE.Vector3() }, uSunHoriz: { value: new THREE.Vector3(1, 0, 0) },
       uSunColor: { value: new THREE.Color(1, 0.95, 0.85) }, uSunIntensity: { value: 7.81 },
       uMoonDir: { value: new THREE.Vector3() },
@@ -480,13 +512,13 @@ export class SkySystem {
       uShadowDensity: { value: SHADOW_DENSITY },
     };
     if (this.matClouds) this.matClouds.dispose();
-    this.matClouds = this._mat([SH.common, SH.atlas3D, SH.cloudField, SH.clouds], cloudUniforms, {
+    this.matClouds = this._mat([SH.common, SH.volume, SH.cloudField, SH.clouds], cloudUniforms, {
       MAX_STEPS: q.steps, LIGHT_TAPS: q.lightTaps,
     });
 
     if (this.matCloudShadow) this.matCloudShadow.dispose();
     this.matCloudShadow = this._mat(
-      [SH.common, SH.atlas3D, SH.cloudField, SH.cloudShadow], cloudUniforms,
+      [SH.common, SH.volume, SH.cloudField, SH.cloudShadow], cloudUniforms,
       { SHADOW_STEPS: SHADOW_MARCH_STEPS },
     );
 
@@ -536,7 +568,8 @@ export class SkySystem {
   setQuality(key) {
     if (!QUALITY[key] || key === this.qualityKey) return;
     this.qualityKey = key;
-    this.temporal = QUALITY[key].amortize;
+    this.block = blockSize(QUALITY[key]);
+    this.temporal = this.block > 1;
     this._rebuildQualityMaterials();
     this._bindNoise();
     this._w = this._h = -1;
@@ -546,6 +579,7 @@ export class SkySystem {
   setTemporal(on) {
     if (on === this.temporal) return;
     this.temporal = on;
+    this.block = on ? Math.max(2, blockSize(QUALITY[this.qualityKey])) : 1;
     this._w = this._h = -1;
     this.resize(this._viewW, this._viewH);
   }
@@ -553,8 +587,8 @@ export class SkySystem {
   /* ------------------------------------------------------------- targets -- */
   _buildTargets() {
     const bytes = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType };
-    this.rtBase = this._rt(2048, 1024, bytes);
-    this.rtDetail = this._rt(256, 128, bytes);
+    this.rtBase = this._volume(BASE_VOLUME);
+    this.rtDetail = this._volume(DETAIL_VOLUME);
     this.rtWeather = this._rt(512, 512, Object.assign({
       wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
     }, bytes));
@@ -619,9 +653,13 @@ export class SkySystem {
     this._w = w; this._h = h;
 
     const q = QUALITY[this.qualityKey];
-    const cw = Math.max(2, Math.round(w * q.cloudScale));
-    const ch = Math.max(2, Math.round(h * q.cloudScale));
-    const mf = this.temporal ? 0.5 : 1;
+    /* A whole number of blocks each way. The resolve finds the marched texel
+       a history texel belongs to by position, so a history buffer that is not
+       a multiple of the block puts the blocks near the far edges one texel
+       out of step with the march that filled them. */
+    const n = this.block;
+    const cw = n * Math.ceil(Math.max(2, Math.round(w * q.cloudScale)) / n);
+    const ch = n * Math.ceil(Math.max(2, Math.round(h * q.cloudScale)) / n);
 
     [this.rtCloudMarch, this.rtCloudA, this.rtCloudB, this.rtGod, this.rtHdr]
       .forEach(rt => rt && rt.dispose());
@@ -630,7 +668,7 @@ export class SkySystem {
 
     /* Nearest on the march buffer: each of its texels is one exact sub-position
        of the history grid, so filtering it would smear the detail away. */
-    this.rtCloudMarch = this._rt(cw * mf, ch * mf, {
+    this.rtCloudMarch = this._rt(cw / n, ch / n, {
       minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
     });
     this.cloudW = cw;
@@ -648,15 +686,30 @@ export class SkySystem {
     this.rtGod = this._rt(w * 0.25, h * 0.25);
     this.rtHdr = this._rt(w, h);
 
+    /* Emptied here, built by `_ensureBloom` when a frame first blooms. */
     this.bloomDown = [];
     this.bloomUp = [];
-    let bw = w * 0.5, bh = h * 0.5;
-    for (let i = 0; i < q.bloomLevels; i++) {
+  }
+
+  /*
+   * The bloom pyramid, allocated the first time a frame actually uses it.
+   *
+   * It is the library's own post chain that blooms, and an embedded host
+   * renders with `post: false` for the whole of its life: it was handed nine
+   * half-float buffers, from half the frame down, on every resize and never
+   * drew to one of them. Returns false for a tier with no levels at all.
+   */
+  _ensureBloom() {
+    if (this.bloomDown.length) return true;
+    const levels = QUALITY[this.qualityKey].bloomLevels;
+    let bw = this._w * 0.5, bh = this._h * 0.5;
+    for (let i = 0; i < levels; i++) {
       this.bloomDown.push(this._rt(bw, bh));
-      if (i < q.bloomLevels - 1) this.bloomUp.push(this._rt(bw, bh));
+      if (i < levels - 1) this.bloomUp.push(this._rt(bw, bh));
       bw = Math.max(2, bw * 0.5);
       bh = Math.max(2, bh * 0.5);
     }
+    return levels > 0;
   }
 
   setRenderScale(scale) {
@@ -680,22 +733,27 @@ export class SkySystem {
     this.matSkyView.uniforms.uTransmittance.value = this.rtTransmittance.texture;
   }
 
-  /* The 128^3 base volume is ~2M pixels of 3-octave worley — bake it in bands
-     across frames so the tab stays responsive and the loader can advance. */
+  /* The 128^3 base volume is ~2M pixels of 3-octave worley — bake it a band
+     of layers at a time across frames, so the tab stays responsive and the
+     loader can advance. */
   async bake(seed) {
-    const bands = 8;
+    const bands = 8, per = BASE_VOLUME / bands;
+    this.matBakeBase.uniforms.uSeed.value = seed;
     for (let i = 0; i < bands; i++) {
       if (this._disposed) return;
-      const y = Math.floor(1024 * i / bands);
-      const hh = Math.ceil(1024 / bands);
-      this.matBakeBase.uniforms.uSeed.value = seed;
-      this._blitTo(this.rtBase, this.matBakeBase, [0, y, 2048, hh]);
+      for (let z = i * per; z < (i + 1) * per; z++) {
+        this.matBakeBase.uniforms.uSlice.value = (z + 0.5) / BASE_VOLUME;
+        this._blitTo(this.rtBase, this.matBakeBase, null, { layer: z });
+      }
       this.onProgress(0.1 + 0.55 * (i + 1) / bands, 'Baking cloud volume');
       await this.yield();
     }
     if (this._disposed) return;
     this.matBakeDetail.uniforms.uSeed.value = seed;
-    this._blitTo(this.rtDetail, this.matBakeDetail);
+    for (let z = 0; z < DETAIL_VOLUME; z++) {
+      this.matBakeDetail.uniforms.uSlice.value = (z + 0.5) / DETAIL_VOLUME;
+      this._blitTo(this.rtDetail, this.matBakeDetail, null, { layer: z });
+    }
     this.onProgress(0.72, 'Baking erosion detail');
     await this.yield();
 
@@ -949,8 +1007,9 @@ export class SkySystem {
     cl.uTanHalfFov.value = this._tanHalf;
     cl.uAspect.value = this._aspect;
     cl.uMarchRes.value.set(this.cloudW, this.cloudH);
-    cl.uAmortize.value = this.temporal ? 1 : 0;
-    const j = JITTER[this.frame % 4];
+    cl.uBlock.value = this.block;
+    const order = BLOCK_ORDER[this.block];
+    const j = order[this.frame % order.length];
     cl.uJitter.value.set(j[0], j[1]);
     cl.uSunDir.value.copy(this.sunDir);
     cl.uSunHoriz.value.copy(sunHoriz);
@@ -1025,6 +1084,25 @@ export class SkySystem {
 
     const rs = this.matCloudResolve.uniforms;
     rs.uJitter.value.set(j[0], j[1]);
+    rs.uBlock.value = this.block;
+    /* How fast a texel that is NOT this frame's turn follows the low-res
+       march. 0.09 is the original figure, for a 2x2 block where a texel waits
+       three frames between its own turns; a larger block waits longer, and at
+       the same rate would have drifted most of the way to its neighbours'
+       values by the time its turn came round — blur. The exponent keeps what
+       a texel still holds of its own sample at its next turn the same
+       (0.91 cubed) whatever the block. */
+    rs.uBlend.value = 1 - Math.pow(1 - 0.09, 3 / Math.max(3, this.block * this.block - 1));
+    /* How far the cloud shapes have travelled since the history was marched,
+       in metres. Sideways with the wind; and DOWN with the evolution, which
+       the field implements as a slide of the base volume along its own
+       vertical (sp.y += uEvolution * 0.02, in units of uBaseScale) — at the
+       presets' rates that is the faster of the two by some way. */
+    rs.uDrift.value.set(
+      this.windOffset.x - this.prev.wind.x,
+      (this.evolution - this.prev.evolution) * 0.02 * sh.baseScale,
+      this.windOffset.y - this.prev.wind.y,
+    );
     rs.uSmallTexel.value.set(1 / this.rtCloudMarch.width, 1 / this.rtCloudMarch.height);
     rs.uCamPos.value.copy(c.position);
     rs.uCamRight.value.copy(c.right);
@@ -1183,6 +1261,18 @@ export class SkySystem {
      */
     this._postEnabled = !options || options.post !== false;
     this._cloudsEnabled = !options || options.clouds !== false;
+    /*
+     * `present: false`, with `post: false` — stop at the HDR buffer.
+     *
+     * The linear path ends by copying that buffer, times the exposure, into
+     * the host's target: a full pass over the host's frame, and a render pass
+     * of its own on what is usually the host's largest attachment. A host
+     * that draws the sky as part of its scene (a quad at the far plane, depth
+     * tested, so the pixels its geometry covers cost nothing) wants the
+     * buffer, not the copy — and without this it has to hand over a one-pixel
+     * target to throw the copy away. `output()` is what it reads instead.
+     */
+    this._present = !options || options.present !== false;
 
     const saved = this.ownsRenderer ? null : this._saveState();
     if (saved) {
@@ -1291,6 +1381,7 @@ export class SkySystem {
     if (!this._postEnabled) {
       /* LOCAL CHANGE — measure before the early return. See `_adaptExposure`. */
       this._adaptExposure();
+      if (!this._present) return;
       /* Straight out of the HDR buffer: exposed, linear, and NOT tone mapped.
          See the comment on `SH.blit` for why the exposure travels with the sky
          while the curve is left to the host. */
@@ -1306,7 +1397,8 @@ export class SkySystem {
       this._blitTo(this._outputTarget, this.matBlit, null, { clear: false });
       return;
     }
-    if (this.post.bloom.enabled) {
+    const bloom = this.post.bloom.enabled && this._ensureBloom();
+    if (bloom) {
       this.matBright.uniforms.uTex.value = this.rtHdr.texture;
       this._blitTo(this.bloomDown[0], this.matBright);
       for (let i = 1; i < this.bloomDown.length; i++) {
@@ -1328,9 +1420,11 @@ export class SkySystem {
 
     this._adaptExposure();
 
-    if (!this.matFinal.uniforms.uBloom.value || !this.post.bloom.enabled) {
+    if (!this.matFinal.uniforms.uBloom.value || !bloom) {
       this.matFinal.uniforms.uBloom.value = this.rtHdr.texture;
     }
+    /* (a tier with no bloom levels has nothing to add, whatever the switch says) */
+    this.matFinal.uniforms.uBloomEnabled.value = bloom ? 1 : 0;
     if (!this.matFinal.uniforms.uAdapt.value) {
       this.matFinal.uniforms.uAdapt.value = this.rtLuma1.texture;
     }
@@ -1353,6 +1447,8 @@ export class SkySystem {
     this.prev.fwd.copy(c.fwd);
     this.prev.tanHalfFov = this._tanHalf;
     this.prev.aspect = this._aspect;
+    this.prev.wind.copy(this.windOffset);
+    this.prev.evolution = this.evolution;
   }
 
   /**
@@ -1505,6 +1601,23 @@ export class SkySystem {
       sunRatio: level / 400000,
       discSize: m.angularSize ?? 0.0005,
       illuminated,
+    };
+  }
+
+  /**
+   * The frame as the library holds it before its own last pass: linear HDR,
+   * not yet exposed. For a host that renders with `present: false`.
+   *
+   * `exposure` is the gain the copy pass would have applied — the look's
+   * compensation — or null while auto exposure is on, when the stop lives in
+   * `adaptTarget` (a 1x1 target of adapted log2 luminance) and only a shader
+   * can read it. The texture changes whenever the buffers are re-allocated
+   * (a resize, a quality change), so read it every frame rather than once.
+   */
+  output() {
+    return {
+      texture: this.rtHdr ? this.rtHdr.texture : null,
+      exposure: this.autoExposure.enabled ? null : this.autoExposure.compensation,
     };
   }
 

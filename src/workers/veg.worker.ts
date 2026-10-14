@@ -1,0 +1,181 @@
+// The vegetation's worker: everything about the plants that is not a WebGL call (wasm/accra-veg, Rust). It holds the
+// plants of the loaded chunks, and nothing of them stays on the page's main thread:
+//   - a chunk's records come here as the generator's worker made them (transferred through the page untouched); what
+//     goes back is its impostors as vertices and the place in a block of vertices they were given ('far');
+//   - when the camera has moved or turned enough the page sends two buffers with the camera in the head of the first,
+//     and gets them back holding the instance lists, each at its own fixed place (the page's vertex buffers point at
+//     those places once; it swaps the buffers in and copies nothing), with the counts and the runs of impostors in
+//     view in the head ('lists');
+//   - the textures are fetched, decoded and cut into layers here ('textures').
+// What is left on the main thread is WebGL: the uploads of these buffers and the draws.
+import init, { Selector } from '../wasm/veg/accra_veg.js';
+import { VEG_H, VEG_HEAD, VEG_RUNS, type VegAnswer, type VegRequest, type VegTexWant } from '../veg/wire';
+import type { WorkerScope } from './protocol';
+
+const scope = self as unknown as WorkerScope;
+let sel: Selector | null = null;
+let memory: WebAssembly.Memory | null = null;
+let farVerts = 4;
+const queue: VegRequest[] = [];
+const NONE = 0xffffffff;
+const post = (m: VegAnswer, t: Transferable[] = []) => scope.postMessage(m, t);
+
+function handle(m: VegRequest): void {
+  if (!sel || !memory) return;
+  if (m.type === 'add') {
+    sel.add_chunk(m.key, m.ox, m.oz, m.inst, m.prm, m.cells);
+    const block = sel.far_block(), emptied = sel.far_emptied();
+    if (block === NONE) {
+      if (emptied !== NONE) post({ type: 'freed', block: emptied });
+      return;
+    }
+    const n = sel.far_n(), nv = n * farVerts;
+    // its vertices, copied once out of the selector's memory into buffers that travel
+    const vf = new Float32Array(nv * 4), vb = new Uint8Array(nv * 4);
+    vf.set(new Float32Array(memory.buffer, sel.far_f_ptr(), nv * 4));
+    vb.set(new Uint8Array(memory.buffer, sel.far_b_ptr(), nv * 4));
+    post({ type: 'far', key: m.key, block, start: sel.far_start(), n, ox: sel.far_ox(), oz: sel.far_oz(), vf, vb, emptied: emptied === NONE ? -1 : emptied }, [vf.buffer, vb.buffer]);
+  } else if (m.type === 'remove') {
+    sel.remove_chunk(m.key);
+    const emptied = sel.far_emptied();
+    if (emptied !== NONE) post({ type: 'freed', block: emptied });
+  } else if (m.type === 'select') {
+    const { f, b } = m, p = f.subarray(0, 64);
+    let ms = 0;
+    let bench: number[] | null = null;
+    if (m.runs) {
+      const t: number[] = [];
+      for (let k = 0; k < m.runs; k++) { const t0 = performance.now(); sel.select(p); t.push(performance.now() - t0); }
+      t.sort((x, y) => x - y);
+      bench = [t[0], t[t.length >> 1], t[Math.floor(t.length * 0.99)], t[t.length - 1]];
+      ms = bench[1];
+    } else {
+      const t0 = performance.now();
+      sel.select(p);
+      ms = performance.now() - t0;
+    }
+    // the lists, each at its place, and the head: one copy each out of the selector's memory
+    const total = sel.out_len(), runs = Math.min(sel.ranges_len(), VEG_RUNS);
+    if (total) {
+      f.set(new Float32Array(memory.buffer, sel.out_f_ptr(), total * 4), VEG_HEAD * 4);
+      b.set(new Uint8Array(memory.buffer, sel.out_b_ptr(), total * 4), VEG_HEAD * 4);
+    }
+    f.set(new Float32Array(memory.buffer, sel.head_ptr(), 64), 0);
+    f.set(new Float32Array(memory.buffer, sel.ranges_ptr(), runs * 3), VEG_H.run0);
+    f[VEG_H.runs] = runs;
+    f[VEG_H.ms] = ms;
+    for (let k = 0; k < 4; k++) f[VEG_H.bench + k] = bench ? bench[k] : -1;
+    post({ type: 'lists', id: m.id, f, b }, [f.buffer, b.buffer]);
+  }
+}
+
+// ---- textures: spiderbench's files as it ships them (public/veg, copied by tools/veg/bake.mjs), decoded here to the
+// bytes the GPU takes, so that the page's part is one copy into WebGL
+async function bitmap(url: string, flip: boolean): Promise<ImageBitmap> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  // (the leaf atlas's channels are data, not colour: nothing may be premultiplied or converted)
+  return createImageBitmap(await res.blob(), { imageOrientation: flip ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+
+/** A file's pixels, top row first, RGBA as stored (alpha not multiplied in): null where the browser has no decoder
+ *  that gives them (the callers then fall back on a bitmap). */
+async function pixels(url: string): Promise<{ data: Uint8Array; w: number; h: number } | null> {
+  if (typeof ImageDecoder === 'undefined') return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    // (premultiplyAlpha is Chromium's: its decoder multiplies alpha in unless told not to; others ignore the word)
+    const init = { data: res.body, type: res.headers.get('content-type') ?? (url.endsWith('.png') ? 'image/png' : 'image/webp'), premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+    const dec = new ImageDecoder(init as ImageDecoderInit);
+    const { image } = await dec.decode();
+    const w = image.displayWidth, h = image.displayHeight, fmt = image.format;
+    const data = new Uint8Array(w * h * 4);
+    let ok = fmt === 'RGBA' || fmt === 'RGBX' || fmt === 'BGRA' || fmt === 'BGRX';
+    if (ok) {
+      await image.copyTo(data);
+      if (fmt === 'BGRA' || fmt === 'BGRX') for (let i = 0; i < data.length; i += 4) { const t = data[i]; data[i] = data[i + 2]; data[i + 2] = t; }
+      if (fmt === 'RGBX' || fmt === 'BGRX') for (let i = 3; i < data.length; i += 4) data[i] = 255;
+    } else if (fmt) {
+      // (a planar format: the decoder converts where it can)
+      try { await image.copyTo(data, { format: 'RGBA' }); ok = true; } catch { ok = false; }
+    }
+    image.close();
+    dec.close();
+    return ok ? { data, w, h } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** rows `y0` to `y0 + h` of `src` (w wide), bottom row first, into `dst` at `at` */
+function flipInto(dst: Uint8Array, at: number, src: Uint8Array, w: number, y0: number, h: number): void {
+  for (let y = 0; y < h; y++) dst.set(src.subarray((y0 + h - 1 - y) * w * 4, (y0 + h - y) * w * 4), at + y * w * 4);
+}
+
+async function textures(w: VegTexWant): Promise<void> {
+  const flat = async (name: string, file: string) => {
+    const px = await pixels(w.base + file);
+    if (px) {
+      const data = new Uint8Array(px.data.length);
+      flipInto(data, 0, px.data, px.w, 0, px.h);
+      post({ type: 'layers', name, data, size: px.w, layers: 0 }, [data.buffer]);
+      return;
+    }
+    const bm = await bitmap(w.base + file, true);
+    post({ type: 'bitmap', name, bitmap: bm }, [bm]);
+  };
+  // the bark files are strips of square layers, top to bottom
+  const strip = async (name: string, file: string) => {
+    const px = await pixels(w.base + file);
+    if (px) {
+      const size = px.w, layers = Math.round(px.h / size), data = new Uint8Array(size * size * 4 * layers);
+      for (let l = 0; l < layers; l++) flipInto(data, l * size * size * 4, px.data, size, l * size, size);
+      post({ type: 'layers', name, data, size, layers }, [data.buffer]);
+      return;
+    }
+    // (opaque, so a canvas reads them back exactly)
+    const bm = await bitmap(w.base + file, false);
+    const size = bm.width, layers = Math.round(bm.height / size);
+    const cv = new OffscreenCanvas(size, size), cx = cv.getContext('2d', { willReadFrequently: true })!;
+    const data = new Uint8Array(size * size * 4 * layers);
+    for (let l = 0; l < layers; l++) {
+      cx.setTransform(1, 0, 0, -1, 0, size);
+      cx.clearRect(0, 0, size, size);
+      cx.drawImage(bm, 0, l * size, size, size, 0, 0, size, size);
+      data.set(cx.getImageData(0, 0, size, size).data, l * size * size * 4);
+    }
+    bm.close();
+    post({ type: 'layers', name, data, size, layers }, [data.buffer]);
+  };
+  if (w.leaf) await flat('leaf', 'leaves_col.png');
+  if (w.leafN) await flat('leafN', 'leaves_nrm.png');
+  if (w.bark) await strip('bark', 'bark_col.webp');
+  if (w.barkN) await strip('barkN', 'bark_nrm.webp');
+}
+
+scope.onmessage = (e: MessageEvent) => {
+  const m = e.data as VegRequest;
+  if (m.type === 'init') {
+    init().then((wasm) => {
+      memory = wasm.memory;
+      sel = new Selector(m.caps);
+      sel.set_species(m.heights, m.arch);
+      farVerts = m.farVerts;
+      // (a chunk within 4 km of its block's origin: a float there is good to half a millimetre)
+      sel.set_far(m.farVerts, m.farPlants, 4000);
+      // the impostors' indices: two triangles to every four vertices
+      const quads = (m.farPlants * m.farVerts) / 4, index = new Uint16Array(quads * 6);
+      for (let k = 0; k < quads; k++) {
+        const v = k * 4, o = k * 6;
+        index[o] = v; index[o + 1] = v + 1; index[o + 2] = v + 2; index[o + 3] = v; index[o + 4] = v + 2; index[o + 5] = v + 3;
+      }
+      post({ type: 'ready', index }, [index.buffer]);
+      for (const q of queue.splice(0)) handle(q);
+    }).catch((err: unknown) => post({ type: 'failed', what: `selector: ${String(err)}` }));
+  } else if (m.type === 'textures') {
+    // (the textures do not wait for the selector)
+    textures(m).catch((err: unknown) => post({ type: 'failed', what: `textures: ${String(err)}` }));
+  } else if (!sel) queue.push(m);
+  else handle(m);
+};

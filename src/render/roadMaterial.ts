@@ -538,7 +538,9 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           int li = int(vLayer + 0.5);
           bool panel = li == 9;                        // precast retaining-wall panels: the clean concrete scan plus joints
           bool kerb = li == 10;                        // precast kerbstones: the same scan, units and paint drawn here
+          bool turf = li == 11;                        // grass on a median island: the laterite scan's grain, in green
           if (panel || kerb) li = 8;
+          if (turf) li = 6;
           float lay = float(li);
           float tile = uTile[li];
           vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);     // flat geometric normal, world space
@@ -633,8 +635,19 @@ ${WEAR_MAIN}
           tn.xy *= mix(1.0, 0.35, farF);
           rough = mix(rough, max(rough, 0.85), smoothstep(80.0, 250.0, dist));
           // laterite: keep the scan's detail but pull its colour to the dry-season street tone (sRGB ~180,128,92)
-          if (li == 6) { float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(alb, ll * vec3(1.62, 0.92, 0.6), 0.6); }
+          if (li == 6 && !turf) { float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(alb, ll * vec3(1.62, 0.92, 0.6), 0.6); }
           vec3 base = mix(uFlat[li], alb * uTint[li], uTex) * wMul * wKeep + wAdd;
+          if (turf) {
+            // the terrain's grass greens (src/render/terrain.ts), in patches a few metres across; the scan's light and
+            // dark stay as the grain. No fetch of its own: the scan and the noise are the ones every layer takes
+            // a dry-season median: tired grass, straw where it has dried, bare earth where it is walked on
+            float tl = dot(alb, vec3(0.2126, 0.7152, 0.0722)) / 0.17;
+            vec3 green = mix(vec3(0.17, 0.19, 0.075), vec3(0.075, 0.15, 0.035), smoothstep(0.3, 0.8, macro));
+            float dry = smoothstep(0.45, 0.75, rnoise(wxz * 0.083 + 41.0));
+            green = mix(green, vec3(0.30, 0.25, 0.12), dry * 0.55);
+            base = mix(green * mix(1.0, clamp(tl, 0.55, 1.5), uTex), alb * uTint[li], smoothstep(0.3, 0.05, macro) * 0.7 * uTex);
+            rough = 0.95;
+          }
           #if ROAD_WEAR > 0
 ${KERB_MAIN}
           #endif

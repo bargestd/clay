@@ -5,6 +5,7 @@ import type { LandmarkMesh } from '../gen/landmark';
 import type { RoadBase, RoadDetail } from '../gen/roads';
 import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
+import type { VegChunk } from '../gen/vegetation';
 import type { Bounds } from '../geo/frame';
 import type { RoadZone } from '../roads/types';
 import type { BlockEdits } from '../data/worldEdits';
@@ -13,11 +14,17 @@ import type { DrawnRoadsResult } from './drawnRoads';
 import type { SculptData } from '../gen/sculpt';
 
 /** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates;
+ *  'hdetail': the small parts of the chunk's authored buildings (mullions, frames, sills, rails), asked for near the camera only;
  *  or, for 'landmark', a hand-built model: the job's `cj` is its index in the registry (src/hero/landmarks.gen.ts) and `file` its GLB */
-export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'landmark';
+/** 'veg': a chunk's trees and shrubs (src/gen/vegetation.ts); the layer brings its own sites, the job's `ci` is the site's index
+ *  and `cj` the chunk's key (ci * 4096 + cj), `file` its placement pack */
+export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg';
 
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
-  /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean }
+  /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
+  /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;
+  /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
+  /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number }
 export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind }
 export interface GenCancel { type: 'cancel'; id: number }
 /** placed structures' zones: the road base leaves the pipeline's decks under them out (src/gen/roads.ts setRoadZones) */
@@ -40,10 +47,12 @@ export interface GenChunkResult {
   cj: number;
   kind: LayerKind;
   mesh: ChunkMesh | null;
-  /** M5 authored buildings of a buildings job (src/gen/hero) */
+  /** M5 authored buildings of a buildings job (src/gen/hero): the opaque surfaces and the glass; of an 'hdetail' job: the small parts */
   hero?: HeroMesh | null;
   /** the model of a landmark job (src/gen/landmark.ts) */
   landmark?: LandmarkMesh | null;
+  /** the plants of a 'veg' job */
+  veg?: VegChunk | null;
   road: RoadBase | null;
   detail: RoadDetail | null;
   fetchMs: number;      // pack fetch + decompress + decode (0 when cached)

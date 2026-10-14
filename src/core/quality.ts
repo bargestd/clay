@@ -39,7 +39,9 @@ export interface Quality {
    *  frame of 0.33 to 0.85 s where the total passed 16 MB; sent at about 14 MB a second, none. With the frame rate
    *  capped the wait is shorter (0.17 s, once in three). Whether this rate is low enough on a busy GPU is not settled
    *  (docs/worklog/m5-session.md, 12 Oct 2026). The first 8 MB go at once, so one model (6.5 MB at most) never waits.
-   *  The same on every preset: it is the browser's buffer, not the machine's speed */
+   *  The same on every preset: it is the browser's buffer, not the machine's speed. Every chunk layer stages too
+   *  (src/stream/layers.ts), so in flight the rate governs the whole city, which arrives at 2 to 9 MB a second; it is
+   *  left off while the city first loads and for a few seconds after the camera jumps (streaming.ts `bulkUntil`) */
   stageRateMB: number;
   antialias: boolean;
   /** road surfaces + decals within this radius (m), while the camera is below roadMaxAgl */
@@ -56,8 +58,15 @@ export interface Quality {
   /** M5 authored buildings (faithful recreations, src/hero) instead of the procedural ones; needs `m5` */
   hero: boolean;
   /** authored buildings' small parts (mullions, frames, sills, rails) within this distance (m); beyond, the glass
-   *  shader draws the mullion lines */
+   *  shader draws the mullion lines. They stream on their own (layer 'hdetail'), so a chunk's small parts are built
+   *  and held only while the camera is within about this distance of it, not for as far as the buildings load */
   heroDetailR: number;
+  /** authored buildings as packed faces: each flat face is one 72-byte record (its corners, the uv at two of them,
+   *  colour and surface), drawn as an instance of one unit quad whose vertex shader picks the corner; off, each face
+   *  is four full vertices and six indices, 152 bytes (the format before 12 Oct 2026). The picture is the same either
+   *  way; packed is half the memory, the upload and the worker's copying, and has no index buffer. On wherever `hero`
+   *  is; the field is there to measure the two against each other on one build and to fall back */
+  heroPack: boolean;
   /** lighting upgrade (PLAN §4 later task 1, M2 pulled forward): sun shadows, AO, bloom, tone mapping and grade in a
    *  post chain (src/render/lighting). On High and Ultra since 8 Oct 2026 (accepted); `?light=0|1` overrides */
   light: boolean;
@@ -122,6 +131,13 @@ export interface Quality {
   /** tunnels placed in the editor (src/render/tunnels.ts: Clay's Tunnel): drawn or not. All of them are one mesh (one
    *  draw, culled by the frustum, a few thousand triangles a tunnel), built only when world.json has tunnels */
   tunnels: boolean;
+  /** median islands (road audit, 14 Oct 2026): the ground between the two carriageways of a dual carriageway is an
+   *  island, paved where it is narrow and planted where it is wide, cut through where pedestrians cross. It is the
+   *  shape of the road, so every preset has it; the field is there to measure it and to fall back. The islands are
+   *  flat polygons in the road meshes (no draw, texture or pass of their own; their triangles and bytes are in
+   *  docs/worklog/graphics-session.md), and a planted one costs a pixel what any road layer does. Off: the workers
+   *  leave them out (the kerbs either side stay, with the terrain between them) */
+  medians: boolean;
   /** the sea: 0 the flat M0 plane; 1 a GLSL ocean after gpuocean's wave model (src/render/water), only ever by
    *  request (`?qset=ocean:1`); 2 gpuocean itself, on WebGPU next to the game and composited into the post chain
    *  (src/render/gpuocean). Where 2 cannot run (no WebGPU in the browser, `light` off) the plane stays and the HUD
@@ -130,6 +146,61 @@ export interface Quality {
   ocean: number;
   /** gpuocean's frame size relative to the drawing buffer (it is laid over the scene with a linear filter) */
   oceanScale: number;
+  /** vegetation (M8, 12 Oct 2026; src/render/vegetation.ts): trees and shrubs, about 2 million city-wide, in packs of
+   *  6 bytes a plant fetched by chunk after the city is flyable (8.3 MB for all of Accra, 50 to 250 kB a 2 km pack).
+   *  On on every preset since 12 Oct 2026 (Kobina), with the preset's `veg*` values below; `?veg=0|1` overrides, and
+   *  so does the Trees button. Off: no index, no code, no models, no textures, no layer, no draw. Its cost:
+   *  docs/worklog/vegetation-session.md */
+  veg: boolean;
+  /** vegetation streams within this radius of the camera (m, horizontal). Each plant is drawn by its height on screen
+   *  in pixels, on a ladder of four rungs (the next fields), and cross-fades between them */
+  vegRadius: number;
+  /** leaf-card canopies and trunk meshes (480 to 1,400 triangles a tree, alpha-tested) while a plant stands taller than
+   *  this many pixels; 0 = never. They need the leaf atlas and bark arrays (11 MB on the GPU, 20 with their normals) */
+  vegCardPx: number;
+  /** solid crowns while taller than this many pixels: one of 240 to 400 triangles above 2.6 times this, one of 60 to
+   *  100 below; under it a plant is a 2-triangle impostor from its chunk's static buffer. 0 = impostors only, with a
+   *  trunk strip (4 triangles a tree): then no models, no textures and no selector are loaded at all */
+  vegCrownPx: number;
+  /** nothing is drawn of a plant under this many pixels tall */
+  vegMinPx: number;
+  /** caps: plants drawn as leaf cards, and as solid crowns (a third of it for the larger crown), at once. When more
+   *  qualify, the rung's pixel threshold rises until they fit: the nearest keep the rung, the rest step down. This,
+   *  not the forest, sets the triangle count */
+  vegCardMax: number;
+  vegCrownMax: number;
+  /** share of the plants kept (the large ones always stay), thinned in the worker */
+  vegDensity: number;
+  /** trees within this distance (m) cast sun shadows, as their far crown, in the nearest two cascades; 0 = none.
+   *  Needs `light`. At most `vegShadowMax` of them: where more stand within the distance, it shrinks to the nearest */
+  vegShadowR: number;
+  vegShadowMax: number;
+  /** wind: crowns sway and outer leaves flutter in the vertex shader (no cost on the CPU) */
+  vegWind: boolean;
+  /** the grass shader (12 Oct 2026; src/render/terrain.ts): where the ground classes say grass, the terrain's colour goes
+   *  from the dry-season photograph's straw to grass (more in the rains: `?season=wet|dry`). 0 off (no shader code),
+   *  1 the colour (two noise lookups a grass pixel), 2 also blades within 75 m and gusts crossing it (five more).
+   *  It rides in the terrain's own pass: no draw, no texture, no memory */
+  grass: number;
+  /** grass blades (14 Oct 2026; src/render/grass.ts): D, blades a square metre where the ground is all grass, at a few
+   *  metres' distance (4 D within 2 to 2.5 m, falling as 1 / d^2 beyond it); 0 = none (no field, no mesh, no
+   *  program). They stand where the grass shader is green and as densely as it is green, on the hand-built sites'
+   *  lawns (the `lawn` finish), never through roads, paving, kerbs or floors, and thin out and widen to `grassBladeR`
+   *  metres, beyond which the grass shader carries on. Placed on the GPU: four rings of 1, 2, 4 and 8 m tiles, drawn by
+   *  quarters (those out of view are left out), nothing a frame on the CPU but a few uniforms. Only within that distance of the ground (none from the
+   *  air). What is ground and what is not comes from a 0.5 m field round the camera, drawn again on the GPU when the
+   *  camera has moved about 20 m or the city under it has changed (0.1 ms of WebGL calls on the main thread) */
+  grassBlades: number;
+  grassBladeR: number;
+  /** grass blades: the distance (m) the density D holds to (four times D within half of it), then falling as 1 / d^2.
+   *  The blades the GPU walks grow as its square */
+  grassNear: number;
+  /** continuous level of detail inside a canopy: it shows the share of its leaf cards its size on screen calls for,
+   *  the rest shrunk away in the vertex shader. Off: every card at any size (the field is there to measure it) */
+  vegClod: boolean;
+  /** draw only the side of a canopy that faces the camera: cards deep on the far side are shrunk away (not close up).
+   *  Off: both sides (to measure it) */
+  vegSides: boolean;
   /** street life (src/npc, wasm/accra-sim; `?life=0|1`): vehicles simulated and drawn at most, within `trafficRadius`
    *  metres of the camera and below `roadMaxAgl`; 0 = none. They keep lanes, obey the signals, give way and brake for
    *  people on every preset: only how many and how far changes. The simulation is a worker's (0.1 ms a step, 20 steps a
@@ -146,9 +217,10 @@ export interface Quality {
    *  the vertex shader's: one draw, nothing a frame on the CPU. 0 = none */
   birds: number;
   /** how street life is drawn: 0 = far models (vehicles of about 200 triangles, people of 240; 2 people variants), and
-   *  the middle model for people within 12 m; 1 = with the middle level (1,500 and 1,050 triangles within 110 and 30 m;
-   *  4 variants); 2 = with the near level (9,000 and 6,000 triangles within 42 and 13 m; 6 variants; another 1.8 MB of
-   *  people); 3 = the same further out (65 and 20 m, the middle level to 260 and 70 m; 8 variants). Triangle counts are
+   *  the middle model for people within 12 m; 1 = with the middle level (a car 950, a trotro, lorry or bus 1,000 to
+   *  2,800 and a person 1,050 triangles, within 110 and 30 m;
+   *  4 variants); 2 = with the near level (a car 1,900, a trotro, lorry, bus or motorbike 4,000 to 9,000 and a person
+   *  6,000 triangles, within 42 and 13 m; 6 variants; another 1.0 MB of vehicles and 1.8 MB of people); 3 = the same further out (65 and 20 m, the middle level to 260 and 70 m; 8 variants). Triangle counts are
    *  what a person shows; the mesh also holds the hairstyles and footwear they do not wear (a third as much again),
    *  which cost their vertices and no pixels */
   lifeDetail: number;
@@ -176,6 +248,13 @@ export interface Quality {
    *  texture, no per-pixel work (hair is coloured per vertex, faces are bare). No draw is added either way. Measured
    *  with all of street life: +0.0 to +0.2 ms */
   lifeArt: boolean;
+  /** vehicles' wheels turn as they roll and the front pair turns with the steering, on the nearest level of detail the
+   *  preset has (the near one within 42 or 65 m; on Medium the middle one). The vertex shader of that level's
+   *  program turns the vertices marked as a wheel's (about 300 of a near car's 2,000) about their axle and, at the
+   *  front, about their upright: a sine and cosine pair each; no draw, texture or pass. The simulation keeps two
+   *  numbers a vehicle for it on every preset. Off: that program is the plain one. Low has the far models only,
+   *  whose wheels are six-sided and blank: off */
+  lifeWheels: boolean;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -183,41 +262,45 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
-    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 250,
+    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 250, heroPack: true,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
-    roadWear: 0, grade: true, signalRadius: 260, drawnRoads: 1, placedAssets: 800, powerLines: 600, tunnels: true,
-    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false,
+    roadWear: 0, grade: true, signalRadius: 260, drawnRoads: 1, placedAssets: 800, powerLines: 600, tunnels: true, medians: true,
+    grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true,
+    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
-    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 300,
+    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 300, heroPack: true,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
-    roadWear: 0, grade: true, signalRadius: 350, drawnRoads: 2, placedAssets: 1200, powerLines: 900, tunnels: true,
-    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, lifeShadows: 1, flowRadius: 2500, lifeArt: true,
+    roadWear: 0, grade: true, signalRadius: 350, drawnRoads: 2, placedAssets: 1200, powerLines: 900, tunnels: true, medians: true,
+    grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true,
+    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
-    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroDetailR: 450,
+    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroDetailR: 450, heroPack: true,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75,
-    roadWear: 1, grade: true, signalRadius: 450, drawnRoads: 2, placedAssets: 1800, powerLines: 1300, tunnels: true,
-    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, lifeShadows: 2, flowRadius: 3500, lifeArt: true,
+    roadWear: 1, grade: true, signalRadius: 450, drawnRoads: 2, placedAssets: 1800, powerLines: 1300, tunnels: true, medians: true,
+    grass: 2, grassBlades: 96, grassBladeR: 28, grassNear: 4, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true,
+    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
     terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
-    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroDetailR: 800,
+    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroDetailR: 800, heroPack: true,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1,
-    roadWear: 2, grade: true, signalRadius: 600, drawnRoads: 2, placedAssets: 2500, powerLines: 1800, tunnels: true,
-    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, lifeShadows: 2, flowRadius: 5000, lifeArt: true,
+    roadWear: 2, grade: true, signalRadius: 600, drawnRoads: 2, placedAssets: 2500, powerLines: 1800, tunnels: true, medians: true,
+    grass: 2, grassBlades: 96, grassBladeR: 32, grassNear: 4, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true,
+    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true,
   },
 };
 
@@ -234,6 +317,7 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
   if (params.has('light')) q.light = params.get('light') === '1';
   if (params.has('wear')) q.roadWear = Math.max(0, Math.min(2, Number(params.get('wear')) || 0));
   if (params.has('sky')) q.sky = params.get('sky') === '0' ? 'off' : q.sky === 'off' ? 'medium' : q.sky;
+  if (params.has('veg')) q.veg = params.get('veg') === '1';
   if (params.get('life') === '0') q.traffic = q.people = q.birds = 0;
   if (params.get('lifeart') === '0') q.lifeArt = false;
   const overrides = params.get('qset');

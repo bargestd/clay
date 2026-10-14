@@ -696,7 +696,9 @@ def build(low: bool) -> None:
               ((17.0, 20.9), 0.8), ((-0.7, 11.4), 0.7), ((-0.8, 14.8), 0.6)]
     TUFTS = [((-0.5, -1.4), 1.0), ((-0.6, -3.2), 1.3), ((-0.4, -6.4), 0.9), ((-0.7, -8.2), 1.2), ((-0.5, -12.4), 1.0), ((-0.6, -13.8), 0.8), ((-0.5, 12.6), 1.0),
               ((-0.6, 16.9), 1.1), ((5.4, 20.2), 1.0), ((19.2, 20.7), 0.9), ((-1.6, 8.6), 0.6), ((9.9, 20.5), 0.9)]
-    if low:
+    # (the low model had lathed palms and trees of its own here: the plants are the game's own vegetation on every
+    # preset since 12 Oct 2026, Kobina; the low model carries none)
+    if False:
         for i, ((e, s), sc, rot) in enumerate(PALMS):
             b = A.Builder(f"ground-midklp{i}")
             x, y = W(e, s)
@@ -819,6 +821,12 @@ def build(low: bool) -> None:
     if low:
         A.export("koomsons-low")
     else:
+        # the palms, the mangoes, the young tree and the verge's shrubs are the game's own vegetation now (Kobina, 12 Oct
+        # 2026): their places go to the pipeline. The weeds at the foot of the wall stay in the model
+        PLACE_T, plants = A.take_plants(PLACE_T, {T_PALM_TRUNK.name: ("palm", 0.8), T_MANGO_TRUNK.name: ("small", 1.14), T_SLIM_TRUNK.name: ("street", 0.55),
+                                                  T_SHRUB1.name: ("shrub", 0.16)},
+                                        (T_PALM_CROWN.name, T_PALM_NUTS.name, T_MANGO_C1.name, T_MANGO_C2.name, T_SLIM_CROWN.name, T_SHRUB2.name))
+        A.write_plants("koomsons", A.site("koomsons"), plants)
         print(len(PLACE), "instances with the house,", len(PLACE_T), "on the terrain")
         A.instances("perch_k", PLACE)
         A.instances("perchT_k", PLACE_T)

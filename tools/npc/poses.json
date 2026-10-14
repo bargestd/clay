@@ -347,5 +347,21 @@
   "agl": 60,
   "heading": 80,
   "pitch": -30
+ },
+ {
+  "id": "tudu",
+  "x": 1689,
+  "y": -7322,
+  "agl": 30,
+  "heading": -55,
+  "pitch": -40
+ },
+ {
+  "id": "tudu-low",
+  "x": 1700,
+  "y": -7335,
+  "agl": 9,
+  "heading": -45,
+  "pitch": -22
  }
 ]

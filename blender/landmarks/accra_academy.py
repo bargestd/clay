@@ -1020,5 +1020,8 @@ for x, y in trees:
     PLACE.append((random.choice((TREE_CANOPY, TREE_CANOPY2)), (x, y, 0.0), rot, (sc, sc, sc)))
 print(len(trees), "trees,", len(PLACE), "instances")
 
+# the trees and the avenue's palms are the game's own vegetation now (Kobina, 12 Oct 2026): their places go to the pipeline
+PLACE, PLANTS = A.take_plants(PLACE, {TREE_TRUNK.name: ("tree", 0.9), PALM_STEM.name: ("palm", 0.5)}, (TREE_CANOPY.name, TREE_CANOPY2.name, PALM_CROWN.name))
+A.write_plants("accra-academy", S, PLANTS)
 A.instances("perch_aa", PLACE)
 A.export("accra-academy", gpu_instances=True)

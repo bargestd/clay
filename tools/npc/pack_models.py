@@ -1,20 +1,25 @@
 """Pack the street-life models into the game's compact files (public/data/v1/npc, generated, not in git).
 
-    cd pipeline && uv run python ../tools/npc/pack_models.py [--spiderbench=/path/to/spiderbench]
+    cd pipeline && uv run python ../tools/npc/pack_models.py [--vehicles | --people] [--spiderbench=/path/to/spiderbench]
 
 Sources:
-- Kobina's spiderbench (the people's rig and clips, the phone they hold, the dog, the cars, the pickup, the truck and
-  the bus): public/assets/city/npc/people.{json,bin}, public/assets/city/vehicles.glb with its atlas. The vertex data
-  is copied as it is; what changes is the selection (the clips the game plays, the vehicles Accra has) and the
-  container. Its people and its photo faces are not used.
+- Kobina's spiderbench (the people's rig and clips, the phone they hold, the dog, the truck and the bus):
+  public/assets/city/npc/people.{json,bin}, public/assets/city/vehicles.glb with its atlas. The vertex data is copied
+  as it is; what changes is the selection (the clips the game plays, the vehicles Accra has) and the container. Its
+  people, its photo faces and (since 13 Oct 2026) its cars are not used.
 - blender/npc/accra_vehicles.py -> public/data/v1/npc/src/accra_vehicles.glb: the trotro and the okada.
+- tools/npc/cars.py: the saloon, the hatchback, the 4x4 and the pickup, made there (flat panels, a fifth of the
+  triangles of the ones they replace).
 
 Writes:
 - vehicles.json + vehicles.bin (the middle and far levels of 8 models) and vehicles0.bin (the near level, fetched on
   the presets that draw it). A vertex is 20 bytes: position (3 x f32), normal (3 x i8) and part (u8), base colour
   (3 x u8, sRGB: the atlas sampled at the vertex, so those levels need no texture) and ambient occlusion (u8). The
   near level's is 24 bytes (`vertex0` in the json): the same and the atlas coordinate (2 x u16, normalised; 0, 0 =
-  no texture here, the colour is the vertex's). Indices u16.
+  no texture here, the colour is the vertex's). Indices u16. At the near and middle levels a wheel's vertices have
+  bit 128 of the part byte set and their axle in bits 32 and 64 (0 the front one): the game spins them about the
+  axle and turns the front pair with the steering (`wheels` in the json, a level: the axles' x, the wheel's radius,
+  the front wheels' centre from the middle, whether they steer).
 - vehicles_atlas.webp (1024 x 1024, the presets with the near level): spiderbench's lamp lenses and grilles where
   its models look them up, and in place of everything that carried New York or brand text: Ghanaian-style number
   plates with invented numbers (four white, four yellow, a motorbike's), a plain box side for the truck, a blank
@@ -49,7 +54,7 @@ OUT = ROOT / "public" / "data" / "v1" / "npc"
 SB = Path(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--spiderbench=")), "/Users/kobina/WebstormProjects/spiderbench"))
 
 # the simulation's vehicle roles, in its order (wasm/accra-sim/src/lib.rs M_*): name, source file, node
-VEHICLES = [("sedan", "sb", "sedan"), ("hatch", "sb", "hatch"), ("suv", "sb", "suv"), ("pickup", "sb", "pickup"),
+VEHICLES = [("sedan", "cars", "sedan"), ("hatch", "cars", "hatch"), ("suv", "cars", "suv"), ("pickup", "cars", "pickup"),
             ("trotro", "accra", "trotro"), ("truck", "sb", "truck"), ("bus", "sb", "bus"), ("moto", "accra", "moto")]
 # where a role's own model is missing, the nearest thing that exists
 FALLBACK = {"trotro": ("sb", "van")}
@@ -321,7 +326,45 @@ def accra_vertices(name: str, m: dict, flat: dict) -> tuple[np.ndarray, np.ndarr
     return col, ao, uv, part
 
 
+#: the wheels of the trotro and the okada (blender/npc/accra_vehicles.py): axles, radius, the tyre's band across, steered
+WHEELS = {"trotro": ([1.60, -1.29], 0.33, (0.64, 0.85), True), "moto": ([0.70, -0.57], 0.30, (0.0, 0.055), False)}
+
+
+def find_wheels(name: str, pos: np.ndarray, part: np.ndarray) -> tuple[np.ndarray, dict]:
+    """Which axle each vertex turns with (0 none, 1 the front one, 2 the rear) and where the wheels are. A model whose
+    wheels are not listed has them found: its tyres are the rubber that stands on the ground."""
+    if name in WHEELS:
+        axles, r, band, steer = WHEELS[name]
+    else:
+        # an axle is over where its tyres meet the ground (mudflaps hang near them but do not touch it); the tyre's
+        # radius is half its height there, and its band across is the rubber's
+        rub = pos[part == 5]
+        down = rub[rub[:, 1] < 0.02]
+        xs = np.sort(down[:, 0])
+        found = []
+        for g in np.split(xs, np.nonzero(np.diff(xs) > 0.6)[0] + 1):
+            xa = float(0.5 * (g.min() + g.max()))
+            q = rub[np.abs(rub[:, 0] - xa) < 0.12]
+            r_ = float(q[:, 1].max()) / 2
+            tyre = rub[(rub[:, 0] - xa) ** 2 + (rub[:, 1] - r_) ** 2 <= (r_ * 1.04 + 0.004) ** 2]
+            found.append((xa, r_, float(np.abs(tyre[:, 2]).min()), float(np.abs(tyre[:, 2]).max())))
+        found.sort(reverse=True)
+        assert len(found) == 2, f"{name}: {len(found)} axles found"
+        axles, r = [found[0][0], found[1][0]], max(f[1] for f in found)
+        # (hubs stand a little proud of their tyres)
+        band, steer = (min(f[2] for f in found) - 0.02, max(f[3] for f in found) + 0.07), True
+        front = (found[0][2], found[0][3])
+    wheel = np.zeros(len(pos), np.uint8)
+    az = np.abs(pos[:, 2])
+    for k, xa in enumerate(axles):
+        inside = ((pos[:, 0] - xa) ** 2 + (pos[:, 1] - r) ** 2 <= (r * 1.04 + 0.004) ** 2) & (az >= band[0]) & (az <= band[1])     # (a tyre of n sides: its corners stand out past half its height)
+        wheel[inside] = k + 1
+    track = 0.5 * (band[0] + band[1]) if name in WHEELS else 0.5 * (front[0] + front[1])
+    return wheel, {"axles": [round(a, 4) for a in axles], "r": round(r, 4), "track": round(track, 4), "steer": int(steer)}
+
+
 def pack_vehicles() -> None:
+    import cars
     sb = Glb(SB / "public/assets/city/vehicles.glb")
     src = Image.open(SB / "public/assets/city/tex/vehicles_atlas2.webp").convert("RGB")
     atlas = np.asarray(src)
@@ -340,37 +383,53 @@ def pack_vehicles() -> None:
             src_, node = FALLBACK[name]
             print(f"  {name}: its own model is missing, using spiderbench's {node}", file=sys.stderr)
         g = sb if src_ == "sb" else accra
-        lods = []
+        lods, wheels = [], []
         dims = None
-        for suffix in ("", "_l1", "_l2"):
-            m = g.mesh(node + suffix)
-            if m is None:
-                raise SystemExit(f"{node}{suffix} is not in the {src_} file")
-            pos, nrm = m["POSITION"], m["NORMAL"]
-            col, ao, uv, part = sb_vertices(name, m, atlas, new_atlas, flat) if src_ == "sb" else accra_vertices(name, m, flat)
+        for level, suffix in enumerate(("", "_l1", "_l2")):
+            if src_ == "cars":
+                d = cars.build(node, level)
+                pos, nrm, uv, part, idx = d["p"], d["n"], d["uv"], d["part"], d["tri"].reshape(-1).astype(np.uint32)
+                col, ao = srgb8(d["col"]), np.round(np.clip(d["ao"], 0, 1) * 255).astype(np.uint8)
+                wheel, wmeta = d["wheel"], {k: (int(v) if k == "steer" else v) for k, v in d["wheels"].items()}
+            else:
+                m = g.mesh(node + suffix)
+                if m is None:
+                    raise SystemExit(f"{node}{suffix} is not in the {src_} file")
+                pos, nrm, idx = m["POSITION"], m["NORMAL"], m["index"]
+                col, ao, uv, part = sb_vertices(name, m, atlas, new_atlas, flat) if src_ == "sb" else accra_vertices(name, m, flat)
+                wheel, wmeta = find_wheels(name, pos, part) if level < 2 else (np.zeros(len(pos), np.uint8), None)
             if dims is None:
                 lo, hi = pos.min(0), pos.max(0)
                 dims = [float(hi[0] - lo[0]), float(hi[2] - lo[2]), float(hi[1])]
-            first = suffix == ""
+            first = level == 0
             fields = [("p", "<f4", 3), ("n", "i1", 3), ("part", "u1"), ("c", "u1", 3), ("ao", "u1")] + ([("uv", "<u2", 2)] if first else [])
             v = np.zeros(len(pos), np.dtype(fields))
-            # the plate's own part id is the near level's alone: the others keep spiderbench's
-            v["p"], v["n"], v["part"], v["c"], v["ao"] = pos, np.round(np.clip(nrm, -1, 1) * 127), part if first else np.where(part == PART_PLATE, 0, part), col, ao
+            # the plate's own part id is the near level's alone: the others keep a plain one
+            part = (part if first else np.where(part == PART_PLATE, 0, part)).astype(np.uint8)
+            assert part.max() < 32
+            if level < 2:
+                # a wheel's vertices say so, and which axle: the near and middle programs turn them
+                part = np.where(wheel > 0, part | 128 | ((np.maximum(wheel, 1) - 1) << 5), part).astype(np.uint8)
+                wheels.append(wmeta)
+                t = wheel[idx.reshape(-1, 3)] > 0
+                mixed = int((t.any(1) & ~t.all(1)).sum())
+                if mixed:
+                    print(f"  {name} level {level}: {mixed} triangles join a wheel to what does not turn", file=sys.stderr)
+            v["p"], v["n"], v["part"], v["c"], v["ao"] = pos, np.round(np.clip(nrm, -1, 1) * 127), part, col, ao
             if first:
                 v["uv"] = np.round(np.clip(uv, 0, 1) * 65535)
-            idx = m["index"]
             assert len(pos) < 65536
             out = near if first else blob
             lods.append({"nv": len(pos), "ni": len(idx), "v": len(out), "i": len(out) + v.nbytes})
             out += v.tobytes() + idx.astype("<u2").tobytes()
             out += b"\0" * (-len(out) % 4)
-        models.append({"name": name, "len": round(dims[0], 3), "wid": round(dims[1], 3), "hgt": round(dims[2], 3), "lods": lods})
+        models.append({"name": name, "len": round(dims[0], 3), "wid": round(dims[1], 3), "hgt": round(dims[2], 3), "lods": lods, "wheels": wheels})
         print(f"  {name:7s} {dims[0]:.2f} x {dims[1]:.2f} x {dims[2]:.2f} m, triangles {[l['ni'] // 3 for l in lods]}", file=sys.stderr)
     (OUT / "vehicles.bin").write_bytes(blob)
     (OUT / "vehicles0.bin").write_bytes(near)
     new_img.save(OUT / "vehicles_atlas.webp", quality=90, method=6)
     (OUT / "vehicles.json").write_text(json.dumps({
-        "v": 3, "vertex": 20, "vertex0": 24, "models": models,
+        "v": 4, "vertex": 20, "vertex0": 24, "models": models,
         "atlas": {"file": "vehicles_atlas.webp", "size": new_img.size[0], "white": A_WHITE, "yellow": A_YELLOW, "tile": A_TILE, "platePart": PART_PLATE}},
         separators=(",", ":")))
     print(f"vehicles: {len(blob) / 1e6:.2f} MB (middle and far levels), near level {len(near) / 1e6:.2f} MB, "
@@ -646,5 +705,8 @@ def pack_people() -> None:
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    pack_vehicles()
-    pack_people()
+    # (--vehicles or --people: that half alone; the people take minutes)
+    if "--people" not in sys.argv:
+        pack_vehicles()
+    if "--vehicles" not in sys.argv:
+        pack_people()

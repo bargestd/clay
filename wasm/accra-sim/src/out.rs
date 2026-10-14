@@ -84,7 +84,6 @@ impl Sim {
         }
         let veh_run = (w, (at - w) / VEH_TEXELS);
         let mut cur = start;
-        let age_t = self.t;
         let night = if cam.night > 0.5 { 4.0 } else { 0.0 };
         for i in 0..self.v.hi {
             if !self.v.alive[i] {
@@ -108,8 +107,10 @@ impl Sim {
                     o[7] = h;
                     o[8] = v.col[i];
                     o[9] = (v.flags[i] & 3) as f32 + night + v.kind[i] as f32 * 8.0;
-                    o[10] = v.slope[i];
-                    o[11] = ((age_t - v.born[i]) * 1.6).min(1.0);
+                    // the climb and the steering in one number (whole part: the slope in 4000ths about 2000; fraction: the
+                    // steering about a half), then how far the wheels have turned
+                    o[10] = ((v.slope[i] + 0.5) * 4000.0).round().clamp(0.0, 4000.0) + (v.steer[i] / 1.4 + 0.5).clamp(0.002, 0.998);
+                    o[11] = v.spin[i];
                 }
             }
             v.ox[i] = v.x[i];
@@ -137,8 +138,8 @@ impl Sim {
                 o[7] = o[3];
                 o[8] = p.col[k];
                 o[9] = (p.flags[k] & 2) as f32 + p.kind[k] as f32 * 8.0; // lamps out
-                o[10] = 0.0;
-                o[11] = ((age_t - p.born[k]) * 1.6).min(1.0);
+                o[10] = 2000.5; // level, wheels straight
+                o[11] = p.col[k] * 0.37 % 6.2832; // its wheels as they happened to stop
             }
         }
         // ---- people, then dogs (strays, and the ones on a leash), in records of one size

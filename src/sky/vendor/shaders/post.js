@@ -25,7 +25,7 @@ void main() {
   float acc = 0.0;
   for (int i = 0; i < GODRAY_STEPS; i++) {
     c += delta;
-    acc += texture2D(uClouds, clamp(c, vec2(0.0), vec2(1.0))).a * illum;
+    acc += textureLod(uClouds, clamp(c, vec2(0.0), vec2(1.0)), 0.0).a * illum;
     illum *= (1.0 - uGodExtinction * 0.04);
   }
   acc /= float(GODRAY_STEPS);

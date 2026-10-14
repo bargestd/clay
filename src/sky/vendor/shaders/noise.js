@@ -1,9 +1,10 @@
 /* Procedural noise bakery — tileable gradient/worley GLSL plus the bake
-   passes that fill the base volume, erosion detail and weather map atlases. */
+   passes that fill the base volume, the erosion detail volume and the weather
+   map. */
 
 /* ------------------------------------------------------------ noise bake -- */
-/* Tileable gradient + worley noise, rendered once into 2D atlases that stand
-   in for 3D textures (portable across WebGL1/2 without 3D texture support). */
+/* Tileable gradient + worley noise, rendered once, a slice at a time, into
+   the layers of two 3D textures (and the weather map, which is 2D). */
 export const noiseCommon = `
 float gradNoise(vec3 x, float period) {
   vec3 i = floor(x);
@@ -61,24 +62,15 @@ float worleyFbm(vec3 p, float freq) {
        + (1.0 - worley(p, freq * 2.0)) * 0.25
        + (1.0 - worley(p, freq * 4.0)) * 0.125;
 }
-
-// Decode atlas pixel -> position inside the virtual volume.
-vec3 atlasVoxel(vec2 uv, vec2 tiles, float res) {
-  vec2 px = uv * tiles;
-  vec2 tile = floor(px);
-  vec2 f = fract(px);
-  float slice = tile.y * tiles.x + tile.x;
-  return vec3(f, (slice + 0.5) / res);
-}
 `;
 
+/* One layer of the volume per pass: uSlice is that layer's centre, 0..1. */
 export const bakeBase = `
-uniform vec2 uTiles;
-uniform float uRes;
+uniform float uSlice;
 uniform float uSeed;
 varying vec2 vUv;
 void main() {
-  vec3 p = atlasVoxel(vUv, uTiles, uRes);
+  vec3 p = vec3(vUv, uSlice);
   float perlin = gradFbm(p, 4.0, 6, uSeed) * 0.5 + 0.5;
   perlin = saturate1(perlin);
   float w0 = worleyFbm(p, 4.0);
@@ -92,12 +84,11 @@ void main() {
 }`;
 
 export const bakeDetail = `
-uniform vec2 uTiles;
-uniform float uRes;
+uniform float uSlice;
 uniform float uSeed;
 varying vec2 vUv;
 void main() {
-  vec3 p = atlasVoxel(vUv, uTiles, uRes);
+  vec3 p = vec3(vUv, uSlice);
   gl_FragColor = vec4(
     worleyFbm(p, 4.0),
     worleyFbm(p, 8.0),

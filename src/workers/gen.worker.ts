@@ -12,9 +12,11 @@ import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn } from '../hero/index';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
-import { buildRoadBase, buildRoadDetail, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildRoadBase, buildRoadDetail, setRoadMedians, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildVegChunk, decodeVeg, vegTransfer, type VegPack } from '../gen/vegetation';
 import { blockEditsOf, buildingEditsFor, editedPack, setWorldEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
+import { editPlants } from '../gen/worldEditsPlants';
 import { TerrainSampler } from '../gen/terrainSampler';
 import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
@@ -22,16 +24,21 @@ import type { GenChunk, GenDrawnRoadsResult, GenRequest, GenResponse, WorkerScop
 
 const scope = self as unknown as WorkerScope;
 let terrain: TerrainSampler | null = null;
+/** the editor's isolated blocks, while there are any: the only ones that get plants */
+let plantsOnly: Set<string> | null = null;
 let dataRoot = '';
 let detail: Bounds = [0, 0, 0, 0];
 let chunkSize = 500;
 let m5: Promise<void> | null = null;       // M5 building kernel (wasm), when the page asked for it
 let hero = false;                          // M5 authored buildings (High and Ultra)
+let heroPack = true;                       // ... as face records (Quality.heroPack)
 const cancelled = new Set<number>();
 const active = new Set<number>();
 const packs = new Map<string, Promise<DecodedPack>>();
 const wallPacks = new Map<string, Promise<WallData>>();
 const MAX_PACKS = 12;          // building and road packs of the ~6 packs around the camera
+const vegPacks = new Map<string, Promise<VegPack>>();
+let vegDensity = 1;
 
 function getPack(file: string): { pack: Promise<DecodedPack>; cached: boolean } {
   const hit = packs.get(file);
@@ -58,6 +65,20 @@ function getWalls(file: string): { pack: Promise<WallData>; cached: boolean } {
   p.catch(() => wallPacks.delete(file));
   wallPacks.set(file, p);
   while (wallPacks.size > MAX_PACKS) wallPacks.delete(wallPacks.keys().next().value as string);
+  return { pack: p, cached: false };
+}
+
+function getVeg(file: string): { pack: Promise<VegPack>; cached: boolean } {
+  const hit = vegPacks.get(file);
+  if (hit) {
+    vegPacks.delete(file);
+    vegPacks.set(file, hit);
+    return { pack: hit, cached: true };
+  }
+  const p = fetchContainer(dataRoot + file).then(({ container, bytes }) => decodeVeg(container, bytes));
+  p.catch(() => vegPacks.delete(file));
+  vegPacks.set(file, p);
+  while (vegPacks.size > MAX_PACKS) vegPacks.delete(vegPacks.keys().next().value as string);
   return { pack: p, cached: false };
 }
 
@@ -97,6 +118,27 @@ async function handleChunk(m: GenChunk): Promise<void> {
       fetchMs: fetchMsL, fetchBytes: Number(res.headers.get('content-length')) || glb.byteLength };
     active.delete(m.id);
     scope.postMessage(lmsg, landmarkTransfer(model) as Transferable[]);
+    return;
+  }
+  if (m.kind === 'veg') {
+    // a chunk's plants: `cj` is the chunk's key (the layer has its own sites)
+    const { pack: vp, cached: vc } = getVeg(m.file);
+    const vd = await vp;
+    const fetchMsV = vc ? 0 : performance.now() - t0;
+    if (cancelled.delete(m.id)) {
+      active.delete(m.id);
+      scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
+      return;
+    }
+    const vci = m.cj >> 12, vcj = m.cj & 4095;
+    const centreV: [number, number] = [detail[0] + (vci + 0.5) * chunkSize, detail[1] + (vcj + 0.5) * chunkSize];
+    // (with the editor's plant edits: src/gen/worldEdits.ts)
+    // (outside the blocks isolated in the editor there are no plants while they are)
+    const veg = terrain && (!plantsOnly || plantsOnly.has(`${vci},${vcj}`))
+      ? editPlants(buildVegChunk(vd, m.cj, centreV, chunkSize, terrain, vegDensity), m.cj, centreV, chunkSize, terrain) : null;
+    const vmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, veg, fetchMs: fetchMsV, fetchBytes: vc ? 0 : vd.bytes };
+    active.delete(m.id);
+    scope.postMessage(vmsg, vegTransfer(veg) as Transferable[]);
     return;
   }
   if (m.kind === 'walls') {
@@ -141,13 +183,13 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (m5) await m5;
       let skip: Set<number> | undefined;
       let overrides: Map<number, HeroSpec> | undefined;
-      // the editor's edits (src/gen/worldEdits.ts): hidden, changed (over any authored settings) and moved buildings;
-      // on Low and Medium the plain shells take them from an edited copy of the pack
+      // the editor's edits (src/gen/worldEdits.ts): hidden, changed (over any authored settings) and moved buildings,
+      // the authored ones too; on Low and Medium the plain shells take them from an edited copy of the pack
       const ed = buildingEditsFor(pack, slice, centre);
       if (m5 && hero) {
         const specs = await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
         if (specs) {
-          const hc = buildHeroChunk(pack, slice, centre, terrain, specs);
+          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, 'shell', heroPack, ed);
           heroMesh = hc.mesh;
           skip = hc.skip;
           overrides = hc.overrides;
@@ -171,6 +213,11 @@ async function handleChunk(m: GenChunk): Promise<void> {
         const pp = placedPack(placed, m.ci, m.cj, centre, pack.quant);
         if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides) : buildChunkMesh(pp.pack, pp.slice, centre, terrain));
       }
+    }
+    else if (m.kind === 'hdetail') {
+      // the same buildings again, for their small parts only (the camera has come near enough to see them)
+      const specs = m5 && hero ? await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2) : null;
+      if (specs) heroMesh = buildHeroChunk(pack, slice, centre, terrain, specs, 'detail', heroPack, buildingEditsFor(pack, slice, centre)).mesh;
     }
     else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);
@@ -205,7 +252,10 @@ scope.onmessage = (e: MessageEvent) => {
     detail = m.detail;
     chunkSize = m.chunk;
     hero = !!m.hero;
+    heroPack = m.heroPack !== false;
     setRoadWear(!!m.wear);
+    setRoadMedians(m.medians !== false);
+    vegDensity = m.vegDensity ?? 1;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
   } else if (m.type === 'zones') {
     setRoadZones(m.zones);
@@ -217,6 +267,7 @@ scope.onmessage = (e: MessageEvent) => {
     }
   } else if (m.type === 'edits') {
     setWorldEdits(m.blocks);
+    plantsOnly = m.only ? new Set(m.only) : null;
   } else if (m.type === 'drawnRoads') {
     // the roads drawn in the editor: the road system comes in with the first of them
     const t0 = performance.now(), id = m.id;

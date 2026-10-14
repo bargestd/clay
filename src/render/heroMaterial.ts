@@ -4,8 +4,12 @@
 // Glass: tinted coated glass (metalness 1 so the diffuse term is zero and F0 is the tinted reflectance), the sky from
 // the environment map above the horizon and a dark city below it, and interior mapping behind every pane: a room box
 // (floor, ceiling with light panels, side and back walls, desks), blinds at random heights, some rooms lit, more at night.
+// Packed faces (Quality.heroPack; streams in src/gen/hero/out.ts): the chunk meshes are instances of one unit quad, a
+// face each. The `faces` variants of the materials pick the face's corner for each of the quad's four vertices, take
+// its normal from the corners, and its uv from the two the record holds; from there on the shaders are the same.
 import * as THREE from 'three';
-import type { HeroMeshPart } from '../gen/hero/out';
+import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
+import { GRASS_GLSL } from './grassGlsl';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
 
 /** Tileable value noise, four octaves in RGBA (4, 8, 16 and 32 cells across), sampled with mipmaps: one texture
@@ -54,7 +58,38 @@ const COMMON = /* glsl */ `
     if (fade > ign + 0.001) discard;
   }`;
 
+/** Packed faces, vertex shader: the instance's corners and uv, and the quad vertex's pick of them. `position` is the
+ *  unit quad's corner: (0,0) a, (1,0) b, (1,1) c, (0,1) d. Picked, never blended: a corner two faces share is the same
+ *  bits in both, as it was when each face had its own vertices. */
+const FACE_PARS = /* glsl */ `
+        attribute vec3 aFA; attribute vec3 aFB; attribute vec3 aFC; attribute vec3 aFD; attribute vec4 aFUv;`;
+// (the normal is rounded to 1/127 as the vertex format stored it in signed bytes: the sun's glint on the glass moves
+// with a quarter of a degree of normal, and the picture is to be the same in both formats)
+const FACE_NORMAL = /* glsl */ `
+        vec3 objectNormal = floor(normalize(cross(aFC - aFA, aFD - aFB)) * 127.0 + 0.5) / 127.0;`;
+const FACE_BEGIN = /* glsl */ `
+        vec3 transformed = position.y < 0.5 ? (position.x < 0.5 ? aFA : aFB) : (position.x < 0.5 ? aFD : aFC);`;
+const FACE_UV = /* glsl */ `
+        vUv = vec2(position.x < 0.5 ? aFUv.x : aFUv.z, position.y < 0.5 ? aFUv.y : aFUv.w);`;
+
+/** Depth-only material for the packed faces: three's own depth material draws a mesh from its `position`, which
+ *  here is the unit quad. For the sun's shadow passes (a mesh's `customDepthMaterial`) and, with `rgba`, the picker. */
+export function heroFaceDepth(rgba = false): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial(rgba ? { depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide } : {});
+  m.customProgramCacheKey = () => 'hero-face-depth';
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>${FACE_PARS}`)
+      .replace('#include <begin_vertex>', FACE_BEGIN);
+  };
+  return m;
+}
+
 export interface HeroMaterials {
+  /** the chunk meshes are packed faces (Quality.heroPack): `opaque`, `detail` and `glass` are the variants for them */
+  faces: boolean;
+  /** packed faces: what the sun's shadow passes draw them with */
+  depth: THREE.MeshDepthMaterial | null;
   opaque: THREE.MeshStandardMaterial;
   /** the small parts: the opaque material with a dithered fade out to `detailR` */
   detail: THREE.MeshStandardMaterial;
@@ -81,29 +116,47 @@ const INSTANCED_WORLD = `
           vWN = normal;
         #endif`;
 
-export function createHeroMaterials(shared: SharedUniforms, detailR: number): HeroMaterials {
+/** `faces`: the chunk meshes' materials are for packed faces (the landmark models' twins never are). */
+export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false): HeroMaterials {
   const uNoise = { value: noiseTexture() };
   const uDetailR = { value: detailR };
   // ---------------------------------------------------------------------------------------------- opaque
-  const makeOpaque = (detail: boolean, double = false) => {
+  const makeOpaque = (detail: boolean, double = false, packed = false) => {
   const opaque = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   opaque.defines = detail ? { USE_UV: '', HERO_DETAIL: '' } : { USE_UV: '' };
-  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '');
+  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '');
   opaque.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR });
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aCol; attribute vec4 aPbr;
-        varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;`)
+        attribute vec4 aCol; attribute vec4 aPbr;${packed ? FACE_PARS : ''}
+        varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;`);
+    if (packed) {
+      // (a flat polygon's faces carry finish + 128: their uv is their place on the map)
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <uv_vertex>', '')
+        .replace('#include <beginnormal_vertex>', FACE_NORMAL)
+        .replace('#include <begin_vertex>', `${FACE_BEGIN}
+        vPbr = aPbr;
+        vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWN = objectNormal;
+        float fMap = step(0.5, aCol.a);
+        vCol = vec4(aCol.rgb, aCol.a - fMap * (128.0 / 255.0));
+        ${FACE_UV}
+        if (fMap > 0.5) vUv = vec2(vHazeW.x, -vHazeW.z);`);
+    } else {
+      sh.vertexShader = sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCol = aCol; vPbr = aPbr;
         ${INSTANCED_WORLD}`);
+    }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;
-        uniform float uNight; uniform float uFadeR; uniform float uDetailR;
+        uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass;
         ${HAZE_PARS}
-        ${COMMON}`)
+        ${COMMON}
+        ${GRASS_GLSL}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         streamFade(vHazeW, uFadeR);
         #ifdef HERO_DETAIL
@@ -154,6 +207,15 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
           hK = 0.96 + 0.06 * vn(hWq * vec2(0.5, 30.0));
         } else if (hFin < 7.5) {        // precast
           hK = 0.9 + 0.14 * hMot;
+        } else if (hFin > 13.5) {       // a lawn (the hand-built sites): the grass shader's look (grassGlsl.ts), watered,
+          // with faint mowing stripes; the grass blades (grass.ts) stand on it on the presets that have them
+          vec2 hLw = vec2(vHazeW.x, -vHazeW.z);
+          float hLp = grassPatch(hLw);
+          hBase = grassGreen(hLp, max(grassLush(uGrass.y), 0.85)) * (0.9 + 0.22 * grassGust(hLw, uGrass.x));
+          float hStripe = step(0.5, fract(hLw.x / 2.4 + 0.15 * vn(hLw * 0.05)));
+          hK = (0.94 + 0.08 * vn(hLw * 0.9)) * (1.0 + hNear * 0.05 * (hStripe - 0.5));
+          // under the grass blades (uGrass.z their radius, 0 without them): the lawn between them, in their shade
+          if (uGrass.z > 0.0) hK *= mix(0.72, 1.0, smoothstep(uGrass.z * 0.45, uGrass.z, length(vHazeW - cameraPosition)));
         } else if (hFin > 12.5) {       // grass on made ground beside the terrain's: patches of a few metres, and a finer grain
           hK = 0.86 + 0.18 * vn(hWq * 0.07) + 0.10 * vn(hWq * 0.9);
         } else if (hFin > 11.5) {       // stone pitching on a bank: rubble of about 0.4 m set in paler mortar
@@ -205,22 +267,34 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
   };
   return opaque;
   };
-  const opaque = makeOpaque(false), detail = makeOpaque(true), landmark = makeOpaque(false, true);
+  const opaque = makeOpaque(false, false, faces), detail = makeOpaque(true, false, faces), landmark = makeOpaque(false, true);
 
   // ---------------------------------------------------------------------------------------------- glass
-  const makeGlass = (double = false) => {
+  const makeGlass = (double = false, packed = false) => {
   const glass = new THREE.MeshStandardMaterial({ roughness: 0.06, metalness: 1, side: double ? THREE.DoubleSide : THREE.FrontSide });
   glass.defines = { USE_UV: '' };
-  glass.customProgramCacheKey = () => 'hero-glass' + (double ? '-2s' : '');
+  glass.customProgramCacheKey = () => 'hero-glass' + (double ? '-2s' : '') + (packed ? '-f' : '');
   glass.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec4 aCol; attribute vec4 aRoom; attribute vec4 aFrame;
-        varying vec4 vCol; varying vec4 vRoom; varying vec4 vFrame; varying vec3 vHazeW; varying vec3 vWN;`)
+        attribute vec4 aCol; attribute vec4 aRoom; attribute vec4 aFrame;${packed ? FACE_PARS : ''}
+        varying vec4 vCol; varying vec4 vRoom; varying vec4 vFrame; varying vec3 vHazeW; varying vec3 vWN;`);
+    if (packed) {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <uv_vertex>', '')
+        .replace('#include <beginnormal_vertex>', FACE_NORMAL)
+        .replace('#include <begin_vertex>', `${FACE_BEGIN}
+        vCol = aCol; vRoom = aRoom; vFrame = aFrame;
+        vHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vWN = objectNormal;
+        ${FACE_UV}`);
+    } else {
+      sh.vertexShader = sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCol = aCol; vRoom = aRoom; vFrame = aFrame;
         ${INSTANCED_WORLD}`);
+    }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vRoom; varying vec4 vFrame; varying vec3 vHazeW; varying vec3 vWN;
@@ -358,20 +432,59 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
   };
   return glass;
   };
-  const glass = makeGlass(), landmarkGlass = makeGlass(true);
-  return { opaque, detail, glass, landmark, landmarkGlass, detailR: uDetailR };
+  const glass = makeGlass(false, faces), landmarkGlass = makeGlass(true);
+  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkGlass, detailR: uDetailR };
 }
 
-/** BufferGeometry for one hero stream. */
-export function heroGeometry(m: HeroMeshPart, glass: boolean, bounds: Float32Array): THREE.BufferGeometry {
+const QUAD_POS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
+const QUAD_NRM = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
+const QUAD_IDX = new Uint16Array([0, 1, 2, 0, 2, 3]);
+
+/** Geometry for one stream of packed faces: the unit quad, a face an instance. The mesh stands at the chunk's centre.
+ *  The instance buffers are added to `bufs` (the streamer puts them on the GPU ahead of the mesh); the quad's own
+ *  twelve floats and six indices go up when the mesh is first drawn. */
+export function heroFaceGeometry(m: HeroFaces, glass: boolean, bufs: THREE.BufferAttribute[]): THREE.InstancedBufferGeometry {
+  const g = new THREE.InstancedBufferGeometry();
+  // (its own attribute objects over the shared arrays: three frees a geometry's buffers with it, shared or not)
+  g.setAttribute('position', new THREE.BufferAttribute(QUAD_POS, 3));
+  // never read (the shader has the face's own normal), but three looks for the attribute: without it the material is
+  // compiled flat-shaded from screen derivatives and the shadow lookup loses its offset along the normal
+  g.setAttribute('normal', new THREE.BufferAttribute(QUAD_NRM, 3));
+  g.setIndex(new THREE.BufferAttribute(QUAD_IDX, 1));
+  const set = (name: string, a: THREE.InstancedBufferAttribute) => { g.setAttribute(name, a); bufs.push(a); };
+  set('aFA', new THREE.InstancedBufferAttribute(m.a, 3));
+  set('aFB', new THREE.InstancedBufferAttribute(m.b, 3));
+  set('aFC', new THREE.InstancedBufferAttribute(m.c, 3));
+  set('aFD', new THREE.InstancedBufferAttribute(m.d, 3));
+  set('aFUv', new THREE.InstancedBufferAttribute(m.uvs, 4));
+  set('aCol', new THREE.InstancedBufferAttribute(m.colors, 4, true));
+  set(glass ? 'aRoom' : 'aPbr', new THREE.InstancedBufferAttribute(m.extra, 4, true));
+  if (glass && m.frame) set('aFrame', new THREE.InstancedBufferAttribute(m.frame, 4, true));
+  g.instanceCount = m.count;
+  const b = m.bounds;
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+  return g;
+}
+
+/** Bytes a stream of packed faces holds on the GPU. */
+export function heroFaceBytes(m: HeroFaces | null): number {
+  return m ? m.a.byteLength * 4 + m.uvs.byteLength + m.colors.byteLength + m.extra.byteLength + (m.frame?.byteLength ?? 0) : 0;
+}
+
+/** BufferGeometry for one hero stream as vertices (Quality.heroPack off); its vertex buffers are added to `bufs`. */
+export function heroGeometry(m: HeroMeshPart, glass: boolean, bounds: Float32Array, bufs: THREE.BufferAttribute[] = []): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  const set = (name: string, a: THREE.BufferAttribute) => { g.setAttribute(name, a); bufs.push(a); };
+  set('position', new THREE.BufferAttribute(m.positions, 3));
   const nb = new THREE.InterleavedBuffer(m.normals, 4);
-  g.setAttribute('normal', new THREE.InterleavedBufferAttribute(nb, 3, 0, true));
-  g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
-  g.setAttribute('aCol', new THREE.BufferAttribute(m.colors, 4, true));
-  g.setAttribute(glass ? 'aRoom' : 'aPbr', new THREE.BufferAttribute(m.extra, 4, true));
-  if (glass && m.frame) g.setAttribute('aFrame', new THREE.BufferAttribute(m.frame, 4, true));
+  const na = new THREE.InterleavedBufferAttribute(nb, 3, 0, true);
+  g.setAttribute('normal', na);
+  bufs.push(na as unknown as THREE.BufferAttribute);     // (the stager and three both go to its `data`)
+  set('uv', new THREE.BufferAttribute(m.uvs, 2));
+  set('aCol', new THREE.BufferAttribute(m.colors, 4, true));
+  set(glass ? 'aRoom' : 'aPbr', new THREE.BufferAttribute(m.extra, 4, true));
+  if (glass && m.frame) set('aFrame', new THREE.BufferAttribute(m.frame, 4, true));
   g.setIndex(new THREE.BufferAttribute(m.indices, 1));
   g.boundingBox = new THREE.Box3(new THREE.Vector3(bounds[0], bounds[1], bounds[2]), new THREE.Vector3(bounds[3], bounds[4], bounds[5]));
   g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());

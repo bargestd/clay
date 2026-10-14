@@ -624,6 +624,10 @@ for x, y in ((7.04, 78.06), (-66.0, 60.0), (-70.0, 20.0)):
     rot = random.uniform(0, 2 * math.pi)
     PLACE.append((TREE_TRUNK, (x, y, 0.0), rot, (sc, sc, sc)))
     PLACE.append((random.choice((TREE_CANOPY, TREE_CANOPY2)), (x, y, 0.0), rot, (sc, sc, sc)))
+# the trees, palms and shrubs are the game's own vegetation now (Kobina, 12 Oct 2026): their places go to the pipeline
+PLACE, PLANTS = A.take_plants(PLACE, {TREE_TRUNK.name: ("tree", 1.05), UMB_TRUNK.name: ("elm", 0.72), PALM_STEM.name: ("palm", 0.64), SHRUB.name: ("shrub", 0.2)},
+                              (TREE_CANOPY.name, TREE_CANOPY2.name, UMB_CANOPY.name, PALM_CROWN.name))
+A.write_plants("law-courts", S, PLANTS)
 print(len(PLACE), "instances")
 A.instances("perch_lc", PLACE)
 A.export("law-courts", gpu_instances=True)

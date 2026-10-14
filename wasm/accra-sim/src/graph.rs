@@ -23,6 +23,13 @@ pub const PSTEP: f32 = 4.0;
 const PROF_FLOATS: usize = 800_000;
 /// cells of the edge and bird grids, and of the grid of standing spots (m)
 pub const CELL: f32 = 128.0;
+/// a squeeze's samples are this far apart along a road (m)
+pub const SQ: f32 = 6.0;
+/// (in `esq`) worked out, and there is none
+pub const NO_SQ: u32 = u32::MAX - 2;
+const SQ_FLOATS: usize = 1 << 16;
+/// lanes pressed closer together than this (m, middle to middle) are one file of vehicles
+pub const TIGHT: f32 = 2.5;
 pub const SCELL: f32 = 64.0;
 
 /// a point on a centre line
@@ -136,6 +143,13 @@ pub struct Graph {
     /// rises between far-apart corner points and on cross slopes. `eprof`: where an edge's profile starts in `prof`
     /// (NONE = not asked for, PENDING = asked). Asked for as roads come into range; a fixed arena, started again when full.
     pub eprof: Vec<u32>,
+    /// Squeezes. Two one-way roads running opposite ways can lie closer together than their widths: where a dual
+    /// carriageway begins or ends at one point, or its median is narrow. Each one's lanes, laid out about its own
+    /// middle, would then run through the other's (the nearest lanes head on). `sq` holds, every SQ metres along such a
+    /// road, how far the left edge of its lanes is pressed over to the right; `esq` where a road's samples start
+    /// (NONE = not worked out yet, NO_SQ = none). Worked out the first time a road is used; a fixed arena.
+    pub esq: Vec<u32>,
+    pub sq: Vec<f32>,
     pub prof: Vec<f32>,
     pub prof_used: usize,
     pub need: Vec<u32>,
@@ -397,6 +411,8 @@ impl Graph {
             }
         }
         g.eprof = vec![NONE; ne];
+        g.esq = vec![NONE; ne];
+        g.sq = Vec::with_capacity(SQ_FLOATS);
         g.prof = vec![0.0; PROF_FLOATS];
         g.need = Vec::with_capacity(1024);
         g.qx = Vec::with_capacity(16384);
@@ -467,10 +483,42 @@ impl Graph {
             }
             self.nrad[n] = rad.min(14.0);
             if b - a >= 3 {
+                // One line through the junction has the right of way: of the roads of the highest standing there, the
+                // two that run most nearly straight into each other (the wider pair where two such lines cross). All
+                // the others give way, also those of the same standing: where two main roads cross without signals
+                // neither used to give way, and their traffic drove through each other. Where no two of them make a
+                // line (a fork of three equals) everyone gives way and takes turns.
+                // (a roundabout's own ring is its line: tier() puts it first)
+                let mut line = (usize::MAX, usize::MAX);
+                let mut score = f32::MAX;
+                for i in a..b {
+                    let ei = (self.nadj[i] >> 1) as usize;
+                    if tier(self.ecls[ei], self.eflags[ei]) != best {
+                        continue;
+                    }
+                    for j in i + 1..b {
+                        let ej = (self.nadj[j] >> 1) as usize;
+                        if ej == ei || tier(self.ecls[ej], self.eflags[ej]) != best {
+                            continue;
+                        }
+                        let mut d = (self.nang[j] - self.nang[i]).abs();
+                        if d > core::f32::consts::PI {
+                            d = core::f32::consts::TAU - d;
+                        }
+                        let off = core::f32::consts::PI - d; // how far from straight on
+                        // traffic must be able to run along it: in by one, out by the other
+                        let (oi, oj) = (self.nadj[i], self.nadj[j]);
+                        let runs = (self.lanes(oi ^ 1) > 0 && self.lanes(oj) > 0) || (self.lanes(oj ^ 1) > 0 && self.lanes(oi) > 0);
+                        let sc = off - 0.04 * (self.ehw[ei] + self.ehw[ej]);
+                        if off < 0.7 && runs && sc < score {
+                            score = sc;
+                            line = (i, j);
+                        }
+                    }
+                }
                 for k in a..b {
                     let de = self.nadj[k] ^ 1; // the same road, arriving
-                    let e = (de >> 1) as usize;
-                    self.de_ctl[de as usize] = 1 | if tier(self.ecls[e], self.eflags[e]) > best { 2 } else { 0 };
+                    self.de_ctl[de as usize] = 1 | if k == line.0 || k == line.1 { 0 } else { 2 };
                 }
             }
         }
@@ -623,6 +671,138 @@ impl Graph {
         let e = (de >> 1) as usize;
         let lw = self.lane_w(e);
         if self.elb[e] == 0 { -self.ehw[e] + (lane as f32 + 0.5) * lw } else { (lane as f32 + 0.5) * lw }
+    }
+
+    /// Work out a road's squeeze, once (see `esq`): a one-way road's samples of how far it is pressed over by a one-way
+    /// road on its left that runs the other way, half the shortfall each.
+    pub fn squeeze_make(&mut self, e: usize) {
+        if self.esq[e] != NONE {
+            return;
+        }
+        self.esq[e] = NO_SQ;
+        if self.elb[e] != 0 || self.elf[e] == 0 {
+            return;
+        }
+        let n = (self.elen[e] / SQ).ceil() as usize + 1;
+        let at = self.sq.len();
+        if at + n > SQ_FLOATS {
+            return;
+        }
+        let mut any = false;
+        for k in 0..n {
+            let v = self.squeeze_sample(e, (k as f32 * SQ).min(self.elen[e]));
+            any |= v > 0.0;
+            self.sq.push(v);
+        }
+        if any {
+            self.esq[e] = at as u32;
+        } else {
+            self.sq.truncate(at);
+        }
+    }
+
+    fn squeeze_sample(&self, e: usize, u: f32) -> f32 {
+        let a = self.at(e, u);
+        let (lx, ly) = (-a.ty, a.tx); // to the left of travel
+        let hw = self.ehw[e];
+        let za = self.deck_z(e, u);
+        let reach = hw + 9.0;
+        let g = &self.grid;
+        let mut need = 0.0f32;
+        for cj in g.row(a.y - reach)..=g.row(a.y + reach) {
+            for ci in g.col(a.x - reach)..=g.col(a.x + reach) {
+                for &o in g.cell_items(ci, cj) {
+                    let o = o as usize;
+                    if o == e || self.elb[o] != 0 || self.elf[o] == 0 {
+                        continue;
+                    }
+                    // the nearest point of its middle line, and its way there
+                    let (p0, pn) = (self.ep0[o] as usize, self.epn[o] as usize);
+                    let (mut best, mut bx, mut by, mut btx, mut bty, mut bu) = (f32::MAX, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                    for k in p0..p0 + pn - 1 {
+                        let (dx, dy) = (self.px[k + 1] - self.px[k], self.py[k + 1] - self.py[k]);
+                        let l2 = (dx * dx + dy * dy).max(1e-6);
+                        let t = (((a.x - self.px[k]) * dx + (a.y - self.py[k]) * dy) / l2).clamp(0.0, 1.0);
+                        let (qx, qy) = (self.px[k] + dx * t, self.py[k] + dy * t);
+                        let d2 = (qx - a.x) * (qx - a.x) + (qy - a.y) * (qy - a.y);
+                        if d2 < best {
+                            let l = l2.sqrt();
+                            best = d2;
+                            bx = qx;
+                            by = qy;
+                            btx = dx / l;
+                            bty = dy / l;
+                            bu = self.pcum[k] + t * l;
+                        }
+                    }
+                    let room = hw + self.ehw[o] + 1.0;
+                    if best >= room * room || a.tx * btx + a.ty * bty > -0.7 {
+                        continue;
+                    }
+                    let d = best.sqrt();
+                    if d > 0.3 && (bx - a.x) * lx + (by - a.y) * ly < 0.0 {
+                        continue; // on its right: not what it meets
+                    }
+                    // (not one above the other: a deck over a road)
+                    let zb = self.deck_z(o, bu);
+                    if za.is_nan() != zb.is_nan() || (za - zb).abs() > 3.0 {
+                        continue;
+                    }
+                    need = need.max((room - d) * 0.5);
+                }
+            }
+        }
+        need.min(hw + 0.5)
+    }
+
+    /// how far the left edge of the lanes is pressed over to the right, `s` metres along a direction of a road
+    #[inline]
+    pub fn squeeze(&self, de: u32, s: f32) -> f32 {
+        let e = (de >> 1) as usize;
+        let k = self.esq[e];
+        if k >= NO_SQ {
+            return 0.0;
+        }
+        let u = if de & 1 == 0 { s } else { self.elen[e] - s };
+        let n = (self.elen[e] / SQ).ceil() as usize + 1;
+        // (the last sample is at the road's end, which may be less than a whole step on)
+        let f = (u / SQ).clamp(0.0, n as f32 - 1.0);
+        let i = (f as usize).min(n - 2);
+        let last = self.elen[e] - (n - 2) as f32 * SQ;
+        let t = if i == n - 2 { ((u - i as f32 * SQ) / last.max(0.1)).clamp(0.0, 1.0) } else { f - i as f32 };
+        let k = k as usize + i;
+        self.sq[k] + (self.sq[k + 1] - self.sq[k]) * t
+    }
+
+    /// the lanes as a squeeze leaves them: what their spacing is times, and where their middle is. Pressed closer
+    /// than a vehicle is wide they run together into one file down the middle of the room that is left
+    #[inline]
+    fn squeezed(&self, e: usize, q: f32) -> (f32, f32) {
+        let hw = self.ehw[e];
+        let k = 1.0 - q / (2.0 * hw);
+        let gap = self.lane_w(e) * k;
+        let m = ((TIGHT + 0.5 - gap) / 1.0).clamp(0.0, 1.0);
+        (k * (1.0 - m), q * 0.5)
+    }
+
+    /// a lane's middle, metres to the right of the road's, `s` along it: `lane_right` with the squeeze there
+    #[inline]
+    pub fn lane_at(&self, de: u32, lane: u8, s: f32) -> f32 {
+        let r = self.lane_right(de, lane);
+        let q = self.squeeze(de, s);
+        if q <= 0.0 {
+            return r;
+        }
+        let (k, mid) = self.squeezed((de >> 1) as usize, q);
+        mid + r * k
+    }
+
+    /// lanes' spacing at `s` (middle to middle)
+    #[inline]
+    pub fn lane_gap(&self, de: u32, s: f32) -> f32 {
+        let e = (de >> 1) as usize;
+        let q = self.squeeze(de, s);
+        if q <= 0.0 { self.lane_w(e) } else { self.lane_w(e) * self.squeezed(e, q).0 }
     }
 
     /// the centre line `u` metres from the section's first point

@@ -106,7 +106,8 @@ function writeEdit(e: EntityBase): void {
   if (Object.keys(want).length) all[bid] = want; else delete all[bid];
   if (!Object.keys(all).length) delete b.buildings;
   if (!Object.keys(b).length) delete blocks[key];
-  regenBlock(key, ['buildings', 'bdetail']);
+  // (the authored buildings' small parts too: 'hdetail' is the same buildings again, near the camera)
+  regenBlock(key, ['buildings', 'bdetail', 'hdetail']);
 }
 
 // ------------------------------------------------------------------ the outline of the one being edited

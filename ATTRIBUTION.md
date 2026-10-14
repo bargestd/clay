@@ -38,6 +38,23 @@ gpuocean, Kobina's WebGPU ocean (`~/WebstormProjects/gpuocean`, commit `67f28af`
 three photographic foam plates (`public/water/foam_*.jpg`). **The plates' source and licence are not recorded here
 yet** (they came with gpuocean): to be filled in before the game is published.
 
+## Vegetation (`public/veg`, `src/render/vegetation.ts`)
+
+**Not cleared for publishing.** The plant models (`public/veg/models.bin`) are the geometry that spiderbench's own tree
+code generates, read back by `tools/veg/bake.mjs`; the five textures beside it (`leaves_col.png`, `leaves_nrm.png`,
+`bark_col.webp`, `bark_nrm.webp`, `roofplants.webp`) are copied from it; and the leaf, crown and bark shaders in
+`src/render/vegetation.ts` follow its GLSL. spiderbench (`github.com/xikhar/spiderbench`, commit `4361e15`) is
+"Copyright (c) 2026 Shikhar. All rights reserved" under a source-available, view-only licence that allows running it
+locally for personal evaluation and forbids redistributing any part of it or using it "in any product, service, game
+or other distributed work" without the copyright holder's prior written permission. Until Kobina has that permission
+in writing (or is the rights holder), these files stay out of any published build. Vegetation is on by default
+in the game since 12 Oct 2026 (Kobina's word, for his own use of it); that does not clear the files for publishing.
+The system does not depend on them beyond the model file's format (five models, their parts) and the textures, which
+original work can replace.
+
+The coconut palm (the sixth model in `models.bin`, its stem, fronds and shader) is original work, made in
+`tools/veg/bake.mjs`; so is the grass shader in `src/render/terrain.ts`. Placement (`public/data/v1/veg`) is derived from OpenStreetMap, ESA WorldCover and Sentinel-2, credited above.
+
 Not used: FABDEM (CC BY-NC-SA, would need Kobina's approval). Google Maps imagery is used for looking only; nothing from
 it is stored, traced or used as texture.
 

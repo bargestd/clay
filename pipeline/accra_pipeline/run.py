@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import time
 
-from . import buildings, fetch, ground, heights, lod2, names, openbuildings, osm, overview, pack, plots, roads, sentinel, terrain, traffic, typology
+from . import buildings, fetch, ground, heights, lod2, names, openbuildings, osm, overview, pack, plots, roads, sentinel, terrain, traffic, typology, vegetation
 
 STAGES = {
     "fetch": lambda: fetch.main(["all"]),
@@ -22,6 +22,7 @@ STAGES = {
     "roads": roads.run,
     "traffic": traffic.run,         # the lane graph for the traffic and street-life simulation (after roads)
     "ground": ground.run,           # ground classes and Sentinel-2 ground colour (after roads: inpaints their surfaces)
+    "vegetation": vegetation.run,   # M8: every tree and shrub, placed from NDVI, WorldCover and OSM (after ground and roads)
     "pack": pack.run,
 }
 # not in the default run (needs a basisu build): uv run python -m accra_pipeline.textures

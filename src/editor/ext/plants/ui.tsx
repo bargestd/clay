@@ -1,0 +1,65 @@
+// The plants extension's pieces of the editor's UI: the Assets panel's plants, the Place Plant tool's bar, and the
+// Trees switch in the status bar.
+import { useEditor } from '@sculptor/state/store';
+import { Icon } from '@sculptor/ui/icons';
+import RangeSlider from '@sculptor/ui/RangeSlider';
+import { host } from '../../host';
+import { useTools } from '../../tools';
+import { AssetCard } from '../../modules/assets';
+import { SPECIES_NAMES } from './module';
+
+export function PlantsAssets() {
+  const tool = useEditor((s) => s.activeTool);
+  const setTool = useEditor((s) => s.setTool);
+  const t = useTools();
+  return (
+    <div className="asset-grid">
+      {SPECIES_NAMES.map((n, i) => (
+        <AssetCard key={n} id={`plant:${i}`} icon="plant" label={n} on={(tool === 'place.plant' || tool === 'paint.plant') && t.plantSpecies === i}
+          onClick={() => { t.set({ plantSpecies: i }); if (tool !== 'paint.plant') setTool('place.plant'); }} />
+      ))}
+    </div>
+  );
+}
+
+/** the Place Plant and Paint Plants tools' bar: species, size (and, painting, the brush) */
+export function PlantBar({ paint }: { paint?: boolean }) {
+  const t = useTools();
+  const brush = useEditor((s) => s.brush);
+  const setBrush = useEditor((s) => s.setBrush);
+  return (
+    <>
+      <span className="to-name">{paint ? 'paint plants' : 'plant'}</span>
+      <label className="to-field">
+        <span>Species</span>
+        <select value={t.plantSpecies} onChange={(e) => t.set({ plantSpecies: +e.target.value })}>
+          {SPECIES_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
+          {paint && <option value={-1}>Mixed (as the city's)</option>}
+        </select>
+      </label>
+      <label className="to-field"><span>Size</span><RangeSlider value={t.plantSize} min={0} max={31} step={1} onChange={(v) => t.set({ plantSize: v })} size="sm" showValue={false} /><b>{t.plantSize}</b></label>
+      {paint && (
+        <>
+          <label className="to-field"><span>Radius</span><RangeSlider value={brush.radius} min={2} max={60} step={1} onChange={(v) => setBrush({ radius: v })} size="sm" showValue={false} /><b>{brush.radius} m</b></label>
+          <label className="to-field"><span>Density</span><RangeSlider value={brush.strength} min={0.05} max={1} step={0.05} onChange={(v) => setBrush({ strength: v })} size="sm" showValue={false} /><b>{Math.round(brush.strength * 100)}%</b></label>
+        </>
+      )}
+      <span className="to-readout">
+        {paint ? 'drag on the ground to plant · Shift-drag to take plants out · [ and ] size the brush'
+          : 'click the ground to plant one · drag a card from Assets into the view'}
+      </span>
+    </>
+  );
+}
+
+/** Trees on or off (they are off unless asked for; the switch reloads where you are) */
+export function TreesSwitch() {
+  const h = host();
+  const on = (h.q as { veg?: boolean }).veg === true;
+  return (
+    <button className={`status-tool-btn ${on ? 'on' : ''}`} title="Trees and shrubs, on or off (reloads where you are)"
+      onClick={() => h.reloadHere((u) => u.searchParams.set('veg', on ? '0' : '1'))}>
+      <Icon name="plant" size={13} /> Trees
+    </button>
+  );
+}

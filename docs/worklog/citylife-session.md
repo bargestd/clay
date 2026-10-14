@@ -564,3 +564,154 @@ bench flight; Ultra.
 - `tools/npc/fit/allfaces.py`: all twenty faces on their heads; `cell.py N`: one face's two sheet cells.
 - A pack takes several minutes now (the forms of four heads when `head.py` has changed, then the people); it was not timed.
 
+## Sixth pass: vehicles (13 Oct, evening)
+
+The fifth pass was committed first (c6125cb). Kobina then: vehicles "are animated into view like a scale from 0.
+This shouldn't be. They should just appear. It's even better if we can predict that they may be appearing"; near a
+vehicle the wheels should spin and the front wheels show the turn, close up only; and "the busses, vans, trucks look
+ok but the cars look a little too rounded, which probably even uses too many triangles ... let's make them lower poly
+and a bit boxier".
+
+### Appearing
+
+- The vehicles' vertex shader grew every vehicle from 30% over its first 0.6 s (`position * (0.3 + 0.7 * age)`). Gone:
+  a vehicle is drawn whole from its first frame, and the record's fourth number is no longer an age.
+- What he was seeing most was parked cars: they were allowed to appear in view from 110 m. Now a spot is taken up in
+  view only in the outer seventh of the parked range (beyond 0.86 of it, 360 m: a car is about ten pixels there);
+  nearer than that only while it is outside the view cone, or in the first seconds after a start or a jump.
+- Moving vehicles already appeared only outside the cone or beyond 0.8 of the traffic radius; unchanged.
+
+### Wheels (`Quality.lifeWheels`: off on Low, on from Medium)
+
+- The simulation keeps two more numbers a vehicle: how far its wheels have turned (the way it has come over the
+  model's wheel radius) and its steering (the angle a wheelbase makes of the path's bend, from the change of heading
+  over the distance of each step, eased, held while it stands, at most 0.5 rad). They ride in the record's two free
+  numbers: the steering in the fraction of the climb, the turn where the age was. A parked car's wheels stand as
+  they stopped.
+- The packer marks every wheel's vertices in the part byte (bit 128, the axle in bits 32 and 64) at the near and
+  middle levels, and writes each model's axles, wheel radius and track. The new cars mark their own; the trotro's and
+  the okada's are listed; the lorry's and the bus's are found (an axle is over where the rubber meets the ground).
+- The program of the nearest level a preset has (the near one on High and Ultra, within 42 and 65 m; the middle one
+  on Medium) turns those vertices about their axle, and the front pair about their own uprights. The far level and
+  Low have no such code. Above about 30 km/h a wheel's disc runs to an even grey (at 60 Hz seven spokes would
+  otherwise seem to stand or run backwards).
+- Checked by sign as well as by eye: a larger heading turns the model's forward towards its left in `turnY`, the
+  steering has the heading's sign, and the wheel's forward is turned towards -Z for a positive one.
+
+### Cars (`tools/npc/cars.py`)
+
+The saloon, hatchback, 4x4 and pickup were spiderbench's: soft, without an edge anywhere, about 9,000 triangles each near.
+They are now made here, in the manner of the trotro (which he said looks right): a ring of nine points a side lofted
+along stations whose heights and half-widths are tables against x (the side view is the tables), wheel arches zipped
+into the wing with a dark well behind, glass set into blocks of cells with a frame and a sunk seal, nose and tail as
+bowed grids with lamps, grille, bumper step and a plate, wheels turned about their axle with seven spokes in
+alternate light and dark sectors (so that a turn shows), door mirrors, handles, the 4x4's roof rails, the pickup's
+open bed. A taxi's four wings are their own part (24) and turn yellow; the old rule by position is gone.
+
+| | near | middle | far |
+|---|---|---|---|
+| before (each car) | 8,900 to 9,550 | 1,320 to 1,520 | 170 to 215 |
+| saloon | 1,810 | 926 | 208 |
+| hatchback | 1,820 | 928 | 208 |
+| 4x4 | 1,988 | 980 | 208 |
+| pickup | 1,870 | 990 | 256 |
+
+Download: near vehicles 1.76 -> 1.00 MB, middle and far 0.38 -> 0.35 MB. GPU (`life`, High) 23.24 -> 22.45 MB.
+
+### Cost (`lifeprof`, off -> on, 3 or 4 rounds x 240 frames, M3 Pro, Chromium uncapped)
+
+| Preset, viewport | kerb | Makola |
+|---|---|---|
+| Low 412x915 | 2.10 -> 2.20 (+0.10) | 2.30 -> 2.30 (0.00) |
+| Medium 1600x900 | 2.80 -> 2.90 (+0.10) | 2.80 -> 2.80 (0.00) |
+| High 1920x1080 | 8.40 -> 8.40 (0.00) | 7.30 -> 7.30 (0.00) |
+
+The machine was not quiet for High (off spread 0.2 to 0.3, p99 16 to 20 ms where the afternoon had 10 to 12), and the
+scene without street life had grown since the afternoon (475 draws and 4.15 M triangles at kerb with it off, against
+386 and 3.18 M: another session's work in the shared tree), so only the difference off to on is to be read, and it is
+nothing. Worker: 0.19 ms a step natively (`simcheck`, 700 vehicles; was 0.185), wasm 223 kB (221). Main thread
+unchanged (0.003 to 0.012 ms a frame). No draw, texture or pass added; one program variant (the vehicles' with
+wheels). No page or shader error on Low, Medium or High. Not run: the bench flight; Ultra.
+
+**A bug this pass made, found by Kobina the next morning** ("where from the black patches in the areas there cars
+are", from 230 m up over Tudu): the soft patch under each vehicle (`shadowMaterial`) still read the record's fourth
+number as the age it used to be and scaled the patch by `0.3 + 0.7 x` it. That number is now the wheels' turn, 0 to
+100 radians, so each patch was up to 70 times its size (150 m of 20% black a car, overlapping to black where cars
+queue). The patch no longer scales by anything. Every reader of a record has to be checked when one of its numbers
+changes meaning: `grep lifeAt( src/npc/materials.ts` lists them. My screenshots had all been taken from beside a
+car, where a patch that size is an even darkening of the whole road and does not read as a fault; a shot from the
+air is now part of the check (`lifeshots.mjs --poses=ring-air,kerb-up`).
+
+Tools: `node tools/npc/vehshots.mjs --kind=sedan --still|--moving|--turning --side=40 --dist=7` (photographs a vehicle
+in the game); `cd pipeline && uv run python ../tools/npc/cars.py` (sheets of every car and level, no browser);
+`pack_models.py --vehicles` packs the vehicles alone in a quarter of a minute. Screens:
+`docs/screens/citylife/vehicles/`, `docs/screens/citylife/cars/`.
+
+Not done: the cars' doors have no seams; the okada's front wheel turns on its axle but does not steer (its fork is
+part of the frame); lorry and bus are still spiderbench's.
+
+## Seventh pass: vehicles driving through each other where traffic is thick (14 Oct)
+
+Kobina, after the black patches: "look where cars are many and up close". Close up at a queue (Tudu, the gap in the
+median by Thorpe Drive) there were no patches left, and there were cars standing in each other: a hatchback half
+through a 4x4, a pickup in another's flank.
+
+**Measured first.** `examples/simcheck.rs` now counts pairs of vehicles whose bodies overlap (less 15 cm), twice a
+second, and with `TRACE=1` every new overlap as it happens: who drove into whom, what it was holding back for, how
+the two stand to each other on the graph. The committed simulation built beside it with the same check
+(240 s, 700 vehicles, pairs a sample moving + standing; new overlaps in the run):
+
+| place | before | after |
+|---|---|---|
+| Ring Road / Independence Ave (2080, -5850) | 1.43 + 3.15; 116 or more | 0.08 + 0.38; 20 |
+| Tudu (1689, -7322) | 2.41 + 7.95; 204 or more | 0.13 + 0.98; 32 |
+| Makola (1452, -6845) | 2.32 + 7.86; 218 or more | 0.10 + 0.91; 26 |
+
+Mean speed and the number standing are about what they were (4.4 / 3.8 / 4.2 m/s against 5.4 / 3.4 / 4.0): the
+rules cost no flow. It is not nothing left: about one new overlap every ten seconds among 700 vehicles in the centre,
+most of them two vehicles nose to flank in the middle of a junction who then stand there.
+
+**What was wrong, in the order the trace gave it up** (all in `wasm/accra-sim/src/veh.rs` but the two marked):
+
+1. A vehicle only ever looked at the one ahead in its own lane on its own road, or the last one in its lane on the
+   road beyond. So: two lanes turning into one took the turn side by side; a left turn from the kerb lane ran across
+   whoever was going straight on beside it; one that had changed lane still came out beyond the junction in the lane
+   it had left. Now: the lane for a turn or the off-going arm of a fork is taken beforehand (`side`), one that cannot
+   get into it goes straight on (`go_straight`), two lanes into one is a zip, and the lane beyond follows the lane
+   it is in.
+2. The check for "anything else in its way" left out the vehicle's own road, the road beyond and the oncoming
+   direction altogether. Inside a junction's turns (the last 9 m) they are now in it.
+3. Of two in each other's way the lower slot went, through the other if it was already there. It still goes first,
+   but stops short of touching.
+4. The rule for a vehicle that had waited too long reset itself the moment the vehicle moved, so it gave one step
+   every nine seconds and nobody ever got out; the same for a side road's patience. Now `jam` counts while a vehicle
+   gets nowhere and is forgotten only once it is under way: after 9 s it stops giving room and only keeps from
+   touching, after 25 s out of sight it is taken away, after 40 s in view it goes regardless (the last resort; a
+   handful of times in a run).
+5. *(graph.rs)* Where two roads of the same standing crossed without signals neither gave way. One line through
+   every junction now has the right of way (the straightest pair of the highest standing, the wider where two
+   cross) and everything else gives way.
+6. The main road said when it would arrive only once it was on the last piece of road before the junction, and
+   approaches are cut into pieces of ten or twenty metres: a side road pulled out in front of it. It now says so from
+   six seconds off and one junction further on. A queue on the main road stops short of a junction it cannot leave.
+7. *(graph.rs: `esq`, `squeeze`, `lane_at`)* Where a dual carriageway begins or ends at one point its two halves
+   lie over each other for twenty to fifty metres, each with its lanes about its own middle: the inner lanes ran
+   head on. A one-way road now has, every 6 m, how far an opposite one-way on its left presses it over (half the
+   shortfall each), worked out the first time the road is used (a fixed arena of 64k samples, no allocation after
+   start); pressed closer than 2.5 m its lanes run into one file down the room that is left. This belongs in the
+   pipeline (it is decided by the map alone); it is in the worker for now because a run of `traffic.py` is another
+   session's risk.
+8. A vehicle could appear on top of one of another lane or road, and 4 m from a junction at speed. It now needs the
+   place clear by the grid, and appears no nearer than 24 m to the junction ahead.
+
+Cost: `lifeprof` off -> on unchanged (High kerb 8.40 -> 8.40, Makola 7.10 -> 7.20; Medium 2.80 -> 2.90, 2.80 -> 2.80;
+Low 2.20 -> 2.20, 2.30 -> 2.30). Worker 0.20 to 0.25 ms a step natively at 700 vehicles (was 0.185 to 0.21); wasm
+235 kB (223). Screens: `docs/screens/citylife/vehicles/queue-tudu.jpg`, `median-gap-tudu.jpg`.
+
+Run it: `gunzip -c public/data/v1/traffic.bin > /tmp/traffic.raw && (cd wasm/accra-sim && TRACE=1 cargo run --release
+--example simcheck -- /tmp/traffic.raw 1689 -7322 240)`. Close looks: `node tools/npc/vehshots.mjs --at=tudu --dense`.
+
+Still open: the look ahead is a straight box along the heading, so a turning vehicle sees what is on the inside of its
+turn late (most of what is left); a deadlock of two nose to flank is ended only by the waits above; lanes on a
+squeezed stretch leave the paving's own lane lines.
+

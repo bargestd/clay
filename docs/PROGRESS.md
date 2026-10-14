@@ -137,6 +137,19 @@ M1 Flight last. Details for each milestone follow the checklist and stats, newes
       cascaded shadows, AO, bloom, AA, clouds with shadows, rain and harmattan haze, quality presets, night baseline
 - [ ] **M6 Landmarks:** generators for every matching OSM feature, hand-built models of the 11 landmarks
 - [ ] **M8 Vegetation:** trees with LODs and impostors, placement from land cover and OSM, wind, dry or green season
+  - 12 Oct 2026, built, and on by default on every preset on Kobina's word (`?veg=0` off): 2.05 M trees, shrubs
+    and coconut palms placed by the pipeline from the dry-season NDVI, WorldCover, OSM and the hand-built sites' own
+    plant lists; six models; a ladder by height on screen (leaf cards, two solid crowns, a 2-triangle impostor) with
+    caps per preset, continuous detail inside a canopy, wind, tones by weight, a season; a grass shader in the
+    terrain. Every plant is held and chosen in its own worker; the main thread's part is WebGL. Measured: nothing
+    from the air; +2.1 to +2.3 ms on High and +7.7 to +8.6 on Ultra at eye level among dense trees. Open: that cost,
+    Kobina's review of the look, the licence of the spiderbench-derived models (`ATTRIBUTION.md`), ground cover.
+    `docs/worklog/vegetation-session.md`.
+  - 14 Oct 2026, grass blades on High and Ultra (`Quality.grassBlades`, `src/render/grass.ts`): as dense as the grass
+    shader is green, never through roads, paving or kerbs, placed and culled on the GPU from a 0.5 m field round the
+    camera; the Supreme Court's and Jubilee House's lawns are a `lawn` finish with the grass's own look. Measured:
+    +0.1 to +0.2 ms on High at eye level in grass, +1.4 on Ultra in open grass, nothing from the air; 0.01 ms a frame
+    on the main thread.
 - [ ] **M9 Traffic and pedestrians:** lane-graph simulation, far flowing lights, seven vehicle types, pedestrians
 - [ ] **M10 Polish:** weather transitions, preset tuning, mobile pass, credits, final deploy and benchmark
 - [ ] **M1 Flight:** aircraft, flight model, take-off from Kotoka and respawn, cameras including walk mode, keyboard,

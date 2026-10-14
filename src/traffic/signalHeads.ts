@@ -9,6 +9,7 @@
 // program is used at load (two more draws of nothing for the first seconds). Nothing is allocated after construction.
 import * as THREE from 'three';
 import { C, Model, V } from '../render/props';
+import { warmPrograms } from '../render/warm';
 import type { Signals } from './signals';
 
 /** lens ids in aGlow */
@@ -60,6 +61,8 @@ export class SignalHeads {
   private readonly cellItems: Uint32Array;
   private readonly gx0: number; private readonly gy0: number; private readonly gw: number; private readonly gh: number;
   private lastX = Infinity; private lastY = Infinity;
+  /** takes the warm-up heads away once the program has been drawn (null from then on) */
+  private warmed: (() => boolean) | null;
 
   /** `ground(x, y)`: terrain height at a local point; `radius`: Quality.signalRadius */
   constructor(scene: THREE.Scene, private readonly signals: Signals, ground: (x: number, y: number) => number, private readonly radius: number) {
@@ -142,10 +145,21 @@ export class SignalHeads {
     }
     this.group.name = 'signals';
     scene.add(this.group);
+    // The program is used before the first junction needs it (src/render/warm.ts): one head of no size of each mesh,
+    // drawn with the scene for its first seconds. Compiled ahead only, its first use came with the first junction in
+    // range and held that frame (0.45 s on Low just as the city appeared, uncapped)
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.warmed = warmPrograms(scene, this.meshes.map((m) => {
+      const w = new THREE.InstancedMesh(m.geometry, material, 1);
+      w.setMatrixAt(0, none);
+      w.name = m.name;
+      return w;
+    }), true);
   }
 
   /** call once a frame with the camera's local position (x east, y north) and its height above ground */
   update(x: number, y: number, agl: number, maxAgl: number): void {
+    if (this.warmed?.()) this.warmed = null;
     this.uTime.value = this.signals.time;
     const on = this.radius > 0 && agl < maxAgl;
     this.group.visible = on;

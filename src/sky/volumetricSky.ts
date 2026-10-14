@@ -9,9 +9,9 @@
 // march samples the baked noise volumes), then update() once a frame before any render().
 //
 // What the host does for speed, all without touching the library (docs/worklog/sky-session.md has the numbers):
-//  - no copy pass: the library's last pass (exposure, into a target) goes to a 1x1 target; the quad applies the gain;
-//  - the library's per-frame targets are scissored to the screen rows that can show sky at all (the rest is ground);
-//  - its own bloom pyramid is not allocated (a march tier with `bloomLevels: 0`).
+//  - no copy pass: the library stops at its HDR buffer (`present: false`), which the quad reads, applying the gain;
+//  - the library's per-frame targets are scissored to the screen rows that can show sky at all (the rest is ground),
+//    and when no row can, the library is not run at all.
 import * as THREE from 'three';
 import { SkySystem, type SkyQualityKey } from './vendor/SkySystem.js';
 import { PRESETS, type SkyPreset, type SkyPresetName } from './vendor/presets.js';
@@ -65,6 +65,9 @@ const EARTH_R = 6360000;
 const FLOOR_MARGIN = THREE.MathUtils.degToRad(1.5);
 /** sample grid for the lowest sky row */
 const FLOOR_COLS = 17, FLOOR_ROWS = 64;
+/** kept below the sun or moon on screen (NDC): the god rays are a quarter-size buffer and read the cloud buffer
+ *  bilinearly */
+const GOD_MARGIN = 0.04;
 
 const QUAD_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`;
 const QUAD_FRAG = /* glsl */ `uniform sampler2D tSky; uniform float uGain; varying vec2 vUv;
@@ -100,8 +103,6 @@ export class VolumetricSky {
   onColours: ((first: boolean) => void) | null = null;
   private readonly sunDir = new THREE.Vector3(0, 1, 0);
   private readonly quadUni = { tSky: { value: null as THREE.Texture | null }, uGain: { value: 1 } };
-  /** where the library's own last pass goes (see the header) */
-  private readonly sink = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   private tierKey = '';
   /** horizon rgb, upper rgb for each of TABLE_ALTS (null until a look's table has been read back) */
   private table: Float32Array | null = null;
@@ -144,12 +145,12 @@ export class VolumetricSky {
     console.error('volumetric sky disabled after an error', e);
   }
 
-  /** One of the library's march tiers with the host's changes: its bloom pyramid is never allocated (its post chain
-   *  is off here; the levels are half-float buffers down from half the sky's size), plus `over` for look-dev. */
+  /** One of the library's march tiers, with `over` on top for look-dev (a copy under the host's own key: the
+   *  library's table is left as it is). */
   setTier(base: SkyQualityKey, over: Partial<SkyQualityTier> = {}): void {
     this.quality = base;
     this.tierKey = this.tierKey === 'host-a' ? 'host-b' : 'host-a';      // (setQuality ignores the key it already has)
-    QUALITY[this.tierKey] = { ...QUALITY[base], bloomLevels: 0, ...over };
+    QUALITY[this.tierKey] = { ...QUALITY[base], ...over };
     this.system.setQuality(this.tierKey);
   }
 
@@ -219,10 +220,10 @@ export class VolumetricSky {
         this.system.historyValid = false;
       } else {
         this.scissorTargets(this.skyFloor);
-        this.system.render(dt, { camera, target: this.sink, post: false, view: 'main' });
+        this.system.render(dt, { camera, post: false, present: false, view: 'main' });
       }
     } catch (e) { this.fail(e); return false; }
-    this.quadUni.tSky.value = this.system.rtHdr.texture;
+    this.quadUni.tSky.value = this.system.output().texture;
     if (this.tableDirty) this.tabulate();                 // (after a render: the library has pushed the look's uniforms)
     this.followHeight(camera.position.y);
     return true;
@@ -251,17 +252,21 @@ export class VolumetricSky {
     const h = Math.max(camera.position.y, 1);
     const dip = Math.max(Math.atan(h / COVERED_TO), Math.acos(EARTH_R / (EARTH_R + h)));
     const s = Math.sin(dip + FLOOR_MARGIN);
-    // (when the sun or moon is low enough for its shafts to be traced through the rows left out, leave nothing out)
-    const body = this.system.sunDir.y < -0.02 ? this.system.moonDir.y : this.system.sunDir.y;
-    if (body < s + 0.06) return -1;
-    for (let j = 0; j <= FLOOR_ROWS; j++) {
+    let row = 2;
+    scan: for (let j = 0; j <= FLOOR_ROWS; j++) {
       const y = (-1 + (2 * j) / FLOOR_ROWS) * t;
       for (let i = 0; i < FLOOR_COLS; i++) {
         const x = (-1 + (2 * i) / (FLOOR_COLS - 1)) * ta;
-        if (fy + ry * x + uy * y >= -s * Math.sqrt(1 + x * x + y * y)) return j < 2 ? -1 : -1 + (2 * (j - 2)) / FLOOR_ROWS;
+        if (fy + ry * x + uy * y >= -s * Math.sqrt(1 + x * x + y * y)) { row = j < 2 ? -1 : -1 + (2 * (j - 2)) / FLOOR_ROWS; break scan; }
       }
     }
-    return 2;
+    if (row > 1) return 2;
+    // The god rays are traced across the screen from each pixel to the sun or moon (held at the screen's edge when it
+    // is outside), reading the cloud buffer on the way: the rows left out have to lie below that point as well
+    const body = this.system.sunDir.y < -0.02 ? this.system.moonDir : this.system.sunDir;
+    const z = -(body.x * e[8] + body.y * e[9] + body.z * e[10]);
+    if (z > 0) row = Math.min(row, THREE.MathUtils.clamp((body.x * e[4] + body.y * e[5] + body.z * e[6]) / (z * t), -1, 1) - GOD_MARGIN);
+    return row <= -1 ? -1 : row;
   }
 
   /** The library's per-frame targets cut down to the rows from `floor` (NDC y) up; three applies a target's own
@@ -337,7 +342,6 @@ export class VolumetricSky {
 
   dispose(): void {
     this.system.dispose();
-    this.sink.dispose();
     this.tableRT.dispose();
     this.quad.geometry.dispose();
     (this.quad.material as THREE.Material).dispose();

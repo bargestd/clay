@@ -12,6 +12,7 @@ import { INTERCHANGE_SITES } from './interchanges.gen';
 import type { EditStore } from './edits';
 import type { FootbridgeSite, InterchangeSite, RoadZone, StructureEdit } from './types';
 import type { TerrainData } from '../gen/terrainSampler';
+import { warmPrograms, type Warm } from '../render/warm';
 import type { StructBuild, StructResult } from '../workers/structures.worker';
 
 interface Common {
@@ -48,6 +49,8 @@ export class Structures {
   private req = 0;
   /** structures with a build in flight: the request number that counts */
   private readonly pending = new Map<string, number>();
+  /** takes the warm-up triangles away once their programs have been drawn (null from then on) */
+  private warmed: (() => boolean) | null;
 
   constructor(scene: THREE.Scene, terrain: TerrainData, private readonly solidMat: THREE.Material,
     private readonly decalMat: THREE.Material, readonly edits: EditStore, private readonly opt: StructureOptions) {
@@ -59,6 +62,16 @@ export class Structures {
     this.worker.postMessage({ type: 'init', terrain });
     this.worker.onmessage = (e: MessageEvent) => this.arrived(e.data as StructResult);
     this.worker.onerror = (e) => console.error('structures worker', e.message);
+    // The programs are used before the first structure needs them (src/render/warm.ts): a triangle of no area of each
+    // kind of mesh a structure is made of, from the functions that make the real ones, drawn while the city loads. On
+    // Low the nearest footbridge comes into range 0.6 s into the bench flight, and the first use of the steel and
+    // mesh-panel programs there was a frame of 0.38 to 0.47 s (uncapped)
+    const tri = { positions: new Float32Array(9), colors: new Uint8Array(9), indices: new Uint32Array([0, 1, 2]) };
+    const warm: Warm[] = [this.mesh({ ...tri, layers: new Uint8Array(3) }, this.solidMat, 'struct_warm', true),
+      this.mesh(tri, this.paintMat, 'struct_warm_steel', false),
+      this.mesh({ ...tri, uvs: new Float32Array(6) }, this.fenceMat, 'structfence_warm', false),
+      this.decals({ positions: tri.positions, uvs: new Float32Array(6), params: new Uint8Array(12), indices: tri.indices }, 'warm')];
+    this.warmed = warmPrograms(this.group, warm);
     this.sync();
   }
 
@@ -97,6 +110,7 @@ export class Structures {
     const cx = camera.position.x, cy = -camera.position.z, R = this.opt.radius;
     const off = agl > this.opt.maxAgl;
     this.group.visible = !off;
+    if (this.warmed?.()) this.warmed = null;
     let best: Placed | null = null, bd = Infinity;
     for (const p of this.placed.values()) {
       const d = Math.max(0, Math.hypot(p.x - cx, p.y - cy) - this.extent(p));
@@ -154,31 +168,8 @@ export class Structures {
       p.meshes = m;
       p.tris = m.tris;
       root.position.set(p.x, m.z0, -p.y);
-      if (m.solid) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(m.solid.positions, 3));
-        g.setAttribute('color', new THREE.BufferAttribute(m.solid.colors, 3, true));
-        g.setAttribute('aLayer', new THREE.BufferAttribute(m.solid.layers, 1));
-        g.setIndex(new THREE.BufferAttribute(m.solid.indices, 1));
-        g.computeBoundingSphere();
-        const mesh = new THREE.Mesh(g, this.solidMat);
-        mesh.name = `struct_${p.id}`;
-        mesh.userData.structure = p.id;
-        root.add(mesh);
-      }
-      if (m.decals) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(m.decals.positions, 3));
-        g.setAttribute('aUv', new THREE.BufferAttribute(m.decals.uvs, 2));
-        g.setAttribute('aPrm', new THREE.BufferAttribute(m.decals.params, 4));
-        g.setIndex(new THREE.BufferAttribute(m.decals.indices, 1));
-        g.computeBoundingSphere();
-        const mesh = new THREE.Mesh(g, this.decalMat);
-        mesh.name = `structdecal_${p.id}`;
-        mesh.renderOrder = 10;
-        mesh.userData.structure = p.id;
-        root.add(mesh);
-      }
+      if (m.solid) root.add(this.mesh(m.solid, this.solidMat, `struct_${p.id}`, true));
+      if (m.decals) root.add(this.decals(m.decals, p.id));
     }
     root.updateMatrixWorld(true);
     this.group.add(root);
@@ -199,6 +190,21 @@ export class Structures {
     m.name = name;
     m.userData.structure = name.replace(/^struct(fence)?_/, '').replace(/_steel$/, '');
     return m;
+  }
+
+  /** an interchange's markings, in the road decals' layout */
+  private decals(d: NonNullable<KitMeshes['decals']>, id: string): THREE.Mesh {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(d.positions, 3));
+    g.setAttribute('aUv', new THREE.BufferAttribute(d.uvs, 2));
+    g.setAttribute('aPrm', new THREE.BufferAttribute(d.params, 4));
+    g.setIndex(new THREE.BufferAttribute(d.indices, 1));
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, this.decalMat);
+    mesh.name = `structdecal_${id}`;
+    mesh.renderOrder = 10;
+    mesh.userData.structure = id;
+    return mesh;
   }
 
   private drop(id: string, forget: boolean): void {
@@ -268,9 +274,6 @@ export class Structures {
     if ('decks' in s) return kitZone(s, s.x, s.y, 0);
     return fbFootprint(s, s.x, s.y, s.heading, 30);
   }
-
-  /** the materials only structures use (compiled ahead with the road programs, not on the first footbridge's frame) */
-  get materials(): THREE.Material[] { return [this.paintMat, this.fenceMat]; }
 
   /** a structure's id from an object hit by a raycast */
   idOf(o: THREE.Object3D | null): string | null {

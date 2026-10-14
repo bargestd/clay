@@ -12,7 +12,8 @@ fn main() {
     let cy: f32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(-5850.0);
     let secs: f32 = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(120.0);
     let cfg = [700.0, 900.0, 600.0, 300.0, 300.0, 3.0, 256.0, 48.0, 8.0, 24.0, 2500.0, 400.0, 350.0];
-    let models = [4.85, 1.84, 4.26, 1.79, 4.9, 1.95, 5.9, 2.03, 5.2, 1.9, 7.3, 2.3, 12.2, 2.55, 2.0, 0.8];
+    // length, width, wheel radius
+    let models = [4.45, 1.7, 0.31, 3.8, 1.64, 0.29, 4.6, 1.84, 0.365, 5.3, 1.8, 0.37, 5.0, 1.72, 0.33, 7.6, 2.4, 0.47, 12.8, 2.6, 0.5, 2.0, 0.8, 0.3];
     let mut clips = [0.0f32; 60];
     for k in 0..20 {
         clips[k * 3] = k as f32 * 40.0;
@@ -40,6 +41,12 @@ fn main() {
     let steps = (secs / 0.05) as usize;
     let mut worst = 0.0f64;
     let mut total = 0.0f64;
+    let (mut over, mut samples) = ([0u64; 3], 0u64);
+    let (mut rel, mut pushed) = ([0u64; 7], 0u64);
+    let trace = std::env::var("TRACE").is_ok();
+    let mut seen: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();
+    let mut kinds: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+    let mut shown = 0;
     for k in 0..steps {
         let t = k as f32 * 0.05;
         // the camera 60 m up, drifting east at 8 m/s, looking north-east and down
@@ -64,6 +71,44 @@ fn main() {
             let drawn: f32 = (0..45).map(|b| out[16 + b * 2 + 1]).sum();
             println!("t {:5.0} s  vehicles {:4}  people {:4}  birds {:3}  drawn {:5}  horns {:3}  {}", t, sim.vehicles(), sim.people(), sim.birds(), drawn, sim.honks(), sim.report());
         }
+        // every step: pairs that have just come to overlap, and how (who was moving, what it held for)
+        if trace {
+            let now: std::collections::HashSet<(u32, u32)> = sim.overlap_pairs().into_iter().collect();
+            for &(a, b) in now.difference(&seen) {
+                let (ba, bb) = (sim.brief(a as usize), sim.brief(b as usize));
+                // which of the two drove into the other: the faster one
+                let (m, o, bm, bo) = if ba.2 >= bb.2 { (a, b, ba, bb) } else { (b, a, bb, ba) };
+                let rel = if bm.0 == bo.0 { "same road" } else if bm.1 == bo.0 { "into the one on the road beyond" } else if bo.1 == bm.0 { "into the one behind, on the road it left" }
+                    else if bm.0 == bo.0 ^ 1 { "oncoming" } else if bm.1 == bo.1 { "bound for the same road" } else { "another road" };
+                let key = format!("{} | mover held for {} at {:.0} m/s{}{} | other at {:.0} m/s", rel, bm.3, (bm.2 * 0.5).round() * 2.0, if bm.4 >= 9.0 { ", creeping" } else { "" }, if bm.5 < 1.0 || bo.5 < 1.0 { ", just spawned" } else { "" },
+                    (bo.2 * 0.5).round() * 2.0);
+                *kinds.entry(key).or_insert(0u32) += 1;
+                if shown < 14 && t > 30.0 {
+                    shown += 1;
+                    println!("  new overlap at t {:.2}:\n    mover {}\n    other {}", t, sim.describe(m as usize, o as usize), sim.describe(o as usize, m as usize));
+                }
+            }
+            seen = now;
+        }
+        // vehicles in each other, sampled twice a second
+        if k % 10 == 9 {
+            let r = sim.overlap_report(if k % 400 == 399 && k > 2000 { 4 } else { 0 });
+            let nums: Vec<u32> = r.split(|c: char| !c.is_ascii_digit()).filter(|w| !w.is_empty()).filter_map(|w| w.parse().ok()).collect();
+            for q in 0..3 { over[q] += nums[q] as u64 }
+            for q in 0..7 { rel[q] += nums[10 + q] as u64 }
+            pushed += nums[9] as u64;
+            samples += 1;
+            if k % 400 == 399 { println!("             {}", r) }
+        }
     }
     println!("step: mean {:.3} ms, worst {:.3} ms over {} steps", total / steps as f64, worst, steps);
+    println!("vehicles in each other, mean pairs a sample over {} samples: {:.2} moving, {:.2} standing, {:.2} with a parked car",
+        samples, over[0] as f64 / samples as f64, over[1] as f64 / samples as f64, over[2] as f64 / samples as f64);
+    println!("  by how the two stand to each other (same lane, another lane of the road, the road beyond, joining the same road, opposite ways, roads sharing a junction, unrelated): {:?}; pushing through after a wait: {}", rel, pushed);
+    if trace {
+        let mut k: Vec<_> = kinds.into_iter().collect();
+        k.sort_by(|a, b| b.1.cmp(&a.1));
+        println!("new overlaps by kind:");
+        for (name, n) in k.iter().take(24) { println!("  {:4}  {}", n, name) }
+    }
 }

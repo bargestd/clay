@@ -4,6 +4,10 @@
 // shader needs. A person's is six texels: the two places, the clip (row, frames, rate, start), the pose being left with
 // who they are (look: face, hairstyle, optional parts, print), their height and when the clip changed, the four cloth
 // colours, and skin, sole and face shape, footwear colour and build. A dog's has the same size.
+// A vehicle's is three: the two places, then its colour, its flags and kind (flags + 8 x kind), its climb with its
+// steering in the fraction (whole part: the slope in 4000ths about 2000; fraction: the front wheels' angle over 1.4,
+// about a half), and how far its wheels have turned (radians). Nothing in it says when it appeared: a vehicle is
+// drawn whole from its first frame, and the simulation takes care where that is.
 
 /** texels a row */
 export const TEX_W = 256;

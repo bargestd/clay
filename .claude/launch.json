@@ -112,6 +112,23 @@
       "autoPort": false
     },
     {
+      "name": "my-sky",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/kobina/WebstormProjects/flight-sim/my-sky",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3010",
+        "--hostname",
+        "127.0.0.1"
+      ],
+      "port": 3010,
+      "autoPort": false
+    },
+    {
       "name": "accra-landmarks",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
@@ -128,6 +145,22 @@
       "autoPort": false
     },
     {
+      "name": "accra-stream",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.stream.config.ts",
+        "--port",
+        "5182",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5182,
+      "autoPort": false
+    },
+    {
       "name": "accra-life",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
@@ -141,6 +174,32 @@
         "--strictPort"
       ],
       "port": 5183,
+      "autoPort": false
+    },
+    {
+      "name": "accra-veg",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.veg.config.ts",
+        "--port",
+        "5184",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5184,
+      "autoPort": false
+    },
+    {
+      "name": "flight-sim-editor",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd /Users/kobina/WebstormProjects/flight-sim && exec npx vite --port 5191 --strictPort --host 127.0.0.1"
+      ],
+      "port": 5191,
       "autoPort": false
     },
     {

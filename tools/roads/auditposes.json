@@ -1,0 +1,17 @@
+[
+ {"id": "tq-air-s", "name": "Tetteh Quarshie from the south at 140 m (rails, buildings by the N4)", "x": 4827.9, "y": 1445.0, "heading": 0, "agl": 140, "pitch": -30, "back": 430},
+ {"id": "tq-n4-foot", "name": "Tetteh Quarshie: the N4 at the footbridge, 25 m up", "x": 4800.0, "y": 1180.0, "heading": 0, "agl": 25, "pitch": -25, "back": 60},
+ {"id": "lib-median-eye", "name": "Liberation Road: eye level along the road (median)", "x": 4403.0, "y": -1712.0, "heading": 192, "agl": 1.7, "pitch": -6, "back": 0},
+ {"id": "lib-median-air", "name": "Liberation Road from 60 m (median)", "x": 4403.0, "y": -1712.0, "heading": 192, "agl": 60, "pitch": -40, "back": 60},
+ {"id": "motorway-median", "name": "Tema motorway's planted median from 80 m", "x": 8690.6, "y": 2835.6, "heading": 60, "agl": 80, "pitch": -45, "back": 60},
+ {"id": "landing-1", "name": "A zebra and its landings, 8 m up", "x": 2293.3, "y": -6322.7, "heading": 0, "agl": 8, "pitch": -35, "back": 10},
+ {"id": "landing-2", "name": "A zebra and its landings, 8 m up", "x": 7630.8, "y": 5124.0, "heading": 0, "agl": 8, "pitch": -35, "back": 10},
+ {"id": "cut-bld-1", "name": "A building cut back from a road, 40 m up", "x": 2232.5, "y": -2146.5, "heading": 0, "agl": 40, "pitch": -50, "back": 25},
+ {"id": "nima-eye", "name": "Nii Abossey Lane, Nima: eye level (fitted to its buildings)", "x": 3019.0, "y": -1575.2, "heading": 121, "agl": 1.7, "pitch": -6, "back": 0},
+ {"id": "tq-nw-merge", "name": "Tetteh Quarshie: where the north-west loop joins the N4, from 28 m", "x": 4800.0, "y": 1570.0, "heading": 150, "agl": 28, "pitch": -32, "back": 70},
+ {"id": "tq-ne-gore", "name": "Tetteh Quarshie: the north-east loop and its bank, from 30 m", "x": 4945.0, "y": 1635.0, "heading": 100, "agl": 30, "pitch": -30, "back": 80},
+ {"id": "tq-sv-loopse", "name": "Street View: on the south-east loop coming down to the N4", "x": 4868.2, "y": 1314.3, "heading": 331, "agl": 2.5, "pitch": -3, "back": 0, "sv": "loopSE-60"},
+ {"id": "ofankor-rail", "name": "Ofankor interchange: 500 m of rail stood in a road here", "x": -6299.9, "y": 8160.4, "heading": 0, "agl": 30, "pitch": -40, "back": 40},
+ {"id": "apenkwa-barrier", "name": "Apenkwa: 500 m of median barrier stood in a road here", "x": -2246.8, "y": -122.0, "heading": 0, "agl": 30, "pitch": -40, "back": 40},
+ {"id": "tq-joint-w", "name": "Tetteh Quarshie: the motorway where it goes onto the bridge, west end", "x": 4767.0, "y": 1412.0, "heading": 70, "agl": 10, "pitch": -35, "back": 22}
+]

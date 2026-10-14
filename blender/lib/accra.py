@@ -10,6 +10,8 @@ Materials carry their look in their names, read by the runtime and drawn with th
 (src/render/heroMaterial.ts), so landmarks get the same detail, weathering and night lighting as the authored streets:
   op_<finish>_<rrggbb>[_r<roughness%>][_m<metalness%>][_w<wear%>]   opaque; finish: render concrete acp stone tile brick
                                                                     metal precast louvre ribbed panel pitch turf
+                                                                    lawn (the grass shader's colour, src/render/grassGlsl.ts,
+                                                                    and the grass blades stand on it: src/render/grass.ts)
   gl_<rrggbb>_<reflectivity%>[_rooms]                               glass (rooms: interiors behind it)
 """
 from __future__ import annotations
@@ -312,6 +314,33 @@ def instances(name: str, placements) -> None:
         ob.rotation_euler = (0.0, 0.0, rot)
         ob.scale = scale
         coll.objects.link(ob)
+
+
+def take_plants(placements, kinds: dict, drop=()) -> tuple[list, list]:
+    """Split instance placements into what stays in the model and the plants, which the game's own vegetation draws
+    since 12 Oct 2026 (src/render/vegetation.ts). `kinds`: a template mesh's name (a trunk, a stem, a shrub) ->
+    (species, scale of the vegetation's model at the instance's scale 1); `drop`: the names of the meshes that went
+    with them (crowns, nuts). Returns (placements kept, plants as (species, x, y, scale))."""
+    keep, plants = [], []
+    for pl in placements:
+        name = pl[0].name
+        if name in kinds:
+            sp, k = kinds[name]
+            plants.append((sp, pl[1][0], pl[1][1], k * pl[3][0]))
+        elif name not in drop:
+            keep.append(pl)
+    return keep, plants
+
+
+def write_plants(lid: str, site_data: dict, plants) -> None:
+    """The site's planting for the vegetation stage (pipeline vegetation.py reads blender/sites/<id>-plants.json and
+    plants nothing else inside the site): (species, x, y, scale), x and y in the site's metres from its anchor. Species
+    are the vegetation's (street, park, elm, small, conifer, shrub, palm) or "tree" for any broad crown, its scale then
+    that of the 'street' model (a crown 4.5 m in radius at 1)."""
+    ax, ay = site_data["anchor"]
+    out = [{"sp": sp, "x": round(ax + x, 2), "y": round(ay + y, 2), "s": round(s, 3)} for sp, x, y, s in plants]
+    (ROOT / "blender/sites" / f"{lid}-plants.json").write_text(json.dumps(out, separators=(",", ":")) + "\n")
+    print(f"{lid}: {len(out)} plants handed to the game's vegetation")
 
 
 def frame_of(a, b):

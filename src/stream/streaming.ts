@@ -5,6 +5,8 @@
 // jobs of all layers share the pool and the upload budget.
 // A layer may bring its own sites instead of the cell grid (the hand-built landmark models: a rectangle and a file
 // each), and may have a result's vertex buffers put on the GPU over several frames before it is shown (`stage`).
+// Every chunk layer with buffers does (src/stream/layers.ts): a frame sends at most `Quality.uploadMB`, or one buffer
+// if that buffer alone is larger, so no single chunk can hold a frame up however much it carries.
 import * as THREE from 'three';
 import type { Manifest } from '../data/manifest';
 import type { Frame } from '../geo/frame';
@@ -76,8 +78,9 @@ class Layer {
   }
 }
 
-/** a finished result waiting for its turn in the upload budget; `bufs` are its staged vertex buffers, `next` the first not yet sent */
-interface Upload { layer: Layer; cell: number; c: Cell; r: GenChunkResult; bytes: number; bufs: THREE.BufferAttribute[] | null; next: number }
+/** a finished result waiting for its turn in the upload budget; `bufs` are its staged vertex buffers, `next` the first
+ *  not yet sent, `rest` the bytes that go up when it is shown (what it did not stage: its index buffers) */
+interface Upload { layer: Layer; cell: number; c: Cell; r: GenChunkResult; bytes: number; bufs: THREE.BufferAttribute[] | null; next: number; rest: number }
 
 /**
  * Puts vertex buffers on the GPU ahead of the mesh that will use them. three keeps one GPU buffer per attribute
@@ -154,6 +157,10 @@ export interface StreamStats {
 const PREFETCH_SECONDS = 6;
 /** staged uploads that may go at once before the rate applies (bytes): half of Chromium's 16 MB transfer buffer */
 const STAGE_BURST = 8 * 1048576;
+/** the camera moved this far (m) between two updates: a jump (a fly-to, a bookmark), not flight */
+const JUMP_M = 600;
+/** how long the rate stays off after a jump, and from the start, at most (ms) */
+const BULK_MS = 8000, BULK_START_MS = 20000;
 
 export class Streaming {
   private readonly cells: Cell[] = [];
@@ -170,6 +177,14 @@ export class Streaming {
   /** staged bytes that may still go (Quality.stageRateMB): refilled with time up to STAGE_BURST */
   private stageRoom = STAGE_BURST;
   private stageT = 0;
+  /** Until when (ms; 0 = not) the allowance per second is left off: while the city first loads and for the seconds
+   *  after the camera jumps, when a whole radius of chunks (85 to 130 MB on High) is wanted at once and what is on the
+   *  screen is a city filling in. At 12 MB/s that took 7 to 10 s; the budget per frame still holds. It ends sooner, the
+   *  first time everything asked for is in (`bulkBusy`: something of it has arrived) */
+  private bulkUntil = performance.now() + BULK_START_MS;
+  private bulkBusy = false;
+  private lastX = NaN;
+  private lastY = NaN;
   attachedFrame = 0;
   packBytes = 0;
   private fetchMs = 0;
@@ -210,6 +225,8 @@ export class Streaming {
   /** Recompute the wanted sets (call at ~4 Hz). Camera position and velocity are in three.js axes. */
   update(camera: THREE.PerspectiveCamera, velocity: THREE.Vector3, agl: number): void {
     const cx = camera.position.x, cy = -camera.position.z;
+    if (Math.hypot(cx - this.lastX, cy - this.lastY) > JUMP_M) { this.bulkUntil = performance.now() + BULK_MS; this.bulkBusy = false; }
+    this.lastX = cx; this.lastY = cy;
     const speed = Math.hypot(velocity.x, velocity.z);
     const px = cx + velocity.x * PREFETCH_SECONDS, py = cy - velocity.z * PREFETCH_SECONDS;
     const prefetch = speed > 15;
@@ -326,11 +343,16 @@ export class Streaming {
     this.uploadedFrame = 0;
     this.attachedFrame = 0;
     this.stager.clear();
-    if (!this.uploads.length) return;
+    if (!this.uploads.length) {
+      // the first load or the jump is in (the layers held back until the city is flyable are part of the first load)
+      if (this.bulkUntil > 0 && this.bulkBusy && this.held.size === 0 && this.idle()) this.bulkUntil = 0;
+      return;
+    }
     this.uploads.sort((a, b) => a.c.dist * a.layer.spec.bias - b.c.dist * b.layer.spec.bias);
     const budget = this.q.uploadMB * 1048576;
     const now = performance.now();
-    this.stageRoom = this.q.stageRateMB > 0 ? Math.min(STAGE_BURST, this.stageRoom + (now - this.stageT) * this.q.stageRateMB * 1048.576) : Infinity;
+    if (this.bulkUntil > 0) { if (now > this.bulkUntil) this.bulkUntil = 0; else this.bulkBusy = true; }
+    this.stageRoom = this.q.stageRateMB > 0 && this.bulkUntil === 0 ? Math.min(STAGE_BURST, this.stageRoom + (now - this.stageT) * this.q.stageRateMB * 1048.576) : Infinity;
     this.stageT = now;
     let made = 0, k = 0, spent = false;         // spent: the staged allowance has run out for now
     while (k < this.uploads.length && made < this.q.maxNewMeshesPerFrame) {
@@ -356,6 +378,10 @@ export class Streaming {
         }
         if (full) break;                        // the frame is full
         if (u.next < u.bufs.length) { k++; continue; }      // the second is full: the chunks behind it still go
+        // three sends a mesh's index buffer when it first draws it, which is the frame it is shown in
+        if (this.uploadedFrame > 0 && this.uploadedFrame + u.rest > budget) break;
+        this.uploadedFrame += u.rest;
+        this.stageRoom -= u.rest;
       } else {
         if ((made > 0 || this.uploadedFrame > 0) && this.uploadedFrame + u.bytes > budget) break;
         this.uploadedFrame += u.bytes;
@@ -412,7 +438,10 @@ export class Streaming {
     if (!g) { s.state = 'empty'; s.job = null; l.nQueued--; this.dropOld(l, i); return; }
     l.genMs += g.ms; l.genItems += g.items; l.genCount++;
     const c = l.cells[i];
-    this.uploads.push({ layer: l, cell: i, c, r, bytes: l.spec.bytes(r), bufs: l.spec.stage?.(c, r) ?? null, next: 0 });
+    const bytes = l.spec.bytes(r), bufs = l.spec.stage?.(c, r) ?? null;
+    let rest = bytes;
+    if (bufs) for (const b of bufs) rest -= b.array.byteLength;
+    this.uploads.push({ layer: l, cell: i, c, r, bytes, bufs, next: 0, rest: Math.max(0, rest) });
   }
 
   private attach(l: Layer, i: number, r: GenChunkResult): void {
@@ -458,7 +487,7 @@ export class Streaming {
 /** what a layer's job for a cell reads: the layer's own site file, the building pack, the wall pack or the road pack */
 function fileOf(l: Layer, c: Cell): string | null {
   const kind = l.spec.kind;
-  return l.spec.sites || kind === 'buildings' || kind === 'bdetail' ? c.file : kind === 'walls' ? c.wallFile : c.roadFile;
+  return l.spec.sites || kind === 'buildings' || kind === 'bdetail' || kind === 'hdetail' ? c.file : kind === 'walls' ? c.wallFile : c.roadFile;
 }
 
 function rectDist(c: { x0: number; y0: number; x1: number; y1: number }, x: number, y: number): number {

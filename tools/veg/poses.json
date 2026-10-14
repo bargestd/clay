@@ -1,0 +1,227 @@
+[
+ {
+  "id": "legon-air",
+  "x": 3800,
+  "y": 4300,
+  "agl": 150,
+  "heading": 20,
+  "pitch": -18,
+  "note": "University of Ghana: campus trees from the bench's height"
+ },
+ {
+  "id": "legon-eye",
+  "x": 3655,
+  "y": 5272,
+  "agl": 1.7,
+  "heading": 0,
+  "pitch": 4,
+  "note": "Botanical Gardens Road, Legon, at eye level"
+ },
+ {
+  "id": "legon-road",
+  "x": 3423,
+  "y": 4390,
+  "agl": 1.7,
+  "heading": 180,
+  "pitch": 3,
+  "note": "Legon Road at eye level"
+ },
+ {
+  "id": "achimota-air",
+  "x": 111,
+  "y": 1500,
+  "agl": 180,
+  "heading": 5,
+  "pitch": -22,
+  "note": "Achimota Forest: the densest canopy in the city (the worst case)"
+ },
+ {
+  "id": "achimota-eye",
+  "x": 610.9,
+  "y": 1667.4,
+  "agl": 1.7,
+  "heading": 103,
+  "pitch": 4,
+  "note": "Guggisberg Circle by the forest, at eye level"
+ },
+ {
+  "id": "airport-res-eye",
+  "x": 3739.3,
+  "y": -1087,
+  "agl": 1.7,
+  "heading": 278,
+  "pitch": 3,
+  "note": "Agostinho Neto Road, Airport Residential: compound trees along a street"
+ },
+ {
+  "id": "airport-res-low",
+  "x": 3900,
+  "y": -1250,
+  "agl": 35,
+  "heading": 315,
+  "pitch": -14,
+  "note": "Airport Residential from roof height"
+ },
+ {
+  "id": "cantonments-eye",
+  "x": 6076.2,
+  "y": -2431.2,
+  "agl": 1.7,
+  "heading": 256,
+  "pitch": 3,
+  "note": "Giffard Road, Cantonments"
+ },
+ {
+  "id": "bench",
+  "x": 1452,
+  "y": -7145,
+  "agl": 150,
+  "heading": 0,
+  "pitch": -18,
+  "note": "the benchmark flight's start (tools/profile.mjs)"
+ },
+ {
+  "id": "street",
+  "x": 1089.5,
+  "y": -4326.9,
+  "agl": 1.7,
+  "heading": 77,
+  "pitch": -3,
+  "note": "the standard street pose (tools/profile.mjs)"
+ },
+ {
+  "id": "air",
+  "x": 2500,
+  "y": -2000,
+  "agl": 600,
+  "heading": 25,
+  "pitch": -25,
+  "note": "the standard air pose (tools/profile.mjs)"
+ },
+ {
+  "id": "high",
+  "x": 2500,
+  "y": 0,
+  "agl": 1500,
+  "heading": 0,
+  "pitch": -40,
+  "note": "high up: trees are a few pixels"
+ },
+ {
+  "id": "labadi-eye",
+  "x": 9000,
+  "y": -5225,
+  "agl": 1.7,
+  "heading": 55,
+  "pitch": 12,
+  "note": "a coconut grove behind Labadi beach, at eye level"
+ },
+ {
+  "id": "labadi-low",
+  "x": 8930,
+  "y": -5290,
+  "agl": 22,
+  "heading": 60,
+  "pitch": -8,
+  "note": "the same grove from 22 m"
+ },
+ {
+  "id": "site-jubilee-house",
+  "x": 3495.0,
+  "y": -3535.0,
+  "agl": 80,
+  "heading": 0,
+  "pitch": -22,
+  "note": "the hand-built site jubilee-house, from the south"
+ },
+ {
+  "id": "site-supreme-court",
+  "x": 1679.5,
+  "y": -7240.5,
+  "agl": 55,
+  "heading": 0,
+  "pitch": -22,
+  "note": "the hand-built site supreme-court, from the south"
+ },
+ {
+  "id": "site-law-courts",
+  "x": 2380.0,
+  "y": -6925.5,
+  "agl": 55,
+  "heading": 0,
+  "pitch": -22,
+  "note": "the hand-built site law-courts, from the south"
+ },
+ {
+  "id": "site-accra-academy",
+  "x": -2616.0,
+  "y": -4530.0,
+  "agl": 120,
+  "heading": 0,
+  "pitch": -20,
+  "note": "the hand-built site accra-academy, from the south"
+ },
+ {
+  "id": "site-koomsons",
+  "x": -4726.0,
+  "y": 461.0,
+  "agl": 16,
+  "heading": 0,
+  "pitch": -18,
+  "note": "the hand-built site koomsons, from the south"
+ },
+ {
+  "id": "golf-low",
+  "x": 600,
+  "y": 1250,
+  "agl": 30,
+  "heading": 60,
+  "pitch": -12,
+  "note": "Achimota golf course from 30 m: grass"
+ },
+ {
+  "id": "golf-eye",
+  "x": 700,
+  "y": 1300,
+  "agl": 1.7,
+  "heading": 60,
+  "pitch": -4,
+  "note": "on the golf course at eye level"
+ },
+ {
+  "id": "sc-lawn-eye",
+  "x": 1665,
+  "y": -7150,
+  "agl": 1.7,
+  "heading": 140,
+  "pitch": -10,
+  "note": "Supreme Court of Ghana: the garden's lawns at eye level (grass blades on the lawn finish)"
+ },
+ {
+  "id": "sc-lawn-down",
+  "x": 1712,
+  "y": -7170,
+  "agl": 1.2,
+  "heading": 250,
+  "pitch": -30,
+  "note": "Supreme Court: looking down onto the east lawn from a metre up"
+ },
+ {
+  "id": "jh-lawn-eye",
+  "x": 3470,
+  "y": -3300,
+  "agl": 1.7,
+  "heading": 150,
+  "pitch": -6,
+  "note": "Jubilee House: the lawns and berms at eye level"
+ },
+ {
+  "id": "jh-air",
+  "x": 3530,
+  "y": -3480,
+  "agl": 25,
+  "heading": 0,
+  "pitch": -25,
+  "note": "Jubilee House from 25 m: the lawns and the edge of the blades' radius"
+ }
+]

@@ -13,7 +13,9 @@ interface VehiclesJson {
   vertex: number;
   /** the near level's vertex size (with the atlas coordinate) and its atlas */
   vertex0?: number; atlas?: { file: string };
-  models: { name: string; len?: number; wid?: number; hgt?: number; lods: LodRec[] }[];
+  /** `wheels`: for the near and the middle level, the axles' x, the wheel's radius, the front wheels' centre from the
+   *  middle and whether they steer (tools/npc/pack_models.py) */
+  models: { name: string; len?: number; wid?: number; hgt?: number; lods: LodRec[]; wheels?: ({ axles: number[]; r: number; track: number; steer: number } | null)[] }[];
 }
 /** the sheets of painted faces (tools/npc/people/faces.py): cells of `px`, men's, women's, boys', girls'; the skin they
  *  are painted in (linear); how a cell is laid round the head (the angle it reaches each way, how much closer its
@@ -32,14 +34,18 @@ interface PeopleJson {
   clips: { name: string; row: number; len: number; stride: number }[];
 }
 
+export interface VehicleWheels { axle: Float32Array; wheel: Float32Array }
 export interface VehicleModels {
   /** per model: near and middle geometry (null where the preset does not draw that level or the model is missing) */
   near: (THREE.BufferGeometry | null)[];
   mid: (THREE.BufferGeometry | null)[];
   /** every model's far level in one geometry: `aModel` says whose a vertex is */
   far: THREE.BufferGeometry;
-  /** length, width per model (for the simulation) and half length, half width, height (for the shaders) */
+  /** length, width and wheel radius per model (for the simulation) and half length, half width, height (for the shaders) */
   sizes: Float32Array;
+  /** the wheels of the near level and of the middle one, for the programs that turn them: per model the axles' x (four
+   *  floats), then radius, the front wheels' centre from the middle, whether they steer (four floats) */
+  wheels: VehicleWheels[];
   half: Float32Array; halfW: Float32Array; height: Float32Array;
   /** lamp lenses, grilles and number plates for the near level (null where the preset has no near level) */
   atlas: THREE.Texture | null;
@@ -147,15 +153,21 @@ export async function loadVehicles(root: string, detail: number, art: boolean): 
   // the atlas only with the level that shows it; anisotropy 4 (plates are read along the side of a queue)
   const atlas = art && buf0 && meta.atlas && (meta.vertex0 ?? 20) >= 24 ? await image(root + meta.atlas.file, 4) : null;
   const near: (THREE.BufferGeometry | null)[] = [], mid: (THREE.BufferGeometry | null)[] = [], far: ReturnType<typeof vehicleGeometry>[] = [];
-  const sizes = new Float32Array(N_MODEL * 2), half = new Float32Array(N_MODEL), halfW = new Float32Array(N_MODEL), height = new Float32Array(N_MODEL);
+  const sizes = new Float32Array(N_MODEL * 3), half = new Float32Array(N_MODEL), halfW = new Float32Array(N_MODEL), height = new Float32Array(N_MODEL);
+  const wheels: VehicleWheels[] = [0, 1].map(() => ({ axle: new Float32Array(N_MODEL * 4), wheel: new Float32Array(N_MODEL * 4) }));
   let bytes = 0;
   MODELS.forEach((name, m) => {
     const rec = meta.models.find((x) => x.name === name);
     // a model not built yet: the simulation still has it as a road user of a plausible size, and nothing is drawn
     const len = rec?.len ?? 2, wid = rec?.wid ?? 0.8;
     // the packed width takes in the mirrors: the body is narrower
-    sizes[m * 2] = len; sizes[m * 2 + 1] = name === 'moto' ? wid : wid * 0.84;
-    half[m] = len / 2; halfW[m] = sizes[m * 2 + 1] / 2; height[m] = rec?.hgt ?? 1.4;
+    sizes[m * 3] = len; sizes[m * 3 + 1] = name === 'moto' ? wid : wid * 0.84; sizes[m * 3 + 2] = rec?.wheels?.[0]?.r ?? 0.32;
+    half[m] = len / 2; halfW[m] = sizes[m * 3 + 1] / 2; height[m] = rec?.hgt ?? 1.4;
+    wheels.forEach((w, level) => {
+      const k = rec?.wheels?.[level];
+      w.wheel.set([k?.r ?? 0.32, k?.track ?? 0.75, k?.steer ?? 0, 0], m * 4);
+      (k?.axles ?? []).slice(0, 4).forEach((x, a) => { w.axle[m * 4 + a] = x; });
+    });
     if (!rec || rec.lods.length < 3) { near.push(null); mid.push(null); return; }
     const mk = (b: ArrayBuffer, L: LodRec, size = 20) => { const r = toGeometry([vehicleGeometry(b, L, m, size)], len); bytes += r.bytes; return r.geom; };
     near.push(buf0 ? mk(buf0, rec.lods[0], meta.vertex0 ?? meta.vertex) : null);
@@ -163,7 +175,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean): 
     far.push(vehicleGeometry(buf, rec.lods[2], m));
   });
   const f = toGeometry(far, 8);
-  return { near, mid, far: f.geom, sizes, half, halfW, height, atlas: atlas?.tex ?? null, bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
+  return { near, mid, far: f.geom, sizes, half, halfW, height, wheels, atlas: atlas?.tex ?? null, bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (atlas?.download ?? 0) };
 }
 

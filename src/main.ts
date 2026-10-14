@@ -7,10 +7,10 @@ import { TerrainSampler, type TerrainData } from './gen/terrainSampler';
 import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming } from './stream/streaming';
-import { buildingDetailLayer, buildingLayer, detailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
+import { buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
 import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
-import { createHeroMaterials } from './render/heroMaterial';
+import { createHeroMaterials, heroFaceDepth } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
 import { WEAR_TEX_BYTES } from './render/wearNoise';
 import { StreetLife } from './npc/life';
@@ -18,6 +18,9 @@ import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
 import { Props } from './render/props';
+import type { Vegetation } from './render/vegetation';
+import type { GrassBlades } from './render/grass';
+import { vegLayer, type VegIndex } from './veg/layer';
 import { EditStore } from './roads/edits';
 import { Structures } from './roads/structures';
 import { SurfacePatches, WayIndex } from './roads/ways';
@@ -78,6 +81,10 @@ interface AccraApi {
   traffic?: { signals: Signals };
   /** street life (src/npc): vehicles, people, dogs and birds, once the city is flyable */
   life?: StreetLife;
+  /** vegetation (src/render/vegetation.ts), once its models are in: trees and shrubs round the camera */
+  veg?: Vegetation;
+  /** grass blades (src/render/grass.ts), on the presets that have them, once the city is flyable */
+  grass?: GrassBlades;
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
   look(x: number, y: number, agl: number, heading: number, pitch: number): void;
   /** resolves when the road texture arrays are on the GPU (or failed / disabled) */
@@ -123,8 +130,10 @@ async function main(): Promise<void> {
   setProgress(0.05, 'reading the manifest…');
   const manifest = await fetchJson<Manifest>('manifest.json');
   const frame = new Frame(manifest.frame);
-  const [places, bookmarks, landmarks] = await Promise.all([
+  const [places, bookmarks, landmarks, vegIndex] = await Promise.all([
     fetchJson<Place[]>(manifest.files.places), fetchJson<Bookmark[]>(manifest.files.bookmarks), fetchJson<Landmark[]>(manifest.files.landmarks),
+    // vegetation: which chunks hold plants (under 1 kB); its code, models and textures follow once the city is flyable
+    q.veg && q.vegRadius > 0 ? fetchJson<VegIndex>('veg/index.json').catch(() => null) : null,
   ]);
 
   // ------------------------------------------------------------------ renderer
@@ -138,12 +147,21 @@ async function main(): Promise<void> {
   renderer.setSize(viewRect.w, viewRect.h, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const gl = renderer.getContext() as WebGL2RenderingContext;
+  // three counts all of a program's texture units against the fragment stage's sampler limit (16 here), but a unit
+  // only has to be below the combined limit (32 at least in WebGL2). The terrain reads five textures in its vertex
+  // shader, so its 17 units (19 lit) are legal: 14 in the fragment stage on Low and Medium, 16 lit. With three's
+  // number left as it was, Low and Medium warned twice every frame (the lighting sets the same on High and Ultra,
+  // src/render/lighting/index.ts). Each stage's own limit is checked when a shader links: a seventeenth sampler in
+  // the terrain's fragment shader fails there, loudly.
+  renderer.capabilities.maxTextures = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) as number;
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, viewRect.w / viewRect.h, 2, 90000);
   const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
-    uHaze: { value: 40000 }, uFadeR: { value: q.minLoadRadius } };
+    uHaze: { value: 40000 }, uFadeR: { value: q.minLoadRadius },
+    // the grass's time and season (the vegetation's `?season=wet|dry`): the terrain's grass shader, the lawns, the blades
+    uGrass: { value: new THREE.Vector4(0, params.get('season') === 'wet' ? 0 : params.get('season') === 'dry' ? 1 : 0.4, 0, 0) } };
   {
     const [x0, y0, x1, y1] = frame.detail;
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
@@ -327,7 +345,9 @@ async function main(): Promise<void> {
   Promise.all([terrainData, terrainMaps, macroP]).then(([data, maps, macro]) => {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
-      { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat });
+      { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
+        water: q.ocean === 2 });
+    // the grass shader's season: the vegetation's (`?season=wet|dry`)
     terrainR.u.uCurv = curve;
     terrainR.setMacro(macro[0], macro[1], null);
     applyDrainCut(terrainR.material);
@@ -391,7 +411,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, wear: q.roadWear > 0 });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
@@ -403,47 +423,49 @@ async function main(): Promise<void> {
   pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks });
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
-  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined;
+  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack) : undefined;
+  // their packed-face meshes in the scene, which the picker draws with a depth material of their own
+  const heroFaceMeshes = new Set<THREE.Mesh>();
   // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
   // building data misses altogether). A streamed layer like the others, within the building radius
   const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR);
+  const vegShell = vegIndex ? vegLayer(q, vegIndex, frame.chunk, frame.detail, Object.entries(worldEdits.data.blocks)
+    .filter(([, b]) => b.plants?.added?.length).map(([k]) => { const [ci, cj] = k.split(',').map(Number); return ci * 4096 + cj; })) : null;
+  // (its impostors are drawn many runs to a call: the extension is asked for here, while loading, because asking the
+  // GPU process for one waits for it, a frame's worth in flight)
+  if (vegShell) renderer.extensions.get('WEBGL_multi_draw');
   const streaming: Streaming = new Streaming(frame, manifest, pool, scene, [
-    buildingLayer(buildingMat, q, heroMats),
-    roadLayer(roadMat, decalMat, q),
-    detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q),
+    buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene),
+    roadLayer(roadMat, decalMat, q, scene),
+    detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene),
     ...(q.m5 ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
+    ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes)] : []),             // the authored buildings' small parts, near the camera
     landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) }),
+    ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
   ], q);
   // first the buildings around the start: flyable sooner
-  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('landmark');
+  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark');
   structures.onZones = (zones, dirty) => {
     pool.setZones({ type: 'zones', zones });
     for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);
   };
   editsLoaded.then(() => { structures.sync(); pool.setZones({ type: 'zones', zones: structures.zones() }); });
-  // compile the road, decal, mask, cable and prop programs now (in parallel where KHR_parallel_shader_compile exists),
-  // not on the frame the first road chunk appears
+  // compile every program in the scene now (in parallel where KHR_parallel_shader_compile exists), for the buffer the
+  // scene is drawn into: with the post chain that is another program than the screen's. The road, street-detail and
+  // structure programs are among them, because those layers have each put a triangle of every kind of mesh they make
+  // in the scene (src/render/warm.ts), and those triangles are then drawn while the city loads: a program is paid for
+  // when it is first used, and that must not be the frame the first road chunk or footbridge appears
   {
-    const tri = new THREE.BufferGeometry();
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([0, -1000, 0, 1, -1000, 0, 0, -1000, 1], 3));
-    tri.setAttribute('color', new THREE.Uint8BufferAttribute([255, 255, 255, 255, 255, 255, 255, 255, 255], 3, true));
-    tri.setAttribute('aLayer', new THREE.Uint8BufferAttribute([0, 0, 0], 1));
-    tri.setAttribute('aUv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-    tri.setAttribute('aPrm', new THREE.Uint8BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
-    tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-    tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-    const warm: THREE.Object3D[] = [roadMat, detailSolidMat, decalMat, drainMaskMat, ...structures.materials].map((m: THREE.Material) => new THREE.Mesh(tri, m));
-    warm.push(new THREE.LineSegments(tri, cableMat));
-    const group = new THREE.Group();
-    group.add(...warm);
-    scene.add(group);
-    renderer.compileAsync(scene, camera).catch(() => {}).finally(() => { scene.remove(group); });
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(lighting?.post.composer.inputBuffer ?? null);
+    renderer.compileAsync(scene, camera).catch(() => {});
+    renderer.setRenderTarget(target);
   }
 
   // ------------------------------------------------------------------ camera, UI
   const cam = new FreeCamera(camera, terrain, frame.ring);
-  const picker = new Picker(renderer, scene, pickHide, pickOwn);
+  const picker = new Picker(renderer, scene, pickHide, pickOwn, heroMats?.faces ? { meshes: heroFaceMeshes, material: heroFaceDepth(true) } : null);
   const nav = new MouseNav(cam, canvas, picker, terrain);
   const bmView = (b: Bookmark, v: 'overview' | 'low'): View => cam.viewOf(b.x, b.y, b.heading, b.views[v].agl, b.views[v].back);
   const startBm = bookmarks.find((b) => b.id === (params.get('bm') ?? '')) ?? null;
@@ -586,7 +608,7 @@ async function main(): Promise<void> {
         let settled = 0;
         const tick = () => {
           groundDone ||= Object.values(laterParts).every(Boolean);
-          const ok = terrainReady && macroReady && (!loaded || groundDone) && streaming.idle() && !cam.flying && (lighting?.skySettled ?? true);
+          const ok = terrainReady && macroReady && (!loaded || (groundDone && vegSettled)) && streaming.idle() && !cam.flying && (lighting?.skySettled ?? true);
           settled = ok ? settled + 1 : 0;
           if (settled >= 30) resolve(true);
           else if (performance.now() - start > timeoutMs) resolve(false);
@@ -603,7 +625,8 @@ async function main(): Promise<void> {
         cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3) },
         terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
         laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null,
-        structures: { built: structures.built, tris: structures.tris }, life: life?.stats() ?? null };
+        structures: { built: structures.built, tris: structures.tris }, life: life?.stats() ?? null, veg: veg?.stats() ?? null,
+        grass: grass?.stats() ?? null };
     },
     bench() {
       return new Promise<BenchResult>((resolve) => {
@@ -680,7 +703,10 @@ async function main(): Promise<void> {
   fetchJson<SignalData>('signals.json').then((d) => {
     signals = new Signals(d);
     api.traffic = { signals };
-    if (q.signalRadius > 0) signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
+    if (q.signalRadius > 0) {
+      // (its program is used from now, not when the first junction comes into range: src/render/warm.ts)
+      signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
+    }
   }).catch(() => { /* data built before the signals: no lights */ });
   // street life (src/npc): vehicles, people, dogs and birds round the camera, simulated in a worker. Its models and
   // the lane graph load once the city is flyable and the road textures are up
@@ -698,7 +724,39 @@ async function main(): Promise<void> {
       return l.start();
     }).catch((e: unknown) => console.error('street life', e));
   }
+  // vegetation (src/render/vegetation.ts): its code, the models, the textures and the selector's wasm load once the city
+  // is flyable; the layer starts streaming when they are in and every program is compiled
+  let veg: Vegetation | null = null, vegSettled = !vegShell;
+  if (vegShell) {
+    ready.then(() => import('./render/vegetation')).then(async (m) => {
+      const dome = (sky.mesh.material as THREE.ShaderMaterial).uniforms;
+      const season = params.get('season');
+      const v = new m.Vegetation({ renderer, scene, camera, q, shared, sun: () => lighting?.sun ?? sky.sun, hemi: sky.hemi,
+        top: dome.uTop as { value: THREE.Color }, horizon: dome.uHorizon as { value: THREE.Color }, env: () => scene.environmentIntensity,
+        sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, season: season === 'wet' ? 0 : season === 'dry' ? 1 : 0.4, layer: lighting ? 2 : 0 });
+      await v.load();
+      if (!v.ready) return;
+      vegShell.setHost(v);
+      pickHide.push(...v.roots);
+      veg = api.veg = v;
+      streamT = 1;
+    }).catch((e: unknown) => console.error('vegetation', e)).finally(() => { vegSettled = true; });
+  }
+  // grass blades (src/render/grass.ts; Quality.grassBlades): their programs and their first field once the city is flyable
+  let grass: GrassBlades | null = null;
+  if (q.grassBlades > 0) {
+    ready.then(() => import('./render/grass')).then(async (m) => {
+      if (!terrainR) return;
+      const g = new m.GrassBlades({ renderer, scene, camera, q, shared, terrain: terrainR, groundAt: (x, y) => terrain.heightAt(x, y),
+        sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, layer: lighting ? 2 : 0 });
+      pickHide.push(g.root);
+      await g.warm();
+      memory.add('grass', g.gpuBytes);
+      grass = api.grass = g;
+    }).catch((e: unknown) => console.error('grass', e));
+  }
   if (params.has('debug')) debugPanel(api);
+
   // the window, or the editor's layout around the canvas, changed its size
   const resize = () => {
     measureView(canvas);
@@ -854,6 +912,11 @@ async function main(): Promise<void> {
     life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night);
     uiFrame?.(dt);
     props.update();
+    // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
+    veg?.update(camera, p.y - ground, dt);
+    // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
+    grass?.update(camera, p.y - ground);
+    shared.uGrass.value.x = now / 1000;             // the grass's wind (terrain, lawns, blades)
     roadUniforms.uTime.value = now / 1000;
     updateRoadOrigin(roadUniforms, camera);
     sky.follow(camera);

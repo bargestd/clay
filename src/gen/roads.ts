@@ -24,6 +24,8 @@ const LK = { kerb: 0, kerbPainted: 1, drainOpen: 10, drainSlab: 11, ditch: 12, d
 export const FT = { speedBump: 17 } as const;
 
 const SHOULDER_Y = 0.035, KERB_H = 0.15, KERB_W = 0.18, SIDEWALK_Y = 0.18;
+/** a median island's top: soil or paving a few centimetres under its kerbs' tops */
+const MEDIAN_Y = 0.11;
 /** a half-battered kerbstone's section: metres back from the road face, metres above the road surface */
 const KERB_PROFILE: [number, number][] = [[0, -0.02], [0.004, 0.072], [0.02, 0.122], [0.036, 0.143], [0.058, KERB_H], [KERB_W, KERB_H], [KERB_W, -0.1]];
 /** draping tolerances (m): surfaces, and lines lying on them (together under DECAL_Y) */
@@ -36,6 +38,9 @@ const WHITE: Rgb = [255, 255, 255];
  *  scattered patch / pothole decals give way to the shader's own. Set by the page (gen.worker.ts 'init'). */
 let WEAR = false;
 export function setRoadWear(on: boolean): void { WEAR = on; }
+/** median islands between dual carriageways (Quality.medians): pack surfaces of kind 4 */
+let MEDIANS = true;
+export function setRoadMedians(on: boolean): void { MEDIANS = on; }
 
 export interface SolidMesh { positions: Float32Array; layers: Uint8Array; colors: Uint8Array; indices: Uint32Array; bounds: Float32Array;
   /** road coordinates per vertex (the shader's aRd, four each), where the mesh has any: carriageways (metres along the
@@ -901,8 +906,16 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
     const kind = rd.rsKind[k];
     if (kind === 1) continue;                       // raised sidewalks are LOD0 detail
+    if (kind === 4 && !MEDIANS) continue;
     const rings = ringsOf(c, k);
     const layer = rd.rsMat[k];
+    if (kind === 4) {
+      // a median island between two carriageways: paved where it is narrow, planted where it is wide. Flat, in this
+      // layer, so it is there from the air as well; the kerbs either side stand a little over it
+      if (layer === L.pavers) drapePavers(c, rings, solid, MEDIAN_Y, true);
+      else drapePolygon(c, rings, solid, L.turf, MEDIAN_Y, WHITE);
+      continue;
+    }
     const worn = WEAR && (kind === 0 || kind === 3) && layer <= L.asphaltLight;        // asphalt: the shader draws its wear
     c.high = kind === 3;                            // a ring's surface over the cutting it bridges: level with the ring
     if (layer === L.pavers) drapePavers(c, rings, solid, kind === 2 ? SHOULDER_Y : ROAD_Y, false);

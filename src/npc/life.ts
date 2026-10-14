@@ -196,8 +196,10 @@ export class StreetLife {
       const half = half8(veh.half), halfW = half8(veh.halfW), height = half8(veh.height);
       // one material for all the middle groups and one for the near ones, which sample the atlas (lamp lenses, grilles,
       // number plates): three then changes no material state between the draws of a level
-      const body = vehicleMaterial(this.u, shared, half, false);
-      const bodyNear = veh.atlas ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas) : body;
+      // (wheels turn and steer on the nearest level the preset has: Quality.lifeWheels)
+      const nearWheels = q.lifeWheels && veh.near.some((g) => g) ? veh.wheels[0] : null;
+      const body = vehicleMaterial(this.u, shared, half, false, false, null, q.lifeWheels && !nearWheels ? veh.wheels[1] : null);
+      const bodyNear = veh.atlas || nearWheels ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels) : body;
       for (let m = 0; m < N_MODEL; m++) {
         for (const [level, geom] of [[0, veh.near[m]], [1, veh.mid[m]]] as const) {
           if (geom) add(`veh${level}_${m}`, geom as THREE.InstancedBufferGeometry, level ? body : bodyNear, (level ? B.vehMid : B.vehNear) + m, 3);
@@ -289,7 +291,7 @@ export class StreetLife {
     const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, variants, this.dogCap,
       q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
-      models: veh?.sizes ?? new Float32Array(N_MODEL * 2).fill(2), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(32),
+      models: veh?.sizes ?? new Float32Array(N_MODEL * 3).fill(2), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(32),
       seed: (Math.random() * 0xffffffff) >>> 0 };
     worker.postMessage(init);
   }

@@ -165,8 +165,7 @@ function cap(st: Stream, outer: V2[], holes: V2[][], y: number, up: boolean): vo
   for (const h of holes) { hi.push(flat.length / 2); for (const p of h) flat.push(p[0], p[1]); }
   const tris = earcut(flat, hi.length ? hi : undefined, 2);
   const base = st.vertexCount;
-  const ny = up ? 1 : -1;
-  for (let i = 0; i < flat.length; i += 2) st.vert(flat[i], y, -flat[i + 1], 0, ny, 0, flat[i], flat[i + 1]);
+  for (let i = 0; i < flat.length; i += 2) st.vert(flat[i], y, -flat[i + 1]);
   for (let i = 0; i < tris.length; i += 3) {
     // a triangle counter-clockwise in local x, y faces up in three.js axes
     const a = tris[i], b = tris[i + 1], cc = tris[i + 2];

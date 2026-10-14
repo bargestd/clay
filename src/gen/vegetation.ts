@@ -1,0 +1,82 @@
+// Vegetation, worker side: a pack of placements (pipeline vegetation.py: 6 bytes a plant) becomes, for one chunk, the
+// records the vegetation's own worker keeps (src/workers/veg.worker.ts, wasm/accra-veg; the page hands them on
+// untouched): position and scale as four floats, four parameter bytes. Nothing is decided here: where a plant stands, its species, size, shape and tone were settled in
+// the pipeline; this adds the ground height under it and the bits a hash gives (yaw, tone jitter, sway phase).
+import type { Container } from '../data/container';
+import { hash32 } from '../core/hash';
+import { VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP } from '../veg/species';
+import type { TerrainSampler } from './terrainSampler';
+
+export interface VegPack {
+  /** chunk key (ci * 4096 + cj) -> first plant, count, index of its 16 cell counts */
+  chunks: Map<number, [number, number, number]>;
+  x: Uint16Array; y: Uint16Array; a: Uint8Array; b: Uint8Array; cells: Uint16Array;
+  bytes: number;
+}
+
+export interface VegChunk {
+  n: number;
+  /** x, ground height, z, scale a plant: x and z from the chunk's centre in three.js axes (z = -north) */
+  inst: Float32Array;
+  /** yaw | species, tone << 3, height class << 6 | width class, seed << 3 | seed */
+  prm: Uint8Array;
+  /** plants in each of the 16 culling cells, in the order they are stored */
+  cells: Uint16Array;
+  /** the chunk's centre (local x, y) */
+  centre: [number, number];
+  genMs: number;
+}
+
+export function decodeVeg(c: Container, bytes: number): VegPack {
+  const xl = c.u8('x_lo'), xh = c.u8('x_hi'), yl = c.u8('y_lo'), yh = c.u8('y_hi');
+  const n = xl.length, x = new Uint16Array(n), y = new Uint16Array(n);
+  for (let i = 0; i < n; i++) { x[i] = xl[i] | (xh[i] << 8); y[i] = yl[i] | (yh[i] << 8); }
+  const chunks = new Map<number, [number, number, number]>();
+  (c.meta.chunks as [number, number, number, number][]).forEach(([ci, cj, start, count], k) => chunks.set(ci * 4096 + cj, [start, count, k * VEG_CELLS * VEG_CELLS]));
+  return { chunks, x, y, a: c.u8('a').slice(), b: c.u8('b').slice(), cells: c.u16('cells').slice(), bytes };
+}
+
+/**
+ * One chunk's plants. `density` (Quality.vegDensity) keeps that share of them, chosen by a hash of the position so
+ * the same plants stay at every visit; the large ones (a crown over about 6 m across) always stay.
+ */
+export function buildVegChunk(pack: VegPack, key: number, centre: [number, number], size: number, terrain: TerrainSampler, density: number): VegChunk | null {
+  const t0 = performance.now();
+  const e = pack.chunks.get(key);
+  if (!e || !e[1]) return null;
+  const [start, count, cellAt] = e;
+  const inst = new Float32Array(count * 4), prm = new Uint8Array(count * 4);
+  const cells = new Uint16Array(VEG_CELLS * VEG_CELLS);
+  const step = size / VEG_Q, half = size / 2;
+  let n = 0, cell = 0, left = pack.cells[cellAt];
+  for (let k = 0; k < count; k++) {
+    while (left === 0 && cell < cells.length - 1) left = pack.cells[cellAt + ++cell];
+    left--;
+    const i = start + k;
+    const a = pack.a[i], b = pack.b[i];
+    const qx = pack.x[i], qy = pack.y[i];
+    const h = hash32((Math.imul(qx + 1, 73856093) ^ Math.imul(qy + 1, 19349663) ^ Math.imul(key + 1, 83492791)) >>> 0);
+    const s = VEG_S0 * Math.pow(VEG_SSTEP, a & 31);
+    if (density < 1 && (h >>> 8) / 16777216 >= density && s < 1.35) continue;
+    const lx = (qx + 0.5) * step - half, ly = (qy + 0.5) * step - half;
+    const g = terrain.heightAt(centre[0] + lx, centre[1] + ly);
+    const o = n * 4;
+    inst[o] = lx; inst[o + 1] = g; inst[o + 2] = -ly; inst[o + 3] = s;
+    const sp = a >> 5;
+    prm[o] = h & 255;
+    prm[o + 1] = sp | ((b & 7) << 3) | (((b >> 3) & 3) << 6);
+    prm[o + 2] = (b >> 5) | (((h >>> 16) & 31) << 3);
+    prm[o + 3] = (h >>> 24) & 255;
+    cells[cell]++;
+    n++;
+  }
+  if (!n) return null;
+  return {
+    n, inst: n === count ? inst : inst.slice(0, n * 4), prm: n === count ? prm : prm.slice(0, n * 4), cells, centre,
+    genMs: performance.now() - t0,
+  };
+}
+
+export function vegTransfer(v: VegChunk | null): ArrayBufferLike[] {
+  return v ? [v.inst.buffer, v.prm.buffer, v.cells.buffer] : [];
+}

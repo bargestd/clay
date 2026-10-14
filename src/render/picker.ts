@@ -1,7 +1,8 @@
 // Exact 3D point under a screen pixel: render depth for a 1x1 viewport (setViewOffset) and read it back.
 // Works for buildings, terrain and sea alike, without CPU raycasts against 100k-triangle chunk meshes.
 // Depth is packed into RGBA8 (three's packDepthToRGBA) so it runs on every WebGL2 device. Objects whose shape comes from
-// their vertex shader (the GPU terrain) bring their own depth material and are drawn in a second pass.
+// their vertex shader (the GPU terrain) bring their own depth material and are drawn in a second pass; so are the
+// authored buildings' packed faces (`faces`: whichever of their meshes are in the scene, src/stream/layers.ts).
 import * as THREE from 'three';
 import { viewRect } from '../ui/viewport';
 
@@ -15,7 +16,8 @@ export class Picker {
   private readonly clear = new THREE.Color();
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene,
-    private readonly hide: THREE.Object3D[], private readonly own: { obj: THREE.Mesh; material: THREE.Material }[] = []) {
+    private readonly hide: THREE.Object3D[], private readonly own: { obj: THREE.Mesh; material: THREE.Material }[] = [],
+    private readonly faces: { meshes: Set<THREE.Mesh>; material: THREE.Material } | null = null) {
     this.mat.side = THREE.DoubleSide;
   }
 
@@ -27,7 +29,8 @@ export class Picker {
     this.cam.copy(camera);
     this.cam.setViewOffset(w, h, Math.floor(x), Math.floor(y), 1, 1);
     this.cam.updateProjectionMatrix();
-    const hidden = [...this.hide, ...this.own.map((o) => o.obj)];
+    const own = this.faces ? [...this.own, ...Array.from(this.faces.meshes, (obj) => ({ obj, material: this.faces!.material }))] : this.own;
+    const hidden = [...this.hide, ...own.map((o) => o.obj)];
     const vis = hidden.map((o) => o.visible);
     hidden.forEach((o) => (o.visible = false));
     const override = this.scene.overrideMaterial, fog = this.scene.fog, bg = this.scene.background;
@@ -43,7 +46,7 @@ export class Picker {
     this.renderer.render(this.scene, this.cam);
     const autoClear = this.renderer.autoClear;
     this.renderer.autoClear = false;
-    this.own.forEach((o, i) => {
+    own.forEach((o, i) => {
       if (!vis[this.hide.length + i]) return;
       const m = o.obj.material;
       o.obj.material = o.material;

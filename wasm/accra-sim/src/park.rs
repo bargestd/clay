@@ -76,7 +76,9 @@ impl Sim {
                         continue;
                     }
                     let d2 = (x - cx).powi(2) + (y - cy).powi(2);
-                    if d2 > r * r || z.is_nan() || (!warm && d2 < 110.0 * 110.0 && self.cam.sees(x, y, z + 1.0, 4.0)) {
+                    // (never taken up in plain view: a car that was not there a moment ago is seen to appear. In view
+                    // only at the edge of the range, where a car is a few pixels and the far traffic's dots end)
+                    if d2 > r * r || z.is_nan() || (!warm && d2 < (r * 0.86).powi(2) && self.cam.sees(x, y, z + 1.0, 4.0)) {
                         continue;
                     }
                     if self.k.n >= self.k.cap {

@@ -103,6 +103,7 @@ pub struct Sim {
     pub(crate) e_stamp: Vec<u32>,
     pub(crate) model_len: [f32; N_MODEL],
     pub(crate) model_wid: [f32; N_MODEL],
+    pub(crate) model_wr: [f32; N_MODEL],
     /// clip rows, lengths (frames) and strides (m a cycle; 0 = not a walk)
     pub(crate) clip: [[f32; 3]; N_CLIP],
     /// per people variant: 1 = a woman, and its walk clip
@@ -164,11 +165,14 @@ impl Sim {
             n_variant: (c(8) as usize).clamp(1, MAX_VARIANT), dog_cap: c(9) as usize, veh_agl: c(10), ped_agl: c(11),
             park_cap: c(12) as usize,
         };
+        // a model's length, width and wheel radius
         let mut model_len = [4.6; N_MODEL];
         let mut model_wid = [1.8; N_MODEL];
-        for m in 0..N_MODEL.min(models.len() / 2) {
-            model_len[m] = models[m * 2];
-            model_wid[m] = models[m * 2 + 1];
+        let mut model_wr = [0.32; N_MODEL];
+        for m in 0..N_MODEL.min(models.len() / 3) {
+            model_len[m] = models[m * 3];
+            model_wid[m] = models[m * 3 + 1];
+            model_wr[m] = models[m * 3 + 2].max(0.1);
         }
         let mut clip = [[0.0, 30.0, 0.0]; N_CLIP];
         for k in 0..N_CLIP.min(clips.len() / 3) {
@@ -189,7 +193,7 @@ impl Sim {
             vg_n, vg_x0: 0.0, vg_y0: 0.0, vg_start: vec![0; vg_n * vg_n + 1], vg_fill: vec![0; vg_n * vg_n], vg_items: vec![0; cfg.veh_cap + 1],
             w_live: vec![0; g.wx.len() / 32 + 1],
             rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
-            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, clip, var_f, var_walk, var_kind, var_shoe,
+            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, clip, var_f, var_walk, var_kind, var_shoe,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
             n_res_de: vec![NONE; nn], n_res_until: vec![0.0; nn], n_prio_eta: vec![0.0; nn], n_prio_step: vec![0; nn],
@@ -324,5 +328,123 @@ impl Sim {
         }
         format!("mean {:.1} m/s, {} still ({} over 20 s: free/car/signal/give-way/person {:?}) | walking {} waiting {} crossing {} standing {} with dogs {} strays {}",
             if n > 0 { speed / n as f32 } else { 0.0 }, still, long_still, why, walk, wait, cross, stand, dogs, p.n_stray)
+    }
+}
+
+/// for the native checks (examples/simcheck.rs): not part of the module the game loads
+#[cfg(not(target_arch = "wasm32"))]
+impl Sim {
+    /// the pairs of moving vehicles whose bodies (less 15 cm all round) overlap now, lower slot first
+    pub fn overlap_pairs(&self) -> Vec<(u32, u32)> {
+        let v = &self.v;
+        let mut out = Vec::new();
+        for i in 0..v.hi {
+            if !v.alive[i] { continue }
+            for j in (i + 1)..v.hi {
+                if !v.alive[j] || (v.x[j] - v.x[i]).abs() > 16.0 || (v.y[j] - v.y[i]).abs() > 16.0 { continue }
+                let (a, b) = ((v.x[i], v.y[i], v.fe[i], v.fn_[i], v.len[i] * 0.5 - 0.15, v.wid[i] * 0.5 - 0.15), (v.x[j], v.y[j], v.fe[j], v.fn_[j], v.len[j] * 0.5 - 0.15, v.wid[j] * 0.5 - 0.15));
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                let mut apart = false;
+                for &(ux, uy) in &[(a.2, a.3), (-a.3, a.2), (b.2, b.3), (-b.3, b.2)] {
+                    let ra = (a.2 * ux + a.3 * uy).abs() * a.4 + (-a.3 * ux + a.2 * uy).abs() * a.5;
+                    let rb = (b.2 * ux + b.3 * uy).abs() * b.4 + (-b.3 * ux + b.2 * uy).abs() * b.5;
+                    if (dx * ux + dy * uy).abs() > ra + rb { apart = true }
+                }
+                if !apart { out.push((i as u32, j as u32)) }
+            }
+        }
+        out
+    }
+
+    /// one vehicle's state in a line, and how it sees another
+    pub fn describe(&self, q: usize, other: usize) -> String {
+        let v = &self.v;
+        let e = (v.de[q] >> 1) as usize;
+        let (dx, dy) = (v.x[other] - v.x[q], v.y[other] - v.y[q]);
+        format!("#{} kind {} de {} (cls {} lanes {}/{} hw {:.1}) lane {} s {:.1}/{:.1} v {:.1} why {} jam {:.1} from {} next {} nl {} bend {:.2} age {:.0} | other {:.1} ahead {:.1} right", q, v.kind[q], v.de[q], self.g.ecls[e],
+            self.g.lanes(v.de[q]), self.g.lanes(v.de[q] ^ 1), self.g.ehw[e], v.lane[q], v.s[q], self.g.elen[e], v.v[q], v.why[q], v.jam[q], v.from_de[q] as i64, v.next_de[q] as i64, v.next_lane[q], v.bend[q],
+            self.t - v.born[q], dx * v.fe[q] + dy * v.fn_[q], dx * v.fn_[q] - dy * v.fe[q])
+    }
+
+    /// (slot's edge, the edge it is bound for, its speed, what it held for, how long it has been getting nowhere)
+    pub fn brief(&self, q: usize) -> (u32, u32, f32, u8, f32, f32) {
+        (self.v.de[q], self.v.next_de[q], self.v.v[q], self.v.why[q], self.v.jam[q], self.t - self.v.born[q])
+    }
+
+    /// Vehicles standing in each other: pairs whose bodies (less 15 cm all round) overlap, for the checks. Counted
+    /// apart: both on the move or one of them, both standing; and one of the pair parked. Then, of the moving
+    /// vehicles in such a pair, what each last held back for (free/car/signal/give-way/person/stop) and how many had
+    /// stood over nine seconds before they went.
+    pub fn overlap_report(&self, detail: usize) -> String {
+        let v = &self.v;
+        let k = &self.k;
+        let n_all = v.hi + k.n;
+        let at = |i: usize| -> (f32, f32, f32, f32, f32, f32) {
+            if i < v.hi { (v.x[i], v.y[i], v.fe[i], v.fn_[i], v.len[i] * 0.5 - 0.15, v.wid[i] * 0.5 - 0.15) }
+            else {
+                let q = i - v.hi;
+                let m = k.kind[q] as usize;
+                // (a parked car's yaw is the shader's: the way it faces is east sin, north -cos)
+                (k.x[q], k.y[q], k.h[q].sin(), -k.h[q].cos(), self.model_len[m] * 0.5 - 0.15, self.model_wid[m] * 0.5 - 0.15)
+            }
+        };
+        // boxes apart if a side of either separates them
+        let apart = |a: (f32, f32, f32, f32, f32, f32), b: (f32, f32, f32, f32, f32, f32)| -> bool {
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            for &(ux, uy) in &[(a.2, a.3), (-a.3, a.2), (b.2, b.3), (-b.3, b.2)] {
+                let ra = (a.2 * ux + a.3 * uy).abs() * a.4 + (-a.3 * ux + a.2 * uy).abs() * a.5;
+                let rb = (b.2 * ux + b.3 * uy).abs() * b.4 + (-b.3 * ux + b.2 * uy).abs() * b.5;
+                if (dx * ux + dy * uy).abs() > ra + rb { return true }
+            }
+            false
+        };
+        let (mut moving, mut standing, mut parked, mut pushed) = (0u32, 0u32, 0u32, 0u32);
+        let mut lines = String::new();
+        let mut shown = 0usize;
+        let mut why = [0u32; 6];
+        // how the two of a pair stand to each other: same road and lane, same road another lane, one on the road the
+        // other is about to join, both about to join the same road, opposite ways on one road, roads that share a
+        // junction otherwise, roads that share none
+        let mut rel = [0u32; 7];
+        let node = |de: u32| -> (u32, u32) { (self.g.end_node(de ^ 1), self.g.end_node(de)) };
+        for i in 0..v.hi {
+            if !v.alive[i] { continue }
+            let a = at(i);
+            for j in (i + 1)..n_all {
+                if j < v.hi && !v.alive[j] { continue }
+                let b = at(j);
+                if (b.0 - a.0).abs() > 16.0 || (b.1 - a.1).abs() > 16.0 || apart(a, b) { continue }
+                if j >= v.hi { parked += 1 } else if v.v[i] > 0.3 || v.v[j] > 0.3 { moving += 1 } else { standing += 1 }
+                if j < v.hi {
+                    let (di, dj) = (v.de[i], v.de[j]);
+                    let (ni, nj) = (node(di), node(dj));
+                    let k = if di == dj { if v.lane[i] == v.lane[j] { 0 } else { 1 } }
+                        else if v.next_de[i] == dj || v.next_de[j] == di { 2 }
+                        else if v.next_de[i] != crate::util::NONE && v.next_de[i] == v.next_de[j] { 3 }
+                        else if di == dj ^ 1 { 4 }
+                        else if ni.0 == nj.0 || ni.0 == nj.1 || ni.1 == nj.0 || ni.1 == nj.1 { 5 } else { 6 };
+                    rel[k] += 1;
+                    if shown < detail && k == 5 {
+                        shown += 1;
+                        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                        lines += &format!("\n      apart {:.1} m; #{} sees the other {:.1} ahead {:.1} to its right, headings differ {:.0} deg", (dx * dx + dy * dy).sqrt(), i, dx * a.2 + dy * a.3, dx * a.3 - dy * a.2,
+                            (a.2 * b.2 + a.3 * b.3).clamp(-1.0, 1.0).acos().to_degrees());
+                        for &q in &[i, j] {
+                            let e = (v.de[q] >> 1) as usize;
+                            lines += &format!("\n      #{} kind {} de {} (class {}, lanes {}/{}, half-width {:.1}) lane {} s {:.1}/{:.1} v {:.1} why {} still {:.1} jam {:.1} from {} next {} bend {:.2}", q, v.kind[q], v.de[q], self.g.ecls[e],
+                                self.g.lanes(v.de[q]), self.g.lanes(v.de[q] ^ 1), self.g.ehw[e], v.lane[q], v.s[q], self.g.elen[e], v.v[q], v.why[q], v.still[q], v.jam[q], v.from_de[q] as i64, v.next_de[q] as i64, v.bend[q]);
+                        }
+                        lines += "\n      --";
+                    }
+                }
+                for &q in &[i, j] {
+                    if q < v.hi && (v.v[q] > 0.3 || j >= v.hi) {
+                        why[v.why[q] as usize % 6] += 1;
+                        if v.pushed[q] { pushed += 1 }
+                    }
+                }
+            }
+        }
+        format!("overlapping pairs: {} moving, {} standing, {} with a parked car; of those moving, held for {:?}, {} after waiting it out; pairs by relation {:?}{}", moving, standing, parked, why, pushed, rel, lines)
     }
 }

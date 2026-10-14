@@ -1,0 +1,33 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_selector_free: (a: number, b: number) => void;
+export const selector_add_chunk: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+export const selector_chunk_count: (a: number) => number;
+export const selector_far_b_ptr: (a: number) => number;
+export const selector_far_block: (a: number) => number;
+export const selector_far_emptied: (a: number) => number;
+export const selector_far_f_ptr: (a: number) => number;
+export const selector_far_n: (a: number) => number;
+export const selector_far_ox: (a: number) => number;
+export const selector_far_oz: (a: number) => number;
+export const selector_far_start: (a: number) => number;
+export const selector_head_ptr: (a: number) => number;
+export const selector_list_at: (a: number, b: number) => number;
+export const selector_list_count: (a: number, b: number) => number;
+export const selector_loaded: (a: number) => number;
+export const selector_new: (a: number, b: number) => number;
+export const selector_out_b_ptr: (a: number) => number;
+export const selector_out_f_ptr: (a: number) => number;
+export const selector_out_len: (a: number) => number;
+export const selector_ranges_len: (a: number) => number;
+export const selector_ranges_ptr: (a: number) => number;
+export const selector_remove_chunk: (a: number, b: number) => void;
+export const selector_select: (a: number, b: number, c: number) => number;
+export const selector_set_far: (a: number, b: number, c: number, d: number) => void;
+export const selector_set_species: (a: number, b: number, c: number, d: number, e: number) => void;
+export const selector_threshold: (a: number, b: number) => number;
+export const selector_visited: (a: number) => number;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_start: () => void;

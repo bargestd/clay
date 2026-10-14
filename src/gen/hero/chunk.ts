@@ -2,20 +2,29 @@
 // builds them, and returns their indices so the procedural shell leaves them out (docs/ARCHITECTURE.md §7.5.1).
 // Specs match by OSM id (w123, r123, p123); Open Buildings footprints carry no id in the packs, so their specs are
 // written as `ob@x,y` (local metres near the footprint's centroid, as tools/hero/inventory.py prints them).
+// A chunk's buildings are built by two jobs: 'shell' with the buildings layer (the opaque surfaces and the glass, seen
+// from as far as the city loads) and 'detail' when the camera is near enough to see the small parts (Quality.heroDetailR).
 import { locationSeed, osmSeed } from '../../core/hash';
 import type { ChunkSlice, DecodedPack } from '../../data/pack';
 import type { HeroSpec } from '../../hero/types';
 import type { TerrainSampler } from '../terrainSampler';
 import { buildHero } from './build';
-import { Stream, type HeroMesh } from './out';
+import { Stream, type HeroFaces, type HeroMesh, type HeroMeshPart } from './out';
 import { centroid, type V2 } from './outline';
+import type { ChunkBuildingEdits } from '../worldEdits';
 
 const PREFIX = ['w', 'r', 'ob', 'p'];
+/** faces stacked on one another are joined (Stream.merge) */
+const MERGE = true;
 const OB_MATCH = 3.0;   // metres between an ob@ spec point and the footprint centroid
 
 export interface HeroChunk { mesh: HeroMesh | null; skip: Set<number>; /** pack index -> spec for buildings the procedural kernel draws with authored settings */ overrides: Map<number, HeroSpec> }
 
-export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, specs: Map<string, HeroSpec>): HeroChunk {
+/** `want`: which streams to build. `packed`: as face records about the chunk's centre (Quality.heroPack), not vertices.
+ *  `edits`: the editor's (src/gen/worldEdits.ts): an authored building hidden is left out, one moved or turned is built
+ *  where it now stands, and its floors can change. */
+export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, specs: Map<string, HeroSpec>,
+  want: 'shell' | 'detail' = 'shell', packed = true, edits?: ChunkBuildingEdits | null): HeroChunk {
   const t0 = performance.now();
   const q = p.quant;
   const [ox, oy] = centre;
@@ -29,7 +38,8 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     const [x, y] = id.slice(3).split(',').map(Number);
     obSpecs.push({ x, y, spec });
   }
-  const op = new Stream(), dt = new Stream(), gl = new Stream();
+  const op = new Stream(ox, -oy), dt = new Stream(ox, -oy), gl = new Stream(ox, -oy);
+  if (want === 'detail') op.off = gl.off = true; else dt.off = true;
   let n = 0;
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
@@ -39,7 +49,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     const ring: V2[] = [];
     for (let k = 0; k < nv; k++) ring.push([ox + p.verts[(v0 + k) * 2] * q, oy + p.verts[(v0 + k) * 2 + 1] * q]);
     // area centroid, as tools/hero/inventory.py prints it for ob@ ids
-    const [cx, cy] = centroid(ring);
+    let [cx, cy] = centroid(ring);
     if (src === 2) {
       for (const o of obSpecs) if (Math.hypot(o.x - cx, o.y - cy) < OB_MATCH) { spec = o.spec; break; }
     } else {
@@ -47,6 +57,19 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     }
     if (!spec) continue;
     if (spec.skip) { skip.add(b); continue; }
+    const ed = edits?.raw.get(b);
+    if (ed?.hidden) { skip.add(b); continue; }
+    if (ed?.floors && !spec.procedural) spec = { ...spec, floors: ed.floors, floorH: ed.floorH ?? spec.floorH };
+    const mv = edits?.moved.get(b);
+    if (mv && !spec.procedural) {
+      // where the editor moved it: the outline turned about its centroid and carried over
+      const c = Math.cos(mv.turn), sn = Math.sin(mv.turn);
+      for (const pt of ring) {
+        const x = (pt[0] - mv.cx) * mv.sx, y = (pt[1] - mv.cy) * mv.sz;
+        pt[0] = mv.cx + mv.dx + x * c - y * sn; pt[1] = mv.cy + mv.dy + x * sn + y * c;
+      }
+      [cx, cy] = centroid(ring);
+    }
     if (spec.procedural) {
       overrides.set(b, spec);
       if (!spec.procedural.roofOnly) continue;
@@ -63,21 +86,63 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       console.error(`hero ${spec.id}:`, e);
     }
   }
-  if (!n) return { mesh: null, skip, overrides };
-  const opaque = op.part(), detail = dt.part(), glass = gl.part(true);
+  if (!n || op.count + dt.count + gl.count === 0) return { mesh: null, skip, overrides };
+  if (MERGE) { op.merge(); dt.merge(); }
+  const faces = [op.faces(), dt.faces(), gl.faces(true)];
+  // in world axes, for all three
   const bounds = new Float32Array([
-    Math.min(op.minX, dt.minX, gl.minX), Math.min(op.minY, dt.minY, gl.minY), Math.min(op.minZ, dt.minZ, gl.minZ),
-    Math.max(op.maxX, dt.maxX, gl.maxX), Math.max(op.maxY, dt.maxY, gl.maxY), Math.max(op.maxZ, dt.maxZ, gl.maxZ),
+    Math.min(op.minX, dt.minX, gl.minX) + ox, Math.min(op.minY, dt.minY, gl.minY), Math.min(op.minZ, dt.minZ, gl.minZ) - oy,
+    Math.max(op.maxX, dt.maxX, gl.maxX) + ox, Math.max(op.maxY, dt.maxY, gl.maxY), Math.max(op.maxZ, dt.maxZ, gl.maxZ) - oy,
   ]);
-  const tris = ((opaque?.indices.length ?? 0) + (detail?.indices.length ?? 0) + (glass?.indices.length ?? 0)) / 3;
-  return { mesh: { opaque, detail, glass, buildings: n, tris, bounds, genMs: performance.now() - t0 }, skip, overrides };
+  const tris = faces.reduce((a, f) => a + (f?.tris ?? 0), 0);
+  const lobby = packed && faces[2] ? lobbyPicks(faces[2], ox, -oy, terrain) : undefined;
+  const [opaque, detail, glass] = packed ? faces : [op.part(), dt.part(), gl.part(true)];
+  return { mesh: { packed, origin: [ox, -oy], opaque, detail, glass, lobby, buildings: n, tris, bounds, genMs: performance.now() - t0 }, skip, overrides };
+}
+
+/** Where lit lobbies and shopfronts spill light at night: the ground-floor panes whose rooms are always lit (flags
+ *  bits 6-7 = 2), one place every ~4 m along the facade, as [x, y, z, direction x, z] in world axes. (The lighting
+ *  used to read this out of the glass mesh on the main thread when the chunk appeared.) */
+function lobbyPicks(gl: HeroFaces, ox: number, oz: number, terrain: TerrainSampler): Float32Array {
+  const picks: number[] = [];
+  const P = [gl.a, gl.b, gl.c, gl.d];
+  for (let i = 0; i < gl.count; i++) {
+    if ((gl.extra[i * 4 + 3] >> 6) !== 2) continue;
+    const o = i * 3;
+    const ex = gl.c[o] - gl.a[o], ey = gl.c[o + 1] - gl.a[o + 1], ez = gl.c[o + 2] - gl.a[o + 2];
+    const fx = gl.d[o] - gl.b[o], fy = gl.d[o + 1] - gl.b[o + 1], fz = gl.d[o + 2] - gl.b[o + 2];
+    const nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+    if (Math.abs(ny) > 0.3 * Math.hypot(nx, ny, nz)) continue;
+    const hl = Math.hypot(nx, nz) || 1;
+    // the pane's two triangles in turn, as the mesh had them: a b c, then a c d
+    for (let t = 0; t < 2; t++) {
+      const B = P[1 + t], C = P[2 + t];
+      const minY = Math.min(gl.a[o + 1], B[o + 1], C[o + 1]);
+      const cx = (gl.a[o] + B[o] + C[o]) / 3 + ox, cz = (gl.a[o + 2] + B[o + 2] + C[o + 2]) / 3 + oz;
+      const ground = terrain.heightAt(cx, -cz);
+      if (minY - ground > 3.5) continue;         // ground-floor glass only
+      const x = cx + (nx / hl) * 0.4, y = ground + 2.4, z = cz + (nz / hl) * 0.4;
+      let near = false;
+      for (let k = 0; k < picks.length && !near; k += 5) near = (picks[k] - x) ** 2 + (picks[k + 1] - y) ** 2 + (picks[k + 2] - z) ** 2 < 16;
+      if (!near) picks.push(x, y, z, nx / hl, nz / hl);
+    }
+  }
+  return new Float32Array(picks);
 }
 
 export function heroTransfer(m: HeroMesh | null): ArrayBufferLike[] {
   if (!m) return [];
   const out: ArrayBufferLike[] = [m.bounds.buffer];
+  if (m.lobby) out.push(m.lobby.buffer);
   for (const part of [m.opaque, m.detail, m.glass]) {
-    if (part) out.push(part.positions.buffer, part.normals.buffer, part.uvs.buffer, part.colors.buffer, part.extra.buffer, part.indices.buffer, ...(part.frame ? [part.frame.buffer] : []));
+    if (!part) continue;
+    if (m.packed) {
+      const f = part as HeroFaces;
+      out.push(f.a.buffer, f.b.buffer, f.c.buffer, f.d.buffer, f.uvs.buffer, f.colors.buffer, f.extra.buffer, f.bounds.buffer, ...(f.frame ? [f.frame.buffer] : []));
+    } else {
+      const v = part as HeroMeshPart;
+      out.push(v.positions.buffer, v.normals.buffer, v.uvs.buffer, v.colors.buffer, v.extra.buffer, v.indices.buffer, ...(v.frame ? [v.frame.buffer] : []));
+    }
   }
   return out;
 }

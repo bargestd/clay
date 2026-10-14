@@ -1,51 +1,98 @@
-// The streamed chunk layers: buildings (M0), road base and LOD0 street detail (M4). Each turns a worker result into
-// scene objects; the streamer handles radii, priorities, the upload budget and eviction.
+// The streamed chunk layers: buildings (M0), road base and LOD0 street detail (M4), and with M5 the compound walls, the
+// building detail and the authored buildings' small parts. Each turns a worker result into scene objects; the
+// streamer handles radii, priorities, the upload budget and eviction.
+// Every layer with buffers stages them: its objects are made when the result arrives, the streamer puts their vertex
+// buffers on the GPU a few a frame within the upload budget, and the objects are shown when all of it is there
+// (src/stream/streaming.ts). So a chunk never costs a frame more than the budget, whatever its size.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import type { ChunkMesh } from '../gen/buildings';
+import type { HeroFaces, HeroMesh, HeroMeshPart } from '../gen/hero/out';
 import type { DecalMesh, MaskMesh, SolidMesh } from '../gen/roads';
 import type { Props } from '../render/props';
-import { heroBytes, heroGeometry, type HeroMaterials } from '../render/heroMaterial';
+import { heroBytes, heroFaceBytes, heroFaceGeometry, heroGeometry, type HeroMaterials } from '../render/heroMaterial';
+import { warmPrograms, type Warm } from '../render/warm';
 import type { GenChunkResult } from '../workers/protocol';
-import type { Attached, LayerSpec } from './streaming';
+import type { Attached, Cell, LayerSpec } from './streaming';
 
 function box(b: Float32Array): THREE.Box3 {
   return new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
 }
 
-function finish(g: THREE.BufferGeometry, indices: Uint32Array | Uint16Array, bounds: Float32Array): THREE.BufferGeometry {
-  g.setIndex(new THREE.BufferAttribute(indices, 1));
-  g.boundingBox = box(bounds);
-  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+/** A geometry under construction: its vertex buffers are also listed in `bufs`, for the streamer to upload. */
+class Geo {
+  readonly g = new THREE.BufferGeometry();
+  constructor(private readonly bufs: THREE.BufferAttribute[]) {}
+  set(name: string, array: THREE.TypedArray, size: number, normalized = false): this {
+    const a = new THREE.BufferAttribute(array, size, normalized);
+    this.g.setAttribute(name, a);
+    this.bufs.push(a);
+    return this;
+  }
+  /** (the index goes to the GPU when the mesh is first drawn: the streamer counts it in that frame's budget) */
+  finish(indices: Uint32Array | Uint16Array, bounds: Float32Array): THREE.BufferGeometry {
+    this.g.setIndex(new THREE.BufferAttribute(indices, 1));
+    this.g.boundingBox = box(bounds);
+    this.g.boundingSphere = this.g.boundingBox.getBoundingSphere(new THREE.Sphere());
+    return this.g;
+  }
+}
+
+function solidGeometry(m: SolidMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+  const g = new Geo(bufs).set('position', m.positions, 3).set('color', m.colors, 3, true).set('aLayer', m.layers, 1);
+  if (m.road) g.set('aRd', m.road, 4);
+  return g.finish(m.indices, m.bounds);
+}
+
+function decalGeometry(m: DecalMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+  return new Geo(bufs).set('position', m.positions, 3).set('aUv', m.uvs, 2).set('aPrm', m.params, 4).finish(m.indices, m.bounds);
+}
+
+function maskGeometry(m: MaskMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+  return new Geo(bufs).set('position', m.positions, 3).finish(m.indices, m.bounds);
+}
+
+/** Procedural buildings and compound walls: the same attributes and material. */
+function chunkGeometry(m: ChunkMesh, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+  const g = new Geo(bufs).set('position', m.positions, 3).set('uv', m.uvs, 2).set('color', m.colors, 3, true);
+  if (m.styles) g.set('aStyle', m.styles, 4);
+  if (m.walls) g.set('aWall', m.walls, 4);
+  return g.finish(m.indices, m.bounds);
+}
+
+/** overhead cables: line segments */
+function cableGeometry(cables: Float32Array, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const a = new THREE.BufferAttribute(cables, 3);
+  g.setAttribute('position', a);
+  bufs.push(a);
+  g.computeBoundingSphere();
   return g;
 }
 
-function solidGeometry(m: SolidMesh): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
-  g.setAttribute('aLayer', new THREE.BufferAttribute(m.layers, 1));
-  if (m.road) g.setAttribute('aRd', new THREE.BufferAttribute(m.road, 4));
-  return finish(g, m.indices, m.bounds);
-}
-
-function decalGeometry(m: DecalMesh): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-  g.setAttribute('aUv', new THREE.BufferAttribute(m.uvs, 2));
-  g.setAttribute('aPrm', new THREE.BufferAttribute(m.params, 4));
-  return finish(g, m.indices, m.bounds);
-}
-
-function maskGeometry(m: MaskMesh): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-  return finish(g, m.indices, m.bounds);
+// One triangle of no area in each vertex layout the road and street-detail chunks come in, for src/render/warm.ts: the
+// records the workers send, with nothing in them. Built by the functions above, so a layout that changes there
+// changes here (a stand-in triangle with normals, which no chunk has, once compiled programs no chunk used: the real
+// decal program was then made 3.3 s into the Medium bench flight, in a frame of 0.37 to 0.45 s, uncapped)
+const WARM_BOUNDS = new Float32Array(6), WARM_INDEX = new Uint32Array([0, 1, 2]);
+/** `road`: with road coordinates (the wear shader's aRd), which only some of a preset's chunks carry */
+function warmSolid(mat: THREE.Material, name: string, order: number, road: boolean): Warm {
+  const m: SolidMesh = { positions: new Float32Array(9), layers: new Uint8Array(3), colors: new Uint8Array(9), indices: WARM_INDEX, bounds: WARM_BOUNDS };
+  if (road) m.road = new Float32Array(12);
+  return named(new THREE.Mesh(solidGeometry(m, []), mat), name, order);
 }
 
 const solidBytes = (m: SolidMesh | null) => (m ? m.positions.byteLength + m.layers.byteLength + m.colors.byteLength + (m.road?.byteLength ?? 0) + m.indices.byteLength : 0);
 const decalBytes = (m: DecalMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.params.byteLength + m.indices.byteLength : 0);
-const meshBytes = (m: ChunkMesh) => m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + m.indices.byteLength;
+const maskBytes = (m: MaskMesh | null) => (m ? m.positions.byteLength + m.indices.byteLength : 0);
+const meshBytes = (m: ChunkMesh | null) => (m ? m.positions.byteLength + m.uvs.byteLength + m.colors.byteLength + (m.styles?.byteLength ?? 0) + (m.walls?.byteLength ?? 0) + m.indices.byteLength : 0);
+/** the authored buildings of a result: whichever streams it holds, in whichever format */
+function heroMeshBytes(h: HeroMesh | null | undefined): number {
+  if (!h) return 0;
+  let n = 0;
+  for (const p of [h.opaque, h.detail, h.glass]) n += h.packed ? heroFaceBytes(p as HeroFaces | null) : heroBytes(p as HeroMeshPart | null);
+  return n;
+}
 
 function named<T extends THREE.Object3D>(o: T, name: string, renderOrder = 0): T {
   o.name = name;
@@ -56,117 +103,231 @@ function named<T extends THREE.Object3D>(o: T, name: string, renderOrder = 0): T
 /** Render order: opaque detail (0) before the drain stencil mask (5) before terrain and road surfaces (10). */
 export const ORDER = { detail: 0, mask: 5, cut: 10 } as const;
 
-/** Buildings: the procedural chunk mesh, plus (M5, High and Ultra) the chunk's authored buildings in two draws. */
-export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroMaterials): LayerSpec {
-  const heroB = (r: GenChunkResult) => (r.hero ? heroBytes(r.hero.opaque) + heroBytes(r.hero.detail) + heroBytes(r.hero.glass) : 0);
-  // authored buildings' small parts are drawn only within their range (they also dither out towards it)
-  const details = new Set<THREE.Mesh>();
-  const sphere = new THREE.Sphere();
+/** What a layer makes of a result: its scene objects, and the vertex buffers under them. */
+interface Built { objects: THREE.Object3D[]; bufs: THREE.BufferAttribute[]; bytes: number; tris: number; items: number }
+
+/**
+ * The `stage` and `attach` of a layer, from one function that builds a result's objects. They are built once, when
+ * the result arrives; the streamer uploads `bufs`, then `attach` hands the same objects over (`shown`: what else
+ * the layer does when they appear).
+ */
+function staged(build: (c: Cell, r: GenChunkResult) => Built | null, shown?: (c: Cell, r: GenChunkResult, b: Built) => void): Pick<LayerSpec, 'stage' | 'unstage' | 'attach'> {
+  const made = new WeakMap<GenChunkResult, Built | null>();
   return {
-    update(camera) {
-      const R = q.heroDetailR;
-      for (const m of details) {
-        sphere.copy(m.geometry.boundingSphere!);
-        m.visible = camera.position.distanceTo(sphere.center) - sphere.radius < R;
-      }
+    stage(c, r) {
+      const b = build(c, r);
+      made.set(r, b);
+      return b ? b.bufs : [];
     },
-    detach(_c, a) {
-      for (const o of a.objects) if (o instanceof THREE.Mesh) details.delete(o);
-    },
-    kind: 'buildings', memKind: 'buildings', bias: 1,
-    radius: (agl) => Math.min(Math.max(q.minLoadRadius + agl * 2.2, q.minLoadRadius), q.maxLoadRadius),
-    bytes: (r) => (r.mesh ? meshBytes(r.mesh) : 0) + heroB(r),
-    gen: (r) => (r.mesh || r.hero ? { ms: (r.mesh?.genMs ?? 0) + (r.hero?.genMs ?? 0), items: (r.mesh?.buildings ?? 0) + (r.hero?.buildings ?? 0) } : null),
-    attach(c, r) {
-      const objects: THREE.Object3D[] = [];
-      let tris = 0, items = 0;
-      const m = r.mesh;
-      if (m) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-        g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
-        g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
-        if (m.styles) g.setAttribute('aStyle', new THREE.BufferAttribute(m.styles, 4, false));
-        if (m.walls) g.setAttribute('aWall', new THREE.BufferAttribute(m.walls, 4, false));
-        finish(g, m.indices, m.bounds);
-        objects.push(named(new THREE.Mesh(g, material), `chunk_${c.ci}_${c.cj}`));
-        tris += m.indices.length / 3; items += m.buildings;
-      }
-      const h = r.hero;
-      if (h && hero) {
-        if (h.opaque) objects.push(named(new THREE.Mesh(heroGeometry(h.opaque, false, h.bounds), hero.opaque), `hero_${c.ci}_${c.cj}`));
-        if (h.detail) {
-          const dm = named(new THREE.Mesh(heroGeometry(h.detail, false, h.bounds), hero.detail), `herodetail_${c.ci}_${c.cj}`);
-          details.add(dm);
-          objects.push(dm);
-        }
-        if (h.glass) objects.push(named(new THREE.Mesh(heroGeometry(h.glass, true, h.bounds), hero.glass), `heroglass_${c.ci}_${c.cj}`));
-        tris += h.tris; items += h.buildings;
-      }
-      if (!objects.length) return null;
-      return { objects, bytes: (m ? meshBytes(m) : 0) + heroB(r), tris, items };
+    unstage(_c, r) { made.delete(r); },
+    attach(c, r): Attached | null {
+      const b = made.has(r) ? made.get(r)! : build(c, r);
+      made.delete(r);
+      if (!b) return null;
+      shown?.(c, r, b);
+      return { objects: b.objects, bytes: b.bytes, tris: b.tris, items: b.items };
     },
   };
 }
 
-export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality): LayerSpec {
+/** The meshes of a result's authored buildings (the streams it holds), added to `objects`. Packed faces stand at the
+ *  chunk's centre and bring their own depth material for the shadow passes and the picker (`pick`: the picker's list). */
+function heroMeshes(h: HeroMesh, mats: HeroMaterials, c: Cell, objects: THREE.Object3D[], bufs: THREE.BufferAttribute[]): void {
+  const add = (part: HeroFaces | HeroMeshPart | null, mat: THREE.Material, name: string, glass: boolean) => {
+    if (!part) return;
+    let mesh: THREE.Mesh;
+    if (h.packed) {
+      const g = heroFaceGeometry(part as HeroFaces, glass, bufs);
+      // (the night lighting takes the lobby lights from here: src/render/lighting/nightLights.ts)
+      if (glass && h.lobby) g.userData.lobby = h.lobby;
+      mesh = new THREE.Mesh(g, mat);
+      mesh.position.set(h.origin[0], 0, h.origin[1]);
+      if (mats.depth) mesh.customDepthMaterial = mats.depth;
+      mesh.userData.heroFaces = true;
+    } else {
+      mesh = new THREE.Mesh(heroGeometry(part as HeroMeshPart, glass, h.bounds, bufs), mat);
+    }
+    objects.push(named(mesh, `${name}_${c.ci}_${c.cj}`));
+  };
+  add(h.opaque, mats.opaque, 'hero', false);
+  add(h.detail, mats.detail, 'herodetail', false);
+  add(h.glass, mats.glass, 'heroglass', true);
+}
+
+/** The picker draws packed faces with their own depth material (src/render/picker.ts): keep its list of them. */
+function track(pick: Set<THREE.Mesh> | undefined, objects: THREE.Object3D[], on: boolean): void {
+  if (!pick) return;
+  for (const o of objects) {
+    if (!o.userData.heroFaces) continue;
+    if (on) pick.add(o as THREE.Mesh); else pick.delete(o as THREE.Mesh);
+  }
+}
+
+/**
+ * The packed-face programs are used before any chunk needs them: one face of no area with each material, in the
+ * scene while the city loads, drawn in every pass that draws the buildings (the names make them shadow casters, so the
+ * depth program too), then taken away. Asking three to compile ahead is not enough on Metal, where the costly step
+ * comes with a program's first draw (src/render/landmarks.ts found a second of it). They stay until the materials
+ * have stopped changing: the lighting gives the glass its reflection probe a few frames after the first capture.
+ * Returns what to call now and then (the streamer's 4 Hz) to take them away.
+ */
+function warmFaces(scene: THREE.Scene, mats: HeroMaterials): () => void {
+  const face = (glass: boolean): HeroFaces => ({ a: new Float32Array(3), b: new Float32Array(3), c: new Float32Array(3), d: new Float32Array(3),
+    uvs: new Float32Array(4), colors: new Uint8Array(4), extra: new Uint8Array(4), frame: glass ? new Uint8Array(4) : undefined, count: 1, tris: 2, bounds: new Float32Array(6) });
+  const warm: THREE.Mesh[] = [];
+  let draws = 0, since = performance.now(), version = -1;
+  for (const [mat, name, glass] of [[mats.opaque, 'hero_warm', false], [mats.detail, 'herodetail_warm', false], [mats.glass, 'heroglass_warm', true]] as const) {
+    const m = named(new THREE.Mesh(heroFaceGeometry(face(glass), glass, []), mat), name);
+    if (mats.depth) m.customDepthMaterial = mats.depth;
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.onAfterRender = () => { draws++; };
+    scene.add(m);
+    warm.push(m);
+  }
+  return () => {
+    if (!warm.length) return;
+    const v = mats.opaque.version + mats.detail.version + mats.glass.version, now = performance.now();
+    if (v !== version) { version = v; since = now; draws = 0; }
+    if (draws < 192 || now - since < 5000) return;
+    for (const m of warm) { scene.remove(m); m.geometry.dispose(); }
+    warm.length = 0;
+  };
+}
+
+/** Buildings: the procedural chunk mesh, plus (M5, High and Ultra) the chunk's authored buildings in two draws, their
+ *  opaque surfaces and their glass. Their small parts are a layer of their own (heroDetailLayer). `scene`: where the
+ *  packed-face programs are warmed while the city loads. */
+export function buildingLayer(material: THREE.Material, q: Quality, hero?: HeroMaterials, pick?: Set<THREE.Mesh>, scene?: THREE.Scene): LayerSpec {
+  const warmed = hero?.faces && scene ? warmFaces(scene, hero) : undefined;
   return {
+    update: warmed,
+    kind: 'buildings', memKind: 'buildings', bias: 1,
+    radius: (agl) => Math.min(Math.max(q.minLoadRadius + agl * 2.2, q.minLoadRadius), q.maxLoadRadius),
+    bytes: (r) => meshBytes(r.mesh) + heroMeshBytes(r.hero),
+    gen: (r) => (r.mesh || r.hero ? { ms: (r.mesh?.genMs ?? 0) + (r.hero?.genMs ?? 0), items: (r.mesh?.buildings ?? 0) + (r.hero?.buildings ?? 0) } : null),
+    ...staged((c, r) => {
+      const objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
+      let tris = 0, items = 0;
+      const m = r.mesh;
+      if (m) {
+        objects.push(named(new THREE.Mesh(chunkGeometry(m, bufs), material), `chunk_${c.ci}_${c.cj}`));
+        tris += m.indices.length / 3; items += m.buildings;
+      }
+      const h = r.hero;
+      if (h && hero) {
+        heroMeshes(h, hero, c, objects, bufs);
+        tris += h.tris; items += h.buildings;
+      }
+      if (!objects.length) return null;
+      return { objects, bufs, bytes: meshBytes(m) + heroMeshBytes(h), tris, items };
+    }, (_c, _r, b) => track(pick, b.objects, true)),
+    detach(_c, a) { track(pick, a.objects, false); },
+  };
+}
+
+/** how far an authored building may reach beyond its chunk's square (the longest is 190 m), and stand above the ground (m) */
+const HERO_REACH = 200, HERO_TOP = 200;
+
+/**
+ * M5: the small parts of the authored buildings (mullions, frames, sills, rails), a mesh a chunk. They are drawn only
+ * within `heroDetailR` of the camera and dither out towards it (beyond, the glass shader draws the mullion lines), so
+ * they are built and held only for the chunks about that near: a tenth or less of what the buildings layer holds.
+ * The radius leaves room for a building's reach beyond its chunk and for the job to finish before the parts could show.
+ */
+export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THREE.Mesh>): LayerSpec {
+  // each mesh with its bounding sphere in world axes
+  const details = new Map<THREE.Mesh, THREE.Sphere>();
+  return {
+    kind: 'hdetail', memKind: 'hdetail', bias: 0.5,
+    radius: (agl) => (agl < q.heroDetailR + HERO_TOP ? q.heroDetailR * 1.15 + HERO_REACH : 0),
+    bytes: (r) => heroMeshBytes(r.hero),
+    gen: (r) => (r.hero?.detail ? { ms: r.hero.genMs, items: r.hero.buildings } : null),
+    update(camera) {
+      const R = q.heroDetailR;
+      for (const [m, s] of details) m.visible = camera.position.distanceTo(s.center) - s.radius < R;
+    },
+    ...staged((c, r) => {
+      const h = r.hero!;
+      const objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
+      heroMeshes({ ...h, opaque: null, glass: null }, hero, c, objects, bufs);
+      return { objects, bufs, bytes: heroMeshBytes(h), tris: h.tris, items: h.buildings };
+    }, (_c, _r, b) => {
+      track(pick, b.objects, true);
+      for (const o of b.objects) {
+        const m = o as THREE.Mesh;
+        const s = m.geometry.boundingSphere!.clone();
+        s.center.add(m.position);
+        details.set(m, s);
+      }
+    }),
+    detach(_c, a) {
+      track(pick, a.objects, false);
+      for (const o of a.objects) details.delete(o as THREE.Mesh);
+    },
+  };
+}
+
+/** `scene`: where the layer's programs are used while the city loads (src/render/warm.ts) */
+export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality, scene: THREE.Scene): LayerSpec {
+  const warm = [warmSolid(roadMat, 'roads_warm', ORDER.cut, false),
+    named(new THREE.Mesh(decalGeometry({ positions: new Float32Array(9), uvs: new Float32Array(6), params: new Uint8Array(12), indices: WARM_INDEX, bounds: WARM_BOUNDS }, []), decalMat), 'decals_warm', ORDER.cut)];
+  if (q.roadWear > 0) warm.push(warmSolid(roadMat, 'roads_warm', ORDER.cut, true));
+  const warmed = warmPrograms(scene, warm);
+  return {
+    update: warmed,
     kind: 'roads', memKind: 'roads', bias: 0.9,
     // from high up the painted ground carries the roads (and the draw calls go to buildings)
     radius: (agl) => (agl < q.roadMaxAgl ? q.roadRadius : 0),
     bytes: (r) => solidBytes(r.road?.surface ?? null) + decalBytes(r.road?.decals ?? null),
     gen: (r) => (r.road && (r.road.surface || r.road.decals) ? { ms: r.road.genMs, items: 1 } : null),
-    attach(c, r) {
+    ...staged((c, r) => {
       const rb = r.road!;
-      const objects: THREE.Object3D[] = [];
+      const objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
       let tris = 0;
       if (rb.surface) {
-        objects.push(named(new THREE.Mesh(solidGeometry(rb.surface), roadMat), `roads_${c.ci}_${c.cj}`, ORDER.cut));
+        objects.push(named(new THREE.Mesh(solidGeometry(rb.surface, bufs), roadMat), `roads_${c.ci}_${c.cj}`, ORDER.cut));
         tris += rb.surface.indices.length / 3;
       }
       if (rb.decals) {
-        objects.push(named(new THREE.Mesh(decalGeometry(rb.decals), decalMat), `decals_${c.ci}_${c.cj}`, ORDER.cut));
+        objects.push(named(new THREE.Mesh(decalGeometry(rb.decals, bufs), decalMat), `decals_${c.ci}_${c.cj}`, ORDER.cut));
         tris += rb.decals.indices.length / 3;
       }
-      return { objects, bytes: solidBytes(rb.surface) + decalBytes(rb.decals), tris, items: 1 };
-    },
+      return { objects, bufs, bytes: solidBytes(rb.surface) + decalBytes(rb.decals), tris, items: 1 };
+    }),
   };
 }
 
-export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, cableMat: THREE.LineBasicMaterial, props: Props, q: Quality): LayerSpec {
+/** `scene`: where the layer's programs are used while the city loads (src/render/warm.ts) */
+export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, cableMat: THREE.LineBasicMaterial, props: Props, q: Quality, scene: THREE.Scene): LayerSpec {
+  const warm = [warmSolid(solidMat, 'detail_warm', ORDER.detail, false),
+    named(new THREE.Mesh(maskGeometry({ positions: new Float32Array(9), indices: WARM_INDEX, bounds: WARM_BOUNDS }, []), maskMat), 'drainmask_warm', ORDER.mask),
+    named(new THREE.LineSegments(cableGeometry(new Float32Array(6), []), cableMat), 'cables_warm', ORDER.detail)];
+  if (q.roadWear > 0) warm.push(warmSolid(solidMat, 'detail_warm', ORDER.detail, true));
+  const warmed = warmPrograms(scene, warm);
   return {
+    update: warmed,
     kind: 'detail', memKind: 'detail', bias: 0.5,
     // kerbs and drains vanish from a couple of hundred metres up; props stay legible a little higher
     radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
     bytes: (r) => {
       const d = r.detail;
-      return d ? solidBytes(d.solid) + (d.mask ? d.mask.positions.byteLength + d.mask.indices.byteLength : 0) + d.cables.byteLength : 0;
+      return d ? solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength : 0;
     },
     gen: (r) => (r.detail ? { ms: r.detail.genMs, items: r.detail.props.length / 6 } : null),
-    attach(c, r) {
+    ...staged((c, r) => {
       const d = r.detail!;
-      const objects: THREE.Object3D[] = [];
-      let tris = 0, bytes = 0;
+      const objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
+      let tris = 0;
       if (d.solid) {
-        objects.push(named(new THREE.Mesh(solidGeometry(d.solid), solidMat), `detail_${c.ci}_${c.cj}`, ORDER.detail));
+        objects.push(named(new THREE.Mesh(solidGeometry(d.solid, bufs), solidMat), `detail_${c.ci}_${c.cj}`, ORDER.detail));
         tris += d.solid.indices.length / 3;
-        bytes += solidBytes(d.solid);
       }
-      if (d.mask) {
-        objects.push(named(new THREE.Mesh(maskGeometry(d.mask), maskMat), `drainmask_${c.ci}_${c.cj}`, ORDER.mask));
-        bytes += d.mask.positions.byteLength + d.mask.indices.byteLength;
-      }
-      if (d.cables.length) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(d.cables, 3));
-        g.computeBoundingSphere();
-        objects.push(named(new THREE.LineSegments(g, cableMat), `cables_${c.ci}_${c.cj}`, ORDER.detail));
-        bytes += d.cables.byteLength;
-      }
-      props.set(c.key, d.props);
+      if (d.mask) objects.push(named(new THREE.Mesh(maskGeometry(d.mask, bufs), maskMat), `drainmask_${c.ci}_${c.cj}`, ORDER.mask));
+      if (d.cables.length) objects.push(named(new THREE.LineSegments(cableGeometry(d.cables, bufs), cableMat), `cables_${c.ci}_${c.cj}`, ORDER.detail));
       if (!objects.length && !d.props.length) return null;
-      return { objects, bytes, tris, items: d.props.length / 6 };
-    },
+      return { objects, bufs, bytes: solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength, tris, items: d.props.length / 6 };
+    }, (c, r) => props.set(c.key, r.detail!.props)),
     detach(c: { key: number }, _a: Attached) { props.set(c.key, null); },
   };
 }
@@ -176,19 +337,14 @@ export function wallLayer(material: THREE.Material, q: Quality): LayerSpec {
   return {
     kind: 'walls', memKind: 'walls', bias: 0.6,
     radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
-    bytes: (r) => (r.mesh ? meshBytes(r.mesh) : 0),
+    bytes: (r) => meshBytes(r.mesh),
     gen: (r) => (r.mesh ? { ms: r.mesh.genMs, items: r.mesh.buildings } : null),
-    attach(c, r) {
+    ...staged((c, r) => {
       const m = r.mesh!;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2));
-      g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
-      g.setAttribute('aStyle', new THREE.BufferAttribute(m.styles!, 4, false));
-      g.setAttribute('aWall', new THREE.BufferAttribute(m.walls!, 4, false));
-      finish(g, m.indices, m.bounds);
-      return { objects: [named(new THREE.Mesh(g, material), `walls_${c.ci}_${c.cj}`)], bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
-    },
+      const bufs: THREE.BufferAttribute[] = [];
+      const mesh = named(new THREE.Mesh(chunkGeometry(m, bufs), material), `walls_${c.ci}_${c.cj}`);
+      return { objects: [mesh], bufs, bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
+    }),
   };
 }
 

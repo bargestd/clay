@@ -279,7 +279,11 @@ flowchart LR
 
 ### 7.3 GPU uploads and memory
 
-- **Upload budget:** a per-frame byte cap (High 4 MB, Low 1 MB) and a cap on new geometries per frame.
+- **Upload budget:** a per-frame byte cap (`Quality.uploadMB`: High 3 MB, Low 1 MB) and a cap on new geometries per
+  frame. Every chunk layer stages its result (12 Oct 2026): its meshes are built when the result arrives, their vertex
+  buffers go to the GPU a few a frame within the cap (one buffer at least, so no single buffer should be larger than
+  the cap), and the meshes are shown when all of it is there. A chunk's size therefore sets how many frames it takes
+  to appear, never how long a frame is. Index buffers go up with the first draw and are counted in that frame.
 - **Allocation:** preallocated or pooled buffers, either BatchedMesh or merged geometry, chosen by A/B in M0. This avoids allocation churn.
 - **Fade-in:** new content uploads hidden and fades in.
 - **Shader warm-up:** all materials compile at load (`compileAsync` plus warm-up), so streaming never triggers a compile.
@@ -357,6 +361,13 @@ building, written by looking at reference, turned into geometry by a generator i
   planes with the module and floor rhythm drawn by the shader. Both are merged per chunk in two draws (opaque and
   glass); the chunk swaps shell for detail with the dithered crossfade. The silhouette is identical at both levels,
   so nothing faithful is lost at distance.
+- **Format and streaming (12 Oct 2026).** Every face of an authored building is flat with one colour and surface, so
+  a face is one 72-byte record (four corners about the chunk's centre, the uv at two of them, colour, surface values)
+  drawn as an instance of a unit quad; the vertex shader picks the corner and derives the normal
+  (`src/gen/hero/out.ts`, `src/render/heroMaterial.ts`, `Quality.heroPack`). Four vertices and six indices took 152
+  bytes. The small parts (mullions, frames, sills, rails) are a layer of their own (`hdetail`), built and held only
+  for the chunks within about `heroDetailR` of the camera, where they can be seen; the opaque surfaces and the glass
+  come with the building job as before.
 - **Integration.** The building job of a chunk returns the procedural mesh with the authored buildings left out, plus
   the authored meshes, so no building is ever missing or doubled. Authored buildings are excluded from LOD2 blocks,
   compound-wall generation keeps clear of them, and the rooftop clutter skips them (their roofs are authored).
@@ -550,6 +561,13 @@ A later port replaces those two folders.
 - **Deploy:** `npm run deploy` runs the build, copies `public/data`, and publishes to Cloudflare Pages (`wrangler pages deploy`) or GitHub Pages (`gh-pages`), depending on your choice (PLAN §1). Nothing needs special headers.
 
 ## 10. Performance budgets
+
+> **Amended 11 Oct 2026 (Kobina):** the target is now **120 fps on 120 Hz screens and 60 fps on 60 Hz screens, at
+> every preset**; 60 fps is the floor. The frame-time targets and benchmark gates below are replaced by the ones in
+> `.claude/skills/perf-gate/references/budgets.md` (the numbers themselves: `.claude/skills/perf-gate/budgets.json`,
+> checked by `node .claude/skills/perf-gate/scripts/gate.mjs`). The scene budgets below still hold, except that the
+> main-thread and upload budgets halve at 120 fps. Every change to the game goes through the `perf-gate` skill
+> (`CLAUDE.md`).
 
 **Targets** (from the brief):
 

@@ -12,16 +12,13 @@
  * be shadowed by clouds that are not the ones on screen. Same rule the sun
  * direction already lives under.
  */
+// language=GLSL
 export const cloudField = `
-uniform sampler2D uBaseNoise;
-uniform sampler2D uDetailNoise;
+uniform sampler3D uBaseNoise;
+uniform sampler3D uDetailNoise;
 uniform sampler2D uWeather;
 uniform sampler2D uSkyView;
 uniform sampler2D uTransmittance;
-uniform vec2  uBaseTiles;
-uniform float uBaseRes;
-uniform vec2  uDetailTiles;
-uniform float uDetailRes;
 
 uniform vec3  uCamPos;
 uniform vec3  uCamRight;
@@ -31,7 +28,7 @@ uniform float uTanHalfFov;
 uniform float uAspect;
 uniform vec2  uMarchRes;
 uniform vec2  uJitter;
-uniform float uAmortize;
+uniform float uBlock;
 
 uniform vec3  uSunDir;
 uniform vec3  uSunHoriz;
@@ -110,7 +107,7 @@ float heightGradientFor(float h, float type) {
    whole light march instead of being re-fetched at every tap. */
 vec4 sampleWeather(vec3 wp) {
   vec2 wuv = (wp.xz + uWindOffset * 0.4) / max(uWeatherScale, 1.0);
-  return texture2D(uWeather, wuv);
+  return textureLod(uWeather, wuv, 0.0);
 }
 
 /* Distance-driven coverage. Depends only on the ray distance, so it is one
@@ -156,33 +153,52 @@ float cloudDensityW(vec3 wp, float hf, float cov, vec4 w, float detailOn) {
   float covLocal = saturate1(cov * (0.35 + 1.30 * mass));
   if (covLocal < 0.012) return 0.0;
 
+  /*
+   * The density ramp's two edges, worked out BEFORE the volume fetch rather
+   * than after it, because the lower one is also a bound on the fetch itself.
+   *
+   * shape is saturated, so base = shape * grad can never exceed grad; and the
+   * ramp below returns exactly 0.0 for any base at or under its lower edge.
+   * So wherever grad <= rampLo the density is zero whatever the noise says,
+   * and both 3D fetches (base here, erosion below) are skipped. That is most
+   * of the deck: the rise and fall of the height profile, and everywhere the
+   * weather map's coverage leaves the edge above the profile's peak. The
+   * march spends most of its steps looking for cloud in exactly that air.
+   *
+   * It cannot move a pixel: the early return is the value the ramp would
+   * have produced.
+   *
+   * Painterly narrows the density ramp: a hand-painted cloud has a drawn
+   * edge, not a photographic one that dissolves over hundreds of metres.
+   * Narrowed about its MIDPOINT, not its lower bound — dropping the upper
+   * bound alone
+   * moves the half-density surface down with it, which does not sharpen the
+   * cloud, it inflates it: the first attempt turned a field of cumulus into
+   * one solid white mass. Centred, the silhouette stays put and only the
+   * falloff across it tightens.
+   */
+  float lo = 1.0 - covLocal;
+  float soft = max(0.02, uEdgeSoftness * max(uEdgeSoftnessFalloff, 0.1));
+  float mid = lo + soft * 0.5;
+  float halfBand = mix(soft, max(soft * 0.3, 0.02), uPainterly) * 0.5;
+  float rampLo = max(mid - halfBand, 0.0);
+  if (grad <= rampLo) return 0.0;
+
   vec3 wind = vec3(uWindOffset.x, 0.0, uWindOffset.y);
   vec3 skew = vec3(uWindDir.x, 0.0, uWindDir.y) * (hf * uWindSkew);
   vec3 sp = (wp + wind + skew) / max(uBaseScale, 1.0);
   sp.y += uEvolution * 0.02;
-  vec4 b = tex3D(uBaseNoise, sp, uBaseTiles, uBaseRes);
+  vec4 b = tex3D(uBaseNoise, sp);
   float wfbm = b.g * 0.625 + b.b * 0.25 + b.a * 0.125;
   float shape = saturate1(remap(b.r, (wfbm - 1.0) * uBaseStrength, 1.0, 0.0, 1.0));
 
   float base = shape * grad;
-  float lo = 1.0 - covLocal;
-  /* Painterly narrows the density ramp: a hand-painted cloud has a drawn
-     edge, not a photographic one that dissolves over hundreds of metres.
-     Narrowed about its MIDPOINT, not its lower bound — dropping the upper
-     bound alone
-     moves the half-density surface down with it, which does not sharpen the
-     cloud, it inflates it: the first attempt turned a field of cumulus into
-     one solid white mass. Centred, the silhouette stays put and only the
-     falloff across it tightens. */
-  float soft = max(0.02, uEdgeSoftness * max(uEdgeSoftnessFalloff, 0.1));
-  float mid = lo + soft * 0.5;
-  float halfBand = mix(soft, max(soft * 0.3, 0.02), uPainterly) * 0.5;
-  float d = smoothstep(max(mid - halfBand, 0.0), min(mid + halfBand, 1.0), base);
+  float d = smoothstep(rampLo, min(mid + halfBand, 1.0), base);
 
   if (detailOn > 0.5 && d > 0.001 && d < 0.995) {
     vec3 dp = (wp + wind * 1.35) / max(uBaseScale * max(uErosionScaleMul, 0.01), 1.0);
     dp.y += uEvolution * 0.06;
-    vec3 det = tex3D(uDetailNoise, dp, uDetailTiles, uDetailRes).rgb;
+    vec3 det = tex3D(uDetailNoise, dp).rgb;
     float dfbm = det.r * 0.625 + det.g * 0.25 + det.b * 0.125;
     float wisp = mix(1.0 - dfbm, dfbm, saturate1(hf * 3.0));
     float es = mix(uErosionBase, uErosionPeak, pow(saturate1(hf), max(uErosionShape, 0.01)));
@@ -229,6 +245,7 @@ float cloudDensityW(vec3 wp, float hf, float cov, vec4 w, float detailOn) {
  * Sampling the cloud directly overhead puts the shadow under the cloud, which
  * only looks right at noon and looks wrong all day.
  */
+// language=GLSL
 export const cloudShadow = `
 /* Only what cloudField does not already declare — it carries the noise
    atlases, the sun and every shaping term, and re-declaring one is a GLSL
@@ -299,6 +316,7 @@ void main() {
 
 /* ---------------------------------------------------------------- clouds -- */
 /** The march itself. Always compiled after `cloudField`, never instead of it. */
+// language=GLSL
 export const clouds = `
 /* Takes both dist and cov: cov is threaded down to the taps so they stop
    recomputing it, but dist is still needed here for the tap-count LOD below. */
@@ -415,10 +433,10 @@ float multiScatterEnergy(float dl, vec3 lobe) {
 }
 
 void main() {
-  /* When amortizing, each fragment stands in for one of the four sub-positions
-     of a 2x2 block in the history buffer, rotating every frame. */
-  vec2 histCoord = uAmortize > 0.5
-    ? floor(gl_FragCoord.xy) * 2.0 + 0.5 + uJitter
+  /* When amortizing, each fragment stands in for one texel of an NxN block of
+     the history buffer, a different one every frame (uJitter, in texels). */
+  vec2 histCoord = uBlock > 1.5
+    ? floor(gl_FragCoord.xy) * uBlock + 0.5 + uJitter
     : gl_FragCoord.xy;
   vec2 ndc = (histCoord / uMarchRes) * 2.0 - 1.0;
 
@@ -475,9 +493,9 @@ void main() {
   float dtCoarse = dtFine * 4.0;
   float jitter = ign(histCoord + vec2(uFrame * 7.13, uFrame * 3.71)) * uDither;
 
-  vec3 skyZen = texture2D(uSkyView, skyViewUV(vec3(0.0, 1.0, 0.0), uSunHoriz)).rgb * uSkyMultiScatter;
-  vec3 skyHor = texture2D(uSkyView,
-    skyViewUV(normalize(vec3(rd.x, 0.035, rd.z)), uSunHoriz)).rgb * uSkyMultiScatter;
+  vec3 skyZen = textureLod(uSkyView, skyViewUV(vec3(0.0, 1.0, 0.0), uSunHoriz), 0.0).rgb * uSkyMultiScatter;
+  vec3 skyHor = textureLod(uSkyView,
+    skyViewUV(normalize(vec3(rd.x, 0.035, rd.z)), uSunHoriz), 0.0).rgb * uSkyMultiScatter;
 
   float cosSun  = dot(rd, uSunDir);
   float cosMoon = dot(rd, uMoonDir);
@@ -607,6 +625,7 @@ void main() {
 /* Folds the jittered low-res march into a full-resolution history buffer.
    Reprojection treats the cloud deck as a thin shell, which lets the previous
    frame be sampled without a depth buffer. */
+// language=GLSL
 export const cloudResolve = `
 uniform sampler2D uSmall;
 uniform sampler2D uHistory;
@@ -614,6 +633,8 @@ uniform vec2  uSmallTexel;
 uniform vec2  uJitter;
 uniform float uHistoryValid;
 uniform float uBlend;
+uniform float uBlock;
+uniform vec3  uDrift;
 
 uniform vec3  uCamPos;
 uniform vec3  uCamRight;
@@ -633,12 +654,30 @@ uniform float uAltitude;
 uniform float uThickness;
 varying vec2 vUv;
 
+/* The march buffer read where history cannot be: between this frame's samples.
+   Each marched texel is the sky at ONE texel of its block (uJitter), so this
+   interpolates between those positions rather than between block centres —
+   it returns a sample exactly at the texel it was marched for, and a blend of
+   the four nearest samples anywhere else. The march buffer is nearest-filtered
+   (the temporal path below needs its texels unmixed), hence the four taps. */
+vec4 marchBetween() {
+  vec2 s = (floor(gl_FragCoord.xy) - uJitter) / uBlock;
+  vec2 i = floor(s);
+  vec2 f = s - i;
+  vec2 uv = (i + 0.5) * uSmallTexel;
+  vec4 a = texture2D(uSmall, uv);
+  vec4 b = texture2D(uSmall, uv + vec2(uSmallTexel.x, 0.0));
+  vec4 c = texture2D(uSmall, uv + vec2(0.0, uSmallTexel.y));
+  vec4 d = texture2D(uSmall, uv + uSmallTexel);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
 void main() {
   vec4 cur = texture2D(uSmall, vUv);
 
   float isSlot =
-    (abs(mod(floor(gl_FragCoord.x), 2.0) - uJitter.x) < 0.5 &&
-     abs(mod(floor(gl_FragCoord.y), 2.0) - uJitter.y) < 0.5) ? 1.0 : 0.0;
+    (abs(mod(floor(gl_FragCoord.x), uBlock) - uJitter.x) < 0.5 &&
+     abs(mod(floor(gl_FragCoord.y), uBlock) - uJitter.y) < 0.5) ? 1.0 : 0.0;
   float weight = mix(uBlend, 1.0, isSlot);
 
   if (uHistoryValid > 0.5) {
@@ -653,7 +692,19 @@ void main() {
     float t = camAlt < hMid ? tm.y : tm.x;
     if (t < 1.0) t = max(hMid - camAlt, 1000.0) * 3.0;
 
-    vec3 v = (uCamPos + rd * t) - uPrevCamPos;
+    /* Where that piece of cloud WAS, not where this point of the shell was.
+
+       The cloud field is sampled at (world + wind offset), with the base
+       volume slid along its vertical by the evolution, so its features travel
+       against both: what is at P now stood at P + uDrift when the history was
+       marched. Reprojecting the fixed point instead leaves every texel showing
+       the sky as it was at its own last turn, up to N*N frames ago, and a
+       cloud edge moving across them breaks into the block's stipple. Following
+       the drift, the history lines up with what the march would draw now, and
+       only the changes in shape are left to settle. (The base shapes move at
+       exactly this rate; the weather map behind them slower and the erosion
+       detail at its own, which is second order.) */
+    vec3 v = (uCamPos + rd * t + uDrift) - uPrevCamPos;
     float z = dot(v, uPrevFwd);
     if (z > 1.0) {
       vec2 p = vec2(
@@ -680,6 +731,9 @@ void main() {
     }
   }
 
-  gl_FragColor = cur;
+  /* No usable history (the first frames, or a part of the sky that was off
+     screen): this frame's samples alone, interpolated. Nearest would do, and
+     did, but it shows the blocks until every texel has had its turn. */
+  gl_FragColor = marchBetween();
 }
 `;

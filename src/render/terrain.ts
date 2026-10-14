@@ -18,6 +18,7 @@ import { SCULPT_N, SCULPT_P } from '../gen/sculpt';
 import { PAINT_CLASSES } from '../gen/groundPaint';
 import { COAST, COAST_ACTIVE, EDGE_FADE, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import type { TerrainMaps } from '../workers/protocol';
+import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 
 const P = 20;                          // quads per patch edge; NODE.size0 = P * MESH_STEP
@@ -41,6 +42,11 @@ export interface TerrainOptions {
   splatFar: number;
   /** 'blend' (four cells, height-blended) or 'nearest' (dominant class) */
   splat: string;
+  /** the grass shader (Quality.grass): 0 none (no shader code), 1 its colour, 2 with blades close up and the wind */
+  grass?: number;
+  /** gpuocean's inland water may be laid on this terrain (Quality.ocean 2; see setWater). Without it the water
+   *  frame's sampler is not in the shader: one of the fragment stage's 16 texture units back */
+  water?: boolean;
 }
 
 const fract = (x: number) => x - Math.floor(x);
@@ -73,6 +79,8 @@ export class TerrainRenderer {
     uGTex: { value: 0 }, uSplatFar: { value: 500 },
     /** splatting A/B: 0 = the four nearest cells height-blended, 1 = the dominant class only (one texture set) */
     uSplat1: { value: 0 },
+    /** grass: time (s), dryness of the season (0 the rains .. 1 harmattan), -, - */
+    uGrass: { value: new THREE.Vector4(0, 0.4, 0, 0) },
     /** beyond this distance (m) only the dominant ground class is textured */
     uSplatNear: { value: 150 },
     uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGOff2: { value: GTILE.map(() => new THREE.Vector2()) }, uGTile: { value: GTILE.slice() },
@@ -94,6 +102,8 @@ export class TerrainRenderer {
   /** how far the sculpting raises and lowers the ground at most (m): the nodes' culling boxes grow by it */
   private sculptUp = 0;
   private sculptDown = 0;
+  /** the grading's patches compiled into the shaders (GRADE_N): what anything sampling the terrain's heights compiles with */
+  readonly gradeN: number;
   private waterCamera: THREE.Camera | null = null;
   private gradeBytes = 0;
   /** the grading's patches as map rectangles (x0, y0, x1, y1): a node over one may draw vertices past its own sides */
@@ -118,6 +128,8 @@ export class TerrainRenderer {
   constructor(private readonly t: TerrainData, maps: TerrainMaps, shared: SharedUniforms,
     private readonly origin: { value: THREE.Vector3 }, private readonly o: TerrainOptions) {
     this.mode = o.mode;
+    // (the grass's time and season are the game's, shared with the lawns and the blades)
+    this.u.uGrass = shared.uGrass;
     this.nb = maps.nodeBounds;
     this.lvlOff = Array.from({ length: NODE.levels }, (_, l) => nodeLevelOffset(l));
     const u = this.u;
@@ -189,8 +201,10 @@ export class TerrainRenderer {
     // the M0 sky's blue ambient comes twice (hemisphere light and environment map); less of the latter on the ground
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
     // the grading is compiled for the patches the data has: none, and it is not in the shader at all
-    const gradeN = Math.min(GRADE_MAX, t.grade?.patches.length ?? 0);
-    m.defines = { ...m.defines, GRADE_N: gradeN, SCULPT: 0, PAINT: 0 };
+    const gradeN = this.gradeN = Math.min(GRADE_MAX, t.grade?.patches.length ?? 0);
+    const grass = Math.max(0, Math.min(2, Math.round(o.grass ?? 0)));
+    const water = o.water ? 1 : 0;
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, WATER_TEX: water, SCULPT: 0, PAINT: 0 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
@@ -204,13 +218,15 @@ export class TerrainRenderer {
         // gpuocean's inland water goes on where the terrain has water, under the haze (see setWater): its frame is
         // premultiplied linear radiance with its coverage in alpha, first row at the top
         .replace('#include <fog_fragment>', `
+          #if WATER_TEX > 0
           if (uWaterOn > 0.5 && gWet > 0.02) {
             vec4 wo = texture2D(uWaterTex, vec2(gl_FragCoord.x, uWaterRes.y - gl_FragCoord.y) / uWaterRes);
             gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - gWet * wo.a) + gWet * wo.rgb * uWaterGain;
           }
+          #endif
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-s${this.material?.defines?.SCULPT ?? 0}-p${this.material?.defines?.PAINT ?? 0}`;
+    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-gr${grass}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-p${this.material?.defines?.PAINT ?? 0}`;
     this.material = m;
     this.meshes = [g, gq].map((geo, n) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -225,7 +241,7 @@ export class TerrainRenderer {
 
     // the picker renders depth with this (the patch grid only becomes terrain in the vertex shader)
     this.pickMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN, SCULPT: 0 };
+    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN, GRASS: 0, SCULPT: 0 };
     this.pickMaterial.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, { uOrigin: origin, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
@@ -567,7 +583,7 @@ const COAST_GLSL = /* glsl */ `
  *  is lo inside a cutting's edge, hi outside it). gradeSnap moves a vertex within reach of that edge onto it, so the
  *  step is drawn as a vertical face. For the fragment shader: the slope of hi (east, north) and the distance to the
  *  edge, from the filtered texture. */
-const GRADE_GLSL = /* glsl */ `
+export const GRADE_GLSL = /* glsl */ `
   #if GRADE_N > 0
   uniform highp sampler2D uGrade;       // per mesh vertex: hi, lo, sd
   uniform vec3 uGrQ;                    // mesh grid: x0, y1, 1 / res
@@ -645,7 +661,7 @@ export const SCULPT_GLSL = /* glsl */ `
 
 /** heights: mirrors TerrainSampler.heightAt (Catmull-Rom on u16 samples, ring outside the detail domain, cross-fade,
  * the coast model, the grading) */
-const HEIGHT_GLSL = /* glsl */ `
+export const HEIGHT_GLSL = /* glsl */ `
   uniform highp usampler2D uHD;
   uniform highp usampler2D uHR;
   uniform vec4 uDRect;      // detail heightmap: x0, y1, 1 / res
@@ -787,6 +803,12 @@ function patchVertex(vs: string): string {
       if (h < uSeaCull - 0.09 * sp) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
 }
 
+// Texture units, counted in the running game on 12 Oct 2026 (WebGL gives a fragment shader 16): this fragment shader
+// uses 14 on Low and Medium (the two slope maps, three macro textures, the class map, three ground arrays, the night
+// texture, the coast and grade fields, three's environment map and its DFG table) and, with gpuocean's water frame
+// and the sun's shadow atlas, 16 of 16 on High and Ultra. There is no room for another sampler there: one more and
+// the program does not link. Before adding one, take one out or put two in one texture. (The vertex shader's five
+// are counted apart: heights x2, cover, coast, grade.)
 const FRAG_PARS = /* glsl */ `
   uniform sampler2D uSlD;
   uniform sampler2D uSlR;
@@ -803,9 +825,11 @@ const FRAG_PARS = /* glsl */ `
   uniform vec3 uMacWarm;
   uniform float uMacBG;
   uniform vec4 uWater;
-  uniform sampler2D uWaterTex;
+  #if WATER_TEX > 0
+  uniform sampler2D uWaterTex;           // gpuocean's inland water frame (presets that have it: TerrainOptions.water)
   uniform vec2 uWaterRes;
   uniform float uWaterGain;
+  #endif
   uniform float uWaterOn;
   uniform highp usampler2D uCls;
   uniform float uClsOn;
@@ -820,6 +844,10 @@ const FRAG_PARS = /* glsl */ `
   uniform float uSplatFar;
   uniform float uSplat1;
   uniform float uSplatNear;
+  #if GRASS > 0
+  uniform vec4 uGrass;
+  ${GRASS_GLSL}
+  #endif
   uniform vec3 uGOff[9];
   uniform vec2 uGOff2[9];
   uniform float uGTile[9];
@@ -936,7 +964,7 @@ const FRAG_MAP = /* glsl */ `
   // textures, height-blended
   vec3 gMod = vec3(1.0);
   vec3 gTn = vec3(0.0, 0.0, 1.0);
-  float tRough = 0.94, gAo = 1.0, gWet = 0.0;
+  float tRough = 0.94, gAo = 1.0, gWet = 0.0, gGrass = 0.0;
   #if PAINT > 0
   float gPaint = 0.0;
   vec3 pCol = vec3(0.0);
@@ -980,6 +1008,8 @@ const FRAG_MAP = /* glsl */ `
       for (int k = 1; k < 4; k++) if (w[k] > w[best]) best = k;
       for (int k = 0; k < 4; k++) w[k] = k == best ? 1.0 : 0.0;
     }
+    // (how much of this ground is grass: the grass class, and under half of the sparse one)
+    for (int k = 0; k < 4; k++) gGrass += c[k] == 2 ? w[k] : (c[k] == 4 ? 0.4 * w[k] : 0.0);
     float splat = uGTex * (1.0 - smoothstep(uSplatFar * 0.6, uSplatFar, dist));
     if (splat > 0.0) {
       float bl = smoothstep(0.3, 0.7, gnoise(wxz * 0.045 + 17.0));
@@ -1025,6 +1055,38 @@ const FRAG_MAP = /* glsl */ `
   // keeping a little of the photographed murk, glossy, so the sky's reflection carries it like on the sea
   // Where gpuocean draws that water (High and Ultra, uWaterOn), this is the ground under it instead: wet, and seen
   // only through the water's thin edge.
+  #if GRASS > 0
+  // ---- grass, where the ground classes say grass (Quality.grass). The photograph is of the dry season, when grass is
+  // straw: its light and dark are kept (paths, worn patches, shade) and its hue goes to grass, greener in the rains
+  // (uGrass.y, the season), in patches. Level 2: close up, blades (a grain drawn out along the wind) and, at any
+  // range, gusts crossing it as bands of lighter, laid-over grass. (The look is grassGlsl.ts's, which the blades and the
+  // hand-built sites' lawns share; the blades' field (grass.ts) takes its density from the same classes.)
+  if (gGrass > 0.02) {
+    float lush = grassLush(uGrass.y);
+    float gPatch = grassPatch(wxz);
+    vec3 green = grassGreen(gPatch, lush);
+    float cover = grassCover(gGrass, gPatch, lush);
+    vec3 gc = green * clamp(glum(mac) / 0.15, 0.55, 1.5);
+    // under the grass blades (grass.ts, uGrass.z their radius): the ground between them, in their shade
+    if (uGrass.z > 0.0) gc *= mix(0.72, 1.0, smoothstep(uGrass.z * 0.45, uGrass.z, dist));
+    #if GRASS > 1
+    vec2 wdir = vec2(${GRASS_WIND[0]}, ${GRASS_WIND[1]});
+    float gust = grassGust(wxz, uGrass.x);
+    gc *= 0.9 + 0.24 * gust;
+    float gNear = 1.0 - smoothstep(18.0, 75.0, dist);
+    if (gNear > 0.0) {
+      // blades: a fine grain, drawn out along the wind and leaning with the gust
+      vec2 bp = vec2(dot(wxz, vec2(-wdir.y, wdir.x)) * 11.0, dot(wxz, wdir) * 2.6 + gust * 1.5);
+      float blade = gnoise(bp) * 0.6 + gnoise(bp * 2.7 + 7.3) * 0.4;
+      gc *= 1.0 + (blade - 0.5) * 0.55 * gNear;
+      gTn = normalize(gTn + vec3(wdir * (blade - 0.5) * 0.5 * gNear, 0.0) * cover);
+    }
+    gTn = normalize(gTn + vec3(wdir * (gust - 0.5) * 0.22, 0.0) * cover);
+    tRough = mix(tRough, 0.82, cover * gust);
+    #endif
+    mac = mix(mac, gc, cover);
+  }
+  #endif
   vec3 waterCol = uWaterOn > 0.5 ? mac * gMod * gAo * 0.5 : mix(uWater.rgb, macW * 0.35, uWater.a);
   diffuseColor.rgb = mix(mac * gMod * gAo, waterCol, gWet);
   tRough = mix(tRough, uWaterOn > 0.5 ? 0.45 : 0.05, gWet);

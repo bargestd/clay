@@ -299,10 +299,109 @@ the N1.
   by its road's band wherever its middle lies: on the flat floor of a cutting pieces were 62 m and whole blocks took
   one road's coordinates.
 
+### Road audit (14 Oct): buildings, barriers, lights, medians, crossings
+
+Kobina, 14 Oct, after "commit" (16ad7e2): check all the roads. (1) whole buildings in the middle of a road, (2)
+buildings reaching onto roads, (3) steel crash barriers in the road (Tetteh Quarshie) and traffic lights missing,
+(4) no medians where there are medians, (5) crossings without the right kerbs or a paved place to stand.
+
+`tools/roads/audit.py` counts all five city-wide from the stage files (`cd pipeline && uv run python
+../tools/roads/audit.py --out=x.json`, 20 s; the JSON lists the worst places). Before -> after:
+
+| | before | after |
+|---|---|---|
+| footprints with their middle or half on a paved carriageway / reaching > 0.6 m onto one | 2,185 / 13,183 | 341 / 189 (*) |
+| the same on unpaved roads | 2,791 / 19,256 | 4 / 16 |
+| footprints on sidewalks | 568 / 2,655 | 0 / 0 |
+| guardrail / median barrier on a carriageway | 10.4 km / 8.5 km (of 77.8 / 64.0) | 0 / 0 (62.7 / 51.6 km left) |
+| bus stops and shelters on a carriageway | 63 / 23 | 0 (58 had no room and were dropped) |
+| signalised junctions / approaches / heads; approaches with no head | 57 / 202 / 310; 7 | 98 / 352 / 550; 1 |
+| median islands | none (bare ground between the kerbs) | 1,290 islands, 95 ha, 874 planted |
+| zebras with a paved place to stand at both ends / one / neither | 37 / 123 / 197 of 357 | 280 / 51 / 28 of 359 |
+
+(*) what is left on paved surfaces stands on car parks, squares, forecourts and aprons (OSM areas, not roads: a kiosk
+in a car park), or is a roof over the road (79) or an authored building (81), all left alone on purpose.
+
+How (`pipeline/accra_pipeline/clearance.py`, new; roads.py):
+
+- **Nothing had ever tested a footprint against a road.** A road is an OSM line with a width that is mostly a default;
+  a footprint is traced (OSM) or detected (Open Buildings, which takes lorries, bridges and market sheds for
+  buildings). Each gives way where it is the weaker evidence:
+  - `fit_ways`: a minor road (unclassified, residential, living street, service, track) whose width nobody mapped
+    (`w_tag`: no width or lanes tag) narrows to the buildings that line it when they pinch it over a fifth of its
+    length (`FIT_SHARE`), down to `FIT_CLS` (2.6 to 4.2 m). 7,193 roads, 736 km; 4,661 to their least width. Under
+    4.6 m a road is one lane. traffic.py gets the fitted widths (it runs `roads.run` up to the cuttings).
+  - `clear`: a footprint mostly on a carriageway (or with its middle on it) goes; one reaching onto it is cut back to
+    0.3 m from the edge and kept while half of it is left. Never: roofs (filling-station canopies, `min_height` >=
+    2.5 m) or anything authored (src/hero/areas, landmarks.gen.ts). Open Buildings shapes under a deck over 3 m high
+    go (17). A big building (>= 120 m2) on a minor road of unmapped width that would lose more than 25 m2 or 15% keeps
+    its footprint and the road stops at its walls (1,628 roads at 1,578 buildings: service ways drawn through
+    malls, markets, factories). 5,214 dropped (mostly Open Buildings under 30 m2 on residential roads), 23,556 cut.
+  - -> `cache/stage/clear.pkl`; `pack.py` applies it (`clearance.apply`). A cut building keeps its old middle so it
+    stays in its chunk and pack (moving it put one building in a pack outside the grid). **plots.py, vegetation.py,
+    traffic.py's parking and the hero tools still read the uncut buildings_t.pkl**: walls round a dropped building
+    still stand (no wall stands in a road: plots cut against the road shapes). Rerun `plots` when convenient.
+  - Sidewalks, drains, landings and median islands give way to every building left (`_tiles`); footpaths stop at
+    buildings (571).
+- **Barriers**: rails and barriers were cut only round junction circles, so where a slip road or loop ran alongside
+  (every interchange) or a road had been widened, they stood in it. Now every carriageway, sidewalk and landing is cut
+  out of them with `GUARD_KEEP` to spare (0.4 m rail, 0.25 m barrier: less than they stand from their own road) and
+  pieces under 12 m go. Bus stops step out from the kerb until they are clear of every road, or go.
+- **Signals**: crossings tagged `crossing=traffic_signals` are signals (15 stood at no site: +10 sites). OSM maps
+  only 57 signalised junctions in the detail area. `tools/roads/sigcand.py` lists junctions of main roads with no
+  signal (179); the 62 biggest were looked at in Street View (look only, `svlook.mjs`, scratch): 32 have heads, 30
+  showed none or could not be told. The 32 are `roads.SIGNALS_SEEN` (their OSM node ids); more by hand in the edits
+  file (`"signals": [{"node": id}]`). The 115 smaller candidates were not looked at. An approach with no room on its
+  kerb tries the far side, further back, then the far corner across the junction (7 -> 1 with no head).
+  traffic.py rerun: 352 of 352 approaches placed.
+- **Medians**: the ground between a dual carriageway's centre lines (as far as each has its partner beside it, at most
+  18 m apart edge to edge), minus every carriageway, sidewalk, landing, building, deck footprint, cutting and water,
+  without threads under 0.6 m, is an island (pack surface kind 4). Under 2.4 m wide it is paved, wider it is planted
+  (material 11, `L.turf`: the road shader's laterite scan in grass greens, drier patches and bare earth; no fetch of
+  its own). Flat in the base road layer (so it is there from the air), 11 cm up, under its kerbs' tops.
+  `Quality.medians` (on everywhere; off leaves them out of the meshes).
+- **Crossings**: every zebra has a landing at both ends: 3.8 x 1.8 m, paved, at road level, the kerb dropped across
+  it, cut out of the sidewalk (so it reads as a dropped section) or through the median island as a refuge; drains are
+  covered there. A landing that would fall on another carriageway or a building is not made (the 51 + 28 left).
+- **Kerbs across the road at every bridge end** (what read as barriers across the carriageway at Tetteh Quarshie):
+  where a road leaves the ground for a deck, its ground surface ends across the carriageway, and kerbs are the outline
+  of the kerbed surfaces, so that edge got one, often painted black and yellow. Boxes across each deck's two ends
+  (`deck_ends`) take them out, city-wide. Shots `docs/screens/roads-audit/compare-5.jpg` (before | after).
+- Poses: `tools/roads/auditposes.json`; shots `docs/screens/roads-audit-before/` and `roads-audit/` (same build,
+  live data then staged data), side by side in `roads-audit/compare-*.jpg`. The checks ran on a scratch copy of the
+  game serving the staged packs (a folder of symlinks with `public/data/v1` -> the staging folder, its own vite config
+  with `preserveSymlinks`), and the packs went live after (rsync of `p_*`, `r_*`, manifest).
+
+```
+Perf: road audit (buildings off carriageways, barriers cut back, 41 more signal sites, median islands, crossing
+      landings, kerbs off deck joints)
+Scales with: data only. The islands and landings are flat polygons in the chunks' existing road meshes (1,290 and
+  687 city-wide); a planted pixel costs what any road layer does (the scan it already fetches, two noise evaluations)
+Frame, Quality.medians off / on, same production build and staged data, High 1920x1080, median of 3 x 240 frames,
+  pages alternating (uncapped):
+  Liberation Road at eye level (lib-median-eye): 8.0 / 7.5 / 8.7 ms off, on, off; the next three pages 15.7 / 14.3 /
+    13.1 (machine)
+  a zebra and its landings (landing-2): 7.9 / 8.2 ms
+  Liberation Road from 60 m (lib-median-air): 7.9 and 7.0 on, 7.2 off, 7.4 and 6.7 with a no-op qset
+  -> no difference to be told from the noise (about 0.5 ms here). The live-data against staged-data pages (all the
+  changes at once, dev servers) were not usable: the two "before" pages disagreed by 5 ms.
+Draws / triangles: no difference beyond what had streamed (344-378 draws, 3.0-3.6 M at lib-median-eye either way)
+Main thread: nothing per frame.  Worker: road chunk job 15-24 ms on and off (same pages)
+Download: road packs 11.06 -> 11.30 MB (after flyable); building packs 16.594 -> 16.592 MB; signals.json 43 -> 76 kB
+  (fetched at start, does not hold up flyable); traffic.bin 3.65 -> 3.67 MB (after flyable). Nothing else.
+Per preset: the same data on all four; Quality.medians on on all four
+Bench flight: not run: the machine's load stood at 9 to 15 throughout (the Claude app's renderer at about 480% CPU)
+Not measured: a quiet machine; Medium, Ultra and Low frames at a median; GPU memory per island (the road meshes'
+  share is under the 1% the stats move by between pages)
+```
+
 ## Running the data
 
 - `npm run data -- roads` then `cd pipeline && uv run python ../tools/roads/interchanges.py && uv run python
   ../tools/roads/footbridges.py`, then `plots` if road widths changed (walls follow the roads), then pack.
+  Since 14 Oct the roads stage also writes `cache/stage/clear.pkl` (buildings on carriageways), which pack applies,
+  and changes widths and signal sites that the lane graph reads: rerun `uv run python -m accra_pipeline.traffic`
+  after it (120 s), then `uv run python ../tools/roads/audit.py` to see the five counts.
 - **Walls (from the Buildings session, 12 Oct):** `plots.py` was rewritten: plots are cut against the real road,
   sidewalk, shoulder, drain, bridge, cutting and water shapes (the `cut_areas` lines are kept). A full `plots` run now
   takes about 9 minutes, not 150 s; check one with `tools/walls/wallcheck.py`. That session swapped the wall packs
@@ -419,6 +518,13 @@ Not measured: a quiet machine; Medium and Ultra; a far view while the terrain's 
 ```
 
 ## Open
+
+- Road audit (14 Oct): the 115 smaller unsignalised junctions from `sigcand.py` are not looked at, nor the 30 of the
+  62 that showed no heads from one viewpoint (some may have them out of frame). Rerun `plots` so walls round the 5,214
+  dropped buildings go (plots.py does not read clear.pkl yet; neither do vegetation.py or the hero tools). 4,661 minor
+  roads went to their least width (2.6 to 4.2 m): look at a few in Nima, Chorkor and Jamestown. 79 zebras still lack a
+  landing at one or both ends (another carriageway or a building is there). Landings are plain pavers: tactile blocks
+  would read better. Median islands are not broken for U-turn gaps OSM does not map.
 
 - Tetteh Quarshie: the banks are the model's, the terrain under them is the wide graded cut. So for about 10 m behind
   each bank top what is drawn (the model) stands up to 3 m above what things stand on (the terrain): a person, a

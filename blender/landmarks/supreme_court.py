@@ -58,7 +58,7 @@ ARMS_BLUE = A.op("render", "#2d4f98", rough=0.6)
 ARMS_GREEN = A.op("render", "#1f7a3c", rough=0.6)
 AC_GREY = A.op("metal", "#d4d4cf", rough=0.5, metal=0.3)
 STONE = A.op("stone", "#b49a76", rough=0.85, wear=0.3)
-LAWN = A.op("render", "#5b8a3c", rough=0.95, wear=0.1)
+LAWN = A.op("lawn", "#5b8a3c", rough=0.95, wear=0.1)     # the grass shader's look, and the blades on High and Ultra
 HEDGE = A.op("render", "#3c6a2e", rough=0.95)
 PAVER = A.op("tile", "#9a3d30", rough=0.85, wear=0.35)
 SOIL = A.op("render", "#6b4a35", rough=0.95)
@@ -862,6 +862,10 @@ for x, y in ((18.6, -57.6), (30.2, -57.6), (90.0, -54.0)):                # eith
     rot = random.uniform(0, 2 * math.pi)
     PLACE.append((PALM_STEM, (x, y, 0.0), rot, (sc, sc, sc)))
     PLACE.append((PALM_CROWN, (x, y, 0.0), rot, (sc, sc, sc)))
+# the trees, palms and shrubs are the game's own vegetation now (Kobina, 12 Oct 2026): their places go to the pipeline
+PLACE, PLANTS = A.take_plants(PLACE, {TREE_TRUNK.name: ("tree", 1.05), PALM_STEM.name: ("palm", 0.82), SHRUB.name: ("shrub", 0.2)},
+                              (TREE_CANOPY.name, TREE_CANOPY2.name, PALM_CROWN.name))
+A.write_plants("supreme-court", S, PLANTS)
 print(len(PLACE), "instances")
 
 A.instances("perch_sc", PLACE)

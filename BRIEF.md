@@ -436,6 +436,9 @@ Give them headlights at night. Render them instanced, with LODs and culling.
 - 60 fps at 1080p on High, on a desktop-class GPU (Apple M-series Pro or Max, or a mid-range discrete GPU); Ultra on a
   discrete GPU.
 - 30 fps on Low, on a mid-range phone.
+- (amended 11 Oct 2026) 120 fps on 120 Hz screens and 60 fps on 60 Hz screens, at every preset on the hardware it is
+  for. 60 fps is the floor: this replaces the three frame-rate lines above. Whatever is added to the game, the frame
+  rate stays. The gates are in `.claude/skills/perf-gate/references/budgets.md`.
 - Flyable within 10 s of opening the page on broadband.
 - No frame longer than 33 ms while streaming at top speed.
 
