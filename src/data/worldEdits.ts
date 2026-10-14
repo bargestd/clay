@@ -11,6 +11,7 @@
 // Roads drawn in the editor are kept whole, as Clay's road entities (src/roads/drawn.ts).
 import type { DrawnRoad } from '../roads/drawn';
 import type { SculptLayerRec } from '../gen/sculpt';
+import type { PaintLayerRec } from '../gen/groundPaint';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -130,6 +131,9 @@ export interface WorldEditsData {
   /** the ground sculpted in the editor: its layers (Clay's sculpt rows), each a few 500 m tiles of metres added
    *  (src/gen/sculpt.ts) */
   sculpt?: { layers: SculptLayerRec[] };
+  /** the ground painted in the editor: its layers, each a ground class (or an eraser) and a strength a 10 m cell of
+   *  the blocks it touched (src/gen/groundPaint.ts) */
+  paint?: { layers: PaintLayerRec[] };
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];
@@ -153,7 +157,11 @@ export class WorldEdits {
     try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
-    this.data = pick ? { v: 1, settings: pick.settings ?? {}, blocks: pick.blocks ?? {}, landmarks: pick.landmarks ?? {}, roads: pick.roads ?? [], ...(pick.layers ? { layers: pick.layers } : {}), ...(pick.sculpt ? { sculpt: pick.sculpt } : {}) } : EMPTY();
+    // (every part the file has: the ones listed here are the ones it must have)
+    if (pick) {
+      const { savedAt: _, ...rest } = pick;
+      this.data = { ...rest, v: 1, settings: rest.settings ?? {}, blocks: rest.blocks ?? {}, landmarks: rest.landmarks ?? {}, roads: rest.roads ?? [] };
+    } else this.data = EMPTY();
   }
 
   json(): string {

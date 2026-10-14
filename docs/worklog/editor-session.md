@@ -321,6 +321,47 @@ Not done: the hand-built models as library entries (a faithful copy needs the la
 authored materials; a placeholder linked to one moves the original instead); writing a moved hand-built model back
 into its Blender site file.
 
+## 15 Oct 2026: painting the ground
+
+**Paint Ground** (toolbar; Clay's Paint Texture: its bar of layer swatches, radius, strength, Shift to erase, and its
+brush's falloff from `SplatMap.paint`). Clay paints four splat weights over its own biome blend; here the layers are
+the game's ground classes (laterite, earth, grass, leaves, sparse, sand, mud, rock, concrete), on the pipeline's 10 m
+cells. A painted cell takes the class from 96/255 of strength on (its ground textures close up, the grass shader and
+the grass blades follow it) and the class's colour over the photograph as strongly as it was painted, keeping a
+little of its light and shade. Water is never painted over (the water tools' job). Strokes of one class within two
+seconds are one row under "Painted ground" (Clay's coalescing, as sculpting); a later row paints over an earlier
+one, an eraser row takes paint back, the eye and Delete leave a row out, and a row can be given another class whole in
+Properties. Saved in `world.json` `paint` (a strength a cell of each block a row touched).
+
+How it is drawn: the class texture becomes two bytes a cell (`src/render/groundPaint.ts`: the painted class and
+strength in the second), read in the same `texelFetch` the terrain's fragment shader makes already, behind a
+`PAINT` define (`src/render/terrain.ts`): a world without paint keeps the one-byte texture and the shader as it was.
+A world with paint compiles it in at load with the city's programs and paints the classes when they arrive; in the
+editor, picking the tool makes it. A stroke updates the touched cells' row spans of the texture (three's ranges
+are one row each, counted in four components a texel whatever the format, and not used before the first upload).
+
+Also fixed: `WorldEdits.load` copied only the parts it knew, so saved `assets` (since 738f83a) would have been dropped
+on the next load; it keeps every part now. The check's `reload` step saves a world with paint and an asset into the
+browser's copy and loads it again (a static build: the dev server reads the file).
+
+### Perf
+
+```
+Perf: painted ground (Paint Ground)
+Scales with: pixels of the detail domain (one fetch they make already, a few multiply-adds); no per-frame CPU
+Frame, PAINT 1 (25 blocks painted round the view) -> PAINT 0 (uncapped interval, median of rounds x 240 frames,
+  M3 Pro, Chromium, 1920x1080, High; load average 6 to 19, so absolute times are inflated):
+  street (25 m up, 6 rounds): 11.70 vs 11.50 ms (+0.2, ranges overlap: 11.1-12.1 against 11.2-12.2)
+  bench (150 m up, 3 rounds): 13.90 vs 14.00 ms
+  air (600 m up, 3 rounds): 12.30 vs 12.40 ms
+Draws: none added. GPU memory: +6.4 MB (the class texture at two bytes a cell) only for a world with paint; CPU +12.8 MB
+Main thread: a stamp composes the touched blocks' layers (2,500 cells a block) and updates their rows
+Off (no paint): nothing made, the shader as it was (PAINT 0); no Quality field: paint is the world's data, like sculpt
+Bench flight: not run (world.json has no paint)
+Not measured: other hardware; Low and Medium (same shader path)
+```
+Tools: `node tools/editor/paintprof.mjs [--poses=street,bench,air] [--rounds=3]`; `check.mjs --steps=ground,reload`.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -334,6 +375,8 @@ into its Blender site file.
 - `window.__accra.editor`: `setOpen(on)`, `open`, `store` (Clay's zustand store), `host`, `tools`.
 - `node tools/editor/assetprof.mjs`: N placed assets shown and hidden in turn, with the build's longest frame.
 - `node tools/editor/sculptprof.mjs`: the sculpted terrain against the terrain without the sculpt code.
+- `node tools/editor/paintprof.mjs`: the terrain with its paint path against without.
+- `__accra.editor.snapshot()`: the world edits as Save would write them, without writing (reload checks).
 
 ## Gotchas
 

@@ -55,7 +55,7 @@ next build, as in flight-sim.
 | File | What changed, and why |
 |---|---|
 | `App.tsx` | The viewport is the game's canvas (`src/editor/GameViewport.tsx`) instead of Clay's R3F `<Viewport>`; no world menu (the game's world is its data); the chrome shows only while editing (the status bar always); selecting reveals Properties; no tool cursors baked during render (`renderToStaticMarkup` inside a render broke the hook order) |
-| `core/types.ts` | The game's entity kinds (`block`, `structure`, `area`, `plant`, `landmark`, `streetlife`, `street`: a city street picked for its surface, apart from Clay's drawn `road`) and tools (`blocks`, `place.plant`, `paint.plant`, `place.structure`, `place.asset`, `area.draw`, `road.surface`) |
+| `core/types.ts` | The game's entity kinds (`block`, `structure`, `area`, `plant`, `landmark`, `streetlife`, `street`: a city street picked for its surface, apart from Clay's drawn `road`) and tools (`blocks`, `place.plant`, `paint.plant`, `place.structure`, `place.asset`, `area.draw`, `road.surface`); the kind `paint` (a layer of painted ground, apart from `terrain`, which sculpt rows and the Ground row share) |
 | `core/EditorModule.ts`, `core/moduleRegistry.ts` | A module may draw an entity's Properties (`PropertiesComponent`, `kinds`; `registry.propertiesFor`, which takes a singleton row's own module first: the sea and the inland water are both `water`) |
 | `state/store.ts` | Cut to the scene graph, selection, grouping, tools and undo: Clay's terrain, landmasses, rivers, atmosphere, world documents and render settings are gone. Added: editor open, picked and isolated blocks, unsaved count, status line, `registerExpander`. Back with Clay's road tools: `roadPaint` and a `heightfield`, which is the game's terrain (its `size` only sets how long Add Spline Road makes a road). `EditPolicy` (`setEditPolicy`): the game narrows what Delete, Duplicate, Group and a Layers drag do to its rows (a block's row is un-isolated, not deleted; the city's buildings are not copied or filed outside their block). A history entry keeps the entities record by reference (every action replaces records, none mutates one), not a clone of every entity: an isolated block holds a thousand and more |
 | `state/bootstrap.ts` | Seeds the game's world (`src/editor/seed.ts`); the game's keys (scale is X, S flies; T and N stay the game's; O H F Z the camera tools; B opens the Blocks window); Ctrl+S saves into the world data |
@@ -64,7 +64,7 @@ next build, as in flight-sim.
 | `modules/placement.ts` | The place tools are the game's (a plant, a footbridge, a building of the Buildings panel), made by the owning module's `createEntity`; Place Asset places the armed library asset as Clay's asset browser does (an arrangement as a group of pieces) |
 | `styles.css` | Tokens scoped to the editor's trees (`.clay`, `.ctx-root`, `.hint-pop`) instead of `:root`, and the page-wide `html`/`body` rules dropped: the game owns the page |
 | `ui/Toolbar.tsx` | The game's tool groups (Clay's Road and Paint Road with the footbridge and the road surface; the camera tools; Blocks opens the Blocks window; White box); Save, Files, Play |
-| `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface, Place Building, Place Asset), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look) and sculpt bar |
+| `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface, Place Building, Place Asset), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look), sculpt bar, and texture paint bar with the game's ground classes for layers |
 | `ui/Inspector.tsx` | Titled Properties; draws the owning module's fields (by the row's id first) |
 | `ui/Hierarchy.tsx` | Past 200 rows only those in view are drawn (988 rows re-rendering cost 150–225 ms an edit; windowed, 12 ms) |
 | `ui/StatusBar.tsx`, `ui/StatusToolbox.tsx`, `ui/DebugPanel.tsx` | The game's bar: Fly-to search, where you are, quality, night, trees, the edit switch; the Debug drop-up holds the labels (one switch and the kinds), the overlays, the terrain's debug and the city's layers; a Credits drop-up for the data licences |
@@ -73,7 +73,7 @@ next build, as in flight-sim.
 
 ## Not copied
 
-Clay's own modules (rivers, water bodies, bridges, tunnels, rocks, settlements…; its terrain sculpting and asset library are copied as above), its R3F viewport,
+Clay's own modules (rivers, water bodies, bridges, tunnels, rocks, settlements…; its terrain sculpting and asset library are copied as above; its Paint Texture's `splatMap.ts` is Clay's terrain's own whole-world RGBA map, so Paint Ground (`src/editor/modules/paint.tsx`) takes its brush falloff and paints the game's ground classes instead), its R3F viewport,
 gizmos and post FX, its world document I/O, `WorldMenu.tsx`, `ProfilerOverlay.tsx`, and the tests (vitest is not in
 this project). `PlanetEarthIcon.tsx` notes that its SVG's licence (SVG Repo) is unconfirmed; it draws the toolbar's
 globe.

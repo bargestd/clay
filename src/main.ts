@@ -32,6 +32,8 @@ import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
+import type { GroundPaint } from './render/groundPaint';
+import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
 import type { EditorHost } from './editor/host';
@@ -188,6 +190,8 @@ async function main(): Promise<void> {
   let seaCull = true;
   /** the ground classes, kept for gpuocean's inland water (whichever of the two arrives last asks for it) */
   let groundClasses: { classes: Uint8Array; w: number; h: number } | null = null;
+  /** the ground classes are in: the editor's painted ground goes onto them (set once the world edits are) */
+  let onClasses: (() => void) | null = null;
   let inlandAsked = false;
   const tryInland = () => {
     if (!gpuSea || !groundClasses || inlandAsked) return;
@@ -266,6 +270,7 @@ async function main(): Promise<void> {
       } else if (m.type === 'ground') {
         terrainR?.setClasses(m.classes, m.w, m.h);
         groundClasses = { classes: m.classes, w: m.w, h: m.h };
+        onClasses?.();
         tryInland();
         memory.add('ground', m.w * m.h);
         timings.groundClasses = m.ms;
@@ -362,6 +367,26 @@ async function main(): Promise<void> {
     const grid = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY };
     const sd = composeSculpt(worldEdits.data.sculpt?.layers, grid);
     if (sd) { tdata.sculpt = sd; terrain.sculpt = new SculptField(sd, sd.tiles); gpuSculpt(); }
+  }
+  // ground painted in the editor (src/render/groundPaint.ts): the ground classes with the paint in a second byte, made
+  // for a world with paint once its classes are in (or at the editor's first stroke); the terrain shader reads it
+  // (PAINT) only then, compiled in now, with the city's programs, for a world that has some
+  let groundPaint: Promise<GroundPaint | null> | null = null;
+  const paintGround = (): Promise<GroundPaint | null> => {
+    const gc = groundClasses, tr = terrainR as TerrainRenderer | null;
+    if (!gc || !tr) return Promise.resolve(null);
+    return (groundPaint ??= import('./render/groundPaint').then((m) => {
+      const d = tdata.detail.bounds;
+      const gp = new m.GroundPaint(gc.classes, gc.w, gc.h, d[0], d[3], frame.detail[0], frame.detail[1], frame.chunk);
+      for (const [k, t] of composeSaved(worldEdits.data.paint?.layers, cellsPerBlock(frame.chunk))) gp.set(k, t);
+      tr.setPaint(true, gp.texture);
+      return gp;
+    }));
+  };
+  if (worldEdits.data.paint?.layers.some((l) => l.visible)) {
+    (terrainR as TerrainRenderer | null)?.setPaint(true);
+    onClasses = () => { paintGround().catch((e: unknown) => console.error('painted ground', e)); };
+    if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
   pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, wear: q.roadWear > 0 });
@@ -707,7 +732,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround,
     sculptAtlas: () => {
       // (the first stroke of a session without sculpting: an empty field, then the atlas)
       if (!tdata.sculpt) tdata.sculpt = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY, tiles: {} };

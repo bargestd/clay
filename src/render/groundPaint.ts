@@ -1,0 +1,78 @@
+// The ground classes with the editor's painting in them (src/gen/groundPaint.ts), as the terrain reads them: the
+// pipeline's 10 m class grid (R: class in the low nibble, building coverage in the high one) with a second byte (G: the
+// painted class in the high nibble, how strongly its colour replaces the photograph in the low one), in the same texel
+// the terrain's fragment shader fetches already, so painting costs it no fetch. Made only when there is paint (a world
+// with none keeps the one-byte texture): one more byte a cell, on the GPU and here. A block repainted updates its rows
+// of the texture, not the texture.
+import * as THREE from 'three';
+import { CLASS_FROM, CELL, WATER_CLASS, cellsPerBlock } from '../gen/groundPaint';
+import { memory } from '../stream/memory';
+
+export class GroundPaint {
+  readonly texture: THREE.DataTexture;
+  private readonly rg: Uint8Array;
+  private readonly n: number;
+  /** the class grid's north-west corner (local m), and the block grid's origin */
+  constructor(private readonly base: Uint8Array, readonly w: number, readonly h: number, private readonly x0: number, private readonly y1: number,
+    private readonly bx0: number, private readonly by0: number, chunk: number) {
+    this.n = cellsPerBlock(chunk);
+    this.rg = new Uint8Array(w * h * 2);
+    for (let i = 0; i < w * h; i++) this.rg[i * 2] = base[i];
+    const t = new THREE.DataTexture(this.rg, w, h, THREE.RGIntegerFormat, THREE.UnsignedByteType);
+    t.internalFormat = 'RG8UI';
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.unpackAlignment = 1;
+    t.needsUpdate = true;
+    // (until its first upload, which is whole, a change needs no range: three would upload the ranges alone)
+    t.onUpdate = () => { this.fresh = false; };
+    this.texture = t;
+    memory.add('ground', w * h);
+  }
+  private fresh = true;
+
+  /** a block's composed paint (src/gen/groundPaint.ts composePaint), or none: its cells as the pipeline made them */
+  set(key: string, tile: Uint8Array | null): void {
+    const [ci, cj] = key.split(',').map(Number), n = this.n;
+    // the block's cells in the grid (rows run south from the grid's north edge)
+    const i0 = Math.round((this.bx0 + ci * n * CELL - this.x0) / CELL), jN = Math.round((this.y1 - (this.by0 + (cj + 1) * n * CELL)) / CELL);
+    let any = false;
+    for (let jj = 0; jj < n; jj++) {
+      const j = jN + jj;                      // texture row (jj from the block's north edge)
+      if (j < 0 || j >= this.h) continue;
+      let lo = Infinity, hi = -1;
+      for (let ii = 0; ii < n; ii++) {
+        const i = i0 + ii;
+        if (i < 0 || i >= this.w) continue;
+        const o = j * this.w + i, b = this.base[o];
+        // (the tile's cells run north from the block's south edge)
+        const c = ((n - 1 - jj) * n + ii) * 2, cls = tile ? tile[c] : 0, s = tile ? tile[c + 1] : 0;
+        let r = b, g = 0;
+        if (s > 0 && (b & 15) !== WATER_CLASS) {
+          if (s >= CLASS_FROM) r = (b & 0xf0) | cls;
+          g = (cls << 4) | Math.max(1, Math.round(s / 17));
+        }
+        if (this.rg[o * 2] === r && this.rg[o * 2 + 1] === g) continue;
+        this.rg[o * 2] = r;
+        this.rg[o * 2 + 1] = g;
+        lo = Math.min(lo, i);
+        hi = Math.max(hi, i);
+      }
+      // (the cells it changed in this row: three uploads a range as part of one row, and counts four components a
+      // texel whatever the format)
+      if (hi >= 0) { if (!this.fresh) this.texture.addUpdateRange((j * this.w + lo) * 4, (hi - lo + 1) * 4); any = true; }
+    }
+    if (any) this.texture.needsUpdate = true;
+  }
+
+  /** the cell at local (x, y): its two bytes (scripted checks) */
+  at(x: number, y: number): [number, number] {
+    const i = Math.floor((x - this.x0) / CELL), j = Math.floor((this.y1 - y) / CELL), o = j * this.w + i;
+    return [this.rg[o * 2], this.rg[o * 2 + 1]];
+  }
+
+  dispose(): void {
+    this.texture.dispose();
+    memory.remove('ground', this.w * this.h);
+  }
+}

@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { coastTexels, NODE, nodeLevelOffset, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
 import { GRADE_MAX, type GradeField } from '../gen/terrainSampler';
 import { SCULPT_N, SCULPT_P } from '../gen/sculpt';
+import { PAINT_CLASSES } from '../gen/groundPaint';
 import { COAST, COAST_ACTIVE, EDGE_FADE, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import type { TerrainMaps } from '../workers/protocol';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
@@ -189,7 +190,7 @@ export class TerrainRenderer {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
     // the grading is compiled for the patches the data has: none, and it is not in the shader at all
     const gradeN = Math.min(GRADE_MAX, t.grade?.patches.length ?? 0);
-    m.defines = { ...m.defines, GRADE_N: gradeN, SCULPT: 0 };
+    m.defines = { ...m.defines, GRADE_N: gradeN, SCULPT: 0, PAINT: 0 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
@@ -209,7 +210,7 @@ export class TerrainRenderer {
           }
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-s${this.material?.defines?.SCULPT ?? 0}`;
+    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-s${this.material?.defines?.SCULPT ?? 0}-p${this.material?.defines?.PAINT ?? 0}`;
     this.material = m;
     this.meshes = [g, gq].map((geo, n) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -245,6 +246,22 @@ export class TerrainRenderer {
       m.defines.SCULPT = on;
       m.needsUpdate = true;
     }
+  }
+
+  /** the editor's painted ground (src/render/groundPaint.ts): its class texture (the ground classes with the paint in
+   *  a second byte) once it is made, and whether the shader reads the paint at all (PAINT: compiled in only for a world
+   *  that has some, at load or at the first stroke) */
+  setPaint(on: boolean, classes: THREE.Texture | null = null): void {
+    if (classes) {
+      const old = this.u.uCls.value;
+      this.u.uCls.value = classes;
+      this.u.uClsOn.value = 1;
+      if (old && old !== classes) old.dispose();
+    }
+    const m = this.material as THREE.Material & { defines: Record<string, unknown> };
+    if (m.defines.PAINT === (on ? 1 : 0)) return;
+    m.defines.PAINT = on ? 1 : 0;
+    m.needsUpdate = true;
   }
 
   setMode(mode: TerrainMode): void {
@@ -792,6 +809,10 @@ const FRAG_PARS = /* glsl */ `
   uniform float uWaterOn;
   uniform highp usampler2D uCls;
   uniform float uClsOn;
+  #if PAINT > 0
+  // the painted classes' colours (src/gen/groundPaint.ts PAINT_CLASSES), linear
+  const vec3 GPAL[9] = vec3[9](${PAINT_CLASSES.map((c) => { const k = new THREE.Color(c.colour); return `vec3(${k.r.toFixed(4)}, ${k.g.toFixed(4)}, ${k.b.toFixed(4)})`; }).join(', ')});
+  #endif
   uniform mediump sampler2DArray uGAlb;
   uniform mediump sampler2DArray uGNrm;
   uniform mediump sampler2DArray uGOrm;
@@ -916,6 +937,10 @@ const FRAG_MAP = /* glsl */ `
   vec3 gMod = vec3(1.0);
   vec3 gTn = vec3(0.0, 0.0, 1.0);
   float tRough = 0.94, gAo = 1.0, gWet = 0.0;
+  #if PAINT > 0
+  float gPaint = 0.0;
+  vec3 pCol = vec3(0.0);
+  #endif
   if (uClsOn > 0.5 && eD > 0.0) {
     vec2 gp = vec2(vLoc.x - uDB.x, uDB.w - vLoc.y) * 0.1 - 0.5;
     gp += (vec2(gnoise(wxz * 0.11), gnoise(wxz * 0.11 + 5.7)) - 0.5) * 1.3 + (vec2(gnoise(wxz * 0.7 + 1.3), gnoise(wxz * 0.7 + 9.1)) - 0.5) * 0.4;
@@ -923,12 +948,25 @@ const FRAG_MAP = /* glsl */ `
     vec2 f = gp - floor(gp);
     ivec2 mx = textureSize(uCls, 0) - 1;
     int c[4];
+    #if PAINT > 0
+    // (the painted ground rides in the same texels' second byte: the painted class, and how strongly, out of 15)
+    uvec2 t0 = texelFetch(uCls, clamp(i0, ivec2(0), mx), 0).rg, t1 = texelFetch(uCls, clamp(i0 + ivec2(1, 0), ivec2(0), mx), 0).rg;
+    uvec2 t2 = texelFetch(uCls, clamp(i0 + ivec2(0, 1), ivec2(0), mx), 0).rg, t3 = texelFetch(uCls, clamp(i0 + ivec2(1, 1), ivec2(0), mx), 0).rg;
+    c[0] = int(t0.r & 15u); c[1] = int(t1.r & 15u); c[2] = int(t2.r & 15u); c[3] = int(t3.r & 15u);
+    #else
     c[0] = int(texelFetch(uCls, clamp(i0, ivec2(0), mx), 0).r & 15u);
     c[1] = int(texelFetch(uCls, clamp(i0 + ivec2(1, 0), ivec2(0), mx), 0).r & 15u);
     c[2] = int(texelFetch(uCls, clamp(i0 + ivec2(0, 1), ivec2(0), mx), 0).r & 15u);
     c[3] = int(texelFetch(uCls, clamp(i0 + ivec2(1, 1), ivec2(0), mx), 0).r & 15u);
+    #endif
     float w[4];
     w[0] = (1.0 - f.x) * (1.0 - f.y); w[1] = f.x * (1.0 - f.y); w[2] = (1.0 - f.x) * f.y; w[3] = f.x * f.y;
+    #if PAINT > 0
+    vec4 pw = vec4(float(t0.g & 15u), float(t1.g & 15u), float(t2.g & 15u), float(t3.g & 15u)) / 15.0 * vec4(w[0], w[1], w[2], w[3]);
+    gPaint = pw.x + pw.y + pw.z + pw.w;
+    if (gPaint > 0.0) pCol = (GPAL[min(int(t0.g >> 4u), 8)] * pw.x + GPAL[min(int(t1.g >> 4u), 8)] * pw.y
+      + GPAL[min(int(t2.g >> 4u), 8)] * pw.z + GPAL[min(int(t3.g >> 4u), 8)] * pw.w) / gPaint;
+    #endif
     for (int k = 1; k < 4; k++) for (int q = 0; q < k; q++) if (w[k] > 0.0 && w[q] > 0.0 && c[k] == c[q]) { w[q] += w[k]; w[k] = 0.0; }
     float wet = 0.0;
     for (int k = 0; k < 4; k++) wet += c[k] == 9 ? w[k] : 0.0;
@@ -978,6 +1016,11 @@ const FRAG_MAP = /* glsl */ `
       tRough = mix(tRough, clamp(so.g * 1.05, 0.8, 1.0), s);
     }
   }
+  #if PAINT > 0
+  // ---- painted ground (Paint Ground in the editor): the painted class's colour over the photograph, as strongly as it
+  // was painted, keeping a little of the photograph's light and shade; its textures and grass are its class's (above)
+  if (gPaint > 0.0) mac = mix(mac, pCol * mix(1.0, glum(mac) / max(glum(pCol), 0.02), 0.35), gPaint);
+  #endif
   // open water inside the detail domain (lagoons, the reservoir, rivers) until M7 brings real water: a dark teal body
   // keeping a little of the photographed murk, glossy, so the sky's reflection carries it like on the sea
   // Where gpuocean draws that water (High and Ultra, uWaterOn), this is the ground under it instead: wet, and seen

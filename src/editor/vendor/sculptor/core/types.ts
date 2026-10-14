@@ -87,7 +87,9 @@ export type EntityKind =
   /** the vehicles, people, dogs and birds round the camera (src/npc) */
   | 'streetlife'
   /** one of the city's streets (a pipeline way), picked with the road surface tool; drawn roads are Clay's `road` */
-  | 'street';
+  | 'street'
+  /** Accra Flight: a layer of ground painted with Paint Ground (its ground class, a strength a 10 m cell) */
+  | 'paint';
 
 export interface EntityBase {
   id: string;

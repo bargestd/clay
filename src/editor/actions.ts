@@ -36,6 +36,13 @@ export function saveAll(): Promise<void> {
   return saving;
 }
 
+/** the world edits as Save would write them, without writing them (scripted checks: a reload from this browser's copy) */
+export function snapshot(): string {
+  for (const m of accraModules()) m.save?.();
+  saveLayout(useEditor.getState().entities);
+  return host().worldEdits.json();
+}
+
 /** both edit files, as downloads */
 export function downloadAll(): void {
   for (const m of accraModules()) m.save?.();

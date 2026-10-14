@@ -38,6 +38,7 @@ import type { RoadClassId } from '@sculptor/modules/roads/RoadsModule';
 import { addRoadHere } from '../../../modules/drawnRoads';
 import { CATEGORIES } from '../../../modules/placedBuildings';
 import { assetStore } from '@sculptor/modules/assets/assetRegistry';
+import { PAINT_CLASSES } from '../../../../gen/groundPaint';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
@@ -331,6 +332,23 @@ export default function ToolOptions() {
         <span className="to-name">building</span>
         <MiniSelect label="Kind" value={t.buildingCategory} options={Object.entries(CATEGORIES).map(([k, c]) => ({ value: k, label: `${c.label} · ${c.w}×${c.d} m · ${c.floors} fl` }))} onChange={(v) => t.set({ buildingCategory: v })} />
         <Hint>click the ground to place one (or arm a kind in the Buildings panel) · then move, turn and stretch it with the gizmo · it is built like the city's own buildings, into the block's mesh</Hint>
+      </>
+    );
+  } else if (tool === 'paint.texture') {
+    content = (
+      <>
+        <span className="to-name">paint ground</span>
+        <div className="to-layers">
+          {PAINT_CLASSES.map((l, i) => (
+            <button key={l.name} className={`to-layer ${t.paintClass === i ? 'to-layer-on' : ''}`} style={{ borderColor: l.colour }} onClick={() => t.set({ paintClass: i })}>
+              <span className="to-swatch" style={{ background: l.colour }} />
+              {l.name}
+            </button>
+          ))}
+        </div>
+        <MiniSlider label="Radius" value={brush.radius} min={2} max={SCULPT_RADIUS_MAX} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
+        <MiniSlider label="Strength" value={Math.min(1, brush.strength)} min={0.01} max={1} step={0.01} onChange={(v) => setBrush({ strength: v })} />
+        <Hint>Shift to erase · on the 10 m ground cells: a cell takes the class (its textures and grass) and its colour over the photograph · strokes of one class join one layer in Layers</Hint>
       </>
     );
   } else if (tool === 'place.asset') {

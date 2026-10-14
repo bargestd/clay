@@ -14,6 +14,8 @@ export interface ToolSettings {
   buildingCategory: string;
   /** the library asset Place Asset puts down (Clay's asset library: src/editor/modules/placedAssets.tsx) */
   assetId: string;
+  /** the ground class Paint Ground paints (src/gen/groundPaint.ts PAINT_CLASSES) */
+  paintClass: number;
   /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
    *  classifier, null only selects */
   surfaceBrush: SurfaceKind | 'auto' | null;
@@ -34,6 +36,7 @@ export const useTools = create<ToolSettings>((set) => ({
   bridgeStyle: 'arch',
   buildingCategory: 'house',
   assetId: 'proc/crate',
+  paintClass: 2,
   surfaceBrush: null,
   areaDraft: [],
   blocksOpen: false,

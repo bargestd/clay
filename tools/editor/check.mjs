@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -459,6 +459,67 @@ try {
     await page.waitForTimeout(1500);
     console.log('  undone:', JSON.stringify(await placed()), '| SU Tower', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks['su-tower'] ?? null)));
     void ed;
+  }
+  if (steps.has('ground') || steps.has('reload')) {
+    // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    await page.evaluate(async () => {
+      const s = window.__accra.editor.store.getState();
+      s.isolate([]); s.select([]);
+      window.__accra.editor.tools.getState().set({ paintClass: 8 });
+      s.setBrush({ radius: 60, strength: 1, falloff: 0.5 });
+      s.setTool('paint.texture');
+      await window.__accra.editor.host.groundPaint();
+    });
+    await page.waitForTimeout(1500);
+    const mid = await page.evaluate(([x, y]) => { const p = window.__accra.editor.host.pick(x, y); return p ? [p.x, -p.z] : null; }, [c.x + c.w * 0.5, c.y + c.h * 0.62]);
+    const cell = () => page.evaluate(async ([x, y]) => (await window.__accra.editor.host.groundPaint())?.at(x, y) ?? null, mid);
+    const before = await cell();
+    await page.mouse.move(c.x + c.w * 0.4, c.y + c.h * 0.62);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) { await page.mouse.move(c.x + c.w * (0.4 + i * 0.01), c.y + c.h * 0.62); await page.waitForTimeout(30); }
+    await page.mouse.up();
+    await page.waitForTimeout(800);
+    await shot('30-ground-painted');
+    const painted = await cell();
+    const rows = () => page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'paint').map((e) => `${e.name}:${Object.keys(e.data.tiles).join('+')}`));
+    console.log('ground: cell under the middle', JSON.stringify(before), '->', JSON.stringify(painted), '(class in the low nibble, painted class << 4 | strength)', '| rows', JSON.stringify(await rows()),
+      '| shader PAINT', await page.evaluate(() => window.__accra.editor.host.terrainR().material.defines.PAINT));
+    await page.keyboard.down('Shift');
+    await page.mouse.move(c.x + c.w * 0.48, c.y + c.h * 0.62);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i++) { await page.mouse.move(c.x + c.w * (0.48 + i * 0.01), c.y + c.h * 0.62); await page.waitForTimeout(30); }
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(800);
+    console.log('  Shift erases ->', JSON.stringify(await cell()), '| rows', JSON.stringify(await rows()));
+    if (steps.has('reload')) {
+      // the world as Save would write it, into this browser's copy (a static build reads it: the dev server reads the file)
+      await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); window.__accra.editor.tools.getState().set({ assetId: 'proc/watertower' }); s.setTool('place.asset'); });
+      await page.mouse.click(c.x + c.w * 0.5, c.y + c.h * 0.62);
+      await page.waitForTimeout(1500);
+      const snap = await page.evaluate(() => window.__accra.editor.snapshot());
+      const j = JSON.parse(snap);
+      console.log('  saved:', 'paint layers', j.paint?.layers.length ?? 0, '| assets', j.assets?.length ?? 0);
+      const p2 = await browser.newPage({ viewport: { width: 1600, height: 960 } });
+      p2.on('pageerror', (e) => { errors.push(e.message); console.error('  page error (reload):', e.message); });
+      p2.on('console', (m) => { if (m.type() === 'error') { errors.push(m.text().slice(0, 300)); console.error('  console error (reload):', m.text().slice(0, 300)); } });
+      await p2.addInitScript((v) => { try { localStorage.setItem('accra.worldEdits', v); } catch { /* */ } }, snap.replace(/"savedAt": \d+/, `"savedAt": ${Date.now() + 3600e3}`));
+      await p2.goto(`${base}?q=${args.q ?? 'high'}#@${pose}`);
+      await p2.waitForFunction(() => window.__accra?.editor, null, { timeout: 180000, polling: 250 });
+      await p2.evaluate(() => window.__accra.idle(90000));
+      await p2.waitForTimeout(3000);
+      const back = await p2.evaluate(async ([x, y]) => {
+        const h = window.__accra.editor.host, gp = await h.groundPaint(), a = await h.placedAssets();
+        return { cell: gp?.at(x, y) ?? null, assets: a.count, paint: h.terrainR().material.defines.PAINT };
+      }, mid);
+      console.log('  reloaded from the saved copy:', JSON.stringify(back));
+      await p2.screenshot({ path: join(out, '31-ground-reloaded.jpg'), type: 'jpeg', quality: 85 });
+      await p2.close();
+    }
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 3; k++) s.undo(); s.setTool('select'); });
+    await page.waitForTimeout(800);
+    console.log('  undone ->', JSON.stringify(await cell()), '| rows', JSON.stringify(await rows()));
   }
 } finally {
   await browser.close();

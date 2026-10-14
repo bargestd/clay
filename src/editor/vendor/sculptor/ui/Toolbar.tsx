@@ -100,6 +100,9 @@ export default function Toolbar() {
         <button className={`tool ${editActive('place.building') ? 'tool-active' : ''}`} title="Place Building: the Buildings panel's kinds, Clay's and Accra's; click the ground" onClick={() => setTool('place.building')}>
           <Icon name="place.building" />
         </button>
+        <button className={`tool ${editActive('paint.texture') ? 'tool-active' : ''}`} title="Paint Ground: the ground classes (Clay's Paint Texture); Shift erases" onClick={() => setTool('paint.texture')}>
+          <Icon name="paint.texture" />
+        </button>
         <button className={`tool ${editActive('place.asset') ? 'tool-active' : ''}`} title="Place Asset: the asset armed in the Assets panel (Clay's library); click the ground" onClick={() => setTool('place.asset')}>
           <Icon name="place.asset" />
         </button>

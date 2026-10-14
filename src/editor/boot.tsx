@@ -13,11 +13,12 @@ import { frameTick } from './frame';
 import { BlocksModal } from './ui/BlocksModal';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
+import { snapshot } from './actions';
 import '@sculptor/styles.css';
 import '@sculptor/ui/hierarchy.css';
 import './editor.css';
 
-interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost } }
+interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost; snapshot?: () => string } }
 
 export function boot(host: EditorHost, api: Api): void {
   setHost(host);
@@ -44,6 +45,8 @@ export function boot(host: EditorHost, api: Api): void {
     /** the game's own tool settings (src/editor/tools.ts: the armed building kind, white box…) */
     tools: useTools,
     host,
+    /** the world edits as Save would write them (nothing is written) */
+    snapshot,
     get open() { return useEditor.getState().editing; },
     async setOpen(on: boolean) {
       useEditor.getState().setEditing(on);

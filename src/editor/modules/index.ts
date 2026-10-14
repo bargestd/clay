@@ -7,6 +7,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { moduleOf, registerAccra } from '../accra';
 import { groundModule, inlandModule, lifeModule, seaModule, skyModule } from './world';
 import { sculptModule } from './sculpt';
+import { paintModule } from './paint';
 import { roadsModule } from './roads';
 import { drawnRoadsModule } from './drawnRoads';
 import { blockRowsRemoved, blocksModule } from './blocks';
@@ -25,6 +26,7 @@ export function registerAccraModules(): void {
   registerAccra(skyModule());
   // (before the Ground: both are `terrain`, and a sculpt layer's kind finds the first; the Ground row goes by its id)
   registerAccra(sculptModule());
+  registerAccra(paintModule());
   registerAccra(groundModule());
   registerAccra(seaModule());
   registerAccra(inlandModule());
