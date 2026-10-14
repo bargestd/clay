@@ -91,6 +91,18 @@ export interface Quality {
    *  and kerbs as precast kerbstones. 0 off (the M4 look), 1 on, 2 with close-range relief (crack and patch edges
    *  shaded from a height field). `?wear=0|1|2` overrides */
   roadWear: number;
+  /** the grading (graphics pass, 11 and 12 Oct 2026): roads dug through higher ground (the N1 under Dimples, the N4 at
+   *  Legon, Ring Road under Ako Adjei) run in vertical-walled cuttings, the land beside them level with the
+   *  roundabouts over them. It is the shape of the ground, so every preset has it (buildings, roads and collision
+   *  stand on it); the field is there to measure it and to fall back. Costs 35 kB before flyable, 0.4 MB of texture,
+   *  three rectangle tests per terrain vertex and pixel, five texture fetches a pixel inside a site's rectangle, and a
+   *  few more fetches for the vertices beside a wall (docs/worklog/graphics-session.md for what could be measured).
+   *  Off: no fetch, no texture, no shader code (and the three roundabouts' roads then lie on the ungraded ground) */
+  grade: boolean;
+  /** signal heads (src/traffic/signalHeads.ts) are drawn within this distance of the camera (m); 0 = none. Two
+   *  instanced draws of the heads in range (a junction has 2 to 15), rebuilt when the camera has moved 60 m. The
+   *  controllers behind them run on every preset: vehicles obey the same lights whatever is drawn */
+  signalRadius: number;
   /** the sea: 0 the flat M0 plane; 1 a GLSL ocean after gpuocean's wave model (src/render/water), only ever by
    *  request (`?qset=ocean:1`); 2 gpuocean itself, on WebGPU next to the game and composited into the post chain
    *  (src/render/gpuocean). Where 2 cannot run (no WebGPU in the browser, `light` off) the plane stays and the HUD
@@ -155,7 +167,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 250,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
-    roadWear: 0,
+    roadWear: 0, grade: true, signalRadius: 260,
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false,
   },
   medium: {
@@ -165,7 +177,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 300,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
-    roadWear: 0,
+    roadWear: 0, grade: true, signalRadius: 350,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, lifeShadows: 1, flowRadius: 2500, lifeArt: true,
   },
   high: {
@@ -175,7 +187,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroDetailR: 450,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75,
-    roadWear: 1,
+    roadWear: 1, grade: true, signalRadius: 450,
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, lifeShadows: 2, flowRadius: 3500, lifeArt: true,
   },
   ultra: {
@@ -185,7 +197,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroDetailR: 800,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1,
-    roadWear: 2,
+    roadWear: 2, grade: true, signalRadius: 600,
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, lifeShadows: 2, flowRadius: 5000, lifeArt: true,
   },
 };

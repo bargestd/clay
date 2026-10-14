@@ -154,6 +154,26 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number): He
           hK = 0.96 + 0.06 * vn(hWq * vec2(0.5, 30.0));
         } else if (hFin < 7.5) {        // precast
           hK = 0.9 + 0.14 * hMot;
+        } else if (hFin > 12.5) {       // grass on made ground beside the terrain's: patches of a few metres, and a finer grain
+          hK = 0.86 + 0.18 * vn(hWq * 0.07) + 0.10 * vn(hWq * 0.9);
+        } else if (hFin > 11.5) {       // stone pitching on a bank: rubble of about 0.4 m set in paler mortar
+          vec2 pq = hWq / 0.42, pi = floor(pq), pf = pq - pi;
+          float d1 = 9.0, d2 = 9.0;
+          vec2 pid = pi;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+            vec2 o = vec2(float(i), float(j));
+            vec2 r = o + 0.1 + 0.8 * vec2(hh12(pi + o), hh12(pi + o + 17.3)) - pf;
+            float dd = dot(r, r);
+            if (dd < d1) { d2 = d1; d1 = dd; pid = pi + o; } else if (dd < d2) d2 = dd;
+          }
+          float joint = hNear * (1.0 - smoothstep(0.03, 0.13, sqrt(d2) - sqrt(d1)));
+          hK = mix(0.7 + 0.5 * hh12(pid + 3.7), 1.3, joint) * (0.9 + 0.2 * hMot);
+        } else if (hFin > 10.5) {       // precast facing panels on a retaining wall: 1.5 x 0.75 m in running bond
+          vec2 pq = hWq / vec2(1.5, 0.75);
+          pq.x += 0.5 * mod(floor(pq.y), 2.0);
+          vec2 pf = fract(pq);
+          float j = hNear * (1.0 - smoothstep(0.0, 0.035, min(min(pf.x, 1.0 - pf.x) * 1.5, min(pf.y, 1.0 - pf.y) * 0.75)));
+          hK = (0.9 + 0.14 * hh12(floor(pq))) * (0.92 + 0.1 * hMot) * (1.0 - 0.45 * j);
         } else if (hFin > 9.5) {        // ribbed metal cladding: vertical ribs every 0.2 m, panel seams every 6 m
           float rb = fract(hWq.x / 0.2);
           hK = mix(0.86, 1.04, smoothstep(0.1, 0.3, rb) * (1.0 - smoothstep(0.6, 0.85, rb)));

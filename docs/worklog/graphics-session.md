@@ -84,13 +84,241 @@ time): stage by path or hunk only, never stash / reset / `add -A`. Dev server: p
   lit lens from the clock, so the heads cannot disagree with `Signals.state`.
 - The furniture stream no longer carries traffic lights (type 5).
 
+### Cuttings rebuilt (12 Oct): one level, a vertical-walled cutting, modelled structures
+
+Kobina, 12 Oct: the three junctions were still wrong ("you only elevated some of the terrain"). Slip roads and approaches
+hung at their own heights as walled ramps over low ground, wall tops curved, the footbridges ramped above the ring. He
+asked for each to be removed and redrawn, one after the other, checked against Street View, the structures modelled in
+Blender; the roundabout, slip roads, approaches and land at one height, wall tops straight at that height, the bridges'
+walkways level with the ring; the UG main gate rebuilt from his photos; and no palms on medians (that is where the
+lights stand). **This section replaces the one below.**
+
+What the real ones are (Street View 2024 and the satellite, looked at only):
+
+- **Dimples** (N1): three lanes and a 7 m paved shoulder each way, a 4.9 m median with twin-arm lights, level in a
+  straight cutting 43 m wide between plain cast concrete walls; a concrete barrier on each wall with a two-lane service
+  road right behind it and a paver walk on the road's far side; two straight flat slabs (about 20 m wide, edges square
+  to the N1, post-and-three-rail concrete balustrades, four flared columns in the median) carry the ring; half-moon
+  islands of rough grass with a low curved wall. West of the ring the high ground runs on past Sal Heights.
+- **Legon** (N4, the UG main gate): the road dips under between precast-panel walls 33 m apart; the ring's middle is a
+  round opening about 36 m across with a broad plain parapet, sand and rocks between it and the kerb; steel railings
+  on the decks' outer edges, plain parapets on the wall tops with the one-way service roads behind them.
+- **Ako Adjei** (Ring Road): a covered underpass under the whole roundabout and its island, two portals under a plain
+  headwall, cast walls with steel railings; Independence Avenue flies over (kit `ic-kanda`, unchanged).
+
+How it is built:
+
+- **Two-surface grading** (`cuts.py` -> `grade.bin` v2, 34 kB, was 13): per vertex of the finest terrain mesh `hi`
+  (the ground as it was: level with the ring round it, along the road at the service roads' level, blended to the
+  heightmap over 110 m), `lo` (the floor) and `sd` (signed distance to the cutting's edge, 0.5 m behind the wall
+  faces). The ground is `lo` inside the edge, `hi` outside: a vertical step. `TerrainSampler.heightAt` steps;
+  `highAt` gives `hi` whatever the side (bridges). The terrain vertex shader moves every vertex within an edge's
+  length of the edge onto it (`gradeSnap`, the two finest levels), so the mesh has a vertical face there, shaded as
+  cast concrete where nothing modelled covers it; node boxes over a patch are padded 44 m for the culling.
+- **Sites by hand** (`cuts.SITES`: `dimples`, `legon`, `ako-adjei`; the keys are documented above the table). Two
+  kinds: `descend` (Dimples: the road runs level through a rise, the service roads come down to it 80 m short of
+  `merge`) and the default underpass (the road dips and is back on the land by `merge`). `cuts.place` lays the roads
+  out before cross-sections: each carriageway followed along the road (`_chain`: by name, else straight on), both
+  made parallel either side of a smoothed centre line with the real median; service roads (found: roads running
+  beside the walls) `slip` behind the wall faces; `centre_ring` moves a ring onto the centre line (Legon's was 4 m
+  off). `cuts.profiles` gives them cross-sections and the lights' side. `drop` lists the footway "bridges" OSM draws
+  beside the rings' own (they are the slabs' walkways).
+- **Roads**: ring, service roads and approaches are ordinary ground roads on `hi`. Where a ring crosses its cutting
+  the surface is a polygon of pack kind 3 (`rs_kind`), draped on `highAt` (`roads.ts` `c.high`). Nothing is draped in
+  the bands along the walls, no kerb runs beside them, nothing but carriageways and the median lights lies on a floor.
+- **Models** (`blender/lib/cutting.py`; `blender/landmarks/cut_dimples.py`, `cut_legon.py`, `cut_ako_adjei.py` from
+  `blender/sites/cut-<id>.json`, which `cuts.py` writes; registry entries `cut-*` with `low`): walls and their top
+  strips, barriers / parapets / railings, slabs with walkways, columns and piers, islands (draped). Z = 0 is the floor
+  at the ring's middle (`datum`). Faces are wound outwards (`C.up`, `C.out`): the runtime draws landmarks two-sided,
+  but the shadow's normal bias follows the stored normal, and a lawn wound downwards was striped with its own shadow.
+  New finish `panel` (precast facing panels, `heroMaterial.ts`, `landmarks.ts` FIN 11).
+  High / low kB: Dimples 359 / 182, Legon 130 / 102, Ako Adjei 106 / 64. The low ones draw on Low and Medium: a
+  ring's surface needs its slab at every quality.
+- **UG main gate** (`blender/landmarks/ug_main_gate.py`, registry `ug-main-gate`): built by a subagent from Kobina's
+  photos; its notes are in the script's docstring.
+- **Palms**: the median palms are gone from `roads.py` furniture (0 of type 18 in the packs; the model stays in
+  `props.ts` for anything placed by hand later).
+- After a `roads` run: `interchanges.py`, `footbridges.py`, then the three `cut_*.py` (they read the site files the
+  run rewrote), `landmark_registry.py`, `plots` (walls follow the roads), pack to staging and rsync as before.
+- **Round 2 at Ako Adjei** (Kobina's screenshots, 12 Oct, mid-session: a lawn on the island that is not there, a gap
+  between the railing and the road, the railing running into the road on the Circle side, broken joins at the foot
+  of the flyover, a board standing up through it):
+  - `_chain` follows one-way roads with the traffic only. At the node where the north-east service road ends, the road
+    on is named "Ring Road East" and the service road "Ring Road Central" like the carriageway: the chain turned back
+    up the service road, which was then laid as a carriageway and pushed the wall out into a fan.
+  - Walls of a laid-out site are straight, at the offset `place` used (`_TWALL`), and every way of the through road in
+    the cutting takes `under_lanes`. Underpass sites lay their service roads along the wall top from the ring out to
+    where the wall ends (`lay(..., to_ring=True)`), `slip` behind the face (0.8 m at Ako Adjei, `slip_lanes` 2).
+  - The island is paved (no lawn).
+  - `roads.py weld_near_bridges`: carriageways are moved sideways one way at a time by different amounts, so two ways
+    of a road stood up to 2 m apart at their shared node; within 300 m of a bridge shared nodes go back to one
+    position (965 nodes). Kits take the short run-out pieces that meet their decks' ends (`interchanges.py`).
+  - `deck.ts` `DECK.low`: an approach within 1.5 m of the ground takes the ground's height at its edges and middle
+    where the ground is higher (a ramp's last metres sank into sloping ground: the "gap" at the flyover's feet).
+  - Street lights, poles and billboards under or through an elevated deck are dropped (192 city-wide; the red board
+    in the flyover's median gap was a billboard on the ground below).
+  - `deck.ts nearestOn`: "past the end" was tested on the end segment alone, so the segment before it answered from
+    3 m back and a ramp's first segment beyond a wider span counted as lying on the span and was left out: the 3 m
+    hole between every ramp and its span where their widths differ (city-wide, since 8 Oct). Now past an end when
+    the nearest point of the whole line is that end.
+  - `resolveDecks`: ends that meet take no abutment face, and the wedges their square-cut ends leave where they meet
+    at an angle (a road forking at the foot of a ramp) are filled with road surface (`Deck.fills`). No barrier on an
+    approach lower than 0.6 m (`DECK.barFrom`): the stubs on the run-out pieces.
+- **Round 3 at Ako Adjei: drawn by hand, modelled whole** (Kobina, 12 Oct, after seeing rounds 1 and 2: "the ako
+  adjei interchange and the surrounding connecting roads are broken still and not modelled faithfully. did you use
+  blender?"; his annotated captures: the island "should not be covered so we can see through to the 1st tier",
+  "missing balustrade", "stray concrete into roundabout", "apart from the underpass the bottom of the 3rd tier is all
+  covered", "service lanes start from 37 start at the wrong sides (from the retaining wall) and 2 side walks are
+  clashing", "at the traffic light right after interchange towards Circle the road merges badly").
+  **Read every attached image, not only the ones shown inline**: his references were in the attachments.
+  - What was wrong underneath: only the underpass was a model; the flyover was still kit `ic-kanda` on OSM's lines,
+    which are 2 to 3 m off here (traced from imagery of a deck 7 m up), with the slip roads leaving from the foot of
+    the ramp walls; and I had covered the middle of the roundabout, which is an open pit.
+  - **`pipeline/accra_pipeline/drawn.py`**: a cut site with a `frame` (origin, heading of the through road) is laid
+    out from measured dimensions in its own axes (v along the cutting, u along the flyover). Ways keep their ids,
+    tags and nodes; all get new coordinates: the cutting's axis a straight line, the ring a circle (`ring_r`), its
+    legs where their lines cross it, service roads along the wall tops out to `slip_run`, the flyover two straight
+    carriageways `deck` from the axis, their slip roads `link` from it beside the ramp walls. At a fork the road
+    beyond keeps `inner` from the axis; the carriageway goes on along its inner edge, the slip road along its outer
+    one and moves out to its line by the ramp's `nose`; the gore between them is an island in the model.
+    Drawn ways are marked `drawn` (the weld near bridges leaves them alone) and the flyover's `fixed`, `fly`.
+  - The flyover's heights (`drawn.profile`): a crest `crest` above the ring, one grade either side down to the
+    graded ground at the noses. Its carriageways go to the packs as **bare decks** (bridge kind 2; `deck.ts`
+    `bare`: road surface and markings only); beyond the noses they are ground roads. Kit `ic-kanda` is gone
+    (`interchanges.py`: 12 kits).
+  - Levels: `depth` 6.0, `ends` (37.0, None): the ground where the cutting ends north-west is set by hand (the
+    heightmap along the road there is the smeared cutting); the service level runs on an even grade from the ring to
+    each end, the floor from under the ring to the same point, so the cutting is exactly 0 deep where the service
+    roads meet the through road (the torn merge at the lights was a cutting still a metre deep there).
+  - **Model** `blender/landmarks/cut_ako_adjei.py` (405 kB; low 205 kB): the cutting's walls and railings; two lids
+    from the portals in to the pit with the median wall under them, the walk and railing at each portal; the pit
+    (21.6 x 24.6 m) railed all round; lawn crescents inside the ring's kerb with AKO-ADJEI / INTERCHANGE in 5 x 7 dot
+    letters on a frame over a bed of stones, a guardrail round the kerb; the flyover's beam-and-slab deck, three
+    bents (the middle one in Ring Road's median), abutments with pilasters, solid ramp walls down to the noses,
+    parapets with rails, the median barrier, lamp posts, the gore islands (draped).
+  - How the dimensions were taken (look only, scratch only, nothing traced or kept): satellite captures every 50 m
+    (`satlook.mjs`, 5 m scale bar = 68 px at this zoom, 13.65 px/m) put into the site's axes with a metre grid, and
+    the stage's own outlines drawn over them to check; Street View from 30 viewpoints (`svlook.mjs`).
+  - Poses `ka-*` in `tools/roads/cutposes.json` (`ka-ref18/20/21/22/23` stand where Kobina's references do). On a
+    lid the terrain under the camera is the cutting's floor: `agl` there is 6 m more than eye height.
+- **Tetteh Quarshie as earthworks and a model** (Kobina, 12 Oct: "replace the tetteh quarshie interchange with a
+  blender version too. observe how the space in and around the clover leaf interchange petals rise and fall and the
+  rock surfacing for some of those parts"). What it is (Street View Aug / Sept 2024 from 62 viewpoints, the satellite,
+  the heightmap): the land falls east to west, the east petals about 7 m above the west ones; the N4 runs through at
+  its own level, cut into the high ground on its east side; the motorway crosses on a bridge (beam and slab, a pier
+  row in the N4's median, blue painted abutments and wing walls), at grade to the east and on fill to the west; loops
+  and ramps climb between. The banks beside the N4, beside the south-east loop and round the abutments are pitched
+  with rubble stone; a paver walk runs along their foot; concrete stairs go up the east bank beside the bridge.
+  It was kit `ic-tq`: the motorway lifted on panel-walled ramps over flat ground.
+  - **`pipeline/accra_pipeline/earthworks.py`** (called from roads.py beside cuts.py; its patch goes into grade.bin
+    with the cuttings'). Roads keep OSM's plan (it fits the satellite here). Design levels: `under` (N4) its own
+    level with the heightmap's bump at the bridge taken out; `over` (motorway) `clear` 6.6 m above it at the crossing
+    and on the land either side, 2.5% at most; every link the land's shape plus a correction tying its ends to what
+    it joins. The ground as it was, G': the heightmap bridged straight across the N4's corridor (80 m either side).
+  - **The terrain there is one surface, with no step** (`hi` only; `lo` = `hi`, `sd` far outside). Beside every road
+    the ground is level for 11.5 m (more than the mesh's 11.05 m diagonal, so no triangle that touches a road has a
+    corner on a slope and the road lies flat), then 1:2 up to the ground in a cut, 1:3 down from a fill. A
+    cross-section belongs to the nearest point of each road (not to every sample within reach: that terraced roads on
+    a gradient by gradient x 12 m). Where a cut meets a fill at another level each road keeps its own.
+  - **The banks are the model's, laid over the terrain**: a level strip 2.7 m beyond the road's edge, then 1:1.5 up to
+    the ground as it was (`was`: the terrain without the cuts of the banked roads), then that ground itself out to
+    where the terrain comes back up to it, with a 1.5 m rim on the terrain round the edge. Banked roads: the N4, and
+    the links in the site's `banks` (the south-east loop down to the N4, the north-west loop). Stone pitching where a
+    face is a metre deep or more, grass (new finish `turf`) on the low faces and on the ground behind. The ground
+    behind is cut on the terrain's own triangles, so its rim lies on them exactly.
+  - **What did not work, and why** (the morning's version, and five more tries): the cuttings' step (`sd`). The
+    vertex shader moves every mesh vertex within 11 m of a step onto it (22 m while a level morphs), which redraws
+    the ground for some 19 m either side of the step as one plane from the step to the vertices beyond. At Dimples,
+    Legon and Ako Adjei that strip is flat ground with the service road in its plane. Here a slip road runs beside
+    the cut at another level, or two at two levels: the plane buried it (the north-west and north-east loops where
+    they join the N4, up to 0.8 m). A cut narrower than about 22 m between its two steps cannot be drawn at all (a
+    triangle runs from the floor on one side to the top on the other). Keeping the step only where the N4 stood 26 m
+    clear of every other road left 110 m of banks, ending inside the motorway's embankment. So: no step.
+  - **The check** (`_rendered`, `_drawn_at`): the terrain as the game draws it at its finest level, the shader's snap
+    done in numpy, against every designed road across its width. The roads stage prints it:
+    `earthworks tq: 17055 road points against the terrain as drawn: 0 under it`. It found 462 with the step.
+  - `over` ways are not lifted (`place` un-bridges them); each is a **bare deck** at its own design level
+    (`split_over`, `over_level`) from 24 m behind one abutment to 24 m behind the other: the terrain under the bridge is
+    the N4's level ground, and the fill behind the abutments begins past it.
+  - **The lane graph** (the street-life session's `traffic.py`) knew decks only from the elevation solver, so vehicles
+    crossed the Tetteh Quarshie bridge at the old kit's height and the Ako Adjei flyover on the ground. `roads.
+    laid_heights(cut, k, w, pts)` gives a way's own deck heights (earthworks decks, hand-drawn flyovers); traffic.py
+    asks it first (six lines, marked). `uv run python -m accra_pipeline.traffic` rerun (120 s): 1,949 deck edges.
+  - **Model** `blender/landmarks/cut_tq.py` from `blender/sites/cut-tq.json` (the ground as triangles with `rock` and
+    `grass` index lists; abutment and wing wall pieces; deck ring, beams, piers, rails, stairs): the script gives
+    materials and builds the bridge. Finishes `pitch` (FIN 12: rubble in paler mortar, a 9-tap cell pattern) and `turf`
+    (FIN 13: two noise fetches) in `heroMaterial.ts` / `src/gen/landmark.ts`. Shared-vertex smooth meshes.
+  - The petals themselves are the terrain (the heightmap's own rise and fall, with the fills and the swales).
+- **Legon, the gate**: `pads` holds the ground under the UG main gate and its forecourt at the ring's level; `clear`
+  keeps the roads stage's furniture and drains out of the forecourt.
+- Poses: `tools/roads/cutposes.json` (`dsv-*`, `lsv-*`, `ksv-*` stand where Street View panoramas do, `dk-*` are
+  Kobina's two views). Street View, look only: `node tools/roads/svlook.mjs OUT "name:lat,lon,heading[,pitch,fov]"`
+  (headless works once the user agent is a desktop one). Shots: `docs/screens/roads-cuts2/` (High),
+  `roads-cuts2-low/`, `roads-medians/`. The side-by-side sheets hold Google imagery and stayed in the scratchpad.
+
+### Cuttings (11 Oct, second request) — superseded by the section above
+
+Kobina: at the Dimples roundabout (N1), in front of the University of Ghana (N4) and at Kanda (Ako Adjei, Ring Road)
+the roundabout is the real ground level and the road under it was dug out; the model had lifted the roundabout on
+approach ramps over low ground instead. Sal Heights (the "green faceted building") stands on that high ground above
+the N1.
+
+- **Solver** (`roads.py solve_elevations`, `CUT_RINGS`): a roundabout that bridges a through road is not lifted. Its
+  ring is one level deck at the land's height, nothing ramps up to it, and its crossings go to `cuts.py`.
+- **`pipeline/accra_pipeline/cuts.py`** works out per site: the ring's level (the land on a circle 45 m outside it, away
+  from the dug road: under the ring the 30 m heightmap is the smeared cutting), the through road's profile (under the
+  ring with 6.5 m to spare, from there no steeper than 1.2% and never above the ground, so it stays down through a rise
+  and comes out where the land falls), a flat floor across the carriageways + 11 m, banks at 0.8, the land beside the
+  cutting put back (the heightmap 60 m further out, at most +3 / -1.5 m) and levelled to the ring round the ring, and
+  the slip roads between ring and through road as decks on a straight grade (walled where they stand over the floor,
+  the ground cut down to them where it is higher). Per-site settings in `SITES` (Dimples 820 m either side: its slip
+  roads are 600-700 m long and the cutting runs on past Sal Heights; Ako Adjei a short 4% underpass).
+- **Grading at runtime**: `public/data/v1/grade.json` (three patches, 98 kB): per vertex of the finest terrain mesh
+  (7.8125 m, from the detail heightmap's north-west corner) the centimetres to add. `TerrainSampler.heightAt` adds it
+  (`gradeAt`: linear on the mesh's own triangles), `naturalAt` leaves it out; the terrain shader mirrors it
+  (`GRADE_GLSL`, patches stacked in one R16F texture, up to `GRADE_MAX` = 8) and shades the banks from its slope;
+  `nodeBounds` takes it in. Decks given as heights above ground stand on the natural ground (`DeckEnv.natural`), so
+  kits over a cutting keep their level.
+- `roads.pkl` carries `cut_areas` (floor and banks as polygons); `plots.py` treats them as street, so no compound wall
+  runs down a bank. 74 building footprints lie on dug ground (kiosks and sheds by the road): they sit lower.
+- Sites found from OSM: every roundabout with a bridge arc that crosses a road: Dimples, the Legon roundabout
+  (J.J. Rawlings Avenue), Ako Adjei. A fourth would need nothing but its own entry in `SITES` if the defaults do not fit.
+
+### Medians and edges (11 Oct, second request)
+
+- **Medians**: 52 of 1,171 dual carriageways had none as mapped (the two lines closer than the road is wide), 71 after
+  the lane fixes. Each carriageway is now placed by its room: growth goes outwards, the pair keeps 1.2 m, a metre is
+  kept from a road beside it while that fits, then lanes narrow to 2.9 m, and if that is still not enough the median
+  wins and the strip to the road beside it goes (68 carriageways). A second pass closes what the per-way measure left.
+  One pair remains closed.
+- **Dust and the hard line**: dust used to gather at a road's nominal edge (centre line +- half width), so where the
+  kerb stood further out a brown band ran along the edge line and ended on a line where the next way was wider. Every
+  asphalt vertex now carries its distance to the surface's real edge (`EdgeIndex`: kerb lines and verges, not chunk
+  borders or seams; `aRd.w`, capped at 6 m) and the dust and the edge cracking follow that.
+- Worn asphalt is cut into pieces of at most 15.6 m (road coordinates are linear across a piece) and every piece is cut
+  by its road's band wherever its middle lies: on the flat floor of a cutting pieces were 62 m and whole blocks took
+  one road's coordinates.
+
 ## Running the data
 
 - `npm run data -- roads` then `cd pipeline && uv run python ../tools/roads/interchanges.py && uv run python
   ../tools/roads/footbridges.py`, then `plots` if road widths changed (walls follow the roads), then pack.
+- **Walls (from the Buildings session, 12 Oct):** `plots.py` was rewritten: plots are cut against the real road,
+  sidewalk, shoulder, drain, bridge, cutting and water shapes (the `cut_areas` lines are kept). A full `plots` run now
+  takes about 9 minutes, not 150 s; check one with `tools/walls/wallcheck.py`. That session swapped the wall packs
+  (`w_*.bin`) and their sizes in the manifest itself after this session's last roads run; `walls.pkl` holds the new
+  walls, so a later `pack` writes the same ones.
+- **After a change to a deck this stage lays itself** (the Tetteh Quarshie bridge, the Ako Adjei flyover): also
+  `cd pipeline && uv run python -m accra_pipeline.traffic` (the street-life session's lane graph, 120 s; it writes
+  only `traffic.bin`), or vehicles ride the old heights.
+- A roads run prints the earthworks check; anything but `0 under it` is a road the terrain will bury.
 - **Pack without a hole**: other sessions' pages fetch packs while `pack` deletes and rewrites them for ~100 s. Pack into
   a staging folder and copy only what changed (rsync by checksum, each file replaced atomically): see the Log for the
   commands. The first run changed only `packs/r_*.bin` and `manifest.json`.
+
+- 12 Oct, from the Buildings session: `plots.py` is rewritten (plots are cut against the real road, sidewalk,
+  shoulder, drain, bridge, cutting and water shapes; the `cut_areas` lines are kept). A full `plots` run takes about
+  9 minutes now, not 150 s; check one with `tools/walls/wallcheck.py`. That session swaps the wall packs itself.
 
 ## Tools
 
@@ -123,11 +351,96 @@ time): stage by path or hunk only, never stash / reset / `add -A`. Dev server: p
   (staging by `import accra_pipeline.pack as p; p.OUT = Path(STAGE)/'v1'; p.run()`). Buildings, terrain (eight `co_*`
   sections) and overview came out byte-identical every time.
 
+### Perf (12 Oct, the cuttings rebuilt)
+
+Machine: M3 Pro, Chromium (Playwright, real GPU, uncapped). **It was not quiet**: Kobina was flying the game in
+Firefox throughout (its GPU helper at ~43% CPU) and other sessions were live, so absolute times are about double the
+8 Oct runs and no gate can be read from them; only same-run pairs mean anything.
+
+```
+Perf: cuttings (two-surface grading + wall snap in the terrain shader), three cut models, road layout at the sites
+Scales with: nothing per frame beyond the terrain's own vertices and pixels; 3 patches (GRADE_MAX 8), fixed
+Frame, grade off -> on (uncapped interval, median of 3 x 240 frames per page, High, 1920x1080, 6 pages alternating):
+  Dimples from 70 m (d-ring-air): 15.9 / 16.6 / 16.1 -> 16.8 / 16.2 / 16.9 ms  (+0.4, inside the 0.7 ms spread of either)
+  Legon from 60 m (l-ring-air):   14.6 / 14.6 / 14.8 -> 15.3 / 15.4 / 15.0 ms  (+0.5; taken before the shader was
+                                  trimmed from 5 to 3 fetches a pixel and one field read a vertex; not re-taken)
+Triangles (from the files): Dimples 8,236 / low 3,332, Legon 4,254 / 1,860,
+  Ako Adjei 6,378 / 1,120 (before its island became one fan), UG gate 10,270. Each model is one merged mesh plus one
+  instanced mesh per repeated part (posts; rocks at Legon). Draws a frame and GPU MB were not read separately: the
+  A/B pages' totals moved more with what had streamed in (261-304 draws, 1.5-2.1 M triangles at one pose).
+  Grade texture 0.2 -> 0.4 MB.
+Main thread: none per frame.  Worker: road chunk 13-26 ms under load, the same on and off.
+Download: grade.bin 13 -> 34 kB (before flyable); road packs 11.11 -> 11.07 MB; models 359 / 130 / 106 kB on High
+  and Ultra, 182 / 102 / 64 kB on Low and Medium, each fetched near its site; UG gate 455 kB (High, Ultra)
+Per preset: the grading and the low models on all four; the full models and the UG gate on High and Ultra
+Bench flight (docs/perf/2026-10-12-cuts2-*.json, grade on, and -gradeoff-, same build, same hour):
+  High  p50 10.9 / p99 25.7 ms, 9 frames > 33 ms   (off: 11.8 / 29.1, 51 frames)   gate FAIL either way (7 / 8.3)
+  Low   p50 2.7 / p99 8.2 ms                        (off: 2.9 / 9.3)                p50 pass, p99 FAIL either way
+  the 400-790 ms frames are in both runs at the same places (0.6 s, 44 s, 84 s, 91 s): not from this change
+Not measured: a quiet machine (so no absolute gate result); Medium and Ultra; the Legon pair after the shader trim;
+  the Ako Adjei round-2 fixes (generation and data only) were made after the bench.
+```
+
+```
+Perf: Ako Adjei drawn by hand and modelled whole (round 3: replaces kit ic-kanda and the first underpass model)
+Scales with: nothing; one model loaded within the building radius of its bounds, 3 instanced meshes
+Frame, model shown -> hidden (tools/profile.mjs layers toggle, High, 1920x1080, 240 frames each, alternating, at the
+  ring from 38 m): 31.9 / 31.8 / 30.6 -> 31.8 / 30.6 / 30.5 ms. No difference to be seen, and no more than that can be
+  said: the machine's load average was 11 to 86 through this round (other sessions' benchmarks, the pipeline), frames
+  were twice as long as in the morning.
+Triangles (from the files): 14,100 (low 3,664); 405 kB (low 205 kB). Was: 6,378 / 1,120 and 106 / 64 kB for the
+  underpass alone, plus the kit's decks built in a worker (not counted then).
+Main thread: none per frame.  Worker: one kit fewer to build (12).  Download: grade.bin 34.6 kB; road packs
+  11.06 MB (11.11 at the session's start); walls 9.47 MB (unchanged)
+Per preset: the low model on Low and Medium (walls, lids, deck, bents, ramps, plain parapets; no sign, no railings)
+Bench flight: not run again: no result taken on this machine today can be read against the gates.
+Not measured: everything above on a quiet machine; Medium and Ultra.
+```
+
+```
+Perf: Tetteh Quarshie as earthworks and a model (replaces kit ic-tq), finish `turf`, deck heights in the lane graph
+Scales with: nothing per frame; one model drawn within the landmark radius of its bounds (extent 420 m); the grade
+  patch is the size it was (135 x 135 vertices of the 45,229 in the four patches); GRADE_N still 4
+Frame, landmarks shown -> hidden (tools/profile.mjs layers toggle, High, 1920x1080, 240 frames each, alternating):
+  the bridge from 35 m (tq-centre): 14.0 / 17.0 / 15.5 -> 28.2 / 16.8 / 16.5 ms
+  from the south at 140 m (tq-air-s): 19.5 / 18.7 / 17.1 -> 18.9 / 19.3 / 16.4 ms
+  No difference to be read: the machine's load average was 7.6 (other sessions), frames twice a quiet morning's.
+Draws / triangles at tq-centre: 384 -> 374, 2.91 -> 2.85 M (all landmarks in view, shown -> hidden)
+Model (from the files): 9,774 triangles, 12 draws, 7 materials, 340 kB (the morning's: 13,180, 402 kB);
+  low 6,300 triangles, 7 draws, 240 kB (9,754, 304 kB)
+Shader: one more branch in the landmark material; a `turf` pixel takes two more noise fetches, no other pixel any
+Main thread: none per frame.  Worker: one kit fewer (11).
+Download: grade.bin 46.2 -> 41.7 kB (before flyable); road packs 11,064,119 -> 11,064,048 bytes; traffic.bin
+  3,648,826 -> 3,648,822 bytes (after flyable)
+Per preset: the terrain grading on all four; the full model on High and Ultra; the low model on Low and Medium (the
+  ground, walls, deck, half the columns, plain upstands; its grass is a flat colour there)
+Bench flight: not run: no result taken on this machine today can be read against the gates.
+Not measured: a quiet machine; Medium and Ultra; a far view while the terrain's levels morph.
+```
+
 ## Open
 
-- Where two ways of one road differ in width, the narrower one's pieces see the wider surface as "past the edge": a
-  dusty band that ends on a hard line at the joint (Ring Road Central by the separator).
-- 71 dual carriageways still have no median (mapped too close together, most were closed before this pass too).
+- Tetteh Quarshie: the banks are the model's, the terrain under them is the wide graded cut. So for about 10 m behind
+  each bank top what is drawn (the model) stands up to 3 m above what things stand on (the terrain): a person, a
+  bush or the camera's ground there is under the modelled grass. Vegetation and `plots` were not rerun after it.
+  The modelled grass has less grain than the terrain's beside it (a flat colour on Low and Medium). The stone banks
+  beside the south-east loop are about a metre and a half high where the real ones are nearer three (the heightmap has
+  the petal lower there). Murals, the direction signs on the bridge, the billboards in the petals, the fences between
+  the loops and the N4: not modelled. The north-east and south-west loops are plain grassed swales.
+- `traffic.py` belongs to the street-life session: tell it of `roads.laid_heights` (its worklog does not know).
+
+- Dimples: south-east of the ring the service road really stands on a tall wall above a back street (Street View Aug
+  2024); here the land beside it is level with it. The murals, billboards and zebra crossings are not modelled.
+- Legon: the wall panels are a plain running bond, the real ones a hexagonal / cruciform pattern; the rubble-stone
+  retaining wall east of the service road is not modelled.
+- Ako Adjei: the murals on the piers, abutments and ramp walls, the advertising boards on the deck's edges and the
+  bollards are not modelled; Independence Avenue south of the fork is drawn three lanes southbound (the checked
+  corridor) where the satellite has two.
+- UG main gate (subagent's notes in `blender/landmarks/ug_main_gate.py`): roofs are gabled from the photos' ridge
+  lengths; Low and Medium still draw the procedural footprints there; no night lighting; rubble walls use `stone`.
+- The bench should be re-run on a quiet machine: today's absolute numbers are not usable.
+- The cuts' models have no night lighting of their own, and their decks no road-wear coordinates.
+- The N1's other retaining walls and service lanes (Global Summer Hotel, MultiChoice) are not modelled.
 - Bridge decks and interchange kits have no road coordinates yet (plain wear on map axes): `src/gen/deck.ts` knows its
   centre line and could pass them.
 - Concrete roads could take slab joints from the same axes.

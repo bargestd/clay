@@ -1,0 +1,15 @@
+[
+ {"id": "uggate-air", "name": "UG main gate and forecourt from 60 m over the roundabout, looking west", "x": 4350, "y": 4494.2, "heading": 270, "agl": 60, "pitch": -30, "back": 110},
+ {"id": "uggate-air-sw", "name": "UG main gate and forecourt from the south-east at 45 m", "x": 4335, "y": 4494.2, "heading": 305, "agl": 45, "pitch": -27, "back": 95},
+ {"id": "uggate-air-w", "name": "UG main gate from the campus side at 40 m, looking east", "x": 4320, "y": 4494.2, "heading": 90, "agl": 40, "pitch": -25, "back": 90},
+ {"id": "uggate-top", "name": "UG main gate and forecourt from above", "x": 4345, "y": 4494.2, "heading": 0, "agl": 150, "pitch": -89, "back": 0},
+ {"id": "uggate-sv", "name": "From the roundabout looking west at the entrance (reference 8)", "x": 4402.0, "y": 4496.5, "heading": 268, "agl": 2.5, "pitch": 0, "back": 0},
+ {"id": "uggate-front", "name": "The gatehouse head-on from 30 m (reference 6)", "x": 4339.5, "y": 4495.6, "heading": 268, "agl": 2.8, "pitch": 4, "back": 0},
+ {"id": "uggate-front-w", "name": "The gatehouse head-on from the campus side", "x": 4270.0, "y": 4494.2, "heading": 90, "agl": 1.8, "pitch": 2, "back": 0},
+ {"id": "uggate-close", "name": "The gatehouse's portal from the apron", "x": 4323, "y": 4488.5, "heading": 288, "agl": 1.8, "pitch": 9, "back": 0},
+ {"id": "uggate-postcard", "name": "From the east walk over the pool to the gate (reference 5, the postcard)", "x": 4379.5, "y": 4494.2, "heading": 270, "agl": 2.2, "pitch": 0, "back": 0},
+ {"id": "uggate-flags-n", "name": "From the south-east corner of the pool to the north wing and its flags (reference 4)", "x": 4375.2, "y": 4486.2, "heading": 297, "agl": 1.8, "pitch": 4, "back": 0},
+ {"id": "uggate-flags-s", "name": "From the north-east lawn to the gate and the south wing (reference 3)", "x": 4375.0, "y": 4505.5, "heading": 250, "agl": 1.8, "pitch": 4, "back": 0},
+ {"id": "uggate-both", "name": "From the pool's east end to the gate between the flag rows (reference 5, below)", "x": 4375.0, "y": 4489.2, "heading": 281, "agl": 2.0, "pitch": 3, "back": 0},
+ {"id": "uggate-sign", "name": "The north sign wall from the north-east (reference 7)", "x": 4389.3, "y": 4506.5, "heading": 238, "agl": 1.5, "pitch": 6, "back": 0}
+]

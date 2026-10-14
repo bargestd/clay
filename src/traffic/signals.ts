@@ -13,7 +13,12 @@
 //   const s = signals.ahead(x, y, headingDeg);          // the stop line it is driving at, if any within 80 m
 //   if (s && s.aspect !== GREEN && s.dist < brakingDistance) stop at s.dist
 // `ahead` matches by position and heading, so it needs no road-graph ids; `way` on an approach is the OSM way for
-// systems that have them.
+// systems that have them. It is a query for an event (a vehicle entering an approach, a click), not for every vehicle
+// every frame: it searches a grid and returns an object.
+//
+// For a simulation of many vehicles (Rust in a worker, perf-rust-wasm): take `approachTable()` once, keep the stop
+// lines on the lanes, and work each light out from three numbers and the clock, as the heads' shader does:
+//   p = (time - greenStart) mod cycle;  green while p < green, amber while p < green + amber, red after.
 
 export interface SignalApproach {
   /** the stop line's middle, local metres */
@@ -95,6 +100,33 @@ export class Signals {
   private key(x: number, y: number): number { return (Math.floor(x / CELL) + 512) * 4096 + Math.floor(y / CELL) + 512; }
 
   tick(dt: number): void { this.time += dt; }
+
+  /** when the green of `stage` begins within the site's cycle (seconds, before the site's offset) */
+  greenStart(site: number, stage: number): number { return this.start[site][stage]; }
+
+  /** fields per approach in approachTable() */
+  static readonly APPROACH_STRIDE = 10;
+  /**
+   * Every approach as flat numbers, for a simulation to copy in one call: per approach x, y (the stop line's middle,
+   * local m), the unit direction of travel (east, north), the width its line spans, lanes, then its timing on the
+   * signals' clock: cycle, the time within the cycle at which its green begins (offset applied), the green's length,
+   * and its site's index. `amber` and `allRed` are on the Signals.
+   */
+  approachTable(): Float32Array {
+    let n = 0;
+    for (const s of this.sites) n += s.approaches.length;
+    const S = Signals.APPROACH_STRIDE, out = new Float32Array(n * S);
+    let k = 0;
+    this.sites.forEach((s, si) => {
+      const c = this.cycle[si];
+      for (const a of s.approaches) {
+        const h = (a.hd * Math.PI) / 180;
+        out.set([a.x, a.y, Math.sin(h), Math.cos(h), a.w, a.lanes, c, (((this.start[si][a.stage] - s.offset) % c) + c) % c, s.stages[a.stage], si], k * S);
+        k++;
+      }
+    });
+    return out;
+  }
 
   /** seconds since the green of `stage` began at `site` (0 .. cycle) */
   phase(site: number, stage: number, t = this.time): number {

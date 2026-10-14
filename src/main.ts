@@ -12,6 +12,7 @@ import { memory, textureBytes } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
 import { createHeroMaterials } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
+import { WEAR_TEX_BYTES } from './render/wearNoise';
 import { StreetLife } from './npc/life';
 import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
@@ -137,7 +138,8 @@ async function main(): Promise<void> {
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
   }
   const buildingMat = createBuildingMaterial(shared, q.m5);
-  const roadUniforms = createRoadUniforms();
+  const roadUniforms = createRoadUniforms(q.roadWear);
+  if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
   const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;   // 5 cm above the terrain at any range
   const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
@@ -268,7 +270,7 @@ async function main(): Promise<void> {
   const init: WorldInit = {
     type: 'init', dataRoot: DATA_ROOT,
     files: { overview: manifest.files.overview, terrain: manifest.files.terrain, ground: manifest.files.ground },
-    nightTexWidth: Math.min(q.nightTexWidth, maxTex),
+    nightTexWidth: Math.min(q.nightTexWidth, maxTex), grade: q.grade,
   };
   world.postMessage(init);
 
@@ -638,8 +640,8 @@ async function main(): Promise<void> {
   let signals: Signals | null = null, signalHeads: SignalHeads | null = null;
   fetchJson<SignalData>('signals.json').then((d) => {
     signals = new Signals(d);
-    signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y));
     api.traffic = { signals };
+    if (q.signalRadius > 0) signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
   }).catch(() => { /* data built before the signals: no lights */ });
   // street life (src/npc): vehicles, people, dogs and birds round the camera, simulated in a worker. Its models and
   // the lane graph load once the city is flyable and the road textures are up
@@ -724,8 +726,9 @@ async function main(): Promise<void> {
     }
     streaming.pump();
     structures.update(camera, p.y - ground);
+    // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
     signals?.tick(dt);
-    signalHeads?.update(p.y - ground, q.roadMaxAgl);
+    signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
     // street life: two uniforms a frame, a step message to its worker every 50 ms of game time
     life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night);
     toolbox.update();

@@ -38,8 +38,9 @@ let WEAR = false;
 export function setRoadWear(on: boolean): void { WEAR = on; }
 
 export interface SolidMesh { positions: Float32Array; layers: Uint8Array; colors: Uint8Array; indices: Uint32Array; bounds: Float32Array;
-  /** road coordinates per vertex (the shader's aRd), where the mesh has any: carriageways (metres along the road, offset
-   *  from its centre line, half width) and kerbs (metres along, across and above the road) */
+  /** road coordinates per vertex (the shader's aRd, four each), where the mesh has any: carriageways (metres along the
+   *  road, offset from its centre line, half width, and how far the surface's real edge lies inside the nominal one)
+   *  and kerbs (metres along, across and above the road, 0) */
   road?: Float32Array }
 export interface DecalMesh { positions: Float32Array; uvs: Float32Array; params: Uint8Array; indices: Uint32Array; bounds: Float32Array }
 export interface MaskMesh { positions: Float32Array; indices: Uint32Array; bounds: Float32Array }
@@ -97,21 +98,21 @@ class Bounds3 {
 /** Opaque geometry with a texture layer and a colour multiplier per vertex (three.js axes: X = x, Y = up, Z = -y). */
 class Solid {
   p = new F32(); l = new U8(); c = new U8(); i = new U32(); b = new Bounds3();
-  /** road coordinates (three per vertex), made when the first vertex that has them arrives */
+  /** road coordinates (four per vertex), made when the first vertex that has them arrives */
   rd: F32 | null = null;
   nv = 0;
   v(x: number, y: number, h: number, layer: number, col: Rgb = WHITE): number {
     this.p.push3(x, h, -y); this.l.push1(layer); this.c.push3(col[0], col[1], col[2]);
     this.b.add(x, h, -y);
-    if (this.rd) this.rd.push3(0, 0, 0);
+    if (this.rd) { this.rd.push2(0, 0); this.rd.push2(0, 0); }
     return this.nv++;
   }
   /** a vertex with road coordinates */
-  vr(x: number, y: number, h: number, layer: number, col: Rgb, a: number, b: number, w: number): number {
-    if (!this.rd) { this.rd = new F32(); for (let k = 0; k < this.nv; k++) this.rd.push3(0, 0, 0); }
+  vr(x: number, y: number, h: number, layer: number, col: Rgb, a: number, b: number, w: number, e = 0): number {
+    if (!this.rd) { this.rd = new F32(); for (let k = 0; k < this.nv; k++) { this.rd.push2(0, 0); this.rd.push2(0, 0); } }
     this.p.push3(x, h, -y); this.l.push1(layer); this.c.push3(col[0], col[1], col[2]);
     this.b.add(x, h, -y);
-    this.rd.push3(a, b, w);
+    this.rd.push2(a, b); this.rd.push2(w, e);
     return this.nv++;
   }
   tri(a: number, b: number, c: number): void { this.i.push3(a, b, c); }
@@ -227,13 +228,15 @@ function crossings(g: Grid, x0: number, y0: number, x1: number, y1: number, out:
 }
 
 // ------------------------------------------------------------------------------------------------ helpers
-interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampler; g: Grid[]; bounds: [number, number, number, number]; seed: number }
+interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampler; g: Grid[]; bounds: [number, number, number, number]; seed: number;
+  /** drape on the ground as it was beside a cutting (a ring's surface over the cutting it bridges: pack kind 3) */
+  high: boolean }
 
 function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler, salt: number): Ctx {
   const [ox, oy] = centre;
   return { rd: p.roads!, ox, oy, q: p.quant, t, g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
     bounds: [ox - chunk / 2, oy - chunk / 2, ox + chunk / 2, oy + chunk / 2],
-    seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0) };
+    seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false };
 }
 
 function ringOf(c: Ctx, ringIndex: number): Float64Array {
@@ -276,7 +279,7 @@ function onBorder(c: Ctx, x0: number, y0: number, x1: number, y1: number): boole
     || (Math.abs(y0 - by0) < e && Math.abs(y1 - by0) < e) || (Math.abs(y0 - by1) < e && Math.abs(y1 - by1) < e);
 }
 
-const H = (c: Ctx, x: number, y: number) => c.t.heightAt(x, y);
+const H = (c: Ctx, x: number, y: number) => (c.high ? c.t.highAt(x, y) : c.t.heightAt(x, y));
 
 /** a convex piece lies within `tol` of the terrain when fan-triangulated (checked along the edges and inside) */
 function flatPiece(c: Ctx, p: number[], tol: number): boolean {
@@ -300,10 +303,11 @@ function flatPiece(c: Ctx, p: number[], tol: number): boolean {
   return true;
 }
 
-/** pieces of a convex polygon, split level by level (coarsest first) until each lies within TOL_SURF of the terrain */
-function drapePieces(c: Ctx, poly: number[], level: number, out: number[][]): void {
-  if (level < 0 || flatPiece(c, poly, TOL_SURF)) { out.push(poly); return; }
-  for (const p of gridPieces(c.g[level], poly)) drapePieces(c, p, level - 1, out);
+/** pieces of a convex polygon, split level by level (coarsest first) until each lies within TOL_SURF of the terrain;
+ *  levels from `force` up are split whatever the ground does (pieces no larger than the level below) */
+function drapePieces(c: Ctx, poly: number[], level: number, out: number[][], force = LEVELS): void {
+  if (level < 0 || (level < force && flatPiece(c, poly, TOL_SURF))) { out.push(poly); return; }
+  for (const p of gridPieces(c.g[level], poly)) drapePieces(c, p, level - 1, out, force);
 }
 
 /** the chord of p0-p1 between parameters f0 and f1 stays within TOL_LINE of the terrain (sampled about every 3 m) */
@@ -398,7 +402,7 @@ function convexMerge(flat: number[], tris: number[]): number[][] {
  * draped piece gets its own vertices and the colour the callback returns for its centroid (paver pattern parameters).
  */
 function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, lift: number, col: Rgb = WHITE,
-  perPiece?: (cx: number, cy: number) => Rgb, axes?: AxisIndex): void {
+  perPiece?: (cx: number, cy: number) => Rgb, axes?: AxisIndex, edges?: EdgeIndex): void {
   const flat: number[] = [], holes: number[] = [];
   rings.forEach((r, i) => {
     if (i) holes.push(flat.length / 2);
@@ -423,7 +427,8 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
   for (const poly of convexMerge(flat, tris)) {
     const pts: number[] = [];
     for (const i of poly) pts.push(flat[2 * i], flat[2 * i + 1]);
-    drapePieces(c, pts, LEVELS - 1, pieces);
+    // with road coordinates a piece is at most 15.6 m: they are linear across it, and a road curves
+    drapePieces(c, pts, LEVELS - 1, pieces, axes ? 2 : LEVELS);
   }
   const st: number[] = [0, 0, 0, 0];
   // a piece of carriageway takes the road coordinates of the centre line it belongs to (and that road's wear
@@ -447,7 +452,13 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
         const dupLast = Math.abs(x - lx) < 0.005 && Math.abs(y - ly) < 0.005;
         const dupFirst = i > 0 && Math.abs(x - p[0]) < 0.005 && Math.abs(y - p[1]) < 0.005;
         if (dupLast || dupFirst) continue;
-        if (ax) { axisAt(ax, x, y, true, st); ids.push(s.vr(x, y, H(c, x, y) + lift, layer, pc, st[0], st[1], ax.hw)); }
+        if (ax) {
+          // the fourth coordinate: how far the surface's real edge lies inside the road's nominal one here (negative:
+          // beyond it). The shader works the nominal distance out per pixel and takes this off: a distance stored at the
+          // vertices alone would be zero right across a narrow road, whose pieces have no vertex off its edges
+          axisAt(ax, x, y, true, st);
+          ids.push(s.vr(x, y, H(c, x, y) + lift, layer, pc, st[0], st[1], ax.hw, ax.hw - Math.abs(st[1]) - (edges ? edges.dist(x, y) : EDGE_CAP)));
+        }
         else ids.push(s.v(x, y, H(c, x, y) + lift, layer, pc));
         lx = x; ly = y;
       }
@@ -583,16 +594,17 @@ class AxisIndex {
     for (let i = 0; i < p.length; i += 2) { cx += p[i]; cy += p[i + 1]; }
     cx /= n; cy /= n;
     const ax = this.pick(cx, cy, skip);
-    if (!ax || depth >= 3) { out.push({ p, ax }); return; }
+    if (!ax || depth >= 4) { out.push({ p, ax }); return; }
     const tmp = this.tmp;
     axisAt(ax, cx, cy, false, tmp);
-    if (tmp[2] > ax.hw + 0.3) { out.push({ p, ax }); return; }       // its middle is already outside: nothing to cut off
     const i = tmp[3], dx = ax.x[i + 1] - ax.x[i], dy = ax.y[i + 1] - ax.y[i], l = Math.hypot(dx, dy) || 1;
     const nx = -dy / l, ny = dx / l, c0 = nx * ax.x[i] + ny * ax.y[i];        // offset = nx * x + ny * y - c0, left positive
     let lo = Infinity, hi = -Infinity;
     for (let k = 0; k < p.length; k += 2) { const t = nx * p[k] + ny * p[k + 1] - c0; if (t < lo) lo = t; if (t > hi) hi = t; }
-    let inside = p;
     const EDGE = 0.4;
+    // wholly within the road's width, or wholly outside it (a median, a verge of asphalt): one piece
+    if ((lo >= -ax.hw - EDGE && hi <= ax.hw + EDGE) || lo >= ax.hw - EDGE || hi <= -ax.hw + EDGE) { out.push({ p, ax }); return; }
+    let inside = p;
     for (const sgn of [1, -1]) {
       if ((sgn > 0 ? hi : -lo) <= ax.hw + EDGE) continue;
       const far = clipConvex(inside, -nx * sgn, -ny * sgn, -(c0 * sgn + ax.hw));     // offset * sgn >= hw
@@ -600,6 +612,46 @@ class AxisIndex {
       if (far.length >= 6) this.split(far, out, depth + 1, ax);
     }
     if (inside.length >= 6) out.push({ p: inside, ax });
+  }
+}
+
+/** how far (m) the shader looks for a surface's edge: beyond it a vertex is "in the open" */
+const EDGE_CAP = 6;
+
+/**
+ * The real edges of a carriageway polygon (kerb lines and verges: not chunk borders, not seams with another road's
+ * surface) on a grid, for the distance from a vertex to the nearest. Dust gathers against these, wherever the road's
+ * nominal width happens to end.
+ */
+class EdgeIndex {
+  private static readonly CELL = 8;
+  private cells = new Map<number, number[]>();
+  private seg: number[] = [];
+  add(x0: number, y0: number, x1: number, y1: number): void {
+    const C = EdgeIndex.CELL, id = this.seg.length;
+    this.seg.push(x0, y0, x1, y1);
+    const i0 = Math.floor((Math.min(x0, x1) - EDGE_CAP) / C), i1 = Math.floor((Math.max(x0, x1) + EDGE_CAP) / C);
+    const j0 = Math.floor((Math.min(y0, y1) - EDGE_CAP) / C), j1 = Math.floor((Math.max(y0, y1) + EDGE_CAP) / C);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const key = (i + 8192) * 16384 + j + 8192;
+      let list = this.cells.get(key);
+      if (!list) this.cells.set(key, list = []);
+      list.push(id);
+    }
+  }
+  dist(x: number, y: number): number {
+    const C = EdgeIndex.CELL;
+    const list = this.cells.get((Math.floor(x / C) + 8192) * 16384 + Math.floor(y / C) + 8192);
+    if (!list) return EDGE_CAP;
+    let best = EDGE_CAP * EDGE_CAP;
+    const g = this.seg;
+    for (const id of list) {
+      const ax = g[id], ay = g[id + 1], dx = g[id + 2] - ax, dy = g[id + 3] - ay, l2 = dx * dx + dy * dy || 1e-9;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+      const qx = ax + dx * t - x, qy = ay + dy * t - y, d2 = qx * qx + qy * qy;
+      if (d2 < best) best = d2;
+    }
+    return Math.sqrt(best);
   }
 }
 
@@ -809,7 +861,7 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   // carriageway polygons of this chunk, for "is the other side of this edge more road?"
   const carriage: { k: number; rings: Float64Array[]; bb: [number, number, number, number] }[] = [];
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
-    if (rd.rsKind[k] !== 0) continue;
+    if (rd.rsKind[k] !== 0 && rd.rsKind[k] !== 3) continue;
     const rings = ringsOf(c, k);
     const r0 = rings[0];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -827,14 +879,35 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   // ---- surfaces (carriageways, aprons, squares) and laterite shoulders
   const axes = WEAR ? axesOf(c, s) : [];
   const axisIndex = axes.length ? new AxisIndex(axes, c.bounds[0], c.bounds[1]) : undefined;
+  // the real edges of the chunk's carriageways, for the dust that gathers against them
+  const edgeIndex = axisIndex ? new EdgeIndex() : undefined;
+  if (edgeIndex) {
+    for (const o of carriage) {
+      o.rings.forEach((r, ri) => {
+        const leftIsInside = (ri === 0) === (signedArea(r) > 0);
+        const n = r.length / 2;
+        for (let e = 0; e < n; e++) {
+          const x0 = r[2 * e], y0 = r[2 * e + 1], x1 = r[2 * ((e + 1) % n)], y1 = r[2 * ((e + 1) % n) + 1];
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          if (len < 0.05 || onBorder(c, x0, y0, x1, y1)) continue;
+          let nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+          if (!leftIsInside) { nx = -nx; ny = -ny; }
+          if (otherRoadAt((x0 + x1) / 2 - nx * 0.4, (y0 + y1) / 2 - ny * 0.4, o.k)) continue;       // a seam between two road surfaces
+          edgeIndex.add(x0, y0, x1, y1);
+        }
+      });
+    }
+  }
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
     const kind = rd.rsKind[k];
     if (kind === 1) continue;                       // raised sidewalks are LOD0 detail
     const rings = ringsOf(c, k);
     const layer = rd.rsMat[k];
-    const worn = WEAR && kind === 0 && layer <= L.asphaltLight;        // asphalt: the shader draws its wear
+    const worn = WEAR && (kind === 0 || kind === 3) && layer <= L.asphaltLight;        // asphalt: the shader draws its wear
+    c.high = kind === 3;                            // a ring's surface over the cutting it bridges: level with the ring
     if (layer === L.pavers) drapePavers(c, rings, solid, kind === 2 ? SHOULDER_Y : ROAD_Y, false);
-    else drapePolygon(c, rings, solid, layer, kind === 2 ? SHOULDER_Y : ROAD_Y, WHITE, undefined, worn ? axisIndex : undefined);
+    else drapePolygon(c, rings, solid, layer, kind === 2 ? SHOULDER_Y : ROAD_Y, WHITE, undefined, worn ? axisIndex : undefined, edgeIndex);
+    c.high = false;
     if (kind !== 0 || layer === L.concreteClean) continue;
     const loose = layer === L.laterite || layer === L.gravel;
     if (!worn) edgeDust(c, dec, rings, k, otherRoadAt, loose);      // the wear shader lays its own dust along the edges
@@ -1018,7 +1091,7 @@ function deckOf(c: Ctx, k: number): Deck | null {
     const clear = rd.brZ[v0 + i] - c.t.heightAt(px, py);
     x.push(px); y.push(py); e.push(Math.max(ROAD_Y + 0.02, clear - 0.1)); fl.push(rd.brF[v0 + i]);
   }
-  return makeDeck({ k, W: rd.brW[k] / 10, span: rd.brKind[k] === 0, layer: rd.brMat[k], lanes: rd.brLanes[k] & 127,
+  return makeDeck({ k, W: rd.brW[k] / 10, span: rd.brKind[k] === 0, bare: rd.brKind[k] === 2, layer: rd.brMat[k], lanes: rd.brLanes[k] & 127,
     oneway: (rd.brLanes[k] & 128) !== 0, x, y, e, fl }, deckEnv(c, () => false));
 }
 

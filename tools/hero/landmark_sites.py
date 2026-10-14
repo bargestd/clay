@@ -41,7 +41,7 @@ SITES = {
     "stanchart-hq": {"radius": 90, "at": [3197.0, -4223.0], "name": "Standard Chartered head office", "osm": ["way/766565426"]},
     "accra-temple": {"radius": 90, "at": [2906.0, -4706.0], "name": "Accra Ghana Temple", "osm": ["way/295287636"]},
     "christ-the-king": {"radius": 70, "at": [3844.0, -3384.0], "name": "Christ the King Parish", "osm": ["way/600309582"]},
-    "n1-green": {"radius": 50, "at": [135.0, 442.0], "name": "The green faceted building, N1 Achimota", "osm": ["way/1424426389"]},
+    "n1-green": {"radius": 50, "at": [135.0, 442.0], "name": "Sal Heights", "osm": ["way/1424426389"]},
     # street 5, other places
     "great-hall": {"radius": 60, "at": [2635.0, 4494.0], "name": "Great Hall, University of Ghana", "osm": ["way/720486436"]},
     "ug-stadium": {"radius": 140, "at": [4422.0, 3210.0], "name": "University of Ghana Sports Stadium", "osm": ["way/1273337678"]},
@@ -63,6 +63,8 @@ SITES = {
     "npa-office": {"radius": 120, "at": [2892.0, 773.0], "name": "National Petroleum Authority", "osm": [], "grounds": True},
     "multichoice": {"radius": 110, "at": [509.0, 487.0], "name": "MultiChoice Ghana", "osm": [], "grounds": True},
     "koomsons": {"radius": 70, "at": [-4726.05, 503.34], "name": "The Koomson's", "osm": [], "grounds": True},
+    # the University of Ghana's main gate and its forecourt west of the Legon roundabout (Kobina's pictures, 12 Oct 2026)
+    "ug-main-gate": {"radius": 190, "at": [4304.0, 4497.0], "name": "University of Ghana main gate", "osm": ["way/320073867"], "grounds": True},
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
 }
 

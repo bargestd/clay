@@ -429,7 +429,7 @@ export class Props {
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying float vGlow;\nvarying vec3 vPW;\n${STREETLIGHT_GLSL}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += uNight * (vGlow * vColor.rgb * 3.5 + streetLit(diffuseColor.rgb, streetLight(vPW)) * 0.5);`);
+          if (uNight > 0.0) totalEmissiveRadiance += uNight * (vGlow * vColor.rgb * 3.5 + streetLit(diffuseColor.rgb, streetLight(vPW)) * 0.5);`);
     };
     this.material.customProgramCacheKey = () => 'props';
     const defs: [number, number, Model][] = [

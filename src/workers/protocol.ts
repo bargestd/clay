@@ -46,6 +46,8 @@ export interface WorldInit {
   files: { overview: string; terrain: string; ground: string };
   /** night street-light texture width over the detail domain (px) */
   nightTexWidth: number;
+  /** take the grading (Quality.grade): grade.bin, fetched beside terrain.bin */
+  grade?: boolean;
 }
 /** after the city is flyable: paint the night light, fetch the ground classes */
 export interface WorldLater { type: 'night' | 'ground' }

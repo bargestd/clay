@@ -1,8 +1,10 @@
 // Ground height shared by the main thread (camera, labels, picking fallbacks), the generation workers (building bases,
 // roads) and, mirrored line for line, the terrain vertex shader (src/render/terrain.ts): Catmull-Rom bicubic on the
 // 31.25 m detail heightmap, the 62.5 m ring heightmap outside it, cross-faded over the last 600 m inside the detail
-// domain so there is no seam; then near the sea the coast model (coastHeight). One function everywhere, so what is
-// drawn is what everything else stands on.
+// domain so there is no seam; then near the sea the coast model (coastHeight); then the grading (gradeAt), where roads
+// were dug through higher ground. One function everywhere, so what is drawn is what everything else stands on.
+// (The one place they differ: along the wall of a cutting the drawn mesh has its vertices moved onto the wall's line,
+// so it is a vertical face there, where this is a step.)
 import type { Bounds } from '../geo/frame';
 
 export interface HeightGrid {
@@ -33,12 +35,52 @@ export interface CoastGrid {
   data: Float32Array;
 }
 
+/**
+ * Grading (pipeline cuts.py -> public/data/v1/grade.bin): where a road was dug through higher ground (the N1 under the
+ * Dimples roundabout, the N4 under the Legon roundabout, Ring Road under Ako Adjei) the 30 m heightmap has at best a
+ * smeared dip. Each patch holds, per vertex of the finest terrain mesh (MESH_STEP, from the detail heightmap's
+ * north-west corner), two surfaces as metres to add to the heightmap and the line between them: `hi`, the ground as it
+ * was (level with the roundabout, the service roads beside the cutting), `lo`, the floor of the cutting, and `sd`, the
+ * distance to the cutting's edge (negative inside). The ground is `lo` inside the edge and `hi` outside it: a vertical
+ * step, as the retaining walls are. Between vertices each is linear on the mesh's own triangles (the diagonal runs
+ * top-right to bottom-left), so the roads split on that mesh lie on it exactly. `hi` is zero along a patch's border.
+ */
+export interface GradePatch { i0: number; j0: number; w: number; h: number; hi: Float32Array; lo: Float32Array; sd: Float32Array }
+export interface GradeField { x0: number; y1: number; res: number; patches: GradePatch[] }
+/** patches the terrain shader takes (its rectangle uniforms) */
+export const GRADE_MAX = 8;
+
+/** a patch field at the fraction (tx, ty) of the cell whose north-west vertex is `o`: linear on the mesh's triangles */
+function gradeTri(d: Float32Array, o: number, w: number, tx: number, ty: number): number {
+  const tr = d[o + 1], bl = d[o + w];
+  if (tx + ty <= 1) return d[o] + (tr - d[o]) * tx + (bl - d[o]) * ty;
+  const br = d[o + w + 1];
+  return br + (bl - br) * (1 - tx) + (tr - br) * (1 - ty);
+}
+
+/**
+ * metres the grading adds at (x, y): mirrored in the terrain vertex shader. `high` gives the ground as it was whatever
+ * side of a cutting's edge the point is on (what a bridge over the cutting is level with).
+ */
+export function gradeAt(g: GradeField, x: number, y: number, high = false): number {
+  const fu = (x - g.x0) / g.res, fv = (g.y1 - y) / g.res;
+  for (const p of g.patches) {
+    const qx = fu - p.i0, qy = fv - p.j0;
+    if (!(qx >= 0 && qy >= 0 && qx <= p.w - 1 && qy <= p.h - 1)) continue;
+    const i = Math.min(Math.floor(qx), p.w - 2), j = Math.min(Math.floor(qy), p.h - 2), tx = qx - i, ty = qy - j;
+    const o = j * p.w + i;
+    return gradeTri(high || gradeTri(p.sd, o, p.w, tx, ty) >= 0 ? p.hi : p.lo, o, p.w, tx, ty);
+  }
+  return 0;
+}
+
 export interface TerrainData {
   detail: HeightGrid;
   ring: HeightGrid;
   hOffset: number;
   hStep: number;
   coast?: CoastGrid;
+  grade?: GradeField;
   /** the inland water bodies the pipeline flattened the ground under (terrain.bin meta.water) */
   water?: WaterBody[];
 }
@@ -108,8 +150,22 @@ export class TerrainSampler {
     this.rz = toMetres(t.ring.data, t.hOffset, t.hStep);
   }
 
-  /** Height of the rendered terrain (bicubic, detail and ring cross-faded, then the coast model). */
+  /** Height of the rendered terrain (bicubic, detail and ring cross-faded, then the coast model, then the grading). */
   heightAt(x: number, y: number): number {
+    let h = this.baseAt(x, y);
+    if (this.t.coast) h = coastHeight(this.t.coast, h, x, y);
+    return this.t.grade ? h + gradeAt(this.t.grade, x, y) : h;
+  }
+
+  /** the ground as it was beside a cutting, also over the cutting itself: the level of a bridge across it */
+  highAt(x: number, y: number): number {
+    let h = this.baseAt(x, y);
+    if (this.t.coast) h = coastHeight(this.t.coast, h, x, y);
+    return this.t.grade ? h + gradeAt(this.t.grade, x, y, true) : h;
+  }
+
+  /** the heightmap's own ground, with no grading at all */
+  naturalAt(x: number, y: number): number {
     const h = this.baseAt(x, y);
     return this.t.coast ? coastHeight(this.t.coast, h, x, y) : h;
   }

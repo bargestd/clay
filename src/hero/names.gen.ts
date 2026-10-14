@@ -187,6 +187,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -650.7
 },
 {
+"n": "Ako Adjei Interchange",
+"x": 3290.2,
+"y": -4192.8
+},
+{
 "n": "Akosa Plaza",
 "x": 1327.2,
 "y": -7470.3
@@ -485,6 +490,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Despite Automobile Museum",
 "x": 7501.9,
 "y": 3717.5
+},
+{
+"n": "Dimples Roundabout",
+"x": 683.0,
+"y": 574.5
 },
 {
 "n": "Distance Education Center",
@@ -867,6 +877,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4523.0
 },
 {
+"n": "Legon Roundabout",
+"x": 4425.3,
+"y": 4497.5
+},
+{
 "n": "Legon hall barbeque joint",
 "x": 3354.3,
 "y": 4278.8
@@ -1142,6 +1157,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 591.7
 },
 {
+"n": "Sal Heights",
+"x": 135.0,
+"y": 442.0
+},
+{
 "n": "Samsung head office",
 "x": 4654.1,
 "y": -391.8
@@ -1227,6 +1247,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1110.3
 },
 {
+"n": "Tetteh Quarshie Interchange",
+"x": 4827.9,
+"y": 1445.0
+},
+{
 "n": "The Bank Hospital",
 "x": 6432.5,
 "y": -2752.5
@@ -1265,11 +1290,6 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "The Signature",
 "x": 5016.0,
 "y": 1774.2
-},
-{
-"n": "The green faceted building, N1 Achimota",
-"x": 135.0,
-"y": 442.0
 },
 {
 "n": "Tower Cascades",
@@ -1360,6 +1380,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "University of Ghana banking square",
 "x": 3803.4,
 "y": 3624.8
+},
+{
+"n": "University of Ghana main gate",
+"x": 4304.0,
+"y": 4497.0
 },
 {
 "n": "Urbano Hotel",

@@ -13,6 +13,7 @@
 // ranges; the far city's look is the photographed colour, its mass comes with M5's LOD2).
 import * as THREE from 'three';
 import { coastTexels, NODE, nodeLevelOffset, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
+import { GRADE_MAX, type GradeField } from '../gen/terrainSampler';
 import { COAST, COAST_ACTIVE, EDGE_FADE, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import type { TerrainMaps } from '../workers/protocol';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
@@ -79,8 +80,15 @@ export class TerrainRenderer {
     uSeaCull: { value: -1e9 },
     /** coast field: texture, (x0, y1, 1 / res, on), bounds */
     uCoast: { value: null as THREE.Texture | null }, uCoastR: { value: new THREE.Vector4() }, uCoastB: { value: new THREE.Vector4() },
+    /** grading (TerrainData.grade): the patches stacked in one texture, the mesh grid (x0, y1, 1 / res), and per patch
+     *  its rectangle on that grid (i0, j0, w, h) and its first row in the texture */
+    uGrade: { value: null as THREE.Texture | null }, uGrQ: { value: new THREE.Vector3() },
+    uGrR: { value: Array.from({ length: GRADE_MAX }, () => new THREE.Vector4()) }, uGrO: { value: new Array<number>(GRADE_MAX).fill(0) },
   };
   private waterCamera: THREE.Camera | null = null;
+  private gradeBytes = 0;
+  /** the grading's patches as map rectangles (x0, y0, x1, y1): a node over one may draw vertices past its own sides */
+  private readonly gradeRects: [number, number, number, number][] = [];
   /** raw top (m, without the carpet) of the node nodeBox() was last asked for */
   private nodeTop = 0;
   /** nodes drawn last frame, per LOD */
@@ -114,6 +122,16 @@ export class TerrainRenderer {
     if (c) {
       u.uCoastR.value.set(c.bounds[0], c.bounds[3], 1 / c.res, 1);
       u.uCoastB.value.set(c.bounds[0], c.bounds[1], c.bounds[2], c.bounds[3]);
+    }
+    if (t.grade) {
+      const gt = gradeTexture(t.grade, u.uGrR.value, u.uGrO.value);
+      u.uGrade.value = gt;
+      this.gradeBytes = gt.image.width * gt.image.height * 8;
+      u.uGrQ.value.set(t.grade.x0, t.grade.y1, 1 / t.grade.res);
+      for (const p of t.grade.patches.slice(0, GRADE_MAX)) {
+        const x0 = t.grade.x0 + p.i0 * t.grade.res, y1 = t.grade.y1 - p.j0 * t.grade.res;
+        this.gradeRects.push([x0, y1 - (p.h - 1) * t.grade.res, x0 + (p.w - 1) * t.grade.res, y1]);
+      }
     }
     const d = t.detail.bounds, r = t.ring.bounds;
     u.uDRect.value.set(d[0], d[3], 1 / t.detail.res, 0);
@@ -161,6 +179,9 @@ export class TerrainRenderer {
 
     // the M0 sky's blue ambient comes twice (hemisphere light and environment map); less of the latter on the ground
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0.8 });
+    // the grading is compiled for the patches the data has: none, and it is not in the shader at all
+    const gradeN = Math.min(GRADE_MAX, t.grade?.patches.length ?? 0);
+    m.defines = { ...m.defines, GRADE_N: gradeN };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
@@ -170,7 +191,7 @@ export class TerrainRenderer {
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
         .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));`)
+          if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));      // by day the night texture is not read`)
         // gpuocean's inland water goes on where the terrain has water, under the haze (see setWater): its frame is
         // premultiplied linear radiance with its coverage in alpha, first row at the top
         .replace('#include <fog_fragment>', `
@@ -180,7 +201,7 @@ export class TerrainRenderer {
           }
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => 'terrain-m3';
+    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}`;
     this.material = m;
     this.meshes = [g, gq].map((geo, n) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -195,11 +216,12 @@ export class TerrainRenderer {
 
     // the picker renders depth with this (the patch grid only becomes terrain in the vertex shader)
     this.pickMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    this.pickMaterial.defines = { ...this.pickMaterial.defines, GRADE_N: gradeN };
     this.pickMaterial.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, { uOrigin: origin, uFadeR: shared.uFadeR });
       sh.vertexShader = patchVertex(sh.vertexShader);
     };
-    this.pickMaterial.customProgramCacheKey = () => 'terrain-m3-pick';
+    this.pickMaterial.customProgramCacheKey = () => `terrain-m3-pick-g${gradeN}`;
   }
 
   setMode(mode: TerrainMode): void {
@@ -273,7 +295,7 @@ export class TerrainRenderer {
   get gpuBytes(): number {
     const t = this.t;
     return (t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 2 + Math.round((t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 4 * 4 / 3)
-      + (t.coast ? t.coast.w * t.coast.h * 8 : 0);
+      + (t.coast ? t.coast.w * t.coast.h * 8 : 0) + this.gradeBytes;
   }
 
   get triangles(): number { return this.n * P * P * 2 + this.nq * (P / 2) * (P / 2) * 2; }
@@ -317,6 +339,12 @@ export class TerrainRenderer {
     }
     this.box.min.set(x0, lo, -y1);
     this.box.max.set(x0 + size, hi, -y1 + size);
+    // over a cutting the mesh's vertices are moved onto the wall's line, up to 45 m from where they were
+    for (const r of this.gradeRects) {
+      if (x0 > r[2] || x0 + size < r[0] || y1 < r[1] || y1 - size > r[3]) continue;
+      this.box.min.x -= GRADE_REACH; this.box.min.z -= GRADE_REACH; this.box.max.x += GRADE_REACH; this.box.max.z += GRADE_REACH;
+      break;
+    }
     return this.box;
   }
 
@@ -423,6 +451,37 @@ function coastTexture(c: CoastGrid): THREE.DataTexture {
   return tex;
 }
 
+/** the grading's patches stacked in one RGBA16F texture (rows of patch k start at offs[k]): hi, lo, sd per mesh vertex
+ *  (terrainSampler.ts GradePatch); texelFetch in the vertex shader, filtered in the fragment shader for the slope of
+ *  `hi` and the distance to a cutting's edge. `hi` is zero along the borders, so nothing bleeds between patches. */
+function gradeTexture(g: GradeField, rects: THREE.Vector4[], offs: number[]): THREE.DataTexture {
+  const ps = g.patches.slice(0, GRADE_MAX);
+  const w = Math.max(1, ...ps.map((p) => p.w)), h = Math.max(1, ps.reduce((a, p) => a + p.h, 0));
+  const data = new Uint16Array(w * h * 4);
+  const far = THREE.DataUtils.toHalfFloat(60);
+  for (let k = 2; k < data.length; k += 4) data[k] = far;
+  let row = 0;
+  ps.forEach((p, k) => {
+    for (let j = 0; j < p.h; j++) {
+      for (let i = 0; i < p.w; i++) {
+        const o = ((row + j) * w + i) * 4, q = j * p.w + i;
+        data[o] = THREE.DataUtils.toHalfFloat(p.hi[q]); data[o + 1] = THREE.DataUtils.toHalfFloat(p.lo[q]);
+        data[o + 2] = THREE.DataUtils.toHalfFloat(p.sd[q]);
+      }
+    }
+    rects[k].set(p.i0, p.j0, p.w, p.h);
+    offs[k] = row;
+    row += p.h;
+  });
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.internalFormat = 'RGBA16F';
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.unpackAlignment = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function slopeTexture(levels: SlopeLevel[]): THREE.DataTexture {
   const tex = new THREE.DataTexture(levels[0].data, levels[0].w, levels[0].h, THREE.RGFormat, THREE.HalfFloatType);
   tex.internalFormat = 'RG16F';
@@ -434,6 +493,9 @@ function slopeTexture(levels: SlopeLevel[]): THREE.DataTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+/** how far the vertex shader moves a vertex onto a cutting's edge at most (gradeSnap: the two finest levels, morphing) */
+const GRADE_REACH = 1.4143 * 2 * MESH_STEP * 2;
 
 // ------------------------------------------------------------------------------------------------ shaders
 const f1 = (v: number) => v.toFixed(4);
@@ -461,8 +523,68 @@ const COAST_GLSL = /* glsl */ `
     return h + (hs - h) * w;
   }`;
 
+/** the grading: mirrors terrainSampler.ts gradeAt (hi, lo and sd linear on the finest mesh's own triangles; the ground
+ *  is lo inside a cutting's edge, hi outside it). gradeSnap moves a vertex within reach of that edge onto it, so the
+ *  step is drawn as a vertical face. For the fragment shader: the slope of hi (east, north) and the distance to the
+ *  edge, from the filtered texture. */
+const GRADE_GLSL = /* glsl */ `
+  #if GRADE_N > 0
+  uniform highp sampler2D uGrade;       // per mesh vertex: hi, lo, sd
+  uniform vec3 uGrQ;                    // mesh grid: x0, y1, 1 / res
+  uniform vec4 uGrR[GRADE_N];           // per patch: i0, j0, w, h
+  uniform float uGrO[GRADE_N];          // its first row in the texture
+  vec3 gradeF(vec2 p) {
+    vec2 f = vec2(p.x - uGrQ.x, uGrQ.y - p.y) * uGrQ.z;
+    for (int k = 0; k < GRADE_N; k++) {
+      vec4 r = uGrR[k];
+      vec2 q = f - r.xy;
+      if (q.x >= 0.0 && q.y >= 0.0 && q.x <= r.z - 1.0 && q.y <= r.w - 1.0) {
+        vec2 c = min(floor(q), r.zw - 2.0), t = q - c;
+        ivec2 i = ivec2(c) + ivec2(0, int(uGrO[k] + 0.5));
+        vec3 tr = texelFetch(uGrade, i + ivec2(1, 0), 0).rgb, bl = texelFetch(uGrade, i + ivec2(0, 1), 0).rgb;
+        if (t.x + t.y <= 1.0) { vec3 tl = texelFetch(uGrade, i, 0).rgb; return tl + (tr - tl) * t.x + (bl - tl) * t.y; }
+        vec3 br = texelFetch(uGrade, i + ivec2(1, 1), 0).rgb;
+        return br + (bl - br) * (1.0 - t.x) + (tr - br) * (1.0 - t.y);
+      }
+    }
+    return vec3(0.0, 0.0, 1e4);
+  }
+  float gradeOf(vec3 g) { return g.z < 0.0 ? g.y : g.x; }
+  // a vertex near a cutting's edge (f = gradeF(p), |f.z| within reach): p goes onto the edge and g is the grading of
+  // its own side there
+  bool gradeSnap(inout vec2 p, vec3 f, out float g) {
+    g = 0.0;
+    float e = 1.0 / uGrQ.z;
+    vec2 gr = vec2(gradeF(p + vec2(e, 0.0)).z - gradeF(p - vec2(e, 0.0)).z, gradeF(p + vec2(0.0, e)).z - gradeF(p - vec2(0.0, e)).z);
+    float gl = length(gr);
+    if (gl < 1e-4) return false;
+    gr /= gl;
+    vec2 q = p - gr * f.z;
+    q -= gr * gradeF(q).z;                // once more: the field is piecewise linear
+    vec3 fq = gradeF(q);
+    if (abs(fq.x - fq.y) < 0.05) return false;        // no step here (the cutting has run out)
+    p = q;
+    g = f.z < 0.0 ? fq.y : fq.x;
+    return true;
+  }
+  vec3 gradeSlope(vec2 p) {
+    vec2 f = vec2(p.x - uGrQ.x, uGrQ.y - p.y) * uGrQ.z;
+    vec2 sz = vec2(textureSize(uGrade, 0));
+    for (int k = 0; k < GRADE_N; k++) {
+      vec4 r = uGrR[k];
+      vec2 q = f - r.xy;
+      if (q.x >= 0.0 && q.y >= 0.0 && q.x <= r.z - 1.0 && q.y <= r.w - 1.0) {
+        vec2 uv = (q + vec2(0.5, 0.5 + uGrO[k])) / sz;
+        vec2 c = texture(uGrade, uv).rb;
+        return vec3(vec2(texture(uGrade, uv + vec2(1.0 / sz.x, 0.0)).r - c.x, texture(uGrade, uv - vec2(0.0, 1.0 / sz.y)).r - c.x) * uGrQ.z, c.y);
+      }
+    }
+    return vec3(0.0, 0.0, 1e4);
+  }
+  #endif`;
+
 /** heights: mirrors TerrainSampler.heightAt (Catmull-Rom on u16 samples, ring outside the detail domain, cross-fade,
- * the coast model) */
+ * the coast model, the grading) */
 const HEIGHT_GLSL = /* glsl */ `
   uniform highp usampler2D uHD;
   uniform highp usampler2D uHR;
@@ -534,14 +656,20 @@ function patchVertex(vs: string): string {
       varying vec3 vRel;
       varying vec2 vLoc;
       varying float vBase;
-      ${HEIGHT_GLSL}`)
+      ${HEIGHT_GLSL}
+      ${GRADE_GLSL}`)
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
     .replace('#include <begin_vertex>', /* glsl */ `
       vec2 gi = position.xz;
       float sp = aNode.z;
       vec2 p0 = vec2(aNode.x + gi.x * sp, aNode.y - gi.y * sp);
       float b0 = terrainBase(p0);
+      #if GRADE_N > 0
+      vec3 g0 = gradeF(p0);
+      float h0 = (coastH(b0, p0) + gradeOf(g0)) * uExag;
+      #else
       float h0 = coastH(b0, p0) * uExag;
+      #endif
       vec3 dc = vec3(p0.x, h0, -p0.y) - cameraPosition;
       float dm = uCheb > 0.5 ? max(abs(dc.x), abs(dc.z)) : length(dc);
       vec2 mp = uMorph[int(aNode.w + 0.5)];
@@ -552,7 +680,24 @@ function patchVertex(vs: string): string {
       vec2 pl = vec2(aNode.x + gm.x * sp, aNode.y - gm.y * sp);
       bool moved = mk > 0.0 && odd.x + odd.y > 0.0;
       float bl = moved ? terrainBase(pl) : b0;
+      vec2 snap = vec2(0.0);
+      #if GRADE_N > 0
+      vec3 gl = moved ? gradeF(pl) : g0;
+      float h = moved ? (coastH(bl, pl) + gradeOf(gl)) * uExag : h0;
+      // the walls of a cutting: vertices within an edge's length of its edge stand on it (the two finest levels)
+      if (sp < 20.0 && abs(gl.z) < 1.4143 * sp * (1.0 + mk)) {
+        vec2 q = pl;
+        float gq;
+        if (gradeSnap(q, gl, gq)) {
+          snap = q - pl;
+          pl = q;
+          bl = terrainBase(pl);
+          h = (coastH(bl, pl) + gq) * uExag;
+        }
+      }
+      #else
       float h = moved ? coastH(bl, pl) * uExag : h0;
+      #endif
       vBase = bl;
       // the built-up carpet rises where the buildings have streamed out (they dither out by 0.99 of the radius)
       {
@@ -563,7 +708,7 @@ function patchVertex(vs: string): string {
         }
       }
       vec3 transformed = vec3(pl.x, h, -pl.y);
-      vRel = vec3((aNode.x - uOrigin.x) + gm.x * sp, h, (-aNode.y - uOrigin.z) + gm.y * sp);
+      vRel = vec3((aNode.x - uOrigin.x) + gm.x * sp + snap.x, h, (-aNode.y - uOrigin.z) + gm.y * sp - snap.y);
       vLoc = pl;
       transformed.y -= uCurv * dot(dc.xz, dc.xz);`)
     // under the sea (setSeaCull): the margin grows with the grid spacing by more than the bed can rise over a triangle
@@ -612,6 +757,7 @@ const FRAG_PARS = /* glsl */ `
   varying float vBase;
   ${STREETLIGHT_GLSL}
   ${COAST_GLSL}
+  ${GRADE_GLSL}
   float ghash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float gnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(ghash(i), ghash(i + vec2(1,0)), u.x), mix(ghash(i + vec2(0,1)), ghash(i + vec2(1,1)), u.x), u.y); }
@@ -665,8 +811,23 @@ const FRAG_MAP = /* glsl */ `
       cSteep = length(sl);
     }
   }
+  // ---- where a road was dug through the ground (the grading): the banks' own slope
+  // (and the face of its wall, where no modelled wall stands in front of it: the mesh's own vertical triangles)
+  float gSteep = 0.0, gWall = 0.0;
+  vec3 gFace = vec3(0.0, 1.0, 0.0);
+  #if GRADE_N > 0
+  {
+    vec3 gs = gradeSlope(vLoc);
+    sl += gs.xy; gSteep = length(gs.xy);
+    if (abs(gs.z) < 2.0) {
+      gFace = normalize(cross(dFdx(vRel), dFdy(vRel)));
+      if (dot(gFace, toCam) < 0.0) gFace = -gFace;
+      gWall = 1.0 - smoothstep(0.35, 0.7, abs(gFace.y));
+    }
+  }
+  #endif
   sl *= uExag * uRelief;
-  vec3 nMacro = normalize(vec3(-sl.x, 1.0, sl.y));
+  vec3 nMacro = gWall > 0.5 ? gFace : normalize(vec3(-sl.x, 1.0, sl.y));
   // ---- Sentinel-2 colour: ring outside the detail domain; inside, the city as photographed, except within the road
   // radius where the ground without roofs and roads lies under the road and building meshes
   vec3 mac = texture(uMacR, rUv).rgb;
@@ -680,6 +841,12 @@ const FRAG_MAP = /* glsl */ `
   // bare faces of the coastal bluffs: weathered laterite and rock whatever the 10 m photo caught there
   float rk = smoothstep(0.45, 0.85, cSteep);
   mac = mix(mac, vec3(0.20, 0.12, 0.075) * (0.85 + 0.3 * gnoise(wxz * 0.15)), rk * 0.75);
+  // the banks of a cutting: cut laterite, greyed where it has been pitched with stone
+  #if GRADE_N > 0
+  float bank = smoothstep(0.22, 0.5, gSteep);
+  mac = mix(mac, mix(vec3(0.115, 0.062, 0.036), vec3(0.085, 0.08, 0.07), smoothstep(0.5, 0.8, gnoise(wxz * 0.07))) * (0.75 + 0.5 * gnoise(wxz * 0.9)),
+    bank * (0.45 + 0.4 * smoothstep(0.3, 0.7, gnoise(wxz * 0.19 + 5.0))));
+  #endif
   // bare and built ground keeps its blue well under its green (dusty ground here is about 0.63 in linear terms): mixed
   // 10 m pixels of red, grey and blue roofs come out mauve, and the M0 sky light pushes further that way. Water keeps
   // its colour (below).
@@ -759,7 +926,17 @@ const FRAG_MAP = /* glsl */ `
   vec3 waterCol = uWaterOn > 0.5 ? mac * gMod * gAo * 0.5 : mix(uWater.rgb, macW * 0.35, uWater.a);
   diffuseColor.rgb = mix(mac * gMod * gAo, waterCol, gWet);
   tRough = mix(tRough, uWaterOn > 0.5 ? 0.45 : 0.05, gWet);
-  gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), gWet));`;
+  gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), gWet));
+  #if GRADE_N > 0
+  if (gWall > 0.0) {
+    // cast concrete, weathered: streaks down the face, a darker foot
+    float streak = gnoise(vec2(dot(wxz, vec2(gFace.z, gFace.x)) * 0.55, wpos.y * 0.05));
+    vec3 wc = vec3(0.30, 0.29, 0.265) * (0.82 + 0.3 * streak) * (0.9 + 0.1 * gnoise(vec2(wpos.y * 2.3, dot(wxz, vec2(gFace.z, gFace.x)) * 0.2)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, wc, gWall);
+    gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), gWall));
+    tRough = mix(tRough, 0.9, gWall);
+  }
+  #endif`;
 
 const FRAG_NORMAL = /* glsl */ `
   {

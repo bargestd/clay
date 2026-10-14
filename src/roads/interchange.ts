@@ -37,11 +37,11 @@ class Grow<T extends Float32Array | Uint8Array | Uint32Array | Uint16Array> {
  * terrain under a kit point, `inRoad(u, v)` whether a point is on a road below (piers keep clear).
  */
 export function buildInterchange(site: InterchangeSite, e: StructureEdit | undefined, ground: (u: number, v: number) => number,
-  inRoad: (u: number, v: number) => boolean): KitMeshes {
+  inRoad: (u: number, v: number) => boolean, natural?: (u: number, v: number) => number): KitMeshes {
   const [su, sh, sv] = e?.scale ?? [1, 1, 1];
   const levels = (e?.levels ?? 1) * sh;
   const z0 = ground(0, 0);
-  const env: DeckEnv = { ground, inRoad, cut: () => false };
+  const env: DeckEnv = { ground, inRoad, cut: () => false, natural };
   const decks: Deck[] = [];
   const deckIds: string[] = [];
   site.decks.forEach((kd, i) => {
@@ -50,6 +50,7 @@ export function buildInterchange(site: InterchangeSite, e: StructureEdit | undef
     const dh = de?.dh ?? 0;
     // levels scale the height above the ground; a raised or lowered deck keeps its ends where they meet the ground
     const eh = kd.e.map((h) => {
+      if (h < 0.05) return h;        // on or below the land as it was (a slip road down into a cutting): as given
       const base = Math.max(0.07, (h - 0.1) * levels);
       const tie = Math.min(1, Math.max(0, (h - 0.5) / 2.5));
       return Math.max(0.07, base + dh * tie);

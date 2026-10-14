@@ -25,7 +25,7 @@ function solidGeometry(m: SolidMesh): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
   g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
   g.setAttribute('aLayer', new THREE.BufferAttribute(m.layers, 1));
-  if (m.road) g.setAttribute('aRd', new THREE.BufferAttribute(m.road, 3));
+  if (m.road) g.setAttribute('aRd', new THREE.BufferAttribute(m.road, 4));
   return finish(g, m.indices, m.bounds);
 }
 

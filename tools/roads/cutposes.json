@@ -1,0 +1,762 @@
+[
+ {
+  "id": "dimples-air",
+  "name": "Dimples roundabout over the N1 from 110 m, looking west",
+  "x": 684,
+  "y": 576,
+  "heading": 262,
+  "agl": 110,
+  "pitch": -35,
+  "back": 230
+ },
+ {
+  "id": "dimples-n1",
+  "name": "On the N1 east of Dimples, looking west at the bridge",
+  "x": 684,
+  "y": 576,
+  "heading": 262,
+  "agl": 3,
+  "pitch": 2,
+  "back": 190
+ },
+ {
+  "id": "dimples-south",
+  "name": "Dimples from the south at 60 m",
+  "x": 684,
+  "y": 576,
+  "heading": 0,
+  "agl": 60,
+  "pitch": -28,
+  "back": 170
+ },
+ {
+  "id": "sal-n1",
+  "name": "Sal Heights from the N1 (as the Street View from the north-east)",
+  "x": 194,
+  "y": 491,
+  "heading": 215,
+  "agl": 2.5,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "sal-air",
+  "name": "Sal Heights and the N1 from 70 m, north",
+  "x": 135,
+  "y": 470,
+  "heading": 180,
+  "agl": 70,
+  "pitch": -30,
+  "back": 170
+ },
+ {
+  "id": "ug-air",
+  "name": "Legon roundabout over the N4 from 110 m, looking north",
+  "x": 4421,
+  "y": 4497,
+  "heading": 10,
+  "agl": 110,
+  "pitch": -35,
+  "back": 230
+ },
+ {
+  "id": "ug-n4",
+  "name": "On the N4 south of the Legon roundabout",
+  "x": 4421,
+  "y": 4497,
+  "heading": 8,
+  "agl": 3,
+  "pitch": 2,
+  "back": 170
+ },
+ {
+  "id": "n1-down",
+  "name": "The N1 by Sal Heights from 70 m, straight down",
+  "x": 300,
+  "y": 540,
+  "heading": 262,
+  "agl": 70,
+  "pitch": -82,
+  "back": 0
+ },
+ {
+  "id": "n1-low",
+  "name": "The N1 by Sal Heights, eye level westbound side",
+  "x": 330,
+  "y": 548,
+  "heading": 262,
+  "agl": 2.2,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "dsv-main-e140",
+  "name": "Street View: on the N1 140 m east of Dimples, looking west",
+  "x": 826.8,
+  "y": 606.7,
+  "heading": 262,
+  "agl": 2.5,
+  "pitch": 0,
+  "back": 0
+ },
+ {
+  "id": "dsv-svc-n",
+  "name": "Street View: north service road 140 m east, looking west",
+  "x": 837.9,
+  "y": 621.8,
+  "heading": 250,
+  "agl": 2.5,
+  "pitch": -5,
+  "back": 0
+ },
+ {
+  "id": "dsv-svc-s",
+  "name": "Street View: south service road 140 m east, looking west",
+  "x": 829.8,
+  "y": 567.5,
+  "heading": 262,
+  "agl": 2.5,
+  "pitch": -5,
+  "back": 0
+ },
+ {
+  "id": "dsv-ring-n",
+  "name": "Street View: on the ring, north side, looking south over the island",
+  "x": 688.3,
+  "y": 620.7,
+  "heading": 180,
+  "agl": 2.5,
+  "pitch": -10,
+  "back": 0
+ },
+ {
+  "id": "dsv-ring-s",
+  "name": "Street View: on the ring, south side, looking north",
+  "x": 686.6,
+  "y": 535.1,
+  "heading": 0,
+  "agl": 2.5,
+  "pitch": -10,
+  "back": 0
+ },
+ {
+  "id": "dsv-bridge-e",
+  "name": "Street View: on the east bridge, looking west along the cutting",
+  "x": 724.8,
+  "y": 581.4,
+  "heading": 265,
+  "agl": 9.2,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "dsv-under-w",
+  "name": "Street View: on the N1 under the west bridge, looking east",
+  "x": 628.2,
+  "y": 581.0,
+  "heading": 90,
+  "agl": 2.5,
+  "pitch": -10,
+  "back": 0
+ },
+ {
+  "id": "dsv-ring-se",
+  "name": "Street View: on the ring, south-east, looking east down the service road",
+  "x": 718.4,
+  "y": 553.3,
+  "heading": 100,
+  "agl": 2.5,
+  "pitch": -5,
+  "back": 0
+ },
+ {
+  "id": "dsv-south",
+  "name": "Street View: Achimota Road, coming up to the ring from the south",
+  "x": 703.8,
+  "y": 482.0,
+  "heading": 350,
+  "agl": 2.5,
+  "pitch": -5,
+  "back": 0
+ },
+ {
+  "id": "dsv-north",
+  "name": "Street View: Achimota Forest Road, coming down to the ring from the north",
+  "x": 668.4,
+  "y": 676.2,
+  "heading": 170,
+  "agl": 2.5,
+  "pitch": -5,
+  "back": 0
+ },
+ {
+  "id": "dk-east",
+  "name": "Kobina's view 1: Dimples from the east at 55 m, looking west along the N1",
+  "x": 684,
+  "y": 576,
+  "heading": 255,
+  "agl": 45,
+  "pitch": -17,
+  "back": 215
+ },
+ {
+  "id": "dk-south",
+  "name": "Kobina's view 2: Dimples from the south at 45 m, looking north",
+  "x": 684,
+  "y": 576,
+  "heading": 340,
+  "agl": 60,
+  "pitch": -21,
+  "back": 200
+ },
+ {
+  "id": "dk-top",
+  "name": "Dimples from 260 m, straight down",
+  "x": 684,
+  "y": 576,
+  "heading": 0,
+  "agl": 260,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "d-east-end",
+  "name": "Dimples: where the walls run out east of the ring, from 35 m",
+  "x": 1139,
+  "y": 631,
+  "heading": 262,
+  "agl": 35,
+  "pitch": -20,
+  "back": 120
+ },
+ {
+  "id": "d-west-end",
+  "name": "Dimples: where the walls run out west of the ring (Sal Heights), from 35 m",
+  "x": 44,
+  "y": 501,
+  "heading": 82,
+  "agl": 35,
+  "pitch": -20,
+  "back": 120
+ },
+ {
+  "id": "d-ring-air",
+  "name": "Dimples: the ring from 70 m, from the south-east",
+  "x": 684,
+  "y": 576,
+  "heading": 315,
+  "agl": 70,
+  "pitch": -32,
+  "back": 150
+ },
+ {
+  "id": "l-ring-air",
+  "name": "Legon: the ring from 60 m, from the south-east",
+  "x": 4425,
+  "y": 4498,
+  "heading": 315,
+  "agl": 60,
+  "pitch": -35,
+  "back": 110
+ },
+ {
+  "id": "l-top",
+  "name": "Legon: straight down from 150 m",
+  "x": 4425,
+  "y": 4498,
+  "heading": 0,
+  "agl": 150,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "lsv-ring-e",
+  "name": "Street View (Kobina's): on the ring's east side looking west across the opening to the main gate",
+  "x": 4449,
+  "y": 4495,
+  "heading": 272,
+  "agl": 2.5,
+  "pitch": -8,
+  "back": 0
+ },
+ {
+  "id": "lsv-below-s",
+  "name": "Street View: on the N4 100 m south of the ring, looking north",
+  "x": 4435,
+  "y": 4398,
+  "heading": 350,
+  "agl": 2.5,
+  "pitch": 0,
+  "back": 0
+ },
+ {
+  "id": "lsv-gate",
+  "name": "Street View (Kobina's): from the ring's west side looking west at the main gate",
+  "x": 4395,
+  "y": 4498,
+  "heading": 270,
+  "agl": 2.5,
+  "pitch": 0,
+  "back": 0
+ },
+ {
+  "id": "l-wall-w",
+  "name": "Legon: the west wall of the cutting from across it, 60 m south of the ring",
+  "x": 4443,
+  "y": 4438,
+  "heading": 285,
+  "agl": 3.0,
+  "pitch": 0,
+  "back": 0
+ },
+ {
+  "id": "lsv-svc-w",
+  "name": "Street View: west service road 60 m north of the ring, looking south",
+  "x": 4392.5,
+  "y": 4560.6,
+  "heading": 170,
+  "agl": 2.5,
+  "pitch": -5,
+  "back": 0
+ },
+ {
+  "id": "ka-top",
+  "name": "Ako Adjei: straight down from 320 m",
+  "x": 3290.2,
+  "y": -4192.8,
+  "heading": 28.5,
+  "agl": 320,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "ka-air-s",
+  "name": "Ako Adjei from the south-east at 75 m",
+  "x": 3290.2,
+  "y": -4192.8,
+  "heading": 323.5,
+  "agl": 75,
+  "pitch": -30,
+  "back": 170
+ },
+ {
+  "id": "ka-air-w",
+  "name": "Ako Adjei from the west at 60 m: the flyover over the pit",
+  "x": 3290.2,
+  "y": -4192.8,
+  "heading": 83.5,
+  "agl": 60,
+  "pitch": -30,
+  "back": 140
+ },
+ {
+  "id": "ka-ring-air",
+  "name": "Ako Adjei: the roundabout, the pit and the lids from 38 m",
+  "x": 3290.2,
+  "y": -4192.8,
+  "heading": -11.5,
+  "agl": 38,
+  "pitch": -38,
+  "back": 62
+ },
+ {
+  "id": "ka-ref18",
+  "name": "Kobina's reference (Mar 2016): on the ring's north-west lid, looking along the cutting to Circle",
+  "x": 3265.3,
+  "y": -4189.5,
+  "heading": 290.5,
+  "agl": 8.6,
+  "pitch": -10,
+  "back": 0
+ },
+ {
+  "id": "ka-ref20",
+  "name": "Kobina's reference (Aug 2024): from the west lid by the kerb, the flyover's bents and abutment",
+  "x": 3269.6,
+  "y": -4195.2,
+  "heading": 56.5,
+  "agl": 8.4,
+  "pitch": 9,
+  "back": 0
+ },
+ {
+  "id": "ka-ref23",
+  "name": "Kobina's reference (Aug 2024): the name on the lawn, from the ring",
+  "x": 3309.5,
+  "y": -4204.4,
+  "heading": 300.5,
+  "agl": 8.4,
+  "pitch": -4,
+  "back": 0
+ },
+ {
+  "id": "ka-ref21",
+  "name": "Kobina's reference (Aug 2024): under the flyover's end span at the north abutment",
+  "x": 3314.4,
+  "y": -4179.7,
+  "heading": 3.5,
+  "agl": 2.4,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "ka-ref22",
+  "name": "Kobina's reference: the north ramp's wall from the east slip road",
+  "x": 3331.6,
+  "y": -4146.9,
+  "heading": 30.5,
+  "agl": 2.4,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "ka-pit",
+  "name": "Ako Adjei: in the cutting 55 m north-west of the middle, looking through under the ring and the flyover",
+  "x": 3238.8,
+  "y": -4172.2,
+  "heading": 118.5,
+  "agl": 2.4,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "ka-nw-junction",
+  "name": "Kobina's screenshot 3: at the lights north-west of the interchange, looking to the underpass",
+  "x": 3111.4,
+  "y": -4103.0,
+  "heading": 118.5,
+  "agl": 3.0,
+  "pitch": -2,
+  "back": 0
+ },
+ {
+  "id": "ka-nw-air",
+  "name": "Ako Adjei: the north-west end of the cutting from 40 m",
+  "x": 3158.4,
+  "y": -4121.2,
+  "heading": 123.5,
+  "agl": 40,
+  "pitch": -28,
+  "back": 90
+ },
+ {
+  "id": "ka-se-air",
+  "name": "Ako Adjei: the south-east end of the cutting from 45 m",
+  "x": 3553.9,
+  "y": -4335.9,
+  "heading": 293.5,
+  "agl": 45,
+  "pitch": -28,
+  "back": 100
+ },
+ {
+  "id": "ka-n-fork-top",
+  "name": "Kobina's screenshot 1: the fork towards 37 from 95 m, straight down",
+  "x": 3388.1,
+  "y": -4012.6,
+  "heading": 28.5,
+  "agl": 95,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "ka-n-fork-air",
+  "name": "Ako Adjei: the fork towards 37 from 35 m, looking south along the ramps",
+  "x": 3426.2,
+  "y": -3942.3,
+  "heading": 208.5,
+  "agl": 35,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "ka-n-slip",
+  "name": "Kobina's screenshot 2: the slip road and its walk beside the north ramp, from 16 m",
+  "x": 3361.6,
+  "y": -4015.3,
+  "heading": 228.5,
+  "agl": 16,
+  "pitch": -28,
+  "back": 0
+ },
+ {
+  "id": "ka-s-fork-top",
+  "name": "Ako Adjei: the fork towards Ridge from 95 m, straight down",
+  "x": 3192.4,
+  "y": -4372.9,
+  "heading": 28.5,
+  "agl": 95,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "ka-s-fork-air",
+  "name": "Ako Adjei: the fork towards Ridge from 35 m, looking north along the ramps",
+  "x": 3154.2,
+  "y": -4443.2,
+  "heading": 28.5,
+  "agl": 35,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "ka-deck",
+  "name": "Ako Adjei: on the flyover 110 m south of the ring, northbound",
+  "x": 3242.1,
+  "y": -4291.8,
+  "heading": 28.5,
+  "agl": 6.5,
+  "pitch": -3,
+  "back": 0
+ },
+ {
+  "id": "ka-deck-top",
+  "name": "Ako Adjei: on the flyover over the ring, northbound",
+  "x": 3284.1,
+  "y": -4214.5,
+  "heading": 28.5,
+  "agl": 9.6,
+  "pitch": -4,
+  "back": 0
+ },
+ {
+  "id": "ka-n-nose",
+  "name": "Ako Adjei: the nose of the north ramp and the west slip road leaving, from 12 m",
+  "x": 3391.5,
+  "y": -3976.9,
+  "heading": 196.5,
+  "agl": 12,
+  "pitch": -22,
+  "back": 0
+ },
+ {
+  "id": "ka-n-nose-top",
+  "name": "Ako Adjei: the north ramp noses from 48 m, straight down",
+  "x": 3391.4,
+  "y": -4006.5,
+  "heading": 28.5,
+  "agl": 48,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "ka-s-nose",
+  "name": "Ako Adjei: the nose of the south ramp and the east slip road leaving, from 12 m",
+  "x": 3189.0,
+  "y": -4408.6,
+  "heading": 16.5,
+  "agl": 12,
+  "pitch": -22,
+  "back": 0
+ },
+ {
+  "id": "ka-corner-nw",
+  "name": "Ako Adjei: where the slip road from 37 and the service road to Circle meet the ring, from 14 m",
+  "x": 3276.6,
+  "y": -4146.7,
+  "heading": 133.5,
+  "agl": 14,
+  "pitch": -25,
+  "back": 0
+ },
+ {
+  "id": "ka-corner-top",
+  "name": "Ako Adjei: the ring from 70 m, straight down",
+  "x": 3290.2,
+  "y": -4192.8,
+  "heading": 28.5,
+  "agl": 70,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "ka-in-pit",
+  "name": "Ako Adjei: on Ring Road under the north-west lid, looking through the pit under the flyover",
+  "x": 3266.0,
+  "y": -4187.0,
+  "heading": 118.5,
+  "agl": 2.4,
+  "pitch": 14,
+  "back": 0
+ },
+ {
+  "id": "tq-top",
+  "name": "Tetteh Quarshie: straight down from 700 m",
+  "x": 4827.9,
+  "y": 1445.0,
+  "heading": 0,
+  "agl": 700,
+  "pitch": -89,
+  "back": 0
+ },
+ {
+  "id": "tq-air-s",
+  "name": "Tetteh Quarshie from the south at 140 m",
+  "x": 4827.9,
+  "y": 1445.0,
+  "heading": 0,
+  "agl": 140,
+  "pitch": -30,
+  "back": 430
+ },
+ {
+  "id": "tq-air-ne",
+  "name": "Tetteh Quarshie from the north-east at 90 m",
+  "x": 4917.9,
+  "y": 1540.0,
+  "heading": 225,
+  "agl": 90,
+  "pitch": -32,
+  "back": 230
+ },
+ {
+  "id": "tq-centre",
+  "name": "Tetteh Quarshie: the bridge over the N4 from 35 m, from the south",
+  "x": 4827.9,
+  "y": 1445.0,
+  "heading": 0,
+  "agl": 35,
+  "pitch": -25,
+  "back": 110
+ },
+ {
+  "id": "tq-bank-e",
+  "name": "Tetteh Quarshie: the east bank and the stairs south of the bridge, from over the N4",
+  "x": 4813.9,
+  "y": 1400.0,
+  "heading": 60,
+  "agl": 7,
+  "pitch": -8,
+  "back": 0
+ },
+ {
+  "id": "tq-sv-n4nb",
+  "name": "Street View: on the N4 northbound south of the bridge",
+  "x": 4844.3,
+  "y": 1323.1,
+  "heading": 358,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "n4nb-60"
+ },
+ {
+  "id": "tq-sv-n4nb2",
+  "name": "Street View: on the N4 northbound at the bridge: the east bank and the stairs",
+  "x": 4844.4,
+  "y": 1405.9,
+  "heading": 359,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "n4nb2-30"
+ },
+ {
+  "id": "tq-sv-n4sb",
+  "name": "Street View: on the N4 southbound north of the bridge",
+  "x": 4811.8,
+  "y": 1511.2,
+  "heading": 178,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "n4sb-15"
+ },
+ {
+  "id": "tq-sv-n4sb2",
+  "name": "Street View: on the N4 southbound south of the bridge: the west bank",
+  "x": 4815.5,
+  "y": 1381.9,
+  "heading": 177,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "n4sb-75"
+ },
+ {
+  "id": "tq-sv-bridge",
+  "name": "Street View: on the motorway's eastbound bridge, looking down the N4",
+  "x": 4829.1,
+  "y": 1430.6,
+  "heading": 161,
+  "agl": 9.1,
+  "pitch": -5,
+  "back": 0,
+  "sv": "n1eb-br-50r"
+ },
+ {
+  "id": "tq-sv-n1eb",
+  "name": "Street View: on the motorway eastbound west of the bridge",
+  "x": 4774.5,
+  "y": 1411.9,
+  "heading": 73,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "n1eb-80"
+ },
+ {
+  "id": "tq-sv-loopse",
+  "name": "Street View: on the south-east loop coming down to the N4",
+  "x": 4868.2,
+  "y": 1314.3,
+  "heading": 331,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "loopSE-60"
+ },
+ {
+  "id": "tq-sv-loopnw",
+  "name": "Street View: at the end of the north-west loop, joining the N4",
+  "x": 4794.6,
+  "y": 1581.9,
+  "heading": 138,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "loopNW-90"
+ },
+ {
+  "id": "tq-sv-loopne",
+  "name": "Street View: on the north-east loop",
+  "x": 4924.0,
+  "y": 1641.0,
+  "heading": 100,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "loopNE-40"
+ },
+ {
+  "id": "tq-sv-loopsw",
+  "name": "Street View: on the south-west loop",
+  "x": 4657.4,
+  "y": 1317.8,
+  "heading": 353,
+  "agl": 2.5,
+  "pitch": -3,
+  "back": 0,
+  "sv": "loopSW-65"
+ },
+ {
+  "id": "tq-nw-merge",
+  "name": "Tetteh Quarshie: where the north-west loop joins the N4, from 28 m",
+  "x": 4800.0,
+  "y": 1570.0,
+  "heading": 150,
+  "agl": 28,
+  "pitch": -32,
+  "back": 70
+ },
+ {
+  "id": "tq-ne-gore",
+  "name": "Tetteh Quarshie: the north-east loop and its bank, from 30 m",
+  "x": 4945.0,
+  "y": 1635.0,
+  "heading": 100,
+  "agl": 30,
+  "pitch": -30,
+  "back": 80
+ }
+]

@@ -9,7 +9,7 @@ at the anchor (src/render/landmarks.ts).
 Materials carry their look in their names, read by the runtime and drawn with the authored-building materials
 (src/render/heroMaterial.ts), so landmarks get the same detail, weathering and night lighting as the authored streets:
   op_<finish>_<rrggbb>[_r<roughness%>][_m<metalness%>][_w<wear%>]   opaque; finish: render concrete acp stone tile brick
-                                                                    metal precast louvre ribbed
+                                                                    metal precast louvre ribbed panel pitch turf
   gl_<rrggbb>_<reflectivity%>[_rooms]                               glass (rooms: interiors behind it)
 """
 from __future__ import annotations

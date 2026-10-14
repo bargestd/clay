@@ -28,9 +28,9 @@ from accra_pipeline.frame import to_local  # noqa: E402
 # id, name, lat, lon, radius (m) for the seed (the hull grows to take whole ways)
 SITES = [
     ("ic-circle", "Kwame Nkrumah Interchange", 5.56917, -0.21736, 300),
-    ("ic-kanda", "Ako Adjei Interchange", 5.57212, -0.19030, 200),
+    # (Ako Adjei is drawn by hand and modelled: pipeline drawn.py, blender/landmarks/cut_ako_adjei.py)
     ("ic-obetsebi", "Obetsebi Lamptey Interchange", 5.56075, -0.22929, 380),
-    ("ic-tq", "Tetteh Quarshie Interchange", 5.62290, -0.17660, 300),
+    # (Tetteh Quarshie is earthworks and a modelled bridge: pipeline earthworks.py, blender/landmarks/cut_tq.py)
     ("ic-pokuase", "Pokuase Interchange", 5.68363, -0.27695, 380),
     ("ic-flowerpot", "Flowerpot Interchange", 5.62912, -0.15405, 300),
     ("ic-apenkwa", "Apenkwa Interchange", 5.62018, -0.22980, 200),
@@ -89,11 +89,22 @@ def main() -> None:
         cx, cy = float(cx), float(cy)
         near = set(np.nonzero(np.hypot(mids[:, 0] - cx, mids[:, 1] - cy) < radius)[0].tolist())
         take = set()
-        for _ in range(4):                       # whole ways, then whatever else lies in their hull
+        for _ in range(6):                       # whole ways, then whatever else lies in their hull or meets their ends
             ids = {parts[i]["id"] for i in near}
             take = {j for wid in ids for j in by_id[wid]} - claimed
             hull = MultiPoint([tuple(c) for j in take for c in parts[j]["cs"]]).convex_hull.buffer(1.0)
             inside = {j for j in range(len(parts)) if j not in claimed and hull.contains(Point(parts[j]["mid"]))}
+            # the short pieces a ramp runs out on (the next way's first metres, a slip road leaving at the ramp's
+            # foot) belong to the kit: built with it, their ends are joined to its decks
+            ends = np.array([c for j in take for c in (parts[j]["cs"][0], parts[j]["cs"][-1])]) if take else np.zeros((0, 2))
+            for j in range(len(parts)):
+                if j in claimed or j in take or j in inside or not len(ends) or len(parts[j]["cs"]) < 2:
+                    continue
+                pc = parts[j]["cs"]
+                if float(np.hypot(*(np.diff(pc, axis=0)).T).sum()) > 60.0:
+                    continue
+                if min(np.hypot(ends[:, 0] - pc[0][0], ends[:, 1] - pc[0][1]).min(), np.hypot(ends[:, 0] - pc[-1][0], ends[:, 1] - pc[-1][1]).min()) < 3.0:
+                    inside.add(j)
             if inside <= take:
                 break
             near = take | inside

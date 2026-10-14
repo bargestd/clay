@@ -12,6 +12,8 @@ import { DECAL_Y, DK, L, ROAD_Y, type Rgb } from './roadKinds';
  */
 export interface Deck {
   k: number; W: number; hw: number; span: boolean; layer: number; lanes: number; oneway: boolean;
+  /** the road surface and its markings only: what carries it is a model (pack bridge kind 2, pipeline drawn.py) */
+  bare: boolean;
   /** resampled every <= 3 m: position, deck top, ground, unit left normal (mitred) */
   x: Float64Array; y: Float64Array; z: Float64Array; g: Float64Array; nx: Float64Array; ny: Float64Array;
   /** per vertex: the pipeline's parapet flags (bit 0 left, bit 1 right off); how far the surface is sunk */
@@ -20,15 +22,23 @@ export interface Deck {
   hide: Uint8Array; barL: Uint8Array; barR: Uint8Array;
   /** ends that butt into another deck (no abutment face there) */
   capStart: boolean; capEnd: boolean;
+  /** road surface filling the wedges where this deck's end meets other decks' ends at an angle (resolveDecks):
+   *  a convex outline, counter-clockwise, and its height */
+  fills: { ring: number[]; z: number }[];
   bb: [number, number, number, number];
 }
 
-const DECK = { barH: 1.07, barW: 0.5, slab: 0.32, step: 3, pierEvery: 28 };
+const DECK = { barH: 1.07, barW: 0.5, slab: 0.32, step: 3, pierEvery: 28,
+  /** an approach lower than this above the ground under its middle takes the ground's height where the ground is
+   *  higher (its edges, on a cross slope): a ramp's last metres were sinking into sloping ground */
+  low: 1.5,
+  /** an approach carries no barrier where it is lower than this (the last metres of a ramp, the run-out beyond it) */
+  barFrom: 0.6 };
 const CONCRETE: Rgb = [214, 212, 206], CONCRETE_DK: Rgb = [196, 194, 188], PANEL: Rgb = [206, 202, 194], STEEL: Rgb = [128, 132, 136];
 
 /** what a deck is made from: a centreline with heights above the ground (`e`) or absolute (`z`) per vertex */
 export interface DeckInput {
-  k: number; W: number; span: boolean; layer: number; lanes: number; oneway: boolean;
+  k: number; W: number; span: boolean; layer: number; lanes: number; oneway: boolean; bare?: boolean;
   x: number[]; y: number[]; e?: number[]; z?: number[];
   /** per vertex: bit 0 / 1 = no barrier on the left / right */
   fl?: number[];
@@ -57,15 +67,15 @@ export function makeDeck(inp: DeckInput, env: DeckEnv): Deck | null {
   X.push(ox[ox.length - 1]); Y.push(oy[oy.length - 1]); E.push(oz[oz.length - 1]); F.push(of[of.length - 1]);
   const n = X.length;
   const d: Deck = {
-    k: inp.k, W: inp.W, hw: inp.W / 2, span: inp.span, layer: inp.layer, lanes: inp.lanes, oneway: inp.oneway,
+    k: inp.k, W: inp.W, hw: inp.W / 2, span: inp.span, layer: inp.layer, lanes: inp.lanes, oneway: inp.oneway, bare: !!inp.bare,
     x: Float64Array.from(X), y: Float64Array.from(Y), z: new Float64Array(n), g: new Float64Array(n),
     nx: new Float64Array(n), ny: new Float64Array(n), fl: Uint8Array.from(F), low: new Float32Array(n),
     hide: new Uint8Array(n - 1), barL: new Uint8Array(n - 1).fill(1), barR: new Uint8Array(n - 1).fill(1), bb: [Infinity, Infinity, -Infinity, -Infinity],
-    capStart: true, capEnd: true,
+    capStart: true, capEnd: true, fills: [],
   };
   for (let i = 0; i < n; i++) {
     d.g[i] = env.ground(X[i], Y[i]);
-    d.z[i] = abs ? Math.max(E[i], d.g[i] + ROAD_Y + 0.02) : d.g[i] + E[i];
+    d.z[i] = abs ? Math.max(E[i], d.g[i] + ROAD_Y + 0.02) : env.natural ? Math.max(env.natural(X[i], Y[i]) + E[i], d.g[i] + ROAD_Y + 0.02) : d.g[i] + E[i];
     const px = X[Math.max(0, i - 1)], py = Y[Math.max(0, i - 1)], qx = X[Math.min(n - 1, i + 1)], qy = Y[Math.min(n - 1, i + 1)];
     let tx = qx - px, ty = qy - py;
     const tl = Math.hypot(tx, ty) || 1;
@@ -103,25 +113,29 @@ function relax(d: Deck): void {
 
 /** nearest point of a deck's centreline: distance and deck height there (Infinity past the deck's square-cut ends) */
 function nearestOn(d: Deck, px: number, py: number): [number, number] {
-  let best = Infinity, bz = 0;
+  let best = Infinity, bz = 0, past = false;
   const last = d.x.length - 2;
   for (let i = 0; i <= last; i++) {
     const ax = d.x[i], ay = d.y[i], dx = d.x[i + 1] - ax, dy = d.y[i + 1] - ay;
     const l2 = dx * dx + dy * dy || 1e-9;
     const t0 = ((px - ax) * dx + (py - ay) * dy) / l2;
-    if ((i === 0 && t0 < -0.02) || (i === last && t0 > 1.02)) continue;
     const t = Math.max(0, Math.min(1, t0));
     const dist = Math.hypot(ax + dx * t - px, ay + dy * t - py);
-    if (dist < best) { best = dist; bz = d.z[i] + (d.z[i + 1] - d.z[i]) * t; }
+    // past an end when the nearest point of the whole line is that end (skipping the end segment alone let the
+    // segment before it answer from 3 m back: a ramp's first metres beyond a wider span were "on" the span and left out)
+    if (dist < best) { best = dist; bz = d.z[i] + (d.z[i + 1] - d.z[i]) * t; past = (i === 0 && t0 < -0.02) || (i === last && t0 > 1.02); }
   }
-  return [best, bz];
+  return [past ? Infinity : best, bz];
 }
 
 /** resolve decks that meet: ends joined at one height, then hidden and sunk surfaces, dropped barriers */
 export function resolveDecks(decks: Deck[]): void {
   const DZ = 0.9;
-  // ends that meet (pieces of one way, a ramp running onto a roundabout) take the higher height, then re-relax
+  // ends that meet (pieces of one way, a ramp running onto a roundabout, a road forking at the foot of a ramp) take
+  // the higher height, then re-relax; they need no abutment face, and the wedges their square-cut ends leave where
+  // they meet at an angle are filled with road surface
   const touched = new Set<Deck>();
+  const joints: { x: number; y: number; ends: [Deck, number][] }[] = [];
   for (const a of decks) {
     for (const b of decks) {
       if (a === b) continue;
@@ -131,11 +145,25 @@ export function resolveDecks(decks: Deck[]): void {
           const m = Math.max(a.z[ia], b.z[ib]);
           if (a.z[ia] < m) { a.z[ia] = m; touched.add(a); }
           if (b.z[ib] < m) { b.z[ib] = m; touched.add(b); }
+          if (ia === 0) a.capStart = false; else a.capEnd = false;
+          let j = joints.find((q) => Math.hypot(q.x - a.x[ia], q.y - a.y[ia]) < 0.9);
+          if (!j) { j = { x: a.x[ia], y: a.y[ia], ends: [] }; joints.push(j); }
+          for (const e of [[a, ia], [b, ib]] as [Deck, number][]) if (!j.ends.some((q) => q[0] === e[0] && q[1] === e[1])) j.ends.push(e);
         }
       }
     }
   }
   for (const d of touched) relax(d);
+  for (const j of joints) {
+    const pts: number[] = [];
+    let z = -Infinity;
+    for (const [d, i] of j.ends) {
+      pts.push(d.x[i] + d.nx[i] * d.hw, d.y[i] + d.ny[i] * d.hw, d.x[i] - d.nx[i] * d.hw, d.y[i] - d.ny[i] * d.hw);
+      z = Math.max(z, d.z[i]);
+    }
+    const ring = convexHull(pts);
+    if (ring.length >= 6) j.ends[0][0].fills.push({ ring, z });
+  }
   for (const a of decks) {
     for (const b of decks) {
       if (a === b || a.bb[0] > b.bb[2] || b.bb[0] > a.bb[2] || a.bb[1] > b.bb[3] || b.bb[1] > a.bb[3]) continue;
@@ -170,8 +198,23 @@ export function resolveDecks(decks: Deck[]): void {
   }
 }
 
+/** convex hull of points (x, y, x, y, ...), counter-clockwise (Andrew's monotone chain) */
+function convexHull(p: number[]): number[] {
+  const n = p.length / 2, idx = Array.from({ length: n }, (_, k) => k).sort((a, b) => p[2 * a] - p[2 * b] || p[2 * a + 1] - p[2 * b + 1]);
+  const cross = (o: number, a: number, b: number) => (p[2 * a] - p[2 * o]) * (p[2 * b + 1] - p[2 * o + 1]) - (p[2 * a + 1] - p[2 * o + 1]) * (p[2 * b] - p[2 * o]);
+  const lower: number[] = [], upper: number[] = [];
+  for (const k of idx) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], k) <= 1e-9) lower.pop(); lower.push(k); }
+  for (let q = n - 1; q >= 0; q--) { const k = idx[q]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], k) <= 1e-9) upper.pop(); upper.push(k); }
+  const out: number[] = [];
+  for (const k of [...lower.slice(0, -1), ...upper.slice(0, -1)]) out.push(p[2 * k], p[2 * k + 1]);
+  return out;
+}
+
 /** where a deck stands: the ground, the roads below (piers keep clear of them), and cut lines (no abutment there) */
-export interface DeckEnv { ground(x: number, y: number): number; inRoad(x: number, y: number): boolean; cut(x: number, y: number): boolean }
+export interface DeckEnv { ground(x: number, y: number): number; inRoad(x: number, y: number): boolean; cut(x: number, y: number): boolean;
+  /** the ground before any grading (TerrainSampler.naturalAt): heights given above the ground (`e`) are above this, so
+   *  a deck over a cutting stays at the level of the land it was built on. Defaults to `ground` */
+  natural?(x: number, y: number): number }
 /** geometry sinks: map axes (x east, y north, h up), the road material's texture layer and a colour multiplier */
 export interface DeckSink { v(x: number, y: number, h: number, layer: number, col?: Rgb): number; quad(a: number, b: number, c: number, d: number): void; tri(a: number, b: number, c: number): void }
 export interface DecalSink { v(x: number, y: number, h: number, u: number, w: number, kind: number, fade: number, seed: number, size: number): number; quadUp(a: number, b: number, c: number, d: number): void }
@@ -194,17 +237,32 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
     if (span) pts.push([webTop, -0.5, CB, CONCRETE_DK], [webBot, -D, CB, CONCRETE_DK], [0, -D, CB, CONCRETE_DK]);
     return pts;
   };
+  /** a point of the road surface: on a low approach never under the ground there */
+  const top = (i: number, off: number): [number, number, number] => {
+    const p = P(i, off, 0, d.low[i]);
+    if (lowDeck(d, i)) p[2] = Math.max(p[2], env.ground(p[0], p[1]) + ROAD_Y + 0.02);
+    return p;
+  };
   for (let i = 1; i < n; i++) {
     const a = i - 1;
     if (d.hide[a]) continue;                       // covered by another deck: nothing of this one shows here
-    // the road surface
+    // the road surface (a low approach in two halves, each edge and the middle on or above the ground)
     {
-      const al = P(a, hw, 0, d.low[a]), ar = P(a, -hw, 0, d.low[a]), bl = P(i, hw, 0, d.low[i]), br = P(i, -hw, 0, d.low[i]);
-      s.quad(s.v(al[0], al[1], al[2], d.layer), s.v(ar[0], ar[1], ar[2], d.layer), s.v(br[0], br[1], br[2], d.layer), s.v(bl[0], bl[1], bl[2], d.layer));
+      const al = top(a, hw), ar = top(a, -hw), bl = top(i, hw), br = top(i, -hw);
+      if (lowDeck(d, a) || lowDeck(d, i)) {
+        const am = top(a, 0), bm = top(i, 0);
+        const va = s.v(am[0], am[1], am[2], d.layer), vb = s.v(bm[0], bm[1], bm[2], d.layer);
+        s.quad(s.v(al[0], al[1], al[2], d.layer), va, vb, s.v(bl[0], bl[1], bl[2], d.layer));
+        s.quad(va, s.v(ar[0], ar[1], ar[2], d.layer), s.v(br[0], br[1], br[2], d.layer), vb);
+      } else {
+        s.quad(s.v(al[0], al[1], al[2], d.layer), s.v(ar[0], ar[1], ar[2], d.layer), s.v(br[0], br[1], br[2], d.layer), s.v(bl[0], bl[1], bl[2], d.layer));
+      }
     }
     // both halves: barrier, slab edge, girder (spans) or panel wall down to the ground (approaches)
+    if (d.bare) continue;
+    const tall = span || Math.min(d.z[a] - d.g[a], d.z[i] - d.g[i]) >= DECK.barFrom;
     for (const side of [1, -1]) {
-      const bar = side === 1 ? !!d.barL[a] : !!d.barR[a];
+      const bar = tall && (side === 1 ? !!d.barL[a] : !!d.barR[a]);
       const prof = profile(bar);
       const ring = (k: number) => prof.map(([o, dz, layer, col]) => {
         const p = P(k, o * side, dz, dz >= 0 && o <= hw + 0.01 ? d.low[k] : 0);
@@ -230,7 +288,7 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
   }
   // ends: girder sections closed (spans) or an abutment face down to the ground, unless the end is a chunk cut
   for (const [i, dir] of [[0, -1], [n - 1, 1]] as const) {
-    if (dir < 0 ? !d.capStart || d.hide[0] : !d.capEnd || d.hide[n - 2]) continue;
+    if (d.bare || (dir < 0 ? !d.capStart || d.hide[0] : !d.capEnd || d.hide[n - 2])) continue;
     if (env.cut(d.x[i], d.y[i])) continue;
     const e = d.z[i] - d.g[i];
     if (e < 0.4) continue;
@@ -239,9 +297,22 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
     // faces outward along the deck: +t at the end, -t at the start
     if (dir > 0) s.quad(cnr[0], cnr[1], cnr[2], cnr[3]); else s.quad(cnr[0], cnr[3], cnr[2], cnr[1]);
   }
-  if (span) deckPiers(env, s, d, D);
-  deckLights(s, d);
-  deckMarkings(dec, d);
+  // the wedges at its joints with other decks, a centimetre under the surfaces that overlap them
+  for (const f of d.fills) {
+    const ids: number[] = [];
+    for (let k = 0; k < f.ring.length; k += 2) {
+      ids.push(s.v(f.ring[k], f.ring[k + 1], Math.max(f.z - 0.012, env.ground(f.ring[k], f.ring[k + 1]) + ROAD_Y + 0.008), d.layer));
+    }
+    for (let k = 1; k + 1 < ids.length; k++) s.tri(ids[0], ids[k], ids[k + 1]);
+  }
+  if (span && !d.bare) deckPiers(env, s, d, D);
+  if (!d.bare) deckLights(s, d);
+  deckMarkings(env, dec, d);
+}
+
+/** an approach within DECK.low of the ground under its middle at vertex i (see DECK.low) */
+function lowDeck(d: Deck, i: number): boolean {
+  return !d.span && !d.bare && d.z[i] - d.g[i] < DECK.low;
 }
 
 /** hammerhead piers (portal frames under decks over 11 m) every ~28 m where the deck is high enough, clear of the roads below */
@@ -351,7 +422,7 @@ function deckLights(s: DeckSink, d: Deck): void {
 }
 
 /** markings on the deck: centre line (two-way), lane lines, edge lines; none where the surface is covered */
-function deckMarkings(dec: DecalSink, d: Deck): void {
+function deckMarkings(env: DeckEnv, dec: DecalSink, d: Deck): void {
   const n = d.x.length, W = d.W, hw = d.hw;
   const offs: [number, number, number][] = [];
   if (W >= 5.5) {
@@ -369,7 +440,10 @@ function deckMarkings(dec: DecalSink, d: Deck): void {
     for (let i = 0; i < n; i++) {
       if (i) al += Math.hypot(d.x[i] - d.x[i - 1], d.y[i] - d.y[i - 1]);
       if (i && d.hide[i - 1]) { pl = pr = -1; continue; }
-      const cx = d.x[i] + d.nx[i] * o, cy = d.y[i] + d.ny[i] * o, z = d.z[i] - d.low[i] + DECAL_Y;
+      const cx = d.x[i] + d.nx[i] * o, cy = d.y[i] + d.ny[i] * o;
+      let z = d.z[i] - d.low[i];
+      if (lowDeck(d, i)) z = Math.max(z, env.ground(cx, cy) + ROAD_Y + 0.02);
+      z += DECAL_Y;
       const l = dec.v(cx + d.nx[i] * mw, cy + d.ny[i] * mw, z, al, -1, kind, 220, 7, 0);
       const r = dec.v(cx - d.nx[i] * mw, cy - d.ny[i] * mw, z, al, 1, kind, 220, 7, 0);
       if (pl >= 0) dec.quadUp(pl, pr, r, l);

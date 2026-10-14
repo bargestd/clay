@@ -39,7 +39,8 @@ export interface RoadData {
   axS: Float32Array;        // metres along the way at the line's first vertex
   brW: Uint16Array;         // deck width, dm
   brMat: Uint8Array;
-  brKind: Uint8Array;       // 0 bridge span (deck slab on piers), 1 approach on an embankment (retaining walls)
+  brKind: Uint8Array;       // 0 bridge span (deck slab on piers), 1 approach on an embankment (retaining walls),
+                            // 2 bare: the road surface and markings only, what carries it is a model (pipeline drawn.py)
   brLanes: Uint8Array;      // lanes, bit 7 one-way
   brF: Uint8Array;          // per vertex: bit 0 / 1 no parapet on the left / right (merging decks, near the ground)
   brLen: Uint16Array;

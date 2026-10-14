@@ -119,7 +119,8 @@ LINE_KIND = {"kerb": 0, "kerb_painted": 1, "drain_open": 10, "drain_slab": 11, "
              "mk_rut": 26, "mk_arrow": 27, "rail": 30, "guardrail": 31, "barrier": 32,
              # a paved carriageway's centre line, for the road shader's wear: width in ln_w, the rest in the ax_* columns
              "axis": 40}
-SURF_KIND = {"surfaces": 0, "sidewalks": 1, "shoulders": 2}
+# 3: a carriageway on a bridge over a cutting, drawn at the level of the ground beside it (cuts.py)
+SURF_KIND = {"surfaces": 0, "sidewalks": 1, "shoulders": 2, "decks": 3}
 MARK_KIND = {0: "mk_centre_dash", 1: "mk_centre_solid", 2: "mk_lane_dash", 3: "mk_edge", 4: "mk_stop", 5: "mk_zebra",
              6: "mk_rut", 7: "mk_arrow"}
 GUARD_KIND = {0: "guardrail", 1: "barrier"}
@@ -211,7 +212,7 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
             # ---- roads
             rc = R.get((ci, cj), {})
             ns = 0
-            for key in ("surfaces", "sidewalks", "shoulders"):
+            for key in ("surfaces", "sidewalks", "shoulders", "decks"):
                 for poly, mat in rc.get(key, []):
                     rings = [ring_q(poly.exterior.coords, ox, oy)] + [ring_q(r.coords, ox, oy) for r in poly.interiors]
                     if rings[0] is None:

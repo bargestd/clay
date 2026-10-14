@@ -15,12 +15,14 @@ import sys
 import time
 from collections import Counter, defaultdict
 from multiprocessing import get_context
+from pathlib import Path
 
 import numpy as np
 import shapely
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import substring
 
+from . import cuts, drawn, earthworks
 from .common import hash32, parse_length
 from .fetch import CACHE
 from .frame import CHUNK, DETAIL
@@ -320,6 +322,37 @@ def shift_line(line: LineString, d: float) -> LineString:
     return LineString(out)
 
 
+def weld_near_bridges(ways: list, reach: float = 300.0) -> int:
+    """Carriageways are moved sideways one way at a time (shift_line), by amounts that differ from way to way, so two
+    ways of one road no longer meet at the node they share: up to a couple of metres apart. Draped on the ground that
+    is hidden by the union of their surfaces; where the roads become decks (a flyover's ramp and the road it runs on
+    into) the decks end side by side. Within `reach` of a bridge, every shared node goes back to one position: where
+    the way it lies inside of has it (a road running through), else the mean of the ends that meet there."""
+    blines = [w["line"] for w in ways if w["bridge"]]
+    if not blines:
+        return 0
+    btree = shapely.STRtree([b.buffer(reach, quad_segs=2) for b in blines])
+    near = [k for k, w in enumerate(ways) if len(btree.query(w["line"], predicate="intersects"))]
+    drawn_nodes = {int(n) for w in ways if w.get("drawn") for n in w["ids"]}      # laid out by hand (drawn.py): as they are
+    at: dict[int, list] = defaultdict(list)             # node -> [(is an end, x, y)]
+    for k in near:
+        ids, cs = ways[k]["ids"], list(ways[k]["line"].coords)
+        for i, (n, c) in enumerate(zip(ids, cs)):
+            at[int(n)].append((i == 0 or i == len(ids) - 1, c[0], c[1]))
+    target = {}
+    for n, ps in at.items():
+        if n in drawn_nodes or len(ps) < 2 or max(math.hypot(p[1] - ps[0][1], p[2] - ps[0][2]) for p in ps) < 0.05:
+            continue
+        through = [p for p in ps if not p[0]] or ps
+        target[n] = (sum(p[1] for p in through) / len(through), sum(p[2] for p in through) / len(through))
+    if target:
+        for k in near:
+            w = ways[k]
+            if any(int(n) in target for n in w["ids"]):
+                w["line"] = LineString([target.get(int(n), c) for n, c in zip(w["ids"], w["line"].coords)])
+    return len(target)
+
+
 PRIOR_SIGMA, PRIOR_ALPHA = 400.0, 2.0
 
 
@@ -432,13 +465,25 @@ def _tiles(cells: list) -> dict:
         rl = _local("rl", big)
         if claimed is None and not rl:
             continue
+        # cuttings in reach of this chunk: the bands along their walls, the wider ones kerbs keep out of, their floors
+        band, kband, floor, cleared = (g if g is not None and g.intersects(big) else None for g in _T["cut"])
+        if band is not None and claimed is not None:
+            local = {m: shapely.make_valid(u.difference(band)) for m, u in local.items()}
+            claimed = shapely.make_valid(claimed.difference(band))
         roads = claimed if claimed is not None else Polygon()
-        tl = {"surfaces": [], "sidewalks": [], "shoulders": [], "kerbs": [], "drains": [], "rails": [], "occupied": [], "crossings": []}
+        tl = {"surfaces": [], "sidewalks": [], "shoulders": [], "kerbs": [], "drains": [], "rails": [], "occupied": [], "crossings": [],
+              "decks": []}
         for m, u in local.items():
             tl["surfaces"] += [(q, m) for q in _polys(u, rect)]
+        dk_geoms, dk_tree, dk_mats = _T["deck"]
+        if dk_tree is not None:
+            for h in dk_tree.query(rect, predicate="intersects"):
+                tl["decks"] += [(q, dk_mats[h]) for q in _polys(dk_geoms[h], rect)]
         # sidewalks: grey pavers in dense areas, concrete elsewhere
         sw = _local("sw", big)
         sidewalks = shapely.make_valid(shapely.union_all(sw).difference(roads)) if sw else Polygon()
+        if floor is not None and not sidewalks.is_empty:
+            sidewalks = shapely.make_valid(sidewalks.difference(shapely.union_all([floor, band]) if band is not None else floor))
         for q in _polys(sidewalks, rect):
             c = q.representative_point()
             tl["sidewalks"].append((q, M_PAVERS if _density(_T["cover"], c.x, c.y) > 0.22 else M_CONCRETE))
@@ -451,6 +496,8 @@ def _tiles(cells: list) -> dict:
                 uk = _local("uk", big)
                 if uk:
                     kl = kl.difference(shapely.union_all(uk))
+                if kband is not None:
+                    kl = kl.difference(kband)
                 shapely.prepare(roads)
                 for g in _lines(kl, rect):
                     if g.length < 0.5:
@@ -464,12 +511,15 @@ def _tiles(cells: list) -> dict:
         # laterite shoulders
         sh = _local("sh", big)
         if sh:
-            tl["shoulders"] = [(q, M_LATERITE) for q in _polys(shapely.make_valid(shapely.union_all(sh).difference(roads)), rect)]
+            shl = shapely.make_valid(shapely.union_all(sh).difference(roads))
+            if floor is not None:
+                shl = shapely.make_valid(shl.difference(shapely.union_all([floor, band]) if band is not None else floor))
+            tl["shoulders"] = [(q, M_LATERITE) for q in _polys(shl, rect)]
         # drains: outside the carriageway (+25 cm) and the sidewalks
         dr_geoms, dr_tree = _T["dr"]
         hits = dr_tree.query(big, predicate="intersects") if dr_geoms else []
         if len(hits):
-            block = shapely.union_all([roads.buffer(0.25, quad_segs=2), sidewalks])
+            block = shapely.union_all([roads.buffer(0.25, quad_segs=2), sidewalks] + [g for g in (floor, kband, cleared) if g is not None])
             for h in hits:
                 c, typ, dw = dr_geoms[h]
                 for part in _lines(c.difference(block), rect):
@@ -515,6 +565,7 @@ def _local_mat(m: int, area) -> list:
 # ------------------------------------------------------------------------------------------- elevated roads
 GRADE_MAJOR, GRADE_LINK, GRADE_MINOR, GRADE_PATH, GRADE_UP = 0.05, 0.07, 0.06, 0.10, 0.10
 ELEV_T = 0.15            # metres above ground from which a road is built as a deck instead of draped
+CUT_RINGS = True         # a roundabout bridging a through road stands on the ground; the road below is dug out (cuts.py)
 
 
 def _grade(cls: int) -> float:
@@ -551,9 +602,14 @@ def roundabout_rings(ways: list) -> list[list[int]]:
     return rings
 
 
-def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, stats: Counter, ground=None) -> dict:
+def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, stats: Counter, ground=None):
     """Height above ground per OSM node (plus virtual nodes inserted on densified ways). Sets w["dcoords"], w["dids"].
-    `ground(x, y)` (terrain height) lets elevated roundabouts come out as one flat deck."""
+    `ground(x, y)` (terrain height) lets elevated roundabouts come out as one flat deck.
+
+    A roundabout that bridges a through road is not lifted (CUT_RINGS): in Accra those stand on the ground as it was and
+    the road below was dug out (Dimples, Legon, Ako Adjei). Their rings stay at the highest ground under them, nothing
+    ramps up to them, and the crossings come back for the grading (cuts.py) to sink the road instead. Returns the
+    heights, the rings (way indices), the crossings per ring (way below, point) and each ring's absolute height."""
     next_id = [-1]
 
     def virt() -> int:
@@ -573,6 +629,9 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
             stats["roundabouts_lifted"] += 1
         if all(ways[k]["bridge"] for k in ring):
             lifted_rings.append(ring)
+    cut_ring = {k: r for r, ring in enumerate(lifted_rings) for k in ring} if CUT_RINGS else {}
+    cut_cross: dict[int, list] = defaultdict(list)
+    ring_level: dict[int, float] = {}
 
     bridge_lines = [w["line"] for w in ways if w["bridge"]]
     near = set()
@@ -593,7 +652,7 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
         line = w["line"]
         for j in way_tree.query(line, predicate="intersects"):
             o = ways[j]
-            if j == k or node_sets[k] & node_sets[j]:
+            if j == k or node_sets[k] & node_sets[j] or o.get("fixed"):      # (fixed: a flyover drawn by hand, drawn.py)
                 continue
             if o["bridge"] and o["layer"] >= w["layer"]:
                 continue
@@ -601,8 +660,16 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
             for p in getattr(inter, "geoms", [inter]):
                 if p.geom_type != "Point":
                     continue
+                if k in cut_ring:
+                    # the ring stays on the ground: what it crosses is dug under it (or, a footpath, left alone)
+                    if not o["bridge"] and o["cls"] not in PATHS:
+                        cut_cross[cut_ring[k]].append((j, p))
+                        pin_spans[j].append(o["line"].project(p))
+                    continue
                 if o["cls"] in PATHS:
                     c = 3.4
+                elif j in cut_ring:
+                    c = 6.0 * max(1, w["layer"] - 1) + 2.0      # over a ring that is on the ground (up to 2.5 m of fill)
                 else:
                     # height above the ground: one storey of clearance per level, so a deck over a lower deck clears
                     # that deck (a layer-2 flyover over a layer-1 roundabout needs ~11.5 m, not 5.5)
@@ -633,7 +700,7 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
             cross_at[k].append(((a + b) / 2, 2.5))
             w["wet"] = wet
         if not cross_at[k]:
-            cross_at[k].append((line.length / 2, 5.5 if w["layer"] >= 1 else 1.2))
+            cross_at[k].append((line.length / 2, 0.0 if k in cut_ring else 5.5 if w["layer"] >= 1 else 1.2))
     stats["bridge_ways"] = sum(1 for w in ways if w["bridge"])
 
     # densify ways near bridges (12 m) and insert the crossing points into bridge ways
@@ -662,7 +729,7 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
             continue
         wet = w.get("wet", [])
         for n, s_ in zip(w["dids"], w["ds"]):
-            need = 1.0
+            need = 0.0 if k in cut_ring else 1.0
             for sc, c in cross_at[k]:
                 if abs(s_ - sc) <= 14:
                     need = max(need, c)
@@ -672,9 +739,15 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
     # an elevated roundabout is one flat deck: every node of the ring at the highest absolute height any of them needs
     ring_nodes = []
     if ground is not None:
-        for ring in lifted_rings:
+        for r, ring in enumerate(lifted_rings):
             ns = [(n, c) for k in ring for n, c in zip(ways[k]["dids"], ways[k]["dcoords"])]
             gs = {n: ground(*c) for n, c in ns}
+            if cut_ring:
+                # on the ground as it was: level at the middle height under the ring (its high side cut in a little, its
+                # low side filled), set as absolute heights by the caller; nothing is lifted towards it
+                ring_level[r] = float(np.median(list(gs.values()))) + 0.3
+                ring_nodes.append({})
+                continue
             top = max(gs[n] + src.get(n, 1.0) for n, _ in ns)
             for n, _ in ns:
                 src[n] = top - gs[n]
@@ -733,12 +806,14 @@ def solve_elevations(ways: list, water_u, ww_tree, rail_lines: list, rl_tree, st
         if e > 0.02:
             elev[n] = e
     for gs in ring_nodes:                  # keep the ring flat after the solve (a neighbour may have raised a node)
+        if not gs:
+            continue
         top = max(gs[n] + elev.get(n, 0.0) for n in gs)
         for n in gs:
             elev[n] = top - gs[n]
     stats["elevated_nodes"] = sum(1 for e in elev.values() if e > ELEV_T)
     stats["pinned_nodes"] = len(pins)
-    return elev
+    return elev, lifted_rings, (cut_cross if CUT_RINGS else {}), ring_level
 
 
 def split_by_elevation(cs: list, ids: list, es: list, bridge: bool):
@@ -1004,6 +1079,19 @@ def write_signals(sites: list) -> None:
 
 
 # ------------------------------------------------------------------------------------------- main
+def laid_heights(cut: dict, k: int, w: dict, pts: list):
+    """For other stages (the lane graph, traffic.py): a stretch of way `k` where this stage lays the road on a structure
+    of its own, not a bridge the elevation solver lifted: the deck over an interchange's earthworks (earthworks.py), a
+    flyover drawn by hand (drawn.py). `cut` is what cuts.build returned, after earthworks.build. Returns the stretch's
+    points (some may be added) and a height for each, None where it lies on the ground; or None for any other way."""
+    if k in cut.get("over_of", {}):
+        return earthworks.deck_points(w, pts, *cut["over_of"][k])
+    if w.get("fly"):
+        zs, on = drawn.heights(w["fly"], cuts.SITES[w["fly"]], pts)
+        return (list(pts), [float(z) if o else None for z, o in zip(zs, on)]) if any(on) else None
+    return None
+
+
 def run() -> None:
     t0 = time.time()
     with open(STAGE / "osm.pkl", "rb") as f:
@@ -1031,7 +1119,7 @@ def run() -> None:
     for wid, t, xy, ids in osm["roads"]:
         hw = t.get("highway")
         cls = CLS.get(hw)
-        if cls is None or t.get("area") == "yes" or t.get("tunnel") not in (None, "no"):
+        if cls is None or t.get("area") == "yes" or t.get("tunnel") not in (None, "no") or wid in cuts.DROP:
             continue
         line = LineString(xy)
         if line.length < 0.5 or not line.intersects(dom):
@@ -1165,20 +1253,25 @@ def run() -> None:
             w["median_side"] = best[2]
             w["partner"] = best[1]
             w["median_gap"] = best[0] - w["width"] / 2 - ways[best[1]]["width"] / 2
-    # A carriageway that grew (a lane found on imagery, a shoulder) was mapped as a line for a narrower road, between a
-    # median on one side and often a frontage road or a paved separator on the other. Where it grows is decided by the
-    # room: it may take the median down to 1.2 m between the pair, the rest goes outwards as long as a metre of any
-    # separator is left, and what still does not fit comes off the lane width (down to 2.9 m lanes). The line then
-    # moves by half the difference, vertex for vertex.
-    LANE_MIN = 2.9
-    grown = [k for k, w in enumerate(ways) if "partner" in w and w.get("grown", 0.0) > 0.05]
-    plan, tight = {}, 0
-    if grown:
+    # Dual carriageways are mapped as two lines, often closer together than the road is wide, and a carriageway that
+    # grew (a lane found on imagery, a shoulder) was mapped for a narrower road, between a median on one side and often
+    # a frontage road or a paved separator on the other. Each carriageway of a pair is placed by the room it has:
+    # what it grew by goes outwards (the median stays as mapped); the pair keeps at least MEDIAN_MIN between them, each
+    # moving outwards for its half; it keeps a metre from a road beside it while it can; what does not fit comes off the
+    # lane width (down to LANE_MIN); and if that is still not enough the median wins and the strip between the
+    # carriageway and the road beside it goes (two carriageways with no median read as one road, and opposing traffic
+    # must not share a surface). The line moves vertex for vertex (shift_line).
+    MEDIAN_MIN, LANE_MIN = 1.2, 2.9
+    pairs = [k for k, w in enumerate(ways) if "partner" in w]
+    plan, tight, opened, merged = {}, 0, 0, 0
+    stats["medians_closed_as_mapped"] = sum(1 for w in ways if "partner" in w and w["median_gap"] + (w.get("grown", 0.0) + ways[w["partner"]].get("grown", 0.0)) / 2 < 0.3)
+    if pairs:
         drive = [k for k, w in enumerate(ways) if w["cls"] not in PATHS and w["cls"] != 14]
         dtree = shapely.STRtree([ways[k]["line"] for k in drive])
-        for k in grown:
+        for k in pairs:
             w = ways[k]
-            g, old = w["grown"], w["width"] - w["grown"]
+            g = w.get("grown", 0.0)
+            old = w["width"] - g
             line = w["line"]
             s0 = line.length / 2
             mid = line.interpolate(s0)
@@ -1186,6 +1279,12 @@ def run() -> None:
             tx, ty = b.x - a.x, b.y - a.y
             n = math.hypot(tx, ty) or 1.0
             ox, oy = ty / n * w["median_side"], -tx / n * w["median_side"]        # outwards: away from the partner
+            p = ways[w["partner"]]
+            gap0 = mid.distance(p["line"]) - old / 2 - (p["width"] - p.get("grown", 0.0)) / 2       # the median as mapped
+            need = g / 2 - (gap0 / 2 - MEDIAN_MIN / 2)            # outward move that leaves this side's half of the median
+            want = max(g / 2, need)
+            if want < 0.02:
+                continue
             probe = LineString([(mid.x + ox * (old / 2 + 0.5), mid.y + oy * (old / 2 + 0.5)), (mid.x + ox * (old / 2 + 16), mid.y + oy * (old / 2 + 16))])
             room = 99.0
             for j in dtree.query(probe, predicate="intersects"):
@@ -1194,29 +1293,55 @@ def run() -> None:
                     continue
                 o = ways[k2]
                 room = min(room, o["line"].distance(mid) - old / 2 - (o["width"] - o.get("grown", 0.0)) / 2)
-            p = ways[w["partner"]]
-            gap0 = mid.distance(p["line"]) - old / 2 - (p["width"] - p.get("grown", 0.0)) / 2       # the median as mapped
-            m_take = min(g, max(0.0, gap0 / 2 - 0.6))
-            o_take = g - m_take
-            fit = max(0.0, room - 1.0)
-            if o_take > fit:
-                give = min(o_take - fit, max(0.0, w["width"] - w.get("sh", 0.0) - w["lanes"] * LANE_MIN))
-                plan[k] = ((o_take - give - m_take) / 2, give)
+            out = want if room > 90 else min(want, room - 1.0 - g / 2)
+            give = 0.0
+            if out < need:
+                give = min(need - out, max(0.0, w["width"] - w.get("sh", 0.0) - w["lanes"] * LANE_MIN))
+                out += give / 2
+                need -= give / 2
                 tight += 1
-            else:
-                plan[k] = ((o_take - m_take) / 2, 0.0)
+                if out < need - 0.01:
+                    out = need                     # the median wins
+                    merged += 1
+            if need > g / 2 + 0.02:
+                opened += 1
+            plan[k] = (out, give)
         for k, (out, give) in plan.items():
             w = ways[k]
             w["width"] -= give
             if abs(out) > 0.02:
                 w["line"] = shift_line(w["line"], -w["median_side"] * out)
-    for w in ways:
-        if "partner" in w:
-            mid = w["line"].interpolate(0.5, normalized=True)
-            w["median_gap"] = mid.distance(ways[w["partner"]]["line"]) - w["width"] / 2 - ways[w["partner"]]["width"] / 2
-    stats["carriageways_grown"] = len(grown)
+    # the hand-laid sites (cuts.py): the through road's carriageways and the service roads beside a cutting
+    cuts.place(ways)
+    earthworks.place(ways)
+
+    def measure():
+        for w in ways:
+            if "partner" in w:
+                mid = w["line"].interpolate(0.5, normalized=True)
+                w["median_gap"] = mid.distance(ways[w["partner"]]["line"]) - w["width"] / 2 - ways[w["partner"]]["width"] / 2
+    measure()
+    # the gap is measured at each way's own middle and partners are not always each other's: close what is left
+    for _ in range(4):
+        short = [w for w in ways if "partner" in w and w["median_gap"] < MEDIAN_MIN - 0.05]
+        if not short:
+            break
+        for w in short:
+            w["line"] = shift_line(w["line"], -w["median_side"] * min(3.0, (MEDIAN_MIN - w["median_gap"]) / 2 + 0.02))
+        measure()
+    stats["welded_nodes"] = weld_near_bridges(ways)
+    stats["carriageways_placed"] = len(plan)
+    stats["separators_given_up"] = merged
     stats["carriageways_tight"] = tight
+    stats["medians_opened"] = opened
     stats["medians_closed"] = sum(1 for w in ways if "partner" in w and w["median_gap"] < 0.3)
+    if os.environ.get("MEDIANS_DEBUG"):
+        for k, w in enumerate(ways):
+            if "partner" in w and w["median_gap"] < 0.3:
+                p = ways[w["partner"]]
+                ends = min(Point(w["line"].coords[0]).distance(p["line"]), Point(w["line"].coords[-1]).distance(p["line"]))
+                print(f"    closed: {w['name']} way {w['id']} cls {w['cls']} len {w['line'].length:.0f} gap {w['median_gap']:.1f} width {w['width']:.1f} "
+                      f"lanes {w['lanes']} plan {plan.get(k)} partner {p['name']} {p['id']} w {p['width']:.1f} end-to-partner {ends:.1f}", file=sys.stderr)
     stats["dual_carriageways"] = sum(1 for w in ways if "median_side" in w)
 
     # ---------------------------------------------------------------- street cross-sections
@@ -1269,6 +1394,8 @@ def run() -> None:
             elif cls == 13 and dens > 0.2 and rnd(key, 31 + side) < 0.15:
                 p["drain"], p["drain_w"] = D_OPEN, 0.5
         w["profile"] = prof
+    cuts.profiles(ways)
+    earthworks.profiles(ways)
     stats["sidewalk_sides"] = sum(1 for w in ways for s in (-1, 1) if w["profile"][s]["sidewalk"] > 0)
     stats["drain_sides"] = sum(1 for w in ways for s in (-1, 1) if w["profile"][s]["drain"] != D_NONE)
     stats["kerb_sides"] = sum(1 for w in ways for s in (-1, 1) if w["profile"][s]["kerb"])
@@ -1322,14 +1449,74 @@ def run() -> None:
     rail_lines = [LineString(xy) for kind, wid, t, xy, ids in osm["lines"]
                   if kind == "railway" and t.get("railway") in ("rail", "light_rail", "narrow_gauge") and t.get("tunnel") in (None, "no")]
     rl_tree = shapely.STRtree(rail_lines) if rail_lines else None
-    elev = solve_elevations(ways, water_u, ww_tree, rail_lines, rl_tree, stats, ground=ground_h)
+    elev, rings, cut_cross, ring_z = solve_elevations(ways, water_u, ww_tree, rail_lines, rl_tree, stats, ground=ground_h)
+    # cuttings: the roads those roundabouts bridge are dug out by a grading of the terrain; their slip roads get heights
+    # of their own between the two levels
+    cut = cuts.build(ways, rings, cut_cross, ring_z, np.asarray(terr_dtm, np.float64))
+    earthworks.build(ways, cut, np.asarray(terr_dtm, np.float64))     # (adds its patches and site files to the cuttings')
+    cuts.write(cut["patches"], Path(os.environ.get("GRADE_OUT") or CACHE.parent.parent / "public" / "data" / "v1" / "grade.bin"))
+    cuts.write_sites(cut["sites"])
+    stats["cuttings"] = len(cut["patches"])
+    ring_z = {**ring_z, **cut["ring_z"]}
+    if cut["areas"]:
+        btree0 = shapely.STRtree([b["poly"] for b in B])
+        hit = {int(i) for a in cut["areas"] for i in btree0.query(a, predicate="intersects")}
+        print(f"  cuttings: {sum(a.area for a in cut['areas']) / 1e4:.1f} ha dug, {len(hit)} building footprints on that ground", file=sys.stderr)
     print(f"  elevated roads: {stats['bridge_ways']} bridge ways, {stats['elevated_nodes']} nodes above ground, "
           f"{stats['pinned_nodes']} pinned under bridges, {stats['roundabouts_lifted']} roundabouts lifted whole "
           f"({time.time() - t0:.0f} s)", file=sys.stderr)
 
-    ground, bridges = [], []
+    ground, bridges, deck_polys = [], [], []
+    ring_of = {k: r for r, ring in enumerate(rings) for k in ring if r in ring_z}
     for k, w in enumerate(ways):
         cs, ids = w["dcoords"], w["dids"]
+        if k in ring_of:
+            # the ring of a cutting lies on the ground as it was like any road; where it crosses the cutting its surface
+            # is a deck polygon at that level (the bridge under it is modelled)
+            parts, deck = cut["split"](k)
+            for part in parts:
+                pc = list(part.coords)
+                gw = dict(w)
+                gw["line"] = part
+                gw["ids"] = [ids[0] if pc[0] == tuple(cs[0]) else -1, ids[-1] if pc[-1] == tuple(cs[-1]) else -1]
+                gw["clip"] = cut["trench_of"][k]
+                ground.append(gw)
+            if deck is not None:
+                deck_polys += [(q, w["mat"]) for q in getattr(deck, "geoms", [deck]) if q.geom_type == "Polygon" and q.area > 0.5]
+            continue
+        if k in cut["over_of"]:
+            # a road on a bridge over an interchange's earthworks (earthworks.py): on the ground either side, a bare
+            # deck across at its own level
+            parts, decks = earthworks.split_over(w, cs, *cut["over_of"][k])
+            rib = shapely.union_all([d.buffer(w["width"] / 2 + 0.02, cap_style="flat") for d, _z in decks]) if decks else None
+            for part in parts:
+                gw = dict(w)
+                gw["line"] = part
+                gw["ids"] = [-1, -1]
+                if rib is not None:
+                    gw["clip"] = rib
+                ground.append(gw)
+            for d, z in decks:
+                bridges.append({"id": w["id"], "line": d, "z": z, "e": np.array([zz - ground_h(x, y) for (x, y), zz in zip(d.coords, z)]),
+                                "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 2, "lanes": w["lanes"], "oneway": w["oneway"]})
+            continue
+        if w.get("fly"):
+            # a flyover drawn by hand: its heights are given; on the ground out to the noses of its ramps, from there a
+            # bare deck (the road surface and its markings: what carries it is modelled)
+            zs, on = drawn.heights(w["fly"], cuts.SITES[w["fly"]], cs)
+            es = [float(z) - cut["ground_at"](x, y) if up_ else 0.0 for (x, y), z, up_ in zip(cs, zs, on)]
+            for part, pids, pes in split_by_elevation(cs, ids, es, bridge=False):
+                if pes is None:
+                    gw = dict(w)
+                    gw["line"] = LineString(part)
+                    gw["ids"] = [pids[0], pids[-1]]
+                    ground.append(gw)
+                else:
+                    bridges.append({"id": w["id"], "line": LineString(part), "e": np.array(pes),
+                                    "z": np.array([cut["ground_at"](x, y) + e for (x, y), e in zip(part, pes)]),
+                                    "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 2,
+                                    "lanes": w["lanes"], "oneway": w["oneway"]})
+            continue
         es = [elev.get(int(n), 0.0) for n in ids]
         for part, pids, pes in split_by_elevation(cs, ids, es, bridge=w["bridge"]):
             if pes is None:                              # on the ground
@@ -1344,12 +1531,21 @@ def run() -> None:
                                 "z": np.array([ground_h(x, y) + e for (x, y), e in zip(part, pes)]),
                                 "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 0 if w["bridge"] else 1,
                                 "lanes": w["lanes"], "oneway": w["oneway"]})
+    # parapets go by the height above the ground as graded (a ring over a cutting needs them; the kits want `e` above
+    # the natural ground, so it is put back after)
+    e_nat = [b["e"] for b in bridges]
+    for b in bridges:
+        b["e"] = np.array([zz - ground_h(x, y) - cut["grade_at"](x, y) for (x, y), zz in zip(b["line"].coords, b["z"])])
     parapet_flags(bridges)
+    for b, e in zip(bridges, e_nat):
+        b["e"] = e
     stats["elevated_parts"] = len(bridges)
 
     # ---------------------------------------------------------------- sources for the per-chunk overlays
     for w in ground:
         w["poly"] = w["line"].buffer(w["width"] / 2, cap_style="round", join_style="round", quad_segs=4)
+        if "clip" in w:                                  # a ring's surface stops at the cutting it bridges
+            w["poly"] = w["poly"].difference(w["clip"])
     by_mat = defaultdict(list)
     for w in ground:
         by_mat[w["mat"]].append(w["poly"])
@@ -1416,7 +1612,12 @@ def run() -> None:
           "sw": (sw_strips, shapely.STRtree(sw_strips)), "kz": (kerb_zones, shapely.STRtree(kerb_zones)),
           "uk": (unkerbed, shapely.STRtree(unkerbed)), "sh": (shoulders, shapely.STRtree(shoulders)),
           "dr": (drains, shapely.STRtree([d[0] for d in drains])), "rl": (rails_src, shapely.STRtree([r[0] for r in rails_src])),
-          "cover": cover, "bld": ([b["poly"] for b in B], shapely.STRtree([b["poly"] for b in B]))}
+          "cover": cover, "bld": ([b["poly"] for b in B], shapely.STRtree([b["poly"] for b in B])),
+          # cuttings: nothing is draped in the bands along their walls, no kerb runs beside them, and nothing but the
+          # carriageways lies on their floors; the surfaces of the rings bridging them
+          "cut": (shapely.union_all(cut["bands"]) if cut["bands"] else None, shapely.union_all(cut["kerb_bands"]) if cut["kerb_bands"] else None,
+                  shapely.union_all(cut["areas"]) if cut["areas"] else None, shapely.union_all(cut["clear"]) if cut["clear"] else None),
+          "deck": ([d[0] for d in deck_polys], shapely.STRtree([d[0] for d in deck_polys]) if deck_polys else None, [d[1] for d in deck_polys])}
     nx_c, ny_c = int((DETAIL[2] - DETAIL[0]) / CHUNK), int((DETAIL[3] - DETAIL[1]) / CHUNK)
     cells = [(ci, cj) for cj in range(ny_c) for ci in range(nx_c)]
     batches = [cells[i:i + 16] for i in range(0, len(cells), 16)]
@@ -1560,7 +1761,7 @@ def run() -> None:
                     if not c.is_empty:
                         guards.append((c, G_CONCRETE))
                 continue
-            if w["density"] < 0.12 and p["sidewalk"] == 0:
+            if w["density"] < 0.12 and p["sidewalk"] == 0 and not w.get("walled"):
                 c = w["line"].offset_curve(side * (hw + p["shoulder"] + 0.5))
                 if not c.is_empty:
                     guards.append((c, G_RAIL))
@@ -1623,7 +1824,7 @@ def run() -> None:
                 k = 0
                 solar = rnd(key, 5) < 0.3 and cls in (1, 2, 6, 7)
                 for x, y, tx, ty in along(w["line"], 34.0, 34.0 * rnd(key, 3)):
-                    side = 1 if (k % 2 == 0 or w["oneway"]) else -1
+                    side = w.get("light_side") or (1 if (k % 2 == 0 or w["oneway"]) else -1)
                     p = w["profile"][side]
                     off = hw + (0.18 if p["kerb"] else 0) + max(0.6, p["sidewalk"] - 0.4)
                     nx, ny = -ty * side, tx * side
@@ -1676,14 +1877,7 @@ def run() -> None:
                 rad = 3.2 if typ == F["kiosk_container"] else 1.3
                 if free(px, py, rad):
                     furn.append((typ, px, py, math.atan2(-nx, -ny), int(r * 1000) % 8))
-        # median palms
-        if "median_side" in w and w.get("median_gap", 0) > 1.0 and key < ways[w["partner"]]["id"] and cls in (1, 2, 3, 6, 7):
-            side = w["median_side"]
-            off = hw + w["median_gap"] / 2
-            for x, y, tx, ty in along(w["line"], 13.0, 13.0 * rnd(key, 53)):
-                nx, ny = -ty * side, tx * side
-                if not on_road(x + nx * off, y + ny * off, 0.25):
-                    furn.append((F["palm"], x + nx * off, y + ny * off, rnd(int(x), 59) * 6.283, int(rnd(int(y), 61) * 4)))
+        # (no palms on the medians: that is where the street lights stand; Kobina, 12 Oct 2026)
 
     # OSM-mapped furniture
     for nid, t, x, y in osm["points"]:
@@ -1781,6 +1975,31 @@ def run() -> None:
                           math.atan2(-nx, -ny), 0))
     spans = [f for f in furn if f[0] == -1]
     furn = [f for f in furn if isinstance(f[0], int) and f[0] >= 0] + furn2
+    # poles and boards are taller than a deck is high: none under or through an elevated road (a billboard stood up
+    # through the gap between the Ako Adjei flyover's two decks, street lights through its ramps)
+    decks_up = [b["line"].buffer(b["width"] / 2 + 0.8, cap_style="flat", quad_segs=2) for b in bridges if float(np.max(b["e"])) > 1.2]
+    if decks_up and furn:
+        dtree_up = shapely.STRtree(decks_up)
+        tall = {F["streetlight"], F["streetlight_double"], F["streetlight_solar"], F["utility_pole"], F["utility_pole_lamp"]}
+        boards = {F["billboard_large"], F["billboard_medium"]}
+        gone = set()
+        for i, f in enumerate(furn):
+            if f[0] in tall and len(dtree_up.query(Point(f[1], f[2]), predicate="intersects")):
+                gone.add(i)
+            elif f[0] in boards and len(dtree_up.query(Point(f[1], f[2]).buffer(6.5, quad_segs=2), predicate="intersects")):
+                gone.add(i)
+        if gone:
+            lost = {(round(furn[i][1], 2), round(furn[i][2], 2)) for i in gone}
+            furn = [f for i, f in enumerate(furn) if i not in gone]
+            spans = [s_ for s_ in spans if (round(s_[1], 2), round(s_[2], 2)) not in lost and (round(s_[3], 2), round(s_[4], 2)) not in lost]
+        stats["furniture_under_decks"] = len(gone)
+    if cut["areas"]:
+        dug = shapely.union_all(cut["areas"] + cut["kerb_bands"] + cut["clear"] + cut["earth"])
+        shapely.prepare(dug)
+        inside = shapely.contains(dug, shapely.points([f[1] for f in furn], [f[2] for f in furn])) if furn else []
+        in_clear = shapely.contains(shapely.union_all(cut["clear"]), shapely.points([f[1] for f in furn], [f[2] for f in furn])) if cut["clear"] and furn else [False] * len(furn)
+        furn = [f for f, i, c in zip(furn, inside, in_clear) if not i or (f[0] == F["streetlight_double"] and not c)]
+        spans = [s_ for s_ in spans if not dug.intersects(LineString([(s_[1], s_[2]), (s_[3], s_[4])]))]
     # props standing on a raised sidewalk get variant bit 7 so the runtime lifts them onto the kerb height
     if sw_parts:
         sw_tree = shapely.STRtree(sw_parts)
@@ -1798,9 +2017,9 @@ def run() -> None:
     # ---------------------------------------------------------------- assemble chunks
     chunks = defaultdict(lambda: {"surfaces": [], "sidewalks": [], "shoulders": [], "kerbs": [], "drains": [],
                                   "marks": [], "bridges": [], "rails": [], "furniture": [], "spans": [], "guards": [],
-                                  "crossings": [], "axes": []})
+                                  "crossings": [], "axes": [], "decks": []})
     for key, tl in tiles.items():
-        for k in ("surfaces", "sidewalks", "shoulders", "kerbs", "drains", "rails", "crossings"):
+        for k in ("surfaces", "sidewalks", "shoulders", "kerbs", "drains", "rails", "crossings", "decks"):
             if tl[k]:
                 chunks[key][k] = tl[k]
 
@@ -1896,7 +2115,7 @@ def run() -> None:
         if 0 <= ci < nx_c and 0 <= cj < ny_c:
             chunks[(ci, cj)]["spans"].append(s_[1:])
 
-    out = {"chunks": dict(chunks), "stats": dict(stats), "classifier": cv,
+    out = {"chunks": dict(chunks), "stats": dict(stats), "classifier": cv, "cut_areas": cut["areas"] + cut["earth"],
            "surface_sources": dict(src_counts), "materials": {int(k): v for k, v in mat_counts.items()},
            "furniture_counts": {k: v for k, v in fc.items() if v}}
     with open(STAGE / "roads.pkl", "wb") as f:

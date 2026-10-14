@@ -80,7 +80,10 @@ MODELS = {
     "accra-temple": {"site": "accra-temple", "name": "Accra Ghana Temple", "replaces": ["w295287636"]},
     "christ-the-king": {"site": "christ-the-king", "name": "Christ the King Parish", "replaces": ["w600309582"]},
     # street 4 (N1)
-    "n1-green": {"site": "n1-green", "name": "The green faceted building, N1 Achimota", "replaces": ["w1424426389", "w1424426390", "w1424426388"]},
+    # Sal Heights (the id is from before it had a name). OSM has it in three outlines, one of them (w1424426389) lying
+    # over the yard south of it; the model has the plot's walls and gate, so the generated ones round the old plot go
+    "n1-green": {"site": "n1-green", "name": "Sal Heights", "replaces": ["w1424426389", "w1424426390", "w1424426388"],
+                 "nowalls": [[-36, -15, 14, 32]]},
     # street 5, other places: Legon Hill
     "great-hall": {
         "site": "great-hall", "name": "Great Hall, University of Ghana", "replaces": ["w720486436"],
@@ -157,6 +160,19 @@ MODELS = {
     "multichoice": {"site": "multichoice", "name": "MultiChoice Ghana", "replaces": [], "extent": 55,
                     "drop": ["ob@513.3,481.6", "ob@485.9,466.2", "ob@510.1,469.6", "ob@467.4,473.3"],
                     "nowalls": [[-62, -34, 80, 34]]},
+    # the cuttings under the roundabouts (pipeline cuts.py lays the sites out; blender/landmarks/cut_*.py): retaining
+    # walls, bridges, barriers. They carry roads, so each has a low-poly version drawn on Low and Medium
+    "cut-dimples": {"site": "cut-dimples", "name": "Dimples Roundabout", "replaces": [], "extent": 730, "low": True},
+    # the University of Ghana's main gate (Kobina's pictures, 12 Oct 2026): the gatehouse and the south wing from OSM, the
+    # north wing and the pool's paved court (taken for a building) from Open Buildings; the forecourt is open
+    "ug-main-gate": {"site": "ug-main-gate", "name": "University of Ghana main gate", "replaces": ["w320073867", "w452701541"],
+                     "drop": ["ob@4306.9,4520.2", "ob@4361.4,4494.5"], "nowalls": [[-34, -37, 96, 31]]},
+    "cut-legon": {"site": "cut-legon", "name": "Legon Roundabout", "replaces": [], "extent": 260, "low": True},
+    # (the interchange's earthworks: pitched banks, the motorway's bridge over the N4, its abutments and stairs;
+    # pipeline earthworks.py lays the site out)
+    "cut-tq": {"site": "cut-tq", "name": "Tetteh Quarshie Interchange", "replaces": [], "extent": 420, "low": True},
+    # (the whole interchange: the cutting, the lids and the pit, the flyover and its ramps)
+    "cut-ako-adjei": {"site": "cut-ako-adjei", "name": "Ako Adjei Interchange", "replaces": [], "extent": 340, "low": True},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],

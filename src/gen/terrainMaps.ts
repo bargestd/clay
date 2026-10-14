@@ -163,6 +163,14 @@ export function nodeLevelOffset(l: number): number {
   return o;
 }
 
+/** the detail heightmap at a point, bilinear (metres): close enough for bounds */
+function bilinearM(t: TerrainData, x: number, y: number): number {
+  const g = t.detail;
+  const fx = Math.min(g.w - 1.001, Math.max(0, (x - g.bounds[0]) / g.res - 0.5)), fy = Math.min(g.h - 1.001, Math.max(0, (g.bounds[3] - y) / g.res - 0.5));
+  const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, o = j * g.w + i, d = g.data;
+  return t.hOffset + t.hStep * ((d[o] * (1 - tx) + d[o + 1] * tx) * (1 - ty) + (d[o + g.w] * (1 - tx) + d[o + g.w + 1] * tx) * ty);
+}
+
 /**
  * Min / max terrain height of every node at every LOD (north-first rows), from the samples that can influence it:
  * the bicubic reaches two samples out, plus a metre for its overshoot.
@@ -210,6 +218,30 @@ export function nodeBounds(t: TerrainData): Float32Array {
             const q = (nj * n0 + ni) * 2;
             if (lo < mn[q]) mn[q] = lo;
             if (hi > mn[q + 1]) mn[q + 1] = hi;
+          }
+        }
+      }
+    }
+  }
+  // the grading lowers (or raises) the ground by what its patches hold
+  const gr = t.grade;
+  if (gr) {
+    for (const p of gr.patches) {
+      for (let j = 0; j < p.h; j++) {
+        const cy = gr.y1 - (p.j0 + j) * gr.res;
+        const nj0 = Math.max(0, Math.floor((NODE.y1 - cy - gr.res) / s0)), nj1 = Math.min(n0 - 1, Math.floor((NODE.y1 - cy + gr.res) / s0));
+        for (let i = 0; i < p.w; i++) {
+          const hiv = p.hi[j * p.w + i], lov = p.lo[j * p.w + i];
+          if (hiv === 0 && lov === 0) continue;
+          const cx = gr.x0 + (p.i0 + i) * gr.res;
+          const ni0 = Math.max(0, Math.floor((cx - gr.res - NODE.x0) / s0)), ni1 = Math.min(n0 - 1, Math.floor((cx + gr.res - NODE.x0) / s0));
+          const base = bilinearM(t, cx, cy);
+          for (let nj = nj0; nj <= nj1; nj++) {
+            for (let ni = ni0; ni <= ni1; ni++) {
+              const q = (nj * n0 + ni) * 2;
+              if (base + Math.min(hiv, lov) - 1 < mn[q]) mn[q] = base + Math.min(hiv, lov) - 1;
+              if (base + Math.max(hiv, lov) + 1 > mn[q + 1]) mn[q + 1] = base + Math.max(hiv, lov) + 1;
+            }
           }
         }
       }

@@ -1,13 +1,23 @@
-// The signal heads of every signalised junction (src/traffic/signals.ts), as two instanced meshes: a post and a mast
-// with an arm over the carriageway. Each instance carries its approach's timing (cycle, when its green begins, how long
-// it lasts); the shader works out which lens is lit from the signals' clock, so nothing is written per frame but that
-// one number, and the heads can never disagree with what Signals.state() tells a vehicle.
+// The signal heads of the signalised junctions (src/traffic/signals.ts): two instanced meshes, a post and a mast with
+// an arm over the carriageway. Each instance carries its approach's timing (cycle, when its green begins, how long it
+// lasts) and the shader picks the lit lens from the signals' clock, so the heads can never disagree with what
+// Signals.state() tells a vehicle.
+//
+// Cost (perf-gate): only the heads within Quality.signalRadius of the camera are in the instance buffers (a junction
+// has 2 to 15), found through a 256 m grid and rewritten when the camera has moved 60 m; per frame it is one distance
+// test and one uniform. Two draw calls while any head is in range, none otherwise; no shadows (a 13 cm post); the
+// program is used at load (two more draws of nothing for the first seconds). Nothing is allocated after construction.
 import * as THREE from 'three';
 import { C, Model, V } from '../render/props';
 import type { Signals } from './signals';
 
 /** lens ids in aGlow */
 const LENS = { red: 1, amber: 2, green: 3 } as const;
+/** heads a mesh can show at once: the busiest junction has 15, and a radius rarely holds more than three junctions */
+const CAPACITY = 64;
+const CELL = 256;
+/** the camera moves this far (m) before the heads in range are gathered again */
+const REFRESH = 60;
 
 function headModel(mast: boolean): THREE.BufferGeometry {
   const m = new Model();
@@ -35,11 +45,24 @@ function headModel(mast: boolean): THREE.BufferGeometry {
 
 export class SignalHeads {
   readonly group = new THREE.Group();
+  /** heads in the data, and in the instance buffers now */
   readonly count: number;
+  shown = 0;
   private readonly uTime = { value: 0 };
+  private readonly meshes: THREE.InstancedMesh[] = [];
+  private readonly sig: THREE.InstancedBufferAttribute[] = [];
+  // every head, flat: 16 floats of matrix, 3 of timing, and which mesh it belongs to; a grid of indices over them
+  private readonly mat: Float32Array;
+  private readonly tim: Float32Array;
+  private readonly kind: Uint8Array;
+  private readonly pos: Float32Array;
+  private readonly cellStart: Uint32Array;
+  private readonly cellItems: Uint32Array;
+  private readonly gx0: number; private readonly gy0: number; private readonly gw: number; private readonly gh: number;
+  private lastX = Infinity; private lastY = Infinity;
 
-  /** `ground(x, y)`: terrain height at a local point */
-  constructor(scene: THREE.Scene, private readonly signals: Signals, ground: (x: number, y: number) => number) {
+  /** `ground(x, y)`: terrain height at a local point; `radius`: Quality.signalRadius */
+  constructor(scene: THREE.Scene, private readonly signals: Signals, ground: (x: number, y: number) => number, private readonly radius: number) {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 });
     material.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uSigTime: this.uTime, uAmber: { value: signals.amber } });
@@ -67,47 +90,93 @@ export class SignalHeads {
     };
     material.customProgramCacheKey = () => 'signal-heads';
 
+    // ---- every head, once
+    let n = 0;
+    for (const s of signals.sites) n += s.heads.length;
+    this.count = n;
+    this.mat = new Float32Array(n * 16); this.tim = new Float32Array(n * 3); this.kind = new Uint8Array(n); this.pos = new Float32Array(n * 2);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
-    let total = 0;
-    for (const mast of [0, 1]) {
-      const list: { x: number; y: number; hd: number; sw: number; sig: [number, number, number] }[] = [];
-      signals.sites.forEach((s, si) => {
-        const cyc = signals.cycle[si];
-        let t0 = 0;
-        const starts = s.stages.map((g) => { const v = t0; t0 += g + signals.amber + signals.allRed; return v; });
-        for (const h of s.heads) {
-          if (h.mast !== mast) continue;
-          const k = s.approaches[h.a].stage;
-          list.push({ x: h.x, y: h.y, hd: h.hd, sw: h.sw, sig: [cyc, (((starts[k] - s.offset) % cyc) + cyc) % cyc, s.stages[k]] });
-        }
-      });
-      if (!list.length) continue;
-      const geom = headModel(mast === 1);
-      const sig = new Float32Array(list.length * 3);
-      const mesh = new THREE.InstancedMesh(geom, material, list.length);
-      list.forEach((h, i) => {
+    let k = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    signals.sites.forEach((s, si) => {
+      const cyc = signals.cycle[si];
+      for (const h of s.heads) {
+        const a = s.approaches[h.a];
         q.setFromAxisAngle(up, (-h.hd * Math.PI) / 180);
         p.set(h.x, ground(h.x, h.y) + (h.sw ? 0.18 : 0), -h.y);
-        mesh.setMatrixAt(i, m4.compose(p, q, one));
-        sig.set(h.sig, i * 3);
-      });
-      geom.setAttribute('aSig', new THREE.InstancedBufferAttribute(sig, 3));
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.frustumCulled = false;                  // the instances span the city
+        m4.compose(p, q, one).toArray(this.mat, k * 16);
+        const start = signals.greenStart(si, a.stage);
+        this.tim[k * 3] = cyc; this.tim[k * 3 + 1] = (((start - s.offset) % cyc) + cyc) % cyc; this.tim[k * 3 + 2] = s.stages[a.stage];
+        this.kind[k] = h.mast ? 1 : 0;
+        this.pos[k * 2] = h.x; this.pos[k * 2 + 1] = h.y;
+        x0 = Math.min(x0, h.x); y0 = Math.min(y0, h.y); x1 = Math.max(x1, h.x); y1 = Math.max(y1, h.y);
+        k++;
+      }
+    });
+    // ---- a grid over them, by counting sort (two flat arrays)
+    this.gx0 = n ? x0 : 0; this.gy0 = n ? y0 : 0;
+    this.gw = n ? Math.floor((x1 - x0) / CELL) + 1 : 1; this.gh = n ? Math.floor((y1 - y0) / CELL) + 1 : 1;
+    this.cellStart = new Uint32Array(this.gw * this.gh + 1);
+    this.cellItems = new Uint32Array(n);
+    const cellOf = (i: number) => Math.floor((this.pos[i * 2 + 1] - this.gy0) / CELL) * this.gw + Math.floor((this.pos[i * 2] - this.gx0) / CELL);
+    for (let i = 0; i < n; i++) this.cellStart[cellOf(i) + 1]++;
+    for (let c = 0; c < this.gw * this.gh; c++) this.cellStart[c + 1] += this.cellStart[c];
+    const fill = this.cellStart.slice(0, this.gw * this.gh);
+    for (let i = 0; i < n; i++) this.cellItems[fill[cellOf(i)]++] = i;
+
+    for (const mast of [0, 1]) {
+      const geom = headModel(mast === 1);
+      const mesh = new THREE.InstancedMesh(geom, material, CAPACITY);
+      const sig = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 3), 3);
+      sig.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      geom.setAttribute('aSig', sig);
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.frustumCulled = false;                  // the heads in range lie all round the camera
       mesh.matrixAutoUpdate = false;
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       mesh.name = mast ? 'signals_mast' : 'signals_post';
       this.group.add(mesh);
-      total += list.length;
+      this.meshes.push(mesh);
+      this.sig.push(sig);
     }
-    this.count = total;
     this.group.name = 'signals';
     scene.add(this.group);
   }
 
-  /** call once a frame: the clock for the lenses, and no heads from high up where they are less than a pixel */
-  update(agl: number, maxAgl: number): void {
+  /** call once a frame with the camera's local position (x east, y north) and its height above ground */
+  update(x: number, y: number, agl: number, maxAgl: number): void {
     this.uTime.value = this.signals.time;
-    this.group.visible = agl < maxAgl;
+    const on = this.radius > 0 && agl < maxAgl;
+    this.group.visible = on;
+    if (!on) { this.lastX = Infinity; return; }
+    if (Math.abs(x - this.lastX) < REFRESH && Math.abs(y - this.lastY) < REFRESH) return;
+    this.lastX = x; this.lastY = y;
+    const R = this.radius + REFRESH * 1.5, R2 = R * R;
+    const i0 = Math.max(0, Math.floor((x - R - this.gx0) / CELL)), i1 = Math.min(this.gw - 1, Math.floor((x + R - this.gx0) / CELL));
+    const j0 = Math.max(0, Math.floor((y - R - this.gy0) / CELL)), j1 = Math.min(this.gh - 1, Math.floor((y + R - this.gy0) / CELL));
+    let n0 = 0, n1 = 0;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const c = j * this.gw + i;
+        for (let q = this.cellStart[c]; q < this.cellStart[c + 1]; q++) {
+          const h = this.cellItems[q], dx = this.pos[h * 2] - x, dy = this.pos[h * 2 + 1] - y;
+          if (dx * dx + dy * dy > R2) continue;
+          const mk = this.kind[h], at = mk ? n1 : n0;
+          if (at >= CAPACITY) continue;
+          const im = this.meshes[mk].instanceMatrix.array as Float32Array, sg = this.sig[mk].array as Float32Array;
+          for (let e = 0; e < 16; e++) im[at * 16 + e] = this.mat[h * 16 + e];
+          sg[at * 3] = this.tim[h * 3]; sg[at * 3 + 1] = this.tim[h * 3 + 1]; sg[at * 3 + 2] = this.tim[h * 3 + 2];
+          if (mk) n1++; else n0++;
+        }
+      }
+    }
+    for (let mk = 0; mk < 2; mk++) {
+      const cnt = mk ? n1 : n0, mesh = this.meshes[mk];
+      mesh.count = cnt;
+      mesh.visible = cnt > 0;
+      if (cnt) { mesh.instanceMatrix.needsUpdate = true; this.sig[mk].needsUpdate = true; }
+    }
+    this.shown = n0 + n1;
   }
 }

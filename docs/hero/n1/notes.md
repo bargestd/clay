@@ -39,9 +39,30 @@ Satellite for roof shapes only.
 
 **Abelemkpe and Achimota:**
 - 20 N1: seven storeys, white and grey piers between blue glass bays, and a rounded top storey.
-- The green faceted building (hand-built, `n1_green.py`): a wedge of offices clad in a mosaic of two greens, with its
-  faces leaning back as they rise, in front of a seven-storey block (lime-yellow east face, white north face).
-  Street View from the north and north-east, Aug 2024.
+- Sal Heights (hand-built, `n1_green.py`; the id is still `n1-green`, "the green faceted building" before Kobina named
+  it and sent his screenshots, 11 Oct): rebuilt from them. The first model had it as a tapering wedge in front of a
+  seven-storey block; it is two grids meeting. The white block follows the plots (28.5 degrees): five storeys under a
+  roof terrace, cream to the south, pale yellow to the east, white tile to the north, the tiled stair tower at its
+  south-west corner with five slot windows and a strip of blue glass up its north edge. Everything green follows the
+  highway (7.5 degrees): a three-storey wing 11 m long and 3 m deep on the north face, its east end leaning out as a
+  prow over a balcony; a five-storey part west of it under a roof rising to a ridge 20 m up; and from the ridge a
+  plane of blue glass 10.5 m wide, in a chequered green frame, falling west over the entrance to a fascia one storey
+  up on ochre columns. The cladding is dark green with light green panels in a chequer of two-panel blocks, windows
+  of many sizes scattered over it. Also drawn: the highway wall (white under an ochre coping), the front wall, the
+  black gate between ochre piers, the gatehouse. No lettering.
+  - Storeys counted, not taken from the data: the tower's five slot windows are its half-landings, so five storeys
+    (floor to floor taken as 3.7 m: block 19.2 m, tower 21.6 m, ridge 20.2 m; the data had 23 to 26.7 m).
+  - OSM's three outlines: way/1424426388 is the stair tower, way/1424426390 the block's roof along the highway, and
+    way/1424426389 lies over the yard to the south (a facade traced from a leaning satellite view); all three are
+    replaced. The plan here is fitted to the first two and to the satellite's roof (looked at only).
+  - One mesh and two instanced quads (the light panel 135 times, the glass 167 times): 851 triangles, 38 KB, three
+    draws; the model before was 2,064 triangles, 119 KB, two draws.
+  - Not known, drawn plainly: the ground floor behind the highway wall, the walls on the south and east of the plot,
+    how deep the green wing is (3 to 5 m by different photos), the roof's stair-head room and shade (from the
+    satellite). Railings (roof terrace, balconies, the front fence) are written but switched off (`RAILS`) until a
+    landmark's small parts have a detail range.
+  - Poses `n1-green-n`, `-ne`, `-front`, `-back`, `-nw`, `-s`, `-air`; shots `docs/screens/sal-heights/` (the model
+    before in `docs/screens/sal-heights-before/`).
 - The ten-storey frame with its six-storey wing at Abelemkpe.
 
 **Akweteyman to Kwashieman:**
@@ -79,6 +100,7 @@ Searchable in Fly-to ("Building"): the named ones above.
   (ob@-3952.6,-784.6), the 25 m footprint south of Kwashieman (ob@-3387.5,-595.7) and the 16 to 19 m ones near it
   (Open Buildings; the side road shows three-storey blocks there).
 - The frames: when they are finished, they get their skins.
-- The colours of the green faceted building need one more look with you.
+- Sal Heights: Kobina's look at the rebuilt model; its railings; landmark glass stays dark at night (every landmark's
+  panes share one room seed in the loader).
 
 Shots: `docs/screens/n1-v1/` (east), `docs/screens/n1-v2/` (west). Sheets: `docs/screens/hero-n1-sheet.jpg` (Dzorwulu to Kwashieman), `docs/screens/hero-n1-west-sheet.jpg` (Kwashieman to Mallam).

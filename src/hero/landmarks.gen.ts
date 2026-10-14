@@ -360,7 +360,7 @@ export const LANDMARKS: LandmarkEntry[] = [
   },
   {
     "id": "n1-green",
-    "name": "The green faceted building, N1 Achimota",
+    "name": "Sal Heights",
     "file": "landmarks/n1-green.glb",
     "anchor": [
       135.0,
@@ -376,6 +376,14 @@ export const LANDMARKS: LandmarkEntry[] = [
       "w1424426388",
       "w1424426389",
       "w1424426390"
+    ],
+    "noWalls": [
+      [
+        99.0,
+        427.0,
+        149.0,
+        474.0
+      ]
     ]
   },
   {
@@ -1808,6 +1816,103 @@ export const LANDMARKS: LandmarkEntry[] = [
         521.0
       ]
     ]
+  },
+  {
+    "id": "cut-dimples",
+    "name": "Dimples Roundabout",
+    "file": "landmarks/cut-dimples.glb",
+    "anchor": [
+      683.011,
+      574.465
+    ],
+    "bounds": [
+      -67,
+      -176,
+      1433,
+      1324
+    ],
+    "replace": [],
+    "low": "landmarks/cut-dimples-low.glb"
+  },
+  {
+    "id": "ug-main-gate",
+    "name": "University of Ghana main gate",
+    "file": "landmarks/ug-main-gate.glb",
+    "anchor": [
+      4304.0,
+      4497.0
+    ],
+    "bounds": [
+      4265,
+      4444,
+      4346,
+      4525
+    ],
+    "replace": [
+      "ob@4306.9,4520.2",
+      "ob@4361.4,4494.5",
+      "w320073867",
+      "w452701541"
+    ],
+    "noWalls": [
+      [
+        4270.0,
+        4460.0,
+        4400.0,
+        4528.0
+      ]
+    ]
+  },
+  {
+    "id": "cut-legon",
+    "name": "Legon Roundabout",
+    "file": "landmarks/cut-legon.glb",
+    "anchor": [
+      4425.309,
+      4497.516
+    ],
+    "bounds": [
+      4145,
+      4218,
+      4705,
+      4778
+    ],
+    "replace": [],
+    "low": "landmarks/cut-legon-low.glb"
+  },
+  {
+    "id": "cut-tq",
+    "name": "Tetteh Quarshie Interchange",
+    "file": "landmarks/cut-tq.glb",
+    "anchor": [
+      4827.928,
+      1444.983
+    ],
+    "bounds": [
+      4388,
+      1005,
+      5268,
+      1885
+    ],
+    "replace": [],
+    "low": "landmarks/cut-tq-low.glb"
+  },
+  {
+    "id": "cut-ako-adjei",
+    "name": "Ako Adjei Interchange",
+    "file": "landmarks/cut-ako-adjei.glb",
+    "anchor": [
+      3290.24,
+      -4192.76
+    ],
+    "bounds": [
+      2930,
+      -4553,
+      3650,
+      -3833
+    ],
+    "replace": [],
+    "low": "landmarks/cut-ako-adjei-low.glb"
   },
   {
     "id": "bank-square",

@@ -31,6 +31,7 @@ scope.onmessage = (e: MessageEvent) => {
   const t = terrain;
   const ch = Math.cos(m.heading), sh = Math.sin(m.heading);
   const ground = (u: number, v: number) => t.heightAt(m.x + u * ch - v * sh, m.y + u * sh + v * ch);
+  const natural = (u: number, v: number) => t.naturalAt(m.x + u * ch - v * sh, m.y + u * sh + v * ch);
   let meshes: unknown = null;
   if (m.kind === 'footbridge') {
     const site = fsites.get(m.site);
@@ -49,7 +50,7 @@ scope.onmessage = (e: MessageEvent) => {
         }
         return false;
       };
-      meshes = buildInterchange(site, m.edit, ground, inRoad);
+      meshes = buildInterchange(site, m.edit, ground, inRoad, natural);
     }
   }
   const res: StructResult = { type: 'built', req: m.req, id: m.id, kind: m.kind, meshes, ms: performance.now() - t0 };
