@@ -32,6 +32,31 @@ export interface BuildingEdit {
   dx?: number;
   dy?: number;
   turn?: number;
+  /** stretched about its centroid along its own axes (east-west and north-south as it stood: the gizmo's x and z),
+   *  and its height times `sh` */
+  sx?: number;
+  sz?: number;
+  sh?: number;
+}
+
+/** a building placed in the editor (Clay's Place Building): a footprint the game's generators build like any other
+ *  (src/gen/placedBuildings.ts), or, with `model`, a hand-built model or an asset standing there instead */
+export interface BuildingPlace {
+  id: string;
+  /** what it was placed as (Clay's categories and the game's), its name */
+  category: string;
+  name?: string;
+  /** centre (local metres), footprint width (along its x) and depth, turn (radians, counter-clockwise) */
+  x: number; y: number; w: number; d: number; turn: number;
+  floors: number;
+  floorH?: number;
+  /** the generator's type (src/gen/typology.ts TYP) and district (CTX) */
+  typ: number;
+  ctx?: number;
+  roof?: string; roofMat?: string; roofColour?: string; wallColour?: string; wallMat?: string;
+  hidden?: boolean;
+  /** the hand-built model or asset drawn in its place ('landmark:<id>' or 'asset:<id>'): it follows this placement */
+  model?: string;
 }
 
 /** a plant placed or changed by hand: local metres, and the pack's classes */
@@ -51,6 +76,8 @@ export interface PlantEdit {
 }
 
 export interface BlockEdits {
+  /** buildings placed in the editor whose middle is in this block */
+  placed?: BuildingPlace[];
   /** the block's name, given in the editor (the nearest place's otherwise) */
   label?: string;
   /** locked: it cannot be isolated, and nothing in it is edited */
@@ -64,7 +91,7 @@ export interface BlockEdits {
 }
 
 /** a hand-built model moved, turned or hidden */
-export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean }
+export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number] }
 
 export type SettingValue = number | boolean | string | number[];
 

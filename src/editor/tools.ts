@@ -10,6 +10,8 @@ export interface ToolSettings {
   plantSize: number;
   /** a footbridge's design */
   bridgeStyle: FootbridgeStyle;
+  /** the kind of building Place Building puts down (src/editor/modules/placedBuildings.tsx CATEGORIES) */
+  buildingCategory: string;
   /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
    *  classifier, null only selects */
   surfaceBrush: SurfaceKind | 'auto' | null;
@@ -28,6 +30,7 @@ export const useTools = create<ToolSettings>((set) => ({
   plantSpecies: 1,
   plantSize: 18,
   bridgeStyle: 'arch',
+  buildingCategory: 'house',
   surfaceBrush: null,
   areaDraft: [],
   blocksOpen: false,

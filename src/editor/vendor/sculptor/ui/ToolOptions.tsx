@@ -36,6 +36,7 @@ import {
 } from '@sculptor/modules/roads/RoadsModule';
 import type { RoadClassId } from '@sculptor/modules/roads/RoadsModule';
 import { addRoadHere } from '../../../modules/drawnRoads';
+import { CATEGORIES } from '../../../modules/placedBuildings';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
@@ -321,6 +322,14 @@ export default function ToolOptions() {
           {inverse === null ? ' · Alt has no inverse for this brush' : ` · Alt → ${inverse}`}
           {' '}· radius in metres, strength in metres a stamp · the strokes of one brush join one layer in Layers
         </Hint>
+      </>
+    );
+  } else if (tool === 'place.building') {
+    content = (
+      <>
+        <span className="to-name">building</span>
+        <MiniSelect label="Kind" value={t.buildingCategory} options={Object.entries(CATEGORIES).map(([k, c]) => ({ value: k, label: `${c.label} · ${c.w}×${c.d} m · ${c.floors} fl` }))} onChange={(v) => t.set({ buildingCategory: v })} />
+        <Hint>click the ground to place one (or arm a kind in the Buildings panel) · then move, turn and stretch it with the gizmo · it is built like the city's own buildings, into the block's mesh</Hint>
       </>
     );
   } else if (tool === 'road.edit') {

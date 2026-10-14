@@ -241,9 +241,33 @@ Not measured: Low and Medium, phones; a quiet machine
 Not live while sculpting (they follow on the next load): the footbridges (their own worker's terrain) and street life's
 agents' heights.
 
+## 15 Oct 2026: placing buildings; placeholders that move hand-built models
+
+**Place Building** (toolbar, the Buildings panel, Assets): Clay's categories (house, cabin, barn, farm, warehouse,
+shop, industrial, city block, skyscraper) as the game's kinds of building, and Accra's own (compound house, bungalow,
+villa, block of flats, shops and flats, office, tower, hotel, kiosk, church, mosque, school block, market shed, fuel
+station, unfinished). Clay draws its own boxes; here a placed building is a footprint (a turned rectangle) the game's
+generators build like any building of the city: the block's placed buildings are a small pack of their own
+(`src/gen/placedBuildings.ts`), built by the M5 kernel (High, Ultra) or the plain shells (Low, Medium) with their
+roof, walls and colours, and their mesh is merged into the block's (no draw of its own; a tower added 40 vertices to
+its block on High, 14 on Low). Saved in `world.json` `blocks["ci,cj"].placed`; moved across a block line it moves
+lists. A block with none of the city's buildings builds its placed ones alone.
+
+**Stretch** (X) for every building: a placed one's footprint and floors; one of the city's (a "placeholder" of the
+packs, M5, plain or authored) stretched about its centroid along its own axes and in height (`sx`, `sz`, `sh` in its
+edit; the authored buildings' outline is stretched too).
+
+**Placeholders for hand-built models.** A placed building can stand in for a hand-built model (Properties → Stands
+in for): the model then stands where the placeholder is, turned and stretched with it (hand-built models take a
+stretch now, `LandmarkEdit.scale`), and the placeholder's shell is not built. The model's own row takes the
+placement, so Save writes it into `world.json` `landmarks`, which the game loads; undo takes both back.
+
+Not done: writing a moved hand-built model back into its Blender site file (`blender/sites/*.json`): the registry
+(`tools/hero/landmark_registry.py`) would also have to move the footprints it clears. The world edits carry it now.
+
 ## Tools
 
-- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
+- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
   screenshots of each step into `docs/screens/<out>/` on the real GPU (the Browser pane gets no frames when hidden).
 - `node tools/editor/editprof.mjs [--q=high] [--rounds=3] [--poses=bench,air]`: play, editor open, white box, a block
   isolated, and one drawn road, interleaved, uncapped.

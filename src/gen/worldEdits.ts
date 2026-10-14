@@ -19,8 +19,9 @@ export function setWorldEdits(b: Record<string, BlockEdits>): void { blocks = b;
 /** the edits of one block ("ci,cj") as the page last sent them */
 export const blockEditsOf = (ci: number, cj: number): BlockEdits | undefined => blocks[`${ci},${cj}`];
 
-/** a moved building: its translation (m) and turn (rad, counter-clockwise) about its centroid */
-export interface Moved { dx: number; dy: number; turn: number; cx: number; cy: number }
+/** a moved building: its translation (m), turn (rad, counter-clockwise) and stretch along its own axes (sx east-west
+ *  and sz north-south as it stood) about its centroid */
+export interface Moved { dx: number; dy: number; turn: number; cx: number; cy: number; sx: number; sz: number }
 
 export interface ChunkBuildingEdits {
   /** hidden */
@@ -62,9 +63,9 @@ export function buildingEditsFor(p: DecodedPack, s: ChunkSlice, centre: [number,
     out.edited.add(b);
     out.raw.set(b, e);
     if (e.hidden) { out.skip.add(b); continue; }
-    if (e.dx || e.dy || e.turn) {
+    if (e.dx || e.dy || e.turn || (e.sx && e.sx !== 1) || (e.sz && e.sz !== 1)) {
       if (Number.isNaN(cx)) [cx, cy] = centroid(ring());
-      out.moved.set(b, { dx: e.dx ?? 0, dy: e.dy ?? 0, turn: e.turn ?? 0, cx, cy });
+      out.moved.set(b, { dx: e.dx ?? 0, dy: e.dy ?? 0, turn: e.turn ?? 0, cx, cy, sx: e.sx ?? 1, sz: e.sz ?? 1 });
     }
     const pr: ProceduralOverride = {};
     if (e.roof) pr.roof = e.roof as ProceduralOverride['roof'];
@@ -95,7 +96,7 @@ export function movedVerts(p: DecodedPack, s: ChunkSlice, centre: [number, numbe
     for (let r = rf; r < rf + p.rings[b]; r++) {
       for (let k = 0; k < p.ringLen[r]; k++) {
         const o = (p.ringVert[r] + k) * 2 - v0 * 2;
-        const x = ox + out[o] * q - m.cx, y = oy + out[o + 1] * q - m.cy;
+        const x = (ox + out[o] * q - m.cx) * m.sx, y = (oy + out[o + 1] * q - m.cy) * m.sz;
         out[o] = Math.round((m.cx + m.dx + x * c - y * sn - ox) / q);
         out[o + 1] = Math.round((m.cy + m.dy + x * sn + y * c - oy) / q);
       }
@@ -115,16 +116,17 @@ function hex565(hex: string): number {
 }
 
 /**
- * The pack as the edits change it, for the plain shells (src/gen/buildings.ts, Low and Medium), which read a building's
- * numbers straight from the pack: copies of the arrays an edit touches (height, roof shape and material, colours and
- * their flags, the moved outlines), the rest shared. Hidden buildings are the caller's `skip`.
+ * The pack as the edits change it, for the generators that read a building's numbers straight from the pack (the plain
+ * shells on Low and Medium; the M5 shells for the height): copies of the arrays an edit touches (height, roof shape and
+ * material, colours and their flags, the moved outlines), the rest shared. Hidden buildings are the caller's `skip`.
  */
-export function editedPack(p: DecodedPack, s: ChunkSlice, centre: [number, number], ed: ChunkBuildingEdits): DecodedPack {
+export function editedPack(p: DecodedPack, s: ChunkSlice, centre: [number, number], ed: ChunkBuildingEdits, moveVerts = true): DecodedPack {
   const out: DecodedPack = { ...p };
   let h: Uint16Array | null = null, roof: Uint8Array | null = null, col: Uint16Array | null = null, rcol: Uint16Array | null = null, flags: Uint8Array | null = null;
   for (const [b, e] of ed.raw) {
     if (e.hidden) continue;
     if (e.floors) { h ??= p.h.slice(); h[b] = Math.round((3.2 + (e.floors - 1) * (e.floorH ?? 3.1) + 0.25) * 10); }
+    if (e.sh && e.sh !== 1) { h ??= p.h.slice(); h[b] = Math.min(65535, Math.round(h[b] * e.sh)); }
     if (e.roof || e.roofMat) {
       roof ??= p.roof.slice();
       const shape = e.roof ? ROOF_SHAPE[e.roof] ?? (roof[b] & 15) : roof[b] & 15, mat = e.roofMat ? ROOF_MAT[e.roofMat] ?? (roof[b] >> 4) : roof[b] >> 4;
@@ -138,7 +140,8 @@ export function editedPack(p: DecodedPack, s: ChunkSlice, centre: [number, numbe
   if (col) out.col = col;
   if (rcol) out.rcol = rcol;
   if (flags) out.flags = flags;
-  if (ed.moved.size) {
+  // (the M5 shells move the outlines themselves, keeping the seed: `moveVerts` false)
+  if (moveVerts && ed.moved.size) {
     const r0 = p.ringFirst[s.first];
     const verts = p.verts.slice();
     verts.set(movedVerts(p, s, centre, ed.moved), p.ringVert[r0] * 2);

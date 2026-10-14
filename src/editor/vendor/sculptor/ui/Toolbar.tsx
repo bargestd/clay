@@ -97,6 +97,9 @@ export default function Toolbar() {
             <Icon name={b.icon} />
           </button>
         ))}
+        <button className={`tool ${editActive('place.building') ? 'tool-active' : ''}`} title="Place Building: the Buildings panel's kinds, Clay's and Accra's; click the ground" onClick={() => setTool('place.building')}>
+          <Icon name="place.building" />
+        </button>
         <ToolGroupButton tools={ROAD_GROUP} defaultToolId="road.edit" title="Roads" />
         <button className={`tool ${editActive('area.draw') ? 'tool-active' : ''}`} title="Name an area: click its corners, Enter or double-click to close it" onClick={() => setTool('area.draw')}>
           <Icon name="area.draw" />

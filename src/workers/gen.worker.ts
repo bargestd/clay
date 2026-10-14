@@ -13,7 +13,8 @@ import { heroSpecsIn } from '../hero/index';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { buildRoadBase, buildRoadDetail, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
-import { buildingEditsFor, editedPack, setWorldEdits } from '../gen/worldEdits';
+import { blockEditsOf, buildingEditsFor, editedPack, setWorldEdits } from '../gen/worldEdits';
+import { mergeMeshes, placedPack } from '../gen/placedBuildings';
 import { TerrainSampler } from '../gen/terrainSampler';
 import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
@@ -161,11 +162,26 @@ async function handleChunk(m: GenChunk): Promise<void> {
           }
         }
       }
-      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain, skip, overrides, ed?.moved)
+      mesh = m5 ? buildChunkMeshM5(ed ? editedPack(pack, slice, centre, ed, false) : pack, slice, centre, terrain, skip, overrides, ed?.moved)
         : buildChunkMesh(ed ? editedPack(pack, slice, centre, ed) : pack, slice, centre, terrain, ed?.skip);
+      // the buildings placed in the editor (src/gen/placedBuildings.ts): their own small pack, merged into this mesh
+      const placed = blockEditsOf(m.ci, m.cj)?.placed;
+      if (placed?.length) {
+        const pp = placedPack(placed, m.ci, m.cj, centre, pack.quant);
+        if (pp.slice.count) mesh = mergeMeshes(mesh, m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides) : buildChunkMesh(pp.pack, pp.slice, centre, terrain));
+      }
     }
     else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);
+  }
+  // a block the packs have no buildings in, with buildings placed in the editor: theirs alone
+  if (!slice && terrain && m.kind === 'buildings') {
+    const placed = blockEditsOf(m.ci, m.cj)?.placed;
+    if (placed?.length) {
+      if (m5) await m5;
+      const pp = placedPack(placed, m.ci, m.cj, centre, pack.quant);
+      if (pp.slice.count) mesh = m5 ? buildChunkMeshM5(pp.pack, pp.slice, centre, terrain, undefined, pp.overrides) : buildChunkMesh(pp.pack, pp.slice, centre, terrain);
+    }
   }
   const msg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh, hero: heroMesh, road, detail: det, fetchMs, fetchBytes: cached ? 0 : pack.bytes };
   const transfer: ArrayBufferLike[] = mesh ? [mesh.positions.buffer, mesh.uvs.buffer, mesh.colors.buffer, mesh.indices.buffer, mesh.bounds.buffer, ...(mesh.styles ? [mesh.styles.buffer] : []), ...(mesh.walls ? [mesh.walls.buffer] : [])] : roadTransfer(road, det);

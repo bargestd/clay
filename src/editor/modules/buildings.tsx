@@ -17,6 +17,8 @@ import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import { setData, setDataStep, Note, Row } from '../ui/props';
 import type { BuildingEdit } from '../../data/worldEdits';
+import { BuildingsPanel, PlacedProps, applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, recOf, removedPlaced, seedPlaced } from './placedBuildings';
+import { placedHeight } from '../../gen/placedBuildings';
 
 const TYP_NAMES = ['Building', 'Compound house', 'Bungalow', 'Villa', 'Block of flats', 'Shops and flats', 'Unfinished building', 'Kiosk', 'Hut',
   'Shed', 'Warehouse', 'Church', 'Mosque', 'School', 'Hospital', 'Hotel', 'Tower', 'Mid-rise', 'Shop', 'Civic building', 'Market', 'Fuel station',
@@ -36,6 +38,7 @@ function buildingEntity(key: string, i: number): EntityBase | null {
   return entity({
     id: idOf(key, bid), name: `${TYP_NAMES[typ] ?? 'Building'} ${bid}`, kind: 'building', parentId: `block:${key}:buildings`,
     position: [cx + (ed.dx ?? 0), g, -(cy + (ed.dy ?? 0))], rotation: [0, ed.turn ?? 0, 0], visible: !ed.hidden,
+    scale: [ed.sx ?? 1, ed.sh ?? 1, ed.sz ?? 1],
     data: {
       block: key, bid, i, h: d.h[i], levels: d.levels[i], typ,
       floors: ed.floors ?? null, floorH: ed.floorH ?? null, roof: ed.roof ?? '', roofMat: ed.roofMat ?? '',
@@ -80,6 +83,11 @@ function editOf(e: EntityBase): BuildingEdit {
     if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) { out.dx = +dx.toFixed(2); out.dy = +dy.toFixed(2); }
     if (Math.abs(w.rotationY) > 0.0005) out.turn = +w.rotationY.toFixed(4);
   }
+  // stretched with the gizmo: its footprint along its own axes, its height
+  const [sx, sh, sz] = e.scale;
+  if (Math.abs(sx - 1) > 0.001) out.sx = +sx.toFixed(3);
+  if (Math.abs(sz - 1) > 0.001) out.sz = +sz.toFixed(3);
+  if (Math.abs(sh - 1) > 0.001) out.sh = +sh.toFixed(3);
   const x = e.data;
   if (x.floors !== null && x.floors !== undefined) out.floors = Number(x.floors);
   if (x.floorH !== null && x.floorH !== undefined) out.floorH = Number(x.floorH);
@@ -112,6 +120,17 @@ function drawOutline(e: EntityBase | null): void {
   if (!outline.parent) host().scene.add(outline);
   if (outlineLines) { outline.remove(outlineLines); outlineLines.geometry.dispose(); outlineLines = null; }
   if (!e) { outline.visible = false; return; }
+  if (isPlaced(e)) {
+    // (a placed building: its footprint at its top, in world coordinates)
+    outlineLines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(segs(placedOutline(e)), 3)), outlineMat);
+    outlineLines.renderOrder = 999;
+    outlineLines.frustumCulled = false;
+    outline.add(outlineLines);
+    outline.position.set(0, 0, 0);
+    outline.rotation.set(0, 0, 0);
+    outline.visible = true;
+    return;
+  }
   const key = String(e.data.block), i = Number(e.data.i), d = loadedBuildings(key);
   if (!d) return;
   const h = buildingHeight(e);
@@ -130,6 +149,13 @@ function drawOutline(e: EntityBase | null): void {
   outline.position.set(w.x, w.y, w.z);
   outline.rotation.set(0, w.rotationY, 0);
   outline.visible = true;
+}
+
+/** a polyline as line segments */
+function segs(pts: number[]): number[] {
+  const out: number[] = [];
+  for (let k = 0; k + 5 < pts.length; k += 3) out.push(pts[k], pts[k + 1], pts[k + 2], pts[k + 3], pts[k + 4], pts[k + 5]);
+  return out;
 }
 
 function buildingHeight(e: EntityBase): number {
@@ -238,24 +264,40 @@ export function buildingsModule(): AccraModule {
     id: 'buildings',
     title: 'Buildings',
     kind: 'building',
+    seed: seedPlaced,
     apply(e, prev) {
+      if (isPlaced(e)) {
+        applyPlaced(e, prev);
+        if (useEditor.getState().selectedIds[0] === e.id) drawOutline(e);
+        return;
+      }
       if (!prev) return;                         // materialised as the data has it: nothing to write
       writeEdit(e);
       const s = useEditor.getState();
       if (s.selectedIds[0] === e.id) drawOutline(e);
     },
     removed(e) {
+      if (isPlaced(e)) { removedPlaced(e); return; }
       if (teardown.on) return;
       // deleting one of the city's buildings hides it (undo brings it back)
       writeEdit({ ...e, visible: false });
     },
-    gizmo: () => ({ translate: true, rotate: true, planar: true }),
+    // move, turn and stretch (sideways its footprint, upwards its height: a placed one's floors)
+    gizmo: () => ({ translate: true, rotate: true, scale: true, planar: true }),
+    createEntity: createPlaced,
+    PanelComponent: BuildingsPanel,
     preview(e, o) {
       if (useEditor.getState().selectedIds[0] !== e.id) return;
+      if (isPlaced(e)) return;
       outline.position.set(o.position.x, outline.position.y, o.position.z);
       outline.rotation.y = o.rotation.y;
     },
     bounds(e, out) {
+      if (isPlaced(e)) {
+        const r = recOf(e), g = host().terrain.heightAt(r.x, r.y), half = Math.hypot(r.w, r.d) / 2;
+        out.set(new THREE.Vector3(r.x - half, g, -r.y - half), new THREE.Vector3(r.x + half, g + placedHeight(r), -r.y + half));
+        return true;
+      }
       const w = worldOf(e), h = buildingHeight(e);
       const key = String(e.data.block), i = Number(e.data.i), d = loadedBuildings(key);
       let r = 10;
@@ -265,11 +307,12 @@ export function buildingsModule(): AccraModule {
     },
     editing(on) { if (!on) drawOutline(null); },
     // (a building is one of the city's: there is no new one to copy it into, and it stays in its block)
-    duplicable: () => false,
-    canReparent: (e, parent) => inBlock(parent, String(e.data.block)),
+    // (a placed one is copied beside itself; one of the city's has nothing to copy into, and stays in its block)
+    duplicable: (e) => isPlaced(e),
+    canReparent: (e, parent) => isPlaced(e) || inBlock(parent, String(e.data.block)),
     materialise: materialiseBuilding,
-    contextMenu: { hitTest: buildingHit, provider: () => null },
-    PropertiesComponent: BuildingProps,
+    contextMenu: { hitTest: (p) => placedHit(p) ?? buildingHit(p), provider: () => null },
+    PropertiesComponent: (props: { entity: EntityBase }) => (isPlaced(props.entity) ? <PlacedProps {...props} /> : <BuildingProps {...props} />),
   };
 }
 

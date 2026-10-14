@@ -23,7 +23,7 @@ function landmarkEntity(i: number): EntityBase {
   const x = l.anchor[0] + (ed.dx ?? 0), y = l.anchor[1] + (ed.dy ?? 0);
   return entity({
     id: idOf(l.id), name: l.name, kind: 'landmark', parentId: GROUP, visible: !ed.hidden,
-    position: [x, h.terrain.heightAt(x, y), -y], rotation: [0, ed.turn ?? 0, 0], data: { lid: l.id, i },
+    position: [x, h.terrain.heightAt(x, y), -y], rotation: [0, ed.turn ?? 0, 0], scale: ed.scale ? [...ed.scale] : [1, 1, 1], data: { lid: l.id, i },
   });
 }
 
@@ -43,6 +43,7 @@ function placementOf(e: EntityBase): LandmarkPlacement {
   const dx = w.x - l.anchor[0], dy = -w.z - l.anchor[1];
   if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) { out.dx = +dx.toFixed(2); out.dy = +dy.toFixed(2); }
   if (Math.abs(w.rotationY) > 0.0005) out.turn = +w.rotationY.toFixed(4);
+  if (e.scale.some((v) => Math.abs(v - 1) > 0.001)) out.scale = [+e.scale[0].toFixed(3), +e.scale[1].toFixed(3), +e.scale[2].toFixed(3)];
   if (!shown(e)) out.hidden = true;
   return out;
 }
@@ -113,12 +114,12 @@ export function landmarksModule(): AccraModule {
       host().worldEdits.data.landmarks[lid] = p;
       show(lid, p);
     },
-    gizmo: () => ({ translate: true, rotate: true, planar: true }),
+    gizmo: () => ({ translate: true, rotate: true, scale: true, planar: true }),
     // (one model each: the game has no second of any)
     duplicable: () => false,
     preview(e, o) {
       const l = LANDMARKS[Number(e.data.i)];
-      show(l.id, { dx: o.position.x - l.anchor[0], dy: -o.position.z - l.anchor[1], turn: o.rotation.y, hidden: !e.visible });
+      show(l.id, { dx: o.position.x - l.anchor[0], dy: -o.position.z - l.anchor[1], turn: o.rotation.y, hidden: !e.visible, scale: [o.scale.x, o.scale.y, o.scale.z] });
     },
     bounds(e, out) {
       const objs = objectsOf(String(e.data.lid));

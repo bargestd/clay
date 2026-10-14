@@ -16,6 +16,7 @@ export function placeAsset(id: string, point: readonly number[]): void {
   const [kind, arg] = id.split(':');
   const t = useTools.getState();
   if (kind === 'plant') { t.set({ plantSpecies: Number(arg) }); placeAtPoint('place.plant', point[0], point[1], point[2]); }
+  else if (kind === 'building') placeAtPoint('place.building', point[0], point[1], point[2]);
   else if (kind === 'footbridge') { t.set({ bridgeStyle: arg === 'girder' ? 'girder' : 'arch' }); placeAtPoint('place.structure', point[0], point[1], point[2]); }
 }
 
@@ -44,6 +45,13 @@ function AssetsPanel() {
   return (
     <div className="panel-body">
       {assetSectionList().map((sec) => <Section key={sec.title} title={sec.title}><sec.Component /></Section>)}
+      <Section title="Buildings">
+        <div className="asset-grid">
+          <AssetCard id="building" icon="place.building" label="Place Building" sub="Clay's and Accra's kinds" on={tool === 'place.building'}
+            onClick={() => setTool('place.building')} />
+        </div>
+        <Note>Every kind is in the Buildings panel; they are built like the city's own.</Note>
+      </Section>
       <Section title="Road structures">
         <div className="asset-grid">
           <AssetCard id="footbridge:arch" icon="place.structure" label="Footbridge" sub="steel arch" on={tool === 'place.structure' && t.bridgeStyle === 'arch'}
@@ -56,7 +64,7 @@ function AssetsPanel() {
         <div className="asset-grid">
           <AssetCard id="vehicle" icon="streetlife" label="Parked vehicle" off="Placed vehicles need the street-life simulation (wasm/accra-sim) to keep agents it did not spawn: the next step" />
           <AssetCard id="person" icon="streetlife" label="Standing person" off="Placed people need the street-life simulation to keep agents it did not spawn: the next step" />
-          <AssetCard id="building" icon="building" label="New building" off="A new footprint needs the generators to take buildings that are not in the packs: the next step" />
+
         </div>
         <Note>Vehicles, people and the street-life densities are in Layers → Street life meanwhile.</Note>
       </Section>

@@ -42,9 +42,11 @@ function geometry(p: LandmarkPart, glass: boolean, bufs: THREE.BufferAttribute[]
 }
 
 /** a hand-built model moved, turned (radians, counter-clockwise) or hidden in the editor (src/data/worldEdits.ts) */
-export interface LandmarkPlacement { dx?: number; dy?: number; turn?: number; hidden?: boolean }
+export interface LandmarkPlacement { dx?: number; dy?: number; turn?: number; hidden?: boolean;
+  /** stretched along its own axes about its anchor (east-west, up, north-south as it stood) */
+  scale?: [number, number, number] }
 
-const _P = new THREE.Matrix4(), _R = new THREE.Matrix4(), _T = new THREE.Matrix4(), _M = new THREE.Matrix4();
+const _P = new THREE.Matrix4(), _R = new THREE.Matrix4(), _T = new THREE.Matrix4(), _M = new THREE.Matrix4(), _S = new THREE.Matrix4();
 
 /**
  * Where a model's objects stand after the editor moved or turned it: about its anchor, `dz` being how much higher the
@@ -53,8 +55,9 @@ const _P = new THREE.Matrix4(), _R = new THREE.Matrix4(), _T = new THREE.Matrix4
  */
 export function placeLandmark(objects: THREE.Object3D[], anchor: readonly [number, number], e: LandmarkPlacement | undefined, dz = 0): void {
   const [ax, ay] = anchor;
+  const sc = e?.scale ?? [1, 1, 1];
   _P.makeTranslation(ax + (e?.dx ?? 0), dz, -(ay + (e?.dy ?? 0)))
-    .multiply(_R.makeRotationY(e?.turn ?? 0)).multiply(_T.makeTranslation(-ax, 0, ay));
+    .multiply(_R.makeRotationY(e?.turn ?? 0)).multiply(_S.makeScale(sc[0], sc[1], sc[2])).multiply(_T.makeTranslation(-ax, 0, ay));
   for (const o of objects) {
     const base = (o.userData.base as THREE.Matrix4 | undefined) ?? (o.userData.base = o.matrix.clone().compose(o.position, o.quaternion, o.scale));
     _M.multiplyMatrices(_P, base).decompose(o.position, o.quaternion, o.scale);

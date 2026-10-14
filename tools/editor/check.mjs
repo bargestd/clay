@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -391,6 +391,26 @@ try {
     await page.waitForTimeout(800);
     console.log('  undone ->', (await page.evaluate(([x, y]) => window.__accra.editor.host.terrain.heightAt(x, y), at)).toFixed(1), 'm');
     await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
+  }
+  if (steps.has('build')) {
+    // Place Building: a tower clicked into the view, stretched; then linked to a hand-built model, which follows it
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('place.building'); (await import('/src/editor/tools.ts')).useTools.getState().set({ buildingCategory: 'tower' }); });
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.62 }; });
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => window.__accra.idle(30000));
+    const id = await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]);
+    await shot('25-placed-tower');
+    await page.evaluate((i) => { const s = window.__accra.editor.store.getState(); s.pushHistory('Stretch'); s.updateEntity(i, { scale: [2, 0.5, 1] }); }, id);
+    await page.waitForTimeout(2500);
+    console.log('build: placed', id, JSON.stringify(await page.evaluate(() => Object.values(window.__accra.editor.host.worldEdits.data.blocks).flatMap((b) => b.placed ?? []).map((p) => ({ cat: p.category, w: p.w, d: p.d, floors: p.floors })))));
+    await page.evaluate((i) => { const s = window.__accra.editor.store.getState(); s.pushHistory('Link'); s.updateEntity(i, { data: { ...s.entities[i].data, model: 'landmark:su-tower' } }); }, id);
+    await page.waitForTimeout(2500);
+    console.log('  stands in for the SU Tower: model moved', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks['su-tower'])));
+    await shot('26-placed-linked');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.undo(); s.setTool('select'); });
+    await page.waitForTimeout(1500);
+    console.log('  undone: placed', await page.evaluate(() => Object.values(window.__accra.editor.host.worldEdits.data.blocks).flatMap((b) => b.placed ?? []).length));
   }
 } finally {
   await browser.close();
