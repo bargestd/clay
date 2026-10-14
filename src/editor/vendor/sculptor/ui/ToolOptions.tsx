@@ -41,6 +41,7 @@ import { assetStore } from '@sculptor/modules/assets/assetRegistry';
 import { PAINT_CLASSES } from '../../../../gen/groundPaint';
 import { BRIDGE_TYPE_KEYS, addBridgeAt, applyBridgeStructure, bridgeClassOf, groundUnder, type BridgeStructureId } from '../../../modules/bridges';
 import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
+import { TUNNEL_TYPE_KEYS, carveTunnel, createTunnel } from '../../../modules/tunnels';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
@@ -287,6 +288,21 @@ export default function ToolOptions() {
     </Col>
   );
 
+  const editTunnel = (tn: EntityBase) => (
+    <>
+      <Col title={tn.name}>
+        <MiniSelect label="Type" value={tn.data.type as string} options={TUNNEL_TYPE_KEYS.map((v) => ({ value: v, label: v }))} onChange={(v) => updateEntity(tn.id, { data: { ...tn.data, type: v } })} />
+        <MiniSlider label="Length" value={tn.data.length as number} min={20} max={300} step={2} onChange={(v) => updateEntity(tn.id, { data: { ...tn.data, length: v } })} />
+        <MiniSlider label="Width" value={tn.data.width as number} min={6} max={28} step={0.5} onChange={(v) => updateEntity(tn.id, { data: { ...tn.data, width: v } })} />
+        <MiniSlider label="Height" value={tn.data.height as number} min={6} max={24} step={0.5} onChange={(v) => updateEntity(tn.id, { data: { ...tn.data, height: v } })} />
+        {/* Accra Flight: the floor's height over the ground under the tunnel's middle (Clay's Floor Y is a world height) */}
+        <MiniSlider label="Floor height" value={tn.position[1] - (tn.data.height as number) / 2 - groundUnder(tn)} min={-30} max={30} step={0.5} onChange={(v) => updateEntity(tn.id, { position: [tn.position[0], groundUnder(tn) + v + (tn.data.height as number) / 2, tn.position[2]] })} />
+        <MiniSlider label="Rotation" value={tn.rotation[1]} min={0} max={Math.PI * 2} step={0.05} onChange={(v) => updateEntity(tn.id, { rotation: [0, v, 0] })} />
+      </Col>
+      <MiniBtn onClick={() => { if (!carveTunnel(tn)) useEditor.getState().setStatus('Nothing to carve: the ground is below the floor there'); }}>⛏ Carve Approach</MiniBtn>
+    </>
+  );
+
   let content: React.ReactNode = null;
   /**
    * A tool with nothing selected yet. The name has to stay on the face of the
@@ -378,6 +394,15 @@ export default function ToolOptions() {
         <span className="to-name">bridge</span>
         <Col title="Create"><MiniBtn onClick={() => addEntity(createBridge(addBridgeAt()))}>＋ Add Bridge</MiniBtn></Col>
         {b ? editBridge(b) : <Hint>click the terrain to place a bridge (or ＋ Add) · pillars drop to terrain · carry a drawn road in the Bridges panel</Hint>}
+      </>
+    );
+  } else if (tool === 'place.tunnel') {
+    const tn = selected.find((e) => e.kind === 'tunnel');
+    content = (
+      <>
+        <span className="to-name">tunnel</span>
+        <Col title="Create"><MiniBtn onClick={() => { const p = addBridgeAt(); addEntity(createTunnel([p[0], p[1] - 8, p[2]])); }}>＋ Add Tunnel</MiniBtn></Col>
+        {tn ? editTunnel(tn) : <Hint>click the terrain to place a tunnel (or ＋ Add), position it through a hill, then carve · the cut is a layer under Sculpted ground</Hint>}
       </>
     );
   } else if (tool === 'place.powerline') {

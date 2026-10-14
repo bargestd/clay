@@ -209,6 +209,31 @@ function commit(st: Stroke): void {
   rebuildOn(st.keys);
 }
 
+/** a row of its own that lowers the ground to `target` (local metres in, the height wanted out, or null where it is left
+ *  as it is) over the box [x0, y0, x1, y1]; one undo step (Clay's tunnel carve) */
+export function carveLayer(name: string, box: [number, number, number, number], target: (x: number, y: number) => number | null): boolean {
+  const h = host(), g = grid(), c = g.chunk / SCULPT_N, comp = composite();
+  const tiles: Tiles = {}, keys = new Set<string>();
+  for (let j = Math.floor((box[1] - g.y0) / c); j <= Math.ceil((box[3] - g.y0) / c); j++) {
+    for (let i = Math.floor((box[0] - g.x0) / c); i <= Math.ceil((box[2] - g.x0) / c); i++) {
+      const px = g.x0 + i * c, py = g.y0 + j * c, t = target(px, py);
+      if (t === null) continue;
+      const n = owners(i, j, g.gx, g.gy, own);
+      if (!n) continue;
+      const cur = h.terrain.unsculptedAt(px, py) + (comp[own[0][0]]?.[own[0][1]] ?? 0);
+      if (t >= cur) continue;
+      for (let k = 0; k < n; k++) {
+        const [key, o] = own[k];
+        (tiles[key] ??= new Float32Array(SCULPT_P * SCULPT_P))[o] = t - cur;
+        keys.add(key);
+      }
+    }
+  }
+  if (!keys.size) return false;
+  useEditor.getState().addEntity(entity({ id: nextId('sculpt'), name, kind: 'terrain', parentId: GROUP, data: { sculpt: true, tool: 'sculpt.lower', tiles, strokes: 1 } }), false, name);
+  return true;
+}
+
 // ------------------------------------------------------------------ the module
 function LayerProps({ entity: e }: { entity: EntityBase }) {
   const t = tilesOf(e), keys = Object.keys(t);

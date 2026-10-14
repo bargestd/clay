@@ -21,6 +21,7 @@ import type { DrawnRoads } from '../roads/drawn';
 import type { PlacedAssets } from '../render/placedAssets';
 import type { GroundPaint } from '../render/groundPaint';
 import type { PowerLines } from '../render/powerLines';
+import type { Tunnels } from '../render/tunnels';
 import type { SculptAtlas } from '../render/sculptAtlas';
 import type { EditStore } from '../roads/edits';
 import type { Structures } from '../roads/structures';
@@ -73,6 +74,8 @@ export interface EditorHost {
   groundPaint(): Promise<GroundPaint | null>;
   /** the power lines placed in the editor, as the game draws them (src/render/powerLines.ts), made the first time asked */
   powerLines(): Promise<PowerLines>;
+  /** the tunnels placed in the editor, as the game draws them (src/render/tunnels.ts), made the first time asked */
+  tunnels(): Promise<Tunnels>;
   /** the sculpting's texture on the terrain (src/render/sculptAtlas.ts), made the first time it is asked for (the
    *  sampler's `terrain.sculpt` with it); null until the terrain renderer is up */
   sculptAtlas(): SculptAtlas | null;

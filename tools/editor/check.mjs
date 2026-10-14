@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridge').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridge,tunnel').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -531,6 +531,37 @@ try {
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.setTool('select'); });
     await page.waitForTimeout(1500);
     console.log('  undone:', JSON.stringify(await built()));
+  }
+  if (steps.has('tunnel')) {
+    // Clay's Tunnel: one clicked into the view (its bore's middle 6 m up), then Carve: its cut, a sculpt layer
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.66 }; });
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('place.tunnel'); });
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(1500);
+    const id = await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]);
+    const rec = () => page.evaluate(() => JSON.stringify(window.__accra.editor.host.worldEdits.data.tunnels ?? []));
+    console.log('tunnel: placed', id, await rec());
+    const groundAt = () => page.evaluate((i) => { const { host, store } = window.__accra.editor, e = store.getState().entities[i]; return e ? +host.terrain.heightAt(e.position[0], -e.position[2]).toFixed(2) : null; }, id);
+    // (sunk: its floor 7 m under the ground, as through a hill)
+    await page.evaluate((i) => { const { host, store } = window.__accra.editor, s = store.getState(), e = s.entities[i]; s.pushHistory('Move'); s.updateEntity(i, { position: [e.position[0], host.terrain.heightAt(e.position[0], -e.position[2]) - 2, e.position[2]] }); }, id);
+    await page.waitForTimeout(500);
+    const before = await groundAt();
+    // (the tool's bar, as an author would: the tunnel is selected and the Tunnel tool is out)
+    await page.evaluate((i) => { const s = window.__accra.editor.store.getState(); s.select([i]); s.setTool('place.tunnel'); }, id);
+    await page.waitForTimeout(400);
+    await page.getByText('Carve Approach').click();
+    await page.waitForTimeout(2500);
+    console.log('  carved: ground under its middle', before, '->', await groundAt(), '| rows', JSON.stringify(await page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'terrain' && e.data.sculpt).map((e) => e.name))));
+    await page.evaluate(async (i) => {
+      const { host, store } = window.__accra.editor, e = store.getState().entities[i];
+      host.cam.flyTo(host.cam.viewOf(e.position[0], -e.position[2], 60, 35, 120));
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+    }, id);
+    await shot('37-tunnel');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.undo(); s.setTool('select'); });
+    await page.waitForTimeout(1500);
+    console.log('  undone:', await rec(), '| ground', await groundAt());
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

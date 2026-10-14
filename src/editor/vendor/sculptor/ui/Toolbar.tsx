@@ -37,6 +37,7 @@ const ROAD_GROUP: GroupTool[] = [
 ];
 const INFRA_GROUP: GroupTool[] = [
   { id: 'place.bridge', label: 'Bridge', icon: 'place.bridge' },
+  { id: 'place.tunnel', label: 'Tunnel', icon: 'place.tunnel' },
 ];
 
 export default function Toolbar() {

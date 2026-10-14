@@ -34,6 +34,7 @@ import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
 import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
+import type { Tunnels } from './render/tunnels';
 import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
@@ -732,6 +733,12 @@ async function main(): Promise<void> {
   worldLoaded.then(async () => {
     if (q.powerLines > 0 && worldEdits.data.powerLines?.length) (await lines()).set(worldEdits.data.powerLines);
   }).catch((e: unknown) => console.error('power lines', e));
+  // tunnels placed in the editor (src/render/tunnels.ts; Quality.tunnels): one mesh for all; with none, nothing is made
+  let tunnelsMaking: Promise<Tunnels> | null = null;
+  const tunnels = (): Promise<Tunnels> => (tunnelsMaking ??= import('./render/tunnels').then((m) => new m.Tunnels(scene)));
+  worldLoaded.then(async () => {
+    if (q.tunnels && worldEdits.data.tunnels?.length) (await tunnels()).set(worldEdits.data.tunnels);
+  }).catch((e: unknown) => console.error('tunnels', e));
 
   // ------------------------------------------------------------------ the editor (src/editor)
   // Its chunk (React and the Clay UI) loads once the city is flyable: the status bar (Fly-to search, labels, quality,
@@ -741,7 +748,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels,
     sculptAtlas: () => {
       // (the first stroke of a session without sculpting: an empty field, then the atlas)
       if (!tdata.sculpt) tdata.sculpt = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY, tiles: {} };

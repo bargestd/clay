@@ -417,6 +417,30 @@ Not measured: other hardware; the first frame a bridge's material casts a shadow
 ```
 Tools: `node tools/editor/bridgeprof.mjs [--n=10]`; `check.mjs --steps=bridge`.
 
+## 15 Oct 2026: tunnels
+
+**Tunnel** (the Bridges group; Clay's `modules/tunnels`): a bore along its own X with a floor and a portal at each
+end (two posts, a lintel, a ring), in Clay's five finishes, made with three's geometries as Clay's scene makes them
+(the ring turned to frame the bore: Clay's lies along it) and every tunnel merged into one vertex-coloured mesh.
+Clay lights the bore with point lights; none here (the game's night lights are emissive, never lights). Click the
+ground (the bore's middle 6 m up, as Clay); move (height too) and turn it with the gizmo; the tool's bar has Clay's
+type, length, width, height, rotation and a floor height over the ground, and **Carve Approach**: Clay's
+`carveTunnel` rule (the floor under the bore, ramping up 30 m over an approach of 0.55 of its length each side) made a
+sculpt layer, "Tunnel cut" under Sculpted ground (`carveLayer` in `src/editor/modules/sculpt.tsx`), so it is undone,
+hidden, deleted and saved as any sculpting and the city on it is rebuilt. As in Clay, a tunnel carves only where the
+ground is above its floor: sink it through a hill first. Saved in `world.json` `tunnels`.
+
+```
+Perf: tunnels
+Scales with: tunnels (1 draw for all; ~4k triangles and 31 kB each)
+Frame, shown -> hidden (uncapped, median of 3 x 240 frames, M3 Pro, 1920x1080, High, 20 tunnels): street 12.80 /
+  13.30 ms; air 12.00 / 11.10 ms with a 16 ms first round on both sides (drift): within the noise
+Memory: 0.6 MB for the 20 (indexed, byte colours; 2.7 MB as first written). Draws: 1, and the structure casters'
+Main thread: 13 ms to build 20 (on load, or an edit: all are rebuilt); a tunnel ~0.7 ms
+Not measured: other hardware
+```
+Tools: `node tools/editor/tunnelprof.mjs [--n=20]`; `check.mjs --steps=tunnel`.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:

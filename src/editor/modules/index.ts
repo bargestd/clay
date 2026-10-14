@@ -10,6 +10,7 @@ import { sculptModule } from './sculpt';
 import { paintModule } from './paint';
 import { powerLinesModule } from './powerLines';
 import { bridgesModule } from './bridges';
+import { tunnelsModule } from './tunnels';
 import { roadsModule } from './roads';
 import { drawnRoadsModule } from './drawnRoads';
 import { blockRowsRemoved, blocksModule } from './blocks';
@@ -41,6 +42,7 @@ export function registerAccraModules(): void {
   registerAccra(assetsModule());
   registerAccra(powerLinesModule());
   registerAccra(bridgesModule());
+  registerAccra(tunnelsModule());
   registerSelectionMenu();
   registerCanvasMenu();
   // what Layers' Group, Duplicate, Delete and drag may do to the game's rows (Clay's store asks: EditPolicy)
