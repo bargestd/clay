@@ -12,6 +12,8 @@ export interface ToolSettings {
   bridgeStyle: FootbridgeStyle;
   /** the kind of building Place Building puts down (src/editor/modules/placedBuildings.tsx CATEGORIES) */
   buildingCategory: string;
+  /** the library asset Place Asset puts down (Clay's asset library: src/editor/modules/placedAssets.tsx) */
+  assetId: string;
   /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
    *  classifier, null only selects */
   surfaceBrush: SurfaceKind | 'auto' | null;
@@ -31,6 +33,7 @@ export const useTools = create<ToolSettings>((set) => ({
   plantSize: 18,
   bridgeStyle: 'arch',
   buildingCategory: 'house',
+  assetId: 'proc/crate',
   surfaceBrush: null,
   areaDraft: [],
   blocksOpen: false,

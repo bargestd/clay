@@ -265,9 +265,65 @@ placement, so Save writes it into `world.json` `landmarks`, which the game loads
 Not done: writing a moved hand-built model back into its Blender site file (`blender/sites/*.json`): the registry
 (`tools/hero/landmark_registry.py`) would also have to move the footprints it clears. The world edits carry it now.
 
+## 15 Oct 2026: assets (Clay's asset library), placeholders for custom models
+
+**Place Asset** (toolbar; the Assets panel's Asset Library; drag a card into the view): Clay's asset browser, its
+library copied byte-identical (`vendor/sculptor/modules/assets/`): 33 procedural props and buildings, its six
+arrangements (beach, car park, farmyard, harbour, roadside, rock field: placed as a group of pieces, each its own row,
+one undo), and every `.glb` dropped into `vendor/sculptor/model-assets/<Category>/` (none yet: flight-sim's 52 models,
+211 MB, are mostly third-party with unchecked licences, so they wait for Kobina). **Import GLTF / GLB** keeps the file
+with the world through the dev server (`POST /__asset` → `public/edits/assets/`, listed in `world.json` `assetFiles`);
+without the dev server it is Clay's session-only import. Clay's fit (a downloaded model brought to its category's
+size) applies to models, off in Properties. An asset stands where it is clicked: on the ground or on the roof the
+click met (a rooftop tank). Move and Turn keep it on the ground (its Lift in Properties), Stretch scales it along its
+own axes, Swap model keeps its placement, Duplicate makes a record of its own. Saved in `world.json` `assets`.
+
+**Placeholders.** Any placed asset can stand in for a hand-built model (it then moves, turns and scales the model,
+which saves into `landmarks`, and the placeholder is not drawn) or for a custom model of the library (drawn in its
+place). Linking takes the model at its own size; from then on the placeholder's transform is the model's. The
+library has a plain "Placeholder box" for blocking out; a piece whose model the library lacks (Clay's road cones are
+a flight-sim model) draws as Clay's placeholder box.
+
+**Drawn by the game** (`src/render/placedAssets.ts`), in play as in the editor: each model is made or loaded once; its
+plain materials fold into one shared material (colour, roughness, metalness and glow on the vertices, lit at night by
+the street lights' pools as the street furniture is), its parts merge, and it is one InstancedMesh per 500 m block
+holding every placement of it there (frustum-culled, and dropped beyond `Quality.placedAssets`: 800 / 1,200 / 1,800 /
+2,500 m). Named as street furniture, so the lighting gives them the props' shadows (nearest two cascades, High and
+Ultra) and the probes skip them. The look material's programs are used by a warm-up triangle when the drawer is made
+(while the city loads when `world.json` has assets, else when the editor first opens), and new models are made one a
+frame. A slider or gizmo edit moves the asset's instances at once and rebuilds the batches 0.4 s after it rests.
+
+Also fixed: a placed building copied with Duplicate kept the original's id, so the copy overwrote the original's
+record (the check now duplicates one and finds two records).
+
+### Perf
+
+```
+Perf: placed assets (Clay's asset library)
+Scales with: models in view x 500 m blocks in range (Quality.placedAssets 800 / 1,200 / 1,800 / 2,500 m), not placements
+Frame, shown -> hidden (uncapped interval, median of 3 x 240 frames, M3 Pro, Chromium, 1920x1080, High,
+  300 assets of 10 models within 300 m; machine load average 11 to 13 throughout, so absolute times are inflated):
+  street (25 m up): 11.70 shown / 11.80 hidden ms (earlier run 11.80 / 11.70): no difference above noise
+  air (300 m up): 14.70 / 14.60 ms (earlier run 14.60 / 14.60)
+Batches: 44 (street) / 37 (air) for 300 assets; 96 / 84 before the materials were folded
+Draws: +15 to +100 (main pass, two shadow cascades, AO), depending on what is in view; triangles +0.2 to 0.3 M
+GPU memory: +0.2 MB (204 kB of model geometry, 64 B an instance)
+Main thread: first build of 10 new models, longest frame 27 to 31 ms (350 to 410 ms before the warm-up and one model a
+  frame); an edit's rebuild of all 300: 2 to 4 ms of work, longest frame 23 to 30 ms against a loaded 12 ms baseline
+Off (no assets in world.json): nothing imported, built or drawn; the frame loop's test is one null check
+Per preset: low 800 m, no shadows; medium 1,200 m; high 1,800 m, props' shadows; ultra 2,500 m
+Bench flight: not run (world.json has no assets, so the flight runs none of this code)
+Not measured: other hardware; a GLB model (none in the library yet); Low and Medium (same code, shorter range)
+```
+Tools: `node tools/editor/assetprof.mjs [--q=high] [--n=300] [--rounds=3]`; `tools/editor/check.mjs --steps=assets`.
+
+Not done: the hand-built models as library entries (a faithful copy needs the landmark layer's worker reader and the
+authored materials; a placeholder linked to one moves the original instead); writing a moved hand-built model back
+into its Blender site file.
+
 ## Tools
 
-- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
+- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
   screenshots of each step into `docs/screens/<out>/` on the real GPU (the Browser pane gets no frames when hidden).
 - `node tools/editor/editprof.mjs [--q=high] [--rounds=3] [--poses=bench,air]`: play, editor open, white box, a block
   isolated, and one drawn road, interleaved, uncapped.
@@ -275,13 +331,17 @@ Not done: writing a moved hand-built model back into its Blender site file (`ble
   module the page runs (handy for scripted edits).
 - `node tools/editor/uiprof.mjs [--rounds=3] [--q=low] [--extra=ui=0] ['{"play":{"edit":false},"edit":{"edit":true}}']`:
   frame intervals with the page's UI showing.
-- `window.__accra.editor`: `setOpen(on)`, `open`, `store` (Clay's zustand store), `host`.
+- `window.__accra.editor`: `setOpen(on)`, `open`, `store` (Clay's zustand store), `host`, `tools`.
+- `node tools/editor/assetprof.mjs`: N placed assets shown and hidden in turn, with the build's longest frame.
+- `node tools/editor/sculptprof.mjs`: the sculpted terrain against the terrain without the sculpt code.
 
 ## Gotchas
 
 - `vite.config.ts` had been overwritten at 04:48 on 14 Oct (by the scratch copy the graphics session served staged
   packs from, through a symlink by the look of it): the toolbox's `POST /__edits` was gone and so was `build`'s
   sourcemap/target. Restored, keeping its `preserveSymlinks` and `fs.strict: false`.
+- The lighting files street furniture (`props`) on a layer of its own for the probes: a raycast against it needs
+  `raycaster.layers.enableAll()` (placed assets were unpickable until then).
 - three's `childadded` event object is shared module-wide: a listener that adds to another scene (the grass does)
   empties `child` for the listeners after it. Isolation watches the scene's child count per frame instead.
 - A layer that keys its chunks (the vegetation's worker) must have the old chunk detached before the new one attaches.

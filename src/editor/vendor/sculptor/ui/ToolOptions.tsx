@@ -37,6 +37,7 @@ import {
 import type { RoadClassId } from '@sculptor/modules/roads/RoadsModule';
 import { addRoadHere } from '../../../modules/drawnRoads';
 import { CATEGORIES } from '../../../modules/placedBuildings';
+import { assetStore } from '@sculptor/modules/assets/assetRegistry';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
@@ -330,6 +331,14 @@ export default function ToolOptions() {
         <span className="to-name">building</span>
         <MiniSelect label="Kind" value={t.buildingCategory} options={Object.entries(CATEGORIES).map(([k, c]) => ({ value: k, label: `${c.label} · ${c.w}×${c.d} m · ${c.floors} fl` }))} onChange={(v) => t.set({ buildingCategory: v })} />
         <Hint>click the ground to place one (or arm a kind in the Buildings panel) · then move, turn and stretch it with the gizmo · it is built like the city's own buildings, into the block's mesh</Hint>
+      </>
+    );
+  } else if (tool === 'place.asset') {
+    content = (
+      <>
+        <span className="to-name">asset</span>
+        <MiniSelect label="Asset" value={t.assetId} options={assetStore.list().map((a) => ({ value: a.id, label: `${a.category} · ${a.name}` }))} onChange={(v) => t.set({ assetId: v })} />
+        <Hint>click the ground to place it (or arm a card in the Assets panel, or drag one into the view) · a group card places a whole arrangement · then move, turn and stretch it with the gizmo</Hint>
       </>
     );
   } else if (tool === 'road.edit') {

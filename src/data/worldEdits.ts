@@ -39,6 +39,26 @@ export interface BuildingEdit {
   sh?: number;
 }
 
+/** an asset placed in the editor (Clay's asset library: a procedural prop, a model of its folder, a model imported in
+ *  the editor), drawn instanced (src/render/placedAssets.ts) */
+export interface AssetPlace {
+  id: string;
+  /** the library's id of what stands there */
+  asset: string;
+  name?: string;
+  /** local metres; `dz` above the ground; the turn about the vertical (radians); the stretch along its own axes */
+  x: number; y: number; dz: number; turn: number; scale: [number, number, number];
+  /** the model's raw units (Clay's "fit to world scale" off) */
+  fit?: false;
+  /** a placeholder: it stands in for a hand-built model (`landmark:<id>`: the model stands, turns and scales with it
+   *  and the placeholder is not drawn) or a custom model of the library (drawn in its place) */
+  model?: string;
+  hidden?: boolean;
+}
+
+/** a model imported in the editor, kept with the world: public/edits/assets/<file> */
+export interface AssetFile { id: string; name: string; file: string; bytes: number }
+
 /** a building placed in the editor (Clay's Place Building): a footprint the game's generators build like any other
  *  (src/gen/placedBuildings.ts), or, with `model`, a hand-built model or an asset standing there instead */
 export interface BuildingPlace {
@@ -110,6 +130,9 @@ export interface WorldEditsData {
   /** the ground sculpted in the editor: its layers (Clay's sculpt rows), each a few 500 m tiles of metres added
    *  (src/gen/sculpt.ts) */
   sculpt?: { layers: SculptLayerRec[] };
+  /** assets placed in the editor, and the models imported there */
+  assets?: AssetPlace[];
+  assetFiles?: AssetFile[];
 }
 
 const LOCAL_KEY = 'accra.worldEdits';

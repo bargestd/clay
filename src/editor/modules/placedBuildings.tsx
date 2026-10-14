@@ -67,11 +67,14 @@ const blockOf = (x: number, y: number): string | null => {
 
 export const isPlaced = (e: EntityBase) => e.kind === 'building' && e.data.placed === true;
 
+/** a placed building's id: its row's (a copy made with Duplicate has a row id of its own, so a record of its own) */
+const pidOf = (e: EntityBase): string => (e.id.startsWith('bplace:') ? e.id.slice(7) : e.id);
+
 /** a placed building as the world edits keep it, from its entity (its world placement; the gizmo's stretch folded in) */
 export function recOf(e: EntityBase): BuildingPlace {
   const w = worldOf(e), d = e.data;
   const rec: BuildingPlace = {
-    id: String(d.pid), category: String(d.category), x: +w.x.toFixed(2), y: +(-w.z).toFixed(2),
+    id: pidOf(e), category: String(d.category), x: +w.x.toFixed(2), y: +(-w.z).toFixed(2),
     w: +(Number(d.w) * e.scale[0]).toFixed(2), d: +(Number(d.d) * e.scale[2]).toFixed(2), turn: +w.rotationY.toFixed(4),
     floors: Math.max(1, Math.round(Number(d.floors) * e.scale[1])), typ: Number(d.typ),
   };
@@ -90,7 +93,7 @@ export function placedEntity(r: BuildingPlace): EntityBase {
     id: `bplace:${r.id}`, name: r.name ?? CATEGORIES[r.category]?.label ?? 'Building', kind: 'building', parentId: PLACED,
     position: [r.x, g, -r.y], rotation: [0, r.turn, 0], visible: !r.hidden,
     data: {
-      placed: true, pid: r.id, category: r.category, w: r.w, d: r.d, floors: r.floors, floorH: r.floorH ?? null, typ: r.typ, ctx: r.ctx ?? null,
+      placed: true, category: r.category, w: r.w, d: r.d, floors: r.floors, floorH: r.floorH ?? null, typ: r.typ, ctx: r.ctx ?? null,
       roof: r.roof ?? '', roofMat: r.roofMat ?? '', roofColour: r.roofColour ?? '', wallColour: r.wallColour ?? '', wallMat: r.wallMat ?? '', model: r.model ?? '',
     },
   });
@@ -166,7 +169,7 @@ export function applyPlaced(e: EntityBase, prev: EntityBase | undefined): void {
 
 export function removedPlaced(e: EntityBase): void {
   if (teardown.on) return;
-  writePlaced(null, null, String(e.data.pid));
+  writePlaced(null, null, pidOf(e));
 }
 
 /** the placed building under the pointer: inside its footprint, at a height it reaches */

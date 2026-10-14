@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -404,6 +404,12 @@ try {
     await page.evaluate((i) => { const s = window.__accra.editor.store.getState(); s.pushHistory('Stretch'); s.updateEntity(i, { scale: [2, 0.5, 1] }); }, id);
     await page.waitForTimeout(2500);
     console.log('build: placed', id, JSON.stringify(await page.evaluate(() => Object.values(window.__accra.editor.host.worldEdits.data.blocks).flatMap((b) => b.placed ?? []).map((p) => ({ cat: p.category, w: p.w, d: p.d, floors: p.floors })))));
+    // a copy is a building of its own (its own record), not the same one twice
+    await page.evaluate((i) => window.__accra.editor.store.getState().duplicateEntities([i]), id);
+    await page.waitForTimeout(1500);
+    console.log('  duplicated: records', JSON.stringify(await page.evaluate(() => Object.values(window.__accra.editor.host.worldEdits.data.blocks).flatMap((b) => b.placed ?? []).map((p) => p.id.slice(-6)))));
+    await page.evaluate(() => window.__accra.editor.store.getState().undo());
+    await page.waitForTimeout(1000);
     await page.evaluate((i) => { const s = window.__accra.editor.store.getState(); s.pushHistory('Link'); s.updateEntity(i, { data: { ...s.entities[i].data, model: 'landmark:su-tower' } }); }, id);
     await page.waitForTimeout(2500);
     console.log('  stands in for the SU Tower: model moved', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks['su-tower'])));
@@ -411,6 +417,48 @@ try {
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.undo(); s.setTool('select'); });
     await page.waitForTimeout(1500);
     console.log('  undone: placed', await page.evaluate(() => Object.values(window.__accra.editor.host.worldEdits.data.blocks).flatMap((b) => b.placed ?? []).length));
+  }
+  if (steps.has('assets')) {
+    // Place Asset: a water tower and Clay's roadside arrangement clicked into the view; the tower picked by a click,
+    // moved, lifted, duplicated; then a placeholder standing in for a hand-built model, which follows it
+    const ed = () => window.__accra.editor;
+    const placed = () => page.evaluate(() => (window.__accra.editor.host.worldEdits.data.assets ?? []).map((a) => `${a.id.slice(-4)}:${a.asset}@${a.x.toFixed(0)},${a.y.toFixed(0)}+${a.dz}`));
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.62 }; });
+    const before = await page.evaluate(() => window.__accra.stats());
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); window.__accra.editor.tools.getState().set({ assetId: 'proc/watertower' }); s.setTool('place.asset'); });
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(1500);
+    const id = await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]);
+    await page.evaluate(() => { window.__accra.editor.tools.getState().set({ assetId: 'group/roadside' }); });
+    await page.mouse.click(c.x + 160, c.y + 40);
+    await page.waitForTimeout(2000);
+    await shot('27-assets-placed');
+    const after = await page.evaluate(() => window.__accra.stats());
+    console.log('assets: placed', JSON.stringify(await placed()), '| draws', before.calls, '->', after.calls, '| GPU MB', before.gpuMemMB.toFixed(1), '->', after.gpuMemMB.toFixed(1));
+    // a click on the tower picks it (the middle of its box, on screen)
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('select'); });
+    const at = await page.evaluate(async (i) => {
+      const { host, store } = window.__accra.editor, e = store.getState().entities[i];
+      const r = host.canvas.getBoundingClientRect(), v = host.camera.position.clone().set(e.position[0], e.position[1] + 5, e.position[2]).project(host.camera);
+      return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+    }, id);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(400);
+    console.log('  click picks', await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]), '(placed', id + ')');
+    await page.evaluate((i) => { const s = window.__accra.editor.store.getState(), e = s.entities[i]; s.pushHistory('Move'); s.updateEntity(i, { position: [e.position[0] + 30, e.position[1], e.position[2]], scale: [1.5, 2, 1.5], data: { ...e.data, dz: 4 } }); }, id);
+    await page.waitForTimeout(1200);
+    await page.evaluate((i) => window.__accra.editor.store.getState().duplicateEntities([i]), id);
+    await page.waitForTimeout(1200);
+    console.log('  moved, lifted, stretched, duplicated', JSON.stringify(await placed()));
+    await shot('28-assets-moved');
+    await page.evaluate((i) => { const s = window.__accra.editor.store.getState(); s.pushHistory('Stands in for'); s.updateEntity(i, { data: { ...s.entities[i].data, model: 'landmark:su-tower' } }); }, id);
+    await page.waitForTimeout(2500);
+    console.log('  stands in for the SU Tower: model', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks['su-tower'])));
+    await shot('29-asset-placeholder');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 5; k++) s.undo(); s.setTool('select'); });
+    await page.waitForTimeout(1500);
+    console.log('  undone:', JSON.stringify(await placed()), '| SU Tower', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks['su-tower'] ?? null)));
+    void ed;
   }
 } finally {
   await browser.close();

@@ -1,8 +1,9 @@
 // Dev-server endpoint for the world editor (src/editor): POST /__world writes the world edits (sky, ground, water and
 // street-life settings, per-block building and plant edits, landmark placements) into public/edits/world.json, so they
-// land in the repository. Dev only. The city edits (structures, named areas, road surfaces) keep their own file and
-// endpoint (tools/vite.edits.ts).
-import { rename, writeFile } from 'node:fs/promises';
+// land in the repository. POST /__asset?name=<file> keeps a model imported in the editor's asset library in
+// public/edits/assets (a .glb, or a .gltf with its buffers inside), under a name made safe, and answers with it. Dev
+// only. The city edits (structures, named areas, road surfaces) keep their own file and endpoint (tools/vite.edits.ts).
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import type { Plugin } from 'vite';
 
 export function worldEdits(root: string): Plugin {
@@ -10,6 +11,27 @@ export function worldEdits(root: string): Plugin {
     name: 'accra-world-edits',
     apply: 'serve',
     configureServer(server) {
+      server.middlewares.use('/__asset', (req, res) => {
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        const name = new URL(req.url ?? '', 'http://x').searchParams.get('name') ?? '';
+        const m = /^(.+)\.(glb|gltf)$/i.exec(name);
+        if (!m) { res.statusCode = 400; res.end('a .glb or .gltf'); return; }
+        const file = `${m[1].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'model'}.${m[2].toLowerCase()}`;
+        const parts: Buffer[] = [];
+        let n = 0;
+        req.on('data', (c: Buffer) => { parts.push(c); n += c.length; if (n > 64e6) req.destroy(); });
+        req.on('end', async () => {
+          try {
+            await mkdir(`${root}/public/edits/assets`, { recursive: true });
+            await writeFile(`${root}/public/edits/assets/${file}.tmp`, Buffer.concat(parts));
+            await rename(`${root}/public/edits/assets/${file}.tmp`, `${root}/public/edits/assets/${file}`);
+            res.setHeader('content-type', 'application/json');
+            res.statusCode = 200; res.end(JSON.stringify({ file, bytes: n }));
+          } catch (e) {
+            res.statusCode = 500; res.end(String(e));
+          }
+        });
+      });
       server.middlewares.use('/__world', (req, res) => {
         if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
         let body = '';

@@ -31,6 +31,7 @@ import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
+import type { PlacedAssets } from './render/placedAssets';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
 import type { EditorHost } from './editor/host';
@@ -686,6 +687,18 @@ async function main(): Promise<void> {
     if (worldEdits.data.roads?.length) drawnRoads.set(roadEntities(worldEdits.data.roads));
   }).catch((e: unknown) => console.error('drawn roads', e));
 
+  // assets placed in the editor (src/render/placedAssets.ts; Quality.placedAssets): Clay's asset library, instanced by
+  // model and 500 m block; with none in world.json nothing is loaded, built or drawn
+  let placedAssets: PlacedAssets | null = null, assetsMaking: Promise<PlacedAssets> | null = null;
+  const assets = (): Promise<PlacedAssets> => (assetsMaking ??= import('./render/placedAssets').then((m) => {
+    m.registerAssetFiles(worldEdits.data.assetFiles ?? []);
+    return (placedAssets = new m.PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, q.shadowProps));
+  }));
+  // (made while the city loads, so their programs are used before it is flown)
+  worldLoaded.then(async () => {
+    if (q.placedAssets > 0 && worldEdits.data.assets?.length) await (await assets()).set(worldEdits.data.assets);
+  }).catch((e: unknown) => console.error('placed assets', e));
+
   // ------------------------------------------------------------------ the editor (src/editor)
   // Its chunk (React and the Clay UI) loads once the city is flyable: the status bar (Fly-to search, labels, quality,
   // credits) in play mode, the whole editor on T. Until then, and in harness runs or with ?ui=0, there is no UI and
@@ -694,7 +707,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets,
     sculptAtlas: () => {
       // (the first stroke of a session without sculpting: an empty field, then the atlas)
       if (!tdata.sculpt) tdata.sculpt = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY, tiles: {} };
@@ -788,6 +801,8 @@ async function main(): Promise<void> {
     }
     streaming.pump();
     structures.update(camera, p.y - ground);
+    // placed assets: which blocks' batches are in range, every eighth frame (one distance a batch, after 25 m of travel)
+    if (placedAssets && (frameNo & 7) === 0) placedAssets.update(p);
     // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
     signals?.tick(dt);
     signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);

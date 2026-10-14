@@ -20,6 +20,7 @@ export function registerAccraIcons(): void {
   registerIcon('place.plant', Sprout);
   registerIcon('paint.plant', (p: IconProps) => <Icon name="paint.vegetation" {...p} />);
   registerIcon('place.structure', Bridge);
+  registerIcon('place.asset', (p: IconProps) => <Icon name="asset" {...p} />);
   registerIcon('area.draw', Pentagon);
   registerIcon('road.surface', Crosshair);
   registerIcon('close', LogOut);

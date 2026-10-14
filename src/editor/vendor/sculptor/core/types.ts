@@ -153,6 +153,8 @@ export type ToolId =
   | 'paint.plant'
   /** Accra Flight: a new footbridge where you click */
   | 'place.structure'
+  /** Accra Flight: the asset armed in the Assets panel (Clay's library) where you click */
+  | 'place.asset'
   /** Accra Flight: click out the corners of an area to name */
   | 'area.draw'
   /** Accra Flight: click a street to see and set its surface */

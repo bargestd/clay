@@ -18,6 +18,7 @@ import type { Sky } from '../render/sky';
 import type { TerrainRenderer, TerrainMode } from '../render/terrain';
 import type { Ocean } from '../render/water/ocean';
 import type { DrawnRoads } from '../roads/drawn';
+import type { PlacedAssets } from '../render/placedAssets';
 import type { SculptAtlas } from '../render/sculptAtlas';
 import type { EditStore } from '../roads/edits';
 import type { Structures } from '../roads/structures';
@@ -63,6 +64,8 @@ export interface EditorHost {
   readonly worldEdits: WorldEdits;
   /** the roads drawn in the editor, as the game draws them (src/roads/drawn.ts) */
   readonly drawnRoads: DrawnRoads;
+  /** the assets placed in the editor, as the game draws them (src/render/placedAssets.ts), made the first time asked */
+  placedAssets(): Promise<PlacedAssets>;
   /** the sculpting's texture on the terrain (src/render/sculptAtlas.ts), made the first time it is asked for (the
    *  sampler's `terrain.sculpt` with it); null until the terrain renderer is up */
   sculptAtlas(): SculptAtlas | null;

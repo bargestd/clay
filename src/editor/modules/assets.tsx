@@ -10,6 +10,7 @@ import type { AccraModule } from '../accra';
 import { useTools } from '../tools';
 import { Note } from '../ui/props';
 import { assetSectionList } from '../extensions';
+import { AssetLibrary, AssetProps, ASSETS, applyAsset, assetBounds, assetHit, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
 
 /** an asset dropped into the view (Clay's App calls this with the drag's id and the point under the drop) */
 export function placeAsset(id: string, point: readonly number[]): void {
@@ -17,6 +18,7 @@ export function placeAsset(id: string, point: readonly number[]): void {
   const t = useTools.getState();
   if (kind === 'plant') { t.set({ plantSpecies: Number(arg) }); placeAtPoint('place.plant', point[0], point[1], point[2]); }
   else if (kind === 'building') placeAtPoint('place.building', point[0], point[1], point[2]);
+  else if (kind === 'asset') placeLibraryAsset(id.slice(6), point);
   else if (kind === 'footbridge') { t.set({ bridgeStyle: arg === 'girder' ? 'girder' : 'arch' }); placeAtPoint('place.structure', point[0], point[1], point[2]); }
 }
 
@@ -44,6 +46,9 @@ function AssetsPanel() {
   const t = useTools();
   return (
     <div className="panel-body">
+      <Section title="Asset Library" wide>
+        <AssetLibrary />
+      </Section>
       {assetSectionList().map((sec) => <Section key={sec.title} title={sec.title}><sec.Component /></Section>)}
       <Section title="Buildings">
         <div className="asset-grid">
@@ -72,6 +77,24 @@ function AssetsPanel() {
   );
 }
 
+/** the Assets panel, and the assets placed from Clay's library (kind `asset`: src/editor/modules/placedAssets.tsx) */
 export function assetsModule(): AccraModule {
-  return { id: 'assets', title: 'Assets', PanelComponent: AssetsPanel };
+  return {
+    id: 'assets', title: 'Assets', kind: 'asset', PanelComponent: AssetsPanel,
+    seed: seedAssets,
+    apply: (e, prev) => { if (isAsset(e)) applyAsset(e, prev); },
+    removed: (e) => { if (isAsset(e)) removedAsset(e); },
+    // on the ground (its lift is in Properties); turned; stretched along its own axes
+    gizmo: (e) => (isAsset(e) ? { translate: true, rotate: true, scale: true, planar: true } : null),
+    preview: (e, o) => { if (isAsset(e)) previewAsset(e, o); },
+    bounds: (e, out) => isAsset(e) && assetBounds(e, out),
+    save: saveAssets,
+    // (the game's drawer of placed assets, and its programs, are made when the editor first opens: not on the first
+    // placement)
+    editing: (on) => { if (on) warmAssets(); },
+    duplicable: (e) => isAsset(e),
+    canReparent: (e, parent) => !parent || parent.id === ASSETS || parent.kind === 'group',
+    contextMenu: { hitTest: assetHit, provider: () => null },
+    PropertiesComponent: AssetProps,
+  };
 }

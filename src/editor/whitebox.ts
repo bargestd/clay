@@ -25,13 +25,13 @@ function plainFor(name: string, mesh: THREE.Mesh, first: boolean): THREE.Materia
   if (name === 'drawn_roads') return (mesh as THREE.InstancedMesh).isInstancedMesh ? WHITE : first ? GREY : NONE;
   if (/^(roads|detail)_/.test(name)) return GREY;
   if (/^(decals|drainmask)_|^surfpatch/.test(name)) return NONE;
-  if (/^(chunk|hero|herodetail|bdetail|walls)_|^(landmark|structures|props|signals)/.test(name)) return WHITE;
+  if (/^(chunk|hero|herodetail|bdetail|walls)_|^(landmark|structures|props|signals|placed_assets)/.test(name)) return WHITE;
   return null;
 }
 
 /** the scene objects whitened, with the meshes in them and their own materials */
 const done = new Map<THREE.Object3D, { mesh: THREE.Mesh; own: THREE.Material | THREE.Material[] }[]>();
-const CONTAINERS = ['drawn_roads', 'structures'];
+const CONTAINERS = ['drawn_roads', 'structures', 'placed_assets'];
 let on = false;
 
 function whiten(o: THREE.Object3D): void {

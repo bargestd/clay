@@ -4,18 +4,21 @@
  * objects land where you click instead of always at the world origin (the lake).
  *
  * Accra Flight (src/editor): copied from flight-sim's src/sculptor/modules/placement.ts. The tools are the game's
- * (a plant, a footbridge, a building of the Buildings panel's kinds), and each is made by the `createEntity` of the
- * module that owns the tool's noun, which is the registry's contract already; Clay's own factories (rocks, bridges,
- * tunnels, sound…) are not here.
+ * (a plant, a footbridge, a building of the Buildings panel's kinds, an asset of Clay's library), and each is made by
+ * the `createEntity` of the module that owns the tool's noun, which is the registry's contract already; an asset
+ * places as Clay's asset browser places it (an arrangement is a group of pieces). Clay's own factories (rocks,
+ * bridges, tunnels, sound…) are not here.
  */
 import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
 import { registry } from '@sculptor/core/moduleRegistry';
+import { placeArmedAsset } from '../../../modules/placedAssets';
 
 export const PLACE_TOOLS = new Set<ToolId>([
   'place.plant',
   'place.structure',
   'place.building',
+  'place.asset',
 ]);
 
 /** the module that places for each tool (by the entity kind it owns) */
@@ -27,6 +30,7 @@ const TOOL_KIND: Partial<Record<ToolId, string>> = {
 
 /** Create + add the entity for `tool` at a terrain world point (y = surface). */
 export function placeAtPoint(tool: ToolId, x: number, y: number, z: number) {
+  if (tool === 'place.asset') { placeArmedAsset([x, y, z]); return; }
   const kind = TOOL_KIND[tool];
   const mod = kind ? registry.all().find((m) => m.kind === kind || m.kinds?.includes(kind as never)) : undefined;
   const e = mod?.createEntity?.([x, y, z]);
