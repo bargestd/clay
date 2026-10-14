@@ -10,7 +10,7 @@ import { useEditor } from '@sculptor/state/store';
 import { Btn, Section, Select } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { Color } from '@sculptor/ui/controls';
-import { entity, teardown, worldOf, type AccraModule } from '../accra';
+import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { blockBuildings, loadedBuildings } from '../blockData';
 import { pickPoint } from '../pick';
@@ -61,12 +61,19 @@ export async function expandBuildings(key: string): Promise<void> {
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
 }
 
+/** whether `parent` is the block's row or something filed in it (a building or plant of the block may go only there) */
+export function inBlock(parent: EntityBase | null, key: string): boolean {
+  const all = useEditor.getState().entities;
+  for (let p = parent, n = 0; p && n < 16; p = p.parentId ? all[p.parentId] ?? null : null, n++) if (p.id === `block:${key}`) return true;
+  return false;
+}
+
 /** the edit an entity says (only what differs from the data) */
 function editOf(e: EntityBase): BuildingEdit {
   const key = String(e.data.block), i = Number(e.data.i);
   const d = loadedBuildings(key);
   const out: BuildingEdit = {};
-  if (!e.visible) out.hidden = true;
+  if (!shown(e)) out.hidden = true;
   if (d) {
     const w = worldOf(e);
     const dx = w.x - d.cx[i], dy = -w.z - d.cy[i];
@@ -257,6 +264,9 @@ export function buildingsModule(): AccraModule {
       return true;
     },
     editing(on) { if (!on) drawOutline(null); },
+    // (a building is one of the city's: there is no new one to copy it into, and it stays in its block)
+    duplicable: () => false,
+    canReparent: (e, parent) => inBlock(parent, String(e.data.block)),
     materialise: materialiseBuilding,
     contextMenu: { hitTest: buildingHit, provider: () => null },
     PropertiesComponent: BuildingProps,

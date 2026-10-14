@@ -162,6 +162,23 @@ function snapshot(s: EditorState, label: string): HistoryEntry {
 
 const HISTORY_LIMIT = 60;
 
+/**
+ * Accra Flight: what the game allows of the structural actions, set by src/editor (modules/index.ts). Clay's actions
+ * act on any entity; the game's are not all free-standing objects: a building of an isolated block cannot be copied
+ * (there is no new building to make) or filed outside its block, and deleting a block's row means "stop isolating it",
+ * not deleting what it holds. Each hook may narrow what the action takes; none set means Clay's behaviour.
+ */
+export interface EditPolicy {
+  /** the ids a delete really removes (the rest it may handle itself, as un-isolating a block) */
+  remove?(ids: string[]): string[];
+  /** whether this entity may be copied */
+  canCopy?(e: EntityBase, entities: Record<string, EntityBase>): boolean;
+  /** whether this entity may be filed under `parentId` (null: the top) */
+  canMove?(e: EntityBase, parentId: string | null, entities: Record<string, EntityBase>): boolean;
+}
+let policy: EditPolicy = {};
+export const setEditPolicy = (p: EditPolicy): void => { policy = p; };
+
 export const useEditor = create<EditorState>((set, get) => ({
   entities: {},
   order: [],
@@ -236,6 +253,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   removeEntities: (ids) => {
     // never delete protected (undeletable) layers, e.g. the Ground
     ids = ids.filter((id) => !get().entities[id]?.data?.undeletable);
+    // Accra Flight: the game's say on what a delete removes (EditPolicy)
+    if (policy.remove) ids = policy.remove(ids);
     if (ids.length === 0) return;
     get().pushHistory('Delete');
     set((s) => {
@@ -295,7 +314,9 @@ export const useEditor = create<EditorState>((set, get) => ({
      * project file. There is nothing a second Sun *would* mean — these rows are
      * handles onto one shared record, not objects with payloads.
      */
-    const copyable = ids.filter((id) => get().entities[id]?.data.undeletable !== true);
+    const copyable = ids.filter((id) => get().entities[id]?.data.undeletable !== true
+      // Accra Flight: and what the game can make a copy of (EditPolicy)
+      && (!policy.canCopy || policy.canCopy(get().entities[id], get().entities)));
     const roots = topmostOf(copyable, get().entities);
     if (roots.length === 0) return;
     get().pushHistory('Duplicate');
@@ -348,7 +369,9 @@ export const useEditor = create<EditorState>((set, get) => ({
       (id) =>
         id !== parentId &&
         // The cycle guard: a folder cannot be filed inside its own contents.
-        !(parentId !== null && isDescendantOf(parentId, id, state.entities)),
+        !(parentId !== null && isDescendantOf(parentId, id, state.entities)) &&
+        // Accra Flight: where the game lets it go (EditPolicy)
+        (!policy.canMove || policy.canMove(state.entities[id], parentId, state.entities)),
     );
     if (movable.length === 0) return;
     if (movable.includes(beforeId ?? '')) return; // "before myself" is where it already is
@@ -420,6 +443,15 @@ export const useEditor = create<EditorState>((set, get) => ({
       // objects — re-parenting them would orphan the export path that reads them.
       return entity.data?.undeletable !== true && entity.kind !== 'worldpart' && entity.kind !== 'terrain';
     });
+    // Accra Flight: the folder is made where the members sit, so they must be allowed to go into a new one there
+    // (EditPolicy: a building may be grouped with others of its block, inside the block)
+    if (policy.canMove) {
+      const at = new Set(members.map((id) => state.entities[id].parentId));
+      const where = at.size === 1 ? (at.values().next().value as string | null) : null;
+      const probe = { id: '__new_group__', parentId: where } as EntityBase;
+      const all = { ...state.entities, [probe.id]: probe };
+      if (members.some((id) => !policy.canMove!(state.entities[id], probe.id, all))) return null;
+    }
     if (members.length === 0) return null;
 
     const parentIds = new Set(members.map((id) => state.entities[id].parentId));

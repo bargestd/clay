@@ -31,7 +31,8 @@ done
 `DockGroup.tsx`, `DockRail.tsx`, `DockResizer.tsx`, `StripResizer.tsx`, `editBoundary.ts`, `RangeSlider.tsx`,
 `sliderCurve.ts`, `Hint.tsx`, `hintMarkup.ts`, `hintPlacement.ts`, `HistorySlider.tsx`, `HistoryTextField.tsx`,
 `TextField.tsx`, `LayerRow.tsx`, `hierarchyTree.ts`, `hierarchy.css`, `icons.tsx`, `PlanetEarthIcon.tsx` (+ its source
-SVG in `ui/vendor/`), `ToolGroupButton.tsx`, `toolDockTab.ts`, `useDismissOnOutside.ts`, `usePerf.ts`, `zoomIcon.ts`;
+SVG in `ui/vendor/`), `ToolGroupButton.tsx`, `toolDockTab.ts`, `useDismissOnOutside.ts`, `usePerf.ts`, `zoomIcon.ts`, `cursors.ts` (the tools'
+cursors, applied from an effect in `src/editor/GameViewport.tsx`, not during a render);
 `viewport/zoomShortcut.ts`, `zoomGesture.ts`; `modules/roads/` (Clay's road tools: `compositeGroup.ts`,
 `roadEntity.ts`, `roadEditing.ts`, `roadsMenu.ts`, `nodeSelection.ts`, `networkFromEntities.ts`,
 `roadMeshesFromEntities.ts`, `roadStats.ts`, `RoadsPanel.tsx`); `modules/shared/planarTransform.ts`, `pathNodes.ts`.
@@ -47,8 +48,8 @@ SVG in `ui/vendor/`), `ToolGroupButton.tsx`, `toolDockTab.ts`, `useDismissOnOuts
 |---|---|
 | `App.tsx` | The viewport is the game's canvas (`src/editor/GameViewport.tsx`) instead of Clay's R3F `<Viewport>`; no world menu (the game's world is its data); the chrome shows only while editing (the status bar always); selecting reveals Properties; no tool cursors baked during render (`renderToStaticMarkup` inside a render broke the hook order) |
 | `core/types.ts` | The game's entity kinds (`block`, `structure`, `area`, `plant`, `landmark`, `streetlife`, `street`: a city street picked for its surface, apart from Clay's drawn `road`) and tools (`blocks`, `place.plant`, `paint.plant`, `place.structure`, `area.draw`, `road.surface`) |
-| `core/EditorModule.ts`, `core/moduleRegistry.ts` | A module may draw an entity's Properties (`PropertiesComponent`, `kinds`; `registry.propertiesFor`) |
-| `state/store.ts` | Cut to the scene graph, selection, grouping, tools and undo: Clay's terrain, landmasses, rivers, atmosphere, world documents and render settings are gone. Added: editor open, picked and isolated blocks, unsaved count, status line, `registerExpander`. Back with Clay's road tools: `roadPaint` and a `heightfield`, which is the game's terrain (its `size` only sets how long Add Spline Road makes a road). A history entry keeps the entities record by reference (every action replaces records, none mutates one), not a clone of every entity: an isolated block holds a thousand and more |
+| `core/EditorModule.ts`, `core/moduleRegistry.ts` | A module may draw an entity's Properties (`PropertiesComponent`, `kinds`; `registry.propertiesFor`, which takes a singleton row's own module first: the sea and the inland water are both `water`) |
+| `state/store.ts` | Cut to the scene graph, selection, grouping, tools and undo: Clay's terrain, landmasses, rivers, atmosphere, world documents and render settings are gone. Added: editor open, picked and isolated blocks, unsaved count, status line, `registerExpander`. Back with Clay's road tools: `roadPaint` and a `heightfield`, which is the game's terrain (its `size` only sets how long Add Spline Road makes a road). `EditPolicy` (`setEditPolicy`): the game narrows what Delete, Duplicate, Group and a Layers drag do to its rows (a block's row is un-isolated, not deleted; the city's buildings are not copied or filed outside their block). A history entry keeps the entities record by reference (every action replaces records, none mutates one), not a clone of every entity: an isolated block holds a thousand and more |
 | `state/bootstrap.ts` | Seeds the game's world (`src/editor/seed.ts`); the game's keys (scale is X, S flies; T and N stay the game's; O H F Z the camera tools; B opens the Blocks window); Ctrl+S saves into the world data |
 | `modules/roads/RoadsModule.tsx` | No `RoadsScene` (React Three Fiber): the game draws the network, and `src/editor/modules/drawnRoads.tsx` does the scene's outline, anchors and stroke preview on the game's scene |
 | `state/canvasMenu.ts` | "The ground under the pointer" from the game's terrain instead of Clay's heightfield |
@@ -56,7 +57,7 @@ SVG in `ui/vendor/`), `ToolGroupButton.tsx`, `toolDockTab.ts`, `useDismissOnOuts
 | `styles.css` | Tokens scoped to the editor's trees (`.clay`, `.ctx-root`, `.hint-pop`) instead of `:root`, and the page-wide `html`/`body` rules dropped: the game owns the page |
 | `ui/Toolbar.tsx` | The game's tool groups (Clay's Road and Paint Road with the footbridge and the road surface; the camera tools; Blocks opens the Blocks window; White box); Save, Files, Play |
 | `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look) |
-| `ui/Inspector.tsx` | Titled Properties; draws the owning module's fields |
+| `ui/Inspector.tsx` | Titled Properties; draws the owning module's fields (by the row's id first) |
 | `ui/Hierarchy.tsx` | Past 200 rows only those in view are drawn (988 rows re-rendering cost 150–225 ms an edit; windowed, 12 ms) |
 | `ui/StatusBar.tsx`, `ui/StatusToolbox.tsx`, `ui/DebugPanel.tsx` | The game's bar: Fly-to search, where you are, quality, night, trees, the edit switch; the Debug drop-up holds the labels (one switch and the kinds), the overlays, the terrain's debug and the city's layers; a Credits drop-up for the data licences |
 | `ui/dockTabs.ts` | Properties in the right dock, Assets in the bottom strip |

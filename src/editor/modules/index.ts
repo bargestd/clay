@@ -2,11 +2,13 @@
 // context-menu contributions that belong to no subsystem (the selection's rows, the empty canvas's).
 import { registerCanvasMenu } from '@sculptor/state/canvasMenu';
 import { registerSelectionMenu } from '@sculptor/state/selectionMenu';
-import { registerAccra } from '../accra';
+import { setEditPolicy, useEditor } from '@sculptor/state/store';
+import type { EntityBase } from '@sculptor/core/types';
+import { moduleOf, registerAccra } from '../accra';
 import { groundModule, inlandModule, lifeModule, seaModule, skyModule } from './world';
 import { roadsModule } from './roads';
 import { drawnRoadsModule } from './drawnRoads';
-import { blocksModule } from './blocks';
+import { blockRowsRemoved, blocksModule } from './blocks';
 import { buildingsModule } from './buildings';
 import { assetsModule } from './assets';
 import { landmarksModule } from './landmarks';
@@ -32,4 +34,28 @@ export function registerAccraModules(): void {
   registerAccra(assetsModule());
   registerSelectionMenu();
   registerCanvasMenu();
+  // what Layers' Group, Duplicate, Delete and drag may do to the game's rows (Clay's store asks: EditPolicy)
+  setEditPolicy({
+    remove: blockRowsRemoved,
+    canCopy: (e, all) => {
+      if (copyable(e, all)) return true;
+      useEditor.getState().setStatus(`${e.name} cannot be copied: it is one of the city's own (Place tools make new things)`);
+      return false;
+    },
+    canMove: (e, parentId, all) => {
+      const m = moduleOf(e), ok = !m?.canReparent || m.canReparent(e, parentId ? all[parentId] ?? null : null);
+      if (!ok) useEditor.getState().setStatus(`${e.name} stays where it is: a building or plant of a block is filed in its block`);
+      return ok;
+    },
+  });
+}
+
+/** a row Duplicate can copy: one whose module makes copies (a structure, a drawn road), or a group of only those */
+function copyable(e: EntityBase, all: Record<string, EntityBase>): boolean {
+  if (e.kind === 'group') {
+    if (e.data.view) return false;
+    const kids = Object.values(all).filter((c) => c.parentId === e.id);
+    return kids.length > 0 && kids.every((c) => copyable(c, all));
+  }
+  return moduleOf(e)?.duplicable?.(e) === true;
 }

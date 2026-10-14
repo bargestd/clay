@@ -8,7 +8,7 @@ import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { Btn, Section } from '@sculptor/ui/controls';
-import { entity, teardown, worldOf, type AccraModule } from '../accra';
+import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { Note, Row } from '../ui/props';
 import { LANDMARKS } from '../../hero/landmarks.gen';
@@ -43,7 +43,7 @@ function placementOf(e: EntityBase): LandmarkPlacement {
   const dx = w.x - l.anchor[0], dy = -w.z - l.anchor[1];
   if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) { out.dx = +dx.toFixed(2); out.dy = +dy.toFixed(2); }
   if (Math.abs(w.rotationY) > 0.0005) out.turn = +w.rotationY.toFixed(4);
-  if (!e.visible) out.hidden = true;
+  if (!shown(e)) out.hidden = true;
   return out;
 }
 
@@ -114,6 +114,8 @@ export function landmarksModule(): AccraModule {
       show(lid, p);
     },
     gizmo: () => ({ translate: true, rotate: true, planar: true }),
+    // (one model each: the game has no second of any)
+    duplicable: () => false,
     preview(e, o) {
       const l = LANDMARKS[Number(e.data.i)];
       show(l.id, { dx: o.position.x - l.anchor[0], dy: -o.position.z - l.anchor[1], turn: o.rotation.y, hidden: !e.visible });

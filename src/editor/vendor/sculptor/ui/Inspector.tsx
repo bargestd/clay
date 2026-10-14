@@ -17,7 +17,7 @@ export default function Inspector() {
   const selected = useSelectedEntities();
   const update = useEditor((s) => s.updateEntities);
   const e = selected[0];
-  const Props = e ? registry.propertiesFor(e.kind)?.PropertiesComponent : undefined;
+  const Props = e ? registry.propertiesFor(e.kind, e.id)?.PropertiesComponent : undefined;
 
   if (!e) {
     return (

@@ -19,8 +19,9 @@ import { decomposeFrames, parentWorldFrame } from '@sculptor/state/sceneGraph';
 import { openContextMenu, closeContextMenu } from '@sculptor/ui/ContextMenu';
 import { PLACE_TOOLS, placeAtPoint } from '@sculptor/modules/placement';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
+import { clickZoomFactor } from '@sculptor/viewport/zoomGesture';
 import { strokeToolFor, type StrokeTool } from './extensions';
-import { accraModules, gizmoFor, moduleFor, worldOf, type PressDrag } from './accra';
+import { accraModules, gizmoFor, lockedNow, moduleFor, moduleOf, worldOf, type PressDrag } from './accra';
 import { host } from './host';
 import { onFrame } from './frame';
 import { viewRect } from '../ui/viewport';
@@ -38,7 +39,7 @@ export class Interaction {
   private readonly box = new THREE.Box3Helper(new THREE.Box3(), 0xf06808);
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
-  private down: { x: number; y: number; t: number; button: number; shift: boolean; rect: boolean } | null = null;
+  private down: { x: number; y: number; t: number; button: number; shift: boolean; alt?: boolean; rect: boolean } | null = null;
   private readonly rectEl: HTMLDivElement;
   private attached: string | null = null;
   private frames = 0;
@@ -71,7 +72,7 @@ export class Interaction {
     });
     this.tc.addEventListener('objectChange', () => {
       const e = this.selectedEntity();
-      if (e) moduleFor(e.kind)?.preview?.(e, this.proxy);
+      if (e) moduleOf(e)?.preview?.(e, this.proxy);
     });
 
     this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(this.ringPos, 3)),
@@ -195,7 +196,7 @@ export class Interaction {
   private fitBox(): void {
     const e = this.selectedEntity();
     const b = this.box.box as THREE.Box3;
-    this.box.visible = !!e && !!moduleFor(e.kind)?.bounds?.(e, b) && !b.isEmpty();
+    this.box.visible = !!e && !!moduleOf(e)?.bounds?.(e, b) && !b.isEmpty();
   }
 
   /** the gizmo let go: the stand-in's world placement becomes the entity's, as one undo step */
@@ -256,7 +257,7 @@ export class Interaction {
       h.nav.enabled = false;                     // Shift-drag is the camera's pan elsewhere; here it picks blocks
       this.rectEl.hidden = true;
     }
-    this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, rect };
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, alt: e.altKey, rect };
   }
 
   private onMove(e: PointerEvent): void {
@@ -302,7 +303,7 @@ export class Interaction {
       useEditor.getState().setBlocks(keys, true);
       return;
     }
-    if (moved < CLICK_PX && performance.now() - d.t < CLICK_MS && e.target === h.canvas) this.click(e.clientX, e.clientY, d.shift);
+    if (moved < CLICK_PX && performance.now() - d.t < CLICK_MS && e.target === h.canvas) this.click(e.clientX, e.clientY, d.shift, d.alt === true);
   }
 
   private probe(x: number, y: number): MenuProbe {
@@ -310,10 +311,16 @@ export class Interaction {
     return { pointer: { x, y }, ray: this.setRay(x, y).clone(), selection: s.selectedIds, tool: s.activeTool };
   }
 
-  private click(x: number, y: number, shift: boolean): void {
+  private click(x: number, y: number, shift: boolean, alt = false): void {
     const s = useEditor.getState();
     const tool = s.activeTool;
     const h = host();
+    // the zoom tool: a click steps in towards the point clicked, an Alt-click steps out (Clay's step)
+    if (tool === 'zoom' && !s.navMode) {
+      const p = h.pick(x, y) ?? groundPointUnder(this.setRay(x, y));
+      if (p) h.nav.zoomAround(new THREE.Vector3(p.x, p.y, p.z), 1 / clickZoomFactor(alt, s.zoomSpeed));
+      return;
+    }
     // a camera tool owns the left button
     if (s.navMode || tool === 'zoom' || strokeToolFor(tool)) return;
     // what is outside the isolated blocks, or in a locked block, is locked: a click there picks nothing
@@ -327,7 +334,10 @@ export class Interaction {
       const hit = resolveMenuHit(this.probe(x, y));
       if (!hit) { if (!shift) s.select([]); return; }
       if (!s.entities[hit.entityId]) moduleFor(hit.kind)?.materialise?.(hit);
-      if (useEditor.getState().entities[hit.entityId]) s.select([hit.entityId], shift);
+      const picked = useEditor.getState().entities[hit.entityId];
+      // a locked layer (or one in a locked group) is not picked in the view: it is chosen in Layers, if at all
+      if (picked && lockedNow(picked)) { s.setStatus(`${picked.name} is locked: unlock it in Layers to pick it here`); if (!shift) s.select([]); return; }
+      if (picked) s.select([hit.entityId], shift);
       return;
     }
     const p = at;

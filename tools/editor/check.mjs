@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -335,6 +335,42 @@ try {
     await page.click('.toolbar button:has-text("White box")');
     await page.waitForTimeout(500);
     console.log('  off:', await page.evaluate(() => window.__accra.editor.host.scene.children.filter((o) => o.material?.name === 'whitebox').length), 'objects plain');
+  }
+  if (steps.has('layers')) {
+    // Layers' own buttons, clicked: the Sky row's eye, a structure's padlock, Duplicate and Delete in the action bar,
+    // Group and Ungroup; and the armed tool's cursor
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('select'); });
+    const row = (name) => page.locator('.hier-row', { has: page.locator('.hier-name', { hasText: new RegExp(`^${name}$`) }) }).first();
+    await row('Sky').locator('button[title="Hide"]').click();
+    const skyOff = await page.evaluate(() => !window.__accra.editor.host.sky.mesh.visible);
+    await row('Sky').locator('button[title="Show"]').click();
+    console.log('layers: sky eye hides the sky', skyOff, '-> shown again', await page.evaluate(() => window.__accra.editor.host.sky.mesh.visible));
+    const sids = await page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'structure').slice(0, 2).map((e) => [e.id, e.name]));
+    const n = async () => page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'structure').length);
+    const n0 = await n();
+    await page.evaluate((id) => document.querySelector(`.hier-row`) && window.__accra.editor.store.getState().select([id]), sids[0][0]);
+    await page.click('.hier-action[aria-label="Duplicate"]');
+    const n1 = await n();
+    await page.click('.hier-action[aria-label="Delete"]');
+    console.log('  Duplicate a structure:', n0, '->', n1, '; Delete the copy ->', await n());
+    await page.evaluate((id) => window.__accra.editor.store.getState().select([id]), sids[0][0]);
+    await page.keyboard.press('Escape');
+    const r0 = row(sids[0][1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    await r0.locator('button[title="Lock"]').click();
+    console.log('  padlock: locked', await page.evaluate((id) => window.__accra.editor.store.getState().entities[id].locked, sids[0][0]));
+    await r0.locator('button[title="Unlock"]').click();
+    await page.evaluate((ids) => window.__accra.editor.store.getState().select(ids.map((x) => x[0])), sids);
+    await page.click('.hier-action[aria-label="Group"]');
+    await page.fill('.hier-name-input', 'Checked group');
+    await page.press('.hier-name-input', 'Enter');
+    const g = await page.evaluate(() => { const e = Object.values(window.__accra.editor.store.getState().entities).find((x) => x.name === 'Checked group'); return e ? { id: e.id, kids: Object.values(window.__accra.editor.store.getState().entities).filter((x) => x.parentId === e.id).length } : null; });
+    await shot('23-layers-group');
+    await page.click('.hier-action[aria-label="Ungroup"]');
+    console.log('  Group:', JSON.stringify(g), '; Ungroup ->', await page.evaluate((id) => !!window.__accra.editor.store.getState().entities[id], g?.id));
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('road.edit'));
+    await page.waitForTimeout(200);
+    console.log('  cursor (Road tool):', (await page.evaluate(() => getComputedStyle(document.getElementById('c')).cursor)).slice(0, 30));
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
   }
 } finally {
   await browser.close();

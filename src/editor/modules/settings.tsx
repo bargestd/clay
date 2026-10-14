@@ -43,6 +43,9 @@ export interface SettingsSpec {
   note?: () => ReactNode;
   /** extra content at the end of the pane */
   extra?: (e: EntityBase) => ReactNode;
+  /** the Layers eye: hide or show this part of the world while editing (a view only: nothing is saved, and leaving
+   *  the editor shows it again) */
+  view?: (hidden: boolean) => void;
 }
 
 /** the data keys that are not settings */
@@ -129,6 +132,12 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
     },
     apply,
     removed() { /* undeletable */ },
+    viewHide(_e, hidden) { spec.view?.(hidden); },
+    editing(on) {
+      // the eye is the editor's view: play shows everything, and the editor its view again
+      const e = useEditor.getState().entities[spec.id];
+      if (e && !e.visible) spec.view?.(on);
+    },
     save() {
       const e = useEditor.getState().entities[spec.id];
       if (!e) return;

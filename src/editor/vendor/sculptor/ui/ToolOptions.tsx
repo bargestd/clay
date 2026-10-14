@@ -283,7 +283,7 @@ export default function ToolOptions() {
     // (an extension's tool: its own bar, src/editor/extensions.ts)
     content = <Bar />;
   } else if (tool === 'zoom') {
-    content = armedWith('zoom', 'drag up or right to zoom in, down or left to zoom out, towards where you pressed · scroll zooms too');
+    content = armedWith('zoom', 'drag up or right to zoom in, down or left to zoom out, towards where you pressed · click to step in, ⌥click to step out · scroll zooms too');
   } else if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale') {
     const e = selected[0];
     if (!e) {

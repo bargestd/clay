@@ -32,13 +32,26 @@ export function regenBlock(key: string, kinds: LayerKind[]): void {
   if (!timer) timer = window.setTimeout(flush, 120);
 }
 
+/** blocks whose plants are hidden from the view (the Layers eye on a block's Plants) */
+const plantsHidden = new Set<string>();
+let isolatedNow: string[] = [];
+
 /** blocks isolated (or none): the plants outside them go while they are, and come back after (every loaded chunk of
  *  plants is made again, in the workers, the old shown until the new is in) */
 export function isolatePlants(keys: string[]): void {
-  const next = keys.length ? [...keys] : null;
+  isolatedNow = keys;
+  for (const k of [...plantsHidden]) if (!keys.includes(k)) plantsHidden.delete(k);
+  const want = keys.filter((k) => !plantsHidden.has(k));
+  const next = keys.length ? want : null;
   if (JSON.stringify(next) === JSON.stringify(only)) return;
   only = next;
   const h = host(), d = h.frame.detail;
   h.pool.setEdits({ type: 'edits', blocks: h.worldEdits.data.blocks, only });
   h.streaming.refresh([PLANT_LAYER], d[0], d[1], d[2], d[3]);
+}
+
+/** a block's plants hidden from the view, or shown again (while it is isolated) */
+export function hidePlants(key: string, hidden: boolean): void {
+  if (hidden) plantsHidden.add(key); else plantsHidden.delete(key);
+  isolatePlants(isolatedNow);
 }

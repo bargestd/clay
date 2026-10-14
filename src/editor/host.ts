@@ -98,7 +98,7 @@ export interface EditorHost {
   /** reload at a new setting where the camera is now (quality preset, trees) */
   reloadHere(set: (u: URL) => void): void;
   /** debug: terrain exaggeration, curvature, LOD mode, wireframe and the scene layers (main.ts setTerrain) */
-  setTerrain(o: { exag?: number; curve?: boolean; mode?: TerrainMode; wire?: boolean; layers?: Record<string, boolean> }): void;
+  setTerrain(o: { exag?: number; curve?: boolean; mode?: TerrainMode; wire?: boolean; layers?: Record<string, boolean>; terrainVisible?: boolean; seaVisible?: boolean }): void;
   readout(): FlightReadout;
   /** named areas changed: the labels, the where line and search follow */
   onAreas(areas: AreaEdit[]): void;

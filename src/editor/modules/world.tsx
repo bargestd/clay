@@ -100,6 +100,7 @@ function lookField(k: 'exposure' | 'sun' | 'hemi' | 'env', label: string, min: n
 }
 
 export const skyModule = () => settingsModule({
+  view: (hidden) => { host().sky.mesh.visible = !hidden; },
   id: 'sky', kind: 'sky', name: 'Sky', title: 'Sky',
   fields: [
     { k: 'night', label: 'Night', type: 'bool', group: 'Time', get: () => host().night(), set: (v) => { if (host().night() !== v) host().setNight(v === true); } },
@@ -143,6 +144,7 @@ function terrainU<K extends 'uRelief' | 'uMacSat' | 'uMacBG' | 'uCarpetH' | 'uSp
 }
 
 export const groundModule = () => settingsModule({
+  view: (hidden) => host().setTerrain({ terrainVisible: !hidden }),
   id: 'ground', kind: 'terrain', name: 'Ground', title: 'Ground',
   fields: [
     terrainU('uRelief', 'Relief (light on slopes)', 0, 4, 0.05),
@@ -175,6 +177,7 @@ function oceanField(k: OceanKey, label: string, min: number, max: number, step: 
 }
 
 export const seaModule = () => settingsModule({
+  view: (hidden) => host().setTerrain({ seaVisible: !hidden }),
   id: 'sea', kind: 'water', name: 'Sea', title: 'Sea',
   fields: [
     { k: 'on', label: 'Drawn', type: 'bool', group: 'Sea', get: () => host().gpuSea()?.on, set: (v) => { const g = host().gpuSea(); if (g) g.on = v === true; } },
@@ -208,6 +211,7 @@ function inlandField(look: InlandLook, k: 'wavelength' | 'amplitude' | 'sTurbidi
 }
 
 export const inlandModule = () => settingsModule({
+  view: (hidden) => { const w = host().gpuSea()?.inland; if (w) w.on = !hidden; },
   id: 'inland', kind: 'water', name: 'Inland water', title: 'Inland water',
   fields: [
     { k: 'on', label: 'Drawn (off: the terrain paints it)', type: 'bool', group: 'Inland water', get: () => host().gpuSea()?.inland?.on, set: (v) => { const i = host().gpuSea()?.inland; if (i) i.on = v === true; } },
@@ -247,6 +251,7 @@ function densityField(k: 'traffic' | 'people' | 'birds', label: string): Field {
 }
 
 export const lifeModule = () => settingsModule({
+  view: (hidden) => host().life()?.setEnabled(!hidden),
   id: 'life', kind: 'streetlife', name: 'Street life', title: 'Street life',
   fields: [
     { k: 'enabled', label: 'Street life', type: 'bool', group: 'Shown', get: () => (host().life() ? true : undefined), set: (v) => host().life()?.setEnabled(v === true) },

@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
 import { registerExpander, useEditor } from '@sculptor/state/store';
+import { descendantIdsOf } from '@sculptor/state/sceneGraph';
 import { Btn, Section } from '@sculptor/ui/controls';
 import { entity, teardown, type AccraModule } from '../accra';
 import { forgetBlock } from '../blockData';
@@ -18,8 +19,8 @@ import { Note, Row } from '../ui/props';
 import { viewRect } from '../../ui/viewport';
 import { expandBuildings } from './buildings';
 import { blockGroupList } from '../extensions';
-import { blockLabel, isLocked } from '../blockMeta';
-import { isolatePlants } from '../regen';
+import { blockLabel, isLocked, setBlockMeta } from '../blockMeta';
+import { hidePlants, isolatePlants } from '../regen';
 
 const ORANGE = 0xf06808;
 const GRID_R = 6;                 // blocks either side of the camera's that the grid is drawn over
@@ -187,6 +188,10 @@ class Isolation {
   private readonly hidden = new Set<THREE.Object3D>();
   private keep: Set<string> | null = null;
   private seen = 0;
+  /** blocks hidden from the view by the Layers eye: all of the block, or its buildings */
+  readonly view = new Map<string, 'all' | 'buildings'>();
+  /** the eye on "Isolated blocks": every isolated block hidden from the view */
+  allHidden = false;
 
   /** per frame, while isolated */
   tick(): void {
@@ -208,7 +213,11 @@ class Isolation {
   private judge(o: THREE.Object3D): void {
     if (!this.keep) return;
     const m = /_(\d+)_(\d+)$/.exec(o.name);
-    if (m) { if (!this.keep.has(`${m[1]},${m[2]}`)) this.hide(o); return; }
+    if (m) {
+      const k = `${m[1]},${m[2]}`, v = this.view.get(k);
+      if (!this.keep.has(k) || this.allHidden || v === 'all' || (v === 'buildings' && BUILDING_LAYER.test(o.name))) this.hide(o);
+      return;
+    }
     if (o.name.startsWith('landmark')) { const k = blockOfObject(o); if (k && !this.keep.has(k)) this.hide(o); return; }
     if (o.name === 'structures') for (const c of o.children) { const k = blockOfObject(c); if (k && !this.keep.has(k)) this.hide(c); }
   }
@@ -221,6 +230,9 @@ class Isolation {
     this.tick();
   }
 }
+
+/** the layers that draw a block's buildings (the M5 shells or the plain ones, and the authored buildings) */
+const BUILDING_LAYER = /^(chunk|hero|herodetail|heroglass)_/;
 
 const box = new THREE.Box3(), mid = new THREE.Vector3();
 /** the block an object stands in (by the middle of its bounds) */
@@ -365,9 +377,10 @@ function blockEntity(key: string): EntityBase[] {
   const id = `block:${key}`;
   return [
     entity({ id, name: `Block ${key}`, kind: 'block', parentId: BLOCKS_GROUP, data: { key } }),
-    entity({ id: `${id}:buildings`, name: 'Buildings', kind: 'group', parentId: id, data: { expandable: true, expands: 'buildings', key } }),
+    // (the eye on these hides them from the view only: `view`, src/editor/sync.ts; they cannot be deleted)
+    entity({ id: `${id}:buildings`, name: 'Buildings', kind: 'group', parentId: id, data: { expandable: true, expands: 'buildings', key, view: 'blocks', undeletable: true } }),
     // (what extensions add: the plants)
-    ...blockGroupList().map((g) => entity({ id: `${id}:${g.key}`, name: g.title, kind: 'group', parentId: id, data: { expandable: true, expands: g.key, key } })),
+    ...blockGroupList().map((g) => entity({ id: `${id}:${g.key}`, name: g.title, kind: 'group', parentId: id, data: { expandable: true, expands: g.key, key, view: 'blocks', undeletable: true } })),
   ];
 }
 
@@ -381,6 +394,11 @@ export function hoverBlock(key: string | null): void { overlay?.setHover(key); }
 
 /** isolated blocks into Layers (and out again), the city hidden round them, the camera framing them */
 function isolationChanged(keys: string[]): void {
+  // (what the eye hid of blocks no longer isolated is forgotten: their rows come back shown)
+  if (isolation) {
+    for (const k of [...isolation.view.keys()]) if (!keys.includes(k)) isolation.view.delete(k);
+    if (!keys.length) isolation.allHidden = false;
+  }
   isolation?.set(keys);
   veil?.set(keys);
   isolatePlants(keys);
@@ -391,9 +409,11 @@ function isolationChanged(keys: string[]): void {
   // blocks no longer isolated leave Layers with what was opened in them (their edits are in the world edits already)
   for (const e of Object.values(s.entities)) {
     if (e.kind !== 'block' || want.has(e.id)) continue;
-    for (const d of Object.values(s.entities)) if (d.id === e.id || d.id.startsWith(`${e.id}:`) || (d.data.block === e.data.key && (d.kind === 'building' || d.kind === 'plant'))) { delete entities[d.id]; changed = true; }
+    // (and anything filed in it: groups made among its buildings go with them)
+    const under = new Set(descendantIdsOf(e.id, s.entities));
+    for (const d of Object.values(s.entities)) if (d.id === e.id || under.has(d.id) || d.id.startsWith(`${e.id}:`) || (d.data.block === e.data.key && (d.kind === 'building' || d.kind === 'plant'))) { delete entities[d.id]; changed = true; }
   }
-  if (keys.length && !entities[BLOCKS_GROUP]) { entities[BLOCKS_GROUP] = entity({ id: BLOCKS_GROUP, name: 'Isolated blocks', kind: 'group', data: { undeletable: true } }); changed = true; }
+  if (keys.length && !entities[BLOCKS_GROUP]) { entities[BLOCKS_GROUP] = entity({ id: BLOCKS_GROUP, name: 'Isolated blocks', kind: 'group', data: { view: 'blocks' } }); changed = true; }
   if (!keys.length && entities[BLOCKS_GROUP]) { delete entities[BLOCKS_GROUP]; changed = true; }
   for (const k of keys) if (!entities[`block:${k}`]) { for (const e of blockEntity(k)) entities[e.id] = e; changed = true; }
   if (changed) {
@@ -483,5 +503,47 @@ export function blocksModule(): AccraModule {
       return true;
     },
     PropertiesComponent: BlockProps,
+    apply(e, prev) {
+      if (e.kind !== 'block') return;
+      const key = String(e.data.key), s = useEditor.getState();
+      // the padlock on a block's row locks the block (as the Blocks window does), which takes it out of isolation
+      if (prev && e.locked !== prev.locked) { setBlockMeta(key, { locked: e.locked }); return; }
+      // a block's row back with an undo (of its padlock, or of its trash): the block is unlocked and isolated again
+      if (!prev && !teardown.on && !e.locked && isLocked(key)) setBlockMeta(key, { locked: false });
+      if (!teardown.on && !e.locked && !isLocked(key) && !s.isolated.includes(key)) queueMicrotask(() => {
+        const st = useEditor.getState();
+        if (st.entities[e.id] && !st.isolated.includes(key)) st.isolate([...st.isolated, key]);
+      });
+    },
+    viewHide(e, hidden) {
+      // the eye on a block's row, its Buildings or Plants, or on "Isolated blocks": hidden from the view only
+      if (!isolation) return;
+      if (e.id === BLOCKS_GROUP) isolation.allHidden = hidden;
+      else if (e.kind === 'block') { if (hidden) isolation.view.set(String(e.data.key), 'all'); else isolation.view.delete(String(e.data.key)); }
+      else if (e.data.expands === 'buildings') {
+        const k = String(e.data.key);
+        if (hidden) { if (isolation.view.get(k) !== 'all') isolation.view.set(k, 'buildings'); } else if (isolation.view.get(k) === 'buildings') isolation.view.delete(k);
+      } else if (e.data.expands) hidePlants(String(e.data.key), hidden);
+      isolation.set(useEditor.getState().isolated);
+    },
+    duplicable: () => false,
+    // (a block's rows stay where isolation put them)
+    canReparent: (e, parent) => e.kind !== 'block' || parent?.id === BLOCKS_GROUP,
   };
+}
+
+/** a delete of a block's row (or of "Isolated blocks") stops isolating it: what it holds is not touched */
+export function blockRowsRemoved(ids: string[]): string[] {
+  const s = useEditor.getState();
+  const keys = new Set<string>();
+  let all = false;
+  const rest = ids.filter((id) => {
+    if (id === BLOCKS_GROUP) { all = true; return false; }
+    const e = s.entities[id];
+    if (e?.kind === 'block') { keys.add(String(e.data.key)); return false; }
+    return true;
+  });
+  if (all) s.isolate([]);
+  else if (keys.size) s.isolate(s.isolated.filter((k) => !keys.has(k)));
+  return rest;
 }

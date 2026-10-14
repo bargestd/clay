@@ -223,6 +223,10 @@ export function drawnRoadsModule(): AccraModule {
         const rec = recordingRoadId();
         const roads: EntityBase[] = [];
         for (const id in s.entities) { const e = s.entities[id]; if (e.id !== rec && isRoadEntity(e)) roads.push(e); }
+        // (and the groups they are filed in: flight-sim's network takes a group's place, its eye and its padlock)
+        const groups = new Set<EntityBase>();
+        for (const e of roads) for (let p = e.parentId ? s.entities[e.parentId] : undefined, n = 0; p && n < 16; p = p.parentId ? s.entities[p.parentId] : undefined, n++) if (!isRoadEntity(p)) groups.add(p);
+        roads.push(...groups);
         if (roads.length !== last.length || roads.some((e, i) => e !== last[i])) { last = roads; h.drawnRoads.set(roads); }
         const sel = s.selectedIds.length === 1 ? s.selectedIds[0] : '';
         const recE = sel ? s.entities[sel] ?? null : null;
@@ -252,6 +256,8 @@ export function drawnRoadsModule(): AccraModule {
     gizmo(e) {
       return e.kind === 'road' ? { translate: true, rotate: true, planar: true } : null;
     },
+    // a road, a roundabout, a car park: copied beside itself, as in Clay
+    duplicable: () => true,
     preview(e, o) {
       // the road follows the gizmo (a top-level one: its placement is its world placement)
       if (e.parentId) return;

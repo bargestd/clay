@@ -98,7 +98,7 @@ export default function Toolbar() {
         <button className={`tool ${navMode && cameraMode === 'fly' ? 'tool-active' : ''}`} title="Fly Camera (F): drag looks round, W A S D fly" onClick={() => setCameraMode('fly')}><Icon name="fly" /></button>
         {/* Zoom sits with orbit/pan/fly because that is where a user looks for it, but it is
             a `setTool` and not a `setCameraMode`: it owns its own drag. */}
-        <button className={`tool ${editActive('zoom') ? 'tool-active' : ''}`} title="Zoom (Z): drag up or right to zoom in, down or left to zoom out" onClick={() => setTool('zoom')}>
+        <button className={`tool ${editActive('zoom') ? 'tool-active' : ''}`} title="Zoom (Z) — drag right/up to zoom in · click to step in · ⌥click to step out" onClick={() => setTool('zoom')}>
           <Icon name={ZOOM_ICON} />
         </button>
       </div>

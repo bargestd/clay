@@ -27,8 +27,10 @@ class ModuleRegistry {
   }
 
   /** Accra Flight: the module that draws the properties of an entity of this kind (its `kind`, or one of `kinds`) */
-  propertiesFor(kind: string) {
-    return this.modules.find((m) => m.PropertiesComponent && (m.kind === kind || m.kinds?.includes(kind as never)));
+  propertiesFor(kind: string, id?: string) {
+    // Accra Flight: a singleton row's own module first (the sea and the inland water are both `water`)
+    return (id !== undefined ? this.modules.find((m) => m.PropertiesComponent && m.id === id) : undefined)
+      ?? this.modules.find((m) => m.PropertiesComponent && (m.kind === kind || m.kinds?.includes(kind as never)));
   }
 
   panels() {

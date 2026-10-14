@@ -2,7 +2,8 @@
 // selection.
 import * as THREE from 'three';
 import { useEditor } from '@sculptor/state/store';
-import { accraModules, moduleFor } from './accra';
+import { accraModules, moduleOf } from './accra';
+import { saveLayout } from './layout';
 import { host } from './host';
 
 let saving: Promise<void> | null = null;
@@ -18,6 +19,7 @@ export function saveAll(): Promise<void> {
   saving = (async () => {
     try {
       for (const m of accraModules()) m.save?.();
+      saveLayout(useEditor.getState().entities);
       const [city, world] = await Promise.all([h.cityEdits.save(), h.worldEdits.save()]);
       useEditor.getState().markSaved();
       useEditor.getState().setStatus(city === 'file' && world === 'file'
@@ -52,7 +54,7 @@ export function flyToSelection(): boolean {
   const all = new THREE.Box3();
   for (const id of s.selectedIds) {
     const e = s.entities[id];
-    if (e && moduleFor(e.kind)?.bounds?.(e, box) && !box.isEmpty()) all.union(box);
+    if (e && moduleOf(e)?.bounds?.(e, box) && !box.isEmpty()) all.union(box);
   }
   if (all.isEmpty()) return false;
   all.getCenter(centre);

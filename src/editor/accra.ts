@@ -45,6 +45,13 @@ export interface AccraModule extends EditorModule {
   pressAt?(probe: MenuProbe, e: PointerEvent): PressDrag | null;
   /** a double-click in the view, before the camera flies there: true when this module took it */
   doubleClickAt?(probe: MenuProbe): boolean;
+  /** whether Duplicate can make a copy of this entity (none: it cannot) */
+  duplicable?(e: EntityBase): boolean;
+  /** whether this entity may be filed under `parent` in Layers (none: anywhere) */
+  canReparent?(e: EntityBase, parent: EntityBase | null): boolean;
+  /** the Layers eye on this entity hides it only while editing (a view, not saved: the sky, a block); it is told
+   *  here, and its descendants are left as they are */
+  viewHide?(e: EntityBase, hidden: boolean): void;
 }
 
 export interface PressDrag {
@@ -71,15 +78,52 @@ export function moduleFor(kind: string): AccraModule | undefined {
   return modules.find((m) => m.kind === kind || m.kinds?.includes(kind as never));
 }
 
+/** the module that owns this entity: a singleton row's own (the sea and the inland water are both `water`), else its
+ *  kind's */
+export function moduleOf(e: { id: string; kind: string }): AccraModule | undefined {
+  return modules.find((m) => m.id === e.id) ?? moduleFor(e.kind);
+}
+
 export function gizmoFor(e: EntityBase): Gizmo | null {
-  if (e.locked) return null;
-  return moduleFor(e.kind)?.gizmo?.(e) ?? null;
+  if (lockedNow(e)) return null;
+  return moduleOf(e)?.gizmo?.(e) ?? null;
 }
 
 /** an entity's world placement (three.js coordinates and the turn about Y), through any groups it sits in */
 export function worldOf(e: EntityBase): { x: number; y: number; z: number; rotationY: number } {
   const entities = useEditor.getState().entities;
   return entities[e.id] ? worldFrameOf(e.id, entities) : { x: e.position[0], y: e.position[1], z: e.position[2], rotationY: e.rotation[1] };
+}
+
+/**
+ * Shown: the entity, and every group it is filed in, visible. A hidden group hides what it holds (as Clay's road
+ * network reads it); groups that only show or hide a view (a block's rows: `data.view`) do not count.
+ */
+export function shown(e: EntityBase): boolean {
+  if (!e.visible) return false;
+  const all = useEditor.getState().entities;
+  let p = e.parentId;
+  for (let n = 0; p && n < 16; n++) {
+    const g = all[p];
+    if (!g) break;
+    if (!g.visible && g.kind === 'group' && !g.data.view) return false;
+    p = g.parentId;
+  }
+  return true;
+}
+
+/** locked: the entity, or a group it is filed in (a locked block counts: nothing in it is picked or moved) */
+export function lockedNow(e: EntityBase): boolean {
+  if (e.locked) return true;
+  const all = useEditor.getState().entities;
+  let p = e.parentId;
+  for (let n = 0; p && n < 16; n++) {
+    const g = all[p];
+    if (!g) break;
+    if (g.locked) return true;
+    p = g.parentId;
+  }
+  return false;
 }
 
 /** a plain entity record */

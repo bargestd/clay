@@ -76,6 +76,9 @@ export interface WorldEditsData {
   landmarks: Record<string, LandmarkEdit>;
   /** roads drawn in the editor, and the roundabouts, car parks and signal schemes drawn with them */
   roads?: DrawnRoad[];
+  /** how the editor's Layers is arranged: the groups made there (Clay entity records), and which rows are filed in
+   *  them (src/editor/layout.ts) */
+  layers?: { groups: DrawnRoad[]; parents: Record<string, string> };
 }
 
 const LOCAL_KEY = 'accra.worldEdits';
@@ -96,7 +99,7 @@ export class WorldEdits {
     try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
     // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
-    this.data = pick ? { v: 1, settings: pick.settings ?? {}, blocks: pick.blocks ?? {}, landmarks: pick.landmarks ?? {}, roads: pick.roads ?? [] } : EMPTY();
+    this.data = pick ? { v: 1, settings: pick.settings ?? {}, blocks: pick.blocks ?? {}, landmarks: pick.landmarks ?? {}, roads: pick.roads ?? [], ...(pick.layers ? { layers: pick.layers } : {}) } : EMPTY();
   }
 
   json(): string {

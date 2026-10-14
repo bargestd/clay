@@ -2,10 +2,12 @@
 // layer, the HUD, the perf overlay and the touch buttons into the viewport's box, so the docks shrink the view rather
 // than cover it, and from then on tells the game whenever that box changes size. It also installs the editor's mouse
 // (src/editor/interaction.ts), the sync of entities to the game (src/editor/sync.ts) and the hooks Clay's own code
-// reaches the viewport through (`__gwmPick`, the zoom API behind its "Frame selection" rows).
+// reaches the viewport through (`__gwmPick`, the zoom API behind its "Frame selection" rows), and gives the canvas
+// the armed tool's cursor.
 import { useEffect, useRef } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { ZOOM_API_KEY, type ZoomApi } from '@sculptor/viewport/zoomShortcut';
+import { cursorFor } from '@sculptor/ui/cursors';
 import { host } from './host';
 import { Interaction } from './interaction';
 import { installSync } from './sync';
@@ -55,10 +57,18 @@ export default function GameViewport() {
   }, []);
 
   // (an element that is never seen: its parent, Clay's `.viewport-host`, is the box the canvas fills)
+  // Each tool's cursor is Clay's, its toolbar glyph baked into a cursor (src/editor/vendor/sculptor/ui/cursors.ts),
+  // here in an effect rather than during a render (it renders the glyph to markup: a render inside a render breaks
+  // React's hooks); the canvas takes it through a CSS variable, so the camera's own cursors win while it drags.
+  const navMode = useEditor((s) => s.navMode);
+  const cameraMode = useEditor((s) => s.cameraMode);
   useEffect(() => {
     const box = ref.current?.parentElement;
-    if (box) box.dataset.tool = editing ? tool : '';
-  }, [tool, editing]);
+    if (!box) return;
+    box.dataset.tool = editing ? tool : '';
+    if (editing) box.style.setProperty('--tool-cursor', cursorFor(tool, navMode, cameraMode));
+    else box.style.removeProperty('--tool-cursor');
+  }, [tool, editing, navMode, cameraMode]);
 
   return <div ref={ref} hidden />;
 }

@@ -19,7 +19,7 @@ import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { Btn, Section, Select } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { HistoryTextField } from '@sculptor/ui/HistoryTextField';
-import { entity, worldOf, type AccraModule } from '../accra';
+import { entity, shown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { useTools } from '../tools';
 import { searchAreas } from '../search/client';
@@ -67,7 +67,7 @@ function editOf(e: EntityBase): StructureEdit {
   const base = (d.base as string | null) ?? (sid === d.site ? undefined : (d.site as string));
   const out: StructureEdit = {
     id: sid, x: +w.x.toFixed(2), y: +(-w.z).toFixed(2), heading: +w.rotationY.toFixed(4),
-    scale: [+e.scale[0].toFixed(3), +e.scale[1].toFixed(3), +e.scale[2].toFixed(3)], hidden: !e.visible,
+    scale: [+e.scale[0].toFixed(3), +e.scale[1].toFixed(3), +e.scale[2].toFixed(3)], hidden: !shown(e),
   };
   if (base) out.base = base;
   if (d.named) out.name = d.named as string;
@@ -251,7 +251,7 @@ class AreaLines {
     const s = useEditor.getState();
     const sel = new Set(s.selectedIds);
     for (const e of Object.values(s.entities)) {
-      if (e.kind !== 'area' || !e.visible) continue;
+      if (e.kind !== 'area' || !shown(e)) continue;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(this.line(e.data.ring as [number, number][], true, 6), 3));
       const l = new THREE.Line(g, sel.has(e.id) ? this.mats.sel : e.data.areaKind === 'road' ? this.mats.road : this.mats.other);
@@ -320,7 +320,7 @@ function areaHit(probe: MenuProbe): MenuHitCandidate | null {
   const x = g.x, y = -g.z;
   let best: EntityBase | null = null;
   for (const e of Object.values(useEditor.getState().entities)) {
-    if (e.kind !== 'area' || !e.visible) continue;
+    if (e.kind !== 'area' || !shown(e)) continue;
     if (inRing(x, y, e.data.ring as [number, number][])) { best = e; if (e.data.areaKind === 'building') break; }
   }
   if (!best) return null;
@@ -450,7 +450,7 @@ export function roadsModule(): AccraModule {
         h.structures.change(want.id, { edit: want });
       } else if (e.kind === 'area') {
         const a = areaOf(e);
-        if (!e.visible) { if (h.cityEdits.data.areas.some((x) => x.id === a.id)) { h.cityEdits.removeArea(a.id); areasChanged(); } return; }
+        if (!shown(e)) { if (h.cityEdits.data.areas.some((x) => x.id === a.id)) { h.cityEdits.removeArea(a.id); areasChanged(); } return; }
         const cur = h.cityEdits.data.areas.find((x) => x.id === a.id);
         if (cur && cur.name === a.name && cur.kind === a.kind && JSON.stringify(cur.ring) === JSON.stringify(a.ring)) { if (!prev) areaLines?.draw(useEditor.getState().editing); return; }
         h.cityEdits.setArea(a);
@@ -477,6 +477,8 @@ export function roadsModule(): AccraModule {
         if (wayLineObj) wayLineObj.visible = false;
       }
     },
+    // a structure is copied beside itself (a copy of its design); an area or a street has nothing to copy into
+    duplicable: (e) => e.kind === 'structure',
     gizmo(e) {
       if (e.kind !== 'structure') return null;
       return { translate: true, rotate: true, scale: e.data.type === 'footbridge', planar: true };

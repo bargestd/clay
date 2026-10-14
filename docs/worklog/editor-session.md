@@ -154,9 +154,53 @@ Bench flight: not run this round (the game-side change is the drawn-roads layer,
 Not measured: phones (Low measured at 1920x1080), Medium and Ultra, a city-wide road network
 ```
 
+## 14 Oct 2026, third round: Layers' tools wired to the game, tool cursors, what else flight-sim has
+
+**Layers.** Clay's action bar (Group, Ungroup, Merge, Duplicate, Delete) and each row's eye, padlock and trash now mean
+something for every row of the game's:
+- *Eye.* On the world rows (sky, ground, sea, inland water, street life) and on a block's rows (the block, its
+  Buildings, its Plants, "Isolated blocks") it hides that part from the view while editing, saves nothing, and play
+  shows everything (`viewHide`; a group whose `data.view` names its module). On a building, plant, structure,
+  hand-built model, named area or drawn road it hides it in the game (saved, as Hide in Properties did). On a group
+  it hides what the group holds, read through the groups (`shown`, as flight-sim's road network reads it).
+- *Padlock.* A locked row (or anything in a locked group) has no gizmo and is not picked in the view (status says
+  so); on a block's row it locks the block, which leaves isolation (undo unlocks and isolates it again).
+- *Trash / Delete.* Unchanged for the city's rows (a building or model is hidden, a copy removed). On a block's row,
+  or "Isolated blocks", it stops isolating; a block's Buildings and Plants cannot be deleted.
+- *Duplicate.* Copies what the game can make more of: a structure (a copy of its design beside it), a drawn road, and
+  groups of only those; for the rest the status line says why not.
+- *Group / Ungroup / drag.* Free for the city-wide rows; a building or plant of a block stays in its block (grouped
+  with others of it, inside it). Groups made in Layers, and what is filed in them, are kept in `world.json`
+  `layers` (`src/editor/layout.ts`); groups made among a block's buildings go with the block.
+- *Merge.* Clay's own: drawn roads weld into one; nothing else merges (it says why).
+Two fixes on the way: the sea and the inland water are both `water`, so the inland water's row had been sent to the
+sea's module and showed the sea's Properties (`moduleOf`, `propertiesFor` by id).
+
+**Cursors.** Clay's `cursors.ts` copied unchanged: each tool's toolbar glyph as the view's cursor (white with a dark
+halo, pointer tools aiming with the tip, the zoom with its lens), orbit's and pan's in camera modes. Baked in an
+effect and handed to the canvas as a CSS variable, so the camera's own drag cursors still win while it drags.
+The zoom tool also steps in on a click and out on an Alt-click, as in flight-sim.
+
+**What else flight-sim's editor has, and whether Accra wants it** (not brought, for Kobina to choose):
+
+| Flight-sim | For Accra | Note |
+|---|---|---|
+| Place Building (`buildings`) | high | Clay's are boxes with a window texture; the way to make new buildings is the game's own generator taking a footprint (synthetic pack records), with Clay's place tool |
+| Assets (`assets`: GLB library, procedural prototypes, group arrangements) | high | placing props and models from a shelf; drawn by the game, one instanced draw per model |
+| Power lines (`powerlines`) | medium-high | poles and catenary wires along a line; Accra's streets are strung with them (the pipeline's `cables_` layer) |
+| Paint Texture (`terrain` paint) | medium | painting the ground classes (laterite, grass, sand, concrete) into the class texture the terrain reads |
+| Bridges and tunnels (`bridges`, `tunnels`) | medium | decks and piers carrying a drawn road; Accra's footbridges and interchanges are the roads session's own kits |
+| GLB export, project Save/Load | medium | an isolated block out to Blender and back |
+| Sculpt (raise, lower, flatten, smooth, noise, erosion) | low-medium | the ground is the DEM with the pipeline's grading; height edits move every road and building on it |
+| Vegetation layer, water bodies, rivers | low-medium | paint covers the plants; water would need gpuocean's inland mask |
+| Text, sound, fx, rocks, aquatic, settlements, clouds, weather, lighting, materials | low | the game has its own labels, sky and lighting; no audio yet |
+
+Not measured as a frame cost: nothing here runs per frame (the cursor is set when the tool changes; the eye on a
+group re-hands its rows to their modules once).
+
 ## Tools
 
-- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
+- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
   screenshots of each step into `docs/screens/<out>/` on the real GPU (the Browser pane gets no frames when hidden).
 - `node tools/editor/editprof.mjs [--q=high] [--rounds=3] [--poses=bench,air]`: play, editor open, white box, a block
   isolated, and one drawn road, interleaved, uncapped.
@@ -192,3 +236,5 @@ Not measured: phones (Low measured at 1920x1080), Medium and Ultra, a city-wide 
 - The authored buildings' hunk in `src/gen/hero/chunk.ts` (and the `hdetail` call) is not committed: that file and
   layer carry the stream session's uncommitted work. Commit it with theirs.
 - Hidden objects in white box are the decals and the plants; the terrain keeps its photo ground.
+- The check's footbridge step finds none on screen at its Makola pose (the nearest built one is 1.7 km off since the
+  footbridge sites changed): move its pose.
