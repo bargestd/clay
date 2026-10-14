@@ -23,6 +23,8 @@ export interface ToolSettings {
   areaDraft: [number, number][];
   /** the Blocks map (a modal) is open */
   blocksOpen: boolean;
+  /** the copyright and map data (a modal, from the Debug drop-up) is open */
+  creditsOpen: boolean;
   /** bumped when a block's label or lock changes (they live in the world edits, outside any store) */
   blocksVersion: number;
   /** white box: the city's models drawn plain, without their materials' painting (src/editor/whitebox.ts) */
@@ -40,6 +42,7 @@ export const useTools = create<ToolSettings>((set) => ({
   surfaceBrush: null,
   areaDraft: [],
   blocksOpen: false,
+  creditsOpen: false,
   blocksVersion: 0,
   whiteBox: false,
   set: (p) => set(p),

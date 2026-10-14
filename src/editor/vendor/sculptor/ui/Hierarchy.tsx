@@ -5,6 +5,7 @@ import { planMerge } from '@sculptor/state/mergeEntities';
 import { childIdsOf } from '@sculptor/state/sceneGraph';
 import { Icon } from './icons';
 import { LayerRow } from './LayerRow';
+import { openLayerMenu } from '../../../layerMenu';
 import {
   canAcceptChildren,
   dropZoneFor,
@@ -319,6 +320,11 @@ export default function Hierarchy() {
             onSetVisible={setVisible}
             onSetLocked={setLocked}
             onDelete={(id) => remove([id])}
+            onContextMenu={(row, event) => {
+              // Accra Flight: View, Hide, Lock, Duplicate, Delete (src/editor/layerMenu.ts); the row is selected first
+              if (!selection.has(row.id)) useEditor.getState().select([row.id]);
+              openLayerMenu(row.entity, { x: event.clientX, y: event.clientY }, { setVisible, setLocked, remove });
+            }}
             onDragStart={onDragStart}
             onDragOver={onDragOver}
             onDrop={onDrop}

@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridge,tunnel,export,text').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -50,10 +50,10 @@ try {
   if (steps.has('debug')) {
     await page.click('.status-tool-btn[title="Debug"]');
     await shot('4-debug-dropup');
-    await page.click('.status-tool-btn[title="Debug"]');
-    await page.click('.status-tool-btn[title="Map data and credits"]');
+    // the credits: a link in the Debug drop-up, a modal
+    await page.getByText('© Copyright and map data').click();
     await shot('5-credits');
-    await page.click('.status-tool-btn[title="Map data and credits"]');
+    await page.keyboard.press('Escape');
   }
   if (steps.has('editor')) {
     await page.keyboard.press('KeyT');
@@ -62,8 +62,20 @@ try {
     await shot('6-editor');
   }
   if (steps.has('sky')) {
+    // the Sky group (flight-sim's): its parts under it, the time of day moving the sun and bringing the night
     await store(() => window.__accra.editor.store.getState().select(['sky']));
+    console.log('sky: its rows', await page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.parentId === 'sky').map((e) => e.name).join(', ')));
     await shot('7-sky-properties');
+    const at = async (t) => {
+      await page.evaluate((v) => { const s = window.__accra.editor.store.getState(), e = s.entities.sky; s.pushHistory('Time of day'); s.updateEntity('sky', { data: { ...e.data, time: v } }); }, t);
+      await page.waitForTimeout(1500);
+      return page.evaluate(() => { const h = window.__accra.editor.host, d = (h.lighting?.sun ?? h.sky.sun).position.clone().normalize(); return { night: h.night(), el: +(Math.asin(d.y) * 57.3).toFixed(1), az: +(((Math.atan2(d.x, -d.z) * 57.3) + 360) % 360).toFixed(0) }; });
+    };
+    for (const t of [0.3, 0.5, 0.74, 0.95]) console.log(`  time ${t}:`, JSON.stringify(await at(t)));
+    await shot('7b-sky-night');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 4; k++) s.undo(); });
+    await page.waitForTimeout(1500);
+    console.log('  undone: night', await page.evaluate(() => window.__accra.editor.host.night()));
   }
   if (steps.has('bridge')) {
     // the nearest built footbridge, clicked where it shows on the canvas
@@ -328,11 +340,11 @@ try {
     }
   }
   if (steps.has('whitebox')) {
-    await page.click('.toolbar button:has-text("White box")');
+    await page.click('.statusbar button:has-text("White box")');
     await page.waitForTimeout(1500);
     await shot('22-white-box');
     console.log('white box:', await page.evaluate(() => window.__accra.editor.host.scene.children.filter((o) => o.material?.name === 'whitebox').length), 'objects plain');
-    await page.click('.toolbar button:has-text("White box")');
+    await page.click('.statusbar button:has-text("White box")');
     await page.waitForTimeout(500);
     console.log('  off:', await page.evaluate(() => window.__accra.editor.host.scene.children.filter((o) => o.material?.name === 'whitebox').length), 'objects plain');
   }
@@ -498,7 +510,7 @@ try {
     await page.waitForTimeout(800);
     console.log('  undone:', await rec());
   }
-  if (steps.has('bridge')) {
+  if (steps.has('bridges')) {
     // Clay's Bridge: one clicked into the view (its deck 14 m up), made a cable-stayed bridge 200 m long, picked by a click
     const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.6 }; });
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('place.bridge'); });
@@ -615,6 +627,40 @@ try {
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.setTool('select'); });
     await page.waitForTimeout(800);
     console.log('  undone:', await page.evaluate(() => JSON.stringify(window.__accra.editor.host.worldEdits.data.texts ?? [])));
+  }
+  if (steps.has('statusbar')) {
+    // the status bar: its readouts as icons, the location pin's drop-up on hover, the Debug drop-up with the trees and
+    // the copyright link, its modal
+    const bar = async (name) => { await page.waitForTimeout(400); const b = await page.locator('.statusbar').boundingBox(); await page.screenshot({ path: join(out, name + '.jpg'), type: 'jpeg', quality: 90, clip: { x: 0, y: b.y - 360, width: 1600, height: b.height + 360 } }); console.log('shot', name); };
+    await page.evaluate(() => window.__accra.editor.setOpen(true));
+    console.log('statusbar (editing):', await page.evaluate(() => [...document.querySelector('.statusbar').children].map((c) => (c.getAttribute('title') || c.className || c.tagName) + (c.textContent ? `[${c.textContent.trim().slice(0, 30)}]` : '')).join(' | ')));
+    await page.hover('.loc-pin button');
+    await page.waitForTimeout(900);
+    await bar('40-status-location');
+    await page.mouse.move(800, 300);
+    await page.click('.status-tool-btn[title="Debug"]');
+    await bar('41-status-debug');
+    await page.getByText('© Copyright and map data').click();
+    await page.waitForTimeout(400);
+    console.log('  copyright modal:', await page.evaluate(() => !!document.querySelector('.credits-mod')));
+    await shot('42-copyright');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__accra.editor.setOpen(false));
+    console.log('statusbar (playing):', await page.evaluate(() => [...document.querySelector('.statusbar').children].map((c) => (c.getAttribute('title') || c.className || c.tagName)).join(' | ')));
+    await bar('43-status-play');
+    await page.evaluate(() => window.__accra.editor.setOpen(true));
+  }
+  if (steps.has('layermenu')) {
+    // a Layers row's right-click: View, Hide, Lock, Duplicate, Delete
+    const row = page.locator('.hier-row', { hasText: 'Road structures' }).first();
+    await row.click({ button: 'right' });
+    await page.waitForTimeout(400);
+    console.log('layer menu:', await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"], .ctx-item')].map((el) => `${el.textContent.trim()}${el.getAttribute('aria-disabled') === 'true' ? ' (off)' : ''}`).join(' · ')));
+    await shot('44-layer-menu');
+    const before = await page.evaluate(() => window.__accra.editor.host.camera.position.toArray().map((v) => Math.round(v)));
+    await page.getByRole('menuitem', { name: /View/ }).click();
+    await page.waitForTimeout(3000);
+    console.log('  View flew the camera', JSON.stringify(before), '->', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.camera.position.toArray().map((v) => Math.round(v)))));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

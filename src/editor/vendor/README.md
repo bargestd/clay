@@ -39,6 +39,10 @@ cursors, applied from an effect in `src/editor/GameViewport.tsx`, not during a r
 `modules/terrain/` (Clay's sculpt brushes: `sculpt.ts`, `sculptModifiers.ts`, `SculptHud.tsx`, `sculptHud.css`) and
 `math/` (`heightfield.ts`, `noise.ts`, `prng.ts`, what the brushes run on). The brushes are given a small heightfield
 round each stamp by `src/editor/modules/sculpt.tsx`: Clay's whole-world heightfield would be 42 million points here.
+`ui/graduatedSlider.ts`, and `ui/GraduatedSlider.tsx` copied as `ui/GraduatedSliderView.tsx` (its contents
+unchanged: flight-sim imports it with a `.tsx` extension past the case-only clash with `graduatedSlider.ts`, which
+this project's TypeScript settings refuse); `../atmosphere/` (flight-sim's `src/atmosphere`: `spec.ts`, `presets.ts`,
+`timeAxis.ts`, `sunPosition.ts`, for the Sky's time of day).
 `modules/bridges/` (Clay's bridges: `bridgeClasses.ts`, `bridgeEntity.ts`, `bridgeGeometry.ts`, `bridgeMeshes.ts`,
 `catenary.ts`, `gradeSeparation.ts`, `interchanges.ts`, `limits.ts`, `spanLayout.ts`, `structures.ts`,
 `verticalAlignment.ts`, `bridgeStats.ts`, `bridgeEditing.ts`, `BridgesPanel.tsx`; not `BridgesScene.tsx` (React Three
@@ -72,7 +76,8 @@ next build, as in flight-sim.
 | `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface, Place Building, Place Asset, power line, tunnel), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look), sculpt bar, texture paint bar with the game's ground classes for layers, and bridge bar (its deck height over the ground rather than a world Y; Add Bridge where you look) |
 | `ui/Inspector.tsx` | Titled Properties; draws the owning module's fields (by the row's id first) |
 | `ui/Hierarchy.tsx` | Past 200 rows only those in view are drawn (988 rows re-rendering cost 150–225 ms an edit; windowed, 12 ms) |
-| `ui/StatusBar.tsx`, `ui/StatusToolbox.tsx`, `ui/DebugPanel.tsx` | The game's bar: Fly-to search, where you are, quality, night, trees, the edit switch; the Debug drop-up holds the labels (one switch and the kinds), the overlays, the terrain's debug and the city's layers; a Credits drop-up for the data licences |
+| `ui/StatusBar.tsx`, `ui/StatusToolbox.tsx`, `ui/DebugPanel.tsx` | The game's bar: Fly-to search, the location pin (its drop-up on hover), the readouts as icons in a row, the status line, Blocks, Isolate and White box while editing, quality, the Debug drop-up (the world's switches such as the trees, the labels and their kinds, the overlays, the terrain's debug, the city's layers, and the copyright link to its modal); Edit in play mode |
+| `ui/ContextMenu.tsx`, `ui/LayerRow.tsx`, `ui/Hierarchy.tsx` (also windowed past 200 rows) | `openMenuAt`: a menu of given sections at a point, for a Layers row's right-click (`src/editor/layerMenu.ts`) |
 | `ui/dockTabs.ts` | Properties in the right dock, Assets in the bottom strip |
 | `viewport/perf.ts` | Only the counters (the game's frame hook counts renders); Clay's render-on-demand pump is not used |
 

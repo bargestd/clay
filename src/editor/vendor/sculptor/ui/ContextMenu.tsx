@@ -41,6 +41,7 @@ import {
   type ContextMenuModel,
   type MenuActionItem,
   type MenuCursor,
+  type MenuContext,
   type MenuItem,
   type MenuProbe,
   type MenuSection,
@@ -90,6 +91,16 @@ export function openContextMenu(probe: MenuProbe): boolean {
   session = { model, at: { x: probe.pointer.x, y: probe.pointer.y } };
   emit();
   return true;
+}
+
+/**
+ * Accra Flight: open a menu of given sections at a point (the Layers rows' right-click: src/editor/layerMenu.ts),
+ * outside the canvas's hit-and-provider path.
+ */
+export function openMenuAt(sections: readonly MenuSection[], at: { x: number; y: number }, context: MenuContext): void {
+  if (!sections.some((sec) => sec.items.length > 0)) { closeContextMenu(); return; }
+  session = { model: { context, sections }, at };
+  emit();
 }
 
 export function closeContextMenu(): void {

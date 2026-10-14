@@ -2,12 +2,15 @@
 // heightfield sections are gone (the game draws every frame at its quality preset). In their place: the labels, one
 // switch and the kinds it shows (Kobina, 14 Oct 2026: "a single label toggle should be in the debug dropup and also
 // label kind options list with it"), the overlays, the terrain's debug controls (the old `?debug` panel) and the
-// city's layers, each switched on the live page.
+// city's layers, each switched on the live page; the world's switches (the trees) and the copyright link (a modal) are
+// here too (Kobina, 15 Oct 2026: moved off the status bar).
 import { useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { Section, Toggle, Slider, Select } from './controls';
 import { host } from '../../../host';
 import { LABEL_KINDS } from '../../../../ui/labels';
+import { statusControlList } from '../../../extensions';
+import { useTools } from '../../../tools';
 import type { TerrainMode } from '../../../../render/terrain';
 
 /** the city's layers by scene-object name prefix (main.ts setTerrain `layers`) */
@@ -44,6 +47,15 @@ export default function DebugPanel() {
 
   return (
     <div className="panel-body">
+      <p className="debug-credits">
+        <button type="button" className="link" onClick={() => useTools.getState().set({ creditsOpen: true })}>© Copyright and map data</button>
+      </p>
+      {/* (the switches extensions add: the trees) */}
+      {statusControlList().length > 0 && (
+        <Section title="World">
+          <div className="debug-switches">{statusControlList().map((C, i) => <C key={i} />)}</div>
+        </Section>
+      )}
       <Section title="Labels">
         <Toggle label="Labels (L)" value={labelsOn} onChange={(v) => setLabels(v)} />
         <div className={`kinds ${labelsOn ? '' : 'off'}`}>

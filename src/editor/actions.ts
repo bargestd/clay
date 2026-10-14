@@ -90,12 +90,22 @@ const size = new THREE.Vector3();
 
 /** fly the camera to frame the selection (F); false when nothing selected has a place */
 export function flyToSelection(): boolean {
+  return flyToEntities(useEditor.getState().selectedIds);
+}
+
+/** fly the camera to frame these rows (a group: what it holds); false when none has a place */
+export function flyToEntities(ids: readonly string[]): boolean {
   const s = useEditor.getState();
   const all = new THREE.Box3();
-  for (const id of s.selectedIds) {
+  const kids = new Map<string, string[]>();
+  for (const e of Object.values(s.entities)) if (e.parentId) { let k = kids.get(e.parentId); if (!k) kids.set(e.parentId, (k = [])); k.push(e.id); }
+  const visit = (id: string, depth: number) => {
     const e = s.entities[id];
-    if (e && moduleOf(e)?.bounds?.(e, box) && !box.isEmpty()) all.union(box);
-  }
+    if (!e || depth > 12) return;
+    if (moduleOf(e)?.bounds?.(e, box) && !box.isEmpty()) { all.union(box); return; }
+    for (const c of kids.get(id) ?? []) visit(c, depth + 1);
+  };
+  for (const id of ids) visit(id, 0);
   if (all.isEmpty()) return false;
   all.getCenter(centre);
   all.getSize(size);

@@ -469,6 +469,34 @@ it is seen within. Ranked over the city's names, it is switched with them (L) an
 ("Text placed in the editor"). A click on the label picks it. Saved in `world.json` `texts`.
 Perf: no draw, no GPU memory; a text is one more item of the labels' loop every other frame (the city has thousands).
 
+## 15 Oct 2026: the status bar cleaned up, Layers' right-click, the Sky as a group
+
+Kobina's list (15 Oct 2026), and what each became:
+- *Play button* off the status bar (the toolbar's Play and T leave the editor); in play mode the bar keeps *Edit*.
+- *Copyright*: off the bar, into the Debug drop-up as a link ("© Copyright and map data") that opens a modal with the
+  credits (`src/editor/ui/Credits.tsx`). Note: OpenStreetMap's attribution guidelines and Google's terms ask for the
+  credit to be visible where the map is shown, not one click away; the modal is what was asked for, and the
+  licences' wording is in the reply to Kobina.
+- *Trees* switch: into the Debug drop-up (a "World" section of what extensions add).
+- *Tool* readout: gone. *History*: a delta glyph and its count. FPS, selected, history and unsaved: one row of
+  icons and numbers.
+- *Night* switch: gone from the bar; the Sky's own row has flight-sim's time-of-day slider (its graduated slider and
+  nine stops, its sun model tilted for Accra's 5.6° N: the noon sun a little to the south); more than 4° below the
+  horizon is the city's night. The N key still switches night.
+- *Sky* as flight-sim's group: Sky (time of day, look) with Stars, Sky backdrop, Sun, Moon, Clouds under it, each a
+  settings row of its own; Moon (phase, moonlight) and Stars (brightness) tune the volumetric sky's night look
+  (High, Ultra). What the single Sky row saved before is read from there (`movedFrom`).
+- *Where you are*: a pin; hovering it opens a drop-up with the place, street, height, speed, position and buildings
+  loaded (its readout timer runs only while it is open).
+- *Blocks* and *Isolate*, and *White box*: from the toolbar to the status bar.
+- *Graphics quality should…*: the sentence was cut off; asked.
+Layers: a right-click on a row opens Clay's context menu with View (the camera flies to it; a group, to what it
+holds), Hide or Show, Lock or Unlock, Duplicate and Delete (greyed with the reason where the row cannot be).
+Copied from flight-sim unchanged: `atmosphere/{spec,presets,timeAxis,sunPosition}.ts`, `ui/graduatedSlider.ts`, and
+`ui/GraduatedSlider.tsx` as `GraduatedSliderView.tsx` (flight-sim imports it with its `.tsx` extension to get past
+the case-only clash with `graduatedSlider.ts`; this project's TypeScript settings do not allow that import).
+Perf: nothing per frame; the bar holds fewer elements and its location readout runs only while its drop-up is open.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:

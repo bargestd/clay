@@ -3,19 +3,16 @@
  * icon button; clicking it opens a drop-up popover with that tool's content.
  * Currently hosts the Debug panel; more tools can be appended to TOOLS.
  *
- * Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/StatusToolbox.tsx, with the data credits
- * appended (they were a panel over the bottom of the view; the licences still ask for them to be shown).
+ * Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/StatusToolbox.tsx. The data credits are a
+ * link in the Debug drop-up now, opening a modal (src/editor/ui/Credits.tsx).
  */
 import { useRef, useState } from 'react';
 import { Icon } from './icons';
 import { useDismissOnOutside } from './useDismissOnOutside';
 import DebugPanel from './DebugPanel';
-import Credits from '../../../ui/Credits';
 
 const TOOLS: { id: string; icon: string; title: string; Comp: React.ComponentType; label?: string }[] = [
   { id: 'debug', icon: 'debug', title: 'Debug', Comp: DebugPanel },
-  // (the short credit stays on screen: the data licences ask for it)
-  { id: 'credits', icon: 'credits', title: 'Map data and credits', Comp: Credits, label: 'OpenStreetMap · Google · Copernicus' },
 ];
 
 export default function StatusToolbox() {

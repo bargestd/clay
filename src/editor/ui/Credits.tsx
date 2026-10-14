@@ -1,8 +1,11 @@
-// The data credits, in the status bar's drop-up (they were a panel over the foot of the view). The licences ask for
-// them to be shown where the map is used (OpenStreetMap's ODbL, Google Open Buildings' and ESA WorldCover's CC BY,
-// Copernicus): the drop-up's button keeps the short form on screen, this is the long one. ATTRIBUTION.md has the
-// full list.
+// The data credits: a modal from the Debug drop-up's Copyright link (Kobina, 15 Oct 2026: they were a drop-up whose
+// button kept the short form on the status bar). The licences ask for them to be shown where the map is used
+// (OpenStreetMap's ODbL, Google Open Buildings' and ESA WorldCover's CC BY, Copernicus); ATTRIBUTION.md has the full
+// list.
+import { useEffect } from 'react';
+import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
+import { useTools } from '../tools';
 
 export default function Credits() {
   const lines = host().manifest.attribution;
@@ -14,6 +17,32 @@ export default function Credits() {
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">openstreetmap.org/copyright</a>.
         The map packs are a derivative database offered under the same licence.
       </p>
+    </div>
+  );
+}
+
+/** the credits over the page (useTools().creditsOpen) */
+export function CreditsModal() {
+  const open = useTools((s) => s.creditsOpen);
+  const close = () => useTools.getState().set({ creditsOpen: false });
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', k, true);
+    return () => document.removeEventListener('keydown', k, true);
+  }, [open]);
+  if (!open) return null;
+  return (
+    <div className="bmod-back clay" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="bmod credits-mod" role="dialog" aria-label="Copyright and map data">
+        <header className="bmod-head">
+          <Icon name="credits" size={15} />
+          <b>Copyright and map data</b>
+          <span className="bmod-sub">what the city is made from, and the licences it is shown under</span>
+          <button type="button" className="bmod-x" title="Close (Esc)" onClick={close}><Icon name="close" size={14} /></button>
+        </header>
+        <Credits />
+      </div>
     </div>
   );
 }

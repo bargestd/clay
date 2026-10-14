@@ -5,7 +5,7 @@ import { registerSelectionMenu } from '@sculptor/state/selectionMenu';
 import { setEditPolicy, useEditor } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
 import { moduleOf, registerAccra } from '../accra';
-import { groundModule, inlandModule, lifeModule, seaModule, skyModule } from './world';
+import { cloudsModule, groundModule, inlandModule, lifeModule, moonModule, seaModule, skyBackdropModule, skyModule, starsModule, sunModule } from './world';
 import { sculptModule } from './sculpt';
 import { paintModule } from './paint';
 import { powerLinesModule } from './powerLines';
@@ -28,6 +28,9 @@ export function registerAccraModules(): void {
   // extensions first: they add fields to the settings rows made below (src/editor/extensions.ts)
   loadExtensions();
   registerAccra(skyModule());
+  // (its parts, flight-sim's Sky group: seeded in the reverse of this order, so Layers lists Stars, Sky backdrop, Sun,
+  // Moon, Clouds under the Sky)
+  for (const m of [cloudsModule(), moonModule(), sunModule(), skyBackdropModule(), starsModule()]) registerAccra(m);
   // (before the Ground: both are `terrain`, and a sculpt layer's kind finds the first; the Ground row goes by its id)
   registerAccra(sculptModule());
   registerAccra(paintModule());

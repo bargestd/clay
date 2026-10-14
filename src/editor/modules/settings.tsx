@@ -14,11 +14,22 @@ import { onFrame } from '../frame';
 import { setData, setDataStep, Note } from '../ui/props';
 import { settingsFieldsFor } from '../extensions';
 import type { SettingValue } from '../../data/worldEdits';
+import GraduatedSlider, { type GraduatedSliderMark } from '@sculptor/ui/GraduatedSliderView';
+import { TIME_STOPS } from '../vendor/atmosphere/timeAxis';
+import { formatClock } from '../vendor/atmosphere/sunPosition';
+
+/** flight-sim's time-of-day stops as the slider's marks, and its day painted along the track (modules/sky/SkyModules.tsx) */
+const TIME_MARKS: readonly GraduatedSliderMark[] = TIME_STOPS.map((stop) => ({ value: stop.timeOfDay, label: stop.label, hint: stop.description }));
+const DAY_TRACK_GRADIENT = [
+  'linear-gradient(90deg', '#0d1230 0%', '#141c46 18%', '#8a4a3a 25%', '#5f8fc0 33%', '#87b8dd 50%', '#5f8fc0 67%',
+  '#a05a30 75%', '#141c46 82%', '#0d1230 100%)',
+].join(', ');
 
 export interface Field {
   k: string;
   label: string;
-  type: 'number' | 'bool' | 'choice' | 'color';
+  /** 'time': a time of day (0 midnight .. 1), flight-sim's graduated slider with its stops */
+  type: 'number' | 'bool' | 'choice' | 'color' | 'time';
   min?: number;
   max?: number;
   step?: number;
@@ -46,10 +57,16 @@ export interface SettingsSpec {
   /** the Layers eye: hide or show this part of the world while editing (a view only: nothing is saved, and leaving
    *  the editor shows it again) */
   view?: (hidden: boolean) => void;
+  /** the row it is filed under (the Sky's parts under the Sky) */
+  parentId?: string;
+  /** its fields saved under another row before (the sky's sun, clouds and backdrop under `sky`): taken from there */
+  movedFrom?: string;
+  /** its glyph in Layers, when not its kind's */
+  icon?: string;
 }
 
 /** the data keys that are not settings */
-const META = new Set(['undeletable']);
+const META = new Set(['undeletable', 'icon']);
 
 export function settingsModule(spec: SettingsSpec): AccraModule {
   // (and the fields extensions add to this row)
@@ -127,8 +144,11 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
     title: spec.title,
     kind: spec.kind,
     seed() {
-      const saved = host().worldEdits.data.settings[spec.id] ?? {};
-      return [entity({ id: spec.id, name: spec.name, kind: spec.kind, data: { ...saved, undeletable: true } })];
+      const all = host().worldEdits.data.settings, saved = { ...(all[spec.id] ?? {}) };
+      // (fields saved under the row they used to be on)
+      const old = spec.movedFrom ? all[spec.movedFrom] : undefined;
+      if (old) for (const f of spec.fields) if (f.k in old && !(f.k in saved)) saved[f.k] = old[f.k];
+      return [entity({ id: spec.id, name: spec.name, kind: spec.kind, parentId: spec.parentId ?? null, data: { ...saved, undeletable: true, ...(spec.icon ? { icon: spec.icon } : {}) } })];
     },
     apply,
     removed() { /* undeletable */ },
@@ -164,6 +184,22 @@ function FieldControl({ f, e }: { f: Field; e: EntityBase }) {
         max={(f.max ?? 1) * sc}
         step={(f.step ?? 0.01) * sc}
         onChange={(x) => setData(e.id, f.k, x / sc)}
+      />
+    );
+  }
+  if (f.type === 'time') {
+    return (
+      <GraduatedSlider
+        label={label}
+        value={Number(v)}
+        min={0}
+        max={1}
+        marks={TIME_MARKS}
+        format={formatClock}
+        trackBackground={DAY_TRACK_GRADIENT}
+        onChange={(x) => setData(e.id, f.k, x)}
+        onMarkSelect={(_, i) => setDataStep(e.id, f.k, TIME_STOPS[i].timeOfDay, f.label)}
+        onEditStart={() => useEditor.getState().pushHistory(f.label)}
       />
     );
   }

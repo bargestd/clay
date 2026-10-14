@@ -6,6 +6,8 @@ import { Btn } from '@sculptor/ui/controls';
 import { host } from '../host';
 import { coalesce, settingsModule, type Field } from './settings';
 import type { SkyPresetName } from '../../sky/vendor/presets';
+import { PRESETS as SKY_PRESETS } from '../../sky/vendor/presets';
+import { sunDirection } from '../vendor/atmosphere/sunPosition';
 
 const deg = THREE.MathUtils.radToDeg, rad = THREE.MathUtils.degToRad;
 const hex = (c: THREE.Color) => '#' + c.getHexString();
@@ -99,40 +101,134 @@ function lookField(k: 'exposure' | 'sun' | 'hemi' | 'env', label: string, min: n
   };
 }
 
+// ---- the time of day (flight-sim's axis: 0 midnight, 0.5 noon; its sun model, tilted for Accra's 5.6° N: the
+// noon sun stands a little to the south). The sun follows it; with the sun more than 4° down the city goes to night.
+const ACCRA_TILT = -THREE.MathUtils.degToRad(5.6);
+let timeNow: number | null = null;
+/** the time the sky shows now: what was set, else read off the game's sun (or midnight at night) */
+function timeOfDayNow(): number {
+  if (timeNow !== null) return timeNow;
+  if (host().night()) return 0;
+  const { az, el } = sunAngles();
+  const cosH = THREE.MathUtils.clamp(Math.sin(rad(el)) / Math.cos(ACCRA_TILT), -1, 1);
+  const H = Math.acos(cosH) * (az < 180 ? -1 : 1);
+  return H / (Math.PI * 2) + 0.5;
+}
+const applyTime = coalesce(() => {
+  const h = host(), t = timeNow ?? 0.36;
+  const [x, y, z] = sunDirection(t, ACCRA_TILT, 0);
+  const el = deg(Math.asin(THREE.MathUtils.clamp(y, -1, 1))), az = (deg(Math.atan2(x, -z)) + 360) % 360;
+  const night = el < -4;
+  if (h.night() !== night) h.setNight(night);
+  if (!night) { sunWant = { az, el: Math.max(el, 2) }; applySun(); }
+}, 60);
+
+/** the night look's moon and stars (the volumetric sky's moonlit night, High and Ultra), re-applied when at night */
+const nightWant: { phase?: number; moon?: number; stars?: number } = {};
+const retuneNight = coalesce(() => {
+  const v = host().lighting?.vsky;
+  if (!v) return;
+  const want = { ...nightWant };
+  v.looks = {
+    ...v.looks,
+    night: {
+      ...v.looks.night,
+      tune: (p) => {
+        if (want.phase !== undefined) p.time.moon.phase = want.phase;
+        if (want.moon !== undefined) p.time.moon.intensity = want.moon;
+        if (want.stars !== undefined) p.nightSky.intensity = want.stars;
+      },
+    },
+  };
+  if (v.night) v.apply();
+}, 400);
+function nightField(k: 'phase' | 'moon' | 'stars', label: string, min: number, max: number, step: number, group: string): Field {
+  return {
+    k, label, type: 'number', min, max, step, group,
+    get: () => {
+      const v = host().lighting?.vsky;
+      if (!v) return undefined;
+      const p = SKY_PRESETS[v.looks.night.preset];
+      return nightWant[k] ?? (k === 'phase' ? p.time.moon.phase : k === 'moon' ? p.time.moon.intensity : p.nightSky.intensity);
+    },
+    set: (v) => { nightWant[k] = Number(v); retuneNight(); },
+  };
+}
+
+/** The Sky, as flight-sim's: a group whose own row holds the time of day and the look, with the things a sky is made
+ *  of under it (Kobina, 15 Oct 2026). Each is a row of the world's settings, saved under its own id; what the single
+ *  Sky row saved before is taken from there (`movedFrom`). */
 export const skyModule = () => settingsModule({
   view: (hidden) => { host().sky.mesh.visible = !hidden; },
   id: 'sky', kind: 'sky', name: 'Sky', title: 'Sky',
   fields: [
-    { k: 'night', label: 'Night', type: 'bool', group: 'Time', get: () => host().night(), set: (v) => { if (host().night() !== v) host().setNight(v === true); } },
     {
-      k: 'sunAz', label: 'Sun bearing (° from north)', type: 'number', min: 0, max: 360, step: 1, group: 'Time',
+      k: 'time', label: 'Time of day', type: 'time', group: 'Time',
+      get: () => timeOfDayNow(), set: (v) => { timeNow = Number(v); applyTime(); },
+    },
+    {
+      k: 'look', label: 'Look', type: 'choice', options: LOOKS, group: 'Look',
+      get: () => host().lighting?.vsky?.looks.day.preset, set: (v) => { lookWant = v as SkyPresetName; rebakeSky(); },
+    },
+  ],
+  note: () => 'The sun follows the time of day (the N key still switches night); its rows below set the light, the clouds, the moon and the stars.',
+});
+
+export const sunModule = () => settingsModule({
+  id: 'sun', kind: 'sky', name: 'Sun', title: 'Sun', parentId: 'sky', movedFrom: 'sky', icon: 'light',
+  fields: [
+    {
+      k: 'sunAz', label: 'Sun bearing (° from north)', type: 'number', min: 0, max: 360, step: 1, group: 'Sun',
       get: () => sunAngles().az, set: (v, d) => { sunWant = { az: Number(v), el: Number(d.sunEl ?? sunAngles().el) }; applySun(); },
     },
     {
-      k: 'sunEl', label: 'Sun height (°)', type: 'number', min: 2, max: 90, step: 0.5, group: 'Time',
+      k: 'sunEl', label: 'Sun height (°)', type: 'number', min: 2, max: 90, step: 0.5, group: 'Sun',
       get: () => sunAngles().el, set: (v, d) => { sunWant = { az: Number(d.sunAz ?? sunAngles().az), el: Number(v) }; applySun(); },
     },
+    lookField('sun', 'Sunlight ×', 0.5, 6, 0.05),
+  ],
+  note: () => 'The time of day (on Sky) moves the sun; these set it by hand.',
+});
+
+export const skyBackdropModule = () => settingsModule({
+  id: 'skyBackdrop', kind: 'sky', name: 'Sky backdrop', title: 'Sky backdrop', parentId: 'sky', movedFrom: 'sky',
+  fields: [
     {
       k: 'haze', label: 'Haze distance (km)', type: 'number', min: 4000, max: 120000, step: 500, scale: 0.001, group: 'Air',
       get: () => host().shared.uHaze.value, set: (v) => { host().shared.uHaze.value = Number(v); },
     },
     lookField('exposure', 'Exposure', 0.2, 1.6, 0.01),
-    lookField('sun', 'Sunlight ×', 0.5, 6, 0.05),
     lookField('hemi', 'Sky fill ×', 0.1, 2, 0.05),
     lookField('env', 'Reflections ×', 0.2, 2, 0.05),
-    {
-      k: 'look', label: 'Look', type: 'choice', options: LOOKS, group: 'Clouds (volumetric sky)',
-      get: () => host().lighting?.vsky?.looks.day.preset, set: (v) => { lookWant = v as SkyPresetName; rebakeSky(); },
-    },
+  ],
+  note: () => (host().lighting ? '' : 'Low and Medium light the city without the lighting chain: exposure and the light multipliers are High and Ultra only.'),
+});
+
+export const cloudsModule = () => settingsModule({
+  id: 'clouds', kind: 'sky', name: 'Clouds', title: 'Clouds', parentId: 'sky', movedFrom: 'sky', icon: 'clouds',
+  fields: [
     cloudField('coverage', 'Cloud cover', 0, 1, 0.01),
     cloudField('density', 'Cloud density', 0.005, 0.3, 0.005),
     cloudField('altitude', 'Cloud base (m)', 300, 4000, 10),
     cloudField('windHeading', 'Wind from (°)', 0, 360, 1),
     cloudField('windSpeed', 'Wind speed (m/s)', 0, 40, 0.5),
   ],
-  note: () => (host().lighting
-    ? host().lighting?.vsky ? 'The clouds move live; their colours and the haze follow when you let go.' : 'This preset draws the plain sky dome: no volumetric clouds.'
-    : 'Low and Medium light the city without the lighting chain: exposure and the light multipliers are High and Ultra only.'),
+  note: () => (host().lighting?.vsky ? 'The clouds move live; their colours and the haze follow when you let go.' : 'This preset draws the plain sky dome: no volumetric clouds (High and Ultra have them).'),
+});
+
+export const moonModule = () => settingsModule({
+  id: 'moon', kind: 'sky', name: 'Moon', title: 'Moon', parentId: 'sky', icon: 'moon',
+  fields: [
+    nightField('phase', 'Phase', 0, 1, 0.01, 'Moon'),
+    nightField('moon', 'Moonlight', 0, 4, 0.05, 'Moon'),
+  ],
+  note: () => (host().lighting?.vsky ? 'The night look\'s moon: it rises opposite the sun.' : 'The moon is the volumetric sky\'s (High and Ultra).'),
+});
+
+export const starsModule = () => settingsModule({
+  id: 'stars', kind: 'sky', name: 'Stars', title: 'Stars', parentId: 'sky', icon: 'stars',
+  fields: [nightField('stars', 'Star brightness', 0, 4, 0.05, 'Stars')],
+  note: () => (host().lighting?.vsky ? 'The night look\'s stars.' : 'The stars are the volumetric sky\'s (High and Ultra).'),
 });
 
 // ------------------------------------------------------------------ ground

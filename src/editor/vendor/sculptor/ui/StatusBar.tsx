@@ -1,13 +1,15 @@
 // Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/StatusBar.tsx. It is the game's bar in play
-// mode too: Fly-to search (moved here from the top of the page), where you are, the frame rate, quality, night and
-// trees, the Debug and Credits drop-ups, and the switch into the editor. The editor's own readouts (tool, selection,
-// history, the edits not yet saved) join it while editing.
+// mode too: Fly-to search, the frame rate, quality, the Debug drop-up (labels, the trees, overlays, the copyright),
+// and the switch into the editor. While editing: where you are (a pin whose drop-up shows it on hover), the readouts
+// as icons in a row (frames a second, selected, the history's steps, edits not saved), the status line, the Blocks
+// window and Isolate, and white box (Kobina, 15 Oct 2026: the bar cleaned up, the Play button gone: the toolbar has it).
 import { useEditor } from '@sculptor/state/store';
 import StatusToolbox from './StatusToolbox';
 import { useRenderFps } from './usePerf';
 import { Icon } from './icons';
 import SearchBox from '../../../ui/SearchBox';
-import { FlightLine, GameControls } from '../../../ui/GameStatus';
+import { GameControls, LocationPin } from '../../../ui/GameStatus';
+import { useTools } from '../../../tools';
 
 /**
  * The old hint read "LMB sculpt/paint · drag to orbit" for every tool, which stopped being
@@ -27,6 +29,32 @@ const navigationHint = (navMode: boolean, cameraMode: string, tool: string): str
   return `${tool} — click to use · drag orbits · wheel zooms`;
 };
 
+/** the Blocks window and Isolate, and white box (they were in the toolbar) */
+function EditSwitches() {
+  const blocks = useEditor((s) => s.blocks);
+  const isolated = useEditor((s) => s.isolated);
+  const isolate = useEditor((s) => s.isolate);
+  const tool = useEditor((s) => s.activeTool);
+  const whiteBox = useTools((s) => s.whiteBox);
+  return (
+    <span className="gamectl">
+      <button className={`status-tool-btn ${tool === 'blocks' ? 'on' : ''}`} title="Blocks (B): the city's map of 500 m blocks, to name, lock, pick and isolate them; in the view a click picks a block, Shift-click adds one, Shift-drag a rectangle"
+        onClick={() => { useEditor.getState().setTool('blocks'); useTools.getState().set({ blocksOpen: true }); }}>
+        <Icon name="blocks" size={13} /> Blocks
+      </button>
+      <button className={`status-tool-btn ${isolated.length ? 'on' : ''}`} disabled={!isolated.length && !blocks.length}
+        title={isolated.length ? `Show the whole city again (I) — ${isolated.length} block${isolated.length > 1 ? 's' : ''} isolated` : 'Isolate the picked blocks for editing (I)'}
+        onClick={() => isolate(isolated.length ? [] : blocks)}>
+        <Icon name="isolate" size={13} />
+      </button>
+      <button className={`status-tool-btn ${whiteBox ? 'on' : ''}`} title="White box: the city's models drawn plain, without their materials' painting (faster while editing)"
+        onClick={() => useTools.getState().set({ whiteBox: !whiteBox })}>
+        <Icon name="whitebox" size={13} /> White box
+      </button>
+    </span>
+  );
+}
+
 export default function StatusBar() {
   const tool = useEditor((s) => s.activeTool);
   const navMode = useEditor((s) => s.navMode);
@@ -45,19 +73,24 @@ export default function StatusBar() {
   return (
     <div className="statusbar">
       <SearchBox />
-      <FlightLine />
-      <span>FPS: <b style={{ color: fpsColor }}>{fps === 0 ? '…' : fps}</b></span>
-      {editing && <span>Tool: <b>{navMode ? 'navigate' : tool}</b></span>}
-      {editing && <span>Selected: <b>{sel}</b></span>}
-      {editing && <span>History: <b>{past}</b></span>}
-      {editing && dirty > 0 && <span>Unsaved: <b style={{ color: 'var(--warn)' }}>{dirty}</b></span>}
+      {editing && <LocationPin />}
+      <span className="status-stats">
+        <span title="Frames a second"><Icon name="fps" size={13} /> <b style={{ color: fpsColor }}>{fps === 0 ? '…' : fps}</b></span>
+        {editing && <span title="Selected"><Icon name="select" size={13} /> <b>{sel}</b></span>}
+        {editing && <span title="History: the steps undo can take back"><Icon name="delta" size={12} /> <b>{past}</b></span>}
+        {editing && dirty > 0 && <span title="Edits not saved yet (Ctrl+S saves)"><Icon name="unsaved" size={13} /> <b style={{ color: 'var(--warn)' }}>{dirty}</b></span>}
+      </span>
       {status && <span className="status-msg">{status}</span>}
       <span className="push-right">{editing ? navigationHint(navMode, cam, tool) : ''}</span>
+      {editing && <EditSwitches />}
       <GameControls />
       <StatusToolbox />
-      <button className={`status-tool-btn status-edit ${editing ? 'on' : ''}`} title={editing ? 'Back to flying (T)' : 'Edit the world (T)'} onClick={() => setEditing(!editing)}>
-        <Icon name={editing ? 'close' : 'move'} size={14} /> {editing ? 'Play' : 'Edit'}
-      </button>
+      {/* (into the editor; out of it is the toolbar's Play, or T) */}
+      {!editing && (
+        <button className="status-tool-btn status-edit" title="Edit the world (T)" onClick={() => setEditing(true)}>
+          <Icon name="move" size={14} /> Edit
+        </button>
+      )}
     </div>
   );
 }

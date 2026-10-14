@@ -47,6 +47,8 @@ export interface LayerRowProps {
   onDragOver: (row: HierarchyRow, event: React.DragEvent) => void;
   onDrop: (row: HierarchyRow) => void;
   onDragEnd: () => void;
+  /** Accra Flight: the row's right-click menu (src/editor/layerMenu.ts) */
+  onContextMenu?: (row: HierarchyRow, event: React.MouseEvent) => void;
 }
 
 export function LayerRow({
@@ -63,6 +65,7 @@ export function LayerRow({
   onDragOver,
   onDrop,
   onDragEnd,
+  onContextMenu,
 }: LayerRowProps) {
   const entity = row.entity;
   const className = [
@@ -87,6 +90,11 @@ export function LayerRow({
       }}
       onDragEnd={onDragEnd}
       onClick={(event) => onSelect(row, event)}
+      onContextMenu={(event) => {
+        if (!onContextMenu) return;
+        event.preventDefault();
+        onContextMenu(row, event);
+      }}
     >
       <span className="hier-grip" title="Drag to reorder, or onto a group to file it inside">
         <Icon name="grip" size={13} />

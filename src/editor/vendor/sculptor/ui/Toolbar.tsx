@@ -11,7 +11,6 @@ import { ZOOM_ICON } from './zoomIcon';
 import { useDismissOnOutside } from './useDismissOnOutside';
 import { saveAll, downloadAll, exportGlb, openWorld } from '../../../actions';
 import { toolButtonList } from '../../../extensions';
-import { useTools } from '../../../tools';
 
 const TRANSFORM: { id: ToolId; label: string }[] = [
   { id: 'select', label: 'Select (V)' },
@@ -77,12 +76,8 @@ export default function Toolbar() {
   const selectedIds = useEditor((s) => s.selectedIds);
   const editActive = (id: string) => !navMode && activeTool === id;
 
-  const blocks = useEditor((s) => s.blocks);
-  const isolated = useEditor((s) => s.isolated);
-  const isolate = useEditor((s) => s.isolate);
   const dirty = useEditor((s) => s.dirty);
   const setEditing = useEditor((s) => s.setEditing);
-  const whiteBox = useTools((s) => s.whiteBox);
 
   return (
     <div className="toolbar">
@@ -102,20 +97,6 @@ export default function Toolbar() {
             <Icon name={t.id} />
           </button>
         ))}
-      </div>
-
-      <div className="tool-group">
-        <button className={`tool wide ${editActive('blocks') ? 'tool-active' : ''}`} title="Blocks (B): the city's map of 500 m blocks, to name, lock, pick and isolate them; in the view a click picks a block, Shift-click adds one, Shift-drag a rectangle" onClick={() => { setTool('blocks'); useTools.getState().set({ blocksOpen: true }); }}>
-          <Icon name="blocks" /> Blocks
-        </button>
-        <button
-          className={`tool ${isolated.length ? 'tool-active' : ''}`}
-          title={isolated.length ? `Show the whole city again (I) — ${isolated.length} block${isolated.length > 1 ? 's' : ''} isolated` : 'Isolate the picked blocks for editing (I)'}
-          disabled={!isolated.length && !blocks.length}
-          onClick={() => isolate(isolated.length ? [] : blocks)}
-        >
-          <Icon name="isolate" />
-        </button>
       </div>
 
       <div className="tool-group">
@@ -162,12 +143,6 @@ export default function Toolbar() {
             a `setTool` and not a `setCameraMode`: it owns its own drag. */}
         <button className={`tool ${editActive('zoom') ? 'tool-active' : ''}`} title="Zoom (Z) — drag right/up to zoom in · click to step in · ⌥click to step out" onClick={() => setTool('zoom')}>
           <Icon name={ZOOM_ICON} />
-        </button>
-      </div>
-
-      <div className="tool-group">
-        <button className={`tool wide ${whiteBox ? 'tool-active' : ''}`} title="White box: the city's models drawn plain, without their materials' painting (faster while editing)" onClick={() => useTools.getState().set({ whiteBox: !whiteBox })}>
-          <Icon name="whitebox" /> White box
         </button>
       </div>
 
