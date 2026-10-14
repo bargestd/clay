@@ -1,0 +1,110 @@
+// Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/Toolbar.tsx. The groups are the game's: the
+// transform tools (scale is X here, S flies backwards), the grid's blocks and isolation, the place tools for what the
+// game can place, and Save into the world data instead of Clay's project file and GLB export.
+import { useEditor } from '@sculptor/state/store';
+import type { ToolId } from '@sculptor/core/types';
+import { Icon } from './icons';
+import ToolGroupButton, { type GroupTool } from './ToolGroupButton';
+import { ZOOM_ICON } from './zoomIcon';
+import { saveAll, downloadAll } from '../../../actions';
+import { toolButtonList } from '../../../extensions';
+
+const TRANSFORM: { id: ToolId; label: string }[] = [
+  { id: 'select', label: 'Select (V)' },
+  { id: 'move', label: 'Move (M)' },
+  { id: 'rotate', label: 'Turn (R)' },
+  { id: 'scale', label: 'Stretch (X)' },
+];
+
+// related tools housed in fly-out group buttons
+const ROAD_GROUP: GroupTool[] = [
+  { id: 'place.structure', label: 'Footbridge', icon: 'place.structure' },
+  { id: 'road.surface', label: 'Road surface', icon: 'road.surface' },
+];
+
+export default function Toolbar() {
+  const activeTool = useEditor((s) => s.activeTool);
+  const navMode = useEditor((s) => s.navMode);
+  const setTool = useEditor((s) => s.setTool);
+  const cameraMode = useEditor((s) => s.cameraMode);
+  const setCameraMode = useEditor((s) => s.setCameraMode);
+  const undo = useEditor((s) => s.undo);
+  const redo = useEditor((s) => s.redo);
+  const duplicate = useEditor((s) => s.duplicateEntities);
+  const remove = useEditor((s) => s.removeEntities);
+  const selectedIds = useEditor((s) => s.selectedIds);
+  const editActive = (id: string) => !navMode && activeTool === id;
+
+  const blocks = useEditor((s) => s.blocks);
+  const isolated = useEditor((s) => s.isolated);
+  const isolate = useEditor((s) => s.isolate);
+  const dirty = useEditor((s) => s.dirty);
+  const setEditing = useEditor((s) => s.setEditing);
+
+  return (
+    <div className="toolbar">
+      <span className="brand"><Icon name="globe" size={16} /> Accra Flight · Editor</span>
+
+      <div className="tool-group">
+        {TRANSFORM.map((t) => (
+          <button key={t.id} className={`tool ${editActive(t.id) ? 'tool-active' : ''}`} title={t.label} onClick={() => setTool(t.id)}>
+            <Icon name={t.id} />
+          </button>
+        ))}
+      </div>
+
+      <div className="tool-group">
+        <button className={`tool wide ${editActive('blocks') ? 'tool-active' : ''}`} title="Blocks (B): the 500 m grid; click a block, Shift-click to add, Shift-drag a rectangle; the Blocks panel has the map" onClick={() => setTool('blocks')}>
+          <Icon name="blocks" /> Blocks
+        </button>
+        <button
+          className={`tool ${isolated.length ? 'tool-active' : ''}`}
+          title={isolated.length ? `Show the whole city again (I) — ${isolated.length} block${isolated.length > 1 ? 's' : ''} isolated` : 'Isolate the picked blocks for editing (I)'}
+          disabled={!isolated.length && !blocks.length}
+          onClick={() => isolate(isolated.length ? [] : blocks)}
+        >
+          <Icon name="isolate" />
+        </button>
+      </div>
+
+      <div className="tool-group">
+        {/* (what extensions add: the plant tools) */}
+        {toolButtonList().map((b) => (
+          <button key={b.id} className={`tool ${editActive(b.id) ? 'tool-active' : ''}`} title={b.label} onClick={() => setTool(b.id)}>
+            <Icon name={b.icon} />
+          </button>
+        ))}
+        <ToolGroupButton tools={ROAD_GROUP} defaultToolId="place.structure" title="Roads" />
+        <button className={`tool ${editActive('area.draw') ? 'tool-active' : ''}`} title="Name an area: click its corners, Enter or double-click to close it" onClick={() => setTool('area.draw')}>
+          <Icon name="area.draw" />
+        </button>
+      </div>
+
+      <div className="tool-group">
+        <button className="tool" title="Undo (Ctrl+Z)" onClick={undo}><Icon name="undo" /></button>
+        <button className="tool" title="Redo (Ctrl+Y)" onClick={redo}><Icon name="redo" /></button>
+        <button className="tool" title="Duplicate (Ctrl+D)" onClick={() => duplicate(selectedIds)} disabled={!selectedIds.length}><Icon name="duplicate" /></button>
+        <button className="tool" title="Delete (Del)" onClick={() => remove(selectedIds)} disabled={!selectedIds.length}><Icon name="delete" /></button>
+      </div>
+
+      <div className="tool-group">
+        <button className={`tool ${navMode && cameraMode === 'orbit' ? 'tool-active' : ''}`} title="Orbit Camera (O): drag orbits" onClick={() => setCameraMode('orbit')}><Icon name="orbit" /></button>
+        <button className={`tool ${navMode && cameraMode === 'pan' ? 'tool-active' : ''}`} title="Pan Camera (H): drag pans" onClick={() => setCameraMode('pan')}><Icon name="pan" /></button>
+        <button className={`tool ${navMode && cameraMode === 'fly' ? 'tool-active' : ''}`} title="Fly Camera (F): drag looks round, W A S D fly" onClick={() => setCameraMode('fly')}><Icon name="fly" /></button>
+        {/* Zoom sits with orbit/pan/fly because that is where a user looks for it, but it is
+            a `setTool` and not a `setCameraMode`: it owns its own drag. */}
+        <button className={`tool ${editActive('zoom') ? 'tool-active' : ''}`} title="Zoom (Z): drag up or right to zoom in, down or left to zoom out" onClick={() => setTool('zoom')}>
+          <Icon name={ZOOM_ICON} />
+        </button>
+      </div>
+
+      <div className="tool-group push-right">
+        <button className={`tool wide ${dirty ? 'tool-active' : ''}`} title="Save into the world data (Ctrl+S)" onClick={() => void saveAll()}>
+          <Icon name="save" /> {dirty ? 'Save' : 'Saved'}
+        </button>
+        <button className="tool wide" title="Download the edit files (world.json, city-edits.json)" onClick={downloadAll}><Icon name="download" /> Files</button>
+        <button className="tool wide" title="Close the editor (T)" onClick={() => setEditing(false)}><Icon name="close" /> Play</button>
+      </div>
+    </div>
+  );
+}

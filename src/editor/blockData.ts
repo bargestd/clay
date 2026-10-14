@@ -1,0 +1,57 @@
+// What an isolated block holds, from the editor's worker (src/workers/editor.worker.ts), kept while it is isolated:
+// its buildings' outlines, for the Layers rows and for telling which one a click hit. (Its plants: the plants
+// extension, src/editor/ext/plants/data.ts.)
+import { host } from './host';
+import { parseKey } from './modules/blocks';
+import type { BlockBuildings, EditorRequest, EditorResponse } from '../workers/editor.worker';
+
+let worker: Worker | null = null;
+let nextId = 1;
+const waiting = new Map<number, (r: EditorResponse) => void>();
+const buildings = new Map<string, Promise<BlockBuildings | null>>();
+/** answers that have arrived, for the synchronous paths (a click's hit test) */
+const readyB = new Map<string, BlockBuildings | null>();
+const forgetters: ((key: string) => void)[] = [];
+
+type Ask = EditorRequest extends infer T ? (T extends unknown ? Omit<T, 'id'> : never) : never;
+
+function ask(m: Ask): Promise<EditorResponse> {
+  worker ??= (() => {
+    const w = new Worker(new URL('../workers/editor.worker.ts', import.meta.url), { type: 'module', name: 'editor' });
+    w.onmessage = (e: MessageEvent<EditorResponse>) => { const f = waiting.get(e.data.id); waiting.delete(e.data.id); f?.(e.data); };
+    return w;
+  })();
+  const id = nextId++;
+  return new Promise((resolve) => { waiting.set(id, resolve); worker!.postMessage({ ...m, id } as EditorRequest); });
+}
+
+function packFile(ci: number, cj: number): string | null {
+  const h = host(), per = h.frame.chunksPerPack;
+  return h.manifest.packs.find((p) => p.i === Math.floor(ci / per) && p.j === Math.floor(cj / per))?.file ?? null;
+}
+
+/** a block's buildings (read once while it is isolated) */
+export function blockBuildings(key: string): Promise<BlockBuildings | null> {
+  let p = buildings.get(key);
+  if (p) return p;
+  const [ci, cj] = parseKey(key), h = host();
+  const file = packFile(ci, cj);
+  p = file
+    ? ask({ type: 'buildings', dataRoot: h.dataRoot, file, ci, cj, centre: h.frame.chunkCentre(ci, cj) })
+      .then((r) => (r.type === 'buildings' ? r.data : (console.error('block buildings', r), null)))
+    : Promise.resolve(null);
+  p.then((d) => readyB.set(key, d));
+  buildings.set(key, p);
+  return p;
+}
+
+export const loadedBuildings = (key: string): BlockBuildings | null => readyB.get(key) ?? null;
+
+/** a block left isolation: its data goes (and what extensions keep of it) */
+export function forgetBlock(key: string): void {
+  buildings.delete(key); readyB.delete(key);
+  for (const f of forgetters) f(key);
+}
+
+/** an extension that keeps data per block lets it go with the block */
+export function onForgetBlock(f: (key: string) => void): void { forgetters.push(f); }

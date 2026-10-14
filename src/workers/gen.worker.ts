@@ -13,6 +13,7 @@ import { heroSpecsIn } from '../hero/index';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { buildRoadBase, buildRoadDetail, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildingEditsFor, setWorldEdits } from '../gen/worldEdits';
 import { TerrainSampler } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 import type { GenChunk, GenRequest, GenResponse, WorkerScope } from './protocol';
@@ -127,7 +128,10 @@ async function handleChunk(m: GenChunk): Promise<void> {
   if (slice && terrain) {
     if (m.kind === 'bdetail') {
       if (m5) await m5;
-      const skip = hero ? await heroSkip(pack, slice, centre) : undefined;
+      let skip = hero ? await heroSkip(pack, slice, centre) : undefined;
+      // the editor's edited buildings stay bare: their parts would sit on the shell as it was
+      const ed = m5 ? buildingEditsFor(pack, slice, centre) : null;
+      if (ed) skip = new Set([...(skip ?? []), ...ed.edited]);
       const bd = buildBuildingDetail(pack, slice, centre, terrain, skip);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
     } else if (m.kind === 'buildings') {
@@ -143,7 +147,19 @@ async function handleChunk(m: GenChunk): Promise<void> {
           overrides = hc.overrides;
         }
       }
-      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain, skip, overrides) : buildChunkMesh(pack, slice, centre, terrain);
+      // the editor's edits (src/gen/worldEdits.ts): hidden, changed (over any authored settings) and moved buildings
+      const ed = m5 ? buildingEditsFor(pack, slice, centre) : null;
+      if (ed) {
+        skip = new Set([...(skip ?? []), ...ed.skip]);
+        if (ed.overrides.size) {
+          overrides = new Map(overrides ?? []);
+          for (const [b, o] of ed.overrides) {
+            const h = overrides.get(b);
+            overrides.set(b, h ? { ...h, floors: o.floors || h.floors, floorH: o.floorH ?? h.floorH, procedural: { ...h.procedural, ...o.procedural } } : o);
+          }
+        }
+      }
+      mesh = m5 ? buildChunkMeshM5(pack, slice, centre, terrain, skip, overrides, ed?.moved) : buildChunkMesh(pack, slice, centre, terrain);
     }
     else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);
@@ -173,6 +189,8 @@ scope.onmessage = (e: MessageEvent) => {
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
   } else if (m.type === 'zones') {
     setRoadZones(m.zones);
+  } else if (m.type === 'edits') {
+    setWorldEdits(m.blocks);
   } else if (m.type === 'cancel') {
     if (active.has(m.id)) cancelled.add(m.id);
   } else if (m.type === 'chunk') {

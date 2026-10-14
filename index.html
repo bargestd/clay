@@ -12,22 +12,6 @@
 <div id="labels"></div>
 <div id="top">
   <div id="hud" class="panel"><div class="where">Accra</div><div class="stats">starting…</div></div>
-  <div id="controls">
-    <div id="jumpbox">
-      <input id="jump" type="search" role="combobox" aria-label="Fly to a place" aria-autocomplete="list" aria-expanded="false"
-        aria-controls="jumplist" placeholder="Fly to…   /" autocomplete="off" spellcheck="false">
-      <ul id="jumplist" role="listbox" class="panel" aria-label="Places" hidden></ul>
-    </div>
-    <select id="qualitySel" aria-label="Quality (reloads where you are)" title="Quality (reloads where you are)">
-      <option value="low">Low</option>
-      <option value="medium">Medium</option>
-      <option value="high">High</option>
-      <option value="ultra">Ultra</option>
-    </select>
-    <button id="nightBtn" type="button">Night</button>
-    <button id="labelBtn" type="button" title="Labels: all, only where you are, or none (L)">Labels: all</button>
-    <button id="toolsBtn" type="button" title="Toolbox: move, turn and stretch structures, name areas (T)">Tools</button>
-  </div>
 </div>
 <div id="touch">
   <button data-k="KeyQ" aria-label="Down">⤓</button>
@@ -37,10 +21,7 @@
   <button data-k="KeyS" aria-label="Back">▼</button>
   <button data-k="Slow" aria-label="Slower">«</button>
 </div>
-<div id="bottom">
-  <div id="help" class="panel">drag orbit · right-drag or Shift-drag pan · wheel zoom · Alt-drag look · double-click fly to · W A S D fly · E / Q up and down · Shift boost · + / − speed · N night · P perf · L labels (all / here / off) · T toolbox</div>
-  <div id="attr" class="panel"></div>
-</div>
+<div id="ui"></div>
 <div id="loading"><div class="big">Unpacking Accra</div><div class="bar"><div id="bar"></div></div><div class="msg" id="msg">starting…</div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

@@ -1,0 +1,132 @@
+// World edits made in the editor (src/editor): settings of the sky, the ground, the water and street life, per-block
+// building and plant edits, and hand-built models moved or hidden. The shared copy is public/edits/world.json (in the
+// repository); on the dev server the editor saves straight into it (tools/vite.world.ts, POST /__world), on a static
+// build it keeps them in this browser and offers the file to download. Read at start, before any chunk generates, so
+// the workers build edited blocks as edited from the first frame (the city edits, structures, named areas and road
+// surfaces, keep their own file: src/roads/edits.ts).
+//
+// Buildings are named the way the authored specs name them: an OSM building by its id ("w123", "r45"), an Open
+// Buildings footprint by its centroid ("ob@x,y", metres, one decimal), matched within 3 m. A plant is named by its
+// quantised place in its chunk ("qx,qy", the pack's 12-bit steps), which is what its yaw and tone are hashed from.
+
+/** a building's edit: only what changed */
+export interface BuildingEdit {
+  hidden?: boolean;
+  /** floors above ground (the generator's own count otherwise) */
+  floors?: number;
+  /** storey height, metres */
+  floorH?: number;
+  /** roof shape: 'flat' | 'hip' | 'gable' | 'skillion' (the generator's choice otherwise) */
+  roof?: string;
+  /** roof material: 'sheet' | 'tile' | 'concrete' */
+  roofMat?: string;
+  /** '#rrggbb' */
+  roofColour?: string;
+  wallColour?: string;
+  /** wall material: 'render' | 'block' | 'glass' | 'metal' */
+  wallMat?: string;
+  /** moved by (dx, dy) metres and turned by `turn` radians (counter-clockwise) about its centroid */
+  dx?: number;
+  dy?: number;
+  turn?: number;
+}
+
+/** a plant placed or changed by hand: local metres, and the pack's classes */
+export interface PlantEdit {
+  /** what it stands for: "qx,qy" of the pack's plant it replaces (moved or changed), or the id of one placed by hand */
+  id?: string;
+  x: number;
+  y: number;
+  /** species index (src/veg/species.ts VEG_SPECIES) */
+  sp: number;
+  /** size class 0-31 (scale = VEG_S0 * 1.1^k) */
+  k: number;
+  /** width class 0-7, height class 0-3, tone 0-7 */
+  w?: number;
+  h?: number;
+  tone?: number;
+}
+
+export interface BlockEdits {
+  buildings?: Record<string, BuildingEdit>;
+  plants?: {
+    /** "qx,qy" of the pack's plants taken out (a moved plant is taken out and added again) */
+    removed?: string[];
+    added?: PlantEdit[];
+  };
+}
+
+/** a hand-built model moved, turned or hidden */
+export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean }
+
+export type SettingValue = number | boolean | string | number[];
+
+export interface WorldEditsData {
+  v: 1;
+  /** singleton settings by the editor's entity id: sky, ground, sea, inland, life */
+  settings: Record<string, Record<string, SettingValue>>;
+  /** by block, "ci,cj" */
+  blocks: Record<string, BlockEdits>;
+  landmarks: Record<string, LandmarkEdit>;
+}
+
+const LOCAL_KEY = 'accra.worldEdits';
+const EMPTY = (): WorldEditsData => ({ v: 1, settings: {}, blocks: {}, landmarks: {} });
+interface Stored extends WorldEditsData { savedAt?: number }
+
+export class WorldEdits {
+  data: WorldEditsData = EMPTY();
+  savedTo: 'file' | 'browser' | null = null;
+
+  async load(): Promise<void> {
+    let file: Stored | null = null;
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}edits/world.json`, { cache: 'no-store' });
+      if (r.ok) file = (await r.json()) as Stored;
+    } catch { /* no file yet */ }
+    let local: Stored | null = null;
+    try { const s = localStorage.getItem(LOCAL_KEY); if (s) local = JSON.parse(s) as Stored; } catch { /* private mode */ }
+    // as the city edits: on the dev server the repository file is the truth; a static build adds this browser's copy
+    const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > (file?.savedAt ?? 0) ? local : file ?? local;
+    this.data = pick ? { v: 1, settings: pick.settings ?? {}, blocks: pick.blocks ?? {}, landmarks: pick.landmarks ?? {} } : EMPTY();
+  }
+
+  json(): string {
+    const out: Stored = { ...this.data, savedAt: Date.now() };
+    return JSON.stringify(out, null, 1) + '\n';
+  }
+
+  /** save: to the repository file on the dev server, else to this browser */
+  async save(): Promise<'file' | 'browser'> {
+    const body = this.json();
+    try { localStorage.setItem(LOCAL_KEY, body); } catch { /* private mode */ }
+    if (import.meta.env.DEV) {
+      try {
+        const r = await fetch('/__world', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+        if (r.ok) { this.savedTo = 'file'; return 'file'; }
+      } catch { /* dev server without the endpoint */ }
+    }
+    this.savedTo = 'browser';
+    return 'browser';
+  }
+
+  download(): void {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([this.json()], { type: 'application/json' }));
+    a.download = 'world.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+}
+
+/** the block a local point falls in, as "ci,cj" (or null outside the detail grid) */
+export function blockKeyAt(x: number, y: number, detail: [number, number, number, number], chunk: number, grid: [number, number]): string | null {
+  const ci = Math.floor((x - detail[0]) / chunk), cj = Math.floor((y - detail[1]) / chunk);
+  return ci >= 0 && cj >= 0 && ci < grid[0] && cj < grid[1] ? `${ci},${cj}` : null;
+}
+
+/** street life's "how many" changes (the editor's Street life row), as a multiple of the preset's count */
+export function lifeDensity(settings: Record<string, SettingValue> | undefined, k: 'traffic' | 'people' | 'birds'): number {
+  const v = Number(settings?.[k] ?? 1);
+  return Number.isFinite(v) ? Math.max(0, v) : 1;
+}

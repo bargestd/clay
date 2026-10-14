@@ -9,6 +9,7 @@ import type { ChunkMesh } from './buildings';
 import type { TerrainSampler } from './terrainSampler';
 import { rgb565ToLinear, type RGB } from './palettes';
 import { CLS, CTX, ST, TYP, planRoof, planWall, roofColour, specOf, wallColour, type RoofPlan } from './typology';
+import { movedVerts, type Moved } from './worldEdits';
 import type { HeroSpec } from '../hero/types';
 
 const PARAMS = 12;
@@ -109,7 +110,8 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   }
   bp.roof = plan;
   bp.pitched = plan.style === ST.hip || plan.style === ST.gable || plan.style === ST.skillion;
-  bp.hgt = (spec.groundH ?? 3.2) + (spec.floors - 1) * (spec.floorH ?? 3.1) + (bp.pitched ? 0.8 : 0.25);
+  // (floors 0: the editor changed only the roof or the walls, and the data's height stands: src/gen/worldEdits.ts)
+  if (spec.floors > 0) bp.hgt = (spec.groundH ?? 3.2) + (spec.floors - 1) * (spec.floorH ?? 3.1) + (bp.pitched ? 0.8 : 0.25);
   bp.yEave = bp.pitched ? bp.g + Math.max(bp.hgt - 0.8, 2.4) : bp.g + bp.hgt - 0.25;
   if (ov.wall) bp.wallC = hexLinear(ov.wall);
   if (ov.roofColour) bp.roofC = hexLinear(ov.roofColour);
@@ -119,9 +121,10 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
 }
 
 /** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero); `overrides`: buildings built
- *  here with authored settings. */
+ *  here with authored settings; `moved`: buildings the editor moved or turned (src/gen/worldEdits.ts), which keep the
+ *  look they had where they stood (their seed) and stand on the ground where they are now. */
 export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
-  overrides?: Map<number, HeroSpec>): ChunkMesh | null {
+  overrides?: Map<number, HeroSpec>, moved?: Map<number, Moved>): ChunkMesh | null {
   const t0 = performance.now();
   if (s.count === 0 || !kernel) return null;
   const q = p.quant;
@@ -134,6 +137,11 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   for (let i = 0; i < n; i++) {
     const b = s.first + i;
     planBuilding(bp, p, b, ox, oy, terrain);
+    const mv = moved?.get(b);
+    if (mv) {
+      const dg = terrain.heightAt(mv.cx + mv.dx, mv.cy + mv.dy) - bp.g;
+      bp.g += dg; bp.gmin += dg; bp.yEave += dg; bp.yBase += dg;
+    }
     const ovs = overrides?.get(b);
     if (ovs) applyOverride(bp, ovs);
     const plan = bp.roof, wallC = bp.wallC, roofC = bp.roofC;
@@ -146,7 +154,7 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
     bytes[c] = wallC[0]; bytes[c + 1] = wallC[1]; bytes[c + 2] = wallC[2];
     bytes[c + 3] = roofC[0]; bytes[c + 4] = roofC[1]; bytes[c + 5] = roofC[2];
     bytes[c + 6] = bp.wallCls; bytes[c + 7] = plan.roofCls; bytes[c + 8] = bp.typ;
-    bytes[c + 9] = Math.min(255, Math.max(1, ovs ? ovs.floors : p.levels[b])); bytes[c + 10] = bp.seed & 255;
+    bytes[c + 9] = Math.min(255, Math.max(1, ovs && ovs.floors > 0 ? ovs.floors : p.levels[b])); bytes[c + 10] = bp.seed & 255;
   }
 
   // the chunk's slice of the pack arrays
@@ -156,7 +164,8 @@ export function buildChunkMeshM5(p: DecodedPack, s: ChunkSlice, chunkCentre: [nu
   const v0 = p.ringVert[r0];
   const v1 = r1 < p.ringLen.length ? p.ringVert[r1] : p.verts.length / 2;
   kernel.clear();
-  kernel.add(p.rings.subarray(s.first, last), p.ringLen.subarray(r0, r1), p.verts.subarray(v0 * 2, v1 * 2), params, bytes, ox, oy, q);
+  kernel.add(p.rings.subarray(s.first, last), p.ringLen.subarray(r0, r1), moved?.size ? movedVerts(p, s, chunkCentre, moved) : p.verts.subarray(v0 * 2, v1 * 2),
+    params, bytes, ox, oy, q);
   const nv = kernel.vertex_count();
   if (nv === 0) return null;
   const positions = kernel.positions();

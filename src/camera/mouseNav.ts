@@ -5,12 +5,16 @@
 //   Alt+drag, middle drag  look around in place
 //   double-click           fly to the clicked point
 //   touch: one finger pans, two fingers pinch-zoom, twist to rotate, drag up/down together to tilt
+// The editor's camera tools (src/editor: orbit, pan, fly, zoom) change what a plain left drag does: `leftDrag`.
 import * as THREE from 'three';
+import { viewRect } from '../ui/viewport';
 import type { Picker } from '../render/picker';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import type { FreeCamera } from './freecam';
 
-type Mode = 'none' | 'orbit' | 'pan' | 'look';
+type Mode = 'none' | 'orbit' | 'pan' | 'look' | 'zoom';
+/** what a plain left drag does */
+export type LeftDrag = 'orbit' | 'pan' | 'look' | 'zoom';
 
 const ORBIT_SPEED = 0.005;   // rad per pixel
 const LOOK_SPEED = 0.0032;
@@ -31,6 +35,8 @@ export class MouseNav {
   private readonly plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly ndc = new THREE.Vector2();
   enabled = true;
+  /** a plain left drag: orbit (the default), or the editor's pan, look (its fly camera) or zoom tool */
+  leftDrag: LeftDrag = 'orbit';
 
   constructor(private readonly cam: FreeCamera, private readonly canvas: HTMLCanvasElement, private readonly picker: Picker,
     private readonly terrain: TerrainSampler) {
@@ -60,9 +66,12 @@ export class MouseNav {
     this.last = { x: e.clientX, y: e.clientY };
     if (e.button === 2 || (e.button === 0 && e.shiftKey)) this.startPan(e.clientX, e.clientY);
     else if (e.button === 1 || (e.button === 0 && (e.altKey || e.metaKey || e.ctrlKey))) this.mode = 'look';
+    else if (e.button === 0 && this.leftDrag === 'pan') this.startPan(e.clientX, e.clientY);
+    else if (e.button === 0 && this.leftDrag === 'look') this.mode = 'look';
+    else if (e.button === 0 && this.leftDrag === 'zoom') { this.pivot.copy(this.pick(e.clientX, e.clientY)); this.mode = 'zoom'; }
     else if (e.button === 0) this.startOrbit(e.clientX, e.clientY);
     const m = this.mode as Mode;   // set inside startPan/startOrbit, which TS narrowing can't see
-    this.canvas.style.cursor = m === 'pan' ? 'grabbing' : m === 'orbit' ? 'move' : 'crosshair';
+    this.canvas.style.cursor = m === 'pan' ? 'grabbing' : m === 'orbit' ? 'move' : m === 'zoom' ? 'zoom-in' : 'crosshair';
   }
 
   private move(e: PointerEvent): void {
@@ -77,6 +86,8 @@ export class MouseNav {
     this.last = { x: e.clientX, y: e.clientY };
     if (this.mode === 'orbit') this.orbit(dx, dy);
     else if (this.mode === 'pan') this.movePan(e.clientX, e.clientY);
+    // the zoom tool: drag up or right to go in, down or left to come out, towards the point first pressed
+    else if (this.mode === 'zoom') this.zoomAround(this.pivot, Math.exp((dy - dx) * 0.006));
     else if (this.mode === 'look') {
       this.cam.yaw -= dx * LOOK_SPEED;
       this.cam.pitch = Math.max(MIN_PITCH, Math.min(1.2, this.cam.pitch - dy * LOOK_SPEED));
@@ -235,7 +246,7 @@ export class MouseNav {
   }
 
   private setRay(x: number, y: number): void {
-    this.ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+    this.ndc.set(((x - viewRect.x) / viewRect.w) * 2 - 1, -((y - viewRect.y) / viewRect.h) * 2 + 1);
     this.ray.setFromCamera(this.ndc, this.camera);
   }
 

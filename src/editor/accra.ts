@@ -1,0 +1,78 @@
+// The game's editor modules: Clay's `EditorModule` contract (a kind, tools, a panel, a factory, a right-click menu,
+// and here a Properties component), plus what a module needs to drive the running game instead of an editor scene:
+// apply an entity to the game when it changes (and again on undo), move with the gizmo, say what a click hit, save.
+// Entity transforms are three.js coordinates (X east, Y up, Z = -north) as in Clay; a module reads an entity's world
+// placement through Clay's scene graph (`worldOf`), so grouping in Layers never moves anything.
+import type * as THREE from 'three';
+import type { EditorModule } from '@sculptor/core/EditorModule';
+import type { MenuHitCandidate } from '@sculptor/core/contextMenu';
+import type { EntityBase } from '@sculptor/core/types';
+import { registry } from '@sculptor/core/moduleRegistry';
+import { useEditor } from '@sculptor/state/store';
+import { worldFrameOf } from '@sculptor/state/sceneGraph';
+
+export interface Gizmo {
+  translate?: boolean;
+  rotate?: boolean;
+  scale?: boolean;
+  /** moves on the ground only (the height follows the terrain) */
+  planar?: boolean;
+}
+
+export interface AccraModule extends EditorModule {
+  /** entities this module puts in the scene graph when the editor first opens (the sky, the structures…) */
+  seed?(): EntityBase[];
+  /** make the game show this entity as it now is (it changed, was added, or came back with an undo); `prev` is
+   *  what it was. Must be idempotent and cheap: a slider calls it on every move */
+  apply?(e: EntityBase, prev: EntityBase | undefined): void;
+  /** an entity of this module's was removed from the scene graph (deleted, or undone) */
+  removed?(e: EntityBase): void;
+  /** what the gizmo may do to this entity, or null when it does not move */
+  gizmo?(e: EntityBase): Gizmo | null;
+  /** live preview while the gizmo drags: `o` holds the entity's new world placement */
+  preview?(e: EntityBase, o: THREE.Object3D): void;
+  /** a click hit something of this module's that is not in the scene graph yet (a building of an isolated block):
+   *  add it, without a history step */
+  materialise?(hit: MenuHitCandidate): void;
+  /** the box round an entity (three.js coordinates), for the selection outline and F */
+  bounds?(e: EntityBase, out: THREE.Box3): boolean;
+  /** write this module's state into the edit files, just before they are saved */
+  save?(): void;
+  /** the editor opened or closed */
+  editing?(on: boolean): void;
+}
+
+const modules: AccraModule[] = [];
+
+/** true while the editor itself takes entities out of the scene graph (a block leaving isolation): their modules'
+ *  `removed` must not read it as the author deleting them */
+export const teardown = { on: false };
+
+export function registerAccra(m: AccraModule): void {
+  if (modules.includes(m)) return;
+  modules.push(m);
+  registry.register(m);
+}
+
+export function accraModules(): readonly AccraModule[] { return modules; }
+
+/** the module that owns entities of this kind */
+export function moduleFor(kind: string): AccraModule | undefined {
+  return modules.find((m) => m.kind === kind || m.kinds?.includes(kind as never));
+}
+
+export function gizmoFor(e: EntityBase): Gizmo | null {
+  if (e.locked) return null;
+  return moduleFor(e.kind)?.gizmo?.(e) ?? null;
+}
+
+/** an entity's world placement (three.js coordinates and the turn about Y), through any groups it sits in */
+export function worldOf(e: EntityBase): { x: number; y: number; z: number; rotationY: number } {
+  const entities = useEditor.getState().entities;
+  return entities[e.id] ? worldFrameOf(e.id, entities) : { x: e.position[0], y: e.position[1], z: e.position[2], rotationY: e.rotation[1] };
+}
+
+/** a plain entity record */
+export function entity(p: Partial<EntityBase> & Pick<EntityBase, 'id' | 'name' | 'kind'>): EntityBase {
+  return { parentId: null, visible: true, locked: false, position: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], data: {}, ...p };
+}

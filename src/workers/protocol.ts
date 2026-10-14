@@ -7,6 +7,7 @@ import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { Bounds } from '../geo/frame';
 import type { RoadZone } from '../roads/types';
+import type { BlockEdits } from '../data/worldEdits';
 
 /** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates;
  *  or, for 'landmark', a hand-built model: the job's `cj` is its index in the registry (src/hero/landmarks.gen.ts) and `file` its GLB */
@@ -18,7 +19,10 @@ export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; f
 export interface GenCancel { type: 'cancel'; id: number }
 /** placed structures' zones: the road base leaves the pipeline's decks under them out (src/gen/roads.ts setRoadZones) */
 export interface GenZones { type: 'zones'; zones: RoadZone[] }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones;
+/** the editor's block edits (src/data/worldEdits.ts): hidden, changed and moved buildings, plants taken out and added
+ *  (src/gen/worldEdits.ts); sent whenever they change, before the chunks they touch are generated again */
+export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits> }
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits;
 
 export interface GenChunkResult {
   type: 'chunk';

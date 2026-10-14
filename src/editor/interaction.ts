@@ -1,0 +1,340 @@
+// What the mouse does in the game's view while the editor is open. The game's own camera keeps every drag (orbit,
+// right-drag pan, wheel zoom, double-click fly-to, the W A S D keys), as the old toolbox did; a click (under 5 px and
+// 600 ms) is the armed tool's:
+//   select / move / turn / stretch  the thing under the pointer (each module says what of its own is there, through
+//                                   Clay's hit-test registry), Shift adds; the gizmo appears for move, turn, stretch
+//   blocks                          a block of the grid (Shift adds or removes; Shift-drag picks a rectangle)
+//   place tools                     a new plant or footbridge where you click
+//   area, road surface              a corner of the area being drawn, a street
+//   brushes (Paint Plants)          a drag paints, Shift-drag erases; a ring on the ground shows the brush
+// The camera tools (orbit, pan, fly, zoom) give the plain left drag to the camera instead, and a click does nothing.
+// A right-click (not a drag) opens Clay's context menu for whatever is under it. Nothing here runs per frame except
+// keeping the selection box on a structure that is still being rebuilt.
+import * as THREE from 'three';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { resolveMenuHit, type MenuProbe } from '@sculptor/core/contextMenu';
+import type { EntityBase } from '@sculptor/core/types';
+import { useEditor } from '@sculptor/state/store';
+import { decomposeFrames, parentWorldFrame } from '@sculptor/state/sceneGraph';
+import { openContextMenu, closeContextMenu } from '@sculptor/ui/ContextMenu';
+import { PLACE_TOOLS, placeAtPoint } from '@sculptor/modules/placement';
+import { groundPointUnder } from '@sculptor/state/canvasMenu';
+import { strokeToolFor, type StrokeTool } from './extensions';
+import { gizmoFor, moduleFor, worldOf } from './accra';
+import { host } from './host';
+import { onFrame } from './frame';
+import { viewRect } from '../ui/viewport';
+import { blockAt, blocksInRect } from './modules/blocks';
+import { areaClick, finishArea, cancelArea, surfaceClick } from './modules/roads';
+
+const CLICK_PX = 5, CLICK_MS = 600;
+
+export class Interaction {
+  private readonly tc: TransformControls;
+  private readonly helper: THREE.Object3D;
+  /** what the gizmo moves: a stand-in at the selected entity's world placement */
+  private readonly proxy = new THREE.Object3D();
+  private readonly box = new THREE.Box3Helper(new THREE.Box3(), 0xf06808);
+  private readonly ray = new THREE.Raycaster();
+  private readonly ndc = new THREE.Vector2();
+  private down: { x: number; y: number; t: number; button: number; shift: boolean; rect: boolean } | null = null;
+  private readonly rectEl: HTMLDivElement;
+  private attached: string | null = null;
+  private frames = 0;
+  /** a brush stroke in progress, and the ring that shows the brush on the ground */
+  private stroke: StrokeTool | null = null;
+  private readonly ring: THREE.LineLoop;
+  private readonly ringPos = new Float32Array(64 * 3);
+  private readonly unsub: (() => void)[] = [];
+
+  constructor() {
+    const h = host();
+    this.tc = new TransformControls(h.camera, h.canvas);
+    this.tc.setSpace('local');
+    this.tc.size = 0.9;
+    this.tc.enabled = false;
+    this.helper = this.tc.getHelper();
+    this.helper.visible = false;
+    this.proxy.name = 'editor_gizmo_target';
+    this.box.visible = false;
+    (this.box.material as THREE.LineBasicMaterial).depthTest = false;
+    this.box.renderOrder = 999;
+    h.scene.add(this.helper, this.proxy, this.box);
+
+    this.tc.addEventListener('dragging-changed', (e) => {
+      const dragging = (e as unknown as { value: boolean }).value;
+      h.nav.enabled = !dragging;
+      if (!dragging) this.commit();
+    });
+    this.tc.addEventListener('objectChange', () => {
+      const e = this.selectedEntity();
+      if (e) moduleFor(e.kind)?.preview?.(e, this.proxy);
+    });
+
+    this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(this.ringPos, 3)),
+      new THREE.LineBasicMaterial({ color: 0xf06808, depthTest: false, transparent: true }));
+    this.ring.renderOrder = 999;
+    this.ring.frustumCulled = false;
+    this.ring.visible = false;
+    h.scene.add(this.ring);
+
+    this.rectEl = document.createElement('div');
+    this.rectEl.className = 'block-rect';
+    this.rectEl.hidden = true;
+    document.body.appendChild(this.rectEl);
+
+    const c = h.canvas;
+    const onDown = (e: PointerEvent) => this.onDown(e);
+    const onMove = (e: PointerEvent) => this.onMove(e);
+    const onUp = (e: PointerEvent) => this.onUp(e);
+    const onDbl = (e: MouseEvent) => {
+      if (!this.editing() || useEditor.getState().activeTool !== 'area.draw') return;
+      e.stopImmediatePropagation();              // closes the area instead of flying there
+      finishArea();
+    };
+    const onCtx = (e: MouseEvent) => this.onContext(e);
+    const onKey = (e: KeyboardEvent) => this.onKey(e);
+    // capture: before the camera's own listeners on the same canvas see the press
+    c.addEventListener('pointerdown', onDown, { capture: true });
+    addEventListener('pointermove', onMove);
+    addEventListener('pointerup', onUp);
+    c.addEventListener('dblclick', onDbl, { capture: true });
+    c.addEventListener('contextmenu', onCtx);
+    addEventListener('keydown', onKey);
+    this.unsub.push(() => {
+      c.removeEventListener('pointerdown', onDown, { capture: true });
+      removeEventListener('pointermove', onMove);
+      removeEventListener('pointerup', onUp);
+      c.removeEventListener('dblclick', onDbl, { capture: true });
+      c.removeEventListener('contextmenu', onCtx);
+      removeEventListener('keydown', onKey);
+    });
+
+    // the gizmo and the box follow the selection, the tool and the selected entity's record
+    // what a plain left drag does: the camera tool's, or the game's orbit (a click is then the editing tool's)
+    this.unsub.push(useEditor.subscribe((s) => {
+      h.nav.leftDrag = !s.editing ? 'orbit' : s.navMode ? (s.cameraMode === 'fly' ? 'look' : s.cameraMode) : s.activeTool === 'zoom' ? 'zoom' : 'orbit';
+      if (!s.editing || !strokeToolFor(s.activeTool)) this.ring.visible = false;
+    }));
+    let last = { sel: '', tool: '', rec: null as EntityBase | null, editing: false };
+    this.unsub.push(useEditor.subscribe((s) => {
+      const sel = s.selectedIds[0] ?? '';
+      const rec = sel ? s.entities[sel] ?? null : null;
+      if (sel === last.sel && s.activeTool === last.tool && rec === last.rec && s.editing === last.editing) return;
+      last = { sel, tool: s.activeTool, rec, editing: s.editing };
+      this.refresh();
+    }));
+    this.unsub.push(onFrame(() => {
+      // a structure rebuilds after an edit: keep its box on it for a few seconds' worth of frames
+      if (this.attached && ++this.frames % 15 === 0 && this.frames < 600) this.fitBox();
+    }));
+  }
+
+  dispose(): void {
+    for (const u of this.unsub) u();
+    this.tc.detach();
+    this.tc.dispose();
+    host().scene.remove(this.helper, this.proxy, this.box, this.ring);
+    this.rectEl.remove();
+  }
+
+  private editing(): boolean { return useEditor.getState().editing; }
+
+  private selectedEntity(): EntityBase | null {
+    const s = useEditor.getState();
+    return this.attached ? s.entities[this.attached] ?? null : null;
+  }
+
+  // ------------------------------------------------------------------ the gizmo and the box
+  private refresh(): void {
+    const s = useEditor.getState();
+    const e = s.editing && s.selectedIds.length === 1 ? s.entities[s.selectedIds[0]] : undefined;
+    this.attached = e?.id ?? null;
+    this.frames = 0;
+    if (!e) {
+      this.tc.detach();
+      this.tc.enabled = false;
+      this.helper.visible = false;
+      this.box.visible = false;
+      return;
+    }
+    this.fitBox();
+    const g = gizmoFor(e);
+    const mode = s.activeTool === 'move' ? 'translate' : s.activeTool === 'rotate' ? 'rotate' : s.activeTool === 'scale' ? 'scale' : null;
+    const allowed = mode && g && (mode === 'translate' ? g.translate : mode === 'rotate' ? g.rotate : g.scale);
+    if (!mode || !allowed) {
+      this.tc.detach();
+      this.tc.enabled = false;
+      this.helper.visible = false;
+      return;
+    }
+    // the stand-in takes the entity's world placement; the gizmo moves it, and the release writes it back
+    const w = worldOf(e);
+    this.proxy.position.set(w.x, w.y, w.z);
+    this.proxy.rotation.set(0, w.rotationY, 0);
+    this.proxy.scale.set(e.scale[0], e.scale[1], e.scale[2]);
+    this.proxy.updateMatrixWorld(true);
+    this.tc.setMode(mode);
+    this.tc.showX = mode !== 'rotate';
+    this.tc.showZ = mode !== 'rotate';
+    this.tc.showY = mode === 'rotate' || mode === 'scale' || !g.planar;
+    this.tc.attach(this.proxy);
+    this.tc.enabled = true;
+    this.helper.visible = true;
+  }
+
+  private fitBox(): void {
+    const e = this.selectedEntity();
+    const b = this.box.box as THREE.Box3;
+    this.box.visible = !!e && !!moduleFor(e.kind)?.bounds?.(e, b) && !b.isEmpty();
+  }
+
+  /** the gizmo let go: the stand-in's world placement becomes the entity's, as one undo step */
+  private commit(): void {
+    const s = useEditor.getState();
+    const e = this.selectedEntity();
+    if (!e) return;
+    const p = this.proxy;
+    const local = decomposeFrames(parentWorldFrame(e.parentId, s.entities), { x: p.position.x, y: p.position.y, z: p.position.z, rotationY: p.rotation.y });
+    const position: [number, number, number] = [local.x, local.y, local.z];
+    const rotation: [number, number, number] = [e.rotation[0], local.rotationY, e.rotation[2]];
+    const scale: [number, number, number] = [p.scale.x, p.scale.y, p.scale.z];
+    const same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+    if (same(position, e.position) && same(rotation, e.rotation) && same(scale, e.scale)) return;
+    const mode = this.tc.getMode();
+    s.pushHistory(mode === 'translate' ? 'Move' : mode === 'rotate' ? 'Turn' : 'Stretch');
+    s.updateEntity(e.id, { position, rotation, scale });
+  }
+
+  // ------------------------------------------------------------------ pointer
+  private setRay(x: number, y: number): THREE.Ray {
+    this.ndc.set(((x - viewRect.x) / viewRect.w) * 2 - 1, -((y - viewRect.y) / viewRect.h) * 2 + 1);
+    this.ray.setFromCamera(this.ndc, host().camera);
+    return this.ray.ray;
+  }
+
+  private onDown(e: PointerEvent): void {
+    if (!this.editing()) return;
+    closeContextMenu();
+    const tool = useEditor.getState().activeTool;
+    const h = host();
+    // a press on the gizmo is the gizmo's drag, never the camera's
+    if (e.button === 0 && this.tc.enabled && this.tc.axis) { h.nav.enabled = false; return; }
+    // a brush: the drag paints (the camera keeps right-drag and the wheel)
+    const brush = e.button === 0 && !useEditor.getState().navMode ? strokeToolFor(tool) : undefined;
+    if (brush) {
+      const p = groundPointUnder(this.setRay(e.clientX, e.clientY));
+      if (p) {
+        h.nav.enabled = false;
+        this.stroke = brush;
+        brush.begin(p, e.shiftKey);
+      }
+    }
+    const rect = e.button === 0 && tool === 'blocks' && e.shiftKey;
+    if (rect) {
+      h.nav.enabled = false;                     // Shift-drag is the camera's pan elsewhere; here it picks blocks
+      this.rectEl.hidden = true;
+    }
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, rect };
+  }
+
+  private onMove(e: PointerEvent): void {
+    // the brush's ring follows the pointer over the ground (the ground found on the CPU: no read-back from the GPU)
+    const s = useEditor.getState();
+    const brush = s.editing && !s.navMode ? strokeToolFor(s.activeTool) : undefined;
+    if (brush && e.target === host().canvas) {
+      const p = groundPointUnder(this.setRay(e.clientX, e.clientY));
+      if (p) {
+        this.drawRing(p.x, p.z, brush.radius());
+        if (this.stroke) this.stroke.move(p, e.shiftKey);
+      }
+      this.ring.visible = !!p;
+    }
+    const d = this.down;
+    if (!d?.rect) return;
+    const x0 = Math.min(d.x, e.clientX), y0 = Math.min(d.y, e.clientY);
+    Object.assign(this.rectEl.style, { left: `${x0}px`, top: `${y0}px`, width: `${Math.abs(e.clientX - d.x)}px`, height: `${Math.abs(e.clientY - d.y)}px` });
+    this.rectEl.hidden = Math.hypot(e.clientX - d.x, e.clientY - d.y) < CLICK_PX;
+  }
+
+  private onUp(e: PointerEvent): void {
+    const d = this.down;
+    if (!d) return;
+    this.down = null;
+    const h = host();
+    if (!this.tc.dragging) h.nav.enabled = true;
+    if (this.stroke) { this.stroke.end(); this.stroke = null; return; }
+    this.rectEl.hidden = true;
+    if (!this.editing()) return;
+    const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+    // a right-click (not a right-drag, which pans) opens the context menu as the button comes up: the browser's own
+    // contextmenu event comes with the press on macOS, before anyone knows whether it is a drag
+    if (d.button === 2) {
+      if (moved < CLICK_PX && e.target === h.canvas) openContextMenu(this.probe(e.clientX, e.clientY));
+      return;
+    }
+    if (d.button !== 0) return;
+    if (d.rect && moved >= CLICK_PX) {
+      const keys = blocksInRect(d.x, d.y, e.clientX, e.clientY);
+      useEditor.getState().setBlocks(keys, true);
+      return;
+    }
+    if (moved < CLICK_PX && performance.now() - d.t < CLICK_MS && e.target === h.canvas) this.click(e.clientX, e.clientY, d.shift);
+  }
+
+  private probe(x: number, y: number): MenuProbe {
+    const s = useEditor.getState();
+    return { pointer: { x, y }, ray: this.setRay(x, y).clone(), selection: s.selectedIds, tool: s.activeTool };
+  }
+
+  private click(x: number, y: number, shift: boolean): void {
+    const s = useEditor.getState();
+    const tool = s.activeTool;
+    const h = host();
+    // a camera tool owns the left button
+    if (s.navMode || tool === 'zoom' || strokeToolFor(tool)) return;
+    if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale') {
+      const hit = resolveMenuHit(this.probe(x, y));
+      if (!hit) { if (!shift) s.select([]); return; }
+      if (!s.entities[hit.entityId]) moduleFor(hit.kind)?.materialise?.(hit);
+      if (useEditor.getState().entities[hit.entityId]) s.select([hit.entityId], shift);
+      return;
+    }
+    const p = h.pick(x, y);
+    if (!p) return;
+    if (tool === 'blocks') {
+      const key = blockAt(p.x, -p.z);
+      if (key) s.setBlocks([key], shift);
+    } else if (PLACE_TOOLS.has(tool)) {
+      placeAtPoint(tool, p.x, p.y, p.z);
+    } else if (tool === 'area.draw') {
+      areaClick(p.x, -p.z);
+    } else if (tool === 'road.surface') {
+      surfaceClick(p.x, -p.z);
+    }
+  }
+
+  /** (the browser's menu never shows over the canvas: the camera's own handler prevents it; ours opens on release) */
+  private onContext(e: MouseEvent): void {
+    if (this.editing()) e.preventDefault();
+  }
+
+  /** the brush's ring at (x, z), draped on the ground; its buffer is written in place */
+  private drawRing(x: number, z: number, r: number): void {
+    const t = host().terrain, n = this.ringPos.length / 3;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      this.ringPos[i * 3] = px; this.ringPos[i * 3 + 1] = Math.max(t.heightAt(px, -pz), 0) + 0.6; this.ringPos[i * 3 + 2] = pz;
+    }
+    (this.ring.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (!this.editing()) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    const tool = useEditor.getState().activeTool;
+    if (tool === 'area.draw' && e.key === 'Enter') { e.preventDefault(); finishArea(); }
+    else if (tool === 'area.draw' && e.key === 'Escape') { cancelArea(); }
+  }
+}

@@ -3,13 +3,12 @@
 // and trotro stops, public places, named buildings, street names laid along their roads, and areas named in the
 // toolbox. Each kind has its own range and height window, so the city reads in layers as you come down: districts from
 // high up, then neighbourhoods and estates, then junctions and main roads, then side streets and public places.
-// Modes: all labels, only where you are (the line in the panel), or none.
+// Shown or not (one switch, L), and which kinds: the Debug drop-up in the status bar lists them (src/editor).
 import * as THREE from 'three';
 import type { Place } from '../data/manifest';
 import type { TerrainSampler } from '../gen/terrainSampler';
+import { viewRect } from './viewport';
 
-export type LabelMode = 'all' | 'here' | 'off';
-export const LABEL_MODES: LabelMode[] = ['all', 'here', 'off'];
 
 /** public/data/v1/names.json */
 export interface NamesData {
@@ -51,6 +50,19 @@ const AREA_KIND: Record<NamedArea['kind'], Kind> = {
 
 interface Item { n: string; k: Kind; X: number; Y: number; Z: number; ang?: number; tag: number }
 const TAG = { area: 0, neighbourhood: 1, locality: 2, landmark: 3, junction: 4, stop: 5, poi: 6, street: 7, user: 8, estate: 9 } as const;
+/** the kinds a player can switch on and off, as bits of `Labels.kinds` */
+export const LABEL_KINDS: { id: string; name: string; bits: number }[] = [
+  { id: 'districts', name: 'Districts', bits: 1 << TAG.area },
+  { id: 'neighbourhoods', name: 'Neighbourhoods and localities', bits: (1 << TAG.neighbourhood) | (1 << TAG.locality) },
+  { id: 'estates', name: 'Estates', bits: 1 << TAG.estate },
+  { id: 'landmarks', name: 'Landmarks', bits: 1 << TAG.landmark },
+  { id: 'junctions', name: 'Junctions', bits: 1 << TAG.junction },
+  { id: 'stops', name: 'Trotro stops', bits: 1 << TAG.stop },
+  { id: 'places', name: 'Public places', bits: 1 << TAG.poi },
+  { id: 'streets', name: 'Street names', bits: 1 << TAG.street },
+  { id: 'named', name: 'Areas named in the editor', bits: 1 << TAG.user },
+];
+export const ALL_LABEL_KINDS = LABEL_KINDS.reduce((m, k) => m | k.bits, 0);
 const POOL = 64;
 /** labels that may appear per update (each new one costs a text layout) */
 const NEW_PER_UPDATE = 6;
@@ -66,7 +78,10 @@ export class Labels {
   /** named roads: centrelines for "on which road" (flat x, y per road, NaN between parts) */
   private streets: { n: string; c: number; pts: Float32Array; bb: [number, number, number, number] }[] = [];
   private user: (NamedArea & { bb: [number, number, number, number] })[] = [];
-  mode: LabelMode = 'all';
+  /** labels drawn at all */
+  on = true;
+  /** which kinds (bits of LABEL_KINDS) */
+  kinds = ALL_LABEL_KINDS;
 
   constructor(root: HTMLElement, places: Place[], private terrain: TerrainSampler) {
     for (const p of places) {
@@ -144,15 +159,16 @@ export class Labels {
   }
 
   update(camera: THREE.PerspectiveCamera, agl = 1000): void {
-    if (this.mode !== 'all') {
+    if (!this.on) {
       for (const [, el] of this.bound) { el.style.display = 'none'; this.free.push(el); }
       this.bound.clear();
       return;
     }
-    const cam = camera.position, W = innerWidth, H = innerHeight;
+    const cam = camera.position, W = viewRect.w, H = viewRect.h;
     const cands: { p: Item; d: number; sx: number; sy: number; rot: number; op: number }[] = [];
     for (const p of this.items) {
       const k = p.k;
+      if (((this.kinds >> p.tag) & 1) === 0) continue;
       if (agl > k.maxAgl * 1.25 || agl < k.minAgl * 0.6) continue;
       // street-level kinds reach less far the lower you are, so the skyline stays clear at eye level
       const maxD = k.minAgl > 0 ? k.maxD : Math.min(k.maxD, k.maxD * 0.25 + agl * 3);

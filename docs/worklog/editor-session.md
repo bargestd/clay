@@ -1,0 +1,116 @@
+# Work log: the world editor (Clay brought into the game)
+
+**Keep this file current.** Written so a new session can continue without this one's history.
+
+Session: "Game world editor UI system" (Claude Desktop), started 14 Oct 2026 on Kobina's word. Shares the checkout
+with the other sessions: stage by path or hunk only, never stash / reset / `add -A`. Dev server: preview
+`accra-editor` on :5186 (`tools/vite.editor.config.ts`, HMR off, own dep cache `node_modules/.vite-editor`).
+Nothing committed yet (Kobina has not asked).
+
+## The request (Kobina, 14 Oct 2026)
+
+1. Remove the hint bar and the credits panel at the foot of the view.
+2. Rebuild the tools: bring the world editor of `~/WebstormProjects/flight-sim` (Clay, `src/sculptor`) here, copied
+   with `cp` before editing, and use it as the interface for customising the game: the sky, the ground, water bodies,
+   roads and road infrastructure, NPCs, vehicles, the airport, vegetation, buildings.
+3. Select a block or groups of blocks on the grid: they are isolated for editing; saving saves to the world data.
+4. Models of the same entity editable one by one in edit mode, drawn merged (same draw calls) once saved.
+5. As in Clay: selecting an entity puts its properties in the pane on the right; things can be placed.
+6. Fly-to search into the status bar, with a better search algorithm.
+7. One label switch in the debug drop-up, with the list of label kinds.
+
+## State
+
+| # | Item | State | Where |
+|---|---|---|---|
+| 1 | Hint and credits panels gone; the credits are a drop-up in the status bar whose button keeps the short form on screen (OSM's ODbL and the CC BY sources require visible attribution) | done | `index.html`, `src/editor/ui/Credits.tsx` |
+| 2 | Clay's UI copied (66 files: 48 byte-identical, 18 edited, each listed with why in `src/editor/vendor/README.md`) and mounted round the game's canvas; the old toolbox (`src/ui/toolbox.ts`) is no longer started | done | `src/editor/vendor/`, `src/editor/boot.tsx`, `GameViewport.tsx` |
+| 2 | Sky (night, sun bearing and height, haze, exposure and light multipliers on High/Ultra, the volumetric sky's look, cloud cover, density, base, wind) | done, live | `src/editor/modules/world.tsx` |
+| 2 | Ground (relief, colour saturation and balance, blue cap, season dryness, far-city carpet, texture distances, reflections) | done, live | same |
+| 2 | Water: sea (gpuocean: brightness day/night, wavelength, height, choppiness, direction, spread, foam, turbidity, chlorophyll; the plain sea's colour) and inland water (on/off, look pin, per look lagoon/lake/river) | done, live | same |
+| 2 | Street life: on/off, vehicles / people / dogs / birds shown; how many (×) applies on reload | done | same; `src/main.ts` reads `settings.life` |
+| 2 | Roads and infrastructure: every footbridge and interchange (move / turn / stretch with the gizmo, design, deck height, span, width, levels, each deck raise / type / hide, duplicate, reset, hide); named areas (draw, name, kind); road surfaces (pick a street, set, brush) — all the old toolbox did | done | `src/editor/modules/roads.tsx` |
+| 2 | Airport and the other hand-built models (39): move, turn, hide | done | `src/editor/modules/landmarks.tsx`, `src/render/landmarks.ts placeLandmark` |
+| 2 | Vehicles and people placed one by one | **not done**: the simulation (wasm/accra-sim) only spawns its own agents; it needs a pinned-agent slot and a message (see "Next") | Assets panel shows them as coming |
+| 3 | Blocks: grid over the 500 m chunks, Blocks tool (click, Shift-click, Shift-drag rectangle), Isolate (I): everything streamed outside is hidden, the camera frames them, a row per block in Layers | done | `src/editor/modules/blocks.tsx` |
+| 3 | Save: Ctrl+S / Save writes `public/edits/world.json` (new, `POST /__world`, `tools/vite.world.ts`) and `public/edits/city-edits.json` (`POST /__edits`, restored in `vite.config.ts`, see below) | done | `src/data/worldEdits.ts`, `src/editor/actions.ts` |
+| 4 | A block's buildings and plants one entity each (Layers, or a click in the view); edits regenerate the block's chunk into its one merged mesh / instanced plants, swapped in without a hole (`Streaming.refresh`) | done (M5 shells, High and Ultra) | `modules/buildings.tsx`, `modules/plants.tsx`, `src/gen/worldEdits.ts`, `src/workers/editor.worker.ts` |
+| 5 | Properties on the right for every kind; Assets panel (7 plant species, 2 footbridge designs; click to arm, or drag into the view) | done | `modules/assets.tsx` |
+| 6 | Fly-to search in the status bar, ranked in a worker: exact, prefix, word prefix, words in any order with abbreviations (st, rd, mkt, jct, kia…), initials (kia, ug), substrings, typos (edit distance 1–2 at word starts), letters in order; ties by kind then distance from the camera; every named street now (4,725), not only the main ones | done | `src/editor/search/`, `src/workers/search.worker.ts`, `src/editor/ui/SearchBox.tsx` |
+| 7 | Labels: one switch (L) and nine kinds in the Debug drop-up, remembered | done | `src/ui/labels.ts`, `src/editor/vendor/sculptor/ui/DebugPanel.tsx` |
+
+## How it fits together
+
+- **Mounting.** main.ts builds an `EditorHost` (the seam: `src/editor/host.ts`) and, once the city is flyable, loads
+  `src/editor/boot.tsx` as its own chunk (129 KB gzip). Not loaded with `?harness` or `?ui=0`. The canvas, labels, HUD
+  and touch buttons move into Clay's `.viewport-host`; `src/ui/viewport.ts viewRect` tells the picker, the mouse camera
+  and the labels where the canvas is now (it was the window).
+- **Modules.** `src/editor/accra.ts` extends Clay's `EditorModule`: `seed`, `apply(entity, prev)` (show the entity in
+  the game; also on undo), `removed`, `gizmo`, `preview`, `materialise` (a click hit something not yet an entity),
+  `bounds`, `save`. `src/editor/sync.ts` diffs the entities record on each store change and calls `apply`/`removed`.
+  Clay's context-menu hit tests double as click picking (`interaction.ts`).
+- **Entities.** World positions in three.js axes, as in Clay. Block rows sit at the origin (Clay composes a child's
+  position with its parents'). Settings rows hold only what was changed (`modules/settings.tsx`).
+- **Block edits.** `public/edits/world.json` `blocks["ci,cj"]`: buildings by the authored specs' ids (`w123`,
+  `ob@x,y` by area centroid within 0.75 m): hidden, floors, storey height, roof shape / material / colour, wall
+  material / colour, moved (dx, dy, turn about the centroid). Plants: `removed` ("qx,qy" of the pack's 12-bit grid) and
+  `added` (with an `id`: the "qx,qy" a moved plant replaces, or a placed plant's id). The page sends them to the gen
+  workers (`GenEdits`, before any chunk at start) and `Streaming.refresh` regenerates the block; the M5 kernel takes
+  them through the authored-building override (`applyOverride`, floors 0 = keep the data's height) and a moved
+  building keeps its seed (its look) and stands on its new ground.
+- **History.** Clay's undo keeps the entities record by reference (no clone): every action replaces records.
+
+## Measurements (14 Oct 2026, Apple M3 Pro, Chromium via Playwright, uncapped, median of rounds × 240 frames)
+
+Before (old UI, this morning, load ~7): High 1920×1080 bench / street / air 7.7 / 8.0 / 8.2 ms; Low (412×915 @2.625)
+2.4 / 2.2 / 2.5 ms.
+
+After, same poses, `tools/editor/uiprof.mjs`, pages alternated A B A B (load 8–10, so absolute numbers are high):
+
+| Page | bench | street | air |
+|---|---|---|---|
+| `?ui=0` (no editor UI) | 7.5, 7.5 | 8.2, 7.6 | 8.1, 8.0 |
+| status bar (play) | 7.8, 7.6 | 7.9, 8.2 | 8.4, 8.0 |
+| editor open | 5.5, 5.6 | 6.0, 6.0 | 6.4, 6.4 (the docks take pixels) |
+
+Low (412×915 @2.625), alternated: `?ui=0` 2.3 / 2.1–2.2 / 2.5 ms, status bar 2.2–2.3 / 1.8–2.0 / 2.4–2.5 ms.
+
+Bench flight (`OUT_DIR=dist-editor PREVIEW_PORT=4191 npm run bench -- editor --presets=high,low`; harness mode, so the
+editor chunk is not loaded and only the game-side changes fly): High p50 8.0, p99 14.7, worst 49.5 ms, 4 frames over
+33 ms, 692 draws, 7.27 M tris, 405 MB — gate **fails** on p50, p99, worst and triangles, as the 12 Oct run did (p50
+13.4, p99 25.7; draws, triangles, download the same within 1%); load average 7–10 throughout. Low p50 2.4, p99 3.6,
+worst 13.3 ms, 55 draws, 0.58 M tris, 110 MB, 5.21 MB to flyable in 2.46 s — gate **passes** (12 Oct: 2.9 / 8.1 ms).
+
+Play mode with the status bar: no difference above the noise. Editing a building with a block open in Layers (988
+rows): 150–225 ms long task per edit before windowing Layers; after, 12 ms per edit plus frame (median, 38 rows drawn),
+no long task. Editor chunk 128.6 KB gzip after flyable; search worker 8.1 KB, editor worker 3.6 KB.
+
+## Tools
+
+- `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,landmark] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
+  screenshots of each step into `docs/screens/<out>/` on the real GPU (the Browser pane gets no frames when hidden).
+- `node tools/editor/uiprof.mjs [--rounds=3] [--q=low] [--extra=ui=0] ['{"play":{"edit":false},"edit":{"edit":true}}']`:
+  frame intervals with the page's UI showing.
+- `window.__accra.editor`: `setOpen(on)`, `open`, `store` (Clay's zustand store), `host`.
+
+## Gotchas
+
+- `vite.config.ts` had been overwritten at 04:48 on 14 Oct (by the scratch copy the graphics session served staged
+  packs from, through a symlink by the look of it): the toolbox's `POST /__edits` was gone and so was `build`'s
+  sourcemap/target. Restored, keeping its `preserveSymlinks` and `fs.strict: false`.
+- three's `childadded` event object is shared module-wide: a listener that adds to another scene (the grass does)
+  empties `child` for the listeners after it. Isolation watches the scene's child count per frame instead.
+- A layer that keys its chunks (the vegetation's worker) must have the old chunk detached before the new one attaches.
+- `renderToStaticMarkup` inside a render (Clay's cursor glyphs) breaks React's hook order: not used.
+- `tools/roads/tooltest.mjs`, `kittest.mjs`, `surftest.mjs` drive the old toolbox (`__accra.roads.toolbox`) and no
+  longer run; `tools/editor/check.mjs` replaces them.
+
+## Next
+
+- Vehicles and people placed one by one: a pinned-agent slot in `wasm/accra-sim` (Parked / Peds kept regardless of the
+  radius, a `place` message), drawn through the same snapshot texture (no new draws). Talk to the street-life session.
+- New buildings (a footprint not in the packs): the generators take extra records per chunk.
+- Building edits on Low and Medium (the M0 shells have no override path).
+- A plant placed in a block the pipeline left bare shows after a reload (the vegetation layer's sites are fixed at
+  start; edited blocks are added then).
+- Isolation hides the streamed layers; the vegetation and street life outside are still drawn.

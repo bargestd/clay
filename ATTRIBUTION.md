@@ -1,6 +1,7 @@
 # Attribution and licences
 
-The in-game credits (attribution bar now, credits screen from M1) carry the same list. Keep both up to date.
+The in-game credits (the status bar's credits drop-up, `src/editor/ui/Credits.tsx`, with the short form always on its
+button) carry the same list from the manifest's `attribution`. Keep both up to date.
 
 ## Data shipped in `public/data`
 

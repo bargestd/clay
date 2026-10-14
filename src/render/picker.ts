@@ -3,6 +3,7 @@
 // Depth is packed into RGBA8 (three's packDepthToRGBA) so it runs on every WebGL2 device. Objects whose shape comes from
 // their vertex shader (the GPU terrain) bring their own depth material and are drawn in a second pass.
 import * as THREE from 'three';
+import { viewRect } from '../ui/viewport';
 
 const UD = 255 / 256;
 
@@ -20,7 +21,9 @@ export class Picker {
 
   /** World point under client pixel (x, y), or null when the pixel shows sky. */
   pick(camera: THREE.PerspectiveCamera, x: number, y: number): THREE.Vector3 | null {
-    const w = innerWidth, h = innerHeight;
+    // (client pixels: the canvas may not fill the window while the editor is open)
+    const w = viewRect.w, h = viewRect.h;
+    x -= viewRect.x; y -= viewRect.y;
     this.cam.copy(camera);
     this.cam.setViewOffset(w, h, Math.floor(x), Math.floor(y), 1, 1);
     this.cam.updateProjectionMatrix();

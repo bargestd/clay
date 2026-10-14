@@ -41,6 +41,28 @@ function geometry(p: LandmarkPart, glass: boolean, bufs: THREE.BufferAttribute[]
   return g;
 }
 
+/** a hand-built model moved, turned (radians, counter-clockwise) or hidden in the editor (src/data/worldEdits.ts) */
+export interface LandmarkPlacement { dx?: number; dy?: number; turn?: number; hidden?: boolean }
+
+const _P = new THREE.Matrix4(), _R = new THREE.Matrix4(), _T = new THREE.Matrix4(), _M = new THREE.Matrix4();
+
+/**
+ * Where a model's objects stand after the editor moved or turned it: about its anchor, `dz` being how much higher the
+ * ground is where it now stands. Set as each object's position, rotation and scale (the streamer composes the matrix),
+ * from the placement the object was built with (`userData.base`).
+ */
+export function placeLandmark(objects: THREE.Object3D[], anchor: readonly [number, number], e: LandmarkPlacement | undefined, dz = 0): void {
+  const [ax, ay] = anchor;
+  _P.makeTranslation(ax + (e?.dx ?? 0), dz, -(ay + (e?.dy ?? 0)))
+    .multiply(_R.makeRotationY(e?.turn ?? 0)).multiply(_T.makeTranslation(-ax, 0, ay));
+  for (const o of objects) {
+    const base = (o.userData.base as THREE.Matrix4 | undefined) ?? (o.userData.base = o.matrix.clone().compose(o.position, o.quaternion, o.scale));
+    _M.multiplyMatrices(_P, base).decompose(o.position, o.quaternion, o.scale);
+    o.updateMatrix();
+    o.visible = !e?.hidden;
+  }
+}
+
 /** a model's scene objects, made when its result arrives and shown once its buffers are on the GPU */
 interface Staged { objects: THREE.Object3D[]; bufs: THREE.BufferAttribute[] }
 
@@ -49,7 +71,8 @@ interface Staged { objects: THREE.Object3D[]; bufs: THREE.BufferAttribute[] }
  * chunks leave out, so the two come and go together). `lowOnly` (Low and Medium): only the models that have a low-poly
  * file, drawn from it.
  */
-export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: () => number, lowOnly = false): LayerSpec {
+export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: () => number, lowOnly = false,
+  placement?: { get(id: string): LandmarkPlacement | undefined; groundAt(x: number, y: number): number }): LayerSpec {
   // `ci` is the site's index for the streamer, `cj` the model's index in the registry for the worker
   const sites: Cell[] = [];
   LANDMARKS.forEach((l, i) => {
@@ -135,6 +158,12 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
       const model = r.landmark!;
       const s = staged.get(r) ?? build(c, model);
       staged.delete(r);
+      // moved, turned or hidden in the editor (once, as it arrives)
+      const entry = LANDMARKS[c.cj], e = placement?.get(entry.id);
+      if (e && placement) {
+        const [ax, ay] = entry.anchor;
+        placeLandmark(s.objects, entry.anchor, e, placement.groundAt(ax + (e.dx ?? 0), ay + (e.dy ?? 0)) - placement.groundAt(ax, ay));
+      }
       return { objects: s.objects, bytes: modelBytes(model), tris: model.tris, items: 1 };
     },
     detach(_c, a) {

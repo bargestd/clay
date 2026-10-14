@@ -1,0 +1,425 @@
+/** Small reusable, dependency-free control widgets used across all panels. */
+import { Children, cloneElement, Fragment, isValidElement, useState } from 'react';
+import type { ReactNode } from 'react';
+import RangeSlider from './RangeSlider';
+import { HintChip, type HintTone } from './Hint';
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export function Slider({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  onChange,
+  onEditStart,
+  onEditEnd,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (v: number) => void;
+  /**
+   * Called once per drag, before the first change — the undo hook.
+   *
+   * See `RangeSliderProps.onEditStart`. Passing `() => pushHistory(label)` is
+   * what makes a slider undoable in one step instead of sixty, or none.
+   */
+  onEditStart?: () => void;
+  /** Called when that gesture ends — see `RangeSliderProps.onEditEnd`. */
+  onEditEnd?: () => void;
+}) {
+  return (
+    <RangeSlider
+      label={label}
+      value={value}
+      min={min}
+      max={max}
+      step={step}
+      onChange={onChange}
+      onEditStart={onEditStart}
+      onEditEnd={onEditEnd}
+      showMinMax
+    />
+  );
+}
+
+export function Select({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Field label={label}>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+export function Btn({
+  children,
+  onClick,
+  active,
+  title,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  active?: boolean;
+  title?: string;
+}) {
+  return (
+    <button className={`btn ${active ? 'btn-active' : ''}`} onClick={onClick} title={title}>
+      {children}
+    </button>
+  );
+}
+
+export function Toggle({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="toggle">
+      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+/**
+ * A colour swatch + hex field.
+ *
+ * The native picker is the swatch itself, so the control is one row rather than
+ * two. The text input is kept alongside it because an author copying a colour
+ * out of a reference image has a hex string, not a mouse gesture — and because
+ * `<input type="color">` alone gives no way to see what you picked.
+ *
+ * `onChange` only fires for a well-formed `#rrggbb`, lowercased. Half-typed
+ * input is held in local state rather than written through: committing `#a` on
+ * the way to `#a8e8dd` would push six undo entries and repaint the water black
+ * five times.
+ */
+export function Color({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? value;
+  const commit = (next: string) => {
+    const normalized = next.trim().toLowerCase();
+    setDraft(normalized);
+    if (/^#[0-9a-f]{6}$/.test(normalized)) {
+      setDraft(null);
+      onChange(normalized);
+    }
+  };
+  return (
+    <Field label={label}>
+      <div className="color-row">
+        <input
+          type="color"
+          value={/^#[0-9a-f]{6}$/.test(shown) ? shown : value}
+          onChange={(e) => commit(e.target.value)}
+          aria-label={`${label} swatch`}
+        />
+        <input
+          type="text"
+          className="color-hex"
+          value={shown}
+          spellCheck={false}
+          onChange={(e) => commit(e.target.value)}
+          onBlur={() => setDraft(null)}
+          aria-label={`${label} hex`}
+        />
+      </div>
+    </Field>
+  );
+}
+
+/**
+ * A rule between runs of sections.
+ *
+ * "Smart" only in that its length follows the layout rather than the element:
+ * in a one-column panel it is a full-width rule, and in a panel wide enough to
+ * have flowed into a grid it spans every column instead of ending at the first
+ * gutter. That is a `grid-column: 1 / -1` in the stylesheet, not arithmetic
+ * here — the number of columns is the container query's business and this has no
+ * way to know it.
+ */
+export function Divider() {
+  return <hr className="divider" />;
+}
+
+/**
+ * A band grouping the sections that do one *kind* of job.
+ *
+ * The two jobs a dock panel mixes are adding things to the scene and adjusting
+ * the thing already selected, and until now they sat in one undifferentiated
+ * stack of identical section headers — so "＋ Add Bridge" and "Deck Y" read as
+ * peers when one changes the world and the other changes a number on one object.
+ * Banding them apart, with the selection band naming what it is editing, is the
+ * cheapest way to make that legible.
+ *
+ * The band spans the whole panel and runs its own grid inside itself, so a wide
+ * panel still flows into columns *within* each band rather than interleaving the
+ * two kinds across one shared set of columns.
+ */
+export function PanelGroup({
+  kind,
+  title,
+  children,
+}: {
+  kind: 'create' | 'selection';
+  /** Defaults to the band's own name; a selection band should pass what is selected. */
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`panel-group panel-group-${kind}`}>
+      <span className="panel-group-label">{title ?? (kind === 'create' ? 'Add to scene' : 'Selected')}</span>
+      <div className="panel-group-body">{children}</div>
+    </div>
+  );
+}
+
+/** The sections that put something new into the world. */
+export function CreateGroup({ children, title }: { children: ReactNode; title?: string }) {
+  return <PanelGroup kind="create" title={title}>{children}</PanelGroup>;
+}
+
+/** The sections that edit whatever is selected. `title` is what is selected. */
+export function SelectionGroup({ children, title }: { children: ReactNode; title?: string }) {
+  return <PanelGroup kind="selection" title={title}>{children}</PanelGroup>;
+}
+
+/**
+ * Explanatory prose, folded behind a glyph beside the control it explains.
+ *
+ * The panels are full of sentences that describe how something behaves —
+ * "pillars drop to terrain", "exports as one applyDisplacement op" — and this
+ * used to draw each of them as a bordered card with a rule and an icon. That
+ * was an improvement on the bare `<p class="hint">` it replaced, and it went
+ * much too far: a card is as wide as the panel and a paragraph in a 240 px
+ * column is five or six lines, so a panel with two or three of them opened as a
+ * wall of grey prose with the controls wedged between. The Clouds panel was the
+ * worst of them — three stacked cards around a single `<select>`.
+ *
+ * So the prose is the same and its housing is an 18 px glyph. `Section` lifts
+ * the hints written directly inside it into a slot at the right-hand end of its
+ * title row, which is the "same row as the label" this is explaining; one with
+ * no section around it falls back to a row of its own. Either way it is a
+ * `HintChip` — hover or focus to read, click to pin.
+ *
+ * The name and the props are unchanged on purpose. There are 63 of these across
+ * fifteen panels and none of them had to be touched.
+ *
+ * `tone` is deliberately only three values. A hint that can be any colour
+ * becomes decoration; these are "here is how it works", "here is something
+ * worth trying", and "mind this".
+ */
+export function InfoCard({ children, tone = 'info' }: { children: ReactNode; tone?: HintTone }) {
+  return (
+    <div className="hint-row">
+      <HintChip tone={tone}>{children}</HintChip>
+    </div>
+  );
+}
+
+/**
+ * Split a section's children into the hints it should hoist and everything
+ * else.
+ *
+ * A render-time partition rather than a context or a portal, for one reason:
+ * the editor's component suites render with `react-dom/server` and have no DOM,
+ * so anything that only assembles itself in an effect would be invisible to
+ * every test in `ui/*.test.tsx` — and a layout rule nothing can see is a layout
+ * rule that quietly stops being true.
+ *
+ * It reaches through fragments, because `{cond && <>…</>}` is an ordinary way
+ * to write two hints, but no further. A hint nested inside a `<div>` or emitted
+ * by a sub-component keeps its own row instead of being hoisted, which is the
+ * documented fallback rather than a failure — see `InfoCard` above.
+ */
+function partitionHints(children: ReactNode): { hints: ReactNode[]; rest: ReactNode[] } {
+  const hints: ReactNode[] = [];
+  const rest: ReactNode[] = [];
+
+  /**
+   * `prefix` is the path of fragments walked through to get here, and it is not
+   * decoration. `Children.toArray` keys by position and starts again from `.0`
+   * on every call — so descending into a fragment produces a second `.0` that
+   * collides with the outer one, and React drops one of the two children as a
+   * duplicate. Prefixing by the fragment's own key makes the path the key.
+   */
+  const walk = (nodes: ReactNode, prefix: string) => {
+    for (const child of Children.toArray(nodes)) {
+      if (!isValidElement(child)) {
+        // Text and numbers: no key, so nothing to collide.
+        rest.push(child);
+        continue;
+      }
+      const key = `${prefix}${String(child.key)}`;
+      if (child.type === Fragment) {
+        walk((child.props as { children?: ReactNode }).children, `${key}/`);
+      } else if (child.type === InfoCard) {
+        // Rendered as a bare chip, not as the `InfoCard` element: the element's
+        // own output is a full-width row, which is exactly what hoisting it out
+        // of the body is meant to avoid.
+        const { tone, children: body } = child.props as { tone?: HintTone; children: ReactNode };
+        hints.push(
+          <HintChip key={key} tone={tone}>
+            {body}
+          </HintChip>,
+        );
+      } else {
+        // Re-keyed only when it came through a fragment; at the top level the
+        // key `toArray` assigned is already unique, and cloning every child of
+        // every section to change nothing would be pure waste.
+        rest.push(prefix ? cloneElement(child, { key }) : child);
+      }
+    }
+  };
+
+  walk(children, '');
+  return { hints, rest };
+}
+
+/**
+ * What a titled block of a panel looks like. Three of them, and the difference
+ * is what each is *for*.
+ *
+ * - **`Section`** — a bare titled run of controls, collapsible. The default, and
+ *   what every panel was built out of. It draws no surface of its own, so a
+ *   dozen of them in a column read as one continuous list, which is right when
+ *   they really are one list.
+ * - **`CollapsibleCard`** — the same thing on a raised surface. For a panel
+ *   whose blocks are *separate subjects* rather than steps of one, where the
+ *   author is expected to have one open and the rest shut. The Sky panel is
+ *   exactly that: five rows of the Layers tree flattened into one column, and as
+ *   bare sections the boundary between "the moon's controls" and "the stars'"
+ *   was a 14 px gap and nothing else.
+ * - **`Card`** — a card that does not collapse, for a block short enough that
+ *   collapsing it saves nothing and a caret would only invite a pointless click.
+ *
+ * They share one implementation because they differ by two booleans, and three
+ * near-copies of the hint hoisting and the band lookup is how the three of them
+ * would quietly stop agreeing about either.
+ */
+interface SectionShellProps {
+  readonly title: string;
+  readonly children: ReactNode;
+  /**
+   * Open on first render, defaulting to open.
+   *
+   * *Initial* state, not state: the block owns its own flag afterwards and the
+   * author can toggle it by hand. A panel that wants to re-apply this — the Sky
+   * panel does, every time a different row is selected — remounts the blocks
+   * with a `key` rather than trying to hold them open from outside, which would
+   * mean shutting a card the author had just opened.
+   */
+  readonly defaultOpen?: boolean;
+  /**
+   * Keep this block on a row of its own when the panel is wide enough to run
+   * several columns.
+   *
+   * The one prop the responsive layout needed, and deliberately a boolean rather
+   * than a width or a span count: a block knows whether its content is
+   * *divisible* — prose, a statistics readout, a variable-length list of
+   * full-width buttons are not — but it has no idea how many columns the panel
+   * it has been dropped into is currently running. That is the container query's
+   * business, and a block that tried to answer it would be wrong every time the
+   * author dragged its tab somewhere else.
+   */
+  readonly wide?: boolean;
+}
+
+function SectionShell({
+  title,
+  children,
+  defaultOpen,
+  wide = false,
+  card,
+  collapsible,
+}: SectionShellProps & { card: boolean; collapsible: boolean }) {
+  const [open, setOpen] = useState(defaultOpen ?? true);
+  const { hints, rest } = partitionHints(children);
+  // A card that cannot collapse has no shut state to be in.
+  const shown = collapsible ? open : true;
+
+  return (
+    <div
+      className={`section ${card ? 'section-card' : ''} ${wide ? 'section-wide' : ''} ${
+        shown ? '' : 'section-collapsed'
+      }`}
+    >
+      {/* The title and its hints are one row. The hints are outside the button
+          rather than inside it because they are buttons themselves, and a
+          button inside a button is neither valid nor clickable. */}
+      <div className="section-head">
+        {collapsible ? (
+          <button className="section-title" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            <span className={`section-caret ${open ? 'open' : ''}`}>▸</span>
+            {title}
+          </button>
+        ) : (
+          // Not a button, and not merely for tidiness: a control that announces
+          // itself to a screen reader and then does nothing when pressed is
+          // worse than no control. A caret is dropped for the same reason.
+          <h3 className="section-title section-title-static">{title}</h3>
+        )}
+        {/* Deliberately outside the `shown` guard: a hint explains what the
+            block is for, which is exactly what you want to be able to read
+            *before* deciding to open it. */}
+        {hints.length > 0 && <span className="hint-slot">{hints}</span>}
+      </div>
+      {shown && <div className="section-content">{rest}</div>}
+    </div>
+  );
+}
+
+/** A bare titled run of controls. The default shape of a panel block. */
+export function Section(props: SectionShellProps) {
+  return <SectionShell {...props} card={false} collapsible />;
+}
+
+/** A titled block on a raised surface, collapsible. For separate subjects. */
+export function CollapsibleCard(props: SectionShellProps) {
+  return <SectionShell {...props} card collapsible />;
+}
+
+/** A titled block on a raised surface that is always open. */
+export function Card(props: Omit<SectionShellProps, 'defaultOpen'>) {
+  return <SectionShell {...props} card collapsible={false} />;
+}

@@ -1,0 +1,91 @@
+/*
+ * Layers-panel styling that belongs to `Hierarchy.tsx` alone: the three drop
+ * zones and the multi-selection action bar. Kept beside the component rather
+ * than in `styles.css` so the panel's own affordances travel with it.
+ */
+
+/* --- drag & drop -------------------------------------------------------- */
+
+/* Reorder: a rule on the edge the row will land against. */
+.hier-row.hier-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.hier-row.hier-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+
+/*
+ * Re-parent: the whole target glows. Deliberately a different *shape* of
+ * feedback from the reorder rules — "this row will swallow the thing you are
+ * holding" is a different outcome from "it will land next to it", and a thicker
+ * rule on one edge would not say so. It is the neutral second accent rather
+ * than the orange one because the orange already means "the selected row" two
+ * lines up, and a drop target that looks like a selection is no signal at all.
+ */
+.hier-row.hier-drop-into {
+  background: var(--accent-2-line);
+  box-shadow: inset 0 0 0 2px var(--accent-2);
+  border-radius: 3px;
+}
+
+.hier-row.hier-dragging { opacity: 0.45; }
+
+/* --- selection actions --------------------------------------------------- */
+
+.hier-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.hier-actions .hier-count {
+  color: var(--muted);
+  font-size: 11px;
+  margin-right: auto;
+  white-space: nowrap;
+}
+
+/* Two clusters, not one row of five. The left one grows — it is what the group
+   name field expands into while naming — and the right one is pushed to the far
+   edge by that growth rather than by a margin of its own. */
+.hier-action-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hier-action-group-end { flex: none; }
+
+.hier-action {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hier-action:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+/* Delete gets the one colour in this bar that is not the accent: it is the only
+   button here whose result cannot be undone by clicking somewhere else. */
+.hier-action-danger:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); }
+.hier-action:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+
+.hier-action:disabled { cursor: not-allowed; opacity: 0.4; }
+
+.hier-name-input {
+  background: var(--panel-2);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 11px;
+  min-width: 0;
+  padding: 3px 6px;
+  flex: 1;
+}

@@ -1,0 +1,117 @@
+// The seam between the game and its editor. main.ts builds one `EditorHost` once the city is flyable and hands it to
+// the editor (src/editor/boot.tsx, loaded only then, as its own chunk); the editor reaches the game through nothing
+// else. Systems that load later (the sea, street life, the vegetation) are getters that answer null until they exist.
+// Map coordinates are local metres, x east and y north; three.js coordinates are X east, Y up, Z = -north.
+import type * as THREE from 'three';
+import type { FreeCamera } from '../camera/freecam';
+import type { MouseNav } from '../camera/mouseNav';
+import type { Quality } from '../core/quality';
+import type { Bookmark, Landmark, Manifest, Place } from '../data/manifest';
+import type { WorldEdits } from '../data/worldEdits';
+import type { TerrainSampler } from '../gen/terrainSampler';
+import type { Frame } from '../geo/frame';
+import type { StreetLife } from '../npc/life';
+import type { GpuSea } from '../render/gpuocean';
+import type { Lighting } from '../render/lighting';
+import type { SharedUniforms } from '../render/materials';
+import type { Sky } from '../render/sky';
+import type { TerrainRenderer, TerrainMode } from '../render/terrain';
+import type { Ocean } from '../render/water/ocean';
+import type { EditStore } from '../roads/edits';
+import type { Structures } from '../roads/structures';
+import type { AreaEdit } from '../roads/types';
+import type { SurfacePatches, WayIndex } from '../roads/ways';
+import type { Streaming } from '../stream/streaming';
+import type { Labels } from '../ui/labels';
+import type { PerfOverlay } from '../ui/perf';
+import type { GenPool } from '../workers/pool';
+
+/** what the status bar shows about the flight, read twice a second */
+export interface FlightReadout {
+  agl: number;
+  speed: number;
+  fps: number;
+  buildings: number;
+  totalBuildings: number;
+  lat: number;
+  lon: number;
+  /** the place under the camera, as the HUD names it */
+  place: string;
+  area: string;
+  detail: string[];
+  /** why the sea or street life is not what the quality asks for ('' when it is) */
+  notes: string[];
+}
+
+export interface EditorHost {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly canvas: HTMLCanvasElement;
+  readonly q: Quality;
+  readonly frame: Frame;
+  readonly manifest: Manifest;
+  readonly terrain: TerrainSampler;
+  readonly cam: FreeCamera;
+  readonly nav: MouseNav;
+  readonly pool: GenPool;
+  readonly streaming: Streaming;
+  readonly structures: Structures;
+  readonly cityEdits: EditStore;
+  readonly worldEdits: WorldEdits;
+  /** resolves when public/edits/world.json has been read */
+  readonly worldLoaded: Promise<void>;
+  readonly ways: WayIndex;
+  readonly patches: SurfacePatches;
+  readonly labels: Labels;
+  readonly perf: PerfOverlay;
+  readonly sky: Sky;
+  /** uniforms every city material shares: the haze distance, the night, the grass's season */
+  readonly shared: SharedUniforms;
+  readonly lighting: Lighting | null;
+  readonly places: Place[];
+  readonly bookmarks: Bookmark[];
+  readonly landmarks: Landmark[];
+  readonly dataRoot: string;
+  terrainR(): TerrainRenderer | null;
+  gpuSea(): GpuSea | null;
+  ocean(): Ocean | null;
+  /** the sea plane (drawn when neither gpuocean nor the GLSL ocean is) */
+  seaPlane(): THREE.Mesh;
+  life(): StreetLife | null;
+  /** the world point under a client pixel (three.js coordinates), or null for sky */
+  pick(clientX: number, clientY: number): THREE.Vector3 | null;
+  /** fly to local (x, y), looking from `back` metres away and `agl` up */
+  flyTo(x: number, y: number, agl?: number, back?: number): void;
+  /** fly to a bookmark's own overview */
+  flyToBookmark(id: string): void;
+  /** the canvas was moved or resized by the editor's layout */
+  resize(): void;
+  night(): boolean;
+  setNight(on: boolean): void;
+  labelsOn(): boolean;
+  /** labels on or off, and which kinds (bits of LABEL_KINDS, src/ui/labels.ts); remembered in this browser */
+  setLabels(on: boolean, kinds?: number): void;
+  /** reload at a new setting where the camera is now (quality preset, trees) */
+  reloadHere(set: (u: URL) => void): void;
+  /** debug: terrain exaggeration, curvature, LOD mode, wireframe and the scene layers (main.ts setTerrain) */
+  setTerrain(o: { exag?: number; curve?: boolean; mode?: TerrainMode; wire?: boolean; layers?: Record<string, boolean> }): void;
+  readout(): FlightReadout;
+  /** named areas changed: the labels, the where line and search follow */
+  onAreas(areas: AreaEdit[]): void;
+  /** called every frame while the editor is mounted (it must stay cheap: a few uniforms, no allocation) */
+  setFrameHook(fn: ((dt: number) => void) | null): void;
+}
+
+let current: EditorHost | null = null;
+
+export function setHost(h: EditorHost): void { current = h; }
+
+/** the game, as the editor sees it (set before the editor mounts) */
+export function host(): EditorHost {
+  if (!current) throw new Error('editor: no host');
+  return current;
+}
+
+/** the host when there is one (a test or a page without the game has none) */
+export function maybeHost(): EditorHost | null { return current; }

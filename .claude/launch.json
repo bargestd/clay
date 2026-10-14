@@ -142,6 +142,22 @@
       ],
       "port": 5183,
       "autoPort": false
+    },
+    {
+      "name": "accra-editor",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.editor.config.ts",
+        "--port",
+        "5186",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5186,
+      "autoPort": false
     }
   ]
 }

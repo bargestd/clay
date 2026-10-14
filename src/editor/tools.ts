@@ -1,0 +1,28 @@
+// Settings of the game's own editor tools (what the next placed plant or footbridge is, the road-surface brush) and
+// the area being drawn. Kept beside Clay's store rather than in it: none of it is in the scene graph or its undo.
+import { create } from 'zustand';
+import type { FootbridgeStyle, SurfaceKind } from '../roads/types';
+
+export interface ToolSettings {
+  /** species index of the next plant (src/veg/species.ts VEG_SPECIES) */
+  plantSpecies: number;
+  /** size class 0-31 of the next plant (scale = VEG_S0 * 1.1^k) */
+  plantSize: number;
+  /** a footbridge's design */
+  bridgeStyle: FootbridgeStyle;
+  /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
+   *  classifier, null only selects */
+  surfaceBrush: SurfaceKind | 'auto' | null;
+  /** corners of the area being drawn (local metres) */
+  areaDraft: [number, number][];
+  set(p: Partial<Omit<ToolSettings, 'set'>>): void;
+}
+
+export const useTools = create<ToolSettings>((set) => ({
+  plantSpecies: 1,
+  plantSize: 18,
+  bridgeStyle: 'arch',
+  surfaceBrush: null,
+  areaDraft: [],
+  set: (p) => set(p),
+}));

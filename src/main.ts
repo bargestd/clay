@@ -27,9 +27,10 @@ import { Sky } from './render/sky';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
 import { Picker } from './render/picker';
-import { LABEL_MODES, Labels, type LabelMode, type NamesData } from './ui/labels';
-import { buildMenu, MENU_GROUP } from './ui/menu';
-import { Toolbox } from './ui/toolbox';
+import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
+import { measureView, viewRect } from './ui/viewport';
+import { WorldEdits, lifeDensity } from './data/worldEdits';
+import type { EditorHost } from './editor/host';
 import type { AreaEdit } from './roads/types';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
@@ -61,8 +62,10 @@ interface AccraApi {
   gpuSea: GpuSea | null;
   water: Ocean | null;
   seaNote: string;
-  /** roads upgrade: placed structures and the toolbox, for scripted checks */
-  roads?: { structures: Structures; toolbox: Toolbox; labels: Labels };
+  /** roads upgrade: placed structures and the labels, for scripted checks (the toolbox is the editor now) */
+  roads?: { structures: Structures; labels: Labels };
+  /** the editor (src/editor), once its chunk has loaded after the city is flyable (not with `harness` or `ui=0`) */
+  editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; host?: EditorHost };
   /** traffic: the signal controllers (src/traffic/signals.ts), once signals.json has loaded */
   traffic?: { signals: Signals };
   /** street life (src/npc): vehicles, people, dogs and birds, once the city is flyable */
@@ -106,7 +109,6 @@ const fail = (msg: string) => {
 async function main(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const q = getQuality(params);
-  $<HTMLSelectElement>('qualitySel').value = q.preset;      // shown from the start; switching works once the city loads
   const harness = params.has('harness');
   document.body.classList.toggle('harness', harness);
 
@@ -116,7 +118,6 @@ async function main(): Promise<void> {
   const [places, bookmarks, landmarks] = await Promise.all([
     fetchJson<Place[]>(manifest.files.places), fetchJson<Bookmark[]>(manifest.files.bookmarks), fetchJson<Landmark[]>(manifest.files.landmarks),
   ]);
-  $('attr').textContent = manifest.attribution.join(' · ');
 
   // ------------------------------------------------------------------ renderer
   const canvas = $<HTMLCanvasElement>('c');
@@ -124,13 +125,15 @@ async function main(): Promise<void> {
   // with the lighting upgrade the post chain anti-aliases (FXAA by default); MSAA on the canvas would only cost
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias && !q.light, powerPreference: 'high-performance', stencil: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.pixelRatioCap));
-  renderer.setSize(innerWidth, innerHeight);
+  // (the canvas's CSS sizes it: the window in play mode, what the editor's docks leave while editing)
+  measureView(canvas);
+  renderer.setSize(viewRect.w, viewRect.h, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 2, 90000);
+  const camera = new THREE.PerspectiveCamera(62, viewRect.w / viewRect.h, 2, 90000);
   const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
     uHaze: { value: 40000 }, uFadeR: { value: q.minLoadRadius } };
   {
@@ -225,9 +228,12 @@ async function main(): Promise<void> {
   const pickHide: THREE.Object3D[] = [sky.mesh, sea];
 
   const pickOwn: { obj: THREE.Mesh; material: THREE.Material }[] = [];
-  // toolbox edits (structure placements, named areas): public/edits/city-edits.json, fetched while the terrain decodes
+  // city edits (structure placements, named areas, road surfaces): public/edits/city-edits.json, fetched while the
+  // terrain decodes; and the world edits (src/data/worldEdits.ts): settings, blocks, hand-built models
   const cityEdits = new EditStore();
   const editsLoaded = cityEdits.load();
+  const worldEdits = new WorldEdits();
+  const worldLoaded = worldEdits.load();
   // ------------------------------------------------------------------ world worker: heightmaps, terrain maps, night light
   setProgress(0.15, 'decoding terrain…');
   const maxTex = renderer.capabilities.maxTextureSize;
@@ -325,6 +331,9 @@ async function main(): Promise<void> {
   const terrain = new TerrainSampler(tdata);
   lighting?.setGround((x, y) => terrain.heightAt(x, y));
   setProgress(0.35, 'starting the builders…');
+  // (the world edits, a small file fetched with the manifest, are in long before the terrain: the workers have them
+  // before their first chunk, so an edited block is built edited from the start)
+  await worldLoaded;
   const pool = new GenPool(q.workers);
   pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, wear: q.roadWear > 0 });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
@@ -335,6 +344,7 @@ async function main(): Promise<void> {
   structDecalMat.stencilWrite = false;
   const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
   pool.setZones({ type: 'zones', zones: structures.zones() });
+  pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks });
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR) : undefined;
@@ -346,7 +356,8 @@ async function main(): Promise<void> {
     roadLayer(roadMat, decalMat, q),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q),
     ...(q.m5 ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
-    landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats),
+    landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
+      { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) }),
   ], q);
   // first the buildings around the start: flyable sooner
   streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('landmark');
@@ -392,48 +403,35 @@ async function main(): Promise<void> {
   }
   cam.bindTouch($('touch'));
   const labels = new Labels($('labels'), places, terrain);
-  // label mode: all, only where you are (the panel line), or none; remembered per browser
-  const setLabelMode = (m: LabelMode) => {
-    labels.mode = m;
-    $('labelBtn').textContent = `Labels: ${m}`;
-    $('hud').classList.toggle('nowhere', m === 'off');
-    try { localStorage.setItem('accra.labels', m); } catch { /* private mode */ }
+  // labels: one switch (L, or the Debug drop-up) and the kinds shown; remembered per browser ('accra.labels' held the
+  // old all / here / off mode: anything but 'off' reads as on)
+  const setLabels = (on: boolean, kinds = labels.kinds) => {
+    labels.on = on;
+    labels.kinds = kinds;
+    try { localStorage.setItem('accra.labels', on ? 'on' : 'off'); localStorage.setItem('accra.labelKinds', String(kinds)); } catch { /* private mode */ }
   };
   {
-    let saved: string | null = null;
-    try { saved = localStorage.getItem('accra.labels'); } catch { /* private mode */ }
-    setLabelMode(LABEL_MODES.includes(saved as LabelMode) ? saved as LabelMode : 'all');
+    let on: string | null = null, kinds: string | null = null;
+    try { on = localStorage.getItem('accra.labels'); kinds = localStorage.getItem('accra.labelKinds'); } catch { /* private mode */ }
+    labels.on = on !== 'off';
+    labels.kinds = kinds !== null && Number.isFinite(+kinds) ? +kinds & ALL_LABEL_KINDS : ALL_LABEL_KINDS;
   }
-  const cycleLabels = () => setLabelMode(LABEL_MODES[(LABEL_MODES.indexOf(labels.mode) + 1) % LABEL_MODES.length]);
-  $('labelBtn').addEventListener('click', cycleLabels);
-  const menu = buildMenu($<HTMLInputElement>('jump'), $<HTMLUListElement>('jumplist'), bookmarks, landmarks, places, (t) => {
-    if (t.kind === 'bookmark') cam.flyTo(bmView(t.b, 'overview'));
-    else cam.flyTo(cam.viewOf(t.p.x, t.p.y, 200, t.p.t === 3 ? 170 : 330, t.p.t === 3 ? 450 : 950));
-  });
-  const setNight = (on: boolean) => { sky.set(on); lighting?.setNight(on); $('nightBtn').textContent = on ? 'Day' : 'Night'; };
-  $('nightBtn').addEventListener('click', () => setNight(!sky.night));
+  const setNight = (on: boolean) => { sky.set(on); lighting?.setNight(on); };
   // quality preset: the presets size workers, textures and streaming at start, so a switch reloads the app at the new
   // preset where the camera is now (#@lat,lon,agl,heading,pitch), keeping night and the other URL settings
-  const qSel = $<HTMLSelectElement>('qualitySel');
-  qSel.addEventListener('change', () => {
+  const reloadHere = (set: (u: URL) => void) => {
     const p = camera.position, ll = frame.toLatLon(p.x, -p.z);
     const u = new URL(location.href);
-    u.searchParams.set('q', qSel.value);
+    set(u);
     u.searchParams.delete('bm');
     u.searchParams.delete('view');
     if (sky.night) u.searchParams.set('night', '1'); else u.searchParams.delete('night');
     const agl = Math.max(1, p.y - terrain.heightAt(p.x, -p.z));
     u.hash = `@${ll.lat.toFixed(6)},${ll.lon.toFixed(6)},${agl.toFixed(1)},${((-cam.yaw * 180) / Math.PI).toFixed(1)},${((cam.pitch * 180) / Math.PI).toFixed(1)}`;
     location.assign(u.toString());
-  });
-  // toolbox: alter structures, name areas (src/ui/toolbox.ts); named areas feed the labels, the where line and search
-  const userAreas = (areas: AreaEdit[]) => {
-    labels.setUserAreas(areas);
-    menu.add(areas.map((a) => {
-      const c = a.ring.reduce((m, [x, y]) => [m[0] + x / a.ring.length, m[1] + y / a.ring.length], [0, 0]);
-      return { name: a.name, group: MENU_GROUP.named, t: { kind: 'place' as const, p: { n: a.name, t: 3, x: c[0], y: c[1] } } };
-    }), MENU_GROUP.named);
   };
+  // named areas (the editor's area tool) feed the labels and the where line here, and the editor's search itself
+  const userAreas = (areas: AreaEdit[]) => labels.setUserAreas(areas);
   editsLoaded.then(() => userAreas(cityEdits.data.areas));
   // road surfaces set by hand: shown as ribbons until the next data run bakes them (the road index loads only when
   // there are any, or when the toolbox's surface tool opens)
@@ -447,17 +445,14 @@ async function main(): Promise<void> {
     await wayIndex.load();
     surfacePatches.refresh(cityEdits.data.surfaces);
   }).catch((e: unknown) => console.warn('ways', e));
-  const toolbox = new Toolbox({ canvas, camera, scene, nav, picker, terrain, structures, edits: cityEdits, onAreas: userAreas,
-    flyTo: (x, y) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, 160, 380)), ways: wayIndex, patches: surfacePatches });
-  $('toolsBtn').addEventListener('click', () => { toolbox.toggle(); $('toolsBtn').classList.toggle('on', toolbox.open); });
   const frames = new FrameStats();
   const gpuTimer = new GpuTimer(gl);
   const perf = new PerfOverlay(document.body, frames, gpuTimer, params.has('perf') && !harness);
   cam.onKey = (code) => {
     if (code === 'KeyN') setNight(!sky.night);
     if (code === 'KeyP' || code === 'Backquote') perf.toggle();
-    if (code === 'KeyL') cycleLabels();
-    if (code === 'KeyT') { toolbox.toggle(); $('toolsBtn').classList.toggle('on', toolbox.open); }
+    if (code === 'KeyL') setLabels(!labels.on);
+    if (code === 'KeyT') void api.editor?.setOpen(!api.editor.open);
   };
   if (params.get('night') === '1') setNight(true);
 
@@ -483,22 +478,8 @@ async function main(): Promise<void> {
   });
   // detailed names after the city is flyable and the road textures are up (pipeline names.py): labels, the where line
   // and Fly-to search
-  roadTextures.then(() => fetchJson<NamesData>('names.json')).then(async (d) => {
-    await labels.addNames(d);
-    const add: Parameters<typeof menu.add>[0] = [];
-    for (const [n, c, x, y] of d.pts) {
-      const cat = d.cats[c];
-      const group = cat === 'junction' ? MENU_GROUP.junction : cat === 'stop' ? MENU_GROUP.stop
-        : cat === 'locality' || cat === 'estate' ? MENU_GROUP.neighbourhood : MENU_GROUP.place;
-      add.push({ name: n, group, t: { kind: 'place', p: { n, t: 3, x, y } } });
-    }
-    for (const r of d.roads) {
-      const l = r.l[0], a = r.a;
-      const x = a.length ? a[0] : l[0], y = a.length ? a[1] : l[1];
-      if (r.c <= 4) add.push({ name: r.n, group: MENU_GROUP.street, t: { kind: 'place', p: { n: r.n, t: 3, x, y } } });
-    }
-    await menu.add(add);
-  }).catch((e: unknown) => console.warn('names', e));
+  // (Fly-to search reads the same file in its own worker: src/workers/search.worker.ts)
+  roadTextures.then(() => fetchJson<NamesData>('names.json')).then((d) => labels.addNames(d)).catch((e: unknown) => console.warn('names', e));
   // after flyable: the night light, the roof-free ground colour, the ground classes and the ground textures for close range
   ready.then(async () => {
     const t0 = performance.now();
@@ -634,7 +615,7 @@ async function main(): Promise<void> {
       }
     },
   };
-  api.roads = { structures, toolbox, labels };
+  api.roads = { structures, labels };
   window.__accra = api;
   // traffic signals (pipeline roads.py signal_sites): the controllers and their heads. Vehicles will read `signals`
   let signals: Signals | null = null, signalHeads: SignalHeads | null = null;
@@ -647,8 +628,12 @@ async function main(): Promise<void> {
   // the lane graph load once the city is flyable and the road textures are up
   let life: StreetLife | null = null;
   if (q.traffic > 0 || q.people > 0 || q.birds > 0) {
-    roadTextures.then(() => {
-      const l = new StreetLife({ scene, renderer, camera, q, shared, dataRoot: DATA_ROOT, terrain: tdata, layer: lighting ? 2 : 0,
+    roadTextures.then(() => worldLoaded).then(() => {
+      // (how many: the preset's caps times the world edits' street-life changes, src/editor's Street life row)
+      const ls = worldEdits.data.settings.life;
+      const lq = { ...q, traffic: Math.round(q.traffic * lifeDensity(ls, 'traffic')), people: Math.round(q.people * lifeDensity(ls, 'people')),
+        birds: Math.round(q.birds * lifeDensity(ls, 'birds')) };
+      const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, layer: lighting ? 2 : 0,
         sun: () => (lighting?.sun ?? sky.sun).position, sceneTarget: () => lighting?.post.composer.inputBuffer ?? null });
       pickHide.push(l.group);
       life = api.life = l;
@@ -656,6 +641,48 @@ async function main(): Promise<void> {
     }).catch((e: unknown) => console.error('street life', e));
   }
   if (params.has('debug')) debugPanel(api);
+  // the window, or the editor's layout around the canvas, changed its size
+  const resize = () => {
+    measureView(canvas);
+    camera.aspect = viewRect.w / viewRect.h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(viewRect.w, viewRect.h, false);
+    lighting?.setSize();
+  };
+  addEventListener('resize', resize);
+
+  // ------------------------------------------------------------------ the editor (src/editor)
+  // Its chunk (React and the Clay UI) loads once the city is flyable: the status bar (Fly-to search, labels, quality,
+  // credits) in play mode, the whole editor on T. Until then, and in harness runs or with ?ui=0, there is no UI and
+  // the frame pays nothing for it; once mounted it costs the frame one call (`uiFrame`) and a 2 Hz readout.
+  let uiFrame: ((dt: number) => void) | null = null;
+  const editorHost: EditorHost = {
+    renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
+    ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
+    worldEdits, worldLoaded,
+    terrainR: () => terrainR, gpuSea: () => gpuSea, ocean: () => ocean, seaPlane: () => sea, life: () => life,
+    pick: (x, y) => picker.pick(camera, x, y),
+    flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
+    flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },
+    resize,
+    night: () => sky.night,
+    setNight,
+    labelsOn: () => labels.on,
+    setLabels,
+    reloadHere,
+    setTerrain: (o) => api.setTerrain(o),
+    readout: () => {
+      const p = camera.position, ground = Math.max(terrain.heightAt(p.x, -p.z), 0), agl = p.y - ground;
+      const w = labels.where(p.x, -p.z, agl), ll = frame.toLatLon(p.x, -p.z), st = streaming.stats();
+      return { agl, speed: cam.flySpeed, fps: frames.summary().fps, buildings: st.buildings, totalBuildings: streaming.totalBuildings,
+        lat: ll.lat, lon: ll.lon, place: w.place ?? '', area: w.area ?? '', detail: w.detail, notes: [seaNote, life?.note ?? ''].filter(Boolean) };
+    },
+    onAreas: userAreas,
+    setFrameHook: (fn) => { uiFrame = fn; },
+  };
+  if (!harness && params.get('ui') !== '0') {
+    ready.then(() => import('./editor/boot')).then((m) => m.boot(editorHost, api)).catch((e: unknown) => console.error('editor', e));
+  }
 
   // ------------------------------------------------------------------ loop
   const hudWhere = $('hud').querySelector('.where') as HTMLElement, hudStats = $('hud').querySelector('.stats') as HTMLElement;
@@ -666,12 +693,6 @@ async function main(): Promise<void> {
   /** CPU ms per frame (moving averages): terrain node selection, three's render submission, the whole frame callback */
   let terrainCpuMs = 0, renderCpuMs = 0, frameCpuMs = 0;
   const loadStart = performance.now();
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-    lighting?.setSize();
-  });
 
   renderer.setAnimationLoop(() => {
     const now = performance.now();
@@ -731,7 +752,7 @@ async function main(): Promise<void> {
     signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
     // street life: two uniforms a frame, a step message to its worker every 50 ms of game time
     life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night);
-    toolbox.update();
+    uiFrame?.(dt);
     props.update();
     roadUniforms.uTime.value = now / 1000;
     updateRoadOrigin(roadUniforms, camera);

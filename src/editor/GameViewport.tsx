@@ -1,0 +1,64 @@
+// Clay's viewport, holding the game's own canvas instead of an R3F one. On mount it moves the canvas, the label
+// layer, the HUD, the perf overlay and the touch buttons into the viewport's box, so the docks shrink the view rather
+// than cover it, and from then on tells the game whenever that box changes size. It also installs the editor's mouse
+// (src/editor/interaction.ts), the sync of entities to the game (src/editor/sync.ts) and the hooks Clay's own code
+// reaches the viewport through (`__gwmPick`, the zoom API behind its "Frame selection" rows).
+import { useEffect, useRef } from 'react';
+import { useEditor } from '@sculptor/state/store';
+import { ZOOM_API_KEY, type ZoomApi } from '@sculptor/viewport/zoomShortcut';
+import { host } from './host';
+import { Interaction } from './interaction';
+import { installSync } from './sync';
+import { flyToSelection } from './actions';
+
+export default function GameViewport() {
+  const ref = useRef<HTMLDivElement>(null);
+  const tool = useEditor((s) => s.activeTool);
+  const editing = useEditor((s) => s.editing);
+
+  useEffect(() => {
+    const box = ref.current?.parentElement;
+    if (!box) return;
+    const h = host();
+    for (const id of ['c', 'labels', 'top', 'touch', 'perf']) {
+      const el = document.getElementById(id);
+      if (el) box.appendChild(el);
+    }
+    let pending = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => h.resize());
+    });
+    ro.observe(box);
+    h.resize();
+    installSync();
+    const ix = new Interaction();
+    const w = globalThis as Record<string, unknown>;
+    w.__gwmPick = (x: number, y: number) => {
+      const p = h.pick(x, y);
+      return p ? [p.x, p.y, p.z] : null;
+    };
+    const zoom: ZoomApi = {
+      stepIn: () => { const c = h.camera.position; h.flyTo(c.x, -c.z, Math.max(20, (c.y - h.terrain.heightAt(c.x, -c.z)) * 0.6), 300); },
+      stepOut: () => { const c = h.camera.position; h.flyTo(c.x, -c.z, (c.y - h.terrain.heightAt(c.x, -c.z)) * 1.6, 900); },
+      fitSelection: () => flyToSelection(),
+      fitWorld: () => h.flyTo(0, 0, 9000, 14000),
+      fitPoint: (p, r = 50) => h.flyTo(p[0], -p[2], Math.max(40, r * 1.2), Math.max(120, r * 3)),
+    };
+    w[ZOOM_API_KEY] = zoom;
+    return () => {
+      ro.disconnect();
+      ix.dispose();
+      delete w.__gwmPick;
+      delete w[ZOOM_API_KEY];
+    };
+  }, []);
+
+  // (an element that is never seen: its parent, Clay's `.viewport-host`, is the box the canvas fills)
+  useEffect(() => {
+    const box = ref.current?.parentElement;
+    if (box) box.dataset.tool = editing ? tool : '';
+  }, [tool, editing]);
+
+  return <div ref={ref} hidden />;
+}

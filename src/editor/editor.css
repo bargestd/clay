@@ -1,0 +1,104 @@
+/* The editor's layout round the game (src/editor). #ui holds Clay's app (src/editor/vendor/sculptor/styles.css); the
+   game's canvas, labels, HUD and touch buttons move into its viewport (GameViewport.tsx), so the docks shrink the
+   view instead of covering it. In play mode the viewport is the whole window and the status bar floats over its
+   foot, as the hint and credit panels did, so the frame the player sees is the size it was. */
+#ui { position: fixed; inset: 0; z-index: 3; }
+#ui .editor { height: 100%; }
+.viewport-host > #c { position: absolute; inset: 0; width: 100%; height: 100%; }
+.viewport-host > #labels { position: absolute; }
+.viewport-host > #top { position: absolute; }
+.viewport-host > #touch { position: absolute; }
+.viewport-host > #perf { position: absolute; }
+.editor.editing .viewport-host > #c { cursor: default; }
+.editor.editing .viewport-host > #c:active { cursor: grabbing; }
+.viewport-host[data-tool='blocks'] > #c, .viewport-host[data-tool^='place.'] > #c,
+.viewport-host[data-tool='area.draw'] > #c, .viewport-host[data-tool='road.surface'] > #c { cursor: crosshair; }
+
+.editor.playing .statusbar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 4;
+  background: rgba(28, 28, 28, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5px);
+}
+.editor.playing .viewport-host > #touch { bottom: calc(env(safe-area-inset-bottom, 0px) + 46px); }
+.statusbar { position: relative; gap: 14px; min-height: 30px; }
+.statusbar .status-msg { color: var(--accent-text); }
+.statusbar .status-edit { width: auto; padding: 0 9px; gap: 5px; display: inline-flex; align-items: center; font-size: 11px; }
+.statusbar .push-right { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* Fly-to search: a combobox whose list opens upwards, over the view */
+.search { position: relative; display: flex; align-items: center; }
+.search input {
+  width: 250px; height: 22px; padding: 0 8px 0 24px; font: inherit; font-size: 12px; color: var(--text);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; outline: none;
+}
+.search input:focus { border-color: var(--accent); }
+.search input::placeholder { color: var(--muted); }
+.search > svg { position: absolute; left: 7px; color: var(--muted); pointer-events: none; }
+.search-list {
+  position: absolute; left: 0; bottom: calc(100% + 6px); width: 360px; max-height: min(60vh, 440px); overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none; z-index: 60;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 7px; box-shadow: var(--shadow-pop-up);
+}
+.search-list li {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  padding: 5px 8px; border-radius: 5px; cursor: pointer; color: var(--text); font-size: 12px;
+}
+.search-list li[aria-selected='true'] { background: var(--accent); color: var(--accent-on); }
+.search-list li[aria-selected='true'] .tag, .search-list li[aria-selected='true'] mark { color: var(--accent-on); }
+.search-list li .tag { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.search-list li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-list li mark { background: none; color: var(--accent-text); font-weight: 650; }
+.search-list li.empty { color: var(--muted); cursor: default; }
+.search-list li .far { color: var(--muted); font-size: 10.5px; margin-left: 4px; }
+
+.flightline { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
+.flightline b { color: var(--text); }
+.flightline em { font-style: normal; color: var(--accent-text); }
+.gamectl { display: flex; gap: 4px; align-items: center; }
+.gamectl select {
+  height: 22px; font: inherit; font-size: 11px; color: var(--text); background: var(--sunken);
+  border: 1px solid var(--border); border-radius: 4px; padding: 0 4px;
+}
+.gamectl .status-tool-btn { width: auto; padding: 0 8px; font-size: 11px; gap: 5px; display: inline-flex; align-items: center; }
+
+/* the drop-ups' game content */
+.status-dropup .kinds { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 4px 0 2px 18px; }
+.status-dropup .kinds.off { opacity: 0.45; }
+.credits { max-width: 420px; font-size: 11.5px; line-height: 1.5; color: var(--text); padding: 8px 10px; }
+.credits p { margin: 0 0 6px; }
+.credits a { color: var(--accent-text); }
+
+@media (max-width: 720px) {
+  .flightline, .statusbar .push-right { display: none; }
+  /* a phone: the bar wraps rather than running off the edge, and the switches are their icons */
+  .statusbar { flex-wrap: wrap; gap: 6px 10px; padding-left: 8px; padding-right: 8px; }
+  .search { flex: 1 1 140px; }
+  .search input { width: 100%; }
+  .search-list { width: min(360px, 92vw); }
+  .gamectl .status-tool-btn, .statusbar .status-edit { padding: 0 6px; font-size: 0; gap: 0; }
+  .gamectl .status-tool-btn svg, .statusbar .status-edit svg { width: 15px; height: 15px; }
+  .editor.playing .viewport-host > #touch { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); }
+}
+.statusbar .status-tool-wide { width: auto; padding: 0 7px; gap: 5px; }
+.statusbar .status-tool-label { font-size: 10.5px; white-space: nowrap; }
+.editor.editing .viewport-host > #top { display: none; }
+.status-dropup:has(.credits) { width: 440px; }
+@media (max-width: 720px) { .statusbar .status-tool-label { display: none; } }
+
+/* Assets (src/editor/modules/assets.tsx): cards to arm a place tool or drag into the view */
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.asset-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 8px; text-align: left; cursor: grab;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font: inherit; font-size: 11.5px;
+}
+.asset-card:hover:not(:disabled) { border-color: var(--accent); }
+.asset-card.on { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-tint-strong); }
+.asset-card:disabled { opacity: 0.45; cursor: default; }
+.asset-card svg { color: var(--accent-text); }
+.asset-name { font-weight: 600; }
+.asset-sub { color: var(--muted); font-size: 10.5px; }
+/* an interchange's decks in Properties */
+.deck { padding: 6px 0; border-top: 1px solid var(--border); }
+.deck-picked { background: var(--accent-tint); border-radius: 5px; padding: 6px; }
+/* the Blocks tool's Shift-drag rectangle */
+.block-rect { position: fixed; z-index: 50; border: 1px solid #f06808; background: rgba(240, 104, 8, 0.12); pointer-events: none; }

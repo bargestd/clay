@@ -40,34 +40,6 @@ body {
 #hud .where { font-weight: 650; font-size: 15px; letter-spacing: .01em; }
 #hud .where span { color: var(--accent); }
 #hud .stats { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; margin-top: 2px; white-space: pre; }
-#controls { display: flex; gap: 6px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; max-width: 52vw; }
-#controls select, #controls button {
-  font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--panel-border);
-  border-radius: 8px; padding: 7px 10px; cursor: pointer; max-width: 100%;
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-}
-#controls select { max-width: 240px; }
-#jumpbox { position: relative; }
-#jump {
-  font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--panel-border);
-  border-radius: 8px; padding: 7px 10px; width: 250px; max-width: 46vw; outline: none;
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  -webkit-user-select: text; user-select: text;
-}
-#jump::placeholder { color: var(--muted); }
-#jump:focus { border-color: var(--accent); }
-#jumplist {
-  position: absolute; right: 0; top: calc(100% + 4px); width: 320px; max-width: 86vw; max-height: min(60vh, 420px);
-  overflow-y: auto; margin: 0; padding: 4px; list-style: none; z-index: 6;
-}
-#jumplist li {
-  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
-  padding: 6px 8px; border-radius: 6px; cursor: pointer;
-}
-#jumplist li[aria-selected="true"] { background: var(--accent); color: #fff; }
-#jumplist li[aria-selected="true"] .tag { color: rgba(255, 255, 255, 0.8); }
-#jumplist li .tag { font-size: 11px; color: var(--muted); white-space: nowrap; }
-#jumplist li.empty { color: var(--muted); cursor: default; }
 #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
 .lbl {
   position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--label);
@@ -108,7 +80,7 @@ body {
 }
 #toolbox button { cursor: pointer; }
 #toolbox button:disabled { opacity: .45; cursor: default; }
-#toolbox button.on, #controls button.on { background: var(--accent); color: #fff; border-color: transparent; }
+#toolbox button.on { background: var(--accent); color: #fff; border-color: transparent; }
 #toolbox .modes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-bottom: 9px; }
 #toolbox label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
 #toolbox label input, #toolbox label select { width: 150px; }
@@ -132,13 +104,6 @@ body.harness #toolbox { display: none; }
 @media (max-width: 640px) { #toolbox { width: auto; left: 10px; top: auto; bottom: 70px; max-height: 45vh; } }
 #hud .where .sub { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 1px; }
 #hud.nowhere .where { display: none; }
-#bottom {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; pointer-events: none;
-  padding: 0 10px calc(env(safe-area-inset-bottom, 0px) + 8px) 10px;
-  display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; flex-wrap: wrap;
-}
-#help, #attr { padding: 5px 9px; font-size: 11px; color: var(--muted); }
-#attr { max-width: 60vw; text-align: right; }
 #touch {
   position: fixed; right: 10px; z-index: 4; display: none; gap: 8px;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 46px);
@@ -149,7 +114,7 @@ body.harness #toolbox { display: none; }
   border: 1px solid var(--panel-border); border-radius: 12px; touch-action: none;
 }
 #touch button.on { background: var(--accent); color: #fff; }
-@media (pointer: coarse) { #touch { display: grid; } #help { display: none; } }
+@media (pointer: coarse) { #touch { display: grid; } }
 #loading {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10;
   background: var(--page-bg); color: var(--text); flex-direction: column; gap: 10px; text-align: center; padding: 20px;
@@ -171,8 +136,5 @@ body.harness #toolbox { display: none; }
 #tdebug label { display: flex; align-items: center; gap: 6px; }
 @media (max-width: 640px) {
   #hud { min-width: 0; max-width: 58vw; }
-  #controls select { max-width: 150px; }
-  #jump { width: 170px; }
-  #attr { max-width: 100%; text-align: left; }
 }
-body.harness #top, body.harness #bottom, body.harness #touch { display: none; }
+body.harness #top, body.harness #touch { display: none; }

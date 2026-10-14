@@ -61,7 +61,9 @@ export interface LayerSpec {
   update?(camera: THREE.PerspectiveCamera): void;
 }
 
-interface Slot { state: State; job: Job | null; att: Attached | null }
+interface Slot { state: State; job: Job | null; att: Attached | null;
+  /** what stays drawn while the chunk is generated again (Streaming.refresh): taken away when the new one shows */
+  old?: Attached | null }
 
 class Layer {
   readonly slots: Slot[];
@@ -240,12 +242,11 @@ export class Streaming {
     const s = l.slots[i], R = l.R;
     if (R > 0 && (d < R || dp < R * 0.6)) {
       if (s.state === 'idle') {
-        const kind = l.spec.kind;
-        const file = l.spec.sites || kind === 'buildings' || kind === 'bdetail' ? c.file : kind === 'walls' ? c.wallFile : c.roadFile;
+        const file = fileOf(l, c);
         if (!file) { s.state = 'empty'; return; }
         s.state = 'queued';
         l.nQueued++;
-        s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind, affinity: c.affinity, priority: 0 });
+        s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind: l.spec.kind, affinity: c.affinity, priority: 0 });
       }
       if (s.state === 'queued' && s.job) {
         if (this.visible === null) {
@@ -269,6 +270,55 @@ export class Streaming {
         this.evict(l, i);
       }
     }
+  }
+
+  /**
+   * Generate the given layers' chunks that touch a rectangle again (local metres), showing what they show now until
+   * the new one is ready (the editor's block edits, src/editor/regen.ts: no hole while a block rebuilds). A chunk that
+   * is not loaded is left to the next update; one that was empty is looked at again.
+   */
+  refresh(kinds: LayerKind[], x0: number, y0: number, x1: number, y1: number): void {
+    for (const l of this.layers) {
+      if (!kinds.includes(l.spec.kind)) continue;
+      for (let i = 0; i < l.cells.length; i++) {
+        const c = l.cells[i];
+        if (c.x1 <= x0 || c.x0 >= x1 || c.y1 <= y0 || c.y0 >= y1) continue;
+        const s = l.slots[i];
+        if (s.state === 'empty') { s.state = 'idle'; continue; }
+        if (s.state === 'idle') continue;
+        if (s.state === 'queued') {
+          // a result already made from the old edits does not show: the new job's does
+          if (s.job) this.pool.cancel(s.job);
+          this.uploads = this.uploads.filter((u) => {
+            if (u.layer !== l || u.cell !== i) return true;
+            if (u.bufs) { this.stager.free(u.bufs, u.next); l.spec.unstage?.(u.c, u.r); }
+            return false;
+          });
+        } else if (s.state === 'ready') {
+          s.old = s.att; s.att = null;
+          l.nReady--;
+          s.state = 'queued';
+          l.nQueued++;
+        }
+        const file = fileOf(l, c);
+        if (!file) continue;
+        s.job = this.pool.submit({ ci: c.ci, cj: c.cj, file, kind: l.spec.kind, affinity: c.affinity, priority: c.dist * l.spec.bias });
+      }
+    }
+  }
+
+  /** a refreshed chunk's old objects go (its new ones are in, it turned out empty, or it was let go) */
+  private dropOld(l: Layer, i: number): void {
+    const s = l.slots[i], a = s.old;
+    if (!a) return;
+    s.old = null;
+    l.nItems -= a.items; l.nTris -= a.tris; l.nBytes -= a.bytes;
+    for (const o of a.objects) {
+      this.scene.remove(o);
+      if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
+    }
+    l.spec.detach?.(l.cells[i], a);
+    memory.remove(l.spec.memKind, a.bytes);
   }
 
   /** Upload finished chunks within the frame budget (call every frame). */
@@ -354,11 +404,12 @@ export class Streaming {
     if (r.type === 'error') {
       console.error(`${job.kind} chunk ${job.ci},${job.cj}: ${r.message}`);
       s.state = 'idle'; s.job = null; l.nQueued--;
+      this.dropOld(l, i);
       return;
     }
     if (r.fetchMs > 0) { this.fetchMs += r.fetchMs; this.fetchCount++; this.packBytes += r.fetchBytes; }
     const g = l.spec.gen(r);
-    if (!g) { s.state = 'empty'; s.job = null; l.nQueued--; return; }
+    if (!g) { s.state = 'empty'; s.job = null; l.nQueued--; this.dropOld(l, i); return; }
     l.genMs += g.ms; l.genItems += g.items; l.genCount++;
     const c = l.cells[i];
     this.uploads.push({ layer: l, cell: i, c, r, bytes: l.spec.bytes(r), bufs: l.spec.stage?.(c, r) ?? null, next: 0 });
@@ -366,6 +417,9 @@ export class Streaming {
 
   private attach(l: Layer, i: number, r: GenChunkResult): void {
     const s = l.slots[i], c = l.cells[i];
+    // a refreshed chunk's old objects go first, in the same frame (no hole): a layer that keys its chunks (the
+    // vegetation's worker) would otherwise be told to drop the new one after taking it
+    this.dropOld(l, i);
     const a = l.spec.attach(c, r);
     s.job = null;
     l.nQueued--;
@@ -382,6 +436,7 @@ export class Streaming {
 
   private evict(l: Layer, i: number): void {
     const s = l.slots[i];
+    this.dropOld(l, i);
     if (s.state === 'idle') return;
     if (s.state === 'queued') {
       if (s.job) this.pool.cancel(s.job);
@@ -398,6 +453,12 @@ export class Streaming {
     }
     s.state = 'idle'; s.job = null; s.att = null;
   }
+}
+
+/** what a layer's job for a cell reads: the layer's own site file, the building pack, the wall pack or the road pack */
+function fileOf(l: Layer, c: Cell): string | null {
+  const kind = l.spec.kind;
+  return l.spec.sites || kind === 'buildings' || kind === 'bdetail' ? c.file : kind === 'walls' ? c.wallFile : c.roadFile;
 }
 
 function rectDist(c: { x0: number; y0: number; x1: number; y1: number }, x: number, y: number): number {

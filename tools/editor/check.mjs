@@ -1,0 +1,255 @@
+// Scripted check of the editor on the real GPU (the Browser pane pauses rendering when hidden), derived from
+// tools/roads/tooltest.mjs: the status bar in play mode, Fly-to search, the Debug and Credits drop-ups, the editor (T),
+// the Sky and a footbridge in Properties, a block picked and isolated with its buildings and plants opened, a building
+// edited, a plant placed. Screenshots each step into docs/screens/<out>/. Runs against a dev server (default the
+// editor session's :5186).
+//   node tools/editor/check.mjs [--base=http://127.0.0.1:5186/] [--out=editor] [--steps=play,search,debug,editor,sky,bridge,block]
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ROOT, launchGpuBrowser } from '../lib.mjs';
+
+const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
+const base = args.base ?? 'http://127.0.0.1:5186/';
+const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark').split(','));
+const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
+await mkdir(out, { recursive: true });
+const browser = await launchGpuBrowser();
+const errors = [];
+try {
+  // --mobile: a phone (the Low preset's viewport in the bench)
+  const page = await browser.newPage(args.mobile ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1600, height: 960 }, deviceScaleFactor: 1 });
+  page.on('console', (m) => { if (m.type() === 'error') { errors.push(m.text().slice(0, 300)); console.error('  console error:', m.text().slice(0, 300)); } });
+  page.on('pageerror', (e) => { errors.push(e.message); if (errors.length <= 2) console.error('  page error:', e.stack?.slice(0, 900) ?? e.message); });
+  await page.goto(`${base}?q=${args.q ?? 'high'}#@${pose}`);
+  await page.waitForFunction(() => window.__accra !== undefined, null, { timeout: 180000, polling: 250 });
+  await page.evaluate(() => window.__accra.ready);
+  await page.waitForFunction(() => window.__accra.editor !== undefined, null, { timeout: 60000, polling: 250 });
+  await page.evaluate(() => window.__accra.idle(90000));
+  const shot = async (name) => { await page.waitForTimeout(500); await page.screenshot({ path: join(out, name + '.jpg'), type: 'jpeg', quality: 85 }); console.log('shot', name); };
+  const store = (fn, arg) => page.evaluate(fn, arg);
+
+  if (steps.has('play')) await shot('1-play');
+  if (steps.has('search')) {
+    await page.keyboard.press('Slash');
+    await page.keyboard.type('mkola mkt', { delay: 40 });
+    await page.waitForTimeout(600);
+    await shot('2-search-typo');
+    const first = await page.evaluate(() => [...document.querySelectorAll('.search-list li')].slice(0, 5).map((li) => li.textContent));
+    console.log('search "mkola mkt":', first);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Slash');
+    await page.keyboard.type('kia', { delay: 40 });
+    await page.waitForTimeout(600);
+    console.log('search "kia":', await page.evaluate(() => [...document.querySelectorAll('.search-list li')].slice(0, 5).map((li) => li.textContent)));
+    await shot('3-search-initials');
+    await page.keyboard.press('Escape');
+  }
+  if (steps.has('debug')) {
+    await page.click('.status-tool-btn[title="Debug"]');
+    await shot('4-debug-dropup');
+    await page.click('.status-tool-btn[title="Debug"]');
+    await page.click('.status-tool-btn[title="Map data and credits"]');
+    await shot('5-credits');
+    await page.click('.status-tool-btn[title="Map data and credits"]');
+  }
+  if (steps.has('editor')) {
+    await page.keyboard.press('KeyT');
+    await page.waitForTimeout(800);
+    await page.evaluate(() => window.__accra.idle(30000));
+    await shot('6-editor');
+  }
+  if (steps.has('sky')) {
+    await store(() => window.__accra.editor.store.getState().select(['sky']));
+    await shot('7-sky-properties');
+  }
+  if (steps.has('bridge')) {
+    // the nearest built footbridge, clicked where it shows on the canvas
+    const at = await page.evaluate(() => {
+      const st = window.__accra.roads.structures;
+      const c = document.getElementById('c').getBoundingClientRect();
+      const camera = window.__accra.editor.host.camera;
+      let best = null;
+      for (const p of st.placed.values()) {
+        if (!p.root || p.kind !== 'footbridge') continue;
+        // the middle of its biggest mesh (the root is the site's reference point, not the deck)
+        const m = p.root.children.filter((o) => o.geometry).sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)[0];
+        if (!m) continue;
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        const v = m.localToWorld(m.geometry.boundingSphere.center.clone()).project(camera);
+        if (v.z > 1 || Math.abs(v.x) > 0.9 || Math.abs(v.y) > 0.9) continue;
+        const d = camera.position.distanceTo(m.localToWorld(m.geometry.boundingSphere.center.clone()));
+        if (!best || d < best.d) best = { id: p.id, d, x: c.left + (v.x + 1) / 2 * c.width, y: c.top + (1 - v.y) / 2 * c.height };
+      }
+      return best;
+    });
+    console.log('footbridge on screen:', at);
+    if (at) {
+      await page.mouse.click(at.x, at.y + 3);
+      await page.waitForTimeout(400);
+      console.log('selected:', await store(() => window.__accra.editor.store.getState().selectedIds));
+      await page.keyboard.press('KeyM');
+      await shot('8-footbridge-move');
+      await page.mouse.click(at.x, at.y + 3, { button: 'right' });
+      await page.waitForTimeout(400);
+      console.log('menu rows:', await page.evaluate(() => [...document.querySelectorAll('.ctx-row')].map((r) => r.textContent.trim()).slice(0, 14)));
+      await shot('8b-footbridge-menu');
+      await page.keyboard.press('Escape');
+    }
+  }
+  if (steps.has('block')) {
+    // the block under the middle of the view: picked and isolated, its buildings opened
+    const key = await page.evaluate(async () => {
+      const s = window.__accra.editor.store.getState();
+      s.setTool('blocks');
+      const c = document.getElementById('c').getBoundingClientRect();
+      const p = window.__accra.pick(c.left + c.width / 2, c.top + c.height * 0.6);
+      if (!p) return null;
+      const f = await fetch('/data/v1/manifest.json').then((r) => r.json());
+      const [x0, y0] = f.frame.detail;
+      const k = `${Math.floor((p.x - x0) / f.frame.chunk)},${Math.floor((p.y - y0) / f.frame.chunk)}`;
+      s.setBlocks([k]);
+      return k;
+    });
+    console.log('block:', key);
+    await shot('9-block-picked');
+    await page.keyboard.press('KeyI');
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => window.__accra.idle(60000));
+    await shot('10-block-isolated');
+    const n = await page.evaluate(async (k) => {
+      const s = window.__accra.editor.store.getState();
+      s.expandWorldPart(`block:${k}:buildings`);
+      s.expandWorldPart(`block:${k}:plants`);
+      await new Promise((r) => setTimeout(r, 2500));
+      const e = window.__accra.editor.store.getState().entities;
+      return { buildings: Object.values(e).filter((x) => x.kind === 'building').length, plants: Object.values(e).filter((x) => x.kind === 'plant').length };
+    }, key);
+    console.log('materialised:', n);
+    // a building: selected, raised by five floors
+    const b = await page.evaluate(() => {
+      const s = window.__accra.editor.store.getState();
+      const bs = Object.values(s.entities).filter((x) => x.kind === 'building');
+      const e = bs[Math.floor(bs.length / 2)];
+      if (!e) return null;
+      s.select([e.id]);
+      s.setTool('select');
+      return e.id;
+    });
+    console.log('building:', b);
+    await shot('11-building-selected');
+    if (b) {
+      await page.evaluate((id) => {
+        const s = window.__accra.editor.store.getState();
+        s.pushHistory('Floors');
+        s.updateEntity(id, { data: { ...s.entities[id].data, floors: 9, roofColour: '#2f6fb0' } });
+      }, b);
+      await page.waitForTimeout(2500);
+      await page.evaluate(() => window.__accra.idle(30000));
+      await shot('12-building-raised');
+      await page.keyboard.press('KeyF');
+      await page.waitForTimeout(4000);
+      await page.evaluate(() => window.__accra.idle(30000));
+      await shot('13-building-close');
+      console.log('world edits:', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.blocks)));
+    }
+  }
+  if (steps.has('plant')) {
+    // a palm placed with the Place Plant tool where the view's lower middle meets the ground
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('place.plant'); });
+    await page.evaluate(() => window.__accra.editor.host && 0);
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.78 }; });
+    await page.evaluate(() => { /* the species the Assets panel would set */ });
+    await page.click('.asset-card[title^="Coconut palm"]');
+    // (the trees load after the city is flyable: wait for them, then plant)
+    await page.waitForFunction(() => window.__accra.veg?.ready, null, { timeout: 60000, polling: 500 }).catch(() => console.log('  no vegetation'));
+    await page.waitForTimeout(3000);
+    console.log('veg before:', await page.evaluate(() => JSON.stringify(window.__accra.veg?.stats?.() ?? null).slice(0, 200)));
+    await shot('14a-before-plant');
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(4000);
+    console.log('veg after:', await page.evaluate(() => JSON.stringify(window.__accra.veg?.stats?.() ?? null).slice(0, 200)));
+    await page.evaluate(() => window.__accra.idle(30000));
+    const placed = await page.evaluate(() => {
+      const s = window.__accra.editor.store.getState();
+      const p = Object.values(s.entities).filter((e) => e.kind === 'plant' && e.data.placed);
+      return { n: p.length, last: p[p.length - 1]?.data, edits: JSON.stringify(window.__accra.editor.host.worldEdits.data.blocks).slice(0, 300) };
+    });
+    console.log('placed plants:', placed);
+    await shot('14-plant-placed');
+  }
+  if (steps.has('paint')) {
+    // Paint Plants: a stroke across the lower middle of the view, then a Shift stroke back over half of it
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('paint.plant'); s.setBrush({ radius: 14, strength: 0.6 }); });
+    const r = await page.evaluate(() => { const b = document.getElementById('c').getBoundingClientRect(); return { x0: b.left + b.width * 0.3, x1: b.left + b.width * 0.7, y: b.top + b.height * 0.75 }; });
+    const count = () => page.evaluate(() => Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'plant' && e.data.placed).length);
+    const before = await count();
+    await page.mouse.move(r.x0, r.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 20; i++) { await page.mouse.move(r.x0 + ((r.x1 - r.x0) * i) / 20, r.y); await page.waitForTimeout(30); }
+    await page.mouse.up();
+    await page.waitForTimeout(2500);
+    const painted = await count();
+    await shot('15a-painted');
+    await page.keyboard.down('Shift');
+    await page.mouse.move(r.x1, r.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) { await page.mouse.move(r.x1 - ((r.x1 - r.x0) * i) / 20, r.y); await page.waitForTimeout(30); }
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(2500);
+    const erased = await count();
+    console.log('paint: placed plants', before, '->', painted, 'after the stroke ->', erased, 'after Shift');
+    await shot('15b-erased');
+    await page.evaluate(() => window.__accra.editor.store.getState().undo());
+    await page.waitForTimeout(1000);
+    console.log('  undo the erase ->', await count());
+  }
+  if (steps.has('camera')) {
+    // the pan camera tool: a plain left drag moves the camera and selects nothing
+    const c0 = await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setCameraMode('pan'); const p = window.__accra.editor.host.camera.position; return [p.x, p.z]; });
+    const b = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await page.mouse.move(b.x, b.y); await page.mouse.down();
+    for (let i = 1; i <= 10; i++) { await page.mouse.move(b.x + i * 12, b.y + i * 6); await page.waitForTimeout(20); }
+    await page.mouse.up();
+    const c1 = await page.evaluate(() => { const p = window.__accra.editor.host.camera.position; return [p.x, p.z]; });
+    console.log('pan camera tool: moved', Math.hypot(c1[0] - c0[0], c1[1] - c0[1]).toFixed(1), 'm, leftDrag', await page.evaluate(() => window.__accra.editor.host.nav.leftDrag),
+      ', selected', await page.evaluate(() => window.__accra.editor.store.getState().selectedIds.length));
+    await shot('15c-camera-tools');
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
+  }
+  if (steps.has('landmark')) {
+    // Kotoka's Terminal 3: flown to, selected, turned a little, then put back with undo
+    const id = await page.evaluate(async () => {
+      const s = window.__accra.editor.store.getState();
+      const e = Object.values(s.entities).find((x) => x.kind === 'landmark' && /Kotoka/.test(x.name));
+      if (!e) return null;
+      s.select([e.id]);
+      s.setTool('rotate');
+      return e.id;
+    });
+    console.log('landmark:', id);
+    if (id) {
+      await page.keyboard.press('KeyF');
+      await page.waitForTimeout(5000);
+      await page.evaluate(() => window.__accra.idle(60000));
+      await shot('15-landmark-selected');
+      await page.evaluate((lid) => {
+        const s = window.__accra.editor.store.getState(), e = s.entities[lid];
+        s.pushHistory('Turn');
+        s.updateEntity(lid, { rotation: [0, e.rotation[1] + 0.35, 0], position: [e.position[0] + 60, e.position[1], e.position[2]] });
+      }, id);
+      await page.waitForTimeout(800);
+      await shot('16-landmark-turned');
+      console.log('placement:', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks)));
+      await page.evaluate(() => window.__accra.editor.store.getState().undo());
+      await page.waitForTimeout(800);
+      await shot('17-landmark-undone');
+      console.log('after undo:', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks)));
+    }
+  }
+} finally {
+  await browser.close();
+  console.log(errors.length ? `${errors.length} console errors` : 'no console errors');
+}

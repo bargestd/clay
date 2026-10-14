@@ -1,0 +1,31 @@
+/**
+ * Click-to-place for the "place" toolbox tools: when one is active, clicking the
+ * terrain drops that entity at the click point, sitting above the surface — so
+ * objects land where you click instead of always at the world origin (the lake).
+ *
+ * Accra Flight (src/editor): copied from flight-sim's src/sculptor/modules/placement.ts. The tools are the game's
+ * (a plant, a footbridge), and each is made by the `createEntity` of the module that owns the tool's noun, which
+ * is the registry's contract already; Clay's own factories (rocks, bridges, tunnels, sound…) are not here.
+ */
+import { useEditor } from '@sculptor/state/store';
+import type { ToolId } from '@sculptor/core/types';
+import { registry } from '@sculptor/core/moduleRegistry';
+
+export const PLACE_TOOLS = new Set<ToolId>([
+  'place.plant',
+  'place.structure',
+]);
+
+/** the module that places for each tool (by the entity kind it owns) */
+const TOOL_KIND: Partial<Record<ToolId, string>> = {
+  'place.plant': 'plant',
+  'place.structure': 'structure',
+};
+
+/** Create + add the entity for `tool` at a terrain world point (y = surface). */
+export function placeAtPoint(tool: ToolId, x: number, y: number, z: number) {
+  const kind = TOOL_KIND[tool];
+  const mod = kind ? registry.all().find((m) => m.kind === kind || m.kinds?.includes(kind as never)) : undefined;
+  const e = mod?.createEntity?.([x, y, z]);
+  if (e) useEditor.getState().addEntity(e);
+}
