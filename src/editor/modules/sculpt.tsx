@@ -22,6 +22,8 @@ import { regenBlock } from '../regen';
 import { Note, Row } from '../ui/props';
 import { SCULPT_N, SCULPT_P, packTile, unpackTile, type SculptData } from '../../gen/sculpt';
 import type { LayerKind } from '../../workers/protocol';
+import { assetsGroundChanged } from './placedAssets';
+import { linesGroundChanged } from './powerLines';
 
 export const SCULPT_TOOLS: SculptTool[] = ['sculpt.raise', 'sculpt.lower', 'sculpt.flatten', 'sculpt.smooth', 'sculpt.noise', 'sculpt.erosion'];
 const GROUP = 'g:sculpt';
@@ -93,6 +95,8 @@ function recompose(keys: Set<string>): void {
 function rebuildOn(keys: Iterable<string>): void {
   for (const k of keys) regenBlock(k, STANDING);
   host().drawnRoads.rebuild();
+  assetsGroundChanged();
+  linesGroundChanged();
 }
 
 // ------------------------------------------------------------------ a stroke

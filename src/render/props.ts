@@ -114,7 +114,7 @@ function streetlight(kind: 'single' | 'double' | 'solar'): Model {
   return m;
 }
 
-function utilityPole(timber: boolean, lamp: boolean): Model {
+export function utilityPole(timber: boolean, lamp: boolean): Model {
   const m = new Model();
   const col = timber ? C.timber : C.concrete;
   m.tube(V(0, 0, 0), V(0, 9.2, 0), timber ? 0.13 : 0.15, timber ? 0.11 : 0.09, 6, col, true);

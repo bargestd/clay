@@ -362,6 +362,31 @@ Not measured: other hardware; Low and Medium (same shader path)
 ```
 Tools: `node tools/editor/paintprof.mjs [--poses=street,bench,air] [--rounds=3]`; `check.mjs --steps=ground,reload`.
 
+## 15 Oct 2026: power lines
+
+**Power Line** (toolbar): Clay's (flight-sim `modules/powerlines`: a straight run of poles along its own X, so many
+at an interval, wires sagging between them), drawn with the city's own utility pole (`props.ts utilityPole`, now
+exported: concrete or timber, its height scaled) and cables (the street detail's cable material, its three conductors
+on the cross-arm and the low-voltage line, its sag). Clay's crossarm spread and wire count are the city pole's. Click
+the ground; move and turn it with the gizmo; poles, interval, pole height and pole in Properties; a click on a pole
+picks the line. Saved in `world.json` `powerLines`. Per 500 m block: one instanced draw a pole kind, on the street
+furniture's material and program (an instance colour as the props have, so nothing is compiled), and one draw of
+wires; dropped beyond `Quality.powerLines` (600 / 900 / 1,300 / 1,800 m). Lines and placed assets stand on sculpted
+ground again when a stroke ends.
+
+```
+Perf: placed power lines
+Scales with: blocks in range with lines (2 or 3 draws each), not lines or poles
+Frame, shown -> hidden (uncapped, median of 3 x 240 frames, M3 Pro, 1920x1080, High, 40 lines of 9 poles; load ~7):
+  street: 11.50 / 11.30 ms (ranges overlap: 11.0-11.6 against 11.2-11.3)
+  air: 15.20 / 15.30 ms
+Draws: +7 at street (poles in the main pass and the props' two shadow cascades, wires); memory 0.2 MB
+Main thread: 5 ms to build 360 poles (on load or an edit), nothing a frame but a distance a block every eighth frame
+Off (none in world.json): nothing loaded or made
+Not measured: other hardware; Low and Medium (shorter range, no shadows on Low)
+```
+Tools: `node tools/editor/linesprof.mjs [--n=40]`; `check.mjs --steps=lines`.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:

@@ -12,6 +12,7 @@
 import type { DrawnRoad } from '../roads/drawn';
 import type { SculptLayerRec } from '../gen/sculpt';
 import type { PaintLayerRec } from '../gen/groundPaint';
+import type { PowerLinePlace } from '../render/powerLines';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -134,6 +135,8 @@ export interface WorldEditsData {
   /** the ground painted in the editor: its layers, each a ground class (or an eraser) and a strength a 10 m cell of
    *  the blocks it touched (src/gen/groundPaint.ts) */
   paint?: { layers: PaintLayerRec[] };
+  /** power lines placed in the editor (src/render/powerLines.ts) */
+  powerLines?: PowerLinePlace[];
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];

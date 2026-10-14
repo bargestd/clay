@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -459,6 +459,44 @@ try {
     await page.waitForTimeout(1500);
     console.log('  undone:', JSON.stringify(await placed()), '| SU Tower', JSON.stringify(await page.evaluate(() => window.__accra.editor.host.worldEdits.data.landmarks['su-tower'] ?? null)));
     void ed;
+  }
+  if (steps.has('lines')) {
+    // Power Line: a run clicked into the view, picked by a click on a pole, given more poles, taller timber ones, turned
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left + r.width * 0.42, y: r.top + r.height * 0.7 }; });
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('place.powerline'); });
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(1500);
+    const id = await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0] ?? Object.keys(window.__accra.editor.store.getState().entities).find((k) => k.startsWith('pwr:')));
+    const rec = () => page.evaluate(() => JSON.stringify(window.__accra.editor.host.worldEdits.data.powerLines ?? []));
+    console.log('lines: placed', id, await rec(), '| draws', await page.evaluate(() => window.__accra.stats().calls));
+    await shot('32-powerline');
+    // a click on a pole picks the line
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('select'); });
+    const at = await page.evaluate((i) => {
+      const { host, store } = window.__accra.editor, e = store.getState().entities[i], r = host.canvas.getBoundingClientRect();
+      const v = host.camera.position.clone().set(e.position[0], e.position[1] + 6, e.position[2]).project(host.camera);
+      return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+    }, id);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(400);
+    console.log('  click on its middle pole picks', await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]));
+    await page.evaluate((i) => { const s = window.__accra.editor.store.getState(), e = s.entities[i]; s.pushHistory('Line'); s.updateEntity(i, { rotation: [0, 0.6, 0], data: { ...e.data, poles: 9, interval: 32, height: 12, timber: true } }); }, id);
+    await page.waitForTimeout(1200);
+    console.log('  9 timber poles, 12 m, turned:', await rec());
+    await shot('33-powerline-edited');
+    // close up, from the street beside it
+    const back = await page.evaluate(() => { const p = window.__accra.editor.host.camera.position; return [p.x, -p.z]; });
+    await page.evaluate(async (i) => {
+      const { host, store } = window.__accra.editor, e = store.getState().entities[i];
+      host.cam.flyTo?.call(host.cam, host.cam.viewOf(e.position[0], -e.position[2], 0, 22, 70));
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+    }, id);
+    await shot('34-powerline-close');
+    void back;
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.undo(); s.setTool('select'); });
+    await page.waitForTimeout(800);
+    console.log('  undone:', await rec());
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

@@ -351,6 +351,13 @@ export default function ToolOptions() {
         <Hint>Shift to erase · on the 10 m ground cells: a cell takes the class (its textures and grass) and its colour over the photograph · strokes of one class join one layer in Layers</Hint>
       </>
     );
+  } else if (tool === 'place.powerline') {
+    content = (
+      <>
+        <span className="to-name">power line</span>
+        <Hint>click the ground to put down a run of five poles · move and turn it with the gizmo · its poles, interval, height and pole in Properties</Hint>
+      </>
+    );
   } else if (tool === 'place.asset') {
     content = (
       <>

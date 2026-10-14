@@ -33,6 +33,7 @@ import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
 import type { GroundPaint } from './render/groundPaint';
+import type { PowerLines } from './render/powerLines';
 import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
@@ -723,6 +724,14 @@ async function main(): Promise<void> {
   worldLoaded.then(async () => {
     if (q.placedAssets > 0 && worldEdits.data.assets?.length) await (await assets()).set(worldEdits.data.assets);
   }).catch((e: unknown) => console.error('placed assets', e));
+  // power lines placed in the editor (src/render/powerLines.ts; Quality.powerLines): the city's utility poles and
+  // cables, by 500 m block; with none in world.json nothing is loaded, built or drawn
+  let powerLines: PowerLines | null = null, linesMaking: Promise<PowerLines> | null = null;
+  const lines = (): Promise<PowerLines> => (linesMaking ??= import('./render/powerLines').then((m) =>
+    (powerLines = new m.PowerLines(scene, props, cableMat, terrain, q.powerLines))));
+  worldLoaded.then(async () => {
+    if (q.powerLines > 0 && worldEdits.data.powerLines?.length) (await lines()).set(worldEdits.data.powerLines);
+  }).catch((e: unknown) => console.error('power lines', e));
 
   // ------------------------------------------------------------------ the editor (src/editor)
   // Its chunk (React and the Clay UI) loads once the city is flyable: the status bar (Fly-to search, labels, quality,
@@ -732,7 +741,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines,
     sculptAtlas: () => {
       // (the first stroke of a session without sculpting: an empty field, then the atlas)
       if (!tdata.sculpt) tdata.sculpt = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY, tiles: {} };
@@ -828,6 +837,7 @@ async function main(): Promise<void> {
     structures.update(camera, p.y - ground);
     // placed assets: which blocks' batches are in range, every eighth frame (one distance a batch, after 25 m of travel)
     if (placedAssets && (frameNo & 7) === 0) placedAssets.update(p);
+    if (powerLines && (frameNo & 7) === 4) powerLines.update(p);
     // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
     signals?.tick(dt);
     signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);

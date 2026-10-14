@@ -36,6 +36,9 @@ const pidOf = (e: EntityBase): string => (e.id.startsWith('asset:') ? e.id.slice
 let drawer: PlacedAssets | null = null;
 const drawerReady = (): Promise<PlacedAssets> => host().placedAssets().then((d) => (drawer = d));
 
+/** the ground under the assets changed (sculpting): they stand on it again */
+export function assetsGroundChanged(): void { drawer?.rebuild(); }
+
 /** the drawer made (and its programs used) ahead of the first placement */
 export function warmAssets(): void {
   if (!drawer && host().q.placedAssets > 0) void drawerReady();
