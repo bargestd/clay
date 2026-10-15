@@ -966,3 +966,9 @@ composite still leaves before reading the depth where the sea's frame has no wat
 - Hidden objects in white box are the decals and the plants; the terrain keeps its photo ground.
 - The check's footbridge step finds none on screen at its Makola pose (the nearest built one is 1.7 km off since the
   footbridge sites changed): move its pose.
+
+## 15 Oct 2026: the check screenshots are not kept
+
+Kobina does not want the check runs' screenshots in the repository: the 331 under `docs/screens/editor*/` and
+`docs/screens/kit*/` are deleted, and `.gitignore` keeps the tools' new ones out. The tools still write there; look
+at them and leave them. (The screenshots above in this log are in the history before this commit.)
