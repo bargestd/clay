@@ -14,6 +14,9 @@ export interface ToolSettings {
   buildingCategory: string;
   /** the library asset Place Asset puts down (Clay's asset library: src/editor/modules/placedAssets.tsx) */
   assetId: string;
+  /** how smooth the sculpt brushes' strokes are, 0..1: each stamp's change is blurred over the lattice that many
+   *  times four (src/gen/place/strokes.ts), so neither its edge nor a small brush's point is a step */
+  sculptSmooth: number;
   /** the kind of effect the Effect tool puts down (src/gen/place/fx.ts FX_KINDS) */
   fxKind: string;
   /** the sound the Sound tool puts down (Clay's sound catalogue) */
@@ -45,6 +48,7 @@ export const useTools = create<ToolSettings>((set) => ({
   bridgeStyle: 'arch',
   buildingCategory: 'house',
   assetId: 'proc/crate',
+  sculptSmooth: 0.5,
   fxKind: 'smoke',
   soundId: 'crowd',
   paintClass: 2,

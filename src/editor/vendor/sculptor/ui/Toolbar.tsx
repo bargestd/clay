@@ -90,7 +90,8 @@ export default function Toolbar() {
 
   return (
     <div className="toolbar">
-      <span className="brand"><Icon name="globe" size={16} /> Accra Flight · Editor</span>
+      {/* Accra Flight: the editor is Clay, with Clay's icon (public/icons; Kobina, 15 Oct 2026) */}
+      <span className="brand"><img src={`${import.meta.env.BASE_URL}icons/icon-32.png`} width={18} height={18} alt="" style={{ borderRadius: 4 }} /> Clay</span>
 
       <div className="tool-group">
         {TRANSFORM.map((t) => (
@@ -179,7 +180,7 @@ export default function Toolbar() {
           <Icon name="save" /> {dirty ? 'Save' : 'Saved'}
         </button>
         <FilesMenu />
-        <button className="tool wide" title="Close the editor (T)" onClick={() => setEditing(false)}><Icon name="close" /> Play</button>
+        <button className="tool wide" title="Close Clay (T)" onClick={() => setEditing(false)}><Icon name="close" /> Play</button>
       </div>
     </div>
   );

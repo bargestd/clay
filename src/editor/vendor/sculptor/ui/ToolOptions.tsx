@@ -377,6 +377,8 @@ export default function ToolOptions() {
         <MiniSlider label="Radius" value={brush.radius} min={0.5} max={SCULPT_RADIUS_MAX} step={0.5} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
         <MiniSlider label="Strength" value={brush.strength} min={0.01} max={3} step={0.01} onChange={(v) => setBrush({ strength: v })} />
         <MiniSlider label="Falloff" value={brush.falloff} min={0} max={1} step={0.01} onChange={(v) => setBrush({ falloff: v })} />
+        {/* Accra Flight: how smooth the stroke is (its change blurred over the ground's 3.9 m lattice: no steps, no spikes) */}
+        <MiniSlider label="Smoothness" value={t.sculptSmooth} min={0} max={1} step={0.05} onChange={(v) => t.set({ sculptSmooth: v })} />
         <SculptModifierReadout tool={tool as SculptTool} />
         <Hint>
           Shift ×2 · Ctrl/⌘ ×½ · both ×1

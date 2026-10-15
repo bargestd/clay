@@ -87,8 +87,8 @@ export default function StatusBar() {
       <StatusToolbox />
       {/* (into the editor; out of it is the toolbar's Play, or T) */}
       {!editing && (
-        <button className="status-tool-btn status-edit" title="Edit the world (T)" onClick={() => setEditing(true)}>
-          <Icon name="move" size={14} /> Edit
+        <button className="status-tool-btn status-edit" title="Edit the world in Clay (T)" onClick={() => setEditing(true)}>
+          <img src={`${import.meta.env.BASE_URL}icons/icon-32.png`} width={14} height={14} alt="" style={{ borderRadius: 3 }} /> Edit
         </button>
       )}
     </div>

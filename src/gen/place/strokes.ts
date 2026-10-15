@@ -19,7 +19,12 @@ type Rect = [number, number, number, number];
 const sculptStrokes = new Map<string, Record<string, Float32Array>>();
 const own: [string, number][] = [['', 0], ['', 0], ['', 0], ['', 0]];
 
-export interface SculptStamp { stroke: string; tool: SculptTool; brush: BrushSettings; sign: 1 | -1; x: number; y: number }
+export interface SculptStamp {
+  stroke: string; tool: SculptTool; brush: BrushSettings; sign: 1 | -1; x: number; y: number;
+  /** how smooth, 0..1: the stamp's change blurred round(4 x smooth) times (a [1 2 1] kernel each way, 0.7 of a lattice
+   *  cell each pass), keeping its whole amount, so its edge has no step and a small brush's point no spike */
+  smooth?: number;
+}
 
 export interface StampResult {
   /** the changed tiles, whole (copies) */
@@ -36,7 +41,9 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
   const field = (terrain.sculpt ??= new SculptField({ x0, y0, chunk: f.chunk, gx: f.chunksX, gy: f.chunksY }));
   const stroke = sculptStrokes.get(m.stroke) ?? {};
   sculptStrokes.set(m.stroke, stroke);
-  const R = Math.ceil(m.brush.radius / c) + 2, N = 2 * R + 1;
+  const passes = Math.round(Math.min(1, Math.max(0, m.smooth ?? 0)) * 4);
+  // (room round the brush for the blur to spread into, so it keeps the whole change)
+  const R = Math.ceil(m.brush.radius / c) + 2 + passes, N = 2 * R + 1;
   const gi = Math.round((m.x - x0) / c), gj = Math.round((m.y - y0) / c);
   const hf = new Heightfield(N, (N - 1) * c), before = new Float32Array(N * N);
   // the ground as it is round the brush, sculpting included (rows of the heightfield run north)
@@ -48,6 +55,7 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
   const small = m.brush.radius < c / 2;
   const wx = small ? 0 : m.x - (x0 + gi * c), wz = small ? 0 : m.y - (y0 + gj * c);
   if (m.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, m.brush); else applySculpt(hf, m.tool, wx, wz, m.brush, m.sign);
+  if (passes > 0) smoothChange(hf.data, before, N, passes);
   // what it changed, into the stroke and the ground
   const tiles: Record<string, Float32Array> = {}, rects: Record<string, Rect> = {}, fresh = new Set<string>();
   const tileOf = (key: string): Float32Array => {
@@ -90,6 +98,23 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
 /** what to hand over of a stamp's result */
 export const stampTransfer = (r: StampResult): ArrayBuffer[] =>
   [...Object.values(r.tiles).map((t) => t.buffer), ...Object.values(r.packed).map((p) => p.data.buffer)] as ArrayBuffer[];
+
+/** the change a stamp made (`after` - `before`, N x N) blurred `passes` times, written back into `after` */
+function smoothChange(after: Float32Array, before: Float32Array, N: number, passes: number): void {
+  const d = new Float32Array(N * N), t = new Float32Array(N * N);
+  for (let i = 0; i < d.length; i++) d[i] = after[i] - before[i];
+  for (let p = 0; p < passes; p++) {
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+      const i = z * N + x;
+      t[i] = ((x > 0 ? d[i - 1] : 0) + 2 * d[i] + (x < N - 1 ? d[i + 1] : 0)) * 0.25;
+    }
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+      const i = z * N + x;
+      d[i] = ((z > 0 ? t[i - N] : 0) + 2 * t[i] + (z < N - 1 ? t[i + N] : 0)) * 0.25;
+    }
+  }
+  for (let i = 0; i < d.length; i++) after[i] = before[i] + d[i];
+}
 
 /** the stroke's own changes (what a new layer row keeps), and with `base` (the tiles of the row it joins) those plus
  *  it; the stroke forgotten */

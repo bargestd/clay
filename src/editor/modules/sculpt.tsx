@@ -17,6 +17,7 @@ import { Section } from '@sculptor/ui/controls';
 import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addStrokeTool } from '../extensions';
+import { useTools } from '../tools';
 import { regenBlock } from '../regen';
 import { Note, Row } from '../ui/props';
 import { SCULPT_N, SCULPT_P, latticeOwners, packTile, unpackTile, type SculptData } from '../../gen/sculpt';
@@ -114,7 +115,7 @@ const lastRow = { id: '', tool: '', at: 0 };
 function stamp(st: Stroke, x: number, y: number): void {
   const r = resolveSculptStroke(st.tool, useEditor.getState().brush, getSculptModifiers());
   void queue(() => place<StampResult>({
-    type: 'sculptstamp', stroke: st.id, tool: r.tool, brush: { ...r.brush }, sign: r.sign, x, y,
+    type: 'sculptstamp', stroke: st.id, tool: r.tool, brush: { ...r.brush }, sign: r.sign, x, y, smooth: useTools.getState().sculptSmooth,
   })).then((res) => {
     // the ground follows the brush now (the tiles swapped in, their changed rows copied into the atlas, packed by the
     // worker); the generation workers when the stroke ends

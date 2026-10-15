@@ -361,7 +361,7 @@ export const seaModule = () => settingsModule({
 });
 
 type InlandLook = 'lake' | 'river' | 'lagoon';
-function inlandField(look: InlandLook, k: 'wavelength' | 'amplitude' | 'sTurbidity' | 'chlorophyll' | 'foam', label: string, min: number, max: number, step: number): Field {
+function inlandField(look: InlandLook, k: 'wavelength' | 'amplitude' | 'waveDir' | 'spread' | 'sTurbidity' | 'chlorophyll' | 'foam', label: string, min: number, max: number, step: number): Field {
   const name = look[0].toUpperCase() + look.slice(1) + 's';
   return {
     k: `${look}.${k}`, label, type: 'number', min, max, step, group: name,
@@ -384,6 +384,9 @@ export const inlandModule = () => settingsModule({
     ...(['lagoon', 'lake', 'river'] as const).flatMap((look) => [
       inlandField(look, 'wavelength', 'Wavelength (m)', 1, 40, 0.25),
       inlandField(look, 'amplitude', 'Wave height', 0.005, 0.6, 0.005),
+      // (as the sea's: where the waves come from, and how widely they spread about it)
+      inlandField(look, 'waveDir', 'Waves from (°)', -180, 180, 1),
+      inlandField(look, 'spread', 'Spread (°)', 0, 90, 1),
       inlandField(look, 'sTurbidity', 'Turbidity', 0, 1, 0.01),
       inlandField(look, 'chlorophyll', 'Chlorophyll (green)', 0, 2, 0.02),
       inlandField(look, 'foam', 'Foam', 0, 2, 0.02),

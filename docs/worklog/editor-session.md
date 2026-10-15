@@ -843,6 +843,26 @@ Checked (`tools/editor/toolscheck.mjs --steps=keys,pan,zoom,panel,mute,inland`, 
 blocks with K): no console errors. Nothing here runs in the frame but the inland water's frame while the sea is hidden
 (what it cost before, when both showed).
 
+## 15 Oct 2026: Clay by name, the inland waves' direction, smoother sculpting, a steadier brush
+
+- **Clay**: the toolbar's brand is Clay with its icon (`public/icons/icon-32.png`); while editing, the browser tab says
+  "Clay · Accra Flight" with Clay's favicon (the game's again on Play); the status bar's Edit button wears the icon.
+- **Inland water**: each look (Lagoons, Lakes, Rivers) has the sea's "Waves from (°)" and "Spread (°)"; they take effect
+  at once for the look worn (the pattern keys follow an edit since the last round).
+- **Smoothness** in the sculpt brushes' bar (0 to 1, 0.5 to begin with, `tools.sculptSmooth`): each stamp's change is
+  blurred over the 3.9 m lattice round(4 x smoothness) times ([1 2 1] each way, its whole amount kept: the heightfield
+  round the brush has room for it), in the place worker. One raise of 3 m (`toolscheck.mjs --steps=smooth`), the
+  steepest step between neighbouring lattice points: radius 12 m 1.90 m at 0, 1.06 at 0.5, 0.80 at 1; radius 0.5 m 1.09,
+  0.37, 0.27. At 0.5 a 0.5 m brush spreads its point over its neighbours (0.21 m under the pointer for strength 2,
+  0.69 without).
+- **The brush's ring on broken ground**: the ground under the pointer is found by marching the ray (from where it
+  comes down to 700 m, in steps of 2% of the distance) and bisecting to a centimetre, not Clay's plane iteration, which
+  settles on different answers a pixel apart on a peak; and the ring's middle on screen is taken from a level circle
+  at the ground point (at the drawn ring's 0.6 m lift), not from the draped ring, whose outline changes from pixel to
+  pixel there. Across a sculpted spike, 80 one-pixel moves (0.21 m each): the largest jump 2.75 to 2.86 m (where the
+  ray passes from the spike to the ground behind it), against 10.4 to 13.5 m the old way (the same moves, computed
+  in the page). The ring sits within 0.5 to 3.8 px of the pointer's middle.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -879,7 +899,7 @@ blocks with K): no console errors. Nothing here runs in the frame but the inland
 - `check.mjs --steps=sound`: the surf and a crowd put down with the tool, heard, then in the rain; undone.
 - `node tools/editor/soundprof.mjs`: twelve sounds and a storm's beds against none.
 - `node tools/editor/baketest.mjs [--keep]`: the road bake on the live data, with an edit and back, every file compared.
-- `node tools/editor/toolscheck.mjs [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]`: the refined tools checked.
+- `node tools/editor/toolscheck.mjs [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland,smooth,jitter]`: the refined tools checked.
 - `node tools/editor/bedprof.mjs`: the bed under gpuocean against the old painted water; the city sound's ask.
 
 ## Gotchas

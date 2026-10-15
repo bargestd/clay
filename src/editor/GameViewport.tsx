@@ -13,6 +13,15 @@ import { Interaction } from './interaction';
 import { installSync } from './sync';
 import { flyToSelection } from './actions';
 
+const GAME_TITLE = document.title;
+let gameIcon: string | null = null;
+function setTabLook(editing: boolean): void {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (link && gameIcon === null) gameIcon = link.href;
+  document.title = editing ? `Clay · ${GAME_TITLE}` : GAME_TITLE;
+  if (link) link.href = editing ? `${import.meta.env.BASE_URL}icons/favicon.ico` : gameIcon ?? link.href;
+}
+
 export default function GameViewport() {
   const ref = useRef<HTMLDivElement>(null);
   const tool = useEditor((s) => s.activeTool);
@@ -66,6 +75,8 @@ export default function GameViewport() {
     const box = ref.current?.parentElement;
     if (!box) return;
     box.dataset.tool = editing ? tool : '';
+    // (the page, while editing, is Clay: its name and its icon in the tab; the game's again on Play)
+    setTabLook(editing);
     if (editing) box.style.setProperty('--tool-cursor', cursorFor(tool, navMode, cameraMode));
     else box.style.removeProperty('--tool-cursor');
   }, [tool, editing, navMode, cameraMode]);

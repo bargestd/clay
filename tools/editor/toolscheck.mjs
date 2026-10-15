@@ -13,6 +13,9 @@
 //   panel    the Sound & Text group, Clay's Sound panel: a card puts its sound where the view looks
 //   mute     the status bar's speaker: the game's sound off and on (the audio context suspended)
 //   inland   the inland water drawn with the sea hidden; its numbers change it
+// and (15 Oct, the third):
+//   smooth   a raise at 0.5 m and 12 m with Smoothness 0 and 0.5: the steepest step between lattice points
+//   jitter   the brush's point as the pointer crosses a sculpted spike a pixel at a time: the largest jump
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -20,7 +23,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
-const steps = new Set((args.steps ?? 'radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland').split(','));
+const steps = new Set((args.steps ?? 'radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland,smooth,jitter').split(','));
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor-tools');
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -250,6 +253,70 @@ try {
     console.log('inland: with the sea hidden', JSON.stringify(r.before), '| its numbers changed', JSON.stringify(r.after));
     await shot('6-inland-sea-hidden');
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.updateEntity('sea', { visible: true }); });
+  }
+  if (steps.has('smooth') || steps.has('jitter')) {
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, s = ed.store.getState(), p = ed.host.frame.toLocal(5.5458, -0.1932), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      s.setTool('select');
+      window.__accra.look(o.x, o.y, 60, 50, -30);
+      await new Promise((r) => setTimeout(r, 2000));
+      await window.__accra.idle(30000);
+    });
+    // the steepest step between lattice points (3.9 m apart) round the point under the middle of the view
+    const steep = () => page.evaluate(async () => {
+      const h = window.__accra.editor.host, v = (await import('/src/ui/viewport.ts')).viewRect, p = h.pick(v.x + v.w / 2, v.y + v.h * 0.6);
+      const c = 500 / 128; let worst = 0, peak = -1e9;
+      for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) {
+        const x = p.x + i * c, y = -p.z + j * c, a = h.terrain.heightAt(x, y);
+        worst = Math.max(worst, Math.abs(h.terrain.heightAt(x + c, y) - a), Math.abs(h.terrain.heightAt(x, y + c) - a)); peak = Math.max(peak, a);
+      }
+      return { step: +worst.toFixed(2), peak: +peak.toFixed(2) };
+    });
+    const stroke = async (radius, smooth, strength) => {
+      await page.evaluate(([rad, sm, st]) => { const s = window.__accra.editor.store.getState(); s.setTool('sculpt.raise'); s.setBrush({ radius: rad, strength: st, falloff: 0.7 }); window.__accra.editor.tools.getState().set({ sculptSmooth: sm }); }, [radius, smooth, strength]);
+      const mx = view.x + view.w / 2, my = view.y + view.h * 0.6;
+      await page.mouse.move(mx, my); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up();
+      await page.waitForTimeout(1500);
+    };
+    if (steps.has('smooth')) {
+      const out = [];
+      for (const [rad, st] of [[0.5, 3], [12, 3]]) for (const sm of [0, 0.5, 1]) {
+        await stroke(rad, sm, st);
+        out.push(`r ${rad} m smoothness ${sm}: ${JSON.stringify(await steep())}`);
+        await page.evaluate(async () => { window.__accra.editor.store.getState().undo(); await new Promise((r) => setTimeout(r, 1200)); });
+      }
+      console.log('smooth: the steepest step between lattice points after one raise of 3 m\n  ' + out.join('\n  '));
+      await stroke(12, 0, 3); await shot('7-raise-smooth0'); await page.evaluate(async () => { window.__accra.editor.store.getState().undo(); await new Promise((r) => setTimeout(r, 1200)); });
+      await stroke(12, 0.5, 3); await shot('8-raise-smooth05'); await page.evaluate(async () => { window.__accra.editor.store.getState().undo(); await new Promise((r) => setTimeout(r, 1200)); });
+    }
+    if (steps.has('jitter')) {
+      // a spike (a 0.5 m brush at strength 3, three times, no smoothing), then the pointer across it a pixel at a time
+      for (let k = 0; k < 3; k++) await stroke(0.5, 0, 3);
+      await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.setTool('sculpt.raise'); s.setBrush({ radius: 15, strength: 0.5, falloff: 0.7 }); });
+      const mx = view.x + view.w / 2, my = view.y + view.h * 0.6, pts = [], old = [];
+      for (let i = -40; i <= 40; i += 1) {
+        await page.mouse.move(mx + i, my);
+        pts.push(await page.evaluate(() => { const g = window.__accra.editor.host.scene.getObjectByName('editor_brush_ring').children[1].geometry.attributes.instanceStart.data.array; let x = 0, z = 0; for (let k = 0; k < 64; k++) { x += g[k * 6]; z += g[k * 6 + 2]; } return [x / 64, z / 64]; }));
+        // (the way it was: Clay's plane iteration for the ground and the draped ring's middle, eight passes)
+        old.push(await page.evaluate(async ([sx, sy, r]) => {
+          const { groundPointUnder } = await import('/src/editor/vendor/sculptor/state/canvasMenu.ts'), { viewRect: vr } = await import('/src/ui/viewport.ts');
+          const h = window.__accra.editor.host, cam = h.camera, V = cam.position.constructor, R = new (await import('/node_modules/.vite/deps/three.js')).Raycaster();
+          const ray = (x, y) => { R.setFromCamera({ x: ((x - vr.x) / vr.w) * 2 - 1, y: -((y - vr.y) / vr.h) * 2 + 1 }, cam); return R.ray; };
+          let qx = sx, qy = sy, best = null;
+          for (let pass = 0; pass < 8; pass++) {
+            const g = groundPointUnder(ray(qx, qy)); if (!g) break; best = g;
+            let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+            for (let k = 0; k < 64; k++) { const a = k / 64 * Math.PI * 2, px = g.x + Math.cos(a) * r, pz = g.z + Math.sin(a) * r; const v = new V(px, Math.max(h.terrain.heightAt(px, -pz), 0) + 0.6, pz).project(cam); const X = vr.x + (v.x + 1) / 2 * vr.w, Y = vr.y + (1 - v.y) / 2 * vr.h; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+            const ex = sx - (x0 + x1) / 2, ey = sy - (y0 + y1) / 2; if (Math.abs(ex) < 0.5 && Math.abs(ey) < 0.5) break; qx += ex; qy += ey;
+          }
+          return best ? [best.x, best.z] : [0, 0];
+        }, [mx + i, my, 15]));
+      }
+      const jump = (q) => { let w = 0; for (let i = 1; i < q.length; i++) w = Math.max(w, Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1])); return w; };
+      const span = Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]);
+      console.log(`jitter: 80 one-pixel moves across a spike (a pixel's worth is ${(span / 80).toFixed(2)} m): the ring's largest jump now ${jump(pts).toFixed(2)} m, as it was ${jump(old).toFixed(2)} m`);
+      await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 3; k++) s.undo(); s.setTool('select'); await new Promise((r) => setTimeout(r, 1200)); });
+    }
   }
 } finally {
   await browser.close();

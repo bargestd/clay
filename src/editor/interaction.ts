@@ -379,33 +379,65 @@ export class Interaction {
   /**
    * Where the brush is, for the pointer at (sx, sy): the ground point whose ring, as the camera sees it, has the pointer
    * in its middle (the ring is drawn there and the stroke goes there). Seen at a slant a circle on the ground is an
-   * ellipse whose middle is not the point it is drawn round (its near half looks bigger, and a slope tilts it), so the
-   * point under the pointer is moved until the ring's middle on screen is the pointer: a few passes, each the ground
-   * found on the CPU and the ring's 64 points projected (up to eight; most settle in two or three).
+   * ellipse whose middle is not the point it is drawn round (its near half looks bigger), so the point under the
+   * pointer is moved until the middle on screen of a level circle of the brush's radius round it is the pointer (up to
+   * eight passes; most settle in two or three). The level circle, not the ring draped on the ground: on peaked or broken
+   * ground the draped ring's outline changes from one pixel to the next, and a middle taken from it jumped about.
    */
   private readonly v = new THREE.Vector3();
   private brushPoint(sx: number, sy: number, r: number): { x: number; y: number; z: number } | null {
     const cam = host().camera;
-    let qx = sx, qy = sy, best: { x: number; y: number; z: number } | null = null;
+    const g0 = this.groundHit(this.setRay(sx, sy));
+    if (!g0) return null;
+    let qx = sx, qy = sy, best = g0;
     for (let pass = 0; pass < 8; pass++) {
-      const g = groundPointUnder(this.setRay(qx, qy));
+      // (each pass marches from just short of the last point: a few steps, not the whole way from the camera)
+      const g = pass === 0 ? g0 : this.groundHit(this.setRay(qx, qy), this.ray.ray.origin.distanceTo(this.v.set(best.x, best.y, best.z)) * 0.9);
       if (!g) break;
-      best = g;
-      this.drawRing(g.x, g.z, r);
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, ok = true;
-      for (let i = 0; i < this.ringPos.length; i += 3) {
-        this.v.set(this.ringPos[i], this.ringPos[i + 1], this.ringPos[i + 2]).project(cam);
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * Math.PI * 2;
+        // (at the drawn ring's height: it is lifted 0.6 m off the ground, drawRing)
+        this.v.set(g.x + Math.cos(a) * r, g.y + 0.6, g.z + Math.sin(a) * r).project(cam);
         // (a ring reaching behind the camera has no middle on screen: it stays round the point under the pointer)
         if (this.v.z > 1 || this.v.z < -1) { ok = false; break; }
         const px = viewRect.x + ((this.v.x + 1) / 2) * viewRect.w, py = viewRect.y + ((1 - this.v.y) / 2) * viewRect.h;
         x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
       }
-      if (!ok) { if (pass > 0) { const g0 = groundPointUnder(this.setRay(sx, sy)); if (g0) { best = g0; this.drawRing(g0.x, g0.z, r); } } break; }
+      if (!ok) { best = g0; break; }
+      best = g;
       const ex = sx - (x0 + x1) / 2, ey = sy - (y0 + y1) / 2;
       if (Math.abs(ex) < 0.5 && Math.abs(ey) < 0.5) break;
       qx += ex; qy += ey;
     }
+    this.drawRing(best.x, best.z, r);
     return best;
+  }
+
+  /**
+   * Where a ray meets the ground: marched from the camera in steps that grow with the distance (2% of it, at least a
+   * metre), then the crossing found by bisection to a centimetre. The plane iteration Clay uses (groundPointUnder)
+   * settles on different answers from one pixel to the next on a peak or a cliff, which made the brush jump there.
+   * The march starts where the ray comes down to 700 m (no ground here is higher), or at `from` when that is still
+   * above the ground.
+   */
+  private groundHit(ray: THREE.Ray, from = 0): { x: number; y: number; z: number } | null {
+    const t = host().terrain, o = ray.origin, d = ray.direction;
+    const below = (k: number) => o.y + d.y * k <= Math.max(t.heightAt(o.x + d.x * k, -(o.z + d.z * k)), 0);
+    if (below(0)) return null;
+    let s = d.y < 0 && o.y > 700 ? (o.y - 700) / -d.y : 0;
+    if (from > s && !below(from)) s = from;
+    for (let i = 0; i < 600 && s < 40000; i++) {
+      const next = s + Math.max(1, s * 0.02);
+      if (below(next)) {
+        let a = s, b = next;
+        for (let k = 0; k < 20 && b - a > 0.01; k++) { const m = (a + b) / 2; if (below(m)) b = m; else a = m; }
+        const x = o.x + d.x * b, z = o.z + d.z * b;
+        return { x, y: Math.max(t.heightAt(x, -z), 0), z };
+      }
+      s = next;
+    }
+    return groundPointUnder(ray);
   }
 
   private onKey(e: KeyboardEvent): void {
