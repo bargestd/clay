@@ -9,7 +9,9 @@ import { TerrainSampler, type TerrainData } from '../gen/terrainSampler';
 import { SculptField } from '../gen/sculpt';
 import { batchesOf, makeTemplate, transferOf, type ModelDef, type TemplateData } from '../render/assetGeo';
 import type { AssetPlace } from '../data/worldEdits';
-import { placeHandlers, type PlaceCtx } from '../gen/place/handlers';
+import { classAt, placeHandlers, type PlaceCtx } from '../gen/place/handlers';
+import { setFloaters } from '../gen/place/buoy';
+import type { WaterAt } from '../render/assetGeo';
 
 export interface Classes { data: Uint8Array; w: number; h: number; x0: number; y1: number }
 export interface FrameInfo { detail: [number, number, number, number]; chunk: number; chunksX: number; chunksY: number }
@@ -58,8 +60,19 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
       }
       case 'batches': {
         if (!terrain) throw new Error('place worker: no ground yet');
-        const b = batchesOf((m as Extract<PlaceRequest, { type: 'batches' }>).list, models, terrain);
-        return reply(m.id, b, b.flatMap((x) => (x.c ? [x.m.buffer, x.c.buffer] : [x.m.buffer])) as ArrayBuffer[]);
+        // (the water at a point: the sea where the ground is below its level, inland water where the classes say water
+        // and its surface is the ground's, the pipeline having flattened the ground under it)
+        const waterAt: WaterAt = (x, y) => {
+          const h = terrain!.heightAt(x, y);
+          if (h < -0.15) return { level: 0, kind: 0, depth: -h };
+          const c = classAt(ctx, x, y);
+          return c !== null && (c & 15) === 9 ? { level: h, kind: 1, depth: 2 } : null;
+        };
+        const b = batchesOf((m as Extract<PlaceRequest, { type: 'batches' }>).list, models, terrain, waterAt);
+        // (the floating batches' hulls, for their buoyancy: buoy.ts; the page's batches are this generation)
+        const gen = Number((m as Record<string, unknown>).gen ?? 0);
+        setFloaters(gen, b.filter((x) => x.float && x.fl).map((x) => x.fl!.slice()));
+        return reply(m.id, b, b.flatMap((x) => [x.m.buffer, ...(x.c ? [x.c.buffer] : []), ...(x.fl ? [x.fl.buffer] : [])]) as ArrayBuffer[]);
       }
       default: {
         const h = placeHandlers[m.type];

@@ -23,6 +23,7 @@ for f in atmosphere wave_common wave_field ocean foam filmfoam; do diff "$S/shad
 | `shaders/wave_field.wgsl`, `foam.wgsl`, `filmfoam.wgsl` | no | |
 | `chain.js` | `SLOPE`, `cols` | `SLOPE` 0.15 → 0.06, the game's beach above the waterline; the number of columns simulated is a field (`cols`), so the host can leave the island's 96 out |
 | `presets.js` | cut out | the `PRESETS` table of `src/ui.js`, lines unchanged, exported (the river, lake and lagoon looks of the inland water) |
+| `spec.js` | cut out | the `SPEC` table of `src/ui.js` (its panel's groups and controls; lines 21-230 of the working tree on 15 Oct 2026), lines unchanged, exported: the editor's Sea and Inland water rows make their fields from its water groups (`src/editor/modules/world.tsx`) |
 | `foam.js` | `bind()` | takes extra bind group entries (the sea bed the terrain function now reads) |
 | `ocean.js` | bindings, `update()` | bindings 13, 14, 16, 17, 18 (sea bed, host uniforms, water level, sheltered water); the layers' scrolls absorb the floating origin; each gravity layer's slope variance in its unused `scroll.z`; the coast table's valid stretch in the unused `padC` / `qPad1` |
 | `shaders/wave_common.wgsl` | `coastSDF`, `terrainHeight` | read the game's coast field and heightmaps (`accraSea`) instead of the baked 768 m SDF; `AccraUniforms`; `accraInland`; for inland water `accraPond` and `accraLevel`; `accraCalm` |

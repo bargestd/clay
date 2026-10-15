@@ -190,6 +190,31 @@ function gridBlocks(device: GPUDevice, n: number, cell: number, linearCells: num
 export class GpuOcean {
   /** look-dev: gpuocean's parameters, read every frame */
   readonly params: OceanParams;
+  /** how far the camera is under the waves' surface (m; negative in the air), as of the last render */
+  camDepth = -1e9;
+  /** the sea bed's heights near the city (the scene's bedDetail; null for the inland water's instance) */
+  private bedTex: GPUTexture | null = null;
+
+  /** the wave noise the layers scroll (the same for every instance), copied, for what floats (src/gen/place/buoy.ts) */
+  waveNoise(): { size: number; heights: Float32Array[] } {
+    return { size: this.noise.size, heights: this.noise.heights.map((h) => h.slice()) };
+  }
+
+  /** the waves as they are now, for what floats: the floating origin, the scrolled copies, each layer's numbers (dx, dz,
+   *  1 / tile, amplitude, scroll u, v); the arrays are new each time (they go to the place worker) */
+  waveState(): { ox: number; oz: number; copies: Float32Array; layers: Float32Array } {
+    const ls = this.ocean.layerCache as unknown as { dx: number; dz: number; invL: number; amp: number; su: number; sv: number }[];
+    const layers = new Float32Array(ls.length * 6);
+    ls.forEach((l, i) => layers.set([l.dx, l.dz, l.invL, l.amp, l.su, l.sv], i * 6));
+    return { ox: this.origin[0], oz: this.origin[1], copies: this.waveField.data.slice(), layers };
+  }
+
+  /** the editor's sculpting of the sea bed: a rectangle of the bed's grid (texels from the north-west, half floats of
+   *  the heights, as the water worker's bedTexels writes them), so the waves shoal and the water shows the bed over it */
+  setBed(i0: number, j0: number, w: number, h: number, data: Uint16Array): void {
+    if (!this.bedTex || this.failed) return;
+    this.device.queue.writeTexture({ texture: this.bedTex, origin: [i0, j0] }, data as Uint16Array<ArrayBuffer>, { bytesPerRow: w * 2 }, [w, h]);
+  }
   /** the ocean frame as the game's texture (premultiplied linear radiance, coverage in alpha, first row at the top) */
   texture: THREE.Texture;
   /** set when the device is lost: the game falls back */
@@ -261,9 +286,10 @@ export class GpuOcean {
     this.context.configure({ device, format: FORMAT, alphaMode: 'premultiplied' });
     this.texture = this.makeTexture();
 
+    let lastTex: GPUTexture | null = null;
     const r16 = (data: Uint16Array, w: number, h: number, mips: Uint16Array[] = []): GPUTextureView => {
-      const tex = device.createTexture({ size: [w, h], format: 'r16float', mipLevelCount: 1 + mips.length,
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      const tex = (lastTex = device.createTexture({ size: [w, h], format: 'r16float', mipLevelCount: 1 + mips.length,
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }));
       [data, ...mips].forEach((level, k) => {
         const lw = Math.max(1, w >> k), lh = Math.max(1, h >> k);
         device.queue.writeTexture({ texture: tex, mipLevel: k }, level, { bytesPerRow: lw * 2 }, [lw, lh]);
@@ -273,7 +299,10 @@ export class GpuOcean {
     const grid = (g: Grid16 | null) => (g ? r16(g.data, g.w, g.h, g.mips) : r16(new Uint16Array(1), 1, 1));
     const coastView = grid(scene.shore);
     this.accra = device.createBuffer({ size: this.accraData.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const accra = { bedDetailView: grid(scene.bedDetail), bedRingView: grid(scene.bedRing), buffer: this.accra, levelView: grid(scene.level),
+    const bedDetailView = grid(scene.bedDetail);
+    // (kept: the editor's sculpting of the sea bed is written into it, setBed)
+    if (!scene.level && !scene.bedDetail.mips?.length) this.bedTex = lastTex;
+    const accra = { bedDetailView, bedRingView: grid(scene.bedRing), buffer: this.accra, levelView: grid(scene.level),
       calmView: grid(scene.calm) };
 
     // from here on, gpuocean's main() (src/main.js); the noise is the same for every instance, the fields it is
@@ -400,7 +429,8 @@ export class GpuOcean {
     if (this.failed) return;
     const t0 = performance.now();
     // nothing to do while the camera looks at land only (a few frames of grace, then the simulations simply pause)
-    this.dry = this.o.scene.inView(camera) ? 0 : this.dry + 1;
+    // (and always with the camera in the water: under the sea, it is all there is)
+    this.dry = camera.position.y < 1 || this.o.scene.inView(camera) ? 0 : this.dry + 1;
     this.visible = this.dry < 8;
     if (!this.visible) return;
     const { device, params, ocean, chain, noise, capNoise, waveField, capField, foam, filmFoam } = this;
@@ -463,6 +493,7 @@ export class GpuOcean {
     else chain.lastShift = 0;
     // which side of the surface the camera is on, in metres (the game keeps it above; negative in air)
     const camDepth = sampleWaveHeight(eye[0], eye[2], noise, waveField, ocean.layerCache) - eye[1];
+    this.camDepth = camDepth;
     const q = QUALITY[params.quality] ?? QUALITY.high;
     // (the deck lives in world coordinates: vendor/shaders/atmosphere.wgsl cloudShade)
     this.clouds.update(dt, params, [p.x, p.y, p.z], h, THREE.MathUtils.degToRad(camera.fov));

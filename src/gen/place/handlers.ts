@@ -17,7 +17,8 @@ import { fxBlocks, fxPuffs, fxTransfer } from './fx';
 import { renderVoiceSamples, soundSourceOrDefault } from '../../editor/vendor/sculptor/modules/sound/soundCatalogue';
 import { hashString } from '../../editor/vendor/sculptor/math/prng';
 import { cityMarkets, cityNear } from './cityAmb';
-import { paintCompose, paintEnd, paintStamp, sculptCompose, sculptEnd, sculptStamp, stampTransfer, tilesTransfer, type PaintLayer, type PaintStamp, type SculptStamp } from './strokes';
+import { buoyStep, setWaveNoise, type WaveState } from './buoy';
+import { paintCompose, paintEnd, paintStamp, sculptCompose, sculptEnd, sculptStamp, seabedRects, stampTransfer, tilesTransfer, type PaintLayer, type PaintStamp, type SculptStamp } from './strokes';
 import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
 import type { TunnelPlace } from '../../render/tunnels';
@@ -121,6 +122,11 @@ export const placeHandlers: Record<string, Handler> = {
     const t = sculptCompose(m.keys as string[], m.layers as Record<string, Float32Array>[], ctx.terrain);
     return { data: t, transfer: tilesTransfer(t) };
   },
+  /** the sea bed over sculpted blocks, for gpuocean's texture */
+  async seabed(m, ctx) {
+    const { terrain, frame } = need(ctx), r = seabedRects(m.keys as string[], terrain, frame, Number(m.cap));
+    return { data: r, transfer: r.map((x) => x.data.buffer) };
+  },
   /** a paint brush's stamp: the touched blocks' painted ground */
   async paintstamp(m, ctx) {
     const { frame } = need(ctx), t = paintStamp(m as unknown as PaintStamp, frame);
@@ -135,6 +141,16 @@ export const placeHandlers: Record<string, Handler> = {
   async paintcompose(m, ctx) {
     const { frame } = need(ctx), t = paintCompose(m.keys as string[], m.layers as PaintLayer[], frame);
     return { data: t, transfer: tilesTransfer(t) };
+  },
+  /** gpuocean's wave noise (once), for the buoyancy */
+  async buoynoise(m) {
+    setWaveNoise(m.noise as { size: number; heights: Float32Array[] });
+    return { data: true, transfer: [] };
+  },
+  /** what floats, riding the waves now: heave, pitch, roll and their rates, by floating batch */
+  async buoy(m) {
+    const r = buoyStep(Number(m.gen), Number(m.t), (m.sea as WaveState | null) ?? null, (m.inland as WaveState | null) ?? null);
+    return { data: r, transfer: r ? r.flatMap((x) => [x.a.buffer, x.v.buffer]) : [] };
   },
   /** the city's own sound, seen from a point: the nearest sea and main road */
   async citynear(m, ctx) {

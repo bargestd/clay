@@ -76,6 +76,9 @@ export class TerrainRenderer {
     uWaterTex: { value: null as THREE.Texture | null }, uWaterRes: { value: new THREE.Vector2(1, 1) }, uWaterGain: { value: 1 }, uWaterOn: { value: 0 },
     /** 1 while gpuocean is the water (setWaterOwned): the terrain then never paints water of its own, only the wet bed */
     uWaterOwn: { value: 0 },
+    /** the camera under the sea: the light's caustic web on the bed (x its strength, gpuocean's under-water caustics times
+     *  the sun's level; 0 above the water: nothing drawn), y the clock */
+    uCaust: { value: new THREE.Vector2(0, 0) },
     uCls: { value: null as THREE.Texture | null }, uClsOn: { value: 0 },
     uGAlb: { value: null as THREE.Texture | null }, uGNrm: { value: null as THREE.Texture | null }, uGOrm: { value: null as THREE.Texture | null },
     uGTex: { value: 0 }, uSplatFar: { value: 500 },
@@ -843,6 +846,7 @@ const FRAG_PARS = /* glsl */ `
   #endif
   uniform float uWaterOn;
   uniform float uWaterOwn;
+  uniform vec2 uCaust;
   uniform highp usampler2D uCls;
   uniform float uClsOn;
   #if PAINT > 0
@@ -1115,6 +1119,14 @@ const FRAG_MAP = /* glsl */ `
       bed = mix(bed, vec3(0.075, 0.068, 0.055), gWet * (1.0 - under)) * (0.8 + 0.4 * bn);
       diffuseColor.rgb = mix(diffuseColor.rgb, bed, bedAmt);
       tRough = mix(tRough, 0.6, bedAmt);
+      // the sun's light focused by the waves into a moving web on the bed, seen from under the water (two layers of
+      // noise drifting apart; brightest just under the surface)
+      if (uCaust.x > 0.0 && under > 0.0) {
+        vec2 cp = wxz * 0.45;
+        float c1 = gnoise(cp + vec2(uCaust.y * 0.31, uCaust.y * 0.17)), c2 = gnoise(cp * 1.37 - vec2(uCaust.y * 0.23, -uCaust.y * 0.29));
+        float web = pow(clamp(1.0 - abs(c1 - c2) * 5.0, 0.0, 1.0), 6.0);
+        diffuseColor.rgb *= 1.0 + web * uCaust.x * 2.5 * exp(-depth * 0.12) * under;
+      }
     }
   }
   #if GRADE_N > 0

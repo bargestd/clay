@@ -371,7 +371,7 @@ export class Interaction {
     const t = host().terrain, n = this.ringPos.length / 3;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-      this.ringPos[i * 3] = px; this.ringPos[i * 3 + 1] = Math.max(t.heightAt(px, -pz), 0) + 0.6; this.ringPos[i * 3 + 2] = pz;
+      this.ringPos[i * 3] = px; this.ringPos[i * 3 + 1] = t.heightAt(px, -pz) + 0.6; this.ringPos[i * 3 + 2] = pz;
     }
     this.ring.through(this.ringPos, n, true);
   }
@@ -423,7 +423,8 @@ export class Interaction {
    */
   private groundHit(ray: THREE.Ray, from = 0): { x: number; y: number; z: number } | null {
     const t = host().terrain, o = ray.origin, d = ray.direction;
-    const below = (k: number) => o.y + d.y * k <= Math.max(t.heightAt(o.x + d.x * k, -(o.z + d.z * k)), 0);
+    // (the ground itself, under the sea too: the brushes sculpt the sea bed)
+    const below = (k: number) => o.y + d.y * k <= t.heightAt(o.x + d.x * k, -(o.z + d.z * k));
     if (below(0)) return null;
     let s = d.y < 0 && o.y > 700 ? (o.y - 700) / -d.y : 0;
     if (from > s && !below(from)) s = from;
@@ -433,7 +434,7 @@ export class Interaction {
         let a = s, b = next;
         for (let k = 0; k < 20 && b - a > 0.01; k++) { const m = (a + b) / 2; if (below(m)) b = m; else a = m; }
         const x = o.x + d.x * b, z = o.z + d.z * b;
-        return { x, y: Math.max(t.heightAt(x, -z), 0), z };
+        return { x, y: t.heightAt(x, -z), z };
       }
       s = next;
     }

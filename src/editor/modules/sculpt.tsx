@@ -102,6 +102,19 @@ function rebuildOn(keys: Iterable<string>): void {
   assetsGroundChanged();
   linesGroundChanged();
   fxGroundChanged();
+  seabedChanged(keys);
+}
+
+/** gpuocean's sea bed takes the sculpting too (so the waves shoal and the water shows the bed over a sculpted reef):
+ *  its texels over these blocks, made in the place worker; nothing when gpuocean is not the sea */
+export function seabedChanged(keys: Iterable<string>): void {
+  const g = host().gpuSea();
+  const list = [...keys];
+  if (!g || !list.length) return;
+  // (0.5 m: the water worker's BED_LAND_CAP, the bed's height capped on land)
+  void place<{ i0: number; j0: number; w: number; h: number; data: Uint16Array }[]>({ type: 'seabed', keys: list, cap: 0.5 })
+    .then((rects) => { for (const r of rects) g.ocean.setBed(r.i0, r.j0, r.w, r.h, r.data); })
+    .catch((e: unknown) => console.warn('sea bed', e));
 }
 
 // ------------------------------------------------------------------ a stroke

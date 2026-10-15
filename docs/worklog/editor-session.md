@@ -863,6 +863,39 @@ blocks with K): no console errors. Nothing here runs in the frame but the inland
   ray passes from the spike to the ground behind it), against 10.4 to 13.5 m the old way (the same moves, computed
   in the page). The ring sits within 0.5 to 3.8 px of the pointer's middle.
 
+## 15 Oct 2026: gpuocean's whole panel, under the sea, the sea bed sculpted, buoyancy
+
+- **gpuocean's settings**: its panel's table (`src/ui.js` SPEC) cut out as it is into `vendor/spec.js`, and the Sea
+  row's fields made from its water groups: Waves, Ripples, Above the water (s: caustics, chlorophyll, turbidity, sss,
+  depth), Under the water (uw: turbidity, fog, caustics, distortion, particles, ripple strength, waterline), Above and
+  under (chlorophyll), Foam (its plate and sixteen numbers), Debug (pause, wireframe); each closed until opened. The
+  Inland water row has the same groups' numbers for each look (Lagoons, Lakes, Rivers). Not its scene, sky and clouds:
+  the sky is the game's.
+- **Under the sea** (Quality.underwater, High and Ultra, while gpuocean is the sea): the camera's floor over the sea is
+  its bed (`FreeCamera.dive`); the terrain draws its bed then (no sea cull below 1 m up); gpuocean keeps drawing with
+  the camera in the water, and its host keeps `camDepth`. The view from inside is made in the sea's composite pass as
+  gpuocean's sky pass and murk made it (`under()`: its waterSigma, waterHue, the murk along the ray, the waterline
+  split by the port's radius): everything under the surface loses its light to the water and takes the murk's colour
+  by its distance, the surface's underside (gpuocean's frame) by its own. The bed has a moving caustic web from the
+  terrain shader (gpuocean's under-water caustics times the sun's level; nothing above the water).
+- **The sea bed sculpted**: the brushes reach the bed (the ground itself, not the sea's surface, under the pointer and
+  the ring), and gpuocean's own sea bed takes the sculpting (`GpuOcean.setBed`: the place worker makes its texels over
+  each sculpted block, `seabedRects`, at a stroke's end and when a world with sculpting starts), so the waves shoal and
+  the water from above shows the bed over a reef. Its grid is about 31 m: a small sculpt shows under the water, not
+  from above it.
+- **Buoyancy** (Quality.buoyHz, 20 on High, 30 on Ultra): what floats (the kit's canoes, Clay's mooring buoy) placed
+  over the water floats at its level less its draft (the sea's 0, inland water's own: the ground under it is its
+  surface), in the place worker (`batchesOf` with the water at a point). Twenty times a second the page hands the place
+  worker gpuocean's waves (`waveState`: the origin, the scrolled copies, the layers; the noise once) and each hull's
+  water is sampled with gpuocean's own CPU sampler (`sampleWaveHeight`) at its middle, bow, stern and sides, damped near
+  the beach by the depth: heave, pitch, roll and their rates, swapped into each floating batch's attributes; the
+  floating programs (kit and look) carry them to the frame. Without gpuocean the clock's swell as before.
+Perf (`tools/editor/buoyprof.mjs`, 1920x1080 High, uncapped, load 6 to 12, noisy): sixty canoes riding the waves
+6.70 -> 6.90 ms (within noise); an ask answered in 6.5 ms (the worker's queue). Under the water against above it at the
+same spot: 9.60 -> 11.00 ms (+1.4: the whole sea bed drawn, and the composite's murk); a far plane of 200 m under water
+was tried and not kept (that run was taken at load 10 to 12 and is not usable). Nothing changes above the water: the
+composite still leaves before reading the depth where the sea's frame has no water.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -901,6 +934,7 @@ blocks with K): no console errors. Nothing here runs in the frame but the inland
 - `node tools/editor/baketest.mjs [--keep]`: the road bake on the live data, with an edit and back, every file compared.
 - `node tools/editor/toolscheck.mjs [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland,smooth,jitter]`: the refined tools checked.
 - `node tools/editor/bedprof.mjs`: the bed under gpuocean against the old painted water; the city sound's ask.
+- `node tools/editor/buoyprof.mjs`: sixty canoes riding the waves against not; under the water against above it.
 
 ## Gotchas
 

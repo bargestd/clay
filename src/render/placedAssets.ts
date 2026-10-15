@@ -14,7 +14,7 @@ import type { TerrainSampler } from '../gen/terrainSampler';
 import { memory } from '../stream/memory';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { Kit, L } from './kit/build';
-import { kitMaterial, kitTextures } from './kit/material';
+import { FLOAT_NORMAL, FLOAT_PARS, FLOAT_VERTEX, buoyOn, kitMaterial, kitTextures } from './kit/material';
 import { drawnAsset, folded, placementMatrix, BLOCK, type BatchData, type MatData, type PartData, type Slot, type TemplateData } from './assetGeo';
 import { place } from './placeWorker';
 
@@ -52,19 +52,39 @@ export class PlacedAssets {
     this.look = [lookMaterial(shared, THREE.FrontSide), lookMaterial(shared, THREE.DoubleSide)];
     this.kit = [kitMaterial(shared, THREE.FrontSide), kitMaterial(shared, THREE.DoubleSide)];
     this.kitFloat = [kitMaterial(shared, THREE.FrontSide, true), kitMaterial(shared, THREE.DoubleSide, true)];
+    this.lookFloat = [lookMaterial(shared, THREE.FrontSide, true), lookMaterial(shared, THREE.DoubleSide, true)];
     // the look and kit materials' programs (each side, instanced, in every pass that draws street furniture) are used
     // now, by a triangle of no size each with the real vertex layout, not on the frame the first asset appears
     const tri = folded(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.Matrix4(), this.look[0]);
     const ktri = new Kit().add(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.Matrix4(), { layer: L.steel }).done().single!;
     this.warming = warm(scene, [
-      ...this.look.map((m) => { const w = new THREE.InstancedMesh(tri, m, 1); w.name = 'props'; return w; }),
+      ...[...this.look, ...this.lookFloat].map((m) => { const w = new THREE.InstancedMesh(tri, m, 1); w.name = 'props'; return w; }),
       ...[...this.kit, ...this.kitFloat].map((m) => { const w = new THREE.InstancedMesh(ktri, m, 1); w.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3); w.name = 'props'; return w; }),
     ]);
   }
   /** the props kit's material, one-sided and two-sided (src/render/kit/material.ts), and for things afloat */
   private readonly kit: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
   private readonly kitFloat: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
+  /** the look material afloat (a mooring buoy) */
+  private readonly lookFloat: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
   private warming: () => boolean;
+  /** the floating batches' buoyancy attributes, in the order the place worker has their hulls (src/gen/place/buoy.ts),
+   *  and the generation of those batches */
+  private floats: { a: THREE.InstancedBufferAttribute; v: THREE.InstancedBufferAttribute }[] = [];
+  buoyGen = 0;
+  /** how many batches float (the page asks for their buoyancy only when some do) */
+  get floating(): number { return this.floats.length; }
+
+  /** the floating batches' heave, pitch, roll (and their rates) from the place worker: the arrays swapped in */
+  setBuoy(gen: number, r: { a: Float32Array; v: Float32Array }[]): void {
+    if (gen !== this.buoyGen || r.length !== this.floats.length) return;
+    r.forEach((x, i) => {
+      const f = this.floats[i];
+      if (x.a.length !== f.a.array.length) return;
+      f.a.array = x.a; f.a.needsUpdate = true;
+      f.v.array = x.v; f.v.needsUpdate = true;
+    });
+  }
   /** the one material of every untextured model, one-sided and two-sided: its colour, roughness, metalness and glow
    *  are the vertices' (so a model of many plain materials is one draw) */
   private readonly look: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
@@ -135,10 +155,15 @@ export class PlacedAssets {
     const assets = new Set<string>();
     for (const p of list) { const a = drawnAsset(p); if (a && !p.hidden) assets.add(a); }
     await Promise.all([...assets].map((a) => this.template(a)));
-    const data = await place<BatchData[]>({ type: 'batches', list });
+    const gen = this.buoyGen + 1;
+    const data = await place<BatchData[]>({ type: 'batches', list, gen });
     const next = new THREE.Group(), owners = new Map<THREE.InstancedMesh, string[]>(), batches: Batch[] = [];
+    const floats: { a: THREE.InstancedBufferAttribute; v: THREE.InstancedBufferAttribute }[] = [];
     let bytes = 0, count = 0;
     for (const b of data) {
+      // (a floating batch's buoyancy, in the order the worker has the hulls: one pair of attributes for its parts)
+      const fa = b.float && b.fl ? { a: new THREE.InstancedBufferAttribute(new Float32Array(b.ids.length * 4), 4), v: new THREE.InstancedBufferAttribute(new Float32Array(b.ids.length * 3), 3) } : null;
+      if (fa) { fa.a.setUsage(THREE.DynamicDrawUsage); fa.v.setUsage(THREE.DynamicDrawUsage); floats.push(fa); }
       const t = await this.template(b.asset);
       if (!t || !t.parts.length) continue;
       count += b.ids.length;
@@ -146,9 +171,17 @@ export class PlacedAssets {
       const im = new THREE.InstancedBufferAttribute(b.m, 16), ic = b.c ? new THREE.InstancedBufferAttribute(b.c, 3) : null;
       const reach = reachOf(t.box) * b.scale;
       for (const part of t.parts) {
-        // (afloat: the kit's floating program)
-        const material = b.float && part.material === this.kit[0] ? this.kitFloat[0] : b.float && part.material === this.kit[1] ? this.kitFloat[1] : part.material;
-        const mesh = new THREE.InstancedMesh(part.geometry, material, b.ids.length);
+        // (afloat: the kit's or the look's floating program, on the model's geometry with the batch's buoyancy)
+        const material = !b.float ? part.material : part.material === this.kit[0] ? this.kitFloat[0] : part.material === this.kit[1] ? this.kitFloat[1]
+          : part.material === this.look[0] ? this.lookFloat[0] : part.material === this.look[1] ? this.lookFloat[1] : part.material;
+        let geometry = part.geometry;
+        if (fa && material !== part.material) {
+          geometry = part.geometry.clone();
+          geometry.setAttribute('aBuoy', fa.a);
+          geometry.setAttribute('aBuoyV', fa.v);
+        }
+        const mesh = new THREE.InstancedMesh(geometry, material, b.ids.length);
+        if (geometry !== part.geometry) mesh.userData.ownGeometry = true;
         mesh.instanceMatrix = im;
         // (a kit material's batch always has its placements' colours, white for their own paint: one program)
         if ((part.slot === 'kit' || part.slot === 'kitD') && ic) mesh.instanceColor = ic;
@@ -170,7 +203,14 @@ export class PlacedAssets {
     if (next.children.length) await this.renderer.compileAsync(next, this.camera, this.scene);
     // out of the scene with the old batches and back with the new: the lighting forgets the one and flags the other
     this.group.removeFromParent();
-    for (const c of [...this.group.children]) { this.group.remove(c); (c as THREE.InstancedMesh).dispose(); }
+    for (const c of [...this.group.children]) {
+      this.group.remove(c);
+      (c as THREE.InstancedMesh).dispose();
+      // (a floating batch's own geometry: the model's arrays copied, with its buoyancy)
+      if (c.userData.ownGeometry) (c as THREE.InstancedMesh).geometry.dispose();
+    }
+    this.floats = floats;
+    this.buoyGen = gen;
     for (const c of [...next.children]) this.group.add(c);
     if (this.group.children.length) this.scene.add(this.group);
     this.owners = owners;
@@ -277,13 +317,27 @@ export function importedDef(f: AssetFile): AssetDef {
 
 /** the look material: three's standard lighting with the vertices' roughness, metalness and glow; lit at night by the
  *  street lights' pools as the street furniture is */
-function lookMaterial(shared: SharedUniforms, side: THREE.Side): THREE.MeshStandardMaterial {
+function lookMaterial(shared: SharedUniforms, side: THREE.Side, float = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side });
+  // (afloat: riding the water, as the kit's floating program does: kit/material.ts FLOAT_NORMAL)
+  if (float) m.defines = { LOOK_FLOAT: 1 };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uGrass: shared.uGrass, uBuoyOn: buoyOn }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aLook;\nvarying vec4 vLook;\nvarying vec3 vPW;')
+      .replace('#include <common>', `#include <common>\nattribute vec4 aLook;\nvarying vec4 vLook;\nvarying vec3 vPW;
+        #ifdef LOOK_FLOAT
+        uniform vec4 uGrass;
+        ${FLOAT_PARS}
+        #endif`)
+      .replace('#include <beginnormal_vertex>', `#ifdef LOOK_FLOAT
+        ${FLOAT_NORMAL}
+        #else
+        #include <beginnormal_vertex>
+        #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef LOOK_FLOAT
+        ${FLOAT_VERTEX}
+        #endif
         vLook = aLook;
         #ifdef USE_INSTANCING
           vPW = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
@@ -298,7 +352,7 @@ function lookMaterial(shared: SharedUniforms, side: THREE.Side): THREE.MeshStand
         totalEmissiveRadiance += diffuseColor.rgb * vLook.z * 2.0;
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vPW)) * 0.5;`);
   };
-  m.customProgramCacheKey = () => 'placedassets';
+  m.customProgramCacheKey = () => (float ? 'placedassets-float' : 'placedassets');
   return m;
 }
 

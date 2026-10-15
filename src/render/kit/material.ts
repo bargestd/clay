@@ -52,25 +52,56 @@ export function kitTextures(renderer: THREE.WebGLRenderer, level: number): Promi
   return loading;
 }
 
+/** whether what floats rides gpuocean's waves (1: the place worker's buoyancy, src/gen/place/buoy.ts, in each floating
+ *  batch's aBuoy and aBuoyV) or the clock's slow swell (0: no gpuocean) */
+export const buoyOn = { value: 0 };
+
+/**
+ * Riding the water, for the kit's and the look's floating programs: a hull's heave (m), pitch (about its length's
+ * normal, z) and roll (about its length, x) applied to the model in its own frame, normals too. With gpuocean
+ * (uBuoyOn 1): as the place worker last sampled its waves (aBuoy: heave, pitch, roll and when, the page's clock), carried
+ * forward by their rates (aBuoyV) to this frame, at most 0.12 s; without: a slow heave and roll from the clock, each
+ * instance at its own phase. A few instructions a vertex; nothing on the CPU a frame.
+ */
+export const FLOAT_PARS = 'attribute vec4 aBuoy;\nattribute vec3 aBuoyV;\nuniform float uBuoyOn;';
+export const FLOAT_NORMAL = `#include <beginnormal_vertex>
+  #ifdef USE_INSTANCING
+    float bPh = dot(instanceMatrix[3].xz, vec2(0.131, 0.0719));
+  #else
+    float bPh = 0.0;
+  #endif
+  float bHeave, bPitch, bRoll;
+  if (uBuoyOn > 0.5) {
+    float bdt = clamp(uGrass.x - aBuoy.w, 0.0, 0.12);
+    bHeave = aBuoy.x + aBuoyV.x * bdt; bPitch = aBuoy.y + aBuoyV.y * bdt; bRoll = aBuoy.z + aBuoyV.z * bdt;
+  } else {
+    bHeave = sin(uGrass.x * 0.83 + bPh) * 0.09; bPitch = sin(uGrass.x * 0.47 + bPh * 0.6) * 0.008; bRoll = -sin(uGrass.x * 0.61 + bPh * 1.7) * 0.035;
+  }
+  float bcp = cos(bPitch), bsp = sin(bPitch), bcr = cos(bRoll), bsr = sin(bRoll);
+  mat3 bRot = mat3(1.0, 0.0, 0.0, 0.0, bcr, bsr, 0.0, -bsr, bcr) * mat3(bcp, bsp, 0.0, -bsp, bcp, 0.0, 0.0, 0.0, 1.0);
+  objectNormal = bRot * objectNormal;`;
+export const FLOAT_VERTEX = 'transformed = bRot * transformed + vec3(0.0, bHeave, 0.0);';
+
 /** the kit material, one-sided or two-sided (its program shared by every kit model); `float`: its own program for
- *  things afloat, which ride the swell (a slow heave and roll from the clock, each instance at its own phase: a few
- *  instructions a vertex, nothing on the CPU) */
+ *  things afloat, which ride the water (FLOAT_NORMAL) */
 export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side });
   if (float) m.defines = { KIT_FLOAT: 1 };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms, { uNight: shared.uNight, uGrass: shared.uGrass }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, uniforms, { uNight: shared.uNight, uGrass: shared.uGrass, uBuoyOn: buoyOn }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aKit;\nattribute vec2 aKUv;\nvarying vec4 vKit;\nvarying vec2 vKUv;\nvarying vec3 vPW;\nuniform vec4 uGrass;')
+      .replace('#include <common>', `#include <common>\nattribute vec4 aKit;\nattribute vec2 aKUv;\nvarying vec4 vKit;\nvarying vec2 vKUv;\nvarying vec3 vPW;\nuniform vec4 uGrass;
+        #ifdef KIT_FLOAT
+        ${FLOAT_PARS}
+        #endif`)
+      .replace('#include <beginnormal_vertex>', `#ifdef KIT_FLOAT
+        ${FLOAT_NORMAL}
+        #else
+        #include <beginnormal_vertex>
+        #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef KIT_FLOAT
-        #ifdef USE_INSTANCING
-          float kPh = dot(instanceMatrix[3].xz, vec2(0.131, 0.0719));
-        #else
-          float kPh = 0.0;
-        #endif
-          transformed.y += sin(uGrass.x * 0.83 + kPh) * 0.09 + transformed.z * sin(uGrass.x * 0.61 + kPh * 1.7) * 0.035
-            + transformed.x * sin(uGrass.x * 0.47 + kPh * 0.6) * 0.008;
+        ${FLOAT_VERTEX}
         #endif
         vKit = aKit * vec4(1.0, 1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0);
         vKUv = aKUv;

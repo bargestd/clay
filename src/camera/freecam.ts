@@ -130,9 +130,15 @@ export class FreeCamera {
     if (dt > 0) this.velocity.subVectors(p, this.prev).divideScalar(dt);
   }
 
-  /** the terrain surface (the rendered mesh is the same bicubic within centimetres near the camera), or the sea's */
+  /** whether the camera may go under the sea (main.ts: Quality.underwater, while gpuocean is the sea) */
+  dive = false;
+
+  /** the terrain surface (the rendered mesh is the same bicubic within centimetres near the camera): the camera's
+   *  floor; over the sea the sea's surface, or with `dive` its bed, so it can go under the water (Kobina, 15 Oct 2026:
+   *  the only place it goes below the ground's level); it never goes into the ground */
   groundAt(x: number, y: number): number {
-    return Math.max(this.terrain.heightAt(x, y), 0);
+    const h = this.terrain.heightAt(x, y);
+    return this.dive ? h : Math.max(h, 0);
   }
 
   get speedMult(): number {

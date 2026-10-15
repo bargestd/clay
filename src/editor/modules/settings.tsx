@@ -63,6 +63,8 @@ export interface SettingsSpec {
   movedFrom?: string;
   /** its glyph in Layers, when not its kind's */
   icon?: string;
+  /** the groups shown open (the rest start closed); all open without it */
+  openGroups?: string[];
 }
 
 /** the data keys that are not settings */
@@ -113,7 +115,7 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
           const fields = spec.fields.filter((f) => f.group === g && f.get() !== undefined);
           if (!fields.length) return null;
           return (
-            <Section key={g} title={g}>
+            <Section key={g} title={g} defaultOpen={!spec.openGroups || spec.openGroups.includes(g)}>
               {fields.map((f) => <FieldControl key={f.k} f={f} e={e} />)}
             </Section>
           );

@@ -9,6 +9,7 @@ import { coalesce, settingsModule, type Field } from './settings';
 import type { SkyPresetName } from '../../sky/vendor/presets';
 import { PRESETS as SKY_PRESETS } from '../../sky/vendor/presets';
 import { sunDirection } from '../vendor/atmosphere/sunPosition';
+import { SPEC as OCEAN_SPEC, type SpecItem } from '../../render/gpuocean/vendor/spec';
 
 const deg = THREE.MathUtils.radToDeg, rad = THREE.MathUtils.degToRad;
 const hex = (c: THREE.Color) => '#' + c.getHexString();
@@ -327,30 +328,52 @@ export const groundModule = () => settingsModule({
 });
 
 // ------------------------------------------------------------------ water
-type OceanKey = 'wavelength' | 'amplitude' | 'choppiness' | 'waveDir' | 'spread' | 'foam' | 'sTurbidity' | 'chlorophyll';
-function oceanField(k: OceanKey, label: string, min: number, max: number, step: number): Field {
-  return {
-    k, label, type: 'number', min, max, step, group: 'Waves and water (gpuocean)',
-    get: () => host().gpuSea()?.ocean.params[k] as number | undefined,
-    set: (v) => { const g = host().gpuSea(); if (g) (g.ocean.params[k] as number) = Number(v); },
-  };
+// gpuocean's own panel (its src/ui.js SPEC, cut out as it is: render/gpuocean/vendor/spec.js), group by group, for the
+// water: its waves, ripples, the surface seen from above (s), the water seen from under it (uw), both, its foam and its
+// debug switches. Not its scene, sky and clouds groups: the sky is the game's.
+const WATER_GROUPS: Record<string, string> = {
+  waves: 'Waves', ripples: 'Ripples', 'surface (s)': 'Above the water', 'underwater (uw)': 'Under the water',
+  'both (b)': 'Above and under', foam: 'Foam', debug: 'Debug',
+};
+/** a label as gpuocean's panel shows it, made readable ("uwCaustics" -> "Uw caustics" -> its own label "caustics") */
+const specLabel = (it: SpecItem) => {
+  const l = it.label ?? it.id.replace(/([A-Z])/g, ' $1').toLowerCase();
+  return l[0].toUpperCase() + l.slice(1);
+};
+/** fields over a params object for gpuocean's water groups; `key` names the setting, `filter` drops items */
+function oceanFields(params: () => Record<string, unknown> | undefined, group: (g: string) => string, key: (id: string) => string,
+  filter: (it: SpecItem) => boolean = () => true): Field[] {
+  const out: Field[] = [];
+  for (const g of OCEAN_SPEC) {
+    const name = WATER_GROUPS[g.group];
+    if (!name) continue;
+    for (const it of g.items) {
+      if (it.skipParam || !filter(it)) continue;
+      const id = it.id, k = key(id), grp = group(name);
+      if (it.type === 'select') {
+        out.push({ k, label: specLabel(it), type: 'choice', group: grp, options: (it.options ?? []).map((o) => ({ value: o, label: o })),
+          get: () => params()?.[id] as string | undefined, set: (v) => { const p = params(); if (p) p[id] = String(v); } });
+      } else if (it.type === 'check') {
+        out.push({ k, label: specLabel(it), type: 'bool', group: grp,
+          get: () => { const p = params(); return p ? p[id] === true : undefined; }, set: (v) => { const p = params(); if (p) p[id] = v === true; } });
+      } else {
+        out.push({ k, label: specLabel(it), type: 'number', min: it.min, max: it.max, step: it.step, group: grp,
+          get: () => params()?.[id] as number | undefined, set: (v) => { const p = params(); if (p) p[id] = Number(v); } });
+      }
+    }
+  }
+  return out;
 }
 
 export const seaModule = () => settingsModule({
   view: (hidden) => host().setTerrain({ seaVisible: !hidden }),
-  id: 'sea', kind: 'water', name: 'Sea', title: 'Sea',
+  id: 'sea', kind: 'water', name: 'Sea', title: 'Sea', openGroups: ['Sea'],
   fields: [
     { k: 'on', label: 'Drawn', type: 'bool', group: 'Sea', get: () => host().gpuSea()?.on, set: (v) => { const g = host().gpuSea(); if (g) g.on = v === true; } },
     { k: 'gain', label: 'Brightness by day', type: 'number', min: 0.2, max: 4, step: 0.02, group: 'Sea', get: () => host().gpuSea()?.gain, set: (v) => { const g = host().gpuSea(); if (g) g.gain = Number(v); } },
     { k: 'nightGain', label: 'Brightness at night (share)', type: 'number', min: 0, max: 1.5, step: 0.01, group: 'Sea', get: () => host().gpuSea()?.nightGain, set: (v) => { const g = host().gpuSea(); if (g) g.nightGain = Number(v); } },
-    oceanField('wavelength', 'Wavelength (m)', 4, 120, 0.5),
-    oceanField('amplitude', 'Wave height', 0.02, 2, 0.01),
-    oceanField('choppiness', 'Choppiness', 0, 3, 0.05),
-    oceanField('waveDir', 'Waves from (°)', -180, 180, 1),
-    oceanField('spread', 'Spread (°)', 0, 90, 1),
-    oceanField('foam', 'Foam', 0, 2, 0.02),
-    oceanField('sTurbidity', 'Turbidity', 0, 1, 0.01),
-    oceanField('chlorophyll', 'Chlorophyll (green)', 0, 2, 0.02),
+    // (gpuocean's panel, as it is: its waves, ripples, above and under the water, foam, debug)
+    ...oceanFields(() => host().gpuSea()?.ocean.params as Record<string, unknown> | undefined, (g) => g, (id) => id),
     {
       k: 'plane', label: 'Colour (plain sea)', type: 'color', group: 'Plain sea',
       get: () => (host().gpuSea() ? undefined : hex((host().seaPlane().material as THREE.MeshStandardMaterial).color)),
@@ -361,18 +384,9 @@ export const seaModule = () => settingsModule({
 });
 
 type InlandLook = 'lake' | 'river' | 'lagoon';
-function inlandField(look: InlandLook, k: 'wavelength' | 'amplitude' | 'waveDir' | 'spread' | 'sTurbidity' | 'chlorophyll' | 'foam', label: string, min: number, max: number, step: number): Field {
-  const name = look[0].toUpperCase() + look.slice(1) + 's';
-  return {
-    k: `${look}.${k}`, label, type: 'number', min, max, step, group: name,
-    get: () => host().gpuSea()?.inland?.looks.table[look][k] as number | undefined,
-    set: (v) => { const i = host().gpuSea()?.inland; if (i) (i.looks.table[look][k] as number) = Number(v); },
-  };
-}
-
 export const inlandModule = () => settingsModule({
   view: (hidden) => { const w = host().gpuSea()?.inland; if (w) w.on = !hidden; },
-  id: 'inland', kind: 'water', name: 'Inland water', title: 'Inland water',
+  id: 'inland', kind: 'water', name: 'Inland water', title: 'Inland water', openGroups: ['Inland water'],
   fields: [
     { k: 'on', label: 'Drawn', type: 'bool', group: 'Inland water', get: () => host().gpuSea()?.inland?.on, set: (v) => { const i = host().gpuSea()?.inland; if (i) i.on = v === true; } },
     {
@@ -381,16 +395,10 @@ export const inlandModule = () => settingsModule({
       get: () => { const i = host().gpuSea()?.inland; return i ? i.looks.pin ?? '' : undefined; },
       set: (v) => { const i = host().gpuSea()?.inland; if (i) i.looks.pin = (v || null) as InlandLook | null; },
     },
-    ...(['lagoon', 'lake', 'river'] as const).flatMap((look) => [
-      inlandField(look, 'wavelength', 'Wavelength (m)', 1, 40, 0.25),
-      inlandField(look, 'amplitude', 'Wave height', 0.005, 0.6, 0.005),
-      // (as the sea's: where the waves come from, and how widely they spread about it)
-      inlandField(look, 'waveDir', 'Waves from (°)', -180, 180, 1),
-      inlandField(look, 'spread', 'Spread (°)', 0, 90, 1),
-      inlandField(look, 'sTurbidity', 'Turbidity', 0, 1, 0.01),
-      inlandField(look, 'chlorophyll', 'Chlorophyll (green)', 0, 2, 0.02),
-      inlandField(look, 'foam', 'Foam', 0, 2, 0.02),
-    ]),
+    // (gpuocean's panel again, for each look: its numbers; the look worn takes them at once)
+    ...(['lagoon', 'lake', 'river'] as const).flatMap((look) => oceanFields(
+      () => host().gpuSea()?.inland?.looks.table[look] as Record<string, unknown> | undefined,
+      (g) => `${look[0].toUpperCase()}${look.slice(1)}s · ${g.toLowerCase()}`, (id) => `${look}.${id}`, (it) => !it.type)),
   ],
   note: () => (host().gpuSea()?.inland ? `The lagoons (Korle, Sakumono, the Densu delta), the Weija reservoir and the rivers: one look each. The water in view wears the ${host().gpuSea()!.inland!.looks.look} look now: its group's numbers change it (the others, when the camera is over theirs, or with Look set to them).`
     : 'gpuocean draws the inland water on High and Ultra with WebGPU; here the terrain paints it.'),

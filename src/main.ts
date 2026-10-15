@@ -36,12 +36,13 @@ import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
 import { Weather } from './render/weather';
-import { placeClasses, setPlaceInit } from './render/placeWorker';
+import { place, placeClasses, setPlaceInit } from './render/placeWorker';
 import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
 import type { Tunnels } from './render/tunnels';
 import type { Fx } from './render/fx';
 import { Ambience, timeOfDayFromSun } from './sound/ambience';
+import { buoyOn } from './render/kit/material';
 import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
@@ -247,6 +248,10 @@ async function main(): Promise<void> {
         return;
       }
       gpuSea = g;
+      // (a world sculpted in the editor: gpuocean's sea bed takes the sculpting too, made in the place worker)
+      const sk = Object.keys(tdataRef?.sculpt?.tiles ?? {});
+      if (sk.length) void place<{ i0: number; j0: number; w: number; h: number; data: Uint16Array }[]>({ type: 'seabed', keys: sk, cap: 0.5 })
+        .then((rects) => { for (const r of rects) g.ocean.setBed(r.i0, r.j0, r.w, r.h, r.data); }).catch((e: unknown) => console.warn('sea bed', e));
       g.on = sea.visible;
       sea.visible = false;
       seaUpAt = performance.now();
@@ -825,6 +830,7 @@ async function main(): Promise<void> {
   // few levels and pans)
   const ambience = q.sounds > 0 ? new Ambience(q.sounds, (x, y) => terrain.heightAt(x, y)) : null;
   let soundAt = 0;
+  let buoyAt = 0, buoyBusy = false, buoyNoise = false;
   worldLoaded.then(() => { if (ambience && worldEdits.data.sounds?.length) ambience.set(worldEdits.data.sounds); }).catch((e: unknown) => console.error('sounds', e));
   worldLoaded.then(async () => {
     if (q.tunnels && worldEdits.data.tunnels?.length) (await tunnels()).set(worldEdits.data.tunnels);
@@ -968,6 +974,19 @@ async function main(): Promise<void> {
       if (weather) ambience.weather(weather.state.rain, weather.state.wind);
       ambience.update({ x: p.x, y: p.y, z: p.z, rx: m[0], rz: m[2] }, timeOfDayFromSun(sd.x, sd.y, sd.z, sky.night));
     }
+    // buoyancy: twenty times a second, what floats is sampled on gpuocean's waves in the place worker (src/gen/place/
+    // buoy.ts); the page sends the waves' few numbers and swaps the answers into the floating batches' attributes
+    // (and the camera may dive while gpuocean is the sea: Quality.underwater)
+    cam.dive = q.underwater && gpuSea !== null && gpuSea.on;
+    if (q.buoyHz > 0 && placedAssets?.floating && gpuSea && !gpuSea.ocean.failed && !buoyBusy && now - buoyAt > 1000 / q.buoyHz) {
+      buoyAt = now;
+      buoyBusy = true;
+      buoyOn.value = 1;
+      if (!buoyNoise) { buoyNoise = true; void place({ type: 'buoynoise', noise: gpuSea.ocean.waveNoise() }).catch(() => { buoyNoise = false; }); }
+      const pa = placedAssets, gen = pa.buoyGen;
+      void place<{ a: Float32Array; v: Float32Array }[] | null>({ type: 'buoy', gen, t: now / 1000, sea: gpuSea.ocean.waveState(), inland: gpuSea.inland?.ocean.waveState() ?? null })
+        .then((r) => { if (r) pa.setBuoy(gen, r); }).catch(() => {}).finally(() => { buoyBusy = false; });
+    } else if (!gpuSea || q.buoyHz <= 0) buoyOn.value = 0;
     // effects: the clock a frame; the wind, the night and the blocks in range every eighth frame
     if (fx) fx.update(p, now, weather?.state.wind ?? 2, weather?.state.windFrom ?? 225, frameNo);
     roadUniforms.uTime.value = now / 1000;
@@ -979,7 +998,8 @@ async function main(): Promise<void> {
       terrainR.u.uRoadNear.value = p.y - ground < q.roadMaxAgl ? q.roadRadius : 0;
       // the sea bed under a drawn sea is not drawn (the GLSL ocean's troughs dip lower than the other two)
       // (and with gpuocean only while it finds sea in view: what its look misses then still has a bed)
-      terrainR.setSeaCull(seaCull && (gpuSea ? gpuSea.on && gpuSea.ocean.visible : (ocean?.mesh ?? sea).visible) ? (ocean && !gpuSea ? -1.6 : -1) : -Infinity);
+      // (and not with the camera under the water: the bed is what it sees)
+      terrainR.setSeaCull(seaCull && p.y > 1 && (gpuSea ? gpuSea.on && gpuSea.ocean.visible : (ocean?.mesh ?? sea).visible) ? (ocean && !gpuSea ? -1.6 : -1) : -Infinity);
       camera.updateMatrixWorld();
       const tu = performance.now();
       terrainR.update(camera, p.y - ground);
@@ -1016,6 +1036,13 @@ async function main(): Promise<void> {
           gpuSea.ocean.gain = gain;
           gpuSea.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
           gpuSea.pass.enabled = gpuSea.ocean.visible;
+          // (under the sea: the view from inside the water; the sun's level as gpuocean keys its murk off it)
+          // (and the bed's caustic web, seen from in the water)
+          if (terrainR) {
+            const pr = gpuSea.ocean.params as unknown as { uwCaustics: number }, inWater = gpuSea.ocean.camDepth > 0;
+            terrainR.u.uCaust.value.set(inWater ? pr.uwCaustics * (sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5))) : 0, (now / 1000) % 1000);
+          }
+          gpuSea.pass.under(gpuSea.ocean.camDepth, gpuSea.ocean.params as unknown as Parameters<typeof gpuSea.pass.under>[1], sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)));
         }
         // the inland water: a second frame, which the terrain lays on its own water
         if (inl?.on) {

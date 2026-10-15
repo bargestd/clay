@@ -9,6 +9,7 @@ import { smoothstep } from '../../editor/vendor/sculptor/math/prng';
 import type { BrushSettings } from '../../editor/vendor/sculptor/core/types';
 import { SCULPT_N, SCULPT_P, SculptField, latticeOwners } from '../sculpt';
 import { packSculptRect, type SculptRect } from '../sculptPack';
+import { DataUtils } from 'three';
 import { CELL, cellsPerBlock, composePaint } from '../groundPaint';
 import type { TerrainSampler } from '../terrainSampler';
 import type { FrameInfo } from '../../workers/place.worker';
@@ -205,3 +206,28 @@ export function paintCompose(keys: string[], layers: PaintLayer[], f: FrameInfo,
 /** what to hand over of a record of tiles */
 export const tilesTransfer = (t: Record<string, ArrayBufferView | null>): ArrayBuffer[] =>
   Object.values(t).filter((v): v is ArrayBufferView => !!v).map((v) => v.buffer as ArrayBuffer);
+
+// ------------------------------------------------------------------ the sea bed, for gpuocean
+/**
+ * The sea bed's heights over these sculpted blocks as gpuocean holds them (its bedDetail: the detail heightmap's texels,
+ * north-first rows, metres capped on land at `cap`, half floats; the water worker's bedTexels), with the editor's
+ * sculpting added: one rectangle a block, for the page to write into gpuocean's texture (GpuOcean.setBed).
+ */
+export function seabedRects(keys: string[], terrain: TerrainSampler, f: FrameInfo, cap: number): { i0: number; j0: number; w: number; h: number; data: Uint16Array }[] {
+  const g = terrain.t.detail, out: { i0: number; j0: number; w: number; h: number; data: Uint16Array }[] = [];
+  const raw = (i: number, j: number) => terrain.t.hOffset + g.data[j * g.w + i] * terrain.t.hStep;
+  for (const k of keys) {
+    const [ci, cj] = k.split(',').map(Number);
+    const x0 = f.detail[0] + ci * f.chunk, y0 = f.detail[1] + cj * f.chunk;
+    const i0 = Math.max(0, Math.floor((x0 - g.bounds[0]) / g.res) - 1), i1 = Math.min(g.w - 1, Math.ceil((x0 + f.chunk - g.bounds[0]) / g.res) + 1);
+    const j0 = Math.max(0, Math.floor((g.bounds[3] - (y0 + f.chunk)) / g.res) - 1), j1 = Math.min(g.h - 1, Math.ceil((g.bounds[3] - y0) / g.res) + 1);
+    if (i1 < i0 || j1 < j0) continue;
+    const w = i1 - i0 + 1, h = j1 - j0 + 1, data = new Uint16Array(w * h);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = g.bounds[0] + (i + 0.5) * g.res, y = g.bounds[3] - (j + 0.5) * g.res;
+      data[(j - j0) * w + (i - i0)] = DataUtils.toHalfFloat(Math.min(raw(i, j) + (terrain.sculpt?.at(x, y) ?? 0), cap));
+    }
+    out.push({ i0, j0, w, h, data });
+  }
+  return out;
+}

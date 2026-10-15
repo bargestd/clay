@@ -35,9 +35,23 @@ export interface BatchData {
   m: Float32Array; c: Float32Array | null; sphere: [number, number, number, number];
   /** the largest stretch among them (the batch's draw range grows with it) */
   scale: number;
+  /** afloat: each instance's hull for its buoyancy (src/gen/place/buoy.ts FLOATER numbers each) */
+  fl?: Float32Array;
 }
 
 export const BLOCK = 500;
+
+/** what floats, and how deep it sits (m): the props kit's canoes and Clay's mooring buoy */
+export function floatDraft(asset: string): number | null {
+  return asset.startsWith('accra/canoe') ? 0.22 : asset === 'proc/buoy' ? 0.25 : null;
+}
+
+/** the water at a point: its level (m), sea (0) or inland (1), and how deep it is there (m), or null on land */
+export type WaterAt = (x: number, y: number) => { level: number; kind: 0 | 1; depth: number } | null;
+
+/** numbers a floater carries (buoy.ts): x, z (three.js), its length's direction (cos, sin of its turn), its length and
+ *  beam (m), sea or inland, the water's depth */
+export const FLOATER = 8;
 
 /** what a placement draws: its own model, the custom model it stands in for, or nothing (it stands in for a hand-built
  *  model, which the landmark layer draws where the placement is) */
@@ -229,12 +243,18 @@ export function placementMatrix(p: AssetPlace, box: number[], fit: number, terra
 }
 
 /** the placements as batches (by model, block and whether afloat), their matrices and colours, from the models' boxes */
-export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box: number[]; fit: number; kit: boolean }>, terrain: TerrainSampler): BatchData[] {
+export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box: number[]; fit: number; kit: boolean }>, terrain: TerrainSampler,
+  waterAt?: WaterAt): BatchData[] {
   const by = new Map<string, { asset: string; bx: number; by: number; float: boolean; its: AssetPlace[] }>();
-  for (const p of list) {
+  /** where a placement afloat is: on the water at its level, sunk by its draft */
+  const water = new Map<AssetPlace, { level: number; kind: 0 | 1; depth: number }>();
+  for (let p of list) {
     const asset = drawnAsset(p);
     if (p.hidden || !asset || !models.has(asset)) continue;
-    const bx = Math.floor(p.x / BLOCK), byy = Math.floor(p.y / BLOCK), fl = !!p.float && isKit(asset), key = `${asset}|${bx},${byy}|${fl ? 'f' : ''}`;
+    // (a thing that floats, placed over the water, floats: at the water's level, riding its waves)
+    const draft = floatDraft(asset), w = draft !== null && waterAt ? waterAt(p.x, p.y) : null;
+    if (w && draft !== null) { p = { ...p, float: true, abs: w.level - draft, dz: 0 }; water.set(p, w); }
+    const bx = Math.floor(p.x / BLOCK), byy = Math.floor(p.y / BLOCK), fl = !!p.float && (isKit(asset) || draft !== null), key = `${asset}|${bx},${byy}|${fl ? 'f' : ''}`;
     let b = by.get(key);
     if (!b) by.set(key, (b = { asset, bx, by: byy, float: fl, its: [] }));
     b.its.push(p);
@@ -242,6 +262,7 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
   const out: BatchData[] = [], m = new THREE.Matrix4(), c = new THREE.Color(), sph = new THREE.Sphere(), tmp = new THREE.Box3();
   for (const { asset, bx, by: byy, float, its } of by.values()) {
     const t = models.get(asset)!, mats = new Float32Array(its.length * 16), cols = t.kit ? new Float32Array(its.length * 3).fill(1) : null;
+    const fl = float ? new Float32Array(its.length * FLOATER) : undefined;
     tmp.makeEmpty();
     let big = 1;
     const r = Math.hypot(t.box[3] - t.box[0], t.box[4] - t.box[1], t.box[5] - t.box[2]) / 2;
@@ -253,9 +274,16 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
       big = Math.max(big, ...p.scale);
       tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(r * s));
       tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(-r * s));
+      if (fl) {
+        // its hull: the model's length (x) and beam (z) as placed, and the water under it (the aquatic zones' canoes
+        // afloat are on the sea)
+        const f = p.fit === false ? 1 : t.fit, w = water.get(p) ?? { kind: 0, depth: Math.max(0.5, -terrain.heightAt(p.x, p.y)) };
+        fl.set([p.x, -p.y, Math.cos(p.turn), Math.sin(p.turn), Math.max(0.5, (t.box[3] - t.box[0]) * p.scale[0] * f),
+          Math.max(0.3, (t.box[5] - t.box[2]) * p.scale[2] * f), w.kind, w.depth], k * FLOATER);
+      }
     });
     tmp.getBoundingSphere(sph);
-    out.push({ asset, bx, by: byy, float, ids: its.map((p) => p.id), m: mats, c: cols, sphere: [sph.center.x, sph.center.y, sph.center.z, sph.radius], scale: big });
+    out.push({ asset, bx, by: byy, float, ids: its.map((p) => p.id), m: mats, c: cols, sphere: [sph.center.x, sph.center.y, sph.center.z, sph.radius], scale: big, ...(fl ? { fl } : {}) });
   }
   return out;
 }
