@@ -54,7 +54,7 @@ try {
     const t0 = Date.now();
     await page.evaluate(([x, y, a, h, p]) => window.__accra.look(x, y, a, h, p), [x, y, agl, heading, pitch]);
     const ok = await page.evaluate(() => window.__accra.idle(120000));
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(night ? 2500 : 400);       // (at night the light around the camera paints in strips after a jump)
     const file = join(outDir, `${String(n).padStart(2, '0')}-${id}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 85 });
     const s = await page.evaluate(() => window.__accra.stats());

@@ -3,10 +3,10 @@
 import { fetchContainer } from '../data/container';
 import type { GridInfo } from '../data/manifest';
 import type { Bounds } from '../geo/frame';
-import { paintNight } from '../gen/nightPainter';
+import { nightSource, paintNight, type NightSource } from '../gen/nightPainter';
 import { decodeCoast, decodeDeltaPlanes, nodeBounds, slopeMips } from '../gen/terrainMaps';
 import { GRADE_MAX, type GradeField, type HeightGrid, type TerrainData, type WaterBody } from '../gen/terrainSampler';
-import type { WorkerScope, WorldInit, WorldRequest, WorldResponse } from './protocol';
+import type { NightRect, WorkerScope, WorldInit, WorldRequest, WorldResponse } from './protocol';
 
 const scope = self as unknown as WorkerScope;
 let init: WorldInit | null = null;
@@ -69,12 +69,23 @@ async function start(m: WorldInit): Promise<void> {
 }
 
 let detailBounds: Bounds | null = null;
+/** the overview's lit lines, kept for the rectangles of the night light painted as the camera moves */
+let lit: NightSource | null = null;
 
+/** the night light's coarse layer: the whole detail domain on a square (the window around the camera is painted on
+ *  request; the two are the layers of one texture) */
 async function night(m: WorldInit): Promise<void> {
   const t0 = performance.now();
   const { container: ov, bytes } = await fetchContainer(m.dataRoot + m.files.overview);
-  const img = paintNight(ov, m.nightTexWidth, detailBounds!);
+  lit = nightSource(ov, detailBounds!);
+  const img = paintNight(lit, m.nightFar, m.nightFar, detailBounds!, 0);
   scope.postMessage({ type: 'night', night: img, ms: performance.now() - t0, bytes } satisfies WorldResponse, [img] as Transferable[]);
+}
+
+function nightRect(r: NightRect): void {
+  const t0 = performance.now();
+  const img = paintNight(lit!, r.w, r.h, [r.x0, r.y1 - r.h * r.px, r.x0 + r.w * r.px, r.y1], 1);
+  scope.postMessage({ type: 'nightRect', id: r.id, img, ms: performance.now() - t0 } satisfies WorldResponse, [img] as Transferable[]);
 }
 
 async function ground(m: WorldInit): Promise<void> {
@@ -91,6 +102,8 @@ scope.onmessage = (e: MessageEvent) => {
   if (m.type === 'init') {
     init = m;
     started = start(m).catch(fail);
+  } else if (m.type === 'nightRect') {
+    nightRect(m);                 // (asked for only once the coarse layer is in, so `lit` is there)
   } else if (init) {
     const job = m.type === 'night' ? night : ground;
     const cfg = init;

@@ -8,8 +8,9 @@ import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming } from './stream/streaming';
 import { buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
-import { memory, textureBytes } from './stream/memory';
-import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, groundTexture, type SharedUniforms } from './render/materials';
+import { memory } from './stream/memory';
+import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
+import { NightWindow } from './render/nightWindow';
 import { createHeroMaterials, heroFaceDepth } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
 import { WEAR_TEX_BYTES } from './render/wearNoise';
@@ -164,6 +165,7 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, viewRect.w / viewRect.h, 2, 90000);
   const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
+    uNightWin: { value: new THREE.Vector4(1, 1, 0, 0) }, uNightSize: { value: 1 },
     uHaze: { value: 40000 }, uFadeR: { value: q.minLoadRadius }, uWet: { value: 0 },
     // the grass's time and season (the vegetation's `?season=wet|dry`): the terrain's grass shader, the lawns, the blades
     uGrass: { value: new THREE.Vector4(0, params.get('season') === 'wet' ? 0 : params.get('season') === 'dry' ? 1 : 0.4, 0, 0) } };
@@ -276,6 +278,8 @@ async function main(): Promise<void> {
   // ------------------------------------------------------------------ world worker: heightmaps, terrain maps, night light
   setProgress(0.15, 'decoding terrain…');
   const maxTex = renderer.capabilities.maxTextureSize;
+  /** the night light around the camera (made when its coarse layer is in) */
+  let nightWin: NightWindow | null = null;
   const world = new Worker(new URL('./workers/world.worker.ts', import.meta.url), { type: 'module', name: 'world' });
   let terrainR: TerrainRenderer | null = null;
   let terrainReady = false, macroReady = false, groundDone = false, workerBytes = 0;
@@ -293,11 +297,18 @@ async function main(): Promise<void> {
         timings.terrainMaps = m.ms;
         mapsResolve(m.maps);
       } else if (m.type === 'night') {
-        shared.uNightTex.value = groundTexture(m.night, renderer);
-        memory.add('night', textureBytes(m.night.width, m.night.height));
+        // one texture of two layers: the window around the camera, painted strip by strip at night, and the coarse
+        // layer over the whole domain (in now)
+        nightWin = new NightWindow(renderer, Math.min(q.nightWindow, maxTex), 32000 / q.nightTexWidth, (r) => world.postMessage(r), shared.uNightWin.value);
+        nightWin.setFar(m.night);
+        shared.uNightTex.value = nightWin.texture;
+        shared.uNightSize.value = nightWin.size;
+        memory.add('night', nightWin.gpuBytes);
         laterBytes += m.bytes;
         timings.night = m.ms;
         laterParts.night = true;
+      } else if (m.type === 'nightRect') {
+        nightWin?.onRect(m.id, m.img);
       } else if (m.type === 'ground') {
         terrainR?.setClasses(m.classes, m.w, m.h);
         groundClasses = { classes: m.classes, w: m.w, h: m.h };
@@ -317,8 +328,7 @@ async function main(): Promise<void> {
   const init: WorldInit = {
     type: 'init', dataRoot: DATA_ROOT,
     files: { overview: manifest.files.overview, terrain: manifest.files.terrain, ground: manifest.files.ground },
-    // (the preset's width is for the first city's 32 km: the texture widens with the box, so the lights keep their metres a pixel)
-    nightTexWidth: Math.min(Math.round((q.nightTexWidth * (frame.detail[2] - frame.detail[0])) / 32000), maxTex), grade: q.grade,
+    nightFar: Math.min(q.nightWindow, maxTex), grade: q.grade,
   };
   world.postMessage(init);
 
@@ -968,6 +978,8 @@ async function main(): Promise<void> {
     }
     streaming.pump();
     structures.update(camera, p.y - ground);
+    // the night light around the camera: a strip a frame while it moves, nothing by day
+    if (nightWin && shared.uNight.value > 0) nightWin.update(p.x, -p.z);
     // placed assets: which blocks' batches are in range, every eighth frame (one distance a batch, after 25 m of travel)
     if (placedAssets && (frameNo & 7) === 0) placedAssets.update(p);
     if (powerLines && (frameNo & 7) === 4) powerLines.update(p);

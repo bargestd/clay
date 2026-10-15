@@ -22,7 +22,7 @@ function terrainData(manifest: Manifest): Promise<TerrainData> {
       else if (m.type === 'error') reject(new Error(m.message));
     };
     const init: WorldInit = { type: 'init', dataRoot: DATA_ROOT, files: { overview: manifest.files.overview, terrain: manifest.files.terrain, ground: manifest.files.ground },
-      nightTexWidth: 1024, grade: true };
+      nightFar: 512, grade: true };
     world.postMessage(init);
   });
 }

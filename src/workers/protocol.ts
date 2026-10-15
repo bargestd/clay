@@ -68,14 +68,17 @@ export interface WorldInit {
   type: 'init';
   dataRoot: string;
   files: { overview: string; terrain: string; ground: string };
-  /** night street-light texture width over the detail domain (px) */
-  nightTexWidth: number;
+  /** the night light's coarse layer: the whole detail domain on a square this many pixels across (the size of the window
+   *  around the camera: they are the two layers of one texture) */
+  nightFar: number;
   /** take the grading (Quality.grade): grade.bin, fetched beside terrain.bin */
   grade?: boolean;
 }
-/** after the city is flyable: paint the night light, fetch the ground classes */
+/** after the city is flyable: paint the night light's coarse layer, fetch the ground classes */
 export interface WorldLater { type: 'night' | 'ground' }
-export type WorldRequest = WorldInit | WorldLater;
+/** paint one rectangle of the night light around the camera: `w` x `h` pixels of `px` metres from its north-west corner */
+export interface NightRect { type: 'nightRect'; id: number; x0: number; y1: number; w: number; h: number; px: number }
+export type WorldRequest = WorldInit | WorldLater | NightRect;
 
 /**
  * GPU terrain inputs (src/gen/terrainMaps.ts): RG half-float slope maps with mips, the node height bounds pyramid, and
@@ -87,6 +90,7 @@ export type WorldResponse =
   | { type: 'terrain'; data: TerrainData; ms: number; bytes: number }
   | { type: 'terrainMaps'; maps: TerrainMaps; ms: number }
   | { type: 'night'; night: ImageBitmap; ms: number; bytes: number }
+  | { type: 'nightRect'; id: number; img: ImageBitmap; ms: number }
   | { type: 'ground'; classes: Uint8Array; w: number; h: number; ms: number; bytes: number }
   | { type: 'error'; message: string };
 

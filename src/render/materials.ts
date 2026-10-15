@@ -14,10 +14,16 @@ export interface SharedUniforms {
   uHaze: { value: number };
   /** building streaming radius (m): buildings dither out over its last 14% instead of fogging into pale ghosts */
   uFadeR: { value: number };
-  /** painted street-light illuminance over the detail domain (the ground night texture), lit surfaces multiply it */
+  /** painted street-light illuminance (src/render/nightWindow.ts), lit surfaces multiply it: an array of two layers,
+   *  the window around the camera (it wraps: read at world position over uNightSize) and the whole detail domain,
+   *  coarse, where the window does not reach (one sampler: the terrain's fragment shader has no unit to spare) */
   uNightTex: { value: THREE.Texture | null };
-  /** detail domain for uNightTex: x0, y1, 1 / width, 1 / height (local metres) */
+  /** the detail domain: x0, y1, 1 / width, 1 / height (local metres) */
   uGroundRect: { value: THREE.Vector4 };
+  /** where uNightTex is painted: x0, y0, x1, y1 (local metres; empty when x0 > x1) */
+  uNightWin: { value: THREE.Vector4 };
+  /** uNightTex's size (m) */
+  uNightSize: { value: number };
   /** the grass (src/render/grassGlsl.ts): time (s) for its gusts, dryness of the season (0 the rains .. 1 harmattan), the
    *  grass blades' radius (m; 0 = none: src/render/grass.ts), - */
   uGrass: { value: THREE.Vector4 };
@@ -53,14 +59,23 @@ export const HAZE_FOG = /* glsl */ `
   #endif`;
 export const HAZE_PARS = /* glsl */ `uniform float uHaze;`;
 
-/** GLSL: street-light illuminance at a world position (three.js axes), 0 outside the detail domain. */
+/**
+ * GLSL: street-light illuminance at a world position (three.js axes), 0 outside the detail domain: the window around
+ * the camera where it is painted, fading over its outer eighth into the coarse layer over the whole domain. Both are
+ * read every time (no texture read in a branch); the callers read it only at night.
+ */
 export const STREETLIGHT_GLSL = /* glsl */ `
-  uniform sampler2D uNightTex;
+  uniform highp sampler2DArray uNightTex;
   uniform vec4 uGroundRect;
+  uniform vec4 uNightWin;
+  uniform float uNightSize;
   vec3 streetLight(vec3 wp) {
     vec2 g = vec2((wp.x - uGroundRect.x) * uGroundRect.z, (uGroundRect.y + wp.z) * uGroundRect.w);
-    if (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) return vec3(0.0);
-    return texture2D(uNightTex, g).rgb;
+    vec3 far = texture(uNightTex, vec3(g, 1.0)).rgb;
+    vec3 near = texture(uNightTex, vec3(wp.xz / uNightSize, 0.0)).rgb;
+    float e = min(min(wp.x - uNightWin.x, uNightWin.z - wp.x), min(-wp.z - uNightWin.y, uNightWin.w + wp.z));
+    vec3 l = mix(far, near, clamp(e * 8.0 / uNightSize, 0.0, 1.0));
+    return (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) ? vec3(0.0) : l;
   }
   // surfaces reflect the street lighting by their albedo, plus a faint haze so black asphalt is not a void
   // falls off faster than the painted glow (pools under the lamps), keeps its hue, a little whiter than sodium
@@ -70,7 +85,7 @@ export const STREETLIGHT_GLSL = /* glsl */ `
   }`;
 
 export function streetLightUniforms(shared: SharedUniforms): Record<string, { value: unknown }> {
-  return { uNightTex: shared.uNightTex, uGroundRect: shared.uGroundRect };
+  return { uNightTex: shared.uNightTex, uGroundRect: shared.uGroundRect, uNightWin: shared.uNightWin, uNightSize: shared.uNightSize };
 }
 
 const NOISE_GLSL = /* glsl */ `

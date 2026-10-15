@@ -10,9 +10,16 @@ export interface Quality {
   minLoadRadius: number;
   maxLoadRadius: number;
   workers: number;
-  /** night street-light texture over the detail domain: pixels across 32 km (the first city's width; the texture widens
-   *  with the domain so a pixel stays as many metres: 58 x 34 km since the east, 3.1x the first city's pixels and memory) */
+  /** the night street light's detail: pixels across 32 km (the first city's width, which the whole-domain texture had;
+   *  Low 20.8, Medium 15.6, High 10.4, Ultra 7.8 m a pixel) */
   nightTexWidth: number;
+  /** the night light's window around the camera (src/render/nightWindow.ts), pixels across at nightTexWidth's metres:
+   *  it wraps and repaints the strips the camera uncovers (one an eighth of it a frame), so its cost is the same
+   *  whatever the size of the city; its far edge is at least 3/8 of it from the camera (Low 4 km, Medium 4.5, High 6,
+   *  Ultra 6 against the load radius 3.2 / 4.5 / 6 / 8 km). A second layer of the same size holds the whole domain,
+   *  coarse. GPU, both layers with mips: Low 2.8 MB (512), Medium 6.3 (768), High 25 (1536), Ultra 45 (2048). The
+   *  whole-domain texture it replaced was 30 MB on High for the first city and 92 MB with the east. */
+  nightWindow: number;
   /** terrain LOD (M3 A/B): 'cdlod' = quadtree by 3D distance, 'clipmap' = nested rings around the camera */
   terrain: string;
   /** CDLOD: LOD range in grid spacings (>= 128 keeps neighbouring nodes within one LOD) */
@@ -297,7 +304,7 @@ export interface Quality {
 
 const PRESETS: Record<PresetName, Quality> = {
   low: {
-    preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536,
+    preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, heroDetailR: 250, heroPack: true,
@@ -308,7 +315,7 @@ const PRESETS: Record<PresetName, Quality> = {
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
   },
   medium: {
-    preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048,
+    preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, heroDetailR: 300, heroPack: true,
@@ -319,7 +326,7 @@ const PRESETS: Record<PresetName, Quality> = {
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
   },
   high: {
-    preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072,
+    preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, heroDetailR: 450, heroPack: true,
@@ -330,7 +337,7 @@ const PRESETS: Record<PresetName, Quality> = {
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
   },
   ultra: {
-    preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096,
+    preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, heroDetailR: 800, heroPack: true,
