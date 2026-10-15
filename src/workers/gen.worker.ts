@@ -10,6 +10,8 @@ import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import { buildLandmark, landmarkTransfer } from '../gen/landmark';
 import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn, setHeroRoutes } from '../hero/index';
+import { fuelSkips, fuelWallCutIn, setFuel, stationsIn } from '../fuel/index';
+import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { buildRoadBase, buildRoadDetail, setRoadMedians, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
@@ -97,6 +99,12 @@ function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike
 /** generated compound walls left out round the hand-built landmarks (their open forecourts), with the authored buildings */
 const WALL_CUTS = LANDMARKS.flatMap((l) => l.noWalls ?? []);
 const wallCut = (x: number, y: number): boolean => WALL_CUTS.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+/** the landmarks' forecourts and the fuel stations' (src/fuel: off with Quality.fuel) have no compound walls */
+function wallCutsIn(centre: [number, number]): ((x: number, y: number) => boolean) | undefined {
+  const fc = fuelWallCutIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
+  if (fc) return WALL_CUTS.length ? (x, y) => wallCut(x, y) || fc(x, y) : fc;
+  return WALL_CUTS.length ? wallCut : undefined;
+}
 
 async function handleChunk(m: GenChunk): Promise<void> {
   const t0 = performance.now();
@@ -152,7 +160,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     }
     const centreW: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
     // (with the editor's wall edits and drawn walls: src/data/worldEdits.ts)
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero && WALL_CUTS.length ? wallCut : undefined, blockEditsOf(m.ci, m.cj)?.walls) : null;
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj)?.walls) : null;
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
     scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer] : []) as Transferable[]);
@@ -187,9 +195,9 @@ async function handleChunk(m: GenChunk): Promise<void> {
       // the authored ones too; on Low and Medium the plain shells take them from an edited copy of the pack
       const ed = buildingEditsFor(pack, slice, centre);
       if (m5 && hero) {
-        const specs = await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
+        const { specs, stations, zones } = await chunkSpecs(centre);
         if (specs) {
-          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, 'shell', heroPack, ed);
+          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, 'shell', heroPack, ed, stations, zones);
           heroMesh = hc.mesh;
           skip = hc.skip;
           overrides = hc.overrides;
@@ -216,8 +224,8 @@ async function handleChunk(m: GenChunk): Promise<void> {
     }
     else if (m.kind === 'hdetail') {
       // the same buildings again, for their small parts only (the camera has come near enough to see them)
-      const specs = m5 && hero ? await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2) : null;
-      if (specs) heroMesh = buildHeroChunk(pack, slice, centre, terrain, specs, 'detail', heroPack, buildingEditsFor(pack, slice, centre)).mesh;
+      const { specs, stations, zones } = m5 && hero ? await chunkSpecs(centre) : { specs: null, stations: [], zones: [] };
+      if (specs) heroMesh = buildHeroChunk(pack, slice, centre, terrain, specs, 'detail', heroPack, buildingEditsFor(pack, slice, centre), stations, zones).mesh;
     }
     else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);
@@ -238,10 +246,26 @@ async function handleChunk(m: GenChunk): Promise<void> {
   scope.postMessage(msg, transfer as Transferable[]);
 }
 
+/** The authored specs of a chunk with the fuel stations' canopy footprints added as skips, and its stations (the
+ *  kit builds them with the authored buildings; a chunk with stations and no authored building still gets its specs). */
+async function chunkSpecs(centre: [number, number]): Promise<{ specs: Map<string, HeroSpec> | null; stations: StationRow[]; zones: StationRow[] }> {
+  const x0 = centre[0] - chunkSize / 2, y0 = centre[1] - chunkSize / 2, x1 = centre[0] + chunkSize / 2, y1 = centre[1] + chunkSize / 2;
+  let specs = await heroSpecsIn(x0, y0, x1, y1);
+  const stations = stationsIn(x0, y0, x1, y1);
+  // stations whose canopy could cover a footprint of this chunk (the footprints under it are left to the kit)
+  const zones = stationsIn(x0 - 30, y0 - 30, x1 + 30, y1 + 30);
+  const skips = fuelSkips(x0, y0, x1, y1);
+  if (skips.length || zones.length) {
+    specs = new Map(specs ?? []);
+    for (const k of skips) specs.set(k.id, k);
+  }
+  return { specs, stations, zones };
+}
+
 /** Pack indices of the chunk's authored buildings (the building detail layer leaves their roofs alone). */
 async function heroSkip(pack: DecodedPack, slice: ChunkSlice, centre: [number, number]): Promise<Set<number> | undefined> {
-  const specs = await heroSpecsIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2);
-  return specs ? heroIndices(pack, slice, centre, specs) : undefined;
+  const { specs, zones } = await chunkSpecs(centre);
+  return specs ? heroIndices(pack, slice, centre, specs, zones) : undefined;
 }
 
 scope.onmessage = (e: MessageEvent) => {
@@ -254,6 +278,7 @@ scope.onmessage = (e: MessageEvent) => {
     hero = !!m.hero;
     heroPack = m.heroPack !== false;
     setHeroRoutes(m.heroRoutes !== false);
+    setFuel(m.fuel === true);
     setRoadWear(!!m.wear);
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;

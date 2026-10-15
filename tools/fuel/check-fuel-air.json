@@ -1,0 +1,5 @@
+[
+ { "id": "air-puma-dome", "name": "Puma, Dome Road, from 60 m", "x": 69.0, "y": 3243.2, "heading": 0, "agl": 70, "pitch": -60, "back": 40 },
+ { "id": "air-shell-castle", "name": "Shell, Castle Road, from 60 m", "x": 1829.8, "y": -5185.3, "heading": 0, "agl": 70, "pitch": -60, "back": 40 },
+ { "id": "air-total-zongo", "name": "Total, Zongo Junction, from 60 m", "x": -2251.0, "y": -5859.9, "heading": 0, "agl": 70, "pitch": -60, "back": 40 }
+]

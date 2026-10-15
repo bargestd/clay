@@ -1,0 +1,62 @@
+[
+ {
+  "id": "close-goil",
+  "name": "goil Dansoman Goil: canopy and totem from the road",
+  "x": -4952.6,
+  "y": -7402.8,
+  "heading": 292,
+  "agl": 3.0,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "close-goil2",
+  "name": "goil Goil: canopy and totem from the road",
+  "x": -1245.6,
+  "y": 1274.5,
+  "heading": 73,
+  "agl": 3.0,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "close-total",
+  "name": "total Total: canopy and totem from the road",
+  "x": -2224.1,
+  "y": -5849.2,
+  "heading": 248,
+  "agl": 3.0,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "close-star",
+  "name": "star Star Oil: canopy and totem from the road",
+  "x": -4513.4,
+  "y": 644.2,
+  "heading": 289,
+  "agl": 3.0,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "close-shell",
+  "name": "shell Shell Fuel Station: canopy and totem from the road",
+  "x": 2224.5,
+  "y": -3391.8,
+  "heading": 143,
+  "agl": 3.0,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "close-puma",
+  "name": "puma Puma: canopy and totem from the road",
+  "x": 85.7,
+  "y": 3249.9,
+  "heading": 253,
+  "agl": 3.0,
+  "pitch": 6,
+  "back": 0
+ }
+]

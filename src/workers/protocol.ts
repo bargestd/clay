@@ -24,6 +24,7 @@ export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' |
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
   /** the route streets' authored buildings (Quality.heroRoutes; default on) */ heroRoutes?: boolean;
+  /** the fuel stations' kit (Quality.fuel; default off) */ fuel?: boolean;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
   /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number }

@@ -103,3 +103,202 @@ the roads session.
   buildings under 7 m within 12 m of the road: kiosks, sheds, one- and two-storey shops) and batched (12 batches).
   `street_side_faces` now from the footprint edge nearest the street (the near view's heading was 20 to 45 degrees off
   on plots at an angle).
+- 06:00 to 07:30: Kwame Nkrumah Avenue's low frontage (knAvenue5), Ring Road West 4, Nsawam Road 3 and 4, Dr. Busia
+  High Street 5 and 6 done; Mallam footbridge drawn as the arch it is (`fb-752897219` in `public/edits/city-edits.json`).
+  Then the account's weekly limit stopped all eleven running helpers. Dr. Busia 4 and Nsawam Road 1 and 2 had written
+  nearly all their specs (no check shots); Dr. Busia 1 to 3, Winneba Road 1 to 4 and Graphic Road's low frontage had
+  written nothing. Re-queued at 10:40 when the limit reset.
+- The "tilted sheet planes beside Roxy" a helper saw (`routes-check/kn-avenue-low1/k5-roxy.jpg`) are the procedural
+  kernel's carports (`p776795994`, `p776795995`: OSM `building:part=roof`), drawn as a roof with a 0.5 m apron and no
+  posts, so from the street they float. Here they are not roofs at all (Street View and satellite): an old hall under a
+  brown gabled roof and its two-storey front block in white and green. Both authored in knAvenue5, with the long cream
+  block behind the bus stop (`w776795996`, OSM "hut", drawn as a pale blue metal shed). Shots `routes-check/roxy/`.
+- `src/gen/buildingsM5.ts` `applyOverride`: an authored `kernel()` on a carport-typed footprint now has walls to the
+  ground (it kept the carport's 0.5 m apron under the eaves, so two Nsawam Road kernel specs floated). Roofs that
+  really stand on posts are authored with the `open` skin (note added to the helpers' brief).
+- Apenkwa Interchange (shots `routes-check/apenkwa/`, Street View Oct 2024 in the scratchpad): the "spike" in its kit's
+  heights noted earlier is the ground, not the deck (heights are above the terrain and the span crosses the Odaw
+  channel); the deck runs level on piers. Its edges are the parapet and railing too (`EDGE['ic-apenkwa'] = 'rail'`:
+  structures there 58,406 -> 86,544 triangles, draws unchanged). Achimota Forest Road eastbound on the deck
+  (`w513959428`) was pavers (material 5) and is asphalt: patched in `interchanges.gen.ts` and recorded as a surface
+  override in `public/edits/city-edits.json` so a pipeline run agrees. Still different from reality: the twin
+  carriageways are two decks, each with both edges and its own lamp posts, a little apart in height with a panel wall
+  between; the real deck is one, with a low concrete median barrier. That is the kit generator's treatment of every
+  one-way pair (tools/roads/interchanges.py and src/gen/deck.ts would need to pair them).
+- Achimota flyover (shots `routes-check/achimota/`, Street View Oct 2024): the kit held its 484 m span 1.0 to 2.5 m
+  above the ground except over Mile 7 junction, so the girder reached the ground and read as a wall; the real deck is
+  about 6 m up its whole length on V piers, cars parked under it. `HOLD` in `src/roads/interchange.ts` (per site, as
+  `EDGE`): a span deck longer than 200 m rises from its ends at 5 % to 6.5 m and holds it. Edges 'rail' (parapet and
+  railing, a tall concrete median barrier between the carriageways). Structures there 96,568 -> 98,504 triangles,
+  draws unchanged. Still different: its piers are the kit's portal frames, not V struts; the median is two railed
+  edges, not one barrier (the twin-deck point above).
+- 11:00 to 11:30: Nsawam Road 1 and Dr. Busia 4 finished by their second helpers. Two stale footprints on the open
+  forecourt by the rose shop row on Dr. Busia High Street (`w731062468`, `ob@-3014.2,-4147.0`, in no batch) skipped in
+  busiaHwy4 (Street View: stalls, a kiosk, a billboard); shot `routes-check/busia-hwy-4/bh-forecourt.jpg`. The
+  five-storey glass tower behind the purple office at Mile 7 (`w614973196`, outside the 45 m frontage buffer, drawn as
+  a white block) added to nsawamRoad1 from the helper's picture; shot `routes-check/nsawam-road-1/nr1-purple.jpg`.
+- Nsawam Road 2 finished: the glass block by the footbridge moved from its Open Buildings outline (8 m off) to the OSM
+  outline `w615395138` (`party: false`; the duplicate skipped), two buildings added, four left out as hidden.
+- Dr. Busia 3 (34 specs) and Winneba Road 4 (40 drawn, 4 filling-station canopies on posts, Masjid Al-Noor's
+  minarets as parts; the west end only has 2016 imagery, drawn as it stood then) finished.
+- `applyOverride` (src/gen/buildingsM5.ts): the kernel's roof over an authored building now adds the spec's `plinth`
+  (the authored walls stand on it, so pitched roofs sank 0.8 to 1.4 m into the top floor: nsawamRoad2 Amadak,
+  nsawamRoad4 w646474579/80, nsawamRoad5 ob@392.1,-3422.5). Shot `routes-check/dbg/plinth-roof.jpg`.
+- Dr. Busia 2 (33 specs: the Hindu Monastery of Africa's temple with its dome as stacked rounded parts, Odorkor Post
+  Office, Kpogas Furniture, Perez Chapel Odorkor) finished. No spec id is written twice across the area files (1,102 ids).
+- Winneba Road 3 (36 drawn: six filling-station canopies, Palace, West African Decor Tiles, EU Chinatown; a church
+  being demolished in Oct 2024 skipped; the north side west of Weija only has 2016 imagery) and Dr. Busia 1 (38: the
+  Mallam market lock-up rows by the footbridge, Unicom Chemist, Zenith Bank, Central Furniture Works) finished.
+- `vault.across` now also applies with `n` > 1 (the bays split the shorter side, the vaults run the long way): two
+  arches facing the road on a deep plot needed one part per vault before. No existing spec used the two together.
+- Graphic Road's low frontage (graphicRoad3: 36 drawn, the market blocks by Brewery Road with walkways and shutters on
+  every floor, the brewery front and its gabled warehouses, the Graphic works' arcade) finished. `gables.ends`: sheet
+  cladding of its own colour on the gable end triangles (the helper had coloured them through an unmatched skin rule);
+  shot `routes-check/dbg/grl1-sheds.jpg`.
+- Winneba Road 2 (Weija junction: 44 specs, the blue warehouse's five barrel vaults, the three-gabled shop block,
+  Hotel VI Channel, Prudential Bank Weija, Star Oil and Goil canopies) finished.
+- Nsawam Road's low frontage Kotobabi to Apenkwa (nsawamRoad8: 56 one-storey specs, 36 of them kernels; Tesano bus stop
+  and seven other roofs on posts) finished. At Kotobabi the road is on an embankment about 2.5 m above the shacks, but
+  the game's ground there is level, so they stand at road height (terrain, not specs).
+- Winneba Road 1 (Weija to West Hills: 39 drawn; KFC, Melcom building, Akua-Akomah Plaza, ADB Weija, Amalena Plaza,
+  Shell and Petrosol canopies in their paint without logos) finished; a stale outline in no batch in front of the green
+  galleried block (`ob@-13899.2,-6982.9`) skipped; shot `routes-check/dbg/wr1-west.jpg`. Still: dark sheet roofs read
+  pale at grazing angles from the street (the roof shader, not the specs).
+- Korle Bu low frontage 2 (korleBuRrw6: 28 drawn, 3 skipped, 12 left procedural) finished. **Google answered 82 of the
+  253 Korle Bu low-frontage captures with a CAPTCHA page instead of imagery** (other streets: 0 to 12 captures each
+  without a date, mostly places with no coverage). Not retried: getting past a bot check is not ours to do. The
+  buildings those pictures were for keep the procedural shell (korleBuRrw5 to 7 say which in their comments).
+  Helpers also note: the pipeline's compound walls stand along the pavement in front of shops that open straight onto
+  it on Guggisberg Avenue (walls layer); a blue container-like box under the open shed `w1290465410` (not traced).
+- Korle Bu low frontage 3 (korleBuRrw7: 32 specs at Abossey Okai; 21 of its 41 captures CAPTCHA pages, 15 of those
+  buildings written from neighbours' pictures) finished. Its pictures put Ring Road West's lean-to lock-up row on
+  `w1286343685/83/82`; korleBuRrw2 had drawn that row on `w1286343684` behind them, now a low pink single storey
+  (shot `routes-check/dbg/kbrl3-lockups-behind.jpg`).
+- Dr. Busia low frontage 3 (busiaHwy9: 38 drawn, 3 skipped; five roofs on posts, the Blue Band walls in the brand's
+  paint without the adverts) finished. It found busiaHwy4 had put the grey two-storey with the curled-iron gallery on
+  `w1148945669`, 14 m behind the building at the road (`w1148945668`, now drawn in busiaHwy9); 669 is now a plain grey
+  two-storey kernel. Side by side with Street View: `routes-check/dbg/bh-grey.jpg`.
+- Nsawam Road low frontage Apenkwa to Achimota (nsawamRoad7: 50 drawn, 5 skipped; Fashion World; the open market shed
+  at Golf Hills on posts) finished. The four-storey bare-blockwork block at Achimota is two outlines, one in no batch
+  (`w745434957`): both drawn alike so it is not half four storeys and half two.
+- Dr. Busia low frontage Odorkor to Darkuman (busiaHwy8: 40 specs, 1 skip, 2 hidden; lock-up rows with lean-tos on
+  posts, plinths coloured as the steps) finished. Kit gaps it lists: a canopy on posts draws flat (only awnings without
+  posts slope); single shutter colours are picked by hash. The first is fixed: a canopy with `slope` and `posts` (one colour) is now a lean-to,
+  one sloped sheet on posts every 3.5 m (five specs already asked for it and got no posts); shot
+  `routes-check/dbg/kb-leanto.jpg`.
+- Dr. Busia low frontage Odorkor to Mallam (busiaHwy7: 39 drawn, 4 skipped, among them the Mallam footbridge ramp an
+  Open Buildings outline had read as a roof) finished. `w1363552352` (the red-brown lock-up row at the Page Centre
+  corner) is not in the game: the pack has no building there (its centroid falls on the road's pavement); its spec
+  waits for the outline.
+- Winneba Road low frontage (winnebaRoad5: 22 drawn, 19 skipped as tents, stalls, car parks and slabs that Open
+  Buildings read as buildings, 4 left out) finished. The pipeline's road clearance (`clearance.py`) drops three outlines
+  that stand on the outer edge of the pavement (`ob@-13105.5,-6880.4`, `ob@-11602.9,-6298.9`, `ob@-11583.7,-6295.3`):
+  their specs wait for the clearance (roads stage).
+- Nsawam Road low frontage Circle to Kotobabi (nsawamRoad9: 43 specs, 8 skipped, 3 hidden; the colonial bungalow, the
+  green block at Caprice, three blue barrel-vault car shades, the footbridge stairs left to the footbridge kit)
+  finished.
+- Korle Bu low frontage Guggisberg Avenue (korleBuRrw5: 36 drawn, 5 skipped, 2 left out; four buildings from
+  neighbours' pictures where Google returned a robot check) finished: **all 30 batches written** (13:15). The OSM
+  series w1010503608 to 617 is traced up to 8 m north of the real frontage. The pale green block at Okomfo Akuyea
+  Street had its street front drawn on both 608 (korleBuRrw5) and 609 (korleBuRrw4); 609 is now its plain two-storey
+  back wing (shot `routes-check/dbg/kbl1-green.jpg`).
+- `tools/hero/name_index.py`: names ending in " duplicate" (a skip's reason in ministries.ts) are left out; 515 names.
+- Mallam Interchange: Street View there is too far off (Aug 2024) or too old (Feb 2016) to read the edges; left as
+  built.
+- Perf, 10:40 (Kobina's Brave renderer at 90% CPU throughout, so frames are bimodal, 7 to 9 ms quiet and 13 to 22 ms
+  loaded; the reference pose moved up to 6.7 ms in the A, B, A, B run, which is therefore unusable). Read instead as
+  the minimum of four alternating page loads (on, off, on, off ...), `?q=high&life=0`, 1920x1080, :5191, 240 frames:
+  kn-kanta-st 7.0 on vs 6.9 off, kn-adabraka-st 8.7 vs 8.3, kb-rrw-st 7.8 vs 7.7 ms. Layers at the same poses
+  (`statprobe.mjs`): buildings layer +0.20 M tris and +7 MB (Ring Road West), +0.23 M and +8 MB (Kantamanto); hdetail
+  +0.05 M and +0.17 M; drawn triangles (all passes) +0.7 M at Kantamanto; draws +40 to +75.
+
+## Perf report (15 Oct, 14:30)
+
+```
+Perf: route streets' authored buildings (Quality.heroRoutes; ~1,380 drawn over six streets) and the interchange edits
+Scales with: authored buildings within the loaded radius along the six streets (High/Ultra only; off on Low/Medium,
+  where `hero` is off); the detail layer only within heroDetailR (450 m High, 800 m Ultra)
+Frame, off -> on (uncapped interval, median of 4 alternating page loads x 240 frames, M3 Pro, Chromium, 1920x1080,
+  High, life=0, :5191 dev server, tools/hero/routes/bench-poses.json = the bench flight's own camera, 150 m up):
+  over Kwame Nkrumah Avenue (fl-avenue): 6.7 -> 7.0 ms (+0.3); p99 8.0 -> 9.4
+  past Circle on Ring Road (fl-circle):  7.9 -> 8.1 ms (+0.2); p99 10.8 -> 11.5
+  Airport City, no route streets (control): 6.8 -> 6.9 ms (+0.1)
+  with heroDetailR:0 as well: avenue 6.7 -> 6.9, Circle 8.1 -> 8.0, control 6.7 -> 6.7 (the shells are most of it)
+  street level, min of 4 (Brave loading the machine): Kantamanto 6.9 -> 7.0, Adabraka 8.3 -> 8.7, Ring Road W 7.7 -> 7.8
+Draws / triangles (layers, statprobe): buildings layer +0.20 to +0.23 M tris, +7 to 8 MB; hdetail +0.05 to +0.17 M;
+  draws +15 to +75 depending on the pose; GPU memory +13 MB at Kantamanto
+Interchanges: Apenkwa rail edge 58,406 -> 86,544 structure tris; Achimota HOLD 96,568 -> 98,504; draws unchanged
+Main thread: no per-frame code added (specs are built in the gen workers); worker: hero chunk genMs 8.8 -> 11.3 ms avg
+  on the Ring Road pose (statprobe 'buildings' genMsAvg)
+Download: 0 (the specs ship in the JS bundle; no pack change)
+Per preset: low off, medium off, high on (+0.2 to 0.3 ms where the streets are in view), ultra on (not measured)
+Bench flight (High, 131 s): two of four flights were loaded by other work and are unusable (p50 14 to 16 ms). The
+  quiet pair: on (a1) p50 8.2, p99 21.7, worst 42.3, 9 frames > 33 ms; off (b2) p50 7.8, p99 13.9, worst 19.8, 0 > 33.
+  a1's long frames cluster past Circle at 51 to 55 s with no upload, no compile and doubled GPU time, but one is over
+  Airport City where no route street is; the same Circle spot measured quietly above is 8.1 vs 7.9 ms, so those were
+  load, not the routes. Gate: High FAILS on this flight with or without the routes (p50 7.8 > 7.0, triangles max
+  7.21 M > 6 M in both): not this work's, told to Kobina.
+Not measured: Ultra, other hardware, other browsers; the flight's p99 cleanly (needs a quiet machine).
+```
+
+- Tool note: `PREVIEW_PORT=4190` (the perf-measure skill's example) cannot work on Node 26: 4190 is on the fetch
+  standard's bad-ports list (ManageSieve), so `startPreview`'s fetch fails with "bad port" and the bench says "vite
+  preview did not start". 4191 works.
+
+## Fuel stations (15 Oct, from 14:00)
+
+Kobina: "there are so many fuel stations dotted around the city, mostly GOIL, TOTAL and Star Oil and others. look for
+pictures of these 3 and model them exactly and add one generic one, the modelling should be in an almost procedural way
+that allows customisation based on situation. then put them where they belong in the city." Then: "Add Shell to the
+faithfully modeled ones to make them 4". Asked whether logos go on (his standing rule kept them off): **logos on**.
+
+- **Where they stand**: `tools/fuel/stations.py` (run from pipeline/, ~6 min: it loads the building and OSM stages)
+  -> `src/fuel/stations.gen.ts`, one row per OSM `amenity=fuel` in the packed region: 628 (736 in the extract's box,
+  108 outside the packs). Brands normalised (GOIL 90, TotalEnergies 76, Shell 76, Star Oil 21, Allied 20, Puma 19, 18
+  smaller brands with liveries, 210 others or unbranded). The canopy is an OSM roof or a canopy-typed footprint near
+  the point, else the best-shaped small footprint (587); else a default 16 x 9 m canopy turned to the nearest road and
+  moved off buildings (35); 6 have no room for one. Islands from the canopy's size; the totem on the verge 3 m in from
+  the carriageway beside the canopy's end. Footprints under the canopy, and small ones (< 90 m2) in the drive-through
+  on the road side, are left to the kit (`fx`). Per-station changes: `src/fuel/overrides.ts` (any field, `hidden`).
+- **What they look like**: `src/fuel/brands.ts`, a livery per brand (fascia bands top to bottom, corner radius, logo
+  placement, columns, island kerb, hoops, dispensers, totem kind and panels), from Street View look-only captures
+  (scratchpad): GOIL (orange-to-red fascia rounded at the corners, orange columns, charcoal slab totem with an orange
+  edge carrying the G and G O I L, red LED prices), TotalEnergies (white flat canopy, red line along the fascia's top,
+  the mark at its ends; silver totem on one post: the mark, dark price rows with pale figures, Excellium), Star Oil
+  (fascia white / yellow / blue, white columns, blue hoops; blue totem on two posts: star and STAR OIL, yellow price
+  panel, MART LUBE), Shell (yellow fascia with a red band, pecten panels standing proud at the corners; white totem on a
+  grey post: pecten and red LED prices). The generic kit: a brand's two colours and its name; Puma from Street View
+  (red over green, red hoops), the others' colours unverified.
+- **The kit**: `src/gen/fuel/kit.ts`, built into the authored buildings' chunk streams (`src/gen/hero/chunk.ts`
+  `stations`): canopy, columns, islands, forecourt (follows the ground in 3 m cells) and totem in the shell stream,
+  dispensers and hoops in the detail stream. No draws of its own; a chunk with a station and no authored building
+  gets the authored-buildings job (`chunkSpecs` in the gen worker).
+- **Logos**: `tools/fuel/logos.mjs` draws the atlas (my own vector drawings after the signs, rendered by Chromium) ->
+  `public/textures/fuel-logos.png`, 1024 x 2048, 32 square tiles; a face's finish 16 + tile shows it
+  (`src/render/heroMaterial.ts`, alpha-tested); loaded only when `Quality.fuel` is on (`loadFuelLogos`).
+- **Compound walls** are cut at the forecourts (`fuelWallCut`, the walls' `cut` hook): the plots' generated walls
+  closed every forecourt off from the road.
+- `Quality.fuel`: High and Ultra on (with `hero`), Low and Medium off. `?qset=fuel:0` for A/B.
+- Fly-to: named stations whose name says more than the brand (134) go into `tools/hero/name_index.py`'s index.
+- Checks: `tools/fuel/check-fuel*.json`, shots `docs/screens/fuel-check/`; parity sheets (with Street View) in the
+  scratchpad only.
+- Footprints under a canopy are left out by position too (`underCanopy` in `src/gen/hero/chunk.ts`: any pack building
+  whose centre is within the canopy's rectangle and a metre): the Puma at Dome Road kept a house under its canopy
+  because the road clearance had trimmed that outline, moving its centre off the `ob@` id.
+- Wall cuts are decided per chunk (`fuelWallCutIn`): no test where no station is near.
+
+```
+Perf: fuel stations (Quality.fuel; High and Ultra)
+Scales with: stations within the buildings radius (628 in the city; ~10 to 30 in view from the street, more from the air)
+Geometry (statprobe, ?q=high&life=0, fuel on vs off, same build):
+  close-total (street, Latebiokorshie TotalEnergies): buildings layer 2.066 -> 2.072 M tris (+5.6 k), hdetail +1.2 k,
+    draws 270 -> 289; fl-circle (bench flight, 150 m): buildings +9.4 k tris, hdetail +2.0 k, draws 324 -> 337
+  GPU memory: +11.2 MB (the logo atlas, registered 'fuelLogos'); geometry +0.2 to 0.3 MB
+  Draws: chunks whose only authored content is a station now carry the authored meshes (opaque, detail): +13 to 19
+Worker: buildings job 8.5 to 9.1 -> 8.9 to 9.3 ms (within noise); walls job within noise after the per-chunk cut
+  (it was +10 % with a per-piece lookup)
+Frame time: not measurable this afternoon (another session's Browser pane drawing the game, load 7 to 8; 13 to 24 ms
+  both ways). Owed on a quiet machine: tools/poseprof.mjs --posefile=tools/fuel/perf-poses.json, fuel:0 vs default.
+Per preset: low off, medium off, high on, ultra on
+Download: +175 KB (the atlas PNG), +103 KB of rows in the workers' bundle
+```

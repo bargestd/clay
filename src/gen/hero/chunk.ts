@@ -12,6 +12,8 @@ import { buildHero } from './build';
 import { Stream, type HeroFaces, type HeroMesh, type HeroMeshPart } from './out';
 import { centroid, type V2 } from './outline';
 import type { ChunkBuildingEdits } from '../worldEdits';
+import { buildStation } from '../fuel/kit';
+import type { StationRow } from '../../fuel/types';
 
 const PREFIX = ['w', 'r', 'ob', 'p'];
 /** faces stacked on one another are joined (Stream.merge) */
@@ -22,9 +24,11 @@ export interface HeroChunk { mesh: HeroMesh | null; skip: Set<number>; /** pack 
 
 /** `want`: which streams to build. `packed`: as face records about the chunk's centre (Quality.heroPack), not vertices.
  *  `edits`: the editor's (src/gen/worldEdits.ts): an authored building hidden is left out, one moved or turned is built
- *  where it now stands, and its floors can change. */
+ *  where it now stands, and its floors can change. `stations`: the fuel stations whose canopy centre is in the chunk
+ *  (src/fuel, Quality.fuel), built into the same streams by their kit (src/gen/fuel/kit.ts); `zones`: the stations whose
+ *  canopy could cover this chunk's footprints, which are left out under it. */
 export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, specs: Map<string, HeroSpec>,
-  want: 'shell' | 'detail' = 'shell', packed = true, edits?: ChunkBuildingEdits | null): HeroChunk {
+  want: 'shell' | 'detail' = 'shell', packed = true, edits?: ChunkBuildingEdits | null, stations?: StationRow[], zones?: StationRow[]): HeroChunk {
   const t0 = performance.now();
   const q = p.quant;
   const [ox, oy] = centre;
@@ -52,6 +56,8 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     for (let k = 0; k < nv; k++) ring.push([ox + p.verts[(v0 + k) * 2] * q, oy + p.verts[(v0 + k) * 2 + 1] * q]);
     // area centroid, as tools/hero/inventory.py prints it for ob@ ids
     let [cx, cy] = centroid(ring);
+    // under a fuel station's canopy: the kit stands there (its footprint, a second outline of it, a booth under it)
+    if (zones?.length && underCanopy(cx, cy, zones)) { skip.add(b); continue; }
     if (src === 2) {
       for (const o of obSpecs) if (Math.hypot(o.x - cx, o.y - cy) < OB_MATCH) { spec = o.spec; break; }
     } else {
@@ -93,6 +99,14 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       n++;
     } catch (e) {
       console.error(`hero ${spec.id}:`, e);
+    }
+  }
+  for (const st of stations ?? []) {
+    try {
+      buildStation(st, terrain, op, dt);
+      n++;
+    } catch (e) {
+      console.error(`fuel station ${st.id}:`, e);
     }
   }
   if (!n || op.count + dt.count + gl.count === 0) return { mesh: null, skip, overrides };
@@ -156,8 +170,20 @@ export function heroTransfer(m: HeroMesh | null): ArrayBufferLike[] {
   return out;
 }
 
-/** Pack indices of the slice's authored buildings (the same matching as buildHeroChunk, without building them). */
-export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, number], specs: Map<string, HeroSpec>): Set<number> {
+/** Is a footprint's centre under one of these stations' canopies (their rectangle and a metre round it)? */
+export function underCanopy(x: number, y: number, stations: StationRow[]): boolean {
+  for (const st of stations) {
+    if (!(st.L > 0)) continue;
+    const t = (st.h * Math.PI) / 180, ux = Math.sin(t), uy = Math.cos(t);
+    const dx = x - st.x, dy = y - st.y;
+    if (Math.abs(dx * ux + dy * uy) <= st.L / 2 + 1 && Math.abs(dx * uy - dy * ux) <= st.D / 2 + 1) return true;
+  }
+  return false;
+}
+
+/** Pack indices of the slice's authored buildings (the same matching as buildHeroChunk, without building them), and
+ *  those under a fuel station's canopy (`zones`). */
+export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, number], specs: Map<string, HeroSpec>, zones?: StationRow[]): Set<number> {
   const q = p.quant;
   const out = new Set<number>();
   const obs: [number, number][] = [];
@@ -169,6 +195,13 @@ export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, numb
   }
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
+    if (zones?.length) {
+      const r0 = p.ringFirst[b], v0 = p.ringVert[r0], nv = p.ringLen[r0];
+      const ring: V2[] = [];
+      for (let k = 0; k < nv; k++) ring.push([centre[0] + p.verts[(v0 + k) * 2] * q, centre[1] + p.verts[(v0 + k) * 2 + 1] * q]);
+      const [cx, cy] = centroid(ring);
+      if (underCanopy(cx, cy, zones)) { out.add(b); continue; }
+    }
     if (src !== 2) { const sp = specs.get(PREFIX[src] + p.key[b]); if (sp && authored(sp)) out.add(b); continue; }
     if (!obs.length) continue;
     const r0 = p.ringFirst[b], v0 = p.ringVert[r0], nv = p.ringLen[r0];

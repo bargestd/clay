@@ -11,7 +11,7 @@ import { buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER
 import { memory } from './stream/memory';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
 import { NightWindow } from './render/nightWindow';
-import { createHeroMaterials, heroFaceDepth } from './render/heroMaterial';
+import { createHeroMaterials, heroFaceDepth, loadFuelLogos } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
 import { WEAR_TEX_BYTES } from './render/wearNoise';
 import { StreetLife } from './npc/life';
@@ -450,7 +450,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
@@ -463,6 +463,8 @@ async function main(): Promise<void> {
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack) : undefined;
+  // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on
+  if (heroMats && q.fuel) loadFuelLogos(heroMats, renderer);
   // their packed-face meshes in the scene, which the picker draws with a depth material of their own
   const heroFaceMeshes = new Set<THREE.Mesh>();
   // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the

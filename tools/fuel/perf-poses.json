@@ -1,0 +1,52 @@
+[
+ {
+  "id": "fl-avenue",
+  "name": "Bench flight over Kwame Nkrumah Avenue, about 20 s in",
+  "x": 841.5,
+  "y": -5766.8,
+  "heading": 344,
+  "agl": 150,
+  "pitch": 0,
+  "back": 0
+ },
+ {
+  "id": "fl-circle",
+  "name": "Bench flight past Circle on Ring Road, about 52 s in (its long frames)",
+  "x": 1420.0,
+  "y": -4246.0,
+  "heading": 76,
+  "agl": 150,
+  "pitch": 0,
+  "back": 0
+ },
+ {
+  "id": "fl-airport",
+  "name": "Bench flight at Airport City, about 121 s in (no route streets)",
+  "x": 4470.0,
+  "y": -1489.0,
+  "heading": 12,
+  "agl": 150,
+  "pitch": 0,
+  "back": 0
+ },
+ {
+  "id": "close-goil",
+  "name": "goil Dansoman Goil: canopy and totem from the road",
+  "x": -4952.6,
+  "y": -7402.8,
+  "heading": 292,
+  "agl": 3.0,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "close-total",
+  "name": "total Total: canopy and totem from the road",
+  "x": -2224.1,
+  "y": -5849.2,
+  "heading": 248,
+  "agl": 3.0,
+  "pitch": 6,
+  "back": 0
+ }
+]

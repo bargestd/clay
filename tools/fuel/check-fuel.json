@@ -1,0 +1,92 @@
+[
+ {
+  "id": "goil-n4695508589",
+  "name": "goil Dansoman Goil from its Street View spot",
+  "x": -4952.4,
+  "y": -7390.2,
+  "heading": 258,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "goil-n3974508562",
+  "name": "goil Goil from its Street View spot",
+  "x": -1246.8,
+  "y": 1268.4,
+  "heading": 60,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "total-n5026822851",
+  "name": "total Total from its Street View spot",
+  "x": -2224.0,
+  "y": -5862.3,
+  "heading": 272,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "total-n6528152485",
+  "name": "total TotalEnergies from its Street View spot",
+  "x": 2432.9,
+  "y": -1260.8,
+  "heading": 311,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "star-n6314325525",
+  "name": "star Star Oil from its Street View spot",
+  "x": -4534.8,
+  "y": 663.2,
+  "heading": 155,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "star-n4971251013",
+  "name": "star Star Oil from its Street View spot",
+  "x": -1475.5,
+  "y": 60.4,
+  "heading": 156,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "shell-n3206073308",
+  "name": "shell Shell Fuel Station from its Street View spot",
+  "x": 2220.7,
+  "y": -3402.8,
+  "heading": 106,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "shell-n1405374127",
+  "name": "shell Shell from its Street View spot",
+  "x": 1859.5,
+  "y": -5208.5,
+  "heading": 358,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "puma-n7933834105",
+  "name": "puma Puma from its Street View spot",
+  "x": 82.6,
+  "y": 3257.8,
+  "heading": 239,
+  "agl": 2.3,
+  "pitch": 4,
+  "back": 0
+ }
+]

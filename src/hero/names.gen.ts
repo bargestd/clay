@@ -2,9 +2,154 @@
 // Fly-to search (src/ui/menu.ts). Do not edit by hand.
 export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 {
-"n": "",
-"x": -2374.7,
-"y": 3209.1
+"n": "#3f78b8",
+"x": -542.4,
+"y": -962.0
+},
+{
+"n": "#3f7f78",
+"x": -639.0,
+"y": -396.9
+},
+{
+"n": "#3f8a7a",
+"x": -356.4,
+"y": -1316.0
+},
+{
+"n": "#4f5356",
+"x": -557.3,
+"y": -936.2
+},
+{
+"n": "#4fa08c",
+"x": -352.0,
+"y": -1323.5
+},
+{
+"n": "#71806a",
+"x": -6699.5,
+"y": -4187.5
+},
+{
+"n": "#7a4a36",
+"x": -648.4,
+"y": -325.7
+},
+{
+"n": "#7a6a9a",
+"x": -350.7,
+"y": -1327.0
+},
+{
+"n": "#7d3f36",
+"x": -345.7,
+"y": -1337.9
+},
+{
+"n": "#7d5340",
+"x": -6618.5,
+"y": -4137.1
+},
+{
+"n": "#7d6a58",
+"x": -655.3,
+"y": -287.2
+},
+{
+"n": "#7d7468",
+"x": -654.3,
+"y": -292.6
+},
+{
+"n": "#86563f",
+"x": -6625.1,
+"y": -4141.5
+},
+{
+"n": "#8a5a40",
+"x": -6659.6,
+"y": -4136.1
+},
+{
+"n": "#8a7f72",
+"x": -656.5,
+"y": -281.8
+},
+{
+"n": "#8fa262",
+"x": -498.9,
+"y": -1133.6
+},
+{
+"n": "#9a8f82",
+"x": -637.9,
+"y": -405.6
+},
+{
+"n": "#a8acae",
+"x": -504.2,
+"y": -1124.3
+},
+{
+"n": "#b08a60",
+"x": -537.6,
+"y": -1061.4
+},
+{
+"n": "#b8302b",
+"x": -502.3,
+"y": -1127.6
+},
+{
+"n": "#c8473d",
+"x": -542.7,
+"y": -1052.0
+},
+{
+"n": "#d99a3a",
+"x": -556.2,
+"y": -939.5
+},
+{
+"n": "#d9c7a4",
+"x": -506.8,
+"y": -1121.0
+},
+{
+"n": "#d9cfae",
+"x": -637.4,
+"y": -391.6
+},
+{
+"n": "#dfe0dc",
+"x": -552.6,
+"y": -943.4
+},
+{
+"n": "#e2ded4",
+"x": -636.8,
+"y": -394.1
+},
+{
+"n": "#e3e3de",
+"x": -5768.2,
+"y": -3558.1
+},
+{
+"n": "#e8e6e0",
+"x": -4901.2,
+"y": -3338.5
+},
+{
+"n": "#e9e8e3",
+"x": -557.4,
+"y": -934.0
+},
+{
+"n": "37 Hospital Road Total",
+"x": 4337.6,
+"y": -2140.0
 },
 {
 "n": "A&C Mall",
@@ -12,9 +157,49 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 3510.1
 },
 {
+"n": "ABC",
+"x": -1819.0,
+"y": 2152.4
+},
+{
+"n": "ABC Junction Mini Cargo Hiring Company",
+"x": -1876.5,
+"y": 2276.8
+},
+{
+"n": "ABii House",
+"x": 640.8,
+"y": -4942.6
+},
+{
+"n": "ADB",
+"x": -12945.2,
+"y": -6773.1
+},
+{
 "n": "ADB House",
 "x": 2070.2,
 "y": -6094.5
+},
+{
+"n": "AP",
+"x": -3894.7,
+"y": 1778.6
+},
+{
+"n": "ASA Savings and Loans",
+"x": -5200.0,
+"y": -3452.4
+},
+{
+"n": "Absa Bank",
+"x": 570.6,
+"y": -4579.0
+},
+{
+"n": "Access Bank",
+"x": -1294.5,
+"y": -5270.0
 },
 {
 "n": "Accra Academy",
@@ -47,9 +232,19 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4053.1
 },
 {
+"n": "Accra Brewery Limited",
+"x": 374.0,
+"y": -6133.2
+},
+{
 "n": "Accra City Hotel",
 "x": 1800.5,
 "y": -6302.4
+},
+{
+"n": "Accra Funeral Centre",
+"x": -4122.2,
+"y": -3598.5
 },
 {
 "n": "Accra Ghana Temple",
@@ -75,6 +270,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Accra Metropolitan Assembly",
 "x": 1824.1,
 "y": -6546.5
+},
+{
+"n": "Accra North Post Office",
+"x": 362.0,
+"y": -4148.6
+},
+{
+"n": "Accra Regional Police Headquarters",
+"x": 1052.7,
+"y": -6540.4
 },
 {
 "n": "Accra STEM Academy",
@@ -127,6 +332,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6280.3
 },
 {
+"n": "Achiaa House",
+"x": -2268.7,
+"y": 2744.9
+},
+{
 "n": "Achimota Mall",
 "x": -2305.3,
 "y": 3115.6
@@ -147,9 +357,39 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 2253.1
 },
 {
+"n": "Achimota Total",
+"x": -1111.5,
+"y": 784.8
+},
+{
+"n": "Adabraka Basic School",
+"x": 635.2,
+"y": -5104.2
+},
+{
+"n": "Adabraka Police Station",
+"x": 664.7,
+"y": -5231.4
+},
+{
+"n": "Admabs",
+"x": -4996.9,
+"y": -3295.8
+},
+{
+"n": "Advance Body Sculpture",
+"x": -9329.6,
+"y": -5949.1
+},
+{
 "n": "Advantage Place",
 "x": 2088.3,
 "y": -5396.9
+},
+{
+"n": "Aegis",
+"x": 18905.3,
+"y": 11370.6
 },
 {
 "n": "Africa Trade House",
@@ -165,6 +405,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "African Studies Dept",
 "x": 4221.4,
 "y": 4547.0
+},
+{
+"n": "Agapet",
+"x": 11139.0,
+"y": 3409.9
+},
+{
+"n": "Agapet Station",
+"x": 22665.1,
+"y": 7160.7
 },
 {
 "n": "Aggrey Chapel",
@@ -197,9 +447,19 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -7470.3
 },
 {
+"n": "Akosombo Textiles Ltd",
+"x": 1005.4,
+"y": -6241.7
+},
+{
 "n": "Akro-Gate Towers",
 "x": -2346.1,
 "y": -96.3
+},
+{
+"n": "Akua-Akomah Plaza",
+"x": -13162.8,
+"y": -6998.4
 },
 {
 "n": "Akuafo Hall Annex A",
@@ -222,9 +482,69 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4135.0
 },
 {
+"n": "Aladdin Restaurant",
+"x": -610.1,
+"y": -462.6
+},
+{
 "n": "Alexander Kwapong Hall",
 "x": 3795.9,
 "y": 2975.5
+},
+{
+"n": "Alinco Oil",
+"x": 10899.0,
+"y": 22828.4
+},
+{
+"n": "Alinko Oil",
+"x": 20314.8,
+"y": 7997.3
+},
+{
+"n": "Alive Gas Station",
+"x": 22239.1,
+"y": 10878.8
+},
+{
+"n": "Allied",
+"x": -5641.8,
+"y": -4380.3
+},
+{
+"n": "Allied Oil",
+"x": 15846.7,
+"y": 1705.2
+},
+{
+"n": "Allied Oil Filling Station",
+"x": 17021.3,
+"y": 2117.4
+},
+{
+"n": "Allied Oil and LPG",
+"x": 11757.7,
+"y": 6995.5
+},
+{
+"n": "Amadak Enterprise",
+"x": -1492.3,
+"y": 1538.9
+},
+{
+"n": "Amalena Plaza",
+"x": -12745.1,
+"y": -6678.3
+},
+{
+"n": "Amankwa Plaza",
+"x": -1863.8,
+"y": 2075.0
+},
+{
+"n": "Amser",
+"x": -3549.5,
+"y": -5590.8
 },
 {
 "n": "Anglican Church Legon Hall",
@@ -237,14 +557,44 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 5142.3
 },
 {
+"n": "Anointed House",
+"x": -5112.2,
+"y": -3315.4
+},
+{
+"n": "Answer",
+"x": -3771.2,
+"y": -5618.2
+},
+{
+"n": "Apex Petroleum",
+"x": 9816.1,
+"y": -1415.4
+},
+{
+"n": "Appointed Time Barbering Shop",
+"x": -1754.3,
+"y": 2095.4
+},
+{
 "n": "Archeology Lecturers Offices",
 "x": 4304.1,
 "y": 4737.4
 },
 {
+"n": "Aree Ead Enterprise",
+"x": 9058.6,
+"y": 9983.6
+},
+{
 "n": "Artists Alliance Gallery",
 "x": 7076.9,
 "y": -5871.0
+},
+{
+"n": "Asante Home Affairs",
+"x": -1318.7,
+"y": 1396.4
 },
 {
 "n": "Assemblies of God",
@@ -257,6 +607,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -812.0
 },
 {
+"n": "Atinka Media Village",
+"x": 314.3,
+"y": -3512.2
+},
+{
 "n": "Atlantic Tower",
 "x": 4718.1,
 "y": -682.8
@@ -267,9 +622,39 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -787.8
 },
 {
+"n": "Atta Quarshie Merton Memorial Hospital",
+"x": 689.5,
+"y": -5311.8
+},
+{
+"n": "Auto Center Ghana Ltd.",
+"x": 20.6,
+"y": -5941.6
+},
+{
+"n": "Awudome Gas Station",
+"x": -986.2,
+"y": -4658.4
+},
+{
+"n": "BF Petroleum",
+"x": 34799.8,
+"y": 15469.4
+},
+{
+"n": "Baatsona Total",
+"x": 14704.0,
+"y": 1931.3
+},
+{
+"n": "Bank Sahel",
+"x": -3927.2,
+"y": -3603.0
+},
+{
 "n": "Bank of Africa",
-"x": 4796.9,
-"y": -1010.7
+"x": -1234.5,
+"y": -5696.2
 },
 {
 "n": "Bank of Ghana",
@@ -282,9 +667,59 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -2455.1
 },
 {
+"n": "Benab",
+"x": -7312.1,
+"y": 8985.1
+},
+{
+"n": "Benab Oil",
+"x": 1145.3,
+"y": 3197.8
+},
+{
+"n": "Best Point Savings And Loans",
+"x": -458.8,
+"y": -1048.1
+},
+{
+"n": "Bethel Prayer Ministry International",
+"x": -1364.8,
+"y": -5968.6
+},
+{
+"n": "Billion Restaurant & Bar",
+"x": -658.1,
+"y": -869.9
+},
+{
+"n": "Blue Royal Hotel",
+"x": 800.5,
+"y": -5446.2
+},
+{
+"n": "Bray Memorial Childhood Learning Center",
+"x": 380.0,
+"y": -2885.0
+},
+{
+"n": "Bruwa House",
+"x": 425.2,
+"y": -3457.7
+},
+{
 "n": "Bukom Boxing Arena",
 "x": -109.1,
 "y": -8114.7
+},
+{
+"n": "Burns and Plastic Surgery Center",
+"x": -959.6,
+"y": -8156.5
+},
+{
+"n": "C.A. Vanderpuye Memorial",
+"x": 680.3,
+"y": -5111.5
 },
 {
 "n": "CFAO Mobility showroom",
@@ -295,6 +730,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "CRIBS office block",
 "x": 4667.4,
 "y": -296.9
+},
+{
+"n": "CalBank",
+"x": -1063.2,
+"y": 888.0
 },
 {
 "n": "CalBank / Société Générale",
@@ -317,6 +757,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4360.4
 },
 {
+"n": "Cash Oil",
+"x": 25892.9,
+"y": 11599.8
+},
+{
 "n": "Cedi Conference Centre",
 "x": 3514.8,
 "y": 4596.8
@@ -327,9 +772,24 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -6022.4
 },
 {
+"n": "Central Furniture Works",
+"x": -6177.4,
+"y": -3764.6
+},
+{
 "n": "Centre for Biodiversity Conservation Research",
 "x": 3575.6,
 "y": 4893.0
+},
+{
+"n": "Champion Oil",
+"x": 1192.5,
+"y": -5852.8
+},
+{
+"n": "Chandirame",
+"x": 1100.6,
+"y": -6840.7
 },
 {
 "n": "Chemistry Department Extension",
@@ -337,14 +797,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4753.7
 },
 {
+"n": "Cheng Gong Ghana Limited",
+"x": -1133.1,
+"y": 1219.6
+},
+{
 "n": "Christ the King Parish",
 "x": 3844.0,
 "y": -3384.0
 },
 {
+"n": "Christiansburg Road Total",
+"x": 3608.2,
+"y": -6654.9
+},
+{
 "n": "Chukka Block",
 "x": 4978.7,
 "y": 629.9
+},
+{
+"n": "Circle Mall",
+"x": 507.0,
+"y": -4299.3
 },
 {
 "n": "Clark House",
@@ -392,9 +867,34 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4495.3
 },
 {
+"n": "Community 11 Shell",
+"x": 22223.3,
+"y": 6489.4
+},
+{
+"n": "Compass",
+"x": 10199.3,
+"y": 20584.7
+},
+{
+"n": "Compass Oleum",
+"x": -3267.9,
+"y": 856.4
+},
+{
+"n": "Confidence Auto Parts",
+"x": -1245.7,
+"y": 1294.0
+},
+{
 "n": "Confucius Institute",
 "x": 3352.7,
 "y": 4317.3
+},
+{
+"n": "Consolidated Bank Ghana",
+"x": -3935.8,
+"y": -3714.7
 },
 {
 "n": "Consolidated Bank Ghana HQ",
@@ -402,9 +902,44 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1125.0
 },
 {
+"n": "Crown",
+"x": -8771.3,
+"y": 1336.4
+},
+{
+"n": "Crown Hope House",
+"x": -11827.4,
+"y": -6323.8
+},
+{
+"n": "DOVVSU Tesano Division",
+"x": -600.2,
+"y": -561.0
+},
+{
 "n": "Dance practical room",
 "x": 4297.3,
 "y": 4348.7
+},
+{
+"n": "Danica Plastics",
+"x": -12045.7,
+"y": -6421.4
+},
+{
+"n": "Danicom House",
+"x": 463.4,
+"y": -4172.3
+},
+{
+"n": "Dansoman Goil",
+"x": -4972.6,
+"y": -7395.7
+},
+{
+"n": "Darkuman Junction TotalEnergies",
+"x": -3816.8,
+"y": -3665.0
 },
 {
 "n": "Deloitte Ghana offices",
@@ -497,6 +1032,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 574.5
 },
 {
+"n": "Direct Pharmacy",
+"x": -413.5,
+"y": -8114.7
+},
+{
 "n": "Distance Education Center",
 "x": 4322.9,
 "y": 4544.5
@@ -507,9 +1047,59 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 3042.9
 },
 {
+"n": "Dukes",
+"x": -3707.9,
+"y": -3824.7
+},
+{
+"n": "Dukes Petroleum",
+"x": -3707.9,
+"y": -3824.7
+},
+{
+"n": "ECG Korle Bu District Office",
+"x": -1483.7,
+"y": -8281.8
+},
+{
+"n": "ECG Station E Graphic Road",
+"x": 247.6,
+"y": -6026.9
+},
+{
 "n": "ECOWAS Coastal & Marine Resources",
 "x": 3993.6,
 "y": 4732.6
+},
+{
+"n": "ECP Pharmacy",
+"x": -6048.6,
+"y": -3705.4
+},
+{
+"n": "EP Church School",
+"x": -2105.6,
+"y": -8489.7
+},
+{
+"n": "EU Chinatown",
+"x": -8707.1,
+"y": -5861.9
+},
+{
+"n": "EV",
+"x": -11514.8,
+"y": 2459.6
+},
+{
+"n": "EV Oil",
+"x": 15966.7,
+"y": -95.9
+},
+{
+"n": "Ecobank",
+"x": -12361.0,
+"y": -6534.8
 },
 {
 "n": "Ecobank Ghana head office",
@@ -532,6 +1122,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 2869.8
 },
 {
+"n": "Ellebal House",
+"x": -202.2,
+"y": -1535.3
+},
+{
 "n": "Embassy of Spain",
 "x": 4583.1,
 "y": -390.2
@@ -547,9 +1142,49 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -924.2
 },
 {
+"n": "Engen",
+"x": -9399.4,
+"y": -5986.2
+},
+{
 "n": "Environmental Protection Agency",
 "x": 2237.5,
 "y": -6468.8
+},
+{
+"n": "Ernest Chemists",
+"x": -5132.6,
+"y": -3327.2
+},
+{
+"n": "Essex House",
+"x": -1629.9,
+"y": 1901.0
+},
+{
+"n": "Ev Oil",
+"x": 13417.5,
+"y": -2419.4
+},
+{
+"n": "Ewo Bannerman Memorial",
+"x": 405.9,
+"y": -3636.0
+},
+{
+"n": "Excel",
+"x": 16351.6,
+"y": 713.6
+},
+{
+"n": "Exel",
+"x": 21756.8,
+"y": 9065.2
+},
+{
+"n": "Express Gas",
+"x": -4016.7,
+"y": 1623.8
 },
 {
 "n": "Faculty of Arts",
@@ -562,9 +1197,39 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -540.5
 },
 {
+"n": "Fashion World",
+"x": -706.0,
+"y": -283.2
+},
+{
 "n": "Fidelity Bank",
-"x": 4806.2,
-"y": 312.2
+"x": -371.4,
+"y": -1242.9
+},
+{
+"n": "Finest Oil",
+"x": -10028.7,
+"y": 2764.5
+},
+{
+"n": "First African House",
+"x": 586.7,
+"y": -4702.2
+},
+{
+"n": "First Allied Saving Loan",
+"x": 780.1,
+"y": -6087.6
+},
+{
+"n": "First Atlantic Bank",
+"x": -1345.3,
+"y": -5994.6
+},
+{
+"n": "FirstBank Ghana",
+"x": 1187.7,
+"y": -7266.4
 },
 {
 "n": "Florence A.Dolphyne Charlets",
@@ -572,9 +1237,64 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 3452.6
 },
 {
+"n": "Fly Over Total",
+"x": 886.4,
+"y": -4712.8
+},
+{
+"n": "Fraga Oil",
+"x": -7136.0,
+"y": 8850.1
+},
+{
+"n": "Fraga Oil (Tema Outlet)",
+"x": 24096.3,
+"y": 5637.6
+},
+{
+"n": "Francopat",
+"x": -846.9,
+"y": -5568.9
+},
+{
 "n": "Frank Torto Chemistry Building",
 "x": 3818.0,
 "y": 4744.3
+},
+{
+"n": "Freemason Hall",
+"x": 1005.3,
+"y": -6194.1
+},
+{
+"n": "Freshlife Authorized Distributor",
+"x": -1355.3,
+"y": 1459.5
+},
+{
+"n": "Frimps",
+"x": -18028.2,
+"y": -7492.3
+},
+{
+"n": "Frimps Oil",
+"x": -9842.8,
+"y": -6124.9
+},
+{
+"n": "Frontier",
+"x": 26040.7,
+"y": 23552.3
+},
+{
+"n": "G.S.M.A. Revenue Paypoint",
+"x": -11808.7,
+"y": -6398.6
+},
+{
+"n": "GCB Bank",
+"x": 1040.8,
+"y": -6420.8
 },
 {
 "n": "GCB Bank High Street",
@@ -612,9 +1332,39 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -4934.7
 },
 {
+"n": "Galaxy Oil",
+"x": 7484.2,
+"y": 1708.2
+},
+{
+"n": "Gamashie Hall",
+"x": -101.1,
+"y": -8223.0
+},
+{
+"n": "Gaso",
+"x": 18617.7,
+"y": 5532.3
+},
+{
 "n": "Geography Lecturers office",
 "x": 4139.2,
 "y": 4550.9
+},
+{
+"n": "Ghana Co-Operative Marketing Association - Head Office",
+"x": 900.0,
+"y": -5873.6
+},
+{
+"n": "Ghana Co-operative Bank",
+"x": 985.0,
+"y": -6525.2
+},
+{
+"n": "Ghana Communication Technology University",
+"x": -320.5,
+"y": -1481.3
 },
 {
 "n": "Ghana Dance Ensemble",
@@ -632,6 +1382,61 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -2145.0
 },
 {
+"n": "Ghana Police Church",
+"x": -3041.8,
+"y": -4278.4
+},
+{
+"n": "Glasark",
+"x": -3045.7,
+"y": 8887.3
+},
+{
+"n": "Global Office Complex",
+"x": -612.1,
+"y": -425.2
+},
+{
+"n": "Glory Oil",
+"x": 1201.8,
+"y": -2748.5
+},
+{
+"n": "Gloryland Hotel",
+"x": -4166.1,
+"y": -3548.4
+},
+{
+"n": "Goil",
+"x": -1388.3,
+"y": -5208.8
+},
+{
+"n": "Good Shepherd Plaza",
+"x": -7561.9,
+"y": -4870.8
+},
+{
+"n": "Goodness",
+"x": 998.8,
+"y": 7759.5
+},
+{
+"n": "Goodness Energy",
+"x": -19913.4,
+"y": -7831.1
+},
+{
+"n": "Gowell Fuel station",
+"x": 23065.7,
+"y": 12892.3
+},
+{
+"n": "Grace Chapel International",
+"x": -2614.2,
+"y": -4526.6
+},
+{
 "n": "Graduate Block C Legon",
 "x": 3453.6,
 "y": 4079.7
@@ -642,9 +1447,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4781.6
 },
 {
+"n": "Graphic Head Office",
+"x": 316.7,
+"y": -6114.6
+},
+{
 "n": "Great Hall, University of Ghana",
 "x": 2635.0,
 "y": 4494.0
+},
+{
+"n": "Grid",
+"x": -1381.2,
+"y": 4071.4
+},
+{
+"n": "Gulf Energy",
+"x": 28492.3,
+"y": 14809.0
+},
+{
+"n": "Gulf Energy Lapaz",
+"x": -2229.5,
+"y": -176.2
 },
 {
 "n": "Gulf House",
@@ -652,14 +1477,39 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 2086.5
 },
 {
+"n": "H&T Company Ltd",
+"x": -248.2,
+"y": -1441.4
+},
+{
+"n": "Hak Oil",
+"x": 34095.8,
+"y": 18696.1
+},
+{
 "n": "Hall of Trade Unions",
 "x": 1680.9,
 "y": -6014.9
 },
 {
+"n": "Health Light Pharmacy",
+"x": -423.5,
+"y": -8115.9
+},
+{
+"n": "Henry Djaba House",
+"x": -282.4,
+"y": -1409.6
+},
+{
 "n": "Heritage Tower",
 "x": 2046.9,
 "y": -5867.7
+},
+{
+"n": "Hindu Monastery of Africa",
+"x": -4978.2,
+"y": -3400.6
 },
 {
 "n": "Holy Spirit Cathedral",
@@ -677,6 +1527,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4734.0
 },
 {
+"n": "Honda",
+"x": -392.2,
+"y": -5823.6
+},
+{
 "n": "Horizons offices",
 "x": 4684.9,
 "y": -1021.2
@@ -690,6 +1545,36 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Hotel Obama",
 "x": 4864.2,
 "y": 2592.4
+},
+{
+"n": "Hotel VI Channel",
+"x": -11737.1,
+"y": -6299.7
+},
+{
+"n": "Hotel Zeus",
+"x": 243.2,
+"y": -2645.5
+},
+{
+"n": "Hudgsins House",
+"x": -4305.9,
+"y": -3370.3
+},
+{
+"n": "Hunts Point Plaza",
+"x": 449.6,
+"y": -4130.3
+},
+{
+"n": "IBM",
+"x": -2785.1,
+"y": -1213.2
+},
+{
+"n": "IPMC Technology Center",
+"x": 596.7,
+"y": -4670.1
 },
 {
 "n": "IRIS Boutique Apartments",
@@ -707,6 +1592,21 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -956.7
 },
 {
+"n": "Icon",
+"x": 522.1,
+"y": -336.1
+},
+{
+"n": "Infin",
+"x": -5336.8,
+"y": -2091.5
+},
+{
+"n": "Infin, Kwashieman",
+"x": -5358.8,
+"y": -1895.2
+},
+{
 "n": "Information Studies Department",
 "x": 3650.4,
 "y": 5005.4
@@ -715,6 +1615,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Information Studies Labs",
 "x": 3610.9,
 "y": 5018.9
+},
+{
+"n": "Instyle House",
+"x": -1398.5,
+"y": 1550.1
+},
+{
+"n": "International Central Gospel Church",
+"x": -4453.1,
+"y": -3379.2
 },
 {
 "n": "International Students Hostel 1",
@@ -727,6 +1637,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 3488.0
 },
 {
+"n": "J.C Quaye",
+"x": -3199.5,
+"y": -4160.5
+},
+{
 "n": "J.H. Kwabena Nketia Archives",
 "x": 4289.7,
 "y": 4444.7
@@ -735,6 +1650,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "James Quartey Building",
 "x": 4213.2,
 "y": 4680.5
+},
+{
+"n": "Japan Motors",
+"x": -540.4,
+"y": -5743.3
 },
 {
 "n": "Jean Nelson Aka Hall",
@@ -747,11 +1667,6 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5741.2
 },
 {
-"n": "Job 600 stair tower duplicate",
-"x": 3397.0,
-"y": -5796.2
-},
-{
 "n": "Jubilee Hall",
 "x": 3741.4,
 "y": 3372.0
@@ -760,6 +1675,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Jubilee House",
 "x": 3498.0,
 "y": -3346.0
+},
+{
+"n": "Juliana House",
+"x": -1282.6,
+"y": 1368.4
 },
 {
 "n": "K Folson Building",
@@ -782,6 +1702,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 113.9
 },
 {
+"n": "KFC",
+"x": -13505.9,
+"y": -7109.7
+},
+{
+"n": "Kanda Overhead Total",
+"x": 2436.7,
+"y": -4028.8
+},
+{
 "n": "Kaneshie Market Complex",
 "x": -1818.6,
 "y": -4836.7
@@ -792,9 +1722,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -828.3
 },
 {
+"n": "Kaysen LPG",
+"x": 17699.6,
+"y": 3577.0
+},
+{
 "n": "Kempinski Hotel Gold Coast City",
 "x": 2446.0,
 "y": -6109.1
+},
+{
+"n": "Kia Motors",
+"x": -538.4,
+"y": -5633.6
+},
+{
+"n": "Kings",
+"x": -3882.0,
+"y": -352.6
+},
+{
+"n": "Korle Bu Administration",
+"x": -700.7,
+"y": -8118.9
 },
 {
 "n": "Korle Bu Maternity Block",
@@ -807,6 +1757,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -7877.0
 },
 {
+"n": "Korle Bu Police Station",
+"x": -465.5,
+"y": -8084.3
+},
+{
 "n": "Korle Bu Surgical Department",
 "x": -875.2,
 "y": -7902.0
@@ -817,9 +1772,34 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -8131.9
 },
 {
+"n": "Korle Bu Total",
+"x": -983.6,
+"y": -8249.0
+},
+{
+"n": "Kpogas Furniture",
+"x": -4491.4,
+"y": -3364.6
+},
+{
+"n": "Kumasi",
+"x": -6762.8,
+"y": 443.4
+},
+{
+"n": "Kwaah Budget Guest House",
+"x": -11624.4,
+"y": -6357.9
+},
+{
 "n": "LECIAD",
 "x": 3957.3,
 "y": 4660.6
+},
+{
+"n": "LPG only",
+"x": 1724.9,
+"y": 6820.8
 },
 {
 "n": "La-Palm Royal Beach Hotel",
@@ -842,9 +1822,19 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4408.7
 },
 {
+"n": "Larteley House",
+"x": -3987.9,
+"y": -3657.9
+},
+{
 "n": "Larway Oraca Building",
 "x": 3382.2,
 "y": 4816.5
+},
+{
+"n": "Las Palmas",
+"x": -1049.4,
+"y": 847.6
 },
 {
 "n": "Latter-day Saints chapel",
@@ -887,9 +1877,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4278.8
 },
 {
+"n": "Liberation Road TotalEnergies",
+"x": 4323.3,
+"y": -1980.2
+},
+{
 "n": "Livingstone House",
 "x": 563.8,
 "y": 2031.2
+},
+{
+"n": "Lodest Gas",
+"x": 12975.3,
+"y": -92.4
+},
+{
+"n": "Lubcon Oil",
+"x": 29310.9,
+"y": 9549.8
+},
+{
+"n": "Lucky Oil",
+"x": -8863.4,
+"y": -5782.7
 },
 {
 "n": "Lugard House",
@@ -922,6 +1932,21 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 569.8
 },
 {
+"n": "Mamprobi Police Station",
+"x": -2192.7,
+"y": -8457.9
+},
+{
+"n": "Mamprobi Post Office",
+"x": -1906.4,
+"y": -8453.5
+},
+{
+"n": "Mamprobi Shell",
+"x": -1965.0,
+"y": -8457.9
+},
+{
 "n": "Marina Mall",
 "x": 4854.4,
 "y": -776.4
@@ -930,6 +1955,36 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Mark Cofie House",
 "x": 4142.9,
 "y": -5626.9
+},
+{
+"n": "Marshalls University College",
+"x": -4105.2,
+"y": -3503.6
+},
+{
+"n": "Masjid Al-Noor",
+"x": -8088.4,
+"y": -5584.9
+},
+{
+"n": "Maxon",
+"x": 10520.0,
+"y": 746.0
+},
+{
+"n": "Maxxon",
+"x": -1887.0,
+"y": 5757.7
+},
+{
+"n": "Medical and Dental Council",
+"x": 974.2,
+"y": -6374.5
+},
+{
+"n": "Melcom",
+"x": -13467.4,
+"y": -7107.4
 },
 {
 "n": "Mensah Sarbah Annex A",
@@ -957,6 +2012,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4010.8
 },
 {
+"n": "Mensfam Hostel",
+"x": -409.5,
+"y": -1375.4
+},
+{
 "n": "Mensvic Grand Hotel",
 "x": 5303.2,
 "y": 2997.4
@@ -965,6 +2025,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Meridian 2 Apartments",
 "x": 4237.8,
 "y": -652.5
+},
+{
+"n": "Methodist Basic School",
+"x": 627.1,
+"y": -4847.0
+},
+{
+"n": "Metro Mass Transport Terminal",
+"x": 1059.5,
+"y": -6888.0
 },
 {
 "n": "Millennium Heights",
@@ -992,6 +2062,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -329.3
 },
 {
+"n": "Model petrol station",
+"x": -6198.2,
+"y": -524.1
+},
+{
 "n": "Movenpick Ambassador Hotel",
 "x": 1913.1,
 "y": -6146.2
@@ -1002,14 +2077,44 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 487.0
 },
 {
+"n": "Muriel Hairline",
+"x": -502.6,
+"y": -8133.2
+},
+{
+"n": "Muuse Gas Station",
+"x": -3905.8,
+"y": 4500.0
+},
+{
 "n": "N Block",
 "x": 3651.6,
 "y": 4944.1
 },
 {
+"n": "Naa-Densua Plaza",
+"x": -1180.5,
+"y": 1054.0
+},
+{
+"n": "Naagamni Oil",
+"x": 976.5,
+"y": 3462.2
+},
+{
 "n": "Nana Akuoko Sarpong Hall",
 "x": -2539.9,
 "y": -4302.5
+},
+{
+"n": "Narpo Hotels",
+"x": -2020.2,
+"y": 2326.1
+},
+{
+"n": "Nasona",
+"x": 381.8,
+"y": -1760.3
 },
 {
 "n": "National Investment Bank",
@@ -1027,6 +2132,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4875.0
 },
 {
+"n": "Nayak Plaza",
+"x": 914.0,
+"y": -5915.2
+},
+{
+"n": "Neoplan",
+"x": -1455.5,
+"y": 1682.9
+},
+{
 "n": "Nester Square",
 "x": 4751.3,
 "y": -1228.6
@@ -1042,14 +2157,69 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 5080.7
 },
 {
+"n": "New Town Total",
+"x": 1327.4,
+"y": -2684.7
+},
+{
+"n": "Next",
+"x": 17833.5,
+"y": 12791.0
+},
+{
+"n": "Nhyiraba Catering Services",
+"x": -1799.9,
+"y": 2131.3
+},
+{
+"n": "Nick Petroleum",
+"x": -4873.3,
+"y": -2974.3
+},
+{
+"n": "North Kaneshie Total",
+"x": -881.4,
+"y": -3484.0
+},
+{
+"n": "Nsawam Road Church of Christ",
+"x": 348.4,
+"y": -3967.3
+},
+{
 "n": "Number One Oxford Street",
 "x": 4280.0,
 "y": -4822.7
 },
 {
+"n": "OJK Oil",
+"x": -3429.3,
+"y": -2363.0
+},
+{
+"n": "Oando",
+"x": 4405.9,
+"y": 5228.6
+},
+{
 "n": "Oasis Park Residences",
 "x": 5557.1,
 "y": 1892.2
+},
+{
+"n": "Obrapa House",
+"x": -3343.5,
+"y": -4052.4
+},
+{
+"n": "Odorkor Police Station",
+"x": -4095.9,
+"y": -3610.6
+},
+{
+"n": "Odorkor Post Office",
+"x": -4668.4,
+"y": -3219.9
 },
 {
 "n": "Office of The Dean of Students",
@@ -1060,6 +2230,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Oil Dome",
 "x": -1066.8,
 "y": -5217.7
+},
+{
+"n": "Oil-Space",
+"x": -5674.5,
+"y": 6956.9
 },
 {
 "n": "Old law faculty",
@@ -1087,9 +2262,59 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5475.6
 },
 {
+"n": "Pacific",
+"x": -12610.8,
+"y": 8131.2
+},
+{
+"n": "Palace",
+"x": -9890.3,
+"y": -6121.5
+},
+{
+"n": "Palace Home Decor",
+"x": -9951.7,
+"y": -6161.8
+},
+{
+"n": "Pambros Salt Industries",
+"x": -8805.6,
+"y": -5894.0
+},
+{
+"n": "Papa Lezo Gas station",
+"x": -8256.7,
+"y": 6775.3
+},
+{
 "n": "Penta Hotel",
 "x": 4321.3,
 "y": -4918.4
+},
+{
+"n": "Perez Chapel International",
+"x": -4230.9,
+"y": -3510.1
+},
+{
+"n": "Petrobay",
+"x": 10030.2,
+"y": 6252.4
+},
+{
+"n": "Petroland",
+"x": 3150.7,
+"y": 7481.9
+},
+{
+"n": "Petrosol",
+"x": -12761.8,
+"y": -6713.6
+},
+{
+"n": "Phastor Limited",
+"x": -11890.8,
+"y": -6479.4
 },
 {
 "n": "Piccadilly Casino",
@@ -1097,9 +2322,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5334.9
 },
 {
+"n": "Pietro Gaz",
+"x": 20639.5,
+"y": 8120.2
+},
+{
+"n": "Pizzaman Chickenman",
+"x": -573.0,
+"y": -876.0
+},
+{
+"n": "Platinum Motors",
+"x": -733.7,
+"y": -5631.1
+},
+{
 "n": "Political Science Department",
 "x": 3722.8,
 "y": 4962.1
+},
+{
+"n": "Power",
+"x": -6016.6,
+"y": -2797.1
 },
 {
 "n": "Premier Towers",
@@ -1112,9 +2357,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5081.0
 },
 {
+"n": "Princeway Hotel",
+"x": 392.2,
+"y": -3133.6
+},
+{
+"n": "Priority House",
+"x": 332.4,
+"y": -3500.1
+},
+{
+"n": "Prudential Bank",
+"x": 948.9,
+"y": -6308.9
+},
+{
 "n": "Psychology Department",
 "x": 3685.2,
 "y": 4985.6
+},
+{
+"n": "Quartey Memorial Plaza",
+"x": -944.3,
+"y": -5461.7
 },
 {
 "n": "RIPS building",
@@ -1132,14 +2397,114 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 3081.7
 },
 {
+"n": "Radiance",
+"x": -14818.4,
+"y": -6693.0
+},
+{
+"n": "Radiance Gas",
+"x": 22498.1,
+"y": 7941.5
+},
+{
+"n": "Rain Super Natural",
+"x": -1344.6,
+"y": 1469.0
+},
+{
+"n": "Rana Motors",
+"x": -465.7,
+"y": -5630.8
+},
+{
+"n": "Ready",
+"x": 1032.4,
+"y": 4258.5
+},
+{
+"n": "Rebigin Boutique",
+"x": -1835.4,
+"y": 2200.6
+},
+{
+"n": "Reinsurance House",
+"x": 945.9,
+"y": -6034.1
+},
+{
+"n": "Reliance",
+"x": -13513.6,
+"y": 7844.2
+},
+{
+"n": "Republic Bank",
+"x": -1427.2,
+"y": 1581.8
+},
+{
 "n": "Republic Bank Ghana head office",
 "x": 2428.9,
 "y": -5627.6
 },
 {
+"n": "Resitech",
+"x": -172.6,
+"y": -1602.1
+},
+{
+"n": "Rich Food Joint",
+"x": -1764.4,
+"y": 2078.3
+},
+{
 "n": "Ridge Hospital",
 "x": 2370.5,
 "y": -5365.2
+},
+{
+"n": "Ring Road Total",
+"x": 1723.7,
+"y": -4130.5
+},
+{
+"n": "Roots Enaf Gas",
+"x": 13078.1,
+"y": 64.1
+},
+{
+"n": "Rootsenaf Gas",
+"x": 1168.5,
+"y": -6282.1
+},
+{
+"n": "Roxy bus stop",
+"x": 836.3,
+"y": -5795.3
+},
+{
+"n": "Royal Bliss",
+"x": 383.4,
+"y": -3117.3
+},
+{
+"n": "Runnel Oil",
+"x": 28538.7,
+"y": 14718.2
+},
+{
+"n": "SCC - Gas Station",
+"x": -13519.1,
+"y": -6341.5
+},
+{
+"n": "SDL Gas",
+"x": 10724.7,
+"y": 22387.8
+},
+{
+"n": "SOC",
+"x": 18566.0,
+"y": 5292.8
 },
 {
 "n": "SRC Union Building",
@@ -1152,6 +2517,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -5147.9
 },
 {
+"n": "SWL Gas Filling Station",
+"x": -5933.4,
+"y": 8462.8
+},
+{
 "n": "Saddle Block",
 "x": 4979.3,
 "y": 591.7
@@ -1162,9 +2532,49 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 442.0
 },
 {
+"n": "Samir Engineering & Trading",
+"x": -1076.2,
+"y": -5515.8
+},
+{
+"n": "Sampa Valley Taxi Rank",
+"x": -11816.3,
+"y": -6402.4
+},
+{
+"n": "Samsung Mobile",
+"x": 593.8,
+"y": -4959.1
+},
+{
+"n": "Samsung Retail Shop",
+"x": -1975.7,
+"y": 2441.3
+},
+{
 "n": "Samsung head office",
 "x": 4654.1,
 "y": -391.8
+},
+{
+"n": "Santa Maria",
+"x": -6640.0,
+"y": 1500.0
+},
+{
+"n": "Santol",
+"x": -9218.0,
+"y": -5907.5
+},
+{
+"n": "Sawadigo",
+"x": 10303.9,
+"y": 6943.1
+},
+{
+"n": "Sawiz",
+"x": 22733.4,
+"y": 11831.8
 },
 {
 "n": "School Of Nursing and Midwifery",
@@ -1182,14 +2592,59 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4985.4
 },
 {
+"n": "Sel",
+"x": -9061.8,
+"y": 5551.1
+},
+{
+"n": "Shell",
+"x": -1062.7,
+"y": 928.9
+},
+{
+"n": "Ship House",
+"x": -438.1,
+"y": -1113.9
+},
+{
+"n": "Sika Boat Gas Station",
+"x": 22962.8,
+"y": 14841.7
+},
+{
+"n": "Silver Star Auto",
+"x": -698.6,
+"y": -5533.3
+},
+{
 "n": "Silver Star Tower",
 "x": 4615.7,
 "y": -1077.9
 },
 {
+"n": "Sisters Special Food",
+"x": -1862.1,
+"y": 2242.0
+},
+{
+"n": "Sky",
+"x": -3831.7,
+"y": -1331.4
+},
+{
+"n": "Sky Petroleum",
+"x": 22886.4,
+"y": 8730.2
+},
+{
 "n": "Slessor House",
 "x": 1056.0,
 "y": 1889.7
+},
+{
+"n": "So",
+"x": 741.1,
+"y": -4923.3
 },
 {
 "n": "Social Security and National Insurance Trust",
@@ -1212,14 +2667,39 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -878.3
 },
 {
+"n": "Société Générale Ghana",
+"x": 1138.4,
+"y": -6868.1
+},
+{
 "n": "Soil Science",
 "x": 4131.9,
 "y": 4439.9
 },
 {
+"n": "Sonnidom",
+"x": -1710.3,
+"y": 1841.3
+},
+{
 "n": "St. Thomas Aquinas Catholic Church",
 "x": 3285.4,
 "y": 4949.8
+},
+{
+"n": "Stafford Gas",
+"x": -3522.3,
+"y": 4691.8
+},
+{
+"n": "Stallion Motors Ghana",
+"x": -926.5,
+"y": -5350.6
+},
+{
+"n": "Stanbic Bank",
+"x": -1070.9,
+"y": -5489.2
 },
 {
 "n": "Stanbic Heights",
@@ -1237,14 +2717,84 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 1218.4
 },
 {
+"n": "Star Oil",
+"x": -12297.3,
+"y": -6632.2
+},
+{
+"n": "StarOil",
+"x": -4281.1,
+"y": 8914.8
+},
+{
+"n": "Steam Oil",
+"x": 7904.3,
+"y": -4065.6
+},
+{
+"n": "Superior Gas",
+"x": 12197.0,
+"y": 3536.4
+},
+{
 "n": "Supreme Court of Ghana",
 "x": 1679.4,
 "y": -7134.0
 },
 {
+"n": "T-Tekpor",
+"x": 22269.5,
+"y": 10860.3
+},
+{
+"n": "Tantra Goil",
+"x": -3027.5,
+"y": 3858.5
+},
+{
+"n": "Target Fast Food",
+"x": -1337.9,
+"y": 1445.1
+},
+{
+"n": "Target Joint Food",
+"x": -1347.8,
+"y": 1438.5
+},
+{
 "n": "Telecel Ghana HQ",
 "x": 4857.2,
 "y": -1110.3
+},
+{
+"n": "Telenergy",
+"x": -8894.4,
+"y": -5803.1
+},
+{
+"n": "Telenrgy Gas",
+"x": -7432.0,
+"y": 8951.3
+},
+{
+"n": "Tesano Baptist Church",
+"x": -622.3,
+"y": -948.6
+},
+{
+"n": "Tesano Police Station",
+"x": -601.1,
+"y": -521.4
+},
+{
+"n": "Tesano Total",
+"x": -1478.4,
+"y": -1300.1
+},
+{
+"n": "Tesano bus stop",
+"x": -620.3,
+"y": -623.3
 },
 {
 "n": "Tetteh Quarshie Interchange",
@@ -1292,9 +2842,144 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 1774.2
 },
 {
+"n": "Tipper",
+"x": -5671.7,
+"y": -3465.0
+},
+{
+"n": "Tithe House",
+"x": -1299.2,
+"y": -8322.6
+},
+{
+"n": "Top Oil",
+"x": -13373.0,
+"y": -6253.5
+},
+{
+"n": "Torrid",
+"x": -1945.3,
+"y": -111.3
+},
+{
+"n": "Total",
+"x": -1178.1,
+"y": -5330.1
+},
+{
+"n": "Total Abossey Okai",
+"x": -1160.7,
+"y": -5560.6
+},
+{
+"n": "Total Amanfrom West II",
+"x": -19903.9,
+"y": -7933.6
+},
+{
+"n": "Total Apenkwa",
+"x": -690.6,
+"y": -129.6
+},
+{
+"n": "Total Atomic Energy Road",
+"x": 214.7,
+"y": 6344.7
+},
+{
+"n": "Total Atomic Junction",
+"x": 4606.8,
+"y": 6300.3
+},
+{
+"n": "Total Avenor",
+"x": 342.3,
+"y": -3219.1
+},
+{
+"n": "Total Energies Service Station Ofankor",
+"x": -4762.5,
+"y": 5020.8
+},
+{
+"n": "Total Haatso",
+"x": 1603.4,
+"y": 6404.1
+},
+{
+"n": "Total Lapaz",
+"x": -3018.8,
+"y": -440.3
+},
+{
+"n": "Total Liberia Road",
+"x": 1805.1,
+"y": -5975.4
+},
+{
+"n": "Total Liberty Avenue",
+"x": 773.7,
+"y": -5623.2
+},
+{
+"n": "Total Mallam 1",
+"x": -7375.4,
+"y": -4469.4
+},
+{
+"n": "Total Mallam 2",
+"x": -7179.9,
+"y": -4446.1
+},
+{
+"n": "Total Nungua",
+"x": 16152.5,
+"y": 293.5
+},
+{
+"n": "Total Palace II",
+"x": -899.7,
+"y": -3652.0
+},
+{
+"n": "Total Sakaman",
+"x": -6404.2,
+"y": -3991.3
+},
+{
+"n": "Total Tankstelle",
+"x": 21148.1,
+"y": 8757.6
+},
+{
+"n": "Total Teshie",
+"x": 12826.8,
+"y": -2979.3
+},
+{
+"n": "TotalEnergies",
+"x": -8740.5,
+"y": -5763.4
+},
+{
+"n": "TotalEnergies Adabraka",
+"x": 584.8,
+"y": -4962.1
+},
+{
 "n": "Tower Cascades",
 "x": 2040.9,
 "y": 250.3
+},
+{
+"n": "Toyota Ghana",
+"x": -345.3,
+"y": -5743.3
+},
+{
+"n": "Triple 'A' LP Gas",
+"x": 3142.5,
+"y": 7542.7
 },
 {
 "n": "Trust Towers",
@@ -1305,6 +2990,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Tullow Ghana offices",
 "x": 4258.3,
 "y": 1348.4
+},
+{
+"n": "Twyford House",
+"x": -2596.9,
+"y": 3415.0
+},
+{
+"n": "UBA",
+"x": -1333.4,
+"y": -5237.6
 },
 {
 "n": "UGMC Building 7",
@@ -1332,6 +3027,16 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 2551.1
 },
 {
+"n": "UMB Accra Main Branch",
+"x": 1090.4,
+"y": -6760.0
+},
+{
+"n": "UMB Bank",
+"x": 651.5,
+"y": -5202.5
+},
+{
 "n": "UMB Head Office",
 "x": 4700.6,
 "y": -696.3
@@ -1342,9 +3047,29 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -3439.1
 },
 {
+"n": "Unicom Chemist Limited",
+"x": -6545.1,
+"y": -3970.1
+},
+{
+"n": "Union Oil",
+"x": -7595.1,
+"y": -4747.5
+},
+{
 "n": "Unique Insurance building",
 "x": 2971.6,
 "y": -4920.2
+},
+{
+"n": "Unity Oil",
+"x": -931.7,
+"y": 432.5
+},
+{
+"n": "Universal Oil",
+"x": -7251.9,
+"y": -4464.9
 },
 {
 "n": "University of Ghana Bookshop",
@@ -1387,6 +3112,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 4497.0
 },
 {
+"n": "Urban Grooming Barbering Shop",
+"x": -1579.9,
+"y": 1816.2
+},
+{
 "n": "Urbano Hotel",
 "x": 4316.9,
 "y": -4957.5
@@ -1422,9 +3152,19 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 1142.3
 },
 {
+"n": "Virgo Preparatory School",
+"x": 768.2,
+"y": -6110.5
+},
+{
 "n": "Volta Hall",
 "x": 3372.1,
 "y": 4685.2
+},
+{
+"n": "Wapco",
+"x": 24678.7,
+"y": 19959.9
 },
 {
 "n": "Wesley Cathedral",
@@ -1445,6 +3185,56 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "West African Centre for Cell Biology of Infectious Pathogens",
 "x": 3372.6,
 "y": 4950.7
+},
+{
+"n": "West African Decor Tiles",
+"x": -11173.6,
+"y": -6211.9
+},
+{
+"n": "West African Hardware & Decor",
+"x": -9734.4,
+"y": -6093.5
+},
+{
+"n": "West Hills Mall",
+"x": -13726.6,
+"y": -7236.4
+},
+{
+"n": "West Point Chemists",
+"x": -446.9,
+"y": -8121.2
+},
+{
+"n": "Worldwide Ministry Of Heavenly Vision",
+"x": -1680.9,
+"y": 1972.3
+},
+{
+"n": "Yas Hotel",
+"x": 342.9,
+"y": -3926.1
+},
+{
+"n": "Yokwa Gas",
+"x": -3355.6,
+"y": 915.4
+},
+{
+"n": "Zagloul House",
+"x": 730.7,
+"y": -5447.8
+},
+{
+"n": "Zen",
+"x": -7119.3,
+"y": 2419.7
+},
+{
+"n": "Zenith Bank",
+"x": -1358.6,
+"y": 1494.4
 },
 {
 "n": "Zenith Bank Ghana head office",

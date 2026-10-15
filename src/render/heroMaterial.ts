@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
 import { GRASS_GLSL } from './grassGlsl';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
+import { memory, textureBytes } from '../stream/memory';
 
 /** Tileable value noise, four octaves in RGBA (4, 8, 16 and 32 cells across), sampled with mipmaps: one texture
  *  fetch replaces a dozen hashes per pixel, and distant surfaces get filtered noise instead of aliasing. */
@@ -99,6 +100,23 @@ export interface HeroMaterials {
   landmark: THREE.MeshStandardMaterial;
   landmarkGlass: THREE.MeshStandardMaterial;
   detailR: { value: number };
+  /** the fuel stations' logo atlas (src/fuel/brands.ts TILES): a blank texel until loadFuelLogos() (Quality.fuel) */
+  logos: { value: THREE.Texture };
+}
+
+/** The fuel stations' logos (Quality.fuel): one 1024 x 2048 atlas of 4 x 8 tiles, drawn by tools/fuel/logos.mjs. Faces
+ *  whose finish is 16 + a tile show it (src/gen/fuel/kit.ts); loaded once, after the city, only with the stations on. */
+export function loadFuelLogos(m: HeroMaterials, renderer: THREE.WebGLRenderer): void {
+  new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/fuel-logos.png`, (t) => {
+    t.colorSpace = THREE.NoColorSpace;          // the shader takes the texels as sRGB (srgb2lin)
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    m.logos.value = t;
+    memory.add('fuelLogos', textureBytes(t.image.width, t.image.height));
+  });
 }
 
 /** World position and normal for the haze, fades and weathering. Instanced landmark parts (src/render/landmarks.ts:
@@ -119,6 +137,9 @@ const INSTANCED_WORLD = `
 /** `faces`: the chunk meshes' materials are for packed faces (the landmark models' twins never are). */
 export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false): HeroMaterials {
   const uNoise = { value: noiseTexture() };
+  const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  blank.needsUpdate = true;
+  const uLogos = { value: blank as THREE.Texture };
   const uDetailR = { value: detailR };
   // ---------------------------------------------------------------------------------------------- opaque
   const makeOpaque = (detail: boolean, double = false, packed = false) => {
@@ -126,7 +147,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   opaque.defines = detail ? { USE_UV: '', HERO_DETAIL: '' } : { USE_UV: '' };
   opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '');
   opaque.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass });
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uLogos });
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -154,7 +175,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;
-        uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass;
+        uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass; uniform sampler2D uLogos;
         ${HAZE_PARS}
         ${COMMON}
         ${GRASS_GLSL}`)
@@ -179,7 +200,15 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         vec2 hWq = hHoriz > 0.5 ? vHazeW.xz : hFu;
         float hMot = fbm3(hWq * vec2(0.9, 0.7));
         float hK = 1.0;
-        if (hFin < 0.5) {               // render / paint
+        float hLogo = step(15.5, hFin);
+        if (hLogo > 0.5) {              // a logo (the fuel stations' atlas, 4 x 8 tiles): tile hFin - 16 at the face's uv,
+          // which the kit gives as the tile's drawing; clear texels are not there (the face behind shows)
+          float lt = hFin - 16.0;
+          vec2 lc = vec2(mod(lt, 4.0), 7.0 - floor(lt / 4.0));
+          vec4 lg = texture2D(uLogos, (lc + clamp(vUv, 0.004, 0.996)) / vec2(4.0, 8.0));
+          if (lg.a < 0.5) discard;
+          hBase = srgb2lin(lg.rgb);
+        } else if (hFin < 0.5) {        // render / paint
           hK = 0.93 + 0.1 * hMot + hNear * 0.05 * (vn(hWq * 9.0) - 0.5);
         } else if (hFin < 1.5) {        // concrete: mottling and formwork lines
           hK = 0.86 + 0.24 * hMot;
@@ -255,7 +284,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           float streak = smoothstep(0.55, 0.85, fbm3(vec2(hFu.x * 2.3, hFu.y * 0.08))) * (0.6 + 0.4 * fract(hFu.y / 3.6));
           hBase *= 1.0 - 0.22 * hWear * streak;
           float dust = 1.0 - smoothstep(0.0, 1.4, hFu.y + 0.3 * vn(hFu * 1.7));
-          hBase = mix(hBase, hBase * vec3(0.78, 0.6, 0.48), dust * 0.5);
+          hBase = mix(hBase, hBase * vec3(0.78, 0.6, 0.48), dust * 0.5 * (1.0 - hLogo));
         } else {
           hBase *= 1.0 - 0.18 * hWear * smoothstep(0.5, 0.8, fbm3(vHazeW.xz * 0.25));
         }
@@ -434,7 +463,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   return glass;
   };
   const glass = makeGlass(false, faces), landmarkGlass = makeGlass(true);
-  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkGlass, detailR: uDetailR };
+  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkGlass, detailR: uDetailR, logos: uLogos };
 }
 
 const QUAD_POS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
