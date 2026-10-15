@@ -617,6 +617,22 @@ tools that lay areas and lines next. Saved as world.json `water` (outline and le
 Perf: nothing new at run time; a world with water bodies has paint and sculpt (the paint's second byte: +6.4 MB GPU;
 the sculpt atlas), as any painted or sculpted world does. Edges follow the 10 m cells, as the city's lagoons do.
 
+## 15 Oct 2026: planted areas
+
+Clay's vegetation layer scatters cones and icosahedra over its whole world; here an area is the game's vegetation.
+**Plant Area** (toolbar): click round it, Enter closes it; Properties: presets (City mix, Palm grove, Woodland, Mango
+orchard, Shrubs, Casuarina windbreak), plants a hectare (10-1,200), the size classes, the seven species' weights,
+"Take out what grows there first", Scatter again; handles reshape it (`src/editor/modules/vegAreas.tsx`). The plants
+are not stored: each block it covers keeps a mask of 5 m cells where it may plant (inside, off water, off cells a
+quarter covered by buildings, off the roads of the editor's road index: 1.7 kB a block) and the planting's numbers
+(`blocks[...].plants.areas`), and the generation workers scatter them with the block's plants
+(`src/gen/worldEditsPlants.ts scatter`): one plant in each square of a grid of the area's spacing laid from the world's
+origin (a block and its neighbour agree), jittered by its hash, species, size, width, height and tone from it, thinned
+by the preset's vegetation density as the city's plants are. No draw added; the plants cost what the city's do.
+Worker time: a whole block at 1,200 a hectare (30,043 plants) 2.0 ms (median of 7). The outline handles of water
+bodies and planted areas are one helper now (`draw.ts` addOutlineOwner). A planted area in a block the pipeline left
+without plants shows after a reload.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -643,6 +659,7 @@ the sculpt atlas), as any painted or sculpted world does. Edges follow the 10 m 
 - `node tools/editor/kitshots.mjs [--only=accra/canoe] [--clay] [--night] [--q=low]`: the kit's models photographed.
 - `node tools/editor/assetprof.mjs --kit`: 300 kit models shown and hidden in turn.
 - `check.mjs --steps=water`: a pond and a river drawn by clicks on Black Star Square, checked and undone.
+- `check.mjs --steps=vegarea`: a palm grove drawn by clicks east of the square, its blocks' planting checked, undone.
 
 ## Gotchas
 

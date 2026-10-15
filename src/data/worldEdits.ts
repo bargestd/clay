@@ -116,11 +116,23 @@ export interface BlockEdits {
     /** "qx,qy" of the pack's plants taken out (a moved plant is taken out and added again) */
     removed?: string[];
     added?: PlantEdit[];
+    /** the planted areas drawn in the editor over this block, scattered by the generation workers */
+    areas?: VegArea[];
   };
   /** compound walls (src/gen/walls.ts): the city's changed, by their index among the block's walls in the pack (the
    *  generation workers' key while the data is the same), and walls drawn in the editor */
   walls?: { edits?: Record<string, WallEdit>; added?: WallLine[] };
 }
+
+/** a planted area over one block (src/editor/modules/vegAreas.tsx): where it may plant (`mask`: VEG_MASK_N x
+ *  VEG_MASK_N bits, 5 m cells from the block's south-west corner, rows north: inside its outline, off water, buildings
+ *  and roads), the species' weights (src/veg/species.ts), plants a hectare, the size classes, its seed, and whether the
+ *  plants the pipeline put there are taken out first */
+export interface VegArea { id: string; mask: string; mix: number[]; density: number; k: [number, number]; seed: number; clear?: boolean }
+export const VEG_MASK_N = 100;
+
+/** a planted area as the editor keeps it: its outline and its planting (each block it covers holds a VegArea) */
+export interface VegAreaRec { id: string; name: string; ring: [number, number][]; mix: number[]; density: number; k: [number, number]; seed: number; clear?: boolean; hidden?: boolean }
 
 /** wall materials (pipeline plots.py MAT) */
 export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding'] as const;
@@ -175,6 +187,8 @@ export interface WorldEditsData {
   /** water bodies and rivers drawn in the editor (src/editor/modules/water.tsx): their outlines and levels; what makes
    *  them in the game is their layers in `sculpt` (the bed) and `paint` (the water class) */
   water?: WaterBodyRec[];
+  /** planted areas drawn in the editor (what the workers scatter is in each block's `plants.areas`) */
+  vegAreas?: VegAreaRec[];
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];

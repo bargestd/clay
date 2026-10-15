@@ -18,7 +18,7 @@ import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { Note, Row, setData, setDataStep } from '../ui/props';
-import { addDrawTool, areaOf, bboxOf, handleDouble, handlePress, inside, lengthOf, lineDist, ringDist, showHandles, type Pt } from '../draw';
+import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, lengthOf, lineDist, ringDist, type Pt } from '../draw';
 import { shapeTiles } from './sculpt';
 import { CELL, cellsPerBlock, WATER_CLASS } from '../../gen/groundPaint';
 
@@ -63,6 +63,7 @@ function addBody(shape: 'lake' | 'river', pts: Pt[]): void {
 
 addDrawTool({ id: 'place.water', closed: true, noun: 'lake', done: (q) => addBody('lake', q) });
 addDrawTool({ id: 'spline.river', closed: false, noun: 'river', done: (q) => addBody('river', q) });
+addOutlineOwner((e) => (isBody(e) ? ptsOf(e) : null));
 
 // ------------------------------------------------------------------ its layers
 /** the body's bed and water, made again from its outline and levels (no history step of their own: they follow the row) */
@@ -180,14 +181,12 @@ export function waterBodiesModule(): AccraModule {
           if (c && (c.visible !== e.visible || c.name !== `${e.name}: ${k}`)) s.updateEntity(id, { visible: e.visible, name: `${e.name}: ${k}` });
         }
       }
-      if (editing()?.id === e.id) showHandles(ptsOf(e));
     },
     removed(e) {
       if (!isBody(e)) return;
       // (its layers go with it)
       const s = useEditor.getState(), gone = [`${e.id}:bed`, `${e.id}:wet`].filter((id) => s.entities[id]);
       if (gone.length) queueMicrotask(() => useEditor.setState((st) => { const entities = { ...st.entities }; for (const id of gone) delete entities[id]; return { entities }; }));
-      showHandles(null);
     },
     save() {
       const list = Object.values(useEditor.getState().entities).filter(isBody).map((e) => ({
@@ -216,18 +215,9 @@ export function waterBodiesModule(): AccraModule {
       out.max.set(b[2], out.min.y + 20, -b[1]);
       return true;
     },
-    editing(on) { if (!on) showHandles(null); else { const e = editing(); showHandles(e ? ptsOf(e) : null); } },
+
     contextMenu: { hitTest, provider: () => null },
     PropertiesComponent: ({ entity: e }) => (isBody(e) ? <BodyProps entity={e} /> : null),
   };
 }
 
-// the selected body's handles
-let lastSel = '';
-useEditor.subscribe((s) => {
-  const id = s.selectedIds[0] ?? '';
-  if (id === lastSel) return;
-  lastSel = id;
-  const e = editing();
-  showHandles(e ? ptsOf(e) : null);
-});

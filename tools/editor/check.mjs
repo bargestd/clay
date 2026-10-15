@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -824,6 +824,39 @@ try {
       const h = window.__accra.editor.host, paint = await h.groundPaint();
       return JSON.stringify({ rows: Object.values(window.__accra.editor.store.getState().entities).filter((x) => x.kind === 'water').length, cell: paint?.at(o.x, o.y), ground: +h.terrain.heightAt(o.x, o.y).toFixed(2) });
     }, ring.o));
+  }
+  if (steps.has('vegarea')) {
+    // a palm grove drawn by clicks on the open ground east of Black Star Square: its blocks get its planting, the
+    // vegetation scatters it; undone after
+    const area = await page.evaluate(async () => {
+      const ed = window.__accra.editor, h = ed.host, s = ed.store.getState();
+      s.isolate([]); s.select([]);
+      const p = h.frame.toLocal(5.5475, -0.1885), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      window.__accra.look(o.x - 30, o.y - 230, 90, 10, -28);
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+      return { o, pts: [[o.x - 60, o.y - 40], [o.x + 70, o.y - 50], [o.x + 80, o.y + 40], [o.x - 50, o.y + 55]] };
+    });
+    const scr = await page.evaluate((pts) => {
+      const h = window.__accra.editor.host, r = h.canvas.getBoundingClientRect(), V = h.camera.position.constructor;
+      return pts.map(([x, y]) => { const v = new V(x, h.terrain.heightAt(x, y), -y).project(h.camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; });
+    }, area.pts);
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.vegetation'));
+    for (const [x, y] of scr) { await page.mouse.click(x, y); await page.waitForTimeout(120); }
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(800);
+    // the palm grove preset
+    await page.getByRole('button', { name: 'Palm grove' }).click();
+    await page.waitForTimeout(4000);
+    await page.evaluate(() => window.__accra.idle(30000));
+    const got = await page.evaluate(() => {
+      const h = window.__accra.editor.host, b = h.worldEdits.data.blocks;
+      return Object.entries(b).filter(([, x]) => x.plants?.areas?.length).map(([k, x]) => `${k}: ${x.plants.areas.map((a) => `${a.density}/ha, mask ${a.mask.length} chars`).join('; ')}`);
+    });
+    console.log('vegarea: blocks', JSON.stringify(got));
+    await shot('52-planted-area');
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.undo(); s.undo(); await new Promise((r) => setTimeout(r, 1000)); });
+    console.log('vegarea: after undo', await page.evaluate(() => Object.values(window.__accra.editor.host.worldEdits.data.blocks).filter((x) => x.plants?.areas?.length).length));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

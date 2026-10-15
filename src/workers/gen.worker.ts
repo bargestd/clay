@@ -135,7 +135,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // (with the editor's plant edits: src/gen/worldEdits.ts)
     // (outside the blocks isolated in the editor there are no plants while they are)
     const veg = terrain && (!plantsOnly || plantsOnly.has(`${vci},${vcj}`))
-      ? editPlants(buildVegChunk(vd, m.cj, centreV, chunkSize, terrain, vegDensity), m.cj, centreV, chunkSize, terrain) : null;
+      ? editPlants(buildVegChunk(vd, m.cj, centreV, chunkSize, terrain, vegDensity), m.cj, centreV, chunkSize, terrain, vegDensity) : null;
     const vmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, veg, fetchMs: fetchMsV, fetchBytes: vc ? 0 : vd.bytes };
     active.delete(m.id);
     scope.postMessage(vmsg, vegTransfer(veg) as Transferable[]);

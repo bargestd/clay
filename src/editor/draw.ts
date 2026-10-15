@@ -5,6 +5,7 @@
 // ground, a double-click on one removes it, a double-click on the outline adds one there (outlineHandles).
 import * as THREE from 'three';
 import type { MenuProbe } from '@sculptor/core/contextMenu';
+import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import type { PressDrag } from './accra';
@@ -73,6 +74,25 @@ export function drawFinish(tool: string): void {
 
 // ------------------------------------------------------------------ handles of an outline being edited
 let handles: THREE.Points | null = null;
+
+/** what owns outlines: given the selected row, its outline (null: not one of its) */
+const owners: ((e: EntityBase) => readonly Pt[] | null)[] = [];
+export const addOutlineOwner = (f: (e: EntityBase) => readonly Pt[] | null): void => { owners.push(f); };
+
+/** the selected row's handles, if it has an outline (the selection, the editor opening and the row changing call it) */
+export function refreshHandles(): void {
+  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
+  let q: readonly Pt[] | null = null;
+  if (s.editing && e && s.selectedIds.length === 1) for (const f of owners) { q = f(e); if (q) break; }
+  showHandles(q);
+}
+let last: { e: unknown; sel: unknown; on: boolean } = { e: null, sel: null, on: false };
+useEditor.subscribe((s) => {
+  const e = s.entities[s.selectedIds[0] ?? ''] ?? null;
+  if (e === last.e && s.selectedIds === last.sel && s.editing === last.on) return;
+  last = { e, sel: s.selectedIds, on: s.editing };
+  if (owners.length) refreshHandles();
+});
 
 /** the handles shown (null: none) */
 export function showHandles(q: readonly Pt[] | null): void {

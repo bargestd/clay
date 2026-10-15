@@ -72,6 +72,9 @@ export interface EditorHost {
   /** the ground classes with the editor's painting in them (src/render/groundPaint.ts), made the first time asked;
    *  null until the classes are in */
   groundPaint(): Promise<GroundPaint | null>;
+  /** the pipeline's ground class byte at local (x, y) (low nibble the class, high nibble the building cover), null
+   *  until the classes have loaded or outside them */
+  groundClassAt(x: number, y: number): number | null;
   /** the power lines placed in the editor, as the game draws them (src/render/powerLines.ts), made the first time asked */
   powerLines(): Promise<PowerLines>;
   /** the tunnels placed in the editor, as the game draws them (src/render/tunnels.ts), made the first time asked */

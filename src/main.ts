@@ -430,7 +430,7 @@ async function main(): Promise<void> {
   // building data misses altogether). A streamed layer like the others, within the building radius
   const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR);
   const vegShell = vegIndex ? vegLayer(q, vegIndex, frame.chunk, frame.detail, Object.entries(worldEdits.data.blocks)
-    .filter(([, b]) => b.plants?.added?.length).map(([k]) => { const [ci, cj] = k.split(',').map(Number); return ci * 4096 + cj; })) : null;
+    .filter(([, b]) => b.plants?.added?.length || b.plants?.areas?.length).map(([k]) => { const [ci, cj] = k.split(',').map(Number); return ci * 4096 + cj; })) : null;
   // (its impostors are drawn many runs to a call: the extension is asked for here, while loading, because asking the
   // GPU process for one waits for it, a frame's worth in flight)
   if (vegShell) renderer.extensions.get('WEBGL_multi_draw');
@@ -809,6 +809,12 @@ async function main(): Promise<void> {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
     worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels,
+    groundClassAt: (x, y) => {
+      const gc = groundClasses, d = tdata.detail.bounds;
+      if (!gc) return null;
+      const i = Math.floor((x - d[0]) / 10), j = Math.floor((d[3] - y) / 10);
+      return i < 0 || j < 0 || i >= gc.w || j >= gc.h ? null : gc.classes[j * gc.w + i];
+    },
     sculptAtlas: () => {
       // (the first stroke of a session without sculpting: an empty field, then the atlas)
       if (!tdata.sculpt) tdata.sculpt = { x0: frame.detail[0], y0: frame.detail[1], chunk: frame.chunk, gx: frame.chunksX, gy: frame.chunksY, tiles: {} };
