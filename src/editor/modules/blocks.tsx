@@ -213,12 +213,15 @@ class Overlay {
     return g;
   }
 
-  /** the picked blocks filled, the isolated ones outlined */
+  /** the picked blocks filled, the isolated ones outlined (and not filled: the tint lay over the ground being edited,
+   *  Kobina, 15 Oct 2026) */
   draw(on: boolean, picked: string[], isolated: string[]): void {
     for (const c of [...this.fills.children]) { this.fills.remove(c); if (c instanceof THREE.LineLoop) c.geometry.dispose(); }
     this.fills.visible = on;
     if (!on) return;
+    const iso = new Set(isolated);
     for (const k of picked) {
+      if (iso.has(k)) continue;
       const m = new THREE.Mesh(this.fill(k), this.fillMat);
       m.renderOrder = 996;
       this.fills.add(m);

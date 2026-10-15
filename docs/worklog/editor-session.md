@@ -1019,3 +1019,8 @@ level), Cmd+Shift+= 109; the page did not zoom. No console errors.
 
 Perf: editor only, nothing in the game's frame loop. The map draws on a change and on the camera moving a pixel
 (checked four times a second while open, as before); the keys are events; picks are a mask lookup. Not measured.
+
+The isolated blocks' tint (same day): isolating picks the blocks too, so the picked blocks' orange fill (16%, draped
+over the ground) lay over the land being edited and read as a red tint. Overlay.draw no longer fills an isolated
+block; its orange outline stays, and picked blocks that are not isolated keep the fill. Checked at block 42,3 (the
+fishing harbour) before and after: the yards' sand is its own colour again.
