@@ -40,6 +40,7 @@ import { placeClasses, setPlaceInit } from './render/placeWorker';
 import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
 import type { Tunnels } from './render/tunnels';
+import type { Fx } from './render/fx';
 import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
@@ -816,6 +817,13 @@ async function main(): Promise<void> {
   worldLoaded.then(async () => {
     if (q.tunnels && worldEdits.data.tunnels?.length) (await tunnels()).set(worldEdits.data.tunnels);
   }).catch((e: unknown) => console.error('tunnels', e));
+  // effects placed in the editor (src/render/fx.ts; Quality.fx, fxRange): particles moved in the vertex shader, by
+  // 500 m block; with none in world.json nothing is loaded, built or drawn
+  let fx: Fx | null = null, fxMaking: Promise<Fx> | null = null;
+  const fxOf = (): Promise<Fx> => (fxMaking ??= import('./render/fx').then((m) => (fx = new m.Fx(scene, renderer, camera, shared, q.fx, q.fxRange))));
+  worldLoaded.then(async () => {
+    if (q.fx > 0 && worldEdits.data.fx?.length) (await fxOf()).set(worldEdits.data.fx);
+  }).catch((e: unknown) => console.error('effects', e));
 
   // ------------------------------------------------------------------ the editor (src/editor)
   // Its chunk (React and the Clay UI) loads once the city is flyable: the status bar (Fly-to search, labels, quality,
@@ -825,7 +833,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf,
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;
       if (!gc) return null;
@@ -941,6 +949,8 @@ async function main(): Promise<void> {
     grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = now / 1000;             // the grass's wind (terrain, lawns, blades)
     weather?.update(camera, dt, now);                // rain's three uniforms, the wet, the dust on the haze, a flash
+    // effects: the clock a frame; the wind, the night and the blocks in range every eighth frame
+    if (fx) fx.update(p, now, weather?.state.wind ?? 2, weather?.state.windFrom ?? 225, frameNo);
     roadUniforms.uTime.value = now / 1000;
     updateRoadOrigin(roadUniforms, camera);
     sky.follow(camera);

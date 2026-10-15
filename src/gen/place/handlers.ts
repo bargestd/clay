@@ -13,6 +13,8 @@ import { ghostGeometry, type GhostItem } from './ghost';
 import type { AquaticRec, SettlementRec, VegAreaRec } from '../../data/worldEdits';
 import { linesGeometry } from './lines';
 import { tunnelsGeometry } from './tunnels';
+import { fxBlocks, fxPuffs, fxTransfer } from './fx';
+import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
 import type { TunnelPlace } from '../../render/tunnels';
 
@@ -83,6 +85,16 @@ export const placeHandlers: Record<string, Handler> = {
   async tunnels(m) {
     const g = tunnelsGeometry(m.list as TunnelPlace[]);
     return { data: g, transfer: g ? [g.pos.buffer, g.col.buffer, g.index.buffer, g.normal.buffer] : [] };
+  },
+  /** the effects' particles as instance arrays, by block */
+  async fx(m, ctx) {
+    const { terrain } = need(ctx), b = fxBlocks(m.list as FxPlace[], Number(m.per), terrain);
+    return { data: b, transfer: fxTransfer(b) };
+  },
+  /** the effects' puffs (a texture of 128 px, once) */
+  async fxtex() {
+    const t = fxPuffs();
+    return { data: t, transfer: [t.buffer] };
   },
   /** a fishing beach's canoes, smokers and umbrellas */
   async aquatic(m, ctx) {

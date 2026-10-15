@@ -702,6 +702,28 @@ very loaded, load 9-12, frames 14-19 ms against 8 when quiet): heaviest rain and
 14.70 ms (+0.3), air 19.80 -> 18.50 (noise); one draw added while it rains. Not measured quiet.
 To polish: the sun's light stays strong under a storm sky (it should follow the cover); no splashes or puddles.
 
+## 15 Oct 2026: effects
+
+Clay's Effects (a stub in flight-sim: the tab, the `fx` kind, the Sparkles icon) made the game's: the Effect tool
+(`place.fx`) puts down smoke where the ground is clicked; Properties sets its kind (smoke, thick smoke, fire, dust,
+spray, steam), strength, size, height above the ground and colour (`src/editor/modules/fx.tsx`, Layers "Effects").
+A fishing beach's smokers smoke on their own (two in three; the zone's, saved with its id). Saved in world.json `fx`.
+- **Drawn** (`src/render/fx.ts`): every particle an instance of one quad; the place worker (`src/gen/place/fx.ts`)
+  gives each its emitter, kind, numbers and phase, by 500 m block, and the vertex shader does the rest from the clock
+  (rise slowing as smoke cools, spread, growth, the Weather's wind leaning it over, the fade in and out, and out near
+  the camera and at the end of the range). Fire is additive and short-lived, white-yellow to orange to red; spray is
+  thrown up and falls in a ring. The puff is a 128 px RG texture made in the worker once: four lumpy noise puffs and
+  how the sky lights each (lighter on top). Lit by the shared night amount; three's fog on the blended ones.
+- Per block: one blended draw and, with fire, one additive; programs compiled before they are added. Nothing on the
+  CPU a frame but the clock (and the wind, the night and the blocks in range every eighth frame).
+- Quality.fx (particles an emitter at strength 1): 12 / 20 / 32 / 48; Quality.fxRange: 600 / 900 / 1,300 / 1,800 m.
+Perf (`tools/editor/fxprof.mjs`, 1920x1080 High, uncapped, 4 rounds x 240 frames, interleaved, effects 40 m off at
+Black Star Square from 9 m up and 380 m off from 250 m up; machine loaded, load 5.5-7): one of each kind (195
+particles): ground 7.20 -> 7.20 ms, air 8.50 -> 8.60 (no difference above noise). A worst case, a dozen thick smokes at
+twice the size and strength filling the view (1,092 particles): ground 7.30 -> 8.20 ms (+0.9, overdraw of big puffs
+close to the camera), air 8.70 -> 8.80. Two draws a block with effects.
+To polish: smoke takes no light from a fire under it at night; the spray reads as a cloud from far off.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -733,6 +755,8 @@ To polish: the sun's light stays strong under a storm sky (it should follow the 
 - `check.mjs --steps=aquatic`: a fishing beach drawn over the shore at Jamestown, counted, undone.
 - `check.mjs --steps=weather`: a thunderstorm then the harmattan at street height in Makola, back to clear.
 - `node tools/editor/weatherprof.mjs`: the heaviest rain with the city wet against clear, street and air.
+- `check.mjs --steps=fx`: one effect of each kind put down with the tool on Black Star Square, by day and at dusk.
+- `node tools/editor/fxprof.mjs`: six effects and a worst case shown and hidden in turn, ground and air.
 
 ## Gotchas
 

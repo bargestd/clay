@@ -133,6 +133,9 @@ export default function Toolbar() {
         <button className={`tool ${editActive('place.powerline') ? 'tool-active' : ''}`} title="Power Line: a run of the city's utility poles and cables; click the ground" onClick={() => setTool('place.powerline')}>
           <Icon name="place.powerline" />
         </button>
+        <button className={`tool ${editActive('place.fx') ? 'tool-active' : ''}`} title="Effect: smoke, fire, dust, a fountain's spray or steam; click the ground" onClick={() => setTool('place.fx')}>
+          <Icon name="place.fx" />
+        </button>
         <button className={`tool ${editActive('place.text') ? 'tool-active' : ''}`} title="Text: a label placed in the world (a gate's name, a sign, a note); click the ground" onClick={() => setTool('place.text')}>
           <Icon name="place.text" />
         </button>

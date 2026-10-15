@@ -25,6 +25,7 @@ import { placeSculpt } from '../../render/placeWorker';
 import type { LayerKind } from '../../workers/protocol';
 import { assetsGroundChanged } from './placedAssets';
 import { linesGroundChanged } from './powerLines';
+import { fxGroundChanged } from './fx';
 
 export const SCULPT_TOOLS: SculptTool[] = ['sculpt.raise', 'sculpt.lower', 'sculpt.flatten', 'sculpt.smooth', 'sculpt.noise', 'sculpt.erosion'];
 const GROUP = 'g:sculpt';
@@ -101,6 +102,7 @@ function rebuildOn(keys: Iterable<string>): void {
   host().drawnRoads.rebuild();
   assetsGroundChanged();
   linesGroundChanged();
+  fxGroundChanged();
 }
 
 // ------------------------------------------------------------------ a stroke

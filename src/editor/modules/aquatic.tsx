@@ -19,8 +19,9 @@ import { host } from '../host';
 import { Note, Row, setData, setDataStep } from '../ui/props';
 import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
 import { setZoneAssets } from './placedAssets';
+import { setZoneFx } from './fx';
 import { place } from '../../render/placeWorker';
-import type { AquaticRec, AssetPlace } from '../../data/worldEdits';
+import type { AquaticRec, AssetPlace, FxPlace } from '../../data/worldEdits';
 
 const GROUP = 'g:aquatic';
 const isZone = (e: EntityBase) => e.kind === 'aquatic' && e.data.zone === true;
@@ -57,6 +58,10 @@ async function write(e: EntityBase | null, id: string): Promise<void> {
   const list = e && shown(e) ? await place<AssetPlace[]>({ type: 'aquatic', rec: recOf(e) }) : null;
   if (asked.get(id) !== mine) return;
   setZoneAssets(id, list);
+  // (its smokers smoke: two in three of them, fish on the trays)
+  const smoke: FxPlace[] = (list ?? []).filter((p) => p.asset === 'accra/fish-smoker').filter((_, i) => i % 3 !== 2)
+    .map((p, i) => ({ id: `${id}:smoke${i}`, kind: 'smoke', x: p.x, y: p.y, lift: 0.9, strength: 0.6, zone: id }));
+  setZoneFx(id, smoke.length ? smoke : null);
   if (list) {
     const c = (k: (p: AssetPlace) => boolean) => list.filter(k).length;
     counts.set(id, `${c((p) => p.asset.startsWith('accra/canoe') && !p.float)} canoes drawn up, ${c((p) => !!p.float)} afloat, ${c((p) => p.asset === 'accra/fish-smoker')} smokers, ${c((p) => p.asset.startsWith('accra/umbrella'))} umbrellas`);

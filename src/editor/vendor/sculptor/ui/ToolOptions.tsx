@@ -451,6 +451,13 @@ export default function ToolOptions() {
         {tn ? editTunnel(tn) : <Hint>click the terrain to place a tunnel (or ＋ Add), position it through a hill, then carve · the cut is a layer under Sculpted ground</Hint>}
       </>
     );
+  } else if (tool === 'place.fx') {
+    content = (
+      <>
+        <span className="to-name">effect</span>
+        <Hint>click the ground to put down smoke · its kind (smoke, thick smoke, fire, dust, spray, steam), strength, size and height above the ground in Properties · a fishing beach's smokers smoke on their own</Hint>
+      </>
+    );
   } else if (tool === 'place.powerline') {
     content = (
       <>

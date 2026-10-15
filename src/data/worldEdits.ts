@@ -182,6 +182,16 @@ export interface AquaticRec {
   seed: number; hidden?: boolean;
 }
 
+/** an effect placed in the editor (src/render/fx.ts): smoke, fire, dust, spray or steam rising from a point (local
+ *  metres; its lift above the ground, or `abs` its height), its strength and size (1 as made), a colour of its own */
+export interface FxPlace {
+  id: string; name?: string; kind: string; x: number; y: number; lift?: number; abs?: number;
+  strength?: number; size?: number; colour?: string;
+  /** made by an aquatic zone (its smokers' smoke): the zone owns it */
+  zone?: string;
+  hidden?: boolean;
+}
+
 /** a hand-built model moved, turned or hidden */
 export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number] }
 
@@ -220,6 +230,8 @@ export interface WorldEditsData {
   settlements?: SettlementRec[];
   /** aquatic zones drawn in the editor (their canoes, smokers and umbrellas are in `assets`, marked with their ids) */
   aquatic?: AquaticRec[];
+  /** effects placed in the editor (and the smoke of a fishing beach's smokers, marked with its id) */
+  fx?: FxPlace[];
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];

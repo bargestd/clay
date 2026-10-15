@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea,settlement,aquatic,weather').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea,settlement,aquatic,weather,fx').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -931,7 +931,7 @@ try {
       const z = a.filter((p) => p.zone);
       return { canoesUp: z.filter((p) => p.asset.startsWith('accra/canoe') && !p.float).length, afloat: z.filter((p) => p.float).length, smokers: z.filter((p) => p.asset === 'accra/fish-smoker').length, umbrellas: z.filter((p) => p.asset.startsWith('accra/umbrella')).length };
     });
-    console.log('aquatic: placed', JSON.stringify(got));
+    console.log('aquatic: placed', JSON.stringify(got), '| smoke', await page.evaluate(() => (window.__accra.editor.host.worldEdits.data.fx ?? []).filter((f) => f.zone).length));
     await shot('55-fishing-beach');
     await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.undo(); await new Promise((r) => setTimeout(r, 1500)); });
     console.log('aquatic: after undo', await page.evaluate(() => (window.__accra.editor.host.worldEdits.data.assets ?? []).filter((p) => p.zone).length));
@@ -966,6 +966,38 @@ try {
     await page.waitForTimeout(3500);
     await shot('57-weather-harmattan');
     console.log('weather: clear', JSON.stringify(await setW('clear')));
+  }
+  if (steps.has('fx')) {
+    // effects put down with the Effect tool across Black Star Square, one of each kind, then removed
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, s = ed.store.getState();
+      s.isolate([]); s.select([]);
+      const p = ed.host.frame.toLocal(5.5458, -0.1932), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      window.__accra.look(o.x, o.y, 9, 50, -6);
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+      s.setTool('place.fx');
+    });
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const kinds = ['smoke', 'burning', 'fire', 'dust', 'spray', 'steam'];
+    for (let i = 0; i < kinds.length; i++) { await page.mouse.click(c.x + c.w * (0.22 + i * 0.11), c.y + c.h * (0.7 + (i % 2) * 0.05)); await page.waitForTimeout(250); }
+    const made = await page.evaluate(async (ks) => {
+      const st = window.__accra.editor.store, s = st.getState(), rows = Object.values(s.entities).filter((e) => e.kind === 'fx' && e.id !== 'g:fx');
+      rows.forEach((e, i) => { st.getState().pushHistory('Effect kind'); st.getState().updateEntity(e.id, { data: { ...e.data, kind: ks[i % ks.length], ...(ks[i % ks.length] === 'burning' ? { size: 1.4 } : {}) } }); });
+      st.getState().setTool('select');
+      st.getState().select([]);
+      await new Promise((r) => setTimeout(r, 2500));
+      const f = await window.__accra.editor.host.fx();
+      return { rows: rows.length, saved: (window.__accra.editor.host.worldEdits.data.fx ?? []).map((x) => x.kind).join(','), particles: f.particles };
+    }, kinds);
+    console.log('fx: made', JSON.stringify(made));
+    await page.waitForTimeout(3000);
+    await shot('58-fx');
+    // at dusk: the fire glows, the smoke darkens
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(), e = s.entities.sky; s.pushHistory('Time of day'); s.updateEntity('sky', { data: { ...e.data, time: 0.79 } }); await new Promise((r) => setTimeout(r, 2500)); });
+    await shot('59-fx-dusk');
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 13; k++) s.undo(); await new Promise((r) => setTimeout(r, 1500)); });
+    console.log('fx: after undo', await page.evaluate(async () => ({ rows: Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'fx' && e.id !== 'g:fx').length, particles: (await window.__accra.editor.host.fx()).particles })));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it
