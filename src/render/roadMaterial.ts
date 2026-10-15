@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { loadKtx2 } from './ktx2';
 import { grainTexture, NOISE_CELLS, wearNoiseTexture } from './wearNoise';
-import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
+import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
 
 /** texture-array layers, mirrored in pipeline/accra_pipeline/textures.py LAYERS and src/gen/roads.ts L */
 export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean'];
@@ -488,6 +488,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
   m.defines = { ...m.defines, ROAD_WEAR: wear };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
+    wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
         attribute float aLayer;
@@ -747,6 +748,7 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
   m.defines = { ...m.defines, ROAD_WEAR: wear };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uOrigin: u.uOrigin, uWearNoise: u.uWearNoise, uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
+    wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
         attribute vec2 aUv;

@@ -681,6 +681,27 @@ calls (buffers, programs, uploads, draws), a click's road lookup (8 µs), the ou
 and the editor's own state. Not moved (earlier rounds, still on the page): a sculpt or paint stroke's brush, and the
 composition of sculpt and paint layers into the ground (a few tiles a stroke).
 
+## 15 Oct 2026: weather
+
+Clay's Weather (global FogExp2, CPU-simulated rain points, a point light for lightning) made the game's
+(`src/render/weather.ts`, the Weather row under Sky in `world.tsx`): presets Clear, Harmattan, Overcast, Rain,
+Thunderstorm, each setting the row's rain, dust, wind and lightning, the Sky row's look (Kobina's sky presets: partly
+cloudy, hazy, stormy evening, thunderstorm) and the Clouds row's cover (High, Ultra), all of them then the rows' own
+values to change and save.
+- **Rain**: one draw of streaks round the camera, placed and moved entirely in the vertex shader from the instance
+  number and the clock (a box of 70 m wrapping round the camera, slanted by the wind, a pixel and a half wide whatever
+  the distance); lighter rain folds the rest away in the vertex shader. Quality.rain: 1,500 / 3,000 / 6,000 / 9,000.
+- **Wet**: `shared.uWet` in the city's materials (`materials.ts wetPatch`: buildings, M5 and hand-built, terrain,
+  roads and road decals): darker and glossier, most where a surface faces up; it comes on over a minute of rain and
+  dries over five; a branch skipped at 0, no program changes.
+- **Harmattan dust**: the haze distance drawn in on a log scale towards 900 m and three's fog with it, the haze tinted
+  dust-coloured, and the sky's atmosphere thicker and whiter (turbidity, Mie scattering, fog, baked again).
+- **Lightning**: in rain with lightning on, a flash every 4-18 s: a full-screen additive quad for a tenth of a second.
+Perf (`tools/editor/weatherprof.mjs`, 1920x1080 High, uncapped, 4 rounds x 240 frames, interleaved; the machine was
+very loaded, load 9-12, frames 14-19 ms against 8 when quiet): heaviest rain and wet against clear: street 14.40 ->
+14.70 ms (+0.3), air 19.80 -> 18.50 (noise); one draw added while it rains. Not measured quiet.
+To polish: the sun's light stays strong under a storm sky (it should follow the cover); no splashes or puddles.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -710,6 +731,8 @@ composition of sculpt and paint layers into the ground (a few tiles a stroke).
 - `check.mjs --steps=vegarea`: a palm grove drawn by clicks east of the square, its blocks' planting checked, undone.
 - `check.mjs --steps=settlement`: compound houses drawn by clicks, then bungalows behind walls, counted, undone.
 - `check.mjs --steps=aquatic`: a fishing beach drawn over the shore at Jamestown, counted, undone.
+- `check.mjs --steps=weather`: a thunderstorm then the harmattan at street height in Makola, back to clear.
+- `node tools/editor/weatherprof.mjs`: the heaviest rain with the city wet against clear, street and air.
 
 ## Gotchas
 

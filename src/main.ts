@@ -35,6 +35,7 @@ import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
+import { Weather } from './render/weather';
 import { placeClasses, setPlaceInit } from './render/placeWorker';
 import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
@@ -160,7 +161,7 @@ async function main(): Promise<void> {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, viewRect.w / viewRect.h, 2, 90000);
   const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
-    uHaze: { value: 40000 }, uFadeR: { value: q.minLoadRadius },
+    uHaze: { value: 40000 }, uFadeR: { value: q.minLoadRadius }, uWet: { value: 0 },
     // the grass's time and season (the vegetation's `?season=wet|dry`): the terrain's grass shader, the lawns, the blades
     uGrass: { value: new THREE.Vector4(0, params.get('season') === 'wet' ? 0 : params.get('season') === 'dry' ? 1 : 0.4, 0, 0) } };
   {
@@ -808,6 +809,10 @@ async function main(): Promise<void> {
   // tunnels placed in the editor (src/render/tunnels.ts; Quality.tunnels): one mesh for all; with none, nothing is made
   let tunnelsMaking: Promise<Tunnels> | null = null;
   const tunnels = (): Promise<Tunnels> => (tunnelsMaking ??= import('./render/tunnels').then((m) => new m.Tunnels(scene)));
+  // weather (src/render/weather.ts): made the first time a weather is set (the editor's Weather row, which also applies
+  // what world.json saved); none: nothing drawn or updated
+  let weather: Weather | null = null;
+  const weatherOf = (): Weather => (weather ??= new Weather(scene, shared, q.rain));
   worldLoaded.then(async () => {
     if (q.tunnels && worldEdits.data.tunnels?.length) (await tunnels()).set(worldEdits.data.tunnels);
   }).catch((e: unknown) => console.error('tunnels', e));
@@ -820,7 +825,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf,
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;
       if (!gc) return null;
@@ -935,6 +940,7 @@ async function main(): Promise<void> {
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
     grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = now / 1000;             // the grass's wind (terrain, lawns, blades)
+    weather?.update(camera, dt, now);                // rain's three uniforms, the wet, the dust on the haze, a flash
     roadUniforms.uTime.value = now / 1000;
     updateRoadOrigin(roadUniforms, camera);
     sky.follow(camera);

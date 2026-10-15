@@ -21,6 +21,25 @@ export interface SharedUniforms {
   /** the grass (src/render/grassGlsl.ts): time (s) for its gusts, dryness of the season (0 the rains .. 1 harmattan), the
    *  grass blades' radius (m; 0 = none: src/render/grass.ts), - */
   uGrass: { value: THREE.Vector4 };
+  /** how wet the city's surfaces are after rain, 0..1 (src/render/weather.ts; wetPatch) */
+  uWet: { value: number };
+}
+
+/**
+ * Rain on the city's surfaces (src/render/weather.ts): darker and glossier, most where they face up (a wet road, a
+ * roof), a little on walls; added to a standard material's fragment shader just before its lighting. Nothing to see
+ * and a branch skipped while shared.uWet is 0; no program changes with it.
+ */
+export function wetPatch(sh: { uniforms: Record<string, unknown>; fragmentShader: string }, shared: SharedUniforms): void {
+  sh.uniforms.uWet = shared.uWet;
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uWet;')
+    .replace('#include <lights_physical_fragment>', `if (uWet > 0.0) {
+        float wUp = clamp(dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), 0.0, 1.0), w = uWet * mix(0.35, 1.0, wUp);
+        diffuseColor.rgb *= 1.0 - 0.34 * w;
+        roughnessFactor = mix(roughnessFactor, 0.09, 0.85 * w * wUp);
+      }
+      #include <lights_physical_fragment>`);
 }
 
 /** Replaces three's fog on ground-level surfaces: haze grows with distance, never quite hides distant terrain. */
@@ -244,6 +263,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean): THR
   m.customProgramCacheKey = () => (m5 ? 'building-m5' : 'building-m0');
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
+    wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\n#ifdef M5\nattribute vec4 aStyle;\nattribute vec4 aWall;\nvarying vec4 vStyle;\nvarying vec4 vWallA;\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef M5\nvStyle = aStyle;\nvWallA = aWall;\n#endif');

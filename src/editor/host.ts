@@ -19,6 +19,7 @@ import type { TerrainRenderer, TerrainMode } from '../render/terrain';
 import type { Ocean } from '../render/water/ocean';
 import type { DrawnRoads } from '../roads/drawn';
 import type { PlacedAssets } from '../render/placedAssets';
+import type { Weather } from '../render/weather';
 import type { GroundPaint } from '../render/groundPaint';
 import type { PowerLines } from '../render/powerLines';
 import type { Tunnels } from '../render/tunnels';
@@ -79,6 +80,8 @@ export interface EditorHost {
   powerLines(): Promise<PowerLines>;
   /** the tunnels placed in the editor, as the game draws them (src/render/tunnels.ts), made the first time asked */
   tunnels(): Promise<Tunnels>;
+  /** the weather (src/render/weather.ts: rain, wet, harmattan dust, lightning), made the first time asked */
+  weather(): Weather;
   /** the sculpting's texture on the terrain (src/render/sculptAtlas.ts), made the first time it is asked for (the
    *  sampler's `terrain.sculpt` with it); null until the terrain renderer is up */
   sculptAtlas(): SculptAtlas | null;

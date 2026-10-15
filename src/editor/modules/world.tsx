@@ -3,6 +3,7 @@
 // and the volumetric sky, the terrain's uniforms, gpuocean's parameters, StreetLife) and is saved as a change.
 import * as THREE from 'three';
 import { Btn } from '@sculptor/ui/controls';
+import { useEditor } from '@sculptor/state/store';
 import { host } from '../host';
 import { coalesce, settingsModule, type Field } from './settings';
 import type { SkyPresetName } from '../../sky/vendor/presets';
@@ -31,10 +32,12 @@ const applySun = coalesce(() => {
 /** the volumetric sky's day look, re-baked (its weather map and colour table: one read-back) after the last change */
 const cloudWant: Record<string, number> = {};
 let lookWant: SkyPresetName | null = null;
+/** the harmattan's dust in the sky (the weather): a thicker, whiter atmosphere */
+let dustWant = 0;
 const rebakeSky = coalesce(() => {
   const v = host().lighting?.vsky;
   if (!v) return;
-  const want = { ...cloudWant };
+  const want = { ...cloudWant }, dust = dustWant;
   v.looks = {
     ...v.looks,
     day: {
@@ -47,6 +50,11 @@ const rebakeSky = coalesce(() => {
         if (want.altitude !== undefined) s.altitude = want.altitude;
         if (want.windHeading !== undefined) w.heading = want.windHeading;
         if (want.windSpeed !== undefined) w.speed = want.windSpeed;
+        if (dust > 0) {
+          const a = p.atmosphere;
+          a.turbidity *= 1 + 3 * dust; a.mieScatteringStrength *= 1 + 2.5 * dust; a.fogDensity *= 1 + 5 * dust;
+          a.fogFarFadeStart *= 1 - 0.7 * dust;
+        }
       },
     },
   };
@@ -214,6 +222,58 @@ export const cloudsModule = () => settingsModule({
     cloudField('windSpeed', 'Wind speed (m/s)', 0, 40, 0.5),
   ],
   note: () => (host().lighting?.vsky ? 'The clouds move live; their colours and the haze follow when you let go.' : 'This preset draws the plain sky dome: no volumetric clouds (High and Ultra have them).'),
+});
+
+// ------------------------------------------------------------------ weather
+/** the weathers Accra has: each its rain, dust, wind, lightning and how much of the sky is cloud */
+const WEATHERS: Record<string, { label: string; rain: number; dust: number; wind: number; lightning: boolean; cover: number; look: SkyPresetName }> = {
+  clear: { label: 'Clear', rain: 0, dust: 0, wind: 3, lightning: false, cover: 0.3, look: 'partlyCloudy' },
+  harmattan: { label: 'Harmattan (dust, December to February)', rain: 0, dust: 0.75, wind: 5, lightning: false, cover: 0.08, look: 'hazy' },
+  overcast: { label: 'Overcast', rain: 0, dust: 0, wind: 4, lightning: false, cover: 0.88, look: 'partlyCloudy' },
+  rain: { label: 'Rain', rain: 0.55, dust: 0, wind: 6, lightning: false, cover: 0.93, look: 'stormyEvening' },
+  storm: { label: 'Thunderstorm', rain: 1, dust: 0, wind: 12, lightning: true, cover: 0.98, look: 'thunderstorm' },
+};
+
+function weatherField(k: 'rain' | 'dust' | 'wind' | 'windFrom', label: string, min: number, max: number, step: number): Field {
+  return {
+    k, label, type: 'number', min, max, step, group: 'Weather', get: () => host().weather().state[k],
+    set: (v) => {
+      host().weather().set({ [k]: Number(v) });
+      // (the dust is in the sky too: its atmosphere thicker and whiter, baked again)
+      if (k === 'dust' && Number(v) !== dustWant) { dustWant = Number(v); rebakeSky(); }
+    },
+  };
+}
+
+export const weatherModule = () => settingsModule({
+  id: 'weather', kind: 'weather', name: 'Weather', title: 'Weather', parentId: 'sky', icon: 'weather',
+  fields: [
+    {
+      k: 'preset', label: 'Weather', type: 'choice', group: 'Weather', options: Object.entries(WEATHERS).map(([value, w]) => ({ value, label: w.label })),
+      get: () => 'clear',
+      set: (v, d) => {
+        // a weather sets the row's own numbers and the clouds' cover (both rows then keep them)
+        const w = WEATHERS[String(v)] ?? WEATHERS.clear, s = useEditor.getState();
+        if (d.rain === w.rain && d.dust === w.dust && d.wind === w.wind && d.lightning === w.lightning) return;
+        queueMicrotask(() => {
+          const st = useEditor.getState(), me = st.entities.weather, cl = st.entities.clouds, sky = st.entities.sky;
+          if (me) st.updateEntity('weather', { data: { ...me.data, preset: String(v), rain: w.rain, dust: w.dust, wind: w.wind, lightning: w.lightning } });
+          // (the sky's look, Kobina's presets, and its cover: High and Ultra's volumetric sky)
+          if (host().lighting?.vsky) {
+            if (sky) st.updateEntity('sky', { data: { ...sky.data, look: w.look } });
+            if (cl) st.updateEntity('clouds', { data: { ...cl.data, coverage: w.cover } });
+          }
+        });
+        void s;
+      },
+    },
+    weatherField('rain', 'Rain', 0, 1, 0.01),
+    weatherField('dust', 'Harmattan dust', 0, 1, 0.01),
+    weatherField('wind', 'Wind (m/s)', 0, 25, 0.5),
+    weatherField('windFrom', 'Wind from (°)', 0, 360, 1),
+    { k: 'lightning', label: 'Lightning (in rain)', type: 'bool', group: 'Weather', get: () => host().weather().state.lightning, set: (v) => host().weather().set({ lightning: !!v }) },
+  ],
+  note: () => 'Rain falls round the camera (as many drops as the preset allows) and the city gets wet, drying over minutes when it stops; harmattan dust draws the haze in and colours it; lightning flashes in a storm. The clouds\' cover changes with the weather (High and Ultra).',
 });
 
 export const moonModule = () => settingsModule({

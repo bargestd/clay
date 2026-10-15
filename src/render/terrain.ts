@@ -19,7 +19,7 @@ import { PAINT_CLASSES } from '../gen/groundPaint';
 import { COAST, COAST_ACTIVE, EDGE_FADE, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import type { TerrainMaps } from '../workers/protocol';
 import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
-import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
+import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
 
 const P = 20;                          // quads per patch edge; NODE.size0 = P * MESH_STEP
 const MAX_NODES = 6000;
@@ -207,6 +207,7 @@ export class TerrainRenderer {
     m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, WATER_TEX: water, SCULPT: 0, PAINT: 0 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
+      wetPatch(sh, shared);
       sh.vertexShader = patchVertex(sh.vertexShader);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)

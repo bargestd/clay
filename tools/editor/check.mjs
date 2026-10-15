@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea,settlement,aquatic').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea,settlement,aquatic,weather').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -935,6 +935,37 @@ try {
     await shot('55-fishing-beach');
     await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.undo(); await new Promise((r) => setTimeout(r, 1500)); });
     console.log('aquatic: after undo', await page.evaluate(() => (window.__accra.editor.host.worldEdits.data.assets ?? []).filter((p) => p.zone).length));
+  }
+  if (steps.has('weather')) {
+    // a thunderstorm over Makola at street height (rain round the camera, the street wet, a flash now and then), then
+    // the harmattan; back to clear after
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, s = ed.store.getState();
+      s.isolate([]); s.select(['weather']);
+      const p = ed.host.frame.toLocal(5.5498, -0.2105), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      window.__accra.look(o.x, o.y, 6, 60, -4);
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+    });
+    const setW = (preset) => page.evaluate(async (pr) => {
+      const st = window.__accra.editor.store, e = st.getState().entities.weather;
+      st.getState().pushHistory('Weather');
+      st.getState().updateEntity('weather', { data: { ...e.data, preset: pr } });
+      await new Promise((r) => setTimeout(r, 400));
+      const w = window.__accra.editor.host.weather();
+      return { state: w.state, drawing: w.drawing };
+    }, preset);
+    console.log('weather: storm', JSON.stringify(await setW('storm')));
+    // (the wet comes on over a minute: hurried here)
+    await page.evaluate(() => { window.__accra.editor.host.shared.uWet.value = 0.9; });
+    await page.waitForTimeout(3500);
+    await shot('56-weather-storm');
+    console.log('weather: harmattan', JSON.stringify(await setW('harmattan')));
+    await page.evaluate(() => { window.__accra.editor.host.shared.uWet.value = 0; });
+    // (the sky is baked again after its last change: a second or so)
+    await page.waitForTimeout(3500);
+    await shot('57-weather-harmattan');
+    console.log('weather: clear', JSON.stringify(await setW('clear')));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

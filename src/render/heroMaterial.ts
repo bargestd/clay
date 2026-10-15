@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
 import { GRASS_GLSL } from './grassGlsl';
-import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
+import { HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
 
 /** Tileable value noise, four octaves in RGBA (4, 8, 16 and 32 cells across), sampled with mipmaps: one texture
  *  fetch replaces a dozen hashes per pixel, and distant surfaces get filtered noise instead of aliasing. */
@@ -127,6 +127,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '');
   opaque.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass });
+    wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aCol; attribute vec4 aPbr;${packed ? FACE_PARS : ''}

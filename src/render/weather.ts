@@ -1,0 +1,155 @@
+// Weather (the editor's Weather row under Sky; Clay's Weather made the game's): rain, the city wet after it, the
+// harmattan's dust, wind and lightning. What it costs:
+// - rain: one draw of thin streaks round the camera, placed and moved entirely in the vertex shader from the instance's
+//   number and the clock (no buffer but a quad, nothing on the CPU a frame but three uniforms); as many as
+//   Quality.rain, the lighter the rain the fewer drawn (the rest folded away in the vertex shader); none when dry;
+// - wet: shared.uWet in the city's materials (materials.ts wetPatch): darker, glossier surfaces; it comes on as rain
+//   falls and dries over minutes after;
+// - harmattan dust: the distance haze drawn in (the shared haze distance) and tinted the colour of the dust;
+// - lightning: in a storm, a flash now and then: a full-screen additive quad for a tenth of a second (one draw then).
+// Nothing exists until a weather is set; a clear sky costs nothing.
+import * as THREE from 'three';
+import type { SharedUniforms } from './materials';
+
+export interface WeatherState {
+  /** rain, 0..1 (0 dry) */
+  rain: number;
+  /** harmattan dust, 0..1 */
+  dust: number;
+  /** wind (m/s) and where it comes from (degrees from north) */
+  wind: number; windFrom: number;
+  lightning: boolean;
+}
+
+const DUST = new THREE.Color(0.78, 0.65, 0.5).convertSRGBToLinear();
+const BOX = 70, FALL = 9;
+
+export class Weather {
+  state: WeatherState = { rain: 0, dust: 0, wind: 2, windFrom: 225, lightning: false };
+  private rainMesh: THREE.Mesh | null = null;
+  private readonly rainU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uRain: { value: 0 }, uNight: { value: 0 } };
+  private flash: THREE.Mesh | null = null;
+  private flashT = 0;
+  private nextFlash = 0;
+  private wet = 0;
+  /** the haze's distance and the fog's colour as the sky last set them, and what this last made of them */
+  private hazeBase = 0;
+  private hazeSet = -1;
+  private readonly fogBase = new THREE.Color();
+  private readonly fogSet = new THREE.Color(-1, -1, -1);
+  private nearBase = 0; private farBase = 0; private nearSet = -1; private farSet = -1;
+
+  constructor(private readonly scene: THREE.Scene, private readonly shared: SharedUniforms, private readonly drops: number) {}
+
+  set(s: Partial<WeatherState>): void {
+    Object.assign(this.state, s);
+    if (this.state.rain > 0 && this.drops > 0 && !this.rainMesh) this.makeRain();
+  }
+
+  private makeRain(): void {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.instanceCount = this.drops;
+    const m = new THREE.ShaderMaterial({
+      uniforms: this.rainU, transparent: true, depthWrite: false,
+      vertexShader: /* glsl */ `
+        uniform vec3 uCam; uniform float uTime; uniform vec2 uWind; uniform float uRain;
+        varying vec2 vA;
+        vec3 h3(float n) { return fract(sin(vec3(n, n + 17.13, n + 41.71)) * vec3(43758.5453, 22578.1459, 19642.3490)); }
+        void main() {
+          vec3 h = h3(float(gl_InstanceID) * 1.618);
+          // (lighter rain: fewer drops; the rest out of the picture)
+          if (h.z * 0.999 > uRain) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = vec2(0.0); return; }
+          float B = ${BOX.toFixed(1)}, fall = ${FALL.toFixed(1)} + h.x * 2.0;
+          vec3 drift = vec3(uWind.x, -fall, uWind.y);
+          // where it is: a fixed place in a box that wraps round the camera, falling
+          vec3 p = vec3(h.x, h.y, fract(h.z * 7.31)) * B + drift * uTime;
+          p = uCam + (fract((p - uCam) / B) - 0.5) * B;
+          vec3 dir = normalize(drift), toCam = normalize(cameraPosition - p);
+          vec3 side = normalize(cross(dir, toCam));
+          // (a streak a pixel and a half wide wherever it is: as the eye and the camera see rain, a blur of its fall)
+          float d0 = distance(p, cameraPosition);
+          vec3 w = p + side * position.x * max(0.004, 0.0016 * d0) + dir * position.y * (0.7 + 0.45 * h.y);
+          float d = distance(w, cameraPosition);
+          // (along the streak, faded at its ends in the fragment; near and far drops fade out)
+          vA = vec2(position.y, smoothstep(0.6, 3.0, d) * (1.0 - smoothstep(B * 0.3, B * 0.5, d)));
+          gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uNight;
+        varying vec2 vA;
+        void main() { gl_FragColor = vec4(vec3(0.74, 0.78, 0.82) * (1.0 - 0.75 * uNight), vA.x * (1.0 - vA.x) * 4.0 * vA.y * 0.5); }`,
+    });
+    this.rainMesh = new THREE.Mesh(g, m);
+    this.rainMesh.name = 'weather_rain';
+    this.rainMesh.frustumCulled = false;
+    this.rainMesh.renderOrder = 50;
+    this.scene.add(this.rainMesh);
+  }
+
+  /** a frame: the rain's few uniforms, the wet coming on and drying, the dust on the haze, a storm's flash */
+  update(camera: THREE.Camera, dt: number, now: number): void {
+    const s = this.state, rad = ((s.windFrom + 180) * Math.PI) / 180;
+    if (this.rainMesh) {
+      this.rainMesh.visible = s.rain > 0;
+      if (s.rain > 0) {
+        this.rainU.uCam.value.copy(camera.position);
+        this.rainU.uTime.value = (now / 1000) % 600;
+        // (the wind blows the rain the way it goes: from `windFrom`)
+        this.rainU.uWind.value.set(Math.sin(rad) * s.wind, -Math.cos(rad) * s.wind);
+        this.rainU.uRain.value = s.rain;
+        this.rainU.uNight.value = this.shared.uNight.value;
+      }
+    }
+    // wet comes on in a minute or so of rain, dries in five once it stops
+    const want = Math.min(1, s.rain * 1.6);
+    this.wet += (want - this.wet) * Math.min(1, dt / (want > this.wet ? 40 : 300));
+    if (Math.abs(this.shared.uWet.value - this.wet) > 0.002 || (this.wet < 0.003 && this.shared.uWet.value !== 0)) this.shared.uWet.value = this.wet < 0.003 ? 0 : this.wet;
+    // dust: the haze drawn in and tinted (from what the sky last set, whenever it sets it again): at full dust its
+    // distance is 900 m, as a harmattan haze is, the way there taken in proportion (a log scale)
+    const fog = this.scene.fog as THREE.Fog | null;
+    if (this.shared.uHaze.value !== this.hazeSet) this.hazeBase = this.shared.uHaze.value;
+    if (fog && !fog.color.equals(this.fogSet)) this.fogBase.copy(fog.color);
+    if (fog && (fog.near !== this.nearSet || fog.far !== this.farSet)) { this.nearBase = fog.near; this.farBase = fog.far; }
+    const k = s.dust, f = k > 0 ? Math.exp((1 - k) * Math.log(this.hazeBase) + k * Math.log(Math.min(this.hazeBase, 900))) / this.hazeBase : 1;
+    this.hazeSet = this.hazeBase * f;
+    this.shared.uHaze.value = this.hazeSet;
+    if (fog) {
+      fog.color.copy(this.fogBase).lerp(DUST, k * 0.85); this.fogSet.copy(fog.color);
+      // (three's own fog, which the vegetation and others use, comes in with it)
+      fog.near = this.nearSet = this.nearBase * f; fog.far = this.farSet = this.farBase * Math.max(f, 0.08);
+    }
+    // lightning
+    if (s.lightning && s.rain > 0) {
+      if (now > this.nextFlash) {
+        this.flashT = 0.12 + Math.random() * 0.1;
+        this.nextFlash = now + 4000 + Math.random() * 14000;
+      }
+      if (this.flashT > 0 || this.flash) this.drawFlash(Math.max(0, this.flashT), camera);
+      this.flashT -= dt;
+    } else if (this.flash) this.flash.visible = false;
+  }
+
+  private drawFlash(t: number, camera: THREE.Camera): void {
+    if (!this.flash) {
+      this.flash = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+        uniforms: { uA: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+        vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: 'uniform float uA; void main() { gl_FragColor = vec4(vec3(0.75, 0.8, 1.0) * uA, 1.0); }',
+      }));
+      this.flash.name = 'weather_flash';
+      this.flash.frustumCulled = false;
+      this.flash.renderOrder = 9999;
+      this.scene.add(this.flash);
+    }
+    // (a double flicker)
+    const a = t > 0 ? (Math.sin(t * 90) > 0 ? 0.35 : 0.12) * Math.min(1, t * 12) : 0;
+    (this.flash.material as THREE.ShaderMaterial).uniforms.uA.value = a;
+    this.flash.visible = a > 0;
+    void camera;
+  }
+
+  /** what it draws (none when the weather is clear) */
+  get drawing(): boolean { return !!(this.rainMesh?.visible || this.flash?.visible); }
+}
