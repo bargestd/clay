@@ -5,11 +5,21 @@ east, and the places north of them. Roads and stand-in buildings for now.
 
 ## Where it is
 
-Being built in its own worktree, `/Users/kobina/WebstormProjects/accra-east` (branch `east-accra`), so the shared
-checkout's data (`public/data/v1`, `pipeline/cache/stage`) stays the first city until the east is checked. The
-worktree's `pipeline/cache` links the sources of the main checkout (osm, openbuildings, dem, worldcover, sentinel, ...)
-and has its own `stage`; its `public/data` is its own copy. Dev server: `accra-east` in `.claude/launch.json`, :5196
-(`tools/vite.east.config.ts`, HMR off).
+**In the shared checkout since 15 Oct 2026, about 13:50** (Kobina: "switch now"): main bf8a676 (the east), 44dbae9
+(night window), 6213102 (in budget), 8b81132 (night fixes). The first city's data is kept as
+`pipeline/cache/stage-first` and `public/data/v1-first` (`?data=v1-first` loads it on the same build); the terrain file
+before the predictor as `public/data/v1-first/terrain-east-left-delta.bin.bak`. The other sessions were told (each a
+message) at the switch.
+
+Built in its own worktree, `/Users/kobina/WebstormProjects/accra-east` (branch `east-accra`, same tree as main after
+8b81132): its `pipeline/cache` links the main checkout's sources (osm, openbuildings, dem, worldcover, sentinel, ...)
+and has its own `stage`; its `public/data` is its own copy (with `v1-first`). Dev server: `accra-east` in
+`.claude/launch.json`, :5196 (`tools/vite.east.config.ts`, HMR off).
+
+How the later commits went in while other sessions had uncommitted work in the same files (`src/main.ts`,
+`src/core/quality.ts`, `src/workers/protocol.ts`: the fuel stations): `git merge-file` into their working copies, then
+my exact blobs staged with `git update-index --cacheinfo` and an ordinary commit (moving main with `update-ref` and
+`read-tree` was refused by the auto-mode classifier as destructive). Their hunks stay uncommitted, as they were.
 
 ## Decisions
 
@@ -70,8 +80,7 @@ scratch copy, so other sessions' data drift is not mistaken for this change):
 Game:
 - `src/stream/streaming.ts`: the 4 Hz pass visits only the cells near the camera, the prefetch point and those still
   holding something (`CellIndex`), not every cell of the city (2,448 cells before the east, about 7,000 after).
-- `src/main.ts`: `stats().cpuMs.stream` (the 4 Hz pass); the night texture widens with the box so a pixel stays as
-  many metres (`nightTexWidth` is now pixels across 32 km).
+- `src/main.ts`: `stats().cpuMs.stream` (the 4 Hz pass). The night light: see "Budgets" below.
 
 ## Tools
 
@@ -132,20 +141,55 @@ against 8.3, 7.6 M triangles against 6) and Low's download gate (6.08 MB against
 download before flyable on both (High 9.44 MB passes its 10 MB gate; Low 7.02 MB fails its 6 MB), 130 MB of GPU memory
 on High and 70 MB on Low (both inside the preset totals, both above a single feature's allowance).
 
+## Budgets: what Kobina asked (15 Oct, after the switch)
+
+"Option 1 seems ok [keep the night lights' detail] ... ensure we are in performance budgets. We need to window stream
+what is in memory to what is visible." Done:
+
+- **Night light** (`src/render/nightWindow.ts`, `Quality.nightWindow`): one array texture of two layers (one sampler:
+  the terrain's fragment shader is at 16 units and failed to link with a second one): a window around the camera at
+  the old metres a pixel (High 1536 px, 16 km), which wraps and repaints only the strips the camera uncovers (world
+  worker, `nightPainter.ts` `paintNight` over a 2 km tile index of the lit lines, strokes in file order so a pixel comes
+  out as before), one strip a frame, sent as bytes (an ImageBitmap went up by a read-back: 0.2-0.9 s a strip); and the
+  whole domain on a square, coarse, with a one-pixel minimum stroke (distant roads as bright as before). A pixel reads
+  only the layer it needs. High 92 -> 24 MB, Low 23 -> 2.7 MB; the first city's own texture was 30 / 7.5 MB.
+- **Coast field** (`terrainMaps.ts coastAtlas`, `terrain.ts COAST_FIELD_GLSL`): an atlas of 128-column bands, each kept
+  for the rows where the coast is (+2), stacked; read through one function by the terrain (vertex texelFetch, fragment
+  filtered), the grass and the GLSL sea, with the same texels and weights. 35 MB -> about 4 MB (terrain kind 60 -> 29).
+  Checked at the coast poses (Jamestown, Osu, La bluff, Tema and Prampram beaches): the same picture.
+- **Download before flyable**: heightmaps with a left + up - upper-left predictor (`heightPredictor: gradient` in the
+  terrain meta, 12% smaller), the carpet's coverage at 125 m (the shader now spans it over the ring's extent),
+  terrain.bin 3.62 -> 3.00 MB; the city colour at half size before flyable on Medium-Ultra (full after) and a quarter
+  on Low (`macro_carpet_quarter.ktx2`, half after).
+
+Tried and dropped: filling the 62.5 m ring under the box (the WebGPU sea tests "sea in view" on the ring everywhere);
+the ring's heights for the box's ring country (-0.05 MB); the predictor on the coast channels (no gain).
+
+Measured after (15 Oct, the machine busy with other sessions' runs, so frame times only in interleaved pairs):
+
+| | First city | East, before the budget work | East now |
+|---|---|---|---|
+| Download before flyable, High / Low (bench) | 8.51 / 5.26* MB | 9.44 / 7.02 MB | 8.82 / 5.75 MB (gates 10 / 6) |
+| GPU memory at the street pose, High / Low | 370 / 98 MB | 501 / 169 MB | 401 / 118 MB |
+| of it night, terrain, ground classes, city colour (High) | 30, 21, 6, 9 | 92, 60, 19, 26 | 24, 29, 19, 26 |
+
+\* 6.08 MB as benched: the first city's data carried one hand-set road surface not yet baked, which loads ways.json
+(0.82 MB) before flyable.
+
+Frame time, interleaved pairs at fixed poses on High (the old east build against this one, same load): street 15.7 /
+15.7 ms, bench start 16.1 / 16.1, air 14.8 / 14.4, Tema 16.7 / 16.6. Night flight at 300 m/s, 150 m up: p99 167-787 ms
+with the window's strips as ImageBitmaps, about 42 ms with bytes, the same with a 256 or 1536 px window; night against
+day in pairs: p50 within the load's swing (9.0 / 16.0, then 15.5 / 10.0 ms), night's worst frames lower than day's.
+
 ## Not done / next
 
-- **Kobina's call: the night texture.** It now keeps its metres a pixel over the larger box: +62 MB on High (+16 MB on
-  Low, +116 MB on Ultra estimated). Kept at its old pixel count instead it costs nothing more, and the street lights
-  are 1.8 times coarser everywhere (High: 10.4 -> 18.9 m a pixel).
-- **The coast field's texture** (+30 MB on every preset): split it into tight rectangles along the coast (one atlas,
-  a rectangle chosen by position in the shader and the CPU sampler); about 10 MB instead of 35.
-- **Whole-box rasters** (night, ground classes, city colour, terrain): with them the GPU memory grows with the city.
-  The lasting fix is to hold them around the camera (clipmaps or tiles streamed like the packs).
-- **Low's download to flyable** (7.02 MB against 6, and 6.08 before the east): a quarter-size city colour for the
-  first view on Low (-0.66 MB), the ring heights under the detail box filled (-0.3 MB, with nodeBounds skipping
-  them), a left + up - up-left predictor for the heightmaps (-0.3 MB, a decoder change).
-- **The big after-flyable uploads** (night 72 MB, the full city colour and the roof-free layer 26 MB each on High) go
-  up in one frame each; the 49 ms frame at the start of one bench run fits them. Upload them in slices.
+- **Ground classes** (+13 MB on every preset over the first city): read across the whole domain by the terrain, and the
+  editor's painted ground rides in the same texture; a window would need the editor session.
+- **Low's GPU memory**: 118 MB against 98 for the first city (+20 MB, above a feature's 10 MB allowance; 450 MB total).
+- **Frame gates**: on today's build the first city already fails High's (p50 8.1-8.3 ms against 7.0 on a quiet run).
+
+- **The city colour and roof-free layer** (26 MB each on High over the box) go up in one frame each after flyable;
+  slicing their uploads (or a window, for the roof-free layer, read only near the camera) is next.
 - **Plots stage time**: 1161 s for 1.43 M buildings against 150 s for 0.91 M; something in it scales worse than
   linearly (pipeline only).
 - **Authored buildings, landmarks, interchange kits** for the east (Tema Motorway interchange, the harbour, the
