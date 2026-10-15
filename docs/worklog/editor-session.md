@@ -972,3 +972,50 @@ composite still leaves before reading the depth where the sea's frame has no wat
 Kobina does not want the check runs' screenshots in the repository: the 331 under `docs/screens/editor*/` and
 `docs/screens/kit*/` are deleted, and `.gitignore` keeps the tools' new ones out. The tools still write there; look
 at them and leave them. (The screenshots above in this log are in the history before this commit.)
+
+## 15 Oct 2026: Layers' group keys, the Blocks window redone, block picking with Ctrl and Shift
+
+Kobina's list, as built:
+
+- **Layers, in focus** (a click in it focuses it: `.hierarchy` has `tabIndex -1`): Ctrl/⌘+− shuts the selected groups,
+  Ctrl/⌘++ (=, keypad +) opens them (a world part opened this way makes its rows, as a click on its arrow does); with
+  Shift, every group shuts or opens. The groups are one pass over the entities (`parentIds`: a set of the ids that
+  parent a row) and one map of overrides, so O(n). Opening every group leaves a world part never opened (a block's
+  Buildings) shut: it would make a thousand rows and more. With no group selected the chord stays the camera's zoom.
+  The handler is React's on the panel and stops the event, so the editor's window-level zoom and the free camera's
+  speed (`freecam.ts` reads = and − with any modifier) never see it.
+- **The Blocks window** (`src/editor/ui/BlocksModal.tsx`, `BlockMap.tsx`, `src/editor/blocksWindow.ts`): G opens and
+  closes it (K still does). No window round it: the map is centre stage, 80vw × 80vh, on a dark backdrop (0.92, no
+  blur: the view keeps drawing under it); the title and a line about the block under the pointer (or what is picked)
+  at the top centre; a round close button in the screen's top right; the help behind a question mark in the bottom
+  left (`HintChip` with a `glyph`, a seam); the tools in a toolbox below the map, accent icon buttons: follow the
+  camera, the whole city, the camera's block, zoom out and in, name (a pop-up with the name field, one block picked),
+  lock or unlock, isolate and edit, fly there (the middle of the picks, higher for more), clear, show the whole city,
+  pick in the view (closes the map and keeps the Blocks tool), and the lists (isolated, named and locked, edited) in a
+  pop-up. + and − (and Ctrl/⌘ with them, kept from the page's zoom) zoom the map; Esc closes a pop-up, then the map.
+  Other single keys stop at the window, so nothing changes behind it.
+- **Closing gives back the tool**: opening remembers the tool (or the camera mode) in hand, arms Blocks, and closing
+  sets it back. It used to leave the grid tool and its cursor.
+- **What cannot be picked is cut out**: since the east, the grid (116 × 68) has a corner with no city in it. The frame's
+  `region` (two rectangles in `manifest.json`) says where the city is; `blockPickable` keeps a mask of the grid made
+  once from it, and the map is drawn clipped to those rectangles, so the empty corner is not drawn at all. Hover,
+  clicks, ranges, rectangles and the view's Shift-drag (`blocksInRect`) skip blocks outside it. `blockAt` is unchanged
+  (the other tools use it to file things by block).
+- **Picking blocks** (`clickBlock` in `modules/blocks.tsx`, for the map and for the Blocks tool in the view alike): a
+  click picks that block only; Ctrl/⌘-click adds it or takes it away and keeps the rest; Shift-click picks the
+  rectangle of blocks from the block clicked before (the anchor: the last plain or Ctrl/⌘ click) to this one, in place
+  of the picks (with Ctrl/⌘ too, added to them). Shift-drag still picks a rectangle. The view's click now carries
+  Ctrl/⌘ (`down.meta`).
+- Found on the way: the map's "City" button (fit) drew the map centred on the camera, because the draw it called
+  still saw `follow` on. A ref (`following`) now turns follow off before the draw.
+
+Checked on :5186 (1024 × 768): G opens it and the toolbox is one row; the whole city is the city's L shape with the
+north-west corner cut out; + and − zoom (keys and buttons); click, Cmd-click (2 picked, then one taken out of 72: 71)
+and Shift-click (a range of 72) on the map, and click, Cmd-click, Shift-click with the Blocks tool in the view (1, 2,
+12 picked); the help pins open; the lists and name pop-ups open (the name field focused with the place's name as its
+placeholder) and Esc shuts them first; G closes it and the Raise tool and its cursor are back; "pick in the view"
+keeps the Blocks tool. Layers with Sky selected: Cmd+− 109 → 103 rows, Cmd+= back to 109, Cmd+Shift+− 24 (the top
+level), Cmd+Shift+= 109; the page did not zoom. No console errors.
+
+Perf: editor only, nothing in the game's frame loop. The map draws on a change and on the camera moving a pixel
+(checked four times a second while open, as before); the keys are events; picks are a mask lookup. Not measured.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useEditor } from '@sculptor/state/store';
 import { planMerge } from '@sculptor/state/mergeEntities';
-import { childIdsOf } from '@sculptor/state/sceneGraph';
+import { childIdsOf, type EntityMap } from '@sculptor/state/sceneGraph';
 import { Icon } from './icons';
 import { LayerRow } from './LayerRow';
 import { openLayerMenu } from '../../../layerMenu';
@@ -79,6 +79,24 @@ interface DropState {
  */
 const WINDOW_FROM = 200;
 const WINDOW_MARGIN = 12;
+
+/** Accra Flight: the ids that are some entity's parent (every group with rows in it), in one pass over the entities */
+const parentIds = (entities: EntityMap): Set<string> => {
+  const out = new Set<string>();
+  for (const id in entities) {
+    const p = entities[id].parentId;
+    if (p && entities[p]) out.add(p);
+  }
+  return out;
+};
+
+/** Accra Flight: Ctrl/⌘ with + (=, the keypad's +) or − (_, the keypad's −): true to open, false to shut, null neither */
+const openChord = (e: React.KeyboardEvent): boolean | null => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+' || e.key === '=') return true;
+  if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.key === '-' || e.key === '_') return false;
+  return null;
+};
 
 export default function Hierarchy() {
   const entities = useEditor((s) => s.entities);
@@ -231,6 +249,40 @@ export default function Hierarchy() {
   const first = windowed ? Math.max(0, Math.floor(view.top / rowH.current) - WINDOW_MARGIN) : 0;
   const last = windowed ? Math.min(rows.length, Math.ceil((view.top + view.height) / rowH.current) + WINDOW_MARGIN) : rows.length;
 
+  /**
+   * Accra Flight (Kobina, 15 Oct 2026): with the panel in focus, Ctrl/⌘+− shuts the selected groups and Ctrl/⌘++ opens
+   * them; with Shift as well, every group in the scene shuts or opens. The groups are found in one pass over the
+   * entities (a set of the ids that parent a row) and set in one map of overrides: O(n) at most. Opening every group
+   * leaves a world part that has never been opened (a block's buildings, a thousand rows and more) shut: it makes its
+   * rows when it is opened by itself. With no group selected, the chord stays the camera's zoom.
+   */
+  const onKeys = useCallback(
+    (event: React.KeyboardEvent) => {
+      const open = openChord(event);
+      if (open === null) return;
+      const t = event.target as HTMLElement;
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return;
+      const parents = parentIds(entities);
+      if (event.shiftKey) {
+        const all = new Map<string, boolean>();
+        for (const id of parents) all.set(id, open);
+        setOpenOverrides(all);
+      } else {
+        const groups = selectedIds.filter((id) => parents.has(id) || entities[id]?.data.expandable === true);
+        if (!groups.length) return;
+        setOpenOverrides((current) => {
+          const next = new Map(current);
+          for (const id of groups) next.set(id, open);
+          return next;
+        });
+        if (open) for (const id of groups) if (entities[id]?.data.expandable === true) expandWorldPart(id);
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    [entities, selectedIds, expandWorldPart],
+  );
+
   const commitGroup = useCallback(() => {
     const name = draftName.trim() || 'Group';
     groupEntities([...selectedIds], name);
@@ -239,7 +291,7 @@ export default function Hierarchy() {
   }, [draftName, groupEntities, selectedIds]);
 
   return (
-    <div className="hierarchy">
+    <div className="hierarchy" tabIndex={-1} onKeyDown={onKeys}>
       {selectedIds.length > 0 && (
         <div className="hier-actions">
           {/* Structuring verbs on the left, destructive/copying ones on the

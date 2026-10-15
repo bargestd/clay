@@ -6,14 +6,14 @@
  * hand-built models) instead of Clay's generated terrain, lake and forest, and the keys are the game's: the flight
  * keys (W A S D, Q E, Shift, + -) and N night, T editor stay theirs, so scale is X rather than S and the dock toggles
  * (T / N in Clay) are left to the rails. Clay's brush keys are Clay's (Kobina, 15 Oct 2026): P raise, L lower,
- * B paint (the game's P perf and L labels give way while the editor is open; ` still shows the perf), so the Blocks
- * window is K.
+ * B paint (the game's P perf and L labels give way while the editor is open; ` still shows the perf). The Blocks
+ * window is G (Kobina, 15 Oct 2026), and K as it was; either closes it again.
  */
 import { useEditor } from './store';
 import { applyZoomCommand, getZoomApi, resolveZoomShortcut } from '@sculptor/viewport/zoomShortcut';
 import { seedScene } from '../../../seed';
 import { saveAll } from '../../../actions';
-import { useTools } from '../../../tools';
+import { toggleBlocks } from '../../../blocksWindow';
 import { SCULPT_RADIUS_MAX } from '@sculptor/modules/terrain/sculpt';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -49,7 +49,7 @@ let hotkeysInstalled = false;
  *
  *   V/M/R/X  select / move / rotate / scale (stretch)
  *   B paint ground · P raise · L lower (Clay's brush keys)
- *   K blocks (the Blocks window, and picking grid blocks in the view) · I isolate the picked blocks (again: show the whole city)
+ *   G (or K) the Blocks window, open and closed · I isolate the picked blocks (again: show the whole city)
  *   O / H / F  camera: orbit / pan(hand) / fly · Z zoom (scrubby)
  *   Ctrl+Shift+0 frame the selection
  *   [ / ]    brush radius  + / -
@@ -103,7 +103,7 @@ export function installHotkeys() {
       case 'p': s.setTool('sculpt.raise'); break;
       case 'l': s.setTool('sculpt.lower'); break;
       // the grid
-      case 'k': s.setTool('blocks'); useTools.getState().set({ blocksOpen: true }); break;
+      case 'g': case 'k': toggleBlocks(); break;
       case 'i': s.isolate(s.isolated.length ? [] : s.blocks); break;
       // camera modes (Clay's keys; the game's own flight keys, W A S D Q E, work in every mode)
       case 'o': s.setCameraMode('orbit'); break;

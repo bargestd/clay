@@ -538,7 +538,7 @@ export default function ToolOptions() {
             <MiniBtn onClick={() => setBlocks([])}>Clear</MiniBtn>
           </div>
         </Col>
-        <Hint>click a block of the 500 m grid · Shift-click adds or removes one · Shift-drag picks a rectangle · I isolates the picked blocks: their buildings and plants become editable one by one</Hint>
+        <Hint>click a block of the 500 m grid · Ctrl/⌘-click adds or removes one · Shift-click picks the range from the last block clicked · Shift-drag picks a rectangle · I isolates the picked blocks: their buildings and plants become editable one by one · G opens the city's map</Hint>
       </>
     );
   } else if (tool === 'place.structure') {

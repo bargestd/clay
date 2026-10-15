@@ -10,6 +10,7 @@ import { Icon } from './icons';
 import SearchBox from '../../../ui/SearchBox';
 import { GameControls, LocationPin } from '../../../ui/GameStatus';
 import { useTools } from '../../../tools';
+import { openBlocks } from '../../../blocksWindow';
 
 /**
  * The old hint read "LMB sculpt/paint · drag to orbit" for every tool, which stopped being
@@ -24,7 +25,7 @@ const navigationHint = (navMode: boolean, cameraMode: string, tool: string): str
   if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale') {
     return 'click selects · drag orbits · right-drag pans · wheel zooms · F flies to the selection';
   }
-  if (tool === 'blocks') return 'click a block · Shift-click adds · Shift-drag a rectangle · I isolates';
+  if (tool === 'blocks') return 'click a block · Ctrl/⌘-click adds or removes · Shift-click a range · Shift-drag a rectangle · I isolates';
   if (tool === 'area.draw') return 'click the corners · Enter or double-click closes · Esc cancels';
   return `${tool} — click to use · drag orbits · wheel zooms`;
 };
@@ -38,8 +39,8 @@ function EditSwitches() {
   const whiteBox = useTools((s) => s.whiteBox);
   return (
     <span className="gamectl">
-      <button className={`status-tool-btn ${tool === 'blocks' ? 'on' : ''}`} title="Blocks (K): the city's map of 500 m blocks, to name, lock, pick and isolate them; in the view a click picks a block, Shift-click adds one, Shift-drag a rectangle"
-        onClick={() => { useEditor.getState().setTool('blocks'); useTools.getState().set({ blocksOpen: true }); }}>
+      <button className={`status-tool-btn ${tool === 'blocks' ? 'on' : ''}`} title="Blocks (G): the city's map of 500 m blocks, to name, lock, pick and isolate them"
+        onClick={openBlocks}>
         <Icon name="blocks" size={13} /> Blocks
       </button>
       <button className={`status-tool-btn ${isolated.length ? 'on' : ''}`} disabled={!isolated.length && !blocks.length}

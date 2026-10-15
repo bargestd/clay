@@ -73,9 +73,11 @@ export interface HintChipProps {
   readonly tone?: HintTone;
   /** Overrides the tone's own name in the button's accessible label. */
   readonly label?: string;
+  /** Accra Flight: a glyph other than the tone's (the Blocks window's help is a question mark) */
+  readonly glyph?: string;
 }
 
-export function HintChip({ children, tone = 'info', label }: Readonly<HintChipProps>) {
+export function HintChip({ children, tone = 'info', label, glyph }: Readonly<HintChipProps>) {
   const [open, setOpen] = useState(false);
   /** Set by a click. A pinned panel ignores the pointer leaving. */
   const [pinned, setPinned] = useState(false);
@@ -208,7 +210,7 @@ export function HintChip({ children, tone = 'info', label }: Readonly<HintChipPr
           }
         }}
       >
-        <Icon name={TONE_GLYPH[tone]} size={13} />
+        <Icon name={glyph ?? TONE_GLYPH[tone]} size={13} />
       </button>
       {/*
         The prose itself, always in the document and never visible.

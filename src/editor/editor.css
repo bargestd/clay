@@ -114,55 +114,73 @@
 /* an interchange's decks in Properties */
 .deck { padding: 6px 0; border-top: 1px solid var(--border); }
 .deck-picked { background: var(--accent-tint); border-radius: 5px; padding: 6px; }
+/* Layers takes the focus when clicked (its Ctrl/⌘+− and + shut and open groups: Hierarchy.tsx); no ring for that */
+.hierarchy:focus { outline: none; }
 /* the Blocks tool's Shift-drag rectangle */
 .block-rect { position: fixed; z-index: 50; border: 1px solid #f06808; background: rgba(240, 104, 8, 0.12); pointer-events: none; }
 
-/* the Blocks window's map (src/editor/ui/BlockMap.tsx) */
-.block-map { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.bm-canvas { position: relative; aspect-ratio: 4 / 3; min-height: 120px; }
-.bm-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 6px; border: 1px solid var(--border);
-  box-sizing: border-box; cursor: crosshair; touch-action: none; background: #17191d; }
-.bm-bar { display: flex; gap: 4px; align-items: center; }
-.bm-bar .bm-gap { flex: 1; }
-.bm-bar .mini-btn { font: inherit; font-size: 11px; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px; padding: 2px 8px; cursor: pointer; }
-.bm-bar .mini-btn.on { background: var(--accent); border-color: transparent; color: var(--accent-on); }
-.bm-info { font-size: 11px; color: var(--muted); min-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bm-info b { color: var(--text-strong); font-weight: 600; }
+/* the Blocks window (src/editor/ui/BlocksModal.tsx, BlockMap.tsx): no window round it. The map is centre stage, 80% of
+   the screen each way, on a dark backdrop; the title above it, the toolbox below it, the close button in the screen's
+   top right corner, the help in its bottom left. No blur behind it: the view keeps drawing under the backdrop. */
+.bgrid { position: fixed; inset: 0; z-index: 60; background: rgba(9, 10, 13, 0.92); color: var(--text); outline: none; }
+.bgrid-title { position: absolute; top: 0; left: 50%; transform: translateX(-50%); height: 10vh; width: min(80vw, 900px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; pointer-events: none; }
+.bgrid-title h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: .01em; color: var(--text-strong); }
+.bgrid-title h2 svg { color: var(--accent); }
+.bgrid-title p { margin: 0; max-width: 100%; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bgrid-title p b { color: var(--text-strong); font-weight: 600; }
+.bgrid-x { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--text-strong); cursor: pointer; box-shadow: var(--shadow-pop); }
+.bgrid-x:hover { background: var(--accent); border-color: transparent; color: var(--accent-on); }
+.bgrid-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bgrid-map { position: absolute; left: 10vw; top: 10vh; width: 80vw; height: 80vh; }
+/* the canvas draws only the city (the grid's empty corners are cut out); its edges fade so a panned map does not end
+   on a hard line */
+.bgrid-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent),
+    linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent),
+    linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 18px), transparent); mask-composite: intersect; }
+.bgrid-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+.bgrid-tools { position: absolute; left: 2vw; right: 2vw; top: 90vh; height: 10vh; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.bgrid-tools > * { pointer-events: auto; }
+.bgrid-box { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 5px; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-pop); }
+.bgrid-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--accent); cursor: pointer; }
+.bgrid-btn:hover:not(:disabled) { background: var(--accent-tint-strong); color: var(--accent-text); }
+.bgrid-btn.on { background: var(--accent); color: var(--accent-on); }
+.bgrid-btn.on:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-on); }
+.bgrid-btn:disabled { opacity: .32; cursor: default; }
+.bgrid-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bgrid-sep { width: 1px; align-self: stretch; margin: 6px 4px; background: var(--border); }
+.bgrid-anchor { position: relative; display: inline-flex; }
+.bgrid-pop { position: absolute; bottom: calc(100% + 14px); left: 50%; transform: translateX(-50%); z-index: 2; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-pop-up); padding: 10px 12px; font-size: 12px; text-align: left; }
+.bgrid-name { width: 280px; }
+.bgrid-name label { display: flex; flex-direction: column; gap: 6px; }
+.bgrid-name label span { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.bgrid-name input { font: inherit; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.bgrid-name input:focus { outline: none; border-color: var(--accent); }
+.bgrid-name p { margin: 8px 0 0; color: var(--muted); }
+.bgrid-lists { width: 340px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.bgrid-lists h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.bgrid-help { position: absolute; left: 14px; bottom: 14px; }
+.bgrid-help .hint-btn { width: 40px; height: 40px; border: 1px solid var(--border); background: var(--panel); color: var(--accent); box-shadow: var(--shadow-pop); }
+.bgrid-help .hint-btn svg { width: 20px; height: 20px; }
+.bgrid-help .hint-btn:hover, .bgrid-help .hint-btn-on { background: var(--accent); border-color: transparent; color: var(--accent-on); }
+.bmod-note { margin: 4px 0; color: var(--muted); font-size: 12px; }
 .bm-list { display: flex; flex-direction: column; gap: 2px; }
 .bm-row { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: baseline; text-align: left; font: inherit; font-size: 12px;
   color: var(--text); background: transparent; border: 0; border-radius: 5px; padding: 4px 6px; cursor: pointer; }
 .bm-row:hover { background: var(--accent-2-tint); }
-.bm-row.on { background: var(--accent-tint-strong); }
 .bm-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bm-row em { font-style: normal; color: var(--muted); font-size: 11px; }
-
-/* the Blocks window (src/editor/ui/BlocksModal.tsx) */
-.bmod-back { position: fixed; inset: 0; z-index: 60; background: rgba(8, 9, 11, 0.55); display: flex; align-items: center; justify-content: center; padding: 24px; }
-.bmod { width: min(1280px, 100%); height: min(860px, 100%); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border);
-  border-radius: 10px; box-shadow: var(--shadow-modal); overflow: hidden; color: var(--text); }
-.bmod-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
-.bmod-head b { color: var(--text-strong); font-size: 13px; }
-.bmod-sub { color: var(--muted); font-size: 11px; flex: 1; }
-.bmod-x { background: transparent; border: 0; color: var(--text); cursor: pointer; padding: 4px; border-radius: 5px; }
-.bmod-x:hover { background: var(--accent-2-tint); }
-.bmod-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; padding: 12px; }
-.bmod-body .block-map { min-height: 0; }
-.bmod-body .bm-canvas { aspect-ratio: auto; flex: 1; min-height: 200px; }
-.bmod-side { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
-.bmod-side h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.bmod-side .btn-row { margin-top: 6px; }
-.bmod-side .btn:disabled { opacity: .45; cursor: default; }
-.bmod-note { margin: 4px 0; color: var(--muted); font-size: 12px; }
-.bmod-field { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.bmod-field span { color: var(--muted); width: 40px; }
-.bmod-field input { flex: 1; font: inherit; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; padding: 5px 7px; }
-.bmod-field input:focus { outline: none; border-color: var(--accent); }
-.bmod-foot { padding: 7px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
-@media (max-width: 760px) {
-  .bmod-back { padding: 0; }
-  .bmod { border-radius: 0; }
-  .bmod-body { grid-template-columns: 1fr; grid-template-rows: minmax(240px, 1fr) auto; }
-  .bmod-side { max-height: 40vh; }
+@media (max-width: 640px) {
+  .bgrid-map { left: 3vw; width: 94vw; top: 11vh; height: 68vh; }
+  .bgrid-tools { top: 80vh; height: 20vh; align-items: flex-start; padding-top: 8px; }
+  .bgrid-btn { width: 32px; height: 32px; }
+  .bgrid-x { width: 36px; height: 36px; top: 10px; right: 10px; }
 }
 
 /* the blocks' names over the view (src/editor/modules/blocks.tsx Labels3D) */

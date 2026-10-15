@@ -1,10 +1,11 @@
-// The grid's blocks: the 500 m chunks the city is generated and streamed in. With the Blocks tool (K) a click picks a
-// block, Shift-click adds or removes one, Shift-drag picks a rectangle; Isolate (I) then shows only the picked blocks
-// (every streamed layer outside them is hidden), frames them, and puts a row for each in Layers whose Buildings and
-// Plants open into one entity per building and per plant: each selectable, editable and movable on its own. Saved,
-// they go back into the block's merged meshes and instanced plants, so the game draws them in the draws it always did.
-// The Blocks window shows the whole city as a map with the grid on it (src/editor/ui/BlocksModal.tsx), to find a block,
-// name it, lock it, pick it and isolate it from there.
+// The grid's blocks: the 500 m chunks the city is generated and streamed in. With the Blocks tool a click picks a
+// block, Ctrl/⌘-click adds or removes one, Shift-click picks a range, Shift-drag a rectangle (clickBlock); Isolate (I)
+// then shows only the picked blocks (every streamed layer outside them is hidden), frames them, and puts a row for
+// each in Layers whose Buildings and Plants open into one entity per building and per plant: each selectable, editable
+// and movable on its own. Saved, they go back into the block's merged meshes and instanced plants, so the game draws
+// them in the draws it always did.
+// The Blocks window (G) shows the whole city as a map with the grid on it (src/editor/ui/BlocksModal.tsx), to find a
+// block, name it, lock it, pick it and isolate it from there. Blocks outside the city's data cannot be picked.
 import * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
 import { registerExpander, useEditor } from '@sculptor/state/store';
@@ -44,6 +45,68 @@ export function blockBounds(key: string): [number, number, number, number] {
   return [b[0], b[1], b[2], b[3]];
 }
 
+type Rect4 = [number, number, number, number];
+
+/** the rectangles the city's data covers (the frame's `region`: since the east, the first city and the east beside
+ *  it, with a corner of the grid in neither), or the whole grid when the data says nothing */
+export function cityRegions(): Rect4[] {
+  const h = host(), r = (h.manifest.frame as { region?: Rect4[] }).region;
+  return r?.length ? r : [h.frame.detail];
+}
+
+let pickMask: { frame: unknown; m: Uint8Array } | null = null;
+
+/** whether a block can be picked: in the grid and over the city's data (a mask of the grid, made once) */
+export function blockPickable(key: string | null): boolean {
+  if (!key) return false;
+  const f = host().frame;
+  if (pickMask?.frame !== f) {
+    const m = new Uint8Array(f.chunksX * f.chunksY), regs = cityRegions();
+    for (let j = 0; j < f.chunksY; j++) for (let i = 0; i < f.chunksX; i++) {
+      const [x0, y0, x1, y1] = f.chunkBounds(i, j);
+      m[j * f.chunksX + i] = regs.some((r) => x0 < r[2] && x1 > r[0] && y0 < r[3] && y1 > r[1]) ? 1 : 0;
+    }
+    pickMask = { frame: f, m };
+  }
+  const [ci, cj] = parseKey(key);
+  return ci >= 0 && cj >= 0 && ci < f.chunksX && cj < f.chunksY && pickMask.m[cj * f.chunksX + ci] === 1;
+}
+
+/** the pickable blocks of the rectangle with these two blocks at its corners */
+export function blocksBetween(a: string, b: string): string[] {
+  const [ai, aj] = parseKey(a), [bi, bj] = parseKey(b), out: string[] = [];
+  for (let j = Math.min(aj, bj); j <= Math.max(aj, bj); j++) {
+    for (let i = Math.min(ai, bi); i <= Math.max(ai, bi); i++) { const k = keyOf(i, j); if (blockPickable(k)) out.push(k); }
+  }
+  return out;
+}
+
+/** the block a Shift-click ranges from: the last one clicked alone or with Ctrl/⌘ */
+let anchor: string | null = null;
+
+/**
+ * A click on a block, in the Blocks window or with the Blocks tool in the view (Kobina, 15 Oct 2026). Alone it picks
+ * that block only; with Ctrl/⌘ it adds the block, or takes it away, and keeps the rest; with Shift it picks the
+ * rectangle of blocks from the one clicked before to this one (with Ctrl/⌘ too, it adds that rectangle). A click
+ * outside the city clears the picks, unless a modifier is held.
+ */
+export function clickBlock(key: string | null, shift: boolean, toggle: boolean): void {
+  const s = useEditor.getState();
+  if (!key || !blockPickable(key)) {
+    if (!shift && !toggle) { s.setBlocks([]); anchor = null; }
+    return;
+  }
+  if (shift && anchor && blockPickable(anchor)) {
+    const range = blocksBetween(anchor, key);
+    if (!toggle) { s.setBlocks(range); return; }
+    const had = new Set(s.blocks);
+    s.setBlocks([...s.blocks, ...range.filter((k) => !had.has(k))]);
+    return;
+  }
+  s.setBlocks([key], toggle);
+  anchor = key;
+}
+
 const v = new THREE.Vector3();
 
 /** the blocks whose middles fall in a rectangle of the screen (client pixels), near enough to matter */
@@ -53,7 +116,7 @@ export function blocksInRect(x0: number, y0: number, x1: number, y1: number): st
   const out: string[] = [];
   for (let ci = 0; ci < f.chunksX; ci++) for (let cj = 0; cj < f.chunksY; cj++) {
     const [cx, cy] = f.chunkCentre(ci, cj);
-    if (Math.hypot(cx - cam.position.x, cy + cam.position.z) > 12000) continue;
+    if (Math.hypot(cx - cam.position.x, cy + cam.position.z) > 12000 || !blockPickable(keyOf(ci, cj))) continue;
     v.set(cx, Math.max(h.terrain.heightAt(cx, cy), 0), -cy).project(cam);
     if (v.z > 1) continue;
     const sx = viewRect.x + ((v.x + 1) / 2) * viewRect.w, sy = viewRect.y + ((1 - v.y) / 2) * viewRect.h;

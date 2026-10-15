@@ -2,8 +2,9 @@
 // icons.tsx: lucide by name, `registerIcon` for anything it lacks), so the toolbar, the Layers tree and the dock
 // tabs name them the way they name Clay's.
 import {
-  Box, BrickWall, Building2, Car, CircleDot, Copyright, Crosshair, Focus, Gauge, Grid3x3, Landmark, LogOut, MapPin, Moon, Pentagon, Search, Sprout, Tag,
-  TreePine, Triangle, Volume2, VolumeX,
+  Box, BrickWall, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
+  LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pentagon, PenLine, Plane, Search, SquareDashed, Sprout, Tag, TreePine, Triangle,
+  Volume2, VolumeX, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -41,6 +42,22 @@ export function registerAccraIcons(): void {
   // the status bar's speaker: the game's sound on and off
   registerIcon('sound.on', Volume2);
   registerIcon('sound.off', VolumeX);
+  // the Blocks window: its close, its help, and its toolbox
+  registerIcon('x', X);
+  registerIcon('help', CircleHelp);
+  registerIcon('bm.follow', LocateFixed);
+  registerIcon('bm.city', Maximize);
+  registerIcon('bm.here', MapPin);
+  registerIcon('bm.zoomIn', ZoomIn);
+  registerIcon('bm.zoomOut', ZoomOut);
+  registerIcon('bm.name', PenLine);
+  registerIcon('bm.lock', Lock);
+  registerIcon('bm.unlock', LockOpen);
+  registerIcon('bm.fly', Plane);
+  registerIcon('bm.clear', SquareDashed);
+  registerIcon('bm.all', Globe);
+  registerIcon('bm.view', MousePointerClick);
+  registerIcon('bm.lists', List);
   // kinds (Layers rows) and the panels named after them
   registerIcon('block', Grid3x3);
   registerIcon('structure', Bridge);

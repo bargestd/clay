@@ -25,7 +25,7 @@ import { accraModules, gizmoFor, lockedNow, moduleFor, moduleOf, worldOf, type P
 import { host } from './host';
 import { onFrame } from './frame';
 import { viewRect } from '../ui/viewport';
-import { blockAt, blocksInRect } from './modules/blocks';
+import { blockAt, blocksInRect, clickBlock } from './modules/blocks';
 import { blockLabel, isLocked } from './blockMeta';
 import { areaClick, finishArea, cancelArea, surfaceClick } from './modules/roads';
 import { cancelWall, finishWall, wallClick } from './modules/walls';
@@ -44,7 +44,7 @@ export class Interaction {
   private readonly bbox = new THREE.Box3();
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
-  private down: { x: number; y: number; t: number; button: number; shift: boolean; alt?: boolean; rect: boolean } | null = null;
+  private down: { x: number; y: number; t: number; button: number; shift: boolean; alt?: boolean; meta?: boolean; rect: boolean } | null = null;
   private readonly rectEl: HTMLDivElement;
   private attached: string | null = null;
   private frames = 0;
@@ -263,7 +263,7 @@ export class Interaction {
       h.nav.enabled = false;                     // Shift-drag is the camera's pan elsewhere; here it picks blocks
       this.rectEl.hidden = true;
     }
-    this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, alt: e.altKey, rect };
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, shift: e.shiftKey, alt: e.altKey, meta: e.ctrlKey || e.metaKey, rect };
   }
 
   private onMove(e: PointerEvent): void {
@@ -306,7 +306,7 @@ export class Interaction {
       useEditor.getState().setBlocks(keys, true);
       return;
     }
-    if (moved < CLICK_PX && performance.now() - d.t < CLICK_MS && e.target === h.canvas) this.click(e.clientX, e.clientY, d.shift, d.alt === true);
+    if (moved < CLICK_PX && performance.now() - d.t < CLICK_MS && e.target === h.canvas) this.click(e.clientX, e.clientY, d.shift, d.alt === true, d.meta === true);
   }
 
   private probe(x: number, y: number): MenuProbe {
@@ -314,7 +314,7 @@ export class Interaction {
     return { pointer: { x, y }, ray: this.setRay(x, y).clone(), selection: s.selectedIds, tool: s.activeTool };
   }
 
-  private click(x: number, y: number, shift: boolean, alt = false): void {
+  private click(x: number, y: number, shift: boolean, alt = false, meta = false): void {
     const s = useEditor.getState();
     const tool = s.activeTool;
     const h = host();
@@ -346,8 +346,7 @@ export class Interaction {
     const p = at;
     if (!p) return;
     if (tool === 'blocks') {
-      const key = blockAt(p.x, -p.z);
-      if (key) s.setBlocks([key], shift);
+      clickBlock(blockAt(p.x, -p.z), shift, meta);
     } else if (PLACE_TOOLS.has(tool)) {
       placeAtPoint(tool, p.x, p.y, p.z);
     } else if (tool === 'area.draw') {
