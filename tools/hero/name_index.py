@@ -43,7 +43,7 @@ def main() -> None:
     pos = {SRC[b["src"]] + str(b["key"]): (float(b["cx"]), float(b["cy"]), float(b["poly"].area)) for b in bt if b["src"] != 2}
     names: dict[str, tuple[float, float, float]] = {}
     for bid, name in pairs:
-        if GENERIC.match(name) or "(" in name or name[:1].islower():     # descriptions ("car park in front of ...") are not names
+        if not name or GENERIC.match(name) or "(" in name or name[:1].islower():     # descriptions ("car park in front of ...") are not names
             continue
         base = name.split(",")[0].strip()                       # "The Signature, south-east tower" -> "The Signature"
         short = PART.sub("", base).strip()

@@ -34,6 +34,8 @@ const DECK = { barH: 1.07, barW: 0.5, slab: 0.32, step: 3, pierEvery: 28,
   low: 1.5,
   /** an approach carries no barrier where it is lower than this (the last metres of a ramp, the run-out beyond it) */
   barFrom: 0.6 };
+/** the parapet-and-railing edge (DeckEnv.edge 'rail'): parapet height and width, post height above it, rail heights */
+const RAIL = { h: 0.55, w: 0.35, post: 0.65, rails: [0.18, 0.38, 0.58] };
 const CONCRETE: Rgb = [214, 212, 206], CONCRETE_DK: Rgb = [196, 194, 188], PANEL: Rgb = [206, 202, 194], STEEL: Rgb = [128, 132, 136];
 
 /** what a deck is made from: a centreline with heights above the ground (`e`) or absolute (`z`) per vertex */
@@ -212,6 +214,11 @@ function convexHull(p: number[]): number[] {
 
 /** where a deck stands: the ground, the roads below (piers keep clear of them), and cut lines (no abutment there) */
 export interface DeckEnv { ground(x: number, y: number): number; inRoad(x: number, y: number): boolean; cut(x: number, y: number): boolean;
+  /** the deck's edge: an F-shape concrete barrier (default), or a low concrete parapet carrying a steel railing of posts
+   *  and three rails (Kwame Nkrumah Interchange and others, from Street View) */
+  edge?: 'f' | 'rail';
+  /** whether another deck passes over (x, y) between heights z0 and z1 (lamp posts are left out under it) */
+  overhead?(x: number, y: number, z0: number, z1: number): boolean;
   /** the ground before any grading (TerrainSampler.naturalAt): heights given above the ground (`e`) are above this, so
    *  a deck over a cutting stays at the level of the land it was built on. Defaults to `ground` */
   natural?(x: number, y: number): number }
@@ -224,13 +231,16 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
   const D = Math.min(2.2, Math.max(1.3, 1.15 + 0.035 * W));         // girder depth
   const webTop = Math.min(hw - 0.6, 0.34 * W), webBot = Math.max(0.9, 0.24 * W);
   const CB = L.concreteClean, PNL = L.msePanel;
+  const railed = env.edge === 'rail';
+  const bw = railed ? RAIL.w : DECK.barW;
   const P = (i: number, off: number, dz: number, low = 0): [number, number, number] =>
     [d.x[i] + d.nx[i] * off, d.y[i] + d.ny[i] * off, d.z[i] + dz - low];
   /** the left half's outline (n, dz, layer, colour) from the road edge outwards and down; `ground` = embankment wall */
   const profile = (bar: boolean): [number, number, number, Rgb][] => {
-    const o = bar ? hw + DECK.barW : hw;
+    const o = bar ? hw + bw : hw;
     const pts: [number, number, number, Rgb][] = [];
-    if (bar) pts.push([hw, 0, CB, CONCRETE], [hw + 0.06, 0.07, CB, CONCRETE], [hw + 0.24, 0.3, CB, CONCRETE],
+    if (bar && railed) pts.push([hw, 0, CB, CONCRETE], [hw + 0.03, RAIL.h, CB, CONCRETE], [o, RAIL.h, CB, CONCRETE]);
+    else if (bar) pts.push([hw, 0, CB, CONCRETE], [hw + 0.06, 0.07, CB, CONCRETE], [hw + 0.24, 0.3, CB, CONCRETE],
       [hw + 0.32, DECK.barH, CB, CONCRETE], [o, DECK.barH, CB, CONCRETE]);
     else pts.push([hw, 0, CB, CONCRETE]);
     pts.push([o, -DECK.slab, CB, CONCRETE_DK]);
@@ -273,9 +283,10 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
         if (side === 1) s.quad(ra[j], rb[j], rb[j + 1], ra[j + 1]);
         else s.quad(ra[j], ra[j + 1], rb[j + 1], rb[j]);
       }
+      if (bar && railed) railing(s, P, a, i, side, hw + bw / 2);
       if (!span) {
         // precast panel wall from the slab edge down to the ground on its own side
-        const o = (bar ? hw + DECK.barW : hw) * side;
+        const o = (bar ? hw + bw : hw) * side;
         const pa = P(a, o, -DECK.slab), pb = P(i, o, -DECK.slab);
         const ga = env.ground(pa[0], pa[1]) - 0.35, gb = env.ground(pb[0], pb[1]) - 0.35;
         if (pa[2] - ga > 0.05 || pb[2] - gb > 0.05) {
@@ -292,7 +303,7 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
     if (env.cut(d.x[i], d.y[i])) continue;
     const e = d.z[i] - d.g[i];
     if (e < 0.4) continue;
-    const ob = hw + DECK.barW, bot = span ? -D : d.g[i] - d.z[i] - 0.35;
+    const ob = hw + bw, bot = span ? -D : d.g[i] - d.z[i] - 0.35;
     const cnr = [P(i, ob, 0), P(i, -ob, 0), P(i, -ob, bot), P(i, ob, bot)].map((p) => s.v(p[0], p[1], p[2], span ? CB : PNL, span ? CONCRETE_DK : PANEL));
     // faces outward along the deck: +t at the end, -t at the start
     if (dir > 0) s.quad(cnr[0], cnr[1], cnr[2], cnr[3]); else s.quad(cnr[0], cnr[3], cnr[2], cnr[1]);
@@ -306,8 +317,32 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
     for (let k = 1; k + 1 < ids.length; k++) s.tri(ids[0], ids[k], ids[k + 1]);
   }
   if (span && !d.bare) deckPiers(env, s, d, D);
-  if (!d.bare) deckLights(s, d);
+  if (!d.bare) deckLights(env, s, d, bw, railed ? RAIL.h : DECK.barH);
   deckMarkings(env, dec, d);
+}
+
+/** the low parapet's steel railing on one side between vertices a and b (<= 3 m apart): a post at a, and three rails;
+ *  `o` the parapet's middle from the centreline */
+function railing(s: DeckSink, P: (i: number, off: number, dz: number) => [number, number, number], a: number, b: number, side: number, o: number): void {
+  const L0 = L.concreteClean;
+  const bar = (i0: number, i1: number, off: number, h0: number, h1: number, t: number) => {
+    // a thin member from vertex i0 to i1 at offset off, between heights h0 and h1, t thick across the deck
+    const p = [P(i0, (off - t / 2) * side, h0), P(i1, (off - t / 2) * side, h0), P(i1, (off + t / 2) * side, h0), P(i0, (off + t / 2) * side, h0)];
+    const q = [P(i0, (off - t / 2) * side, h1), P(i1, (off - t / 2) * side, h1), P(i1, (off + t / 2) * side, h1), P(i0, (off + t / 2) * side, h1)];
+    const vp = p.map((c) => s.v(c[0], c[1], c[2], L0, STEEL)), vq = q.map((c) => s.v(c[0], c[1], c[2], L0, STEEL));
+    // inner and outer faces and the top, wound outwards whichever side the railing is on
+    const quads: [number, number, number, number][] = [[vp[0], vp[1], vq[1], vq[0]], [vp[2], vp[3], vq[3], vq[2]], [vq[0], vq[1], vq[2], vq[3]]];
+    for (const [w, x, y, z] of quads) { if (side === 1) s.quad(w, x, y, z); else s.quad(w, z, y, x); }
+  };
+  // the post: a short member across vertex a only (from a to a, widened along by the next vertex's direction)
+  const pa = P(a, o * side, RAIL.h), pb = P(b, o * side, RAIL.h);
+  const dl = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) || 1, ux = (pb[0] - pa[0]) / dl * 0.05, uy = (pb[1] - pa[1]) / dl * 0.05;
+  const nx = (pb[1] - pa[1]) / dl * 0.05 * side, ny = -(pb[0] - pa[0]) / dl * 0.05 * side;
+  const c4 = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([u, v]) => [pa[0] + ux * u + nx * v, pa[1] + uy * u + ny * v]);
+  const lo = c4.map(([x, y]) => s.v(x, y, pa[2], L0, STEEL)), hi = c4.map(([x, y]) => s.v(x, y, pa[2] + RAIL.post, L0, STEEL));
+  // (u, n) with n the right normal times `side` runs clockwise seen from above when side is 1: wound to face out
+  for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; if (side === 1) s.quad(lo[k], hi[k], hi[k2], lo[k2]); else s.quad(lo[k], lo[k2], hi[k2], hi[k]); }
+  for (const h of RAIL.rails) bar(a, b, o, RAIL.h + h, RAIL.h + h + 0.06, 0.06);
 }
 
 /** an approach within DECK.low of the ground under its middle at vertex i (see DECK.low) */
@@ -393,7 +428,7 @@ function pierAt(env: DeckEnv, s: DeckSink, p: { x: number; y: number; z: number;
 }
 
 /** lamp posts on the barriers every ~36 m, alternating sides on wide decks */
-function deckLights(s: DeckSink, d: Deck): void {
+function deckLights(env: DeckEnv, s: DeckSink, d: Deck, bw: number, barH: number): void {
   const n = d.x.length;
   let acc = 0, next = 14, side = 1;
   for (let i = 1; i < n; i++) {
@@ -403,8 +438,9 @@ function deckLights(s: DeckSink, d: Deck): void {
     const sd = d.W > 9 ? (side = -side) : 1;
     if (d.hide[i - 1] || (sd === 1 ? !d.barL[i - 1] : !d.barR[i - 1])) continue;
     if (d.z[i] - d.g[i] < 1.5) continue;
-    const o = (d.hw + DECK.barW * 0.6) * sd;
-    const x = d.x[i] + d.nx[i] * o, y = d.y[i] + d.ny[i] * o, z0 = d.z[i] + DECK.barH, z1 = d.z[i] + 10.5;
+    const o = (d.hw + bw * 0.6) * sd;
+    const x = d.x[i] + d.nx[i] * o, y = d.y[i] + d.ny[i] * o, z0 = d.z[i] + barH, z1 = d.z[i] + 10.5;
+    if (env.overhead?.(x, y, d.z[i] + 1.5, z1 + 0.5) || env.overhead?.(x - d.nx[i] * sd * 1.9, y - d.ny[i] * sd * 1.9, d.z[i] + 1.5, z1 + 0.5)) continue;
     const r = 0.09, tx = d.ny[i], ty = -d.nx[i];
     const box = (cx: number, cy: number, ax: number, ay: number, bx: number, by: number, h0: number, h1: number) => {
       const c4 = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([u, v]) => [cx + ax * u + bx * v, cy + ay * u + by * v]);

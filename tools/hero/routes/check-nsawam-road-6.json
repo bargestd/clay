@@ -1,0 +1,8 @@
+[
+ { "id": "ns6-air-north", "name": "From 80 m over the east side, looking south-west over the warehouse, the office block and the filling station", "x": 380, "y": -3700, "heading": 200, "agl": 80, "pitch": -30, "back": 140 },
+ { "id": "ns6-yas", "name": "33 Nsawam Road and the Yas Hotel, from the road", "x": 348, "y": -3905, "heading": 265, "agl": 1.7, "pitch": 14, "back": 32 },
+ { "id": "ns6-aseda", "name": "Aseda Twin Towers, from across the road", "x": 364, "y": -4035, "heading": 262, "agl": 1.7, "pitch": 18, "back": 48 },
+ { "id": "ns6-danicom", "name": "Hunts Point Plaza, the orange block and Danicom House, from the road", "x": 455, "y": -4155, "heading": 70, "agl": 1.7, "pitch": 14, "back": 40 },
+ { "id": "ns6-circle-east", "name": "East side at Circle: Dans Chemists, the blue-roofed phone shops and Circle Mall", "x": 478, "y": -4285, "heading": 59, "agl": 3.0, "pitch": 14, "back": 30 },
+ { "id": "ns6-air-south", "name": "From 70 m, looking north-east over Circle Mall and the market blocks", "x": 470, "y": -4290, "heading": 30, "agl": 70, "pitch": -30, "back": 120 }
+]

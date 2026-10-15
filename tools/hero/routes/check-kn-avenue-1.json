@@ -1,0 +1,8 @@
+[
+ { "id": "kn1-ipmc", "name": "IPMC and First African House from the avenue", "x": 592.0, "y": -4684.0, "heading": 100, "agl": 1.7, "pitch": 18, "back": 40 },
+ { "id": "kn1-south", "name": "Unfinished frames and the colonnaded shophouse", "x": 645.0, "y": -5131.0, "heading": 285, "agl": 1.7, "pitch": 14, "back": 30 },
+ { "id": "kn1-tower", "name": "Mosaic tower and fuel station", "x": 564.4, "y": -4930.7, "heading": 273, "agl": 1.7, "pitch": 15, "back": 50 },
+ { "id": "kn1-abii", "name": "ABii House and the red-and-white shop block", "x": 636.0, "y": -4936.0, "heading": 75, "agl": 1.7, "pitch": 12, "back": 30 },
+ { "id": "kn1-umb", "name": "UMB tower from the avenue", "x": 651.5, "y": -5202.5, "heading": 254, "agl": 1.7, "pitch": 18, "back": 38 },
+ { "id": "kn1-air", "name": "Adabraka stretch from 110 m, looking north", "x": 610.0, "y": -4860.0, "heading": 345, "agl": 110, "pitch": -28, "back": 200 }
+]

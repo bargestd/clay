@@ -1,0 +1,5 @@
+// Dr. Busia High Street, the low frontage 1 (kiosks, sheds, one- and two-storey shops within 12 m of the road): written by the
+// reference pass.
+import type { HeroSpec } from '../types';
+
+export const specs: HeroSpec[] = [];

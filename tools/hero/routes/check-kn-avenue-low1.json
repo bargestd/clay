@@ -1,0 +1,8 @@
+[
+ { "id": "k5-atl", "name": "Akosombo Textiles shop and screen block from the avenue", "x": 1007.0, "y": -6262.0, "heading": 95, "agl": 1.7, "pitch": 14, "back": 30 },
+ { "id": "k5-lava", "name": "The two colonnaded shop rows at 3 and 12 KN Avenue", "x": 1130.0, "y": -7035.0, "heading": 60, "agl": 1.7, "pitch": 12, "back": 30 },
+ { "id": "k5-223", "name": "223 KN Avenue verandah shophouse", "x": 1136.6, "y": -7090.1, "heading": 54, "agl": 1.7, "pitch": 14, "back": 26 },
+ { "id": "k5-kanta", "name": "Kantamanto lock-ups under the grey-green lean-to", "x": 1073.5, "y": -6827.3, "heading": 244, "agl": 1.7, "pitch": 12, "back": 22 },
+ { "id": "k5-21", "name": "21 KN Avenue market unit with its gallery", "x": 1037.5, "y": -6719.7, "heading": 258, "agl": 1.7, "pitch": 14, "back": 24 },
+ { "id": "k5-air-south", "name": "107 to Selwyn Market Street from 70 m", "x": 1125.0, "y": -7110.0, "heading": 340, "agl": 70, "pitch": -25, "back": 150 }
+]

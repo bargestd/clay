@@ -9,7 +9,7 @@ import { buildBuildingDetail } from '../gen/buildingDetail';
 import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import { buildLandmark, landmarkTransfer } from '../gen/landmark';
 import type { HeroMesh } from '../gen/hero/out';
-import { heroSpecsIn } from '../hero/index';
+import { heroSpecsIn, setHeroRoutes } from '../hero/index';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
 import { buildRoadBase, buildRoadDetail, setRoadMedians, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
@@ -253,6 +253,7 @@ scope.onmessage = (e: MessageEvent) => {
     chunkSize = m.chunk;
     hero = !!m.hero;
     heroPack = m.heroPack !== false;
+    setHeroRoutes(m.heroRoutes !== false);
     setRoadWear(!!m.wear);
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;

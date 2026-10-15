@@ -431,7 +431,7 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
   const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear);

@@ -1,0 +1,8 @@
+[
+ { "id": "kn3-glico", "name": "The GLICO glass wing and tower at Liberia Road, from the avenue", "x": 858.1, "y": -5909.4, "heading": 268, "agl": 1.7, "pitch": 14, "back": 34 },
+ { "id": "kn3-reinsurance", "name": "Reinsurance House and the Absa branch, from the south-west", "x": 945.9, "y": -6034.1, "heading": 40, "agl": 1.7, "pitch": 16, "back": 34 },
+ { "id": "kn3-prudential", "name": "Prudential Bank from the north-east, along the avenue", "x": 948.9, "y": -6308.9, "heading": 214, "agl": 1.7, "pitch": 12, "back": 50 },
+ { "id": "kn3-coop", "name": "The Ghana Co-operative Bank tower and the NIB block, from the avenue", "x": 993.0, "y": -6540.0, "heading": 262, "agl": 1.7, "pitch": 16, "back": 34 },
+ { "id": "kn3-market", "name": "The market blocks south of the junction, looking north-west", "x": 1022.3, "y": -6677.6, "heading": 313, "agl": 1.7, "pitch": 12, "back": 40 },
+ { "id": "kn3-air", "name": "From 120 m, looking north up the avenue from Tudu to Liberia Road", "x": 960, "y": -6300, "heading": 350, "agl": 120, "pitch": -25, "back": 260 }
+]

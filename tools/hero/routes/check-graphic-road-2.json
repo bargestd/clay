@@ -1,0 +1,72 @@
+[
+ {
+  "id": "gr2-works",
+  "name": "Long works building at the west end, from Graphic Road",
+  "x": -77.3,
+  "y": -6018.1,
+  "heading": 220,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 35
+ },
+ {
+  "id": "gr2-fold",
+  "name": "Folded-roof block, from Graphic Road",
+  "x": 83.2,
+  "y": -5972.5,
+  "heading": 50,
+  "agl": 1.7,
+  "pitch": 14,
+  "back": 35
+ },
+ {
+  "id": "gr2-head",
+  "name": "Graphic Head Office and its block, from Graphic Road",
+  "x": 322.0,
+  "y": -6110.0,
+  "heading": 182,
+  "agl": 1.7,
+  "pitch": 18,
+  "back": 30
+ },
+ {
+  "id": "gr2-press",
+  "name": "Graphic press works and press hall, from Graphic Road",
+  "x": 553.0,
+  "y": -6178.0,
+  "heading": 200,
+  "agl": 1.7,
+  "pitch": 15,
+  "back": 34
+ },
+ {
+  "id": "gr2-air-vaults",
+  "name": "Vaulted warehouses, folded roof and frame from 90 m",
+  "x": 110.0,
+  "y": -5960.0,
+  "heading": 0,
+  "agl": 90,
+  "pitch": -30,
+  "back": 130
+ },
+ {
+  "id": "gr2-air-mid",
+  "name": "ECG, blue block, white tower and the works behind, from 70 m",
+  "x": 230.0,
+  "y": -6060.0,
+  "heading": 160,
+  "agl": 70,
+  "pitch": -30,
+  "back": 110
+ },
+ {
+  "id": "gr2-fold-b",
+  "name": "Folded-roof block, from Graphic Road",
+  "x": 83.2,
+  "y": -5972.5,
+  "heading": 20,
+  "agl": 1.7,
+  "pitch": 10,
+  "back": 45
+ }
+]

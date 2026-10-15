@@ -105,7 +105,7 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   if (ov.roof) {
     plan.pitch = ov.pitch ?? (plan.roofCls === CLS.tile ? 0.5 : 0.27);
     plan.parapet = ov.roof === 'flat' ? 0.9 : 0;
-    plan.overhang = ov.roof === 'flat' ? 0 : plan.roofCls === CLS.tile ? 0.55 : 0.4;
+    plan.overhang = ov.roof === 'flat' ? 0 : ov.overhang ?? (plan.roofCls === CLS.tile ? 0.55 : 0.4);
     plan.maxRise = 0;
   }
   bp.roof = plan;

@@ -13,7 +13,8 @@ const specs: HeroSpec[] = [
   // side, a cluster of telecom masts on the roof.
   {
     id: 'w306111851', name: 'GCB Towers', floors: 12, groundH: 4.5, floorH: 3.4,
-    skin: [{ skin: { kind: 'ribbon', band: '#cfae8e', finish: 'tile', glassH: 1.6, sill: 0.9, module: 1.6, mullion: '#4b4f53', glass: DARK, bandD: 0.6 } }],
+    // (its windows read brown-grey, not black, from the street: Street View Oct 2024 at Kwame Nkrumah Avenue)
+    skin: [{ skin: { kind: 'ribbon', band: '#cfae8e', finish: 'tile', glassH: 1.6, sill: 0.9, module: 1.6, mullion: '#5a5650', glass: { tint: '#5b5751', refl: 0.35 }, bandD: 0.6 } }],
     roof: { parapet: 1.2, coping: '#bf9f80', plant: [{ w: 10, d: 7, h: 3.0, colour: '#cfae8e' }], antennas: { n: 4, h: 14 } },
   },
   // Trust Towers, Farrar Avenue. ref: Street View Farrar Ave Sept 2024 (5.56486,-0.20697 h343): nine storeys, a tower of

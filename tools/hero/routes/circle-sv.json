@@ -1,0 +1,72 @@
+[
+ {
+  "id": "sv-kn-under",
+  "name": "Circle SV kn-under",
+  "x": 502.1,
+  "y": -4556.2,
+  "heading": 340,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "sv-kn-south",
+  "name": "Circle SV kn-south",
+  "x": 555.3,
+  "y": -4701.5,
+  "heading": 345,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "sv-ring-east",
+  "name": "Circle SV ring-east",
+  "x": 717.5,
+  "y": -4415.5,
+  "heading": 255,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "sv-ring-west",
+  "name": "Circle SV ring-west",
+  "x": -62.8,
+  "y": -4596.7,
+  "heading": 75,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "sv-nsawam",
+  "name": "Circle SV nsawam",
+  "x": 443.6,
+  "y": -4303.4,
+  "heading": 170,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "sv-akasanoma",
+  "name": "Circle SV akasanoma",
+  "x": 630.8,
+  "y": -4550.4,
+  "heading": 300,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "sv-park",
+  "name": "Circle SV park",
+  "x": 619.5,
+  "y": -4522.8,
+  "heading": 250,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ }
+]

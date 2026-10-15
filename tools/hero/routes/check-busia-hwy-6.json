@@ -1,0 +1,8 @@
+[
+ { "id": "bh6-adb", "name": "ADB, the green-roofed shops and the veranda block", "x": -1620.0, "y": -5070.0, "heading": 215, "agl": 1.7, "pitch": 12, "back": 40 },
+ { "id": "bh6-socgen", "name": "Societe Generale Ghana", "x": -1575.7, "y": -5098.6, "heading": 215, "agl": 1.7, "pitch": 14, "back": 32 },
+ { "id": "bh6-banks", "name": "Boston Premier block, UBA and the grey L", "x": -1318.0, "y": -5250.0, "heading": 217, "agl": 1.7, "pitch": 12, "back": 42 },
+ { "id": "bh6-access", "name": "Access Bank and the blue-and-white block", "x": -1294.5, "y": -5270.0, "heading": 231, "agl": 1.7, "pitch": 12, "back": 40 },
+ { "id": "bh6-air-west", "name": "West stretch from 100 m, looking south-west", "x": -1560.0, "y": -5080.0, "heading": 212, "agl": 100, "pitch": -28, "back": 170 },
+ { "id": "bh6-air-circle", "name": "The circle end from 80 m, looking south-west", "x": -1170.0, "y": -5340.0, "heading": 212, "agl": 80, "pitch": -30, "back": 140 }
+]

@@ -31,11 +31,13 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
   const oqx = Math.round(ox / q), oqy = Math.round(oy / q);
   const skip = new Set<number>();
   const overrides = new Map<number, HeroSpec>();
-  // Open Buildings specs by position
+  // Open Buildings specs by position, only those near this chunk (a long street's area holds hundreds of them, and
+  // each footprint is tested against every one kept here)
   const obSpecs: { x: number; y: number; spec: HeroSpec }[] = [];
   for (const [id, spec] of specs) {
     if (!id.startsWith('ob@')) continue;
     const [x, y] = id.slice(3).split(',').map(Number);
+    if (Math.abs(x - ox) > 320 || Math.abs(y - oy) > 320) continue;
     obSpecs.push({ x, y, spec });
   }
   const op = new Stream(ox, -oy), dt = new Stream(ox, -oy), gl = new Stream(ox, -oy);
@@ -78,8 +80,15 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
     let gmin = g;
     for (const [x, y] of ring) gmin = Math.min(gmin, terrain.heightAt(x, y));
     const seed = src === 2 ? locationSeed(oqx + p.verts[v0 * 2], oqy + p.verts[v0 * 2 + 1]) : osmSeed(p.key[b], src);
+    // edges shared with a neighbour (bit k: ring edge k, k < 16), in the ring's own coordinates (moved with it)
+    const pm = p.party ? p.party[b] : 0;
+    let party: [V2, V2][] | undefined;
+    if (pm) {
+      party = [];
+      for (let k = 0; k < Math.min(16, nv); k++) if (pm & (1 << k)) party.push([ring[k], ring[(k + 1) % nv]]);
+    }
     try {
-      buildHero(spec, { ring, g, gmin, seed }, op, dt, gl);
+      buildHero(spec, { ring, g, gmin, seed, party }, op, dt, gl);
       if (!spec.procedural?.roofOnly) skip.add(b);
       n++;
     } catch (e) {
@@ -153,7 +162,11 @@ export function heroIndices(p: DecodedPack, s: ChunkSlice, centre: [number, numb
   const out = new Set<number>();
   const obs: [number, number][] = [];
   const authored = (sp: HeroSpec) => !sp.procedural || !!sp.procedural.roofOnly;
-  for (const [id, sp] of specs) if (id.startsWith('ob@') && authored(sp)) obs.push(id.slice(3).split(',').map(Number) as [number, number]);
+  for (const [id, sp] of specs) {
+    if (!id.startsWith('ob@') || !authored(sp)) continue;
+    const xy = id.slice(3).split(',').map(Number) as [number, number];
+    if (Math.abs(xy[0] - centre[0]) <= 320 && Math.abs(xy[1] - centre[1]) <= 320) obs.push(xy);
+  }
   for (let b = s.first; b < s.first + s.count; b++) {
     const src = p.flags[b] & 3;
     if (src !== 2) { const sp = specs.get(PREFIX[src] + p.key[b]); if (sp && authored(sp)) out.add(b); continue; }

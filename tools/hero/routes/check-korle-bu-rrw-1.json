@@ -1,0 +1,8 @@
+[
+ { "id": "k1-shops", "name": "shops and houses north of the tower", "x": -1043.7, "y": -5470.8, "heading": 128, "agl": 1.7, "pitch": 14, "back": 30 },
+ { "id": "k1-tower", "name": "Stanbic Bank tower", "x": -1070.9, "y": -5489.2, "heading": 186, "agl": 1.7, "pitch": 20, "back": 35 },
+ { "id": "k1-total", "name": "Total Abossey Okai and the grey blocks behind", "x": -1160.7, "y": -5560.6, "heading": 300, "agl": 1.7, "pitch": 12, "back": 32 },
+ { "id": "k1-repair", "name": "car repair with vaults", "x": -1146.7, "y": -5533.5, "heading": 322, "agl": 1.7, "pitch": 12, "back": 30 },
+ { "id": "k1-tyres", "name": "tyre shops and balcony block", "x": -1099.0, "y": -5546.7, "heading": 143, "agl": 1.7, "pitch": 14, "back": 25 },
+ { "id": "k1-air", "name": "the stretch from the south-west", "x": -1110, "y": -5505, "heading": 25, "agl": 95, "pitch": -28, "back": 170 }
+]

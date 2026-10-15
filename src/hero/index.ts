@@ -7,6 +7,8 @@ interface AreaEntry {
   id: string;
   bounds: [number, number, number, number];
   load: () => Promise<HeroArea>;
+  /** one of the route streets (Quality.heroRoutes) */
+  route?: boolean;
 }
 
 export const HERO_AREAS: AreaEntry[] = [
@@ -33,6 +35,13 @@ export const HERO_AREAS: AreaEntry[] = [
   { id: 'achimota', bounds: [200, 1440, 1500, 2470], load: () => import('./areas/achimota').then((m) => m.default) },
   { id: 'accra-academy', bounds: [-2990, -4480, -2240, -3920], load: () => import('./areas/accraAcademy').then((m) => m.default) },
   { id: 'achimota-mall', bounds: [-2500, 2950, -2150, 3320], load: () => import('./areas/achimotaMall').then((m) => m.default) },
+  // the route streets (15 Oct 2026)
+  { id: 'kn-avenue', bounds: [300, -7400, 1400, -4300], load: () => import('./areas/knAvenue').then((m) => m.default), route: true },
+  { id: 'graphic-road', bounds: [-1150, -6300, 1050, -5250], load: () => import('./areas/graphicRoad').then((m) => m.default), route: true },
+  { id: 'korle-bu-rrw', bounds: [-2250, -8550, 200, -5350], load: () => import('./areas/korleBuRrw').then((m) => m.default), route: true },
+  { id: 'winneba-road', bounds: [-14150, -7300, -7000, -4200], load: () => import('./areas/winnebaRoad').then((m) => m.default), route: true },
+  { id: 'busia-hwy', bounds: [-6850, -5600, -900, -3050], load: () => import('./areas/busiaHwy').then((m) => m.default), route: true },
+  { id: 'nsawam-road', bounds: [-2950, -4550, 700, 3650], load: () => import('./areas/nsawamRoad').then((m) => m.default), route: true },
   // hand-built landmark models (src/render/landmarks.ts draws them): their shipped footprints are left out
   ...LANDMARKS.map((l): AreaEntry => ({
     id: `landmark:${l.id}`, bounds: l.bounds,
@@ -41,11 +50,15 @@ export const HERO_AREAS: AreaEntry[] = [
 ];
 
 const loaded = new Map<string, Promise<HeroArea>>();
+let routes = true;
+/** the route streets' areas on or off (Quality.heroRoutes, from the worker's init) */
+export function setHeroRoutes(on: boolean): void { routes = on; }
 
 /** Specs of every area overlapping the box, by pack id (w123, r123, p123, ob123). */
 export async function heroSpecsIn(x0: number, y0: number, x1: number, y1: number): Promise<Map<string, HeroSpec> | null> {
   let out: Map<string, HeroSpec> | null = null;
   for (const a of HERO_AREAS) {
+    if (a.route && !routes) continue;
     const [ax0, ay0, ax1, ay1] = a.bounds;
     if (ax1 < x0 || ax0 > x1 || ay1 < y0 || ay0 > y1) continue;
     let p = loaded.get(a.id);

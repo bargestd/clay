@@ -7,7 +7,7 @@
 import earcut from 'earcut';
 import type {
   Arcade, Balconies, Canopy, CurtainSkin, DiagridSkin, Finish, FrameSkin, Glass, HeroSpec, MosaicSkin, OpenSkin, Part, PunchedSkin, RibbonSkin, RoofSpec,
-  Side, Skin, SkinRule, SolidSkin, Terrace, Tier,
+  Hex, ShopsSkin, Side, Skin, SkinRule, SolidSkin, Terrace, Tier,
 } from '../../hero/types';
 import { FIN, rgbHex, type Stream } from './out';
 import { bearing, centroid, cleanRing, mainAxis, offsetRing, resample, roundRing, signedArea, splitRuns, type Run, type V2 } from './outline';
@@ -19,10 +19,12 @@ export interface Site {
   g: number;
   gmin: number;
   seed: number;
+  /** footprint edges shared with a neighbouring building (the pack's party bits): walls there get no openings */
+  party?: [V2, V2][];
 }
 
 /** op: structure; dt: small parts (mullions, frames, sills) that fade out with distance; gl: glass */
-interface Ctx { op: Stream; dt: Stream; gl: Stream; seed: number; g: number }
+interface Ctx { op: Stream; dt: Stream; gl: Stream; seed: number; g: number; party?: [V2, V2][] }
 
 const DEF_FLOOR = 3.6, DEF_GROUND = 4.5;
 const ROUGH: Record<Finish, [number, number]> = {
@@ -209,6 +211,7 @@ function dominantColour(s: Skin): string {
     case 'diagrid': return s.colour;
     case 'mosaic': return s.colours[0];
     case 'open': return s.fasciaColour;
+    case 'shops': return s.pier;
   }
 }
 
@@ -245,7 +248,55 @@ function emitBay(c: Ctx, skin: Skin, b: Bay, s0: number, s1: number, h0: number,
     case 'diagrid': return diagridBay(c, skin, b, s0, s1, h0, h1);
     case 'mosaic': return mosaicBay(c, skin, b, s0, s1, h0, h1);
     case 'open': return openBay(c, skin, b, s0, s1, h0, h1);
+    case 'shops': return shopsBay(c, skin, b, s0, s1, h0, h1);
   }
+}
+
+const SHUTTERS = ['#8d9196', '#6f7f8f', '#5f7a62', '#8a4e3f', '#9aa0a6', '#4f6d8f'];
+
+/** One shop of a row: piers either side, a lintel band over the opening, and in the opening a roller shutter (part or
+ *  all the way down, its coil box at the head), the dark inside of an open shop, or a glazed front. Above the opening
+ *  height (a tall ground storey) the pier colour carries on as the sign band. */
+function shopsBay(c: Ctx, sk: ShopsSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
+  const f = b.f, g = c.g;
+  const fin = sk.finish ?? 'render';
+  const pw = Math.min(sk.pierW ?? 0.45, (s1 - s0) * 0.3);
+  const a = s0 + pw / 2, e = s1 - pw / 2;
+  const top = Math.min(h1 - 0.25, b.y0 + (sk.openH ?? 2.9));
+  if (e - a < 0.8 || top - h0 < 1.6) { solidBay(c, { kind: 'solid', wall: sk.pier, finish: fin }, b, s0, s1, h0, h1); return; }
+  const r = hash(c.seed, b.runIdx * 131 + b.k, 77);
+  const pick = (r & 1023) / 1024;
+  const closed = sk.closed ?? 0.3, glazed = sk.glazed ?? 0.15;
+  const rv = 0.22;
+  // piers and the band over the opening
+  setOpaque(c.op, sk.pier, fin, 1, 0.45);
+  fq(c.op, f, s0, a, h0, h1, 0, g);
+  fq(c.op, f, e, s1, h0, h1, 0, g);
+  fq(c.op, f, a, e, top, h1, 0, g);
+  setOpaque(c.op, sk.pier, fin, 0.6, 0.45);
+  revealQuads(c.op, f, a, e, h0, top, -rv, g);
+  if (pick < glazed) {
+    // a glazed shopfront, lit inside (its light reaches the pavement at night)
+    setFrame(c.gl, '#3b3e42', 0.06);
+    setGlass(c.gl, { tint: '#9fb0b4', refl: 0.2, lit: 'always' }, e - a, b.y1 - b.y0, hash(c.seed, b.k, b.runIdx), 1);
+    gq(c.gl, f, a, e, h0 + 0.35, top - 0.1, -rv + 0.05, 0, 0.35);
+    setOpaque(c.op, '#3b3e42', 'metal', 0.9);
+    fq(c.op, f, a, e, h0, h0 + 0.35, -rv + 0.04, g);
+    fq(c.op, f, a, e, top - 0.1, top, -rv + 0.04, g);
+    return;
+  }
+  // how far down the shutter is: shut, or rolled up to somewhere near the head
+  const down = pick < glazed + closed ? 1 : 0.06 + ((r >>> 10) & 7) * 0.025;
+  const sy = top - (top - h0) * down;
+  setOpaque(c.op, sk.inside ?? '#3a3532', 'render', 0.35, 0.6);
+  if (sy > h0 + 0.01) fq(c.op, f, a, e, h0, sy, -rv - 1.2, g);
+  // the dark inside's side walls and ceiling, so an open shop reads as a room from an angle
+  if (sy > h0 + 0.01) revealQuads(c.op, f.shifted(-rv), a, e, h0, sy, -1.2, g);
+  const shutters = sk.shutters ?? SHUTTERS;
+  setOpaque(c.op, shutters[(r >>> 14) % shutters.length], 'ribbed', 0.95, 0.5);
+  fq(c.op, f, a, e, sy, top, -rv + 0.06, g);
+  setOpaque(c.dt, '#5d5f62', 'metal', 0.8);
+  box(c.dt, f, a, e, top - 0.32, top, -rv + 0.06, -rv + 0.2, g, F_FRONT | F_BOTTOM);
 }
 
 function openBay(c: Ctx, sk: OpenSkin, b: Bay, s0: number, s1: number, h0: number, h1: number): void {
@@ -399,6 +450,24 @@ function punchedBay(c: Ctx, sk: PunchedSkin, b: Bay, s0: number, s1: number, h0:
       const xs = a + ((e - a) * L) / lights;
       fq(c.dt, f, xs - fw / 2, xs + fw / 2, wb + fw, wt - fw, fd, g);
     }
+    if (sk.louvres) {
+      // glass blades, each tilted out at the bottom: a thin strip catching the sky
+      setOpaque(c.dt, '#b9c4c6', 'glassy', 0.9);
+      const n = Math.max(2, sk.louvres), bh = (wt - wb - 2 * fw) / n;
+      for (let L = 0; L < n; L++) {
+        const y = wb + fw + (L + 0.5) * bh;
+        fq(c.dt, f, a + fw, e - fw, y - bh * 0.32, y + bh * 0.32, fd + 0.02, g);
+      }
+    }
+    if (sk.bars) {
+      setOpaque(c.dt, sk.bars, 'metal', 0.85);
+      const nb = Math.max(2, Math.round((e - a) / 0.14));
+      for (let L = 1; L < nb; L++) {
+        const xs = a + ((e - a) * L) / nb;
+        fq(c.dt, f, xs - 0.012, xs + 0.012, wb, wt, 0.04, g);
+      }
+      fq(c.dt, f, a, e, wb + (wt - wb) * 0.5 - 0.015, wb + (wt - wb) * 0.5 + 0.015, 0.045, g);
+    }
     const roomIdx = b.k * per + i;
     setFrame(c.gl, sk.frame, 0);
     setGlass(c.gl, sk.glass, sub, fh, hash(c.seed, b.floor, roomIdx, b.runIdx), (sk.glass.rooms !== false ? 1 : 0));
@@ -524,6 +593,10 @@ function verticals(c: Ctx, skin: Skin, f: Face, k: number, n: number, closed: bo
   } else if (skin.kind === 'frame') {
     setOpaque(c.op, skin.frame, skin.finish ?? 'concrete', 1, 0.35);
     box(c.op, f, s - skin.colW / 2, s + skin.colW / 2, h0, h1, -(skin.recess ?? 0), skin.colD, g, F_SIDES);
+  } else if (skin.kind === 'punched' && skin.pilaster) {
+    const p = skin.pilaster;
+    setOpaque(c.op, p.colour, skin.finish ?? 'render', 1, 0.35);
+    box(c.op, f, s - p.w / 2, s + p.w / 2, h0, h1, 0, p.d ?? 0.08, g, F_SIDES);
   }
   void n; void closed;
 }
@@ -534,7 +607,7 @@ export interface Built { tris: number }
 
 /** Builds one authored building into the chunk's opaque and glass streams. */
 export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl: Stream): void {
-  const c: Ctx = { op, dt, gl, seed: site.seed, g: site.g };
+  const c: Ctx = { op, dt, gl, seed: site.seed, g: site.g, party: spec.party === false || !site.party?.length ? undefined : site.party };
   const floorH = spec.floorH ?? DEF_FLOOR, groundH = spec.groundH ?? DEF_GROUND;
   const base = site.g + (spec.plinth ?? 0);
   const floorY = (f: number) => (f <= 0 ? base : base + groundH + (f - 1) * floorH);
@@ -586,7 +659,16 @@ export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl
         parapet(c, prevOutline, prevTop, 1.05, '#d8d4cc');
       }
     }
-    emitVolume(c, spec, outline, tier.skin ?? spec.skin, fA, fB, floorY, fB === spec.floors - 1);
+    const col = spec.ground?.colonnade;
+    if (col && fA === 0 && col.inset > 0.05) {
+      // the ground floor set back behind columns standing on the outline, the floor above's underside between them
+      const inner = offsetRing(outline, -col.inset);
+      emitVolume(c, spec, inner, tier.skin ?? spec.skin, 0, 0, floorY, fB === 0 && spec.floors === 1);
+      colonnade(c, outline, inner, col, floorY(0), floorY(1));
+      if (fB >= 1) emitVolume(c, spec, outline, tier.skin ?? spec.skin, 1, fB, floorY, fB === spec.floors - 1);
+    } else {
+      emitVolume(c, spec, outline, tier.skin ?? spec.skin, fA, fB, floorY, fB === spec.floors - 1);
+    }
     if (tier.cap) {
       const capOut = offsetRing(outline, tier.cap.d);
       const h = tier.cap.h ?? 0.35;
@@ -631,6 +713,27 @@ export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl
   for (const ar of spec.ground?.arcade ?? []) arcade(c, tierOutline(ring, tiers[0]), ar, floorY);
   for (const bal of spec.balconies ?? []) balconies(c, spec, ring, tiers, bal, floorY);
   for (const can of spec.ground?.canopies ?? []) canopy(c, tierOutline(ring, tiers[0]), can, base);
+}
+
+/** Columns along an outline at the module, and the soffit over the set-back ground floor (GroundSpec.colonnade). */
+function colonnade(c: Ctx, outline: V2[], inner: V2[], col: NonNullable<NonNullable<HeroSpec['ground']>['colonnade']>, y0: number, y1: number): void {
+  setOpaque(c.op, col.colour, 'concrete', 0.75, 0.35);
+  cap(c.op, outline, [inner.slice().reverse()], y1, false);
+  setOpaque(c.op, col.colour, 'render', 1, 0.35);
+  const runs = splitRuns(outline);
+  const f = new Face();
+  const w = col.colW;
+  for (const run of runs) {
+    const n = Math.max(1, Math.round(run.len / col.module));
+    const pts = resample(run, n);
+    // a column at every module point, the last one only on an open run (the next run starts with it)
+    for (let k = 0; k < (run.closed ? n : n + 1); k++) {
+      const p = pts[k], q = pts[Math.min(k + 1, n)], r = pts[Math.max(k - 1, 0)];
+      f.set(k < n ? p : r, k < n ? q : p, 0);
+      const s = k < n ? 0 : f.len;
+      box(c.op, f, s - w / 2, s + w / 2, y0 - 0.3, y1, -w, 0, c.g, F_SIDES | F_BACK);
+    }
+  }
 }
 
 function signedPerimeter(r: V2[]): number {
@@ -714,16 +817,48 @@ function moduleOf(s: Skin): number {
   return s.kind === 'solid' ? 3 : s.module;
 }
 
+/** Whether most of a run lies along footprint edges shared with a neighbour (terraced shophouses: their side walls). */
+function partyRun(run: Run, segs: [V2, V2][]): boolean {
+  let on = 0;
+  for (let i = 1; i < run.pts.length; i++) {
+    const a = run.pts[i - 1], b = run.pts[i];
+    const ex = b[0] - a[0], ey = b[1] - a[1], el = Math.hypot(ex, ey);
+    if (el < 1e-3) continue;
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    for (const [p, q] of segs) {
+      const sx = q[0] - p[0], sy = q[1] - p[1], sl = Math.hypot(sx, sy);
+      if (sl < 1e-3 || Math.abs(ex * sy - ey * sx) > 0.1 * el * sl) continue;
+      const t = ((mx - p[0]) * sx + (my - p[1]) * sy) / (sl * sl);
+      if (t < -0.05 || t > 1.05) continue;
+      if (Math.abs((mx - p[0]) * sy - (my - p[1]) * sx) / sl < 0.35) { on += el; break; }
+    }
+  }
+  return on > 0.6 * run.len;
+}
+
+const PARTY = new WeakMap<Skin, Skin>();
+/** A party wall: the skin's wall colour, no openings (one per skin, so floors still group). */
+function partySkin(s: Skin): Skin {
+  const known = PARTY.get(s);
+  if (known) return known;
+  const fin = 'finish' in s && s.finish ? s.finish : 'render';
+  const p: Skin = { kind: 'solid', wall: (s.kind === 'shops' ? s.pier : dominantColour(s)) as Hex, finish: s.kind === 'curtain' ? 'concrete' : fin };
+  PARTY.set(s, p);
+  return p;
+}
+
 /** Floors fs..fe of every run of an outline, grouped by skin. */
 function emitVolume(c: Ctx, spec: HeroSpec, outline: V2[], rules: SkinRule[], fA: number, fB: number, floorY: (f: number) => number, topOfBuilding: boolean): void {
   const runs = splitRuns(outline);
   runs.forEach((run, ri) => {
     if (run.len < 0.3) return;
+    const party = !!c.party && partyRun(run, c.party);
+    const skinAt = (fl: number) => { const s = floorSkin(spec, rules, fl, run, ri, runs); return party ? partySkin(s) : s; };
     let fs = fA;
     while (fs <= fB) {
-      const skin = floorSkin(spec, rules, fs, run, ri, runs);
+      const skin = skinAt(fs);
       let fe = fs;
-      while (fe + 1 <= fB && floorSkin(spec, rules, fe + 1, run, ri, runs) === skin) fe++;
+      while (fe + 1 <= fB && skinAt(fe + 1) === skin) fe++;
       emitRunGroup(c, skin, run, ri, runs, fs, fe, floorY, fA, fB, topOfBuilding && fe === fB);
       fs = fe + 1;
     }
@@ -771,12 +906,102 @@ function hipRoof(c: Ctx, outline: V2[], top: number, hip: NonNullable<RoofSpec['
   face(eb[0], eb[1], eb[2], eb[3]);
 }
 
+/** The outline's oriented bounding rectangle in its main-axis frame: centre, axis cos and sin, extents along (u) and
+ *  across (v), and a point maker from (u, v, height) to three.js axes. */
+function obbFrame(outline: V2[], ov: number) {
+  const axis = mainAxis(outline), ca = Math.cos(axis), sa = Math.sin(axis);
+  const cen = centroid(outline);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const p of outline) {
+    const dx = p[0] - cen[0], dy = p[1] - cen[1];
+    const u = dx * ca + dy * sa, v = -dx * sa + dy * ca;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+  }
+  u0 -= ov; u1 += ov; v0 -= ov; v1 += ov;
+  const P = (u: number, v: number, y: number): number[] => [cen[0] + ca * u - sa * v, y, -(cen[1] + sa * u + ca * v)];
+  return { u0, u1, v0, v1, P };
+}
+
+/** Both windings of a quad (roof sheets are seen from above and, at the eaves, from below). */
+function twoSided(st: Stream, a: number[], b: number[], cc: number[], d: number[]): void {
+  st.quad(a[0], a[1], a[2], b[0], b[1], b[2], cc[0], cc[1], cc[2], d[0], d[1], d[2], 0, 0, 1, 1);
+  st.quad(d[0], d[1], d[2], cc[0], cc[1], cc[2], b[0], b[1], b[2], a[0], a[1], a[2], 0, 0, 1, 1);
+}
+
+/** A barrel vault on the outline's bounding rectangle: ten facets across the span, the arched ends filled in the wall
+ *  colour down to the wall top. */
+function vaultRoof(c: Ctx, outline: V2[], top: number, vt: NonNullable<RoofSpec['vault']>, wall: string): void {
+  const ov = vt.overhang ?? 0.3;
+  const fr = obbFrame(outline, ov);
+  const n = Math.max(1, Math.round(vt.n ?? 1));
+  if (n > 1) {
+    // bays along the longer side, each vault spanning its bay and running across
+    const longU = fr.u1 - fr.u0 >= fr.v1 - fr.v0;
+    const [b0, b1] = longU ? [fr.u0, fr.u1] : [fr.v0, fr.v1], bw = (b1 - b0) / n;
+    for (let k = 0; k < n; k++) vaultBay(c, fr, top, vt, wall, longU, b0 + k * bw, b0 + (k + 1) * bw);
+    return;
+  }
+  const along = (fr.u1 - fr.u0 >= fr.v1 - fr.v0) !== !!vt.across;
+  if (along) vaultBay(c, fr, top, vt, wall, false, fr.v0, fr.v1);
+  else vaultBay(c, fr, top, vt, wall, true, fr.u0, fr.u1);
+}
+
+/** One vault spanning s0..s1 (along u when `spanU`, else along v), running the full length the other way. */
+function vaultBay(c: Ctx, fr: ReturnType<typeof obbFrame>, top: number, vt: NonNullable<RoofSpec['vault']>, wall: string, spanU: boolean, s0: number, s1: number): void {
+  const { u0, u1, v0, v1, P } = fr;
+  const [l0, l1] = spanU ? [v0, v1] : [u0, u1];
+  const Q = (l: number, s: number, y: number) => (spanU ? P(s, l, y) : P(l, s, y));
+  const N = 10, half = (s1 - s0) / 2;
+  const prof: [number, number][] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = -1 + (2 * i) / N;
+    prof.push([s0 + (t + 1) * half, top + vt.rise * (1 - t * t)]);   // a low segmental arch: a parabola is close enough
+  }
+  setOpaque(c.op, vt.colour, vt.finish ?? 'ribbed', 1, 0.4);
+  for (let i = 0; i < N; i++) {
+    const [sa, ya] = prof[i], [sb, yb] = prof[i + 1];
+    twoSided(c.op, Q(l0, sa, ya), Q(l0, sb, yb), Q(l1, sb, yb), Q(l1, sa, ya));
+  }
+  // the lunettes at both ends, set in a little under the overhang
+  setOpaque(c.op, wall, 'render', 0.9, 0.35);
+  for (const l of [l0 + (vt.overhang ?? 0.3), l1 - (vt.overhang ?? 0.3)]) {
+    for (let i = 0; i < N; i++) {
+      const [sa, ya] = prof[i], [sb, yb] = prof[i + 1];
+      twoSided(c.op, Q(l, sa, top), Q(l, sb, top), Q(l, sb, yb), Q(l, sa, ya));
+    }
+  }
+}
+
+/** A row of gabled bays on the outline's bounding rectangle: each bay two sheets from its ridge down to the valleys,
+ *  with gable triangles at both ends. */
+function gablesRoof(c: Ctx, outline: V2[], top: number, gb: NonNullable<RoofSpec['gables']>, wall: string): void {
+  const ov = gb.overhang ?? 0.3;
+  const { u0, u1, v0, v1, P } = obbFrame(outline, ov);
+  // bays split b (the longer side, or the shorter with `along`); ridges run along r
+  const longU = u1 - u0 >= v1 - v0;
+  const splitU = longU !== !!gb.along;
+  const [b0, b1, r0, r1] = splitU ? [u0, u1, v0, v1] : [v0, v1, u0, u1];
+  const Q = (b: number, r: number, y: number) => (splitU ? P(b, r, y) : P(r, b, y));
+  const n = Math.max(1, Math.round(gb.n)), bw = (b1 - b0) / n, rise = (bw / 2) * gb.pitch;
+  const yE = top - ov * gb.pitch;
+  for (let k = 0; k < n; k++) {
+    const a = b0 + k * bw, m = a + bw / 2, e = a + bw;
+    setOpaque(c.op, gb.colour, gb.finish ?? 'ribbed', 1, 0.4);
+    twoSided(c.op, Q(a, r0, yE), Q(m, r0, yE + rise), Q(m, r1, yE + rise), Q(a, r1, yE));
+    twoSided(c.op, Q(m, r0, yE + rise), Q(e, r0, yE), Q(e, r1, yE), Q(m, r1, yE + rise));
+    setOpaque(c.op, wall, 'render', 0.9, 0.35);
+    for (const r of [r0 + ov, r1 - ov]) twoSided(c.op, Q(a, r, top), Q(e, r, top), Q(m, r, yE + rise), Q(m, r, yE + rise));
+  }
+}
+
 function emitRoof(c: Ctx, outline: V2[], top: number, roof: RoofSpec, colour: string): void {
   const op = c.op;
   setOpaque(op, roof.deck ?? '#9c9890', 'concrete', 1, 0.6);
   cap(op, outline, [], top, true);
   if (roof.hip) hipRoof(c, outline, top, roof.hip);
-  const par = roof.hip ? 0 : roof.parapet ?? 1.0;
+  if (roof.vault) vaultRoof(c, outline, top, roof.vault, colour);
+  if (roof.gables) gablesRoof(c, outline, top, roof.gables, colour);
+  const par = roof.hip || roof.vault || roof.gables ? 0 : roof.parapet ?? 1.0;
   if (par > 0) parapet(c, outline, top, par, roof.coping ?? colour);
   if (roof.canopy) {
     const cn = roof.canopy;
@@ -908,6 +1133,7 @@ function arcade(c: Ctx, outline: V2[], ar: Arcade, floorY: (f: number) => number
   const lintel = Math.min(1.0, (topY - base) * 0.15);
   runs.forEach((run, ri) => {
     if (!sideMatches(ar.sides, run, ri, runs)) return;
+    if (c.party && partyRun(run, c.party)) return;
     const w = Math.min(ar.w ?? run.len, run.len);
     const mid = (ar.at ?? 0.5) * run.len;
     const n = Math.max(1, Math.round(w / ar.module));
@@ -1014,6 +1240,7 @@ function balconiesOn(c: Ctx, rules: SkinRule[], vols: { outline: V2[]; floors: [
     if (tf1 < tf0) continue;
     runs.forEach((run, ri) => {
       if (!sideMatches(bal.sides, run, ri, runs)) return;
+      if (c.party && partyRun(run, c.party)) return;     // no balconies against a neighbour
       const skin = pickSkin(rules, tf0, run, ri, runs) ?? rules[0].skin;
       const n = Math.max(1, Math.round(run.len / moduleOf(skin)));
       const pts = resample(run, n);
@@ -1021,6 +1248,10 @@ function balconiesOn(c: Ctx, rules: SkinRule[], vols: { outline: V2[]; floors: [
       for (let k = 0; k + w <= n; k += every) {
         // the balcony spans w bays: use the chord from the first to the last point
         f.set(pts[k], pts[k + w], 0);
+        if (bal.round && bal.round > 0.05) {
+          for (let fl = tf0; fl <= tf1; fl++) roundBalcony(c, f, floorY(fl), bal);
+          continue;
+        }
         for (let fl = tf0; fl <= tf1; fl++) {
           const y = floorY(fl);
           setOpaque(c.op, bal.slab, 'concrete', 1, 0.4);
@@ -1032,13 +1263,87 @@ function balconiesOn(c: Ctx, rules: SkinRule[], vols: { outline: V2[]; floors: [
             gq(c.gl, f, 0.1, f.len - 0.1, y, y + rh - 0.05, bal.depth - 0.04, 0, 0);
             setOpaque(c.dt, bal.railColour, 'metal');
             box(c.dt, f, 0.05, f.len - 0.05, y + rh - 0.05, y + rh, bal.depth - 0.07, bal.depth - 0.01, c.g, F_FRONT | F_TOP | F_BOTTOM | F_LEFT | F_RIGHT);
-          } else {
-            setOpaque(c.op, bal.railColour, bal.rail === 'solid' ? 'render' : 'louvre', 1, 0.3);
+          } else if (bal.rail === 'solid') {
+            setOpaque(c.op, bal.railColour, 'render', 1, 0.3);
             box(c.op, f, 0.05, f.len - 0.05, y, y + rh, bal.depth - 0.1, bal.depth, c.g, F_FRONT | F_TOP | F_BACK);
+          } else {
+            openRail(c, f, 0.05, f.len - 0.05, y, bal.depth - 0.05, bal.railColour, bal.rail === 'lattice');
           }
         }
       }
     });
+  }
+}
+
+/** A balcony with rounded outer corners: the slab's outline in the facade frame (s along, d out), its edge band and
+ *  the rail standing on it. */
+function roundBalcony(c: Ctx, f: Face, y: number, bal: Balconies): void {
+  const d = bal.depth, r = Math.min(bal.round!, d - 0.05, f.len / 2 - 0.1);
+  const a = 0.05, e = f.len - 0.05;
+  const line: [number, number][] = [[a, 0]];
+  const STEPS = 6;
+  for (let i = 0; i <= STEPS; i++) { const t = Math.PI - (Math.PI / 2) * (i / STEPS); line.push([a + r + Math.cos(t) * r, d - r + Math.sin(t) * r]); }
+  for (let i = 0; i <= STEPS; i++) { const t = Math.PI / 2 - (Math.PI / 2) * (i / STEPS); line.push([e - r + Math.cos(t) * r, d - r + Math.sin(t) * r]); }
+  line.push([e, 0]);
+  const W = (p: [number, number]): V2 => [f.X(p[0], p[1]), -f.Z(p[0], p[1])];
+  const outline = line.map(W);
+  // the slab: top and underside, then its edge band along the curve
+  setOpaque(c.op, bal.slab, 'concrete', 1, 0.4);
+  cap(c.op, outline, [], y, true);
+  cap(c.op, outline, [], y - 0.22, false);
+  // (s, d) -> plan flips handedness (Face's normal is the panel's tangent turned clockwise), so walking the line from
+  // the wall out and round, a segment's Face normal points away from the balcony
+  const fc = new Face();
+  for (let i = 0; i + 1 < line.length; i++) {
+    fc.set(W(line[i]), W(line[i + 1]), 0);
+    setOpaque(c.op, bal.slab, 'concrete', 1, 0.4);
+    fq(c.op, fc, 0, fc.len, y - 0.22, y, 0, c.g);
+    if (bal.rail === 'solid' || bal.rail === 'glass') {
+      setOpaque(c.op, bal.railColour, 'render', 1, 0.3);
+      fq(c.op, fc, 0, fc.len, y, y + 1.05, 0, c.g);
+      fq(c.op, fc, 0, fc.len, y, y + 1.05, -0.04, c.g, true);
+    } else {
+      openRail(c, fc, 0, fc.len, y, -0.03, bal.railColour, bal.rail === 'lattice');
+    }
+  }
+}
+
+/** A see-through railing on a panel from s0 to s1, standing at depth d from its plane: a handrail and a bottom rail
+ *  (kept at every distance), and between them balusters every 0.25 m or a lattice of crossed flats (detail: fades out
+ *  with distance). Both faces of each member, so it reads from inside the balcony too. */
+function openRail(c: Ctx, f: Face, s0: number, s1: number, y: number, d: number, colour: string, lattice: boolean): void {
+  const g = c.g, h = 1.05, t = 0.05;
+  setOpaque(c.op, colour, 'metal', 0.9, 0.35);
+  box(c.op, f, s0, s1, y + h - 0.06, y + h, d - t, d, g, F_FRONT | F_BACK | F_TOP | F_BOTTOM);
+  box(c.op, f, s0, s1, y + 0.08, y + 0.13, d - t, d, g, F_FRONT | F_BACK | F_TOP);
+  setOpaque(c.dt, colour, 'metal', 0.85, 0.35);
+  const len = s1 - s0;
+  if (!lattice) {
+    const n = Math.max(1, Math.round(len / 0.25));
+    for (let k = 1; k < n; k++) {
+      const x = s0 + (len * k) / n;
+      fq(c.dt, f, x - 0.012, x + 0.012, y + 0.13, y + h - 0.06, d, g);
+      fq(c.dt, f, x - 0.012, x + 0.012, y + 0.13, y + h - 0.06, d - t, g, true);
+    }
+    return;
+  }
+  // diamonds: flats rising and falling across panels about 0.9 m wide, with a post between panels
+  const n = Math.max(1, Math.round(len / 0.9)), pw = len / n, y0 = y + 0.13, y1 = y + h - 0.06;
+  const X = (sv: number, dd: number) => f.X(sv, dd), Z = (sv: number, dd: number) => f.Z(sv, dd);
+  const flat = (sa: number, ya: number, sb: number, yb: number) => {
+    // a thin strip from (sa, ya) to (sb, yb) in the rail's plane, 3 cm wide, both faces
+    const dx = sb - sa, dy = yb - ya, l = Math.hypot(dx, dy) || 1, ox = (-dy / l) * 0.015, oy = (dx / l) * 0.015;
+    for (const [dd, back] of [[d, false], [d - t, true]] as const) {
+      const a = [X(sa - ox, dd), ya - oy, Z(sa - ox, dd)], b2 = [X(sb - ox, dd), yb - oy, Z(sb - ox, dd)], cc = [X(sb + ox, dd), yb + oy, Z(sb + ox, dd)], e = [X(sa + ox, dd), ya + oy, Z(sa + ox, dd)];
+      if (!back) c.dt.quad(a[0], a[1], a[2], b2[0], b2[1], b2[2], cc[0], cc[1], cc[2], e[0], e[1], e[2], f.u0 + sa, ya - g, f.u0 + sb, yb - g);
+      else c.dt.quad(e[0], e[1], e[2], cc[0], cc[1], cc[2], b2[0], b2[1], b2[2], a[0], a[1], a[2], f.u0 + sa, ya - g, f.u0 + sb, yb - g);
+    }
+  };
+  for (let k = 0; k < n; k++) {
+    const a = s0 + k * pw, e = a + pw;
+    flat(a, y0, e, y1);
+    flat(a, y1, e, y0);
+    if (k > 0) flat(a, y0, a, y1);
   }
 }
 
@@ -1212,6 +1517,7 @@ function canopy(c: Ctx, outline: V2[], can: Canopy, base: number): void {
   const runs = splitRuns(outline);
   runs.forEach((run, ri) => {
     if (!sideMatches(can.sides, run, ri, runs)) return;
+    if (c.party && partyRun(run, c.party)) return;
     const mid = (can.at ?? 0.5) * run.len;
     const w = Math.min(can.w ?? run.len, run.len);
     const pts = resample(run, Math.max(1, Math.round(run.len / 0.5)));
@@ -1220,7 +1526,27 @@ function canopy(c: Ctx, outline: V2[], can: Canopy, base: number): void {
     const k1 = Math.min(pts.length - 1, Math.ceil(((mid + w / 2) / run.len) * (pts.length - 1)));
     const f = new Face().set(pts[k0], pts[k1], 0);
     const t = can.t ?? 0.3;
-    setOpaque(c.op, can.colour, 'acp', 1, 0.2);
+    const fin: Finish = can.finish === 'sheet' ? 'ribbed' : can.finish === 'fabric' ? 'render' : 'acp';
+    if (can.slope || can.colours) {
+      // awnings: sloped pieces with a valance along the front, small gaps between them
+      const piece = can.piece ?? 3.2;
+      const n = Math.max(1, Math.round(f.len / piece)), pl = f.len / n;
+      const y0 = base + can.h, y1 = y0 - (can.slope ?? 0.6), d = can.depth;
+      const X = (s: number, dd: number) => f.X(s, dd), Z = (s: number, dd: number) => f.Z(s, dd);
+      for (let k = 0; k < n; k++) {
+        const r = hash(c.seed, ri * 31 + k, 191);
+        if (can.colours && (r & 7) === 0) continue;   // now and then a shop with none
+        const colour = can.colours ? can.colours[(r >>> 3) % can.colours.length] : can.colour;
+        const a = k * pl + 0.08, e = (k + 1) * pl - 0.08;
+        setOpaque(c.op, colour, fin, 1, 0.45);
+        c.op.quad(X(a, 0), y0, Z(a, 0), X(e, 0), y0, Z(e, 0), X(e, d), y1, Z(e, d), X(a, d), y1, Z(a, d), a, 0, e, d);
+        c.op.quad(X(a, d), y1, Z(a, d), X(e, d), y1, Z(e, d), X(e, 0), y0, Z(e, 0), X(a, 0), y0, Z(a, 0), a, d, e, 0);
+        fq(c.op, f, a, e, y1 - 0.28, y1, d, c.g);
+        fq(c.op, f, a, e, y1 - 0.28, y1, d, c.g, true);
+      }
+      return;
+    }
+    setOpaque(c.op, can.colour, fin, 1, 0.2);
     box(c.op, f, 0, f.len, base + can.h, base + can.h + t, 0, can.depth, c.g, F_FRONT | F_LEFT | F_RIGHT | F_TOP | F_BOTTOM);
     if (can.posts) {
       setOpaque(c.op, '#9a9a9a', 'metal');

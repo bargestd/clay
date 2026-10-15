@@ -1,0 +1,8 @@
+[
+ { "id": "nr5-alajo", "name": "The blue office and the low green-roofed block below the N6 at Alajo, from the road", "x": 60.0, "y": -1940.0, "heading": 70, "agl": 4, "pitch": 6, "back": 45 },
+ { "id": "nr5-zeus", "name": "The pale blue gallery block and Hotel Zeus, Kokomlemle", "x": 250.0, "y": -2605.0, "heading": 255, "agl": 1.7, "pitch": 12, "back": 40 },
+ { "id": "nr5-kufuor", "name": "The pink block and Bray Memorial at J.A. Kufuor Avenue", "x": 385.0, "y": -2860.0, "heading": 70, "agl": 1.7, "pitch": 14, "back": 35 },
+ { "id": "nr5-sonlink", "name": "The brick-tiled block with balconies and its red annex, Avenor", "x": 332.4, "y": -3137.6, "heading": 280, "agl": 1.7, "pitch": 16, "back": 32 },
+ { "id": "nr5-priority", "name": "Priority House and Atinka Media Village, Accra New Town", "x": 330.0, "y": -3505.0, "heading": 300, "agl": 1.7, "pitch": 14, "back": 50 },
+ { "id": "nr5-air", "name": "From 110 m, looking north up Nsawam Road from Accra New Town to Avenor", "x": 360.0, "y": -3300.0, "heading": 340, "agl": 110, "pitch": -25, "back": 220 }
+]

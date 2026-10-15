@@ -73,6 +73,32 @@ export interface PunchedSkin {
   sillBox?: boolean;
   /** a projecting ledge (string course) at every floor line: projection, height, colour */
   ledge?: { d: number; h?: number; colour?: Hex };
+  /** glass louvre blades ("naco" windows) across each window, this many (detail: fades out with distance) */
+  louvres?: number;
+  /** burglar bars in front of each window (detail) */
+  bars?: Hex;
+  /** pilasters at the bay edges, full storey height: face width, projection, colour */
+  pilaster?: { w: number; d?: number; colour: Hex };
+}
+
+/** Ground-floor shops along a street (Accra's commercial frontages): one opening per module between piers, under a
+ *  lintel band; each opening a roller shutter part or all the way down, an open shop with its dark inside, or a glazed
+ *  shopfront, chosen per opening by hash so a row reads as many shops. */
+export interface ShopsSkin {
+  kind: 'shops';
+  module: number;
+  /** piers and lintel */
+  pier: Hex;
+  finish?: Finish;
+  /** pier width (m, default 0.45) and the opening's height above the floor (default 2.9) */
+  pierW?: number;
+  openH?: number;
+  /** shutter colours (by hash) and the share of openings shut (default 0.3) or glazed (default 0.15) */
+  shutters?: Hex[];
+  closed?: number;
+  glazed?: number;
+  /** the inside of an open shop (default a dark warm grey) */
+  inside?: Hex;
 }
 
 /** Ribbon windows: a continuous glass band per floor between solid spandrels. */
@@ -170,7 +196,7 @@ export interface OpenSkin {
   stripe?: Hex;
 }
 
-export type Skin = CurtainSkin | PunchedSkin | RibbonSkin | FrameSkin | SolidSkin | DiagridSkin | MosaicSkin | OpenSkin;
+export type Skin = CurtainSkin | PunchedSkin | RibbonSkin | FrameSkin | SolidSkin | DiagridSkin | MosaicSkin | OpenSkin | ShopsSkin;
 
 /** First rule whose side and floor range match wins; floors are [first, last] inclusive, 0 = ground. */
 export interface SkinRule { sides?: Side; floors?: [number, number]; skin: Skin }
@@ -183,8 +209,12 @@ export interface Balconies {
   w?: number;
   depth: number;
   slab: Hex;
-  rail: 'glass' | 'bars' | 'solid';
+  /** glass panels, steel bars (balusters every 0.25 m), a lattice of crossed flats (the decorative railings of Accra's
+   *  1960s to 80s blocks), or a solid upstand */
+  rail: 'glass' | 'bars' | 'lattice' | 'solid';
   railColour: Hex;
+  /** rounded outer corners (m, at most the depth): the curved balconies of 1960s and 70s blocks */
+  round?: number;
 }
 
 export interface Tier {
@@ -237,6 +267,14 @@ export interface RoofSpec {
   /** a hipped roof over the outline's oriented bounding rectangle instead of the flat deck and parapet (rectangular
    *  blocks): rise over run, eaves overhang (m, default 0.6), colour and material */
   hip?: { pitch: number; overhang?: number; colour: Hex; finish?: 'tile' | 'metal' | 'ribbed' };
+  /** a barrel vault over the outline's oriented bounding rectangle (warehouses, market halls, workshops): its rise
+   *  above the wall top (m), running along the longer side (or across, `across`), the arched ends walled in */
+  vault?: { rise: number; colour: Hex; finish?: 'tile' | 'metal' | 'ribbed'; across?: boolean; overhang?: number;
+    /** several vaults side by side (n > 1): the bays split the longer side and each vault runs across it */
+    n?: number };
+  /** a row of `n` gabled bays over the oriented bounding rectangle (folded-plate and sawtooth roofs, a row of sheds
+   *  under one outline): the bays split the longer side, each ridge running across it (or along it, `along`) */
+  gables?: { n: number; pitch: number; colour: Hex; finish?: 'tile' | 'metal' | 'ribbed'; along?: boolean; overhang?: number };
 }
 
 export interface Canopy {
@@ -250,6 +288,13 @@ export interface Canopy {
   colour: Hex;
   /** two posts at the front corners */
   posts?: boolean;
+  /** an awning: the front edge this much lower than the wall edge (m), with a valance along the front */
+  slope?: number;
+  /** awnings in pieces of `piece` metres (default 3.2) with small gaps, each in one of these colours (by hash) */
+  colours?: Hex[];
+  piece?: number;
+  /** sheet or fabric instead of the default cladding panel */
+  finish?: 'sheet' | 'fabric';
 }
 
 /** Arcade or portico in front of the ground floors: columns on a line `depth` out from the facade, a lintel, round
@@ -316,6 +361,8 @@ export interface HeroSpec {
   skip?: boolean;
   /** drawn by the procedural kernel with these settings instead of the authored generator */
   procedural?: ProceduralOverride;
+  /** walls along edges shared with a neighbour (the pack's party bits) are drawn blank; false keeps their openings */
+  party?: boolean;
   /** where it was looked at (look-only links) */
   look?: string[];
   note?: string;
@@ -349,6 +396,8 @@ export interface ProceduralOverride {
   roof?: 'hip' | 'gable' | 'flat' | 'skillion';
   /** rise over run (default 0.5 for tile, 0.27 for sheet) */
   pitch?: number;
+  /** eaves overhang (m; default 0.55 for tile, 0.4 for sheet): the deep eaves of Accra's old shophouses are 0.8 to 1.2 */
+  overhang?: number;
   roofMat?: 'sheet' | 'tile' | 'concrete';
   roofColour?: Hex;
   wall?: Hex;

@@ -1,0 +1,8 @@
+[
+ { "id": "k4-chandirame", "name": "Chandirame and Societe Generale from the avenue", "x": 1100.6, "y": -6840.7, "heading": 68, "agl": 1.7, "pitch": 15, "back": 24 },
+ { "id": "k4-107", "name": "107 KN Avenue galleries from the avenue", "x": 1117.0, "y": -6917.4, "heading": 110, "agl": 1.7, "pitch": 14, "back": 26 },
+ { "id": "k4-triangle", "name": "The peach block and the pink shophouse on the triangle", "x": 1019.2, "y": -6985.2, "heading": 247, "agl": 1.7, "pitch": 15, "back": 33 },
+ { "id": "k4-derby", "name": "Egg-crate block, shop galleries and the orange block, looking south", "x": 1110.0, "y": -7060.0, "heading": 195, "agl": 1.7, "pitch": 12, "back": 38 },
+ { "id": "k4-air-market", "name": "Market block, stalls, terminal and UMB from 60 m", "x": 1030.0, "y": -6870.0, "heading": 60, "agl": 60, "pitch": -25, "back": 110 },
+ { "id": "k4-air-south", "name": "FirstBank to the tiled block from 70 m", "x": 1130.0, "y": -7200.0, "heading": 330, "agl": 70, "pitch": -25, "back": 130 }
+]

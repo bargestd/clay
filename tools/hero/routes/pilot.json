@@ -1,0 +1,78 @@
+[
+ {
+  "id": "p1-st",
+  "name": "39 KN Ave from the avenue",
+  "lat": 5.5446,
+  "lon": -0.20999,
+  "x": 1109.1,
+  "y": -7232.2,
+  "heading": 80,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 14
+ },
+ {
+  "id": "p1-st-far",
+  "name": "39 KN Ave from up the avenue",
+  "lat": 5.5442,
+  "lon": -0.2101,
+  "x": 1096.9,
+  "y": -7276.5,
+  "heading": 55,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "p1-air",
+  "name": "39 KN Ave from 60 m",
+  "lat": 5.54454,
+  "lon": -0.209828,
+  "x": 1127.1,
+  "y": -7238.9,
+  "heading": 100,
+  "agl": 60,
+  "pitch": -25,
+  "back": 110
+ },
+ {
+  "id": "p1-near",
+  "name": "39 KN Ave balconies close",
+  "x": 1118.0,
+  "y": -7226.0,
+  "heading": 95,
+  "agl": 1.7,
+  "pitch": 24,
+  "back": 20
+ },
+ {
+  "id": "p1-up",
+  "name": "39 KN Ave area from 35 m, north-west",
+  "x": 1100.0,
+  "y": -7215.0,
+  "heading": 135,
+  "agl": 35,
+  "pitch": -25,
+  "back": 60
+ },
+ {
+  "id": "p1-dbg3",
+  "name": "dbg at pano looking at the balconies",
+  "x": 1109.1,
+  "y": -7232.2,
+  "heading": 60,
+  "agl": 1.7,
+  "pitch": 28,
+  "back": 6
+ },
+ {
+  "id": "p1-dbg4",
+  "name": "dbg at pano looking north along the avenue",
+  "x": 1109.1,
+  "y": -7232.2,
+  "heading": 10,
+  "agl": 1.7,
+  "pitch": 10,
+  "back": 0
+ }
+]

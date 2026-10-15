@@ -1,0 +1,62 @@
+[
+ {
+  "id": "nr4-banks",
+  "name": "Prudential Bank, its hall and GCB Bank Tesano, from Nsawam Road",
+  "x": -603.0,
+  "y": -765.0,
+  "heading": 100,
+  "agl": 1.7,
+  "pitch": 14,
+  "back": 38
+ },
+ {
+  "id": "nr4-ship",
+  "name": "Ship House, the pink-boxed block and the long side-street block, from Nsawam Road",
+  "x": -440.0,
+  "y": -1110.0,
+  "heading": 61,
+  "agl": 1.7,
+  "pitch": 18,
+  "back": 42
+ },
+ {
+  "id": "nr4-fidelity",
+  "name": "Fidelity Bank tower, the scalloped block and the awning block, from Nsawam Road",
+  "x": -385.0,
+  "y": -1222.0,
+  "heading": 50,
+  "agl": 1.7,
+  "pitch": 22,
+  "back": 55
+ },
+ {
+  "id": "nr4-ecobank",
+  "name": "Ecobank Tesano, the grey and red corner block and the gallery blocks, from Nsawam Road",
+  "x": -388.0,
+  "y": -1352.0,
+  "heading": 280,
+  "agl": 1.7,
+  "pitch": 14,
+  "back": 40
+ },
+ {
+  "id": "nr4-air-north",
+  "name": "Banks, church, Shell and Abeka Junction from 110 m",
+  "x": -560.0,
+  "y": -930.0,
+  "heading": 170,
+  "agl": 110,
+  "pitch": -28,
+  "back": 170
+ },
+ {
+  "id": "nr4-air-south",
+  "name": "Fidelity, Ecobank corner, GCTU and the warehouses from 100 m",
+  "x": -300.0,
+  "y": -1450.0,
+  "heading": 20,
+  "agl": 100,
+  "pitch": -28,
+  "back": 160
+ }
+]

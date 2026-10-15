@@ -1,0 +1,8 @@
+[
+ { "id": "k2-tyres", "name": "tyre block, eye level", "x": -1175, "y": -5590, "heading": 290, "agl": 1.7, "pitch": 14, "back": 32 },
+ { "id": "k2-banks", "name": "the two banks along the frontage", "x": -1228, "y": -5684, "heading": 345, "agl": 1.7, "pitch": 14, "back": 30 },
+ { "id": "k2-arcade", "name": "61 Ring Road West", "x": -1283.4, "y": -5771.8, "heading": 300, "agl": 2.5, "pitch": 14, "back": 18 },
+ { "id": "k2-church", "name": "corner house and church from 8 m", "x": -1345, "y": -5955, "heading": 262, "agl": 8, "pitch": 6, "back": 32 },
+ { "id": "k2-villa", "name": "arched two-storey on the east side", "x": -1272.3, "y": -6050.2, "heading": 80, "agl": 1.7, "pitch": 14, "back": 28 },
+ { "id": "k2-air-mid", "name": "the frame, the arcade and the banks from above", "x": -1240, "y": -5745, "heading": 280, "agl": 80, "pitch": -28, "back": 140 }
+]

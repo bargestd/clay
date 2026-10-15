@@ -1,0 +1,72 @@
+[
+ {
+  "id": "ol-gr-east",
+  "name": "Obetsebi SV gr-east",
+  "x": -817.6,
+  "y": -5499.3,
+  "heading": 300,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ol-busia-w",
+  "name": "Obetsebi SV busia-w",
+  "x": -1254.4,
+  "y": -5246.1,
+  "heading": 120,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ol-rrw-s",
+  "name": "Obetsebi SV rrw-s",
+  "x": -1146.0,
+  "y": -5621.4,
+  "heading": 20,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ol-rrwhs-n",
+  "name": "Obetsebi SV rrwhs-n",
+  "x": -872.0,
+  "y": -5201.6,
+  "heading": 215,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ol-circle",
+  "name": "Obetsebi SV circle",
+  "x": -1047.1,
+  "y": -5376.5,
+  "heading": 120,
+  "agl": 8.0,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ol-circle2",
+  "name": "Obetsebi SV circle2",
+  "x": -1023.8,
+  "y": -5407.5,
+  "heading": 330,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ol-busia-w2",
+  "name": "Obetsebi SV busia-w2",
+  "x": -1169.5,
+  "y": -5306.9,
+  "heading": 110,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ }
+]

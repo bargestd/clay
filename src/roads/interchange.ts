@@ -32,6 +32,10 @@ class Grow<T extends Float32Array | Uint8Array | Uint32Array | Uint16Array> {
   out(): T { return this.a.slice(0, this.n) as T; }
 }
 
+/** Deck edges as Street View shows them (Oct 2024): a low concrete parapet with a steel railing of posts and three rails
+ *  instead of the default F-shape barrier. */
+const EDGE: Record<string, 'f' | 'rail'> = { 'ic-circle': 'rail', 'ic-obetsebi': 'rail' };
+
 /**
  * Build a kit in its own axes: u along the heading, v to its left (the root object places it). `ground(u, v)` is the
  * terrain under a kit point, `inRoad(u, v)` whether a point is on a road below (piers keep clear).
@@ -41,7 +45,7 @@ export function buildInterchange(site: InterchangeSite, e: StructureEdit | undef
   const [su, sh, sv] = e?.scale ?? [1, 1, 1];
   const levels = (e?.levels ?? 1) * sh;
   const z0 = ground(0, 0);
-  const env: DeckEnv = { ground, inRoad, cut: () => false, natural };
+  const env: DeckEnv = { ground, inRoad, cut: () => false, natural, edge: EDGE[site.id] ?? 'f' };
   const decks: Deck[] = [];
   const deckIds: string[] = [];
   site.decks.forEach((kd, i) => {
@@ -60,6 +64,29 @@ export function buildInterchange(site: InterchangeSite, e: StructureEdit | undef
     if (d) { decks.push(d); deckIds.push(kd.id); }
   });
   resolveDecks(decks);
+  // where a deck passes over another (lamp posts are left out there): every deck's samples in a coarse grid
+  const G = 16, grid = new Map<number, number[]>();
+  const key = (x: number, y: number) => (Math.floor(x / G) + 4096) * 8192 + Math.floor(y / G) + 4096;
+  for (const d of decks) {
+    for (let i = 0; i < d.x.length; i++) {
+      const k = key(d.x[i], d.y[i]);
+      let a = grid.get(k);
+      if (!a) grid.set(k, (a = []));
+      a.push(d.x[i], d.y[i], d.z[i], d.hw + 0.6);
+    }
+  }
+  env.overhead = (x, y, z0, z1) => {
+    for (let gx = -1; gx <= 1; gx++) {
+      for (let gy = -1; gy <= 1; gy++) {
+        const a = grid.get(key(x + gx * G, y + gy * G));
+        if (!a) continue;
+        for (let j = 0; j < a.length; j += 4) {
+          if (a[j + 2] > z0 && a[j + 2] < z1 && Math.hypot(a[j] - x, a[j + 1] - y) < a[j + 3]) return true;
+        }
+      }
+    }
+    return false;
+  };
   const P = new Grow(new Float32Array(8192)), C = new Grow(new Uint8Array(8192)), Lr = new Grow(new Uint8Array(4096)), I = new Grow(new Uint32Array(8192));
   const T = new Grow(new Uint16Array(4096));
   const DP = new Grow(new Float32Array(4096)), DU = new Grow(new Float32Array(2048)), DM = new Grow(new Uint8Array(4096)), DI = new Grow(new Uint32Array(4096));

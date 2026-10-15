@@ -1,0 +1,8 @@
+[
+ { "id": "kn2-police", "name": "Adabraka Police Station and the unfinished block, from the avenue", "x": 649.3, "y": -5224.4, "heading": 249, "agl": 1.7, "pitch": 12, "back": 40 },
+ { "id": "kn2-zagloul", "name": "Zagloul House from the Castle Road junction", "x": 730.7, "y": -5447.8, "heading": 311, "agl": 1.7, "pitch": 16, "back": 34 },
+ { "id": "kn2-genext", "name": "New grey and white block and the glass corner, from Hall Street", "x": 747.5, "y": -5507.3, "heading": 299, "agl": 1.7, "pitch": 12, "back": 35 },
+ { "id": "kn2-blue", "name": "Blue-clad block and the unfinished frame, south end", "x": 781.8, "y": -5705.0, "heading": 236, "agl": 1.7, "pitch": 14, "back": 45 },
+ { "id": "kn2-fidelity", "name": "Cream five-storey block and Fidelity Bank, from the south", "x": 859.8, "y": -5732.9, "heading": 33, "agl": 1.7, "pitch": 16, "back": 32 },
+ { "id": "kn2-air", "name": "From 90 m over the west side, looking down the avenue", "x": 700, "y": -5300, "heading": 120, "agl": 90, "pitch": -30, "back": 150 }
+]

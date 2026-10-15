@@ -1,0 +1,8 @@
+[
+ { "id": "kbr3-rsl", "name": "Royal Standard Lighting, the coffin sheds and G&J from Ring Road West", "x": -1286.4, "y": -6279.9, "heading": 251, "agl": 1.7, "pitch": 12, "back": 45 },
+ { "id": "kbr3-gj-air", "name": "G&J's two sites on Ring Road West from 80 m", "x": -1250, "y": -6360, "heading": 250, "agl": 80, "pitch": -30, "back": 140 },
+ { "id": "kbr3-admin", "name": "Korle Bu administration block from Guggisberg Avenue", "x": -700.7, "y": -8118.9, "heading": 356, "agl": 1.7, "pitch": 14, "back": 40 },
+ { "id": "kbr3-gugg-west", "name": "The white 1970s block, the grey hospital and the yellow arcade on Guggisberg Avenue", "x": -870.0, "y": -8220.0, "heading": 200, "agl": 1.7, "pitch": 14, "back": 45 },
+ { "id": "kbr3-police", "name": "Korle Bu Police Station from Guggisberg Avenue", "x": -465.5, "y": -8084.3, "heading": 9, "agl": 1.7, "pitch": 10, "back": 28 },
+ { "id": "kbr3-gamashie", "name": "Gamashie Hall and the gym from Ring Road West", "x": -101.1, "y": -8223.0, "heading": 98, "agl": 1.7, "pitch": 12, "back": 50 }
+]

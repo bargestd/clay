@@ -1,0 +1,92 @@
+[
+ {
+  "id": "ap-n6-s",
+  "name": "SV ap-n6-s",
+  "x": -1107.1,
+  "y": 953.7,
+  "heading": 355,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ap-afr-w",
+  "name": "SV ap-afr-w",
+  "x": -1268.1,
+  "y": 1178.4,
+  "heading": 95,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ap-afr-e",
+  "name": "SV ap-afr-e",
+  "x": -756.3,
+  "y": 1103.9,
+  "heading": 265,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ac-s",
+  "name": "SV ac-s",
+  "x": -2027.8,
+  "y": 2422.2,
+  "heading": 330,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ac-n",
+  "name": "SV ac-n",
+  "x": -2390.7,
+  "y": 2999.4,
+  "heading": 150,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ac-mid",
+  "name": "SV ac-mid",
+  "x": -2190.9,
+  "y": 2698.5,
+  "heading": 300,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ml-e",
+  "name": "SV ml-e",
+  "x": -6835.9,
+  "y": -4182.7,
+  "heading": 250,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ml-n",
+  "name": "SV ml-n",
+  "x": -6915.1,
+  "y": -3893.5,
+  "heading": 200,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ },
+ {
+  "id": "ml-w",
+  "name": "SV ml-w",
+  "x": -7277.4,
+  "y": -4440.0,
+  "heading": 60,
+  "agl": 2.5,
+  "pitch": 5,
+  "back": 0
+ }
+]

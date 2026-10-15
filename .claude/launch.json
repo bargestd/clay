@@ -217,6 +217,22 @@
       ],
       "port": 5186,
       "autoPort": false
+    },
+    {
+      "name": "accra-routes",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.routes.config.ts",
+        "--port",
+        "5191",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5191,
+      "autoPort": false
     }
   ]
 }

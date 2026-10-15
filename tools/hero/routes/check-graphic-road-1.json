@@ -1,0 +1,8 @@
+[
+ { "id": "gr1-plaza", "name": "Quartey Memorial Plaza and the brick block from the flyover", "x": -944.3, "y": -5461.7, "heading": 245, "agl": 1.7, "pitch": 12, "back": 30 },
+ { "id": "gr1-platinum", "name": "Platinum Motors, the blue block and CalBank", "x": -733.7, "y": -5631.1, "heading": 231, "agl": 1.7, "pitch": 14, "back": 65 },
+ { "id": "gr1-rana", "name": "Rana Motors from Graphic Road", "x": -465.7, "y": -5630.8, "heading": 5, "agl": 1.7, "pitch": 12, "back": 90 },
+ { "id": "gr1-strips", "name": "Honda and the strip row", "x": -357.4, "y": -5851.9, "heading": 218, "agl": 1.7, "pitch": 12, "back": 45 },
+ { "id": "gr1-air-west", "name": "West stretch from 100 m", "x": -850, "y": -5480, "heading": 20, "agl": 100, "pitch": -28, "back": 170 },
+ { "id": "gr1-air-east", "name": "Rana Motors and the Toyota offices from 100 m", "x": -420, "y": -5700, "heading": 30, "agl": 100, "pitch": -28, "back": 170 }
+]
