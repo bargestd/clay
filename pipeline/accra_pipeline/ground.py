@@ -92,8 +92,9 @@ def to_albedo(d: dict, gain: np.ndarray, dark: np.ndarray) -> np.ndarray:
     return np.clip(srgb * 255 + 0.5, 0, 255).astype(np.uint8)
 
 
-def write_image(rgb: np.ndarray, name: str) -> dict:
-    """RGB bytes (3, h, w) -> PNG (work), KTX2 ETC1S with mipmaps at full and half size, WebP (A/B); returns sizes."""
+def write_image(rgb: np.ndarray, name: str, quarter: bool = False) -> dict:
+    """RGB bytes (3, h, w) -> PNG (work), KTX2 ETC1S with mipmaps at full and half size (and a quarter: Low's first
+    view of the city colour, before flyable), WebP (A/B); returns sizes."""
     from PIL import Image
     OUT.mkdir(parents=True, exist_ok=True)
     work = STAGE / "ground"
@@ -104,10 +105,15 @@ def write_image(rgb: np.ndarray, name: str) -> dict:
     half = img.resize((img.width // 2, img.height // 2), Image.LANCZOS)
     png_h = work / f"{name}_half.png"
     half.save(png_h)
+    srcs = [(png, ""), (png_h, "_half")]
+    if quarter:
+        png_q = work / f"{name}_quarter.png"
+        img.resize((img.width // 4 // 4 * 4, img.height // 4 // 4 * 4), Image.LANCZOS).save(png_q)
+        srcs.append((png_q, "_quarter"))
     webp = OUT / f"{name}.webp"
     img.save(webp, quality=88, method=6)
     out = {"webp": webp.stat().st_size, "w": img.width, "h": img.height}
-    for src, tag in ((png, ""), (png_h, "_half")):
+    for src, tag in srcs:
         ktx = OUT / f"{name}{tag}.ktx2"
         subprocess.run([str(BASISU), "-ktx2", "-mipmap", "-q", "200", "-srgb", "-output_file", str(ktx), str(src)],
                        check=True, stdout=subprocess.DEVNULL)
@@ -225,7 +231,7 @@ def run() -> None:
     hole = ((cover > 0.3) | roadmask) & ~sea
     ground = inpaint_fast(carpet, hole)
     ring_rgb = to_albedo(s2r, gain, dark)
-    sizes = {"ground": write_image(ground, "macro_ground"), "carpet": write_image(carpet, "macro_carpet"),
+    sizes = {"ground": write_image(ground, "macro_ground"), "carpet": write_image(carpet, "macro_carpet", quarter=True),
              "ring": write_image(ring_rgb, "macro_ring")}
     print(f"  macro colour gain {np.round(gain, 2).tolist()}, haze {haze:.4f}, files {sizes} ({time.time() - t0:.0f} s)",
           file=sys.stderr)

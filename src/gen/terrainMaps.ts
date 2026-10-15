@@ -6,9 +6,25 @@ import { COAST, COAST_ACTIVE, type CoastGrid, type HeightGrid, type TerrainData 
 /** quadtree of terrain nodes over the ring domain: LOD0 nodes are 156.25 m (20 quads of 7.8125 m), the root is 80 km */
 export const NODE = { x0: -40000, y1: 40000, size0: 156.25, n0: 512, levels: 10 } as const;
 
-/** pack.py delta_planes: per row the first value is absolute, then deltas mod 2^16, split into lo / hi byte planes */
-export function decodeDeltaPlanes(lo: Uint8Array, hi: Uint8Array, w: number, h: number): Uint16Array {
+/**
+ * pack.py delta_planes: per row the first value is absolute, then deltas mod 2^16, split into lo / hi byte planes.
+ * `gradient` (pack.py gradient_planes, the heightmaps since 15 Oct 2026): each value is predicted from its left, upper
+ * and upper-left neighbours (left + up - upper left; the first row from the left, the first column from above), which
+ * leaves smaller residuals on terrain than the left alone (12% smaller files).
+ */
+export function decodeDeltaPlanes(lo: Uint8Array, hi: Uint8Array, w: number, h: number, gradient = false): Uint16Array {
   const out = new Uint16Array(w * h);
+  if (gradient) {
+    for (let j = 0; j < h; j++) {
+      const o = j * w;
+      for (let i = 0; i < w; i++) {
+        const d = lo[o + i] | (hi[o + i] << 8);
+        const p = j === 0 ? (i === 0 ? 0 : out[o + i - 1]) : i === 0 ? out[o - w] : out[o + i - 1] + out[o - w + i] - out[o - w + i - 1];
+        out[o + i] = (p + d) & 0xffff;
+      }
+    }
+    return out;
+  }
   for (let j = 0; j < h; j++) {
     let o = j * w;
     let v = lo[o] | (hi[o] << 8);
@@ -111,6 +127,79 @@ export function coastTexels(c: CoastGrid): Uint16Array {
     for (let i = i1; i < c.w; i++) { out[row + i * 4] = rw; out[row + i * 4 + 1] = rs; }
   }
   return out;
+}
+
+/** bands of the coast field's atlas, at most (the shaders' uniform array) */
+export const COAST_BANDS = 32;
+
+/** The coast field for the GPU as an atlas (`coastAtlas`): `bands` holds per band its first grid column, its first
+ *  grid row, its first atlas row and the rows it keeps; a band is `bandW` grid columns wide and stored `bandW + 3`. */
+export interface CoastAtlas { data: Uint16Array; w: number; h: number; bandW: number; n: number; bands: Float32Array }
+
+/**
+ * The coast field as `coastTexels` would give it, cut into bands of columns, each kept only for the rows where the CPU
+ * stores texels in it (and two more each side), stacked in one texture: the coast runs diagonally across its grid
+ * since the east (15 Oct 2026), 3198 x 1368 texels and 35 MB as one texture, 3-4 MB so. A band keeps one grid column
+ * before it and two after it, for the bilinear footprint and the fragment shader's central differences
+ * (terrain.ts COAST_GLSL coastAtlas reads it).
+ */
+export function coastAtlas(c: CoastGrid): CoastAtlas {
+  const pos = toHalf(COAST_NONE), neg = toHalf(-COAST_NONE);       // top and toe stay 0
+  let bandW = Math.max(64, Math.ceil(c.w / COAST_BANDS));
+  let n = 0, rows: Int32Array;
+  // the rows a band keeps: those where the stored span reaches into it, two more each side
+  const keep = (bw: number): Int32Array => {
+    const nb = Math.ceil(c.w / bw), r = new Int32Array(nb * 2);
+    for (let b = 0; b < nb; b++) { r[b * 2] = c.h; r[b * 2 + 1] = -1; }
+    for (let j = 0; j < c.h; j++) {
+      const i0 = c.rows[j * 4], i1 = c.rows[j * 4 + 1];
+      if (i1 <= i0) continue;
+      const b0 = Math.max(0, Math.floor((i0 - 3) / bw)), b1 = Math.min(nb - 1, Math.floor((i1 + 2) / bw));      // (generous)
+      for (let b = b0; b <= b1; b++) { r[b * 2] = Math.min(r[b * 2], j); r[b * 2 + 1] = Math.max(r[b * 2 + 1], j); }
+    }
+    for (let b = 0; b < nb; b++) {
+      if (r[b * 2 + 1] < 0) { r[b * 2] = 0; r[b * 2 + 1] = 0; continue; }
+      r[b * 2] = Math.max(0, r[b * 2] - 2);
+      r[b * 2 + 1] = Math.min(c.h, r[b * 2 + 1] + 3);
+    }
+    return r;
+  };
+  for (;;) {                      // wider bands until the stack fits in 4096 rows
+    rows = keep(bandW);
+    n = Math.ceil(c.w / bandW);
+    let total = 0;
+    for (let b = 0; b < n; b++) total += rows[b * 2 + 1] - rows[b * 2];
+    if ((total <= 4096 && n <= COAST_BANDS) || bandW >= c.w) break;
+    bandW *= 2;
+  }
+  const W = bandW + 3, bands = new Float32Array(COAST_BANDS * 4);
+  let H = 0;
+  for (let b = 0; b < n; b++) {
+    const r0 = rows[b * 2], k = rows[b * 2 + 1] - r0;
+    bands.set([b * bandW - 1, r0, H, k], b * 4);
+    H += k;
+  }
+  const data = new Uint16Array(W * Math.max(1, H) * 4);
+  for (let b = 0; b < n; b++) {
+    const col0 = bands[b * 4], r0 = bands[b * 4 + 1], a0 = bands[b * 4 + 2], k = bands[b * 4 + 3];
+    for (let r = 0; r < k; r++) {
+      const j = r0 + r;
+      const i0 = c.rows[j * 4], i1 = c.rows[j * 4 + 1], o = c.rows[j * 4 + 2], sg = c.rows[j * 4 + 3];
+      const lw = sg & 1 ? neg : pos, ls = sg & 4 ? neg : pos, rw = sg & 2 ? neg : pos, rs = sg & 8 ? neg : pos;
+      const row = (a0 + r) * W * 4;
+      for (let q = 0; q < W; q++) {
+        const i = col0 + q, t = row + q * 4;
+        if (i1 > i0 && i >= i0 && i < i1) {
+          for (let ch = 0; ch < 4; ch++) data[t + ch] = toHalf(c.data[o + (i - i0) * 4 + ch]);
+        } else if (i1 > i0 && i >= i1) {
+          data[t] = rw; data[t + 1] = rs;
+        } else {                  // left of the span, or an empty row (all on its "left" side)
+          data[t] = lw; data[t + 1] = ls;
+        }
+      }
+    }
+  }
+  return { data, w: W, h: Math.max(1, H), bandW, n, bands };
 }
 
 /**

@@ -123,7 +123,7 @@ Ground colour: Sentinel-2 dry-season composite, a uniform haze offset of 0.0305 
 | Wall packs (compound walls and gates, only near the camera) | 15.65 MB |
 | LOD2 block packs (far field) | 0.00 MB |
 | Overview vectors (night lights, after flyable) | 2.26 MB |
-| Terrain heights (31.25 m detail, 62.5 m ring) | 4.22 MB |
+| Terrain heights (31.25 m detail, 62.5 m ring) | 3.00 MB |
 | Ground classes (10 m, after flyable) | 4.94 MB |
 | Ground colour, KTX2 (half resolution) | city 3.35 MB (0.89 MB), ground without roofs and roads 3.31 MB (0.89 MB), ring 0.60 MB (0.17 MB) |
 | Ground colour, WebP (M3 A/B only) | 2.35 MB, 2.03 MB, 0.46 MB |

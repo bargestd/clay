@@ -431,7 +431,7 @@ export class GrassBlades {
       defines: { GRADE_N: o.terrain.gradeN, SCULPT: o.terrain.u.uSculpt.value ? 1 : 0 },
       uniforms: {
         uHD: t.uHD, uHR: t.uHR, uDRect: t.uDRect, uRRect: t.uRRect, uDB: t.uDB, uHQ: t.uHQ, uExag: t.uExag,
-        uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO,
+        uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uCoastBand: t.uCoastBand, uCoastW: t.uCoastW, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO,
         uCls: t.uCls, uClsOn: t.uClsOn, uMacC: t.uMacC, uMacG: t.uMacG, uMacGOn: t.uMacGOn, uMacSat: t.uMacSat, uMacWarm: t.uMacWarm,
         uGrass: o.shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG,
       },

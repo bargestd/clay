@@ -191,7 +191,7 @@ function oceanUniforms(o: OceanOptions, a: GlslAssets, gravity: THREE.Texture, c
     uBedD: { value: halfTexture(a.bedDetail, d.w, d.h, 1, false) }, uBedR: { value: halfTexture(a.bedRing, r.w, r.h, 1, false) },
     uDebug: { value: 0 },
     // the terrain's own: domain rectangles, the coast field, the photographed ground colour and its grade
-    uDRect: tu.uDRect, uRRect: tu.uRRect, uDB: tu.uDB, uRB: tu.uRB, uCoast: tu.uCoast, uCoastR: tu.uCoastR, uCoastB: tu.uCoastB,
+    uDRect: tu.uDRect, uRRect: tu.uRRect, uDB: tu.uDB, uRB: tu.uRB, uCoast: tu.uCoast, uCoastR: tu.uCoastR, uCoastB: tu.uCoastB, uCoastBand: tu.uCoastBand, uCoastW: tu.uCoastW,
     uMacC: tu.uMacC, uMacR: tu.uMacR, uMacSat: tu.uMacSat, uMacWarm: tu.uMacWarm,
     uHaze: o.shared.uHaze,
   };

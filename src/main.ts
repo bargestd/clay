@@ -342,15 +342,18 @@ async function main(): Promise<void> {
   const loadMacro = (files: string[]) => q.macroFmt === 'webp'
     ? loadImages(renderer, files.map((f) => DATA_ROOT + f.replace(/(_half)?\.ktx2$/, '.webp')))
     : loadKtx2(renderer, files.map((f) => DATA_ROOT + f));
-  // The city as photographed comes at half resolution on every preset before flyable (over the box with the east the
-  // full one is 3.3 MB of the 10 allowed); a preset that draws the full one has it after flyable, as the roof-free layer
-  const carpetLater = !q.macroHalf && q.macroFmt === 'ktx2';
-  let carpetHalfBytes = 0;
-  const macroP = loadMacro([q.macroHalf || carpetLater ? mf.carpetHalf : mf.carpet, mf.ringHalf])
+  // The city as photographed comes small before flyable (over the box with the east the full one is 3.3 MB of the 10
+  // allowed, the half one 0.9 of Low's 6): at half resolution on the presets that draw the full one, at a quarter on
+  // Low (which draws the half); the one the preset draws follows after flyable, as the roof-free layer does
+  const carpetFirst = q.macroFmt !== 'ktx2' ? mf.carpet : q.macroHalf ? mf.carpetQuarter ?? mf.carpetHalf : mf.carpetHalf;
+  const carpetDrawn = q.macroHalf ? mf.carpetHalf : mf.carpet;
+  const carpetLater = q.macroFmt === 'ktx2' && carpetFirst !== carpetDrawn;
+  let carpetFirstBytes = 0;
+  const macroP = loadMacro([carpetFirst, mf.ringHalf])
     .then((r) => {
       memory.add('macro', r.gpuBytes);
       timings.macroKB = Math.round(r.bytes / 1024);      // main-thread fetch: counted in the resource timings
-      for (const mip of r.textures[0].mipmaps as unknown as { data: ArrayBufferView }[]) carpetHalfBytes += mip.data.byteLength;
+      for (const mip of r.textures[0].mipmaps as unknown as { data: ArrayBufferView }[]) carpetFirstBytes += mip.data.byteLength;
       return r.textures;
     });
   // the ground as sculpted in the editor (src/gen/sculpt.ts): in the terrain data before any sampler or worker reads
@@ -609,11 +612,11 @@ async function main(): Promise<void> {
       terrainR?.setMacro(null, null, r.textures[0]);
       laterParts.macro = true;
     });
-    // the full city colour in place of the half one (terrain, grass and sea share the uniform)
-    const macroC = carpetLater && terrainR ? loadMacro([mf.carpet]).then((r) => {
+    // the city colour the preset draws in place of the smaller first one (terrain, grass and sea share the uniform)
+    const macroC = carpetLater && terrainR ? loadMacro([carpetDrawn]).then((r) => {
       const half = terrainR!.u.uMacC.value;
       memory.add('macro', r.gpuBytes);
-      memory.remove('macro', carpetHalfBytes);
+      memory.remove('macro', carpetFirstBytes);
       laterBytes += r.bytes;
       terrainR!.setMacro(r.textures[0], null, null);
       half?.dispose();

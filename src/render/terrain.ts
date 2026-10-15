@@ -12,7 +12,7 @@
 // coverage times the ring's mean height, putting back what the bare-earth step took off (a pixel at most at those
 // ranges; the far city's look is the photographed colour, its mass comes with M5's LOD2).
 import * as THREE from 'three';
-import { coastTexels, NODE, nodeLevelOffset, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
+import { COAST_BANDS, COAST_NONE, coastAtlas, NODE, nodeLevelOffset, type CoastAtlas, type Grid8, type SlopeLevel } from '../gen/terrainMaps';
 import { GRADE_MAX, type GradeField } from '../gen/terrainSampler';
 import { SCULPT_N, SCULPT_P } from '../gen/sculpt';
 import { PAINT_CLASSES } from '../gen/groundPaint';
@@ -93,8 +93,10 @@ export class TerrainRenderer {
     uCover: { value: null as THREE.Texture | null }, uCarpetH: { value: CARPET_H },
     /** ground below this height (m) is not drawn: the sea covers it (setSeaCull) */
     uSeaCull: { value: -1e9 },
-    /** coast field: texture, (x0, y1, 1 / res, on), bounds */
+    /** coast field: texture (an atlas of bands: terrainMaps.ts coastAtlas), (x0, y1, 1 / res, on), bounds, the bands
+     *  (first grid column, first grid row, first atlas row, rows), (band width, bands, grid width, grid height) */
     uCoast: { value: null as THREE.Texture | null }, uCoastR: { value: new THREE.Vector4() }, uCoastB: { value: new THREE.Vector4() },
+    uCoastBand: { value: Array.from({ length: COAST_BANDS }, () => new THREE.Vector4()) }, uCoastW: { value: new THREE.Vector4() },
     /** grading (TerrainData.grade): the patches stacked in one texture, the mesh grid (x0, y1, 1 / res), and per patch
      *  its rectangle on that grid (i0, j0, w, h) and its first row in the texture */
     uGrade: { value: null as THREE.Texture | null }, uGrQ: { value: new THREE.Vector3() },
@@ -111,6 +113,7 @@ export class TerrainRenderer {
   readonly gradeN: number;
   private waterCamera: THREE.Camera | null = null;
   private gradeBytes = 0;
+  private coastBytes = 0;
   /** the grading's patches as map rectangles (x0, y0, x1, y1): a node over one may draw vertices past its own sides */
   private readonly gradeRects: [number, number, number, number][] = [];
   /** raw top (m, without the carpet) of the node nodeBox() was last asked for */
@@ -144,10 +147,14 @@ export class TerrainRenderer {
     u.uSlR.value = slopeTexture(maps.slopeRing);
     u.uCover.value = coverTexture(maps.coverRing);
     const c = t.coast;
-    u.uCoast.value = c ? coastTexture(c) : coastTexture({ bounds: [0, 0, 1, 1], res: 1, w: 1, h: 1, rows: new Int32Array(4), data: new Float32Array(0) });
+    const ca = coastAtlas(c ?? { bounds: [0, 0, 1, 1], res: 1, w: 1, h: 1, rows: new Int32Array(4), data: new Float32Array(0) });
+    u.uCoast.value = coastTexture(ca);
+    this.coastBytes = ca.w * ca.h * 8;
     if (c) {
       u.uCoastR.value.set(c.bounds[0], c.bounds[3], 1 / c.res, 1);
       u.uCoastB.value.set(c.bounds[0], c.bounds[1], c.bounds[2], c.bounds[3]);
+      for (let b = 0; b < COAST_BANDS; b++) u.uCoastBand.value[b].fromArray(ca.bands, b * 4);
+      u.uCoastW.value.set(ca.bandW, ca.n, c.w, c.h);
     }
     if (t.grade) {
       const gt = gradeTexture(t.grade, u.uGrR.value, u.uGrO.value);
@@ -365,7 +372,7 @@ export class TerrainRenderer {
   get gpuBytes(): number {
     const t = this.t;
     return (t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 2 + Math.round((t.detail.w * t.detail.h + t.ring.w * t.ring.h) * 4 * 4 / 3)
-      + (t.coast ? t.coast.w * t.coast.h * 8 : 0) + this.gradeBytes;
+      + this.coastBytes + this.gradeBytes;
   }
 
   get triangles(): number { return this.n * P * P * 2 + this.nq * (P / 2) * (P / 2) * 2; }
@@ -511,8 +518,8 @@ function coverTexture(g: Grid8): THREE.DataTexture {
 }
 
 /** RGBA16F; texelFetch in the vertex shader (exactly the CPU's values), filtered in the fragment shader */
-function coastTexture(c: CoastGrid): THREE.DataTexture {
-  const tex = new THREE.DataTexture(coastTexels(c), c.w, c.h, THREE.RGBAFormat, THREE.HalfFloatType);
+function coastTexture(a: CoastAtlas): THREE.DataTexture {
+  const tex = new THREE.DataTexture(a.data, a.w, a.h, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.internalFormat = 'RGBA16F';
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
@@ -571,11 +578,29 @@ const GRADE_REACH = 1.4143 * 2 * MESH_STEP * 2;
 const f1 = (v: number) => v.toFixed(4);
 /** central-difference step (m) for the coast model's slope in the fragment shader */
 const CD = 3;
-/** the coast model on one sample of the field: mirrors terrainSampler.ts coastModel */
-const COAST_GLSL = /* glsl */ `
+/**
+ * The coast field's uniforms and its atlas (terrainMaps.ts coastAtlas): `coastAtlas` takes a position on the field's
+ * grid in texels (texel k spans k..k+1) to the atlas, or to x < 0 where no band keeps that texel's neighbourhood (the
+ * field is not there: the ground is left alone). Shared by the terrain, the grass and the GLSL sea.
+ */
+export const COAST_FIELD_GLSL = /* glsl */ `
   uniform highp sampler2D uCoast;
   uniform vec4 uCoastR;      // x0, y1, 1 / res, on
   uniform vec4 uCoastB;      // bounds
+  uniform vec4 uCoastBand[${COAST_BANDS}];
+  uniform vec4 uCoastW;      // band width (grid columns), bands, grid width, grid height
+  vec2 coastAtlas(vec2 g) {
+    if (g.x < 0.5 || g.y < 0.5 || g.x > uCoastW.z - 0.5 || g.y > uCoastW.w - 0.5) return vec2(-1.0);
+    int b = int(clamp(floor((g.x - 0.5) / uCoastW.x), 0.0, uCoastW.y - 1.0));
+    vec4 bd = uCoastBand[b];
+    float r = g.y - bd.y;
+    if (r < 1.0 || r > bd.w - 1.0) return vec2(-1.0);
+    return vec2(g.x - bd.x, bd.z + r);
+  }`;
+
+/** the coast model on one sample of the field: mirrors terrainSampler.ts coastModel */
+const COAST_GLSL = /* glsl */ `
+  ${COAST_FIELD_GLSL}
   float coastFade(vec2 p) {
     float e = min(min(p.x - uCoastB.x, uCoastB.z - p.x), min(p.y - uCoastB.y, uCoastB.w - p.y));
     return smoothstep(0.0, ${f1(COAST.edge)}, e);
@@ -719,9 +744,10 @@ export const HEIGHT_GLSL = /* glsl */ `
   // (|dw| = COAST_NONE) leaves the ground alone, as on the CPU
   float coastH(float base, vec2 p) {
     if (uCoastR.w < 0.5) return base;
-    vec2 f = vec2(p.x - uCoastR.x, uCoastR.y - p.y) * uCoastR.z - 0.5;
-    ivec2 sz = textureSize(uCoast, 0);
-    if (!(f.x >= 0.0 && f.y >= 0.0 && f.x < float(sz.x - 1) && f.y < float(sz.y - 1))) return base;
+    vec2 g = vec2(p.x - uCoastR.x, uCoastR.y - p.y) * uCoastR.z;
+    vec2 a = coastAtlas(g);
+    if (a.x < 0.0) return base;
+    vec2 f = a - 0.5;                    // (the atlas is the grid shifted by whole texels: the same weights)
     ivec2 i = ivec2(floor(f));
     vec2 t = f - floor(f);
     vec4 c00 = texelFetch(uCoast, i, 0), c10 = texelFetch(uCoast, i + ivec2(1, 0), 0);
@@ -803,7 +829,8 @@ function patchVertex(vs: string): string {
       {
         float cfade = clamp((length(vec2(pl.x - cameraPosition.x, -pl.y - cameraPosition.z)) - uFadeR) / (0.25 * uFadeR), 0.0, 1.0);
         if (cfade > 0.0) {
-          vec2 cuv = vec2(pl.x - uRRect.x, uRRect.y - pl.y) * uRRect.z / vec2(textureSize(uCover, 0));
+          // (over the ring's extent: the coverage may be coarser than the ring's heights, 125 m since 15 Oct 2026)
+          vec2 cuv = vec2(pl.x - uRRect.x, uRRect.y - pl.y) * uRRect.z / vec2(textureSize(uHR, 0));
           h += uCarpetH * cfade * textureLod(uCover, cuv, 0.0).r;
         }
       }
@@ -917,8 +944,9 @@ const FRAG_MAP = /* glsl */ `
   float cSteep = 0.0, cBeach = 0.0;
   if (uCoastR.w > 0.5) {
     vec2 csz = vec2(textureSize(uCoast, 0));
-    vec2 cuv = vec2(vLoc.x - uCoastR.x, uCoastR.y - vLoc.y) * uCoastR.z / csz;
-    vec4 c0 = texture(uCoast, cuv);
+    vec2 ca = coastAtlas(vec2(vLoc.x - uCoastR.x, uCoastR.y - vLoc.y) * uCoastR.z);
+    vec2 cuv = ca / csz;
+    vec4 c0 = ca.x < 0.0 ? vec4(${COAST_NONE.toFixed(1)}, ${COAST_NONE.toFixed(1)}, 0.0, 0.0) : texture(uCoast, cuv);
     // the open coast's beach and shallows, where the coast model has shaped the ground
     cBeach = (1.0 - smoothstep(${f1(COAST.beachOut)}, ${f1(COAST.beachOut + 13)}, abs(c0.x))) * coastFade(vLoc);
     if (abs(c0.x) < ${COAST_ACTIVE.dw.toFixed(1)} || abs(c0.y) < ${COAST_ACTIVE.s.toFixed(1)}) {

@@ -13,6 +13,7 @@
 // widens instead of the sea turning into a mirror.
 import { COAST, EDGE_FADE } from '../../gen/terrainSampler';
 import { HAZE_FOG, HAZE_PARS } from '../materials';
+import { COAST_FIELD_GLSL } from '../terrain';
 
 const f1 = (v: number) => v.toFixed(4);
 /** wave layers compiled into the loops (the quality's layer count is a uniform below this) */
@@ -34,9 +35,7 @@ const COMMON = /* glsl */ `
   uniform vec4 uDRect;           // x0, y1, 1 / res
   uniform vec4 uRRect;
   uniform vec4 uDB;              // detail domain x0, y0, x1, y1
-  uniform sampler2D uCoast;      // coast field: signed distance to the waterline in x
-  uniform vec4 uCoastR;          // x0, y1, 1 / res, on
-  uniform vec4 uCoastB;
+  ${COAST_FIELD_GLSL}           // coast field: signed distance to the waterline in x
   uniform vec4 uShore;           // crests per sqrt(m) of depth, time / period, breaker depth, depth where the swell shows
   uniform vec4 uShoreAmp;        // swell height, swash amplitude, depth the open-sea waves fade below, foam decay behind a bore
 
@@ -70,9 +69,9 @@ const COMMON = /* glsl */ `
       }
     }
     if (uCoastR.w > 0.5) {
-      vec2 cuv = vec2(p.x - uCoastR.x, uCoastR.y - p.y) * uCoastR.z / vec2(textureSize(uCoast, 0));
-      if (cuv.x > 0.0 && cuv.y > 0.0 && cuv.x < 1.0 && cuv.y < 1.0) {
-        float dw = textureLod(uCoast, cuv, 0.0).x;
+      vec2 ca = coastAtlas(vec2(p.x - uCoastR.x, uCoastR.y - p.y) * uCoastR.z);
+      if (ca.x >= 0.0) {
+        float dw = textureLod(uCoast, ca / vec2(textureSize(uCoast, 0)), 0.0).x;
         float ce = min(min(p.x - uCoastB.x, uCoastB.z - p.x), min(p.y - uCoastB.y, uCoastB.w - p.y));
         float wb = (1.0 - smoothstep(${f1(COAST.beachIn)}, ${f1(COAST.beachOut)}, abs(dw))) * smoothstep(0.0, ${f1(COAST.edge)}, ce);
         h = mix(h, dw > 0.0 ? dw * ${f1(COAST.up)} : dw * ${f1(COAST.down)}, wb);

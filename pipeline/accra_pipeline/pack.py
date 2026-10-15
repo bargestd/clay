@@ -566,7 +566,8 @@ def run() -> None:
                   "bookmarks": "bookmarks.json", "landmarks": "landmarks.json", "ground": "ground.bin",
                   "macro": {"carpet": "ground/macro_carpet.ktx2", "ground": "ground/macro_ground.ktx2",
                             "ring": "ground/macro_ring.ktx2", "carpetHalf": "ground/macro_carpet_half.ktx2",
-                            "groundHalf": "ground/macro_ground_half.ktx2", "ringHalf": "ground/macro_ring_half.ktx2"}},
+                            "groundHalf": "ground/macro_ground_half.ktx2", "ringHalf": "ground/macro_ring_half.ktx2",
+                            "carpetQuarter": "ground/macro_carpet_quarter.ktx2"}},
         "bytes": {"overview": ov_bytes, "terrain": t_bytes, "ground": g_bytes, "packs": sum(p["bytes"] for p in packs),
                   "roadPacks": sum(p.get("roadBytes", 0) for p in packs), "wallPacks": sum(p.get("wallBytes", 0) for p in packs),
                   "lod2Packs": sum(p.get("lod2Bytes", 0) for p in packs)},
@@ -598,8 +599,12 @@ def write_terrain(terr) -> tuple[int, dict]:
     def enc_h(a):
         return np.clip(np.round((a - H_OFFSET) / H_STEP), 0, 65535).astype("<u2")
     ring_res = float(terr["ring_res"]) if "ring_res" in terr.files else 125.0
-    cover_ring = np.clip(np.round(terr["cover_ring"] * 255), 0, 255).astype(np.uint8) if "cover_ring" in terr.files \
-        else np.zeros(terr["ring"].shape, np.uint8)
+    # the built-up carpet's coverage at twice the ring's spacing (125 m): it raises the ground by a few metres beyond the
+    # load radius only, where a 62.5 m cell is under a pixel (-0.31 MB before flyable, 15 Oct 2026)
+    cr = terr["cover_ring"] if "cover_ring" in terr.files else np.zeros(terr["ring"].shape, np.float32)
+    ch, cw = cr.shape[0] // 2 * 2, cr.shape[1] // 2 * 2
+    cr = cr[:ch, :cw].reshape(ch // 2, 2, cw // 2, 2).mean(axis=(1, 3))
+    cover_ring = np.clip(np.round(cr * 255), 0, 255).astype(np.uint8)
     def delta_planes(u: np.ndarray):
         """u16 heights -> per-row deltas (first column absolute) as int16 split into byte planes: smooth terrain makes
         the high plane almost constant, so gzip shrinks it ~3x better than raw u16"""
@@ -611,12 +616,23 @@ def write_terrain(terr) -> tuple[int, dict]:
         lo = (d16 & 0xFF).astype(np.uint8)
         hi = ((d16 >> 8) & 0xFF).astype(np.uint8)
         return lo, hi
-    hd_lo, hd_hi = delta_planes(enc_h(terr["dtm"]))
-    hr_lo, hr_hi = delta_planes(enc_h(terr["ring"]))
+    def gradient_planes(u: np.ndarray):
+        """u16 heights -> residuals of the left + up - upper-left prediction (the first row from the left, the first
+        column from above) mod 2^16 as byte planes: 12% smaller than delta_planes on terrain (terrainMaps.ts
+        decodeDeltaPlanes with `gradient`)"""
+        v = u.astype(np.int64)
+        p = np.zeros_like(v)
+        p[0, 1:] = v[0, :-1]
+        p[1:, 0] = v[:-1, 0]
+        p[1:, 1:] = v[1:, :-1] + v[:-1, 1:] - v[:-1, :-1]
+        d = (v - p) & 0xFFFF
+        return (d & 0xFF).astype(np.uint8), ((d >> 8) & 0xFF).astype(np.uint8)
+    hd_lo, hd_hi = gradient_planes(enc_h(terr["dtm"]))
+    hr_lo, hr_hi = gradient_planes(enc_h(terr["ring"]))
     tsec = {"hd_lo": hd_lo, "hd_hi": hd_hi, "hr_lo": hr_lo, "hr_hi": hr_hi, "cover_ring": cover_ring}
     grids = {"h_detail": {"bounds": DETAIL, "shape": list(terr["dtm"].shape), "res": 31.25},
              "h_ring": {"bounds": RING, "shape": list(terr["ring"].shape), "res": ring_res},
-             "cover_ring": {"bounds": RING, "shape": list(cover_ring.shape), "res": ring_res}}
+             "cover_ring": {"bounds": RING, "shape": list(cover_ring.shape), "res": ring_res * 2}}
     if "coast" in terr.files:
         # four channels (waterline distance, bluff-line distance, bluff top, toe), each quantised to u16 around 32768
         # and delta-coded like the heights (0.31 MB gzip instead of 0.45 MB as float16)
@@ -635,7 +651,8 @@ def write_terrain(terr) -> tuple[int, dict]:
                           "res": json.loads(str(terr["coast_info"]))["res"], "channels": ["dw", "s", "top", "toe"],
                           "unit": unit, "encoding": "per channel: metres = (u16 - 32768) * unit, delta-coded as the heights"}
     tmeta = {"kind": "terrain", "version": DATA_VERSION, "hOffset": H_OFFSET, "hStep": H_STEP, "rowOrder": "north-first",
-             "heightEncoding": "u16 in hStep steps from hOffset; per row: first value absolute, then deltas mod 2^16; lo/hi byte planes",
+             "heightEncoding": "u16 in hStep steps from hOffset; residuals of the predictor mod 2^16; lo/hi byte planes",
+             "heightPredictor": "gradient",
              "grids": grids,
              "water": json.loads(str(terr["water"])) if "water" in terr.files else [],
              "airfield": json.loads(str(terr["airfield"])) if "airfield" in terr.files else []}

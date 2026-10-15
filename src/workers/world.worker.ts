@@ -22,9 +22,10 @@ async function start(m: WorldInit): Promise<void> {
   const terr = first.container;
   let tBytes = first.bytes;
   const grids = terr.meta.grids as Record<string, GridInfo>;
+  const gradient = terr.meta.heightPredictor === 'gradient';
   const grid = (name: string, prefix: string): HeightGrid => {
     const g = grids[name], [h, w] = g.shape;
-    return { data: decodeDeltaPlanes(terr.u8(`${prefix}_lo`), terr.u8(`${prefix}_hi`), w, h), w, h, bounds: g.bounds, res: g.res };
+    return { data: decodeDeltaPlanes(terr.u8(`${prefix}_lo`), terr.u8(`${prefix}_hi`), w, h, gradient), w, h, bounds: g.bounds, res: g.res };
   };
   const data: TerrainData = {
     detail: grid('h_detail', 'hd'), ring: grid('h_ring', 'hr'),
