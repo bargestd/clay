@@ -10,7 +10,7 @@ import { buildHeroChunk, heroIndices, heroTransfer } from '../gen/hero/chunk';
 import { buildLandmark, landmarkTransfer } from '../gen/landmark';
 import type { HeroMesh } from '../gen/hero/out';
 import { heroSpecsIn, setHeroRoutes } from '../hero/index';
-import { fuelSkips, fuelWallCutIn, setFuel, stationsIn } from '../fuel/index';
+import { fuelSkips, fuelWallCutIn, setFuel, setFuelEdits, stationsIn } from '../fuel/index';
 import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
@@ -296,6 +296,7 @@ scope.onmessage = (e: MessageEvent) => {
   } else if (m.type === 'edits') {
     setWorldEdits(m.blocks);
     plantsOnly = m.only ? new Set(m.only) : null;
+    if (m.fuel) setFuelEdits(m.fuel);
   } else if (m.type === 'drawnRoads') {
     // the roads drawn in the editor: the road system comes in with the first of them
     const t0 = performance.now(), id = m.id;

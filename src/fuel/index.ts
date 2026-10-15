@@ -4,20 +4,37 @@
 import type { HeroSpec } from '../hero/types';
 import { OVERRIDES } from './overrides';
 import { STATIONS } from './stations.gen';
-import type { StationRow } from './types';
+import type { FuelEdit, StationRow } from './types';
 
 const CELL = 500;
 let on = false;
 let grid: Map<number, StationRow[]> | null = null;
+/** the editor's changes (public/edits/world.json `fuel`), by station id */
+let edits: Record<string, FuelEdit> = {};
 const key = (x: number, y: number) => (Math.floor(x / CELL) + 32768) * 65536 + (Math.floor(y / CELL) + 32768);
 
 export function setFuel(v: boolean): void { on = v; }
 
+/** the editor's changes to the stations (from the page's edits message): the grid is made again with them */
+export function setFuelEdits(e: Record<string, FuelEdit>): void { edits = e; grid = null; }
+
+/** a station as it stands: its row, the hand overrides (src/fuel/overrides.ts), then the editor's changes */
+export function stationAsIs(s0: StationRow, ed: FuelEdit | undefined): StationRow {
+  const o = OVERRIDES[s0.id];
+  if (!o && !ed) return s0;
+  const s: StationRow = { ...s0, ...o };
+  if (ed) {
+    const { t, ...rest } = ed;
+    Object.assign(s, rest);
+    if (t === null) delete s.t; else if (t) s.t = t;
+  }
+  return s;
+}
+
 function build(): Map<number, StationRow[]> {
   const g = new Map<number, StationRow[]>();
   for (const s0 of STATIONS) {
-    const o = OVERRIDES[s0.id];
-    const s = o ? { ...s0, ...o } : s0;
+    const s = stationAsIs(s0, edits[s0.id]);
     if (s.hidden) continue;
     const k = key(s.x, s.y);
     let a = g.get(k);
@@ -46,6 +63,8 @@ export function stationsIn(x0: number, y0: number, x1: number, y1: number): Stat
 export function fuelSkips(x0: number, y0: number, x1: number, y1: number): HeroSpec[] {
   const out: HeroSpec[] = [];
   for (const s of stationsIn(x0 - 60, y0 - 60, x1 + 60, y1 + 60)) {
+    // (unless the editor kept them: the station had been put on the wrong building)
+    if (edits[s.id]?.keep) continue;
     for (const id of s.fp ? [s.fp, ...(s.fx ?? [])] : s.fx ?? []) out.push({ id, name: 'under a fuel station canopy (src/gen/fuel/kit.ts)', skip: true, floors: 1, skin: [] });
   }
   return out;

@@ -462,7 +462,7 @@ async function main(): Promise<void> {
   structDecalMat.stencilWrite = false;
   const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
   pool.setZones({ type: 'zones', zones: structures.zones() });
-  pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks });
+  pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {} });
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack) : undefined;

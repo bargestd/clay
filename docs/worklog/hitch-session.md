@@ -131,7 +131,8 @@ of the tree with this session's edits reversed). p50 / p99 / longest frame after
 - **Uncapped only:** after the city is flyable the later loads each hold a frame (`texSubImage2D` 140 to 460 ms,
   `compressedTexSubImage3D` 200 to 480 ms, the vegetation's and the sky's first program use 130 to 430 ms). With
   the frame rate capped the longest frame after flyable was 50 ms (Medium and Low, four loads). The bench waits for
-  these before it flies.
+  these before it flies. (15 Oct: the east session found the `texSubImage2D` ones were the night light's strips going
+  up from an ImageBitmap through a read-back, and now sends them as bytes: `docs/worklog/east-session.md`.)
 - three sets `needsUpdate` on the footbridge panels' material twice a frame for each panel mesh in view (blended and
   two-sided, drawn back then front): a program lookup each time. `forceSinglePass` would stop it; the look would
   need checking.

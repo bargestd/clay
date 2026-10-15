@@ -715,3 +715,14 @@ Still open: the look ahead is a straight box along the heading, so a turning veh
 turn late (most of what is left); a deadlock of two nose to flank is ended only by the waits above; lanes on a
 squeezed stretch leave the paving's own lane lines.
 
+### On the east's data (15 Oct)
+
+The map session regenerated `traffic.bin` for the city with the east (bf8a676: 594k points, 5.7 MB; the trip model
+city-wide). The simulation runs on it unchanged: the graph is ready in 29 ms natively, a step 0.20 to 0.22 ms at 700
+vehicles (worst 0.6 to 0.7 ms after the first seconds). Overlapping pairs, moving + standing, 240 s: Ring Road 0.15 +
+0.71, Tudu 0.26 + 1.06, Makola 0.13 + 1.26, Tema (23500, 3000) 0.07 + 0.70, Ashaiman (21000, 8850) 0.16 + 0.60; the
+rules before the seventh pass on the same data at Tudu: 3.14 + 14.18. The squeezes use 500 to 1,100 samples of their
+64k arena in four minutes at one place; the arena now starts again when full (a vehicle's roads are worked out anew at
+its next step), so a long flight over the whole city cannot run it out. The seventh pass itself went in with the
+other sessions' work in 1cee0b2.
+

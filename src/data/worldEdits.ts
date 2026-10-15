@@ -15,6 +15,7 @@ import type { PaintLayerRec } from '../gen/groundPaint';
 import type { PowerLinePlace } from '../render/powerLines';
 import type { TunnelPlace } from '../render/tunnels';
 import type { TextLabel } from '../ui/labels';
+import type { FuelEdit } from '../fuel/types';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -249,6 +250,9 @@ export interface WorldEditsData {
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];
+  /** fuel stations moved, turned, resized or rebranded in the editor (src/editor/modules/fuel.tsx), by station id:
+   *  what differs from src/fuel/stations.gen.ts (src/fuel/types.ts FuelEdit) */
+  fuel?: Record<string, FuelEdit>;
 }
 
 const LOCAL_KEY = 'accra.worldEdits';

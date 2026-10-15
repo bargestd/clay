@@ -334,6 +334,9 @@ impl Sim {
 /// for the native checks (examples/simcheck.rs): not part of the module the game loads
 #[cfg(not(target_arch = "wasm32"))]
 impl Sim {
+    /// how much of the squeezes' arena is in use (samples)
+    pub fn sq_used(&self) -> usize { self.g.sq.len() }
+
     /// the pairs of moving vehicles whose bodies (less 15 cm all round) overlap now, lower slot first
     pub fn overlap_pairs(&self) -> Vec<(u32, u32)> {
         let v = &self.v;

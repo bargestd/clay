@@ -10,6 +10,7 @@ import type { VegChunk } from '../gen/vegetation';
 import type { Bounds } from '../geo/frame';
 import type { RoadZone } from '../roads/types';
 import type { BlockEdits } from '../data/worldEdits';
+import type { FuelEdit } from '../fuel/types';
 import type { EntityBase } from '@sculptor/core/types';
 import type { DrawnRoadsResult } from './drawnRoads';
 import type { SculptData } from '../gen/sculpt';
@@ -35,6 +36,8 @@ export interface GenZones { type: 'zones'; zones: RoadZone[] }
 /** the editor's block edits (src/data/worldEdits.ts): hidden, changed and moved buildings, plants taken out and added
  *  (src/gen/worldEdits.ts); sent whenever they change, before the chunks they touch are generated again */
 export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;
+  /** the fuel stations changed in the editor, by id (src/fuel/types.ts FuelEdit); absent: as they were */
+  fuel?: Record<string, FuelEdit>;
   /** while blocks are isolated in the editor: the only blocks whose plants are made (the rest come back empty) */
   only?: string[] | null }
 /** the roads drawn in the editor (Clay road entities), to mesh with flight-sim's road system (src/workers/drawnRoads.ts) */

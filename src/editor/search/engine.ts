@@ -4,14 +4,19 @@
 //
 // A name matches in the first of these tiers it reaches, and the tier decides most of its rank:
 //   0 the whole name                     "makola market"
-//   1 the start of the name              "mako"
-//   2 the start of a word, as typed      "market" in "Makola Market"
-//   3 every word starts a word, any order, abbreviations allowed   "st oxford", "kia", "rd ring"
-//   4 the initials                       "kia" -> Kotoka International Airport, "ug" -> University of Ghana
+//   1 the start of the name, or all its initials   "mako"; "gr" -> Graphic Road and Glover Road, "kia" -> Kotoka
+//                                                   International Airport
+//   2 the start of a word, as typed, or its initials without the small words   "market" in "Makola Market",
+//                                                   "ug" -> University of Ghana
+//   3 every word starts a word, any order, abbreviations allowed   "st oxford", "rd ring"
+//   4 the start of its initials          "gr" -> Gbawe Road Rehoboth
 //   5 every word appears inside it       "kola"
 //   6 every word within a typo or two of the start of a word        "makolla", "osu castel", "achimota mal"
 //   7 the letters in order               "kntmnt" -> Kantamanto
-// Within a tier: fewer typos, then the kind (bookmarks and landmarks first), then nearer the camera, then shorter.
+// Within a tier, closest match first (Kobina, 15 Oct 2026: "sorted by closeness in match"): fewer typos, then how
+// much of the name is typed (the share of its letters, in tenths: "gr" is nearer Grid than Graphic Road, and Graphic
+// Road than the Graduate School of Nuclear and Allied Sciences), then the kind (bookmarks and landmarks first), then
+// nearer the camera, then shorter.
 
 export interface SearchItem {
   name: string;
@@ -22,10 +27,12 @@ export interface SearchItem {
   y: number;
   /** a bookmark's id (flies with its own view) */
   bm?: string;
+  /** a fuel station's id (src/fuel: the editor selects it) */
+  fuel?: string;
 }
 
-export const GROUPS = ['Bookmark', 'Landmark', 'Building', 'Area', 'Neighbourhood', 'Named', 'Junction', 'Street', 'Place', 'Stop'];
-export const GROUP = { bookmark: 0, landmark: 1, building: 2, area: 3, neighbourhood: 4, named: 5, junction: 6, street: 7, place: 8, stop: 9 } as const;
+export const GROUPS = ['Bookmark', 'Landmark', 'Building', 'Area', 'Neighbourhood', 'Named', 'Junction', 'Street', 'Place', 'Stop', 'Fuel station'];
+export const GROUP = { bookmark: 0, landmark: 1, building: 2, area: 3, neighbourhood: 4, named: 5, junction: 6, street: 7, place: 8, stop: 9, fuel: 10 } as const;
 
 export interface SearchHit extends SearchItem { tier: number }
 
@@ -37,6 +44,8 @@ interface Indexed extends SearchItem {
   initials2: string;
   /** letters and digits present, one bit each (a-z 0-25, 0-9 folded into 26-31) */
   mask: number;
+  /** how many letters and digits the name has */
+  letters: number;
 }
 
 /** lower case, accents stripped, punctuation as spaces: "Labadí Beach" -> "labadi beach" */
@@ -89,14 +98,16 @@ export class SearchIndex {
 
   add(list: SearchItem[], replaceGroup?: number): void {
     if (replaceGroup !== undefined) this.items = this.items.filter((i) => i.group !== replaceGroup);
-    const have = new Set(this.items.map((i) => i.key + '|' + i.group));
+    // (one entry a name and kind; a fuel station is one entry each, however many share a name)
+    const tag = (i: { group: number; fuel?: string }) => '|' + i.group + (i.fuel ? '|' + i.fuel : '');
+    const have = new Set(this.items.map((i) => i.key + tag(i)));
     for (const it of list) {
       const key = norm(it.name);
-      if (!key || have.has(key + '|' + it.group)) continue;
-      have.add(key + '|' + it.group);
+      if (!key || have.has(key + tag(it))) continue;
+      have.add(key + tag(it));
       const words = key.split(' ');
       this.items.push({ ...it, key, words, initials: words.map((w) => w[0]).join(''),
-        initials2: words.filter((w) => !MINOR.has(w)).map((w) => w[0]).join(''), mask: maskOf(key) });
+        initials2: words.filter((w) => !MINOR.has(w)).map((w) => w[0]).join(''), mask: maskOf(key), letters: key.replace(/ /g, '').length });
     }
   }
 
@@ -111,7 +122,7 @@ export class SearchIndex {
       return [
         ...this.items.filter((i) => i.group === GROUP.bookmark),
         ...this.items.filter((i) => i.group === GROUP.landmark).sort(near).slice(0, 8),
-      ].map((i) => ({ name: i.name, group: i.group, x: i.x, y: i.y, bm: i.bm, tier: 0 }));
+      ].map((i) => ({ name: i.name, group: i.group, x: i.x, y: i.y, bm: i.bm, fuel: i.fuel, tier: 0 }));
     }
     const qWords = q.split(' ');
     const qAlts: Alt[][] = qWords.map((w) => [{ form: w, exact: false }, ...(ALIASES.get(w) ?? [])]);
@@ -121,9 +132,10 @@ export class SearchIndex {
     for (const it of this.items) {
       let tier = -1, edits = 0;
       const key = it.key;
+      const one = qWords.length === 1 && q.length >= 2 && it.words.length >= 2;
       if (key === q) tier = 0;
-      else if (key.startsWith(q)) tier = 1;
-      else if ((' ' + key).includes(' ' + q)) tier = 2;
+      else if (key.startsWith(q) || (one && it.initials === q)) tier = 1;
+      else if ((' ' + key).includes(' ' + q) || (one && it.initials2.length >= 2 && it.initials2 === q)) tier = 2;
       else if (qAlts.every((alts) => alts.some((a) => matchesWord(a, key, it.words)))) tier = 3;
       else if (qWords.length === 1 && q.length >= 2 && (it.initials.startsWith(q) || (it.initials2.length >= 2 && it.initials2.startsWith(q)))) tier = 4;
       else if (qWords.every((w) => key.includes(w))) tier = 5;
@@ -146,14 +158,16 @@ export class SearchIndex {
       }
       if (tier < 0) continue;
       const km = Math.min(99, Math.hypot(it.x - x, it.y - y) / 1000);
-      const s = tier * 1e6 + edits * 1e5 + groupRank(it.group) * 1e3 + km * 8 + Math.min(it.name.length, 60) * 0.1;
+      // how much of the name is typed: the share of its letters, in tenths (names alike in that go by kind and distance)
+      const share = Math.min(9, Math.floor((qFlat.length / Math.max(1, it.letters)) * 10));
+      const s = tier * 1e6 + edits * 1e5 + (9 - share) * 1e4 + groupRank(it.group) * 1e3 + km * 8 + Math.min(it.name.length, 60) * 0.1;
       scored.push({ i: it, s, tier });
     }
     scored.sort((a, b) => a.s - b.s);
     const out: SearchHit[] = [];
     for (let k = 0; k < scored.length && out.length < limit; k++) {
       const { i, tier } = scored[k];
-      out.push({ name: i.name, group: i.group, x: i.x, y: i.y, bm: i.bm, tier });
+      out.push({ name: i.name, group: i.group, x: i.x, y: i.y, bm: i.bm, fuel: i.fuel, tier });
     }
     return out;
   }

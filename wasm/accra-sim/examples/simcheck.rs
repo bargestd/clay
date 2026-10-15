@@ -40,6 +40,7 @@ fn main() {
     println!("graph ready in {:.0} ms: {} points", t0.elapsed().as_secs_f64() * 1e3, sim.n_points());
     let steps = (secs / 0.05) as usize;
     let mut worst = 0.0f64;
+    let mut worst_at = 0.0f32;
     let mut total = 0.0f64;
     let (mut over, mut samples) = ([0u64; 3], 0u64);
     let (mut rel, mut pushed) = ([0u64; 7], 0u64);
@@ -65,6 +66,7 @@ fn main() {
         }
         let ms = s.elapsed().as_secs_f64() * 1e3;
         total += ms;
+        if ms > worst && t > 10.0 { worst_at = t }
         worst = worst.max(ms);
         if k % 200 == 199 {
             let out = unsafe { std::slice::from_raw_parts(sim.out_ptr(), sim.out_len()) };
@@ -101,7 +103,8 @@ fn main() {
             if k % 400 == 399 { println!("             {}", r) }
         }
     }
-    println!("step: mean {:.3} ms, worst {:.3} ms over {} steps", total / steps as f64, worst, steps);
+    println!("step: mean {:.3} ms, worst {:.3} ms over {} steps (the worst after the first ten seconds at {:.1} s)", total / steps as f64, worst, steps, worst_at);
+    println!("squeezes: {} samples in use", sim.sq_used());
     println!("vehicles in each other, mean pairs a sample over {} samples: {:.2} moving, {:.2} standing, {:.2} with a parked car",
         samples, over[0] as f64 / samples as f64, over[1] as f64 / samples as f64, over[2] as f64 / samples as f64);
     println!("  by how the two stand to each other (same lane, another lane of the road, the road beyond, joining the same road, opposite ways, roads sharing a junction, unrelated): {:?}; pushing through after a wait: {}", rel, pushed);

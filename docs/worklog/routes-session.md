@@ -380,3 +380,48 @@ Draws: +2 at the street pose, +13 to 14 on the flight poses (chunks whose only a
 Per preset: low off, medium off, high on, ultra on
 Not measured: a quiet machine; other GPUs; the bench flight and gate (not run for this change)
 ```
+
+## Fuel stations in the editor (15 Oct, night)
+
+Kobina: "most of these fuel stations are not positioned right. i want to be able to fix that by hand when I notice but
+can't select them. also for some of them the signage position is ridiculous. I should be able to select and modify a
+fuel station. also they do not need to be in the layers panel (too many) but should be in the search list."
+
+- **Module** `src/editor/modules/fuel.tsx` (kind `fuel`, added to Clay's kinds with an Accra seam). No rows in Layers:
+  entities with `data.offLayers` are skipped by the Layers tree (an Accra seam in `vendor/sculptor/ui/hierarchyTree.ts`).
+  A station becomes entities when clicked (canopy and islands, totem, entry or exit sign: oriented boxes tested along
+  the click's ray over every station, nearest hit; only on a click) or chosen in Fly-to: the station at its canopy
+  centre turned to its bearing, and filed under it its totem and signs (placed in its frame with Clay's
+  `decomposeFrames`), so moving or turning the station takes them along and each can be moved or turned alone.
+- **Properties**: brand, canopy length, depth, soffit height, islands along it and rows, "Show the building it stood
+  on" (`keep`: the footprints the station hid come back, for one put on the wrong building), Add totem, Add entry sign,
+  Add exit sign, Hide/Show, Reset to the data; a totem or sign: Select the station, Remove, and Entry or Exit. Delete on
+  a station hides it.
+- **Saving**: each change writes the station's edit (`world.json` `fuel`, by id: only what differs from
+  `stations.gen.ts`, `t: null` for no totem), sent to the workers with the block edits (`GenEdits.fuel`, also at start
+  in `main.ts`; `setFuelEdits` in `src/fuel/index.ts` makes the grid again), and the chunks within 100 m of where it
+  was and where it is now are made again (`regenRect` in `src/editor/regen.ts`: buildings, hdetail, bdetail, walls and
+  road detail). The outline (FatLine) follows the gizmo while it drags.
+- **Fly-to**: every station, one entry each in a new group "Fuel station" (the index keys them by id, so twenty of a
+  name stay twenty), named by `src/fuel/names.ts` (Kobina: "use the brand name and add the area, like `Goil filling
+  station Tabora`"): the brand as Accra says it (Goil, Total), "filling station", and the area: the place its own name
+  is ("Dansoman Goil" -> Goil filling station Dansoman), else the nearest suburb of places.json (type 0: Tabora, Abeka,
+  Lapaz) within 1.5 km, else a smaller place within 1.5 km, else a suburb within 3 km, else anything within 10 km; an
+  own name that is not a place stays in brackets ("Puma filling station Ayigbe Town (Radiance)"); a station of no
+  brand of ours takes its name as the brand ("Papa Lezo filling station Amanfrom"). 530 distinct names of 628. The
+  authored-building entry of the same name is dropped. Choosing one flies there and selects it.
+- **Search ranking** (`src/editor/search/engine.ts`; Kobina: "typing gr should return Green Tube as well as Gate Rate
+  with the list sorted by closeness in match"): a name whose initials are exactly what was typed ("gr" -> Glover Road,
+  "kia" -> Kotoka International Airport) ranks with the names that start with it (tier 1; the initials without the
+  small words with the word starts, tier 2); within a tier the closest match first: how much of the name is typed (the
+  share of its letters, in tenths), then the kind, the distance, the length. "gr" now: Grid, Grade 4, Green Fm, Green
+  Hill, Greenfield, Glover Road, Green Hand, Gemi Road, Gowa Road... (before: only names starting "Gr", landmarks
+  first). 12,848 names, a query 4 to 14 ms in the search worker.
+- Check: `node tools/fuel/editcheck.mjs` (Fly-to lists and selects; clicks pick the station and the totem; no Layers
+  rows; a move writes station and totem, the totem moves alone, the chunks rebuilt; undo clears the edit; nothing saved
+  to world.json). The editor session's `tools/editor/check.mjs --steps=play,search,editor,landmark,layers` passes.
+- Cost: nothing in play (the module and the station list arrive with the editor, after the city is ready; the search
+  worker indexes 628 more names once, ~106 KB more in its bundle). A click tests 628 stations' boxes after a cheap
+  distance cut; a change re-sends the edits and rebuilds a few chunks.
+- The automatic totem placement: 153 of 624 totems stand more than 20 m from their canopy, 42 more than 30 m (the
+  tool takes the best-class road within 60 m, which can be a farther main road): offered to Kobina as a pass, not done.

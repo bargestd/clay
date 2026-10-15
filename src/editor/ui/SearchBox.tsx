@@ -6,11 +6,14 @@ import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
 import { GROUP, GROUPS, norm, type SearchHit } from '../search/engine';
 import { search, warmSearch } from '../search/client';
+import { selectFuelStation } from '../modules/fuel';
 
-/** a hit's view: a bookmark's own, close for a building or a junction, wider for a district */
+/** a hit's view: a bookmark's own, close for a building or a junction, wider for a district; a fuel station close,
+ *  and selected */
 function fly(h: SearchHit): void {
   const g = host();
   if (h.bm) { g.flyToBookmark(h.bm); return; }
+  if (h.fuel) { g.flyTo(h.x, h.y, 45, 110); selectFuelStation(h.fuel); return; }
   const wide = h.group === GROUP.area || h.group === GROUP.neighbourhood;
   g.flyTo(h.x, h.y, wide ? 330 : 170, wide ? 950 : 450);
 }

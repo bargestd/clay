@@ -180,7 +180,8 @@ export default function Toolbar() {
           <Icon name="save" /> {dirty ? 'Save' : 'Saved'}
         </button>
         <FilesMenu />
-        <button className="tool wide" title="Close Clay (T)" onClick={() => setEditing(false)}><Icon name="close" /> Play</button>
+        {/* Accra Flight: Play is a filled green play glyph, no fill or border round it (Kobina, 15 Oct 2026) */}
+        <button className="tool tool-play" title="Play (T): close Clay" aria-label="Play" onClick={() => setEditing(false)}><Icon name="play" size={18} /></button>
       </div>
     </div>
   );

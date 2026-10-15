@@ -190,3 +190,11 @@
 .block-label span { font: 500 10px system-ui, sans-serif; color: rgba(255,255,255,.7); }
 .block-label.locked { color: rgba(220,224,232,.62); }
 .block-label.iso { color: #ffb27a; }
+
+/* the toolbar's Play (src/editor/vendor/sculptor/ui/Toolbar.tsx): a filled green play glyph, no fill or border round it
+   at rest, under the pointer or held (Kobina, 15 Oct 2026); the pointer brightens the green, a press darkens it */
+#ui .tool.tool-play,
+#ui .tool.tool-play:hover:not(:disabled),
+#ui .tool.tool-play:active:not(:disabled) { background: none; border: none; color: var(--ok); }
+#ui .tool.tool-play:hover:not(:disabled) { filter: brightness(1.2); }
+#ui .tool.tool-play:active:not(:disabled) { filter: brightness(0.85); }

@@ -37,6 +37,13 @@ export interface StationRow {
 
 import type { LogoId } from './atlas';
 
+/** A station changed by hand in the editor (src/editor/modules/fuel.tsx), saved in public/edits/world.json `fuel`
+ *  by its id: only what differs from its row. `t: null` takes the totem away; `keep` shows again the footprints the
+ *  station hid where it first stood (`fp`, `fx`: when it had been put on the wrong building). */
+export type FuelEdit = Partial<Pick<StationRow, 'b' | 'x' | 'y' | 'L' | 'D' | 'h' | 'H' | 'i' | 'e' | 'hidden'>> & {
+  t?: [number, number, number] | null; keep?: boolean;
+};
+
 export type Hex = `#${string}`;
 
 /** A horizontal band of the canopy fascia, top to bottom: share of the fascia height and colour. */

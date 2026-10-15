@@ -93,7 +93,9 @@ export type EntityKind =
   /** Accra Flight: a compound wall, the city's or one drawn in the editor */
   | 'wall'
   /** Accra Flight: one of the city's roads picked, or a stretch of it changed (baked by the pipeline's roads stage) */
-  | 'roadedit';
+  | 'roadedit'
+  /** Accra Flight: a fuel station, its totem or one of its entry and exit signs (src/editor/modules/fuel.tsx) */
+  | 'fuel';
 
 export interface EntityBase {
   id: string;

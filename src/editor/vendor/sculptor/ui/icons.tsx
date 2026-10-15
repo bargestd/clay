@@ -127,7 +127,15 @@ const Meander = ({ size = 16, color = 'currentColor', strokeWidth = 2 }: IconPro
   </svg>
 );
 
+/** Accra Flight: the toolbar's Play (Kobina, 15 Oct 2026: "a filled green play icon button"): lucide's play, filled */
+const PlayFilled = ({ size = 16, color = 'currentColor', className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={color} stroke={color} strokeWidth={2} strokeLinejoin="round" className={className} aria-hidden="true">
+    <polygon points="6 3 20 12 6 21 6 3" />
+  </svg>
+);
+
 const registry: Record<string, Renderer> = {
+  play: PlayFilled,
   // transform
   select: MousePointer2,
   move: Move,

@@ -26,6 +26,7 @@ import { blockRowsRemoved, blocksModule } from './blocks';
 import { buildingsModule } from './buildings';
 import { assetsModule } from './assets';
 import { landmarksModule } from './landmarks';
+import { fuelModule } from './fuel';
 import { loadExtensions } from '../extensions';
 
 let done = false;
@@ -53,6 +54,8 @@ export function registerAccraModules(): void {
   registerAccra(roadsModule());
   registerAccra(cityRoadsModule());
   registerAccra(landmarksModule());
+  // (no rows in Layers: a station is picked in the view or in Fly-to)
+  registerAccra(fuelModule());
   registerAccra(blocksModule());
   registerAccra(buildingsModule());
   registerAccra(assetsModule());

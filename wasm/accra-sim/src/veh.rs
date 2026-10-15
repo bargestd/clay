@@ -695,6 +695,11 @@ impl Sim {
             let de = self.v.de[i];
             let e = (de >> 1) as usize;
             let d = (de & 1) as usize;
+            // (its roads' squeezes, should the arena have started again)
+            self.g.squeeze_make(e);
+            if self.v.next_de[i] != NONE {
+                self.g.squeeze_make((self.v.next_de[i] >> 1) as usize);
+            }
             let (cls, fl) = (self.g.ecls[e], self.g.eflags[e]);
             let len_e = self.g.elen[e];
             let (s, vel, half, kind) = (self.v.s[i], self.v.v[i], self.v.len[i] * 0.5, self.v.kind[i]);

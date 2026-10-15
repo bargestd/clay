@@ -449,6 +449,14 @@ Not measured: a quiet machine; Medium, Ultra and Low frames at a median; GPU mem
   `rsync -rc --include='packs/' --include='packs/r_*.bin' --include='packs/w_*.bin' --include='manifest.json' --exclude='*' STAGE/v1/ public/data/v1/`
   (staging by `import accra_pipeline.pack as p; p.OUT = Path(STAGE)/'v1'; p.run()`). Buildings, terrain (eight `co_*`
   sections) and overview came out byte-identical every time.
+- 15 Oct: the east session switched the city to the new frame (bf8a676, `docs/worklog/east-session.md`) and reran
+  roads, traffic and pack. Its log reads `earthworks tq: 17055 road points ... 0 under it` and 2,648 deck edges for
+  traffic (the `laid_heights` hook survived the merge). The site files moved with the terrain (Dimples up to 4.3 cm,
+  Ako Adjei 3.9 cm, Legon 1.0 cm; Tetteh Quarshie's bank mesh re-cut), so the four `cut_*.py` models were rebuilt
+  (sizes within 0.3 kB; the old ones in the session scratchpad). The registry was not rerun: it holds only anchors and
+  bounds, which did not move. Shots `docs/screens/roads-east-check/`: all four sites as before. The :5177 server,
+  running since 12 Oct, could not load the editor's `@sculptor/*` imports (an alias added to `vite.config.ts` since):
+  restarted.
 
 ### Perf (12 Oct, the cuttings rebuilt)
 
@@ -519,6 +527,12 @@ Not measured: a quiet machine; Medium and Ultra; a far view while the terrain's 
 
 ## Open
 
+- 15 Oct: the east session widened the region (Nungua to Prampram, north to Afienya; frame.py REGION) and reran the
+  stages with this audit's code in (it went into 1cee0b2). Audit on its data: buildings on paved carriageways 379 in /
+  231 on (car parks, squares, aprons, roofs, authored, as before), none on sidewalks, 0 m of barrier on a carriageway
+  (142.3 / 73.5 km), 1,583 median islands (128.5 ha), 304 of 386 zebras landed at both ends, 100 signal sites. **The
+  east has 2 signal sites**: its junctions (Tema, Ashaiman, Kpone) are not in SIGNALS_SEEN; run `sigcand.py` there and
+  look at them as for the first city.
 - Road audit (14 Oct): the 115 smaller unsignalised junctions from `sigcand.py` are not looked at, nor the 30 of the
   62 that showed no heads from one viewpoint (some may have them out of frame). Rerun `plots` so walls round the 5,214
   dropped buildings go (plots.py does not read clear.pkl yet; neither do vegetation.py or the hero tools). 4,661 minor

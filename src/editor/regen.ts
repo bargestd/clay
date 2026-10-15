@@ -12,16 +12,27 @@ const PLANT_LAYER = 'veg' as string as LayerKind;
 /** the isolated blocks, whose plants alone are made while they are isolated */
 let only: string[] | null = null;
 
+/** areas (local metres) whose chunks of these layers are made again, not whole blocks (a fuel station's reach) */
+const rects: { kinds: LayerKind[]; r: [number, number, number, number] }[] = [];
+
 function flush(): void {
   timer = 0;
   const h = host();
-  h.pool.setEdits({ type: 'edits', blocks: h.worldEdits.data.blocks, only });
+  h.pool.setEdits({ type: 'edits', blocks: h.worldEdits.data.blocks, only, fuel: h.worldEdits.data.fuel ?? {} });
   for (const [key, kinds] of due) {
     const [x0, y0, x1, y1] = blockBounds(key);
     // (a metre inside, so the neighbours that only touch the block are left alone)
     h.streaming.refresh([...kinds], x0 + 1, y0 + 1, x1 - 1, y1 - 1);
   }
   due.clear();
+  for (const { kinds, r } of rects) h.streaming.refresh(kinds, r[0], r[1], r[2], r[3]);
+  rects.length = 0;
+}
+
+/** have the chunks of these layers that meet the area (local metres) built again with the edits as they are now */
+export function regenRect(kinds: LayerKind[], x0: number, y0: number, x1: number, y1: number): void {
+  rects.push({ kinds, r: [x0, y0, x1, y1] });
+  if (!timer) timer = window.setTimeout(flush, 120);
 }
 
 /** have the block's chunks of these layers built again with the edits as they are now */

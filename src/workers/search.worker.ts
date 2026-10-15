@@ -3,6 +3,8 @@
 // page sends what was typed and the camera's position; the worker answers with the best matches.
 import { GROUP, SearchIndex, type SearchItem } from '../editor/search/engine';
 import { HERO_NAMES } from '../hero/names.gen';
+import { STATIONS } from '../fuel/stations.gen';
+import { stationName, type PlacePt } from '../fuel/names';
 import type { Bookmark, Landmark, Place } from '../data/manifest';
 import type { NamesData } from '../ui/labels';
 
@@ -33,7 +35,15 @@ async function init(m: Extract<SearchRequest, { type: 'init' }>): Promise<void> 
     else if (p.t === 0) items.push({ name: p.n, group: GROUP.area, x: p.x, y: p.y });
     else if (p.t === 1 || p.t === 2) items.push({ name: p.n, group: GROUP.neighbourhood, x: p.x, y: p.y });
   }
-  for (const h of HERO_NAMES) if (h.n) items.push({ name: h.n, group: GROUP.building, x: h.x, y: h.y });
+  // (a fuel station's name is in the authored buildings' list too: it is listed once, as a fuel station)
+  const fuelNamed = new Map<string, [number, number][]>();
+  for (const s of STATIONS) if (s.n) fuelNamed.set(s.n, [...(fuelNamed.get(s.n) ?? []), [s.x, s.y]]);
+  for (const h of HERO_NAMES) {
+    if (!h.n || fuelNamed.get(h.n)?.some(([x, y]) => Math.hypot(x - h.x, y - h.y) < 60)) continue;
+    items.push({ name: h.n, group: GROUP.building, x: h.x, y: h.y });
+  }
+  // (the stations by brand and the area they stand in: "Goil filling station Tabora")
+  items.push(...fuelItems(places.map((p) => ({ n: p.n, x: p.x, y: p.y, t: p.t }))));
   index.add(items);
   index.add(m.areas, GROUP.named);
   post({ type: 'ready', size: index.size });
@@ -55,6 +65,11 @@ async function init(m: Extract<SearchRequest, { type: 'init' }>): Promise<void> 
   index.add(more);
   post({ type: 'ready', size: index.size });
   if (latest) answer(latest);
+}
+
+/** every fuel station, one entry each (the editor selects the one chosen) */
+function fuelItems(places: PlacePt[]): SearchItem[] {
+  return STATIONS.map((s) => ({ name: stationName(s, places), group: GROUP.fuel, x: s.x, y: s.y, fuel: s.id }));
 }
 
 function answer(m: Extract<SearchRequest, { type: 'query' }>): void {

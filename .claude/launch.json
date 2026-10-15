@@ -233,6 +233,22 @@
       ],
       "port": 5191,
       "autoPort": false
+    },
+    {
+      "name": "accra-east",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "/Users/kobina/WebstormProjects/accra-east/tools/vite.east.config.ts",
+        "--port",
+        "5196",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5196,
+      "autoPort": false
     }
   ]
 }

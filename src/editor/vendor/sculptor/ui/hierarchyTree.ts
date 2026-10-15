@@ -64,6 +64,8 @@ export const flattenHierarchy = (
     const ordered = parentId === null ? [...siblings].reverse() : siblings;
     for (const id of ordered) {
       const entity = entities[id];
+      // Accra Flight: rows kept out of Layers (the fuel stations, six hundred and more: found with a click or Fly-to)
+      if (entity.data.offLayers === true) continue;
       const children = index.get(id) ?? [];
       const open = children.length > 0 && (overrides.get(id) ?? defaultOpen(entity));
       rows.push({

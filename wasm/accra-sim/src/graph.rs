@@ -684,10 +684,19 @@ impl Graph {
             return;
         }
         let n = (self.elen[e] / SQ).ceil() as usize + 1;
-        let at = self.sq.len();
-        if at + n > SQ_FLOATS {
+        if n > SQ_FLOATS / 4 {
             return;
         }
+        if self.sq.len() + n > SQ_FLOATS {
+            // the arena is full (a long flight over much of the city): start again. Every road is worked out anew
+            // as it is next used (a vehicle's own roads at its next step)
+            self.sq.clear();
+            for k in self.esq.iter_mut() {
+                *k = NONE;
+            }
+            self.esq[e] = NO_SQ;
+        }
+        let at = self.sq.len();
         let mut any = false;
         for k in 0..n {
             let v = self.squeeze_sample(e, (k as f32 * SQ).min(self.elen[e]));
