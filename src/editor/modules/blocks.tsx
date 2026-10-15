@@ -22,6 +22,7 @@ import { expandBuildings } from './buildings';
 import { blockGroupList } from '../extensions';
 import { blockLabel, isLocked, setBlockMeta } from '../blockMeta';
 import { hidePlants, isolatePlants } from '../regen';
+import { EDITOR_LINE, FatLine } from '../fatLine';
 
 const ORANGE = 0xf06808;
 const GRID_R = 6;                 // blocks either side of the camera's that the grid is drawn over
@@ -125,13 +126,19 @@ export function blocksInRect(x0: number, y0: number, x1: number, y1: number): st
   return out;
 }
 
-/** the grid near the camera, and the picked and isolated blocks: built on a change, never per frame */
+/** segments the picked or the isolated blocks' outlines can have (20 a block's side) */
+const OUTLINE_SEGS = 8000;
+
+/**
+ * The grid near the camera, and the picked and isolated blocks: built on a change, never per frame. The blocks are
+ * outlined, not filled (Kobina, 15 Oct 2026: a fill tinted the ground being edited): the picked ones in the editor's
+ * selection yellow, the isolated ones in orange, each set by its outside edges only, draped on the ground.
+ */
 class Overlay {
   private readonly grid: THREE.LineSegments;
-  private readonly fills = new THREE.Group();
-  private readonly fillMat = new THREE.MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
-  private readonly edgeMat = new THREE.LineBasicMaterial({ color: ORANGE, transparent: true, depthTest: false });
-  private readonly fillGeo = new Map<string, THREE.BufferGeometry>();
+  private readonly picked = new FatLine(OUTLINE_SEGS, EDITOR_LINE.select, 2, 'editor_blocks_picked');
+  private readonly isolated = new FatLine(OUTLINE_SEGS, ORANGE, 3, 'editor_blocks_isolated');
+  private readonly outlinePts = new Float32Array(OUTLINE_SEGS * 6);
   private centre = '';
   /** the block under the pointer on the Blocks panel's map, outlined (one line, its points rewritten in place) */
   private readonly hover: THREE.LineLoop;
@@ -142,15 +149,14 @@ class Overlay {
     this.grid.name = 'editor_grid';
     this.grid.frustumCulled = false;
     this.grid.renderOrder = 997;
-    this.fills.name = 'editor_blocks';
-    this.grid.visible = this.fills.visible = false;
+    this.grid.visible = false;
     this.hover = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(this.hoverPts, 3)),
       new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, depthTest: false }));
     this.hover.name = 'editor_block_hover';
     this.hover.frustumCulled = false;
     this.hover.renderOrder = 999;
     this.hover.visible = false;
-    host().scene.add(this.grid, this.fills, this.hover);
+    host().scene.add(this.grid, this.picked.group, this.isolated.group, this.hover);
   }
 
   /** outline a block in the view (null: none) */
@@ -199,46 +205,35 @@ class Overlay {
     this.grid.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   }
 
-  /** a block's draped fill (made once a block, kept while it is picked) */
-  private fill(key: string): THREE.BufferGeometry {
-    let g = this.fillGeo.get(key);
-    if (g) return g;
-    const [x0, y0, x1, y1] = blockBounds(key), t = host().terrain, n = 20;
-    g = new THREE.PlaneGeometry(x1 - x0, y1 - y0, n, n);
-    g.rotateX(-Math.PI / 2);
-    g.translate((x0 + x1) / 2, 0, -(y0 + y1) / 2);
-    const pos = g.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, Math.max(t.heightAt(pos.getX(i), -pos.getZ(i)), 0) + 1.2);
-    this.fillGeo.set(key, g);
-    return g;
+  /** a set of blocks' outline: the sides no other block of the set shares, draped on the ground `lift` metres up */
+  private outline(line: FatLine, keys: string[], lift: number): void {
+    const set = new Set(keys), t = host().terrain, p = this.outlinePts, max = OUTLINE_SEGS, n = 20;
+    let s = 0;
+    const side = (ax: number, ay: number, bx: number, by: number) => {
+      let px = ax, py = ay, pz = Math.max(t.heightAt(ax, ay), 0) + lift;
+      for (let i = 1; i <= n && s < max; i++, s++) {
+        const x = ax + ((bx - ax) * i) / n, y = ay + ((by - ay) * i) / n, z = Math.max(t.heightAt(x, y), 0) + lift, o = s * 6;
+        p[o] = px; p[o + 1] = pz; p[o + 2] = -py; p[o + 3] = x; p[o + 4] = z; p[o + 5] = -y;
+        px = x; py = y; pz = z;
+      }
+    };
+    for (const k of keys) {
+      const [ci, cj] = parseKey(k), [x0, y0, x1, y1] = blockBounds(k);
+      if (!set.has(keyOf(ci, cj - 1))) side(x0, y0, x1, y0);
+      if (!set.has(keyOf(ci + 1, cj))) side(x1, y0, x1, y1);
+      if (!set.has(keyOf(ci, cj + 1))) side(x1, y1, x0, y1);
+      if (!set.has(keyOf(ci - 1, cj))) side(x0, y1, x0, y0);
+    }
+    line.segments(p, s);
   }
 
-  /** the picked blocks filled, the isolated ones outlined (and not filled: the tint lay over the ground being edited,
-   *  Kobina, 15 Oct 2026) */
+  /** the picked blocks outlined in yellow (those not isolated), the isolated ones in orange */
   draw(on: boolean, picked: string[], isolated: string[]): void {
-    for (const c of [...this.fills.children]) { this.fills.remove(c); if (c instanceof THREE.LineLoop) c.geometry.dispose(); }
-    this.fills.visible = on;
-    if (!on) return;
     const iso = new Set(isolated);
-    for (const k of picked) {
-      if (iso.has(k)) continue;
-      const m = new THREE.Mesh(this.fill(k), this.fillMat);
-      m.renderOrder = 996;
-      this.fills.add(m);
-    }
-    const t = host().terrain;
-    for (const k of isolated) {
-      const [x0, y0, x1, y1] = blockBounds(k), pts: number[] = [];
-      const edge = (ax: number, ay: number, bx: number, by: number) => {
-        for (let s = 0; s < 20; s++) { const x = ax + ((bx - ax) * s) / 20, y = ay + ((by - ay) * s) / 20; pts.push(x, Math.max(t.heightAt(x, y), 0) + 2.5, -y); }
-      };
-      edge(x0, y0, x1, y0); edge(x1, y0, x1, y1); edge(x1, y1, x0, y1); edge(x0, y1, x0, y0);
-      const l = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), this.edgeMat);
-      l.renderOrder = 999;
-      l.frustumCulled = false;
-      this.fills.add(l);
-    }
-    for (const [k, g] of this.fillGeo) if (!picked.includes(k)) { g.dispose(); this.fillGeo.delete(k); }
+    this.outline(this.picked, on ? picked.filter((k) => !iso.has(k)) : [], 2);
+    this.outline(this.isolated, on ? isolated : [], 2.5);
+    this.picked.visible = on;
+    this.isolated.visible = on;
   }
 }
 

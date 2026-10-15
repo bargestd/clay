@@ -1024,3 +1024,10 @@ The isolated blocks' tint (same day): isolating picks the blocks too, so the pic
 over the ground) lay over the land being edited and read as a red tint. Overlay.draw no longer fills an isolated
 block; its orange outline stays, and picked blocks that are not isolated keep the fill. Checked at block 42,3 (the
 fishing harbour) before and after: the yards' sand is its own colour again.
+
+Then (Kobina): toggling isolation off brought the tint back, since the blocks stay picked. So the 3D overlay has no fill
+at all now: the picked blocks are outlined in the editor's selection yellow (FatLine, 2 px), the isolated ones in
+orange (3 px, was a 1 px line), each set by its outside sides only (a side two blocks of the set share is not drawn),
+draped on the ground; one buffer each, rewritten on a change. The Blocks window's 2D map still fills the picks.
+Checked at 42,3: isolated, an orange outline and plain sand; I off, the city back with a yellow outline and plain sand;
+I on again, orange. No console errors.
