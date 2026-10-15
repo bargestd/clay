@@ -64,7 +64,7 @@ next build, as in flight-sim.
 | File | What changed, and why |
 |---|---|
 | `App.tsx` | The viewport is the game's canvas (`src/editor/GameViewport.tsx`) instead of Clay's R3F `<Viewport>`; no world menu (the game's world is its data); the chrome shows only while editing (the status bar always); selecting reveals Properties; no tool cursors baked during render (`renderToStaticMarkup` inside a render broke the hook order) |
-| `core/types.ts` | The game's entity kinds (`block`, `structure`, `area`, `plant`, `landmark`, `streetlife`, `street`: a city street picked for its surface, apart from Clay's drawn `road`) and tools (`blocks`, `place.plant`, `paint.plant`, `place.structure`, `place.asset`, `area.draw`, `road.surface`); the kind `paint` (a layer of painted ground, apart from `terrain`, which sculpt rows and the Ground row share) |
+| `core/types.ts` | The game's entity kinds (`block`, `structure`, `area`, `plant`, `landmark`, `streetlife`, `street`: a city street picked for its surface, apart from Clay's drawn `road`; `wall`; `roadedit`: a city road picked or a stretch of it changed) and tools (`blocks`, `place.plant`, `paint.plant`, `place.structure`, `place.asset`, `area.draw`, `road.surface`); the kind `paint` (a layer of painted ground, apart from `terrain`, which sculpt rows and the Ground row share) |
 | `core/EditorModule.ts`, `core/moduleRegistry.ts` | A module may draw an entity's Properties (`PropertiesComponent`, `kinds`; `registry.propertiesFor`, which takes a singleton row's own module first: the sea and the inland water are both `water`) |
 | `state/store.ts` | Cut to the scene graph, selection, grouping, tools and undo: Clay's terrain, landmasses, rivers, atmosphere, world documents and render settings are gone. Added: editor open, picked and isolated blocks, unsaved count, status line, `registerExpander`. Back with Clay's road tools: `roadPaint` and a `heightfield`, which is the game's terrain (its `size` only sets how long Add Spline Road makes a road). `EditPolicy` (`setEditPolicy`): the game narrows what Delete, Duplicate, Group and a Layers drag do to its rows (a block's row is un-isolated, not deleted; the city's buildings are not copied or filed outside their block). A history entry keeps the entities record by reference (every action replaces records, none mutates one), not a clone of every entity: an isolated block holds a thousand and more |
 | `state/bootstrap.ts` | Seeds the game's world (`src/editor/seed.ts`); the game's keys (scale is X, S flies; T and N stay the game's; O H F Z the camera tools; B opens the Blocks window); Ctrl+S saves into the world data |
@@ -80,6 +80,7 @@ next build, as in flight-sim.
 | `ui/ContextMenu.tsx`, `ui/LayerRow.tsx`, `ui/Hierarchy.tsx` (also windowed past 200 rows) | `openMenuAt`: a menu of given sections at a point, for a Layers row's right-click (`src/editor/layerMenu.ts`) |
 | `ui/dockTabs.ts` | Properties in the right dock, Assets in the bottom strip |
 | `viewport/perf.ts` | Only the counters (the game's frame hook counts renders); Clay's render-on-demand pump is not used |
+| `modules/assets/assetRegistry.ts` | The game's props kit's categories (Accra trade, events, utilities, signs, coast) listed first (marked `ACCRA`) |
 
 ## Not copied
 

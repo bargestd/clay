@@ -32,6 +32,17 @@ Road surface (M4) and ground (M3) texture arrays, built by `pipeline/accra_pipel
 
 CC0 needs no credit; ambientCG is credited anyway in the attribution bar.
 
+The props kit (the editor's Accra asset library, `src/render/kit`): `public/textures/props_*.ktx2`, built by
+`pipeline/accra_pipeline/props_textures.py`.
+
+| Layers | Source | Licence |
+|---|---|---|
+| steel_paint, steel_rusty, galvanised, sheet_painted, rust | ambientCG PaintedMetal004, PaintedMetal006, CorrugatedSteel005, CorrugatedSteel007A, Metal041B | CC0 1.0 |
+| timber, wood_painted, plastic, fabric, rubber | ambientCG Planks023A, PaintedWood007A, Plastic010, Fabric030, Rubber004 | CC0 1.0 |
+| concrete, steel, plywood | ambientCG Concrete034, Metal032, Wood089 | CC0 1.0 |
+| signs0..10 (shop boards, billboards, church and school signs, canoe paintings) | this project; invented names, no real brand | ours |
+| the signs' lettering | Anton, Bebas Neue, Archivo Black, Alfa Slab One, Caveat Brush, Kalam, Bangers (SIL OFL 1.1); Permanent Marker (Apache 2.0), from github.com/google/fonts | rendered into the images; the fonts themselves are not shipped |
+
 ## The sea (`src/render/gpuocean/vendor`, `public/water`)
 
 gpuocean, Kobina's WebGPU ocean (`~/WebstormProjects/gpuocean`, commit `67f28af`): its renderer and shaders, and its

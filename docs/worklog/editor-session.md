@@ -556,6 +556,46 @@ of the survey at the game's quality rather than flight-sim's toy models, and mak
 Perf: nothing in play (the index, the baked list and the ghost exist only once the editor picks a road or the file
 has edits); in the editor one draw for all ghosts. Pack size unchanged (the edit index is 3.1 MB, editor only).
 
+## 15 Oct 2026: the props kit (assets worthy of Accra)
+
+Kobina: "improve the quality and textures of the assets to make them worthy of a city the kind that Accra is". Clay's
+library was 28 flat-coloured procedural props (no textures) and the game's street furniture is flat-shaded too.
+
+- **Textures** (`pipeline/accra_pipeline/props_textures.py` -> `public/textures/props_{albedo,normal,orm}.ktx2`,
+  `props.json`): one 2D array of 24 layers at 512 px. 13 CC0 ambientCG scans (painted steel chipped to bare metal,
+  rusty paint, galvanised and painted corrugated sheet, rust, timber, painted boards, plastic, canvas, rubber, concrete,
+  steel, plywood); where a scan is paint its albedo is the paint's shading on grey and the paint mask is ORM.b, so a
+  tint keeps the scratches, chips and rust under it (masks gated by brightness: a pink-edged scratch on red paint is
+  bare steel). 22 original signs, two a layer, lettered with OFL / Apache fonts, invented names: ten hand-painted shop
+  boards (God is King Enterprise, Vulcanizer, Mobile money, Chemical seller, Sweet Mother chop bar...), six printed
+  billboards (Volta Water, Akwaaba Bank, Labadi Paints, Sunrise FM, Gold Coast Malt, Kente Telecom), a chapel and a
+  school board, four canoe paintings (God's time is the best, Sea never dry, No king as God, Onyame nhyira), all
+  weathered. 1.6 MB.
+- **Material** (`src/render/kit/material.ts`): one MeshStandardMaterial program (front and two-sided) for every kit
+  model: layer, paint, metalness, glow per vertex; normals by a screen-derivative frame (no tangents); AO into the
+  indirect light; the placement's own colour repaints the paint (Properties: Paint); a surface without paint is
+  multiplied by its colour (soot on an oven). Quality.kitTex: 2 everything (Medium up), 1 the colours only (Low: 1 MB;
+  the signs still read), 0 each layer's mean colour.
+- **Models** (`src/render/kit/build.ts`, `models.ts`): 39 library entries in five categories listed first: container
+  shops (6 trades, a 20 ft container with its hatch propped as an awning, shelves of goods, its sign, on blocks),
+  kiosks (4), a table-top seller under an umbrella, market umbrellas, a market shed, event canopies with monobloc
+  chairs, the plastic chair and table, Polytanks (on a stand, large), a generator, a skip and a wheelie bin, a 30 m
+  telecom mast, billboards (6), signboards, fishing canoes (4: a lofted hull, the painted band and motto down both sides
+  reading right on each, thwarts, outboard, flags, nets), a fish smoker, a truck pusher's cart. Real sizes. Three Accra
+  arrangements as Clay's groups: Roadside trade, Fishing beach, Outdooring.
+- **Clay's 28 props made over**: their wood, metal, paint, rust and canvas parts drawn in the kit's layers (rocks,
+  leaves, hay and lamps keep their plain look).
+- `tools/editor/kitshots.mjs`: every model on Black Star Square, a photograph each and a sheet
+  (`docs/screens/kit/sheet.jpg`).
+
+Perf (M3 Pro, Chromium, 1920x1080, High, uncapped, median of 3-4 x 240 frames; the machine was loaded, load 7-13):
+300 kit models within 300 m: street 7.6 -> 7.9 ms, air 10.9 -> 11.2 ms (+0.3, about the run spread), +119 / +133
+draws (with the shadow passes), +0.8 / +0.9 M triangles counted over passes, GPU +8 MB (textures about 7 MB, once).
+First build of the lot: longest frame 29-42 ms (the models are made on the main thread, one a frame: to move to a
+worker); an edit after: 13-16 ms. Before trimming (produce, chairs, ribs, fish, rails) it was +0.8 ms. Every model is
+now drawn no farther than 150 m plus 70 times its size (a chair to about 230 m). 300 of Clay's props made over:
+within noise. Heaviest models: canopy with chairs 2.4k triangles, canoe 2.1k, container shop 1.8k.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -578,6 +618,9 @@ has edits); in the editor one draw for all ghosts. Pack size unchanged (the edit
 - `check.mjs --steps=streets,roadedit`: a main road picked, a stretch widened, reshaped by a handle, the ghost drawn,
   undone (nothing saved).
 - `cd pipeline && uv run python ../tools/editor/edit_index.py`: the editor's road index from the last roads run.
+- `cd pipeline && uv run --with pillow python -m accra_pipeline.props_textures`: the props kit's textures.
+- `node tools/editor/kitshots.mjs [--only=accra/canoe] [--clay] [--night] [--q=low]`: the kit's models photographed.
+- `node tools/editor/assetprof.mjs --kit`: 300 kit models shown and hidden in turn.
 
 ## Gotchas
 

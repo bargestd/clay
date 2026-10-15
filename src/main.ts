@@ -779,7 +779,7 @@ async function main(): Promise<void> {
   let placedAssets: PlacedAssets | null = null, assetsMaking: Promise<PlacedAssets> | null = null;
   const assets = (): Promise<PlacedAssets> => (assetsMaking ??= import('./render/placedAssets').then((m) => {
     m.registerAssetFiles(worldEdits.data.assetFiles ?? []);
-    return (placedAssets = new m.PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, q.shadowProps));
+    return (placedAssets = new m.PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, q.shadowProps, q.kitTex));
   }));
   // (made while the city loads, so their programs are used before it is flown)
   worldLoaded.then(async () => {

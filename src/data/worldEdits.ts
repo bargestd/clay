@@ -60,6 +60,8 @@ export interface AssetPlace {
   /** a placeholder: it stands in for a hand-built model (`landmark:<id>`: the model stands, turns and scales with it
    *  and the placeholder is not drawn) or a custom model of the library (drawn in its place) */
   model?: string;
+  /** '#rrggbb': the paint of a kit model's painted parts (src/render/kit), its own otherwise */
+  colour?: string;
   hidden?: boolean;
 }
 

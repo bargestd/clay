@@ -1,7 +1,7 @@
 // What placed assets cost the frame, uncapped, in play (the editor closed), at fixed poses: N assets of Clay's library
 // (procedural props, a mix of models) scattered round the view, drawn and hidden in turn (interleaved rounds), with the
 // build time (main thread) of the whole list and the draws, triangles and memory they add.
-//   node tools/editor/assetprof.mjs [--base=http://127.0.0.1:5186/] [--q=high] [--n=300] [--rounds=3]
+//   node tools/editor/assetprof.mjs [--base=http://127.0.0.1:5186/] [--q=high] [--n=300] [--rounds=3] [--kit]
 import { launchGpuBrowser } from '../lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
@@ -10,7 +10,10 @@ const preset = args.q ?? 'high';
 const n = Number(args.n ?? 300);
 const rounds = Number(args.rounds ?? 3);
 const POSES = { street: [1820, -5470, 25, 30, -8], air: [1700, -5700, 300, 25, -30] };
-const KINDS = ['proc/crate', 'proc/barrel', 'proc/bench', 'proc/lamp', 'proc/planter', 'proc/bollard', 'proc/watertower', 'proc/shed', 'proc/parasol', 'proc/rock'];
+// --kit: the props kit's Accra models instead (src/render/kit: textured, one draw a model a block)
+const KINDS = args.kit
+  ? ['accra/container-shop#4', 'accra/kiosk#7', 'accra/umbrella#0', 'accra/monobloc', 'accra/polytank#1000', 'accra/canopy#0', 'accra/table-stall', 'accra/skip', 'accra/generator', 'accra/billboard#10']
+  : ['proc/crate', 'proc/barrel', 'proc/bench', 'proc/lamp', 'proc/planter', 'proc/bollard', 'proc/watertower', 'proc/shed', 'proc/parasol', 'proc/rock'];
 
 const browser = await launchGpuBrowser({ uncapped: true });
 const measure = (page) => page.evaluate(async () => {

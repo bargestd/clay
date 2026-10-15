@@ -14,9 +14,16 @@ import type { AssetFile, AssetPlace } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { memory } from '../stream/memory';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
+import { Kit, L, type Surf } from './kit/build';
+import { kitMaterial, kitTextures } from './kit/material';
+import { isKit, kitModel } from './kit/models';
 
 interface Template { parts: { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[]; local: THREE.Matrix4 }[]; box: THREE.Box3; fit: number; bytes: number }
-interface Batch { mesh: THREE.InstancedMesh; x: number; z: number; r: number }
+interface Batch { mesh: THREE.InstancedMesh; x: number; z: number; r: number; reach: number }
+
+/** how far a model is drawn by its size (m): a chair stops at a few hundred metres, a mast is seen as far as the draw
+ *  range goes (a thing a few pixels high is not worth its draw) */
+const reachOf = (box: THREE.Box3) => (box.isEmpty() ? Infinity : 150 + 70 * box.max.distanceTo(box.min));
 
 const BLOCK = 500;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -41,15 +48,24 @@ export class PlacedAssets {
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera,
     private readonly terrain: TerrainSampler, shared: SharedUniforms,
     /** the draw range (m): batches whose block is farther are not drawn; 0 draws none */
-    public range: number, private readonly shadows: boolean) {
+    public range: number, private readonly shadows: boolean,
+    /** the props kit's textures (Quality.kitTex: 2 all, 1 the colours, 0 its layers' mean colours) */
+    private readonly kitTex = 2) {
     this.group.name = 'placed_assets';
     this.group.matrixAutoUpdate = false;
     this.look = [lookMaterial(shared, THREE.FrontSide), lookMaterial(shared, THREE.DoubleSide)];
-    // the look material's programs (each side, instanced, in every pass that draws street furniture) are used now, by
-    // a triangle of no size each, not on the frame the first asset appears
+    this.kit = [kitMaterial(shared, THREE.FrontSide), kitMaterial(shared, THREE.DoubleSide)];
+    // the look and kit materials' programs (each side, instanced, in every pass that draws street furniture) are used
+    // now, by a triangle of no size each with the real vertex layout, not on the frame the first asset appears
     const tri = folded(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.Matrix4(), this.look[0]);
-    this.warming = warm(scene, this.look.map((m) => { const w = new THREE.InstancedMesh(tri, m, 1); w.name = 'props'; return w; }));
+    const ktri = new Kit().add(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), new THREE.Matrix4(), { layer: L.steel }).done().single!;
+    this.warming = warm(scene, [
+      ...this.look.map((m) => { const w = new THREE.InstancedMesh(tri, m, 1); w.name = 'props'; return w; }),
+      ...this.kit.map((m) => { const w = new THREE.InstancedMesh(ktri, m, 1); w.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3); w.name = 'props'; return w; }),
+    ]);
   }
+  /** the props kit's material, one-sided and two-sided (src/render/kit/material.ts) */
+  private readonly kit: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
   private warming: () => boolean;
   /** the one material of every untextured model, one-sided and two-sided: its colour, roughness, metalness and glow
    *  are the vertices' (so a model of many plain materials is one draw) */
@@ -87,6 +103,12 @@ export class PlacedAssets {
       // (one model made a frame: a new arrangement's dozen never land in the same one)
       await frameSlot();
       let root: THREE.Object3D | null = null, own = false;
+      // a model of the props kit: made in its surfaces, one geometry a side
+      if (isKit(id) && id !== 'accra/placeholder') {
+        await kitTextures(this.renderer, this.kitTex);
+        const k = kitModel(id);
+        if (k) return this.kitTemplate(id, k);
+      }
       if (!def || (def.kind === 'procedural' && def.proto)) root = protoTemplate(def?.proto ?? 'placeholder');
       else if (def.kind === 'gltf' && def.url) {
         gltf ??= import('three/examples/jsm/loaders/GLTFLoader.js').then((m) => new m.GLTFLoader() as never);
@@ -98,6 +120,23 @@ export class PlacedAssets {
       root.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(root);
       const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+      // Clay's procedural props made over in the kit's textures (their wood, metal, paint and canvas; their rocks,
+      // leaves and lamps as they were)
+      let over: Kit | null = null;
+      if (def?.kind === 'procedural' && def.proto && def.proto !== 'placeholder') {
+        await kitTextures(this.renderer, this.kitTex);
+        const k = new Kit(), gone: THREE.Mesh[] = [];
+        root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || Array.isArray(m.material)) return;
+          const s = CLAY_SURF[(m.material as THREE.Material).name?.replace(/^asset:/, '')];
+          if (!s) return;
+          k.add(m.geometry.clone(), new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld), s);
+          gone.push(m);
+        });
+        for (const m of gone) m.removeFromParent();
+        if (gone.length) over = k;
+      }
       // the plain materials fold into the look material (their colour, roughness, metalness and glow onto the vertices);
       // textured ones keep theirs. Either way, what shares a material and a vertex layout merges into one geometry,
       // in the model's own frame
@@ -123,6 +162,14 @@ export class PlacedAssets {
         e.list.push(g);
       });
       let bytes = 0;
+      if (over) {
+        const { single, double } = over.done();
+        for (const [geometry, material] of [[single, this.kit[0]], [double, this.kit[1]]] as const) {
+          if (!geometry) continue;
+          for (const a of Object.values(geometry.attributes)) bytes += (a as THREE.BufferAttribute).array.byteLength;
+          parts.push({ geometry, material, local: new THREE.Matrix4() });
+        }
+      }
       for (const { material, list } of groups.values()) {
         const geometry = list.length === 1 ? list[0] : mergeGeometries(list, false);
         if (list.length > 1) for (const g of list) g.dispose();
@@ -179,6 +226,12 @@ export class PlacedAssets {
       count += its.length;
       for (const part of t.parts) {
         const mesh = new THREE.InstancedMesh(part.geometry, part.material, its.length);
+        // (a kit material's batch always has its placements' colours, white for their own paint: one program)
+        if (part.material === this.kit[0] || part.material === this.kit[1]) {
+          const ic = new Float32Array(its.length * 3).fill(1);
+          its.forEach((p, k) => { if (p.colour) { C.set(p.colour); ic.set([C.r, C.g, C.b], k * 3); } });
+          mesh.instanceColor = new THREE.InstancedBufferAttribute(ic, 3);
+        }
         its.forEach((p, k) => {
           mesh.setMatrixAt(k, m.multiplyMatrices(this.matrixOf(p, t, base), part.local));
           let w = where.get(p.id);
@@ -195,7 +248,7 @@ export class PlacedAssets {
         mesh.userData.asset = asset;
         owners.set(mesh, its.map((p) => p.id));
         const s = mesh.boundingSphere!;
-        batches.push({ mesh, x: (bx + 0.5) * BLOCK, z: -(by + 0.5) * BLOCK, r: Math.max(BLOCK * 0.71, s.radius) });
+        batches.push({ mesh, x: (bx + 0.5) * BLOCK, z: -(by + 0.5) * BLOCK, r: Math.max(BLOCK * 0.71, s.radius), reach: reachOf(t.box) * Math.max(...its.map((p) => Math.max(...p.scale))) });
         bytes += its.length * 64;
         next.add(mesh);
       }
@@ -228,7 +281,7 @@ export class PlacedAssets {
     let n = 0;
     for (const b of this.batches) {
       const d = Math.hypot(b.x - cam.x, b.z - cam.z) - b.r;
-      b.mesh.visible = d < this.range;
+      b.mesh.visible = d < Math.min(this.range, b.reach);
       if (b.mesh.visible) n++;
     }
     this.drawn = n;
@@ -266,7 +319,35 @@ export class PlacedAssets {
   }
   /** the models made so far */
   private made = new Map<string, Template>();
+
+  /** a kit model's template: its geometries in the kit's materials, in metres */
+  private kitTemplate(id: string, k: Kit): Template {
+    const { single, double } = k.done(), parts: Template['parts'] = [], box = new THREE.Box3();
+    let bytes = 0;
+    for (const [geometry, material] of [[single, this.kit[0]], [double, this.kit[1]]] as const) {
+      if (!geometry) continue;
+      box.union(geometry.boundingBox!);
+      for (const a of Object.values(geometry.attributes)) bytes += (a as THREE.BufferAttribute).array.byteLength;
+      parts.push({ geometry, material, local: new THREE.Matrix4() });
+    }
+    memory.add('assets', bytes);
+    const t: Template = { parts, box, fit: 1, bytes };
+    this.made.set(id, t);
+    return t;
+  }
 }
+
+const C = new THREE.Color();
+
+/** Clay's prop materials (proceduralAssets.ts M) as the kit's surfaces; those not here keep their plain look */
+const CLAY_SURF: Record<string, Surf> = {
+  wood: { layer: L.timber }, woodDark: { layer: L.timber }, woodPale: { layer: L.plywood }, driftwood: { layer: L.timber },
+  paint: { layer: L.steelPaint, paint: 1, tint: 0xc9d3d8, metal: 0.2 }, metal: { layer: L.steel, metal: 0.85 },
+  metalDark: { layer: L.steelRusty, paint: 1, tint: 0x33383e, metal: 0.5 }, rust: { layer: L.rust, metal: 0.3 },
+  canvasRed: { layer: L.fabric, paint: 1, tint: 0xc4483c, double: true }, canvasCream: { layer: L.fabric, paint: 1, tint: 0xefe3cc, double: true },
+  canvasBlue: { layer: L.fabric, paint: 1, tint: 0x3f6d93, double: true }, rope: { layer: L.fabric, paint: 1, tint: 0xb09a70 },
+  hazard: { layer: L.steelPaint, paint: 1, tint: 0xe4952b, metal: 0.2 },
+};
 
 /** what a placement draws: its own model, the custom model it stands in for, or nothing (it stands in for a hand-built
  *  model, which the landmark layer draws where the placement is) */

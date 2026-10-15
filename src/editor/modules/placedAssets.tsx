@@ -10,11 +10,11 @@ import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Section, Select, Toggle } from '@sculptor/ui/controls';
+import { Btn, Color, Section, Select, Toggle } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { hashString } from '@sculptor/math/prng';
 import { assetStore, filterAssets, iconForCategory, type AssetDef } from '@sculptor/modules/assets/assetRegistry';
-import { groupById, resolveGroup } from '@sculptor/modules/assets/assetGroups';
+import { ASSET_GROUPS, groupById, resolveGroup, type AssetGroupDef } from '@sculptor/modules/assets/assetGroups';
 import { formatBytes, parseAssetPath } from '@sculptor/modules/assets/assetPath';
 import { entity, moduleOf, shown, teardown, worldOf } from '../accra';
 import { host } from '../host';
@@ -25,6 +25,39 @@ import type { AssetFile, AssetPlace } from '../../data/worldEdits';
 import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
 import { exportOrigin } from '../exportGlb';
 import { LANDMARKS } from '../../hero/landmarks.gen';
+import { KIT_DEFS, isKit } from '../../render/kit/models';
+
+// the props kit's Accra models, in the library with Clay's own, and arrangements of them as Clay's groups are (one
+// card, a group of pieces)
+const ACCRA_GROUPS: AssetGroupDef[] = [
+  { id: 'accra-roadside', name: 'Roadside trade', icon: '🏪', description: 'A container shop, kiosks, a table-top seller under an umbrella, chairs and a bin', members: [
+    { assetId: 'accra/container-shop#4', count: [1, 1], radius: [0, 2] },
+    { assetId: 'accra/kiosk#7', count: [1, 2], radius: [7, 10], spacing: 4 },
+    { assetId: 'accra/table-stall', count: [1, 2], radius: [6, 11], spacing: 4 },
+    { assetId: 'accra/monobloc', count: [2, 4], radius: [4, 8], spacing: 1.2 },
+    { assetId: 'accra/wheelie-bin', count: [1, 1], radius: [5, 9] },
+  ] },
+  { id: 'accra-beach', name: 'Fishing beach', icon: '🛶', description: 'Canoes drawn up on the sand, their nets, fish smokers behind them', members: [
+    { assetId: 'accra/canoe#18', count: [1, 2], radius: [6, 16], arc: [0.15, 0.35], spacing: 4 },
+    { assetId: 'accra/canoe#19', count: [1, 2], radius: [6, 16], arc: [0.15, 0.35], spacing: 4 },
+    { assetId: 'accra/canoe#21', count: [1, 1], radius: [6, 16], arc: [0.15, 0.35], spacing: 4 },
+    { assetId: 'accra/fish-smoker', count: [2, 3], radius: [8, 14], arc: [0.6, 0.9], spacing: 4 },
+    { assetId: 'accra/umbrella#0', count: [1, 2], radius: [4, 10], spacing: 4 },
+  ] },
+  { id: 'accra-outdooring', name: 'Outdooring', icon: '⛺', description: 'Two canopies of chairs, tables and a canopy kept clear for the family', members: [
+    { assetId: 'accra/canopy#0', count: [2, 2], radius: [4, 7], spacing: 6.5 },
+    { assetId: 'accra/canopy#2', count: [1, 1], radius: [9, 11] },
+    { assetId: 'accra/plastic-table', count: [2, 3], radius: [10, 13], spacing: 2 },
+    { assetId: 'accra/generator', count: [1, 1], radius: [13, 15] },
+  ] },
+];
+(ASSET_GROUPS as AssetGroupDef[]).push(...ACCRA_GROUPS.filter((g) => !groupById(g.id)));
+assetStore.addMany([
+  ...KIT_DEFS.map((k) => ({ id: k.id, name: k.name, category: k.category, icon: k.icon, kind: 'procedural' as const, proto: k.id,
+    tags: `${k.category} ${k.name} ${k.tags ?? ''}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean) })),
+  ...ACCRA_GROUPS.map((g) => ({ id: `group/${g.id}`, name: g.name, category: 'Groups', icon: g.icon, kind: 'group' as const, group: g.id,
+    tags: ['group', 'accra', ...g.name.toLowerCase().split(/\s+/)] })),
+]);
 
 export const ASSETS = 'g:assets';
 
@@ -59,6 +92,7 @@ export function recOf(e: EntityBase): AssetPlace {
   if (d.fit === false) r.fit = false;
   if (typeof d.abs === 'number') r.abs = d.abs;
   if (d.model) r.model = String(d.model);
+  if (d.colour) r.colour = String(d.colour);
   if (!shown(e)) r.hidden = true;
   return r;
 }
@@ -69,7 +103,7 @@ function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBase {
   return entity({
     id: `asset:${r.id}`, name: r.name ?? assetStore.get(r.asset)?.name ?? r.asset, kind: 'asset', parentId,
     position: [r.x, g + r.dz, -r.y], rotation: [0, r.turn, 0], scale: [r.scale[0], r.scale[1], r.scale[2]], visible: !r.hidden,
-    data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}) },
+    data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', colour: r.colour ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}) },
   });
 }
 
@@ -171,7 +205,7 @@ export function applyAsset(e: EntityBase, _prev: EntityBase | undefined): void {
   if (was && JSON.stringify(was) === JSON.stringify(r)) return;
   placements.set(r.id, r);
   // only moved (a slider dragged, the gizmo let go): its instances move now, the batches are built again once it rests
-  if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit) {
+  if (drawer && was && was.asset === r.asset && was.model === r.model && !was.hidden === !r.hidden && was.fit === r.fit && was.colour === r.colour) {
     drawer.moveLive(r);
     clearTimeout(resting);
     resting = setTimeout(flush, 400);
@@ -327,6 +361,12 @@ export function AssetProps({ entity: e }: { entity: EntityBase }) {
           onChange={(v) => useEditor.getState().updateEntity(e.id, { scale: [v, v, v] })} />
         <HistorySlider label="Lift (m)" history="Lift" value={Number(d.dz ?? 0)} min={-20} max={120} step={0.1} onChange={(v) => setData(e.id, 'dz', v)} />
         {def?.kind === 'gltf' && <Toggle label="Fit to world scale" value={d.fit !== false} onChange={(v) => setDataStep(e.id, 'fit', v, 'Fit')} />}
+        {(isKit(r.asset) || def?.kind === 'procedural') && (
+          <>
+            <Color label="Paint" value={String(d.colour || '#ffffff')} onChange={(v) => setDataStep(e.id, 'colour', v, 'Paint')} />
+            {d.colour ? <Btn onClick={() => setDataStep(e.id, 'colour', '', 'Paint')}>Its own paint</Btn> : null}
+          </>
+        )}
       </Section>
       <Section title="Stands in for">
         <Select label="Custom model" value={String(d.model ?? '')} options={stands} onChange={(v) => {

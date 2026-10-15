@@ -120,9 +120,17 @@ export interface Quality {
   /** assets placed in the editor (src/render/placedAssets.ts: Clay's asset library) are drawn within this distance of
    *  the camera (m), by 500 m block; 0 none. One instanced draw per model per block in range (a textured model: one a
    *  material), whatever the number placed; built only when world.json has assets (none: nothing loaded, built or
-   *  drawn). They cast shadows where street furniture does (shadowProps). 300 props of 10 models: 37 to 44 batches,
-   *  0.2 MB, no difference in the frame above noise on High (docs/worklog/editor-session.md) */
+   *  drawn). They cast shadows where street furniture does (shadowProps). A model is drawn no farther than 150 m plus 70
+   *  times its size (a chair to about 230 m, a mast to the range). 300 props of 10 models: 37 to 44 batches, 0.2 MB, no
+   *  difference in the frame above noise on High (docs/worklog/editor-session.md) */
   placedAssets: number;
+  /** the props kit's textures (src/render/kit: the Accra models of the editor's asset library and Clay's props made over
+   *  in them): 2D arrays of 24 layers at 512 px (CC0 scans and this project's signs), loaded with the first kit model
+   *  placed; a kit model is one draw a block (its surfaces are layers of the one array), three fetches a pixel where it
+   *  covers the screen. 2: colour, normals, AO/roughness/paint (1.6 MB download, about 11 MB on the GPU); 1: the
+   *  colours only, so the signs read (1.0 MB, about 8 MB); 0: each layer its mean colour (nothing loaded). The same
+   *  program at every level. 300 kit models within 300 m on High: +0.3 ms */
+  kitTex: number;
   /** power lines placed in the editor (src/render/powerLines.ts: Clay's Power Line with the city's utility pole and
    *  cables) are drawn within this distance of the camera (m), by 500 m block; 0 none. A block in range: one instanced
    *  draw a pole kind (the street furniture's program) and one draw of wires, whatever the number of lines; built only
@@ -265,7 +273,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 250, heroPack: true,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
-    roadWear: 0, grade: true, signalRadius: 260, drawnRoads: 1, placedAssets: 800, powerLines: 600, tunnels: true, medians: true,
+    roadWear: 0, grade: true, signalRadius: 260, drawnRoads: 1, placedAssets: 800, kitTex: 1, powerLines: 600, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true,
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
   },
@@ -276,7 +284,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroDetailR: 300, heroPack: true,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5,
-    roadWear: 0, grade: true, signalRadius: 350, drawnRoads: 2, placedAssets: 1200, powerLines: 900, tunnels: true, medians: true,
+    roadWear: 0, grade: true, signalRadius: 350, drawnRoads: 2, placedAssets: 1200, kitTex: 2, powerLines: 900, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
   },
@@ -287,7 +295,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroDetailR: 450, heroPack: true,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75,
-    roadWear: 1, grade: true, signalRadius: 450, drawnRoads: 2, placedAssets: 1800, powerLines: 1300, tunnels: true, medians: true,
+    roadWear: 1, grade: true, signalRadius: 450, drawnRoads: 2, placedAssets: 1800, kitTex: 2, powerLines: 1300, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 28, grassNear: 4, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true,
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
   },
@@ -298,7 +306,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroDetailR: 800, heroPack: true,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1,
-    roadWear: 2, grade: true, signalRadius: 600, drawnRoads: 2, placedAssets: 2500, powerLines: 1800, tunnels: true, medians: true,
+    roadWear: 2, grade: true, signalRadius: 600, drawnRoads: 2, placedAssets: 2500, kitTex: 2, powerLines: 1800, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 32, grassNear: 4, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true,
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true,
   },

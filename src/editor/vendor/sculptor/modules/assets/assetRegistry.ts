@@ -41,6 +41,12 @@ export interface AssetDef {
 
 /** Categories are listed in this order; anything unlisted follows, alphabetically. */
 const CATEGORY_ORDER = [
+  // ACCRA: the game's own props kit first (src/render/kit/models.ts)
+  'Accra trade',
+  'Accra events',
+  'Accra utilities',
+  'Accra signs',
+  'Accra coast',
   'Groups',
   'Nature',
   'Beach',
