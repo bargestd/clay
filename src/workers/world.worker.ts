@@ -79,14 +79,14 @@ async function night(m: WorldInit): Promise<void> {
   const t0 = performance.now();
   const { container: ov, bytes } = await fetchContainer(m.dataRoot + m.files.overview);
   lit = nightSource(ov, detailBounds!);
-  const img = paintNight(lit, m.nightFar, m.nightFar, detailBounds!, 0);
-  scope.postMessage({ type: 'night', night: img, ms: performance.now() - t0, bytes } satisfies WorldResponse, [img] as Transferable[]);
+  const img = paintNight(lit, m.nightFar, m.nightFar, detailBounds!, 1);
+  scope.postMessage({ type: 'night', night: img, ms: performance.now() - t0, bytes } satisfies WorldResponse, [img.data.buffer] as Transferable[]);
 }
 
 function nightRect(r: NightRect): void {
   const t0 = performance.now();
   const img = paintNight(lit!, r.w, r.h, [r.x0, r.y1 - r.h * r.px, r.x0 + r.w * r.px, r.y1], 1);
-  scope.postMessage({ type: 'nightRect', id: r.id, img, ms: performance.now() - t0 } satisfies WorldResponse, [img] as Transferable[]);
+  scope.postMessage({ type: 'nightRect', id: r.id, img, ms: performance.now() - t0 } satisfies WorldResponse, [img.data.buffer] as Transferable[]);
 }
 
 async function ground(m: WorldInit): Promise<void> {

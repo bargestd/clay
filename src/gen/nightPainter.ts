@@ -85,17 +85,22 @@ export function nightSource(ov: Container, bounds: Bounds): NightSource {
   return { rd, rw, major, ae, aw, order, tiles, x0, y0, nx };
 }
 
+/** a painted rectangle as RGBA bytes, north-first rows (sent to the main thread as bytes: an ImageBitmap from a worker's
+ *  canvas went up into the array texture by a read-back in the GPU process, 0.2-0.9 s a strip; bytes take the fast path) */
+export interface NightPixels { data: Uint8Array; w: number; h: number }
+
 /**
  * Street-light illuminance over `rect` (local metres) into a W x H canvas, north-first rows (the rectangle may be
- * stretched: the coarse layer is the whole domain on a square). `minPx`: the narrowest stroke in pixels (1 for the
- * camera's window, as the whole-domain texture had; 0 for the coarse layer, where a road narrower than a pixel lights
- * it in proportion). A pixel comes out the same whichever rectangle of the same scale it is painted in.
+ * stretched: the coarse layer is the whole domain on a square). `minPx`: the narrowest stroke in pixels (1, as the
+ * whole-domain texture had: in the coarse layer, 22-38 m a pixel on High, it keeps distant roads as bright from the air
+ * as they were; 0 paints a road narrower than a pixel in proportion, too faint there). A pixel comes out the same
+ * whichever rectangle of the same scale it is painted in.
  */
-export function paintNight(src: NightSource, W: number, H: number, rect: Bounds, minPx: number): ImageBitmap {
+export function paintNight(src: NightSource, W: number, H: number, rect: Bounds, minPx: number): NightPixels {
   const [x0, y0, x1, y1] = rect;
   const sx = W / (x1 - x0), sy = H / (y1 - y0), s = Math.sqrt(sx * sy);
   const night = new OffscreenCanvas(W, H);
-  const ctx = night.getContext('2d') as Ctx;
+  const ctx = night.getContext('2d', { willReadFrequently: true }) as Ctx;       // (read back as bytes: painted in memory)
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   ctx.lineCap = 'round';
@@ -139,5 +144,5 @@ export function paintNight(src: NightSource, W: number, H: number, rect: Bounds,
     ctx.lineWidth = Math.max(minPx, src.aw[k] * s * 0.7);
     ctx.stroke(pathOf(src.ae, k, new Path2D()));
   }
-  return night.transferToImageBitmap();
+  return { data: new Uint8Array(ctx.getImageData(0, 0, W, H).data.buffer), w: W, h: H };
 }

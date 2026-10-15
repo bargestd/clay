@@ -5,6 +5,7 @@
 // shader: materials.ts STREETLIGHT_GLSL; one sampler, as the terrain's fragment shader has no unit to spare). It costs
 // the preset's window whatever the size of the city, and the window is painted only at night.
 import * as THREE from 'three';
+import type { NightPixels } from '../gen/nightPainter';
 import type { NightRect } from '../workers/protocol';
 
 type Rect = [number, number, number, number];      // x0, y0, x1, y1 (local metres)
@@ -37,10 +38,11 @@ export class NightWindow {
   private cur: Rect | null = null;
   private target: Rect | null = null;
   private readonly asked = new Map<number, { i: number; j: number }>();
-  private readonly queue: { img: ImageBitmap; i: number; j: number }[] = [];
+  private readonly queue: { img: NightPixels; i: number; j: number }[] = [];
   private nextId = 1;
-  // (one source texture and one position, refilled for each strip: nothing is made a frame)
-  private readonly src = new THREE.Texture();
+  // (one source texture and one position, refilled for each strip: nothing is made a frame; a data texture, so the
+  // copy is texSubImage3D from bytes)
+  private readonly src = new THREE.DataTexture(null, 1, 1);
   private readonly at = new THREE.Vector3();
 
   /** `win`: the uniform that tells the shader where the window is painted */
@@ -69,11 +71,14 @@ export class NightWindow {
   get gpuBytes(): number { return Math.round((this.n * this.n * 4 * 2 * 4) / 3); }
 
   /** the coarse layer (the whole domain, n x n) */
-  setFar(img: ImageBitmap): void {
-    this.src.image = img;
-    this.at.set(0, 0, 1);
-    this.renderer.copyTextureToTexture(this.src, this.texture, null, this.at);
-    img.close();
+  setFar(img: NightPixels): void {
+    this.upload(img, 0, 0, 1);
+  }
+
+  private upload(img: NightPixels, i: number, j: number, layer: number): void {
+    this.src.image = { data: img.data, width: img.w, height: img.h } as unknown as typeof this.src.image;
+    this.at.set(i, j, layer);
+    this.renderer.copyTextureToTexture(this.src, this.texture, null, this.at);       // (and the mips)
   }
 
   /** Every frame at night: send one painted strip up; once the window is all painted and the camera has moved a step,
@@ -81,10 +86,7 @@ export class NightWindow {
   update(x: number, y: number): void {
     const q = this.queue.shift();
     if (q) {
-      this.src.image = q.img;
-      this.at.set(q.i, q.j, 0);
-      this.renderer.copyTextureToTexture(this.src, this.texture, null, this.at);       // (and its mips)
-      q.img.close();
+      this.upload(q.img, q.i, q.j, 0);
       if (!this.asked.size && !this.queue.length && this.target) { this.cur = this.target; this.win.set(...this.cur); }
       return;
     }
@@ -102,9 +104,9 @@ export class NightWindow {
   }
 
   /** a strip painted by the world worker */
-  onRect(id: number, img: ImageBitmap): void {
+  onRect(id: number, img: NightPixels): void {
     const a = this.asked.get(id);
-    if (!a) { img.close(); return; }
+    if (!a) return;
     this.asked.delete(id);
     this.queue.push({ img, i: a.i, j: a.j });
   }

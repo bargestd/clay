@@ -61,8 +61,8 @@ export const HAZE_PARS = /* glsl */ `uniform float uHaze;`;
 
 /**
  * GLSL: street-light illuminance at a world position (three.js axes), 0 outside the detail domain: the window around
- * the camera where it is painted, fading over its outer eighth into the coarse layer over the whole domain. Both are
- * read every time (no texture read in a branch); the callers read it only at night.
+ * the camera where it is painted, fading over its outer eighth into the coarse layer over the whole domain. A pixel
+ * reads only the layers it needs (explicit gradients, taken before the branches); the callers read it only at night.
  */
 export const STREETLIGHT_GLSL = /* glsl */ `
   uniform highp sampler2DArray uNightTex;
@@ -71,10 +71,14 @@ export const STREETLIGHT_GLSL = /* glsl */ `
   uniform float uNightSize;
   vec3 streetLight(vec3 wp) {
     vec2 g = vec2((wp.x - uGroundRect.x) * uGroundRect.z, (uGroundRect.y + wp.z) * uGroundRect.w);
-    vec3 far = texture(uNightTex, vec3(g, 1.0)).rgb;
-    vec3 near = texture(uNightTex, vec3(wp.xz / uNightSize, 0.0)).rgb;
+    vec2 n = wp.xz / uNightSize;
+    // (the gradients here, outside the branches, so a pixel reads only the layer it needs: inside the window, most)
+    vec2 gx = dFdx(g), gy = dFdy(g), nx = dFdx(n), ny = dFdy(n);
     float e = min(min(wp.x - uNightWin.x, uNightWin.z - wp.x), min(-wp.z - uNightWin.y, uNightWin.w + wp.z));
-    vec3 l = mix(far, near, clamp(e * 8.0 / uNightSize, 0.0, 1.0));
+    float k = clamp(e * 8.0 / uNightSize, 0.0, 1.0);
+    vec3 l = vec3(0.0);
+    if (k < 1.0) l = textureGrad(uNightTex, vec3(g, 1.0), gx, gy).rgb * (1.0 - k);
+    if (k > 0.0) l += textureGrad(uNightTex, vec3(n, 0.0), nx, ny).rgb * k;
     return (g.x < 0.0 || g.y < 0.0 || g.x > 1.0 || g.y > 1.0) ? vec3(0.0) : l;
   }
   // surfaces reflect the street lighting by their albedo, plus a faint haze so black asphalt is not a void

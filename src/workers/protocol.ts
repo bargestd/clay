@@ -1,4 +1,5 @@
 // Messages between the main thread and the workers. Results carry transferable buffers.
+import type { NightPixels } from '../gen/nightPainter';
 import type { ChunkMesh } from '../gen/buildings';
 import type { HeroMesh } from '../gen/hero/out';
 import type { LandmarkMesh } from '../gen/landmark';
@@ -89,8 +90,8 @@ export interface TerrainMaps { slopeDetail: SlopeLevel[]; slopeRing: SlopeLevel[
 export type WorldResponse =
   | { type: 'terrain'; data: TerrainData; ms: number; bytes: number }
   | { type: 'terrainMaps'; maps: TerrainMaps; ms: number }
-  | { type: 'night'; night: ImageBitmap; ms: number; bytes: number }
-  | { type: 'nightRect'; id: number; img: ImageBitmap; ms: number }
+  | { type: 'night'; night: NightPixels; ms: number; bytes: number }
+  | { type: 'nightRect'; id: number; img: NightPixels; ms: number }
   | { type: 'ground'; classes: Uint8Array; w: number; h: number; ms: number; bytes: number }
   | { type: 'error'; message: string };
 
