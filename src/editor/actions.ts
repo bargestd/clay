@@ -22,9 +22,10 @@ export function saveAll(): Promise<void> {
       saveLayout(useEditor.getState().entities);
       const [city, world] = await Promise.all([h.cityEdits.save(), h.worldEdits.save()]);
       useEditor.getState().markSaved();
-      useEditor.getState().setStatus(city === 'file' && world === 'file'
+      const after = accraModules().map((m) => m.saved?.(city) ?? '').join('');
+      useEditor.getState().setStatus((city === 'file' && world === 'file'
         ? 'Saved to public/edits (city-edits.json, world.json)'
-        : 'Saved in this browser (Files downloads them)');
+        : 'Saved in this browser (Files downloads them)') + after);
     } catch (e) {
       console.error('save', e);
       useEditor.getState().setStatus(`Not saved: ${e instanceof Error ? e.message : String(e)}`);

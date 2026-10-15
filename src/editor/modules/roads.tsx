@@ -29,6 +29,7 @@ import { INTERCHANGE_SITES } from '../../roads/interchanges.gen';
 import type { Placed } from '../../roads/structures';
 import type { AreaEdit, FootbridgeStyle, KitDeckEdit, StructureEdit, SurfaceKind } from '../../roads/types';
 import { SURFACES, WAY_CLASS, surfaceOfMat, wayLine, type Way } from '../../roads/ways';
+import { roadIndexUsable } from './cityRoads';
 
 const ORANGE = 0xf06808;
 
@@ -409,6 +410,9 @@ function namedEntity(st: { n: string; c: number; pts: Float32Array }): EntityBas
 
 /** the road under a click: a minor road by its id (its surface can be set), else a named road's stretch */
 function streetHit(probe: MenuProbe): MenuHitCandidate | null {
+  // (the editor's road index picks every road by its id: src/editor/modules/cityRoads.tsx; these are for when it is
+  // missing)
+  if (roadIndexUsable()) return null;
   const h = host(), p = groundPointUnder(probe.ray);
   if (!p) return null;
   const x = p.x, y = -p.z, dist = probe.ray.origin.distanceTo(new THREE.Vector3(p.x, p.y, p.z));

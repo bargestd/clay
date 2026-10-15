@@ -47,5 +47,6 @@ export function registerAccraIcons(): void {
   registerIcon('streetlife', Car);
   registerIcon('building', Building2);
   registerIcon('street', (p: IconProps) => <Icon name="road.edit" {...p} />);
+  registerIcon('roadedit', (p: IconProps) => <Icon name="road.edit" {...p} />);
   registerIcon('structures', Bridge);
 }

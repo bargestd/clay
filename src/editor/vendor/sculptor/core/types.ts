@@ -91,7 +91,9 @@ export type EntityKind =
   /** Accra Flight: a layer of ground painted with Paint Ground (its ground class, a strength a 10 m cell) */
   | 'paint'
   /** Accra Flight: a compound wall, the city's or one drawn in the editor */
-  | 'wall';
+  | 'wall'
+  /** Accra Flight: one of the city's roads picked, or a stretch of it changed (baked by the pipeline's roads stage) */
+  | 'roadedit';
 
 export interface EntityBase {
   id: string;

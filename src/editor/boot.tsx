@@ -15,11 +15,12 @@ import { CreditsModal } from './ui/Credits';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
 import { snapshot } from './actions';
+import { roadIndex } from './modules/cityRoads';
 import '@sculptor/styles.css';
 import '@sculptor/ui/hierarchy.css';
 import './editor.css';
 
-interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost; snapshot?: () => string } }
+interface Api { editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; tools?: unknown; host?: EditorHost; snapshot?: () => string; roads?: unknown } }
 
 export function boot(host: EditorHost, api: Api): void {
   setHost(host);
@@ -49,6 +50,8 @@ export function boot(host: EditorHost, api: Api): void {
     host,
     /** the world edits as Save would write them (nothing is written) */
     snapshot,
+    /** the editor's road index (src/editor/roadIndex.ts) */
+    roads: roadIndex,
     get open() { return useEditor.getState().editing; },
     async setOpen(on: boolean) {
       useEditor.getState().setEditing(on);

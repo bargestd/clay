@@ -38,6 +38,9 @@ export interface AccraModule extends EditorModule {
   bounds?(e: EntityBase, out: THREE.Box3): boolean;
   /** write this module's state into the edit files, just before they are saved */
   save?(): void;
+  /** the edit files were saved (to the repository's files on the dev server, or this browser): what follows from it,
+   *  as a few words for the status line */
+  saved?(to: 'file' | 'browser'): string | void;
   /** the editor opened or closed */
   editing?(on: boolean): void;
   /** a left press in the view that this module takes for a drag of its own (a road's anchor, a road being painted):

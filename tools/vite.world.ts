@@ -3,8 +3,96 @@
 // land in the repository. POST /__asset?name=<file> keeps a model imported in the editor's asset library in
 // public/edits/assets (a .glb, or a .gltf with its buffers inside), under a name made safe, and answers with it. Dev
 // only. The city edits (structures, named areas, road surfaces) keep their own file and endpoint (tools/vite.edits.ts).
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+// GET /__bake tells, and POST /__bake starts, the bake of the road edits (public/edits/city-edits.json "roads"): the
+// pipeline's roads stage and what follows from it, in the background (see bake() below).
+import { spawn } from 'node:child_process';
+import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import type { Plugin } from 'vite';
+
+interface BakeState {
+  running: boolean; stage: string; steps: string[]; step: number; startedAt: number; finishedAt: number;
+  ok: boolean | null; error: string; tail: string[]; again: boolean; estimate: number;
+}
+const bakeState: BakeState = { running: false, stage: '', steps: [], step: 0, startedAt: 0, finishedAt: 0, ok: null, error: '', tail: [], again: false, estimate: 0 };
+/** a step's usual time (s), for the estimate */
+const STEP_S: Record<string, number> = { roads: 130, kits: 25, traffic: 130, plots: 560, pack: 110, copy: 5 };
+
+/** a road edit as the roads stage reads it (what decides whether it is baked) */
+const edKey = (r: Record<string, unknown>) => JSON.stringify(['way', 't0', 't1', 'width', 'lanes', 'surface', 'hidden', 'line'].map((k) => r[k] ?? null));
+
+/**
+ * The bake: the roads stage (it reads the edits), the interchange and footbridge kits made again from it, the lane graph
+ * (traffic) and the plots and walls (plots, about 9 minutes) when a stretch's width, lanes, line or presence changed,
+ * then the packs written into a staging folder and only the road packs (and the wall packs, when the plots ran) copied
+ * over the live ones by checksum, each file replaced whole, so pages loading packs meanwhile never see a hole, and their
+ * entries in the manifest updated (the rest of the manifest as it was). A reload then shows the edits as the city's own. One at a time: a bake asked for while one runs runs after it.
+ */
+async function bake(root: string): Promise<void> {
+  const pipe = `${root}/pipeline`, stage = `${pipe}/cache/bake`, log = `${stage}/bake.log`;
+  await mkdir(stage, { recursive: true });
+  const read = async (f: string) => { try { return JSON.parse(await readFile(f, 'utf8')) as Record<string, unknown>; } catch { return {}; } };
+  const edits = ((await read(`${root}/public/edits/city-edits.json`)).roads ?? []) as Record<string, unknown>[];
+  const baked = ((await read(`${root}/public/data/v1/ways-baked.json`)).roads ?? []) as Record<string, unknown>[];
+  // what changed since the last bake (new, changed and removed edits), and whether any of it moves the carriageways
+  const now = new Set(edits.map(edKey)), was = new Set(baked.map(edKey));
+  const changed = [...edits.filter((r) => !was.has(edKey(r))), ...baked.filter((r) => !now.has(edKey(r)))];
+  const geometry = changed.some((r) => r.width !== undefined || r.lanes !== undefined || r.hidden || r.line);
+  const steps = ['roads', 'kits', ...(geometry ? ['traffic', 'plots'] : []), 'pack', 'copy'];
+  Object.assign(bakeState, { running: true, steps, step: 0, stage: steps[0], startedAt: Date.now(), finishedAt: 0, ok: null, error: '', tail: [], again: false,
+    estimate: steps.reduce((a, k) => a + (STEP_S[k] ?? 30), 0) });
+  await writeFile(log, `bake ${new Date().toISOString()}: ${changed.length} edits changed, steps ${steps.join(' ')}\n`);
+  const run = (cmd: string, args: string[], cwd: string) => new Promise<void>((resolve, reject) => {
+    const p = spawn(cmd, args, { cwd, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
+    const take = (b: Buffer) => {
+      const t = b.toString('utf8');
+      void appendFile(log, t);
+      bakeState.tail = [...bakeState.tail, ...t.split('\n').filter(Boolean)].slice(-12);
+    };
+    p.stdout.on('data', take); p.stderr.on('data', take);
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${args.slice(-2).join(' ')} exited ${code}`))));
+  });
+  const py = (...a: string[]) => run('uv', ['run', 'python', ...a], pipe);
+  try {
+    for (let i = 0; i < steps.length; i++) {
+      bakeState.step = i; bakeState.stage = steps[i];
+      switch (steps[i]) {
+        case 'roads': await py('-m', 'accra_pipeline.run', 'roads'); break;
+        case 'kits': await py('../tools/roads/interchanges.py'); await py('../tools/roads/footbridges.py'); break;
+        case 'traffic': await py('-m', 'accra_pipeline.traffic'); break;
+        case 'plots': await py('-m', 'accra_pipeline.run', 'plots'); break;
+        // (the pack writes docs/data-report.md too: kept as it was, the packs this bake copies being only some of them)
+        case 'pack': await py('-c', `import accra_pipeline.pack as p; from pathlib import Path; r = p.REPO / 'docs' / 'data-report.md'; t = r.read_text(); p.OUT = Path(${JSON.stringify(stage)}) / 'v1'; p.run(); r.write_text(t)`); break;
+        case 'copy': {
+          const walls = steps.includes('plots');
+          await run('rsync', ['-rc', '--include=packs/', '--include=packs/r_*.bin', ...(walls ? ['--include=packs/w_*.bin'] : []),
+            '--exclude=*', `${stage}/v1/`, `${root}/public/data/v1/`], root);
+          // the live manifest keeps its entries; only the road (and wall) packs' names and sizes come from the staged one,
+          // so packs this bake did not copy keep the sizes of the files that are there
+          type Pack = Record<string, unknown> & { i: number; j: number };
+          const live = await read(`${root}/public/data/v1/manifest.json`) as { packs?: Pack[] };
+          const staged = await read(`${stage}/v1/manifest.json`) as { packs?: Pack[] };
+          const by = new Map((staged.packs ?? []).map((p) => [`${p.i},${p.j}`, p]));
+          for (const p of live.packs ?? []) {
+            const q = by.get(`${p.i},${p.j}`);
+            if (!q) continue;
+            for (const k of ['roads', 'roadBytes', 'roadRaw', ...(walls ? ['walls', 'wallBytes', 'wallRaw'] : [])]) {
+              if (q[k] !== undefined) p[k] = q[k]; else delete p[k];
+            }
+          }
+          await writeFile(`${root}/public/data/v1/manifest.json.tmp`, JSON.stringify(live, null, 1));
+          await rename(`${root}/public/data/v1/manifest.json.tmp`, `${root}/public/data/v1/manifest.json`);
+          break;
+        }
+      }
+    }
+    bakeState.ok = true;
+  } catch (e) {
+    bakeState.ok = false; bakeState.error = String(e);
+  }
+  bakeState.running = false; bakeState.finishedAt = Date.now();
+  if (bakeState.again) void bake(root);
+}
 
 export function worldEdits(root: string): Plugin {
   return {
@@ -31,6 +119,14 @@ export function worldEdits(root: string): Plugin {
             res.statusCode = 500; res.end(String(e));
           }
         });
+      });
+      server.middlewares.use('/__bake', (req, res) => {
+        if (req.method === 'POST') {
+          if (bakeState.running) bakeState.again = true;
+          else void bake(root);
+        } else if (req.method !== 'GET') { res.statusCode = 405; res.end(); return; }
+        res.setHeader('content-type', 'application/json');
+        res.statusCode = 200; res.end(JSON.stringify(bakeState));
       });
       server.middlewares.use('/__world', (req, res) => {
         if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }

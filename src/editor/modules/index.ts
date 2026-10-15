@@ -14,6 +14,7 @@ import { tunnelsModule } from './tunnels';
 import { textModule } from './text';
 import { wallsModule } from './walls';
 import { roadsModule } from './roads';
+import { cityRoadsModule } from './cityRoads';
 import { drawnRoadsModule } from './drawnRoads';
 import { blockRowsRemoved, blocksModule } from './blocks';
 import { buildingsModule } from './buildings';
@@ -41,6 +42,7 @@ export function registerAccraModules(): void {
   registerAccra(lifeModule());
   registerAccra(drawnRoadsModule());
   registerAccra(roadsModule());
+  registerAccra(cityRoadsModule());
   registerAccra(landmarksModule());
   registerAccra(blocksModule());
   registerAccra(buildingsModule());

@@ -2,10 +2,10 @@
 // (in the repository); on the dev server the toolbox saves straight into it (tools/vite.edits.ts, POST /__edits), on a
 // static build it keeps them in this browser and offers the file to download. Loaded before the road chunks generate,
 // so the pipeline's decks under moved structures give way from the start.
-import type { AreaEdit, CityEdits, StructureEdit, SurfaceKind } from './types';
+import type { AreaEdit, CityEdits, RoadEdit, StructureEdit, SurfaceKind } from './types';
 
 const LOCAL_KEY = 'accra.cityEdits';
-const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [], surfaces: [] });
+const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [], surfaces: [], roads: [] });
 
 interface Stored extends CityEdits { savedAt?: number }
 
@@ -28,7 +28,11 @@ export class EditStore {
     // on the dev server the repository file is the truth (saves go straight into it); a static build has only the
     // browser's copy to add to what it shipped with
     const pick = !import.meta.env.DEV && local && (local.savedAt ?? 0) > this.fileAt ? local : file ?? local;
-    this.data = pick ? { v: 1, structures: pick.structures ?? [], areas: pick.areas ?? [], surfaces: pick.surfaces ?? [] } : EMPTY();
+    // (every part the file has, the ones not edited here too: the pipeline's hand-set lanes and signals)
+    if (pick) {
+      const { savedAt: _, ...rest } = pick;
+      this.data = { ...rest, v: 1, structures: pick.structures ?? [], areas: pick.areas ?? [], surfaces: pick.surfaces ?? [], roads: pick.roads ?? [] };
+    } else this.data = EMPTY();
   }
 
   onChange(fn: () => void): void { this.listeners.push(fn); }
@@ -68,6 +72,15 @@ export class EditStore {
   setSurface(way: number, surface: SurfaceKind | null): void {
     this.data.surfaces = this.data.surfaces.filter((s) => s.way !== way);
     if (surface) this.data.surfaces.push({ way, surface });
+    this.changed();
+  }
+
+  /** a road stretch's edit set (by its id), or taken out with `null` */
+  setRoad(id: string, e: RoadEdit | null): void {
+    const i = this.data.roads.findIndex((r) => r.id === id);
+    if (e && i >= 0) this.data.roads[i] = e;
+    else if (e) this.data.roads.push(e);
+    else if (i >= 0) this.data.roads.splice(i, 1);
     this.changed();
   }
 

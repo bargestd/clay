@@ -82,5 +82,29 @@ export interface AreaEdit { id: string; name: string; kind: 'building' | 'road' 
 export type SurfaceKind = 'asphalt' | 'dirt' | 'pavers' | 'concrete' | 'gravel';
 export interface SurfaceEdit { way: number; surface: SurfaceKind; note?: string }
 
-/** public/edits/city-edits.json */
-export interface CityEdits { v: 1; structures: StructureEdit[]; areas: AreaEdit[]; surfaces: SurfaceEdit[] }
+/** a stretch of one of the city's roads changed in the editor: the pipeline's roads stage reads these (roads.py
+ *  road_edits) and builds the stretch as a way of its own; until then the editor shows it as a ghost. The stretch is the
+ *  fraction t0..t1 of the way's line as the stage lays it out (the whole way: 0..1) */
+export interface RoadEdit {
+  /** the edit's own id (the editor's row) */
+  id: string;
+  way: number;
+  t0: number; t1: number;
+  /** carriageway width (m: both directions of a two-way road, one carriageway of a dual one) and lane count */
+  width?: number;
+  lanes?: number;
+  surface?: SurfaceKind;
+  /** left out of the city */
+  hidden?: boolean;
+  /** a new centreline (local metres), from where the stretch starts to where it ends */
+  line?: [number, number][];
+  note?: string;
+}
+
+/** public/edits/city-edits.json (the pipeline also reads `lanes` and `signals`, set by hand in the file) */
+export interface CityEdits {
+  v: 1; structures: StructureEdit[]; areas: AreaEdit[]; surfaces: SurfaceEdit[];
+  roads: RoadEdit[];
+  lanes?: { way: number; lanes: number }[];
+  signals?: { node: number }[];
+}

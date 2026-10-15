@@ -519,6 +519,43 @@ realigning it) is asked of Kobina: they are baked by the pipeline's roads stage 
 an edit the pipeline reads (city-edits.json, as surfaces are) or a stretch replaced by a drawn road, which needs the
 roads generator to leave the stretch out.
 
+## 15 Oct 2026: the city's roads edited, baked by the pipeline (Kobina's answers)
+
+Kobina: road edits recorded for the pipeline "with a twist": a ghost road showing the edit until it takes effect on
+save and reload. (He also said to drop "Graphics quality should…", keep the copyright in Debug's modal, build the rest
+of the survey at the game's quality rather than flight-sim's toy models, and make the asset library worthy of Accra.)
+
+- **Picking.** A click on any road with the select tool picks it by its OSM way: the editor's road index
+  (`public/data/v1/ways-edit.json`, 47,654 roads, 3.1 MB, loaded the first time a road is clicked; written by the roads
+  stage's `write_edit_index`, or from the last run by `tools/editor/edit_index.py`). Its row (under "Streets picked")
+  shows name, kind, width, lanes, surface and length, and makes an edit: "A stretch here" (120 m round the click) or
+  "The whole road". Without the index the old pickers (minor roads, named streets) still work.
+- **Edits** are rows under "Road edits": the stretch (from, to, in metres along the way), width, lanes, surface, taken
+  out (or the eye), reshaped (round handles on the ghost dragged along the ground; double-click adds or removes one; the
+  ends stay where the stretch meets the rest of the road). Saved in `city-edits.json` `roads`
+  (`{id, way, t0, t1, width?, lanes?, surface?, hidden?, line?}`, fractions of the way's line as the stage lays it out).
+  `EditStore` now keeps every key of the file (the pipeline's hand-set `lanes` and `signals` would have been lost on
+  the first save from the editor).
+- **The pipeline** (`roads.py road_edits`, `edit_pieces`): an edited stretch becomes a way of its own (it keeps the
+  way's id and tags; the cut is a new node both sides share, ids from 9e15 up), hidden ones are left out, the width and
+  lanes are set after `fix_lanes` and count as measured (the buildings beside it do not narrow it), a reshaped one
+  takes its line and is left alone by the dual carriageways' sideways moves. Checked in a sandbox (the stage run as
+  `traffic.capture` runs it, writers off, edits from a temp file): Oxford Street's stretch came out 16 m / 4 lanes beside
+  the rest at 9.8 m / 2, a hidden residential road was gone, a reshaped one had its three points and concrete.
+- **The ghost** (`src/editor/roadGhost.ts`): one mesh while the editor is open: the stretch as it will be (cyan, its
+  lanes dashed), hatched red when taken out, its surface's colour for a surface-only edit, and dashed orange edges where
+  it is now; pulsing while a bake runs. `ways-baked.json` now lists the road edits the packs hold.
+- **The bake** (`tools/vite.world.ts`, `/__bake`; `src/editor/bake.ts`): Save on the dev server starts it when an
+  edit is not baked: roads, the interchange and footbridge kits, then traffic and plots when a width, lanes, line or
+  presence changed (plots is about 9 minutes), pack into `pipeline/cache/bake/v1`, then only the road (and wall) packs
+  copied by checksum and their manifest entries merged (`docs/data-report.md` kept). Road edits' Properties show the
+  step and the time left, then "Reload". Not run for real yet (it rewrites the packs every session loads): the kits
+  re-made from the current stage came out byte-identical, and a staged pack reproduced every live road, building and
+  wall pack byte for byte, so a bake changes exactly what the edits change.
+
+Perf: nothing in play (the index, the baked list and the ghost exist only once the editor picks a road or the file
+has edits); in the editor one draw for all ghosts. Pack size unchanged (the edit index is 3.1 MB, editor only).
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -538,6 +575,9 @@ roads generator to leave the stretch out.
   time; the status bar; the Layers menu.
 - `check.mjs --steps=export`: a block out as GLB and imported back (the import's save to the project refused, so
   nothing is written).
+- `check.mjs --steps=streets,roadedit`: a main road picked, a stretch widened, reshaped by a handle, the ghost drawn,
+  undone (nothing saved).
+- `cd pipeline && uv run python ../tools/editor/edit_index.py`: the editor's road index from the last roads run.
 
 ## Gotchas
 

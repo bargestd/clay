@@ -265,6 +265,78 @@ def lane_overrides() -> dict[int, int]:
     return {int(r["way"]): int(r["lanes"]) for r in rows if "way" in r and 1 <= int(r.get("lanes", 0)) <= 12}
 
 
+# Stretches of roads changed in the editor (public/edits/city-edits.json "roads": [{"way", "t0", "t1", "width", "lanes",
+# "surface", "hidden", "line"}]). A stretch is the fraction t0..t1 of the way's line as this stage lays it out (after a
+# "oneway=-1" way is turned round; the whole way without them). It becomes a way of its own: it keeps the way's id and
+# tags, and where it is cut from the rest of the way the two share a new node. It takes its edit: hidden (left out), a
+# width (m) and a lane count (the width follows the lanes when only they are given; either counts as measured, so the
+# buildings beside it do not narrow it), a surface, or a new centreline (`line`, local metres, from where the stretch
+# starts to where it ends; laid as drawn: the dual carriageways' sideways moves leave it alone).
+SYN_NODE = 9_000_000_000_000_000      # new nodes: past every OSM node id, inside a double's exact integers
+
+
+def road_edits() -> dict[int, list]:
+    import json
+    if not EDITS.exists():
+        return {}
+    try:
+        rows = json.loads(EDITS.read_text()).get("roads", [])
+    except (ValueError, OSError):
+        return {}
+    out: dict[int, list] = defaultdict(list)
+    for r in rows:
+        if "way" not in r:
+            continue
+        t0, t1 = max(0.0, min(1.0, float(r.get("t0", 0.0)))), max(0.0, min(1.0, float(r.get("t1", 1.0))))
+        if t1 - t0 > 1e-4:
+            out[int(r["way"])].append({**r, "t0": t0, "t1": t1})
+    return out
+
+
+def edit_pieces(wid: int, line: LineString, ids: list, edits: list, syn: dict) -> list:
+    """The way cut where its edited stretches start and end: [(line, node ids, the edit or None, t0, t1)], in order. A cut within
+    0.3 m of a vertex is made at the vertex; `syn` keeps the new nodes by where they are, so the two sides share one."""
+    cs, L = list(line.coords), line.length
+    sv = _cum(cs)
+    ts = sorted({0.0, 1.0} | {e["t0"] for e in edits} | {e["t1"] for e in edits})
+
+    def point(t: float):
+        s = t * L
+        k = int(np.argmin(np.abs(sv - s)))
+        if abs(sv[k] - s) < 0.3:
+            return cs[k], int(ids[k]), k
+        key = (wid, round(t, 6))
+        if key not in syn:
+            syn[key] = SYN_NODE + len(syn)
+        p = line.interpolate(s)
+        return (p.x, p.y), syn[key], None
+
+    out = []
+    for a, b in zip(ts[:-1], ts[1:]):
+        if b - a < 1e-6:
+            continue
+        edit = None
+        for e in edits:                           # the last edit that covers the stretch
+            if e["t0"] <= a + 1e-9 and e["t1"] >= b - 1e-9:
+                edit = e
+        (pa, na, ka), (pb, nb, kb) = point(a), point(b)
+        pc, pi = [pa], [na]
+        for k in range(len(cs)):
+            if a * L < sv[k] < b * L and k != ka and k != kb:
+                pc.append(cs[k]); pi.append(int(ids[k]))
+        pc.append(pb); pi.append(nb)
+        if edit and edit.get("line") and len(edit["line"]) >= 2:
+            mid = [tuple(map(float, q[:2])) for q in edit["line"][1:-1]]
+            mids = []
+            for i in range(len(mid)):
+                mids.append(SYN_NODE + len(syn))
+                syn[(wid, a, "line", i)] = mids[-1]
+            pc, pi = [pa, *mid, pb], [na, *mids, nb]
+        if len(pc) >= 2 and LineString(pc).length > 0.5:
+            out.append((LineString(pc), pi, edit, a, b))
+    return out
+
+
 def fix_lanes(ways: list, stats: Counter) -> None:
     """Lane counts and widths beyond the tags: hand overrides, the corridors counted on imagery, short stretches tagged
     narrower than the road on both sides of them, and the paved shoulders of the big one-way carriageways (`sh`, on the
@@ -340,7 +412,7 @@ def weld_near_bridges(ways: list, reach: float = 300.0) -> int:
         return 0
     btree = shapely.STRtree([b.buffer(reach, quad_segs=2) for b in blines])
     near = [k for k, w in enumerate(ways) if len(btree.query(w["line"], predicate="intersects"))]
-    drawn_nodes = {int(n) for w in ways if w.get("drawn") for n in w["ids"]}      # laid out by hand (drawn.py): as they are
+    drawn_nodes = {int(n) for w in ways if w.get("drawn") or w.get("realigned") for n in w["ids"]}  # laid out by hand: as they are
     at: dict[int, list] = defaultdict(list)             # node -> [(is an end, x, y)]
     for k in near:
         ids, cs = ways[k]["ids"], list(ways[k]["line"].coords)
@@ -967,7 +1039,44 @@ def write_way_index(ways: list) -> None:
                      if r.get("surface") in OVERRIDE_TAG and "way" in r]
         except (ValueError, OSError):
             baked = []
-    (dst.parent / "ways-baked.json").write_text(json.dumps({"v": 1, "baked": baked}, separators=(",", ":")))
+    roads_baked = []
+    if EDITS.exists():
+        try:
+            roads_baked = json.loads(EDITS.read_text()).get("roads", [])
+        except (ValueError, OSError):
+            roads_baked = []
+    (dst.parent / "ways-baked.json").write_text(json.dumps({"v": 1, "baked": baked, "roads": roads_baked}, separators=(",", ":")))
+
+
+def write_edit_index(ways: list) -> None:
+    """public/data/v1/ways-edit.json: every road of the detail area (not the paths) as the stage left it, for the
+    editor's road picking and stretch edits: id, class, width (dm), lanes, flags (1 one-way, 2 bridge, 4 roundabout,
+    8 a stretch changed in the editor), name (index into `names`, -1 none), the stretch of the way it is (t0, t1 in
+    1/10000), surface material, and the centreline simplified to 1 m as x0, y0, dx, dy ... in metres. A way the editor
+    cut is several rows with the same id."""
+    import json
+    names: dict[str, int] = {}
+    out = []
+    for w in ways:
+        if w["cls"] in PATHS or w["line"].length < 4:
+            continue
+        mid = w["line"].interpolate(0.5, normalized=True)
+        if not (DETAIL[0] <= mid.x < DETAIL[2] and DETAIL[1] <= mid.y < DETAIL[3]):
+            continue
+        q = np.round(np.asarray(w["line"].simplify(1.0).coords)[:, :2]).astype(np.int64)
+        flat = [int(q[0, 0]), int(q[0, 1])]
+        for i in range(1, len(q)):
+            flat += [int(q[i, 0] - q[i - 1, 0]), int(q[i, 1] - q[i - 1, 1])]
+        nm = w.get("name") or ""
+        if nm and nm not in names:
+            names[nm] = len(names)
+        flags = (1 if w["oneway"] else 0) | (2 if w["bridge"] else 0) | (4 if w["roundabout"] else 0) | (8 if w.get("edit") else 0)
+        out.append([int(w["id"]), int(w["cls"]), int(round(w["width"] * 10)), int(w["lanes"]), flags, names.get(nm, -1),
+                    int(round(w.get("t0", 0.0) * 1e4)), int(round(w.get("t1", 1.0) * 1e4)), int(w.get("mat", -1)), flat])
+    dst = CACHE.parent.parent / "public" / "data" / "v1" / "ways-edit.json"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(json.dumps({"v": 1, "names": list(names), "ways": out}, separators=(",", ":")))
+    print(f"  editor's road index: {len(out)} ways -> {dst.name} ({dst.stat().st_size / 1e6:.2f} MB)", file=sys.stderr)
 
 
 # ------------------------------------------------------------------------------------------- signalised junctions
@@ -1231,6 +1340,9 @@ def run() -> None:
     overrides = surface_overrides()
     if overrides:
         print(f"  {len(overrides)} road surfaces set by hand (public/edits/city-edits.json)", file=sys.stderr)
+    redits, syn_nodes = road_edits(), {}
+    if redits:
+        print(f"  {sum(len(v) for v in redits.values())} road stretches changed in the editor (public/edits/city-edits.json)", file=sys.stderr)
     ways = []
     for wid, t, xy, ids in osm["roads"]:
         hw = t.get("highway")
@@ -1249,20 +1361,42 @@ def run() -> None:
         except ValueError:
             layer = 0
         bridge = t.get("bridge") not in (None, "no")
-        mid = line.interpolate(0.5, normalized=True)
-        surf = (t.get("surface") or "").split(";")[0]
-        if wid in overrides:
-            surf = overrides[wid]
-        ways.append({"id": wid, "cls": cls, "line": line, "ids": ids, "oneway": oneway, "width": width,
-                     "lanes": lanes_of(t, cls, oneway, width), "layer": layer, "bridge": bridge,
-                     "lit": t.get("lit") == "yes", "sidewalk": t.get("sidewalk") or t.get("sidewalk:both"),
-                     "surface_tag": surf, "maxspeed": t.get("maxspeed"), "name": t.get("name"),
-                     "roundabout": t.get("junction") in ("roundabout", "circular"),
-                     "service": t.get("service"), "density": density_at(mid.x, mid.y),
-                     # the width is somebody's measurement (a width or a lane count), not a default by class
-                     "w_tag": bool(t.get("width") or t.get("lanes"))})
+        # (a way with stretches changed in the editor goes on as its pieces)
+        for line, ids, edit, ta, tb in (edit_pieces(wid, line, ids, redits[wid], syn_nodes) if wid in redits else [(line, ids, None, 0.0, 1.0)]):
+            if edit and edit.get("hidden"):
+                stats["edit_hidden"] += 1
+                continue
+            mid = line.interpolate(0.5, normalized=True)
+            surf = (t.get("surface") or "").split(";")[0]
+            if wid in overrides:
+                surf = overrides[wid]
+            if edit and edit.get("surface") in OVERRIDE_TAG:
+                surf = OVERRIDE_TAG[edit["surface"]]
+            ways.append({"id": wid, "cls": cls, "line": line, "ids": ids, "oneway": oneway, "width": width,
+                         "lanes": lanes_of(t, cls, oneway, width), "layer": layer, "bridge": bridge,
+                         "lit": t.get("lit") == "yes", "sidewalk": t.get("sidewalk") or t.get("sidewalk:both"),
+                         "surface_tag": surf, "maxspeed": t.get("maxspeed"), "name": t.get("name"),
+                         "roundabout": t.get("junction") in ("roundabout", "circular"),
+                         "service": t.get("service"), "density": density_at(mid.x, mid.y),
+                         # the width is somebody's measurement (a width or a lane count), not a default by class
+                         "w_tag": bool(t.get("width") or t.get("lanes")),
+                         **({"t0": ta, "t1": tb} if wid in redits else {}),
+                         **({"edit": edit, "realigned": bool(edit.get("line"))} if edit else {})})
     stats["ways"] = len(ways)
     fix_lanes(ways, stats)
+    for w in ways:
+        e = w.get("edit")
+        if not e or not (e.get("width") or e.get("lanes")):
+            continue
+        n0 = w["lanes"]
+        if e.get("lanes"):
+            w["lanes"] = max(1, min(12, int(e["lanes"])))
+        if e.get("width"):
+            w["width"] = max(2.0, min(60.0, float(e["width"])))
+        elif w["lanes"] != n0:
+            w["width"] = w["lanes"] * LANE_W.get(w["cls"], 3.3)
+        w["w_tag"] = True
+        stats["edit_resized"] += 1
     print(f"  {len(ways)} road ways in {time.time() - t0:.0f} s; lanes: {stats['lanes_checked']} ways raised by the imagery checks, "
           f"{stats['lanes_gap_filled']} short stretches filled, {stats['lanes_by_hand']} set by hand", file=sys.stderr)
 
@@ -1346,7 +1480,8 @@ def run() -> None:
           f"{stats['ways_fitted_to_floor']} to their least width) ({time.time() - t0:.0f} s)", file=sys.stderr)
 
     # ---------------------------------------------------------------- dual carriageways (medians)
-    oneway_major = [k for k, w in enumerate(ways) if w["oneway"] and w["cls"] in MAJOR and not w["roundabout"] and w["line"].length > 40]
+    oneway_major = [k for k, w in enumerate(ways) if w["oneway"] and w["cls"] in MAJOR and not w["roundabout"] and w["line"].length > 40
+                    and not w.get("realigned")]
     tree = shapely.STRtree([ways[k]["line"] for k in oneway_major])
     for a_i, k in enumerate(oneway_major):
         w = ways[k]
@@ -2353,6 +2488,7 @@ def run() -> None:
         if 0 <= ci < nx_c and 0 <= cj < ny_c:
             chunks[(ci, cj)]["spans"].append(s_[1:])
 
+    write_edit_index(ways)
     # the main roads as the stage left them, for the audit and the tools (tools/roads/audit.py): not packed
     ways_meta = [{"id": w["id"], "name": w["name"], "cls": w["cls"], "lanes": w["lanes"], "oneway": w["oneway"], "width": w["width"],
                   "w_tag": w.get("w_tag", False), "bridge": w["bridge"], "roundabout": w["roundabout"], "ids": [int(i) for i in w["ids"]],
