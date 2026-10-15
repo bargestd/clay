@@ -35,6 +35,7 @@ import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
+import { placeClasses, setPlaceInit } from './render/placeWorker';
 import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
 import type { Tunnels } from './render/tunnels';
@@ -210,6 +211,8 @@ async function main(): Promise<void> {
   let seaCull = true;
   /** the ground classes, kept for gpuocean's inland water (whichever of the two arrives last asks for it) */
   let groundClasses: { classes: Uint8Array; w: number; h: number } | null = null;
+  /** the classes to the place worker, once the terrain is in (set below) */
+  let classesToPlace: (() => void) | null = null;
   /** the ground classes are in: the editor's painted ground goes onto them (set once the world edits are) */
   let onClasses: (() => void) | null = null;
   let inlandAsked = false;
@@ -290,6 +293,7 @@ async function main(): Promise<void> {
       } else if (m.type === 'ground') {
         terrainR?.setClasses(m.classes, m.w, m.h);
         groundClasses = { classes: m.classes, w: m.w, h: m.h };
+        classesToPlace?.();
         onClasses?.();
         tryInland();
         memory.add('ground', m.w * m.h);
@@ -378,6 +382,14 @@ async function main(): Promise<void> {
 
   const tdata = await terrainData;
   const terrain = new TerrainSampler(tdata);
+  // the place worker (what the editor places, made off this thread: src/workers/place.worker.ts) gets the same ground,
+  // the first time it is wanted
+  setPlaceInit(() => {
+    const gc = groundClasses, d = tdata.detail.bounds;
+    return { terrain: tdata, classes: gc ? { data: gc.classes, w: gc.w, h: gc.h, x0: d[0], y1: d[3] } : null,
+      frame: { detail: frame.detail, chunk: frame.chunk, chunksX: frame.chunksX, chunksY: frame.chunksY }, dataRoot: DATA_ROOT };
+  });
+  classesToPlace = () => { const gc = groundClasses, d = tdata.detail.bounds; if (gc) placeClasses({ data: gc.classes, w: gc.w, h: gc.h, x0: d[0], y1: d[3] }); };
   lighting?.setGround((x, y) => terrain.heightAt(x, y));
   setProgress(0.35, 'starting the builders…');
   // (the world edits, a small file fetched with the manifest, are in long before the terrain: the workers have them

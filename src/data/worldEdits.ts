@@ -62,6 +62,10 @@ export interface AssetPlace {
   model?: string;
   /** '#rrggbb': the paint of a kit model's painted parts (src/render/kit), its own otherwise */
   colour?: string;
+  /** afloat: it rides the swell (a kit model; `abs` is then its waterline's height) */
+  float?: boolean;
+  /** made by an aquatic zone (its id): the zone's row owns it, and lays it out again when it changes */
+  zone?: string;
   hidden?: boolean;
 }
 
@@ -170,6 +174,14 @@ export interface WaterBodyRec {
   hidden?: boolean;
 }
 
+/** an aquatic zone (src/editor/modules/aquatic.tsx): a fishing beach and the water off it, and what it holds */
+export interface AquaticRec {
+  id: string; name: string; ring: [number, number][];
+  /** canoes drawn up on the sand, canoes afloat, fish smokers, umbrellas */
+  beached: number; afloat: number; smokers: number; umbrellas: number;
+  seed: number; hidden?: boolean;
+}
+
 /** a hand-built model moved, turned or hidden */
 export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number] }
 
@@ -206,6 +218,8 @@ export interface WorldEditsData {
   vegAreas?: VegAreaRec[];
   /** settlements drawn in the editor (their buildings and walls are in the blocks, marked with their ids) */
   settlements?: SettlementRec[];
+  /** aquatic zones drawn in the editor (their canoes, smokers and umbrellas are in `assets`, marked with their ids) */
+  aquatic?: AquaticRec[];
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];

@@ -20,6 +20,8 @@ import { host } from '../host';
 import { Note, Row, setData, setDataStep } from '../ui/props';
 import { LANE_W, ROAD_CLASS, RoadIndex, lineLength } from '../roadIndex';
 import { RoadGhosts, handlePoints } from '../roadGhost';
+import { place } from '../../render/placeWorker';
+import type { GhostArrays } from '../../gen/place/ghost';
 import { bakeStatus, bakedVersion, currentBake, isBaked, loadBaked, minutesLeft, onBake, startBake, useBake } from '../bake';
 import { SURFACES, surfaceOfMat } from '../../roads/ways';
 import type { RoadEdit, SurfaceKind } from '../../roads/types';
@@ -50,7 +52,8 @@ let ghosts: RoadGhosts | null = null;
 let handles: THREE.Points | null = null;
 let queued = false;
 
-/** the ghosts drawn again (once a frame at most) */
+/** the ghosts made again (in the place worker, once a frame at most; a newer ask replaces one on its way) */
+let asked = 0;
 export function refreshGhosts(): void {
   if (queued) return;
   queued = true;
@@ -62,7 +65,9 @@ export function refreshGhosts(): void {
     const baking = !!currentBake()?.running;
     const items = h.cityEdits.data.roads.filter((r) => baking || !isBaked(r))
       .map((edit) => ({ edit, baking, selected: s.selectedIds.includes(`redit:${edit.id}`) }));
-    ghosts.refresh(items, roadIndex, h.terrain, s.editing);
+    const mine = ++asked;
+    void place<GhostArrays>({ type: 'ghost', items }).then((a) => { if (mine === asked) ghosts?.set(a, useEditor.getState().editing); })
+      .catch((e: unknown) => console.warn('road ghosts', e));
     drawHandles();
   });
 }

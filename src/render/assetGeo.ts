@@ -1,0 +1,261 @@
+// What the placed assets are made of, worked out in the place worker (src/workers/place.worker.ts) and not on the page,
+// whose thread is for WebGL: each model's parts as plain arrays (src/render/placedAssets.ts wraps them in buffers and
+// uploads them), and the placements grouped into batches with their instances' matrices. A model is one of the props
+// kit's (src/render/kit/models.ts), one of Clay's procedural props (its wood, metal, paint and canvas made over in the
+// kit's textures, the rest folded into the look material's vertex colours), or a GLB (its plain materials folded the
+// same way, its textured ones kept, their images as RGBA bytes so the page uploads bytes, not an ImageBitmap).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { fitScale, fitTargetFor } from '../editor/vendor/sculptor/modules/assets/assetFit';
+import { protoTemplate } from '../editor/vendor/sculptor/modules/assets/proceduralAssets';
+import type { AssetPlace } from '../data/worldEdits';
+import type { TerrainSampler } from '../gen/terrainSampler';
+import { Kit, L, type Surf } from './kit/build';
+import { isKit, kitModel } from './kit/models';
+
+/** which of the page's materials a part is drawn with: the kit's (one-sided, two-sided), the look material's, or its own */
+export type Slot = 'kit' | 'kitD' | 'look' | 'lookD' | 'own';
+type Arr = Float32Array | Uint8Array | Uint16Array | Uint32Array | Int8Array | Int16Array | Int32Array;
+export interface AttrData { array: Arr; itemSize: number; normalized: boolean }
+export interface TexData { data: Uint8Array; w: number; h: number; srgb: boolean; wrapS: number; wrapT: number }
+export interface MatData {
+  color: number; roughness: number; metalness: number; emissive: number; emissiveIntensity: number; side: number;
+  transparent: boolean; opacity: number; alphaTest: number; vertexColors: boolean; maps: Record<string, TexData>;
+}
+export interface PartData { slot: Slot; attrs: Record<string, AttrData>; index: Uint16Array | Uint32Array | null; material?: MatData }
+/** a model: its parts, its box (min x y z, max x y z, in its own frame), the scale that fits it to its category */
+export interface TemplateData { parts: PartData[]; box: number[]; fit: number; bytes: number }
+/** what the page says a model is (its library entry) */
+export interface ModelDef { kind: 'procedural' | 'gltf' | 'group'; proto?: string; url?: string; category: string }
+
+/** a batch: one model's placements in one 500 m block, and how they are drawn */
+export interface BatchData {
+  asset: string; bx: number; by: number; float: boolean; ids: string[];
+  /** the instances' matrices (16 each), their colours (3 each: the kit's paint; none otherwise), their bounding sphere */
+  m: Float32Array; c: Float32Array | null; sphere: [number, number, number, number];
+  /** the largest stretch among them (the batch's draw range grows with it) */
+  scale: number;
+}
+
+export const BLOCK = 500;
+
+/** what a placement draws: its own model, the custom model it stands in for, or nothing (it stands in for a hand-built
+ *  model, which the landmark layer draws where the placement is) */
+export function drawnAsset(p: AssetPlace): string | null {
+  if (!p.model) return p.asset;
+  return p.model.startsWith('landmark:') ? null : p.model;
+}
+
+/** Clay's prop materials (proceduralAssets.ts M) as the kit's surfaces; those not here keep their plain look */
+const CLAY_SURF: Record<string, Surf> = {
+  wood: { layer: L.timber }, woodDark: { layer: L.timber }, woodPale: { layer: L.plywood }, driftwood: { layer: L.timber },
+  paint: { layer: L.steelPaint, paint: 1, tint: 0xc9d3d8, metal: 0.2 }, metal: { layer: L.steel, metal: 0.85 },
+  metalDark: { layer: L.steelRusty, paint: 1, tint: 0x33383e, metal: 0.5 }, rust: { layer: L.rust, metal: 0.3 },
+  canvasRed: { layer: L.fabric, paint: 1, tint: 0xc4483c, double: true }, canvasCream: { layer: L.fabric, paint: 1, tint: 0xefe3cc, double: true },
+  canvasBlue: { layer: L.fabric, paint: 1, tint: 0x3f6d93, double: true }, rope: { layer: L.fabric, paint: 1, tint: 0xb09a70 },
+  hazard: { layer: L.steelPaint, paint: 1, tint: 0xe4952b, metal: 0.2 },
+};
+
+/** a material that folds into the look material: a plain standard one (no texture, opaque, its colours its own) */
+export function plainLook(m: THREE.Material): THREE.MeshStandardMaterial | null {
+  const s = m as THREE.MeshStandardMaterial;
+  if (!s.isMeshStandardMaterial || s.map || s.normalMap || s.roughnessMap || s.metalnessMap || s.emissiveMap || s.alphaMap || s.aoMap
+    || s.bumpMap || s.transparent || s.opacity < 1 || s.vertexColors || s.alphaTest > 0) return null;
+  return s;
+}
+
+/** a part's geometry in the model's frame with its material's look on its vertices: position, normal (flat ones made
+ *  flat), colour and (roughness, metalness, glow) in bytes, and an index */
+export function folded(src: THREE.BufferGeometry, local: THREE.Matrix4, m: THREE.MeshStandardMaterial): THREE.BufferGeometry {
+  let g = src.clone().applyMatrix4(local);
+  if (m.flatShading) { g = g.toNonIndexed(); g.computeVertexNormals(); }
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const n = g.attributes.position.count, out = new THREE.BufferGeometry();
+  out.setAttribute('position', g.attributes.position);
+  out.setAttribute('normal', g.attributes.normal);
+  const col = new Uint8Array(n * 4), look = new Uint8Array(n * 4);
+  const glow = Math.min(1, (Math.max(m.emissive.r, m.emissive.g, m.emissive.b) * m.emissiveIntensity) / 2);
+  const c = [m.color.r, m.color.g, m.color.b].map((v) => Math.round(Math.min(1, v) * 255));
+  for (let k = 0; k < n; k++) {
+    col.set([c[0], c[1], c[2], 255], k * 4);
+    look.set([Math.round(m.roughness * 255), Math.round(m.metalness * 255), Math.round(glow * 255), 0], k * 4);
+  }
+  out.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
+  out.setAttribute('aLook', new THREE.BufferAttribute(look, 4, true));
+  if (g.index) out.setIndex(g.index);
+  else { const idx = n < 65536 ? new Uint16Array(n) : new Uint32Array(n); for (let k = 0; k < n; k++) idx[k] = k; out.setIndex(new THREE.BufferAttribute(idx, 1)); }
+  return out;
+}
+
+function partOf(g: THREE.BufferGeometry, slot: Slot, material?: MatData): PartData {
+  const attrs: Record<string, AttrData> = {};
+  for (const [k, a] of Object.entries(g.attributes)) {
+    const b = a as THREE.BufferAttribute;
+    attrs[k] = { array: b.array as Arr, itemSize: b.itemSize, normalized: b.normalized };
+  }
+  return { slot, attrs, index: (g.index?.array as Uint16Array | Uint32Array | undefined) ?? null, material };
+}
+
+/** a texture's image as RGBA bytes (OffscreenCanvas: a worker has no document) */
+function texBytes(t: THREE.Texture, srgb: boolean): TexData | null {
+  const img = t.image as ImageBitmap | { data: Uint8Array; width: number; height: number } | undefined;
+  if (!img) return null;
+  const w = img.width, h = img.height;
+  let data: Uint8Array;
+  if ('data' in img && img.data) data = new Uint8Array(img.data.buffer.slice(0));
+  else {
+    const c = new OffscreenCanvas(w, h).getContext('2d');
+    if (!c) return null;
+    c.drawImage(img as ImageBitmap, 0, 0);
+    data = new Uint8Array(c.getImageData(0, 0, w, h).data.buffer);
+  }
+  return { data, w, h, srgb, wrapS: t.wrapS, wrapT: t.wrapT };
+}
+
+function matOf(m: THREE.MeshStandardMaterial): MatData {
+  const maps: Record<string, TexData> = {};
+  for (const [k, srgb] of [['map', true], ['emissiveMap', true], ['normalMap', false], ['roughnessMap', false], ['metalnessMap', false], ['aoMap', false], ['alphaMap', false]] as const) {
+    const t = (m as unknown as Record<string, THREE.Texture | null>)[k];
+    const d = t ? texBytes(t, srgb) : null;
+    if (d) maps[k] = d;
+  }
+  return {
+    color: m.color?.getHex() ?? 0xffffff, roughness: m.roughness ?? 1, metalness: m.metalness ?? 0, emissive: m.emissive?.getHex() ?? 0,
+    emissiveIntensity: m.emissiveIntensity ?? 1, side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest,
+    vertexColors: m.vertexColors, maps,
+  };
+}
+
+let gltf: { parseAsync(data: ArrayBuffer, path: string): Promise<{ scene: THREE.Group }> } | null = null;
+
+/** a model made: the kit's own, Clay's procedural made over, or a GLB loaded (null: nothing makes it) */
+export async function makeTemplate(id: string, def: ModelDef | null): Promise<TemplateData | null> {
+  const parts: PartData[] = [], box = new THREE.Box3();
+  let bytes = 0;
+  const add = (g: THREE.BufferGeometry | null, slot: Slot, material?: MatData) => {
+    if (!g) return;
+    g.computeBoundingBox();
+    box.union(g.boundingBox!);
+    for (const a of Object.values(g.attributes)) bytes += (a as THREE.BufferAttribute).array.byteLength;
+    bytes += g.index?.array.byteLength ?? 0;
+    parts.push(partOf(g, slot, material));
+  };
+  if (isKit(id) && id !== 'accra/placeholder') {
+    const k = kitModel(id);
+    if (k) {
+      const { single, double } = k.done();
+      add(single, 'kit'); add(double, 'kitD');
+      return { parts, box: [...box.min.toArray(), ...box.max.toArray()], fit: 1, bytes };
+    }
+  }
+  let root: THREE.Object3D | null = null;
+  if (!def || (def.kind === 'procedural' && def.proto)) root = protoTemplate(def?.proto ?? 'placeholder');
+  else if (def.kind === 'gltf' && def.url) {
+    if (!gltf) { const m = await import('three/examples/jsm/loaders/GLTFLoader.js'); gltf = new m.GLTFLoader() as never; }
+    const data = await fetch(def.url).then((r) => { if (!r.ok) throw new Error(`${def.url}: ${r.status}`); return r.arrayBuffer(); });
+    root = (await gltf!.parseAsync(data, '')).scene;
+  }
+  if (!root) return null;
+  root.updateMatrixWorld(true);
+  const rootBox = new THREE.Box3().setFromObject(root);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  // Clay's procedural props: their wood, metal, paint and canvas in the kit's textures
+  if (def?.kind === 'procedural' && def.proto && def.proto !== 'placeholder') {
+    const k = new Kit(), gone: THREE.Mesh[] = [];
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || Array.isArray(m.material)) return;
+      const s = CLAY_SURF[(m.material as THREE.Material).name?.replace(/^asset:/, '')];
+      if (!s) return;
+      k.add(m.geometry.clone(), new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld), s);
+      gone.push(m);
+    });
+    for (const m of gone) m.removeFromParent();
+    if (gone.length) { const { single, double } = k.done(); add(single, 'kit'); add(double, 'kitD'); }
+  }
+  // the plain materials fold into the look material; textured ones keep theirs. What shares a material and a vertex
+  // layout merges into one geometry, in the model's own frame
+  const groups = new Map<string, { slot: Slot; material?: MatData; list: THREE.BufferGeometry[] }>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const local = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+    // (a part of many materials, skinned or morphed is drawn as it rests, in its first material)
+    const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material, plain = plainLook(mat);
+    const g = plain ? folded(m.geometry, local, plain) : m.geometry.clone().applyMatrix4(local);
+    g.morphAttributes = {};
+    g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight');
+    const slot: Slot = plain ? (plain.side === THREE.DoubleSide ? 'lookD' : 'look') : 'own';
+    const layout = Object.entries(g.attributes).sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${k}:${v.itemSize}:${(v as THREE.BufferAttribute).array.constructor.name}:${v.normalized ? 1 : 0}`).join(',');
+    const key = `${slot === 'own' ? mat.uuid : slot}|${layout}|${g.index ? 'i' : 'n'}`;
+    let e = groups.get(key);
+    if (!e) groups.set(key, (e = { slot, material: slot === 'own' ? matOf(mat as THREE.MeshStandardMaterial) : undefined, list: [] }));
+    e.list.push(g);
+  });
+  for (const { slot, material, list } of groups.values()) {
+    const g = list.length === 1 ? list[0] : mergeGeometries(list, false);
+    add(g, slot, material);
+  }
+  let fit = 1;
+  if (def?.kind === 'gltf' && !rootBox.isEmpty()) {
+    const sz = rootBox.getSize(new THREE.Vector3());
+    fit = fitScale([sz.x, sz.y, sz.z], fitTargetFor(def.category));
+  }
+  return { parts, box: rootBox.isEmpty() ? [0, 0, 0, 0, 0, 0] : [...rootBox.min.toArray(), ...rootBox.max.toArray()], fit, bytes };
+}
+
+/** every typed array of a template (to transfer it) */
+export function transferOf(t: TemplateData): ArrayBuffer[] {
+  const out = new Set<ArrayBuffer>();
+  for (const p of t.parts) {
+    for (const a of Object.values(p.attrs)) out.add(a.array.buffer as ArrayBuffer);
+    if (p.index) out.add(p.index.buffer as ArrayBuffer);
+    for (const m of Object.values(p.material?.maps ?? {})) out.add(m.data.buffer as ArrayBuffer);
+  }
+  return [...out];
+}
+
+const UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
+
+/** a placement's matrix: on the ground (its model's lowest point at its foot), turned, stretched, fitted; or, keeping its
+ *  model's own origin, at its height (`abs`) */
+export function placementMatrix(p: AssetPlace, box: number[], fit: number, terrain: TerrainSampler, out: THREE.Matrix4): THREE.Matrix4 {
+  const f = p.fit === false ? 1 : fit;
+  if (p.abs !== undefined) return out.compose(V.set(p.x, p.abs + p.dz, -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f));
+  const g = terrain.heightAt(p.x, p.y);
+  out.compose(V.set(p.x, g + p.dz, -p.y), Q.setFromAxisAngle(UP, p.turn), S.set(p.scale[0] * f, p.scale[1] * f, p.scale[2] * f));
+  return out.multiply(M.makeTranslation(0, box[1] === box[4] ? 0 : -box[1], 0));
+}
+
+/** the placements as batches (by model, block and whether afloat), their matrices and colours, from the models' boxes */
+export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box: number[]; fit: number; kit: boolean }>, terrain: TerrainSampler): BatchData[] {
+  const by = new Map<string, { asset: string; bx: number; by: number; float: boolean; its: AssetPlace[] }>();
+  for (const p of list) {
+    const asset = drawnAsset(p);
+    if (p.hidden || !asset || !models.has(asset)) continue;
+    const bx = Math.floor(p.x / BLOCK), byy = Math.floor(p.y / BLOCK), fl = !!p.float && isKit(asset), key = `${asset}|${bx},${byy}|${fl ? 'f' : ''}`;
+    let b = by.get(key);
+    if (!b) by.set(key, (b = { asset, bx, by: byy, float: fl, its: [] }));
+    b.its.push(p);
+  }
+  const out: BatchData[] = [], m = new THREE.Matrix4(), c = new THREE.Color(), sph = new THREE.Sphere(), tmp = new THREE.Box3();
+  for (const { asset, bx, by: byy, float, its } of by.values()) {
+    const t = models.get(asset)!, mats = new Float32Array(its.length * 16), cols = t.kit ? new Float32Array(its.length * 3).fill(1) : null;
+    tmp.makeEmpty();
+    let big = 1;
+    const r = Math.hypot(t.box[3] - t.box[0], t.box[4] - t.box[1], t.box[5] - t.box[2]) / 2;
+    its.forEach((p, k) => {
+      placementMatrix(p, t.box, t.fit, terrain, m);
+      m.toArray(mats, k * 16);
+      if (cols && p.colour) { c.set(p.colour); cols.set([c.r, c.g, c.b], k * 3); }
+      const s = Math.max(...p.scale) * (p.fit === false ? 1 : t.fit);
+      big = Math.max(big, ...p.scale);
+      tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(r * s));
+      tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(-r * s));
+    });
+    tmp.getBoundingSphere(sph);
+    out.push({ asset, bx, by: byy, float, ids: its.map((p) => p.id), m: mats, c: cols, sphere: [sph.center.x, sph.center.y, sph.center.z, sph.radius], scale: big });
+  }
+  return out;
+}

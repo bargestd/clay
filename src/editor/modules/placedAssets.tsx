@@ -80,6 +80,14 @@ export function warmAssets(): void {
 
 /** the placements as the game draws them and world.json keeps them, by id */
 const placements = new Map<string, AssetPlace>();
+/** the placements an aquatic zone made (no rows of their own: src/editor/modules/aquatic.tsx), by zone */
+const zones = new Map<string, AssetPlace[]>();
+
+/** a zone's placements (null: none any more) */
+export function setZoneAssets(zone: string, list: AssetPlace[] | null): void {
+  if (list?.length) zones.set(zone, list); else zones.delete(zone);
+  flush();
+}
 
 /** an asset as the world edits keep it, from its entity (its world placement; the gizmo's stretch) */
 export function recOf(e: EntityBase): AssetPlace {
@@ -114,7 +122,7 @@ function flush(): void {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    const list = [...placements.values()];
+    const list = [...placements.values(), ...[...zones.values()].flat()];
     const d = host().worldEdits.data;
     if (list.length) d.assets = list; else delete d.assets;
     if (list.length || drawer) void drawerReady().then((a) => a.set(list));
@@ -127,11 +135,14 @@ export function seedAssets(): EntityBase[] {
   registerAssetFiles(d.assetFiles ?? []);
   const out: EntityBase[] = [entity({ id: ASSETS, name: 'Placed assets', kind: 'group', data: { undeletable: true } })];
   placements.clear();
+  zones.clear();
   for (const r of d.assets ?? []) {
+    // (a zone's placements are its row's)
+    if (r.zone) { const l = zones.get(r.zone) ?? []; l.push(r); zones.set(r.zone, l); continue; }
     placements.set(r.id, r);
     out.push(assetEntity(r));
   }
-  if (placements.size) void drawerReady();
+  if (placements.size || zones.size) void drawerReady();
   return out;
 }
 

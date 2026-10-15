@@ -115,6 +115,9 @@ export default function Toolbar() {
         <button className={`tool ${editActive('wall.draw') ? 'tool-active' : ''}`} title="Draw Wall: click along the ground (a point snaps to a wall's corner), Enter or a double-click ends it" onClick={() => setTool('wall.draw')}>
           <Icon name="wall.draw" />
         </button>
+        <button className={`tool ${editActive('place.aquatic') ? 'tool-active' : ''}`} title="Fishing Beach: click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas" onClick={() => setTool('place.aquatic')}>
+          <Icon name="place.aquatic" />
+        </button>
         <button className={`tool ${editActive('place.water') ? 'tool-active' : ''}`} title="Lake: click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)" onClick={() => setTool('place.water')}>
           <Icon name="place.water" />
         </button>

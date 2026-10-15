@@ -1,0 +1,92 @@
+// The place worker's jobs (src/workers/place.worker.ts) for the editor's water bodies, planted areas, settlements,
+// fishing beaches and road edits: each one's numbers in, plain arrays out. What they need of the world is the context:
+// the ground (heights with the sculpting, and the ground classes), the editor's road index (read here the first time a
+// job needs it), the block grid.
+import type { TerrainSampler } from '../terrainSampler';
+import type { Classes, FrameInfo } from '../../workers/place.worker';
+import { packRoads, RoadIndex } from '../../editor/roadIndex';
+import { waterTiles, type WaterJob } from './water';
+import { areaMasks } from './areas';
+import { settlementLayout } from './settlement';
+import { aquaticLayout } from './aquatic';
+import { ghostGeometry, type GhostItem } from './ghost';
+import type { AquaticRec, SettlementRec, VegAreaRec } from '../../data/worldEdits';
+import { linesGeometry } from './lines';
+import { tunnelsGeometry } from './tunnels';
+import type { PowerLinePlace } from '../../render/powerLines';
+import type { TunnelPlace } from '../../render/tunnels';
+
+export interface PlaceCtx { terrain: TerrainSampler | null; classes: Classes | null; frame: FrameInfo | null; dataRoot: string; roads?: RoadIndex }
+
+/** the ground class byte at a point (low nibble the class, high nibble the building cover), null outside */
+export function classAt(ctx: PlaceCtx, x: number, y: number): number | null {
+  const c = ctx.classes;
+  if (!c) return null;
+  const i = Math.floor((x - c.x0) / 10), j = Math.floor((c.y1 - y) / 10);
+  return i < 0 || j < 0 || i >= c.w || j >= c.h ? null : c.data[j * c.w + i];
+}
+
+/** the road index, read and packed the first time it is wanted */
+let roadsLoading: Promise<RoadIndex> | null = null;
+export function roadsOf(ctx: PlaceCtx): Promise<RoadIndex> {
+  roadsLoading ??= fetch(`${ctx.dataRoot}ways-edit.json`).then((r) => {
+    if (!r.ok) throw new Error(`ways-edit.json ${r.status}`);
+    return r.json();
+  }).then((d) => {
+    const ix = new RoadIndex();
+    ix.set(packRoads(d));
+    ctx.roads = ix;
+    return ix;
+  });
+  return roadsLoading;
+}
+
+const need = (ctx: PlaceCtx) => { if (!ctx.terrain || !ctx.frame) throw new Error('place worker: no ground yet'); return { terrain: ctx.terrain, frame: ctx.frame }; };
+
+type Handler = (m: Record<string, unknown>, ctx: PlaceCtx) => Promise<{ data: unknown; transfer: Transferable[] }>;
+
+export const placeHandlers: Record<string, Handler> = {
+  /** the road index's arrays, for the page's picking (a copy: the worker keeps its own) */
+  async roads(_m, ctx) {
+    const ix = await roadsOf(ctx);
+    return { data: ix.p, transfer: [] };
+  },
+  /** the road edits' ghosts as vertex arrays */
+  async ghost(m, ctx) {
+    const { terrain } = need(ctx), ix = await roadsOf(ctx);
+    const g = ghostGeometry(m.items as GhostItem[], ix, terrain);
+    return { data: g, transfer: [g.pos.buffer, g.g.buffer, g.c.buffer, g.index.buffer] };
+  },
+  /** a water body's bed (sculpt tiles) and water (water-class cells) */
+  async water(m, ctx) {
+    const { terrain, frame } = need(ctx);
+    const r = waterTiles(m.job as WaterJob, terrain, frame);
+    return { data: r, transfer: [...Object.values(r.bed).map((t) => t.buffer), ...Object.values(r.wet).map((t) => t.buffer)] };
+  },
+  /** a planted area's masks, by block */
+  async vegmask(m, ctx) {
+    const { frame } = need(ctx), ix = await roadsOf(ctx).catch(() => null);
+    return { data: areaMasks(m.area as VegAreaRec, frame, (x, y) => classAt(ctx, x, y), ix), transfer: [] };
+  },
+  /** a settlement's buildings and walls */
+  async settlement(m, ctx) {
+    need(ctx);
+    const ix = await roadsOf(ctx).catch(() => null);
+    return { data: settlementLayout(m.rec as SettlementRec, (x, y) => classAt(ctx, x, y), ix), transfer: [] };
+  },
+  /** the power lines' poles and wires, by block */
+  async lines(m, ctx) {
+    const { terrain } = need(ctx), b = linesGeometry(m.list as PowerLinePlace[], terrain);
+    return { data: b, transfer: b.flatMap((x) => [...x.poles.map((p) => p.m.buffer), ...(x.wires ? [x.wires.buffer] : [])]) as ArrayBuffer[] };
+  },
+  /** the tunnels as one merged geometry, and whose each triangle is */
+  async tunnels(m) {
+    const g = tunnelsGeometry(m.list as TunnelPlace[]);
+    return { data: g, transfer: g ? [g.pos.buffer, g.col.buffer, g.index.buffer, g.normal.buffer] : [] };
+  },
+  /** a fishing beach's canoes, smokers and umbrellas */
+  async aquatic(m, ctx) {
+    const { terrain } = need(ctx);
+    return { data: aquaticLayout(m.rec as AquaticRec, terrain, (x, y) => classAt(ctx, x, y)), transfer: [] };
+  },
+};

@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea,settlement').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea,settlement,aquatic').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -721,7 +721,15 @@ try {
   if (steps.has('streets') || steps.has('roadedit')) {
     // a road picked with the select tool (any class, by its OSM way: the editor's road index), then a stretch of it
     // changed: wider, more lanes, reshaped; the ghost shows it; undone after, so nothing is saved
-    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('select'); await window.__accra.editor.roads.load(); });
+    // (from the check's own view over Makola, whatever the steps before it looked at)
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, s = ed.store.getState(); s.isolate([]); s.select([]); s.setTool('select');
+      const p = ed.host.frame.toLocal(5.5595, -0.2046), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      window.__accra.look(o.x, o.y, 140, 40, -28);
+      await new Promise((r) => setTimeout(r, 2000));
+      await window.__accra.idle(30000);
+      await ed.roads.load();
+    });
     const at = await page.evaluate(() => {
       const h = window.__accra.editor.host, idx = window.__accra.editor.roads, r = h.canvas.getBoundingClientRect();
       for (let gy = 0.35; gy < 0.95; gy += 0.03) for (let gx = 0.1; gx < 0.9; gx += 0.03) {
@@ -892,6 +900,41 @@ try {
     await shot('54-settlement-bungalows');
     await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.undo(); s.undo(); await new Promise((r) => setTimeout(r, 1500)); });
     console.log('settlement: after undo', JSON.stringify(await count()));
+  }
+  if (steps.has('aquatic')) {
+    // a fishing beach drawn by clicks over the sand and the sea at Jamestown: canoes drawn up and afloat, smokers,
+    // umbrellas (placed assets the zone owns); undone after
+    const area = await page.evaluate(async () => {
+      const ed = window.__accra.editor, h = ed.host, s = ed.store.getState();
+      s.isolate([]); s.select([]);
+      // the shore below Jamestown: find the waterline going south from the old town
+      const p = h.frame.toLocal(5.5345, -0.2115), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      let y = o.y;
+      while (y > o.y - 600 && h.terrain.heightAt(o.x, y) > 0.2) y -= 4;
+      const c = { x: o.x, y };
+      window.__accra.look(c.x - 20, c.y + 170, 75, 190, -28);
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+      return { c, pts: [[c.x - 90, c.y + 45], [c.x + 90, c.y + 45], [c.x + 90, c.y - 70], [c.x - 90, c.y - 70]] };
+    });
+    const scr = await page.evaluate((pts) => {
+      const h = window.__accra.editor.host, r = h.canvas.getBoundingClientRect(), V = h.camera.position.constructor;
+      return pts.map(([x, y]) => { const v = new V(x, Math.max(0, h.terrain.heightAt(x, y)), -y).project(h.camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; });
+    }, area.pts);
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.aquatic'));
+    for (const [x, y] of scr) { await page.mouse.click(x, y); await page.waitForTimeout(120); }
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(6000);
+    await page.evaluate(() => window.__accra.idle(30000));
+    const got = await page.evaluate(() => {
+      const a = window.__accra.editor.host.worldEdits.data.assets ?? [];
+      const z = a.filter((p) => p.zone);
+      return { canoesUp: z.filter((p) => p.asset.startsWith('accra/canoe') && !p.float).length, afloat: z.filter((p) => p.float).length, smokers: z.filter((p) => p.asset === 'accra/fish-smoker').length, umbrellas: z.filter((p) => p.asset.startsWith('accra/umbrella')).length };
+    });
+    console.log('aquatic: placed', JSON.stringify(got));
+    await shot('55-fishing-beach');
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.undo(); await new Promise((r) => setTimeout(r, 1500)); });
+    console.log('aquatic: after undo', await page.evaluate(() => (window.__accra.editor.host.worldEdits.data.assets ?? []).filter((p) => p.zone).length));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

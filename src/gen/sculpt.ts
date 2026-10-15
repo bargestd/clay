@@ -59,6 +59,18 @@ export class SculptField {
   }
 }
 
+/** every tile a lattice point (i, j) is in: its own block's, and its neighbours' where it lies on their edge */
+export function latticeOwners(i: number, j: number, gx: number, gy: number, out: [string, number][]): number {
+  let n = 0;
+  const ci = Math.floor(i / SCULPT_N), cj = Math.floor(j / SCULPT_N);
+  for (const a of [ci, ci - 1]) for (const b of [cj, cj - 1]) {
+    const li = i - a * SCULPT_N, lj = j - b * SCULPT_N;
+    if (a < 0 || b < 0 || a >= gx || b >= gy || li < 0 || lj < 0 || li > SCULPT_N || lj > SCULPT_N) continue;
+    out[n++] = [`${a},${b}`, lj * SCULPT_P + li];
+  }
+  return n;
+}
+
 /** a tile as world.json keeps it: centimetres in an Int16Array, base64 (+-327 m) */
 export function packTile(t: Float32Array): string {
   const q = new Int16Array(t.length);

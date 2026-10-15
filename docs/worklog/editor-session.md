@@ -650,6 +650,37 @@ Layout time (main thread, 20 ha): compound houses 395 buildings 2.2 ms; bungalow
 The blocks are then built again by the workers as any building edit is; the buildings cost the frame what the city's
 do (no draw added).
 
+## 15 Oct 2026: fishing beaches, and the making of all of it moved off the main thread
+
+**Fishing Beach** (toolbar; Clay's Aquatic made Accra's): an outline over the sand and the water off it (Jamestown,
+Chorkor, Teshie): canoes drawn up near the water with their bows down the beach (the ground's slope), canoes afloat
+heading into the swell, fish smokers back from the water, umbrellas between; sand and sea told apart by the ground
+(below the sea's level, or the water class). They are placed assets the zone owns (marked `zone`, no rows of their
+own; `setZoneAssets`), laid out again from its numbers and seed. Canoes afloat ride the swell in the kit's floating
+program (`KIT_FLOAT`: a heave and roll from the clock, `uGrass.x`, a phase per instance; a few instructions a vertex,
+nothing on the CPU; warmed with the others). Saved in world.json `aquatic` (`src/editor/modules/aquatic.tsx`).
+Check (`--steps=aquatic`): 12 canoes drawn up, 6 afloat, 4 smokers, 3 umbrellas on 1.1 ha below the lighthouse.
+
+**Off the main thread** (Kobina, mid-task: "remember to move the drawing of all these things out of the main thread").
+A new worker, the place worker (`src/workers/place.worker.ts`, its jobs in `src/gen/place/`, the page's side
+`src/render/placeWorker.ts`), started the first time something placed needs making, holds the same ground as the
+generation workers (the terrain data, 7.2 MB, the ground classes when they arrive, the editor's sculpting kept in step
+at each stroke's end) and the editor's road index, and makes:
+- the placed assets' models (kit models, Clay's procedural props made over, GLBs with their images as RGBA bytes:
+  `src/render/assetGeo.ts`) and batches (which placements, their matrices, colours, bounds, the largest stretch);
+- the road index (read and packed into typed arrays; the page gets a copy and picks by binary search, nothing built
+  on the page) and the road edits' ghosts;
+- a water body's bed and water tiles, a planted area's masks, a settlement's and a fishing beach's layouts;
+- the power lines' poles and wires, the tunnels' merged geometry (both earlier rounds' work, made on the page until
+  now).
+The page wraps the arrays in buffers, sets the bounds the worker sent (no bounding-sphere pass over vertices or
+instances), compiles before showing, and draws. What moved, timed on the page as it ran before (loaded machine): the
+39 kit models 76 ms, 9 of Clay's props 13 ms, batching 300 placements 0.4 ms, the road index 154 ms (9 parse + 145
+pack), a planted area's mask about 80 ms a block (10,000 road lookups at 8 µs). What is left on the page: WebGL
+calls (buffers, programs, uploads, draws), a click's road lookup (8 µs), the outline drafts and handles (a few points),
+and the editor's own state. Not moved (earlier rounds, still on the page): a sculpt or paint stroke's brush, and the
+composition of sculpt and paint layers into the ground (a few tiles a stroke).
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -678,6 +709,7 @@ do (no draw added).
 - `check.mjs --steps=water`: a pond and a river drawn by clicks on Black Star Square, checked and undone.
 - `check.mjs --steps=vegarea`: a palm grove drawn by clicks east of the square, its blocks' planting checked, undone.
 - `check.mjs --steps=settlement`: compound houses drawn by clicks, then bungalows behind walls, counted, undone.
+- `check.mjs --steps=aquatic`: a fishing beach drawn over the shore at Jamestown, counted, undone.
 
 ## Gotchas
 

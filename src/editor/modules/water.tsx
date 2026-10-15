@@ -18,15 +18,14 @@ import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { Note, Row, setData, setDataStep } from '../ui/props';
-import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, lengthOf, lineDist, ringDist, type Pt } from '../draw';
-import { shapeTiles } from './sculpt';
-import { CELL, cellsPerBlock, WATER_CLASS } from '../../gen/groundPaint';
+import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, lengthOf, lineDist, type Pt } from '../draw';
+import { WATER_CLASS } from '../../gen/groundPaint';
+import { SHORE_UP, type WaterJob } from '../../gen/place/water';
+import { place } from '../../render/placeWorker';
 
 const GROUP = 'g:water';
 const isBody = (e: EntityBase) => e.kind === 'water' && e.data.body === true;
 const isRiver = (e: EntityBase) => e.data.shape === 'river';
-/** the shore round the water: flat just above it, then back to the ground as it was (m) */
-const SHORE = 6, BLEND = 10, SHORE_UP = 0.3;
 /** paint layers draw in order: the water's come last, so a painted cell under them is water */
 const WATER_SEQ = 9e15;
 
@@ -66,44 +65,23 @@ addDrawTool({ id: 'spline.river', closed: false, noun: 'river', done: (q) => add
 addOutlineOwner((e) => (isBody(e) ? ptsOf(e) : null));
 
 // ------------------------------------------------------------------ its layers
-/** the body's bed and water, made again from its outline and levels (no history step of their own: they follow the row) */
-function regenerate(e: EntityBase): void {
+/** the body's bed and water, made again from its outline and levels in the place worker (no history step of their
+ *  own: they follow the row); a newer ask for the same body replaces one on its way */
+const asked = new Map<string, number>();
+async function regenerate(e: EntityBase): Promise<void> {
   const s = useEditor.getState(), d = e.data, q = ptsOf(e), river = isRiver(e);
   if (q.length < (river ? 2 : 3)) return;
-  const bedId = `${e.id}:bed`, wetId = `${e.id}:wet`, bed = s.entities[bedId], wet = s.entities[wetId];
-  const W = Number(d.width ?? 16), L0 = Number(d.level ?? 0), L1 = Number(d.level1 ?? L0), len = river ? lengthOf(q) : 1;
-  const at = (x: number, y: number): { dd: number; lev: number } => {
-    if (!river) return { dd: ringDist(x, y, q), lev: L0 };
-    const r = lineDist(x, y, q);
-    return { dd: r.d - W / 2, lev: L0 + (L1 - L0) * Math.min(1, r.s / len) };
-  };
-  const box = bboxOf(q, (river ? W / 2 : 0) + SHORE + BLEND + 4);
-  // the bed: the water's level inside, a shore just above it, then the ground as it was
-  const tiles = shapeTiles(box, (x, y, cur) => {
-    const { dd, lev } = at(x, y);
-    if (dd <= 0) return lev;
-    if (dd <= SHORE) return lev + SHORE_UP;
-    if (dd <= SHORE + BLEND) { const f = (dd - SHORE) / BLEND, k = f * f * (3 - 2 * f); return lev + SHORE_UP + (cur - lev - SHORE_UP) * k; }
-    return null;
-  }, bed && shown(bed) ? (bed.data.tiles as Tiles32) : undefined);
-  // the water: the 10 m cells whose middles are in it (a river's out to 3 m past its edge, so a narrow one stays whole)
-  const f = host().frame, n = cellsPerBlock(f.chunk), cells: Tiles8 = {};
-  for (let cj = Math.floor((box[1] - f.detail[1]) / f.chunk); cj <= Math.floor((box[3] - f.detail[1]) / f.chunk); cj++) {
-    for (let ci = Math.floor((box[0] - f.detail[0]) / f.chunk); ci <= Math.floor((box[2] - f.detail[0]) / f.chunk); ci++) {
-      if (ci < 0 || cj < 0 || ci >= f.chunksX || cj >= f.chunksY) continue;
-      let t: Uint8Array | null = null;
-      for (let r = 0; r < n; r++) for (let i = 0; i < n; i++) {
-        const x = f.detail[0] + ci * f.chunk + (i + 0.5) * CELL, y = f.detail[1] + cj * f.chunk + (r + 0.5) * CELL;
-        if (x < box[0] || x > box[2] || y < box[1] || y > box[3]) continue;
-        const w = river ? lineDist(x, y, q).d < W / 2 + 3 : inside(x, y, q);
-        if (w) (t ??= new Uint8Array(n * n))[r * n + i] = 255;
-      }
-      if (t) cells[`${ci},${cj}`] = t;
-    }
-  }
-  const vis = shown(e);
-  const bedRow = entity({ id: bedId, name: `${e.name}: bed`, kind: 'terrain', parentId: e.id, visible: vis, data: { sculpt: true, tool: 'sculpt.flatten', tiles, strokes: 1, waterOf: e.id } });
-  const wetRow = entity({ id: wetId, name: `${e.name}: water`, kind: 'paint', parentId: e.id, visible: vis, data: { cls: WATER_CLASS, tiles: cells, strokes: 1, seq: WATER_SEQ + (wet ? Number(wet.data.seq) - WATER_SEQ : Date.now() % 1e9), waterOf: e.id } });
+  const bedId = `${e.id}:bed`, wetId = `${e.id}:wet`, bed = s.entities[bedId];
+  const mine = (asked.get(e.id) ?? 0) + 1;
+  asked.set(e.id, mine);
+  const job: WaterJob = { shape: river ? 'river' : 'lake', pts: q, level: Number(d.level ?? 0), level1: d.level1 === null || d.level1 === undefined ? undefined : Number(d.level1),
+    width: d.width === null || d.width === undefined ? undefined : Number(d.width), mine: bed && shown(bed) ? (bed.data.tiles as Tiles32) : undefined };
+  const r = await place<{ bed: Tiles32; wet: Tiles8 }>({ type: 'water', job });
+  const cur = useEditor.getState().entities[e.id];
+  if (asked.get(e.id) !== mine || !cur) return;
+  const wet = useEditor.getState().entities[wetId], vis = shown(cur);
+  const bedRow = entity({ id: bedId, name: `${cur.name}: bed`, kind: 'terrain', parentId: cur.id, visible: vis, data: { sculpt: true, tool: 'sculpt.flatten', tiles: r.bed, strokes: 1, waterOf: cur.id } });
+  const wetRow = entity({ id: wetId, name: `${cur.name}: water`, kind: 'paint', parentId: cur.id, visible: vis, data: { cls: WATER_CLASS, tiles: r.wet, strokes: 1, seq: WATER_SEQ + (wet ? Number(wet.data.seq) - WATER_SEQ : Date.now() % 1e9), waterOf: cur.id } });
   useEditor.setState((st) => ({ entities: { ...st.entities, [bedId]: bedRow, [wetId]: wetRow } }));
 }
 
@@ -173,7 +151,7 @@ export function waterBodiesModule(): AccraModule {
     apply(e, prev) {
       if (!isBody(e)) return;
       const s = useEditor.getState();
-      if (!prev || !sameShape(prev, e) || !s.entities[`${e.id}:bed`]) queueMicrotask(() => { const cur = useEditor.getState().entities[e.id]; if (cur) regenerate(cur); });
+      if (!prev || !sameShape(prev, e) || !s.entities[`${e.id}:bed`]) queueMicrotask(() => { const cur = useEditor.getState().entities[e.id]; if (cur) void regenerate(cur).catch((err: unknown) => console.warn('water body', err)); });
       else if (prev.visible !== e.visible || prev.name !== e.name) {
         // its layers follow its eye and its name
         for (const k of ['bed', 'water'] as const) {

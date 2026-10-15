@@ -8,6 +8,10 @@ import * as THREE from 'three';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { memory } from '../stream/memory';
 import { utilityPole, type Props } from './props';
+import { place } from './placeWorker';
+import type { LinesBlock } from '../gen/place/lines';
+
+const BLOCK = 500;
 
 /** a power line placed in the editor, as world.json keeps it: its middle (local m), its direction (radians from east,
  *  anticlockwise), so many poles at an interval (m), their height (m; the city's pole is 9.2) */
@@ -19,20 +23,7 @@ export interface PowerLinePlace {
   hidden?: boolean;
 }
 
-/** the city's pole: its height, and its wires (offset across the line, height on the pole, sag a metre of span) */
-const POLE_H = 9.2;
-const WIRES = [[0.62, 8.62, 0.022], [-0.62, 8.62, 0.025], [0, 7.4, 0.032]] as const;
-const BLOCK = 500;
-
-/** where a line's poles stand (local m), in order */
-export function polesOf(l: PowerLinePlace): [number, number][] {
-  const n = Math.max(2, Math.round(l.poles)), c = Math.cos(l.turn), s = Math.sin(l.turn), out: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const t = -((n - 1) * l.interval) / 2 + i * l.interval;
-    out.push([l.x + c * t, l.y + s * t]);
-  }
-  return out;
-}
+export { polesOf } from '../gen/place/lines';
 
 interface Batch { objects: THREE.Object3D[]; x: number; z: number }
 
@@ -53,17 +44,17 @@ export class PowerLines {
     for (const g of this.pole) g.computeBoundingSphere();
   }
 
-  /** the lines to draw (made at once: a few hundred poles are a few hundred matrices) */
+  /** the lines to draw: made in the place worker (src/gen/place/lines.ts: the poles' matrices and the wires), wrapped
+   *  here; a newer list replaces one on its way */
+  private asked = 0;
   set(list: readonly PowerLinePlace[]): void {
     this.last = [...list];
-    const byBlock = new Map<string, PowerLinePlace[]>();
-    for (const l of list) {
-      if (l.hidden) continue;
-      const k = `${Math.floor(l.x / BLOCK)},${Math.floor(l.y / BLOCK)}`;
-      let a = byBlock.get(k);
-      if (!a) byBlock.set(k, (a = []));
-      a.push(l);
-    }
+    const mine = ++this.asked;
+    void place<LinesBlock[]>({ type: 'lines', list: this.last }).then((blocks) => { if (mine === this.asked) this.show(blocks); })
+      .catch((e: unknown) => console.error('power lines', e));
+  }
+
+  private show(blocks: LinesBlock[]): void {
     // out of the scene with the old batches and back with the new: the lighting forgets the one and flags the other
     this.group.removeFromParent();
     for (const b of this.batches) for (const o of b.objects) {
@@ -73,65 +64,33 @@ export class PowerLines {
     this.batches = [];
     this.owners = new Map();
     let bytes = 0;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    for (const [k, lines] of byBlock) {
-      const [bx, by] = k.split(',').map(Number), objects: THREE.Object3D[] = [];
-      for (const timber of [false, true]) {
-        const ls = lines.filter((l) => !!l.timber === timber);
-        const n = ls.reduce((a, l) => a + Math.max(2, Math.round(l.poles)), 0);
-        if (!n) continue;
-        const mesh = new THREE.InstancedMesh(this.pole[timber ? 1 : 0], this.props.material, n);
+    for (const blk of blocks) {
+      const objects: THREE.Object3D[] = [];
+      for (const pl of blk.poles) {
+        const n = pl.ids.length;
+        const mesh = new THREE.InstancedMesh(this.pole[pl.timber ? 1 : 0], this.props.material, n);
+        mesh.instanceMatrix = new THREE.InstancedBufferAttribute(pl.m, 16);
         // (an instance colour, as the city's props have: the same program)
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3);
-        const ids: string[] = [];
-        let i = 0;
-        for (const l of ls) {
-          // the cross-arm across the line
-          q.setFromAxisAngle(up, l.turn + Math.PI / 2);
-          s.set(1, l.height / POLE_H, 1);
-          for (const [x, y] of polesOf(l)) {
-            mesh.setMatrixAt(i++, m.compose(p.set(x, this.terrain.heightAt(x, y), -y), q, s));
-            ids.push(l.id);
-          }
-        }
-        mesh.computeBoundingSphere();
+        mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(pl.sphere[0], pl.sphere[1], pl.sphere[2]), pl.sphere[3]);
         mesh.matrixAutoUpdate = false;
         mesh.name = 'props';
-        this.owners.set(mesh, ids);
+        this.owners.set(mesh, pl.ids);
         objects.push(mesh);
         bytes += n * 76;
       }
-      // the wires: three conductors and the low-voltage line, between each pole and the next, as the city's cables
-      const pos: number[] = [];
-      for (const l of lines) {
-        const ps = polesOf(l), sc = l.height / POLE_H, nx = -Math.sin(l.turn), ny = Math.cos(l.turn);
-        for (let k2 = 0; k2 + 1 < ps.length; k2++) {
-          const [x0, y0] = ps[k2], [x1, y1] = ps[k2 + 1], len = Math.hypot(x1 - x0, y1 - y0);
-          const h0 = this.terrain.heightAt(x0, y0), h1 = this.terrain.heightAt(x1, y1);
-          for (const [off, top, sagF] of WIRES) {
-            const sag = sagF * len;
-            let px = 0, py = 0, pz = 0;
-            for (let sg = 0; sg <= 8; sg++) {
-              const f = sg / 8, x = x0 + (x1 - x0) * f + nx * off, y = y0 + (y1 - y0) * f + ny * off;
-              const z = h0 + (h1 - h0) * f + top * sc - sag * 4 * f * (1 - f);
-              if (sg) pos.push(px, pz, -py, x, z, -y);
-              px = x; py = y; pz = z;
-            }
-          }
-        }
-      }
-      if (pos.length) {
+      if (blk.wires) {
         const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.computeBoundingSphere();
+        g.setAttribute('position', new THREE.BufferAttribute(blk.wires, 3));
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(blk.wsphere[0], blk.wsphere[1], blk.wsphere[2]), blk.wsphere[3]);
         const w = new THREE.LineSegments(g, this.cableMat);
-        w.name = `cables_placed_${bx}_${by}`;
+        w.name = `cables_placed_${blk.bx}_${blk.by}`;
         w.matrixAutoUpdate = false;
         objects.push(w);
-        bytes += pos.length * 4;
+        bytes += blk.wires.byteLength;
       }
       for (const o of objects) this.group.add(o);
-      this.batches.push({ objects, x: (bx + 0.5) * BLOCK, z: -(by + 0.5) * BLOCK });
+      this.batches.push({ objects, x: (blk.bx + 0.5) * BLOCK, z: -(blk.by + 0.5) * BLOCK });
     }
     if (this.group.children.length) this.scene.add(this.group);
     memory.remove('powerlines', this.bytes);

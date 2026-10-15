@@ -19,9 +19,9 @@ import { host } from '../host';
 import { regenBlock } from '../regen';
 import { Note, Row, setData, setDataStep } from '../ui/props';
 import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
-import { roadIndex } from './cityRoads';
+import { place } from '../../render/placeWorker';
 import { SPECIES_NAMES } from '../ext/plants/module';
-import { VEG_MASK_N, type VegArea, type VegAreaRec } from '../../data/worldEdits';
+import type { VegArea, VegAreaRec } from '../../data/worldEdits';
 
 const GROUP = 'g:vegareas';
 const isArea = (e: EntityBase) => e.kind === 'vegetation' && e.data.area === true;
@@ -50,40 +50,19 @@ addDrawTool({ id: 'place.vegetation', closed: true, noun: 'planted area', done: 
 addOutlineOwner((e) => (isArea(e) ? ringOf(e) : null));
 
 // ------------------------------------------------------------------ into the blocks
-/** where the area may plant in a block: inside, off water, buildings (a cell a quarter covered) and roads */
-function maskFor(ring: Pt[], ci: number, cj: number): Uint8Array | null {
-  const h = host(), f = h.frame, c = f.chunk / VEG_MASK_N, x0 = f.detail[0] + ci * f.chunk, y0 = f.detail[1] + cj * f.chunk;
-  const bits = new Uint8Array((VEG_MASK_N * VEG_MASK_N) >> 3);
-  let any = false;
-  for (let j = 0; j < VEG_MASK_N; j++) for (let i = 0; i < VEG_MASK_N; i++) {
-    const x = x0 + (i + 0.5) * c, y = y0 + (j + 0.5) * c;
-    if (!inside(x, y, ring)) continue;
-    const g = h.groundClassAt(x, y);
-    if (g !== null && ((g & 15) === 9 || g >> 4 >= 4)) continue;
-    if (roadIndex.loaded && roadIndex.nearest(x, y, 1.5)) continue;
-    const o = j * VEG_MASK_N + i;
-    bits[o >> 3] |= 1 << (o & 7);
-    any = true;
-  }
-  return any ? bits : null;
-}
-
-const b64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
-
-/** the blocks an area's outline covers */
-function blocksOf(ring: Pt[]): string[] {
-  const f = host().frame, b = bboxOf(ring, 0), out: string[] = [];
-  for (let cj = Math.floor((b[1] - f.detail[1]) / f.chunk); cj <= Math.floor((b[3] - f.detail[1]) / f.chunk); cj++) {
-    for (let ci = Math.floor((b[0] - f.detail[0]) / f.chunk); ci <= Math.floor((b[2] - f.detail[0]) / f.chunk); ci++) {
-      if (ci >= 0 && cj >= 0 && ci < f.chunksX && cj < f.chunksY) out.push(`${ci},${cj}`);
-    }
-  }
-  return out;
-}
-
-/** the area into the blocks' edits (out of those it left), and their plants made again */
+/** the area into the blocks' edits (out of those it left), and their plants made again; its masks are made in the
+ *  place worker (src/gen/place/areas.ts), a newer ask for the same area replacing one on its way */
+const asked = new Map<string, number>();
 async function write(e: EntityBase | null, id: string): Promise<void> {
-  if (e && !roadIndex.loaded) await roadIndex.load().catch(() => {});
+  const mine = (asked.get(id) ?? 0) + 1;
+  asked.set(id, mine);
+  let masks: Record<string, string> = {};
+  if (e && shown(e)) {
+    const d = e.data;
+    const area: VegAreaRec = { id, name: e.name, ring: ringOf(e), mix: d.mix as number[], density: Number(d.density), k: d.k as [number, number], seed: Number(d.seed) };
+    masks = await place<Record<string, string>>({ type: 'vegmask', area });
+    if (asked.get(id) !== mine) return;
+  }
   const blocks = host().worldEdits.data.blocks, touched = new Set<string>();
   for (const [k, b] of Object.entries(blocks)) {
     const l = b.plants?.areas;
@@ -94,12 +73,10 @@ async function write(e: EntityBase | null, id: string): Promise<void> {
     if (!Object.keys(b).length) delete blocks[k];
     touched.add(k);
   }
-  if (e && shown(e)) {
-    const d = e.data, ring = ringOf(e);
-    for (const k of blocksOf(ring)) {
-      const [ci, cj] = k.split(',').map(Number), m = maskFor(ring, ci, cj);
-      if (!m) continue;
-      const a: VegArea = { id, mask: b64(m), mix: (d.mix as number[]).map((v) => +v.toFixed(3)), density: Number(d.density), k: d.k as [number, number], seed: Number(d.seed), ...(d.clear ? { clear: true } : {}) };
+  if (e) {
+    const d = e.data;
+    for (const [k, mask] of Object.entries(masks)) {
+      const a: VegArea = { id, mask, mix: (d.mix as number[]).map((v) => +v.toFixed(3)), density: Number(d.density), k: d.k as [number, number], seed: Number(d.seed), ...(d.clear ? { clear: true } : {}) };
       const b = (blocks[k] ??= {}), p = (b.plants ??= {});
       (p.areas ??= []).push(a);
       touched.add(k);
@@ -163,12 +140,13 @@ export function vegAreasModule(): AccraModule {
     apply(e, prev) {
       if (!isArea(e)) return;
       const same = prev && prev.data === e.data && prev.visible === e.visible;
-      if (!same && prev !== undefined) void write(e, e.id);
-      else if (!prev && !host().worldEdits.data.vegAreas?.some((r) => r.id === e.id)) void write(e, e.id);
+      const fail = (err: unknown) => console.warn('planted area', err);
+      if (!same && prev !== undefined) void write(e, e.id).catch(fail);
+      else if (!prev && !host().worldEdits.data.vegAreas?.some((r) => r.id === e.id)) void write(e, e.id).catch(fail);
     },
     removed(e) {
       if (!isArea(e)) return;
-      void write(null, e.id);
+      void write(null, e.id).catch((err: unknown) => console.warn('planted area', err));
     },
     save() {
       const list: VegAreaRec[] = Object.values(useEditor.getState().entities).filter(isArea).map((e) => ({

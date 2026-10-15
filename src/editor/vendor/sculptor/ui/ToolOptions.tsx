@@ -399,6 +399,14 @@ export default function ToolOptions() {
         {b ? editBridge(b) : <Hint>click the terrain to place a bridge (or ＋ Add) · pillars drop to terrain · carry a drawn road in the Bridges panel</Hint>}
       </>
     );
+  } else if (tool === 'place.aquatic') {
+    content = (
+      <>
+        <span className="to-name">fishing beach</span>
+        <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ Close it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click round the beach and the water off it · Enter or a double-click closes it · canoes drawn up and afloat, smokers and umbrellas: how many in Properties</Hint>
+      </>
+    );
   } else if (tool === 'place.settlement') {
     content = (
       <>

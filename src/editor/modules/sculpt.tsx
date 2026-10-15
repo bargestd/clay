@@ -20,7 +20,8 @@ import { host } from '../host';
 import { addStrokeTool } from '../extensions';
 import { regenBlock } from '../regen';
 import { Note, Row } from '../ui/props';
-import { SCULPT_N, SCULPT_P, packTile, unpackTile, type SculptData } from '../../gen/sculpt';
+import { SCULPT_N, SCULPT_P, latticeOwners, packTile, unpackTile, type SculptData } from '../../gen/sculpt';
+import { placeSculpt } from '../../render/placeWorker';
 import type { LayerKind } from '../../workers/protocol';
 import { assetsGroundChanged } from './placedAssets';
 import { linesGroundChanged } from './powerLines';
@@ -64,6 +65,9 @@ function publish(keys: Iterable<string>, rect?: Map<string, [number, number, num
   // (the culling boxes grow with the highest raise and deepest cut)
   h.sculptAtlas();
   if (workers && Object.keys(out).length) h.pool.setSculpt({ type: 'sculpt', grid: grid(), tiles: out });
+  // (the place worker keeps the same ground: a water body's bed is made against it; as the generation workers, at a
+  // stroke's end, not each dab)
+  if (workers && Object.keys(out).length) placeSculpt(out);
 }
 
 /** the composite tiles the layers make for these blocks; what changed is published, and rebuilt in the workers */
@@ -104,17 +108,7 @@ interface Stroke { tool: SculptTool; tiles: Tiles; keys: Set<string>; last: { x:
 let stroke: Stroke | null = null;
 const lastRow = { id: '', tool: '', at: 0 };
 
-/** every tile a lattice point (i, j) is in: its own block's, and its neighbours' where it lies on their edge */
-function owners(i: number, j: number, gx: number, gy: number, out: [string, number][]): number {
-  let n = 0;
-  const ci = Math.floor(i / SCULPT_N), cj = Math.floor(j / SCULPT_N);
-  for (const a of [ci, ci - 1]) for (const b of [cj, cj - 1]) {
-    const li = i - a * SCULPT_N, lj = j - b * SCULPT_N;
-    if (a < 0 || b < 0 || a >= gx || b >= gy || li < 0 || lj < 0 || li > SCULPT_N || lj > SCULPT_N) continue;
-    out[n++] = [`${a},${b}`, lj * SCULPT_P + li];
-  }
-  return n;
-}
+const owners = latticeOwners;
 const own: [string, number][] = [['', 0], ['', 0], ['', 0], ['', 0]];
 
 /** one stamp of the brush at local (x, y) */
@@ -232,29 +226,6 @@ export function carveLayer(name: string, box: [number, number, number, number], 
   if (!keys.size) return false;
   useEditor.getState().addEntity(entity({ id: nextId('sculpt'), name, kind: 'terrain', parentId: GROUP, data: { sculpt: true, tool: 'sculpt.lower', tiles, strokes: 1 } }), false, name);
   return true;
-}
-
-/** the tiles of a layer that makes the ground over a box what `target` says: the height it should have at a lattice
- *  point, given the height there without this layer (null: leave it). A water body's bed (src/editor/modules/water.tsx).
- *  `mine`: the layer's own tiles while it is in the ground, left out of "without" */
-export function shapeTiles(box: [number, number, number, number], target: (x: number, y: number, cur: number) => number | null, mine?: Tiles): Tiles {
-  const h = host(), g = grid(), c = g.chunk / SCULPT_N, comp = composite();
-  const tiles: Tiles = {};
-  for (let j = Math.floor((box[1] - g.y0) / c); j <= Math.ceil((box[3] - g.y0) / c); j++) {
-    for (let i = Math.floor((box[0] - g.x0) / c); i <= Math.ceil((box[2] - g.x0) / c); i++) {
-      const n = owners(i, j, g.gx, g.gy, own);
-      if (!n) continue;
-      const px = g.x0 + i * c, py = g.y0 + j * c, [k0, o0] = own[0];
-      const cur = h.terrain.unsculptedAt(px, py) + (comp[k0]?.[o0] ?? 0) - (mine?.[k0]?.[o0] ?? 0);
-      const t = target(px, py, cur);
-      if (t === null || Math.abs(t - cur) < 0.005) continue;
-      for (let k = 0; k < n; k++) {
-        const [key, o] = own[k];
-        (tiles[key] ??= new Float32Array(SCULPT_P * SCULPT_P))[o] = t - cur;
-      }
-    }
-  }
-  return tiles;
 }
 
 // ------------------------------------------------------------------ the module

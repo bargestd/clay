@@ -52,14 +52,26 @@ export function kitTextures(renderer: THREE.WebGLRenderer, level: number): Promi
   return loading;
 }
 
-/** the kit material, one-sided or two-sided (its program shared by every kit model) */
-export function kitMaterial(shared: SharedUniforms, side: THREE.Side): THREE.MeshStandardMaterial {
+/** the kit material, one-sided or two-sided (its program shared by every kit model); `float`: its own program for
+ *  things afloat, which ride the swell (a slow heave and roll from the clock, each instance at its own phase: a few
+ *  instructions a vertex, nothing on the CPU) */
+export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side });
+  if (float) m.defines = { KIT_FLOAT: 1 };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms, { uNight: shared.uNight }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, uniforms, { uNight: shared.uNight, uGrass: shared.uGrass }, streetLightUniforms(shared));
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aKit;\nattribute vec2 aKUv;\nvarying vec4 vKit;\nvarying vec2 vKUv;\nvarying vec3 vPW;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aKit;\nattribute vec2 aKUv;\nvarying vec4 vKit;\nvarying vec2 vKUv;\nvarying vec3 vPW;\nuniform vec4 uGrass;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef KIT_FLOAT
+        #ifdef USE_INSTANCING
+          float kPh = dot(instanceMatrix[3].xz, vec2(0.131, 0.0719));
+        #else
+          float kPh = 0.0;
+        #endif
+          transformed.y += sin(uGrass.x * 0.83 + kPh) * 0.09 + transformed.z * sin(uGrass.x * 0.61 + kPh * 1.7) * 0.035
+            + transformed.x * sin(uGrass.x * 0.47 + kPh * 0.6) * 0.008;
+        #endif
         vKit = aKit * vec4(1.0, 1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0);
         vKUv = aKUv;
         #ifdef USE_INSTANCING
@@ -105,6 +117,6 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side): THREE.Mes
         totalEmissiveRadiance += diffuseColor.rgb * vKit.w * (0.15 + uNight * 1.4);
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vPW)) * 0.5;`);
   };
-  m.customProgramCacheKey = () => 'propskit';
+  m.customProgramCacheKey = () => (float ? 'propskit-float' : 'propskit');
   return m;
 }
