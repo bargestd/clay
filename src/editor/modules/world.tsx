@@ -79,6 +79,8 @@ function cloudField(k: 'coverage' | 'density' | 'altitude' | 'windHeading' | 'wi
         else if (k === 'windSpeed') st.cloud.wind.speed = Number(v);
         else st.cloud.shape[k] = Number(v);
       }
+      // (the cover dims the sun: src/render/weather.ts)
+      if (k === 'coverage') host().weather().set({ cover: Number(v) });
       cloudWant[k] = Number(v);
       rebakeSky();
     },
@@ -254,6 +256,8 @@ export const weatherModule = () => settingsModule({
       set: (v, d) => {
         // a weather sets the row's own numbers and the clouds' cover (both rows then keep them)
         const w = WEATHERS[String(v)] ?? WEATHERS.clear, s = useEditor.getState();
+        // (its cover dims the sun on every preset, the volumetric clouds or none)
+        host().weather().set({ cover: w.cover });
         if (d.rain === w.rain && d.dust === w.dust && d.wind === w.wind && d.lightning === w.lightning) return;
         queueMicrotask(() => {
           const st = useEditor.getState(), me = st.entities.weather, cl = st.entities.clouds, sky = st.entities.sky;
@@ -370,7 +374,7 @@ export const inlandModule = () => settingsModule({
   view: (hidden) => { const w = host().gpuSea()?.inland; if (w) w.on = !hidden; },
   id: 'inland', kind: 'water', name: 'Inland water', title: 'Inland water',
   fields: [
-    { k: 'on', label: 'Drawn (off: the terrain paints it)', type: 'bool', group: 'Inland water', get: () => host().gpuSea()?.inland?.on, set: (v) => { const i = host().gpuSea()?.inland; if (i) i.on = v === true; } },
+    { k: 'on', label: 'Drawn', type: 'bool', group: 'Inland water', get: () => host().gpuSea()?.inland?.on, set: (v) => { const i = host().gpuSea()?.inland; if (i) i.on = v === true; } },
     {
       k: 'pin', label: 'Look', type: 'choice', group: 'Inland water',
       options: [{ value: '', label: 'by the water in view' }, { value: 'lake', label: 'lake' }, { value: 'river', label: 'river' }, { value: 'lagoon', label: 'lagoon' }],
@@ -405,6 +409,21 @@ function densityField(k: 'traffic' | 'people' | 'birds', label: string): Field {
     set: () => { /* read by main.ts when street life starts */ },
   };
 }
+
+// ------------------------------------------------------------------ sound
+/** the game's sound as a whole (src/sound/ambience.ts): on or off (the eye too), its level, the city's own */
+export const ambienceModule = () => settingsModule({
+  view: (hidden) => host().ambience?.setMuted(hidden),
+  id: 'ambience', kind: 'sound', name: 'Sound', title: 'Sound',
+  fields: [
+    { k: 'on', label: 'Sound', type: 'bool', group: 'Sound', get: () => (host().ambience ? !host().ambience!.isMuted : undefined), set: (v) => host().ambience?.setMuted(v !== true) },
+    { k: 'volume', label: 'Volume', type: 'number', min: 0, max: 1.5, step: 0.01, group: 'Sound', get: () => host().ambience?.level, set: (v) => host().ambience?.setVolume(Number(v)) },
+    { k: 'city', label: "The city's own (surf, traffic, markets)", type: 'bool', group: 'Sound', get: () => host().ambience?.cityOn, set: (v) => host().ambience?.setCity(v === true) },
+  ],
+  note: () => (host().ambience
+    ? `The surf from the nearest sea, the traffic from the nearest main road (quieter at night), the markets' crowds by day; the sounds placed with the Sound tool; the weather's rain, wind and thunder. The loudest ${host().q.sounds} at once. It starts on the first click or key.`
+    : 'No sound on this preset (Quality.sounds 0).'),
+});
 
 export const lifeModule = () => settingsModule({
   view: (hidden) => host().life()?.setEnabled(!hidden),

@@ -21,3 +21,6 @@ test-results/
 # OS / editor
 .DS_Store
 .idea/
+
+# a copy of the spiderbench project kept beside the game for the vegetation work (its own repository; not this one)
+spiderbench/

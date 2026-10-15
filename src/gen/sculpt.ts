@@ -32,12 +32,14 @@ export class SculptField {
     if (tiles) for (const k in tiles) this.set(k, tiles[k]);
   }
 
-  /** a block's tile (null: it is not sculpted any more) */
-  set(key: string, t: Float32Array | null): void {
+  /** a block's tile (null: it is not sculpted any more); `extent`: its highest raise and deepest cut, when the caller
+   *  knows them (they are found here otherwise) */
+  set(key: string, t: Float32Array | null, extent?: [number, number]): void {
     const [ci, cj] = key.split(',').map(Number);
     if (ci < 0 || cj < 0 || ci >= this.d.gx || cj >= this.d.gy) return;
     this.grid[ci * this.d.gy + cj] = t ?? undefined;
-    if (t) for (let k = 0; k < t.length; k++) { const v = t[k]; if (v > this.up) this.up = v; else if (-v > this.down) this.down = -v; }
+    if (t && extent) { this.up = Math.max(this.up, extent[0]); this.down = Math.max(this.down, extent[1]); }
+    else if (t) for (let k = 0; k < t.length; k++) { const v = t[k]; if (v > this.up) this.up = v; else if (-v > this.down) this.down = -v; }
   }
 
   tile(ci: number, cj: number): Float32Array | undefined {

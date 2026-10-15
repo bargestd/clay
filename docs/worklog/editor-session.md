@@ -746,6 +746,76 @@ none: 7.30 -> 7.10 ms (no cost above noise). Main thread: a few AudioParam ramps
 To polish: no city ambience of its own yet (surf along the whole coast, traffic on the main roads, the markets): only
 what is placed and the weather's; the sounds are Clay's synthesised stand-ins, not recordings.
 
+## 15 Oct 2026: the open items done, and the tools refined (Kobina: "do these", then the tools)
+
+**The road bake on the live data** (`tools/editor/baketest.mjs`): a stretch of way 172920772 near Makola (0.2 to 0.6
+of its 691 m) given concrete in `public/edits/city-edits.json`, baked through the dev server's `/__bake` (roads, kits,
+pack, copy: 236 s), then the edit taken out and baked again (414 s on a loaded machine): every file back as it was
+(manifest, ways-baked/-edit/ways.json, traffic.bin, every r_ and w_ pack, the two kit .gen.ts files). A bake of no
+edits rewrites no pack. The surface edit rewrote 49 of the 153 road packs (cols 10-15, rows 1-9): far more than the
+stretch's own two, so something in the roads stage depends on more than the way itself (not found yet: the surface
+classifier's training set leaves main roads out, and no running random stream is there). Correct, but a player
+downloads 49 packs after one surface edit. The test script's first try read the bake as finished before it had
+started (the POST answers before the bake marks itself running): it now waits for `startedAt`.
+
+**A heavy sky takes the sun in** (`Weather.overcastLight`, after the lighting sets the sun each frame): the cloud cover
+past half and the rain take the sun's light down by up to 82% and lift the hemisphere's fill by up to 70%, eased over
+three seconds; nothing at night or under a clear sky. The cover comes from the weather's preset and the Clouds row's
+cover, on every preset (`WeatherState.cover`).
+
+**Effects**: smoke with a fire within 5 m under it, burning rubbish, and a fishing beach's smokers glow warm from below
+at night (the young puffs, their undersides; the glow rides in the kind's number: `aA.w` = kind + glow/2). Spray reads
+as drops: the puff's core only, thinning to a glitter past 25 to 140 m.
+
+**Fishing beaches**: canoes drawn up in rows of one to five side by side, each 82 to 118% of the length; smokers in
+runs of two and three (as at Chorkor), a fish seller's table landward of half of them and a polytank by every fourth;
+one to three plastic chairs under each umbrella; a truck pusher's cart for every eight canoes.
+
+**The city's own sound** (`src/gen/place/cityAmb.ts`, in the place worker; `ambience.ts`): the surf from the nearest
+sea (the ground sampled on seven rings of sixteen points round the camera, 20 to 600 m), the traffic from the nearest
+main road (the names data's motorways, trunk and primary roads, filed in 250 m cells once; quieter at night), and a
+market crowd at each market point (the names data's markets, one within 150 m, 05:30 to 19:30), all panned to their
+side. A **Sound** row (Layers) turns it all off (its eye too), sets its level, and turns the city's own off. The ask
+is five times a second; its answer took 7 to 10 ms in the worker (a few ms of work behind the busy queue).
+
+**Brush strokes off the page** (`src/gen/place/strokes.ts`): a sculpt stamp is Clay's kernel run in the place worker
+over its own ground (kept in step: each stamp sees the ones before); the changed tiles come back whole with the
+atlas's rows already packed in half floats (`src/gen/sculptPack.ts`) and their extent, so the page swaps them in and
+copies rows (`SculptAtlas.setPacked`) and loops over no point. The stroke's own changes, and the row it joins with
+them added, come from the worker at the end. Paint stamps and both modules' layer composition (an eye, an undo) are
+done there too. Stamps, compositions and ends queue on one chain, in order.
+Measured (`tools/editor/toolscheck.mjs --steps=strokes`, High, 1600x960, vsync on): the same stamp run on the page as
+it was: 1.1 / 5.7 / 57 to 64 ms (radius 24 / 200 / 1,000 m); a 30-move stroke now: no long task while drawing at any
+radius. After the stroke ends there is still one long task of about 90 ms: the profile puts it in React (Clay's
+panels re-rendering for the new row: createElement and jsxDEV, a development build) and three's render, not the
+stroke. The session's first stroke also pays 72 ms (the atlas made, the sculpt shader variant).
+
+**Old water** (Kobina: "when I hide the sea and inland water... I see an old water shader beneath them. delete
+that"): while gpuocean is the water (`TerrainRenderer.setWaterOwned`, every frame from main.ts), the terrain never
+paints its old teal water: what it draws under the sea is the bed (wet sand at the waterline to dark silt by 12 m
+deep), under the lagoons and rivers mud, one noise fetch a pixel. Seen through the water's edge (unchanged from the
+air: screenshots) or with the water hidden. Low and Medium, and a browser without WebGPU, keep the painted water:
+there it is the only water there is. Cost (`tools/editor/bedprof.mjs`, 1920x1080 High, uncapped, 5 rounds, load
+8): the shore 7.30 -> 7.20 ms, the Korle lagoon 9.40 -> 9.60 ms (within this load's noise).
+
+**The tools** (Kobina's three):
+1. Sculpt and paint radius from 0.5 m (Clay's 2). The ground's sculpt lattice is 3.9 m, so a brush under half of that
+   moves the one lattice point nearest the pointer (0.5 m at strength 2 raised the ground under it 10.75 -> 11.44 m);
+   a paint brush under 5 m paints the one 10 m cell under it. A press or a drag with a tool armed keeps the tool's
+   cursor (`MouseNav.cursors`, off while a tool is armed; the camera tools keep theirs): checked, the canvas keeps the
+   tool's glyph through a press and a drag.
+2. The selection box, the brush ring, a building's and a wall's outline, the outline being drawn and a sound's reach
+   are thick lines (`src/editor/fatLine.ts`: three's screen-space lines, 2.5 to 3 px of #ffd21a over a 5.5 to 6 px
+   dark halo, over everything; points written into one buffer, no allocation as the pointer moves).
+3. The brush ring has the pointer in its middle as seen: a circle on the ground seen at a slant is an ellipse whose
+   middle is not the point it is drawn round, so the point is moved until the ring's middle on screen is the pointer
+   (up to eight passes). Measured at three places: 0.1, 0.2 and 4 px off (it was up to 16 px), and the cursors'
+   hotspot is now their glyph's middle (pixel 12 of 24; Clay had 15).
+
+Also: `spiderbench/` (the vegetation session's copy of that project) is in `.gitignore`.
+Not measured this round: effects and sound again after the glow and the city's sound (the machine went to load 13:
+both runs' frames swung 7 to 17 ms between rounds, unusable); a production build's stroke end.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -781,6 +851,9 @@ what is placed and the weather's; the sounds are Clay's synthesised stand-ins, n
 - `node tools/editor/fxprof.mjs`: six effects and a worst case shown and hidden in turn, ground and air.
 - `check.mjs --steps=sound`: the surf and a crowd put down with the tool, heard, then in the rain; undone.
 - `node tools/editor/soundprof.mjs`: twelve sounds and a storm's beds against none.
+- `node tools/editor/baketest.mjs [--keep]`: the road bake on the live data, with an edit and back, every file compared.
+- `node tools/editor/toolscheck.mjs [--steps=radius,cursor,ring,lines,strokes,water]`: the refined tools checked.
+- `node tools/editor/bedprof.mjs`: the bed under gpuocean against the old painted water; the city sound's ask.
 
 ## Gotchas
 

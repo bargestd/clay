@@ -13,6 +13,7 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { Btn, Color, Section, Select } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
+import { EDITOR_LINE, FatLine } from '../fatLine';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
@@ -233,16 +234,14 @@ function lineOf(e: EntityBase): number[] {
   return d ? Array.from(d.pts.subarray(d.at[i], d.at[i + 1])) : [];
 }
 
-const outline = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xf06808, depthTest: false }));
-outline.frustumCulled = false;
-outline.renderOrder = 998;
+/** thick and bright over anything (src/editor/fatLine.ts) */
+const outline = new FatLine(4096, EDITOR_LINE.select, 2.5, 'editor_wall_outline');
 function drawOutline(e: EntityBase | null): void {
-  if (!outline.parent) host().scene.add(outline);
+  if (!outline.group.parent) host().scene.add(outline.group);
   const q = e ? lineOf(e) : [];
   const h = host(), top = e ? Number(e.data.h) + 0.15 : 0, p = new Float32Array((q.length / 2) * 3);
   for (let k = 0; k < q.length; k += 2) p.set([q[k], h.terrain.heightAt(q[k], q[k + 1]) + top, -q[k + 1]], (k / 2) * 3);
-  outline.geometry.dispose();
-  outline.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3));
+  outline.through(p, p.length / 3, false);
   outline.visible = q.length >= 4;
 }
 

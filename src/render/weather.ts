@@ -14,6 +14,8 @@ import type { SharedUniforms } from './materials';
 export interface WeatherState {
   /** rain, 0..1 (0 dry) */
   rain: number;
+  /** the cloud cover, 0..1: past half it dims the sun and lifts the sky's fill (overcastLight) */
+  cover: number;
   /** harmattan dust, 0..1 */
   dust: number;
   /** wind (m/s) and where it comes from (degrees from north) */
@@ -25,7 +27,7 @@ const DUST = new THREE.Color(0.78, 0.65, 0.5).convertSRGBToLinear();
 const BOX = 70, FALL = 9;
 
 export class Weather {
-  state: WeatherState = { rain: 0, dust: 0, wind: 2, windFrom: 225, lightning: false };
+  state: WeatherState = { rain: 0, cover: 0.3, dust: 0, wind: 2, windFrom: 225, lightning: false };
   /** a flash, as it happens (its thunder: src/sound/ambience.ts) */
   onFlash: (() => void) | null = null;
   private rainMesh: THREE.Mesh | null = null;
@@ -151,6 +153,21 @@ export class Weather {
     (this.flash.material as THREE.ShaderMaterial).uniforms.uA.value = a;
     this.flash.visible = a > 0;
     void camera;
+  }
+
+  /**
+   * Under a heavy sky the sun goes in (a frame, after the lighting has set the sun and the sky's fill): the cloud cover
+   * past half and the rain take the sun's light down by up to 82% and lift the hemisphere's fill by up to 70%, so the
+   * shadows soften as the light goes diffuse. Eased over a few seconds; nothing when the sky is clear or at night.
+   */
+  private dim = 0;
+  overcastLight(sun: THREE.Light, hemi: THREE.Light, night: boolean, dt: number): void {
+    const s = this.state, c = Math.min(1, Math.max(0, (s.cover - 0.55) / 0.42));
+    const want = Math.max(c * c * (3 - 2 * c), Math.min(1, s.rain * 1.2));
+    this.dim += (want - this.dim) * Math.min(1, dt / 3);
+    if (this.dim < 0.002 || night) return;
+    sun.intensity *= 1 - 0.82 * this.dim;
+    hemi.intensity *= 1 + 0.7 * this.dim;
   }
 
   /** what it draws (none when the weather is clear) */

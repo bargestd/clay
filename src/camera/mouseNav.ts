@@ -37,6 +37,9 @@ export class MouseNav {
   enabled = true;
   /** a plain left drag: orbit (the default), or the editor's pan, look (its fly camera) or zoom tool */
   leftDrag: LeftDrag = 'orbit';
+  /** whether a drag shows its own cursor (move, grabbing…); the editor turns it off while a tool is armed, which keeps
+   *  the tool's cursor through a press and a drag */
+  cursors = true;
 
   constructor(private readonly cam: FreeCamera, private readonly canvas: HTMLCanvasElement, private readonly picker: Picker,
     private readonly terrain: TerrainSampler) {
@@ -71,7 +74,7 @@ export class MouseNav {
     else if (e.button === 0 && this.leftDrag === 'zoom') { this.pivot.copy(this.pick(e.clientX, e.clientY)); this.mode = 'zoom'; }
     else if (e.button === 0) this.startOrbit(e.clientX, e.clientY);
     const m = this.mode as Mode;   // set inside startPan/startOrbit, which TS narrowing can't see
-    this.canvas.style.cursor = m === 'pan' ? 'grabbing' : m === 'orbit' ? 'move' : m === 'zoom' ? 'zoom-in' : 'crosshair';
+    if (this.cursors) this.canvas.style.cursor = m === 'pan' ? 'grabbing' : m === 'orbit' ? 'move' : m === 'zoom' ? 'zoom-in' : 'crosshair';
   }
 
   private move(e: PointerEvent): void {

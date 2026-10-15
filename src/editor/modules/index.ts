@@ -5,7 +5,7 @@ import { registerSelectionMenu } from '@sculptor/state/selectionMenu';
 import { setEditPolicy, useEditor } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
 import { moduleOf, registerAccra } from '../accra';
-import { weatherModule, cloudsModule, groundModule, inlandModule, lifeModule, moonModule, seaModule, skyBackdropModule, skyModule, starsModule, sunModule } from './world';
+import { ambienceModule, weatherModule, cloudsModule, groundModule, inlandModule, lifeModule, moonModule, seaModule, skyBackdropModule, skyModule, starsModule, sunModule } from './world';
 import { sculptModule } from './sculpt';
 import { paintModule } from './paint';
 import { powerLinesModule } from './powerLines';
@@ -66,6 +66,8 @@ export function registerAccraModules(): void {
   registerAccra(aquaticModule());
   registerAccra(fxModule());
   registerAccra(soundModule());
+  // (after the sounds: both are `sound`, and a placed sound's kind finds the first; this row goes by its id)
+  registerAccra(ambienceModule());
   registerSelectionMenu();
   registerCanvasMenu();
   // what Layers' Group, Duplicate, Delete and drag may do to the game's rows (Clay's store asks: EditPolicy)

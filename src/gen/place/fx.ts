@@ -24,8 +24,8 @@ const DEFAULT_COL: Record<string, [number, number, number]> = {
 };
 export const fxColour = (kind: string): string => '#' + (DEFAULT_COL[kind] ?? DEFAULT_COL.smoke).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 
-/** one draw's instances: a = the emitter (x, its height, z three.js) and its kind's number; b = phase, life, rise,
- *  size; c = strength, colour r g b (0..1) */
+/** one draw's instances: a = the emitter (x, its height, z three.js) and its kind's number plus half its glow (0..1:
+ *  how much a fire under it lights the smoke at night); b = phase, life, rise, size; c = strength, colour r g b (0..1) */
 export interface FxPart { a: Float32Array; b: Float32Array; c: Float32Array; n: number }
 export interface FxBlock { bx: number; by: number; blend: FxPart | null; add: FxPart | null; sphere: [number, number, number, number] }
 
@@ -39,6 +39,11 @@ const hex = (s: string | undefined, d: [number, number, number]): [number, numbe
 export function fxBlocks(list: readonly FxPlace[], per: number, terrain: TerrainSampler): FxBlock[] {
   interface Acc { parts: Record<'blend' | 'add', number[][]>; lo: number[]; hi: number[] }
   const blocks = new Map<string, Acc>();
+  // (smoke with a fire under it, within 5 m, glows from below at night; burning rubbish always has its fire; a
+  // fishing beach's smokers have their embers)
+  const fires = list.filter((f) => !f.hidden && f.kind === 'fire');
+  const glowOf = (f: FxPlace) => (f.kind === 'burning' ? 1 : f.kind !== 'smoke' ? 0
+    : fires.some((g) => Math.hypot(g.x - f.x, g.y - f.y) < 5) ? 1 : f.zone ? 0.45 : 0);
   for (const f of list) {
     if (f.hidden) continue;
     const k = FX_KINDS[f.kind] ?? FX_KINDS.smoke, ki = Math.max(0, FX_KIND_IDS.indexOf(f.kind)), s = f.size ?? 1, st = f.strength ?? 1;
@@ -48,13 +53,13 @@ export function fxBlocks(list: readonly FxPlace[], per: number, terrain: Terrain
     const key = `${Math.floor(f.x / BLOCK)},${Math.floor(f.y / BLOCK)}`;
     let acc = blocks.get(key);
     if (!acc) blocks.set(key, (acc = { parts: { blend: [[], [], []], add: [[], [], []] }, lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] }));
-    const t = acc.parts[k.add ? 'add' : 'blend'];
+    const t = acc.parts[k.add ? 'add' : 'blend'], kw = ki + glowOf(f) * 0.5;
     // (a column's reach: its top, and as far as the wind may carry it)
     const top = k.top * Math.max(0.5, s), reach = top * 0.8 + k.size * s * 3;
     const lo = [f.x - reach, y - 2, -f.y - reach], hi = [f.x + reach, y + top, -f.y + reach];
     for (let i = 0; i < 3; i++) { acc.lo[i] = Math.min(acc.lo[i], lo[i]); acc.hi[i] = Math.max(acc.hi[i], hi[i]); }
     for (let i = 0; i < n; i++) {
-      t[0].push(f.x, y, -f.y, ki);
+      t[0].push(f.x, y, -f.y, kw);
       t[1].push((i + 0.5) / n, k.life * Math.sqrt(Math.max(0.3, s)), k.rise * Math.sqrt(Math.max(0.3, s)), k.size * s);
       t[2].push(st, r, g, b);
     }

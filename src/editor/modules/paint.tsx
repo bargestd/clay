@@ -6,14 +6,15 @@
 // it, each stroke is one undo step, and a row can be given another class whole. Saved in world.json `paint`.
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { smoothstep } from '@sculptor/math/prng';
 import { Section, Select } from '@sculptor/ui/controls';
 import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addStrokeTool } from '../extensions';
 import { useTools } from '../tools';
 import { Note, Row, setDataStep } from '../ui/props';
-import { CELL, ERASE, PAINT_CLASSES, cellsPerBlock, composePaint, packPaint, unpackPaint } from '../../gen/groundPaint';
+import { ERASE, PAINT_CLASSES, cellsPerBlock, packPaint, unpackPaint } from '../../gen/groundPaint';
+import { place } from '../../render/placeWorker';
+import type { PaintLayer } from '../../gen/place/strokes';
 import type { GroundPaint } from '../../render/groundPaint';
 
 const GROUP = 'g:paint';
@@ -47,53 +48,60 @@ function layers(): EntityBase[] {
   return Object.values(useEditor.getState().entities).filter((e) => isLayer(e) && shown(e)).sort((a, b) => Number(a.data.seq) - Number(b.data.seq));
 }
 
-/** these blocks' ground as the layers (and the stroke being made, last) paint it */
-function recompose(keys: Iterable<string>, extra?: { cls: number; tiles: Tiles }): void {
+/** the visible layers' tiles for these blocks (references: the message to the worker copies them) */
+function layerTiles(keys: Iterable<string>): PaintLayer[] {
+  const ks = [...keys];
+  return layers().map((l) => {
+    const t = tilesOf(l), o: Tiles = {};
+    for (const k of ks) if (t[k]) o[k] = t[k];
+    return { cls: Number(l.data.cls), tiles: o };
+  });
+}
+
+/** stamps, compositions and ends on one chain, in order (each sees what the one before left) */
+let chain: Promise<unknown> = Promise.resolve();
+const queue = <T,>(f: () => Promise<T>): Promise<T> => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
+
+/** these blocks' ground as the layers paint it, composed in the place worker (src/gen/place/strokes.ts) */
+function recompose(keys: Iterable<string>): void {
+  const list = [...keys];
+  if (!list.length) return;
   if (!ground) {
     // (a row's eye, an undo, before the brush was first picked: the ground is made, then painted)
-    const list = [...keys];
     void prepare().then((g) => { if (g) recompose(list); });
     return;
   }
-  const ls = layers(), N = n();
-  for (const k of keys) {
-    const list = ls.map((l) => ({ cls: Number(l.data.cls), tile: tilesOf(l)[k] }));
-    if (extra) list.push({ cls: extra.cls, tile: extra.tiles[k] });
-    ground.set(k, composePaint(list, N));
-  }
+  const ls = layerTiles(list);
+  void queue(() => place<Record<string, Uint8Array | null>>({ type: 'paintcompose', keys: list, layers: ls })).then((out) => {
+    for (const k in out) ground?.set(k, out[k]);
+  }).catch((e: unknown) => console.warn('paint', e));
 }
 
 // ------------------------------------------------------------------ a stroke
-interface Stroke { cls: number; tiles: Tiles; keys: Set<string>; last: { x: number; y: number } | null; at: number }
+interface Stroke { id: string; cls: number; tiles: Tiles; keys: Set<string>; last: { x: number; y: number } | null; at: number }
 let stroke: Stroke | null = null;
+let strokes = 0;
 const lastRow = { id: '', cls: -1, at: 0 };
 
-/** one stamp of the brush at local (x, y): Clay's falloff (SplatMap.paint), on the 10 m cells it covers */
+/** one stamp of the brush at local (x, y): Clay's falloff on the 10 m cells it covers, in the place worker, which
+ *  hands back the blocks it touched composed (the layers, then the stroke) to upload */
 function stamp(st: Stroke, x: number, y: number): void {
-  const f = host().frame, N = n(), b = useEditor.getState().brush;
-  const r = b.radius, amount = Math.min(1, b.strength);
-  const touched = new Set<string>();
-  for (let cy = Math.floor((y - r - f.detail[1]) / CELL); cy <= Math.floor((y + r - f.detail[1]) / CELL); cy++) {
-    for (let cx = Math.floor((x - r - f.detail[0]) / CELL); cx <= Math.floor((x + r - f.detail[0]) / CELL); cx++) {
-      const px = f.detail[0] + (cx + 0.5) * CELL, py = f.detail[1] + (cy + 0.5) * CELL, d = Math.hypot(px - x, py - y);
-      if (d > r || cx < 0 || cy < 0) continue;
-      const ci = Math.floor(cx / N), cj = Math.floor(cy / N);
-      if (ci >= f.chunksX || cj >= f.chunksY) continue;
-      const w = (1 - smoothstep(b.falloff, 1, d / r)) * amount * 255;
-      if (w < 1) continue;
-      const key = `${ci},${cj}`, t = (st.tiles[key] ??= new Uint8Array(N * N)), o = (cy - cj * N) * N + (cx - ci * N);
-      t[o] = Math.min(255, t[o] + w);
-      st.keys.add(key);
-      touched.add(key);
-    }
+  const f = host().frame, b = useEditor.getState().brush, r = b.radius, keys: string[] = [];
+  for (let cj = Math.floor((y - r - f.detail[1]) / f.chunk); cj <= Math.floor((y + r - f.detail[1]) / f.chunk); cj++) {
+    for (let ci = Math.floor((x - r - f.detail[0]) / f.chunk); ci <= Math.floor((x + r - f.detail[0]) / f.chunk); ci++) keys.push(`${ci},${cj}`);
   }
-  recompose(touched, st);
+  const ls = layerTiles(keys);
+  void queue(() => place<Record<string, Uint8Array | null>>({
+    type: 'paintstamp', stroke: st.id, cls: st.cls, x, y, radius: r, strength: b.strength, falloff: b.falloff, layers: ls,
+  })).then((out) => {
+    for (const k in out) { ground?.set(k, out[k]); st.keys.add(k); }
+  }).catch((e: unknown) => console.warn('paint', e));
 }
 
 const strokeTool = {
   begin(p: { x: number; z: number }, erase: boolean) {
     if (!ground) { void prepare(true); return; }
-    stroke = { cls: erase ? ERASE : useTools.getState().paintClass, tiles: {}, keys: new Set(), last: null, at: 0 };
+    stroke = { id: `p${++strokes}`, cls: erase ? ERASE : useTools.getState().paintClass, tiles: {}, keys: new Set(), last: null, at: 0 };
     this.move(p);
   },
   move(p: { x: number; z: number }) {
@@ -108,7 +116,12 @@ const strokeTool = {
   end() {
     const st = stroke;
     stroke = null;
-    if (st?.keys.size) commit(st);
+    if (!st) return;
+    // (after its last stamp: the stroke's own cells from the worker, then its row)
+    void queue(() => place<Tiles>({ type: 'paintend', stroke: st.id })).then((tiles) => {
+      st.tiles = tiles;
+      if (Object.keys(tiles).length) commit(st);
+    }).catch((e: unknown) => console.warn('paint', e));
   },
   radius: () => useEditor.getState().brush.radius,
 };
@@ -119,7 +132,7 @@ function commit(st: Stroke): void {
   const last = s.entities[lastRow.id];
   if (last && isLayer(last) && lastRow.cls === st.cls && Number(last.data.cls) === st.cls && now - lastRow.at < COALESCE_MS && last.visible) {
     const tiles: Tiles = { ...tilesOf(last) };
-    for (const k of st.keys) {
+    for (const k of Object.keys(st.tiles)) {
       const t = new Uint8Array(tiles[k] ?? n() * n()), add = st.tiles[k];
       for (let i = 0; i < t.length; i++) t[i] = Math.min(255, t[i] + add[i]);
       tiles[k] = t;

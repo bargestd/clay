@@ -1,0 +1,182 @@
+// The sculpt and paint brushes' strokes (src/editor/modules/sculpt.tsx, paint.tsx), worked out in the place worker,
+// not on the page: each stamp of a brush is Clay's kernel run here over the ground round it (this worker's own ground,
+// the sculpting kept in step: a stamp sees the ones before it), its changes added to the stroke and to the ground, and
+// the changed tiles handed back whole (the page swaps them in and uploads them; it loops over nothing). The layers'
+// composition (the visible rows summed, for an eye, an undo, a change of class) is done here as well.
+import { Heightfield } from '../../editor/vendor/sculptor/math/heightfield';
+import { applyErosion, applySculpt, type SculptTool } from '../../editor/vendor/sculptor/modules/terrain/sculpt';
+import { smoothstep } from '../../editor/vendor/sculptor/math/prng';
+import type { BrushSettings } from '../../editor/vendor/sculptor/core/types';
+import { SCULPT_N, SCULPT_P, SculptField, latticeOwners } from '../sculpt';
+import { packSculptRect, type SculptRect } from '../sculptPack';
+import { CELL, cellsPerBlock, composePaint } from '../groundPaint';
+import type { TerrainSampler } from '../terrainSampler';
+import type { FrameInfo } from '../../workers/place.worker';
+
+type Rect = [number, number, number, number];
+
+// ------------------------------------------------------------------ sculpting
+const sculptStrokes = new Map<string, Record<string, Float32Array>>();
+const own: [string, number][] = [['', 0], ['', 0], ['', 0], ['', 0]];
+
+export interface SculptStamp { stroke: string; tool: SculptTool; brush: BrushSettings; sign: 1 | -1; x: number; y: number }
+
+export interface StampResult {
+  /** the changed tiles, whole (copies) */
+  tiles: Record<string, Float32Array>;
+  /** each one's changed points packed for the sculpt atlas (the whole tile where the tile is new) */
+  packed: Record<string, SculptRect>;
+  /** each one's highest raise and deepest cut */
+  extents: Record<string, [number, number]>;
+}
+
+/** one stamp: the ground's changed tiles, packed for the GPU too, so the page only swaps and copies */
+export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInfo): StampResult {
+  const c = f.chunk / SCULPT_N, x0 = f.detail[0], y0 = f.detail[1];
+  const field = (terrain.sculpt ??= new SculptField({ x0, y0, chunk: f.chunk, gx: f.chunksX, gy: f.chunksY }));
+  const stroke = sculptStrokes.get(m.stroke) ?? {};
+  sculptStrokes.set(m.stroke, stroke);
+  const R = Math.ceil(m.brush.radius / c) + 2, N = 2 * R + 1;
+  const gi = Math.round((m.x - x0) / c), gj = Math.round((m.y - y0) / c);
+  const hf = new Heightfield(N, (N - 1) * c), before = new Float32Array(N * N);
+  // the ground as it is round the brush, sculpting included (rows of the heightfield run north)
+  for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
+    const px = x0 + (gi - R + ix) * c, py = y0 + (gj - R + iz) * c;
+    before[iz * N + ix] = hf.data[iz * N + ix] = terrain.unsculptedAt(px, py) + field.at(px, py);
+  }
+  // Clay's kernel about the middle point; a brush under half the lattice's spacing is that one point
+  const small = m.brush.radius < c / 2;
+  const wx = small ? 0 : m.x - (x0 + gi * c), wz = small ? 0 : m.y - (y0 + gj * c);
+  if (m.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, m.brush); else applySculpt(hf, m.tool, wx, wz, m.brush, m.sign);
+  // what it changed, into the stroke and the ground
+  const tiles: Record<string, Float32Array> = {}, rects: Record<string, Rect> = {}, fresh = new Set<string>();
+  const tileOf = (key: string): Float32Array => {
+    let t = tiles[key];
+    if (!t) {
+      const [ci, cj] = key.split(',').map(Number);
+      const had = field.tile(ci, cj);
+      if (!had) fresh.add(key);
+      t = had ?? new Float32Array(SCULPT_P * SCULPT_P);
+      tiles[key] = t;
+    }
+    return t;
+  };
+  for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
+    const dv = hf.data[iz * N + ix] - before[iz * N + ix];
+    if (Math.abs(dv) < 1e-5) continue;
+    const n = latticeOwners(gi - R + ix, gj - R + iz, f.chunksX, f.chunksY, own);
+    for (let k = 0; k < n; k++) {
+      const [key, o] = own[k];
+      tileOf(key)[o] += dv;
+      (stroke[key] ??= new Float32Array(SCULPT_P * SCULPT_P))[o] += dv;
+      const li = o % SCULPT_P, lj = Math.floor(o / SCULPT_P), rc = rects[key];
+      if (!rc) rects[key] = [li, lj, li, lj];
+      else { rc[0] = Math.min(rc[0], li); rc[1] = Math.min(rc[1], lj); rc[2] = Math.max(rc[2], li); rc[3] = Math.max(rc[3], lj); }
+    }
+  }
+  const out: StampResult = { tiles: {}, packed: {}, extents: {} };
+  for (const key in tiles) {
+    const t = tiles[key];
+    let up = 0, down = 0;
+    for (let k = 0; k < t.length; k++) { const v = t[k]; if (v > up) up = v; else if (-v > down) down = -v; }
+    field.set(key, t, [up, down]);
+    out.tiles[key] = t.slice();
+    out.packed[key] = packSculptRect(t, c, fresh.has(key) ? undefined : rects[key]);
+    out.extents[key] = [up, down];
+  }
+  return out;
+}
+
+/** what to hand over of a stamp's result */
+export const stampTransfer = (r: StampResult): ArrayBuffer[] =>
+  [...Object.values(r.tiles).map((t) => t.buffer), ...Object.values(r.packed).map((p) => p.data.buffer)] as ArrayBuffer[];
+
+/** the stroke's own changes (what a new layer row keeps), and with `base` (the tiles of the row it joins) those plus
+ *  it; the stroke forgotten */
+export function sculptEnd(stroke: string, base: Record<string, Float32Array> | null): { stroke: Record<string, Float32Array>; merged: Record<string, Float32Array> | null } {
+  const t = sculptStrokes.get(stroke) ?? {};
+  sculptStrokes.delete(stroke);
+  if (!base) return { stroke: t, merged: null };
+  const merged: Record<string, Float32Array> = {};
+  for (const k in t) {
+    const m = base[k] ?? new Float32Array(SCULPT_P * SCULPT_P), add = t[k];
+    for (let i = 0; i < m.length; i++) m[i] += add[i];
+    merged[k] = m;
+  }
+  return { stroke: t, merged };
+}
+
+/** the visible layers summed, for these blocks: those whose sum is not what the ground has now (null: not sculpted
+ *  any more), which this worker's own ground then takes too */
+export function sculptCompose(keys: string[], layers: Record<string, Float32Array>[], terrain: TerrainSampler | null): Record<string, Float32Array | null> {
+  const out: Record<string, Float32Array | null> = {};
+  for (const k of keys) {
+    let acc: Float32Array | null = null;
+    for (const l of layers) {
+      const t = l[k];
+      if (!t) continue;
+      acc ??= new Float32Array(SCULPT_P * SCULPT_P);
+      for (let i = 0; i < acc.length; i++) acc[i] += t[i];
+    }
+    const [ci, cj] = k.split(',').map(Number), cur = terrain?.sculpt?.tile(ci, cj);
+    if (!acc && !cur) continue;
+    if (acc && cur && acc.every((v, i) => Math.abs(v - cur[i]) < 1e-4)) continue;
+    out[k] = acc;
+    terrain?.sculpt?.set(k, acc ? acc.slice() : null);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ painting
+const paintStrokes = new Map<string, Record<string, Uint8Array>>();
+
+export interface PaintLayer { cls: number; tiles: Record<string, Uint8Array> }
+export interface PaintStamp { stroke: string; cls: number; x: number; y: number; radius: number; strength: number; falloff: number; layers: PaintLayer[] }
+
+/** one stamp of Clay's falloff on the 10 m cells it covers, into the stroke; the blocks it touched composed again
+ *  (the visible layers, then the stroke on top) */
+export function paintStamp(m: PaintStamp, f: FrameInfo): Record<string, Uint8Array | null> {
+  const N = cellsPerBlock(f.chunk), r = m.radius, amount = Math.min(1, m.strength), x = m.x, y = m.y;
+  const stroke = paintStrokes.get(m.stroke) ?? {};
+  paintStrokes.set(m.stroke, stroke);
+  // (a brush under half a cell is the one cell under the pointer: a smaller one would reach no cell's middle)
+  const small = r < CELL / 2, ux = Math.floor((x - f.detail[0]) / CELL), uy = Math.floor((y - f.detail[1]) / CELL);
+  const touched = new Set<string>();
+  for (let cy = Math.floor((y - r - f.detail[1]) / CELL); cy <= Math.floor((y + r - f.detail[1]) / CELL); cy++) {
+    for (let cx = Math.floor((x - r - f.detail[0]) / CELL); cx <= Math.floor((x + r - f.detail[0]) / CELL); cx++) {
+      const px = f.detail[0] + (cx + 0.5) * CELL, py = f.detail[1] + (cy + 0.5) * CELL;
+      const d = small ? (cx === ux && cy === uy ? 0 : Infinity) : Math.hypot(px - x, py - y);
+      if (d > r || cx < 0 || cy < 0) continue;
+      const ci = Math.floor(cx / N), cj = Math.floor(cy / N);
+      if (ci >= f.chunksX || cj >= f.chunksY) continue;
+      const w = (1 - smoothstep(m.falloff, 1, r > 0 ? d / r : 0)) * amount * 255;
+      if (w < 1) continue;
+      const key = `${ci},${cj}`, t = (stroke[key] ??= new Uint8Array(N * N)), o = (cy - cj * N) * N + (cx - ci * N);
+      t[o] = Math.min(255, t[o] + w);
+      touched.add(key);
+    }
+  }
+  return paintCompose([...touched], m.layers, f, { cls: m.cls, tiles: stroke });
+}
+
+/** the stroke's own cells (what its layer row keeps), and the stroke forgotten */
+export function paintEnd(stroke: string): Record<string, Uint8Array> {
+  const t = paintStrokes.get(stroke) ?? {};
+  paintStrokes.delete(stroke);
+  return t;
+}
+
+/** these blocks' painted ground as the layers (oldest first; and a stroke being made, last) paint it */
+export function paintCompose(keys: string[], layers: PaintLayer[], f: FrameInfo, extra?: PaintLayer): Record<string, Uint8Array | null> {
+  const N = cellsPerBlock(f.chunk), out: Record<string, Uint8Array | null> = {};
+  for (const k of keys) {
+    const list = layers.map((l) => ({ cls: l.cls, tile: l.tiles[k] }));
+    if (extra) list.push({ cls: extra.cls, tile: extra.tiles[k] });
+    out[k] = composePaint(list, N);
+  }
+  return out;
+}
+
+/** what to hand over of a record of tiles */
+export const tilesTransfer = (t: Record<string, ArrayBufferView | null>): ArrayBuffer[] =>
+  Object.values(t).filter((v): v is ArrayBufferView => !!v).map((v) => v.buffer as ArrayBuffer);

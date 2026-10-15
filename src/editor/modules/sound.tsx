@@ -24,10 +24,11 @@ import { pickPoint } from '../pick';
 import { Note, Row } from '../ui/props';
 import { useTools } from '../tools';
 import { timeOfDayFromSun } from '../../sound/ambience';
+import { EDITOR_LINE, FatLine } from '../fatLine';
 import type { SoundPlace } from '../../data/worldEdits';
 
 const GROUP = 'g:sounds';
-const isSound = (e: EntityBase) => e.kind === 'sound' && e.id !== GROUP;
+const isSound = (e: EntityBase) => e.kind === 'sound' && e.id !== GROUP && e.id !== 'ambience';
 const pidOf = (e: EntityBase): string => (e.id.startsWith('snd:') ? e.id.slice(4) : e.id);
 /** metres the badge floats over the ground (Clay's SOUND_LIFT) */
 const LIFT = 2;
@@ -87,21 +88,20 @@ export function setZoneSounds(zone: string, list: SoundPlace[] | null): void {
 class Badges {
   private group: THREE.Group | null = null;
   private mesh: THREE.InstancedMesh | null = null;
-  private rings: THREE.LineLoop[] = [];
+  private rings: FatLine[] = [];
   private readonly geo = new THREE.OctahedronGeometry(1.5, 0);
   private readonly mat = new THREE.MeshBasicMaterial({ color: '#5ad2ff', transparent: true, opacity: 0.85, depthWrite: false });
-  private readonly ringMat = [
-    new THREE.LineBasicMaterial({ color: '#ffcc00', transparent: true, opacity: 0.8, depthTest: false }),
-    new THREE.LineBasicMaterial({ color: '#9dff8a', transparent: true, opacity: 0.8, depthTest: false }),
-  ];
 
   refresh(): void {
     const s = useEditor.getState(), list = Object.values(s.entities).filter((e) => isSound(e) && shown(e));
     if (!list.length && !this.group) return;
     if (!this.group) { this.group = new THREE.Group(); this.group.name = 'editor_sounds'; host().scene.add(this.group); }
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.dispose(); this.mesh = null; }
-    for (const r of this.rings) { this.group.remove(r); r.geometry.dispose(); }
-    this.rings = [];
+    if (!this.rings.length) {
+      this.rings = [new FatLine(96, EDITOR_LINE.reach, 3, 'editor_sound_reach'), new FatLine(96, EDITOR_LINE.core, 2.5, 'editor_sound_core')];
+      for (const r of this.rings) this.group.add(r.group);
+    }
+    for (const r of this.rings) r.visible = false;
     if (list.length) {
       const m = new THREE.InstancedMesh(this.geo, this.mat, list.length), o = new THREE.Object3D();
       list.forEach((e, i) => { const w = worldOf(e); o.position.set(w.x, w.y, w.z); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
@@ -122,13 +122,8 @@ class Badges {
           const a = (i / n) * Math.PI * 2, x = w.x + Math.cos(a) * rad, z = w.z + Math.sin(a) * rad;
           pts.set([x, host().terrain.heightAt(x, -z) + 1.5, z], i * 3);
         }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-        const ring = new THREE.LineLoop(g, this.ringMat[k]);
-        ring.renderOrder = 61;
-        ring.raycast = () => {};
-        this.rings.push(ring);
-        this.group!.add(ring);
+        this.rings[k].through(pts, n, true);
+        this.rings[k].visible = true;
       });
     }
     this.group.visible = s.editing;

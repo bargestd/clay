@@ -6,6 +6,7 @@
 // time the editor sculpts; a stroke rewrites only the rows it changed. With no sculpting there is no texture at all.
 import * as THREE from 'three';
 import { SCULPT_N, SCULPT_P, type SculptData } from '../gen/sculpt';
+import { packSculptRect, type SculptRect } from '../gen/sculptPack';
 import { memory } from '../stream/memory';
 
 /** tiles a row of the texture (the first is the block table) */
@@ -59,7 +60,6 @@ export class SculptAtlas {
     const [ci, cj] = key.split(',').map(Number);
     let slot = this.slots.get(key);
     const data = this.texture.image.data as Uint16Array, w = this.texture.image.width;
-    const H = THREE.DataUtils.toHalfFloat;
     if (!t) {
       if (slot === undefined) return;
       this.slots.delete(key);
@@ -79,25 +79,30 @@ export class SculptAtlas {
       this.slots.set(key, slot);
       rect = undefined;
     }
+    this.write(ci, cj, slot, packSculptRect(t, this.cellM, rect));
+  }
+
+  /**
+   * A tile's changed points already packed (src/gen/sculptPack.ts: the place worker packs a brush's stamp), copied in
+   * row by row. False when the block has no slot yet: the caller then sets the whole tile.
+   */
+  setPacked(key: string, p: SculptRect): boolean {
+    const slot = this.slots.get(key);
+    if (slot === undefined) return false;
+    const [ci, cj] = key.split(',').map(Number);
+    this.write(ci, cj, slot, p);
+    return true;
+  }
+
+  private write(ci: number, cj: number, slot: number, p: SculptRect): void {
     const tex = this.texture, tw = tex.image.width, td = tex.image.data as Uint16Array;
-    td[(cj * tw + ci) * 4] = H(slot);
+    td[(cj * tw + ci) * 4] = THREE.DataUtils.toHalfFloat(slot);
     const ox = (slot % PER_ROW) * SCULPT_P, oy = Math.floor(slot / PER_ROW) * SCULPT_P;
-    const [i0, j0, i1, j1] = rect ?? [0, 0, SCULPT_N, SCULPT_N];
-    // (slopes of the points next to the change move too)
-    const a0 = Math.max(0, i0 - 1), b0 = Math.max(0, j0 - 1), a1 = Math.min(SCULPT_N, i1 + 1), b1 = Math.min(SCULPT_N, j1 + 1);
-    const c2 = 2 * this.cellM;
+    const [a0, b0, a1, b1] = p.rect, w = (a1 - a0 + 1) * 4;
     for (let j = b0; j <= b1; j++) {
-      const row = j * SCULPT_P;
-      for (let i = a0; i <= a1; i++) {
-        const v = t[row + i];
-        const e = i < SCULPT_N ? t[row + i + 1] : v, wv = i > 0 ? t[row + i - 1] : v;
-        const n = j < SCULPT_N ? t[row + SCULPT_P + i] : v, s = j > 0 ? t[row - SCULPT_P + i] : v;
-        const o = ((oy + j) * tw + ox + i) * 4;
-        td[o] = H(v);
-        td[o + 1] = H((e - wv) / (i > 0 && i < SCULPT_N ? c2 : c2 / 2));
-        td[o + 2] = H((n - s) / (j > 0 && j < SCULPT_N ? c2 : c2 / 2));
-      }
-      tex.addUpdateRange(((oy + j) * tw + ox + a0) * 4, (a1 - a0 + 1) * 4);
+      const at = ((oy + j) * tw + ox + a0) * 4;
+      td.set(p.data.subarray((j - b0) * w, (j - b0 + 1) * w), at);
+      tex.addUpdateRange(at, w);
     }
     tex.addUpdateRange((cj * tw + ci) * 4, 4);
     tex.needsUpdate = true;

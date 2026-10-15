@@ -30,6 +30,7 @@ import { blockLabel, isLocked } from './blockMeta';
 import { areaClick, finishArea, cancelArea, surfaceClick } from './modules/roads';
 import { cancelWall, finishWall, wallClick } from './modules/walls';
 import { drawCancel, drawClick, drawFinish, drawToolFor, drawUndo } from './draw';
+import { EDITOR_LINE, FatLine } from './fatLine';
 
 const CLICK_PX = 5, CLICK_MS = 600;
 
@@ -38,7 +39,9 @@ export class Interaction {
   private readonly helper: THREE.Object3D;
   /** what the gizmo moves: a stand-in at the selected entity's world placement */
   private readonly proxy = new THREE.Object3D();
-  private readonly box = new THREE.Box3Helper(new THREE.Box3(), 0xf06808);
+  /** the selection's box: thick and bright over anything (src/editor/fatLine.ts) */
+  private readonly box = new FatLine(12, EDITOR_LINE.select, 2.5, 'editor_selection_box');
+  private readonly bbox = new THREE.Box3();
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
   private down: { x: number; y: number; t: number; button: number; shift: boolean; alt?: boolean; rect: boolean } | null = null;
@@ -49,7 +52,7 @@ export class Interaction {
   private stroke: StrokeTool | null = null;
   /** a module's own drag in progress (a road's anchor, a road being painted) */
   private drag: PressDrag | null = null;
-  private readonly ring: THREE.LineLoop;
+  private readonly ring = new FatLine(64, EDITOR_LINE.brush, 3, 'editor_brush_ring');
   private readonly ringPos = new Float32Array(64 * 3);
   private readonly unsub: (() => void)[] = [];
 
@@ -62,10 +65,7 @@ export class Interaction {
     this.helper = this.tc.getHelper();
     this.helper.visible = false;
     this.proxy.name = 'editor_gizmo_target';
-    this.box.visible = false;
-    (this.box.material as THREE.LineBasicMaterial).depthTest = false;
-    this.box.renderOrder = 999;
-    h.scene.add(this.helper, this.proxy, this.box);
+    h.scene.add(this.helper, this.proxy, this.box.group);
 
     this.tc.addEventListener('dragging-changed', (e) => {
       const dragging = (e as unknown as { value: boolean }).value;
@@ -77,12 +77,7 @@ export class Interaction {
       if (e) moduleOf(e)?.preview?.(e, this.proxy);
     });
 
-    this.ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(this.ringPos, 3)),
-      new THREE.LineBasicMaterial({ color: 0xf06808, depthTest: false, transparent: true }));
-    this.ring.renderOrder = 999;
-    this.ring.frustumCulled = false;
-    this.ring.visible = false;
-    h.scene.add(this.ring);
+    h.scene.add(this.ring.group);
 
     this.rectEl = document.createElement('div');
     this.rectEl.className = 'block-rect';
@@ -128,6 +123,9 @@ export class Interaction {
     // what a plain left drag does: the camera tool's, or the game's orbit (a click is then the editing tool's)
     this.unsub.push(useEditor.subscribe((s) => {
       h.nav.leftDrag = !s.editing ? 'orbit' : s.navMode ? (s.cameraMode === 'fly' ? 'look' : s.cameraMode) : s.activeTool === 'zoom' ? 'zoom' : 'orbit';
+      // (an armed tool keeps its own cursor while the camera drags; the camera tools show the camera's)
+      h.nav.cursors = !s.editing || s.navMode;
+      if (!h.nav.cursors) h.canvas.style.cursor = '';
       if (!s.editing || !strokeToolFor(s.activeTool)) this.ring.visible = false;
     }));
     let last = { sel: '', tool: '', rec: null as EntityBase | null, editing: false };
@@ -148,7 +146,9 @@ export class Interaction {
     for (const u of this.unsub) u();
     this.tc.detach();
     this.tc.dispose();
-    host().scene.remove(this.helper, this.proxy, this.box, this.ring);
+    host().scene.remove(this.helper, this.proxy);
+    this.box.dispose();
+    this.ring.dispose();
     this.rectEl.remove();
   }
 
@@ -198,9 +198,10 @@ export class Interaction {
   }
 
   private fitBox(): void {
-    const e = this.selectedEntity();
-    const b = this.box.box as THREE.Box3;
-    this.box.visible = !!e && !!moduleOf(e)?.bounds?.(e, b) && !b.isEmpty();
+    const e = this.selectedEntity(), b = this.bbox;
+    const on = !!e && !!moduleOf(e)?.bounds?.(e, b) && !b.isEmpty();
+    if (on) this.box.box(b);
+    this.box.visible = on;
   }
 
   /** the gizmo let go: the stand-in's world placement becomes the entity's, as one undo step */
@@ -249,7 +250,7 @@ export class Interaction {
     // a brush: the drag paints (the camera keeps right-drag and the wheel)
     const brush = e.button === 0 && !useEditor.getState().navMode ? strokeToolFor(tool) : undefined;
     if (brush) {
-      const p = groundPointUnder(this.setRay(e.clientX, e.clientY));
+      const p = this.brushPoint(e.clientX, e.clientY, brush.radius());
       if (p) {
         h.nav.enabled = false;
         this.stroke = brush;
@@ -270,11 +271,8 @@ export class Interaction {
     const s = useEditor.getState();
     const brush = s.editing && !s.navMode ? strokeToolFor(s.activeTool) : undefined;
     if (brush && e.target === host().canvas) {
-      const p = groundPointUnder(this.setRay(e.clientX, e.clientY));
-      if (p) {
-        this.drawRing(p.x, p.z, brush.radius());
-        if (this.stroke) this.stroke.move(p, e.shiftKey);
-      }
+      const p = this.brushPoint(e.clientX, e.clientY, brush.radius());
+      if (p && this.stroke) this.stroke.move(p, e.shiftKey);
       this.ring.visible = !!p;
     }
     const d = this.down;
@@ -374,7 +372,39 @@ export class Interaction {
       const a = (i / n) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       this.ringPos[i * 3] = px; this.ringPos[i * 3 + 1] = Math.max(t.heightAt(px, -pz), 0) + 0.6; this.ringPos[i * 3 + 2] = pz;
     }
-    (this.ring.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    this.ring.through(this.ringPos, n, true);
+  }
+
+  /**
+   * Where the brush is, for the pointer at (sx, sy): the ground point whose ring, as the camera sees it, has the pointer
+   * in its middle (the ring is drawn there and the stroke goes there). Seen at a slant a circle on the ground is an
+   * ellipse whose middle is not the point it is drawn round (its near half looks bigger, and a slope tilts it), so the
+   * point under the pointer is moved until the ring's middle on screen is the pointer: a few passes, each the ground
+   * found on the CPU and the ring's 64 points projected (up to eight; most settle in two or three).
+   */
+  private readonly v = new THREE.Vector3();
+  private brushPoint(sx: number, sy: number, r: number): { x: number; y: number; z: number } | null {
+    const cam = host().camera;
+    let qx = sx, qy = sy, best: { x: number; y: number; z: number } | null = null;
+    for (let pass = 0; pass < 8; pass++) {
+      const g = groundPointUnder(this.setRay(qx, qy));
+      if (!g) break;
+      best = g;
+      this.drawRing(g.x, g.z, r);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, ok = true;
+      for (let i = 0; i < this.ringPos.length; i += 3) {
+        this.v.set(this.ringPos[i], this.ringPos[i + 1], this.ringPos[i + 2]).project(cam);
+        // (a ring reaching behind the camera has no middle on screen: it stays round the point under the pointer)
+        if (this.v.z > 1 || this.v.z < -1) { ok = false; break; }
+        const px = viewRect.x + ((this.v.x + 1) / 2) * viewRect.w, py = viewRect.y + ((1 - this.v.y) / 2) * viewRect.h;
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+      }
+      if (!ok) { if (pass > 0) { const g0 = groundPointUnder(this.setRay(sx, sy)); if (g0) { best = g0; this.drawRing(g0.x, g0.z, r); } } break; }
+      const ex = sx - (x0 + x1) / 2, ey = sy - (y0 + y1) / 2;
+      if (Math.abs(ex) < 0.5 && Math.abs(ey) < 0.5) break;
+      qx += ex; qy += ey;
+    }
+    return best;
   }
 
   private onKey(e: KeyboardEvent): void {

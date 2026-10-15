@@ -72,6 +72,8 @@ export function cursorFor(tool: ToolId, navMode: boolean, cameraMode: string): s
     if (cameraMode === 'fly') return 'crosshair';
     return 'grab'; // pan
   }
-  const [hotX, hotY] = HOTSPOTS[tool] ?? (TIP_TOOLS.has(tool) ? [7, 6] : [15, 15]);
+  // Accra Flight: a centred glyph's middle is pixel 12 of the 24 px cursor (the 24-unit icon in the -2 -2 28 28 box),
+  // not 15: a brush's ring is drawn round the point the cursor's hotspot is over, which then sits in the glyph's middle
+  const [hotX, hotY] = HOTSPOTS[tool] ?? (TIP_TOOLS.has(tool) ? [7, 6] : [12, 12]);
   return iconCursor(tool, hotX, hotY);
 }

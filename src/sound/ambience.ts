@@ -1,8 +1,10 @@
 // The city's ambient sound (the editor's Sound tool, Clay's Sound made the game's): the sounds placed in the editor,
 // each one of Clay's presets (src/editor/vendor/sculptor/modules/sound/soundCatalogue.ts, synthesised: no audio files)
 // heard as Clay's preview plays it (a loop through a filter, a slow swell, a level), at Clay's raised-cosine falloff
-// from where the camera is, panned left or right of the view, in the hours it is set to play; and the weather's own:
-// rain by how hard it rains, wind by how hard it blows, thunder a second or few after each flash.
+// from where the camera is, panned left or right of the view, in the hours it is set to play; the weather's own: rain
+// by how hard it rains, wind by how hard it blows, thunder a second or few after each flash; and the city's own: the
+// surf from the nearest sea, the traffic from the nearest main road (quieter at night), the crowds of its markets by
+// day (the place worker finds the sea and the road for the camera, src/gen/place/cityAmb.ts).
 //
 // What it costs: no main-thread work a frame. Five times a second the emitters in the 500 m blocks round the camera
 // (a grid: never the whole list) are weighed, the loudest Quality.sounds of them kept playing and the others faded out,
@@ -10,7 +12,7 @@
 // a filter, two gains, an oscillator and a panner a voice. Each preset's three-second loop is rendered once in the
 // place worker. Browsers let a page make sound only after the user has touched it: nothing starts before then.
 import { place } from '../render/placeWorker';
-import { isAudibleAt, soundGainAt, soundParamsFrom, soundSourceOrDefault, type SoundParams, type SoundSourceDef } from '../editor/vendor/sculptor/modules/sound/soundCatalogue';
+import { falloffGain, isAudibleAt, soundGainAt, soundParamsFrom, soundSourceOrDefault, type SoundParams, type SoundSourceDef } from '../editor/vendor/sculptor/modules/sound/soundCatalogue';
 import type { SoundPlace } from '../data/worldEdits';
 
 const BLOCK = 500;
@@ -43,6 +45,16 @@ export class Ambience {
   private wind = 0;
   private thunderAt: number[] = [];
   private muted = false;
+  private volume = 1;
+  /** the placed sounds, and the markets' crowds (the city's own) */
+  private placed: SoundPlace[] = [];
+  private markets: SoundPlace[] = [];
+  private marketsAsked = false;
+  /** the city's own sound on (the surf, the traffic, the markets) */
+  private city = true;
+  /** the place worker's last answer: the nearest sea and main road (distance, the way to it east and north) */
+  private near: { sea: number[] | null; road: number[] | null } | null = null;
+  private asking = false;
 
   constructor(private readonly maxVoices: number, private readonly heightAt: (x: number, y: number) => number) {
     const wake = () => {
@@ -50,7 +62,7 @@ export class Ambience {
         if (!this.ctx) {
           this.ctx = new AudioContext();
           this.master = this.ctx.createGain();
-          this.master.gain.value = this.muted ? 0 : 1;
+          this.master.gain.value = this.muted ? 0 : this.volume;
           this.master.connect(this.ctx.destination);
         }
         if (this.ctx.state === 'suspended') void this.ctx.resume();
@@ -62,6 +74,13 @@ export class Ambience {
 
   /** the sounds placed (world.json `sounds`) */
   set(list: readonly SoundPlace[]): void {
+    this.placed = [...list];
+    this.file();
+  }
+
+  /** the placed sounds and the markets filed by the blocks their reach touches */
+  private file(): void {
+    const list = this.city ? [...this.placed, ...this.markets] : this.placed;
     this.list = [];
     this.grid = new Map();
     this.reach = 0;
@@ -92,11 +111,25 @@ export class Ambience {
     if (this.ctx) this.thunderAt.push(this.ctx.currentTime + dist / 343);
   }
 
-  /** all sound off or on (the master level) */
+  /** all sound off or on, and its level (the master gain) */
   setMuted(m: boolean): void {
     this.muted = m;
-    if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, RAMP);
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : this.volume, this.ctx.currentTime, RAMP);
   }
+  setVolume(v: number): void {
+    this.volume = Math.max(0, Math.min(1.5, v));
+    if (this.ctx && this.master && !this.muted) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, RAMP);
+  }
+  get level(): number { return this.volume; }
+  get isMuted(): boolean { return this.muted; }
+
+  /** the city's own sound (the surf, the traffic, the markets) on or off */
+  setCity(on: boolean): void {
+    if (on === this.city) return;
+    this.city = on;
+    this.file();
+  }
+  get cityOn(): boolean { return this.city; }
 
   /** how many voices sound now */
   get playing(): number { let n = 0; for (const v of this.voices.values()) if (!v.dying) n++; return n; }
@@ -127,6 +160,30 @@ export class Ambience {
     if (this.rain > 0.02) this.bed(want, 'rain', 0.5 * Math.min(1, this.rain * 1.2));
     const windy = Math.min(1, Math.max(0, (this.wind - 2) / 10));
     if (windy > 0.03) this.bed(want, 'wind', 0.45 * windy);
+    // the city's own: the surf and the traffic from the place worker's last answer (asked again now), the markets once
+    if (this.city) {
+      if (!this.marketsAsked) {
+        this.marketsAsked = true;
+        void place<Float32Array>({ type: 'citymarkets' }).then((m) => { this.markets = marketCrowds(m); this.file(); }).catch((e: unknown) => console.warn('sound: markets', e));
+      }
+      if (!this.asking) {
+        this.asking = true;
+        void place<{ sea: number[] | null; road: number[] | null }>({ type: 'citynear', x: l.x, y: -l.z })
+          .then((r) => { this.near = r; }).catch(() => { this.near = null; }).finally(() => { this.asking = false; });
+      }
+      const n = this.near;
+      // (the way to it east and north, as three.js has it (x, -z), against the view's right)
+      const side = (d: number[]) => (d[1] * l.rx - d[2] * l.rz);
+      if (n?.sea) {
+        const d = Math.hypot(n.sea[0], Math.max(0, l.y)), g = 0.55 * falloffGain(d, 40, 650);
+        if (g > 0.003) this.bed(want, 'ocean', g, n.sea[0] > 30 ? side(n.sea) * 0.7 : 0, 'c:surf');
+      }
+      if (n?.road) {
+        const day = timeOfDay > 0.24 && timeOfDay < 0.9 ? 1 : 0.4;
+        const d = Math.hypot(n.road[0], Math.max(0, l.y - this.heightAt(l.x, -l.z))), g = 0.38 * day * falloffGain(d, 20, 380);
+        if (g > 0.003) this.bed(want, 'traffic', g, n.road[0] > 15 ? side(n.road) * 0.7 : 0, 'c:traffic');
+      }
+    }
     // the loudest, up to the preset's count
     const pick = this.pick;
     pick.length = 0;
@@ -158,9 +215,9 @@ export class Ambience {
     }
   }
 
-  private bed(want: Map<string, { gain: number; pan: number; def: SoundSourceDef; params: SoundParams }>, id: string, gain: number): void {
+  private bed(want: Map<string, { gain: number; pan: number; def: SoundSourceDef; params: SoundParams }>, id: string, gain: number, pan = 0, key = `w:${id}`): void {
     const def = soundSourceOrDefault(id);
-    want.set(`w:${id}`, { gain, pan: 0, def, params: soundParamsFrom({ sourceId: id, volume: gain, loop: true }) });
+    want.set(key, { gain, pan, def, params: soundParamsFrom({ sourceId: id, volume: gain, loop: true }) });
   }
 
   /** a preset's loop: rendered in the place worker the first time it is wanted (null until it has arrived) */
@@ -242,6 +299,16 @@ export class Ambience {
       v.source.disconnect(); v.filter.disconnect(); v.swell.disconnect(); v.level.disconnect(); v.pan.disconnect();
     } catch { /* detached */ }
   }
+}
+
+/** a market's crowd: Clay's Crowd Murmur from its middle, heard 230 m off, from half past five to half past seven */
+function marketCrowds(m: Float32Array): SoundPlace[] {
+  const def = soundSourceOrDefault('crowd').defaults, out: SoundPlace[] = [];
+  for (let i = 0; i < m.length; i += 2) {
+    out.push({ id: `market${i / 2}`, x: m[i], y: m[i + 1], lift: 3, sourceId: 'crowd', ...def, volume: 0.4, innerRadius: 45, outerRadius: 230,
+      timeWindow: { enabled: true, start: 5.5 / 24, end: 19.5 / 24 } });
+  }
+  return out;
 }
 
 /** the time of day (0 midnight, 0.5 noon) the sun stands at, for the sounds' hours: Accra's tilt, as the editor's Sky

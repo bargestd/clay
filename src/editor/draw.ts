@@ -10,6 +10,7 @@ import { useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import type { PressDrag } from './accra';
 import { host } from './host';
+import { EDITOR_LINE, FatLine } from './fatLine';
 
 export type { Pt } from '../gen/place/geom';
 import type { Pt } from '../gen/place/geom';
@@ -29,16 +30,14 @@ export const addDrawTool = (t: DrawTool): void => { tools.set(t.id, t); };
 export const drawToolFor = (id: string): DrawTool | undefined => tools.get(id);
 
 let pts: Pt[] = [];
-let draft: THREE.Line | null = null;
+/** the outline being drawn: thick and bright over anything (src/editor/fatLine.ts) */
+let draft: FatLine | null = null;
 
 function drawDraft(closed: boolean): void {
   const h = host();
   if (!draft) {
-    draft = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x3fb5ff, depthTest: false, transparent: true }));
-    draft.renderOrder = 999;
-    draft.frustumCulled = false;
-    draft.name = 'editor_outline_draft';
-    h.scene.add(draft);
+    draft = new FatLine(8192, EDITOR_LINE.draw, 3, 'editor_outline_draft');
+    h.scene.add(draft.group);
   }
   const q = closed && pts.length > 2 ? [...pts, pts[0]] : pts;
   const p: number[] = [];
@@ -49,8 +48,7 @@ function drawDraft(closed: boolean): void {
       p.push(x, h.terrain.heightAt(x, y) + 0.8, -y);
     }
   }
-  draft.geometry.dispose();
-  draft.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  draft.through(p, p.length / 3, false);
   draft.visible = pts.length > 1;
 }
 

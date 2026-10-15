@@ -11,8 +11,7 @@
 // `sculpt`, and loaded into the terrain before anything stands on it.
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Heightfield } from '@sculptor/math/heightfield';
-import { applyErosion, applySculpt, type SculptTool } from '@sculptor/modules/terrain/sculpt';
+import type { SculptTool } from '@sculptor/modules/terrain/sculpt';
 import { getSculptModifiers, installSculptModifierTracking, resolveSculptStroke } from '@sculptor/modules/terrain/sculptModifiers';
 import { Section } from '@sculptor/ui/controls';
 import { entity, shown, type AccraModule } from '../accra';
@@ -21,7 +20,8 @@ import { addStrokeTool } from '../extensions';
 import { regenBlock } from '../regen';
 import { Note, Row } from '../ui/props';
 import { SCULPT_N, SCULPT_P, latticeOwners, packTile, unpackTile, type SculptData } from '../../gen/sculpt';
-import { placeSculpt } from '../../render/placeWorker';
+import { place, placeSculpt } from '../../render/placeWorker';
+import type { StampResult } from '../../gen/place/strokes';
 import type { LayerKind } from '../../workers/protocol';
 import { assetsGroundChanged } from './placedAssets';
 import { linesGroundChanged } from './powerLines';
@@ -53,8 +53,9 @@ function composite(): Tiles {
   return host().terrain.t.sculpt!.tiles;
 }
 
-/** a composite tile as it now is: on the CPU, the GPU and (with `workers`) in the generation workers */
-function publish(keys: Iterable<string>, rect?: Map<string, [number, number, number, number]>, workers = false): void {
+/** a composite tile as it now is: on the CPU, the GPU and (with `workers`) in the generation workers (and the place
+ *  worker, unless it made the tile itself: `placeHas`) */
+function publish(keys: Iterable<string>, rect?: Map<string, [number, number, number, number]>, workers = false, placeHas = false): void {
   const h = host(), atlas = h.sculptAtlas(), comp = composite(), field = h.terrain.sculpt!;
   const out: Record<string, Float32Array | null> = {};
   for (const k of keys) {
@@ -68,32 +69,29 @@ function publish(keys: Iterable<string>, rect?: Map<string, [number, number, num
   if (workers && Object.keys(out).length) h.pool.setSculpt({ type: 'sculpt', grid: grid(), tiles: out });
   // (the place worker keeps the same ground: a water body's bed is made against it; as the generation workers, at a
   // stroke's end, not each dab)
-  if (workers && Object.keys(out).length) placeSculpt(out);
+  if (workers && !placeHas && Object.keys(out).length) placeSculpt(out);
 }
 
-/** the composite tiles the layers make for these blocks; what changed is published, and rebuilt in the workers */
+/** the composite tiles the layers make for these blocks, summed in the place worker (src/gen/place/strokes.ts); what
+ *  changed is published, and rebuilt in the workers. In order: a stroke's stamps, compositions and ends queue on one
+ *  chain, so each sees the ground the one before it left */
+let chain: Promise<unknown> = Promise.resolve();
+const queue = <T,>(f: () => Promise<T>): Promise<T> => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
 function recompose(keys: Set<string>): void {
   if (!keys.size) return;
-  const all = useEditor.getState().entities, comp = composite();
-  const layers = Object.values(all).filter((e) => isLayer(e) && shown(e));
-  const changed: string[] = [];
-  for (const k of keys) {
-    let acc: Float32Array | null = null;
-    for (const l of layers) {
-      const t = tilesOf(l)[k];
-      if (!t) continue;
-      acc ??= new Float32Array(SCULPT_P * SCULPT_P);
-      for (let i = 0; i < acc.length; i++) acc[i] += t[i];
-    }
-    const cur = comp[k];
-    if (!acc && !cur) continue;
-    if (acc && cur && acc.every((v, i) => Math.abs(v - cur[i]) < 1e-4)) continue;
-    if (acc) comp[k] = acc; else delete comp[k];
-    changed.push(k);
-  }
-  if (!changed.length) return;
-  publish(changed, undefined, true);
-  rebuildOn(changed);
+  const ks = [...keys], all = useEditor.getState().entities;
+  const layers = Object.values(all).filter((e) => isLayer(e) && shown(e)).map((l) => {
+    const t = tilesOf(l), o: Tiles = {};
+    for (const k of ks) if (t[k]) o[k] = t[k];
+    return o;
+  });
+  void queue(() => place<Record<string, Float32Array | null>>({ type: 'sculptcompose', keys: ks, layers })).then((out) => {
+    const comp = composite(), changed = Object.keys(out);
+    if (!changed.length) return;
+    for (const k of changed) { const t = out[k]; if (t) comp[k] = t; else delete comp[k]; }
+    publish(changed, undefined, true, true);
+    rebuildOn(changed);
+  }).catch((e: unknown) => console.warn('sculpt', e));
 }
 
 /** what stands on these blocks' ground is made again over it: the workers have the new tiles first */
@@ -106,56 +104,37 @@ function rebuildOn(keys: Iterable<string>): void {
 }
 
 // ------------------------------------------------------------------ a stroke
-interface Stroke { tool: SculptTool; tiles: Tiles; keys: Set<string>; last: { x: number; y: number } | null; at: number }
+interface Stroke { id: string; tool: SculptTool; tiles: Tiles; keys: Set<string>; last: { x: number; y: number } | null; at: number }
 let stroke: Stroke | null = null;
+let strokes = 0;
 const lastRow = { id: '', tool: '', at: 0 };
 
-const owners = latticeOwners;
-const own: [string, number][] = [['', 0], ['', 0], ['', 0], ['', 0]];
-
-/** one stamp of the brush at local (x, y) */
-function stamp(tool: SculptTool, x: number, y: number): void {
-  const h = host(), g = grid(), c = g.chunk / SCULPT_N, s = useEditor.getState();
-  const r = resolveSculptStroke(tool, s.brush, getSculptModifiers());
-  const R = Math.ceil(r.brush.radius / c) + 2, N = 2 * R + 1;
-  const gi = Math.round((x - g.x0) / c), gj = Math.round((y - g.y0) / c);
-  const hf = new Heightfield(N, (N - 1) * c);
-  const comp = composite(), before = new Float32Array(N * N);
-  // the ground as it is round the brush, sculpting included (rows of the heightfield run north)
-  for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
-    const i = gi - R + ix, j = gj - R + iz;
-    const px = g.x0 + i * c, py = g.y0 + j * c;
-    let d = 0;
-    if (owners(i, j, g.gx, g.gy, own) > 0) { const t = comp[own[0][0]]; if (t) d = t[own[0][1]]; }
-    before[iz * N + ix] = hf.data[iz * N + ix] = h.terrain.unsculptedAt(px, py) + d;
-  }
-  // Clay's kernel, about the heightfield's middle (the brush's own lattice point)
-  const wx = x - (g.x0 + gi * c), wz = y - (g.y0 + gj * c);
-  if (r.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, r.brush); else applySculpt(hf, r.tool, wx, wz, r.brush, r.sign);
-  // what it changed, into the stroke and the ground
-  const st = stroke!, rects = new Map<string, [number, number, number, number]>();
-  for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
-    const dv = hf.data[iz * N + ix] - before[iz * N + ix];
-    if (Math.abs(dv) < 1e-5) continue;
-    const n = owners(gi - R + ix, gj - R + iz, g.gx, g.gy, own);
-    for (let k = 0; k < n; k++) {
-      const [key, o] = own[k];
-      (st.tiles[key] ??= new Float32Array(SCULPT_P * SCULPT_P))[o] += dv;
-      (comp[key] ??= new Float32Array(SCULPT_P * SCULPT_P))[o] += dv;
-      st.keys.add(key);
-      const li = o % SCULPT_P, lj = Math.floor(o / SCULPT_P), rc = rects.get(key);
-      if (!rc) rects.set(key, [li, lj, li, lj]);
-      else { rc[0] = Math.min(rc[0], li); rc[1] = Math.min(rc[1], lj); rc[2] = Math.max(rc[2], li); rc[3] = Math.max(rc[3], lj); }
+/** one stamp of the brush at local (x, y): Clay's kernel run in the place worker over its ground (src/gen/place/
+ *  strokes.ts); the tiles it changed come back whole, are swapped into the ground here and uploaded (no loop here) */
+function stamp(st: Stroke, x: number, y: number): void {
+  const r = resolveSculptStroke(st.tool, useEditor.getState().brush, getSculptModifiers());
+  void queue(() => place<StampResult>({
+    type: 'sculptstamp', stroke: st.id, tool: r.tool, brush: { ...r.brush }, sign: r.sign, x, y,
+  })).then((res) => {
+    // the ground follows the brush now (the tiles swapped in, their changed rows copied into the atlas, packed by the
+    // worker); the generation workers when the stroke ends
+    const h = host(), atlas = h.sculptAtlas(), comp = composite(), field = h.terrain.sculpt!;
+    for (const k in res.tiles) {
+      const t = res.tiles[k];
+      comp[k] = t;
+      field.set(k, t, res.extents[k]);
+      if (atlas && !atlas.setPacked(k, res.packed[k])) atlas.set(k, t);
+      st.keys.add(k);
     }
-  }
-  // the ground follows the brush now; the workers when the stroke ends
-  publish(rects.keys(), rects);
+    // (the culling boxes grow with the highest raise and deepest cut)
+    h.sculptAtlas();
+  }).catch((e: unknown) => console.warn('sculpt', e));
 }
 
 function strokeTool(tool: SculptTool) {
   return {
     begin(p: { x: number; z: number }) {
-      stroke = { tool, tiles: {}, keys: new Set(), last: null, at: 0 };
+      stroke = { id: `s${++strokes}`, tool, tiles: {}, keys: new Set(), last: null, at: 0 };
       this.move(p);
     },
     move(p: { x: number; z: number }) {
@@ -165,29 +144,39 @@ function strokeTool(tool: SculptTool) {
       if (stroke.last && (Math.hypot(x - stroke.last.x, y - stroke.last.y) < rad * 0.2 || now - stroke.at < 25)) return;
       stroke.last = { x, y };
       stroke.at = now;
-      stamp(stroke.tool, x, y);
+      stamp(stroke, x, y);
     },
     end() {
       const st = stroke;
       stroke = null;
-      if (!st || !st.keys.size) return;
-      commit(st);
+      if (!st) return;
+      // (after its last stamp: the stroke's own changes from the worker, added there to the row it joins, then the row)
+      void queue(() => {
+        const join = joining(st), base: Tiles = {};
+        if (join) { const t = tilesOf(join); for (const k of st.keys) if (t[k]) base[k] = t[k]; }
+        return place<{ stroke: Tiles; merged: Tiles | null }>({ type: 'sculptend', stroke: st.id, base: join ? base : null }).then((r) => ({ r, join }));
+      }).then(({ r, join }) => {
+        st.tiles = r.stroke;
+        if (Object.keys(r.stroke).length) commit(st, join, r.merged);
+      }).catch((e: unknown) => console.warn('sculpt', e));
     },
     radius: () => useEditor.getState().brush.radius,
   };
 }
 
-/** the stroke becomes one undo step: a new row, or more of the last row when it continues it (Clay's coalescing) */
-function commit(st: Stroke): void {
+/** the row a stroke continues (Clay's coalescing: the same brush within two seconds), or null */
+function joining(st: Stroke): EntityBase | null {
+  const last = useEditor.getState().entities[lastRow.id];
+  return last && isLayer(last) && lastRow.tool === st.tool && performance.now() - lastRow.at < COALESCE_MS && last.visible ? last : null;
+}
+
+/** the stroke becomes one undo step: a new row, or more of the last row when it continues it (its tiles with the
+ *  stroke's added, made in the worker: `merged`) */
+function commit(st: Stroke, join: EntityBase | null, merged: Tiles | null): void {
   const s = useEditor.getState(), now = performance.now();
-  const last = s.entities[lastRow.id];
-  if (last && isLayer(last) && lastRow.tool === st.tool && now - lastRow.at < COALESCE_MS && last.visible) {
-    const tiles: Tiles = { ...tilesOf(last) };
-    for (const k of st.keys) {
-      const t = new Float32Array(tiles[k] ?? SCULPT_P * SCULPT_P), add = st.tiles[k];
-      for (let i = 0; i < t.length; i++) t[i] += add[i];
-      tiles[k] = t;
-    }
+  const last = join ? s.entities[join.id] : null;
+  if (last && merged) {
+    const tiles: Tiles = { ...tilesOf(last), ...merged };
     s.pushHistory(`Sculpt: ${NAMES[st.tool]}`);
     s.updateEntity(last.id, { data: { ...last.data, tiles, strokes: Number(last.data.strokes ?? 1) + 1 } });
   } else {
@@ -204,6 +193,9 @@ function commit(st: Stroke): void {
   host().pool.setSculpt({ type: 'sculpt', grid: grid(), tiles: out });
   rebuildOn(st.keys);
 }
+
+const owners = latticeOwners;
+const own: [string, number][] = [['', 0], ['', 0], ['', 0], ['', 0]];
 
 /** a row of its own that lowers the ground to `target` (local metres in, the height wanted out, or null where it is left
  *  as it is) over the box [x0, y0, x1, y1]; one undo step (Clay's tunnel carve) */

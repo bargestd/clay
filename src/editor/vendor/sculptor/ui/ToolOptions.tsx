@@ -356,7 +356,8 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">{name} brush</span>
-        <MiniSlider label="Radius" value={brush.radius} min={2} max={SCULPT_RADIUS_MAX} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
+        {/* Accra Flight: down to half a metre (Clay's 2); below the ground's 3.9 m lattice a brush moves the one point nearest the pointer */}
+        <MiniSlider label="Radius" value={brush.radius} min={0.5} max={SCULPT_RADIUS_MAX} step={0.5} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
         <MiniSlider label="Strength" value={brush.strength} min={0.01} max={3} step={0.01} onChange={(v) => setBrush({ strength: v })} />
         <MiniSlider label="Falloff" value={brush.falloff} min={0} max={1} step={0.01} onChange={(v) => setBrush({ falloff: v })} />
         <SculptModifierReadout tool={tool as SculptTool} />
@@ -387,7 +388,8 @@ export default function ToolOptions() {
             </button>
           ))}
         </div>
-        <MiniSlider label="Radius" value={brush.radius} min={2} max={SCULPT_RADIUS_MAX} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
+        {/* Accra Flight: down to half a metre; below a 10 m cell it paints the one cell under the pointer */}
+        <MiniSlider label="Radius" value={brush.radius} min={0.5} max={SCULPT_RADIUS_MAX} step={0.5} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
         <MiniSlider label="Strength" value={Math.min(1, brush.strength)} min={0.01} max={1} step={0.01} onChange={(v) => setBrush({ strength: v })} />
         <Hint>Shift to erase · on the 10 m ground cells: a cell takes the class (its textures and grass) and its colour over the photograph · strokes of one class join one layer in Layers</Hint>
       </>

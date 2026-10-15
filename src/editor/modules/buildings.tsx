@@ -11,6 +11,7 @@ import { Btn, Section, Select } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { Color } from '@sculptor/ui/controls';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
+import { EDITOR_LINE, FatLine } from '../fatLine';
 import { host } from '../host';
 import { blockBuildings, loadedBuildings } from '../blockData';
 import { pickPoint } from '../pick';
@@ -113,20 +114,20 @@ function writeEdit(e: EntityBase): void {
 // ------------------------------------------------------------------ the outline of the one being edited
 const outline = new THREE.Group();
 outline.name = 'editor_building';
-let outlineLines: THREE.LineSegments | null = null;
-const outlineMat = new THREE.LineBasicMaterial({ color: 0xf06808, depthTest: false, transparent: true });
+/** thick and bright over anything (src/editor/fatLine.ts) */
+let outlineLines: FatLine | null = null;
 
 /** a building's outline about its centroid: the footprint at the ground and at its top, and the corners */
 function drawOutline(e: EntityBase | null): void {
   if (!outline.parent) host().scene.add(outline);
-  if (outlineLines) { outline.remove(outlineLines); outlineLines.geometry.dispose(); outlineLines = null; }
+  if (!outlineLines) { outlineLines = new FatLine(4096, EDITOR_LINE.select, 2.5, 'editor_building_outline'); outline.add(outlineLines.group); }
+  outlineLines.visible = false;
   if (!e) { outline.visible = false; return; }
   if (isPlaced(e)) {
     // (a placed building: its footprint at its top, in world coordinates)
-    outlineLines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(segs(placedOutline(e)), 3)), outlineMat);
-    outlineLines.renderOrder = 999;
-    outlineLines.frustumCulled = false;
-    outline.add(outlineLines);
+    const p = segs(placedOutline(e));
+    outlineLines.segments(p, p.length / 6);
+    outlineLines.visible = true;
     outline.position.set(0, 0, 0);
     outline.rotation.set(0, 0, 0);
     outline.visible = true;
@@ -142,10 +143,8 @@ function drawOutline(e: EntityBase | null): void {
     const ax = d.ring[k] - cx, ay = d.ring[k + 1] - cy, bx = d.ring[n] - cx, by = d.ring[n + 1] - cy;
     pts.push(ax, 0, -ay, bx, 0, -by, ax, h, -ay, bx, h, -by, ax, 0, -ay, ax, h, -ay);
   }
-  outlineLines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), outlineMat);
-  outlineLines.renderOrder = 999;
-  outlineLines.frustumCulled = false;
-  outline.add(outlineLines);
+  outlineLines.segments(pts, pts.length / 6);
+  outlineLines.visible = true;
   const w = worldOf(e);
   outline.position.set(w.x, w.y, w.z);
   outline.rotation.set(0, w.rotationY, 0);

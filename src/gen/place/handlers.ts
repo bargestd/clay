@@ -16,6 +16,8 @@ import { tunnelsGeometry } from './tunnels';
 import { fxBlocks, fxPuffs, fxTransfer } from './fx';
 import { renderVoiceSamples, soundSourceOrDefault } from '../../editor/vendor/sculptor/modules/sound/soundCatalogue';
 import { hashString } from '../../editor/vendor/sculptor/math/prng';
+import { cityMarkets, cityNear } from './cityAmb';
+import { paintCompose, paintEnd, paintStamp, sculptCompose, sculptEnd, sculptStamp, stampTransfer, tilesTransfer, type PaintLayer, type PaintStamp, type SculptStamp } from './strokes';
 import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
 import type { TunnelPlace } from '../../render/tunnels';
@@ -103,6 +105,46 @@ export const placeHandlers: Record<string, Handler> = {
     const def = soundSourceOrDefault(String(m.id)), rate = Number(m.rate), out = new Float32Array(Math.floor(3 * rate));
     renderVoiceSamples(out, rate, def.voice, hashString(def.id));
     return { data: out, transfer: [out.buffer] };
+  },
+  /** a sculpt brush's stamp: the ground's changed tiles */
+  async sculptstamp(m, ctx) {
+    const { terrain, frame } = need(ctx), r = sculptStamp(m as unknown as SculptStamp, terrain, frame);
+    return { data: r, transfer: stampTransfer(r) };
+  },
+  /** a sculpt stroke's own changes, at its end (and the row it joins with them) */
+  async sculptend(m) {
+    const t = sculptEnd(String(m.stroke), (m.base as Record<string, Float32Array> | null) ?? null);
+    return { data: t, transfer: [...tilesTransfer(t.stroke), ...(t.merged ? tilesTransfer(t.merged) : [])] };
+  },
+  /** the sculpt layers summed for some blocks (an eye, an undo, a row removed) */
+  async sculptcompose(m, ctx) {
+    const t = sculptCompose(m.keys as string[], m.layers as Record<string, Float32Array>[], ctx.terrain);
+    return { data: t, transfer: tilesTransfer(t) };
+  },
+  /** a paint brush's stamp: the touched blocks' painted ground */
+  async paintstamp(m, ctx) {
+    const { frame } = need(ctx), t = paintStamp(m as unknown as PaintStamp, frame);
+    return { data: t, transfer: tilesTransfer(t) };
+  },
+  /** a paint stroke's own cells, at its end */
+  async paintend(m) {
+    const t = paintEnd(String(m.stroke));
+    return { data: t, transfer: tilesTransfer(t) };
+  },
+  /** the paint layers composed for some blocks */
+  async paintcompose(m, ctx) {
+    const { frame } = need(ctx), t = paintCompose(m.keys as string[], m.layers as PaintLayer[], frame);
+    return { data: t, transfer: tilesTransfer(t) };
+  },
+  /** the city's own sound, seen from a point: the nearest sea and main road */
+  async citynear(m, ctx) {
+    const { terrain } = need(ctx);
+    return { data: await cityNear(ctx.dataRoot, terrain, Number(m.x), Number(m.y)), transfer: [] };
+  },
+  /** the markets, for their crowds */
+  async citymarkets(_m, ctx) {
+    const t = await cityMarkets(ctx.dataRoot);
+    return { data: t, transfer: [t.buffer] };
   },
   /** a fishing beach's canoes, smokers and umbrellas */
   async aquatic(m, ctx) {

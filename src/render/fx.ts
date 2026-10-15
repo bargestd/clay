@@ -21,11 +21,11 @@ const BLOCK = 500;
 const VERT = /* glsl */ `
   attribute vec4 aA; attribute vec4 aB; attribute vec4 aC;
   uniform float uTime; uniform vec2 uWind; uniform float uRange;
-  varying vec2 vUv; varying vec4 vCol; varying vec2 vTile; varying float vFire;
+  varying vec2 vUv; varying vec4 vCol; varying vec2 vTile; varying float vFire; varying float vGlow; varying float vSpray;
   #include <fog_pars_vertex>
   vec4 h4(float n) { return fract(sin(vec4(n, n + 17.13, n + 41.71, n + 73.37)) * vec4(43758.5453, 22578.1459, 19642.349, 31415.9265)); }
   void main() {
-    float kind = aA.w, life = aB.y, rise = aB.z, size = aB.w;
+    float kind = floor(aA.w + 0.01), glow = fract(aA.w + 0.01) * 2.0, life = aB.y, rise = aB.z, size = aB.w;
     // (each emitter its own clock: two smokers side by side do not puff together)
     float eh = fract(sin(dot(aA.xz, vec2(12.9898, 78.233))) * 43758.5453);
     float tt = uTime / life + aB.x + eh, cyc = floor(tt), t = tt - cyc, age = t * life;
@@ -33,7 +33,7 @@ const VERT = /* glsl */ `
     vec2 dir = normalize(r.xy - 0.5 + 1e-4) * sqrt(r.z);
     vec3 p = aA.xyz;
     float s, a, gust = 0.75 + 0.5 * r.w;
-    vFire = 0.0;
+    vFire = 0.0; vGlow = 0.0; vSpray = 0.0;
     vec3 col = aC.yzw;
     if (kind < 1.5) {
       // smoke: it rises fast off the fire and slows as it cools, spreads, grows, and the wind leans it over the higher
@@ -45,6 +45,8 @@ const VERT = /* glsl */ `
       s = size * (0.5 + 1.8 * t);
       a = smoothstep(0.0, 0.06, t) * pow(1.0 - t, 1.3) * (kind < 0.5 ? 0.7 : 0.85);
       col *= 0.9 + 0.2 * r.w;
+      // (a fire under it lights the smoke from below: the young puffs, low down)
+      vGlow = glow * (1.0 - smoothstep(0.0, 0.35, t));
     } else if (kind < 2.5) {
       // fire: tongues that rise quickly and shrink, white-yellow at the base to orange to a dull red at the tip
       p += vec3(dir.x, 0.0, dir.y) * size * 0.35 * (1.0 - t);
@@ -71,6 +73,9 @@ const VERT = /* glsl */ `
       p.xz += uWind * age * 0.3;
       s = size * (0.5 + 1.2 * t);
       a = 0.38 * (1.0 - t * t);
+      // (drops, not a cloud: from further off they thin to a glitter, as spray does)
+      a *= mix(1.0, 0.4, smoothstep(25.0, 140.0, distance(p, cameraPosition)));
+      vSpray = 1.0;
     } else {
       // steam: a soft rise that thins out fast
       p += vec3(dir.x, 0.0, dir.y) * size * (0.1 + 0.8 * t);
@@ -97,11 +102,13 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   uniform sampler2D uPuff; uniform float uNight; uniform vec3 uSun;
-  varying vec2 vUv; varying vec4 vCol; varying vec2 vTile; varying float vFire;
+  varying vec2 vUv; varying vec4 vCol; varying vec2 vTile; varying float vFire; varying float vGlow; varying float vSpray;
   #include <fog_pars_fragment>
   void main() {
     vec2 q = vTile + (vUv * 0.5 + 0.5) * 0.5;
     vec2 pf = texture2D(uPuff, q).rg;
+    // (spray: the puff's thick core only, a drop's tight edge)
+    pf.r = mix(pf.r, pf.r * pf.r * 1.6, vSpray);
     float a = pf.r * vCol.a;
     if (a < 0.004) discard;
     #ifdef FX_ADD
@@ -111,6 +118,8 @@ const FRAG = /* glsl */ `
     #else
       // lit by the sky: lighter on the top of a puff, darker beneath, and dim at night
       vec3 c = vCol.rgb * uSun * mix(0.55, 1.15, pf.g);
+      // lit from below by the fire under it: the undersides, warm, the more the darker the night
+      c += vec3(1.0, 0.42, 0.12) * vGlow * (1.0 - pf.g * 0.6) * (0.08 + 0.9 * uNight);
       gl_FragColor = vec4(c, a);
       #include <fog_fragment>
     #endif
@@ -227,6 +236,7 @@ export class Fx {
     // (lit as the city is: the shared night amount dims the smoke, the sky's tint is left to the fog)
     const n = this.shared.uNight.value as number;
     this.u.uSun.value.setScalar(0.05 + 0.95 * (1 - n) * (1 - n));
+    this.u.uNight.value = n;
     if (Math.abs(cam.x - this.lastX) < 25 && Math.abs(cam.z - this.lastZ) < 25) return;
     this.lastX = cam.x;
     this.lastZ = cam.z;

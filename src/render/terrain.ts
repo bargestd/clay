@@ -74,6 +74,8 @@ export class TerrainRenderer {
     /** gpuocean's inland water (setWater): its frame for this view, the size of the drawing buffer it was rendered
      *  for, scene radiance per unit of its own, and whether this render takes it */
     uWaterTex: { value: null as THREE.Texture | null }, uWaterRes: { value: new THREE.Vector2(1, 1) }, uWaterGain: { value: 1 }, uWaterOn: { value: 0 },
+    /** 1 while gpuocean is the water (setWaterOwned): the terrain then never paints water of its own, only the wet bed */
+    uWaterOwn: { value: 0 },
     uCls: { value: null as THREE.Texture | null }, uClsOn: { value: 0 },
     uGAlb: { value: null as THREE.Texture | null }, uGNrm: { value: null as THREE.Texture | null }, uGOrm: { value: null as THREE.Texture | null },
     uGTex: { value: 0 }, uSplatFar: { value: 500 },
@@ -325,6 +327,14 @@ export class TerrainRenderer {
     this.u.uWaterGain.value = gain;
     this.waterCamera = frame ? camera : null;
   }
+
+  /**
+   * Whether gpuocean is the water (High and Ultra, once it has started on WebGPU). While it is, the terrain's own painted
+   * water (the dark teal body that was the inland water before gpuocean, and the sea's cells on the bed) is gone: what
+   * the terrain draws where the ground classes say water is the wet bed under gpuocean's water, also where that water
+   * is switched off or hidden. Without gpuocean (Low, Medium, a browser without WebGPU) it is still the water there.
+   */
+  setWaterOwned(own: boolean): void { this.u.uWaterOwn.value = own ? 1 : 0; }
 
   setMacro(carpet: THREE.Texture | null, ring: THREE.Texture | null, ground: THREE.Texture | null): void {
     if (carpet) this.u.uMacC.value = carpet;
@@ -832,6 +842,7 @@ const FRAG_PARS = /* glsl */ `
   uniform float uWaterGain;
   #endif
   uniform float uWaterOn;
+  uniform float uWaterOwn;
   uniform highp usampler2D uCls;
   uniform float uClsOn;
   #if PAINT > 0
@@ -1054,8 +1065,8 @@ const FRAG_MAP = /* glsl */ `
   #endif
   // open water inside the detail domain (lagoons, the reservoir, rivers) until M7 brings real water: a dark teal body
   // keeping a little of the photographed murk, glossy, so the sky's reflection carries it like on the sea
-  // Where gpuocean draws that water (High and Ultra, uWaterOn), this is the ground under it instead: wet, and seen
-  // only through the water's thin edge.
+  // Where gpuocean is the water (High and Ultra once it runs: uWaterOwn, and uWaterOn in its own view) this is never
+  // drawn: the ground under that water instead, wet, seen only through its thin edge (or with the water hidden).
   #if GRASS > 0
   // ---- grass, where the ground classes say grass (Quality.grass). The photograph is of the dry season, when grass is
   // straw: its light and dark are kept (paths, worn patches, shade) and its hue goes to grass, greener in the rains
@@ -1088,10 +1099,24 @@ const FRAG_MAP = /* glsl */ `
     mac = mix(mac, gc, cover);
   }
   #endif
-  vec3 waterCol = uWaterOn > 0.5 ? mac * gMod * gAo * 0.5 : mix(uWater.rgb, macW * 0.35, uWater.a);
+  bool wBed = uWaterOn > 0.5 || uWaterOwn > 0.5;
+  vec3 waterCol = wBed ? mac * gMod * gAo * 0.5 : mix(uWater.rgb, macW * 0.35, uWater.a);
   diffuseColor.rgb = mix(mac * gMod * gAo, waterCol, gWet);
-  tRough = mix(tRough, uWaterOn > 0.5 ? 0.45 : 0.05, gWet);
+  tRough = mix(tRough, wBed ? 0.45 : 0.05, gWet);
   gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), gWet));
+  // ---- while gpuocean is the water (uWaterOwn), what is under it is its bed, not the photograph (which, taken from
+  // above, is the water's own colour): under the sea wet sand at the waterline going to dark silt with depth, under
+  // the lagoons and rivers mud. Seen through the water's thin edge, or with the water hidden in the editor.
+  if (uWaterOwn > 0.5) {
+    float depth = -wpos.y, under = smoothstep(0.1, 0.6, depth), bedAmt = max(under, gWet);
+    if (bedAmt > 0.0) {
+      float bn = gnoise(wxz * 0.13);
+      vec3 bed = mix(vec3(0.176, 0.149, 0.105), vec3(0.07, 0.075, 0.065), smoothstep(0.5, 12.0, depth));
+      bed = mix(bed, vec3(0.075, 0.068, 0.055), gWet * (1.0 - under)) * (0.8 + 0.4 * bn);
+      diffuseColor.rgb = mix(diffuseColor.rgb, bed, bedAmt);
+      tRough = mix(tRough, 0.6, bedAmt);
+    }
+  }
   #if GRADE_N > 0
   if (gWall > 0.0) {
     // cast concrete, weathered: streaks down the face, a darker foot

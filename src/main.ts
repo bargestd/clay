@@ -984,6 +984,8 @@ async function main(): Promise<void> {
       terrainCpuMs += (performance.now() - tu - terrainCpuMs) * 0.05;
     }
     lighting?.update(p.y - ground);
+    // (a heavy sky takes the sun in: after the lighting has set it this frame)
+    if (weather && lighting) weather.overcastLight(lighting.sun, sky.hemi, sky.night, dt);
     if (ocean?.mesh.visible) ocean.update(dt, camera, lighting?.sun ?? sky.sun);
     let inlandFrame: GpuInland | null = null;
     if (gpuSea) {
@@ -1018,7 +1020,8 @@ async function main(): Promise<void> {
         }
       }
     }
-    // (without it the terrain paints the inland water itself)
+    // (without it the terrain paints the inland water itself; with gpuocean running it never does: its bed only)
+    terrainR?.setWaterOwned(gpuSea !== null);
     terrainR?.setWater(inlandFrame ? inlandFrame.ocean.texture : null, seaSize.x, seaSize.y, inlandFrame?.ocean.gain ?? 1, camera);
     gpuTimer.begin();
     const r0 = performance.now();
