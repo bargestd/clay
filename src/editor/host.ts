@@ -24,6 +24,7 @@ import type { GroundPaint } from '../render/groundPaint';
 import type { PowerLines } from '../render/powerLines';
 import type { Tunnels } from '../render/tunnels';
 import type { Fx } from '../render/fx';
+import type { Ambience } from '../sound/ambience';
 import type { SculptAtlas } from '../render/sculptAtlas';
 import type { EditStore } from '../roads/edits';
 import type { Structures } from '../roads/structures';
@@ -85,6 +86,8 @@ export interface EditorHost {
   weather(): Weather;
   /** the effects placed in the editor (src/render/fx.ts: smoke, fire, dust, spray, steam), made the first time asked */
   fx(): Promise<Fx>;
+  /** the ambient sound (src/sound/ambience.ts: the sounds placed and the weather's); null with Quality.sounds 0 */
+  ambience: Ambience | null;
   /** the sculpting's texture on the terrain (src/render/sculptAtlas.ts), made the first time it is asked for (the
    *  sampler's `terrain.sculpt` with it); null until the terrain renderer is up */
   sculptAtlas(): SculptAtlas | null;

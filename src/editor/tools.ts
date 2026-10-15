@@ -14,6 +14,10 @@ export interface ToolSettings {
   buildingCategory: string;
   /** the library asset Place Asset puts down (Clay's asset library: src/editor/modules/placedAssets.tsx) */
   assetId: string;
+  /** the kind of effect the Effect tool puts down (src/gen/place/fx.ts FX_KINDS) */
+  fxKind: string;
+  /** the sound the Sound tool puts down (Clay's sound catalogue) */
+  soundId: string;
   /** the ground class Paint Ground paints (src/gen/groundPaint.ts PAINT_CLASSES) */
   paintClass: number;
   /** the next wall Draw Wall lays: height (m) and material (src/data/worldEdits.ts WALL_MATS) */
@@ -41,6 +45,8 @@ export const useTools = create<ToolSettings>((set) => ({
   bridgeStyle: 'arch',
   buildingCategory: 'house',
   assetId: 'proc/crate',
+  fxKind: 'smoke',
+  soundId: 'crowd',
   paintClass: 2,
   wallHeight: 2.2,
   wallMat: 1,

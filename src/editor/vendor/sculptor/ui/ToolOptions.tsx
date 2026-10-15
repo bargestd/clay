@@ -17,6 +17,8 @@ import RangeSlider from './RangeSlider';
 import { Hint } from './Hint';
 import { CURVE_TRACK_STEPS, curvedToValue, snapToStep, valueToCurve } from './sliderCurve';
 import { useTools } from '../../../tools';
+import { FX_KINDS, FX_KIND_IDS } from '../../../../gen/place/fx';
+import { SOUND_CATALOGUE } from '@sculptor/modules/sound/soundCatalogue';
 import { gizmoFor } from '../../../accra';
 import { finishArea, undoAreaPoint } from '../../../modules/roads';
 import { toolBarFor } from '../../../extensions';
@@ -455,7 +457,16 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">effect</span>
-        <Hint>click the ground to put down smoke · its kind (smoke, thick smoke, fire, dust, spray, steam), strength, size and height above the ground in Properties · a fishing beach's smokers smoke on their own</Hint>
+        <MiniSelect label="Kind" value={t.fxKind} options={FX_KIND_IDS.map((k) => ({ value: k, label: FX_KINDS[k].label }))} onChange={(v) => t.set({ fxKind: v })} />
+        <Hint>click the ground to put one down · its kind (smoke, thick smoke, fire, dust, spray, steam), strength, size and height above the ground in Properties · a fishing beach's smokers smoke on their own</Hint>
+      </>
+    );
+  } else if (tool === 'place.sound') {
+    content = (
+      <>
+        <span className="to-name">sound</span>
+        <MiniSelect label="Sound" value={t.soundId} options={SOUND_CATALOGUE.map((d) => ({ value: d.id, label: `${d.icon} ${d.name}` }))} onChange={(v) => t.set({ soundId: v })} />
+        <Hint>click the ground to put it down · heard in play, louder the nearer, from its side · its reach, level and hours in Properties, with a preview</Hint>
       </>
     );
   } else if (tool === 'place.powerline') {

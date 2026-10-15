@@ -136,6 +136,9 @@ export default function Toolbar() {
         <button className={`tool ${editActive('place.fx') ? 'tool-active' : ''}`} title="Effect: smoke, fire, dust, a fountain's spray or steam; click the ground" onClick={() => setTool('place.fx')}>
           <Icon name="place.fx" />
         </button>
+        <button className={`tool ${editActive('place.sound') ? 'tool-active' : ''}`} title="Sound: Clay's sound presets (surf, a market crowd, traffic, a generator, birds, crickets…) heard in play; click the ground" onClick={() => setTool('place.sound')}>
+          <Icon name="place.sound" />
+        </button>
         <button className={`tool ${editActive('place.text') ? 'tool-active' : ''}`} title="Text: a label placed in the world (a gate's name, a sign, a note); click the ground" onClick={() => setTool('place.text')}>
           <Icon name="place.text" />
         </button>

@@ -59,6 +59,16 @@ next build, as in flight-sim.
 `network.ts`, `pavedAreas.ts`, `paving.ts`, `planting.ts`, `propGeometry.ts`, `roadMaterials.ts`, `roadMeshes.ts`,
 `roadPath.ts`, `trafficSignals.ts`). `features/flight-sim/engine/worlds/shared/renderedGround.ts`.
 
+`modules/sound/` (Clay's sounds: `soundCatalogue.ts`, its presets, falloff, time windows and synthesis, and
+`soundPreview.ts`, its Web Audio preview; flight-sim commit `abea7f8`, copied 15 Oct 2026; not `SoundModule.tsx`, which
+draws with React Three Fiber: `src/editor/modules/sound.tsx` is its panel here, and `src/sound/ambience.ts` plays the
+sounds in the game, with the catalogue's loops rendered in the place worker).
+
+## Added (not in flight-sim)
+
+`atmosphere/index.ts`: flight-sim's re-exports its whole atmosphere package; this one only what the copied files
+import through it (`wrapTimeOfDay`, `formatClock`).
+
 ## Edited, each marked "Accra Flight" where it changes
 
 | File | What changed, and why |
@@ -70,10 +80,10 @@ next build, as in flight-sim.
 | `state/bootstrap.ts` | Seeds the game's world (`src/editor/seed.ts`); the game's keys (scale is X, S flies; T and N stay the game's; O H F Z the camera tools; B opens the Blocks window); Ctrl+S saves into the world data |
 | `modules/roads/RoadsModule.tsx` | No `RoadsScene` (React Three Fiber): the game draws the network, and `src/editor/modules/drawnRoads.tsx` does the scene's outline, anchors and stroke preview on the game's scene |
 | `state/canvasMenu.ts` | "The ground under the pointer" from the game's terrain instead of Clay's heightfield |
-| `modules/placement.ts` | The place tools are the game's (a plant, a footbridge, a building of the Buildings panel, a power line), made by the owning module's `createEntity`; Place Asset places the armed library asset as Clay's asset browser does (an arrangement as a group of pieces) |
+| `modules/placement.ts` | The place tools are the game's (a plant, a footbridge, a building of the Buildings panel, a power line, an effect, a sound), made by the owning module's `createEntity`; Place Asset places the armed library asset as Clay's asset browser does (an arrangement as a group of pieces) |
 | `styles.css` | Tokens scoped to the editor's trees (`.clay`, `.ctx-root`, `.hint-pop`) instead of `:root`, and the page-wide `html`/`body` rules dropped: the game owns the page |
-| `ui/Toolbar.tsx` | The game's tool groups (Clay's sculpt brushes; Clay's Road and Paint Road with the footbridge and the road surface; Clay's Bridges group; Paint Ground, Place Building, Draw Wall, Settlement, Plant Area, Fishing Beach, Lake, River, Power Line, Text, Place Asset; the camera tools; Blocks opens the Blocks window; White box); Save, Files (download the edit files, open a world file, export GLB), Play |
-| `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface, Place Building, Place Asset, power line, tunnel, wall, settlement, planted area, fishing beach, lake, river), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look), sculpt bar, texture paint bar with the game's ground classes for layers, and bridge bar (its deck height over the ground rather than a world Y; Add Bridge where you look) |
+| `ui/Toolbar.tsx` | The game's tool groups (Clay's sculpt brushes; Clay's Road and Paint Road with the footbridge and the road surface; Clay's Bridges group; Paint Ground, Place Building, Draw Wall, Settlement, Plant Area, Fishing Beach, Lake, River, Power Line, Effect, Sound, Text, Place Asset; the camera tools; Blocks opens the Blocks window; White box); Save, Files (download the edit files, open a world file, export GLB), Play |
+| `ui/ToolOptions.tsx` | Cut to the transform readouts and the game's tool bars (blocks, plant, footbridge, area, road surface, Place Building, Place Asset, power line, tunnel, wall, settlement, planted area, fishing beach, lake, river, effect with its kind, sound with Clay's catalogue), with Clay's own Road and Paint Road bars (Add Spline Road puts the road where you look), sculpt bar, texture paint bar with the game's ground classes for layers, and bridge bar (its deck height over the ground rather than a world Y; Add Bridge where you look) |
 | `ui/Inspector.tsx` | Titled Properties; draws the owning module's fields (by the row's id first) |
 | `ui/Hierarchy.tsx` | Past 200 rows only those in view are drawn (988 rows re-rendering cost 150–225 ms an edit; windowed, 12 ms) |
 | `ui/StatusBar.tsx`, `ui/StatusToolbox.tsx`, `ui/DebugPanel.tsx` | The game's bar: Fly-to search, the location pin (its drop-up on hover), the readouts as icons in a row, the status line, Blocks, Isolate and White box while editing, quality, the Debug drop-up (the world's switches such as the trees, the labels and their kinds, the overlays, the terrain's debug, the city's layers, and the copyright link to its modal); Edit in play mode |

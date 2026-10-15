@@ -20,8 +20,10 @@ import { Note, Row, setData, setDataStep } from '../ui/props';
 import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
 import { setZoneAssets } from './placedAssets';
 import { setZoneFx } from './fx';
+import { setZoneSounds } from './sound';
+import { soundSourceOrDefault } from '@sculptor/modules/sound/soundCatalogue';
 import { place } from '../../render/placeWorker';
-import type { AquaticRec, AssetPlace, FxPlace } from '../../data/worldEdits';
+import type { AquaticRec, AssetPlace, FxPlace, SoundPlace } from '../../data/worldEdits';
 
 const GROUP = 'g:aquatic';
 const isZone = (e: EntityBase) => e.kind === 'aquatic' && e.data.zone === true;
@@ -62,12 +64,28 @@ async function write(e: EntityBase | null, id: string): Promise<void> {
   const smoke: FxPlace[] = (list ?? []).filter((p) => p.asset === 'accra/fish-smoker').filter((_, i) => i % 3 !== 2)
     .map((p, i) => ({ id: `${id}:smoke${i}`, kind: 'smoke', x: p.x, y: p.y, lift: 0.9, strength: 0.6, zone: id }));
   setZoneFx(id, smoke.length ? smoke : null);
+  // (and its sound: the surf, and the people at work on the beach, from its middle)
+  setZoneSounds(id, list && e ? beachSounds(id, ringOf(e)) : null);
   if (list) {
     const c = (k: (p: AssetPlace) => boolean) => list.filter(k).length;
     counts.set(id, `${c((p) => p.asset.startsWith('accra/canoe') && !p.float)} canoes drawn up, ${c((p) => !!p.float)} afloat, ${c((p) => p.asset === 'accra/fish-smoker')} smokers, ${c((p) => p.asset.startsWith('accra/umbrella'))} umbrellas`);
   }
   version++;
   for (const f of subs) f();
+}
+
+/** a beach's surf (heard from 400 m off) and its crowd, Clay's presets at its middle */
+function beachSounds(id: string, ring: Pt[]): SoundPlace[] {
+  const c = ring.reduce((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0]);
+  const r = Math.max(...ring.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1])));
+  const at = (src: string, k: string, o: Partial<SoundPlace>): SoundPlace => {
+    const d = soundSourceOrDefault(src).defaults;
+    return { id: `${id}:${k}`, x: +c[0].toFixed(1), y: +c[1].toFixed(1), sourceId: src, ...d, timeWindow: { ...d.timeWindow }, zone: id, ...o };
+  };
+  return [
+    at('ocean', 'surf', { innerRadius: Math.round(Math.max(40, r)), outerRadius: Math.round(Math.max(40, r) + 360) }),
+    at('crowd', 'crowd', { volume: 0.3, innerRadius: Math.round(Math.max(15, r * 0.6)), outerRadius: Math.round(r + 110), timeWindow: { enabled: true, start: 5.5 / 24, end: 19 / 24 } }),
+  ];
 }
 
 // ------------------------------------------------------------------ picking, properties

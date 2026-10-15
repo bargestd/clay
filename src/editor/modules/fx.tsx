@@ -16,6 +16,7 @@ import { Note, setData, setDataStep } from '../ui/props';
 import { FX_KINDS, FX_KIND_IDS, fxColour } from '../../gen/place/fx';
 import type { FxPlace } from '../../data/worldEdits';
 import type { Fx } from '../../render/fx';
+import { useTools } from '../tools';
 
 const GROUP = 'g:fx';
 const isFx = (e: EntityBase) => e.kind === 'fx' && e.id !== GROUP;
@@ -69,7 +70,7 @@ export function setZoneFx(zone: string, list: FxPlace[] | null): void {
 /** the ground under the effects changed (sculpting): they rise from it again */
 export function fxGroundChanged(): void { drawer?.rebuild(); }
 
-export function createFx(pos: readonly number[], kind = 'smoke'): EntityBase {
+export function createFx(pos: readonly number[], kind = useTools.getState().fxKind): EntityBase {
   return fxEntity({ id: nextId('fx'), kind, x: pos[0], y: -pos[2] });
 }
 

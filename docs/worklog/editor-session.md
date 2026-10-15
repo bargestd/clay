@@ -724,6 +724,28 @@ twice the size and strength filling the view (1,092 particles): ground 7.30 -> 8
 close to the camera), air 8.70 -> 8.80. Two draws a block with effects.
 To polish: smoke takes no light from a fire under it at night; the spray reads as a cloud from far off.
 
+## 15 Oct 2026: sound
+
+Clay's Sound (flight-sim `src/sculptor/modules/sound`): its catalogue (eleven synthesised presets: wind, rain, distant
+thunder, river, waterfall, ocean surf, birdsong, crickets, road traffic, crowd murmur, machinery; the raised-cosine
+falloff, the time windows) and its preview copied byte-identical into `vendor/sculptor/modules/sound/`; its panel
+(React Three Fiber) rewritten as `src/editor/modules/sound.tsx` with Clay's settings and Play preview. The Sound tool
+puts the preset chosen in its bar down where the ground is clicked; in the editor each shows as Clay's badge, the
+selected one its two radii on the ground. A fishing beach brings its surf and its crowd (the crowd from 05:30 to
+19:00). Saved in world.json `sounds`.
+- **Heard in play** (`src/sound/ambience.ts`): each sound as Clay's preview plays it (the preset's loop through its
+  filter, its swell on an LFO), then a level by Clay's falloff from the camera and a pan from its side of the view; a
+  one-shot preset (thunder) plays again every 8 to 28 s while heard. The weather's own: rain by how hard it rains,
+  wind by how hard it blows (above 2 m/s), thunder after each flash at the speed of sound from 1.5 to 4.5 km.
+- Five times a second the sounds filed in the camera's 500 m block (each filed in every block its reach touches) are
+  weighed and the loudest Quality.sounds kept (4 / 6 / 8 / 12), the rest faded out. Loops are rendered in the place
+  worker (three seconds a preset, once). The audio context starts on the first click or key, as the horns' does.
+Perf (`tools/editor/soundprof.mjs`, 1920x1080 High, uncapped, 4 rounds x 240 frames, interleaved; load 4.6-5.7):
+twelve sounds round the camera and a storm's rain and wind (8 voices playing, the rain's streaks drawn too) against
+none: 7.30 -> 7.10 ms (no cost above noise). Main thread: a few AudioParam ramps five times a second.
+To polish: no city ambience of its own yet (surf along the whole coast, traffic on the main roads, the markets): only
+what is placed and the weather's; the sounds are Clay's synthesised stand-ins, not recordings.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -757,6 +779,8 @@ To polish: smoke takes no light from a fire under it at night; the spray reads a
 - `node tools/editor/weatherprof.mjs`: the heaviest rain with the city wet against clear, street and air.
 - `check.mjs --steps=fx`: one effect of each kind put down with the tool on Black Star Square, by day and at dusk.
 - `node tools/editor/fxprof.mjs`: six effects and a worst case shown and hidden in turn, ground and air.
+- `check.mjs --steps=sound`: the surf and a crowd put down with the tool, heard, then in the rain; undone.
+- `node tools/editor/soundprof.mjs`: twelve sounds and a storm's beds against none.
 
 ## Gotchas
 

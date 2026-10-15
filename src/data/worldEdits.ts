@@ -192,6 +192,18 @@ export interface FxPlace {
   hidden?: boolean;
 }
 
+/** a sound placed in the editor (src/sound/ambience.ts): one of Clay's sound presets (its catalogue, synthesised: no
+ *  audio files) at a point (local metres, `lift` above the ground), with Clay's own parameters: volume, the radius it is
+ *  heard at full volume within and the one past which it is silent, pitch, loop, and the hours it plays */
+export interface SoundPlace {
+  id: string; name?: string; x: number; y: number; lift?: number;
+  sourceId: string; volume: number; innerRadius: number; outerRadius: number; pitch: number; loop: boolean;
+  timeWindow: { enabled: boolean; start: number; end: number };
+  /** made by an aquatic zone (its surf and its crowd): the zone owns it */
+  zone?: string;
+  hidden?: boolean;
+}
+
 /** a hand-built model moved, turned or hidden */
 export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number] }
 
@@ -232,6 +244,8 @@ export interface WorldEditsData {
   aquatic?: AquaticRec[];
   /** effects placed in the editor (and the smoke of a fishing beach's smokers, marked with its id) */
   fx?: FxPlace[];
+  /** sounds placed in the editor (and a fishing beach's surf and crowd, marked with its id) */
+  sounds?: SoundPlace[];
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];

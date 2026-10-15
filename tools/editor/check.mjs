@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea,settlement,aquatic,weather,fx').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water,vegarea,settlement,aquatic,weather,fx,sound').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -998,6 +998,36 @@ try {
     await shot('59-fx-dusk');
     await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 13; k++) s.undo(); await new Promise((r) => setTimeout(r, 1500)); });
     console.log('fx: after undo', await page.evaluate(async () => ({ rows: Object.values(window.__accra.editor.store.getState().entities).filter((e) => e.kind === 'fx' && e.id !== 'g:fx').length, particles: (await window.__accra.editor.host.fx()).particles })));
+  }
+  if (steps.has('sound')) {
+    // the surf and a crowd put down with the Sound tool on Black Star Square, heard (the audio context woken by a
+    // click), then a storm's rain over them; undone after
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, s = ed.store.getState();
+      s.isolate([]); s.select([]);
+      const p = ed.host.frame.toLocal(5.5458, -0.1932), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      window.__accra.look(o.x, o.y, 9, 50, -6);
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+    });
+    const c = await page.evaluate(() => { const r = document.getElementById('c').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    for (const [id, fx] of [['ocean', 0.4], ['crowd', 0.6]]) {
+      await page.evaluate((v) => { window.__accra.editor.tools.getState().set({ soundId: v }); window.__accra.editor.store.getState().setTool('place.sound'); }, id);
+      await page.mouse.click(c.x + c.w * fx, c.y + c.h * 0.72);
+      await page.waitForTimeout(400);
+    }
+    const heard = async () => page.evaluate(async () => {
+      await new Promise((r) => setTimeout(r, 1500));
+      const a = window.__accra.editor.host.ambience;
+      return { playing: a?.playing ?? null, context: a?.ctx?.state ?? null, saved: (window.__accra.editor.host.worldEdits.data.sounds ?? []).map((x) => x.sourceId).join(',') };
+    });
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = Object.values(s.entities).find((x) => x.kind === 'sound' && x.id !== 'g:sounds'); s.setTool('select'); s.select([e.id]); });
+    console.log('sound: placed and heard', JSON.stringify(await heard()));
+    await shot('60-sound');
+    await page.evaluate(() => { const st = window.__accra.editor.store, e = st.getState().entities.weather; st.getState().pushHistory('Weather'); st.getState().updateEntity('weather', { data: { ...e.data, preset: 'rain' } }); });
+    console.log('sound: in the rain', JSON.stringify(await heard()));
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 3; k++) s.undo(); s.select([]); await new Promise((r) => setTimeout(r, 1500)); });
+    console.log('sound: after undo', JSON.stringify(await heard()));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

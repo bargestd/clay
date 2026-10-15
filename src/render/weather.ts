@@ -26,6 +26,8 @@ const BOX = 70, FALL = 9;
 
 export class Weather {
   state: WeatherState = { rain: 0, dust: 0, wind: 2, windFrom: 225, lightning: false };
+  /** a flash, as it happens (its thunder: src/sound/ambience.ts) */
+  onFlash: (() => void) | null = null;
   private rainMesh: THREE.Mesh | null = null;
   private readonly rainU = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector2() }, uRain: { value: 0 }, uNight: { value: 0 } };
   private flash: THREE.Mesh | null = null;
@@ -125,6 +127,7 @@ export class Weather {
       if (now > this.nextFlash) {
         this.flashT = 0.12 + Math.random() * 0.1;
         this.nextFlash = now + 4000 + Math.random() * 14000;
+        this.onFlash?.();
       }
       if (this.flashT > 0 || this.flash) this.drawFlash(Math.max(0, this.flashT), camera);
       this.flashT -= dt;

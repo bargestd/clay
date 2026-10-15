@@ -14,6 +14,8 @@ import type { AquaticRec, SettlementRec, VegAreaRec } from '../../data/worldEdit
 import { linesGeometry } from './lines';
 import { tunnelsGeometry } from './tunnels';
 import { fxBlocks, fxPuffs, fxTransfer } from './fx';
+import { renderVoiceSamples, soundSourceOrDefault } from '../../editor/vendor/sculptor/modules/sound/soundCatalogue';
+import { hashString } from '../../editor/vendor/sculptor/math/prng';
 import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
 import type { TunnelPlace } from '../../render/tunnels';
@@ -95,6 +97,12 @@ export const placeHandlers: Record<string, Handler> = {
   async fxtex() {
     const t = fxPuffs();
     return { data: t, transfer: [t.buffer] };
+  },
+  /** a sound preset's loop, rendered as Clay's preview renders it (three seconds at the page's sample rate) */
+  async soundbuf(m) {
+    const def = soundSourceOrDefault(String(m.id)), rate = Number(m.rate), out = new Float32Array(Math.floor(3 * rate));
+    renderVoiceSamples(out, rate, def.voice, hashString(def.id));
+    return { data: out, transfer: [out.buffer] };
   },
   /** a fishing beach's canoes, smokers and umbrellas */
   async aquatic(m, ctx) {

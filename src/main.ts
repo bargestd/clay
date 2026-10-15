@@ -41,6 +41,7 @@ import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
 import type { Tunnels } from './render/tunnels';
 import type { Fx } from './render/fx';
+import { Ambience, timeOfDayFromSun } from './sound/ambience';
 import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
@@ -813,7 +814,16 @@ async function main(): Promise<void> {
   // weather (src/render/weather.ts): made the first time a weather is set (the editor's Weather row, which also applies
   // what world.json saved); none: nothing drawn or updated
   let weather: Weather | null = null;
-  const weatherOf = (): Weather => (weather ??= new Weather(scene, shared, q.rain));
+  const weatherOf = (): Weather => {
+    if (!weather) { weather = new Weather(scene, shared, q.rain); weather.onFlash = () => ambience?.flash(); }
+    return weather;
+  };
+  // ambient sound (src/sound/ambience.ts; Quality.sounds): the sounds placed in the editor and the weather's own; an
+  // audio context only once the page has been touched, and nothing on the main thread a frame (five times a second, a
+  // few levels and pans)
+  const ambience = q.sounds > 0 ? new Ambience(q.sounds, (x, y) => terrain.heightAt(x, y)) : null;
+  let soundAt = 0;
+  worldLoaded.then(() => { if (ambience && worldEdits.data.sounds?.length) ambience.set(worldEdits.data.sounds); }).catch((e: unknown) => console.error('sounds', e));
   worldLoaded.then(async () => {
     if (q.tunnels && worldEdits.data.tunnels?.length) (await tunnels()).set(worldEdits.data.tunnels);
   }).catch((e: unknown) => console.error('tunnels', e));
@@ -833,7 +843,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience,
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;
       if (!gc) return null;
@@ -949,6 +959,13 @@ async function main(): Promise<void> {
     grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = now / 1000;             // the grass's wind (terrain, lawns, blades)
     weather?.update(camera, dt, now);                // rain's three uniforms, the wet, the dust on the haze, a flash
+    // ambient sound: five times a second, who is heard and from which side (the audio thread does the rest)
+    if (ambience && now - soundAt > 200) {
+      soundAt = now;
+      const m = camera.matrixWorld.elements, sd = (lighting?.sun ?? sky.sun).position;
+      if (weather) ambience.weather(weather.state.rain, weather.state.wind);
+      ambience.update({ x: p.x, y: p.y, z: p.z, rx: m[0], rz: m[2] }, timeOfDayFromSun(sd.x, sd.y, sd.z, sky.night));
+    }
     // effects: the clock a frame; the wind, the night and the blocks in range every eighth frame
     if (fx) fx.update(p, now, weather?.state.wind ?? 2, weather?.state.windFrom ?? 225, frameNo);
     roadUniforms.uTime.value = now / 1000;
