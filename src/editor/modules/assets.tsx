@@ -10,7 +10,7 @@ import type { AccraModule } from '../accra';
 import { useTools } from '../tools';
 import { Note } from '../ui/props';
 import { assetSectionList } from '../extensions';
-import { AssetLibrary, AssetProps, ASSETS, applyAsset, assetBounds, assetHit, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
+import { AssetLibrary, AssetProps, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
 
 /** an asset dropped into the view (Clay's App calls this with the drag's id and the point under the drop) */
 export function placeAsset(id: string, point: readonly number[]): void {
@@ -94,7 +94,7 @@ export function assetsModule(): AccraModule {
     editing: (on) => { if (on) warmAssets(); },
     duplicable: (e) => isAsset(e),
     canReparent: (e, parent) => !parent || parent.id === ASSETS || parent.kind === 'group',
-    contextMenu: { hitTest: assetHit, provider: () => null },
+    contextMenu: { hitTest: assetHit, provider: assetMenu },
     PropertiesComponent: AssetProps,
   };
 }

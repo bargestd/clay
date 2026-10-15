@@ -7,7 +7,7 @@
 // public/edits/assets (`assetFiles`); "Placed assets" in Layers holds them all.
 import * as THREE from 'three';
 import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
-import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
+import { MENU_HIT, type MenuContext, type MenuHitCandidate, type MenuProbe, type MenuSection } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { Btn, Color, Section, Select, Toggle } from '@sculptor/ui/controls';
@@ -17,6 +17,7 @@ import { assetStore, filterAssets, iconForCategory, type AssetDef } from '@sculp
 import { ASSET_GROUPS, groupById, resolveGroup, type AssetGroupDef } from '@sculptor/modules/assets/assetGroups';
 import { formatBytes, parseAssetPath } from '@sculptor/modules/assets/assetPath';
 import { entity, moduleOf, shown, teardown, worldOf } from '../accra';
+import { blenderItem, type BlenderTarget } from '../blender';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
@@ -245,6 +246,27 @@ export function assetHit(probe: MenuProbe): MenuHitCandidate | null {
   const p = pickPoint(probe.pointer.x, probe.pointer.y);
   if (p && probe.ray.origin.distanceTo(p) < h.distance - 1) return null;
   return { entityId: `asset:${h.id}`, kind: 'asset', subject: null, specificity: MENU_HIT.BODY + 2, distance: h.distance };
+}
+
+/** the right-click on a placed asset with a custom model (the hand-built model it stands in for, the library model it
+ *  stands in for or is): open that model in Blender. Kit and procedural models are made in code: nothing to open. */
+export function assetMenu(ctx: MenuContext): MenuSection[] | null {
+  const e = ctx.hit?.kind === 'asset' ? useEditor.getState().entities[ctx.hit.entityId] : undefined;
+  if (!e) return null;
+  const r = recOf(e), d = e.data;
+  const model = String(d.model ?? '');
+  let target: BlenderTarget | string, name = e.name;
+  if (model.startsWith('landmark:')) {
+    const l = LANDMARKS.find((x) => x.id === model.slice(9));
+    if (!l) return null;
+    target = { landmark: l.id }; name = l.name.split(':')[0];
+  } else {
+    const def = assetStore.get(model || r.asset);
+    if (def?.kind !== 'gltf' || !def.url) return null;
+    target = def.url.startsWith('blob:') ? 'Imported for this session only: there is no file to open' : { url: def.url };
+    name = def.name;
+  }
+  return [{ id: 'asset-blender', items: [blenderItem(target, name)] }];
 }
 
 export function assetBounds(e: EntityBase, out: THREE.Box3): boolean {

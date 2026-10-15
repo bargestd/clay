@@ -4,11 +4,12 @@
 // layer applies whenever a model streams in (src/render/landmarks.ts placeLandmark), editor open or not. The building
 // footprints a model replaces stay out where it stood.
 import * as THREE from 'three';
-import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
+import { MENU_HIT, type MenuContext, type MenuHitCandidate, type MenuProbe, type MenuSection } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { Btn, Section } from '@sculptor/ui/controls';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
+import { blenderItem } from '../blender';
 import { host } from '../host';
 import { Note, Row } from '../ui/props';
 import { LANDMARKS } from '../../hero/landmarks.gen';
@@ -65,6 +66,13 @@ function landmarkHit(probe: MenuProbe): MenuHitCandidate | null {
   const lid = hit.object.name.replace(/^landmark(glass)?_/, '').replace(/_inst$/, '');
   if (!LANDMARKS.some((l) => l.id === lid)) return null;
   return { entityId: idOf(lid), kind: 'landmark', subject: null, specificity: MENU_HIT.BODY, distance: hit.distance };
+}
+
+/** the right-click on a hand-built model: open it in Blender (built there by its own script, not exported) */
+function landmarkMenu(ctx: MenuContext): MenuSection[] | null {
+  if (ctx.hit?.kind !== 'landmark') return null;
+  const l = LANDMARKS.find((x) => idOf(x.id) === ctx.hit?.entityId);
+  return l ? [{ id: 'landmark-blender', items: [blenderItem({ landmark: l.id }, l.name.split(':')[0])] }] : null;
 }
 
 function LandmarkProps({ entity: e }: { entity: EntityBase }) {
@@ -132,7 +140,7 @@ export function landmarksModule(): AccraModule {
       out.set(new THREE.Vector3(x0, g, -y1), new THREE.Vector3(x1, g + 40, -y0));
       return true;
     },
-    contextMenu: { hitTest: landmarkHit, provider: () => null },
+    contextMenu: { hitTest: landmarkHit, provider: landmarkMenu },
     PropertiesComponent: LandmarkProps,
   };
 }

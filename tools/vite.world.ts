@@ -5,8 +5,11 @@
 // only. The city edits (structures, named areas, road surfaces) keep their own file and endpoint (tools/vite.edits.ts).
 // GET /__bake tells, and POST /__bake starts, the bake of the road edits (public/edits/city-edits.json "roads"): the
 // pipeline's roads stage and what follows from it, in the background (see bake() below).
+// POST /__blender?landmark=<id> or ?url=<model path> opens one of the editor's custom models in Blender on this machine
+// (tools/blender/open.py): a hand-built landmark built by its script, without exporting; a library model imported.
 import { spawn } from 'node:child_process';
-import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
 import type { Plugin } from 'vite';
 
 interface BakeState {
@@ -119,6 +122,29 @@ export function worldEdits(root: string): Plugin {
             res.statusCode = 500; res.end(String(e));
           }
         });
+      });
+      server.middlewares.use('/__blender', async (req, res) => {
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        const q = new URL(req.url ?? '', 'http://x').searchParams, lm = q.get('landmark'), url = q.get('url');
+        let kind = '', path = '';
+        if (lm && /^[a-z0-9-]+$/.test(lm)) { kind = 'landmark'; path = `${root}/blender/landmarks/${lm.replace(/-/g, '_')}.py`; }
+        else if (url && /\.(glb|gltf|fbx|obj)$/i.test(url.split(/[?#]/)[0])) {
+          // (a model the dev server serves: an imported one under public/, a scanned one of the editor's under src/;
+          // nothing else)
+          const rel = `.${decodeURIComponent(url.split(/[?#]/)[0])}`;
+          for (const dir of [resolve(root, 'public'), resolve(root)]) {
+            const file = resolve(dir, rel), inside = dir === resolve(root) ? resolve(root, 'src') + sep : dir + sep;
+            if (!file.startsWith(inside)) continue;
+            try { await stat(file); kind = 'model'; path = file; break; } catch { /* the next */ }
+          }
+        }
+        if (!kind) { res.statusCode = 400; res.end('a landmark id, or the url of a .glb, .gltf, .fbx or .obj under public/ or src/'); return; }
+        const blender = process.env.BLENDER ?? '/Applications/Blender.app/Contents/MacOS/Blender';
+        try { await stat(path); } catch { res.statusCode = 404; res.end(`no such file: ${path.slice(root.length + 1)}`); return; }
+        try { await stat(blender); } catch { res.statusCode = 500; res.end(`Blender not found at ${blender} (set BLENDER)`); return; }
+        spawn(blender, ['--factory-startup', '--python', `${root}/tools/blender/open.py`, '--', kind, path], { cwd: root, detached: true, stdio: 'ignore' }).unref();
+        res.setHeader('content-type', 'application/json');
+        res.statusCode = 200; res.end(JSON.stringify({ kind, file: path.slice(root.length + 1) }));
       });
       server.middlewares.use('/__bake', (req, res) => {
         if (req.method === 'POST') {
