@@ -103,6 +103,8 @@ interface AccraApi {
     wire?: boolean; cracks?: boolean;
     /** profiling: draw the terrain / sea at all, ground textures and classes on or off */
     terrainVisible?: boolean; seaVisible?: boolean; gtex?: number; cls?: number; splatNear?: number; splatFar?: number;
+    /** profiling: the sea bed's ripples and mounds (Quality.bedRelief) */
+    bedRelief?: number;
     /** profiling: show or hide scene objects by name prefix (chunk_, roads_, decals_, detail_, props, ...) */
     layers?: Record<string, boolean>; water?: [number, number, number, number];
     /** A/B: the wave ocean (true) or the plane it replaced */
@@ -380,6 +382,7 @@ async function main(): Promise<void> {
         water: q.ocean === 2 });
     // the grass shader's season: the vegetation's (`?season=wet|dry`)
     terrainR.u.uCurv = curve;
+    terrainR.u.uBedRelief.value = q.bedRelief;
     terrainR.setMacro(macro[0], macro[1], null);
     applyDrainCut(terrainR.material);
     for (const m of terrainR.meshes) {
@@ -733,6 +736,7 @@ async function main(): Promise<void> {
       if (o.cls !== undefined) terrainR.u.uClsOn.value = o.cls;
       if (o.splatNear !== undefined) terrainR.u.uSplatNear.value = o.splatNear;
       if (o.splatFar !== undefined) terrainR.u.uSplatFar.value = o.splatFar;
+      if (o.bedRelief !== undefined) terrainR.u.uBedRelief.value = o.bedRelief;
       if (o.water) terrainR.u.uWater.value.set(...o.water);
       if (o.carpet !== undefined) terrainR.u.uCarpetH.value = o.carpet;
       if (o.coast !== undefined) terrainR.u.uCoastR.value.w = o.coast && terrainR.u.uCoastR.value.z > 0 ? 1 : 0;

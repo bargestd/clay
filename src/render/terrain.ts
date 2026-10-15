@@ -79,6 +79,8 @@ export class TerrainRenderer {
     /** the camera under the sea: the light's caustic web on the bed (x its strength, gpuocean's under-water caustics times
      *  the sun's level; 0 above the water: nothing drawn), y the clock */
     uCaust: { value: new THREE.Vector2(0, 0) },
+    /** Quality.bedRelief: the bed's ripples and mounds (0: none) */
+    uBedRelief: { value: 0 },
     uCls: { value: null as THREE.Texture | null }, uClsOn: { value: 0 },
     uGAlb: { value: null as THREE.Texture | null }, uGNrm: { value: null as THREE.Texture | null }, uGOrm: { value: null as THREE.Texture | null },
     uGTex: { value: 0 }, uSplatFar: { value: 500 },
@@ -874,6 +876,7 @@ const FRAG_PARS = /* glsl */ `
   uniform float uWaterOn;
   uniform float uWaterOwn;
   uniform vec2 uCaust;
+  uniform float uBedRelief;
   uniform highp usampler2D uCls;
   uniform float uClsOn;
   #if PAINT > 0
@@ -909,6 +912,10 @@ const FRAG_PARS = /* glsl */ `
   float ghash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float gnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(ghash(i), ghash(i + vec2(1,0)), u.x), mix(ghash(i + vec2(0,1)), ghash(i + vec2(1,1)), u.x), u.y); }
+  // gnoise(p) (x) with its gradient by p (yz): the same four hashes
+  vec3 gnoised(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+    float a = ghash(i), b = ghash(i + vec2(1,0)), c = ghash(i + vec2(0,1)), d = ghash(i + vec2(1,1)), k = a - b - c + d;
+    return vec3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (vec2(b - a, c - a) + k * u.yx)); }
   float glum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
   // one ground layer: albedo relative to the layer's mean (so the Sentinel colour keeps the hue), tangent normal, ORM
   vec3 gLayer(int li, vec2 rel, float bl, bool near, out vec3 tn, out vec3 orm) {
@@ -1142,11 +1149,26 @@ const FRAG_MAP = /* glsl */ `
   if (uWaterOwn > 0.5) {
     float depth = -wpos.y, under = smoothstep(0.1, 0.6, depth), bedAmt = max(under, gWet);
     if (bedAmt > 0.0) {
-      float bn = gnoise(wxz * 0.13);
+      vec3 bnd = gnoised(wxz * 0.13);
+      float bn = bnd.x;
       vec3 bed = mix(vec3(0.176, 0.149, 0.105), vec3(0.07, 0.075, 0.065), smoothstep(0.5, 12.0, depth));
       bed = mix(bed, vec3(0.075, 0.068, 0.055), gWet * (1.0 - under)) * (0.8 + 0.4 * bn);
       diffuseColor.rgb = mix(diffuseColor.rgb, bed, bedAmt);
       tRough = mix(tRough, 0.6, bedAmt);
+      // its relief, which the heightmap's 31 m texels cannot hold, in its normal, from the mottling's own noise (bnd: no
+      // lookup of its own): low mounds some 8 m across, lighter on their crests, and sand ripples about a metre apart,
+      // their crests across the swell running in from the south-west, bent around the mounds and strongest in the
+      // hollows between them. They are wave ripples: they give way below the depth the swell stirs, and they fade out
+      // before they could alias, by a pixel's length on the bed at 1080p (no derivatives in this branch).
+      if (uBedRelief > 0.0) {
+        vec2 rpDir = vec2(0.6, 0.8);
+        float rpPh = (dot(wxz, rpDir) + 2.2 * bn) * 5.7;
+        float rpPx = dist * 0.0011 / max(abs(toCam.y) / dist, 0.1);
+        float rpK = (1.0 - smoothstep(0.15, 0.4, rpPx / 1.1)) * (1.0 - smoothstep(18.0, 40.0, depth)) * mix(1.0, 0.35, bn);
+        // (sharper crests than troughs: the slope of sin + sin 2x / 4; the mounds 0.6 m high)
+        vec2 rpG = (rpDir * ((cos(rpPh) + 0.5 * cos(2.0 * rpPh)) * 0.17 * rpK) + bnd.yz * 0.08) * bedAmt * uBedRelief;
+        gTn = normalize(gTn - vec3(rpG, 0.0));
+      }
       // the sun's light focused by the waves into a moving web on the bed, seen from under the water (two layers of
       // noise drifting apart; brightest just under the surface)
       if (uCaust.x > 0.0 && under > 0.0) {

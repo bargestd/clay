@@ -818,3 +818,60 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
     diagram and the plots; with 9 workers on a loaded machine.
   - Perf: data only, the same walls within 0.5 m, the same counts; no game code changed; download unchanged
     (15.65 MB of wall packs, fetched near the camera, none before flyable).
+
+- 15 Oct, evening: **the sea bed deeper offshore, and rough** (Kobina: "since the ocean now supports depth and
+  sculpting. I want you to make the seabed area deeper as you go further away offshore. add a bit of roughness to make
+  it look natural").
+  - Before: hydro's shelf, 1:50 from 0.3 m at the shore, stopped at a flat 12 m floor about 600 m out: the rest of
+    the sea (370,873 of 407,129 detail sea texels, 611,220 of 655,437 in the ring) was one plate at -12 m.
+  - terrain.py `seabed()` (run() calls it after the ring join; `python -m accra_pipeline.terrain seabed` lays it on
+    an existing terrain.npz and can be run again on its own output): out to the 12 m line nothing changes (the beach,
+    the coast field, gpuocean's depth-as-distance in wave_common.wgsl accraSea, the plain sea's shore swell, which
+    reads depths under 7 m). Beyond it the slope eases from 1:50 to 2.2 m a km over 300 m: about 23 m 3 km out, 34 m
+    at 8 km, 56 m at 18 km, -112 m at the ring's far corner; the shape of the shelf off Accra, not from a chart. On it,
+    value noise of 3 km, 1.2 km, 500, 220 and 130 m (1.4 to 0.15 m; the ring takes the layers of 250 m and more) with
+    wandering coordinates, coming in from 600 to 1500 m out. Kept in 0.1 m steps (0.5 m in the ring).
+  - That costs download: a sloping bed in 2 cm steps is rounding noise the predictor cannot guess (+238 KB smooth,
+    +455 KB rough, +265 KB rough in 0.1 / 0.5 m steps), and Low had 0.25 MB left under its 6 MB gate. Paid for in the
+    same change: inside the detail box the ring is the detail's 2 x 2 means, and nothing reads it there except gpuocean's
+    "sea in view" test (scenes.ts sea(), the sign) and the cross-fade over the box's last 600 m. pack.py now writes it
+    flat 16 texels (1 km) in from the box's edge (meta grids.h_ring.inner: cells, detailAt, and `keep`: the 245 texels
+    where run() had held coastal ring sea at -0.3 m, as i, j, u16), and the world worker makes it again before
+    TerrainData leaves it (terrainMaps.ts ringFromDetail): -389 KB. The rebuilt ring is within one step (2 cm) of the
+    pipeline's everywhere. terrain.bin gets its own T_OFFSET = -200 m (it was -50: the bed goes below); the packs keep
+    H_OFFSET. The east session (which made the gradient predictor) checked and agreed.
+  - Up close the bed's heightmap (31 m texels) cannot hold roughness that shows: from 20 m above the bed, banks of a
+    few metres over hundreds of metres do not change the light. So the terrain shader draws the rest into the bed's
+    normal (Quality.bedRelief: 1 High and Ultra, 0 Low and Medium, where the bed is never drawn with gpuocean): sand
+    ripples 1.1 m apart across the swell from the south-west, bent around low mounds 8 m across (0.6 m), strongest in
+    the hollows, gone below 40 m and faded by a pixel's length on the bed before they alias. A first version with six
+    noise lookups cost +0.8 ms with the screen full of near bed (6.70 -> 7.50 ms, paired, six rounds); it now takes
+    the bed's existing mottling noise with its gradient (`gnoised`, the same four hashes) and two cosines.
+  - Checked: the whole detail box, Tema harbour (the basin inside the breakwaters is under 600 m from land: as it was)
+    and Prampram (docs/screens/seabed/depth-*.jpg); in the game under the water and with it hidden
+    (docs/screens/seabed/cmp-*.jpg). Published: terrain.bin and the manifest's bytes.terrain only; terrain.npz's dtm
+    and ring under the sea. The old ones are in the session's scratchpad (terrain-before/).
+  - Tool: `OUT_DIR=dist-m5 PREVIEW_PORT=4192 node tools/seabedprof.mjs [--live] [--no-build] [--rounds=]`: a static
+    build (other sessions' edits reload every dev-server page), WebGPU, page loads of old data / new data / new data
+    without relief, or --live: the relief switched on one page (__accra.setTerrain bedRelief).
+
+  ```
+  Perf: the sea bed deeper offshore with banks (data), its ripples and mounds (terrain shader, Quality.bedRelief)
+  Scales with: pixels of sea bed drawn, which is only under the water, with the water hidden or at its thin edge;
+    nothing per frame above the water (the bed is culled there)
+  Frame, before -> after (uncapped interval, median of 3 x 240 frames, M3 Pro, Chromium, 1920 x 1080, High, gpuocean;
+    page load a variant, interleaved; reference pose 7.5 / 7.5 / 7.4 ms through the run):
+    city reference: 7.5 -> 7.5 ms
+    under the water off Tema, 3 m over the bed, looking down (the worst case): 7.0 -> 7.1
+    under the water, looking level: 7.5 -> 7.4
+    the sea from 90 m: 5.8 -> 5.9
+  The relief alone, on against off on one page (6 pairs each, reference 7.50 before and after): 6.70 / 6.70 (worst
+    case), 7.50 / 7.50, 6.10 / 6.20, city 7.50 / 7.50
+  Draws / triangles under the water: 30 / 312k -> 25 / 243k (the deeper bed); from 90 m 17 / 4.6k -> 17 / 5.0k
+  Main thread: nothing   Worker: terrain decode 193 -> 185 ms at load (the ring rebuilt: within noise)
+  Download: terrain.bin 3,000,009 -> 2,865,647 bytes (-134 KB), before flyable on every preset
+  Per preset: low and medium: the bed data only (their sea is the plane, which reads depths under 7 m), relief 0;
+    high and ultra: as above
+  Bench flight: not run (data and a branch drawn only under the water; the bench flies at 150 m)
+  Not measured: Ultra, other hardware; frames at 4K (the ripples' fade assumes 1080p's pixel: at 4K they fade earlier)
+  ```

@@ -29,6 +29,7 @@ REPO = PIPE_ROOT.parent
 OUT = REPO / "public" / "data" / "v1"
 DATA_VERSION = 3
 H_OFFSET, H_STEP = -50.0, 0.02      # heightmap encoding: metres = H_OFFSET + u16 * H_STEP
+T_OFFSET = -200.0                   # the same for terrain.bin, whose sea bed goes below -50 m (terrain.py seabed)
 
 DTYPES = {np.dtype("u1"): "u8", np.dtype("i1"): "i8", np.dtype("<u2"): "u16", np.dtype("<i2"): "i16",
           np.dtype("<u4"): "u32", np.dtype("<i4"): "i32", np.dtype("<f4"): "f32"}
@@ -597,7 +598,7 @@ def run() -> None:
 def write_terrain(terr) -> tuple[int, dict]:
     """terrain.bin: heightmaps, ring building coverage, the coast field; water bodies and airfield in the meta"""
     def enc_h(a):
-        return np.clip(np.round((a - H_OFFSET) / H_STEP), 0, 65535).astype("<u2")
+        return np.clip(np.round((a - T_OFFSET) / H_STEP), 0, 65535).astype("<u2")
     ring_res = float(terr["ring_res"]) if "ring_res" in terr.files else 125.0
     # the built-up carpet's coverage at twice the ring's spacing (125 m): it raises the ground by a few metres beyond the
     # load radius only, where a 62.5 m cell is under a pixel (-0.31 MB before flyable, 15 Oct 2026)
@@ -628,10 +629,32 @@ def write_terrain(terr) -> tuple[int, dict]:
         d = (v - p) & 0xFFFF
         return (d & 0xFF).astype(np.uint8), ((d >> 8) & 0xFF).astype(np.uint8)
     hd_lo, hd_hi = gradient_planes(enc_h(terr["dtm"]))
-    hr_lo, hr_hi = gradient_planes(enc_h(terr["ring"]))
+    # Inside the detail box the ring is the detail terrain's 2 x 2 means (terrain.py), and nothing reads it there but
+    # within the 600 m the runtime cross-fades over at the box's edge: away from the edge it is left flat here and the
+    # world worker makes it again from the detail heights (h_ring.inner; -389 KB, 15 Oct 2026)
+    hr = enc_h(terr["ring"])
+    ring_inner = None
+    if abs(ring_res - 2 * 31.25) < 1e-6:
+        i0, j0 = int(round((DETAIL[0] - RING[0]) / ring_res)), int(round((RING[3] - DETAIL[3]) / ring_res))
+        dh, dw = terr["dtm"].shape[0] // 2, terr["dtm"].shape[1] // 2
+        m = 16                                              # 1 km: the cross-fade and the bicubic's reach, kept as they are
+        if dh > 2 * m and dw > 2 * m:
+            # the texels the means miss by more than a step (run() makes the ring's sea at least 0.3 m deep, and
+            # gpuocean's "sea in view" reads its sign) are kept, as i, j, u16 (about 220 along the coast)
+            hd = enc_h(terr["dtm"]).astype(np.int64)[: dh * 2, : dw * 2]
+            means = (hd[0::2, 0::2] + hd[0::2, 1::2] + hd[1::2, 0::2] + hd[1::2, 1::2] + 2) >> 2
+            core = (slice(j0 + m, j0 + dh - m), slice(i0 + m, i0 + dw - m))
+            off = np.abs(hr[core].astype(np.int64) - means[m:dh - m, m:dw - m]) > 1
+            kj, ki = np.nonzero(off)
+            keep = np.stack([ki + i0 + m, kj + j0 + m, hr[core][off].astype(np.int64)], axis=1).ravel().tolist()
+            ring_inner = {"cells": [i0 + m, j0 + m, i0 + dw - m, j0 + dh - m], "detailAt": [i0, j0], "keep": keep,
+                          "from": "the mean of the detail heights' 2 x 2 texels over each ring texel (u16, rounded); "
+                                  "then `keep` (i, j, u16 triples) as stored"}
+            hr[core] = 0
+    hr_lo, hr_hi = gradient_planes(hr)
     tsec = {"hd_lo": hd_lo, "hd_hi": hd_hi, "hr_lo": hr_lo, "hr_hi": hr_hi, "cover_ring": cover_ring}
     grids = {"h_detail": {"bounds": DETAIL, "shape": list(terr["dtm"].shape), "res": 31.25},
-             "h_ring": {"bounds": RING, "shape": list(terr["ring"].shape), "res": ring_res},
+             "h_ring": {"bounds": RING, "shape": list(terr["ring"].shape), "res": ring_res, **({"inner": ring_inner} if ring_inner else {})},
              "cover_ring": {"bounds": RING, "shape": list(cover_ring.shape), "res": ring_res * 2}}
     if "coast" in terr.files:
         # four channels (waterline distance, bluff-line distance, bluff top, toe), each quantised to u16 around 32768
@@ -650,7 +673,7 @@ def write_terrain(terr) -> tuple[int, dict]:
         grids["coast"] = {"bounds": [float(v) for v in terr["coast_bounds"]], "shape": list(c.shape[1:]),
                           "res": json.loads(str(terr["coast_info"]))["res"], "channels": ["dw", "s", "top", "toe"],
                           "unit": unit, "encoding": "per channel: metres = (u16 - 32768) * unit, delta-coded as the heights"}
-    tmeta = {"kind": "terrain", "version": DATA_VERSION, "hOffset": H_OFFSET, "hStep": H_STEP, "rowOrder": "north-first",
+    tmeta = {"kind": "terrain", "version": DATA_VERSION, "hOffset": T_OFFSET, "hStep": H_STEP, "rowOrder": "north-first",
              "heightEncoding": "u16 in hStep steps from hOffset; residuals of the predictor mod 2^16; lo/hi byte planes",
              "heightPredictor": "gradient",
              "grids": grids,

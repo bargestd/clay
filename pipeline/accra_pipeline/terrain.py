@@ -9,7 +9,7 @@ Bare earth (GLO-30 is a radar surface model: it sees roofs and tree canopy)
      ring (no 2.5D there); a 30 m cell reads roughly as the area-weighted mean of roofs and ground
   2. tree cover (WorldCover) masked and inpainted from the surrounding ground
   3. progressive morphological filter for what is left (big roofs, stands, tanks), then a gentle blur
-Hydro flattening: the sea below 0 m with a shelving bottom; land never below 0.4 m; lagoons, the reservoir and ponds
+Hydro flattening: the sea below 0 m with a shelving bottom (beyond the 12 m line: `seabed`); land never below 0.4 m; lagoons, the reservoir and ponds
   flat at their shoreline level (kept in `water` for M7); rivers descend monotonically along their course.
 Runway flattening: every runway, taxiway and apron on a fitted plane or profile, blended into the surroundings.
 Stadium pitches: the pitch and track inside each stadium flat at the pitch level (10th percentile of the cells over it).
@@ -420,6 +420,97 @@ def coast_field(dtm: np.ndarray) -> dict:
     return {"coast": coast, "coast_bounds": np.array(bounds), "coast_info": json.dumps(info)}
 
 
+# ------------------------------------------------------------------------------------------- sea bed
+# hydro's shelf, 1:50 from 0.3 m at the shore, reaches 12 m about 600 m out, where it stopped: the rest of the sea was
+# one flat floor. Beyond that the bed now keeps falling, less steeply the farther out (its slope eases from 1:50 to
+# SEA_SLOPE over SEA_EASE), roughly as the shelf off Accra does (about 23 m 3 km out, 34 m at 8 km, 56 m at 18 km, 90 m
+# at the ring's edge 35 km out; the shape of it, not taken from a chart), with banks and hollows of a few metres in it. Out to the 12 m line nothing
+# changes: the beach, the coast field and gpuocean's shore (wave_common.wgsl accraSea reads the distance offshore from
+# the depth there) stay as they were.
+SEA_SHELF = 12.0               # the shelf's depth where the new bed takes over (hydro's old floor)
+SEA_SLOPE = 0.0022             # the bed's slope far out (2.2 m a km)
+SEA_EASE = 300.0               # over which (m) the slope eases from 1:50 to SEA_SLOPE
+# the roughness: (wavelength m, amplitude m) of each layer of noise; a layer is left out of a grid too coarse to hold it
+# (four cells a wavelength), so the ring (62.5 m) has the long ones and the detail terrain (31.25 m) all of them
+SEA_ROUGH = ((3000.0, 1.4), (1200.0, 0.8), (500.0, 0.45), (220.0, 0.25), (130.0, 0.15))
+SEA_ROUGH_IN = (600.0, 1500.0)  # the roughness comes in between these distances offshore (m)
+# the new bed is kept in these steps (m; the detail terrain, the ring): at 12 m down and more finer is not seen, and a
+# sloping bed in terrain.bin's 2 cm steps is rounding noise its predictor cannot guess (+455 KB against +265 KB)
+SEA_STEP = (0.1, 0.5)
+
+
+def _sea_of(z: np.ndarray) -> np.ndarray:
+    """the sea in a heightmap as hydro left it: below zero and joined to the southern edge"""
+    lab, _ = ndimage.label(z < 0)
+    south = np.unique(lab[-1, :])
+    return np.isin(lab, south[south > 0])
+
+
+def _grid_xy(bounds, shape, res: float) -> tuple[np.ndarray, np.ndarray]:
+    """world x, y of each cell's centre (rows north first)"""
+    return (bounds[0] + (np.arange(shape[1]) + 0.5) * res)[None, :], (bounds[3] - (np.arange(shape[0]) + 0.5) * res)[:, None]
+
+
+def _bed(d: np.ndarray, x: np.ndarray, y: np.ndarray, res: float) -> np.ndarray:
+    """the bed's height (m, negative) at `d` metres offshore, rough with the layers `res` can hold"""
+    x0 = (SEA_SHELF - 0.3) / 0.02                          # where hydro's 1:50 from 0.3 m reaches SEA_SHELF
+    t = np.maximum(d - x0, 0.0)
+    z = -SEA_SHELF - SEA_SLOPE * t - (0.02 - SEA_SLOPE) * SEA_EASE * (1.0 - np.exp(-t / SEA_EASE))
+    # the noise's own coordinates wander a little (ridges that bend, not lattice blobs)
+    wx = x + 400.0 * _value_noise(x, y, 2600.0, 71)
+    wy = y + 400.0 * _value_noise(x + 5000.0, y - 3000.0, 2600.0, 72)
+    n = np.zeros(np.broadcast_shapes(d.shape, x.shape, y.shape), np.float64)
+    for k, (lam, amp) in enumerate(SEA_ROUGH):
+        if lam < 4.0 * res:
+            continue
+        a = 0.6 + 0.37 * k                                 # each layer turned, so no two lattices line up
+        c, s = math.cos(a), math.sin(a)
+        n += amp * _value_noise(c * wx - s * wy, s * wx + c * wy, lam, 80 + k)
+    # in deeper water a little more of it (sand waves on the shelf), none at the 12 m line
+    depth = -z
+    return z + n * _smoothstep(*SEA_ROUGH_IN, d) * np.clip(depth / 25.0, 0.6, 1.2)
+
+
+def seabed(dtm: np.ndarray, ring: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The sea bed beyond hydro's 12 m line, in both heightmaps (see SEA_SHELF). Only cells at or below that line
+    change, so this can be run again on its own output (python -m accra_pipeline.terrain seabed)."""
+    dtm, ring = dtm.astype(np.float32).copy(), ring.astype(np.float32).copy()
+    # distance offshore: on the ring, which holds the whole coast; on the detail grid its own (finer near the shore),
+    # but never more than the ring's (land beyond the detail box's edges is only in the ring)
+    sea_r, sea_d = _sea_of(ring), _sea_of(dtm)
+    d_r = ndimage.distance_transform_edt(sea_r) * RING_RES
+    d_d = ndimage.distance_transform_edt(sea_d) * DETAIL_RES
+    xd, yd = _grid_xy(DETAIL, dtm.shape, DETAIL_RES)
+    fi = (xd - RING[0]) / RING_RES - 0.5 + 0 * yd
+    fj = (RING[3] - yd) / RING_RES - 0.5 + 0 * xd
+    d_d = np.minimum(d_d, ndimage.map_coordinates(d_r, [fj, fi], order=1, mode="nearest"))
+    deep = sea_d & (dtm <= -(SEA_SHELF - 0.01))
+    old = dtm.copy()
+    dtm[deep] = np.minimum(dtm, np.round(_bed(d_d, xd, yd, DETAIL_RES) / SEA_STEP[0]) * SEA_STEP[0])[deep]
+    # the ring: inside the detail box it is the detail terrain's 2 x 2 means (moved by what the bed moved there),
+    # outside it the same bed with the layers it can hold
+    i0 = int(round((DETAIL[0] - RING[0]) / RING_RES)); j0 = int(round((RING[3] - DETAIL[3]) / RING_RES))
+    dh, dw = dtm.shape[0] // 2, dtm.shape[1] // 2
+    mean = lambda a: a[: dh * 2, : dw * 2].reshape(dh, 2, dw, 2).mean(axis=(1, 3))
+    ring[j0:j0 + dh, i0:i0 + dw] += (mean(dtm) - mean(old)).astype(np.float32)
+    inside = np.zeros(ring.shape, bool)
+    inside[j0:j0 + dh, i0:i0 + dw] = True
+    xr, yr = _grid_xy(RING, ring.shape, RING_RES)
+    deep_r = sea_r & ~inside & (ring <= -(SEA_SHELF - 0.01))
+    ring[deep_r] = np.minimum(ring, np.round(_bed(d_r, xr, yr, RING_RES) / SEA_STEP[1]) * SEA_STEP[1])[deep_r]
+    return dtm, ring
+
+
+def add_seabed() -> None:
+    """Lay the sea bed on the terrain already in terrain.npz (python -m accra_pipeline.terrain seabed)."""
+    terr = dict(np.load(STAGE / "terrain.npz"))
+    before = float(terr["dtm"].min()), float(terr["ring"].min())
+    terr["dtm"], terr["ring"] = seabed(terr["dtm"], terr["ring"])
+    np.savez_compressed(STAGE / "terrain.npz", **terr)
+    print(f"sea bed: deepest detail {before[0]:.1f} -> {terr['dtm'].min():.1f} m, ring {before[1]:.1f} -> {terr['ring'].min():.1f} m",
+          file=sys.stderr)
+
+
 def add_coast() -> None:
     """Recompute only the coast field on the terrain already in terrain.npz (python -m accra_pipeline.terrain coast)."""
     terr = dict(np.load(STAGE / "terrain.npz"))
@@ -570,6 +661,7 @@ def run() -> None:
     ring = ring + np.where(inside, 0, carried)
     ring[inside] = inner.ravel()
     ring[sea_r] = np.minimum(ring[sea_r], -0.3)
+    dtm, ring = seabed(dtm, ring)
 
     np.savez_compressed(STAGE / "terrain.npz", dsm=dsm.astype(np.float32), dtm=dtm.astype(np.float32),
                         ring=ring.astype(np.float32), lc_detail=lc_d, lc_ring=lc_r, cover20=cover20, vol_dem=vol_dem,
@@ -581,4 +673,4 @@ def run() -> None:
 
 
 if __name__ == "__main__":
-    add_coast() if sys.argv[1:] == ["coast"] else run()
+    {"coast": add_coast, "seabed": add_seabed}.get(sys.argv[1] if len(sys.argv) > 1 else "", run)()

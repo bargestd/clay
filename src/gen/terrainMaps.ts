@@ -38,6 +38,24 @@ export function decodeDeltaPlanes(lo: Uint8Array, hi: Uint8Array, w: number, h: 
   return out;
 }
 
+/**
+ * The ring's texels in `cells` (i0, j0, i1, j1, the ends excluded) made again from the detail heights: each is the
+ * mean of the detail's 2 x 2 texels under it, the first of which is under the ring's texel `at`. Inside the detail box
+ * the ring is those means, and pack.py leaves them out away from the box's edge (h_ring.inner). `keep` (i, j, u16
+ * triples) are the texels the means miss, as stored: along the coast, where the ring's sea is held 0.3 m deep.
+ */
+export function ringFromDetail(ring: HeightGrid, detail: HeightGrid, cells: number[], at: number[], keep: number[] = []): void {
+  const [i0, j0, i1, j1] = cells, r = ring.data, d = detail.data, dw = detail.w;
+  for (let j = j0; j < j1; j++) {
+    const row = (j - at[1]) * 2 * dw - at[0] * 2;
+    for (let i = i0; i < i1; i++) {
+      const o = row + i * 2;
+      r[j * ring.w + i] = (d[o] + d[o + 1] + d[o + dw] + d[o + dw + 1] + 2) >> 2;
+    }
+  }
+  for (let k = 0; k + 2 < keep.length; k += 3) r[keep[k + 1] * ring.w + keep[k]] = keep[k + 2];
+}
+
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 
 /** IEEE half float bits, round to nearest */

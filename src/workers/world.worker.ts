@@ -4,7 +4,7 @@ import { fetchContainer } from '../data/container';
 import type { GridInfo } from '../data/manifest';
 import type { Bounds } from '../geo/frame';
 import { nightSource, paintNight, type NightSource } from '../gen/nightPainter';
-import { decodeCoast, decodeDeltaPlanes, nodeBounds, slopeMips } from '../gen/terrainMaps';
+import { decodeCoast, decodeDeltaPlanes, nodeBounds, ringFromDetail, slopeMips } from '../gen/terrainMaps';
 import { GRADE_MAX, type GradeField, type HeightGrid, type TerrainData, type WaterBody } from '../gen/terrainSampler';
 import type { NightRect, WorkerScope, WorldInit, WorldRequest, WorldResponse } from './protocol';
 
@@ -32,6 +32,9 @@ async function start(m: WorldInit): Promise<void> {
     hOffset: terr.meta.hOffset as number, hStep: terr.meta.hStep as number,
     water: terr.meta.water as WaterBody[] | undefined,
   };
+  // the ring inside the detail box, away from its edge, is not in the file: it is the detail's heights, averaged
+  const inner = (grids.h_ring as GridInfo & { inner?: { cells: number[]; detailAt: number[]; keep?: number[] } }).inner;
+  if (inner) ringFromDetail(data.ring, data.detail, inner.cells, inner.detailAt, inner.keep);
   const co = grids.coast as (GridInfo & { unit: number[] }) | undefined;
   if (co && terr.has('co_dw_lo')) {
     const planes = ['dw', 's', 'top', 'toe'].map((k) => [terr.u8(`co_${k}_lo`), terr.u8(`co_${k}_hi`)] as [Uint8Array, Uint8Array]);
