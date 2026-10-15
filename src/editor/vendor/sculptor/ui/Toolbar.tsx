@@ -118,6 +118,9 @@ export default function Toolbar() {
         <button className={`tool ${editActive('place.water') ? 'tool-active' : ''}`} title="Lake: click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)" onClick={() => setTool('place.water')}>
           <Icon name="place.water" />
         </button>
+        <button className={`tool ${editActive('place.settlement') ? 'tool-active' : ''}`} title="Settlement: click round it, Enter or a double-click closes it; lanes and plots laid out in one of the city's patterns, built like its own buildings" onClick={() => setTool('place.settlement')}>
+          <Icon name="settlement" />
+        </button>
         <button className={`tool ${editActive('place.vegetation') ? 'tool-active' : ''}`} title="Plant Area: click round it, Enter or a double-click closes it; trees and shrubs scattered inside (kept off water, buildings and roads)" onClick={() => setTool('place.vegetation')}>
           <Icon name="vegetation" />
         </button>

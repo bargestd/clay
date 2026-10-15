@@ -165,6 +165,8 @@ export type ToolId =
   | 'area.draw'
   /** Accra Flight: click along the ground to lay a compound wall */
   | 'wall.draw'
+  /** Accra Flight: a settlement's outline (src/editor/modules/settlements.tsx) */
+  | 'place.settlement'
   /** Accra Flight: click a street to see and set its surface */
   | 'road.surface';
 

@@ -15,6 +15,7 @@ import { textModule } from './text';
 import { wallsModule } from './walls';
 import { waterBodiesModule } from './water';
 import { vegAreasModule } from './vegAreas';
+import { settlementsModule } from './settlements';
 import { roadsModule } from './roads';
 import { cityRoadsModule } from './cityRoads';
 import { drawnRoadsModule } from './drawnRoads';
@@ -58,6 +59,7 @@ export function registerAccraModules(): void {
   registerAccra(textModule());
   registerAccra(wallsModule());
   registerAccra(vegAreasModule());
+  registerAccra(settlementsModule());
   registerSelectionMenu();
   registerCanvasMenu();
   // what Layers' Group, Duplicate, Delete and drag may do to the game's rows (Clay's store asks: EditPolicy)

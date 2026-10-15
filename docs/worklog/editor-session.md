@@ -633,6 +633,23 @@ Worker time: a whole block at 1,200 a hectare (30,043 plants) 2.0 ms (median of 
 bodies and planted areas are one helper now (`draw.ts` addOutlineOwner). A planted area in a block the pipeline left
 without plants shows after a reload.
 
+## 15 Oct 2026: settlements
+
+Clay's settlements are Townscaper towns and its building libraries round a circle; here a settlement is laid out the
+way Accra's neighbourhoods are and built by the city's own generators (`src/editor/modules/settlements.tsx`).
+**Settlement** (toolbar): click round it, Enter closes it. Patterns: compound houses along footpath lanes (Nima,
+Jamestown: 17 x 15 m plots, 4 m lanes, 1-2 floors, unwalled, irregular), bungalows behind walls (Dzorwulu, Tesano),
+estate villas (East Legon), blocks of flats, shops with flats over them, a growing edge (scattered, unfinished);
+Properties set plot width and depth, lanes, the share built, floors, walls, the lanes' direction (or along the
+outline's longest side) and Lay out again. Rows of two plots back to back between lanes, every plot fronting one;
+plots not wholly inside, or on water, the city's buildings or a road, are left empty. Each plot's building is a placed
+building's record and, walled, its compound wall with a gate on the lane is a drawn wall's: built like the city's (in
+the block's mesh; walls on High and Ultra), marked with the settlement's id and not rows of their own (seedPlaced and
+the walls' seed skip them); a change lays them out again. Saved in world.json `settlements`.
+Layout time (main thread, 20 ha): compound houses 395 buildings 2.2 ms; bungalows 108 buildings and 108 walls 0.7 ms.
+The blocks are then built again by the workers as any building edit is; the buildings cost the frame what the city's
+do (no draw added).
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -660,6 +677,7 @@ without plants shows after a reload.
 - `node tools/editor/assetprof.mjs --kit`: 300 kit models shown and hidden in turn.
 - `check.mjs --steps=water`: a pond and a river drawn by clicks on Black Star Square, checked and undone.
 - `check.mjs --steps=vegarea`: a palm grove drawn by clicks east of the square, its blocks' planting checked, undone.
+- `check.mjs --steps=settlement`: compound houses drawn by clicks, then bungalows behind walls, counted, undone.
 
 ## Gotchas
 

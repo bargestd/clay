@@ -86,6 +86,8 @@ export interface BuildingPlace {
   hidden?: boolean;
   /** the hand-built model or asset drawn in its place ('landmark:<id>' or 'asset:<id>'): it follows this placement */
   model?: string;
+  /** made by a settlement (its id): the settlement's row owns it, and makes it again when it changes */
+  settlement?: string;
 }
 
 /** a plant placed or changed by hand: local metres, and the pack's classes */
@@ -142,7 +144,20 @@ export interface WallEdit { hidden?: boolean; h?: number; mat?: number; colour?:
 
 /** a wall drawn in the editor: along the ground through its points (local metres), its height (m), material (WALL_MATS)
  *  and colour; it is kept in the block of its first point */
-export interface WallLine { id: string; pts: [number, number][]; h: number; mat: number; colour?: string; hidden?: boolean; name?: string }
+export interface WallLine { id: string; pts: [number, number][]; h: number; mat: number; colour?: string; hidden?: boolean; name?: string; settlement?: string }
+
+/** a settlement drawn in the editor (src/editor/modules/settlements.tsx): its outline, its style and the numbers its
+ *  plots are laid out by; the buildings and walls it makes are in the blocks' `placed` and `walls.added`, marked with
+ *  its id */
+export interface SettlementRec {
+  id: string; name: string; ring: [number, number][]; style: string;
+  /** plot width (along the lanes) and depth (m), lane width (m), the share of plots built (0..1), floors (min, max) */
+  plot: [number, number]; lane: number; built: number; floors: [number, number];
+  walls: boolean; seed: number;
+  /** the lanes' direction (radians from east; null: along the outline's longest side) */
+  angle: number | null;
+  hidden?: boolean;
+}
 
 /** a water body (an outline) or a river (a line, its width, its level falling from source to mouth), local metres */
 export interface WaterBodyRec {
@@ -189,6 +204,8 @@ export interface WorldEditsData {
   water?: WaterBodyRec[];
   /** planted areas drawn in the editor (what the workers scatter is in each block's `plants.areas`) */
   vegAreas?: VegAreaRec[];
+  /** settlements drawn in the editor (their buildings and walls are in the blocks, marked with their ids) */
+  settlements?: SettlementRec[];
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];

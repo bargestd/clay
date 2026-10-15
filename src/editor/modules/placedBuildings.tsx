@@ -141,6 +141,8 @@ function linkModel(_e: EntityBase, rec: BuildingPlace | null): void {
 export function seedPlaced(): EntityBase[] {
   const out: EntityBase[] = [entity({ id: PLACED, name: 'Placed buildings', kind: 'group', data: { undeletable: true } })];
   for (const [key, b] of Object.entries(host().worldEdits.data.blocks)) for (const r of b.placed ?? []) {
+    // (a settlement's buildings are its row's, not rows of their own: src/editor/modules/settlements.tsx)
+    if (r.settlement) continue;
     keptIn.set(r.id, key);
     out.push(placedEntity(r));
   }

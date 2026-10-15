@@ -399,6 +399,14 @@ export default function ToolOptions() {
         {b ? editBridge(b) : <Hint>click the terrain to place a bridge (or ＋ Add) · pillars drop to terrain · carry a drawn road in the Bridges panel</Hint>}
       </>
     );
+  } else if (tool === 'place.settlement') {
+    content = (
+      <>
+        <span className="to-name">settlement</span>
+        <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ Close it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click round it · Enter or a double-click closes it · compound houses along footpath lanes to begin with: the pattern, plots, lanes and floors in Properties</Hint>
+      </>
+    );
   } else if (tool === 'place.vegetation') {
     content = (
       <>

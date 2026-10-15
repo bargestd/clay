@@ -277,6 +277,8 @@ export function wallsModule(): AccraModule {
       keptIn.clear();
       const out: EntityBase[] = [entity({ id: DRAWN, name: 'Drawn walls', kind: 'group', data: { undeletable: true } })];
       for (const [key, b] of Object.entries(host().worldEdits.data.blocks)) for (const r of b.walls?.added ?? []) {
+        // (a settlement's walls are its row's: src/editor/modules/settlements.tsx)
+        if (r.settlement) continue;
         keptIn.set(r.id, { key, blocks: blocksOf(r.pts) });
         out.push(drawnEntity(r));
       }
