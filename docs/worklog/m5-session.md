@@ -802,3 +802,19 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
     worker loop that now emits less)
   Not measured: worker time a wall chunk, Ultra, heap, other hardware
   ```
+
+- 15 Oct: **walls in the east checked, and the last ones at a road's edge set back.** The east session's data (bf8a676,
+  1.43 M buildings) was laid out with the new plots.py. `wallcheck` over the whole of it: no generated wall in a drain,
+  on a barrier or in a building, and one on a road: 2.2 m along the edge of a dead end near Tema (27451, 5646), 0.07 m
+  from it. Five generated lines stood under 0.1 m from a barrier (5.5 m of wall), 59 under 0.2 m (34 m).
+  - Cause: `plot_of` only took the barriers that intersect the plot's search rectangle, so a road just outside it
+    set nothing back, and a plot that grew out to that edge (or a neighbour's land that did, through `shared`) ended
+    at the road. Now `dwithin SETBACK + 1.0` (the closing's reach). `PLOTS_BBOX` takes several boxes, `;`-separated.
+  - After (full run, 1,619 s, written as walls_fix.pkl first): none on a road, none under 0.1 m, 45 lines under 0.2 m
+    that add up to 0.2 m (corners); 845,640 lines against 845,651, 322,916 gates against 322,917. Wall packs 15.65 MB
+    -> 15.65 MB (121 bytes less), 199 of 323 files changed. The editor's wall edits are keyed by index in the chunk:
+    public/edits/world.json held none.
+  - The stage time (1,619 s here, 1,161 s in the east session's run, 554 s for the first city) is mostly the
+    diagram and the plots; with 9 workers on a loaded machine.
+  - Perf: data only, the same walls within 0.5 m, the same counts; no game code changed; download unchanged
+    (15.65 MB of wall packs, fetched near the camera, none before flyable).

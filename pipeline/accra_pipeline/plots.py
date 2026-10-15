@@ -21,7 +21,7 @@ only 544 wall and fence lines in the detail area (71.6 km), so most walls are ge
 Output per wall: polyline, material, height, and the owning building's type, district and wall colour index (so the
 runtime paints it like the house). Everything is deterministic (hash of the building key). Check a run with
 tools/walls/wallcheck.py (what stands in a road, a drain, a building or across another wall) and look at any place with
-tools/walls/wallmap.py; `PLOTS_BBOX=x0,y0,x1,y1` walls only the buildings in that box and writes walls_debug.pkl, and
+tools/walls/wallmap.py; `PLOTS_BBOX=x0,y0,x1,y1[;x0,y0,x1,y1...]` walls only the buildings in those boxes and writes walls_debug.pkl, and
 `PLOTS_OUT=name.pkl` writes a whole run beside walls.pkl without replacing it.
 """
 from __future__ import annotations
@@ -231,7 +231,7 @@ def plot_of(cell, o: np.ndarray, f: np.ndarray, s: np.ndarray, box: tuple[float,
     rect = lambda a0, a1, b0, b1: Polygon(at(np.array([a0, a1, a1, a0]), np.array([b0, b0, b1, b1])))
     big = rect(f0 - mb - STRIP, (front if front is not None else f1 + mf) + STRIP, s0 - ms - STRIP, s1 + ms + STRIP)
     avail = cell.intersection(big)
-    bi = btree.query(big, predicate="intersects")
+    bi = btree.query(big, predicate="dwithin", distance=SETBACK + 1.0)   # one just outside still sets the land's edge back
     if len(bi):
         x0, y0, x1, y1 = big.bounds
         parts = shapely.get_parts(shapely.clip_by_rect(bars[bi], x0 - 4.0, y0 - 4.0, x1 + 4.0, y1 + 4.0))
@@ -502,7 +502,7 @@ def run() -> None:
         osm = pickle.load(f)
     n = len(B)
     bbox = os.environ.get("PLOTS_BBOX")
-    bb = [float(v) for v in bbox.split(",")] if bbox else None
+    bb = [[float(v) for v in b.split(",")] for b in bbox.split(";")] if bbox else None
     polys = np.array([b["poly"] for b in B], dtype=object)
     cx = np.array([b["cx"] for b in B]); cy = np.array([b["cy"] for b in B])
     typ = np.array([b["typ"] for b in B], np.int64)
@@ -519,7 +519,7 @@ def run() -> None:
         walled[np.flatnonzero(m)] = u[m] < pr
     walled &= area >= 25.0
     if bb:
-        walled &= (cx >= bb[0]) & (cx <= bb[2]) & (cy >= bb[1]) & (cy <= bb[3])
+        walled &= np.any([(cx >= b[0]) & (cx <= b[2]) & (cy >= b[1]) & (cy <= b[3]) for b in bb], axis=0)
     print(f"  {int(walled.sum()):,} of {n:,} buildings get a compound wall in {time.time() - t0:.0f} s", file=sys.stderr)
 
     street_polys, bars = barriers(roads_stage, ov)
