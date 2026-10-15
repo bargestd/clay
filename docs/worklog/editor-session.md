@@ -596,6 +596,27 @@ worker); an edit after: 13-16 ms. Before trimming (produce, chairs, ribs, fish, 
 now drawn no farther than 150 m plus 70 times its size (a chair to about 230 m). 300 of Clay's props made over:
 within noise. Heaviest models: canopy with chairs 2.4k triangles, canoe 2.1k, container shop 1.8k.
 
+## 15 Oct 2026: water bodies and rivers
+
+Clay's water is a WebGL port of gpuocean with its own coast field per body, and its rivers draw a stand-in strip;
+the game's water is the pipeline's: water-class 10 m cells over ground flattened to the water's level, painted by the
+terrain (Low, Medium) or under gpuocean's inland water (High, Ultra), the terrain's edge being the water's. So a body
+drawn in the editor is made the same way, of two layers the editor already has, filed under its row
+(`src/editor/modules/water.tsx`):
+- its bed: a sculpt layer (`shapeTiles` in sculpt.tsx): the ground inside at the water's level, a 6 m shore 0.3 m
+  above it, then 10 m back to the ground as it was;
+- its water: a paint layer of the water class over the 10 m cells whose middles are inside (a river's out to 3 m past
+  its edge, so a narrow one stays whole), painted after every other layer.
+**Lake** (toolbar): click round the shore, Enter or a double-click closes it; its level fills it to the lowest point
+of its shore (Properties: Level, Fill to its shore). **River**: click along its course from its source; 16 m wide
+(12 to 120), its level falling from its source to its mouth (both in Properties). Round handles reshape either (drag;
+double-click on the outline adds one, on a handle removes it). The outline drawing is `src/editor/draw.ts`, for the
+tools that lay areas and lines next. Saved as world.json `water` (outline and levels) and its layers in `sculpt` and
+`paint`, so the game builds them with no editor and no new code. Checked by clicks on the canvas (`check.mjs
+--steps=water`, dev and static builds): the ground inside at the level, the cells water, undone back.
+Perf: nothing new at run time; a world with water bodies has paint and sculpt (the paint's second byte: +6.4 MB GPU;
+the sculpt atlas), as any painted or sculpted world does. Edges follow the 10 m cells, as the city's lagoons do.
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -621,6 +642,7 @@ within noise. Heaviest models: canopy with chairs 2.4k triangles, canoe 2.1k, co
 - `cd pipeline && uv run --with pillow python -m accra_pipeline.props_textures`: the props kit's textures.
 - `node tools/editor/kitshots.mjs [--only=accra/canoe] [--clay] [--night] [--q=low]`: the kit's models photographed.
 - `node tools/editor/assetprof.mjs --kit`: 300 kit models shown and hidden in turn.
+- `check.mjs --steps=water`: a pond and a river drawn by clicks on Black Star Square, checked and undone.
 
 ## Gotchas
 

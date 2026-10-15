@@ -13,6 +13,7 @@ import { bridgesModule } from './bridges';
 import { tunnelsModule } from './tunnels';
 import { textModule } from './text';
 import { wallsModule } from './walls';
+import { waterBodiesModule } from './water';
 import { roadsModule } from './roads';
 import { cityRoadsModule } from './cityRoads';
 import { drawnRoadsModule } from './drawnRoads';
@@ -37,6 +38,9 @@ export function registerAccraModules(): void {
   registerAccra(sculptModule());
   registerAccra(paintModule());
   registerAccra(groundModule());
+  // (before the Sea and the Inland water, which are `water` too: those rows find their modules by their ids, a water
+  // body by its kind)
+  registerAccra(waterBodiesModule());
   registerAccra(seaModule());
   registerAccra(inlandModule());
   registerAccra(lifeModule());

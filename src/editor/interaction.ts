@@ -29,6 +29,7 @@ import { blockAt, blocksInRect } from './modules/blocks';
 import { blockLabel, isLocked } from './blockMeta';
 import { areaClick, finishArea, cancelArea, surfaceClick } from './modules/roads';
 import { cancelWall, finishWall, wallClick } from './modules/walls';
+import { drawCancel, drawClick, drawFinish, drawToolFor, drawUndo } from './draw';
 
 const CLICK_PX = 5, CLICK_MS = 600;
 
@@ -99,6 +100,8 @@ export class Interaction {
         finishArea();
         return;
       }
+      // an outline tool's double-click ends the outline (src/editor/draw.ts)
+      if (drawToolFor(useEditor.getState().activeTool)) { e.stopImmediatePropagation(); drawFinish(useEditor.getState().activeTool); return; }
       // a module's own double-click (a road's anchor or ribbon), instead of flying there
       const probe = this.probe(e.clientX, e.clientY);
       if (!useEditor.getState().navMode && accraModules().some((m) => m.doubleClickAt?.(probe))) e.stopImmediatePropagation();
@@ -352,6 +355,8 @@ export class Interaction {
       areaClick(p.x, -p.z);
     } else if (tool === 'wall.draw') {
       wallClick(p.x, -p.z);
+    } else if (drawToolFor(tool)) {
+      drawClick(tool, p.x, -p.z);
     } else if (tool === 'road.surface') {
       surfaceClick(p.x, -p.z);
     }
@@ -381,5 +386,8 @@ export class Interaction {
     else if (tool === 'area.draw' && e.key === 'Escape') { cancelArea(); }
     else if (tool === 'wall.draw' && e.key === 'Enter') { e.preventDefault(); finishWall(); }
     else if (tool === 'wall.draw' && e.key === 'Escape') { cancelWall(); }
+    else if (drawToolFor(tool) && e.key === 'Enter') { e.preventDefault(); drawFinish(tool); }
+    else if (drawToolFor(tool) && e.key === 'Escape') { drawCancel(); }
+    else if (drawToolFor(tool) && e.key === 'Backspace') { e.preventDefault(); drawUndo(tool); }
   }
 }

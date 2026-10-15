@@ -234,6 +234,29 @@ export function carveLayer(name: string, box: [number, number, number, number], 
   return true;
 }
 
+/** the tiles of a layer that makes the ground over a box what `target` says: the height it should have at a lattice
+ *  point, given the height there without this layer (null: leave it). A water body's bed (src/editor/modules/water.tsx).
+ *  `mine`: the layer's own tiles while it is in the ground, left out of "without" */
+export function shapeTiles(box: [number, number, number, number], target: (x: number, y: number, cur: number) => number | null, mine?: Tiles): Tiles {
+  const h = host(), g = grid(), c = g.chunk / SCULPT_N, comp = composite();
+  const tiles: Tiles = {};
+  for (let j = Math.floor((box[1] - g.y0) / c); j <= Math.ceil((box[3] - g.y0) / c); j++) {
+    for (let i = Math.floor((box[0] - g.x0) / c); i <= Math.ceil((box[2] - g.x0) / c); i++) {
+      const n = owners(i, j, g.gx, g.gy, own);
+      if (!n) continue;
+      const px = g.x0 + i * c, py = g.y0 + j * c, [k0, o0] = own[0];
+      const cur = h.terrain.unsculptedAt(px, py) + (comp[k0]?.[o0] ?? 0) - (mine?.[k0]?.[o0] ?? 0);
+      const t = target(px, py, cur);
+      if (t === null || Math.abs(t - cur) < 0.005) continue;
+      for (let k = 0; k < n; k++) {
+        const [key, o] = own[k];
+        (tiles[key] ??= new Float32Array(SCULPT_P * SCULPT_P))[o] = t - cur;
+      }
+    }
+  }
+  return tiles;
+}
+
 // ------------------------------------------------------------------ the module
 function LayerProps({ entity: e }: { entity: EntityBase }) {
   const t = tilesOf(e), keys = Object.keys(t);
@@ -266,7 +289,9 @@ export function sculptModule(): AccraModule {
         ...saved.map((l) => {
           const tiles: Tiles = {};
           for (const k in l.tiles) tiles[k] = unpackTile(l.tiles[k]);
-          return entity({ id: l.id, name: l.name, kind: 'terrain', parentId: GROUP, visible: l.visible, data: { sculpt: true, tool: l.tool, tiles, strokes: 1 } });
+          // (a water body's bed is filed under its row: src/editor/modules/water.tsx)
+          const water = /^(.+):bed$/.exec(l.id)?.[1];
+          return entity({ id: l.id, name: l.name, kind: 'terrain', parentId: water ?? GROUP, visible: l.visible, data: { sculpt: true, tool: l.tool, tiles, strokes: 1, ...(water ? { waterOf: water } : {}) } });
         }),
       ];
     },

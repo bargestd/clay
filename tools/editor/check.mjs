@@ -12,7 +12,7 @@ import { ROOT, launchGpuBrowser } from '../lib.mjs';
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor');
-const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit').split(','));
+const steps = new Set((args.steps ?? 'play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets,ground,lines,bridges,tunnel,export,text,statusbar,layermenu,walls,streets,roadedit,water').split(','));
 const pose = args.pose ?? '5.55950,-0.20460,140,40,-28';       // Makola and the Kantamanto footbridges, from the south-west
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -779,6 +779,51 @@ try {
         console.log('roadedit: after undo, edits', await page.evaluate(() => window.__accra.editor.host.cityEdits.data.roads.length));
       }
     }
+  }
+  if (steps.has('water')) {
+    // a pond drawn on Black Star Square with the Lake tool (clicks round it, Enter), then a river across it (River tool):
+    // the ground inside at the water's level, its cells the water class; undone after (nothing saved)
+    const ring = await page.evaluate(async () => {
+      const ed = window.__accra.editor, h = ed.host, s = ed.store.getState();
+      s.isolate([]); s.select([]);
+      const p = h.frame.toLocal(5.5466, -0.1931), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      window.__accra.look(o.x - 40, o.y - 260, 120, 10, -32);
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+      return { o, pts: Array.from({ length: 7 }, (_, i) => [o.x + Math.cos((i / 7) * 6.283) * 55, o.y + Math.sin((i / 7) * 6.283) * 38]) };
+    });
+    const scr = (q) => page.evaluate((pts) => {
+      const h = window.__accra.editor.host, r = h.canvas.getBoundingClientRect(), V = h.camera.position.constructor;
+      return pts.map(([x, y]) => { const v = new V(x, h.terrain.heightAt(x, y), -y).project(h.camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; });
+    }, q);
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.water'));
+    for (const [x, y] of await scr(ring.pts)) { await page.mouse.click(x, y); await page.waitForTimeout(120); }
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(2500);
+    const lake = await page.evaluate(async (o) => {
+      const ed = window.__accra.editor, h = ed.host, s = ed.store.getState();
+      const e = Object.values(s.entities).find((x) => x.kind === 'water' && x.data.body);
+      const paint = await h.groundPaint();
+      return e && { id: e.id, level: e.data.level, ground: +h.terrain.heightAt(o.x, o.y).toFixed(2), cell: paint?.at(o.x, o.y), rows: Object.keys(s.entities).filter((k) => k.startsWith(e.id)).length };
+    }, ring.o);
+    console.log('water: lake', JSON.stringify(lake));
+    await shot('50-lake');
+    const line = [[ring.o.x - 150, ring.o.y + 60], [ring.o.x - 40, ring.o.y + 20], [ring.o.x + 60, ring.o.y - 10], [ring.o.x + 160, ring.o.y - 70]];
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('spline.river'));
+    for (const [x, y] of await scr(line)) { await page.mouse.click(x, y); await page.waitForTimeout(120); }
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(2500);
+    const river = await page.evaluate(() => {
+      const s = window.__accra.editor.store.getState(), e = Object.values(s.entities).find((x) => x.kind === 'water' && x.data.shape === 'river');
+      return e && { level: e.data.level, level1: e.data.level1, width: e.data.width, bed: Object.keys(s.entities[`${e.id}:bed`]?.data.tiles ?? {}) };
+    });
+    console.log('water: river', JSON.stringify(river));
+    await shot('51-river');
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.undo(); s.undo(); await new Promise((r) => setTimeout(r, 1500)); });
+    console.log('water: after undo', await page.evaluate(async (o) => {
+      const h = window.__accra.editor.host, paint = await h.groundPaint();
+      return JSON.stringify({ rows: Object.values(window.__accra.editor.store.getState().entities).filter((x) => x.kind === 'water').length, cell: paint?.at(o.x, o.y), ground: +h.terrain.heightAt(o.x, o.y).toFixed(2) });
+    }, ring.o));
   }
   if (steps.has('ground') || steps.has('reload')) {
     // Paint Ground: concrete across the middle of the view (and, for the reload step, an asset), Shift erases part of it

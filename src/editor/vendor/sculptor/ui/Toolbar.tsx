@@ -115,6 +115,12 @@ export default function Toolbar() {
         <button className={`tool ${editActive('wall.draw') ? 'tool-active' : ''}`} title="Draw Wall: click along the ground (a point snaps to a wall's corner), Enter or a double-click ends it" onClick={() => setTool('wall.draw')}>
           <Icon name="wall.draw" />
         </button>
+        <button className={`tool ${editActive('place.water') ? 'tool-active' : ''}`} title="Lake: click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)" onClick={() => setTool('place.water')}>
+          <Icon name="place.water" />
+        </button>
+        <button className={`tool ${editActive('spline.river') ? 'tool-active' : ''}`} title="River: click along its course from its source, Enter or a double-click ends it (a river, a stream, a drain)" onClick={() => setTool('spline.river')}>
+          <Icon name="spline.river" />
+        </button>
         <button className={`tool ${editActive('place.powerline') ? 'tool-active' : ''}`} title="Power Line: a run of the city's utility poles and cables; click the ground" onClick={() => setTool('place.powerline')}>
           <Icon name="place.powerline" />
         </button>

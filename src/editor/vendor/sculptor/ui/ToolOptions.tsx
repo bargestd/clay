@@ -43,6 +43,7 @@ import { BRIDGE_TYPE_KEYS, addBridgeAt, applyBridgeStructure, bridgeClassOf, gro
 import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
 import { TUNNEL_TYPE_KEYS, carveTunnel, createTunnel } from '../../../modules/tunnels';
 import { cancelWall, finishWall, undoWallPoint } from '../../../modules/walls';
+import { drawCancel, drawFinish, drawUndo } from '../../../draw';
 import { WALL_MATS } from '../../../../data/worldEdits';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
@@ -396,6 +397,15 @@ export default function ToolOptions() {
         <span className="to-name">bridge</span>
         <Col title="Create"><MiniBtn onClick={() => addEntity(createBridge(addBridgeAt()))}>＋ Add Bridge</MiniBtn></Col>
         {b ? editBridge(b) : <Hint>click the terrain to place a bridge (or ＋ Add) · pillars drop to terrain · carry a drawn road in the Bridges panel</Hint>}
+      </>
+    );
+  } else if (tool === 'place.water' || tool === 'spline.river') {
+    const lake = tool === 'place.water';
+    content = (
+      <>
+        <span className="to-name">{lake ? 'lake' : 'river'}</span>
+        <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ {lake ? 'Close it' : 'End it'}</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>{lake ? 'click round its shore · Enter or a double-click closes it · its level fills it to the lowest point of its shore' : 'click along its course from its source · Enter or a double-click ends it · 16 m wide, falling to its mouth: set both in Properties'}</Hint>
       </>
     );
   } else if (tool === 'wall.draw') {

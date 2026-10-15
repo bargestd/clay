@@ -132,6 +132,17 @@ export interface WallEdit { hidden?: boolean; h?: number; mat?: number; colour?:
  *  and colour; it is kept in the block of its first point */
 export interface WallLine { id: string; pts: [number, number][]; h: number; mat: number; colour?: string; hidden?: boolean; name?: string }
 
+/** a water body (an outline) or a river (a line, its width, its level falling from source to mouth), local metres */
+export interface WaterBodyRec {
+  id: string; name: string; shape: 'lake' | 'river'; pts: [number, number][];
+  /** water level (m): a lake's, a river's at its source */
+  level: number;
+  level1?: number;
+  width?: number;
+  look?: string;
+  hidden?: boolean;
+}
+
 /** a hand-built model moved, turned or hidden */
 export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number] }
 
@@ -161,6 +172,9 @@ export interface WorldEditsData {
   tunnels?: TunnelPlace[];
   /** power lines placed in the editor (src/render/powerLines.ts) */
   powerLines?: PowerLinePlace[];
+  /** water bodies and rivers drawn in the editor (src/editor/modules/water.tsx): their outlines and levels; what makes
+   *  them in the game is their layers in `sculpt` (the bed) and `paint` (the water class) */
+  water?: WaterBodyRec[];
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];
