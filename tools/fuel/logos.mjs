@@ -1,37 +1,81 @@
-// The fuel stations' logo atlas -> public/textures/fuel-logos.png (1024 x 2048, 4 x 8 square tiles of 256 px, in the
-// order of TILES in src/fuel/brands.ts; each drawing centred at its ASPECT, 8 px in from the tile's edges, on a clear
-// background). Drawn here as vector art after the signs in Street View (Accra, Aug to Oct 2024): GOIL, TotalEnergies,
-// Star Oil and Shell as on their canopies and totems, LED price panels, and the generic kit's names. Kobina chose to
-// have the logos on (15 Oct 2026).
+// The fuel stations' logo atlas -> public/textures/fuel-logos.png (1024 x 2048, 4 x 8 cells of 256 px): each drawing
+// of src/fuel/atlas.ts drawn into its rectangle, on a clear background. Drawn here as vector art after the signs: GOIL
+// after Kobina's photographs (the nautilus swirl, the blade signs' lettering, LED prices), TotalEnergies, Star Oil and
+// Shell after Street View (Accra, Aug to Oct 2024), and the generic kit's names. Kobina chose to have the logos on
+// (15 Oct 2026).
 //   node tools/fuel/logos.mjs
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
+import { DRAWINGS } from '../../src/fuel/atlas.ts';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
-const src = await readFile(join(ROOT, 'src/fuel/brands.ts'), 'utf8');
-const TILES = [...src.match(/export const TILES = \[([\s\S]*?)\] as const/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-const ASP = Object.fromEntries([...src.match(/ASPECT: number\[\] = TILES\.map\(\(t\) => \(\{([\s\S]*?)\}/)[1].matchAll(/'?([\w-]+)'?: ([\d.]+)/g)].map((m) => [m[1], +m[2]]));
-const aspect = (t) => ASP[t] ?? 4.0;
 
 const SANS = "'Arial Black', 'Helvetica Neue', Arial, sans-serif";
+const ROUND = "'Arial Rounded MT Bold', 'Helvetica Neue', Arial, sans-serif";
 const SERIF = "Georgia, 'Times New Roman', serif";
 
 // ---- the marks, each in a viewBox of its aspect (height 100)
 
-/** GOIL's G: a thick rounded G, white with a soft grey edge (the raised letter on the totem and the canopy) */
-const gMark = (x, y, s, fill = '#ffffff') => `<g transform="translate(${x},${y}) scale(${s / 100})">
-  <path d="M78 30 A38 38 0 1 0 86 62 L86 50 L54 50 L54 64 L70 64 A24 24 0 1 1 66 34 Z" fill="${fill}" stroke="#d9d9d9" stroke-width="2"/></g>`;
+/** GOIL's swirl: a nautilus G, a band that starts open at the top, sweeps round the left and the foot and curls into
+ *  the middle from the right, outlined, its ribs fanned across it (the gaps between them clear). Centre (cx, cy),
+ *  radius R, in `fill`. */
+function goilSwirl(cx, cy, R, fill = '#ffffff') {
+  const a0 = 78, sweep = 345;
+  const s = (a) => Math.pow((a - a0) / sweep, 2.2);
+  const ro = (a) => R * (1 - 0.48 * s(a)), ri = (a) => R * (0.4 - 0.3 * s(a));
+  const pt = (r, a) => [cx + r * Math.cos((a * Math.PI) / 180), cy - r * Math.sin((a * Math.PI) / 180)];
+  const f = (p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
+  let outer = '', inner = '';
+  for (let k = 0; k <= 48; k++) {
+    const a = a0 + (sweep * k) / 48;
+    outer += `${k ? 'L' : 'M'}${f(pt(ro(a), a))} `;
+    inner = `L${f(pt(ri(a), a))} ` + inner;
+  }
+  let ribs = '';
+  for (let k = 0; k <= 26; k++) {
+    const a = a0 + 4 + ((sweep - 10) * k) / 26;
+    const p = pt(ri(a) + 0.02 * R, a), q = pt(ro(a + 9) - 0.03 * R, a + 9), m = pt((ri(a) + ro(a + 9)) / 2, a + 6);
+    ribs += `<path d="M${f(p)} Q${f(m)} ${f(q)}" stroke="${fill}" stroke-width="${(0.055 * R * (1 - 0.45 * s(a))).toFixed(2)}" fill="none" stroke-linecap="round"/>`;
+  }
+  return `<path d="${outer}${inner}Z" fill="none" stroke="${fill}" stroke-width="${(0.06 * R).toFixed(2)}" stroke-linejoin="round"/>${ribs}`;
+}
+
+/** GOIL's name in its round bold capitals */
+const goilName = (x, y, size, len, fill) =>
+  `<text x="${x}" y="${y}" font-family="${ROUND}" font-weight="700" font-size="${size}" fill="${fill}" textLength="${len}" lengthAdjust="spacingAndGlyphs">GOIL</text>`;
+
+/** a blade's stack: the swirl over the name over "Good energy" (viewBox 62.5 x 100) */
+const goilStack = (ink) => `${goilSwirl(31.25, 27, 24, '#ffffff')}${goilName(5, 76, 25, 52.5, ink)}
+  <text x="31.25" y="93" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="9.5" fill="${ink}" textLength="46" lengthAdjust="spacingAndGlyphs">Good energy</text>`;
+
+/** a word standing up the sign, read from the foot, with the arrow over it (viewBox 20 x 100) */
+const upright = (word, len) => `<polygon points="4,4 16,10 4,16" fill="#ffffff"/>
+  <text transform="translate(15,${24 + len}) rotate(-90)" font-family="Arial, Helvetica, sans-serif" font-weight="400" font-size="14" fill="#ffffff" textLength="${len}" lengthAdjust="spacingAndGlyphs">${word}</text>`;
 
 const art = {
-  // GOIL on the canopy fascia: the G and the name in white
-  goil: () => `${gMark(6, 6, 88)}<text x="104" y="80" font-family="${SANS}" font-weight="900" font-size="78" fill="#ffffff" textLength="206" lengthAdjust="spacingAndGlyphs">GOIL</text>`,
-  // GOIL down the totem's orange edge: the G, then G O I L stacked
-  'goil-totem': () => {
-    let o = gMark(2, 1, 26);
-    ['G', 'O', 'I', 'L'].forEach((c, k) => { o += `<text x="15" y="${46 + k * 17.5}" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="17" fill="#ffffff">${c}</text>`; });
-    return o;
-  },
+  // GOIL on the canopy's tube: the swirl and the name in white
+  goil: () => `${goilSwirl(48, 50, 44)}${goilName(104, 82, 84, 206, '#ffffff')}`,
+  // on the dispensers: the swirl in orange over the name in grey
+  'goil-dsp': () => `${goilSwirl(40, 36, 30, '#ee5a24')}${goilName(6, 94, 28, 68, '#7a7a7a')}`,
+  // the totem's stack (dark lettering on the orange) and the small signs' (white)
+  'goil-blade': () => goilStack('#2b2a2c'),
+  'goil-blade-w': () => goilStack('#ffffff'),
+  // the totem's LED prices: red figures in black boxes, the product's name beside them in white
+  'goil-price': () => [['14.87', 'Super'], ['15.99', 'Super-XP'], ['14.92', 'Diesel']].map(([v, l], k) => {
+    const y = 4 + k * 32;
+    return `<rect x="0" y="${y}" width="88" height="27" fill="#070707" stroke="#3a3a3a" stroke-width="1"/>
+      <text x="4" y="${y + 23}" font-family="'Courier New', monospace" font-weight="700" font-size="27" fill="#ff2a1f" textLength="80" lengthAdjust="spacingAndGlyphs">${v}</text>
+      <text x="94" y="${y + 19}" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="15" fill="#ffffff" textLength="${Math.min(64, l.length * 8.5)}" lengthAdjust="spacingAndGlyphs">${l}</text>`;
+  }).join(''),
+  // the shop and the card under the prices: GO cafe, Service Centre, Goil Advantage Card
+  'goil-info': () => `<text x="8" y="30" font-family="${ROUND}" font-weight="700" font-size="34" fill="#ffffff" textLength="52" lengthAdjust="spacingAndGlyphs">GO</text>
+    <text x="54" y="33" font-family="'Brush Script MT', 'Segoe Script', cursive" font-style="italic" font-weight="700" font-size="17" fill="#6cc04a" textLength="30" lengthAdjust="spacingAndGlyphs">cafe</text>
+    <text x="4" y="54" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" fill="#ffffff" textLength="100" lengthAdjust="spacingAndGlyphs">Service Centre</text>
+    <text x="4" y="78" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" fill="#ffffff" textLength="104" lengthAdjust="spacingAndGlyphs">Goil Advantage</text>
+    <text x="4" y="96" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" fill="#ffffff" textLength="30" lengthAdjust="spacingAndGlyphs">Card</text>`,
+  entry: () => upright('ENTRY', 66),
+  exit: () => upright('EXIT', 52),
   // TotalEnergies: the mark (a ring of colour bands with the red sweep through it) and the name, red running to blue
   total: () => `${teMark(0, 0, 100)}<defs><linearGradient id="teg" x1="0" x2="1"><stop offset="0" stop-color="#e8202a"/><stop offset="0.55" stop-color="#d4214f"/><stop offset="1" stop-color="#2d4fa0"/></linearGradient></defs>
     <text x="104" y="66" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="44" fill="url(#teg)" textLength="190" lengthAdjust="spacingAndGlyphs">TotalEnergies</text>`,
@@ -129,16 +173,15 @@ const NAMES = { puma: 'PUMA', allied: 'ALLIED', engen: 'engen', frimps: 'FRIMPS'
   benab: 'BENAB', compass: 'COMPASS', agapet: 'AGAPET', infin: 'INFIN', maxxon: 'MAXXON', nasona: 'NASONA' };
 const wordmark = (name) => `<text x="200" y="74" text-anchor="middle" font-family="${SANS}" font-weight="900" font-size="70" fill="#ffffff" font-style="italic" textLength="${Math.min(388, 52 * name.length)}" lengthAdjust="spacingAndGlyphs">${name}</text>`;
 
-// ---- the atlas page
+// ---- the atlas page: each drawing in its rectangle of its cell
 let html = '<html><body style="margin:0;background:transparent"><div style="position:relative;width:1024px;height:2048px">';
-TILES.forEach((t, i) => {
-  const a = aspect(t), cw = 240, w = a >= 1 ? cw : cw * a, h = a >= 1 ? cw / a : cw;
-  const left = (i % 4) * 256 + 8 + (cw - w) / 2, top = Math.floor(i / 4) * 256 + 8 + (cw - h) / 2;
-  const vb = `0 0 ${(100 * a).toFixed(1)} 100`;
-  const body = art[t] ? art[t]() : wordmark(NAMES[t] ?? t.toUpperCase());
-  const view = art[t] ? vb : '0 0 400 100';
+for (const [id, [cell, x0, y0, x1, y1]] of Object.entries(DRAWINGS)) {
+  const w = x1 - x0, h = y1 - y0, a = w / h;
+  const left = (cell % 4) * 256 + x0, top = Math.floor(cell / 4) * 256 + y0;
+  const body = art[id] ? art[id]() : wordmark(NAMES[id] ?? id.toUpperCase());
+  const view = art[id] ? `0 0 ${(100 * a).toFixed(2)} 100` : '0 0 400 100';
   html += `<svg style="position:absolute;left:${left}px;top:${top}px" width="${w}" height="${h}" viewBox="${view}" preserveAspectRatio="xMidYMid meet">${body}</svg>`;
-});
+}
 html += '</div></body></html>';
 
 const browser = await chromium.launch();
@@ -148,4 +191,4 @@ await page.waitForTimeout(300);
 const png = await page.screenshot({ clip: { x: 0, y: 0, width: 1024, height: 2048 }, omitBackground: true });
 await browser.close();
 await writeFile(join(ROOT, 'public/textures/fuel-logos.png'), png);
-console.log(`${TILES.length} tiles -> public/textures/fuel-logos.png (${(png.length / 1024).toFixed(0)} KB)`);
+console.log(`${Object.keys(DRAWINGS).length} drawings -> public/textures/fuel-logos.png (${(png.length / 1024).toFixed(0)} KB)`);

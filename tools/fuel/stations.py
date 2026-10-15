@@ -106,6 +106,16 @@ def rect(cx, cy, L, D, brg) -> Polygon:
     return Polygon(pts)
 
 
+# brands whose islands stand across the canopy, and those with entry and exit signs (src/fuel/brands.ts)
+ACROSS = {"goil"}
+SIGNS = {"goil"}
+# brands whose canopies stand at one height whatever the footprint says (GOIL's: 4.2 m to the soffit, measured on a
+# photograph against the horizon and the dispensers)
+SOFFIT = {"goil": 4.2}
+# the totems' widths (m) where wider than 2 m with their margin (GOIL's blade)
+TOTEM_W = {"goil": 2.5}
+
+
 def main() -> None:
     lb = detail_lonlat_bounds(margin_m=0.0)
     h = Fuel(lb)
@@ -179,6 +189,8 @@ def main() -> None:
             used.add(i)
             row.update(fp=fid, x=round(cx, 1), y=round(cy, 1), L=round(L, 1), D=round(D, 1), h=round(brg, 1))
             row["H"] = round(min(6.0, max(4.6, hgt - 1.2)), 1) if hgt > 4 else 5.2
+            if brand in SOFFIT:
+                row["H"] = SOFFIT[brand]
             stats["fp"] += 1
         else:
             # a default canopy at the point, its long side along the road, moved off buildings
@@ -201,7 +213,7 @@ def main() -> None:
                 if placed:
                     break
             if placed:
-                row.update(x=round(placed[0], 1), y=round(placed[1], 1), L=placed[2], D=placed[3], h=round(brg, 1), H=5.2)
+                row.update(x=round(placed[0], 1), y=round(placed[1], 1), L=placed[2], D=placed[3], h=round(brg, 1), H=SOFFIT.get(brand, 5.2))
                 stats["placed"] += 1
             else:
                 row.update(x=round(x, 1), y=round(y, 1), L=0, D=0, h=round(brg, 1), H=5.2)
@@ -230,11 +242,16 @@ def main() -> None:
                     used.add(i)
             if fx:
                 row["fx"] = fx
-        # islands: rows across the depth, islands along the length
+        # islands: rows across the depth, islands along the length (GOIL's stand across the canopy, a line of them
+        # along it with the cars between them, about 8.5 m apart)
         L, D = row["L"], row["D"]
         if L > 0:
-            rows_n = 3 if D >= 15 else 2 if D >= 8.5 else 1
-            per = max(1, min(4, int(round(L / 10.5))))
+            if brand in ACROSS:
+                rows_n = 2 if D >= 18 else 1
+                per = max(1, min(6, int(round(L / 8.5))))
+            else:
+                rows_n = 3 if D >= 15 else 2 if D >= 8.5 else 1
+                per = max(1, min(4, int(round(L / 10.5))))
             row["i"] = [rows_n, per]
         # the totem: on the verge 3 m inside the carriageway's edge, beside the canopy's end along the road
         if road is not None:
@@ -257,14 +274,35 @@ def main() -> None:
             for side in (1, -1):
                 for lat in (half + 2.5, half + 6.0, 0.0):
                     spots.append((q.x + vx * (hw + 3.0) + tx_ * lat * side, q.y + vy * (hw + 3.0) + ty_ * lat * side))
+            # (the sign's own rectangle, its width along the facing, with a metre round it, clear of every footprint)
+            facing = round(math.degrees(math.atan2(-vx, -vy)) % 360, 0)
+            tw = TOTEM_W.get(brand, 2.0)
             tp = None
             for sx, sy in spots:
-                pt = Point(sx, sy)
-                if not any(polys[i].buffer(1.0).contains(pt) for i in btree.query(pt.buffer(1.0))):
+                r = rect(sx, sy, tw + 2.0, 2.4, facing)
+                if not any(polys[i].intersects(r) for i in btree.query(r)):
                     tp = (sx, sy)
                     break
             if tp:
-                row["t"] = [round(tp[0], 1), round(tp[1], 1), round(math.degrees(math.atan2(-vx, -vy)) % 360, 0)]
+                row["t"] = [round(tp[0], 1), round(tp[1], 1), facing]
+            # the entry and exit signs (brands that have them): at the forecourt's edge by the road, beside the canopy's
+            # ends, clear of buildings and of the totem; traffic keeps right, so the entry is the one it reaches first
+            if brand in SIGNS:
+                rx, ry = ty_, -tx_                        # the road's right, seen along its direction
+                along = 1 if rx * vx + ry * vy > 0 else -1  # the near lane runs along +t when the station is on its right
+                signs = []
+                for kind, side in ((0, -along), (1, along)):
+                    for lat in (max(half - 1.0, 2.0), half + 2.0, max(half - 4.0, 1.5)):
+                        sx, sy = q.x + vx * (hw + 1.6) + tx_ * lat * side, q.y + vy * (hw + 1.6) + ty_ * lat * side
+                        if tp and math.hypot(sx - tp[0], sy - tp[1]) < 3.5:
+                            continue
+                        r = rect(sx, sy, 0.72 + 1.6, 1.8, facing)
+                        if any(polys[i].intersects(r) for i in btree.query(r)):
+                            continue
+                        signs.append([round(sx, 1), round(sy, 1), facing, kind])
+                        break
+                if signs:
+                    row["e"] = signs
         rows.append(row)
     rows.sort(key=lambda r: (r["x"], r["y"]))
     print(stats, flush=True)
@@ -277,7 +315,7 @@ def main() -> None:
         "// (per-station changes go in src/fuel/overrides.ts). id: OSM element; b: brand kit; n: name; fp: canopy footprint\n"
         "// left to the kit (fx: others mostly under the canopy); x, y: canopy centre (local m); L, D: canopy length and depth\n"
         "// (0: no canopy); h: bearing of its length (deg); H: soffit height (m); i: [island rows, islands per row]; t: totem\n"
-        "// [x, y, facing deg].\n"
+        "// [x, y, facing deg]; e: entry and exit signs [x, y, facing deg, 0 entry | 1 exit].\n"
         "import type { StationRow } from './types';\n\n"
         f"export const STATIONS: StationRow[] = [\n{body},\n];\n")
     print(len(rows), "stations ->", OUT)

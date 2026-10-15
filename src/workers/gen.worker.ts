@@ -228,7 +228,9 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (specs) heroMesh = buildHeroChunk(pack, slice, centre, terrain, specs, 'detail', heroPack, buildingEditsFor(pack, slice, centre), stations, zones).mesh;
     }
     else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
-    else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain);
+    // (the rule-placed kiosks, stalls and billboards keep off the fuel stations' forecourts: null without stations near)
+    else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain,
+      m5 && hero ? fuelWallCutIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2) : null);
   }
   // a block the packs have no buildings in, with buildings placed in the editor: theirs alone
   if (!slice && terrain && m.kind === 'buildings') {

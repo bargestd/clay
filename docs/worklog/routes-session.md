@@ -270,7 +270,8 @@ faithfully modeled ones to make them 4". Asked whether logos go on (his standing
   grey post: pecten and red LED prices). The generic kit: a brand's two colours and its name; Puma from Street View
   (red over green, red hoops), the others' colours unverified.
 - **The kit**: `src/gen/fuel/kit.ts`, built into the authored buildings' chunk streams (`src/gen/hero/chunk.ts`
-  `stations`): canopy, columns, islands, forecourt (follows the ground in 3 m cells) and totem in the shell stream,
+  `stations`): canopy, columns, islands, forecourt (follows the ground in 3 m cells; taken out in the evening, see the
+  GOIL upgrade) and totem in the shell stream,
   dispensers and hoops in the detail stream. No draws of its own; a chunk with a station and no authored building
   gets the authored-buildings job (`chunkSpecs` in the gen worker).
 - **Logos**: `tools/fuel/logos.mjs` draws the atlas (my own vector drawings after the signs, rendered by Chromium) ->
@@ -301,4 +302,81 @@ Frame time: not measurable this afternoon (another session's Browser pane drawin
   both ways). Owed on a quiet machine: tools/poseprof.mjs --posefile=tools/fuel/perf-poses.json, fuel:0 vs default.
 Per preset: low off, medium off, high on, ultra on
 Download: +175 KB (the atlas PNG), +103 KB of rows in the workers' bundle
+```
+
+## GOIL upgrade, forecourts taken out (15 Oct, evening)
+
+Kobina committed the route streets and the stations (`0baf2e6`, `f40a230`), then sent two photographs of GOIL stations
+(a street view of a four-island station with its totem and EXIT sign; a drone view of a two-canopy station): "look at
+the design of the goil stations carefully ... (note roof, pump machine base, structure around pump machine, main
+signage and smaller signage shapes) note angles and curvature. also remove the grounds you added to the fuel station
+models, they don't fit where they are placed." Photographs kept in the scratchpad only.
+
+- **Measured on photograph 1** against its horizon (where the island bases and the soffit converge) and the dispensers:
+  soffit 4.2 m above the ground, tube 0.76 m through, the end arch's crown 1.2 m above the soffit, island base 0.25 m,
+  frame top 2.25 m above it, dispensers 2.0 m, totem 7.0 m overall.
+- **Canopy** (`arch` in the livery, `archCanopy` in the kit). First built as a round tube along the long sides arched
+  over the ends; Kobina sent a close-up of the end: "the canopy cover also curves upwards but side of the cover are
+  flat". Now: the cover curves up across the canopy (a parabola, 0.65 m at the middle: the lens under the band is
+  nearly as tall as the band is deep), the long sides a flat fascia 0.75 m deep, each end a band of that depth
+  following the curve, 0.3 m through, with round tips standing out past the fascia at the corners; a faded maroon
+  barrel roof on the bands' top, white soffit, a slate lens set back under each band; the swirl and GOIL on the long
+  fascia near each end.
+- **Islands** stand across the canopy (`across`; the tool now gives GOIL one row of them about 8.5 m apart): the base an
+  octagon from above (`chamfer` 0.18 m: its corners cut small at 45 degrees; Kobina: "the island is not a cuboid", then
+  "actually the island is an octagon. the chamfered parts are very small"), 5.1 m long, 1.25 m wide, 0.25 m high, orange-brown sides, a dark red-brown top, a dark rim round the
+  top's edge (`rim`, near the camera only), the frame's feet on its straight part; the portal frame (`portal`): a flat top 0.16 m deep, two plate legs curving out and
+  down to the island's ends, 0.7 m wide, the top in brown; the round column through it; one white dispenser beside the
+  column (swirl and name low on both faces), an orange oil cabinet on the other side; a steel guard round each end
+  (`pipe`): one round pipe bent into a U, its feet on the ground beside the base's long sides by the frame's feet,
+  its legs slanting out at about 45 degrees past the point, the bend across the island 0.95 m up (Kobina: "one piece
+  around the island and slanted", "the guards are seated on the ground not the island"; my first guards were four
+  separate square-section frames, then a U standing on the base).
+- **Signs**: blades (`Blade` in `src/fuel/types.ts`, `blade` in the kit). The first outline (an upright tall edge with
+  a rounded top) was wrong; Kobina sent the totem close: "this is the signage shape". Now the outline and the swoosh
+  are lines of points traced from his photograph (`GOIL_TOTEM`, `GOIL_SIGN` in `src/fuel/brands.ts`, fractions of
+  the panel): the tall edge upright to half the height, then leaning in to the apex a third of the way across; the
+  top falling away to the far edge, widest at its top, in at the waist low down, out again at the foot; orange by the
+  tall edge, a yellow line along the swoosh from the far edge's top to the foot, black beyond; bowed in plan, the
+  drawings laid on in strips that follow the bow. The totem: 2.4 x 6.6 m on a 0.4 m foot (swirl, GOIL, Good energy;
+  LED prices; GO cafe, Service Centre, Goil Advantage Card, placed where the photograph has them). Entry and exit
+  signs: 0.74 x 2.2 m (traced from the EXIT sign in photograph 1), the word standing up.
+  Both faces carry the design on the same edges (seen from behind it is the mirror, as the real sign's back is).
+- **Placement** (`tools/fuel/stations.py`): GOIL soffit 4.2 m (`SOFFIT`), islands across (`ACROSS`), entry and exit
+  signs (`SIGNS`, row field `e`: [x, y, facing, 0 entry | 1 exit]) at the forecourt's edge beside the canopy's ends,
+  the entry the one the near lane reaches first (traffic keeps right); totems and signs now tested as rectangles against
+  the footprints (the blade is 2.5 m wide; the point test let them stand on buildings' edges).
+- **Roadside kiosks**: the roads stage scatters container kiosks, small kiosks, stalls and billboards on the verges of
+  major roads by rule; two of two GOIL totems had one standing on them. `buildRoadDetail` takes a `clear` test now and
+  drops those (types 12 to 16, not poles, lamps or signs) where the forecourt test (`fuelWallCutIn`, which now covers the
+  entry and exit signs too) says; null where no station is near.
+- **Forecourt slab removed** (all brands): the station stands on the terrain; island bases reach 0.3 m into it.
+- **Atlas** regrouped (`src/fuel/atlas.ts`, imported by `tools/fuel/logos.mjs` as TypeScript under Node 26): a drawing is
+  a rectangle of a cell, so the generic names go four to a cell and GOIL's eight drawings fit in five cells; 20 of 32
+  cells used. Same 1024 x 2048 texture (11.2 MB on the GPU); the PNG 175 -> 227 KB. GOIL's mark is now the nautilus
+  swirl (a spiral band of fanned ribs), not a G.
+- Checks: `tools/fuel/check-goil.json` (street, totem, air, island, and `-par1/-par2/-par-totem` laid out as the
+  photographs), shots in `docs/screens/fuel-check/goil-v*/` (not committed); the side-by-side sheet in the scratchpad.
+- Still different from the photographs: the roof sheet is plain (no corrugation: the ribbed finish runs along world X on
+  level faces), the frame's shoulders are rounder than the real ones, the totem's far edge shows no grey side strip,
+  no shop (GO cafe, service bay) or orange lamp posts, no night lighting.
+
+```
+Perf: GOIL kit (Quality.fuel; High and Ultra)
+Scales with: GOIL stations within the buildings radius (90 in the city)
+Geometry (statprobe, ?q=high, same build and data; the fuel share = layer with fuel minus layer with fuel:0):
+  close-goil (street, Dansoman Goil): buildings layer +2.5 k tris (first GOIL kit) -> +3.4 k (now; the tube version
+    was +4.3 k), hdetail +0.8 k -> +1.8 k; draws 306 / 299 / 303 (old, now, off: no draw of its own)
+  fl-circle (bench flight, 150 m): buildings +9.4 k -> +12.4 k tris (0.5 % of the layer's 2.71 M; tube +15.5 k),
+    hdetail +2.0 k -> +5.2 k (dispensers, guards, entry and exit signs)
+  GPU memory: unchanged (the same atlas size); download +52 KB (the atlas PNG), rows +~10 KB
+Worker: buildings job 7.8 to 9.0 ms either way (noise); road detail job: one test per trade prop near a station
+Frame time (tools/poseprof.mjs, uncapped, 2 rounds x 240 frames, 1920 x 1080 window, three page loads each way,
+  alternating, default vs ?qset=fuel:0; best / median of the three):
+  close-goil 16.4 / 16.5 vs 16.2 / 16.3 ms; fl-circle 18.7 / 19.0 vs 18.6 / 18.6; fl-avenue 16.8 / 17.0 vs 16.7 / 16.8
+  The difference (0.1 to 0.4 ms) is within the noise; the machine was loaded (load 4.8, frames 16 to 19 ms both ways,
+  against 7 to 9 ms on a quiet machine), so this says the stations cost nothing measurable, not that High passes.
+Draws: +2 at the street pose, +13 to 14 on the flight poses (chunks whose only authored content is a station)
+Per preset: low off, medium off, high on, ultra on
+Not measured: a quiet machine; other GPUs; the bench flight and gate (not run for this change)
 ```

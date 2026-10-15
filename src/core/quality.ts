@@ -70,11 +70,12 @@ export interface Quality {
    *  from Street View, src/hero/areas registered with `route`). Off, those streets keep the procedural shells. Its cost
    *  is in docs/worklog/routes-session.md; `?qset=heroRoutes:0` turns it off for an A/B */
   heroRoutes: boolean;
-  /** with `hero`: the fuel stations (Kobina, 15 Oct 2026): ~630 from OSM, GOIL, TotalEnergies, Star Oil and Shell
-   *  modelled from Street View with their logos and a generic kit for the rest (src/fuel, src/gen/fuel/kit.ts): canopy,
-   *  columns, islands, forecourt and totem in the authored buildings' chunk streams (no draws of their own), the
-   *  dispensers in the detail stream, the logos from one 1024 x 2048 atlas (10.7 MB with mips, loaded only when on).
-   *  Off, the stations' canopy footprints keep the procedural shells. `?qset=fuel:0` for an A/B */
+  /** with `hero`: the fuel stations (Kobina, 15 Oct 2026): ~630 from OSM, GOIL (from his photographs), TotalEnergies,
+   *  Star Oil and Shell (from Street View) modelled with their logos and a generic kit for the rest (src/fuel,
+   *  src/gen/fuel/kit.ts): canopy, columns, islands and totem in the authored buildings' chunk streams (no draws of
+   *  their own), the dispensers, guards and entry and exit signs in the detail stream, the logos from one 1024 x 2048
+   *  atlas (10.7 MB with mips, loaded only when on). Off, the stations' canopy footprints keep the procedural shells.
+   *  Cost in docs/worklog/routes-session.md; `?qset=fuel:0` for an A/B */
   fuel: boolean;
   /** authored buildings' small parts (mullions, frames, sills, rails) within this distance (m); beyond, the glass
    *  shader draws the mullion lines. They stream on their own (layer 'hdetail'), so a chunk's small parts are built

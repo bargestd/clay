@@ -22,6 +22,9 @@ export { DK, L };
 const LK = { kerb: 0, kerbPainted: 1, drainOpen: 10, drainSlab: 11, ditch: 12, drainCrossing: 13, centreDash: 20, centreSolid: 21, laneDash: 22, edge: 23, stop: 24, zebra: 25, rut: 26, arrow: 27, rail: 30, guardrail: 31, barrier: 32, axis: 40 } as const;
 /** furniture types (roads.py F) */
 export const FT = { speedBump: 17 } as const;
+/** the roadside trade and advertising placed by rule (roads.py F: billboards 12 and 13, kiosks 14 and 15, umbrella
+ *  stalls 16): they give way where `clear` says (a fuel station's forecourt, its totem and signs: src/fuel) */
+const isTrade = (type: number): boolean => type >= 12 && type <= 16;
 
 const SHOULDER_Y = 0.035, KERB_H = 0.15, KERB_W = 0.18, SIDEWALK_Y = 0.18;
 /** a median island's top: soil or paving a few centimetres under its kerbs' tops */
@@ -1113,7 +1116,8 @@ function deckEnv(c: Ctx, inRoad: (x: number, y: number) => boolean): DeckEnv {
 }
 
 // ------------------------------------------------------------------------------------------------ detail (LOD0)
-export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler): RoadDetail | null {
+export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler,
+  clear?: ((x: number, y: number) => boolean) | null): RoadDetail | null {
   const t0 = performance.now();
   const rd = p.roads;
   if (!rd) return null;
@@ -1237,11 +1241,14 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   }
 
   // ---- props
-  const props = new Float32Array(s.furn.count * 6);
-  for (let i = 0; i < s.furn.count; i++) {
-    const k = s.furn.first + i;
+  let props = new Float32Array(s.furn.count * 6);
+  let n = 0;
+  for (let j = 0; j < s.furn.count; j++) {
+    const k = s.furn.first + j;
     const x = c.ox + rd.fxQ[2 * k] * c.q, y = c.oy + rd.fxQ[2 * k + 1] * c.q;
     const type = rd.fxType[k], v = rd.fxVar[k];
+    if (clear && isTrade(type) && clear(x, y)) continue;
+    const i = n++;
     // speed bumps keep their road width (dm) in the whole variant byte; for the rest bit 7 = on a raised sidewalk
     const onSidewalk = type !== FT.speedBump && (v & 128) !== 0;
     props[i * 6] = type;
@@ -1250,6 +1257,7 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     props[i * 6 + 4] = (rd.fxHead[k] / 256) * Math.PI * 2;
     props[i * 6 + 5] = type === FT.speedBump ? v : v & 127;
   }
+  if (n < s.furn.count) props = props.slice(0, n * 6);
 
   // ---- overhead cables between utility poles: three wires with catenary sag, as line segments
   const cab = new F32();

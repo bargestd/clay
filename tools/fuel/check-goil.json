@@ -1,0 +1,182 @@
+[
+ {
+  "id": "n3974505654-street",
+  "name": "Tantra Goil from the road",
+  "x": -2992.2,
+  "y": 3841.5,
+  "heading": 296,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "n3974505654-totem",
+  "name": "Tantra Goil totem",
+  "x": -2990.4,
+  "y": 3851.4,
+  "heading": 299,
+  "agl": 1.7,
+  "pitch": 14,
+  "back": 0
+ },
+ {
+  "id": "n3974505654-air",
+  "name": "Tantra Goil from the air",
+  "x": -3007.4,
+  "y": 3834.7,
+  "heading": 320,
+  "agl": 17,
+  "pitch": -28,
+  "back": 0
+ },
+ {
+  "id": "n3974505654-island",
+  "name": "Tantra Goil islands",
+  "x": -3018.3,
+  "y": 3854.7,
+  "heading": 292,
+  "agl": 1.7,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-street",
+  "name": "Goil from the road",
+  "x": -1250.4,
+  "y": 1292.0,
+  "heading": 106,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-totem",
+  "name": "Goil totem",
+  "x": -1249.8,
+  "y": 1282.0,
+  "heading": 105,
+  "agl": 1.7,
+  "pitch": 14,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-air",
+  "name": "Goil from the air",
+  "x": -1243.6,
+  "y": 1301.1,
+  "heading": 126,
+  "agl": 17,
+  "pitch": -28,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-island",
+  "name": "Goil islands",
+  "x": -1230.7,
+  "y": 1283.9,
+  "heading": 95,
+  "agl": 1.7,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "n3974505654-par1",
+  "name": "as photograph 1",
+  "x": -3034.1,
+  "y": 3829.3,
+  "heading": 17,
+  "agl": 1.75,
+  "pitch": 7,
+  "back": 0
+ },
+ {
+  "id": "n3974505654-par2",
+  "name": "as photograph 2",
+  "x": -3026.5,
+  "y": 3837.4,
+  "heading": 4,
+  "agl": 12,
+  "pitch": -32,
+  "back": 0
+ },
+ {
+  "id": "n3974505654-par-end",
+  "name": "a canopy end",
+  "x": -3001.2,
+  "y": 3879.0,
+  "heading": 236,
+  "agl": 1.75,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "n3974505654-front",
+  "name": "the totem head on",
+  "x": -2990.2,
+  "y": 3862.7,
+  "heading": 233,
+  "agl": 1.75,
+  "pitch": 15,
+  "back": 0
+ },
+ {
+  "id": "n3974505654-par-totem",
+  "name": "the totem as photograph 1",
+  "x": -2986.0,
+  "y": 3861.1,
+  "heading": 249,
+  "agl": 1.75,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-par1",
+  "name": "as photograph 1",
+  "x": -1216.0,
+  "y": 1308.4,
+  "heading": 189,
+  "agl": 1.75,
+  "pitch": 7,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-par2",
+  "name": "as photograph 2",
+  "x": -1224.5,
+  "y": 1301.4,
+  "heading": 167,
+  "agl": 12,
+  "pitch": -32,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-par-end",
+  "name": "a canopy end",
+  "x": -1240.7,
+  "y": 1270.4,
+  "heading": 63,
+  "agl": 1.75,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-front",
+  "name": "the totem head on",
+  "x": -1235.0,
+  "y": 1269.7,
+  "heading": 331,
+  "agl": 1.75,
+  "pitch": 15,
+  "back": 0
+ },
+ {
+  "id": "n3974508562-par-totem",
+  "name": "the totem as photograph 1",
+  "x": -1237.2,
+  "y": 1265.8,
+  "heading": 347,
+  "agl": 1.75,
+  "pitch": 12,
+  "back": 0
+ }
+]

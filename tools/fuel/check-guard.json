@@ -1,0 +1,32 @@
+[
+ {
+  "id": "guard",
+  "name": "an island end close",
+  "x": -1217.7,
+  "y": 1277.1,
+  "heading": 288,
+  "agl": 1.5,
+  "pitch": -14,
+  "back": 0
+ },
+ {
+  "id": "guard-side",
+  "name": "an island from its side",
+  "x": -1218.1,
+  "y": 1281.9,
+  "heading": 249,
+  "agl": 1.6,
+  "pitch": -8,
+  "back": 0
+ },
+ {
+  "id": "guard-air",
+  "name": "an island from above, outside the canopy",
+  "x": -1228.9,
+  "y": 1269.8,
+  "heading": 32,
+  "agl": 4.0,
+  "pitch": -24,
+  "back": 0
+ }
+]
