@@ -9,6 +9,7 @@ const args = process.argv.slice(2);
 const milestone = args.find((a) => !a.startsWith('--')) ?? 'M0';
 const presets = (args.find((a) => a.startsWith('--presets='))?.slice(10) ?? 'high,low').split(',');
 const qset = args.find((a) => a.startsWith('--qset='))?.slice(7) ?? '';      // A/B: e.g. --qset=terrainStride:2
+const data = args.find((a) => a.startsWith('--data='))?.slice(7) ?? '';      // another data folder (public/data/<it>): e.g. --data=v1-first
 const tag = qset ? '-' + qset.replace(/[:,]/g, '-') : '';
 const VIEWPORTS = {
   high: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
@@ -31,7 +32,7 @@ for (const preset of presets) {
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: (25e6 / 8), uploadThroughput: (5e6 / 8) });
-  await page.goto(`${preview.url}?harness=1&q=${preset}${qset ? '&qset=' + qset : ''}${args.includes('--m5') ? '&m5=1' : ''}`);
+  await page.goto(`${preview.url}?harness=1&q=${preset}${qset ? '&qset=' + qset : ''}${data ? '&data=' + data : ''}${args.includes('--m5') ? '&m5=1' : ''}`);
   await waitForApp(page);
   const flyableMs = await page.evaluate(() => window.__accra.flyableMs);
   const bytes = await page.evaluate(() => window.__accra.flyableBytes);

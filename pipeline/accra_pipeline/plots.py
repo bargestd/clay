@@ -44,7 +44,7 @@ from shapely.ops import substring, unary_union
 
 from .common import parse_length
 from .fetch import CACHE
-from .frame import DETAIL, PACK
+from .frame import DETAIL, PACK, in_detail
 from .typology import CTX, TYP, hash_arr
 
 STAGE = CACHE / "stage"
@@ -578,7 +578,7 @@ def run() -> None:
         out["walls"] = kept + mapped
     mg = []
     for nid, t, x, y in osm["points"]:
-        if t.get("barrier") == "gate" and DETAIL[0] <= x < DETAIL[2] and DETAIL[1] <= y < DETAIL[3]:
+        if t.get("barrier") == "gate" and in_detail(x, y):
             mg.append({"x": x, "y": y, "head": 0.0, "w": 3.0, "typ": TYP["compound"], "ctx": CTX["planned"], "pal": 0, "src": 1})
     out["gates"] += mg
     out["stats"] = {"plots": int(stats["plots"]), "generated_lines": int(len(out["walls"]) - len(mapped)), "generated_km": round(stats["wall_m"] / 1000, 1),

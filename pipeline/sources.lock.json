@@ -57,6 +57,38 @@
   ],
   "year": 2023
  },
+ "openbuildings_25d_east": {
+  "bands": [
+   "building_height",
+   "building_presence"
+  ],
+  "bytes": 571985643,
+  "fetched": "2026-10-15",
+  "licence": "CC BY 4.0 (dual-licensed ODbL; CC BY chosen), Google Open Buildings 2.5D Temporal",
+  "path": "cache/openbuildings/temporal/heights_2023_2m_east.tif",
+  "resolution_m": 2,
+  "tiles": [
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdf4_2023_06_30/tile_dh4FCZGJEtI.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdf4_2023_06_30/tile_xnAlaLMDkT8.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_ilZ8J1yJGN4.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_Dy0b_7fIsMk.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_NdqeTKRXCHY.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_p83qiCug8ws.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_GueMrtVEhs8.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/0fdfc_2023_06_30/tile_W08DH4zdG6s.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/10204_2023_06_30/tile_cp4su5xFjwY.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/10204_2023_06_30/tile_b6jbgGNVvM4.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/10204_2023_06_30/tile_ymcD5oKfB1E.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/10204_2023_06_30/tile_AifMQcRKKNA.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/10204_2023_06_30/tile_T7_ZSxMDPys.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/10204_2023_06_30/tile_DYAo_zVRCWw.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/1020c_2023_06_30/tile_xgfG-Msxi-s.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/1020c_2023_06_30/tile_tQrHIFFK-oQ.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/1020c_2023_06_30/tile_d9Kq-qFSpZQ.tif",
+   "https://storage.googleapis.com/open-buildings-temporal-data/v1/geotiffs/1020c_2023_06_30/tile_mXAIjFV4W3c.tif"
+  ],
+  "year": 2023
+ },
  "openbuildings_v3": {
   "bytes": 1464149305,
   "fetched": "2026-10-07",
@@ -64,6 +96,26 @@
   "md5": "d7295ac9c99ebb978053b6147781b2dc",
   "path": "cache/openbuildings/0fd_buildings.csv.gz",
   "url": "https://storage.googleapis.com/open-buildings-data/v3/polygons_s2_level_4_gzip/0fd_buildings.csv.gz"
+ },
+ "openbuildings_v3_east": {
+  "bytes": 17301007,
+  "fetched": "2026-10-15",
+  "licence": "CC BY 4.0, Google Open Buildings v3",
+  "md5": "304dd01b5fd3cde9803b88edb03ec94a",
+  "path": "cache/openbuildings/103_buildings_accra.csv.gz",
+  "rows_kept": {
+   "lat": [
+    5.5,
+    5.85
+   ],
+   "lon": [
+    -0.15,
+    0.15
+   ]
+  },
+  "source_bytes": 2028855843,
+  "source_md5": "3af9b2ab78f26a009277f0866136d321",
+  "url": "https://storage.googleapis.com/open-buildings-data/v3/polygons_s2_level_4_gzip/103_buildings.csv.gz"
  },
  "osm": {
   "bytes": 116047149,

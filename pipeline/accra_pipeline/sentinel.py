@@ -18,7 +18,7 @@ from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 
 from .fetch import CACHE
-from .frame import DETAIL, LOCAL_CRS
+from .frame import DETAIL, LOCAL_CRS, REGION, RING, to_lonlat
 
 STAGE = CACHE / "stage"
 RES = 10.0
@@ -76,9 +76,49 @@ def run() -> None:
     ids = pick_scenes()
     items = items_for(ids)
     print(f"  {len(items)} scenes", file=sys.stderr)
-    composite(items, "", DETAIL, RES, STAGE / "s2_composite.npz", t0)
-    from .frame import RING
+    # each rectangle of the city at 10 m (the first keeps its windows' old names, so its cache stays good), the ring at
+    # 40 m, then the box: the ring's colour where no rectangle reaches (the north-west corner), the rectangles over it
+    parts = []
+    for k, rect in enumerate(REGION):
+        over = [it for it in items if _overlaps(it.bbox, rect)]
+        parts.append(STAGE / f"s2_part{k}.npz")
+        composite(over, "" if k == 0 else f"_r{k}", rect, RES, parts[-1], t0)
     composite(items, "_ring", RING, RING_RES, STAGE / "s2_ring.npz", t0)
+    mosaic(parts, STAGE / "s2_ring.npz", STAGE / "s2_composite.npz", t0)
+
+
+def _overlaps(bbox, rect) -> bool:
+    """A scene's lon/lat bbox against a local rectangle."""
+    lon0, lat0 = to_lonlat(rect[0], rect[1])
+    lon1, lat1 = to_lonlat(rect[2], rect[3])
+    return bbox[0] < max(lon0, lon1) + 0.01 and bbox[2] > min(lon0, lon1) - 0.01 and bbox[1] < lat1 + 0.01 and bbox[3] > lat0 - 0.01
+
+
+def mosaic(parts, ring_path, out_path, t0: float) -> None:
+    from scipy import ndimage
+    ring = dict(np.load(ring_path))
+    rb, rr = ring["bounds"], float(ring["res"])
+    w, h = int(round((DETAIL[2] - DETAIL[0]) / RES)), int(round((DETAIL[3] - DETAIL[1]) / RES))
+    xs = DETAIL[0] + (np.arange(w) + 0.5) * RES
+    ys = DETAIL[3] - (np.arange(h) + 0.5) * RES
+    fi = (xs - rb[0]) / rr - 0.5
+    fj = (rb[3] - ys) / rr - 0.5
+    JJ, II = np.meshgrid(fj, fi, indexing="ij")
+    out = {}
+    for name in BANDS:
+        out[name] = ndimage.map_coordinates(ring[name], [JJ, II], order=1, mode="nearest").astype(np.float32)
+    del JJ, II
+    for p in reversed(parts):           # the first city last: where the rectangles overlap it keeps its own colour
+        d = dict(np.load(p))
+        b = d["bounds"]
+        c0, r0 = int(round((b[0] - DETAIL[0]) / RES)), int(round((DETAIL[3] - b[3]) / RES))
+        for name in BANDS:
+            a = d[name]
+            dst = out[name][r0:r0 + a.shape[0], c0:c0 + a.shape[1]]
+            ok = np.isfinite(a)
+            dst[ok] = a[ok]
+    np.savez_compressed(out_path, **out, res=RES, bounds=np.array(DETAIL))
+    print(f"sentinel: mosaic {out['red'].shape} at {RES} m in {time.time() - t0:.0f} s -> {out_path}", file=sys.stderr)
 
 
 RING_RES = 40.0

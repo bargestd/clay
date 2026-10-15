@@ -620,7 +620,13 @@ def write_terrain(terr) -> tuple[int, dict]:
     if "coast" in terr.files:
         # four channels (waterline distance, bluff-line distance, bluff top, toe), each quantised to u16 around 32768
         # and delta-coded like the heights (0.31 MB gzip instead of 0.45 MB as float16)
-        c = terr["coast"]
+        c = terr["coast"].copy()
+        # beyond the bluffs' reach (|s| at its 150 m clamp) the top and toe heights are never read: coastModel's bluff
+        # term is nothing past about 105 m and neighbouring texels differ by under 23 m, so one value there changes no
+        # height and compresses to nothing (the east's diagonal coast made the field 7x larger: 1.1 -> 0.4 MB gzip)
+        far = np.abs(c[1]) >= 149.9
+        c[2][far] = 0.0
+        c[3][far] = 0.0
         unit = [0.1, 0.1, 0.02, 0.02]
         for k, name in enumerate(("dw", "s", "top", "toe")):
             q = (np.clip(np.round(c[k] / unit[k]), -32768, 32767) + 32768).astype("<u2")

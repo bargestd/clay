@@ -317,7 +317,8 @@ async function main(): Promise<void> {
   const init: WorldInit = {
     type: 'init', dataRoot: DATA_ROOT,
     files: { overview: manifest.files.overview, terrain: manifest.files.terrain, ground: manifest.files.ground },
-    nightTexWidth: Math.min(q.nightTexWidth, maxTex), grade: q.grade,
+    // (the preset's width is for the first city's 32 km: the texture widens with the box, so the lights keep their metres a pixel)
+    nightTexWidth: Math.min(Math.round((q.nightTexWidth * (frame.detail[2] - frame.detail[0])) / 32000), maxTex), grade: q.grade,
   };
   world.postMessage(init);
 
@@ -331,10 +332,15 @@ async function main(): Promise<void> {
   const loadMacro = (files: string[]) => q.macroFmt === 'webp'
     ? loadImages(renderer, files.map((f) => DATA_ROOT + f.replace(/(_half)?\.ktx2$/, '.webp')))
     : loadKtx2(renderer, files.map((f) => DATA_ROOT + f));
-  const macroP = loadMacro([q.macroHalf ? mf.carpetHalf : mf.carpet, mf.ringHalf])
+  // The city as photographed comes at half resolution on every preset before flyable (over the box with the east the
+  // full one is 3.3 MB of the 10 allowed); a preset that draws the full one has it after flyable, as the roof-free layer
+  const carpetLater = !q.macroHalf && q.macroFmt === 'ktx2';
+  let carpetHalfBytes = 0;
+  const macroP = loadMacro([q.macroHalf || carpetLater ? mf.carpetHalf : mf.carpet, mf.ringHalf])
     .then((r) => {
       memory.add('macro', r.gpuBytes);
       timings.macroKB = Math.round(r.bytes / 1024);      // main-thread fetch: counted in the resource timings
+      for (const mip of r.textures[0].mipmaps as unknown as { data: ArrayBufferView }[]) carpetHalfBytes += mip.data.byteLength;
       return r.textures;
     });
   // the ground as sculpted in the editor (src/gen/sculpt.ts): in the terrain data before any sampler or worker reads
@@ -593,6 +599,15 @@ async function main(): Promise<void> {
       terrainR?.setMacro(null, null, r.textures[0]);
       laterParts.macro = true;
     });
+    // the full city colour in place of the half one (terrain, grass and sea share the uniform)
+    const macroC = carpetLater && terrainR ? loadMacro([mf.carpet]).then((r) => {
+      const half = terrainR!.u.uMacC.value;
+      memory.add('macro', r.gpuBytes);
+      memory.remove('macro', carpetHalfBytes);
+      laterBytes += r.bytes;
+      terrainR!.setMacro(r.textures[0], null, null);
+      half?.dispose();
+    }) : null;
     const base = `${import.meta.env.BASE_URL}textures/`;
     const tex = loadKtx2(renderer, ['ground_albedo.ktx2', 'ground_normal.ktx2', 'ground_orm.ktx2'].map((f) => base + f),
       { repeat: true, color: [true, false, false], aniso: q.texAniso }).then((r) => {
@@ -601,7 +616,7 @@ async function main(): Promise<void> {
       terrainR?.setGroundTextures(r.textures[0], r.textures[1], r.textures[2]);
       laterParts.textures = true;
     });
-    await Promise.allSettled([macroG, tex]);
+    await Promise.allSettled([macroG, macroC, tex]);
     timings.groundLoad = Math.round(performance.now() - t0);
   }).catch((e: unknown) => console.error('ground', e));
 
@@ -644,7 +659,7 @@ async function main(): Promise<void> {
       return { ...s, fps: f.fps, low1: f.low1, calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
         gpuMemMB: memory.total() / 1048576, memory: memory.byKind(), flyableMs: api.flyableMs, timings, preset: q.preset, gpu: gpuName,
         props: props.count, propDraws: props.drawCalls, roadTex: roadTexInfo, near: camera.near, gpuMs: gpuTimer.last,
-        cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3) },
+        cpuMs: { terrain: +terrainCpuMs.toFixed(3), render: +renderCpuMs.toFixed(3), frame: +frameCpuMs.toFixed(3), stream: +streamCpuMs.toFixed(3) },
         terrain: terrainR ? { mode: terrainR.modeName, nodes: terrainR.nodes, tris: terrainR.triangles, perLod: terrainR.drawn.slice() } : null,
         laterMB: +(laterBytes / 1048576).toFixed(2), light: lighting?.stats() ?? null,
         structures: { built: structures.built, tris: structures.tris }, life: life?.stats() ?? null, veg: veg?.stats() ?? null,
@@ -895,7 +910,7 @@ async function main(): Promise<void> {
   let lastStreamPass = false;
   const seaSun = new THREE.Vector3(), seaSize = new THREE.Vector2(), seaSky = { top: new THREE.Color(), horizon: new THREE.Color(), glow: 0 };
   /** CPU ms per frame (moving averages): terrain node selection, three's render submission, the whole frame callback */
-  let terrainCpuMs = 0, renderCpuMs = 0, frameCpuMs = 0;
+  let terrainCpuMs = 0, renderCpuMs = 0, frameCpuMs = 0, streamCpuMs = 0;
   const loadStart = performance.now();
 
   renderer.setAnimationLoop(() => {
@@ -943,7 +958,9 @@ async function main(): Promise<void> {
     if (streamT > 0.25) {
       streamT = 0;
       lastStreamPass = true;
+      const su = performance.now();
       streaming.update(camera, camVel, p.y - ground);
+      streamCpuMs += (performance.now() - su - streamCpuMs) * 0.2;   // the 4 Hz pass (averaged over its last few)
       const R = streaming.loadRadius;
       sky.fog.near += (R * 0.38 - sky.fog.near) * 0.25;
       sky.fog.far += (R * 1.02 - sky.fog.far) * 0.25;

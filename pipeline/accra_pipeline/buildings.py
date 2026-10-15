@@ -20,7 +20,7 @@ from shapely.validation import make_valid
 from .common import (BTYPE, BUILDING_TAG_TYPE, AMENITY_TYPE, MATERIAL, ROOF_MATERIAL, ROOF_SHAPE, fnv1a32, first,
                      parse_colour, parse_length, parse_levels)
 from .fetch import CACHE
-from .frame import DETAIL, _fwd
+from .frame import _fwd, in_detail
 
 STAGE = CACHE / "stage"
 
@@ -171,7 +171,7 @@ def run() -> None:
     kept = []
     for r in recs:
         c = r["poly"].centroid
-        if DETAIL[0] <= c.x < DETAIL[2] and DETAIL[1] <= c.y < DETAIL[3]:
+        if in_detail(c.x, c.y):
             r["cx"], r["cy"] = c.x, c.y
             kept.append(r)
     stats["outside_domain"] = len(recs) - len(kept)

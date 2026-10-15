@@ -24,6 +24,12 @@ OSM_EXTRACT = "ghana-261006.osm.pbf"   # pinned Geofabrik snapshot (2026-10-06)
 OSM_URL = f"https://download.geofabrik.de/africa/{OSM_EXTRACT}"
 OB_V3_TILE = "0fd"                      # S2 level-4 cell covering Accra
 OB_V3_URL = f"https://storage.googleapis.com/open-buildings-data/v3/polygons_s2_level_4_gzip/{OB_V3_TILE}_buildings.csv.gz"
+# East of the Greenwich meridian (Tema harbour, Kpone, Prampram, Dawhenya, Afienya) is S2 cell 103, a 2.03 GB tile
+# reaching to Nigeria: it is streamed once and only the rows in OB_V3_EAST_BOX (lat, lat, lon, lon) are kept.
+OB_V3_EAST_TILE = "103"
+OB_V3_EAST_URL = f"https://storage.googleapis.com/open-buildings-data/v3/polygons_s2_level_4_gzip/{OB_V3_EAST_TILE}_buildings.csv.gz"
+OB_V3_EAST_BOX = (5.50, 5.85, -0.15, 0.15)
+OB_V3_FILES = [f"{OB_V3_TILE}_buildings.csv.gz", f"{OB_V3_EAST_TILE}_buildings_accra.csv.gz"]
 DEM_TILES = ["Copernicus_DSM_COG_10_N05_00_W001_00_DEM", "Copernicus_DSM_COG_10_N05_00_E000_00_DEM"]
 WC_TILES = ["N03W003", "N03E000"]
 HEIGHTS_YEAR = 2023
@@ -85,6 +91,23 @@ def fetch_openbuildings(lock: dict) -> None:
            md5=file_hash(p), licence="CC BY 4.0, Google Open Buildings v3")
 
 
+def fetch_openbuildings_east(lock: dict) -> None:
+    dest = CACHE / "openbuildings" / OB_V3_FILES[1]
+    s, n, w, e = OB_V3_EAST_BOX
+    if not dest.exists():
+        log(f"  streaming {OB_V3_EAST_URL}, keeping {s}-{n} N, {w}-{e} E")
+        part, md5f, sizef = dest.with_suffix(".part"), dest.with_suffix(".md5"), dest.with_suffix(".bytes")
+        subprocess.run(["bash", "-c", "set -o pipefail; curl -sS --retry 5 --retry-delay 5 \"$0\" | tee >(md5 > \"$1\") >(wc -c > \"$2\") "
+                        "| gzip -dc | awk -F, 'NR==1 || ($1>=%s && $1<=%s && $2>=%s && $2<=%s)' | gzip -6 > \"$3\"" % (s, n, w, e),
+                        OB_V3_EAST_URL, str(md5f), str(sizef), str(part)], check=True)
+        part.rename(dest)
+    md5f, sizef = dest.with_suffix(".md5"), dest.with_suffix(".bytes")
+    record(lock, "openbuildings_v3_east", url=OB_V3_EAST_URL, path=str(dest.relative_to(ROOT)), bytes=dest.stat().st_size,
+           md5=file_hash(dest), source_bytes=int(sizef.read_text().split()[0]) if sizef.exists() else None,
+           source_md5=md5f.read_text().split()[0] if md5f.exists() else None, rows_kept={"lat": [s, n], "lon": [w, e]},
+           licence="CC BY 4.0, Google Open Buildings v3")
+
+
 def fetch_heights25d(lock: dict) -> None:
     """Range-read only the height + presence bands of the 2.5D Temporal tiles, warped to our grid at 2 m.
 
@@ -127,6 +150,79 @@ def fetch_heights25d(lock: dict) -> None:
         tmp.rename(out)
         log(f"  warped to the local grid in {time.time() - t0:.0f} s total")
     record(lock, "openbuildings_25d", year=HEIGHTS_YEAR, tiles=tiles, path=str(out.relative_to(ROOT)),
+           bytes=out.stat().st_size, bands=["building_height", "building_presence"], resolution_m=2,
+           licence="CC BY 4.0 (dual-licensed ODbL; CC BY chosen), Google Open Buildings 2.5D Temporal")
+
+
+HEIGHTS_MANIFESTS = {32630: "0f_EPSG_32630", 32631: "11_EPSG_32631"}     # the east crosses into UTM 31 at the meridian
+
+
+def east_height_tiles() -> list[tuple[int, str, tuple[float, float, float, float]]]:
+    """The 2.5D tiles under the east (REGION[1]): (EPSG, URL, the part of the tile to read in its own metres)."""
+    from pyproj import Transformer
+    from .frame import REGION, to_lonlat
+    E = REGION[1]
+    ll = [to_lonlat(E[0] + (E[2] - E[0]) * i / 10, E[1] + (E[3] - E[1]) * j / 10) for i in range(11) for j in range(11)]
+    out = []
+    for epsg, stem in HEIGHTS_MANIFESTS.items():
+        man = CACHE / "openbuildings" / "temporal" / f"{stem}_{HEIGHTS_YEAR}_06_30.json"
+        if not man.exists():
+            download(f"https://storage.googleapis.com/open-buildings-temporal-data/v1/manifests/{man.name}", man)
+        t = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+        u = [t.transform(lo, la) for lo, la in ll]
+        x0, x1 = min(p[0] for p in u) - 300, max(p[0] for p in u) + 300
+        y0, y1 = min(p[1] for p in u) - 300, max(p[1] for p in u) + 300
+        mj = json.loads(man.read_text())
+        prefix = mj["uriPrefix"].replace("gs://", "https://storage.googleapis.com/")
+        for ts in mj["tilesets"]:
+            for src in ts["sources"]:
+                a, d = src["affineTransform"], src["dimensions"]
+                tx0, ty1 = a["translateX"], a["translateY"]
+                tx1, ty0 = tx0 + d["width"] * a["scaleX"], ty1 - d["height"] * abs(a.get("scaleY", a["scaleX"]))
+                if tx0 < x1 and tx1 > x0 and ty1 > y0 and ty0 < y1:
+                    win = (max(tx0, x0 // 2 * 2), min(ty1, y1 // 2 * 2 + 2), min(tx1, x1 // 2 * 2 + 2), max(ty0, y0 // 2 * 2))
+                    out.append((epsg, prefix + src["uris"][0], win))
+    return out
+
+
+def fetch_heights25d_east(lock: dict) -> None:
+    """The east's 2.5D heights: the 2 m overview of bands 2+3 of each tile under it, read only over the east, then
+    warped onto the local grid over REGION[1] (heights.py reads this raster beside the first city's)."""
+    from .frame import REGION
+    tdir = CACHE / "openbuildings" / "temporal"
+    out = tdir / f"heights_{HEIGHTS_YEAR}_2m_east.tif"
+    tiles = east_height_tiles()
+    if not out.exists():
+        env = dict(os.environ, GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
+                   CPL_VSIL_CURL_CHUNK_SIZE="2097152", GDAL_HTTP_VERSION="2", GDAL_HTTP_MULTIPLEX="YES",
+                   GDAL_HTTP_MULTIRANGE="YES", GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", VSI_CACHE="TRUE",
+                   VSI_CACHE_SIZE="268435456", GDAL_CACHEMAX="1024", GDAL_HTTP_MAX_RETRY="8", GDAL_HTTP_RETRY_DELAY="3")
+        t0 = time.time()
+        parts, procs = [], []
+        for epsg, u, (ulx, uly, lrx, lry) in tiles:
+            part = tdir / ("ovr2m_east_" + u.rsplit("/", 1)[-1])
+            parts.append(part)
+            if part.exists():
+                continue
+            cmd = ["gdal_translate", "-q", "-b", "2", "-b", "3", "-projwin", str(ulx), str(uly), str(lrx), str(lry),
+                   "-tr", "2", "2", "-r", "average", "-co", "TILED=YES", "-co", "COMPRESS=DEFLATE", "-co", "PREDICTOR=3",
+                   f"/vsicurl/{u}", str(part) + ".tmp.tif"]
+            procs.append((subprocess.Popen(cmd, env=env), part))
+        for p, part in procs:
+            if p.wait() != 0:
+                raise RuntimeError(f"gdal_translate failed for {part.name}")
+            Path(str(part) + ".tmp.tif").rename(part)
+        log(f"  read {len(parts)} tiles at 2 m over the east in {time.time() - t0:.0f} s")
+        # tiles of neighbouring S2 cells overlap with zeros outside their own cell: zero is no data here
+        tmp = out.with_suffix(".tmp.tif")
+        cmd = ["gdalwarp", "-q", "-overwrite", "-t_srs", PROJ4, "-te", *map(str, REGION[1]), "-tr", "2", "2",
+               "-r", "average", "-srcnodata", "0", "-dstnodata", "0", "-multi", "-wo", "NUM_THREADS=ALL_CPUS", "-ot", "Float32",
+               "-co", "TILED=YES", "-co", "COMPRESS=DEFLATE", "-co", "PREDICTOR=3", "-co", "BIGTIFF=YES",
+               *map(str, parts), str(tmp)]
+        subprocess.run(cmd, check=True)
+        tmp.rename(out)
+        log(f"  warped to the local grid in {time.time() - t0:.0f} s total")
+    record(lock, "openbuildings_25d_east", year=HEIGHTS_YEAR, tiles=[u for _, u, _ in tiles], path=str(out.relative_to(ROOT)),
            bytes=out.stat().st_size, bands=["building_height", "building_presence"], resolution_m=2,
            licence="CC BY 4.0 (dual-licensed ODbL; CC BY chosen), Google Open Buildings 2.5D Temporal")
 
@@ -177,7 +273,8 @@ def fetch_sentinel(lock: dict) -> None:
     log(f"  {len(items)} dry-season scenes")
 
 
-STEPS = {"osm": fetch_osm, "openbuildings": fetch_openbuildings, "heights25d": fetch_heights25d,
+STEPS = {"osm": fetch_osm, "openbuildings": fetch_openbuildings, "openbuildings_east": fetch_openbuildings_east,
+         "heights25d": fetch_heights25d, "heights25d_east": fetch_heights25d_east,
          "dem": fetch_dem, "worldcover": fetch_worldcover, "sentinel": fetch_sentinel}
 
 

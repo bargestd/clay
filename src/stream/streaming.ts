@@ -83,6 +83,81 @@ class Layer {
 interface Upload { layer: Layer; cell: number; c: Cell; r: GenChunkResult; bytes: number; bufs: THREE.BufferAttribute[] | null; next: number; rest: number }
 
 /**
+ * One list of cells (the grid, or a layer's sites) by the chunks they touch, so the 4 Hz pass visits only the cells
+ * within reach of the camera and those still holding something (`held`), never the whole city: its cost follows the
+ * preset's radius, not how far the city goes (15 Oct 2026: the east tripled the grid).
+ */
+class CellIndex {
+  private readonly start: Int32Array;
+  private readonly items: Int32Array;
+  /** cells outside the chunk grid (none so far): always visited */
+  private readonly outside: number[] = [];
+  private readonly seen: Uint32Array;
+  private pass = 0;
+  /** the cells that held something after the last pass (a slot of one of the list's layers not idle), and this
+   *  pass's (two arrays kept and swapped: a pass allocates nothing) */
+  held: number[] = [];
+  next: number[] = [];
+
+  constructor(readonly cells: Cell[], private readonly x0: number, private readonly y0: number, private readonly chunk: number,
+    private readonly gx: number, private readonly gy: number) {
+    const count = new Int32Array(gx * gy + 1);
+    const span = (c: Cell, f: (k: number) => void): boolean => {
+      const i0 = Math.max(0, Math.floor((c.x0 - x0) / chunk)), i1 = Math.min(gx - 1, Math.floor((c.x1 - x0 - 1e-6) / chunk));
+      const j0 = Math.max(0, Math.floor((c.y0 - y0) / chunk)), j1 = Math.min(gy - 1, Math.floor((c.y1 - y0 - 1e-6) / chunk));
+      if (i0 > i1 || j0 > j1) return false;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(i + j * gx);
+      return true;
+    };
+    for (let n = 0; n < cells.length; n++) if (!span(cells[n], (k) => count[k + 1]++)) this.outside.push(n);
+    for (let k = 0; k < gx * gy; k++) count[k + 1] += count[k];
+    this.start = count;
+    this.items = new Int32Array(count[gx * gy]);
+    const fill = count.slice(0, gx * gy);
+    for (let n = 0; n < cells.length; n++) span(cells[n], (k) => { this.items[fill[k]++] = n; });
+    this.seen = new Uint32Array(cells.length);
+  }
+
+  /** Start a pass: `visit` then sees each cell at most once until the next `begin`. */
+  begin(): void {
+    if (++this.pass === 0xffffffff) { this.seen.fill(0); this.pass = 1; }
+    this.next.length = 0;
+  }
+
+  /** End a pass: what it found held is what the next one visits. */
+  end(): void {
+    const h = this.held;
+    this.held = this.next;
+    this.next = h;
+  }
+
+  /** Call `f` for every cell not yet seen this pass that touches a chunk within `r` m of (x, y). */
+  visit(x: number, y: number, r: number, f: (n: number) => void): void {
+    if (!(r > 0)) return;
+    const { x0, y0, chunk, gx, gy, start, items, seen, pass } = this;
+    const i0 = Math.max(0, Math.floor((x - r - x0) / chunk)), i1 = Math.min(gx - 1, Math.floor((x + r - x0) / chunk));
+    const j0 = Math.max(0, Math.floor((y - r - y0) / chunk)), j1 = Math.min(gy - 1, Math.floor((y + r - y0) / chunk));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = i + j * gx;
+        for (let m = start[k]; m < start[k + 1]; m++) {
+          const n = items[m];
+          if (seen[n] !== pass) { seen[n] = pass; f(n); }
+        }
+      }
+    }
+  }
+
+  /** Call `f` for the cells in `list` not yet seen this pass (the held ones, the cells outside the grid). */
+  visitList(list: readonly number[], f: (n: number) => void): void {
+    const { seen, pass } = this;
+    for (const n of list) if (seen[n] !== pass) { seen[n] = pass; f(n); }
+  }
+
+  get always(): readonly number[] { return this.outside; }
+}
+
+/**
  * Puts vertex buffers on the GPU ahead of the mesh that will use them. three keeps one GPU buffer per attribute
  * object and uploads a geometry's attributes when it meets a mesh of it, before it looks at the material. So a mesh
  * that is never drawn (its material is not visible: no program, no draw call) holds this frame's share of buffers,
@@ -172,6 +247,11 @@ export class Streaming {
   /** the layers on the cell grid, and those with their own sites */
   private readonly grid: Layer[];
   private readonly sited: Layer[];
+  /** each cell list (the grid, a sited layer's sites) by chunk, with the layers drawn from it */
+  private readonly lists: { ix: CellIndex; layers: Layer[] }[] = [];
+  // the pass under way (fields, so its visitor is one function made once)
+  private pCx = 0; private pCy = 0; private pPx = 0; private pPy = 0; private pPrefetch = false;
+  private pList!: { ix: CellIndex; layers: Layer[] };
   private visible: boolean | null = null;
   private uploadedFrame = 0;
   /** staged bytes that may still go (Quality.stageRateMB): refilled with time up to STAGE_BURST */
@@ -215,6 +295,9 @@ export class Streaming {
     this.layers = specs.map((s) => new Layer(s, s.sites ?? this.cells));
     this.grid = this.layers.filter((l) => !l.spec.sites);
     this.sited = this.layers.filter((l) => l.spec.sites);
+    const cellIndex = (cells: Cell[]) => new CellIndex(cells, frame.detail[0], frame.detail[1], frame.chunk, frame.chunksX, frame.chunksY);
+    this.lists.push({ ix: cellIndex(this.cells), layers: this.grid });
+    for (const l of this.sited) this.lists.push({ ix: cellIndex(l.cells), layers: [l] });
     for (const l of this.layers) this.byKind.set(l.spec.kind, l);
     scene.add(this.stager.mesh);
     pool.onResult = (r, job) => this.onResult(r, job);
@@ -233,26 +316,44 @@ export class Streaming {
     this.m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.m4);
     for (const l of this.layers) l.R = this.held.has(l.spec.kind) ? 0 : l.spec.radius(agl);
-    for (let i = 0; i < this.cells.length; i++) {
-      const c = this.cells[i];
-      const d = rectDist(c, cx, cy);
-      const dp = prefetch ? rectDist(c, px, py) : Infinity;
-      c.dist = d;
-      this.visible = null;
-      for (const l of this.grid) this.want(l, c, i, d, dp);
-    }
-    for (const l of this.sited) {
-      for (let i = 0; i < l.cells.length; i++) {
-        const c = l.cells[i];
-        const d = rectDist(c, cx, cy);
-        c.dist = d;
-        this.visible = null;
-        this.want(l, c, i, d, prefetch ? rectDist(c, px, py) : Infinity);
-      }
-    }
+    // only the cells a layer could want or let go of: those within its keep distance of the camera (R * 1.25 + 60) or
+    // of the prefetch point (R * 0.8 + 60), and those holding something (which may be farther and must go)
+    this.pCx = cx; this.pCy = cy; this.pPx = px; this.pPy = py; this.pPrefetch = prefetch;
+    for (const list of this.lists) this.pass(list);
     this.pool.reprioritize();
     for (const l of this.layers) l.spec.update?.(camera);
   }
+
+  /** One 4 Hz pass over one cell list for the layers drawn from it (see `update`). */
+  private pass(list: { ix: CellIndex; layers: Layer[] }): void {
+    let keep = 0, pre = 0;
+    for (const l of list.layers) {
+      if (l.R > 0) { keep = Math.max(keep, l.R * 1.25 + 60); pre = Math.max(pre, l.R * 0.8 + 60); }
+    }
+    const ix = list.ix;
+    this.pList = list;
+    ix.begin();
+    ix.visit(this.pCx, this.pCy, keep, this.visitCell);
+    if (this.pPrefetch) ix.visit(this.pPx, this.pPy, pre, this.visitCell);
+    ix.visitList(ix.held, this.visitCell);
+    ix.visitList(ix.always, this.visitCell);
+    ix.end();
+  }
+
+  private readonly visitCell = (i: number): void => {
+    const { ix, layers } = this.pList;
+    const c = ix.cells[i];
+    const d = rectDist(c, this.pCx, this.pCy);
+    c.dist = d;
+    this.visible = null;
+    const dp = this.pPrefetch ? rectDist(c, this.pPx, this.pPy) : Infinity;
+    let any = false;
+    for (const l of layers) {
+      this.want(l, c, i, d, dp);
+      if (l.slots[i].state !== 'idle') any = true;
+    }
+    if (any) ix.next.push(i);
+  };
 
   /** One layer's slot for one cell or site, `d` from the camera and `dp` from the prefetch point: ask for it, keep its job's priority fresh, or let it go. */
   private want(l: Layer, c: Cell, i: number, d: number, dp: number): void {

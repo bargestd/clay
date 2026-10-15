@@ -35,7 +35,10 @@ export interface Landmark { id: string; name: string; osm: string[]; x: number |
 
 export interface GridInfo { bounds: Bounds; shape: [number, number]; res: number }
 
-export const DATA_ROOT = `${import.meta.env.BASE_URL}data/v1/`;
+// ?data=<folder> loads public/data/<folder>/ instead of v1: one build on two cities, for the A/B of a data change
+// (the first city beside the city with the east, 15 Oct 2026). Workers are handed this root; none reads the URL.
+const dataFolder = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('data');
+export const DATA_ROOT = `${import.meta.env.BASE_URL}data/${dataFolder && /^[a-z0-9-]+$/.test(dataFolder) ? dataFolder : 'v1'}/`;
 
 export async function fetchJson<T>(name: string): Promise<T> {
   const res = await fetch(DATA_ROOT + name);

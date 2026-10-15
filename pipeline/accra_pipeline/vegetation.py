@@ -37,7 +37,7 @@ from rasterio.transform import from_origin
 from scipy import ndimage
 
 from .fetch import CACHE, ROOT as PIPE_ROOT
-from .frame import CHUNK, CHUNKS_PER_PACK, DETAIL, PACK, PACK_GRID
+from .frame import CHUNK, CHUNKS_PER_PACK, DETAIL, PACK, PACK_GRID, in_region, region_overlaps
 from .pack import container, write
 
 STAGE = CACHE / "stage"
@@ -399,7 +399,7 @@ def place_pack(pi: int, pj: int) -> dict | None:
             idx = np.flatnonzero(ok & (cki == kk))
             ok[idx[np.argsort(-prio[idx], kind="stable")[CHUNK_CAP:]]] = False
     inside = (x >= px0) & (x < px0 + PACK) & (y >= py0) & (y < py0 + PACK) \
-        & (x >= DETAIL[0]) & (x < DETAIL[2]) & (y >= DETAIL[1]) & (y < DETAIL[3])
+        & in_region(x, y)
     ok &= inside
     x, y, IX, IY, R, sp = x[ok], y[ok], IX[ok], IY[ok], R[ok], sp[ok]
     forest, built, mangrove, is_shrub = forest[ok], built[ok], mangrove[ok], is_shrub[ok]
@@ -492,7 +492,8 @@ def _job(pp: tuple[int, int]) -> dict | None:
 def run(only: list[tuple[int, int]] | None = None) -> None:
     t0 = time.time()
     load()
-    todo = only or [(i, j) for j in range(PACK_GRID.ny) for i in range(PACK_GRID.nx)]
+    todo = only or [(i, j) for j in range(PACK_GRID.ny) for i in range(PACK_GRID.nx)
+                    if region_overlaps(DETAIL[0] + i * PACK, DETAIL[1] + j * PACK, DETAIL[0] + (i + 1) * PACK, DETAIL[1] + (j + 1) * PACK)]
     OUT.mkdir(parents=True, exist_ok=True)
     procs = int(os.environ.get("VEG_PROCS", "6"))
     if procs > 1 and len(todo) > 1:

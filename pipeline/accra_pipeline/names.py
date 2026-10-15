@@ -27,7 +27,7 @@ import shapely
 from shapely.geometry import LineString, MultiLineString
 
 from .fetch import CACHE
-from .frame import DETAIL, RING
+from .frame import RING, in_detail, in_region
 
 ROOT = CACHE.parent.parent
 OUT = ROOT / "public" / "data" / "v1" / "names.json"
@@ -109,8 +109,8 @@ def run() -> None:
     with open(CACHE / "stage" / "overview.pkl", "rb") as f:
         known = {p["n"].lower() for p in pickle.load(f)["places"]}
 
-    def inside(x, y, dom=DETAIL):
-        return dom[0] <= x < dom[2] and dom[1] <= y < dom[3]
+    def inside(x, y):
+        return in_detail(x, y)
 
     pts, juncs = [], []
     for nid, t, x, y in osm["points"]:
@@ -166,7 +166,7 @@ def run() -> None:
         if not name or cl is None or len(coords) < 2:
             continue
         c = np.asarray(coords)
-        if not ((c[:, 0] >= DETAIL[0]) & (c[:, 0] < DETAIL[2]) & (c[:, 1] >= DETAIL[1]) & (c[:, 1] < DETAIL[3])).any():
+        if not in_region(c[:, 0], c[:, 1]).any():
             continue
         by_name[name].append(LineString(c))
         cls_of[name] = min(cls_of.get(name, 9), cl)

@@ -41,7 +41,7 @@ from rasterio.transform import from_origin
 from scipy import ndimage
 from shapely.geometry import LineString, Point
 
-from .fetch import CACHE, DEM_TILES, HEIGHTS_YEAR, OB_V3_TILE, WC_TILES
+from .fetch import CACHE, DEM_TILES, HEIGHTS_YEAR, OB_V3_FILES, WC_TILES
 from .frame import DETAIL, PROJ4, RING
 
 STAGE = CACHE / "stage"
@@ -431,12 +431,12 @@ def ring_coverage() -> np.ndarray:
     """Open Buildings v3 footprint area per 62.5 m ring cell (from centroids + areas, no polygon parsing)."""
     import duckdb
     from .frame import ring_lonlat_bounds
-    src = CACHE / "openbuildings" / f"{OB_V3_TILE}_buildings.csv.gz"
+    src = [str(CACHE / "openbuildings" / f) for f in OB_V3_FILES]       # the east's tile is kept to 5.50-5.85 N only
     w, s, e, n = ring_lonlat_bounds()
     con = duckdb.connect()
     con.execute("SET threads TO 8")
     rows = con.execute(f"""
-        SELECT longitude, latitude, area_in_meters FROM read_csv('{src}', header = true, compression = 'gzip',
+        SELECT longitude, latitude, area_in_meters FROM read_csv({src!r}, header = true, compression = 'gzip',
             columns = {{'latitude': 'DOUBLE', 'longitude': 'DOUBLE', 'area_in_meters': 'DOUBLE', 'confidence': 'DOUBLE',
                         'geometry': 'VARCHAR', 'full_plus_code': 'VARCHAR'}})
         WHERE latitude BETWEEN {s} AND {n} AND longitude BETWEEN {w} AND {e} AND confidence >= 0.7
@@ -483,23 +483,41 @@ def run() -> None:
                      transform=grid_transform(DETAIL, LC_RES / sub), fill=0, dtype="uint8")
     cover20 = fine.reshape(ny, sub, nx, sub).mean(axis=(1, 3)).astype(np.float32)
     del fine
-    h25 = CACHE / "openbuildings" / "temporal" / f"heights_{HEIGHTS_YEAR}_2m.tif"
-    with rasterio.open(h25) as ds:
-        h = ds.read(1)
-        pr = ds.read(2)
-    vol = np.where(pr >= 0.5, h, 0).astype(np.float32)   # 2 m cells
-    del h, pr
+    # built volume from the 2.5D rasters, each smoothed and resampled over its own rectangle, then laid on the box
+    # (the first city's first: it wins where both reach)
+    vol_dem = np.full(dsm.shape, np.nan, np.float32)
     k = int(round(DETAIL_RES / 2.0))
-    vol_s = ndimage.uniform_filter(vol, size=k)
-    zy, zx = dsm.shape[0] / vol.shape[0], dsm.shape[1] / vol.shape[1]
-    vol_dem = ndimage.zoom(vol_s, (zy, zx), order=1)[: dsm.shape[0], : dsm.shape[1]]
-    del vol, vol_s
+    for suffix in ("", "_east"):
+        h25 = CACHE / "openbuildings" / "temporal" / f"heights_{HEIGHTS_YEAR}_2m{suffix}.tif"
+        if not h25.exists():
+            continue
+        with rasterio.open(h25) as ds:
+            h = ds.read(1)
+            pr = ds.read(2)
+            b = ds.bounds
+        vol = np.where(pr >= 0.5, h, 0).astype(np.float32)   # 2 m cells
+        del h, pr
+        vol_s = ndimage.uniform_filter(vol, size=k)
+        r0, c0 = int(round((DETAIL[3] - b.top) / DETAIL_RES)), int(round((b.left - DETAIL[0]) / DETAIL_RES))
+        rh, cw = int(round((b.top - b.bottom) / DETAIL_RES)), int(round((b.right - b.left) / DETAIL_RES))
+        part = ndimage.zoom(vol_s, (rh / vol.shape[0], cw / vol.shape[1]), order=1)[:rh, :cw]
+        del vol, vol_s
+        dst = vol_dem[r0:r0 + rh, c0:c0 + cw]
+        free = np.isnan(dst)
+        dst[free] = part[: dst.shape[0], : dst.shape[1]][free]
+    # where no raster reaches (the box's north-west corner, ring country): the ring's footprint coverage, as the ring has
+    cover_r = ring_coverage()
+    miss = np.isnan(vol_dem)
+    if miss.any():
+        jj, ii = np.nonzero(miss)
+        fi = (DETAIL[0] + (ii + 0.5) * DETAIL_RES - RING[0]) / RING_RES - 0.5
+        fj = (RING[3] - (DETAIL[3] - (jj + 0.5) * DETAIL_RES)) / RING_RES - 0.5
+        vol_dem[miss] = ndimage.map_coordinates(cover_r * RING_BUILT_H, [fj, fi], order=1, mode="nearest")
 
     # ---------------------------------------------------------------- bare earth
     tree_d = ndimage.binary_dilation(lc_dt == 1, iterations=1)
     tree_d &= ndimage.uniform_filter((lc_dt == 1).astype(np.float32), size=3) > 0.5
     dtm = bare_earth(dsm, vol_dem, tree_d, sea_dt, DETAIL_RES, windows=(3, 5, 9))
-    cover_r = ring_coverage()
     tree_r = (lc_r == 1) & (ndimage.uniform_filter((lc_r == 1).astype(np.float32), size=3) > 0.5)
     ring = bare_earth(dsm_r, cover_r * RING_BUILT_H, tree_r, sea_r, RING_RES, windows=(3, 5))
     print(f"  bare earth ({time.time() - t0:.0f} s): DSM-DTM mean {np.mean(dsm - dtm):.2f} m, "

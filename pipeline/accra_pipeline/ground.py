@@ -27,7 +27,7 @@ from rasterio.features import rasterize
 from scipy import ndimage
 
 from .fetch import CACHE, ROOT as PIPE_ROOT, WC_TILES
-from .frame import DETAIL, RING
+from .frame import DETAIL, REGION, RING
 from .terrain import WC, grid_transform, warp
 
 STAGE = CACHE / "stage"
@@ -197,6 +197,13 @@ def run() -> None:
 
     # ---------------------------------------------------------------- macro colour
     land = ~sea & np.isfinite(red)
+    # (measured on the first city's land alone, as before the east came, 15 Oct 2026: its farmland would shift the city's
+    # colour; the east takes the same correction)
+    r0 = REGION[0]
+    land[:int(round((DETAIL[3] - r0[3]) / RES)), :] = False
+    land[int(round((DETAIL[3] - r0[1]) / RES)):, :] = False
+    land[:, :int(round((r0[0] - DETAIL[0]) / RES))] = False
+    land[:, int(round((r0[2] - DETAIL[0]) / RES)):] = False
     # Harmattan haze is a near-uniform additive veil: take the same offset off every band (a per-band dark object tinted
     # the city magenta), then white-balance so the median land colour is the dry-season grey-brown of the reference pass
     haze = float(min(np.nanpercentile(s2[b][land], 0.4) for b in ("red", "green", "blue"))) * 0.8

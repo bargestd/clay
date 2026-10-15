@@ -28,3 +28,6 @@ spiderbench/
 # the editor's check runs' screenshots (tools/editor/check.mjs, toolscheck.mjs, kitshots.mjs): not kept (Kobina, 15 Oct 2026)
 docs/screens/editor*/
 docs/screens/kit*/
+
+# the east session's check shots (tools/east/eastshots.mjs): not kept (Kobina, 15 Oct 2026: no screenshots in git)
+docs/screens/east/

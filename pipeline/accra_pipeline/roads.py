@@ -25,7 +25,7 @@ from shapely.ops import substring
 from . import clearance, cuts, drawn, earthworks
 from .common import hash32, parse_length
 from .fetch import CACHE
-from .frame import CHUNK, DETAIL
+from .frame import CHUNK, DETAIL, REGION, in_detail, in_region, region_geom
 
 STAGE = CACHE / "stage"
 
@@ -155,11 +155,13 @@ def sample_line(line: LineString, step: float, trim: float) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------- classifier
 class S2Sampler:
-    def __init__(self):
-        d = np.load(STAGE / "s2_composite.npz")
+    def __init__(self, path=None):
+        """the composite over the box, or `path`: one rectangle's own (s2_part0.npz: the first city's)"""
+        d = np.load(path or STAGE / "s2_composite.npz")
         self.b = {k: d[k] for k in ("blue", "green", "red", "nir", "swir16")}
         self.res = float(d["res"])
-        self.x0, self.y1 = DETAIL[0], DETAIL[3]
+        b = d["bounds"] if "bounds" in d.files else DETAIL
+        self.x0, self.y1 = float(b[0]), float(b[3])
         self.h, self.w = self.b["red"].shape
 
     def at(self, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
@@ -435,17 +437,18 @@ def weld_near_bridges(ways: list, reach: float = 300.0) -> int:
 PRIOR_SIGMA, PRIOR_ALPHA = 400.0, 2.0
 
 
-def neighbourhood_prior(pos: np.ndarray, paved: np.ndarray, length: np.ndarray, at: np.ndarray, skip_self: bool):
+def neighbourhood_prior(pos: np.ndarray, paved: np.ndarray, length: np.ndarray, at: np.ndarray, skip_self: bool,
+                        pi0: float | None = None):
     """Share of paved among the surveyed (tagged) minor roads around each point of `at`, and how much evidence that
     share rests on (the sum of the weights): a Gaussian kernel of PRIOR_SIGMA metres on the distance between midpoints,
     short ways counting less, shrunk to the overall share with PRIOR_ALPHA pseudo-roads. `skip_self` leaves each road
-    out of its own estimate (leave-one-out, `at` = `pos`).
+    out of its own estimate (leave-one-out, `at` = `pos`). `pi0`: the overall share to shrink to (default: of `pos`).
 
     The Sentinel-2 classifier alone under-calls asphalt in dense, dusty neighbourhoods (10 m pixels on 6 m streets
     between rusty roofs: in Tabora it recognised 32% of the streets mappers had tagged paved, against 75% city-wide),
     and its composite spans three dry seasons, so a street asphalted last year still reads as laterite. Streets in a
     neighbourhood whose surveyed streets are nearly all asphalt are most likely asphalt too."""
-    pi0 = float(paved.mean())
+    pi0 = float(paved.mean()) if pi0 is None else pi0
     out = np.full(len(at), pi0)
     weight = np.zeros(len(at))
     cell = PRIOR_SIGMA * 2.5
@@ -488,10 +491,25 @@ KERBED = ASPHALTS + (M_CONCRETE, M_PAVERS)
 MARGIN = 8.0
 
 
-def _density(cover: np.ndarray, x: float, y: float) -> float:
-    i = int((x - DETAIL[0]) / 20.0); j = int((DETAIL[3] - y) / 20.0)
-    i0, i1 = max(0, i - 2), min(cover.shape[1], i + 3)
-    j0, j1 = max(0, j - 2), min(cover.shape[0], j + 3)
+# the first city's 20 m cells (columns, rows): a point in it reads its density from them alone, as it did before the
+# east came (15 Oct 2026), so the surfaces and sidewalks there stay as they were
+_F20 = (int(round((REGION[0][0] - DETAIL[0]) / 20.0)), int(round((REGION[0][2] - DETAIL[0]) / 20.0)),
+        int(round((DETAIL[3] - REGION[0][3]) / 20.0)), int(round((DETAIL[3] - REGION[0][1]) / 20.0)))
+
+
+def _density(cover: np.ndarray, x: float, y: float, first: bool | None = None) -> float:
+    """building coverage around a point; `first`: read the first city's cells alone, indexed from its own corner as
+    they were (default: when the point is in it)"""
+    r0 = REGION[0]
+    if first or (first is None and r0[0] <= x < r0[2] and r0[1] <= y < r0[3]):
+        i = int((x - r0[0]) / 20.0); j = int((r0[3] - y) / 20.0)
+        i0, i1 = max(0, i - 2), min(_F20[1] - _F20[0], i + 3)
+        j0, j1 = max(0, j - 2), min(_F20[3] - _F20[2], j + 3)
+        i0, i1, j0, j1 = i0 + _F20[0], i1 + _F20[0], j0 + _F20[2], j1 + _F20[2]
+    else:
+        i = int((x - DETAIL[0]) / 20.0); j = int((DETAIL[3] - y) / 20.0)
+        i0, i1 = max(0, i - 2), min(cover.shape[1], i + 3)
+        j0, j1 = max(0, j - 2), min(cover.shape[0], j + 3)
     return float(cover[j0:j1, i0:i1].mean()) if i0 < i1 and j0 < j1 else 0.0
 
 
@@ -1019,7 +1037,7 @@ def write_way_index(ways: list) -> None:
         if w["cls"] not in (4, 9, 10, 11, 12, 13, 14) or w["line"].length < 12:
             continue
         mid = w["line"].interpolate(0.5, normalized=True)
-        if not (DETAIL[0] <= mid.x < DETAIL[2] and DETAIL[1] <= mid.y < DETAIL[3]):
+        if not in_detail(mid.x, mid.y):
             continue
         q = np.round(np.asarray(w["line"].simplify(2.0).coords)).astype(np.int64)
         flat = [int(q[0, 0]), int(q[0, 1])]
@@ -1061,7 +1079,7 @@ def write_edit_index(ways: list) -> None:
         if w["cls"] in PATHS or w["line"].length < 4:
             continue
         mid = w["line"].interpolate(0.5, normalized=True)
-        if not (DETAIL[0] <= mid.x < DETAIL[2] and DETAIL[1] <= mid.y < DETAIL[3]):
+        if not in_detail(mid.x, mid.y):
             continue
         q = np.round(np.asarray(w["line"].simplify(1.0).coords)[:, :2]).astype(np.int64)
         flat = [int(q[0, 0]), int(q[0, 1])]
@@ -1141,7 +1159,7 @@ def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_si
     each checked against every carriageway and moved out or dropped."""
     # (a crossing mapped as signal-controlled is a signal too: 15 of them stood at no mapped junction signal)
     sig = [(int(nid), x, y) for nid, t, x, y in points if (t.get("highway") == "traffic_signals" or t.get("crossing") == "traffic_signals")
-           and DETAIL[0] <= x < DETAIL[2] and DETAIL[1] <= y < DETAIL[3]]
+           and in_detail(x, y)]
     sig += [(int(n), x, y) for n, x, y in (extra or [])]        # junction nodes found signalised by looking (SIGNALS_SEEN, the edits file)
     if not sig:
         return []
@@ -1325,16 +1343,12 @@ def run() -> None:
         B = pickle.load(f)["buildings"]
     terr = np.load(STAGE / "terrain.npz")
     cover = terr["cover20"]                     # building coverage, 20 m, north-first
-    dom = box(DETAIL[0] - 150, DETAIL[1] - 150, DETAIL[2] + 150, DETAIL[3] + 150)
+    dom = region_geom(150.0)
+    first_dom = box(REGION[0][0] - 150, REGION[0][1] - 150, REGION[0][2] + 150, REGION[0][3] + 150)
     stats = Counter()
 
-    def density_at(x: float, y: float) -> float:
-        i = int((x - DETAIL[0]) / 20.0); j = int((DETAIL[3] - y) / 20.0)
-        i0, i1 = max(0, i - 2), min(cover.shape[1], i + 3)
-        j0, j1 = max(0, j - 2), min(cover.shape[0], j + 3)
-        if i0 >= i1 or j0 >= j1:
-            return 0.0
-        return float(cover[j0:j1, i0:i1].mean())
+    def density_at(x: float, y: float, first: bool) -> float:
+        return _density(cover, x, y, first)
 
     # ---------------------------------------------------------------- ways
     overrides = surface_overrides()
@@ -1352,6 +1366,9 @@ def run() -> None:
         line = LineString(xy)
         if line.length < 0.5 or not line.intersects(dom):
             continue
+        # a way of the first city (as its roads were chosen before the east came): its surface is read from the first
+        # city's imagery and building cover alone, so the calls there stay as they were
+        first = line.intersects(first_dom)
         oneway = t.get("oneway") in ("yes", "1", "true", "-1") or t.get("junction") in ("roundabout", "circular")
         if t.get("oneway") == "-1":
             line = LineString(line.coords[::-1]); ids = ids[::-1]
@@ -1377,7 +1394,7 @@ def run() -> None:
                          "lit": t.get("lit") == "yes", "sidewalk": t.get("sidewalk") or t.get("sidewalk:both"),
                          "surface_tag": surf, "maxspeed": t.get("maxspeed"), "name": t.get("name"),
                          "roundabout": t.get("junction") in ("roundabout", "circular"),
-                         "service": t.get("service"), "density": density_at(mid.x, mid.y),
+                         "service": t.get("service"), "density": density_at(mid.x, mid.y, first), "first": first,
                          # the width is somebody's measurement (a width or a lane count), not a default by class
                          "w_tag": bool(t.get("width") or t.get("lanes")),
                          **({"t0": ta, "t1": tb} if wid in redits else {}),
@@ -1402,31 +1419,38 @@ def run() -> None:
 
     # ---------------------------------------------------------------- surfaces: tags, then the Sentinel-2 classifier
     # with a neighbourhood prior from the surveyed roads nearby
-    s2 = S2Sampler()
+    s2, s2f = S2Sampler(), S2Sampler(STAGE / "s2_part0.npz")
     Xtr, ytr, Ptr, Ltr, Xun, un_idx = [], [], [], [], [], []
+    Ftr = []                    # each training pair's way is one of the first city's
     for k, w in enumerate(ways):
         st = w["surface_tag"]
         if st in PAVED or st in UNPAVED:
             w["mat"] = paved_mat(st, w["cls"], w["id"]) if st in PAVED else SURFACE_MAT.get(st, M_LATERITE)
             w["surf_src"] = "override" if w["id"] in overrides else "tag"
             if w["cls"] in (4, 9, 10, 11, 12, 13, 14):
-                f = features(s2, w["line"], w["width"], w["density"], w["cls"])
+                f = features(s2f if w["first"] else s2, w["line"], w["width"], w["density"], w["cls"])
                 if f is not None:
                     mid = w["line"].interpolate(0.5, normalized=True)
                     Xtr.append(f); ytr.append(1.0 if st in PAVED else 0.0); Ptr.append((mid.x, mid.y)); Ltr.append(w["line"].length)
+                    Ftr.append(w["first"])
         elif w["cls"] in MAJOR or w["cls"] in (0, 20):
             w["mat"], w["surf_src"] = asphalt_for(w["cls"], w["id"]), "class"
         elif w["cls"] in PATHS:
             w["mat"], w["surf_src"] = (M_PAVERS if w["density"] > 0.25 else M_LATERITE), "class"
         else:
-            f = features(s2, w["line"], w["width"], w["density"], w["cls"])
+            f = features(s2f if w["first"] else s2, w["line"], w["width"], w["density"], w["cls"])
             if f is None:
                 w["mat"], w["surf_src"] = asphalt_for(w["cls"], w["id"]) if w["cls"] in (4, 9) else M_LATERITE, "class"
             else:
                 Xun.append(f); un_idx.append(k)
     Xtr, ytr, Ptr, Ltr = np.array(Xtr), np.array(ytr), np.array(Ptr), np.array(Ltr)
-    mu, sd = Xtr.mean(axis=0), Xtr.std(axis=0) + 1e-9
-    Z = (Xtr - mu) / sd
+    # the classifier and its thresholds come from the first city's tagged roads alone, as before the east came (15 Oct
+    # 2026), so the east's tags do not move a call in the first city; the neighbourhood prior of an untagged road reads
+    # every tagged road near it
+    fst = np.array(Ftr, bool)
+    Xf, yf, Pf, Lf = Xtr[fst], ytr[fst], Ptr[fst], Ltr[fst]
+    mu, sd = Xf.mean(axis=0), Xf.std(axis=0) + 1e-9
+    Z = (Xf - mu) / sd
     # 5-fold cross-validation: out-of-fold probabilities, shifted by each road's leave-one-out neighbourhood prior, pick
     # the threshold with the best balanced accuracy (the tagged roads are 3:1 paved, the untagged ones lean the other
     # way, so 0.5 under-calls laterite)
@@ -1435,15 +1459,15 @@ def run() -> None:
     oof = np.zeros(len(Z))
     for f in range(5):
         tr, te = folds != f, folds == f
-        oof[te] = predict(fit_logistic(Z[tr], ytr[tr]), Z[te])
-    yt = ytr >= 0.5
+        oof[te] = predict(fit_logistic(Z[tr], yf[tr]), Z[te])
+    yt = yf >= 0.5
     pi0 = float(yt.mean())
 
     def balanced(pred):
         return (pred & yt).sum() / yt.sum() + (~pred & ~yt).sum() / (~yt).sum()
 
     thr0 = float(max(np.linspace(0.3, 0.8, 51), key=lambda th: balanced(oof >= th)))
-    loo, loo_w = neighbourhood_prior(Ptr, ytr, Ltr, Ptr, skip_self=True)
+    loo, loo_w = neighbourhood_prior(Pf, yf, Lf, Pf, skip_self=True)
     post = 1 / (1 + np.exp(-(_logit(oof) + _logit(loo) - _logit(pi0))))
     thr = float(max(np.linspace(0.3, 0.9, 61), key=lambda th: balanced(post >= th)))
     pp, pp0 = post >= evidence_threshold(thr, loo_w), oof >= thr0
@@ -1454,11 +1478,11 @@ def run() -> None:
           "without_prior": {"threshold": round(thr0, 3), "accuracy": round(float((pp0 == yt).mean()), 3),
                             "paved_recall": round(float((pp0 & yt).sum() / yt.sum()), 3),
                             "unpaved_recall": round(float((~pp0 & ~yt).sum() / (~yt).sum()), 3)}}
-    wts = fit_logistic(Z, ytr)
+    wts = fit_logistic(Z, yf)
     if Xun:
         pr = predict(wts, (np.array(Xun) - mu) / sd)
         mids = np.array([[m.x, m.y] for m in (ways[k]["line"].interpolate(0.5, normalized=True) for k in un_idx)])
-        prior, pw = neighbourhood_prior(Ptr, ytr, Ltr, mids, skip_self=False)
+        prior, pw = neighbourhood_prior(Ptr, ytr, Ltr, mids, skip_self=False, pi0=pi0)
         pq = 1 / (1 + np.exp(-(_logit(pr) + _logit(prior) - _logit(pi0))))
         cut = evidence_threshold(thr, pw)
         for k, p, p_s2, pri, c in zip(un_idx, pq, pr, prior, cut):
@@ -2244,7 +2268,7 @@ def run() -> None:
 
     # OSM-mapped furniture
     for nid, t, x, y in osm["points"]:
-        if not (DETAIL[0] - 50 <= x <= DETAIL[2] + 50 and DETAIL[1] - 50 <= y <= DETAIL[3] + 50):
+        if not in_region(x, y, 50.0):
             continue
         hwv, tc = t.get("highway"), t.get("traffic_calming")
         if hwv == "street_lamp":

@@ -1,4 +1,4 @@
-"""Stage 2b: filter the Open Buildings v3 tile to the detail domain -> cache/stage/openbuildings.parquet."""
+"""Stage 2b: filter the Open Buildings v3 tiles (0fd, and 103 east of the meridian) to the detail domain -> cache/stage/openbuildings.parquet."""
 from __future__ import annotations
 
 import sys
@@ -6,14 +6,14 @@ import time
 
 import duckdb
 
-from .fetch import CACHE, OB_V3_TILE
+from .fetch import CACHE, OB_V3_FILES
 from .frame import detail_lonlat_bounds
 
 STAGE = CACHE / "stage"
 
 
 def run() -> None:
-    src = CACHE / "openbuildings" / f"{OB_V3_TILE}_buildings.csv.gz"
+    srcs = [str(CACHE / "openbuildings" / f) for f in OB_V3_FILES]
     dst = STAGE / "openbuildings.parquet"
     STAGE.mkdir(parents=True, exist_ok=True)
     w, s, e, n = detail_lonlat_bounds(margin_m=150.0)
@@ -23,7 +23,7 @@ def run() -> None:
     con.execute(f"""
         COPY (
             SELECT latitude, longitude, area_in_meters, confidence, geometry, full_plus_code
-            FROM read_csv('{src}', header = true, compression = 'gzip',
+            FROM read_csv({srcs!r}, header = true, compression = 'gzip',
                           columns = {{'latitude': 'DOUBLE', 'longitude': 'DOUBLE', 'area_in_meters': 'DOUBLE',
                                      'confidence': 'DOUBLE', 'geometry': 'VARCHAR', 'full_plus_code': 'VARCHAR'}})
             WHERE latitude BETWEEN {s} AND {n} AND longitude BETWEEN {w} AND {e}

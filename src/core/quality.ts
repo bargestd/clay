@@ -10,7 +10,8 @@ export interface Quality {
   minLoadRadius: number;
   maxLoadRadius: number;
   workers: number;
-  /** night street-light texture over the detail domain (32 x 20 km), pixels wide */
+  /** night street-light texture over the detail domain: pixels across 32 km (the first city's width; the texture widens
+   *  with the domain so a pixel stays as many metres: 58 x 34 km since the east, 3.1x the first city's pixels and memory) */
   nightTexWidth: number;
   /** terrain LOD (M3 A/B): 'cdlod' = quadtree by 3D distance, 'clipmap' = nested rings around the camera */
   terrain: string;

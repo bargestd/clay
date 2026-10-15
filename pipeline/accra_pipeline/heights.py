@@ -18,10 +18,11 @@ from rasterio.windows import Window
 
 from .common import BTYPE, hash32
 from .fetch import CACHE, HEIGHTS_YEAR
-from .frame import DETAIL, PACK
+from .frame import DETAIL, PACK, REGION
 
 STAGE = CACHE / "stage"
-RASTER = CACHE / "openbuildings" / "temporal" / f"heights_{HEIGHTS_YEAR}_2m.tif"
+# the first city's raster, then the east's (fetch heights25d_east); both on the local grid at 2 m
+RASTERS = [CACHE / "openbuildings" / "temporal" / f"heights_{HEIGHTS_YEAR}_2m{s}.tif" for s in ("", "_east")]
 RES = 2.0
 MIN_PRESENCE = 0.5
 ROOF_ALLOWANCE = 0.8      # metres above the top storey slab (parapet / average pitched roof)
@@ -47,16 +48,30 @@ def sample_raster(buildings: list[dict]) -> np.ndarray:
     cx = np.array([b["cx"] for b in buildings]); cy = np.array([b["cy"] for b in buildings])
     px = np.floor((cx - DETAIL[0]) / PACK).astype(int); py = np.floor((cy - DETAIL[1]) / PACK).astype(int)
     margin = 60.0
-    with rasterio.open(RASTER) as ds:
-        for (i, j) in sorted(set(zip(px.tolist(), py.tolist()))):
-            idx = np.flatnonzero((px == i) & (py == j))
+    # the first city's buildings read its raster alone (as before the east came), the east's both
+    r0 = REGION[0]
+    first = ((cx >= r0[0]) & (cx < r0[2]) & (cy >= r0[1]) & (cy < r0[3])).astype(int)
+    srcs = [rasterio.open(p) for p in RASTERS if p.exists()]
+    try:
+        for (i, j, g) in sorted(set(zip(px.tolist(), py.tolist(), first.tolist()))):
+            idx = np.flatnonzero((px == i) & (py == j) & (first == g))
             x0 = DETAIL[0] + i * PACK - margin; y1 = DETAIL[1] + (j + 1) * PACK + margin
-            col0 = int(round((x0 - DETAIL[0]) / RES)); row0 = int(round((DETAIL[3] - y1) / RES))
             ncol = nrow = int(round((PACK + 2 * margin) / RES))
-            win = Window(col0, row0, ncol, nrow)
-            h = ds.read(1, window=win, boundless=True, fill_value=0)
-            pr = ds.read(2, window=win, boundless=True, fill_value=0)
-            tr = ds.window_transform(win)
+            h = pr = tr = None
+            for ds in (srcs[:1] if g else srcs):     # each at its own origin; where both have a building, the first wins
+                col0 = int(round((x0 - ds.transform.c) / RES)); row0 = int(round((ds.transform.f - y1) / RES))
+                win = Window(col0, row0, ncol, nrow)
+                if col0 >= ds.width or row0 >= ds.height or col0 + ncol <= 0 or row0 + nrow <= 0:
+                    continue
+                hh = ds.read(1, window=win, boundless=True, fill_value=0)
+                pp = ds.read(2, window=win, boundless=True, fill_value=0)
+                if h is None:
+                    h, pr, tr = hh, pp, ds.window_transform(win)
+                else:
+                    take = (pr < MIN_PRESENCE) & (pp >= MIN_PRESENCE)
+                    h, pr = np.where(take, hh, h), np.where(take, pp, pr)
+            if h is None:
+                continue
             shapes = []
             for k in idx:
                 p = buildings[k]["poly"]
@@ -76,6 +91,9 @@ def sample_raster(buildings: list[dict]) -> np.ndarray:
             q = start + np.floor(0.75 * (n - 1)).astype(int)
             out[u] = V[q]
             cnt[u] = n
+    finally:
+        for ds in srcs:
+            ds.close()
     out[cnt < 2] = np.nan
     return out
 
@@ -94,6 +112,11 @@ def run() -> None:
     has_h = np.array([b["height"] is not None for b in B])
     st = np.array([STOREY.get(b["type"], 3.0) for b in B], np.float32)
     calib = (lv >= 1) & (lv <= 12) & ~has_h & np.isfinite(raster)
+    # the curve is fitted on the first city's pairs alone: it was set there before the east came (15 Oct 2026), and
+    # the east's few tall OSM-levelled buildings would move it and with it every raster height of the first city
+    r0 = REGION[0]
+    cxa = np.array([b["cx"] for b in B]); cya = np.array([b["cy"] for b in B])
+    calib &= (cxa >= r0[0]) & (cxa < r0[2]) & (cya >= r0[1]) & (cya < r0[3])
     target = lv * st + ROOF_ALLOWANCE
     rv, tv = raster[calib], target[calib]
     # Monotonic piecewise-linear map through the per-level medians. A least-squares line would be dominated by the

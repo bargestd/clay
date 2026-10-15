@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, box
 
-from .frame import DETAIL, RING, to_local
+from .frame import DETAIL, RING, in_detail, to_local
 from .fetch import CACHE
 
 STAGE = CACHE / "stage"
@@ -112,6 +112,14 @@ BOOKMARKS = [
     ("legon", "University of Ghana, Legon", 5.6521, -0.1870, 350),
     ("tetteh-quarshie", "Tetteh Quarshie Interchange", 5.6233, -0.1755, 30),
     ("weija", "Weija reservoir", None, None, 330),     # located from the OSM water polygon below
+    # the east (15 Oct 2026)
+    ("nungua", "Nungua", 5.6011, -0.0704, 70),
+    ("tema-harbour", "Tema harbour", 5.6316, 0.0033, 40),
+    ("tema", "Tema Community 1", 5.6448, 0.0003, 330),
+    ("ashaiman", "Ashaiman", 5.6944, -0.0295, 10),
+    ("prampram", "Prampram", 5.7149, 0.1061, 80),
+    ("dawhenya", "Dawhenya", 5.7648, 0.0563, 330),
+    ("afienya", "Afienya", 5.7981, 0.0052, 200),
 ]
 
 # Hand-built landmarks (M6). Their extruded footprints stay until the models replace them.
@@ -139,7 +147,7 @@ def run() -> None:
     t0 = time.time()
     with open(STAGE / "osm.pkl", "rb") as f:
         osm = pickle.load(f)
-    dom = box(*DETAIL)
+    dom = box(*DETAIL)                 # the whole box: its north-west corner is ring country, drawn from this alone
     stats = Counter()
 
     roads = []
@@ -228,13 +236,13 @@ def run() -> None:
         if not name or name in seen or not any((k, v) in lm_tags for k, v in t.items()):
             continue
         c = geom.representative_point()
-        if DETAIL[0] <= c.x < DETAIL[2] and DETAIL[1] <= c.y < DETAIL[3]:
+        if in_detail(c.x, c.y):
             places.append({"n": name, "t": 3, "x": round(c.x, 1), "y": round(c.y, 1)})
             seen.add(name)
     for nid, t, x, y in osm["points"]:
         name = t.get("name")
         if name and name not in seen and any((k, v) in lm_tags for k, v in t.items()) and \
-                DETAIL[0] <= x < DETAIL[2] and DETAIL[1] <= y < DETAIL[3]:
+                in_detail(x, y):
             places.append({"n": name, "t": 3, "x": round(x, 1), "y": round(y, 1)})
             seen.add(name)
     places.sort(key=lambda p: (p["t"], p["n"]))

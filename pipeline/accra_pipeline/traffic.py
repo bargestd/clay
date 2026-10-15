@@ -81,7 +81,7 @@ from shapely.geometry import LineString, Point
 from . import cuts, roads
 from .common import hash32
 from .fetch import CACHE
-from .frame import CHUNK, DETAIL
+from .frame import CHUNK, DETAIL, in_region, region_overlaps
 from .roads import ELEV_T, STAGE
 
 VERSION = 3
@@ -372,7 +372,7 @@ def parking(edges: list, ob: SimpleNamespace, stats: Counter) -> dict:
     dx, dy = np.sin(ang), np.cos(ang)
     rect = _rects(cx, cy, dx, dy, PARK_LEN / 2, PARK_WID / 2)
     grown = _rects(cx, cy, dx, dy, PARK_LEN / 2 + PARK_GROW, PARK_WID / 2 + PARK_GROW)
-    alive = np.flatnonzero((cx >= DETAIL[0]) & (cx < DETAIL[2]) & (cy >= DETAIL[1]) & (cy < DETAIL[3]))
+    alive = np.flatnonzero(in_region(cx, cy))
 
     def drop(why: str, hit: np.ndarray) -> None:
         nonlocal alive
@@ -426,7 +426,7 @@ def wander(osm: dict, ob: SimpleNamespace, homes: np.ndarray, bkey: np.ndarray, 
     def blocked(x: np.ndarray, y: np.ndarray, green=False) -> np.ndarray:
         """`green`: which of the points are grass or beach (the grass of an airfield is no park)"""
         pts = shapely.points(x, y)
-        bad = (x < DETAIL[0]) | (x >= DETAIL[2]) | (y < DETAIL[1]) | (y >= DETAIL[3]) | (ob.shore(x, y) < WANDER_SHORE)
+        bad = ~in_region(x, y) | (ob.shore(x, y) < WANDER_SHORE)
         bad |= _any(ob.btree, pts, WANDER_CLEAR) | _any(ob.bar_tree, pts, WANDER_CLEAR) | (green & _any(ob.field_tree, pts))
         return bad | _on_road(ob.etree, ob.hw, pts, WANDER_ROAD) | _any(ob.nogo_tree, pts, 1.0)
 
@@ -691,7 +691,7 @@ def _through(edges: list, nodes: np.ndarray, prod: np.ndarray, attr: np.ndarray,
     # the roads that leave the domain: where one ends outside it, traffic comes in (the node has a way on) or goes
     # out (it has a way to it)
     deg = np.bincount(np.r_[a, b], minlength=N)
-    outside = (nodes[:, 0] < DETAIL[0]) | (nodes[:, 0] >= DETAIL[2]) | (nodes[:, 1] < DETAIL[1]) | (nodes[:, 1] >= DETAIL[3])
+    outside = ~in_region(nodes[:, 0], nodes[:, 1])
     pull = np.zeros(N)
     for ends in (a, b):
         m = (deg[ends] == 1) & outside[ends] & (cls <= 4)
@@ -814,7 +814,7 @@ def activity(edges: list, nodes: np.ndarray, osm: dict, spots: list, sea: np.nda
         if g.is_empty:
             continue
         x0, y0, x1, y1 = g.bounds
-        if x1 < DETAIL[0] or x0 > DETAIL[2] or y1 < DETAIL[1] or y0 > DETAIL[3]:
+        if not region_overlaps(x0, y0, x1, y1):
             continue
         if t.get("leisure") == "swimming_pool":
             pools.append(g.representative_point().coords[0])
@@ -1129,7 +1129,7 @@ def run() -> None:
         if kind is None or g.is_empty:
             continue
         x0, y0, x1, y1 = g.bounds
-        if x1 < DETAIL[0] or x0 > DETAIL[2] or y1 < DETAIL[1] or y0 > DETAIL[3]:
+        if not region_overlaps(x0, y0, x1, y1):
             continue
         want = int(min(40, max(1, g.area / (2500.0 if kind != BIRD_BEACH else 6000.0))))
         made = tries = 0

@@ -81,6 +81,11 @@ reference/                     accra-3d.html, accra-buildings/ (read-only)
 - **Extents:**
   - Full detail is 5.52–5.70°N by 0.32–0.12°W: about 22.2 × 19.9 km, or 45 × 40 = 1,800 chunks.
   - With the proposed Weija extension to 0.40°W (PLAN §1): 31.0 × 19.9 km, or 62 × 40 chunks.
+  - With the east (15 Oct 2026): the detailed city is two rectangles (`frame.py REGION`), the first city and the east
+    from Nungua to Prampram and north to Afienya (0.13°W–0.12°E, the coast to 5.83°N). The grids cover their bounding
+    box, 58 × 34 km (116 × 68 chunks, 29 × 17 packs; 337 packs hold data), whose south-west corner is the first city's,
+    so its chunk and pack indices did not change. The box's north-west corner (beyond Madina and Adenta) holds no
+    buildings or roads: it stays ring country. See `docs/worklog/east-session.md`.
   - The horizon ring is ±40 km around the origin (5.25–5.97°N, 0.58°W–0.14°E). It takes in the Akuapem ridge at Aburi, Weija, Kasoa, Tema and Sakumono.
 - **Grids:** 500 m **chunks** are the unit of generation and LOD. 2 km **packs** (4 × 4 chunks) are the unit of download.
 - **Precision:** coordinates stay within ±40 km, so float32 resolves about 4 mm. Geometry is stored chunk-local with per-mesh matrices. If cockpit views at the ring edge show jitter, we add camera-relative rendering.
