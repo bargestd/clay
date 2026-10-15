@@ -19,10 +19,10 @@ const TRANSFORM: { id: ToolId; label: string }[] = [
   { id: 'scale', label: 'Stretch (X)' },
 ];
 
-// terrain brushes shown as individual buttons (Clay's; the game keeps P and L, so they have no keys here)
+// terrain brushes shown as individual buttons (Clay's, with Clay's keys: P raise, L lower; [ and ] the radius)
 const SCULPT: { id: ToolId; label: string }[] = [
-  { id: 'sculpt.raise', label: 'Raise' },
-  { id: 'sculpt.lower', label: 'Lower' },
+  { id: 'sculpt.raise', label: 'Raise (P)' },
+  { id: 'sculpt.lower', label: 'Lower (L)' },
   { id: 'sculpt.flatten', label: 'Flatten' },
   { id: 'sculpt.smooth', label: 'Smooth' },
   { id: 'sculpt.noise', label: 'Noise' },
@@ -39,6 +39,15 @@ const ROAD_GROUP: GroupTool[] = [
 const INFRA_GROUP: GroupTool[] = [
   { id: 'place.bridge', label: 'Bridge', icon: 'place.bridge' },
   { id: 'place.tunnel', label: 'Tunnel', icon: 'place.tunnel' },
+];
+/**
+ * Authored media, as opposed to terrain and structures — a sound emitter and a
+ * text label are placed the same way and are read together.
+ * (Clay's MEDIA_GROUP, as it is: Accra Flight's Effect tool, which works, keeps its own button beside it)
+ */
+const MEDIA_GROUP: GroupTool[] = [
+  { id: 'place.sound', label: 'Sound Emitter', icon: 'place.sound' },
+  { id: 'place.text', label: 'Text Label', icon: 'place.text' },
 ];
 
 /** Accra Flight: the edit files (Clay's project Save/Load and its GLB export, as one menu) */
@@ -109,7 +118,7 @@ export default function Toolbar() {
         <button className={`tool ${editActive('place.building') ? 'tool-active' : ''}`} title="Place Building: the Buildings panel's kinds, Clay's and Accra's; click the ground" onClick={() => setTool('place.building')}>
           <Icon name="place.building" />
         </button>
-        <button className={`tool ${editActive('paint.texture') ? 'tool-active' : ''}`} title="Paint Ground: the ground classes (Clay's Paint Texture); Shift erases" onClick={() => setTool('paint.texture')}>
+        <button className={`tool ${editActive('paint.texture') ? 'tool-active' : ''}`} title="Paint Ground (B): the ground classes (Clay's Paint Texture); Shift erases" onClick={() => setTool('paint.texture')}>
           <Icon name="paint.texture" />
         </button>
         <button className={`tool ${editActive('wall.draw') ? 'tool-active' : ''}`} title="Draw Wall: click along the ground (a point snaps to a wall's corner), Enter or a double-click ends it" onClick={() => setTool('wall.draw')}>
@@ -136,12 +145,7 @@ export default function Toolbar() {
         <button className={`tool ${editActive('place.fx') ? 'tool-active' : ''}`} title="Effect: smoke, fire, dust, a fountain's spray or steam; click the ground" onClick={() => setTool('place.fx')}>
           <Icon name="place.fx" />
         </button>
-        <button className={`tool ${editActive('place.sound') ? 'tool-active' : ''}`} title="Sound: Clay's sound presets (surf, a market crowd, traffic, a generator, birds, crickets…) heard in play; click the ground" onClick={() => setTool('place.sound')}>
-          <Icon name="place.sound" />
-        </button>
-        <button className={`tool ${editActive('place.text') ? 'tool-active' : ''}`} title="Text: a label placed in the world (a gate's name, a sign, a note); click the ground" onClick={() => setTool('place.text')}>
-          <Icon name="place.text" />
-        </button>
+        <ToolGroupButton tools={MEDIA_GROUP} defaultToolId="place.sound" title="Sound & Text" />
         <button className={`tool ${editActive('place.asset') ? 'tool-active' : ''}`} title="Place Asset: the asset armed in the Assets panel (Clay's library); click the ground" onClick={() => setTool('place.asset')}>
           <Icon name="place.asset" />
         </button>

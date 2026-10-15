@@ -14,6 +14,7 @@
 import { place } from '../render/placeWorker';
 import { falloffGain, isAudibleAt, soundGainAt, soundParamsFrom, soundSourceOrDefault, type SoundParams, type SoundSourceDef } from '../editor/vendor/sculptor/modules/sound/soundCatalogue';
 import type { SoundPlace } from '../data/worldEdits';
+import { onSoundOn, soundOn } from './master';
 
 const BLOCK = 500;
 /** ramp for levels and pans (s): under what the ear hears as a step */
@@ -62,14 +63,28 @@ export class Ambience {
         if (!this.ctx) {
           this.ctx = new AudioContext();
           this.master = this.ctx.createGain();
-          this.master.gain.value = this.muted ? 0 : this.volume;
+          this.master.gain.value = this.muted || !soundOn() ? 0 : this.volume;
           this.master.connect(this.ctx.destination);
+          this.level_();
         }
-        if (this.ctx.state === 'suspended') void this.ctx.resume();
+        if (this.ctx.state === 'suspended' && soundOn()) void this.ctx.resume();
       } catch { /* no audio on this device */ }
     };
     addEventListener('pointerdown', wake, { passive: true });
     addEventListener('keydown', wake, { passive: true });
+    // (the game's sound off, the status bar's speaker: the master level to nothing, the voices left to go quiet)
+    onSoundOn(() => this.level_());
+  }
+
+  /** the master level: the Sound row's (muted, volume) and the game's sound switch */
+  private level_(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    const off = !soundOn();
+    this.master.gain.setTargetAtTime(this.muted || off ? 0 : this.volume, ctx.currentTime, RAMP);
+    // (off: once faded, the audio context stops altogether, so the audio thread does nothing either)
+    if (off) setTimeout(() => { if (!soundOn()) void ctx.suspend(); }, 400);
+    else if (ctx.state === 'suspended') void ctx.resume();
   }
 
   /** the sounds placed (world.json `sounds`) */
@@ -114,11 +129,11 @@ export class Ambience {
   /** all sound off or on, and its level (the master gain) */
   setMuted(m: boolean): void {
     this.muted = m;
-    if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : this.volume, this.ctx.currentTime, RAMP);
+    this.level_();
   }
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1.5, v));
-    if (this.ctx && this.master && !this.muted) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, RAMP);
+    this.level_();
   }
   get level(): number { return this.volume; }
   get isMuted(): boolean { return this.muted; }
@@ -140,7 +155,8 @@ export class Ambience {
   /** five times a second: who is heard, how loud, from which side */
   update(l: Listener, timeOfDay: number): void {
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running' || this.maxVoices <= 0) return;
+    // (nothing weighed or asked for while the game's sound is off: the voices fade out under the master level)
+    if (!ctx || ctx.state !== 'running' || this.maxVoices <= 0 || !soundOn()) return;
     const want = this.want, now = ctx.currentTime;
     want.clear();
     // the placed sounds in this block (filed there by their reach)

@@ -389,7 +389,7 @@ export const inlandModule = () => settingsModule({
       inlandField(look, 'foam', 'Foam', 0, 2, 0.02),
     ]),
   ],
-  note: () => (host().gpuSea()?.inland ? 'The lagoons (Korle, Sakumono, the Densu delta), the Weija reservoir and the rivers: one look each.'
+  note: () => (host().gpuSea()?.inland ? `The lagoons (Korle, Sakumono, the Densu delta), the Weija reservoir and the rivers: one look each. The water in view wears the ${host().gpuSea()!.inland!.looks.look} look now: its group's numbers change it (the others, when the camera is over theirs, or with Look set to them).`
     : 'gpuocean draws the inland water on High and Ultra with WebGPU; here the terrain paints it.'),
 });
 

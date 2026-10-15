@@ -6,14 +6,21 @@
 //   strokes  a sculpt stroke made in the place worker: the ground changes; what a stamp costs the page now against
 //            the same stamp run on the page (as it was), for three brush sizes
 //   water    the sea and the inland water hidden: the terrain's old painted water is not drawn under them
-//   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water]
+// and (15 Oct, the second list):
+//   keys     Clay's brush keys: P raise, L lower, B paint, [ and ] the radius; K the Blocks window
+//   pan      the Pan tool: a drag up and down moves the camera up and down, never nearer
+//   zoom     the Zoom tool's scrub: in and out by the drag, back where it began when dragged back
+//   panel    the Sound & Text group, Clay's Sound panel: a card puts its sound where the view looks
+//   mute     the status bar's speaker: the game's sound off and on (the audio context suspended)
+//   inland   the inland water drawn with the sea hidden; its numbers change it
+//   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
 const base = args.base ?? 'http://127.0.0.1:5186/';
-const steps = new Set((args.steps ?? 'radius,cursor,ring,lines,strokes,water').split(','));
+const steps = new Set((args.steps ?? 'radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland').split(','));
 const out = join(ROOT, 'docs/screens', args.out ?? 'editor-tools');
 await mkdir(out, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -157,6 +164,92 @@ try {
     console.log('water: the sea and inland water hidden', JSON.stringify(st));
     await shot('4-water-hidden');
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.updateEntity('sea', { visible: true }); s.updateEntity('inland', { visible: true }); });
+  }
+  if (steps.has('keys')) {
+    const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(); return `${s.activeTool} r=${s.brush.radius}`; });
+    await page.mouse.move(view.x + view.w * 0.5, view.y + view.h * 0.5);
+    const out = [];
+    for (const k of ['p', 'l', 'b', 'k']) { await page.keyboard.press(k); await page.waitForTimeout(150); out.push(`${k} -> ${await st()}`); }
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__accra.editor.store.getState().setBrush({ radius: 10 }));
+    for (const k of ['BracketLeft', 'BracketLeft', 'BracketLeft', 'BracketLeft', 'BracketRight']) { await page.keyboard.press(k); out.push(`${k} -> ${await st()}`); }
+    const perf = await page.evaluate(() => !!document.getElementById('perf') && getComputedStyle(document.getElementById('perf')).display !== 'none');
+    console.log('keys:', out.join(' | '), '| perf overlay shown after P:', perf);
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.setTool('select'); window.__accra.editor.tools.getState().set({ blocksOpen: false }); });
+  }
+  const cam = () => page.evaluate(() => { const c = window.__accra.editor.host.camera.position; return { x: +c.x.toFixed(1), y: +c.y.toFixed(1), z: +c.z.toFixed(1) }; });
+  const drag = async (dx, dy, fx = 0.5, fy = 0.55) => {
+    const mx = view.x + view.w * fx, my = view.y + view.h * fy;
+    await page.mouse.move(mx, my); await page.mouse.down();
+    for (let i = 1; i <= 12; i++) { await page.mouse.move(mx + (dx * i) / 12, my + (dy * i) / 12); await page.waitForTimeout(16); }
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+  };
+  if (steps.has('pan')) {
+    await page.evaluate(() => window.__accra.editor.store.getState().setCameraMode('pan'));
+    const a = await cam(); await drag(0, 150); const b = await cam(); await drag(0, -150); const c = await cam(); await drag(150, 0); const d = await cam();
+    const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z).toFixed(1);
+    console.log(`pan: drag down 150 px: camera y ${a.y} -> ${b.y} (moved ${dist(a, b)} m); back up: y ${c.y} (from the start ${dist(a, c)} m); right 150 px: y ${d.y}, moved ${dist(c, d)} m`);
+  }
+  if (steps.has('zoom')) {
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('zoom'));
+    const a = await cam(); await drag(200, 0); const b = await cam(); await drag(-200, 0); const c = await cam();
+    const d0 = await page.evaluate(async () => (await import('/src/ui/viewport.ts')).viewRect.w);
+    void d0;
+    console.log(`zoom: start ${JSON.stringify(a)}; 200 px right ${JSON.stringify(b)}; 200 px back left ${JSON.stringify(c)}`);
+    await page.evaluate(() => window.__accra.editor.store.getState().setZoomSpeed(2));
+    await drag(200, 0); const e = await cam(); await drag(-200, 0);
+    console.log(`zoom: at speed 2, 200 px right ${JSON.stringify(e)}`);
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.setZoomSpeed(1); s.setTool('select'); });
+  }
+  if (steps.has('panel')) {
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.sound'));
+    await page.waitForTimeout(800);
+    const cards = await page.evaluate(() => [...document.querySelectorAll('.asset-card')].map((b) => b.textContent).filter((t) => /Surf|Crowd|Traffic|Wind/.test(t)).slice(0, 4));
+    console.log('panel: Clay\'s library cards', JSON.stringify(cards), '| the group button', await page.evaluate(() => !!document.querySelector('[title*="Sound & Text"]')));
+    await page.getByRole('button', { name: /Ocean Surf/ }).first().click();
+    await page.waitForTimeout(800);
+    const r = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; return e ? { kind: e.kind, name: e.name, src: e.data.sourceId, parent: e.parentId } : null; });
+    console.log('panel: the surf card made', JSON.stringify(r));
+    await shot('5-sound-panel');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.undo(); s.setTool('select'); });
+  }
+  if (steps.has('mute')) {
+    const st = () => page.evaluate(() => { const a = window.__accra.editor.host.ambience; return { ctx: a?.ctx?.state ?? null, playing: a?.playing ?? null, btn: document.querySelector('.statusbar [aria-pressed]')?.getAttribute('title') }; });
+    await page.mouse.click(view.x + 10, view.y + 10);
+    await page.waitForTimeout(2000);
+    const on = await st();
+    await page.click('.statusbar [aria-pressed]');
+    await page.waitForTimeout(1500);
+    const off = await st();
+    await page.click('.statusbar [aria-pressed]');
+    await page.waitForTimeout(1500);
+    console.log('mute: on', JSON.stringify(on), '| off', JSON.stringify(off), '| on again', JSON.stringify(await st()));
+  }
+  if (steps.has('inland')) {
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, p = ed.host.frame.toLocal(5.5560, -0.2185), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      window.__accra.look(o.x, o.y, 220, 190, -25);
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+    });
+    const r = await page.evaluate(async () => {
+      const h = window.__accra.editor.host, s = window.__accra.editor.store.getState(), g = h.gpuSea();
+      s.updateEntity('sea', { visible: false });
+      await new Promise((res) => setTimeout(res, 1500));
+      const i = g?.inland;
+      const before = { seaOn: g?.on, inlandOn: i?.on, look: i?.looks.look, inlandDrawn: !!h.terrainR().u.uWaterTex.value };
+      const look = i.looks.look, wl0 = i.ocean.params.wavelength, am0 = i.ocean.params.amplitude;
+      // the row's own numbers, as its fields set them
+      const e = s.entities.inland;
+      s.updateEntity('inland', { data: { ...e.data, [`${look}.wavelength`]: wl0 * 2, [`${look}.amplitude`]: am0 * 3 } });
+      await new Promise((res) => setTimeout(res, 2500));
+      const after = { wavelength: [wl0, i.ocean.params.wavelength], amplitude: [am0, +i.ocean.params.amplitude.toFixed(3)] };
+      return { before, after };
+    });
+    console.log('inland: with the sea hidden', JSON.stringify(r.before), '| its numbers changed', JSON.stringify(r.after));
+    await shot('6-inland-sea-hidden');
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.updateEntity('sea', { visible: true }); });
   }
 } finally {
   await browser.close();

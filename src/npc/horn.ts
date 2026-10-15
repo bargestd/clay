@@ -1,6 +1,8 @@
 // The horn: two notes through a filter, placed left or right and made quieter and duller with distance. Synthesised,
 // so there is nothing to download; nothing runs while no horn sounds. Browsers only let a page make sound after the
-// user has touched it, so the audio context is made on the first key or pointer press.
+// user has touched it, so the audio context is made on the first key or pointer press. Silent while the game's sound
+// is off (src/sound/master.ts: the status bar's speaker).
+import { soundOn } from '../sound/master';
 
 /** voices, as the simulation numbers them: car, truck or bus, motorbike, trotro */
 const VOICE: readonly { f: [number, number]; type: OscillatorType; taps: number[]; len: number }[] = [
@@ -29,7 +31,7 @@ export class Horn {
   play(voice: number, dist: number, pan: number): void {
     const ctx = this.ctx;
     this.played++;
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== 'running' || !soundOn()) return;
     const level = 0.5 / (1 + (dist / 40) ** 2);
     if (level < 0.004) return;
     const v = VOICE[Math.max(0, Math.min(VOICE.length - 1, Math.round(voice)))];

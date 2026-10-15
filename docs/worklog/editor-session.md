@@ -816,6 +816,33 @@ Also: `spiderbench/` (the vegetation session's copy of that project) is in `.git
 Not measured this round: effects and sound again after the glow and the city's sound (the machine went to load 13:
 both runs' frames swung 7 to 17 ms between rounds, unusable); a production build's stroke end.
 
+## 15 Oct 2026: Clay's keys, the Pan and Zoom tools, Clay's Sound panel, the speaker, the inland water
+
+- **Clay's brush keys** (`bootstrap.ts`): P raise, L lower, B paint ground, [ and ] the radius (Clay's 4 m steps above
+  8 m, half a metre below, from 0.5 m to the sliders' 1,000). While the editor is open the game's P (perf) and L
+  (labels) give way (` still shows the perf); the Blocks window moved from B to K. Toolbar titles say the keys.
+- **Pan tool** (`MouseNav`, `leftDrag` 'pan'): it pans in the plane of the screen (right, left, up, down; never nearer),
+  the point pressed staying under the pointer: a drag down lifts the camera into the sky. It was the ground-grab pan,
+  in which a vertical drag moved the camera along the ground, which reads as a zoom. Right-drag and Shift-drag keep
+  the ground-grab pan (the game's).
+- **Zoom tool**: Clay's scrubby zoom as `ZoomTool.tsx` does it: absolute from the press (the distance to the point
+  pressed over e^((right - up) x speed / 200)), still inside 4 px it is a click (the step), dragging back returns to the
+  start exactly (checked: 2946.9 -> 2984.7 -> 2947.0), and its Speed slider (Clay's) now counts; Clay's Frame buttons
+  (Selection, World) in its bar. It was incremental from each move, with a fixed speed.
+- **Clay's Sound & Text group** in the toolbar (its MEDIA_GROUP: Sound Emitter, Text Label), and **Clay's Sound panel**
+  (its library with categories and search, the selected sound's settings, the preview) as the Sound tool's dock tab:
+  `SoundModule.tsx` copied and edited at marked seams (no React Three Fiber gizmo; a card puts its sound where the view
+  looks and selects it; the time of day is the sky's).
+- **The speaker** in the status bar (in play and editing): the game's sound on or off, kept in this browser
+  (`src/sound/master.ts`): the ambience's master level to nothing and then its audio context suspended (no audio work),
+  and the horns silent. The world's Sound row stays the world's setting.
+- **Inland water** drawn on its own: it was drawn only inside the sea's branch, so hiding the sea hid it. Its numbers
+  now count at once for the look worn (the pattern keys, wavelength and the rest, changed only when the look changed;
+  the others eased in already); the row's note says which look the water in view wears.
+Checked (`tools/editor/toolscheck.mjs --steps=keys,pan,zoom,panel,mute,inland`, `check.mjs` sculpt, ground, sound,
+blocks with K): no console errors. Nothing here runs in the frame but the inland water's frame while the sea is hidden
+(what it cost before, when both showed).
+
 ## Tools
 
 - `node tools/editor/check.mjs [--steps=play,search,debug,editor,sky,bridge,block,plant,paint,camera,landmark,blocks,road,whitebox,layers,sculpt,build,assets] [--pose=lat,lon,agl,heading,pitch] [--out=dir]`:
@@ -852,7 +879,7 @@ both runs' frames swung 7 to 17 ms between rounds, unusable); a production build
 - `check.mjs --steps=sound`: the surf and a crowd put down with the tool, heard, then in the rain; undone.
 - `node tools/editor/soundprof.mjs`: twelve sounds and a storm's beds against none.
 - `node tools/editor/baketest.mjs [--keep]`: the road bake on the live data, with an edit and back, every file compared.
-- `node tools/editor/toolscheck.mjs [--steps=radius,cursor,ring,lines,strokes,water]`: the refined tools checked.
+- `node tools/editor/toolscheck.mjs [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]`: the refined tools checked.
 - `node tools/editor/bedprof.mjs`: the bed under gpuocean against the old painted water; the city sound's ask.
 
 ## Gotchas

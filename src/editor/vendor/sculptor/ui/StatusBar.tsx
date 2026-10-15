@@ -38,7 +38,7 @@ function EditSwitches() {
   const whiteBox = useTools((s) => s.whiteBox);
   return (
     <span className="gamectl">
-      <button className={`status-tool-btn ${tool === 'blocks' ? 'on' : ''}`} title="Blocks (B): the city's map of 500 m blocks, to name, lock, pick and isolate them; in the view a click picks a block, Shift-click adds one, Shift-drag a rectangle"
+      <button className={`status-tool-btn ${tool === 'blocks' ? 'on' : ''}`} title="Blocks (K): the city's map of 500 m blocks, to name, lock, pick and isolate them; in the view a click picks a block, Shift-click adds one, Shift-drag a rectangle"
         onClick={() => { useEditor.getState().setTool('blocks'); useTools.getState().set({ blocksOpen: true }); }}>
         <Icon name="blocks" size={13} /> Blocks
       </button>

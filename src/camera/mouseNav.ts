@@ -5,14 +5,17 @@
 //   Alt+drag, middle drag  look around in place
 //   double-click           fly to the clicked point
 //   touch: one finger pans, two fingers pinch-zoom, twist to rotate, drag up/down together to tilt
-// The editor's camera tools (src/editor: orbit, pan, fly, zoom) change what a plain left drag does: `leftDrag`.
+// The editor's camera tools (src/editor: orbit, pan, fly, zoom) change what a plain left drag does: `leftDrag`. Its
+// Pan tool pans in the plane of the screen (the camera moves right, left, up and down, never nearer: up into the sky
+// as well), keeping the point pressed under the pointer; its Zoom tool is Clay's scrubby zoom (zoomGesture.ts): the
+// distance to the point pressed divided by e^((right - up) pixels x speed / 200), from where the press began.
 import * as THREE from 'three';
 import { viewRect } from '../ui/viewport';
 import type { Picker } from '../render/picker';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import type { FreeCamera } from './freecam';
 
-type Mode = 'none' | 'orbit' | 'pan' | 'look' | 'zoom';
+type Mode = 'none' | 'orbit' | 'pan' | 'screen' | 'look' | 'zoom';
 /** what a plain left drag does */
 export type LeftDrag = 'orbit' | 'pan' | 'look' | 'zoom';
 
@@ -40,6 +43,10 @@ export class MouseNav {
   /** whether a drag shows its own cursor (move, grabbing…); the editor turns it off while a tool is armed, which keeps
    *  the tool's cursor through a press and a drag */
   cursors = true;
+  /** the zoom tool's speed (Clay's, 0.25 to 4) */
+  zoomSpeed = 1;
+  /** a screen pan or a scrub in progress: where it began */
+  private readonly from = { x: 0, y: 0, C: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), k: 0 };
 
   constructor(private readonly cam: FreeCamera, private readonly canvas: HTMLCanvasElement, private readonly picker: Picker,
     private readonly terrain: TerrainSampler) {
@@ -69,12 +76,12 @@ export class MouseNav {
     this.last = { x: e.clientX, y: e.clientY };
     if (e.button === 2 || (e.button === 0 && e.shiftKey)) this.startPan(e.clientX, e.clientY);
     else if (e.button === 1 || (e.button === 0 && (e.altKey || e.metaKey || e.ctrlKey))) this.mode = 'look';
-    else if (e.button === 0 && this.leftDrag === 'pan') this.startPan(e.clientX, e.clientY);
+    else if (e.button === 0 && this.leftDrag === 'pan') this.startScreenPan(e.clientX, e.clientY);
     else if (e.button === 0 && this.leftDrag === 'look') this.mode = 'look';
-    else if (e.button === 0 && this.leftDrag === 'zoom') { this.pivot.copy(this.pick(e.clientX, e.clientY)); this.mode = 'zoom'; }
+    else if (e.button === 0 && this.leftDrag === 'zoom') this.startScrub(e.clientX, e.clientY);
     else if (e.button === 0) this.startOrbit(e.clientX, e.clientY);
     const m = this.mode as Mode;   // set inside startPan/startOrbit, which TS narrowing can't see
-    if (this.cursors) this.canvas.style.cursor = m === 'pan' ? 'grabbing' : m === 'orbit' ? 'move' : m === 'zoom' ? 'zoom-in' : 'crosshair';
+    if (this.cursors) this.canvas.style.cursor = m === 'pan' || m === 'screen' ? 'grabbing' : m === 'orbit' ? 'move' : m === 'zoom' ? 'zoom-in' : 'crosshair';
   }
 
   private move(e: PointerEvent): void {
@@ -89,8 +96,9 @@ export class MouseNav {
     this.last = { x: e.clientX, y: e.clientY };
     if (this.mode === 'orbit') this.orbit(dx, dy);
     else if (this.mode === 'pan') this.movePan(e.clientX, e.clientY);
+    else if (this.mode === 'screen') this.moveScreenPan(e.clientX, e.clientY);
     // the zoom tool: drag up or right to go in, down or left to come out, towards the point first pressed
-    else if (this.mode === 'zoom') this.zoomAround(this.pivot, Math.exp((dy - dx) * 0.006));
+    else if (this.mode === 'zoom') this.moveScrub(e.clientX, e.clientY);
     else if (this.mode === 'look') {
       this.cam.yaw -= dx * LOOK_SPEED;
       this.cam.pitch = Math.max(MIN_PITCH, Math.min(1.2, this.cam.pitch - dy * LOOK_SPEED));
@@ -160,7 +168,52 @@ export class MouseNav {
     this.cam.applyRotation();
   }
 
+  /** the Pan tool: the point pressed, its depth in the view, and how far a pixel is there */
+  private startScreenPan(x: number, y: number): void {
+    const C = this.camera.position, P = this.pick(x, y), f = this.from;
+    const fwd = this.camera.getWorldDirection(f.a);
+    const depth = Math.max(5, P.clone().sub(C).dot(fwd));
+    f.x = x; f.y = y; f.C.copy(C);
+    f.k = (2 * depth * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) / Math.max(1, viewRect.h);
+    f.a.setFromMatrixColumn(this.camera.matrixWorld, 0);      // the view's right
+    f.b.setFromMatrixColumn(this.camera.matrixWorld, 1);      // and its up
+    this.mode = 'screen';
+  }
+
+  /** the camera moved in the plane of the screen by the drag since the press (the city follows the pointer) */
+  private moveScreenPan(x: number, y: number): void {
+    const f = this.from, C = this.camera.position;
+    C.copy(f.C).addScaledVector(f.a, -(x - f.x) * f.k).addScaledVector(f.b, (y - f.y) * f.k);
+    this.clamp();
+    this.cam.applyRotation();
+  }
+
   // ------------------------------------------------------------------ zoom
+  /** the Zoom tool's press: the point it zooms to, and the distance from it then */
+  private startScrub(x: number, y: number): void {
+    const f = this.from, C = this.camera.position;
+    this.pivot.copy(this.pick(x, y));
+    f.x = x; f.y = y; f.C.copy(C);
+    f.a.copy(C).sub(this.pivot);
+    f.k = f.a.length();
+    f.a.multiplyScalar(1 / Math.max(1e-3, f.k));
+    this.mode = 'zoom';
+  }
+
+  /** Clay's scrub (zoomGesture.ts scrubZoomFactor): absolute from the press, so dragging back returns exactly; still
+   *  inside 4 px it is a click (the editor's step), not a scrub */
+  private moveScrub(x: number, y: number): void {
+    const f = this.from, dx = x - f.x, dy = y - f.y;
+    if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4) return;
+    const speed = Math.min(4, Math.max(0.25, this.zoomSpeed));
+    const d = Math.max(4, Math.min(30000, f.k / Math.exp(((dx - dy) * speed) / 200)));
+    const C = this.camera.position;
+    C.copy(this.pivot).addScaledVector(f.a, d);
+    if (C.y > 9000) C.y = 9000;
+    this.clamp();
+    this.cam.applyRotation();
+  }
+
   private wheel(e: WheelEvent): void {
     e.preventDefault();
     if (!this.enabled) return;

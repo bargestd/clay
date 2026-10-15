@@ -4,14 +4,17 @@
  * Accra Flight (src/editor): copied from flight-sim's src/sculptor/state/bootstrap.ts. The seed is the game's own
  * world (src/editor/seed.ts: the sky, the ground, the water, street life, the structures, the named areas and the
  * hand-built models) instead of Clay's generated terrain, lake and forest, and the keys are the game's: the flight
- * keys (W A S D, Q E, Shift, + -) and N night, P perf, L labels, T editor stay theirs, so scale is X rather than S
- * and the dock toggles (T / N in Clay) are left to the rails.
+ * keys (W A S D, Q E, Shift, + -) and N night, T editor stay theirs, so scale is X rather than S and the dock toggles
+ * (T / N in Clay) are left to the rails. Clay's brush keys are Clay's (Kobina, 15 Oct 2026): P raise, L lower,
+ * B paint (the game's P perf and L labels give way while the editor is open; ` still shows the perf), so the Blocks
+ * window is K.
  */
 import { useEditor } from './store';
 import { applyZoomCommand, getZoomApi, resolveZoomShortcut } from '@sculptor/viewport/zoomShortcut';
 import { seedScene } from '../../../seed';
 import { saveAll } from '../../../actions';
 import { useTools } from '../../../tools';
+import { SCULPT_RADIUS_MAX } from '@sculptor/modules/terrain/sculpt';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -22,9 +25,13 @@ export function bootstrapScene() {
   useEditor.setState({ entities, order: Object.values(entities).filter((e) => !e.parentId).map((e) => e.id) });
 }
 
-const BRUSH_MIN = 2;
-const BRUSH_MAX = 120;
+// Accra Flight: the brushes go from half a metre (the sliders' bottom) to the sliders' top; [ and ] step by Clay's
+// 4 m above 8 m, by half a metre below it (a 4 m step from 2 m would skip the small brushes)
+const BRUSH_MIN = 0.5;
+const BRUSH_MAX = SCULPT_RADIUS_MAX;
 const BRUSH_STEP = 4;
+const stepDown = (r: number) => (r > 8 ? r - BRUSH_STEP : r - 0.5);
+const stepUp = (r: number) => (r >= 8 ? r + BRUSH_STEP : r + 0.5);
 
 function isTyping() {
   const el = document.activeElement as HTMLElement | null;
@@ -41,7 +48,8 @@ let hotkeysInstalled = false;
  * ignored while typing in a field; modifier combos (undo/redo/save) work everywhere.
  *
  *   V/M/R/X  select / move / rotate / scale (stretch)
- *   B blocks (the Blocks window, and picking grid blocks in the view) · I isolate the picked blocks (again: show the whole city)
+ *   B paint ground · P raise · L lower (Clay's brush keys)
+ *   K blocks (the Blocks window, and picking grid blocks in the view) · I isolate the picked blocks (again: show the whole city)
  *   O / H / F  camera: orbit / pan(hand) / fly · Z zoom (scrubby)
  *   Ctrl+Shift+0 frame the selection
  *   [ / ]    brush radius  + / -
@@ -90,8 +98,12 @@ export function installHotkeys() {
       case 'm': s.setTool('move'); break;
       case 'r': s.setTool('rotate'); break;
       case 'x': s.setTool('scale'); break;
+      // sculpt / paint brushes (Clay's keys)
+      case 'b': s.setTool('paint.texture'); break;
+      case 'p': s.setTool('sculpt.raise'); break;
+      case 'l': s.setTool('sculpt.lower'); break;
       // the grid
-      case 'b': s.setTool('blocks'); useTools.getState().set({ blocksOpen: true }); break;
+      case 'k': s.setTool('blocks'); useTools.getState().set({ blocksOpen: true }); break;
       case 'i': s.isolate(s.isolated.length ? [] : s.blocks); break;
       // camera modes (Clay's keys; the game's own flight keys, W A S D Q E, work in every mode)
       case 'o': s.setCameraMode('orbit'); break;
@@ -100,8 +112,8 @@ export function installHotkeys() {
       // Zoom is `setTool`, not `setCameraMode`: it owns its drag. Plain Z — Ctrl+Z is handled above.
       case 'z': s.setTool('zoom'); break;
       // brush radius — [ decreases, ] increases
-      case '[': s.setBrush({ radius: clamp(s.brush.radius - BRUSH_STEP, BRUSH_MIN, BRUSH_MAX) }); break;
-      case ']': s.setBrush({ radius: clamp(s.brush.radius + BRUSH_STEP, BRUSH_MIN, BRUSH_MAX) }); break;
+      case '[': s.setBrush({ radius: clamp(stepDown(s.brush.radius), BRUSH_MIN, BRUSH_MAX) }); break;
+      case ']': s.setBrush({ radius: clamp(stepUp(s.brush.radius), BRUSH_MIN, BRUSH_MAX) }); break;
       // selection
       case 'escape': s.select([]); s.setTool('select'); break;
       default:

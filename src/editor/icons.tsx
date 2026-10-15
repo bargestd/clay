@@ -3,7 +3,7 @@
 // tabs name them the way they name Clay's.
 import {
   Box, BrickWall, Building2, Car, CircleDot, Copyright, Crosshair, Focus, Gauge, Grid3x3, Landmark, LogOut, MapPin, Moon, Pentagon, Search, Sprout, Tag,
-  TreePine, Triangle,
+  TreePine, Triangle, Volume2, VolumeX,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -38,6 +38,9 @@ export function registerAccraIcons(): void {
   registerIcon('delta', Triangle);
   registerIcon('unsaved', CircleDot);
   registerIcon('pin', MapPin);
+  // the status bar's speaker: the game's sound on and off
+  registerIcon('sound.on', Volume2);
+  registerIcon('sound.off', VolumeX);
   // kinds (Layers rows) and the panels named after them
   registerIcon('block', Grid3x3);
   registerIcon('structure', Bridge);

@@ -19,6 +19,8 @@ import { CURVE_TRACK_STEPS, curvedToValue, snapToStep, valueToCurve } from './sl
 import { useTools } from '../../../tools';
 import { FX_KINDS, FX_KIND_IDS } from '../../../../gen/place/fx';
 import { SOUND_CATALOGUE } from '@sculptor/modules/sound/soundCatalogue';
+import { getZoomApi } from '@sculptor/viewport/zoomShortcut';
+import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
 import { gizmoFor } from '../../../accra';
 import { finishArea, undoAreaPoint } from '../../../modules/roads';
 import { toolBarFor } from '../../../extensions';
@@ -206,6 +208,8 @@ export default function ToolOptions() {
   const brush = useEditor((s) => s.brush);
   const setBrush = useEditor((s) => s.setBrush);
   const setRoadPaint = useEditor((s) => s.setRoadPaint);
+  const zoomSpeed = useEditor((s) => s.zoomSpeed);
+  const setZoomSpeed = useEditor((s) => s.setZoomSpeed);
 
   /* ---- transform columns (shared) ---- */
   const posCol = (e: EntityBase) => <Col title="Position"><ToVec3 value={e.position} onChange={(v) => { pushHistory('Move'); updateEntity(e.id, { position: v }); }} /></Col>;
@@ -331,7 +335,20 @@ export default function ToolOptions() {
     // (an extension's tool: its own bar, src/editor/extensions.ts)
     content = <Bar />;
   } else if (tool === 'zoom') {
-    content = armedWith('zoom', 'drag up or right to zoom in, down or left to zoom out, towards where you pressed · click to step in, ⌥click to step out · scroll zooms too');
+    // Accra Flight: Clay's zoom bar (its speed and its Frame buttons), towards where you pressed
+    content = (
+      <>
+        <span className="to-name">zoom</span>
+        <MiniSlider label="Speed" value={zoomSpeed} min={MIN_ZOOM_SPEED} max={MAX_ZOOM_SPEED} step={0.05} onChange={setZoomSpeed} />
+        <Col title="Frame">
+          <div className="to-btn-row">
+            <MiniBtn onClick={() => { if (!getZoomApi()?.fitSelection()) getZoomApi()?.fitWorld(); }}>⤢ Selection</MiniBtn>
+            <MiniBtn onClick={() => getZoomApi()?.fitWorld()}>⌂ World</MiniBtn>
+          </div>
+        </Col>
+        <Hint>drag right/up to zoom in, left/down to zoom out, towards where you pressed · click to step in · ⌥click to step out · scroll zooms too</Hint>
+      </>
+    );
   } else if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale') {
     const e = selected[0];
     if (!e) {

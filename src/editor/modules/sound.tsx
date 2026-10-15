@@ -25,6 +25,7 @@ import { Note, Row } from '../ui/props';
 import { useTools } from '../tools';
 import { timeOfDayFromSun } from '../../sound/ambience';
 import { EDITOR_LINE, FatLine } from '../fatLine';
+import { SoundPanel } from '@sculptor/modules/sound/SoundModule';
 import type { SoundPlace } from '../../data/worldEdits';
 
 const GROUP = 'g:sounds';
@@ -264,6 +265,33 @@ export function soundModule(): AccraModule {
     createEntity: (pos) => createSound(pos),
     duplicable: (e) => isSound(e),
     contextMenu: { hitTest: soundHit, provider: () => null },
+    // Clay's Sound panel (its library, the selected sound's settings and its preview), the Sound tool's dock tab
+    PanelComponent: SoundPanel,
     PropertiesComponent: ({ entity: e }) => (isSound(e) ? <SoundProps entity={e} /> : null),
   };
+}
+
+// ------------------------------------------------------------------ for Clay's Sound panel (vendor/.../SoundModule.tsx)
+/** a sound of `sourceId` where the view looks (the ground under the middle of the view), selected; one undo step */
+export function placeSoundHere(sourceId: string): void {
+  const h = host();
+  const r = h.canvas.getBoundingClientRect();
+  const p = h.pick(r.left + r.width / 2, r.top + r.height / 2);
+  const c = h.camera.position, d = new THREE.Vector3();
+  h.camera.getWorldDirection(d);
+  const at = p ?? new THREE.Vector3(c.x + d.x * 150, 0, c.z + d.z * 150);
+  const e = createSound([at.x, h.terrain.heightAt(at.x, -at.z), at.z], sourceId);
+  useEditor.getState().addEntity(e, true, `Add ${soundSourceOrDefault(sourceId).name}`);
+}
+
+/** the time of day the sky shows (0 midnight, 0.5 noon), read again every second */
+export function useSkyTime(): number {
+  const [t, setT] = useState(0.5);
+  useEffect(() => {
+    const read = () => { const sd = (host().lighting?.sun ?? host().sky.sun).position; setT(timeOfDayFromSun(sd.x, sd.y, sd.z, host().night())); };
+    read();
+    const id = setInterval(read, 1000);
+    return () => clearInterval(id);
+  }, []);
+  return t;
 }

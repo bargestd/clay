@@ -1,4 +1,4 @@
-// The grid's blocks: the 500 m chunks the city is generated and streamed in. With the Blocks tool (B) a click picks a
+// The grid's blocks: the 500 m chunks the city is generated and streamed in. With the Blocks tool (K) a click picks a
 // block, Shift-click adds or removes one, Shift-drag picks a rectangle; Isolate (I) then shows only the picked blocks
 // (every streamed layer outside them is hidden), frames them, and puts a row for each in Layers whose Buildings and
 // Plants open into one entity per building and per plant: each selectable, editable and movable on its own. Saved,

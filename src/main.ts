@@ -545,8 +545,10 @@ async function main(): Promise<void> {
   const perf = new PerfOverlay(document.body, frames, gpuTimer, params.has('perf') && !harness);
   cam.onKey = (code) => {
     if (code === 'KeyN') setNight(!sky.night);
-    if (code === 'KeyP' || code === 'Backquote') perf.toggle();
-    if (code === 'KeyL') setLabels(!labels.on);
+    // (while the editor is open P and L are its brushes, Clay's keys: ` still shows the perf, the Debug drop-up the labels)
+    const editor = api.editor?.open === true;
+    if (code === 'Backquote' || (code === 'KeyP' && !editor)) perf.toggle();
+    if (code === 'KeyL' && !editor) setLabels(!labels.on);
     if (code === 'KeyT') void api.editor?.setOpen(!api.editor.open);
   };
   if (params.get('night') === '1') setNight(true);
@@ -997,8 +999,11 @@ async function main(): Promise<void> {
         if (now - seaUpAt > 60000) seaRestarts = 0;
         if (seaRestarts++ < 4) setTimeout(() => startGpuSea(), 1000);
         else seaNote = 'plain water: gpuocean keeps losing its WebGPU device (reload to try again)';
-      } else if (!gpuSea.on) gpuSea.pass.enabled = false;
-      else {
+      } else {
+        if (!gpuSea.on) gpuSea.pass.enabled = false;
+        // (the sea and the inland water are drawn each on its own: either can be hidden without the other)
+        const inl = gpuSea.inland;
+        if (gpuSea.on || inl?.on) {
         // gpuocean's night is a sun below the horizon (its moon rises opposite); the game's is a look on the same sun
         const sd = seaSun.copy((lighting?.sun ?? sky.sun).position).normalize();
         if (sky.night) sd.set(-sd.x, -sd.y, -sd.z);
@@ -1007,16 +1012,18 @@ async function main(): Promise<void> {
         const du = (sky.mesh.material as THREE.ShaderMaterial).uniforms;
         seaSky.top = du.uTop.value as THREE.Color; seaSky.horizon = du.uHorizon.value as THREE.Color; seaSky.glow = sky.night ? 0 : 0.18;
         const gain = gpuSea.pass.gain = gpuSea.gain * (sky.night ? gpuSea.nightGain : 1);
-        gpuSea.ocean.gain = gain;
-        gpuSea.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
-        gpuSea.pass.enabled = gpuSea.ocean.visible;
+        if (gpuSea.on) {
+          gpuSea.ocean.gain = gain;
+          gpuSea.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
+          gpuSea.pass.enabled = gpuSea.ocean.visible;
+        }
         // the inland water: a second frame, which the terrain lays on its own water
-        const inl = gpuSea.inland;
         if (inl?.on) {
           inl.ocean.gain = gain;
           inl.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
           inl.looks.update(dt);
           if (inl.ocean.visible) inlandFrame = inl;
+        }
         }
       }
     }

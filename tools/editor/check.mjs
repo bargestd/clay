@@ -266,7 +266,8 @@ try {
   if (steps.has('blocks')) {
     // the Blocks window: a block named and locked, its neighbour isolated (locked blocks are refused), the city veiled
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.isolate([]); s.select([]); s.setTool('select'); });
-    await page.keyboard.press('KeyB');
+    // (K: B is Clay's paint brush now)
+    await page.keyboard.press('KeyK');
     await page.waitForTimeout(1500);
     const ok = await page.evaluate(() => !!document.querySelector('.bmod'));
     const key = await page.evaluate(() => {

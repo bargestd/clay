@@ -57,7 +57,9 @@ export class InlandLooks {
       want = INLAND_LOOKS[best];
     }
     const p = this.ocean.params, to = this.table[want];
-    if (want !== this.look) {
+    // (a new look's pattern at once; and the look worn now when its table is changed, which is the editor's Inland
+    // water row: its wavelength and the rest of the pattern then follow at once too)
+    if (want !== this.look || PATTERN.some((k) => p[k] !== to[k])) {
       this.look = want;
       for (const k of PATTERN) p[k] = to[k];
     }

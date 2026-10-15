@@ -125,6 +125,7 @@ export class Interaction {
       h.nav.leftDrag = !s.editing ? 'orbit' : s.navMode ? (s.cameraMode === 'fly' ? 'look' : s.cameraMode) : s.activeTool === 'zoom' ? 'zoom' : 'orbit';
       // (an armed tool keeps its own cursor while the camera drags; the camera tools show the camera's)
       h.nav.cursors = !s.editing || s.navMode;
+      h.nav.zoomSpeed = s.zoomSpeed;
       if (!h.nav.cursors) h.canvas.style.cursor = '';
       if (!s.editing || !strokeToolFor(s.activeTool)) this.ring.visible = false;
     }));

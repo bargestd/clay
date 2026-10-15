@@ -1,8 +1,10 @@
 // The game's own pieces of the status bar: where you are (while editing, when the HUD panel at the top hides: a pin
 // whose drop-up shows it on hover), and the quality switch that sat at the top of the page. One 2 Hz timer reads the
 // flight while the drop-up is open; nothing here renders per frame. The night switch is the Sky's time of day now and
-// the trees' switch is in the Debug drop-up (Kobina, 15 Oct 2026).
-import { useEffect, useState } from 'react';
+// the trees' switch is in the Debug drop-up (Kobina, 15 Oct 2026). And the speaker: the game's sound on or off, kept in
+// this browser (src/sound/master.ts).
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
 import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
 import type { FlightReadout } from '../host';
@@ -51,10 +53,23 @@ const PRESETS: { v: PresetName; label: string }[] = [
   { v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' },
 ];
 
+/** the game's sound, on or off (the surf, the traffic, the markets, the weather, the placed sounds, the horns) */
+function SoundToggle() {
+  const on = useSyncExternalStore(onSoundOn, soundOn);
+  return (
+    <button type="button" className={`status-tool-btn ${on ? '' : 'on'}`} aria-pressed={!on}
+      title={on ? 'Sound on: click to turn the game\'s sound off' : 'Sound off: click to turn the game\'s sound on'}
+      onClick={() => setSoundOn(!on)}>
+      <Icon name={on ? 'sound.on' : 'sound.off'} size={14} />
+    </button>
+  );
+}
+
 export function GameControls() {
   const h = host();
   return (
     <span className="gamectl">
+      <SoundToggle />
       <select
         aria-label="Quality (reloads where you are)"
         title="Quality (reloads where you are)"
