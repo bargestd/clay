@@ -1151,22 +1151,24 @@ const FRAG_MAP = /* glsl */ `
     if (bedAmt > 0.0) {
       vec3 bnd = gnoised(wxz * 0.13);
       float bn = bnd.x;
+      // a pixel's length on the bed at 1080p (no derivatives in this branch): what is finer fades out before it aliases
+      float bdPx = dist * 0.0011 / max(abs(toCam.y) / dist, 0.1);
+      // wet sand at the waterline going to dark silt with depth; the mottling some 8 m across fades out from the air
       vec3 bed = mix(vec3(0.176, 0.149, 0.105), vec3(0.07, 0.075, 0.065), smoothstep(0.5, 12.0, depth));
-      bed = mix(bed, vec3(0.075, 0.068, 0.055), gWet * (1.0 - under)) * (0.8 + 0.4 * bn);
+      float bdFine = 1.0 - smoothstep(0.6, 2.5, bdPx);
+      bed = mix(bed, vec3(0.075, 0.068, 0.055), gWet * (1.0 - under)) * (1.0 + (0.4 * bn - 0.2) * bdFine);
       diffuseColor.rgb = mix(diffuseColor.rgb, bed, bedAmt);
       tRough = mix(tRough, 0.6, bedAmt);
       // its relief, which the heightmap's 31 m texels cannot hold, in its normal, from the mottling's own noise (bnd: no
-      // lookup of its own): low mounds some 8 m across, lighter on their crests, and sand ripples about a metre apart,
-      // their crests across the swell running in from the south-west, bent around the mounds and strongest in the
-      // hollows between them. They are wave ripples: they give way below the depth the swell stirs, and they fade out
-      // before they could alias, by a pixel's length on the bed at 1080p (no derivatives in this branch).
+      // lookup of its own): low mounds some 8 m across, and sand ripples about a metre apart, their crests across the
+      // swell running in from the south-west, bent around the mounds and strongest in the hollows between them. They
+      // are wave ripples: they give way below the depth the swell stirs. Both fade out before they could alias.
       if (uBedRelief > 0.0) {
         vec2 rpDir = vec2(0.6, 0.8);
         float rpPh = (dot(wxz, rpDir) + 2.2 * bn) * 5.7;
-        float rpPx = dist * 0.0011 / max(abs(toCam.y) / dist, 0.1);
-        float rpK = (1.0 - smoothstep(0.15, 0.4, rpPx / 1.1)) * (1.0 - smoothstep(18.0, 40.0, depth)) * mix(1.0, 0.35, bn);
+        float rpK = (1.0 - smoothstep(0.15, 0.4, bdPx / 1.1)) * (1.0 - smoothstep(18.0, 40.0, depth)) * mix(1.0, 0.35, bn);
         // (sharper crests than troughs: the slope of sin + sin 2x / 4; the mounds 0.6 m high)
-        vec2 rpG = (rpDir * ((cos(rpPh) + 0.5 * cos(2.0 * rpPh)) * 0.17 * rpK) + bnd.yz * 0.08) * bedAmt * uBedRelief;
+        vec2 rpG = (rpDir * ((cos(rpPh) + 0.5 * cos(2.0 * rpPh)) * 0.17 * rpK) + bnd.yz * (0.08 * bdFine)) * bedAmt * uBedRelief;
         gTn = normalize(gTn - vec3(rpG, 0.0));
       }
       // the sun's light focused by the waves into a moving web on the bed, seen from under the water (two layers of

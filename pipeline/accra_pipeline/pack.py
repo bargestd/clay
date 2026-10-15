@@ -29,7 +29,7 @@ REPO = PIPE_ROOT.parent
 OUT = REPO / "public" / "data" / "v1"
 DATA_VERSION = 3
 H_OFFSET, H_STEP = -50.0, 0.02      # heightmap encoding: metres = H_OFFSET + u16 * H_STEP
-T_OFFSET = -200.0                   # the same for terrain.bin, whose sea bed goes below -50 m (terrain.py seabed)
+T_OFFSET = -600.0                   # the same for terrain.bin, whose sea bed goes far below -50 m (terrain.py seabed)
 
 DTYPES = {np.dtype("u1"): "u8", np.dtype("i1"): "i8", np.dtype("<u2"): "u16", np.dtype("<i2"): "i16",
           np.dtype("<u4"): "u32", np.dtype("<i4"): "i32", np.dtype("<f4"): "f32"}

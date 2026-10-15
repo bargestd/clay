@@ -21,8 +21,16 @@ const POSES = [
   { name: 'reference (city)', p: [2880, 690, 150, 30, -30] },
   { name: 'under the water off Tema, 3 m over the bed', p: [20000, -1500, 3, 200, -30] },
   { name: 'under the water off Tema, level', p: [19700, -1800, 4, 120, -8] },
-  { name: 'the sea from 90 m', p: [20000, -600, 90, 180, -32] },
+  { name: 'the sea from 90 m', p: [20000, -600, 90, 180, -32], asl: true },
+  { name: 'the sea off La from 420 m', p: [7600, -6900, 420, 40, -22], asl: true },
 ];
+// (asl: the height is above sea level, not above the ground, which over the sea is the bed and moves with it)
+const goTo = (page, pose) => page.evaluate(async ([p, asl]) => {
+  const g = asl ? window.__accra.editor.host.terrain.heightAt(p[0], p[1]) : 0;
+  window.__accra.look(p[0], p[1], p[2] - g, p[3], p[4]);
+  await window.__accra.idle(90000);
+  await new Promise((t) => setTimeout(t, 1500));
+}, [pose.p, !!pose.asl]);
 if (!args['no-build']) build();
 const server = await startPreview();
 const browser = await launchGpuBrowser({ uncapped: true });
@@ -41,9 +49,10 @@ try {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     await page.goto(`${server.url}?q=${q}&data=${args.after ?? 'v1-seabed'}`);
     await waitForApp(page);
+    await page.waitForFunction(() => window.__accra?.editor, null, { timeout: 180000, polling: 250 });
     const relief = (v) => page.evaluate((x) => { window.__accra.setTerrain({ bedRelief: x }); return 1; }, v);
     for (const pose of POSES) {
-      await page.evaluate(async (p) => { window.__accra.look(...p); await window.__accra.idle(90000); await new Promise((t) => setTimeout(t, 1500)); }, pose.p);
+      await goTo(page, pose);
       for (let r = 0; r < rounds; r++) {
         if (!(await relief(1))) throw new Error('no uBedRelief uniform found');
         ((res[pose.name] ??= {})['relief on'] ??= []).push(await measure(page));
@@ -51,7 +60,7 @@ try {
         ((res[pose.name] ??= {})['relief off'] ??= []).push(await measure(page));
       }
     }
-    await page.evaluate(async (p) => { window.__accra.look(...p); await window.__accra.idle(90000); await new Promise((t) => setTimeout(t, 1500)); }, POSES[0].p);
+    await goTo(page, POSES[0]);
     res['reference (city), again'] = { 'relief off': [await measure(page)] };
   }
   for (let r = 0; r < (args.live ? 0 : rounds); r++) {
@@ -59,10 +68,11 @@ try {
       const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
       await page.goto(`${server.url}?q=${q}&data=${v.data}&qset=bedRelief:${v.relief}`);
       await waitForApp(page);
+      await page.waitForFunction(() => window.__accra?.editor, null, { timeout: 180000, polling: 250 });
       const sea = await page.evaluate(() => ({ gpu: !!window.__accra.gpuSea, note: window.__accra.seaNote }));
       if (!sea.gpu) console.log(`  (${v.name}: no gpuocean: ${sea.note})`);
       for (const pose of POSES) {
-        await page.evaluate(async (p) => { window.__accra.look(...p); await window.__accra.idle(90000); await new Promise((t) => setTimeout(t, 1500)); }, pose.p);
+        await goTo(page, pose);
         const m = await measure(page);
         ((res[pose.name] ??= {})[v.name] ??= []).push(m);
       }
