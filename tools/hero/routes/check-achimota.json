@@ -1,0 +1,42 @@
+[
+ {
+  "id": "ach-deck",
+  "name": "On the Achimota flyover heading north-west",
+  "x": -2200.0,
+  "y": 2715.0,
+  "heading": 315,
+  "agl": 9.0,
+  "pitch": 0,
+  "back": 0
+ },
+ {
+  "id": "ach-air",
+  "name": "Achimota flyover from 60 m",
+  "x": -2207.0,
+  "y": 2713.0,
+  "heading": 30,
+  "agl": 60,
+  "pitch": -28,
+  "back": 160
+ },
+ {
+  "id": "ach-side",
+  "name": "Achimota flyover from beside, looking across the span",
+  "x": -2130.84,
+  "y": 2660.98,
+  "heading": 240,
+  "agl": 3.0,
+  "pitch": 10,
+  "back": 0
+ },
+ {
+  "id": "ach-under",
+  "name": "Achimota flyover from below on Nsawam Road's service lane",
+  "x": -2149.84,
+  "y": 2648.98,
+  "heading": 328,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 0
+ }
+]

@@ -1,0 +1,8 @@
+[
+ { "id": "wr2-west-air", "name": "From the National Investment Bank to Danica Plastics, from 100 m, looking north", "x": -12200.0, "y": -6540.0, "heading": 340, "agl": 100, "pitch": -28, "back": 170 },
+ { "id": "wr2-phastor", "name": "Phastor Limited and the blue block with the bare top floor, south side", "x": -11878.0, "y": -6460.0, "heading": 150, "agl": 1.7, "pitch": 14, "back": 42 },
+ { "id": "wr2-crown", "name": "The two-in-one footprint (unfinished block and green Jumia block), Crown Hope House and the Prudential Bank branch", "x": -11822.0, "y": -6322.0, "heading": 340, "agl": 1.7, "pitch": 12, "back": 42 },
+ { "id": "wr2-gables", "name": "The three-gabled block and the two-in-one footprint (red roof and lilac)", "x": -11668.0, "y": -6285.0, "heading": 345, "agl": 1.7, "pitch": 12, "back": 36 },
+ { "id": "wr2-mid-air", "name": "From the Ecobank plaza to Hotel VI Channel, from 100 m, looking south", "x": -11800.0, "y": -6400.0, "heading": 160, "agl": 100, "pitch": -28, "back": 170 },
+ { "id": "wr2-white-house", "name": "The white house with the portico, its garage, the blue warehouse and the tall narrow block", "x": -11325.0, "y": -6318.0, "heading": 185, "agl": 1.7, "pitch": 14, "back": 34 }
+]

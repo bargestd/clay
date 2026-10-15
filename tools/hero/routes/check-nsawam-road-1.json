@@ -1,0 +1,8 @@
+[
+ {"id": "nr1-green", "name": "The green block at Taifa, the grey hipped block and the green two-storey row, opposite Achimota Mall", "x": -2632.0, "y": 3458.0, "heading": 50, "agl": 1.7, "pitch": 14, "back": 40},
+ {"id": "nr1-salmon", "name": "The salmon-peach galleried block at Taifa, west side", "x": -2760.1, "y": 3487.8, "heading": 217, "agl": 1.7, "pitch": 12, "back": 48},
+ {"id": "nr1-gate", "name": "The beige blocks, the pyramid-roofed tower and the grey columned block by the mall's gate", "x": -2440.0, "y": 2998.0, "heading": 228, "agl": 1.7, "pitch": 14, "back": 42},
+ {"id": "nr1-purple", "name": "The purple and glass office at St John's, from the flyover deck", "x": -2209.4, "y": 2829.3, "heading": 48, "agl": 8.5, "pitch": 6, "back": 45},
+ {"id": "nr1-college", "name": "The peach college block with its galleries at St John's, from Nsawam Road", "x": -2138.0, "y": 2519.2, "heading": 256, "agl": 1.7, "pitch": 12, "back": 40},
+ {"id": "nr1-air", "name": "From 70 m, the white block with the mast, the peach college and the roofs below the flyover, looking south-west", "x": -2140.0, "y": 2540.0, "heading": 235, "agl": 70, "pitch": -26, "back": 130}
+]

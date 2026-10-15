@@ -1,0 +1,8 @@
+[
+ {"id": "wrl1-chopbar", "name": "The timber chop bar at Ngleshie Amanfro, from the road", "x": -13501.1, "y": -7022.7, "heading": 322, "agl": 1.7, "pitch": 10, "back": 22},
+ {"id": "wrl1-kiosks", "name": "The drinks kiosk and the container kiosks east of the KFC", "x": -13326.5, "y": -6967.8, "heading": 347, "agl": 1.7, "pitch": 10, "back": 16},
+ {"id": "wrl1-tyres", "name": "The tyre sellers' lean-to under the tree by Atta Mills Road", "x": -12179.3, "y": -6549.8, "heading": 149, "agl": 1.7, "pitch": 8, "back": 18},
+ {"id": "wrl1-taxirank", "name": "The Sampa Valley taxi rank shelter and the revenue kiosk", "x": -11812.0, "y": -6400.0, "heading": 160, "agl": 1.7, "pitch": 8, "back": 22},
+ {"id": "wrl1-weija", "name": "The kiosk row, the lean-to stalls and the white end block at the Weija junction", "x": -9265.0, "y": -5963.0, "heading": 322, "agl": 1.7, "pitch": 12, "back": 32},
+ {"id": "wrl1-air-weija", "name": "The Weija junction frontage, the bus shelter and the tile stalls from 80 m", "x": -9180.0, "y": -5935.0, "heading": 340, "agl": 80, "pitch": -28, "back": 160}
+]

@@ -142,11 +142,10 @@ export const specs: HeroSpec[] = [
   // ref: SV Aug 2024 (5.55628,-0.23193 h251) and (5.55597,-0.23194 h322)
   bld('w1286343681', '', { floors: 2, groundH: 3.4, floorH: 3.2, wall: '#b3aba1', base: '#958d84', trim: '#93aa7d', ledges: true, win: 'louvre',
     winW: 1.8, winH: 1.3, module: 2.4, frame: '#7f9a6c', front: { facing: 57, spread: 50 }, roof: 'hip', roofColour: '#b65a4b', pitch: 0.25, eaves: 0.5 }),
-  // A single-storey row of small shops in cream, green and yellow paint under lean-to roofs of grey sheets on timber
-  // posts, a low wall along the front. ref: SV Aug 2024 (5.55620,-0.23193 h256) and (5.55588,-0.23194 h316)
-  bld('w1286343684', '', { floors: 1, groundH: 3.2, wall: '#d8ceb3', front: { facing: 95 }, shops: true, shopModule: 3.0,
-    shutters: ['#c9a34c', '#6f9468', '#7a6a55'], roof: 'skillion', roofColour: '#8e8b84', pitch: 0.1, eaves: 0.5,
-    extra: { ground: { canopies: [{ sides: { facing: 95 }, depth: 2.2, h: 2.5, t: 0.08, colour: '#8e8b84', finish: 'sheet', slope: 0.3, posts: true }] } } }),
+  // Behind the row of lock-ups under the long lean-to (that row stands on w1286343685/83/82, korleBuRrw7: this spec
+  // first described it here): a low single-storey shop in faded pink render under a grey sheet roof, mostly hidden.
+  // ref: SV Aug 2024 (5.55620,-0.23193 h256)
+  kernel('w1286343684', '', 1, '#d9b8a8', '#8e8b84', { roof: 'skillion', groundH: 3.0, pitch: 0.1 }),
   // Bethel Prayer Ministry International: a long hall of three storeys in periwinkle-lilac render with tall paired
   // windows in cream frames on two rows, and at its north end a lighter lilac block one storey higher. ref: SV Aug 2024
   // (5.55620,-0.23193 h250) and (5.55588,-0.23194 h293)

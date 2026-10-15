@@ -1,0 +1,8 @@
+[
+ {"id": "kbl1-mamprobi-w", "name": "Mamprobi north side looking west: the beige church-hall building, the pink house, the grey front", "x": -2173.5, "y": -8415.4, "heading": 290, "agl": 1.7, "pitch": 12, "back": 25},
+ {"id": "kbl1-eduardo", "name": "The kiosks and sheds east of Eduardo Road, the EP school gatehouse opposite", "x": -2064.1, "y": -8440.5, "heading": 285, "agl": 1.7, "pitch": 12, "back": 25},
+ {"id": "kbl1-tecno", "name": "The white two-storey with the phone shop and the maroon-tiled lock-up", "x": -1881.7, "y": -8403.5, "heading": 300, "agl": 1.7, "pitch": 12, "back": 25},
+ {"id": "kbl1-posaj", "name": "The shop rows, the blue sun shades and the four-storey block-work building", "x": -1518.2, "y": -8341.8, "heading": 250, "agl": 1.7, "pitch": 12, "back": 30},
+ {"id": "kbl1-green", "name": "The green block at Okomfo Akuyea Street and the lock-up row opposite", "x": -1268.2, "y": -8287.8, "heading": 250, "agl": 1.7, "pitch": 12, "back": 30},
+ {"id": "kbl1-korlebu-air", "name": "Guggisberg Avenue at Korle Bu from 90 m: the fire station, the green block, the shop rows", "x": -1330.0, "y": -8300.0, "heading": 200, "agl": 90, "pitch": -28, "back": 160}
+]

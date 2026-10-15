@@ -1,0 +1,32 @@
+[
+ {
+  "id": "roxy-st",
+  "name": "The cinema front block from Kwame Nkrumah Avenue",
+  "x": 866.0,
+  "y": -5833.0,
+  "heading": 265,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "roxy-st2",
+  "name": "Roxy bus stop and the block behind it",
+  "x": 849.0,
+  "y": -5778.0,
+  "heading": 205,
+  "agl": 1.7,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "roxy-air",
+  "name": "The cinema hall from 60 m",
+  "x": 832.0,
+  "y": -5825.0,
+  "heading": 290,
+  "agl": 60,
+  "pitch": -30,
+  "back": 120
+ }
+]

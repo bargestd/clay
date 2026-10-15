@@ -273,8 +273,8 @@ function shopsBay(c: Ctx, sk: ShopsSkin, b: Bay, s0: number, s1: number, h0: num
   fq(c.op, f, s0, a, h0, h1, 0, g);
   fq(c.op, f, e, s1, h0, h1, 0, g);
   fq(c.op, f, a, e, top, h1, 0, g);
-  setOpaque(c.op, sk.pier, fin, 0.6, 0.45);
-  revealQuads(c.op, f, a, e, h0, top, -rv, g);
+  setOpaque(c.dt, sk.pier, fin, 0.6, 0.45);
+  revealQuads(c.dt, f, a, e, h0, top, -rv, g);
   if (pick < glazed) {
     // a glazed shopfront, lit inside (its light reaches the pavement at night)
     setFrame(c.gl, '#3b3e42', 0.06);
@@ -291,7 +291,7 @@ function shopsBay(c: Ctx, sk: ShopsSkin, b: Bay, s0: number, s1: number, h0: num
   setOpaque(c.op, sk.inside ?? '#3a3532', 'render', 0.35, 0.6);
   if (sy > h0 + 0.01) fq(c.op, f, a, e, h0, sy, -rv - 1.2, g);
   // the dark inside's side walls and ceiling, so an open shop reads as a room from an angle
-  if (sy > h0 + 0.01) revealQuads(c.op, f.shifted(-rv), a, e, h0, sy, -1.2, g);
+  if (sy > h0 + 0.01) revealQuads(c.dt, f.shifted(-rv), a, e, h0, sy, -1.2, g);
   const shutters = sk.shutters ?? SHUTTERS;
   setOpaque(c.op, shutters[(r >>> 14) % shutters.length], 'ribbed', 0.95, 0.5);
   fq(c.op, f, a, e, sy, top, -rv + 0.06, g);
@@ -434,9 +434,10 @@ function punchedBay(c: Ctx, sk: PunchedSkin, b: Bay, s0: number, s1: number, h0:
     fq(c.op, f, a, e, h0, wb, 0, g);
     fq(c.op, f, a, e, wt, h1, 0, g);
     prev = e;
-    // reveals: sides, sill and head, darker inside
-    setOpaque(c.op, sk.wall, fin, 0.62);
-    revealQuads(c.op, f, a, e, wb, wt, -rv, g);
+    // reveals: sides, sill and head, darker inside. Detail: beyond the detail range a recess of 15 cm is under a pixel,
+    // and these four quads were half of a punched facade's triangles in every pass and every shadow cascade
+    setOpaque(c.dt, sk.wall, fin, 0.62);
+    revealQuads(c.dt, f, a, e, wb, wt, -rv, g);
     // frame and glass
     const fw = 0.055;
     setOpaque(c.dt, sk.frame, 'metal', 0.9);
@@ -614,7 +615,7 @@ export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl
   const top = floorY(spec.floors);
   let ring = cleanRing(site.ring);
   if (spec.round) ring = roundRing(ring, spec.round);
-  const tiers: Tier[] = spec.tiers?.length ? spec.tiers : [{ floors: [0, spec.floors - 1] }];
+  const tiers: Tier[] = spec.tiers?.length ? fillTiers(spec.tiers, spec.floors) : [{ floors: [0, spec.floors - 1] }];
 
   // plinth from below the lowest ground to the ground floor
   const bottomOutline = tierOutline(ring, tiers[0]);
@@ -734,6 +735,20 @@ function colonnade(c: Ctx, outline: V2[], inner: V2[], col: NonNullable<NonNulla
       box(c.op, f, s - w / 2, s + w / 2, y0 - 0.3, y1, -w, 0, c.g, F_SIDES | F_BACK);
     }
   }
+}
+
+/** Tiers in floor order with any floors they leave out (below the first, between two, above the last) given a plain
+ *  tier of their own: a spec that only describes its set-back top floors would otherwise float them over nothing. */
+function fillTiers(given: Tier[], floors: number): Tier[] {
+  const out: Tier[] = [];
+  let next = 0;
+  for (const t of [...given].sort((a, b) => a.floors[0] - b.floors[0])) {
+    if (t.floors[0] > next) out.push({ floors: [next, t.floors[0] - 1] });
+    out.push(t);
+    next = Math.max(next, t.floors[1] + 1);
+  }
+  if (next <= floors - 1) out.push({ floors: [next, floors - 1] });
+  return out;
 }
 
 function signedPerimeter(r: V2[]): number {
@@ -935,8 +950,9 @@ function vaultRoof(c: Ctx, outline: V2[], top: number, vt: NonNullable<RoofSpec[
   const fr = obbFrame(outline, ov);
   const n = Math.max(1, Math.round(vt.n ?? 1));
   if (n > 1) {
-    // bays along the longer side, each vault spanning its bay and running across
-    const longU = fr.u1 - fr.u0 >= fr.v1 - fr.v0;
+    // bays along the longer side, each vault spanning its bay and running across (`across`: bays along the shorter
+    // side, the vaults running the long way, their arches to the short ends)
+    const longU = (fr.u1 - fr.u0 >= fr.v1 - fr.v0) !== !!vt.across;
     const [b0, b1] = longU ? [fr.u0, fr.u1] : [fr.v0, fr.v1], bw = (b1 - b0) / n;
     for (let k = 0; k < n; k++) vaultBay(c, fr, top, vt, wall, longU, b0 + k * bw, b0 + (k + 1) * bw);
     return;
@@ -989,7 +1005,9 @@ function gablesRoof(c: Ctx, outline: V2[], top: number, gb: NonNullable<RoofSpec
     setOpaque(c.op, gb.colour, gb.finish ?? 'ribbed', 1, 0.4);
     twoSided(c.op, Q(a, r0, yE), Q(m, r0, yE + rise), Q(m, r1, yE + rise), Q(a, r1, yE));
     twoSided(c.op, Q(m, r0, yE + rise), Q(e, r0, yE), Q(e, r1, yE), Q(m, r1, yE + rise));
-    setOpaque(c.op, wall, 'render', 0.9, 0.35);
+    // the end triangles: the wall's render, or sheet cladding of their own colour (`ends`)
+    if (gb.ends) setOpaque(c.op, gb.ends, gb.finish ?? 'ribbed', 1, 0.4);
+    else setOpaque(c.op, wall, 'render', 0.9, 0.35);
     for (const r of [r0 + ov, r1 - ov]) twoSided(c.op, Q(a, r, top), Q(e, r, top), Q(m, r, yE + rise), Q(m, r, yE + rise));
   }
 }
@@ -1528,10 +1546,20 @@ function canopy(c: Ctx, outline: V2[], can: Canopy, base: number): void {
     const t = can.t ?? 0.3;
     const fin: Finish = can.finish === 'sheet' ? 'ribbed' : can.finish === 'fabric' ? 'render' : 'acp';
     if (can.slope || can.colours) {
-      // awnings: sloped pieces with a valance along the front, small gaps between them
-      const piece = can.piece ?? 3.2;
+      // awnings: sloped pieces with a valance along the front, small gaps between them; with `posts` (and one colour) a
+      // lean-to: one sloped sheet carried on posts along its outer edge
+      const leanTo = !!can.posts && !can.colours;
+      const piece = leanTo ? f.len + 0.16 : can.piece ?? 3.2;
       const n = Math.max(1, Math.round(f.len / piece)), pl = f.len / n;
       const y0 = base + can.h, y1 = y0 - (can.slope ?? 0.6), d = can.depth;
+      if (leanTo) {
+        setOpaque(c.op, '#9a9a9a', 'metal');
+        const p = 0.12, np = Math.max(2, Math.round(f.len / 3.5) + 1), dp = d - 0.4, yp = y0 - (y0 - y1) * (dp / d);
+        for (let k = 0; k < np; k++) {
+          const s = 0.2 + (k * (f.len - 0.4 - p)) / (np - 1);
+          box(c.op, f, s, s + p, base - 0.3, yp, dp, dp + p, c.g, F_ALL);
+        }
+      }
       const X = (s: number, dd: number) => f.X(s, dd), Z = (s: number, dd: number) => f.Z(s, dd);
       for (let k = 0; k < n; k++) {
         const r = hash(c.seed, ri * 31 + k, 191);

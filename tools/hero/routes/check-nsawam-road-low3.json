@@ -1,0 +1,8 @@
+[
+ { "id": "nrl3-caprice", "name": "Caprice: the green gallery block with the mast, the red bicycle shade", "x": 310.4, "y": -2879.0, "heading": 250, "agl": 1.7, "pitch": 12, "back": 32 },
+ { "id": "nrl3-pink", "name": "Accra New Town east side: the pink two-storey block with its gallery", "x": 382.8, "y": -3299.1, "heading": 60, "agl": 1.7, "pitch": 12, "back": 24 },
+ { "id": "nrl3-bungalow", "name": "Accra New Town east side: the colonial bungalow and the derelict shells", "x": 398.3, "y": -3676.2, "heading": 100, "agl": 1.7, "pitch": 12, "back": 26 },
+ { "id": "nrl3-air", "name": "From 45 m: the car shades and the generator decks by the footbridge", "x": 370.0, "y": -3412.0, "heading": 20, "agl": 45, "pitch": -30, "back": 70 },
+ { "id": "nrl3-odo", "name": "Odo Rise east side: the carport and the verandah shops", "x": 402.4, "y": -3998.4, "heading": 75, "agl": 1.7, "pitch": 12, "back": 26 },
+ { "id": "nrl3-circle", "name": "From 40 m: the balustraded row and the frame at Circle", "x": 470.0, "y": -4318.0, "heading": 60, "agl": 40, "pitch": -25, "back": 70 }
+]

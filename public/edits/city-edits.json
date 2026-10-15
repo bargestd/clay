@@ -1,12 +1,22 @@
 {
  "v": 1,
- "structures": [],
+ "structures": [
+  {
+   "id": "fb-752897219",
+   "style": "arch"
+  }
+ ],
  "areas": [],
  "surfaces": [
   {
    "way": 42782261,
    "surface": "asphalt",
    "note": "Kobina, 10 Oct 2026: the road from the left fork of the Y junction at Tabora No. 6 is asphalt"
+  },
+  {
+   "way": 513959428,
+   "surface": "asphalt",
+   "note": "Route streets, 15 Oct 2026: Achimota Forest Road eastbound on the Apenkwa Interchange deck is asphalt (Street View Oct 2024), not pavers"
   }
  ],
  "savedAt": 1791594542806

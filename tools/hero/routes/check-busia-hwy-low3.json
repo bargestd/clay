@@ -1,0 +1,8 @@
+[
+ { "id": "bhl3-darkuman", "name": "The yellow-trimmed two-storey and the supermarket canopy at Darkuman Junction", "x": -4188.5, "y": -3454.1, "heading": 353, "agl": 1.7, "pitch": 12, "back": 30 },
+ { "id": "bhl3-forecourt", "name": "The parts shops and their forecourt canopy, the blue shed beside them", "x": -3637.0, "y": -3790.0, "heading": 47, "agl": 1.7, "pitch": 12, "back": 26 },
+ { "id": "bhl3-blueband", "name": "The yellow Blue Band walls and the kiosks at the lane", "x": -3157.0, "y": -4153.0, "heading": 198, "agl": 1.7, "pitch": 10, "back": 24 },
+ { "id": "bhl3-ringroad", "name": "The old cream two-storey and its one-storey wing by the Ring Road junction", "x": -2423.4, "y": -4579.3, "heading": 227, "agl": 1.7, "pitch": 12, "back": 22 },
+ { "id": "bhl3-kaneshie", "name": "The white-and-blue walkway block and the yellow two-storey", "x": -2352.7, "y": -4616.8, "heading": 244, "agl": 1.7, "pitch": 12, "back": 22 },
+ { "id": "bhl3-kaneshie-air", "name": "The Ring Road junction to the grey two-storey from 90 m, looking south", "x": -2370.0, "y": -4590.0, "heading": 200, "agl": 90, "pitch": -28, "back": 160 }
+]

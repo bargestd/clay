@@ -1,0 +1,8 @@
+[
+ {"id": "wr3-yellow", "name": "The salmon glass block, the yellow block and the pink house", "x": -11236.0, "y": -6312.0, "heading": 163, "agl": 1.7, "pitch": 12, "back": 42},
+ {"id": "wr3-warehouses", "name": "The pink house, the twin-vault warehouse and the slate-blue block with the green roof", "x": -11165.0, "y": -6320.0, "heading": 168, "agl": 1.7, "pitch": 12, "back": 40},
+ {"id": "wr3-decor", "name": "West African Decor Tiles, the Goil canopy and the vaulted warehouse row", "x": -11160.0, "y": -6222.0, "heading": 342, "agl": 1.7, "pitch": 14, "back": 42},
+ {"id": "wr3-palace", "name": "Palace Home Decor, the demolition plot and Palace (Super Save)", "x": -9905.0, "y": -6135.0, "heading": 345, "agl": 1.7, "pitch": 12, "back": 55},
+ {"id": "wr3-weija", "name": "Advance Body Sculpture and the Engen canopy at Weija junction", "x": -9350.0, "y": -5960.0, "heading": 345, "agl": 1.7, "pitch": 14, "back": 42},
+ {"id": "wr3-air-east", "name": "Lucky Oil, Pambros Salt, EU Chinatown and the cream blocks from 110 m", "x": -8760.0, "y": -5845.0, "heading": 150, "agl": 110, "pitch": -26, "back": 190}
+]

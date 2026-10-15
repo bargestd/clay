@@ -1,0 +1,8 @@
+[
+ { "id": "kbrl3-oblogo", "name": "The salmon two-storey with its canopy on posts at the Oblogo Road corner, from Ring Road West", "x": -1324.5, "y": -6049.0, "heading": 276, "agl": 1.7, "pitch": 12, "back": 20 },
+ { "id": "kbrl3-lockups", "name": "The row of lock-ups under grey lean-to roofs by the First Atlantic Bank, from the kerb", "x": -1329.0, "y": -5967.0, "heading": 262, "agl": 1.7, "pitch": 14, "back": 16 },
+ { "id": "kbrl3-yellow-low", "name": "The yellow bungalow with blue shutters, its gabled neighbour and the kiosks, from 14 m", "x": -1325.0, "y": -5898.0, "heading": 280, "agl": 14, "pitch": -20, "back": 34 },
+ { "id": "kbrl3-joeregi-low", "name": "The pink shop block with its open roof hall and the maroon lock-ups south of it, from 14 m", "x": -1300.0, "y": -5805.0, "heading": 295, "agl": 14, "pitch": -18, "back": 40 },
+ { "id": "kbrl3-tyres", "name": "The tyre sheds and the yellow bungalow beside the flyover, from 30 m", "x": -1210.0, "y": -5650.0, "heading": 300, "agl": 30, "pitch": -32, "back": 45 },
+ { "id": "kbrl3-air-giti", "name": "From 60 m: the lock-ups, the bungalows, the shops by the Giti building and the pink block with its roof hall", "x": -1312.0, "y": -5880.0, "heading": 285, "agl": 60, "pitch": -32, "back": 100 }
+]

@@ -1,0 +1,8 @@
+[
+ { "id": "bh1-market", "name": "The market stall rows by the Mallam footbridge from the road", "x": -6699.5, "y": -4187.5, "heading": 146, "agl": 1.7, "pitch": 10, "back": 40 },
+ { "id": "bh1-unicon", "name": "Unicom Chemist from the road", "x": -6545.1, "y": -3970.1, "heading": 358, "agl": 1.7, "pitch": 14, "back": 40 },
+ { "id": "bh1-pink", "name": "The pale pink corner block, the salmon block across the side street and Zenith Bank", "x": -6400.0, "y": -3890.0, "heading": 335, "agl": 1.7, "pitch": 12, "back": 50 },
+ { "id": "bh1-frame", "name": "The unfinished frame with its two pediments and Central Furniture Works", "x": -6186.7, "y": -3778.3, "heading": 308, "agl": 1.7, "pitch": 16, "back": 30 },
+ { "id": "bh1-east", "name": "The grey-clad block with the red hipped roof", "x": -5199.3, "y": -3354.4, "heading": 357, "agl": 1.7, "pitch": 16, "back": 30 },
+ { "id": "bh1-air-mid", "name": "Zenith Bank to the brown tiled block from 100 m: the pink blocks, the Shell canopy, the frame, the yellow house, the grey-blue shops", "x": -6180.0, "y": -3790.0, "heading": 330, "agl": 100, "pitch": -28, "back": 170 }
+]

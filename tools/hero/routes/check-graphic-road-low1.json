@@ -1,0 +1,8 @@
+[
+ {"id": "grl1-circle", "name": "The frame and the shop row beside the flyover at the circle, from the flyover deck", "x": -959.3, "y": -5451.6, "heading": 195, "agl": 8.5, "pitch": -4, "back": 26},
+ {"id": "grl1-markets", "name": "The three market blocks by Brewery Road", "x": 125.0, "y": -6062.0, "heading": 165, "agl": 1.7, "pitch": 14, "back": 26},
+ {"id": "grl1-sheds", "name": "The office block, the brewery's gabled warehouses and its front", "x": 225.0, "y": -6085.0, "heading": 245, "agl": 1.7, "pitch": 12, "back": 45},
+ {"id": "grl1-arcade", "name": "The Graphic works' arcade front", "x": 283.2, "y": -6106.4, "heading": 142, "agl": 1.7, "pitch": 10, "back": 38},
+ {"id": "grl1-air-west", "name": "Shelter, toilet, markets, brewery front and warehouses from 70 m", "x": 150.0, "y": -6065.0, "heading": 180, "agl": 70, "pitch": -30, "back": 110},
+ {"id": "grl1-air-east", "name": "The yards east of the Graphic junction, the colonial office and the gatehouses, from 45 m", "x": 690.0, "y": -6150.0, "heading": 10, "agl": 45, "pitch": -25, "back": 80}
+]

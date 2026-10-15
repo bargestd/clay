@@ -83,6 +83,28 @@ export const specs: HeroSpec[] = [
     skin: [{ skin: { kind: 'open', module: 3.4, colW: 0.12, colour: '#5f625f', fascia: 0.35, fasciaColour: '#b5504b' } }],
     roof: { parapet: 0 },
   },
+  // Behind Roxy bus stop: a long old two-storey block of yellowed cream render (OSM calls it a hut, and the kernel drew a
+  // pale blue metal shed), a stepped parapet, few small louvred windows upstairs, shop doors behind the shelter.
+  // ref: SV Sept 2024 (5.55759,-0.21230 h215)
+  bld('w776795996', '', {
+    floors: 2, groundH: 3.6, floorH: 3.2, wall: '#d8c8a2', trim: '#cbb98f', win: 'louvre', winW: 1.6, winH: 1.1, module: 4.4,
+    frame: '#5c5a52', front: { facing: 74 }, shops: { facing: 74 }, shopModule: 3.4, shopsClosed: 0.6, shopsGlazed: 0, parapet: 0.9,
+  }),
+  // The front block of the old cinema hall south of Roxy bus stop (OSM has it and the hall as roof parts, which the
+  // kernel drew as roofs floating on nothing): two storeys of white render framed in green, the upper floor one band
+  // of windows (film posters in them, left out), glazed shops under a grey sheet canopy, satellite dishes on the flat
+  // roof (not drawn). ref: SV Sept 2024 (5.55725,-0.21220 h265; 5.55696,-0.21212 h330), satellite
+  bld('p776795995', '', {
+    floors: 2, groundH: 3.6, floorH: 3.0, wall: '#eef0ec', trim: '#3b9a52', pilasters: true, ledges: true, win: 'dark', winW: 1.5,
+    winH: 1.4, module: 1.7, front: { facing: 74 }, shops: { facing: 74 }, shopModule: 3.2, shopsClosed: 0, shopsGlazed: 0.8,
+    canopy: { depth: 1.4, colour: '#b4b8b6' }, parapet: 0.4,
+  }),
+  // The hall behind it: a brown gabled sheet roof over a long hall, its walls hidden from the avenue (cream render
+  // and high louvred windows assumed). ref: satellite
+  bld('p776795994', '', {
+    floors: 1, groundH: 6.2, wall: '#e3dccb', win: 'louvre', winW: 1.2, winH: 0.9, sill: 4.4, module: 6.0, roof: 'gable',
+    roofColour: '#8b7158', pitch: 0.18, eaves: 0.5,
+  }),
   // 47 Kwame Nkrumah Avenue: two storeys of white render between green pilasters, louvred windows in pairs, shops with
   // arched windows along the avenue, a hipped roof of beige-brown sheet. ref: SV Sept 2024 (5.55695,-0.21212 h276;
   // 5.55676,-0.21207 h313)

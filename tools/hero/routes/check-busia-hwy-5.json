@@ -1,0 +1,8 @@
+[
+ { "id": "bh5-west", "name": "The side-street corner by Kaneshie First Light from 30 m: cream house, brick blocks, white balcony block", "x": -2232.0, "y": -4612.0, "heading": 30, "agl": 30, "pitch": -15, "back": 70 },
+ { "id": "bh5-pink", "name": "The pink five-storey block, the pink balcony block and the unfinished block", "x": -2162.0, "y": -4742.0, "heading": 205, "agl": 1.7, "pitch": 16, "back": 40 },
+ { "id": "bh5-mina", "name": "The Mina Chemicals block, its pink bay and the lock-ups", "x": -2260.1, "y": -4677.9, "heading": 196, "agl": 1.7, "pitch": 14, "back": 26 },
+ { "id": "bh5-firstbridge", "name": "The white, salmon, green and mauve blocks at Kaneshie First footbridge", "x": -1912.0, "y": -4882.0, "heading": 225, "agl": 1.7, "pitch": 12, "back": 40 },
+ { "id": "bh5-fidelity", "name": "The unfinished four-storey block, the blue block and the Fidelity Bank branch", "x": -1720.0, "y": -5020.0, "heading": 208, "agl": 1.7, "pitch": 14, "back": 45 },
+ { "id": "bh5-air", "name": "The east end from 90 m: the Kaneshie Second footbridge block, the market's red block, the First footbridge row", "x": -1830.0, "y": -4930.0, "heading": 215, "agl": 90, "pitch": -26, "back": 150 }
+]

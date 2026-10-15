@@ -1,0 +1,8 @@
+[
+ {"id": "wr1-west", "name": "The beige, sage and green galleried blocks at Ngleshi Amanfro, north side, opposite West Hills Mall", "x": -13905.0, "y": -6968.0, "heading": 18, "agl": 1.7, "pitch": 12, "back": 40},
+ {"id": "wr1-gallery", "name": "The long galleried block and the blue-grey block at Weija, north side", "x": -13735.0, "y": -7008.0, "heading": 337, "agl": 1.7, "pitch": 12, "back": 36},
+ {"id": "wr1-kfc", "name": "KFC with its games lounge on the roof, the Shell canopy beyond, south side", "x": -13510.0, "y": -7105.0, "heading": 162, "agl": 1.7, "pitch": 10, "back": 45},
+ {"id": "wr1-bank", "name": "The bank with the dark standing-seam roof and the villa with sea-green piers, south side east of Weija junction", "x": -13060.0, "y": -6935.0, "heading": 170, "agl": 1.7, "pitch": 12, "back": 42},
+ {"id": "wr1-east", "name": "The salmon and the blue-trimmed arcaded blocks by Atta Mills Road, south side", "x": -12405.0, "y": -6668.0, "heading": 170, "agl": 1.7, "pitch": 12, "back": 45},
+ {"id": "wr1-air", "name": "From 80 m, the ADB branch, the hotel and the blocks east to Amalena Plaza, looking south-east", "x": -12880.0, "y": -6860.0, "heading": 140, "agl": 80, "pitch": -28, "back": 150}
+]

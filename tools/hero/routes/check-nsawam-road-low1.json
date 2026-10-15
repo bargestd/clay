@@ -1,0 +1,8 @@
+[
+ { "id": "nrl1-achimota-row", "name": "The Achimota lock-ups and kiosks and the four-storey grey block from the road", "x": -1151.3, "y": 1026.0, "heading": 257, "agl": 1.7, "pitch": 12, "back": 25 },
+ { "id": "nrl1-golfhills", "name": "The market shed and the two blue lock-up rows at the Golf Hills turn", "x": -1253.5, "y": 1306.3, "heading": 42, "agl": 1.7, "pitch": 12, "back": 22 },
+ { "id": "nrl1-white-two", "name": "The white two-storey shop block with the blue veranda and the chop bar north of it", "x": -1117.1, "y": 892.9, "heading": 250, "agl": 1.7, "pitch": 14, "back": 25 },
+ { "id": "nrl1-apenkwa-west", "name": "Fashion World and its neighbour on their plinth, the shacks below the road behind the camera", "x": -706.0, "y": -283.2, "heading": 246, "agl": 1.7, "pitch": 12, "back": 26 },
+ { "id": "nrl1-air-achimota", "name": "Achimota north of the interchange from 100 m: the lock-ups, the grey block, the white block, the chop bar", "x": -1135.0, "y": 990.0, "heading": 250, "agl": 100, "pitch": -28, "back": 170 },
+ { "id": "nrl1-air-apenkwa", "name": "Apenkwa from 90 m: the kiosks by the Total station, the timber houses, Fashion World, the shacks below the road", "x": -705.0, "y": -235.0, "heading": 250, "agl": 90, "pitch": -28, "back": 150 }
+]

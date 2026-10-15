@@ -1,0 +1,8 @@
+[
+ { "id": "kbr4-tithe", "name": "The green block, Tithe House and the red-ended block from Guggisberg Avenue", "x": -1297.0, "y": -8314.0, "heading": 165, "agl": 1.7, "pitch": 12, "back": 28 },
+ { "id": "kbr4-cbg", "name": "The bank branch with its columns and the red-ended block", "x": -1366.7, "y": -8332.5, "heading": 154, "agl": 1.7, "pitch": 14, "back": 30 },
+ { "id": "kbr4-post", "name": "Mamprobi Post Office's vaults from Guggisberg Avenue", "x": -1906.4, "y": -8453.5, "heading": 206, "agl": 1.7, "pitch": 10, "back": 40 },
+ { "id": "kbr4-mid-air", "name": "Guggisberg Avenue from 70 m: the fire station, ECG, 93 and 124 Guggisberg Avenue", "x": -1500.0, "y": -8330.0, "heading": 200, "agl": 70, "pitch": -28, "back": 130 },
+ { "id": "kbr4-mamprobi-air", "name": "Mamprobi from 90 m: post office, Shell, the school blocks", "x": -1990.0, "y": -8450.0, "heading": 215, "agl": 90, "pitch": -28, "back": 160 },
+ { "id": "kbr4-rrw-school-air", "name": "The school compound on Ring Road West by the lagoon from 70 m", "x": -225.0, "y": -8410.0, "heading": 255, "agl": 70, "pitch": -25, "back": 140 }
+]

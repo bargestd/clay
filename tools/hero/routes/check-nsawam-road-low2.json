@@ -1,0 +1,8 @@
+[
+ { "id": "nl2-tesano-stop", "name": "Tesano bus stop: the two shelters and the red ticket kiosk from the road", "x": -619.6, "y": -630.2, "heading": 85, "agl": 1.7, "pitch": 12, "back": 25 },
+ { "id": "nl2-tyres", "name": "The white shops with blue awnings, the orange-door shop, the grey lock-ups and the green lock-up row", "x": -601.7, "y": -816.6, "heading": 65, "agl": 1.7, "pitch": 12, "back": 30 },
+ { "id": "nl2-abeka-east", "name": "The kiosks by the Abeka Junction traffic lights", "x": -556.2, "y": -939.5, "heading": 70, "agl": 1.7, "pitch": 14, "back": 25 },
+ { "id": "nl2-abeka-west", "name": "The kiosk row south of Abeka Junction, west side: the glazed food kiosk, the red container, the green lock-up", "x": -504.2, "y": -1124.3, "heading": 250, "agl": 1.7, "pitch": 14, "back": 22 },
+ { "id": "nl2-air-kotobabi", "name": "The shacks under the embankment at Kotobabi from 60 m", "x": -650.0, "y": -315.0, "heading": 110, "agl": 60, "pitch": -30, "back": 100 },
+ { "id": "nl2-gctu", "name": "The stalls and lock-ups by GCTU from the road: the clothes stall, the dress kiosk, the bag shop, the boutique", "x": -352.0, "y": -1323.5, "heading": 62, "agl": 1.7, "pitch": 12, "back": 28 }
+]

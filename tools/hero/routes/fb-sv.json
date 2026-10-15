@@ -1,0 +1,62 @@
+[
+ {
+  "id": "fb-kan1",
+  "name": "fb-kan1",
+  "x": -1998.2,
+  "y": -4804.4,
+  "heading": 120,
+  "agl": 2.5,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "fb-ashami",
+  "name": "fb-ashami",
+  "x": -810.7,
+  "y": 772.4,
+  "heading": 163,
+  "agl": 2.5,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "fb-jak2",
+  "name": "fb-jak2",
+  "x": -1730.7,
+  "y": 1984.4,
+  "heading": 326,
+  "agl": 2.5,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "fb-kan2",
+  "name": "fb-kan2",
+  "x": -1724.4,
+  "y": -4968.6,
+  "heading": 302,
+  "agl": 2.5,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "fb-nsawam",
+  "name": "fb-nsawam",
+  "x": 375.0,
+  "y": -3410.6,
+  "heading": 180,
+  "agl": 2.5,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "fb-mallam",
+  "name": "fb-mallam",
+  "x": -6592.7,
+  "y": -4059.0,
+  "heading": 240,
+  "agl": 2.5,
+  "pitch": 8,
+  "back": 0
+ }
+]

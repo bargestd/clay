@@ -1,0 +1,8 @@
+[
+ {"id": "bhl2-odorkor", "name": "The glazed blue two-storey, its verandah and the kiosks east of Odorkor junction", "x": -4872.0, "y": -3336.0, "heading": 200, "agl": 1.7, "pitch": 12, "back": 30},
+ {"id": "bhl2-yellow", "name": "The yellow two-storey rows with slatted balconies west of the junction", "x": -4711.7, "y": -3292.9, "heading": 233, "agl": 1.7, "pitch": 12, "back": 30},
+ {"id": "bhl2-lockups", "name": "The lock-up rows under rusty lean-tos and the blue-roofed block house", "x": -4575.5, "y": -3313.8, "heading": 215, "agl": 1.7, "pitch": 12, "back": 28},
+ {"id": "bhl2-kwashieman", "name": "The galleried shop block with three gables, the green kiosk and the tile shops", "x": -4387.9, "y": -3418.5, "heading": 240, "agl": 1.7, "pitch": 14, "back": 32},
+ {"id": "bhl2-darkuman", "name": "The lock-ups, the green stall awning and the yellow Otaten block towards Darkuman", "x": -4326.5, "y": -3447.2, "heading": 215, "agl": 1.7, "pitch": 12, "back": 28},
+ {"id": "bhl2-air", "name": "Kwashieman from 90 m, looking south-west over both sides of the road", "x": -4340.0, "y": -3430.0, "heading": 215, "agl": 90, "pitch": -28, "back": 160}
+]

@@ -1,0 +1,8 @@
+[
+ { "id": "bh4-west", "name": "The car showroom, the gallery shops, the tiled bank block and the pale green U from the road", "x": -3583.0, "y": -3806.5, "heading": 45, "agl": 1.7, "pitch": 14, "back": 40 },
+ { "id": "bh4-obrapa", "name": "The dark grey block, its sliver, the galleried white block and Obrapa House beyond", "x": -3313.0, "y": -4077.0, "heading": 236, "agl": 1.7, "pitch": 14, "back": 35 },
+ { "id": "bh4-goil", "name": "The breeze-block building, the white block and the yellow block with the green roof", "x": -3254.8, "y": -4100.8, "heading": 240, "agl": 1.7, "pitch": 16, "back": 25 },
+ { "id": "bh4-firstbank", "name": "FirstBank Ghana, the white gatehouse and the grey three-storey block, south side", "x": -3580.1, "y": -3918.7, "heading": 215, "agl": 1.7, "pitch": 14, "back": 35 },
+ { "id": "bh4-grace", "name": "The terracotta block, the peach block and its lean-to shops, Grace Chapel", "x": -2642.2, "y": -4479.7, "heading": 200, "agl": 1.7, "pitch": 14, "back": 30 },
+ { "id": "bh4-air", "name": "Kaneshie First Light junction from 90 m: the blue glass corner block, the ochre block behind it, the shop rows south", "x": -2320.0, "y": -4600.0, "heading": 30, "agl": 90, "pitch": -28, "back": 150 }
+]

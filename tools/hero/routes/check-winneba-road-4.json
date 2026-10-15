@@ -1,0 +1,8 @@
+[
+ { "id": "wr4-masjid", "name": "Masjid Al-Noor and its minarets, from the N1", "x": -8088.4, "y": -5584.9, "heading": 129, "agl": 1.7, "pitch": 12, "back": 29 },
+ { "id": "wr4-mint", "name": "The mint-green gallery block, the pink-and-grey block and the chop-bar row (McCarthy Hill, 2016)", "x": -7817.0, "y": -5250.0, "heading": 285, "agl": 1.7, "pitch": 14, "back": 36 },
+ { "id": "wr4-benjys", "name": "Benjy's Lodge and the grey shop block with the colonnade", "x": -7753.7, "y": -5295.2, "heading": 153, "agl": 1.7, "pitch": 12, "back": 35 },
+ { "id": "wr4-shepherd", "name": "Good Shepherd Plaza and the jade-green block", "x": -7561.9, "y": -4870.8, "heading": 115, "agl": 1.7, "pitch": 12, "back": 28 },
+ { "id": "wr4-faith", "name": "Assemblies of God, Faith Chapel", "x": -7542.2, "y": -4654.0, "heading": 302, "agl": 1.7, "pitch": 12, "back": 33 },
+ { "id": "wr4-mallam-air", "name": "From the corner kiosk to the Suiming block at Mallam, from 80 m", "x": -7450.0, "y": -4690.0, "heading": 115, "agl": 80, "pitch": -28, "back": 150 }
+]

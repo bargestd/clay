@@ -1,0 +1,42 @@
+[
+ {
+  "id": "ap-side",
+  "name": "Apenkwa: the span over Nsawam Road from the south-west",
+  "x": -1008.0,
+  "y": 1131.0,
+  "heading": 20,
+  "agl": 6,
+  "pitch": 4,
+  "back": 90
+ },
+ {
+  "id": "ap-n6",
+  "name": "Apenkwa: under the span on Nsawam Road",
+  "x": -1012.0,
+  "y": 1100.0,
+  "heading": 340,
+  "agl": 1.7,
+  "pitch": 6,
+  "back": 0
+ },
+ {
+  "id": "ap-air",
+  "name": "Apenkwa from 50 m",
+  "x": -1030.0,
+  "y": 1130.0,
+  "heading": 45,
+  "agl": 50,
+  "pitch": -28,
+  "back": 140
+ },
+ {
+  "id": "ap-deck",
+  "name": "Apenkwa: on the deck heading east",
+  "x": -1062.0,
+  "y": 1127.0,
+  "heading": 85,
+  "agl": 7.6,
+  "pitch": 2,
+  "back": 0
+ }
+]

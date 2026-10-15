@@ -1,0 +1,8 @@
+[
+ { "id": "kbrl2-56gug", "name": "The stalls and the green kiosk east of 56 Guggisberg Avenue", "x": -913.0, "y": -8221.0, "heading": 190, "agl": 1.7, "pitch": 12, "back": 18 },
+ { "id": "kbrl2-pavilion", "name": "The stall row, the pharmacy pavilion and the stalls before the pink house", "x": -755.0, "y": -8186.0, "heading": 155, "agl": 1.7, "pitch": 12, "back": 18 },
+ { "id": "kbrl2-row", "name": "The long old shop row under its hipped roof, 1 Guggisberg Avenue", "x": -589.0, "y": -8160.0, "heading": 130, "agl": 1.7, "pitch": 10, "back": 28 },
+ { "id": "kbrl2-kiss", "name": "The red restaurant and the turquoise two-storey block", "x": -482.0, "y": -8131.0, "heading": 165, "agl": 1.7, "pitch": 14, "back": 17 },
+ { "id": "kbrl2-pharm", "name": "Health Light Pharmacy and Direct Pharmacy", "x": -418.0, "y": -8116.0, "heading": 172, "agl": 1.7, "pitch": 14, "back": 16 },
+ { "id": "kbrl2-rrw-air", "name": "Ring Road West's kiosks and the coffin-makers' shed from 30 m", "x": -1245.0, "y": -6265.0, "heading": 250, "agl": 30, "pitch": -28, "back": 55 }
+]

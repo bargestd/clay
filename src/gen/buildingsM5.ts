@@ -111,13 +111,17 @@ function applyOverride(bp: BuildingPlan, spec: HeroSpec): void {
   bp.roof = plan;
   bp.pitched = plan.style === ST.hip || plan.style === ST.gable || plan.style === ST.skillion;
   // (floors 0: the editor changed only the roof or the walls, and the data's height stands: src/gen/worldEdits.ts)
-  if (spec.floors > 0) bp.hgt = (spec.groundH ?? 3.2) + (spec.floors - 1) * (spec.floorH ?? 3.1) + (bp.pitched ? 0.8 : 0.25);
+  // (a plinth raises the authored walls, src/gen/hero/build.ts, so the roof over them goes up with it)
+  if (spec.floors > 0) bp.hgt = (spec.plinth ?? 0) + (spec.groundH ?? 3.2) + (spec.floors - 1) * (spec.floorH ?? 3.1) + (bp.pitched ? 0.8 : 0.25);
   bp.yEave = bp.pitched ? bp.g + Math.max(bp.hgt - 0.8, 2.4) : bp.g + bp.hgt - 0.25;
   if (ov.wall) bp.wallC = hexLinear(ov.wall);
   if (ov.roofColour) bp.roofC = hexLinear(ov.roofColour);
   if (ov.wallMat) bp.wallCls = ov.wallMat === 'render' ? CLS.wall : CLS[ov.wallMat];
   // the authored skin draws the walls (src/gen/hero): the kernel's walls shrink to nothing under its roof
   if (ov.roofOnly) bp.yBase = bp.yEave - 0.02;
+  // a footprint the data calls a roof on posts (OSM building:part=roof) that the street shows is a building: its
+  // walls go down to the ground, not 0.5 m under the eaves
+  else if (bp.typ === TYP.carport) bp.yBase = bp.minh > 0 ? bp.g + bp.minh : bp.gmin - 0.6;
 }
 
 /** `skip`: pack building indices drawn by someone else (authored buildings, src/gen/hero); `overrides`: buildings built

@@ -1,0 +1,62 @@
+[
+ {
+  "id": "bh7-furniture",
+  "name": "The cream lock-up with its green gabled roof and the brown furniture showroom on its white posts",
+  "x": -6355.4,
+  "y": -3888.7,
+  "heading": 20,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 28
+ },
+ {
+  "id": "bh7-grey",
+  "name": "Across the road: the bare grey two-storey with its lean-to, the curtain kiosk and the lilac chop bar",
+  "x": -6350.7,
+  "y": -3937.2,
+  "heading": 205,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 30
+ },
+ {
+  "id": "bh7-eagle",
+  "name": "The contractor's white stores, the glass kiosk with its red awning, the tarpaulin stall and the kiosks",
+  "x": -6309.2,
+  "y": -3921.0,
+  "heading": 120,
+  "agl": 1.7,
+  "pitch": 10,
+  "back": 25
+ },
+ {
+  "id": "bh7-page",
+  "name": "Past the Page Centre corner: the red-tent glass kiosk, the site cabins, the purple lock-ups and the red lock-up",
+  "x": -5978.0,
+  "y": -3726.2,
+  "heading": 150,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 28
+ },
+ {
+  "id": "bh7-bags",
+  "name": "The bag and sandal stalls, the provisions shop, the repair yard and the grey lock-up",
+  "x": -5351.1,
+  "y": -3458.7,
+  "heading": 235,
+  "agl": 1.7,
+  "pitch": 10,
+  "back": 30
+ },
+ {
+  "id": "bh7-air-tawia",
+  "name": "From 100 m: Tawia Street corner kiosks, the furniture workshops and the bag stalls",
+  "x": -5450.0,
+  "y": -3480.0,
+  "heading": 330,
+  "agl": 100,
+  "pitch": -28,
+  "back": 170
+ }
+]

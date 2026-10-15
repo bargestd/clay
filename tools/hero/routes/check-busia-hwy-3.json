@@ -1,0 +1,8 @@
+[
+ { "id": "bh3-funeral", "name": "The Accra Funeral Centre, the kiosk and the police station", "x": -4122.2, "y": -3598.5, "heading": 196, "agl": 1.7, "pitch": 14, "back": 35 },
+ { "id": "bh3-kolatcon", "name": "The beige balcony block and the five-storey Kolatcon block", "x": -4035.0, "y": -3540.0, "heading": 40, "agl": 1.7, "pitch": 14, "back": 35 },
+ { "id": "bh3-banks", "name": "Larteley House, the appliance shop, the green phone shop, KAAF with Ecobank and CBG", "x": -3955.0, "y": -3680.0, "heading": 220, "agl": 1.7, "pitch": 12, "back": 45 },
+ { "id": "bh3-junction", "name": "The pastel shophouse row and the phone shop under its unfinished frame", "x": -3830.0, "y": -3757.0, "heading": 215, "agl": 1.7, "pitch": 14, "back": 35 },
+ { "id": "bh3-church-air", "name": "The church and its tower, the Crossfire block and Bank Sahel from 60 m", "x": -3965.0, "y": -3570.0, "heading": 30, "agl": 60, "pitch": -22, "back": 100 },
+ { "id": "bh3-air-sw", "name": "The south side from 110 m: the service-road blocks, the banks, the junction", "x": -3940.0, "y": -3650.0, "heading": 220, "agl": 110, "pitch": -28, "back": 190 }
+]

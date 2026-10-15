@@ -238,7 +238,7 @@ export const specs: HeroSpec[] = [
   },
   // An old two-storey shophouse in pale yellow render with timber louvre shutters and string courses, the ground floor
   // set back behind a colonnade of square columns, a hipped rusty sheet roof. ref: SV Sept 2024 (5.56344,-0.21395 h285)
-  shophouse('w457039134', '', { floors: 2, groundH: 4.0, floorH: 3.4, wall: '#dcd0a6', trim: '#d1c59c', front: { facing: 74 }, frame: '#6a5a48', winW: 1.2, winH: 1.7,
+  shophouse('w457039134', '', { floors: 2, groundH: 4.0, floorH: 3.4, wall: '#e2cf98', trim: '#d6c48f', front: { facing: 74 }, frame: '#6a5a48', winW: 1.2, winH: 1.7,
     module: 3.0, roofColour: '#7c7366', eaves: 0.7, shutters: ['#5c5a55'], extra: { ground: { colonnade: { inset: 2.4, module: 3.6, colW: 0.45, colour: '#e0d8bd' } } } }),
   // Four storeys of white render: shops with teal, red and blue shutters on the ground floor, barred windows above, a
   // balustraded balcony floor and a top floor with teal panels (the pharmacy and chambers signs left out).

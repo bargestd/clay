@@ -1,0 +1,9 @@
+[
+ { "id": "nr2-amankwa", "name": "Amankwa Plaza, the white gabled block and the white-and-blue block", "x": -1852.0, "y": 2075.0, "heading": 245, "agl": 1.7, "pitch": 14, "back": 45 },
+ { "id": "nr2-glass", "name": "The glass block with the red band and the grey panel office by the footbridge", "x": -1699.9, "y": 2018.3, "heading": 66, "agl": 1.7, "pitch": 14, "back": 45 },
+ { "id": "nr2-checker", "name": "Amadak Enterprise, the green house, the open shed and the glass box", "x": -1509.6, "y": 1553.0, "heading": 240, "agl": 1.7, "pitch": 12, "back": 40 },
+ { "id": "nr2-banks", "name": "Republic Bank and Instyle House (ADB)", "x": -1412.0, "y": 1566.0, "heading": 55, "agl": 1.7, "pitch": 14, "back": 35 },
+ { "id": "nr2-zenith", "name": "Zenith Bank, the single storey behind the fence and the red kiosk", "x": -1352.5, "y": 1477.2, "heading": 80, "agl": 1.7, "pitch": 12, "back": 30 },
+ { "id": "nr2-juliana", "name": "Juliana House, the arched cream block and the white shop row", "x": -1275.0, "y": 1360.0, "heading": 60, "agl": 1.7, "pitch": 14, "back": 35 },
+ { "id": "nr2-air", "name": "Neoplan to the banks from 110 m, looking south-east down the road", "x": -1520.0, "y": 1660.0, "heading": 150, "agl": 110, "pitch": -26, "back": 190 }
+]

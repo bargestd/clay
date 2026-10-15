@@ -1,0 +1,8 @@
+[
+ { "id": "bh2-anointed", "name": "Ernest Chemists and Anointed House across the road", "x": -5122.0, "y": -3318.0, "heading": 345, "agl": 1.7, "pitch": 16, "back": 42 },
+ { "id": "bh2-shops", "name": "The white and beige shop blocks and the brick-topped block", "x": -5049.6, "y": -3390.9, "heading": 192, "agl": 1.7, "pitch": 14, "back": 34 },
+ { "id": "bh2-monastery-air", "name": "The Hindu Monastery's domed temple and its white block from 40 m", "x": -4978.0, "y": -3395.0, "heading": 200, "agl": 40, "pitch": -22, "back": 75 },
+ { "id": "bh2-corner", "name": "The three-storey corner block with red shutters and balconies", "x": -4669.1, "y": -3302.9, "heading": 200, "agl": 1.7, "pitch": 18, "back": 24 },
+ { "id": "bh2-hudgsins-air", "name": "Hudgsins House, the concrete frame behind it and the tiled block from 35 m", "x": -4300.0, "y": -3362.0, "heading": 15, "agl": 35, "pitch": -18, "back": 70 },
+ { "id": "bh2-air", "name": "Darkuman junction from 90 m: Perez Chapel, Gloryland Hotel, Marshalls, the peach block", "x": -4200.0, "y": -3480.0, "heading": 205, "agl": 90, "pitch": -28, "back": 150 }
+]

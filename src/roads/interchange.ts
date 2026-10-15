@@ -34,7 +34,25 @@ class Grow<T extends Float32Array | Uint8Array | Uint32Array | Uint16Array> {
 
 /** Deck edges as Street View shows them (Oct 2024): a low concrete parapet with a steel railing of posts and three rails
  *  instead of the default F-shape barrier. */
-const EDGE: Record<string, 'f' | 'rail'> = { 'ic-circle': 'rail', 'ic-obetsebi': 'rail' };
+const EDGE: Record<string, 'f' | 'rail'> = { 'ic-circle': 'rail', 'ic-obetsebi': 'rail', 'ic-apenkwa': 'rail', 'ic-achimota': 'rail' };
+
+/** Long spans that stay up between their ends, as Street View shows them (the elevation solve keeps a long bridge only
+ *  as high as the roads it crosses need, so the Achimota flyover sat 1 to 2.5 m above the ground for most of its 484 m
+ *  and its girder became a wall; the real deck is about 6 m up on V piers, cars parked under it): a span deck longer
+ *  than `minLen` rises from its ends at `grade` to `h` m above the ground and holds that height. */
+const HOLD: Record<string, { h: number; grade: number; minLen: number }> = { 'ic-achimota': { h: 6.5, grade: 0.05, minLen: 200 } };
+
+function held(path: [number, number][], e: number[], hold: { h: number; grade: number; minLen: number }): number[] {
+  const s = [0];
+  for (let i = 1; i < path.length; i++) s.push(s[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+  const L = s[s.length - 1];
+  if (L < hold.minLen) return e;
+  return e.map((h, i) => {
+    const fromStart = s[i] < L - s[i];
+    const end = fromStart ? e[0] : e[e.length - 1];
+    return Math.max(h, Math.min(hold.h, end + hold.grade * (fromStart ? s[i] : L - s[i])));
+  });
+}
 
 /**
  * Build a kit in its own axes: u along the heading, v to its left (the root object places it). `ground(u, v)` is the
@@ -52,14 +70,16 @@ export function buildInterchange(site: InterchangeSite, e: StructureEdit | undef
     const de = e?.decks?.[kd.id];
     if (de?.hidden) return;
     const dh = de?.dh ?? 0;
+    const span = de?.span ?? kd.span;
+    const e0 = span && HOLD[site.id] ? held(kd.path, kd.e, HOLD[site.id]) : kd.e;
     // levels scale the height above the ground; a raised or lowered deck keeps its ends where they meet the ground
-    const eh = kd.e.map((h) => {
+    const eh = e0.map((h) => {
       if (h < 0.05) return h;        // on or below the land as it was (a slip road down into a cutting): as given
       const base = Math.max(0.07, (h - 0.1) * levels);
       const tie = Math.min(1, Math.max(0, (h - 0.5) / 2.5));
       return Math.max(0.07, base + dh * tie);
     });
-    const d = makeDeck({ k: i, W: kd.w, span: de?.span ?? kd.span, layer: kd.mat, lanes: kd.lanes, oneway: kd.oneway,
+    const d = makeDeck({ k: i, W: kd.w, span, layer: kd.mat, lanes: kd.lanes, oneway: kd.oneway,
       x: kd.path.map((p) => p[0] * su), y: kd.path.map((p) => p[1] * sv), e: eh, fl: kd.fl }, env);
     if (d) { decks.push(d); deckIds.push(kd.id); }
   });

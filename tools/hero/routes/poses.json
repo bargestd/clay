@@ -358,5 +358,45 @@
   "agl": 1.7,
   "pitch": 12,
   "back": 30
+ },
+ {
+  "id": "kn-adabraka-low",
+  "name": "Kwame Nkrumah Ave in Adabraka from 45 m, looking north",
+  "x": 760,
+  "y": -5450,
+  "heading": 350,
+  "agl": 45,
+  "pitch": -14,
+  "back": 140
+ },
+ {
+  "id": "kn-tudu-low",
+  "name": "Kwame Nkrumah Ave at Tudu and COCOBOD from 40 m, looking north",
+  "x": 1000,
+  "y": -6550,
+  "heading": 5,
+  "agl": 40,
+  "pitch": -12,
+  "back": 150
+ },
+ {
+  "id": "ns-avenor-low",
+  "name": "Nsawam Road at Avenor from 45 m, looking north",
+  "x": 330,
+  "y": -3200,
+  "heading": 350,
+  "agl": 45,
+  "pitch": -14,
+  "back": 150
+ },
+ {
+  "id": "dbg-roxy",
+  "name": "Roxy bus stop area from 50 m, south",
+  "x": 520,
+  "y": -4630,
+  "heading": 0,
+  "agl": 50,
+  "pitch": -35,
+  "back": 80
  }
 ]

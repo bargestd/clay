@@ -270,11 +270,14 @@ export interface RoofSpec {
   /** a barrel vault over the outline's oriented bounding rectangle (warehouses, market halls, workshops): its rise
    *  above the wall top (m), running along the longer side (or across, `across`), the arched ends walled in */
   vault?: { rise: number; colour: Hex; finish?: 'tile' | 'metal' | 'ribbed'; across?: boolean; overhang?: number;
-    /** several vaults side by side (n > 1): the bays split the longer side and each vault runs across it */
+    /** several vaults side by side (n > 1): the bays split the longer side and each vault runs across it (with
+     *  `across`, the bays split the shorter side and the vaults run the long way) */
     n?: number };
   /** a row of `n` gabled bays over the oriented bounding rectangle (folded-plate and sawtooth roofs, a row of sheds
    *  under one outline): the bays split the longer side, each ridge running across it (or along it, `along`) */
-  gables?: { n: number; pitch: number; colour: Hex; finish?: 'tile' | 'metal' | 'ribbed'; along?: boolean; overhang?: number };
+  gables?: { n: number; pitch: number; colour: Hex; finish?: 'tile' | 'metal' | 'ribbed'; along?: boolean; overhang?: number;
+    /** the gable end triangles clad in sheet of this colour (default: the wall's render) */
+    ends?: Hex };
 }
 
 export interface Canopy {
