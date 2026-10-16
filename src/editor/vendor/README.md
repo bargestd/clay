@@ -35,7 +35,7 @@ SVG in `ui/vendor/`), `toolDockTab.ts`, `useDismissOnOutside.ts`, `usePerf.ts`, 
 `viewport/zoomShortcut.ts`, `zoomGesture.ts`; `modules/roads/` (Clay's road tools: `compositeGroup.ts`,
 `roadEntity.ts`, `roadEditing.ts`, `roadsMenu.ts`, `nodeSelection.ts`, `networkFromEntities.ts`,
 `roadMeshesFromEntities.ts`, `roadStats.ts`, `RoadsPanel.tsx`); `modules/shared/planarTransform.ts`, `pathNodes.ts`;
-`modules/terrain/` (Clay's sculpt brushes: `sculptModifiers.ts`, `SculptHud.tsx`, `sculptHud.css`) and
+`modules/terrain/` (Clay's sculpt brushes: `sculptHud.css`) and
 `math/` (`heightfield.ts`, `noise.ts`, `prng.ts`, what the brushes run on). The brushes are given a small heightfield
 round each stamp by `src/editor/modules/sculpt.tsx`: Clay's whole-world heightfield would be 42 million points here.
 `ui/graduatedSlider.ts`, and `ui/GraduatedSlider.tsx` copied as `ui/GraduatedSliderView.tsx` (its contents
@@ -89,7 +89,8 @@ import through it (`wrapTimeOfDay`, `formatClock`).
 | `ui/Inspector.tsx` | Titled Properties; draws the owning module's fields (by the row's id first) |
 | `ui/Hierarchy.tsx` | Past 200 rows only those in view are drawn (988 rows re-rendering cost 150–225 ms an edit; windowed, 12 ms); with the panel in focus Ctrl/⌘+− and + shut and open the selected groups, with Shift every group (one pass over the entities) |
 | `ui/Hint.tsx` | `HintChip` takes a glyph other than its tone's (`glyph`: the Blocks window's help is a question mark) |
-| `modules/terrain/sculpt.ts` | Flatten takes a `level` (the height where the stroke began, held by `src/gen/place/strokes.ts`) in place of the ground under each stamp, and a stamp moves a point at most all the way to it (a strength over 1 overshot, over 2 diverged) |
+| `modules/terrain/sculpt.ts` | Flatten takes a `level` (the height where the stroke began, held by `src/gen/place/strokes.ts`) in place of the ground under each stamp, and a stamp moves a point at most all the way to it (a strength over 1 overshot, over 2 diverged); and `only`: 'up' moves a point only up to the level, 'down' only down to it |
+| `modules/terrain/sculptModifiers.ts`, `SculptHud.tsx` | For Flatten, Shift flattens upward only and Alt downward only (`flattenOnly`, carried as the stamp's `only`); Shift does not double its strength (`strengthModifiers`); the readout says which |
 | `ui/StatusBar.tsx`, `ui/StatusToolbox.tsx`, `ui/DebugPanel.tsx` | The game's bar: Fly-to search, the location pin (its drop-up on hover), the readouts as icons in a row, the status line, Blocks, Isolate and White box while editing, quality, the Debug drop-up (the world's switches such as the trees, the labels and their kinds, the overlays, the terrain's debug, the city's layers, and the copyright link to its modal); Edit in play mode |
 | `ui/ContextMenu.tsx`, `ui/LayerRow.tsx`, `ui/Hierarchy.tsx` (also windowed past 200 rows) | `openMenuAt`: a menu of given sections at a point, for a Layers row's right-click (`src/editor/layerMenu.ts`) |
 | `ui/dockTabs.ts` | Properties in the right dock, Assets in the bottom strip |

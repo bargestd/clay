@@ -381,11 +381,12 @@ export default function ToolOptions() {
         <MiniSlider label="Smoothness" value={t.sculptSmooth} min={0} max={1} step={0.05} onChange={(v) => t.set({ sculptSmooth: v })} />
         <SculptModifierReadout tool={tool as SculptTool} />
         <Hint>
-          Shift ×2 · Ctrl/⌘ ×½ · both ×1
-          {inverse === null ? ' · Alt has no inverse for this brush' : ` · Alt → ${inverse}`}
+          {/* Accra Flight: Flatten's level is where the stroke began (src/gen/place/strokes.ts); Shift and Alt its
+              direction (sculptModifiers.ts flattenOnly) */}
+          {tool === 'sculpt.flatten'
+            ? 'Flatten levels the ground to the height where the stroke began: start on the level you want · hold Shift to flatten upward only (the low ground comes up to the level, nothing is lowered) · hold Alt to flatten downward only (the high ground comes down to it, nothing is raised) · Ctrl/⌘ ×½'
+            : `Shift ×2 · Ctrl/⌘ ×½ · both ×1${inverse === null ? ' · Alt has no inverse for this brush' : ` · Alt → ${inverse}`}`}
           {' '}· radius in metres, strength in metres a stamp · the strokes of one brush join one layer in Layers
-          {/* Accra Flight: Flatten's level is where the stroke began (src/gen/place/strokes.ts) */}
-          {tool === 'sculpt.flatten' && ' · Flatten levels the ground to the height where the stroke began: start on the level you want'}
         </Hint>
       </>
     );

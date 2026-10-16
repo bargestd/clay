@@ -128,7 +128,7 @@ const lastRow = { id: '', tool: '', at: 0 };
 function stamp(st: Stroke, x: number, y: number): void {
   const r = resolveSculptStroke(st.tool, useEditor.getState().brush, getSculptModifiers());
   void queue(() => place<StampResult>({
-    type: 'sculptstamp', stroke: st.id, tool: r.tool, brush: { ...r.brush }, sign: r.sign, x, y, smooth: useTools.getState().sculptSmooth,
+    type: 'sculptstamp', stroke: st.id, tool: r.tool, brush: { ...r.brush }, sign: r.sign, only: r.only, x, y, smooth: useTools.getState().sculptSmooth,
   })).then((res) => {
     // the ground follows the brush now (the tiles swapped in, their changed rows copied into the atlas, packed by the
     // worker); the generation workers when the stroke ends

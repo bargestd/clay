@@ -1056,3 +1056,15 @@ I on again, orange. No console errors.
 
 Perf: the worker's stamp does one more lookup per stamp (the stroke's level); the toolbar reads the quality once a
 render. Not measured.
+
+Flatten's direction (16 Oct, Kobina: "flatten kind of pushed up and down in places"): Shift flattens upward only (the
+ground below the stroke's level comes up to it, nothing is lowered), Alt downward only (the ground above it comes down,
+nothing is raised); neither, or both, flattens both ways. For Flatten Shift is not a strength any more (Ctrl/⌘ still
+halves it). `flattenOnly` and `strengthModifiers` in Clay's `sculptModifiers.ts` (seams), the stamp's `only` in
+`src/gen/place/strokes.ts`, the kernel's `only` in `sculpt.ts`; the readout pill says "Shift · up only" / "Alt · down
+only" (and the keys when neither is held), the hint says it all. Found by the check: the Smoothness blur spread a
+change past the level (a cut carried 0.8 m below it onto the ground beside it, a fill 0.15 m above it), so after the
+blur a Flatten stamp keeps each point between where it was and the level (up only: never lower; down only: never
+higher). Checked (`toolscheck.mjs --steps=flatdir`, a mound to 18.7 m on ground falling from 11.6 to 9.4 m, the
+stroke from 11.5 m beside it across it): Shift raised the low side up to 1.7 m and moved nothing down; Alt took the
+mound down 5.9 m and moved nothing up; neither did both; all undone, as before. No console errors.

@@ -30,6 +30,8 @@ export interface SculptStamp {
   /** how smooth, 0..1: the stamp's change blurred round(4 x smooth) times (a [1 2 1] kernel each way, 0.7 of a lattice
    *  cell each pass), keeping its whole amount, so its edge has no step and a small brush's point no spike */
   smooth?: number;
+  /** Flatten only upward (Shift) or downward (Alt): src/editor/vendor/sculptor/modules/terrain/sculptModifiers.ts */
+  only?: 'up' | 'down' | null;
 }
 
 export interface StampResult {
@@ -65,8 +67,19 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
     level = flatLevels.get(m.stroke);
     if (level === undefined) { level = terrain.unsculptedAt(m.x, m.y) + field.at(m.x, m.y); flatLevels.set(m.stroke, level); }
   }
-  if (m.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, m.brush); else applySculpt(hf, m.tool, wx, wz, m.brush, m.sign, level);
+  if (m.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, m.brush); else applySculpt(hf, m.tool, wx, wz, m.brush, m.sign, level, m.only);
   if (passes > 0) smoothChange(hf.data, before, N, passes);
+  // Flatten moves a point towards its level and never past it, the smoothing's spread included (it carried a cut's
+  // change onto the ground beside it, below the level, and a fill's above it); upward only it never lowers a point,
+  // downward only it never raises one
+  if (level !== undefined) {
+    for (let i = 0; i < hf.data.length; i++) {
+      const h0 = before[i], v = hf.data[i];
+      if (m.only === 'up') hf.data[i] = Math.min(Math.max(v, h0), Math.max(h0, level));
+      else if (m.only === 'down') hf.data[i] = Math.max(Math.min(v, h0), Math.min(h0, level));
+      else hf.data[i] = Math.min(Math.max(v, Math.min(h0, level)), Math.max(h0, level));
+    }
+  }
   // what it changed, into the stroke and the ground
   const tiles: Record<string, Float32Array> = {}, rects: Record<string, Rect> = {}, fresh = new Set<string>();
   const tileOf = (key: string): Float32Array => {

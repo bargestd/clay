@@ -106,6 +106,8 @@ export const effectiveStrength = (base: number, modifiers: SculptModifiers): num
  *   from that level" has no fixed point: each pass multiplies the deviation, so
  *   holding the brush down grows the terrain exponentially. That is not a tool,
  *   it is a divergence, so Alt+Flatten is plain Flatten.
+ *   (Accra Flight: Alt+Flatten flattens downward only, Shift+Flatten upward only:
+ *   `flattenOnly` above. Neither pushes away from the level.)
  * - **erosion — no inverse.** Erosion moves material from a node to its lowest
  *   neighbour. Reversing it pumps material *uphill* into whichever node is
  *   already highest, which spikes the field rather than depositing anything.
@@ -124,6 +126,18 @@ export const SCULPT_ALT_INVERSE: Readonly<Record<SculptTool, { readonly tool: Sc
 /** True when Alt does something for this tool (drives the cursor + the hint). */
 export const invertsWithAlt = (tool: SculptTool): boolean => SCULPT_ALT_INVERSE[tool] !== null;
 
+/**
+ * Accra Flight (Kobina, 16 Oct 2026): what Flatten's modifiers make of it. Shift flattens upward only (the ground
+ * below the stroke's level comes up to it, nothing is lowered), Alt downward only (the ground above it comes down,
+ * nothing is raised); both, or neither, both ways. So for Flatten Shift is not a strength: only Ctrl/⌘ halves it.
+ */
+export type FlattenOnly = 'up' | 'down' | null;
+export const flattenOnly = (modifiers: SculptModifiers): FlattenOnly =>
+  modifiers.shift === modifiers.alt ? null : modifiers.shift ? 'up' : 'down';
+/** the modifiers that scale a brush's strength (for Flatten, Shift is its direction instead) */
+export const strengthModifiers = (tool: SculptTool, modifiers: SculptModifiers): SculptModifiers =>
+  tool === 'sculpt.flatten' ? { ...modifiers, shift: false } : modifiers;
+
 /** Everything one brush stamp needs, after the modifiers have been folded in. */
 export interface ResolvedSculptStroke {
   /** The kernel to run — already swapped where Alt swaps brushes outright. */
@@ -135,6 +149,8 @@ export interface ResolvedSculptStroke {
   readonly multiplier: number;
   /** The brush to hand the kernel, with `strength` already scaled. */
   readonly brush: BrushSettings;
+  /** Accra Flight: Flatten's direction (`flattenOnly`); null for the other brushes */
+  readonly only: FlattenOnly;
 }
 
 /**
@@ -149,13 +165,15 @@ export const resolveSculptStroke = (
   modifiers: SculptModifiers,
 ): ResolvedSculptStroke => {
   const inverse = modifiers.alt ? SCULPT_ALT_INVERSE[tool] : null;
-  const multiplier = strengthMultiplier(modifiers);
+  const scaling = strengthModifiers(tool, modifiers);
+  const multiplier = strengthMultiplier(scaling);
   return {
     tool: inverse?.tool ?? tool,
     sign: inverse?.sign ?? 1,
     inverted: inverse !== null,
     multiplier,
-    brush: { ...brush, strength: effectiveStrength(brush.strength, modifiers) },
+    brush: { ...brush, strength: effectiveStrength(brush.strength, scaling) },
+    only: tool === 'sculpt.flatten' ? flattenOnly(modifiers) : null,
   };
 };
 

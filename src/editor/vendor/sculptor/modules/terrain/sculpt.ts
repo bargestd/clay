@@ -73,6 +73,7 @@ export function applySculpt(
   brush: BrushSettings,
   sign: 1 | -1 = 1,
   level?: number,
+  only?: 'up' | 'down' | null,
 ) {
   const cells = cellsUnderBrush(hf, wx, wz, brush);
   if (cells.length === 0) return;
@@ -94,10 +95,13 @@ export function applySculpt(
       // (`level`, held for the whole stroke by src/gen/place/strokes.ts), not the ground under each stamp, which pulled
       // the ground round a rise up to the rise; and a stamp moves a point at most all the way to it (at a strength
       // over 1 it overshot, over 2 it grew without end)
+      // (and with `only`, Shift's 'up' or Alt's 'down', a point only comes up to the level or down to it)
       const target = level ?? hf.sampleWorld(wx, wz);
       for (const c of cells) {
         const i = hf.idx(c.ix, c.iz);
-        hf.data[i] += (target - hf.data[i]) * Math.min(1, s * c.w);
+        const d = (target - hf.data[i]) * Math.min(1, s * c.w);
+        if ((only === 'up' && d < 0) || (only === 'down' && d > 0)) continue;
+        hf.data[i] += d;
       }
       break;
     }

@@ -19,6 +19,7 @@
 // and (16 Oct):
 //   flatten  a mound raised, then Flatten across it from the lower ground: the mound comes down, the ground round it stays
 //   avail    on Low with the trees off, the toolbar's tools that cannot be used are greyed out with the reason
+//   flatdir  Flatten with Shift (up only) and Alt (down only) across a mound on ground sloping below the level
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -360,6 +361,51 @@ try {
     const tb2 = await tb(), after = await profile();
     console.log(`  undone (${steps_} steps): ${after.join(' ')} (${after.every((v, i) => Math.abs(v - before[i]) < 0.02) ? 'as before' : 'NOT as before'})`);
     console.log(`buttons: at the start ${JSON.stringify(tb0)}; after the raise ${JSON.stringify(tb1)}; after the undos ${JSON.stringify(tb2)}`);
+  }
+  if (steps.has('flatdir')) {
+    // Flatten's direction (16 Oct): a mound on ground sloping away below the stroke's level; Shift-Flatten across it
+    // from beside it fills the low ground up to the level and leaves the mound; Alt-Flatten cuts the mound down to the
+    // level and leaves the low ground
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, p = ed.host.frame.toLocal(5.5458, -0.1932), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      ed.store.getState().setTool('select');
+      window.__accra.look(o.x, o.y, 60, 50, -30);
+      await new Promise((r) => setTimeout(r, 2000));
+      await window.__accra.idle(30000);
+    });
+    const A = await page.evaluate(async () => { const h = window.__accra.editor.host, v = (await import('/src/ui/viewport.ts')).viewRect, p = h.pick(v.x + v.w / 2, v.y + v.h * 0.6); return { x: p.x, y: -p.z }; });
+    const scr = (x, y) => page.evaluate(async ([x, y]) => { const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor; const v = new V(x, Math.max(h.terrain.heightAt(x, y), 0), -y).project(h.camera); return [vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h]; }, [x, y]);
+    const profile = () => page.evaluate(([x, y]) => { const h = window.__accra.editor.host, o = []; for (let d = -30; d <= 30; d += 5) o.push(+h.terrain.heightAt(x + d, y).toFixed(2)); return o; }, [A.x, A.y]);
+    const sculpt = (tool, radius, strength) => page.evaluate(([t, r, st]) => { const s = window.__accra.editor.store.getState(); s.setTool(t); s.setBrush({ radius: r, strength: st, falloff: 0.6 }); window.__accra.editor.tools.getState().set({ sculptSmooth: 0.5 }); }, [tool, radius, strength]);
+    const undoAll = () => page.evaluate(async () => { const st = window.__accra.editor.store; for (let k = st.getState().past.length; k > 0; k--) st.getState().undo(); await new Promise((r) => setTimeout(r, 2500)); });
+    const before = await profile();
+    const mound = async () => {
+      await sculpt('sculpt.raise', 8, 3);
+      for (let k = 0; k < 4; k++) { const [mx, my] = await scr(A.x, A.y); await page.mouse.move(mx, my); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(700); }
+      await page.waitForTimeout(1200);
+      return profile();
+    };
+    const across = async (key) => {
+      await sculpt('sculpt.flatten', 10, 0.5);
+      let [mx, my] = await scr(A.x - 25, A.y);
+      await page.mouse.move(mx, my);
+      if (key) await page.keyboard.down(key);
+      const readout = await page.evaluate(() => document.querySelector('.sculpt-mods')?.textContent ?? '');
+      await page.mouse.down();
+      for (let d = -25; d <= 25; d += 1) { [mx, my] = await scr(A.x + d, A.y); await page.mouse.move(mx, my); await page.waitForTimeout(30); }
+      await page.mouse.up();
+      if (key) await page.keyboard.up(key);
+      await page.waitForTimeout(2500);
+      return readout;
+    };
+    const diff = (a, b) => a.map((v, i) => +(v - b[i]).toFixed(2));
+    for (const [key, name] of [['Shift', 'Shift: up only'], ['Alt', 'Alt: down only'], [null, 'neither: both ways']]) {
+      const m = await mound(), readout = await across(key), f = await profile(), d = diff(f, m);
+      console.log(`flatdir: ${name} (readout "${readout}")\n  mound  ${m.join(' ')}\n  after  ${f.join(' ')}\n  moved  ${d.join(' ')}  (most up ${Math.max(...d)}, most down ${Math.min(...d)})`);
+      await undoAll();
+    }
+    const after = await profile();
+    console.log(`  all undone: ${after.every((v, i) => Math.abs(v - before[i]) < 0.02) ? 'as before' : 'NOT as before: ' + after.join(' ')}`);
   }
   if (steps.has('avail')) {
     // the toolbar's tools on a page whose quality leaves some work out: Low (no detailed buildings: no walls) with the
