@@ -3,7 +3,7 @@
 // from the bank), below the water's surface. So each body's surface is laid flat at its level over it: its outline
 // (data water.json; as the editor reshaped it, world.json `cityWater`; a lake drawn in the editor, `water`), all of
 // them one merged mesh: one draw, a few thousand triangles, in the painted water's colour. Made after the city is
-// flyable (main.ts); a reshape shows after a reload.
+// flyable (main.ts); the editor makes its geometry again from the outlines as they are edited (surfaceGeometry).
 import * as THREE from 'three';
 import type { WorldEditsData } from '../../data/worldEdits';
 
@@ -23,8 +23,20 @@ export async function inlandSurface(dataRoot: string, edits: WorldEditsData, col
     rings.push(e ? { ring: e.pts, level: e.level } : { ring: b.ring, level: b.level - 0.3 });
   }
   for (const w of edits.water ?? []) if (!w.hidden && w.shape === 'lake' && w.pts.length >= 3) rings.push({ ring: w.pts, level: w.level });
+  const g = surfaceGeometry(rings);
+  if (!g) return null;
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(colour.x, colour.y, colour.z, THREE.LinearSRGBColorSpace), roughness: 0.45, metalness: 0, envMapIntensity: 0.35, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.name = 'inland_surface';
+  mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
+/** the surfaces of these outlines, each flat at its level, as one geometry (null: none) */
+export function surfaceGeometry(rings: readonly { ring: readonly (readonly [number, number])[]; level: number }[]): THREE.BufferGeometry | null {
   const pos: number[] = [], idx: number[] = [];
   for (const { ring, level } of rings) {
+    if (ring.length < 3) continue;
     const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
     let tris: number[][];
     try { tris = THREE.ShapeUtils.triangulateShape(contour, []); } catch { continue; }
@@ -38,9 +50,5 @@ export async function inlandSurface(dataRoot: string, edits: WorldEditsData, col
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
-  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(colour.x, colour.y, colour.z, THREE.LinearSRGBColorSpace), roughness: 0.45, metalness: 0, envMapIntensity: 0.35, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(g, mat);
-  mesh.name = 'inland_surface';
-  mesh.matrixAutoUpdate = false;
-  return mesh;
+  return g;
 }

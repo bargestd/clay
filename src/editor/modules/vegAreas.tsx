@@ -47,7 +47,12 @@ function addArea(ring: Pt[]): void {
   s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], 'Plant area');
 }
 addDrawTool({ id: 'place.vegetation', closed: true, noun: 'planted area', done: addArea });
-addOutlineOwner((e) => (isArea(e) ? ringOf(e) : null));
+addOutlineOwner({
+  pts: (e) => (isArea(e) ? ringOf(e) : null),
+  set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }),
+  closed: () => true,
+  label: () => 'Reshape planted area',
+});
 
 // ------------------------------------------------------------------ into the blocks
 /** the area into the blocks' edits (out of those it left), and their plants made again; its masks are made in the

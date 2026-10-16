@@ -65,10 +65,12 @@ export interface SettingsSpec {
   icon?: string;
   /** the groups shown open (the rest start closed); all open without it */
   openGroups?: string[];
+  /** the row is a group (Water bodies): its eye is the view, and what it holds keeps its own eyes */
+  group?: boolean;
 }
 
 /** the data keys that are not settings */
-const META = new Set(['undeletable', 'icon']);
+const META = new Set(['undeletable', 'icon', 'view']);
 
 export function settingsModule(spec: SettingsSpec): AccraModule {
   // (and the fields extensions add to this row)
@@ -150,7 +152,8 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
       // (fields saved under the row they used to be on)
       const old = spec.movedFrom ? all[spec.movedFrom] : undefined;
       if (old) for (const f of spec.fields) if (f.k in old && !(f.k in saved)) saved[f.k] = old[f.k];
-      return [entity({ id: spec.id, name: spec.name, kind: spec.kind, parentId: spec.parentId ?? null, data: { ...saved, undeletable: true, ...(spec.icon ? { icon: spec.icon } : {}) } })];
+      return [entity({ id: spec.id, name: spec.name, kind: spec.group ? 'group' : spec.kind, parentId: spec.parentId ?? null,
+        data: { ...saved, undeletable: true, ...(spec.icon ? { icon: spec.icon } : {}), ...(spec.group ? { view: spec.id } : {}) } })];
     },
     apply,
     removed() { /* undeletable */ },

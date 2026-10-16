@@ -1,11 +1,12 @@
 // The world's settings, each a row in Layers with its fields in Properties: the sky and its light, the ground, the
-// sea, the inland water, and street life. Every field drives the running game (src/render/sky.ts, the lighting chain
+// sea, the water bodies (gpuocean's inland looks), and street life. Every field drives the running game (src/render/sky.ts, the lighting chain
 // and the volumetric sky, the terrain's uniforms, gpuocean's parameters, StreetLife) and is saved as a change.
 import * as THREE from 'three';
 import { Btn } from '@sculptor/ui/controls';
 import { useEditor } from '@sculptor/state/store';
 import { host } from '../host';
 import { coalesce, settingsModule, type Field } from './settings';
+import { WATER_GROUP, waterView } from './water';
 import type { SkyPresetName } from '../../sky/vendor/presets';
 import { PRESETS as SKY_PRESETS } from '../../sky/vendor/presets';
 import { sunDirection } from '../vendor/atmosphere/sunPosition';
@@ -384,13 +385,14 @@ export const seaModule = () => settingsModule({
 });
 
 type InlandLook = 'lake' | 'river' | 'lagoon';
+/** the Water bodies group (src/editor/modules/water.tsx files the bodies in it): its eye shows or hides all the inland
+ *  water, and its Properties are gpuocean's inland looks (they were the Inland water row's: taken from there) */
 export const inlandModule = () => settingsModule({
-  view: (hidden) => { const w = host().gpuSea()?.inland; if (w) w.on = !hidden; },
-  id: 'inland', kind: 'water', name: 'Inland water', title: 'Inland water', openGroups: ['Inland water'],
+  view: (hidden) => waterView(hidden),
+  id: WATER_GROUP, kind: 'water', group: true, name: 'Water bodies', title: 'Water bodies', movedFrom: 'inland', openGroups: ['Look'],
   fields: [
-    { k: 'on', label: 'Drawn', type: 'bool', group: 'Inland water', get: () => host().gpuSea()?.inland?.on, set: (v) => { const i = host().gpuSea()?.inland; if (i) i.on = v === true; } },
     {
-      k: 'pin', label: 'Look', type: 'choice', group: 'Inland water',
+      k: 'pin', label: 'Look', type: 'choice', group: 'Look',
       options: [{ value: '', label: 'by the water in view' }, { value: 'lake', label: 'lake' }, { value: 'river', label: 'river' }, { value: 'lagoon', label: 'lagoon' }],
       get: () => { const i = host().gpuSea()?.inland; return i ? i.looks.pin ?? '' : undefined; },
       set: (v) => { const i = host().gpuSea()?.inland; if (i) i.looks.pin = (v || null) as InlandLook | null; },
@@ -400,8 +402,8 @@ export const inlandModule = () => settingsModule({
       () => host().gpuSea()?.inland?.looks.table[look] as Record<string, unknown> | undefined,
       (g) => `${look[0].toUpperCase()}${look.slice(1)}s · ${g.toLowerCase()}`, (id) => `${look}.${id}`, (it) => !it.type)),
   ],
-  note: () => (host().gpuSea()?.inland ? `The lagoons (Korle, Sakumono, the Densu delta), the Weija reservoir and the rivers: one look each. The water in view wears the ${host().gpuSea()!.inland!.looks.look} look now: its group's numbers change it (the others, when the camera is over theirs, or with Look set to them).`
-    : 'gpuocean draws the inland water on High and Ultra with WebGPU; here the terrain paints it.'),
+  note: () => (host().gpuSea()?.inland ? `The eye shows or hides all the inland water; each body's eye, its own. The lagoons (Korle, Sakumono, the Densu delta), the Weija reservoir and the rivers: one look each. The water in view wears the ${host().gpuSea()!.inland!.looks.look} look now: its group's numbers change it (the others, when the camera is over theirs, or with Look set to them).`
+    : "The eye shows or hides all the inland water; each body's eye, its own. gpuocean draws the inland water on High and Ultra with WebGPU; here the terrain paints it, under a flat surface at each body's level."),
 });
 
 // ------------------------------------------------------------------ street life

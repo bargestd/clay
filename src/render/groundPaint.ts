@@ -13,7 +13,7 @@ export class GroundPaint {
   private readonly rg: Uint8Array;
   private readonly n: number;
   /** the class grid's north-west corner (local m), and the block grid's origin */
-  constructor(private readonly base: Uint8Array, readonly w: number, readonly h: number, private readonly x0: number, private readonly y1: number,
+  constructor(private readonly base: Uint8Array, readonly w: number, readonly h: number, readonly x0: number, readonly y1: number,
     private readonly bx0: number, private readonly by0: number, chunk: number) {
     this.n = cellsPerBlock(chunk);
     this.rg = new Uint8Array(w * h * 2);

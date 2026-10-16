@@ -254,10 +254,11 @@ async function main(): Promise<void> {
       .then((rects) => { for (const r of rects) g.ocean.setBed(r.i0, r.j0, r.w, r.h, r.data); }).catch((e: unknown) => console.warn('sea bed', e));
   };
   /** inland water's surface where gpuocean does not draw it (src/render/water/inlandSurface.ts: the beds have a depth) */
-  let inlandSurf: THREE.Mesh | null = null;
+  let inlandSurf: THREE.Mesh | null = null, surfMod: typeof import('./render/water/inlandSurface') | null = null, inlandBed = false;
   const addInlandSurface = (): void => {
     if (inlandSurf) return;
     void import('./render/water/inlandSurface').then(async (m) => {
+      surfMod = m;
       await worldLoaded;
       return m.inlandSurface(DATA_ROOT, worldEdits.data, terrainR?.u.uWater.value ?? new THREE.Vector4(0.011, 0.045, 0.05, 0.3));
     }).then((mesh) => {
@@ -266,6 +267,20 @@ async function main(): Promise<void> {
       scene.add(mesh);
       memory.add('inlandSurface', (mesh.geometry.attributes.position.count * 24) + (mesh.geometry.index?.count ?? 0) * 4);
     }).catch((e: unknown) => console.warn('inland surface', e));
+  };
+  /** the editor's water bodies as they are edited (src/editor/modules/water.tsx), and its Water bodies eye */
+  const inlandWater = (o: { rings?: { ring: [number, number][]; level: number }[]; shown?: boolean; bed?: boolean }): void => {
+    if (!inlandSurf || !surfMod) return;
+    if (o.shown !== undefined) inlandSurf.visible = o.shown;
+    // (water hidden in the editor: the terrain draws the bed under it, as it does under gpuocean's, not its painted water)
+    if (o.bed !== undefined) inlandBed = o.bed;
+    if (!o.rings) return;
+    const old = inlandSurf.geometry, size = (g: THREE.BufferGeometry) => (g.attributes.position ? g.attributes.position.count * 24 + (g.index?.count ?? 0) * 4 : 0);
+    const g = surfMod.surfaceGeometry(o.rings) ?? new THREE.BufferGeometry();
+    memory.remove('inlandSurface', size(old));
+    inlandSurf.geometry = g;
+    old.dispose();
+    memory.add('inlandSurface', size(g));
   };
   const startGpuSea = (attempt = 0): void => {
     if (!lighting) { seaNote = 'plain water: gpuocean needs the lighting chain (light is off)'; addInlandSurface(); return; }
@@ -948,7 +963,7 @@ async function main(): Promise<void> {
       terrain.sculpt ??= new SculptField(tdata.sculpt, tdata.sculpt.tiles);
       return gpuSculpt();
     },
-    terrainR: () => terrainR, gpuSea: () => gpuSea, ocean: () => ocean, seaPlane: () => sea, life: () => life,
+    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },
@@ -1142,8 +1157,9 @@ async function main(): Promise<void> {
         }
       }
     }
-    // (without it the terrain paints the inland water itself; with gpuocean running it never does: its bed only)
-    terrainR?.setWaterOwned(gpuSea !== null);
+    // (without it the terrain paints the inland water itself; with gpuocean running it never does: its bed only; nor
+    // where the editor hides the flat surface: inlandWater)
+    terrainR?.setWaterOwned(gpuSea !== null || inlandBed);
     terrainR?.setWater(inlandFrame ? inlandFrame.ocean.texture : null, seaSize.x, seaSize.y, inlandFrame?.ocean.gain ?? 1, camera);
     gpuTimer.begin();
     const r0 = performance.now();

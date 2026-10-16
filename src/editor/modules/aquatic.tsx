@@ -39,7 +39,12 @@ function addZone(ring: Pt[]): void {
   s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], 'Fishing beach');
 }
 addDrawTool({ id: 'place.aquatic', closed: true, noun: 'fishing beach', done: addZone });
-addOutlineOwner((e) => (isZone(e) ? ringOf(e) : null));
+addOutlineOwner({
+  pts: (e) => (isZone(e) ? ringOf(e) : null),
+  set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }),
+  closed: () => true,
+  label: () => 'Reshape fishing beach',
+});
 
 const counts = new Map<string, string>();
 const subs = new Set<() => void>();

@@ -107,6 +107,10 @@ export interface EditorHost {
   readonly dataRoot: string;
   terrainR(): TerrainRenderer | null;
   gpuSea(): GpuSea | null;
+  /** inland water's flat surface where gpuocean does not draw it (Low, Medium: src/render/water/inlandSurface.ts):
+   *  made again from these outlines and levels, and shown or hidden; `bed`: the terrain draws the beds, not its painted
+   *  water (some water is hidden); nothing where there is no such surface */
+  inlandWater(o: { rings?: { ring: [number, number][]; level: number }[]; shown?: boolean; bed?: boolean }): void;
   ocean(): Ocean | null;
   /** the sea plane (drawn when neither gpuocean nor the GLSL ocean is) */
   seaPlane(): THREE.Mesh;

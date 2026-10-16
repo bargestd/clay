@@ -44,8 +44,8 @@ export function registerAccraModules(): void {
   registerAccra(sculptModule());
   registerAccra(paintModule());
   registerAccra(groundModule());
-  // (before the Sea and the Inland water, which are `water` too: those rows find their modules by their ids, a water
-  // body by its kind)
+  // (before the Sea and the Water bodies group's settings, which are `water` too: those rows find their modules by
+  // their ids, a water body by its kind)
   registerAccra(waterBodiesModule());
   registerAccra(seaModule());
   registerAccra(inlandModule());

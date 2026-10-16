@@ -8,8 +8,12 @@
 // A lake is an outline (Lake tool: click round it, Enter closes it); a river a line with a width, its level falling
 // from source to mouth (River tool). Properties set the level (or fill it to its shore's lowest point), a river's
 // width and levels; the round handles reshape it. Saved as its layers (world.json `sculpt` and `paint`) and its row.
-// The Sea row is the sea's extent (src/gen/seaOutline.ts): the outline inside which there may be sea, traced from the
-// data until it is reshaped here (world.json `sea`); ground lowered below sea level outside it stays dry ground.
+// The Sea's Outline row (under the Sea) is the sea's extent (src/gen/seaOutline.ts): the outline inside which there may
+// be sea, traced from the data until it is reshaped here (world.json `sea`); ground lowered below sea level outside it
+// stays dry ground.
+// The eyes are views while editing, not saved: the Water bodies group's (world.tsx: it is also gpuocean's inland
+// looks) shows or hides all the inland water, a body's (and City water's) only that body's water, its ground staying
+// as it is, so the bed under it shows.
 // City water: the city's own bodies (the pipeline's OSM water areas, with their outlines and levels: data water.json,
 // made by pipeline waterbodies.py) are rows here too. Untouched, they are the pipeline's; reshaped (or their level
 // moved), they are made as a drawn lake is, from their new outline, with a dry layer for what the old one covered and
@@ -26,7 +30,7 @@ import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { Note, Row, setData, setDataStep } from '../ui/props';
 import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, lengthOf, lineDist, type Pt } from '../draw';
-import { WATER_CLASS } from '../../gen/groundPaint';
+import { CELL, WATER_CLASS } from '../../gen/groundPaint';
 import { SHORE_UP, type WaterJob } from '../../gen/place/water';
 import { place } from '../../render/placeWorker';
 import { onSeaExtent, seaExtentNow, setSeaRing } from '../../render/water/seaExtent';
@@ -36,6 +40,10 @@ import type { WaterTiles } from '../../gen/place/water';
 import { pointIn } from '../../gen/place/geom';
 
 const GROUP = 'g:water';
+/** the Water bodies group: its row is world.tsx's (its eye and gpuocean's inland looks) */
+export const WATER_GROUP = GROUP;
+/** the Sea's row (world.tsx), which the sea's outline is filed under */
+const SEA_ROW = 'sea';
 const isBody = (e: EntityBase) => e.kind === 'water' && e.data.body === true;
 const isRiver = (e: EntityBase) => e.data.shape === 'river';
 const SEA = 'water:sea';
@@ -54,7 +62,6 @@ type Tiles32 = Record<string, Float32Array>;
 const ptsOf = (e: EntityBase) => (e.data.pts as Pt[] | undefined) ?? [];
 
 // ------------------------------------------------------------------ drawing
-function groupEntity(): EntityBase { return entity({ id: GROUP, name: 'Water bodies', kind: 'group', data: { undeletable: true } }); }
 
 /** the lowest ground round an outline (m): a lake filled to there stays in its basin */
 function shoreLevel(q: Pt[]): number {
@@ -77,16 +84,21 @@ function addBody(shape: 'lake' | 'river', pts: Pt[]): void {
     Object.assign(data, { width: 16, level: l0, level1: Math.min(l0, l1) });
   }
   const e = entity({ id, name: `${shape === 'lake' ? 'Lake' : 'River'} ${n}`, kind: 'water', parentId: GROUP, position: [pts[0][0], t.heightAt(...pts[0]), -pts[0][1]], data });
-  s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], shape === 'lake' ? 'Draw lake' : 'Draw river');
+  s.addEntities([e], [id], shape === 'lake' ? 'Draw lake' : 'Draw river');
 }
 
 addDrawTool({ id: 'place.water', closed: true, noun: 'lake', done: (q) => addBody('lake', q) });
 addDrawTool({ id: 'spline.river', closed: false, noun: 'river', done: (q) => addBody('river', q) });
-addOutlineOwner((e) => (isBody(e) || isSea(e) ? ptsOf(e) : null));
+addOutlineOwner({
+  pts: (e) => (isBody(e) || isSea(e) ? ptsOf(e) : null),
+  set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } }),
+  closed: (e) => !isRiver(e),
+  label: (e) => (isSea(e) ? 'Reshape sea' : 'Reshape water'),
+});
 
 // ------------------------------------------------------------------ the sea's extent
 function seaEntity(pts: Pt[], edited: boolean): EntityBase {
-  return entity({ id: SEA, name: 'Sea', kind: 'water', parentId: GROUP, position: pts.length ? [pts[0][0], 0, -pts[0][1]] : [0, 0, 0],
+  return entity({ id: SEA, name: 'Outline', kind: 'water', parentId: SEA_ROW, position: pts.length ? [pts[0][0], 0, -pts[0][1]] : [0, 0, 0],
     data: { sea: true, pts, edited, undeletable: true } });
 }
 /** the reshaped outline made into the sea's extent, a moment after the last change (a drag changes it every move) */
@@ -124,12 +136,14 @@ async function regenerate(e: EntityBase): Promise<void> {
   const r = await place<WaterTiles>({ type: 'water', job });
   const cur = useEditor.getState().entities[e.id];
   if (asked.get(e.id) !== mine || !cur) return;
-  const wet = useEditor.getState().entities[wetId], vis = shown(cur), dryId = `${e.id}:dry`;
+  const now = useEditor.getState().entities, wet = now[wetId], dryId = `${e.id}:dry`;
+  // (its layers keep their own eyes: the body's is its water's)
+  const vis = (id: string) => now[id]?.visible ?? true;
   const seq = WATER_SEQ + (wet ? Number(wet.data.seq) - WATER_SEQ : Date.now() % 1e9);
-  const bedRow = entity({ id: bedId, name: `${cur.name}: bed`, kind: 'terrain', parentId: cur.id, visible: vis, data: { sculpt: true, tool: 'sculpt.flatten', tiles: r.bed, strokes: 1, waterOf: cur.id } });
-  const wetRow = entity({ id: wetId, name: `${cur.name}: water`, kind: 'paint', parentId: cur.id, visible: vis, data: { cls: WATER_CLASS, tiles: r.wet, strokes: 1, seq, waterOf: cur.id } });
+  const bedRow = entity({ id: bedId, name: `${cur.name}: bed`, kind: 'terrain', parentId: cur.id, visible: vis(bedId), data: { sculpt: true, tool: 'sculpt.flatten', tiles: r.bed, strokes: 1, waterOf: cur.id } });
+  const wetRow = entity({ id: wetId, name: `${cur.name}: water`, kind: 'paint', parentId: cur.id, visible: vis(wetId), data: { cls: WATER_CLASS, tiles: r.wet, strokes: 1, seq, waterOf: cur.id } });
   // (the city's water the new outline leaves out: land again, painted over the pipeline's water: DRY)
-  const dryRow = Object.keys(r.dry).length ? entity({ id: dryId, name: `${cur.name}: dry ground`, kind: 'paint', parentId: cur.id, visible: vis, data: { cls: DRY | r.dryCls, tiles: r.dry, strokes: 1, seq: seq - 1, waterOf: cur.id } }) : null;
+  const dryRow = Object.keys(r.dry).length ? entity({ id: dryId, name: `${cur.name}: dry ground`, kind: 'paint', parentId: cur.id, visible: vis(dryId), data: { cls: DRY | r.dryCls, tiles: r.dry, strokes: 1, seq: seq - 1, waterOf: cur.id } }) : null;
   useEditor.setState((st) => {
     const entities = { ...st.entities, [bedId]: bedRow, [wetId]: wetRow };
     if (dryRow) entities[dryId] = dryRow; else delete entities[dryId];
@@ -146,30 +160,101 @@ function dropLayers(id: string): void {
   inlandAgain();
 }
 
-/** gpuocean's inland water made again from the painted ground, a moment after the water bodies' layers last changed
- *  (the paint module lays them on the ground first) */
+/** whether a body's water is drawn: its eye, and City water's for the city's (views while editing: play shows all) */
+let playing = false;
+function drawn(e: EntityBase, all: Record<string, EntityBase>): boolean {
+  return playing || (e.visible && (!isCity(e) || all[CITY]?.visible !== false));
+}
+/** the bodies' eyes changed: their water drawn again if the set not drawn did (once, however many rows changed) */
+let hiddenNow = '', seenQueued = false;
+function seen(): void {
+  if (seenQueued) return;
+  seenQueued = true;
+  queueMicrotask(() => {
+    seenQueued = false;
+    const all = useEditor.getState().entities;
+    const ids = Object.values(all).filter((e) => isBody(e) && !drawn(e, all)).map((e) => e.id).sort().join();
+    if (ids !== hiddenNow) { hiddenNow = ids; inlandAgain(150); }
+  });
+}
+
+/** a hidden body's class cells, and the ring round it (the pipeline's cells along its edge), land in `cls` where they
+ *  are water: gpuocean then lays no water there (the terrain still paints its ground) */
+function dryCells(cls: Uint8Array, g: { w: number; h: number; x0: number; y1: number }, e: EntityBase): void {
+  const q = ptsOf(e), river = isRiver(e), half = river ? Number(e.data.width ?? 16) / 2 : 0;
+  const mark = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= g.w || j >= g.h) return;
+    const o = j * g.w + i;
+    if ((cls[o] & 15) === WATER_CLASS) cls[o] &= 0xf0;
+  };
+  if (!river) {
+    // inside: by rows of cell centres
+    const [, y0, , y1] = bboxOf(q, 0), xs: number[] = [];
+    for (let j = Math.max(0, Math.floor((g.y1 - y1) / CELL)), jN = Math.min(g.h - 1, Math.ceil((g.y1 - y0) / CELL)); j <= jN; j++) {
+      const y = g.y1 - (j + 0.5) * CELL;
+      xs.length = 0;
+      for (let k = 0, l = q.length - 1; k < q.length; l = k++) if ((q[l][1] > y) !== (q[k][1] > y)) xs.push(q[l][0] + ((y - q[l][1]) / (q[k][1] - q[l][1])) * (q[k][0] - q[l][0]));
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.ceil((xs[k] - g.x0) / CELL - 0.5), iN = Math.floor((xs[k + 1] - g.x0) / CELL - 0.5); i <= iN; i++) mark(i, j);
+    }
+  }
+  // along its edge (a river: along its line, its width round it), a cell further out
+  const r = half + CELL, n = Math.ceil(r / CELL);
+  for (let k = 0; k + (river ? 1 : 0) < q.length; k++) {
+    const a = q[k], b = q[(k + 1) % q.length], steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (CELL / 2)));
+    for (let t = 0; t <= steps; t++) {
+      const x = a[0] + ((b[0] - a[0]) * t) / steps, y = a[1] + ((b[1] - a[1]) * t) / steps;
+      const ci = Math.floor((x - g.x0) / CELL), cj = Math.floor((g.y1 - y) / CELL);
+      for (let dj = -n; dj <= n; dj++) for (let di = -n; di <= n; di++) {
+        const cx = g.x0 + (ci + di + 0.5) * CELL, cy = g.y1 - (cj + dj + 0.5) * CELL;
+        if (Math.hypot(cx - x, cy - y) <= r) mark(ci + di, cj + dj);
+      }
+    }
+  }
+}
+
+/** the inland water made again, a moment after the water bodies' layers or eyes last changed (the paint module lays
+ *  the layers on the ground first): gpuocean's from the painted ground, less the bodies not drawn (High, Ultra); the
+ *  flat surfaces of the bodies drawn (Low, Medium) */
 let inlandTimer = 0;
-function inlandAgain(): void {
+function inlandAgain(ms = 1200): void {
   clearTimeout(inlandTimer);
   inlandTimer = window.setTimeout(() => {
-    const g = host().gpuSea();
-    if (!g) return;
-    // (with the level of every body drawn or reshaped here: their beds have a depth, so the ground is not their surface)
-    const levels = Object.values(useEditor.getState().entities).filter((e) => isBody(e) && shown(e) && (!isCity(e) || cityEdited(e)) && ptsOf(e).length >= 2)
-      .map((e) => { const [x, y] = pointIn(ptsOf(e), !isRiver(e)); return { x, y, level: Number(e.data.level) }; });
-    void host().groundPaint().then((gp) => {
-      if (gp) return g.refreshInland({ classes: gp.classesNow(), w: gp.w, h: gp.h, data: host().terrain.t, levels });
+    void (cityLoad ?? Promise.resolve()).then(() => {
+      const all = useEditor.getState().entities;
+      const bodies = Object.values(all).filter((e) => isBody(e) && ptsOf(e).length >= (isRiver(e) ? 2 : 3)), shownNow = bodies.filter((e) => drawn(e, all));
+      host().inlandWater({ rings: shownNow.filter((e) => !isRiver(e)).map((e) => ({ ring: ptsOf(e) as [number, number][], level: Number(e.data.level) })), bed: allHidden || hiddenNow !== '' });
+      const g = host().gpuSea();
+      if (!g) return;
+      // (with the level of every body drawn or reshaped here: their beds have a depth, so the ground is not their surface)
+      const levels = shownNow.filter((e) => !isCity(e) || cityEdited(e)).map((e) => { const [x, y] = pointIn(ptsOf(e), !isRiver(e)); return { x, y, level: Number(e.data.level) }; });
+      const hidden = bodies.filter((e) => !drawn(e, all));
+      return host().groundPaint().then((gp) => {
+        if (!gp) return;
+        const classes = gp.classesNow();
+        for (const e of hidden) dryCells(classes, gp, e);
+        return g.refreshInland({ classes, w: gp.w, h: gp.h, data: host().terrain.t, levels });
+      });
     }).catch((err: unknown) => console.warn('inland water', err));
-  }, 1200);
+  }, ms);
+}
+
+/** the Water bodies group's eye (world.tsx): all the inland water shown or hidden */
+let allHidden = false;
+export function waterView(hidden: boolean): void {
+  allHidden = hidden;
+  const i = host().gpuSea()?.inland;
+  if (i) i.on = !hidden;
+  host().inlandWater({ shown: !hidden, bed: hidden || hiddenNow !== '' });
 }
 
 // ------------------------------------------------------------------ the city's own water
 interface CityBody { osm: string; name: string | null; kind: string; level: number; ring: Pt[] }
-function cityEntity(b: CityBody, saved?: { pts: Pt[]; level: number; hidden?: boolean }): EntityBase {
+function cityEntity(b: CityBody, saved?: { pts: Pt[]; level: number }): EntityBase {
   // (the water's surface: the pipeline lays the ground inside 0.3 m below the body's shore level)
   const origLevel = +(b.level - 0.3).toFixed(2), orig = b.ring;
   const name = b.name ?? `${b.kind[0].toUpperCase()}${b.kind.slice(1)} ${b.osm}`;
-  return entity({ id: `cw:${b.osm}`, name, kind: 'water', parentId: CITY, visible: !saved?.hidden, position: [orig[0][0], origLevel, -orig[0][1]],
+  return entity({ id: `cw:${b.osm}`, name, kind: 'water', parentId: CITY, position: [orig[0][0], origLevel, -orig[0][1]],
     data: { body: true, city: b.osm, cityKind: b.kind, shape: 'lake', orig, origLevel, pts: saved?.pts ?? orig, level: saved?.level ?? origLevel, look: lookOf(b.kind), undeletable: true } });
 }
 let cityLoad: Promise<void> | null = null;
@@ -192,7 +277,7 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
   if (!g) return null;
   const x = g.x, y = -g.z, s = useEditor.getState(), dist = probe.ray.origin.distanceTo(g);
   for (const e of Object.values(s.entities)) {
-    if (!isBody(e) || !shown(e)) continue;
+    if (!isBody(e) || !drawn(e, s.entities)) continue;
     const q = ptsOf(e);
     const inIt = isRiver(e) ? lineDist(x, y, q).d < Number(e.data.width ?? 16) / 2 : inside(x, y, q);
     if (inIt) return { entityId: e.id, kind: 'water', subject: { water: e.id }, specificity: MENU_HIT.BODY - 1, distance: dist + 0.3 };
@@ -213,7 +298,7 @@ function SeaProps({ entity: e }: { entity: EntityBase }) {
   const q = ptsOf(e);
   return (
     <>
-      <Section title="Sea">
+      <Section title="Sea outline">
         <Row label="Outline">{q.length} points, {(areaOf(q) / 1e6).toFixed(0)} km²{e.data.edited ? ', reshaped' : ', traced from the data'}</Row>
         {e.data.edited ? <Btn onClick={() => void seaReset()}>Back to the traced outline</Btn> : null}
       </Section>
@@ -287,25 +372,30 @@ export function waterBodiesModule(): AccraModule {
       // (the city's water: its reshaped bodies now, from the world; the rest once water.json is in)
       const city = (host().worldEdits.data.cityWater ?? []).map((r) => cityEntity({ osm: r.osm, name: r.name ?? null, kind: r.kind, level: r.origLevel + 0.3, ring: r.orig }, r));
       queueMicrotask(loadCity);
-      return [groupEntity(), sea, entity({ id: CITY, name: 'City water', kind: 'group', parentId: GROUP, data: { undeletable: true } }), ...city, ...saved.map((r) => entity({ id: r.id, name: r.name, kind: 'water', parentId: GROUP, visible: !r.hidden,
+      // (the Water bodies group is world.tsx's row; City water's eye is a view of this module's, as a body's is)
+      return [sea, entity({ id: CITY, name: 'City water', kind: 'group', parentId: GROUP, data: { undeletable: true, view: 'waterbodies' } }), ...city, ...saved.map((r) => entity({ id: r.id, name: r.name, kind: 'water', parentId: GROUP,
         position: [r.pts[0][0], host().terrain.heightAt(...r.pts[0]), -r.pts[0][1]],
         data: { body: true, shape: r.shape, pts: r.pts, level: r.level, level1: r.level1 ?? null, width: r.width ?? null, look: r.look ?? null } }))];
     },
     apply(e, prev) {
       if (isSea(e)) { if (prev && prev.data.pts !== e.data.pts && ptsOf(prev).length) seaReshaped(); return; }
       if (!isBody(e)) return;
+      // (its eye: whether its water is drawn)
+      if (!prev || prev === e || prev.visible !== e.visible) seen();
       const s = useEditor.getState();
       // (a city body untouched is the pipeline's: no layers; back to as mapped, its layers go)
       if (isCity(e) && !cityEdited(e)) { if (s.entities[`${e.id}:bed`]) dropLayers(e.id); return; }
       if (!prev || !sameShape(prev, e) || !s.entities[`${e.id}:bed`]) queueMicrotask(() => { const cur = useEditor.getState().entities[e.id]; if (cur) void regenerate(cur).catch((err: unknown) => console.warn('water body', err)); });
-      else if (prev.visible !== e.visible || prev.name !== e.name) {
-        // its layers follow its eye and its name
+      else if (prev.name !== e.name) {
+        // its layers follow its name
         for (const k of ['bed', 'water'] as const) {
           const id = `${e.id}:${k === 'water' ? 'wet' : 'bed'}`, c = s.entities[id];
-          if (c && (c.visible !== e.visible || c.name !== `${e.name}: ${k}`)) s.updateEntity(id, { visible: e.visible, name: `${e.name}: ${k}` });
+          if (c && c.name !== `${e.name}: ${k}`) s.updateEntity(id, { name: `${e.name}: ${k}` });
         }
       }
     },
+    viewHide(e) { if (e.id === CITY) seen(); },
+    editing(on) { playing = !on; seen(); },
     removed(e) {
       if (!isBody(e)) return;
       // (its layers go with it)
@@ -316,20 +406,20 @@ export function waterBodiesModule(): AccraModule {
       const list = Object.values(useEditor.getState().entities).filter((e) => isBody(e) && !isCity(e)).map((e) => ({
         id: e.id, name: e.name, shape: String(e.data.shape) as 'lake' | 'river', pts: ptsOf(e), level: Number(e.data.level),
         ...(isRiver(e) ? { level1: Number(e.data.level1), width: Number(e.data.width) } : {}),
-        ...(e.data.look ? { look: String(e.data.look) } : {}), ...(!e.visible ? { hidden: true } : {}),
+        ...(e.data.look ? { look: String(e.data.look) } : {}),
       }));
       const d = host().worldEdits.data;
       if (list.length) d.water = list; else delete d.water;
-      const city = Object.values(useEditor.getState().entities).filter((e) => isCity(e) && (cityEdited(e) || !e.visible)).map((e) => ({
+      const city = Object.values(useEditor.getState().entities).filter((e) => isCity(e) && cityEdited(e)).map((e) => ({
         osm: String(e.data.city), name: e.name, kind: String(e.data.cityKind), orig: e.data.orig as [number, number][], origLevel: Number(e.data.origLevel),
-        pts: ptsOf(e) as [number, number][], level: Number(e.data.level), ...(!e.visible ? { hidden: true } : {}),
+        pts: ptsOf(e) as [number, number][], level: Number(e.data.level),
       }));
       if (city.length) d.cityWater = city; else delete d.cityWater;
       const sea = useEditor.getState().entities[SEA];
       if (sea?.data.edited && ptsOf(sea).length >= 3) d.sea = { ring: ptsOf(sea).map((p) => [p[0], p[1]] as [number, number]) }; else delete d.sea;
     },
     duplicable: () => false,
-    canReparent: (e, parent) => (isCity(e) ? parent?.id === CITY : !(isBody(e) || isSea(e)) || parent?.id === GROUP),
+    canReparent: (e, parent) => (isCity(e) ? parent?.id === CITY : isSea(e) ? parent?.id === SEA_ROW : !isBody(e) || parent?.id === GROUP),
     gizmo: () => null,
     pressAt(probe) {
       const e = editing();

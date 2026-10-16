@@ -875,3 +875,44 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Bench flight: not run (data and a branch drawn only under the water; the bench flies at 150 m)
   Not measured: Ultra, other hardware; frames at 4K (the ripples' fade assumes 1080p's pixel: at 4K they fade earlier)
   ```
+
+- 15-16 Oct: **the sea bed lowered, and the water's shapes editable** (Kobina: "lower the ground"; "when I'm lowering
+  the ground ... I see the sea ... on land zones"; "make the water body sheet editable ... same for inland water ...
+  check flight sim"; "let's do same [depth] for the inland water").
+  - Sea bed (6b7bc3a): the 1:50 shelf now stops at 4 m down (~185 m out), then a bank (slope ~0.35, varying) to
+    ~40-80 m within 1 km, ~100 m at 3 km. A shallow 1:50 slope reads flat from the air whatever its depth; a bank
+    near the shore is what reads as lower ground.
+  - The sea's extent (086cc68, fix 4cdb8d4): src/gen/seaOutline.ts, src/render/water/seaExtent.ts. The sea may only
+    be inside an outline (default traced from the ring heightmap's sea, grown 125 m inland, 304 points; the editor's
+    Water bodies > Sea row reshapes it; world.json `sea`). Outside it the bed textures are land (both oceans), the
+    sculpted bed is land (place worker), and the terrain draws its ground (mask on the ring grid in the vertex cull,
+    per-node flags). Low's flat plane is not masked (a discard would cost its early depth test).
+  - City water (91c1377): the 291 OSM bodies are rows under Water bodies > City water (outlines: data water.json,
+    pipeline waterbodies.py, also written by pack). Reshaped, a body is made as a drawn lake is, plus a dry layer
+    (paint with the DRY bit: the only paint allowed over the pipeline's water) for what it no longer covers. gpuocean's
+    inland water is made again from the painted classes after a change, and at load (it used the unpainted classes:
+    drawn lakes had no gpuocean water on High).
+  - Inland depth (5b344cc): terrain.py inland_depth (reservoir 9 m ... salt pond 0.4 m, 1:7 from the bank); the water
+    worker gives each connected stretch its body's level (a body's stretch stays inland water however deep its bed);
+    the place worker finds a floating thing's level by a walk through the water; Low/Medium get a flat surface per body
+    (src/render/water/inlandSurface.ts, one mesh). terrain.bin 2,957,679 bytes (3,000,009 before any of this).
+  - Flight sim's water outlines (src/sculptor/modules/water/waterOutline.ts, waterEditing.ts) are rings of nodes with
+    move/insert-at-projection/delete; the editor here already had the same in src/editor/draw.ts (handlePress,
+    handleDouble), which the Sea and City water use.
+  - Layers (Kobina, 16 Oct: the root Inland water row "should be the water bodies group ... remove that layer"; "toggle
+    the individual water bodies"; "remove the sea layer in the water bodies group"): the Inland water row is gone. The
+    Water bodies group is now that row (world.tsx inlandModule, a settings row that is a view group:
+    SettingsSpec.group): its eye shows or hides all the inland water, its Properties are gpuocean's inland looks
+    (settings key `g:water`, taken from `inland`). A body's eye, and City water's, hide that body's water only (a view
+    while editing, not saved; play shows all): on High its cells are left out of the classes gpuocean's inland water is
+    made from (water.tsx dryCells), on Low and Medium the flat surface is made again without it (host.inlandWater) and
+    the terrain draws the beds (setWaterOwned) while any water is hidden. The bed and paint rows keep their own eyes.
+    The sea's outline is the Sea row's child, Outline.
+  - Outline nodes (Kobina, 16 Oct: no path drawn, a picked node not shown; Ctrl/Cmd-click and box select, delete,
+    double-click to add, a context menu): src/editor/draw.ts, for every outline whose owner gives `set` (water, the
+    sea, planted areas, settlements, fishing beaches; walls keep theirs). The outline is a line along the ground; picked
+    nodes are larger and orange; a press picks and drags (all the picked ones with it), Ctrl/Cmd-click adds or takes
+    out, a Ctrl/Cmd-drag off the nodes draws a box; Delete/Backspace removes the picked ones (an area keeps 3), Esc lets
+    go; a double-click on the line adds a node (a few pixels' reach, 8 m at least); the menu ("Outline") on a node or
+    the line: delete, add here, pick, select all, clear. Checked with the mouse (scratch nodecheck.mjs): pick, Cmd-pick,
+    box 8 nodes, Delete 33 -> 25, double-click 25 -> 26, both menus, two picked dragged by the same offset.

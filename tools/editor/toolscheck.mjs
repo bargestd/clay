@@ -163,14 +163,14 @@ try {
     await shot('3-water-shown');
     const st = await page.evaluate(async () => {
       const s = window.__accra.editor.store.getState();
-      s.updateEntity('sea', { visible: false }); s.updateEntity('inland', { visible: false });
+      s.updateEntity('sea', { visible: false }); s.updateEntity('g:water', { visible: false });
       await new Promise((r) => setTimeout(r, 2500));
       const h = window.__accra.editor.host;
       return { gpuSea: !!h.gpuSea(), seaOn: h.gpuSea()?.on, inlandOn: h.gpuSea()?.inland?.on, waterOwned: h.terrainR().u.uWaterOwn.value };
     });
     console.log('water: the sea and inland water hidden', JSON.stringify(st));
     await shot('4-water-hidden');
-    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.updateEntity('sea', { visible: true }); s.updateEntity('inland', { visible: true }); });
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.updateEntity('sea', { visible: true }); s.updateEntity('g:water', { visible: true }); });
   }
   if (steps.has('keys')) {
     const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(); return `${s.activeTool} r=${s.brush.radius}`; });
@@ -248,8 +248,8 @@ try {
       const before = { seaOn: g?.on, inlandOn: i?.on, look: i?.looks.look, inlandDrawn: !!h.terrainR().u.uWaterTex.value };
       const look = i.looks.look, wl0 = i.ocean.params.wavelength, am0 = i.ocean.params.amplitude;
       // the row's own numbers, as its fields set them
-      const e = s.entities.inland;
-      s.updateEntity('inland', { data: { ...e.data, [`${look}.wavelength`]: wl0 * 2, [`${look}.amplitude`]: am0 * 3 } });
+      const e = s.entities['g:water'];
+      s.updateEntity('g:water', { data: { ...e.data, [`${look}.wavelength`]: wl0 * 2, [`${look}.amplitude`]: am0 * 3 } });
       await new Promise((res) => setTimeout(res, 2500));
       const after = { wavelength: [wl0, i.ocean.params.wavelength], amplitude: [am0, +i.ocean.params.amplitude.toFixed(3)] };
       return { before, after };

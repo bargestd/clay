@@ -39,7 +39,12 @@ function addSettlement(ring: Pt[]): void {
   s.addEntities(s.entities[GROUP] ? [e] : [groupEntity(), e], [id], 'Lay out settlement');
 }
 addDrawTool({ id: 'place.settlement', closed: true, noun: 'settlement', done: addSettlement });
-addOutlineOwner((e) => (isSettlement(e) ? ringOf(e) : null));
+addOutlineOwner({
+  pts: (e) => (isSettlement(e) ? ringOf(e) : null),
+  set: (e, q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }),
+  closed: () => true,
+  label: () => 'Reshape settlement',
+});
 
 // ------------------------------------------------------------------ the layout
 const blockOf = (x: number, y: number): string | null => {
