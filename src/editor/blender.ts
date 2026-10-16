@@ -17,7 +17,8 @@ export async function openInBlender(t: BlenderTarget, name: string): Promise<voi
   st.setStatus(`Opening ${name} in Blender…`);
   try {
     const r = await fetch(`/__blender?${q}`, { method: 'POST' });
-    if (!r.ok) throw new Error(await r.text());
+    // (a dev server started before the endpoint existed answers an empty 404: it has to be restarted)
+    if (!r.ok) throw new Error((await r.text()) || `this dev server (port ${location.port}) was started before Open in Blender existed: restart it`);
     const { file } = await r.json() as { file: string };
     useEditor.getState().setStatus(`${name} opens in Blender (${file})${'landmark' in t ? ': Ctrl+S there saves your edits to the game; reload to see them' : ''}`);
   } catch (e) {
