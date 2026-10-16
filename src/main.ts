@@ -41,6 +41,7 @@ import { place, placeClasses, setPlaceInit } from './render/placeWorker';
 import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
 import { createDrainMaterial, createHedgeMaterial, linesFor, linesLayer } from './render/lines';
+import { createHedgeLeafMaterials } from './render/hedgeLeaves';
 import type { Tunnels } from './render/tunnels';
 import type { Fx } from './render/fx';
 import { Ambience, timeOfDayFromSun } from './sound/ambience';
@@ -544,6 +545,9 @@ async function main(): Promise<void> {
   // (its impostors are drawn many runs to a call: the extension is asked for here, while loading, because asking the
   // GPU process for one waits for it, a frame's worth in flight)
   if (vegShell) renderer.extensions.get('WEBGL_multi_draw');
+  // the hedges' leaves (src/render/hedgeLeaves.ts): the trees' atlas once it is in, where the trees have it (their crowns:
+  // the atlas; their cards: its normals)
+  const hedgeLeaves = q.hedges > 0 && q.vegCrownPx > 0 && vegShell ? createHedgeLeafMaterials(shared, q.vegCardPx > 0, q.vegCardPx > 0 ? q.hedgeCards : 0) : null;
   const streaming: Streaming = new Streaming(frame, manifest, pool, scene, [
     buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene),
     roadLayer(roadMat, decalMat, q, scene),
@@ -554,7 +558,7 @@ async function main(): Promise<void> {
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) }),
     ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
     // the drains and hedges drawn in the editor (Quality.drains, Quality.hedges)
-    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat }, scene)] : []),
+    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves }, scene)] : []),
   ], q);
   // first the buildings around the start: flyable sooner
   streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('lines');
@@ -868,6 +872,7 @@ async function main(): Promise<void> {
       vegShell.setHost(v);
       pickHide.push(...v.roots);
       veg = api.veg = v;
+      if (hedgeLeaves && v.leafKit) hedgeLeaves.setKit(v.leafKit);
       streamT = 1;
     }).catch((e: unknown) => console.error('vegetation', e)).finally(() => { vegSettled = true; });
   }

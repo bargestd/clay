@@ -602,6 +602,9 @@ export interface VegOptions {
 export class Vegetation implements VegHost {
   /** models, textures and programs are in place: the layer streams from then on */
   ready = false;
+  /** the leaf atlas (and its normals on High and Ultra) and the sky's light through leaves, once loaded: the hedges
+   *  drawn in the editor fake their leaves with them as the canopies do (src/render/lines.ts) */
+  leafKit: { col: THREE.Texture; nrm: THREE.Texture | null; sky: { value: number }; season: { value: THREE.Vector2 } } | null = null;
   /** what the picker must leave out */
   get roots(): THREE.Object3D[] { return [this.group, this.farGroup]; }
   failed = false;
@@ -876,6 +879,7 @@ export class Vegetation implements VegHost {
         // ---- textures: the leaf atlas (and its normals on High and Ultra), the bark arrays, as the worker decoded them
         const tex = await this.textures({ leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, aniso: q.texAniso }, frame);
         memory.add('vegTextures', tex.bytes);
+        this.leafKit = { col: tex.leaf!, nrm: tex.leafN, sky: this.common.uVegSky as { value: number }, season: this.common.uVegSeason as { value: THREE.Vector2 } };
         await frame();
         // ---- the lists: one pair of buffers for all of them, each list at its own place
         const total = caps.reduce((s, v) => s + v, 0) * N_MODEL, recs = VEG_HEAD + total;

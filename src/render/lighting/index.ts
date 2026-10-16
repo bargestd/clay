@@ -30,7 +30,7 @@ const CASTERS = ['chunk_', 'hero_', 'heroglass_', 'herodetail_', 'landmark_', 'l
 /** small casters: only the nearest cascades take them (in the far ones they are under a texel and cost triangles) */
 const SMALL_CASTERS = new Set(['herodetail_', 'walls_', 'props', 'vegshadow_', 'drains_', 'hedges_']);
 /** small objects the reflection probes skip */
-const NO_PROBE = new Set(['herodetail_', 'props', 'detail_', 'decals_', 'cables_', 'drainmask_', 'veg_', 'vegfar_', 'vegshadow_', 'drains_', 'hedges_']);
+const NO_PROBE = new Set(['herodetail_', 'props', 'detail_', 'decals_', 'cables_', 'drainmask_', 'veg_', 'vegfar_', 'vegshadow_', 'drains_', 'hedges_', 'hedgecards_']);
 /** the authored glass, which takes the probe as its environment */
 const GLASS = new Set(['heroglass_', 'landmarkglass_']);
 

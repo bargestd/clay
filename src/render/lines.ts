@@ -23,6 +23,7 @@ import type { Attached, Cell, LayerSpec } from '../stream/streaming';
 import type { GenChunkResult } from '../workers/protocol';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, wetPatch, type SharedUniforms } from './materials';
 import { warmPrograms } from './warm';
+import { cardBytes, cardGeometry, type HedgeLeafMaterials } from './hedgeLeaves';
 
 /** render order: the drains with the opaque detail, their openings with the city's (after it, before the terrain) */
 const ORDER = { detail: 0, mask: 5 } as const;
@@ -50,13 +51,14 @@ const NOISE = /* glsl */ `
     return normalize(abs(det) * n - g);
   }`;
 
-/** the common part of both: haze, rain, the street lights at night */
-function common(sh: THREE.WebGLProgramParametersWithUniforms, shared: SharedUniforms, vertPars: string, vertMain: string, fragPars: string): void {
+/** the common part of every one of these materials: haze, rain, the street lights at night (`vertMain` runs after
+ *  `begin_vertex` and may move `transformed`; the haze takes it after) */
+export function lineCommon(sh: THREE.WebGLProgramParametersWithUniforms, shared: SharedUniforms, vertPars: string, vertMain: string, fragPars: string): void {
   Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uClock: shared.uGrass }, streetLightUniforms(shared));
   wetPatch(sh, shared);
   sh.vertexShader = sh.vertexShader
     .replace('#include <common>', `#include <common>\nvarying vec3 vHazeW;\n${vertPars}`)
-    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n${vertMain}`);
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertMain}\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', `#include <common>\nvarying vec3 vHazeW;\nuniform float uNight;\nuniform vec4 uClock;\n${HAZE_PARS}\n${STREETLIGHT_GLSL}\n${NOISE}\n${fragPars}`)
     .replace('#include <fog_fragment>', HAZE_FOG)
@@ -69,7 +71,7 @@ export function createDrainMaterial(shared: SharedUniforms): THREE.MeshStandardM
   const m = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9, metalness: 0 });
   m.customProgramCacheKey = () => 'lines-drain';
   m.onBeforeCompile = (sh) => {
-    common(sh, shared,
+    lineCommon(sh, shared,
       'attribute vec2 aUv;\nattribute vec4 aSurf;\nvarying vec2 vLUv;\nflat varying float vSurf;\nvarying float vDepth;\nflat varying float vLitter;\nflat varying float vK;',
       'vLUv = aUv; vSurf = aSurf.x * 255.0; vDepth = aSurf.y; vLitter = aSurf.z; vK = aSurf.w * 255.0;',
       'varying vec2 vLUv;\nflat varying float vSurf;\nvarying float vDepth;\nflat varying float vLitter;\nflat varying float vK;');
@@ -184,7 +186,7 @@ export function createHedgeMaterial(shared: SharedUniforms): THREE.MeshStandardM
     const vec3 H_DARK[${P.length}] = vec3[](${P.map((p) => lin(p.dark)).join(', ')});
     const vec3 H_FLOWER[${P.length}] = vec3[](${P.map((p) => lin(p.flower ?? 0)).join(', ')});`;
   m.onBeforeCompile = (sh) => {
-    common(sh, shared,
+    lineCommon(sh, shared,
       'attribute vec2 aUv;\nattribute vec4 aHedge;\nvarying vec2 vLUv;\nflat varying vec3 vPlant;\nvarying float vHf;\nvarying float vNy;',
       'vLUv = aUv; vPlant = aHedge.xyz * vec3(255.0, 1.0, 1.0); vHf = aHedge.w; vNy = normal.y;',
       `varying vec2 vLUv;\nflat varying vec3 vPlant;\nvarying float vHf;\nvarying float vNy;\n${plants}`);
@@ -253,7 +255,7 @@ const bytesOf = (l: LinesChunk | null | undefined): number => {
   let n = 0;
   if (l.drains) n += l.drains.positions.byteLength + l.drains.uvs.byteLength + l.drains.surf.byteLength + l.drains.indices.byteLength;
   if (l.mask) n += l.mask.positions.byteLength + l.mask.indices.byteLength;
-  if (l.hedges) n += l.hedges.positions.byteLength + l.hedges.normals.byteLength + l.hedges.uvs.byteLength + l.hedges.attrs.byteLength + l.hedges.indices.byteLength;
+  if (l.hedges) n += l.hedges.positions.byteLength + l.hedges.normals.byteLength + l.hedges.uvs.byteLength + l.hedges.attrs.byteLength + l.hedges.indices.byteLength + cardBytes(l.hedges.cards);
   return n;
 };
 function named<T extends THREE.Object3D>(o: T, name: string, order: number): T {
@@ -263,7 +265,9 @@ function named<T extends THREE.Object3D>(o: T, name: string, order: number): T {
   return o;
 }
 
-export interface LineMaterials { drain: THREE.Material; hedge: THREE.Material; mask: THREE.Material }
+/** `hedge`: the hedges' noise shader; `leaves`: their leaf materials (src/render/hedgeLeaves.ts: the trees' atlas, once
+ *  it is in), null where the trees' cards are off */
+export interface LineMaterials { drain: THREE.Material; hedge: THREE.Material; mask: THREE.Material; leaves: HedgeLeafMaterials | null }
 
 /**
  * The streamed layer of the drains and hedges: a site for every chunk of the grid (`ci` the site's index, `cj` the
@@ -283,17 +287,25 @@ export function linesLayer(q: Quality, frame: Frame, mats: LineMaterials, scene:
   const warmed = R > 0 ? warmPrograms(scene, [
     named(new THREE.Mesh(drainGeometry({ positions: new Float32Array(9), uvs: new Float32Array(6), surf: new Uint8Array(12), indices: z, bounds: zb }, []), mats.drain), 'drains_warm', ORDER.detail),
     named(new THREE.Mesh(maskGeometry({ positions: new Float32Array(9), indices: new Uint32Array([0, 1, 2]), bounds: zb }, []), mats.mask), 'drainmask_lwarm', ORDER.mask),
-    named(new THREE.Mesh(hedgeGeometry({ positions: new Float32Array(9), normals: new Int8Array(9), uvs: new Float32Array(6), attrs: new Uint8Array(12), indices: z, bounds: zb }, []), mats.hedge), 'hedges_warm', ORDER.detail),
+    named(new THREE.Mesh(hedgeGeometry({ positions: new Float32Array(9), normals: new Int8Array(9), uvs: new Float32Array(6), attrs: new Uint8Array(12), indices: z, bounds: zb, cards: null }, []), mats.hedge), 'hedges_warm', ORDER.detail),
+    ...(mats.leaves ? [
+      named(new THREE.Mesh(hedgeGeometry({ positions: new Float32Array(9), normals: new Int8Array(9), uvs: new Float32Array(6), attrs: new Uint8Array(12), indices: z, bounds: zb, cards: null }, []), mats.leaves.core), 'hedges_lwarm', ORDER.detail),
+      named(new THREE.Mesh(cardGeometry({ centre: new Float32Array(3), facing: new Int8Array(4), prm: new Uint8Array(4), vary: new Uint8Array(4), count: 1, bounds: zb }, []), mats.leaves.cards), 'hedgecards_warm', ORDER.detail),
+    ] : []),
   ]) : () => true;
+  const leaves = mats.leaves;
+  /** the hedges' look now: their leaves once the trees' atlas is in */
+  let leafy = false;
   const made = new WeakMap<GenChunkResult, { objects: THREE.Object3D[]; bufs: THREE.BufferAttribute[] }>();
-  /** what is shown, by site: its rectangle, and its drains (with their opening) and hedges */
-  const shown = new Map<number, { c: Cell; drains: THREE.Object3D[]; hedges: THREE.Object3D[] }>();
+  /** what is shown, by site: its rectangle, and its drains (with their opening), hedges and the hedges' cards */
+  const shown = new Map<number, { c: Cell; drains: THREE.Object3D[]; hedges: THREE.Mesh[]; cards: THREE.Object3D[] }>();
   const build = (c: Cell, r: GenChunkResult) => {
     const l = r.lines, objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
     const k = c.cj, ci = k >> 12, cj = k & 4095;
     if (l?.drains) objects.push(named(new THREE.Mesh(drainGeometry(l.drains, bufs), mats.drain), `drains_${ci}_${cj}`, ORDER.detail));
     if (l?.mask) objects.push(named(new THREE.Mesh(maskGeometry(l.mask, bufs), mats.mask), `drainmask_l_${ci}_${cj}`, ORDER.mask));
-    if (l?.hedges) objects.push(named(new THREE.Mesh(hedgeGeometry(l.hedges, bufs), mats.hedge), `hedges_${ci}_${cj}`, ORDER.detail));
+    if (l?.hedges) objects.push(named(new THREE.Mesh(hedgeGeometry(l.hedges, bufs), leafy && leaves ? leaves.core : mats.hedge), `hedges_${ci}_${cj}`, ORDER.detail));
+    if (l?.hedges?.cards && leaves) objects.push(named(new THREE.Mesh(cardGeometry(l.hedges.cards, bufs), leaves.cards), `hedgecards_${ci}_${cj}`, ORDER.detail));
     return { objects, bufs };
   };
   let cx = 0, cy = 0;
@@ -309,23 +321,33 @@ export function linesLayer(q: Quality, frame: Frame, mats: LineMaterials, scene:
       const b = made.get(r) ?? build(c, r);
       made.delete(r);
       if (!b.objects.length) return null;
-      const s = { c, drains: b.objects.filter((o) => !o.name.startsWith('hedges_')), hedges: b.objects.filter((o) => o.name.startsWith('hedges_')) };
+      const s = { c, drains: b.objects.filter((o) => /^drain/.test(o.name)), hedges: b.objects.filter((o) => o.name.startsWith('hedges_')) as THREE.Mesh[],
+        cards: b.objects.filter((o) => o.name.startsWith('hedgecards_')) };
       for (const o of s.drains) o.visible = near(c, q.drains);
-      for (const o of s.hedges) o.visible = near(c, q.hedges);
+      for (const o of s.hedges) { o.visible = near(c, q.hedges); if (leafy && leaves) o.material = leaves.core; }
+      for (const o of s.cards) o.visible = leafy && near(c, q.hedgeCards);
       shown.set(c.ci, s);
       let tris = 0;
-      for (const o of b.objects) tris += ((o as THREE.Mesh).geometry.index?.count ?? 0) / 3;
+      for (const o of b.objects) {
+        const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry & { instanceCount?: number };
+        tris += ((g.index?.count ?? 0) / 3) * (g.instanceCount !== undefined && Number.isFinite(g.instanceCount) ? g.instanceCount : 1);
+      }
       return { objects: b.objects, bytes: bytesOf(r.lines), tris, items: r.lines?.items ?? 0 };
     },
     // (a chunk made again shows its new objects before the old go: only its own leave the list)
-    detach(c, a) { if (shown.get(c.ci)?.drains.concat(shown.get(c.ci)!.hedges).some((o) => a.objects.includes(o))) shown.delete(c.ci); },
+    detach(c, a) { const s = shown.get(c.ci); if (s && [...s.drains, ...s.hedges, ...s.cards].some((o) => a.objects.includes(o))) shown.delete(c.ci); },
     update(camera) {
       warmed();
       cx = camera.position.x; cy = -camera.position.z;
+      // (the trees' atlas came in: the hedges take their leaves)
+      const swap = !leafy && !!leaves?.ready;
+      if (swap) leafy = true;
+      leaves?.update();
       for (const s of shown.values()) {
-        const d = near(s.c, q.drains), h = near(s.c, q.hedges);
+        const d = near(s.c, q.drains), h = near(s.c, q.hedges), k = leafy && near(s.c, q.hedgeCards);
         for (const o of s.drains) o.visible = d;
-        for (const o of s.hedges) o.visible = h;
+        for (const o of s.hedges) { o.visible = h; if (swap && leaves) o.material = leaves.core; }
+        for (const o of s.cards) o.visible = k;
       }
     },
   };
@@ -333,5 +355,5 @@ export function linesLayer(q: Quality, frame: Frame, mats: LineMaterials, scene:
 
 /** the drains and hedges the workers build on this page: the world edits', those this quality draws */
 export function linesFor(d: { drains?: LinesData['drains']; hedges?: LinesData['hedges'] }, q: Quality): LinesData {
-  return { drains: q.drains > 0 ? d.drains ?? [] : [], hedges: q.hedges > 0 ? d.hedges ?? [] : [] };
+  return { drains: q.drains > 0 ? d.drains ?? [] : [], hedges: q.hedges > 0 ? d.hedges ?? [] : [], cards: q.hedges > 0 && q.hedgeCards > 0 && q.vegCardPx > 0 };
 }

@@ -2,7 +2,7 @@
 // GPU against a dev server: the editor lays a set of them on Black Star Square's parade ground (every kind of drain, a
 // long storm drain, hedges of three plants, a long hedge), then leaves editing, and at each pose the frame is measured
 // with them shown and hidden, interleaved (A, B, A, B ...), 240 frames a round, the median of each.
-//   node tools/editor/drainsprof.mjs [--base=http://127.0.0.1:5186/] [--q=high] [--rounds=3]
+//   node tools/editor/drainsprof.mjs [--base=http://127.0.0.1:5186/] [--q=high] [--rounds=3] [--shots=<dir>: a screenshot a pose]
 import { launchGpuBrowser } from '../lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? '1']; }));
@@ -14,6 +14,8 @@ const POSES = {
   eye: [O.x, O.y - 26, 1.7, 0, -8],          // street level, the hedges and drains filling the lower half
   near: [O.x + 4, O.y + 1, 6, 0, -40],       // looking down into the storm drains
   above: [O.x - 60, O.y - 60, 60, 45, -35],  // all of it from a low flight
+  hedge: [O.x + 40, O.y - 33, 1.6, 0, -8],    // the long hedge 2.5 m away, filling the lower half (leaf cards' worst)
+  along: [O.x - 40, O.y - 31.6, 1.6, 85, -6], // looking along it: the most cards behind each other
 };
 
 const browser = await launchGpuBrowser({ uncapped: true });
@@ -63,7 +65,7 @@ try {
     let calls = {}, tris = {};
     for (let r = 0; r < rounds; r++) for (const v of ['on', 'off']) {
       const m = await page.evaluate(async (on) => {
-        window.__accra.editor.host.scene.traverse((o) => { if (/^(drains_|drainmask_l|hedges_)/.test(o.name)) o.visible = on; });
+        window.__accra.editor.host.scene.traverse((o) => { if (/^(drains_|drainmask_l|hedges_|hedgecards_)/.test(o.name)) o.visible = on; });
         await new Promise((res) => setTimeout(res, 400));
         const dt = [];
         let last = performance.now();
@@ -74,6 +76,11 @@ try {
       }, v === 'on');
       res[v].push(m.frame);
       calls[v] = m.calls; tris[v] = m.tris;
+    }
+    if (args.shots) {
+      await page.evaluate(() => window.__accra.editor.host.scene.traverse((o) => { if (/^(drains_|drainmask_l|hedges_|hedgecards_)/.test(o.name)) o.visible = true; }));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${args.shots}/prof-${pid}.jpg`, type: 'jpeg', quality: 80 });
     }
     const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
     console.log(`${pid.padEnd(6)} on ${med(res.on).toFixed(2)} ms (${res.on.map((x) => x.toFixed(2)).join(', ')}) | off ${med(res.off).toFixed(2)} ms (${res.off.map((x) => x.toFixed(2)).join(', ')}) | `

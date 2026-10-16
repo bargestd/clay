@@ -1220,3 +1220,35 @@ Not measured: Low and Medium hardware; Ultra; night. A first job in a fresh work
   ceiling.
 Not done: drains on the city's own roads (the routes session's road panel keeps their as-built drain kinds: none,
   slabs, open, ditch); hedges along Clay's roads stay Clay's own (its planting's swept hedge).
+
+## 16 Oct 2026: hedges with the trees' leaves
+
+Kobina: "the hedges are shit. I want one that fakes leaves like the trees do yet look really good on High and Ultra
+without sacrificing performance." Rebuilt as the trees' canopies are (src/render/vegetation.ts leafMaterial,
+spiderbench's leaf shader, with the trees' own leaf atlas and per-leaf normals: no texture of its own; the atlas carries
+the vegetation's open licence question, ATTRIBUTION.md).
+- `src/gen/hedges.ts`: the lumpy swept core as before, and leaf cards over it (`withCards`): columns about 18 cm
+  apart, cards about 20 cm apart round the outline, each a tile of the atlas facing out of the hedge (bent, tilted,
+  rolled, a few cm in or out of the core; a loose hedge's further out), ranked by a golden-ratio walk with the outer
+  ones kept longest, some in the plant's flower colour (bougainvillea most). 24 bytes a card, about 85 a metre on a
+  1.2 x 0.8 m hedge; cards on the ends too.
+- `src/render/hedgeLeaves.ts`: the core with the atlas as a canopy's core (coverage on the solid mass, a ragged
+  silhouette; the shade behind the cards within their reach, the hedge's lit face and flowers beyond); the cards
+  instanced (one quad drawn per record), their continuous level of detail (all within 10 m, then fewer and larger),
+  the far side's shrunk away, all gone by `Quality.hedgeCards`, edge-on ones dissolved, light through the leaves,
+  flutter, the atlas's normals. Both programs compiled at load on a stand-in atlas; `Vegetation.leafKit` (a field
+  added to src/render/vegetation.ts) hands the atlas over when the trees' textures are in, and the hedges switch to it.
+  Where the trees have no atlas (Low, the trees off) the hedges keep the noise shader; Medium the core alone.
+- `Quality.hedgeCards`: Low 0, Medium 0, High 70 m, Ultra 110 m. The core casts the shadow; the cards none.
+Perf: hedge leaf cards
+Frame, before -> after (uncapped, median of 3 x 240 frames interleaved shown/hidden, M3 Pro, Chromium, 1920 x 1080,
+  High; `tools/editor/drainsprof.mjs`: 5 drains incl. 300 m, 4 hedges incl. a loose 200 m one; 47,372 triangles in 2
+  chunks, cards included):
+  street level, hedges and drains in the lower half: 6.80 -> 6.80 ms
+  over the storm drains: 7.40 -> 7.40 ms
+  low flight: 6.70 -> 6.70 ms
+  2.5 m from the 200 m hedge, filling the lower half (cards' worst): 7.00 -> 7.00 ms
+  looking along it (the most cards behind each other): 7.10 -> 7.10 ms
+Worker: a chunk's job 1 to 4 ms warm with the cards (12 ms the first in a fresh worker). GPU memory: the cards' records
+  (24 bytes each) and the core as before; no texture.
+Not measured: Ultra (110 m of cards), other hardware.

@@ -15,13 +15,14 @@ import type { MaskMesh } from './roads';
 /** what a 'lines' job sends back: the chunk's drains (their surfaces and the opening that cuts the terrain) and hedges */
 export interface LinesChunk { drains: DrainMesh | null; mask: MaskMesh | null; hedges: HedgeMesh | null; items: number; genMs: number }
 
-/** the lines as the editor sends them to the workers */
-export interface LinesData { drains: DrainLine[]; hedges: HedgeLine[] }
+/** the lines as the editor sends them to the workers; `cards`: the hedges get leaf cards (Quality.hedgeCards) */
+export interface LinesData { drains: DrainLine[]; hedges: HedgeLine[]; cards?: boolean }
 
 /** a line ready to cut: its points, how far along it each one is (m), and its box with the reach of its section */
 export interface Indexed<T> { line: T; pts: readonly Pt[]; at: Float64Array; seed: number }
 
 let drains: Indexed<DrainLine>[] = [];
+let cards = false;
 let hedges: Indexed<HedgeLine>[] = [];
 /** by chunk key (ci * 4096 + cj): the drains and hedges that cross it */
 const byChunk = new Map<number, { d: number[]; h: number[] }>();
@@ -58,6 +59,7 @@ function chunksOf(pts: readonly Pt[], x0: number, y0: number, chunk: number, out
 /** the lines as they now are (the drains and hedges of the world edits); `x0`, `y0`: the detail domain's south-west */
 export function setLines(d: LinesData, x0: number, y0: number, chunk: number): void {
   drains = d.drains.filter((l) => !l.hidden && l.pts.length >= 2).map(indexed);
+  cards = !!d.cards;
   hedges = d.hedges.filter((l) => !l.hidden && l.pts.length >= 2).map(indexed);
   byChunk.clear();
   const at = (key: number) => { let c = byChunk.get(key); if (!c) byChunk.set(key, (c = { d: [], h: [] })); return c; };
@@ -73,9 +75,9 @@ export function buildLinesChunk(ci: number, cj: number, rect: readonly [number, 
   const t0 = performance.now();
   // (the page sends only what its quality draws: Quality.drains, Quality.hedges)
   const d = c.d.length ? buildDrains(c.d.map((i) => drains[i]), rect, terrain) : null;
-  const h = c.h.length ? buildHedges(c.h.map((i) => hedges[i]), rect, terrain) : null;
+  const h = c.h.length ? buildHedges(c.h.map((i) => hedges[i]), rect, terrain, cards) : null;
   if (!d?.mesh && !h) return null;
-  return { drains: d?.mesh ?? null, mask: d?.mask ?? null, hedges: h, items: (d?.lines ?? 0) + (h ? c.h.length : 0), genMs: performance.now() - t0 };
+  return { drains: d?.mesh ?? null, mask: d?.mask ?? null, hedges: h, items: (d?.lines ?? 0) + (h ? c.h.length : 0) + (h?.cards?.count ?? 0), genMs: performance.now() - t0 };
 }
 
 export function linesTransfer(l: LinesChunk | null | undefined): ArrayBufferLike[] {
@@ -84,6 +86,8 @@ export function linesTransfer(l: LinesChunk | null | undefined): ArrayBufferLike
   if (l.drains) out.push(l.drains.positions.buffer, l.drains.uvs.buffer, l.drains.surf.buffer, l.drains.indices.buffer, l.drains.bounds.buffer);
   if (l.mask) out.push(l.mask.positions.buffer, l.mask.indices.buffer, l.mask.bounds.buffer);
   if (l.hedges) out.push(l.hedges.positions.buffer, l.hedges.normals.buffer, l.hedges.uvs.buffer, l.hedges.attrs.buffer, l.hedges.indices.buffer, l.hedges.bounds.buffer);
+  const c = l.hedges?.cards;
+  if (c) out.push(c.centre.buffer, c.facing.buffer, c.prm.buffer, c.vary.buffer, c.bounds.buffer);
   return out;
 }
 
