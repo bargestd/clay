@@ -58,6 +58,8 @@ export function registerAccraIcons(): void {
   registerIcon('bm.all', Globe);
   registerIcon('bm.view', MousePointerClick);
   registerIcon('bm.lists', List);
+  // Layers: scroll to the selected layer
+  registerIcon('scrollToSelected', LocateFixed);
   // kinds (Layers rows) and the panels named after them
   registerIcon('block', Grid3x3);
   registerIcon('structure', Bridge);

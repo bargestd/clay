@@ -20,6 +20,8 @@
 //   flatten  a mound raised, then Flatten across it from the lower ground: the mound comes down, the ground round it stays
 //   avail    on Low with the trees off, the toolbar's tools that cannot be used are greyed out with the reason
 //   flatdir  Flatten with Shift (up only) and Alt (down only) across a mound on ground sloping below the level
+//   gizmo    the view gizmo: its place, a click on each axis and the middle, −Y doing nothing, a drag turning the view
+//   scrollsel  Layers' Scroll to selected: a layer far down the list, and one in a closed group
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -406,6 +408,74 @@ try {
     }
     const after = await profile();
     console.log(`  all undone: ${after.every((v, i) => Math.abs(v - before[i]) < 0.02) ? 'as before' : 'NOT as before: ' + after.join(' ')}`);
+  }
+  if (steps.has('gizmo')) {
+    // the view gizmo (16 Oct): in the view's bottom right; a click on an axis looks along it about the ground in the
+    // middle of the view; the middle resets the view; −Y does nothing; a drag turns the view
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, p = ed.host.frame.toLocal(5.5458, -0.1932), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      ed.store.getState().setTool('select');
+      window.__accra.look(o.x, o.y, 300, 50, -30);
+      await new Promise((r) => setTimeout(r, 2000));
+      await window.__accra.idle(30000);
+    });
+    const state = () => page.evaluate(async () => {
+      const h = window.__accra.editor.host, v = (await import('/src/ui/viewport.ts')).viewRect, p = h.pick(v.x + v.w / 2, v.y + v.h / 2);
+      return { yaw: +h.cam.yaw.toFixed(3), pitch: +h.cam.pitch.toFixed(3), centre: p ? [Math.round(p.x), Math.round(-p.z)] : null, dist: p ? Math.round(h.camera.position.distanceTo(p)) : null };
+    });
+    const box = await page.evaluate(async () => { const g = document.querySelector('.view-gizmo').getBoundingClientRect(), v = (await import('/src/ui/viewport.ts')).viewRect; return { right: Math.round(v.x + v.w - g.right), bottom: Math.round(v.y + v.h - g.bottom), size: Math.round(g.width) }; });
+    console.log(`gizmo: ${box.size} px, ${box.right} px from the view's right and ${box.bottom} px from its bottom`);
+    const click = async (key) => {
+      const r = await page.evaluate((k) => { const b = document.querySelector(`.view-gizmo [data-key="${k}"]`).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, key);
+      await page.mouse.click(r[0], r[1]);
+      await page.waitForTimeout(900);
+      return state();
+    };
+    console.log(`  at the start ${JSON.stringify(await state())}`);
+    for (const k of ['x+', 'z-', 'y+', 'y-', 'home', 'y+', 'home']) console.log(`  ${k.padEnd(5)}${JSON.stringify(await click(k))}`);
+    await page.screenshot({ path: join(out, '10-gizmo.jpg'), type: 'jpeg', quality: 85, clip: await page.evaluate(() => { const g = document.querySelector('.view-gizmo').getBoundingClientRect(); return { x: g.x - 30, y: g.y - 30, width: g.width + 60, height: g.height + 60 }; }) });
+    const g = await page.evaluate(() => { const b = document.querySelector('.view-gizmo .vg-disc').getBoundingClientRect(); return [b.x + b.width * 0.15, b.y + b.height * 0.5]; });
+    await page.mouse.move(g[0], g[1]); await page.mouse.down(); await page.mouse.move(g[0] + 60, g[1], { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(500);
+    console.log(`  drag 60 px right: ${JSON.stringify(await state())}`);
+    await click('home');
+    await shot('11-gizmo-view');
+  }
+  if (steps.has('scrollsel')) {
+    // Layers' Scroll to selected (16 Oct): a layer far down the list, and one inside a closed group
+    const pickDeep = (closed) => page.evaluate(async (closed) => {
+      const s = window.__accra.editor.store.getState(), ents = Object.values(s.entities);
+      const parents = new Set(ents.map((e) => e.parentId).filter(Boolean));
+      const group = ents.filter((e) => parents.has(e.id) && !e.parentId).sort((a, b) => ents.filter((x) => x.parentId === b.id).length - ents.filter((x) => x.parentId === a.id).length)[0];
+      const kids = ents.filter((e) => e.parentId === group.id), target = kids[kids.length - 1];
+      const hier = document.querySelector('.hierarchy');
+      hier.focus();
+      if (closed) {
+        hier.dispatchEvent(new KeyboardEvent('keydown', { key: '-', code: 'Minus', metaKey: true, ctrlKey: true, shiftKey: true, bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', code: 'ShiftLeft', bubbles: true }));
+      }
+      await new Promise((r) => setTimeout(r, 300));
+      const box = hier.closest('.dock-group-body');
+      box.scrollTop = 0;
+      s.select([], false);
+      s.select([target.id], false);
+      await new Promise((r) => setTimeout(r, 300));
+      return { group: group.name, name: target.name, id: target.id, rowsBefore: document.querySelectorAll('.hier-row').length };
+    }, closed);
+    const where = (id) => page.evaluate((id) => {
+      const box = document.querySelector('.hierarchy').closest('.dock-group-body'), b = box.getBoundingClientRect();
+      const row = document.querySelector(`.hier-row[data-id="${CSS.escape(id)}"]`);
+      if (!row) return 'no row';
+      const r = row.getBoundingClientRect();
+      return { inView: r.top >= b.top && r.bottom <= b.bottom, fromMiddle: Math.round(r.top + r.height / 2 - (b.top + b.height / 2)), scrollTop: Math.round(box.scrollTop), rows: document.querySelectorAll('.hier-row').length };
+    }, id);
+    for (const closed of [false, true]) {
+      const t = await pickDeep(closed);
+      const before = await where(t.id);
+      await page.click('.hier-actions button[aria-label="Scroll to selected"]');
+      await page.waitForTimeout(900);
+      console.log(`scrollsel: "${t.name}" in "${t.group}"${closed ? ', every group closed first' : ''}: before ${JSON.stringify(before)} (${t.rowsBefore} rows); after ${JSON.stringify(await where(t.id))}`);
+    }
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); const hier = document.querySelector('.hierarchy'); hier.focus(); hier.dispatchEvent(new KeyboardEvent('keydown', { key: '=', code: 'Equal', metaKey: true, ctrlKey: true, shiftKey: true, bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', code: 'ShiftLeft', bubbles: true })); });
   }
   if (steps.has('avail')) {
     // the toolbar's tools on a page whose quality leaves some work out: Low (no detailed buildings: no walls) with the

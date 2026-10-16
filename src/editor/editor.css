@@ -114,10 +114,27 @@
 /* an interchange's decks in Properties */
 .deck { padding: 6px 0; border-top: 1px solid var(--border); }
 .deck-picked { background: var(--accent-tint); border-radius: 5px; padding: 6px; }
+/* the view gizmo (src/editor/ui/ViewGizmo.tsx): the axes in the view's bottom right corner, over the canvas */
+.view-gizmo { position: absolute; right: 14px; bottom: 14px; z-index: 5; cursor: grab; touch-action: none; user-select: none;
+  overflow: visible; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)); }
+.view-gizmo.on { cursor: grabbing; }
+.view-gizmo .vg-disc { fill: rgba(255, 255, 255, 0); transition: fill 0.15s; }
+.view-gizmo:hover .vg-disc, .view-gizmo.on .vg-disc { fill: rgba(20, 22, 26, 0.38); }
+.vg-bubble { cursor: pointer; }
+.vg-bubble text { font: 700 11px system-ui, sans-serif; fill: #111317; pointer-events: none; }
+.vg-bubble:hover circle { stroke: #ffffff; stroke-width: 2; }
+.vg-bubble.off { cursor: not-allowed; opacity: 0.45; }
+.vg-bubble.off:hover circle { stroke-width: 1.5; }
+.vg-hub { cursor: pointer; }
+.vg-hub circle { fill: rgba(255, 255, 255, 0.9); stroke: rgba(0, 0, 0, 0.45); stroke-width: 1; }
+.vg-hub:hover circle { fill: var(--accent); stroke: #ffffff; stroke-width: 1.5; }
 /* a tool this page cannot use (src/editor/toolAvailability.ts): a greyed group button still opens its flyout, where
    each member says why */
 .tool.tool-off { opacity: 0.4; }
 .tgb-item:disabled { opacity: 0.4; cursor: default; }
+/* Layers' action bar (Scroll to selected, Group, Ungroup, Merge, Duplicate, Delete) stays at the top of the panel as
+   the list scrolls under it */
+.hierarchy .hier-actions { position: sticky; top: 0; z-index: 2; background: var(--panel); }
 /* Layers takes the focus when clicked (its Ctrl/⌘+− and + shut and open groups: Hierarchy.tsx); no ring for that */
 .hierarchy:focus { outline: none; }
 /* the Blocks tool's Shift-drag rectangle */

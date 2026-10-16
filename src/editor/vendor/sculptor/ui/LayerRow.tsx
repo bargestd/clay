@@ -80,6 +80,8 @@ export function LayerRow({
   return (
     <div
       className={className}
+      // Accra Flight: the row's id, for Layers' Scroll to selected (Hierarchy.tsx)
+      data-id={row.id}
       style={{ paddingLeft: 6 + row.depth * 14 }}
       draggable
       onDragStart={() => onDragStart(row)}

@@ -283,6 +283,50 @@ export default function Hierarchy() {
     [entities, selectedIds, expandWorldPart],
   );
 
+  /**
+   * Accra Flight (Kobina, 16 Oct 2026): the list scrolled to the selected layer, the first of them in the list when
+   * there are several, its row in the middle of the panel. A row not drawn (past 200 rows only those in view are) is
+   * scrolled near first, from the rows' height, and centred once it is drawn; when every selected layer is inside a
+   * closed group, the first one's groups are opened first.
+   */
+  const pendingScroll = useRef<string | null>(null);
+  const centreRow = useCallback((id: string): boolean => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+    if (!el) return false;
+    el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    return true;
+  }, []);
+  const scrollToRow = useCallback(
+    (id: string): void => {
+      if (centreRow(id)) { pendingScroll.current = null; return; }
+      const list = listRef.current;
+      const box = list?.closest('.dock-group-body') as HTMLElement | null;
+      const i = rows.findIndex((r) => r.id === id);
+      if (!list || !box || i < 0) return;
+      // (near it, so the window draws it; centred on the render that has it)
+      pendingScroll.current = id;
+      const top = list.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop + i * rowH.current;
+      box.scrollTop = Math.max(0, top - (box.clientHeight - rowH.current) / 2);
+    },
+    [rows, centreRow],
+  );
+  const scrollToSelected = useCallback(() => {
+    const first = rows.find((r) => selection.has(r.id));
+    if (first) { scrollToRow(first.id); return; }
+    const id = selectedIds.find((x) => entities[x]);
+    if (!id) return;
+    const open = new Map(openOverrides);
+    for (let p = entities[id].parentId; p && entities[p]; p = entities[p].parentId) open.set(p, true);
+    pendingScroll.current = id;
+    setOpenOverrides(open);
+  }, [rows, selection, selectedIds, entities, openOverrides, scrollToRow]);
+  useEffect(() => {
+    const id = pendingScroll.current;
+    if (!id) return;
+    if (centreRow(id)) pendingScroll.current = null;
+    else if (rows.some((r) => r.id === id)) scrollToRow(id);
+  }, [rows, view, centreRow, scrollToRow]);
+
   const commitGroup = useCallback(() => {
     const name = draftName.trim() || 'Group';
     groupEntities([...selectedIds], name);
@@ -298,6 +342,13 @@ export default function Hierarchy() {
               right, so the two that cannot be undone by re-selecting are not
               adjacent to the three that can. */}
           <div className="hier-action-group">
+            {/* Accra Flight: the list scrolled to the selected layer (the first in the list) */}
+            <ActionButton
+              icon="scrollToSelected"
+              label="Scroll to selected"
+              detail={selectedIds.length > 1 ? 'show the first of the selected layers in the list' : 'show the selected layer in the list'}
+              onClick={scrollToSelected}
+            />
             {naming ? (
               <input
                 className="hier-name-input"

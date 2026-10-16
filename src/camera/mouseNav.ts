@@ -21,7 +21,7 @@ export type LeftDrag = 'orbit' | 'pan' | 'look' | 'zoom';
 
 const ORBIT_SPEED = 0.005;   // rad per pixel
 const LOOK_SPEED = 0.0032;
-const MIN_PITCH = -1.55, MAX_PITCH = 0.3;
+export const MIN_PITCH = -1.55, MAX_PITCH = 0.3;
 const MIN_CLEARANCE = 1.7;   // metres above ground we never go below (standing eye level)
 
 export class MouseNav {
@@ -123,6 +123,13 @@ export class MouseNav {
   private startOrbit(x: number, y: number): void {
     this.pivot.copy(this.pick(x, y));
     this.mode = 'orbit';
+  }
+
+  /** the orbit drag's turn about `pivot` by a drag of (dx, dy) pixels, for the editor's view gizmo
+   *  (src/editor/ui/ViewGizmo.tsx) */
+  orbitAbout(pivot: THREE.Vector3, dx: number, dy: number): void {
+    this.pivot.copy(pivot);
+    this.orbit(dx, dy);
   }
 
   /** Rigidly rotate the camera about the pivot: yaw about the vertical axis, tilt about the camera's right axis. */

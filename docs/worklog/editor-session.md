@@ -1068,3 +1068,27 @@ blur a Flatten stamp keeps each point between where it was and the level (up onl
 higher). Checked (`toolscheck.mjs --steps=flatdir`, a mound to 18.7 m on ground falling from 11.6 to 9.4 m, the
 stroke from 11.5 m beside it across it): Shift raised the low side up to 1.7 m and moved nothing down; Alt took the
 mound down 5.9 m and moved nothing up; neither did both; all undone, as before. No console errors.
+
+## 16 Oct 2026: the view gizmo, and Layers' Scroll to selected
+
+- **The view gizmo** (`src/editor/ui/ViewGizmo.tsx`, mounted by `GameViewport.tsx` while editing): the world's axes as
+  the camera sees them, X red, Y green, Z blue (Clay's colours: flight-sim's viewport has drei's GizmoViewport, an R3F
+  piece; here an SVG over the canvas, as the game draws with its own renderer), 108 px in the view's bottom right
+  corner. A drag on it turns the view about the ground in the middle of the view (`MouseNav.orbitAbout`, the Orbit
+  drag's own turn and limits); a click on an axis looks along it: +Y straight down, north up; ±X and ±Z from that side
+  at the view's tilt (35° down when it was straight down); −Y (under the ground) is dimmed and does nothing. The
+  middle resets the view: north, 35° down, about the same point from the same distance. Turns take 0.35 s and give
+  way if anything else moves the camera. The middle is drawn over every bubble (looking straight down, +Y covered it
+  and the reset could not be clicked). Cost: no draw, no pass; a frame compares the camera's turn with the last, and
+  the bubbles move only when it turned; a click or a drag's start picks the ground in the middle once.
+- **Scroll to selected** (Layers, the first button of its action bar, which now stays at the top of the panel as the
+  list scrolls): the first selected row in the list in the middle of the panel; a row the window has not drawn is
+  scrolled near from the rows' height and centred once drawn (rows carry `data-id`); a layer inside closed groups has
+  its groups opened first.
+
+Checked (`toolscheck.mjs --steps=gizmo,scrollsel`): the gizmo 14 px from the view's right and bottom; from yaw -0.87,
+pitch -0.52 about the ground at (3370, -6764) 603 m away: X+ gave yaw 1.571, Z- 3.142, Y+ pitch -1.55 with yaw 0,
+-Y nothing, the middle yaw 0 pitch -0.61 (from straight down too), the same point to 4 m and the same distance to 4 m
+throughout; a 60 px drag turned it 0.30 rad. Scroll to selected on a footbridge far down "Road structures" (rows not
+drawn): the row in view, 0 px from the panel's middle; with every group closed first: opened, in view, 0 px. No
+console errors.

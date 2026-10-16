@@ -2,8 +2,8 @@
 // layer, the HUD, the perf overlay and the touch buttons into the viewport's box, so the docks shrink the view rather
 // than cover it, and from then on tells the game whenever that box changes size. It also installs the editor's mouse
 // (src/editor/interaction.ts), the sync of entities to the game (src/editor/sync.ts) and the hooks Clay's own code
-// reaches the viewport through (`__gwmPick`, the zoom API behind its "Frame selection" rows), and gives the canvas
-// the armed tool's cursor.
+// reaches the viewport through (`__gwmPick`, the zoom API behind its "Frame selection" rows), gives the canvas
+// the armed tool's cursor, and puts the view gizmo in the view's corner.
 import { useEffect, useRef } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { ZOOM_API_KEY, type ZoomApi } from '@sculptor/viewport/zoomShortcut';
@@ -12,6 +12,7 @@ import { host } from './host';
 import { Interaction } from './interaction';
 import { installSync } from './sync';
 import { flyToSelection } from './actions';
+import { ViewGizmo } from './ui/ViewGizmo';
 
 const GAME_TITLE = document.title;
 let gameIcon: string | null = null;
@@ -81,5 +82,6 @@ export default function GameViewport() {
     else box.style.removeProperty('--tool-cursor');
   }, [tool, editing, navMode, cameraMode]);
 
-  return <div ref={ref} hidden />;
+  // (and the view gizmo in the view's corner while editing: src/editor/ui/ViewGizmo.tsx)
+  return <><div ref={ref} hidden />{editing && <ViewGizmo />}</>;
 }
