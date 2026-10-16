@@ -142,11 +142,12 @@ function bedTexels(u: Uint16Array, hOffset: number, hStep: number, inSea?: Uint8
 export function seaExtent(m: { detail: GridIn; ring: GridIn; hOffset: number; hStep: number; seaRing?: Pt[] | null; beds?: boolean }): SeaAssets {
   const t0 = performance.now(), r = m.ring, d = m.detail;
   const ring = m.seaRing && m.seaRing.length >= 3 ? m.seaRing : defaultSeaRing(r, m.hOffset, m.hStep);
-  const mask = rasterRing(ring, r.w, r.h, r.bounds, r.res), none = new Uint16Array(0);
+  const mask = rasterRing(ring, r.w, r.h, r.bounds, r.res);
   const beds = m.beds !== false;
+  // (two empty arrays when the beds are not asked for: one buffer listed twice cannot be transferred)
   return { ring, mask, nodes: seaNodeFlags(mask, r),
-    bedDetail: beds ? bedTexels(d.data, m.hOffset, m.hStep, rasterRing(ring, d.w, d.h, d.bounds, d.res)) : none,
-    bedRing: beds ? bedTexels(r.data, m.hOffset, m.hStep, mask) : none, ms: performance.now() - t0 };
+    bedDetail: beds ? bedTexels(d.data, m.hOffset, m.hStep, rasterRing(ring, d.w, d.h, d.bounds, d.res)) : new Uint16Array(0),
+    bedRing: beds ? bedTexels(r.data, m.hOffset, m.hStep, mask) : new Uint16Array(0), ms: performance.now() - t0 };
 }
 
 /** Euclidean distance (in cells) from every cell to the nearest cell where `feature` is set (Felzenszwalb and
