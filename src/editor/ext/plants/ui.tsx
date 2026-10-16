@@ -5,18 +5,18 @@ import { Icon } from '@sculptor/ui/icons';
 import RangeSlider from '@sculptor/ui/RangeSlider';
 import { host } from '../../host';
 import { useTools } from '../../tools';
+import { armTool } from '../../toolAvailability';
 import { AssetCard } from '../../modules/assets';
 import { SPECIES_NAMES } from './module';
 
 export function PlantsAssets() {
   const tool = useEditor((s) => s.activeTool);
-  const setTool = useEditor((s) => s.setTool);
   const t = useTools();
   return (
     <div className="asset-grid">
       {SPECIES_NAMES.map((n, i) => (
         <AssetCard key={n} id={`plant:${i}`} icon="plant" label={n} on={(tool === 'place.plant' || tool === 'paint.plant') && t.plantSpecies === i}
-          onClick={() => { t.set({ plantSpecies: i }); if (tool !== 'paint.plant') setTool('place.plant'); }} />
+          onClick={() => { t.set({ plantSpecies: i }); if (tool !== 'paint.plant') armTool('place.plant', 'Place Plant'); }} />
       ))}
     </div>
   );

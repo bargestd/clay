@@ -1,7 +1,8 @@
 // Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/Toolbar.tsx. The groups are the game's: the
 // transform tools (scale is X here, S flies backwards), the grid's blocks and isolation, the place tools for what the
-// game can place (with Clay's own Road and Paint Road), Clay's terrain brushes, and Save into the world data instead of Clay's project file and
-// GLB export.
+// game can place (with Clay's own Road and Paint Road), Clay's terrain brushes, and Save into the world data instead of
+// Clay's project file and GLB export. A tool this page cannot use is greyed out with the reason (toolAvailability.ts),
+// and so are undo, redo, duplicate, delete and save when there is nothing for them to do.
 import { useRef, useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
@@ -11,6 +12,7 @@ import { ZOOM_ICON } from './zoomIcon';
 import { useDismissOnOutside } from './useDismissOnOutside';
 import { saveAll, downloadAll, exportGlb, openWorld } from '../../../actions';
 import { toolButtonList } from '../../../extensions';
+import { toolBlocked } from '../../../toolAvailability';
 
 const TRANSFORM: { id: ToolId; label: string }[] = [
   { id: 'select', label: 'Select (V)' },
@@ -23,7 +25,7 @@ const TRANSFORM: { id: ToolId; label: string }[] = [
 const SCULPT: { id: ToolId; label: string }[] = [
   { id: 'sculpt.raise', label: 'Raise (P)' },
   { id: 'sculpt.lower', label: 'Lower (L)' },
-  { id: 'sculpt.flatten', label: 'Flatten' },
+  { id: 'sculpt.flatten', label: 'Flatten: levels the ground to the height where the stroke began' },
   { id: 'sculpt.smooth', label: 'Smooth' },
   { id: 'sculpt.noise', label: 'Noise' },
   { id: 'sculpt.erosion', label: 'Erosion' },
@@ -45,6 +47,21 @@ const INFRA_GROUP: GroupTool[] = [
  * text label are placed the same way and are read together.
  * (Clay's MEDIA_GROUP, as it is: Accra Flight's Effect tool, which works, keeps its own button beside it)
  */
+/** Accra Flight: the game's place tools, one button each (their buttons greyed out where the quality leaves their
+ *  work out: src/editor/toolAvailability.ts) */
+const PLACE: { id: ToolId; label: string; icon?: string }[] = [
+  { id: 'place.building', label: 'Place Building: the Buildings panel\'s kinds, Clay\'s and Accra\'s; click the ground' },
+  { id: 'paint.texture', label: 'Paint Ground (B): the ground classes (Clay\'s Paint Texture); Shift erases' },
+  { id: 'wall.draw', label: 'Draw Wall: click along the ground (a point snaps to a wall\'s corner), Enter or a double-click ends it' },
+  { id: 'place.aquatic', label: 'Fishing Beach: click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas' },
+  { id: 'place.water', label: 'Lake: click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)' },
+  { id: 'place.settlement', label: 'Settlement: click round it, Enter or a double-click closes it; lanes and plots laid out in one of the city\'s patterns, built like its own buildings', icon: 'settlement' },
+  { id: 'place.vegetation', label: 'Plant Area: click round it, Enter or a double-click closes it; trees and shrubs scattered inside (kept off water, buildings and roads)', icon: 'vegetation' },
+  { id: 'spline.river', label: 'River: click along its course from its source, Enter or a double-click ends it (a river, a stream, a drain)' },
+  { id: 'place.powerline', label: 'Power Line: a run of the city\'s utility poles and cables; click the ground' },
+  { id: 'place.fx', label: 'Effect: smoke, fire, dust, a fountain\'s spray or steam; click the ground' },
+];
+
 const MEDIA_GROUP: GroupTool[] = [
   { id: 'place.sound', label: 'Sound Emitter', icon: 'place.sound' },
   { id: 'place.text', label: 'Text Label', icon: 'place.text' },
@@ -87,6 +104,17 @@ export default function Toolbar() {
 
   const dirty = useEditor((s) => s.dirty);
   const setEditing = useEditor((s) => s.setEditing);
+  const past = useEditor((s) => s.past);
+  const future = useEditor((s) => s.future);
+  /** a tool's button: greyed out, with the reason, where this page cannot use it (src/editor/toolAvailability.ts) */
+  const tool = (id: ToolId, label: string, icon: string = id) => {
+    const why = toolBlocked(id);
+    return (
+      <button key={id} className={`tool ${editActive(id) ? 'tool-active' : ''}`} title={why ? `${label} — not available: ${why}` : label} disabled={!!why} onClick={() => setTool(id)}>
+        <Icon name={icon} />
+      </button>
+    );
+  };
 
   return (
     <div className="toolbar">
@@ -94,74 +122,30 @@ export default function Toolbar() {
       <span className="brand"><img src={`${import.meta.env.BASE_URL}icons/icon-32.png`} width={18} height={18} alt="" style={{ borderRadius: 4 }} /> Clay</span>
 
       <div className="tool-group">
-        {TRANSFORM.map((t) => (
-          <button key={t.id} className={`tool ${editActive(t.id) ? 'tool-active' : ''}`} title={t.label} onClick={() => setTool(t.id)}>
-            <Icon name={t.id} />
-          </button>
-        ))}
+        {TRANSFORM.map((t) => tool(t.id, t.label))}
       </div>
 
       <div className="tool-group">
-        {SCULPT.map((t) => (
-          <button key={t.id} className={`tool ${editActive(t.id) ? 'tool-active' : ''}`} title={t.label} onClick={() => setTool(t.id)}>
-            <Icon name={t.id} />
-          </button>
-        ))}
+        {SCULPT.map((t) => tool(t.id, t.label))}
       </div>
 
       <div className="tool-group">
         {/* (what extensions add: the plant tools) */}
-        {toolButtonList().map((b) => (
-          <button key={b.id} className={`tool ${editActive(b.id) ? 'tool-active' : ''}`} title={b.label} onClick={() => setTool(b.id)}>
-            <Icon name={b.icon} />
-          </button>
-        ))}
-        <button className={`tool ${editActive('place.building') ? 'tool-active' : ''}`} title="Place Building: the Buildings panel's kinds, Clay's and Accra's; click the ground" onClick={() => setTool('place.building')}>
-          <Icon name="place.building" />
-        </button>
-        <button className={`tool ${editActive('paint.texture') ? 'tool-active' : ''}`} title="Paint Ground (B): the ground classes (Clay's Paint Texture); Shift erases" onClick={() => setTool('paint.texture')}>
-          <Icon name="paint.texture" />
-        </button>
-        <button className={`tool ${editActive('wall.draw') ? 'tool-active' : ''}`} title="Draw Wall: click along the ground (a point snaps to a wall's corner), Enter or a double-click ends it" onClick={() => setTool('wall.draw')}>
-          <Icon name="wall.draw" />
-        </button>
-        <button className={`tool ${editActive('place.aquatic') ? 'tool-active' : ''}`} title="Fishing Beach: click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas" onClick={() => setTool('place.aquatic')}>
-          <Icon name="place.aquatic" />
-        </button>
-        <button className={`tool ${editActive('place.water') ? 'tool-active' : ''}`} title="Lake: click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)" onClick={() => setTool('place.water')}>
-          <Icon name="place.water" />
-        </button>
-        <button className={`tool ${editActive('place.settlement') ? 'tool-active' : ''}`} title="Settlement: click round it, Enter or a double-click closes it; lanes and plots laid out in one of the city's patterns, built like its own buildings" onClick={() => setTool('place.settlement')}>
-          <Icon name="settlement" />
-        </button>
-        <button className={`tool ${editActive('place.vegetation') ? 'tool-active' : ''}`} title="Plant Area: click round it, Enter or a double-click closes it; trees and shrubs scattered inside (kept off water, buildings and roads)" onClick={() => setTool('place.vegetation')}>
-          <Icon name="vegetation" />
-        </button>
-        <button className={`tool ${editActive('spline.river') ? 'tool-active' : ''}`} title="River: click along its course from its source, Enter or a double-click ends it (a river, a stream, a drain)" onClick={() => setTool('spline.river')}>
-          <Icon name="spline.river" />
-        </button>
-        <button className={`tool ${editActive('place.powerline') ? 'tool-active' : ''}`} title="Power Line: a run of the city's utility poles and cables; click the ground" onClick={() => setTool('place.powerline')}>
-          <Icon name="place.powerline" />
-        </button>
-        <button className={`tool ${editActive('place.fx') ? 'tool-active' : ''}`} title="Effect: smoke, fire, dust, a fountain's spray or steam; click the ground" onClick={() => setTool('place.fx')}>
-          <Icon name="place.fx" />
-        </button>
+        {toolButtonList().map((b) => tool(b.id, b.label, b.icon))}
+        {PLACE.map((t) => tool(t.id, t.label, t.icon))}
         <ToolGroupButton tools={MEDIA_GROUP} defaultToolId="place.sound" title="Sound & Text" />
-        <button className={`tool ${editActive('place.asset') ? 'tool-active' : ''}`} title="Place Asset: the asset armed in the Assets panel (Clay's library); click the ground" onClick={() => setTool('place.asset')}>
-          <Icon name="place.asset" />
-        </button>
+        {tool('place.asset', 'Place Asset: the asset armed in the Assets panel (Clay\'s library); click the ground')}
         <ToolGroupButton tools={ROAD_GROUP} defaultToolId="road.edit" title="Roads" />
         <ToolGroupButton tools={INFRA_GROUP} defaultToolId="place.bridge" title="Bridges" />
-        <button className={`tool ${editActive('area.draw') ? 'tool-active' : ''}`} title="Name an area: click its corners, Enter or double-click to close it" onClick={() => setTool('area.draw')}>
-          <Icon name="area.draw" />
-        </button>
+        {tool('area.draw', 'Name an area: click its corners, Enter or double-click to close it')}
       </div>
 
       <div className="tool-group">
-        <button className="tool" title="Undo (Ctrl+Z)" onClick={undo}><Icon name="undo" /></button>
-        <button className="tool" title="Redo (Ctrl+Y)" onClick={redo}><Icon name="redo" /></button>
-        <button className="tool" title="Duplicate (Ctrl+D)" onClick={() => duplicate(selectedIds)} disabled={!selectedIds.length}><Icon name="duplicate" /></button>
-        <button className="tool" title="Delete (Del)" onClick={() => remove(selectedIds)} disabled={!selectedIds.length}><Icon name="delete" /></button>
+        {/* Accra Flight: greyed out when there is nothing to undo, redo, copy, delete (Kobina, 16 Oct 2026) */}
+        <button className="tool" title={past.length ? `Undo ${past[past.length - 1].label} (Ctrl+Z)` : 'Undo (Ctrl+Z): nothing to undo'} onClick={undo} disabled={!past.length}><Icon name="undo" /></button>
+        <button className="tool" title={future.length ? `Redo ${future[0].label} (Ctrl+Y)` : 'Redo (Ctrl+Y): nothing to redo'} onClick={redo} disabled={!future.length}><Icon name="redo" /></button>
+        <button className="tool" title={selectedIds.length ? 'Duplicate (Ctrl+D)' : 'Duplicate (Ctrl+D): select something first'} onClick={() => duplicate(selectedIds)} disabled={!selectedIds.length}><Icon name="duplicate" /></button>
+        <button className="tool" title={selectedIds.length ? 'Delete (Del)' : 'Delete (Del): select something first'} onClick={() => remove(selectedIds)} disabled={!selectedIds.length}><Icon name="delete" /></button>
       </div>
 
       <div className="tool-group">
@@ -176,7 +160,7 @@ export default function Toolbar() {
       </div>
 
       <div className="tool-group push-right">
-        <button className={`tool wide ${dirty ? 'tool-active' : ''}`} title="Save into the world data (Ctrl+S)" onClick={() => void saveAll()}>
+        <button className={`tool wide ${dirty ? 'tool-active' : ''}`} title={dirty ? 'Save into the world data (Ctrl+S)' : 'Saved: nothing new to save'} disabled={!dirty} onClick={() => void saveAll()}>
           <Icon name="save" /> {dirty ? 'Save' : 'Saved'}
         </button>
         <FilesMenu />

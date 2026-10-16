@@ -384,6 +384,8 @@ export default function ToolOptions() {
           Shift ×2 · Ctrl/⌘ ×½ · both ×1
           {inverse === null ? ' · Alt has no inverse for this brush' : ` · Alt → ${inverse}`}
           {' '}· radius in metres, strength in metres a stamp · the strokes of one brush join one layer in Layers
+          {/* Accra Flight: Flatten's level is where the stroke began (src/gen/place/strokes.ts) */}
+          {tool === 'sculpt.flatten' && ' · Flatten levels the ground to the height where the stroke began: start on the level you want'}
         </Hint>
       </>
     );

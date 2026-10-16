@@ -5,12 +5,16 @@
  *     listing every tool in the group.
  *   - Picking a tool from the flyout activates it and makes it the current tool,
  *     so the button's face always shows the active member's icon.
+ *
+ * Accra Flight: a member this page cannot use is greyed out in the flyout with the reason, the face shows the first
+ * member that can be used, and with none the button is greyed out (src/editor/toolAvailability.ts).
  */
 import { useEffect, useRef, useState } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import type { ToolId } from '@sculptor/core/types';
 import { Icon } from './icons';
 import { useDismissOnOutside } from './useDismissOnOutside';
+import { toolBlocked } from '../../../toolAvailability';
 
 export interface GroupTool {
   id: ToolId;
@@ -47,10 +51,14 @@ export default function ToolGroupButton({
   // close the flyout on any outside click, or on Escape
   useDismissOnOutside(open, wrapRef, () => setOpen(false));
 
-  const current = tools.find((t) => t.id === currentId) ?? tools[0];
+  const open_ = (t: GroupTool) => !toolBlocked(t.id);
+  const chosen = tools.find((t) => t.id === currentId) ?? tools[0];
+  const current = open_(chosen) ? chosen : tools.find(open_) ?? chosen;
+  const why = toolBlocked(current.id);
   const isActive = !navMode && activeTool === current.id;
 
   const pick = (id: ToolId) => {
+    if (toolBlocked(id)) return;
     setCurrentId(id);
     setTool(id);
     setOpen(false);
@@ -69,14 +77,16 @@ export default function ToolGroupButton({
   };
   const onClick = () => {
     if (didLongPress.current) return; // long-press already opened the flyout
+    if (why) { setOpen(true); return; }
     setTool(current.id);
   };
 
   return (
     <div className="tool-group-btn" ref={wrapRef}>
       <button
-        className={`tool ${isActive ? 'tool-active' : ''}`}
-        title={`${current.label}${title ? ` · ${title}` : ''} (hold for more)`}
+        className={`tool ${isActive ? 'tool-active' : ''} ${why ? 'tool-off' : ''}`}
+        title={why ? `${title ?? current.label}: not available: ${why}` : `${current.label}${title ? ` · ${title}` : ''} (hold for more)`}
+        aria-disabled={!!why}
         onClick={onClick}
         onPointerDown={startPress}
         onPointerUp={endPress}
@@ -102,6 +112,8 @@ export default function ToolGroupButton({
             <button
               key={t.id}
               className={`tgb-item ${t.id === current.id ? 'tgb-item-on' : ''}`}
+              disabled={!!toolBlocked(t.id)}
+              title={toolBlocked(t.id) ? `Not available: ${toolBlocked(t.id)}` : undefined}
               onClick={() => pick(t.id)}
             >
               <Icon name={t.icon} />

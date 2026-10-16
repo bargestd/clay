@@ -1031,3 +1031,28 @@ orange (3 px, was a 1 px line), each set by its outside sides only (a side two b
 draped on the ground; one buffer each, rewritten on a change. The Blocks window's 2D map still fills the picks.
 Checked at 42,3: isolated, an orange outline and plain sand; I off, the city back with a yellow outline and plain sand;
 I on again, orange. No console errors.
+
+## 16 Oct 2026: Flatten levels, and tools greyed out where they cannot work
+
+- **Flatten** "seemed to be lifting". Clay's kernel pulls the ground to the height under each stamp's middle, so a
+  stroke that crosses a rise pulls the ground round it up to the rise (and from a rise's top, everything to the top);
+  and a stamp moved a point `strength x falloff` of the way, so past strength 1 it overshot and past 2 it grew without
+  end (the slider goes to 3, Shift doubles it). Now (a seam in `modules/terrain/sculpt.ts`, the level held per stroke
+  in `src/gen/place/strokes.ts`): the level is the ground where the stroke began, held for the whole stroke, and a stamp
+  moves a point at most all the way to it. Its hint says so. Checked (`toolscheck.mjs --steps=flatten`, the CBD at
+  60 m): a mound raised to 18.7 m on ground at 9.4 to 11.6 m; Flatten from 11.52 m beside it across it at strength 0.5
+  took its peak to 12.87 m in one pass (the low side came up to the level too, as a level does); at strength 3 the
+  ground came out between 11.22 and 11.87 m (no overshoot); the six steps undone, the ground as before to 0.02 m.
+- **Tools greyed out** (`src/editor/toolAvailability.ts`): a tool whose work the page's quality leaves out is greyed out
+  in the toolbar, the reason in its tooltip: Draw Wall without the detailed (M5) buildings (Low, Medium); the plant
+  tools and Plant Area with the trees off; Effect, Sound Emitter, Power Line, Tunnel, Place Asset, Clay's roads and
+  bridges where their Quality field is 0 or off. A group button's members likewise in its flyout (the face shows the
+  first that works; with none the button is greyed and a click opens the flyout). The Assets and plant panels arm their
+  tools through `armTool`, which says why in the status line instead. Undo and Redo are greyed with nothing to undo or
+  redo (their tooltips name the step), Duplicate and Delete with nothing selected, Save with nothing to save. Checked
+  (`--steps=avail`): on Low with `veg=0`, Place Plant, Paint Plants, Draw Wall and Plant Area greyed with their
+  reasons, and the five history and file buttons; on High, Undo, Redo and Save off at the start, on after a stroke,
+  Redo on after the undos. No console errors.
+
+Perf: the worker's stamp does one more lookup per stamp (the stroke's level); the toolbar reads the quality once a
+render. Not measured.

@@ -21,6 +21,7 @@ import { blenderItem, type BlenderTarget } from '../blender';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
+import { armTool } from '../toolAvailability';
 import { setData, setDataStep, Note, Row } from '../ui/props';
 import type { AssetFile, AssetPlace } from '../../data/worldEdits';
 import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
@@ -317,7 +318,7 @@ function useAssets(): readonly AssetDef[] {
 function LibraryCard({ def, on }: { def: AssetDef; on: boolean }) {
   const pieces = def.kind === 'group' && def.group ? groupById(def.group)?.members.length : undefined;
   const size = def.sizeBytes ? formatBytes(def.sizeBytes) : '';
-  const arm = () => { useTools.getState().set({ assetId: def.id }); useEditor.getState().setTool('place.asset'); };
+  const arm = () => { useTools.getState().set({ assetId: def.id }); armTool('place.asset', 'Place Asset'); };
   return (
     <button type="button" className={`asset-card ${def.kind === 'group' ? 'asset-card-group' : ''} ${on ? 'on' : ''}`} draggable
       title={`${def.name}${def.ephemeral ? ' — session only, re-import after a reload' : ''} · click to arm, then click the ground; or drag into the view`}
@@ -352,7 +353,7 @@ export function AssetLibrary() {
       if (o) placeAtOrigin(id, o); else last = id;
     }
     setCat('Imported');
-    if (last) { useTools.getState().set({ assetId: last }); useEditor.getState().setTool('place.asset'); }
+    if (last) { useTools.getState().set({ assetId: last }); armTool('place.asset', 'Place Asset'); }
   };
   return (
     <>

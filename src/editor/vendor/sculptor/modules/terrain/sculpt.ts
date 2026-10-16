@@ -72,6 +72,7 @@ export function applySculpt(
   wz: number,
   brush: BrushSettings,
   sign: 1 | -1 = 1,
+  level?: number,
 ) {
   const cells = cellsUnderBrush(hf, wx, wz, brush);
   if (cells.length === 0) return;
@@ -89,10 +90,14 @@ export function applySculpt(
     case 'sculpt.flatten': {
       // No `sign`: pushing *away* from the target level has no fixed point, so a
       // held brush would grow the deviation exponentially. See SCULPT_ALT_INVERSE.
-      const target = hf.sampleWorld(wx, wz);
+      // Accra Flight (Kobina, 16 Oct 2026: "it seems to be lifting"): the level is the one the stroke began at
+      // (`level`, held for the whole stroke by src/gen/place/strokes.ts), not the ground under each stamp, which pulled
+      // the ground round a rise up to the rise; and a stamp moves a point at most all the way to it (at a strength
+      // over 1 it overshot, over 2 it grew without end)
+      const target = level ?? hf.sampleWorld(wx, wz);
       for (const c of cells) {
         const i = hf.idx(c.ix, c.iz);
-        hf.data[i] += (target - hf.data[i]) * s * c.w;
+        hf.data[i] += (target - hf.data[i]) * Math.min(1, s * c.w);
       }
       break;
     }

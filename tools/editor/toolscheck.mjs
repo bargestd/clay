@@ -16,6 +16,9 @@
 // and (15 Oct, the third):
 //   smooth   a raise at 0.5 m and 12 m with Smoothness 0 and 0.5: the steepest step between lattice points
 //   jitter   the brush's point as the pointer crosses a sculpted spike a pixel at a time: the largest jump
+// and (16 Oct):
+//   flatten  a mound raised, then Flatten across it from the lower ground: the mound comes down, the ground round it stays
+//   avail    on Low with the trees off, the toolbar's tools that cannot be used are greyed out with the reason
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -317,6 +320,62 @@ try {
       console.log(`jitter: 80 one-pixel moves across a spike (a pixel's worth is ${(span / 80).toFixed(2)} m): the ring's largest jump now ${jump(pts).toFixed(2)} m, as it was ${jump(old).toFixed(2)} m`);
       await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 3; k++) s.undo(); s.setTool('select'); await new Promise((r) => setTimeout(r, 1200)); });
     }
+  }
+  if (steps.has('flatten')) {
+    // Flatten (16 Oct): a mound raised, then a Flatten stroke from the lower ground beside it across it: the mound comes
+    // down towards the level the stroke began at, and the ground round it is not lifted; then at strength 3 (a stamp
+    // used to overshoot past 1 and grow without end past 2)
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor, p = ed.host.frame.toLocal(5.5458, -0.1932), o = Array.isArray(p) ? { x: p[0], y: p[1] } : p;
+      ed.store.getState().setTool('select');
+      window.__accra.look(o.x, o.y, 60, 50, -30);
+      await new Promise((r) => setTimeout(r, 2000));
+      await window.__accra.idle(30000);
+    });
+    const tb = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.toolbar button.tool')].filter((b) => /^(Undo|Redo|Save|Saved)/.test(b.title)).map((b) => [b.title.split(' (')[0].split(':')[0], b.disabled ? 'off' : 'on'])));
+    const A = await page.evaluate(async () => { const h = window.__accra.editor.host, v = (await import('/src/ui/viewport.ts')).viewRect, p = h.pick(v.x + v.w / 2, v.y + v.h * 0.6); return { x: p.x, y: -p.z }; });
+    const scr = (x, y) => page.evaluate(async ([x, y]) => { const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor; const v = new V(x, Math.max(h.terrain.heightAt(x, y), 0), -y).project(h.camera); return [vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h]; }, [x, y]);
+    const profile = () => page.evaluate(([x, y]) => { const h = window.__accra.editor.host, o = []; for (let d = -30; d <= 30; d += 5) o.push(+h.terrain.heightAt(x + d, y).toFixed(2)); return o; }, [A.x, A.y]);
+    const sculpt = (tool, radius, strength) => page.evaluate(([t, r, st]) => { const s = window.__accra.editor.store.getState(); s.setTool(t); s.setBrush({ radius: r, strength: st, falloff: 0.6 }); window.__accra.editor.tools.getState().set({ sculptSmooth: 0.5 }); }, [tool, radius, strength]);
+    const before = await profile(), tb0 = await tb();
+    await sculpt('sculpt.raise', 8, 3);
+    for (let k = 0; k < 4; k++) { const [mx, my] = await scr(A.x, A.y); await page.mouse.move(mx, my); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(700); }
+    await page.waitForTimeout(1200);
+    const mound = await profile(), tb1 = await tb();
+    const across = async (strength) => {
+      await sculpt('sculpt.flatten', 10, strength);
+      const level = await page.evaluate(([x, y]) => window.__accra.editor.host.terrain.heightAt(x, y), [A.x - 25, A.y]);
+      let [mx, my] = await scr(A.x - 25, A.y);
+      await page.mouse.move(mx, my); await page.mouse.down();
+      for (let d = -25; d <= 25; d += 1) { [mx, my] = await scr(A.x + d, A.y); await page.mouse.move(mx, my); await page.waitForTimeout(30); }
+      await page.mouse.up(); await page.waitForTimeout(2500);
+      return level;
+    };
+    const level = await across(0.5), flat = await profile();
+    const peak = (q) => Math.max(...q), rim = (q, r) => q.filter((_, i) => Math.abs(i * 5 - 30) >= 20).map((v, i) => +(v - r.filter((_, j) => Math.abs(j * 5 - 30) >= 20)[i]).toFixed(2));
+    console.log(`flatten: the ground every 5 m across a mound (raised 4 x 3 m, radius 8), east to west of the middle of the view\n  before   ${before.join(' ')}\n  mound    ${mound.join(' ')}\n  flatten  ${flat.join(' ')}   (from the level ${level.toFixed(2)} m, strength 0.5, radius 10, across it)\n  peak ${peak(mound).toFixed(2)} -> ${peak(flat).toFixed(2)} m; the ground 20-30 m out moved ${JSON.stringify(rim(flat, mound))} m`);
+    const level3 = await across(3), flat3 = await profile();
+    console.log(`  strength 3 across it again (from ${level3.toFixed(2)} m): ${flat3.join(' ')}; peak ${peak(flat3).toFixed(2)} m, lowest ${Math.min(...flat3).toFixed(2)} m`);
+    const steps_ = await page.evaluate(async () => { const st = window.__accra.editor.store, n = st.getState().past.length; for (let k = 0; k < n; k++) st.getState().undo(); st.getState().setTool('select'); await new Promise((r) => setTimeout(r, 2500)); return n; });
+    const tb2 = await tb(), after = await profile();
+    console.log(`  undone (${steps_} steps): ${after.join(' ')} (${after.every((v, i) => Math.abs(v - before[i]) < 0.02) ? 'as before' : 'NOT as before'})`);
+    console.log(`buttons: at the start ${JSON.stringify(tb0)}; after the raise ${JSON.stringify(tb1)}; after the undos ${JSON.stringify(tb2)}`);
+  }
+  if (steps.has('avail')) {
+    // the toolbar's tools on a page whose quality leaves some work out: Low (no detailed buildings: no walls) with the
+    // trees off; each greyed out with its reason, the group buttons' members too
+    const low = await browser.newPage({ viewport: { width: 1600, height: 960 } });
+    low.on('pageerror', (e) => { errors.push(e.message); console.error('  page error:', e.message); });
+    await low.goto(`${base}?q=low&veg=0#@5.5458,-0.1932,60,50,-30`);
+    await low.waitForFunction(() => window.__accra?.editor, null, { timeout: 180000, polling: 250 });
+    await low.evaluate(() => window.__accra.idle(90000));
+    await low.keyboard.press('KeyT');
+    await low.waitForTimeout(1500);
+    const off = await low.evaluate(() => [...document.querySelectorAll('.toolbar button.tool')].filter((b) => b.disabled || b.classList.contains('tool-off')).map((b) => b.title.slice(0, 90)));
+    console.log('avail: Low, trees off: greyed out\n  ' + off.join('\n  '));
+    await low.evaluate(() => window.__accra.editor.store.getState().setTool('place.asset'));
+    await low.screenshot({ path: join(out, '9-low-toolbar.jpg'), type: 'jpeg', quality: 85, clip: { x: 0, y: 0, width: 1600, height: 90 } });
+    await low.close();
   }
 } finally {
   await browser.close();

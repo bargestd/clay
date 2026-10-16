@@ -18,6 +18,9 @@ type Rect = [number, number, number, number];
 
 // ------------------------------------------------------------------ sculpting
 const sculptStrokes = new Map<string, Record<string, Float32Array>>();
+/** a Flatten stroke's level: the ground where it began (each stamp levels to it, so a stroke lowers the rises it crosses
+ *  and fills the hollows instead of following the ground under the pointer) */
+const flatLevels = new Map<string, number>();
 const own: [string, number][] = [['', 0], ['', 0], ['', 0], ['', 0]];
 
 export interface SculptStamp {
@@ -55,7 +58,12 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
   // Clay's kernel about the middle point; a brush under half the lattice's spacing is that one point
   const small = m.brush.radius < c / 2;
   const wx = small ? 0 : m.x - (x0 + gi * c), wz = small ? 0 : m.y - (y0 + gj * c);
-  if (m.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, m.brush); else applySculpt(hf, m.tool, wx, wz, m.brush, m.sign);
+  let level: number | undefined;
+  if (m.tool === 'sculpt.flatten') {
+    level = flatLevels.get(m.stroke);
+    if (level === undefined) { level = terrain.unsculptedAt(m.x, m.y) + field.at(m.x, m.y); flatLevels.set(m.stroke, level); }
+  }
+  if (m.tool === 'sculpt.erosion') applyErosion(hf, wx, wz, m.brush); else applySculpt(hf, m.tool, wx, wz, m.brush, m.sign, level);
   if (passes > 0) smoothChange(hf.data, before, N, passes);
   // what it changed, into the stroke and the ground
   const tiles: Record<string, Float32Array> = {}, rects: Record<string, Rect> = {}, fresh = new Set<string>();
@@ -122,6 +130,7 @@ function smoothChange(after: Float32Array, before: Float32Array, N: number, pass
 export function sculptEnd(stroke: string, base: Record<string, Float32Array> | null): { stroke: Record<string, Float32Array>; merged: Record<string, Float32Array> | null } {
   const t = sculptStrokes.get(stroke) ?? {};
   sculptStrokes.delete(stroke);
+  flatLevels.delete(stroke);
   if (!base) return { stroke: t, merged: null };
   const merged: Record<string, Float32Array> = {};
   for (const k in t) {

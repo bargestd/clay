@@ -1,0 +1,33 @@
+// Which of the editor's tools can be used, and why not (Kobina, 16 Oct 2026: "ensure tools are enabled and disabled
+// appropriately"). A tool whose work this quality setting does not build or draw is greyed out in the toolbar, the
+// reason in its tooltip, and arming it some other way says why in the status line instead. Everything else is always
+// there: a transform tool picks what it is clicked on, a brush works on any ground, and a click outside isolated
+// blocks says they are locked. The toolbar's undo, redo, duplicate, delete and save are greyed out by the editor's own
+// state (src/editor/vendor/sculptor/ui/Toolbar.tsx).
+import type { ToolId } from '@sculptor/core/types';
+import { useEditor } from '@sculptor/state/store';
+import { host } from './host';
+
+/** why `tool` cannot be used on this page ('' when it can) */
+export function toolBlocked(tool: ToolId | string): string {
+  const q = host().q;
+  switch (tool) {
+    case 'wall.draw': return q.m5 ? '' : 'walls are built with the detailed buildings, on High and Ultra quality';
+    case 'place.plant': case 'paint.plant': case 'place.vegetation': return q.veg ? '' : 'the trees are off (Debug ▸ Trees turns them on)';
+    case 'place.fx': return q.fx > 0 ? '' : 'effects are off at this quality';
+    case 'place.sound': return q.sounds > 0 ? '' : 'sound emitters are off at this quality';
+    case 'place.powerline': return q.powerLines > 0 ? '' : 'power lines are off at this quality';
+    case 'place.tunnel': return q.tunnels ? '' : 'tunnels are off at this quality';
+    case 'place.asset': return q.placedAssets > 0 ? '' : 'placed assets are off at this quality';
+    case 'road.edit': case 'spline.road': case 'place.bridge': return q.drawnRoads > 0 ? '' : 'drawn roads and bridges are off at this quality';
+    default: return '';
+  }
+}
+
+/** arm `tool`, or say in the status line why it cannot be; whether it was armed */
+export function armTool(tool: ToolId, label: string = tool): boolean {
+  const why = toolBlocked(tool), s = useEditor.getState();
+  if (why) { s.setStatus(`${label}: ${why}`); return false; }
+  s.setTool(tool);
+  return true;
+}

@@ -114,6 +114,10 @@
 /* an interchange's decks in Properties */
 .deck { padding: 6px 0; border-top: 1px solid var(--border); }
 .deck-picked { background: var(--accent-tint); border-radius: 5px; padding: 6px; }
+/* a tool this page cannot use (src/editor/toolAvailability.ts): a greyed group button still opens its flyout, where
+   each member says why */
+.tool.tool-off { opacity: 0.4; }
+.tgb-item:disabled { opacity: 0.4; cursor: default; }
 /* Layers takes the focus when clicked (its Ctrl/⌘+− and + shut and open groups: Hierarchy.tsx); no ring for that */
 .hierarchy:focus { outline: none; }
 /* the Blocks tool's Shift-drag rectangle */
