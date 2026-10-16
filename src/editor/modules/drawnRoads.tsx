@@ -38,6 +38,8 @@ import { EDITOR_LINE, FatLine } from '../fatLine';
 import { NODE, boxSelectOver, makeHandles, nearNode, setHandles } from '../draw';
 import { addHandleHover } from '../handleHover';
 import { roadEntities } from '../../roads/drawn';
+import { RoadDrainsProps, setRoadDrains } from './drains';
+import { roadDrains } from '../lines';
 
 /** tools during which a selected road shows its anchors (flight-sim's RoadsScene) */
 const HANDLE_TOOLS = new Set(['select', 'move', 'road.edit']);
@@ -286,7 +288,12 @@ export function drawnRoadsModule(): AccraModule {
         const groups = new Set<EntityBase>();
         for (const e of roads) for (let p = e.parentId ? s.entities[e.parentId] : undefined, n = 0; p && n < 16; p = p.parentId ? s.entities[p.parentId] : undefined, n++) if (!isRoadEntity(p)) groups.add(p);
         roads.push(...groups);
-        if (roads.length !== last.length || roads.some((e, i) => e !== last[i])) { last = roads; h.drawnRoads.set(roads); }
+        if (roads.length !== last.length || roads.some((e, i) => e !== last[i])) {
+          last = roads;
+          h.drawnRoads.set(roads);
+          // (and their drains, laid along them again: src/editor/modules/drains.tsx)
+          if (roadDrains.size || roads.some((r) => r.data.drains)) setRoadDrains(roads, indexEntities(Object.values(s.entities)));
+        }
         const sel = s.selectedIds.length === 1 ? s.selectedIds[0] : '';
         const recE = sel ? s.entities[sel] ?? null : null;
         if (recE !== lastSel.rec || s.activeTool !== lastSel.tool || sel !== lastSel.sel) {
@@ -346,5 +353,7 @@ export function drawnRoadsModule(): AccraModule {
     },
     pressAt,
     doubleClickAt,
+    // a spline road's drains, left and right (its other furniture is in Clay's Roads panel)
+    PropertiesComponent: ({ entity: e }) => (e.kind === 'road' && roadPrimitiveOf(e) === 'road' ? <RoadDrainsProps entity={e} /> : null),
   };
 }

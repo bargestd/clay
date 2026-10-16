@@ -148,6 +148,70 @@ export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal s
 /** the height a wall type is laid at when it is chosen (m), where its own differs from a wall's 2.2 m */
 export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1 };
 
+/** drains drawn in the editor (src/gen/drains.ts; Kobina, 16 Oct 2026: "open and closed drains; open drains can be V or
+ *  U or storm drains"): an open U channel, an open V channel (concrete, or flat stones pitched in mortar), a storm drain
+ *  (its sides sloping in to a flat floor, or upright walls with a coping, as the Odaw's are) and a covered drain
+ *  (precast slabs over a channel, a grate every third) */
+export const DRAIN_KINDS = ['u', 'v', 'storm', 'closed'] as const;
+export type DrainKind = (typeof DRAIN_KINDS)[number];
+export const DRAIN_LABELS: Record<DrainKind, string> = { u: 'Open U', v: 'Open V', storm: 'Storm drain', closed: 'Covered' };
+
+/** a drain's cross-section */
+export interface DrainSpec {
+  kind: DrainKind;
+  /** across the top, between the walls' inner faces (m) */
+  w: number;
+  /** from the ground down to the floor (m) */
+  d: number;
+  /** how far the walls rise above the ground (m): a lip, a kerb, a parapet (a covered drain's slabs) */
+  h: number;
+  /** a storm drain's sides slope in to a floor `base` wide (m); off: upright walls */
+  taper?: boolean;
+  base?: number;
+  /** an open V drain lined with flat stones pitched in mortar (off: concrete) */
+  stone?: boolean;
+  /** water standing in it (m), and how much rubbish floats on it (0..1) */
+  water?: number;
+  litter?: number;
+}
+
+/** what each kind is laid at when it is chosen (a roadside U drain, a stone-pitched V swale, a storm drain like the
+ *  Odaw's sloped channel, a slab-covered U) */
+export const DRAIN_DEFAULTS: Record<DrainKind, DrainSpec> = {
+  u: { kind: 'u', w: 0.6, d: 0.7, h: 0.05, water: 0.06, litter: 0.25 },
+  v: { kind: 'v', w: 2.2, d: 0.55, h: 0, stone: true, water: 0, litter: 0.1 },
+  storm: { kind: 'storm', w: 12, d: 3.4, h: 0.3, taper: true, base: 6, water: 0.45, litter: 0.35 },
+  closed: { kind: 'closed', w: 0.6, d: 0.7, h: 0.08 },
+};
+
+/** a drain drawn in the editor along the ground through its points (local metres). `road`: one of a drawn road's own
+ *  drains ("<road id>:l" or ":r"), laid along the road by the editor whenever the road changes (src/editor/modules/
+ *  drains.tsx roadDrains): saved here too, so the game builds it as it builds the others */
+export interface DrainLine extends DrainSpec { id: string; pts: [number, number][]; name?: string; hidden?: boolean; road?: string }
+
+/** hedges drawn in the editor (src/gen/hedges.ts; Kobina, 16 Oct 2026): the plants Accra's hedges are of. `leaf` and
+ *  `dark` the foliage's sunlit and shaded colours, `flower` its flowers' (null: none), sRGB */
+export const HEDGE_PLANTS: readonly { label: string; leaf: number; dark: number; flower: number | null }[] = [
+  { label: 'Duranta, golden', leaf: 0xa8b83a, dark: 0x3c5214, flower: null },
+  { label: 'Ficus, dark green', leaf: 0x4f7a2c, dark: 0x16300e, flower: null },
+  { label: 'Ixora, red flowers', leaf: 0x3f6a2a, dark: 0x13290c, flower: 0xd8301e },
+  { label: 'Bougainvillea, magenta', leaf: 0x5c8a34, dark: 0x1d3a10, flower: 0xc8247a },
+  { label: 'Acalypha, copper leaf', leaf: 0x9a4a2a, dark: 0x3a160c, flower: null },
+  { label: 'Hibiscus, red flowers', leaf: 0x4a7a2e, dark: 0x173210, flower: 0xc81c24 },
+  { label: 'Croton, variegated', leaf: 0x8c9a2c, dark: 0x2c3a10, flower: 0xd8a020 },
+];
+/** a hedge's section: clipped square, rounded, or wider at its foot than its top */
+export const HEDGE_SHAPES = ['Box', 'Rounded', 'Tapered'] as const;
+
+/** a hedge drawn in the editor along the ground through its points (local metres): its height and width (m), plant
+ *  (HEDGE_PLANTS) and shape (HEDGE_SHAPES), how neatly it is clipped (0 grown loose .. 1 clipped flat) and how much it
+ *  is in flower (0..1) */
+export interface HedgeLine {
+  id: string; pts: [number, number][]; h: number; w: number; plant: number; shape: number; trim: number; flowers: number;
+  name?: string; hidden?: boolean;
+}
+export const HEDGE_DEFAULT: Omit<HedgeLine, 'id' | 'pts'> = { h: 1.2, w: 0.8, plant: 0, shape: 1, trim: 0.75, flowers: 0.5 };
+
 /** one of the city's compound walls changed in the editor; `pts`: its line moved, turned or reshaped (local metres,
  *  every point; none: as the data has it) */
 export interface WallEdit { hidden?: boolean; h?: number; mat?: number; colour?: string; pts?: [number, number][] }
@@ -239,6 +303,10 @@ export interface WorldEditsData {
   tunnels?: TunnelPlace[];
   /** power lines placed in the editor (src/render/powerLines.ts) */
   powerLines?: PowerLinePlace[];
+  /** drains drawn in the editor, and the drains of the roads drawn there (src/gen/drains.ts) */
+  drains?: DrainLine[];
+  /** hedges drawn in the editor (src/gen/hedges.ts) */
+  hedges?: HedgeLine[];
   /** water bodies and rivers drawn in the editor (src/editor/modules/water.tsx): their outlines and levels; what makes
    *  them in the game is their layers in `sculpt` (the bed) and `paint` (the water class) */
   water?: WaterBodyRec[];

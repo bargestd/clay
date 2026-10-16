@@ -40,6 +40,7 @@ import { Weather } from './render/weather';
 import { place, placeClasses, setPlaceInit } from './render/placeWorker';
 import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
+import { createDrainMaterial, createHedgeMaterial, linesFor, linesLayer } from './render/lines';
 import type { Tunnels } from './render/tunnels';
 import type { Fx } from './render/fx';
 import { Ambience, timeOfDayFromSun } from './sound/ambience';
@@ -526,7 +527,8 @@ async function main(): Promise<void> {
   structDecalMat.stencilWrite = false;
   const structures = new Structures(scene, tdata, structMat, structDecalMat, cityEdits, { radius: q.roadRadius + 200, maxAgl: q.roadMaxAgl });
   pool.setZones({ type: 'zones', zones: structures.zones() });
-  pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {} });
+  // (and the drains and hedges drawn in the editor: src/render/lines.ts)
+  pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {}, lines: linesFor(worldEdits.data, q) });
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack) : undefined;
@@ -551,9 +553,11 @@ async function main(): Promise<void> {
     landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) }),
     ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
+    // the drains and hedges drawn in the editor (Quality.drains, Quality.hedges)
+    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat }, scene)] : []),
   ], q);
   // first the buildings around the start: flyable sooner
-  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark');
+  streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('lines');
   structures.onZones = (zones, dirty) => {
     pool.setZones({ type: 'zones', zones });
     for (const [x0, y0, x1, y1] of dirty) streaming.invalidate(['roads'], x0, y0, x1, y1);

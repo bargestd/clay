@@ -3,8 +3,8 @@
 // tabs name them the way they name Clay's.
 import {
   Box, BrickWall, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
-  LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pentagon, PenLine, Plane, Search, SquareDashed, Sprout, Tag, TreePine, Triangle,
-  Volume2, VolumeX, X, ZoomIn, ZoomOut,
+  LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pentagon, PenLine, Plane, Search, Shrub, SquareDashed, Sprout, Tag, TreePine, Triangle,
+  Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -25,6 +25,10 @@ export function registerAccraIcons(): void {
   registerIcon('place.asset', (p: IconProps) => <Icon name="asset" {...p} />);
   registerIcon('wall', BrickWall);
   registerIcon('wall.draw', BrickWall);
+  registerIcon('drain', WavesArrowDown);
+  registerIcon('drain.draw', WavesArrowDown);
+  registerIcon('hedge', Shrub);
+  registerIcon('hedge.draw', Shrub);
   registerIcon('paint', (p: IconProps) => <Icon name="paint.texture" {...p} />);
   registerIcon('area.draw', Pentagon);
   registerIcon('road.surface', Crosshair);

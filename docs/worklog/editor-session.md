@@ -1156,3 +1156,67 @@ Screenshots: docs/screens/editor-tools/13 to 15 (not kept).
 Perf: editor only, but for the power lines' geometry in the place worker (the same work a pole as before). No frame
 work: the nodes are rebuilt on a change, one draw while a line is drawn.
 Not done: a river's width is not drawn round its line (only its middle); named areas' other outlines stay thin lines.
+
+## 16 Oct 2026: drains and hedges
+
+Kobina (with three photos: a stone-pitched V swale by a road, the Odaw's sloped concrete channel, its older upright
+walls with rubbish on the water): "a drains drawing, adding, editing system: open and closed drains; open drains V, U
+or storm drains, with customisable depth and height; a storm drain tapered (V-like with a flat base) or not; V drains
+concrete or flat stone clad; standalone drains; then drains on either side of a road like its walkways, their
+properties editable. And hedges drawn and edited with paths, reasonable customisations, procedural and very cheap."
+- **Drains** (`src/gen/drains.ts`): a cross-section swept along the ground, each side on its own ground, the floor
+  following the lower side. Open U (concrete, a coping each side), open V (concrete, or flat stones in mortar; a narrow
+  flat invert, an edge beam each side), storm drain (sloped panels to a floor `base` wide, with or without a parapet;
+  or upright walls with a coping), covered (precast slabs 10 cm past the walls). Width, depth, walls above the ground,
+  water depth, rubbish. Open ones cut the terrain over their opening with the stencil mask the city's open drains use
+  (`createDrainMaskMaterial`, render order 5 between the opaque detail and the terrain), so no terrain is edited.
+- **Hedges** (`src/gen/hedges.ts`): a section (clipped box, rounded, wider at the foot) swept along the ground, pushed
+  in and out by a noise along it (`trim`: a loose hedge's lumps 16% of its size, a clipped one's 1.2 cm). Plants:
+  golden duranta, ficus, ixora (red), bougainvillea (magenta), copper leaf, hibiscus (red), croton; height, width,
+  shape, clipping, flowers.
+- **Shaders** (`src/render/lines.ts`, two programs, noise only, no texture): concrete with stains, rain streaks, joints
+  (1 m precast U, 2 m V, 3 m panels, 4 m walls), darker the deeper and the narrower the channel, damp and green at the
+  floor; stones (cells, each its colour, mortar, relief); water (silty, ripples drifting along the line, the haze's
+  colour as the sky in it by Fresnel, rubbish rafts gathering along the walls); slabs with joints and a grate every
+  third. Hedges: leaves as turned cells (no grid shows) over value-noise clusters, a screen-space relief, the foot in
+  shade, new growth on a clipped top, flowers speckled leaf by leaf (bougainvillea in masses). Haze, rain and the
+  street lights at night as the city's materials.
+- **Streaming**: a layer of its own (`lines`, sites = every chunk of the grid, so a line drawn anywhere is built when
+  the camera comes near), built in the generation workers chunk by chunk (`src/gen/lines.ts`: each line cut at the
+  chunk's edges, Liang-Barsky, mitred corners, so chunks meet without a seam; an index of the chunks each line
+  crosses). World.json `drains`, `hedges`; the workers get them in `GenEdits.lines` (initially from main.ts, then
+  `regenLines` with the old and new boxes of what changed). Shadows: `drains_` and `hedges_` cast in the near
+  cascades, neither in the probes.
+- **Editor**: Draw Drain and Draw Hedge (the place tools, drawn as every line: `draw.ts`), options bar (drain kind,
+  width, depth; hedge plant, shape, height, width), rows under Drains and Hedges, picked by a click, path and nodes
+  edited as every path's, gizmo moves and turns them, Properties as above. A spline road drawn with Clay's tools gets
+  "Drain, left side" and "right side" in its Properties (`data.drains` on the road): each laid past the carriageway,
+  the kerb and the footway (Clay's own widths) and a gap, every 2 m along the road's curve, straight runs thinned,
+  again whenever the road changes; saved in `drains` with `road` so the game builds them without the road's code.
+  Tools greyed out where `Quality.drains` or `Quality.hedges` is 0.
+Checked (`toolscheck.mjs --steps=drains`, Black Star Square; `paths` passes as before): 5 drains and 3 hedges laid,
+328 triangles of drains, 64 of openings, 1,904 of hedges, all in world.json; a click on the V drain picks it with its 3
+nodes, a node dragged moves; a hedge picked, Delete, undo; a drawn road given a U drain left and a stone V right: both
+laid along it. Screenshots docs/screens/editor-drains/13-*.jpg (not kept). No console errors.
+Perf: drains and hedges
+Scales with: what Kobina draws, within `Quality.drains` / `Quality.hedges` of the camera (m): Low 250 / 200, Medium
+  400 / 300, High 700 / 450, Ultra 1000 / 600 (less from high up: radius - agl / 2). A chunk holding any: 3 draws (drains,
+  their openings, hedges) plus the drains and hedges in the two near shadow cascades.
+Frame, before -> after (uncapped interval, median of 4 x 240 frames interleaved shown/hidden, M3 Pro, Chromium,
+  1920 x 1080, High; `tools/editor/drainsprof.mjs`: 5 drains incl. a 300 m storm drain, 4 hedges incl. 200 m, 11,240
+  triangles in 2 chunks):
+  street level, hedges and drains filling the lower half: 6.40 -> 6.30 ms (-0.1, noise)
+  looking down into the storm drains (6 m): 7.10 -> 7.20 ms (+0.1)
+  low flight over all of it (60 m): 6.30 -> 6.30 ms (0.0)
+  nothing drawn (the layer empty), page loads A/B/A with `qset=drains:0,hedges:0` as B, `tools/profile.mjs`: bench
+  8.30 / 8.30 / 8.20 ms, street 8.30 / 8.10 / 8.00 ms: no difference beyond the runs' own.
+Triangles: 11,240 for that set (drains 14 to 30 vertices a section, a section every 8 m or every 2 m where the ground
+  bends; hedges 20 to 36 triangles a metre). GPU memory 0.1 MB.
+Main thread: nothing a frame but the layer's 4 Hz visibility pass over the chunks it holds. Worker: a chunk's job 0.9 to
+  1.1 ms warm (5 ms worst; 7 to 26 ms the first in a fresh worker, its code not yet compiled), measured on the page
+  with the same code (`buildLinesChunk`, 300 m storm drain + 210 m of hedges). Download: none (no texture, no data).
+Bench flight: not run (nothing on its path: the layer is empty there, measured above).
+Not measured: Low and Medium hardware; Ultra; night. A first job in a fresh worker is slow (cold code), under the 50 ms
+  ceiling.
+Not done: drains on the city's own roads (the routes session's road panel keeps their as-built drain kinds: none,
+  slabs, open, ditch); hedges along Clay's roads stay Clay's own (its planting's swept hedge).

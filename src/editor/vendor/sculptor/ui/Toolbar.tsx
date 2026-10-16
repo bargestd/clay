@@ -61,6 +61,8 @@ const PLACE: { id: ToolId; label: string; icon?: string }[] = [
   { id: 'place.building', label: 'Place Building: the Buildings panel\'s kinds, Clay\'s and Accra\'s; click the ground' },
   { id: 'paint.texture', label: 'Paint Ground (B): the ground classes (Clay\'s Paint Texture); Shift erases' },
   { id: 'wall.draw', label: 'Draw Wall: click along the ground (a point snaps to a wall\'s corner), Enter or a double-click ends it' },
+  { id: 'drain.draw', label: 'Draw Drain: click along the ground, Enter or a double-click ends it; an open U or V drain, a storm drain or a covered one' },
+  { id: 'hedge.draw', label: 'Draw Hedge: click along the ground, Enter or a double-click ends it; its plant, shape, height and how neatly it is clipped in Properties' },
   { id: 'place.aquatic', label: 'Fishing Beach: click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas' },
   { id: 'place.water', label: 'Lake: click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)' },
   { id: 'place.settlement', label: 'Settlement: click round it, Enter or a double-click closes it; lanes and plots laid out in one of the city\'s patterns, built like its own buildings', icon: 'settlement' },

@@ -20,6 +20,7 @@ import { blockEditsOf, buildingEditsFor, editedPack, setWorldEdits } from '../ge
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
 import { editPlants } from '../gen/worldEditsPlants';
 import { TerrainSampler } from '../gen/terrainSampler';
+import { buildLinesChunk, linesTransfer, setLines } from '../gen/lines';
 import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
 import type { GenChunk, GenDrawnRoadsResult, GenRequest, GenResponse, WorkerScope } from './protocol';
@@ -130,6 +131,15 @@ async function handleChunk(m: GenChunk): Promise<void> {
       fetchMs: fetchMsL, fetchBytes: Number(res.headers.get('content-length')) || glb.byteLength };
     active.delete(m.id);
     scope.postMessage(lmsg, landmarkTransfer(model) as Transferable[]);
+    return;
+  }
+  if (m.kind === 'lines') {
+    // the editor's drains and hedges in the chunk: `cj` is its key (the layer has its own sites); nothing to fetch
+    const lci = m.cj >> 12, lcj = m.cj & 4095, x0 = detail[0] + lci * chunkSize, y0 = detail[1] + lcj * chunkSize;
+    const lines = terrain ? buildLinesChunk(lci, lcj, [x0, y0, x0 + chunkSize, y0 + chunkSize], terrain) : null;
+    active.delete(m.id);
+    scope.postMessage({ type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, lines, fetchMs: 0, fetchBytes: 0 } satisfies GenResponse,
+      linesTransfer(lines) as Transferable[]);
     return;
   }
   if (m.kind === 'veg') {
@@ -304,6 +314,7 @@ scope.onmessage = (e: MessageEvent) => {
     setWorldEdits(m.blocks);
     plantsOnly = m.only ? new Set(m.only) : null;
     if (m.fuel) setFuelEdits(m.fuel);
+    if (m.lines) setLines(m.lines, detail[0], detail[1], chunkSize);
   } else if (m.type === 'drawnRoads') {
     // the roads drawn in the editor: the road system comes in with the first of them
     const t0 = performance.now(), id = m.id;

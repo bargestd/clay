@@ -7,6 +7,7 @@ import type { RoadBase, RoadDetail } from '../gen/roads';
 import type { Grid8, SlopeLevel } from '../gen/terrainMaps';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { VegChunk } from '../gen/vegetation';
+import type { LinesChunk, LinesData } from '../gen/lines';
 import type { Bounds } from '../geo/frame';
 import type { RoadZone } from '../roads/types';
 import type { BlockEdits } from '../data/worldEdits';
@@ -20,7 +21,9 @@ import type { SculptData } from '../gen/sculpt';
  *  or, for 'landmark', a hand-built model: the job's `cj` is its index in the registry (src/hero/landmarks.gen.ts) and `file` its GLB */
 /** 'veg': a chunk's trees and shrubs (src/gen/vegetation.ts); the layer brings its own sites, the job's `ci` is the site's index
  *  and `cj` the chunk's key (ci * 4096 + cj), `file` its placement pack */
-export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg';
+/** 'lines': a chunk's drains and hedges drawn in the editor (src/gen/lines.ts); the layer brings its own sites, the job's
+ *  `cj` is the chunk's key (ci * 4096 + cj) */
+export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines';
 
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
@@ -39,7 +42,9 @@ export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;
   /** the fuel stations changed in the editor, by id (src/fuel/types.ts FuelEdit); absent: as they were */
   fuel?: Record<string, FuelEdit>;
   /** while blocks are isolated in the editor: the only blocks whose plants are made (the rest come back empty) */
-  only?: string[] | null }
+  only?: string[] | null;
+  /** the drains and hedges drawn in the editor, when they changed (absent: as they were) */
+  lines?: LinesData }
 /** the roads drawn in the editor (Clay road entities), to mesh with flight-sim's road system (src/workers/drawnRoads.ts) */
 export interface GenDrawnRoads { type: 'drawnRoads'; id: number; entities: EntityBase[] }
 /** the editor's sculpting changed (src/gen/sculpt.ts): these blocks' tiles as they now are (null: no longer sculpted) */
@@ -62,6 +67,8 @@ export interface GenChunkResult {
   landmark?: LandmarkMesh | null;
   /** the plants of a 'veg' job */
   veg?: VegChunk | null;
+  /** the drains and hedges of a 'lines' job */
+  lines?: LinesChunk | null;
   road: RoadBase | null;
   detail: RoadDetail | null;
   fetchMs: number;      // pack fetch + decompress + decode (0 when cached)

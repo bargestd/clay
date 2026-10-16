@@ -24,6 +24,8 @@
 //   scrollsel  Layers' Scroll to selected: a layer far down the list, and one in a closed group
 //   walltypes  a balustrade and the Law Courts' piers and railings drawn on an open square, from eye height
 //   paths    a power line, a wall and a named area drawn, nodes edited alike; a drawn road's anchors
+//   drains   every kind of drain and three hedges drawn side by side on an open square: screenshots from eye height and
+//            from above, their triangles, what a chunk's job took; a drawn road given a drain each side
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -597,6 +599,95 @@ try {
     await low.evaluate(() => window.__accra.editor.store.getState().setTool('place.asset'));
     await low.screenshot({ path: join(out, '9-low-toolbar.jpg'), type: 'jpeg', quality: 85, clip: { x: 0, y: 0, width: 1600, height: 90 } });
     await low.close();
+  }
+  if (steps.has('drains')) {
+    // drains and hedges (16 Oct): each kind laid 24 m long, side by side across Black Star Square's parade ground
+    const o = { x: 3025, y: -6935 };
+    const r = await page.evaluate(async ([ox, oy]) => {
+      const ed = window.__accra.editor, dr = await import('/src/editor/draw.ts'), W = await import('/src/data/worldEdits.ts');
+      ed.store.getState().setTool('select');
+      window.__accra.look(ox, oy - 26, 1.7, 0, -8);
+      await new Promise((r) => setTimeout(r, 1500));
+      await window.__accra.idle(30000);
+      const tris = (re) => { let n = 0; ed.host.scene.traverse((m) => { if (re.test(m.name) && m.geometry?.index) n += m.geometry.index.count / 3; }); return n; };
+      const lay = (tool, y, x0 = -12, x1 = 12) => { ed.store.getState().setTool(tool); dr.drawClick(tool, ox + x0, oy + y); dr.drawClick(tool, ox + (x0 + x1) / 2, oy + y + 1); dr.drawClick(tool, ox + x1, oy + y); dr.drawFinish(tool); };
+      const set = (kind, data) => { const s = ed.store.getState(), id = s.selectedIds[0], e = s.entities[id]; s.updateEntity(id, { data: { ...e.data, ...data } }); return e.kind === kind; };
+      const t = ed.tools.getState();
+      // open U, open V lined with stones, a covered drain, a sloped storm drain, an upright one
+      for (const [kind, y, extra] of [['u', -12, {}], ['v', -6, { stone: true }], ['closed', -1, {}], ['storm', 8, { taper: true, base: 5, w: 11, d: 3.2 }], ['storm', 26, { taper: false, w: 9, d: 2.8, h: 0.6 }]]) {
+        t.set({ drainKind: kind, drainW: W.DRAIN_DEFAULTS[kind].w, drainD: W.DRAIN_DEFAULTS[kind].d });
+        lay('drain.draw', y);
+        set('drain', extra);
+      }
+      for (const [plant, shape, y, trim] of [[0, 0, -15, 0.95], [2, 1, -17.5, 0.5], [3, 2, -20, 0.2]]) { t.set({ hedgePlant: plant, hedgeShape: shape }); lay('hedge.draw', y, -10, 10); set('hedge', { trim }); }
+      ed.store.getState().setTool('select');
+      ed.store.getState().select([]);
+      await new Promise((r) => setTimeout(r, 5000));
+      await window.__accra.idle(30000);
+      const st = window.__accra.stats(), l = st.layers?.lines ?? st.stream?.lines ?? null;
+      return { drains: tris(/^drains_/), masks: tris(/^drainmask_l/), hedges: tris(/^hedges_/), saved: [ed.host.worldEdits.data.drains?.length, ed.host.worldEdits.data.hedges?.length], layer: l };
+    }, [o.x, o.y]);
+    console.log(`drains: 5 drains and 3 hedges laid: drains ${r.drains} triangles, openings ${r.masks}, hedges ${r.hedges}; in world.json ${r.saved.join(' drains, ')} hedges; layer ${JSON.stringify(r.layer)}`);
+    // picked and edited as every path is: a click on the V drain selects it and shows its nodes; a node dragged moves;
+    // a hedge picked and deleted, then undone
+    {
+      await page.evaluate(async ([ox, oy]) => { window.__accra.look(ox, oy - 30, 14, 0, -38); await new Promise((r) => setTimeout(r, 1200)); await window.__accra.idle(20000); }, [o.x, o.y]);
+      const scr = (x, y, up = 0) => page.evaluate(async ([x, y, up]) => { const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor; const v = new V(x, h.terrain.heightAt(x, y) + up, -y).project(h.camera); return [vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h]; }, [x, y, up]);
+      const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? '']; const n = window.__accra.editor.host.scene.getObjectByName('editor_outline_handles');
+        return { kind: e?.kind, name: e?.name, nodes: n?.visible ? n.geometry.attributes.position.count : 0, pts: Array.isArray(e?.data?.local) ? e.data.local.map((p) => p.map((v) => +v.toFixed(1))) : null, count: Object.values(s.entities).filter((x) => x.kind === 'hedge').length }; });
+      const [vx, vy] = await scr(o.x + 6, o.y - 5.6);
+      await page.mouse.click(vx, vy);
+      await page.waitForTimeout(400);
+      const picked = await st();
+      const [nx, ny] = await scr(o.x + 12, o.y - 6, 0.8);
+      await page.mouse.move(nx, ny); await page.mouse.down(); await page.mouse.move(nx + 30, ny - 20, { steps: 6 }); await page.mouse.up();
+      await page.waitForTimeout(400);
+      const dragged = await st();
+      const [hx, hy] = await scr(o.x + 5, o.y - 14.6, 0.6);
+      await page.mouse.click(hx, hy);
+      await page.waitForTimeout(300);
+      const hedge = await st();
+      await page.keyboard.press('Delete');
+      await page.waitForTimeout(300);
+      const gone = (await st()).count;
+      await page.evaluate(() => window.__accra.editor.store.getState().undo());
+      await page.waitForTimeout(300);
+      const back = (await st()).count;
+      console.log(`drains: a click on the V drain picks ${picked.kind} "${picked.name}" with ${picked.nodes} nodes; its end node dragged: ${JSON.stringify(picked.pts?.[2])} -> ${JSON.stringify(dragged.pts?.[2])}; a click on a hedge picks ${hedge.kind}; Delete: hedges ${hedge.count} -> ${gone}, undo -> ${back}`);
+      await page.evaluate(() => window.__accra.editor.store.getState().select([]));
+    }
+    await shot('13-drains-eye');
+    await page.evaluate(async ([ox, oy]) => { window.__accra.look(ox - 30, oy - 30, 22, 45, -32); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, [o.x, o.y]);
+    await shot('13-drains-above');
+    await page.evaluate(async ([ox, oy]) => { window.__accra.look(ox + 4, oy + 1, 6, 0, -40); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, [o.x, o.y]);
+    await shot('13-drains-storm');
+    await page.evaluate(async ([ox, oy]) => { window.__accra.look(ox - 4, oy - 22, 2.2, 10, -12); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, [o.x, o.y]);
+    await shot('13-hedges');
+    // the small ones close: the open U (nearest), the V lined with stones, the covered drain
+    await page.evaluate(async ([ox, oy]) => { window.__accra.look(ox - 3, oy - 14.5, 1.6, 15, -28); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, [o.x, o.y]);
+    await shot('13-drains-small');
+    await page.evaluate(async ([ox, oy]) => { window.__accra.look(ox + 2, oy - 8.5, 1.4, -10, -35); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, [o.x, o.y]);
+    await shot('13-drains-v');
+    // a road drawn with Clay's tools, given an open U drain on its left and a stone V on its right
+    const rd = await page.evaluate(async ([ox, oy]) => {
+      const ed = window.__accra.editor, W = await import('/src/data/worldEdits.ts'), D = await import('/src/editor/modules/drawnRoads.tsx');
+      window.__accra.look(ox, oy - 70, 40, 0, -60);
+      await new Promise((r) => setTimeout(r, 800));
+      D.addRoadHere();
+      const s = ed.store.getState(), id = s.selectedIds[0], e = s.entities[id];
+      s.updateEntity(id, { data: { ...e.data, drains: { l: { ...W.DRAIN_DEFAULTS.u, gap: 0.1 }, r: { ...W.DRAIN_DEFAULTS.v, stone: true, gap: 0.4 } } } });
+      await new Promise((r) => setTimeout(r, 4000));
+      await window.__accra.idle(30000);
+      const ds = (ed.host.worldEdits.data.drains ?? []).filter((d) => d.road);
+      return { road: id, drains: ds.map((d) => `${d.road} ${d.kind} ${d.pts.length} points`), at: ds[0]?.pts[Math.floor(ds[0].pts.length / 2)] };
+    }, [o.x, o.y]);
+    console.log(`drains: a drawn road ${rd.road} given drains: ${rd.drains.join('; ')}`);
+    if (rd.at) {
+      await page.evaluate(async ([x, y]) => { window.__accra.editor.store.getState().select([]); window.__accra.look(x, y - 14, 5, 0, -22); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, rd.at);
+      await shot('13-road-drains');
+      await page.evaluate(async ([x, y]) => { window.__accra.look(x + 2, y - 2, 30, 0, -89); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, rd.at);
+      await shot('13-road-drains-top');
+    }
   }
 } finally {
   await browser.close();

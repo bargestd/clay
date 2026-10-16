@@ -2,6 +2,7 @@
 // the area being drawn. Kept beside Clay's store rather than in it: none of it is in the scene graph or its undo.
 import { create } from 'zustand';
 import type { FootbridgeStyle, SurfaceKind } from '../roads/types';
+import { DRAIN_DEFAULTS, HEDGE_DEFAULT, type DrainKind } from '../data/worldEdits';
 
 export interface ToolSettings {
   /** species index of the next plant (src/veg/species.ts VEG_SPECIES) */
@@ -26,6 +27,15 @@ export interface ToolSettings {
   /** the next wall Draw Wall lays: height (m) and material (src/data/worldEdits.ts WALL_MATS) */
   wallHeight: number;
   wallMat: number;
+  /** the next drain Draw Drain lays: its kind (src/data/worldEdits.ts DRAIN_KINDS), width and depth (m) */
+  drainKind: DrainKind;
+  drainW: number;
+  drainD: number;
+  /** the next hedge Draw Hedge lays: height and width (m), plant (HEDGE_PLANTS) and shape (HEDGE_SHAPES) */
+  hedgeH: number;
+  hedgeW: number;
+  hedgePlant: number;
+  hedgeShape: number;
   /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
    *  classifier, null only selects */
   surfaceBrush: SurfaceKind | 'auto' | null;
@@ -52,6 +62,13 @@ export const useTools = create<ToolSettings>((set) => ({
   paintClass: 2,
   wallHeight: 2.2,
   wallMat: 1,
+  drainKind: 'u',
+  drainW: DRAIN_DEFAULTS.u.w,
+  drainD: DRAIN_DEFAULTS.u.d,
+  hedgeH: HEDGE_DEFAULT.h,
+  hedgeW: HEDGE_DEFAULT.w,
+  hedgePlant: HEDGE_DEFAULT.plant,
+  hedgeShape: HEDGE_DEFAULT.shape,
   surfaceBrush: null,
   blocksOpen: false,
   creditsOpen: false,

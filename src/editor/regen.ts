@@ -4,6 +4,7 @@
 import { host } from './host';
 import { blockBounds } from './modules/blocks';
 import type { LayerKind } from '../workers/protocol';
+import type { LinesData } from '../gen/lines';
 
 const due = new Map<string, Set<LayerKind>>();
 let timer = 0;
@@ -14,11 +15,14 @@ let only: string[] | null = null;
 
 /** areas (local metres) whose chunks of these layers are made again, not whole blocks (a fuel station's reach) */
 const rects: { kinds: LayerKind[]; r: [number, number, number, number] }[] = [];
+/** the drains and hedges as they now are, when they changed since the workers last had them */
+let lines: LinesData | null = null;
 
 function flush(): void {
   timer = 0;
   const h = host();
-  h.pool.setEdits({ type: 'edits', blocks: h.worldEdits.data.blocks, only, fuel: h.worldEdits.data.fuel ?? {} });
+  h.pool.setEdits({ type: 'edits', blocks: h.worldEdits.data.blocks, only, fuel: h.worldEdits.data.fuel ?? {}, ...(lines ? { lines } : {}) });
+  lines = null;
   for (const [key, kinds] of due) {
     const [x0, y0, x1, y1] = blockBounds(key);
     // (a metre inside, so the neighbours that only touch the block are left alone)
@@ -32,6 +36,14 @@ function flush(): void {
 /** have the chunks of these layers that meet the area (local metres) built again with the edits as they are now */
 export function regenRect(kinds: LayerKind[], x0: number, y0: number, x1: number, y1: number): void {
   rects.push({ kinds, r: [x0, y0, x1, y1] });
+  if (!timer) timer = window.setTimeout(flush, 120);
+}
+
+/** the drains and hedges changed (src/editor/lines.ts): the workers get them, and the chunks under `rects` (local
+ *  metres) are built again */
+export function regenLines(data: LinesData, areas: [number, number, number, number][]): void {
+  lines = data;
+  for (const r of areas) rects.push({ kinds: ['lines'], r });
   if (!timer) timer = window.setTimeout(flush, 120);
 }
 

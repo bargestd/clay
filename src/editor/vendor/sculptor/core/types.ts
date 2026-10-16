@@ -95,7 +95,11 @@ export type EntityKind =
   /** Accra Flight: one of the city's roads picked, or a stretch of it changed (baked by the pipeline's roads stage) */
   | 'roadedit'
   /** Accra Flight: a fuel station, its totem or one of its entry and exit signs (src/editor/modules/fuel.tsx) */
-  | 'fuel';
+  | 'fuel'
+  /** Accra Flight: a drain drawn in the editor (src/editor/modules/drains.tsx) */
+  | 'drain'
+  /** Accra Flight: a hedge drawn in the editor (src/editor/modules/hedges.tsx) */
+  | 'hedge';
 
 export interface EntityBase {
   id: string;
@@ -167,6 +171,9 @@ export type ToolId =
   | 'area.draw'
   /** Accra Flight: click along the ground to lay a compound wall */
   | 'wall.draw'
+  /** Accra Flight: click along the ground to lay a drain, or a hedge */
+  | 'drain.draw'
+  | 'hedge.draw'
   /** Accra Flight: a settlement's outline (src/editor/modules/settlements.tsx) */
   | 'place.settlement'
   /** Accra Flight: click a street to see and set its surface */

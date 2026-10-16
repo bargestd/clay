@@ -17,6 +17,8 @@ export function toolBlocked(tool: ToolId | string): string {
     case 'place.fx': return q.fx > 0 ? '' : 'effects are off at this quality';
     case 'place.sound': return q.sounds > 0 ? '' : 'sound emitters are off at this quality';
     case 'place.powerline': return q.powerLines > 0 ? '' : 'power lines are off at this quality';
+    case 'drain.draw': return q.drains > 0 ? '' : 'drains are off at this quality';
+    case 'hedge.draw': return q.hedges > 0 ? '' : 'hedges are off at this quality';
     case 'place.tunnel': return q.tunnels ? '' : 'tunnels are off at this quality';
     case 'place.asset': return q.placedAssets > 0 ? '' : 'placed assets are off at this quality';
     case 'road.edit': case 'spline.road': case 'place.bridge': return q.drawnRoads > 0 ? '' : 'drawn roads and bridges are off at this quality';

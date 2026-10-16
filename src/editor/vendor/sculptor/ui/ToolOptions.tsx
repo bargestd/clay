@@ -47,7 +47,7 @@ import { BRIDGE_TYPE_KEYS, addBridgeAt, applyBridgeStructure, bridgeClassOf, gro
 import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
 import { TUNNEL_TYPE_KEYS, carveTunnel, createTunnel } from '../../../modules/tunnels';
 import { drawCancel, drawFinish, drawUndo } from '../../../draw';
-import { WALL_MATS, WALL_MAT_HEIGHT } from '../../../../data/worldEdits';
+import { DRAIN_DEFAULTS, DRAIN_KINDS, DRAIN_LABELS, HEDGE_PLANTS, HEDGE_SHAPES, WALL_MATS, WALL_MAT_HEIGHT, type DrainKind } from '../../../../data/worldEdits';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
@@ -468,6 +468,32 @@ export default function ToolOptions() {
           onChange={(v) => { const m = Number(v), was = WALL_MAT_HEIGHT[t.wallMat]; t.set({ wallMat: m, wallHeight: WALL_MAT_HEIGHT[m] ?? (was !== undefined ? 2.2 : t.wallHeight) }); }} />
         <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End wall</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
         <Hint>click along the ground · a point snaps to a wall's corner within 1.5 m · Enter or a double-click ends the wall, Esc drops it · walls show on High and Ultra</Hint>
+      </>
+    );
+  } else if (tool === 'drain.draw') {
+    // Accra Flight: drains (src/editor/modules/drains.tsx); a kind brings its own width and depth
+    content = (
+      <>
+        <span className="to-name">drain</span>
+        <MiniSelect label="Kind" value={t.drainKind} options={DRAIN_KINDS.map((k) => ({ value: k, label: DRAIN_LABELS[k] }))}
+          onChange={(v) => { const k = v as DrainKind; t.set({ drainKind: k, drainW: DRAIN_DEFAULTS[k].w, drainD: DRAIN_DEFAULTS[k].d }); }} />
+        <MiniSlider label="Width" value={t.drainW} min={0.3} max={t.drainKind === 'storm' ? 40 : 6} step={0.05} onChange={(v) => t.set({ drainW: v })} />
+        <MiniSlider label="Depth" value={t.drainD} min={0.2} max={t.drainKind === 'storm' ? 8 : 3} step={0.05} onChange={(v) => t.set({ drainD: v })} />
+        <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End drain</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click along the ground · Enter or a double-click ends the drain, Esc drops it, Backspace takes a point back · its walls, a storm drain's slopes, a V drain's stones, the water and rubbish in Properties · a road's own drains: its Properties</Hint>
+      </>
+    );
+  } else if (tool === 'hedge.draw') {
+    // Accra Flight: hedges (src/editor/modules/hedges.tsx)
+    content = (
+      <>
+        <span className="to-name">hedge</span>
+        <MiniSelect label="Plant" value={String(t.hedgePlant)} options={HEDGE_PLANTS.map((p, i) => ({ value: String(i), label: p.label }))} onChange={(v) => t.set({ hedgePlant: Number(v) })} />
+        <MiniSelect label="Shape" value={String(t.hedgeShape)} options={HEDGE_SHAPES.map((x, i) => ({ value: String(i), label: x }))} onChange={(v) => t.set({ hedgeShape: Number(v) })} />
+        <MiniSlider label="Height" value={t.hedgeH} min={0.3} max={4} step={0.05} onChange={(v) => t.set({ hedgeH: v })} />
+        <MiniSlider label="Width" value={t.hedgeW} min={0.3} max={3} step={0.05} onChange={(v) => t.set({ hedgeW: v })} />
+        <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End hedge</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click along the ground · Enter or a double-click ends the hedge, Esc drops it, Backspace takes a point back · how neatly it is clipped and how much it flowers in Properties</Hint>
       </>
     );
   } else if (tool === 'place.tunnel') {

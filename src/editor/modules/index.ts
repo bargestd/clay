@@ -13,6 +13,8 @@ import { bridgesModule } from './bridges';
 import { tunnelsModule } from './tunnels';
 import { textModule } from './text';
 import { wallsModule } from './walls';
+import { drainsModule } from './drains';
+import { hedgesModule } from './hedges';
 import { waterBodiesModule } from './water';
 import { vegAreasModule } from './vegAreas';
 import { settlementsModule } from './settlements';
@@ -67,6 +69,8 @@ export function registerAccraModules(): void {
   registerAccra(tunnelsModule());
   registerAccra(textModule());
   registerAccra(wallsModule());
+  registerAccra(drainsModule());
+  registerAccra(hedgesModule());
   registerAccra(vegAreasModule());
   registerAccra(settlementsModule());
   registerAccra(aquaticModule());
