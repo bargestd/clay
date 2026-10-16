@@ -28,6 +28,14 @@
 //            from above, their triangles, what a chunk's job took; a drawn road given a drain each side
 //   sides    a drawn road's sides in the Roads panel: the right side's drain and plants switched on, the drain dragged
 //            before the footway, the left side's curb off; what the road keeps, the drains' heights, the trees
+// and (17 Oct):
+//   history  undo and redo with their lists: five drains drawn, the undo list's third change clicked (three undone at
+//            once), the redo list's second (two done again); what the game holds after each; one jump of three
+//            against three undos
+//   cursors  the path tools' cursor (Kobina's pointer, its tip the hot spot, the tool's glyph at its bottom right): what
+//            each tool's canvas shows, and a sheet of them enlarged
+//   carpark  Draw Car Park: four corners and one inside clicked on an open square (the inside one left out), Clay's
+//            bays laid out; a corner dragged, and dragged inside (not taken)
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -540,7 +548,7 @@ try {
     await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
     await page.waitForTimeout(500);
     let s0 = await st();
-    const [n1x, n1y] = await scr(P[1][0], P[1][1], 0.8);
+    const [n1x, n1y] = await scr(P[1][0], P[1][1]);
     await page.mouse.move(n1x, n1y); await page.waitForTimeout(120);
     s0 = await st();
     console.log(`  selected: ${s0.nodes} nodes drawn, the node cursor over one: ${s0.cursor.startsWith('url(') ? 'yes' : 'NO'}`);
@@ -549,7 +557,7 @@ try {
     await page.mouse.move(n1x, n1y); await page.mouse.down(); await page.mouse.move(n1x + 40, n1y + 10, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400);
     const after = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; return { past: s.past.length, mid: e.data.local[1] }; });
     console.log(`  a 2 px wiggle on a node is a click (history ${moved2}); a 40 px drag moves it (history ${after.past}, its local ${JSON.stringify(after.mid)})`);
-    const [n0x, n0y] = await scr(P[0][0], P[0][1], 0.8), [n2x, n2y] = await scr(P[2][0], P[2][1], 0.8);
+    const [n0x, n0y] = await scr(P[0][0], P[0][1]), [n2x, n2y] = await scr(P[2][0], P[2][1]);
     await page.mouse.click(n0x, n0y); await page.keyboard.down('Shift'); await page.mouse.click(n2x, n2y); await page.keyboard.up('Shift'); await page.waitForTimeout(200);
     const run = (await st()).picked;
     await page.keyboard.down('Meta'); await page.mouse.click(n2x, n2y); await page.keyboard.up('Meta'); await page.waitForTimeout(200);
@@ -641,7 +649,7 @@ try {
       await page.mouse.click(vx, vy);
       await page.waitForTimeout(400);
       const picked = await st();
-      const [nx, ny] = await scr(o.x + 12, o.y - 6, 0.8);
+      const [nx, ny] = await scr(o.x + 12, o.y - 6);
       await page.mouse.move(nx, ny); await page.mouse.down(); await page.mouse.move(nx + 30, ny - 20, { steps: 6 }); await page.mouse.up();
       await page.waitForTimeout(400);
       const dragged = await st();
@@ -758,6 +766,134 @@ try {
       await page.evaluate(async ([x, y]) => { window.__accra.look(x - 9, y - 7, 2.2, 50, -14); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, m);
       await shot('14-sides-eye');
     }
+  }
+  if (steps.has('history') || steps.has('carpark')) {
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor;
+      ed.store.getState().setTool('select');
+      ed.store.getState().select([]);
+      window.__accra.look(3025, -7010, 70, 0, -42);
+      await new Promise((r) => setTimeout(r, 2000));
+      await window.__accra.idle(30000);
+    });
+  }
+  const groundScr = (x, y) => page.evaluate(async ([x, y]) => { const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor; const v = new V(x, h.terrain.heightAt(x, y), -y).project(h.camera); return [vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h]; }, [x, y]);
+  if (steps.has('history')) {
+    const drains = () => page.evaluate(async () => { const s = window.__accra.editor.store.getState(), L = await import('/src/editor/lines.ts'); return { past: s.past.length, future: s.future.length, rows: Object.values(s.entities).filter((e) => e.kind === 'drain').length, game: L.drawnDrains.size }; });
+    const start = await drains();
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('drain.draw'));
+    for (let k = 0; k < 5; k++) {
+      for (const x of [2990, 3030]) { const [sx, sy] = await groundScr(x, -6960 + k * 8); await page.mouse.click(sx, sy); await page.waitForTimeout(150); }
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+    }
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
+    const drawn = await drains();
+    await page.locator('button[aria-label="Undo history"]').click();
+    await page.waitForTimeout(200);
+    const rows = await page.locator('.hist-menu .hist-row .hist-label').allTextContents();
+    await page.locator('.hist-menu .hist-row').nth(2).hover();
+    await page.waitForTimeout(150);
+    const marked = await page.locator('.hist-menu .hist-row.on').count(), foot = await page.locator('.hist-foot').textContent();
+    await page.screenshot({ path: join(out, '15-undo-list.jpg'), type: 'jpeg', quality: 88, clip: { x: 700, y: 0, width: 900, height: 420 } });
+    await page.locator('.hist-menu .hist-row').nth(2).click();
+    await page.waitForTimeout(600);
+    const undone = await drains(), menuGone = (await page.locator('.hist-menu').count()) === 0;
+    await page.locator('button[aria-label="Redo history"]').click();
+    await page.waitForTimeout(200);
+    const redoRows = await page.locator('.hist-menu .hist-row .hist-label').allTextContents();
+    await page.locator('.hist-menu .hist-row').nth(1).hover();
+    await page.screenshot({ path: join(out, '15-redo-list.jpg'), type: 'jpeg', quality: 88, clip: { x: 700, y: 0, width: 900, height: 420 } });
+    await page.locator('.hist-menu .hist-row').nth(1).click();
+    await page.waitForTimeout(600);
+    const redone = await drains();
+    console.log(`history: ${drawn.rows - start.rows} drains drawn (history ${start.past} -> ${drawn.past}); the undo list, the last first: ${rows.slice(0, 6).join(' | ')}${rows.length > 6 ? ' | …' : ''} (${rows.length})`);
+    console.log(`  the third pointed at: ${marked} marked, "${foot}"; clicked: drains ${drawn.rows} -> ${undone.rows} (the game's ${drawn.game} -> ${undone.game}), history ${drawn.past} -> ${undone.past}, redo ${drawn.future} -> ${undone.future}; the list closed: ${menuGone}`);
+    console.log(`  the redo list, the next first: ${redoRows.join(' | ')}; its second clicked: drains ${redone.rows} (the game's ${redone.game}), history ${redone.past}, redo ${redone.future}`);
+    // one jump of three against three undos, on the page (each redone after; median of 5)
+    const t = await page.evaluate(async () => {
+      const s = () => window.__accra.editor.store.getState(), one = [], three = [];
+      for (let k = 0; k < 5; k++) {
+        let a = performance.now(); s().undoSteps(3); one.push(performance.now() - a); s().redoSteps(3);
+        a = performance.now(); s().undo(); s().undo(); s().undo(); three.push(performance.now() - a); s().redoSteps(3);
+      }
+      const med = (x) => x.sort((p, q) => p - q)[2];
+      return { one: med(one), three: med(three) };
+    });
+    console.log(`  three steps back: one jump ${t.one.toFixed(2)} ms, three undos ${t.three.toFixed(2)} ms (the store and the game's sync, on the page)`);
+    // (the drains drawn here go again)
+    await page.evaluate((n) => { const s = window.__accra.editor.store.getState(); s.undoSteps(s.past.length - n); }, start.past);
+    await page.waitForTimeout(800);
+  }
+  if (steps.has('cursors')) {
+    const TOOLS = ['wall.draw', 'road.edit', 'spline.road', 'carpark.draw', 'spline.river', 'hedge.draw', 'drain.draw', 'place.powerline', 'area.draw', 'place.water', 'place.aquatic', 'place.settlement', 'place.vegetation', 'select', 'sculpt.raise'];
+    const cur = await page.evaluate(async (tools) => {
+      const s = window.__accra.editor.store.getState(), out = [];
+      for (const t of tools) {
+        s.setTool(t);
+        await new Promise((r) => setTimeout(r, 80));
+        const c = getComputedStyle(window.__accra.editor.host.canvas).cursor;
+        out.push({ t, url: c.match(/url\("([^"]+)"\)/)?.[1] ?? null, hot: c.match(/\)\s+(\d+ \d+)/)?.[1] ?? null });
+      }
+      s.setTool('select');
+      return out;
+    }, TOOLS);
+    for (const c of cur) console.log(`cursors: ${c.t.padEnd(17)} ${c.url ? `an image, hot spot ${c.hot}` : 'NO IMAGE'}`);
+    // the sheet: each at its size and six times it, on light and dark ground, a red dot on the hot spot; and Kobina's SVG
+    const his = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g><path d="M5 21L1.041 1.692a.495.495 0 01.651-.651L18 6" /><g stroke-width="1.75"><path d="M18.222 17.667V21" /><path d="M13.778 17.667V21" /><path d="M16 14.333v3.334" /><path d="M18.222 11v3.333" /><path d="M11 17.667h10" /><path d="M11 14.333h10" /><path d="M13.778 11v3.333" /><rect x="11" y="11" width="10" height="10" rx="1.111" /></g></g></svg>');
+    const sheet = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+    const cell = (label, url, hot, w) => `<div class="c"><div class="big" style="background-image:url('${url}');width:${w * 6}px;height:${w * 6}px">${hot ? `<i style="left:${hot[0] * 6 - 3}px;top:${hot[1] * 6 - 3}px"></i>` : ''}</div><div class="row"><img src="${url}"><img class="dk" src="${url}"><span>${label}</span></div></div>`;
+    await sheet.setContent(`<!doctype html><style>body{margin:12px;font:12px system-ui;background:#fff;display:flex;flex-wrap:wrap;gap:14px}.c{width:178px}.big{position:relative;background:#7d8a6a no-repeat 0 0/100% 100%;image-rendering:auto;border:1px solid #ccc}.big i{position:absolute;width:6px;height:6px;border-radius:50%;background:#f22}.row{display:flex;gap:6px;align-items:center;margin-top:4px}.row img{background:#d8d2c4;padding:3px}.row img.dk{background:#2b2f36}</style>
+      ${cell("Kobina's wall SVG (as sent)", his, [0, 0], 24)}${cur.filter((c) => c.url).map((c) => cell(c.t, c.url, c.hot?.split(' ').map(Number), 28)).join('')}`);
+    await sheet.waitForTimeout(400);
+    await sheet.screenshot({ path: join(out, '15-cursors.jpg'), type: 'jpeg', quality: 90, fullPage: true });
+    await sheet.close();
+    console.log('shot 15-cursors');
+  }
+  if (steps.has('carpark')) {
+    await page.evaluate(() => { const h = window.__accra.editor.host, was = h.drawnRoads.onBuilt; window.__lastRoads = null; h.drawnRoads.onBuilt = (r) => { window.__lastRoads = r; was?.(r); }; });
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('carpark.draw'));
+    const C = [[2995, -6962], [3050, -6962], [3050, -6928], [3022, -6945], [2995, -6928]];
+    for (const [x, y] of C) { const [sx, sy] = await groundScr(x, y); await page.mouse.click(sx, sy); await page.waitForTimeout(180); }
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(3500);
+    const park = await page.evaluate(async () => {
+      const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? ''], m = await import('/src/editor/modules/carParks.ts');
+      const r = window.__lastRoads, g = r?.report.graph.carParks.find((p) => p.id === e?.id);
+      return e ? { kind: e.kind, primitive: e.data.primitive, corners: m.carParkCorners(e), turn: +(e.rotation[1] * 180 / Math.PI).toFixed(1), bays: g?.bays ?? null, status: s.status, handles: window.__accra.editor.host.scene.getObjectByName('editor_outline_handles')?.visible ?? false } : null;
+    });
+    console.log(`carpark: 5 corners clicked (one inside the others): ${JSON.stringify(park)}`);
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
+    await page.waitForTimeout(300);
+    await shot('15-carpark');
+    // a corner dragged out 8 m east: taken; then dragged into the middle: not taken
+    const drag = async (from, to) => { const [ax, ay] = await groundScr(...from), [bx, by] = await groundScr(...to); await page.mouse.move(ax, ay); await page.mouse.down(); await page.mouse.move(bx, by, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(500); };
+    const corners = () => page.evaluate(async () => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? ''], m = await import('/src/editor/modules/carParks.ts'); return e ? m.carParkCorners(e) : null; });
+    const c0 = await corners();
+    const ne = c0.reduce((b, p) => (p[0] + p[1] > b[0] + b[1] ? p : b));
+    await drag(ne, [ne[0] + 8, ne[1]]);
+    const c1 = await corners();
+    const ne1 = c1.reduce((b, p) => (p[0] + p[1] > b[0] + b[1] ? p : b));
+    await drag(ne1, [3022, -6950]);
+    const c2 = await corners(), st = await page.evaluate(() => window.__accra.editor.store.getState().status);
+    // (it follows the pointer while the outline stays convex, and stops at the last place it was)
+    const cross = (q) => q.map((a, i) => { const b = q[(i + 1) % q.length], c = q[(i + 2) % q.length]; return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); });
+    const cv = cross(c2), convexNow = cv.every((x) => x >= -1e-3) || cv.every((x) => x <= 1e-3);
+    console.log(`  a corner dragged 8 m east: ${JSON.stringify(ne)} -> ${JSON.stringify(ne1)}; then dragged to the middle [3022,-6950]: its corners ${JSON.stringify(c2)}, convex: ${convexNow} ("${st}")`);
+    await page.waitForTimeout(2500);
+    const r2 = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? '']; return window.__lastRoads?.report.graph.carParks.find((p) => p.id === e?.id)?.bays ?? null; });
+    console.log(`  its bays after the drag: ${r2}`);
+    // what the worker's build of the drawn roads takes with this car park (run here on the page, the same code; median of 7)
+    const bt = await page.evaluate(async () => {
+      const W = await import('/src/workers/drawnRoads.ts'), ed = window.__accra.editor, s = ed.store.getState(), e = s.entities[s.selectedIds[0]];
+      const t = []; let tris = 0;
+      for (let k = 0; k < 7; k++) { const a = performance.now(); const r = W.buildDrawnRoads([e], ed.host.terrain, []); t.push(performance.now() - a); tris = r.report?.stats?.triangles ?? tris; }
+      t.sort((x, y) => x - y);
+      return { ms: t[3], tris };
+    });
+    console.log(`  the car park's build (median of 7): ${bt.ms.toFixed(1)} ms`);
+    await page.evaluate(async () => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; window.__accra.look(e.position[0], -e.position[2], 45, 0, -89); await new Promise((r) => setTimeout(r, 2500)); await window.__accra.idle(20000); });
+    await shot('15-carpark-top');
   }
 } finally {
   await browser.close();

@@ -1289,3 +1289,48 @@ flat footway on the left); with a kerb and footway each side the roads' mesh is 
 11,550 (+6.5%: the faces closing the footway's back), one draw either way. Trees: the vegetation's instancing.
 Not done: a block with no plants of its own when the page loaded gets its road trees on the next load (the trees'
 layer has no site there).
+
+## 17 Oct 2026: undo and redo lists, the path tools' cursor and click, Draw Car Park
+
+Kobina: "upgrade the undo and redo tools such that they'll have a dropdown small cyan chevron icon only button by their
+side, the clicking of which shows the list of changes (going back for several actions)"; and "when I click to add a
+path node ... the point is added slightly away from where I expect": his wall cursor (a pointer, the hot spot its top
+left corner, the tool's icon at the bottom right), its style for every path tool, the car park's icon lucide's
+square-parking.
+- Undo and redo (`src/editor/ui/HistoryMenu.tsx`, in Clay's toolbar at a seam): each with a 16 px cyan chevron
+  (#3fd0ff, the line being drawn) that opens its list, the nearest change first; pointing at one marks it and those
+  above it, the footer says how many; a click takes them all back (or does them again) as one change: the store's
+  `undoSteps` and `redoSteps` (a seam in Clay's store), which leave both lists as that many undos or redos would.
+  The arrow keys, Home, End and Enter work in the list; Esc or a click outside closes it.
+- The click: a path tool's point was the depth picker's (whatever is drawn under the pointer: a roof, a tree's crown,
+  a car), dropped to the ground straight below it, metres from the pointer seen at a slant; now it is where the
+  pointer's ray meets the ground (the brush's march, the sea's surface over the sea), as dragging a node already was.
+  And the nodes were drawn 0.8 m over the ground, so on screen they stood up from the point they were for: `NODE.lift`
+  is 0 (the nodes and paths are drawn over everything, so the lift did nothing else).
+- The cursor (`src/editor/pathCursor.ts`): his pointer with the tool's toolbar glyph at its bottom right (lucide's 24
+  box with its 3..21 drawing put in 11..21, stroked 1.75: his wall SVG exactly), white over a dark edge as Clay's
+  cursors are; 28 px, his 24 px drawing 2 px in for the edge, hot spot (2, 2), his top left corner. For Road, Paint
+  Road, Car Park, River, Hedge, Drain, Wall, Power Line, Name an area, and the other tools that lay nodes on the ground
+  (Lake, Fishing Beach, Settlement, Plant Area). The node cursor over a node is unchanged.
+- Draw Car Park (`src/editor/modules/carParks.ts`; Roads group, after Paint Road; `carpark.draw`, square-parking):
+  there was no car park tool (only the Roads panel's + Car park, a 40 x 30 m box at the view's middle). Its corners
+  are clicked as every outline's, and it is made as Clay's car park: the hull of the corners (Clay lays bays out in a
+  convex outline only; a corner that bends it in is left out, and the status line says so), turned so its aisles run
+  along its longest side, the bay angle from the tool's bar (90, 60, 45). Its corners are then every outline's nodes
+  (dragged, Shift and Ctrl picks, Delete, double-clicks); a drag that would bend it in stops where it last was convex.
+Checked (`tools/editor/clickcheck.mjs`: Draw Drain armed, 24 clicks at each of three views, the node drawn projected
+back; `toolscheck.mjs --steps=history,cursors,carpark`, and `paths,drains,cursor,avail,sides` as before):
+  where a node lands, before -> after (median, worst; on screen, and on the ground from where the pointer's ray meets it):
+    low slant (25 m, -22°), open ground: 6.3 px, 9.2 px; 0.15 m -> 0.0 px, 0.1 px; 0.00 m
+    above (70 m, -45°), open ground: 2.4 px, 3.9 px -> 0.0 px; over a roof or a tree: 31.5 px, 37.6 px, 10.9 m -> 0.0 px, 0.00 m
+    the square (70 m, -42°), open ground: 2.4 px, 3.7 px -> 0.0 px
+  history: five drains drawn; the undo list's third clicked: 5 -> 2 drains in the scene and in the game (`drawnDrains`),
+  three in the redo list; the redo list's second: 4; the lists close after. Three steps back as one jump 0.0 to 0.4 ms
+  against 0.3 to 1.5 ms for three undos (the store and the game's sync, on the page).
+  cursors: every path tool's canvas shows the image with hot spot 2 2 (sheet 15-cursors, his SVG beside them); select
+  and the brushes keep Clay's.
+  car park: five corners, one inside: four kept, 84 bays at 90°; a corner dragged 8 m out, then towards the middle: it
+  stops convex (40 bays). Its build in the drawn roads' worker 0.4 ms.
+Perf: editor only. Nothing added to the frame: the cursor is made once a tool, the lists are drawn while open, a click
+marches the ground once (as a brush's press does), a car park is Clay's, meshed in the drawn roads' worker (0.4 ms).
+Not measured: the jump on a long history with blocks isolated (one pass of the sync over the entities, as one undo).

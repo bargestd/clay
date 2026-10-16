@@ -483,6 +483,17 @@ export default function ToolOptions() {
         <Hint>click along the ground · Enter or a double-click ends the drain, Esc drops it, Backspace takes a point back · its walls, a storm drain's slopes, a V drain's stones, the water and rubbish in Properties · a road's own drains: its Properties</Hint>
       </>
     );
+  } else if (tool === 'carpark.draw') {
+    // Accra Flight: a car park drawn by its corners (src/editor/modules/carParks.ts), Clay's car park
+    content = (
+      <>
+        <span className="to-name">car park</span>
+        <MiniSelect label="Bays" value={String(t.parkAngle)} options={[{ value: '90', label: '90°' }, { value: '60', label: '60°' }, { value: '45', label: '45°' }]}
+          onChange={(v) => t.set({ parkAngle: Number(v) as 90 | 60 | 45 })} />
+        <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ Close it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Corner</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click its corners on the ground · Enter or a double-click closes it, Esc drops it, Backspace takes a corner back · its bays and aisles are laid out inside, along its longest side (a convex outline: a corner that bends it in is left out) · bay size and Snap to nearest road in the Roads panel</Hint>
+      </>
+    );
   } else if (tool === 'hedge.draw') {
     // Accra Flight: hedges (src/editor/modules/hedges.tsx)
     content = (

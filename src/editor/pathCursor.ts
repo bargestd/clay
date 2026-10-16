@@ -1,0 +1,57 @@
+// The cursor of the tools that lay nodes on the ground (Kobina, 17 Oct 2026: "when i click to add a path node ... the
+// point is added slightly away from where I expect"; his wall cursor, "the mouse hotspot (effective click location) the
+// top left corner", and its style, "chevron pointer and tool icon at the bottom right corner", for every path tool). A
+// pointer whose tip is the point a click takes, the tool's toolbar glyph small at its bottom right: his SVG, the glyph
+// being lucide's 24-unit icon with its drawing (3 to 21) put in 11 to 21, stroked 1.75. Drawn white over a dark edge, as
+// Clay's tool cursors are (src/editor/vendor/sculptor/ui/cursors.ts), so it reads on any ground; the edge needs room,
+// so his 24 px drawing sits in a 28 px image 2 px in, and his top left corner, the hot spot, is (2, 2). Made once a tool.
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { hasIcon, Icon } from '@sculptor/ui/icons';
+
+/** the tools that lay nodes on the ground, and the glyph each has on the toolbar */
+const PATH_TOOLS: Record<string, string> = {
+  'road.edit': 'road.edit',
+  'spline.road': 'spline.road',
+  'carpark.draw': 'carpark.draw',
+  'spline.river': 'spline.river',
+  'hedge.draw': 'hedge.draw',
+  'drain.draw': 'drain.draw',
+  'wall.draw': 'wall.draw',
+  'place.powerline': 'place.powerline',
+  'area.draw': 'area.draw',
+  'place.water': 'place.water',
+  'place.aquatic': 'place.aquatic',
+  'place.settlement': 'settlement',
+  'place.vegetation': 'vegetation',
+};
+
+/** his pointer (the first path of his SVG): its tip at (1.1, 1.1), the outside of its stroke at (0.4, 0.4) */
+const ARROW = 'M5 21L1.041 1.692a.495.495 0 01.651-.651L18 6';
+/** a glyph's 24-unit box placed so its 3..21 drawing fills 11..21 (scale 10/18), and its stroke in those units */
+const SCALE = 10 / 18, GLYPH = `translate(${(11 - 3 * SCALE).toFixed(4)} ${(11 - 3 * SCALE).toFixed(4)}) scale(${SCALE.toFixed(5)})`;
+const glyphStroke = (px: number) => (px / SCALE).toFixed(3);
+const EDGE = '#0b0d12';
+
+const cache = new Map<string, string>();
+
+/** the cursor for a path tool (null: not one) */
+export function pathCursor(tool: string): string | null {
+  const icon = PATH_TOOLS[tool];
+  if (!icon) return null;
+  let c = cache.get(tool);
+  if (c) return c;
+  // (the glyph's shapes without its <svg>: drawn twice, its dark edge under it, as the pointer is)
+  const inner = hasIcon(icon)
+    ? renderToStaticMarkup(createElement(Icon, { name: icon, size: 24, strokeWidth: 2 })).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')
+    : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="-2 -2 28 28" fill="none" stroke-linecap="round" stroke-linejoin="round">`
+    + `<path d="${ARROW}" stroke="${EDGE}" stroke-width="4.5"/>`
+    + `<g transform="${GLYPH}" stroke="${EDGE}" stroke-width="${glyphStroke(4)}">${inner}</g>`
+    + `<path d="${ARROW}" stroke="#ffffff" stroke-width="2"/>`
+    + `<g transform="${GLYPH}" stroke="#ffffff" stroke-width="${glyphStroke(1.75)}">${inner}</g>`
+    + `</svg>`;
+  c = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 2 2, crosshair`;
+  cache.set(tool, c);
+  return c;
+}

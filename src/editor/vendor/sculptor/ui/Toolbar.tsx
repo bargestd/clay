@@ -15,6 +15,7 @@ import { saveAll, downloadAll, exportGlb, openWorld } from '../../../actions';
 import { toolButtonList } from '../../../extensions';
 import { reloadCanvas, useReloading } from '../../../reloadCanvas';
 import { toolBlocked } from '../../../toolAvailability';
+import { UndoRedo } from '../../../ui/HistoryMenu';
 
 const TRANSFORM: { id: ToolId; label: string }[] = [
   { id: 'select', label: 'Select (V)' },
@@ -43,6 +44,8 @@ const SELECT_GROUP: GroupTool[] = [
 const ROAD_GROUP: GroupTool[] = [
   { id: 'road.edit', label: 'Road', icon: 'road.edit' },
   { id: 'spline.road', label: 'Paint Road', icon: 'spline.road' },
+  // Accra Flight: a car park drawn by its corners (src/editor/modules/carParks.ts; Kobina, 17 Oct 2026)
+  { id: 'carpark.draw', label: 'Car Park', icon: 'carpark.draw', hint: 'click its corners on the ground · Enter or a double-click closes it · its bays are laid out inside' },
   { id: 'place.structure', label: 'Footbridge', icon: 'place.structure' },
   { id: 'road.surface', label: 'Road surface', icon: 'road.surface' },
 ];
@@ -105,8 +108,6 @@ export default function Toolbar() {
   const setTool = useEditor((s) => s.setTool);
   const cameraMode = useEditor((s) => s.cameraMode);
   const setCameraMode = useEditor((s) => s.setCameraMode);
-  const undo = useEditor((s) => s.undo);
-  const redo = useEditor((s) => s.redo);
   const duplicate = useEditor((s) => s.duplicateEntities);
   const remove = useEditor((s) => s.removeEntities);
   const selectedIds = useEditor((s) => s.selectedIds);
@@ -114,8 +115,6 @@ export default function Toolbar() {
 
   const dirty = useEditor((s) => s.dirty);
   const setEditing = useEditor((s) => s.setEditing);
-  const past = useEditor((s) => s.past);
-  const future = useEditor((s) => s.future);
   const { reloading } = useReloading();
   /** a tool's button: greyed out, with the reason, where this page cannot use it (src/editor/toolAvailability.ts) */
   const tool = (id: ToolId, label: string, icon: string = id) => {
@@ -153,9 +152,10 @@ export default function Toolbar() {
       </div>
 
       <div className="tool-group">
-        {/* Accra Flight: greyed out when there is nothing to undo, redo, copy, delete (Kobina, 16 Oct 2026) */}
-        <button className="tool" title={past.length ? `Undo ${past[past.length - 1].label} (Ctrl+Z)` : 'Undo (Ctrl+Z): nothing to undo'} onClick={undo} disabled={!past.length}><Icon name="undo" /></button>
-        <button className="tool" title={future.length ? `Redo ${future[0].label} (Ctrl+Y)` : 'Redo (Ctrl+Y): nothing to redo'} onClick={redo} disabled={!future.length}><Icon name="redo" /></button>
+        {/* Accra Flight: greyed out when there is nothing to undo, redo, copy, delete (Kobina, 16 Oct 2026); undo and redo
+            each with a cyan chevron opening its list of changes, to go back or forward several at once (17 Oct 2026:
+            src/editor/ui/HistoryMenu.tsx) */}
+        <UndoRedo />
         <button className="tool" title={selectedIds.length ? 'Duplicate (Ctrl+D)' : 'Duplicate (Ctrl+D): select something first'} onClick={() => duplicate(selectedIds)} disabled={!selectedIds.length}><Icon name="duplicate" /></button>
         <button className="tool" title={selectedIds.length ? 'Delete (Del)' : 'Delete (Del): select something first'} onClick={() => remove(selectedIds)} disabled={!selectedIds.length}><Icon name="delete" /></button>
       </div>

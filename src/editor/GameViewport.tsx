@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { ZOOM_API_KEY, type ZoomApi } from '@sculptor/viewport/zoomShortcut';
 import { cursorFor } from '@sculptor/ui/cursors';
+import { pathCursor } from './pathCursor';
 import { host } from './host';
 import { Interaction } from './interaction';
 import { installSync } from './sync';
@@ -78,7 +79,8 @@ export default function GameViewport() {
     box.dataset.tool = editing ? tool : '';
     // (the page, while editing, is Clay: its name and its icon in the tab; the game's again on Play)
     setTabLook(editing);
-    if (editing) box.style.setProperty('--tool-cursor', cursorFor(tool, navMode, cameraMode));
+    // (a tool that lays nodes on the ground has Kobina's pointer, its tip the point a click takes: src/editor/pathCursor.ts)
+    if (editing) box.style.setProperty('--tool-cursor', (!navMode && pathCursor(tool)) || cursorFor(tool, navMode, cameraMode));
     else box.style.removeProperty('--tool-cursor');
   }, [tool, editing, navMode, cameraMode]);
 

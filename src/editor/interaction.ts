@@ -326,7 +326,10 @@ export class Interaction {
     // a camera tool owns the left button
     if (s.navMode || tool === 'zoom' || strokeToolFor(tool)) return;
     // what is outside the isolated blocks, or in a locked block, is locked: a click there picks nothing
-    const at = h.pick(x, y), atKey = at ? blockAt(at.x, -at.z) : null;
+    // (a tool that lays nodes on the ground takes the ground under the pointer's tip, the sea's surface over the sea, not
+    // what stands there: the depth of a roof or a tree's crown put the node on the ground below it, metres from the
+    // pointer; Kobina, 17 Oct 2026)
+    const at = drawToolFor(tool) ? this.groundHit(this.setRay(x, y), 0, true) : h.pick(x, y), atKey = at ? blockAt(at.x, -at.z) : null;
     if (tool !== 'blocks' && atKey && (s.isolated.length ? !s.isolated.includes(atKey) : isLocked(atKey))) {
       s.setStatus(s.isolated.length ? 'Outside the isolated blocks: locked while they are isolated (Show all, or isolate it too)' : `${blockLabel(atKey) || 'This block'} (${atKey}) is locked: unlock it in the Blocks window`);
       if (!shift) s.select([]);
@@ -416,10 +419,11 @@ export class Interaction {
    * The march starts where the ray comes down to 700 m (no ground here is higher), or at `from` when that is still
    * above the ground.
    */
-  private groundHit(ray: THREE.Ray, from = 0): { x: number; y: number; z: number } | null {
+  private groundHit(ray: THREE.Ray, from = 0, sea = false): { x: number; y: number; z: number } | null {
     const t = host().terrain, o = ray.origin, d = ray.direction;
-    // (the ground itself, under the sea too: the brushes sculpt the sea bed)
-    const below = (k: number) => o.y + d.y * k <= t.heightAt(o.x + d.x * k, -(o.z + d.z * k));
+    // (the ground itself, under the sea too: the brushes sculpt the sea bed; with `sea`, the sea's surface over it)
+    const ground = (x: number, y: number) => (sea ? Math.max(t.heightAt(x, y), 0) : t.heightAt(x, y));
+    const below = (k: number) => o.y + d.y * k <= ground(o.x + d.x * k, -(o.z + d.z * k));
     if (below(0)) return null;
     let s = d.y < 0 && o.y > 700 ? (o.y - 700) / -d.y : 0;
     if (from > s && !below(from)) s = from;
@@ -429,7 +433,7 @@ export class Interaction {
         let a = s, b = next;
         for (let k = 0; k < 20 && b - a > 0.01; k++) { const m = (a + b) / 2; if (below(m)) b = m; else a = m; }
         const x = o.x + d.x * b, z = o.z + d.z * b;
-        return { x, y: t.heightAt(x, -z), z };
+        return { x, y: ground(x, -z), z };
       }
       s = next;
     }

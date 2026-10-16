@@ -36,6 +36,8 @@ export interface ToolSettings {
   hedgeW: number;
   hedgePlant: number;
   hedgeShape: number;
+  /** the angle of the bays in the next car park Draw Car Park lays (Clay's: 90, 60 or 45 degrees) */
+  parkAngle: 90 | 60 | 45;
   /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
    *  classifier, null only selects */
   surfaceBrush: SurfaceKind | 'auto' | null;
@@ -69,6 +71,7 @@ export const useTools = create<ToolSettings>((set) => ({
   hedgeW: HEDGE_DEFAULT.w,
   hedgePlant: HEDGE_DEFAULT.plant,
   hedgeShape: HEDGE_DEFAULT.shape,
+  parkAngle: 90,
   surfaceBrush: null,
   blocksOpen: false,
   creditsOpen: false,

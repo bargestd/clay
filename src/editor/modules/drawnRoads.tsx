@@ -39,6 +39,7 @@ import { NODE, boxSelectOver, makeHandles, nearNode, setHandles } from '../draw'
 import { addHandleHover } from '../handleHover';
 import { roadEntities } from '../../roads/drawn';
 import { applyRoadSides } from './roadSides';
+import { carParkCorners, carParkDouble, carParkPress, isCarPark } from './carParks';
 
 /** tools during which a selected road shows its anchors (flight-sim's RoadsScene) */
 const HANDLE_TOOLS = new Set(['select', 'move', 'road.edit']);
@@ -192,6 +193,9 @@ function pressAt(probe: MenuProbe, ev: PointerEvent): PressDrag | null {
       end() { roadPaintEnd(); },
     };
   }
+  // (a selected car park's corners are every outline's nodes: src/editor/modules/carParks.ts)
+  const park = carParkPress(probe);
+  if (park) return park;
   if (!HANDLE_TOOLS.has(s.activeTool)) return null;
   const road = editableRoad();
   if (!road) return null;
@@ -248,6 +252,7 @@ function pressAt(probe: MenuProbe, ev: PointerEvent): PressDrag | null {
 
 /** double-click: an anchor of the selected road goes, a point on its carriageway becomes one */
 function doubleClickAt(probe: MenuProbe): boolean {
+  if (carParkDouble(probe)) return true;
   const s = useEditor.getState();
   if (!HANDLE_TOOLS.has(s.activeTool)) return false;
   const road = editableRoad();
@@ -322,8 +327,9 @@ export function drawnRoadsModule(): AccraModule {
     gizmo(e) {
       return e.kind === 'road' ? { translate: true, rotate: true, planar: true } : null;
     },
-    // (a spline road's path and anchors are drawn: no box round it as well; a roundabout or a car park keeps its box)
-    ownOutline: (e) => e.kind === 'road' && roadPrimitiveOf(e) === 'road',
+    // (a spline road's path and anchors are drawn, and a car park's outline and corners: no box round them as well; a
+    // roundabout keeps its box)
+    ownOutline: (e) => e.kind === 'road' && (roadPrimitiveOf(e) === 'road' || isCarPark(e)),
     // a road, a roundabout, a car park: copied beside itself, as in Clay
     duplicable: () => true,
     preview(e, o) {
@@ -337,7 +343,9 @@ export function drawnRoadsModule(): AccraModule {
     bounds(e, out) {
       if (e.kind !== 'road') return false;
       const s = useEditor.getState();
-      const pts = entityWorldPoints(e, compositeWorldMatrix(e, indexEntities(Object.values(s.entities))));
+      // (a car park by its corners)
+      const pts = isCarPark(e) ? carParkCorners(e).map(([x, y]) => ({ x, z: -y }))
+        : entityWorldPoints(e, compositeWorldMatrix(e, indexEntities(Object.values(s.entities))));
       if (!pts.length) { out.setFromCenterAndSize(new THREE.Vector3(e.position[0], ground(e.position[0], e.position[2]), e.position[2]), new THREE.Vector3(30, 6, 30)); return true; }
       out.makeEmpty();
       for (const p of pts) out.expandByPoint(new THREE.Vector3(p.x, ground(p.x, p.z), p.z));

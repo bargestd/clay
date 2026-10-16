@@ -136,6 +136,10 @@ export interface EditorState {
   pushHistory: (label: string) => void;
   undo: () => void;
   redo: () => void;
+  /** Accra Flight: the last `n` steps undone, or the next `n` redone, as one change of the scene graph (the toolbar's
+   *  lists of changes: src/editor/ui/HistoryMenu.tsx); the lists end as `n` undos or redos would leave them */
+  undoSteps: (n: number) => void;
+  redoSteps: (n: number) => void;
 
   loadProjectState: (s: Partial<EditorState>) => void;
 
@@ -594,6 +598,43 @@ export const useEditor = create<EditorState>((set, get) => ({
         order: topLevelOrder(entities),
         past: [...s.past, present],
         future: s.future.slice(1),
+        dirty: s.dirty + 1,
+        selectedIds: s.selectedIds.filter((id) => entities[id] !== undefined),
+      };
+    }),
+
+  // Accra Flight: several steps at once. Each step undone goes to the redo list as `undo` would put it (its label, and
+  // the record as it was after it), each redone back to the undo list as `redo` would; the game is brought up to date
+  // once (src/editor/sync.ts compares the records), not once a step
+  undoSteps: (n) =>
+    set((s) => {
+      const k = Math.min(Math.floor(n), s.past.length);
+      if (k <= 0) return {};
+      const at = s.past.length - k, back = s.past.slice(at);
+      const redo = back.map((e, i) => ({ label: e.label, entities: i + 1 < back.length ? back[i + 1].entities : s.entities }));
+      const entities = back[0].entities;
+      return {
+        entities,
+        order: topLevelOrder(entities),
+        past: s.past.slice(0, at),
+        future: [...redo, ...s.future],
+        dirty: s.dirty + 1,
+        selectedIds: s.selectedIds.filter((id) => entities[id] !== undefined),
+      };
+    }),
+
+  redoSteps: (n) =>
+    set((s) => {
+      const k = Math.min(Math.floor(n), s.future.length);
+      if (k <= 0) return {};
+      const fwd = s.future.slice(0, k);
+      const undo = fwd.map((e, i) => ({ label: e.label, entities: i === 0 ? s.entities : fwd[i - 1].entities }));
+      const entities = fwd[k - 1].entities;
+      return {
+        entities,
+        order: topLevelOrder(entities),
+        past: [...s.past, ...undo],
+        future: s.future.slice(k),
         dirty: s.dirty + 1,
         selectedIds: s.selectedIds.filter((id) => entities[id] !== undefined),
       };

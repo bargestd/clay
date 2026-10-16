@@ -174,6 +174,8 @@ export type ToolId =
   /** Accra Flight: click along the ground to lay a drain, or a hedge */
   | 'drain.draw'
   | 'hedge.draw'
+  /** Accra Flight: click out the corners of a car park (Clay's, its bays laid out inside: src/editor/modules/carParks.ts) */
+  | 'carpark.draw'
   /** Accra Flight: a settlement's outline (src/editor/modules/settlements.tsx) */
   | 'place.settlement'
   /** Accra Flight: click a street to see and set its surface */

@@ -7,8 +7,9 @@
 // removes it, a double-click on the outline adds one there; nodes are selected, deleted and added from the context
 // menu too (below).
 // The look is every path's in the editor (Kobina, 16 Oct 2026: "align the paths and nodes"): the path yellow, a node a
-// blue disc with a white rim and a dark edge, a picked one larger and green, drawn over the path, all lifted off the
-// ground by `NODE.lift`; the line being drawn is cyan. The city's roads and Clay's drawn roads use `makeHandles`,
+// blue disc with a white rim and a dark edge, a picked one larger and green, drawn over the path, all at `NODE.lift`
+// over the ground (none: they are drawn over everything, so a node lifted only showed away from the point under the
+// pointer); the line being drawn is cyan. The city's roads and Clay's drawn roads use `makeHandles`,
 // `setHandles` and `nearNode` from here for theirs.
 import * as THREE from 'three';
 import type { MenuItem, MenuProbe } from '@sculptor/core/contextMenu';
@@ -37,9 +38,11 @@ export interface DrawTool {
 }
 
 // ------------------------------------------------------------------ the look every path's nodes share
-/** a path's nodes: lifted off the ground (m), their size (px) and a picked one's, the hit tolerance (a share of the
- *  distance, plus metres) */
-export const NODE = { lift: 0.8, size: 14, pickedSize: 18, hit: [0.012, 0.3] } as const;
+/** a path's nodes: how far over the ground they are drawn (m), their size (px) and a picked one's, the hit tolerance (a
+ *  share of the distance, plus metres). On the ground (17 Oct 2026; it was 0.8 m): nodes and paths are drawn over
+ *  everything (no depth test), so a lift only moved a node up the screen from the point it stands for, at a slant ten
+ *  pixels and more from where it was clicked */
+export const NODE = { lift: 0, size: 14, pickedSize: 18, hit: [0.012, 0.3] } as const;
 /** the picked nodes' green (a picked stretch of a road is drawn in it) */
 export const PICKED_GREEN = 0x33d454;
 
