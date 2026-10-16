@@ -29,8 +29,6 @@ export interface ToolSettings {
   /** the road-surface tool's brush: a surface every click sets, 'auto' hands the street back to OSM and the
    *  classifier, null only selects */
   surfaceBrush: SurfaceKind | 'auto' | null;
-  /** corners of the area being drawn (local metres) */
-  areaDraft: [number, number][];
   /** the Blocks map (a modal) is open */
   blocksOpen: boolean;
   /** the copyright and map data (a modal, from the Debug drop-up) is open */
@@ -55,7 +53,6 @@ export const useTools = create<ToolSettings>((set) => ({
   wallHeight: 2.2,
   wallMat: 1,
   surfaceBrush: null,
-  areaDraft: [],
   blocksOpen: false,
   creditsOpen: false,
   blocksVersion: 0,

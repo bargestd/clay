@@ -30,6 +30,7 @@ import type { Placed } from '../../roads/structures';
 import type { AreaEdit, FootbridgeStyle, KitDeckEdit, StructureEdit, SurfaceKind } from '../../roads/types';
 import { SURFACES, WAY_CLASS, surfaceOfMat, wayLine, type Way } from '../../roads/ways';
 import { roadIndexUsable } from './cityRoads';
+import { addDrawTool, addOutlineOwner, drawToolFor, handleDouble, handlePress, type Pt } from '../draw';
 
 const ORANGE = 0xf06808;
 
@@ -211,11 +212,10 @@ function inRing(x: number, y: number, r: [number, number][]): boolean {
   return inside;
 }
 
-/** the outlines of the named areas while editing, and the one being drawn */
+/** the outlines of the named areas while editing (the one being drawn, and the selected one's nodes, are the editor's
+ *  every line's: src/editor/draw.ts) */
 class AreaLines {
   readonly group = new THREE.Group();
-  private readonly draft: THREE.Line;
-  private readonly dots: THREE.Points;
   private readonly mats = {
     sel: new THREE.LineBasicMaterial({ color: ORANGE, depthTest: false, transparent: true }),
     road: new THREE.LineBasicMaterial({ color: 0xff9a5c, depthTest: false, transparent: true, opacity: 0.8 }),
@@ -225,10 +225,7 @@ class AreaLines {
   constructor() {
     this.group.name = 'editor_areas';
     this.group.visible = false;
-    this.draft = new THREE.Line(new THREE.BufferGeometry(), this.mats.sel);
-    this.dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: ORANGE, size: 7, sizeAttenuation: false, depthTest: false }));
-    for (const o of [this.draft, this.dots]) { o.renderOrder = 999; o.frustumCulled = false; }
-    host().scene.add(this.group, this.draft, this.dots);
+    host().scene.add(this.group);
   }
 
   private line(ring: [number, number][], closed: boolean, step: number): Float32Array {
@@ -261,51 +258,40 @@ class AreaLines {
       this.group.add(l);
     }
   }
-
-  drawDraft(ring: [number, number][]): void {
-    const pts = ring.length ? this.line(ring.length > 2 ? ring : ring, ring.length > 2, 4) : new Float32Array(0);
-    this.draft.geometry.dispose();
-    this.draft.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pts, 3));
-    const t = host().terrain, dots = new Float32Array(ring.length * 3);
-    ring.forEach(([x, y], i) => dots.set([x, t.heightAt(x, y) + 1.2, -y], i * 3));
-    this.dots.geometry.dispose();
-    this.dots.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(dots, 3));
-    this.draft.visible = this.dots.visible = ring.length > 0;
-  }
 }
 
 let areaLines: AreaLines | null = null;
 
-/** the area tool: a corner where the ground was clicked */
-export function areaClick(x: number, y: number): void {
-  const t = useTools.getState();
-  const ring: [number, number][] = [...t.areaDraft, [+x.toFixed(2), +y.toFixed(2)]];
-  t.set({ areaDraft: ring });
-  areaLines?.drawDraft(ring);
-}
+// Name an area is drawn as every outline in the editor is (src/editor/draw.ts: click its corners, Enter or a double-click
+// closes it, Esc drops it, Backspace takes a corner back); then named in Properties
+addDrawTool({
+  id: 'area.draw', closed: true, noun: 'area',
+  done(q) {
+    const s = useEditor.getState();
+    s.addEntity(areaEntity({ id: `area-${Date.now().toString(36)}`, name: 'Unnamed area', kind: 'place', ring: q }), true, 'Name an area');
+    s.setTool('select');
+  },
+});
 
-export function undoAreaPoint(): void {
-  const t = useTools.getState();
-  const ring = t.areaDraft.slice(0, -1);
-  t.set({ areaDraft: ring });
-  areaLines?.drawDraft(ring);
-}
-
-export function cancelArea(): void {
-  useTools.getState().set({ areaDraft: [] });
-  areaLines?.drawDraft([]);
-}
-
-/** close the area being drawn: a new named area, selected, to be named in Properties */
-export function finishArea(): void {
-  const t = useTools.getState();
-  const s = useEditor.getState();
-  if (t.areaDraft.length < 3) { s.setStatus('An area needs at least three corners.'); return; }
-  const a: AreaEdit = { id: `area-${Date.now().toString(36)}`, name: 'Unnamed area', kind: 'place', ring: t.areaDraft };
-  t.set({ areaDraft: [] });
-  areaLines?.drawDraft([]);
-  s.addEntity(areaEntity(a), true, 'Name an area');
-  s.setTool('select');
+/** an area's outline set from its nodes (the history step is the caller's); its row stands at its middle */
+const setRing = (id: string) => (q: Pt[]): void => {
+  const e = useEditor.getState().entities[id];
+  if (!e) return;
+  let x = 0, y = 0;
+  for (const [px, py] of q) { x += px / q.length; y += py / q.length; }
+  useEditor.getState().updateEntity(id, { position: [x, host().terrain.heightAt(x, y), -y], data: { ...e.data, ring: q } });
+};
+// the selected area's outline and its corners are the editor's outline (src/editor/draw.ts), reshaped by its nodes
+addOutlineOwner({
+  pts: (e) => (e.kind === 'area' ? (e.data.ring as Pt[]) : null),
+  set: (e, q) => setRing(e.id)(q),
+  closed: () => true,
+  label: () => 'Reshape area',
+});
+/** the area selected alone, while no line is being drawn */
+function selectedArea(): EntityBase | null {
+  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
+  return s.editing && s.selectedIds.length === 1 && e?.kind === 'area' && !drawToolFor(s.activeTool) ? e : null;
 }
 
 function areasChanged(): void {
@@ -515,6 +501,10 @@ export function roadsModule(): AccraModule {
     title: 'Road structures',
     kind: 'structure',
     kinds: ['area', 'street'],
+    // a selected area's nodes: dragged, added and taken out as every outline's are
+    pressAt(probe) { const e = selectedArea(); return e ? handlePress(probe, e.data.ring as Pt[], setRing(e.id), 'Reshape area') : null; },
+    doubleClickAt(probe) { const e = selectedArea(); return e ? handleDouble(probe, e.data.ring as Pt[], true, setRing(e.id), 'Reshape area') : false; },
+    ownOutline: (e) => e.kind === 'area',
     seed() {
       const h = host();
       const out: EntityBase[] = [
@@ -613,7 +603,7 @@ export function roadsModule(): AccraModule {
     },
     editing(on) {
       areaLines?.draw(on);
-      if (!on) { cancelArea(); if (wayLineObj) wayLineObj.visible = false; }
+      if (!on && wayLineObj) wayLineObj.visible = false;
     },
     createEntity(pos) {
       // a new footbridge where the road was clicked, a copy of the nearest city footbridge's design

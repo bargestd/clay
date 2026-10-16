@@ -22,7 +22,6 @@ import { SOUND_CATALOGUE } from '@sculptor/modules/sound/soundCatalogue';
 import { getZoomApi } from '@sculptor/viewport/zoomShortcut';
 import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
 import { gizmoFor } from '../../../accra';
-import { finishArea, undoAreaPoint } from '../../../modules/roads';
 import { toolBarFor } from '../../../extensions';
 import { SelectionTail } from '../../../selection';
 import { SURFACES } from '../../../../roads/ways';
@@ -47,7 +46,6 @@ import { PAINT_CLASSES } from '../../../../gen/groundPaint';
 import { BRIDGE_TYPE_KEYS, addBridgeAt, applyBridgeStructure, bridgeClassOf, groundUnder, type BridgeStructureId } from '../../../modules/bridges';
 import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
 import { TUNNEL_TYPE_KEYS, carveTunnel, createTunnel } from '../../../modules/tunnels';
-import { cancelWall, finishWall, undoWallPoint } from '../../../modules/walls';
 import { drawCancel, drawFinish, drawUndo } from '../../../draw';
 import { WALL_MATS, WALL_MAT_HEIGHT } from '../../../../data/worldEdits';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
@@ -468,7 +466,7 @@ export default function ToolOptions() {
         {/* Accra Flight: a type with a height of its own (the balustrade's 1 m) sets it when chosen; back from it, 2.2 m */}
         <MiniSelect label="Type" value={String(t.wallMat)} options={WALL_MATS.map((m, i) => ({ value: String(i), label: m }))}
           onChange={(v) => { const m = Number(v), was = WALL_MAT_HEIGHT[t.wallMat]; t.set({ wallMat: m, wallHeight: WALL_MAT_HEIGHT[m] ?? (was !== undefined ? 2.2 : t.wallHeight) }); }} />
-        <Col title="Line"><MiniBtn onClick={finishWall}>✓ End wall</MiniBtn><MiniBtn onClick={undoWallPoint}>↶ Point</MiniBtn><MiniBtn onClick={cancelWall}>✕ Drop</MiniBtn></Col>
+        <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End wall</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
         <Hint>click along the ground · a point snaps to a wall's corner within 1.5 m · Enter or a double-click ends the wall, Esc drops it · walls show on High and Ultra</Hint>
       </>
     );
@@ -501,7 +499,8 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">power line</span>
-        <Hint>click the ground to put down a run of five poles · move and turn it with the gizmo · its poles, interval, height and pole in Properties</Hint>
+        <Col title="Line"><MiniBtn onClick={() => drawFinish(tool)}>✓ End it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click along the ground · Enter or a double-click ends it, Esc drops it, Backspace takes a point back · a pole on each point and between them at most 24 m apart · then its nodes reshape it, the gizmo moves and turns it, Properties sets its spacing, height and pole</Hint>
       </>
     );
   } else if (tool === 'place.asset') {
@@ -560,14 +559,8 @@ export default function ToolOptions() {
     content = (
       <>
         <span className="to-name">name an area</span>
-        <span className="to-readout">{t.areaDraft.length} corner{t.areaDraft.length === 1 ? '' : 's'}</span>
-        <Col>
-          <div className="to-btn-row">
-            <MiniBtn onClick={undoAreaPoint}>Undo corner</MiniBtn>
-            <MiniBtn onClick={finishArea}>Done</MiniBtn>
-          </div>
-        </Col>
-        <Hint>click the corners on the ground · Enter or double-click closes it · then name it on the right: a building, a stretch of road or a place, which becomes a label, a Fly-to entry and the "where" line</Hint>
+        <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ Close it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click the corners on the ground · Enter or double-click closes it, Esc drops it, Backspace takes a corner back · then name it on the right: a building, a stretch of road or a place, which becomes a label, a Fly-to entry and the "where" line</Hint>
       </>
     );
   } else if (tool === 'road.surface') {

@@ -1111,3 +1111,48 @@ Measured (`toolscheck.mjs --steps=walltypes`, Black Star Square, 16.3 m of each)
 for the balustrade (209 a metre) and +2,148 for the railing (132 a metre); both drawn only within the walls layer's
 radius (lod0Radius: 450 m on High), only where a wall of the type is laid; no draw call added. Screenshots from eye
 height: docs/screens/editor-tools/12-wall-*.jpg (not kept in git).
+
+## 16 Oct 2026: every path drawn and edited alike
+
+Kobina: "align the rivers, wall drawing, power line drawing and editing and road drawing paths and path nodes
+colouring, other styling and editing features to make the experience uniform and effective." A survey found one look
+and one set of gestures only in `src/editor/draw.ts`'s owners (lakes, rivers, the sea, settlements, planted areas,
+fishing beaches, wall editing); Draw Wall, Name an area, Clay's spline roads and the city's roads each had their own,
+and a power line had no path at all. Now:
+- **One look** (`draw.ts`): the path the editor's yellow (2 px over a dark halo), a node a blue disc with a white rim and
+  a dark edge (it reads on bright ground), a picked one larger and green, over the path, all `NODE.lift` (0.8 m) off the
+  ground; the line being drawn cyan with a node on each point, the last green. `makeHandles`, `setHandles`, `nearNode`
+  (one hit tolerance) and `PICKED_GREEN` are used by the city's roads (a junction 4 px larger; the picked stretch's green
+  and the arrows kept; path 3 -> 2 px, lifts 0.45/0.6 -> 0.8) and by Clay's spline roads (their 1 px line, 11 px square
+  anchors at 2 m in blue/orange/yellow -> the same).
+- **One drawing**: Draw Wall (corner snap kept, as the tool's `snap`), Name an area and Power Line are draw tools now,
+  as the lakes and rivers were: click, Enter or a double-click ends, Esc drops (only the line: with none drawn, Esc is
+  the editor's), Backspace takes a point back (never the selection's Delete: it deleted the selected row before). A
+  double-click's two clicks give one point (they gave two). Changing tool or leaving the editor drops a line drawn.
+- **One editing**: a press on a node drags it after 4 px (a 2 px wiggle is a click, no history step), every picked node
+  with it; a click on one of several picked picks it alone; Ctrl/Cmd toggles a node; Shift picks the run from the last
+  node picked (new); Ctrl/Cmd dragged off the nodes boxes them (`boxSelectOver`, the spline roads' too); a node added on
+  the outline lands on the line (it took the ground point under the pointer); Delete removes the picked nodes, Esc lets
+  go; the node cursor over a node. While a line is drawn the selected outline's nodes and keys stand aside. Spline
+  roads: the same drag, box, Delete (picked anchors, not the road) and Esc; Clay's Shift/Ctrl picks, double-clicks and
+  menus kept. Named areas gained node editing (they had none).
+- **Power lines** follow a drawn line (`PowerLinePlace.pts`; `polesAlong` in src/gen/place/lines.ts): a pole on each
+  corner, turned halfway between the runs, the others no further apart than the interval, the wires from cross-arm to
+  cross-arm; selected, the editor's outline; the gizmo still moves and turns it; Properties: spacing, height, pole. A
+  line put down before opens as its two ends (its poles where they were). Saved with `pts`.
+- No selection box over an outline that is drawn (water, settlements, planted areas, fishing beaches, areas, power
+  lines, spline roads; walls had it).
+- `handleHover.ts` (the routes session's): the node cursor came back only after the pointer left a node when something
+  had cleared the canvas's cursor meanwhile (its nodecheck failed "over a node the node cursor" after the walls step); a
+  move with no button held ends a press whose release went elsewhere.
+Checked (`toolscheck.mjs --steps=paths`): a power line drawn with two clicks and a double-click has 3 nodes and 5 poles;
+selected, 3 nodes and the node cursor; a 2 px wiggle no history step, a 40 px drag one; click + Shift-click 3 picked,
+Cmd-click 2; Delete with one picked 3 -> 2 nodes; Draw Wall: 3 nodes on the draft, Backspace 2 (the line still
+selected), Esc drops it; an area: 4 nodes, Enter, 4 corners shown; a spline road's 4 anchors drawn by the shared
+program, Delete with one picked keeps the road with 3. The routes session's `nodecheck.mjs --steps=walls,roads,water`
+passes but "undo takes every edit back" (3 node edits saved in public/edits/city-edits.json at 13:10, uncommitted, stay
+after the undos: the same without these changes), and `check.mjs --steps=editor,walls,streets,roadedit` passes.
+Screenshots: docs/screens/editor-tools/13 to 15 (not kept).
+Perf: editor only, but for the power lines' geometry in the place worker (the same work a pole as before). No frame
+work: the nodes are rebuilt on a change, one draw while a line is drawn.
+Not done: a river's width is not drawn round its line (only its middle); named areas' other outlines stay thin lines.

@@ -23,6 +23,7 @@
 //   gizmo    the view gizmo: its place, a click on each axis and the middle, −Y doing nothing, a drag turning the view
 //   scrollsel  Layers' Scroll to selected: a layer far down the list, and one in a closed group
 //   walltypes  a balustrade and the Law Courts' piers and railings drawn on an open square, from eye height
+//   paths    a power line, a wall and a named area drawn, nodes edited alike; a drawn road's anchors
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -492,13 +493,13 @@ try {
     });
     for (const [mat, name, h] of [[5, 'balustrade', 1], [6, 'railing', 2.2]]) {
       const r = await page.evaluate(async ([x, y, mat, h]) => {
-        const ed = window.__accra.editor, w = await import('/src/editor/modules/walls.tsx');
+        const ed = window.__accra.editor, dr = await import('/src/editor/draw.ts');
         const tris = () => { let n = 0; ed.host.scene.traverse((o) => { if (/^walls_/.test(o.name) && o.geometry?.index) n += o.geometry.index.count / 3; }); return n; };
         const before = tris();
         ed.tools.getState().set({ wallMat: mat, wallHeight: h });
         ed.store.getState().setTool('wall.draw');
-        w.wallClick(x - 8, y); w.wallClick(x, y + 1.5); w.wallClick(x + 8, y);
-        w.finishWall();
+        dr.drawClick('wall.draw', x - 8, y); dr.drawClick('wall.draw', x, y + 1.5); dr.drawClick('wall.draw', x + 8, y);
+        dr.drawFinish('wall.draw');
         ed.store.getState().setTool('select');
         ed.store.getState().select([]);
         await new Promise((r) => setTimeout(r, 4000));
@@ -508,6 +509,78 @@ try {
       await shot(`12-wall-${name}`);
       await page.evaluate(async () => { window.__accra.editor.store.getState().undo(); await new Promise((r) => setTimeout(r, 2500)); });
     }
+  }
+  if (steps.has('paths')) {
+    // every path drawn and edited alike (16 Oct): a power line drawn with clicks and a double-click (no doubled point),
+    // its nodes (the editor's outline: shared look, node cursor, Shift run, Ctrl pick, drag, Delete); Backspace and Esc
+    // while a wall is drawn (the selection survives, the tool stays); a named area drawn and its corners; a drawn road's
+    // anchors (the shared look, Delete takes an anchor, not the road)
+    await page.evaluate(async () => {
+      const ed = window.__accra.editor;
+      ed.store.getState().setTool('select');
+      window.__accra.look(3025, -7010, 70, 0, -42);
+      await new Promise((r) => setTimeout(r, 2000));
+      await window.__accra.idle(30000);
+    });
+    const scr = (x, y, up = 0) => page.evaluate(async ([x, y, up]) => { const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor; const v = new V(x, h.terrain.heightAt(x, y) + up, -y).project(h.camera); return [vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h]; }, [x, y, up]);
+    const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? '']; const sc = window.__accra.editor.host.scene; const n = sc.getObjectByName('editor_outline_handles'), dn = sc.getObjectByName('editor_outline_draft_nodes');
+      return { tool: s.activeTool, sel: s.selectedIds, kind: e?.kind, local: Array.isArray(e?.data?.local) ? e.data.local.length : null, ring: Array.isArray(e?.data?.ring) ? e.data.ring.length : null, nodes: n?.visible ? n.geometry.attributes.position.count : 0, picked: n?.visible ? Array.from(n.geometry.attributes.sel.array).filter((v) => v > 0.5).length : 0, draftNodes: dn?.visible ? dn.geometry.attributes.position.count : 0, cursor: window.__accra.editor.host.canvas.style.cursor.slice(0, 14) }; });
+    const P = [[2995, -6950], [3025, -6935], [3055, -6955]];
+    // a power line: three clicks, the last a double-click
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('place.powerline'));
+    for (const [i, [x, y]] of P.entries()) { const [sx, sy] = await scr(x, y); if (i < P.length - 1) await page.mouse.click(sx, sy); else await page.mouse.dblclick(sx, sy); await page.waitForTimeout(250); }
+    await page.waitForTimeout(800);
+    const line = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? '']; return e ? { kind: e.kind, nodes: e.data.local.length } : null; });
+    const poles = await page.evaluate(async () => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]], m = await import('/src/editor/modules/powerLines.tsx'); return m.recOf(e).poles; });
+    console.log(`paths: a power line drawn with 2 clicks and a double-click: ${JSON.stringify(line)}, ${poles} poles (a pole on each node, the others at most 24 m apart)`);
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));
+    await page.waitForTimeout(500);
+    let s0 = await st();
+    const [n1x, n1y] = await scr(P[1][0], P[1][1], 0.8);
+    await page.mouse.move(n1x, n1y); await page.waitForTimeout(120);
+    s0 = await st();
+    console.log(`  selected: ${s0.nodes} nodes drawn, the node cursor over one: ${s0.cursor.startsWith('url(') ? 'yes' : 'NO'}`);
+    await page.mouse.down(); await page.mouse.move(n1x + 2, n1y + 1); await page.mouse.up(); await page.waitForTimeout(300);
+    const moved2 = await page.evaluate(() => { const s = window.__accra.editor.store.getState(); return s.past.length; });
+    await page.mouse.move(n1x, n1y); await page.mouse.down(); await page.mouse.move(n1x + 40, n1y + 10, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(400);
+    const after = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; return { past: s.past.length, mid: e.data.local[1] }; });
+    console.log(`  a 2 px wiggle on a node is a click (history ${moved2}); a 40 px drag moves it (history ${after.past}, its local ${JSON.stringify(after.mid)})`);
+    const [n0x, n0y] = await scr(P[0][0], P[0][1], 0.8), [n2x, n2y] = await scr(P[2][0], P[2][1], 0.8);
+    await page.mouse.click(n0x, n0y); await page.keyboard.down('Shift'); await page.mouse.click(n2x, n2y); await page.keyboard.up('Shift'); await page.waitForTimeout(200);
+    const run = (await st()).picked;
+    await page.keyboard.down('Meta'); await page.mouse.click(n2x, n2y); await page.keyboard.up('Meta'); await page.waitForTimeout(200);
+    const toggled = (await st()).picked;
+    console.log(`  click then Shift-click: ${run} picked (the run of 3); Cmd-click one of them: ${toggled} picked`);
+    await page.mouse.click(n0x, n0y); await page.waitForTimeout(150); await page.keyboard.press('Delete'); await page.waitForTimeout(400);
+    const del = await st();
+    console.log(`  Delete with one node picked: the line has ${del.local} nodes, still selected: ${del.kind === 'powerline'}`);
+    await shot('13-powerline-nodes');
+    // a wall drawn: Backspace takes a point back and the selection (the line) stays; Esc drops the draft, the tool stays
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('wall.draw'));
+    for (const [x, y] of [[2990, -6920], [3010, -6915], [3030, -6920]]) { const [sx, sy] = await scr(x, y); await page.mouse.click(sx, sy); await page.waitForTimeout(200); }
+    const dr = await st();
+    await shot('14-wall-draft');
+    await page.keyboard.press('Backspace'); await page.waitForTimeout(200);
+    const bs = await st();
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    const esc = await st();
+    console.log(`paths: Draw Wall: 3 points drawn (${dr.draftNodes} nodes on the draft); Backspace: ${bs.draftNodes} nodes, the line still selected: ${bs.sel.length === 1}; Esc: draft ${esc.draftNodes ? 'still there' : 'dropped'}, tool ${esc.tool}`);
+    // a named area: four clicks and Enter, then its corners
+    await page.evaluate(() => window.__accra.editor.store.getState().setTool('area.draw'));
+    for (const [x, y] of [[3000, -6905], [3040, -6905], [3040, -6880], [3000, -6880]]) { const [sx, sy] = await scr(x, y); await page.mouse.click(sx, sy); await page.waitForTimeout(200); }
+    const ad = await st();
+    await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+    const area = await st();
+    console.log(`paths: a named area: 4 clicks (${ad.draftNodes} nodes on the draft), Enter: ${area.kind}, ${area.ring} corners, ${area.nodes} nodes shown, tool ${area.tool}`);
+    // a drawn road's anchors
+    await page.evaluate(async () => { const m = await import('/src/editor/modules/drawnRoads.tsx'); window.__accra.editor.store.getState().setTool('road.edit'); m.addRoadHere(); await new Promise((r) => setTimeout(r, 1500)); });
+    const road = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), sc = window.__accra.editor.host.scene, a = sc.getObjectByName('editor_road_anchors'), p = sc.getObjectByName('editor_road_path'); const e = s.entities[s.selectedIds[0]]; return { id: e?.id, points: e?.data.points?.length, anchors: a?.visible ? a.geometry.attributes.position.count : 0, path: !!p?.visible, shader: a?.material?.type }; });
+    await shot('15-road-anchors');
+    await page.evaluate(async (id) => { const m = await import('/src/editor/vendor/sculptor/modules/roads/RoadsModule.tsx'); m.setNodeSelection({ roadId: id, anchor: 1, indices: [1] }); }, road.id);
+    await page.keyboard.press('Delete'); await page.waitForTimeout(500);
+    const road2 = await page.evaluate((id) => { const e = window.__accra.editor.store.getState().entities[id]; return e ? e.data.points.length : null; }, road.id);
+    console.log(`paths: a drawn road: ${road.points} anchors, ${road.anchors} drawn (${road.shader}), its path ${road.path ? 'drawn' : 'NOT drawn'}; Delete with anchor 1 picked: the road ${road2 === null ? 'GONE' : `kept, ${road2} anchors`}`);
+    await page.evaluate(async () => { const st = window.__accra.editor.store; for (let k = st.getState().past.length; k > 0; k--) st.getState().undo(); st.getState().setTool('select'); await new Promise((r) => setTimeout(r, 1500)); });
   }
   if (steps.has('avail')) {
     // the toolbar's tools on a page whose quality leaves some work out: Low (no detailed buildings: no walls) with the

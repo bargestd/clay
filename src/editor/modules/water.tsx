@@ -421,6 +421,8 @@ export function waterBodiesModule(): AccraModule {
     duplicable: () => false,
     canReparent: (e, parent) => (isCity(e) ? parent?.id === CITY : isSea(e) ? parent?.id === SEA_ROW : !isBody(e) || parent?.id === GROUP),
     gizmo: () => null,
+    // (its outline and nodes are drawn: no box round it as well)
+    ownOutline: (e) => isBody(e) || isSea(e),
     pressAt(probe) {
       const e = editing();
       return e ? handlePress(probe, ptsOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } }), isSea(e) ? 'Reshape sea' : 'Reshape water') : null;

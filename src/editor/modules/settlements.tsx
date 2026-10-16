@@ -174,6 +174,8 @@ export function settlementsModule(): AccraModule {
     duplicable: () => false,
     canReparent: (e, parent) => !isSettlement(e) || parent?.id === GROUP,
     gizmo: () => null,
+    // (its outline and nodes are drawn: no box round it as well)
+    ownOutline: (e) => isSettlement(e),
     pressAt(probe) {
       const e = editingIt();
       return e ? handlePress(probe, ringOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }), 'Reshape settlement') : null;

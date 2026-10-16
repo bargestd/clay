@@ -21,7 +21,8 @@ const ndc = new THREE.Vector2(), caster = new THREE.Raycaster();
 let over = false, pressed = false, installed = false;
 
 function set(next: boolean): void {
-  if (next === over) return;
+  // (over a node still, but something cleared the canvas's cursor meanwhile, a camera drag's end: it is put back)
+  if (next === over && (!over || host().canvas.style.cursor === NODE_CURSOR)) return;
   over = next;
   host().canvas.style.cursor = over ? NODE_CURSOR : '';
 }
@@ -32,7 +33,9 @@ export function addHandleHover(test: (ray: THREE.Ray) => boolean): void {
   if (installed) return;
   installed = true;
   addEventListener('pointermove', (e) => {
-    // (pressed on a node: it keeps the cursor for the whole drag, wherever the pointer goes)
+    // (pressed on a node: it keeps the cursor for the whole drag, wherever the pointer goes; a press whose release never
+    // came this way, no button held now, is over)
+    if (pressed && e.buttons === 0) pressed = false;
     if (pressed) return;
     const s = useEditor.getState();
     if (!s.editing || s.navMode || e.target !== host().canvas) { set(false); return; }

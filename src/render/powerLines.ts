@@ -14,11 +14,14 @@ import type { LinesBlock } from '../gen/place/lines';
 const BLOCK = 500;
 
 /** a power line placed in the editor, as world.json keeps it: its middle (local m), its direction (radians from east,
- *  anticlockwise), so many poles at an interval (m), their height (m; the city's pole is 9.2) */
+ *  anticlockwise), so many poles at an interval (m), their height (m; the city's pole is 9.2). Drawn since 16 Oct 2026,
+ *  `pts` is its line (local m): a pole on each corner, the others no further apart than the interval (src/gen/place/
+ *  lines.ts polesAlong); without it, a straight run of `poles` along `turn` */
 export interface PowerLinePlace {
   id: string; name?: string;
   x: number; y: number; turn: number;
   poles: number; interval: number; height: number;
+  pts?: [number, number][];
   timber?: boolean;
   hidden?: boolean;
 }

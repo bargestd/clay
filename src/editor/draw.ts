@@ -1,9 +1,15 @@
-// Outlines drawn on the ground, for the editor's tools that lay an area or a line (a lake, a river, a stand of trees, a
-// settlement, a fishing ground): a tool registers here what it makes of the points; a click adds a point, Enter or a
-// double-click ends it (an area closes on its first point), Esc drops it, Backspace takes the last point back. While it
-// is drawn a line follows the ground. An outline made is then edited by its handles: a press on one drags it along the
-// ground (with the other selected ones), a double-click on one removes it, a double-click on the outline adds one there;
-// nodes are selected, deleted and added from the context menu too (below).
+// Outlines drawn on the ground, for the editor's tools that lay an area or a line (a lake, a river, a wall, a power
+// line, a named area, a stand of trees, a settlement, a fishing ground): a tool registers here what it makes of the
+// points; a click adds a point (a second click on the same spot, a double-click's, adds none), Enter or a double-click
+// ends it (an area closes on its first point), Esc drops it, Backspace takes the last point back. While it is drawn a
+// line follows the ground with a node on each point. An outline made is then edited by its nodes: a press on one drags
+// it along the ground (with the other selected ones), Ctrl or Cmd picks more, Shift a run of them, a double-click on one
+// removes it, a double-click on the outline adds one there; nodes are selected, deleted and added from the context
+// menu too (below).
+// The look is every path's in the editor (Kobina, 16 Oct 2026: "align the paths and nodes"): the path yellow, a node a
+// blue disc with a white rim and a dark edge, a picked one larger and green, drawn over the path, all lifted off the
+// ground by `NODE.lift`; the line being drawn is cyan. The city's roads and Clay's drawn roads use `makeHandles`,
+// `setHandles` and `nearNode` from here for theirs.
 import * as THREE from 'three';
 import type { MenuItem, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT, MENU_ITEM, registerMenuProvider } from '@sculptor/core/contextMenu';
@@ -26,6 +32,47 @@ export interface DrawTool {
   noun: string;
   /** the outline drawn: what the tool makes of it */
   done(pts: Pt[]): void;
+  /** where a clicked point goes (a wall's corner snaps to a wall's within 1.5 m) */
+  snap?(x: number, y: number): Pt;
+}
+
+// ------------------------------------------------------------------ the look every path's nodes share
+/** a path's nodes: lifted off the ground (m), their size (px) and a picked one's, the hit tolerance (a share of the
+ *  distance, plus metres) */
+export const NODE = { lift: 0.8, size: 14, pickedSize: 18, hit: [0.012, 0.3] } as const;
+/** the picked nodes' green (a picked stretch of a road is drawn in it) */
+export const PICKED_GREEN = 0x33d454;
+
+/** a set of path nodes, made once: `setHandles` gives it its points */
+export function makeHandles(name: string): THREE.Points {
+  const p = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false,
+    vertexShader: /* glsl */ `attribute float sel; attribute float big; varying float vSel;
+      void main() { vSel = sel; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = (sel > 0.5 ? ${NODE.pickedSize.toFixed(1)} : ${NODE.size.toFixed(1)}) + big; }`,
+    fragmentShader: /* glsl */ `varying float vSel;
+      void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
+        vec3 fill = vSel > 0.5 ? vec3(0.2, 0.83, 0.33) : vec3(0.25, 0.71, 1.0);
+        gl_FragColor = vec4(d > 0.88 ? vec3(0.06) : d > 0.64 ? vec3(1.0) : fill, 1.0); }`,
+  }));
+  p.name = name;
+  p.frustumCulled = false;
+  p.renderOrder = 1001;
+  return p;
+}
+
+/** a node set's points: their places (three.js x y z), which are picked (1), and pixels added to a node's size */
+export function setHandles(p: THREE.Points, pos: Float32Array, sel: Float32Array, big?: Float32Array): void {
+  p.geometry.dispose();
+  p.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    .setAttribute('sel', new THREE.BufferAttribute(sel, 1)).setAttribute('big', new THREE.BufferAttribute(big ?? new Float32Array(sel.length), 1));
+  p.visible = sel.length > 0;
+}
+
+/** how near a ray passes a node at `v` (three.js), within the tolerance every path's nodes share (Infinity: not near) */
+export function nearNode(ray: THREE.Ray, v: THREE.Vector3): number {
+  const d = ray.distanceToPoint(v);
+  return d < NODE.hit[0] * ray.origin.distanceTo(v) + NODE.hit[1] ? d : Infinity;
 }
 
 const tools = new Map<string, DrawTool>();
@@ -33,22 +80,28 @@ export const addDrawTool = (t: DrawTool): void => { tools.set(t.id, t); };
 export const drawToolFor = (id: string): DrawTool | undefined => tools.get(id);
 
 let pts: Pt[] = [];
-/** the outline being drawn: thick and bright over anything (src/editor/fatLine.ts) */
+/** the outline being drawn: thick and bright over anything (src/editor/fatLine.ts), and its points' nodes */
 let draft: FatLine | null = null;
+let draftNodes: THREE.Points | null = null;
 
 function drawDraft(closed: boolean): void {
   const h = host();
   if (!draft) {
     draft = new FatLine(8192, EDITOR_LINE.draw, 3, 'editor_outline_draft');
-    h.scene.add(draft.group);
+    draftNodes = makeHandles('editor_outline_draft_nodes');
+    h.scene.add(draft.group, draftNodes);
   }
+  // (a node on each point, the last one green: the line goes on from it)
+  const np = new Float32Array(pts.length * 3), ns = new Float32Array(pts.length);
+  pts.forEach(([x, y], i) => { np.set([x, h.terrain.heightAt(x, y) + NODE.lift, -y], i * 3); ns[i] = i === pts.length - 1 ? 1 : 0; });
+  setHandles(draftNodes!, np, ns);
   const q = closed && pts.length > 2 ? [...pts, pts[0]] : pts;
   const p: number[] = [];
   for (let i = 0; i < q.length; i++) {
     const a = q[i], b = q[Math.min(i + 1, q.length - 1)], n = i + 1 < q.length ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6)) : 1;
     for (let k = 0; k < n; k++) {
       const x = a[0] + ((b[0] - a[0]) * k) / n, y = a[1] + ((b[1] - a[1]) * k) / n;
-      p.push(x, h.terrain.heightAt(x, y) + 0.8, -y);
+      p.push(x, h.terrain.heightAt(x, y) + NODE.lift, -y);
     }
   }
   draft.through(p, p.length / 3, false);
@@ -58,14 +111,26 @@ function drawDraft(closed: boolean): void {
 export function drawClick(tool: string, x: number, y: number): void {
   const t = tools.get(tool);
   if (!t) return;
-  pts.push([+x.toFixed(2), +y.toFixed(2)]);
+  const [sx, sy] = t.snap ? t.snap(x, y) : [x, y];
+  // (a double-click's two clicks land on one spot: the point is there once)
+  const lastPt = pts[pts.length - 1];
+  if (lastPt && Math.hypot(sx - lastPt[0], sy - lastPt[1]) < 0.5) return;
+  pts.push([+sx.toFixed(2), +sy.toFixed(2)]);
   drawDraft(t.closed);
   useEditor.getState().setStatus(`${t.noun}: ${pts.length} point${pts.length > 1 ? 's' : ''} · Enter or a double-click ends it, Esc drops it, Backspace takes a point back`);
 }
 /** how many points the outline being drawn has so far */
 export const drawCount = (): number => pts.length;
 export function drawUndo(tool: string): void { pts.pop(); drawDraft(!!tools.get(tool)?.closed); }
-export function drawCancel(): void { pts = []; if (draft) draft.visible = false; }
+export function drawCancel(): void { pts = []; if (draft) draft.visible = false; if (draftNodes) draftNodes.visible = false; }
+// the line being drawn goes when its tool does
+let armed = '';
+useEditor.subscribe((s) => {
+  if (!s.editing && pts.length) drawCancel();
+  if (s.activeTool === armed) return;
+  if (pts.length && tools.has(armed)) drawCancel();
+  armed = s.activeTool;
+});
 export function drawFinish(tool: string): void {
   const t = tools.get(tool);
   if (!t) return;
@@ -78,9 +143,10 @@ export function drawFinish(tool: string): void {
 
 // ------------------------------------------------------------------ handles of an outline being edited
 // The selected row's outline is drawn (a line along the ground) with its nodes. A press on a node selects it and drags
-// it (a press on one of several selected drags them all); Ctrl or Cmd with a press adds a node to the selection or takes
-// it out, and Ctrl or Cmd with a drag off the nodes draws a box whose nodes are added. Delete (or Backspace) removes the
-// selected nodes, Esc lets go of them; a double-click on the outline adds a node there, on a node removes it; the
+// it once the pointer has moved 4 px (a press on one of several selected drags them all); Ctrl or Cmd with a press adds
+// a node to the selection or takes it out, Shift picks the run of nodes from the one picked before to this one, and
+// Ctrl or Cmd with a drag off the nodes draws a box whose nodes are added. Delete (or Backspace) removes the selected
+// nodes, Esc lets go of them; a double-click on the outline adds a node there (on the line), on a node removes it; the
 // context menu does the same. Owners that give a `set` have all of it; the rest have the drag and the double-click.
 let handles: THREE.Points | null = null;
 let path: FatLine | null = null;
@@ -128,24 +194,12 @@ export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
   const h = host();
   if (!q) { if (handles) handles.visible = false; if (path) path.visible = false; return; }
   if (!handles) {
-    handles = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-      transparent: true, depthTest: false, depthWrite: false,
-      vertexShader: /* glsl */ `attribute float sel; varying float vSel;
-        void main() { vSel = sel; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = sel > 0.5 ? 18.0 : 14.0; }`,
-      fragmentShader: /* glsl */ `varying float vSel;
-        void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
-        gl_FragColor = vec4(d > 0.68 ? vec3(1.0) : vSel > 0.5 ? vec3(0.2, 0.83, 0.33) : vec3(0.25, 0.71, 1.0), 1.0); }`,
-    }));
-    handles.name = 'editor_outline_handles';
-    handles.frustumCulled = false;
-    handles.renderOrder = 1001;
+    handles = makeHandles('editor_outline_handles');
     h.scene.add(handles);
   }
   const pos = new Float32Array(q.length * 3), sel = new Float32Array(q.length);
-  q.forEach(([x, y], i) => { pos.set([x, h.terrain.heightAt(x, y) + 0.8, -y], i * 3); sel[i] = picked.has(i) ? 1 : 0; });
-  handles.geometry.dispose();
-  handles.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)).setAttribute('sel', new THREE.BufferAttribute(sel, 1));
-  handles.visible = true;
+  q.forEach(([x, y], i) => { pos.set([x, h.terrain.heightAt(x, y) + NODE.lift, -y], i * 3); sel[i] = picked.has(i) ? 1 : 0; });
+  setHandles(handles, pos, sel);
   // (the line between them follows the ground, a point every few metres, at most a few thousand)
   if (closed === undefined) { if (path) path.visible = false; return; }
   if (!path) {
@@ -162,7 +216,7 @@ export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
     const a = ring[i], b = ring[Math.min(i + 1, ring.length - 1)], n = i + 1 < ring.length ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)) : 1;
     for (let k = 0; k < n; k++) {
       const x = a[0] + ((b[0] - a[0]) * k) / n, y = a[1] + ((b[1] - a[1]) * k) / n;
-      p.push(x, h.terrain.heightAt(x, y) + 0.8, -y);
+      p.push(x, h.terrain.heightAt(x, y) + NODE.lift, -y);
     }
   }
   path.through(p, p.length / 3, false);
@@ -177,15 +231,14 @@ export function handleAt(ray: THREE.Ray, q: readonly Pt[]): number {
   const h = host(), v = new THREE.Vector3();
   let best = -1, bd = Infinity;
   q.forEach(([x, y], i) => {
-    v.set(x, h.terrain.heightAt(x, y) + 0.8, -y);
-    const d = ray.distanceToPoint(v), tol = 0.012 * ray.origin.distanceTo(v) + 0.3;
-    if (d < tol && d < bd) { bd = d; best = i; }
+    const d = nearNode(ray, v.set(x, h.terrain.heightAt(x, y) + NODE.lift, -y));
+    if (d < bd) { bd = d; best = i; }
   });
   return best;
 }
 
-/** the segment of the outline under a ray, and the ground point there (null: none near it): near is a few pixels' worth
- *  of ground, 8 m at the least */
+/** the segment of the outline under a ray, and the point on it nearest the ground under the ray (null: none near it):
+ *  near is a few pixels' worth of ground, 8 m at the least */
 function segmentAt(ray: THREE.Ray, q: readonly Pt[], closed: boolean): { k: number; x: number; y: number } | null {
   const g = groundPointUnder(ray);
   if (!g) return null;
@@ -193,29 +246,52 @@ function segmentAt(ray: THREE.Ray, q: readonly Pt[], closed: boolean): { k: numb
   let best = -1, bd = Math.max(8, 0.015 * ray.origin.distanceTo(g));
   const n = closed ? q.length : q.length - 1;
   for (let k = 0; k < n; k++) { const d = segDist(x, y, q[k], q[(k + 1) % q.length]); if (d < bd) { bd = d; best = k; } }
-  return best < 0 ? null : { k: best, x: +x.toFixed(2), y: +y.toFixed(2) };
+  if (best < 0) return null;
+  // (on the line itself, so a node added does not bend it)
+  const a = q[best], b = q[(best + 1) % q.length], ex = b[0] - a[0], ey = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey || 1e-9)));
+  return { k: best, x: +(a[0] + ex * t).toFixed(2), y: +(a[1] + ey * t).toFixed(2) };
 }
 
-/** Ctrl or Cmd held at the last press, and where it was (the press reaches a module's pressAt without its modifiers) */
-const press = { add: false, x: 0, y: 0 };
-addEventListener('pointerdown', (e) => { press.add = e.ctrlKey || e.metaKey; press.x = e.clientX; press.y = e.clientY; }, { capture: true, passive: true });
+/** Ctrl or Cmd, and Shift, held at the last press, and where it was (the press reaches a module's pressAt without its
+ *  modifiers) */
+const press = { add: false, range: false, x: 0, y: 0 };
+addEventListener('pointerdown', (e) => { press.add = e.ctrlKey || e.metaKey; press.range = e.shiftKey && !press.add; press.x = e.clientX; press.y = e.clientY; }, { capture: true, passive: true });
+/** the node a Shift-press runs from: the last picked alone or with Ctrl or Cmd */
+let anchor = -1;
+/** a drag that has not gone 4 px is a click */
+const DRAG_PX = 4;
 
 /** a press on a handle of the outline: it is selected (Ctrl or Cmd: added or taken out) and the selected ones dragged
  *  along the ground (`set` writes the moved points; one history step, at the first move); Ctrl or Cmd off the handles:
  *  a box drawn over the view, its nodes added to the selection */
 export function handlePress(probe: MenuProbe, q: readonly Pt[], set: (q: Pt[]) => void, label: string): PressDrag | null {
+  // (while a line is being drawn, a click is its next point)
+  if (tools.has(useEditor.getState().activeTool)) return null;
   const i = handleAt(probe.ray, q);
   if (i < 0) return press.add ? boxSelect(q) : null;
+  const pickOnly = { move() { /* a pick, not a drag */ }, end() { /* picked at the press */ } };
   if (press.add) {
     if (picked.has(i)) picked.delete(i); else picked.add(i);
+    anchor = i;
     redraw();
-    return { move() { /* a pick, not a drag */ }, end() { /* picked at the press */ } };
+    return pickOnly;
   }
-  if (!picked.has(i)) { picked = new Set([i]); redraw(); }
+  if (press.range && anchor >= 0 && anchor < q.length) {
+    picked = new Set();
+    for (let k = Math.min(anchor, i); k <= Math.max(anchor, i); k++) picked.add(k);
+    redraw();
+    useEditor.getState().setStatus(`${picked.size} nodes selected · Delete removes them, Esc lets go`);
+    return pickOnly;
+  }
+  const wasPicked = picked.has(i);
+  if (!wasPicked) { picked = new Set([i]); redraw(); }
+  anchor = i;
   const from = q.map((p) => [...p] as Pt), moving = [...picked];
-  let pushed = false;
+  let pushed = false, going = false;
   return {
-    move(ray) {
+    move(ray, e) {
+      if (!going) { if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_PX) return; going = true; }
       const g = groundPointUnder(ray);
       if (!g) return;
       if (!pushed) { useEditor.getState().pushHistory(label); pushed = true; }
@@ -224,13 +300,15 @@ export function handlePress(probe: MenuProbe, q: readonly Pt[], set: (q: Pt[]) =
       for (const k of moving) next[k] = [+(from[k][0] + dx).toFixed(2), +(from[k][1] + dy).toFixed(2)];
       set(next);
     },
-    end() { /* pushed at the first move */ },
+    // (a click, not a drag, on one of several picked nodes picks it alone)
+    end() { if (!going && wasPicked && picked.size > 1) { picked = new Set([i]); redraw(); } },
   };
 }
 
-/** the box a Ctrl or Cmd drag draws over the view: the nodes inside it are added to the selection as it ends */
+/** the box a Ctrl or Cmd drag draws over the view (from where it was pressed): the indices of the points (three.js)
+ *  inside it handed to `add` as it ends. Every path's nodes are boxed with it (a drawn road's too) */
 let boxEl: HTMLDivElement | null = null;
-function boxSelect(q: readonly Pt[]): PressDrag {
+export function boxSelectOver(points: readonly THREE.Vector3[], add: (inside: number[]) => void): PressDrag {
   if (!boxEl) {
     boxEl = document.createElement('div');
     boxEl.className = 'block-rect';
@@ -243,27 +321,37 @@ function boxSelect(q: readonly Pt[]): PressDrag {
     move(_ray, e) {
       x1 = e.clientX; y1 = e.clientY;
       Object.assign(el.style, { left: `${Math.min(x0, x1)}px`, top: `${Math.min(y0, y1)}px`, width: `${Math.abs(x1 - x0)}px`, height: `${Math.abs(y1 - y0)}px` });
-      el.hidden = Math.hypot(x1 - x0, y1 - y0) < 4;
+      el.hidden = Math.hypot(x1 - x0, y1 - y0) < DRAG_PX;
     },
     end() {
       el.hidden = true;
-      if (Math.hypot(x1 - x0, y1 - y0) < 4) return;
-      const h = host(), r = h.canvas.getBoundingClientRect(), v = new THREE.Vector3();
+      if (Math.hypot(x1 - x0, y1 - y0) < DRAG_PX) return;
+      const h = host(), r = h.canvas.getBoundingClientRect(), v = new THREE.Vector3(), out: number[] = [];
       const [l, t, rr, b] = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
-      q.forEach(([x, y], k) => {
-        v.set(x, h.terrain.heightAt(x, y) + 0.8, -y).project(h.camera);
+      points.forEach((p, k) => {
+        v.copy(p).project(h.camera);
         if (v.z > 1) return;
         const cx = r.left + ((v.x + 1) / 2) * r.width, cy = r.top + ((1 - v.y) / 2) * r.height;
-        if (cx >= l && cx <= rr && cy >= t && cy <= b) picked.add(k);
+        if (cx >= l && cx <= rr && cy >= t && cy <= b) out.push(k);
       });
-      redraw();
-      useEditor.getState().setStatus(`${picked.size} node${picked.size === 1 ? '' : 's'} selected · Delete removes them, Esc lets go`);
+      add(out);
     },
   };
 }
 
+/** the outline's nodes inside the box added to its selection */
+function boxSelect(q: readonly Pt[]): PressDrag {
+  const h = host();
+  return boxSelectOver(q.map(([x, y]) => new THREE.Vector3(x, h.terrain.heightAt(x, y) + NODE.lift, -y)), (inside) => {
+    for (const k of inside) picked.add(k);
+    redraw();
+    useEditor.getState().setStatus(`${picked.size} node${picked.size === 1 ? '' : 's'} selected · Delete removes them, Esc lets go`);
+  });
+}
+
 /** a double-click on a handle removes it (an area keeps 3, a line 2); on the outline, adds one there */
 export function handleDouble(probe: MenuProbe, q: readonly Pt[], closed: boolean, set: (q: Pt[]) => void, label: string): boolean {
+  if (tools.has(useEditor.getState().activeTool)) return false;
   const i = handleAt(probe.ray, q);
   if (i >= 0) {
     if (q.length <= (closed ? 3 : 2)) return true;
@@ -300,7 +388,8 @@ function removeNodes(which: ReadonlySet<number>): void {
 // lets go of them
 addEventListener('keydown', (e) => {
   const t = e.target as HTMLElement | null;
-  if (!picked.size || !cur || !useEditor.getState().editing) return;
+  // (while a line is being drawn the keys are its: Backspace a point back, Esc drops it)
+  if (!picked.size || !cur || !useEditor.getState().editing || tools.has(useEditor.getState().activeTool)) return;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if ((e.key === 'Delete' || e.key === 'Backspace') && editable()) { e.preventDefault(); e.stopImmediatePropagation(); removeNodes(picked); }
   // (an open menu takes Esc first)

@@ -27,9 +27,8 @@ import { onFrame } from './frame';
 import { viewRect } from '../ui/viewport';
 import { blockAt, blocksInRect, clickBlock } from './modules/blocks';
 import { blockLabel, isLocked } from './blockMeta';
-import { areaClick, finishArea, cancelArea, surfaceClick } from './modules/roads';
-import { cancelWall, finishWall, wallClick } from './modules/walls';
-import { drawCancel, drawClick, drawFinish, drawToolFor, drawUndo } from './draw';
+import { surfaceClick } from './modules/roads';
+import { drawCancel, drawClick, drawCount, drawFinish, drawToolFor, drawUndo } from './draw';
 import { EDITOR_LINE, FatLine } from './fatLine';
 
 const CLICK_PX = 5, CLICK_MS = 600;
@@ -90,12 +89,8 @@ export class Interaction {
     const onUp = (e: PointerEvent) => this.onUp(e);
     const onDbl = (e: MouseEvent) => {
       if (!this.editing()) return;
-      if (useEditor.getState().activeTool === 'area.draw') {
-        e.stopImmediatePropagation();              // closes the area instead of flying there
-        finishArea();
-        return;
-      }
-      // an outline tool's double-click ends the outline (src/editor/draw.ts)
+      // an outline tool's double-click ends the outline (src/editor/draw.ts: a lake, a river, a wall, a power line, a
+      // named area...), instead of flying there
       if (drawToolFor(useEditor.getState().activeTool)) { e.stopImmediatePropagation(); drawFinish(useEditor.getState().activeTool); return; }
       // a module's own double-click (a road's anchor or ribbon), instead of flying there
       const probe = this.probe(e.clientX, e.clientY);
@@ -109,14 +104,15 @@ export class Interaction {
     addEventListener('pointerup', onUp);
     c.addEventListener('dblclick', onDbl, { capture: true });
     c.addEventListener('contextmenu', onCtx);
-    addEventListener('keydown', onKey);
+    // (before the editor's keys: Esc and Backspace while a line is drawn are the line's, not the selection's)
+    addEventListener('keydown', onKey, true);
     this.unsub.push(() => {
       c.removeEventListener('pointerdown', onDown, { capture: true });
       removeEventListener('pointermove', onMove);
       removeEventListener('pointerup', onUp);
       c.removeEventListener('dblclick', onDbl, { capture: true });
       c.removeEventListener('contextmenu', onCtx);
-      removeEventListener('keydown', onKey);
+      removeEventListener('keydown', onKey, true);
     });
 
     // the gizmo and the box follow the selection, the tool and the selected entity's record
@@ -350,14 +346,11 @@ export class Interaction {
     if (!p) return;
     if (tool === 'blocks') {
       clickBlock(blockAt(p.x, -p.z), shift, meta);
+    } else if (drawToolFor(tool)) {
+      // (before the place tools: Power Line is drawn, its poles along the line)
+      drawClick(tool, p.x, -p.z);
     } else if (PLACE_TOOLS.has(tool)) {
       placeAtPoint(tool, p.x, p.y, p.z);
-    } else if (tool === 'area.draw') {
-      areaClick(p.x, -p.z);
-    } else if (tool === 'wall.draw') {
-      wallClick(p.x, -p.z);
-    } else if (drawToolFor(tool)) {
-      drawClick(tool, p.x, -p.z);
     } else if (tool === 'road.surface') {
       surfaceClick(p.x, -p.z);
     }
@@ -448,12 +441,11 @@ export class Interaction {
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     const tool = useEditor.getState().activeTool;
-    if (tool === 'area.draw' && e.key === 'Enter') { e.preventDefault(); finishArea(); }
-    else if (tool === 'area.draw' && e.key === 'Escape') { cancelArea(); }
-    else if (tool === 'wall.draw' && e.key === 'Enter') { e.preventDefault(); finishWall(); }
-    else if (tool === 'wall.draw' && e.key === 'Escape') { cancelWall(); }
-    else if (drawToolFor(tool) && e.key === 'Enter') { e.preventDefault(); drawFinish(tool); }
-    else if (drawToolFor(tool) && e.key === 'Escape') { drawCancel(); }
-    else if (drawToolFor(tool) && e.key === 'Backspace') { e.preventDefault(); drawUndo(tool); }
+    if (!drawToolFor(tool)) return;
+    // Enter ends the line; Esc drops it (and only that: with no line, Esc is the editor's); Backspace takes a point
+    // back, never the selection's Delete
+    if (e.key === 'Enter') { e.preventDefault(); drawFinish(tool); }
+    else if (e.key === 'Escape' && drawCount()) { e.stopImmediatePropagation(); drawCancel(); }
+    else if (e.key === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); drawUndo(tool); }
   }
 }

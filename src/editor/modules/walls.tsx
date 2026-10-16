@@ -2,8 +2,8 @@
 // from the pipeline's plots stage, a few hundred lines a block, built by the generation workers on High and Ultra
 // (src/gen/walls.ts) as the buildings are. In an isolated block a click on a wall picks it (a row under the block's
 // Walls, which also lists them all), and Properties sets its height, material and colour; the eye or Delete hides it.
-// The Draw Wall tool lays new walls: click along the ground (a point snaps to a wall's corner within 1.5 m), Enter or a
-// double-click ends it, Esc drops it; they are rows under "Drawn walls", built by the same code as the city's. Any wall
+// The Draw Wall tool lays new walls, drawn as every line in the editor is (src/editor/draw.ts): click along the ground
+// (a point snaps to a wall's corner within 1.5 m), Enter or a double-click ends it, Esc drops it; they are rows under "Drawn walls", built by the same code as the city's. Any wall
 // selected (Kobina, 16 Oct 2026: "see the wall path and edit the nodes") shows its line and a handle on each corner: a
 // handle is dragged along the ground, a double-click on one takes it out, on the wall adds one there; the gizmo moves
 // and turns the whole wall. Saved in world.json `blocks["ci,cj"].walls` (`edits` by the wall's index in the block, with
@@ -15,7 +15,7 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { Btn, Color, Section, Select } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
-import { addOutlineOwner, handleAt, handleDouble, handlePress, type Pt } from '../draw';
+import { addDrawTool, addOutlineOwner, handleAt, handleDouble, handlePress, type Pt } from '../draw';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
@@ -195,20 +195,6 @@ function writeDrawn(rec: WallLine | null, id: string): void {
 }
 
 // ------------------------------------------------------------------ the draw tool
-const draft = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x66ddff, depthTest: false }));
-draft.frustumCulled = false;
-draft.renderOrder = 999;
-let pts: [number, number][] = [];
-
-function drawDraft(): void {
-  if (!draft.parent) host().scene.add(draft);
-  const h = host(), p = new Float32Array(pts.length * 3);
-  pts.forEach(([x, y], i) => p.set([x, h.terrain.heightAt(x, y) + 1.2, -y], i * 3));
-  draft.geometry.dispose();
-  draft.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3));
-  draft.visible = pts.length > 1;
-}
-
 /** a point near a wall's corner snaps to it (within 1.5 m): the city's walls of the isolated blocks, and drawn ones */
 function snap(x: number, y: number): [number, number] {
   let best: [number, number] = [x, y], bd = 1.5;
@@ -222,22 +208,15 @@ function snap(x: number, y: number): [number, number] {
   return [+best[0].toFixed(2), +best[1].toFixed(2)];
 }
 
-export function wallClick(x: number, y: number): void {
-  pts.push(snap(x, y));
-  drawDraft();
-  useEditor.getState().setStatus(`${pts.length} point${pts.length > 1 ? 's' : ''}: Enter or a double-click ends the wall, Esc drops it`);
-}
-export function undoWallPoint(): void { pts.pop(); drawDraft(); }
-export function cancelWall(): void { pts = []; drawDraft(); }
-export function finishWall(): void {
-  const s = useEditor.getState();
-  if (pts.length < 2) { s.setStatus('A wall needs two points at least.'); return; }
-  const t = useTools.getState();
-  const e = drawnEntity({ id: nextId('wall'), pts, h: t.wallHeight, mat: t.wallMat });
-  pts = [];
-  drawDraft();
-  s.addEntity(e, true, 'Draw wall');
-}
+// Draw Wall is drawn as every line is (src/editor/draw.ts: the cyan line with its nodes, Enter or a double-click ends
+// it, Esc drops it, Backspace takes a point back), its points snapping to walls' corners
+addDrawTool({
+  id: 'wall.draw', closed: false, noun: 'wall', snap,
+  done(q) {
+    const t = useTools.getState();
+    useEditor.getState().addEntity(drawnEntity({ id: nextId('wall'), pts: q, h: t.wallHeight, mat: t.wallMat }), true, 'Draw wall');
+  },
+});
 
 // ------------------------------------------------------------------ picking and the outline
 const P = new THREE.Vector3();
@@ -363,11 +342,6 @@ export function wallsModule(): AccraModule {
       if (e) useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
     },
     doubleClickAt(probe) {
-      if (useEditor.getState().activeTool === 'wall.draw') {
-        if (pts.length < 2) return false;
-        finishWall();
-        return true;
-      }
       const e = selectedWall();
       if (!e) return false;
       const q = wallPts(e);
@@ -388,7 +362,6 @@ export function wallsModule(): AccraModule {
       return handleDouble(probe, q, false, setPts(e.id), 'Reshape wall');
     },
     ownOutline: (e) => isWall(e),
-    editing(on) { if (!on) cancelWall(); },
     duplicable: (e) => isDrawn(e),
     canReparent: (e, parent) => !isDrawn(e) ? parent?.id === `block:${e.data.block}:walls` : true,
     contextMenu: { hitTest: wallHit, provider: () => null },
@@ -396,8 +369,3 @@ export function wallsModule(): AccraModule {
   };
 }
 
-// the draft goes when the tool does
-let lastTool = '';
-useEditor.subscribe((s) => {
-  if (s.activeTool !== lastTool) { if (lastTool === 'wall.draw') cancelWall(); lastTool = s.activeTool; }
-});

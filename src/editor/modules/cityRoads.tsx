@@ -22,6 +22,7 @@ import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import { entity, type AccraModule, type PressDrag } from '../accra';
 import { EDITOR_LINE, FatLine } from '../fatLine';
 import { addHandleHover } from '../handleHover';
+import { NODE, PICKED_GREEN, makeHandles, nearNode, setHandles } from '../draw';
 import { host } from '../host';
 import { setData } from '../ui/props';
 import { ROAD_CLASS, type WayNode } from '../roadIndex';
@@ -86,8 +87,7 @@ function pickedWay(): number | null {
 
 // (Kobina, 16 Oct 2026: the road's path yellow, its nodes blue, the selected ones green; a junction's node is larger,
 // and arrows along the path say which way the road runs: its left and right are as you go that way)
-const KIND = { node: 0, junction: 1 } as const;
-const PICKED_GREEN = 0x33d455;
+// (the nodes are every path's in the editor: src/editor/draw.ts makeHandles, NODE, nearNode)
 let roadLine: FatLine | null = null, stretchLine: FatLine | null = null, arrows: FatLine | null = null, handles: THREE.Points | null = null;
 /** the handles' nodes as drawn (what a press is tested against) */
 let shownNodes: WayNode[] = [], shownWay = -1;
@@ -117,12 +117,12 @@ export function drawRoad(): void {
   }
   const ns = nowNodes(way);
   if (!roadLine) {
-    roadLine = new FatLine(16384, EDITOR_LINE.select, 3, 'editor_road_picked');
+    roadLine = new FatLine(16384, EDITOR_LINE.select, 2, 'editor_road_picked');
     stretchLine = new FatLine(16384, PICKED_GREEN, 6, 'editor_road_stretch');
     arrows = new FatLine(2048, EDITOR_LINE.select, 3, 'editor_road_arrows');
     h.scene.add(roadLine.group, stretchLine.group, arrows.group);
   }
-  const p = drape(ns, 0.45);
+  const p = drape(ns, NODE.lift);
   roadLine.through(p, p.length / 3, false);
   roadLine.visible = ns.length >= 2;
   // arrows along it, the way it runs: one every 25 m or so (at most 60), sized to how far the view is from the road
@@ -162,36 +162,22 @@ export function drawRoad(): void {
     const q = roadIndex.stretch(way, sc.t0, sc.t1);
     part = q.map(([x, y]) => ({ id: NaN, x, y }));
   }
-  if (part.length >= 2) { const ps = drape(part, 0.5); stretchLine!.through(ps, ps.length / 3, false); stretchLine!.visible = true; } else stretchLine!.visible = false;
+  if (part.length >= 2) { const ps = drape(part, NODE.lift + 0.05); stretchLine!.through(ps, ps.length / 3, false); stretchLine!.visible = true; } else stretchLine!.visible = false;
   // the handles: a node of the index (it has ids) on every node; none on an index without them
   if (!handles) {
-    handles = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-      transparent: true, depthTest: false, depthWrite: false,
-      vertexShader: /* glsl */ `attribute float aKind; attribute float aSel; varying float vKind; varying float vSel;
-        void main() { vKind = aKind; vSel = aSel; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = (aKind > 0.5 && aKind < 1.5 ? 18.0 : 14.0) + aSel * 3.0; }`,
-      fragmentShader: /* glsl */ `varying float vKind; varying float vSel;
-        void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
-          vec3 c = vSel > 0.5 ? vec3(0.2, 0.83, 0.33) : vec3(0.25, 0.71, 1.0);
-          gl_FragColor = vec4(d > 0.86 ? vec3(0.05) : d > 0.62 ? vec3(1.0) : c, 1.0); }`,
-    }));
-    handles.name = 'editor_road_nodes';
-    handles.frustumCulled = false;
-    handles.renderOrder = 1001;
+    handles = makeHandles('editor_road_nodes');
     h.scene.add(handles);
   }
   const withIds = ns.filter((n) => Number.isFinite(n.id));
   const sel = nodeSelection(), picked = new Set(sel.way === way ? sel.ids : []);
-  const pos = new Float32Array(withIds.length * 3), kind = new Float32Array(withIds.length), on = new Float32Array(withIds.length);
+  const pos = new Float32Array(withIds.length * 3), big = new Float32Array(withIds.length), on = new Float32Array(withIds.length);
   withIds.forEach((n, i) => {
-    pos.set([n.x, h.terrain.heightAt(n.x, n.y) + 0.6, -n.y], i * 3);
-    kind[i] = isJunction(n.id) ? KIND.junction : KIND.node;
+    pos.set([n.x, h.terrain.heightAt(n.x, n.y) + NODE.lift, -n.y], i * 3);
+    // (a junction's node 4 px larger)
+    big[i] = isJunction(n.id) ? 4 : 0;
     on[i] = picked.has(n.id) ? 1 : 0;
   });
-  handles.geometry.dispose();
-  handles.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    .setAttribute('aKind', new THREE.BufferAttribute(kind, 1)).setAttribute('aSel', new THREE.BufferAttribute(on, 1));
-  handles.visible = withIds.length > 0;
+  setHandles(handles, pos, on, big);
   shownNodes = withIds; shownWay = way;
 }
 
@@ -200,9 +186,8 @@ function nodeUnder(ray: THREE.Ray): number {
   const h = host(), v = new THREE.Vector3();
   let best = -1, bd = Infinity;
   shownNodes.forEach((n, i) => {
-    v.set(n.x, h.terrain.heightAt(n.x, n.y) + 0.6, -n.y);
-    const d = ray.distanceToPoint(v), tol = 0.011 * ray.origin.distanceTo(v) + 0.25;
-    if (d < tol && d < bd) { bd = d; best = i; }
+    const d = nearNode(ray, v.set(n.x, h.terrain.heightAt(n.x, n.y) + NODE.lift, -n.y));
+    if (d < bd) { bd = d; best = i; }
   });
   return best;
 }

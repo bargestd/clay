@@ -156,6 +156,8 @@ export function aquaticModule(): AccraModule {
     duplicable: () => false,
     canReparent: (e, parent) => !isZone(e) || parent?.id === GROUP,
     gizmo: () => null,
+    // (its outline and nodes are drawn: no box round it as well)
+    ownOutline: (e) => isZone(e),
     pressAt(probe) {
       const e = editingIt();
       return e ? handlePress(probe, ringOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, ring: q } }), 'Reshape fishing beach') : null;

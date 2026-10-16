@@ -10,8 +10,12 @@
 //                             furniture, bus stops, roundabouts, car parks, the signal scheme, and the network's counts.
 // What flight-sim's RoadsScene does with React Three Fiber is done here on the game's scene: the network goes to the
 // game's drawn roads (src/roads/drawn.ts, meshed in a generation worker, drawn in play too), and the selected road's
-// outline, its anchors and the stroke being painted are three lines and a point set, rebuilt when they change. Save
-// writes the roads into public/edits/world.json `roads`.
+// outline, its anchors and the stroke being painted are drawn as every path in the editor is (Kobina, 16 Oct 2026:
+// src/editor/draw.ts: the path yellow, the anchors blue discs, the picked ones green, the stroke cyan, all at the same
+// height; the node cursor over an anchor), rebuilt when they change. And handled as every path's nodes are: a drag
+// starts after 4 px and moves every picked anchor, Ctrl or Cmd dragged off the anchors boxes them, Delete takes the
+// picked anchors out (not the road), Esc lets go of them; Clay's Shift and Ctrl picks, double-clicks and menus stay.
+// Save writes the roads into public/edits/world.json `roads`.
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
@@ -28,9 +32,11 @@ import { selectionFor } from '@sculptor/modules/roads/nodeSelection';
 import { compositeWorldMatrix, effectiveLocked, indexEntities, isCompositeRoot, type EntityIndex } from '@sculptor/modules/roads/compositeGroup';
 import { entityWorldPoints } from '@sculptor/modules/roads/roadEntity';
 import { resampleCenterline } from '../vendor/roads/three/roadPath';
-import { ROAD_SURFACE_LIFT } from '../vendor/roads/groundDrape';
 import type { AccraModule, PressDrag } from '../accra';
 import { host } from '../host';
+import { EDITOR_LINE, FatLine } from '../fatLine';
+import { NODE, boxSelectOver, makeHandles, nearNode, setHandles } from '../draw';
+import { addHandleHover } from '../handleHover';
 import { roadEntities } from '../../roads/drawn';
 
 /** tools during which a selected road shows its anchors (flight-sim's RoadsScene) */
@@ -50,52 +56,91 @@ function editableRoad(): { e: EntityBase; index: EntityIndex } | null {
   return effectiveLocked(e, index) ? null : { e, index };
 }
 
-/** the selected road's outline, its anchors and the stroke being painted: lines and points on the game's scene */
+/** the selected road's anchors where they are drawn (three.js), while a handle tool is armed: what a press, the node
+ *  cursor and a box are tested against */
+let anchorsShown: THREE.Vector3[] = [];
+
+/** the selected road's outline, its anchors and the stroke being painted: every path's look (src/editor/draw.ts) */
 class Overlay {
   readonly group = new THREE.Group();
-  private readonly outline = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffcc00, depthTest: false, transparent: true, opacity: 0.9 }));
-  private readonly stroke = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x66ddff, depthTest: false }));
-  private readonly anchors = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, vertexColors: true, depthTest: false }));
+  private readonly outline = new FatLine(16384, EDITOR_LINE.select, 2, 'editor_road_path');
+  private readonly stroke = new FatLine(16384, EDITOR_LINE.draw, 3, 'editor_road_stroke');
+  private readonly anchors = makeHandles('editor_road_anchors');
 
   constructor() {
-    for (const o of [this.outline, this.stroke, this.anchors]) { o.frustumCulled = false; o.renderOrder = 999; o.visible = false; this.group.add(o); }
+    this.group.add(this.outline.group, this.stroke.group, this.anchors);
+    this.anchors.visible = false;
     this.group.name = 'editor_roads';
-  }
-
-  private static line(o: THREE.Line | THREE.Points, pts: number[]): void {
-    o.geometry.dispose();
-    o.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    o.visible = pts.length >= 3;
   }
 
   /** the selected road: outline, and anchors when a handle tool is armed */
   selected(road: { e: EntityBase; index: EntityIndex } | null, tool: string): void {
+    anchorsShown = [];
     if (!road) { this.outline.visible = this.anchors.visible = false; return; }
     const m = compositeWorldMatrix(road.e, road.index);
     const pts = entityWorldPoints(road.e, m);
     const frames = resampleCenterline(pts, road.e.data.closed === true, 4);
     const line: number[] = [];
-    for (const f of frames) line.push(f.x, ground(f.x, f.z) + ROAD_SURFACE_LIFT + 0.15, f.z);
-    Overlay.line(this.outline, line);
+    for (const f of frames) line.push(f.x, ground(f.x, f.z) + NODE.lift, f.z);
+    this.outline.through(line, line.length / 3, false);
+    this.outline.visible = line.length >= 6;
     if (!HANDLE_TOOLS.has(tool)) { this.anchors.visible = false; return; }
-    const sel = getNodeSelection(), at: number[] = [], col: number[] = [];
+    const sel = getNodeSelection(), at = new Float32Array(pts.length * 3), on = new Float32Array(pts.length);
     pts.forEach((p, i) => {
-      at.push(p.x, ground(p.x, p.z) + 2, p.z);
-      const on = sel.roadId === road.e.id && sel.indices.includes(i);
-      const c = new THREE.Color(!on ? 0x44aaff : i === sel.anchor ? 0xffcc00 : 0xff9d2e);
-      col.push(c.r, c.g, c.b);
+      const v = new THREE.Vector3(p.x, ground(p.x, p.z) + NODE.lift, p.z);
+      anchorsShown.push(v);
+      at.set([v.x, v.y, v.z], i * 3);
+      on[i] = sel.roadId === road.e.id && sel.indices.includes(i) ? 1 : 0;
     });
-    Overlay.line(this.anchors, at);
-    this.anchors.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    setHandles(this.anchors, at, on);
   }
 
   /** the freehand stroke being painted: its raw points, no ribbon */
   painting(points: number[][] | null): void {
     const pts: number[] = [];
-    for (const p of points ?? []) pts.push(p[0], ground(p[0], p[2]) + 1, p[2]);
-    Overlay.line(this.stroke, pts);
+    for (const p of points ?? []) pts.push(p[0], ground(p[0], p[2]) + NODE.lift, p[2]);
+    this.stroke.through(pts, pts.length / 3, false);
+    this.stroke.visible = pts.length >= 6;
   }
 }
+
+/** the selected road's anchor under a ray, within every path's node tolerance (-1: none) */
+function anchorAt(ray: THREE.Ray): number {
+  let best = -1, bd = Infinity;
+  anchorsShown.forEach((v, i) => { const d = nearNode(ray, v); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+// the pointer over an anchor is the node cursor, as over every path's nodes
+addHandleHover((ray) => anchorsShown.length > 0 && anchorAt(ray) >= 0);
+const redrawAnchors = () => overlay?.selected(useEditor.getState().editing ? editableRoad() : null, useEditor.getState().activeTool);
+
+/** the picked anchors of the selected road taken out (a road keeps 2, a loop 3): one history step */
+function removeAnchors(): boolean {
+  const road = editableRoad(), sel = getNodeSelection();
+  if (!road || sel.roadId !== road.e.id || !sel.indices.length) return false;
+  const pts = road.e.data.points as number[][], min = road.e.data.closed === true ? 3 : 2, drop = new Set(sel.indices);
+  const keep = pts.filter((_, i) => !drop.has(i));
+  const s = useEditor.getState();
+  if (keep.length < min) { s.setStatus(`A road keeps ${min} anchors at least: ${pts.length - min} can go of its ${pts.length}.`); return true; }
+  s.pushHistory(drop.size > 1 ? 'Delete road points' : 'Delete road point');
+  setNodeSelection({ roadId: road.e.id, anchor: null, indices: [] });
+  s.updateEntity(road.e.id, { data: { ...road.e.data, points: keep.map((p) => [...p]) } });
+  return true;
+}
+// Delete (or Backspace) with anchors picked takes them out, before the editor's Delete (which would remove the road);
+// Esc lets go of them
+addEventListener('keydown', (e) => {
+  const s = useEditor.getState(), t = e.target as HTMLElement | null;
+  if (!s.editing || !HANDLE_TOOLS.has(s.activeTool) || !getNodeSelection().indices.length || !editableRoad()) return;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopImmediatePropagation(); removeAnchors(); redrawAnchors(); }
+  else if (e.key === 'Escape' && !document.querySelector('[role="menu"]')) {
+    e.stopImmediatePropagation();
+    const id = getNodeSelection().roadId;
+    setNodeSelection({ roadId: id, anchor: null, indices: [] });
+    redrawAnchors();
+  }
+}, { capture: true });
 
 let overlay: Overlay | null = null;
 const rc = new THREE.Raycaster();
@@ -149,10 +194,17 @@ function pressAt(probe: MenuProbe, ev: PointerEvent): PressDrag | null {
   if (!HANDLE_TOOLS.has(s.activeTool)) return null;
   const road = editableRoad();
   if (!road) return null;
-  const hit = roadsHitTest(probe, groundPointUnder(probe.ray)?.y ?? 0);
-  const sub = hit?.subject as { type?: string; index?: number } | undefined;
-  if (!hit || sub?.type !== ROAD_SUBJECTS.NODE || sub.index === undefined) return null;
-  const id = road.e.id, index = sub.index;
+  const index = anchorAt(probe.ray), id = road.e.id;
+  if (index < 0) {
+    // Ctrl or Cmd dragged off the anchors: a box, its anchors added to the picked ones
+    if (!(ev.ctrlKey || ev.metaKey) || !anchorsShown.length) return null;
+    return boxSelectOver(anchorsShown, (inside) => {
+      const cur = getNodeSelection(), was = cur.roadId === id ? cur.indices : [];
+      setNodeSelection({ roadId: id, anchor: cur.roadId === id ? cur.anchor : null, indices: [...new Set([...was, ...inside])].sort((a, b) => a - b) });
+      redrawAnchors();
+      useEditor.getState().setStatus(`${getNodeSelection().indices.length} anchors picked · Delete takes them out, Esc lets go`);
+    });
+  }
   const ranging = ev.shiftKey, toggling = ev.ctrlKey || ev.metaKey;
   setNodeSelection(selectNode(getNodeSelection(), id, index, { shift: ranging, toggle: toggling }));
   setActiveRoadHandle(id, index);
@@ -161,31 +213,35 @@ function pressAt(probe: MenuProbe, ev: PointerEvent): PressDrag | null {
     // Shift-drag over the other anchors widens the section (flight-sim: a range drag)
     return {
       move(ray) {
-        const h = roadsHitTest({ ...probe, ray }, groundPointUnder(ray)?.y ?? 0);
-        const sb = h?.subject as { type?: string; index?: number } | undefined;
-        if (ranging && sb?.type === ROAD_SUBJECTS.NODE && sb.index !== undefined) {
-          setNodeSelection(extendSelection(getNodeSelection(), id, sb.index));
+        const k = anchorAt(ray);
+        if (ranging && k >= 0) {
+          setNodeSelection(extendSelection(getNodeSelection(), id, k));
           overlay?.selected(editableRoad(), useEditor.getState().activeTool);
         }
       },
       end() { /* nothing */ },
     };
   }
-  // the anchor rides the ground; its point is written back in the road's own frame
+  // the anchor rides the ground, and the other picked ones with it, once the pointer has moved 4 px (one history step,
+  // then); their points are written back in the road's own frame
   const inverse = compositeWorldMatrix(road.e, road.index).clone().invert();
-  const v = new THREE.Vector3();
-  s.pushHistory('Edit road');
+  const v = new THREE.Vector3(), from = (road.e.data.points as number[][]).map((p) => [...p]);
+  const moving = getNodeSelection().roadId === id && getNodeSelection().indices.includes(index) ? [...getNodeSelection().indices] : [index];
+  const x0 = ev.clientX, y0 = ev.clientY;
+  let going = false;
   return {
-    move(ray) {
+    move(ray, e) {
+      if (!going) { if (Math.hypot(e.clientX - x0, e.clientY - y0) < 4) return; going = true; useEditor.getState().pushHistory('Edit road'); }
       const q = groundPointUnder(ray);
-      const e = useEditor.getState().entities[id];
-      if (!q || !e) return;
+      const ent = useEditor.getState().entities[id];
+      if (!q || !ent) return;
       v.set(q.x, 0, q.z).applyMatrix4(inverse);
-      const next = (e.data.points as number[][]).map((p) => [...p]);
-      next[index] = [v.x, 0, v.z];
-      useEditor.getState().updateEntity(id, { data: { ...e.data, points: next } });
+      const dx = v.x - from[index][0], dz = v.z - from[index][2];
+      const next = from.map((p) => [...p]);
+      for (const k of moving) next[k] = [from[k][0] + dx, 0, from[k][2] + dz];
+      useEditor.getState().updateEntity(id, { data: { ...ent.data, points: next } });
     },
-    end() { /* the history step was pushed at the press */ },
+    end() { /* pushed at the first move */ },
   };
 }
 
@@ -195,11 +251,13 @@ function doubleClickAt(probe: MenuProbe): boolean {
   if (!HANDLE_TOOLS.has(s.activeTool)) return false;
   const road = editableRoad();
   if (!road) return false;
+  // (an anchor by every path's node tolerance; the carriageway by Clay's own test)
+  const k = anchorAt(probe.ray);
+  if (k >= 0) { deleteRoadPoint(road.e.id, k); return true; }
   const hit = roadsHitTest(probe, groundPointUnder(probe.ray)?.y ?? 0);
-  const sub = hit?.subject as { type?: string; index?: number; x?: number; z?: number } | undefined;
+  const sub = hit?.subject as { type?: string; x?: number; z?: number } | undefined;
   if (!hit || hit.entityId !== road.e.id) return false;
-  if (sub?.type === ROAD_SUBJECTS.NODE && sub.index !== undefined) deleteRoadPoint(road.e.id, sub.index);
-  else if (sub?.type === ROAD_SUBJECTS.RIBBON && sub.x !== undefined && sub.z !== undefined) insertRoadPointAt(road.e.id, sub.x, sub.z);
+  if (sub?.type === ROAD_SUBJECTS.RIBBON && sub.x !== undefined && sub.z !== undefined) insertRoadPointAt(road.e.id, sub.x, sub.z);
   else return false;
   return true;
 }
@@ -257,6 +315,8 @@ export function drawnRoadsModule(): AccraModule {
     gizmo(e) {
       return e.kind === 'road' ? { translate: true, rotate: true, planar: true } : null;
     },
+    // (a spline road's path and anchors are drawn: no box round it as well; a roundabout or a car park keeps its box)
+    ownOutline: (e) => e.kind === 'road' && roadPrimitiveOf(e) === 'road',
     // a road, a roundabout, a car park: copied beside itself, as in Clay
     duplicable: () => true,
     preview(e, o) {
