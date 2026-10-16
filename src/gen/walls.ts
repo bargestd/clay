@@ -46,7 +46,7 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
 }
 
 /** `cut` leaves out the pieces of wall (and gates) it is true for: the forecourts of the hand-built landmarks (M5).
- *  `edits`: the editor's (src/data/worldEdits.ts): the block's walls hidden or changed, and walls drawn there. */
+ *  `edits`: the editor's (src/data/worldEdits.ts): the block's walls hidden, changed or moved (`pts`), and walls drawn there. */
 export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
   cut?: (x: number, y: number) => boolean, edits?: BlockEdits['walls']): ChunkMesh | null {
   const t0 = performance.now();
@@ -153,7 +153,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     const look = wallColourOf(mat, w.typ[k], cs & 15, cs >> 4, w.pal[k]);
     const seed = osmSeed(k * 7919 + ci * 131 + cj, 0) & 255, hash = (seed * 31) & 255;
     const px: number[] = [], py: number[] = [];
-    for (let s = 0; s < n; s++) { px.push(ox + w.verts[(v0 + s) * 2] * q); py.push(oy + w.verts[(v0 + s) * 2 + 1] * q); }
+    if (ed?.pts && ed.pts.length >= 2) for (const [x, y] of ed.pts) { px.push(x); py.push(y); }
+    else for (let s = 0; s < n; s++) { px.push(ox + w.verts[(v0 + s) * 2] * q); py.push(oy + w.verts[(v0 + s) * 2 + 1] * q); }
     wallLine(px, py, mat, hgt, ed?.colour ? hexRGB(ed.colour) : look.c, look.cls, seed, hash);
   }
   // walls drawn in the editor

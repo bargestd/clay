@@ -1,5 +1,6 @@
 // Accra Flight (src/editor): copied from flight-sim's src/sculptor/ui/Toolbar.tsx. The groups are the game's: the
-// transform tools (scale is X here, S flies backwards), the grid's blocks and isolation, the place tools for what the
+// transform tools (scale is S; the camera flies back on X while editing), the ground selection's marquees with the
+// terrain brushes, the grid's blocks and isolation, the place tools for what the
 // game can place (with Clay's own Road and Paint Road), Clay's terrain brushes, and Save into the world data instead of
 // Clay's project file and GLB export. A tool this page cannot use is greyed out with the reason (toolAvailability.ts),
 // and so are undo, redo, duplicate, delete and save when there is nothing for them to do.
@@ -12,26 +13,33 @@ import { ZOOM_ICON } from './zoomIcon';
 import { useDismissOnOutside } from './useDismissOnOutside';
 import { saveAll, downloadAll, exportGlb, openWorld } from '../../../actions';
 import { toolButtonList } from '../../../extensions';
+import { reloadCanvas, useReloading } from '../../../reloadCanvas';
 import { toolBlocked } from '../../../toolAvailability';
 
 const TRANSFORM: { id: ToolId; label: string }[] = [
   { id: 'select', label: 'Select (V)' },
   { id: 'move', label: 'Move (M)' },
   { id: 'rotate', label: 'Turn (R)' },
-  { id: 'scale', label: 'Stretch (X)' },
+  { id: 'scale', label: 'Stretch (S)' },
 ];
 
 // terrain brushes shown as individual buttons (Clay's, with Clay's keys: P raise, L lower; [ and ] the radius)
 const SCULPT: { id: ToolId; label: string }[] = [
   { id: 'sculpt.raise', label: 'Raise (P)' },
   { id: 'sculpt.lower', label: 'Lower (L)' },
-  { id: 'sculpt.flatten', label: 'Flatten: levels the ground to the height where the stroke began' },
-  { id: 'sculpt.smooth', label: 'Smooth' },
+  { id: 'sculpt.flatten', label: 'Flatten (F): levels the ground to the height where the stroke began' },
+  { id: 'sculpt.smooth', label: 'Smooth (E)' },
   { id: 'sculpt.noise', label: 'Noise' },
   { id: 'sculpt.erosion', label: 'Erosion' },
 ];
 
 // related tools housed in fly-out group buttons
+/** Accra Flight: the ground selection the brushes keep to (src/editor/selection.tsx; Kobina, 16 Oct 2026) */
+const SELECT_GROUP: GroupTool[] = [
+  { id: 'mask.rect', label: 'Rectangular Select', icon: 'marquee.rect', hint: 'drag on the ground · Shift as you start adds, Alt takes away · Shift while dragging: a square, Alt: from the middle' },
+  { id: 'mask.ellipse', label: 'Elliptical Select', icon: 'marquee.ellipse', hint: 'drag on the ground · Shift as you start adds, Alt takes away · Shift while dragging: a circle, Alt: from the middle' },
+  { id: 'mask.poly', label: 'Polygonal Select', icon: 'marquee.poly', hint: 'click its corners, a double-click closes it' },
+];
 const ROAD_GROUP: GroupTool[] = [
   { id: 'road.edit', label: 'Road', icon: 'road.edit' },
   { id: 'spline.road', label: 'Paint Road', icon: 'spline.road' },
@@ -106,6 +114,7 @@ export default function Toolbar() {
   const setEditing = useEditor((s) => s.setEditing);
   const past = useEditor((s) => s.past);
   const future = useEditor((s) => s.future);
+  const { reloading } = useReloading();
   /** a tool's button: greyed out, with the reason, where this page cannot use it (src/editor/toolAvailability.ts) */
   const tool = (id: ToolId, label: string, icon: string = id) => {
     const why = toolBlocked(id);
@@ -126,6 +135,7 @@ export default function Toolbar() {
       </div>
 
       <div className="tool-group">
+        <ToolGroupButton tools={SELECT_GROUP} defaultToolId="mask.rect" title="Selection" />
         {SCULPT.map((t) => tool(t.id, t.label))}
       </div>
 
@@ -151,7 +161,7 @@ export default function Toolbar() {
       <div className="tool-group">
         <button className={`tool ${navMode && cameraMode === 'orbit' ? 'tool-active' : ''}`} title="Orbit Camera (O): drag orbits" onClick={() => setCameraMode('orbit')}><Icon name="orbit" /></button>
         <button className={`tool ${navMode && cameraMode === 'pan' ? 'tool-active' : ''}`} title="Pan Camera (H): drag pans" onClick={() => setCameraMode('pan')}><Icon name="pan" /></button>
-        <button className={`tool ${navMode && cameraMode === 'fly' ? 'tool-active' : ''}`} title="Fly Camera (F): drag looks round, W A S D fly" onClick={() => setCameraMode('fly')}><Icon name="fly" /></button>
+        <button className={`tool ${navMode && cameraMode === 'fly' ? 'tool-active' : ''}`} title="Fly Camera: drag looks round, W A X D fly, Space and Q up and down" onClick={() => setCameraMode('fly')}><Icon name="fly" /></button>
         {/* Zoom sits with orbit/pan/fly because that is where a user looks for it, but it is
             a `setTool` and not a `setCameraMode`: it owns its own drag. */}
         <button className={`tool ${editActive('zoom') ? 'tool-active' : ''}`} title="Zoom (Z) — drag right/up to zoom in · click to step in · ⌥click to step out" onClick={() => setTool('zoom')}>
@@ -164,6 +174,8 @@ export default function Toolbar() {
           <Icon name="save" /> {dirty ? 'Save' : 'Saved'}
         </button>
         <FilesMenu />
+        {/* Accra Flight: the city reloaded from the data files, not the page (src/editor/reloadCanvas.tsx; Kobina, 16 Oct 2026) */}
+        <button className="tool" title="Reload the city: every chunk made again from the data files as they are now (after a bake, say), without reloading the page; the editor, its selection and the view stay" disabled={reloading} onClick={() => void reloadCanvas()}><Icon name="reload" /></button>
         {/* Accra Flight: Play is a filled green play glyph, no fill or border round it (Kobina, 15 Oct 2026) */}
         <button className="tool tool-play" title="Play (T): close Clay" aria-label="Play" onClick={() => setEditing(false)}><Icon name="play" size={18} /></button>
       </div>

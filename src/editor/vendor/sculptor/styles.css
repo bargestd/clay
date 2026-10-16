@@ -417,20 +417,43 @@ select.tool:hover:not(:disabled) { border-color: var(--accent); }
    document with no stored preference gets and must match DEFAULT_DOCK_WIDTHS in
    `state/dockLayout.ts` and DEFAULT_BOTTOM_STRIP in `state/dockZones.ts`. */
 .workspace {
-  display: flex; flex: 1; min-height: 0;
+  flex: 1; min-height: 0;
   --dock-w-left: 240px;
   --dock-w-right: 300px;
   --dock-h-bottom: 260px;
   --dock-split-bottom: 0.5;
 }
-.dock-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-/* The row holding the two side columns and the viewport. `min-height: 0` is what
-   lets the strip below it actually claim its height instead of being pushed off
-   the bottom of a row that refuses to shrink. */
-.dock-upper { flex: 1; min-height: 0; display: flex; }
-/* `flex: none` so a column holds the width it was dragged to: the viewport is the
-   item that gives (it has `min-width: 0`), which is also what stops a drag from
-   fighting the layout for the pixels it just claimed. */
+/* (Accra Flight) The workspace is one grid, its pieces all its own children
+   (App.tsx), so that each side column's group header can be a row of its own
+   over that side's rail AND its pane (Kobina, 16 Oct 2026), which no nesting of
+   rows and columns gives: the rails run the full height, past the floor strip,
+   and the strip runs under both columns. Columns: a rail, a column, its resize
+   gutter, the viewport, then the same mirrored. Rows: the headers, the columns
+   and the viewport, the strip's gutter, the strip. A track with nothing in it
+   (a column shut, the strip shut, everything but the viewport in play) is
+   `auto` and so takes nothing. The viewport reaches up beside the headers; only
+   the side columns sit under them. */
+.workspace {
+  display: grid;
+  grid-template-columns:
+    [rail-l] auto [col-l] auto [rz-l] auto [view] minmax(0, 1fr) [rz-r] auto [col-r] auto [rail-r] auto [end];
+  grid-template-rows: [head] auto [upper] minmax(0, 1fr) [strip-rz] auto [strip] auto [end];
+}
+.dock-head-left { grid-column: rail-l / rz-l; grid-row: head; }
+.dock-head-right { grid-column: col-r / end; grid-row: head; }
+.dock-rail-left { grid-column: rail-l; grid-row: upper / end; }
+.dock-rail-right { grid-column: rail-r; grid-row: upper / end; }
+.left-dock { grid-column: col-l; grid-row: upper; }
+.right-dock { grid-column: col-r; grid-row: upper; }
+.dock-resizer-left { grid-column: rz-l; grid-row: head / strip-rz; }
+.dock-resizer-right { grid-column: rz-r; grid-row: head / strip-rz; }
+.viewport-host { grid-column: view; grid-row: head / strip-rz; }
+.dock-resizer-strip { grid-column: col-l / rail-r; grid-row: strip-rz; }
+.dock-strip { grid-column: col-l / rail-r; grid-row: strip; min-width: 0; }
+/* A column's track is `auto`, sized by the column's own width, so a column holds
+   the width it was dragged to: the viewport is the track that gives (it is
+   `minmax(0, 1fr)`), which is also what stops a drag from fighting the layout
+   for the pixels it just claimed. */
 /* No rule on the inner edge. Every surface a dock meets is a different step of
    the charcoal ramp — the tab rail and the resize gutter beside it are `--bg`,
    the pane itself is `--panel` — so the tone change already draws the seam, and
@@ -438,13 +461,13 @@ select.tool:hover:not(:disabled) { border-color: var(--accent); }
    been answered. The same reasoning retires the rail and resizer borders below.
    This was not true of the old palette, where `--bg` and `--panel` were the
    same near-black and the rule was the only thing separating them. */
-.left-dock { width: var(--dock-w-left); flex: none; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
-.right-dock { width: var(--dock-w-right); flex: none; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
-.viewport-host { flex: 1; position: relative; min-width: 0; }
+.left-dock { width: var(--dock-w-left); min-height: 0; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
+.right-dock { width: var(--dock-w-right); min-height: 0; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
+.viewport-host { position: relative; min-width: 0; min-height: 0; }
 
 /* --- The tab rails ------------------------------------------------------- */
 .dock-rail {
-  flex: none; width: 34px; display: flex; flex-direction: column;
+  width: 34px; min-height: 0; display: flex; flex-direction: column;
   background: var(--panel-2);
 }
 /* The bottom cluster is pushed to the floor, so the rail reads as two groups
@@ -515,6 +538,20 @@ select.tool:hover:not(:disabled) { border-color: var(--accent); }
 /* The panel's scroll box, and the container every responsive panel sizes
    against — see the container queries further down. */
 .dock-group-body { flex: 1; min-height: 0; overflow: auto; }
+/* (Accra Flight) A side column's header, the row over its rail and pane: the
+   same bar, now reaching over the rail too, its glyph over the rail's icons on
+   the left and its minimise button over them on the right. `contain:
+   inline-size` keeps the title out of the grid's sizing: the header takes the
+   width of the rail and the column under it and never widens them. Minimised,
+   it stays, empty and as wide as the rail, so the rail does not move up. */
+.dock-head { contain: inline-size; min-width: 0; }
+.dock-head-left { padding-left: 10px; }
+.dock-head-left .dock-group-title { margin-left: 14px; }   /* (the title where the pane's own padding starts: 34 + 11) */
+.dock-head-right { padding-right: 5px; }
+.dock-head:hover .dock-group-actions,
+.dock-head:focus-within .dock-group-actions,
+.workspace:has(.left-dock:hover, .left-dock:focus-within) .dock-head-left .dock-group-actions,
+.workspace:has(.right-dock:hover, .right-dock:focus-within) .dock-head-right .dock-group-actions { opacity: 1; }
 
 
 /* The inner edge of an open dock — the edge facing the viewport — is its resize

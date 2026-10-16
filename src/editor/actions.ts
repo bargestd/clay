@@ -89,7 +89,7 @@ const box = new THREE.Box3();
 const centre = new THREE.Vector3();
 const size = new THREE.Vector3();
 
-/** fly the camera to frame the selection (F); false when nothing selected has a place */
+/** fly the camera to frame the selection (Ctrl or Cmd with Shift+0, the Frame button); false when nothing selected has a place */
 export function flyToSelection(): boolean {
   return flyToEntities(useEditor.getState().selectedIds);
 }

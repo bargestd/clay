@@ -2,7 +2,7 @@
 // (in the repository); on the dev server the toolbox saves straight into it (tools/vite.edits.ts, POST /__edits), on a
 // static build it keeps them in this browser and offers the file to download. Loaded before the road chunks generate,
 // so the pipeline's decks under moved structures give way from the start.
-import type { AreaEdit, CityEdits, RoadEdit, StructureEdit, SurfaceKind } from './types';
+import type { AreaEdit, CityEdits, NodeEdit, RoadEdit, StructureEdit, SurfaceKind } from './types';
 
 const LOCAL_KEY = 'accra.cityEdits';
 const EMPTY = (): CityEdits => ({ v: 1, structures: [], areas: [], surfaces: [], roads: [] });
@@ -81,6 +81,24 @@ export class EditStore {
     if (e && i >= 0) this.data.roads[i] = e;
     else if (e) this.data.roads.push(e);
     else if (i >= 0) this.data.roads.splice(i, 1);
+    this.changed();
+  }
+
+  /** a road node's edit set (by the node's id), or taken out with `null` */
+  setNode(id: number, e: NodeEdit | null): void {
+    const list = (this.data.nodes ??= []), i = list.findIndex((n) => n.id === id);
+    if (e && i >= 0) list[i] = e;
+    else if (e) list.push(e);
+    else if (i >= 0) list.splice(i, 1);
+    if (!list.length) delete this.data.nodes;
+    this.changed();
+  }
+
+  /** a junction's signals set by hand (`off`: taken away), by a node of it, or left to the stage with `null` */
+  setSignal(node: number, e: { node: number; off?: boolean } | null): void {
+    const list = (this.data.signals ??= []).filter((n) => n.node !== node);
+    if (e) list.push(e);
+    if (list.length) this.data.signals = list; else delete this.data.signals;
     this.changed();
   }
 

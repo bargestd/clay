@@ -267,32 +267,189 @@ def lane_overrides() -> dict[int, int]:
     return {int(r["way"]): int(r["lanes"]) for r in rows if "way" in r and 1 <= int(r.get("lanes", 0)) <= 12}
 
 
-# Stretches of roads changed in the editor (public/edits/city-edits.json "roads": [{"way", "t0", "t1", "width", "lanes",
-# "surface", "hidden", "line"}]). A stretch is the fraction t0..t1 of the way's line as this stage lays it out (after a
-# "oneway=-1" way is turned round; the whole way without them). It becomes a way of its own: it keeps the way's id and
-# tags, and where it is cut from the rest of the way the two share a new node. It takes its edit: hidden (left out), a
-# width (m) and a lane count (the width follows the lanes when only they are given; either counts as measured, so the
-# buildings beside it do not narrow it), a surface, or a new centreline (`line`, local metres, from where the stretch
-# starts to where it ends; laid as drawn: the dual carriageways' sideways moves leave it alone).
+# Stretches of roads changed in the editor (public/edits/city-edits.json "roads", src/roads/types.ts RoadEdit). A stretch
+# is the fraction t0..t1 of the way's line as this stage lays it out (after the node edits, and after a "oneway=-1" way
+# is turned round; the whole way without them), or, picked by its end nodes (n0, n1), the line between them. It becomes
+# a way of its own: it keeps the way's id and tags, and where it is cut from the rest of the way the two share a new
+# node. It takes its edit: hidden (left out), a width (m) and a lane count (the width follows the lanes when only they
+# are given; either counts as measured, so the buildings beside it do not narrow it), a surface, one way or two, a new
+# centreline (`line`, local metres, from where the stretch starts to where it ends; laid as drawn: the dual
+# carriageways' sideways moves leave it alone), its sides (kerb, footway and its paving, drain, shoulder, guardrail),
+# its markings, its street lights, palms, stalls, billboards, bus stops and speed bumps. What an edit leaves unset is
+# laid out as the stage lays it out.
 SYN_NODE = 9_000_000_000_000_000      # new nodes: past every OSM node id, inside a double's exact integers
+NEW_NODE = 8_000_000_000_000_000      # the editor's new nodes (src/roads/types.ts NEW_NODE), below the stage's own
 
 
-def road_edits() -> dict[int, list]:
+def _edit_rows(key: str) -> list:
+    """one list of the edits file (public/edits/city-edits.json); [] without the file, the list, or readable JSON"""
     import json
     if not EDITS.exists():
-        return {}
+        return []
     try:
-        rows = json.loads(EDITS.read_text()).get("roads", [])
+        rows = json.loads(EDITS.read_text()).get(key, [])
     except (ValueError, OSError):
-        return {}
+        return []
+    return rows if isinstance(rows, list) else []
+
+
+def road_edits(rows: list | None = None) -> dict[int, list]:
+    """the edits file's "roads" (or `rows`, e.g. the ones a run baked) by way id"""
     out: dict[int, list] = defaultdict(list)
-    for r in rows:
+    for r in (_edit_rows("roads") if rows is None else rows):
         if "way" not in r:
             continue
         t0, t1 = max(0.0, min(1.0, float(r.get("t0", 0.0)))), max(0.0, min(1.0, float(r.get("t1", 1.0))))
-        if t1 - t0 > 1e-4:
+        # (a stretch picked by its nodes is measured where the nodes are, once the way is laid out: edits_on)
+        if t1 - t0 > 1e-4 or ("n0" in r and "n1" in r):
             out[int(r["way"])].append({**r, "t0": t0, "t1": t1})
     return out
+
+
+def edits_on(line: LineString, ids, edits: list) -> list:
+    """A way's edits with the stretches picked by their nodes (n0, n1) set to the fractions of the way's line at those
+    nodes (swapped when n1 comes first); where either node is not on the way (taken out since), the edit's own t0, t1.
+    A ring's closing node counts at its end when it ends a stretch. Stretches of nothing are left out."""
+    out, sv, at = [], None, None
+    for e in edits:
+        if "n0" in e and "n1" in e:
+            if sv is None:
+                sv, L = _cum(line.coords), line.length
+                at = defaultdict(list)
+                for i, n in enumerate(ids):
+                    at[int(n)].append(i)
+            try:
+                i0s, i1s = at.get(int(e["n0"])), at.get(int(e["n1"]))
+            except (TypeError, ValueError):
+                i0s = i1s = None
+            if i0s and i1s and L > 0:
+                i0 = i0s[0]
+                i1 = next((i for i in i1s if i > i0), i1s[0])
+                if i1 < i0:
+                    i0, i1 = i1, i0
+                e = {**e, "t0": float(sv[i0] / L), "t1": float(min(1.0, sv[i1] / L))}
+        if e["t1"] - e["t0"] > 1e-4:
+            out.append(e)
+    return out
+
+
+DRAIN_EDIT = {"none": D_NONE, "open": D_OPEN, "slab": D_SLAB, "ditch": D_DITCH}
+DRAIN_EDIT_W = {D_OPEN: 0.6, D_SLAB: 0.7, D_DITCH: 0.8}          # a drain's width when the edit gives none and there was none
+WALK_MAT = {"pavers": M_PAVERS, "concrete": M_CONCRETE}
+
+
+def side_edits(ways: list) -> int:
+    """The sides of the stretches changed in the editor (RoadEdit.sides, l: left of the line's direction = side 1, r:
+    right = -1): the kerb, the footway, the drain and its width, the shoulder take what the edit sets, over the stage's
+    own cross-section and the hand-laid sites'. The footway's paving (`walk_mat`) and the guardrail (`guard`) are kept on
+    the way by side for the overlays and the barriers; a kerb set by an edit is laid on its own side only (`kerb_edit`;
+    2, painted, is kind 2 in the kerb lines). Returns the sides changed."""
+    n = 0
+    for w in ways:
+        sides = (w.get("edit") or {}).get("sides")
+        if not isinstance(sides, dict):
+            continue
+        for key, side in (("l", 1), ("r", -1)):
+            se = sides.get(key)
+            if not isinstance(se, dict) or not se:
+                continue
+            p = dict(w["profile"][side])            # (the sites' profiles are not shared, but a copy costs nothing)
+            if se.get("kerb") in (0, 1, 2):
+                p["kerb"] = int(se["kerb"])
+                w["kerb_edit"] = True                # its kerbs are laid side by side (the stage's go along both sides)
+            if se.get("walk") is not None:
+                p["sidewalk"] = max(0.0, min(12.0, float(se["walk"])))
+            if se.get("drain") in DRAIN_EDIT:
+                p["drain"] = DRAIN_EDIT[se["drain"]]
+                if p["drain"] == D_NONE:
+                    p["drain_w"] = 0.0
+                elif p["drain_w"] <= 0:
+                    p["drain_w"] = DRAIN_EDIT_W[p["drain"]]
+            if se.get("drainW") is not None and p["drain"] != D_NONE:
+                p["drain_w"] = max(0.2, min(4.0, float(se["drainW"])))
+            if se.get("shoulder") is not None:
+                p["shoulder"] = max(0.0, min(6.0, float(se["shoulder"])))
+            w["profile"] = {**w["profile"], side: p}
+            if se.get("walkMat") in WALK_MAT:
+                w.setdefault("walk_mat", {})[side] = WALK_MAT[se["walkMat"]]
+            if isinstance(se.get("guard"), bool):
+                w.setdefault("guard", {})[side] = se["guard"]
+            n += 1
+    return n
+
+
+def node_edits(rows: list | None = None) -> list[dict]:
+    """Nodes of the city's roads changed in the editor (public/edits/city-edits.json "nodes", or `rows`; src/roads/types.ts
+    NodeEdit): moved (x, y), taken out (del), or new (an id from NEW_NODE up, on `way` after node `after`, at x, y).
+    The entries for one node are merged in the file's order; the list is in the order the nodes first appear."""
+    merged: dict[int, dict] = {}
+    for r in (_edit_rows("nodes") if rows is None else rows):
+        try:
+            nid = int(r["id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        merged.setdefault(nid, {}).update(r)
+    return [{**r, "id": n} for n, r in merged.items()]
+
+
+def apply_node_edits(roads: list, points: list, edits: list, stats: Counter) -> tuple[list, list]:
+    """osm["roads"] (wid, tags, xy, ids) and osm["points"] (nid, tags, x, y) with the editor's node edits. New nodes go
+    into their way right after the first time its `after` node comes (in the file's order, so a new node can follow
+    another new one); then moved nodes take their new place in every way they are on (a junction moves with all its
+    roads); then taken-out nodes leave every way, except where that would leave fewer than two (a ring closed on one
+    of them is closed again on its next node). Points on a moved node move with it; those on a taken-out node go.
+    Ways that no edit touches stay the same objects."""
+    ins = [e for e in edits if e["id"] >= NEW_NODE and "way" in e and "after" in e and "x" in e and "y" in e and not e.get("del")]
+    new = {e["id"] for e in ins}
+    moves = {e["id"]: (float(e["x"]), float(e["y"])) for e in edits if "x" in e and "y" in e and not e.get("del") and e["id"] not in new}
+    dels = {e["id"] for e in edits if e.get("del")}
+    out = list(roads)
+    if ins:
+        at = {wid: i for i, (wid, _t, _xy, _ids) in enumerate(out)}
+        for e in ins:
+            i = at.get(int(e["way"]))
+            if i is None:
+                stats["nodes_new_no_way"] += 1
+                continue
+            wid, t, xy, ids = out[i]
+            hit = np.flatnonzero(np.asarray(ids) == int(e["after"]))
+            if not len(hit):
+                stats["nodes_new_no_after"] += 1
+                continue
+            j = int(hit[0]) + 1
+            out[i] = (wid, t, np.insert(np.asarray(xy, np.float64), j, (float(e["x"]), float(e["y"])), axis=0),
+                      np.insert(np.asarray(ids, np.int64), j, e["id"]))
+            stats["nodes_new"] += 1
+    if moves or dels:
+        mv = np.fromiter(moves, np.int64, len(moves))
+        dl = np.fromiter(dels, np.int64, len(dels))
+        # the ways with any of those nodes, found in one pass over all the node ids
+        lens = np.fromiter((len(r[3]) for r in out), np.int64, len(out))
+        every = np.concatenate([np.asarray(r[3], np.int64) for r in out]) if out else np.zeros(0, np.int64)
+        hit = np.isin(every, np.concatenate([mv, dl]))
+        for i in np.unique(np.repeat(np.arange(len(out)), lens)[hit]).tolist():
+            wid, t, xy, ids = out[i]
+            ids = np.asarray(ids, np.int64)
+            m, d = np.isin(ids, mv), np.isin(ids, dl)
+            xy = np.array(xy, np.float64)
+            for j in np.flatnonzero(m):
+                xy[j] = moves[int(ids[j])]
+            stats["node_moves_in_ways"] += int(m.sum())
+            if d.any():
+                closed = len(ids) > 2 and ids[0] == ids[-1]
+                keep = ~d
+                if int(keep.sum()) - (1 if closed and keep[0] else 0) < 2:
+                    stats["node_dels_kept"] += 1               # the way would be gone: the node stays on it
+                else:
+                    xy, ids = xy[keep], ids[keep]
+                    if closed and ids[0] != ids[-1]:
+                        xy, ids = np.vstack([xy, xy[:1]]), np.append(ids, ids[0])
+                    stats["node_dels_in_ways"] += int(d.sum())
+            out[i] = (wid, t, xy, ids)
+    pts = points
+    if moves or dels:
+        pts = [(nid, t, *moves[nid]) if nid in moves else (nid, t, x, y) for nid, t, x, y in points if nid not in dels]
+    return out, pts
 
 
 def edit_pieces(wid: int, line: LineString, ids: list, edits: list, syn: dict) -> list:
@@ -317,10 +474,7 @@ def edit_pieces(wid: int, line: LineString, ids: list, edits: list, syn: dict) -
     for a, b in zip(ts[:-1], ts[1:]):
         if b - a < 1e-6:
             continue
-        edit = None
-        for e in edits:                           # the last edit that covers the stretch
-            if e["t0"] <= a + 1e-9 and e["t1"] >= b - 1e-9:
-                edit = e
+        edit = merge_edits([e for e in edits if e["t0"] <= a + 1e-9 and e["t1"] >= b - 1e-9], a, b)
         (pa, na, ka), (pb, nb, kb) = point(a), point(b)
         pc, pi = [pa], [na]
         for k in range(len(cs)):
@@ -337,6 +491,55 @@ def edit_pieces(wid: int, line: LineString, ids: list, edits: list, syn: dict) -
         if len(pc) >= 2 and LineString(pc).length > 0.5:
             out.append((LineString(pc), pi, edit, a, b))
     return out
+
+
+def merge_edits(cover: list, a: float, b: float) -> dict | None:
+    """The edits that cover a piece of a way (from t a to b) as one: the broadest first, each narrower one over it (a
+    stretch's lanes over the whole road's, its left kerb over the whole road's left footway: `sides` and `marks` merge
+    field by field), in the file's order where they are as broad. One edit is itself. A new centreline (`line`) is only
+    its own stretch's. `_from` keeps the edits it was made of: their bus stops and bumps are each laid once, on the
+    pieces of the stretch they were put on."""
+    if len(cover) <= 1:
+        return cover[0] if cover else None
+    out: dict = {}
+    for e in sorted(cover, key=lambda e: -(e["t1"] - e["t0"])):
+        for k, v in e.items():
+            if k in ("sides", "marks") and isinstance(v, dict) and isinstance(out.get(k), dict):
+                if k == "sides":
+                    out[k] = {sd: {**(out[k].get(sd) or {}), **(v.get(sd) or {})} for sd in set(out[k]) | set(v)}
+                else:
+                    out[k] = {**out[k], **v}
+            elif k == "line" and not (abs(e["t0"] - a) < 1e-9 and abs(e["t1"] - b) < 1e-9):
+                continue
+            else:
+                out[k] = v
+    out["_from"] = cover
+    return out
+
+
+def way_pieces(roads: list, dom, redits: dict, syn: dict, stats: Counter):
+    """The OSM ways this stage builds (osm["roads"] after the node edits), in its order, as the pieces the editor's
+    stretches cut them into: (wid, tags, class, the whole way's line, its one-way tag, the piece's line, its node ids,
+    its edit or None, t0, t1, whether the way was cut), leaving out the pieces the editor hid. Lines run in the way's
+    direction (a "oneway=-1" way turned round). tools/editor/edit_index.py lays the ways out with it too."""
+    for wid, t, xy, ids in roads:
+        cls = CLS.get(t.get("highway"))
+        if cls is None or t.get("area") == "yes" or t.get("tunnel") not in (None, "no") or wid in cuts.DROP:
+            continue
+        whole = line = LineString(xy)
+        if line.length < 0.5 or not line.intersects(dom):
+            continue
+        oneway = t.get("oneway") in ("yes", "1", "true", "-1") or t.get("junction") in ("roundabout", "circular")
+        if t.get("oneway") == "-1":
+            line = LineString(line.coords[::-1]); ids = ids[::-1]
+        # (a way with stretches changed in the editor goes on as its pieces; a stretch picked by its nodes is measured
+        # on the line as it is now laid out)
+        pe = edits_on(line, ids, redits[wid]) if wid in redits else None
+        for pl, pids, edit, ta, tb in (edit_pieces(wid, line, ids, pe, syn) if pe else [(line, ids, None, 0.0, 1.0)]):
+            if edit and edit.get("hidden"):
+                stats["edit_hidden"] += 1
+                continue
+            yield wid, t, cls, whole, oneway, pl, pids, edit, ta, tb, bool(pe)
 
 
 def fix_lanes(ways: list, stats: Counter) -> None:
@@ -599,11 +802,24 @@ def _tiles(cells: list) -> dict:
             sidewalks = shapely.make_valid(sidewalks.difference(land))
         if floor is not None and not sidewalks.is_empty:
             sidewalks = shapely.make_valid(sidewalks.difference(shapely.union_all([floor, band]) if band is not None else floor))
+        swm = _T.get("swm")
         for q in _polys(sidewalks, rect):
             if q.area < 0.8:
                 continue                        # a sliver left between two buildings
             c = q.representative_point()
-            tl["sidewalks"].append((q, M_PAVERS if _density(_T["cover"], c.x, c.y) > 0.22 else M_CONCRETE))
+            m0 = M_PAVERS if _density(_T["cover"], c.x, c.y) > 0.22 else M_CONCRETE
+            hits = swm[1].query(q, predicate="intersects") if swm else []
+            if not len(hits):
+                tl["sidewalks"].append((q, m0))
+                continue
+            # a footway whose paving was set in the editor: its own strip takes that paving (where two set differently
+            # overlap, concrete's is laid first), the rest of the polygon keeps the area's
+            rest = q
+            for m in sorted({swm[2][h] for h in hits}):
+                zone = shapely.union_all([swm[0][h] for h in hits if swm[2][h] == m]).buffer(0.1, quad_segs=2)
+                tl["sidewalks"] += [(g, m) for g in _polys(shapely.make_valid(rest.intersection(zone)), rect)]
+                rest = shapely.make_valid(rest.difference(zone))
+            tl["sidewalks"] += [(g, m0) for g in _polys(rest, rect)]
         # median islands: what is left of the corridors between paired carriageways. Narrow ones are paved, wide ones
         # planted; none under an elevated deck, in a cutting (those are modelled) or in water
         md = _local("md", big) if _T["md"][1] is not None else []
@@ -640,15 +856,20 @@ def _tiles(cells: list) -> dict:
                 if de:
                     kl = kl.difference(shapely.union_all(de))                  # not across a road where it goes onto a deck
                 shapely.prepare(roads)
-                for g in _lines(kl, rect):
-                    if g.length < 0.5:
-                        continue
-                    mid = g.interpolate(0.5, normalized=True)
-                    a = g.interpolate(max(0.0, g.project(mid) - 0.3)); b = g.interpolate(min(g.length, g.project(mid) + 0.3))
-                    tx, ty = b.x - a.x, b.y - a.y
-                    n = math.hypot(tx, ty) or 1.0
-                    left = Point(mid.x - ty / n * 0.35, mid.y + tx / n * 0.35)
-                    tl["kerbs"].append((g if roads.contains(left) else LineString(list(g.coords)[::-1]), 1))
+                kp = _local("kp", big) if _T.get("kp") else []
+                kpu = shapely.union_all(kp) if kp else None
+                for g0 in _lines(kl, rect):
+                    # (kind 2 where the editor painted a side's kerb)
+                    for g, kind in (((g0, 1),) if kpu is None else
+                                    [(q, 2) for q in _lines(g0.intersection(kpu), rect)] + [(q, 1) for q in _lines(g0.difference(kpu), rect)]):
+                        if g.length < 0.5:
+                            continue
+                        mid = g.interpolate(0.5, normalized=True)
+                        a = g.interpolate(max(0.0, g.project(mid) - 0.3)); b = g.interpolate(min(g.length, g.project(mid) + 0.3))
+                        tx, ty = b.x - a.x, b.y - a.y
+                        n = math.hypot(tx, ty) or 1.0
+                        left = Point(mid.x - ty / n * 0.35, mid.y + tx / n * 0.35)
+                        tl["kerbs"].append((g if roads.contains(left) else LineString(list(g.coords)[::-1]), kind))
         # laterite shoulders
         sh = _local("sh", big)
         if sh:
@@ -1057,44 +1278,62 @@ def write_way_index(ways: list) -> None:
                      if r.get("surface") in OVERRIDE_TAG and "way" in r]
         except (ValueError, OSError):
             baked = []
-    roads_baked = []
+    roads_baked, more = [], {}
     if EDITS.exists():
         try:
-            roads_baked = json.loads(EDITS.read_text()).get("roads", [])
+            d = json.loads(EDITS.read_text())
+            roads_baked = d.get("roads", [])
+            # the node edits and the signals set by hand, as baked (only when the edits file has them)
+            more = {k: d[k] for k in ("nodes", "signals") if k in d}
         except (ValueError, OSError):
             roads_baked = []
-    (dst.parent / "ways-baked.json").write_text(json.dumps({"v": 1, "baked": baked, "roads": roads_baked}, separators=(",", ":")))
+    (dst.parent / "ways-baked.json").write_text(json.dumps({"v": 1, "baked": baked, "roads": roads_baked, **more}, separators=(",", ":")))
 
 
-def write_edit_index(ways: list) -> None:
-    """public/data/v1/ways-edit.json: every road of the detail area (not the paths) as the stage left it, for the
-    editor's road picking and stretch edits: id, class, width (dm), lanes, flags (1 one-way, 2 bridge, 4 roundabout,
-    8 a stretch changed in the editor), name (index into `names`, -1 none), the stretch of the way it is (t0, t1 in
-    1/10000), surface material, and the centreline simplified to 1 m as x0, y0, dx, dy ... in metres. A way the editor
-    cut is several rows with the same id."""
+def write_edit_index(ways: list, dst: Path | None = None) -> None:
+    """public/data/v1/ways-edit.json (version 2): every road of the detail area (not the paths) as the stage left it, for
+    the editor's road picking, stretch edits and node edits. Rows [id, class, width (dm), lanes, flags (1 one-way,
+    2 bridge, 4 roundabout, 8 a stretch changed in the editor, 16 lit), name (index into `names`, -1 none), the stretch
+    of the way it is (t0, t1 in 1/10000), surface material, flat, nids, prof]:
+      flat: every vertex of the line as the stage left it (not simplified), in `q` metres (decimetres): x0, y0, dx, dy ...
+      nids: the node ids of those vertices, the first one whole and then the differences ([] when the ids and the
+            vertices do not line up, which the stage's moves are meant never to let happen);
+      prof: the two sides' cross-sections, left (of the line's direction) then right: kerb (0 none, 1, 2 painted),
+            footway (dm), drain (D_*), drain width (dm), shoulder (dm); null when not known (tools/editor/edit_index.py).
+    A way the editor cut is several rows with the same id."""
     import json
+    dm = lambda v: int(round(float(v) * 10))
     names: dict[str, int] = {}
-    out = []
+    out, unaligned = [], 0
     for w in ways:
         if w["cls"] in PATHS or w["line"].length < 4:
             continue
         mid = w["line"].interpolate(0.5, normalized=True)
         if not in_detail(mid.x, mid.y):
             continue
-        q = np.round(np.asarray(w["line"].simplify(1.0).coords)[:, :2]).astype(np.int64)
-        flat = [int(q[0, 0]), int(q[0, 1])]
-        for i in range(1, len(q)):
-            flat += [int(q[i, 0] - q[i - 1, 0]), int(q[i, 1] - q[i - 1, 1])]
+        q = np.round(np.asarray(w["line"].coords)[:, :2] * 10).astype(np.int64)
+        flat = np.vstack([q[:1], np.diff(q, axis=0)]).ravel().tolist()
+        ids = [int(n) for n in w["ids"]]
+        if len(ids) == len(q):
+            nids = [ids[0]] + [b - a for a, b in zip(ids, ids[1:])]
+        else:
+            nids = []
+            unaligned += 1
+        pr = w.get("profile")
+        prof = None if pr is None else [v for s in (1, -1) for v in (int(pr[s]["kerb"]), dm(pr[s]["sidewalk"]), int(pr[s]["drain"]),
+                                                                    dm(pr[s]["drain_w"]), dm(pr[s]["shoulder"]))]
         nm = w.get("name") or ""
         if nm and nm not in names:
             names[nm] = len(names)
-        flags = (1 if w["oneway"] else 0) | (2 if w["bridge"] else 0) | (4 if w["roundabout"] else 0) | (8 if w.get("edit") else 0)
+        flags = (1 if w["oneway"] else 0) | (2 if w["bridge"] else 0) | (4 if w["roundabout"] else 0) | (8 if w.get("edit") else 0) \
+            | (16 if w.get("lit") else 0)
         out.append([int(w["id"]), int(w["cls"]), int(round(w["width"] * 10)), int(w["lanes"]), flags, names.get(nm, -1),
-                    int(round(w.get("t0", 0.0) * 1e4)), int(round(w.get("t1", 1.0) * 1e4)), int(w.get("mat", -1)), flat])
-    dst = CACHE.parent.parent / "public" / "data" / "v1" / "ways-edit.json"
+                    int(round(w.get("t0", 0.0) * 1e4)), int(round(w.get("t1", 1.0) * 1e4)), int(w.get("mat", -1)), flat, nids, prof])
+    dst = dst or CACHE.parent.parent / "public" / "data" / "v1" / "ways-edit.json"
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(json.dumps({"v": 1, "names": list(names), "ways": out}, separators=(",", ":")))
-    print(f"  editor's road index: {len(out)} ways -> {dst.name} ({dst.stat().st_size / 1e6:.2f} MB)", file=sys.stderr)
+    dst.write_text(json.dumps({"v": 2, "q": 0.1, "names": list(names), "ways": out}, separators=(",", ":")))
+    print(f"  editor's road index: {len(out)} ways -> {dst.name} ({dst.stat().st_size / 1e6:.2f} MB)"
+          f"{f'; {unaligned} with node ids not lined up with their vertices' if unaligned else ''}", file=sys.stderr)
 
 
 # ------------------------------------------------------------------------------------------- signalised junctions
@@ -1139,13 +1378,21 @@ SIGNALS_SEEN = {
 }
 
 
+def signal_edits() -> tuple[set[int], set[int]]:
+    """The edits file's "signals": the junction nodes given signals, and those whose signals were taken away ("off");
+    the last entry for a node holds."""
+    state: dict[int, bool] = {}
+    for e in _edit_rows("signals"):
+        if "node" in e:
+            state[int(e["node"])] = bool(e.get("off"))
+    return {n for n, o in state.items() if not o}, {n for n, o in state.items() if o}
+
+
 def signal_nodes() -> set[int]:
-    """SIGNALS_SEEN and the edits file's "signals" entries, as OSM node ids."""
-    out = {n for nodes in SIGNALS_SEEN for n in nodes}
-    if EDITS.exists():
-        import json
-        out |= {int(e["node"]) for e in json.loads(EDITS.read_text()).get("signals", []) if "node" in e}
-    return out
+    """SIGNALS_SEEN and the edits file's "signals" entries, as OSM node ids; a node whose signals were taken away is
+    left out, and so is the junction of SIGNALS_SEEN it is one of."""
+    on, off = signal_edits()
+    return ({n for nodes in SIGNALS_SEEN if not off.intersection(nodes) for n in nodes} | on) - off
 
 
 def signal_sites(points: list, ground: list, junction_nodes: set, on_road, on_sidewalk, extra: list | None = None) -> list[dict]:
@@ -1357,48 +1604,43 @@ def run() -> None:
     redits, syn_nodes = road_edits(), {}
     if redits:
         print(f"  {sum(len(v) for v in redits.values())} road stretches changed in the editor (public/edits/city-edits.json)", file=sys.stderr)
+    # nodes moved, added and taken out in the editor: before any way is built, so every road on a node follows it
+    nedits = node_edits()
+    if nedits:
+        osm["roads"], osm["points"] = apply_node_edits(osm["roads"], osm["points"], nedits, stats)
+        print(f"  {len(nedits)} road nodes changed in the editor: {stats['nodes_new']} added, {stats['node_moves_in_ways']} moved "
+              f"and {stats['node_dels_in_ways']} taken out where ways have them ({stats['nodes_new_no_way'] + stats['nodes_new_no_after']} "
+              f"new ones found no place, {stats['node_dels_kept']} kept where a way would have gone)", file=sys.stderr)
     ways = []
-    for wid, t, xy, ids in osm["roads"]:
-        hw = t.get("highway")
-        cls = CLS.get(hw)
-        if cls is None or t.get("area") == "yes" or t.get("tunnel") not in (None, "no") or wid in cuts.DROP:
-            continue
-        line = LineString(xy)
-        if line.length < 0.5 or not line.intersects(dom):
-            continue
+    for wid, t, cls, whole, oneway, line, ids, edit, ta, tb, cut in way_pieces(osm["roads"], dom, redits, syn_nodes, stats):
         # a way of the first city (as its roads were chosen before the east came): its surface is read from the first
         # city's imagery and building cover alone, so the calls there stay as they were
-        first = line.intersects(first_dom)
-        oneway = t.get("oneway") in ("yes", "1", "true", "-1") or t.get("junction") in ("roundabout", "circular")
-        if t.get("oneway") == "-1":
-            line = LineString(line.coords[::-1]); ids = ids[::-1]
+        first = whole.intersects(first_dom)
         width = way_width(t, cls, oneway)
         try:
             layer = max(-5, min(5, int(t.get("layer", 0))))
         except ValueError:
             layer = 0
         bridge = t.get("bridge") not in (None, "no")
-        # (a way with stretches changed in the editor goes on as its pieces)
-        for line, ids, edit, ta, tb in (edit_pieces(wid, line, ids, redits[wid], syn_nodes) if wid in redits else [(line, ids, None, 0.0, 1.0)]):
-            if edit and edit.get("hidden"):
-                stats["edit_hidden"] += 1
-                continue
-            mid = line.interpolate(0.5, normalized=True)
-            surf = (t.get("surface") or "").split(";")[0]
-            if wid in overrides:
-                surf = overrides[wid]
-            if edit and edit.get("surface") in OVERRIDE_TAG:
-                surf = OVERRIDE_TAG[edit["surface"]]
-            ways.append({"id": wid, "cls": cls, "line": line, "ids": ids, "oneway": oneway, "width": width,
-                         "lanes": lanes_of(t, cls, oneway, width), "layer": layer, "bridge": bridge,
-                         "lit": t.get("lit") == "yes", "sidewalk": t.get("sidewalk") or t.get("sidewalk:both"),
-                         "surface_tag": surf, "maxspeed": t.get("maxspeed"), "name": t.get("name"),
-                         "roundabout": t.get("junction") in ("roundabout", "circular"),
-                         "service": t.get("service"), "density": density_at(mid.x, mid.y, first), "first": first,
-                         # the width is somebody's measurement (a width or a lane count), not a default by class
-                         "w_tag": bool(t.get("width") or t.get("lanes")),
-                         **({"t0": ta, "t1": tb} if wid in redits else {}),
-                         **({"edit": edit, "realigned": bool(edit.get("line"))} if edit else {})})
+        mid = line.interpolate(0.5, normalized=True)
+        surf = (t.get("surface") or "").split(";")[0]
+        if wid in overrides:
+            surf = overrides[wid]
+        if edit and edit.get("surface") in OVERRIDE_TAG:
+            surf = OVERRIDE_TAG[edit["surface"]]
+        # one way or two as the edit says (in the line's direction: the markings, the lanes each way, the signals'
+        # approaches and the traffic follow); the width stays the way's own unless the edit gives one
+        ow = edit["oneway"] if edit and isinstance(edit.get("oneway"), bool) else oneway
+        ways.append({"id": wid, "cls": cls, "line": line, "ids": ids, "oneway": ow, "width": width,
+                     "lanes": lanes_of(t, cls, ow, width), "layer": layer, "bridge": bridge,
+                     "lit": t.get("lit") == "yes", "sidewalk": t.get("sidewalk") or t.get("sidewalk:both"),
+                     "surface_tag": surf, "maxspeed": t.get("maxspeed"), "name": t.get("name"),
+                     "roundabout": t.get("junction") in ("roundabout", "circular"),
+                     "service": t.get("service"), "density": density_at(mid.x, mid.y, first), "first": first,
+                     # the width is somebody's measurement (a width or a lane count), not a default by class
+                     "w_tag": bool(t.get("width") or t.get("lanes")),
+                     **({"t0": ta, "t1": tb} if cut else {}),
+                     **({"edit": edit, "realigned": bool(edit.get("line"))} if edit else {})})
     stats["ways"] = len(ways)
     fix_lanes(ways, stats)
     for w in ways:
@@ -1680,6 +1922,10 @@ def run() -> None:
         w["profile"] = prof
     cuts.profiles(ways)
     earthworks.profiles(ways)
+    if redits:
+        n_sides = side_edits(ways)                   # (the editor's word is the last)
+        if n_sides:
+            stats["edit_sides"] = n_sides
     stats["sidewalk_sides"] = sum(1 for w in ways for s in (-1, 1) if w["profile"][s]["sidewalk"] > 0)
     stats["drain_sides"] = sum(1 for w in ways for s in (-1, 1) if w["profile"][s]["drain"] != D_NONE)
     stats["kerb_sides"] = sum(1 for w in ways for s in (-1, 1) if w["profile"][s]["kerb"])
@@ -1948,6 +2194,7 @@ def run() -> None:
                 by_mat[M_RUNWAY].append(line.buffer(wdt / 2, cap_style="flat", join_style="mitre"))
 
     sw_strips, kerb_zones, unkerbed, drains, shoulders = [], [], [], [], []
+    sw_mats, painted = [], []         # footways paved as an edit says (strip, material); painted kerbs' zones (edits)
     for w in ground:
         if w["cls"] in PATHS:
             continue
@@ -1964,6 +2211,8 @@ def run() -> None:
                 c = w["line"].offset_curve(sgn * (off + p["sidewalk"] / 2), join_style="round", quad_segs=3)
                 if not c.is_empty:
                     sw_strips.append(c.buffer(p["sidewalk"] / 2, cap_style="flat", join_style="round", quad_segs=3))
+                    if side in w.get("walk_mat", ()):
+                        sw_mats.append((sw_strips[-1], w["walk_mat"][side]))
                 off += p["sidewalk"]
             if p["drain"] != D_NONE:
                 c = w["line"].offset_curve(sgn * (off + p["drain_w"] / 2 + 0.05), join_style="round", quad_segs=3)
@@ -1973,7 +2222,18 @@ def run() -> None:
                 c = w["line"].offset_curve(sgn * (hw + p["shoulder"] / 2), join_style="round", quad_segs=3)
                 if not c.is_empty:
                     shoulders.append(c.buffer(p["shoulder"] / 2, cap_style="flat", quad_segs=2))
-        if anyk:
+        if w.get("kerb_edit"):
+            # a stretch whose kerbs the editor set: a zone on each kerbed side (a painted kerb's also marks its lines
+            # painted), and the sides without one kept clear of kerbs
+            for side in (-1, 1):
+                k = w["profile"][side]["kerb"]
+                if k:
+                    kerb_zones.append(w["line"].buffer(side * (hw + 0.6), single_sided=True))
+                    if k == 2:
+                        painted.append(kerb_zones[-1])
+                else:
+                    unkerbed.append(w["line"].buffer(side * (hw + 0.4), single_sided=True))
+        elif anyk:
             kerb_zones.append(w["line"].buffer(hw + 0.6, cap_style="flat", quad_segs=3))
         else:
             unkerbed.append(w["poly"].buffer(0.4, quad_segs=2))
@@ -2002,6 +2262,10 @@ def run() -> None:
           "cut": (shapely.union_all(cut["bands"]) if cut["bands"] else None, shapely.union_all(cut["kerb_bands"]) if cut["kerb_bands"] else None,
                   shapely.union_all(cut["areas"]) if cut["areas"] else None, shapely.union_all(cut["clear"]) if cut["clear"] else None),
           "deck": ([d[0] for d in deck_polys], shapely.STRtree([d[0] for d in deck_polys]) if deck_polys else None, [d[1] for d in deck_polys])}
+    if sw_mats:          # (the editor's: footways paved as set, painted kerbs)
+        _T["swm"] = ([s for s, _ in sw_mats], shapely.STRtree([s for s, _ in sw_mats]), [m for _, m in sw_mats])
+    if painted:
+        _T["kp"] = (painted, shapely.STRtree(painted))
     nx_c, ny_c = int((DETAIL[2] - DETAIL[0]) / CHUNK), int((DETAIL[3] - DETAIL[1]) / CHUNK)
     cells = [(ci, cj) for cj in range(ny_c) for ci in range(nx_c)]
     batches = [cells[i:i + 16] for i in range(0, len(cells), 16)]
@@ -2042,7 +2306,23 @@ def run() -> None:
         return sw_tree0 is not None and len(sw_tree0.query(Point(x, y), predicate="intersects")) > 0
     seen = signal_nodes()
     seen_xy = [(n, *node_xy[n]) for n in sorted(seen) if n in node_xy and elev.get(n, 0.0) <= 0.3]
-    sites = signal_sites(osm["points"], ground, {int(n) for n, _, _, _ in junctions} | seen, on_road, on_sidewalk, extra=seen_xy)
+    sig_points = osm["points"]
+    _on, off = signal_edits()
+    if off:
+        # junctions whose signals were taken away in the editor: no signal mapped within 40 m of the node stays (a
+        # junction's signals are mapped on its approaches and crossings too), nor a junction seen with signals there
+        at = {int(nid): (x, y) for nid, t, x, y in osm["points"] if int(nid) in off}
+        oxy = np.array([node_xy.get(n) or at[n] for n in sorted(off) if n in node_xy or n in at], np.float64).reshape(-1, 2)
+
+        def near_off(x: float, y: float) -> bool:
+            return len(oxy) > 0 and float(np.min(np.hypot(oxy[:, 0] - x, oxy[:, 1] - y))) <= 40.0
+        n0 = len(seen_xy)
+        seen_xy = [s for s in seen_xy if not near_off(s[1], s[2])]
+        sig_points = [p for p in osm["points"] if not ((p[1].get("highway") == "traffic_signals" or p[1].get("crossing") == "traffic_signals")
+                                                       and near_off(p[2], p[3]))]
+        stats["signals_taken_away"] = len(off)
+        stats["signal_points_dropped"] = len(osm["points"]) - len(sig_points) + n0 - len(seen_xy)
+    sites = signal_sites(sig_points, ground, {int(n) for n, _, _, _ in junctions} | seen, on_road, on_sidewalk, extra=seen_xy)
     stats["signal_nodes_seen"] = len(seen_xy)
     write_signals(sites)
     stats["signal_sites"] = len(sites)
@@ -2052,22 +2332,29 @@ def run() -> None:
     # ---------------------------------------------------------------- markings
     marks = []   # (LineString, type, width_m)
     for w in ground:
-        if w["mat"] not in ASPHALTS + (M_CONCRETE,) or w["cls"] in PATHS or w["cls"] in (12, 13, 14):
+        # markings set in the editor (centre none/dash/solid, lanes, edges): an edited stretch with them is marked on
+        # any class of road, wherever its surface takes paint
+        mk = (w.get("edit") or {}).get("marks")
+        mk = mk if isinstance(mk, dict) else None
+        if w["mat"] not in ASPHALTS + (M_CONCRETE,) or w["cls"] in PATHS or (w["cls"] in (12, 13, 14) and mk is None):
             continue
         line, hw = w["line"], w["width"] / 2
         if line.length < 15:
             continue
         major = w["cls"] in MAJOR or w["cls"] in (4, 9)
-        if w["cls"] in (10, 11) and not w["lanes"] >= 2 and w["width"] < 6.5:
+        if mk is None and w["cls"] in (10, 11) and not w["lanes"] >= 2 and w["width"] < 6.5:
             continue
-        if w["cls"] in (10, 11) and rnd(w["id"], 41) > 0.35:     # most side streets are unmarked
+        if mk is None and w["cls"] in (10, 11) and rnd(w["id"], 41) > 0.35:     # most side streets are unmarked
             continue
-        if not w["oneway"] and w["width"] >= 5.5:
+        centre = (mk or {}).get("centre")
+        if not w["oneway"] and centre in ("dash", "solid"):
+            marks.append((line, MK_CENTRE_DASH if centre == "dash" else MK_CENTRE_SOLID, 0.12))
+        elif not w["oneway"] and centre != "none" and w["width"] >= 5.5:
             marks.append((line, MK_CENTRE_DASH if not (w["cls"] in (1, 2) and w["width"] >= 12) else MK_CENTRE_SOLID, 0.12))
         lanes = w["lanes"]
         per_dir = lanes if w["oneway"] else max(1, lanes // 2)
         sh = w.get("sh", 0.0)                 # paved shoulder on the right of a one-way carriageway
-        if per_dir >= 2:
+        if per_dir >= 2 and (mk or {}).get("lanes") is not False:
             lw = ((w["width"] - sh) if w["oneway"] else hw) / per_dir
             for li in range(1, per_dir):
                 o = (-hw + sh + li * lw) if w["oneway"] else (li * lw)
@@ -2075,7 +2362,8 @@ def run() -> None:
                     c = line.offset_curve(sgn * o if not w["oneway"] else o)
                     if not c.is_empty:
                         marks.append((c, MK_LANE_DASH, 0.12))
-        if major and w["width"] >= 6:
+        edges = (mk or {}).get("edges")
+        if (edges is None and major and w["width"] >= 6) or (edges is True and w["width"] >= 4.5):
             for sgn in (1, -1):
                 c = line.offset_curve(sgn * (hw - 0.35) if not (sh and sgn < 0) else -(hw - sh - 0.1))
                 if not c.is_empty:
@@ -2123,19 +2411,34 @@ def run() -> None:
     # ---------------------------------------------------------------- guardrails and median barriers
     # Steel W-beam along motorways, trunk roads and their links outside the built-up area; concrete barriers on the
     # medians of dual motorways and trunk roads (the N1 and the Tema motorway in the reference pass).
+    # A side whose guardrail was set in the editor has a steel rail (on any class of road) or none, whatever the rule
+    # says; where that side has a footway or a drain, the rail stands beyond them (the clipping below keeps rails off
+    # footways). The median barriers stay as they are.
     guards = []
     for w in ground:
-        if w["cls"] not in (0, 1, 5, 6) or w["line"].length < 40:
+        ge = w.get("guard") or {}
+        std = w["cls"] in (0, 1, 5, 6) and w["line"].length >= 40
+        if not std and not ge:
             continue
         hw = w["width"] / 2
         for side in (-1, 1):
             p = w["profile"][side]
+            if ge.get(side):
+                o = hw + p["shoulder"] + 0.5 if p["sidewalk"] == 0 and p["drain"] == D_NONE else \
+                    hw + (0.18 if p["kerb"] else 0.0) + p["sidewalk"] + (p["drain_w"] + 0.1 if p["drain"] != D_NONE else 0.0) + 0.5
+                c = w["line"].offset_curve(side * o)
+                if not c.is_empty:
+                    guards.append((c, G_RAIL))
+            if not std:
+                continue
             if w.get("median_side") == side:
                 if w.get("median_gap", 0) > 0.6 and w["id"] < ways[w["partner"]]["id"]:
                     c = w["line"].offset_curve(side * (hw + w["median_gap"] / 2))
                     if not c.is_empty:
                         guards.append((c, G_CONCRETE))
                 continue
+            if side in ge:
+                continue                               # (set in the editor: above)
             if w["density"] < 0.12 and p["sidewalk"] == 0 and not w.get("walled"):
                 c = w["line"].offset_curve(side * (hw + p["shoulder"] + 0.5))
                 if not c.is_empty:
@@ -2191,13 +2494,77 @@ def run() -> None:
             yield p.x, p.y, tx / n, ty / n
             s += step
 
+    def lights_along(w: dict, lt: dict) -> None:
+        """The street lights (or poles) an edit sets along a stretch, instead of the stage's: single, solar or double
+        lights every `spacing` m, each standing where the stage stands its own; or utility poles with their cable spans,
+        as the stage lays them. On the left, the right, both (a pair at each step) or alternating (left first; poles
+        alternate as the left)."""
+        hw, key = w["width"] / 2, w["id"]
+        kind, sel = lt.get("kind"), lt.get("side")
+        step = max(6.0, float(lt.get("spacing") or 34.0))
+        sides = {"l": (1,), "r": (-1,), "both": (1, -1)}.get(sel, (1,))
+        if kind in ("single", "solar", "double"):
+            typ = F[{"single": "streetlight", "solar": "streetlight_solar", "double": "streetlight_double"}[kind]]
+            for k, (x, y, tx, ty) in enumerate(along(w["line"], step, step * rnd(key, 3))):
+                for side in ((1 if k % 2 == 0 else -1,) if sel == "alt" else sides):
+                    p = w["profile"][side]
+                    off = hw + (0.18 if p["kerb"] else 0) + max(0.6, p["sidewalk"] - 0.4)
+                    nx, ny = -ty * side, tx * side
+                    px, py = x + nx * off, y + ny * off
+                    if free(px, py, 0.3, allow_sidewalk=True) and not on_road(px, py, 0.4):
+                        # (a double's two arms reach across: one over the road, one over the footway)
+                        furn.append((typ, px, py, math.atan2(-nx, -ny), 0))
+        elif kind == "pole":
+            for side in sides:
+                p = w["profile"][side]
+                off = hw + (0.18 if p["kerb"] else 0) + p["sidewalk"] + (p["drain_w"] + 0.35 if p["drain"] else 0.6)
+                prev = None
+                for x, y, tx, ty in along(w["line"], step, (10.0 + 15.0 * rnd(key, 9)) % step):
+                    nx, ny = -ty * side, tx * side
+                    px, py = x + nx * off, y + ny * off
+                    if not free(px, py, 0.25):
+                        prev = None
+                        continue
+                    lamp = rnd(int(px * 10) ^ int(py * 10), 13) < 0.4
+                    variant = 0 if rnd(key, 15) < 0.6 else 1
+                    furn.append((F["utility_pole_lamp"] if lamp else F["utility_pole"], px, py, math.atan2(-nx, -ny), variant))
+                    if prev is not None:
+                        furn.append((-1, prev[0], prev[1], px, py))
+                    prev = (px, py)
+
+    def palms_along(w: dict, tr: dict) -> None:
+        """Palms an edit sets along a stretch, every `spacing` m on its side(s): on the footway where there is one, else
+        1.2 m out past the kerb and the drain; sized to the nearest of the runtime's four sizes (0.8 + 0.12 * variant,
+        src/render/props.ts), one up or down by the spot's hash."""
+        sel = tr.get("side")
+        if sel not in ("l", "r", "both"):
+            return
+        hw, key = w["width"] / 2, w["id"]
+        step = max(4.0, float(tr.get("spacing") or 15.0))
+        size = float(tr.get("size") or 1.0)
+        v0 = min(range(4), key=lambda v: abs(0.8 + 0.12 * v - size))
+        for x, y, tx, ty in along(w["line"], step, step * rnd(key, 53)):
+            for side in {"l": (1,), "r": (-1,), "both": (1, -1)}[sel]:
+                p = w["profile"][side]
+                kw = 0.18 if p["kerb"] else 0.0
+                walk = p["sidewalk"] > 0
+                off = hw + kw + (max(0.6, p["sidewalk"] - 0.5) if walk else (p["drain_w"] + 0.1 if p["drain"] else 0.0) + 1.2)
+                nx, ny = -ty * side, tx * side
+                px, py = x + nx * off, y + ny * off
+                if (free(px, py, 0.6, allow_sidewalk=True) and not on_road(px, py, 0.6)) if walk else free(px, py, 0.6):
+                    h = hash32(((int(px * 10) * 73856093) ^ (int(py * 10) * 19349663)) & 0xFFFFFFFF)
+                    furn.append((F["palm"], px, py, (h & 1023) / 1024.0 * 2 * math.pi, min(3, max(0, v0 + (h >> 10) % 3 - 1))))
+
     for w in ground:
         cls, hw, key = w["cls"], w["width"] / 2, w["id"]
         if cls in PATHS or w["line"].length < 20:
             continue
         lit_road = w["lit"] or cls in MAJOR
+        ed = w.get("edit") or {}
         # streetlights
-        if lit_road:
+        if isinstance(ed.get("lights"), dict):
+            lights_along(w, ed["lights"])               # (the editor's, instead of the stage's lights and poles)
+        elif lit_road:
             if "median_side" in w and w.get("median_gap", 0) > 0.8:
                 if key < ways[w["partner"]]["id"]:
                     side = w["median_side"]
@@ -2237,8 +2604,8 @@ def run() -> None:
                 if prev is not None:
                     furn.append((-1, prev[0], prev[1], px, py))   # cable span marker (handled below)
                 prev = (px, py)
-        # billboards on majors
-        if cls in (1, 2, 3, 6, 7) and w["density"] > 0.03:
+        # billboards on majors (none along a stretch the editor cleared of them)
+        if cls in (1, 2, 3, 6, 7) and w["density"] > 0.03 and ed.get("boards") is not False:
             for x, y, tx, ty in along(w["line"], 150 + 160 * rnd(key, 17), 60 + 80 * rnd(key, 19)):
                 side = 1 if rnd(int(x) ^ int(y), 23) < 0.5 else -1
                 p = w["profile"][side]
@@ -2248,8 +2615,8 @@ def run() -> None:
                 if free(px, py, 3.5):
                     big = rnd(int(px), 31) < 0.6
                     furn.append((F["billboard_large"] if big else F["billboard_medium"], px, py, math.atan2(tx, ty) + side * 0.35, 0))
-        # roadside trade: container kiosks, small kiosks, umbrella stalls
-        if cls in (1, 2, 3, 4, 6, 7, 9, 10, 11) and w["density"] > 0.18:
+        # roadside trade: container kiosks, small kiosks, umbrella stalls (none where the editor cleared them)
+        if cls in (1, 2, 3, 4, 6, 7, 9, 10, 11) and w["density"] > 0.18 and ed.get("trade") is not False:
             rate = 0.5 if cls in MAJOR else 0.28 if cls in (4, 9) else 0.09
             for x, y, tx, ty in along(w["line"], 14.0, 14.0 * rnd(key, 37)):
                 if rnd(int(x * 3) ^ int(y * 3), 41) > rate:
@@ -2264,7 +2631,24 @@ def run() -> None:
                 rad = 3.2 if typ == F["kiosk_container"] else 1.3
                 if free(px, py, rad):
                     furn.append((typ, px, py, math.atan2(-nx, -ny), int(r * 1000) % 8))
-        # (no palms on the medians: that is where the street lights stand; Kobina, 12 Oct 2026)
+        # (no palms on the medians: that is where the street lights stand; Kobina, 12 Oct 2026); palms the editor set
+        if isinstance(ed.get("trees"), dict):
+            palms_along(w, ed["trees"])
+
+    # the mapped street lamps along a stretch whose lights the editor set are among the lights it replaces
+    lit_ed = [w for w in ground if isinstance((w.get("edit") or {}).get("lights"), dict) and w["cls"] not in PATHS]
+    lit_tree = shapely.STRtree([w["line"] for w in lit_ed]) if lit_ed else None
+
+    def lamp_replaced(x: float, y: float) -> bool:
+        if lit_tree is None:
+            return False
+        pt = Point(x, y)
+        for i in lit_tree.query(pt.buffer(30.0, quad_segs=2)):
+            w = lit_ed[i]
+            s_ = w["line"].project(pt)
+            if 1.0 < s_ < w["line"].length - 1.0 and w["line"].distance(pt) <= w["width"] / 2 + 4.0:
+                return True
+        return False
 
     # OSM-mapped furniture
     for nid, t, x, y in osm["points"]:
@@ -2272,6 +2656,9 @@ def run() -> None:
             continue
         hwv, tc = t.get("highway"), t.get("traffic_calming")
         if hwv == "street_lamp":
+            if lamp_replaced(x, y):
+                stats["edit_mapped_lamps_replaced"] += 1
+                continue
             # mapped lamps sit where the mapper clicked, often on the road's own line: move those to the nearest kerb
             if on_road(x, y, 0.4):
                 near = surf_tree.query(Point(x, y).buffer(0.4, quad_segs=2), predicate="intersects")
@@ -2329,6 +2716,32 @@ def run() -> None:
                 furn2.append((F["giveway_sign"], px, py, heading, 0))
             elif rnd(n, 67) < 0.15 and w["cls"] in (2, 3, 4):
                 furn2.append((F["name_sign"], px, py, heading, 0))
+    def tangent_at(w: dict, pt: Point):
+        """the point of way w's line nearest pt, and the line's direction there"""
+        s = w["line"].project(pt)
+        p = w["line"].interpolate(s); q = w["line"].interpolate(min(w["line"].length, s + 1)); r0 = w["line"].interpolate(max(0, s - 1))
+        tx, ty = q.x - r0.x, q.y - r0.y
+        nn = math.hypot(tx, ty) or 1
+        return p, tx / nn, ty / nn
+
+    def bus_stop(w: dict, p, tx: float, ty: float, x: float, y: float, side: int, shelter: bool) -> None:
+        """a bus stop (a pole, or a shelter) on `side` of way w beside its point p; (x, y) is where it was mapped"""
+        pr = w["profile"][side]
+        off = w["width"] / 2 + (0.18 if pr["kerb"] else 0) + max(0.9, pr["sidewalk"] - 0.6)
+        nx, ny = -ty * side, tx * side
+        # beside the road it serves, and not on another one (a lay-by, a service road, the other carriageway)
+        bx, by, rr = p.x + nx * off, p.y + ny * off, (1.2 if shelter else 0.3)
+        for extra in (0.0, 1.0, 2.0, 3.5, 5.0, 7.0):
+            if not on_road(bx + nx * extra, by + ny * extra, rr):
+                bx, by = bx + nx * extra, by + ny * extra
+                break
+        else:
+            if on_road(x, y, rr):
+                stats["bus_stops_no_room"] += 1
+                return
+            bx, by = x, y                    # where it was mapped
+        furn2.append((F["bus_shelter"] if shelter else F["bus_stop_pole"], bx, by, math.atan2(-nx, -ny), 0))
+
     # snap bus stops and speed bumps to their road
     for item in furn:
         if isinstance(item[0], str):
@@ -2345,31 +2758,45 @@ def run() -> None:
             if not best:
                 continue
             w = best[1]
-            s = w["line"].project(pt)
-            p = w["line"].interpolate(s); q = w["line"].interpolate(min(w["line"].length, s + 1)); r0 = w["line"].interpolate(max(0, s - 1))
-            tx, ty = q.x - r0.x, q.y - r0.y
-            nn = math.hypot(tx, ty) or 1
-            tx, ty = tx / nn, ty / nn
+            p, tx, ty = tangent_at(w, pt)
             if kind == "bump":
                 furn2.append((F["speed_bump"], p.x, p.y, math.atan2(tx, ty), int(min(255, w["width"] * 10))))
                 continue
             side = 1 if (tx * (y - p.y) - ty * (x - p.x)) > 0 else -1
-            pr = w["profile"][side]
-            off = w["width"] / 2 + (0.18 if pr["kerb"] else 0) + max(0.9, pr["sidewalk"] - 0.6)
-            nx, ny = -ty * side, tx * side
             shelter = t.get("shelter") == "yes" or (w["cls"] in MAJOR and rnd(int(x * 10), 71) < 0.45)
-            # beside the road it serves, and not on another one (a lay-by, a service road, the other carriageway)
-            bx, by, rr = p.x + nx * off, p.y + ny * off, (1.2 if shelter else 0.3)
-            for extra in (0.0, 1.0, 2.0, 3.5, 5.0, 7.0):
-                if not on_road(bx + nx * extra, by + ny * extra, rr):
-                    bx, by = bx + nx * extra, by + ny * extra
-                    break
-            else:
-                if on_road(x, y, rr):
-                    stats["bus_stops_no_room"] += 1
+            bus_stop(w, p, tx, ty, x, y, side, shelter)
+    # bus stops and speed bumps added in the editor: on the stretch they were put on (its piece on the ground nearest
+    # them, within 30 m; not the nearest road, which at a junction can be another), on the side and with the shelter
+    # the edit says
+    by_edit: dict[int, list] = defaultdict(list)
+    src: dict[int, dict] = {}
+    for w in ground:
+        if not w.get("edit") or w["cls"] in PATHS:
+            continue
+        for e in w["edit"].get("_from") or [w["edit"]]:        # (a piece two edits cover: each one's own)
+            if e.get("stops") or e.get("bumps"):
+                by_edit[id(e)].append(w)
+                src[id(e)] = e
+    for k, pieces in by_edit.items():
+        e = src[k]
+        for kind, rows in (("stop", e.get("stops") or []), ("bump", e.get("bumps") or [])):
+            for r in rows:
+                try:
+                    x, y = float(r["x"]), float(r["y"])
+                except (KeyError, TypeError, ValueError):
                     continue
-                bx, by = x, y                    # where it was mapped
-            furn2.append((F["bus_shelter"] if shelter else F["bus_stop_pole"], bx, by, math.atan2(-nx, -ny), 0))
+                pt = Point(x, y)
+                w = min(pieces, key=lambda q: q["line"].distance(pt))
+                if w["line"].distance(pt) > 30.0:
+                    stats["edit_stops_off_road"] += 1
+                    continue
+                p, tx, ty = tangent_at(w, pt)
+                if kind == "bump":
+                    furn2.append((F["speed_bump"], p.x, p.y, math.atan2(tx, ty), int(min(255, w["width"] * 10))))
+                    stats["edit_bumps"] += 1
+                else:
+                    bus_stop(w, p, tx, ty, x, y, 1 if r.get("side") == "l" else -1, bool(r.get("shelter")))
+                    stats["edit_stops"] += 1
     spans = [f for f in furn if f[0] == -1]
     furn = [f for f in furn if isinstance(f[0], int) and f[0] >= 0] + furn2
     # poles and boards are taller than a deck is high: none under or through an elevated road (a billboard stood up
@@ -2377,7 +2804,7 @@ def run() -> None:
     decks_up = [b["line"].buffer(b["width"] / 2 + 0.8, cap_style="flat", quad_segs=2) for b in bridges if float(np.max(b["e"])) > 1.2]
     if decks_up and furn:
         dtree_up = shapely.STRtree(decks_up)
-        tall = {F["streetlight"], F["streetlight_double"], F["streetlight_solar"], F["utility_pole"], F["utility_pole_lamp"]}
+        tall = {F["streetlight"], F["streetlight_double"], F["streetlight_solar"], F["utility_pole"], F["utility_pole_lamp"], F["palm"]}
         boards = {F["billboard_large"], F["billboard_medium"]}
         gone = set()
         for i, f in enumerate(furn):

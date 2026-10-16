@@ -144,8 +144,9 @@ export interface VegAreaRec { id: string; name: string; ring: [number, number][]
 /** wall materials (pipeline plots.py MAT) */
 export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding'] as const;
 
-/** one of the city's compound walls changed in the editor */
-export interface WallEdit { hidden?: boolean; h?: number; mat?: number; colour?: string }
+/** one of the city's compound walls changed in the editor; `pts`: its line moved, turned or reshaped (local metres,
+ *  every point; none: as the data has it) */
+export interface WallEdit { hidden?: boolean; h?: number; mat?: number; colour?: string; pts?: [number, number][] }
 
 /** a wall drawn in the editor: along the ground through its points (local metres), its height (m), material (WALL_MATS)
  *  and colour; it is kept in the block of its first point */

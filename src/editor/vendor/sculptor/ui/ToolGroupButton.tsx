@@ -18,8 +18,11 @@ import { toolBlocked } from '../../../toolAvailability';
 
 export interface GroupTool {
   id: ToolId;
+  /** its name, in the flyout and the button's tooltip */
   label: string;
   icon: string;
+  /** Accra Flight: how it is used, for its tooltips only (the flyout shows the name) */
+  hint?: string;
 }
 
 const LONG_PRESS_MS = 350;
@@ -85,7 +88,7 @@ export default function ToolGroupButton({
     <div className="tool-group-btn" ref={wrapRef}>
       <button
         className={`tool ${isActive ? 'tool-active' : ''} ${why ? 'tool-off' : ''}`}
-        title={why ? `${title ?? current.label}: not available: ${why}` : `${current.label}${title ? ` · ${title}` : ''} (hold for more)`}
+        title={why ? `${title ?? current.label}: not available: ${why}` : `${current.label}${current.hint ? `: ${current.hint}` : ''}${title ? ` · ${title}` : ''} (hold for more)`}
         aria-disabled={!!why}
         onClick={onClick}
         onPointerDown={startPress}
@@ -113,7 +116,7 @@ export default function ToolGroupButton({
               key={t.id}
               className={`tgb-item ${t.id === current.id ? 'tgb-item-on' : ''}`}
               disabled={!!toolBlocked(t.id)}
-              title={toolBlocked(t.id) ? `Not available: ${toolBlocked(t.id)}` : undefined}
+              title={toolBlocked(t.id) ? `Not available: ${toolBlocked(t.id)}` : t.hint}
               onClick={() => pick(t.id)}
             >
               <Icon name={t.icon} />

@@ -41,6 +41,10 @@ const wallPacks = new Map<string, Promise<WallData>>();
 const MAX_PACKS = 12;          // building and road packs of the ~6 packs around the camera
 const vegPacks = new Map<string, Promise<VegPack>>();
 let vegDensity = 1;
+/** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
+ *  browser's cache */
+let reloads = 0;
+const url = (file: string) => dataRoot + file + (reloads ? `?reload=${reloads}` : '');
 
 function getPack(file: string): { pack: Promise<DecodedPack>; cached: boolean } {
   const hit = packs.get(file);
@@ -49,7 +53,7 @@ function getPack(file: string): { pack: Promise<DecodedPack>; cached: boolean } 
     packs.set(file, hit);                      // LRU touch
     return { pack: hit, cached: true };
   }
-  const p = fetchContainer(dataRoot + file).then(({ container, bytes }) => decodePack(container, bytes));
+  const p = fetchContainer(url(file)).then(({ container, bytes }) => decodePack(container, bytes));
   p.catch(() => packs.delete(file));
   packs.set(file, p);
   while (packs.size > MAX_PACKS) packs.delete(packs.keys().next().value as string);
@@ -63,7 +67,7 @@ function getWalls(file: string): { pack: Promise<WallData>; cached: boolean } {
     wallPacks.set(file, hit);
     return { pack: hit, cached: true };
   }
-  const p = fetchContainer(dataRoot + file).then(({ container, bytes }) => decodeWalls(container, bytes));
+  const p = fetchContainer(url(file)).then(({ container, bytes }) => decodeWalls(container, bytes));
   p.catch(() => wallPacks.delete(file));
   wallPacks.set(file, p);
   while (wallPacks.size > MAX_PACKS) wallPacks.delete(wallPacks.keys().next().value as string);
@@ -77,7 +81,7 @@ function getVeg(file: string): { pack: Promise<VegPack>; cached: boolean } {
     vegPacks.set(file, hit);
     return { pack: hit, cached: true };
   }
-  const p = fetchContainer(dataRoot + file).then(({ container, bytes }) => decodeVeg(container, bytes));
+  const p = fetchContainer(url(file)).then(({ container, bytes }) => decodeVeg(container, bytes));
   p.catch(() => vegPacks.delete(file));
   vegPacks.set(file, p);
   while (vegPacks.size > MAX_PACKS) vegPacks.delete(vegPacks.keys().next().value as string);
@@ -112,7 +116,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
   if (m.kind === 'landmark') {
     // a hand-built model: its file read and made ready to draw here (nothing is kept: the browser's cache holds the file)
     const entry = LANDMARKS[m.cj];
-    const res = await fetch(dataRoot + m.file);
+    const res = await fetch(url(m.file));
     if (!res.ok) throw new Error(`${m.file}: ${res.status}`);
     const glb = await res.arrayBuffer();
     if (cancelled.delete(m.id)) {
@@ -285,6 +289,9 @@ scope.onmessage = (e: MessageEvent) => {
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
+  } else if (m.type === 'flush') {
+    packs.clear(); wallPacks.clear(); vegPacks.clear();
+    reloads++;
   } else if (m.type === 'zones') {
     setRoadZones(m.zones);
   } else if (m.type === 'sculpt') {

@@ -24,6 +24,7 @@ import { MAX_ZOOM_SPEED, MIN_ZOOM_SPEED } from '@sculptor/viewport/zoomGesture';
 import { gizmoFor } from '../../../accra';
 import { finishArea, undoAreaPoint } from '../../../modules/roads';
 import { toolBarFor } from '../../../extensions';
+import { SelectionTail } from '../../../selection';
 import { SURFACES } from '../../../../roads/ways';
 import {
   addRoadPoint,
@@ -52,7 +53,8 @@ import { WALL_MATS } from '../../../../data/worldEdits';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
-function MiniSlider({
+/** (Accra Flight: exported for the extensions' own tool bars, src/editor/selection.tsx) */
+export function MiniSlider({
   label,
   value,
   min,
@@ -330,7 +332,7 @@ export default function ToolOptions() {
   const Bar = toolBarFor(tool);
   if (navMode) {
     content = armedWith(`${cameraMode} camera`, cameraMode === 'fly'
-      ? 'drag to look round · W A S D fly · E / Q up and down · Shift boost' : cameraMode === 'pan' ? 'drag to pan · scroll to zoom' : 'drag to orbit · scroll to zoom');
+      ? 'drag to look round · W A X D fly · Space / Q up and down · Shift boost' : cameraMode === 'pan' ? 'drag to pan · scroll to zoom' : 'drag to orbit · scroll to zoom');
   } else if (Bar) {
     // (an extension's tool: its own bar, src/editor/extensions.ts)
     content = <Bar />;
@@ -583,5 +585,6 @@ export default function ToolOptions() {
     content = needsSelection(tool);
   }
 
-  return <div className="tool-options">{content}</div>;
+  // Accra Flight: while the ground is selected, every tool's options end with Deselect (src/editor/selection.tsx)
+  return <div className="tool-options">{content}<SelectionTail /></div>;
 }

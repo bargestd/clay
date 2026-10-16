@@ -26,6 +26,8 @@ export class FreeCamera {
   private readonly right = new THREE.Vector3();
   private readonly prev = new THREE.Vector3();
   onKey: (code: string) => void = () => {};
+  /** the editor is open: S and E are its tools (scale, smooth), so the camera flies back on X and up on Space only */
+  editorKeys = false;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly terrain: TerrainSampler, private readonly limits: Bounds) {
     camera.rotation.order = 'YXZ';
@@ -116,10 +118,10 @@ export class FreeCamera {
       this.right.crossVectors(this.fwd, THREE.Object3D.DEFAULT_UP).normalize();
       const s = this.flySpeed * dt;
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) p.addScaledVector(this.fwd, s);
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) p.addScaledVector(this.fwd, -s);
+      if (this.keys.has(this.editorKeys ? 'KeyX' : 'KeyS') || this.keys.has('ArrowDown')) p.addScaledVector(this.fwd, -s);
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) p.addScaledVector(this.right, s);
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) p.addScaledVector(this.right, -s);
-      if (this.keys.has('KeyE') || this.keys.has('Space')) p.y += s;
+      if ((!this.editorKeys && this.keys.has('KeyE')) || this.keys.has('Space')) p.y += s;
       if (this.keys.has('KeyQ') || this.keys.has('KeyC')) p.y -= s;
     }
     const L = this.limits;

@@ -44,7 +44,10 @@ export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;
 export interface GenDrawnRoads { type: 'drawnRoads'; id: number; entities: EntityBase[] }
 /** the editor's sculpting changed (src/gen/sculpt.ts): these blocks' tiles as they now are (null: no longer sculpted) */
 export interface GenSculpt { type: 'sculpt'; grid: Omit<SculptData, 'tiles'>; tiles: Record<string, Float32Array | null> }
-export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt;
+/** the editor's Reload (src/editor/reloadCanvas.ts): the packs held are forgotten and fetched again, past the browser's
+ *  cache, so chunks made after it read the data files as they are now (after a bake) */
+export interface GenFlush { type: 'flush' }
+export type GenRequest = GenInit | GenChunk | GenCancel | GenZones | GenEdits | GenDrawnRoads | GenSculpt | GenFlush;
 
 export interface GenChunkResult {
   type: 'chunk';

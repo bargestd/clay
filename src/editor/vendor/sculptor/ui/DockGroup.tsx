@@ -26,16 +26,72 @@ import {
 } from '@sculptor/state/dockZones';
 import { DOCK_SIDES } from '@sculptor/state/dockLayout';
 import { useDockZones } from '@sculptor/state/dockStore';
-import { dockTabIndex } from './dockTabs';
+import { dockTabIndex, type DockTab } from './dockTabs';
 import { Icon } from './icons';
 
 export interface DockGroupProps {
   readonly zone: DockZone;
+  /**
+   * (Accra Flight) Leave the header out: the side columns' groups have theirs in
+   * a row of its own over the rail and the pane (`DockGroupHeader`, App.tsx).
+   */
+  readonly headless?: boolean;
 }
 
-export default function DockGroup({ zone }: DockGroupProps) {
-  const zones = useDockZones((s) => s.zones);
+/** The glyph says which way the panel goes when it shuts: a column folds back
+ *  to its own edge, a strip drops to the floor. */
+function minimiseIconFor(zone: DockZone): string {
+  if (zoneEnd(zone) === ZONE_ENDS.BOTTOM) return 'chevronDown';
+  return zoneSide(zone) === DOCK_SIDES.LEFT ? 'panelLeftClose' : 'panelRightClose';
+}
+
+/** What a header holds: the tab's glyph and name, and the control that shuts the group. */
+function HeaderContent({ zone, tab }: { readonly zone: DockZone; readonly tab: DockTab }) {
   const minimise = useDockZones((s) => s.minimiseZone);
+  return (
+    <>
+      <Icon name={tab.icon} size={14} />
+      <span className="dock-group-title">{tab.title}</span>
+      {/* Quiet until the group is pointed at or focused — see the note above. */}
+      <div className="dock-group-actions">
+        <button
+          type="button"
+          className="dock-group-action"
+          title={`Minimise ${tab.title}`}
+          aria-label={`Minimise ${tab.title}`}
+          onClick={() => minimise(zone)}
+        >
+          <Icon name={minimiseIconFor(zone)} size={15} />
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * (Accra Flight) A side column's group header, as a row of its own over that
+ * side's tab rail and the pane (Kobina, 16 Oct 2026: "2 rows (contextual header
+ * row, and a row containing the 2 columns like exists now, tab bar and tab
+ * pane)"). It names the tab showing; with the group minimised it stays, empty
+ * and as wide as the rail, so the rail under it does not move.
+ */
+export function DockGroupHeader({ zone }: { readonly zone: DockZone }) {
+  const zones = useDockZones((s) => s.zones);
+  const tabs = useMemo(() => dockTabIndex(), []);
+  const tab = isZoneOpen(zones, zone) ? tabs.get(zones[zone].activeId!) : undefined;
+  return (
+    <header
+      className={`dock-group-header dock-head dock-head-${zoneSide(zone)}`}
+      data-collapsed={tab ? undefined : 'true'}
+      aria-label={tab?.title}
+    >
+      {tab && <HeaderContent zone={zone} tab={tab} />}
+    </header>
+  );
+}
+
+export default function DockGroup({ zone, headless = false }: DockGroupProps) {
+  const zones = useDockZones((s) => s.zones);
   const tabs = useMemo(() => dockTabIndex(), []);
 
   if (!isZoneOpen(zones, zone)) return null;
@@ -45,33 +101,14 @@ export default function DockGroup({ zone }: DockGroupProps) {
 
   const Panel = tab.Component;
   const end = zoneEnd(zone);
-  // The glyph says which way the panel goes when it shuts: a column folds back
-  // to its own edge, a strip drops to the floor.
-  const minimiseIcon =
-    end === ZONE_ENDS.BOTTOM
-      ? 'chevronDown'
-      : zoneSide(zone) === DOCK_SIDES.LEFT
-        ? 'panelLeftClose'
-        : 'panelRightClose';
 
   return (
     <section className={`dock-group dock-group-${end}`} aria-label={tab.title}>
-      <header className="dock-group-header">
-        <Icon name={tab.icon} size={14} />
-        <span className="dock-group-title">{tab.title}</span>
-        {/* Quiet until the group is pointed at or focused — see the note above. */}
-        <div className="dock-group-actions">
-          <button
-            type="button"
-            className="dock-group-action"
-            title={`Minimise ${tab.title}`}
-            aria-label={`Minimise ${tab.title}`}
-            onClick={() => minimise(zone)}
-          >
-            <Icon name={minimiseIcon} size={15} />
-          </button>
-        </div>
-      </header>
+      {!headless && (
+        <header className="dock-group-header">
+          <HeaderContent zone={zone} tab={tab} />
+        </header>
+      )}
       {/* The panel's container root. Everything about how a panel reflows keys
           off this element's inline size, so it — not the group, and not the
           header — is what carries `container-type` (see styles.css). */}

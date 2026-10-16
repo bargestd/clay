@@ -21,8 +21,12 @@ const bakeState: BakeState = { running: false, stage: '', steps: [], step: 0, st
 /** a step's usual time (s), for the estimate */
 const STEP_S: Record<string, number> = { roads: 130, kits: 25, traffic: 130, plots: 560, pack: 110, copy: 5 };
 
-/** a road edit as the roads stage reads it (what decides whether it is baked) */
-const edKey = (r: Record<string, unknown>) => JSON.stringify(['way', 't0', 't1', 'width', 'lanes', 'surface', 'hidden', 'line'].map((k) => r[k] ?? null));
+/** a value as JSON with its keys in order (src/editor/bake.ts stable) */
+const stable = (v: unknown): string => Array.isArray(v) ? `[${v.map(stable).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().filter((k) => (v as Record<string, unknown>)[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}`
+    : JSON.stringify(v ?? null);
+/** a road edit as the roads stage reads it, everything but its id and note (what decides whether it is baked) */
+const edKey = (r: Record<string, unknown>) => { const { id: _i, note: _n, ...rest } = r; return stable(rest); };
 
 /**
  * The bake: the roads stage (it reads the edits), the interchange and footbridge kits made again from it, the lane graph
@@ -35,12 +39,15 @@ async function bake(root: string): Promise<void> {
   const pipe = `${root}/pipeline`, stage = `${pipe}/cache/bake`, log = `${stage}/bake.log`;
   await mkdir(stage, { recursive: true });
   const read = async (f: string) => { try { return JSON.parse(await readFile(f, 'utf8')) as Record<string, unknown>; } catch { return {}; } };
-  const edits = ((await read(`${root}/public/edits/city-edits.json`)).roads ?? []) as Record<string, unknown>[];
-  const baked = ((await read(`${root}/public/data/v1/ways-baked.json`)).roads ?? []) as Record<string, unknown>[];
-  // what changed since the last bake (new, changed and removed edits), and whether any of it moves the carriageways
+  const file = await read(`${root}/public/edits/city-edits.json`), done = await read(`${root}/public/data/v1/ways-baked.json`);
+  const edits = (file.roads ?? []) as Record<string, unknown>[];
+  const baked = (done.roads ?? []) as Record<string, unknown>[];
+  // what changed since the last bake (new, changed and removed edits), and whether any of it moves the carriageways or
+  // their sides (the plots and walls give way to them): a node moved, added or taken out does
   const now = new Set(edits.map(edKey)), was = new Set(baked.map(edKey));
   const changed = [...edits.filter((r) => !was.has(edKey(r))), ...baked.filter((r) => !now.has(edKey(r)))];
-  const geometry = changed.some((r) => r.width !== undefined || r.lanes !== undefined || r.hidden || r.line);
+  const nodesMoved = stable(file.nodes ?? []) !== stable(done.nodes ?? []);
+  const geometry = nodesMoved || changed.some((r) => r.width !== undefined || r.lanes !== undefined || r.hidden || r.line || r.sides);
   const steps = ['roads', 'kits', ...(geometry ? ['traffic', 'plots'] : []), 'pack', 'copy'];
   Object.assign(bakeState, { running: true, steps, step: 0, stage: steps[0], startedAt: Date.now(), finishedAt: 0, ok: null, error: '', tail: [], again: false,
     estimate: steps.reduce((a, k) => a + (STEP_S[k] ?? 30), 0) });

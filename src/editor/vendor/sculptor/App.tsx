@@ -10,7 +10,7 @@ import ToolOptions from '@sculptor/ui/ToolOptions';
 import StatusBar from '@sculptor/ui/StatusBar';
 import { ContextMenuHost } from '@sculptor/ui/ContextMenu';
 import DockRail from '@sculptor/ui/DockRail';
-import DockGroup from '@sculptor/ui/DockGroup';
+import DockGroup, { DockGroupHeader } from '@sculptor/ui/DockGroup';
 import { StripHeightResizer, StripSplitResizer } from '@sculptor/ui/StripResizer';
 import { DockResizer } from '@sculptor/ui/DockResizer';
 import { buildDockTabs, defaultZoneFor } from '@sculptor/ui/dockTabs';
@@ -130,80 +130,80 @@ export default function App() {
           } as CSSProperties
         }
       >
+        {/* (Accra Flight: one grid, styles.css, so that each side column's group header is a row of its own over
+            that side's rail and pane, and stays, empty, while the group is minimised: Kobina, 16 Oct 2026) */}
+        {editing && <DockGroupHeader zone={DOCK_ZONES.LEFT_TOP} />}
         {editing && <DockRail side={DOCK_SIDES.LEFT} />}
-        <div className="dock-body">
-          <div className="dock-upper">
-            {editing && leftColumn && (
-              <>
-                <aside className="left-dock">
-                  <DockGroup zone={DOCK_ZONES.LEFT_TOP} />
-                </aside>
-                <DockResizer
-                  side={DOCK_SIDES.LEFT}
-                  width={dockWidths.left}
-                  onCommit={setDockWidth}
-                  onReset={resetDockWidth}
-                />
-              </>
-            )}
-            {/* (Accra Flight: the canvas fills this box and takes its cursor per tool from CSS, src/editor/editor.css:
-                Clay baked its tool glyphs into cursors with renderToStaticMarkup, a render inside this one) */}
-            <main
-              className="viewport-host"
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = 'copy';
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const pick = (window as any).__gwmPick;
-                const point = pick?.(e.clientX, e.clientY) ?? null;
-                // (Accra Flight: no GLB import; the game places its own archetypes)
-                const assetId = e.dataTransfer.getData('text/plain');
-                if (assetId && point) placeAsset(assetId, point);
-              }}
-            >
-              <GameViewport />
-            </main>
-            {editing && rightColumn && (
-              <>
-                <DockResizer
-                  side={DOCK_SIDES.RIGHT}
-                  width={dockWidths.right}
-                  onCommit={setDockWidth}
-                  onReset={resetDockWidth}
-                />
-                <aside className="right-dock">
-                  <DockGroup zone={DOCK_ZONES.RIGHT_TOP} />
-                </aside>
-              </>
-            )}
-          </div>
-          {/* The bottom strip spans the whole width between the two rails, the
-              way IntelliJ opens the Terminal — not the width of one dock. With
-              one zone showing it takes the lot; with two it splits. */}
-          {editing && bottomZones.length > 0 && (
-            <>
-              <StripHeightResizer height={bottom.height} onCommit={setBottomHeight} />
-              <div className="dock-strip" data-zones={bottomZones.length}>
-                {bottomZones.includes(DOCK_ZONES.LEFT_BOTTOM) && (
-                  <div className="dock-strip-pane dock-strip-pane-left">
-                    <DockGroup zone={DOCK_ZONES.LEFT_BOTTOM} />
-                  </div>
-                )}
-                {bottomZones.length === 2 && (
-                  <StripSplitResizer split={bottom.split} onCommit={setBottomSplit} />
-                )}
-                {bottomZones.includes(DOCK_ZONES.RIGHT_BOTTOM) && (
-                  <div className="dock-strip-pane dock-strip-pane-right">
-                    <DockGroup zone={DOCK_ZONES.RIGHT_BOTTOM} />
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+        {editing && leftColumn && (
+          <>
+            <aside className="left-dock">
+              <DockGroup zone={DOCK_ZONES.LEFT_TOP} headless />
+            </aside>
+            <DockResizer
+              side={DOCK_SIDES.LEFT}
+              width={dockWidths.left}
+              onCommit={setDockWidth}
+              onReset={resetDockWidth}
+            />
+          </>
+        )}
+        {/* (Accra Flight: the canvas fills this box and takes its cursor per tool from CSS, src/editor/editor.css:
+            Clay baked its tool glyphs into cursors with renderToStaticMarkup, a render inside this one) */}
+        <main
+          className="viewport-host"
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            const pick = (window as any).__gwmPick;
+            const point = pick?.(e.clientX, e.clientY) ?? null;
+            // (Accra Flight: no GLB import; the game places its own archetypes)
+            const assetId = e.dataTransfer.getData('text/plain');
+            if (assetId && point) placeAsset(assetId, point);
+          }}
+        >
+          <GameViewport />
+        </main>
+        {editing && rightColumn && (
+          <>
+            <DockResizer
+              side={DOCK_SIDES.RIGHT}
+              width={dockWidths.right}
+              onCommit={setDockWidth}
+              onReset={resetDockWidth}
+            />
+            <aside className="right-dock">
+              <DockGroup zone={DOCK_ZONES.RIGHT_TOP} headless />
+            </aside>
+          </>
+        )}
+        {editing && <DockGroupHeader zone={DOCK_ZONES.RIGHT_TOP} />}
         {editing && <DockRail side={DOCK_SIDES.RIGHT} />}
+        {/* The bottom strip spans the whole width between the two rails, the
+            way IntelliJ opens the Terminal — not the width of one dock. With
+            one zone showing it takes the lot; with two it splits. */}
+        {editing && bottomZones.length > 0 && (
+          <>
+            <StripHeightResizer height={bottom.height} onCommit={setBottomHeight} />
+            <div className="dock-strip" data-zones={bottomZones.length}>
+              {bottomZones.includes(DOCK_ZONES.LEFT_BOTTOM) && (
+                <div className="dock-strip-pane dock-strip-pane-left">
+                  <DockGroup zone={DOCK_ZONES.LEFT_BOTTOM} />
+                </div>
+              )}
+              {bottomZones.length === 2 && (
+                <StripSplitResizer split={bottom.split} onCommit={setBottomSplit} />
+              )}
+              {bottomZones.includes(DOCK_ZONES.RIGHT_BOTTOM) && (
+                <div className="dock-strip-pane dock-strip-pane-right">
+                  <DockGroup zone={DOCK_ZONES.RIGHT_BOTTOM} />
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
       <StatusBar />
       <ContextMenuHost />

@@ -226,7 +226,8 @@ def write_packs(B: list[dict], R: dict) -> tuple[list[dict], Counter]:
                         cols["rs_rlen"].append(len(r)); cols["rs_v"].append(np.concatenate(([r[0]], np.diff(r, axis=0))))
                     ns += 1
             nl = 0
-            lines = [(g, "kerb", 0) for g, _ in rc.get("kerbs", [])]
+            # (kind 2: a painted kerb, set in the editor; the stage's own are kind 1, the runtime paints some of them)
+            lines = [(g, "kerb_painted" if k == 2 else "kerb", 0) for g, k in rc.get("kerbs", [])]
             lines += [(g, DRAIN_KIND[typ], int(round(dw * 10))) for g, typ, dw in rc.get("drains", [])]
             lines += [(g, MARK_KIND[typ], int(round(min(25.0, wd) * 10))) for g, typ, wd in rc.get("marks", [])]
             lines += [(g, "rail", int(round(gauge * 100))) for g, gauge in rc.get("rails", [])]

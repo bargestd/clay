@@ -146,7 +146,7 @@ function StructureProps({ entity: e }: { entity: EntityBase }) {
           <Btn onClick={reset}>Reset to its site</Btn>
           <Btn onClick={() => useEditor.getState().removeEntities([e.id])}>{d.base ? 'Delete' : 'Hide'}</Btn>
         </div>
-        <Note>Move (M) slides it, Turn (R) swings it about its middle, Stretch (X) lengthens the span or widens the walkway. The road decks under it give way where it stands.</Note>
+        <Note>Move (M) slides it, Turn (R) swings it about its middle, Stretch (S) lengthens the span or widens the walkway. The road decks under it give way where it stands.</Note>
       </>
     );
   }

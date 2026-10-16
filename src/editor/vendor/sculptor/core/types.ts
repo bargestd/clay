@@ -170,7 +170,11 @@ export type ToolId =
   /** Accra Flight: a settlement's outline (src/editor/modules/settlements.tsx) */
   | 'place.settlement'
   /** Accra Flight: click a street to see and set its surface */
-  | 'road.surface';
+  | 'road.surface'
+  /** Accra Flight: the ground selection the brushes keep to (src/editor/selection.tsx): a rectangle, an ellipse, a polygon */
+  | 'mask.rect'
+  | 'mask.ellipse'
+  | 'mask.poly';
 
 export interface BrushSettings {
   radius: number;

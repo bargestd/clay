@@ -48,6 +48,7 @@ import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
 import type { EditorHost } from './editor/host';
+import { readResume } from './editor/resume';
 import type { AreaEdit } from './roads/types';
 import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
@@ -577,7 +578,10 @@ async function main(): Promise<void> {
   const bmView = (b: Bookmark, v: 'overview' | 'low'): View => cam.viewOf(b.x, b.y, b.heading, b.views[v].agl, b.views[v].back);
   const startBm = bookmarks.find((b) => b.id === (params.get('bm') ?? '')) ?? null;
   const hash = location.hash.match(/^#@(-?[\d.]+),(-?[\d.]+)(?:,([\d.]+))?(?:,(-?[\d.]+))?(?:,(-?[\d.]+))?/);
-  if (startBm) cam.set(bmView(startBm, (params.get('view') as 'overview' | 'low') ?? 'overview'));
+  // (a page reloaded while editing starts where the editor's view was: src/editor/resume.ts)
+  const resumed = readResume();
+  if (resumed) cam.set(resumed.pose);
+  else if (startBm) cam.set(bmView(startBm, (params.get('view') as 'overview' | 'low') ?? 'overview'));
   else if (hash) {
     const { x, y } = frame.toLocal(+hash[1], +hash[2]);
     cam.set({ x, y: terrain.heightAt(x, y) + (hash[3] ? +hash[3] : 150), z: -y, yaw: hash[4] ? (-(+hash[4]) * Math.PI) / 180 : 0,

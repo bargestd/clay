@@ -13,6 +13,7 @@ import { groundPointUnder } from '@sculptor/state/canvasMenu';
 import type { PressDrag } from './accra';
 import { host } from './host';
 import { EDITOR_LINE, FatLine } from './fatLine';
+import { addHandleHover } from './handleHover';
 
 export type { Pt } from '../gen/place/geom';
 import type { Pt } from '../gen/place/geom';
@@ -61,6 +62,8 @@ export function drawClick(tool: string, x: number, y: number): void {
   drawDraft(t.closed);
   useEditor.getState().setStatus(`${t.noun}: ${pts.length} point${pts.length > 1 ? 's' : ''} · Enter or a double-click ends it, Esc drops it, Backspace takes a point back`);
 }
+/** how many points the outline being drawn has so far */
+export const drawCount = (): number => pts.length;
 export function drawUndo(tool: string): void { pts.pop(); drawDraft(!!tools.get(tool)?.closed); }
 export function drawCancel(): void { pts = []; if (draft) draft.visible = false; }
 export function drawFinish(tool: string): void {
@@ -118,8 +121,9 @@ useEditor.subscribe((s) => {
   if (owners.length) refreshHandles();
 });
 
-/** the handles shown (null: none), the selected ones larger and orange, and the outline through them when it is known
- *  whether it closes */
+/** the handles shown (null: none): blue, the selected ones larger and green, drawn over the outline through them (in
+ *  the editor's yellow) when it is known whether it closes (Kobina, 16 Oct 2026: the paths yellow, their nodes blue, the
+ *  selected nodes green, the nodes above the path) */
 export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
   const h = host();
   if (!q) { if (handles) handles.visible = false; if (path) path.visible = false; return; }
@@ -130,7 +134,7 @@ export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
         void main() { vSel = sel; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = sel > 0.5 ? 18.0 : 14.0; }`,
       fragmentShader: /* glsl */ `varying float vSel;
         void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = length(p); if (d > 1.0) discard;
-        gl_FragColor = vec4(d > 0.68 ? vec3(1.0) : vSel > 0.5 ? vec3(1.0, 0.55, 0.1) : vec3(0.25, 0.71, 1.0), 1.0); }`,
+        gl_FragColor = vec4(d > 0.68 ? vec3(1.0) : vSel > 0.5 ? vec3(0.2, 0.83, 0.33) : vec3(0.25, 0.71, 1.0), 1.0); }`,
     }));
     handles.name = 'editor_outline_handles';
     handles.frustumCulled = false;
@@ -145,8 +149,9 @@ export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
   // (the line between them follows the ground, a point every few metres, at most a few thousand)
   if (closed === undefined) { if (path) path.visible = false; return; }
   if (!path) {
-    path = new FatLine(8192, EDITOR_LINE.draw, 2, 'editor_outline_path');
-    path.group.renderOrder = 1000;
+    // (no order on its group: three sorts by a group's order before an object's own, which put the path over the nodes;
+    // its lines draw at 999 and 1000, the nodes at 1001, over them)
+    path = new FatLine(8192, EDITOR_LINE.select, 2, 'editor_outline_path');
     h.scene.add(path.group);
   }
   const ring = closed && q.length > 2 ? [...q, q[0]] : q;
@@ -164,9 +169,11 @@ export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
   path.visible = q.length > 1;
 }
 const redraw = () => { if (cur) showHandles(cur.q, cur.owner.closed?.(cur.e)); };
+// the pointer over a node is the node cursor (src/editor/handleHover.ts)
+addHandleHover((ray) => !!cur && handleAt(ray, cur.q) >= 0);
 
-/** the handle under a ray */
-function handleAt(ray: THREE.Ray, q: readonly Pt[]): number {
+/** the handle under a ray (-1: none) */
+export function handleAt(ray: THREE.Ray, q: readonly Pt[]): number {
   const h = host(), v = new THREE.Vector3();
   let best = -1, bd = Infinity;
   q.forEach(([x, y], i) => {

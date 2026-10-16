@@ -11,6 +11,8 @@ import { areaMasks } from './areas';
 import { settlementLayout } from './settlement';
 import { aquaticLayout } from './aquatic';
 import { ghostGeometry, type GhostItem } from './ghost';
+import { setSelection, type Selection } from './selection';
+import type { NodeEdit } from '../../roads/types';
 import type { AquaticRec, SettlementRec, VegAreaRec } from '../../data/worldEdits';
 import { linesGeometry } from './lines';
 import { tunnelsGeometry } from './tunnels';
@@ -39,9 +41,10 @@ export function classAt(ctx: PlaceCtx, x: number, y: number): number | null {
 }
 
 /** the road index, read and packed the first time it is wanted */
-let roadsLoading: Promise<RoadIndex> | null = null;
+let roadsLoading: Promise<RoadIndex> | null = null, roadsRead = 0;
 export function roadsOf(ctx: PlaceCtx): Promise<RoadIndex> {
-  roadsLoading ??= fetch(`${ctx.dataRoot}ways-edit.json`).then((r) => {
+  // (read again after the editor's Reload: past the browser's cache)
+  roadsLoading ??= fetch(`${ctx.dataRoot}ways-edit.json${roadsRead++ ? `?reload=${roadsRead}` : ''}`).then((r) => {
     if (!r.ok) throw new Error(`ways-edit.json ${r.status}`);
     return r.json();
   }).then((d) => {
@@ -59,14 +62,21 @@ type Handler = (m: Record<string, unknown>, ctx: PlaceCtx) => Promise<{ data: un
 
 export const placeHandlers: Record<string, Handler> = {
   /** the road index's arrays, for the page's picking (a copy: the worker keeps its own) */
-  async roads(_m, ctx) {
+  async roads(m, ctx) {
+    // (the editor's Reload reads the file again: a bake may have written it)
+    if (m.fresh) roadsLoading = null;
     const ix = await roadsOf(ctx);
     return { data: ix.p, transfer: [] };
+  },
+  /** the ground selection the brushes keep to (./selection.ts), and its outline for the page to draw */
+  async selection(m) {
+    const segs = setSelection((m.sel ?? null) as Selection | null);
+    return { data: segs, transfer: [segs.buffer] };
   },
   /** the road edits' ghosts as vertex arrays */
   async ghost(m, ctx) {
     const { terrain } = need(ctx), ix = await roadsOf(ctx);
-    const g = ghostGeometry(m.items as GhostItem[], ix, terrain);
+    const g = ghostGeometry(m.items as GhostItem[], ix, terrain, (m.nodes ?? []) as NodeEdit[]);
     return { data: g, transfer: [g.pos.buffer, g.g.buffer, g.c.buffer, g.index.buffer] };
   },
   /** a water body's bed (sculpt tiles) and water (water-class cells) */

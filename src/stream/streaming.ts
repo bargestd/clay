@@ -425,6 +425,12 @@ export class Streaming {
     }
   }
 
+  /** every layer's chunks generated again (the editor's Reload, with the workers' packs forgotten first): what shows
+   *  stays until the new is in */
+  refreshAll(): void {
+    this.refresh(this.layers.map((l) => l.spec.kind), -Infinity, -Infinity, Infinity, Infinity);
+  }
+
   /** a refreshed chunk's old objects go (its new ones are in, it turned out empty, or it was let go) */
   private dropOld(l: Layer, i: number): void {
     const s = l.slots[i], a = s.old;

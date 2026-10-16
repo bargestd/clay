@@ -14,6 +14,7 @@ import { CELL, cellsPerBlock, composePaint } from '../groundPaint';
 import type { TerrainSampler } from '../terrainSampler';
 import type { FrameInfo } from '../../workers/place.worker';
 import { rasterRing } from '../seaOutline';
+import { hasSelection, selectionAt } from './selection';
 import type { Pt } from './geom';
 
 type Rect = [number, number, number, number];
@@ -80,8 +81,9 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
       else hf.data[i] = Math.min(Math.max(v, Math.min(h0, level)), Math.max(h0, level));
     }
   }
-  // what it changed, into the stroke and the ground
+  // what it changed, into the stroke and the ground (inside the selection only, where there is one: ./selection.ts)
   const tiles: Record<string, Float32Array> = {}, rects: Record<string, Rect> = {}, fresh = new Set<string>();
+  const masked = hasSelection();
   const tileOf = (key: string): Float32Array => {
     let t = tiles[key];
     if (!t) {
@@ -94,7 +96,8 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
     return t;
   };
   for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
-    const dv = hf.data[iz * N + ix] - before[iz * N + ix];
+    let dv = hf.data[iz * N + ix] - before[iz * N + ix];
+    if (masked && dv !== 0) dv *= selectionAt(x0 + (gi - R + ix) * c, y0 + (gj - R + iz) * c);
     if (Math.abs(dv) < 1e-5) continue;
     const n = latticeOwners(gi - R + ix, gj - R + iz, f.chunksX, f.chunksY, own);
     for (let k = 0; k < n; k++) {
@@ -199,7 +202,8 @@ export function paintStamp(m: PaintStamp, f: FrameInfo): Record<string, Uint8Arr
       if (d > r || cx < 0 || cy < 0) continue;
       const ci = Math.floor(cx / N), cj = Math.floor(cy / N);
       if (ci >= f.chunksX || cj >= f.chunksY) continue;
-      const w = (1 - smoothstep(m.falloff, 1, r > 0 ? d / r : 0)) * amount * 255;
+      // (inside the selection only, where there is one: ./selection.ts)
+      const w = (1 - smoothstep(m.falloff, 1, r > 0 ? d / r : 0)) * amount * 255 * selectionAt(px, py);
       if (w < 1) continue;
       const key = `${ci},${cj}`, t = (stroke[key] ??= new Uint8Array(N * N)), o = (cy - cj * N) * N + (cx - ci * N);
       t[o] = Math.min(255, t[o] + w);

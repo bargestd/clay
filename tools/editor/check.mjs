@@ -245,7 +245,8 @@ try {
     });
     console.log('landmark:', id);
     if (id) {
-      await page.keyboard.press('KeyF');
+      // (the selection framed: Ctrl/⌘+Shift+0; F is Flatten since 16 Oct 2026)
+      await page.keyboard.press('Control+Shift+Digit0');
       await page.waitForTimeout(5000);
       await page.evaluate(() => window.__accra.idle(60000));
       await shot('15-landmark-selected');
@@ -750,42 +751,40 @@ try {
       console.log(`streets: click on ${at.what} picks`, sel);
       await shot('47-street-picked');
       if (steps.has('roadedit')) {
-        await page.getByRole('button', { name: 'A stretch here' }).click();
-        await page.waitForTimeout(300);
+        // (16 Oct 2026: the road's own Properties change it, the whole road or the stretch between nodes picked on it;
+        // its nodes are dragged in the view: tools/editor/nodecheck.mjs --steps=roads checks those with the pointer)
         const r = await page.evaluate(async () => {
-          const st = window.__accra.editor.store, s = st.getState(), id = s.selectedIds[0], e = s.entities[id];
-          s.pushHistory('Road width');
-          s.updateEntity(id, { data: { ...e.data, width: 18, lanes: 4 } });
+          const re = await import('/src/editor/roadEdit.ts'), s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]];
+          re.patchScope(re.scopeFor(e), (b) => ({ ...b, width: 18, lanes: 4 }), 'Road width');
           await new Promise((res) => setTimeout(res, 300));
-          return { id, edit: window.__accra.editor.host.cityEdits.data.roads.find((x) => `redit:${x.id}` === id) };
+          return { edit: window.__accra.editor.host.cityEdits.data.roads.find((x) => x.way === e.data.way), nodes: re.roadIndex.hasNodes };
         });
-        console.log('roadedit: the stretch', JSON.stringify(r.edit));
-        await page.getByRole('button', { name: 'Reshape' }).click();
-        await page.waitForTimeout(300);
-        // the middle handle dragged 15 m to the side
-        const drag = await page.evaluate(() => {
-          const h = window.__accra.editor.host, s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]], line = e.data.line, k = Math.floor(line.length / 2);
-          const [x, y] = line[k], [x0, y0] = line[0], [x1, y1] = line[line.length - 1], l = Math.hypot(x1 - x0, y1 - y0) || 1;
-          const to = [x - ((y1 - y0) / l) * 15, y + ((x1 - x0) / l) * 15];
+        console.log('roadedit: the road', JSON.stringify(r.edit));
+        // a node of it dragged 15 m to the side (an index with node ids only)
+        const drag = r.nodes ? await page.evaluate(async () => {
+          const re = await import('/src/editor/roadEdit.ts'), h = window.__accra.editor.host, s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]];
+          const ns = re.nowNodes(e.data.way), k = Math.floor(ns.length / 2), a = ns[Math.max(0, k - 1)], b = ns[Math.min(ns.length - 1, k + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          const to = [ns[k].x - ((b.y - a.y) / l) * 15, ns[k].y + ((b.x - a.x) / l) * 15];
           const r = h.canvas.getBoundingClientRect(), V = h.camera.position.constructor;
-          const scr = (px, py) => { const v = new V(px, h.terrain.heightAt(px, py) + 0.5, -py).project(h.camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
-          return { from: scr(x, y), to: scr(to[0], to[1]), k };
-        });
-        await page.mouse.move(drag.from[0], drag.from[1]);
-        await page.mouse.down();
-        await page.mouse.move(drag.to[0], drag.to[1], { steps: 8 });
-        await page.mouse.up();
-        await page.waitForTimeout(400);
+          const scr = (px, py, up) => { const v = new V(px, h.terrain.heightAt(px, py) + up, -py).project(h.camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
+          return { from: scr(ns[k].x, ns[k].y, 0.6), to: scr(to[0], to[1], 0), k, id: ns[k].id };
+        }) : null;
+        if (drag) {
+          await page.mouse.move(drag.from[0], drag.from[1]);
+          await page.mouse.down();
+          await page.mouse.move(drag.to[0], drag.to[1], { steps: 8 });
+          await page.mouse.up();
+          await page.waitForTimeout(400);
+        }
         const after = await page.evaluate(() => {
           const h = window.__accra.editor.host, g = h.scene.getObjectByName('editor_road_ghosts');
-          const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]];
-          return { line: e.data.line, ghost: !!g?.visible, tris: (g?.geometry.index?.count ?? 0) / 3 };
+          return { nodes: h.cityEdits.data.nodes ?? [], ghost: !!g?.visible, tris: (g?.geometry.index?.count ?? 0) / 3 };
         });
-        console.log(`roadedit: handle ${drag.k} dragged, line ${JSON.stringify(after.line)}; ghost ${after.ghost ? 'shown' : 'NOT SHOWN'} (${after.tris} triangles)`);
+        console.log(`roadedit: ${drag ? `node ${drag.id} dragged: ${JSON.stringify(after.nodes)}` : 'no node ids in the index: no node dragged'}; ghost ${after.ghost ? 'shown' : 'NOT SHOWN'} (${after.tris} triangles)`);
         await shot('49-road-edited');
-        // undone: the row and the edit go, nothing is saved
+        // undone: the rows and the edits go, nothing is saved
         await page.evaluate(async () => { const s = window.__accra.editor.store.getState(); for (let i = 0; i < 4; i++) s.undo(); await new Promise((r) => setTimeout(r, 300)); });
-        console.log('roadedit: after undo, edits', await page.evaluate(() => window.__accra.editor.host.cityEdits.data.roads.length));
+        console.log('roadedit: after undo, edits', await page.evaluate(() => { const c = window.__accra.editor.host.cityEdits.data; return c.roads.length + (c.nodes?.length ?? 0); }));
       }
     }
   }

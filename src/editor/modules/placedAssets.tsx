@@ -412,7 +412,7 @@ export function AssetProps({ entity: e }: { entity: EntityBase }) {
           st.updateEntity(e.id, { scale, data: { ...d, model: v } });
         }} />
       </Section>
-      <Note>Move (M) and Turn (R) place it on the ground; Stretch (X) scales it along its own axes. As a placeholder, a hand-built model stands, turns and scales with it (written into the model's own row, which saves it) and the placeholder is not drawn; a custom model of the library is drawn where it is.</Note>
+      <Note>Move (M) and Turn (R) place it on the ground; Stretch (S) scales it along its own axes. As a placeholder, a hand-built model stands, turns and scales with it (written into the model's own row, which saves it) and the placeholder is not drawn; a custom model of the library is drawn where it is.</Note>
       <div className="btn-row">
         <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
       </div>

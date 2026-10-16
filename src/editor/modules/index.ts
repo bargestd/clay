@@ -27,6 +27,7 @@ import { buildingsModule } from './buildings';
 import { assetsModule } from './assets';
 import { landmarksModule } from './landmarks';
 import { fuelModule } from './fuel';
+import { selectionModule } from '../selection';
 import { loadExtensions } from '../extensions';
 
 let done = false;
@@ -56,6 +57,8 @@ export function registerAccraModules(): void {
   registerAccra(landmarksModule());
   // (no rows in Layers: a station is picked in the view or in Fly-to)
   registerAccra(fuelModule());
+  // (no rows: the ground selection the brushes keep to, its marquee tools and their options)
+  registerAccra(selectionModule());
   registerAccra(blocksModule());
   registerAccra(buildingsModule());
   registerAccra(assetsModule());

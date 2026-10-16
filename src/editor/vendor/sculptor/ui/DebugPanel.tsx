@@ -100,12 +100,13 @@ export default function DebugPanel() {
         <div className="kv"><span>Editor entities</span><b>{entityCount}</b></div>
       </Section>
       <Section title="Keyboard Shortcuts" defaultOpen={false}>
-        <div className="kv"><span>W A S D · Q E</span><b>fly · down / up</b></div>
+        <div className="kv"><span>W A S D · Q E</span><b>fly · down / up (editing: W A X D · Q Space)</b></div>
         <div className="kv"><span>Shift · + / −</span><b>boost · speed</b></div>
         <div className="kv"><span>N · P · L · T</span><b>night · perf · labels · editor</b></div>
         <div className="kv"><span>/</span><b>Fly-to search</b></div>
-        <div className="kv"><span>V / M / R / X</span><b>select / move / turn / stretch</b></div>
-        <div className="kv"><span>B · I · F</span><b>blocks · isolate · fly to selection</b></div>
+        <div className="kv"><span>V / M / R / S</span><b>select / move / turn / stretch</b></div>
+        <div className="kv"><span>P · L · F · E · B</span><b>raise · lower · flatten · smooth · paint</b></div>
+        <div className="kv"><span>G · I · Ctrl/⌘+Shift+0</span><b>blocks · isolate · frame the selection</b></div>
         <div className="kv"><span>Ctrl+Z / Ctrl+Y</span><b>undo / redo</b></div>
         <div className="kv"><span>Ctrl+D / Ctrl+S</span><b>duplicate / save</b></div>
         <div className="kv"><span>Del / Esc</span><b>delete / deselect</b></div>

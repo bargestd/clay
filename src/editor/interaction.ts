@@ -125,6 +125,8 @@ export class Interaction {
       h.nav.leftDrag = !s.editing ? 'orbit' : s.navMode ? (s.cameraMode === 'fly' ? 'look' : s.cameraMode) : s.activeTool === 'zoom' ? 'zoom' : 'orbit';
       // (an armed tool keeps its own cursor while the camera drags; the camera tools show the camera's)
       h.nav.cursors = !s.editing || s.navMode;
+      // (the editor's keys: S scale and E smooth, so the camera flies back on X and up on Space)
+      h.cam.editorKeys = s.editing;
       h.nav.zoomSpeed = s.zoomSpeed;
       if (!h.nav.cursors) h.canvas.style.cursor = '';
       if (!s.editing || !strokeToolFor(s.activeTool)) this.ring.visible = false;
@@ -200,7 +202,8 @@ export class Interaction {
 
   private fitBox(): void {
     const e = this.selectedEntity(), b = this.bbox;
-    const on = !!e && !!moduleOf(e)?.bounds?.(e, b) && !b.isEmpty();
+    const m = e ? moduleOf(e) : undefined;
+    const on = !!e && !m?.ownOutline?.(e) && !!m?.bounds?.(e, b) && !b.isEmpty();
     if (on) this.box.box(b);
     this.box.visible = on;
   }

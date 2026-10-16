@@ -12,10 +12,13 @@ import { registerAccraIcons } from './icons';
 import { frameTick } from './frame';
 import { BlocksModal } from './ui/BlocksModal';
 import { CreditsModal } from './ui/Credits';
+import { ReloadVeil } from './reloadCanvas';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
 import { snapshot } from './actions';
 import { roadIndex } from './modules/cityRoads';
+import { readResume, writeResume } from './resume';
+import type { ToolId } from '@sculptor/core/types';
 import '@sculptor/styles.css';
 import '@sculptor/ui/hierarchy.css';
 import './editor.css';
@@ -40,6 +43,7 @@ export function boot(host: EditorHost, api: Api): void {
       <App />
       <BlocksModal />
       <CreditsModal />
+      <ReloadVeil />
     </StrictMode>,
   );
   api.editor = {
@@ -59,4 +63,18 @@ export function boot(host: EditorHost, api: Api): void {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     },
   };
+  // a page reloaded while editing opens editing again, with the tool it had (main.ts put the camera back where it was);
+  // as the page goes, what to come back to is kept (src/editor/resume.ts)
+  const resume = readResume();
+  if (resume) {
+    const s = useEditor.getState();
+    s.setEditing(true);
+    if (resume.tool) s.setTool(resume.tool as ToolId);
+  }
+  const keep = () => {
+    const s = useEditor.getState(), p = host.camera.position;
+    writeResume(s.editing ? { pose: { x: p.x, y: p.y, z: p.z, yaw: host.cam.yaw, pitch: host.cam.pitch }, tool: s.activeTool, at: Date.now() } : null);
+  };
+  addEventListener('pagehide', keep);
+  addEventListener('beforeunload', keep);
 }

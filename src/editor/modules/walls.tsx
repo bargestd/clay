@@ -3,9 +3,11 @@
 // (src/gen/walls.ts) as the buildings are. In an isolated block a click on a wall picks it (a row under the block's
 // Walls, which also lists them all), and Properties sets its height, material and colour; the eye or Delete hides it.
 // The Draw Wall tool lays new walls: click along the ground (a point snaps to a wall's corner within 1.5 m), Enter or a
-// double-click ends it, Esc drops it; they are rows under "Drawn walls", moved and turned with the gizmo, and built by
-// the same code as the city's. Saved in world.json `blocks["ci,cj"].walls` (`edits` by the wall's index in the block,
-// `added`: a drawn wall is kept in the block of its first point).
+// double-click ends it, Esc drops it; they are rows under "Drawn walls", built by the same code as the city's. Any wall
+// selected (Kobina, 16 Oct 2026: "see the wall path and edit the nodes") shows its line and a handle on each corner: a
+// handle is dragged along the ground, a double-click on one takes it out, on the wall adds one there; the gizmo moves
+// and turns the whole wall. Saved in world.json `blocks["ci,cj"].walls` (`edits` by the wall's index in the block, with
+// `pts` when a city wall's line changed; `added`: a drawn wall is kept in the block of its first point).
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
@@ -13,7 +15,7 @@ import { nextId, useEditor } from '@sculptor/state/store';
 import { Btn, Color, Section, Select } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
-import { EDITOR_LINE, FatLine } from '../fatLine';
+import { addOutlineOwner, handleAt, handleDouble, handlePress, type Pt } from '../draw';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
@@ -57,18 +59,27 @@ const distToLine = (x: number, y: number, pts: ArrayLike<number>, from: number, 
 // ------------------------------------------------------------------ the city's walls
 const cityId = (key: string, i: number) => `wall:${key}:${i}`;
 
+/** a city wall's line as the data has it */
+function dataPts(key: string, i: number): Pt[] {
+  const d = loadedWalls(key), out: Pt[] = [];
+  if (!d || i >= d.n) return out;
+  for (let k = d.at[i]; k < d.at[i + 1]; k += 2) out.push([d.pts[k], d.pts[k + 1]]);
+  return out;
+}
+
 function cityWall(key: string, i: number): EntityBase | null {
   const d = loadedWalls(key);
   if (!d || i >= d.n) return null;
   const ed = host().worldEdits.data.blocks[key]?.walls?.edits?.[i] ?? {};
-  const a = d.at[i], b = d.at[i + 1];
+  const q = ed.pts ?? dataPts(key, i);
   let cx = 0, cy = 0;
-  for (let k = a; k < b; k += 2) { cx += d.pts[k]; cy += d.pts[k + 1]; }
-  cx /= (b - a) / 2; cy /= (b - a) / 2;
+  for (const [x, y] of q) { cx += x; cy += y; }
+  cx /= q.length; cy /= q.length;
   return entity({
     id: cityId(key, i), name: `${WALL_MATS[ed.mat ?? d.mat[i]] ?? 'Wall'} ${i}`, kind: 'wall', parentId: `block:${key}:walls`,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !ed.hidden,
-    data: { block: key, i, mat: ed.mat ?? d.mat[i], h: ed.h ?? d.h[i], colour: ed.colour ?? '', src: d.src[i], baseMat: d.mat[i], baseH: d.h[i] },
+    data: { block: key, i, mat: ed.mat ?? d.mat[i], h: ed.h ?? d.h[i], colour: ed.colour ?? '', src: d.src[i], baseMat: d.mat[i], baseH: d.h[i],
+      local: q.map(([x, y]) => [x - cx, y - cy]) },
   });
 }
 
@@ -80,6 +91,9 @@ function writeCity(e: EntityBase): void {
   if (Number(d.h) !== Number(d.baseH)) want.h = +Number(d.h).toFixed(2);
   if (Number(d.mat) !== Number(d.baseMat)) want.mat = Number(d.mat);
   if (d.colour) want.colour = String(d.colour);
+  // (its line, when it was moved, turned or reshaped)
+  const now = wallPts(e), base = dataPts(key, i);
+  if (base.length && (now.length !== base.length || now.some(([x, y], k) => Math.abs(x - base[k][0]) > 0.02 || Math.abs(y - base[k][1]) > 0.02))) want.pts = now;
   const blocks = host().worldEdits.data.blocks;
   const cur = blocks[key]?.walls?.edits?.[i];
   if (JSON.stringify(cur ?? {}) === JSON.stringify(want)) return;
@@ -101,15 +115,43 @@ async function expandWalls(key: string): Promise<void> {
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
 }
 
-// ------------------------------------------------------------------ drawn walls
-/** a drawn wall's line now: its points about its middle, turned and moved with its row */
-function drawnPts(e: EntityBase): [number, number][] {
+// ------------------------------------------------------------------ a wall's line
+/** a wall's line now (drawn or the city's): its points about its middle, turned and moved with its row */
+function wallPts(e: EntityBase): Pt[] {
+  if (!Array.isArray(e.data.local)) return isDrawn(e) ? [] : dataPts(String(e.data.block), Number(e.data.i));
   const w = worldOf(e), c = Math.cos(w.rotationY), s = Math.sin(w.rotationY);
-  return (e.data.local as [number, number][]).map(([u, v]) => [+(w.x + u * c - v * s).toFixed(2), +(-w.z + u * s + v * c).toFixed(2)]);
+  return (e.data.local as Pt[]).map(([u, v]) => [+(w.x + u * c - v * s).toFixed(2), +(-w.z + u * s + v * c).toFixed(2)]);
 }
 
+/** points on the ground (local metres) as a wall's own, about its row's place and turn */
+function localOf(e: EntityBase, q: readonly Pt[]): Pt[] {
+  const w = worldOf(e), c = Math.cos(w.rotationY), s = Math.sin(w.rotationY);
+  return q.map(([x, y]) => { const dx = x - w.x, dy = y + w.z; return [+(dx * c + dy * s).toFixed(3), +(-dx * s + dy * c).toFixed(3)]; });
+}
+
+/** the wall selected alone, if it may be reshaped */
+function selectedWall(): EntityBase | null {
+  const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
+  return s.editing && s.selectedIds.length === 1 && e && isWall(e) && !lockedNow(e) ? e : null;
+}
+
+/** a wall's line set from its handles (the history step is the caller's) */
+const setPts = (id: string) => (q: Pt[]): void => {
+  const cur = useEditor.getState().entities[id];
+  if (cur) useEditor.getState().updateEntity(id, { data: { ...cur.data, local: localOf(cur, q) } });
+};
+// the selected wall's line and corners are the editor's outline (src/editor/draw.ts): its path in yellow, a blue node
+// on each corner (green when picked), picked with Ctrl or Cmd or a box, the picked ones dragged together or deleted
+addOutlineOwner({
+  pts: (e) => (isWall(e) && !lockedNow(e) ? wallPts(e) : null),
+  set: (e, q) => setPts(e.id)(q),
+  closed: () => false,
+  label: () => 'Reshape wall',
+});
+
+// ------------------------------------------------------------------ drawn walls
 function drawnRec(e: EntityBase): WallLine {
-  const r: WallLine = { id: e.id.startsWith('dwall:') ? e.id.slice(6) : e.id, pts: drawnPts(e), h: Number(e.data.h), mat: Number(e.data.mat) };
+  const r: WallLine = { id: e.id.startsWith('dwall:') ? e.id.slice(6) : e.id, pts: wallPts(e), h: Number(e.data.h), mat: Number(e.data.mat) };
   if (e.data.colour) r.colour = String(e.data.colour);
   if (!shown(e)) r.hidden = true;
   if (e.name !== 'Wall') r.name = e.name;
@@ -176,7 +218,7 @@ function snap(x: number, y: number): [number, number] {
     if (!d) continue;
     for (let k = 0; k < d.pts.length; k += 2) { const dd = Math.hypot(d.pts[k] - x, d.pts[k + 1] - y); if (dd < bd) { bd = dd; best = [d.pts[k], d.pts[k + 1]]; } }
   }
-  for (const e of Object.values(s.entities)) if (isDrawn(e)) for (const [px, py] of drawnPts(e)) { const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = [px, py]; } }
+  for (const e of Object.values(s.entities)) if (isDrawn(e)) for (const [px, py] of wallPts(e)) { const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = [px, py]; } }
   return [+best[0].toFixed(2), +best[1].toFixed(2)];
 }
 
@@ -206,7 +248,7 @@ function wallHit(probe: MenuProbe): MenuHitCandidate | null {
   let best: { id: string; key?: string; i?: number; d: number } | null = null;
   for (const e of Object.values(s.entities)) {
     if (!isDrawn(e) || !shown(e)) continue;
-    const q = drawnPts(e).flat(), d = distToLine(x, y, q, 0, q.length);
+    const q = wallPts(e).flat(), d = distToLine(x, y, q, 0, q.length);
     const g = h.terrain.heightAt(x, y);
     if (d < 0.6 && p.y > g - 0.5 && p.y < g + Number(e.data.h) + 0.6 && (!best || d < best.d)) best = { id: e.id, d };
   }
@@ -217,7 +259,9 @@ function wallHit(probe: MenuProbe): MenuHitCandidate | null {
     const eds = h.worldEdits.data.blocks[key]?.walls?.edits;
     for (let i = 0; i < d.n; i++) {
       if (eds?.[i]?.hidden) continue;
-      const dd = distToLine(x, y, d.pts, d.at[i], d.at[i + 1]);
+      // (a wall moved in the editor is where its edit says)
+      const moved = eds?.[i]?.pts;
+      const dd = moved ? distToLine(x, y, moved.flat(), 0, moved.length * 2) : distToLine(x, y, d.pts, d.at[i], d.at[i + 1]);
       if (dd > 0.6) continue;
       const g = h.terrain.heightAt(x, y), top = eds?.[i]?.h ?? d.h[i];
       if (p.y < g - 0.5 || p.y > g + top + 0.6) continue;
@@ -229,20 +273,7 @@ function wallHit(probe: MenuProbe): MenuHitCandidate | null {
 }
 
 function lineOf(e: EntityBase): number[] {
-  if (isDrawn(e)) return drawnPts(e).flat();
-  const d = loadedWalls(String(e.data.block)), i = Number(e.data.i);
-  return d ? Array.from(d.pts.subarray(d.at[i], d.at[i + 1])) : [];
-}
-
-/** thick and bright over anything (src/editor/fatLine.ts) */
-const outline = new FatLine(4096, EDITOR_LINE.select, 2.5, 'editor_wall_outline');
-function drawOutline(e: EntityBase | null): void {
-  if (!outline.group.parent) host().scene.add(outline.group);
-  const q = e ? lineOf(e) : [];
-  const h = host(), top = e ? Number(e.data.h) + 0.15 : 0, p = new Float32Array((q.length / 2) * 3);
-  for (let k = 0; k < q.length; k += 2) p.set([q[k], h.terrain.heightAt(q[k], q[k + 1]) + top, -q[k + 1]], (k / 2) * 3);
-  outline.through(p, p.length / 3, false);
-  outline.visible = q.length >= 4;
+  return wallPts(e).flat();
 }
 
 // ------------------------------------------------------------------ Properties
@@ -250,6 +281,7 @@ function WallProps({ entity: e }: { entity: EntityBase }) {
   const d = e.data, line = lineOf(e);
   let len = 0;
   for (let k = 0; k + 3 < line.length; k += 2) len += Math.hypot(line[k + 2] - line[k], line[k + 3] - line[k + 1]);
+  const moved = !isDrawn(e) && !!host().worldEdits.data.blocks[String(d.block)]?.walls?.edits?.[Number(d.i)]?.pts;
   return (
     <>
       <Section title={isDrawn(e) ? 'Drawn wall' : 'Compound wall'}>
@@ -258,10 +290,20 @@ function WallProps({ entity: e }: { entity: EntityBase }) {
         <Select label="Material" value={String(d.mat)} options={MAT_OPTIONS} onChange={(v) => setDataStep(e.id, 'mat', Number(v), 'Wall material')} />
         <Color label="Colour" value={String(d.colour || '#d8cfc0')} onChange={(v) => setDataStep(e.id, 'colour', v, 'Wall colour')} />
         {d.colour ? <Btn onClick={() => setDataStep(e.id, 'colour', '', 'Wall colour')}>Colour as its house's</Btn> : null}
+        {moved ? <Btn onClick={() => {
+          const s = useEditor.getState(), cur = s.entities[e.id];
+          if (!cur) return;
+          // (its row back on the line's middle, not turned: the line as the data has it)
+          const q = dataPts(String(d.block), Number(d.i));
+          let cx = 0, cy = 0;
+          for (const [x, y] of q) { cx += x / q.length; cy += y / q.length; }
+          s.pushHistory('Wall line');
+          s.updateEntity(e.id, { position: [cx, host().terrain.heightAt(cx, cy), -cy], rotation: [0, 0, 0], data: { ...cur.data, local: q.map(([x, y]) => [x - cx, y - cy]) } });
+        }}>Back to where it was</Btn> : null}
       </Section>
-      <Note>{isDrawn(e)
-        ? 'Move (M) and Turn (R) place it; it stands on the ground point by point. Built like the city\'s walls (High and Ultra show walls).'
-        : 'The eye or Delete hides it (undo brings it back). Walls show on High and Ultra, near the ground.'}</Note>
+      <Note>{`Drag a node to move a corner (Ctrl or ⌘ picks more, or draws a box round them: they move together, Delete takes them out); a double-click on the wall adds a corner, on a node takes it out. Move (M) and Turn (R) move the whole wall; it stands on the ground point by point. ${isDrawn(e)
+        ? 'Built like the city\'s walls (High and Ultra show walls).'
+        : 'The eye or Delete hides it (undo brings it back). Walls show on High and Ultra, near the ground.'}`}</Note>
     </>
   );
 }
@@ -290,14 +332,18 @@ export function wallsModule(): AccraModule {
       const cur = was ? host().worldEdits.data.blocks[was.key]?.walls?.added?.find((a) => a.id === id) : undefined;
       if (cur && JSON.stringify(cur) === JSON.stringify(rec)) return;
       writeDrawn(rec, id);
-      if (useEditor.getState().selectedIds[0] === e.id) drawOutline(e);
     },
     removed(e) {
       if (!isWall(e) || teardown.on) return;
       // (the city's: hidden, as a building is; a drawn one: gone)
       if (isDrawn(e)) writeDrawn(null, e.id.slice(6)); else writeCity({ ...e, visible: false });
     },
-    gizmo: (e) => (isDrawn(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true } : null),
+    gizmo: (e) => (isWall(e) && !lockedNow(e) ? { translate: true, rotate: true, planar: true } : null),
+    // a press on a corner's handle drags it (the selected wall's; not while a wall is being drawn)
+    pressAt(probe) {
+      const e = useEditor.getState().activeTool === 'wall.draw' ? null : selectedWall();
+      return e ? handlePress(probe, wallPts(e), setPts(e.id), 'Reshape wall') : null;
+    },
     bounds(e, out) {
       if (!isWall(e)) return false;
       const q = lineOf(e), h = host();
@@ -316,12 +362,33 @@ export function wallsModule(): AccraModule {
       const e = cityWall(sub.key, sub.i);
       if (e) useEditor.setState((st) => ({ entities: { ...st.entities, [e.id]: e } }));
     },
-    doubleClickAt() {
-      if (useEditor.getState().activeTool !== 'wall.draw' || pts.length < 2) return false;
-      finishWall();
-      return true;
+    doubleClickAt(probe) {
+      if (useEditor.getState().activeTool === 'wall.draw') {
+        if (pts.length < 2) return false;
+        finishWall();
+        return true;
+      }
+      const e = selectedWall();
+      if (!e) return false;
+      const q = wallPts(e);
+      // on the wall itself (not a corner): a corner where the pointer lands on it, on the line under the hit
+      const p = handleAt(probe.ray, q) < 0 ? pickPoint(probe.pointer.x, probe.pointer.y) : null;
+      if (p) {
+        const x = p.x, y = -p.z;
+        let best = -1, bd = 0.8;
+        for (let k = 0; k + 1 < q.length; k++) { const d = distToLine(x, y, [q[k][0], q[k][1], q[k + 1][0], q[k + 1][1]], 0, 4); if (d < bd) { bd = d; best = k; } }
+        if (best >= 0) {
+          const a = q[best], b = q[best + 1], ex = b[0] - a[0], ey = b[1] - a[1];
+          const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey || 1e-9)));
+          useEditor.getState().pushHistory('Reshape wall');
+          setPts(e.id)([...q.slice(0, best + 1), [+(a[0] + ex * t).toFixed(2), +(a[1] + ey * t).toFixed(2)] as Pt, ...q.slice(best + 1)]);
+          return true;
+        }
+      }
+      return handleDouble(probe, q, false, setPts(e.id), 'Reshape wall');
     },
-    editing(on) { if (!on) { drawOutline(null); cancelWall(); } },
+    ownOutline: (e) => isWall(e),
+    editing(on) { if (!on) cancelWall(); },
     duplicable: (e) => isDrawn(e),
     canReparent: (e, parent) => !isDrawn(e) ? parent?.id === `block:${e.data.block}:walls` : true,
     contextMenu: { hitTest: wallHit, provider: () => null },
@@ -329,10 +396,8 @@ export function wallsModule(): AccraModule {
   };
 }
 
-// the outline follows the selection; the draft goes when the tool does
-let lastSel = '', lastTool = '';
+// the draft goes when the tool does
+let lastTool = '';
 useEditor.subscribe((s) => {
-  const id = s.selectedIds[0] ?? '';
-  if (id !== lastSel) { lastSel = id; const e = s.entities[id]; drawOutline(e && isWall(e) && s.editing ? e : null); }
   if (s.activeTool !== lastTool) { if (lastTool === 'wall.draw') cancelWall(); lastTool = s.activeTool; }
 });

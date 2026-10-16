@@ -425,3 +425,195 @@ fuel station. also they do not need to be in the layers panel (too many) but sho
   distance cut; a change re-sends the edits and rebuilds a few chunks.
 - The automatic totem placement: 153 of 624 totems stand more than 20 m from their canopy, 42 more than 30 m (the
   tool takes the best-class road within 60 m, which can be a farther main road): offered to Kobina as a pass, not done.
+
+## 16 Oct 2026: road nodes and walls edited by hand, roads edited like Clay's
+
+Kobina: "I can now select roads but can't edit them. I see a faint orange path but no nodes to use to edit. also I
+expect full roads edit support like in flight sim (lane count, width, furniture and their customisations)"; "walls
+segments but can't move them, or edit their paths. I want to be able to see the wall path and edit the nodes."
+
+**Walls** (`src/editor/modules/walls.tsx`, `src/gen/walls.ts`, `WallEdit.pts` in `src/data/worldEdits.ts`). Any wall
+selected (the city's, in an isolated block, or drawn) shows its line (the outline along its top) and a handle on each
+corner (`src/editor/draw.ts` outline handles): a handle dragged along the ground moves the corner; a double-click on the
+wall adds a corner where the pointer lands on it; a double-click on a corner takes it out; the gizmo moves and turns
+the whole wall (the city's walls too now). A city wall's changed line is kept in its edit (`pts`, every point, local
+metres) and the generation worker builds the wall along it; "Back to where it was" in Properties. No box round a
+selected wall or road any more (`ownOutline`, a hook in `src/editor/accra.ts` read by `interaction.ts` fitBox).
+
+**Roads, in the editor** (`src/editor/roadEdit.ts` the state, `src/editor/modules/cityRoads.tsx` picking and handles,
+`src/editor/modules/roadPanel.tsx` Properties). A road picked is drawn bright with a handle on every node (colours as
+changed the same day, below); the pointer over one shows the node cursor (`src/editor/handleHover.ts`).
+A node dragged moves (city-edits `nodes`: by OSM node id, so a junction's node moves every road through it); a
+double-click on the road adds a node (an id from `NEW_NODE`, 8e15, on that way after the node before it); a double-click
+on a node takes it out (not a junction's, not a road's end); a click picks a node, Shift-click the nodes from it to
+another (a stretch), Ctrl/⌘-click one more. Properties, laid out as Clay's road panel: the whole road or the picked
+stretch (an edit from node `n0` to `n1`, which holds when nodes move): lanes, width, direction (one or two way),
+surface, taken out; sides (left, right or both): kerb (none, kerb, painted), footway width and paving, drain (covered,
+open, ditch) and its width, shoulder, guardrail; markings (centre line none/dashed/solid, lane lines, edge lines);
+street lights (single arm, solar, double arm, utility poles; side, spacing); palms (side, spacing, size); roadside
+stalls and billboards off; bus stops (side, shelter) and speed bumps at the node picked; a picked junction's traffic
+signals on or off (city-edits `signals`, `off` new). Everything left "As built" stays as the roads stage lays it out.
+The rows: `redit:` (Layers "Road edits"), `rnode:` and `rsig:` (off Layers), so undo and redo hold all of it.
+Until the bake the ghost (`src/gen/place/ghost.ts`, place worker) shows every road a node edit changes along its new
+line, the edited sides as bands (footway, kerb, drain, shoulder) and a mark where each light, palm, bus stop and bump
+will stand. The bake keys (`src/editor/bake.ts`, `tools/vite.world.ts` edKey) now cover every field of an edit, and node
+edits count as a change of the carriageways (the plots run).
+
+**The editor's road index, version 2** (`public/data/v1/ways-edit.json`, `src/editor/roadIndex.ts` packRoads reads
+both): every node of each way in decimetres, its OSM node id (delta-coded), and the sides as the stage laid them out;
+the page and the place worker look up the ways through a node (CSR by node id).
+
+Checks: `node tools/editor/nodecheck.mjs --steps=walls,roads [--index=<a v2 index>]` (the pointer: picks, handles,
+drags, double-clicks, Shift-click stretch, panel controls, bus stop, the grab cursor, undo to nothing; nothing saved).
+The editor session's `tools/editor/check.mjs --steps=editor,walls,streets,roadedit` passes (its roadedit step moved to
+the new panel).
+
+**Roads, in the pipeline** (`pipeline/accra_pipeline/roads.py`, done with a helper agent, then checked here). The roads
+stage reads it all: node edits applied to the OSM roads before any way is built (`apply_node_edits`: new nodes, then
+moves, then removals; points on a moved node move with it), stretches picked by their nodes (`edits_on`), and per piece
+the edit's oneway, sides (`side_edits`, after the cuttings' and earthworks' profiles), footway paving, painted kerbs
+(kind 2, written as `kerb_painted` by `pack.py`), guardrails, markings, lights (`lights_along`), palms (`palms_along`),
+stalls and billboards off, bus stops and bumps snapped to the stretch they were put on, and a junction's signals off.
+Edits that overlap (the whole road's and a stretch's) are merged per piece, the narrower over the broader
+(`merge_edits`; found by running the editor's own export through the stage: before it, the whole road's edit hid the
+stretch's). `ways-baked.json` records `nodes` and `signals` too. `tools/roads/sandbox.py` runs the stage with every
+output in a scratch directory (`--inputs` reads frozen copies of the stage's inputs, which other sessions rewrite) and
+compares two runs.
+
+- With no new keys the stage's outputs are byte-identical to before (roads.pkl, clear.pkl, the json files, grade.bin,
+  the site files), apart from `ways-edit.json` (now v2). Stage time unchanged within the noise (186 to 280 s with other
+  sessions' benches on the machine, before and after alike).
+- The editor's own export (`nodecheck.mjs --dump=`) through the sandbox, on Finance Drive: the stretch between the two
+  picked nodes cut at those nodes, 13 m, 4 lanes, one way; left a painted kerb (0 -> 44 m), a 2.4 m concrete footway
+  (0 -> 111 m2) and covered drain; no centre line, lane lines 0 -> 78 m, edge lines 0 -> 37 m; palms 0 -> 4; the utility
+  pole replaced; the bus stop laid once; the moved nodes where they were dragged on both roads of the junction; that
+  junction's signals entry taken. The solar lights asked for were all refused on that 50 m city-centre stretch by the
+  stage's own rule (none in a building or on another road), as was the right guardrail (pieces under 12 m between side
+  streets): the panel says so. The agent's own test file covered every field on five roads.
+- The editor road index v2 was installed from the sandbox's no-edit run (row for row the live index, plus the lit flag,
+  every node, node ids and the sides as built; the old one is in the session's scratchpad): 13.0 MB on disk (gzip 4.1;
+  v1 5.6 and 1.6), 30.4 MB of arrays on the page against 18.0, loaded in 1.18 s against 0.54 s, in the place worker
+  when the editor first wants roads. Nothing of it in play.
+
+Left as they are (told to Kobina): any bake that adds a piece reorders items across the city's chunks (spatial-index
+query order), so it rewrites many road packs whose content did not change (the 15 Oct surface bake's 49 of 153); street
+labels (`names.py`) and the far ring (`overview.py`) read OSM directly and do not follow moved nodes; kerbs and
+markings stay on paved surfaces only.
+
+Perf: editor only. In play nothing changes: the wall builder checks a wall's edit for a line (only in blocks with
+edits); the ghost, the road line and handles exist only while editing. Not run: the bench (no frame-loop change).
+
+**The same day, Kobina on the look**: "the water path nodes are below the path ... move them above the path";
+"road/wall/water path should all be yellow and the nodes blue"; "selected road/wall/water path nodes should be green";
+"the mouse cursor for a road/wall/water path nodes (on hover drag etc) should be changed to a custom cursor with the svg
+below". Done:
+- The outline's nodes were under its path because `draw.ts` gave the path's FatLine group `renderOrder` 1000: three
+  (r186) sorts by a group's order before an object's own, so the nodes (order 1001, in no group) drew first. The group
+  order is gone; the path's lines draw at 999/1000 and the nodes at 1001 over them.
+- Paths yellow (`EDITOR_LINE.select`): the outline path in `draw.ts` (water, the sea, settlements, planted areas,
+  fishing beaches, walls) and the road's. Nodes blue; picked nodes green (outline nodes picked by a click, Ctrl/⌘ or a
+  box; the road's picked nodes and its picked stretch). A road's junction node is larger but blue; its first and last
+  nodes are no longer green and red: yellow chevrons along the road's path, one every 25 m or so (at most 60, sized to
+  the view's distance), show which way it runs (left and right in its Properties are as you go that way).
+- Walls are an outline owner of `draw.ts` now (path, nodes, multi-pick, box, Delete, the context menu), in place of
+  their own outline along the top.
+- The node cursor: his SVG (then his second, a narrower arrow; drawn at 13.5 px, 25% smaller twice, which Chrome makes
+  14 px; stroke dark over a white halo so it reads on any ground; hot spot at the arrow's tip, 2, 2)
+  over any road, wall or outline node and while one is pressed and dragged (`src/editor/handleHover.ts`; put back after
+  the editor clears the canvas cursor on a state change). `nodecheck.mjs --steps=water,walls,roads` checks the order,
+  the cursor and a picked node.
+
+**Editor keys (16 Oct, Kobina)**: "set F as flatten shortcut and E as smooth tool shortcut; swap the shortcut of the
+scale tool so that S becomes scale tool shortcut and x is for what it's assigned to". In Clay's key handler
+(`vendor/sculptor/state/bootstrap.ts`): F Flatten, E Smooth, S Scale (Stretch), X no longer Scale. S and E were the free
+camera's back and up keys, which work while editing: with the editor open the camera flies back on X and up on Space
+only (`FreeCamera.editorKeys`, set by `interaction.ts`); in play W A S D Q E are as they were. The fly camera mode lost
+F (its toolbar button stays). Labels and help updated (toolbar tooltips, the fly camera's hint, the status bar, which
+said "F flies to the selection" though it was Ctrl/⌘+Shift+0, the Debug panel's shortcuts, the modules' "Stretch (S)"
+notes); `tools/editor/check.mjs`'s landmark step frames with Ctrl+Shift+0. Checked in the GPU browser: in play S flies
+back and E up; editing, F, E, S, V arm Flatten, Smooth, Scale, Select, holding S or E leaves the camera, X flies it
+back, Space up.
+
+## 16 Oct 2026: a selection on the ground for the brushes (marquees, masking)
+
+Kobina: "the sculpting usually affects unwanted places. let's implement selection and masking so that use a sculpt
+tool it only applies within the selection. selection tool group should have constrainable with modifier rectangular
+and elliptical select, and polygonal select (which closes path on double click). tool options should have add,
+subtract, replace. like in photoshop"; then "tool options should have a deselect tool (ctrl/cmd+D) always if a
+selection is active".
+
+- **Tools** (`src/editor/selection.tsx`, a toolbar group "Selection" before the brushes; tool ids `mask.rect`,
+  `mask.ellipse`, `mask.poly`; their cursor a thin cross): Rectangular and Elliptical Select drag a shape on the
+  ground, its sides along the view's heading; as in Photoshop, Shift held from the start adds, Alt takes away, and
+  Shift pressed during the drag makes a square or a circle, Alt draws it out from its middle (a key held from the press
+  constrains only once let go and pressed again); a click with no drag lets go. Polygonal Select is draw.ts's outline
+  drawing (a click a corner, a double-click or Enter closes it, Backspace, Esc), Shift or Alt at its first click adds or
+  takes away. Tool options: Replace, Add, Subtract, Feather (m), Invert (Ctrl/⌘+Shift+I). While anything is selected
+  every tool's options end with Deselect (a seam at the end of `ToolOptions.tsx`), and Ctrl/⌘+D deselects (a capture
+  listener, before Clay's Duplicate).
+- **Masking** (`src/gen/place/selection.ts`, the place worker): the shapes drawn in order into a mask over their box
+  (1 m cells, coarser past 1 km: at most 1024 a side), inverted if asked, feathered by a blur (three box passes each
+  way; the fade's 10 to 90% is the feather's metres, across the edge); a sculpt stamp's change and a Paint Ground
+  stamp's weight are scaled by the mask at each point (`strokes.ts`), so nothing outside changes. No selection, no mask:
+  the stamps as before. Not masked: the plant brush, the water/settlement/area tools (they make their own shapes).
+- **Marching ants**: the mask's edge (marching squares at a half) chained into lines in the worker and draped on the
+  ground on the page, dark under white dashes that crawl (their length kept on screen from the view's distance), over
+  everything, while editing; draped again when the sculpted ground changes under them.
+- The selection is working state, not an edit: not saved, not in undo.
+
+Checked (`node tools/editor/selectcheck.mjs`, the pointer, the GPU browser): the group in the toolbar; a drag makes a
+rectangle with ants (246 segments); Raise across its edge, 60 m brush: inside 8.25 -> 15.61 m, outside 7.47 -> 7.47 m;
+Deselect at the end of the brush's options; an ellipse added with Shift, one taken out with Alt, a polygon closed by a
+double-click; Invert; Shift during a drag a square (33.7 x 33.7 m), Alt from the middle (0.09 m from the press); a 12 m
+feather: 10 m inside +8.71 m, 3 m outside +2.61 m, 25 m outside 0; Deselect and Ctrl+D (no row duplicated); undo
+restores the ground. No page errors.
+
+Perf: editor only; nothing in play. The worker's selection job (once a frame at most while a slider drags; machine
+loaded, load average 13): a 120 m rectangle 1.9 ms (3.0 with a 12 m feather), a 2.3 km polygon of 200 corners with a
+hole 9.2 ms, with a 40 m feather 38.3 ms (55.7 before the blur was made plain loops). A stamp with a selection: one
+bilinear sample per lattice point it changes. The ants: two draws of a few thousand segments while editing, a uniform
+or two a frame.
+
+**The same evening, Kobina's next list** (checked: `node tools/editor/reloadcheck.mjs`, all passed, no page errors):
+1. "the tool group dropdown doesn't show the icon-tool name, it shows what is like the tooltip": a group's tools have a
+   name and an optional `hint` (`ToolGroupButton.tsx` GroupTool.hint, used in the tooltips only); the flyout lists
+   "Rectangular Select", "Elliptical Select", "Polygonal Select", one line each.
+2. "make add, subtract, replace a segmented (animated) control with icon like the attached": three glyphs after his
+   picture (one square; two squares overlapping as one; a square with the second's corner cut out, that square
+   outlined) in a sunken pill, a raised thumb sliding under the one picked (180 ms; none with reduced motion).
+3. "if the app/page is reloaded in edit mode, activate edit mode and take user to location they were before reloading":
+   `src/editor/resume.ts` keeps the view (the free camera's place and turn) and the tool in this tab's session storage
+   as the page goes (`pagehide`, `beforeunload`), or clears it in play; `main.ts` starts the camera there before the
+   city streams in (over a bookmark or the URL's place), and the editor opens with the tool once loaded. Checked: back
+   editing with Flatten, the view 0.00 m from where it was; reloaded in play, play.
+4. "a button to the save, file, play group for reloading the canvas without having to reload the entire page (the
+   tools/clay should be unavailable while reloading)": `src/editor/reloadCanvas.tsx`, a Reload button between Files and
+   Play: the gen workers forget their packs (`GenFlush`, `GenPool.flush`) and fetch them again with `?reload=n` (past the
+   browser's cache), `Streaming.refreshAll` makes every loaded chunk of every layer again (the old shown until the new
+   is in), the editor's road index and its list of baked edits are read again; a veil over Clay and the view (pointer
+   and keys go nowhere) until the streaming is idle. Checked: 212 chunks made again in 8.0 s from 23 files fetched
+   fresh (the packs round the view and ways-edit.json); T during it did nothing; the view and the editor as they were.
+   Not reloaded: the terrain, the sky, the water, the labels.
+   Then (the stream session's word, which owns streaming.ts, pool.ts, the gen worker: keep `refreshAll`): the
+   landmarks' models are fetched with `?reload=n` too; a Reload with Black Star Square in view (`--steps=landmark`):
+   the landmark layer {ready 18, tris 376,483} and the plants {ready 79, items 27,388} as they were, the models drawn.
+   The authored buildings' specs are code (dynamic imports): a change to one still needs the page reloaded.
+   Perf: nothing added runs a frame in play (listeners return at once when not editing; Reload and the selection's
+   ants only on use). The A/B of play with the editor's chunk loaded against `ui=0` could not be read: the machine was
+   at load 21 to 38 with other sessions' benches (frames ~30 ms where 6 is usual; street 32.3 against 28.7 ms, bench
+   rounds 19 to 37 ms). To take again on a quiet machine: it bounds the whole editor's cost in play, not these changes.
+
+## Clay: the side groups' headers as a row of their own (16 Oct 2026)
+
+Kobina: the top-left and top-right tab groups as "2 rows (contextual header row, and a row containing the 2 columns like
+exists now, tab bar and tab pane)"; minimised, "hide the header text but keep the header container to prevent unneeded
+movement". The workspace (vendored `App.tsx`, `styles.css`) is now one CSS grid with named lines, every piece its own
+child (`.dock-body` and `.dock-upper` are gone), because no nesting of rows and columns lets a header span a rail that runs
+past the floor strip and a column the strip runs under. `DockGroupHeader` (`ui/DockGroup.tsx`) is that row: it spans the
+rail and the column, its glyph over the rail and its title at the pane's padding; minimised it stays, empty, 34 x 35 px,
+so the rail does not move. The minimise button shows while the header or the pane is pointed at (`:has()`). The bottom
+strip's groups keep their header in the pane. `StripResizer` measures `.viewport-host` now.
+Check: `node tools/editor/dockcheck.mjs` (spans, no header left in the panes, collapse on both sides with the rail's icons
+unmoved, back from the rail, hover reveal, the column dragged 60 px and the strip 40 px, play fills the workspace): all 21
+pass. No per-frame work: in play the grid holds the viewport alone, and layout runs only on a resize or a dock drag.
+Editor session told (it owns the vendored shell).

@@ -201,7 +201,7 @@ export function PlacedProps({ entity: e }: { entity: EntityBase }) {
       <Section title="Stands in for">
         <Select label="Hand-built model" value={String(d.model ?? '')} options={models} onChange={(v) => setDataStep(e.id, 'model', v, 'Stands in for')} />
       </Section>
-      <Note>Move (M), Turn (R) and Stretch (X) place it: stretching sideways changes its footprint, upwards its floors. Linked to a hand-built model, the model stands, turns and moves with it, and its own shell is not built.</Note>
+      <Note>Move (M), Turn (R) and Stretch (S) place it: stretching sideways changes its footprint, upwards its floors. Linked to a hand-built model, the model stands, turns and moves with it, and its own shell is not built.</Note>
       <div className="btn-row">
         <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
       </div>

@@ -82,29 +82,82 @@ export interface AreaEdit { id: string; name: string; kind: 'building' | 'road' 
 export type SurfaceKind = 'asphalt' | 'dirt' | 'pavers' | 'concrete' | 'gravel';
 export interface SurfaceEdit { way: number; surface: SurfaceKind; note?: string }
 
+/** one side of a road as an edit sets it, left or right of the way's direction (a one-way road's direction of travel,
+ *  a two-way road's line as the stage lays it out); what is unset stays as the roads stage lays it out */
+export interface RoadSideEdit {
+  /** 0 none, 1 a kerb, 2 a painted kerb (black and white) */
+  kerb?: 0 | 1 | 2;
+  /** footway width (m; 0: none) and its paving */
+  walk?: number;
+  walkMat?: 'pavers' | 'concrete';
+  /** the roadside drain and its width (m) */
+  drain?: 'none' | 'slab' | 'open' | 'ditch';
+  drainW?: number;
+  /** paved shoulder (m) */
+  shoulder?: number;
+  /** a steel guardrail along this side */
+  guard?: boolean;
+}
+
+/** street lights: none, the city's single-arm, solar, double-arm, or utility poles (with cables, some with a lamp) */
+export type LightKind = 'none' | 'single' | 'solar' | 'double' | 'pole';
+/** which side things stand on: left, right, both, or alternating (left of travel first) */
+export type SideSel = 'l' | 'r' | 'both' | 'alt';
+
 /** a stretch of one of the city's roads changed in the editor: the pipeline's roads stage reads these (roads.py
  *  road_edits) and builds the stretch as a way of its own; until then the editor shows it as a ghost. The stretch is the
- *  fraction t0..t1 of the way's line as the stage lays it out (the whole way: 0..1) */
+ *  fraction t0..t1 of the way's line as the stage lays it out (the whole way: 0..1), or, when it was picked by its
+ *  nodes, from node n0 to node n1 (these win, and hold when nodes move). Unset fields stay as the stage lays them out */
 export interface RoadEdit {
   /** the edit's own id (the editor's row) */
   id: string;
   way: number;
   t0: number; t1: number;
+  /** the stretch's end nodes (OSM node ids, or new ones: NodeEdit) */
+  n0?: number; n1?: number;
   /** carriageway width (m: both directions of a two-way road, one carriageway of a dual one) and lane count */
   width?: number;
   lanes?: number;
   surface?: SurfaceKind;
+  oneway?: boolean;
   /** left out of the city */
   hidden?: boolean;
   /** a new centreline (local metres), from where the stretch starts to where it ends */
   line?: [number, number][];
+  /** the sides' cross-section: kerb, footway, drain, shoulder, guardrail */
+  sides?: { l?: RoadSideEdit; r?: RoadSideEdit };
+  /** markings: the centre line (none, dashed, solid), lane lines, edge lines */
+  marks?: { centre?: 'none' | 'dash' | 'solid'; lanes?: boolean; edges?: boolean };
+  /** street lights (or poles) along it, instead of the stage's: kind, side and spacing (m) */
+  lights?: { kind: LightKind; side: SideSel; spacing: number };
+  /** palms along it: side (none), spacing (m), size (1 = as the city's) */
+  trees?: { side: 'none' | 'l' | 'r' | 'both'; spacing: number; size?: number };
+  /** roadside stalls and kiosks, and billboards: false takes the stage's away (unset: as laid out) */
+  trade?: boolean;
+  boards?: boolean;
+  /** bus stops (a pole, or a shelter) and speed bumps added, where they are (local metres; snapped to the road) */
+  stops?: { x: number; y: number; side: 'l' | 'r'; shelter: boolean }[];
+  bumps?: { x: number; y: number }[];
   note?: string;
 }
 
-/** public/edits/city-edits.json (the pipeline also reads `lanes` and `signals`, set by hand in the file) */
+/** a node of the city's roads changed in the editor: moved (x, y), taken out of every way it is on (del), or new: on
+ *  `way`, after node `after` along it (ids from NEW_NODE up). Moving a junction's node moves it for every road there */
+export interface NodeEdit {
+  id: number;
+  x?: number; y?: number;
+  del?: boolean;
+  way?: number; after?: number;
+}
+/** the editor's new nodes are numbered from here (past every OSM node id; the stage's own cut nodes start at 9e15) */
+export const NEW_NODE = 8_000_000_000_000_000;
+
+/** public/edits/city-edits.json (the pipeline also reads `lanes`, set by hand in the file) */
 export interface CityEdits {
   v: 1; structures: StructureEdit[]; areas: AreaEdit[]; surfaces: SurfaceEdit[];
   roads: RoadEdit[];
+  nodes?: NodeEdit[];
   lanes?: { way: number; lanes: number }[];
-  signals?: { node: number }[];
+  /** junctions given traffic signals (or, `off`, their signals taken away), by a node of the junction */
+  signals?: { node: number; off?: boolean }[];
 }

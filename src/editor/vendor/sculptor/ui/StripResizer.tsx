@@ -45,7 +45,9 @@ interface DragState {
 function parts(handle: Element): { workspace: HTMLElement; strip: HTMLElement; upper: HTMLElement } | null {
   const workspace = handle.closest('.workspace');
   const strip = workspace?.querySelector('.dock-strip');
-  const upper = workspace?.querySelector('.dock-upper');
+  // (Accra Flight: the viewport, which is what gives the strip its height; the workspace is one grid, styles.css, with
+  // no element for the row above the strip)
+  const upper = workspace?.querySelector('.viewport-host');
   if (!(workspace instanceof HTMLElement) || !(strip instanceof HTMLElement) || !(upper instanceof HTMLElement)) {
     return null;
   }

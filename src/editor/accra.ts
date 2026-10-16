@@ -36,6 +36,8 @@ export interface AccraModule extends EditorModule {
   materialise?(hit: MenuHitCandidate): void;
   /** the box round an entity (three.js coordinates), for the selection outline and F */
   bounds?(e: EntityBase, out: THREE.Box3): boolean;
+  /** the entity selected draws its own outline (a road's line, a wall's): no box round it (F still frames it) */
+  ownOutline?(e: EntityBase): boolean;
   /** write this module's state into the edit files, just before they are saved */
   save?(): void;
   /** the edit files were saved (to the repository's files on the dev server, or this browser): what follows from it,

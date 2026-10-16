@@ -23,7 +23,7 @@ const navigationHint = (navMode: boolean, cameraMode: string, tool: string): str
   }
   // Accra Flight: the game's mouse keeps the camera in every tool; a click (not a drag) is the tool's
   if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale') {
-    return 'click selects · drag orbits · right-drag pans · wheel zooms · F flies to the selection';
+    return 'click selects · drag orbits · right-drag pans · wheel zooms · Ctrl/⌘+Shift+0 frames the selection';
   }
   if (tool === 'blocks') return 'click a block · Ctrl/⌘-click adds or removes · Shift-click a range · Shift-drag a rectangle · I isolates';
   if (tool === 'area.draw') return 'click the corners · Enter or double-click closes · Esc cancels';
