@@ -4,8 +4,7 @@
 // the changed tiles handed back whole (the page swaps them in and uploads them; it loops over nothing). The layers'
 // composition (the visible rows summed, for an eye, an undo, a change of class) is done here as well.
 import { Heightfield } from '../../editor/vendor/sculptor/math/heightfield';
-import { applyErosion, applySculpt, type SculptTool } from '../../editor/vendor/sculptor/modules/terrain/sculpt';
-import { smoothstep } from '../../editor/vendor/sculptor/math/prng';
+import { applyErosion, applySculpt, featherReach, featherWeight, type SculptTool } from '../../editor/vendor/sculptor/modules/terrain/sculpt';
 import type { BrushSettings } from '../../editor/vendor/sculptor/core/types';
 import { SCULPT_N, SCULPT_P, SculptField, latticeOwners } from '../sculpt';
 import { packSculptRect, type SculptRect } from '../sculptPack';
@@ -52,7 +51,7 @@ export function sculptStamp(m: SculptStamp, terrain: TerrainSampler, f: FrameInf
   sculptStrokes.set(m.stroke, stroke);
   const passes = Math.round(Math.min(1, Math.max(0, m.smooth ?? 0)) * 4);
   // (room round the brush for the blur to spread into, so it keeps the whole change)
-  const R = Math.ceil(m.brush.radius / c) + 2 + passes, N = 2 * R + 1;
+  const R = Math.ceil(featherReach(m.brush.radius, m.brush.falloff, c) / c) + 2 + passes, N = 2 * R + 1;
   const gi = Math.round((m.x - x0) / c), gj = Math.round((m.y - y0) / c);
   const hf = new Heightfield(N, (N - 1) * c), before = new Float32Array(N * N);
   // the ground as it is round the brush, sculpting included (rows of the heightfield run north)
@@ -186,14 +185,14 @@ const paintStrokes = new Map<string, Record<string, Uint8Array>>();
 export interface PaintLayer { cls: number; tiles: Record<string, Uint8Array> }
 export interface PaintStamp { stroke: string; cls: number; x: number; y: number; radius: number; strength: number; falloff: number; layers: PaintLayer[] }
 
-/** one stamp of Clay's falloff on the 10 m cells it covers, into the stroke; the blocks it touched composed again
- *  (the visible layers, then the stroke on top) */
+/** one stamp of the brush's feather (Clay's falloff: featherWeight) on the 10 m cells it covers, into the stroke; the
+ *  blocks it touched composed again (the visible layers, then the stroke on top) */
 export function paintStamp(m: PaintStamp, f: FrameInfo): Record<string, Uint8Array | null> {
-  const N = cellsPerBlock(f.chunk), r = m.radius, amount = Math.min(1, m.strength), x = m.x, y = m.y;
+  const N = cellsPerBlock(f.chunk), r = featherReach(m.radius, m.falloff, CELL), amount = Math.min(1, m.strength), x = m.x, y = m.y;
   const stroke = paintStrokes.get(m.stroke) ?? {};
   paintStrokes.set(m.stroke, stroke);
   // (a brush under half a cell is the one cell under the pointer: a smaller one would reach no cell's middle)
-  const small = r < CELL / 2, ux = Math.floor((x - f.detail[0]) / CELL), uy = Math.floor((y - f.detail[1]) / CELL);
+  const small = m.radius < CELL / 2, ux = Math.floor((x - f.detail[0]) / CELL), uy = Math.floor((y - f.detail[1]) / CELL);
   const touched = new Set<string>();
   for (let cy = Math.floor((y - r - f.detail[1]) / CELL); cy <= Math.floor((y + r - f.detail[1]) / CELL); cy++) {
     for (let cx = Math.floor((x - r - f.detail[0]) / CELL); cx <= Math.floor((x + r - f.detail[0]) / CELL); cx++) {
@@ -203,7 +202,7 @@ export function paintStamp(m: PaintStamp, f: FrameInfo): Record<string, Uint8Arr
       const ci = Math.floor(cx / N), cj = Math.floor(cy / N);
       if (ci >= f.chunksX || cj >= f.chunksY) continue;
       // (inside the selection only, where there is one: ./selection.ts)
-      const w = (1 - smoothstep(m.falloff, 1, r > 0 ? d / r : 0)) * amount * 255 * selectionAt(px, py);
+      const w = featherWeight(d, m.radius, m.falloff, CELL) * amount * 255 * selectionAt(px, py);
       if (w < 1) continue;
       const key = `${ci},${cj}`, t = (stroke[key] ??= new Uint8Array(N * N)), o = (cy - cj * N) * N + (cx - ci * N);
       t[o] = Math.min(255, t[o] + w);

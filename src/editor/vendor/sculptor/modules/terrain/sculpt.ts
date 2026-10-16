@@ -31,11 +31,35 @@ interface Cell {
   w: number; // falloff weight 0..1
 }
 
+/**
+ * Accra Flight (Kobina, 17 Oct 2026: "when falloff (which I assume is equivalent to feather) is 0, I expect a raise or
+ * lower to have sharp edges, but they slope"): a brush's falloff is its feather, as `BrushSettings` says ("1 = soft"):
+ * the share of the radius over which it fades out, 0 a sharp edge, 1 fading all the way from the middle. Clay's kernel
+ * had it the other way round (`1 - smoothstep(falloff, 1, d / r)`: 0 faded from the middle and 1 was the sharp edge).
+ * An edge is no sharper than the lattice it is made on, so a fade narrower than one `cell` is made one cell wide,
+ * linear (the share of a cell the brush covers) and about where the fade would be: a sharp brush's circle is round
+ * rather than a staircase of whole cells, and a brush smaller than a cell still has its middle point at full weight.
+ * The weight at distance `d` from the brush's middle (0 from `featherReach` out).
+ */
+export function featherWeight(d: number, r: number, feather: number, cell: number): number {
+  const f = Math.min(1, Math.max(0, feather)), inner = r * (1 - f);
+  if (r - inner >= cell) return d <= inner ? 1 : d >= r ? 0 : 1 - smoothstep(inner, r, d);
+  const a = Math.max(0, (inner + r) / 2 - cell / 2);
+  return Math.min(1, Math.max(0, (a + cell - d) / cell));
+}
+
+/** Accra Flight: how far a brush reaches with its feather on a lattice of `cell` (a sharp one half a cell past its radius) */
+export function featherReach(r: number, feather: number, cell: number): number {
+  const f = Math.min(1, Math.max(0, feather));
+  return r * f >= cell ? r : Math.max(0, r * (1 - f / 2) - cell / 2) + cell;
+}
+
 /** Collect affected grid cells under the brush + their falloff weight. */
 function cellsUnderBrush(hf: Heightfield, wx: number, wz: number, b: BrushSettings): Cell[] {
   const half = hf.size / 2;
   const cellSize = hf.size / (hf.resolution - 1);
-  const r = b.radius;
+  // Accra Flight: the feather's reach and weight (featherWeight, above)
+  const r = featherReach(b.radius, b.falloff, cellSize);
   const minX = Math.max(0, Math.floor((wx - r + half) / cellSize));
   const maxX = Math.min(hf.resolution - 1, Math.ceil((wx + r + half) / cellSize));
   const minZ = Math.max(0, Math.floor((wz - r + half) / cellSize));
@@ -47,10 +71,8 @@ function cellsUnderBrush(hf: Heightfield, wx: number, wz: number, b: BrushSettin
       const cwz = iz * cellSize - half;
       const d = Math.hypot(cwx - wx, cwz - wz);
       if (d > r) continue;
-      const t = d / r;
-      // falloff: hard center, soft edge controlled by b.falloff
-      const w = 1 - smoothstep(b.falloff, 1, t);
-      cells.push({ ix, iz, w });
+      const w = featherWeight(d, b.radius, b.falloff, cellSize);
+      if (w > 0) cells.push({ ix, iz, w });
     }
   }
   return cells;

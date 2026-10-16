@@ -1,5 +1,6 @@
 // The ground as sculpted in the editor: metres added to the heightmaps, on a lattice of 128 cells per 500 m block
-// (3.906 m, the finest terrain mesh's own spacing), kept only for the blocks that were sculpted. Every height in the
+// (3.906 m, half the finest terrain mesh's spacing, MESH_STEP's 7.8 m: the mesh draws every other point), kept only for
+// the blocks that were sculpted. Every height in the
 // game goes through it: TerrainSampler.heightAt here (the main thread, the generation, structure and street-life
 // workers) and, mirrored, the terrain's vertex shader (src/render/terrain.ts SCULPT_GLSL, from src/render/sculptAtlas.ts).
 // Between lattice points it is bilinear, as the GPU's filtering of the atlas is. A block's tile holds its 129 x 129

@@ -36,6 +36,9 @@
 //            each tool's canvas shows, and a sheet of them enlarged
 //   carpark  Draw Car Park: four corners and one inside clicked on an open square (the inside one left out), Clay's
 //            bays laid out; a corner dragged, and dragged inside (not taken)
+//   feather  one raise of 3 m with a 12 m brush on the open square, for falloff (the feather) and smoothness pairs: the
+//            edge's width (from 90% of the raise down to 10%) out from its middle, in the ground's heights (the sculpt
+//            lattice, bilinear) and as drawn (the depth picker, from above); and the raise in the middle
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -293,7 +296,7 @@ try {
       return { step: +worst.toFixed(2), peak: +peak.toFixed(2) };
     });
     const stroke = async (radius, smooth, strength) => {
-      await page.evaluate(([rad, sm, st]) => { const s = window.__accra.editor.store.getState(); s.setTool('sculpt.raise'); s.setBrush({ radius: rad, strength: st, falloff: 0.7 }); window.__accra.editor.tools.getState().set({ sculptSmooth: sm }); }, [radius, smooth, strength]);
+      await page.evaluate(([rad, sm, st]) => { const s = window.__accra.editor.store.getState(); s.setTool('sculpt.raise'); s.setBrush({ radius: rad, strength: st, falloff: 0.3 }); window.__accra.editor.tools.getState().set({ sculptSmooth: sm }); }, [radius, smooth, strength]);
       const mx = view.x + view.w / 2, my = view.y + view.h * 0.6;
       await page.mouse.move(mx, my); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up();
       await page.waitForTimeout(1500);
@@ -312,7 +315,7 @@ try {
     if (steps.has('jitter')) {
       // a spike (a 0.5 m brush at strength 3, three times, no smoothing), then the pointer across it a pixel at a time
       for (let k = 0; k < 3; k++) await stroke(0.5, 0, 3);
-      await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.setTool('sculpt.raise'); s.setBrush({ radius: 15, strength: 0.5, falloff: 0.7 }); });
+      await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.setTool('sculpt.raise'); s.setBrush({ radius: 15, strength: 0.5, falloff: 0.3 }); });
       const mx = view.x + view.w / 2, my = view.y + view.h * 0.6, pts = [], old = [];
       for (let i = -40; i <= 40; i += 1) {
         await page.mouse.move(mx + i, my);
@@ -894,6 +897,60 @@ try {
     console.log(`  the car park's build (median of 7): ${bt.ms.toFixed(1)} ms`);
     await page.evaluate(async () => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; window.__accra.look(e.position[0], -e.position[2], 45, 0, -89); await new Promise((r) => setTimeout(r, 2500)); await window.__accra.idle(20000); });
     await shot('15-carpark-top');
+  }
+  if (steps.has('feather')) {
+    const X = 3025, Y = -6945, combos = (args.combos ?? '0:0,0:0.5,0.7:0,0.7:0.5,1:0,1:0.5').split(',').map((c) => c.split(':').map(Number));
+    await page.evaluate(async ([x, y]) => {
+      const ed = window.__accra.editor;
+      ed.store.getState().setTool('select'); ed.store.getState().select([]);
+      window.__accra.look(x, y, 90, 0, -89.5);
+      await new Promise((r) => setTimeout(r, 2500));
+      await window.__accra.idle(30000);
+    }, [X, Y]);
+    // the rise along a line east from the middle: from the heights, and as drawn (the same pixels picked before and after)
+    const probe = () => page.evaluate(async ([X, Y]) => {
+      const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor;
+      const lat = [], drawn = [];
+      for (let d = 0; d <= 26; d += 0.25) lat.push(h.terrain.heightAt(X + d, Y));
+      for (let d = 0; d <= 26; d += 0.25) {
+        const v = new V(X + d, h.terrain.heightAt(X + d, Y), -Y).project(h.camera);
+        const p = h.pick(vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h);
+        drawn.push(p ? [p.x - X, p.y] : null);
+      }
+      return { lat, drawn };
+    }, [X, Y]);
+    const width = (rise, at) => {
+      const top = Math.max(...rise), hi = 0.9 * top, lo = 0.1 * top;
+      const cross = (lvl) => { for (let i = 1; i < rise.length; i++) if (rise[i - 1] >= lvl && rise[i] < lvl) return at[i - 1] + (at[i] - at[i - 1]) * (rise[i - 1] - lvl) / (rise[i - 1] - rise[i]); return NaN; };
+      return { top, w: cross(lo) - cross(hi), at90: cross(hi), at10: cross(lo) };
+    };
+    const rows = [];
+    for (const [fo, sm] of combos) {
+      const before = await probe();
+      await page.evaluate(async ([fo, sm, X, Y]) => {
+        const ed = window.__accra.editor, s = ed.store.getState();
+        s.setTool('sculpt.raise'); s.setBrush({ radius: 12, strength: 3, falloff: fo }); ed.tools.getState().set({ sculptSmooth: sm });
+        const st = (await import('/src/editor/extensions.ts')).strokeToolFor('sculpt.raise');
+        st.begin({ x: X, z: -Y }); st.end();
+        await new Promise((r) => setTimeout(r, 1800));
+        await window.__accra.idle(20000);
+      }, [fo, sm, X, Y]);
+      const after = await probe();
+      const d = after.lat.map((_, i) => i * 0.25), lat = width(after.lat.map((v, i) => v - before.lat[i]), d);
+      // (as drawn: the same pixels before and after; where the ray met the ground after)
+      const dr = after.drawn.map((p, i) => (p && before.drawn[i] ? [p[0], p[1] - before.drawn[i][1]] : null)).filter(Boolean);
+      const drawn = width(dr.map((p) => p[1]), dr.map((p) => p[0]));
+      rows.push({ fo, sm, lat, drawn });
+      if (args.shots) {
+        // (from the side and a little above, then back over it)
+        await page.evaluate(async ([x, y]) => { window.__accra.look(x - 26, y - 26, 9, 45, -14); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, [X, Y]);
+        await shot(`16-feather-${fo}-smooth-${sm}`);
+        await page.evaluate(async ([x, y]) => { window.__accra.look(x, y, 90, 0, -89.5); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, [X, Y]);
+      }
+      await page.evaluate(async () => { window.__accra.editor.store.getState().undo(); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); });
+    }
+    console.log('feather: one raise of 3 m, radius 12 m: the edge from 90% of the raise down to 10% (m), heights | as drawn');
+    for (const r of rows) console.log(`  falloff ${r.fo}, smoothness ${r.sm}: middle ${r.lat.top.toFixed(2)} m; edge ${r.lat.w.toFixed(1)} m (${r.lat.at90.toFixed(1)} to ${r.lat.at10.toFixed(1)}) | drawn ${r.drawn.w.toFixed(1)} m (${r.drawn.at90.toFixed(1)} to ${r.drawn.at10.toFixed(1)})`);
   }
 } finally {
   await browser.close();

@@ -188,7 +188,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   order: [],
   selectedIds: [],
   activeTool: 'select',
-  brush: { radius: 24, strength: 0.5, falloff: 0.7 },
+  // Accra Flight: the falloff is the brush's feather (modules/terrain/sculpt.ts featherWeight); 0.3 is the edge Clay's 0.7 made
+  brush: { radius: 24, strength: 0.5, falloff: 0.3 },
   paintSpecies: 'street',
   zoomSpeed: DEFAULT_ZOOM_SPEED,
   cameraMode: 'orbit',

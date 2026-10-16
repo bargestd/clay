@@ -376,7 +376,9 @@ export default function ToolOptions() {
         {/* Accra Flight: down to half a metre (Clay's 2); below the ground's 3.9 m lattice a brush moves the one point nearest the pointer */}
         <MiniSlider label="Radius" value={brush.radius} min={0.5} max={SCULPT_RADIUS_MAX} step={0.5} curve={SCULPT_RADIUS_CURVE} onChange={(v) => setBrush({ radius: v })} />
         <MiniSlider label="Strength" value={brush.strength} min={0.01} max={3} step={0.01} onChange={(v) => setBrush({ strength: v })} />
-        <MiniSlider label="Falloff" value={brush.falloff} min={0} max={1} step={0.01} onChange={(v) => setBrush({ falloff: v })} />
+        {/* Accra Flight: the falloff is the brush's feather, and named so: 0 a sharp edge, 1 fading from the middle
+            (modules/terrain/sculpt.ts featherWeight; Kobina, 17 Oct 2026) */}
+        <MiniSlider label="Feather" value={brush.falloff} min={0} max={1} step={0.01} onChange={(v) => setBrush({ falloff: v })} />
         {/* Accra Flight: how smooth the stroke is (its change blurred over the ground's 3.9 m lattice: no steps, no spikes) */}
         <MiniSlider label="Smoothness" value={t.sculptSmooth} min={0} max={1} step={0.05} onChange={(v) => t.set({ sculptSmooth: v })} />
         <SculptModifierReadout tool={tool as SculptTool} />
@@ -386,7 +388,9 @@ export default function ToolOptions() {
           {tool === 'sculpt.flatten'
             ? 'Flatten levels the ground to the height where the stroke began: start on the level you want · hold Shift to flatten upward only (the low ground comes up to the level, nothing is lowered) · hold Alt to flatten downward only (the high ground comes down to it, nothing is raised) · Ctrl/⌘ ×½'
             : `Shift ×2 · Ctrl/⌘ ×½ · both ×1${inverse === null ? ' · Alt has no inverse for this brush' : ` · Alt → ${inverse}`}`}
-          {' '}· radius in metres, strength in metres a stamp · the strokes of one brush join one layer in Layers
+          {' '}· radius in metres, strength in metres a stamp · feather: how much of the radius the brush fades over, 0 a
+          sharp edge, 1 from the middle; smoothness softens the edge too, so 0 and 0 make the sharpest · the strokes of
+          one brush join one layer in Layers
         </Hint>
       </>
     );

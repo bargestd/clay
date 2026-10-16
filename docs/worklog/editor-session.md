@@ -1334,3 +1334,29 @@ back; `toolscheck.mjs --steps=history,cursors,carpark`, and `paths,drains,cursor
 Perf: editor only. Nothing added to the frame: the cursor is made once a tool, the lists are drawn while open, a click
 marches the ground once (as a brush's press does), a car park is Clay's, meshed in the drawn roads' worker (0.4 ms).
 Not measured: the jump on a long history with blocks isolated (one pass of the sync over the entities, as one undo).
+
+## 17 Oct 2026: the brushes' falloff is a feather
+
+Kobina: "when falloff (which I assume is equivalent to feather) is 0, I expect a raise or lower to have sharp edges,
+but they slope. Let's fix it; if it's not like feather, what is it, and then let's add feather."
+- It was the opposite of a feather. Clay's kernel weighted a point `1 - smoothstep(falloff, 1, d / r)`: falloff was the
+  share of the radius kept at full strength, so 0 faded all the way from the middle (the softest brush) and 1 was the
+  sharp edge, though Clay's own `BrushSettings` says "0..1, 1 = soft". Now it is the feather
+  (`modules/terrain/sculpt.ts featherWeight`, a seam): the share of the radius the brush fades over, 0 a sharp edge,
+  1 from the middle. A fade narrower than one lattice cell (3.9 m for sculpting, 10 m for Paint Ground, which shares
+  the setting and the kernel: `src/gen/place/strokes.ts`) is made one cell wide and linear about where it would be,
+  so a sharp brush's circle is round rather than a staircase of cells, and a brush under a cell keeps its middle
+  point at full weight. The bar calls it Feather; the default is 0.3, the edge Clay's 0.7 made (measured the same).
+- What else shapes the edge, measured (`toolscheck.mjs --steps=feather`: one raise of 3 m, radius 12 m, on the open
+  square; the edge from 90% of the raise down to 10%, in the ground's heights and as drawn, picked from above):
+    before: falloff 0 7.0 m in the heights (fading from 2.9 m out), 11.2 m drawn; falloff 1 3.1 m, 6.3 m drawn;
+            Smoothness 0.5 adds 5 to 8 m to any of them (the default look, 0.7 and 0.5: 11.4 m, 13.4 m drawn)
+    after:  feather 0, smoothness 0: 3.3 m in the heights, 6.3 m drawn; feather 0.3 and 0.5 (the default) 11.5 m,
+            13.6 m; feather 1 as falloff 0 was
+  Smoothness (Kobina's of 15 Oct, against jagged strokes) blurs each stamp, its edge too: feather 0 with smoothness 0
+  is the sharpest (the hint says so).
+- The ground cannot be drawn sharper than its mesh: the terrain's finest spacing is 7.8 m (MESH_STEP, LOD0), the
+  sculpt lattice 3.9 m (src/gen/sculpt.ts said they were the same: corrected), so the mesh draws every other sculpted
+  point, an edge is drawn over 6 m or more, and a 12 m brush's raise is drawn as a diamond (screenshots 16-feather-*).
+  Sharper needs the terrain drawn finer where it is sculpted: asked Kobina.
+Perf: the kernel is per stamp in the place worker, as before (one weight a lattice point); nothing in the frame.
