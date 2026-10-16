@@ -22,6 +22,7 @@
 //   flatdir  Flatten with Shift (up only) and Alt (down only) across a mound on ground sloping below the level
 //   gizmo    the view gizmo: its place, a click on each axis and the middle, −Y doing nothing, a drag turning the view
 //   scrollsel  Layers' Scroll to selected: a layer far down the list, and one in a closed group
+//   walltypes  a balustrade and the Law Courts' piers and railings drawn on an open square, from eye height
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -476,6 +477,37 @@ try {
       console.log(`scrollsel: "${t.name}" in "${t.group}"${closed ? ', every group closed first' : ''}: before ${JSON.stringify(before)} (${t.rowsBefore} rows); after ${JSON.stringify(await where(t.id))}`);
     }
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); const hier = document.querySelector('.hierarchy'); hier.focus(); hier.dispatchEvent(new KeyboardEvent('keydown', { key: '=', code: 'Equal', metaKey: true, ctrlKey: true, shiftKey: true, bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', code: 'ShiftLeft', bubbles: true })); });
+  }
+  if (steps.has('walltypes')) {
+    // the two wall types the editor lays (16 Oct): a balustrade and the Law Courts' piers and railings, each drawn 16 m
+    // long across an open square, photographed from eye height; the walls' mesh's triangles before and after
+    const at = await page.evaluate(async () => {
+      // (Black Star Square's parade ground, local metres: its bookmark)
+      const ed = window.__accra.editor, o = { x: 3025, y: -6935 };
+      ed.store.getState().setTool('select');
+      window.__accra.look(o.x + 3, o.y - 9, 1.7, -10, -6);
+      await new Promise((r) => setTimeout(r, 2000));
+      await window.__accra.idle(30000);
+      return o;
+    });
+    for (const [mat, name, h] of [[5, 'balustrade', 1], [6, 'railing', 2.2]]) {
+      const r = await page.evaluate(async ([x, y, mat, h]) => {
+        const ed = window.__accra.editor, w = await import('/src/editor/modules/walls.tsx');
+        const tris = () => { let n = 0; ed.host.scene.traverse((o) => { if (/^walls_/.test(o.name) && o.geometry?.index) n += o.geometry.index.count / 3; }); return n; };
+        const before = tris();
+        ed.tools.getState().set({ wallMat: mat, wallHeight: h });
+        ed.store.getState().setTool('wall.draw');
+        w.wallClick(x - 8, y); w.wallClick(x, y + 1.5); w.wallClick(x + 8, y);
+        w.finishWall();
+        ed.store.getState().setTool('select');
+        ed.store.getState().select([]);
+        await new Promise((r) => setTimeout(r, 4000));
+        return { before, after: tris() };
+      }, [at.x, at.y, mat, h]);
+      console.log(`walltypes: ${name} (${h} m, 16.3 m long): the walls' meshes ${r.before} -> ${r.after} triangles (+${r.after - r.before}, ${((r.after - r.before) / 16.3).toFixed(0)} a metre)`);
+      await shot(`12-wall-${name}`);
+      await page.evaluate(async () => { window.__accra.editor.store.getState().undo(); await new Promise((r) => setTimeout(r, 2500)); });
+    }
   }
   if (steps.has('avail')) {
     // the toolbar's tools on a page whose quality leaves some work out: Low (no detailed buildings: no walls) with the

@@ -1,6 +1,7 @@
 // Compound walls and gates of a chunk (generation workers), from the pipeline's plots stage (pipeline/accra_pipeline/plots.py).
 // Walls are boxes along the polylines, draped on the terrain, with pilasters on panel walls; gates are a metal leaf between
-// two posts. They use the building material and attributes (surface class "fence" has no openings but gets the dado, dust and
+// two posts. Two kinds the editor lays are piers with something between them: a balustrade (turned balusters between a
+// plinth and a rail) and the Law Courts' fence (a white base, piers with caps, black arched railings with spear points). They use the building material and attributes (surface class "fence" has no openings but gets the dado, dust and
 // mottling of the facade shader), so a wall is painted like the house it belongs to.
 import { osmSeed } from '../core/hash';
 import type { WallData } from '../data/pack';
@@ -10,8 +11,11 @@ import type { TerrainSampler } from './terrainSampler';
 import { RES_DULL, SHEET_INFORMAL, type RGB } from './palettes';
 import { CLS, TYP, specOf, wallColour } from './typology';
 
-/** pipeline plots.py MAT */
-const MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4 } as const;
+/** pipeline plots.py MAT; and two the editor alone lays (src/data/worldEdits.ts WALL_MATS): a white balustrade, and
+ *  white piers with black arched railings on a white base (the Law Courts' fence: docs/hero/courts/notes.md) */
+const MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 5, railing: 6 } as const;
+/** painted white, and the railings' black */
+const WHITE: RGB = [236, 234, 228], IRON: RGB = [18, 18, 20];
 const GATE_COLOURS: RGB[] = [[14, 14, 16], [62, 18, 18], [26, 40, 74], [30, 52, 36], [110, 114, 118]];
 
 class F32 {
@@ -41,6 +45,7 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
     case MAT.render: { const c = wallColour(spec, ctx, pal); return { c: [Math.round(c[0] * 0.94), Math.round(c[1] * 0.94), Math.round(c[2] * 0.94)], cls: CLS.fence }; }
     case MAT.block: return { c: RES_DULL[5], cls: CLS.block };
     case MAT.sheet: return { c: SHEET_INFORMAL[pal % SHEET_INFORMAL.length], cls: CLS.metal };
+    case MAT.balustrade: case MAT.railing: return { c: WHITE, cls: CLS.fence };
     default: return { c: [46, 78, 44], cls: CLS.metal };           // site hoarding: green sheet
   }
 }
@@ -85,9 +90,125 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     quad(corner(-1, -1, yt, h1), corner(1, -1, yt, h1), corner(1, 1, yt, h1), corner(-1, 1, yt, h1), [0, 1, 0]);
   };
 
+  /** a triangle a-b-c, wound so its normal faces `out` */
+  const tri = (a: number, b: number, c: number, out: [number, number, number]): void => {
+    const p = pos.a;
+    const e1x = p[b * 3] - p[a * 3], e1y = p[b * 3 + 1] - p[a * 3 + 1], e1z = p[b * 3 + 2] - p[a * 3 + 2];
+    const e2x = p[c * 3] - p[a * 3], e2y = p[c * 3 + 1] - p[a * 3 + 1], e2z = p[c * 3 + 2] - p[a * 3 + 2];
+    const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    if (nx * out[0] + ny * out[1] + nz * out[2] >= 0) idx.push(a, b, c); else idx.push(a, c, b);
+  };
+  /** a bar from (ax, ay) to (bx, by), `t` thick, between heights h0 and h1 over the ground at each end (ga, gb), so it
+   *  follows the slope: its sides, top and underside (its ends meet a pier or another bar) */
+  const bar = (ax: number, ay: number, bx: number, by: number, ga: number, gb: number, h0a: number, h1a: number, h0b: number, h1b: number,
+    t: number, c: RGB, cls: number, seed: number, hash: number): void => {
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 0.01) return;
+    const tx = (bx - ax) / len, ty = (by - ay) / len, nx = -ty * t / 2, ny = tx * t / 2;
+    const v = (x: number, y: number, z: number, h: number) => vert(x, z, -y, 0, h, c, cls, seed, hash);
+    const a0l = v(ax + nx, ay + ny, ga + h0a, h0a), a1l = v(ax + nx, ay + ny, ga + h1a, h1a), b0l = v(bx + nx, by + ny, gb + h0b, h0b), b1l = v(bx + nx, by + ny, gb + h1b, h1b);
+    const a0r = v(ax - nx, ay - ny, ga + h0a, h0a), a1r = v(ax - nx, ay - ny, ga + h1a, h1a), b0r = v(bx - nx, by - ny, gb + h0b, h0b), b1r = v(bx - nx, by - ny, gb + h1b, h1b);
+    quad(a0l, b0l, b1l, a1l, [-ty, 0, -tx]); quad(b0r, a0r, a1r, b1r, [ty, 0, tx]);
+    quad(a1l, b1l, b1r, a1r, [0, 1, 0]); quad(a0r, b0r, b0l, a0l, [0, -1, 0]);
+  };
+  /** a turned upright (a baluster) at (x, y): rings of [height over its foot, radius], six sides */
+  const lathe = (x: number, y: number, g: number, h0: number, rings: readonly (readonly [number, number])[], c: RGB, cls: number, seed: number, hash: number): void => {
+    const S = 6, first = nv;
+    for (const [h, r] of rings) for (let k = 0; k < S; k++) { const a = (k / S) * Math.PI * 2; vert(x + Math.cos(a) * r, g + h0 + h, -(y + Math.sin(a) * r), 0, h0 + h, c, cls, seed, hash); }
+    for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < S; k++) {
+      const k1 = (k + 1) % S, am = ((k + 0.5) / S) * Math.PI * 2;
+      quad(first + i * S + k, first + i * S + k1, first + (i + 1) * S + k1, first + (i + 1) * S + k, [Math.cos(am), 0, -Math.sin(am)]);
+    }
+  };
+  /** a square pyramid (a pier's cap, a spear's point) on (x, y), its base `w` wide at h0 over the ground g, its point at h1 */
+  const pyramid = (x: number, y: number, tx: number, ty: number, w: number, g: number, h0: number, h1: number, c: RGB, cls: number, seed: number, hash: number): void => {
+    const nx = -ty, ny = tx, hw = w / 2, top = vert(x, g + h1, -y, 0, h1, c, cls, seed, hash);
+    const cs = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => vert(x + (tx * a + nx * b) * hw, g + h0, -(y + (ty * a + ny * b) * hw), 0, h0, c, cls, seed, hash));
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = [[1, 1], [1, -1], [-1, -1], [-1, 1]][k], [a2, b2] = [[1, 1], [1, -1], [-1, -1], [-1, 1]][(k + 1) % 4];
+      const ox = tx * (a + a2) + nx * (b + b2), oy = ty * (a + a2) + ny * (b + b2);
+      tri(cs[k], cs[(k + 1) % 4], top, [ox, 0.5, -oy]);
+    }
+  };
+
+  /** the balustrade's proportions, as shares of its height (to the top of the rail; 1 m as drawn): the plinth's top,
+   *  the rail's underside; its piers' spacing and width, the balusters' spacing (m) and their profile (over their own
+   *  height: a foot, a belly low down, a neck, a head) */
+  const BAL = { plinth: 0.2, rail: 0.86, bay: 2.6, pier: 0.36, every: 0.26, t: 0.3,
+    profile: [[0, 0.055], [0.1, 0.04], [0.34, 0.072], [0.66, 0.032], [0.86, 0.05], [1, 0.055]] as const };
+  /** the railing's: its base wall's top, the railings' bottom rail and arched top (at the piers, at the middle of a bay),
+   *  the piers' cap; spacing and width of the piers, the bars' spacing (m) */
+  const RAIL = { base: 0.27, ends: 0.72, mid: 0.84, cap: 0.9, bay: 3.0, pier: 0.46, every: 0.12 };
+
+  /**
+   * A wall of piers and what stands between them (the balustrade, the railing) along px, py: a pier at every corner and
+   * end and at even bays between; each bay's infill follows the ground from pier to pier.
+   */
+  const pierLine = (px: number[], py: number[], mat: number, hgt: number, c: RGB, cls: number, seed: number, hash: number): void => {
+    const bal = mat === MAT.balustrade, n = px.length;
+    const H = bal ? Math.min(2, Math.max(0.6, hgt)) : Math.min(3.2, Math.max(1.4, hgt));
+    const bayLen = bal ? BAL.bay : RAIL.bay, pw = bal ? BAL.pier : RAIL.pier;
+    const pier = (x: number, y: number, tx: number, ty: number) => {
+      if (cut?.(x, y)) return;
+      const g = terrain.heightAt(x, y);
+      if (bal) { box(x, y, tx, ty, pw, pw, g, -0.2, H, c, cls, seed, hash); return; }
+      box(x, y, tx, ty, pw, pw, g, -0.2, RAIL.cap * H, c, cls, seed, hash);
+      box(x, y, tx, ty, pw + 0.1, pw + 0.1, g, RAIL.cap * H, RAIL.cap * H + 0.07, c, cls, seed, hash);
+      pyramid(x, y, tx, ty, pw + 0.04, g, RAIL.cap * H + 0.07, H, c, cls, seed, hash);
+    };
+    for (let s = 0; s + 1 < n; s++) {
+      const dx = px[s + 1] - px[s], dy = py[s + 1] - py[s], len = Math.hypot(dx, dy);
+      if (len < 0.05) continue;
+      const tx = dx / len, ty = dy / len, bays = Math.max(1, Math.round(len / bayLen));
+      for (let b = 0; b < bays; b++) {
+        const f0 = b / bays, f1 = (b + 1) / bays;
+        const x0 = px[s] + dx * f0, y0 = py[s] + dy * f0, x1 = px[s] + dx * f1, y1 = py[s] + dy * f1;
+        pier(x0, y0, tx, ty);
+        if (cut?.((x0 + x1) / 2, (y0 + y1) / 2)) continue;
+        // the infill between the piers' faces
+        const ax = x0 + tx * pw / 2, ay = y0 + ty * pw / 2, bx = x1 - tx * pw / 2, by = y1 - ty * pw / 2;
+        const ga = terrain.heightAt(ax, ay), gb = terrain.heightAt(bx, by), span = Math.hypot(bx - ax, by - ay);
+        if (span < 0.05) continue;
+        if (bal) {
+          const p0 = BAL.plinth * H, r0 = BAL.rail * H;
+          bar(ax, ay, bx, by, ga, gb, -0.2, p0, -0.2, p0, BAL.t, c, cls, seed, hash);
+          bar(ax, ay, bx, by, ga, gb, r0, H, r0, H, BAL.t - 0.02, c, cls, seed, hash);
+          const k = Math.max(1, Math.round(span / BAL.every)), hb = r0 - p0;
+          const rings = BAL.profile.map(([h, r]) => [h * hb, r * Math.min(1.4, Math.max(0.8, H))] as const);
+          for (let i = 0; i < k; i++) {
+            const f = (i + 0.5) / k, x = ax + (bx - ax) * f, y = ay + (by - ay) * f;
+            lathe(x, y, ga + (gb - ga) * f, p0, rings, c, cls, seed, hash);
+          }
+        } else {
+          const top = RAIL.base * H;
+          bar(ax, ay, bx, by, ga, gb, -0.2, top, -0.2, top, 0.28, c, cls, seed, hash);
+          // the railings: a bottom rail, an arched top rail in six pieces, bars through it with spear points
+          const lo = top + 0.06, endH = RAIL.ends * H, midH = RAIL.mid * H;
+          const arch = (u: number) => endH + (midH - endH) * (1 - (2 * u - 1) * (2 * u - 1));
+          bar(ax, ay, bx, by, ga, gb, lo, lo + 0.04, lo, lo + 0.04, 0.03, IRON, CLS.metal, seed, hash);
+          for (let i = 0; i < 6; i++) {
+            const u0 = i / 6, u1 = (i + 1) / 6, g0 = ga + (gb - ga) * u0, g1 = ga + (gb - ga) * u1;
+            bar(ax + (bx - ax) * u0, ay + (by - ay) * u0, ax + (bx - ax) * u1, ay + (by - ay) * u1, g0, g1,
+              arch(u0) - 0.04, arch(u0), arch(u1) - 0.04, arch(u1), 0.03, IRON, CLS.metal, seed, hash);
+          }
+          const k = Math.max(2, Math.round(span / RAIL.every));
+          for (let i = 0; i < k; i++) {
+            const u = (i + 0.5) / k, x = ax + (bx - ax) * u, y = ay + (by - ay) * u, g = ga + (gb - ga) * u, tipH = arch(u) + 0.08;
+            box(x, y, tx, ty, 0.022, 0.022, g, lo, tipH, IRON, CLS.metal, seed, hash);
+            pyramid(x, y, tx, ty, 0.05, g, tipH, tipH + 0.09, IRON, CLS.metal, seed, hash);
+          }
+        }
+      }
+      // the last pier: at the line's end (a corner's is the next segment's first)
+      if (s + 2 === n) pier(px[s + 1], py[s + 1], tx, ty);
+    }
+    lines++;
+  };
+
   let lines = 0;
   /** a wall along px, py: its material, height (m), colour and surface class, and its look's seed */
   const wallLine = (px: number[], py: number[], mat: number, hgt: number, c: RGB, cls: number, seed: number, hash: number): void => {
+    if (mat === MAT.balustrade || mat === MAT.railing) { pierLine(px, py, mat, hgt, c, cls, seed, hash); return; }
     const n = px.length;
     const t = mat === MAT.sheet ? 0.08 : mat === MAT.hoarding ? 0.06 : 0.2;
     let run = 0, nextPilaster = 0;

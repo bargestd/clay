@@ -49,7 +49,7 @@ import { createBridge } from '@sculptor/modules/bridges/bridgeEditing';
 import { TUNNEL_TYPE_KEYS, carveTunnel, createTunnel } from '../../../modules/tunnels';
 import { cancelWall, finishWall, undoWallPoint } from '../../../modules/walls';
 import { drawCancel, drawFinish, drawUndo } from '../../../draw';
-import { WALL_MATS } from '../../../../data/worldEdits';
+import { WALL_MATS, WALL_MAT_HEIGHT } from '../../../../data/worldEdits';
 import SculptModifierReadout, { altVerb } from '@sculptor/modules/terrain/SculptHud';
 import { SCULPT_RADIUS_CURVE, SCULPT_RADIUS_MAX, type SculptTool } from '@sculptor/modules/terrain/sculpt';
 
@@ -465,7 +465,9 @@ export default function ToolOptions() {
       <>
         <span className="to-name">wall</span>
         <MiniSlider label="Height" value={t.wallHeight} min={0.5} max={6} step={0.05} onChange={(v) => t.set({ wallHeight: v })} />
-        <MiniSelect label="Material" value={String(t.wallMat)} options={WALL_MATS.map((m, i) => ({ value: String(i), label: m }))} onChange={(v) => t.set({ wallMat: Number(v) })} />
+        {/* Accra Flight: a type with a height of its own (the balustrade's 1 m) sets it when chosen; back from it, 2.2 m */}
+        <MiniSelect label="Type" value={String(t.wallMat)} options={WALL_MATS.map((m, i) => ({ value: String(i), label: m }))}
+          onChange={(v) => { const m = Number(v), was = WALL_MAT_HEIGHT[t.wallMat]; t.set({ wallMat: m, wallHeight: WALL_MAT_HEIGHT[m] ?? (was !== undefined ? 2.2 : t.wallHeight) }); }} />
         <Col title="Line"><MiniBtn onClick={finishWall}>✓ End wall</MiniBtn><MiniBtn onClick={undoWallPoint}>↶ Point</MiniBtn><MiniBtn onClick={cancelWall}>✕ Drop</MiniBtn></Col>
         <Hint>click along the ground · a point snaps to a wall's corner within 1.5 m · Enter or a double-click ends the wall, Esc drops it · walls show on High and Ultra</Hint>
       </>

@@ -141,8 +141,12 @@ export const VEG_MASK_N = 100;
 /** a planted area as the editor keeps it: its outline and its planting (each block it covers holds a VegArea) */
 export interface VegAreaRec { id: string; name: string; ring: [number, number][]; mix: number[]; density: number; k: [number, number]; seed: number; clear?: boolean; hidden?: boolean }
 
-/** wall materials (pipeline plots.py MAT) */
-export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding'] as const;
+/** wall materials (pipeline plots.py MAT), and two the editor alone lays (src/gen/walls.ts: Kobina, 16 Oct 2026): a white
+ *  balustrade (its height the rail's top, 1 m as a rule), and white piers with black arched railings on a white base,
+ *  the Law Courts' fence (its height the piers', 2.2 m as a rule) */
+export const WALL_MATS = ['White panel', 'Cement render', 'Bare block', 'Metal sheet', 'Site hoarding', 'Balustrade', 'Piers and railings'] as const;
+/** the height a wall type is laid at when it is chosen (m), where its own differs from a wall's 2.2 m */
+export const WALL_MAT_HEIGHT: Partial<Record<number, number>> = { 5: 1 };
 
 /** one of the city's compound walls changed in the editor; `pts`: its line moved, turned or reshaped (local metres,
  *  every point; none: as the data has it) */

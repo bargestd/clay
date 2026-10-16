@@ -1092,3 +1092,22 @@ pitch -0.52 about the ground at (3370, -6764) 603 m away: X+ gave yaw 1.571, Z- 
 throughout; a 60 px drag turned it 0.30 rad. Scroll to selected on a footbridge far down "Road structures" (rows not
 drawn): the row in view, 0 px from the panel's middle; with every group closed first: opened, in view, 0 px. No
 console errors.
+
+## 16 Oct 2026: two wall types, a balustrade and the Law Courts' fence
+
+Kobina's photo of a white balustrade, and "one like the high court one" (the Law Courts' fence, docs/hero/courts/
+notes.md and docs/screens/lc-v1: white piers with caps on a white base, black arched railings with spear points).
+`WALL_MATS` gains 'Balustrade' (5) and 'Piers and railings' (6), at the end (city walls carry pipeline MAT indices);
+the Draw Wall bar's select is "Type", and choosing the balustrade sets its 1 m (back from it, 2.2 m); Properties says
+"Type" too. Built in `src/gen/walls.ts` (`pierLine`) in the generation workers with the walls' own material, into the
+block's walls mesh, so no draw is added: a pier at every corner and end and at even bays (2.6 m, 3.0 m), each bay
+following the ground pier to pier.
+- Balustrade (its height the rail's top; 0.6 to 2 m): a plinth to 0.2 of it, a rail from 0.86 of it, square piers
+  0.36 m, six-sided turned balusters every 0.26 m (a foot, a belly low down, a neck, a head).
+- Piers and railings (its height the piers'; 1.4 to 3.2 m): a base wall to 0.27 of it, piers 0.46 m with a cornice and
+  a pyramid cap, black railings: a bottom rail, an arched top rail in six pieces (0.72 of the height at the piers,
+  0.84 in the middle), bars every 0.12 m through it with spear points.
+Measured (`toolscheck.mjs --steps=walltypes`, Black Star Square, 16.3 m of each): the walls' meshes +3,406 triangles
+for the balustrade (209 a metre) and +2,148 for the railing (132 a metre); both drawn only within the walls layer's
+radius (lod0Radius: 450 m on High), only where a wall of the type is laid; no draw call added. Screenshots from eye
+height: docs/screens/editor-tools/12-wall-*.jpg (not kept in git).

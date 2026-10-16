@@ -287,7 +287,7 @@ function WallProps({ entity: e }: { entity: EntityBase }) {
       <Section title={isDrawn(e) ? 'Drawn wall' : 'Compound wall'}>
         <Row label="Line">{len.toFixed(1)} m · {line.length / 2} points{isDrawn(e) ? '' : d.src === 1 ? ' · mapped in OpenStreetMap' : ' · laid out by the plots stage'}</Row>
         <HistorySlider label="Height (m)" history="Wall height" value={Number(d.h)} min={0.5} max={6} step={0.05} onChange={(v) => setData(e.id, 'h', v)} />
-        <Select label="Material" value={String(d.mat)} options={MAT_OPTIONS} onChange={(v) => setDataStep(e.id, 'mat', Number(v), 'Wall material')} />
+        <Select label="Type" value={String(d.mat)} options={MAT_OPTIONS} onChange={(v) => setDataStep(e.id, 'mat', Number(v), 'Wall type')} />
         <Color label="Colour" value={String(d.colour || '#d8cfc0')} onChange={(v) => setDataStep(e.id, 'colour', v, 'Wall colour')} />
         {d.colour ? <Btn onClick={() => setDataStep(e.id, 'colour', '', 'Wall colour')}>Colour as its house's</Btn> : null}
         {moved ? <Btn onClick={() => {
