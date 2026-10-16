@@ -2,6 +2,7 @@
 // fishing beaches and road edits: each one's numbers in, plain arrays out. What they need of the world is the context:
 // the ground (heights with the sculpting, and the ground classes), the editor's road index (read here the first time a
 // job needs it), the block grid.
+import type { Pt } from './geom';
 import type { TerrainSampler } from '../terrainSampler';
 import type { Classes, FrameInfo } from '../../workers/place.worker';
 import { packRoads, RoadIndex } from '../../editor/roadIndex';
@@ -23,7 +24,11 @@ import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
 import type { TunnelPlace } from '../../render/tunnels';
 
-export interface PlaceCtx { terrain: TerrainSampler | null; classes: Classes | null; frame: FrameInfo | null; dataRoot: string; roads?: RoadIndex }
+export interface PlaceCtx {
+  terrain: TerrainSampler | null; classes: Classes | null; frame: FrameInfo | null; dataRoot: string; roads?: RoadIndex;
+  /** the sea's extent (src/render/water/seaExtent.ts): the sculpted sea bed is land outside it */
+  seaRing?: Pt[];
+}
 
 /** the ground class byte at a point (low nibble the class, high nibble the building cover), null outside */
 export function classAt(ctx: PlaceCtx, x: number, y: number): number | null {
@@ -124,8 +129,13 @@ export const placeHandlers: Record<string, Handler> = {
   },
   /** the sea bed over sculpted blocks, for gpuocean's texture */
   async seabed(m, ctx) {
-    const { terrain, frame } = need(ctx), r = seabedRects(m.keys as string[], terrain, frame, Number(m.cap));
+    const { terrain, frame } = need(ctx), r = seabedRects(m.keys as string[], terrain, frame, Number(m.cap), ctx.seaRing);
     return { data: r, transfer: r.map((x) => x.data.buffer) };
+  },
+  /** the sea's extent, for the sculpted sea bed */
+  async searing(m, ctx) {
+    ctx.seaRing = m.ring as Pt[];
+    return { data: true, transfer: [] };
   },
   /** a paint brush's stamp: the touched blocks' painted ground */
   async paintstamp(m, ctx) {

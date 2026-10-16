@@ -8,6 +8,8 @@
 // A lake is an outline (Lake tool: click round it, Enter closes it); a river a line with a width, its level falling
 // from source to mouth (River tool). Properties set the level (or fill it to its shore's lowest point), a river's
 // width and levels; the round handles reshape it. Saved as its layers (world.json `sculpt` and `paint`) and its row.
+// The Sea row is the sea's extent (src/gen/seaOutline.ts): the outline inside which there may be sea, traced from the
+// data until it is reshaped here (world.json `sea`); ground lowered below sea level outside it stays dry ground.
 import type { EntityBase } from '@sculptor/core/types';
 import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
@@ -22,10 +24,13 @@ import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress
 import { WATER_CLASS } from '../../gen/groundPaint';
 import { SHORE_UP, type WaterJob } from '../../gen/place/water';
 import { place } from '../../render/placeWorker';
+import { onSeaExtent, seaExtentNow, setSeaRing } from '../../render/water/seaExtent';
 
 const GROUP = 'g:water';
 const isBody = (e: EntityBase) => e.kind === 'water' && e.data.body === true;
 const isRiver = (e: EntityBase) => e.data.shape === 'river';
+const SEA = 'water:sea';
+const isSea = (e: EntityBase) => e.kind === 'water' && e.data.sea === true;
 /** paint layers draw in order: the water's come last, so a painted cell under them is water */
 const WATER_SEQ = 9e15;
 
@@ -62,7 +67,31 @@ function addBody(shape: 'lake' | 'river', pts: Pt[]): void {
 
 addDrawTool({ id: 'place.water', closed: true, noun: 'lake', done: (q) => addBody('lake', q) });
 addDrawTool({ id: 'spline.river', closed: false, noun: 'river', done: (q) => addBody('river', q) });
-addOutlineOwner((e) => (isBody(e) ? ptsOf(e) : null));
+addOutlineOwner((e) => (isBody(e) || isSea(e) ? ptsOf(e) : null));
+
+// ------------------------------------------------------------------ the sea's extent
+function seaEntity(pts: Pt[], edited: boolean): EntityBase {
+  return entity({ id: SEA, name: 'Sea', kind: 'water', parentId: GROUP, position: pts.length ? [pts[0][0], 0, -pts[0][1]] : [0, 0, 0],
+    data: { sea: true, pts, edited, undeletable: true } });
+}
+/** the reshaped outline made into the sea's extent, a moment after the last change (a drag changes it every move) */
+let seaTimer = 0;
+function seaReshaped(): void {
+  clearTimeout(seaTimer);
+  seaTimer = window.setTimeout(() => {
+    // (an undo back to the traced outline makes the default again)
+    const cur = useEditor.getState().entities[SEA];
+    if (cur) void setSeaRing(cur.data.edited ? ptsOf(cur) : null, host().terrain.t).catch((err: unknown) => console.warn('sea extent', err));
+  }, 300);
+}
+/** back to the outline traced from the data */
+async function seaReset(): Promise<void> {
+  const st = useEditor.getState();
+  st.pushHistory('Sea outline');
+  await setSeaRing(null, host().terrain.t);
+  const x = seaExtentNow();
+  if (x) useEditor.getState().updateEntity(SEA, { data: { ...useEditor.getState().entities[SEA].data, pts: x.ring, edited: false } });
+}
 
 // ------------------------------------------------------------------ its layers
 /** the body's bed and water, made again from its outline and levels in the place worker (no history step of their
@@ -98,13 +127,30 @@ function hitTest(probe: MenuProbe): MenuHitCandidate | null {
     const inIt = isRiver(e) ? lineDist(x, y, q).d < Number(e.data.width ?? 16) / 2 : inside(x, y, q);
     if (inIt) return { entityId: e.id, kind: 'water', subject: { water: e.id }, specificity: MENU_HIT.BODY - 1, distance: dist + 0.3 };
   }
+  // (the sea: open water, below sea level inside its extent; anything else there is picked first)
+  const sea = s.entities[SEA];
+  if (sea && host().terrain.heightAt(x, y) < 0 && inside(x, y, ptsOf(sea))) return { entityId: SEA, kind: 'water', subject: { water: SEA }, specificity: MENU_HIT.BODY - 4, distance: dist + 1 };
   return null;
 }
 
 const editing = (): EntityBase | null => {
   const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
-  return s.editing && e && isBody(e) && s.selectedIds.length === 1 ? e : null;
+  return s.editing && e && (isBody(e) || isSea(e)) && s.selectedIds.length === 1 ? e : null;
 };
+
+// ------------------------------------------------------------------ the sea's properties
+function SeaProps({ entity: e }: { entity: EntityBase }) {
+  const q = ptsOf(e);
+  return (
+    <>
+      <Section title="Sea">
+        <Row label="Outline">{q.length} points, {(areaOf(q) / 1e6).toFixed(0)} km²{e.data.edited ? ', reshaped' : ', traced from the data'}</Row>
+        {e.data.edited ? <Btn onClick={() => void seaReset()}>Back to the traced outline</Btn> : null}
+      </Section>
+      <Note>Where there may be sea. Its edge is the ground's (where the bed is below sea level, and the beach); this outline only says where it may be, so ground lowered below sea level outside it, sculpted or left by a reshape, stays dry ground. Drag a round handle to reshape it; a double-click on the outline adds one, on a handle removes it.</Note>
+    </>
+  );
+}
 
 // ------------------------------------------------------------------ properties
 function BodyProps({ entity: e }: { entity: EntityBase }) {
@@ -144,11 +190,22 @@ export function waterBodiesModule(): AccraModule {
       // the bodies are rows of the layout (world.json `layers`); their bed and water are the sculpt and paint modules'
       // rows, filed under them
       const saved = host().worldEdits.data.water ?? [];
-      return [groupEntity(), ...saved.map((r) => entity({ id: r.id, name: r.name, kind: 'water', parentId: GROUP, visible: !r.hidden,
+      // (the sea's outline: as reshaped, or as traced once its extent is made: onSeaExtent fills it in)
+      const edited = host().worldEdits.data.sea?.ring;
+      const sea = seaEntity(edited ?? seaExtentNow()?.ring ?? [], !!edited);
+      if (!edited && !seaExtentNow()) {
+        const stop = onSeaExtent((x) => {
+          stop();
+          const cur = useEditor.getState().entities[SEA];
+          if (cur && !cur.data.edited && !ptsOf(cur).length) useEditor.getState().updateEntity(SEA, { data: { ...cur.data, pts: x.ring } });
+        });
+      }
+      return [groupEntity(), sea, ...saved.map((r) => entity({ id: r.id, name: r.name, kind: 'water', parentId: GROUP, visible: !r.hidden,
         position: [r.pts[0][0], host().terrain.heightAt(...r.pts[0]), -r.pts[0][1]],
         data: { body: true, shape: r.shape, pts: r.pts, level: r.level, level1: r.level1 ?? null, width: r.width ?? null, look: r.look ?? null } }))];
     },
     apply(e, prev) {
+      if (isSea(e)) { if (prev && prev.data.pts !== e.data.pts && ptsOf(prev).length) seaReshaped(); return; }
       if (!isBody(e)) return;
       const s = useEditor.getState();
       if (!prev || !sameShape(prev, e) || !s.entities[`${e.id}:bed`]) queueMicrotask(() => { const cur = useEditor.getState().entities[e.id]; if (cur) void regenerate(cur).catch((err: unknown) => console.warn('water body', err)); });
@@ -174,20 +231,22 @@ export function waterBodiesModule(): AccraModule {
       }));
       const d = host().worldEdits.data;
       if (list.length) d.water = list; else delete d.water;
+      const sea = useEditor.getState().entities[SEA];
+      if (sea?.data.edited && ptsOf(sea).length >= 3) d.sea = { ring: ptsOf(sea).map((p) => [p[0], p[1]] as [number, number]) }; else delete d.sea;
     },
     duplicable: () => false,
-    canReparent: (e, parent) => !isBody(e) || parent?.id === GROUP,
+    canReparent: (e, parent) => !(isBody(e) || isSea(e)) || parent?.id === GROUP,
     gizmo: () => null,
     pressAt(probe) {
       const e = editing();
-      return e ? handlePress(probe, ptsOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q } }), 'Reshape water') : null;
+      return e ? handlePress(probe, ptsOf(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } }), isSea(e) ? 'Reshape sea' : 'Reshape water') : null;
     },
     doubleClickAt(probe) {
       const e = editing();
-      return e ? handleDouble(probe, ptsOf(e), !isRiver(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q } }), 'Reshape water') : false;
+      return e ? handleDouble(probe, ptsOf(e), !isRiver(e), (q) => useEditor.getState().updateEntity(e.id, { data: { ...useEditor.getState().entities[e.id].data, pts: q, ...(isSea(e) ? { edited: true } : {}) } }), isSea(e) ? 'Reshape sea' : 'Reshape water') : false;
     },
     bounds(e, out) {
-      if (!isBody(e)) return false;
+      if (!isBody(e) && !isSea(e)) return false;
       const t = host().terrain, b = bboxOf(ptsOf(e), 10);
       out.min.set(b[0], t.heightAt((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) - 5, -b[3]);
       out.max.set(b[2], out.min.y + 20, -b[1]);
@@ -195,7 +254,7 @@ export function waterBodiesModule(): AccraModule {
     },
 
     contextMenu: { hitTest, provider: () => null },
-    PropertiesComponent: ({ entity: e }) => (isBody(e) ? <BodyProps entity={e} /> : null),
+    PropertiesComponent: ({ entity: e }) => (isSea(e) ? <SeaProps entity={e} /> : isBody(e) ? <BodyProps entity={e} /> : null),
   };
 }
 

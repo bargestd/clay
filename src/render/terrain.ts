@@ -19,6 +19,7 @@ import { PAINT_CLASSES } from '../gen/groundPaint';
 import { COAST, COAST_ACTIVE, EDGE_FADE, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import type { TerrainMaps } from '../workers/protocol';
 import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
+import { seaMaskTexture } from './water/seaExtent';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
 
 const P = 20;                          // quads per patch edge; NODE.size0 = P * MESH_STEP
@@ -93,8 +94,9 @@ export class TerrainRenderer {
     uGOff: { value: GTILE.map(() => new THREE.Vector3()) }, uGOff2: { value: GTILE.map(() => new THREE.Vector2()) }, uGTile: { value: GTILE.slice() },
     /** built-up coverage on the ring grid, and the carpet height (m) at full coverage */
     uCover: { value: null as THREE.Texture | null }, uCarpetH: { value: CARPET_H },
-    /** ground below this height (m) is not drawn: the sea covers it (setSeaCull) */
-    uSeaCull: { value: -1e9 },
+    /** ground below this height (m) is not drawn: the sea covers it (setSeaCull); only inside the sea's extent (its mask
+     *  on the ring grid: src/render/water/seaExtent.ts), so ground lowered elsewhere stays drawn */
+    uSeaCull: { value: -1e9 }, uSeaMask: { value: seaMaskTexture() as THREE.Texture },
     /** coast field: texture (an atlas of bands: terrainMaps.ts coastAtlas), (x0, y1, 1 / res, on), bounds, the bands
      *  (first grid column, first grid row, first atlas row, rows), (band width, bands, grid width, grid height) */
     uCoast: { value: null as THREE.Texture | null }, uCoastR: { value: new THREE.Vector4() }, uCoastB: { value: new THREE.Vector4() },
@@ -118,8 +120,11 @@ export class TerrainRenderer {
   private coastBytes = 0;
   /** the grading's patches as map rectangles (x0, y0, x1, y1): a node over one may draw vertices past its own sides */
   private readonly gradeRects: [number, number, number, number][] = [];
-  /** raw top (m, without the carpet) of the node nodeBox() was last asked for */
+  /** raw top (m, without the carpet) of the node nodeBox() was last asked for, and whether it is all inside the sea's
+   *  extent (seaNodes: only such a node is left out under the sea) */
   private nodeTop = 0;
+  private nodeSea = true;
+  private seaNodes: Uint8Array | null = null;
   /** nodes drawn last frame, per LOD */
   readonly drawn = new Array<number>(NODE.levels).fill(0);
   private readonly inst: THREE.InstancedBufferAttribute;
@@ -323,6 +328,11 @@ export class TerrainRenderer {
    * `h` = -Infinity draws everything (no sea drawn: the debug views).
    */
   setSeaCull(h: number): void { this.u.uSeaCull.value = Math.max(h, -1e9); }
+  /** the sea's extent (src/render/water/seaExtent.ts): its quadtree nodes wholly inside (one byte a node, levels as
+   *  nodeLevelOffset lays them out in pairs); the mask itself is the shared texture uSeaMask */
+  setSeaNodes(nodes: Uint8Array): void { this.seaNodes = nodes; }
+  /** the node nodeBox() was last asked for is under the sea, and left out */
+  private underSea(): boolean { return this.nodeTop < this.u.uSeaCull.value && this.nodeSea; }
 
   /**
    * gpuocean's inland water for this frame (High and Ultra; null: the terrain paints its own). `frame` is its picture
@@ -410,6 +420,7 @@ export class TerrainRenderer {
     const o = this.lvlOff[l] + (j * n + i) * 2;
     const k = this.u.uExag.value;
     this.nodeTop = (this.nb[o + 1] + this.sculptUp) * k;
+    this.nodeSea = !this.seaNodes || this.seaNodes[o / 2] === 1;
     let lo = (this.nb[o] - this.sculptDown) * k;
     const hi = (this.nb[o + 1] + this.sculptUp) * k + this.u.uCarpetH.value;
     if (this.u.uCurv.value > 0) {
@@ -452,12 +463,12 @@ export class TerrainRenderer {
    */
   private visit(l: number, i: number, j: number, c: THREE.Vector3): void {
     const b = this.nodeBox(l, i, j, c);
-    if (this.nodeTop < this.u.uSeaCull.value || !this.frustum.intersectsBox(b)) return;
+    if (this.underSea() || !this.frustum.intersectsBox(b)) return;
     if (l === 0 || b.distanceToPoint(c) > this.range[l - 1]) { this.add(l, i, j); return; }
     for (let q = 0; q < 4; q++) {
       const ci = 2 * i + (q & 1), cj = 2 * j + (q >> 1);
       const cb = this.nodeBox(l - 1, ci, cj, c);
-      if (this.nodeTop < this.u.uSeaCull.value || !this.frustum.intersectsBox(cb)) continue;
+      if (this.underSea() || !this.frustum.intersectsBox(cb)) continue;
       if (cb.distanceToPoint(c) > this.range[l - 1]) this.addQuarter(l, ci, cj);
       else this.visit(l - 1, ci, cj, c);
     }
@@ -477,7 +488,7 @@ export class TerrainRenderer {
       for (let j = Math.max(0, cj - h); j < Math.min(n, cj + h); j++) {
         for (let i = Math.max(0, ci - h); i < Math.min(n, ci + h); i++) {
           if (hole && i >= hi0 && i < hi1 && j >= hj0 && j < hj1) continue;
-          if (this.frustum.intersectsBox(this.nodeBox(l, i, j, c)) && this.nodeTop >= this.u.uSeaCull.value) this.add(l, i, j);
+          if (this.frustum.intersectsBox(this.nodeBox(l, i, j, c)) && !this.underSea()) this.add(l, i, j);
         }
       }
       if (ci - h <= 0 && cj - h <= 0 && ci + h >= n && cj + h >= n) break;     // this level covers the whole domain
@@ -771,6 +782,7 @@ function patchVertex(vs: string): string {
       uniform float uCarpetH;
       uniform float uFadeR;
       uniform float uSeaCull;
+      uniform sampler2D uSeaMask;
       varying vec3 vRel;
       varying vec2 vLoc;
       varying float vBase;
@@ -843,7 +855,9 @@ function patchVertex(vs: string): string {
     // under the sea (setSeaCull): the margin grows with the grid spacing by more than the bed can rise over a triangle
     // (it shelves at 1:29 at most), so a vertex put away takes no triangle that reaches the waterline with it
     .replace('#include <project_vertex>', `#include <project_vertex>
-      if (h < uSeaCull - 0.09 * sp) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
+      if (h < uSeaCull - 0.09 * sp
+          && textureLod(uSeaMask, vec2(pl.x - uRRect.x, uRRect.y - pl.y) * uRRect.z / vec2(textureSize(uSeaMask, 0)), 0.0).r > 0.99)
+        gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
 }
 
 // Texture units, counted in the running game on 12 Oct 2026 (WebGL gives a fragment shader 16): this fragment shader

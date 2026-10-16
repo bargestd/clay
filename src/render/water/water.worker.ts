@@ -3,8 +3,11 @@
 // (ocean.ts) the wave noise textures (noise.ts) and the photographic foam plates decoded to single-channel density;
 // for gpuocean (../gpuocean, which makes its own noise on its device) the coast field's distance channel, and for its
 // inland water (a second request, once the ground classes are in) where that water is, how far from its banks, the
-// height of its surface, and which of gpuocean's looks each stretch of it gets.
+// height of its surface, and which of gpuocean's looks each stretch of it gets. For all of them the sea's extent
+// (src/gen/seaOutline.ts): outside it the bed is land, whatever the ground's height.
 import { coastTexels, toHalf } from '../../gen/terrainMaps';
+import { defaultSeaRing, rasterRing, seaNodeFlags } from '../../gen/seaOutline';
+import type { Pt } from '../../gen/place/geom';
 import type { CoastGrid, WaterBody } from '../../gen/terrainSampler';
 import { coastDistance } from '../gpuocean/coastField';
 import { capillaryNoise, gravityNoiseSet, type CapillaryNoise, type GravityNoise } from './noise';
@@ -64,16 +67,27 @@ export const INLAND_REACH = 12;
  *  one reads as water) */
 export const INLAND_WET = -1000;
 
+/** a heightmap as the workers are handed it (the TerrainData grid's numbers) */
+export interface GridIn { data: Uint16Array; w: number; h: number; bounds: readonly number[]; res: number }
+
 export interface WaterRequest {
   /** the GLSL ocean's noise and foam plates, in coverage ramp order (sparse lace, mid sheets, dense raft) */
   plateUrls?: string[];
   /** gpuocean: the coast field, for its distance to the waterline as a texture */
   coast?: CoastGrid;
-  detail: { data: Uint16Array; w: number; h: number; res: number };
-  ring: { data: Uint16Array; w: number; h: number };
+  detail: GridIn;
+  ring: GridIn;
   hOffset: number;
   hStep: number;
+  /** the sea's extent (world.json `sea`); none: the default, traced from the data */
+  seaRing?: Pt[] | null;
 }
+
+/** The sea's extent made into what each part of the game reads: its ring (the default when none was given), where it
+ *  is on the ring heightmap's grid (1 = inside), the terrain's quadtree nodes wholly inside it (seaNodeFlags), and the
+ *  sea bed textures with the land outside it capped. Asked again when the editor reshapes it (seaExtent.ts). */
+export interface SeaRequest { sea: true; detail: GridIn; ring: GridIn; hOffset: number; hStep: number; seaRing: Pt[] | null; beds: boolean }
+export interface SeaAssets { ring: Pt[]; mask: Uint8Array; nodes: Uint8Array; bedDetail: Uint16Array; bedRing: Uint16Array; ms: number }
 
 export interface WaterAssets {
   gravity: GravityNoise | null;
@@ -82,9 +96,11 @@ export interface WaterAssets {
   plates: Uint8Array | null;
   plateSize: number;
   plateCount: number;
-  /** sea bed heights (m, capped on land) as R16F, north-first rows like the heightmaps */
+  /** sea bed heights (m, capped on land and outside the sea's extent) as R16F, north-first rows like the heightmaps */
   bedDetail: Uint16Array;
   bedRing: Uint16Array;
+  /** the sea's extent the beds were made with (see SeaAssets) */
+  sea: Omit<SeaAssets, 'bedDetail' | 'bedRing' | 'ms'>;
   /** signed distance to the waterline (m, + on land) as R16F over the coast field's grid; +-4096 where it is not stored */
   coastDw: Uint16Array | null;
   /** gpuocean: where the sea is sheltered water (0 to 1) as R16F on the detail heightmap's grid: see sheltered() */
@@ -116,10 +132,21 @@ async function loadPlates(urls: string[]): Promise<{ data: Uint8Array; size: num
   }
 }
 
-function bedTexels(u: Uint16Array, hOffset: number, hStep: number): Uint16Array {
-  const out = new Uint16Array(u.length);
-  for (let i = 0; i < u.length; i++) out[i] = toHalf(Math.min(hOffset + u[i] * hStep, BED_LAND_CAP));
+function bedTexels(u: Uint16Array, hOffset: number, hStep: number, inSea?: Uint8Array): Uint16Array {
+  const out = new Uint16Array(u.length), land = toHalf(BED_LAND_CAP);
+  for (let i = 0; i < u.length; i++) out[i] = inSea && !inSea[i] ? land : toHalf(Math.min(hOffset + u[i] * hStep, BED_LAND_CAP));
   return out;
+}
+
+/** the sea's extent (SeaAssets) for these heightmaps and this ring, or the default one */
+export function seaExtent(m: { detail: GridIn; ring: GridIn; hOffset: number; hStep: number; seaRing?: Pt[] | null; beds?: boolean }): SeaAssets {
+  const t0 = performance.now(), r = m.ring, d = m.detail;
+  const ring = m.seaRing && m.seaRing.length >= 3 ? m.seaRing : defaultSeaRing(r, m.hOffset, m.hStep);
+  const mask = rasterRing(ring, r.w, r.h, r.bounds, r.res), none = new Uint16Array(0);
+  const beds = m.beds !== false;
+  return { ring, mask, nodes: seaNodeFlags(mask, r),
+    bedDetail: beds ? bedTexels(d.data, m.hOffset, m.hStep, rasterRing(ring, d.w, d.h, d.bounds, d.res)) : none,
+    bedRing: beds ? bedTexels(r.data, m.hOffset, m.hStep, mask) : none, ms: performance.now() - t0 };
 }
 
 /** Euclidean distance (in cells) from every cell to the nearest cell where `feature` is set (Felzenszwalb and
@@ -361,8 +388,13 @@ function inland(m: InlandRequest): InlandAssets {
   return { shore, wet, wetW, wetH, level, levelRange, look, lookW, lookH, lookCell, cells, ms: performance.now() - t0 };
 }
 
-self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest>) => {
+self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest | SeaRequest>) => {
   const t0 = performance.now();
+  if ('sea' in e.data) {
+    const out = seaExtent(e.data);
+    (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(out, [out.mask.buffer, out.nodes.buffer, out.bedDetail.buffer, out.bedRing.buffer]);
+    return;
+  }
   if ('inland' in e.data) {
     const out = inland(e.data);
     (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(out, [out.shore.buffer, out.level.buffer, out.look.buffer, ...out.wet.map((l) => l.buffer)]);
@@ -372,7 +404,7 @@ self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest>) => {
   const platesP = m.plateUrls ? loadPlates(m.plateUrls) : null;
   const gravity = m.plateUrls ? gravityNoiseSet() : null;
   const capillary = m.plateUrls ? capillaryNoise() : null;
-  const bedDetail = bedTexels(m.detail.data, m.hOffset, m.hStep), bedRing = bedTexels(m.ring.data, m.hOffset, m.hStep);
+  const { bedDetail, bedRing, ring: seaRing, mask, nodes } = seaExtent(m), sea = { ring: seaRing, mask, nodes };
   let coastDw: Uint16Array | null = null;
   // (gpuocean's request is the one without plates)
   const calm = m.plateUrls ? null : sheltered(m.detail.data, m.detail.w, m.detail.h, m.detail.res, m.hOffset, m.hStep);
@@ -384,9 +416,9 @@ self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest>) => {
   const plates = await platesP;
   const out: WaterAssets = {
     gravity, capillary, plates: plates?.data ?? null, plateSize: plates?.size ?? 1, plateCount: m.plateUrls?.length ?? 0,
-    bedDetail, bedRing, coastDw, calm, ms: performance.now() - t0,
+    bedDetail, bedRing, sea, coastDw, calm, ms: performance.now() - t0,
   };
-  const transfer: Transferable[] = [bedDetail.buffer, bedRing.buffer];
+  const transfer: Transferable[] = [bedDetail.buffer, bedRing.buffer, sea.mask.buffer, sea.nodes.buffer];
   if (gravity && capillary) transfer.push(...gravity.variants.map((v) => v.buffer), capillary.texels.buffer);
   if (coastDw) transfer.push(coastDw.buffer);
   if (calm) transfer.push(calm.buffer);

@@ -11,6 +11,7 @@ import type { TerrainRenderer } from '../terrain';
 import { CAP_LAYERS, FIELD_FRAG, FIELD_VERT, MAX_LAYERS, patchOceanFragment, patchOceanVertex } from './oceanShader';
 import type { CapillaryNoise, GravityNoise } from './noise';
 import type { WaterAssets, WaterRequest } from './water.worker';
+import { seaRingReady } from './seaExtent';
 
 const GRAVITY = 9.81;
 /** σ/ρ of water [m³/s²] for the capillary dispersion c = sqrt(g/k + (σ/ρ)k) */
@@ -374,6 +375,14 @@ export class Ocean {
   set debug(v: number) { this.u.uDebug.value = v; }
 
   get triangles(): number { return this.mesh.geometry.index!.count / 3; }
+
+  /** the sea bed made again (the sea's extent reshaped: src/render/water/seaExtent.ts), in place */
+  setBeds(detail: Uint16Array, ring: Uint16Array): void {
+    for (const [t, d] of [[this.u.uBedD.value, detail], [this.u.uBedR.value, ring]] as const) {
+      (t.image.data as Uint16Array).set(d);
+      t.needsUpdate = true;
+    }
+  }
 }
 
 /** generates the wave noise, decodes the foam plates and the sea bed in a worker, then builds the ocean */
@@ -390,8 +399,10 @@ export function createOcean(o: OceanOptions): Promise<Ocean> {
     const { detail, ring, hOffset, hStep } = o.data;
     const req: WaterRequest = {
       plateUrls: ['foam_sparse.jpg', 'foam_mid.jpg', 'foam_dense.jpg'].map(abs),
-      detail: { data: detail.data, w: detail.w, h: detail.h, res: detail.res }, ring: { data: ring.data, w: ring.w, h: ring.h }, hOffset, hStep,
+      detail: { data: detail.data, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res },
+      ring: { data: ring.data, w: ring.w, h: ring.h, bounds: ring.bounds, res: ring.res }, hOffset, hStep,
     };
-    w.postMessage(req);
+    // (its sea bed is made with the sea's extent: src/render/water/seaExtent.ts)
+    void seaRingReady().then((seaRing) => w.postMessage({ ...req, seaRing }));
   });
 }

@@ -7,6 +7,7 @@ import { toHalf } from '../../gen/terrainMaps';
 import { INLAND_REACH, type InlandAssets, type InlandRequest, type WaterAssets, type WaterRequest } from '../water/water.worker';
 import type { Grid16, WaterScene } from './host';
 import { PRESETS } from './vendor/presets';
+import { inSea, seaRingReady } from '../water/seaExtent';
 
 /** gpuocean's sand, which its sea keeps */
 const SAND = [0.86, 0.78, 0.58] as const;
@@ -58,13 +59,14 @@ function sweep(camera: THREE.PerspectiveCamera, r: THREE.Vector3, range: number,
 export async function seaScene(data: TerrainData): Promise<WaterScene> {
   const { detail, ring, hOffset, hStep, coast } = data;
   const a = await ask<WaterRequest, WaterAssets>({
-    detail: { data: detail.data, w: detail.w, h: detail.h, res: detail.res }, ring: { data: ring.data, w: ring.w, h: ring.h }, hOffset, hStep, coast,
+    detail: { data: detail.data, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res },
+    ring: { data: ring.data, w: ring.w, h: ring.h, bounds: ring.bounds, res: ring.res }, hOffset, hStep, coast, seaRing: await seaRingReady(),
   });
   const ray = new THREE.Vector3(), b = ring.bounds;
-  // (the ring heightmap covers everything: below zero is sea)
+  // (the ring heightmap covers everything: below zero, and inside the sea's extent, is sea)
   const sea = (x: number, z: number): boolean => {
     const i = Math.min(ring.w - 1, Math.max(0, Math.floor((x - b[0]) / ring.res))), j = Math.min(ring.h - 1, Math.max(0, Math.floor((b[3] + z) / ring.res)));
-    return hOffset + ring.data[j * ring.w + i] * hStep < 0;
+    return hOffset + ring.data[j * ring.w + i] * hStep < 0 && inSea(x, -z, data);
   };
   return {
     bedDetail: { data: a.bedDetail, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res },

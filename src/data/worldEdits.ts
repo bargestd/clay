@@ -237,6 +237,9 @@ export interface WorldEditsData {
   /** water bodies and rivers drawn in the editor (src/editor/modules/water.tsx): their outlines and levels; what makes
    *  them in the game is their layers in `sculpt` (the bed) and `paint` (the water class) */
   water?: WaterBodyRec[];
+  /** the sea's extent reshaped in the editor (its Sea row): a ring of local points (m, x east, y north) inside which
+   *  there may be sea; none: the default, traced from the data (src/gen/seaOutline.ts) */
+  sea?: { ring: [number, number][] };
   /** planted areas drawn in the editor (what the workers scatter is in each block's `plants.areas`) */
   vegAreas?: VegAreaRec[];
   /** settlements drawn in the editor (their buildings and walls are in the blocks, marked with their ids) */

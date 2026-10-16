@@ -194,6 +194,8 @@ export class GpuOcean {
   camDepth = -1e9;
   /** the sea bed's heights near the city (the scene's bedDetail; null for the inland water's instance) */
   private bedTex: GPUTexture | null = null;
+  /** and beyond it (the scene's bedRing) */
+  private bedRingTex: GPUTexture | null = null;
 
   /** the wave noise the layers scroll (the same for every instance), copied, for what floats (src/gen/place/buoy.ts) */
   waveNoise(): { size: number; heights: Float32Array[] } {
@@ -214,6 +216,14 @@ export class GpuOcean {
   setBed(i0: number, j0: number, w: number, h: number, data: Uint16Array): void {
     if (!this.bedTex || this.failed) return;
     this.device.queue.writeTexture({ texture: this.bedTex, origin: [i0, j0] }, data as Uint16Array<ArrayBuffer>, { bytesPerRow: w * 2 }, [w, h]);
+  }
+
+  /** the whole sea bed made again (the sea's extent reshaped: src/render/water/seaExtent.ts), both textures */
+  setBeds(detail: Uint16Array, ring: Uint16Array): void {
+    if (!this.bedTex || !this.bedRingTex || this.failed) return;
+    const { bedDetail: d, bedRing: r } = this.o.scene;
+    this.device.queue.writeTexture({ texture: this.bedTex }, detail as Uint16Array<ArrayBuffer>, { bytesPerRow: d.w * 2 }, [d.w, d.h]);
+    this.device.queue.writeTexture({ texture: this.bedRingTex }, ring as Uint16Array<ArrayBuffer>, { bytesPerRow: r.w * 2 }, [r.w, r.h]);
   }
   /** the ocean frame as the game's texture (premultiplied linear radiance, coverage in alpha, first row at the top) */
   texture: THREE.Texture;
@@ -300,9 +310,12 @@ export class GpuOcean {
     const coastView = grid(scene.shore);
     this.accra = device.createBuffer({ size: this.accraData.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const bedDetailView = grid(scene.bedDetail);
-    // (kept: the editor's sculpting of the sea bed is written into it, setBed)
+    // (kept: the editor's sculpting of the sea bed is written into it, setBed; and both are made again when the sea's
+    // extent is reshaped, setBeds)
     if (!scene.level && !scene.bedDetail.mips?.length) this.bedTex = lastTex;
-    const accra = { bedDetailView, bedRingView: grid(scene.bedRing), buffer: this.accra, levelView: grid(scene.level),
+    const bedRingView = grid(scene.bedRing);
+    if (!scene.level) this.bedRingTex = lastTex;
+    const accra = { bedDetailView, bedRingView, buffer: this.accra, levelView: grid(scene.level),
       calmView: grid(scene.calm) };
 
     // from here on, gpuocean's main() (src/main.js); the noise is the same for every instance, the fields it is

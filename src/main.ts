@@ -53,6 +53,7 @@ import { FrameStats, GpuTimer, PerfOverlay } from './ui/perf';
 import { BenchFlight, type BenchResult } from './debug/bench';
 import type { Lighting } from './render/lighting';
 import type { Ocean } from './render/water/ocean';
+import { onSeaExtent, seaExtentNow, setSeaRing } from './render/water/seaExtent';
 import type { GpuInland, GpuSea } from './render/gpuocean';
 
 interface AccraApi {
@@ -238,6 +239,12 @@ async function main(): Promise<void> {
    * never a stand-in for it (Kobina, 11 Oct 2026: a page that had quietly fallen back to it showed him a sea that is
    * not gpuocean's). A start that fails is tried again, and a lost device brings a fresh one (the frame loop).
    */
+  /** gpuocean's sea bed over the blocks the editor has sculpted (made in the place worker, inside the sea's extent) */
+  const sculptedSeaBed = (g: GpuSea): void => {
+    const sk = Object.keys(tdataRef?.sculpt?.tiles ?? {});
+    if (sk.length) void place<{ i0: number; j0: number; w: number; h: number; data: Uint16Array }[]>({ type: 'seabed', keys: sk, cap: 0.5 })
+      .then((rects) => { for (const r of rects) g.ocean.setBed(r.i0, r.j0, r.w, r.h, r.data); }).catch((e: unknown) => console.warn('sea bed', e));
+  };
   const startGpuSea = (attempt = 0): void => {
     if (!lighting) { seaNote = 'plain water: gpuocean needs the lighting chain (light is off)'; return; }
     const post = lighting.post;
@@ -253,9 +260,7 @@ async function main(): Promise<void> {
       }
       gpuSea = g;
       // (a world sculpted in the editor: gpuocean's sea bed takes the sculpting too, made in the place worker)
-      const sk = Object.keys(tdataRef?.sculpt?.tiles ?? {});
-      if (sk.length) void place<{ i0: number; j0: number; w: number; h: number; data: Uint16Array }[]>({ type: 'seabed', keys: sk, cap: 0.5 })
-        .then((rects) => { for (const r of rects) g.ocean.setBed(r.i0, r.j0, r.w, r.h, r.data); }).catch((e: unknown) => console.warn('sea bed', e));
+      sculptedSeaBed(g);
       g.on = sea.visible;
       sea.visible = false;
       seaUpAt = performance.now();
@@ -380,6 +385,9 @@ async function main(): Promise<void> {
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
       { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
         water: q.ocean === 2 });
+    // (the sea's extent, if it is in already: below, onSeaExtent)
+    const sx = seaExtentNow();
+    if (sx) terrainR.setSeaNodes(sx.nodes);
     // the grass shader's season: the vegetation's (`?season=wet|dry`)
     terrainR.u.uCurv = curve;
     terrainR.u.uBedRelief.value = q.bedRelief;
@@ -410,6 +418,20 @@ async function main(): Promise<void> {
     }
   }).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)));
 
+  // the sea's extent (src/render/water/seaExtent.ts: where there may be sea; the editor's Sea row reshapes it): made
+  // once the heightmaps and the world edits are in, and handed on whenever it changes. A reshape brings the sea beds too
+  void Promise.all([terrainData, worldLoaded]).then(([d]) => setSeaRing(worldEdits.data.sea?.ring ?? null, d, false))
+    .catch((e: unknown) => console.warn('sea extent', e));
+  let seaMaskBytes = 0;
+  onSeaExtent((x) => {
+    terrainR?.setSeaNodes(x.nodes);
+    if (!seaMaskBytes) { seaMaskBytes = x.mask.length; memory.add('seaMask', seaMaskBytes); timings.seaExtent = Math.round(x.ms); }
+    void place({ type: 'searing', ring: x.ring }).then(() => {
+      if (!x.beds) return;
+      ocean?.setBeds(x.beds.detail, x.beds.ring);
+      if (gpuSea) { gpuSea.ocean.setBeds(x.beds.detail, x.beds.ring); sculptedSeaBed(gpuSea); }
+    }).catch((e: unknown) => console.warn('sea extent', e));
+  });
   const tdata = await terrainData;
   const terrain = new TerrainSampler(tdata);
   // the place worker (what the editor places, made off this thread: src/workers/place.worker.ts) gets the same ground,
