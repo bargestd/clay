@@ -511,6 +511,65 @@ def seabed(dtm: np.ndarray, ring: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return dtm, ring
 
 
+# ------------------------------------------------------------------------------------------- inland water's depth
+# hydro lays the ground under every inland water body flat, 0.3 m under its shore's level (the water's surface: the
+# game read the water's height off the ground there). Now its bed falls away from the bank at INLAND_SLOPE to the depth
+# of its kind (Kobina, 16 Oct 2026, as the sea's: "it's also on a flat surface like the sea used to be"), with a little
+# roughness; the game takes each body's surface from its level instead (src/render/water/water.worker.ts inland,
+# src/render/water/inlandSurface.ts). Keep INLAND_DEPTH and INLAND_SLOPE in step with src/gen/place/water.ts.
+INLAND_DEPTH = {"reservoir": 9.0, "lake": 4.0, "water": 2.5, "basin": 2.5, "river": 3.0, "canal": 2.0, "lagoon": 1.8,
+                "pond": 1.8, "fishpond": 1.2, "oxbow": 1.5, "salt_pond": 0.4}
+INLAND_SLOPE = 0.15
+
+
+def inland_depth(dtm: np.ndarray, ring: np.ndarray, bodies: list, geo: dict) -> tuple[np.ndarray, np.ndarray]:
+    """The beds of the inland water bodies (`bodies`: hydro's list, with their levels; `geo`: their polygons by OSM
+    key). Made afresh from each body's level, so it can be run again on its own output (python -m
+    accra_pipeline.terrain inland)."""
+    dtm, ring = dtm.astype(np.float32).copy(), ring.astype(np.float32).copy()
+    old = dtm.copy()
+    tf = grid_transform(DETAIL, DETAIL_RES)
+    xd, yd = _grid_xy(DETAIL, dtm.shape, DETAIL_RES)
+    # which body has each cell: the last one over it, as hydro laid them (so overlapping outlines come out the same
+    # however often this runs)
+    owner = np.full(dtm.shape, -1, np.int32)
+    for k, b in enumerate(bodies):
+        g = geo.get(b["osm"])
+        if g is not None and not g.is_empty:
+            m = rasterize([(shapely.make_valid(g), 1)], out_shape=dtm.shape, transform=tf, fill=0, dtype="uint8", all_touched=False).astype(bool)
+            owner[m] = k
+    for k, b in enumerate(bodies):
+        surf, full = b["level"] - 0.3, INLAND_DEPTH.get(b["kind"], 2.0)
+        # (only ground at its surface or already its bed: a cell the sea or a later flattening took is left alone)
+        m = (owner == k) & (old <= surf + 0.05) & (old >= surf - full - 0.35)
+        if not m.any():
+            continue
+        d = (ndimage.distance_transform_edt(m) - 0.5) * DETAIL_RES
+        depth = np.minimum(full, INLAND_SLOPE * d)
+        rough = 0.25 * _value_noise(xd, yd, 90.0, 61) * (depth / full)
+        dtm[m] = (surf - depth - rough)[m]
+    i0 = int(round((DETAIL[0] - RING[0]) / RING_RES)); j0 = int(round((RING[3] - DETAIL[3]) / RING_RES))
+    dh, dw = dtm.shape[0] // 2, dtm.shape[1] // 2
+    mean = lambda a: a[: dh * 2, : dw * 2].reshape(dh, 2, dw, 2).mean(axis=(1, 3))
+    ring[j0:j0 + dh, i0:i0 + dw] += (mean(dtm) - mean(old)).astype(np.float32)
+    return dtm, ring
+
+
+def add_inland() -> None:
+    """Lay the inland water bodies' beds on the terrain already in terrain.npz (python -m accra_pipeline.terrain inland)."""
+    terr = dict(np.load(STAGE / "terrain.npz"))
+    with open(STAGE / "osm.pkl", "rb") as f:
+        osm = pickle.load(f)
+    geo = {key: g for key, _t, g in osm["areas"]}
+    bodies = json.loads(str(terr["water"]))
+    before = terr["dtm"].copy()
+    terr["dtm"], terr["ring"] = inland_depth(terr["dtm"], terr["ring"], bodies, geo)
+    np.savez_compressed(STAGE / "terrain.npz", **terr)
+    ch = np.abs(terr["dtm"] - before) > 0.01
+    print(f"inland water: {len(bodies)} bodies, {int(ch.sum())} cells deepened, deepest {float((before - terr['dtm']).max()):.1f} m",
+          file=sys.stderr)
+
+
 def add_seabed() -> None:
     """Lay the sea bed on the terrain already in terrain.npz (python -m accra_pipeline.terrain seabed)."""
     terr = dict(np.load(STAGE / "terrain.npz"))
@@ -672,6 +731,7 @@ def run() -> None:
     ring[inside] = inner.ravel()
     ring[sea_r] = np.minimum(ring[sea_r], -0.3)
     dtm, ring = seabed(dtm, ring)
+    dtm, ring = inland_depth(dtm, ring, bodies, {key: g for key, _n, _k, g in water_polys})
 
     np.savez_compressed(STAGE / "terrain.npz", dsm=dsm.astype(np.float32), dtm=dtm.astype(np.float32),
                         ring=ring.astype(np.float32), lc_detail=lc_d, lc_ring=lc_r, cover20=cover20, vol_dem=vol_dem,
@@ -683,4 +743,4 @@ def run() -> None:
 
 
 if __name__ == "__main__":
-    {"coast": add_coast, "seabed": add_seabed}.get(sys.argv[1] if len(sys.argv) > 1 else "", run)()
+    {"coast": add_coast, "seabed": add_seabed, "inland": add_inland}.get(sys.argv[1] if len(sys.argv) > 1 else "", run)()

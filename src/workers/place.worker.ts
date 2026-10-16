@@ -11,6 +11,7 @@ import { batchesOf, makeTemplate, transferOf, type ModelDef, type TemplateData }
 import type { AssetPlace } from '../data/worldEdits';
 import { classAt, placeHandlers, type PlaceCtx } from '../gen/place/handlers';
 import { setFloaters } from '../gen/place/buoy';
+import { inside } from '../gen/place/geom';
 import type { WaterAt } from '../render/assetGeo';
 
 export interface Classes { data: Uint8Array; w: number; h: number; x0: number; y1: number }
@@ -28,6 +29,47 @@ const scope = self as unknown as { postMessage(m: unknown, t?: Transferable[]): 
 
 let terrain: TerrainSampler | null = null;
 const ctx: PlaceCtx = { terrain: null, classes: null, frame: null, dataRoot: '' };
+
+/** The surface of the inland water at a point of it: the level of its body (terrain meta water, a point inside each),
+ *  found by a walk through the connected water cells from there (as the water worker's inland water does it:
+ *  src/render/water/water.worker.ts); NaN for water no body was made for. The beds have a depth (pipeline terrain.py
+ *  inland_depth), so the ground there is not the surface. Kept per cell. */
+const inlandLevels = new Map<number, number>();
+let bodyCells: Map<number, number> | null = null, seen: Uint8Array | null = null;
+function inlandLevel(x: number, y: number): number {
+  const c = ctx.classes, t = terrain;
+  if (!c || !t) return NaN;
+  const w = c.w, at = (px: number, py: number) => Math.floor((c.y1 - py) / 10) * w + Math.floor((px - c.x0) / 10);
+  const start = at(x, y);
+  const known = inlandLevels.get(start);
+  if (known !== undefined) return known;
+  if (!bodyCells) {
+    bodyCells = new Map();
+    for (const b of t.t.water ?? []) if (b.level !== undefined) {
+      // (the body's point, or a water cell within 40 m of it)
+      const k0 = at(b.x, b.y);
+      for (let r = 0; r <= 4; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+        const k = k0 + dj * w + di;
+        if (k >= 0 && k < c.data.length && (c.data[k] & 15) === 9 && !bodyCells.has(k)) bodyCells.set(k, b.level - 0.3);
+      }
+    }
+  }
+  seen ??= new Uint8Array(c.data.length);
+  const q = [start], walked: number[] = [start];
+  seen[start] = 1;
+  let level = NaN;
+  while (q.length && walked.length < 400000) {
+    const k = q.pop()!, lv = bodyCells.get(k);
+    if (lv !== undefined) { level = lv; break; }
+    const i = k % w;
+    for (const n of [i > 0 ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) {
+      if (n >= 0 && n < c.data.length && !seen[n] && (c.data[n] & 15) === 9) { seen[n] = 1; walked.push(n); q.push(n); }
+    }
+  }
+  for (const k of walked) seen[k] = 0;
+  inlandLevels.set(start, level);
+  return level;
+}
 /** the models made, by id: their boxes and fit (what the batches need) */
 const models = new Map<string, { box: number[]; fit: number; kit: boolean }>();
 
@@ -44,7 +86,7 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
         Object.assign(ctx, { terrain, classes: r.classes, frame: r.frame, dataRoot: r.dataRoot });
         return reply(m.id, true);
       }
-      case 'classes': ctx.classes = (m as Extract<PlaceRequest, { type: 'classes' }>).classes; return reply(m.id, true);
+      case 'classes': ctx.classes = (m as Extract<PlaceRequest, { type: 'classes' }>).classes; inlandLevels.clear(); bodyCells = null; seen = null; return reply(m.id, true);
       case 'sculpt': {
         if (!terrain || !ctx.frame) return reply(m.id, false);
         const f = ctx.frame;
@@ -60,13 +102,16 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
       }
       case 'batches': {
         if (!terrain) throw new Error('place worker: no ground yet');
-        // (the water at a point: the sea where the ground is below its level, inland water where the classes say water
-        // and its surface is the ground's, the pipeline having flattened the ground under it)
+        // (the water at a point: the sea where the ground is below its level inside the sea's extent, inland water
+        // where the classes say water, at its body's level)
         const waterAt: WaterAt = (x, y) => {
-          const h = terrain!.heightAt(x, y);
-          if (h < -0.15) return { level: 0, kind: 0, depth: -h };
-          const c = classAt(ctx, x, y);
-          return c !== null && (c & 15) === 9 ? { level: h, kind: 1, depth: 2 } : null;
+          const h = terrain!.heightAt(x, y), c = classAt(ctx, x, y), wet = c !== null && (c & 15) === 9;
+          // (an inland body's water first: its bed may be below sea level; then the sea; then water no body was made
+          // for, whose ground is its surface)
+          const level = wet ? inlandLevel(x, y) : NaN;
+          if (!Number.isNaN(level)) return { level, kind: 1, depth: Math.max(0.3, level - h) };
+          if (h < -0.15 && (!ctx.seaRing || inside(x, y, ctx.seaRing))) return { level: 0, kind: 0, depth: -h };
+          return wet ? { level: h, kind: 1, depth: 2 } : null;
         };
         const b = batchesOf((m as Extract<PlaceRequest, { type: 'batches' }>).list, models, terrain, waterAt);
         // (the floating batches' hulls, for their buoyancy: buoy.ts; the page's batches are this generation)

@@ -33,6 +33,7 @@ import { onSeaExtent, seaExtentNow, setSeaRing } from '../../render/water/seaExt
 import { DRY } from '../../gen/groundPaint';
 import { DATA_ROOT } from '../../data/manifest';
 import type { WaterTiles } from '../../gen/place/water';
+import { pointIn } from '../../gen/place/geom';
 
 const GROUP = 'g:water';
 const isBody = (e: EntityBase) => e.kind === 'water' && e.data.body === true;
@@ -119,7 +120,7 @@ async function regenerate(e: EntityBase): Promise<void> {
   asked.set(e.id, mine);
   const job: WaterJob = { shape: river ? 'river' : 'lake', pts: q, level: Number(d.level ?? 0), level1: d.level1 === null || d.level1 === undefined ? undefined : Number(d.level1),
     width: d.width === null || d.width === undefined ? undefined : Number(d.width), mine: bed && shown(bed) ? (bed.data.tiles as Tiles32) : undefined,
-    orig: isCity(e) ? (d.orig as Pt[]) : undefined };
+    orig: isCity(e) ? (d.orig as Pt[]) : undefined, kind: isCity(e) ? String(d.cityKind) : String(d.look ?? (river ? 'river' : 'lake')) };
   const r = await place<WaterTiles>({ type: 'water', job });
   const cur = useEditor.getState().entities[e.id];
   if (asked.get(e.id) !== mine || !cur) return;
@@ -153,8 +154,11 @@ function inlandAgain(): void {
   inlandTimer = window.setTimeout(() => {
     const g = host().gpuSea();
     if (!g) return;
+    // (with the level of every body drawn or reshaped here: their beds have a depth, so the ground is not their surface)
+    const levels = Object.values(useEditor.getState().entities).filter((e) => isBody(e) && shown(e) && (!isCity(e) || cityEdited(e)) && ptsOf(e).length >= 2)
+      .map((e) => { const [x, y] = pointIn(ptsOf(e), !isRiver(e)); return { x, y, level: Number(e.data.level) }; });
     void host().groundPaint().then((gp) => {
-      if (gp) return g.refreshInland({ classes: gp.classesNow(), w: gp.w, h: gp.h, data: host().terrain.t });
+      if (gp) return g.refreshInland({ classes: gp.classesNow(), w: gp.w, h: gp.h, data: host().terrain.t, levels });
     }).catch((err: unknown) => console.warn('inland water', err));
   }, 1200);
 }

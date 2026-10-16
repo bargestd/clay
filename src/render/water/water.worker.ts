@@ -29,6 +29,8 @@ export interface InlandRequest {
   hStep: number;
   coast?: CoastGrid;
   bodies: WaterBody[];
+  /** the surface of water the editor drew or reshaped (a point inside it, its level): over the bodies' own */
+  levels?: { x: number; y: number; level: number }[];
 }
 
 /** the looks gpuocean has for inland water (its presets), as the look grid numbers them; 0 = no water */
@@ -44,8 +46,8 @@ export interface InlandAssets {
   wet: Uint16Array[];
   wetW: number;
   wetH: number;
-  /** at half the class grid's resolution, R16F: the height (m) of the nearest water's surface, which is the terrain's
-   *  there (the pipeline flattened it under every water body) */
+  /** at half the class grid's resolution, R16F: the height (m) of the nearest water's surface: its body's level (see
+   *  inland(): the ground under it has a depth now) */
   level: Uint16Array;
   /** lowest and highest of those levels (m) */
   levelRange: [number, number];
@@ -248,17 +250,48 @@ function inland(m: InlandRequest): InlandAssets {
     const fy = Math.min(Math.max((dt.bounds[3] - y) / dt.res - 0.5, 0), dt.h - 1.001), j0 = Math.floor(fy), ty = fy - j0, p = j0 * dt.w + i0;
     return hOffset + hStep * ((dt.data[p] * (1 - tx) + dt.data[p + 1] * tx) * (1 - ty) + (dt.data[p + dt.w] * (1 - tx) + dt.data[p + dt.w + 1] * tx) * ty);
   };
-  let cells = 0;
+  // the cells it may be (not the open coast's beach); then each stretch of them (connected cells) at the level of the
+  // body found in it: its surface is no longer the ground under it (the pipeline gives the beds their depth:
+  // terrain.py inland_depth), and a body's stretch is inland water however deep its bed. A stretch no body was made for
+  // is at the ground's height, which the pipeline left at its surface, and below sea level it is the sea's
   for (let j = 0; j < h; j++) {
     const y = bounds[3] - (j + 0.5) * res;
     for (let i = 0; i < w; i++) {
       const o = j * w + i;
-      if ((classes[o] & 15) !== 9) { land[o] = 1; continue; }
+      if ((classes[o] & 15) !== 9) continue;
       const dw = coast ? coastDistance(coast, bounds[0] + (i + 0.5) * res, -y) : NaN;
-      if (heightAt(i, j) < -0.05 || Math.abs(dw) < 55) { land[o] = 1; continue; }
-      water[o] = 1;
-      cells++;
+      if (!(Math.abs(dw) < 55)) water[o] = 1;
     }
+  }
+  const stretch = new Int32Array(w * h).fill(-1), stretchLevel: number[] = [];
+  for (let o = 0, q: number[] = []; o < w * h; o++) {
+    if (!water[o] || stretch[o] >= 0) continue;
+    const id = stretchLevel.length;
+    stretchLevel.push(NaN);
+    stretch[o] = id;
+    q.length = 0;
+    q.push(o);
+    while (q.length) {
+      const k = q.pop()!, i = k % w;
+      for (const n of [i > 0 ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) if (n >= 0 && n < w * h && water[n] && stretch[n] < 0) { stretch[n] = id; q.push(n); }
+    }
+  }
+  const settle = (x: number, y: number, lv: number, over: boolean) => {
+    const ci = Math.floor((x - bounds[0]) / res), cj = Math.floor((bounds[3] - y) / res);
+    for (let r = 0; r <= 4; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const i = ci + di, j = cj + dj;
+      if (i < 0 || j < 0 || i >= w || j >= h) continue;
+      const c = stretch[j * w + i];
+      if (c >= 0) { if (over || Number.isNaN(stretchLevel[c])) stretchLevel[c] = lv; return; }
+    }
+  };
+  for (const b of m.bodies) if (b.level !== undefined) settle(b.x, b.y, b.level - 0.3, false);
+  for (const l of m.levels ?? []) settle(l.x, l.y, l.level, true);
+  const surfaceAt = (o: number): number => { const c = stretch[o]; return c >= 0 && !Number.isNaN(stretchLevel[c]) ? stretchLevel[c] : heightAt(o % w, Math.floor(o / w)); };
+  let cells = 0;
+  for (let o = 0; o < w * h; o++) {
+    if (water[o] && Number.isNaN(stretchLevel[stretch[o]]) && heightAt(o % w, Math.floor(o / w)) < -0.05) water[o] = 0;
+    if (water[o]) cells++; else land[o] = 1;
   }
   // distance to the bank from inside, and to the water from outside (with which water that is), at the cells' centres
   const from = new Int32Array(w * h);
@@ -276,7 +309,7 @@ function inland(m: InlandRequest): InlandAssets {
       const o = j * 2 * w + i * 2;
       any[j * wetW + i] = +(outside[o] < reach || outside[o + 1] < reach || outside[o + w] < reach || outside[o + w + 1] < reach);
       const src = cells ? from[o] : o;
-      const lv = heightAt(src % w, Math.floor(src / w));
+      const lv = surfaceAt(src);
       level[j * wetW + i] = toHalf(lv);
       if (lv < levelRange[0]) levelRange[0] = lv;
       if (lv > levelRange[1]) levelRange[1] = lv;

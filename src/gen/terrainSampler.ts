@@ -89,7 +89,9 @@ export interface TerrainData {
 }
 
 /** a water body as the pipeline lists them: its centre (local m), its size, and what OSM calls it */
-export interface WaterBody { name?: string; kind: string; area_m2: number; x: number; y: number }
+/** an inland water body (terrain.bin's meta, pipeline terrain.py hydro): `level` its shore's (its surface is 0.3 m under
+ *  it), (x, y) a point inside it */
+export interface WaterBody { name?: string; kind: string; area_m2: number; x: number; y: number; level?: number; osm?: string }
 
 /**
  * Coast model constants, mirrored in the terrain shader; the beach ones and the edge also in the pipeline (terrain.py

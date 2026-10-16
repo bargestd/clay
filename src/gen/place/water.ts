@@ -1,7 +1,8 @@
 // A water body's two layers (src/editor/modules/water.tsx), made in the place worker: its bed, a sculpt layer that lays
-// the ground inside at the water's level, a 6 m shore just above it round the edge, then back to the ground as it was;
-// and its water, the 10 m cells whose middles are inside (a river's out to 3 m past its edge, so a narrow one stays
-// whole), at full strength in a paint layer of the water class. A body of the city's own (`orig`: the outline the
+// the ground inside below the water's level, falling away from the shore to the depth of its kind as the city's own
+// water's does (INLAND_DEPTH), a 6 m shore just above it round the edge, then back to the ground as it was; and its
+// water, the 10 m cells whose middles are inside (a river's out to 3 m past its edge, so a narrow one stays whole), at
+// full strength in a paint layer of the water class. A body of the city's own (`orig`: the outline the
 // pipeline made it with) reshaped smaller also has its dry ground: the pipeline's water cells within REACH of that
 // outline that the new one leaves out, painted the land class most found round it (a layer that may paint over water:
 // DRY), the ground there raised to the shore's height.
@@ -12,6 +13,10 @@ import type { Classes, FrameInfo } from '../../workers/place.worker';
 import { bboxOf, inside, lengthOf, lineDist, ringDist, type Pt } from './geom';
 
 export const SHORE = 6, BLEND = 10, SHORE_UP = 0.3;
+/** a body's bed falls away from its shore at INLAND_SLOPE to the depth of its kind, as the city's own do (keep in step
+ *  with pipeline terrain.py INLAND_DEPTH, INLAND_SLOPE) */
+export const INLAND_DEPTH: Record<string, number> = { reservoir: 9, lake: 4, water: 2.5, basin: 2.5, river: 3, canal: 2, lagoon: 1.8, pond: 1.8, fishpond: 1.2, oxbow: 1.5, salt_pond: 0.4 };
+export const INLAND_SLOPE = 0.15;
 /** how far (m) past a city body's own outline its water cells may be (the ground classes' 10 m cells and OSM's outline
  *  do not agree to the metre) */
 export const REACH = 25;
@@ -22,6 +27,8 @@ export interface WaterJob {
   mine?: Record<string, Float32Array>;
   /** a body of the city's own: the outline the pipeline made it with */
   orig?: Pt[];
+  /** its kind (INLAND_DEPTH): how deep its bed goes */
+  kind?: string;
 }
 
 export interface WaterTiles { bed: Record<string, Float32Array>; wet: Record<string, Uint8Array>; dry: Record<string, Uint8Array>; dryCls: number }
@@ -33,7 +40,7 @@ export function waterTiles(j: WaterJob, terrain: TerrainSampler, f: FrameInfo, c
     const r = lineDist(x, y, q);
     return { dd: r.d - W / 2, lev: L0 + (L1 - L0) * Math.min(1, r.s / len) };
   };
-  const o = j.orig && j.orig.length >= 3 ? j.orig : null;
+  const o = j.orig && j.orig.length >= 3 ? j.orig : null, full = INLAND_DEPTH[j.kind ?? (river ? 'river' : 'lake')] ?? 2;
   const box = bboxOf(o ? [...q, ...o] : q, (river ? W / 2 : 0) + SHORE + BLEND + REACH + 4);
   const clsAt = (x: number, y: number): number => {
     if (!classes) return -1;
@@ -53,7 +60,7 @@ export function waterTiles(j: WaterJob, terrain: TerrainSampler, f: FrameInfo, c
       const cur = terrain.unsculptedAt(px, py) + (terrain.sculpt?.at(px, py) ?? 0) - (j.mine?.[k0]?.[o0] ?? 0);
       const { dd, lev } = at(px, py);
       let t: number | null = null;
-      if (dd <= 0) t = lev;
+      if (dd <= 0) t = lev - Math.min(full, INLAND_SLOPE * -dd);
       else if (dd <= SHORE) t = lev + SHORE_UP;
       else if (dd <= SHORE + BLEND) { const g = (dd - SHORE) / BLEND, k = g * g * (3 - 2 * g); t = lev + SHORE_UP + (cur - lev - SHORE_UP) * k; }
       if (cleared(px, py, dd)) t = Math.max(t ?? cur, lev + SHORE_UP);

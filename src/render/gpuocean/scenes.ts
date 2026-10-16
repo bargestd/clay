@@ -91,7 +91,11 @@ export interface InlandScene extends WaterScene {
 
 /** what the game knows of its inland water: the ground classes over the detail domain, and the pipeline's list of
  *  water bodies (terrain.bin) */
-export interface InlandSource { classes: Uint8Array; w: number; h: number; data: TerrainData }
+export interface InlandSource {
+  classes: Uint8Array; w: number; h: number; data: TerrainData;
+  /** the surface of water the editor drew or reshaped: a point inside it and its level (water.worker.ts inland) */
+  levels?: { x: number; y: number; level: number }[];
+}
 
 /**
  * The inland water: every cell the ground classes call water that is not the sea's. Its surface is the terrain's (the
@@ -103,7 +107,7 @@ export async function inlandScene(src: InlandSource): Promise<InlandScene> {
   const { detail, hOffset, hStep, coast } = src.data, bounds = detail.bounds, res = (bounds[2] - bounds[0]) / src.w;
   const a = await ask<InlandRequest, InlandAssets>({
     inland: true, classes: src.classes, w: src.w, h: src.h, bounds, res,
-    detail: { data: detail.data, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res }, hOffset, hStep, coast, bodies: src.data.water ?? [],
+    detail: { data: detail.data, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res }, hOffset, hStep, coast, bodies: src.data.water ?? [], levels: src.levels,
   });
   const land: Grid16 = { data: new Uint16Array([toHalf(0.5)]), w: 1, h: 1, bounds, res: bounds[2] - bounds[0] };
   const { look, lookW, lookH, lookCell } = a, looks = new Float32Array(3), ray = new THREE.Vector3();

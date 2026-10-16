@@ -54,6 +54,7 @@ import { BenchFlight, type BenchResult } from './debug/bench';
 import type { Lighting } from './render/lighting';
 import type { Ocean } from './render/water/ocean';
 import { onSeaExtent, seaExtentNow, setSeaRing } from './render/water/seaExtent';
+import { pointIn } from './gen/place/geom';
 import type { GpuInland, GpuSea } from './render/gpuocean';
 
 interface AccraApi {
@@ -227,11 +228,16 @@ async function main(): Promise<void> {
   let inlandAsked = false;
   /** the ground classes with the editor's paint (its water bodies' water and dry ground), once the painted ground is made */
   let paintedClasses: (() => Uint8Array) | null = null;
+  /** the levels of the water bodies the editor drew or reshaped (their beds have a depth: the ground is not their surface) */
+  const editedLevels = (): { x: number; y: number; level: number }[] => [
+    ...(worldEdits.data.water ?? []).filter((r) => !r.hidden && r.pts.length >= 2).map((r) => { const [x, y] = pointIn(r.pts, r.shape !== 'river'); return { x, y, level: r.level }; }),
+    ...(worldEdits.data.cityWater ?? []).filter((r) => !r.hidden).map((r) => { const [x, y] = pointIn(r.pts); return { x, y, level: r.level }; }),
+  ];
   const tryInland = () => {
     if (!gpuSea || !groundClasses || inlandAsked) return;
     inlandAsked = true;
     const g = gpuSea, c = groundClasses;
-    terrainData.then((data) => g.addInland({ ...c, classes: paintedClasses?.() ?? c.classes, data })).catch((e: unknown) => console.error('gpuocean inland', e));
+    terrainData.then((data) => g.addInland({ ...c, classes: paintedClasses?.() ?? c.classes, data, levels: editedLevels() })).catch((e: unknown) => console.error('gpuocean inland', e));
   };
   /** why gpuocean is not drawing the water although the quality asks for it (shown in the HUD); '' while it is */
   let seaNote = '';
@@ -247,8 +253,22 @@ async function main(): Promise<void> {
     if (sk.length) void place<{ i0: number; j0: number; w: number; h: number; data: Uint16Array }[]>({ type: 'seabed', keys: sk, cap: 0.5 })
       .then((rects) => { for (const r of rects) g.ocean.setBed(r.i0, r.j0, r.w, r.h, r.data); }).catch((e: unknown) => console.warn('sea bed', e));
   };
+  /** inland water's surface where gpuocean does not draw it (src/render/water/inlandSurface.ts: the beds have a depth) */
+  let inlandSurf: THREE.Mesh | null = null;
+  const addInlandSurface = (): void => {
+    if (inlandSurf) return;
+    void import('./render/water/inlandSurface').then(async (m) => {
+      await worldLoaded;
+      return m.inlandSurface(DATA_ROOT, worldEdits.data, terrainR?.u.uWater.value ?? new THREE.Vector4(0.011, 0.045, 0.05, 0.3));
+    }).then((mesh) => {
+      if (!mesh || inlandSurf) return;
+      inlandSurf = mesh;
+      scene.add(mesh);
+      memory.add('inlandSurface', (mesh.geometry.attributes.position.count * 24) + (mesh.geometry.index?.count ?? 0) * 4);
+    }).catch((e: unknown) => console.warn('inland surface', e));
+  };
   const startGpuSea = (attempt = 0): void => {
-    if (!lighting) { seaNote = 'plain water: gpuocean needs the lighting chain (light is off)'; return; }
+    if (!lighting) { seaNote = 'plain water: gpuocean needs the lighting chain (light is off)'; addInlandSurface(); return; }
     const post = lighting.post;
     seaNote = '';
     terrainData.then((data) => import('./render/gpuocean').then((m) => m.createGpuSea({
@@ -257,6 +277,7 @@ async function main(): Promise<void> {
     }))).then((g) => {
       if (!g) {
         seaNote = 'plain water: this browser has no WebGPU, which gpuocean needs';
+        addInlandSurface();
         console.warn(`gpuocean: ${seaNote}`);
         return;
       }
@@ -470,7 +491,7 @@ async function main(): Promise<void> {
       tr.setPaint(true, gp.texture);
       // (gpuocean's inland water is made from the painted classes: the editor's water bodies are in them)
       paintedClasses = () => gp.classesNow();
-      if (gpuSea?.inland) void gpuSea.refreshInland({ classes: gp.classesNow(), w: gc.w, h: gc.h, data: tdata }).catch((e: unknown) => console.error('gpuocean inland', e));
+      if (gpuSea?.inland) void gpuSea.refreshInland({ classes: gp.classesNow(), w: gc.w, h: gc.h, data: tdata, levels: editedLevels() }).catch((e: unknown) => console.error('gpuocean inland', e));
       return gp;
     }));
   };
@@ -634,6 +655,8 @@ async function main(): Promise<void> {
   // (Fly-to search reads the same file in its own worker: src/workers/search.worker.ts)
   roadTextures.then(() => fetchJson<NamesData>('names.json')).then((d) => labels.addNames(d)).catch((e: unknown) => console.warn('names', e));
   // after flyable: the night light, the roof-free ground colour, the ground classes and the ground textures for close range
+  // (inland water's surface where gpuocean will not draw it: src/render/water/inlandSurface.ts)
+  if (q.ocean < 2) void ready.then(addInlandSurface);
   ready.then(async () => {
     const t0 = performance.now();
     world.postMessage({ type: 'night' });

@@ -56,3 +56,16 @@ export function areaOf(ring: readonly Pt[]): number {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
   return Math.abs(a / 2);
 }
+
+/** a point inside a closed ring (its centroid when that is inside, else just in from its first corner), or along an
+ *  open line (its middle point): where a body of water is, for its level */
+export function pointIn(q: readonly Pt[], closed = true): Pt {
+  if (!closed) return q[Math.floor(q.length / 2)];
+  const cx = q.reduce((a, p) => a + p[0], 0) / q.length, cy = q.reduce((a, p) => a + p[1], 0) / q.length;
+  if (inside(cx, cy, q)) return [cx, cy];
+  for (const t of [0.02, 0.05, 0.1, 0.2, 0.4]) {
+    const x = q[0][0] + (cx - q[0][0]) * t, y = q[0][1] + (cy - q[0][1]) * t;
+    if (inside(x, y, q)) return [x, y];
+  }
+  return q[0];
+}
