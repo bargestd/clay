@@ -13,11 +13,20 @@ Materials carry their look in their names, read by the runtime and drawn with th
                                                                     lawn (the grass shader's colour, src/render/grassGlsl.ts,
                                                                     and the grass blades stand on it: src/render/grass.ts)
   gl_<rrggbb>_<reflectivity%>[_rooms]                               glass (rooms: interiors behind it)
+
+Edits made in Blender (the editor's "Open in Blender", tools/blender/open.py; Ctrl+S there writes them) are kept beside
+the scripts in blender/landmarks/edits/<id>.json and <id>.blend, and export() lays them over what the script built:
+objects moved, turned or scaled, deleted, added, or reshaped (kept whole). The script stays the model's source; the
+edits are what was done to it by hand.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import os
+import re
+from array import array
 from pathlib import Path
 
 import bmesh
@@ -48,17 +57,142 @@ def outline(site_data: dict, osm_id: str, ring: int = 0) -> list[tuple[float, fl
 
 
 def export(lid: str, gpu_instances: bool = False) -> Path:
-    """Write the model. With `gpu_instances`, objects sharing one mesh under an Empty (see instances()) are written
-    once with EXT_mesh_gpu_instancing: the runtime draws them as an InstancedMesh (src/render/landmarks.ts)."""
-    out = ROOT / "public/data/v1/landmarks" / f"{lid}.glb"
+    """Write the model, with the edits made to it in Blender (apply_edits). With `gpu_instances`, objects sharing one mesh
+    under an Empty (see instances()) are written once with EXT_mesh_gpu_instancing: the runtime draws them as an
+    InstancedMesh (src/render/landmarks.ts)."""
+    apply_edits(lid)
+    return write_glb(lid, gpu_instances)
+
+
+def write_glb(lid: str, gpu_instances: bool = False) -> Path:
+    """The scene as it is, into the game's model (ACCRA_LANDMARK_OUT: another folder, for trials)."""
+    out = Path(os.environ.get("ACCRA_LANDMARK_OUT") or ROOT / "public/data/v1/landmarks") / f"{lid}.glb"
     out.parent.mkdir(parents=True, exist_ok=True)
+    was = {o.name for o in bpy.context.selected_objects} if bpy.context.view_layer else set()
     for o in bpy.data.objects:
         o.select_set(o.type == "MESH" or (gpu_instances and o.type == "EMPTY"))
     bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
                               export_normals=True, export_texcoords=False, export_materials="EXPORT", export_extras=False,
                               export_gpu_instances=gpu_instances)
-    print(f"wrote {out.relative_to(ROOT)} ({out.stat().st_size / 1024:.0f} KB)")
+    for o in bpy.data.objects:
+        o.select_set(o.name in was)
+    print(f"wrote {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out} ({out.stat().st_size / 1024:.0f} KB)")
     return out
+
+
+# ------------------------------------------------------------------------------------------------ edits made in Blender
+EDITS = ROOT / "blender/landmarks/edits"
+
+
+def shape_key(o: bpy.types.Object) -> str:
+    """A fingerprint of a mesh object's own shape and the materials on it ("" for anything else)."""
+    if o.type != "MESH":
+        return ""
+    if o.mode == "EDIT":
+        o.update_from_editmode()
+    me = o.data
+    co = array("f", [0.0]) * (len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    lv = array("i", [0]) * len(me.loops)
+    me.loops.foreach_get("vertex_index", lv)
+    pn = array("i", [0]) * len(me.polygons)
+    me.polygons.foreach_get("loop_total", pn)
+    pm = array("i", [0]) * len(me.polygons)
+    me.polygons.foreach_get("material_index", pm)
+    h = hashlib.sha1(co.tobytes())
+    for a in (lv, pn, pm):
+        h.update(a.tobytes())
+    h.update("|".join(_base_name(m.name) if m else "" for m in me.materials).encode())
+    return h.hexdigest()
+
+
+def state() -> dict:
+    """Every object: its type, where it stands (world matrix) and its shape_key."""
+    bpy.context.view_layer.update()
+    return {o.name: (o.type, [v for row in o.matrix_world for v in row], shape_key(o)) for o in bpy.data.objects}
+
+
+_base_name = lambda n: re.sub(r"\.\d{3}$", "", n)
+
+
+def _differs(a, b) -> bool:
+    return any(abs(x - y) > 1e-4 for x, y in zip(a, b))
+
+
+def write_edits(lid: str, base: dict) -> str:
+    """What was done to the scene since the script built it (`base`, from state()), into blender/landmarks/edits/<lid>:
+    the objects added or reshaped, whole, in <lid>.blend; what was moved and deleted in <lid>.json. Nothing done: no
+    edits files. Returns a summary."""
+    now = state()
+    deleted = sorted(n for n in base if n not in now and base[n][0] in ("MESH", "EMPTY"))
+    added = sorted(n for n in now if n not in base and now[n][0] in ("MESH", "EMPTY"))
+    reshaped = sorted(n for n in now if n in base and now[n][2] != base[n][2])
+    moved = {n: now[n][1] for n in now if n in base and n not in reshaped and _differs(now[n][1], base[n][1])}
+    keep = added + reshaped
+    js, bl = EDITS / f"{lid}.json", EDITS / f"{lid}.blend"
+    if not (deleted or keep or moved):
+        for f in (js, bl):
+            f.unlink(missing_ok=True)
+        return "no changes from the script"
+    EDITS.mkdir(parents=True, exist_ok=True)
+    if keep:
+        objs = [bpy.data.objects[n] for n in keep]
+        # (written without their parents, where they stand: an Empty of instances is the script's, not the edit's)
+        held = [(o, o.parent, o.matrix_world.copy()) for o in objs if o.parent]
+        for o, _, m in held:
+            o.parent = None
+            o.matrix_world = m
+        try:
+            bpy.data.libraries.write(str(bl), set(objs), fake_user=True)
+        finally:
+            for o, p, m in held:
+                o.parent = p
+                o.matrix_world = m
+    else:
+        bl.unlink(missing_ok=True)
+    js.write_text(json.dumps({"deleted": deleted, "moved": moved, "objects": keep,
+                              "base": {n: base[n][2] for n in reshaped}}, indent=1))
+    parts = [f"{len(moved)} moved" if moved else "", f"{len(reshaped)} reshaped" if reshaped else "",
+             f"{len(added)} added" if added else "", f"{len(deleted)} deleted" if deleted else ""]
+    return ", ".join(p for p in parts if p)
+
+
+def apply_edits(lid: str) -> None:
+    """Lay the edits made in Blender (write_edits) over what the script built. A reshaped object whose script-built shape
+    has changed since it was edited keeps the edit, with a warning: the hand edit wins until it is removed."""
+    js = EDITS / f"{lid}.json"
+    if not js.exists():
+        return
+    e = json.loads(js.read_text())
+    objs = bpy.data.objects
+    for n in e.get("deleted", []):
+        if n in objs:
+            objs.remove(objs[n], do_unlink=True)
+    for n, m in e.get("moved", {}).items():
+        if n in objs:
+            objs[n].matrix_world = Matrix([m[0:4], m[4:8], m[8:12], m[12:16]])
+        else:
+            print(f"{lid}: edits: {n} was moved, but the script no longer makes it")
+    names = e.get("objects", [])
+    if names:
+        for n in names:
+            if n in objs:
+                if e.get("base", {}).get(n) and shape_key(objs[n]) != e["base"][n]:
+                    print(f"{lid}: edits: the script has changed {n} since it was reshaped in Blender; the Blender shape is used")
+                objs.remove(objs[n], do_unlink=True)
+        with bpy.data.libraries.load(str(EDITS / f"{lid}.blend"), link=False) as (src, dst):
+            dst.objects = [n for n in src.objects if n in names]
+        for o in dst.objects:
+            if o is None:
+                continue
+            bpy.context.scene.collection.objects.link(o)
+            # (a material's look is its name, read by the runtime: the copy that came with the object is the same one)
+            for slot in o.material_slots:
+                m = slot.material
+                if m and m.name != _base_name(m.name) and _base_name(m.name) in bpy.data.materials:
+                    slot.material = bpy.data.materials[_base_name(m.name)]
+    print(f"{lid}: edits from Blender applied ({len(e.get('moved', {}))} moved, {len(names)} kept whole, "
+          f"{len(e.get('deleted', []))} deleted)")
 
 
 # ------------------------------------------------------------------------------------------------ materials

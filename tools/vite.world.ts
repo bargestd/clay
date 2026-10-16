@@ -6,7 +6,8 @@
 // GET /__bake tells, and POST /__bake starts, the bake of the road edits (public/edits/city-edits.json "roads"): the
 // pipeline's roads stage and what follows from it, in the background (see bake() below).
 // POST /__blender?landmark=<id> or ?url=<model path> opens one of the editor's custom models in Blender on this machine
-// (tools/blender/open.py): a hand-built landmark built by its script, without exporting; a library model imported.
+// (tools/blender/open.py): a hand-built landmark built by its script with its edits (Ctrl+S in Blender saves new ones
+// and exports the game's model); a library model imported.
 import { spawn } from 'node:child_process';
 import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';

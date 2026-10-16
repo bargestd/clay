@@ -1,7 +1,8 @@
 // "Open in Blender" for the editor's custom models (the canvas's right-click on a hand-built landmark or a placed asset
 // with a model file): the dev server starts Blender on this machine (tools/vite.world.ts POST /__blender, which runs
-// tools/blender/open.py). A hand-built landmark is built there by its own script without exporting; a library model is
-// imported. A static build has no dev server, and the item says so.
+// tools/blender/open.py). A hand-built landmark is built there by its own script with the edits made to it before, and
+// Ctrl+S in Blender saves the new edits (blender/landmarks/edits) and the game's model; a library model is imported. A
+// static build has no dev server, and the item says so.
 import { MENU_ITEM, type MenuActionItem } from '@sculptor/core/contextMenu';
 import { useEditor } from '@sculptor/state/store';
 
@@ -18,7 +19,7 @@ export async function openInBlender(t: BlenderTarget, name: string): Promise<voi
     const r = await fetch(`/__blender?${q}`, { method: 'POST' });
     if (!r.ok) throw new Error(await r.text());
     const { file } = await r.json() as { file: string };
-    useEditor.getState().setStatus(`${name} opens in Blender (${file})${'landmark' in t ? ': built by its script, not exported' : ''}`);
+    useEditor.getState().setStatus(`${name} opens in Blender (${file})${'landmark' in t ? ': Ctrl+S there saves your edits to the game; reload to see them' : ''}`);
   } catch (e) {
     useEditor.getState().setStatus(`Not opened in Blender: ${e instanceof Error ? e.message : String(e)}`);
   }
