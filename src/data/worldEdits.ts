@@ -240,6 +240,10 @@ export interface WorldEditsData {
   /** the sea's extent reshaped in the editor (its Sea row): a ring of local points (m, x east, y north) inside which
    *  there may be sea; none: the default, traced from the data (src/gen/seaOutline.ts) */
   sea?: { ring: [number, number][] };
+  /** the city's own water bodies reshaped in the editor (src/editor/modules/water.tsx City water): by OSM id, the
+   *  outline and level the pipeline made them with and the ones they have now; what makes them in the game is their
+   *  layers in `sculpt` and `paint`, as for a drawn body */
+  cityWater?: { osm: string; name?: string; kind: string; orig: [number, number][]; origLevel: number; pts: [number, number][]; level: number; hidden?: boolean }[];
   /** planted areas drawn in the editor (what the workers scatter is in each block's `plants.areas`) */
   vegAreas?: VegAreaRec[];
   /** settlements drawn in the editor (their buildings and walls are in the blocks, marked with their ids) */

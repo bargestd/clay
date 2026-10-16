@@ -12,7 +12,7 @@ import { host } from '../host';
 import { addStrokeTool } from '../extensions';
 import { useTools } from '../tools';
 import { Note, Row, setDataStep } from '../ui/props';
-import { ERASE, PAINT_CLASSES, cellsPerBlock, packPaint, unpackPaint } from '../../gen/groundPaint';
+import { ERASE, PAINT_CLASSES, cellsPerBlock, packPaint, unpackPaint, DRY } from '../../gen/groundPaint';
 import { place } from '../../render/placeWorker';
 import type { PaintLayer } from '../../gen/place/strokes';
 import type { GroundPaint } from '../../render/groundPaint';
@@ -22,7 +22,7 @@ const COALESCE_MS = 2000;
 type Tiles = Record<string, Uint8Array>;
 const tilesOf = (e: EntityBase): Tiles => (e.data.tiles as Tiles | undefined) ?? {};
 const isLayer = (e: EntityBase) => e.kind === 'paint';
-const nameOf = (cls: number) => (cls === ERASE ? 'Erase' : PAINT_CLASSES[cls]?.name ?? `Class ${cls}`);
+const nameOf = (cls: number) => (cls === ERASE ? 'Erase' : cls & DRY ? `${PAINT_CLASSES[cls & 15]?.name ?? 'Land'} (dry ground)` : PAINT_CLASSES[cls]?.name ?? `Class ${cls}`);
 
 /** the game's painted ground, once made (the first stroke, or a world that has paint) */
 let ground: GroundPaint | null = null;
@@ -181,8 +181,9 @@ export function paintModule(): AccraModule {
         ...saved.map((l, i) => {
           const tiles: Tiles = {};
           for (const k in l.tiles) tiles[k] = unpackPaint(l.tiles[k]);
-          // (a water body's water is filed under its row and painted after every other layer: src/editor/modules/water.tsx)
-          const water = /^(.+):wet$/.exec(l.id)?.[1];
+          // (a water body's water and dry ground are filed under its row and painted after every other layer:
+          // src/editor/modules/water.tsx)
+          const water = /^(.+):(wet|dry)$/.exec(l.id)?.[1];
           return entity({ id: l.id, name: l.name, kind: 'paint', parentId: water ?? GROUP, visible: l.visible, data: { cls: l.cls, tiles, strokes: 1, seq: water ? 9e15 + i : i, ...(water ? { waterOf: water } : {}) } });
         }),
       ];

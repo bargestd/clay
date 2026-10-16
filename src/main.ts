@@ -225,11 +225,13 @@ async function main(): Promise<void> {
   /** the ground classes are in: the editor's painted ground goes onto them (set once the world edits are) */
   let onClasses: (() => void) | null = null;
   let inlandAsked = false;
+  /** the ground classes with the editor's paint (its water bodies' water and dry ground), once the painted ground is made */
+  let paintedClasses: (() => Uint8Array) | null = null;
   const tryInland = () => {
     if (!gpuSea || !groundClasses || inlandAsked) return;
     inlandAsked = true;
     const g = gpuSea, c = groundClasses;
-    terrainData.then((data) => g.addInland({ ...c, data })).catch((e: unknown) => console.error('gpuocean inland', e));
+    terrainData.then((data) => g.addInland({ ...c, classes: paintedClasses?.() ?? c.classes, data })).catch((e: unknown) => console.error('gpuocean inland', e));
   };
   /** why gpuocean is not drawing the water although the quality asks for it (shown in the HUD); '' while it is */
   let seaNote = '';
@@ -466,6 +468,9 @@ async function main(): Promise<void> {
       const gp = new m.GroundPaint(gc.classes, gc.w, gc.h, d[0], d[3], frame.detail[0], frame.detail[1], frame.chunk);
       for (const [k, t] of composeSaved(worldEdits.data.paint?.layers, cellsPerBlock(frame.chunk))) gp.set(k, t);
       tr.setPaint(true, gp.texture);
+      // (gpuocean's inland water is made from the painted classes: the editor's water bodies are in them)
+      paintedClasses = () => gp.classesNow();
+      if (gpuSea?.inland) void gpuSea.refreshInland({ classes: gp.classesNow(), w: gc.w, h: gc.h, data: tdata }).catch((e: unknown) => console.error('gpuocean inland', e));
       return gp;
     }));
   };

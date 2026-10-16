@@ -544,6 +544,9 @@ def run() -> None:
                                                                "cl": 0.5, "ar": 0.1}}, sec))
 
     t_bytes, tmeta = write_terrain(terr)
+    # the inland water bodies' outlines, for the editor (not needed to fly: waterbodies.py)
+    from .waterbodies import run as water_outlines
+    water_outlines(OUT)
     # ground classes (10 m) load after the city is flyable, with the ground texture arrays
     g_bytes = 0
     if (STAGE / "ground.npz").exists():

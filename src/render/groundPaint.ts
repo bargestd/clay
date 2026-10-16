@@ -5,7 +5,7 @@
 // with none keeps the one-byte texture): one more byte a cell, on the GPU and here. A block repainted updates its rows
 // of the texture, not the texture.
 import * as THREE from 'three';
-import { CLASS_FROM, CELL, WATER_CLASS, cellsPerBlock } from '../gen/groundPaint';
+import { CLASS_FROM, CELL, DRY, WATER_CLASS, cellsPerBlock } from '../gen/groundPaint';
 import { memory } from '../stream/memory';
 
 export class GroundPaint {
@@ -46,9 +46,10 @@ export class GroundPaint {
         if (i < 0 || i >= this.w) continue;
         const o = j * this.w + i, b = this.base[o];
         // (the tile's cells run north from the block's south edge)
-        const c = ((n - 1 - jj) * n + ii) * 2, cls = tile ? tile[c] : 0, s = tile ? tile[c + 1] : 0;
+        const c = ((n - 1 - jj) * n + ii) * 2, raw = tile ? tile[c] : 0, s = tile ? tile[c + 1] : 0, cls = raw & 15;
         let r = b, g = 0;
-        if (s > 0 && (b & 15) !== WATER_CLASS) {
+        // (the pipeline's water takes no paint but a water body's dry layer: DRY)
+        if (s > 0 && ((b & 15) !== WATER_CLASS || (raw & DRY && raw !== 255))) {
           if (s >= CLASS_FROM) r = (b & 0xf0) | cls;
           g = (cls << 4) | Math.max(1, Math.round(s / 17));
         }
@@ -63,6 +64,14 @@ export class GroundPaint {
       if (hi >= 0) { if (!this.fresh) this.texture.addUpdateRange((j * this.w + lo) * 4, (hi - lo + 1) * 4); any = true; }
     }
     if (any) this.texture.needsUpdate = true;
+  }
+
+  /** the classes as painted (the low nibble of each cell's first byte is its class, as the pipeline's are): what
+   *  gpuocean's inland water is made again from after a water body changes (src/editor/modules/water.tsx) */
+  classesNow(): Uint8Array {
+    const out = new Uint8Array(this.w * this.h);
+    for (let o = 0; o < out.length; o++) out[o] = this.rg[o * 2];
+    return out;
   }
 
   /** the cell at local (x, y): its two bytes (scripted checks) */

@@ -72,8 +72,8 @@ export const placeHandlers: Record<string, Handler> = {
   /** a water body's bed (sculpt tiles) and water (water-class cells) */
   async water(m, ctx) {
     const { terrain, frame } = need(ctx);
-    const r = waterTiles(m.job as WaterJob, terrain, frame);
-    return { data: r, transfer: [...Object.values(r.bed).map((t) => t.buffer), ...Object.values(r.wet).map((t) => t.buffer)] };
+    const r = waterTiles(m.job as WaterJob, terrain, frame, ctx.classes);
+    return { data: r, transfer: [...Object.values(r.bed), ...Object.values(r.wet), ...Object.values(r.dry)].map((t) => t.buffer) };
   },
   /** a planted area's masks, by block */
   async vegmask(m, ctx) {

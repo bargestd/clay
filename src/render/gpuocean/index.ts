@@ -39,6 +39,8 @@ export interface GpuSea {
   inland: GpuInland | null;
   /** makes the inland water (once: the ground classes come in after the city is flyable) */
   addInland(src: InlandSource): Promise<void>;
+  /** makes it again from these classes (the editor's water bodies changed the painted ground) and swaps it in */
+  refreshInland(src: InlandSource): Promise<void>;
   /** takes its pass out of the chain and lets its textures go (after its device was lost: host.ts `failed`) */
   dispose(): void;
 }
@@ -80,18 +82,31 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
   const passes = o.composer.passes;
   const at = o.ao && passes.includes(o.ao) ? passes.indexOf(o.ao) + 1 : passes.findIndex((p) => p instanceof EffectPass);
   o.composer.addPass(pass, at < 0 ? undefined : at);
+  /** the inland water from these ground classes: its scene (in the water worker) and its own instance of the renderer */
+  const makeInland = async (src: InlandSource): Promise<GpuInland | null> => {
+    const t0 = performance.now();
+    const inland = await inlandScene(src);
+    if (!inland.cells) return null;
+    const t1 = performance.now();
+    // (no whitecaps on water this calm: the foam buffer is not simulated)
+    const water = await GpuOcean.create(shared, { scene: inland, params: InlandLooks.params('lagoon'), quality, scale: scale * INLAND_SCALE, samples,
+      refraction, foam: false });
+    return { ocean: water, looks: new InlandLooks(water, inland), scene: inland, on: true,
+      ms: { data: Math.round(t1 - t0), gpu: Math.round(performance.now() - t1) } };
+  };
   const sea: GpuSea = {
     ocean, pass, on: true, gain: GAIN, nightGain: 0.4, inland: null,
     async addInland(src) {
-      const t0 = performance.now();
-      const inland = await inlandScene(src);
-      if (!inland.cells || sea.inland) return;
-      const t1 = performance.now();
-      // (no whitecaps on water this calm: the foam buffer is not simulated)
-      const water = await GpuOcean.create(shared, { scene: inland, params: InlandLooks.params('lagoon'), quality, scale: scale * INLAND_SCALE, samples,
-        refraction, foam: false });
-      sea.inland = { ocean: water, looks: new InlandLooks(water, inland), scene: inland, on: true,
-        ms: { data: Math.round(t1 - t0), gpu: Math.round(performance.now() - t1) } };
+      if (sea.inland) return;
+      const made = await makeInland(src);
+      if (made && !sea.inland) sea.inland = made;
+    },
+    async refreshInland(src) {
+      const made = await makeInland(src), old = sea.inland;
+      if (!made) return;
+      made.on = old?.on ?? true;
+      sea.inland = made;
+      old?.ocean.texture.dispose();
     },
     dispose() {
       pass.enabled = false;

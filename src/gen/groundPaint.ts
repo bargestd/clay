@@ -21,6 +21,9 @@ export const PAINT_CLASSES = [
 export const WATER_CLASS = 9;
 /** an eraser layer's class */
 export const ERASE = 255;
+/** a water body's dry layer (src/editor/modules/water.tsx: the cells a reshaped body no longer covers) paints its land
+ *  class with this bit set: the only paint that may lay a class over the pipeline's water */
+export const DRY = 0x80;
 /** a cell's class becomes the painted one from this strength on (below it, only its colour is tinted) */
 export const CLASS_FROM = 96;
 /** ground cell (m) */
