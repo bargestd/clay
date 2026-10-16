@@ -34,7 +34,7 @@ done
 SVG in `ui/vendor/`), `toolDockTab.ts`, `useDismissOnOutside.ts`, `usePerf.ts`, `zoomIcon.ts`;
 `viewport/zoomShortcut.ts`, `zoomGesture.ts`; `modules/roads/` (Clay's road tools: `compositeGroup.ts`,
 `roadEntity.ts`, `roadEditing.ts`, `roadsMenu.ts`, `nodeSelection.ts`, `networkFromEntities.ts`,
-`roadMeshesFromEntities.ts`, `roadStats.ts`, `RoadsPanel.tsx`); `modules/shared/planarTransform.ts`, `pathNodes.ts`;
+`roadMeshesFromEntities.ts`, `roadStats.ts`; not `RoadsPanel.tsx`, edited below); `modules/shared/planarTransform.ts`, `pathNodes.ts`;
 `modules/terrain/` (Clay's sculpt brushes: `sculptHud.css`) and
 `math/` (`heightfield.ts`, `noise.ts`, `prng.ts`, what the brushes run on). The brushes are given a small heightfield
 round each stamp by `src/editor/modules/sculpt.tsx`: Clay's whole-world heightfield would be 42 million points here.
@@ -77,6 +77,7 @@ import through it (`wrapTimeOfDay`, `formatClock`).
 | `core/EditorModule.ts`, `core/moduleRegistry.ts` | A module may draw an entity's Properties (`PropertiesComponent`, `kinds`; `registry.propertiesFor`, which takes a singleton row's own module first: the sea and the inland water are both `water`) |
 | `state/store.ts` | Cut to the scene graph, selection, grouping, tools and undo: Clay's terrain, landmasses, rivers, atmosphere, world documents and render settings are gone. Added: editor open, picked and isolated blocks, unsaved count, status line, `registerExpander`. Back with Clay's road tools: `roadPaint` and a `heightfield`, which is the game's terrain (its `size` only sets how long Add Spline Road makes a road). `EditPolicy` (`setEditPolicy`): the game narrows what Delete, Duplicate, Group and a Layers drag do to its rows (a block's row is un-isolated, not deleted; the city's buildings are not copied or filed outside their block). A history entry keeps the entities record by reference (every action replaces records, none mutates one), not a clone of every entity: an isolated block holds a thousand and more |
 | `state/bootstrap.ts` | Seeds the game's world (`src/editor/seed.ts`); the game's keys (scale is X, S flies; T and N stay the game's; O H F Z the camera tools; Clay's brush keys P raise, L lower, B paint, and [ ] from 0.5 m; G, or K, opens and closes the Blocks window); Ctrl+S saves into the world data |
+| `modules/roads/RoadsPanel.tsx` | A road's sides are set in the Right & Left, Right and Left groups under the selected road (`src/editor/modules/roadSides.tsx`: curb, footway, drain and plants switched, set and ordered); `ACCRA_SIDES` hides the panel's own kerb, footway and planting controls (kept in place, under the flag) |
 | `modules/roads/RoadsModule.tsx` | No `RoadsScene` (React Three Fiber): the game draws the network, and `src/editor/modules/drawnRoads.tsx` does the scene's outline, anchors and stroke preview on the game's scene |
 | `state/canvasMenu.ts` | "The ground under the pointer" from the game's terrain instead of Clay's heightfield |
 | `modules/placement.ts` | The place tools are the game's (a plant, a footbridge, a building of the Buildings panel, a power line, an effect, a sound), made by the owning module's `createEntity`; Place Asset places the armed library asset as Clay's asset browser does (an arrangement as a group of pieces) |

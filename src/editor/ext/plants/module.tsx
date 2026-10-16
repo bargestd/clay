@@ -74,7 +74,8 @@ export async function expandPlants(key: string): Promise<void> {
   }
   // plants placed here before (saved in the world edits)
   for (const a of pe?.added ?? []) {
-    if (!a.id || a.id.includes(',') || s.entities[a.id]) continue;
+    // (a road's trees are the road's: its sides set them, src/editor/modules/roadSides.tsx)
+    if (!a.id || a.id.includes(',') || a.id.startsWith('road:') || s.entities[a.id]) continue;
     add[a.id] = plantEntity(a.id, key, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0 }, { placed: true, saved: true });
   }
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
@@ -140,6 +141,7 @@ function plantHit(probe: MenuProbe): MenuHitCandidate | null {
       test(packId(key, d.qx[i], d.qy[i]), { x: d.x[i], y: d.y[i], sp: d.sp[i], k: d.k[i], w: d.w[i], h: d.hc[i], tone: d.tone[i] }, { key, i });
     }
     for (const a of pe?.added ?? []) {
+      if (a.id?.startsWith('road:')) continue;
       const id = a.id?.includes(',') ? packId(key, ...(a.id.split(',').map(Number) as [number, number])) : a.id ?? '';
       test(id, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0 }, { key, added: a });
     }

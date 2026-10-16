@@ -60,6 +60,10 @@ import { MARKING_STYLES, MARKING_STYLE_LABELS } from '../../../roads/three/marki
 import type { MarkingStyle } from '../../../roads/three/markingStyles';
 import { readDefaultMarkingStyle, readMarkingSpans } from '../../../roads/three/markingSpans';
 import { selectionRange, useNodeSelection } from './nodeSelection';
+// Accra Flight: a road's sides (kerb, footway, drain, plants, in their order) are set in groups of their own below the
+// selected road (src/editor/modules/roadSides.tsx), in place of this panel's kerb, footway and planting controls
+import { RoadSidesGroups } from '../../../../modules/roadSides';
+const ACCRA_SIDES = true;
 
 const CLASS_OPTIONS = ROAD_CLASS_IDS.map((id) => ({ value: id, label: ROAD_CLASSES[id].label }));
 const SURFACE_OPTIONS = ROAD_SURFACE_IDS.map((id) => ({ value: id, label: ROAD_SURFACES[id].label }));
@@ -251,6 +255,8 @@ function StreetFurnitureEditor({ entity }: Readonly<{ entity: EntityBase }>) {
 
   return (
     <>
+      {/* Accra Flight: kerbs and footways are the sides' groups' (ACCRA_SIDES) */}
+      {!ACCRA_SIDES && <>
       <Btn onClick={() => applyStreetPreset(entity.id)} title="Kerbs and 2.4 m footways on both sides">
         ▤ Kerb &amp; footway both sides
       </Btn>
@@ -274,6 +280,7 @@ function StreetFurnitureEditor({ entity }: Readonly<{ entity: EntityBase }>) {
         step={0.1}
         onChange={(value) => patchRoadFurniture(entity.id, null, { sidewalkWidth: value })}
       />
+      </>}
       <Toggle
         label="Raised median"
         value={furniture.median}
@@ -309,6 +316,8 @@ function StreetFurnitureEditor({ entity }: Readonly<{ entity: EntityBase }>) {
       />
       <Btn onClick={() => clearRoadFurniture(entity.id)}>✕ Remove all furniture</Btn>
 
+      {/* Accra Flight: planting is the sides' groups' (ACCRA_SIDES) */}
+      {!ACCRA_SIDES && <>
       <Select
         label="Planting"
         value={furniture.planting.species}
@@ -362,6 +371,7 @@ function StreetFurnitureEditor({ entity }: Readonly<{ entity: EntityBase }>) {
           />
         </>
       )}
+      </>}
 
       <Select
         label="Stop side"
@@ -640,6 +650,8 @@ export default function RoadsPanel() {
               </Section>
             )}
           </SelectionGroup>
+          {/* Accra Flight: the road's sides, Right & Left, Right and Left */}
+          {primitive === 'road' && ACCRA_SIDES && <RoadSidesGroups entity={road} />}
         </>
       )}
 

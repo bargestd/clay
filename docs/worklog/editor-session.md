@@ -1252,3 +1252,40 @@ Frame, before -> after (uncapped, median of 3 x 240 frames interleaved shown/hid
 Worker: a chunk's job 1 to 4 ms warm with the cards (12 ms the first in a fresh worker). GPU memory: the cards' records
   (24 bytes each) and the core as before; no texture.
 Not measured: Ultra (110 m of cards), other hardware.
+
+## 16 Oct 2026: a drawn road's sides, side by side and in order
+
+Kobina: the road drains were good but always behind the footway; "in the dock panel for roads, a Right & Left panel
+group, a Right panel group and a Left panel group, each with switches for curb, footway, drain and plants (label left,
+switch at the right edge); a divider; the settings of each that is on, an inner divider, and an Order of them, full
+width, dragged to reorder: where each comes after the road. Curb off: the footway at the road's height; curb on: at
+the curb's. A drain before the footway at the road's height, after it at the footway's. The road's trees: the ones
+we place." (His message ended "add an option to cho…": taken as choosing the trees; the Plants settings have it.)
+- `src/roads/sides.ts`: the model (`data.sides` on the road: per side the order of all four, which are on, the kerb's
+  height, the footway's width, the drain's section, the trees' species, size, spacing, verge and variation), the
+  bands across a side and their heights by those rules; a road without it keeps Clay's furniture, and starts from it
+  (`sidesFromClay`; a road given drains in the earlier version keeps them).
+- `src/roads/sideMeshes.ts`, in the drawn roads' worker: Clay builds such a road without its kerbs, footways and
+  planting (`clayWithoutSides`), then the sides are laid edge by edge as Clay's furniture is (its junction trims, its
+  stations, its bus bays pushing a side outward, its bay hardstanding) with Clay's own kerb section and footway paving,
+  and upright faces wherever two bands, the road's edge or the last band and the ground meet at different heights (a
+  drain's own walls close its side where it is the higher). Merged into the roads' surface mesh: no draw added. The
+  drains and trees come back to the editor (`DrawnRoadsResult.sides`), which writes them into the world edits
+  (`src/editor/modules/roadSides.tsx applyRoadSides`): the drains as the drawn ones (built by the drains' layer, a
+  rim at the road's height or the footway's), the trees as Place Plant's placed plants (ids `road:…`, which the plants
+  module leaves to the road), so they are the city's trees. With no roads left, both are cleared.
+- The panel: `RoadSidesGroups` under the selected road in Clay's Roads panel (a seam: `ACCRA_SIDES` hides its kerb,
+  footway and planting controls); switches with the label left and the switch at the right edge, the settings
+  (curb height; footway width; drain kind and section, its height the rule's; tree species from Place Plant's list,
+  size, spacing, verge width, variation), the Order list (HTML drag and drop; the items switched off keep their
+  places). Right & Left sets both sides and says when they differ. Each change one undo step.
+Checked (`toolscheck.mjs --steps=sides`): the groups Right & Left, Right, Left under the road; Right's Drain and Plants
+switched on, Drain dragged from after Footway to before it (Curb > Drain > Footway > Plants); Left's Curb off; the
+road keeps that; its right drain at 0.18 m (the road's surface: Clay's ROAD_SURFACE_LIFT), 31 trees; screenshots
+14-sides-*. `paths` and `drains` pass as before (a road with the earlier drains keeps them).
+Perf: road sides. Editor and worker only: the road's build in the worker (on an edit) 7.1 ms with its sides against
+3.4 ms with Clay's own (median of 7, the test road: a 200 m S-bend, kerb, drain, footway and trees on the right, a
+flat footway on the left); with a kerb and footway each side the roads' mesh is 12,302 triangles against Clay's
+11,550 (+6.5%: the faces closing the footway's back), one draw either way. Trees: the vegetation's instancing.
+Not done: a block with no plants of its own when the page loaded gets its road trees on the next load (the trees'
+layer has no site there).

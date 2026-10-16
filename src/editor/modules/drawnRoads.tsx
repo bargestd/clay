@@ -38,8 +38,7 @@ import { EDITOR_LINE, FatLine } from '../fatLine';
 import { NODE, boxSelectOver, makeHandles, nearNode, setHandles } from '../draw';
 import { addHandleHover } from '../handleHover';
 import { roadEntities } from '../../roads/drawn';
-import { RoadDrainsProps, setRoadDrains } from './drains';
-import { roadDrains } from '../lines';
+import { applyRoadSides } from './roadSides';
 
 /** tools during which a selected road shows its anchors (flight-sim's RoadsScene) */
 const HANDLE_TOOLS = new Set(['select', 'move', 'road.edit']);
@@ -273,7 +272,8 @@ export function drawnRoadsModule(): AccraModule {
       // the ground roads stand on (Clay's `heightfield`): the game's terrain. Its `size` only sets how long a road
       // Add Spline Road makes (four tenths of it either side) and the drape's step for a car park's snap
       useEditor.setState({ heightfield: { size: 250, sampleWorld: (x: number, z: number) => h.terrain.heightAt(x, -z) } });
-      h.drawnRoads.onBuilt = (r) => publishRoadReport(r.report);
+      // (and the drains and trees of the roads' sides, as the worker laid them out: into the world edits)
+      h.drawnRoads.onBuilt = (r) => { publishRoadReport(r.report); applyRoadSides(r.sides); };
       overlay ??= new Overlay();
       h.scene.add(overlay.group);
       // the network follows the road entities (the stroke being painted is shown as a line until it ends, as in
@@ -291,8 +291,8 @@ export function drawnRoadsModule(): AccraModule {
         if (roads.length !== last.length || roads.some((e, i) => e !== last[i])) {
           last = roads;
           h.drawnRoads.set(roads);
-          // (and their drains, laid along them again: src/editor/modules/drains.tsx)
-          if (roadDrains.size || roads.some((r) => r.data.drains)) setRoadDrains(roads, indexEntities(Object.values(s.entities)));
+          // (no roads left: nothing is built, so their sides' drains and trees go here)
+          if (!roads.some((r) => r.kind === 'road' || r.kind === 'bridge')) applyRoadSides({ drains: [], trees: [], roads: [] });
         }
         const sel = s.selectedIds.length === 1 ? s.selectedIds[0] : '';
         const recE = sel ? s.entities[sel] ?? null : null;
@@ -353,7 +353,5 @@ export function drawnRoadsModule(): AccraModule {
     },
     pressAt,
     doubleClickAt,
-    // a spline road's drains, left and right (its other furniture is in Clay's Roads panel)
-    PropertiesComponent: ({ entity: e }) => (e.kind === 'road' && roadPrimitiveOf(e) === 'road' ? <RoadDrainsProps entity={e} /> : null),
   };
 }

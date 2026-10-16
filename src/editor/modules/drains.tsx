@@ -6,8 +6,8 @@
 // back), their path and nodes edited as every path's are, moved and turned whole with the gizmo. Properties sets the
 // kind (open U, open V, storm drain, covered), its width, depth and the walls' rise above the ground, a storm drain's
 // sloped sides and floor, a V drain's lining, the water standing in it and the rubbish on it.
-// A road drawn in the editor carries its own drains (its Properties: Drains, left and right, as Clay's road panel sets
-// its footways): each is laid along the road past its kerb and footway whenever the road changes (roadDrains).
+// A road drawn in the editor carries its own drains, among its sides' furniture (the Roads panel's Right & Left, Right
+// and Left groups: src/editor/modules/roadSides.tsx), laid out with its sides in the worker that meshes the roads.
 // Saved in world.json `drains` (a road's with the road's id and side, so the game builds them without the road's code).
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
@@ -15,8 +15,6 @@ import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { Btn, Section, Select, Toggle } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
-import { compositeWorldMatrix, type EntityIndex } from '@sculptor/modules/roads/compositeGroup';
-import { entityWorldPoints } from '@sculptor/modules/roads/roadEntity';
 import { entity, lockedNow, shown, teardown, type AccraModule } from '../accra';
 import { addDrawTool, addOutlineOwner, handleDouble, handlePress, lengthOf, type Pt } from '../draw';
 import { host } from '../host';
@@ -25,11 +23,6 @@ import { useTools } from '../tools';
 import { centred, distToLine, drawnDrains, linesChanged, roadDrains, rowLocal, rowPts, writeLines } from '../lines';
 import { Note, Row, setData, setDataStep } from '../ui/props';
 import { DRAIN_DEFAULTS, DRAIN_KINDS, DRAIN_LABELS, type DrainKind, type DrainLine, type DrainSpec } from '../../data/worldEdits';
-import { resampleCenterline } from '../vendor/roads/three/roadPath';
-import { resolveRoadProfile } from '../vendor/roads/roadClasses';
-import { pavedSidesOf, readRoadFurniture } from '../vendor/roads/three/furnitureConfig';
-import { sidesOf } from '../vendor/roads/three/pavedAreas';
-import { DEFAULT_CURB } from '../vendor/roads/three/curbs';
 
 const GROUP = 'g:drains';
 const isDrain = (e: EntityBase) => e.kind === 'drain';
@@ -110,14 +103,15 @@ function drainHit(probe: MenuProbe): MenuHitCandidate | null {
 }
 
 // ------------------------------------------------------------------ Properties (a drain's, and a road side's)
-/** the section's fields; `set(key, value, label)` writes one (a slider's `label` null: its drag is one step) */
-function SpecFields({ spec, set }: { spec: DrainSpec & { gap?: number }; set: (k: string, v: unknown, label: string | null) => void }) {
+/** the section's fields; `set(key, value, label)` writes one (a slider's `label` null: its drag is one step); `walls`:
+ *  the walls' rise above the ground is the drain's own (a road side's is set by where it comes: src/roads/sides.ts) */
+export function SpecFields({ spec, set, walls = true }: { spec: DrainSpec; set: (k: string, v: unknown, label: string | null) => void; walls?: boolean }) {
   const open = spec.kind !== 'closed', storm = spec.kind === 'storm';
   return (
     <>
       <HistorySlider label="Width (m)" history="Drain width" value={spec.w} min={0.3} max={storm ? 40 : 6} step={0.05} onChange={(v) => set('w', v, null)} />
       <HistorySlider label="Depth (m)" history="Drain depth" value={spec.d} min={0.2} max={storm ? 8 : 3} step={0.05} onChange={(v) => set('d', v, null)} />
-      <HistorySlider label={open ? 'Walls above ground (m)' : 'Slabs above ground (m)'} history="Drain walls" value={spec.h} min={0} max={storm ? 1.5 : 0.6} step={0.01} onChange={(v) => set('h', v, null)} />
+      {walls && <HistorySlider label={open ? 'Walls above ground (m)' : 'Slabs above ground (m)'} history="Drain walls" value={spec.h} min={0} max={storm ? 1.5 : 0.6} step={0.01} onChange={(v) => set('h', v, null)} />}
       {storm && <Toggle label="Sloped sides (tapered)" value={!!spec.taper} onChange={(v) => set('taper', v, 'Drain sides')} />}
       {storm && spec.taper && <HistorySlider label="Floor width (m)" history="Drain floor" value={spec.base ?? spec.w / 2} min={0.6} max={Math.max(0.6, spec.w - 0.4)} step={0.1} onChange={(v) => set('base', v, null)} />}
       {spec.kind === 'v' && <Select label="Lining" value={spec.stone ? 'stone' : 'concrete'} options={[{ value: 'concrete', label: 'Concrete' }, { value: 'stone', label: 'Flat stones in mortar' }]}
@@ -156,91 +150,6 @@ function DrainProps({ entity: e }: { entity: EntityBase }) {
       <div className="btn-row">
         <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
       </div>
-    </>
-  );
-}
-
-// ------------------------------------------------------------------ a road's drains
-/** what a drawn road keeps of its drains, by side: the section, and the gap past its kerb and footway (m) */
-export type RoadDrain = DrainSpec & { gap?: number };
-const SIDE_KEYS = { l: -1, r: 1 } as const;
-/** the outer face of a drain's wall past its inner face (m): where its wall stands from the road's paved edge */
-const WALL = { u: 0.12, v: 0.15, storm: 0.3, closed: 0.1 } as const;
-
-/** a road's drains laid along it: past its paved edge on each side (its carriageway and shoulders, the kerb, the
- *  footway), the gap, then the drain's wall; their points every 2 m along the road's curve, the straight runs thinned */
-function roadDrainLines(road: EntityBase, index: EntityIndex): DrainLine[] {
-  const ds = road.data.drains as Partial<Record<'l' | 'r', RoadDrain>> | undefined;
-  if (!ds || (!ds.l && !ds.r)) return [];
-  const pts = entityWorldPoints(road, compositeWorldMatrix(road, index));
-  const frames = resampleCenterline(pts, road.data.closed === true, 2);
-  if (frames.length < 2) return [];
-  const profile = resolveRoadProfile(road.data), furn = readRoadFurniture(road.data);
-  const kerbs = new Set(sidesOf(furn.curbs)), walks = new Set(pavedSidesOf(furn));
-  const out: DrainLine[] = [];
-  for (const key of ['l', 'r'] as const) {
-    const d = ds[key];
-    if (!d) continue;
-    const side = SIDE_KEYS[key], spec = specOf(d as unknown as Record<string, unknown>);
-    const off = profile.surfaceHalfWidth + (kerbs.has(side) ? DEFAULT_CURB.topWidth : 0) + (walks.has(side) ? furn.sidewalkWidth : 0)
-      + Math.max(0, Number(d.gap ?? 0.1)) + WALL[spec.kind] + spec.w / 2;
-    const line: Pt[] = frames.map((f) => [+(f.x + f.nx * off * side).toFixed(2), +(-(f.z + f.nz * off * side)).toFixed(2)]);
-    out.push({ id: `${road.id}:${key}`, road: `${road.id}:${key}`, pts: thin(line, 0.03), ...spec, ...(road.visible === false ? { hidden: true } : {}) });
-  }
-  return out;
-}
-
-/** a line with the points that lie on a straight run (within `tol` m) taken out */
-function thin(q: Pt[], tol: number): Pt[] {
-  if (q.length < 3) return q;
-  const out: Pt[] = [q[0]];
-  let a = 0;
-  for (let i = 2; i < q.length; i++) {
-    let ok = true;
-    for (let k = a + 1; k < i && ok; k++) ok = distToLine(q[k][0], q[k][1], [q[a], q[i]]) <= tol;
-    if (!ok) { out.push(q[i - 1]); a = i - 1; }
-  }
-  out.push(q[q.length - 1]);
-  return out;
-}
-
-/** the drawn roads as they now are (src/editor/modules/drawnRoads.tsx calls this when they change): their drains laid
- *  along them again */
-export function setRoadDrains(roads: readonly EntityBase[], index: EntityIndex): void {
-  roadDrains.clear();
-  for (const r of roads) if (r.kind === 'road' && r.data.drains) for (const l of roadDrainLines(r, index)) roadDrains.set(l.id, l);
-  linesChanged();
-}
-
-/** a drawn road's Properties: its drains, a side at a time (Clay's road panel has its footways and kerbs) */
-export function RoadDrainsProps({ entity: e }: { entity: EntityBase }) {
-  const ds = (e.data.drains ?? {}) as Partial<Record<'l' | 'r', RoadDrain>>;
-  const write = (key: 'l' | 'r', next: RoadDrain | null, label: string | null) => {
-    const s = useEditor.getState(), cur = s.entities[e.id];
-    if (!cur) return;
-    if (label) s.pushHistory(label);
-    const all = { ...((cur.data.drains ?? {}) as Partial<Record<'l' | 'r', RoadDrain>>) };
-    if (next) all[key] = next; else delete all[key];
-    s.updateEntity(e.id, { data: { ...cur.data, drains: Object.keys(all).length ? all : undefined } });
-  };
-  const side = (key: 'l' | 'r', title: string) => {
-    const d = ds[key];
-    return (
-      <Section title={title}>
-        <Select label="Drain" value={d?.kind ?? 'none'} options={[{ value: 'none', label: 'None' }, ...KIND_OPTIONS]}
-          onChange={(v) => write(key, v === 'none' ? null : { ...DRAIN_DEFAULTS[v as DrainKind], gap: d?.gap ?? 0.1 }, v === 'none' ? 'Remove drain' : 'Road drain')} />
-        {d && <>
-          <HistorySlider label="Gap past the footway (m)" history="Drain gap" value={d.gap ?? 0.1} min={0} max={4} step={0.05} onChange={(v) => write(key, { ...d, gap: v }, null)} />
-          <SpecFields spec={d} set={(k, v, label) => write(key, { ...d, [k]: v }, label)} />
-        </>}
-      </Section>
-    );
-  };
-  return (
-    <>
-      {side('l', 'Drain, left side')}
-      {side('r', 'Drain, right side')}
-      <Note>A drain along each side you give one, past the kerb and the footway (Clay's Roads panel sets those); it follows the road as it is reshaped. Its section as a drawn drain's.</Note>
     </>
   );
 }

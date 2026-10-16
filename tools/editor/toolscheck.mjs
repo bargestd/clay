@@ -26,6 +26,8 @@
 //   paths    a power line, a wall and a named area drawn, nodes edited alike; a drawn road's anchors
 //   drains   every kind of drain and three hedges drawn side by side on an open square: screenshots from eye height and
 //            from above, their triangles, what a chunk's job took; a drawn road given a drain each side
+//   sides    a drawn road's sides in the Roads panel: the right side's drain and plants switched on, the drain dragged
+//            before the footway, the left side's curb off; what the road keeps, the drains' heights, the trees
 //   node tools/editor/toolscheck.mjs [--base=http://127.0.0.1:5186/] [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland]
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -687,6 +689,74 @@ try {
       await shot('13-road-drains');
       await page.evaluate(async ([x, y]) => { window.__accra.look(x + 2, y - 2, 30, 0, -89); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, rd.at);
       await shot('13-road-drains-top');
+    }
+  }
+  if (steps.has('sides')) {
+    const o = { x: 3025, y: -6935 };
+    const id = await page.evaluate(async ([ox, oy]) => {
+      const ed = window.__accra.editor, D = await import('/src/editor/modules/drawnRoads.tsx');
+      ed.store.getState().setTool('select');
+      window.__accra.look(ox, oy - 70, 40, 0, -60);
+      await new Promise((r) => setTimeout(r, 800));
+      D.addRoadHere();
+      const s = ed.store.getState(), id = s.selectedIds[0];
+      (await import('/src/editor/vendor/sculptor/state/dockStore.ts')).revealDockTab('roads');
+      await new Promise((r) => setTimeout(r, 2500));
+      return id;
+    }, [o.x, o.y]);
+    const roadTris = () => page.evaluate(() => { let n = 0; window.__accra.editor.host.scene.getObjectByName('drawn_roads')?.traverse((m) => { if (m.isMesh && m.geometry?.index) n += m.geometry.index.count / 3; }); return n; });
+    const trisClay = await roadTris();
+    const group = (title) => page.locator('.panel-group').filter({ has: page.locator('.panel-group-label', { hasText: new RegExp(`^${title}$`) }) });
+    const groups = await page.locator('.panel-group-label').allTextContents();
+    console.log(`sides: road ${id}; panel groups: ${groups.join(' | ')}`);
+    await shot('14-sides-panel-before');
+    const right = group('Right'), left = group('Left');
+    await right.locator('button[role=switch][aria-label="Drain"]').click();
+    await right.locator('button[role=switch][aria-label="Plants"]').click();
+    await page.waitForTimeout(400);
+    const order0 = await right.locator('.side-order-row').allTextContents();
+    await right.locator('.side-order-row[data-item=drain]').dragTo(right.locator('.side-order-row[data-item=footway]'));
+    await page.waitForTimeout(400);
+    const order1 = await right.locator('.side-order-row').allTextContents();
+    await left.locator('button[role=switch][aria-label="Curb"]').click();
+    await page.waitForTimeout(4000);
+    const r = await page.evaluate(async (id) => {
+      await window.__accra.idle(30000);
+      const ed = window.__accra.editor, e = ed.store.getState().entities[id], w = ed.host.worldEdits.data;
+      const drains = (w.drains ?? []).filter((d) => d.road?.startsWith(id)).map((d) => `${d.road} ${d.kind} h ${d.h} (${d.pts.length} points)`);
+      let trees = 0;
+      for (const b of Object.values(w.blocks)) trees += (b.plants?.added ?? []).filter((a) => a.id?.startsWith(`road:${id}`)).length;
+      const sd = e.data.sides;
+      return { sides: { r: { order: sd.r.order.filter((x) => sd.r.on[x]), on: sd.r.on }, l: { order: sd.l.order.filter((x) => sd.l.on[x]), on: sd.l.on } }, drains, trees,
+        mid: (w.drains ?? []).find((d) => d.road?.startsWith(id))?.pts };
+    }, id);
+    console.log(`sides: Right's order ${order0.map((t) => t.replace(/[⋮\d]/g, '').trim()).join(' > ')} -> dragged: ${order1.map((t) => t.replace(/[⋮\d]/g, '').trim()).join(' > ')}`);
+    console.log(`sides: kept: right ${r.sides.r.order.join(' > ')}, left ${r.sides.l.order.join(' > ')}; drains ${r.drains.join('; ')}; ${r.trees} trees`);
+    // both sides as Clay had them (kerb, footway), now laid by the sides: the roads' mesh against Clay's own
+    await page.evaluate(async (id) => {
+      const ed = window.__accra.editor, s = ed.store.getState(), e = s.entities[id];
+      s.updateEntity(id, { data: { ...e.data, sides: { l: { ...e.data.sides.l, on: { curb: true, footway: true, drain: false, plants: false }, order: ['curb', 'footway', 'drain', 'plants'] },
+        r: { ...e.data.sides.r, on: { curb: true, footway: true, drain: false, plants: false }, order: ['curb', 'footway', 'drain', 'plants'] } } } });
+      await new Promise((r) => setTimeout(r, 3000));
+    }, id);
+    console.log(`sides: the roads' mesh with a kerb and footway each side: Clay's ${trisClay} triangles, the sides' ${await roadTris()}`);
+    // the worker's build of this road (run here on the page, the same code): with its sides, and as Clay's furniture
+    const bt = await page.evaluate(async (id) => {
+      const W = await import('/src/workers/drawnRoads.ts'), ed = window.__accra.editor, e = ed.store.getState().entities[id];
+      const time = (ents) => { const t = []; for (let k = 0; k < 7; k++) { const a = performance.now(); W.buildDrawnRoads(ents, ed.host.terrain, []); t.push(performance.now() - a); } t.sort((x, y) => x - y); return t[3]; };
+      const { sides: _s, ...clayData } = e.data;
+      return { sides: time([e]), clay: time([{ ...e, data: clayData }]) };
+    }, id);
+    console.log(`sides: the road's build (median of 7): with its sides ${bt.sides.toFixed(1)} ms, Clay's own ${bt.clay.toFixed(1)} ms`);
+    await page.evaluate(() => window.__accra.editor.store.getState().undo());
+    await page.waitForTimeout(3000);
+    await shot('14-sides-panel-after');
+    if (r.mid) {
+      const m = r.mid[Math.floor(r.mid.length / 2)];
+      await page.evaluate(async ([x, y]) => { window.__accra.editor.store.getState().select([]); window.__accra.look(x, y, 26, 0, -89); await new Promise((r) => setTimeout(r, 2000)); await window.__accra.idle(20000); }, m);
+      await shot('14-sides-top');
+      await page.evaluate(async ([x, y]) => { window.__accra.look(x - 9, y - 7, 2.2, 50, -14); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(20000); }, m);
+      await shot('14-sides-eye');
     }
   }
 } finally {

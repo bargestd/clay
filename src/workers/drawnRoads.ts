@@ -9,6 +9,10 @@ import { buildRoadMeshesFromEntities } from '../editor/vendor/sculptor/modules/r
 import { buildBridgeMeshes } from '../editor/vendor/sculptor/modules/bridges/bridgeMeshes';
 import type { RoadNetworkReport } from '../editor/vendor/sculptor/modules/roads/roadStats';
 import type { TerrainSampler } from '../gen/terrainSampler';
+import { BufferAttribute } from 'three';
+import { MeshBuilder } from '../editor/vendor/roads/three/meshBuilder';
+import { clayWithoutSides } from '../roads/sides';
+import { buildRoadSides, type SidesResult } from '../roads/sideMeshes';
 
 /** a geometry's attributes and index, as arrays */
 export interface GeomData {
@@ -28,6 +32,9 @@ export interface DrawnRoadsResult {
   props: { kind: string; matrices: Float32Array; colors: Float32Array | null; count: number }[];
   report: RoadNetworkReport;
   tris: number;
+  /** the drains and trees of the roads whose sides are their own (src/roads/sideMeshes.ts): the editor writes them into
+   *  the world edits */
+  sides: SidesResult;
   /** the bridges (Clay's bridges module, with the roads they carry): their structure and their deck markings */
   bridges: { surfaces: GeomData | null; markings: GeomData | null; owners: Uint32Array; ownerIds: string[]; count: number; tris: number } | null;
 }
@@ -67,9 +74,38 @@ function pack(g: THREE.BufferGeometry, transfer: Transferable[]): GeomData | nul
   return { attrs, index, sphere: [sp.center.x, sp.center.y, sp.center.z, sp.radius], box: [bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z] };
 }
 
+/** two of Clay's surface geometries as one (the same attributes), and their triangles' owners */
+function merged(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeometry {
+  const n = a.getAttribute('position').count;
+  for (const name of Object.keys(a.attributes)) {
+    const x = a.getAttribute(name) as THREE.BufferAttribute, y = b.getAttribute(name) as THREE.BufferAttribute | undefined;
+    if (!y) continue;
+    const out = new Float32Array(x.array.length + y.array.length);
+    out.set(x.array as Float32Array, 0); out.set(y.array as Float32Array, x.array.length);
+    a.setAttribute(name, new (x.constructor as typeof THREE.BufferAttribute)(out, x.itemSize, x.normalized));
+  }
+  const ia = a.index!.array, ib = b.index!.array, idx = new Uint32Array(ia.length + ib.length);
+  idx.set(ia, 0);
+  for (let i = 0; i < ib.length; i++) idx[ia.length + i] = ib[i] + n;
+  // (32-bit: the two together may pass 65,536 vertices, which a 16-bit index of Clay's would wrap)
+  a.setIndex(new BufferAttribute(idx, 1));
+  return a;
+}
+
 export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler, transfer: Transferable[]): DrawnRoadsResult {
   const drape = drapeOf(terrain);
-  const built = buildRoadMeshesFromEntities(entities, drape);
+  // (a road whose sides are its own is built by Clay without its kerbs, footways and planting: they are laid here, in
+  // the order and at the heights its sides say: src/roads/sideMeshes.ts)
+  const clay = entities.map((e) => (e.kind === 'road' && e.data.sides ? { ...e, data: clayWithoutSides(e.data) } : e));
+  const clayBuilt = buildRoadMeshesFromEntities(clay, drape);
+  const sideMesh = new MeshBuilder();
+  const sides = buildRoadSides(entities, clayBuilt.network, drape, sideMesh);
+  let built = clayBuilt;
+  if (sideMesh.triangleCount > 0) {
+    const g = sideMesh.toGeometry();
+    built = { ...clayBuilt, surfaces: merged(clayBuilt.surfaces, g), surfaceOwners: [...clayBuilt.surfaceOwners, ...sideMesh.triangleOwners] };
+    g.dispose();
+  }
   const { owners, ownerIds } = ownerList(built.surfaceOwners, transfer);
   const props = built.props.map((b) => {
     // (the batch's arrays may be views of a shared buffer: copy what is ours)
@@ -92,7 +128,7 @@ export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler,
     b.markings.dispose();
   }
   return {
-    surfaces, markings, owners, ownerIds, props, tris, bridges,
+    surfaces, markings, owners, ownerIds, props, tris, bridges, sides,
     report: { stats: built.stats, graph: built.graph, skipped: built.network.skipped, notes: built.notes },
   };
 }
