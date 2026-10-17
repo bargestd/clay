@@ -4,7 +4,7 @@
 // the pipeline; this adds the ground height under it and the bits a hash gives (yaw, tone jitter, sway phase).
 import type { Container } from '../data/container';
 import { hash32 } from '../core/hash';
-import { VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP } from '../veg/species';
+import { VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP, vegBendOf } from '../veg/species';
 import type { TerrainSampler } from './terrainSampler';
 
 export interface VegPack {
@@ -18,7 +18,7 @@ export interface VegChunk {
   n: number;
   /** x, ground height, z, scale a plant: x and z from the chunk's centre in three.js axes (z = -north) */
   inst: Float32Array;
-  /** yaw | species, tone << 3, height class << 6 | width class, seed << 3 | seed */
+  /** yaw | species, tone << 3, height class << 6 | width class, trunk bend << 3, seed << 7 | seed */
   prm: Uint8Array;
   /** plants in each of the 16 culling cells, in the order they are stored */
   cells: Uint16Array;
@@ -26,6 +26,14 @@ export interface VegChunk {
   centre: [number, number];
   genMs: number;
 }
+
+/** the hash a plant's turn, tone jitter, sway and trunk bend come from: its place in its chunk's grid and the chunk
+ *  (ci * 4096 + cj) */
+export const vegPlantHash = (qx: number, qy: number, key: number): number =>
+  hash32((Math.imul(qx + 1, 73856093) ^ Math.imul(qy + 1, 19349663) ^ Math.imul(key + 1, 83492791)) >>> 0);
+/** from that hash: the way a plant faces (degrees from east, anticlockwise from above), and its species' own bend */
+export const vegYawOf = (h: number): number => ((h & 255) / 256) * 360;
+export const vegBendAt = (sp: number, h: number): number => vegBendOf(sp, hash32(h ^ 0x27d4eb2f));
 
 export function decodeVeg(c: Container, bytes: number): VegPack {
   const xl = c.u8('x_lo'), xh = c.u8('x_hi'), yl = c.u8('y_lo'), yh = c.u8('y_hi');
@@ -55,7 +63,7 @@ export function buildVegChunk(pack: VegPack, key: number, centre: [number, numbe
     const i = start + k;
     const a = pack.a[i], b = pack.b[i];
     const qx = pack.x[i], qy = pack.y[i];
-    const h = hash32((Math.imul(qx + 1, 73856093) ^ Math.imul(qy + 1, 19349663) ^ Math.imul(key + 1, 83492791)) >>> 0);
+    const h = vegPlantHash(qx, qy, key);
     const s = VEG_S0 * Math.pow(VEG_SSTEP, a & 31);
     if (density < 1 && (h >>> 8) / 16777216 >= density && s < 1.35) continue;
     const lx = (qx + 0.5) * step - half, ly = (qy + 0.5) * step - half;
@@ -65,7 +73,8 @@ export function buildVegChunk(pack: VegPack, key: number, centre: [number, numbe
     const sp = a >> 5;
     prm[o] = h & 255;
     prm[o + 1] = sp | ((b & 7) << 3) | (((b >> 3) & 3) << 6);
-    prm[o + 2] = (b >> 5) | (((h >>> 16) & 31) << 3);
+    // (the trunk's bend, its species' own from a second hash: a coconut palm leans, src/veg/species.ts vegBendOf)
+    prm[o + 2] = (b >> 5) | (vegBendAt(sp, h) << 3) | (((h >>> 16) & 1) << 7);
     prm[o + 3] = (h >>> 24) & 255;
     cells[cell]++;
     n++;

@@ -1379,3 +1379,9 @@ paint plants; wall, place building; add drain to the road group; lake, river, fi
 Checked (`toolscheck.mjs --steps=groups,clear,avail,cursors`): each group's fly-out in order; the clear buttons ask
 once and clear on the second click (redo 2 -> 0, then all 4 -> 0; the scene's 419 rows unchanged; undo greyed after);
 no console errors. Editor UI only: nothing in the frame.
+
+## 17 Oct 2026: palms for High and Ultra, the royal palm, the trunk bend
+
+In the vegetation worklog (docs/worklog/vegetation-session.md, last section): the coconut palm made again with every
+leaflet on High and Ultra, evolveduk's bark on its stem, the royal palm with PlantCatalog's trunk and crownshaft, and
+a trunk bend (and facing) for every plant, set in Place Plant's bar and a plant's Properties.

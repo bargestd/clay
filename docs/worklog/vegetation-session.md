@@ -505,3 +505,51 @@ Gotchas:
   shader) and must stay the same formula, or the cross-fades open holes.
 - A record's scale carries its rung (`scale + 4 * rung`, Rust `select`; taken off again in `vegInstance`): scales
   stay under 4 (the largest size class is 2.88).
+
+## 17 Oct 2026 (editor session): palms for High and Ultra, the royal palm, the trunk bend
+
+Kobina: "since we made great hedge plants, let's improve the coconut plant: the trunk doesn't look like a coconut trunk
+and the fronds look too toy-ish. It works for low and medium but high and ultra should step up the realism. Also let's
+make royal palm, and add a trunk bend setting to the trees settings." Then "I don't like the trunk texture of the
+coconut palms": his flight-sim assets to use if they cost no more, or their textures; and royal palms the same way.
+- **The palms are made in `tools/veg/palms.mjs`** (original geometry), put into `models.bin` without baking spiderbench
+  again by `tools/veg/palmpatch.mjs` (`bake.mjs` uses the same module). Each has a near crown for the leaf-card rung
+  with every leaflet a two-triangle kite (its midrib point and a rank per vertex), two cheaper crowns (a frond's side
+  as one folded blade, from the same frond list) and two stems. Coconut: 26 fronds (the spear, upright young ones,
+  arching mature ones with their leaflets hanging in a V and drooping at the tips, two dead brown ones), about 46
+  leaflets a side, three bunches of nuts, the fibrous boot; 6,660 triangles near, 284 / 72 cheaper, stems 1,504 / 84.
+  Royal palm (`royal`, species 7, model 6): a column swelling in its middle, a crownshaft, 16 fronds arching hard, the
+  leaflets in two ranks (one up, one down); 4,068 near, 432 / 76, stems 1,312 / 126.
+- **Shading** (`src/render/vegetation.ts`): `palmFrondMaterial` (near crowns: continuous level of detail as the leaf
+  cards', leaflets shrunk onto their midribs below `Quality.vegPalm` px and the kept ones widened to a pixel, so a far
+  palm keeps its density and does not shimmer; leaflets glossy with a paler midrib, translucent, a few dry tips; the
+  parts by kind: rachis, crownshaft, nuts by ripeness, fibre, spear, dead fronds; a shrunk leaflet's vertices stop
+  early). `frondMaterial` (the cheaper crowns) keeps its blades as they were and colours the other parts by kind.
+  `palmBarkMaterial`: the coconut stem with **evolveduk's bark** (the "Coconut Palm" model's trunk colour and normals,
+  CC BY 4.0, once round and a tile every half metre up, as that model lays it), browner towards the crown and dark at
+  the foot; the royal palm's stem and crownshaft with **PlantCatalog's textures** ("Realistic HD Royal palm (6/25)",
+  CC BY 4.0). Their models themselves were not used: evolveduk's is one two-stemmed clump with alpha-cut fronds (5
+  draws, 15 textures; every palm would be the same pair), PlantCatalog's 211k and 244k triangles each. The textures are
+  decoded in the vegetation's worker as the others are (`palm` in `VegTexWant`; strips now allowed), loaded only where
+  the near crowns are (High, Ultra). Credits in ATTRIBUTION.md.
+- **The trunk bend**: 4 of the 5 jitter bits of a plant's third parameter byte (`width | bend << 3 | seed << 7`), 0 to
+  15 steps of 4 degrees (`VEG_BEND_STEP`). The trunk becomes an arc over its length (`trunk` in `VEG_MODEL_INFO`: a
+  palm's stem, a tree's crown base) and the crown rides on its end, on every rung, in the shadows and on the impostor
+  (`vegBend`, `vegBendN` in `VERT_PARS`). A plant's own bend unless set (`vegBendOf`): coconut palms lean (most a
+  little, a few far), royal palms stand straight, the other trees as they were. In the editor, Place Plant's bar and a
+  plant's Properties have Trunk bend and Facing (`PlantEdit.bend`, `yaw`); picking and the selection box follow the
+  bent crown. `N_ARCH` is 7 in the selector (wasm rebuilt).
+- `Quality.vegPalm`: High 420 (px from which every leaflet shows), Ultra 320, Low and Medium 0 (no leaf-card rung).
+  `Vegetation.setPalmDetail(on)` switches the near crowns against the cheaper ones on one page:
+  `node tools/veg/prof.mjs --toggle=palms`. Pictures: `node tools/editor/palmshots.mjs [--q=] [--poses=]` (five palms
+  placed on Black Star Square through the editor).
+Perf: palm near crowns (detailed against the cheaper crowns on the same rung, interleaved on one page; M3 Pro, the
+  preset's viewport, 5 rounds x 240 frames, the first pose agreeing with itself at the end within 0.1 ms):
+  High (1920x1080): labadi-eye 7.5 -> 7.8 (+0.3); labadi-low 7.6 -> 7.7 (+0.1); bench 7.9 -> 8.1 / 8.0 -> 8.1 (+0.1
+    to +0.2). Before the leaflets were cut to kites and fewer (11,146 triangles a coconut): +0.7 at labadi-eye, +0.5
+    at the bench. Triangles at labadi-eye 1.6 -> 2.3 M (the leaflets shrunk away still count; they cost no pixels).
+  Ultra (2560x1440): labadi-eye 26.8 -> 27.6 (+0.7 to +0.9); bench no difference.
+  Memory: textures 18.7 -> 31.3 MB on High and Ultra (the coconut bark 2 x 1024^2 with mips, 11 MB; the royal strips
+    2 MB); models and lists 0.9 -> 1.4 MB. Download after flyable: models.bin 253 -> 549 kB (Medium and up), the
+    textures 0.8 MB (High, Ultra). Main thread and workers: nothing new a frame; a chunk's job as before.
+  Not measured: other hardware; the bench flight.

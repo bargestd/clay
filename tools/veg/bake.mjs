@@ -16,6 +16,7 @@ import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from '
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { coconut, royal, palmSections, modelInfoTs } from './palms.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
 const opt = (k, d) => process.argv.slice(2).find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
@@ -217,117 +218,14 @@ for (const k of KINDS) {
     spiderbench: { nearTo: near.far, midTo: mid.far, farTo: far.far },
   });
 }
-// ---------------------------------------------------------------------------------------------- the coconut palm
-// spiderbench has no palm, so this one is made here (not from it): a leaning, ringed stem swept along a curve, and a
-// crown of fronds on the golden angle, the young ones upright and the old ones hanging, each a midrib with a leaflet
-// every 30 cm on both sides. Three crowns (leaflets one by one; each side of a frond as one blade; fewer, shorter
-// blades) and three stems, in the same data as the others' solid crowns and trunks.
-function palm() {
-  let seed = 1234567;
-  const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const H = 11.2;
-  const axis = (t) => [0.95 * t * t + 0.22 * Math.sin(t * 3.1) * t, H * t, 0.4 * t * t - 0.1 * t];
-  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-  const top = axis(1);
-
-  const stem = (rings, sides) => {
-    const P = [], N = [], UV = [], C = [], I = [];
-    let arc = 0, prev = null;
-    for (let r = 0; r <= rings; r++) {
-      const t = r / rings, c = axis(t), tan = norm(sub(axis(Math.min(1, t + 0.01)), axis(Math.max(0, t - 0.01))));
-      const u = norm(cross(tan, [0, 0, 1])), w = cross(tan, u);
-      if (prev) arc += Math.hypot(...sub(c, prev));
-      prev = c;
-      // a swollen foot, a slow taper, a slight swelling under the crown
-      const rad = 0.2 * (1 - 0.34 * t) + 0.12 * Math.exp(-(t * H) / 0.45) + 0.03 * Math.exp(-((1 - t) * H) / 0.5);
-      for (let k = 0; k <= sides; k++) {
-        const a = (k / sides) * Math.PI * 2, d = add([u[0] * Math.cos(a), u[1] * Math.cos(a), u[2] * Math.cos(a)], w, Math.sin(a));
-        P.push(...add(c, d, rad)); N.push(...d); UV.push((k / sides) * 2, arc / 0.85);
-        const ao = 0.6 + 0.4 * Math.min(1, (t * H) / 1.2) - 0.25 * Math.exp(-((1 - t) * H) / 0.9);
-        C.push(ao, ao, ao);
-      }
-      if (r > 0) for (let k = 0; k < sides; k++) { const a0 = (r - 1) * (sides + 1) + k, a1 = r * (sides + 1) + k; I.push(a0, a1, a0 + 1, a0 + 1, a1, a1 + 1); }
-    }
-    return { position: { data: Float32Array.from(P) }, normal: { data: Float32Array.from(N) }, uv: { data: Float32Array.from(UV) }, color: { data: Float32Array.from(C) }, index: Uint32Array.from(I), verts: P.length / 3 };
-  };
-
-  // one list of fronds for every level, so the cheaper crowns keep the outline of the full one
-  const fronds = Array.from({ length: 19 }, (_, i) => {
-    const j = i / 18, az = i * 2.399963 + rnd() * 0.3;
-    return { az, el: 1.28 - 1.85 * Math.pow(j, 0.85) + (rnd() - 0.5) * 0.12, len: 4.7 * (0.82 + 0.3 * rnd()) * (1 - 0.3 * Math.abs(j - 0.45)), droop: 0.5 + 0.55 * j, v: rnd() };
-  });
-  const crown = (count, level) => {
-    const P = [], N = [], L = [], I = [];
-    const vert = (p, n, expo, v) => { P.push(...p); N.push(...n); L.push(expo, v); return P.length / 3 - 1; };
-    const quad = (a, b, c, d) => I.push(a, b, c, a, c, d);
-    const pick = fronds.filter((_, i) => (level === 0 ? true : (i * count) % fronds.length < count)).slice(0, count);
-    for (const f of pick) {
-      const dirH = [Math.cos(f.az), 0, Math.sin(f.az)], side = [-dirH[2], 0, dirH[0]];
-      const at = (s) => add(add(add(top, dirH, f.len * s * Math.cos(f.el)), [0, 1, 0], f.len * s * Math.sin(f.el) - f.droop * f.len * s * s * 0.5), [0, 0.25, 0]);
-      const frame = (s) => {
-        const tan = norm(sub(at(Math.min(1, s + 0.02)), at(Math.max(0, s - 0.02))));
-        return { p: at(s), tan, up: norm(cross(side, tan)) };
-      };
-      // how far a leaflet reaches from the midrib there: short at the foot and the tip
-      const reach = (s) => 0.98 * Math.pow(Math.sin(Math.PI * Math.pow(0.1 + 0.9 * s, 0.85)), 0.8) * (f.len / 4.7) + 0.05;
-      const expo = (s) => 0.3 + 0.7 * s;
-      if (level === 0) {
-        // midrib: a thin strip
-        const segs = 7;
-        let pa = null, pb = null;
-        for (let k = 0; k <= segs; k++) {
-          const s = k / segs, F = frame(s), w = 0.045 * (1 - 0.7 * s);
-          const a = vert(add(F.p, side, w), F.up, expo(s) * 0.7, f.v), b = vert(add(F.p, side, -w), F.up, expo(s) * 0.7, f.v);
-          if (pa !== null) quad(pa, a, b, pb);
-          pa = a; pb = b;
-        }
-        const M = 15;
-        for (const sg of [1, -1]) {
-          for (let m = 0; m < M; m++) {
-            const s = 0.1 + 0.88 * ((m + 0.5) / M), F = frame(s), ll = reach(s) * (0.9 + 0.2 * rnd());
-            // out from the midrib, a little forward and hanging
-            const d = norm(add(add([side[0] * sg, 0, side[2] * sg], F.tan, 0.5), [0, 1, 0], -0.3 - 0.35 * f.droop * s));
-            const n = norm(add(F.up, [side[0] * sg, 0, side[2] * sg], 0.35));
-            const w = 0.085;
-            const a = vert(add(F.p, F.tan, -w), n, expo(s) * 0.85, f.v), b = vert(add(F.p, F.tan, w), n, expo(s) * 0.85, f.v);
-            const tip = add(F.p, d, ll);
-            const c = vert(add(tip, F.tan, w * 0.3), n, expo(s), f.v), e = vert(add(tip, F.tan, -w * 0.3), n, expo(s), f.v);
-            quad(a, b, c, e);
-          }
-        }
-      } else {
-        // each side of the frond as one folded blade
-        const segs = level === 1 ? 4 : 2;
-        for (const sg of [1, -1]) {
-          let pa = null, pb = null;
-          for (let k = 0; k <= segs; k++) {
-            const s = 0.06 + 0.94 * (k / segs), F = frame(s);
-            const d = norm(add(add([side[0] * sg, 0, side[2] * sg], F.tan, 0.35), [0, 1, 0], -0.3 - 0.35 * f.droop * s));
-            const n = norm(add(F.up, [side[0] * sg, 0, side[2] * sg], 0.35));
-            const a = vert(F.p, n, expo(s) * 0.8, f.v), b = vert(add(F.p, d, reach(s) * (k === segs ? 0.25 : 1)), n, expo(s), f.v);
-            if (pa !== null) quad(pa, a, b, pb);
-            pa = a; pb = b;
-          }
-        }
-      }
-    }
-    return { position: { data: Float32Array.from(P) }, normal: { data: Float32Array.from(N) }, aLeaf: { data: Float32Array.from(L) }, index: Uint32Array.from(I), verts: P.length / 3 };
-  };
-  return { near: crown(19, 0), mid: crown(13, 1), far: crown(8, 2), stemNear: stem(14, 8), stemMid: stem(7, 6), stemFar: stem(3, 4) };
-}
-{
-  const m = palm();
-  const parts = {
-    canopy: crown('palm_canopy', m.near), crownMid: crown('palm_crownMid', m.mid), crownFar: crown('palm_crownFar', m.far),
-    trunkNear: trunk('palm_trunkNear', m.stemNear), trunkMid: trunk('palm_trunkMid', m.stemMid), trunkFar: trunk('palm_trunkFar', m.stemFar),
-  };
-  const cb = bounds(m.near.position.data), r4 = (v) => Math.round(v * 1000) / 1000;
-  species.push({
-    name: 'palm', leafCrown: false, frond: true, parts, height: r4(cb[4]),
-    crown: { centre: [r4((cb[0] + cb[3]) / 2), r4((cb[1] + cb[4]) / 2), r4((cb[2] + cb[5]) / 2)], radii: [r4((cb[3] - cb[0]) / 2), r4((cb[4] - cb[1]) / 2), r4((cb[5] - cb[2]) / 2)] },
-  });
+// ---------------------------------------------------------------------------------------------- the palms
+// spiderbench has none: the coconut palm and the royal palm are made in tools/veg/palms.mjs (original work), each a near
+// crown with every leaflet, two cheaper crowns and two stems (tools/veg/palmpatch.mjs puts the same into models.bin
+// without baking the rest again)
+for (const [name, make] of [['palm', coconut], ['royal', royal]]) {
+  const { sec, info } = palmSections(name, make(), UNIT);
+  Object.assign(sections, sec);
+  species.push(info);
 }
 
 const ground = {
@@ -353,7 +251,7 @@ function container(meta, secs) {
   return Buffer.concat([Buffer.from('ACR1'), len, header, Buffer.alloc(hpad, 0x20), ...blobs]);
 }
 const commit = execSync('git rev-parse --short HEAD', { cwd: SPIDER }).toString().trim();
-const meta = { kind: 'vegmodels', version: 2, unit: UNIT, source: `spiderbench ${commit}; the palm is made in tools/veg/bake.mjs`, species, ground };
+const meta = { kind: 'vegmodels', version: 2, unit: UNIT, source: `spiderbench ${commit}; the palms are made in tools/veg/palms.mjs`, species, ground };
 mkdirSync(OUT, { recursive: true });
 const raw = container(meta, sections);
 writeFileSync(join(OUT, 'models.bin'), gzipSync(raw, { level: 9 }));
@@ -370,18 +268,13 @@ for (const [src, dst] of TEX) {
 }
 
 // the models' measures, for the code that never loads the models (the impostor-only preset) and for the selector
-writeFileSync(join(ROOT, 'src/veg/models.gen.ts'), `// Generated by tools/veg/bake.mjs: each model's height and its crown as an ellipsoid (metres at scale 1), in the order of
-// VEG_MODELS (src/veg/species.ts). Do not edit by hand.
-export const VEG_MODEL_INFO: readonly { name: string; height: number; centre: readonly [number, number, number]; radii: readonly [number, number, number] }[] = [
-${species.map((s) => `  { name: '${s.name}', height: ${s.height}, centre: [${s.crown.centre.join(', ')}], radii: [${s.crown.radii.join(', ')}] },`).join('\n')}
-];
-`);
+writeFileSync(join(ROOT, 'src/veg/models.gen.ts'), modelInfoTs(species));
 
 console.log(`spiderbench ${commit}: ${bake.pools.length} tree pools, ${bake.plants.length} plant pools (its park: ${bake.parkTrees} trees)`);
 for (const s of species) {
   const p = s.parts;
   console.log(`  ${s.name.padEnd(8)} canopy ${p.canopy.tris} tris${p.canopy.cards ? ` (${p.canopy.cards} cards + core ${p.canopy.coreTris})` : ''} | crown ${p.crownMid.tris} / ${p.crownFar.tris}`
-    + ` | trunk ${p.trunkNear.tris} / ${p.trunkMid.tris} / ${p.trunkFar?.tris ?? '-'} | height ${s.height} m, crown r ${s.crown.radii.map((v) => v.toFixed(1)).join(' x ')} at ${s.crown.centre[1].toFixed(1)}`);
+    + ` | trunk ${p.trunkNear?.tris ?? '-'} / ${p.trunkMid.tris} / ${p.trunkFar?.tris ?? '-'} | height ${s.height} m, crown r ${s.crown.radii.map((v) => v.toFixed(1)).join(' x ')} at ${s.crown.centre[1].toFixed(1)}`);
 }
 console.log(`  mound ${ground.mound.tris} tris, grass ${ground.grass.tris} tris`);
 console.log(`models.bin ${(statSync(join(OUT, 'models.bin')).size / 1024).toFixed(0)} kB (${(raw.length / 1024).toFixed(0)} kB raw); textures ${TEX.map(([, d]) => `${d} ${(statSync(join(OUT, d)).size / 1024).toFixed(0)} kB`).join(', ')}`);

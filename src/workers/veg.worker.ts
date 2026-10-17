@@ -119,7 +119,7 @@ async function textures(w: VegTexWant): Promise<void> {
     if (px) {
       const data = new Uint8Array(px.data.length);
       flipInto(data, 0, px.data, px.w, 0, px.h);
-      post({ type: 'layers', name, data, size: px.w, layers: 0 }, [data.buffer]);
+      post({ type: 'layers', name, data, size: px.w, layers: 0, h: px.h }, [data.buffer]);
       return;
     }
     const bm = await bitmap(w.base + file, true);
@@ -152,6 +152,13 @@ async function textures(w: VegTexWant): Promise<void> {
   if (w.leafN) await flat('leafN', 'leaves_nrm.png');
   if (w.bark) await strip('bark', 'bark_col.webp');
   if (w.barkN) await strip('barkN', 'bark_nrm.webp');
+  // the coconut palm's bark (evolveduk's, CC-BY 4.0: tools/veg/palmpatch.mjs)
+  // the palms': the coconut palm's bark (evolveduk's), the royal palm's trunk and crownshaft (PlantCatalog's); CC-BY 4.0,
+  // taken out of their models by tools/veg/palmpatch.mjs
+  if (w.palm) {
+    for (const [name, file] of [['palmC', 'palm_bark_col.webp'], ['palmN', 'palm_bark_nrm.webp'], ['royalC', 'royal_trunk_col.png'],
+      ['royalN', 'royal_trunk_nrm.png'], ['shaftC', 'royal_shaft_col.png'], ['shaftN', 'royal_shaft_nrm.png']]) await flat(name, file);
+  }
 }
 
 scope.onmessage = (e: MessageEvent) => {

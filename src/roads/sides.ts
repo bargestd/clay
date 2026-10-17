@@ -66,7 +66,7 @@ export function readSide(raw: unknown): SideSpec {
     curb: { h: num(rec(r.curb).h, d.curb.h, 0.04, 0.4) },
     footway: { w: num(rec(r.footway).w, d.footway.w, 0.5, 8) },
     drain: { ...DRAIN_DEFAULTS[kind], ...dr, kind } as DrainSpec,
-    plants: { sp: num(pl.sp, d.plants.sp, 0, 6), k: num(pl.k, d.plants.k, 0, 31), every: num(pl.every, d.plants.every, 2, 60), w: num(pl.w, d.plants.w, 0.6, 8), jitter: num(pl.jitter, d.plants.jitter, 0, 1) },
+    plants: { sp: num(pl.sp, d.plants.sp, 0, 7), k: num(pl.k, d.plants.k, 0, 31), every: num(pl.every, d.plants.every, 2, 60), w: num(pl.w, d.plants.w, 0.6, 8), jitter: num(pl.jitter, d.plants.jitter, 0, 1) },
   };
 }
 

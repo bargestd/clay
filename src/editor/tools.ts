@@ -9,6 +9,8 @@ export interface ToolSettings {
   plantSpecies: number;
   /** size class 0-31 of the next plant (scale = VEG_S0 * 1.1^k) */
   plantSize: number;
+  /** the trunk bend of the next plant placed (steps of src/veg/species.ts VEG_BEND_STEP degrees), or -1: its own */
+  plantBend: number;
   /** a footbridge's design */
   bridgeStyle: FootbridgeStyle;
   /** the kind of building Place Building puts down (src/editor/modules/placedBuildings.tsx CATEGORIES) */
@@ -55,6 +57,7 @@ export interface ToolSettings {
 export const useTools = create<ToolSettings>((set) => ({
   plantSpecies: 1,
   plantSize: 18,
+  plantBend: -1,
   bridgeStyle: 'arch',
   buildingCategory: 'house',
   assetId: 'proc/crate',

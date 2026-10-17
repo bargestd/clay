@@ -8,6 +8,7 @@ import { useTools } from '../../tools';
 import { armTool } from '../../toolAvailability';
 import { AssetCard } from '../../modules/assets';
 import { SPECIES_NAMES } from './module';
+import { VEG_BEND_MAX, VEG_BEND_STEP } from '../../../veg/species';
 
 export function PlantsAssets() {
   const tool = useEditor((s) => s.activeTool);
@@ -38,6 +39,10 @@ export function PlantBar({ paint }: { paint?: boolean }) {
         </select>
       </label>
       <label className="to-field"><span>Size</span><RangeSlider value={t.plantSize} min={0} max={31} step={1} onChange={(v) => t.set({ plantSize: v })} size="sm" showValue={false} /><b>{t.plantSize}</b></label>
+      {/* (Kobina, 17 Oct 2026: "a trunk bend setting"): the next plant's; at the left end its own (a coconut palm leans) */}
+      {!paint && <label className="to-field" title="How far the next plant's trunk bends, towards the way it faces; at the left end its own (a coconut palm leans, a royal palm stands straight)"><span>Trunk bend</span>
+        <RangeSlider value={t.plantBend} min={-1} max={VEG_BEND_MAX} step={1} onChange={(v) => t.set({ plantBend: Math.round(v) })} size="sm" showValue={false} />
+        <b>{t.plantBend < 0 ? 'its own' : `${t.plantBend * VEG_BEND_STEP}°`}</b></label>}
       {paint && (
         <>
           <label className="to-field"><span>Radius</span><RangeSlider value={brush.radius} min={2} max={60} step={1} onChange={(v) => setBrush({ radius: v })} size="sm" showValue={false} /><b>{brush.radius} m</b></label>

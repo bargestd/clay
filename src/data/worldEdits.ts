@@ -109,6 +109,10 @@ export interface PlantEdit {
   w?: number;
   h?: number;
   tone?: number;
+  /** its trunk's bend, 0-15 steps of src/veg/species.ts VEG_BEND_STEP degrees (none: its species' own), and the way it
+   *  faces and bends (degrees from east, anticlockwise as seen from above; none: its own from where it stands) */
+  bend?: number;
+  yaw?: number;
 }
 
 export interface BlockEdits {

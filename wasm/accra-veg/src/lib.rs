@@ -23,7 +23,7 @@
 use wasm_bindgen::prelude::*;
 
 pub const N_SPECIES: usize = 8;
-pub const N_ARCH: usize = 6;
+pub const N_ARCH: usize = 7;
 pub const CELLS: usize = 16;
 pub const R_CARD: usize = 0;
 pub const R_MID: usize = 1;

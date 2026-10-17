@@ -2,16 +2,31 @@
 // value, the pipeline (pipeline/accra_pipeline/vegetation.py) and the selector (wasm/accra-veg). Keep them in step.
 
 /** species: the 3-bit id of a placement */
-export const VEG_SPECIES = ['street', 'park', 'elm', 'small', 'conifer', 'shrub', 'palm'] as const;
-/** the models, in the order tools/veg/bake.mjs writes them: spiderbench's five tree kinds, then the coconut palm */
-export const VEG_MODELS = ['street', 'park', 'elm', 'small', 'conifer', 'palm'] as const;
+export const VEG_SPECIES = ['street', 'park', 'elm', 'small', 'conifer', 'shrub', 'palm', 'royal'] as const;
+/** the models, in the order tools/veg/bake.mjs writes them: spiderbench's five tree kinds, then the coconut palm and the
+ *  royal palm (both made in tools/veg/palms.mjs) */
+export const VEG_MODELS = ['street', 'park', 'elm', 'small', 'conifer', 'palm', 'royal'] as const;
 /** the model each species is drawn with: the shrub is spiderbench's 'small' crown squashed low and wide, as its hedge is */
-export const VEG_ARCH = [0, 1, 2, 3, 4, 3, 5] as const;
+export const VEG_ARCH = [0, 1, 2, 3, 4, 3, 5, 6] as const;
 /** a species' own crown shape on its model (x and z, y) */
-export const VEG_SHAPE: readonly (readonly [number, number])[] = [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.6, 0.68], [1, 1]];
+export const VEG_SHAPE: readonly (readonly [number, number])[] = [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1.6, 0.68], [1, 1], [1, 1]];
 
-/** a stem's radius as a share of the plant's height, for the impostor's trunk strip (the palm is a thin, tall stem) */
-export const VEG_STEM = [0.028, 0.028, 0.028, 0.028, 0.024, 0.028, 0.013] as const;
+/** a stem's radius as a share of the plant's height, for the impostor's trunk strip (the palms are thin, tall stems) */
+export const VEG_STEM = [0.028, 0.028, 0.028, 0.028, 0.024, 0.028, 0.013, 0.017] as const;
+
+/** a plant's trunk bend (Kobina, 17 Oct 2026: "a trunk bend setting"): 0 to 15 steps of this many degrees, the trunk
+ *  an arc turning that far over its length, towards the plant's own facing (its yaw), its crown riding on its end */
+export const VEG_BEND_STEP = 4, VEG_BEND_MAX = 15;
+/**
+ * The bend a plant has unless one is set (from `h`, a hash of where it stands): coconut palms lean, most a little and a
+ * few a long way (by the sea they lean out over the sand); royal palms stand straight; the other trees as they are.
+ */
+export function vegBendOf(sp: number, h: number): number {
+  const u = ((h >>> 9) & 1023) / 1023;
+  if (sp === 6) return 1 + Math.floor(u * u * 9);
+  if (sp === 7) return u > 0.8 ? 1 : 0;
+  return 0;
+}
 
 /** size class k (0..31) -> scale */
 export const VEG_S0 = 0.15, VEG_SSTEP = 1.1;
@@ -35,6 +50,7 @@ const GREEN: readonly (readonly [RGB, RGB])[] = [
   [[0.09, 0.13, 0.082], [0.052, 0.077, 0.052]],       // conifer: casuarina by the sea
   [[0.14, 0.18, 0.066], [0.08, 0.107, 0.043]],        // shrub: scrub and hedge
   [[0.16, 0.26, 0.06], [0.075, 0.135, 0.035]],        // palm: coconut fronds
+  [[0.11, 0.165, 0.03], [0.05, 0.085, 0.02]],         // royal: the royal palm's olive fronds (PlantCatalog's model's colour)
 ];
 const mul = (c: RGB, k: RGB): RGB => [Math.min(1, c[0] * k[0]), Math.min(1, c[1] * k[1]), Math.min(1, c[2] * k[2])];
 
@@ -59,4 +75,5 @@ export const VEG_TONES: readonly (readonly [RGB, RGB])[][] = GREEN.map(([a, b]) 
 export const VEG_BARK: readonly (readonly [number, number, number, number])[] = [
   [0, 0.86, 0.84, 0.8], [1, 0.9, 0.86, 0.8], [2, 1.0, 0.95, 0.9], [2, 0.95, 0.9, 0.84], [1, 1.05, 0.82, 0.68], [2, 0.9, 0.88, 0.82],
   [0, 0.82, 0.8, 0.76],                                 // palm: a grey ringed stem
+  [0, 0.92, 0.92, 0.98],                                // royal: a smooth pale grey column, a little blue
 ];

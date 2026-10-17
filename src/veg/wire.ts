@@ -10,7 +10,9 @@ export const VEG_H = { thr: 24, visited: 27, ms: 28, bench: 29, runs: 33, plants
 /** runs an answer can carry (three floats each: block, first index byte, indices) */
 export const VEG_RUNS = Math.floor((VEG_HEAD * 4 - VEG_H.run0) / 3);
 
-export interface VegTexWant { base: string; leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean }
+/** `palm`: the palms' textures (public/veg/palm_bark_*.webp, royal_*.png: the coconut palm's bark, the royal palm's
+ *  trunk and crownshaft), where palms have near crowns */
+export interface VegTexWant { base: string; leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; palm?: boolean }
 
 export type VegRequest =
   /** `caps`: records a model's list may hold on each rung (cards, mid, far, shadow); `farVerts`, `farPlants`: vertices
@@ -33,7 +35,7 @@ export type VegAnswer =
   | { type: 'freed'; block: number }
   /** a texture's pixels (RGBA bytes, bottom row first, alpha not multiplied in): `layers` square layers of an array
    *  texture, top to bottom of the file, or 0 for a flat square texture */
-  | { type: 'layers'; name: string; data: Uint8Array; size: number; layers: number }
+  | { type: 'layers'; name: string; data: Uint8Array; size: number; layers: number; /** a flat one's height, where it is not square */ h?: number }
   /** a flat texture as a decoded bitmap (flipped), where the worker's browser cannot hand over pixels */
   | { type: 'bitmap'; name: string; bitmap: ImageBitmap }
   | { type: 'failed'; what: string };

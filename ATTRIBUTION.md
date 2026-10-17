@@ -63,8 +63,16 @@ in the game since 12 Oct 2026 (Kobina's word, for his own use of it); that does 
 The system does not depend on them beyond the model file's format (five models, their parts) and the textures, which
 original work can replace.
 
-The coconut palm (the sixth model in `models.bin`, its stem, fronds and shader) is original work, made in
-`tools/veg/bake.mjs`; so is the grass shader in `src/render/terrain.ts`. Placement (`public/data/v1/veg`) is derived from OpenStreetMap, ESA WorldCover and Sentinel-2, credited above.
+The coconut palm and the royal palm (the sixth and seventh models in `models.bin`, their stems, fronds and shaders)
+are original work, made in `tools/veg/palms.mjs`, except their stems' textures on High and Ultra, which are taken
+unchanged out of two Sketchfab models under CC BY 4.0 (by `tools/veg/palmpatch.mjs`, from Kobina's flight-sim copies):
+
+| File | Source | Licence |
+|---|---|---|
+| `palm_bark_col.webp`, `palm_bark_nrm.webp` (the coconut palm's stem) | "Coconut Palm" by evolveduk, sketchfab.com/3d-models/coconut-palm-26e787f2ff2e4c0fb004c3b0210805a3: its trunk material's colour and normal images | CC BY 4.0 |
+| `royal_trunk_col.png`, `royal_trunk_nrm.png`, `royal_shaft_col.png`, `royal_shaft_nrm.png` (the royal palm's stem and crownshaft) | "Realistic HD Royal palm (6/25)" by PlantCatalog, sketchfab.com/3d-models/realistic-hd-royal-palm-625-25b2f3ae818a4f2383f628613fbf8069: its trunk and crownshaft materials' colour and normal images | CC BY 4.0 |
+
+The rest of the palms is original work; so is the grass shader in `src/render/terrain.ts`. Placement (`public/data/v1/veg`) is derived from OpenStreetMap, ESA WorldCover and Sentinel-2, credited above.
 
 Not used: FABDEM (CC BY-NC-SA, would need Kobina's approval). Google Maps imagery is used for looking only; nothing from
 it is stored, traced or used as texture.

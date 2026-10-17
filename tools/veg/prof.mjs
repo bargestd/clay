@@ -5,6 +5,7 @@
 //   node tools/veg/prof.mjs --q=high [--poses=bench,street,air,legon-air,...] [--rounds=4] [--qset=a:b] [--extra=light=0]
 //   --ablate=achimota-eye,airport-res-eye   also: the cost part by part at those poses
 //   --toggle=grass   switch the grass blades (window.__accra.grass.setEnabled) instead of the vegetation
+//   --toggle=palms   switch the palms' near crowns (every leaflet) against their cheaper crowns on the leaf-card rung
 // The first pose is measured again at the end: if its two rows differ by more than 0.3 ms the machine was not quiet
 // (another session's game tab drawing) and the run is not usable (perf-measure).
 import { readFile } from 'node:fs/promises';
@@ -47,7 +48,8 @@ try {
     await page.evaluate(([x, y, a, h, pt]) => window.__accra.look(x, y, a, h, pt), [p.x, p.y, p.agl, p.heading, p.pitch]);
     await page.evaluate(() => window.__accra.idle(120000));
     const r = await page.evaluate(async ([rounds, sys]) => {
-      const A = window.__accra, veg = sys === 'veg' ? A.veg : null, T = A[sys];
+      // (--toggle=palms: the palms' near crowns against their cheaper crowns on the leaf-card rung, vegetation on)
+      const A = window.__accra, veg = sys === 'veg' || sys === 'palms' ? A.veg : null, T = sys === 'palms' ? { setEnabled: (on) => A.veg.setPalmDetail(on) } : A[sys];
       const frames = (n) => new Promise((res) => {
         const dt = []; let last = performance.now(), k = 0;
         const f = () => { const now = performance.now(); dt.push(now - last); last = now; if (++k < n) requestAnimationFrame(f); else { dt.sort((a, b) => a - b); res(dt[dt.length >> 1]); } };
@@ -64,7 +66,7 @@ try {
         }
       }
       out.sel = veg ? await veg.benchSelect(200) : null;
-      out.veg = sys === 'veg' ? A.stats().veg : null;
+      out.veg = sys === 'veg' || sys === 'palms' ? A.stats().veg : null;
       out.grass = A.stats().grass ?? null;
       return out;
     }, [rounds, args.toggle ?? 'veg']);

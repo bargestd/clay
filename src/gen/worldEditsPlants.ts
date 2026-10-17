@@ -4,9 +4,9 @@
 // (src/gen/worldEdits.ts setWorldEdits).
 import { VEG_MASK_N, type PlantEdit, type VegArea } from '../data/worldEdits';
 import { hash32 } from '../core/hash';
-import { VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP } from '../veg/species';
+import { VEG_BEND_MAX, VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP } from '../veg/species';
 import type { TerrainSampler } from './terrainSampler';
-import type { VegChunk } from './vegetation';
+import { vegBendAt, vegPlantHash, type VegChunk } from './vegetation';
 import { blockEditsOf } from './worldEdits';
 
 /**
@@ -60,12 +60,14 @@ export function editPlants(v: VegChunk | null, key: number, centre: [number, num
     for (const a of byCell[c]) {
       const lx = a.x - centre[0], ly = a.y - centre[1];
       const qx = Math.min(VEG_Q - 1, Math.max(0, Math.floor((lx + half) / step))), qy = Math.min(VEG_Q - 1, Math.max(0, Math.floor((ly + half) / step)));
-      const h = hash32((Math.imul(qx + 1, 73856093) ^ Math.imul(qy + 1, 19349663) ^ Math.imul(key + 1, 83492791)) >>> 0);
+      const h = vegPlantHash(qx, qy, key);
       const o = n * 4;
       inst[o] = lx; inst[o + 1] = terrain.heightAt(a.x, a.y); inst[o + 2] = -ly; inst[o + 3] = VEG_S0 * Math.pow(VEG_SSTEP, a.k & 31);
-      prm[o] = h & 255;
+      // (its facing and trunk bend as set, or as a plant there would have them)
+      prm[o] = a.yaw !== undefined ? Math.round((a.yaw / 360) * 256) & 255 : h & 255;
       prm[o + 1] = (a.sp & 7) | (((a.tone ?? 0) & 7) << 3) | (((a.h ?? 1) & 3) << 6);
-      prm[o + 2] = ((a.w ?? 4) & 7) | (((h >>> 16) & 31) << 3);
+      const bend = a.bend !== undefined ? Math.max(0, Math.min(VEG_BEND_MAX, Math.round(a.bend))) : vegBendAt(a.sp & 7, h);
+      prm[o + 2] = ((a.w ?? 4) & 7) | (bend << 3) | (((h >>> 16) & 1) << 7);
       prm[o + 3] = (h >>> 24) & 255;
       cells[c]++;
       n++;

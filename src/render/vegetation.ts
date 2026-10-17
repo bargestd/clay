@@ -32,7 +32,7 @@ import { memory, textureBytes } from '../stream/memory';
 import type { Attached, Cell } from '../stream/streaming';
 import { vegFarVerts, vegRadiusAt, type VegHost } from '../veg/layer';
 import { VEG_MODEL_INFO } from '../veg/models.gen';
-import { VEG_ARCH, VEG_BARK, VEG_MODELS, VEG_SHAPE, VEG_SPECIES, VEG_STEM, VEG_TONES } from '../veg/species';
+import { VEG_ARCH, VEG_BARK, VEG_BEND_STEP, VEG_MODELS, VEG_SHAPE, VEG_SPECIES, VEG_STEM, VEG_TONES } from '../veg/species';
 import type { GenChunkResult } from '../workers/protocol';
 import { VEG_H, VEG_HEAD, type VegAnswer, type VegRequest } from '../veg/wire';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
@@ -42,6 +42,8 @@ interface ModelInfo {
   name: string; leafCrown: boolean; height: number; parts: Record<string, PartInfo>;
   /** the palm: its crowns are fronds (open, two-sided blades), on every rung */
   frond?: boolean;
+  /** a palm whose near crown has every leaflet (tools/veg/palms.mjs), with its midrib points and ranks */
+  nearFronds?: boolean;
   crown: { centre: [number, number, number]; radii: [number, number, number] };
 }
 
@@ -62,15 +64,17 @@ const UNIT = '0.0009765625';       // 1 / 1024: the models' positions are int16 
 /** per instance: its shape, turn, size on screen and where it is on the ladder */
 const VERT_PARS = /* glsl */ `
   attribute vec4 aInst;      // x, ground height, z from the mesh's origin; scale + 4 * the rung of the list it is on
-  attribute vec4 aPrm;       // yaw | species, tone << 3, height class << 6 | width class, seed << 3 | seed
+  attribute vec4 aPrm;       // yaw | species, tone << 3, height class << 6 | width class, bend << 3, seed << 7 | seed
   uniform vec4 uVegLod;      // pixels a metre of plant covers at a metre; fade band; time; wind
   uniform vec2 uVegRungs[4]; // a rung is drawn between these heights on screen (px): cards, mid, far, shadow casters
   uniform float uVegEdge;    // the radius vegetation is kept within now (m): plants dither out towards it
   uniform vec2 uVegShape[${N_SP}];
   uniform float uVegH[${N_SP}];
+  uniform float uVegTrunk[${N_SP}]; // the trunk's length at scale 1 (m): a plant's bend is along it, its crown rides on
   varying vec2 vVegFade;
   varying vec3 vVegW;
   vec3 vgScale; vec3 vgView; float vgCos; float vgSin; float vgPx; float vgEdge; float vgSeed; float vgSeed2; float vgTone; float vgS; int vgSp; bool vgGone;
+  float vgBend; float vgTrunk;
   void vegInstance() {
     // (the rung rides on the scale, which is under 4: one material then serves a model's part on every rung)
     float rk = floor(aInst.w * 0.25);
@@ -80,11 +84,14 @@ const VERT_PARS = /* glsl */ `
     vgSp = int(mod(p1, 8.0) + 0.5);
     vgTone = mod(floor(p1 / 8.0), 8.0);
     float hk = floor(p1 / 64.0), wk = mod(p2, 8.0);
-    vgSeed = aPrm.w / 255.0; vgSeed2 = floor(p2 / 8.0) / 31.0;
+    vgSeed = aPrm.w / 255.0; vgSeed2 = floor(p2 / 128.0);
+    // the trunk's bend: ${VEG_BEND_STEP} degrees a step, towards the plant's own +x (its yaw turns it with the rest)
+    vgBend = mod(floor(p2 / 8.0), 16.0) * ${(VEG_BEND_STEP * Math.PI / 180).toFixed(7)};
     float ht = hk < 0.5 ? 0.86 : (hk < 1.5 ? 1.0 : (hk < 2.5 ? 1.14 : 1.3));
     float wd = 0.8 + wk * 0.0714286;
     vec2 shp = uVegShape[vgSp];
     vgScale = vec3(wd * shp.x, ht * shp.y, wd * shp.x) * vgS;
+    vgTrunk = max(uVegTrunk[vgSp] * vgScale.y, 0.5);
     float yaw = aPrm.x * 0.02454369;
     vgCos = cos(yaw); vgSin = sin(yaw);
     // height on screen: the same numbers the selector uses (wasm/accra-veg walk())
@@ -102,7 +109,23 @@ const VERT_PARS = /* glsl */ `
     vgGone = vVegFade.x <= 0.0 || vVegFade.y <= 0.0;
   }
   vec3 vegTurn(vec3 v) { return vec3(v.x * vgCos + v.z * vgSin, v.y, v.z * vgCos - v.x * vgSin); }
-  vec3 vegPlace(vec3 p) { return vegTurn(p * vgScale) + aInst.xyz; }
+  // The trunk's bend (Kobina, 17 Oct 2026: "a trunk bend setting"): the trunk's axis an arc in the plant's x-y plane,
+  // turning by vgBend over the trunk's length; everything above the trunk (the crown) rides on its end, turned with it.
+  // A point at height y is moved to where the arc is at that height, its offset from the axis turned by the arc's angle
+  // there. Below the ground, and with no bend, nothing moves.
+  vec3 vegBend(vec3 q) {
+    if (vgBend <= 0.0) return q;
+    float s = clamp(q.y, 0.0, vgTrunk), a = vgBend * s / vgTrunk, R = vgTrunk / vgBend, ca = cos(a), sa = sin(a);
+    float oy = q.y - s;
+    return vec3(R * (1.0 - ca) + q.x * ca + oy * sa, R * sa - q.x * sa + oy * ca, q.z);
+  }
+  /** a normal turned as the bend turns the point at model height y (m, before the plant's scale) */
+  vec3 vegBendN(vec3 n, float y) {
+    if (vgBend <= 0.0) return n;
+    float a = vgBend * clamp(y * vgScale.y, 0.0, vgTrunk) / vgTrunk, ca = cos(a), sa = sin(a);
+    return vec3(n.x * ca + n.y * sa, n.y * ca - n.x * sa, n.z);
+  }
+  vec3 vegPlace(vec3 p) { return vegTurn(vegBend(p * vgScale)) + aInst.xyz; }
   // the crown leans with the wind, more with height; trunk and crown use the same motion so they stay together
   vec3 vegSway(vec3 p) {
     float ph = vgSeed * 6.2831853 + aInst.x * 0.13 + aInst.z * 0.17, t = uVegLod.z;
@@ -166,7 +189,7 @@ function leafMaterial(common: U, clod: THREE.Vector4, tex: { col: THREE.Texture;
       varying vec2 vLeaf; varying vec3 vTA; varying vec3 vTB;`)
       .replace('#include <beginnormal_vertex>', `vegInstance();
       #include <beginnormal_vertex>
-      objectNormal = vegTurn(objectNormal);`)
+      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
       .replace('#include <begin_vertex>', `
       vLeaf = vec2(aLeaf.x * 4.0, aLeaf.y); vTA = vegTone(0); vTB = vegTone(1);
       vec3 vgp = position * ${UNIT};
@@ -270,7 +293,7 @@ function crownMaterial(common: U, key: string): THREE.MeshStandardMaterial {
       varying vec2 vLeaf; varying vec3 vTA; varying vec3 vTB; varying vec3 vCW;`)
       .replace('#include <beginnormal_vertex>', `vegInstance();
       #include <beginnormal_vertex>
-      objectNormal = vegTurn(objectNormal);`)
+      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
       .replace('#include <begin_vertex>', `
       vLeaf = vec2(aLeaf.x * 4.0, aLeaf.y); vTA = vegTone(0); vTB = vegTone(1);
       vec3 vgp = vegSway(position * ${UNIT});
@@ -329,7 +352,7 @@ function barkMaterial(common: U, tex: { col: { value: THREE.Texture }; nrm: { va
       attribute float aAo; attribute vec2 aBuv; uniform vec4 uVegBark[${N_SP}]; varying vec4 vBark; varying vec2 vBUv; varying float vAo;`)
       .replace('#include <beginnormal_vertex>', `vegInstance();
       #include <beginnormal_vertex>
-      objectNormal = vegTurn(objectNormal);`)
+      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
       .replace('#include <begin_vertex>', `
       vBark = uVegBark[vgSp]; vBark.yzw *= 0.7 + 0.22 * vgSeed; vBUv = aBuv; vAo = aAo;
       vec3 transformed = vegPlace(vegSway(position * ${UNIT}));`)
@@ -360,36 +383,307 @@ function barkMaterial(common: U, tex: { col: { value: THREE.Texture }; nrm: { va
 }
 
 /**
- * Palm fronds (the coconut palm is made in tools/veg/bake.mjs, not from spiderbench): open two-sided blades, lit as
- * leaves, brighter towards their tips, swinging from the crown. No texture and no cut-out: the leaflets are geometry.
+ * The palms' parts (tools/veg/palms.mjs), coloured by kind: 0 a leaflet (or a cheaper crown's blade), 1 the rachis, 2 the
+ * royal palm's crownshaft, 3 a nut, 4 fibre (frond bases, the boot, a bunch's stalk), 5 the spear, 6 a dead leaflet,
+ * 7 a dead rachis. `along` is how far along its leaflet (or frond) the point is, `across` where across a leaflet (0 its
+ * midrib), `vary` the frond's (a nut's ripeness, the way round a crownshaft), `h` a hash of the leaflet.
+ */
+const PALM_PARS = /* glsl */ `
+  float palmRough = 0.6; float palmThin = 0.0;
+  vec3 palmColour(float kind, float along, float across, float vary, float expo, float h, vec3 ta, vec3 tb, bool back) {
+    vec3 leaf = mix(tb, ta, clamp(expo * 0.8 + 0.2 * vary, 0.0, 1.0));
+    float occ = mix(0.42, 1.06, pow(clamp(expo, 0.0, 1.0), 1.15));
+    if (kind < 0.5 || kind > 5.5 && kind < 6.5) {
+      palmThin = 1.0;
+      if (kind > 5.5) { // dead: straw to grey-brown, dull
+        palmRough = 0.85;
+        return mix(vec3(0.33, 0.235, 0.11), vec3(0.2, 0.155, 0.1), h) * (0.75 + 0.35 * along) * occ;
+      }
+      // a leaflet: glossy, its midrib a paler line (until it is under a pixel), a little yellower where it leaves the
+      // rachis, the tips of a few dry; paler and greyer underneath
+      palmRough = 0.42;
+      vec3 c = leaf * vec3(0.9, 1.0, 0.78) * mix(vec3(1.14, 1.08, 0.8), vec3(1.0), smoothstep(0.0, 0.28, along));
+      float fw = fwidth(across);
+      c = mix(c, c * vec3(1.35, 1.3, 0.8), (1.0 - smoothstep(0.0, max(0.14, fw * 1.5), abs(across))) * (1.0 - smoothstep(0.2, 0.6, fw)));
+      c = mix(c, vec3(0.25, 0.17, 0.08), smoothstep(0.78, 0.98, along) * step(0.84, h));
+      c *= 0.9 + 0.2 * h;
+      if (back) c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.05, 1.12, 1.0), 0.15) * 1.04;
+      return c * occ;
+    }
+    if (kind < 1.5) { palmRough = 0.55; return vec3(0.27, 0.27, 0.075) * (0.8 + 0.4 * vary) * mix(0.7, 1.0, along) * occ; }
+    if (kind < 2.5) { // the crownshaft: glossy green, fine lines up it, a little lighter towards its top
+      palmRough = 0.3;
+      float ln = 0.94 + 0.06 * sin(vary * 6.2831853 * 46.0) * (1.0 - smoothstep(0.3, 0.8, fwidth(vary * 46.0)));
+      return vec3(0.115, 0.15, 0.02) * mix(0.85, 1.12, along) * ln;
+    }
+    if (kind < 3.5) { // a nut: green, then yellow, then brown as it ripens
+      palmRough = 0.36;
+      vec3 c = vary < 0.5 ? mix(vec3(0.07, 0.17, 0.025), vec3(0.42, 0.3, 0.035), vary * 2.0) : mix(vec3(0.42, 0.3, 0.035), vec3(0.16, 0.085, 0.03), vary * 2.0 - 1.0);
+      return c * mix(0.55, 1.0, along);
+    }
+    if (kind < 4.5) { palmRough = 0.95; return vec3(0.1, 0.064, 0.034) * (0.75 + 0.5 * fract(sin(along * 91.3 + vary * 17.1) * 437.5)); }
+    if (kind < 5.5) { palmThin = 0.6; palmRough = 0.5; return vec3(0.32, 0.36, 0.1) * occ; }
+    palmRough = 0.85;
+    return vec3(0.24, 0.18, 0.11) * (0.8 + 0.3 * along);
+  }`;
+
+/** sun through the thin parts (leaflets, the spear) towards the camera, and wrapped onto their backs */
+const PALM_LIGHT = /* glsl */ `#include <lights_fragment_end>
+  if (palmThin > 0.0) {
+    vec3 V = normalize(vViewPosition);
+    float thr = pow(clamp(dot(-V, leafSunDir), 0.0, 1.0), 4.0);
+    float back = clamp(dot(-normal, leafSunDir), 0.0, 1.0);
+    float k = clamp(vPalmExpo, 0.0, 1.0) * palmThin;
+    reflectedLight.directDiffuse += diffuseColor.rgb * leafSun * RECIPROCAL_PI * k * (thr * 1.6 + back * 0.45);
+  }`;
+
+/**
+ * Palm crowns for the middle and far distance (tools/veg/palms.mjs: a frond's side as one folded blade; the royal palm's
+ * crownshaft; a coconut palm's boot and dead fronds): open two-sided blades, lit as leaves, brighter towards their tips,
+ * swinging from the crown; on High and Ultra, the leaf-card rung's palms in place of the near crown when
+ * `Quality.vegPalm` is 0. No texture and no cut-out: the blades are geometry.
  */
 function frondMaterial(common: U, key: string): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.62, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, common);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}${TONE_PARS}
-      attribute vec2 aLeaf;
-      varying vec2 vLeaf; varying vec3 vTA; varying vec3 vTB;`)
+      attribute vec4 aLeaf;
+      varying vec4 vLeaf; varying float vKind; varying vec3 vTA; varying vec3 vTB; varying float vPalmExpo;`)
       .replace('#include <beginnormal_vertex>', `vegInstance();
       #include <beginnormal_vertex>
-      objectNormal = vegTurn(objectNormal);`)
+      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
       .replace('#include <begin_vertex>', `
-      vLeaf = vec2(aLeaf.x * 4.0, aLeaf.y); vTA = vegTone(0); vTB = vegTone(1);
+      float kb = floor(aLeaf.w * 255.0 + 0.5);
+      vKind = floor(kb / 32.0);
+      vLeaf = vec4(aLeaf.x * 4.0, aLeaf.y, aLeaf.z, 1.0); vPalmExpo = vLeaf.x; vTA = vegTone(0); vTB = vegTone(1);
       vec3 vgp = position * ${UNIT};
       // a frond rides up and down from where it leaves the crown, most at its tip
-      vgp.y += sin(uVegLod.z * 1.7 + vgSeed * 6.2831853 + aLeaf.y * 20.0) * (0.14 * uVegLod.w) * vLeaf.x * vLeaf.x;
+      if (vKind != 2.0 && vKind != 4.0) vgp.y += sin(uVegLod.z * 1.7 + vgSeed * 6.2831853 + aLeaf.y * 20.0) * (0.14 * uVegLod.w) * vLeaf.x * vLeaf.x;
       vec3 transformed = vegPlace(vegSway(vgp));`)
       .replace('#include <project_vertex>', VERT_END);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}
-      varying vec2 vLeaf; varying vec3 vTA; varying vec3 vTB; uniform float uVegSky;`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}${PALM_PARS}
+      varying vec4 vLeaf; varying float vKind; varying vec3 vTA; varying vec3 vTB; varying float vPalmExpo; uniform float uVegSky;`)
       .replace('#include <clipping_planes_fragment>', FRAG_FADE)
       .replace('#include <map_fragment>', `
         float expo = clamp(vLeaf.x, 0.0, 1.0);
-        diffuseColor.rgb *= mix(vTB, vTA, expo * 0.75 + 0.25 * vLeaf.y) * mix(0.5, 1.08, expo);`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.12, 0.1, 0.05) * expo * uVegSky;')
+        // (a blade as the palm's cheaper crowns have always had it; the other parts by their kind)
+        vec3 pc = palmColour(vKind, vLeaf.z, vLeaf.w, vLeaf.y, expo, vLeaf.y, vTA, vTB, !gl_FrontFacing);
+        if (vKind < 0.5) { pc = mix(vTB, vTA, expo * 0.75 + 0.25 * vLeaf.y) * mix(0.5, 1.08, expo); palmRough = 0.62; }
+        diffuseColor.rgb *= pc;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = palmRough;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.12, 0.1, 0.05) * expo * palmThin * uVegSky;')
       .replace('#include <fog_fragment>', FRAG_HAZE);
   };
   mat.customProgramCacheKey = () => 'veg-frond';
+  mat.name = key;
+  return mat;
+}
+
+/**
+ * The palms' near crowns, on the leaf-card rung of High and Ultra (Kobina, 17 Oct 2026: "high and ultra should step up
+ * the realism"): every leaflet a shape of its own (tools/veg/palms.mjs), glossy, its midrib paler, the sun through it.
+ * The level of detail inside the rung is continuous, as the leaf cards': each leaflet has a rank, a palm shows the share
+ * its height on screen calls for (all of them from `clod.x`'s reciprocal in pixels), the rest shrink onto their midribs
+ * (no area, no pixels), and the ones kept grow wider as fewer are kept and never go under `clod.z` pixels across: a
+ * far palm keeps its density and does not shimmer. No texture, no cut-out: opaque geometry, two-sided.
+ */
+function palmFrondMaterial(common: U, clod: THREE.Vector4, tex: PalmTex | null, key: string): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide });
+  // (the royal palm's crownshaft: PlantCatalog's colour and normals, once round it and its height once)
+  if (tex) mat.defines = { PALM_TEX: 1 };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, common, { uPalmClod: { value: clod }, tShaftC: { value: tex?.shaftC ?? null }, tShaftN: { value: tex?.shaftN ?? null } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}${TONE_PARS}
+      attribute vec4 aLeaf; attribute vec3 aCard; attribute float aRank;
+      uniform vec4 uPalmClod;
+      varying vec4 vLeaf; varying float vKind; varying float vLeafH; varying vec3 vTA; varying vec3 vTB; varying float vPalmExpo;`)
+      .replace('#include <beginnormal_vertex>', `vegInstance();
+      #include <beginnormal_vertex>
+      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
+      .replace('#include <begin_vertex>', `
+      vec3 vgp = position * ${UNIT}, cc = aCard * ${UNIT};
+      float k = 1.0, keep = 1.0;
+      if (aRank >= 0.0) {
+        keep = clamp(vgPx * uPalmClod.x, uPalmClod.y, 1.0);
+        k = 1.0 - smoothstep(keep - 0.03, keep + 0.03, aRank * (1.0 / 32767.0));
+      }
+      // (a leaflet shrunk away, or a palm not on this rung: nothing more to do for this vertex)
+      if (k <= 0.0 || vgGone) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      float kb = floor(aLeaf.w * 255.0 + 0.5);
+      vKind = floor(kb / 32.0);
+      vLeaf = vec4(aLeaf.x * 4.0, aLeaf.y, aLeaf.z, (kb - vKind * 32.0) / 15.5 - 1.0);
+      vPalmExpo = vLeaf.x; vTA = vegTone(0); vTB = vegTone(1);
+      vLeafH = fract(sin(dot(cc, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
+      if (aRank >= 0.0) {
+        // (metres a pixel covers at this palm, from its height on screen)
+        float mpp = uVegH[vgSp] * vgS / max(vgPx, 1.0);
+        float hw = length(vgp - cc) * vgS;
+        float wide = max(mix(1.0, inversesqrt(keep), 0.6), uPalmClod.z * mpp / max(2.0 * hw, 1e-3));
+        vgp = cc + (vgp - cc) * (k * min(wide, 6.0));
+        // a leaflet flutters, the more the further out along it
+        vgp += vec3(sin(uVegLod.z * 5.3 + vLeafH * 40.0), 0.6 * cos(uVegLod.z * 4.1 + vLeafH * 31.0), sin(uVegLod.z * 4.7 + vLeafH * 23.0)) * (0.03 * uVegLod.w * vLeaf.z * vLeaf.z);
+      }
+      // a frond rides up and down from where it leaves the crown, the more the further out it is (a leaflet with the
+      // point of its rachis it hangs from: its midrib point)
+      if (vKind != 2.0 && vKind != 4.0) { float r = length(cc.xz) * 0.22; vgp.y += sin(uVegLod.z * 1.7 + vgSeed * 6.2831853 + aLeaf.y * 20.0) * (0.14 * uVegLod.w) * r * r; }
+      vec3 transformed = vegPlace(vegSway(vgp));`)
+      .replace('#include <project_vertex>', VERT_END);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}${PALM_PARS}
+      varying vec4 vLeaf; varying float vKind; varying float vLeafH; varying vec3 vTA; varying vec3 vTB; varying float vPalmExpo; uniform float uVegSky;
+      #ifdef PALM_TEX
+      uniform sampler2D tShaftC; uniform sampler2D tShaftN;
+      #endif`)
+      .replace('#include <clipping_planes_fragment>', FRAG_FADE)
+      .replace('#include <map_fragment>', `
+        float expo = clamp(vLeaf.x, 0.0, 1.0);
+        vec3 pc = palmColour(vKind, vLeaf.z, vLeaf.w, vLeaf.y, expo, vLeafH, vTA, vTB, !gl_FrontFacing);
+        #ifdef PALM_TEX
+        // (the crownshaft's image runs from its foot, the brown ring where it meets the trunk, up: v from its top row)
+        vec2 suv = vec2(vLeaf.y, 1.0 - vLeaf.z * 0.95);
+        if (vKind == 2.0) pc = texture(tShaftC, suv).rgb * mix(0.9, 1.08, vLeaf.z);
+        #endif
+        diffuseColor.rgb *= pc;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = palmRough;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef PALM_TEX
+        if (vKind == 2.0) { // the crownshaft's normals, in the derivative tangent frame
+          vec3 mapN = texture(tShaftN, suv).xyz * 2.0 - 1.0;
+          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+          vec2 st0 = dFdx(suv), st1 = dFdy(suv);
+          vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
+          vec3 Tt = q1p * st0.x + q0p * st1.x, Bt = q1p * st0.y + q0p * st1.y;
+          float det = max(dot(Tt, Tt), dot(Bt, Bt));
+          float sc = det == 0.0 ? 0.0 : inversesqrt(det);
+          normal = normalize(Tt * (mapN.x * sc) + Bt * (mapN.y * sc) + normal * mapN.z);
+        }
+        #endif`)
+      .replace('#include <lights_fragment_begin>', lightsWithSunCapture())
+      .replace('#include <lights_fragment_end>', PALM_LIGHT)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.12, 0.1, 0.05) * expo * palmThin * uVegSky;')
+      .replace('#include <fog_fragment>', FRAG_HAZE);
+  };
+  mat.customProgramCacheKey = () => `veg-palm-fronds${tex ? '-tex' : ''}`;
+  mat.name = key;
+  return mat;
+}
+
+/**
+ * The palms' stems (tools/veg/palms.mjs). A coconut palm's is evolveduk's bark (Kobina, 17 Oct 2026: "I don't like the
+ * trunk texture of the coconut palms", and his flight-sim assets; the "Coconut Palm" model's trunk colour and normals,
+ * CC-BY 4.0, ATTRIBUTION.md): once round the stem and a tile every half metre up it, as that model lays it, browner
+ * towards the crown and damp and dark at its foot; the brown fibrous boot under the crown is drawn here. A royal palm's
+ * is a smooth pale column with faint rings and rain streaks (no texture yet). Without the bark (`tex` null) a coconut
+ * palm's stem is drawn as the royal's is, rings and grain from noise.
+ */
+function palmBarkMaterial(common: U, tex: PalmTex | null, key: string): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  if (tex) mat.defines = { PALM_TEX: 1 };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, common, {
+      tPalmC: { value: tex?.col ?? null }, tPalmN: { value: tex?.nrm ?? null }, tRoyC: { value: tex?.royalC ?? null }, tRoyN: { value: tex?.royalN ?? null },
+    });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}
+      attribute float aAo; attribute vec2 aBuv; attribute vec2 aTrk; varying vec2 vBUv; varying float vAo; varying vec2 vTrk; varying vec2 vPb;`)
+      .replace('#include <beginnormal_vertex>', `vegInstance();
+      #include <beginnormal_vertex>
+      objectNormal = vegTurn(vegBendN(objectNormal, position.y * ${UNIT}));`)
+      .replace('#include <begin_vertex>', `
+      vBUv = aBuv; vAo = aAo; vTrk = aTrk; vPb = vec2(vgSp == 7 ? 1.0 : 0.0, vgSeed);
+      vec3 transformed = vegPlace(vegSway(position * ${UNIT}));`)
+      .replace('#include <project_vertex>', VERT_END);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>${FRAG_PARS}
+      varying vec2 vBUv; varying float vAo; varying vec2 vTrk; varying vec2 vPb; float pbH; float pbTex;
+      #ifdef PALM_TEX
+      uniform sampler2D tPalmC; uniform sampler2D tPalmN; uniform sampler2D tRoyC; uniform sampler2D tRoyN;
+      #endif
+      float pbHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float pbNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(pbHash(i), pbHash(i + vec2(1.0, 0.0)), f.x), mix(pbHash(i + vec2(0.0, 1.0)), pbHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+      .replace('#include <clipping_planes_fragment>', FRAG_FADE)
+      .replace('#include <map_fragment>', `
+        float y = vBUv.y, th = vBUv.x * 6.2831853, t = vTrk.x, seed = vPb.y * 37.0;
+        bool royal = vPb.x > 0.5, boot = vTrk.y > 0.002;
+        // the way round as a coordinate that wraps (the noise is laid on the stem's cylinder)
+        vec2 cyl = vec2(cos(th), sin(th));
+        vec3 c;
+        pbH = 0.0; pbTex = 0.0;
+        #ifdef PALM_TEX
+        // (the coconut palm's bark once round and a tile every half metre up, as evolveduk's model lays it; the royal
+        // palm's trunk twice round and a tile every metre and a half, as PlantCatalog's does)
+        vec2 tuv = royal ? vec2(vBUv.x * 2.0, y / 1.5) : vec2(vBUv.x, y * 2.0);
+        if (!boot) {
+          float blot = pbNoise(vec2(cyl.x * 2.0 + cyl.y * 3.0 + seed, y * 0.4));
+          if (royal) {
+            c = texture(tRoyC, tuv).rgb * (1.2 + 0.22 * blot);
+            c = mix(c, c * vec3(0.55, 0.53, 0.5), (1.0 - smoothstep(0.0, 0.9, y)) * 0.6);      // dirt at the foot
+            c = mix(c, c * vec3(0.88, 1.0, 0.82), smoothstep(0.75, 1.0, t) * 0.5);              // a little green high up
+          } else {
+            c = texture(tPalmC, tuv).rgb * (0.86 + 0.24 * blot);
+            c = mix(c, c * vec3(0.74, 0.64, 0.52), smoothstep(0.55, 0.97, t));                  // browner towards the crown
+            c = mix(c, c * vec3(0.42, 0.44, 0.34), (1.0 - smoothstep(0.0, 0.55, y)) * 0.7);    // the damp foot
+          }
+          pbTex = 1.0;
+        } else
+        #endif
+        if (royal) {
+          // a smooth pale column: faint rings, streaks down it, darker at its foot, a little green high up
+          float ph = y / 0.16 + 0.25 * sin(th + seed);
+          float fw = fwidth(ph), fade = 1.0 - smoothstep(0.25, 0.6, fw);
+          float ring = (1.0 - smoothstep(0.0, 0.12, fract(ph))) * fade;
+          float streak = pbNoise(vec2(cyl.x * 3.0 + cyl.y * 5.0 + seed, y * 0.35)) * pbNoise(vec2(th * 6.0, y * 0.12 + seed));
+          c = vec3(0.35, 0.34, 0.315) * (0.9 + 0.16 * pbNoise(vec2(th * 2.0 + seed, y * 0.5)));
+          c *= 1.0 - 0.08 * ring - 0.16 * smoothstep(0.3, 0.7, streak);
+          c = mix(c, vec3(0.16, 0.15, 0.12), (1.0 - smoothstep(0.0, 0.9, y)) * 0.55);
+          c = mix(c, c * vec3(0.85, 1.0, 0.8), smoothstep(0.7, 1.0, t) * 0.5);
+          pbH = -ring * 0.4;
+        } else if (boot) {
+          // the boot: brown fibre, in strands down the stem
+          float n = pbNoise(vec2(th * 14.0, y * 2.5)) * 0.6 + pbNoise(vec2(th * 40.0, y * 7.0)) * 0.4;
+          c = vec3(0.1, 0.066, 0.035) * (0.6 + 0.8 * n);
+          pbH = n * 0.8;
+        } else {
+          // leaf scars: a ring every 6 to 11 cm, the spacing wandering up the stem, each ring wavy, a little tilted, and
+          // of its own depth
+          float ph = y / 0.085 + 0.9 * sin(y * 0.55 + seed) + 0.22 * sin(th + seed * 1.7) + 0.07 * sin(3.0 * th + seed);
+          float f = fract(ph), fw = fwidth(ph), fade = 1.0 - smoothstep(0.22, 0.55, fw), rh = pbHash(vec2(floor(ph), seed));
+          // (a groove narrower than a pixel or so is drawn wider and fainter: the same darkness on average, no dotted line)
+          float gw0 = 0.07 + 0.07 * rh, gw = max(gw0, 1.6 * fw);
+          float groove = (1.0 - smoothstep(0.0, gw, f)) * (gw0 / gw) * fade * (0.55 + 0.45 * rh);
+          float lip = smoothstep(0.05, 0.25, f) * (1.0 - smoothstep(0.4, 0.9, f)) * fade;
+          // the fibrous grain between them: noise drawn out up the stem, in streaks
+          float grain = pbNoise(vec2(cyl.x * 14.0 + cyl.y * 21.0 + seed, y * 0.8)) * (1.0 - smoothstep(0.3, 0.7, fw));
+          float blot = pbNoise(vec2(cyl.x * 2.0 + cyl.y * 3.0 + seed, y * 0.4));
+          c = mix(vec3(0.19, 0.172, 0.148), vec3(0.135, 0.105, 0.075), smoothstep(0.5, 0.97, t));
+          c *= 0.78 + 0.28 * blot + 0.18 * (grain - 0.5);
+          c = mix(c, vec3(0.3, 0.3, 0.26), smoothstep(0.8, 0.88, pbNoise(vec2(th * 5.0 + seed, y * 2.3))) * 0.45);    // lichen
+          c = mix(c, vec3(0.07, 0.072, 0.048), (1.0 - smoothstep(0.0, 0.55, y)) * 0.6);                                     // the damp foot
+          c *= 1.0 - 0.55 * groove;
+          pbH = lip * 0.12 - groove * 0.55 + (grain - 0.5) * 0.35;
+        }
+        diffuseColor.rgb *= c * vAo;`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vPb.x > 0.5 ? 0.78 : 0.92;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef PALM_TEX
+        if (pbTex > 0.5) { // the bark's normals, in the derivative tangent frame (no tangent attribute)
+          vec3 mapN = (vPb.x > 0.5 ? texture(tRoyN, tuv) : texture(tPalmN, tuv)).xyz * 2.0 - 1.0;
+          vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+          vec2 st0 = dFdx(tuv), st1 = dFdy(tuv);
+          vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
+          vec3 Tt = q1p * st0.x + q0p * st1.x, Bt = q1p * st0.y + q0p * st1.y;
+          float det = max(dot(Tt, Tt), dot(Bt, Bt));
+          float sc = det == 0.0 ? 0.0 : inversesqrt(det);
+          normal = normalize(Tt * (mapN.x * sc) + Bt * (mapN.y * sc) + normal * mapN.z);
+        } else
+        #endif
+        { // the rings, cracks and fibre as a bump on the normal, from the screen's derivatives (no tangents needed)
+          vec3 sx = normalize(dFdx(-vViewPosition)), sy2 = normalize(dFdy(-vViewPosition));
+          vec2 dh = vec2(dFdx(pbH), dFdy(pbH)) * 0.6;
+          vec3 r1 = cross(sy2, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+          if (det != 0.0) normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`)
+      .replace('#include <fog_fragment>', FRAG_HAZE);
+  };
+  mat.customProgramCacheKey = () => `veg-palm-bark${tex ? '-tex' : ''}`;
   mat.name = key;
   return mat;
 }
@@ -434,7 +728,9 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
         vVegFade = vec2(smoothstep(lo, lo * 1.6, vgPx) * vgEdge, vVegFade.y);
         vTA = vegTone(0); vTB = vegTone(1); vSeed = vgSeed;
         vec3 C = uVegCrownC[vgSp], R = uVegCrownR[vgSp];
-        vec3 wc = (modelMatrix * vec4(aInst.xyz + vec3(0.0, C.y * vgScale.y, 0.0), 1.0)).xyz;
+        // (the crown's middle where the trunk's bend carries it)
+        vec3 cTop = vegTurn(vegBend(vec3(0.0, C.y * vgScale.y, 0.0)));
+        vec3 wc = (modelMatrix * vec4(aInst.xyz + cTop, 1.0)).xyz;
         vec3 V = normalize(cameraPosition - wc);
         vec3 right = normalize(vec3(V.z, 0.0, -V.x) + vec3(1e-5, 0.0, 0.0));
         vec3 up = cross(V, right);
@@ -447,7 +743,7 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
           // the trunk (where the impostor is the whole tree, on Low): a strip from the ground to the crown's middle,
           // dropped while it is under a pixel wide
           float tr = uVegStem[vgSp] * uVegH[vgSp] * vgS;
-          wp = (modelMatrix * vec4(aInst.xyz, 1.0)).xyz + right * (corner.x * tr) + vec3(0.0, corner.y * C.y * vgScale.y, 0.0);
+          wp = (modelMatrix * vec4(aInst.xyz, 1.0)).xyz + right * (corner.x * tr) + (modelMatrix * vec4(cTop, 0.0)).xyz * corner.y;
           vUv = vec2(9.0, corner.x);
           if (vgPx < 14.0) vVegFade.x = 0.0;
         }
@@ -499,7 +795,9 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
 /** one model part's vertex data, shared by every geometry that draws it */
 interface Base { attrs: Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>; index: THREE.BufferAttribute; tris: number; bytes: number }
 
-function basePart(c: Container, key: string, kind: 'canopy' | 'crown' | 'trunk'): Base {
+/** a part's kind: a leaf-card canopy, a solid crown (a palm's cheaper crowns too), a palm's near crown (every leaflet
+ *  with its midrib point and rank: tools/veg/palms.mjs), a trunk */
+function basePart(c: Container, key: string, kind: 'canopy' | 'crown' | 'fronds' | 'trunk'): Base {
   const pos = c.i16(`${key}_pos`), nrm = c.i8(`${key}_nrm`);
   const pb = new THREE.InterleavedBuffer(pos, 4), nb = new THREE.InterleavedBuffer(nrm, 4);
   const attrs: Base['attrs'] = {
@@ -507,20 +805,27 @@ function basePart(c: Container, key: string, kind: 'canopy' | 'crown' | 'trunk')
     normal: new THREE.InterleavedBufferAttribute(nb, 3, 0, true),
   };
   let bytes = pos.byteLength + nrm.byteLength;
-  if (kind === 'canopy') {
+  if (kind === 'canopy' || kind === 'fronds') {
     attrs.aRank = new THREE.InterleavedBufferAttribute(pb, 1, 3, false);
-    const card = c.i16(`${key}_card`), uv = c.f32(`${key}_uv`);
+    const card = c.i16(`${key}_card`);
     attrs.aCard = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(card, 4), 3, 0, false);
-    attrs.uv = new THREE.BufferAttribute(uv, 2);
-    bytes += card.byteLength + uv.byteLength;
+    bytes += card.byteLength;
+    if (kind === 'canopy') {
+      const uv = c.f32(`${key}_uv`);
+      attrs.uv = new THREE.BufferAttribute(uv, 2);
+      bytes += uv.byteLength;
+    }
   }
   if (kind !== 'trunk') {
+    // (all four bytes: the palms keep how far along a leaflet a vertex is and its kind in the last two; zero elsewhere)
     const leaf = c.u8(`${key}_leaf`);
-    attrs.aLeaf = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(leaf, 4), 2, 0, true);
+    attrs.aLeaf = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(leaf, 4), 4, 0, true);
     bytes += leaf.byteLength;
   } else {
-    const ao = c.u8(`${key}_ao`), uv = c.f32(`${key}_uv`);
-    attrs.aAo = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(ao, 4), 1, 0, true);
+    const ao = c.u8(`${key}_ao`), uv = c.f32(`${key}_uv`), ab = new THREE.InterleavedBuffer(ao, 4);
+    attrs.aAo = new THREE.InterleavedBufferAttribute(ab, 1, 0, true);
+    // (a palm's stem: how far up it a vertex is, and its kind: the bark or the fibrous boot under the crown)
+    attrs.aTrk = new THREE.InterleavedBufferAttribute(ab, 2, 1, true);
     attrs.aBuv = new THREE.BufferAttribute(uv, 2);
     bytes += ao.byteLength + uv.byteLength;
   }
@@ -660,6 +965,10 @@ export class Vegetation implements VegHost {
   /** the longest unbroken stretches of load() on the main thread (ms), by what they did */
   private readonly loadMs: Record<string, number> = {};
   private readonly triCard: number[] = [];
+  /** the palms on the leaf-card rung: their near crown and stem's triangles, and the cheaper ones' */
+  private readonly triPalm: ([number, number] | undefined)[] = [];
+  /** the palms on the leaf-card rung draw their near crowns (setPalmDetail) */
+  private palmNear = true;
   private readonly triMid: number[] = [];
   private readonly triFar: number[] = [];
   /** what the worker has sent of the textures, and whoever waits for more */
@@ -685,6 +994,7 @@ export class Vegetation implements VegHost {
       uVegLod: { value: new THREE.Vector4(900, BAND, 0, q.vegWind ? 1 : 0) },
       uVegShape: { value: VEG_SHAPE.map(([a, b]) => new THREE.Vector2(a, b)) },
       uVegH: { value: new Float32Array(N_SP).fill(10) },
+      uVegTrunk: { value: Float32Array.from({ length: N_SP }, (_, sp) => VEG_MODEL_INFO[VEG_ARCH[sp]]?.trunk ?? 3) },
       uVegPal: { value: palTex },
       uVegSeason: { value: new THREE.Vector2(o.season, 0) },
       uVegCrownC: { value: Array.from({ length: N_SP }, () => new THREE.Vector3(0, 8, 0)) },
@@ -859,7 +1169,7 @@ export class Vegetation implements VegHost {
       worker.onmessage = (e: MessageEvent) => this.onMessage(e.data as VegAnswer);
       worker.onerror = (e) => { console.error('vegetation worker', e.message); this.failed = true; this.wake?.(); };
       worker.postMessage({ type: 'init', caps: Uint32Array.from(caps), heights, arch, farVerts: this.farV, farPlants: this.farPlants } satisfies VegRequest);
-      if (crowns) worker.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, bark: true, barkN: nrm } satisfies VegRequest);
+      if (crowns) worker.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0 } satisfies VegRequest);
       const models = crowns ? await fetchContainer(base + 'models.bin') : null;
       const info = models ? (models.container.meta.species as ModelInfo[]) : [];
       const ready = await this.got('ready');
@@ -877,7 +1187,7 @@ export class Vegetation implements VegHost {
       if (models) {
         const c = models.container;
         // ---- textures: the leaf atlas (and its normals on High and Ultra), the bark arrays, as the worker decoded them
-        const tex = await this.textures({ leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, aniso: q.texAniso }, frame);
+        const tex = await this.textures({ leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0, aniso: q.texAniso }, frame);
         memory.add('vegTextures', tex.bytes);
         this.leafKit = { col: tex.leaf!, nrm: tex.leafN, sky: this.common.uVegSky as { value: number }, season: this.common.uVegSeason as { value: THREE.Vector2 } };
         await frame();
@@ -890,6 +1200,7 @@ export class Vegetation implements VegHost {
         lf.setUsage(THREE.DynamicDrawUsage);
         lb.setUsage(THREE.DynamicDrawUsage);
         const clodOn = new THREE.Vector4(q.vegClod ? 1 / CLOD_FULL : 1e6, 0.22, q.vegSides ? -0.3 : -1.3, 0);
+        const palms = cards && q.vegPalm > 0 && info.some((m) => m.nearFronds);
         const clodOff = new THREE.Vector4(1e6, 1, -1.3, 0);
         // one material a look, whatever the rung (the rung is in each record): each more is another set of uniforms
         // three sends every frame, on this thread
@@ -900,6 +1211,9 @@ export class Vegetation implements VegHost {
           barkCard: cards && tex.barkN ? barkMaterial(this.common, { col: tex.bark!, nrm: tex.barkN }, 'veg-bark-card') : null,
           bark: barkMaterial(this.common, { col: tex.bark!, nrm: null }, 'veg-bark'),
           frond: frondMaterial(this.common, 'veg-frond'),
+          // (the palms' near crowns and stems, on the leaf-card rung: Quality.vegPalm)
+          palmFronds: palms ? palmFrondMaterial(this.common, new THREE.Vector4(1 / q.vegPalm, 0.3, 0.8, 0), tex.palm, 'veg-palm-fronds') : null,
+          palmBark: palms ? palmBarkMaterial(this.common, tex.palm, 'veg-palm-bark') : null,
         };
         this.depthMat = capShadow ? shadowDepthMaterial(this.common) : null;
         const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
@@ -923,14 +1237,26 @@ export class Vegetation implements VegHost {
           const crownMid = basePart(c, `${name}_crownMid`, leafy ? 'canopy' : 'crown'), crownFar = basePart(c, `${name}_crownFar`, leafy ? 'canopy' : 'crown');
           const trunkMid = basePart(c, `${name}_trunkMid`, 'trunk');
           const trunkFar = m.parts.trunkFar ? basePart(c, `${name}_trunkFar`, 'trunk') : trunkMid;
+          // a palm's near crown: every leaflet, and its detailed stem (Quality.vegPalm; at 0 its cheaper crown and stem)
+          const nearPalm = frond && !!m.nearFronds && !!mats.palmFronds;
           if (cards) {
-            const canopy = basePart(c, `${name}_canopy`, frond ? 'crown' : 'canopy');
-            add(canopy, ls[R_CARD], frond ? mats.frond : mats.leafCard!, 'canopy');
-            add(trunkMid, ls[R_CARD], mats.barkCard ?? mats.bark, 'trunk');
-            this.triCard[a] = canopy.tris + trunkMid.tris;
+            const canopy = nearPalm ? basePart(c, `${name}_canopy`, 'fronds') : frond ? (m.nearFronds ? crownMid : basePart(c, `${name}_canopy`, 'crown')) : basePart(c, `${name}_canopy`, 'canopy');
+            const trunk = frond && m.nearFronds && !nearPalm ? trunkFar : trunkMid;
+            const mc = add(canopy, ls[R_CARD], nearPalm ? mats.palmFronds! : frond ? mats.frond : mats.leafCard!, 'canopy');
+            const mt = add(trunk, ls[R_CARD], frond && mats.palmBark ? mats.palmBark : mats.barkCard ?? mats.bark, 'trunk');
+            this.triCard[a] = canopy.tris + trunk.tris;
+            if (nearPalm) {
+              // (and the cheaper crown and stem on the same rung, hidden: setPalmDetail switches between the two on one
+              // page, for the measuring tools; they share the middle rung's vertex data, so this costs no GPU memory)
+              mc.userData.palm = mt.userData.palm = 'near';
+              const ac = add(crownMid, ls[R_CARD], mats.frond, 'canopyalt'), at2 = add(trunkFar, ls[R_CARD], mats.palmBark!, 'trunkalt');
+              ac.userData.palm = at2.userData.palm = 'alt';
+              this.triPalm[a] = [canopy.tris + trunk.tris, crownMid.tris + trunkFar.tris];
+            }
           }
           add(crownMid, ls[R_MID], frond ? mats.frond : leafy ? mats.leaf : mats.crown, 'crown');
-          add(trunkFar, ls[R_MID], mats.bark, 'trunkfar');
+          // (a palm's stem the same on the middle rung as on the near one, where the near one is drawn)
+          add(trunkFar, ls[R_MID], frond && mats.palmBark ? mats.palmBark : mats.bark, 'trunkfar');
           add(crownFar, ls[R_FAR], frond ? mats.frond : leafy ? mats.leaf : mats.crown, 'crownfar');
           this.triMid[a] = crownMid.tris + trunkFar.tris;
           this.triFar[a] = crownFar.tris;
@@ -1018,19 +1344,19 @@ export class Vegetation implements VegHost {
   }
 
   /** The textures as the worker decoded them, put on the GPU a piece a frame. */
-  private async textures(want: { leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; aniso: number }, frame: () => Promise<void>): Promise<VegTextures> {
+  private async textures(want: { leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; palm: boolean; aniso: number }, frame: () => Promise<void>): Promise<VegTextures> {
     const { renderer } = this.o, laps = this.loadMs;
     const timed = (name: string, f: () => void) => { const t = performance.now(); f(); laps[name] = +Math.max(laps[name] ?? 0, performance.now() - t).toFixed(2); };
     const aniso = Math.min(want.aniso || 4, renderer.capabilities.getMaxAnisotropy());
     let bytes = 0;
-    const flat = async (name: string): Promise<THREE.Texture> => {
+    const flat = async (name: string, srgb = false): Promise<THREE.Texture> => {
       const m = await this.got(name);
       let t: THREE.Texture, side: number;
       if (m.type === 'layers') {
         // pixels: one plain copy into WebGL
-        t = new THREE.DataTexture(m.data, m.size, m.size, THREE.RGBAFormat);
+        t = new THREE.DataTexture(m.data, m.size, m.h ?? m.size, THREE.RGBAFormat);
         t.magFilter = THREE.LinearFilter;
-        side = m.size;
+        side = Math.sqrt(m.size * (m.h ?? m.size));
       } else {
         // (a bitmap, where the worker could not hand over pixels: its upload can wait on the GPU process)
         const bm = (m as Extract<VegAnswer, { type: 'bitmap' }>).bitmap;
@@ -1038,7 +1364,7 @@ export class Vegetation implements VegHost {
         side = bm.width;
       }
       t.flipY = false;                                    // flipped while decoding
-      t.colorSpace = THREE.NoColorSpace;
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = aniso;
       t.generateMipmaps = true;
@@ -1071,7 +1397,11 @@ export class Vegetation implements VegHost {
     const leafN = want.leafN ? await flat('leafN') : null;
     const bark = want.bark ? await array('bark', true) : null;
     const barkN = want.barkN ? await array('barkN', false) : null;
-    return { leaf, leafN, bark, barkN, bytes };
+    const palm = want.palm ? {
+      col: await flat('palmC', true), nrm: await flat('palmN'), royalC: await flat('royalC', true), royalN: await flat('royalN'),
+      shaftC: await flat('shaftC', true), shaftN: await flat('shaftN'),
+    } : null;
+    return { leaf, leafN, bark, barkN, palm, bytes };
   }
 
   /** Draw or hide all of it, and stop or resume its work each frame: the measuring tools' on and off on one page
@@ -1080,6 +1410,13 @@ export class Vegetation implements VegHost {
     this.enabled = on;
     this.group.visible = this.farGroup.visible = on;
     this.dirty = true;
+  }
+
+  /** The palms on the leaf-card rung with their near crowns and stems (every leaflet: Quality.vegPalm) or with their
+   *  cheaper ones, on one page: the measuring tools' on and off (tools/veg/prof.mjs --toggle=palms) */
+  setPalmDetail(on: boolean): void {
+    this.palmNear = on;
+    for (const l of this.lists) for (const m of l.meshes) { const pk = m.userData.palm; if (pk !== undefined) m.visible = l.count > 0 && (pk === 'near') === on; }
   }
 
   /** Time `n` selections in the worker at the camera's pose (ms: least, median, 99th percentile, longest), for the
@@ -1212,8 +1549,8 @@ export class Vegetation implements VegHost {
           rf.push(list.rf); rb.push(list.rb);
         }
         for (let k = 0; k < list.geos.length; k++) list.geos[k].instanceCount = n;
-        for (let k = 0; k < list.meshes.length; k++) list.meshes[k].visible = n > 0;
-        if (r === R_CARD) { st.card += n; st.tris += n * (this.triCard[a] ?? 0); }
+        for (let k = 0; k < list.meshes.length; k++) { const m = list.meshes[k], pk = m.userData.palm; m.visible = n > 0 && (pk === undefined || (pk === 'near') === this.palmNear); }
+        if (r === R_CARD) { st.card += n; st.tris += n * (this.triPalm[a] ? this.triPalm[a]![this.palmNear ? 0 : 1] : (this.triCard[a] ?? 0)); }
         else if (r === R_MID) { st.mid += n; st.tris += n * (this.triMid[a] ?? 0); }
         else if (r === R_FAR) { st.far += n; st.tris += n * (this.triFar[a] ?? 0); }
         else st.shadow += n;
@@ -1266,7 +1603,12 @@ export class Vegetation implements VegHost {
   }
 }
 
+/** the palms' textures (tools/veg/palmpatch.mjs) */
+interface PalmTex { col: THREE.Texture; nrm: THREE.Texture; royalC: THREE.Texture; royalN: THREE.Texture; shaftC: THREE.Texture; shaftN: THREE.Texture }
 interface VegTextures {
   leaf: THREE.Texture | null; leafN: THREE.Texture | null;
-  bark: { value: THREE.Texture } | null; barkN: { value: THREE.Texture } | null; bytes: number;
+  bark: { value: THREE.Texture } | null; barkN: { value: THREE.Texture } | null;
+  /** the palms': the coconut palm's bark, the royal palm's trunk and its crownshaft, colour and normals each */
+  palm: PalmTex | null;
+  bytes: number;
 }
