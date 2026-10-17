@@ -23,6 +23,9 @@ import { blockGroupList } from '../extensions';
 import { blockLabel, isLocked, setBlockMeta } from '../blockMeta';
 import { hidePlants, isolatePlants } from '../regen';
 import { EDITOR_LINE, FatLine } from '../fatLine';
+import { MENU_ORDER, type MenuContext, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
+import { menuAction } from '@sculptor/state/menuBuilders';
+import { groundPointUnder } from '@sculptor/state/canvasMenu';
 
 const ORANGE = 0xf06808;
 const GRID_R = 6;                 // blocks either side of the camera's that the grid is drawn over
@@ -483,12 +486,67 @@ function isolationChanged(keys: string[]): void {
     try { useEditor.setState({ entities, order, selectedIds: s.selectedIds.filter((id) => entities[id]) }); } finally { teardown.on = false; }
   }
   for (const e of Object.values(s.entities)) if (e.kind === 'block' && !want.has(e.id)) forgetBlock(String(e.data.key));
-  if (!keys.length) return;
+  // (isolated from the view's menu, the view stays: it is already on the block)
+  if (!keys.length || fromView) return;
   // frame them
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const k of keys) { const b = blockBounds(k); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
   const r = Math.max(x1 - x0, y1 - y0);
   host().flyTo((x0 + x1) / 2, (y0 + y1) / 2, r * 0.75, r * 1.1);
+}
+
+/** set while blocks are isolated from the view's menu: the camera is left where it is */
+let fromView = false;
+
+/** isolate these blocks (and pick them, when `pick`) as the Blocks window does, but leave the camera where it is */
+function isolateFromView(keys: string[], pick = true): void {
+  const s = useEditor.getState();
+  fromView = true;
+  try {
+    if (pick) s.setBlocks(keys);
+    s.isolate(keys);
+  } finally { fromView = false; }
+}
+
+/**
+ * The view's right-click on a block (Kobina, 16 Oct 2026: "let's make it possible to select a block with the canvas
+ * context menu. selecting isolate block isolates the block for where you right clicked without having to open the grid
+ * modal first"): the block under the pointer (what is drawn there, or the ground) picked, isolated, isolated with the
+ * others, or let go of, without the Blocks window. Its rows come under those for the thing clicked and over the
+ * view's own. Nothing for a point outside the city's blocks.
+ */
+function blockMenu(ctx: MenuContext): MenuSection[] | null {
+  const h = host();
+  const p = h.pick(ctx.pointer.x, ctx.pointer.y) ?? groundPointUnder(ctx.ray);
+  const key = p ? blockAt(p.x, -p.z) : null;
+  if (!key || !blockPickable(key)) return null;
+  const s = useEditor.getState(), name = blockLabel(key), what = name ? `${name} (${key})` : `Block ${key}`;
+  const picked = s.blocks.includes(key), iso = s.isolated, isolated = iso.includes(key);
+  const locked = isLocked(key) ? 'Locked: unlock it in the Blocks window (G) first' : undefined;
+  const said = (t: string) => useEditor.getState().setStatus(t);
+  const items: MenuItem[] = [];
+  // picking
+  if (!picked) {
+    items.push(menuAction({ id: 'block.select', label: 'Select block', icon: 'blocks', run: () => { clickBlock(key, false, false); said(`${what} selected`); } }));
+    if (s.blocks.length) items.push(menuAction({ id: 'block.select.add', label: `Add to the selected blocks (${s.blocks.length})`, run: () => clickBlock(key, false, true) }));
+  } else {
+    items.push(menuAction({ id: 'block.deselect', label: s.blocks.length > 1 ? 'Take out of the selected blocks' : 'Deselect block', run: () => s.setBlocks(s.blocks.filter((k) => k !== key)) }));
+  }
+  // isolating
+  if (!isolated) {
+    items.push(menuAction({ id: 'block.isolate', label: iso.length ? 'Isolate this block instead' : 'Isolate block', icon: 'isolate', disabled: locked,
+      run: () => { isolateFromView([key]); said(`${what} isolated`); } }));
+    if (iso.length) items.push(menuAction({ id: 'block.isolate.add', label: `Isolate it too (with ${iso.length === 1 ? 'the isolated block' : `the ${iso.length} isolated`})`, disabled: locked,
+      run: () => { isolateFromView([...iso, key], false); said(`${what} isolated too`); } }));
+  } else if (iso.length > 1) {
+    items.push(menuAction({ id: 'block.unisolate', label: 'Stop isolating this block', run: () => isolateFromView(iso.filter((k) => k !== key), false) }));
+  }
+  const free = s.blocks.filter((k) => !isLocked(k));
+  if (picked && free.length > 1 && !(free.length === iso.length && free.every((k) => iso.includes(k)))) {
+    items.push(menuAction({ id: 'block.isolate.picked', label: `Isolate the ${free.length} selected blocks`, icon: 'isolate', run: () => { isolateFromView(free); said(`${free.length} blocks isolated`); } }));
+  }
+  if (iso.length) items.push(menuAction({ id: 'block.showAll', label: 'Show the whole city', icon: 'bm.all', run: () => s.isolate([]) }));
+  return [{ id: 'block', label: what, items }];
 }
 
 function BlockProps({ entity: e }: { entity: EntityBase }) {
@@ -564,6 +622,8 @@ export function blocksModule(): AccraModule {
       return true;
     },
     PropertiesComponent: BlockProps,
+    // (the block's rows: under the thing clicked and the selection's, over the view's)
+    contextMenu: { order: (MENU_ORDER.SELECTION + MENU_ORDER.VIEW) / 2, provider: blockMenu },
     apply(e, prev) {
       if (e.kind !== 'block') return;
       const key = String(e.data.key), s = useEditor.getState();

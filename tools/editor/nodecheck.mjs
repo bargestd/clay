@@ -195,6 +195,8 @@ try {
   }
 
   if (steps.has('roads')) {
+    // (what the edits file already holds: the undos below come back to it, not to nothing)
+    const edits0 = await page.evaluate(() => { const c = window.__accra.editor.host.cityEdits.data; return JSON.stringify({ roads: c.roads, nodes: c.nodes ?? [], signals: c.signals ?? [] }); });
     await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.select([]); s.setTool('select'); s.isolate([]); });
     // the index, and a road in it to work on: a residential or tertiary road of 6 to 30 nodes, 80 to 400 m long, with
     // a junction in its middle and plain nodes either side of it, near where the check started
@@ -354,14 +356,14 @@ try {
         console.log('  the edits written to', args.dump, `(${json.length} bytes)`);
       }
       // all undone
+      const editsNow = () => page.evaluate(() => { const c = window.__accra.editor.host.cityEdits.data; return JSON.stringify({ roads: c.roads, nodes: c.nodes ?? [], signals: c.signals ?? [] }); });
       for (let i = 0; i < 30; i++) {
-        const d = await page.evaluate(() => { const c = window.__accra.editor.host.cityEdits.data; return c.roads.length + (c.nodes?.length ?? 0) + (c.signals?.length ?? 0); });
-        if (!d) break;
+        if (await editsNow() === edits0) break;
         await page.evaluate(() => window.__accra.editor.store.getState().undo());
         await page.waitForTimeout(150);
       }
-      const left = await page.evaluate(() => { const c = window.__accra.editor.host.cityEdits.data; return { roads: c.roads.length, nodes: c.nodes?.length ?? 0 }; });
-      check(left.roads === 0 && left.nodes === 0, `undo takes every edit back (${JSON.stringify(left)})`);
+      const left = await page.evaluate(() => { const c = window.__accra.editor.host.cityEdits.data; return { roads: c.roads.length, nodes: c.nodes?.length ?? 0, signals: c.signals?.length ?? 0 }; });
+      check(await editsNow() === edits0, `undo takes every edit back to what the file held (${JSON.stringify(left)}, as at the start: ${JSON.parse(edits0).nodes.length} nodes, ${JSON.parse(edits0).roads.length} roads)`);
     }
     await page.evaluate(() => window.__accra.editor.store.getState().select([]));
   }

@@ -617,3 +617,15 @@ Check: `node tools/editor/dockcheck.mjs` (spans, no header left in the panes, co
 unmoved, back from the rail, hover reveal, the column dragged 60 px and the strip 40 px, play fills the workspace): all 21
 pass. No per-frame work: in play the grid holds the viewport alone, and layout runs only on a resize or a dock drag.
 Editor session told (it owns the vendored shell).
+
+## Clay: blocks picked and isolated from the view's right-click (16 Oct 2026)
+
+Kobina: "let's make it possible to select a block with the canvas context menu. selecting isolate block isolates the
+block for where you right clicked without having to open the grid modal first". The Blocks module
+(`src/editor/modules/blocks.tsx`) brings a context-menu contribution (order 150: under the thing clicked and the
+selection's rows, over the View rows): the block under the pointer (what is drawn there, by the host's one-pixel pick,
+or the ground) named as the section's heading, with Select block (or Add to the selected blocks, Deselect / Take out),
+Isolate block (or, with others isolated, Isolate this block instead / Isolate it too; Stop isolating this block), Isolate
+the N selected blocks, and Show the whole city. A locked block's Isolate is greyed with the reason; nothing outside the
+city's blocks. Isolated from the menu, the camera stays where it is (the Blocks window and the I key still frame the
+blocks). Check: `node tools/editor/blockmenucheck.mjs` (all pass). Cost: one pick on a right-click; nothing per frame.
