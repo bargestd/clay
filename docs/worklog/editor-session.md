@@ -1358,5 +1358,6 @@ but they slope. Let's fix it; if it's not like feather, what is it, and then let
 - The ground cannot be drawn sharper than its mesh: the terrain's finest spacing is 7.8 m (MESH_STEP, LOD0), the
   sculpt lattice 3.9 m (src/gen/sculpt.ts said they were the same: corrected), so the mesh draws every other sculpted
   point, an edge is drawn over 6 m or more, and a 12 m brush's raise is drawn as a diamond (screenshots 16-feather-*).
-  Sharper needs the terrain drawn finer where it is sculpted: asked Kobina.
+  Sharper needs the terrain drawn finer where it is sculpted. Asked Kobina (a 0.98 m lattice drawn at that near the
+  camera in sculpted blocks; or the 3.9 m lattice drawn as it is; or neither): leave the mesh as it is.
 Perf: the kernel is per stamp in the place worker, as before (one weight a lattice point); nothing in the frame.
