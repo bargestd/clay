@@ -3,7 +3,9 @@
 // this will allow going back for several actions"). A list holds the steps its button would take, the nearest first;
 // pointing at one marks it and every one before it in the list, and a click takes them all back (or does them again)
 // as one change of the scene graph (the store's undoSteps and redoSteps), so the game is brought up to date once.
-// The arrow keys move the mark and Enter takes it; Esc or a click outside closes the list.
+// The arrow keys move the mark and Enter takes it; Esc or a click outside closes the list. Under each list (Kobina, the
+// same day: "add clear history options") its own list or both are cleared, a second click making sure: what is cleared
+// cannot be undone or redone any more, and the scene stays as it is.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
@@ -16,6 +18,8 @@ function HistoryList({ which, close }: { which: Which; close: () => void }) {
   const past = useEditor((s) => s.past), future = useEditor((s) => s.future);
   const steps = which === 'undo' ? [...past].reverse() : future;
   const [mark, setMark] = useState(-1);
+  /** a clear clicked once (the second click clears) */
+  const [sure, setSure] = useState<'mine' | 'all' | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const row = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
@@ -61,6 +65,19 @@ function HistoryList({ which, close }: { which: Which; close: () => void }) {
         {mark >= 0
           ? `${verb} ${mark + 1} change${mark ? 's' : ''}${mark ? `, ${which === 'undo' ? 'back to before' : 'up to'} “${steps[mark]?.label}”` : ''}`
           : which === 'undo' ? 'Pick how far back: the changes above it are undone too' : 'Pick how far forward: the changes above it are done again too'}
+      </div>
+      <div className="hist-clear" onMouseEnter={() => setMark(-1)} onMouseLeave={() => setSure(null)}>
+        {([['mine', `Clear ${which} history`, steps.length], ['all', 'Clear all', past.length + future.length]] as const).map(([k, label, n]) => (
+          <button key={k} type="button" className={`hist-clear-btn${sure === k ? ' sure' : ''}`}
+            title={`${k === 'all' ? 'Empty both lists' : `Empty the ${which} list`}: the ${n} change${n === 1 ? '' : 's'} in ${k === 'all' ? 'them' : 'it'} can no longer be ${k === 'all' ? 'undone or redone' : `${which}ne`}; the scene stays as it is`}
+            onClick={() => {
+              if (sure !== k) { setSure(k); return; }
+              useEditor.getState().clearHistory(k === 'all' ? 'all' : which);
+              close();
+            }}>
+            {sure === k ? `Clear ${n} change${n === 1 ? '' : 's'}? Click again` : label}
+          </button>
+        ))}
       </div>
     </div>
   );

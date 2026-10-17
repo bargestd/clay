@@ -1361,3 +1361,21 @@ but they slope. Let's fix it; if it's not like feather, what is it, and then let
   Sharper needs the terrain drawn finer where it is sculpted. Asked Kobina (a 0.98 m lattice drawn at that near the
   camera in sculpted blocks; or the 3.9 m lattice drawn as it is; or neither): leave the mesh as it is.
 Perf: the kernel is per stamp in the place worker, as before (one weight a lattice point); nothing in the frame.
+
+## 17 Oct 2026: clearing the history, the place tools in groups
+
+Kobina: "in the history lists, add clear history options"; "group the toolbar items: plant area, place plant, hedge,
+paint plants; wall, place building; add drain to the road group; lake, river, fishing beach".
+- Under each history list (src/editor/ui/HistoryMenu.tsx): "Clear undo history" (or redo) and "Clear all". One click
+  asks ("Clear 2 changes? Click again", in the danger red), a second clears (the store's `clearHistory`, a seam); the
+  scene stays as it is, and the list closes. Leaving the buttons takes the question back.
+- The toolbar (Clay's Toolbar.tsx, a seam): Plants (Plant Area, Place Plant, Hedge, Paint Plants; the plants
+  extension's two are in it when it has added them, not as buttons of their own), Walls and buildings (Wall, Place
+  Building), Water (Lake, River, Fishing Beach), Drain in Roads after Car Park. The place tools now read: [Plants]
+  [Walls and buildings] Paint Ground [Water] Settlement, Power Line, Effect [Sound & Text] Place Asset [Roads]
+  [Bridges] Name an area. A group's face is its first member at first, then the last one used; a member this page
+  cannot use is greyed out in the fly-out with the reason (on Low with the trees off, Plants shows Hedge and greys out
+  Plant Area, Place Plant and Paint Plants; the walls group shows Place Building and greys out Wall).
+Checked (`toolscheck.mjs --steps=groups,clear,avail,cursors`): each group's fly-out in order; the clear buttons ask
+once and clear on the second click (redo 2 -> 0, then all 4 -> 0; the scene's 419 rows unchanged; undo greyed after);
+no console errors. Editor UI only: nothing in the frame.

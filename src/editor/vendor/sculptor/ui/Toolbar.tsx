@@ -46,6 +46,8 @@ const ROAD_GROUP: GroupTool[] = [
   { id: 'spline.road', label: 'Paint Road', icon: 'spline.road' },
   // Accra Flight: a car park drawn by its corners (src/editor/modules/carParks.ts; Kobina, 17 Oct 2026)
   { id: 'carpark.draw', label: 'Car Park', icon: 'carpark.draw', hint: 'click its corners on the ground · Enter or a double-click closes it · its bays are laid out inside' },
+  // Accra Flight: drains with the roads (Kobina, 17 Oct 2026)
+  { id: 'drain.draw', label: 'Drain', icon: 'drain.draw', hint: 'click along the ground, Enter or a double-click ends it; an open U or V drain, a storm drain or a covered one' },
   { id: 'place.structure', label: 'Footbridge', icon: 'place.structure' },
   { id: 'road.surface', label: 'Road surface', icon: 'road.surface' },
 ];
@@ -58,19 +60,31 @@ const INFRA_GROUP: GroupTool[] = [
  * text label are placed the same way and are read together.
  * (Clay's MEDIA_GROUP, as it is: Accra Flight's Effect tool, which works, keeps its own button beside it)
  */
-/** Accra Flight: the game's place tools, one button each (their buttons greyed out where the quality leaves their
- *  work out: src/editor/toolAvailability.ts) */
+/** Accra Flight: the game's place tools in groups (Kobina, 17 Oct 2026: plant area, place plant, hedge and paint plants;
+ *  wall and place building; drain with the roads; lake, river and fishing beach), and the rest one button each (greyed
+ *  out where the quality leaves their work out: src/editor/toolAvailability.ts). Place Plant and Paint Plants are the
+ *  plants extension's (src/editor/ext/plants): in the group when it has added them */
+const PLANT_GROUP: GroupTool[] = [
+  { id: 'place.vegetation', label: 'Plant Area', icon: 'vegetation', hint: 'click round it, Enter or a double-click closes it; trees and shrubs scattered inside (kept off water, buildings and roads)' },
+  { id: 'place.plant', label: 'Place Plant', icon: 'place.plant', hint: 'click the ground: the species armed in Assets' },
+  { id: 'hedge.draw', label: 'Hedge', icon: 'hedge.draw', hint: 'click along the ground, Enter or a double-click ends it; its plant, shape, height and how neatly it is clipped in Properties' },
+  { id: 'paint.plant', label: 'Paint Plants', icon: 'paint.plant', hint: 'drag on the ground, Shift-drag takes them out' },
+];
+const BUILD_GROUP: GroupTool[] = [
+  { id: 'wall.draw', label: 'Wall', icon: 'wall.draw', hint: 'click along the ground (a point snaps to a wall\'s corner), Enter or a double-click ends it' },
+  { id: 'place.building', label: 'Place Building', icon: 'place.building', hint: 'the Buildings panel\'s kinds, Clay\'s and Accra\'s; click the ground' },
+];
+const WATER_GROUP: GroupTool[] = [
+  { id: 'place.water', label: 'Lake', icon: 'place.water', hint: 'click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)' },
+  { id: 'spline.river', label: 'River', icon: 'spline.river', hint: 'click along its course from its source, Enter or a double-click ends it (a river, a stream, a drain)' },
+  { id: 'place.aquatic', label: 'Fishing Beach', icon: 'place.aquatic', hint: 'click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas' },
+];
+/** the tools in a group above that an extension adds: grouped when it has added them, not as buttons of their own */
+const GROUPED = new Set<string>(['place.plant', 'paint.plant']);
+const added = (t: GroupTool) => !GROUPED.has(t.id) || toolButtonList().some((b) => b.id === t.id);
 const PLACE: { id: ToolId; label: string; icon?: string }[] = [
-  { id: 'place.building', label: 'Place Building: the Buildings panel\'s kinds, Clay\'s and Accra\'s; click the ground' },
   { id: 'paint.texture', label: 'Paint Ground (B): the ground classes (Clay\'s Paint Texture); Shift erases' },
-  { id: 'wall.draw', label: 'Draw Wall: click along the ground (a point snaps to a wall\'s corner), Enter or a double-click ends it' },
-  { id: 'drain.draw', label: 'Draw Drain: click along the ground, Enter or a double-click ends it; an open U or V drain, a storm drain or a covered one' },
-  { id: 'hedge.draw', label: 'Draw Hedge: click along the ground, Enter or a double-click ends it; its plant, shape, height and how neatly it is clipped in Properties' },
-  { id: 'place.aquatic', label: 'Fishing Beach: click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas' },
-  { id: 'place.water', label: 'Lake: click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)' },
   { id: 'place.settlement', label: 'Settlement: click round it, Enter or a double-click closes it; lanes and plots laid out in one of the city\'s patterns, built like its own buildings', icon: 'settlement' },
-  { id: 'place.vegetation', label: 'Plant Area: click round it, Enter or a double-click closes it; trees and shrubs scattered inside (kept off water, buildings and roads)', icon: 'vegetation' },
-  { id: 'spline.river', label: 'River: click along its course from its source, Enter or a double-click ends it (a river, a stream, a drain)' },
   { id: 'place.powerline', label: 'Power Line: a run of the city\'s utility poles and cables; click the ground' },
   { id: 'place.fx', label: 'Effect: smoke, fire, dust, a fountain\'s spray or steam; click the ground' },
 ];
@@ -141,9 +155,14 @@ export default function Toolbar() {
       </div>
 
       <div className="tool-group">
-        {/* (what extensions add: the plant tools) */}
-        {toolButtonList().map((b) => tool(b.id, b.label, b.icon))}
-        {PLACE.map((t) => tool(t.id, t.label, t.icon))}
+        {/* Accra Flight: the plants (the extension's Place Plant and Paint Plants among them, when it has added them),
+            walls and buildings, and water in groups; what extensions add otherwise, one button each */}
+        <ToolGroupButton tools={PLANT_GROUP.filter(added)} defaultToolId="place.vegetation" title="Plants" />
+        <ToolGroupButton tools={BUILD_GROUP} defaultToolId="wall.draw" title="Walls and buildings" />
+        {toolButtonList().filter((b) => !GROUPED.has(b.id)).map((b) => tool(b.id, b.label, b.icon))}
+        {PLACE.slice(0, 1).map((t) => tool(t.id, t.label, t.icon))}
+        <ToolGroupButton tools={WATER_GROUP} defaultToolId="place.water" title="Water" />
+        {PLACE.slice(1).map((t) => tool(t.id, t.label, t.icon))}
         <ToolGroupButton tools={MEDIA_GROUP} defaultToolId="place.sound" title="Sound & Text" />
         {tool('place.asset', 'Place Asset: the asset armed in the Assets panel (Clay\'s library); click the ground')}
         <ToolGroupButton tools={ROAD_GROUP} defaultToolId="road.edit" title="Roads" />

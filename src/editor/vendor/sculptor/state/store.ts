@@ -140,6 +140,8 @@ export interface EditorState {
    *  lists of changes: src/editor/ui/HistoryMenu.tsx); the lists end as `n` undos or redos would leave them */
   undoSteps: (n: number) => void;
   redoSteps: (n: number) => void;
+  /** Accra Flight: the undo list, the redo list or both emptied (the scene graph stays as it is) */
+  clearHistory: (which: 'undo' | 'redo' | 'all') => void;
 
   loadProjectState: (s: Partial<EditorState>) => void;
 
@@ -640,6 +642,8 @@ export const useEditor = create<EditorState>((set, get) => ({
         selectedIds: s.selectedIds.filter((id) => entities[id] !== undefined),
       };
     }),
+
+  clearHistory: (which) => set(() => (which === 'undo' ? { past: [] } : which === 'redo' ? { future: [] } : { past: [], future: [] })),
 
   loadProjectState: (partial) => set(() => ({ ...partial })),
 

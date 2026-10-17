@@ -36,6 +36,9 @@
 //            each tool's canvas shows, and a sheet of them enlarged
 //   carpark  Draw Car Park: four corners and one inside clicked on an open square (the inside one left out), Clay's
 //            bays laid out; a corner dragged, and dragged inside (not taken)
+//   groups   the toolbar's groups (17 Oct): each group button's fly-out, its tools in order (and which are greyed out);
+//            the toolbar shot, the Plants fly-out open
+//   clear    the history lists' clear buttons: one click asks, a second clears (the redo list's own, then all)
 //   feather  one raise of 3 m with a 12 m brush on the open square, for falloff (the feather) and smoothness pairs: the
 //            edge's width (from 90% of the raise down to 10%) out from its middle, in the ground's heights (the sculpt
 //            lattice, bilinear) and as drawn (the depth picker, from above); and the raise in the middle
@@ -609,6 +612,17 @@ try {
     await low.waitForTimeout(1500);
     const off = await low.evaluate(() => [...document.querySelectorAll('.toolbar button.tool')].filter((b) => b.disabled || b.classList.contains('tool-off')).map((b) => b.title.slice(0, 90)));
     console.log('avail: Low, trees off: greyed out\n  ' + off.join('\n  '));
+    // (in the groups: each one's face, and its members greyed out in the fly-out)
+    const n = await low.locator('.toolbar .tool-group-btn').count();
+    for (let i = 0; i < n; i++) {
+      const g = low.locator('.toolbar .tool-group-btn').nth(i);
+      const face = (await g.locator('button.tool').getAttribute('title')).slice(0, 60);
+      await g.locator('.tgb-tri').click();
+      await low.waitForTimeout(120);
+      const grey = await g.locator('.tgb-item:disabled').evaluateAll((els) => els.map((e) => `${e.textContent.trim()} (${e.title.replace('Not available: ', '')})`));
+      if (grey.length) console.log(`  group showing "${face}…": greyed ${grey.join('; ')}`);
+      await low.keyboard.press('Escape');
+    }
     await low.evaluate(() => window.__accra.editor.store.getState().setTool('place.asset'));
     await low.screenshot({ path: join(out, '9-low-toolbar.jpg'), type: 'jpeg', quality: 85, clip: { x: 0, y: 0, width: 1600, height: 90 } });
     await low.close();
@@ -897,6 +911,44 @@ try {
     console.log(`  the car park's build (median of 7): ${bt.ms.toFixed(1)} ms`);
     await page.evaluate(async () => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0]]; window.__accra.look(e.position[0], -e.position[2], 45, 0, -89); await new Promise((r) => setTimeout(r, 2500)); await window.__accra.idle(20000); });
     await shot('15-carpark-top');
+  }
+  if (steps.has('groups')) {
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); s.setTool('select'); s.select([]); });
+    const groups = await page.evaluate(() => [...document.querySelectorAll('.toolbar .tool-group-btn')].map((g) => g.querySelector('button.tool').title.split(' · ').pop().replace(' (hold for more)', '')));
+    for (let i = 0; i < groups.length; i++) {
+      const g = page.locator('.toolbar .tool-group-btn').nth(i);
+      await g.locator('.tgb-tri').click();
+      await page.waitForTimeout(150);
+      const items = await g.locator('.tgb-item').evaluateAll((els) => els.map((e) => e.textContent.trim() + (e.disabled ? ' (greyed)' : '')));
+      console.log(`groups: ${groups[i]}: ${items.join(', ')}`);
+      if (groups[i] === 'Plants') await page.screenshot({ path: join(out, '17-toolbar-plants.jpg'), type: 'jpeg', quality: 88, clip: { x: 300, y: 0, width: 900, height: 230 } });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+    }
+    const singles = await page.evaluate(() => [...document.querySelectorAll('.toolbar .tool-group')].slice(2, 3).flatMap((grp) => [...grp.children].map((c) => (c.classList.contains('tool-group-btn') ? `[${c.querySelector('button.tool').title.split(' · ').pop().replace(' (hold for more)', '')}]` : c.title.split(':')[0]))));
+    console.log(`groups: the place tools, in order: ${singles.join(' | ')}`);
+    await page.screenshot({ path: join(out, '17-toolbar.jpg'), type: 'jpeg', quality: 88, clip: { x: 0, y: 0, width: 1600, height: 50 } });
+  }
+  if (steps.has('clear')) {
+    const hist = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(); return { past: s.past.length, future: s.future.length, rows: Object.keys(s.entities).length }; });
+    await page.evaluate(() => { const s = window.__accra.editor.store.getState(); for (let k = 0; k < 6; k++) s.pushHistory(`Test step ${k + 1}`); s.undoSteps(2); });
+    const h0 = await hist();
+    await page.locator('button[aria-label="Redo history"]').click();
+    const redoBtns = await page.locator('.hist-menu .hist-clear-btn').allTextContents();
+    await page.locator('.hist-menu .hist-clear-btn').nth(0).click();
+    const asked = await page.locator('.hist-menu .hist-clear-btn').nth(0).textContent(), h1 = await hist();
+    await page.screenshot({ path: join(out, '17-clear-sure.jpg'), type: 'jpeg', quality: 88, clip: { x: 700, y: 0, width: 900, height: 300 } });
+    await page.locator('.hist-menu .hist-clear-btn').nth(0).click();
+    await page.waitForTimeout(200);
+    const h2 = await hist(), closed = (await page.locator('.hist-menu').count()) === 0;
+    await page.locator('button[aria-label="Undo history"]').click();
+    await page.locator('.hist-menu .hist-clear-btn').nth(1).click();
+    await page.locator('.hist-menu .hist-clear-btn').nth(1).click();
+    await page.waitForTimeout(200);
+    const h3 = await hist(), undoOff = await page.locator('button[aria-label="Undo history"]').isDisabled();
+    console.log(`clear: history ${JSON.stringify(h0)}; the redo list's buttons: ${redoBtns.join(' | ')}`);
+    console.log(`  one click on "Clear redo history": "${asked}", nothing cleared ${JSON.stringify(h1)}; a second: ${JSON.stringify(h2)}, the list closed: ${closed}`);
+    console.log(`  "Clear all" twice from the undo list: ${JSON.stringify(h3)} (the scene's rows the same: ${h3.rows === h0.rows}); undo's chevron greyed: ${undoOff}`);
   }
   if (steps.has('feather')) {
     const X = 3025, Y = -6945, combos = (args.combos ?? '0:0,0:0.5,0.7:0,0.7:0.5,1:0,1:0.5').split(',').map((c) => c.split(':').map(Number));
