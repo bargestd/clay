@@ -28,6 +28,49 @@
    "note": "Route streets, 15 Oct 2026: Achimota Forest Road eastbound on the Apenkwa Interchange deck is asphalt (Street View Oct 2024), not pavers"
   }
  ],
- "roads": [],
- "savedAt": 1792093369397
+ "roads": [
+  {
+   "way": 607257950,
+   "t0": 0,
+   "t1": 1,
+   "width": 8,
+   "id": "road_mvbopqr7_9"
+  },
+  {
+   "way": 607268952,
+   "t0": 0,
+   "t1": 1,
+   "width": 8,
+   "id": "road_mvboqgl5_10"
+  }
+ ],
+ "nodes": [
+  {
+   "id": 8000000000000000,
+   "way": 253019858,
+   "after": 99508340,
+   "x": -147.4,
+   "y": -8761.94
+  },
+  {
+   "id": 100284151,
+   "del": true
+  },
+  {
+   "id": 100284152,
+   "x": -564.57,
+   "y": -7600.57
+  },
+  {
+   "id": 5755461256,
+   "x": 2951.16,
+   "y": -6756.98
+  },
+  {
+   "id": 5760118701,
+   "x": 3166.43,
+   "y": -6716.8
+  }
+ ],
+ "savedAt": 1792202883324
 }
