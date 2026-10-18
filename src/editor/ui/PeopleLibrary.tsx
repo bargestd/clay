@@ -238,70 +238,87 @@ function faceItems(slot: number, q: FaceParams, changed: boolean): Items {
   return [
     group('Head', [
       section('Shape', [
-        preset('Shape', 'shape', SHAPES, 'The face\'s shape: oval, round, square, heart, diamond, rectangle, triangle (pear) or inverted triangle. It sets the five below, which you can then change.'),
-        num('Forehead', 'forehead', 'How wide the forehead and temples are: 1 as the model has them.'),
+        preset('Shape', 'shape', SHAPES, 'The face\'s shape: oval, round, square, heart, diamond, rectangle, triangle (pear) or inverted triangle. It sets the six below, which you can then change.'),
+        num('Forehead width', 'forehead', 'How wide the forehead and temples are: 1 as the model has them.'),
         num('Cheekbones', 'cheeks', 'How wide the face is at the cheekbones: 1 as the model has it.'),
         num('Jaw', 'jaw', 'How wide the jaw is: 1 as the model has it.'),
-        num('Jaw corners', 'jawCorner', 'The jaw\'s corners: towards 1 square (lower and wider), towards -1 round (higher and narrower).'),
+        num('Jaw corners', 'jawCorner', 'How the jaw line runs from its corners to the chin: towards 1 square, towards -1 to a point; 0 as the model has it.'),
+        num('Chin width', 'chinW', 'How wide the chin is where the jaw line ends: 1 as the model has it (the Chin\'s width too).'),
         num('Length', 'faceLen', 'How long the face is below the nose: 1 as the model has it.'),
       ], { key: 'shape' }),
+      section('Forehead', [
+        num('Height', 'foreH', 'How tall the head is above the brows, the forehead and the crown: 1 as the model has it.'),
+        num('Slope', 'foreSlope', 'How far the forehead leans back above the brows (below 0, more upright).'),
+        num('Brow ridge (mm)', 'browRidge', 'How far the ridge over the eyes stands out (below 0, flatter).'),
+        num('Fullness (mm)', 'foreFull', 'A rounder, fuller forehead in its middle (below 0, flatter).'),
+      ], { key: 'forehead' }),
       section('Size', [
         num('Width', 'headW', 'How wide the whole head is, hair and all: 1 as the model has it.'),
         num('Height', 'headH', 'How tall the whole head is from the chin up, hair and all: 1 as the model has it.'),
       ], { key: 'size' }),
     ], { tone: 'plain', key: 'head' }),
-    group('Features', [
+    group('Eyes', [
       section('Eyes', [
         num('Width', 'eyeW', 'How wide the eyes are: 1 as the model has them.'),
         num('Height', 'eyeH', 'How open the eyes are: 1 as the model has them.'),
         num('Raised (mm)', 'eyeLift', 'How far the eyes sit above or below where the model has them, in millimetres.'),
         num('Iris colour', 'eyeTone', 'The iris: 0 a dark brown, 1 hazel.'),
       ], { key: 'eyes' }),
+    ], { tone: 'plain', key: 'eyesGroup' }),
+    group('Brows', [
       section('Brows', [
         num('Thickness', 'browThick', 'How thick the brows are: 1 as the model has them.'),
         num('Raised (mm)', 'browLift', 'How far the brows sit above or below where the model has them.'),
         num('Arch (mm)', 'browArch', 'How much higher the middle of each brow is than its ends (below 0: a flatter, lower middle).'),
       ], { key: 'brows' }),
-      section('Nose', [
+    ], { tone: 'plain', key: 'browsGroup' }),
+    group('Nose', [
+      section('Shape', [
         preset('Shape', 'nose', NOSES, 'The nose\'s shape: straight, broad, flat, button, upturned, aquiline (Roman), Nubian or Greek. It sets the numbers below, which you can then change.'),
         num('Height', 'noseLen', 'How long the nose is from its root, between the eyes, to its base: 1 as the model has it.'),
         num('Top width', 'noseTop', 'How wide the nose is at its root and bridge: 1 as the model has it.'),
         num('Bottom width', 'noseBase', 'How wide the nose is across its wings, at the nostrils: 1 as the model has it.'),
-        sub('Profile', [
+      ], { key: 'nose' }),
+      section('Profile', [
           num('Bridge', 'bridge', 'How high the bridge stands from the face: towards 1 high, towards -1 low and flat.'),
           num('Hump', 'hump', 'A hump halfway down the bridge (below 0, a dip).'),
           num('Tip lift', 'tipLift', 'The tip turned up (towards 1) or down (towards -1).'),
           num('Tip protrusion', 'tipOut', 'How far the tip stands out from the face.'),
-        ]),
-      ], { key: 'nose' }),
+      ], { key: 'profile' }),
+    ], { tone: 'plain', key: 'noseGroup' }),
+    group('Lips', [
       section('Lips', [
         num('Width', 'lipW', 'How wide the mouth is: 1 as the model has it.'),
         num('Fullness', 'lipH', 'How full the lips are: 1 as the model has them.'),
         num('Colour', 'lipTint', 'The lips\' colour: 0 the skin\'s own, a shade darker; 1 a deep plum.'),
-        sub('Philtrum', [
+      ], { key: 'lips' }),
+      section('Philtrum', [
           num('Height (mm)', 'philH', 'How much lower the mouth sits, the philtrum between it and the nose that much longer (below 0, higher and shorter).'),
           num('Width (mm)', 'philW', 'How far apart the philtrum\'s two columns are; the cupid\'s bow peaks under them.'),
           num('Depth (mm)', 'philD', 'How deep the groove between the columns is (0: none). Drawn on High and Ultra, and Medium, up close.'),
-        ]),
-        sub('Cupid\'s bow', [
+      ], { key: 'philtrum' }),
+      section('Cupid\'s bow', [
           num('Depth (mm)', 'bow', 'How marked the cupid\'s bow is: the upper lip\'s peaks raised under the philtrum\'s columns, its middle dipped (0: as the model has it).'),
-        ]),
-        sub('Corners', [
+      ], { key: 'bow' }),
+      section('Corners', [
           num('Lift (mm)', 'cornerLift', 'The mouth\'s corners (the oral commissures) raised, a smile; below 0 lowered.'),
           num('Depth (mm)', 'cornerIn', 'How far the corners are drawn into the face.'),
-        ]),
-      ], { key: 'lips' }),
+      ], { key: 'corners' }),
+    ], { tone: 'plain', key: 'lipsGroup' }),
+    group('Chin', [
       section('Chin', [
         preset('Type', 'chin', CHINS, 'The chin\'s type: cleft, double, weak, protruding, square, round, pointed, long, short, fleshy, narrow, wide or crooked. It sets the numbers below, which you can then change; its form (a cleft, a double chin) stays with the type.'),
         num('Height', 'chinH', 'How long the chin is below the lower lip: 1 as the model has it.'),
         num('Width', 'chinW', 'How wide the chin is: 1 as the model has it.'),
         num('Protrusion (mm)', 'chinOut', 'How far the chin stands out (below 0, set back: a receding chin).'),
       ], { key: 'chin' }),
-    ], { tone: 'plain', key: 'features' }),
+    ], { tone: 'plain', key: 'chinGroup' }),
     isMan(slot) ? group('Beard', [
       section('Beard', [
         select('Beard', BEARDS[Math.round(q.beard)] ?? 'None', BEARDS.map((b) => ({ value: b, label: b })),
           (v) => changeFace(slot, 'beard', BEARDS.indexOf(v as typeof BEARDS[number]), `${name}: beard`), { key: 'beard', hint: 'Full, a goatee, a short beard, or none (clean-shaven).' }),
+        Math.round(q.beard) > 0 && num('Length (mm)', 'beardLen', 'How long the beard\'s hairs are.'),
+        Math.round(q.beard) > 0 && num('Density', 'beardDense', 'How thick the beard grows: 1 full, towards 0 sparse.'),
       ], { key: 'beard' }),
     ], { tone: 'plain', key: 'beardGroup' }) : group('Make-up', [
       section('Make-up', [
@@ -326,6 +343,11 @@ function hairItems(slot: number, q: HairParams, changed: boolean): Items {
         num('Depth', 'depth', 'How far it reaches to the front and back: 1 as it comes.'),
         HANGS.has(slot) && num('Length', 'length', 'How far the plaits, locs or the bob hang: 1 as they come.'),
       ], { key: 'shape' }),
+      slot !== 13 && section('Hairs', [
+        num('Length (mm)', 'hairLen', 'How long its hairs stand from the head (drawn in layers up close: High and Ultra).'),
+        num('Density', 'density', 'How thick they grow: 1 full, towards 0 sparse. Fewer grow at the hairline whatever this is.'),
+        num('Curl', 'curl', 'How tightly they coil: 0 straight, 1 tight coils.'),
+      ], { key: 'hairs' }),
       section('How common', [
         num('Weight', 'weight', `How often people get this style, against the other seven ${slot < 8 ? 'men\'s' : 'women\'s'} (0: never). The people dressed from now on: those already on the street keep theirs. It is everyone's, the people built here too.`),
         note(`Of the ${slot < 8 ? 'men' : 'women'}, about ${Math.round((100 * q.weight) / Math.max(0.01, [...Array(8).keys()].reduce((a, k) => a + hairNow((slot < 8 ? 0 : 8) + k).weight, 0)))}% wear it (where a cap or a head load allows).`, { inline: true }),
@@ -572,7 +594,7 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
         </div>
       </div>
       <aside className="fmod-ctl">
-        <Panel items={items} />
+        <Panel body items={items} />
       </aside>
     </div>
   );

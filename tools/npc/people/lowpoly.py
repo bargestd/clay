@@ -317,6 +317,62 @@ def vnormals(p: np.ndarray, tri: np.ndarray) -> np.ndarray:
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
 
+def _weld(p: np.ndarray) -> np.ndarray:
+    """each vertex's index among the places (vertices in the same place are one: the model splits its halves' normals)"""
+    _, w = np.unique(np.round(p / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    return w.reshape(-1)
+
+
+def wnormals(p: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    """vertex normals with the vertices in the same place as one"""
+    w = _weld(p)
+    fn = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
+    acc = np.zeros((w.max() + 1, 3))
+    for c in range(3):
+        np.add.at(acc, w[tri[:, c]], fn)
+    n = acc[w]
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+
+def lifted(q: dict, k: float, over: float = 0.03, reg: int | None = None, smooth: int = 0) -> dict:
+    """a part moved out along its normals by `k` m (in, below 0), its edge staying where it is: the move grows from the
+    edge over `over` m on a smooth ramp (a ramp with a corner shows as a ridge), along normals welded where the model's
+    halves meet (pushed apart, they left a crease down the middle). `ramp` is that ramp. `smooth`: so many rounds of
+    smoothing inside its edge (Taubin's, which does not shrink it), for a surface that is skin: the hair it was had
+    creases the skin must not"""
+    t = np.clip(_edge_dist(q) / over, 0.0, 1.0)
+    ramp = t * t * (3 - 2 * t)
+    out = {kk: v.copy() for kk, v in q.items()}
+    p = q["p"] + wnormals(q["p"], q["tri"]) * (k * ramp)[:, None]
+    if smooth:
+        w = _weld(p)
+        n = w.max() + 1
+        tri = w[q["tri"]]
+        e = np.unique(np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1), axis=0, return_counts=True)
+        edges, count = e
+        fixed = np.zeros(n, bool)
+        fixed[edges[count == 1].ravel()] = True
+        P = np.zeros((n, 3))
+        P[w] = p
+        deg = np.zeros(n)
+        np.add.at(deg, edges[:, 0], 1)
+        np.add.at(deg, edges[:, 1], 1)
+        for _ in range(smooth):
+            for f in (0.5, -0.53):
+                acc = np.zeros((n, 3))
+                np.add.at(acc, edges[:, 0], P[edges[:, 1]])
+                np.add.at(acc, edges[:, 1], P[edges[:, 0]])
+                d = acc / np.maximum(deg, 1)[:, None] - P
+                P = np.where(fixed[:, None], P, P + f * d)
+        p = P[w]
+    out["p"] = p
+    out["n"] = wnormals(out["p"], out["tri"])
+    out["ramp"] = ramp
+    if reg is not None:
+        out["reg"][:] = reg
+    return out
+
+
 def shell(q: dict, d: float, reg: int) -> dict:
     """a garment laid over a piece of skin: the same surface `d` m out along it, the same weights"""
     out = {k: v.copy() for k, v in q.items()}
@@ -633,6 +689,120 @@ def _bob(m: Model, cap: dict, end_y: float) -> dict:
     return join([_rigid(p, tri, HAIR, kind=K_STRAND), _rigid(p, tri[:, ::-1], HAIR, kind=K_STRAND)])
 
 
+def scalp(m: Model) -> dict:
+    """the bald head (Kobina, 18 Oct 2026: "remove the default hairs that come with the models, making them bald by
+    default"): the model's cap of hair, which is the top of its head, drawn in by 12 mm as skin (under the closest
+    crop's 11), its edge staying against the face; every hairstyle is a layer over it"""
+    return head_skin(m)[0]
+
+
+#: (a scalp's vertices' ramp until person() has welded it to the face)
+SCALP_MARK = 2.0
+
+
+
+def shaven(m: Model) -> dict:
+    """his face where the model has his beard (it has no chin under it): the beard drawn in by 6 mm as skin, always
+    worn (a beard is a layer over it), with the body's skin, so the close level subdivides it with the face round it"""
+    return head_skin(m)[1]
+
+
+#: his chin of skin (Kobina, 18 Oct 2026: "the male chin is still pointy"): how far its pad comes forward under the
+#: lower lip (m), how much wider its bottom is (it widens less upwards and outwards), how far the sides of its bottom
+#: come down (m)
+CHIN = {"pad": 0.004, "widen": 1.55, "bottom": 0.003}
+
+
+def _chin(m: Model, q: dict) -> None:
+    """his face drawn in from the beard has the beard's chin: narrow, closing to a point at the bottom, sloping back from
+    the lip. A chin of skin: wider, most at its bottom (a U from the front, not a V), its pad forward under the lower lip,
+    the sides of its bottom a little down. Nothing moves at the face's own edges (the lips' hole, where it meets the face)"""
+    lips = m.parts["lips"]["p"]
+    yLb = float(lips[:, 1].min())
+    p = q["p"]
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    ax = np.abs(x)
+    e = np.clip(_edge_dist(q) / 0.012, 0.0, 1.0)
+    edge = e * e * (3 - 2 * e)
+    front = z > float(np.percentile(z, 30))
+    yMe = float(y[(ax < 0.003) & front].min())
+    sm = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+    # (wider: the most at the bottom, nothing by the lower lip; across the chin, not out at the jaw)
+    wy = 1.0 - sm(yMe + 0.006, yLb - 0.004, y)
+    wx = 1.0 - sm(0.022, 0.048, ax)
+    p[:, 0] = x * (1.0 + (CHIN["widen"] - 1.0) * wy * wx * edge)
+    p[:, 2] = z + CHIN["pad"] * np.exp(-((y - (yLb - 0.019)) / 0.012) ** 2) * wx * edge
+    u = np.clip(ax / 0.03, 0.0, 1.0)
+    p[:, 1] = y - CHIN["bottom"] * np.exp(-((y - (yMe + 0.005)) / 0.008) ** 2) * np.sin(np.pi * u) ** 2 * edge
+    q["n"] = wnormals(p, q["tri"])
+
+
+def head_skin(m: Model) -> tuple[dict, dict | None]:
+    """the bald head's scalp and (his) the face under his beard, and the face round them, as one smooth surface (Kobina,
+    18 Oct 2026: "don't forget to remove the cheek, jawline, chin area seams"): the cap drawn in 12 mm and the beard
+    6 mm, then a band 2.5 cm either side of where they meet the face smoothed (Taubin's), the face's own vertices in it
+    too: the beard and the cap rose steeply from the face at their edges, and drawn in they kept that rise as a ridge
+    round the cheek and the jaw. The face's vertices are moved in m.parts["skin"] (once); a copy each of the scalp and
+    the shaven face, their ramp marking them (and the face's moved vertices) until person() welds the normals."""
+    if getattr(m, "_head", None) is None:
+        skin = m.parts["skin"]
+        scalp_q = lifted(m.parts["cap"], -0.012, 0.03, SKIN, smooth=6)
+        shaven_q = None if m.female else lifted(m.parts["beard"], -0.006, reg=SKIN, smooth=6)
+        if shaven_q is not None:
+            _chin(m, shaven_q)
+        pieces = [skin, scalp_q] + ([shaven_q] if shaven_q is not None else [])
+        P = np.concatenate([q["p"] for q in pieces])
+        off = np.cumsum([0] + [len(q["p"]) for q in pieces])
+        tri = np.concatenate([q["tri"] + off[k] for k, q in enumerate(pieces)])
+        w = _weld(P)
+        n = w.max() + 1
+        t = w[tri]
+        edges, count = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1), axis=0, return_counts=True)
+        face = np.zeros(n, bool)
+        face[w[:off[1]]] = True
+        drawn = np.zeros(n, bool)
+        drawn[w[off[1]:]] = True
+        seam = face & drawn
+        import scipy.sparse as sp
+        from scipy.sparse.csgraph import dijkstra
+        Pw = np.zeros((n, 3))
+        Pw[w] = P
+        ln = np.linalg.norm(Pw[edges[:, 0]] - Pw[edges[:, 1]], axis=1)
+        g = sp.coo_matrix((ln, (edges[:, 0], edges[:, 1])), shape=(n, n)).tocsr()
+        dist = dijkstra(g, directed=False, indices=np.nonzero(seam)[0], limit=0.05).min(0)
+        fixed = np.ones(n, bool)
+        fixed[dist < 0.025] = False
+        fixed[np.unique(edges[count == 1].ravel())] = True          # (the holes for the eyes and the lips stay)
+        deg = np.zeros(n)
+        np.add.at(deg, edges[:, 0], 1)
+        np.add.at(deg, edges[:, 1], 1)
+        for _ in range(10):
+            for f in (0.5, -0.53):
+                acc = np.zeros((n, 3))
+                np.add.at(acc, edges[:, 0], Pw[edges[:, 1]])
+                np.add.at(acc, edges[:, 1], Pw[edges[:, 0]])
+                Pw = np.where(fixed[:, None], Pw, Pw + f * (acc / np.maximum(deg, 1)[:, None] - Pw))
+        P = Pw[w]
+        moved = ~fixed[w]
+        skin["p"] = P[:off[1]].copy()
+        # (the face's moved vertices take their normals from their new shape, welded, when the head is joined: their ramp
+        # marks them till then)
+        skin["ramp"] = np.where(moved[:off[1]], SCALP_MARK, skin["ramp"])
+        # (the cap of hair, which every hairstyle is made from, moves as its scalp did: their edges stay on the face)
+        m.parts["cap"]["p"] = m.parts["cap"]["p"] + (P[off[1]:off[2]] - scalp_q["p"])
+        out = []
+        for k, q in enumerate(pieces[1:], 1):
+            q["p"] = P[off[k]:off[k + 1]].copy()
+            q["n"] = wnormals(q["p"], q["tri"])
+            q["hair"][:] = 0
+            q["ramp"][:] = SCALP_MARK
+            out.append(q)
+        m._head = (out[0], out[1] if len(out) > 1 else None)
+    sc, sh = m._head
+    cp = lambda q: None if q is None else {k: v.copy() for k, v in q.items()}
+    return cp(sc), cp(sh)
+
+
 def hairstyles(m: Model) -> list[tuple[str, dict]]:
     """this head's eight styles, each a part with its bit (1 << its place) in `hair`"""
     cap = m.parts["cap"]
@@ -705,27 +875,14 @@ def faces(m: Model) -> list[dict]:
     if P.get("lashes_hair") is not None:
         out.append(_kind(P["lashes_hair"], K_LASHES, eye_c))
     if not m.female:
-        # (the model's face has no chin under his beard: without one, the beard drawn in, as skin)
-        beard = P["beard"]
-        # (in over 3 cm from its edge, smoothly: a ramp with corners showed as a ridge round the face)
-        t = np.clip(_edge_dist(beard) / 0.03, 0.0, 1.0)
-        ramp = t * t * (3 - 2 * t)
-        # (along its normals welded where its halves meet: the model's split them down the middle, and pushed apart the
-        # halves left a crease down the chin)
-        _, weld = np.unique(np.round(beard["p"] / 1e-5).astype(np.int64), axis=0, return_inverse=True)
-        weld = weld.reshape(-1)
-        acc = np.zeros((weld.max() + 1, 3))
-        np.add.at(acc, weld, beard["n"])
-        push = acc[weld] / np.maximum(np.linalg.norm(acc[weld], axis=1, keepdims=True), 1e-9)
-
-        def drawn_in(k: float, reg: int) -> dict:
-            # (its edge stays where it is, against the face)
-            q = {kk: v.copy() for kk, v in beard.items()}
-            q["p"] = beard["p"] - push * (k * ramp)[:, None]
-            q["reg"][:] = reg
-            return q
-        goatee = sub(beard, (np.abs(beard["p"][beard["tri"]][:, :, 0]).max(1) < 0.03) & (beard["p"][beard["tri"]][:, :, 1].min(1) < float(P["lips"]["p"][:, 1].max())))
-        for q, kind in ((beard, K_BEARD), (goatee, K_GOATEE), (drawn_in(0.0035, HAIR), K_SHORT), (drawn_in(0.006, SKIN), K_SHAVEN)):
+        # (the model's face has no chin under his beard: his face there is the beard drawn in, as skin; and each beard
+        # is a layer over that face, its own edge coming down to the skin, with the hair's layers on it: hairShell.ts)
+        face = shaven(m)
+        face["ramp"][:] = 0.0
+        ft = face["p"][face["tri"]]
+        goatee = sub(face, (np.abs(ft[:, :, 0]).max(1) < 0.03) & (ft[:, :, 1].min(1) < float(P["lips"]["p"][:, 1].max())))
+        for q, kind in ((lifted(face, 0.0025, 0.02, HAIR), K_BEARD), (lifted(goatee, 0.0025, 0.012, HAIR), K_GOATEE),
+                        (lifted(face, 0.0008, 0.015, HAIR), K_SHORT)):
             out.append(_kind(q, kind, centres=False))
     return out
 
@@ -771,9 +928,9 @@ def loop(q: dict) -> dict:
     return out
 
 
-def _seam_normals(mesh: dict, a: np.ndarray, b: np.ndarray) -> None:
+def _seam_normals(mesh: dict, a: np.ndarray, b: np.ndarray, both: bool = True) -> None:
     """the normals of two pieces (masks over the mesh's vertices) as one surface's, welded where they meet: all of b's,
-    and a's where it meets b (the rest of a keeps its own)"""
+    and (`both`) a's where it meets b (the rest of a keeps its own)"""
     tri = mesh["tri"][(a | b)[mesh["tri"]].all(1)]
     key = np.round(mesh["p"] / 1e-5).astype(np.int64)
     _, weld = np.unique(key, axis=0, return_inverse=True)
@@ -786,8 +943,32 @@ def _seam_normals(mesh: dict, a: np.ndarray, b: np.ndarray) -> None:
     n = acc[weld] / np.maximum(np.linalg.norm(acc[weld], axis=1, keepdims=True), 1e-12)
     meets = np.zeros(len(acc), bool)
     meets[weld[b]] = True
-    take = b | (a & meets[weld])
+    take = b | (a & meets[weld]) if both else b
     mesh["n"][take] = n[take]
+
+
+def _smooth_values(mesh: dict, k: np.ndarray, v: np.ndarray, rounds: int) -> np.ndarray:
+    """a per-vertex value smoothed over the surface of the vertices `k` (vertices in the same place as one)"""
+    w = _weld(mesh["p"])
+    tri = mesh["tri"][k[mesh["tri"]].all(1)]
+    t = w[tri]
+    e = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1), axis=0)
+    n = w.max() + 1
+    val, cnt = np.zeros(n), np.zeros(n)
+    np.add.at(val, w[k], v[k])
+    np.add.at(cnt, w[k], 1)
+    val /= np.maximum(cnt, 1)
+    deg = np.zeros(n)
+    np.add.at(deg, e[:, 0], 1)
+    np.add.at(deg, e[:, 1], 1)
+    for _ in range(rounds):
+        acc = np.zeros(n)
+        np.add.at(acc, e[:, 0], val[e[:, 1]])
+        np.add.at(acc, e[:, 1], val[e[:, 0]])
+        val = np.where(deg > 0, val + 0.6 * (acc / np.maximum(deg, 1) - val), val)
+    out = v.copy()
+    out[k] = val[w[k]]
+    return out
 
 
 def _by_hair(q: dict) -> list[dict]:
@@ -879,7 +1060,8 @@ VARIANTS = [
 def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
     """a variant at its levels (near, middle, far, close), each one mesh (p, n, w, tri, reg, opt, hair, off, ramp, shade)"""
     from . import ao
-    body = join(outfit(m, kind))
+    head_skin(m)
+    body = join(outfit(m, kind) + [scalp(m)] + ([] if m.female else [shaven(m)]))
     styles = [q for _, q in hairstyles(m)]
     fs = faces(m)
     # (the middle and far levels keep only his beards and the skin under none of them: the eyes, brows and lips are a
@@ -906,10 +1088,33 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             # (what decimation leaves of a very small piece is dropped)
             parts = [q for q in parts if len(q["tri"])]
         mesh = join(parts)
+        # The head as one surface: the face, the scalp and (his) the beard drawn in as skin, their normals welded where
+        # they meet, so the bald head has no seam at the hairline, the temples or the cheeks; and each hairstyle's and
+        # beard's layer has the face's normals along its edge, where it comes down to the skin
+        kind = mesh["hair"] >> 8
+        skin = (mesh["reg"] == SKIN) & (mesh["hair"] == 0)
+        drawn = skin & (mesh["ramp"] > 1.5)
+        mesh["ramp"][skin] = 0.0
+        # (the face keeps the model's own normals, which hide a crease down its middle; the scalp and the beard drawn in
+        # take theirs from their own smoothed shape, and the face's where they meet it)
+        _seam_normals(mesh, skin & ~drawn, drawn)
         if not m.female:
-            # (his beard drawn in as skin, which is his face where he has no beard, is shaded as the face it meets: its
-            # normals from its own drawn-in shape, welded to the face's where they meet)
-            _seam_normals(mesh, (mesh["reg"] == SKIN) & (mesh["hair"] == 0), (mesh["hair"] >> 8) == K_SHAVEN)
+            # (and his face where the beard was shaded softly: it has few points and a keel down the chin, and with its
+            # normals as they are, a light from one side lit half the chin and left the other dark along a line)
+            # (by distance, not by neighbours: the triangles fan in to the middle of his chin, a strip 5 mm wide)
+            from scipy.spatial import cKDTree
+            low = np.nonzero(drawn & (mesh["p"][:, 1] < m.eye_y - 0.035))[0]
+            pl, nl = mesh["p"][low], mesh["n"][low].copy()
+            tree = cKDTree(pl)
+            out = np.zeros_like(nl)
+            for i, near in enumerate(tree.query_ball_point(pl, 0.015)):
+                wgt = np.exp(-np.sum((pl[near] - pl[i]) ** 2, 1) / (2 * 0.006 ** 2))
+                out[i] = (nl[near] * wgt[:, None]).sum(0)
+            mesh["n"][low] = out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+        headskin = skin
+        hair = ((mesh["hair"] & 255) > 0) | ((kind >= K_BEARD) & (kind <= K_SHORT))
+        for h in np.unique(mesh["hair"][hair]):
+            _seam_normals(mesh, headskin, mesh["hair"] == h, both=False)
         # (a hairstyle's vertices: where they are from the head's centre, which the hair library scales; a skirt's, how
         # far below the waist, which the clothing library's length scales)
         hk = (mesh["hair"] & 255) > 0
@@ -925,8 +1130,27 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             # (his beard drawn in as skin is shaded with the body, as the face it meets is)
             group = np.where((mesh["hair"] >> 8) == K_SHAVEN, 0, group)
             mesh["shade"] = ao.occlusion(mesh, group)
+            # (the head's skin's shading smoothed over it, its halves as one: the bake is blotchy at the close level's
+            # spacing and not quite the same either side of the face's middle, which showed as a line down the chin)
+            head = (mesh["reg"] == SKIN) & (mesh["hair"] == 0) & (mesh["p"][:, 1] > m.h[B["neck"], 1] - 0.05)
+            mesh["shade"] = _smooth_values(mesh, head, mesh["shade"], 8 if lv == 3 else 4)
         else:
             mesh["shade"] = np.ones(len(mesh["p"]))
+        head = (mesh["reg"] == SKIN) & (mesh["hair"] == 0) & (mesh["p"][:, 1] > m.h[B["neck"], 1] - 0.05)
+        # A hairstyle's or a beard's surface comes down onto the skin at its edge, where its colour is the skin's
+        # (materials.ts): there it takes the skin's normals and shading too, so where it meets the skin it cannot be told
+        # from it (it showed as pale facets at the temples)
+        kind = mesh["hair"] >> 8
+        hairy = (mesh["reg"] == HAIR) & ((((mesh["hair"] & 255) > 0) & (kind == 0)) | ((kind >= K_BEARD) & (kind <= K_SHORT)))
+        if hairy.any():
+            from scipy.spatial import cKDTree
+            hi, si = np.nonzero(hairy)[0], np.nonzero(head)[0]
+            _, j = cKDTree(mesh["p"][si]).query(mesh["p"][hi])
+            e = np.clip(mesh["ramp"][hi] / 0.7, 0.0, 1.0)
+            cover = (e * e * (3 - 2 * e))[:, None]
+            nb = mesh["n"][si[j]] * (1 - cover) + mesh["n"][hi] * cover
+            mesh["n"][hi] = nb / np.maximum(np.linalg.norm(nb, axis=1, keepdims=True), 1e-9)
+            mesh["shade"][hi] = mesh["shade"][si[j]] * (1 - cover[:, 0]) + mesh["shade"][hi] * cover[:, 0]
         levels.append(mesh)
     return levels
 
@@ -964,15 +1188,18 @@ def crown(m: dict, female: bool) -> tuple[float, float, float]:
 # Sketchfab head by smooth fields laid out from these (src/npc/headMorph.ts), so the face parts, the hair and the beards
 # go with the skin they sit on; the editor's preview runs the same code.
 def landmarks(m: Model) -> list[float]:
-    """six vec4s, in the rest pose (metres): (eye height, mouth height, upper lip's top, lower lip's bottom), (mouth's
+    """eight vec4s, in the rest pose (metres): (eye height, mouth height, upper lip's top, lower lip's bottom), (mouth's
     half width, lips' front, nose tip's height and front), (subnasale's height and depth, nasion's height, pogonion's
     height), (pogonion's depth, mentolabial sulcus's height, menton's height, the ears' depth), (the jaw's corner: x, y,
-    z; the crown's height), (the nose's half width at its wings, the lowest a vertex the fields move can be, 0, 0)"""
+    z; the crown's height), (the nose's half width at its wings, the lowest a vertex the fields move can be, an eye's
+    centre x and z), (an eye's half width and height, the lower face's outline: its half width at the jaw's height and at
+    the chin), (the outline's exponent, 0, 0, 0)"""
     P = m.parts
+    head_skin(m)
     surf = [P["skin"]["p"]]
     if not m.female:
         # (his chin is his beard drawn in as skin: the face with no beard)
-        surf.append([q for q in faces(m) if (q["hair"][0] >> 8) == K_SHAVEN][0]["p"])
+        surf.append(shaven(m)["p"])
     S = np.concatenate(surf)
     lips, eyes = P["lips"]["p"], P["eyes_eyes"]["p"]
     ey = float(eyes[:, 1].mean())
@@ -1000,9 +1227,48 @@ def landmarks(m: Model) -> list[float]:
     g = jaw[np.argmax(np.abs(jaw[:, 0]))]
     top = float(P["cap"]["p"][:, 1].max())
     lowest = min(yM - 0.035, yMe - 0.03) - 0.002
+    # the eyes: one's centre and half sizes (the face library's eye size moves the skin round them with them)
+    right = eyes[eyes[:, 0] >= 0]
+    ex, ez = float(right[:, 0].mean()), float(right[:, 2].mean())
+    ax, ay = 0.5 * float(np.ptp(right[:, 0])), 0.5 * float(np.ptp(right[:, 1]))
+    # the lower face's outline, from the front, from the jaw's height (yJ, the shader's) down to the chin: a half width
+    # c + (w - c) (1 - t^n)^(1/n), t 0 at yJ and 1 at the menton, fitted to this head's (the jaw and chin settings bend
+    # the curve from this one, so as they come they leave the face as made)
+    w, n, c = _outline(m, yM - 0.005, yMe, zE, pg[2])
     out = [ey, yM, yLt, yLb, mw, zLip, tip[1], tip[2], sn[1], sn[2], na[1], pg[1], pg[2], yS, yMe, zE,
-           abs(g[0]), g[1], g[2], top, xa, lowest, 0.0, 0.0]
+           abs(g[0]), g[1], g[2], top, xa, lowest, ex, ez, ax, ay, w, c, n, 0.0, 0.0, 0.0]
     return [round(float(x), 5) for x in out]
+
+
+def _outline(m: Model, yJ: float, yMe: float, zE: float, zPg: float) -> tuple[float, float, float]:
+    """the lower face's half width from the front (a silhouette of the face's front triangles, the cut moving forward
+    towards the chin so the neck behind it is not counted) and the curve fitted to it: (width at yJ, n, chin's c)"""
+    from . import preview as PV
+    parts = [m.parts["skin"]] + ([] if m.female else [shaven(m)])
+    P = np.concatenate([q["p"] for q in parts])
+    off = np.cumsum([0] + [len(q["p"]) for q in parts])
+    T = np.concatenate([q["tri"] + off[k] for k, q in enumerate(parts)])
+    cen = P[T].mean(1)
+    t_tri = np.clip((yJ - cen[:, 1]) / (yJ - yMe), 0, 1)
+    keep = cen[:, 2] > zE + 0.01 + (zPg - 0.035 - zE - 0.01) * t_tri ** 2
+    mesh = {"p": P, "n": np.zeros_like(P), "tri": T[keep], "reg": np.zeros(len(P), int), "shade": np.ones(len(P))}
+    span, H = 0.2, 800
+    hit = PV.raster(mesh, PV.view(0, 0), (0, yJ - 0.04, 0), span, (H, H))["hit"]
+    ts = np.linspace(0, 0.98, 50)
+    w0 = []
+    for t in ts:
+        row = int(round(H / 2 - ((yJ - t * (yJ - yMe)) - (yJ - 0.04)) * H / span))
+        xs = np.nonzero(hit[row])[0]
+        w0.append(max(abs(xs.min() - H / 2), abs(xs.max() - H / 2)) * span / H if len(xs) else np.nan)
+    w0 = np.array(w0)
+    W = float(w0[0])
+    best = (np.inf, 2.0, 0.3 * W)
+    for n in np.linspace(1.0, 6.0, 201):
+        for c in np.linspace(0.0, W * 0.8, 161):
+            e = np.nansum((c + (W - c) * (1 - ts ** n) ** (1 / n) - w0) ** 2)
+            if e < best[0]:
+                best = (e, n, c)
+    return W, float(best[1]), float(best[2])
 
 
 def heads() -> dict[str, list[float]]:

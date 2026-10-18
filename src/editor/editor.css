@@ -368,6 +368,8 @@
 .fmod-x { position: fixed; }
 .fmod-lib, .fmod-ctl { min-height: 0; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
 .fmod-ctl { padding: 0; }
+/* (the controls in the dock's panel body, with room round them inside the window's frame) */
+.fmod-ctl > .panel-body { padding: 12px 14px 18px; }
 .fmod-stage { position: relative; min-width: 0; min-height: 0; border-radius: 12px; overflow: hidden; cursor: grab; touch-action: none;
   background: radial-gradient(ellipse at 50% 35%, #3a4350 0%, #20252d 55%, #12151a 100%); }
 .fmod-stage:active { cursor: grabbing; }

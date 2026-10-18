@@ -4,7 +4,9 @@
 // height and depth from the head's centre, and how long what hangs is) and how common it is (the simulation's weights,
 // wasm/accra-sim set_hair_weights: for everyone, as the style is everyone's); and the four hair colours everyone's hair
 // is drawn in. Saved in the world edits (settings.hair), read when street life starts.
-// Cost: 16 + 4 uniforms; the shaping is the hairstyles' vertices' only (a few hundred a person, a multiply-add).
+// The hair itself (Kobina, 18 Oct 2026: "make hair that looks like hair up close and degrades the farther the camera
+// is"): each style's hair length, density and curl, which the hair's layers draw (src/npc/hairShell.ts).
+// Cost: 16 + 16 + 4 uniforms; the shaping is the hairstyles' vertices' only (a few hundred a person, a multiply-add).
 import type { SettingValue } from '../data/worldEdits';
 
 export const HAIR_SLOTS = 16;
@@ -19,15 +21,26 @@ export interface HairParams {
   length: number;
   /** how common it is among the people of its sex: a weight against the other seven */
   weight: number;
+  /** its hairs: how long (mm), how thick they grow (0 .. 1), how tightly they coil (0 straight .. 1) */
+  hairLen: number; density: number; curl: number;
 }
 
 /** the simulation's weights as built (wasm/accra-sim ped.rs HAIR_M, HAIR_F), in tenths */
 const WEIGHTS = [10, 28, 24, 10, 12, 4, 6, 6, 14, 12, 12, 22, 12, 12, 6, 10];
-export const HAIR_DEFAULTS: readonly HairParams[] = WEIGHTS.map((w) => ({ width: 1, height: 1, depth: 1, length: 1, weight: w / 10 }));
+/** each style's hairs as they come: length (mm), density, curl (a head tie, 13, has none: it is cloth) */
+const HAIRS: [number, number, number][] = [
+  [1.2, 0.9, 1], [3, 0.95, 1], [4, 0.95, 1], [3.5, 0.95, 0.55], [6, 0.95, 1], [8, 0.95, 1], [2.5, 0.75, 0.6], [9, 0.95, 1],
+  [5, 0.95, 1], [3, 0.95, 0.8], [5, 0.95, 1], [2, 0.7, 0.4], [2, 0.8, 0.4], [0, 0, 0], [9, 0.95, 1], [4, 0.95, 0.25],
+];
+/** the styles whose hair is cut shorter low on the sides and the back (a fade) */
+export const FADES = new Set([2]);
+export const HAIR_DEFAULTS: readonly HairParams[] = WEIGHTS.map((w, k) => ({ width: 1, height: 1, depth: 1, length: 1, weight: w / 10,
+  hairLen: HAIRS[k][0], density: HAIRS[k][1], curl: HAIRS[k][2] }));
 export const HAIR_RANGES: Record<keyof HairParams, [number, number, number]> = {
   width: [0.7, 1.5, 0.01], height: [0.6, 2, 0.01], depth: [0.7, 1.5, 0.01], length: [0.4, 2.5, 0.01], weight: [0, 5, 0.1],
+  hairLen: [0, 25, 0.1], density: [0, 1, 0.01], curl: [0, 1, 0.01],
 };
-const KEYS: (keyof HairParams)[] = ['width', 'height', 'depth', 'length', 'weight'];
+const KEYS: (keyof HairParams)[] = ['width', 'height', 'depth', 'length', 'weight', 'hairLen', 'density', 'curl'];
 
 /** the four hair colours (the simulation's choice: black, a softer black, brown, grey), sRGB hex */
 export const COLOUR_NAMES = ['Black', 'Soft black', 'Brown', 'Grey'];
@@ -48,6 +61,8 @@ export function fromArray(a: readonly number[] | undefined, slot: number): HairP
 export const hairUniform = { value: new Float32Array(HAIR_SLOTS * 4) };
 /** the four colours, linear */
 export const hairColourUniform = { value: new Float32Array(4 * 3) };
+/** the shader's: per style its hairs (length m, density, curl, fade 1) */
+export const hairShellUniform = { value: new Float32Array(HAIR_SLOTS * 4) };
 
 const now: HairParams[] = HAIR_DEFAULTS.map((d) => ({ ...d }));
 const colours: string[] = [...COLOUR_DEFAULTS];
@@ -70,6 +85,7 @@ export function setHair(slot: number, p: HairParams): void {
   const weightChanged = now[slot].weight !== p.weight;
   now[slot] = { ...p };
   hairUniform.value.set([p.width, p.height, p.depth, p.length], slot * 4);
+  hairShellUniform.value.set([p.hairLen / 1000, p.density, p.curl, FADES.has(slot) ? 1 : 0], slot * 4);
   if (weightChanged) sink?.(weights());
 }
 

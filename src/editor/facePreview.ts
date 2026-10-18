@@ -6,8 +6,9 @@
 // library is on screen. Editor only: the game never loads this.
 import * as THREE from 'three';
 import { BEARDS, face, faceTexture, irisColour, isMan, lipColour, shapeFace, wornBy, type FaceParams } from '../npc/faces';
-import { HEAD_TEXELS, headGlsl } from '../npc/headMorph';
-import { hair, hairColour, linear, shapeHair } from '../npc/hair';
+import { HEAD_LMS, HEAD_Q, headGlsl } from '../npc/headMorph';
+import { FADES, hair, hairColour, linear, shapeHair } from '../npc/hair';
+import { SHELL_GLSL, TWIST_GLSL } from '../npc/hairShell';
 import { skirt } from '../npc/clothing';
 
 /** the people's regions (tools/npc/people/rig.py) */
@@ -94,36 +95,51 @@ export async function styleNames(root: string): Promise<{ man: string[]; woman: 
   return { man: k.man.styles, woman: k.woman.styles };
 }
 
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** the hair's layers in the picture (the game's close level has at most sixteen: Ultra) */
+const SHELLS = 16;
+
 /** a kit as a mesh for one face and look: places, colours and the triangles worn */
 class Head {
   readonly geom = new THREE.BufferGeometry();
+  /** the hair's layers: the worn style's and beard's triangles, drawn once a layer (an instance each) */
+  readonly shells = new THREE.InstancedBufferGeometry();
   private readonly p: Float32Array;
   private readonly col: Float32Array;
+  /** a hair vertex's (length m, density, curl) */
+  private readonly sh: Float32Array;
   constructor(readonly kit: Kit) {
     this.p = new Float32Array(kit.n * 3);
     this.col = new Float32Array(kit.n * 3);
+    this.sh = new Float32Array(kit.n * 3);
     this.geom.setAttribute('position', new THREE.BufferAttribute(this.p, 3));
     this.geom.setAttribute('normal', new THREE.BufferAttribute(kit.nrm, 3));
     this.geom.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     // (the rest place, which the head's shape is laid out from, and whether it is skin, which has the grooves)
     this.geom.setAttribute('aRest', new THREE.BufferAttribute(kit.pos, 3));
     this.geom.setAttribute('aSkin', new THREE.BufferAttribute(Float32Array.from(kit.reg, (r) => (r === R.skin ? 1 : 0)), 1));
+    // (and whether it is a plait or a loc, which has a twist painted along it)
+    this.geom.setAttribute('aStrand', new THREE.BufferAttribute(Float32Array.from(kit.hair, (h) => (h >> 8 === 10 && (h & 255) > 0 ? 1 : 0)), 1));
+    for (const a of ['position', 'normal', 'color', 'aRest', 'aSkin']) this.shells.setAttribute(a, this.geom.attributes[a]);
+    this.shells.setAttribute('aShell', new THREE.BufferAttribute(this.sh, 3));
+    this.shells.instanceCount = SHELLS;
   }
 
-  set(q: FaceParams, look: PreviewLook, man: boolean): void {
+  set(q: FaceParams, look: PreviewLook, man: boolean, fields = false): void {
     const k = this.kit, out = [0, 0, 0], pp = [0, 0, 0], oo = [0, 0, 0];
     const sk = skinAt(look.skin), hr = linear(hairColour(Math.max(0, Math.min(3, look.hair))));
     const hs = hair((man ? 0 : 8) + look.style);
     const top = new THREE.Color(look.top), bottom = new THREE.Color(look.bottom ?? '#16233c'), lip = lipColour(sk, q), iris = irisColour(q);
     // (three's colours from hex are sRGB, held linear: as the game's)
     const skirtLen = skirt();
-    const shown = new Uint8Array(k.n);
+    const shown = new Uint8Array(k.n), layered = new Uint8Array(k.n);
+    const st = hair((man ? 0 : 8) + look.style), fade = FADES.has((man ? 0 : 8) + look.style);
     for (let i = 0; i < k.n; i++) {
       const kind = k.hair[i] >> 8, style = k.hair[i] & 255, r = k.reg[i];
       for (let c = 0; c < 3; c++) { pp[c] = k.pos[i * 3 + c]; oo[c] = k.off[i * 3 + c]; }
       if (style > 0 && (kind === 0 || kind === 10)) shapeHair(pp, oo, k.ramp[i], kind === 10, hs, out);
       else if (kind === 11) { out[0] = pp[0]; out[1] = pp[1] + oo[1] * (skirtLen - 1); out[2] = pp[2]; }
-      else shapeFace(kind, pp, oo, q, out);
+      else shapeFace(kind, pp, oo, q, out, fields);
       this.p.set(out, i * 3);
       const styled = style === 0 || ((style >> look.style) & 1) === 1;
       shown[i] = +(styled && wornBy(kind, q) && k.opt[i] === 0 && r !== R.screen && r !== R.phone);
@@ -132,7 +148,18 @@ class Head {
       else if (r === R.top) c = [top.r, top.g, top.b];
       else if (r === R.bottom) c = [bottom.r, bottom.g, bottom.b];
       else if (r === R.shoes) c = [0.7, 0.69, 0.66];
-      else if (r === R.hair) c = hr;
+      else if (r === R.hair) {
+        // (a hairstyle's or beard's surface comes down to the skin's colour at its edge, and is its roots' darker
+        // colour under its hairs, as the game's shader has it: materials.ts; its layers over it)
+        const beard = kind >= 6 && kind <= 8;
+        if (style > 0 || beard) {
+          const e = Math.min(1, Math.max(0, k.ramp[i] / 0.7)), cover = e * e * (3 - 2 * e);
+          c = [0, 1, 2].map((j) => sk[j] + (hr[j] * 0.7 - sk[j]) * cover);
+          const len = beard ? q.beardLen / 1000 : (st.hairLen / 1000) * (fade ? 0.12 + 0.88 * smooth(-0.03, 0.04, oo[1]) : 1);
+          this.sh.set([len, (beard ? q.beardDense : st.density) * cover, beard ? 1 : st.curl], i * 3);
+          layered[i] = 1;
+        } else c = hr;
+      }
       else if (r === R.dark) c = [0.012, 0.012, 0.012];
       else if (r === R.white) c = [0.72, 0.72, 0.72];
       else if (r === R.lip) c = lip;
@@ -140,13 +167,19 @@ class Head {
       else if (r === R.sole) c = [0.7, 0.69, 0.66];
       else if (r === R.palm) c = [sk[0] * 1.35 + 0.02, sk[1] * 1.35 + 0.02, sk[2] * 1.35 + 0.02];
       else if (r === R.sclera) c = [0.36, 0.33, 0.3];
-      // (skin is shaded less deeply than cloth, as in the game: materials.ts lShade)
-      const soft = r === R.skin || r > 12, shade = (soft ? 0.5 : 0.35) + (soft ? 0.5 : 0.65) * k.ao[i] / 255;
+      // (skin is shaded less deeply than cloth, as in the game: materials.ts lShade; a hair surface as the skin at its edge)
+      const soft = r === R.skin || r > 12;
+      let shade = (soft ? 0.5 : 0.35) + (soft ? 0.5 : 0.65) * k.ao[i] / 255;
+      if (layered[i]) { const e = Math.min(1, Math.max(0, k.ramp[i] / 0.7)), cov = e * e * (3 - 2 * e); shade = 0.5 + 0.5 * k.ao[i] / 255 + (shade - 0.5 - 0.5 * k.ao[i] / 255) * cov; }
       this.col.set([c[0] * shade, c[1] * shade, c[2] * shade], i * 3);
     }
     const idx: number[] = [];
     for (let t = 0; t < k.tri.length; t += 3) if (shown[k.tri[t]] && shown[k.tri[t + 1]] && shown[k.tri[t + 2]]) idx.push(k.tri[t], k.tri[t + 1], k.tri[t + 2]);
     this.geom.setIndex(idx);
+    const hidx: number[] = [];
+    for (let t = 0; t < idx.length; t += 3) if (layered[idx[t]] && layered[idx[t + 1]] && layered[idx[t + 2]]) hidx.push(idx[t], idx[t + 1], idx[t + 2]);
+    this.shells.setIndex(hidx);
+    (this.shells.attributes.aShell as THREE.BufferAttribute).needsUpdate = true;
     (this.geom.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     (this.geom.attributes.color as THREE.BufferAttribute).needsUpdate = true;
     this.geom.computeBoundingSphere();
@@ -160,6 +193,11 @@ export class FaceStage {
   private readonly camera = new THREE.PerspectiveCamera(26, 1, 0.05, 20);
   private readonly pivot = new THREE.Group();
   private readonly mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
+  /** the hair's layers (made when the heads' landmarks are known: the pack has them) */
+  private readonly shellMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0 });
+  private readonly hairU = { value: new THREE.Vector3() };
+  private shellMesh: THREE.Mesh | null = null;
+  private shaped = false;
   private heads: Record<string, Head> | null = null;
   /** the face drawn (the shader's row of the faces' texture) */
   private readonly slotU = { value: 0 };
@@ -169,6 +207,8 @@ export class FaceStage {
   /** the turn about the head (radians) and how close the camera is (1: the face fills the view) */
   turn = 0.35;
   zoom = 1;
+  /** how much lower (m) the picture's middle is than the stage puts it (the face sheet's: tools/npc/facesheet.ts) */
+  lower = 0;
   private centre = new THREE.Vector3(0, 1.62, 0);
 
   constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas, private readonly root: string) {
@@ -188,47 +228,69 @@ export class FaceStage {
     if (this.heads) return;
     const k = await loadKits(this.root);
     this.heads = Object.fromEntries(Object.entries(k.all).map(([n, kit]) => [n, new Head(kit)]));
-    if (k.heads) this.shapeHeads(k.heads);
+    if (k.heads) { this.shapeHeads(k.heads); this.shaped = true; }
   }
 
-  /** the head's shape and grooves, by the game's GLSL (headMorph.ts), as the people's shader runs it (materials.ts) */
+  /** the head's shape and grooves, by the game's GLSL (headMorph.ts), as the people's shader runs it (materials.ts);
+   *  and the hair's layers, by its hairShell.ts */
   private shapeHeads(heads: { m: number[]; f: number[] }): void {
     const glsl = headGlsl(heads);
-    this.mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uFaceTex = { value: faceTexture() };
-      sh.uniforms.uSlot = this.slotU;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', `#include <common>
-          ${glsl}
-          attribute vec3 aRest; attribute float aSkin; uniform float uSlot; varying vec3 vRest; varying float vSkin;`)
-        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-          vec3 lMo = vec3(0.0);
-          int lFi = int(uSlot + 0.5);
-          vRest = aRest; vSkin = aSkin;
-          if (aRest.y > headLow(lFi > 7)) {
-            vec4 lHL[6]; vec4 lHQ[${HEAD_TEXELS}]; vec3 lN;
-            headLoad(lFi, lFi > 7, lHL, lHQ);
-            lMo = headMorphN(aRest, objectNormal, lHL, lHQ, lN);
-            objectNormal = lN;
-          }`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n          transformed += lMo;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>
-          ${glsl}
-          uniform float uSlot; varying vec3 vRest; varying float vSkin;`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-          {
-            vec3 lQx = dFdx(vRest), lQy = dFdy(vRest), lVx = dFdx(-vViewPosition), lVy = dFdy(-vViewPosition);
+    const make = (mat: THREE.MeshStandardMaterial, shells: boolean) => {
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uFaceTex = { value: faceTexture() };
+        sh.uniforms.uSlot = this.slotU;
+        if (shells) sh.uniforms.uHairCol = this.hairU;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', `#include <common>
+            ${glsl}
+            attribute vec3 aRest; attribute float aSkin; uniform float uSlot; varying vec3 vRest; varying float vSkin;
+            ${shells ? 'attribute vec3 aShell; varying vec4 vShell; varying vec3 vShellN;' : 'attribute float aStrand; varying float vStrand;'}`)
+          .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+            vec3 lMo = vec3(0.0);
             int lFi = int(uSlot + 0.5);
-            vec4 lHL[6]; vec4 lHQ[${HEAD_TEXELS}];
-            if (vSkin > 0.5) {
+            vRest = aRest; vSkin = aSkin;
+            ${shells ? 'vShellN = objectNormal;' : 'vStrand = aStrand;'}
+            if (aRest.y > headLow(lFi > 7)) {
+              vec4 lHL[${HEAD_LMS}]; vec4 lHQ[${HEAD_Q}]; vec3 lN;
               headLoad(lFi, lFi > 7, lHL, lHQ);
-              if (headFineHere(vRest, lHL)) normal = headBump(normal, vRest, lQx, lQy, lVx, lVy, faceDirection, lHL, lHQ);
-            }
-          }`);
+              lMo = headMorphN(aRest, objectNormal, lHL, lHQ, lN);
+              objectNormal = lN;
+            }`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+            transformed += lMo;${shells ? `
+            // (this layer: an instance each, out along the way out at the root)
+            float lT = float(gl_InstanceID + 1) / ${SHELLS.toFixed(1)};
+            transformed += normalize(objectNormal) * aShell.x * lT;
+            vShell = vec4(lT, aShell.y, aShell.z, 0.0);` : ''}`);
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', `#include <common>
+            ${glsl}
+            uniform float uSlot; varying vec3 vRest; varying float vSkin;
+            ${shells ? `${SHELL_GLSL}\n            uniform vec3 uHairCol; varying vec4 vShell; varying vec3 vShellN;` : `${TWIST_GLSL}\n            varying float vStrand;`}`)
+          .replace('#include <color_fragment>', shells ? `#include <color_fragment>
+            {
+              float lFoot = length(fwidth(vRest));
+              float lShade;
+              if (hairStrand(vRest, normalize(vShellN), vShell.x, max(0.0009, 1.6 * lFoot), vShell.y, vShell.z, lShade) < 0.5) discard;
+              diffuseColor.rgb = uHairCol * lShade;
+            }` : `#include <color_fragment>
+            if (vStrand > 0.5) diffuseColor.rgb *= hairTwist(vRest, length(fwidth(vRest)));`)
+          .replace('#include <normal_fragment_maps>', shells ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+            {
+              vec3 lQx = dFdx(vRest), lQy = dFdy(vRest), lVx = dFdx(-vViewPosition), lVy = dFdy(-vViewPosition);
+              int lFi = int(uSlot + 0.5);
+              vec4 lHL[${HEAD_LMS}]; vec4 lHQ[${HEAD_Q}];
+              if (vSkin > 0.5) {
+                headLoad(lFi, lFi > 7, lHL, lHQ);
+                if (headFineHere(vRest, lHL)) normal = headBump(normal, vRest, lQx, lQy, lVx, lVy, faceDirection, lHL, lHQ);
+              }
+            }`);
+      };
+      mat.customProgramCacheKey = () => `face-preview-head-2-${shells ? 1 : 0}`;
+      mat.needsUpdate = true;
     };
-    this.mat.customProgramCacheKey = () => 'face-preview-head-1';
-    this.mat.needsUpdate = true;
+    make(this.mat, false);
+    make(this.shellMat, true);
   }
 
   /** draw face `slot` with `q` (its numbers now) and the look, at `w` x `h` pixels */
@@ -236,17 +298,22 @@ export class FaceStage {
     if (!this.heads) return;
     const name = look.outfit && this.heads[look.outfit] ? look.outfit : isMan(slot) ? 'lp_m_tee' : 'lp_f_casual';
     const head = this.heads[name];
-    head.set(q, look, isMan(slot));
+    head.set(q, look, isMan(slot), this.shaped);
     this.slotU.value = slot;
+    this.hairU.value.set(...linear(hairColour(Math.max(0, Math.min(3, look.hair)))));
     if (!this.mesh || this.mesh.geometry !== head.geom) {
       if (this.mesh) this.pivot.remove(this.mesh);
+      if (this.shellMesh) this.mesh?.remove(this.shellMesh);
       this.mesh = new THREE.Mesh(head.geom, this.mat);
       this.pivot.add(this.mesh);
+      this.shellMesh = this.shaped ? new THREE.Mesh(head.shells, this.shellMat) : null;
+      if (this.shellMesh) { this.shellMesh.frustumCulled = false; this.mesh.add(this.shellMesh); }
     }
     // (the whole head and the neck at zoom 1, the eyes a little above the middle; or the whole person)
     // (closer in, the middle of the picture comes down from the eyes to the nose: the mouth and chin stay in view)
     if (this.framing === 'body') this.centre.set(0, head.kit.centre.y * 0.53, 0);
     else { this.centre.copy(head.kit.centre); this.centre.y -= 0.032 * Math.min(1, Math.max(0, (this.zoom - 1) / 1.2)); }
+    this.centre.y -= this.lower;
     this.mesh.position.set(-this.centre.x, -this.centre.y, -this.centre.z);
     this.pivot.rotation.y = this.turn;
     const dist = (this.framing === 'body' ? 4.4 : 0.8) / Math.max(0.35, this.zoom);
@@ -262,8 +329,9 @@ export class FaceStage {
   /** `lose`: give the context back at once (a canvas of the stage's own; never one a component may mount again, as
    *  React's development mode does: it would get the lost context back) */
   dispose(lose = false): void {
-    for (const h of Object.values(this.heads ?? {})) h.geom.dispose();
+    for (const h of Object.values(this.heads ?? {})) { h.geom.dispose(); h.shells.dispose(); }
     this.mat.dispose();
+    this.shellMat.dispose();
     this.renderer.dispose();
     if (lose) this.renderer.forceContextLoss();
   }

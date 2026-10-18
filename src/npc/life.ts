@@ -36,7 +36,8 @@ export interface LifeOptions {
 
 /** `start`: the group's first texel, as a one-value attribute every instance reads. `span`: how many of the snapshot's
  *  groups it draws, from `batch` on (a cast shadow draws a variant's three levels with one shape) */
-interface Group { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; start: THREE.InstancedBufferAttribute; batch: number; texels: number; off: boolean; span: number }
+/** `mul`: instances a record (the hair's layers: one a layer) */
+interface Group { mesh: THREE.Mesh; geom: THREE.InstancedBufferGeometry; start: THREE.InstancedBufferAttribute; batch: number; texels: number; off: boolean; span: number; mul: number }
 
 /** the same vertex buffers under another instance count and start (a model's shadow is drawn over a different run) */
 function alias(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
@@ -166,7 +167,7 @@ export class StreetLife {
     const variants = [2, 4, 6, 8][Math.min(3, q.lifeDetail)], own = q.peopleOwn;
     let veh: VehicleModels | null = null, ppl: PeopleModels | null = null;
     try {
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt) : null, q.people > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes) : null]);
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt) : null, q.people > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.hairShells > 0) : null]);
     } catch (e) {
       this.note = `no street life: its models are missing (${e instanceof Error ? e.message : String(e)})`;
       return;
@@ -190,7 +191,7 @@ export class StreetLife {
       mesh.visible = false;
       mesh.layers.set(this.o.layer);
       this.group.add(mesh);
-      const g = { mesh, geom, start, batch, texels, off: this.hidden.some((h) => name.startsWith(h)), span: 1 };
+      const g = { mesh, geom, start, batch, texels, off: this.hidden.some((h) => name.startsWith(h)), span: 1, mul: 1 };
       this.groups.push(g);
       return g;
     };
@@ -226,6 +227,17 @@ export class StreetLife {
       ppl.lods.forEach((levels, v) => levels.forEach((geom, level) => {
         if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level === 3 ? 0 : level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
       }));
+      // the Sketchfab people's hair's layers (src/npc/hairShell.ts; Quality.hairShells): a draw a variant at the close
+      // level, an instance a layer of a person (all of them within 1.5 m, fewer further out)
+      const layers = Math.max(0, Math.round(q.hairShells));
+      if (layers > 0) {
+        const hairClose = peopleMaterial(this.u, shared, ppl.anim, 0, false, ppl.look, layers, [1.5, 0.25]);
+        ppl.shells.forEach((levels, v) => levels.forEach((geom, level) => {
+          if (!geom) return;
+          const g = add(`hair${level}_${v}`, geom, hairClose, B.ped + v * PED_LEVELS + level, TEXELS.ped);
+          g.mul = layers;
+        }));
+      }
       // the dog's two levels; on presets with no near level both groups draw the lower one
       const dogMat = dogMaterial(this.u, shared, ppl.dogParts, ppl.dogPivots);
       for (const level of [0, 1]) {
@@ -332,9 +344,9 @@ export class StreetLife {
       let count = f[H.batch + g.batch * 2 + 1];
       for (let k = 1; k < g.span; k++) count += f[H.batch + (g.batch + k) * 2 + 1];
       if (count > 0 && g.start.array[0] !== start) { g.start.array[0] = start; g.start.needsUpdate = true; }
-      g.geom.instanceCount = count;
+      g.geom.instanceCount = count * g.mul;
       g.mesh.visible = count > 0 && !g.off;
-      if (g.span === 1) drawn += count;
+      if (g.span === 1 && g.mul === 1) drawn += count;
     }
     this.run(this.vehShadow, f, H.vehRun);
     this.run(this.vehCast, f, H.vehRun);

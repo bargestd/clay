@@ -53,6 +53,11 @@ export interface FaceParams {
   /** the philtrum: how much lower the mouth is (mm), its width and its depth (mm); the cupid's bow (mm); the mouth's
    *  corners (the oral commissures): raised (mm; below 0 lowered) and drawn in (mm) */
   philH: number; philW: number; philD: number; bow: number; cornerLift: number; cornerIn: number;
+  /** the forehead: its height above the brows (1: the model's), how far it leans back (-1 .. 1), the brow ridge and
+   *  its fullness (mm) */
+  foreH: number; foreSlope: number; browRidge: number; foreFull: number;
+  /** his beard's hair: how long (mm) and how thick (0 .. 1) */
+  beardLen: number; beardDense: number;
 }
 
 /** the order a face's numbers are saved in (the head's after the parts': a face saved before them reads as it was) */
@@ -60,20 +65,20 @@ const KEYS: (keyof FaceParams)[] = ['eyeW', 'eyeH', 'eyeLift', 'eyeTone', 'browT
   'shape', 'headW', 'headH', 'forehead', 'cheeks', 'jaw', 'jawCorner', 'faceLen',
   'nose', 'noseLen', 'noseTop', 'noseBase', 'bridge', 'hump', 'tipLift', 'tipOut',
   'chin', 'chinH', 'chinW', 'chinOut', 'chinPoint', 'cleft', 'double', 'fleshy', 'crooked',
-  'philH', 'philW', 'philD', 'bow', 'cornerLift', 'cornerIn'];
+  'philH', 'philW', 'philD', 'bow', 'cornerLift', 'cornerIn', 'foreH', 'foreSlope', 'browRidge', 'foreFull', 'beardLen', 'beardDense'];
 
 type Preset<K extends keyof FaceParams> = { name: string; v: Pick<FaceParams, K> };
 /** the face shapes (Kobina's reference: oval, round, square, heart, diamond, rectangle, triangle, inverted triangle) */
-export const SHAPES: Preset<'forehead' | 'cheeks' | 'jaw' | 'jawCorner' | 'faceLen'>[] = [
-  { name: 'As made', v: { forehead: 1, cheeks: 1, jaw: 1, jawCorner: 0, faceLen: 1 } },
-  { name: 'Oval', v: { forehead: 0.97, cheeks: 1, jaw: 0.9, jawCorner: -0.4, faceLen: 1.07 } },
-  { name: 'Round', v: { forehead: 1.03, cheeks: 1.06, jaw: 1.06, jawCorner: -0.9, faceLen: 0.92 } },
-  { name: 'Square', v: { forehead: 1.05, cheeks: 1.02, jaw: 1.1, jawCorner: 1, faceLen: 0.97 } },
-  { name: 'Heart', v: { forehead: 1.08, cheeks: 1.03, jaw: 0.86, jawCorner: -0.5, faceLen: 1 } },
-  { name: 'Diamond', v: { forehead: 0.9, cheeks: 1.09, jaw: 0.9, jawCorner: -0.2, faceLen: 1.04 } },
-  { name: 'Rectangle', v: { forehead: 1.03, cheeks: 1, jaw: 1.05, jawCorner: 0.7, faceLen: 1.12 } },
-  { name: 'Triangle (pear)', v: { forehead: 0.9, cheeks: 0.98, jaw: 1.12, jawCorner: 0.6, faceLen: 1 } },
-  { name: 'Inverted triangle', v: { forehead: 1.1, cheeks: 1.03, jaw: 0.86, jawCorner: 0.3, faceLen: 1.02 } },
+export const SHAPES: Preset<'forehead' | 'cheeks' | 'jaw' | 'jawCorner' | 'faceLen' | 'chinW'>[] = [
+  { name: 'As made', v: { forehead: 1, cheeks: 1, jaw: 1, jawCorner: 0, faceLen: 1, chinW: 1 } },
+  { name: 'Oval', v: { forehead: 0.97, cheeks: 1, jaw: 0.94, jawCorner: 0.1, faceLen: 1.06, chinW: 1 } },
+  { name: 'Round', v: { forehead: 1.03, cheeks: 1.07, jaw: 1.07, jawCorner: 0.3, faceLen: 0.92, chinW: 1.25 } },
+  { name: 'Square', v: { forehead: 1.05, cheeks: 1.03, jaw: 1.08, jawCorner: 0.6, faceLen: 0.97, chinW: 1.4 } },
+  { name: 'Heart', v: { forehead: 1.08, cheeks: 1.03, jaw: 0.88, jawCorner: -0.5, faceLen: 1, chinW: 0.6 } },
+  { name: 'Diamond', v: { forehead: 0.9, cheeks: 1.1, jaw: 0.9, jawCorner: -0.3, faceLen: 1.04, chinW: 0.75 } },
+  { name: 'Rectangle', v: { forehead: 1.03, cheeks: 1, jaw: 1.05, jawCorner: 0.5, faceLen: 1.12, chinW: 1.3 } },
+  { name: 'Triangle (pear)', v: { forehead: 0.9, cheeks: 0.98, jaw: 1.1, jawCorner: 0.4, faceLen: 1, chinW: 1.3 } },
+  { name: 'Inverted triangle', v: { forehead: 1.1, cheeks: 1.04, jaw: 0.88, jawCorner: -0.2, faceLen: 1.02, chinW: 0.8 } },
 ];
 /** the noses */
 export const NOSES: Preset<'noseLen' | 'noseTop' | 'noseBase' | 'bridge' | 'hump' | 'tipLift' | 'tipOut'>[] = [
@@ -91,18 +96,18 @@ export const NOSES: Preset<'noseLen' | 'noseTop' | 'noseBase' | 'bridge' | 'hump
  *  their height, width and protrusion, the rest a form of their own */
 export const CHINS: Preset<'chinH' | 'chinW' | 'chinOut' | 'chinPoint' | 'cleft' | 'double' | 'fleshy' | 'crooked'>[] = [
   { name: 'As made', v: { chinH: 1, chinW: 1, chinOut: 0, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Cleft', v: { chinH: 1, chinW: 1.04, chinOut: 0.5, chinPoint: 0, cleft: 1, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Double', v: { chinH: 1, chinW: 1.06, chinOut: 0, chinPoint: 0, cleft: 0, double: 1, fleshy: 0.4, crooked: 0 } },
-  { name: 'Weak or receding', v: { chinH: 0.95, chinW: 1, chinOut: -4, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Protruding', v: { chinH: 1.03, chinW: 1, chinOut: 4, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Square', v: { chinH: 1, chinW: 1.15, chinOut: 0.5, chinPoint: -1, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Round', v: { chinH: 1, chinW: 1.06, chinOut: 0, chinPoint: -0.3, cleft: 0, double: 0, fleshy: 0.3, crooked: 0 } },
-  { name: 'Pointed', v: { chinH: 1.06, chinW: 0.85, chinOut: 1, chinPoint: 1, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Long', v: { chinH: 1.3, chinW: 1, chinOut: 0.5, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Short', v: { chinH: 0.75, chinW: 1, chinOut: 0, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Fleshy', v: { chinH: 1, chinW: 1.06, chinOut: 1, chinPoint: 0, cleft: 0, double: 0.3, fleshy: 1, crooked: 0 } },
-  { name: 'Narrow', v: { chinH: 1, chinW: 0.8, chinOut: 0, chinPoint: 0.3, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
-  { name: 'Wide', v: { chinH: 1, chinW: 1.25, chinOut: 0, chinPoint: -0.3, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Cleft', v: { chinH: 1, chinW: 1.2, chinOut: 1, chinPoint: 0, cleft: 1, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Double', v: { chinH: 1, chinW: 1.15, chinOut: 0, chinPoint: 0, cleft: 0, double: 1, fleshy: 0.5, crooked: 0 } },
+  { name: 'Weak or receding', v: { chinH: 0.92, chinW: 0.95, chinOut: -6, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Protruding', v: { chinH: 1.05, chinW: 1.05, chinOut: 6, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Square', v: { chinH: 1, chinW: 1.8, chinOut: 1, chinPoint: -1, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Round', v: { chinH: 1, chinW: 1.35, chinOut: 0, chinPoint: -0.3, cleft: 0, double: 0, fleshy: 0.3, crooked: 0 } },
+  { name: 'Pointed', v: { chinH: 1.1, chinW: 0.5, chinOut: 1.5, chinPoint: 1, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Long', v: { chinH: 1.4, chinW: 1, chinOut: 1, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Short', v: { chinH: 0.7, chinW: 1.05, chinOut: 0, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Fleshy', v: { chinH: 1, chinW: 1.25, chinOut: 2, chinPoint: 0, cleft: 0, double: 0.3, fleshy: 1, crooked: 0 } },
+  { name: 'Narrow', v: { chinH: 1, chinW: 0.6, chinOut: 0, chinPoint: 0.3, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
+  { name: 'Wide', v: { chinH: 1, chinW: 1.7, chinOut: 0, chinPoint: -0.3, cleft: 0, double: 0, fleshy: 0, crooked: 0 } },
   { name: 'Crooked', v: { chinH: 1, chinW: 1, chinOut: 0, chinPoint: 0, cleft: 0, double: 0, fleshy: 0, crooked: 1 } },
 ];
 const pick = <T extends { name: string }>(list: T[], name: string): number => Math.max(0, list.findIndex((p) => p.name === name));
@@ -110,32 +115,34 @@ const pick = <T extends { name: string }>(list: T[], name: string): number => Ma
 /** a face with a shape, a nose and a chin of the lists, and its mouth (philtrum height, depth; cupid's bow; corners) */
 const f = (eyeW: number, eyeH: number, eyeLift: number, eyeTone: number, browThick: number, browLift: number, browArch: number,
   lipW: number, lipH: number, lipTint: number, beard: number, liner: boolean, lashes: boolean,
-  shape: string, nose: string, chin: string, [philH, philD, bow, cornerLift]: number[], [headW, headH] = [1, 1]): FaceParams => {
+  shape: string, nose: string, chin: string, [philH, philD, bow, cornerLift]: number[], [headW, headH] = [1, 1], [browRidge, foreSlope] = [0, 0]): FaceParams => {
   const sh = pick(SHAPES, shape), no = pick(NOSES, nose), ch = pick(CHINS, chin);
   return { eyeW, eyeH, eyeLift, eyeTone, browThick, browLift, browArch, lipW, lipH, lipTint, beard, liner, lashes,
     shape: sh, headW, headH, ...SHAPES[sh].v, nose: no, ...NOSES[no].v, chin: ch, ...CHINS[ch].v,
-    philH, philW: 10, philD, bow, cornerLift, cornerIn: 0 };
+    philH, philW: 10, philD, bow, cornerLift, cornerIn: 0, foreH: 1, foreSlope, browRidge, foreFull: 0,
+    beardLen: beard === 1 ? 9 : beard === 3 ? 2.5 : 6, beardDense: 0.85 };
 };
 
 /** the faces as they come (the first four of each sex are the ones the pack used to bake; 5, 7 and 13 are the
- *  simulation's older faces), each with a shape, a nose and a chin of its own */
+ *  simulation's older faces): the heads as made (Kobina, 18 Oct 2026: "looks like you broke the default appearance"),
+ *  the eyes, brows, lips and beards their own */
 export const FACE_DEFAULTS: readonly FaceParams[] = [
-  f(1, 1, 0, 0.1, 1, 0, 0, 1, 1, 0.1, 1, false, false, 'Oval', 'Broad', 'As made', [1.5, 0.6, 0.5, 0]),
-  f(1.06, 1.08, 0, 0.3, 1.35, -0.6, 0, 1, 1, 0, 0, false, false, 'Square', 'Nubian', 'Square', [2, 0.7, 0.4, 0], [1.02, 1]),
-  f(1, 1, 0, 0.15, 1, 2, 1.5, 1.04, 1.3, 0.15, 2, false, false, 'Round', 'Broad', 'Round', [1, 0.5, 0.3, 0.5]),
-  f(0.96, 0.92, 0, 0.05, 0.8, 0, 0, 1.06, 1.1, 0.05, 3, false, false, 'Rectangle', 'Straight', 'Cleft', [2, 0.6, 0.5, 0], [0.98, 1.03]),
-  f(1.03, 0.95, 0.5, 0.2, 1.15, 1, 0.5, 0.97, 1.15, 0.1, 0, false, false, 'Diamond', 'Button', 'Pointed', [1.5, 0.6, 0.4, 0.5]),
-  f(0.94, 0.88, -0.5, 0.1, 1.2, -0.5, 1, 1.05, 0.95, 0, 3, false, false, 'Square', 'Flat', 'Double', [2.5, 0.8, 0.3, -1], [1.03, 1]),
-  f(1.08, 1.05, 0, 0.4, 0.9, 1.5, 2, 1.02, 1.2, 0.2, 2, false, false, 'Heart', 'Upturned', 'Weak or receding', [1, 0.5, 0.5, 0.5]),
-  f(0.97, 0.9, 0, 0.1, 1.3, 0, 0.5, 1.08, 1, 0.05, 1, false, false, 'Round', 'Broad', 'Fleshy', [2, 0.7, 0.3, -1], [1.02, 0.98]),
-  f(1, 1, 0, 0.15, 1, 0, 0, 1, 1, 0.3, 0, true, true, 'Oval', 'Button', 'As made', [1.5, 0.6, 0.9, 0.5]),
-  f(1.07, 1.1, 0, 0.3, 0.75, 0, 0, 1, 1, 0.4, 0, true, true, 'Heart', 'Straight', 'Pointed', [1, 0.5, 1, 0.5]),
-  f(1, 1, 0, 0.1, 1, 0, 0, 1.06, 1.35, 0.5, 0, false, true, 'Round', 'Broad', 'Round', [1.5, 0.6, 0.7, 0]),
-  f(0.95, 0.9, 0, 0.2, 1, 2.5, 2, 0.96, 1.1, 0.25, 0, true, true, 'Diamond', 'Nubian', 'Narrow', [2, 0.6, 0.8, 0.5]),
-  f(1.04, 1.04, 0.5, 0.45, 0.9, 1, 1, 1.02, 1.2, 0.6, 0, true, false, 'Inverted triangle', 'Upturned', 'As made', [1, 0.5, 1, 0]),
-  f(0.95, 0.88, -0.5, 0.1, 0.85, -0.5, 0.5, 1.04, 0.95, 0.1, 0, false, false, 'Square', 'Broad', 'Double', [2, 0.7, 0.4, -1]),
-  f(1.1, 1, 0, 0.2, 0.8, 1.5, 1.5, 0.98, 1.25, 0.7, 0, true, true, 'Rectangle', 'Greek', 'As made', [1.5, 0.6, 0.9, 0.5], [0.98, 1.02]),
-  f(0.98, 1.06, 0, 0.35, 1.1, 0.5, 0, 1.04, 1.15, 0.35, 0, false, true, 'Triangle (pear)', 'Flat', 'Wide', [1.5, 0.6, 0.6, 0]),
+  f(1, 1, 0, 0.1, 1, 0, 0, 1, 1, 0.1, 1, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1.06, 1.08, 0, 0.3, 1.35, -0.6, 0, 1, 1, 0, 0, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1, 1, 0, 0.15, 1, 2, 1.5, 1.04, 1.3, 0.15, 2, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(0.96, 0.92, 0, 0.05, 0.8, 0, 0, 1.06, 1.1, 0.05, 3, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1.03, 0.95, 0.5, 0.2, 1.15, 1, 0.5, 0.97, 1.15, 0.1, 0, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(0.94, 0.88, -0.5, 0.1, 1.2, -0.5, 1, 1.05, 0.95, 0, 3, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1.08, 1.05, 0, 0.4, 0.9, 1.5, 2, 1.02, 1.2, 0.2, 2, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(0.97, 0.9, 0, 0.1, 1.3, 0, 0.5, 1.08, 1, 0.05, 1, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1, 1, 0, 0.15, 1, 0, 0, 1, 1, 0.3, 0, true, true, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1.07, 1.1, 0, 0.3, 0.75, 0, 0, 1, 1, 0.4, 0, true, true, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1, 1, 0, 0.1, 1, 0, 0, 1.06, 1.35, 0.5, 0, false, true, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(0.95, 0.9, 0, 0.2, 1, 2.5, 2, 0.96, 1.1, 0.25, 0, true, true, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1.04, 1.04, 0.5, 0.45, 0.9, 1, 1, 1.02, 1.2, 0.6, 0, true, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(0.95, 0.88, -0.5, 0.1, 0.85, -0.5, 0.5, 1.04, 0.95, 0.1, 0, false, false, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(1.1, 1, 0, 0.2, 0.8, 1.5, 1.5, 0.98, 1.25, 0.7, 0, true, true, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
+  f(0.98, 1.06, 0, 0.35, 1.1, 0.5, 0, 1.04, 1.15, 0.35, 0, false, true, 'As made', 'As made', 'As made', [0, 0, 0, 0]),
 ];
 
 /** what each control may go to */
@@ -146,8 +153,10 @@ export const FACE_RANGES: Partial<Record<keyof FaceParams, [number, number, numb
   headW: [0.85, 1.15, 0.005], headH: [0.88, 1.12, 0.005],
   forehead: [0.85, 1.15, 0.005], cheeks: [0.85, 1.15, 0.005], jaw: [0.8, 1.2, 0.005], jawCorner: [-1, 1, 0.05], faceLen: [0.85, 1.15, 0.005],
   noseLen: [0.8, 1.2, 0.005], noseTop: [0.8, 1.3, 0.005], noseBase: [0.8, 1.45, 0.005], bridge: [-1, 1, 0.05], hump: [-1, 1, 0.05], tipLift: [-1, 1, 0.05], tipOut: [-1, 1, 0.05],
-  chinH: [0.7, 1.35, 0.005], chinW: [0.75, 1.3, 0.005], chinOut: [-5, 5, 0.1],
+  chinH: [0.6, 1.5, 0.005], chinW: [0.4, 2.2, 0.01], chinOut: [-8, 8, 0.1],
   philH: [-3, 5, 0.1], philW: [6, 16, 0.1], philD: [0, 1.5, 0.05], bow: [0, 1.5, 0.05], cornerLift: [-3, 3, 0.1], cornerIn: [-1, 3, 0.1],
+  foreH: [0.85, 1.2, 0.005], foreSlope: [-1, 1, 0.05], browRidge: [-2, 4, 0.1], foreFull: [-2, 4, 0.1],
+  beardLen: [1, 25, 0.5], beardDense: [0, 1, 0.01],
 };
 
 export const isMan = (slot: number): boolean => slot < 8;
@@ -202,7 +211,8 @@ export function setFace(slot: number, p: FaceParams): void {
     p.headW, p.headH, p.forehead, p.cheeks, p.jaw, p.jawCorner, p.faceLen, p.noseLen,
     p.noseTop, p.noseBase, p.bridge, p.hump, p.tipLift, p.tipOut, p.chinH, p.chinW,
     p.chinOut, p.chinPoint, p.cleft, p.double, p.fleshy, p.crooked, p.philH, p.philW,
-    p.philD, p.bow, p.cornerLift, p.cornerIn], slot * FACE_VEC4 * 4);
+    p.philD, p.bow, p.cornerLift, p.cornerIn, p.foreH, p.foreSlope, p.browRidge, p.foreFull,
+    p.beardLen, p.beardDense, 0, 0], slot * FACE_VEC4 * 4);
   if (faceTex) faceTex.needsUpdate = true;
 }
 
@@ -216,11 +226,14 @@ loadFaces(undefined);
 /** the brows' half width: their arch is highest in the middle and nothing at their ends */
 export const BROW_HALF = 0.03;
 
-/** where a face part's vertex goes for this face: `p` its rest place, `off` its offset from its part's centre */
-export function shapeFace(kind: number, p: readonly number[], off: readonly number[], q: FaceParams, out: number[]): void {
+/** where a face part's vertex goes for this face: `p` its rest place, `off` its offset from its part's centre. `fields`:
+ *  the eyes' and lips' sizes are the head's fields (headMorph.ts, in the shader), and only the brows are shaped here */
+export function shapeFace(kind: number, p: readonly number[], off: readonly number[], q: FaceParams, out: number[], fields = false): void {
   out[0] = p[0]; out[1] = p[1]; out[2] = p[2];
   if (kind === K.brow) {
     out[1] += off[1] * (q.browThick - 1) + q.browLift / 1000 + (q.browArch / 1000) * Math.max(0, 1 - (off[0] / BROW_HALF) ** 2);
+  } else if (fields) {
+    return;
   } else if (kind === K.lips) {
     out[0] += off[0] * (q.lipW - 1);
     out[1] += off[1] * (q.lipH - 1);

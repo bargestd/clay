@@ -86,6 +86,9 @@ export interface PeopleLook {
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
   lods: (THREE.BufferGeometry | null)[][];
+  /** [variant][level]: the hair's layers' triangles (src/npc/hairShell.ts) at the close level, the only one that has
+   *  them: the near level's hair's triangles over the near level's vertices; null where there are none or none are drawn */
+  shells: (THREE.InstancedBufferGeometry | null)[][];
   dog: THREE.BufferGeometry[];
   dogParts: Record<string, number>; dogPivots: Record<string, number[]>;
   anim: THREE.DataTexture;
@@ -240,6 +243,27 @@ function personGeometry(buf: ArrayBuffer, L: LodRec, stride = 28): { geom: THREE
   return { geom: g, bytes: pos.byteLength + nrm.byteLength + si.byteLength * 2 + ra.byteLength + hair.byteLength + (child?.byteLength ?? 0) + (L.nt ?? 0) * 6 };
 }
 
+/** a person's hair's triangles alone (a Sketchfab hairstyle's or beard's: region HAIR, and a style's bit or a beard's
+ *  kind), over the person's own vertices: the hair's layers draw them (src/npc/hairShell.ts) */
+function shellGeometry(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry | null {
+  const ra = g.attributes.aRA.array as Uint8Array, hair = g.attributes.aHair.array as Uint16Array, idx = g.index!.array as Uint16Array;
+  const own = (i: number) => {
+    const kind = (hair[i] >> 8) & 127;
+    return ra[i * 4] === HAIR_REGION && hair[i] >= 0x8000 && ((hair[i] & 255) > 0 || (kind >= 6 && kind <= 8));
+  };
+  const out: number[] = [];
+  for (let t = 0; t < idx.length; t += 3) if (own(idx[t]) && own(idx[t + 1]) && own(idx[t + 2])) out.push(idx[t], idx[t + 1], idx[t + 2]);
+  if (!out.length) return null;
+  const s = new THREE.InstancedBufferGeometry();
+  for (const k in g.attributes) s.setAttribute(k, g.attributes[k]);
+  s.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1));
+  s.boundingSphere = g.boundingSphere;
+  s.instanceCount = 0;
+  return s;
+}
+/** the people's hair region (tools/npc/people/rig.py HAIR) */
+const HAIR_REGION = 4;
+
 /** numbers per variant in PeopleModels.variants */
 export const VTAB = 6;
 
@@ -248,7 +272,8 @@ export const VTAB = 6;
  *  within a few metres) */
 /** `art`: Quality.lifeArt (painted faces on the nearest people, prints at the near and middle levels) */
 /** `close`: the Sketchfab people's close level is drawn (Quality.lifeClose): its file is fetched */
-export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0): Promise<PeopleModels> {
+/** `shells`: the hair's layers are drawn (Quality.hairShells): the Sketchfab variants' near and close hair alone */
+export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0, shells = false): Promise<PeopleModels> {
   const [meta, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
     detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
   const buf00 = close && own > 0 && meta.closeFile ? await bin(root + meta.closeFile).catch(() => null) : null;
@@ -257,13 +282,19 @@ export async function loadPeople(root: string, variants: number, own: number, de
     ? await Promise.all([image(root + meta.faces.file, 2), meta.faces.forms ? image(root + meta.faces.forms, 2, false) : null]) : [null, null];
   let bytes = (faces?.bytes ?? 0) + (forms?.bytes ?? 0);
   const lods: (THREE.BufferGeometry | null)[][] = [];
+  const shellGeoms: (THREE.InstancedBufferGeometry | null)[][] = [];
   const shown = [...meta.variants.filter((V) => !V.own).slice(0, variants), ...meta.variants.filter((V) => V.own).slice(0, own)].slice(0, MAX_VARIANT);
   const vtab = new Float32Array(MAX_VARIANT * VTAB);
   for (let v = 0; v < shown.length; v++) {
     const V = shown[v];
     const mk = (b: ArrayBuffer, L: LodRec) => { const r = personGeometry(b, L, meta.vertex); bytes += r.bytes; return r.geom; };
     const closeGeom = buf00 && V.lods[3] ? mk(buf00, V.lods[3]) : null;
-    lods.push([buf0 ? mk(buf0, V.lods[0]) : null, mk(buf, V.lods[1]), mk(buf, V.lods[2]), closeGeom]);
+    const nearGeom = buf0 ? mk(buf0, V.lods[0]) : null;
+    lods.push([nearGeom, mk(buf, V.lods[1]), mk(buf, V.lods[2]), closeGeom]);
+    // (the close level's hair's layers: the near level's hair's triangles, a quarter as many as the close level's, over
+    // the near level's vertices; the close level's smoothed hair lies just inside them)
+    const hairOf = (g: THREE.BufferGeometry | null) => { const r = shells && V.own && g ? shellGeometry(g) : null; if (r) bytes += r.index!.array.byteLength; return r; };
+    shellGeoms.push([null, null, null, closeGeom ? hairOf(nearGeom) : null]);
     // what it wears, as the simulation's bits (wasm/accra-sim ped.rs VK_*), and its closed shoe
     const kind = (V.dress ? 1 : 0) | (V.skirt ? 2 : 0) | (V.suit ? 4 : 0) | (V.formal ? 8 : 0) | (V.sport ? 16 : 0) | (V.load ? 32 : 0) | (V.print ? 64 : 0)
       | (V.beach ? 128 : 0) | (V.own ? 256 : 0) | (closeGeom ? 512 : 0);
@@ -280,7 +311,7 @@ export async function loadPeople(root: string, variants: number, own: number, de
   bytes += meta.frames * w * 8;
   const clips = new Float32Array(N_CLIP * 3);
   meta.clips.slice(0, N_CLIP).forEach((c, k) => clips.set([c.row, c.len, c.stride], k * 3));
-  return { lods, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
+  return { lods, shells: shellGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
     look: { frames: meta.frames, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,

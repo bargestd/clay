@@ -910,3 +910,106 @@ No difference the machine could resolve: the frame was the main thread's (`cpu` 
 interval), so the vertex and pixel work hides under it here. Draws and triangles unchanged by the shapes (Makola 361 /
 4.26 M with, 362 / 4.27 M without). GPU memory +2.5 kB (the faces' texture). Files the same sizes. Not measured: a
 GPU-bound frame (a quiet machine, a slower GPU), Low and Medium, a phone.
+
+### Bald by default, the hair bolted on, the seams gone (18 Oct, late)
+
+Kobina: "add padding to the setting panel; let's add forehead settings; then let's upgrade the hair ... the part the
+hairs join the face is messed up (especially visible when you set male facial hair to none) ... remove the default
+hairs that come with the models, making them bald by default; smoothen out where the hairs (face + head) join the face
+... then we can bolt on head and face hair ... hair that looks like hair up close and degrades the farther the camera
+is", and, with two crops of the prototype's pictures: "don't forget to remove the cheek, jawline, chin area seams".
+
+- **Panel**: the library's controls are the dock's panel body (`<Panel body>`) with 12/14 px round them.
+- **Forehead** (`headMorph.ts`, a texel more a face): height above the brows (the crown and what it carries with it),
+  slope, brow ridge, fullness; the men's faces come with a little ridge and slope. The face's numbers are 48 now (the
+  beard's hair length and density are among them).
+- **Bald** (`lowpoly.head_skin`): the cap of hair (the model's cranium) drawn in 12 mm as skin, his beard 6 mm as skin
+  (`scalp`, `shaven`), both in the body's skin, so the close level subdivides them with the face as one piece. Then a band
+  2.5 cm either side of where they meet the face smoothed (Taubin), the face's own vertices in it too: the beard and the
+  cap rose steeply from the face at their edges, and drawn in kept that rise as the ridges round the cheek and the jaw
+  that Kobina circled. The cap moves as its scalp did, so every hairstyle's edge stays on the face. The face keeps the
+  model's normals (they hide a crease down its middle); the scalp, his lower face and the moved band take theirs from
+  their shape, welded where they meet. His lower face's normals are smoothed by distance (6 mm): it is the beard's keel
+  drawn in, and with a light from one side half his chin was lit and half dark along a line. The baked occlusion is
+  smoothed over the head's skin, its halves as one (blotchy at the close level, and not the same either side of the
+  middle). Prototype tried and dropped: subdividing his beard before drawing it in (its new edge points broke the seam),
+  pushing his chin forward (no change to the light).
+- **The hair bolted on**: each hairstyle (as before, made from the cap) and each beard (now layers over his drawn-in face,
+  lifted 2.5 / 2.5 / 0.8 mm for full, goatee and short, each coming down to the skin at its own edge, so a goatee's
+  edge is no longer 6 mm proud) is a surface whose colour, shading, roughness, sheen and grain become the skin's at its
+  edge (`lCover` from the ramp; in lowpoly its normals and occlusion the skin's under it there): the hairline is soft,
+  and where it touches the skin it cannot be told from it (pale facets at the temple were the shading rules differing).
+  Over it, within the close level's reach, layers of hairs (`src/npc/hairShell.ts`, `Quality.hairShells`: High 12,
+  Ultra 16, Low and Medium 0): one instanced draw a variant, an instance a layer of a person, out along the head-shaped
+  normal by the style's hair length (`hair.ts`: length, density, curl, editable in the Hair tab; a fade shorter low on
+  the sides; his beard's from his face), fewer with distance (all within 1.5 m, half at 3 m, a quarter beyond), each
+  pixel kept only if it falls on a hair (coils that wind as they rise, taper, uneven tips, fewer at the hairline, darker
+  at the root; no finer than 1.6 pixels, so they do not shimmer). Plaits and locs have a twist painted along them.
+  The editor's picture draws sixteen layers by the same GLSL.
+- **LOD**: the plain colour (far), the surface (middle), the surface with its grain (near, to 13 m on High), layers at
+  the close level, 12 within 1.5 m down to 3 at 5 m (High).
+
+Reshaped on the budget: the first build had layers at the near level too (a third as many) and the close level's own
+hair (10,000 triangles a variant, all styles'): at the people close-up, triangles 4.40 -> 5.12 M with them (+16%, over
+High's +5% for one feature at the densest point). Now only the close level has layers, drawn from the near level's hair
+(2,500 triangles a variant): the close-up 4.42 M without, 4.39 / 4.41 M with (two runs); La beach 2.52 -> 2.53 / 2.67
+(the second with several Sketchfab people within 5 m: about 30,000 triangles each). At 5 to 13 m a hair is less than a
+pixel deep: no layers there.
+
+Cost (`lifeprof`, High, 1920 x 1080, 3 rounds x 240 frames): not resolvable. The machine's load was 18 to 24 (other
+sessions' browsers), every frame 17.5 to 20 ms and the main thread's (`cpu` the whole interval); street life on - off was
+-0.2 to +0.4 ms with and without layers alike. Draws +1 a variant with a person within reach. Pack sizes: the near level
+2.57 -> 2.59 MB, the close level 2.49 -> 2.57 (the scalp). Not measured: a quiet machine, a GPU-bound frame, Ultra.
+Checked in the editor (every style, beards on and off, a neutral face, no console errors) and in the game (the beach's
+woman and a man with locs at 1.5 m, the close level).
+
+### The face's features again, against Kobina's references (18 Oct, night)
+
+Kobina: "looks like you broke the default appearance ... the lips and eyes are detached such that, making them small
+leaves spaces around them ... now the chin is completely broken ... they look like upside down pyramids ... changing the
+values don't change much ... look at the facial feature references I attached earlier and fix them. also break the
+facial features settings groups into panel groups."
+
+What was wrong, found with `tools/npc/facesheet.html` (new: the editor's preview in a grid, any faces, settings and
+angles, without the game; `node tools/npc/facesheet.mjs out.jpg '<cells>' cols`, about 2 s a sheet):
+- The defaults: every face had been given a shape, a nose and a chin from the lists, and the lists were crude. With all
+  of it neutral the faces were as Kobina liked them. The sixteen are as made again (their eyes, brows, lips, beards and
+  make-up their own).
+- Narrowing the jaw scaled the lower face's width by height in a straight taper: from the ear to the chin a V.
+- His chin: a smoothing pass meant to round the drawn-in beard's keel shrank the chin. Removed.
+- The eyes and lips were resized about their own centres alone; the face has holes for them.
+
+Now:
+- **The jaw line** is a curve, half width c + (w - c)(1 - t^n)^(1/n) from the mouth's height (t 0) to the menton (t 1),
+  fitted to each head as made from a front silhouette of its face (`lowpoly._outline`: the man n 1.6, chin 8 mm; the
+  woman n 1.2, chin 6 mm, the V she was modelled with). Jaw sets w, Chin width sets c, Jaw corners bend n (towards 1
+  square: n + 0.9; towards -1 a point); the width scale is target over model at each height, capped 0.75 to 1.3 (her
+  V-shaped jaw made square bulged and folded at 1.45), handed over from the widths above across 2.6 cm, and under the
+  jaw line a point takes the scale of the jaw line above it (a smooth max over 1 cm: the kink of a plain max showed as a
+  crease), so the underside stays on the jaw (taken at its own height it tore away from it). The fades that keep the neck
+  and the back of the head out now lie below the jaw line (10 cm, the top of the neck widening with a wide jaw) and
+  behind the ears (inside them the jaw was only partly moved: a crease at mouth height). The jaw corners' pull downwards
+  is gone (a lump under a square jaw).
+- **The eyes and lips** are fields over the head: each eye's width and height about its centre (lowpoly landmarks: an
+  eye's centre and half sizes), raised; the lips' width and fullness about the mouth's middle, the lips pushed out as
+  they fill; the skin round them going with them out to 2.3 and 2.6 times their size. The shader no longer moves those
+  parts alone (only with Quality.faceShapes 0); the brows are as before.
+- **The presets** redone: the eight shapes set forehead, cheekbones, jaw, jaw corners, length and chin width; the
+  thirteen chins with ranges that show (height 0.6 to 1.5, width 0.4 to 2.2, protrusion -8 to 8 mm). The nose's base
+  falls off over 1.6 cm and the bridge's middle over 1.2 cm (creases under wide nostrils, between the eyes on a flat
+  bridge).
+- **The panel**: Head (Shape, Forehead, Size), Eyes, Brows, Nose (Shape, Profile), Lips (Lips, Philtrum, Cupid's bow,
+  Corners), Chin, Beard or Make-up: a panel group each.
+
+Landmarks are eight vec4 a head now (people.json `heads`, 32 numbers). Checked with face sheets (eyes and lips at their
+limits, the eight shapes and the thirteen chins on both heads, front, three-quarter and side, the noses) and in the
+editor (the window, no console errors). Cost: the same vertex fields, a few more operations a head vertex; not measured.
+
+Kobina then: "the male chin is still pointy". His chin of skin is his beard drawn in, and the beard's chin was narrow:
+its sides fell 19 mm back within 2.5 cm of the middle and its bottom closed to a V, sloping back from the lower lip.
+`lowpoly._chin` (before the head's seam band is smoothed, so the beards' layers, made from his drawn-in face, follow):
+wider by 1.55 at its bottom, less upwards to nothing by the lower lip and less outwards to nothing at 4.8 cm (a U from
+the front), its pad 4 mm forward 1.9 cm under the lower lip, the sides of its bottom 3 mm down; nothing moves at its own
+edges (the lips' hole, where it meets the face). Tried and dropped: filling the sides of the keel (it left the middle a
+groove), a parabola across it through the middle (the sections were already round: it was the width). Checked on face
+sheets: no beard front, three-quarter and side, each beard, two other men's faces.
