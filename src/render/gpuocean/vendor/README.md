@@ -23,15 +23,18 @@ for f in atmosphere wave_common wave_field ocean foam filmfoam; do diff "$S/shad
 | `shaders/wave_field.wgsl`, `foam.wgsl`, `filmfoam.wgsl` | no | |
 | `chain.js` | `SLOPE`, `cols` | `SLOPE` 0.15 → 0.06, the game's beach above the waterline; the number of columns simulated is a field (`cols`), so the host can leave the island's 96 out |
 | `presets.js` | cut out | the `PRESETS` table of `src/ui.js`, lines unchanged, exported (the river, lake and lagoon looks of the inland water) |
-| `spec.js` | cut out | the `SPEC` table of `src/ui.js` (its panel's groups and controls; lines 21-230 of the working tree on 15 Oct 2026), lines unchanged, exported: the editor's Sea and Inland water rows make their fields from its water groups (`src/editor/panels/sea.tsx`, `waterBodies.tsx`) |
+| `spec.js` | cut out | the `SPEC` table of `src/ui.js` (its panel's groups and controls; lines 21-230 of the working tree on 15 Oct 2026), lines unchanged but two controls added (the wind speed, first of the waves, with a `hint`; and a group of its own, `edge`, with the inland water's edge offset, marked `inland` so the sea's Properties leave it out), exported: the editor's Sea and Inland water rows make their fields from its water groups (`src/editor/panels/sea.tsx`, `waterBodies.tsx`) |
 | `foam.js` | `bind()` | takes extra bind group entries (the sea bed the terrain function now reads) |
-| `ocean.js` | bindings, `update()`, pipelines | bindings 13, 14, 16, 17, 18 (sea bed, host uniforms, water level, sheltered water); the layers' scrolls absorb the floating origin; each gravity layer's slope variance in its unused `scroll.z`; the coast table's valid stretch in the unused `padC` / `qPad1`; with `opts.auxFormat`, `envGridPipeline` and `envRibbonPipeline` (the surface with a second target, `fs_env`) |
-| `shaders/wave_common.wgsl` | `coastSDF`, `terrainHeight` | read the game's coast field and heightmaps (`accraSea`) instead of the baked 768 m SDF; `AccraUniforms`; `accraInland`; for inland water `accraPond` and `accraLevel`; `accraCalm` |
+| `ocean.js` | bindings, `update()`, pipelines | bindings 13, 14, 16, 17, 18 (sea bed, host uniforms, water level, sheltered water); the layers' scrolls absorb the floating origin; each gravity layer's slope variance in its unused `scroll.z`; the coast table's valid stretch in the unused `padC` / `qPad1`; with `opts.auxFormat`, `envGridPipeline` and `envRibbonPipeline` (the surface with a second target, `fs_env`); the water's clock (its `time`, the layers' and ripples' phases) runs at `params.windSpeed` (1 when absent), the foam's life in real seconds |
+| `shaders/wave_common.wgsl` | `coastSDF`, `terrainHeight` | read the game's coast field and heightmaps (`accraSea`) instead of the baked 768 m SDF; `AccraUniforms`; `accraInland`; for inland water `accraPond` and `accraLevel`; `accraCalm`; `accra.shore.z` (the inland edge offset) |
 | `shaders/atmosphere.wgsl` | 1 line | cloud shadows take the floating origin |
 | `shaders/ocean.wgsl` | see below | |
 
 `ocean.wgsl`:
 
+- **Inland water's solid edge** (18 Oct 2026): for inland water (`accra.levelRect.w`) the coverage is a step on the
+  shore field, `accra.shore.z` m (the edge offset) inside the game's own water edge, smoothed over a pixel, in place of
+  the thin column's fade, and no sand of gpuocean's own is drawn where it thins. The sea is as it was.
 - **The editor's reflection switches** (17 Oct 2026): `accra.frame.z` scales the sky's reflection and `.w` the sun's
   glitter (`mix(water, skyR, fresnel * z) + spec * w`; 1 and 1 are gpuocean's own).
 - **A second target for the game's reflection of its surroundings** (17 Oct 2026): gpuocean's `fs` is now `fsMain`,

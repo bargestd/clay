@@ -1054,7 +1054,8 @@ fn fsMain(in: VSOut) -> AccraOut {
   // ACCRA: gpuocean blended to its own dry sand here (color = mix(sandMatte, color, waterM)). The beach is the game's
   // terrain, so above sea level a thin column fades out through the alpha at the end instead. Below sea level the
   // game's terrain is sea bed, not sand, so what the swash lays bare on its way back keeps gpuocean's own (wetted).
-  let ownSand = 1.0 - smoothstep(0.0, 0.08, ty);
+  // (and inland water has no swash and no sand of its own: its bank is the game's terrain, and its edge is drawn below)
+  let ownSand = select(1.0 - smoothstep(0.0, 0.08, ty), 0.0, accra.levelRect.w > 0.5);
   color = mix(color, mix(sandMatte * 0.8, color, waterM), ownSand);
   // Seen from underneath, the whole sky squeezes into Snell's window — the
   // ~97 degree cone about vertical set by the critical angle — and outside it
@@ -1158,6 +1159,16 @@ fn fsMain(in: VSOut) -> AccraOut {
   // The grid (st.x parked far seaward) is kept a hair above the sand wherever it runs, which gpuocean hid by cutting
   // it at the junction: where it is not cut, the water ends where the ground comes up through sea level.
   if (in.st.x < -500.0) { covered *= 1.0 - smoothstep(-0.08, 0.0, ty); }
+  // Inland water ends in a solid edge (Kobina, 18 Oct 2026: "they have this fluffy edge ... can we give them solid
+  // edges?"): it covers the ground wholly out to a line accra.shore.z m (the editor's edge offset) inside the game's
+  // own water edge, which is accra.shore.x m inside the shore field's zero, smoothed over a pixel. It thinned out over
+  // its bed there, wherever the waves left the column thin, and the terrain cut it along ground classes that wander by
+  // up to a cell: between the two lay a band of bare bed under a film, frayed at its outer edge. The bed falls away
+  // from the game's edge (accraPond), so the water is never thin inside this line.
+  if (accra.levelRect.w > 0.5) {
+    let inside = -(accraTap(sdfTex, accra.coastRect, in.world.xz) + accra.shore.x + accra.shore.z);
+    covered = clamp(inside / max(0.7 * fwWorld, 0.02) + 0.5, 0.0, 1.0);
+  }
   let mirror = covered * (1.0 - foamMask);
   return AccraOut(vec4f(max(color, vec3f(0.0)) * covered, covered),
                   vec4f(vec3f(n.x * 0.5 + 0.5, n.z * 0.5 + 0.5, min(roughS, 1.0)) * mirror, mirror));

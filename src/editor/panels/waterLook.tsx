@@ -16,7 +16,7 @@ export const OCEAN_LOOKS: { value: string; label: string }[] = [
 /** gpuocean's panel groups that are the water's, as the Properties name them (not its scene, sky and clouds: the sky
  *  is the game's) */
 export const WATER_GROUPS: Record<string, string> = {
-  waves: 'Waves', ripples: 'Ripples', 'surface (s)': 'Seen from above', 'underwater (uw)': 'Seen from under',
+  edge: 'Edge', waves: 'Waves', ripples: 'Ripples', 'surface (s)': 'Seen from above', 'underwater (uw)': 'Seen from under',
   'both (b)': 'Above and under', foam: 'Foam', debug: 'Debug',
 };
 
@@ -47,7 +47,8 @@ export function oceanSections (params: Record<string, Num>, set: (id: string, v:
       if (it.type === 'check') return toggle(specLabel(it), v === true, (x) => set(it.id, x, true), { key: it.id });
       return slider(specLabel(it), Number(v ?? it.value), [it.min ?? 0, it.max ?? 1, it.step ?? 0.01], (x) => set(it.id, x, false), {
         history: `${history}: ${specLabel(it)}`,
-        key: it.id
+        key: it.id,
+        hint: it.hint
       });
     }), { open: false, key: name }));
   }

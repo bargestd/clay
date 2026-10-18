@@ -241,14 +241,14 @@ export class TerrainRenderer {
         .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));      // by day the night texture is not read`)
-        // gpuocean's inland water goes on where the terrain has water, under the haze (see setWater): its frame is
+        // gpuocean's inland water goes on where the terrain has water (gLay), under the haze (see setWater): its frame is
         // premultiplied linear radiance with its coverage in alpha, first row at the top
         .replace('#include <fog_fragment>', `
           #if WATER_TEX > 0
-          if (uWaterOn > 0.5 && gWet > 0.02) {
+          if (uWaterOn > 0.5 && gLay > 0.02) {
             vec4 wo = texture2D(uWaterTex, vec2(gl_FragCoord.x, uWaterRes.y - gl_FragCoord.y) / uWaterRes);
-            gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - gWet * wo.a) + gWet * wo.rgb * uWaterGain;
-            if (uWaterMark > 0.5 && gWet * wo.a > 0.5) gl_FragColor.a = ${WATER_MARK.toFixed(3)};
+            gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - gLay * wo.a) + gLay * wo.rgb * uWaterGain;
+            if (uWaterMark > 0.5 && gLay * wo.a > 0.5) gl_FragColor.a = ${WATER_MARK.toFixed(3)};
           }
           #endif
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
@@ -1108,6 +1108,8 @@ const FRAG_MAP = /* glsl */ `
   vec3 gMod = vec3(1.0);
   vec3 gTn = vec3(0.0, 0.0, 1.0);
   float tRough = 0.94, gAo = 1.0, gWet = 0.0, gGrass = 0.0;
+  // (where gpuocean's inland water frame is laid: see WATER_TEX below)
+  float gLay = 0.0;
   #if PAINT > 0
   float gPaint = 0.0;
   vec3 pCol = vec3(0.0);
@@ -1144,6 +1146,25 @@ const FRAG_MAP = /* glsl */ `
     // (cells the 10 m land cover calls water on the open beach are surf: the beach there is the coast model's, and
     // the water the sea's)
     gWet = smoothstep(0.35, 0.65, wet) * (1.0 - cBeach);
+    gLay = gWet;
+    #if WATER_TEX > 0
+    // While gpuocean is the water (High and Ultra) its edge is its own: crisp, from its distance to the bank, and drawn
+    // back from the bank by the edge offset (vendor ocean.wgsl fsMain). So its frame is laid wherever the cells without
+    // the jitter hold any water (out to half a cell past their edge, which keeps its edge inside), and the wet bed
+    // keeps inside that edge: jittered, it strayed out past it as a frayed ring of bare bed.
+    if (uWaterOwn > 0.5) {
+      vec2 gu = vec2(vLoc.x - uDB.x, uDB.w - vLoc.y) * 0.1 - 0.5;
+      ivec2 u0 = ivec2(floor(gu));
+      vec2 fu = gu - floor(gu);
+      vec4 wu = vec4((texelFetch(uCls, clamp(u0, ivec2(0), mx), 0).r & 15u) == 9u,
+        (texelFetch(uCls, clamp(u0 + ivec2(1, 0), ivec2(0), mx), 0).r & 15u) == 9u,
+        (texelFetch(uCls, clamp(u0 + ivec2(0, 1), ivec2(0), mx), 0).r & 15u) == 9u,
+        (texelFetch(uCls, clamp(u0 + ivec2(1, 1), ivec2(0), mx), 0).r & 15u) == 9u);
+      float wet0 = mix(mix(wu.x, wu.y, fu.x), mix(wu.z, wu.w, fu.x), fu.y);
+      gLay = step(0.001, wet0) * (1.0 - cBeach);
+      gWet = smoothstep(0.6, 0.85, wet0) * (1.0 - cBeach);
+    }
+    #endif
     // the four-cell blend up close; beyond uSplatNear only the dominant class (one texture set instead of up to four),
     // switched over a band dithered on a 0.5 m world grid so there is no ring
     if (uSplat1 > 0.5 || dist > uSplatNear * (0.8 + 0.4 * ghash(floor(wxz * 2.0)))) {

@@ -1,5 +1,5 @@
 // ACCRA: the SPEC table of gpuocean's src/ui.js (lines 21-230 of the working tree on 15 Oct 2026), cut out of the
-// panel code it sits in there and exported; nothing in it is changed. The editor's Sea and Inland water rows
+// panel code it sits in there and exported; nothing in it is changed but two controls added, the wind speed (waves) and the inland water's edge offset (a group of its own, edge). The editor's Sea and Inland water rows
 // (src/editor/panels/sea.tsx, waterBodies.tsx) make their fields from its water groups (its groups tagged (s) act on the view from
 // above the water, (uw) from under it, (b) on both).
 const SPEC = [
@@ -58,8 +58,17 @@ const SPEC = [
     { id: 'cloudShadow', min: 0, max: 1, step: 0.05, value: 0.7 },
   ],
 }, {
+  // ACCRA: the inland water's edge (vendor ocean.wgsl fsMain, accra.shore.z): how far inside the game's own water edge
+  // it is drawn. `inland`: the sea's Properties leave it out (its edge is the beach's swash)
+  group: 'edge',
+  items: [{ id: 'edgeOffset', label: 'edge offset', min: 0, max: 20, step: 0.25, value: 0, inland: true,
+    hint: 'How far (m) inside the water body\'s own edge its water is drawn: 0 to the edge, more to draw it back from the bank, the bank showing between.' }],
+}, {
   group: 'waves',
-  items: [{ id: 'wavelength', min: 1, max: 60, step: 0.5, value: 10 }, {
+  // ACCRA: the wind speed, how fast the waves and ripples travel (ocean.js update); `hint` is the editor's tooltip
+  items: [{ id: 'windSpeed', label: 'wind speed', min: 0, max: 4, step: 0.05, value: 1,
+    hint: 'How fast the waves and the ripples travel and form: 1 as their size makes them, 0 stills them, 2 twice as fast. Their size is wavelength and amplitude (waves), ripple and ripple scale (ripples).' },
+  { id: 'wavelength', min: 1, max: 60, step: 0.5, value: 10 }, {
     id: 'amplitude',
     min: 0,
     max: 2,

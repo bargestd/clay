@@ -182,8 +182,8 @@ struct AccraUniforms {
   frame: vec4f,
   // binding 17's rect; w: 1 when the water's surface is at that height (inland water), 0 when it is at sea level
   levelRect: vec4f,
-  // inland water. x: how far (m) the water in binding 9 reaches beyond the game's own water edge (the game cuts it
-  // there), y: the slope its bed falls away at from that edge, down to u.seaDepth
+  // inland water. x: how far (m) the water in binding 9 reaches beyond the game's own water edge, y: the slope its bed
+  // falls away at from that edge, down to u.seaDepth, z: how far inside that edge the water is drawn (its edge offset)
   shore: vec4f,
   // rgb: albedo of the ground under the water (gpuocean's sand is 0.86, 0.78, 0.58)
   bedColor: vec4f,

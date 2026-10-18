@@ -36,7 +36,7 @@ export function oceanFields(params: () => Record<string, unknown> | undefined, g
         out.push({ k, label: specLabel(it), type: 'bool', group: grp,
           get: () => { const p = params(); return p ? p[id] === true : undefined; }, set: (v) => { const p = params(); if (p) p[id] = v === true; } });
       } else {
-        out.push({ k, label: specLabel(it), type: 'number', min: it.min, max: it.max, step: it.step, group: grp,
+        out.push({ k, label: specLabel(it), type: 'number', min: it.min, max: it.max, step: it.step, group: grp, hint: it.hint,
           get: () => params()?.[id] as number | undefined, set: (v) => { const p = params(); if (p) p[id] = Number(v); } });
       }
     }
@@ -55,7 +55,7 @@ function pickSeaLook(v: SettingValue, e: EntityBase): void {
   const data: Record<string, unknown> = Object.fromEntries(Object.entries(cur.data).filter(([k]) => !params.has(k) && k !== 'preset'));
   if (v) {
     const p = presetParams(String(v)) as unknown as Record<string, unknown>;
-    for (const g of OCEAN_SPEC) if (WATER_GROUPS[g.group]) for (const it of g.items) if (!it.type && !it.skipParam && it.id !== 'waveDir') data[it.id] = p[it.id];
+    for (const g of OCEAN_SPEC) if (WATER_GROUPS[g.group]) for (const it of g.items) if (!it.type && !it.skipParam && !it.inland && it.id !== 'waveDir') data[it.id] = p[it.id];
     data.preset = String(v);
   }
   s.pushHistory(`Sea look: ${OCEAN_LOOKS.find((l) => l.value === v)?.label ?? "Accra's sea"}`);
@@ -143,8 +143,8 @@ export const seaRow = (): SettingsSpec => ({
       set: (v) => { const g = gpu(); if (g) g.dive = v === true; },
       hint: 'On: the camera may go below the surface, down to the bed (never into the ground), and sees the water from inside. Off: the surface is its floor.',
     },
-    // (gpuocean's panel, as it is: its waves, ripples, above and under the water, foam, debug)
-    ...oceanFields(() => gpu()?.ocean.params as Record<string, unknown> | undefined, (g) => g, (id) => id),
+    // (gpuocean's panel, as it is: its waves, ripples, above and under the water, foam, debug; not the inland water's edge)
+    ...oceanFields(() => gpu()?.ocean.params as Record<string, unknown> | undefined, (g) => g, (id) => id, (it) => !it.inland),
     {
       k: 'plane', label: 'Colour (plain sea)', type: 'color', group: 'Plain sea',
       get: () => (gpu() ? undefined : hex((host().seaPlane().material as THREE.MeshStandardMaterial).color)),

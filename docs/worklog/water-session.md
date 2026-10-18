@@ -392,6 +392,52 @@ only (read by the game on Low and Medium). The drop he saw was the GPU shared wi
 and the checks ran this morning (three agents, about two hours). Note: `?harness=1` never boots the editor, so the
 saved settings (the sky's look) are not applied there; measure with the editor open to see what Kobina sees.
 
+**Wind speed** (Kobina: "regardless of how I reduce the ripples and waves values, they only control size, not the
+velocity. add a wind speed control which affects how fast the ripples and waves form"). gpuocean moves each wave
+layer and ripple at its deep-water phase speed (from its wavelength), so amplitude never changed the speed and
+wavelength only as a side effect. `windSpeed` (vendor spec.js, first of the waves, 0 to 4, 1 = gpuocean's own) runs
+the water's clock (ocean.js `update`: the layers' and ripples' phases and `time`, so the caustics and the foam's drift
+too; the foam's life stays in real seconds). It is in the Sea's Waves, each body's Water settings > Waves and each of
+the Water bodies group's three looks; a body's look eases to it as its other numbers do; a preset sets it back to 1.
+Buoyancy follows (it reads the layers' phases). Checked (High): wind 2 doubles the sea's wave and ripple phase rates
+(0.0252 -> 0.0503, 0.144 -> 0.289 a second), the inland water's and the clock's; 0 stills them; 1 again as before.
+Cost: one multiply a frame.
+
+## 18 Oct 2026 (evening): inland water's solid edge; its edge offset
+
+Kobina, with a picture of a lagoon's edge: "non-sea water bodies ... have this fluffy edge ... why does it make the
+water look like it's on top of the land even when it's not (such that you can sometimes see the water bed in between
+the water edge and the water itself). can we give them solid edges? ... also I want a water setting, edge offset,
+this determines an inner edge where water is actually drawn away from the actual edge."
+
+Why it was fluffy: two edges, neither of them solid. gpuocean's inland water reached `INLAND_REACH` (12 m) past the
+ground classes' water and faded out wherever its column thinned (`waterM`, 2.5 to 9 cm), with the waves moving that line
+and gpuocean's own wet sand (MUD) drawn where it thinned; and the terrain laid the frame only where its class lookup
+had water, and that lookup is jittered (by up to 0.85 of a 10 m cell, for natural borders between land classes) and
+blended over 3 m. Between the two lay a band of pale bed under a film, frayed on its outer side: "the bed in between".
+
+Now (High and Ultra, where gpuocean is the water):
+- vendor `ocean.wgsl` fsMain: inland water covers the ground wholly out to a line `accra.shore.z` m inside the game's
+  own edge (the shore field's -12 m), smoothed over one pixel's footprint, and has no sand of its own. The bed falls
+  away from that edge (`accraPond`), so the water is never a film inside the line. The sea is unchanged.
+- `terrain.ts`: the frame is laid wherever the classes without the jitter hold any water (`gLay`: a bilinear 2 x 2,
+  out to half a cell past their edge, so gpuocean's edge is always inside it), and the wet bed is drawn from the same
+  unjittered lookup, eroded (smoothstep 0.6 to 0.85) so it stays under the water. Four more texel fetches of the class
+  texture a terrain pixel, on High and Ultra only (`uWaterOwn`).
+- **Edge offset**: a group of its own in gpuocean's spec (`edge`, `edgeOffset`, 0 to 20 m, marked `inland`), shown as
+  each body's Water settings > Edge and as each look's in the Water bodies group; the Sea's Properties leave it out.
+  host.ts writes it to `accra.shore.z` each frame; a look eases to it like its other numbers.
+
+Checked: six edges at 45 m (Sakumono, Korle, ponds near Pambros): the pale band and the frayed rim are gone at the
+inland ones (before/after sheet in the scratchpad, not kept); the sheltered sea-level water the sea instance draws
+(Pambros, the Densu delta) is the sea's and unchanged. Isolated single water cells on grass are now small clean pools
+instead of glints.
+
+Perf (A/B, committed tree :5199 against this :5186, High 1920 x 1080, 4 interleaved rounds x 240 frames, uncapped):
+bench 9.9 -> 9.8, street 10.1 -> 10.1, air 9.5 -> 9.9, Korle 8.1 -> 8.2, Sakumono at 45 m 8.6 -> 8.8 ms. The machine was
+loaded (other sessions' builds; load average 4): every frame was main-thread bound (cpu = frame), so a GPU cost under
+about half a millisecond cannot show here. Not resolved: the four extra fetches' cost on the GPU alone.
+
 ## Tools
 
 - Dev server: preview `accra-water` (:5178, `tools/vite.water.config.ts`, HMR off, own dep cache).

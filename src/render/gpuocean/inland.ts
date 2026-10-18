@@ -18,7 +18,7 @@ import type { Pt } from '../../gen/place/geom';
 /** what a preset says about the water itself rather than its waves: its clarity, its colour, what drifts in it */
 const BODY = ['sTurbidity', 'uwTurbidity', 'chlorophyll', 'sChlorophyll', 'sCaustics', 'uwCaustics', 'uwFog', 'particleDensity'];
 /** gpuocean's panel groups that are the water's (not its scene, sky and clouds: the sky is the game's) */
-const WATER_SPEC = new Set(['waves', 'ripples', 'surface (s)', 'underwater (uw)', 'both (b)', 'foam']);
+const WATER_SPEC = new Set(['edge', 'waves', 'ripples', 'surface (s)', 'underwater (uw)', 'both (b)', 'foam']);
 
 /**
  * A preset as gpuocean's panel applies one (src/ui.js: every number of its panel from the preset, or the panel's

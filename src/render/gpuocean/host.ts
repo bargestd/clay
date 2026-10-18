@@ -523,6 +523,7 @@ export class GpuOcean {
       a[32] = sky.horizon.r * g; a[33] = sky.horizon.g * g; a[34] = sky.horizon.b * g; a[35] = sky.glow * g;
     } else a[31] = 0;
     a[38] = this.refl.sky; a[39] = this.refl.sun;
+    a[46] = Number(params.edgeOffset ?? 0);
     device.queue.writeBuffer(this.accra, 0, a);
 
     // the game's projection is OpenGL's clip space (z in -1..1); gpuocean's is WebGPU's (0..1). Then the view, and the

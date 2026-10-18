@@ -126,7 +126,7 @@ function bodyPanel(e: EntityBase): Items {
     ], { hint: isCity(e) ? 'Ground inside it that stands more than a metre above its level is an island: left as it is, no water on it, and its shore counts as a shore.'
       : 'An island: ground inside it raised with the brushes to more than a metre above its level. It is left as it is, with no water on it, and its shore counts as a shore. The rest of the ground inside is dug to the bed.' })],
     { tone: 'selection', key: 'bed' }),
-    group('Water settings', oceanSections(params, setParam, e.name, ['Waves', 'Ripples', 'Seen from above', 'Seen from under', 'Above and under', 'Foam']), { tone: 'plain', open: false, key: 'settings' }),
+    group('Water settings', oceanSections(params, setParam, e.name, ['Edge', 'Waves', 'Ripples', 'Seen from above', 'Seen from under', 'Above and under', 'Foam']), { tone: 'plain', open: false, key: 'settings' }),
     group('Object', objectRows(e), { key: OBJECT }),
   ];
 }

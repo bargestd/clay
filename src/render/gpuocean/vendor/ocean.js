@@ -378,7 +378,12 @@ export class Ocean {
   update(dt, params, noise, capNoise, viewProj, eye, sunDir, moonDir, camDepth, lodScale, maxLayers) {
     const u = this.uniformData
     u.set(viewProj, 0)
-    this.time += dt
+    // ACCRA: the wind speed (Kobina, 18 Oct 2026: "regardless of how I reduce the ripples and waves values, they only
+    // control size, not the velocity"): the water's clock runs at it, so the waves and ripples travel (and the
+    // caustics and the foam's drift move) that much faster or slower; 1 is gpuocean's own, 0 stills them. The foam's
+    // life is still counted in real seconds (dt below)
+    const wdt = dt * (params.windSpeed ?? 1)
+    this.time += wdt
     u[F.cameraPos] = eye[0]; u[F.cameraPos + 1] = eye[1]; u[F.cameraPos + 2] = eye[2]; u[F.time] = this.time
     u[F.sunDir] = sunDir[0]; u[F.sunDir + 1] = sunDir[1]; u[F.sunDir + 2] = sunDir[2]
     // the quality cap bounds the per-vertex and per-fragment layer loops
@@ -404,7 +409,7 @@ export class Ocean {
     for (let i = 0; i < count; i++) {
       const lambda = params.wavelength * SCALE_RATIO ** i
       const tile = lambda * noise.wavesPerTile
-      this.phases[i] += Math.sqrt(GRAVITY * lambda / (2 * Math.PI)) / tile * dt
+      this.phases[i] += Math.sqrt(GRAVITY * lambda / (2 * Math.PI)) / tile * wdt
       const angle = params.waveDir * Math.PI / 180 + DIR_FRACS[i] * spread
       meanX += SCALE_RATIO ** (2 * i) * Math.cos(angle)
       meanZ += SCALE_RATIO ** (2 * i) * Math.sin(angle)
@@ -433,7 +438,7 @@ export class Ocean {
       const lambda = params.rippleScale * CAP_SCALES[j]
       const tile = lambda * (aniso ? noise : capNoise).wavesPerTile
       const k = 2 * Math.PI / lambda
-      this.capPhases[i] += Math.sqrt(GRAVITY / k + CAPILLARY_SIGMA_RHO * k) / tile * dt
+      this.capPhases[i] += Math.sqrt(GRAVITY / k + CAPILLARY_SIGMA_RHO * k) / tile * wdt
       // anisotropic parasitic ripples follow the rotated gravity waves; the
       // isotropic wind ripples keep their own fixed directions
       const angle = aniso ? params.waveDir * Math.PI / 180 + CAP_ANISO_FRACS[j] * spread : CAP_ANGLES[j]
