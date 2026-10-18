@@ -41,6 +41,9 @@ interface PeopleJson {
   skirtUnit?: number;
   /** the file the close levels are in */
   closeFile?: string;
+  /** the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks: six vec4s each), which the face
+   *  library's shapes are laid out from (src/npc/headMorph.ts) */
+  heads?: { m: number[]; f: number[] };
   dog: { lods: LodRec[]; parts: Record<string, number>; pivots: Record<string, number[]> };
   clips: { name: string; row: number; len: number; stride: number }[];
 }
@@ -74,7 +77,11 @@ export interface PeopleLook {
   skirtUnit: number;
   sheet: FaceSheet | null; faces: THREE.Texture | null; forms: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean;
   /** metres to one step of a vertex's aChild (where it moves to on a child) */
-  childUnit: number }
+  childUnit: number;
+  /** the Sketchfab heads' landmarks (null: no shapes, Quality.faceShapes 0, or a pack without them) */
+  heads: { m: number[]; f: number[] } | null;
+  /** and their fine grooves drawn per pixel (Quality.faceShapes 2) */
+  grooves: boolean }
 
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
@@ -241,7 +248,7 @@ export const VTAB = 6;
  *  within a few metres) */
 /** `art`: Quality.lifeArt (painted faces on the nearest people, prints at the near and middle levels) */
 /** `close`: the Sketchfab people's close level is drawn (Quality.lifeClose): its file is fetched */
-export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false): Promise<PeopleModels> {
+export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false, shapes = 0): Promise<PeopleModels> {
   const [meta, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
     detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
   const buf00 = close && own > 0 && meta.closeFile ? await bin(root + meta.closeFile).catch(() => null) : null;
@@ -277,6 +284,6 @@ export async function loadPeople(root: string, variants: number, own: number, de
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
     look: { frames: meta.frames, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
-      childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0 },
+      childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1 },
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

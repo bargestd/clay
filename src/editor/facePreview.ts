@@ -1,9 +1,12 @@
 // The face library's pictures (src/editor/ui/PeopleLibrary.tsx, the Assets panel's People): the Sketchfab man and woman
-// (tools/npc/people/lowpoly.py) at their nearest level, in the rest pose, shaped by a face's numbers on the CPU as the
-// people's shader shapes them in the game (src/npc/faces.ts shapeFace, wornBy), lit plainly and drawn with a WebGL
-// renderer of their own, which lives only while the library is on screen. Editor only: the game never loads this.
+// (tools/npc/people/lowpoly.py) at their close level (as the camera sees them up close), in the rest pose, shaped by a
+// face's numbers as the people's shader shapes them in the game: the face parts and the hair on the CPU (src/npc/faces.ts
+// shapeFace, wornBy; hair.ts shapeHair), the head's shape in the vertex shader and its grooves per pixel by the game's
+// own GLSL (src/npc/headMorph.ts); lit plainly and drawn with a WebGL renderer of their own, which lives only while the
+// library is on screen. Editor only: the game never loads this.
 import * as THREE from 'three';
-import { BEARDS, face, irisColour, isMan, lipColour, shapeFace, wornBy, type FaceParams } from '../npc/faces';
+import { BEARDS, face, faceTexture, irisColour, isMan, lipColour, shapeFace, wornBy, type FaceParams } from '../npc/faces';
+import { HEAD_TEXELS, headGlsl } from '../npc/headMorph';
 import { hair, hairColour, linear, shapeHair } from '../npc/hair';
 import { skirt } from '../npc/clothing';
 
@@ -38,27 +41,31 @@ interface Kit {
   centre: THREE.Vector3;
 }
 
-type Kits = { man: Kit; woman: Kit; all: Record<string, Kit> };
+type Kits = { man: Kit; woman: Kit; all: Record<string, Kit>; heads: { m: number[]; f: number[] } | null };
 let kits: Promise<Kits> | null = null;
 
-/** the man's and the woman's kits (fetched once a session: people.json and people0.bin) */
+/** the man's and the woman's kits (fetched once a session: people.json and the close levels' file) */
 export function loadKits(root: string): Promise<Kits> {
   kits ??= (async () => {
     const meta = await (await fetch(`${root}people.json`)).json() as {
-      vertex: number; childUnit?: number; hairUnit?: number; skirtUnit?: number; variants: { name: string; styles?: string[]; lods: { nv: number; nt: number; v: number; i: number }[] }[] };
-    const buf = await (await fetch(`${root}people0.bin`)).arrayBuffer();
+      vertex: number; childUnit?: number; hairUnit?: number; skirtUnit?: number; closeFile?: string; heads?: { m: number[]; f: number[] };
+      variants: { name: string; styles?: string[]; lods: { nv: number; nt: number; v: number; i: number }[] }[] };
+    // (the close level where the pack has one: people00.bin, the fourth level; else the near one)
+    const close = !!meta.closeFile;
+    const buf = await (await fetch(`${root}${meta.closeFile ?? 'people0.bin'}`)).arrayBuffer();
     const unit = meta.childUnit ?? 0.0005, hairUnit = meta.hairUnit ?? 0, skirtUnit = meta.skirtUnit ?? 0, stride = meta.vertex;
     const make = (name: string): Kit => {
       const V = meta.variants.find((x) => x.name === name);
       if (!V) throw new Error(`no ${name} in people.json: run tools/npc/pack_models.py`);
-      const L = V.lods[0], n = L.nv, dv = new DataView(buf, L.v, n * stride), u8 = new Uint8Array(buf, L.v, n * stride);
+      const L = V.lods[close && V.lods[3] ? 3 : 0], n = L.nv, dv = new DataView(buf, L.v, n * stride), u8 = new Uint8Array(buf, L.v, n * stride);
       const k: Kit = { n, pos: new Float32Array(n * 3), nrm: new Float32Array(n * 3), reg: new Uint8Array(n), ao: new Uint8Array(n), opt: new Uint8Array(n),
         hair: new Uint16Array(n), off: new Float32Array(n * 3), ramp: new Float32Array(n), tri: new Uint16Array(buf.slice(L.i, L.i + L.nt * 6)), styles: V.styles ?? [],
         centre: new THREE.Vector3() };
       const eyes: number[] = [];
       for (let i = 0; i < n; i++) {
         const o = i * stride;
-        k.reg[i] = u8[o + 15]; k.ao[i] = u8[o + 24]; k.opt[i] = u8[o + 25]; k.hair[i] = dv.getUint16(o + 26, true);
+        // (the top bit of `hair` marks a Sketchfab person's vertex: all of these are)
+        k.reg[i] = u8[o + 15]; k.ao[i] = u8[o + 24]; k.opt[i] = u8[o + 25]; k.hair[i] = dv.getUint16(o + 26, true) & 0x7fff;
         // (a hairstyle's place from the head's centre is in hairUnit steps, a face part's from its own in childUnit)
         const u = (k.hair[i] & 255) > 0 && hairUnit > 0 ? hairUnit : k.hair[i] >> 8 === 11 && skirtUnit > 0 ? skirtUnit : unit;
         for (let c = 0; c < 3; c++) {
@@ -74,7 +81,7 @@ export function loadKits(root: string): Promise<Kits> {
       return k;
     };
     const all = Object.fromEntries(OUTFIT_KITS.map((n) => [n, make(n)]));
-    return { man: all.lp_m_tee, woman: all.lp_f_casual, all };
+    return { man: all.lp_m_tee, woman: all.lp_f_casual, all, heads: meta.heads ?? null };
   })();
   kits.catch(() => { kits = null; });
   return kits;
@@ -98,6 +105,9 @@ class Head {
     this.geom.setAttribute('position', new THREE.BufferAttribute(this.p, 3));
     this.geom.setAttribute('normal', new THREE.BufferAttribute(kit.nrm, 3));
     this.geom.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    // (the rest place, which the head's shape is laid out from, and whether it is skin, which has the grooves)
+    this.geom.setAttribute('aRest', new THREE.BufferAttribute(kit.pos, 3));
+    this.geom.setAttribute('aSkin', new THREE.BufferAttribute(Float32Array.from(kit.reg, (r) => (r === R.skin ? 1 : 0)), 1));
   }
 
   set(q: FaceParams, look: PreviewLook, man: boolean): void {
@@ -151,6 +161,8 @@ export class FaceStage {
   private readonly pivot = new THREE.Group();
   private readonly mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
   private heads: Record<string, Head> | null = null;
+  /** the face drawn (the shader's row of the faces' texture) */
+  private readonly slotU = { value: 0 };
   /** 'head': the face fills the view; 'body': the whole person */
   framing: 'head' | 'body' = 'head';
   private mesh: THREE.Mesh | null = null;
@@ -176,6 +188,47 @@ export class FaceStage {
     if (this.heads) return;
     const k = await loadKits(this.root);
     this.heads = Object.fromEntries(Object.entries(k.all).map(([n, kit]) => [n, new Head(kit)]));
+    if (k.heads) this.shapeHeads(k.heads);
+  }
+
+  /** the head's shape and grooves, by the game's GLSL (headMorph.ts), as the people's shader runs it (materials.ts) */
+  private shapeHeads(heads: { m: number[]; f: number[] }): void {
+    const glsl = headGlsl(heads);
+    this.mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uFaceTex = { value: faceTexture() };
+      sh.uniforms.uSlot = this.slotU;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>
+          ${glsl}
+          attribute vec3 aRest; attribute float aSkin; uniform float uSlot; varying vec3 vRest; varying float vSkin;`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          vec3 lMo = vec3(0.0);
+          int lFi = int(uSlot + 0.5);
+          vRest = aRest; vSkin = aSkin;
+          if (aRest.y > headLow(lFi > 7)) {
+            vec4 lHL[6]; vec4 lHQ[${HEAD_TEXELS}]; vec3 lN;
+            headLoad(lFi, lFi > 7, lHL, lHQ);
+            lMo = headMorphN(aRest, objectNormal, lHL, lHQ, lN);
+            objectNormal = lN;
+          }`)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n          transformed += lMo;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+          ${glsl}
+          uniform float uSlot; varying vec3 vRest; varying float vSkin;`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          {
+            vec3 lQx = dFdx(vRest), lQy = dFdy(vRest), lVx = dFdx(-vViewPosition), lVy = dFdy(-vViewPosition);
+            int lFi = int(uSlot + 0.5);
+            vec4 lHL[6]; vec4 lHQ[${HEAD_TEXELS}];
+            if (vSkin > 0.5) {
+              headLoad(lFi, lFi > 7, lHL, lHQ);
+              if (headFineHere(vRest, lHL)) normal = headBump(normal, vRest, lQx, lQy, lVx, lVy, faceDirection, lHL, lHQ);
+            }
+          }`);
+    };
+    this.mat.customProgramCacheKey = () => 'face-preview-head-1';
+    this.mat.needsUpdate = true;
   }
 
   /** draw face `slot` with `q` (its numbers now) and the look, at `w` x `h` pixels */
@@ -184,13 +237,16 @@ export class FaceStage {
     const name = look.outfit && this.heads[look.outfit] ? look.outfit : isMan(slot) ? 'lp_m_tee' : 'lp_f_casual';
     const head = this.heads[name];
     head.set(q, look, isMan(slot));
+    this.slotU.value = slot;
     if (!this.mesh || this.mesh.geometry !== head.geom) {
       if (this.mesh) this.pivot.remove(this.mesh);
       this.mesh = new THREE.Mesh(head.geom, this.mat);
       this.pivot.add(this.mesh);
     }
     // (the whole head and the neck at zoom 1, the eyes a little above the middle; or the whole person)
-    if (this.framing === 'body') this.centre.set(0, head.kit.centre.y * 0.53, 0); else this.centre.copy(head.kit.centre);
+    // (closer in, the middle of the picture comes down from the eyes to the nose: the mouth and chin stay in view)
+    if (this.framing === 'body') this.centre.set(0, head.kit.centre.y * 0.53, 0);
+    else { this.centre.copy(head.kit.centre); this.centre.y -= 0.032 * Math.min(1, Math.max(0, (this.zoom - 1) / 1.2)); }
     this.mesh.position.set(-this.centre.x, -this.centre.y, -this.centre.z);
     this.pivot.rotation.y = this.turn;
     const dist = (this.framing === 'body' ? 4.4 : 0.8) / Math.max(0.35, this.zoom);

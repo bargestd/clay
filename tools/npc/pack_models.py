@@ -454,6 +454,8 @@ HAIR_UNIT = 0.0025
 #: and a skirt's drop from the waist: 5 mm, up to 63 cm
 SKIRT_UNIT = 0.005
 LOAD_BIT = 64
+#: the top bit of a vertex's `hair`: a Sketchfab person's (its kind is the high byte's other seven)
+OWN_BIT = 0x8000
 HEAD_BONE = 4
 
 
@@ -708,6 +710,9 @@ def pack_people() -> None:
                 got = added.setdefault(shape, [0, 0, 0])
                 got += [0] * (k + 1 - len(got))
                 got[k] = n
+            # (every vertex of theirs carries the top bit of `hair`: the shader moves a Sketchfab head, and what it wears
+            # and carries, by the face library's shapes: src/npc/headMorph.ts)
+            v["hair"] |= OWN_BIT
             # (the close level, the fourth, in a file of its own: only the presets that draw it fetch it)
             lods.append(put(near if k == 0 else close if k == 3 else far, v, idx))
         kind = spec["outfit"]
@@ -754,7 +759,9 @@ def pack_people() -> None:
     (OUT / "people.json").write_text(json.dumps({
         "v": 6, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM", "SCLERA")},
-        "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT}, separators=(",", ":")))
+        "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT,
+        # the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks), and the bit of `hair` that marks theirs
+        "heads": lowpoly.heads(), "ownBit": OWN_BIT}, separators=(",", ":")))
     print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, close level {len(close) / 1e6:.2f} MB, "
           f"faces {(OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}", file=sys.stderr)
 

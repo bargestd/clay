@@ -707,12 +707,21 @@ def faces(m: Model) -> list[dict]:
     if not m.female:
         # (the model's face has no chin under his beard: without one, the beard drawn in, as skin)
         beard = P["beard"]
-        ramp = np.clip(_edge_dist(beard) / 0.02, 0.0, 1.0)
+        # (in over 3 cm from its edge, smoothly: a ramp with corners showed as a ridge round the face)
+        t = np.clip(_edge_dist(beard) / 0.03, 0.0, 1.0)
+        ramp = t * t * (3 - 2 * t)
+        # (along its normals welded where its halves meet: the model's split them down the middle, and pushed apart the
+        # halves left a crease down the chin)
+        _, weld = np.unique(np.round(beard["p"] / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+        weld = weld.reshape(-1)
+        acc = np.zeros((weld.max() + 1, 3))
+        np.add.at(acc, weld, beard["n"])
+        push = acc[weld] / np.maximum(np.linalg.norm(acc[weld], axis=1, keepdims=True), 1e-9)
 
         def drawn_in(k: float, reg: int) -> dict:
             # (its edge stays where it is, against the face)
             q = {kk: v.copy() for kk, v in beard.items()}
-            q["p"] = beard["p"] - beard["n"] * (k * ramp)[:, None]
+            q["p"] = beard["p"] - push * (k * ramp)[:, None]
             q["reg"][:] = reg
             return q
         goatee = sub(beard, (np.abs(beard["p"][beard["tri"]][:, :, 0]).max(1) < 0.03) & (beard["p"][beard["tri"]][:, :, 1].min(1) < float(P["lips"]["p"][:, 1].max())))
@@ -760,6 +769,25 @@ def loop(q: dict) -> dict:
     out = part(newP, vnormals(newP, newT), newW, newT, int(q["reg"][0]), int(q["opt"][0]), int(q["hair"][0]))
     out["ramp"] = newR
     return out
+
+
+def _seam_normals(mesh: dict, a: np.ndarray, b: np.ndarray) -> None:
+    """the normals of two pieces (masks over the mesh's vertices) as one surface's, welded where they meet: all of b's,
+    and a's where it meets b (the rest of a keeps its own)"""
+    tri = mesh["tri"][(a | b)[mesh["tri"]].all(1)]
+    key = np.round(mesh["p"] / 1e-5).astype(np.int64)
+    _, weld = np.unique(key, axis=0, return_inverse=True)
+    weld = weld.reshape(-1)
+    p = mesh["p"].astype(np.float64)
+    fn = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
+    acc = np.zeros((weld.max() + 1, 3))
+    for k in range(3):
+        np.add.at(acc, weld[tri[:, k]], fn)
+    n = acc[weld] / np.maximum(np.linalg.norm(acc[weld], axis=1, keepdims=True), 1e-12)
+    meets = np.zeros(len(acc), bool)
+    meets[weld[b]] = True
+    take = b | (a & meets[weld])
+    mesh["n"][take] = n[take]
 
 
 def _by_hair(q: dict) -> list[dict]:
@@ -878,6 +906,10 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             # (what decimation leaves of a very small piece is dropped)
             parts = [q for q in parts if len(q["tri"])]
         mesh = join(parts)
+        if not m.female:
+            # (his beard drawn in as skin, which is his face where he has no beard, is shaded as the face it meets: its
+            # normals from its own drawn-in shape, welded to the face's where they meet)
+            _seam_normals(mesh, (mesh["reg"] == SKIN) & (mesh["hair"] == 0), (mesh["hair"] >> 8) == K_SHAVEN)
         # (a hairstyle's vertices: where they are from the head's centre, which the hair library scales; a skirt's, how
         # far below the waist, which the clothing library's length scales)
         hk = (mesh["hair"] & 255) > 0
@@ -890,6 +922,8 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             # a hairstyle or a face comes and goes: shaded by the body and by itself only
             group = np.where(mesh["hair"] & 255, np.log2(np.maximum(mesh["hair"] & 255, 1)).astype(np.int64) + 1, 0)
             group = np.where(mesh["hair"] >> 8, (mesh["hair"] >> 8) + 8, group)
+            # (his beard drawn in as skin is shaded with the body, as the face it meets is)
+            group = np.where((mesh["hair"] >> 8) == K_SHAVEN, 0, group)
             mesh["shade"] = ao.occlusion(mesh, group)
         else:
             mesh["shade"] = np.ones(len(mesh["p"]))
@@ -923,3 +957,54 @@ def crown(m: dict, female: bool) -> tuple[float, float, float]:
     top = float(p[:, 1].max())
     cap = p[p[:, 1] > top - 0.03]
     return float(cap[:, 0].mean()), top, float(cap[:, 2].mean())
+
+
+# ---- the head's landmarks, for the face library's shapes (Kobina, 18 Oct 2026: face shapes, head width and height, the
+# nose, the chin, the philtrum, the cupid's bow, the mouth's corners). The people's vertex shader moves each vertex of a
+# Sketchfab head by smooth fields laid out from these (src/npc/headMorph.ts), so the face parts, the hair and the beards
+# go with the skin they sit on; the editor's preview runs the same code.
+def landmarks(m: Model) -> list[float]:
+    """six vec4s, in the rest pose (metres): (eye height, mouth height, upper lip's top, lower lip's bottom), (mouth's
+    half width, lips' front, nose tip's height and front), (subnasale's height and depth, nasion's height, pogonion's
+    height), (pogonion's depth, mentolabial sulcus's height, menton's height, the ears' depth), (the jaw's corner: x, y,
+    z; the crown's height), (the nose's half width at its wings, the lowest a vertex the fields move can be, 0, 0)"""
+    P = m.parts
+    surf = [P["skin"]["p"]]
+    if not m.female:
+        # (his chin is his beard drawn in as skin: the face with no beard)
+        surf.append([q for q in faces(m) if (q["hair"][0] >> 8) == K_SHAVEN][0]["p"])
+    S = np.concatenate(surf)
+    lips, eyes = P["lips"]["p"], P["eyes_eyes"]["p"]
+    ey = float(eyes[:, 1].mean())
+    yLt, yLb = float(lips[:, 1].max()), float(lips[:, 1].min())
+    yM, mw, zLip = 0.5 * (yLt + yLb), float(np.abs(lips[:, 0]).max()), float(lips[:, 2].max())
+    # the face's middle line, from the brow down to under the chin
+    mid = S[(np.abs(S[:, 0]) < 0.0025) & (S[:, 1] > ey - 0.16) & (S[:, 2] > 0.0)]
+
+    def most(lo: float, hi: float, sign: float) -> np.ndarray:
+        q = mid[(mid[:, 1] > lo) & (mid[:, 1] < hi)]
+        return q[np.argmax(sign * q[:, 2])]
+    tip = most(yLt, ey, 1)
+    sn = most(yLt + 0.002, tip[1] - 0.003, -1)
+    na = most(tip[1] + 0.01, ey + 0.035, -1)
+    pg = most(yLb - 0.06, yLb - 0.008, 1)
+    yS = 0.5 * (yLb + pg[1])
+    low = mid[mid[:, 2] > pg[2] - 0.035]
+    yMe = float(low[:, 1].min())
+    wings = S[(S[:, 1] > sn[1] - 0.002) & (S[:, 1] < tip[1]) & (S[:, 2] > sn[2] - 0.006)]
+    xa = float(np.abs(wings[:, 0]).max())
+    side = S[(S[:, 1] > tip[1] - 0.01) & (S[:, 1] < ey)]
+    ears = side[np.abs(side[:, 0]) > np.abs(side[:, 0]).max() - 0.02]
+    zE = float(ears[:, 2].mean())
+    jaw = S[(S[:, 1] > yM - 0.025) & (S[:, 1] < yM - 0.005) & (S[:, 2] > zE - 0.01) & (S[:, 2] < zLip - 0.04)]
+    g = jaw[np.argmax(np.abs(jaw[:, 0]))]
+    top = float(P["cap"]["p"][:, 1].max())
+    lowest = min(yM - 0.035, yMe - 0.03) - 0.002
+    out = [ey, yM, yLt, yLb, mw, zLip, tip[1], tip[2], sn[1], sn[2], na[1], pg[1], pg[2], yS, yMe, zE,
+           abs(g[0]), g[1], g[2], top, xa, lowest, 0.0, 0.0]
+    return [round(float(x), 5) for x in out]
+
+
+def heads() -> dict[str, list[float]]:
+    """the man's and the woman's landmarks (`landmarks`), as people.json carries them"""
+    return {"m": landmarks(Model(False)), "f": landmarks(Model(True))}

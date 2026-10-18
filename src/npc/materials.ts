@@ -22,7 +22,8 @@ import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../r
 import type { PeopleLook, VehicleWheels } from './assets';
 import { STEP } from './layout';
 import { BODY_SHAPE } from './bodyShape';
-import { BROW_HALF, FACE_SLOTS, FACE_VEC4, faceUniform } from './faces';
+import { BROW_HALF, FACE_VEC4, faceTexture } from './faces';
+import { HEAD_TEXELS, headGlsl } from './headMorph';
 import { HAIR_SLOTS, hairColourUniform, hairUniform } from './hair';
 import { skirtUniform } from './clothing';
 
@@ -393,8 +394,13 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
   const skirtUnit = childUnit > 0 ? look?.skirtUnit ?? 0 : 0;
   // (a skeleton's clips are its frames' rows; the rows of the next skeleton's start this many on, in the next columns)
   const frames = look?.frames ?? 1e6;
+  // the face library's shapes of the Sketchfab heads (src/npc/headMorph.ts): at the near (and close) and middle levels;
+  // the grooves per pixel where the art is drawn. Not in the cast shadow, nor at the far level
+  const heads = childUnit > 0 && !cast && level < 2 ? look?.heads ?? null : null;
+  const grooves = !!heads && art && !!look?.grooves;
+  const FACE_AT = 'uniform highp sampler2D uFaceTex;\n        vec4 faceAt(int fi, int k) { return texelFetch(uFaceTex, ivec2(k, fi), 0); }';
   mat.onBeforeCompile = (sh, renderer) => {
-    Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim }, uFace: faceUniform, uHair: hairUniform, uHairCol: hairColourUniform, uSkirt: skirtUniform }));
+    Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim }, uFaceTex: { value: faceTexture() }, uHair: hairUniform, uHairCol: hairColourUniform, uSkirt: skirtUniform }));
     if (faces) {
       sh.uniforms.uFaces = { value: faces };
       renderer.initTexture(faces);             // on the GPU with the program, at load
@@ -408,7 +414,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         ${READ}
         attribute vec4 aSI; attribute vec4 aSW; attribute vec4 aRA;     // bones, weights, (region, occlusion, optional-part bit, how much of a hairstyle the hair library moves)
         attribute float aHair;                                          // the hairstyles a vertex is part of, a bit each (0: everyone's); a face part's kind in the high byte
-        uniform vec4 uFace[${FACE_SLOTS * FACE_VEC4}];                                   // the faces' numbers (src/npc/faces.ts)
+        ${heads ? headGlsl(heads) : FACE_AT}                // the faces' numbers (src/npc/faces.ts), a row a face
         uniform vec4 uHair[${HAIR_SLOTS}];                                         // the hairstyles' shapes (src/npc/hair.ts)
         uniform vec3 uHairCol[4];                                         // the hair colours
         uniform float uSkirt;                                             // a Sketchfab dress's skirt length (src/npc/clothing.ts)
@@ -452,13 +458,16 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         float lHairId = mod(floor(lLook / 32.0), 16.0), lMask = mod(floor(lLook / 512.0), 256.0);
         // parts this person does not have collapse to a point: the footwear not worn, a cap, gold, a head load, the hair
         // of every style but their own, and (the Sketchfab people's: the high byte of aHair) every face but theirs
+        // (the top bit: a Sketchfab person's vertex)
         float lHs = mod(aHair, 256.0), lKind = floor(aHair / 256.0);
+        bool lOwn = lKind > 127.5;
+        if (lOwn) lKind -= 128.0;
         bool lHide = (aRA.z > 0.5 && mod(floor(lMask / aRA.z), 2.0) < 0.5) || (lHs > 0.5 && mod(floor(lHs / exp2(mod(lHairId, 8.0))), 2.0) < 0.5);
         // a face part of the Sketchfab people's (its kind: src/npc/faces.ts K) is worn as their face has it: lashes,
         // liner, and which of his beards (the skin drawn in under none, or round a goatee)
-        int lFs = int(min(mod(lLook, 32.0), 15.0)) * ${FACE_VEC4};
+        int lFi = int(min(mod(lLook, 32.0), 15.0));
         if (lKind > 3.5 && lKind < 9.5) {
-          vec4 lF2 = uFace[lFs + 2];
+          vec4 lF2 = faceAt(lFi, 2);
           float lBeard = floor(lF2.x + 0.5), lFlags = lF2.y;
           lHide = lHide || (lKind < 4.5 ? mod(floor(lFlags / 2.0), 2.0) < 0.5 : lKind < 5.5 ? mod(lFlags, 2.0) < 0.5
             : lKind < 8.5 ? lBeard != lKind - 5.0 : !(lBeard < 0.5 || lBeard > 1.5 && lBeard < 2.5));
@@ -466,15 +475,22 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         mat4 lSk = lHide ? mat4(0.0) : skin(lC, lD);
         float lYaw = mix(lA.w, lB.w, uAlpha);
         float lCs = cos(lYaw), lSn = sin(lYaw);
-        vec3 objectNormal = lHide ? vec3(0.0, 1.0, 0.0) : turnY(safeN(mat3(lSk) * normal), lCs, lSn);`)
+        vec3 lNrm = normal, lMo = vec3(0.0);${heads ? /* glsl */ `
+        // a Sketchfab head in its face's shape (headMorph.ts), and the normal through it
+        if (lOwn && !lHide && position.y > headLow(lFi > 7)) {
+          vec4 lHL[6]; vec4 lHQ[${HEAD_TEXELS}];
+          headLoad(lFi, lFi > 7, lHL, lHQ);
+          lMo = headMorphN(position, normal, lHL, lHQ, lNrm);
+        }` : ''}
+        vec3 objectNormal = lHide ? vec3(0.0, 1.0, 0.0) : turnY(safeN(mat3(lSk) * lNrm), lCs, lSn);`)
       .replace('#include <begin_vertex>', /* glsl */ `
         float R = aRA.x;
-        vec3 lRest = position;
+        vec3 lRest = position + lMo;
         ${childUnit > 0 ? /* glsl */ `
         if (lKind > 0.5 && lKind < 5.5) {
           // the face's shape (faces.ts shapeFace): an eye, its lashes and liner, a brow, the lips, each about its own
           // centre (aChild holds the offset from it: they are never children)
-          vec4 lF0 = uFace[lFs], lF1 = uFace[lFs + 1];
+          vec4 lF0 = faceAt(lFi, 0), lF1 = faceAt(lFi, 1);
           vec3 lOff = aChild * ${childUnit.toFixed(5)};
           if (lKind > 1.5 && lKind < 2.5) lRest.y += lOff.y * (lF0.w - 1.0) + lF1.x + lF1.y * max(0.0, 1.0 - pow(lOff.x / ${BROW_HALF.toFixed(3)}, 2.0));
           else if (lKind > 2.5 && lKind < 3.5) lRest.xy += lOff.xy * (lF1.zw - 1.0);
@@ -534,8 +550,8 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           else if (R < 9.5) { c = vec3(0.05, 0.08, 0.12); rg = 0.15; }
           else if (R < 10.5) { c = vec3(0.02); rg = 0.3; }
           // (the Sketchfab people's lips and eyes, which are shapes of their own)
-          else if (R < 11.5) { c = mix(sk * vec3(0.72, 0.5, 0.48), vec3(0.11, 0.025, 0.035), uFace[lFs + 2].w); rg = 0.42; }
-          else if (R < 12.5) { c = mix(vec3(0.022, 0.012, 0.007), vec3(0.11, 0.06, 0.02), uFace[lFs + 2].z); rg = 0.15; }
+          else if (R < 11.5) { c = mix(sk * vec3(0.72, 0.5, 0.48), vec3(0.11, 0.025, 0.035), faceAt(lFi, 2).w); rg = 0.42; }
+          else if (R < 12.5) { c = mix(vec3(0.022, 0.012, 0.007), vec3(0.11, 0.06, 0.02), faceAt(lFi, 2).z); rg = 0.15; }
           else if (R < 14.5) { c = lSole < 0.5 ? vec3(0.70, 0.69, 0.66) : lSole < 1.5 ? vec3(0.02, 0.02, 0.022) : vec3(0.30, 0.19, 0.10); rg = 0.7; }
           else if (R < 15.5) { c = vec3(0.86, 0.58, 0.17); rg = 0.32; mt = 0.45; }                // gold
           else if (R < 16.5) { c = sk * 1.35 + 0.02; rg = 0.6; }                                   // the palm of a hand
@@ -544,7 +560,8 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           float lShade = (R < 0.5 || R > 12.5 ? 0.5 : 0.35) + (R < 0.5 || R > 12.5 ? 0.5 : 0.65) * aRA.y / 255.0;
           ${art ? /* glsl */ `
           vPRest = position;
-          vPArt = vec4(lHead ? 1.0 : R > 3.5 && R < 4.5 ? 2.0 : 0.0, lShade, lPrint ? 1.0 : 0.0, patI + 8.0 * mod(lLook, 32.0));
+          // (x: a built head 1, hair 2, a Sketchfab person's skin 3, which may have the face's grooves)
+          vPArt = vec4(lHead ? 1.0 : R > 3.5 && R < 4.5 ? 2.0 : lOwn && R < 0.5 ? 3.0 : 0.0, lShade, lPrint ? 1.0 : 0.0, patI + 8.0 * mod(lLook, 32.0));
           vPSkin = sk;
           vPHair = vec4(hr, lHairId);${forms ? `
           { mat3 lM = mat3(lSk); vPB0 = normalMatrix * turnY(lM[0], lCs, lSn); vPB1 = normalMatrix * turnY(lM[1], lCs, lSn); }` : ''}`
@@ -558,7 +575,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
     if (cast) castFragment(sh);
     else if (art) {
       const S = sheet;
-      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0; float lSpecK = 1.0;${PRINT_GLSL}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}`, /* glsl */ `
+      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0; float lSpecK = 1.0;${grooves && heads ? headGlsl(heads) : ''}${PRINT_GLSL}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}`, /* glsl */ `
         {
           // gradients outside the branches (they are undefined inside one); the work only where there is something to paint
           vec3 lDx = dFdx(vPRest), lDy = dFdy(vPRest);
@@ -600,11 +617,25 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
               lRoughK = mix(lRoughK, 1.25, lCov);
               lSpecK = mix(lSpecK, 0.2, lCov);
             }
-          } else if (vPArt.x > 1.5) { diffuseColor.rgb *= mix(1.0, lGrain(vPRest, 0.0), 1.0 - smoothstep(0.0008, 0.003, lFoot)); lSpecK = 0.2; }
+          } else if (vPArt.x > 1.5 && vPArt.x < 2.5) { diffuseColor.rgb *= mix(1.0, lGrain(vPRest, 0.0), 1.0 - smoothstep(0.0008, 0.003, lFoot)); lSpecK = 0.2; }
         }`);
       sh.fragmentShader = sh.fragmentShader.replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = clamp(vLMat.x * lRoughK, 0.05, 1.0);')
         // hair, brows and beards do not mirror the sky as skin and cloth do: black hair in the sun was a grey cap
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n        material.specularColor *= lSpecK; material.specularColorBlended *= lSpecK; material.specularF90 *= lSpecK;');
+      if (grooves) {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        {
+          // a Sketchfab face's grooves (headMorph.ts headBump): the philtrum's and a cleft chin's, per pixel (the
+          // derivatives outside the branch: they are undefined inside one)
+          vec3 lQx = dFdx(vPRest), lQy = dFdy(vPRest), lVx = dFdx(-vViewPosition), lVy = dFdy(-vViewPosition);
+          int lFi = int(min(floor(floor(vPArt.w + 0.5) * 0.125), 15.0));
+          vec4 lHL[6]; vec4 lHQ[${HEAD_TEXELS}];
+          if (vPArt.x > 2.5) {
+            headLoad(lFi, lFi > 7, lHL, lHQ);
+            if (headFineHere(vPRest, lHL)) normal = headBump(normal, vPRest, lQx, lQy, lVx, lVy, faceDirection, lHL, lHQ);
+          }
+        }`);
+      }
       if (forms) {
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         if (lForm.w > 0.0) {
@@ -616,7 +647,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
       }
     } else fragment(sh);
   };
-  mat.customProgramCacheKey = () => `life-ped6-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `life-ped7-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}`;
   return mat;
 }
 

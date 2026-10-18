@@ -13,8 +13,10 @@ import { host } from '../host';
 import { useTools, type PeopleTab } from '../tools';
 import { setData, setDataStep } from './props';
 import { Panel } from './panel/Panel';
-import { button, buttons, color, custom, note, section, select, slider, toggle, type Items } from './panel/items';
-import { BEARDS, FACE_DEFAULTS, FACE_RANGES, FACE_SLOTS, face, faceKey, faceName, fromArray as faceFrom, isMan, toArray as faceArray, type FaceParams } from '../../npc/faces';
+import { button, buttons, color, custom, group, note, section, select, slider, sub, toggle, type Items } from './panel/items';
+import {
+  BEARDS, CHINS, FACE_DEFAULTS, FACE_RANGES, FACE_SLOTS, NOSES, SHAPES, face, faceKey, faceName, fromArray as faceFrom, isMan, toArray as faceArray, type FaceParams,
+} from '../../npc/faces';
 import {
   COLOUR_NAMES, HAIR_DEFAULTS, HAIR_NAMES, HAIR_RANGES, HAIR_SLOTS, HANGS, colourKey, fromArray as hairFrom, hair, hairColour, hairKey, hairName,
   toArray as hairArray, type HairParams,
@@ -219,34 +221,94 @@ function reset(id: string, key: string, label: string): void {
   st.updateEntity(id, { data });
 }
 
+/** pick a shape, a nose or a chin of its list: its numbers set as the list has them, one step */
+function pickPreset(slot: number, k: 'shape' | 'nose' | 'chin', list: readonly { name: string; v: Partial<FaceParams> }[], name: string, step: string): void {
+  const i = Math.max(0, list.findIndex((p) => p.name === name));
+  setDataStep(FACES, faceKey(slot), faceArray({ ...faceNow(slot), [k]: i, ...list[i].v } as FaceParams), step);
+}
+
+/** a face's controls: its head (shape, size), its features (eyes, brows, nose, lips, chin), his beard or her make-up */
 function faceItems(slot: number, q: FaceParams, changed: boolean): Items {
   const name = faceName(slot);
   const num = (label: string, k: keyof FaceParams, hint: string) => slider(label, Number(q[k]), FACE_RANGES[k]!, (v) => changeFace(slot, k, v, null),
     { key: k, hint, history: `${name}: ${label.toLowerCase()}` });
+  const preset = (label: string, k: 'shape' | 'nose' | 'chin', list: readonly { name: string; v: Partial<FaceParams> }[], hint: string) =>
+    select(label, list[Math.round(q[k])]?.name ?? list[0].name, list.map((p) => ({ value: p.name, label: p.name })),
+      (v) => pickPreset(slot, k, list, v, `${name}: ${k === 'shape' ? 'face shape' : k} ${v.toLowerCase()}`), { key: k, hint });
   return [
-    section('Eyes', [
-      num('Width', 'eyeW', 'How wide the eyes are: 1 as the model has them.'),
-      num('Height', 'eyeH', 'How open the eyes are: 1 as the model has them.'),
-      num('Raised (mm)', 'eyeLift', 'How far the eyes sit above or below where the model has them, in millimetres.'),
-      num('Iris colour', 'eyeTone', 'The iris: 0 a dark brown, 1 hazel.'),
-    ], { key: 'eyes' }),
-    section('Brows', [
-      num('Thickness', 'browThick', 'How thick the brows are: 1 as the model has them.'),
-      num('Raised (mm)', 'browLift', 'How far the brows sit above or below where the model has them.'),
-      num('Arch (mm)', 'browArch', 'How much higher the middle of each brow is than its ends (below 0: a flatter, lower middle).'),
-    ], { key: 'brows' }),
-    section('Lips', [
-      num('Width', 'lipW', 'How wide the mouth is: 1 as the model has it.'),
-      num('Fullness', 'lipH', 'How full the lips are: 1 as the model has them.'),
-      num('Colour', 'lipTint', 'The lips\' colour: 0 the skin\'s own, a shade darker; 1 a deep plum.'),
-    ], { key: 'lips' }),
-    isMan(slot) ? section('Beard', [
-      select('Beard', BEARDS[Math.round(q.beard)] ?? 'None', BEARDS.map((b) => ({ value: b, label: b })),
-        (v) => changeFace(slot, 'beard', BEARDS.indexOf(v as typeof BEARDS[number]), `${name}: beard`), { key: 'beard', hint: 'Full, a goatee, a short beard, or none (clean-shaven).' }),
-    ], { key: 'beard' }) : section('Make-up', [
-      toggle('Eyeliner', q.liner, (v) => changeFace(slot, 'liner', v, `${name}: eyeliner`), { key: 'liner', hint: 'A dark line round the eyes.' }),
-      toggle('Lashes', q.lashes, (v) => changeFace(slot, 'lashes', v, `${name}: lashes`), { key: 'lashes', hint: 'Long lashes on the upper lids.' }),
-    ], { key: 'makeup' }),
+    group('Head', [
+      section('Shape', [
+        preset('Shape', 'shape', SHAPES, 'The face\'s shape: oval, round, square, heart, diamond, rectangle, triangle (pear) or inverted triangle. It sets the five below, which you can then change.'),
+        num('Forehead', 'forehead', 'How wide the forehead and temples are: 1 as the model has them.'),
+        num('Cheekbones', 'cheeks', 'How wide the face is at the cheekbones: 1 as the model has it.'),
+        num('Jaw', 'jaw', 'How wide the jaw is: 1 as the model has it.'),
+        num('Jaw corners', 'jawCorner', 'The jaw\'s corners: towards 1 square (lower and wider), towards -1 round (higher and narrower).'),
+        num('Length', 'faceLen', 'How long the face is below the nose: 1 as the model has it.'),
+      ], { key: 'shape' }),
+      section('Size', [
+        num('Width', 'headW', 'How wide the whole head is, hair and all: 1 as the model has it.'),
+        num('Height', 'headH', 'How tall the whole head is from the chin up, hair and all: 1 as the model has it.'),
+      ], { key: 'size' }),
+    ], { tone: 'plain', key: 'head' }),
+    group('Features', [
+      section('Eyes', [
+        num('Width', 'eyeW', 'How wide the eyes are: 1 as the model has them.'),
+        num('Height', 'eyeH', 'How open the eyes are: 1 as the model has them.'),
+        num('Raised (mm)', 'eyeLift', 'How far the eyes sit above or below where the model has them, in millimetres.'),
+        num('Iris colour', 'eyeTone', 'The iris: 0 a dark brown, 1 hazel.'),
+      ], { key: 'eyes' }),
+      section('Brows', [
+        num('Thickness', 'browThick', 'How thick the brows are: 1 as the model has them.'),
+        num('Raised (mm)', 'browLift', 'How far the brows sit above or below where the model has them.'),
+        num('Arch (mm)', 'browArch', 'How much higher the middle of each brow is than its ends (below 0: a flatter, lower middle).'),
+      ], { key: 'brows' }),
+      section('Nose', [
+        preset('Shape', 'nose', NOSES, 'The nose\'s shape: straight, broad, flat, button, upturned, aquiline (Roman), Nubian or Greek. It sets the numbers below, which you can then change.'),
+        num('Height', 'noseLen', 'How long the nose is from its root, between the eyes, to its base: 1 as the model has it.'),
+        num('Top width', 'noseTop', 'How wide the nose is at its root and bridge: 1 as the model has it.'),
+        num('Bottom width', 'noseBase', 'How wide the nose is across its wings, at the nostrils: 1 as the model has it.'),
+        sub('Profile', [
+          num('Bridge', 'bridge', 'How high the bridge stands from the face: towards 1 high, towards -1 low and flat.'),
+          num('Hump', 'hump', 'A hump halfway down the bridge (below 0, a dip).'),
+          num('Tip lift', 'tipLift', 'The tip turned up (towards 1) or down (towards -1).'),
+          num('Tip protrusion', 'tipOut', 'How far the tip stands out from the face.'),
+        ]),
+      ], { key: 'nose' }),
+      section('Lips', [
+        num('Width', 'lipW', 'How wide the mouth is: 1 as the model has it.'),
+        num('Fullness', 'lipH', 'How full the lips are: 1 as the model has them.'),
+        num('Colour', 'lipTint', 'The lips\' colour: 0 the skin\'s own, a shade darker; 1 a deep plum.'),
+        sub('Philtrum', [
+          num('Height (mm)', 'philH', 'How much lower the mouth sits, the philtrum between it and the nose that much longer (below 0, higher and shorter).'),
+          num('Width (mm)', 'philW', 'How far apart the philtrum\'s two columns are; the cupid\'s bow peaks under them.'),
+          num('Depth (mm)', 'philD', 'How deep the groove between the columns is (0: none). Drawn on High and Ultra, and Medium, up close.'),
+        ]),
+        sub('Cupid\'s bow', [
+          num('Depth (mm)', 'bow', 'How marked the cupid\'s bow is: the upper lip\'s peaks raised under the philtrum\'s columns, its middle dipped (0: as the model has it).'),
+        ]),
+        sub('Corners', [
+          num('Lift (mm)', 'cornerLift', 'The mouth\'s corners (the oral commissures) raised, a smile; below 0 lowered.'),
+          num('Depth (mm)', 'cornerIn', 'How far the corners are drawn into the face.'),
+        ]),
+      ], { key: 'lips' }),
+      section('Chin', [
+        preset('Type', 'chin', CHINS, 'The chin\'s type: cleft, double, weak, protruding, square, round, pointed, long, short, fleshy, narrow, wide or crooked. It sets the numbers below, which you can then change; its form (a cleft, a double chin) stays with the type.'),
+        num('Height', 'chinH', 'How long the chin is below the lower lip: 1 as the model has it.'),
+        num('Width', 'chinW', 'How wide the chin is: 1 as the model has it.'),
+        num('Protrusion (mm)', 'chinOut', 'How far the chin stands out (below 0, set back: a receding chin).'),
+      ], { key: 'chin' }),
+    ], { tone: 'plain', key: 'features' }),
+    isMan(slot) ? group('Beard', [
+      section('Beard', [
+        select('Beard', BEARDS[Math.round(q.beard)] ?? 'None', BEARDS.map((b) => ({ value: b, label: b })),
+          (v) => changeFace(slot, 'beard', BEARDS.indexOf(v as typeof BEARDS[number]), `${name}: beard`), { key: 'beard', hint: 'Full, a goatee, a short beard, or none (clean-shaven).' }),
+      ], { key: 'beard' }),
+    ], { tone: 'plain', key: 'beardGroup' }) : group('Make-up', [
+      section('Make-up', [
+        toggle('Eyeliner', q.liner, (v) => changeFace(slot, 'liner', v, `${name}: eyeliner`), { key: 'liner', hint: 'A dark line round the eyes.' }),
+        toggle('Lashes', q.lashes, (v) => changeFace(slot, 'lashes', v, `${name}: lashes`), { key: 'lashes', hint: 'Long lashes on the upper lids.' }),
+      ], { key: 'makeup' }),
+    ], { tone: 'plain', key: 'makeupGroup' }),
     changed && buttons(button('Back to as it came', () => reset(FACES, faceKey(slot), `${name}: back to as it came`), { title: 'This face\'s numbers as they came' })),
   ];
 }
@@ -257,27 +319,31 @@ function hairItems(slot: number, q: HairParams, changed: boolean): Items {
     { key: k, hint, history: `${name}: ${label.toLowerCase()}` });
   const colours = useEditor.getState().entities[HAIR]?.data ?? {};
   return [
-    section('Shape', [
-      num('Width', 'width', 'How wide the hair stands from the head: 1 as it comes. Its edge stays on the face.'),
-      num('Height', 'height', 'How high it stands above the middle of the head: 1 as it comes.'),
-      num('Depth', 'depth', 'How far it reaches to the front and back: 1 as it comes.'),
-      HANGS.has(slot) && num('Length', 'length', 'How far the plaits, locs or the bob hang: 1 as they come.'),
-    ], { key: 'shape' }),
-    section('How common', [
-      num('Weight', 'weight', `How often people get this style, against the other seven ${slot < 8 ? 'men\'s' : 'women\'s'} (0: never). The people dressed from now on: those already on the street keep theirs. It is everyone's, the people built here too.`),
-      note(`Of the ${slot < 8 ? 'men' : 'women'}, about ${Math.round((100 * q.weight) / Math.max(0.01, [...Array(8).keys()].reduce((a, k) => a + hairNow((slot < 8 ? 0 : 8) + k).weight, 0)))}% wear it (where a cap or a head load allows).`, { inline: true }),
-    ], { key: 'common' }),
-    changed && buttons(button('Back to as it came', () => reset(HAIR, hairKey(slot), `${name}: back to as it came`), { title: 'This style\'s numbers as they came' })),
-    section('Hair colours', [
-      note('Everyone\'s hair is one of these four (the people built here too). The picture shows the one chosen below it.', { inline: true }),
-      ...COLOUR_NAMES.map((label, k) => color(`${label}${colours[colourKey(k)] !== undefined ? ' •' : ''}`, hairColour(k), (v) => setDataStep(HAIR, colourKey(k), v, `Hair colour: ${label.toLowerCase()}`), { key: colourKey(k) })),
-      Object.keys(colours).some((k) => /^c\d$/.test(k)) && buttons(button('Colours as they came', () => {
-        const st = useEditor.getState(), e = st.entities[HAIR];
-        if (!e) return;
-        st.pushHistory('Hair colours as they came');
-        st.updateEntity(HAIR, { data: Object.fromEntries(Object.entries(e.data).filter(([k]) => !/^c\d$/.test(k))) });
-      })),
-    ], { key: 'colours', open: false }),
+    group('This style', [
+      section('Shape', [
+        num('Width', 'width', 'How wide the hair stands from the head: 1 as it comes. Its edge stays on the face.'),
+        num('Height', 'height', 'How high it stands above the middle of the head: 1 as it comes.'),
+        num('Depth', 'depth', 'How far it reaches to the front and back: 1 as it comes.'),
+        HANGS.has(slot) && num('Length', 'length', 'How far the plaits, locs or the bob hang: 1 as they come.'),
+      ], { key: 'shape' }),
+      section('How common', [
+        num('Weight', 'weight', `How often people get this style, against the other seven ${slot < 8 ? 'men\'s' : 'women\'s'} (0: never). The people dressed from now on: those already on the street keep theirs. It is everyone's, the people built here too.`),
+        note(`Of the ${slot < 8 ? 'men' : 'women'}, about ${Math.round((100 * q.weight) / Math.max(0.01, [...Array(8).keys()].reduce((a, k) => a + hairNow((slot < 8 ? 0 : 8) + k).weight, 0)))}% wear it (where a cap or a head load allows).`, { inline: true }),
+      ], { key: 'common' }),
+      changed && buttons(button('Back to as it came', () => reset(HAIR, hairKey(slot), `${name}: back to as it came`), { title: 'This style\'s numbers as they came' })),
+    ], { tone: 'plain', key: 'style' }),
+    group('Everyone\'s hair', [
+      section('Hair colours', [
+        note('Everyone\'s hair is one of these four (the people built here too). The picture shows the one chosen below it.', { inline: true }),
+        ...COLOUR_NAMES.map((label, k) => color(`${label}${colours[colourKey(k)] !== undefined ? ' •' : ''}`, hairColour(k), (v) => setDataStep(HAIR, colourKey(k), v, `Hair colour: ${label.toLowerCase()}`), { key: colourKey(k) })),
+        Object.keys(colours).some((k) => /^c\d$/.test(k)) && buttons(button('Colours as they came', () => {
+          const st = useEditor.getState(), e = st.entities[HAIR];
+          if (!e) return;
+          st.pushHistory('Hair colours as they came');
+          st.updateEntity(HAIR, { data: Object.fromEntries(Object.entries(e.data).filter(([k]) => !/^c\d$/.test(k))) });
+        })),
+      ], { key: 'colours' }),
+    ], { tone: 'plain', key: 'everyone', open: false }),
   ];
 }
 
@@ -317,30 +383,34 @@ function clothingItems(i: number): Items {
   const others = OUTFITS.filter((x) => !x.beach);
   const share = o.beach ? null : Math.round((100 * q.weight) / Math.max(0.01, others.reduce((a, x) => a + outfitNow(x.name).weight, 0)));
   return [
-    section(label, [
-      !o.beach && slider('How common', q.weight, [0, 5, 0.1], (v) => changeOutfit(o.name, 'weight', v, null),
-        { key: 'weight', history: `${o.label}: how common`, hint: 'How often people wear it, against the street\'s other outfits (1 each as built; 0: never). The people dressed from now on: those already on the street keep theirs.' }),
-      share !== null && note(`About ${share}% of the street wears it (on High and Ultra, which have every outfit).`, { inline: true }),
-      o.beach && slider('At the beach', Number(data.beach ?? BEACH_DEFAULT), [0, 1, 0.01], (v) => setData(CLOTHING, 'beach', v),
-        { key: 'beach', history: 'Beach clothes: share', hint: 'The share of the people at a beach who wear it (it is never worn away from one).' }),
-      slider('Prints', q.print, [0, 1, 0.01], (v) => changeOutfit(o.name, 'print', v, null),
-        { key: 'print', history: `${o.label}: prints`, hint: 'How many of the prints it comes in as built it keeps: 1 all, 0 plain cloth only.' }),
-      o.skirt && slider('Skirt length', Number(data.skirt ?? SKIRT_DEFAULT), [0.6, 1.5, 0.01], (v) => setData(CLOTHING, 'skirt', v),
-        { key: 'skirt', history: 'Dress: skirt length', hint: 'How far the skirt reaches from the waist: 1 as made (to the knee).' }),
-    ], { key: 'outfit' }),
-    data[outfitKey(o.name)] !== undefined && buttons(button('Back to as it came', () => reset(CLOTHING, outfitKey(o.name), `${o.label}: back to as it came`))),
-    section('Colours', [
-      note('Everyone\'s clothes are dyed from these (the people built here too): each person one of a palette, a little lighter or darker. The people dressed from now on.', { inline: true }),
-      ...PALETTES.map((p, k) => custom(`pal${k}`, () => (
-        <div className="pal-row"><span className="pal-name" title={p.hint}>{p.name}{data[paletteKey(k)] !== undefined ? ' •' : ''}</span><Swatches k={k} /></div>
-      ))),
-      Object.keys(data).some((k) => k.startsWith('p_')) && buttons(button('Colours as they came', () => {
-        const st = useEditor.getState(), e = st.entities[CLOTHING];
-        if (!e) return;
-        st.pushHistory('Clothing colours as they came');
-        st.updateEntity(CLOTHING, { data: Object.fromEntries(Object.entries(e.data).filter(([k]) => !k.startsWith('p_'))) });
-      })),
-    ], { key: 'colours' }),
+    group('This outfit', [
+      section(label, [
+        !o.beach && slider('How common', q.weight, [0, 5, 0.1], (v) => changeOutfit(o.name, 'weight', v, null),
+          { key: 'weight', history: `${o.label}: how common`, hint: 'How often people wear it, against the street\'s other outfits (1 each as built; 0: never). The people dressed from now on: those already on the street keep theirs.' }),
+        share !== null && note(`About ${share}% of the street wears it (on High and Ultra, which have every outfit).`, { inline: true }),
+        o.beach && slider('At the beach', Number(data.beach ?? BEACH_DEFAULT), [0, 1, 0.01], (v) => setData(CLOTHING, 'beach', v),
+          { key: 'beach', history: 'Beach clothes: share', hint: 'The share of the people at a beach who wear it (it is never worn away from one).' }),
+        slider('Prints', q.print, [0, 1, 0.01], (v) => changeOutfit(o.name, 'print', v, null),
+          { key: 'print', history: `${o.label}: prints`, hint: 'How many of the prints it comes in as built it keeps: 1 all, 0 plain cloth only.' }),
+        o.skirt && slider('Skirt length', Number(data.skirt ?? SKIRT_DEFAULT), [0.6, 1.5, 0.01], (v) => setData(CLOTHING, 'skirt', v),
+          { key: 'skirt', history: 'Dress: skirt length', hint: 'How far the skirt reaches from the waist: 1 as made (to the knee).' }),
+      ], { key: 'outfit' }),
+      data[outfitKey(o.name)] !== undefined && buttons(button('Back to as it came', () => reset(CLOTHING, outfitKey(o.name), `${o.label}: back to as it came`))),
+    ], { tone: 'plain', key: 'outfitGroup' }),
+    group('Everyone\'s clothes', [
+      section('Colours', [
+        note('Everyone\'s clothes are dyed from these (the people built here too): each person one of a palette, a little lighter or darker. The people dressed from now on.', { inline: true }),
+        ...PALETTES.map((p, k) => custom(`pal${k}`, () => (
+          <div className="pal-row"><span className="pal-name" title={p.hint}>{p.name}{data[paletteKey(k)] !== undefined ? ' •' : ''}</span><Swatches k={k} /></div>
+        ))),
+        Object.keys(data).some((k) => k.startsWith('p_')) && buttons(button('Colours as they came', () => {
+          const st = useEditor.getState(), e = st.entities[CLOTHING];
+          if (!e) return;
+          st.pushHistory('Clothing colours as they came');
+          st.updateEntity(CLOTHING, { data: Object.fromEntries(Object.entries(e.data).filter(([k]) => !k.startsWith('p_'))) });
+        })),
+      ], { key: 'colours' }),
+    ], { tone: 'plain', key: 'everyone' }),
   ];
 }
 

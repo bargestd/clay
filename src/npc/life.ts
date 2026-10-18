@@ -166,7 +166,7 @@ export class StreetLife {
     const variants = [2, 4, 6, 8][Math.min(3, q.lifeDetail)], own = q.peopleOwn;
     let veh: VehicleModels | null = null, ppl: PeopleModels | null = null;
     try {
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt) : null, q.people > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0) : null]);
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt) : null, q.people > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes) : null]);
     } catch (e) {
       this.note = `no street life: its models are missing (${e instanceof Error ? e.message : String(e)})`;
       return;

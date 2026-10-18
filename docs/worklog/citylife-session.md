@@ -847,3 +847,66 @@ face test is kinds 4 to 9 only now.
 Cost: not measured this time. The machine was loaded (load 7 to 12, other sessions' browsers): two lifeprof runs with
 and without the close level had 3 to 4 ms of spread in the off frames. GPU memory for street life 24.0 -> 26.4 MB with
 the close level. The libraries cost the game nothing a frame (uniforms; a few numbers to the worker on a change).
+
+### The face editor: the head's shape, the nose, the chin, the mouth (18 Oct, night)
+
+Kobina, after the libraries were committed (25023a9): "the settings panel can use some improvement in organisation ...
+use the same components used in the properties dock tab like panel groups", and to add face shapes (his reference: oval,
+round, square, heart, diamond, rectangle, triangle, inverted triangle), head width and height, the nose (shape, height,
+top width, bottom width), the chin (height, width, protrusion, type: his reference's thirteen) and more lip settings
+(the philtrum's height and width, the cupid's bow, the oral commissures).
+
+**How.** The Sketchfab heads are 430 to 450 vertices of skin; between the nose and the lip there is one row. So the head
+is not remodelled: its vertices are moved by smooth fields in the people's vertex shader, laid out from the head's
+landmarks (`lowpoly.landmarks`: the eyes' and mouth's heights, the lips' edges and width, the nose's tip, subnasale,
+nasion and wings, the pogonion, menton and mentolabial sulcus, the ears' depth, the jaw's corner, the crown; found on the
+face's middle line and its outline, the man's from his face with the beard drawn in), packed in people.json (`heads`).
+The fields (`src/npc/headMorph.ts`, one GLSL source the game and the editor's preview both include): the head's size
+(wider from the middle, taller from the chin, a head load lifted with the crown); the face's width at the forehead,
+cheekbones and jaw and the jaw's lower corners (only in front of the ears and above the jaw line, so the neck keeps its
+shape); the lower face's length; the nose from its root to its wings (length, root and wing widths, bridge, hump, tip
+lift and protrusion); the chin below the sulcus (height, width, protrusion; pointed or square, double, fleshy, crooked);
+the mouth (moved by the philtrum's height; the cupid's bow, its peaks under the philtrum's columns; the corners). The
+face parts, the hair, the beards and what is carried are moved by the same fields at their own places, so they stay on
+the skin. The normal goes through the field (its gradient by differences: four evaluations a vertex). What is finer than
+the close level's 5 to 7 mm spacing, the philtrum's groove and a cleft chin, is a height drawn per pixel (Mikkelsen's
+bump on the rest position, `headBump`); as vertices they were smudges. Tuned first with a Python copy of the fields on
+the meshes (scratch only), then ported; pictures of both agree.
+
+A face's numbers grew from 12 to 40: the shader reads them from a 10 x 16 float texture (`faceTexture`, 2.5 kB) instead
+of the 48-vec4 uniform array, which at 160 vec4 would have neared WebGL2's guaranteed 256 vertex uniforms on a phone.
+Every vertex of a Sketchfab person carries the top bit of `aHair` (`OWN_BIT`), which the shader masks off the kind; the
+far level and the cast shadow have no fields. `Quality.faceShapes`: Low 1 (the fields), Medium to Ultra 2 (and the
+grooves); 0 is the heads as made.
+
+The sixteen faces now come with a shape, a nose and a chin of the lists each (the men's noses mostly broad, flat and
+Nubian), a philtrum 1 to 2.5 mm longer than the model's (its upper lip starts 5 to 8 mm under the nose), a groove and a bow; the
+older faces' corners a little down.
+
+**The window.** Its Faces tab's controls are the Properties' panel groups now: **Head** (Shape: the shape list, which
+sets forehead, cheekbones, jaw, jaw corners and length; Size: width, height), **Features** (Eyes, Brows, Nose: its shape
+list and height, top and bottom width, and Profile: bridge, hump, tip lift, tip protrusion; Lips: width, fullness,
+colour, and Philtrum: height, width, depth; Cupid's bow; Corners: lift, depth; Chin: its type list, height, width,
+protrusion), and **Beard** or **Make-up**. The Hair and Clothing tabs got the same bands (This style / Everyone's hair;
+This outfit / Everyone's clothes). The picture is the close level now (people00.bin), shaped by the game's GLSL; closer
+in, its middle comes down to the nose.
+
+**Found and fixed: a clean-shaven man's face had a seam.** His lower face is his beard drawn in 6 mm as skin; it kept the
+beard's outer normals, the close level gave it normals of its own, and its occlusion was a group apart from the body: a
+hard line across the cheeks and a darker chin. Its normals are now its drawn-in shape's, welded to the face's where they
+meet; it is shaded with the body; it is drawn in along normals welded down the middle (the model's halves had split
+normals, and pushed apart they left a crease down the chin) and over 3 cm from its edge on a smooth ramp (a ramp with a
+corner showed as a ridge).
+
+Checked: in the editor (the man made square with a broad nose, a cleft chin, a deep philtrum and a marked bow; the woman
+heart-shaped, upturned nose, pointed chin, mouth lower), no console errors, undo back to as it came; in the game, the
+beach's woman at the close level at 1.5 m before and after `setFace` (wider head, narrower jaw, upturned nose, lower
+mouth with raised corners, her braids moved with her head). People files unchanged in size (1.95 / 2.57 / 2.49 MB).
+
+Cost (`lifeprof`, High, 1920 x 1080, street life off -> on, 3 rounds x 240 frames, uncapped; load 5.7 at the start,
+10.5 at the end): with the shapes and grooves (High as set) La beach +0.20 ms, Makola +0.30, people-zoom +0.20; with
+`qset=faceShapes:0` +0.20, +0.70 (off spread 2.2 ms), +0.20; with `qset=lifeClose:0` +0.20, +0.40, +0.10 (off spread 2.9).
+No difference the machine could resolve: the frame was the main thread's (`cpu` 8.3 to 10.5 ms of an 8.5 to 10 ms
+interval), so the vertex and pixel work hides under it here. Draws and triangles unchanged by the shapes (Makola 361 /
+4.26 M with, 362 / 4.27 M without). GPU memory +2.5 kB (the faces' texture). Files the same sizes. Not measured: a
+GPU-bound frame (a quiet machine, a slower GPU), Low and Medium, a phone.
