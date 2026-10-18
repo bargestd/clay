@@ -1,25 +1,23 @@
 // Effects: Clay's Effects (flight-sim left it a stub: the tab, the kind and the icon) made the game's (src/render/fx.ts):
 // smoke over a fish smoker or a cooking fire, the thick smoke of burning rubbish, fire, laterite dust, a fountain's
 // spray, steam. Click the ground with the Effect tool to put one down; move it with the gizmo; its kind, strength,
-// size, height above the ground and colour in Properties. A fishing beach's smokers smoke on their own (theirs, not rows
-// of their own: src/editor/modules/aquatic.tsx). Saved in world.json `fx`; "Effects" in Layers holds them.
+// size, height above the ground and colour in Properties (src/editor/panels/fx.tsx). A fishing beach's smokers smoke on
+// their own (theirs, not rows of their own: src/editor/modules/aquatic.tsx). Saved in world.json `fx`; "Effects" in
+// Layers holds them.
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Color, Section, Select } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
-import { Note, setData, setDataStep } from '../ui/props';
-import { FX_KINDS, FX_KIND_IDS, fxColour } from '../../gen/place/fx';
+import { FX_KINDS } from '../../gen/place/fx';
 import type { FxPlace } from '../../data/worldEdits';
 import type { Fx } from '../../render/fx';
 import { useTools } from '../tools';
 
 const GROUP = 'g:fx';
-const isFx = (e: EntityBase) => e.kind === 'fx' && e.id !== GROUP;
+export const isFx = (e: EntityBase) => e.kind === 'fx' && e.id !== GROUP;
 const pidOf = (e: EntityBase): string => (e.id.startsWith('fx:') ? e.id.slice(3) : e.id);
 
 let drawer: Fx | null = null;
@@ -97,38 +95,6 @@ function fxHit(probe: MenuProbe): MenuHitCandidate | null {
   return p && probe.ray.origin.distanceTo(p) < bestD - 6 ? null : best;
 }
 
-const KIND_OPTIONS = FX_KIND_IDS.map((k) => ({ value: k, label: FX_KINDS[k].label }));
-
-function FxProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data, kind = String(d.kind ?? 'smoke');
-  return (
-    <>
-      <Section title="Effect">
-        <Select label="Kind" value={kind} options={KIND_OPTIONS} onChange={(v) => {
-          const s = useEditor.getState(), cur = s.entities[e.id];
-          s.pushHistory('Effect kind');
-          // (a new kind takes its own colour, and its name if the row still had the old kind's)
-          const named = cur.name === FX_KINDS[kind]?.label.split(' (')[0];
-          const data = { ...cur.data, kind: v };
-          delete (data as Record<string, unknown>).colour;
-          s.updateEntity(e.id, { data, ...(named ? { name: FX_KINDS[v].label.split(' (')[0] } : {}) });
-        }} />
-        <HistorySlider label="Strength" history="Strength" value={Number(d.strength ?? 1)} min={0.25} max={2} step={0.05} onChange={(v) => setData(e.id, 'strength', v)} />
-        <HistorySlider label="Size" history="Size" value={Number(d.size ?? 1)} min={0.3} max={3} step={0.05} onChange={(v) => setData(e.id, 'size', v)} />
-        <HistorySlider label="Height above the ground (m)" history="Height" value={Number(d.lift ?? 0)} min={0} max={60} step={0.1} onChange={(v) => {
-          const s = useEditor.getState(), cur = s.entities[e.id], r = recOf(cur);
-          s.updateEntity(e.id, { data: { ...cur.data, lift: v }, position: [cur.position[0], host().terrain.heightAt(r.x, r.y) + v, cur.position[2]] });
-        }} />
-        <Color label="Colour" value={String(d.colour ?? fxColour(kind))} onChange={(v) => setDataStep(e.id, 'colour', v, 'Colour')} />
-      </Section>
-      <Note>Particles moved on the graphics card: they rise, spread and drift on the wind (the Weather's), and fade in and out of range. Strength sets how many and how dense, Size how big and how high it reaches. Raise one onto a roof or a chimney with its height.</Note>
-      <div className="btn-row">
-        <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
-      </div>
-    </>
-  );
-}
-
 const box = new THREE.Box3();
 export function fxModule(): AccraModule {
   return {
@@ -177,6 +143,5 @@ export function fxModule(): AccraModule {
     createEntity: (pos) => createFx(pos),
     duplicable: (e) => isFx(e),
     contextMenu: { hitTest: fxHit, provider: () => null },
-    PropertiesComponent: ({ entity: e }) => (isFx(e) ? <FxProps entity={e} /> : null),
   };
 }

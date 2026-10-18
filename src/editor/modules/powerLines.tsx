@@ -4,20 +4,17 @@
 // (src/editor/draw.ts): click along the ground, Enter or a double-click ends it; a pole stands on each corner and
 // between them no further apart than its interval. Selected, its path and nodes are the editor's outline (dragged,
 // added, taken out, picked by the run or a box); the gizmo moves and turns it whole; its interval, height and kind of
-// pole are in Properties. A line put down before (a straight run of so many poles) opens as a two-node line. Clay's
-// crossarm spread and wire count are the city pole's: three conductors on the cross-arm and the low-voltage line below.
-// Saved in world.json `powerLines`; "Power lines" in Layers holds them.
+// pole are in Properties (src/editor/panels/powerLine.tsx). A line put down before (a straight run of so many poles)
+// opens as a two-node line. Clay's crossarm spread and wire count are the city pole's: three conductors on the
+// cross-arm and the low-voltage line below. Saved in world.json `powerLines`; "Power lines" in Layers holds them.
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Section, Select } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, lengthOf, type Pt } from '../draw';
+import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
 import { host } from '../host';
 import { pickPoint } from '../pick';
-import { Note, Row, setData, setDataStep } from '../ui/props';
 import { polesOf, type PowerLinePlace, type PowerLines } from '../../render/powerLines';
 import { polesAlong } from '../../gen/place/lines';
 
@@ -125,25 +122,6 @@ function lineHit(probe: MenuProbe): MenuHitCandidate | null {
   return { entityId: `pwr:${h.id}`, kind: 'powerline', subject: null, specificity: MENU_HIT.BODY + 2, distance: h.distance };
 }
 
-function LineProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data, r = recOf(e);
-  return (
-    <>
-      <Section title="Power line">
-        <Row label="Length">{lengthOf(r.pts ?? []).toFixed(0)} m · {r.poles} poles · {(r.pts?.length ?? 2)} nodes</Row>
-        <HistorySlider label="Poles at most (m apart)" history="Interval" value={Number(d.interval)} min={10} max={80} step={1} onChange={(v) => setData(e.id, 'interval', v)} />
-        <HistorySlider label="Pole height (m)" history="Pole height" value={Number(d.height)} min={6} max={18} step={0.1} onChange={(v) => setData(e.id, 'height', v)} />
-        <Select label="Pole" value={d.timber ? 'timber' : 'concrete'} options={[{ value: 'concrete', label: 'Concrete (as most in Accra)' }, { value: 'timber', label: 'Timber' }]}
-          onChange={(v) => setDataStep(e.id, 'timber', v === 'timber', 'Pole')} />
-      </Section>
-      <Note>The city's own utility pole and cables: three conductors on the cross-arm and the low-voltage line below. A pole stands on each node, the others between them. Drag a node to reshape the line, double-click the line to add one, a node to take it out; Move (M) and Turn (R) the whole line. It stands on the ground pole by pole.</Note>
-      <div className="btn-row">
-        <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
-      </div>
-    </>
-  );
-}
-
 const box = new THREE.Box3();
 export function powerLinesModule(): AccraModule {
   return {
@@ -192,6 +170,5 @@ export function powerLinesModule(): AccraModule {
     createEntity: (pos) => createPowerLine(pos),
     duplicable: (e) => isLine(e),
     contextMenu: { hitTest: lineHit, provider: () => null },
-    PropertiesComponent: LineProps,
   };
 }

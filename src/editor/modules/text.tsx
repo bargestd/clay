@@ -7,17 +7,14 @@
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
-import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Color, Section, Select, Toggle } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
+import { nextId } from '@sculptor/state/store';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
-import { Note, setData, setDataStep } from '../ui/props';
 import type { TextLabel } from '../../ui/labels';
 import { viewRect } from '../../ui/viewport';
 
 const GROUP = 'g:texts';
-const isText = (e: EntityBase) => e.kind === 'text';
+export const isText = (e: EntityBase) => e.kind === 'text';
 const pidOf = (e: EntityBase): string => (e.id.startsWith('txt:') ? e.id.slice(4) : e.id);
 const texts = new Map<string, TextLabel>();
 
@@ -79,28 +76,6 @@ function textHit(probe: MenuProbe): MenuHitCandidate | null {
   return best ? { entityId: `txt:${best.id}`, kind: 'text', subject: null, specificity: MENU_HIT.BODY + 3, distance: best.dist } : null;
 }
 
-function TextProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data;
-  return (
-    <>
-      <Section title="Text">
-        <textarea className="asset-search" rows={2} value={String(d.text ?? '')}
-          onChange={(ev) => { const s = useEditor.getState(); s.updateEntity(e.id, { name: ev.target.value.slice(0, 40) || 'Text', data: { ...e.data, text: ev.target.value } }); }} />
-        <Select label="Size" value={String(d.size ?? 1)} options={[{ value: '0', label: 'Small' }, { value: '1', label: 'Sign' }, { value: '2', label: 'Large' }]}
-          onChange={(v) => setDataStep(e.id, 'size', Number(v), 'Text size')} />
-        <Color label="Colour" value={String(d.colour || '#ffffff')} onChange={(v) => setDataStep(e.id, 'colour', v, 'Text colour')} />
-        <Toggle label="Plate" value={!!d.plate} onChange={(v) => setDataStep(e.id, 'plate', v, 'Text plate')} />
-        <HistorySlider label="Height (m)" history="Text height" value={Number(d.h ?? 6)} min={0} max={200} step={0.5} onChange={(v) => setData(e.id, 'h', v)} />
-        <HistorySlider label="Seen within (m)" history="Text range" value={Number(d.range ?? 1500)} min={100} max={8000} step={50} onChange={(v) => setData(e.id, 'range', v)} />
-      </Section>
-      <Note>Shown as the game shows its place names (the labels' switch, L, and the Debug drop-up's "Text placed in the editor"); above the ground by its height, within its range.</Note>
-      <div className="btn-row">
-        <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
-      </div>
-    </>
-  );
-}
-
 export function textModule(): AccraModule {
   return {
     id: 'text',
@@ -138,6 +113,5 @@ export function textModule(): AccraModule {
     createEntity: (pos) => createText(pos),
     duplicable: (e) => isText(e),
     contextMenu: { hitTest: textHit, provider: () => null },
-    PropertiesComponent: TextProps,
   };
 }

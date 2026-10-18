@@ -177,7 +177,8 @@ struct AccraUniforms {
   // gpuocean's own) and at the horizon (w: strength of the glow around the sun)
   skyTop: vec4f,
   skyHorizon: vec4f,
-  // xy: size of the surface's frame in pixels (the refraction target may be smaller)
+  // xy: size of the surface's frame in pixels (the refraction target may be smaller); z, w: how much of the sky's
+  // reflection and of the sun's glitter the surface shows (the editor's switches; 1, 1 is gpuocean's own)
   frame: vec4f,
   // binding 17's rect; w: 1 when the water's surface is at that height (inland water), 0 when it is at sea level
   levelRect: vec4f,

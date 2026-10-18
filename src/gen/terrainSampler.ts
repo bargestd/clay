@@ -159,6 +159,14 @@ export class TerrainSampler {
     this.sculpt = t.sculpt ? new SculptField(t.sculpt, t.sculpt.tiles) : null;
   }
 
+  /** the heightmaps' rows [j0, j1) changed in place (the editor's sea bed: src/render/water/seaBed.ts): read again */
+  reread(detail: readonly [number, number], ring: readonly [number, number]): void {
+    const { hOffset: off, hStep: step } = this.t;
+    for (const [z, g, [j0, j1]] of [[this.dz, this.t.detail, detail], [this.rz, this.t.ring, ring]] as const) {
+      for (let k = j0 * g.w, e = j1 * g.w; k < e; k++) z[k] = off + g.data[k] * step;
+    }
+  }
+
   /** Height of the rendered terrain (bicubic, detail and ring cross-faded, then the coast model, then the grading,
    *  then the sculpting). */
   heightAt(x: number, y: number): number {

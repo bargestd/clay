@@ -8,14 +8,13 @@
  * the group header names it and minimises it, and the group's resizer sizes it,
  * exactly as they do for every other panel. What is left is the content.
  */
-import { useEditor, useSelectedEntities } from '@sculptor/state/store';
+import { useSelectedEntities } from '@sculptor/state/store';
 import { registry } from '@sculptor/core/moduleRegistry';
 import { Section } from './controls';
-import { HistoryTextField } from './HistoryTextField';
+import { ObjectGroup } from '../../../ui/panel/ObjectGroup';
 
 export default function Inspector() {
   const selected = useSelectedEntities();
-  const update = useEditor((s) => s.updateEntities);
   const e = selected[0];
   const Props = e ? registry.propertiesFor(e.kind, e.id)?.PropertiesComponent : undefined;
 
@@ -29,34 +28,11 @@ export default function Inspector() {
 
   return (
     <div className="panel-body">
-      {/* Both sections start shut. The Inspector is opened to check or change
-          one thing, and expanded they push everything under them — a town's
-          parameters, the next section — below the fold. */}
-      <Section title="Object" defaultOpen={false}>
-        {/* `null` as the label: the field opens the undo entry itself, once per
-            edit session, so typing a name costs one step and not one per letter.
-            The `key` is the backstop on "which name is being edited" — clicking
-            another layer blurs this box and closes the session on the way, so it
-            only matters for a selection that changes without the focus moving.
-            See `HistoryTextField.tsx`. */}
-        <HistoryTextField
-          key={e.id}
-          label="Name"
-          history="Rename"
-          value={e.name}
-          onChange={(name) => update([e.id], { name }, null)}
-        />
-        <div className="kv">
-          <span>Kind</span>
-          <b>{e.kind}</b>
-        </div>
-        <div className="kv">
-          <span>ID</span>
-          <code>{e.id}</code>
-        </div>
-      </Section>
       {/* Accra Flight: the properties pane. The module that owns the kind draws
-          its fields (src/editor/modules); Clay's raw data list is the fallback. */}
+          its panel groups (src/editor/panels, as config: src/editor/ui/panel);
+          Clay's raw data list is the fallback. The Object group (name, kind,
+          id) comes last, shut (Kobina, 18 Oct 2026): a pane as config draws it
+          itself, with the rows it files there (src/editor/ui/panel/props.tsx). */}
       {Props ? <Props key={e.id} entity={e} /> : Object.keys(e.data).length > 0 && (
         <Section title="Module Data" defaultOpen={false}>
           {Object.entries(e.data).map(([k, v]) => (
@@ -67,6 +43,7 @@ export default function Inspector() {
           ))}
         </Section>
       )}
+      {!(Props as { ownsObject?: boolean } | undefined)?.ownsObject && <ObjectGroup key={`object:${e.id}`} entity={e} />}
     </div>
   );
 }

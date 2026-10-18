@@ -5,13 +5,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { EntityBase, EntityKind } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import { Btn, Section } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
-import { Color, Select, Toggle } from '@sculptor/ui/controls';
 import { entity, type AccraModule } from '../accra';
 import { host } from '../host';
 import { onFrame } from '../frame';
-import { setData, setDataStep, Note } from '../ui/props';
+import { setData, setDataStep } from '../ui/props';
+import { button, color, custom, group, note, section, select, slider, toggle, type Item, type Items } from '../ui/panel/items';
 import { settingsFieldsFor } from '../extensions';
 import type { SettingValue } from '../../data/worldEdits';
 import GraduatedSlider, { type GraduatedSliderMark } from '@sculptor/ui/GraduatedSliderView';
@@ -42,6 +40,10 @@ export interface Field {
   get(): SettingValue | undefined;
   /** show `v` in the game; `data` has the entity's other changed values */
   set(v: SettingValue, data: Record<string, unknown>): void;
+  /** a choice that writes other fields too (a look's preset): done instead of storing the value as a step */
+  pick?(v: SettingValue, e: EntityBase): void;
+  /** a line under the control */
+  hint?: string;
 }
 
 export interface SettingsSpec {
@@ -67,6 +69,14 @@ export interface SettingsSpec {
   openGroups?: string[];
   /** the row is a group (Water bodies): its eye is the view, and what it holds keeps its own eyes */
   group?: boolean;
+  /** what a group's section is for, by its name (what its fields do together): its title's tooltip */
+  groupNotes?: Record<string, () => string>;
+  /** the panel groups the sections are in (src/editor/ui/panel): each its title, the sections (the fields' groups) in
+   *  it and, `label`, what a section is called there; sections in none of them go in a closed band at the end. None:
+   *  one band named after the row, with every section */
+  bands?: { title: string; tone?: 'selection' | 'plain'; open?: boolean; sections: string[]; label?: (section: string) => string }[];
+  /** more of the pane after the bands (the Sea's outline) */
+  items?: (e: EntityBase) => Items;
 }
 
 /** the data keys that are not settings */
@@ -105,42 +115,36 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
     if (pending && ++frames % 60 === 0) apply(useEditor.getState().entities[spec.id] ?? pending);
   });
 
-  function Properties({ entity: e }: { entity: EntityBase }) {
+  /** the row's pane as config: its sections (the fields' groups) in their bands */
+  function panel(e: EntityBase): Items {
     // the game's values change under the pane (the N key, a system loading): read them again now and then
     const [, tick] = useState(0);
     useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
-    const groups = [...new Set(spec.fields.map((f) => f.group))];
+    const shown = (g: string) => spec.fields.filter((f) => f.group === g && f.get() !== undefined);
+    const groups = [...new Set(spec.fields.map((f) => f.group))].filter((g) => shown(g).length);
+    const sectionOf = (g: string, title = g) => section(title, shown(g).map((f) => fieldItem(f, e)),
+      { open: !spec.openGroups || spec.openGroups.includes(g), key: g, hint: spec.groupNotes?.[g]?.() || undefined });
+    const bands = spec.bands ?? [{ title: spec.name, sections: groups }];
+    const placed = new Set(bands.flatMap((b) => b.sections)), rest = groups.filter((g) => !placed.has(g));
     const changed = Object.keys(e.data).filter((k) => !META.has(k));
-    return (
-      <>
-        {groups.map((g) => {
-          const fields = spec.fields.filter((f) => f.group === g && f.get() !== undefined);
-          if (!fields.length) return null;
-          return (
-            <Section key={g} title={g} defaultOpen={!spec.openGroups || spec.openGroups.includes(g)}>
-              {fields.map((f) => <FieldControl key={f.k} f={f} e={e} />)}
-            </Section>
-          );
-        })}
-        {spec.note && <Note>{spec.note()}</Note>}
-        {spec.extra?.(e)}
-        <div className="btn-row">
-          <Btn
-            title="Take every change away: the game's own values come back"
-            onClick={() => {
-              if (!changed.length) return;
-              const s = useEditor.getState();
-              s.pushHistory(`Reset ${spec.name}`);
-              const data: Record<string, unknown> = {};
-              for (const k of Object.keys(e.data)) if (META.has(k)) data[k] = e.data[k];
-              s.updateEntity(e.id, { data });
-            }}
-          >
-            Reset {spec.name.toLowerCase()} ({changed.length} changed)
-          </Btn>
-        </div>
-      </>
-    );
+    return [
+      ...bands.map((b) => {
+        const here = b.sections.filter((g) => groups.includes(g));
+        return here.length > 0 && group(b.title, here.map((g) => sectionOf(g, b.label?.(g) ?? g)), { tone: b.tone ?? 'selection', open: b.open, key: `band:${b.title}` });
+      }),
+      rest.length > 0 && group('More', rest.map((g) => sectionOf(g)), { tone: 'plain', open: false, key: 'band:more' }),
+      ...(spec.items?.(e) ?? []),
+      spec.note && note(spec.note(), { inline: true }),
+      spec.extra && custom('extra', () => spec.extra!(e)),
+      button(`Reset ${spec.name.toLowerCase()} (${changed.length} changed)`, () => {
+        if (!changed.length) return;
+        const st = useEditor.getState();
+        st.pushHistory(`Reset ${spec.name}`);
+        const data: Record<string, unknown> = {};
+        for (const k of Object.keys(e.data)) if (META.has(k)) data[k] = e.data[k];
+        st.updateEntity(e.id, { data });
+      }, { title: "Take every change away: the game's own values come back" }),
+    ];
   }
 
   return {
@@ -171,46 +175,29 @@ export function settingsModule(spec: SettingsSpec): AccraModule {
       const all = host().worldEdits.data.settings;
       if (Object.keys(out).length) all[spec.id] = out; else delete all[spec.id];
     },
-    PropertiesComponent: Properties,
+    panel,
   };
 }
 
-function FieldControl({ f, e }: { f: Field; e: EntityBase }) {
+/** a field as a pane item: its control, its value the row's change or else the game's own, marked • when changed */
+function fieldItem(f: Field, e: EntityBase): Item {
   const v = (f.k in e.data ? e.data[f.k] : f.get()) as SettingValue;
   const label = f.k in e.data ? `${f.label} •` : f.label;
+  const o = { key: f.k, hint: f.hint };
   if (f.type === 'number') {
     const sc = f.scale ?? 1;
-    return (
-      <HistorySlider
-        label={label}
-        history={f.label}
-        value={Number(v) * sc}
-        min={(f.min ?? 0) * sc}
-        max={(f.max ?? 1) * sc}
-        step={(f.step ?? 0.01) * sc}
-        onChange={(x) => setData(e.id, f.k, x / sc)}
-      />
-    );
+    return slider(label, Number(v) * sc, [(f.min ?? 0) * sc, (f.max ?? 1) * sc, (f.step ?? 0.01) * sc], (x) => setData(e.id, f.k, x / sc), { ...o, history: f.label });
   }
   if (f.type === 'time') {
-    return (
-      <GraduatedSlider
-        label={label}
-        value={Number(v)}
-        min={0}
-        max={1}
-        marks={TIME_MARKS}
-        format={formatClock}
-        trackBackground={DAY_TRACK_GRADIENT}
-        onChange={(x) => setData(e.id, f.k, x)}
-        onMarkSelect={(_, i) => setDataStep(e.id, f.k, TIME_STOPS[i].timeOfDay, f.label)}
-        onEditStart={() => useEditor.getState().pushHistory(f.label)}
-      />
-    );
+    return custom(f.k, () => (
+      <GraduatedSlider label={label} value={Number(v)} min={0} max={1} marks={TIME_MARKS} format={formatClock} trackBackground={DAY_TRACK_GRADIENT}
+        onChange={(x) => setData(e.id, f.k, x)} onMarkSelect={(_, i) => setDataStep(e.id, f.k, TIME_STOPS[i].timeOfDay, f.label)}
+        onEditStart={() => useEditor.getState().pushHistory(f.label)} />
+    ));
   }
-  if (f.type === 'bool') return <Toggle label={label} value={v === true} onChange={(x) => setDataStep(e.id, f.k, x, f.label)} />;
-  if (f.type === 'choice') return <Select label={label} value={String(v)} options={f.options ?? []} onChange={(x) => setDataStep(e.id, f.k, x, f.label)} />;
-  return <Color label={label} value={String(v)} onChange={(x) => setDataStep(e.id, f.k, x, f.label)} />;
+  if (f.type === 'bool') return toggle(label, v === true, (x) => setDataStep(e.id, f.k, x, f.label), o);
+  if (f.type === 'choice') return select(label, String(v), f.options ?? [], (x) => (f.pick ? f.pick(x, e) : setDataStep(e.id, f.k, x, f.label)), o);
+  return color(label, String(v), (x) => setDataStep(e.id, f.k, x, f.label), { key: f.k });
 }
 
 /** run `fn` at most every `ms`, the last call always landing */

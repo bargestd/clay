@@ -1,6 +1,7 @@
 // Assets: what can be placed, as Clay's asset browser offers its own (a card to click, or to drag into the view). A
 // card arms its place tool with that kind; a drag drops one where it lands. The footbridge designs here; extensions
-// add their sections (the plants: src/editor/ext/plants).
+// add their sections (the plants: src/editor/ext/plants). A placed asset's Properties are src/editor/panels/asset.tsx
+// (its record, drawing and library: src/editor/modules/placedAssets.tsx).
 import type { DragEvent } from 'react';
 import { useEditor } from '@sculptor/state/store';
 import { Section } from '@sculptor/ui/controls';
@@ -10,7 +11,7 @@ import type { AccraModule } from '../accra';
 import { useTools } from '../tools';
 import { Note } from '../ui/props';
 import { assetSectionList } from '../extensions';
-import { AssetLibrary, AssetProps, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
+import { AssetLibrary, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
 
 /** an asset dropped into the view (Clay's App calls this with the drag's id and the point under the drop) */
 export function placeAsset(id: string, point: readonly number[]): void {
@@ -95,6 +96,5 @@ export function assetsModule(): AccraModule {
     duplicable: (e) => isAsset(e),
     canReparent: (e, parent) => !parent || parent.id === ASSETS || parent.kind === 'group',
     contextMenu: { hitTest: assetHit, provider: assetMenu },
-    PropertiesComponent: AssetProps,
   };
 }

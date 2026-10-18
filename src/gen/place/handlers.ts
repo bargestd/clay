@@ -6,7 +6,7 @@ import type { Pt } from './geom';
 import type { TerrainSampler } from '../terrainSampler';
 import type { Classes, FrameInfo } from '../../workers/place.worker';
 import { packRoads, RoadIndex } from '../../editor/roadIndex';
-import { waterTiles, type WaterJob } from './water';
+import { waterMask, waterTiles, type MaskBody, type WaterJob } from './water';
 import { areaMasks } from './areas';
 import { settlementLayout } from './settlement';
 import { aquaticLayout } from './aquatic';
@@ -84,6 +84,12 @@ export const placeHandlers: Record<string, Handler> = {
     const { terrain, frame } = need(ctx);
     const r = waterTiles(m.job as WaterJob, terrain, frame, ctx.classes);
     return { data: r, transfer: [...Object.values(r.bed), ...Object.values(r.wet), ...Object.values(r.dry)].map((t) => t.buffer) };
+  },
+  /** water bodies' cells, for hiding them (src/render/gpuocean/hidden.ts): one mask a body, in the order asked */
+  async waterMasks(m, ctx) {
+    if (!ctx.classes) throw new Error('place worker: no ground classes yet');
+    const out = (m.bodies as MaskBody[]).map((b) => waterMask(b, ctx.classes!));
+    return { data: out, transfer: out.flatMap((r) => [r.keys.buffer, r.starts.buffer, r.cells.buffer]) };
   },
   /** a planted area's masks, by block */
   async vegmask(m, ctx) {

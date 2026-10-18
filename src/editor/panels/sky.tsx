@@ -1,19 +1,15 @@
-// The world's settings, each a row in Layers with its fields in Properties: the sky and its light, the ground, the
-// sea, the water bodies (gpuocean's inland looks), and street life. Every field drives the running game (src/render/sky.ts, the lighting chain
-// and the volumetric sky, the terrain's uniforms, gpuocean's parameters, StreetLife) and is saved as a change.
+// The Sky's row and its parts' (Sun, Sky backdrop, Clouds, Weather, Moon, Stars), flight-sim's Sky group (Kobina, 15
+// Oct 2026): each a settings row (src/editor/modules/settings.tsx), its fields driving the running game (src/render/
+// sky.ts, the lighting chain and the volumetric sky). One file: the rows share what they ask the sky for.
 import * as THREE from 'three';
-import { Btn } from '@sculptor/ui/controls';
 import { useEditor } from '@sculptor/state/store';
 import { host } from '../host';
-import { coalesce, settingsModule, type Field } from './settings';
-import { WATER_GROUP, waterView } from './water';
+import { coalesce, type Field, type SettingsSpec } from '../modules/settings';
 import type { SkyPresetName } from '../../sky/vendor/presets';
 import { PRESETS as SKY_PRESETS } from '../../sky/vendor/presets';
 import { sunDirection } from '../vendor/atmosphere/sunPosition';
-import { SPEC as OCEAN_SPEC, type SpecItem } from '../../render/gpuocean/vendor/spec';
 
 const deg = THREE.MathUtils.radToDeg, rad = THREE.MathUtils.degToRad;
-const hex = (c: THREE.Color) => '#' + c.getHexString();
 
 // ------------------------------------------------------------------ sky
 /** the sun's direction now, as compass bearing and height (degrees) */
@@ -170,7 +166,7 @@ function nightField(k: 'phase' | 'moon' | 'stars', label: string, min: number, m
 /** The Sky, as flight-sim's: a group whose own row holds the time of day and the look, with the things a sky is made
  *  of under it (Kobina, 15 Oct 2026). Each is a row of the world's settings, saved under its own id; what the single
  *  Sky row saved before is taken from there (`movedFrom`). */
-export const skyModule = () => settingsModule({
+export const skyRow = (): SettingsSpec => ({
   view: (hidden) => { host().sky.mesh.visible = !hidden; },
   id: 'sky', kind: 'sky', name: 'Sky', title: 'Sky',
   fields: [
@@ -186,7 +182,7 @@ export const skyModule = () => settingsModule({
   note: () => 'The sun follows the time of day (the N key still switches night); its rows below set the light, the clouds, the moon and the stars.',
 });
 
-export const sunModule = () => settingsModule({
+export const sunRow = (): SettingsSpec => ({
   id: 'sun', kind: 'sky', name: 'Sun', title: 'Sun', parentId: 'sky', movedFrom: 'sky', icon: 'light',
   fields: [
     {
@@ -202,7 +198,7 @@ export const sunModule = () => settingsModule({
   note: () => 'The time of day (on Sky) moves the sun; these set it by hand.',
 });
 
-export const skyBackdropModule = () => settingsModule({
+export const skyBackdropRow = (): SettingsSpec => ({
   id: 'skyBackdrop', kind: 'sky', name: 'Sky backdrop', title: 'Sky backdrop', parentId: 'sky', movedFrom: 'sky',
   fields: [
     {
@@ -216,7 +212,7 @@ export const skyBackdropModule = () => settingsModule({
   note: () => (host().lighting ? '' : 'Low and Medium light the city without the lighting chain: exposure and the light multipliers are High and Ultra only.'),
 });
 
-export const cloudsModule = () => settingsModule({
+export const cloudsRow = (): SettingsSpec => ({
   id: 'clouds', kind: 'sky', name: 'Clouds', title: 'Clouds', parentId: 'sky', movedFrom: 'sky', icon: 'clouds',
   fields: [
     cloudField('coverage', 'Cloud cover', 0, 1, 0.01),
@@ -249,7 +245,7 @@ function weatherField(k: 'rain' | 'dust' | 'wind' | 'windFrom', label: string, m
   };
 }
 
-export const weatherModule = () => settingsModule({
+export const weatherRow = (): SettingsSpec => ({
   id: 'weather', kind: 'weather', name: 'Weather', title: 'Weather', parentId: 'sky', icon: 'weather',
   fields: [
     {
@@ -282,7 +278,7 @@ export const weatherModule = () => settingsModule({
   note: () => 'Rain falls round the camera (as many drops as the preset allows) and the city gets wet, drying over minutes when it stops; harmattan dust draws the haze in and colours it; lightning flashes in a storm. The clouds\' cover changes with the weather (High and Ultra).',
 });
 
-export const moonModule = () => settingsModule({
+export const moonRow = (): SettingsSpec => ({
   id: 'moon', kind: 'sky', name: 'Moon', title: 'Moon', parentId: 'sky', icon: 'moon',
   fields: [
     nightField('phase', 'Phase', 0, 1, 0.01, 'Moon'),
@@ -291,166 +287,8 @@ export const moonModule = () => settingsModule({
   note: () => (host().lighting?.vsky ? 'The night look\'s moon: it rises opposite the sun.' : 'The moon is the volumetric sky\'s (High and Ultra).'),
 });
 
-export const starsModule = () => settingsModule({
+export const starsRow = (): SettingsSpec => ({
   id: 'stars', kind: 'sky', name: 'Stars', title: 'Stars', parentId: 'sky', icon: 'stars',
   fields: [nightField('stars', 'Star brightness', 0, 4, 0.05, 'Stars')],
   note: () => (host().lighting?.vsky ? 'The night look\'s stars.' : 'The stars are the volumetric sky\'s (High and Ultra).'),
-});
-
-// ------------------------------------------------------------------ ground
-function terrainU<K extends 'uRelief' | 'uMacSat' | 'uMacBG' | 'uCarpetH' | 'uSplatFar' | 'uSplatNear'>(k: K, label: string, min: number, max: number, step: number, group = 'Ground'): Field {
-  return {
-    k, label, type: 'number', min, max, step, group,
-    get: () => host().terrainR()?.u[k].value, set: (v) => { const t = host().terrainR(); if (t) t.u[k].value = Number(v); },
-  };
-}
-
-export const groundModule = () => settingsModule({
-  view: (hidden) => host().setTerrain({ terrainVisible: !hidden }),
-  id: 'ground', kind: 'terrain', name: 'Ground', title: 'Ground',
-  fields: [
-    terrainU('uRelief', 'Relief (light on slopes)', 0, 4, 0.05),
-    terrainU('uMacSat', 'Colour saturation', 0, 2.5, 0.01),
-    {
-      k: 'warm', label: 'Colour balance', type: 'color', group: 'Ground',
-      get: () => { const t = host().terrainR(); return t ? hex(new THREE.Color(...(t.u.uMacWarm.value.toArray() as [number, number, number]))) : undefined; },
-      set: (v) => { const t = host().terrainR(); if (t) { const c = new THREE.Color(String(v)); t.u.uMacWarm.value.set(c.r, c.g, c.b); } },
-    },
-    terrainU('uMacBG', 'Blue held under green (roofs)', 0.3, 1.2, 0.01),
-    terrainU('uCarpetH', 'Built-up carpet height (m)', 0, 12, 0.1, 'Far city'),
-    terrainU('uSplatNear', 'Ground blend distance (m)', 30, 600, 5, 'Textures'),
-    terrainU('uSplatFar', 'Ground texture distance (m)', 100, 3000, 10, 'Textures'),
-    {
-      k: 'env', label: 'Sky reflections', type: 'number', min: 0, max: 2, step: 0.02, group: 'Ground',
-      get: () => host().terrainR()?.material.envMapIntensity, set: (v) => { const t = host().terrainR(); if (t) t.material.envMapIntensity = Number(v); },
-    },
-  ],
-  note: () => 'The ground is the terrain and its photographed colour; the ground classes and the textures come from the data.',
-});
-
-// ------------------------------------------------------------------ water
-// gpuocean's own panel (its src/ui.js SPEC, cut out as it is: render/gpuocean/vendor/spec.js), group by group, for the
-// water: its waves, ripples, the surface seen from above (s), the water seen from under it (uw), both, its foam and its
-// debug switches. Not its scene, sky and clouds groups: the sky is the game's.
-const WATER_GROUPS: Record<string, string> = {
-  waves: 'Waves', ripples: 'Ripples', 'surface (s)': 'Above the water', 'underwater (uw)': 'Under the water',
-  'both (b)': 'Above and under', foam: 'Foam', debug: 'Debug',
-};
-/** a label as gpuocean's panel shows it, made readable ("uwCaustics" -> "Uw caustics" -> its own label "caustics") */
-const specLabel = (it: SpecItem) => {
-  const l = it.label ?? it.id.replace(/([A-Z])/g, ' $1').toLowerCase();
-  return l[0].toUpperCase() + l.slice(1);
-};
-/** fields over a params object for gpuocean's water groups; `key` names the setting, `filter` drops items */
-function oceanFields(params: () => Record<string, unknown> | undefined, group: (g: string) => string, key: (id: string) => string,
-  filter: (it: SpecItem) => boolean = () => true): Field[] {
-  const out: Field[] = [];
-  for (const g of OCEAN_SPEC) {
-    const name = WATER_GROUPS[g.group];
-    if (!name) continue;
-    for (const it of g.items) {
-      if (it.skipParam || !filter(it)) continue;
-      const id = it.id, k = key(id), grp = group(name);
-      if (it.type === 'select') {
-        out.push({ k, label: specLabel(it), type: 'choice', group: grp, options: (it.options ?? []).map((o) => ({ value: o, label: o })),
-          get: () => params()?.[id] as string | undefined, set: (v) => { const p = params(); if (p) p[id] = String(v); } });
-      } else if (it.type === 'check') {
-        out.push({ k, label: specLabel(it), type: 'bool', group: grp,
-          get: () => { const p = params(); return p ? p[id] === true : undefined; }, set: (v) => { const p = params(); if (p) p[id] = v === true; } });
-      } else {
-        out.push({ k, label: specLabel(it), type: 'number', min: it.min, max: it.max, step: it.step, group: grp,
-          get: () => params()?.[id] as number | undefined, set: (v) => { const p = params(); if (p) p[id] = Number(v); } });
-      }
-    }
-  }
-  return out;
-}
-
-export const seaModule = () => settingsModule({
-  view: (hidden) => host().setTerrain({ seaVisible: !hidden }),
-  id: 'sea', kind: 'water', name: 'Sea', title: 'Sea', openGroups: ['Sea'],
-  fields: [
-    { k: 'on', label: 'Drawn', type: 'bool', group: 'Sea', get: () => host().gpuSea()?.on, set: (v) => { const g = host().gpuSea(); if (g) g.on = v === true; } },
-    { k: 'gain', label: 'Brightness by day', type: 'number', min: 0.2, max: 4, step: 0.02, group: 'Sea', get: () => host().gpuSea()?.gain, set: (v) => { const g = host().gpuSea(); if (g) g.gain = Number(v); } },
-    { k: 'nightGain', label: 'Brightness at night (share)', type: 'number', min: 0, max: 1.5, step: 0.01, group: 'Sea', get: () => host().gpuSea()?.nightGain, set: (v) => { const g = host().gpuSea(); if (g) g.nightGain = Number(v); } },
-    // (gpuocean's panel, as it is: its waves, ripples, above and under the water, foam, debug)
-    ...oceanFields(() => host().gpuSea()?.ocean.params as Record<string, unknown> | undefined, (g) => g, (id) => id),
-    {
-      k: 'plane', label: 'Colour (plain sea)', type: 'color', group: 'Plain sea',
-      get: () => (host().gpuSea() ? undefined : hex((host().seaPlane().material as THREE.MeshStandardMaterial).color)),
-      set: (v) => { (host().seaPlane().material as THREE.MeshStandardMaterial).color.set(String(v)); },
-    },
-  ],
-  note: () => (host().gpuSea() ? 'gpuocean on WebGPU draws this sea.' : 'This browser or preset draws the plain sea: gpuocean needs WebGPU and the lighting chain (High, Ultra).'),
-});
-
-type InlandLook = 'lake' | 'river' | 'lagoon';
-/** the Water bodies group (src/editor/modules/water.tsx files the bodies in it): its eye shows or hides all the inland
- *  water, and its Properties are gpuocean's inland looks (they were the Inland water row's: taken from there) */
-export const inlandModule = () => settingsModule({
-  view: (hidden) => waterView(hidden),
-  id: WATER_GROUP, kind: 'water', group: true, name: 'Water bodies', title: 'Water bodies', movedFrom: 'inland', openGroups: ['Look'],
-  fields: [
-    {
-      k: 'pin', label: 'Look', type: 'choice', group: 'Look',
-      options: [{ value: '', label: 'by the water in view' }, { value: 'lake', label: 'lake' }, { value: 'river', label: 'river' }, { value: 'lagoon', label: 'lagoon' }],
-      get: () => { const i = host().gpuSea()?.inland; return i ? i.looks.pin ?? '' : undefined; },
-      set: (v) => { const i = host().gpuSea()?.inland; if (i) i.looks.pin = (v || null) as InlandLook | null; },
-    },
-    // (gpuocean's panel again, for each look: its numbers; the look worn takes them at once)
-    ...(['lagoon', 'lake', 'river'] as const).flatMap((look) => oceanFields(
-      () => host().gpuSea()?.inland?.looks.table[look] as Record<string, unknown> | undefined,
-      (g) => `${look[0].toUpperCase()}${look.slice(1)}s · ${g.toLowerCase()}`, (id) => `${look}.${id}`, (it) => !it.type)),
-  ],
-  note: () => (host().gpuSea()?.inland ? `The eye shows or hides all the inland water; each body's eye, its own. The lagoons (Korle, Sakumono, the Densu delta), the Weija reservoir and the rivers: one look each. The water in view wears the ${host().gpuSea()!.inland!.looks.look} look now: its group's numbers change it (the others, when the camera is over theirs, or with Look set to them).`
-    : "The eye shows or hides all the inland water; each body's eye, its own. gpuocean draws the inland water on High and Ultra with WebGPU; here the terrain paints it, under a flat surface at each body's level."),
-});
-
-// ------------------------------------------------------------------ street life
-function hideField(k: string, label: string, prefixes: string[]): Field {
-  return {
-    k, label, type: 'bool', group: 'Shown',
-    get: () => (host().life() ? true : undefined),
-    set: (v) => { const l = host().life(); if (l) for (const p of prefixes) l.hide(p, v !== true); },
-  };
-}
-
-function densityField(k: 'traffic' | 'people' | 'birds', label: string): Field {
-  return {
-    k, label, type: 'number', min: 0, max: 2, step: 0.05, group: 'How many (on reload)',
-    get: () => (host().q.traffic + host().q.people + host().q.birds > 0 ? 1 : undefined),
-    set: () => { /* read by main.ts when street life starts */ },
-  };
-}
-
-// ------------------------------------------------------------------ sound
-/** the game's sound as a whole (src/sound/ambience.ts): on or off (the eye too), its level, the city's own */
-export const ambienceModule = () => settingsModule({
-  view: (hidden) => host().ambience?.setMuted(hidden),
-  id: 'ambience', kind: 'sound', name: 'Sound', title: 'Sound',
-  fields: [
-    { k: 'on', label: 'Sound', type: 'bool', group: 'Sound', get: () => (host().ambience ? !host().ambience!.isMuted : undefined), set: (v) => host().ambience?.setMuted(v !== true) },
-    { k: 'volume', label: 'Volume', type: 'number', min: 0, max: 1.5, step: 0.01, group: 'Sound', get: () => host().ambience?.level, set: (v) => host().ambience?.setVolume(Number(v)) },
-    { k: 'city', label: "The city's own (surf, traffic, markets)", type: 'bool', group: 'Sound', get: () => host().ambience?.cityOn, set: (v) => host().ambience?.setCity(v === true) },
-  ],
-  note: () => (host().ambience
-    ? `The surf from the nearest sea, the traffic from the nearest main road (quieter at night), the markets' crowds by day; the sounds placed with the Sound tool; the weather's rain, wind and thunder. The loudest ${host().q.sounds} at once. It starts on the first click or key.`
-    : 'No sound on this preset (Quality.sounds 0).'),
-});
-
-export const lifeModule = () => settingsModule({
-  view: (hidden) => host().life()?.setEnabled(!hidden),
-  id: 'life', kind: 'streetlife', name: 'Street life', title: 'Street life',
-  fields: [
-    { k: 'enabled', label: 'Street life', type: 'bool', group: 'Shown', get: () => (host().life() ? true : undefined), set: (v) => host().life()?.setEnabled(v === true) },
-    hideField('vehicles', 'Vehicles', ['veh']),
-    hideField('people', 'People', ['ped']),
-    hideField('dogs', 'Dogs', ['dog']),
-    hideField('birds', 'Birds', ['bird']),
-    densityField('traffic', 'Vehicles ×'),
-    densityField('people', 'People ×'),
-    densityField('birds', 'Birds ×'),
-  ],
-  note: () => 'Vehicles, people, dogs and birds are simulated round the camera (the Rust simulation in its worker). How many is fixed when it starts: save, then Reload here.',
-  extra: () => <div className="btn-row"><Btn onClick={() => host().reloadHere(() => {})}>Reload here</Btn></div>,
 });

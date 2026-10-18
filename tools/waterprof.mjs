@@ -18,6 +18,7 @@ const POSES = {
   korle: { x: -300, y: -8500, agl: 350, heading: 200, pitch: -25 },       // over Korle Gonno, out to sea
   high: { x: 2500, y: -9500, agl: 1500, heading: 25, pitch: -20 },        // the city's coast from 1500 m
   city: { x: 1452, y: -7145, agl: 150, heading: 0, pitch: -18 },          // no sea in view
+  jamestown: { x: 800, y: -8790, agl: 3, heading: 5, pitch: -3 },         // low off Jamestown, the lighthouse ahead (its reflection)
   // inland water (the "plane" there is the terrain's own painted water)
   lagoon: { x: 200, y: -7600, agl: 250, heading: 200, pitch: -25 },       // Korle Lagoon, its mouth and the sea
   lagoonlow: { x: 60, y: -7950, agl: 12, heading: 200, pitch: -8 },       // low over Korle Lagoon

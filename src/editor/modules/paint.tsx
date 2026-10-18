@@ -3,15 +3,14 @@
 // class (its ground textures, grass and grass blades follow) and its colour over the photograph, as strongly as it was
 // painted (src/gen/groundPaint.ts, src/render/groundPaint.ts). As with sculpting, the strokes of one class made within
 // two seconds of each other are one row in Layers, under "Painted ground": its eye leaves it out, its trash removes
-// it, each stroke is one undo step, and a row can be given another class whole. Saved in world.json `paint`.
+// it, each stroke is one undo step, and a row can be given another class whole (its Properties:
+// src/editor/panels/paint.tsx). Saved in world.json `paint`.
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Section, Select } from '@sculptor/ui/controls';
 import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addStrokeTool } from '../extensions';
 import { useTools } from '../tools';
-import { Note, Row, setDataStep } from '../ui/props';
 import { ERASE, PAINT_CLASSES, cellsPerBlock, packPaint, unpackPaint, DRY } from '../../gen/groundPaint';
 import { place } from '../../render/placeWorker';
 import type { PaintLayer } from '../../gen/place/strokes';
@@ -20,7 +19,7 @@ import type { GroundPaint } from '../../render/groundPaint';
 const GROUP = 'g:paint';
 const COALESCE_MS = 2000;
 type Tiles = Record<string, Uint8Array>;
-const tilesOf = (e: EntityBase): Tiles => (e.data.tiles as Tiles | undefined) ?? {};
+export const tilesOf = (e: EntityBase): Tiles => (e.data.tiles as Tiles | undefined) ?? {};
 const isLayer = (e: EntityBase) => e.kind === 'paint';
 const nameOf = (cls: number) => (cls === ERASE ? 'Erase' : cls & DRY ? `${PAINT_CLASSES[cls & 15]?.name ?? 'Land'} (dry ground)` : PAINT_CLASSES[cls]?.name ?? `Class ${cls}`);
 
@@ -150,24 +149,6 @@ function commit(st: Stroke): void {
 }
 
 // ------------------------------------------------------------------ the module
-function LayerProps({ entity: e }: { entity: EntityBase }) {
-  const t = tilesOf(e), keys = Object.keys(t);
-  let cells = 0;
-  for (const k of keys) for (const v of t[k]) if (v) cells++;
-  const cls = Number(e.data.cls);
-  const options = [...PAINT_CLASSES.map((c, i) => ({ value: String(i), label: c.name })), { value: String(ERASE), label: 'Erase (the ground as it was)' }];
-  return (
-    <>
-      <Section title="Paint layer">
-        <Select label="Class" value={String(cls)} options={options} onChange={(v) => setDataStep(e.id, 'cls', Number(v), 'Paint class')} />
-        <Row label="Strokes">{String(e.data.strokes ?? 1)}</Row>
-        <Row label="Ground">{cells} cells of 10 m · {keys.length ? keys.join(' · ') : 'no block'}</Row>
-      </Section>
-      <Note>A painted cell takes the class (its textures and grass) and its colour over the photograph, as strongly as it was painted. The eye leaves the layer out, Delete removes it; a later layer paints over an earlier one. Water is not painted over.</Note>
-    </>
-  );
-}
-
 export function paintModule(): AccraModule {
   return {
     id: 'paint',
@@ -209,7 +190,6 @@ export function paintModule(): AccraModule {
       const d = host().worldEdits.data;
       if (list.length) d.paint = { layers: list }; else delete d.paint;
     },
-    PropertiesComponent: LayerProps,
   };
 }
 

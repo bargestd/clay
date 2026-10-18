@@ -1,9 +1,10 @@
 // Compound walls (Kobina, 15 Oct 2026: "select walls and edit them, and add walls to the walls"). The city's walls come
 // from the pipeline's plots stage, a few hundred lines a block, built by the generation workers on High and Ultra
 // (src/gen/walls.ts) as the buildings are. In an isolated block a click on a wall picks it (a row under the block's
-// Walls, which also lists them all), and Properties sets its height, material and colour; the eye or Delete hides it.
-// The Draw Wall tool lays new walls, drawn as every line in the editor is (src/editor/draw.ts): click along the ground
-// (a point snaps to a wall's corner within 1.5 m), Enter or a double-click ends it, Esc drops it; they are rows under "Drawn walls", built by the same code as the city's. Any wall
+// Walls, which also lists them all), and Properties (src/editor/panels/wall.tsx) sets its height, material and colour;
+// the eye or Delete hides it. The Draw Wall tool lays new walls, drawn as every line in the editor is
+// (src/editor/draw.ts): click along the ground (a point snaps to a wall's corner within 1.5 m), Enter or a double-click
+// ends it, Esc drops it; they are rows under "Drawn walls", built by the same code as the city's. Any wall
 // selected (Kobina, 16 Oct 2026: "see the wall path and edit the nodes") shows its line and a handle on each corner: a
 // handle is dragged along the ground, a double-click on one takes it out, on the wall adds one there; the gizmo moves
 // and turns the whole wall. Saved in world.json `blocks["ci,cj"].walls` (`edits` by the wall's index in the block, with
@@ -12,23 +13,20 @@ import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Color, Section, Select } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, lockedNow, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { addDrawTool, addOutlineOwner, handleAt, handleDouble, handlePress, type Pt } from '../draw';
 import { host } from '../host';
+import { cityShown } from './cityLayers';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import { blockWalls, loadedWalls } from '../blockData';
 import { addBlockGroup, blockGroupList } from '../extensions';
 import { useTools } from '../tools';
-import { Note, Row, setData, setDataStep } from '../ui/props';
 import { WALL_MATS, type WallEdit, type WallLine } from '../../data/worldEdits';
 
 const DRAWN = 'g:walls';
-const MAT_OPTIONS = WALL_MATS.map((m, i) => ({ value: String(i), label: m }));
 const isWall = (e: EntityBase) => e.kind === 'wall';
-const isDrawn = (e: EntityBase) => isWall(e) && e.data.drawn === true;
+export const isDrawn = (e: EntityBase) => isWall(e) && e.data.drawn === true;
 
 const blockOfPoint = (x: number, y: number): string | null => {
   const f = host().frame;
@@ -60,7 +58,7 @@ const distToLine = (x: number, y: number, pts: ArrayLike<number>, from: number, 
 const cityId = (key: string, i: number) => `wall:${key}:${i}`;
 
 /** a city wall's line as the data has it */
-function dataPts(key: string, i: number): Pt[] {
+export function dataPts(key: string, i: number): Pt[] {
   const d = loadedWalls(key), out: Pt[] = [];
   if (!d || i >= d.n) return out;
   for (let k = d.at[i]; k < d.at[i + 1]; k += 2) out.push([d.pts[k], d.pts[k + 1]]);
@@ -251,40 +249,8 @@ function wallHit(probe: MenuProbe): MenuHitCandidate | null {
   return { entityId: best.id, kind: 'wall', subject: best.key ? { key: best.key, i: best.i } : null, specificity: MENU_HIT.BODY + 1, distance: probe.ray.origin.distanceTo(P.copy(p)) };
 }
 
-function lineOf(e: EntityBase): number[] {
+export function lineOf(e: EntityBase): number[] {
   return wallPts(e).flat();
-}
-
-// ------------------------------------------------------------------ Properties
-function WallProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data, line = lineOf(e);
-  let len = 0;
-  for (let k = 0; k + 3 < line.length; k += 2) len += Math.hypot(line[k + 2] - line[k], line[k + 3] - line[k + 1]);
-  const moved = !isDrawn(e) && !!host().worldEdits.data.blocks[String(d.block)]?.walls?.edits?.[Number(d.i)]?.pts;
-  return (
-    <>
-      <Section title={isDrawn(e) ? 'Drawn wall' : 'Compound wall'}>
-        <Row label="Line">{len.toFixed(1)} m · {line.length / 2} points{isDrawn(e) ? '' : d.src === 1 ? ' · mapped in OpenStreetMap' : ' · laid out by the plots stage'}</Row>
-        <HistorySlider label="Height (m)" history="Wall height" value={Number(d.h)} min={0.5} max={6} step={0.05} onChange={(v) => setData(e.id, 'h', v)} />
-        <Select label="Type" value={String(d.mat)} options={MAT_OPTIONS} onChange={(v) => setDataStep(e.id, 'mat', Number(v), 'Wall type')} />
-        <Color label="Colour" value={String(d.colour || '#d8cfc0')} onChange={(v) => setDataStep(e.id, 'colour', v, 'Wall colour')} />
-        {d.colour ? <Btn onClick={() => setDataStep(e.id, 'colour', '', 'Wall colour')}>Colour as its house's</Btn> : null}
-        {moved ? <Btn onClick={() => {
-          const s = useEditor.getState(), cur = s.entities[e.id];
-          if (!cur) return;
-          // (its row back on the line's middle, not turned: the line as the data has it)
-          const q = dataPts(String(d.block), Number(d.i));
-          let cx = 0, cy = 0;
-          for (const [x, y] of q) { cx += x / q.length; cy += y / q.length; }
-          s.pushHistory('Wall line');
-          s.updateEntity(e.id, { position: [cx, host().terrain.heightAt(cx, cy), -cy], rotation: [0, 0, 0], data: { ...cur.data, local: q.map(([x, y]) => [x - cx, y - cy]) } });
-        }}>Back to where it was</Btn> : null}
-      </Section>
-      <Note>{`Drag a node to move a corner (Ctrl or ⌘ picks more, or draws a box round them: they move together, Delete takes them out); a double-click on the wall adds a corner, on a node takes it out. Move (M) and Turn (R) move the whole wall; it stands on the ground point by point. ${isDrawn(e)
-        ? 'Built like the city\'s walls (High and Ultra show walls).'
-        : 'The eye or Delete hides it (undo brings it back). Walls show on High and Ultra, near the ground.'}`}</Note>
-    </>
-  );
 }
 
 export function wallsModule(): AccraModule {
@@ -364,8 +330,8 @@ export function wallsModule(): AccraModule {
     ownOutline: (e) => isWall(e),
     duplicable: (e) => isDrawn(e),
     canReparent: (e, parent) => !isDrawn(e) ? parent?.id === `block:${e.data.block}:walls` : true,
-    contextMenu: { hitTest: wallHit, provider: () => null },
-    PropertiesComponent: WallProps,
+    // (not while the City's Walls are hidden from the view)
+    contextMenu: { hitTest: (p) => (cityShown('walls') ? wallHit(p) : null), provider: () => null },
   };
 }
 

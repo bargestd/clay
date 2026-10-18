@@ -14,20 +14,17 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { Btn, Section, Select, Toggle } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { regenBlock } from '../regen';
-import { Note, Row, setData, setDataStep } from '../ui/props';
-import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
-import { STYLES, longestSide } from '../../gen/place/settlement';
+import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
+import { STYLES } from '../../gen/place/settlement';
 import { place } from '../../render/placeWorker';
 import type { BuildingPlace, SettlementRec, WallLine } from '../../data/worldEdits';
 
 const GROUP = 'g:settlements';
-const isSettlement = (e: EntityBase) => e.kind === 'settlement' && e.data.settlement === true;
-const ringOf = (e: EntityBase) => (e.data.ring as Pt[] | undefined) ?? [];
+export const isSettlement = (e: EntityBase) => e.kind === 'settlement' && e.data.settlement === true;
+export const ringOf = (e: EntityBase) => (e.data.ring as Pt[] | undefined) ?? [];
 
 function groupEntity(): EntityBase { return entity({ id: GROUP, name: 'Settlements', kind: 'group', data: { undeletable: true } }); }
 
@@ -90,11 +87,11 @@ async function write(e: EntityBase | null, id: string): Promise<number> {
   for (const k of touched) regenBlock(k, ['buildings', 'bdetail', 'walls']);
   return count;
 }
-const lastCount = new Map<string, { buildings: number; walls: number }>();
+export const lastCount = new Map<string, { buildings: number; walls: number }>();
 /** (the Properties readout listens for a layout's end) */
 const laidOut = new Set<() => void>();
 let laidVersion = 0;
-const useLaidOut = () => useSyncExternalStore((f) => { laidOut.add(f); return () => laidOut.delete(f); }, () => laidVersion);
+export const useLaidOut = () => useSyncExternalStore((f) => { laidOut.add(f); return () => laidOut.delete(f); }, () => laidVersion);
 
 // ------------------------------------------------------------------ picking
 function hitTest(probe: MenuProbe): MenuHitCandidate | null {
@@ -110,39 +107,6 @@ const editingIt = (): EntityBase | null => {
   const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
   return s.editing && e && isSettlement(e) && s.selectedIds.length === 1 ? e : null;
 };
-
-// ------------------------------------------------------------------ properties
-function SettlementProps({ entity: e }: { entity: EntityBase }) {
-  useLaidOut();
-  const d = e.data, plot = d.plot as [number, number], fl = d.floors as [number, number], c = lastCount.get(e.id);
-  const setStyle = (k: string) => {
-    const st = STYLES[k], s = useEditor.getState();
-    s.pushHistory('Settlement style');
-    s.updateEntity(e.id, { data: { ...s.entities[e.id].data, style: k, plot: [...st.plot], lane: st.lane, built: st.built, floors: [...st.floors], walls: st.walls } });
-  };
-  return (
-    <>
-      <Section title="Settlement">
-        <Row label="Area">{(areaOf(ringOf(e)) / 1e4).toFixed(2)} ha{c ? `, ${c.buildings} buildings, ${c.walls} walls` : ''}</Row>
-        <Select label="Pattern" value={String(d.style)} options={Object.entries(STYLES).map(([k, s]) => ({ value: k, label: s.name }))} onChange={setStyle} />
-        <HistorySlider label="Plot width (m)" history="Plot size" value={plot[0]} min={8} max={60} step={0.5} onChange={(v) => setData(e.id, 'plot', [v, plot[1]])} />
-        <HistorySlider label="Plot depth (m)" history="Plot size" value={plot[1]} min={8} max={60} step={0.5} onChange={(v) => setData(e.id, 'plot', [plot[0], v])} />
-        <HistorySlider label="Lanes (m)" history="Lane width" value={Number(d.lane)} min={2} max={24} step={0.5} onChange={(v) => setData(e.id, 'lane', v)} />
-        <HistorySlider label="Plots built" history="Plots built" value={Number(d.built)} min={0.1} max={1} step={0.01} onChange={(v) => setData(e.id, 'built', v)} />
-        <HistorySlider label="Floors, fewest" history="Floors" value={fl[0]} min={1} max={12} step={1} onChange={(v) => setData(e.id, 'floors', [v, Math.max(v, fl[1])])} />
-        <HistorySlider label="Floors, most" history="Floors" value={fl[1]} min={1} max={12} step={1} onChange={(v) => setData(e.id, 'floors', [Math.min(v, fl[0]), v])} />
-        <Toggle label="Compound walls (High, Ultra)" value={!!d.walls} onChange={(v) => setDataStep(e.id, 'walls', v, 'Settlement walls')} />
-        <HistorySlider label="Lanes' direction (°)" history="Lane direction" value={d.angle === null || d.angle === undefined ? Math.round((longestSide(ringOf(e)) * 180) / Math.PI) : Math.round((Number(d.angle) * 180) / Math.PI)} min={-180} max={180} step={1}
-          onChange={(v) => setData(e.id, 'angle', (v * Math.PI) / 180)} />
-        <div className="btn-row">
-          <Btn onClick={() => setDataStep(e.id, 'seed', Math.floor(Math.random() * 1e6), 'Lay out again')}>Lay out again</Btn>
-          {d.angle !== null && d.angle !== undefined ? <Btn onClick={() => setDataStep(e.id, 'angle', null, 'Lane direction')}>Lanes along its longest side</Btn> : null}
-        </div>
-      </Section>
-      <Note>Each plot fronts a lane; plots on water, on the city's buildings or on a road are left empty. The buildings are built like the city's (in the block's mesh: no draw added), the walls on High and Ultra. They are the settlement's: a change lays them out again. Drag a round handle to reshape the outline.</Note>
-    </>
-  );
-}
 
 // ------------------------------------------------------------------ the module
 export function settlementsModule(): AccraModule {
@@ -192,7 +156,6 @@ export function settlementsModule(): AccraModule {
       return true;
     },
     contextMenu: { hitTest, provider: () => null },
-    PropertiesComponent: ({ entity: e }) => (isSettlement(e) ? <SettlementProps entity={e} /> : null),
   };
 }
 const timers = new Map<string, ReturnType<typeof setTimeout>>();

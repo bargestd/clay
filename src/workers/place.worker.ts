@@ -87,6 +87,15 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
         return reply(m.id, true);
       }
       case 'classes': ctx.classes = (m as Extract<PlaceRequest, { type: 'classes' }>).classes; inlandLevels.clear(); bodyCells = null; seen = null; return reply(m.id, true);
+      case 'heights': {
+        // (the editor's sea bed: these rows of each heightmap, src/render/water/seaBed.ts)
+        if (!terrain) return reply(m.id, false);
+        const h = m as unknown as { detail: [number, Uint16Array]; ring: [number, Uint16Array] }, t = terrain.t;
+        t.detail.data.set(h.detail[1], h.detail[0] * t.detail.w);
+        t.ring.data.set(h.ring[1], h.ring[0] * t.ring.w);
+        terrain.reread([h.detail[0], h.detail[0] + h.detail[1].length / t.detail.w], [h.ring[0], h.ring[0] + h.ring[1].length / t.ring.w]);
+        return reply(m.id, true);
+      }
       case 'sculpt': {
         if (!terrain || !ctx.frame) return reply(m.id, false);
         const f = ctx.frame;

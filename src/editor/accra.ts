@@ -10,6 +10,8 @@ import type { EntityBase } from '@sculptor/core/types';
 import { registry } from '@sculptor/core/moduleRegistry';
 import { useEditor } from '@sculptor/state/store';
 import { worldFrameOf } from '@sculptor/state/sceneGraph';
+import type { Items } from './ui/panel/items';
+import { panelProps } from './ui/panel/props';
 
 export interface Gizmo {
   translate?: boolean;
@@ -57,6 +59,10 @@ export interface AccraModule extends EditorModule {
   /** the Layers eye on this entity hides it only while editing (a view, not saved: the sky, a block); it is told
    *  here, and its descendants are left as they are */
   viewHide?(e: EntityBase, hidden: boolean): void;
+  /** the selected entity's Properties as config (src/editor/ui/panel: panel groups, sections, inner sections,
+   *  fields), drawn by the Inspector under its Object group; it may use hooks (it runs as the pane draws). A module's
+   *  own pane is in src/editor/panels, attached by the module's id when it is registered (setPanes) */
+  panel?(e: EntityBase): Items;
 }
 
 export interface PressDrag {
@@ -70,8 +76,15 @@ const modules: AccraModule[] = [];
  *  `removed` must not read it as the author deleting them */
 export const teardown = { on: false };
 
+/** each module's Properties pane by its id (src/editor/panels/index.ts), set before the modules are registered */
+let panes: Readonly<Record<string, (e: EntityBase) => Items>> = {};
+export function setPanes(p: Readonly<Record<string, (e: EntityBase) => Items>>): void { panes = p; }
+
 export function registerAccra(m: AccraModule): void {
   if (modules.includes(m)) return;
+  // (its pane, from src/editor/panels by its id, is the Inspector's Properties component)
+  m.panel ??= panes[m.id];
+  if (m.panel && !m.PropertiesComponent) m.PropertiesComponent = panelProps(m.panel.bind(m));
   modules.push(m);
   registry.register(m);
 }

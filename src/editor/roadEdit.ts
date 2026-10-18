@@ -9,7 +9,7 @@
 //   rsig:<node>   a junction given signals, or its signals taken away (city-edits `signals`)
 // The node rows and the signal rows stay out of Layers (there can be many); the road's Properties lists them. This file
 // is the state and what changes it; src/editor/modules/cityRoads.tsx picks, draws and drags, and
-// src/editor/modules/roadPanel.tsx is the Properties.
+// src/editor/panels/cityRoad.tsx is the Properties.
 import { useSyncExternalStore } from 'react';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';

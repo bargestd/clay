@@ -2,7 +2,8 @@
 // mode too: Fly-to search, the frame rate, quality, the Debug drop-up (labels, the trees, overlays, the copyright),
 // and the switch into the editor. While editing: where you are (a pin whose drop-up shows it on hover), the readouts
 // as icons in a row (frames a second, selected, the history's steps, edits not saved), the status line, the Blocks
-// window and Isolate, and white box (Kobina, 15 Oct 2026: the bar cleaned up, the Play button gone: the toolbar has it).
+// window and Isolate, and white box (Kobina, 15 Oct 2026: the bar cleaned up, the Play button gone: the toolbar has it);
+// after the readouts, what is still being made (Kobina, 18 Oct 2026: src/editor/busy.ts).
 import { useEditor } from '@sculptor/state/store';
 import StatusToolbox from './StatusToolbox';
 import { useRenderFps } from './usePerf';
@@ -11,6 +12,7 @@ import SearchBox from '../../../ui/SearchBox';
 import { GameControls, LocationPin } from '../../../ui/GameStatus';
 import { useTools } from '../../../tools';
 import { openBlocks } from '../../../blocksWindow';
+import { useBusy } from '../../../busy';
 
 /**
  * The old hint read "LMB sculpt/paint · drag to orbit" for every tool, which stopped being
@@ -29,6 +31,18 @@ const navigationHint = (navMode: boolean, cameraMode: string, tool: string): str
   if (tool === 'area.draw') return 'click the corners · Enter or double-click closes · Esc cancels';
   return `${tool} — click to use · drag orbits · wheel zooms`;
 };
+
+/** Accra Flight (Kobina, 18 Oct 2026): what is still being made off the page (src/editor/busy.ts), after the readouts:
+ *  a spinner, the oldest job's name and how many more (all of them in the tooltip) */
+function BusyNote() {
+  const jobs = useBusy();
+  if (!jobs.length) return null;
+  return (
+    <span className="status-busy" role="status" title={jobs.join('\n')}>
+      <i className="status-spin" aria-hidden="true" /> {jobs[0]}{jobs.length > 1 ? ` +${jobs.length - 1}` : ''}
+    </span>
+  );
+}
 
 /** the Blocks window and Isolate, and white box (they were in the toolbar) */
 function EditSwitches() {
@@ -81,6 +95,7 @@ export default function StatusBar() {
         {editing && <span title="History: the steps undo can take back"><Icon name="delta" size={12} /> <b>{past}</b></span>}
         {editing && dirty > 0 && <span title="Edits not saved yet (Ctrl+S saves)"><Icon name="unsaved" size={13} /> <b style={{ color: 'var(--warn)' }}>{dirty}</b></span>}
       </span>
+      {editing && <BusyNote />}
       {status && <span className="status-msg">{status}</span>}
       <span className="push-right">{editing ? navigationHint(navMode, cam, tool) : ''}</span>
       {editing && <EditSwitches />}

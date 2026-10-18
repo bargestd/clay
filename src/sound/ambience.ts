@@ -328,7 +328,7 @@ function marketCrowds(m: Float32Array): SoundPlace[] {
 }
 
 /** the time of day (0 midnight, 0.5 noon) the sun stands at, for the sounds' hours: Accra's tilt, as the editor's Sky
- *  sets the sun from the time (src/editor/modules/world.tsx); at night, midnight */
+ *  sets the sun from the time (src/editor/panels/sky.tsx); at night, midnight */
 const TILT = -5.6 * (Math.PI / 180);
 export function timeOfDayFromSun(x: number, y: number, z: number, night: boolean): number {
   if (night) return 0;

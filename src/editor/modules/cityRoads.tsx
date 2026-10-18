@@ -8,13 +8,15 @@
 // junction's larger; picked nodes and the picked stretch green). A node dragged along the ground moves, under the node
 // cursor (src/editor/handleHover.ts), and a junction's node moves every road
 // through it; a double-click on the road adds a node there, on a handle takes it out; a click picks a node, Shift-click
-// the nodes from it to another (a stretch), Ctrl/⌘-click one more. The road's Properties (./roadPanel.tsx) change the
-// whole road or the picked stretch, as Clay's road panel does: lanes, width, one way, surface, sides (kerb, footway,
-// drain, shoulder, guardrail), markings, street lights, palms, roadside trade, bus stops and bumps at a node, a
-// junction's signals. The rows are src/editor/roadEdit.ts's. Save writes the file and, on the dev server, starts the
-// bake (src/editor/bake.ts): the roads stage and what follows from it, in the background; a reload when it is done
-// shows the edits as the city's own.
+// the nodes from it to another (a stretch), Ctrl/⌘-click one more. The road's Properties
+// (src/editor/panels/cityRoad.tsx, config in the bands a drawn road's pane has) change the whole road or the picked
+// stretch, as Clay's road panel does: lanes, width, one way, surface, sides (kerb, footway, drain, shoulder,
+// guardrail), markings, street lights, palms, roadside trade, bus stops and bumps at a node, a junction's signals. The
+// rows are src/editor/roadEdit.ts's. Save writes the file and, on the dev server, starts the bake (src/editor/bake.ts):
+// the roads stage and what follows from it, in the background; a reload when it is done shows the edits as the city's
+// own.
 import * as THREE from 'three';
+import { DATA_ROOT } from '../../data/manifest';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
@@ -24,6 +26,7 @@ import { EDITOR_LINE, FatLine } from '../fatLine';
 import { addHandleHover } from '../handleHover';
 import { NODE, PICKED_GREEN, makeHandles, nearNode, setHandles } from '../draw';
 import { host } from '../host';
+import { cityShown } from './cityLayers';
 import { setData } from '../ui/props';
 import { ROAD_CLASS, type WayNode } from '../roadIndex';
 import { RoadGhosts } from '../roadGhost';
@@ -34,7 +37,6 @@ import {
   GROUP_EDITS, addNode, cannotDelete, clickNode, deleteNode, editEntity, editOf, groupEntity, isEdit, isJunction, isNodeRow, isPicked, isSignalRow,
   moveNode, nodeEdits, nodeEntity, nodeOf, nodeSelection, nowNodes, onNodeSel, pendingCount, pidOf, roadIndex, scopeFor, setNodeSel, signalEntity,
 } from '../roadEdit';
-import { RoadPanel } from './roadPanel';
 
 export { GROUP_EDITS, roadIndex };
 const GROUP_STREETS = 'g:streets';
@@ -304,6 +306,30 @@ function doubleClickAt(probe: MenuProbe): boolean {
   return true;
 }
 
+// ------------------------------------------------------------------ for its Properties (src/editor/panels/cityRoad.tsx)
+/** the city's signal sites, read once (to say whether a junction has signals as built) */
+let sites: { x: number; y: number; r: number }[] | null = null;
+let sitesAsked = false;
+export function signalSites(): { x: number; y: number; r: number }[] | null {
+  if (!sitesAsked) {
+    sitesAsked = true;
+    void fetch(`${DATA_ROOT}signals.json`).then((r) => r.json()).then((d: { sites: { x: number; y: number; r: number }[] }) => {
+      sites = d.sites.map((s) => ({ x: s.x, y: s.y, r: s.r }));
+    }).catch(() => { sites = []; });
+  }
+  return sites;
+}
+
+/** the road picked as a row (made if it is not one yet) and selected */
+export function selectRoad(way: number): void {
+  const id = `rway:${way}`, w = roadIndex.byId.get(way)?.[0];
+  if (!w) return;
+  useEditor.setState((st) => st.entities[id] ? {} : {
+    entities: { ...st.entities, [id]: entity({ id, name: w.name ?? `${ROAD_CLASS[w.cls] ?? 'Road'} ${way}`, kind: 'roadedit', parentId: 'g:streets', data: { picked: true, way, t: 0.5, transient: true } }) },
+  });
+  useEditor.getState().select([id]);
+}
+
 // ------------------------------------------------------------------ the module
 export function cityRoadsModule(): AccraModule {
   return {
@@ -380,9 +406,9 @@ export function cityRoadsModule(): AccraModule {
       void startBake().then(() => refreshGhosts());
       return `; baking ${pending} road edit${pending === 1 ? '' : 's'} in the background (minutes: reload when the road's Properties say it is done)`;
     },
-    contextMenu: { hitTest, provider: () => null },
+    // (not while the City's Roads are hidden from the view)
+    contextMenu: { hitTest: (p) => (cityShown('roads') ? hitTest(p) : null), provider: () => null },
     materialise: (hit) => { if (hit.kind === 'roadedit') materialise(hit); },
-    PropertiesComponent: ({ entity: e }) => (isNodeRow(e) || isSignalRow(e) ? null : <RoadPanel entity={e} />),
   };
 }
 

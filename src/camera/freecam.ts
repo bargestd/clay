@@ -139,9 +139,13 @@ export class FreeCamera {
    *  floor; over the sea the sea's surface, or with `dive` its bed, so it can go under the water (Kobina, 15 Oct 2026:
    *  the only place it goes below the ground's level); it never goes into the ground */
   groundAt(x: number, y: number): number {
-    const h = this.terrain.heightAt(x, y);
-    return this.dive ? h : Math.max(h, 0);
+    const h = this.terrain.heightAt(x, y), w = this.waterFloor?.(x, y) ?? NaN;
+    // (inland water's surface is a floor too: there is no view from under it yet)
+    return Math.max(this.dive ? h : Math.max(h, 0), w === w ? w : -Infinity);
   }
+
+  /** the surface of inland water at (x, y north), NaN where there is none (main.ts: gpuocean's inland water) */
+  waterFloor: ((x: number, y: number) => number) | null = null;
 
   get speedMult(): number {
     const shift = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.boost;

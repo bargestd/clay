@@ -1,24 +1,22 @@
 // The buildings of an isolated block, one entity each: picked with a click in the view or in Layers (Buildings under
 // the block), moved and turned with the gizmo, hidden with the eye or Delete, and their floors, storey height, roof
-// and walls set in Properties. While one is edited it is outlined on its own; each change goes into the world edits
-// and the block's buildings are generated again with it, into the one merged mesh the block always draws them in
-// (the authored-building path the M5 shells already take: src/gen/buildingsM5.ts applyOverride).
+// and walls set in Properties (src/editor/panels/building.tsx). While one is edited it is outlined on its own; each
+// change goes into the world edits and the block's buildings are generated again with it, into the one merged mesh
+// the block always draws them in (the authored-building path the M5 shells already take: src/gen/buildingsM5.ts
+// applyOverride).
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
-import { Btn, Section, Select } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
-import { Color } from '@sculptor/ui/controls';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { EDITOR_LINE, FatLine } from '../fatLine';
 import { host } from '../host';
+import { cityShown } from './cityLayers';
 import { blockBuildings, loadedBuildings } from '../blockData';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
-import { setData, setDataStep, Note, Row } from '../ui/props';
 import type { BuildingEdit } from '../../data/worldEdits';
-import { BuildingsPanel, PlacedProps, applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, recOf, removedPlaced, seedPlaced } from './placedBuildings';
+import { BuildingsPanel, applyPlaced, createPlaced, isPlaced, placedHit, placedOutline, recOf, removedPlaced, seedPlaced } from './placedBuildings';
 import { placedHeight } from '../../gen/placedBuildings';
 
 const TYP_NAMES = ['Building', 'Compound house', 'Bungalow', 'Villa', 'Block of flats', 'Shops and flats', 'Unfinished building', 'Kiosk', 'Hut',
@@ -213,52 +211,6 @@ function buildingHit(probe: MenuProbe): MenuHitCandidate | null {
   return { entityId: best.id, kind: 'building', subject: { key: best.key, i: best.i }, specificity: MENU_HIT.BODY, distance: probe.ray.origin.distanceTo(P.copy(p)) };
 }
 
-// ------------------------------------------------------------------ properties
-const ROOFS = [{ value: '', label: 'as generated' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' }];
-const ROOF_MATS = [{ value: '', label: 'as generated' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
-const WALL_MATS = [{ value: '', label: 'as generated' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
-
-function BuildingProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data;
-  const floors = (d.floors as number | null) ?? Math.max(1, Number(d.levels) || Math.round((Number(d.h) - 0.5) / 3.1) || 1);
-  const reset = () => {
-    const s = useEditor.getState();
-    s.pushHistory(`Reset ${e.name}`);
-    const bdata = loadedBuildings(String(d.block));
-    const i = Number(d.i);
-    s.updateEntity(e.id, {
-      visible: true, rotation: [0, 0, 0],
-      position: bdata ? [bdata.cx[i], e.position[1], -bdata.cy[i]] : e.position,
-      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', wallColour: '', wallMat: '' },
-    });
-  };
-  return (
-    <>
-      <Section title="Building">
-        <Row label="Id">{String(d.bid)}</Row>
-        <Row label="In the data">{Number(d.h).toFixed(1)} m{Number(d.levels) ? `, ${String(d.levels)} levels` : ''}</Row>
-        <HistorySlider label={`Floors${d.floors ? ' •' : ''}`} history="Floors" value={floors} min={1} max={40} step={1} onChange={(v) => setData(e.id, 'floors', v)} />
-        <HistorySlider label={`Storey height (m)${d.floorH ? ' •' : ''}`} history="Storey height" value={Number(d.floorH ?? 3.1)} min={2.6} max={5} step={0.05} onChange={(v) => setData(e.id, 'floorH', v)} />
-      </Section>
-      <Section title="Roof">
-        <Select label="Shape" value={String(d.roof ?? '')} options={ROOFS} onChange={(v) => setDataStep(e.id, 'roof', v, 'Roof shape')} />
-        <Select label="Material" value={String(d.roofMat ?? '')} options={ROOF_MATS} onChange={(v) => setDataStep(e.id, 'roofMat', v, 'Roof material')} />
-        <Color label="Colour" value={String(d.roofColour || '#8a8a86')} onChange={(v) => setDataStep(e.id, 'roofColour', v, 'Roof colour')} />
-      </Section>
-      <Section title="Walls">
-        <Select label="Material" value={String(d.wallMat ?? '')} options={WALL_MATS} onChange={(v) => setDataStep(e.id, 'wallMat', v, 'Wall material')} />
-        <Color label="Colour" value={String(d.wallColour || '#d8d2c4')} onChange={(v) => setDataStep(e.id, 'wallColour', v, 'Wall colour')} />
-      </Section>
-      <div className="btn-row">
-        <Btn onClick={() => { const s = useEditor.getState(); s.pushHistory(e.visible ? 'Hide building' : 'Show building'); s.updateEntity(e.id, { visible: !e.visible }); }}>{e.visible ? 'Hide' : 'Show'}</Btn>
-        <Btn onClick={reset}>Reset to the data</Btn>
-      </div>
-      <Note>Move (M) and Turn (R) place it; the block is generated again with each change, into its one merged mesh.</Note>
-      {!host().q.m5 && <Note>This preset draws the plain shells: they take its height, roof, colours and place; the materials show on High and Ultra.</Note>}
-    </>
-  );
-}
-
 export function buildingsModule(): AccraModule {
   return {
     id: 'buildings',
@@ -311,8 +263,8 @@ export function buildingsModule(): AccraModule {
     duplicable: (e) => isPlaced(e),
     canReparent: (e, parent) => isPlaced(e) || inBlock(parent, String(e.data.block)),
     materialise: materialiseBuilding,
-    contextMenu: { hitTest: (p) => placedHit(p) ?? buildingHit(p), provider: () => null },
-    PropertiesComponent: (props: { entity: EntityBase }) => (isPlaced(props.entity) ? <PlacedProps {...props} /> : <BuildingProps {...props} />),
+    // (not while the City's Buildings are hidden from the view)
+    contextMenu: { hitTest: (p) => (cityShown('buildings') ? placedHit(p) ?? buildingHit(p) : null), provider: () => null },
   };
 }
 

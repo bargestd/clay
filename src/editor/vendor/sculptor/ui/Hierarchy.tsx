@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useEditor } from '@sculptor/state/store';
 import { planMerge } from '@sculptor/state/mergeEntities';
@@ -6,6 +6,7 @@ import { childIdsOf, type EntityMap } from '@sculptor/state/sceneGraph';
 import { Icon } from './icons';
 import { LayerRow } from './LayerRow';
 import { openLayerMenu } from '../../../layerMenu';
+import { LayersFoot, findLayers, flattenFound, layerIndex, searchKey } from '../../../ui/LayerFilter';
 import {
   canAcceptChildren,
   dropZoneFor,
@@ -142,7 +143,25 @@ export default function Hierarchy() {
     return () => { box.removeEventListener('scroll', later); ro.disconnect(); cancelAnimationFrame(raf); };
   }, []);
 
-  const rows = useMemo(() => flattenHierarchy(entities, openOverrides), [entities, openOverrides]);
+  /**
+   * Accra Flight (Kobina, 18 Oct 2026): the search at the panel's foot (src/editor/ui/LayerFilter.tsx). It matches
+   * every row Layers can show, not only those drawn: a match in a shut group is shown with its groups, open while the
+   * search is on (`searchOpen` holds what is opened or shut during it and is dropped when it ends, so the author's
+   * own `openOverrides` stay as they were). The field keeps its own text and sets `query` in a transition, so typing
+   * never waits on the rows; the index is made only while searching.
+   */
+  const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const q = searchKey(query);
+  const searching = q !== '';
+  const index = useMemo(() => (searching ? layerIndex(entities) : null), [entities, searching]);
+  const found = useMemo(() => (index ? findLayers(index, q, entities) : null), [index, q, entities]);
+  const setOpen = searching ? setSearchOpen : setOpenOverrides;
+
+  const rows = useMemo(
+    () => (index && found ? flattenFound(entities, index, found, searchOpen, openOverrides) : flattenHierarchy(entities, openOverrides)),
+    [entities, openOverrides, index, found, searchOpen],
+  );
   const selection = useMemo(() => new Set(selectedIds), [selectedIds]);
   const dragging = useMemo(() => new Set(dragIds), [dragIds]);
 
@@ -165,10 +184,10 @@ export default function Hierarchy() {
    */
   const toggleOpen = useCallback(
     (row: HierarchyRow) => {
-      setOpenOverrides((current) => new Map(current).set(row.id, !row.open));
+      setOpen((current) => new Map(current).set(row.id, !row.open));
       if (!row.open && row.entity.data.expandable === true) expandWorldPart(row.id);
     },
-    [expandWorldPart],
+    [expandWorldPart, setOpen],
   );
 
   const onSelect = useCallback(
@@ -263,14 +282,15 @@ export default function Hierarchy() {
       const t = event.target as HTMLElement;
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return;
       const parents = parentIds(entities);
+      // (while searching, the search's own open and shut groups: see `searchOpen`)
       if (event.shiftKey) {
         const all = new Map<string, boolean>();
         for (const id of parents) all.set(id, open);
-        setOpenOverrides(all);
+        setOpen(all);
       } else {
         const groups = selectedIds.filter((id) => parents.has(id) || entities[id]?.data.expandable === true);
         if (!groups.length) return;
-        setOpenOverrides((current) => {
+        setOpen((current) => {
           const next = new Map(current);
           for (const id of groups) next.set(id, open);
           return next;
@@ -280,7 +300,7 @@ export default function Hierarchy() {
       event.preventDefault();
       event.stopPropagation();
     },
-    [entities, selectedIds, expandWorldPart],
+    [entities, selectedIds, expandWorldPart, setOpen],
   );
 
   /**
@@ -315,17 +335,38 @@ export default function Hierarchy() {
     if (first) { scrollToRow(first.id); return; }
     const id = selectedIds.find((x) => entities[x]);
     if (!id) return;
-    const open = new Map(openOverrides);
+    const open = new Map(searching ? searchOpen : openOverrides);
     for (let p = entities[id].parentId; p && entities[p]; p = entities[p].parentId) open.set(p, true);
     pendingScroll.current = id;
-    setOpenOverrides(open);
-  }, [rows, selection, selectedIds, entities, openOverrides, scrollToRow]);
+    setOpen(open);
+  }, [rows, selection, selectedIds, entities, openOverrides, searchOpen, searching, setOpen, scrollToRow]);
   useEffect(() => {
     const id = pendingScroll.current;
     if (!id) return;
     if (centreRow(id)) pendingScroll.current = null;
     else if (rows.some((r) => r.id === id)) scrollToRow(id);
   }, [rows, view, centreRow, scrollToRow]);
+
+  /**
+   * Accra Flight (Kobina, 18 Oct 2026): a search starts at the top of the list, and when it is cleared the list is
+   * scrolled back to where it was before it began (taken as the first letter is typed, before the rows shrink).
+   */
+  const scrollBeforeSearch = useRef<number | null>(null);
+  const onQuery = useCallback((next: string) => {
+    const box = listRef.current?.closest('.dock-group-body') as HTMLElement | null;
+    if (next.trim() && scrollBeforeSearch.current === null && box) scrollBeforeSearch.current = box.scrollTop;
+    if (!next.trim()) setSearchOpen(new Map());
+    setQuery(next);
+  }, []);
+  useLayoutEffect(() => {
+    const box = listRef.current?.closest('.dock-group-body') as HTMLElement | null;
+    if (!box) return;
+    if (q) box.scrollTop = 0;
+    else if (scrollBeforeSearch.current !== null) {
+      box.scrollTop = scrollBeforeSearch.current;
+      scrollBeforeSearch.current = null;
+    }
+  }, [q]);
 
   const commitGroup = useCallback(() => {
     const name = draftName.trim() || 'Group';
@@ -409,7 +450,7 @@ export default function Hierarchy() {
         </div>
       )}
       <div className="hier-list" ref={listRef} onDragLeave={() => setDrop(null)}>
-        {rows.length === 0 && <p className="hint">Scene is empty.</p>}
+        {rows.length === 0 && <p className="hint">{searching ? `No layer matches “${query.trim()}”.` : 'Scene is empty.'}</p>}
         {windowed && first > 0 && <div style={{ height: first * rowH.current }} />}
         {(windowed ? rows.slice(first, last) : rows).map((row) => (
           <LayerRow
@@ -436,6 +477,8 @@ export default function Hierarchy() {
         ))}
         {windowed && last < rows.length && <div style={{ height: (rows.length - last) * rowH.current }} />}
       </div>
+      {/* Accra Flight (Kobina, 18 Oct 2026): the search and the kinds-and-groups list, pinned to the panel's foot */}
+      <LayersFoot applied={q} onQuery={onQuery} found={found ? found.matches.size : null} entities={entities} boxHeight={view.height} />
     </div>
   );
 }

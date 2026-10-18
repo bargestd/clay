@@ -1,0 +1,61 @@
+// Every Properties pane of the editor, in one folder (Kobina, 18 Oct 2026: "the dock panel configs in separate files,
+// all in one folder, to make them easy to manage"). Each file is one pane as config (src/editor/ui/panel: panel groups,
+// sections, inner sections, fields), named for what it shows; this list gives each module its pane by the module's id
+// (src/editor/accra.ts setPanes, before the modules are registered), so a module never imports its pane. The settings
+// rows (the Sky and its parts, Ground, Sea, Water bodies, Sound, Street life) are config through and through: their
+// files give the rows' specs, which src/editor/modules/index.ts makes into modules. The Roads and Bridges dock tabs are
+// here too (roads.tsx, bridges.tsx: the selected road's or bridge's bands are the same as its Properties).
+import type { EntityBase } from '@sculptor/core/types';
+import type { Items } from '../ui/panel/items';
+import { aquaticPanel } from './aquatic';
+import { assetsPanel } from './asset';
+import { blocksPanel } from './block';
+import { bridgesPanel } from './bridges';
+import { buildingsPanel } from './building';
+import { cityPanel } from './city';
+import { cityRoadsPanel } from './cityRoad';
+import { drainsPanel } from './drain';
+import { fuelPanel } from './fuel';
+import { fxPanel } from './fx';
+import { hedgesPanel } from './hedge';
+import { landmarksPanel } from './landmark';
+import { paintPanel } from './paint';
+import { plantsPanel } from './plant';
+import { powerLinesPanel } from './powerLine';
+import { roadsPanel } from './roads';
+import { sculptPanel } from './sculpt';
+import { settlementsPanel } from './settlement';
+import { soundPanel } from './sound';
+import { structuresPanel } from './structures';
+import { textPanel } from './text';
+import { vegAreasPanel } from './vegArea';
+import { wallsPanel } from './wall';
+import { waterPanel } from './water';
+
+/** module id -> its pane */
+export const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = {
+  aquatic: aquaticPanel,
+  assets: assetsPanel,
+  blocks: blocksPanel,
+  bridges: bridgesPanel,
+  buildings: buildingsPanel,
+  city: cityPanel,
+  cityroads: cityRoadsPanel,
+  drains: drainsPanel,
+  fuel: fuelPanel,
+  fx: fxPanel,
+  hedges: hedgesPanel,
+  landmarks: landmarksPanel,
+  paint: paintPanel,
+  plants: plantsPanel,
+  powerlines: powerLinesPanel,
+  roads: roadsPanel,
+  sculpt: sculptPanel,
+  settlements: settlementsPanel,
+  sound: soundPanel,
+  structures: structuresPanel,
+  text: textPanel,
+  vegareas: vegAreasPanel,
+  walls: wallsPanel,
+  waterbodies: waterPanel,
+};

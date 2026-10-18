@@ -238,6 +238,17 @@ export interface SettlementRec {
 }
 
 /** a water body (an outline) or a river (a line, its width, its level falling from source to mouth), local metres */
+/** a water body's look of its own (the editor's Properties, Look and Reflections): gpuocean's preset it starts from
+ *  (none: its kind's look), the numbers moved from there, and the reflections switched off (absent = on) */
+export interface WaterLookRec { preset?: string; params?: Record<string, number | string | boolean>; sky?: boolean; sun?: boolean; dive?: boolean;
+  /** the surroundings reflected in it (absent: as the Water bodies group says) */
+  env?: boolean;
+  /** how much of the sky, the sun's glitter and the surroundings it reflects (absent: 1, as gpuocean has it; the
+   *  surroundings' as the Water bodies group says) */
+  skyAmt?: number; sunAmt?: number; envAmt?: number }
+/** a water body's bed shaped in the editor (its Properties, Bed): src/gen/place/water.ts BedShape */
+export interface WaterBedRec { depth: number; edge: number; falloff: number; taper: number }
+
 export interface WaterBodyRec {
   id: string; name: string; shape: 'lake' | 'river'; pts: [number, number][];
   /** water level (m): a lake's, a river's at its source */
@@ -246,6 +257,8 @@ export interface WaterBodyRec {
   width?: number;
   look?: string;
   hidden?: boolean;
+  ocean?: WaterLookRec;
+  bed?: WaterBedRec;
 }
 
 /** an aquatic zone (src/editor/modules/aquatic.tsx): a fishing beach and the water off it, and what it holds */
@@ -320,7 +333,8 @@ export interface WorldEditsData {
   /** the city's own water bodies reshaped in the editor (src/editor/modules/water.tsx City water): by OSM id, the
    *  outline and level the pipeline made them with and the ones they have now; what makes them in the game is their
    *  layers in `sculpt` and `paint`, as for a drawn body */
-  cityWater?: { osm: string; name?: string; kind: string; orig: [number, number][]; origLevel: number; pts: [number, number][]; level: number; hidden?: boolean }[];
+  cityWater?: { osm: string; name?: string; kind: string; orig: [number, number][]; origLevel: number; pts: [number, number][]; level: number; hidden?: boolean;
+    ocean?: WaterLookRec; bed?: WaterBedRec }[];
   /** planted areas drawn in the editor (what the workers scatter is in each block's `plants.areas`) */
   vegAreas?: VegAreaRec[];
   /** settlements drawn in the editor (their buildings and walls are in the blocks, marked with their ids) */

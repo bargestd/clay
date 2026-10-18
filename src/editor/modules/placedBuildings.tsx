@@ -2,22 +2,22 @@
 // of building, built by the game's generators like any building of the city (src/gen/placedBuildings.ts) and merged
 // into the block's mesh. Arm a category in the Buildings panel (or the Place Building tool's bar) and click the ground;
 // move, turn and stretch it with the gizmo (stretching changes its footprint and, upwards, its floors); its floors,
-// roof, walls and kind in Properties. A placed building can stand in for a hand-built model: linked to one, the model
-// stands where the building is placed, turned and stretched with it, and the placeholder's shell is not built.
+// roof, walls and kind in Properties (src/editor/panels/building.tsx). A placed building can stand in for a hand-built
+// model: linked to one, the model stands where the building is placed, turned and stretched with it, and the
+// placeholder's shell is not built.
 // Saved in world.json `blocks["ci,cj"].placed` (the block of its middle); "Placed buildings" in Layers holds them all.
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Color, Section, Select } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
+import { Section } from '@sculptor/ui/controls';
 import { Icon } from '@sculptor/ui/icons';
 import { entity, shown, teardown, worldOf } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { regenBlock } from '../regen';
 import { useTools } from '../tools';
-import { setData, setDataStep, Note, Row } from '../ui/props';
+import { Note } from '../ui/props';
 import { placedCorners, placedHeight } from '../../gen/placedBuildings';
 import { CTX, TYP } from '../../gen/typology';
 import type { BuildingPlace } from '../../data/worldEdits';
@@ -28,10 +28,6 @@ export const PLACED = 'g:placedbuildings';
 /** what can be placed (src/gen/place/kinds.ts) */
 export { CATEGORIES } from '../../gen/place/kinds';
 import { CATEGORIES } from '../../gen/place/kinds';
-
-const ROOFS = [{ value: '', label: 'as its kind' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' }];
-const ROOF_MATS = [{ value: '', label: 'as its kind' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
-const WALL_MATS = [{ value: '', label: 'as its kind' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
 
 const blockOf = (x: number, y: number): string | null => {
   const f = host().frame;
@@ -178,38 +174,6 @@ export function placedOutline(e: EntityBase): number[] {
   return pts;
 }
 
-export function PlacedProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data, r = recOf(e);
-  const models = [{ value: '', label: 'none: the generator builds it' }, ...LANDMARKS.map((l) => ({ value: `landmark:${l.id}`, label: l.name.split(':')[0] }))];
-  return (
-    <>
-      <Section title="Placed building">
-        <Select label="Kind" value={String(d.category)} options={Object.entries(CATEGORIES).map(([k, c]) => ({ value: k, label: c.label + (c.clay ? ' (Clay)' : '') }))}
-          onChange={(v) => { const c = CATEGORIES[v]; useEditor.getState().pushHistory('Kind'); useEditor.getState().updateEntity(e.id, { name: c.label, data: { ...d, category: v, typ: c.typ, ctx: c.ctx ?? null } }); }} />
-        <Row label="Footprint">{r.w.toFixed(1)} × {r.d.toFixed(1)} m · {r.floors} floor{r.floors === 1 ? '' : 's'} · {placedHeight(r).toFixed(1)} m</Row>
-        <HistorySlider label="Width (m)" history="Width" value={Number(d.w)} min={2} max={120} step={0.5} onChange={(v) => setData(e.id, 'w', v)} />
-        <HistorySlider label="Depth (m)" history="Depth" value={Number(d.d)} min={2} max={120} step={0.5} onChange={(v) => setData(e.id, 'd', v)} />
-        <HistorySlider label="Floors" history="Floors" value={Number(d.floors)} min={1} max={60} step={1} onChange={(v) => setData(e.id, 'floors', v)} />
-      </Section>
-      <Section title="Roof and walls">
-        <Select label="Roof" value={String(d.roof ?? '')} options={ROOFS} onChange={(v) => setDataStep(e.id, 'roof', v, 'Roof')} />
-        <Select label="Roof material" value={String(d.roofMat ?? '')} options={ROOF_MATS} onChange={(v) => setDataStep(e.id, 'roofMat', v, 'Roof material')} />
-        <Color label="Roof colour" value={String(d.roofColour || '#8a5a3c')} onChange={(v) => setDataStep(e.id, 'roofColour', v, 'Roof colour')} />
-        <Select label="Walls" value={String(d.wallMat ?? '')} options={WALL_MATS} onChange={(v) => setDataStep(e.id, 'wallMat', v, 'Walls')} />
-        <Color label="Wall colour" value={String(d.wallColour || '#d8cfc0')} onChange={(v) => setDataStep(e.id, 'wallColour', v, 'Wall colour')} />
-      </Section>
-      <Section title="Stands in for">
-        <Select label="Hand-built model" value={String(d.model ?? '')} options={models} onChange={(v) => setDataStep(e.id, 'model', v, 'Stands in for')} />
-      </Section>
-      <Note>Move (M), Turn (R) and Stretch (S) place it: stretching sideways changes its footprint, upwards its floors. Linked to a hand-built model, the model stands, turns and moves with it, and its own shell is not built.</Note>
-      <div className="btn-row">
-        <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
-      </div>
-    </>
-  );
-}
-
-/** the Buildings panel: Clay's "Place Building" grid of categories, with the game's own kinds */
 export function BuildingsPanel() {
   const tool = useEditor((s) => s.activeTool);
   const t = useTools();

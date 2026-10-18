@@ -1,10 +1,11 @@
 // Bridges: Clay's (flight-sim src/sculptor/modules/bridges: its structure classes, deck alignment, spans, piers and
-// towers, catenary, grade separation and interchanges, and its Bridges panel, copied unchanged) built with the roads
-// drawn in the editor: the generation worker meshes the network and the bridges in one job (src/workers/drawnRoads.ts),
-// and the game draws a bridge mesh and a deck-markings mesh beside the roads' (src/roads/drawn.ts). A bridge may carry
-// a drawn road (its deck then takes the road's width, markings and line). Click the ground with the Bridge tool (the
-// deck 14 m up, as Clay puts it), move it with the gizmo (its height too), the type, length, width and deck height in
-// the tool's bar, everything else in the Bridges panel. Saved with the roads, in world.json `roads`.
+// towers, catenary, grade separation and interchanges, copied unchanged; its Bridges panel is config now,
+// src/editor/panels/bridges.tsx) built with the roads drawn in the editor: the generation worker meshes the network and
+// the bridges in one job (src/workers/drawnRoads.ts), and the game draws a bridge mesh and a deck-markings mesh beside
+// the roads' (src/roads/drawn.ts). A bridge may carry a drawn road (its deck then takes the road's width, markings and
+// line). Click the ground with the Bridge tool (the deck 14 m up, as Clay puts it), move it with the gizmo (its height
+// too), the type, length, width and deck height in the tool's bar, everything else in the Bridges panel; a bridge's
+// Properties are that panel's band for it. Saved with the roads, in world.json `roads`.
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
@@ -23,7 +24,7 @@ export type { BridgeStructureId } from '@sculptor/modules/bridges/bridgeClasses'
 /** the tool bar's Type list (Clay's BridgesModule: keyed by structure id) */
 export const BRIDGE_TYPE_KEYS: readonly string[] = BRIDGE_STRUCTURE_IDS;
 
-const isBridge = (e: EntityBase) => e.kind === 'bridge';
+export const isBridge = (e: EntityBase) => e.kind === 'bridge';
 
 /** the ground under a bridge's middle */
 export function groundUnder(e: EntityBase): number {
@@ -57,8 +58,6 @@ export function bridgesModule(): AccraModule {
     title: 'Bridges',
     kind: 'bridge',
     PanelComponent: BridgesPanel,
-    // (the panel shows the selected bridge's settings, as in Clay)
-    PropertiesComponent: () => <BridgesPanel />,
     createEntity: (pos) => createBridge([pos[0], pos[1] + 14, pos[2]]),
     // moved and turned freely: its height is the deck's (Clay's Deck Y)
     gizmo: (e) => (isBridge(e) && !e.parentId ? { translate: true, rotate: true } : null),

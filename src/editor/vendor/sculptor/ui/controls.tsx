@@ -1,8 +1,9 @@
 /** Small reusable, dependency-free control widgets used across all panels. */
-import { Children, cloneElement, Fragment, isValidElement, useState } from 'react';
+import { Children, cloneElement, Fragment, isValidElement, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import RangeSlider from './RangeSlider';
 import { HintChip, type HintTone } from './Hint';
+import { Icon } from './icons';
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -96,18 +97,41 @@ export function Btn({
   );
 }
 
+/**
+ * ACCRA: a switch, as the road sides' are (src/editor/modules/roadSides.tsx): the label at the left, the switch at the
+ * right edge (Kobina, 18 Oct 2026). The label switches it too: it wraps the switch and names it (`htmlFor`), so a
+ * click anywhere on the row is a click on the switch. `mixed`: on for some of what it sets and off for the rest.
+ * Clay had a check box before its label here; that is `Check` below.
+ */
 export function Toggle({
   label,
   value,
   onChange,
+  mixed,
+  title,
 }: {
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
+  mixed?: boolean;
+  title?: string;
 }) {
+  const id = useId();
   return (
-    <label className="toggle">
-      <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
+    <label className="switch-row" htmlFor={id} title={title ?? (mixed ? `${label}: on for some, off for others` : undefined)}>
+      <span className="switch-label">{label}</span>
+      <button id={id} type="button" role="switch" aria-checked={value}
+        className={`sw${value ? ' on' : ''}${mixed ? ' mixed' : ''}`} onClick={() => onChange(!value)}><i /></button>
+    </label>
+  );
+}
+
+/** ACCRA: a check box before its label (Clay's Toggle as it was), the label wrapping it and naming it (`htmlFor`) */
+export function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  const id = useId();
+  return (
+    <label className="toggle" htmlFor={id}>
+      <input id={id} type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
   );
@@ -200,16 +224,27 @@ export function PanelGroup({
   kind,
   title,
   children,
+  defaultOpen,
 }: {
-  kind: 'create' | 'selection';
+  /** ACCRA: `plain`, a band of its own subject (neither adding to the world nor the selection) */
+  kind: 'create' | 'selection' | 'plain';
   /** Defaults to the band's own name; a selection band should pass what is selected. */
   title?: string;
   children: ReactNode;
+  /** ACCRA: open on first render (default open); the band then keeps its own flag, as a Section does */
+  defaultOpen?: boolean;
 }) {
+  // ACCRA: the band collapses as a section does (Kobina, 18 Oct 2026): its label is the button, with a cyan chevron at
+  // its right end (as the undo and redo lists have), down while open
+  const [open, setOpen] = useState(defaultOpen ?? true);
+  const name = title ?? (kind === 'create' ? 'Add to scene' : kind === 'plain' ? '' : 'Selected');
   return (
-    <div className={`panel-group panel-group-${kind}`}>
-      <span className="panel-group-label">{title ?? (kind === 'create' ? 'Add to scene' : 'Selected')}</span>
-      <div className="panel-group-body">{children}</div>
+    <div className={`panel-group panel-group-${kind}${open ? '' : ' panel-group-collapsed'}`}>
+      <button type="button" className="panel-group-label" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="panel-group-name">{name}</span>
+        <Icon name="chevronDown" size={12} strokeWidth={2.5} className="panel-group-chev" />
+      </button>
+      {open && <div className="panel-group-body">{children}</div>}
     </div>
   );
 }
@@ -363,6 +398,8 @@ interface SectionShellProps {
    * author dragged its tab somewhere else.
    */
   readonly wide?: boolean;
+  /** ACCRA: what the block is for, as its title's tooltip (Kobina, 18 Oct 2026: descriptions as tooltips, not prose) */
+  readonly tip?: string;
 }
 
 function SectionShell({
@@ -372,6 +409,7 @@ function SectionShell({
   wide = false,
   card,
   collapsible,
+  tip,
 }: SectionShellProps & { card: boolean; collapsible: boolean }) {
   const [open, setOpen] = useState(defaultOpen ?? true);
   const { hints, rest } = partitionHints(children);
@@ -389,7 +427,7 @@ function SectionShell({
           button inside a button is neither valid nor clickable. */}
       <div className="section-head">
         {collapsible ? (
-          <button className="section-title" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          <button className={`section-title${tip ? ' has-tip' : ''}`} title={tip} onClick={() => setOpen((v) => !v)} aria-expanded={open}>
             <span className={`section-caret ${open ? 'open' : ''}`}>▸</span>
             {title}
           </button>
@@ -397,7 +435,7 @@ function SectionShell({
           // Not a button, and not merely for tidiness: a control that announces
           // itself to a screen reader and then does nothing when pressed is
           // worse than no control. A caret is dropped for the same reason.
-          <h3 className="section-title section-title-static">{title}</h3>
+          <h3 className={`section-title section-title-static${tip ? ' has-tip' : ''}`} title={tip}>{title}</h3>
         )}
         {/* Deliberately outside the `shown` guard: a hint explains what the
             block is for, which is exactly what you want to be able to read

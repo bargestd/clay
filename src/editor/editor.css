@@ -71,6 +71,12 @@
 .status-stats > span { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
 .status-stats svg { color: var(--muted); }
 .status-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+/* what is still being made (src/editor/busy.ts): a cyan spinner and its name */
+.status-busy { display: inline-flex; gap: 6px; align-items: center; color: var(--text); white-space: nowrap; max-width: 260px;
+  overflow: hidden; text-overflow: ellipsis; }
+.status-spin { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(63, 208, 255, 0.25);
+  border-top-color: #3fd0ff; animation: status-spin 0.8s linear infinite; }
+@keyframes status-spin { to { transform: rotate(360deg); } }
 .loc-pin { position: relative; }
 .loc-drop { width: 320px; }
 .loc-drop .loc-note { color: var(--warn); }
@@ -248,18 +254,41 @@
 /* Accra Flight: a group's flyout names its tools on one line each (the Selection group's are two words) */
 #ui .tgb-item span { white-space: nowrap; }
 
-/* a drawn road's sides (src/editor/modules/roadSides.tsx): a switch at the right edge of its label's row, and the order
-   of what is on, dragged to reorder */
-.side-switch { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 12px; }
-.side-switch .sw { position: relative; flex: none; width: 30px; height: 16px; padding: 0; border-radius: 8px; cursor: pointer;
+/* Switches (Clay's Toggle, src/editor/vendor/sculptor/ui/controls.tsx, as the road sides' were): the label at the left,
+   the switch at the right edge of its row; the row is the label, so a click anywhere on it switches it */
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; margin-bottom: 4px;
+  font-size: 12px; cursor: pointer; user-select: none; }
+.switch-row:hover .switch-label { color: var(--text-strong); }
+.switch-row .sw { position: relative; flex: none; width: 30px; height: 16px; padding: 0; border-radius: 8px; cursor: pointer;
   background: var(--raised); border: 1px solid var(--border); transition: background 0.12s, border-color 0.12s; }
-.side-switch .sw i { position: absolute; top: 1px; left: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted);
+.switch-row .sw i { position: absolute; top: 1px; left: 1px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted);
   transition: left 0.12s, background 0.12s; }
-.side-switch .sw.on { background: var(--accent); border-color: var(--accent); }
-.side-switch .sw.on i { left: 15px; background: var(--accent-on); }
-.side-switch .sw.mixed i { left: 8px; background: var(--accent-text); }
-.side-switch .sw:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
-.side-sub { margin: 8px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-strong); }
+.switch-row .sw.on { background: var(--accent); border-color: var(--accent); }
+.switch-row .sw.on i { left: 15px; background: var(--accent-on); }
+.switch-row .sw.mixed i { left: 8px; background: var(--accent-text); }
+.switch-row .sw:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+.toggle { user-select: none; }
+
+/* Panes as config (src/editor/ui/panel): a panel group's label is a button that folds it, as a section's title does */
+.panel-group-label { background: none; border: none; padding: 0; width: 100%; text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; font-family: inherit; }
+.panel-group-label:hover { color: var(--text); }
+.panel-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* its chevron: the editor's cyan (as the undo and redo lists'), on the right, turned to point right while folded */
+.panel-group-chev { flex: none; color: #3fd0ff; transition: transform 0.12s ease; }
+.panel-group-collapsed .panel-group-chev { transform: rotate(-90deg); }
+.panel-group-collapsed { padding-bottom: 1px; }
+.panel-group-collapsed > .panel-group-label { margin-bottom: 7px; }
+.panel-group-plain { background: var(--panel); box-shadow: inset 0 0 0 1px var(--border); }
+/* an inner section: a heading over its own fields inside a section */
+.panel-sub { margin: 10px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-strong); }
+.section-content > .panel-sub:first-child { margin-top: 2px; }
+/* a field's description is its label's tooltip (src/editor/ui/panel/Panel.tsx Tip): the wrapper takes no box, and the
+   label (or a section's title) with one shows the help cursor (no underline: it ran under the values and the carets) */
+.tip { display: contents; }
+.tip .rs-label, .tip .field-label, .tip .switch-label, .tip .toggle > span, .section-title.has-tip { cursor: help; }
+
+/* the order of a drawn road's sides (src/editor/modules/roadSides.tsx), dragged to reorder */
 .side-order { display: flex; flex-direction: column; gap: 3px; }
 .side-order-road { padding: 3px 8px; font-size: 11px; color: var(--muted); border-left: 3px solid var(--fill); }
 .side-order-row { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px;

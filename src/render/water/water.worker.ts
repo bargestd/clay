@@ -5,9 +5,10 @@
 // inland water (a second request, once the ground classes are in) where that water is, how far from its banks, the
 // height of its surface, and which of gpuocean's looks each stretch of it gets. For all of them the sea's extent
 // (src/gen/seaOutline.ts): outside it the bed is land, whatever the ground's height.
-import { coastTexels, toHalf } from '../../gen/terrainMaps';
+import { coastTexels, nodeBounds, slopeMips, toHalf, type SlopeLevel } from '../../gen/terrainMaps';
 import { defaultSeaRing, rasterRing, seaNodeFlags } from '../../gen/seaOutline';
-import type { Pt } from '../../gen/place/geom';
+import { bboxOf, inside as inRing, lineDist, type Pt } from '../../gen/place/geom';
+import { distanceTo } from '../../gen/distance';
 import type { CoastGrid, WaterBody } from '../../gen/terrainSampler';
 import { coastDistance } from '../gpuocean/coastField';
 import { capillaryNoise, gravityNoiseSet, type CapillaryNoise, type GravityNoise } from './noise';
@@ -31,11 +32,12 @@ export interface InlandRequest {
   bodies: WaterBody[];
   /** the surface of water the editor drew or reshaped (a point inside it, its level): over the bodies' own */
   levels?: { x: number; y: number; level: number }[];
+  /** bodies the editor gave a look of their own (InlandCustom): its slot in the look grid (from INLAND_LOOKS.length
+   *  + 1), its outline or, for a river, its line and width */
+  custom?: { slot: number; pts: Pt[]; river: boolean; width: number; more?: Pt[][]; lines?: { pts: Pt[]; width: number }[] }[];
 }
 
-/** the looks gpuocean has for inland water (its presets), as the look grid numbers them; 0 = no water */
-export const INLAND_LOOKS = ['lake', 'river', 'lagoon'] as const;
-export type InlandLook = (typeof INLAND_LOOKS)[number];
+export { INLAND_LOOKS, type InlandLook } from './looks';
 
 export interface InlandAssets {
   /** on the class grid, R16F: signed distance to the banks (m, + on land; +-4096 beyond 150 m), for water taken
@@ -51,6 +53,11 @@ export interface InlandAssets {
   level: Uint16Array;
   /** lowest and highest of those levels (m) */
   levelRange: [number, number];
+  /** the same levels on a coarse grid (LEVEL_COARSE class cells a texel, the middle of each block), R16F: the
+   *  surroundings' reflection finds the water's surface from it (src/render/gpuocean/composite.ts envInland) */
+  levelCoarse: Uint16Array;
+  levelCoarseW: number;
+  levelCoarseH: number;
   /** coarse grid over the same bounds (cells of `lookCell` m): which look (1 + its index in INLAND_LOOKS) the water in
    *  or next to a cell has, 0 where there is none */
   look: Uint8Array;
@@ -65,6 +72,8 @@ export interface InlandAssets {
 /** gpuocean's inland water reaches this far (m) beyond the class cells: the terrain's own painted edge, which wanders
  *  by up to a cell either side of them, is what cuts it (gpuocean/composite.ts), so the water must be there to be cut */
 export const INLAND_REACH = 12;
+/** class cells a texel of InlandAssets.levelCoarse (80 m) */
+export const LEVEL_COARSE = 8;
 /** value of a `wet` texel with water in it (far below any bed, so that a bilinear lookup with the slightest share of
  *  one reads as water) */
 export const INLAND_WET = -1000;
@@ -90,6 +99,31 @@ export interface WaterRequest {
  *  sea bed textures with the land outside it capped. Asked again when the editor reshapes it (seaExtent.ts). */
 export interface SeaRequest { sea: true; detail: GridIn; ring: GridIn; hOffset: number; hStep: number; seaRing: Pt[] | null; beds: boolean }
 export interface SeaAssets { ring: Pt[]; mask: Uint8Array; nodes: Uint8Array; bedDetail: Uint16Array; bedRing: Uint16Array; ms: number }
+
+/** The editor's sea bed (the Sea's Properties, Sea bed): where the sea is (inside its extent, below sea level), the
+ *  ground beyond `edge` m of the nearest shore (the mainland's or an island's: ground above sea level inside the
+ *  extent is an island, and is left alone) falls to `depth` m over `falloff` m, `taper` shaping that fall (0 it
+ *  drops at once and levels out, 0.5 an even slope, 1 gently and then steeply). Within `edge` of a shore nothing
+ *  changes (the beach, the coast model, the surf's edge). Made from the heights as the pipeline made them, so it is
+ *  never applied twice. */
+export interface BedShape { depth: number; edge: number; falloff: number; taper: number }
+export interface SeaBedRequest { seabed: true; detail: GridIn; ring: GridIn; hOffset: number; hStep: number; seaRing: Pt[] | null; shape: BedShape | null }
+export interface SeaBedAssets {
+  /** the heightmaps with the bed shaped (the pipeline's where `shape` was null) */
+  detail: Uint16Array;
+  ring: Uint16Array;
+  /** the rows that hold sea, which are all that can differ from the pipeline's: [first, end) */
+  rowsD: [number, number];
+  rowsR: [number, number];
+  slopeDetail: SlopeLevel[];
+  slopeRing: SlopeLevel[];
+  /** the terrain's culling boxes for these heights (without the coast model and the grading: merged into the old) */
+  nodes: Float32Array;
+  /** gpuocean's sea bed textures (as seaExtent makes them) */
+  bedDetail: Uint16Array;
+  bedRing: Uint16Array;
+  ms: number;
+}
 
 export interface WaterAssets {
   gravity: GravityNoise | null;
@@ -152,34 +186,105 @@ export function seaExtent(m: { detail: GridIn; ring: GridIn; hOffset: number; hS
     bedRing: beds ? bedTexels(r.data, m.hOffset, m.hStep, mask) : new Uint16Array(0), ms: performance.now() - t0 };
 }
 
-/** Euclidean distance (in cells) from every cell to the nearest cell where `feature` is set (Felzenszwalb and
- *  Huttenlocher's two-pass transform of the squared distance); `nearest`, if given, takes that cell's index */
-function distanceTo(feature: Uint8Array, w: number, h: number, nearest?: Int32Array): Float32Array {
-  const INF = 1e12, d = new Float32Array(w * h), col = nearest ? new Int32Array(w * h) : null;
-  for (let i = 0; i < d.length; i++) d[i] = feature[i] ? 0 : INF;
-  const n = Math.max(w, h), f = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  const line = (len: number, at: (q: number) => number, rows: boolean) => {
-    for (let q = 0; q < len; q++) f[q] = d[at(q)];
-    let k = 0;
-    v[0] = 0; z[0] = -INF; z[1] = INF;
-    for (let q = 1; q < len; q++) {
-      let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
-      while (s <= z[k]) { k--; s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
-      k++;
-      v[k] = q; z[k] = s; z[k + 1] = INF;
-    }
-    k = 0;
-    for (let q = 0; q < len; q++) {
-      while (z[k + 1] < q) k++;
-      d[at(q)] = (q - v[k]) * (q - v[k]) + f[v[k]];
-      // along a row the nearest feature's column; then, down a column, the row whose nearest that is
-      if (col) { if (rows) col[at(q)] = v[k]; else nearest![at(q)] = at(v[k]) - (at(0) % w) + col[at(v[k])]; }
-    }
+/** smooth noise in -1..1 on a lattice of `l` m, an integer hash for its corners (the pipeline's _value_noise, with
+ *  its own lattice) */
+function valueNoise(x: number, y: number, l: number, seed: number): number {
+  const fx = x / l, fy = y / l, ix = Math.floor(fx), iy = Math.floor(fy);
+  let tx = fx - ix, ty = fy - iy;
+  tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+  const v = (i: number, j: number) => {
+    let h = Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801) ^ Math.imul(seed, 2654435761);
+    h = Math.imul(h ^ (h >>> 15), 2246822519);
+    h ^= h >>> 13;
+    return ((h >>> 0) / 4294967295) * 2 - 1;
   };
-  for (let j = 0; j < h; j++) { const r = j * w; line(w, (q) => r + q, true); }
-  for (let i = 0; i < w; i++) line(h, (q) => q * w + i, false);
-  for (let i = 0; i < d.length; i++) d[i] = Math.sqrt(d[i]);
-  return d;
+  return (v(ix, iy) * (1 - tx) + v(ix + 1, iy) * tx) * (1 - ty) + (v(ix, iy + 1) * (1 - tx) + v(ix + 1, iy + 1) * tx) * ty;
+}
+/** the sea bed's banks and hollows (the pipeline's SEA_ROUGH layers, -1..1 overall), what a grid of `res` m holds */
+const BED_ROUGH: [number, number][] = [[3000, 8], [1200, 4.5], [500, 2.2], [220, 1], [130, 0.5]];
+function bedRough(x: number, y: number, res: number): number {
+  let n = 0;
+  BED_ROUGH.forEach(([l, a], k) => { if (l >= 4 * res) n += (a / 16.2) * valueNoise(x + k * 977, y - k * 613, l, 80 + k); });
+  return n;
+}
+
+/** how far down the bed falls (0 at the edge .. 1 at full depth) at `d` m from the shore */
+function bedFall(d: number, s: BedShape): number {
+  const u = Math.min(1, Math.max(0, (d - s.edge) / Math.max(s.falloff, 1))), p = 1 + 6 * Math.abs(s.taper - 0.5);
+  return s.taper < 0.5 ? 1 - (1 - u) ** p : u ** p;
+}
+
+/** the sea bed shaped (BedShape) in both heightmaps, and what the renderers make of them */
+export function seaBed(m: SeaBedRequest): SeaBedAssets {
+  const t0 = performance.now(), { hOffset: off, hStep: step, shape } = m, r = m.ring, d = m.detail;
+  const ringPts = m.seaRing && m.seaRing.length >= 3 ? m.seaRing : defaultSeaRing(r, off, step);
+  const zOf = (u: number) => off + u * step, uOf = (z: number) => Math.min(65535, Math.max(0, Math.round((z - off) / step)));
+  // the sea on each grid: inside the extent, below sea level; everything else is shore (the mainland, islands)
+  const seaOf = (g: GridIn) => {
+    const inExt = rasterRing(ringPts, g.w, g.h, g.bounds, g.res), sea = new Uint8Array(g.w * g.h), land = new Uint8Array(g.w * g.h);
+    let j0 = g.h, j1 = 0;
+    for (let o = 0; o < sea.length; o++) {
+      sea[o] = +(inExt[o] === 1 && zOf(g.data[o]) < 0);
+      land[o] = 1 - sea[o];
+      if (sea[o]) { const j = (o / g.w) | 0; if (j < j0) j0 = j; if (j + 1 > j1) j1 = j + 1; }
+    }
+    return { inExt, sea, land, rows: [Math.min(j0, j1), j1] as [number, number] };
+  };
+  const sd = seaOf(d), sr = seaOf(r);
+  const detail = d.data.slice(), ring = r.data.slice();
+  if (shape) {
+    // distance from the shore (m, from cell centres): on the ring, which holds the whole coast; on the detail grid its
+    // own, but never more than the ring's (land beyond the detail box is only in the ring)
+    const distR = distanceTo(sr.land, r.w, r.h), distD = distanceTo(sd.land, d.w, d.h);
+    const ringDist = (x: number, y: number) => {
+      const fi = (x - r.bounds[0]) / r.res - 0.5, fj = (r.bounds[3] - y) / r.res - 0.5;
+      const i = Math.min(r.w - 2, Math.max(0, Math.floor(fi))), j = Math.min(r.h - 2, Math.max(0, Math.floor(fj))), tx = Math.min(1, Math.max(0, fi - i)), ty = Math.min(1, Math.max(0, fj - j));
+      const at = (a: number, b: number) => distR[b * r.w + a];
+      return ((at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - ty) + (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * ty) * r.res;
+    };
+    const shaped = (z0: number, dist: number, x: number, y: number, res: number) => {
+      const s = bedFall(dist, shape);
+      if (s <= 0) return z0;
+      // (banks and hollows of an eighth of the depth either way, as deep water's in the pipeline's bed)
+      const zt = Math.min(-1, -shape.depth + 0.12 * Math.min(shape.depth, 100) * bedRough(x, y, res));
+      return Math.min(-0.3, z0 + (zt - z0) * s);
+    };
+    for (let j = sd.rows[0]; j < sd.rows[1]; j++) {
+      const y = d.bounds[3] - (j + 0.5) * d.res;
+      for (let i = 0; i < d.w; i++) {
+        const o = j * d.w + i;
+        if (!sd.sea[o]) continue;
+        const x = d.bounds[0] + (i + 0.5) * d.res, dist = Math.min((distD[o] - 0.5) * d.res, ringDist(x, y));
+        detail[o] = uOf(shaped(zOf(d.data[o]), dist, x, y, d.res));
+      }
+    }
+    // the ring: inside the detail box moved by what the bed moved there (its 2 x 2 means), outside the same bed with
+    // the layers it can hold
+    const i0 = Math.round((d.bounds[0] - r.bounds[0]) / r.res), j0 = Math.round((r.bounds[3] - d.bounds[3]) / r.res);
+    const dw = d.w >> 1, dh = d.h >> 1;
+    for (let j = sr.rows[0]; j < sr.rows[1]; j++) {
+      const y = r.bounds[3] - (j + 0.5) * r.res;
+      for (let i = 0; i < r.w; i++) {
+        const o = j * r.w + i;
+        if (!sr.sea[o]) continue;
+        const a = i - i0, b = j - j0;
+        if (a >= 0 && b >= 0 && a < dw && b < dh) {
+          let delta = 0;
+          for (let q = 0; q < 4; q++) { const k = (2 * b + (q >> 1)) * d.w + 2 * a + (q & 1); delta += (detail[k] - d.data[k]) * step; }
+          ring[o] = uOf(zOf(r.data[o]) + delta / 4);
+        } else {
+          const x = r.bounds[0] + (i + 0.5) * r.res;
+          ring[o] = uOf(shaped(zOf(r.data[o]), (distR[o] - 0.5) * r.res, x, y, r.res));
+        }
+      }
+    }
+  }
+  const dg = { ...d, data: detail, bounds: d.bounds as [number, number, number, number] }, rg = { ...r, data: ring, bounds: r.bounds as [number, number, number, number] };
+  return {
+    detail, ring, rowsD: sd.rows, rowsR: sr.rows, slopeDetail: slopeMips(dg, step), slopeRing: slopeMips(rg, step),
+    nodes: nodeBounds({ detail: dg, ring: rg, hOffset: off, hStep: step }),
+    bedDetail: bedTexels(detail, off, step, sd.inExt), bedRing: bedTexels(ring, off, step, sr.inExt), ms: performance.now() - t0,
+  };
 }
 
 /** water behind a passage narrower than this (m) is sheltered from the open sea, which is water this far (m) from land */
@@ -276,18 +381,32 @@ function inland(m: InlandRequest): InlandAssets {
       for (const n of [i > 0 ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) if (n >= 0 && n < w * h && water[n] && stretch[n] < 0) { stretch[n] = id; q.push(n); }
     }
   }
+  // Connected water may hold several bodies at their own levels (the Weija reservoir, the Densu below its dam and the
+  // salt ponds at its mouth are one stretch): each cell takes the level of the body nearest it through the water (a
+  // flood from every body's point at once). The editor's levels (drawn or reshaped water) stand for their stretch.
+  const seeds: { o: number; c: number; lv: number; over: boolean }[] = [];
   const settle = (x: number, y: number, lv: number, over: boolean) => {
     const ci = Math.floor((x - bounds[0]) / res), cj = Math.floor((bounds[3] - y) / res);
     for (let r = 0; r <= 4; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       const i = ci + di, j = cj + dj;
       if (i < 0 || j < 0 || i >= w || j >= h) continue;
       const c = stretch[j * w + i];
-      if (c >= 0) { if (over || Number.isNaN(stretchLevel[c])) stretchLevel[c] = lv; return; }
+      if (c >= 0) { seeds.push({ o: j * w + i, c, lv, over }); if (over || Number.isNaN(stretchLevel[c])) stretchLevel[c] = lv; return; }
     }
   };
   for (const b of m.bodies) if (b.level !== undefined) settle(b.x, b.y, b.level - 0.3, false);
   for (const l of m.levels ?? []) settle(l.x, l.y, l.level, true);
-  const surfaceAt = (o: number): number => { const c = stretch[o]; return c >= 0 && !Number.isNaN(stretchLevel[c]) ? stretchLevel[c] : heightAt(o % w, Math.floor(o / w)); };
+  const overC = new Set(seeds.filter((d) => d.over).map((d) => d.c)), cellLevel = new Float32Array(w * h).fill(NaN);
+  {
+    const queue = new Int32Array(w * h);
+    let head = 0, tail = 0;
+    for (const d of seeds) if ((d.over || !overC.has(d.c)) && Number.isNaN(cellLevel[d.o])) { cellLevel[d.o] = d.lv; queue[tail++] = d.o; }
+    while (head < tail) {
+      const k = queue[head++], i = k % w, lv = cellLevel[k];
+      for (const n of [i > 0 ? k - 1 : -1, i < w - 1 ? k + 1 : -1, k - w, k + w]) if (n >= 0 && n < w * h && water[n] && Number.isNaN(cellLevel[n])) { cellLevel[n] = lv; queue[tail++] = n; }
+    }
+  }
+  const surfaceAt = (o: number): number => (!Number.isNaN(cellLevel[o]) ? cellLevel[o] : heightAt(o % w, Math.floor(o / w)));
   let cells = 0;
   for (let o = 0; o < w * h; o++) {
     if (water[o] && Number.isNaN(stretchLevel[stretch[o]]) && heightAt(o % w, Math.floor(o / w)) < -0.05) water[o] = 0;
@@ -411,6 +530,35 @@ function inland(m: InlandRequest): InlandAssets {
       if (own[q] !== 2 && area[c] * res * res >= 1e4 && wd * res < 45) own[q] = 2;
     }
   }
+  // a body the editor gave a look of its own wears it: each look cell takes the slot of the body that has most of its
+  // water (and the bodies' looks are kept apart by the camera's view, as the three are: the instance wears one)
+  if (m.custom?.length) {
+    const most = new Uint16Array(lookW * lookH), n = new Uint16Array(lookW * lookH), seen: number[] = [];
+    for (const c of m.custom) {
+      // (its pieces: its outline or its line, and the city's rows of several, Streams and the like: more of either)
+      const lines = [...(c.river ? [{ pts: c.pts, width: c.width }] : []), ...(c.lines ?? [])];
+      const rings = [...(c.river || c.pts.length < 3 ? [] : [c.pts]), ...(c.more ?? [])];
+      const piece = (q: Pt[], half: number, inIt: (x: number, y: number) => boolean) => {
+        const b = bboxOf(q, half + res);
+        const i0 = Math.max(0, Math.floor((b[0] - bounds[0]) / res)), i1 = Math.min(w - 1, Math.ceil((b[2] - bounds[0]) / res));
+        const j0 = Math.max(0, Math.floor((bounds[3] - b[3]) / res)), j1 = Math.min(h - 1, Math.ceil((bounds[3] - b[1]) / res));
+        for (let j = j0; j <= j1; j++) {
+          const y = bounds[3] - (j + 0.5) * res;
+          for (let i = i0; i <= i1; i++) {
+            if (!water[j * w + i]) continue;
+            if (!inIt(bounds[0] + (i + 0.5) * res, y)) continue;
+            const g = Math.floor(j / k) * lookW + Math.floor(i / k);
+            if (!n[g]) seen.push(g);
+            n[g]++;
+          }
+        }
+      };
+      for (const l of lines) { const half = l.width / 2 + 3; piece(l.pts, half, (x, y) => lineDist(x, y, l.pts).d < half); }
+      for (const q of rings) piece(q, 0, (x, y) => inRing(x, y, q));
+      for (const g of seen) { if (n[g] > most[g]) { most[g] = n[g]; own[g] = c.slot; } n[g] = 0; }
+      seen.length = 0;
+    }
+  }
   // (and the cells next to water count as having it: the renderer culls by this grid)
   for (let j = 0; j < lookH; j++) {
     for (let i = 0; i < lookW; i++) {
@@ -419,11 +567,25 @@ function inland(m: InlandRequest): InlandAssets {
       if (!look[q]) around(i, j, (p) => { if (!look[q]) look[q] = own[p]; });
     }
   }
-  return { shore, wet, wetW, wetH, level, levelRange, look, lookW, lookH, lookCell, cells, ms: performance.now() - t0 };
+  // (the coarse levels: the half-resolution level grid's texel at the middle of each block)
+  const lcW = Math.ceil(w / LEVEL_COARSE), lcH = Math.ceil(h / LEVEL_COARSE), levelCoarse = new Uint16Array(lcW * lcH), half = LEVEL_COARSE >> 1;
+  for (let j = 0; j < lcH; j++) {
+    for (let i = 0; i < lcW; i++) {
+      const a = Math.min(wetW - 1, (i * LEVEL_COARSE + half) >> 1), b = Math.min(wetH - 1, (j * LEVEL_COARSE + half) >> 1);
+      levelCoarse[j * lcW + i] = level[b * wetW + a];
+    }
+  }
+  return { shore, wet, wetW, wetH, level, levelRange, levelCoarse, levelCoarseW: lcW, levelCoarseH: lcH, look, lookW, lookH, lookCell, cells, ms: performance.now() - t0 };
 }
 
-self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest | SeaRequest>) => {
+self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest | SeaRequest | SeaBedRequest>) => {
   const t0 = performance.now();
+  if ('seabed' in e.data) {
+    const out = seaBed(e.data);
+    (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(out, [out.detail.buffer, out.ring.buffer, out.nodes.buffer, out.bedDetail.buffer,
+      out.bedRing.buffer, ...out.slopeDetail.map((l) => l.data.buffer), ...out.slopeRing.map((l) => l.data.buffer)]);
+    return;
+  }
   if ('sea' in e.data) {
     const out = seaExtent(e.data);
     (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(out, [out.mask.buffer, out.nodes.buffer, out.bedDetail.buffer, out.bedRing.buffer]);
@@ -431,7 +593,7 @@ self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest | SeaReques
   }
   if ('inland' in e.data) {
     const out = inland(e.data);
-    (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(out, [out.shore.buffer, out.level.buffer, out.look.buffer, ...out.wet.map((l) => l.buffer)]);
+    (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(out, [out.shore.buffer, out.level.buffer, out.levelCoarse.buffer, out.look.buffer, ...out.wet.map((l) => l.buffer)]);
     return;
   }
   const m = e.data;

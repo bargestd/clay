@@ -2,30 +2,25 @@
 // procedural and very cheap"). The game builds them (src/gen/hedges.ts, src/render/lines.ts); here they are rows under
 // "Hedges", drawn as every line in the editor is (src/editor/draw.ts: click along the ground, Enter or a double-click
 // ends it, Esc drops it, Backspace takes a point back), their path and nodes edited as every path's are, moved and
-// turned whole with the gizmo. Properties: the plant (the hedges of Accra's compounds and medians: golden duranta,
-// ficus, ixora, bougainvillea, copper leaf, hibiscus, croton), its section (clipped box, rounded, wider at the foot),
-// height and width, how neatly it is clipped (a loose hedge's outline wanders) and how much it is in flower.
-// Saved in world.json `hedges`.
+// turned whole with the gizmo. Properties (src/editor/panels/hedge.tsx): the plant (the hedges of Accra's compounds and
+// medians: golden duranta, ficus, ixora, bougainvillea, copper leaf, hibiscus, croton), its section (clipped box,
+// rounded, wider at the foot), height and width, how neatly it is clipped (a loose hedge's outline wanders) and how
+// much it is in flower. Saved in world.json `hedges`.
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Section, Select } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, lockedNow, shown, teardown, type AccraModule } from '../accra';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, lengthOf, type Pt } from '../draw';
+import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
 import { centred, distToLine, hedgeLines, linesChanged, rowLocal, rowPts, writeLines } from '../lines';
-import { Note, Row, setData, setDataStep } from '../ui/props';
-import { HEDGE_DEFAULT, HEDGE_PLANTS, HEDGE_SHAPES, type HedgeLine } from '../../data/worldEdits';
+import { HEDGE_DEFAULT, type HedgeLine } from '../../data/worldEdits';
 
 const GROUP = 'g:hedges';
-const isHedge = (e: EntityBase) => e.kind === 'hedge';
+export const isHedge = (e: EntityBase) => e.kind === 'hedge';
 const hidOf = (e: EntityBase): string => (e.id.startsWith('hedge:') ? e.id.slice(6) : e.id);
-const PLANT_OPTIONS = HEDGE_PLANTS.map((p, i) => ({ value: String(i), label: p.label }));
-const SHAPE_OPTIONS = HEDGE_SHAPES.map((s, i) => ({ value: String(i), label: s }));
 
 export function hedgeRec(e: EntityBase): HedgeLine {
   const d = e.data;
@@ -87,27 +82,6 @@ function hedgeHit(probe: MenuProbe): MenuHitCandidate | null {
   return best ? { entityId: best.id, kind: 'hedge', subject: null, specificity: MENU_HIT.BODY + 1, distance: probe.ray.origin.distanceTo(P.copy(p)) } : null;
 }
 
-function HedgeProps({ entity: e }: { entity: EntityBase }) {
-  const r = hedgeRec(e), flowers = HEDGE_PLANTS[r.plant]?.flower != null;
-  return (
-    <>
-      <Section title="Hedge">
-        <Row label="Line">{lengthOf(r.pts).toFixed(1)} m · {r.pts.length} nodes</Row>
-        <Select label="Plant" value={String(r.plant)} options={PLANT_OPTIONS} onChange={(v) => setDataStep(e.id, 'plant', Number(v), 'Hedge plant')} />
-        <Select label="Shape" value={String(r.shape)} options={SHAPE_OPTIONS} onChange={(v) => setDataStep(e.id, 'shape', Number(v), 'Hedge shape')} />
-        <HistorySlider label="Height (m)" history="Hedge height" value={r.h} min={0.3} max={4} step={0.05} onChange={(v) => setData(e.id, 'h', v)} />
-        <HistorySlider label="Width (m)" history="Hedge width" value={r.w} min={0.3} max={3} step={0.05} onChange={(v) => setData(e.id, 'w', v)} />
-        <HistorySlider label="Clipped (loose .. neat)" history="Hedge clipping" value={r.trim} min={0} max={1} step={0.05} onChange={(v) => setData(e.id, 'trim', v)} />
-        {flowers && <HistorySlider label="In flower" history="Hedge flowers" value={r.flowers} min={0} max={1} step={0.05} onChange={(v) => setData(e.id, 'flowers', v)} />}
-      </Section>
-      <Note>Drag a node to reshape it (Ctrl or ⌘ picks more, or boxes them; Delete takes them out), double-click the line to add a node, a node to take it out; Move (M) and Turn (R) the whole hedge. It stands on the ground section by section.</Note>
-      <div className="btn-row">
-        <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
-      </div>
-    </>
-  );
-}
-
 const box = new THREE.Box3();
 export function hedgesModule(): AccraModule {
   return {
@@ -151,6 +125,5 @@ export function hedgesModule(): AccraModule {
     },
     duplicable: (e) => isHedge(e),
     contextMenu: { hitTest: hedgeHit, provider: () => null },
-    PropertiesComponent: ({ entity: e }) => (isHedge(e) ? <HedgeProps entity={e} /> : null),
   };
 }

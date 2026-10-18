@@ -6,12 +6,9 @@
 import * as THREE from 'three';
 import { MENU_HIT, type MenuContext, type MenuHitCandidate, type MenuProbe, type MenuSection } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
-import { useEditor } from '@sculptor/state/store';
-import { Btn, Section } from '@sculptor/ui/controls';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { blenderItem } from '../blender';
 import { host } from '../host';
-import { Note, Row } from '../ui/props';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { placeLandmark, type LandmarkPlacement } from '../../render/landmarks';
 
@@ -38,7 +35,7 @@ function objectsOf(lid: string): THREE.Object3D[] {
   return out;
 }
 
-function placementOf(e: EntityBase): LandmarkPlacement {
+export function placementOf(e: EntityBase): LandmarkPlacement {
   const l = LANDMARKS[Number(e.data.i)], w = worldOf(e);
   const out: LandmarkPlacement = {};
   const dx = w.x - l.anchor[0], dy = -w.z - l.anchor[1];
@@ -73,31 +70,6 @@ function landmarkMenu(ctx: MenuContext): MenuSection[] | null {
   if (ctx.hit?.kind !== 'landmark') return null;
   const l = LANDMARKS.find((x) => idOf(x.id) === ctx.hit?.entityId);
   return l ? [{ id: 'landmark-blender', items: [blenderItem({ landmark: l.id }, l.name.split(':')[0])] }] : null;
-}
-
-function LandmarkProps({ entity: e }: { entity: EntityBase }) {
-  const l = LANDMARKS[Number(e.data.i)];
-  const p = placementOf(e);
-  return (
-    <>
-      <Section title="Hand-built model">
-        <Row label="Id">{l.id}</Row>
-        <Row label="Moved">{p.dx || p.dy ? `${(p.dx ?? 0).toFixed(1)} m east, ${(p.dy ?? 0).toFixed(1)} m north` : 'no'}</Row>
-        <Row label="Turned">{p.turn ? `${((p.turn * 180) / Math.PI).toFixed(1)}°` : 'no'}</Row>
-        <Row label="Replaces">{l.replace.length} footprint{l.replace.length === 1 ? '' : 's'} of the data</Row>
-      </Section>
-      <div className="btn-row">
-        <Btn onClick={() => { const s = useEditor.getState(); s.pushHistory(e.visible ? 'Hide model' : 'Show model'); s.updateEntity(e.id, { visible: !e.visible }); }}>{e.visible ? 'Hide' : 'Show'}</Btn>
-        <Btn onClick={() => {
-          const s = useEditor.getState();
-          s.pushHistory(`Reset ${e.name}`);
-          const t = host().terrain;
-          s.updateEntity(e.id, { visible: true, rotation: [0, 0, 0], position: [l.anchor[0], t.heightAt(l.anchor[0], l.anchor[1]), -l.anchor[1]] });
-        }}>Reset to its site</Btn>
-      </div>
-      <Note>Move (M) and Turn (R) place it; the footprints it replaces stay out where it stood. Built in Blender: its shape is changed there (blender/landmarks/{l.id.replace(/-/g, '_')}.py).</Note>
-    </>
-  );
 }
 
 export function landmarksModule(): AccraModule {
@@ -141,6 +113,5 @@ export function landmarksModule(): AccraModule {
       return true;
     },
     contextMenu: { hitTest: landmarkHit, provider: landmarkMenu },
-    PropertiesComponent: LandmarkProps,
   };
 }

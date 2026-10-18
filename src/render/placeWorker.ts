@@ -39,5 +39,11 @@ export function place<T>(msg: { type: string; [k: string]: unknown }, transfer: 
 /** the ground classes arrived (after the worker started) */
 export function placeClasses(c: Classes): void { worker?.postMessage({ id: -1, type: 'classes', classes: c }); }
 
+/** the heightmaps' rows changed (the editor's sea bed): each grid's first row and those rows' heights (if it started
+ *  before; it is started with the ground as it is) */
+export function placeHeights(detail: [number, Uint16Array], ring: [number, Uint16Array]): void {
+  worker?.postMessage({ id: -1, type: 'heights', detail, ring }, [detail[1].buffer, ring[1].buffer]);
+}
+
 /** the editor's sculpting changed these blocks' composite tiles */
 export function placeSculpt(tiles: Record<string, Float32Array | null>): void { worker?.postMessage({ id: -1, type: 'sculpt', tiles }); }

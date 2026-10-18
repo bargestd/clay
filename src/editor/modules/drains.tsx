@@ -13,21 +13,17 @@ import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Section, Select, Toggle } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, lockedNow, shown, teardown, type AccraModule } from '../accra';
-import { addDrawTool, addOutlineOwner, handleDouble, handlePress, lengthOf, type Pt } from '../draw';
+import { addDrawTool, addOutlineOwner, handleDouble, handlePress, type Pt } from '../draw';
 import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
 import { centred, distToLine, drawnDrains, linesChanged, roadDrains, rowLocal, rowPts, writeLines } from '../lines';
-import { Note, Row, setData, setDataStep } from '../ui/props';
 import { DRAIN_DEFAULTS, DRAIN_KINDS, DRAIN_LABELS, type DrainKind, type DrainLine, type DrainSpec } from '../../data/worldEdits';
 
 const GROUP = 'g:drains';
-const isDrain = (e: EntityBase) => e.kind === 'drain';
+export const isDrain = (e: EntityBase) => e.kind === 'drain';
 const didOf = (e: EntityBase): string => (e.id.startsWith('drain:') ? e.id.slice(6) : e.id);
-const KIND_OPTIONS = DRAIN_KINDS.map((k) => ({ value: k, label: DRAIN_LABELS[k] }));
 /** a row's name while it is the kind's own (changing the kind renames it) */
 const nameOf = (k: DrainKind) => (k === 'storm' ? 'Storm drain' : `${DRAIN_LABELS[k]} drain`);
 
@@ -102,28 +98,8 @@ function drainHit(probe: MenuProbe): MenuHitCandidate | null {
   return best ? { entityId: best.id, kind: 'drain', subject: null, specificity: MENU_HIT.BODY + 1, distance: probe.ray.origin.distanceTo(P.copy(p)) } : null;
 }
 
-// ------------------------------------------------------------------ Properties (a drain's, and a road side's)
-/** the section's fields; `set(key, value, label)` writes one (a slider's `label` null: its drag is one step); `walls`:
- *  the walls' rise above the ground is the drain's own (a road side's is set by where it comes: src/roads/sides.ts) */
-export function SpecFields({ spec, set, walls = true }: { spec: DrainSpec; set: (k: string, v: unknown, label: string | null) => void; walls?: boolean }) {
-  const open = spec.kind !== 'closed', storm = spec.kind === 'storm';
-  return (
-    <>
-      <HistorySlider label="Width (m)" history="Drain width" value={spec.w} min={0.3} max={storm ? 40 : 6} step={0.05} onChange={(v) => set('w', v, null)} />
-      <HistorySlider label="Depth (m)" history="Drain depth" value={spec.d} min={0.2} max={storm ? 8 : 3} step={0.05} onChange={(v) => set('d', v, null)} />
-      {walls && <HistorySlider label={open ? 'Walls above ground (m)' : 'Slabs above ground (m)'} history="Drain walls" value={spec.h} min={0} max={storm ? 1.5 : 0.6} step={0.01} onChange={(v) => set('h', v, null)} />}
-      {storm && <Toggle label="Sloped sides (tapered)" value={!!spec.taper} onChange={(v) => set('taper', v, 'Drain sides')} />}
-      {storm && spec.taper && <HistorySlider label="Floor width (m)" history="Drain floor" value={spec.base ?? spec.w / 2} min={0.6} max={Math.max(0.6, spec.w - 0.4)} step={0.1} onChange={(v) => set('base', v, null)} />}
-      {spec.kind === 'v' && <Select label="Lining" value={spec.stone ? 'stone' : 'concrete'} options={[{ value: 'concrete', label: 'Concrete' }, { value: 'stone', label: 'Flat stones in mortar' }]}
-        onChange={(v) => set('stone', v === 'stone', 'Drain lining')} />}
-      {open && <HistorySlider label="Water (m deep)" history="Drain water" value={spec.water ?? 0} min={0} max={Math.min(3, spec.d)} step={0.01} onChange={(v) => set('water', v, null)} />}
-      {open && <HistorySlider label="Rubbish on it" history="Drain rubbish" value={spec.litter ?? 0} min={0} max={1} step={0.05} onChange={(v) => set('litter', v, null)} />}
-    </>
-  );
-}
-
 /** a drain's kind changed: the new kind's section (its own sizes: a storm drain is not a gutter) */
-function kindChange(id: string, kind: DrainKind): void {
+export function kindChange(id: string, kind: DrainKind): void {
   const s = useEditor.getState(), cur = s.entities[id];
   if (!cur) return;
   const def = DRAIN_DEFAULTS[kind];
@@ -132,26 +108,6 @@ function kindChange(id: string, kind: DrainKind): void {
     name: cur.name === nameOf(specOf(cur.data).kind) ? nameOf(kind) : cur.name,
     data: { ...cur.data, kind, w: def.w, d: def.d, h: def.h, taper: !!def.taper, base: def.base ?? Math.max(0.6, def.w / 2), stone: !!def.stone, water: def.water ?? 0, litter: def.litter ?? 0 },
   });
-}
-
-function DrainProps({ entity: e }: { entity: EntityBase }) {
-  const r = drainRec(e);
-  return (
-    <>
-      <Section title="Drain">
-        <Row label="Line">{lengthOf(r.pts).toFixed(1)} m · {r.pts.length} nodes</Row>
-        <Select label="Kind" value={r.kind} options={KIND_OPTIONS} onChange={(v) => kindChange(e.id, v as DrainKind)} />
-        <SpecFields spec={{ ...r, base: Number(e.data.base) }} set={(k, v, label) => (label ? setDataStep(e.id, k, v, label) : setData(e.id, k, v))} />
-      </Section>
-      <Note>{r.kind === 'closed'
-        ? 'Precast slabs over the channel, a grate in every third.'
-        : 'Cut into the ground: each side on its own ground, the floor following the lower side. Water stands in it and flows; the rubbish drifts on it.'}
-        {' '}Drag a node to reshape it (Ctrl or ⌘ picks more, or boxes them; Delete takes them out), double-click the line to add a node, a node to take it out; Move (M) and Turn (R) the whole drain.</Note>
-      <div className="btn-row">
-        <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
-      </div>
-    </>
-  );
 }
 
 // ------------------------------------------------------------------ the module
@@ -203,6 +159,5 @@ export function drainsModule(): AccraModule {
     },
     duplicable: (e) => isDrain(e),
     contextMenu: { hitTest: drainHit, provider: () => null },
-    PropertiesComponent: ({ entity: e }) => (isDrain(e) ? <DrainProps entity={e} /> : null),
   };
 }

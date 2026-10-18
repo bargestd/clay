@@ -9,26 +9,25 @@
 //   Road surfaces    the surface tool: click a street to see its surface and where it came from, set it by hand (or
 //                    paint every street you click with a brush). It shows at once as a ribbon; the next roads + pack
 //                    run bakes it.
-// The city edits store (public/edits/city-edits.json) is changed as the entities change, so undo and redo work on
-// them like on anything else; Save writes the file.
+// Each one's Properties is config (src/editor/panels/structures.tsx). The city edits store
+// (public/edits/city-edits.json) is changed as the entities change, so undo and redo work on them like on anything
+// else; Save writes the file.
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { Btn, Section, Select } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
-import { HistoryTextField } from '@sculptor/ui/HistoryTextField';
 import { entity, shown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
+import { cityShown } from './cityLayers';
 import { useTools } from '../tools';
 import { searchAreas } from '../search/client';
-import { setData, setDataStep, Note, Row } from '../ui/props';
+import { setDataStep } from '../ui/props';
 import { FOOTBRIDGE_SITES } from '../../roads/footbridges.gen';
 import { INTERCHANGE_SITES } from '../../roads/interchanges.gen';
 import type { Placed } from '../../roads/structures';
 import type { AreaEdit, FootbridgeStyle, KitDeckEdit, StructureEdit, SurfaceKind } from '../../roads/types';
-import { SURFACES, WAY_CLASS, surfaceOfMat, wayLine, type Way } from '../../roads/ways';
+import { WAY_CLASS, wayLine, type Way } from '../../roads/ways';
 import { roadIndexUsable } from './cityRoads';
 import { addDrawTool, addOutlineOwner, drawToolFor, handleDouble, handlePress, type Pt } from '../draw';
 
@@ -40,12 +39,12 @@ const GROUP_AREAS = 'g:areas';
 const GROUP_STREETS = 'g:streets';
 
 /** the structure an entity stands for: the city's own are `structure:<site id>`; a copy made here is its own id */
-const sidOf = (e: EntityBase): string => (e.id.startsWith('structure:') ? e.id.slice(10) : e.id);
+export const sidOf = (e: EntityBase): string => (e.id.startsWith('structure:') ? e.id.slice(10) : e.id);
 /** the entity standing for structure `sid` */
 const entityIdOf = (sid: string): string => (useEditor.getState().entities[`structure:${sid}`] ? `structure:${sid}` : sid);
 
 /** a placed structure as an entity: its placement in three.js coordinates, its edit as data */
-function structureEntity(p: Placed, id = `structure:${p.id}`): EntityBase {
+export function structureEntity(p: Placed, id = `structure:${p.id}`): EntityBase {
   const h = host();
   const e = h.cityEdits.structure(p.id);
   const y = p.root?.position.y ?? h.terrain.heightAt(p.x, p.y);
@@ -99,7 +98,7 @@ function isSiteAsIs(e: StructureEdit): boolean {
 }
 
 /** the interchange deck last clicked in the view, shown first in its Properties */
-let pickedDeck: string | null = null;
+export let pickedDeck: string | null = null;
 
 const structureRay = new THREE.Raycaster();
 
@@ -118,77 +117,7 @@ function structureHit(probe: MenuProbe): MenuHitCandidate | null {
   return { entityId: entityIdOf(sid), kind: 'structure', subject: { sid, deck: pickedDeck }, specificity: MENU_HIT.BODY, distance: hits[0].distance };
 }
 
-function StructureProps({ entity: e }: { entity: EntityBase }) {
-  const h = host();
-  const sid = sidOf(e);
-  const p = h.structures.placed.get(sid);
-  const d = e.data;
-  if (!p) return <Note>This structure is not in the city any more.</Note>;
-  const reset = () => {
-    const s = useEditor.getState();
-    s.pushHistory(`Reset ${e.name}`);
-    h.structures.change(sid, { reset: true });
-    const fresh = h.structures.placed.get(sid);
-    if (fresh) s.updateEntity(e.id, { ...structureEntity(fresh, e.id), parentId: e.parentId });
-  };
-  if (p.kind === 'footbridge') {
-    return (
-      <>
-        <Section title="Footbridge">
-          <Row label="Site">{p.site.id}{d.base ? ` (copy of ${String(d.base)})` : ''}</Row>
-          <HistoryTextField key={e.id + 'n'} label="Name" history="Rename" value={String(d.named ?? p.name)} onChange={(v) => { setData(e.id, 'named', v.trim() || null); useEditor.getState().updateEntity(e.id, { name: v.trim() || p.site.name }); }} />
-          <Select label="Design" value={String(d.style ?? p.site.style)} options={[{ value: 'arch', label: 'Steel arch (Shiashie, Spanner)' }, { value: 'girder', label: 'Concrete girder (N1)' }]} onChange={(v) => setDataStep(e.id, 'style', v, 'Design')} />
-          <HistorySlider label="Deck above the road (m)" value={Number(d.deckH ?? 6.7)} min={4} max={14} step={0.1} onChange={(v) => setData(e.id, 'deckH', v)} />
-          <HistorySlider label="Span ×" history="Stretch" value={e.scale[0]} min={0.3} max={4} step={0.05} onChange={(v) => useEditor.getState().updateEntity(e.id, { scale: [v, e.scale[1], e.scale[2]] })} />
-          <HistorySlider label="Width ×" history="Stretch" value={e.scale[2]} min={0.5} max={3} step={0.05} onChange={(v) => useEditor.getState().updateEntity(e.id, { scale: [e.scale[0], e.scale[1], v] })} />
-        </Section>
-        <div className="btn-row">
-          <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
-          <Btn onClick={reset}>Reset to its site</Btn>
-          <Btn onClick={() => useEditor.getState().removeEntities([e.id])}>{d.base ? 'Delete' : 'Hide'}</Btn>
-        </div>
-        <Note>Move (M) slides it, Turn (R) swings it about its middle, Stretch (S) lengthens the span or widens the walkway. The road decks under it give way where it stands.</Note>
-      </>
-    );
-  }
-  const decks = (d.decks ?? {}) as Record<string, KitDeckEdit>;
-  const setDeck = (k: string, patch: KitDeckEdit, label: string) =>
-    setDataStep(e.id, 'decks', { ...decks, [k]: { ...(decks[k] ?? {}), ...patch } }, label);
-  const order = [...p.site.decks].sort((a, b) => (a.id === pickedDeck ? -1 : b.id === pickedDeck ? 1 : 0));
-  return (
-    <>
-      <Section title="Interchange">
-        <Row label="Decks">{p.site.decks.length}</Row>
-        <HistoryTextField key={e.id + 'n'} label="Name" history="Rename" value={String(d.named ?? p.name)} onChange={(v) => { setData(e.id, 'named', v.trim() || null); useEditor.getState().updateEntity(e.id, { name: v.trim() || p.site.name }); }} />
-        <HistorySlider label="Levels × (every deck's height)" value={Number(d.levels ?? 1)} min={0.3} max={2.5} step={0.05} onChange={(v) => setData(e.id, 'levels', v)} />
-      </Section>
-      <Section title="Decks" defaultOpen={!!pickedDeck}>
-        {order.map((k) => {
-          const de = decks[k.id] ?? {};
-          return (
-            <div key={k.id} className={`deck ${k.id === pickedDeck ? 'deck-picked' : ''}`}>
-              <Row label={k.name ?? k.id}>{k.w} m, {k.lanes} lane{k.lanes === 1 ? '' : 's'}{k.oneway ? ', one way' : ''}{de.hidden ? ' · hidden' : ''}</Row>
-              <HistorySlider label="Raise / lower (m)" value={de.dh ?? 0} min={-12} max={12} step={0.25} onChange={(v) => setData(e.id, 'decks', { ...decks, [k.id]: { ...de, dh: v } })} />
-              <Select label="Built as" value={(de.span ?? k.span) ? 'span' : 'wall'} options={[{ value: 'span', label: 'Span on piers' }, { value: 'wall', label: 'Between walls' }]} onChange={(v) => setDeck(k.id, { span: v === 'span' }, 'Deck type')} />
-              <Btn onClick={() => setDeck(k.id, { hidden: !de.hidden }, de.hidden ? 'Show deck' : 'Hide deck')}>{de.hidden ? 'Show deck' : 'Hide deck'}</Btn>
-            </div>
-          );
-        })}
-      </Section>
-      <div className="btn-row">
-        <Btn onClick={reset}>Reset to its site</Btn>
-        <Btn onClick={() => useEditor.getState().removeEntities([e.id])}>{d.base ? 'Delete' : 'Hide'}</Btn>
-      </div>
-      <Note>Click a deck in the view to bring it to the top of this list. Move (M) and Turn (R) fit the whole kit.</Note>
-    </>
-  );
-}
-
 // ------------------------------------------------------------------ named areas
-const AREA_KINDS: { value: AreaEdit['kind']; label: string }[] = [
-  { value: 'building', label: 'Building' }, { value: 'road', label: 'Stretch of road' }, { value: 'place', label: 'Place' },
-];
-
 function areaEntity(a: AreaEdit): EntityBase {
   const h = host();
   let x = 0, y = 0;
@@ -316,23 +245,8 @@ function areaHit(probe: MenuProbe): MenuHitCandidate | null {
   return { entityId: best.id, kind: 'area', subject: null, specificity: MENU_HIT.BODY, distance: d + 1 };
 }
 
-function AreaProps({ entity: e }: { entity: EntityBase }) {
-  const ring = e.data.ring as [number, number][];
-  return (
-    <>
-      <Section title="Named area">
-        <HistoryTextField key={e.id + 'n'} label="Name" history="Rename" value={e.name} onChange={(v) => useEditor.getState().updateEntity(e.id, { name: v })} />
-        <Select label="Kind" value={String(e.data.areaKind ?? 'place')} options={AREA_KINDS} onChange={(v) => setDataStep(e.id, 'areaKind', v, 'Area kind')} />
-        <Row label="Corners">{ring.length}</Row>
-      </Section>
-      <Note>A label, a Fly-to entry and the "where" line while you are inside it. Delete removes it.</Note>
-    </>
-  );
-}
-
 // ------------------------------------------------------------------ road surfaces
 let wayLineObj: THREE.Line | null = null;
-const SRC = ['OSM tag', 'classifier', 'road class', 'set by hand'];
 
 function wayEntity(w: Way): EntityBase {
   const set = host().cityEdits.surface(w.id);
@@ -380,8 +294,6 @@ export async function surfaceClick(x: number, y: number): Promise<void> {
 }
 
 // ------------------------------------------------------------------ a road picked with the select tool
-const STREET_CLASS = ['Trunk road', 'Primary road', 'Secondary road', 'Tertiary road', 'Residential street', 'Service road', 'Path'];
-
 /** a named street's stretch, as a row (the city's main roads: names.json) */
 function namedEntity(st: { n: string; c: number; pts: Float32Array }): EntityBase {
   const id = `street:${st.n}:${st.pts[0].toFixed(0)},${st.pts[1].toFixed(0)}`;
@@ -456,42 +368,6 @@ useEditor.subscribe((s) => {
   const e = s.entities[id];
   if (e?.kind === 'street' || wayLineObj?.visible) showStreetLine(e && s.editing ? e : null);
 });
-
-function NamedStreetProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data;
-  return (
-    <>
-      <Section title="Road">
-        <Row label="Name">{e.name}</Row>
-        <Row label="Kind">{STREET_CLASS[Number(d.cls)] ?? 'Road'}, this stretch {String(d.length)} m</Row>
-      </Section>
-      <Note>The city's main roads are built from OpenStreetMap by the pipeline's roads stage (lanes, markings, kerbs and surface are set there). A minor road picked here has its surface to set; a drawn road (Road tools) can be laid along this one.</Note>
-    </>
-  );
-}
-
-function WayProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data;
-  if (d.named) return <NamedStreetProps entity={e} />;
-  const set = String(d.surface ?? '');
-  const now = set || surfaceOfMat(d.mat as number);
-  return (
-    <>
-      <Section title="Road surface">
-        <Row label="Street">{WAY_CLASS[d.cls as number] ?? 'road'}, {String(d.length)} m (way {String(d.way)})</Row>
-        <Row label="Now">{SURFACES.find((x) => x.k === now)?.label ?? now}</Row>
-        <Row label="From">{set ? 'set by hand' : `${SRC[d.src as number] ?? ''}${d.src === 1 && (d.p as number) >= 0 ? `, ${String(d.p)}% paved` : ''}`}</Row>
-        <Select
-          label="Surface"
-          value={set}
-          options={[{ value: '', label: 'Auto (OSM and the classifier)' }, ...SURFACES.map((x) => ({ value: x.k, label: x.label }))]}
-          onChange={(v) => setDataStep(e.id, 'surface', v, 'Road surface')}
-        />
-      </Section>
-      <Note>Shown at once as a ribbon over the road; <code>npm run data -- roads pack</code> bakes it with kerbs, drains and markings.</Note>
-    </>
-  );
-}
 
 // ------------------------------------------------------------------ the module
 export function roadsModule(): AccraModule {
@@ -618,12 +494,11 @@ export function roadsModule(): AccraModule {
       });
     },
     contextMenu: {
-      hitTest: (probe) => structureHit(probe) ?? streetHit(probe) ?? areaHit(probe),
+      hitTest: (probe) => structureHit(probe) ?? (cityShown('roads') ? streetHit(probe) : null) ?? areaHit(probe),
       provider: () => null,
     },
     // a road picked with the select tool: its row, made when the click lands
     materialise: (hit) => { if (hit.kind === 'street') materialiseStreet(hit); },
-    PropertiesComponent: ({ entity: e }) => (e.kind === 'structure' ? <StructureProps entity={e} /> : e.kind === 'area' ? <AreaProps entity={e} /> : <WayProps entity={e} />),
   };
 }
 

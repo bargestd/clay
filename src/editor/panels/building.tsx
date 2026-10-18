@@ -1,0 +1,102 @@
+// A building's Properties: one of the city's, or one placed in the editor (its module:
+// src/editor/modules/buildings.tsx, with src/editor/modules/placedBuildings.tsx for the placed ones).
+import type { EntityBase } from '@sculptor/core/types';
+import { useEditor } from '@sculptor/state/store';
+import { host } from '../host';
+import { loadedBuildings } from '../blockData';
+import { setData, setDataStep } from '../ui/props';
+import { button, buttons, color, group, note, row, section, select, slider, type Items } from '../ui/panel/items';
+import { CATEGORIES, isPlaced, recOf } from '../modules/placedBuildings';
+import { placedHeight } from '../../gen/placedBuildings';
+import { LANDMARKS } from '../../hero/landmarks.gen';
+
+// ------------------------------------------------------------------ one of the city's
+const ROOFS = [{ value: '', label: 'as generated' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' }];
+const ROOF_MATS = [{ value: '', label: 'as generated' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
+const WALL_MATS = [{ value: '', label: 'as generated' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
+
+/** one of the city's buildings: what the data says of it, its storeys, its roof and its walls */
+function buildingPanel(e: EntityBase): Items {
+  const d = e.data;
+  const floors = (d.floors as number | null) ?? Math.max(1, Number(d.levels) || Math.round((Number(d.h) - 0.5) / 3.1) || 1);
+  const reset = () => {
+    const s = useEditor.getState();
+    s.pushHistory(`Reset ${e.name}`);
+    const bdata = loadedBuildings(String(d.block));
+    const i = Number(d.i);
+    s.updateEntity(e.id, {
+      visible: true, rotation: [0, 0, 0],
+      position: bdata ? [bdata.cx[i], e.position[1], -bdata.cy[i]] : e.position,
+      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', wallColour: '', wallMat: '' },
+    });
+  };
+  return [group(e.name, [
+    section('Building', [
+      row('Id', String(d.bid)),
+      row('In the data', `${Number(d.h).toFixed(1)} m${Number(d.levels) ? `, ${String(d.levels)} levels` : ''}`),
+      buttons(
+        button(e.visible ? 'Hide' : 'Show', () => { const s = useEditor.getState(); s.pushHistory(e.visible ? 'Hide building' : 'Show building'); s.updateEntity(e.id, { visible: !e.visible }); }),
+        button('Reset to the data', reset),
+      ),
+      note('Move (M) and Turn (R) place it; the block is generated again with each change, into its one merged mesh.', { tone: 'tip' }),
+      !host().q.m5 && note('This preset draws the plain shells: they take its height, roof, colours and place; the materials show on High and Ultra.'),
+    ]),
+    // (keyed: the dot a set value adds to the label must not make a new slider mid-drag)
+    section('Storeys', [
+      slider(`Floors${d.floors ? ' •' : ''}`, floors, [1, 40, 1], (v) => setData(e.id, 'floors', v), { history: 'Floors', key: 'floors' }),
+      slider(`Storey height (m)${d.floorH ? ' •' : ''}`, Number(d.floorH ?? 3.1), [2.6, 5, 0.05], (v) => setData(e.id, 'floorH', v), { history: 'Storey height', key: 'floorH' }),
+    ]),
+    section('Roof', [
+      select('Shape', String(d.roof ?? ''), ROOFS, (v) => setDataStep(e.id, 'roof', v, 'Roof shape')),
+      select('Material', String(d.roofMat ?? ''), ROOF_MATS, (v) => setDataStep(e.id, 'roofMat', v, 'Roof material')),
+      color('Colour', String(d.roofColour || '#8a8a86'), (v) => setDataStep(e.id, 'roofColour', v, 'Roof colour')),
+    ]),
+    section('Walls', [
+      select('Material', String(d.wallMat ?? ''), WALL_MATS, (v) => setDataStep(e.id, 'wallMat', v, 'Wall material')),
+      color('Colour', String(d.wallColour || '#d8d2c4'), (v) => setDataStep(e.id, 'wallColour', v, 'Wall colour')),
+    ]),
+  ], { tone: 'selection', key: 'building' })];
+}
+
+// ------------------------------------------------------------------ one placed in the editor
+// (unset, a placed building's roof and walls are its kind's, not the generator's: the lists say so)
+const PLACED_ROOFS = [{ value: '', label: 'as its kind' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' }];
+const PLACED_ROOF_MATS = [{ value: '', label: 'as its kind' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
+const PLACED_WALL_MATS = [{ value: '', label: 'as its kind' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
+
+/** a placed building's pane (src/editor/ui/panel): its kind and size, its roof and walls, the hand-built model it may
+ *  stand in for */
+function placedPanel(e: EntityBase): Items {
+  const d = e.data, r = recOf(e);
+  const models = [{ value: '', label: 'none: the generator builds it' }, ...LANDMARKS.map((l) => ({ value: `landmark:${l.id}`, label: l.name.split(':')[0] }))];
+  return [group(e.name, [
+    section('Placed building', [
+      select('Kind', String(d.category), Object.entries(CATEGORIES).map(([k, c]) => ({ value: k, label: c.label + (c.clay ? ' (Clay)' : '') })),
+        (v) => { const c = CATEGORIES[v]; useEditor.getState().pushHistory('Kind'); useEditor.getState().updateEntity(e.id, { name: c.label, data: { ...d, category: v, typ: c.typ, ctx: c.ctx ?? null } }); }),
+      row('Footprint', `${r.w.toFixed(1)} × ${r.d.toFixed(1)} m · ${r.floors} floor${r.floors === 1 ? '' : 's'} · ${placedHeight(r).toFixed(1)} m`),
+      button('Duplicate', () => useEditor.getState().duplicateEntities([e.id])),
+      note('Move (M), Turn (R) and Stretch (S) place it: stretching sideways changes its footprint, upwards its floors.', { tone: 'tip' }),
+    ]),
+    section('Size', [
+      slider('Width (m)', Number(d.w), [2, 120, 0.5], (v) => setData(e.id, 'w', v), { history: 'Width' }),
+      slider('Depth (m)', Number(d.d), [2, 120, 0.5], (v) => setData(e.id, 'd', v), { history: 'Depth' }),
+      slider('Floors', Number(d.floors), [1, 60, 1], (v) => setData(e.id, 'floors', v), { history: 'Floors' }),
+    ]),
+    section('Roof and walls', [
+      select('Roof', String(d.roof ?? ''), PLACED_ROOFS, (v) => setDataStep(e.id, 'roof', v, 'Roof')),
+      select('Roof material', String(d.roofMat ?? ''), PLACED_ROOF_MATS, (v) => setDataStep(e.id, 'roofMat', v, 'Roof material')),
+      color('Roof colour', String(d.roofColour || '#8a5a3c'), (v) => setDataStep(e.id, 'roofColour', v, 'Roof colour')),
+      select('Walls', String(d.wallMat ?? ''), PLACED_WALL_MATS, (v) => setDataStep(e.id, 'wallMat', v, 'Walls')),
+      color('Wall colour', String(d.wallColour || '#d8cfc0'), (v) => setDataStep(e.id, 'wallColour', v, 'Wall colour')),
+    ]),
+    section('Stands in for', [
+      select('Hand-built model', String(d.model ?? ''), models, (v) => setDataStep(e.id, 'model', v, 'Stands in for')),
+      note('Linked to a hand-built model, the model stands, turns and moves with it, and its own shell is not built.'),
+    ]),
+  ], { tone: 'selection', key: 'placed' })];
+}
+
+/** a placed building's pane, or one of the city's */
+export function buildingsPanel(e: EntityBase): Items {
+  return isPlaced(e) ? placedPanel(e) : buildingPanel(e);
+}

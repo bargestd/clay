@@ -47,7 +47,9 @@ export class Picker {
     const autoClear = this.renderer.autoClear;
     this.renderer.autoClear = false;
     own.forEach((o, i) => {
-      if (!vis[this.hide.length + i]) return;
+      // (drawn on its own: only when the scene would draw it, not when it or a group it is in is hidden or out of the
+      // scene, as a part of the city the editor took out of the view: src/stream/streaming.ts setShown)
+      if (!vis[this.hide.length + i] || !this.inScene(o.obj)) return;
       const m = o.obj.material;
       o.obj.material = o.material;
       o.obj.visible = true;
@@ -69,6 +71,15 @@ export class Picker {
     if (d >= 0.99999) return null;
     const ndc = new THREE.Vector3(((x + 0.5) / w) * 2 - 1, -(((y + 0.5) / h) * 2 - 1), d * 2 - 1);
     return ndc.unproject(camera);
+  }
+
+  /** the object's groups up to the scene are all shown (the object's own `visible` is the caller's) */
+  private inScene(o: THREE.Object3D): boolean {
+    for (let p = o.parent; p; p = p.parent) {
+      if (p === this.scene) return true;
+      if (!p.visible) return false;
+    }
+    return false;
   }
 
   dispose(): void {

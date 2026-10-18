@@ -179,6 +179,18 @@ export class Ocean {
     })
     this.fillGridPipeline = makePipeline('vs_grid', 'fs', 'triangle-list')
     this.fillRibbonPipeline = makePipeline('vs', 'fs', 'triangle-list')
+    // ACCRA: the same with the surface's second target (ocean.wgsl fs_env), for the game's reflection of its
+    // surroundings, made when the host asks for it (opts.auxFormat)
+    if (opts.auxFormat) {
+      const envPipeline = (vsEntry) => device.createRenderPipeline({
+        ...base,
+        vertex: vertex(vsEntry),
+        fragment: { module, entryPoint: 'fs_env', targets: [{ format }, { format: opts.auxFormat }] },
+        primitive: { topology: 'triangle-list' },
+      })
+      this.envGridPipeline = envPipeline('vs_grid')
+      this.envRibbonPipeline = envPipeline('vs')
+    }
     this.wireGridPipeline = makePipeline('vs_grid', 'fs_wire', 'line-list')
     this.wireRibbonPipeline = makePipeline('vs', 'fs_wire', 'line-list')
     this.fillIslandPipeline = makePipeline('vs_island', 'fs', 'triangle-list')

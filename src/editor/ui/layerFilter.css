@@ -1,0 +1,70 @@
+/* Layers' foot (Kobina, 18 Oct 2026; LayerFilter.tsx): the search field and the kinds-and-groups list, pinned to the
+   bottom of the panel's scroll box (`.dock-group-body`) as the list scrolls over it. Colours are Clay's tokens. */
+
+/* the panel fills its scroll box, so with a few rows the foot still sits at the bottom */
+.dock-group-body > .hierarchy { min-height: 100%; }
+
+.hier-foot {
+  position: sticky; bottom: 0; z-index: 3; margin-top: auto;
+  display: flex; align-items: center; gap: 4px; padding: 6px 8px;
+  background: var(--panel); border-top: 1px solid var(--border);
+}
+
+/* the field, cut into the panel as Clay's inputs are */
+.hier-search {
+  flex: 1; min-width: 0; height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 3px 0 7px;
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 4px; color: var(--muted);
+}
+.hier-search:focus-within { border-color: var(--accent); }
+.hier-search svg { flex: none; }
+.hier-search input {
+  flex: 1; min-width: 0; padding: 0; background: none; border: none; outline: none;
+  color: var(--text); font: inherit; font-size: 12px;
+}
+.hier-search input::placeholder { color: var(--muted); }
+.hier-search-count { flex: none; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.hier-search-pending { opacity: 0.5; }
+.hier-search-clear {
+  flex: none; width: 18px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: none; border: none; border-radius: 3px; color: var(--muted); cursor: pointer;
+}
+.hier-search-clear:hover { background: var(--raised); color: var(--text); }
+
+/* the funnel: as the action bar's buttons, lit while its list is open */
+.hier-foot-btn {
+  flex: none; width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; color: var(--text); cursor: pointer;
+}
+.hier-foot-btn:hover { border-color: var(--accent); }
+.hier-foot-btn[aria-expanded='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+.hier-foot-btn:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+
+/* the list opens upward over the rows, inside the scroll box (its height is set to fit: LayersFoot) */
+.hier-filter-pop {
+  position: absolute; left: 6px; right: 6px; bottom: calc(100% + 4px);
+  overflow-y: auto; overscroll-behavior: contain; padding: 0 0 6px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.hier-filter-head {
+  position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 6px 8px;
+  background: var(--panel); border-bottom: 1px solid var(--border);
+}
+.hier-filter-head button {
+  flex: 1; height: 24px; padding: 0 8px; font: inherit; font-size: 11px; cursor: pointer;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; color: var(--text);
+}
+.hier-filter-head button:hover:not(:disabled) { background: var(--raised); border-color: var(--accent); }
+.hier-filter-head button:disabled { opacity: 0.4; cursor: default; }
+.hier-filter-title {
+  padding: 8px 10px 3px; font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--muted);
+}
+.hier-filter-row.toggle { margin: 0; padding-top: 3px; padding-bottom: 3px; padding-right: 10px; gap: 7px; font-size: 12px; }
+.hier-filter-row:hover { background: var(--panel-2); }
+.hier-filter-row input { flex: none; margin: 0; }
+.hier-filter-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hier-filter-name em { font-style: normal; color: var(--muted); }
+.hier-filter-count { flex: none; font-size: 10px; color: var(--muted); }
+/* hidden by a group it is in, whatever its own box says */
+.hier-filter-dim .hier-filter-name { opacity: 0.5; }

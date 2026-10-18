@@ -28,7 +28,8 @@ const FRAG = /* glsl */ `
     float z = texture2D(tDepth, vUv).r;
     vec3 P = viewPos(vUv, z);
     vec3 N = normalize(cross(dFdx(P), dFdy(P)));          // (derivatives before any branch)
-    if (c.a > 0.8 || c.a < 0.2) { gl_FragColor = vec4(c.rgb, 1.0); return; }
+    // (and the inland water's mark, below 0.2, kept for the sea's composite pass after the AO: render/terrain.ts WATER_MARK)
+    if (c.a > 0.8 || c.a < 0.2) { gl_FragColor = vec4(c.rgb, c.a < 0.2 && c.a > 0.05 ? c.a : 1.0); return; }
     float refl = (c.a - 0.25) * 2.0;
     if (dot(N, P) > 0.0) N = -N;
     vec3 V = normalize(P);

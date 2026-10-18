@@ -4,8 +4,17 @@ import { registerCanvasMenu } from '@sculptor/state/canvasMenu';
 import { registerSelectionMenu } from '@sculptor/state/selectionMenu';
 import { setEditPolicy, useEditor } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
-import { moduleOf, registerAccra } from '../accra';
-import { ambienceModule, weatherModule, cloudsModule, groundModule, inlandModule, lifeModule, moonModule, seaModule, skyBackdropModule, skyModule, starsModule, sunModule } from './world';
+import { moduleOf, registerAccra, setPanes } from '../accra';
+import { settingsModule } from './settings';
+// (each module's Properties pane, and the settings rows, which are config through and through: src/editor/panels)
+import { PANES } from '../panels';
+import { cloudsRow, moonRow, skyBackdropRow, skyRow, starsRow, sunRow, weatherRow } from '../panels/sky';
+import { groundRow } from '../panels/ground';
+import { seaRow } from '../panels/sea';
+import { inlandRow } from '../panels/waterBodies';
+import { lifeRow } from '../panels/streetLife';
+import { cityLayersModule } from './cityLayers';
+import { ambienceRow } from '../panels/ambience';
 import { sculptModule } from './sculpt';
 import { paintModule } from './paint';
 import { powerLinesModule } from './powerLines';
@@ -37,22 +46,26 @@ let done = false;
 export function registerAccraModules(): void {
   if (done) return;
   done = true;
+  // (the panes first: registration attaches each module's by its id, the extensions' too)
+  setPanes(PANES);
   // extensions first: they add fields to the settings rows made below (src/editor/extensions.ts)
   loadExtensions();
-  registerAccra(skyModule());
+  registerAccra(settingsModule(skyRow()));
   // (its parts, flight-sim's Sky group: seeded in the reverse of this order, so Layers lists Stars, Sky backdrop, Sun,
   // Moon, Clouds under the Sky)
-  for (const m of [weatherModule(), cloudsModule(), moonModule(), sunModule(), skyBackdropModule(), starsModule()]) registerAccra(m);
+  for (const r of [weatherRow(), cloudsRow(), moonRow(), sunRow(), skyBackdropRow(), starsRow()]) registerAccra(settingsModule(r));
   // (before the Ground: both are `terrain`, and a sculpt layer's kind finds the first; the Ground row goes by its id)
   registerAccra(sculptModule());
   registerAccra(paintModule());
-  registerAccra(groundModule());
+  registerAccra(settingsModule(groundRow()));
   // (before the Sea and the Water bodies group's settings, which are `water` too: those rows find their modules by
   // their ids, a water body by its kind)
   registerAccra(waterBodiesModule());
-  registerAccra(seaModule());
-  registerAccra(inlandModule());
-  registerAccra(lifeModule());
+  registerAccra(settingsModule(seaRow()));
+  registerAccra(settingsModule(inlandRow()));
+  // (the city's own layers, each a view as the Ground is: Buildings, Roads, Street detail, Trees and plants, ...)
+  registerAccra(cityLayersModule());
+  registerAccra(settingsModule(lifeRow()));
   registerAccra(drawnRoadsModule());
   registerAccra(roadsModule());
   registerAccra(cityRoadsModule());
@@ -77,7 +90,7 @@ export function registerAccraModules(): void {
   registerAccra(fxModule());
   registerAccra(soundModule());
   // (after the sounds: both are `sound`, and a placed sound's kind finds the first; this row goes by its id)
-  registerAccra(ambienceModule());
+  registerAccra(settingsModule(ambienceRow()));
   registerSelectionMenu();
   registerCanvasMenu();
   // what Layers' Group, Duplicate, Delete and drag may do to the game's rows (Clay's store asks: EditPolicy)

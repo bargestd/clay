@@ -401,12 +401,25 @@ function modelKey(type: number, variant: number): number {
   return type * 4;
 }
 
+/** the part of the city a prop is drawn with (the editor's Layers rows: src/stream/cityLayers.ts): the utility poles go
+ *  with the power lines, the traffic lights with the signals, the palms with the trees, the M5 building detail with
+ *  the buildings, the rest is the street's */
+export type PropPart = 'street' | 'poles' | 'signals' | 'trees' | 'building';
+export function propPart(type: number): PropPart {
+  if (type === PROP.utilityPole || type === PROP.utilityPoleLamp) return 'poles';
+  if (type === PROP.trafficLight) return 'signals';
+  if (type === PROP.palm) return 'trees';
+  return type >= PROP.tank ? 'building' : 'street';
+}
+
 export class Props {
   private readonly meshes = new Map<number, THREE.InstancedMesh>();
   private readonly chunks = new Map<number, Float32Array>();
   private dirty = false;
   readonly material: THREE.MeshStandardMaterial;
   count = 0;
+  /** the parts hidden from the view (setShown): their meshes are not drawn (and made so when they grow) */
+  private readonly hidden = new Set<PropPart>();
 
   constructor(private readonly scene: THREE.Scene, shared: SharedUniforms) {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
@@ -449,11 +462,11 @@ export class Props {
     ];
     for (const [type, variant, model] of defs) {
       const def: ModelDef = { key: modelKey(type, variant), geom: model.geometry() };
-      this.meshes.set(def.key, this.makeMesh(def.geom, 64));
+      this.meshes.set(def.key, this.makeMesh(def.key, def.geom, 64));
     }
   }
 
-  private makeMesh(geom: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
+  private makeMesh(key: number, geom: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(geom, this.material, capacity);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
@@ -461,8 +474,22 @@ export class Props {
     m.frustumCulled = false;      // instances span the whole LOD0 disc
     m.matrixAutoUpdate = false;
     m.name = 'props';
+    m.visible = !this.hidden.has(propPart(key >> 2));
     this.scene.add(m);
     return m;
+  }
+
+  /** Draw a part's props or not (the editor's Layers eye): its models' meshes shown or hidden, on a click, never a frame. */
+  setShown(part: PropPart, on: boolean): void {
+    if (on) this.hidden.delete(part); else this.hidden.add(part);
+    for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) m.visible = on;
+  }
+
+  /** the props of a part in the instance buffers now */
+  countOf(part: PropPart): number {
+    let n = 0;
+    for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) n += m.count;
+    return n;
   }
 
   /** Props of a chunk (from RoadDetail.props), or null to drop them. */
@@ -488,7 +515,7 @@ export class Props {
       if (need > mesh.instanceMatrix.count) {
         this.scene.remove(mesh);
         mesh.dispose();
-        this.meshes.set(k, this.makeMesh(mesh.geometry, Math.ceil(need * 1.5)));
+        this.meshes.set(k, this.makeMesh(k, mesh.geometry, Math.ceil(need * 1.5)));
       }
     }
     const fill = new Map<number, number>();

@@ -10,8 +10,7 @@ import { useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 
 import { MENU_HIT, type MenuContext, type MenuHitCandidate, type MenuProbe, type MenuSection } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Color, Section, Select, Toggle } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
+import { Btn } from '@sculptor/ui/controls';
 import { hashString } from '@sculptor/math/prng';
 import { assetStore, filterAssets, iconForCategory, type AssetDef } from '@sculptor/modules/assets/assetRegistry';
 import { ASSET_GROUPS, groupById, resolveGroup, type AssetGroupDef } from '@sculptor/modules/assets/assetGroups';
@@ -22,12 +21,12 @@ import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
 import { armTool } from '../toolAvailability';
-import { setData, setDataStep, Note, Row } from '../ui/props';
+import { Note } from '../ui/props';
 import type { AssetFile, AssetPlace } from '../../data/worldEdits';
 import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
 import { exportOrigin } from '../exportGlb';
 import { LANDMARKS } from '../../hero/landmarks.gen';
-import { KIT_DEFS, isKit } from '../../render/kit/models';
+import { KIT_DEFS } from '../../render/kit/models';
 
 // the props kit's Accra models, in the library with Clay's own, and arrangements of them as Clay's groups are (one
 // card, a group of pieces)
@@ -376,46 +375,3 @@ export function AssetLibrary() {
   );
 }
 
-export function AssetProps({ entity: e }: { entity: EntityBase }) {
-  const all = useAssets();
-  const d = e.data, r = recOf(e), def = assetStore.get(r.asset);
-  const models = useMemo(() => all.filter((a) => a.kind !== 'group').map((a) => ({ value: a.id, label: `${a.category}: ${a.name}` })), [all]);
-  const stands = useMemo(() => [
-    { value: '', label: 'nothing: it is the model' },
-    ...LANDMARKS.map((l) => ({ value: `landmark:${l.id}`, label: `Hand-built: ${l.name.split(':')[0]}` })),
-    ...all.filter((a) => a.kind === 'gltf' && a.id !== r.asset).map((a) => ({ value: a.id, label: `${a.category}: ${a.name}` })),
-  ], [all, r.asset]);
-  return (
-    <>
-      <Section title="Placed asset">
-        <Row label="Model">{def ? `${def.icon} ${def.name}` : r.asset}{def?.ephemeral ? ' (session only)' : ''}</Row>
-        <Select label="Swap model" value={r.asset} options={models}
-          onChange={(v) => { const st = useEditor.getState(); st.pushHistory('Swap model'); st.updateEntity(e.id, { name: assetStore.get(v)?.name ?? e.name, data: { ...d, assetId: v } }); }} />
-        <HistorySlider label="Scale" history="Scale" value={e.scale[0]} min={0.05} max={20} step={0.05}
-          onChange={(v) => useEditor.getState().updateEntity(e.id, { scale: [v, v, v] })} />
-        <HistorySlider label="Lift (m)" history="Lift" value={Number(d.dz ?? 0)} min={-20} max={120} step={0.1} onChange={(v) => setData(e.id, 'dz', v)} />
-        {def?.kind === 'gltf' && <Toggle label="Fit to world scale" value={d.fit !== false} onChange={(v) => setDataStep(e.id, 'fit', v, 'Fit')} />}
-        {(isKit(r.asset) || def?.kind === 'procedural') && (
-          <>
-            <Color label="Paint" value={String(d.colour || '#ffffff')} onChange={(v) => setDataStep(e.id, 'colour', v, 'Paint')} />
-            {d.colour ? <Btn onClick={() => setDataStep(e.id, 'colour', '', 'Paint')}>Its own paint</Btn> : null}
-          </>
-        )}
-      </Section>
-      <Section title="Stands in for">
-        <Select label="Custom model" value={String(d.model ?? '')} options={stands} onChange={(v) => {
-          // (linked, the model is taken at its own size: a hand-built one at the scale it has now, a library one at 1;
-          // from then on the placeholder's stretch is the model's)
-          const st = useEditor.getState(), lm = v.startsWith('landmark:') ? st.entities[`lm:${v.slice(9)}`] : undefined;
-          const scale: [number, number, number] = lm ? [lm.scale[0], lm.scale[1], lm.scale[2]] : v ? [1, 1, 1] : [e.scale[0], e.scale[1], e.scale[2]];
-          st.pushHistory('Stands in for');
-          st.updateEntity(e.id, { scale, data: { ...d, model: v } });
-        }} />
-      </Section>
-      <Note>Move (M) and Turn (R) place it on the ground; Stretch (S) scales it along its own axes. As a placeholder, a hand-built model stands, turns and scales with it (written into the model's own row, which saves it) and the placeholder is not drawn; a custom model of the library is drawn where it is.</Note>
-      <div className="btn-row">
-        <Btn onClick={() => useEditor.getState().duplicateEntities([e.id])}>Duplicate</Btn>
-      </div>
-    </>
-  );
-}

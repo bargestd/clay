@@ -1,27 +1,20 @@
 // Sounds: Clay's Sound (flight-sim src/sculptor/modules/sound: its catalogue of synthesised presets, its falloff and
 // time windows, its preview, all copied as they are into the vendor folder) made the game's: the Sound tool puts the
 // preset chosen in the tool bar down where the ground is clicked, and the game plays it (src/sound/ambience.ts), louder
-// the nearer the camera, from its side, in the hours set. Properties holds Clay's settings (source, volume, the radius
-// of full volume and of silence, pitch, loop, a time window) and its Play preview. In the editor each sound shows as
-// Clay's badge, and the selected one its two radii on the ground. A fishing beach brings its surf and its crowd
-// (theirs, not rows of their own). Saved in world.json `sounds`; "Sounds" in Layers holds them.
+// the nearer the camera, from its side, in the hours set. Properties (src/editor/panels/sound.tsx) holds Clay's
+// settings and its Play preview, a section each in the sound's band (the sound: source, volume, pitch, loop; its reach:
+// the radius of full volume and of silence; a time of day; the preview). In the editor each sound shows as Clay's
+// badge, and the selected one its two radii on the ground. A fishing beach brings its surf and its crowd (theirs, not
+// rows of their own). Saved in world.json `sounds`; "Sounds" in Layers holds them.
 import * as THREE from 'three';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Section, Select, Toggle } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
-import {
-  MIN_FALLOFF_SPAN, SOUND_CATALOGUE, SOUND_LIMITS, isAudibleAt, soundGainAt, soundParamsFrom, soundSourceOrDefault,
-  withInnerRadius, withOuterRadius, type SoundParams, type SoundTimeWindow,
-} from '@sculptor/modules/sound/soundCatalogue';
-import { SoundPreview } from '@sculptor/modules/sound/soundPreview';
-import { formatClock } from '../vendor/atmosphere';
+import { soundParamsFrom, soundSourceOrDefault } from '@sculptor/modules/sound/soundCatalogue';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { host } from '../host';
 import { pickPoint } from '../pick';
-import { Note, Row } from '../ui/props';
 import { useTools } from '../tools';
 import { timeOfDayFromSun } from '../../sound/ambience';
 import { EDITOR_LINE, FatLine } from '../fatLine';
@@ -29,11 +22,10 @@ import { SoundPanel } from '@sculptor/modules/sound/SoundModule';
 import type { SoundPlace } from '../../data/worldEdits';
 
 const GROUP = 'g:sounds';
-const isSound = (e: EntityBase) => e.kind === 'sound' && e.id !== GROUP && e.id !== 'ambience';
+export const isSound = (e: EntityBase) => e.kind === 'sound' && e.id !== GROUP && e.id !== 'ambience';
 const pidOf = (e: EntityBase): string => (e.id.startsWith('snd:') ? e.id.slice(4) : e.id);
 /** metres the badge floats over the ground (Clay's SOUND_LIFT) */
 const LIFT = 2;
-const QUARTER_HOUR = 1 / 96;
 
 const sounds = new Map<string, SoundPlace>();
 /** the sounds a fishing beach made (its surf and crowd), by zone */
@@ -158,67 +150,6 @@ function soundHit(probe: MenuProbe): MenuHitCandidate | null {
   return p && probe.ray.origin.distanceTo(p) < bestD - 3 ? null : best;
 }
 
-// ------------------------------------------------------------------ properties: Clay's SoundSettings and its preview
-function SoundProps({ entity: e }: { entity: EntityBase }) {
-  const s = useEditor.getState();
-  const params = soundParamsFrom(e.data), def = soundSourceOrDefault(params.sourceId);
-  const set = (patch: Partial<SoundParams>) => { const cur = useEditor.getState().entities[e.id]; useEditor.getState().updateEntity(e.id, { data: { ...cur.data, ...patch } }); };
-  const step = (label: string, patch: Partial<SoundParams>) => { s.pushHistory(label); set(patch); };
-  const setWindow = (patch: Partial<SoundTimeWindow>) => set({ timeWindow: { ...params.timeWindow, ...patch } });
-  const sd = (host().lighting?.sun ?? host().sky.sun).position, now = timeOfDayFromSun(sd.x, sd.y, sd.z, host().night());
-  const mid = (params.innerRadius + params.outerRadius) / 2;
-  return (
-    <>
-      <Section title="Sound">
-        <Select label="Source" value={params.sourceId} options={SOUND_CATALOGUE.map((d) => ({ value: d.id, label: `${d.icon} ${d.name}` }))}
-          onChange={(v) => step('Sound source', { sourceId: v })} />
-        <HistorySlider label="Volume" history="Volume" value={params.volume} min={SOUND_LIMITS.volume[0]} max={SOUND_LIMITS.volume[1]} step={0.01} onChange={(v) => set({ volume: v })} />
-        <HistorySlider label="Inner radius (m): full volume" history="Inner radius" value={params.innerRadius} min={SOUND_LIMITS.radius[0]} max={SOUND_LIMITS.radius[1]} step={1}
-          onChange={(v) => set(withInnerRadius(params, v))} />
-        <HistorySlider label="Outer radius (m): silent beyond" history="Outer radius" value={params.outerRadius} min={SOUND_LIMITS.radius[0] + MIN_FALLOFF_SPAN} max={SOUND_LIMITS.radius[1]} step={1}
-          onChange={(v) => set(withOuterRadius(params, v))} />
-        <Row label={`Gain at ${Math.round(mid)} m (half-way out)`}>{Math.round(soundGainAt(mid, params) * 100)}%</Row>
-        <HistorySlider label={`Pitch: x${params.pitch.toFixed(2)}`} history="Pitch" value={params.pitch} min={SOUND_LIMITS.pitch[0]} max={SOUND_LIMITS.pitch[1]} step={0.01} onChange={(v) => set({ pitch: v })} />
-        <Toggle label="Loop (off: now and then)" value={params.loop} onChange={(v) => step('Loop', { loop: v })} />
-        <Toggle label="Only during a time of day" value={params.timeWindow.enabled} onChange={(v) => { s.pushHistory('Time window'); setWindow({ enabled: v }); }} />
-        {params.timeWindow.enabled ? (
-          <>
-            <HistorySlider label={`From ${formatClock(params.timeWindow.start)}`} history="Time window" value={params.timeWindow.start} min={0} max={1} step={QUARTER_HOUR} onChange={(v) => setWindow({ start: v })} />
-            <HistorySlider label={`Until ${formatClock(params.timeWindow.end)}`} history="Time window" value={params.timeWindow.end} min={0} max={1} step={QUARTER_HOUR} onChange={(v) => setWindow({ end: v })} />
-            <Row label={`Heard at ${formatClock(now)} (the sky's time)`}>{isAudibleAt(now, params.timeWindow) ? 'yes' : 'no'}</Row>
-          </>
-        ) : null}
-        <Btn onClick={() => step(`Reset to ${def.name}`, { ...def.defaults, timeWindow: { ...def.defaults.timeWindow } })} title={def.blurb}>Reset to {def.name}</Btn>
-      </Section>
-      <Preview entity={e} />
-      <Note>{def.blurb} Heard in play within the outer radius (the yellow ring), at full volume inside the inner (green), the loudest {host().q.sounds} at once; synthesised, as Clay's library is.</Note>
-    </>
-  );
-}
-
-/** Clay's SoundPreviewSection: its SoundPreview, one per panel, stopped when the selection changes */
-function Preview({ entity: e }: { entity: EntityBase }) {
-  const preview = useMemo(() => new SoundPreview(), []);
-  const [playing, setPlaying] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const params = soundParamsFrom(e.data), def = soundSourceOrDefault(params.sourceId);
-  useEffect(() => () => preview.dispose(), [preview]);
-  useEffect(() => { preview.stop(); setPlaying(false); }, [e.id, preview]);
-  useEffect(() => { if (playing) preview.update(params, def); });
-  const toggle = () => {
-    if (playing) { preview.stop(); setPlaying(false); return; }
-    const ok = preview.play(params, def, () => setPlaying(false));
-    setPlaying(ok);
-    setFailed(!ok);
-  };
-  return (
-    <Section title="Preview">
-      <Btn onClick={toggle} active={playing} title={def.blurb}>{playing ? '■ Stop preview' : '▶ Play preview'}</Btn>
-      {failed ? <Note>This browser would not start an audio context: click in the page first, or check the tab is not muted.</Note> : null}
-    </Section>
-  );
-}
-
 // ------------------------------------------------------------------ the module
 export function soundModule(): AccraModule {
   return {
@@ -267,7 +198,6 @@ export function soundModule(): AccraModule {
     contextMenu: { hitTest: soundHit, provider: () => null },
     // Clay's Sound panel (its library, the selected sound's settings and its preview), the Sound tool's dock tab
     PanelComponent: SoundPanel,
-    PropertiesComponent: ({ entity: e }) => (isSound(e) ? <SoundProps entity={e} /> : null),
   };
 }
 

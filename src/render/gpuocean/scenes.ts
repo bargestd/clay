@@ -3,11 +3,12 @@
 // The data for both is prepared off the main thread (../water/water.worker.ts).
 import * as THREE from 'three';
 import type { TerrainData } from '../../gen/terrainSampler';
-import { toHalf } from '../../gen/terrainMaps';
-import { INLAND_REACH, type InlandAssets, type InlandRequest, type WaterAssets, type WaterRequest } from '../water/water.worker';
+import { fromHalf, toHalf } from '../../gen/terrainMaps';
+import { INLAND_LOOKS, INLAND_REACH, LEVEL_COARSE, type InlandAssets, type InlandRequest, type WaterAssets, type WaterRequest } from '../water/water.worker';
 import type { Grid16, WaterScene } from './host';
 import { PRESETS } from './vendor/presets';
 import { inSea, seaRingReady } from '../water/seaExtent';
+import type { InlandCustom } from './inland';
 
 /** gpuocean's sand, which its sea keeps */
 const SAND = [0.86, 0.78, 0.58] as const;
@@ -82,11 +83,18 @@ export async function seaScene(data: TerrainData): Promise<WaterScene> {
 }
 
 export interface InlandScene extends WaterScene {
-  /** how much of the inland water in view has each of gpuocean's looks (water.worker.ts INLAND_LOOKS), near water
-   *  counting for more; all zero while none is in view. Updated by inView. */
+  /** how much of the inland water in view has each look (water.worker.ts INLAND_LOOKS, then the bodies' own: the look
+   *  grid's value less one), near water counting for more; all zero while none is in view. Updated by inView. */
   looks: Float32Array;
   /** water cells of the ground classes it was made from */
   cells: number;
+  /** the surface's height (m) at world (x, z) where there is inland water (its 20 m grid, the reach beyond the banks
+   *  included), else NaN: the camera's floor over it (main.ts) */
+  levelAt(x: number, z: number): number;
+  /** the look grid's value at world (x, z): 0 no water, else 1 + the look's index (InlandLooks.slots) */
+  lookAt(x: number, z: number): number;
+  /** the surface's height on a coarse grid (water.worker.ts levelCoarse), for the reflection of the surroundings */
+  levelCoarse: Grid16;
 }
 
 /** what the game knows of its inland water: the ground classes over the detail domain, and the pipeline's list of
@@ -95,6 +103,8 @@ export interface InlandSource {
   classes: Uint8Array; w: number; h: number; data: TerrainData;
   /** the surface of water the editor drew or reshaped: a point inside it and its level (water.worker.ts inland) */
   levels?: { x: number; y: number; level: number }[];
+  /** bodies with a look of their own (inland.ts InlandCustom): slots after the three kinds */
+  custom?: InlandCustom[];
 }
 
 /**
@@ -108,9 +118,11 @@ export async function inlandScene(src: InlandSource): Promise<InlandScene> {
   const a = await ask<InlandRequest, InlandAssets>({
     inland: true, classes: src.classes, w: src.w, h: src.h, bounds, res,
     detail: { data: detail.data, w: detail.w, h: detail.h, bounds: detail.bounds, res: detail.res }, hOffset, hStep, coast, bodies: src.data.water ?? [], levels: src.levels,
+    custom: (src.custom ?? []).slice(0, 250 - INLAND_LOOKS.length).map((c, k) => ({ slot: INLAND_LOOKS.length + 1 + k, pts: c.pts, river: c.river, width: c.width, more: c.more, lines: c.lines })),
   });
   const land: Grid16 = { data: new Uint16Array([toHalf(0.5)]), w: 1, h: 1, bounds, res: bounds[2] - bounds[0] };
-  const { look, lookW, lookH, lookCell } = a, looks = new Float32Array(3), ray = new THREE.Vector3();
+  const { look, lookW, lookH, lookCell } = a, nLooks = INLAND_LOOKS.length + Math.min(src.custom?.length ?? 0, 250 - INLAND_LOOKS.length);
+  const looks = new Float32Array(nLooks), ray = new THREE.Vector3();
   // how many cells of the look grid have water, summed from the north-west corner: any rectangle in four lookups
   const sum = new Uint32Array((lookW + 1) * (lookH + 1));
   for (let j = 0; j < lookH; j++) {
@@ -132,7 +144,14 @@ export async function inlandScene(src: InlandSource): Promise<InlandScene> {
     level: { data: a.level, w: a.wetW, h: a.wetH, bounds, res: res * 2 },
     coast: null, reach: INLAND_REACH, bedSlope: BANK_SLOPE, bedColor: MUD, calm: null, calmLook: CALM, calmBed: MUD,
     heights: [a.levelRange[0] - 20, a.levelRange[1] + 4],
-    looks, cells: a.cells,
+    looks, cells: a.cells, lookAt,
+    levelCoarse: { data: a.levelCoarse, w: a.levelCoarseW, h: a.levelCoarseH, bounds, res: res * LEVEL_COARSE },
+    levelAt(x, z) {
+      const i = Math.floor((x - bounds[0]) / (res * 2)), j = Math.floor((bounds[3] + z) / (res * 2));
+      if (i < 0 || j < 0 || i >= a.wetW || j >= a.wetH) return NaN;
+      const o = j * a.wetW + i;
+      return fromHalf(a.wet[0][o]) < 0 ? fromHalf(a.level[o]) : NaN;
+    },
     inView(camera) {
       looks.fill(0);
       const here = lookAt(camera.position.x, camera.position.z);
@@ -142,7 +161,9 @@ export async function inlandScene(src: InlandSource): Promise<InlandScene> {
         if (l) looks[l - 1] += 1 / (1 + d / 800);
         return false;
       });
-      return looks[0] + looks[1] + looks[2] > 0;
+      let any = 0;
+      for (let k = 0; k < nLooks; k++) any += looks[k];
+      return any > 0;
     },
     occupied(x0, z0, x1, z1) {
       const i0 = col(x0), i1 = col(x1) + 1, j0 = row(z0), j1 = row(z1) + 1, W = lookW + 1;

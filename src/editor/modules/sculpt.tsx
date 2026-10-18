@@ -5,21 +5,19 @@
 // as it is there, sculpting included) and writes back what they changed.
 //
 // As in Clay (sculptStrokes.ts), the strokes of one brush made within two seconds of each other are one row in Layers,
-// under "Sculpted ground": its eye leaves it out of the ground, its trash removes it, and each stroke is one undo step.
-// The ground follows the brush while it moves (the terrain's texture and the main thread's heights); the buildings,
-// roads and plants standing on it, built in the workers, are made again when the stroke ends. Saved in world.json
-// `sculpt`, and loaded into the terrain before anything stands on it.
+// under "Sculpted ground": its eye leaves it out of the ground, its trash removes it, and each stroke is one undo step
+// (its Properties: src/editor/panels/sculpt.tsx). The ground follows the brush while it moves (the terrain's texture
+// and the main thread's heights); the buildings, roads and plants standing on it, built in the workers, are made again
+// when the stroke ends. Saved in world.json `sculpt`, and loaded into the terrain before anything stands on it.
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import type { SculptTool } from '@sculptor/modules/terrain/sculpt';
 import { getSculptModifiers, installSculptModifierTracking, resolveSculptStroke } from '@sculptor/modules/terrain/sculptModifiers';
-import { Section } from '@sculptor/ui/controls';
 import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addStrokeTool } from '../extensions';
 import { useTools } from '../tools';
 import { regenBlock } from '../regen';
-import { Note, Row } from '../ui/props';
 import { SCULPT_N, SCULPT_P, latticeOwners, packTile, unpackTile, type SculptData } from '../../gen/sculpt';
 import { place, placeSculpt } from '../../render/placeWorker';
 import type { StampResult } from '../../gen/place/strokes';
@@ -34,12 +32,12 @@ const GROUP = 'g:sculpt';
 const COALESCE_MS = 2000;
 /** what a stroke makes again in the blocks it touched: everything that stands on the ground */
 const STANDING = ['buildings', 'bdetail', 'hdetail', 'roads', 'detail', 'walls', 'veg'] as string[] as LayerKind[];
-const NAMES: Record<string, string> = {
+export const NAMES: Record<string, string> = {
   'sculpt.raise': 'Raise', 'sculpt.lower': 'Lower', 'sculpt.flatten': 'Flatten', 'sculpt.smooth': 'Smooth', 'sculpt.noise': 'Noise', 'sculpt.erosion': 'Erosion',
 };
 
 type Tiles = Record<string, Float32Array>;
-const tilesOf = (e: EntityBase): Tiles => (e.data.tiles as Tiles | undefined) ?? {};
+export const tilesOf = (e: EntityBase): Tiles => (e.data.tiles as Tiles | undefined) ?? {};
 const isLayer = (e: EntityBase) => e.kind === 'terrain' && e.data.sculpt === true;
 
 /** the block grid and the lattice */
@@ -237,23 +235,6 @@ export function carveLayer(name: string, box: [number, number, number, number], 
 }
 
 // ------------------------------------------------------------------ the module
-function LayerProps({ entity: e }: { entity: EntityBase }) {
-  const t = tilesOf(e), keys = Object.keys(t);
-  let peak = 0;
-  for (const k of keys) for (const v of t[k]) if (Math.abs(v) > Math.abs(peak)) peak = v;
-  return (
-    <>
-      <Section title="Sculpt layer">
-        <Row label="Brush">{NAMES[String(e.data.tool)] ?? String(e.data.tool)}</Row>
-        <Row label="Strokes">{String(e.data.strokes ?? 1)}</Row>
-        <Row label="Blocks">{keys.length ? keys.join(' · ') : 'none'}</Row>
-        <Row label="Peak">{peak.toFixed(2)} m</Row>
-      </Section>
-      <Note>Its eye leaves it out of the ground (and the buildings and roads on it are made again); Delete removes it. Strokes of one brush within two seconds of each other join one layer.</Note>
-    </>
-  );
-}
-
 export function sculptModule(): AccraModule {
   return {
     id: 'sculpt',
@@ -298,6 +279,5 @@ export function sculptModule(): AccraModule {
       const d = host().worldEdits.data;
       if (layers.length) d.sculpt = { layers }; else delete d.sculpt;
     },
-    PropertiesComponent: LayerProps,
   };
 }

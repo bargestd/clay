@@ -7,18 +7,16 @@ import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
-import { Btn, Section, Select } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../../accra';
 import { inBlock } from '../../modules/buildings';
 import { host } from '../../host';
+import { cityShown } from '../../modules/cityLayers';
 import { useTools } from '../../tools';
 import { blockPlants, loadedPlants } from './data';
 import { regenBlock } from '../../regen';
 import { blockAt } from '../../modules/blocks';
-import { setData, setDataStep, Note, Row } from '../../ui/props';
 import type { PlantEdit } from '../../../data/worldEdits';
-import { VEG_ARCH, VEG_BEND_MAX, VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SHAPE, VEG_SSTEP, VEG_WD0, VEG_WDSTEP } from '../../../veg/species';
+import { VEG_ARCH, VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SHAPE, VEG_SSTEP, VEG_WD0, VEG_WDSTEP } from '../../../veg/species';
 import { VEG_MODEL_INFO } from '../../../veg/models.gen';
 import { vegBendAt, vegPlantHash, vegYawOf } from '../../../gen/vegetation';
 import { parseKey } from '../../modules/blocks';
@@ -26,7 +24,6 @@ import { plantGrid } from './data';
 
 export { PLACED };
 export const SPECIES_NAMES = ['Street tree (neem)', 'Park tree', 'Umbrella crown (flamboyant)', 'Small tree (mango)', 'Casuarina', 'Shrub', 'Coconut palm', 'Royal palm'];
-const TONES = ['Green', 'Darker green', 'Lighter green', 'Yellow-green', 'Yellow flowers', 'Pink flowers', 'White flowers', 'Red flowers (flamboyant)'];
 
 const PLACED = 'g:placed-plants';
 const packId = (key: string, qx: number, qy: number) => `plant:${key}:${qx},${qy}`;
@@ -61,14 +58,14 @@ function hashIn(key: string, x: number, y: number, qx?: number, qy?: number): nu
   return vegPlantHash(gx, gy, ci * 4096 + cj);
 }
 
-const recOf = (e: EntityBase): Rec => {
+export const recOf = (e: EntityBase): Rec => {
   const w = worldOf(e);
   const opt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
   return { x: w.x, y: -w.z, sp: Number(e.data.sp), k: Number(e.data.k), w: Number(e.data.w ?? 4), h: Number(e.data.hc ?? 1), tone: Number(e.data.tone ?? 0), bend: opt(e.data.bend), yaw: opt(e.data.yaw) };
 };
 
 /** the hash a plant's own facing and bend come from: its place in its chunk's grid (the pack's, or where it stands) */
-function hashOf(e: EntityBase, r: Rec): number {
+export function hashOf(e: EntityBase, r: Rec): number {
   const key = String(e.data.block ?? blockAt(r.x, r.y) ?? '');
   if (!key) return 0;
   const [ci, cj] = parseKey(key);
@@ -212,36 +209,6 @@ function materialise(hit: MenuHitCandidate): void {
   }
 }
 
-// ------------------------------------------------------------------ properties
-function PlantProps({ entity: e }: { entity: EntityBase }) {
-  const d = e.data;
-  const r = recOf(e);
-  const s = VEG_S0 * Math.pow(VEG_SSTEP, r.k);
-  const info = VEG_MODEL_INFO[VEG_ARCH[r.sp]] ?? VEG_MODEL_INFO[0];
-  const h = hashOf(e, r), bend = r.bend ?? vegBendAt(r.sp, h), yaw = r.yaw ?? vegYawOf(h);
-  return (
-    <>
-      <Section title="Plant">
-        <Row label="From">{d.placed ? 'placed here' : `the pipeline (${String(d.qx)},${String(d.qy)} in block ${String(d.block)})`}</Row>
-        <Select label="Species" value={String(r.sp)} options={SPECIES_NAMES.map((n, i) => ({ value: String(i), label: n }))} onChange={(v) => setDataStep(e.id, 'sp', +v, 'Species')} />
-        <HistorySlider label={`Size (${(info.height * s * (VEG_HT[r.h] ?? 1)).toFixed(1)} m tall)`} history="Plant size" value={r.k} min={0} max={31} step={1} onChange={(v) => setData(e.id, 'k', v)} />
-        <HistorySlider label="Crown width" history="Crown width" value={r.w} min={0} max={7} step={1} onChange={(v) => setData(e.id, 'w', v)} />
-        <HistorySlider label="Height" history="Plant height" value={r.h} min={0} max={3} step={1} onChange={(v) => setData(e.id, 'hc', v)} />
-        <Select label="Tone" value={String(r.tone)} options={TONES.map((n, i) => ({ value: String(i), label: n }))} onChange={(v) => setDataStep(e.id, 'tone', +v, 'Tone')} />
-        {/* (Kobina, 17 Oct 2026: "a trunk bend setting"): the trunk an arc leaning that far by its top, towards where the
-            plant faces; both its own from where it stands until set */}
-        <HistorySlider label={`Trunk bend (${bend * VEG_BEND_STEP}°${r.bend === undefined ? ', its own' : ''})`} history="Trunk bend" value={bend} min={0} max={VEG_BEND_MAX} step={1} onChange={(v) => setData(e.id, 'bend', Math.round(v))} />
-        <HistorySlider label={`Facing (${Math.round(yaw)}° from east${r.yaw === undefined ? ', its own' : ''})`} history="Plant facing" value={yaw} min={0} max={359} step={1} onChange={(v) => setData(e.id, 'yaw', Math.round(v))} />
-      </Section>
-      <div className="btn-row">
-        <Btn onClick={() => { const st = useEditor.getState(); st.pushHistory(e.visible ? 'Hide plant' : 'Show plant'); st.updateEntity(e.id, { visible: !e.visible }); }}>{e.visible ? 'Hide' : 'Show'}</Btn>
-        <Btn onClick={() => useEditor.getState().removeEntities([e.id])}>Delete</Btn>
-      </div>
-      <Note>Move (M) puts it elsewhere. Its sway comes from where it stands, as for every plant, and so do its facing and its trunk's bend until they are set (a coconut palm leans, a royal palm stands straight). Plants are drawn when Trees are on.</Note>
-    </>
-  );
-}
-
 export function plantsModule(): AccraModule {
   return {
     id: 'plants',
@@ -280,7 +247,7 @@ export function plantsModule(): AccraModule {
       const key = blockAt(x, y);
       return plantEntity(nextId('plant'), key, { x, y, sp: t.plantSpecies, k: t.plantSize, w: 4, h: 1, tone: 0, bend: t.plantBend >= 0 ? t.plantBend : undefined }, { placed: true });
     },
-    contextMenu: { hitTest: plantHit, provider: () => null },
-    PropertiesComponent: PlantProps,
+    // (not while the City's Trees and plants are hidden from the view)
+    contextMenu: { hitTest: (p) => (cityShown('trees') ? plantHit(p) : null), provider: () => null },
   };
 }

@@ -3,7 +3,7 @@
 // tabs name them the way they name Clay's.
 import {
   Box, BrickWall, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
-  LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pentagon, PenLine, Plane, Search, Shrub, SquareDashed, SquareParking, Sprout, Tag, TreePine, Triangle,
+  LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pentagon, PenLine, Plane, Search, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
   Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
@@ -76,4 +76,7 @@ export function registerAccraIcons(): void {
   registerIcon('street', (p: IconProps) => <Icon name="road.edit" {...p} />);
   registerIcon('roadedit', (p: IconProps) => <Icon name="road.edit" {...p} />);
   registerIcon('structures', Bridge);
+  // the city's own layers (src/editor/modules/cityLayers.tsx) that no kind names
+  registerIcon('city.detail', Signpost);
+  registerIcon('city.signals', TrafficCone);
 }

@@ -181,6 +181,217 @@ travel direction (a pixel at a grazing angle is long along the view and narrow a
 as roughness (wider glitter, mean Fresnel), and the whitecaps thin out into their mean. Near the camera these reduce to
 gpuocean's own expressions.
 
+## 17 Oct 2026: each water body customised in its Properties
+
+Kobina: "customise a water body in the properties docktab": gpuocean's presets selectable, sky and environment
+reflection switches, the land's depth where the water is (depth, edge, falloff, taper; land above the water level
+inside it is an island), an underwater view switch, all laid out as the dock panes are. (His list ended at "6." with
+nothing after it.)
+
+**The Sea** (clicking open sea now selects the Sea row; its Outline row is still in Layers, and the Outline section's
+button selects it). Its Properties, in order: Sea (drawn, brightness), Look, Reflections, Sea bed, Under the water,
+then gpuocean's groups closed, Plain sea, Outline. Kobina's two saved changes (under-water fog 0.1, surface caustics
+0.15) stand.
+- **Look**: Preset = Accra's sea (the game's own) or gpuocean's sea, river, lake, lagoon, applied as its panel applies
+  one (`inland.ts presetParams`: every number of its water groups from the preset or the panel default) into the
+  row's record, one undo step; not its sky and clouds (the game's) nor `waveDir` (Accra's swell heading is geography).
+- **Reflections**: Sky and Sun glitter are two uniforms at a new seam (`accra.frame.zw`, ocean.wgsl: off, the surface
+  shows the water's own colour). **Surroundings** (`composite.ts envSea`, `Quality.waterEnv`, `waterEnvOn`): gpuocean
+  draws a second target (`fs_env`: normal x, z, unresolved roughness, share not under foam) into a second canvas,
+  uploaded like its frame; the composite marches the reflected ray across the scene's depth from where the view meets
+  the water, with gpuocean's own Fresnel and its rSky tilt, and blends what it meets in by that Fresnel. A first try
+  with a stand-in normal and the sky's reflection subtracted by estimate darkened the shore to orange streaks and the
+  stand-in waves did not match the real ones: both gone. Savings: a skyline pass (per 4-px column the highest pixel
+  holding any scene, 270 rows, dilated a column) stops a ray when it rises above it and skips a pixel with nothing
+  above it (open water costs almost nothing); a ray ends 150 m above the water; nothing drawn above 400 m; the second
+  target drawn and uploaded every other frame on High (`envEvery`). Default on Ultra, off on High.
+- **Sea bed**: Depth, Edge, Falloff, Taper (`water.worker.ts seaBed`, `src/render/water/seaBed.ts`). Where the sea is
+  (inside its extent, below sea level), beyond Edge m of the nearest shore (the mainland's or an island's: ground above
+  sea level inside the extent is left alone) the bed falls to Depth over Falloff, Taper shaping the fall, with the
+  pipeline's kind of banks and hollows (an eighth of the depth). Always made from the heights as the pipeline made them
+  (kept the first time). The result goes into the heightmaps in place (the samplers re-read their rows:
+  `TerrainSampler.reread`), the terrain's textures (`TerrainRenderer.setHeights`: only the sea's rows, staged at
+  `stageRateMB`, `sendRows`), its culling boxes (only grown), gpuocean's beds, the place worker (`placeHeights`).
+  None of the four in the record: the pipeline's bed (Reset).
+- **Under the water**: the Underwater view switch (`GpuSea.dive`, from `Quality.underwater`) above gpuocean's
+  under-water numbers.
+
+**Water bodies** (drawn and the city's own): their Properties gained Look, Reflections, Bed and gpuocean's groups,
+saved with the body (`WaterBodyRec.ocean` / `.bed`, `cityWater[].ocean` / `.bed`; a city body saved for its look alone
+keeps its outline as mapped).
+- **Look of its own**: a body with one (`data.ocean`, WaterLookRec) is a slot of its own in the inland water's looks
+  after lake, river, lagoon (`inland.ts InlandCustom`, `InlandLooks.slots`): the worker gives each look cell the slot
+  of the body with most of its water (`water.worker.ts inland`, `custom`), and the instance wears it when it has the
+  view, as it wears the three. Its numbers change live (`setCustom`); a new or dropped slot makes the inland water
+  again. Its reflection switches ride in its numbers (`reflSky`, `reflSun`), faded with the look.
+- **Bed**: Depth, Edge (the water stays shallow), Falloff, Taper (`gen/place/water.ts BodyBed`); its kind's own bed is
+  depth INLAND_DEPTH, edge 0, falloff depth / 0.15, taper 0.5, the same bed as before. **Islands**: in the city's water
+  (already a bed) ground more than 1 m above the level; in drawn water (dug into the ground, which stands above its
+  level on any slope) ground the brushes raised so. An island is left as it is, gets no water, and its shore is a
+  shore. A large body's outline is rasterised on the lattice and its distance taken from the distance transform
+  (`src/gen/distance.ts`, moved from the water worker), exact only near the outline: Weija's 1,074-point outline over
+  millions of lattice points was billions of ring tests. A body's jobs are one at a time, the newest after.
+- **Under the water**: the Underwater view switch on a body's own look. The camera's floor over inland water is now
+  its surface (`FreeCamera.waterFloor`, `InlandScene.levelAt`) unless the body lets it under; under it, gpuocean takes
+  its depth from the body's level (`WaterScene.levelAt`) and the sea's composite pass lays the inland frame and its
+  murk from that level (`source()`, `uLevel`), the terrain not laying it then.
+- Not yet: the surroundings in inland water (the terrain lays that frame inside the scene's own render, so the
+  composite does not know its surface there; it needs a marker in the scene's alpha and the levels on the GPU).
+
+**Fixed on the way**: connected water was one stretch with one level, the first body's found: Weija, the Densu below
+its dam and the salt ponds are one stretch, so the reservoir's surface was at the ponds' 0.73 m, under its own 4.7 m
+bed (from above it looked right only because the terrain lays the frame on its water pixels). Each water cell now
+takes the level of the body nearest it through the water (13.74 m on Weija, 0.99 on the Densu below it). And
+`__accra.look()` over the sea takes the height above the surface, not the bed (since the camera could dive, the water
+tools' sea poses were under the water).
+
+Perf (uncapped interval, median of 5 to 7 rounds x 240 frames, M3 Pro, Chromium with WebGPU, 1920x1080; load 3 to 6
+from other sessions, so +-0.3 ms; `tools/waterprof.mjs` with variants `env`, `pass.march`, new pose `jamestown`):
+- Surroundings, High (16 steps, second target every other frame): +0.4 sea, +0.5 coast, +0.4 jamestown, +0.4 shore
+  (on against off). First version (24 steps, every frame, no skyline): +0.5 to +0.8, the march 0.7 at the coast.
+- Surroundings, Ultra (32 steps, every frame): +0.6 sea, +1.0 coast, +0.9 jamestown.
+- Reflection switches, looks, presets, the bed's numbers: uniforms or data, nothing per frame.
+- Sea bed reshape (`scratchpad bedprof`): the job 0.3 to 0.7 s in the water worker (1.0 to 1.4 s at load 6); first
+  version uploaded ~16 MB of rows in one frame, a 0.73 s frame; staged, the worst frame after it 20 to 22 ms against
+  19 to 26 before it.
+- Memory: the second target 4.7 MB at 1080p on High while it is drawn (`oceanAux`). gpuocean's own frames are still
+  not registered (from before).
+- Not measured: under inland water (the composite pass then runs as under the sea, +1.4 ms there on 15 Oct); Low and
+  Medium (none of this draws there but the bed); other hardware.
+
+## 18 Oct 2026: the surroundings in inland water; every Properties pane as config
+
+Kobina: "add the surroundings reflection to the inland water too. then organise the properties panel settings options
+[...] as the Road entity dock panel [...] panel groups, and sections, inner section [...] toggles [...] (the label
+toggles it, wrapping and htmlFor) [...] all entities' properties panel like that, based on config [...] externalise the
+road dock tab one and make it available to the road properties panel [...] make panel groups collapsible".
+
+**The surroundings in inland water.** The terrain lays the inland frame inside the scene's own render, so the sea's
+composite pass does it afterwards for those pixels: the terrain marks them in the scene's alpha (`WATER_MARK` 0.125,
+`setWaterMark`, only on the frames the pass runs for them, which writes alpha 1 back; the glass's SSR pass on Ultra keeps
+a mark below 0.2), the inland instance draws its own second target (`aux`, every other frame on High), and the
+surface's height comes from a coarse grid of the bodies' levels (`levelCoarse`, 80 m, R16F, from the water worker),
+found under the bed's point and refined once at the crossing. The march is the sea's (`envReflect`, shared). The pass
+now runs for the inland water alone too (`seaOn` off: nothing of the sea's frame read). Switches: the Water bodies
+group's Surroundings (all inland water, default `Quality.waterEnvOn`), and a body's own (its look's `env`).
+
+**Panes as config** (`src/editor/ui/panel`): `items.ts` (the items and one-line builders: group, section, sub, slider,
+toggle, check, select, color, text, button, buttons, note, row, divider, custom), `Panel.tsx` (draws them with Clay's
+controls), `props.tsx`; an AccraModule gives `panel(e)` and registration makes it the Properties. Clay's `PanelGroup`
+collapses as a section does and has a `plain` tone; its `Toggle` is the road sides' switch, the label wrapping and
+naming it (`htmlFor`), its old check box `Check`. The Inspector's Object block is a plain band, shut. The Roads dock tab
+is `src/editor/panels/roads.tsx` (the vendored RoadsPanel.tsx re-exports it) and a drawn road's Properties are its
+`roadSelectionItems`; the road sides are `roadSidesItems`. Every settings row (Sky and its parts, Ground, Sea, Water
+bodies, Sound, Street life) is config with bands (`SettingsSpec.bands`): the Sea's are Sea (Drawing, Look,
+Reflections), Sea bed (Shape), Under the water (View, Seen from under), gpuocean (shut), Plain sea, Outline (shut); a
+water body's the same. The other entities' panes were rebuilt the same way, each a band titled with the entity's name and its sections (by
+five agents in parallel from one brief, reviewed): blocks, city and placed buildings (`placedPanel` moved into
+placedBuildings.tsx, the dead `PlacedProps` and `AssetProps` deleted), landmarks, fuel stations, city roads
+(`cityRoadPanel`: the road's band, Sides, the node or junction picked, Edits and bake), structures, named areas and
+ways, drains, hedges, walls, power lines, paint and sculpt layers, placed assets, plants, planted areas, settlements,
+fishing beaches, text, effects, sounds, and bridges (Clay's Bridges tab as config like the Roads tab:
+`src/editor/panels/bridges.tsx`). Every kind present was selected on :5186 with no console error; the kinds the world
+has none of were made with their modules' own factories, checked and undone. A field's default key ignores its
+label's change mark " •" (a slider that gained it mid-drag would have been made again).
+
+**All the panes in one folder** (Kobina: "move the dock panel configs into separate files, all in one folder"):
+`src/editor/panels/`, a file per pane named for what it shows (block, building, cityRoad, drain, sea, water, sky, ...),
+and `panels/index.ts`, the registry: module id -> pane, attached when the module registers (`accra.ts setPanes`), so no
+module imports its pane. The settings rows' files give their specs (`seaRow`, `skyRow`, ...), which
+`modules/index.ts` makes into modules; `modules/world.tsx` is gone (split into sky, ground, sea, waterBodies,
+streetLife, ambience), and so is `modules/roadPanel.tsx` (its two helpers went to cityRoads.tsx). Dock tabs that show
+the selection are there too (roads.tsx, bridges.tsx). Every pane drawn again on :5186, no console error; build clean.
+
+Perf (uncapped, median of 5 to 7 rounds x 240 frames, M3 Pro, 1920x1080, `tools/waterprof.mjs` variant `inland.env`;
+the machine at load 5.6 to 7.4 from other work, frames inflated, +-0.5 ms):
+- Inland surroundings, High (off by default): +0.5 Korle Lagoon low, +0.3 over the lagoon, +0.4 the Odaw, +1.1 low on
+  Weija (march 0.4; the rest is the composite pass now running for inland water alone, the skyline, the second target).
+- Ultra (on by default): first +1.6 to +2.2 low on Weija with 32 steps and the second target every frame; with the
+  inland march at High's 16 steps (`uEnvStepIn`) and the second target every other frame, +1.2 there and +0.7 on
+  Korle low. Over Ultra's 1 ms allowance at Weija: put to Kobina.
+- The panes: editor UI, nothing in the frame loop.
+
+## 18 Oct 2026 (later): a hidden body goes at once; every piece of water a row; Layers search; the panes tidied
+
+Kobina: hiding a water body in Layers "takes a long time to go, same for when I unhide it. let's make it fast; [...]
+show an indicator in the status bar after the stats"; the panel groups' caret on the right as a cyan chevron; no
+"gpuocean" in Clay; a body's pane: reflection amounts, Mapped as and Area in Object, the second group named Features
+with the underwater view in it, Object last, descriptions as tooltips; Layers: a search at the bottom, a filter of kinds
+and standard groups with check boxes, rows for the city's buildings, trees, roads, power lines; water left on screen
+with City water hidden, with no rows ("put the small ones under one name [...] max 10-15 new items").
+
+**Hiding is a mask, not a rebuild.** A body's eye used to make all the inland water again without it (the water worker,
+3.7 s here, 11 s with the machine loaded, then a new renderer: its pipelines on the page). Now the place worker finds
+the body's water cells once (`waterMasks`, src/gen/place/water.ts `waterMask`: inside its outlines and within its
+lines' width, a cell further out where the pipeline's classes say water, every cell inside a painted body), grouped by
+64-cell tiles, and `GpuSea.hideInland` writes those tiles of the inland water's shore field as land
+(src/render/gpuocean/hidden.ts, `GpuOcean.setShore`): 8 KB a tile, no water is drawn there, the terrain shows the bed.
+Shown again, the tiles are written back from the scene's own copy. The masks are kept across a rebuild of the inland
+water (written into each new one), and the camera's floor ignores hidden water. The rebuild now always has every body
+(hidden ones masked after), so an eye never starts one. Measured (`tools/editor/hidecheck.mjs`, High, load 12): Korle
+Lagoon hidden in 90 ms (masked) / 122 ms (drawn), shown in 89 / 112; City water (291 bodies) hidden in 1.3 s / 2.3 s
+drawn, shown in 0.29 / 0.36 s. Low and Medium were already fast (flat surfaces) and now go at once too.
+
+**The status bar's indicator** (src/editor/busy.ts): `busy(label, promise)` files a job until it settles; after the
+readouts a cyan spinner, the oldest job's name and "+n" (all in its tooltip), once a job has run 250 ms (a brush's
+quick jobs never show). Filed: a body's layers ("Water body: …"), the masks ("Hiding n water bodies"), the inland
+water's rebuild, the sea's outline.
+
+**Every piece of water a row** (pipeline waterbodies.py, by an agent, then clipped): water.json's `bodies` are as
+before (+ `more`, further parts of a body: none in OSM today), and `extra` holds the rest in 12 rows: the Densu, Nsaki
+River, Kutubor, Gbame Drain, Chemu Lagoon, Odo River, Oshiu Stream, Lafa, Kpeshie (named waterways with 50 cells or
+more, the most first), Other rivers and canals, Streams, Ponds and small water (OSM areas too small for hydro, water
+only the satellite saw). A waterway line is clipped out of hydro's bodies (the Densu runs through Weija: hiding the
+Densu cut a band through the lake until then). 0 of 333,308 inland water cells are left outside every row. The old
+analysis's 116,125 was wrong: with the lines painted, the Densu joined Weija to the sea. In the editor
+(modules/water.tsx) they are City water rows of several pieces (`multi`: `more` outlines, `lines`): picked (within 6 m
+of a stream's line), hidden, a look of their own (a custom slot covers all its pieces: water.worker.ts), outlined while
+selected (a FatLine of every piece); not reshaped, no Bed. Saved looks are kept by their key (`ww:` / `wc:`). The
+three places Kobina pointed at: the Densu; the Nsaki River; the other rivers and a pond by Weija.
+
+**The panes.** Panel groups' chevron: cyan, at the right end, turned while folded (controls.tsx). The Object group is
+drawn by the pane last (src/editor/ui/panel/ObjectGroup.tsx; a pane files rows there with a group keyed `object`), shut.
+A field's `hint` is its label's tooltip (a `display: contents` wrapper with `title`: RangeSlider and HistorySlider stay
+byte-identical) and a section's `hint` its title's (`Section tip`); settings rows' group notes are those tooltips. A
+water body's pane: Features (its level, Look, Reflections: each switch with an amount 0 to 2, Under the water), Bed,
+Water settings (gpuocean's numbers, shut), Object (Mapped as, Area or Length). The Sea's the same: Features (Drawing,
+Look, Reflections, Under the water), Sea bed, Water settings, Plain sea, Outline, Object. No "gpuocean" left in what
+Clay shows (labels, notes, the sea's notes in the location drop-up). The surroundings' amount is a uniform in the
+composite pass (`uEnvAmt`: sea, inland; a body's own from its look worn, `reflEnvAmt`); the sky's and the sun's are
+gpuocean's own weights (`refl`), which the switches already set.
+
+**Layers** (by an agent: src/editor/ui/LayerFilter.tsx, layerFilter.css, a seam in Hierarchy.tsx): a search at the
+foot over every row (name and kind; matches in shut groups shown with their groups, opened for the search only; a key
+press redraws only the field, the rows follow in a transition: 13 to 78 ms with 2,674 rows), and a funnel listing the
+kinds (by module title, with counts) and the standard groups, a check box each (mixed when some are hidden), Show all
+and Hide all; each one undo step.
+
+**The City rows** (by an agent: src/stream/cityLayers.ts, src/editor/modules/cityLayers.tsx, src/editor/panels/city.tsx):
+a City group in Layers with Buildings, Roads, Street detail, Trees and plants, Walls, Power lines, Traffic signals;
+their eyes are views (while editing, not saved, all back on play). A hidden part's objects are taken out of the scene
+into a holding group (`Streaming.setShown`; chunks that stream in later go there too), its props by part
+(`Props.setShown`: utility poles with Power lines, traffic lights with Signals, street palms with Trees, building
+detail with Buildings), the late systems (trees, grass, signal heads) when they arrive; the picker and the modules' own
+hit tests skip what is hidden. With every root eye off the canvas is empty but the pending road-edit ghost; labels are
+HTML over it (L). Hand-built models, Road structures, Drains, Hedges: their eye was already a saved `hidden`, not a view.
+
+Perf (city rows; uncapped, median of 5 interleaved run pairs x 3 x 240 frames, M3 Pro, headless, 1920x1080, High; before
+= the same tree without the change on a second server; load 5 to 31 from other sessions): CBD 150 m 14.10 -> 14.20 ms,
+street 1.7 m 14.20 -> 14.10 (noise); draws and triangles unchanged; nothing per frame; a click 1.5 to 3.3 ms. Everything
+hidden: 14.3 -> 11.4 ms at the CBD pose. The rest of this round adds nothing per frame but a uniform (the surroundings'
+amount) and one multiply in the march's blend (not measured on its own); the masks are written on an eye's change only;
+levelAt asks the masks only while one is hidden. Hiding and the search are editor work.
+
+**Kobina: "45 on a 60 Hz screen, 75 on 120, used to be 58-60 and 110-116; it was all good until today's changes".**
+Measured the committed tree (HEAD a668255, a copy served on :5199) against the working tree (:5186), alternating page
+loads, uncapped, 1920x1080, High, 240 frames a pose. Play mode, 2 rounds (loaded machine): bench 13.9/14.2 vs
+12.9/13.5 ms, Korle 11.8/12.0 vs 11.8/11.5. Editor open (the saved fluffy sky applied), 4 rounds on a quiet machine:
+bench 6.6 vs 6.5, street 6.7 vs 6.7, air 6.8 vs 6.65, Korle 4.25 vs 4.3. No difference; the same tree swung from 8.8 to
+6.6 ms (Korle 7.0 to 4.4) when something else stopped using the GPU mid-run. Data changed since yesterday: water.json
+only (read by the game on Low and Medium). The drop he saw was the GPU shared with the headless browsers the agents
+and the checks ran this morning (three agents, about two hours). Note: `?harness=1` never boots the editor, so the
+saved settings (the sky's look) are not applied there; measure with the editor open to see what Kobina sees.
+
 ## Tools
 
 - Dev server: preview `accra-water` (:5178, `tools/vite.water.config.ts`, HMR off, own dep cache).
@@ -223,8 +434,7 @@ gpuocean's own expressions.
 - Inland water on Low and Medium, and without WebGPU, is still the terrain shader's interim shading.
 - Cloud reflections (see above); a film on more than one stretch of shore at a time; the ring's coast has no coast
   field, so no beach film there.
-- The camera cannot go under the surface (`freecam.groundAt` and the frame loop now take the sea as ground), so
-  gpuocean's submerged view is unreachable.
+- The surroundings reflected in inland water (see 17 Oct).
 - `ATTRIBUTION.md`: the three foam plates' source is not recorded (they came with gpuocean).
 - The vendored files are edited, unlike `src/sky/vendor`. Moving the seams upstream into gpuocean (a pluggable coast,
   an output mode, the culling) would let this be a plain copy again.

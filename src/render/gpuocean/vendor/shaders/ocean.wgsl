@@ -810,8 +810,25 @@ fn accraSky(dir: vec3f, s: SkyState) -> vec3f {
   return sky + vec3f(1.0, 0.8, 0.55) * (accra.skyHorizon.w * s.day * pow(max(dot(d, s.sunDir), 0.0), 8.0));
 }
 
+// ACCRA: the surface's frame and, for the game's reflection of its surroundings (src/render/gpuocean/composite.ts
+// envSea), what that needs of the surface at the pixel: its normal (x, z), its unresolved roughness and the share of
+// it not under foam (premultiplied by that share, in alpha). `fs` is gpuocean's entry, unchanged in what it draws;
+// `fs_env` draws the same and writes the second target too (the host's pipelines with two targets).
+struct AccraOut {
+  @location(0) color: vec4f,
+  @location(1) aux: vec4f,
+}
 @fragment
 fn fs(in: VSOut) -> @location(0) vec4f {
+  return fsMain(in).color;
+}
+@fragment
+fn fs_env(in: VSOut) -> AccraOut {
+  return fsMain(in);
+}
+
+// ACCRA: gpuocean's `fs`, its returns made AccraOut
+fn fsMain(in: VSOut) -> AccraOut {
   if (in.cut > 0.0) {
     discard;
   }
@@ -825,7 +842,7 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   let fwWorld = length(fwidth(in.world.xz));
   let ty = terrainHeight(in.world.xz);
   if (in.st.x < -500.0 && ty >= 0.0) {
-    return vec4f(0.0);
+    return AccraOut(vec4f(0.0), vec4f(0.0));
   }
   // ACCRA: the camera in the surface's own frame (see VSOut.lvl); gpuocean read u.cameraPos here and below
   let camPos = u.cameraPos - vec3f(0.0, in.lvl, 0.0);
@@ -1027,7 +1044,10 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // (over unresolved waves the facets that reflect towards the eye tilt towards it: the mean reflection looks higher)
   let rSky = normalize(r + vec3f(0.0, 1.5 * roughS, 0.0));
   if (accra.skyTop.w > 0.5) { skyR = accraSky(rSky, SKY); } else { skyR = skyColorRough(rSky, SKY, 16.0); }
-  var color = mix(water, skyR, fresnel) + spec;
+  // ACCRA: the editor's reflection switches (accra.frame.z the sky's, .w the sun's glitter; 1 = gpuocean's own):
+  // without the sky's the surface shows the water's own colour at every angle. gpuocean had
+  // var color = mix(water, skyR, fresnel) + spec;
+  var color = mix(water, skyR, fresnel * accra.frame.z) + spec * accra.frame.w;
   // Dry sand above the runup line: matte, no fresnel reflection or caustics
   let sandMatte = bedCol * lightTint * sunLev
                 * mix(1.0, shade, CLOUD_DIRECT_SAND) * dryLit(in.world, n, fwBed);
@@ -1138,7 +1158,9 @@ fn fs(in: VSOut) -> @location(0) vec4f {
   // The grid (st.x parked far seaward) is kept a hair above the sand wherever it runs, which gpuocean hid by cutting
   // it at the junction: where it is not cut, the water ends where the ground comes up through sea level.
   if (in.st.x < -500.0) { covered *= 1.0 - smoothstep(-0.08, 0.0, ty); }
-  return vec4f(max(color, vec3f(0.0)) * covered, covered);
+  let mirror = covered * (1.0 - foamMask);
+  return AccraOut(vec4f(max(color, vec3f(0.0)) * covered, covered),
+                  vec4f(vec3f(n.x * 0.5 + 0.5, n.z * 0.5 + 0.5, min(roughS, 1.0)) * mirror, mirror));
 }
 
 // Land: the same warped grid as the ocean, lifted to the terrain. Where

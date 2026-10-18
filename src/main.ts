@@ -9,6 +9,7 @@ import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming } from './stream/streaming';
 import { buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
 import { memory } from './stream/memory';
+import { CityLayers } from './stream/cityLayers';
 import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
 import { NightWindow } from './render/nightWindow';
 import { createHeroMaterials, heroFaceDepth, loadFuelLogos } from './render/heroMaterial';
@@ -37,7 +38,8 @@ import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
 import { Weather } from './render/weather';
-import { place, placeClasses, setPlaceInit } from './render/placeWorker';
+import { place, placeClasses, placeHeights, setPlaceInit } from './render/placeWorker';
+import type { BedShape } from './render/water/seaBed';
 import type { GroundPaint } from './render/groundPaint';
 import type { PowerLines } from './render/powerLines';
 import { createDrainMaterial, createHedgeMaterial, linesFor, linesLayer } from './render/lines';
@@ -286,15 +288,15 @@ async function main(): Promise<void> {
     memory.add('inlandSurface', size(g));
   };
   const startGpuSea = (attempt = 0): void => {
-    if (!lighting) { seaNote = 'plain water: gpuocean needs the lighting chain (light is off)'; addInlandSurface(); return; }
+    if (!lighting) { seaNote = 'plain water: the water of High and Ultra needs the lighting chain (light is off)'; addInlandSurface(); return; }
     const post = lighting.post;
     seaNote = '';
     terrainData.then((data) => import('./render/gpuocean').then((m) => m.createGpuSea({
       data, camera, composer: post.composer, ao: post.ao, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
-      refraction: q.preset === 'ultra' ? 0.75 : 0.5,
+      refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn,
     }))).then((g) => {
       if (!g) {
-        seaNote = 'plain water: this browser has no WebGPU, which gpuocean needs';
+        seaNote = 'plain water: this browser has no WebGPU, which the water of High and Ultra needs';
         addInlandSurface();
         console.warn(`gpuocean: ${seaNote}`);
         return;
@@ -475,6 +477,32 @@ async function main(): Promise<void> {
   });
   const tdata = await terrainData;
   const terrain = new TerrainSampler(tdata);
+  /** the editor's sea bed (src/render/water/seaBed.ts): the heightmaps' sea rows made again in the water worker, then
+   *  handed to the samplers, the terrain's textures, the oceans' beds and the place worker; again when the sea's
+   *  extent is reshaped while it has a shape */
+  /** the camera's floor over gpuocean's inland water: its surface (FreeCamera.waterFloor) */
+  const inlandFloor = (x: number, y: number): number => {
+    const i = gpuSea?.inland, lvl = i ? i.scene.levelAt(x, -y) : NaN;
+    if (!i || lvl !== lvl) return NaN;
+    // (not where a body lets the camera under: the editor's Underwater view on its look of its own)
+    const slot = i.scene.lookAt(x, -y), key = slot ? i.looks.slots[slot - 1] : undefined;
+    return key && (i.looks.table[key] as unknown as Record<string, unknown>)?.dive ? NaN : lvl;
+  };
+  let bedShape: BedShape | null = null;
+  const shapeSeaBed = async (shape: BedShape | null): Promise<void> => {
+    bedShape = shape;
+    const m = await import('./render/water/seaBed');
+    await worldLoaded;
+    const a = await m.makeSeaBed(shape, tdata);
+    if (!a) return;
+    terrain.reread(a.rowsD, a.rowsR);
+    terrainR?.setHeights(renderer, a.rowsD, a.rowsR, a.slopeDetail, a.slopeRing, a.nodes, q.stageRateMB || 12);
+    ocean?.setBeds(a.bedDetail, a.bedRing);
+    if (gpuSea) { gpuSea.ocean.setBeds(a.bedDetail, a.bedRing); sculptedSeaBed(gpuSea); }
+    const { detail: d, ring: r } = tdata;
+    placeHeights([a.rowsD[0], d.data.slice(a.rowsD[0] * d.w, a.rowsD[1] * d.w)], [a.rowsR[0], r.data.slice(a.rowsR[0] * r.w, a.rowsR[1] * r.w)]);
+  };
+  onSeaExtent((x) => { if (bedShape && x.edited) void shapeSeaBed(bedShape).catch((e: unknown) => console.warn('sea bed', e)); });
   // the place worker (what the editor places, made off this thread: src/workers/place.worker.ts) gets the same ground,
   // the first time it is wanted
   setPlaceInit(() => {
@@ -782,7 +810,9 @@ async function main(): Promise<void> {
     },
     setNight,
     look(x, y, agl, heading, pitch) {
-      const g = terrain.heightAt(x, y);
+      // (over the sea above its surface, not its bed: the camera may dive since 15 Oct 2026, and the water tools'
+      // poses were set above the water; a negative height goes under it)
+      const g = Math.max(terrain.heightAt(x, y), 0);
       cam.set({ x, y: g + agl, z: -y, yaw: (-heading * Math.PI) / 180, pitch: (pitch * Math.PI) / 180 });
       streamT = 1;
     },
@@ -839,6 +869,7 @@ async function main(): Promise<void> {
     if (q.signalRadius > 0) {
       // (its program is used from now, not when the first junction comes into range: src/render/warm.ts)
       signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
+      city.arrived('signals');
     }
   }).catch(() => { /* data built before the signals: no lights */ });
   // street life (src/npc): vehicles, people, dogs and birds round the camera, simulated in a worker. Its models and
@@ -872,6 +903,7 @@ async function main(): Promise<void> {
       vegShell.setHost(v);
       pickHide.push(...v.roots);
       veg = api.veg = v;
+      city.arrived('trees');
       if (hedgeLeaves && v.leafKit) hedgeLeaves.setKit(v.leafKit);
       streamT = 1;
     }).catch((e: unknown) => console.error('vegetation', e)).finally(() => { vegSettled = true; });
@@ -887,8 +919,15 @@ async function main(): Promise<void> {
       await g.warm();
       memory.add('grass', g.gpuBytes);
       grass = api.grass = g;
+      city.arrived('trees');
     }).catch((e: unknown) => console.error('grass', e));
   }
+  // the city's own layers shown or hidden as wholes (the editor's Layers rows under City: src/stream/cityLayers.ts); the
+  // trees, the grass and the signal heads come later, and are taken out of the view as they come if theirs is hidden
+  const city = new CityLayers(scene, streaming, props, {
+    trees: { roots: () => [...(veg?.roots ?? []), ...(grass ? [grass.root] : [])] },
+    signals: { roots: () => (signalHeads ? [signalHeads.group] : []), count: () => signalHeads?.shown ?? 0 },
+  });
   if (params.has('debug')) debugPanel(api);
 
   // the window, or the editor's layout around the canvas, changed its size
@@ -976,7 +1015,7 @@ async function main(): Promise<void> {
       terrain.sculpt ??= new SculptField(tdata.sculpt, tdata.sculpt.tiles);
       return gpuSculpt();
     },
-    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life,
+    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, shapeSeaBed,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },
@@ -995,6 +1034,8 @@ async function main(): Promise<void> {
     },
     onAreas: userAreas,
     setFrameHook: (fn) => { uiFrame = fn; },
+    cityLayer: (name, shown) => city.set(name, shown),
+    cityLayerStats: (name) => city.stats(name),
   };
   if (!harness && params.get('ui') !== '0') {
     ready.then(() => import('./editor/boot')).then((m) => m.boot(editorHost, api)).catch((e: unknown) => console.error('editor', e));
@@ -1006,6 +1047,8 @@ async function main(): Promise<void> {
   const camVel = new THREE.Vector3(), prevPos = camera.position.clone(), tmpV = new THREE.Vector3();
   let lastStreamPass = false;
   const seaSun = new THREE.Vector3(), seaSize = new THREE.Vector2(), seaSky = { top: new THREE.Color(), horizon: new THREE.Color(), glow: 0 };
+  /** the sea's and the inland water's second targets (the surroundings' reflection) as registered with memory */
+  let seaAuxBytes = 0, inlandAuxBytes = 0;
   /** CPU ms per frame (moving averages): terrain node selection, three's render submission, the whole frame callback */
   let terrainCpuMs = 0, renderCpuMs = 0, frameCpuMs = 0, streamCpuMs = 0;
   const loadStart = performance.now();
@@ -1093,7 +1136,8 @@ async function main(): Promise<void> {
     // buoyancy: twenty times a second, what floats is sampled on gpuocean's waves in the place worker (src/gen/place/
     // buoy.ts); the page sends the waves' few numbers and swaps the answers into the floating batches' attributes
     // (and the camera may dive while gpuocean is the sea: Quality.underwater)
-    cam.dive = q.underwater && gpuSea !== null && gpuSea.on;
+    cam.dive = gpuSea !== null && gpuSea.on && gpuSea.dive;
+    cam.waterFloor = gpuSea?.inland?.on ? inlandFloor : null;
     if (q.buoyHz > 0 && placedAssets?.floating && gpuSea && !gpuSea.ocean.failed && !buoyBusy && now - buoyAt > 1000 / q.buoyHz) {
       buoyAt = now;
       buoyBusy = true;
@@ -1130,13 +1174,16 @@ async function main(): Promise<void> {
       if (gpuSea.ocean.failed) {
         // the WebGPU device was lost (the GPU process restarted, the machine slept): the plane while a new one is made
         if (gpuSea.on) sea.visible = true;
+        terrainR?.setWaterMark(false);
         gpuSea.dispose();
         gpuSea = null;
         if (now - seaUpAt > 60000) seaRestarts = 0;
         if (seaRestarts++ < 4) setTimeout(() => startGpuSea(), 1000);
-        else seaNote = 'plain water: gpuocean keeps losing its WebGPU device (reload to try again)';
+        else seaNote = 'plain water: the water keeps losing its WebGPU device (reload to try again)';
       } else {
         if (!gpuSea.on) gpuSea.pass.enabled = false;
+        // (the inland water's mark only on a frame the pass reads it: below)
+        terrainR?.setWaterMark(false);
         // (the sea and the inland water are drawn each on its own: either can be hidden without the other)
         const inl = gpuSea.inland;
         if (gpuSea.on || inl?.on) {
@@ -1150,6 +1197,8 @@ async function main(): Promise<void> {
         const gain = gpuSea.pass.gain = gpuSea.gain * (sky.night ? gpuSea.nightGain : 1);
         if (gpuSea.on) {
           gpuSea.ocean.gain = gain;
+          // (the surroundings in it only within 400 m of the water: from higher a building's reflection is a few pixels)
+          gpuSea.ocean.env = gpuSea.env && p.y < 400;
           gpuSea.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
           gpuSea.pass.enabled = gpuSea.ocean.visible;
           // (under the sea: the view from inside the water; the sun's level as gpuocean keys its murk off it)
@@ -1159,14 +1208,43 @@ async function main(): Promise<void> {
             terrainR.u.uCaust.value.set(inWater ? pr.uwCaustics * (sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5))) : 0, (now / 1000) % 1000);
           }
           gpuSea.pass.under(gpuSea.ocean.camDepth, gpuSea.ocean.params as unknown as Parameters<typeof gpuSea.pass.under>[1], sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)));
+          // (the surroundings in the sea: marched in the pass only while switched on and drawn)
+          gpuSea.pass.env(gpuSea.ocean.envDrawn);
+          if (gpuSea.ocean.auxBytes !== seaAuxBytes) { memory.remove('oceanAux', seaAuxBytes); seaAuxBytes = gpuSea.ocean.auxBytes; memory.add('oceanAux', seaAuxBytes); }
         }
         // the inland water: a second frame, which the terrain lays on its own water
+        let underInland = false, inlandEnv = false, inlandAmt = 1;
+        gpuSea.pass.seaOn = gpuSea.on && gpuSea.ocean.visible;
         if (inl?.on) {
           inl.ocean.gain = gain;
+          // (the surroundings in it: the look worn says, a body's own; else the Water bodies group's switch; not from
+          // high up, nor from under it)
+          const worn = inl.looks.table[inl.looks.look] as unknown as { reflEnv?: number; reflEnvAmt?: number };
+          inl.ocean.env = (worn.reflEnv !== undefined ? worn.reflEnv > 0.5 : inl.env) && p.y < 400 && inl.ocean.camDepth < -0.2;
+          inlandAmt = worn.reflEnvAmt ?? inl.envAmount;
           inl.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
           inl.looks.update(dt);
           if (inl.ocean.visible) inlandFrame = inl;
+          // (the camera under it, where a body lets it: its frame and murk are laid as the sea's are, from its level)
+          if (inl.ocean.visible && inl.ocean.camDepth > -0.2) {
+            underInland = true;
+            inlandFrame = null;
+            gpuSea.pass.source(inl.ocean.texture, inl.scene.levelAt(p.x, p.z));
+            gpuSea.pass.under(inl.ocean.camDepth, inl.ocean.params as unknown as Parameters<typeof gpuSea.pass.under>[1], sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)));
+            gpuSea.pass.env(false);
+            gpuSea.pass.seaOn = true;
+            gpuSea.pass.enabled = true;
+          }
+          // (the surroundings in the inland water: the terrain marks the pixels it lays the frame on, the sea's pass
+          // reflects into them, so it runs for them even with no sea in view)
+          inlandEnv = inlandFrame !== null && inl.ocean.envDrawn;
+          if (inlandEnv) gpuSea.pass.enabled = true;
+          if (inl.ocean.auxBytes !== inlandAuxBytes) { memory.remove('oceanAux', inlandAuxBytes); inlandAuxBytes = inl.ocean.auxBytes; memory.add('oceanAux', inlandAuxBytes); }
         }
+        if (!underInland) gpuSea.pass.source(null);
+        gpuSea.pass.envInland(inlandEnv ? () => inl!.ocean.auxTexture : null, inl?.levelTex ?? null, inl?.levelRect ?? null);
+        gpuSea.pass.envAmount(gpuSea.envAmount, inlandAmt);
+        terrainR?.setWaterMark(inlandEnv);
         }
       }
     }

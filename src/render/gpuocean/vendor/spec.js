@@ -1,6 +1,6 @@
 // ACCRA: the SPEC table of gpuocean's src/ui.js (lines 21-230 of the working tree on 15 Oct 2026), cut out of the
 // panel code it sits in there and exported; nothing in it is changed. The editor's Sea and Inland water rows
-// (src/editor/modules/world.tsx) make their fields from its water groups (its groups tagged (s) act on the view from
+// (src/editor/panels/sea.tsx, waterBodies.tsx) make their fields from its water groups (its groups tagged (s) act on the view from
 // above the water, (uw) from under it, (b) on both).
 const SPEC = [
   {

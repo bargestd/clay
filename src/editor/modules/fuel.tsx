@@ -3,31 +3,29 @@
 // islands, totem or signs, or chosen in Fly-to, and only then becomes entities: the station (the canopy and its
 // islands) and, filed under it, its totem and its entry and exit signs, each picked on its own. Move (M) and Turn (R)
 // the station and everything moves with it; move or turn the totem or a sign alone; resize the canopy, set its
-// height, its islands and its brand in Properties; hide or delete any of them, add a totem or a sign. Each change is
-// saved as the station's edit (public/edits/world.json `fuel`: only what differs from its row), sent to the workers,
-// and the chunks it reaches are generated again (src/editor/regen.ts regenRect).
+// height, its islands and its brand in Properties (src/editor/panels/fuel.tsx); hide or delete any of them, add a
+// totem or a sign. Each change is saved as the station's edit (public/edits/world.json `fuel`: only what differs from
+// its row), sent to the workers, and the chunks it reaches are generated again (src/editor/regen.ts regenRect).
 import * as THREE from 'three';
 import { MENU_HIT, type MenuHitCandidate, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
 import { decomposeFrames } from '@sculptor/state/sceneGraph';
-import { Btn, Section, Select, Toggle } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, shown, teardown, worldOf, type AccraModule } from '../accra';
 import { EDITOR_LINE, FatLine } from '../fatLine';
 import { host } from '../host';
+import { cityShown } from './cityLayers';
 import { regenRect } from '../regen';
-import { Note, Row, setData, setDataStep } from '../ui/props';
 import { STATIONS } from '../../fuel/stations.gen';
 import { stationAsIs } from '../../fuel/index';
-import { LIVERIES, liveryOf } from '../../fuel/brands';
-import { BRAND_LABEL, stationName, type PlacePt } from '../../fuel/names';
+import { liveryOf } from '../../fuel/brands';
+import { stationName, type PlacePt } from '../../fuel/names';
 import type { FuelEdit, StationRow } from '../../fuel/types';
 import type { LayerKind } from '../../workers/protocol';
 
 const BY_ID = new Map(STATIONS.map((s) => [s.id, s]));
-const SID = (sid: string) => `fuel:${sid}`;
-const TID = (sid: string) => `fuel:${sid}:totem`;
+export const SID = (sid: string) => `fuel:${sid}`;
+export const TID = (sid: string) => `fuel:${sid}:totem`;
 const EID = (sid: string, k: number) => `fuel:${sid}:sign${k}`;
 /** the layers a station is in: its structure, its small parts, the roofs and walls round it, the kiosks by the road */
 const LAYERS: LayerKind[] = ['buildings', 'hdetail', 'bdetail', 'walls', 'detail'];
@@ -36,7 +34,7 @@ const norm360 = (d: number) => ((d % 360) + 360) % 360;
 
 const edits = (): Record<string, FuelEdit> => (host().worldEdits.data.fuel ??= {});
 /** the station as the data and the overrides have it (what an edit is measured against) */
-const baseOf = (sid: string): StationRow => stationAsIs(BY_ID.get(sid)!, undefined);
+export const baseOf = (sid: string): StationRow => stationAsIs(BY_ID.get(sid)!, undefined);
 /** the station as it stands now, with its saved edit */
 const asIs = (sid: string): StationRow => stationAsIs(BY_ID.get(sid)!, edits()[sid]);
 
@@ -101,7 +99,7 @@ export function selectFuelStation(sid: string): void {
 
 // ------------------------------------------------------------------ the row the entities say, and its edit
 /** the station's row from its entities (the station's placement and settings, its totem's and signs' places) */
-function rowOf(sid: string): StationRow {
+export function rowOf(sid: string): StationRow {
   const all = useEditor.getState().entities, st = all[SID(sid)];
   const row: StationRow = { ...asIs(sid) };
   if (!st) return row;
@@ -204,7 +202,8 @@ function boxHit(ray: THREE.Ray, x: number, y: number, g: number, bearing: number
 }
 
 function fuelHit(probe: MenuProbe): MenuHitCandidate | null {
-  if (!host().q.fuel) return null;
+  // (a station is drawn with the buildings: not while the City's Buildings are hidden from the view)
+  if (!host().q.fuel || !cityShown('buildings')) return null;
   const ray = probe.ray, t = host().terrain;
   let best: MenuHitCandidate | null = null;
   for (const s of rowsNow()) {
@@ -263,10 +262,8 @@ function redraw(): void {
   drawOutline(sid && s.editing ? rowOf(sid) : null);
 }
 
-// ------------------------------------------------------------------ Properties
-const BRANDS = [...Object.keys(LIVERIES), 'generic'].map((b) => ({ value: b, label: BRAND_LABEL[b] ?? (b === 'generic' ? 'Other (generic)' : b) }));
-
-function addSign(sid: string, kind: 0 | 1 | 'totem'): void {
+// ------------------------------------------------------------------ what Properties does (src/editor/panels/fuel.tsx)
+export function addSign(sid: string, kind: 0 | 1 | 'totem'): void {
   const s = rowOf(sid), st = useEditor.getState().entities[SID(sid)];
   if (!st) return;
   // in front of the canopy, on its road side if it has a totem, else beside it
@@ -289,7 +286,7 @@ function addSign(sid: string, kind: 0 | 1 | 'totem'): void {
 }
 
 /** the station back as the data has it: its edit cleared, its entities made again */
-function reset(sid: string): void {
+export function reset(sid: string): void {
   const s = useEditor.getState();
   s.pushHistory(`Reset ${nameOf(asIs(sid))}`);
   const before = asIs(sid);
@@ -302,67 +299,6 @@ function reset(sid: string): void {
   selectFuelStation(sid);
   const a = reach(before), b = reach(asIs(sid)), m = 100;
   regenRect(LAYERS, Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[2], b[2]) + m, Math.max(a[3], b[3]) + m);
-}
-
-function Slider({ e, k, label, min, max, step }: { e: EntityBase; k: string; label: string; min: number; max: number; step: number }) {
-  return <HistorySlider label={label} value={Number(e.data[k])} min={min} max={max} step={step} onChange={(v) => setData(e.id, k, v)} />;
-}
-
-function FuelProps({ entity: e }: { entity: EntityBase }) {
-  const sid = String(e.data.sid), part = String(e.data.part);
-  const st = useEditor((s) => s.entities[SID(sid)]);
-  const s = useEditor.getState();
-  const row = rowOf(sid), base = baseOf(sid);
-  const pick = (id: string) => s.select([id]);
-  if (part === 'totem' || part === 'sign') {
-    return (
-      <>
-        <Section title={part === 'totem' ? 'Totem' : 'Entry or exit sign'}>
-          <Row label="Station">{st?.name ?? sid}</Row>
-          {part === 'sign' && (
-            <Select label="Says" value={String(e.data.kind)} options={[{ value: '0', label: 'Entry' }, { value: '1', label: 'Exit' }]}
-              onChange={(v) => setDataStep(e.id, 'kind', Number(v), 'Entry or exit')} />
-          )}
-        </Section>
-        <div className="btn-row">
-          <Btn onClick={() => pick(SID(sid))}>Select the station</Btn>
-          <Btn onClick={() => s.removeEntities([e.id])}>Remove</Btn>
-        </div>
-        <Note>Move (M) and Turn (R) place it on its own; the station's own move takes it along.</Note>
-      </>
-    );
-  }
-  const moved = Math.hypot(row.x - base.x, row.y - base.y);
-  return (
-    <>
-      <Section title="Fuel station">
-        <Row label="OSM">{sid}</Row>
-        {base.n && <Row label="Name">{base.n}</Row>}
-        <Select label="Brand" value={String(e.data.b)} options={BRANDS} onChange={(v) => setDataStep(e.id, 'b', v, 'Brand')} />
-        <Row label="Moved">{moved > 0.05 ? `${moved.toFixed(1)} m` : 'no'}</Row>
-        <Row label="Facing">{`${Math.round(row.h)}°`}</Row>
-      </Section>
-      <Section title="Canopy">
-        <Slider e={e} k="L" label="Length (m)" min={0} max={60} step={0.1} />
-        <Slider e={e} k="D" label="Depth (m)" min={0} max={30} step={0.1} />
-        <Slider e={e} k="H" label="Height to the soffit (m)" min={3.5} max={8} step={0.1} />
-        <Slider e={e} k="per" label="Islands along it" min={1} max={8} step={1} />
-        <Slider e={e} k="rows" label="Rows of islands" min={1} max={4} step={1} />
-        {base.fp && <Toggle label="Show the building it stood on" value={e.data.keep === true} onChange={(v) => setDataStep(e.id, 'keep', v, 'Show the building it stood on')} />}
-      </Section>
-      <div className="btn-row">
-        {s.entities[TID(sid)] ? <Btn onClick={() => pick(TID(sid))}>Totem</Btn> : <Btn onClick={() => addSign(sid, 'totem')}>Add totem</Btn>}
-        <Btn onClick={() => addSign(sid, 0)}>Add entry sign</Btn>
-        <Btn onClick={() => addSign(sid, 1)}>Add exit sign</Btn>
-      </div>
-      <div className="btn-row">
-        <Btn onClick={() => { s.pushHistory(e.visible ? 'Hide station' : 'Show station'); s.updateEntity(e.id, { visible: !e.visible }); }}>{e.visible ? 'Hide' : 'Show'}</Btn>
-        <Btn onClick={() => reset(sid)}>Reset to the data</Btn>
-      </div>
-      <Note>Move (M) and Turn (R): the canopy, its islands, totem and signs go together. Click the totem or a sign to place
-        it alone. Length 0 leaves only the pumps. Saved with the world edits; the chunks round it are made again.</Note>
-    </>
-  );
 }
 
 // ------------------------------------------------------------------ the module
@@ -438,7 +374,6 @@ export function fuelModule(): AccraModule {
     editing(on) { if (!on) drawOutline(null); else redraw(); },
     materialise(hit) { materialiseStation((hit.subject as { sid: string }).sid); },
     contextMenu: { hitTest: fuelHit, provider: () => null },
-    PropertiesComponent: FuelProps,
   };
 }
 

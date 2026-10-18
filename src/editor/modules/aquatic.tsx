@@ -12,12 +12,9 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { Btn, Section } from '@sculptor/ui/controls';
-import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { entity, shown, type AccraModule } from '../accra';
 import { host } from '../host';
-import { Note, Row, setData, setDataStep } from '../ui/props';
-import { addDrawTool, addOutlineOwner, areaOf, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
+import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
 import { setZoneAssets } from './placedAssets';
 import { setZoneFx } from './fx';
 import { setZoneSounds } from './sound';
@@ -26,8 +23,8 @@ import { place } from '../../render/placeWorker';
 import type { AquaticRec, AssetPlace, FxPlace, SoundPlace } from '../../data/worldEdits';
 
 const GROUP = 'g:aquatic';
-const isZone = (e: EntityBase) => e.kind === 'aquatic' && e.data.zone === true;
-const ringOf = (e: EntityBase) => (e.data.ring as Pt[] | undefined) ?? [];
+export const isZone = (e: EntityBase) => e.kind === 'aquatic' && e.data.zone === true;
+export const ringOf = (e: EntityBase) => (e.data.ring as Pt[] | undefined) ?? [];
 
 function groupEntity(): EntityBase { return entity({ id: GROUP, name: 'Fishing beaches', kind: 'group', data: { undeletable: true } }); }
 
@@ -46,10 +43,11 @@ addOutlineOwner({
   label: () => 'Reshape fishing beach',
 });
 
-const counts = new Map<string, string>();
+/** what is on each beach now, and (a hook) a beach's pane drawn again when it changes */
+export const counts = new Map<string, string>();
 const subs = new Set<() => void>();
 let version = 0;
-const useCounts = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => version);
+export const useCounts = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => version);
 
 /** a zone's record from its row */
 function recOf(e: EntityBase): AquaticRec {
@@ -93,7 +91,7 @@ function beachSounds(id: string, ring: Pt[]): SoundPlace[] {
   ];
 }
 
-// ------------------------------------------------------------------ picking, properties
+// ------------------------------------------------------------------ picking
 function hitTest(probe: MenuProbe): MenuHitCandidate | null {
   const g = groundPointUnder(probe.ray);
   if (!g) return null;
@@ -107,25 +105,6 @@ const editingIt = (): EntityBase | null => {
   const s = useEditor.getState(), e = s.entities[s.selectedIds[0] ?? ''];
   return s.editing && e && isZone(e) && s.selectedIds.length === 1 ? e : null;
 };
-
-function ZoneProps({ entity: e }: { entity: EntityBase }) {
-  useCounts();
-  const d = e.data;
-  return (
-    <>
-      <Section title="Fishing beach">
-        <Row label="Area">{(areaOf(ringOf(e)) / 1e4).toFixed(2)} ha</Row>
-        {counts.get(e.id) ? <Row label="Now">{counts.get(e.id)}</Row> : null}
-        <HistorySlider label="Canoes drawn up" history="Canoes" value={Number(d.beached)} min={0} max={60} step={1} onChange={(v) => setData(e.id, 'beached', v)} />
-        <HistorySlider label="Canoes afloat" history="Canoes" value={Number(d.afloat)} min={0} max={40} step={1} onChange={(v) => setData(e.id, 'afloat', v)} />
-        <HistorySlider label="Fish smokers" history="Smokers" value={Number(d.smokers)} min={0} max={30} step={1} onChange={(v) => setData(e.id, 'smokers', v)} />
-        <HistorySlider label="Umbrellas" history="Umbrellas" value={Number(d.umbrellas)} min={0} max={30} step={1} onChange={(v) => setData(e.id, 'umbrellas', v)} />
-        <Btn onClick={() => setDataStep(e.id, 'seed', Math.floor(Math.random() * 1e6), 'Lay out again')}>Lay out again</Btn>
-      </Section>
-      <Note>Draw it over the beach and the water: canoes are drawn up on the sand with their bows to the sea, others ride the swell off it, the smokers stand back from the water. They are the beach's: a change lays them out again. Drag a round handle to reshape it.</Note>
-    </>
-  );
-}
 
 // ------------------------------------------------------------------ the module
 export function aquaticModule(): AccraModule {
@@ -174,7 +153,6 @@ export function aquaticModule(): AccraModule {
       return true;
     },
     contextMenu: { hitTest, provider: () => null },
-    PropertiesComponent: ({ entity: e }) => (isZone(e) ? <ZoneProps entity={e} /> : null),
   };
 }
 const timers = new Map<string, ReturnType<typeof setTimeout>>();

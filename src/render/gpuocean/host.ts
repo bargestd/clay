@@ -34,6 +34,8 @@ const CAPILLARY_SIGMA_RHO = 7.4e-5;
 const CAP_DISPERSION = 1.5;
 /** linear radiance with headroom, so the game's exposure and tone mapping see what gpuocean computed */
 const FORMAT: GPUTextureFormat = 'rgba16float';
+/** the surface's second target (its normal, roughness and foam for the reflection of the surroundings) */
+const AUX_FORMAT: GPUTextureFormat = 'rgba8unorm';
 /** the local frame's origin moves in steps of this (a whole number of foam-buffer texels and foam-plate tiles) */
 const ORIGIN_STEP = 1000;
 /** the chain's mainland columns (vendor/chain.js MAIN_COLS) */
@@ -46,29 +48,7 @@ const QUALITY: Record<string, { cell: number; linearCells: number; gridN: number
   ultra: { cell: 0.28, linearCells: 229, gridN: 656, ribbonCells: 190, maxLayers: 8, lodScale: 1.6 },
 };
 
-/**
- * gpuocean's panel parameters at their defaults (src/ui.js SPEC), except where Accra's sea differs from its scene:
- * - waveDir: the swell runs in from the south-west;
- * - wavelength 22 (10), amplitude 0.3 (0.2), layers 8 (5): gpuocean's camera sat a few metres above a cove, this one
- *   flies; a longer sea keeps its waves and whitecaps readable from a few hundred metres up (10 m waves are under a
- *   pixel from there, and the whitecaps stopped at a line 1 km out);
- * - cloudCover 0: the sky above this sea is the game's, which the reflections take (vendor ocean.wgsl accraSky); a
- *   deck of gpuocean's own would not be the one overhead, and its march is most of the shader's cost.
- */
-export const OCEAN_PARAMS: OceanParams = {
-  quality: 'high',
-  skyTurbidity: 2.6, rayleigh: 1.1, intensity: 1,
-  cloudCover: 0, cloudAltitude: 1800, cloudThickness: 700, cloudDensity: 0.04, cloudScale: 1400, cloudSoftness: 0.2, cloudDetail: 0.6,
-  cloudAnvil: 0.2, cloudAbsorption: 0.15, cloudAmbient: 1, cloudWindSpeed: 7, cloudWindDir: 0, cloudShear: 0.25, cloudShadow: 0.7,
-  wavelength: 22, amplitude: 0.3, choppiness: 1.5, layers: 8, spread: 40, waveDir: -70, dispersion: 1, lean: 0.5,
-  ripple: 0.2, rippleScale: 0.5, rippleAniso: 0.8, rippleBias: 0.8,
-  sCaustics: 1, sChlorophyll: 1, sTurbidity: 0.12, sss: 1.5, depth: 8,
-  uwTurbidity: 0.35, uwFog: 1, uwCaustics: 1.2, distortionStrength: 1, distortionScale: 1, particleDensity: 0.35, rippleStrength: 0.6, waterlineThickness: 0.3,
-  chlorophyll: 0.4,
-  plate: 'sparse', foam: 0.6, foamLife: 4, shoreWidth: 1, lapOvershoot: 0.6, noiseScale: 1, noiseSpeed: 1, laceLow: 0.12, laceHigh: 0.35,
-  crestStart: 0.72, crestFull: 0.97, opacity: 1, crestScale: 1, surgeRate: 1, contactWidth: 0.5, streaks: 0.5, persistence: 1,
-  pause: false, wireframe: false,
-};
+export { OCEAN_PARAMS } from './params';
 
 /** a half-float grid over a rectangle of the world (rows north first, bounds as xmin, ymin, xmax, ymax in local
  *  metres), with its coarser levels if it has any (each half the size of the one before, rounded down) */
@@ -104,6 +84,8 @@ export interface WaterScene {
   heights: readonly [number, number];
   /** whether any of this water can be on screen */
   inView(camera: THREE.PerspectiveCamera): boolean;
+  /** inland water: the height of its surface at world (x, z), NaN where there is none (the camera's depth under it) */
+  levelAt?(x: number, z: number): number;
   /** whether a rectangle of the world (min x, min z, max x, max z) holds any of this water; null = any may */
   occupied: ((x0: number, z0: number, x1: number, z1: number) => boolean) | null;
 }
@@ -131,6 +113,9 @@ export interface GpuOceanOptions {
   refraction: number;
   /** whether the wave foam buffer is simulated (whitecaps; not worth it on water without them) */
   foam: boolean;
+  /** whether the surface can also hand over its normal, roughness and foam (the game's reflection of the surroundings
+   *  in it, composite.ts envSea: a second target, drawn while `env` is on) */
+  aux?: boolean;
 }
 
 interface Targets { depth: GPUTexture; msaa: GPUTexture | null; refrColor: GPUTexture; refrDepth: GPUTexture }
@@ -196,6 +181,8 @@ export class GpuOcean {
   private bedTex: GPUTexture | null = null;
   /** and beyond it (the scene's bedRing) */
   private bedRingTex: GPUTexture | null = null;
+  /** inland water: the distance to its banks (the scene's shore), which the editor's hidden bodies are written into */
+  private shoreTex: GPUTexture | null = null;
 
   /** the wave noise the layers scroll (the same for every instance), copied, for what floats (src/gen/place/buoy.ts) */
   waveNoise(): { size: number; heights: Float32Array[] } {
@@ -218,6 +205,13 @@ export class GpuOcean {
     this.device.queue.writeTexture({ texture: this.bedTex, origin: [i0, j0] }, data as Uint16Array<ArrayBuffer>, { bytesPerRow: w * 2 }, [w, h]);
   }
 
+  /** inland water: a rectangle of its shore field (texels from the north-west, half floats), rewritten where the
+   *  editor hides a body (src/render/gpuocean/hidden.ts: its cells read as land, so no water is drawn there) */
+  setShore(i0: number, j0: number, w: number, h: number, data: Uint16Array): void {
+    if (!this.shoreTex || this.failed) return;
+    this.device.queue.writeTexture({ texture: this.shoreTex, origin: [i0, j0] }, data as Uint16Array<ArrayBuffer>, { bytesPerRow: w * 2 }, [w, h]);
+  }
+
   /** the whole sea bed made again (the sea's extent reshaped: src/render/water/seaExtent.ts), both textures */
   setBeds(detail: Uint16Array, ring: Uint16Array): void {
     if (!this.bedTex || !this.bedRingTex || this.failed) return;
@@ -227,6 +221,21 @@ export class GpuOcean {
   }
   /** the ocean frame as the game's texture (premultiplied linear radiance, coverage in alpha, first row at the top) */
   texture: THREE.Texture;
+  /** with `aux`: the surface's normal x, z (0.5 + 0.5 n), its unresolved roughness and, in alpha, the share of it not
+   *  under foam (the three premultiplied by it), as the game's texture; drawn and uploaded only while `env` is on */
+  auxTexture: THREE.Texture | null = null;
+  /** the surroundings are reflected (the editor's switch): the surface draws its second target */
+  env = false;
+  /** the second target is there to read (drawn this frame or one of the last `envEvery`: the composite marches then) */
+  envDrawn = false;
+  /** the second target is drawn and uploaded every this many frames (the normals move a few centimetres a frame;
+   *  it is mostly the upload that costs) */
+  envEvery = 1;
+  /** bytes of the second target on the game's side once it has been uploaded at this size (0 before) */
+  auxBytes = 0;
+  private envFrame = 0;
+  private readonly auxCanvas: OffscreenCanvas | null = null;
+  private readonly auxContext: GPUCanvasContext | null = null;
   /** set when the device is lost: the game falls back */
   failed = false;
   /** ms of the last frame's CPU side (the chain, the uniforms, encoding) */
@@ -258,6 +267,9 @@ export class GpuOcean {
   readonly skip = { floor: false, foam: false, ribbon: false };
   /** look-dev: reflect gpuocean's own sky (Preetham, and its cloud deck if `params.cloudCover` > 0) instead of the game's */
   ownSky = false;
+  /** how much of the sky's reflection and of the sun's glitter the surface shows (the editor's reflection switches;
+   *  1 is gpuocean's own; vendor ocean.wgsl, accra.frame.zw): a uniform each, nothing compiled */
+  readonly refl = { sky: 1, sun: 1 };
   private readonly c4 = new Float32Array(4);
   private targets: Targets | null = null;
   private readonly origin: [number, number] = [NaN, NaN];
@@ -295,6 +307,12 @@ export class GpuOcean {
     this.context = this.canvas.getContext('webgpu') as GPUCanvasContext;
     this.context.configure({ device, format: FORMAT, alphaMode: 'premultiplied' });
     this.texture = this.makeTexture();
+    if (o.aux) {
+      this.auxCanvas = new OffscreenCanvas(4, 4);
+      this.auxContext = this.auxCanvas.getContext('webgpu') as GPUCanvasContext;
+      this.auxContext.configure({ device, format: AUX_FORMAT, alphaMode: 'premultiplied' });
+      this.auxTexture = this.makeAuxTexture();
+    }
 
     let lastTex: GPUTexture | null = null;
     const r16 = (data: Uint16Array, w: number, h: number, mips: Uint16Array[] = []): GPUTextureView => {
@@ -308,6 +326,7 @@ export class GpuOcean {
     };
     const grid = (g: Grid16 | null) => (g ? r16(g.data, g.w, g.h, g.mips) : r16(new Uint16Array(1), 1, 1));
     const coastView = grid(scene.shore);
+    if (scene.level && scene.shore) this.shoreTex = lastTex;
     this.accra = device.createBuffer({ size: this.accraData.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const bedDetailView = grid(scene.bedDetail);
     // (kept: the editor's sculpting of the sea bed is written into it, setBed; and both are made again when the sea's
@@ -333,7 +352,8 @@ export class GpuOcean {
     this.ocean = new Ocean(device, atmosphereCode + waveCommonCode + oceanCode, this.waveField.texture, this.capField.texture,
       this.foam.views, this.filmFoam.views, foamPattern, foamPlates, this.chain.view, this.chain.coastView,
       coastView, this.coast.mainTableView, this.clouds.buffer, FORMAT,
-      { gridN: q.gridN, ribbonCells: q.ribbonCells, cell: q.cell, linearCells: q.linearCells, sampleCount: o.samples, accra });
+      { gridN: q.gridN, ribbonCells: q.ribbonCells, cell: q.cell, linearCells: q.linearCells, sampleCount: o.samples, accra,
+        ...(o.aux ? { auxFormat: AUX_FORMAT } : {}) });
     this.foam.bind(this.ocean.uniform, this.waveField.texture, null, coastView, [
       { binding: 13, resource: accra.bedDetailView }, { binding: 14, resource: accra.bedRingView }, { binding: 16, resource: { buffer: this.accra } }]);
     this.filmFoam.bind(this.ocean.uniform, null, this.chain.view, null);
@@ -381,6 +401,20 @@ export class GpuOcean {
     return tex;
   }
 
+  private makeAuxTexture(): THREE.Texture {
+    const tex = new THREE.Texture(this.auxCanvas as unknown as HTMLCanvasElement);
+    tex.format = THREE.RGBAFormat;
+    tex.type = THREE.UnsignedByteType;
+    tex.internalFormat = 'RGBA8';
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.generateMipmaps = false;
+    tex.flipY = false;
+    tex.premultiplyAlpha = true;
+    return tex;
+  }
+
   /** everything that depends on the frame's size; the refraction target is single-sampled (it is only ever sampled at
    *  a wobbling offset and multiplied by extinction) */
   private resize(w: number, h: number): void {
@@ -403,6 +437,13 @@ export class GpuOcean {
     // (the game's texture has immutable storage: a new one for a new size)
     this.texture.dispose();
     this.texture = this.makeTexture();
+    if (this.auxCanvas && this.auxTexture) {
+      this.auxCanvas.width = w;
+      this.auxCanvas.height = h;
+      this.auxTexture.dispose();
+      this.auxTexture = this.makeAuxTexture();
+      this.auxBytes = 0;
+    }
   }
 
   /** the frame of reference follows the camera in whole kilometres; everything held in local coordinates moves with it */
@@ -481,6 +522,7 @@ export class GpuOcean {
       a[28] = sky.top.r * g; a[29] = sky.top.g * g; a[30] = sky.top.b * g; a[31] = 1;
       a[32] = sky.horizon.r * g; a[33] = sky.horizon.g * g; a[34] = sky.horizon.b * g; a[35] = sky.glow * g;
     } else a[31] = 0;
+    a[38] = this.refl.sky; a[39] = this.refl.sun;
     device.queue.writeBuffer(this.accra, 0, a);
 
     // the game's projection is OpenGL's clip space (z in -1..1); gpuocean's is WebGPU's (0..1). Then the view, and the
@@ -505,7 +547,9 @@ export class GpuOcean {
     if (film > 0 || !chain.juncWorld) chain.update(waveDt, params, (x, z) => sampleWaveLevel(x, z, noise, waveField, ocean.layerCache), eye[0], eye[2]);
     else chain.lastShift = 0;
     // which side of the surface the camera is on, in metres (the game keeps it above; negative in air)
-    const camDepth = sampleWaveHeight(eye[0], eye[2], noise, waveField, ocean.layerCache) - eye[1];
+    // (inland water's surface is its body's level: the camera's depth is taken from there; NaN, none here)
+    const lvlCam = this.o.scene.levelAt ? this.o.scene.levelAt(p.x, p.z) : 0;
+    const camDepth = lvlCam === lvlCam ? sampleWaveHeight(eye[0], eye[2], noise, waveField, ocean.layerCache) - (eye[1] - lvlCam) : -1e9;
     this.camDepth = camDepth;
     const q = QUALITY[params.quality] ?? QUALITY.high;
     // (the deck lives in world coordinates: vendor/shaders/atmosphere.wgsl cloudShade)
@@ -561,18 +605,23 @@ export class GpuOcean {
     // the surface: the open-sea grid, then the shore ribbon along the traced coast. Nothing else of gpuocean's scene is
     // drawn: where there is no water the frame stays transparent and the game's own picture shows.
     const frame = this.context.getCurrentTexture().createView();
+    // (with the surroundings reflected, the surface's second target too: single-sampled, as the game draws it)
+    const envOn = this.env && this.auxContext !== null && ocean.envGridPipeline !== undefined && !targets.msaa;
+    // (drawn the first frame it is on, then every envEvery frames)
+    const env = envOn && (!this.envDrawn || ++this.envFrame % this.envEvery === 0);
     const pass = encoder.beginRenderPass({
       colorAttachments: [targets.msaa
         ? { view: targets.msaa.createView(), resolveTarget: frame, loadOp: 'clear', storeOp: 'discard', clearValue: { r: 0, g: 0, b: 0, a: 0 } }
-        : { view: frame, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+        : { view: frame, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } },
+      ...(env ? [{ view: this.auxContext!.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } } as GPURenderPassColorAttachment] : [])],
       depthStencilAttachment: { view: targets.depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 },
     });
     pass.setBindGroup(0, ocean.bindGroups[foam.index]);
     pass.setBindGroup(1, ocean.filmGroups[filmFoam.index]);
-    pass.setPipeline(ocean.fillGridPipeline);
+    pass.setPipeline(env ? ocean.envGridPipeline! : ocean.fillGridPipeline);
     drawGrid(pass);
     if (film > 0 && !this.skip.ribbon) {
-      pass.setPipeline(ocean.fillRibbonPipeline);
+      pass.setPipeline(env ? ocean.envRibbonPipeline! : ocean.fillRibbonPipeline);
       pass.setVertexBuffer(0, ocean.ribbonVertexBuffer);
       pass.setIndexBuffer(ocean.ribbonTriIndices, 'uint32');
       pass.drawIndexed(ocean.ribbonTriCount);
@@ -580,6 +629,8 @@ export class GpuOcean {
     pass.end();
     device.queue.submit([encoder.finish()]);
     this.texture.needsUpdate = true;
+    this.envDrawn = envOn && (env || this.envDrawn);
+    if (env) { this.auxTexture!.needsUpdate = true; this.auxBytes = w * h * 4; }
     this.cpuMs += (performance.now() - t0 - this.cpuMs) * 0.05;
   }
 

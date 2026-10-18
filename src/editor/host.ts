@@ -2,6 +2,7 @@
 // the editor (src/editor/boot.tsx, loaded only then, as its own chunk); the editor reaches the game through nothing
 // else. Systems that load later (the sea, street life, the vegetation) are getters that answer null until they exist.
 // Map coordinates are local metres, x east and y north; three.js coordinates are X east, Y up, Z = -north.
+import type { BedShape } from '../render/water/seaBed';
 import type * as THREE from 'three';
 import type { FreeCamera } from '../camera/freecam';
 import type { MouseNav } from '../camera/mouseNav';
@@ -31,6 +32,7 @@ import type { Structures } from '../roads/structures';
 import type { AreaEdit } from '../roads/types';
 import type { SurfacePatches, WayIndex } from '../roads/ways';
 import type { Streaming } from '../stream/streaming';
+import type { CityLayer, CityLayerStats } from '../stream/cityLayers';
 import type { Labels } from '../ui/labels';
 import type { PerfOverlay } from '../ui/perf';
 import type { GenPool } from '../workers/pool';
@@ -107,6 +109,9 @@ export interface EditorHost {
   readonly dataRoot: string;
   terrainR(): TerrainRenderer | null;
   gpuSea(): GpuSea | null;
+  /** the sea bed shaped (the Sea's Properties, Sea bed; null: the pipeline's), made in the water worker and handed to
+   *  the terrain, gpuocean and the place worker (src/render/water/seaBed.ts) */
+  shapeSeaBed(shape: BedShape | null): Promise<void>;
   /** inland water's flat surface where gpuocean does not draw it (Low, Medium: src/render/water/inlandSurface.ts):
    *  made again from these outlines and levels, and shown or hidden; `bed`: the terrain draws the beds, not its painted
    *  water (some water is hidden); nothing where there is no such surface */
@@ -137,6 +142,11 @@ export interface EditorHost {
   onAreas(areas: AreaEdit[]): void;
   /** called every frame while the editor is mounted (it must stay cheap: a few uniforms, no allocation) */
   setFrameHook(fn: ((dt: number) => void) | null): void;
+  /** one of the city's own layers (buildings, roads, street detail, trees, walls, power lines, signals) shown or hidden
+   *  as a whole, what is loaded and what streams in later (src/stream/cityLayers.ts); nothing a frame either way */
+  cityLayer(name: CityLayer, shown: boolean): void;
+  /** what a city layer holds now: chunks loaded, their triangles and things, its props */
+  cityLayerStats(name: CityLayer): CityLayerStats;
 }
 
 let current: EditorHost | null = null;

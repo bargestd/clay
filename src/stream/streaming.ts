@@ -275,6 +275,9 @@ export class Streaming {
   readonly totalBuildings: number;
   /** layers kept off for now (roads and street detail wait until the city is flyable) */
   readonly held = new Set<LayerKind>();
+  /** the parts of the city taken out of the view (`setShown`): a layer's objects whose names start with a prefix,
+   *  each part held in a group outside the scene */
+  private readonly away = new Map<string, { kind: LayerKind; prefix: string; hold: THREE.Group }>();
 
   constructor(frame: Frame, manifest: Manifest, private readonly pool: GenPool, private readonly scene: THREE.Scene,
     specs: LayerSpec[], private readonly q: Quality) {
@@ -431,6 +434,38 @@ export class Streaming {
     this.refresh(this.layers.map((l) => l.spec.kind), -Infinity, -Infinity, Infinity, Infinity);
   }
 
+  /**
+   * Take a layer's objects whose names start with `prefix` ('' for all of them; detail_ or cables_ of the street
+   * detail) out of the scene, those loaded now and those that stream in later, or put them back (the editor's Layers
+   * eye on a part of the city: src/stream/cityLayers.ts). Out of the scene they wait in a group of their own, so no
+   * pass draws, shadows, reflects or picks them, and what else shows or hides them by `visible` (an isolated block, a
+   * layer's own distance test) keeps its say. Nothing is done a frame either way: a change walks the layer's slots once.
+   */
+  setShown(kind: LayerKind, prefix: string, on: boolean): void {
+    const key = `${kind}:${prefix}`, a = this.away.get(key);
+    if (on) {
+      if (!a) return;
+      this.away.delete(key);
+      for (const o of a.hold.children.slice()) this.scene.add(o);
+      return;
+    }
+    const l = this.byKind.get(kind);
+    if (a || !l) return;
+    const hold = new THREE.Group();
+    hold.name = `away_${key}`;
+    this.away.set(key, { kind, prefix, hold });
+    const take = (at: Attached | null | undefined) => {
+      if (at) for (const o of at.objects) if (o.parent === this.scene && o.name.startsWith(prefix)) hold.add(o);
+    };
+    for (const s of l.slots) { take(s.att); take(s.old); }
+  }
+
+  /** where an object streamed in goes: the scene, or the group holding its part while that is out of the view */
+  private home(l: Layer, o: THREE.Object3D): THREE.Object3D {
+    if (this.away.size) for (const a of this.away.values()) if (a.kind === l.spec.kind && o.name.startsWith(a.prefix)) return a.hold;
+    return this.scene;
+  }
+
   /** a refreshed chunk's old objects go (its new ones are in, it turned out empty, or it was let go) */
   private dropOld(l: Layer, i: number): void {
     const s = l.slots[i], a = s.old;
@@ -438,7 +473,7 @@ export class Streaming {
     s.old = null;
     l.nItems -= a.items; l.nTris -= a.tris; l.nBytes -= a.bytes;
     for (const o of a.objects) {
-      this.scene.remove(o);
+      o.removeFromParent();                     // (the scene, or the group of a part out of the view)
       if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
     }
     l.spec.detach?.(l.cells[i], a);
@@ -563,7 +598,7 @@ export class Streaming {
     for (const o of a.objects) {
       o.matrixAutoUpdate = false;
       o.updateMatrix();
-      this.scene.add(o);
+      this.home(l, o).add(o);
     }
     s.att = a; s.state = 'ready';
     l.nReady++; l.nItems += a.items; l.nTris += a.tris; l.nBytes += a.bytes;
@@ -581,7 +616,7 @@ export class Streaming {
       const a = s.att;
       l.nReady--; l.nItems -= a.items; l.nTris -= a.tris; l.nBytes -= a.bytes;
       for (const o of a.objects) {
-        this.scene.remove(o);
+        o.removeFromParent();
         if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) o.geometry.dispose();
       }
       l.spec.detach?.(l.cells[i], a);

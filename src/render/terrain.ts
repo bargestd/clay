@@ -52,6 +52,10 @@ export interface TerrainOptions {
 
 const fract = (x: number) => x - Math.floor(x);
 
+/** the scene's alpha where the terrain lays the inland water's frame (setWaterMark): between 0.05 and 0.2, below the
+ *  glass's marks (lighting/ssr.ts: 0.25 to 0.75) and above nothing else */
+export const WATER_MARK = 0.125;
+
 export class TerrainRenderer {
   /** the terrain in the scene: full patches and quarter patches, one material */
   readonly object = new THREE.Group();
@@ -75,6 +79,8 @@ export class TerrainRenderer {
     /** gpuocean's inland water (setWater): its frame for this view, the size of the drawing buffer it was rendered
      *  for, scene radiance per unit of its own, and whether this render takes it */
     uWaterTex: { value: null as THREE.Texture | null }, uWaterRes: { value: new THREE.Vector2(1, 1) }, uWaterGain: { value: 1 }, uWaterOn: { value: 0 },
+    /** 1: the pixels the inland frame covers are marked in the scene's alpha (setWaterMark) */
+    uWaterMark: { value: 0 },
     /** 1 while gpuocean is the water (setWaterOwned): the terrain then never paints water of its own, only the wet bed */
     uWaterOwn: { value: 0 },
     /** the camera under the sea: the light's caustic web on the bed (x its strength, gpuocean's under-water caustics times
@@ -242,6 +248,7 @@ export class TerrainRenderer {
           if (uWaterOn > 0.5 && gWet > 0.02) {
             vec4 wo = texture2D(uWaterTex, vec2(gl_FragCoord.x, uWaterRes.y - gl_FragCoord.y) / uWaterRes);
             gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - gWet * wo.a) + gWet * wo.rgb * uWaterGain;
+            if (uWaterMark > 0.5 && gWet * wo.a > 0.5) gl_FragColor.a = ${WATER_MARK.toFixed(3)};
           }
           #endif
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
@@ -328,6 +335,70 @@ export class TerrainRenderer {
    * `h` = -Infinity draws everything (no sea drawn: the debug views).
    */
   setSeaCull(h: number): void { this.u.uSeaCull.value = Math.max(h, -1e9); }
+
+  /**
+   * The heightmaps' rows [j0, j1) of each grid changed in place (the editor's sea bed, src/render/water/seaBed.ts),
+   * with new slope maps and culling boxes for them. Only those rows go to the GPU (and each slope level's share of
+   * them), and not all at once: some 16 MB for the whole sea, which Chromium's 16 MB transfer buffer to its GPU process
+   * took 0.73 s to pass in one frame. They go at `rateMB` a second (Quality.stageRateMB, the rate the streaming keeps
+   * to), a share each frame (sendRows); the bed under the water is a mix of old and new rows for a second or so. The
+   * boxes only grow (a box a little too big costs a node drawn, one too small a hole).
+   */
+  setHeights(renderer: THREE.WebGLRenderer, rowsD: readonly [number, number], rowsR: readonly [number, number], slopeD: SlopeLevel[], slopeR: SlopeLevel[], nb: Float32Array,
+    rateMB: number): void {
+    this.rowRenderer = renderer;
+    this.rowRate = rateMB * 1048576;
+    const u = this.u, gl = renderer.getContext() as WebGL2RenderingContext;
+    // (a newer bed replaces what is still waiting of an older one)
+    this.rows.length = 0;
+    const add = (tex: THREE.DataTexture, level: number, w: number, h: number, j0: number, j1: number, data: Uint16Array, ch: number, format: number, type: number) => {
+      const a = Math.max(0, Math.min(h, j0)), b = Math.max(a, Math.min(h, j1));
+      if (b > a) this.rows.push({ tex, level, w, j: a, j1: b, data, ch, format, type });
+    };
+    add(u.uHD.value as THREE.DataTexture, 0, this.t.detail.w, this.t.detail.h, rowsD[0], rowsD[1], this.t.detail.data, 1, gl.RED_INTEGER, gl.UNSIGNED_SHORT);
+    add(u.uHR.value as THREE.DataTexture, 0, this.t.ring.w, this.t.ring.h, rowsR[0], rowsR[1], this.t.ring.data, 1, gl.RED_INTEGER, gl.UNSIGNED_SHORT);
+    for (const [tex, levels, [j0, j1]] of [[u.uSlD.value, slopeD, rowsD], [u.uSlR.value, slopeR, rowsR]] as [THREE.DataTexture, SlopeLevel[], readonly [number, number]][]) {
+      // (the slope at a row reads its neighbours: a row more either side; each level halves the rows)
+      levels.forEach((l, k) => add(tex, k, l.w, l.h, Math.max(0, ((j0 - 1) >> k) - 1), ((j1 + 1) >> k) + 2, l.data, 2, gl.RG, gl.HALF_FLOAT));
+      // (and the arrays three would upload again, after a lost context)
+      tex.image.data = levels[0].data;
+      levels.forEach((l, k) => { (tex.mipmaps as unknown as { data: Uint16Array }[])[k].data = l.data; });
+    }
+    const b = this.nb;
+    for (let k = 0; k < b.length; k += 2) { if (nb[k] < b[k]) b[k] = nb[k]; if (nb[k + 1] > b[k + 1]) b[k + 1] = nb[k + 1]; }
+  }
+
+  /** rows of the heightmaps' textures waiting to go to the GPU (setHeights), and how fast they go (bytes a second) */
+  private readonly rows: { tex: THREE.DataTexture; level: number; w: number; j: number; j1: number; data: Uint16Array; ch: number; format: number; type: number }[] = [];
+  private rowRenderer: THREE.WebGLRenderer | null = null;
+  private rowRate = 12 * 1048576;
+  private rowAt = 0;
+
+  /** a frame's share of the waiting rows (nothing to do: one length test) */
+  private sendRows(): void {
+    const r = this.rowRenderer;
+    if (!this.rows.length || !r) return;
+    const now = performance.now(), dt = this.rowAt ? Math.min((now - this.rowAt) / 1000, 0.05) : 1 / 120;
+    this.rowAt = now;
+    const gl = r.getContext() as WebGL2RenderingContext, state = r.state as unknown as {
+      bindTexture(type: number, tex: WebGLTexture): void; pixelStorei(k: number, v: number | boolean): void };
+    let budget = Math.max(65536, this.rowRate * dt);
+    while (this.rows.length && budget > 0) {
+      const q = this.rows[0], row = q.w * q.ch * 2, n = Math.max(1, Math.min(q.j1 - q.j, Math.floor(budget / row)));
+      const glTex = (r.properties.get(q.tex) as { __webglTexture?: WebGLTexture }).__webglTexture;
+      if (glTex) {
+        state.bindTexture(gl.TEXTURE_2D, glTex);
+        state.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        state.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        state.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texSubImage2D(gl.TEXTURE_2D, q.level, 0, q.j, q.w, n, q.format, q.type, q.data.subarray(q.j * q.w * q.ch, (q.j + n) * q.w * q.ch));
+      }
+      q.j += n;
+      budget -= n * row;
+      if (q.j >= q.j1) this.rows.shift();
+    }
+    if (!this.rows.length) this.rowAt = 0;
+  }
   /** the sea's extent (src/render/water/seaExtent.ts): its quadtree nodes wholly inside (one byte a node, levels as
    *  nodeLevelOffset lays them out in pairs); the mask itself is the shared texture uSeaMask */
   setSeaNodes(nodes: Uint8Array): void { this.seaNodes = nodes; }
@@ -349,6 +420,11 @@ export class TerrainRenderer {
     this.u.uWaterGain.value = gain;
     this.waterCamera = frame ? camera : null;
   }
+
+  /** mark the pixels where the inland frame is laid in the scene's alpha (WATER_MARK), for the reflection of the
+   *  surroundings in them (gpuocean/composite.ts envInland, which reads the mark and writes alpha 1 back): only on the
+   *  frames the composite pass runs for it */
+  setWaterMark(on: boolean): void { this.u.uWaterMark.value = on ? 1 : 0; }
 
   /**
    * Whether gpuocean is the water (High and Ultra, once it has started on WebGPU). While it is, the terrain's own painted
@@ -394,6 +470,7 @@ export class TerrainRenderer {
 
   /** pick the nodes for this frame */
   update(camera: THREE.Camera, agl: number): void {
+    this.sendRows();
     this.updateOrigin();
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
@@ -888,6 +965,7 @@ const FRAG_PARS = /* glsl */ `
   uniform float uWaterGain;
   #endif
   uniform float uWaterOn;
+  uniform float uWaterMark;
   uniform float uWaterOwn;
   uniform vec2 uCaust;
   uniform float uBedRelief;

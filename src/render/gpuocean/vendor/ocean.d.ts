@@ -4,6 +4,8 @@ export interface OceanOptions {
   gridN?: number; ribbonCells?: number; cell?: number; linearCells?: number; sampleCount?: number;
   /** the game's sea bed textures, the host's uniform block and the surface's level (bindings 13, 14, 16, 17) */
   accra: { bedDetailView: GPUTextureView; bedRingView: GPUTextureView; buffer: GPUBuffer; levelView: GPUTextureView; calmView: GPUTextureView };
+  /** ACCRA: the surface's second target's format: makes envGridPipeline and envRibbonPipeline (ocean.wgsl fs_env) */
+  auxFormat?: GPUTextureFormat;
 }
 export class Ocean {
   constructor(device: GPUDevice, code: string, waveTexture: GPUTexture, capTexture: GPUTexture, foamViews: GPUTextureView[],
@@ -25,6 +27,9 @@ export class Ocean {
   refractPipeline: GPURenderPipeline;
   refrBindGroups: GPUBindGroup[];
   fillRibbonPipeline: GPURenderPipeline;
+  /** with opts.auxFormat: the surface with its second target */
+  envGridPipeline?: GPURenderPipeline;
+  envRibbonPipeline?: GPURenderPipeline;
   vertexBuffer: GPUBuffer;
   triIndices: GPUBuffer;
   triCount: number;

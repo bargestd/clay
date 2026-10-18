@@ -10,13 +10,11 @@ import * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
 import { registerExpander, useEditor } from '@sculptor/state/store';
 import { descendantIdsOf } from '@sculptor/state/sceneGraph';
-import { Btn, Section } from '@sculptor/ui/controls';
 import { entity, teardown, type AccraModule } from '../accra';
 import { forgetBlock } from '../blockData';
 import { useTools } from '../tools';
 import { host } from '../host';
 import { onFrame } from '../frame';
-import { Note, Row } from '../ui/props';
 import { viewRect } from '../../ui/viewport';
 import { expandBuildings } from './buildings';
 import { blockGroupList } from '../extensions';
@@ -549,24 +547,6 @@ function blockMenu(ctx: MenuContext): MenuSection[] | null {
   return [{ id: 'block', label: what, items }];
 }
 
-function BlockProps({ entity: e }: { entity: EntityBase }) {
-  const key = String(e.data.key);
-  const edits = host().worldEdits.data.blocks[key];
-  const nb = Object.keys(edits?.buildings ?? {}).length, np = (edits?.plants?.added?.length ?? 0) + (edits?.plants?.removed?.length ?? 0);
-  return (
-    <>
-      <Section title="Block">
-        <Row label="Grid">{key} (500 m)</Row>
-        <Row label="Edited">{nb} building{nb === 1 ? '' : 's'}, {np} plant change{np === 1 ? '' : 's'}</Row>
-      </Section>
-      <Note>Open Buildings or Plants in Layers to edit them one by one; a click in the view picks one too.</Note>
-      <div className="btn-row">
-        <Btn onClick={() => { const s = useEditor.getState(); s.isolate(s.isolated.filter((k) => k !== key)); }}>Stop isolating this block</Btn>
-      </div>
-    </>
-  );
-}
-
 export function blocksModule(): AccraModule {
   return {
     id: 'blocks',
@@ -621,7 +601,6 @@ export function blocksModule(): AccraModule {
       out.set(new THREE.Vector3(x0, g - 20, -y1), new THREE.Vector3(x1, g + 120, -y0));
       return true;
     },
-    PropertiesComponent: BlockProps,
     // (the block's rows: under the thing clicked and the selection's, over the view's)
     contextMenu: { order: (MENU_ORDER.SELECTION + MENU_ORDER.VIEW) / 2, provider: blockMenu },
     apply(e, prev) {
