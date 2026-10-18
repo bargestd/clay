@@ -48,7 +48,8 @@ export class Sim {
      * detail, texture width, texture rows, people variants, dog cap, vehicle ceiling, people ceiling, parked-car cap,
      * the far traffic's radius and its cap of records (flow.rs; absent or 0 = none).
      * `models`: length and width per vehicle model. `clips`: row, frames, stride per clip. `variants`: woman (0 / 1),
-     * walk clip, what it wears (ped.rs VK_*), its closed shoe (0 trainer, 1 leather, 2 flat), per people variant.
+     * walk clip, what it wears (ped.rs VK_*), its closed shoe (0 trainer, 1 leather, 2 flat), its stride against the
+     * rig's and its skeleton's first clip row, per people variant (VT numbers each: src/npc/assets.ts VTAB).
      */
     constructor(data: Uint8Array, cfg: Float32Array, models: Float32Array, clips: Float32Array, variants: Float32Array, seed: number);
     /**
@@ -80,7 +81,19 @@ export class Sim {
      * Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
      * signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the
      * cosine of the view cone's half angle, height above ground, night (0 / 1).
+     * How common each hairstyle is from now on (people dressed after this): a man's eight then a woman's, as relative
+     * weights (the editor's hair library). Fewer than sixteen, or none above zero for a sex: that sex's as built.
      */
+    set_hair_weights(w: Float32Array): void;
+    /**
+     * How common each people variant is (relative weights, in the order the variants were given), the share of its
+     * prints that stay (0 .. 1), and the share of the people at a beach who wear the beach's own clothes.
+     */
+    set_outfits(weights: Float32Array, prints: Float32Array, beach: number): void;
+    /**
+     * A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
+     */
+    set_palette(k: number, colours: Float32Array): void;
     step(dt: number, sig_t: number, cx: number, cy: number, cz: number, vx: number, vy: number, fx: number, fy: number, fz: number, cos_half: number, agl: number, night: number): number;
     sx_ptr(): number;
     sy_ptr(): number;
@@ -130,6 +143,9 @@ export interface InitOutput {
     readonly sim_qy_ptr: (a: number) => number;
     readonly sim_qz_ptr: (a: number) => number;
     readonly sim_report: (a: number) => [number, number];
+    readonly sim_set_hair_weights: (a: number, b: number, c: number) => void;
+    readonly sim_set_outfits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly sim_set_palette: (a: number, b: number, c: number, d: number) => void;
     readonly sim_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
     readonly sim_sx_ptr: (a: number) => number;
     readonly sim_sy_ptr: (a: number) => number;

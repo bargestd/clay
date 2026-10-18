@@ -47,12 +47,17 @@ export interface ToolSettings {
   blocksOpen: boolean;
   /** the copyright and map data (a modal, from the Debug drop-up) is open */
   creditsOpen: boolean;
+  /** the people library (a modal: src/editor/ui/PeopleLibrary.tsx) is open on this tab and face or hairstyle, or closed */
+  peopleOpen: { tab: PeopleTab; slot: number } | null;
   /** bumped when a block's label or lock changes (they live in the world edits, outside any store) */
   blocksVersion: number;
   /** white box: the city's models drawn plain, without their materials' painting (src/editor/whitebox.ts) */
   whiteBox: boolean;
   set(p: Partial<Omit<ToolSettings, 'set'>>): void;
 }
+
+/** the people library's tabs */
+export type PeopleTab = 'faces' | 'hair' | 'clothing';
 
 export const useTools = create<ToolSettings>((set) => ({
   plantSpecies: 1,
@@ -78,6 +83,7 @@ export const useTools = create<ToolSettings>((set) => ({
   surfaceBrush: null,
   blocksOpen: false,
   creditsOpen: false,
+  peopleOpen: null,
   blocksVersion: 0,
   whiteBox: false,
   set: (p) => set(p),

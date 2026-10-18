@@ -22,6 +22,8 @@ PARENT = [p for _, p, _ in BONES]
 SKIN, TOP, BOTTOM, SHOES, HAIR, OUTER, ACC, DARK, WHITE, SCREEN, PHONE, LIP, EYE = range(13)
 # new here: the head's skin (the painted face and the cropped hair lie on it), a sole, gold, the palm of a hand
 FACE, SOLE, GOLD, PALM = 13, 14, 15, 16
+# and the white of an eye that is a shape of its own (Kobina's Sketchfab people, lowpoly.py), softer than WHITE
+SCLERA = 17
 
 # optional parts: a vertex with one of these bits is drawn for the people whose mask has it
 O_GLASSES, O_BAG, O_CAP, O_JEWEL, O_OPEN, O_CLOSED, O_LOAD, O_BAND = 1, 2, 4, 8, 16, 32, 64, 128

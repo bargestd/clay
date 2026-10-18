@@ -29,7 +29,18 @@ interface PeopleJson {
   /** cropped hair as the shader paints it: ten numbers a style (tools/npc/people/hair.py CROPS), men's eight then women's */
   crops?: number[][];
   variants: { name: string; female: boolean; walk: number; lods: LodRec[]; load: string | null; closed?: string;
-    dress?: boolean; skirt?: boolean; suit?: boolean; formal?: boolean; sport?: boolean; print?: boolean }[];
+    dress?: boolean; skirt?: boolean; suit?: boolean; formal?: boolean; sport?: boolean; print?: boolean;
+    /** Kobina's Sketchfab people (tools/npc/people/lowpoly.py): a body of its own (no child of it, no build), the
+     *  skeleton whose clips it plays, how far its stride carries it against the rig's, worn at the beach only */
+    own?: boolean; skel?: number; stride?: number; beach?: boolean }[];
+  /** the skeletons the clips are baked for, side by side in each frame's row (the rig's first) */
+  skeletons?: number;
+  /** metres to one step of a Sketchfab person's hairstyle vertex's place from the head's centre (in aChild) */
+  hairUnit?: number;
+  /** and of a Sketchfab dress's skirt's drop from the waist */
+  skirtUnit?: number;
+  /** the file the close levels are in */
+  closeFile?: string;
   dog: { lods: LodRec[]; parts: Record<string, number>; pivots: Record<string, number[]> };
   clips: { name: string; row: number; len: number; stride: number }[];
 }
@@ -54,7 +65,14 @@ export interface VehicleModels {
 /** what the people's shaders need beyond the models: the sheet of faces (the texture on the presets that draw it, and
  *  within how many metres: the paint fades out just short of that) and at which level it is drawn (0 the near one; 1 on
  *  the preset whose nearest level is the middle one), the cropped hairstyles, and whether prints are drawn */
-export interface PeopleLook { sheet: FaceSheet | null; faces: THREE.Texture | null; forms: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean;
+export interface PeopleLook {
+  /** frames of clips a skeleton has (a record's clip row is the frame plus this times its skeleton) */
+  frames: number;
+  /** metres to a step of a Sketchfab hairstyle's place from the head's centre (0: none in the pack) */
+  hairUnit: number;
+  /** and of a Sketchfab skirt's drop from the waist */
+  skirtUnit: number;
+  sheet: FaceSheet | null; faces: THREE.Texture | null; forms: THREE.Texture | null; faceFar: number; faceLevel: number; crops: number[][]; prints: boolean;
   /** metres to one step of a vertex's aChild (where it moves to on a child) */
   childUnit: number }
 
@@ -64,8 +82,11 @@ export interface PeopleModels {
   dog: THREE.BufferGeometry[];
   dogParts: Record<string, number>; dogPivots: Record<string, number[]>;
   anim: THREE.DataTexture;
-  /** row, frames, stride per clip, and woman / walk clip / what it wears / its closed shoe per variant: the simulation's tables */
+  /** row, frames, stride per clip, and per variant woman / walk clip / what it wears / its closed shoe / its stride
+   *  against the rig's / its skeleton's first row (VTAB numbers each): the simulation's tables */
   clips: Float32Array; variants: Float32Array;
+  /** the variants' names, in the simulation's order */
+  names: string[];
   look: PeopleLook;
   bytes: number; download: number;
 }
@@ -184,15 +205,17 @@ export async function loadVehicles(root: string, detail: number, art: boolean): 
 function personGeometry(buf: ArrayBuffer, L: LodRec, stride = 28): { geom: THREE.BufferGeometry; bytes: number } {
   const n = L.nv, u8 = new Uint8Array(buf, L.v, n * stride), dv = new DataView(buf, L.v, n * stride);
   const child = stride >= 32 ? new Int8Array(n * 3) : null;
-  const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), ra = new Uint8Array(n * 3);
+  const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), ra = new Uint8Array(n * 4);
   const hair = new Uint16Array(n);
   for (let i = 0; i < n; i++) {
     const o = i * stride;
     pos[i * 3] = dv.getFloat32(o, true); pos[i * 3 + 1] = dv.getFloat32(o + 4, true); pos[i * 3 + 2] = dv.getFloat32(o + 8, true);
     for (let k = 0; k < 3; k++) nrm[i * 3 + k] = (u8[o + 12 + k] << 24) >> 24;
-    ra[i * 3] = u8[o + 15];
+    ra[i * 4] = u8[o + 15];
     for (let k = 0; k < 4; k++) { si[i * 4 + k] = u8[o + 16 + k]; sw[i * 4 + k] = u8[o + 20 + k]; }
-    ra[i * 3 + 1] = u8[o + 24]; ra[i * 3 + 2] = u8[o + 25];
+    ra[i * 4 + 1] = u8[o + 24]; ra[i * 4 + 2] = u8[o + 25];
+    // (the spare byte: how much of a Sketchfab hairstyle the hair library resizes)
+    if (stride >= 32) ra[i * 4 + 3] = u8[o + 31];
     hair[i] = dv.getUint16(o + 26, true);
     if (child) for (let k = 0; k < 3; k++) child[i * 3 + k] = (u8[o + 28 + k] << 24) >> 24;
   }
@@ -201,7 +224,7 @@ function personGeometry(buf: ArrayBuffer, L: LodRec, stride = 28): { geom: THREE
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
   g.setAttribute('aSI', new THREE.BufferAttribute(si, 4));
   g.setAttribute('aSW', new THREE.BufferAttribute(sw, 4, true));
-  g.setAttribute('aRA', new THREE.BufferAttribute(ra, 3));
+  g.setAttribute('aRA', new THREE.BufferAttribute(ra, 4));
   g.setAttribute('aHair', new THREE.BufferAttribute(hair, 1));
   if (child) g.setAttribute('aChild', new THREE.BufferAttribute(child, 3));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf.slice(L.i, L.i + (L.nt ?? 0) * 6)), 1));
@@ -210,30 +233,39 @@ function personGeometry(buf: ArrayBuffer, L: LodRec, stride = 28): { geom: THREE
   return { geom: g, bytes: pos.byteLength + nrm.byteLength + si.byteLength * 2 + ra.byteLength + hair.byteLength + (child?.byteLength ?? 0) + (L.nt ?? 0) * 6 };
 }
 
-/** `variants`: how many people the preset shows; `detail` as for the vehicles (the middle level is loaded on every
- *  preset: the lowest draws it for whoever is within a few metres) */
+/** numbers per variant in PeopleModels.variants */
+export const VTAB = 6;
+
+/** `variants`: how many of the people built here the preset shows, `own` how many of Kobina's Sketchfab ones (after
+ *  them); `detail` as for the vehicles (the middle level is loaded on every preset: the lowest draws it for whoever is
+ *  within a few metres) */
 /** `art`: Quality.lifeArt (painted faces on the nearest people, prints at the near and middle levels) */
-export async function loadPeople(root: string, variants: number, detail: number, art: boolean): Promise<PeopleModels> {
+/** `close`: the Sketchfab people's close level is drawn (Quality.lifeClose): its file is fetched */
+export async function loadPeople(root: string, variants: number, own: number, detail: number, art: boolean, close = false): Promise<PeopleModels> {
   const [meta, buf, buf0] = await Promise.all([json<PeopleJson>(root + 'people.json'), bin(root + 'people.bin'),
     detail >= 2 ? bin(root + 'people0.bin') : Promise.resolve(null)]);
+  const buf00 = close && own > 0 && meta.closeFile ? await bin(root + meta.closeFile).catch(() => null) : null;
   // the faces where there is a level close enough to show them: the near one, or the middle one where that is the nearest
   const [faces, forms] = art && detail >= 1 && meta.faces
     ? await Promise.all([image(root + meta.faces.file, 2), meta.faces.forms ? image(root + meta.faces.forms, 2, false) : null]) : [null, null];
   let bytes = (faces?.bytes ?? 0) + (forms?.bytes ?? 0);
   const lods: (THREE.BufferGeometry | null)[][] = [];
-  const nv = Math.min(variants, meta.variants.length, MAX_VARIANT);
-  const vtab = new Float32Array(MAX_VARIANT * 4);
-  for (let v = 0; v < nv; v++) {
-    const V = meta.variants[v];
+  const shown = [...meta.variants.filter((V) => !V.own).slice(0, variants), ...meta.variants.filter((V) => V.own).slice(0, own)].slice(0, MAX_VARIANT);
+  const vtab = new Float32Array(MAX_VARIANT * VTAB);
+  for (let v = 0; v < shown.length; v++) {
+    const V = shown[v];
     const mk = (b: ArrayBuffer, L: LodRec) => { const r = personGeometry(b, L, meta.vertex); bytes += r.bytes; return r.geom; };
-    lods.push([buf0 ? mk(buf0, V.lods[0]) : null, mk(buf, V.lods[1]), mk(buf, V.lods[2])]);
+    const closeGeom = buf00 && V.lods[3] ? mk(buf00, V.lods[3]) : null;
+    lods.push([buf0 ? mk(buf0, V.lods[0]) : null, mk(buf, V.lods[1]), mk(buf, V.lods[2]), closeGeom]);
     // what it wears, as the simulation's bits (wasm/accra-sim ped.rs VK_*), and its closed shoe
-    const kind = (V.dress ? 1 : 0) | (V.skirt ? 2 : 0) | (V.suit ? 4 : 0) | (V.formal ? 8 : 0) | (V.sport ? 16 : 0) | (V.load ? 32 : 0) | (V.print ? 64 : 0);
-    vtab.set([V.female ? 1 : 0, V.walk, kind, V.closed === 'leather' ? 1 : V.closed === 'flat' ? 2 : 0], v * 4);
+    const kind = (V.dress ? 1 : 0) | (V.skirt ? 2 : 0) | (V.suit ? 4 : 0) | (V.formal ? 8 : 0) | (V.sport ? 16 : 0) | (V.load ? 32 : 0) | (V.print ? 64 : 0)
+      | (V.beach ? 128 : 0) | (V.own ? 256 : 0) | (closeGeom ? 512 : 0);
+    vtab.set([V.female ? 1 : 0, V.walk, kind, V.closed === 'leather' ? 1 : V.closed === 'flat' ? 2 : 0, V.stride ?? 1, (V.skel ?? 0) * meta.frames], v * VTAB);
   }
   const dog = meta.dog.lods.map((L) => { const r = personGeometry(buf, L, meta.vertex); bytes += r.bytes; return r.geom; });
-  // the clips: per frame a row of bones, three RGBA half-float texels a bone (a 3 x 4 matrix by rows)
-  const w = meta.nb * 3;
+  // the clips: per frame a row of bones, three RGBA half-float texels a bone (a 3 x 4 matrix by rows), then for each
+  // other skeleton one texel a bone (where it is: it turns as the rig's does)
+  const w = meta.nb * 3 + meta.nb * ((meta.skeletons ?? 1) - 1);
   const anim = new THREE.DataTexture(new Uint16Array(buf.slice(meta.anim, meta.anim + meta.frames * w * 8)), w, meta.frames, THREE.RGBAFormat, THREE.HalfFloatType);
   anim.minFilter = anim.magFilter = THREE.NearestFilter;
   anim.generateMipmaps = false;
@@ -241,10 +273,10 @@ export async function loadPeople(root: string, variants: number, detail: number,
   bytes += meta.frames * w * 8;
   const clips = new Float32Array(N_CLIP * 3);
   meta.clips.slice(0, N_CLIP).forEach((c, k) => clips.set([c.row, c.len, c.stride], k * 3));
-  return { lods, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, bytes,
+  return { lods, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
-    look: { sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
+    look: { frames: meta.frames, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
       childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0 },
-    download: buf.byteLength + (buf0?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
+    download: buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

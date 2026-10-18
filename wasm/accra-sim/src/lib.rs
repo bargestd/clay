@@ -34,7 +34,7 @@ pub const M_TRUCK: u8 = 5;
 pub const M_BUS: u8 = 6;
 pub const M_MOTO: u8 = 7;
 /// people variants a preset can show, and animation clips (src/npc/assets.ts CLIPS, same order)
-pub const MAX_VARIANT: usize = 8;
+pub const MAX_VARIANT: usize = 16;
 pub const N_CLIP: usize = 20;
 
 #[derive(Default, Clone, Copy)]
@@ -85,6 +85,8 @@ pub struct Cfg {
     pub ped_agl: f32,
     /// parked cars drawn at most
     pub park_cap: usize,
+    /// within this many metres a Sketchfab person is drawn at the close level (Quality.lifeClose; 0 = never)
+    pub ped_close: f32,
 }
 
 #[wasm_bindgen]
@@ -109,8 +111,20 @@ pub struct Sim {
     /// per people variant: 1 = a woman, and its walk clip
     pub(crate) var_f: [u8; MAX_VARIANT],
     pub(crate) var_walk: [u8; MAX_VARIANT],
-    pub(crate) var_kind: [u8; MAX_VARIANT],
+    pub(crate) var_kind: [u16; MAX_VARIANT],
     pub(crate) var_shoe: [u8; MAX_VARIANT],
+    /// how far its stride carries it against the rig's, and its skeleton's first clip row (the Sketchfab people's own)
+    pub(crate) var_stride: [f32; MAX_VARIANT],
+    pub(crate) var_row: [f32; MAX_VARIANT],
+    /// how common each hairstyle is, a man's eight and a woman's (ped.rs HAIR_M, HAIR_F; the editor's hair library
+    /// changes them: set_hair_weights)
+    pub(crate) hair_w: [[u32; 8]; 2],
+    /// the clothing palettes (ped.rs P_*), how common each outfit is and the share of its prints that stay, and the
+    /// share of the people at a beach in the beach's own (the editor's clothing library: set_palette, set_outfits)
+    pub(crate) pal: [Vec<u32>; ped::N_PAL],
+    pub(crate) var_w: [f32; MAX_VARIANT],
+    pub(crate) var_print: [f32; MAX_VARIANT],
+    pub(crate) beach_share: f32,
     pub(crate) v: veh::Vehicles,
     pub(crate) k: park::Parked,
     /// where vehicles are, for the one that finds another in its way: a square of VCELL cells round the camera
@@ -142,7 +156,7 @@ pub struct Sim {
     /// horns sounded since the last snapshot: place (east, north, height) and voice
     pub(crate) events: [[f32; 4]; 8],
     pub(crate) last_honk: f32,
-    pub(crate) scratch: Vec<u8>,
+    pub(crate) scratch: Vec<u16>,
     pub(crate) honks: u32,
     /// the far tier: dots on the major roads beyond the simulated radius (flow.rs)
     pub(crate) flow: flow::Flow,
@@ -154,7 +168,8 @@ impl Sim {
     /// detail, texture width, texture rows, people variants, dog cap, vehicle ceiling, people ceiling, parked-car cap,
     /// the far traffic's radius and its cap of records (flow.rs; absent or 0 = none).
     /// `models`: length and width per vehicle model. `clips`: row, frames, stride per clip. `variants`: woman (0 / 1),
-    /// walk clip, what it wears (ped.rs VK_*), its closed shoe (0 trainer, 1 leather, 2 flat), per people variant.
+    /// walk clip, what it wears (ped.rs VK_*), its closed shoe (0 trainer, 1 leather, 2 flat), its stride against the
+    /// rig's and its skeleton's first clip row, per people variant (VT numbers each: src/npc/assets.ts VTAB).
     #[wasm_bindgen(constructor)]
     pub fn new(data: &[u8], cfg: &[f32], models: &[f32], clips: &[f32], variants: &[f32], seed: u32) -> Sim {
         let g = Graph::parse(data).unwrap_or_default();
@@ -163,7 +178,7 @@ impl Sim {
             veh_cap: c(0) as usize, veh_radius: c(1), ped_cap: c(2) as usize, ped_radius: c(3), bird_cap: c(4) as usize,
             detail: c(5) as usize, tex_w: (c(6) as usize).max(64), tex_rows: (c(7) as usize).max(2),
             n_variant: (c(8) as usize).clamp(1, MAX_VARIANT), dog_cap: c(9) as usize, veh_agl: c(10), ped_agl: c(11),
-            park_cap: c(12) as usize,
+            park_cap: c(12) as usize, ped_close: c(15),
         };
         // a model's length, width and wheel radius
         let mut model_len = [4.6; N_MODEL];
@@ -178,12 +193,16 @@ impl Sim {
         for k in 0..N_CLIP.min(clips.len() / 3) {
             clip[k] = [clips[k * 3], clips[k * 3 + 1].max(1.0), clips[k * 3 + 2]];
         }
-        let (mut var_f, mut var_walk, mut var_kind, mut var_shoe) = ([0u8; MAX_VARIANT], [0u8; MAX_VARIANT], [0u8; MAX_VARIANT], [0u8; MAX_VARIANT]);
-        for k in 0..MAX_VARIANT.min(variants.len() / 4) {
-            var_f[k] = variants[k * 4] as u8;
-            var_walk[k] = (variants[k * 4 + 1] as usize).min(N_CLIP - 1) as u8;
-            var_kind[k] = variants[k * 4 + 2] as u8;
-            var_shoe[k] = variants[k * 4 + 3] as u8;
+        const VT: usize = 6;
+        let (mut var_f, mut var_walk, mut var_kind, mut var_shoe) = ([0u8; MAX_VARIANT], [0u8; MAX_VARIANT], [0u16; MAX_VARIANT], [0u8; MAX_VARIANT]);
+        let (mut var_stride, mut var_row) = ([1.0f32; MAX_VARIANT], [0.0f32; MAX_VARIANT]);
+        for k in 0..MAX_VARIANT.min(variants.len() / VT) {
+            var_f[k] = variants[k * VT] as u8;
+            var_walk[k] = (variants[k * VT + 1] as usize).min(N_CLIP - 1) as u8;
+            var_kind[k] = variants[k * VT + 2] as u16;
+            var_shoe[k] = variants[k * VT + 3] as u8;
+            var_stride[k] = variants[k * VT + 4].max(0.5);
+            var_row[k] = variants[k * VT + 5].max(0.0);
         }
         let (ne, nn) = (g.n_edges(), g.nx.len());
         let spots = g.sx.len();
@@ -193,7 +212,7 @@ impl Sim {
             vg_n, vg_x0: 0.0, vg_y0: 0.0, vg_start: vec![0; vg_n * vg_n + 1], vg_fill: vec![0; vg_n * vg_n], vg_items: vec![0; cfg.veh_cap + 1],
             w_live: vec![0; g.wx.len() / 32 + 1],
             rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
-            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, clip, var_f, var_walk, var_kind, var_shoe,
+            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), var_w: [1.0; MAX_VARIANT], var_print: [1.0; MAX_VARIANT], beach_share: 0.3,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
             n_res_de: vec![NONE; nn], n_res_until: vec![0.0; nn], n_prio_eta: vec![0.0; nn], n_prio_step: vec![0; nn],
@@ -254,6 +273,37 @@ impl Sim {
     /// signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the
     /// cosine of the view cone's half angle, height above ground, night (0 / 1).
     #[allow(clippy::too_many_arguments)]
+    /// How common each hairstyle is from now on (people dressed after this): a man's eight then a woman's, as relative
+    /// weights (the editor's hair library). Fewer than sixteen, or none above zero for a sex: that sex's as built.
+    pub fn set_hair_weights(&mut self, w: &[f32]) {
+        for sex in 0..2 {
+            if w.len() < 16 {
+                break;
+            }
+            let ws: Vec<u32> = (0..8).map(|k| (w[sex * 8 + k].max(0.0) * 10.0).round() as u32).collect();
+            self.hair_w[sex] = if ws.iter().sum::<u32>() > 0 { [ws[0], ws[1], ws[2], ws[3], ws[4], ws[5], ws[6], ws[7]] }
+                else if sex == 0 { ped::HAIR_M } else { ped::HAIR_F };
+        }
+    }
+
+    /// A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
+    pub fn set_palette(&mut self, k: usize, colours: &[f32]) {
+        if k >= ped::N_PAL {
+            return;
+        }
+        self.pal[k] = if colours.is_empty() { ped::palettes()[k].clone() } else { colours.iter().map(|&c| (c.max(0.0) as u32) & 0xFF_FFFF).collect() };
+    }
+
+    /// How common each people variant is (relative weights, in the order the variants were given), the share of its
+    /// prints that stay (0 .. 1), and the share of the people at a beach who wear the beach's own clothes.
+    pub fn set_outfits(&mut self, weights: &[f32], prints: &[f32], beach: f32) {
+        for v in 0..MAX_VARIANT {
+            self.var_w[v] = weights.get(v).copied().unwrap_or(1.0).max(0.0);
+            self.var_print[v] = prints.get(v).copied().unwrap_or(1.0).clamp(0.0, 1.0);
+        }
+        self.beach_share = beach.clamp(0.0, 1.0);
+    }
+
     pub fn step(&mut self, dt: f32, sig_t: f32, cx: f32, cy: f32, cz: f32, vx: f32, vy: f32, fx: f32, fy: f32, fz: f32,
         cos_half: f32, agl: f32, night: f32) -> u32 {
         self.cam = Cam { x: cx, y: cy, z: cz, vx, vy, fx, fy, fz, cos_half, agl, night };

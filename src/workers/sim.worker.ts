@@ -87,6 +87,12 @@ function flow(s: Sim): void {
     rustMs: flowRust } satisfies SimResponse, [out]);
 }
 
+/** how common each hairstyle is (the editor's hair library), kept for the simulation if it is not there yet */
+let hairWeights: Float32Array | null = null;
+/** and the clothing library's palettes and outfits */
+const paletteSet = new Map<number, Float32Array>();
+let outfitSet: Extract<SimRequest, { type: 'outfits' }> | null = null;
+
 async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   const t0 = performance.now();
   const [wasm, res] = await Promise.all([init(), fetch(m.dataRoot + 'traffic.bin')]);
@@ -109,6 +115,9 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   }
   flowOn = m.cfg.length > 14 && m.cfg[13] > 0 && m.cfg[14] > 0;
   sim = s;
+  if (hairWeights) s.set_hair_weights(hairWeights);
+  for (const [k, c] of paletteSet) s.set_palette(k, c);
+  if (outfitSet) s.set_outfits(outfitSet.w, outfitSet.print, outfitSet.beach);
   scope.postMessage({ type: 'ready', ms: Math.round(performance.now() - t0), bytes: packed.byteLength, edges: 0 } satisfies SimResponse);
 }
 
@@ -132,5 +141,8 @@ scope.onmessage = (e: MessageEvent) => {
   if (m.type === 'init') {
     start(m).catch((err: unknown) => scope.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) } satisfies SimResponse));
   } else if (m.type === 'flowSpare') flowSpare = m.buf;
+  else if (m.type === 'hairWeights') { hairWeights = m.w; sim?.set_hair_weights(m.w); }
+  else if (m.type === 'palette') { paletteSet.set(m.k, m.colours); sim?.set_palette(m.k, m.colours); }
+  else if (m.type === 'outfits') { outfitSet = m; sim?.set_outfits(m.w, m.print, m.beach); }
   else step(m);
 };

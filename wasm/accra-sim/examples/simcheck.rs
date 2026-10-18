@@ -20,9 +20,10 @@ fn main() {
         clips[k * 3 + 1] = 32.0;
         clips[k * 3 + 2] = if k < 8 { 1.15 } else if k == 18 { 2.13 } else if k == 19 { 1.15 } else { 0.0 };
     }
-    // the eight people as public/data/v1/npc/people.json has them: woman, walk clip, what they wear (ped.rs VK_*), closed shoe
-    let variants = [0.0, 0.0, 32.0, 0.0, 1.0, 1.0, 33.0, 2.0, 0.0, 0.0, 48.0, 0.0, 1.0, 1.0, 32.0, 0.0, 1.0, 1.0, 38.0, 2.0, 0.0, 0.0, 96.0, 1.0, 1.0, 1.0, 34.0, 2.0,
-        0.0, 3.0, 8.0, 1.0];
+    // the eight people as public/data/v1/npc/people.json has them: woman, walk clip, what they wear (ped.rs VK_*), closed
+    // shoe, stride against the rig's, first clip row (the Sketchfab people after them are left out here)
+    let variants = [0.0, 0.0, 32.0, 0.0, 1.0, 0.0, 1.0, 1.0, 33.0, 2.0, 1.0, 0.0, 0.0, 0.0, 48.0, 0.0, 1.0, 0.0, 1.0, 1.0, 32.0, 0.0, 1.0, 0.0,
+        1.0, 1.0, 38.0, 2.0, 1.0, 0.0, 0.0, 0.0, 96.0, 1.0, 1.0, 0.0, 1.0, 1.0, 34.0, 2.0, 1.0, 0.0, 0.0, 3.0, 8.0, 1.0, 1.0, 0.0];
     let t0 = Instant::now();
     let mut sim = Sim::new(&data, &cfg, &models, &clips, &variants, 12345);
     assert!(sim.ok(), "not a lane graph");

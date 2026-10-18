@@ -1,0 +1,510 @@
+// The people library (Kobina, 18 Oct 2026: "add a face library to the assets so I can select one and edit it in a
+// modal, even clothing and hair styles library"): the Sketchfab people's sixteen faces (src/npc/faces.ts) and the
+// sixteen hairstyles with everyone's four hair colours (src/npc/hair.ts), as cards (here, in the Assets panel's People,
+// and in the Faces and Hair rows under Street life), and a window over the editor with tabs, one of them large and
+// turning, and its controls. A change is its row's (src/editor/modules/faces.tsx, hair.tsx): it shows on everyone in
+// the game who wears it as it is made, an undo takes it back, Save keeps it. What the picture wears besides (skin, a
+// face, a hairstyle, a colour) is the picture's only. Esc or the close button close it.
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { create } from 'zustand';
+import { useEditor } from '@sculptor/state/store';
+import { Icon } from '@sculptor/ui/icons';
+import { host } from '../host';
+import { useTools, type PeopleTab } from '../tools';
+import { setData, setDataStep } from './props';
+import { Panel } from './panel/Panel';
+import { button, buttons, color, custom, note, section, select, slider, toggle, type Items } from './panel/items';
+import { BEARDS, FACE_DEFAULTS, FACE_RANGES, FACE_SLOTS, face, faceKey, faceName, fromArray as faceFrom, isMan, toArray as faceArray, type FaceParams } from '../../npc/faces';
+import {
+  COLOUR_NAMES, HAIR_DEFAULTS, HAIR_NAMES, HAIR_RANGES, HAIR_SLOTS, HANGS, colourKey, fromArray as hairFrom, hair, hairColour, hairKey, hairName,
+  toArray as hairArray, type HairParams,
+} from '../../npc/hair';
+import { FaceStage, defaultLook, pictures, type PreviewLook, type Shot } from '../facePreview';
+import {
+  BEACH_DEFAULT, OUTFITS, OUTFIT_DEFAULT, PALETTES, SKIRT_DEFAULT, outfitKey, palette, paletteKey, parsePalette, skirt, type OutfitParams,
+} from '../../npc/clothing';
+
+const FACES = 'faces', HAIR = 'hair', CLOTHING = 'clothing';
+const root = () => `${host().dataRoot}npc/`;
+
+export function openPeople(tab: PeopleTab, slot: number): void {
+  useTools.getState().set({ peopleOpen: { tab, slot: Math.max(0, Math.min(15, slot)) } });
+}
+export const openFaces = (slot: number) => openPeople('faces', slot);
+export const openHair = (slot: number) => openPeople('hair', slot);
+export const openClothing = (slot: number) => openPeople('clothing', slot);
+const close = () => useTools.getState().set({ peopleOpen: null });
+
+/** the look a hairstyle's card and picture are shown in: the first face of its sex */
+function hairLook(slot: number): { face: number; look: PreviewLook } {
+  const f = slot < 8 ? 0 : 8;
+  return { face: f, look: { ...defaultLook(f), style: slot % 8 } };
+}
+
+/** the look an outfit's card and picture are shown in: the first face of its sex, its first colours */
+function outfitLook(i: number): { face: number; look: PreviewLook } {
+  const o = OUTFITS[i], f = o.female ? 8 : 0;
+  const tops = palette(o.skirt ? 2 : 0), top = `#${tops[(o.beach ? 5 : 3) % tops.length]}`, bottom = `#${palette(1)[0]}`;
+  return { face: f, look: { ...defaultLook(f), top, bottom, outfit: o.name } };
+}
+
+// ---- the cards' pictures, drawn again (a little after a change) for what changed
+const usePics = create<{ urls: Record<string, string>; sig: Record<string, string> }>(() => ({ urls: {}, sig: {} }));
+let due = 0, busy = false;
+
+function shotsNow(): Map<string, { shot: Shot; sig: string }> {
+  const out = new Map<string, { shot: Shot; sig: string }>();
+  const c0 = hairColour(0);
+  for (let s = 0; s < FACE_SLOTS; s++) {
+    const look = defaultLook(s);
+    out.set(`f${s}`, { shot: { slot: s, look }, sig: JSON.stringify([face(s), hair((s < 8 ? 0 : 8) + look.style), c0]) });
+  }
+  for (let s = 0; s < HAIR_SLOTS; s++) {
+    const { face: f, look } = hairLook(s);
+    out.set(`h${s}`, { shot: { slot: f, look, turn: 0.75, zoom: 1.05 }, sig: JSON.stringify([hair(s), face(f), c0]) });
+  }
+  OUTFITS.forEach((o, i) => {
+    if (!o.own) return;
+    const { face: f, look } = outfitLook(i);
+    out.set(`o${i}`, { shot: { slot: f, look, turn: 0.45, zoom: 1.45, body: true }, sig: JSON.stringify([look, skirt(), face(f), hair((f < 8 ? 0 : 8) + look.style), c0]) });
+  });
+  return out;
+}
+
+export function refreshPictures(): void {
+  if (due) clearTimeout(due);
+  due = window.setTimeout(async () => {
+    due = 0;
+    if (busy) { refreshPictures(); return; }
+    const have = usePics.getState().sig, now = shotsNow();
+    const want = new Map([...now].filter(([k, v]) => have[k] !== v.sig));
+    if (!want.size) return;
+    busy = true;
+    try {
+      const urls = await pictures(root(), new Map([...want].map(([k, v]) => [k, v.shot])));
+      usePics.setState((st) => ({ urls: { ...st.urls, ...Object.fromEntries(urls) }, sig: { ...st.sig, ...Object.fromEntries([...want].map(([k, v]) => [k, v.sig])) } }));
+    } catch (e) {
+      console.warn('people pictures', e);
+    } finally {
+      busy = false;
+    }
+  }, 250);
+}
+
+function Card({ id, label, sub, on, title, onClick }: { id: string; label: string; sub?: string; on: boolean; title: string; onClick: () => void }) {
+  const url = usePics((s) => s.urls[id]);
+  return (
+    <button type="button" className={`face-card ${on ? 'on' : ''}`} title={title} onClick={onClick}>
+      {url ? <img src={url} alt="" draggable={false} /> : <span className="face-card-wait" />}
+      <span className="face-card-name">{label}</span>
+      {sub && <span className="face-card-sub">{sub}</span>}
+    </button>
+  );
+}
+
+/** the sixteen faces as cards, men's then women's; `selected` marked; a click opens the library on it (or `onPick`) */
+export function FaceCards({ selected, onPick }: { selected?: number; onPick?: (slot: number) => void }) {
+  useEffect(() => { refreshPictures(); }, []);
+  const card = (s: number) => {
+    const name = faceName(s);
+    return <Card key={s} id={`f${s}`} label={name.replace(' (older)', '')} sub={name.includes('older') ? 'older' : undefined} on={selected === s}
+      title={`${name}: click to edit`} onClick={() => (onPick ? onPick(s) : openFaces(s))} />;
+  };
+  return (
+    <div className="face-cards">
+      <h4>Men</h4>
+      <div className="face-grid">{[0, 1, 2, 3, 4, 5, 6, 7].map(card)}</div>
+      <h4>Women</h4>
+      <div className="face-grid">{[8, 9, 10, 11, 12, 13, 14, 15].map(card)}</div>
+    </div>
+  );
+}
+
+/** the sixteen hairstyles as cards, men's then women's */
+export function HairCards({ selected, onPick }: { selected?: number; onPick?: (slot: number) => void }) {
+  useEffect(() => { refreshPictures(); }, []);
+  const card = (s: number) => {
+    const name = HAIR_NAMES[s];
+    return <Card key={s} id={`h${s}`} label={`${name[0].toUpperCase()}${name.slice(1)}`} on={selected === s}
+      title={`${hairName(s)}: click to edit`} onClick={() => (onPick ? onPick(s) : openHair(s))} />;
+  };
+  return (
+    <div className="face-cards">
+      <h4>Men</h4>
+      <div className="face-grid">{[0, 1, 2, 3, 4, 5, 6, 7].map(card)}</div>
+      <h4>Women</h4>
+      <div className="face-grid">{[8, 9, 10, 11, 12, 13, 14, 15].map(card)}</div>
+    </div>
+  );
+}
+
+/** the street's outfits as cards: the Sketchfab people's (with their picture) and the people built here */
+export function OutfitCards({ selected, onPick }: { selected?: number; onPick?: (i: number) => void }) {
+  useEffect(() => { refreshPictures(); }, []);
+  const card = (i: number) => {
+    const o = OUTFITS[i];
+    return <Card key={o.name} id={`o${i}`} label={o.label} sub={o.beach ? 'beach' : o.own ? undefined : 'built'} on={selected === i}
+      title={`${o.label} (${o.female ? 'women' : 'men'}${o.own ? ', the Sketchfab people' : ', the people built here'}): click to edit`}
+      onClick={() => (onPick ? onPick(i) : openClothing(i))} />;
+  };
+  const own = OUTFITS.map((o, i) => (o.own ? i : -1)).filter((i) => i >= 0), built = OUTFITS.map((o, i) => (o.own ? -1 : i)).filter((i) => i >= 0);
+  return (
+    <div className="face-cards">
+      <h4>The Sketchfab people</h4>
+      <div className="face-grid">{own.map(card)}</div>
+      <h4>Built here</h4>
+      <div className="face-grid">{built.map(card)}</div>
+    </div>
+  );
+}
+
+/** the Assets panel's People: the faces, the hairstyles and the outfits */
+export function PeopleAssets() {
+  return (
+    <>
+      <h4 className="people-head">Faces</h4>
+      <FaceCards />
+      <h4 className="people-head">Hair</h4>
+      <HairCards />
+      <h4 className="people-head">Clothing</h4>
+      <OutfitCards />
+    </>
+  );
+}
+
+// ---- the window
+export function PeopleModal() {
+  const open = useTools((s) => s.peopleOpen);
+  const editing = useEditor((s) => s.editing);
+  if (!open || !editing) return null;
+  return <Guard><Window tab={open.tab} slot={open.slot} /></Guard>;
+}
+
+/** (a fault in the window shows here and closes with it, instead of taking the editor down) */
+class Guard extends Component<{ children: ReactNode }, { err: string | null }> {
+  override state = { err: null as string | null };
+  static getDerivedStateFromError(e: unknown) { return { err: e instanceof Error ? e.message : String(e) }; }
+  override render() {
+    if (!this.state.err) return this.props.children;
+    return (
+      <div className="fmod clay" role="dialog" aria-label="People">
+        <header className="fmod-title"><h2><Icon name="face" size={18} /> People</h2><p>The library failed: {this.state.err}</p></header>
+        <button type="button" className="bgrid-x fmod-x" title="Close" aria-label="Close" onClick={() => { this.setState({ err: null }); close(); }}><Icon name="x" size={20} /></button>
+      </div>
+    );
+  }
+}
+
+/** a row's record now: a face's or a hairstyle's numbers */
+const faceNow = (slot: number): FaceParams => faceFrom(useEditor.getState().entities[FACES]?.data[faceKey(slot)] as number[] | undefined, slot);
+const hairNow = (slot: number): HairParams => hairFrom(useEditor.getState().entities[HAIR]?.data[hairKey(slot)] as number[] | undefined, slot);
+
+/** change one number: a drag (`step` null: the slider opened the undo step) or one step */
+function changeFace(slot: number, k: keyof FaceParams, v: number | boolean, step: string | null): void {
+  const next = faceArray({ ...faceNow(slot), [k]: v } as FaceParams);
+  if (step) setDataStep(FACES, faceKey(slot), next, step); else setData(FACES, faceKey(slot), next);
+}
+function changeHair(slot: number, k: keyof HairParams, v: number, step: string | null): void {
+  const next = hairArray({ ...hairNow(slot), [k]: v });
+  if (step) setDataStep(HAIR, hairKey(slot), next, step); else setData(HAIR, hairKey(slot), next);
+}
+
+/** take a record's key away (back to as it came), one step */
+function reset(id: string, key: string, label: string): void {
+  const st = useEditor.getState(), e = st.entities[id];
+  if (!e) return;
+  st.pushHistory(label);
+  const data = { ...e.data };
+  delete data[key];
+  st.updateEntity(id, { data });
+}
+
+function faceItems(slot: number, q: FaceParams, changed: boolean): Items {
+  const name = faceName(slot);
+  const num = (label: string, k: keyof FaceParams, hint: string) => slider(label, Number(q[k]), FACE_RANGES[k]!, (v) => changeFace(slot, k, v, null),
+    { key: k, hint, history: `${name}: ${label.toLowerCase()}` });
+  return [
+    section('Eyes', [
+      num('Width', 'eyeW', 'How wide the eyes are: 1 as the model has them.'),
+      num('Height', 'eyeH', 'How open the eyes are: 1 as the model has them.'),
+      num('Raised (mm)', 'eyeLift', 'How far the eyes sit above or below where the model has them, in millimetres.'),
+      num('Iris colour', 'eyeTone', 'The iris: 0 a dark brown, 1 hazel.'),
+    ], { key: 'eyes' }),
+    section('Brows', [
+      num('Thickness', 'browThick', 'How thick the brows are: 1 as the model has them.'),
+      num('Raised (mm)', 'browLift', 'How far the brows sit above or below where the model has them.'),
+      num('Arch (mm)', 'browArch', 'How much higher the middle of each brow is than its ends (below 0: a flatter, lower middle).'),
+    ], { key: 'brows' }),
+    section('Lips', [
+      num('Width', 'lipW', 'How wide the mouth is: 1 as the model has it.'),
+      num('Fullness', 'lipH', 'How full the lips are: 1 as the model has them.'),
+      num('Colour', 'lipTint', 'The lips\' colour: 0 the skin\'s own, a shade darker; 1 a deep plum.'),
+    ], { key: 'lips' }),
+    isMan(slot) ? section('Beard', [
+      select('Beard', BEARDS[Math.round(q.beard)] ?? 'None', BEARDS.map((b) => ({ value: b, label: b })),
+        (v) => changeFace(slot, 'beard', BEARDS.indexOf(v as typeof BEARDS[number]), `${name}: beard`), { key: 'beard', hint: 'Full, a goatee, a short beard, or none (clean-shaven).' }),
+    ], { key: 'beard' }) : section('Make-up', [
+      toggle('Eyeliner', q.liner, (v) => changeFace(slot, 'liner', v, `${name}: eyeliner`), { key: 'liner', hint: 'A dark line round the eyes.' }),
+      toggle('Lashes', q.lashes, (v) => changeFace(slot, 'lashes', v, `${name}: lashes`), { key: 'lashes', hint: 'Long lashes on the upper lids.' }),
+    ], { key: 'makeup' }),
+    changed && buttons(button('Back to as it came', () => reset(FACES, faceKey(slot), `${name}: back to as it came`), { title: 'This face\'s numbers as they came' })),
+  ];
+}
+
+function hairItems(slot: number, q: HairParams, changed: boolean): Items {
+  const name = hairName(slot);
+  const num = (label: string, k: keyof HairParams, hint: string) => slider(label, q[k], HAIR_RANGES[k], (v) => changeHair(slot, k, v, null),
+    { key: k, hint, history: `${name}: ${label.toLowerCase()}` });
+  const colours = useEditor.getState().entities[HAIR]?.data ?? {};
+  return [
+    section('Shape', [
+      num('Width', 'width', 'How wide the hair stands from the head: 1 as it comes. Its edge stays on the face.'),
+      num('Height', 'height', 'How high it stands above the middle of the head: 1 as it comes.'),
+      num('Depth', 'depth', 'How far it reaches to the front and back: 1 as it comes.'),
+      HANGS.has(slot) && num('Length', 'length', 'How far the plaits, locs or the bob hang: 1 as they come.'),
+    ], { key: 'shape' }),
+    section('How common', [
+      num('Weight', 'weight', `How often people get this style, against the other seven ${slot < 8 ? 'men\'s' : 'women\'s'} (0: never). The people dressed from now on: those already on the street keep theirs. It is everyone's, the people built here too.`),
+      note(`Of the ${slot < 8 ? 'men' : 'women'}, about ${Math.round((100 * q.weight) / Math.max(0.01, [...Array(8).keys()].reduce((a, k) => a + hairNow((slot < 8 ? 0 : 8) + k).weight, 0)))}% wear it (where a cap or a head load allows).`, { inline: true }),
+    ], { key: 'common' }),
+    changed && buttons(button('Back to as it came', () => reset(HAIR, hairKey(slot), `${name}: back to as it came`), { title: 'This style\'s numbers as they came' })),
+    section('Hair colours', [
+      note('Everyone\'s hair is one of these four (the people built here too). The picture shows the one chosen below it.', { inline: true }),
+      ...COLOUR_NAMES.map((label, k) => color(`${label}${colours[colourKey(k)] !== undefined ? ' •' : ''}`, hairColour(k), (v) => setDataStep(HAIR, colourKey(k), v, `Hair colour: ${label.toLowerCase()}`), { key: colourKey(k) })),
+      Object.keys(colours).some((k) => /^c\d$/.test(k)) && buttons(button('Colours as they came', () => {
+        const st = useEditor.getState(), e = st.entities[HAIR];
+        if (!e) return;
+        st.pushHistory('Hair colours as they came');
+        st.updateEntity(HAIR, { data: Object.fromEntries(Object.entries(e.data).filter(([k]) => !/^c\d$/.test(k))) });
+      })),
+    ], { key: 'colours', open: false }),
+  ];
+}
+
+/** a palette's swatches: click one to change it, right-click to take it out, + to add one */
+function Swatches({ k }: { k: number }) {
+  const rec = useEditor((s) => s.entities[CLOTHING]?.data[paletteKey(k)]);
+  const cols = parsePalette(rec as string | undefined, k);
+  const name = PALETTES[k].name;
+  const write = (next: string[], step: string | null) => (step ? setDataStep(CLOTHING, paletteKey(k), next.join(','), step) : setData(CLOTHING, paletteKey(k), next.join(',')));
+  return (
+    <div className="swatches" title={PALETTES[k].hint}>
+      {cols.map((c, i) => (
+        <label key={i} className="swatch" style={{ background: `#${c}` }} title={`#${c}: click to change; right-click to take it out`}
+          onPointerDown={() => useEditor.getState().pushHistory(`${name}: a colour`)}
+          onContextMenu={(e) => { e.preventDefault(); if (cols.length > 1) write(cols.filter((_, j) => j !== i), `${name}: a colour out`); }}>
+          <input type="color" value={`#${c}`} onChange={(e) => write(cols.map((x, j) => (j === i ? e.target.value.slice(1).toLowerCase() : x)), null)} />
+        </label>
+      ))}
+      <button type="button" className="swatch-add" title="Add a colour (a copy of the last: click it to change it)" onClick={() => write([...cols, cols[cols.length - 1]], `${name}: a colour added`)}>+</button>
+    </div>
+  );
+}
+
+const outfitNow = (name: string): OutfitParams => {
+  const a = useEditor.getState().entities[CLOTHING]?.data[outfitKey(name)] as number[] | undefined;
+  return Array.isArray(a) ? { weight: Number(a[0] ?? 1), print: Number(a[1] ?? 1) } : { ...OUTFIT_DEFAULT };
+};
+function changeOutfit(name: string, k: keyof OutfitParams, v: number, step: string | null): void {
+  const o = { ...outfitNow(name), [k]: v };
+  if (step) setDataStep(CLOTHING, outfitKey(name), [o.weight, o.print], step); else setData(CLOTHING, outfitKey(name), [o.weight, o.print]);
+}
+
+function clothingItems(i: number): Items {
+  const o = OUTFITS[i], q = outfitNow(o.name);
+  const data = useEditor.getState().entities[CLOTHING]?.data ?? {};
+  const label = `${o.label} (${o.female ? 'women' : 'men'}${o.own ? '' : ', built here'})`;
+  const others = OUTFITS.filter((x) => !x.beach);
+  const share = o.beach ? null : Math.round((100 * q.weight) / Math.max(0.01, others.reduce((a, x) => a + outfitNow(x.name).weight, 0)));
+  return [
+    section(label, [
+      !o.beach && slider('How common', q.weight, [0, 5, 0.1], (v) => changeOutfit(o.name, 'weight', v, null),
+        { key: 'weight', history: `${o.label}: how common`, hint: 'How often people wear it, against the street\'s other outfits (1 each as built; 0: never). The people dressed from now on: those already on the street keep theirs.' }),
+      share !== null && note(`About ${share}% of the street wears it (on High and Ultra, which have every outfit).`, { inline: true }),
+      o.beach && slider('At the beach', Number(data.beach ?? BEACH_DEFAULT), [0, 1, 0.01], (v) => setData(CLOTHING, 'beach', v),
+        { key: 'beach', history: 'Beach clothes: share', hint: 'The share of the people at a beach who wear it (it is never worn away from one).' }),
+      slider('Prints', q.print, [0, 1, 0.01], (v) => changeOutfit(o.name, 'print', v, null),
+        { key: 'print', history: `${o.label}: prints`, hint: 'How many of the prints it comes in as built it keeps: 1 all, 0 plain cloth only.' }),
+      o.skirt && slider('Skirt length', Number(data.skirt ?? SKIRT_DEFAULT), [0.6, 1.5, 0.01], (v) => setData(CLOTHING, 'skirt', v),
+        { key: 'skirt', history: 'Dress: skirt length', hint: 'How far the skirt reaches from the waist: 1 as made (to the knee).' }),
+    ], { key: 'outfit' }),
+    data[outfitKey(o.name)] !== undefined && buttons(button('Back to as it came', () => reset(CLOTHING, outfitKey(o.name), `${o.label}: back to as it came`))),
+    section('Colours', [
+      note('Everyone\'s clothes are dyed from these (the people built here too): each person one of a palette, a little lighter or darker. The people dressed from now on.', { inline: true }),
+      ...PALETTES.map((p, k) => custom(`pal${k}`, () => (
+        <div className="pal-row"><span className="pal-name" title={p.hint}>{p.name}{data[paletteKey(k)] !== undefined ? ' •' : ''}</span><Swatches k={k} /></div>
+      ))),
+      Object.keys(data).some((k) => k.startsWith('p_')) && buttons(button('Colours as they came', () => {
+        const st = useEditor.getState(), e = st.entities[CLOTHING];
+        if (!e) return;
+        st.pushHistory('Clothing colours as they came');
+        st.updateEntity(CLOTHING, { data: Object.fromEntries(Object.entries(e.data).filter(([k]) => !k.startsWith('p_'))) });
+      })),
+    ], { key: 'colours' }),
+  ];
+}
+
+const TABS: { tab: PeopleTab; label: string; off?: string }[] = [
+  { tab: 'faces', label: 'Faces' }, { tab: 'hair', label: 'Hair' }, { tab: 'clothing', label: 'Clothing' },
+];
+
+function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
+  const faceRec = useEditor((s) => s.entities[FACES]?.data[faceKey(slot)]);
+  const hairRec = useEditor((s) => s.entities[HAIR]?.data);
+  const q = faceFrom(faceRec as number[] | undefined, slot);
+  const h = hairFrom(hairRec?.[hairKey(slot)] as number[] | undefined, slot);
+  // what the picture wears besides (the hair tab shows a face of the style's sex; the faces tab a style of the face's)
+  const [look, setLook] = useState<PreviewLook>(() => defaultLook(slot));
+  const [pictureFace, setPictureFace] = useState(() => hairLook(slot).face);
+  const [styles, setStyles] = useState<{ man: string[]; woman: string[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const stage = useRef<FaceStage | null>(null);
+  const [ready, setReady] = useState(false);
+  const man = slot < 8;
+
+  useEffect(() => {
+    if (tab === 'hair') { const hl = hairLook(slot); setPictureFace((f) => ((f < 8) === man ? f : hl.face)); setLook((l) => ({ ...l, style: slot % 8 })); }
+  }, [tab, slot]);
+  useEffect(() => { if (tab === 'faces') setLook(defaultLook(slot)); }, [tab, man]);
+
+  useEffect(() => {
+    if (!canvas.current) return;
+    let st: FaceStage;
+    try { st = new FaceStage(canvas.current, root()); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); return; }
+    stage.current = st;
+    st.ready().then(() => setReady(true)).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)));
+    import('../facePreview').then((m) => m.styleNames(root())).then(setStyles).catch(() => {});
+    return () => { st.dispose(); stage.current = null; setReady(false); };
+  }, []);
+
+  // (a hairstyle can stand well above the head: the picture starts further out on the hair tab)
+  useEffect(() => { if (stage.current) { stage.current.zoom = tab === 'hair' ? 0.78 : 1; draw(); } }, [tab, ready]);
+  const count = tab === 'clothing' ? OUTFITS.length : 16;
+  const clothRec = useEditor((s) => s.entities[CLOTHING]?.data);
+  const out = tab === 'clothing' ? OUTFITS[Math.min(slot, OUTFITS.length - 1)] : null;
+  const [wear, setWear] = useState<{ top: string; bottom: string } | null>(null);
+  useEffect(() => { if (out) { const l = outfitLook(slot).look; setWear({ top: l.top, bottom: l.bottom ?? '#23324e' }); setPictureFace(out.female ? 8 : 0); } }, [tab, slot]);
+  // (the built people are not in the picture: the woman or the man of the Sketchfab people in the nearest outfit)
+  const kitFor = (o: typeof OUTFITS[number]) => (o.own ? o.name : o.female ? (/dress|skirt|kaba/.test(o.name) ? 'lp_f_dress' : 'lp_f_casual') : 'lp_m_tee');
+  const shownFace = tab === 'faces' ? slot : pictureFace;
+  const draw = () => {
+    const st = stage.current, b = box.current;
+    if (!st || !b || !ready) return;
+    st.framing = tab === 'clothing' ? 'body' : 'head';
+    const lk = tab === 'hair' ? { ...look, style: slot % 8 } : tab === 'clothing' && out ? { ...look, ...(wear ?? {}), outfit: kitFor(out), style: (out.female ? 4 : 1) } : look;
+    st.draw(shownFace, tab === 'faces' ? q : face(shownFace), lk, Math.max(64, b.clientWidth), Math.max(64, b.clientHeight));
+  };
+  useEffect(draw);
+  useEffect(() => {
+    const ro = new ResizeObserver(() => draw());
+    if (box.current) ro.observe(box.current);
+    return () => ro.disconnect();
+  }, [ready, slot, tab, look, faceRec, hairRec, clothRec, pictureFace, wear]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); openPeople(tab, (slot + count - 1) % count); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); openPeople(tab, (slot + 1) % count); }
+    };
+    addEventListener('keydown', key, true);
+    return () => removeEventListener('keydown', key, true);
+  }, [slot, tab, count]);
+
+  const drag = useRef<{ x: number; turn: number } | null>(null);
+  const down = (e: React.PointerEvent) => {
+    drag.current = { x: e.clientX, turn: stage.current?.turn ?? 0 };
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const move = (e: React.PointerEvent) => {
+    if (!drag.current || !stage.current) return;
+    stage.current.turn = drag.current.turn + (e.clientX - drag.current.x) * 0.01;
+    draw();
+  };
+  const up = () => { drag.current = null; };
+  const wheel = (e: React.WheelEvent) => {
+    if (!stage.current) return;
+    stage.current.zoom = Math.max(0.5, Math.min(2.2, stage.current.zoom * Math.exp(-e.deltaY * 0.0015)));
+    draw();
+  };
+
+  const faceChanged = faceRec !== undefined && JSON.stringify(q) !== JSON.stringify(FACE_DEFAULTS[slot]);
+  const hairChanged = hairRec?.[hairKey(slot)] !== undefined && JSON.stringify(h) !== JSON.stringify(HAIR_DEFAULTS[slot]);
+  const items = tab === 'hair' ? hairItems(slot, h, hairChanged) : tab === 'clothing' ? clothingItems(Math.min(slot, OUTFITS.length - 1)) : faceItems(slot, q, faceChanged);
+  const styleList = styles ? (man ? styles.man : styles.woman) : [];
+  const title = tab === 'hair' ? hairName(slot) : out ? `${out.label} (${out.female ? 'women' : 'men'})` : faceName(slot);
+  const faceSex = out ? !out.female : man;
+
+  return (
+    <div className="fmod clay" role="dialog" aria-modal="true" aria-label="People">
+      <header className="fmod-title">
+        <h2><Icon name="face" size={18} /> People <span className="fmod-name">{title}</span></h2>
+        <div className="fmod-tabs" role="tablist">
+          {TABS.map((t) => (
+            <button key={t.tab} type="button" role="tab" aria-selected={t.tab === tab} className={t.tab === tab ? 'on' : ''} disabled={!!t.off} title={t.off}
+              onClick={() => openPeople(t.tab, slot)}>{t.label}</button>
+          ))}
+        </div>
+        <p>{tab === 'hair'
+          ? 'The sixteen hairstyles: their shape on the Sketchfab people, and how common each is. A change shows on all who wear it as you make it; Save keeps it.'
+          : tab === 'clothing'
+            ? 'The street\'s outfits and the colours everyone\'s clothes are dyed from. How common, prints and colours: the people dressed from now on; the skirt at once. Save keeps it.'
+            : 'Everyone in the street wears one of these sixteen faces. A change shows on all who wear it as you make it; Save keeps it.'} ← → the next, Esc to close.</p>
+      </header>
+      <button type="button" className="bgrid-x fmod-x" title="Close (Esc)" aria-label="Close" onClick={close}><Icon name="x" size={20} /></button>
+      <aside className="fmod-lib">
+        {tab === 'hair' ? <HairCards selected={slot} onPick={openHair} /> : tab === 'clothing' ? <OutfitCards selected={slot} onPick={openClothing} /> : <FaceCards selected={slot} onPick={openFaces} />}
+      </aside>
+      <div className="fmod-stage" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
+        <canvas ref={canvas} />
+        {!ready && <div className="fmod-wait">{err ? `The people could not be loaded: ${err}` : 'Loading the people…'}</div>}
+        <div className="fmod-look" onPointerDown={(e) => e.stopPropagation()}>
+          <label title="The picture's skin only: in the game each person has their own">
+            <span>Skin</span>
+            <input type="range" min={0} max={1} step={0.01} value={look.skin} onChange={(e) => setLook({ ...look, skin: Number(e.target.value) })} />
+          </label>
+          {tab === 'faces' ? (
+            <label title="The picture's hairstyle only: in the game each person has their own">
+              <span>Hair</span>
+              <select value={look.style} onChange={(e) => setLook({ ...look, style: Number(e.target.value) })}>
+                {styleList.map((n, i) => <option key={n} value={i}>{n}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label title="The picture's face only">
+              <span>Face</span>
+              <select value={pictureFace} onChange={(e) => setPictureFace(Number(e.target.value))}>
+                {[...Array(8).keys()].map((k) => { const f = (faceSex ? 0 : 8) + k; return <option key={f} value={f}>{faceName(f)}</option>; })}
+              </select>
+            </label>
+          )}
+          {tab === 'clothing' && wear && (
+            <>
+              <label title="The picture's top only: in the game each person's is one of its palette"><span>Top</span>
+                <input type="color" value={wear.top} onChange={(e) => setWear({ ...wear, top: e.target.value })} /></label>
+              <label title="The picture's bottom only"><span>Bottom</span>
+                <input type="color" value={wear.bottom} onChange={(e) => setWear({ ...wear, bottom: e.target.value })} /></label>
+            </>
+          )}
+          <label title="The picture's hair colour only: in the game each person has one of the four">
+            <span>Colour</span>
+            <select value={look.hair} onChange={(e) => setLook({ ...look, hair: Number(e.target.value) })}>
+              {COLOUR_NAMES.map((c, i) => <option key={c} value={i}>{c}</option>)}
+            </select>
+          </label>
+          <span className="fmod-hint">drag to turn, wheel to come closer</span>
+        </div>
+      </div>
+      <aside className="fmod-ctl">
+        <Panel items={items} />
+      </aside>
+    </div>
+  );
+}
+

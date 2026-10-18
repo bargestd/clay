@@ -18,23 +18,25 @@ export const H = {
   vehRun: 10, pedRun: 12,
   /** per group: start texel, count */
   batch: 16,
-  /** horns: east, north, height, voice */
-  event: 128,
+  /** horns: east, north, height, voice (after the groups' starts and counts: 2 x B.count floats from `batch`) */
+  event: 192,
 } as const;
 
 /** vehicle models, in the simulation's order */
 export const MODELS = ['sedan', 'hatch', 'suv', 'pickup', 'trotro', 'truck', 'bus', 'moto'] as const;
 export const N_MODEL = MODELS.length;
-export const MAX_VARIANT = 8;
+export const MAX_VARIANT = 16;
 
+/** a people variant's groups: near, middle, far, close (the close level is the Sketchfab people's) */
+export const PED_LEVELS = 4;
 /** groups */
 export const B = {
   vehNear: 0, vehMid: N_MODEL, vehFar: 2 * N_MODEL,
   ped: 2 * N_MODEL + 1,
-  dog: 2 * N_MODEL + 1 + 3 * MAX_VARIANT,
-  leash: 2 * N_MODEL + 3 + 3 * MAX_VARIANT,
-  bird: 2 * N_MODEL + 4 + 3 * MAX_VARIANT,
-  count: 2 * N_MODEL + 5 + 3 * MAX_VARIANT,
+  dog: 2 * N_MODEL + 1 + PED_LEVELS * MAX_VARIANT,
+  leash: 2 * N_MODEL + 3 + PED_LEVELS * MAX_VARIANT,
+  bird: 2 * N_MODEL + 4 + PED_LEVELS * MAX_VARIANT,
+  count: 2 * N_MODEL + 5 + PED_LEVELS * MAX_VARIANT,
 } as const;
 
 /** texels a record */
@@ -73,7 +75,13 @@ export interface SimStep {
 export const FLOW_REC = 10;
 /** a far-traffic buffer the page has finished with, handed back for the next layout */
 export interface SimFlowSpare { type: 'flowSpare'; buf: ArrayBuffer }
-export type SimRequest = SimInit | SimStep | SimFlowSpare;
+/** how common each hairstyle is from now on: a man's eight then a woman's (src/npc/hair.ts) */
+export interface SimHairWeights { type: 'hairWeights'; w: Float32Array }
+/** a clothing palette (ped.rs P_*) from now on: 0xRRGGBB numbers; and the outfits: how common, prints kept, the
+ *  beach's share (src/npc/clothing.ts) */
+export interface SimPalette { type: 'palette'; k: number; colours: Float32Array }
+export interface SimOutfits { type: 'outfits'; w: Float32Array; print: Float32Array; beach: number }
+export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimOutfits;
 /** The far traffic (src/npc/flow.ts), every few seconds: the instance buffer as the GPU takes it (the cap's worth of
  *  bytes, the first `n` records in use), relative to the origin (`ox` east, `oy` north). `reach`: how far from the
  *  camera the layout is complete (m); `fill`: the share of its wanted vehicles the near tier's cap leaves it (the page

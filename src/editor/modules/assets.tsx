@@ -10,6 +10,7 @@ import { placeAtPoint } from '@sculptor/modules/placement';
 import type { AccraModule } from '../accra';
 import { useTools } from '../tools';
 import { Note } from '../ui/props';
+import { PeopleAssets } from '../ui/PeopleLibrary';
 import { assetSectionList } from '../extensions';
 import { AssetLibrary, ASSETS, applyAsset, assetBounds, assetHit, assetMenu, isAsset, placeLibraryAsset, previewAsset, removedAsset, saveAssets, seedAssets, warmAssets } from './placedAssets';
 
@@ -57,6 +58,10 @@ function AssetsPanel() {
             onClick={() => setTool('place.building')} />
         </div>
         <Note>Every kind is in the Buildings panel; they are built like the city's own.</Note>
+      </Section>
+      <Section title="People">
+        <PeopleAssets />
+        <Note>The street's Sketchfab people's faces, hairstyles and outfits. Click one to edit it in the people library: a change shows on everyone who wears it.</Note>
       </Section>
       <Section title="Road structures">
         <div className="asset-grid">

@@ -30,10 +30,13 @@ Writes:
   (3 x f32), normal (3 x i8) and region (u8), four bones (u8) and weights (u8), occlusion, optional-part bits, and the
   hairstyles it belongs to (u16, a bit each; 0 = everyone's), and 4 more: where it moves to on a child (3 x i8, half
   millimetres) and a spare. The clips are half floats: per frame per bone three RGBA
-  texels (a 3 x 4 matrix by rows); the walks, the jog and the run are baked from spiderbench's Spider-Man gait
+  texels (a 3 x 4 matrix by rows), and after the rig's bones one texel a bone for each other skeleton (Kobina's
+  Sketchfab people, tools/npc/people/lowpoly.py: where its joints are, the clips retargeted); the walks, the jog and the run are baked from spiderbench's Spider-Man gait
   (tools/npc/gait_bake.mjs, run it first), the others are spiderbench's. Every person but the office worker carries a
   head load on optional-part bit 64 (a basin of goods, a heaped tray, a tied bundle or a sack: about 60, 30 and 15
   triangles at the three levels), made here: it rides on the head bone and is drawn for those the simulation gives one.
+- people00.bin: the Sketchfab people's close level (Loop-subdivided, lowpoly.py), fetched by the presets that draw it
+  (Quality.lifeClose).
 - faces.webp (1280 x 1600: 4 x 5 faces of 320 px: eight men, eight women, two boys, two girls) and faces_n.webp (the
   same cells at 160 px: the surface's direction and how matt it is), painted by tools/npc/people/faces.py.
 """
@@ -62,7 +65,8 @@ FALLBACK = {"trotro": ("sb", "van")}
 COMMERCIAL = {"trotro", "truck", "bus"}
 # people: built here (tools/npc/people: bodies, heads, faces, hair, clothes, footwear), on spiderbench's rig. What each
 # carries on the head when optional-part bit 64 is set (the office worker carries nothing)
-LOADS = {"m_tee": "sack", "f_dress": "basin", "m_shorts": "tray", "f_casual": "tray", "f_kaba": "basin", "m_shirt": "bundle", "f_skirt": "bundle"}
+LOADS = {"m_tee": "sack", "f_dress": "basin", "m_shorts": "tray", "f_casual": "tray", "f_kaba": "basin", "m_shirt": "bundle", "f_skirt": "bundle",
+         "lp_m_tee": "sack", "lp_f_casual": "tray", "lp_f_dress": "basin"}
 # clips, in the simulation's order (ped.rs C_*). The walks, the jog and the run are baked from spiderbench's Spider-Man
 # gait for this rig (tools/npc/gait_bake.mjs -> src/gait.bin); the rest are spiderbench's own, as they are
 CLIPS = ["walk", "walkF", "walkCarry", "walkBrisk", "walkStroll", "walkOld", "walkPhone", "run", "idle", "idleShift", "idleHip",
@@ -445,6 +449,10 @@ VERTEX = np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("reg", "u1"), ("si", "u1", 
                    ("child", "i1", 3), ("pad", "u1")])
 #: a child's move is stored in these (m): half a millimetre, up to 6 cm
 CHILD_UNIT = 0.0005
+#: a Sketchfab person's hairstyle's place from the head's centre (m): 2.5 mm, up to 32 cm
+HAIR_UNIT = 0.0025
+#: and a skirt's drop from the waist: 5 mm, up to 63 cm
+SKIRT_UNIT = 0.005
 LOAD_BIT = 64
 HEAD_BONE = 4
 
@@ -579,14 +587,20 @@ def dog_vertices(src: bytes, L: dict) -> tuple[np.ndarray, np.ndarray]:
 
 
 def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
-    """a built person (tools/npc/people/build.py) in the game's vertex"""
+    """a built person (tools/npc/people/build.py) in the game's vertex. The Sketchfab people's (lowpoly.py) use `child`
+    for a face part's offset from its centre and, in HAIR_UNIT steps, a hairstyle's from the head's centre, and the
+    spare byte for how much of a hairstyle the hair library resizes (`ramp`)"""
     from people import rig
     v = np.zeros(len(m["p"]), VERTEX)
     v["p"], v["n"], v["reg"] = m["p"], np.round(np.clip(m["n"], -1, 1) * 127), m["reg"]
     v["si"], v["sw"] = rig.pack_weights(m["w"])
     v["ao"] = np.round(np.clip(m["shade"], 0, 1) * 255)
     v["opt"], v["hair"] = m["opt"], m["hair"]
-    v["child"] = np.clip(np.round(m["child"] / CHILD_UNIT), -127, 127)
+    unit = (np.where(((m["hair"] & 255) > 0)[:, None], HAIR_UNIT, np.where(((m["hair"] >> 8) == 11)[:, None], SKIRT_UNIT, CHILD_UNIT))
+            if "ramp" in m else CHILD_UNIT)
+    v["child"] = np.clip(np.round(m["child"] / unit), -127, 127)
+    if "ramp" in m:
+        v["pad"] = np.round(np.clip(m["ramp"], 0, 1) * 255)
     return v, m["tri"].reshape(-1)
 
 
@@ -633,10 +647,10 @@ def pack_faces(faces) -> dict:
 
 def pack_people() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from people import build, faces, hair
+    from people import build, faces, hair, rig
     meta = json.loads((SB / "public/assets/city/npc/people.json").read_text())
     src = (SB / "public/assets/city/npc/people.bin").read_bytes()
-    far, near = bytearray(), bytearray()
+    far, near, close = bytearray(), bytearray(), bytearray()
     added: dict[str, list[int]] = {}
     phones = [phone_vertices(src, L) for L in next(v for v in meta["variants"] if v["name"] == "m_tee")["lods"]]
 
@@ -670,6 +684,40 @@ def pack_people() -> None:
                          "dress": kind == "dress", "skirt": kind in ("skirt", "kaba"), "suit": kind == "kaba", "formal": kind == "office", "sport": kind == "shorts", "print": kind == "shirt", "closed": spec["closed"],
                          "styles": [n for n, _, _ in build.styles(spec["female"])]})
         print(f"  {name:9s} triangles {[l['nt'] for l in lods]}, vertices {[l['nv'] for l in lods]}", file=sys.stderr)
+    # Kobina's two Sketchfab people (tools/npc/people/lowpoly.py), on skeletons of their own: the clips are retargeted
+    # to each (below), and they walk at their own stride
+    from people import lowpoly
+    skeletons = [rig.HEAD]
+    for spec, meshes, h in lowpoly.variants():
+        name, shape = spec["name"], LOADS.get(spec["name"])
+        skel = next((k for k, x in enumerate(skeletons) if np.allclose(x, h)), None)
+        if skel is None:
+            skeletons.append(h)
+            skel = len(skeletons) - 1
+        lods = []
+        hand = h[rig.B["handR"]] - rig.HEAD[rig.B["handR"]]
+        for k, m in enumerate(meshes):
+            v, idx = person_vertices(m)
+            # the phone in this one's right hand (the close level has the near one's)
+            pv, pi = phones[0 if k == 3 else k]
+            pv = pv.copy()
+            pv["p"] += hand.astype(np.float32)
+            v, idx = np.concatenate([v, pv]), np.concatenate([idx, pi + len(v)])
+            if shape:
+                v, idx, n = with_load(v, idx, shape, 0 if k == 3 else k, lowpoly.crown(meshes[0], spec["female"]))
+                got = added.setdefault(shape, [0, 0, 0])
+                got += [0] * (k + 1 - len(got))
+                got[k] = n
+            # (the close level, the fourth, in a file of its own: only the presets that draw it fetch it)
+            lods.append(put(near if k == 0 else close if k == 3 else far, v, idx))
+        kind = spec["outfit"]
+        variants.append({"name": name, "female": bool(spec["female"]), "walk": walk_id[spec["walk"]], "load": shape, "lods": lods,
+                         "dress": kind == "dress", "skirt": False, "suit": False, "formal": False, "sport": False, "print": kind == "tee", "closed": spec["closed"],
+                         "styles": [n for n, _, _ in build.styles(spec["female"])],
+                         # its own body (no child of it, no build put on it), its skeleton's clips, how far its stride
+                         # carries it against the rig's, and whether it is worn at the beach only
+                         "own": True, "skel": skel, "stride": round(lowpoly.stride_k(h), 4), "beach": bool(spec.get("beach"))})
+        print(f"  {name:11s} triangles {[l['nt'] for l in lods]}, vertices {[l['nv'] for l in lods]}", file=sys.stderr)
     dog = {"lods": [put(far, *dog_vertices(src, L)) for L in meta["dog"]["lods"]], "parts": meta["dog"]["parts"], "pivots": meta["dog"]["pivots"]}
     # the clips the game plays, their rows renumbered: the gait's where it has one of the name
     nb = meta["nb"]
@@ -686,7 +734,15 @@ def pack_people() -> None:
         rows.append(data[k["row"]:k["row"] + k["len"]])
         clips.append({"name": c, "row": at, "len": k["len"], "stride": round(float(k.get("stride", 0)), 4), "gait": c in baked})
         at += k["len"]
-    a16 = np.concatenate(rows).astype("<f2")
+    # The other skeletons' clips beside the rig's in each frame's row (the texture stays as tall as the clips are long):
+    # retargeted, a bone turns as it does on the rig and only where it is differs, so of theirs only that is kept, one
+    # RGBA texel a bone (the translation; the shader takes the turn from the rig's)
+    rig_rows = np.concatenate(rows)
+    extra = []
+    for h in skeletons[1:]:
+        t = lowpoly.retarget(rig_rows, rig.HEAD, h).reshape(len(rig_rows), nb, 3, 4)[..., 3]
+        extra.append(np.concatenate([t, np.zeros((len(rig_rows), nb, 1), np.float32)], -1).reshape(len(rig_rows), nb * 4))
+    a16 = np.concatenate([rig_rows] + extra, axis=1).astype("<f2")
     anim_off = len(far)
     far.extend(a16.tobytes())
     info = pack_faces(faces)
@@ -694,12 +750,12 @@ def pack_people() -> None:
     crops = [list(hair.CROPS[c]) for female in (False, True) for _, c, _ in build.styles(female)]
     (OUT / "people.bin").write_bytes(far)
     (OUT / "people0.bin").write_bytes(near)
-    from people import rig
+    (OUT / "people00.bin").write_bytes(close)
     (OUT / "people.json").write_text(json.dumps({
-        "v": 4, "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
-        "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM")},
+        "v": 6, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
+        "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM", "SCLERA")},
         "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT}, separators=(",", ":")))
-    print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, "
+    print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, close level {len(close) / 1e6:.2f} MB, "
           f"faces {(OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}", file=sys.stderr)
 
 

@@ -726,3 +726,124 @@ rules before the seventh pass on the same data at Tudu: 3.14 + 14.18. The squeez
 its next step), so a long flight over the whole city cannot run it out. The seventh pass itself went in with the
 other sessions' work in 1cee0b2.
 
+
+## Eighth pass: Kobina's two Sketchfab people (18 Oct, from the water and editor session)
+
+Kobina: "the NPCs still look largely toyish. I got a free one (CC Attrib) from sketchfab ... bring them in and
+customise them so we can add them to the existing NPCs, put them random clothing, and show the lady in bikini at the
+beach only. the body shape looks perfect. will be great if we can make different hairstyles, and faces, for them and
+apply them randomly." Models: "Low Poly Male" (Loves_Art) and "Low Poly Female" (Donte_Loves_Art), CC BY 4.0, from his
+flight-sim/dist/assets, copied to `public/data/v1/npc/src` (credited in ATTRIBUTION.md and the game's credits).
+
+`tools/npc/people/lowpoly.py`, called by `pack_models.py` after the built variants:
+- **Rig and pose.** The Mixamo skeleton's weights are summed onto the rig's 18 bones (clavicles and jiggle bones to the
+  chest and hips). They were modelled in an A pose: each arm is turned down onto the rig's line by linear skinning with
+  their own weights; scaled to 1.76 m (him) and 1.70 m (her). Their proportions stay theirs (her legs are 10% longer
+  than the rig's), so each has a **skeleton of its own**: `retarget()` keeps every bone's turn and hangs each joint off
+  its parent by this skeleton's offsets, the hips' motion scaled by leg length. Packed as one RGBA texel a bone and
+  frame (the translation) after the rig's 54 (the clip texture is 90 wide and as tall as before); the simulation adds
+  the skeleton's first row to the record's clip rows (`var_row`), the shader takes the turn from the rig's texels and
+  the place from the skeleton's, and walks are played at their own stride (`var_stride`, the hips' height ratio).
+- **What the files hold.** The head skin is a face mask: there is no scalp under the hair (the hair cap is the top of
+  the head) and no chin under his beard; she has no skin under her crop top and hot pants.
+- **Clothes.** Hers at the beach: her own crop top and hot pants (`lp_f_beach`, VK_BEACH: chosen only for people at
+  beach wander points, 30% of them, never elsewhere), her trainers' uppers as bare feet on a sandal's sole. In town:
+  `lp_f_casual` (a top and trousers laid over her body and those two pieces: the skin cut along the hems by `split()`,
+  offset along the normals) and `lp_f_dress` (a bodice, and a skirt of rings round the body that goes with the hips at
+  the waist and more and more with each thigh towards the hem; the body inside it is not drawn). His: his own tee and
+  trousers (`lp_m_tee`, split at the waist), prints allowed. Colours, prints, head loads and phones as everyone's.
+- **Hair.** The simulation's eight styles a sex, in build.py's order, as shapes of his and her cap: closer crops drawn
+  in along it, fuller ones pushed out from the head's centre (both from 0 at the hairline: the cap's seam is welded
+  first or the top split), a high top, locs and braids as strands, puff, bun, rows, a head tie in the top's colour, a
+  bob. **Faces**: four a sex from their own eyes, brows, lips and lashes (scaled, lifted, arched) and his beard (full,
+  none: the beard drawn in 6 mm as skin, a goatee, short); a bit each in the high byte of `aHair`, the face being the
+  simulation's face modulo four. Eye whites are a region of their own (SCLERA 17, 0.36 grey): at WHITE they stared.
+- **Levels.** Near: the model as it is plus the styles and faces (8,000 to 9,000 triangles in the mesh, 4,300 to 5,000
+  drawn); middle and far by Blender's collapse decimation (`decimate_blender.py`, cached), each connected piece of one
+  region on its own with a floor (24 / 12 triangles), so nothing small is taken to nothing: 1,000 to 1,180 and 230 to
+  310 drawn. Occlusion baked as for the built people.
+- **Runtime.** `Quality.peopleOwn` (Low 2, Medium 3, High and Ultra 4) after the built variants; `MAX_VARIANT` 16 on
+  both sides. VK_OWN: no child is made of them, no build is put on them. With more than eight variants the groups'
+  table in the snapshot header ran past float 128, where the horns' events are written: `H_EVENT` is 192 now
+  (out.rs asserts it).
+
+Checked in the game (`peopleshots.mjs --own=1 --variant=N`, new pose `beach-la`): the beach outfit at La beach, the
+dress, his tee in a print, her braids and bun; Low and Medium load them (2 and 3), none of the beach variant away
+from a beach. Cost (`lifeprof`, High, street life off -> on, 3 rounds x 240 frames, loaded machine): Makola +0.30 ms
+with them, +0.40 without (`qset=peopleOwn:0`); La beach +0.10 and +0.10: no difference that shows. Draws: people 29
+against 20 at Makola; GPU memory for street life 24.1 MB against 22.9. Download: people.bin 1.14 -> 1.95 MB (every
+preset), people0.bin 1.78 -> 2.74 MB (High, Ultra). Not run: the bench flight; Ultra; a phone.
+
+Not built: the library Kobina would like (faces, hairstyles and clothing shown in the editor's assets, edited in a
+modal). Faces and styles are baked by the packer today; editing them live needs their numbers as uniforms (a face
+slot's eye size, brows, lips, beard) and the clothing palettes passed to the simulation.
+
+### The face library (18 Oct, later)
+
+Kobina: "yes, build it, faces first". The Sketchfab people's faces are no longer baked four a sex: the pack gives
+each sex one face kit (eyes, brows, lips, lashes, eyeliner; his four beards: full, goatee, short, and the beard drawn
+in as skin), each vertex carrying its kind in the high byte of `aHair` and its offset from its own part's centre
+where a built person keeps its move to a child's shape (`aChild`: these are never children). `src/npc/faces.ts` holds
+the simulation's sixteen faces (men's 0 to 7, women's 8 to 15, the three older ones among them) as numbers: the eyes'
+width, height, lift and iris colour; the brows' thickness, lift and arch; the lips' width, fullness and colour; his
+beard, her liner and lashes. One uniform array (48 vec4, `uFace`) carries them to the people's vertex shader, which
+shapes the face parts about their centres and shows the beard, liner and lashes a face has; the lips' and irises'
+colours come from it too. The game reads the saved faces when street life starts (main.ts `loadFaces`).
+
+In the editor: a **Faces** row under Street life (its Properties: the sixteen cards and "Open the face library"), the
+same cards in the Assets panel's **People**, and the **face library** window (`src/editor/ui/FacesModal.tsx`, the
+Blocks window's look): the cards at the left, the face large in the middle (its own small WebGL renderer, alive only
+while the window is open: `src/editor/facePreview.ts` builds the two heads from people0.bin and shapes them on the CPU
+by the same rule; drag to turn, wheel to come closer; the picture's skin, hairstyle and hair colour are the picture's
+only), its controls at the right. A change is the Faces row's record (a face's numbers by m0..m7, f0..f7, only those
+changed): it shows on everyone in the game with that face as it is made (checked: a man's goatee gone, eyes and brows
+changed, in the game with the editor closed), an undo takes it back, Save writes `settings.faces`. The cards' pictures
+are drawn again for the faces that changed.
+
+Found on the way: the editor's whole UI went blank when the window's renderer was disposed with `forceContextLoss` and
+React's development mode mounted it again on the same canvas (a lost context; three throws reading its precision).
+The window's own canvas is never force-lost now, and a boundary keeps any fault in the window inside it. Also: the
+snapshot's group byte (bits 6 and 7 the dog a person walks) could not hold sixteen variants' groups: it is 16 bits now
+(out.rs), the dog's bits 8 and 9.
+
+Cost (`lifeprof`, High, street life off -> on, 3 rounds x 240 frames): Makola +0.00 ms, La beach +0.10; GPU memory for
+street life 23.95 MB (24.11 with four baked faces); people0.bin 2.74 -> 2.56 MB. The editor's window costs nothing in
+the game: its renderer exists while it is open.
+
+### The close level, the hair library and the clothing library (18 Oct, evening)
+
+Kobina: "hair next, then clothing. also these models are low poly, can we add LODs so that, when the camera gets up
+close with one, the triangle count increases and they look better?"
+
+**Close level.** A fourth level for the Sketchfab people (`Quality.lifeClose`: Low and Medium 0, High 5 m, Ultra 7 m):
+`lowpoly.loop()` is one step of Loop subdivision of every piece of the body, clothes, hair and beards (vertices in the
+same place welded first; open edges kept where they are, so a beard still meets the cheek and a hem the skin); the eyes,
+brows and lips stay as they are. About 16,000 to 18,000 triangles drawn a person (the near level 4,300 to 5,000), in
+`people00.bin` (2.49 MB), fetched only where the field is above 0. The snapshot has four groups a variant now (near,
+middle, far, close: `PED_LEVELS`), the simulation files a person whose variant has one (VK_CLOSE) there within the
+radius (Cfg.ped_close), and the close level skins with the near level's program. Side by side at 1.4 m: the tee's
+shoulders and chest round, the head rounder. Also: garments keep a 12 mm band of skin under their edges (the inside
+showed at a neckline).
+
+**Hair library** (`src/npc/hair.ts`, the people library's Hair tab, the Hair row under Street life): each of the sixteen
+styles has a width, height, depth and (plaits, locs, the bob) length: the pack gives a hairstyle's vertices their place
+from the head's centre (`aChild`, 2.5 mm steps) and a ramp (the vertex's spare byte, now `aRA.w`) that is 0 at the
+hairline, so a style grows and its edge stays on the face; the shader scales by `uHair`. How common each style is goes to
+the simulation (`set_hair_weights`, for everyone: the style ids are everyone's), and the four hair colours are uniforms
+now (`uHairCol`, everyone's hair). Checked: an afro made wider and taller on a man in the game; with every man's weight
+on the afro, 6 of 7 new men wore it (the other under a cap or a load, which an afro cannot sit under).
+
+**Clothing library** (`src/npc/clothing.ts`, the Clothing tab, the Clothing row): the ten palettes (tops, bottoms,
+dresses and cloth, shirts, suits, bags, trainers, leather shoes, flats, sandals) as swatches (click to change, right-click
+to take out, + to add), sent to the simulation (`set_palette`); each outfit's how common and the share of its prints it
+keeps (`set_outfits`, weighted pick), the beach's share at a beach, and the Sketchfab dress's skirt length (the skirt's
+rings are kind 11 with their drop from the waist in `aChild`, 5 mm steps; `uSkirt`). Checked: a woman in the game in the
+dress at 1.45 its length, in the edited greens, no print. The people built here have no picture in the library (the
+preview draws the Sketchfab people only).
+
+Found: men's locs (strand kind 10) fell into the beards' branch of the face test and were hidden under a full beard; the
+face test is kinds 4 to 9 only now.
+
+Cost: not measured this time. The machine was loaded (load 7 to 12, other sessions' browsers): two lifeprof runs with
+and without the close level had 3 to 4 ms of spread in the off frames. GPU memory for street life 24.0 -> 26.4 MB with
+the close level. The libraries cost the game nothing a frame (uniforms; a few numbers to the worker on a change).

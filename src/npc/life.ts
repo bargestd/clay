@@ -15,10 +15,12 @@ import type { Quality } from '../core/quality';
 import type { TerrainData } from '../gen/terrainSampler';
 import type { SharedUniforms } from '../render/materials';
 import { memory } from '../stream/memory';
-import { N_CLIP, loadPeople, loadVehicles, type PeopleModels, type VehicleModels } from './assets';
+import { N_CLIP, VTAB, loadPeople, loadVehicles, type PeopleModels, type VehicleModels } from './assets';
 import { FlowLayer, flowCap } from './flow';
 import { Horn } from './horn';
-import { B, H, N_MODEL, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
+import { hairWeightsTo } from './hair';
+import { clothingTo } from './clothing';
+import { B, H, MAX_VARIANT, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
 import { birdMaterial, dogMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type LifeUniforms } from './materials';
 
 export interface LifeOptions {
@@ -160,10 +162,11 @@ export class StreetLife {
     const { q, shared, renderer } = this.o;
     const t0 = performance.now();
     const root = `${this.o.dataRoot}npc/`;
-    const variants = [2, 4, 6, 8][Math.min(3, q.lifeDetail)];
+    // (the people built here, then Kobina's Sketchfab ones, Quality.peopleOwn: a draw each per level in view)
+    const variants = [2, 4, 6, 8][Math.min(3, q.lifeDetail)], own = q.peopleOwn;
     let veh: VehicleModels | null = null, ppl: PeopleModels | null = null;
     try {
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt) : null, q.people > 0 ? loadPeople(root, variants, q.lifeDetail, q.lifeArt) : null]);
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt) : null, q.people > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0) : null]);
     } catch (e) {
       this.note = `no street life: its models are missing (${e instanceof Error ? e.message : String(e)})`;
       return;
@@ -219,8 +222,9 @@ export class StreetLife {
     if (ppl) {
       // a material per level (the levels skin with four, two and one bone), shared by the variants
       const mats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
+      // (the close level, the fourth, skins as the near one does)
       ppl.lods.forEach((levels, v) => levels.forEach((geom, level) => {
-        if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level], B.ped + v * 3 + level, TEXELS.ped);
+        if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level === 3 ? 0 : level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
       }));
       // the dog's two levels; on presets with no near level both groups draw the lower one
       const dogMat = dogMaterial(this.u, shared, ppl.dogParts, ppl.dogPivots);
@@ -234,8 +238,8 @@ export class StreetLife {
       if (q.lifeShadows >= 2) {
         const cm = peopleMaterial(this.u, shared, ppl.anim, 2, true, ppl.look);
         ppl.lods.forEach((levels, v) => {
-          const g = add(`pedcast_${v}`, alias(levels[2]!), cm, B.ped + v * 3, TEXELS.ped);
-          g.span = 3;
+          const g = add(`pedcast_${v}`, alias(levels[2]!), cm, B.ped + v * PED_LEVELS, TEXELS.ped);
+          g.span = PED_LEVELS;
           g.mesh.renderOrder = 19;
         });
         const dg = add('dogcast', alias(ppl.dog[1]), dogMaterial(this.u, shared, ppl.dogParts, ppl.dogPivots, true), B.dog, TEXELS.ped);
@@ -288,12 +292,20 @@ export class StreetLife {
       }
     };
     worker.onerror = (e) => { this.note = `no street life: ${e.message}`; };
-    const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, variants, this.dogCap,
-      q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0]);
+    const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, ppl?.lods.length ?? variants, this.dogCap,
+      q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0, q.lifeClose]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
-      models: veh?.sizes ?? new Float32Array(N_MODEL * 3).fill(2), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(32),
+      models: veh?.sizes ?? new Float32Array(N_MODEL * 3).fill(2), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0 };
     worker.postMessage(init);
+    // (how common each hairstyle is, as the editor's hair library has it: now and whenever it changes)
+    hairWeightsTo((w) => worker.postMessage({ type: 'hairWeights', w } satisfies SimRequest));
+    // (and the clothing library's colours and outfits)
+    clothingTo({
+      names: ppl?.names ?? [],
+      palette: (k, colours) => worker.postMessage({ type: 'palette', k, colours } satisfies SimRequest),
+      outfits: (w, print, beach) => worker.postMessage({ type: 'outfits', w, print, beach } satisfies SimRequest),
+    });
   }
 
   private onSnap(buf: ArrayBuffer, ms: number): void {

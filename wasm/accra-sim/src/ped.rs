@@ -26,16 +26,44 @@ const T_UNIFORM: u8 = 8;
 pub const D_ADULT: u8 = 0;
 pub const D_ANY: u8 = 1;
 pub const D_CHILD: u8 = 2;
+/// anyone, at the beach: where the beach's own clothes are worn
+pub const D_BEACH: u8 = 3;
 
 // what a variant wears (tools/npc/pack_models.py; src/npc/assets.ts packs the bits): the top is a dress, the bottom a
-// skirt, top and bottom of one cloth (kaba and slit), office wear, sports wear, may carry a head load, often in print
-pub const VK_DRESS: u8 = 1;
-pub const VK_SKIRT: u8 = 2;
-pub const VK_SUIT: u8 = 4;
-pub const VK_FORMAL: u8 = 8;
-pub const VK_SPORT: u8 = 16;
-pub const VK_LOAD: u8 = 32;
-pub const VK_PRINT: u8 = 64;
+// skirt, top and bottom of one cloth (kaba and slit), office wear, sports wear, may carry a head load, often in print,
+// the beach's, a body of its own
+pub const VK_DRESS: u16 = 1;
+pub const VK_SKIRT: u16 = 2;
+pub const VK_SUIT: u16 = 4;
+pub const VK_FORMAL: u16 = 8;
+pub const VK_SPORT: u16 = 16;
+pub const VK_LOAD: u16 = 32;
+pub const VK_PRINT: u16 = 64;
+/// worn at the beach only (Kobina, 18 Oct 2026: "show the lady in bikini at the beach only")
+pub const VK_BEACH: u16 = 128;
+/// a body of its own (his Sketchfab people): no child is made of it and no build is put on it
+pub const VK_OWN: u16 = 256;
+/// it has a close level (drawn within Cfg.ped_close)
+pub const VK_CLOSE: u16 = 512;
+
+// the palettes, in the order the editor's clothing library sends them (src/npc/clothing.ts PALETTES)
+pub const P_TOPS: usize = 0;
+pub const P_BOTTOMS: usize = 1;
+pub const P_DRESSES: usize = 2;
+pub const P_SHIRTS: usize = 3;
+pub const P_SUITS: usize = 4;
+pub const P_BAGS: usize = 5;
+pub const P_TRAINERS: usize = 6;
+pub const P_LEATHER: usize = 7;
+pub const P_FLATS: usize = 8;
+pub const P_SLIDES: usize = 9;
+pub const N_PAL: usize = 10;
+
+/// the palettes as built
+pub fn palettes() -> [Vec<u32>; N_PAL] {
+    [TOPS.to_vec(), BOTTOMS.to_vec(), DRESSES.to_vec(), SHIRTS.to_vec(), SUITS.to_vec(), BAGS.to_vec(), TRAINERS.to_vec(), LEATHER.to_vec(),
+        FLATS.to_vec(), SLIDES.to_vec()]
+}
 
 // optional parts (tools/npc/people/rig.py O_*)
 const O_CAP: u32 = 4;
@@ -167,23 +195,23 @@ impl Peds {
 }
 
 // What Accra wears: white and bright shirts, prints, football colours; jeans, khaki and dark trousers; bright dresses
-const TOPS: [u32; 20] = [0xf2f0ea, 0xe9e6dc, 0xf6f4ee, 0xd9382e, 0xe8b820, 0x2f6fc0, 0x1f8a55, 0xf08a24, 0xe06a8c, 0x7a3fa0, 0x15161a,
+pub const TOPS: [u32; 20] = [0xf2f0ea, 0xe9e6dc, 0xf6f4ee, 0xd9382e, 0xe8b820, 0x2f6fc0, 0x1f8a55, 0xf08a24, 0xe06a8c, 0x7a3fa0, 0x15161a,
     0x3a3d44, 0x9aa4ae, 0x84c8e8, 0xf4d95a, 0xc4302a, 0x2a8a8a, 0xb5651d, 0x6fbf73, 0xe9e2c8];
-const BOTTOMS: [u32; 12] = [0x23324e, 0x2d4266, 0x4a6591, 0x16171a, 0x2a2c30, 0x8c7a56, 0xb8a888, 0x55585e, 0x5a3a26, 0xd8d2c2, 0x3c4a34, 0x1c2438];
-const DRESSES: [u32; 12] = [0xd9382e, 0xe8b820, 0x1f8a55, 0x2f6fc0, 0xf08a24, 0x7a3fa0, 0xe06a8c, 0xf2f0ea, 0x15161a, 0x2a8a8a, 0xc45a1e, 0x8a1c3a];
-const BAGS: [u32; 8] = [0x16171a, 0x3a2416, 0x6a3f22, 0x9a2a24, 0x1d2b45, 0xb89a72, 0x2e7a4e, 0xd8cfc0];
-const SUITS: [u32; 6] = [0x1c1d21, 0x2d3036, 0x1d2536, 0x4b4e53, 0x3e4a5e, 0x6b5a48];
-const SHIRTS: [u32; 8] = [0xf4f3ee, 0xf4f3ee, 0xdfe8f2, 0xbcd0e6, 0xf0e2d4, 0xe7dcee, 0xd9e6d6, 0xf3ecc6];
-const TRAINERS: [u32; 8] = [0xf2f2ee, 0xf2f2ee, 0x17181b, 0x17181b, 0xc8281e, 0x2456a8, 0x7a7d82, 0x1f7a4a];
-const LEATHER: [u32; 4] = [0x121214, 0x121214, 0x2e1b10, 0x6b4426];
-const FLATS: [u32; 8] = [0x121214, 0x121214, 0x8a1f24, 0xa57a4c, 0x1d2b45, 0xc9a23a, 0xe9e6dc, 0x5a2a3a];
-const SLIDES: [u32; 8] = [0x121214, 0x121214, 0x3a2416, 0x1f4f9a, 0xb4322a, 0x1f7a4a, 0xd85a8a, 0xe9e6dc];
+pub const BOTTOMS: [u32; 12] = [0x23324e, 0x2d4266, 0x4a6591, 0x16171a, 0x2a2c30, 0x8c7a56, 0xb8a888, 0x55585e, 0x5a3a26, 0xd8d2c2, 0x3c4a34, 0x1c2438];
+pub const DRESSES: [u32; 12] = [0xd9382e, 0xe8b820, 0x1f8a55, 0x2f6fc0, 0xf08a24, 0x7a3fa0, 0xe06a8c, 0xf2f0ea, 0x15161a, 0x2a8a8a, 0xc45a1e, 0x8a1c3a];
+pub const BAGS: [u32; 8] = [0x16171a, 0x3a2416, 0x6a3f22, 0x9a2a24, 0x1d2b45, 0xb89a72, 0x2e7a4e, 0xd8cfc0];
+pub const SUITS: [u32; 6] = [0x1c1d21, 0x2d3036, 0x1d2536, 0x4b4e53, 0x3e4a5e, 0x6b5a48];
+pub const SHIRTS: [u32; 8] = [0xf4f3ee, 0xf4f3ee, 0xdfe8f2, 0xbcd0e6, 0xf0e2d4, 0xe7dcee, 0xd9e6d6, 0xf3ecc6];
+pub const TRAINERS: [u32; 8] = [0xf2f2ee, 0xf2f2ee, 0x17181b, 0x17181b, 0xc8281e, 0x2456a8, 0x7a7d82, 0x1f7a4a];
+pub const LEATHER: [u32; 4] = [0x121214, 0x121214, 0x2e1b10, 0x6b4426];
+pub const FLATS: [u32; 8] = [0x121214, 0x121214, 0x8a1f24, 0xa57a4c, 0x1d2b45, 0xc9a23a, 0xe9e6dc, 0x5a2a3a];
+pub const SLIDES: [u32; 8] = [0x121214, 0x121214, 0x3a2416, 0x1f4f9a, 0xb4322a, 0x1f7a4a, 0xd85a8a, 0xe9e6dc];
 // skin, deep to light (linear), warm: most people are in the middle three
 // (their warmth is the reference pictures': red to green near 3 to 1, measured with the model laid over them)
 const SKIN: [[f32; 3]; 5] = [[0.100, 0.034, 0.016], [0.150, 0.051, 0.024], [0.200, 0.068, 0.031], [0.245, 0.082, 0.038], [0.300, 0.104, 0.050]];
 // hairstyles and how common each is (tools/npc/people/build.py STYLES_M, STYLES_F, in their order)
-const HAIR_M: [u32; 8] = [10, 28, 24, 10, 12, 4, 6, 6];
-const HAIR_F: [u32; 8] = [14, 12, 12, 22, 12, 12, 6, 10];
+pub const HAIR_M: [u32; 8] = [10, 28, 24, 10, 12, 4, 6, 6];
+pub const HAIR_F: [u32; 8] = [14, 12, 12, 22, 12, 12, 6, 10];
 // which of them a load can sit on, and which a cap goes over
 const FLAT_M: u32 = 0b0000_1111;
 const FLAT_F: u32 = 0b0011_1110;
@@ -262,7 +290,7 @@ impl Sim {
             };
         let c = self.clip[clip as usize];
         let natural = if c[2] > 0.0 { c[2] * 30.0 / c[1] } else { 1.1 };
-        let rate = speed / (natural * self.p.scale[i].max(0.5));
+        let rate = speed / (natural * self.p.scale[i].max(0.5) * self.var_stride[self.p.variant[i] as usize]);
         self.set_clip(i, clip, rate);
     }
 
@@ -273,13 +301,32 @@ impl Sim {
     fn dress(&mut self, i: usize, seed: u32, jog: bool, who: u8) {
         let nv = self.cfg.n_variant;
         let h = |k: u32| hash32(seed ^ k.wrapping_mul(0x9E37_79B9));
-        let mut variant = h(1) as usize % nv;
-        let child = who == D_CHILD || (who == D_ANY && !jog && self.cam.night < 0.5 && h(50) % 100 < 13);
+        // (the beach's own clothes only at the beach)
+        let anywhere = |v: usize| self.var_kind[v] & VK_BEACH == 0;
+        let n_any = (0..nv).filter(|&v| anywhere(v)).count().max(1);
+        // each outfit as common as the editor's clothing library has it (var_w; all alike as built)
+        let tot: f32 = (0..nv).filter(|&v| anywhere(v)).map(|v| self.var_w[v].max(0.0)).sum();
+        let mut variant = if tot > 0.0 {
+            let mut roll = unit(h(1)) * tot;
+            let mut got = 0;
+            for v in (0..nv).filter(|&v| anywhere(v)) {
+                got = v;
+                let w = self.var_w[v].max(0.0);
+                if roll < w { break; }
+                roll -= w;
+            }
+            got
+        } else { (0..nv).filter(|&v| anywhere(v)).nth(h(1) as usize % n_any).unwrap_or(0) };
+        let child = who == D_CHILD || ((who == D_ANY || who == D_BEACH) && !jog && self.cam.night < 0.5 && h(50) % 100 < 13);
+        if who == D_BEACH && !child && (h(56) % 1000) as f32 <= self.beach_share * 1000.0 - 0.5 {
+            let n_b = (0..nv).filter(|&v| !anywhere(v)).count();
+            if n_b > 0 { variant = (0..nv).filter(|&v| !anywhere(v)).nth(h(57) as usize % n_b).unwrap_or(variant) }
+        }
         if child {
             // a boy in one of the men's clothes, a girl in one of the women's: nothing formal, and where the preset has
             // them the shirt and shorts more often than not
             let girl = h(51) & 1 == 0;
-            let fits = |v: usize| (self.var_f[v] != 0) == girl && self.var_kind[v] & (VK_FORMAL | VK_SUIT) == 0;
+            let fits = |v: usize| (self.var_f[v] != 0) == girl && self.var_kind[v] & (VK_FORMAL | VK_SUIT | VK_BEACH | VK_OWN) == 0;
             let n = (0..nv).filter(|&v| fits(v)).count();
             if n > 0 {
                 variant = (0..nv).filter(|&v| fits(v)).nth(h(52) as usize % n).unwrap_or(variant);
@@ -292,7 +339,7 @@ impl Sim {
             if let Some(v) = (0..nv).find(|&v| self.var_kind[v] & VK_SPORT != 0) {
                 if h(40) % 3 != 0 { variant = v }
             }
-            if self.var_kind[variant] & (VK_FORMAL | VK_DRESS | VK_SKIRT) != 0 { variant = 0 }
+            if self.var_kind[variant] & (VK_FORMAL | VK_DRESS | VK_SKIRT | VK_BEACH) != 0 { variant = 0 }
         }
         let kind = self.var_kind[variant];
         let female = self.var_f[variant] != 0;
@@ -303,8 +350,10 @@ impl Sim {
             let m = 0.82 + 0.3 * unit(h(k));
             pack_rgb(r * m, g * m, b * m)
         };
-        let top = dye(if kind & VK_DRESS != 0 { pick(&DRESSES, 2) } else if kind & VK_FORMAL != 0 { pick(&SHIRTS, 2) } else if kind & VK_SUIT != 0 { pick(&DRESSES, 2) } else { pick(&TOPS, 2) }, 3);
-        let bottom = dye(if kind & VK_FORMAL != 0 { pick(&SUITS, 4) } else if kind & VK_SKIRT != 0 { pick(&DRESSES, 4) } else { pick(&BOTTOMS, 4) }, 5);
+        // (the palettes as the editor's clothing library has them: Sim::pal, P_*)
+        let pal = &self.pal;
+        let top = dye(if kind & VK_DRESS != 0 { pick(&pal[P_DRESSES], 2) } else if kind & VK_FORMAL != 0 { pick(&pal[P_SHIRTS], 2) } else if kind & VK_SUIT != 0 { pick(&pal[P_DRESSES], 2) } else { pick(&pal[P_TOPS], 2) }, 3);
+        let bottom = dye(if kind & VK_FORMAL != 0 { pick(&pal[P_SUITS], 4) } else if kind & VK_SKIRT != 0 { pick(&pal[P_DRESSES], 4) } else { pick(&pal[P_BOTTOMS], 4) }, 5);
         // A head load: about one woman in seven and one man in thirty carries a basin of goods, a tray, a tied bundle or a
         // sack (tools/npc/pack_models.py LOADS, optional-part bit 64). The goods take the outer colour, the basin or tray the bag's.
         const GOODS: [u32; 10] = [0xe8862a, 0xc22a1e, 0x8aa23a, 0xe0c040, 0xc99a5c, 0x8a6a48, 0xdfe9ef, 0xd8cf9a, 0xb08050, 0x2a2826];
@@ -329,7 +378,7 @@ impl Sim {
         let skin = pack_rgb((SKIN[k][0] + (SKIN[k + 1][0] - SKIN[k][0]) * t) * (1.0 + warm), SKIN[k][1] + (SKIN[k + 1][1] - SKIN[k][1]) * t,
             (SKIN[k][2] + (SKIN[k + 1][2] - SKIN[k][2]) * t) * (1.0 - warm));
         // Hair: one of eight styles by how common each is; under a load or a cap only those that lie flat
-        let (weights, flat) = if female { (&HAIR_F, FLAT_F) } else { (&HAIR_M, FLAT_M) };
+        let (weights, flat) = if female { (self.hair_w[1], FLAT_F) } else { (self.hair_w[0], FLAT_M) };
         let cap = !load && !female && !old && h(15) % 100 < if child { 4 } else { 13 };
         let total: u32 = (0..8).filter(|&s| !(load || cap) || flat >> s & 1 != 0).map(|s| weights[s]).sum();
         let mut roll = h(13) % total.max(1);
@@ -359,7 +408,7 @@ impl Sim {
         let open = kind & VK_FORMAL == 0 && !jog && h(12) % 100 < if female { 56 } else { 44 };
         mask |= if open { O_OPEN } else { O_CLOSED };
         let shoe_kind = self.var_shoe[variant];
-        let shoe = if open { pick(&SLIDES, 33) } else if uniform { 0x121214 } else { match shoe_kind { 1 => pick(&LEATHER, 33), 2 => pick(&FLATS, 33), _ => pick(&TRAINERS, 33) } };
+        let shoe = if open { pick(&self.pal[P_SLIDES], 33) } else if uniform { 0x121214 } else { match shoe_kind { 1 => pick(&self.pal[P_LEATHER], 33), 2 => pick(&self.pal[P_FLATS], 33), _ => pick(&self.pal[P_TRAINERS], 33) } };
         // the sole: white under a trainer more often than not, dark under leather, the sandal's own
         let sole = if open { 1 + h(34) % 2 } else { match shoe_kind { 1 => 1, 2 => 1 + h(34) % 2, _ => if h(34) % 4 == 0 { 1 } else { 0 } } };
         // Wax prints and woven cloth (src/npc/materials.ts waxPrint, motifs 1 to 7). `worn`: 1 the top (a dress is its
@@ -373,6 +422,8 @@ impl Sim {
             else if kind & VK_PRINT != 0 { (r < 55) as u32 }
             else if female { (r < 30) as u32 }
             else { (r < 14) as u32 };
+        // (as often as the clothing library leaves it: var_print, the share of the prints as built that stay)
+        let worn = if worn != 0 && unit(h(26)) >= self.var_print[variant] { 0 } else { worn };
         let pattern = if worn == 0 { 0 } else { 1 + h(23) % 7 };
         let p = &mut self.p;
         p.variant[i] = variant as u8;
@@ -385,18 +436,21 @@ impl Sim {
         p.c_top[i] = if uniform { wash(SCHOOL_TOP, 3) } else { top };
         // one cloth: the skirt is the top's
         p.c_bot[i] = if uniform { wash(SCHOOL_BOTTOM, 5) } else if kind & VK_SUIT != 0 || worn == 3 { top } else { bottom };
-        p.c_out[i] = if load { dye(pick(&GOODS, 21), 7) } else { dye(pick(&SUITS, 6), 7) };
-        p.c_acc[i] = if load { dye(pick(&BASINS, 22), 9) } else { dye(pick(&BAGS, 8), 9) };
+        p.c_out[i] = if load { dye(pick(&GOODS, 21), 7) } else { dye(pick(&self.pal[P_SUITS], 6), 7) };
+        p.c_acc[i] = if load { dye(pick(&BASINS, 22), 9) } else { dye(pick(&self.pal[P_BAGS], 8), 9) };
         // exact in a float: 24 bits
         p.look[i] = (face | (style + if female { 8 } else { 0 }) << 5 | mask << 9 | pattern << 17 | worn << 20 | hair_col << 22) as f32;
         p.skin[i] = skin;
         p.shoe[i] = pack_hex(shoe);
         // (a child's head is its own shape, the vertices' aChild: its jaw and chin stay near the middle of the range)
         p.look2[i] = if child { sole | (3 + h(35) % 2) << 2 | (3 + h(36) % 2) << 5 | 1 << 8 | (female as u32) << 9 } else { sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 } as f32;
-        // build: most people near the middle, some slight, some heavy; nobody out running is heavy
+        // build: most people near the middle, some slight, some heavy; nobody out running is heavy (a body of its own
+        // keeps its shape)
         let b = unit(h(37));
-        p.build[i] = if child { -0.12 + 0.08 * b } else if jog { -0.08 + 0.1 * b } else if b < 0.16 { -0.12 + 0.06 * unit(h(38)) } else if b < 0.80 { -0.05 + 0.12 * unit(h(38)) } else { 0.08 + 0.2 * unit(h(38)) }
-            + if female { 0.02 } else { 0.0 };
+        p.build[i] = if kind & VK_OWN != 0 { 0.0 } else {
+            (if child { -0.12 + 0.08 * b } else if jog { -0.08 + 0.1 * b } else if b < 0.16 { -0.12 + 0.06 * unit(h(38)) } else if b < 0.80 { -0.05 + 0.12 * unit(h(38)) } else { 0.08 + 0.2 * unit(h(38)) })
+                + if female { 0.02 } else { 0.0 }
+        };
         p.traits[i] = if load { T_LOAD } else { 0 } | if old { T_OLD } else { 0 } | if child { T_CHILD } else { 0 } | if uniform { T_UNIFORM } else { 0 };
         // a grown person's height; a child's, from about five years old to twelve (1.05 to 1.4 m)
         p.scale[i] = if child { 0.60 + 0.20 * unit(h(18)) } else { (if female { 0.93 } else { 0.99 }) + 0.09 * unit(h(18)) };
@@ -661,7 +715,7 @@ impl Sim {
                             break 'area;
                         }
                         let Some(i) = self.p.alloc() else { break 'area };
-                        self.dress(i, hsh, false, D_ANY);
+                        self.dress(i, hsh, false, if kind == 1 { D_BEACH } else { D_ANY });
                         self.w_live[k >> 5] |= 1 << (k & 31);
                         let p = &mut self.p;
                         p.alive[i] = true;

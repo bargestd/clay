@@ -8,7 +8,8 @@
 //   men, 8 to 15 women, 16 and 17 boys, 18 and 19 girls) --hair=N (only those with that hairstyle: 0 to 7 the men's,
 //   8 to 15 the women's, in tools/npc/people/build.py's order) --nocap (nobody in a cap or under a load) --aim (pitch the
 //   camera at the person's own eyes by their height in the scene: for a long lens, where a kerb's step is out of frame)
-//   --night --qset= --extra=
+//   --own=1|0 (only Kobina's Sketchfab people, or none of them: tools/npc/people/lowpoly.py) --variant=N (only those
+//   drawn as the preset's Nth people variant: the people built here first, then the Sketchfab ones) --night --qset= --extra=
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
@@ -39,14 +40,20 @@ try {
   await page.waitForFunction(() => { const l = window.__accra.stats().life; return l && l.loadMs > 0; }, null, { timeout: 60000, polling: 250 });
   await page.waitForTimeout(Number(args.settle ?? 8) * 1000);
   // someone to look at: the pick-th nearest to the pose playing one of the wanted clips
-  const filt = { child: args.child ? 1 : args.adult ? 0 : -1, face: args.face === undefined ? -1 : Number(args.face), hair: args.hair === undefined ? -1 : Number(args.hair), nocap: args.nocap ? 1 : 0 };
+  const filt = { child: args.child ? 1 : args.adult ? 0 : -1, face: args.face === undefined ? -1 : Number(args.face), hair: args.hair === undefined ? -1 : Number(args.hair), nocap: args.nocap ? 1 : 0,
+    own: args.own === undefined ? -1 : Number(args.own), frames: meta.frames, variant: args.variant === undefined ? -1 : Number(args.variant) };
   const find = (rows_, origin, pick, lock) => page.evaluate(([rows__, o, pk, lk, fl]) => {
     const f = window.__accra.life.u.uLife.value.image.data;
     const start = f[12], n = f[13], ox = f[2], oy = f[3];
+    // (a variant's records: its four levels' runs, src/npc/layout.ts B.ped, PED_LEVELS)
+    const runs = fl.variant < 0 ? null : [0, 1, 2, 3].map((lv) => { const g = 17 + fl.variant * 4 + lv; return [f[16 + g * 2], f[16 + g * 2 + 1]]; });
     const found = [];
     for (let i = 0; i < n; i++) {
       const k = (start + i * 6) * 4;
-      if ((rows__.length && !rows__.includes(f[k + 8])) || f[k + 14] < 0) continue;
+      if (runs && !runs.some(([s0, c0]) => start + i * 6 >= s0 && start + i * 6 < s0 + c0 * 6)) continue;
+      // (a clip row past the clips' frames is a Sketchfab person's: the same clip on a skeleton of their own)
+      const own = f[k + 8] >= fl.frames ? 1 : 0;
+      if ((rows__.length && !rows__.includes(f[k + 8] % fl.frames)) || f[k + 14] < 0 || (fl.own >= 0 && own !== fl.own)) continue;
       const child = (f[k + 21] >> 8) & 1;
       if ((fl.child >= 0 && child !== fl.child) || (fl.face >= 0 && (f[k + 13] & 31) !== fl.face) || (fl.hair >= 0 && ((f[k + 13] >> 5) & 15) !== fl.hair)
         || (fl.nocap && ((f[k + 13] >> 9) & (4 | 64)) !== 0)) continue;

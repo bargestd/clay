@@ -35,6 +35,9 @@ import { Picker } from './render/picker';
 import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
+import { loadFaces } from './npc/faces';
+import { loadHair } from './npc/hair';
+import { loadClothing } from './npc/clothing';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
 import { Weather } from './render/weather';
@@ -879,6 +882,10 @@ async function main(): Promise<void> {
     roadTextures.then(() => worldLoaded).then(() => {
       // (how many: the preset's caps times the world edits' street-life changes, src/editor's Street life row)
       const ls = worldEdits.data.settings.life;
+      // (the faces as the editor's face library left them: src/npc/faces.ts)
+      loadFaces(worldEdits.data.settings.faces);
+      loadHair(worldEdits.data.settings.hair);
+      loadClothing(worldEdits.data.settings.clothing);
       const lq = { ...q, traffic: Math.round(q.traffic * lifeDensity(ls, 'traffic')), people: Math.round(q.people * lifeDensity(ls, 'people')),
         birds: Math.round(q.birds * lifeDensity(ls, 'birds')) };
       const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, layer: lighting ? 2 : 0,

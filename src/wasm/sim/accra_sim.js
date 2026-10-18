@@ -179,7 +179,8 @@ export class Sim {
      * detail, texture width, texture rows, people variants, dog cap, vehicle ceiling, people ceiling, parked-car cap,
      * the far traffic's radius and its cap of records (flow.rs; absent or 0 = none).
      * `models`: length and width per vehicle model. `clips`: row, frames, stride per clip. `variants`: woman (0 / 1),
-     * walk clip, what it wears (ped.rs VK_*), its closed shoe (0 trainer, 1 leather, 2 flat), per people variant.
+     * walk clip, what it wears (ped.rs VK_*), its closed shoe (0 trainer, 1 leather, 2 flat), its stride against the
+     * rig's and its skeleton's first clip row, per people variant (VT numbers each: src/npc/assets.ts VTAB).
      * @param {Uint8Array} data
      * @param {Float32Array} cfg
      * @param {Float32Array} models
@@ -295,6 +296,40 @@ export class Sim {
      * Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
      * signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the
      * cosine of the view cone's half angle, height above ground, night (0 / 1).
+     * How common each hairstyle is from now on (people dressed after this): a man's eight then a woman's, as relative
+     * weights (the editor's hair library). Fewer than sixteen, or none above zero for a sex: that sex's as built.
+     * @param {Float32Array} w
+     */
+    set_hair_weights(w) {
+        const ptr0 = passArrayF32ToWasm0(w, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_hair_weights(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * How common each people variant is (relative weights, in the order the variants were given), the share of its
+     * prints that stay (0 .. 1), and the share of the people at a beach who wear the beach's own clothes.
+     * @param {Float32Array} weights
+     * @param {Float32Array} prints
+     * @param {number} beach
+     */
+    set_outfits(weights, prints, beach) {
+        const ptr0 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(prints, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.sim_set_outfits(this.__wbg_ptr, ptr0, len0, ptr1, len1, beach);
+    }
+    /**
+     * A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
+     * @param {number} k
+     * @param {Float32Array} colours
+     */
+    set_palette(k, colours) {
+        const ptr0 = passArrayF32ToWasm0(colours, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_palette(this.__wbg_ptr, k, ptr0, len0);
+    }
+    /**
      * @param {number} dt
      * @param {number} sig_t
      * @param {number} cx

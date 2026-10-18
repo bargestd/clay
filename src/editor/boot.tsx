@@ -12,6 +12,7 @@ import { registerAccraIcons } from './icons';
 import { frameTick } from './frame';
 import { BlocksModal } from './ui/BlocksModal';
 import { CreditsModal } from './ui/Credits';
+import { PeopleModal } from './ui/PeopleLibrary';
 import { ReloadVeil } from './reloadCanvas';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
@@ -43,6 +44,7 @@ export function boot(host: EditorHost, api: Api): void {
       <App />
       <BlocksModal />
       <CreditsModal />
+      <PeopleModal />
       <ReloadVeil />
     </StrictMode>,
   );

@@ -314,6 +314,18 @@ export interface Quality {
    *  what a person shows; the mesh also holds the hairstyles and footwear they do not wear (a third as much again),
    *  which cost their vertices and no pixels */
   lifeDetail: number;
+  /** of Kobina's Sketchfab people (tools/npc/people/lowpoly.py: his two models with their own bodies and skeletons,
+   *  dressed, styled and faced here), how many variants come beside the built ones: the beach's (her crop top and hot
+   *  pants, at the beach only), his tee and trousers, her top and trousers, her dress. A draw each per level in view
+   *  and one more cast shadow each (`lifeShadows` 2); a person 4,300 to 5,000 / 1,000 to 1,180 / 230 to 310 triangles
+   *  at the near, middle and far levels; their clips are the rig's, retargeted (one more texel a bone and frame
+   *  read for them). 0 = none: nothing loaded beyond the pack's extra 0.34 MB of clip translations */
+  peopleOwn: number;
+  /** within this many metres of the camera the Sketchfab people are drawn at a close level: Loop-subdivided once
+   *  (tools/npc/people/lowpoly.py loop: every triangle in four, the body, clothes, hair and beards smoothed; about
+   *  16,000 to 18,000 triangles a person against the near level's 4,300 to 5,000), from its own file (2.5 MB, fetched
+   *  only where this is above 0). It scales with the people that near, a handful at most. 0 = none */
+  lifeClose: number;
   /** the shadows street life casts: 0 = a soft patch under each thing; 1 = vehicles cast their shape (their far model
    *  flattened along the sun's rays: one more draw, about 200 triangles a vehicle, no shadow map and no shadow pass);
    *  2 = people and dogs too (a draw per people variant and one for dogs, 215 triangles a person). Sunlit ground only:
@@ -357,7 +369,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false,
     roadWear: 0, grade: true, signalRadius: 260, drawnRoads: 1, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0,
-    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
+    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleOwn: 2, lifeClose: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
@@ -368,7 +380,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false,
     roadWear: 0, grade: true, signalRadius: 350, drawnRoads: 2, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0,
-    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
+    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleOwn: 3, lifeClose: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
@@ -379,7 +391,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false,
     roadWear: 1, grade: true, signalRadius: 450, drawnRoads: 2, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 28, grassNear: 4, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420,
-    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
+    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleOwn: 4, lifeClose: 5, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
@@ -390,7 +402,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true,
     roadWear: 2, grade: true, signalRadius: 600, drawnRoads: 2, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 32, grassNear: 4, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320,
-    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true,
+    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleOwn: 4, lifeClose: 7, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true,
   },
 };
 

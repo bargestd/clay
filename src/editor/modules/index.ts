@@ -14,6 +14,9 @@ import { seaRow } from '../panels/sea';
 import { inlandRow } from '../panels/waterBodies';
 import { lifeRow } from '../panels/streetLife';
 import { cityLayersModule } from './cityLayers';
+import { facesModule } from './faces';
+import { hairModule } from './hair';
+import { clothingModule } from './clothing';
 import { ambienceRow } from '../panels/ambience';
 import { sculptModule } from './sculpt';
 import { paintModule } from './paint';
@@ -66,6 +69,10 @@ export function registerAccraModules(): void {
   // (the city's own layers, each a view as the Ground is: Buildings, Roads, Street detail, Trees and plants, ...)
   registerAccra(cityLayersModule());
   registerAccra(settingsModule(lifeRow()));
+  // (the Sketchfab people's faces, hair and clothing, under Street life: src/editor/ui/PeopleLibrary.tsx)
+  registerAccra(facesModule());
+  registerAccra(hairModule());
+  registerAccra(clothingModule());
   registerAccra(drawnRoadsModule());
   registerAccra(roadsModule());
   registerAccra(cityRoadsModule());

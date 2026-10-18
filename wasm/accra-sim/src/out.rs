@@ -19,22 +19,27 @@ pub const H_BIRD: usize = 8;
 pub const H_VEH_RUN: usize = 10;
 pub const H_PED_RUN: usize = 12;
 pub const H_BATCH: usize = 16;
-pub const H_EVENT: usize = 128;
+/// (after the groups' starts and counts, two floats a group: with sixteen people variants those run to float 154)
+pub const H_EVENT: usize = 192;
 
 pub const B_VEH_NEAR: usize = 0;
 pub const B_VEH_MID: usize = N_MODEL;
 pub const B_VEH_FAR: usize = 2 * N_MODEL;
 pub const B_PED: usize = B_VEH_FAR + 1;
-pub const B_DOG: usize = B_PED + 3 * crate::MAX_VARIANT;
+/// a people variant's groups: near, middle, far, close (the close level is the Sketchfab people's: ped.rs VK_CLOSE)
+pub const PED_LEVELS: usize = 4;
+pub const B_DOG: usize = B_PED + PED_LEVELS * crate::MAX_VARIANT;
 pub const B_LEASH: usize = B_DOG + 2;
 pub const B_BIRD: usize = B_LEASH + 1;
 pub const N_BATCH: usize = B_BIRD + 1;
+const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= 1024);
 
 const VEH_TEXELS: usize = 3;
 const PED_TEXELS: usize = 6;
 const LEASH_TEXELS: usize = 4;
 const BIRD_TEXELS: usize = 3;
-const SKIP: u8 = 255;
+/// (a record's group, in the low byte, and for a person the dog they walk in bits 8 and 9: a group past 63 fits)
+const SKIP: u16 = u16::MAX;
 
 impl Sim {
     pub(crate) fn write_out(&mut self) {
@@ -58,7 +63,7 @@ impl Sim {
                     let m = self.v.kind[i] as usize;
                     let k = if d2 < near * near { B_VEH_NEAR + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
                     count[k] += 1;
-                    b = k as u8;
+                    b = k as u16;
                 }
             }
             self.scratch[i] = b;
@@ -73,7 +78,7 @@ impl Sim {
                 let m = self.k.kind[k] as usize;
                 let g = if d2 < (near * near).min(900.0) { B_VEH_NEAR + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
                 count[g] += 1;
-                b = g as u8;
+                b = g as u16;
             }
             self.scratch[n_veh + k] = b;
         }
@@ -145,6 +150,7 @@ impl Sim {
         // ---- people, then dogs (strays, and the ones on a leash), in records of one size
         // (the lowest preset has no near level, and draws the middle one only for whoever is within a few metres)
         let (pnear, pmid) = match detail { 0 => (0.0f32, 12.0f32), 1 => (0.0, 30.0), 2 => (13.0, 46.0), _ => (20.0, 70.0) };
+        let pclose = self.cfg.ped_close;
         let nv = self.cfg.n_variant;
         let mut dogs = 0usize;
         let dog_cap = self.cfg.dog_cap;
@@ -158,19 +164,21 @@ impl Sim {
                     if self.p.kind[i] == K_STRAY {
                         if dogs < dog_cap {
                             dogs += 1;
-                            b = (B_DOG + dog_lod) as u8;
+                            b = (B_DOG + dog_lod) as u16;
                             count[B_DOG + dog_lod] += 1;
                         }
                     } else {
-                        let l = if d2 < pnear * pnear { 0 } else if d2 < pmid * pmid { 1 } else { 2 };
-                        let k = B_PED + (self.p.variant[i] as usize).min(nv - 1) * 3 + l;
+                        let v = (self.p.variant[i] as usize).min(nv - 1);
+                        let l = if d2 < pclose * pclose && self.var_kind[v] & crate::ped::VK_CLOSE != 0 { 3 } else if d2 < pnear * pnear { 0 }
+                            else if d2 < pmid * pmid { 1 } else { 2 };
+                        let k = B_PED + v * PED_LEVELS + l;
                         count[k] += 1;
-                        b = k as u8;
+                        b = k as u16;
                         // the dog it walks, drawn out to 110 m, and the leash to 60
                         if self.p.flags[i] & PF_DOG != 0 && self.p.kind[i] != K_STAND && d2 < 110.0 * 110.0 && dogs < dog_cap {
                             dogs += 1;
                             count[B_DOG + dog_lod] += 1;
-                            b |= 0x40 << dog_lod.min(1);
+                            b |= 0x100 << dog_lod.min(1);
                             if d2 < 60.0 * 60.0 {
                                 count[B_LEASH] += 1;
                             }
@@ -199,7 +207,7 @@ impl Sim {
             let raw = self.scratch[i];
             if raw != SKIP {
                 let stray = p.kind[i] == K_STRAY;
-                let (b, dog) = if stray { (raw as usize, 0) } else { ((raw & 0x3F) as usize, raw >> 6) };
+                let (b, dog) = if stray { (raw as usize, 0) } else { ((raw & 0xFF) as usize, raw >> 8) };
                 let k = cur[b] * 4;
                 cur[b] += PED_TEXELS;
                 if k + PED_TEXELS * 4 <= len {
@@ -225,12 +233,14 @@ impl Sim {
                         o[16] = p.dog_col[i];
                         o[17..24].fill(0.0);
                     } else {
+                        // (rows on from the rig's are a skeleton's of its own: the Sketchfab people's)
                         let c = self.clip[p.clip[i] as usize];
-                        o[8] = c[0];
+                        let base = self.var_row[p.variant[i] as usize];
+                        o[8] = c[0] + base;
                         o[9] = c[1];
                         o[10] = p.clip_rate[i];
                         o[11] = p.clip_t0[i];
-                        o[12] = p.clipb[i];
+                        o[12] = p.clipb[i] + base;
                         o[13] = p.look[i];
                         o[14] = p.scale[i];
                         o[15] = p.clipb_t[i];

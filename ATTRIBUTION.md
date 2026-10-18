@@ -74,6 +74,18 @@ unchanged out of two Sketchfab models under CC BY 4.0 (by `tools/veg/palmpatch.m
 
 The rest of the palms is original work; so is the grass shader in `src/render/terrain.ts`. Placement (`public/data/v1/veg`) is derived from OpenStreetMap, ESA WorldCover and Sentinel-2, credited above.
 
+## Street people from Sketchfab (`public/data/v1/npc`)
+
+Four of the street's people variants (Quality.peopleOwn) are made by `tools/npc/people/lowpoly.py` out of two models
+Kobina downloaded (copies in `public/data/v1/npc/src`): their bodies, heads, eyes, brows, lips, hair, clothes and shoes
+as they are, re-posed onto the game's rig (arms down) and scaled; clothes, hairstyles and faces added or changed
+there; colours per person by the game. Credited in the game's credits (`src/editor/ui/Credits.tsx`) too.
+
+| Model | Source | Licence |
+|---|---|---|
+| "Low Poly Male" by Loves_Art | sketchfab.com/3d-models/low-poly-male-7d601a034c1c45e68151bddf386e48b3 | CC BY 4.0 |
+| "Low Poly Female" by Donte_Loves_Art | sketchfab.com/3d-models/low-poly-female-07eeb124d210402bbc061e543d0b97a1 | CC BY 4.0 |
+
 Not used: FABDEM (CC BY-NC-SA, would need Kobina's approval). Google Maps imagery is used for looking only; nothing from
 it is stored, traced or used as texture.
 

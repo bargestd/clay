@@ -7,11 +7,18 @@ import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
 import { useTools } from '../tools';
 
+/** models and textures under CC BY used in the game (ATTRIBUTION.md: what of each, and where) */
+const MODELS = [
+  '"Low Poly Male" by Loves_Art and "Low Poly Female" by Donte_Loves_Art (sketchfab.com, CC BY 4.0): street people, re-posed, dressed and styled',
+  '"Coconut Palm" by evolveduk and "Realistic HD Royal palm (6/25)" by PlantCatalog (sketchfab.com, CC BY 4.0): the palms\' stem textures',
+];
+
 export default function Credits() {
   const lines = host().manifest.attribution;
   return (
     <div className="credits">
       {lines.map((l) => <p key={l}>{l}</p>)}
+      {MODELS.map((l) => <p key={l}>{l}</p>)}
       <p>
         OpenStreetMap data is available under the Open Database Licence:{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">openstreetmap.org/copyright</a>.

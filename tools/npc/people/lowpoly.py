@@ -1,0 +1,925 @@
+"""Kobina's two Sketchfab people, made into street people beside the ones built here (build.py).
+
+Sources (CC BY 4.0, credited in ATTRIBUTION.md and the game's credits): "Low Poly Male" by Loves_Art and "Low Poly
+Female" by Donte_Loves_Art, sketchfab.com. Kobina, 18 Oct 2026: "the body shape looks perfect ... put them random
+clothing, and show the lady in bikini at the beach only ... different hairstyles, and faces, for them and apply them
+randomly."
+
+Their bodies are kept as they are. Each is put on the rig's eighteen bones (rig.py; its Mixamo skeleton's weights summed
+onto them) and into the rig's rest pose, arms down by the sides (it was modelled in an A pose), at a person's height;
+its proportions stay its own, so its skeleton is its own too: pack_models.py retargets the clips to it (the same
+rotations on its own bone lengths) and the simulation plays its walks at its own stride. What they wear is coloured per
+person as everyone's is (the regions of rig.py); the woman's crop top and hot pants are worn at the beach only, and in
+town more is laid over her body: a top and trousers, a dress. Hairstyles of their own, a bit each in the vertex as the
+others' are (the low byte of `hair`); one face kit a sex (eyes, brows, lips, lashes, liner, his beards: their kind in
+the high byte of `hair`), which the shader shapes per person from the face library's numbers (src/npc/faces.ts).
+
+Model space as the rig's: X the person's left, Y up, Z forward, feet on y = 0, metres.
+"""
+from __future__ import annotations
+
+import json
+import re
+import struct
+from pathlib import Path
+
+import numpy as np
+
+from . import rig
+from .rig import B, BOTTOM, DARK, EYE, HAIR, LIP, NB, PALM, SCLERA, SHOES, SKIN, SOLE, TOP
+
+ROOT = Path(__file__).resolve().parents[3]
+#: where the models are kept (copied from Kobina's flight-sim/dist/assets, where he downloaded them)
+SRC_DIRS = [ROOT / "public" / "data" / "v1" / "npc" / "src", Path("/Users/kobina/WebstormProjects/flight-sim/dist/assets")]
+FILES = {False: "low_poly_male.glb", True: "low_poly_female.glb"}
+#: a person's height before the simulation's own (0.93 to 1.08): the men's and women's built here are about these
+HEIGHT = {False: 1.76, True: 1.70}
+
+# ---- the Mixamo skeleton onto the rig's bones: each joint's weight goes to one bone (or is shared, the jiggle bones)
+_SIDE = {"Left": "L", "Right": "R"}
+
+
+def rig_bones(joint: str) -> list[tuple[str, float]]:
+    """the rig bones (and shares) a Mixamo joint's weight goes to"""
+    j = re.sub(r"_\d+$", "", joint.replace("mixamorig:", ""))
+    if j in ("Hips",):
+        return [("hips", 1.0)]
+    if j == "Spine" or j == "belly":
+        return [("spine", 1.0)]
+    if j in ("Spine1", "Spine2") or j.startswith("breast"):
+        return [("chest", 1.0)]
+    if j == "Neck":
+        return [("neck", 1.0)]
+    if j in ("Head", "HeadTop_End"):
+        return [("head", 1.0)]
+    if j.startswith("booty"):
+        s = "L" if j.endswith("_l") else "R"
+        return [("hips", 0.7), ("thigh" + s, 0.3)]
+    m = re.match(r"(Left|Right)(.*)", j)
+    if not m:
+        return [("hips", 1.0)]
+    s, part = _SIDE[m.group(1)], m.group(2)
+    if part == "Shoulder":
+        return [("chest", 1.0)]
+    if part == "Arm":
+        return [("upperArm" + s, 1.0)]
+    if part == "ForeArm":
+        return [("forearm" + s, 1.0)]
+    if part.startswith("Hand"):
+        return [("hand" + s, 1.0)]
+    if part == "UpLeg":
+        return [("thigh" + s, 1.0)]
+    if part == "Leg":
+        return [("shin" + s, 1.0)]
+    return [("foot" + s, 1.0)]                                 # Foot, ToeBase, Toe_End
+
+
+# ---- the glTF file
+_CT = {5126: ("<f4", 4), 5123: ("<u2", 2), 5125: ("<u4", 4), 5121: ("u1", 1), 5120: ("i1", 1), 5122: ("<i2", 2)}
+_NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+
+class _Glb:
+    def __init__(self, path: Path):
+        d = path.read_bytes()
+        n = struct.unpack_from("<I", d, 12)[0]
+        self.j = json.loads(d[20:20 + n])
+        self.bin = d[20 + n + 8:]
+
+    def get(self, i: int) -> np.ndarray:
+        a = self.j["accessors"][i]
+        v = self.j["bufferViews"][a["bufferView"]]
+        dt, size = _CT[a["componentType"]]
+        n = _NC[a["type"]]
+        off = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        stride = v.get("byteStride", 0)
+        if stride and stride != size * n:
+            raw = np.frombuffer(self.bin, np.uint8, stride * a["count"], off).reshape(-1, stride)[:, :size * n]
+            out = np.frombuffer(raw.tobytes(), dt).reshape(-1, n)
+        else:
+            out = np.frombuffer(self.bin, dt, a["count"] * n, off).reshape(-1, n)
+        if a.get("normalized"):
+            out = out.astype(np.float64) / float(np.iinfo(out.dtype).max)
+        return out
+
+
+def source(female: bool) -> Path:
+    for d in SRC_DIRS:
+        if (d / FILES[female]).exists():
+            return d / FILES[female]
+    raise FileNotFoundError(f"{FILES[female]} in none of {SRC_DIRS}")
+
+
+def load(female: bool) -> tuple[list[dict], dict[str, np.ndarray]]:
+    """The model as it is in its file (its bind pose, metres): its parts (one a material: name, material, p, n, w over
+    the rig's bones, tri) and its joints' heads by Mixamo name (without the prefix and number)."""
+    g = _Glb(source(female))
+    skin = g.j["skins"][0]
+    names = [g.j["nodes"][k]["name"] for k in skin["joints"]]
+    ibm = g.get(skin["inverseBindMatrices"]).reshape(-1, 4, 4)
+    heads = {re.sub(r"_\d+$", "", n.replace("mixamorig:", "")): np.linalg.inv(m.T)[:3, 3] / 100.0 for n, m in zip(names, ibm)}
+    to_rig = np.zeros((len(names), NB))
+    for k, n in enumerate(names):
+        for b, s in rig_bones(n):
+            to_rig[k, B[b]] += s
+    mats = g.j["materials"]
+    parts = []
+    for m in g.j["meshes"]:
+        p = m["primitives"][0]
+        at = p["attributes"]
+        J = g.get(at["JOINTS_0"]).astype(np.int64)
+        W = g.get(at["WEIGHTS_0"]).astype(np.float64)
+        w = np.zeros((len(J), NB))
+        for c in range(4):
+            w += W[:, c:c + 1] * to_rig[J[:, c]]
+        w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
+        name = m["name"].replace("female player character_", "").replace("male player character_", "").rsplit("_", 1)[0]
+        parts.append({"name": name, "mat": mats[p.get("material", 0)]["name"], "p": g.get(at["POSITION"]).astype(np.float64) / 100.0,
+                      "n": g.get(at["NORMAL"]).astype(np.float64), "w": w, "tri": g.get(p["indices"]).reshape(-1, 3).astype(np.int64)})
+    return parts, heads
+
+
+# ---- into the rig's rest pose
+def _align(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """the least rotation taking direction a to direction b"""
+    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+    v, c = np.cross(a, b), float(a @ b)
+    if np.linalg.norm(v) < 1e-9:
+        return np.eye(3)
+    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + k + k @ k / (1.0 + c)
+
+
+def skeleton(heads: dict[str, np.ndarray]) -> np.ndarray:
+    """the rig's eighteen bone heads on this model, in its bind pose"""
+    h = np.zeros((NB, 3))
+    h[B["hips"]], h[B["spine"]], h[B["chest"]] = heads["Hips"], heads["Spine"], heads["Spine1"]
+    h[B["neck"]], h[B["head"]] = heads["Neck"], heads["Head"]
+    for s, side in (("L", "Left"), ("R", "Right")):
+        h[B["upperArm" + s]], h[B["forearm" + s]], h[B["hand" + s]] = heads[side + "Arm"], heads[side + "ForeArm"], heads[side + "Hand"]
+        h[B["thigh" + s]], h[B["shin" + s]], h[B["foot" + s]] = heads[side + "UpLeg"], heads[side + "Leg"], heads[side + "Foot"]
+    h[B["prop"]] = h[B["handR"]]
+    return h
+
+
+def rest_pose(parts: list[dict], heads: dict[str, np.ndarray], female: bool) -> np.ndarray:
+    """Puts the model (in place) into the rig's rest pose at the person's height: each arm turned down onto the rig's
+    line from its shoulder (the upper arm onto the rig's upper arm, the forearm then onto its forearm, the hand with
+    it), skinned by the model's own weights; then scaled. Returns the bone heads in that pose."""
+    h = skeleton(heads)
+    R = np.repeat(np.eye(3)[None], NB, 0)
+    h2 = h.copy()
+    rh = rig.HEAD
+    for s in "LR":
+        ua, fa, ha = B["upperArm" + s], B["forearm" + s], B["hand" + s]
+        Ru = _align(h[fa] - h[ua], rh[fa] - rh[ua])
+        Rf = _align(Ru @ (h[ha] - h[fa]), rh[ha] - rh[fa]) @ Ru
+        R[ua], R[fa], R[ha] = Ru, Rf, Rf
+        h2[fa] = h[ua] + Ru @ (h[fa] - h[ua])
+        h2[ha] = h2[fa] + Rf @ (h[ha] - h[fa])
+    h2[B["prop"]] = h2[B["handR"]]
+    for q in parts:
+        p, n, w = q["p"], q["n"], q["w"]
+        out = np.zeros_like(p)
+        nout = np.zeros_like(n)
+        for b in range(NB):
+            k = w[:, b] > 0
+            if not k.any():
+                continue
+            out[k] += w[k, b:b + 1] * ((p[k] - h[b]) @ R[b].T + h2[b])
+            nout[k] += w[k, b:b + 1] * (n[k] @ R[b].T)
+        q["p"], q["n"] = out, nout / np.maximum(np.linalg.norm(nout, axis=1, keepdims=True), 1e-9)
+    top = max(float(q["p"][:, 1].max()) for q in parts)
+    k = HEIGHT[female] / top
+    for q in parts:
+        q["p"] = q["p"] * k
+    return h2 * k
+
+
+# ---- the clips on this skeleton
+def retarget(rows: np.ndarray, h_rig: np.ndarray, h_new: np.ndarray) -> np.ndarray:
+    """Baked clips (frames x bones x 12: each bone's skinning matrix by rows, [s R | t], every rest orientation the
+    identity) made for the rig's bone heads `h_rig`, played on a skeleton whose heads are `h_new`: every bone turns as
+    it did, each joint hangs off its parent's by this skeleton's own offset, and the hips rise, fall and sway in
+    proportion to its legs. The matrices stay skinning matrices: World_posed x inverse(World_rest)."""
+    f = rows.reshape(len(rows), NB, 3, 4).astype(np.float64)
+    A, t = f[..., :3], f[..., 3]
+    P = np.einsum("fbij,bj->fbi", A, h_rig) + t                              # where each joint is, posed
+    k = h_new[B["hips"], 1] / h_rig[B["hips"], 1]
+    P2 = np.zeros_like(P)
+    hips = B["hips"]
+    P2[:, hips] = h_new[hips] + (P[:, hips] - h_rig[hips]) * k
+    for b, par in enumerate(rig.PARENT):
+        if par < 0:
+            continue
+        # the parent's turn without its scale (a folded phone has none)
+        Ap = A[:, par]
+        s = np.cbrt(np.abs(np.linalg.det(Ap)))[:, None, None]
+        Rp = np.where(s > 1e-6, Ap / np.maximum(s, 1e-6), np.eye(3)[None])
+        off, off_rig = h_new[b] - h_new[par], h_rig[b] - h_rig[par]
+        stretch = np.linalg.norm(P[:, b] - P[:, par], axis=1) / max(np.linalg.norm(off_rig), 1e-9) if np.linalg.norm(off_rig) > 1e-6 else np.ones(len(P))
+        P2[:, b] = P2[:, par] + np.einsum("fij,j->fi", Rp, off) * stretch[:, None]
+    t2 = P2 - np.einsum("fbij,bj->fbi", A, h_new)
+    out = np.concatenate([A, t2[..., None]], -1)
+    return out.reshape(len(rows), NB * 12).astype(np.float32)
+
+
+def stride_k(h_new: np.ndarray) -> float:
+    """how much further this skeleton's walks carry it than the rig's (its legs' length to the rig's)"""
+    return float(h_new[B["hips"], 1] / rig.HEAD[B["hips"], 1])
+
+
+# ---- meshes. A part: p, n, w (over the rig's bones), tri; per vertex its region, optional-part bits and hair bits
+#: per-vertex keys a part has besides its triangles; `off` is a face part's offset from its own centre (an eye's, a
+#: brow's, the lips'), by which the shader reshapes it (src/npc/faces.ts)
+VKEYS = ("p", "n", "w", "reg", "opt", "hair", "off", "ramp")
+
+
+def part(p, n, w, tri, reg, opt=0, hair=0) -> dict:
+    nv = len(p)
+    per = lambda x: np.full(nv, x, np.int64) if np.isscalar(x) else np.asarray(x, np.int64)
+    return {"p": np.asarray(p, np.float64), "n": np.asarray(n, np.float64), "w": np.asarray(w, np.float64),
+            "tri": np.asarray(tri, np.int64).reshape(-1, 3), "reg": per(reg), "opt": per(opt), "hair": per(hair), "off": np.zeros((nv, 3)),
+            "ramp": np.zeros(nv)}
+
+
+def sub(q: dict, keep: np.ndarray) -> dict:
+    """the triangles `keep` (a mask) of a part, its vertices compacted"""
+    tri = q["tri"][keep]
+    used = np.unique(tri)
+    remap = np.full(len(q["p"]), -1, np.int64)
+    remap[used] = np.arange(len(used))
+    out = {k: q[k][used] for k in VKEYS}
+    out["tri"] = remap[tri]
+    return out
+
+
+def join(parts: list[dict]) -> dict:
+    parts = [q for q in parts if q is not None and len(q["tri"])]
+    out = {k: np.concatenate([q[k] for q in parts]) for k in VKEYS}
+    base = np.cumsum([0] + [len(q["p"]) for q in parts])[:-1]
+    out["tri"] = np.concatenate([q["tri"] + b for q, b in zip(parts, base)])
+    return out
+
+
+def split(q: dict, f) -> tuple[dict, dict]:
+    """A part cut along f = 0 (f a value per vertex, cut where it crosses zero along each edge): the part where f >= 0
+    and the part where it is below, each with vertices of its own, so a colour or a garment ends on a clean line."""
+    f = np.asarray(f, np.float64).copy()
+    f[np.abs(f) < 1e-7] = 1e-7
+    s = f >= 0
+    nv = len(q["p"])
+    new_p, new_n, new_w, src, edge = [], [], [], [], {}
+
+    def cut(a: int, b: int) -> int:
+        key = (min(a, b), max(a, b))
+        if key not in edge:
+            t = f[a] / (f[a] - f[b])
+            new_p.append(q["p"][a] + (q["p"][b] - q["p"][a]) * t)
+            nn = q["n"][a] + (q["n"][b] - q["n"][a]) * t
+            new_n.append(nn / max(np.linalg.norm(nn), 1e-9))
+            ww = q["w"][a] + (q["w"][b] - q["w"][a]) * t
+            new_w.append(ww / max(ww.sum(), 1e-9))
+            src.append(a)
+            edge[key] = nv + len(src) - 1
+        return edge[key]
+
+    pos, neg = [], []
+    for t in q["tri"]:
+        si = s[t]
+        if si.all():
+            pos.append(t)
+        elif not si.any():
+            neg.append(t)
+        else:
+            lone = next(k for k in range(3) if si[k] != si[(k + 1) % 3] and si[k] != si[(k + 2) % 3])
+            l, a, b = t[lone], t[(lone + 1) % 3], t[(lone + 2) % 3]
+            x, y = cut(l, a), cut(l, b)
+            (pos if s[l] else neg).append((l, x, y))
+            (neg if s[l] else pos).extend([(x, a, b), (x, b, y)])
+    full = {"p": np.concatenate([q["p"], np.reshape(new_p, (-1, 3))]), "n": np.concatenate([q["n"], np.reshape(new_n, (-1, 3))]),
+            "w": np.concatenate([q["w"], np.reshape(new_w, (-1, NB))])}
+    idx = np.concatenate([np.arange(nv), np.asarray(src, np.int64)])
+    for k in ("reg", "opt", "hair", "off", "ramp"):
+        full[k] = q[k][idx]
+    tris = np.asarray(pos + neg, np.int64).reshape(-1, 3)
+    full["tri"] = tris
+    k = np.zeros(len(tris), bool)
+    k[:len(pos)] = True
+    return sub(full, k), sub(full, ~k)
+
+
+def vnormals(p: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    fn = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
+    n = np.zeros_like(p)
+    for c in range(3):
+        np.add.at(n, tri[:, c], fn)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+
+def shell(q: dict, d: float, reg: int) -> dict:
+    """a garment laid over a piece of skin: the same surface `d` m out along it, the same weights"""
+    out = {k: v.copy() for k, v in q.items()}
+    out["p"] = q["p"] + q["n"] * d
+    out["reg"][:] = reg
+    return out
+
+
+def weight_of(q: dict, *names: str) -> np.ndarray:
+    return sum(q["w"][:, B[n]] for n in names)
+
+
+# ---- the model's own parts, in their regions
+REGION = {"skin": SKIN, "nails": PALM, "hair": HAIR, "brows_hair": HAIR, "lashes_hair": HAIR, "eyes_eyes": SCLERA,
+          "eyes_pupil": EYE, "eyes_pupils": EYE, "lips": LIP, "makeup": DARK}
+#: the rig's head bone
+HEAD_B = B["head"]
+
+
+class Model:
+    """One of the two, in the rig's rest pose: its parts by name (the clothing and shoes split into their regions) and
+    its skeleton (`h`, the eighteen bone heads)."""
+
+    def __init__(self, female: bool):
+        self.female = female
+        parts, heads = load(female)
+        self.h = rest_pose(parts, heads, female)
+        self.parts: dict[str, dict] = {}
+        for q in parts:
+            name = q["name"]
+            if name in REGION:
+                self.parts[name] = part(q["p"], q["n"], q["w"], q["tri"], REGION[name])
+            elif name == "shoes":
+                sole, up = split(part(q["p"], q["n"], q["w"], q["tri"], SHOES), 0.018 - q["p"][:, 1])
+                sole["reg"][:] = SOLE
+                self.parts["shoes"], self.parts["sole"] = up, sole
+            elif name == "clothing":
+                c = part(q["p"], q["n"], q["w"], q["tri"], TOP)
+                # the woman's crop top and hot pants are pieces of their own; the man's tee and trousers meet at his waist
+                waist = 1.17 if female else self.h[B["hips"], 1] + 0.01
+                top, bottom = split(c, c["p"][:, 1] - waist)
+                top["reg"][:], bottom["reg"][:] = TOP, BOTTOM
+                self.parts["top"], self.parts["bottom"] = top, bottom
+        skin = self.parts["skin"]
+        eyes = self.parts["eyes_eyes"]["p"]
+        self.eye_y = float(eyes[:, 1].mean())
+        # his hair is his cap and his beard (the front of it below his eyes)
+        hair = self.parts["hair"]
+        if female:
+            self.parts["cap"] = hair
+        else:
+            c = hair["p"][hair["tri"]].mean(1)
+            front = (c[:, 1] < self.eye_y - 0.02) & (c[:, 2] > -0.005)
+            self.parts["beard"], self.parts["cap"] = sub(hair, front), sub(hair, ~front)
+        cp = self.parts["cap"]["p"]
+        hp = np.concatenate([skin["p"][skin["w"][:, HEAD_B] > 0.6], cp])
+        self.head_c = np.array([0.0, 0.5 * (hp[:, 1].min() + cp[:, 1].max()), 0.5 * (cp[:, 2].min() + cp[:, 2].max())])
+
+
+# ---- what the woman wears in town, laid over her body (the crop top and hot pants are the beach's)
+def _cover_tee(m: Model, q: dict, sleeve: float, hem: float, neck_drop: float) -> np.ndarray:
+    """> 0 where a top covers the body: below a neckline (lower at the front), above a hem, the arm down to `sleeve` m
+    below the shoulder (0: none)"""
+    p = q["p"]
+    arm = weight_of(q, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
+    neck_y = m.h[B["neck"], 1] + 0.008 - neck_drop * np.clip((p[:, 2] - m.h[B["neck"], 2]) / 0.07, 0.0, 1.0)
+    f_neck = neck_y - p[:, 1]
+    f_hem = p[:, 1] - hem
+    shoulder = m.h[B["upperArmL"], 1]
+    f_arm = arm * (sleeve - (shoulder - p[:, 1])) + (1.0 - arm) * 0.05 if sleeve > 0 else 0.5 - arm
+    return np.minimum(np.minimum(f_neck, f_hem), f_arm)
+
+
+def _cover_trousers(m: Model, q: dict, top: float, ankle: float) -> np.ndarray:
+    p = q["p"]
+    arm = weight_of(q, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
+    return np.minimum(np.minimum(top - p[:, 1], p[:, 1] - ankle), 0.5 - arm)
+
+
+def _skirt(m: Model, skin: dict, top: float, hem: float, flare: float, reg: int) -> dict:
+    """a skirt: rings from the waist down, each round the body at its height with a little ease, flaring below the
+    hips; it moves with the hips at the waist and partly with each thigh towards the hem"""
+    p = skin["p"]
+    arm = weight_of(skin, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
+    body = p[arm < 0.3]
+    ys = np.linspace(top, hem, 7)
+    n_around = 18
+    rings = []
+    for k, y in enumerate(ys):
+        win = 0.03
+        band = body[np.abs(body[:, 1] - y) < win]
+        while len(band) < 6:
+            win *= 1.5
+            band = body[np.abs(body[:, 1] - y) < win]
+        t = k / (len(ys) - 1)
+        x0, x1 = band[:, 0].min(), band[:, 0].max()
+        z0, z1 = band[:, 2].min(), band[:, 2].max()
+        cx, cz = 0.5 * (x0 + x1), 0.5 * (z0 + z1)
+        # (round the widest the body has been above: a skirt hangs from the hips, it does not follow the legs in)
+        rx, rz = 0.5 * (x1 - x0), 0.5 * (z1 - z0)
+        if rings:
+            rx, rz = max(rx, rings[-1][2] - flare * 0.4 / len(ys)), max(rz, rings[-1][3] - flare * 0.4 / len(ys))
+        ease = 0.006 + flare * t
+        rings.append((cx, cz, rx + ease, rz + ease))
+    pts, wts = [], []
+    for k, (y, (cx, cz, rx, rz)) in enumerate(zip(ys, rings)):
+        t = k / (len(ys) - 1)
+        for j in range(n_around):
+            a = 2 * np.pi * j / n_around
+            x, z = cx + rx * np.sin(a), cz + rz * np.cos(a)
+            pts.append((x, y, z))
+            # (towards the hem it goes with the legs, each side with its own and the middle with both, so a stride
+            # carries the cloth with it instead of coming through it)
+            w = np.zeros(NB)
+            sh = 0.8 * t ** 1.2
+            left = float(np.clip(0.5 + (x - cx) / max(rx, 1e-3) * 0.8, 0.0, 1.0))
+            w[B["hips"]], w[B["thighL"]], w[B["thighR"]] = 1.0 - sh, sh * left, sh * (1.0 - left)
+            wts.append(w)
+    tri = []
+    for k in range(len(ys) - 1):
+        for j in range(n_around):
+            a, b = k * n_around + j, k * n_around + (j + 1) % n_around
+            c, d = a + n_around, b + n_around
+            tri += [(a, c, b), (b, c, d)]
+    pts = np.asarray(pts)
+    tri = np.asarray(tri)
+    q = part(pts, vnormals(pts, tri), np.asarray(wts), tri, reg, hair=K_SKIRT << 8)
+    q["off"][:, 1] = pts[:, 1] - top
+    return q
+
+
+def outfit(m: Model, kind: str) -> list[dict]:
+    """the body and what is worn on it: `beach` her own crop top and hot pants (bare feet on a sandal's sole), `tee`
+    his own tee and trousers, `casual` a top and trousers over her body, `dress` a dress"""
+    P = m.parts
+    if kind == "beach":
+        foot = {k: v.copy() for k, v in P["shoes"].items()}
+        foot["reg"][:] = SKIN
+        return [P["skin"], P["nails"], P["top"], P["bottom"], foot, P["sole"]]
+    if kind == "tee":
+        return [P["skin"], P["nails"], P["top"], P["bottom"], P["shoes"], P["sole"]]
+    # (the model has no skin under her crop top and hot pants: what is laid over her body is laid over those too)
+    under = []
+    for k in ("top", "bottom"):
+        u = {kk: v.copy() for kk, v in P[k].items()}
+        u["reg"][:] = SKIN
+        under.append(u)
+    skin = join([P["skin"]] + under)
+    # (a garment is laid over its part of the body, and the body under it is not drawn but for a band under its edges:
+    # cut at the edge itself, the inside showed between them from some angles)
+    def lay(skin: dict, f: np.ndarray) -> tuple[dict, dict]:
+        g, _ = split(skin, f)
+        _, rest = split(skin, f - 0.012)
+        return g, rest
+    if kind == "casual":
+        tee, skin = lay(skin, _cover_tee(m, skin, sleeve=0.10, hem=m.h[B["hips"], 1] - 0.045, neck_drop=0.03))
+        legs, skin = lay(skin, _cover_trousers(m, skin, top=m.h[B["hips"], 1] + 0.06, ankle=0.135))
+        return [skin, P["nails"], shell(tee, 0.007, TOP), shell(legs, 0.005, BOTTOM), P["shoes"], P["sole"]]
+    if kind == "dress":
+        waist = m.h[B["spine"], 1] + 0.01
+        bodice, skin = lay(skin, _cover_tee(m, skin, sleeve=0.0, hem=waist - 0.02, neck_drop=0.05))
+        hem = m.h[B["shinL"], 1] + 0.03
+        m.skirt_top = waist
+        skirt = _skirt(m, join([P["skin"]] + under), waist, hem, 0.03, TOP)
+        # (the body inside the skirt is not drawn: a thigh at the end of a stride came through its side)
+        arm = weight_of(skin, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
+        _, skin = split(skin, np.minimum(np.minimum(skin["p"][:, 1] - (hem + 0.06), waist - skin["p"][:, 1]), 0.5 - arm))
+        return [skin, P["nails"], shell(bodice, 0.006, TOP), skirt, P["shoes"], P["sole"]]
+    raise ValueError(kind)
+
+
+# ---- hair: the simulation's eight styles a sex (build.py STYLES_M, STYLES_F, in that order), made on this head
+def _edge_dist(q: dict) -> np.ndarray:
+    """how far (m, along the mesh) each vertex is from the part's open edge (its hairline); vertices in the same place
+    are one (the model's halves meet in a seam that is not an edge)"""
+    _, weld = np.unique(np.round(q["p"] / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    weld = weld.reshape(-1)
+    tri = weld[q["tri"]]
+    e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+    uniq, count = np.unique(e, axis=0, return_counts=True)
+    edge_v = np.unique(uniq[count == 1])
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import dijkstra
+    n = int(weld.max()) + 1
+    pw = np.zeros((n, 3))
+    pw[weld] = q["p"]
+    ln = np.linalg.norm(pw[uniq[:, 0]] - pw[uniq[:, 1]], axis=1)
+    g = sp.coo_matrix((ln, (uniq[:, 0], uniq[:, 1])), shape=(n, n)).tocsr()
+    if not len(edge_v):
+        return np.full(len(q["p"]), 1.0)
+    return dijkstra(g, directed=False, indices=edge_v).min(0)[weld]
+
+
+def _restyle(m: Model, cap: dict, move, reg: int = HAIR) -> dict:
+    """the cap of hair (the model's head has no scalp under it: the cap is the top of the head) moved by
+    `move(p, n, d, ramp)`: `d` the way out from the head's centre, `ramp` 0 at the hairline (which stays where it is,
+    against the face) to 1 a few centimetres in"""
+    v = cap["p"] - m.head_c
+    d = v / np.linalg.norm(v, axis=1)[:, None]
+    ramp = np.clip(_edge_dist(cap) / 0.035, 0.0, 1.0)
+    ramp = ramp * ramp * (3 - 2 * ramp)
+    out = {k: x.copy() for k, x in cap.items()}
+    out["p"] = move(cap["p"], cap["n"], d, ramp)
+    out["n"] = vnormals(out["p"], out["tri"])
+    out["reg"][:] = reg
+    # (and the hair library resizes it as much as this: its edge stays against the face)
+    out["ramp"] = ramp
+    return out
+
+
+def _in(k: float):
+    """a closer crop: the cap drawn in along itself by `k` m"""
+    return lambda p, n, d, ramp: p - n * (k * ramp)[:, None]
+
+
+def _out(f):
+    """a fuller style: the cap pushed out from the head's centre by `f(d)` m"""
+    return lambda p, n, d, ramp: p + d * (ramp * f(d))[:, None]
+
+
+def _icosphere(c, r, sub: int = 1, sy: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+    t = (1 + 5 ** 0.5) / 2
+    p = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
+    f = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6),
+         (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    p = [np.array(x, float) / np.linalg.norm(x) for x in p]
+    for _ in range(sub):
+        mid, nf = {}, []
+        for a, b, cc in f:
+            def m_(i, j):
+                key = (min(i, j), max(i, j))
+                if key not in mid:
+                    x = p[i] + p[j]
+                    p.append(x / np.linalg.norm(x))
+                    mid[key] = len(p) - 1
+                return mid[key]
+            ab, bc, ca = m_(a, b), m_(b, cc), m_(cc, a)
+            nf += [(a, ab, ca), (b, bc, ab), (cc, ca, bc), (ab, bc, ca)]
+        f = nf
+    p = np.asarray(p) * np.array([1.0, sy, 1.0]) * r + np.asarray(c)
+    return p, np.asarray(f)
+
+
+def _rigid(p: np.ndarray, tri: np.ndarray, reg: int, bone: str = "head", kind: int = 0) -> dict:
+    """a piece on one bone (a bun, a plait), resized by the hair library all over (`ramp` 1)"""
+    w = np.zeros((len(p), NB))
+    w[:, B[bone]] = 1.0
+    q = part(p, vnormals(p, tri), w, tri, reg, hair=kind << 8)
+    q["ramp"][:] = 1.0
+    return q
+
+
+def _strands(m: Model, cap: dict, n: int, radius: float, end_y: float, spread: float) -> dict:
+    """plaits or locs: `n` round strands from the hair at the sides and back of the head down to `end_y`"""
+    v = cap["p"] - m.head_c
+    ang = np.degrees(np.arctan2(v[:, 0], v[:, 2]))
+    out = []
+    for k in range(n):
+        a = -spread + 2 * spread * (k + 0.5) / n
+        a = a + 180 if a < 0 else a - 180                      # (round the back, from one side to the other)
+        near = np.abs(((ang - a) + 180) % 360 - 180) < 14
+        cand = np.where(near & (v[:, 1] > -0.02))[0]
+        if not len(cand):
+            continue
+        root = cap["p"][cand[np.argmin(np.abs(v[cand, 1] - 0.0))]]
+        d = root - m.head_c
+        d[1] = 0
+        d /= max(np.linalg.norm(d), 1e-9)
+        path = [root + d * 0.004, root + d * 0.016 + np.array([0, -0.03, 0]), np.array([root[0], end_y, root[2]]) + d * (0.03 + 0.012 * (k % 2))]
+        sides = 5
+        ring = []
+        for j, c in enumerate(path):
+            t = path[min(j + 1, len(path) - 1)] - path[max(j - 1, 0)]
+            t /= np.linalg.norm(t)
+            e1 = np.cross(t, [0.0, 0.0, 1.0] if abs(t[2]) < 0.9 else [1.0, 0.0, 0.0])
+            e1 /= np.linalg.norm(e1)
+            e2 = np.cross(t, e1)
+            rr = radius * (1.0 if j < len(path) - 1 else 0.7)
+            ring.append([c + rr * (np.cos(2 * np.pi * s / sides) * e1 + np.sin(2 * np.pi * s / sides) * e2) for s in range(sides)])
+        p = np.concatenate([np.asarray(r) for r in ring] + [path[-1][None] + np.array([[0, -0.01, 0]])])
+        tri = []
+        for j in range(len(path) - 1):
+            for s in range(sides):
+                a0, a1 = j * sides + s, j * sides + (s + 1) % sides
+                tri += [(a0, a0 + sides, a1), (a1, a0 + sides, a1 + sides)]
+        tip = len(p) - 1
+        tri += [((len(path) - 1) * sides + s, tip, (len(path) - 1) * sides + (s + 1) % sides) for s in range(sides)]
+        out.append(_rigid(p, np.asarray(tri), HAIR, kind=K_STRAND))
+    return join(out)
+
+
+def _bob(m: Model, cap: dict, end_y: float) -> dict:
+    """the sides and back of a bob: a fall of hair round the head from the temples to `end_y`, open at the face"""
+    c = m.head_c
+    v = cap["p"] - c
+    ang_c = np.arctan2(v[:, 0], v[:, 2])
+    rad_c = np.hypot(v[:, 0], v[:, 2])
+    ys = np.linspace(c[1] + 0.01, end_y, 4)
+    angs = np.radians(np.linspace(-125, 125, 15)) + np.pi        # round the back
+    pts = []
+    for y in ys:
+        for a in angs:
+            near = np.abs(((ang_c - a) + np.pi) % (2 * np.pi) - np.pi) < 0.35
+            r = (rad_c[near].max() if near.any() else 0.09) + 0.008 + 0.01 * np.clip((c[1] - y) / 0.1, 0, 1)
+            pts.append((c[0] + r * np.sin(a), y, c[2] + r * np.cos(a)))
+    n = len(angs)
+    tri = []
+    for j in range(len(ys) - 1):
+        for k in range(n - 1):
+            a0, a1 = j * n + k, j * n + k + 1
+            tri += [(a0, a1, a0 + n), (a1, a1 + n, a0 + n)]
+    p, tri = np.asarray(pts), np.asarray(tri)
+    # (both faces: the inside is seen past the cheek)
+    return join([_rigid(p, tri, HAIR, kind=K_STRAND), _rigid(p, tri[:, ::-1], HAIR, kind=K_STRAND)])
+
+
+def hairstyles(m: Model) -> list[tuple[str, dict]]:
+    """this head's eight styles, each a part with its bit (1 << its place) in `hair`"""
+    cap = m.parts["cap"]
+    c = m.head_c
+    top_y = float(cap["p"][:, 1].max())
+    # (the model's own cap as it is, with its ramp)
+    own = _restyle(m, cap, lambda p, n, d, ramp: p)
+    afro = _out(lambda d: 0.048 + 0.012 * np.clip(d[:, 1], 0, 1) - 0.012 * np.clip(d[:, 2], 0, 1))
+    if not m.female:
+        top = _restyle(m, cap, _out(lambda d: 0.004 + 0.062 * np.clip((d[:, 1] - 0.25) / 0.5, 0, 1)))
+        top["p"][:, 1] = np.minimum(top["p"][:, 1], top_y + 0.05)
+        fade = lambda p, n, d, ramp: p - n * (ramp * (0.004 + 0.006 * np.clip((0.45 - d[:, 1]) / 0.3, 0, 1)))[:, None]
+        styles = [("shaved", _restyle(m, cap, _in(0.011))), ("low", _restyle(m, cap, _in(0.007))), ("fade", _restyle(m, cap, fade)),
+                  ("waves", _restyle(m, cap, _in(0.005))), ("short", own), ("hightop", top),
+                  ("locs", join([_restyle(m, cap, _out(lambda d: 0.004 + 0 * d[:, 0])), _strands(m, cap, 14, 0.0085, m.h[B["neck"], 1] + 0.01, 150)])),
+                  ("afro", _restyle(m, cap, afro))]
+    else:
+        lips_y = float(m.parts["lips"]["p"][:, 1].mean())
+        sleek = _restyle(m, cap, _in(0.004))
+        ball = lambda off, r, sy=1.0: _rigid(*_icosphere(c + np.asarray(off), r, 1, sy), HAIR)
+        wrap = _restyle(m, cap, _out(lambda d: 0.016 + 0.05 * np.clip(d[:, 1], 0, 1) + 0.022 * np.clip(-d[:, 2], 0, 1)), TOP)
+        back = float(cap["p"][:, 2].min()) - c[2]
+        styles = [("puff", join([sleek, ball((0, top_y - c[1] - 0.005, back * 0.45), 0.075, 0.9)])),
+                  ("bun", join([sleek, ball((0, top_y - c[1] - 0.025, back * 0.75), 0.045)])),
+                  ("short", own), ("braids", join([sleek, _strands(m, cap, 16, 0.007, lips_y - 0.02, 160)])),
+                  ("rows", join([_restyle(m, cap, _in(0.006)), ball((0, 0.0, back - 0.012), 0.034)])), ("wrap", wrap),
+                  ("afro", _restyle(m, cap, afro)), ("bob", join([own, _bob(m, cap, lips_y - 0.01)]))]
+    out = []
+    for k, (name, q) in enumerate(styles):
+        q = {kk: v.copy() for kk, v in q.items()}
+        q["hair"] = (q["hair"] & 0xFF00) | (1 << k)
+        q["off"] = q["p"] - m.head_c
+        out.append((name, q))
+    return out
+
+
+# ---- faces: one kit a sex, reshaped per person by the shader (src/npc/faces.ts: each of the simulation's sixteen faces
+# is a set of numbers, edited in the editor's face library). A face part carries its kind in the high byte of `hair`
+# and its offset from its own centre in `off`
+K_EYE, K_BROW, K_LIPS, K_LASHES, K_MAKEUP, K_BEARD, K_GOATEE, K_SHORT, K_SHAVEN = range(1, 10)
+#: and of a hairstyle's parts, what hangs (plaits, locs, a bob's fall): the hair library's length draws it out
+K_STRAND = 10
+#: and a skirt's rings: the clothing library's skirt length draws them down from the waist (`off`: the drop from it)
+K_SKIRT = 11
+#: the kinds every level has (his beards and the skin under none: the face mask has a hole there)
+K_ALWAYS = (K_BEARD, K_GOATEE, K_SHORT, K_SHAVEN)
+
+
+def _kind(q: dict, kind: int, centres=None) -> dict:
+    """a face part of `kind`: each side's piece (or the whole, `centres` False) measured from its own centre, or from
+    the given centre of its side (lashes and liner from their eye's)"""
+    out = {k: v.copy() for k, v in q.items()}
+    out["hair"][:] = kind << 8
+    if centres is not False:
+        for left in (True, False):
+            side = (q["p"][:, 0] >= 0) == left
+            if side.any():
+                c = centres[left] if centres else q["p"][side].mean(0)
+                out["off"][side] = q["p"][side] - c
+    return out
+
+
+def faces(m: Model) -> list[dict]:
+    P = m.parts
+    eyes, pupils = P["eyes_eyes"], P.get("eyes_pupils", P.get("eyes_pupil"))
+    eye_c = {left: eyes["p"][(eyes["p"][:, 0] >= 0) == left].mean(0) for left in (True, False)}
+    lips = _kind(P["lips"], K_LIPS, centres=False)
+    lips["off"] = P["lips"]["p"] - P["lips"]["p"].mean(0)
+    out = [_kind(eyes, K_EYE, eye_c), _kind(pupils, K_EYE, eye_c), _kind(P["brows_hair"], K_BROW), lips, _kind(P["makeup"], K_MAKEUP, eye_c)]
+    if P.get("lashes_hair") is not None:
+        out.append(_kind(P["lashes_hair"], K_LASHES, eye_c))
+    if not m.female:
+        # (the model's face has no chin under his beard: without one, the beard drawn in, as skin)
+        beard = P["beard"]
+        ramp = np.clip(_edge_dist(beard) / 0.02, 0.0, 1.0)
+
+        def drawn_in(k: float, reg: int) -> dict:
+            # (its edge stays where it is, against the face)
+            q = {kk: v.copy() for kk, v in beard.items()}
+            q["p"] = beard["p"] - beard["n"] * (k * ramp)[:, None]
+            q["reg"][:] = reg
+            return q
+        goatee = sub(beard, (np.abs(beard["p"][beard["tri"]][:, :, 0]).max(1) < 0.03) & (beard["p"][beard["tri"]][:, :, 1].min(1) < float(P["lips"]["p"][:, 1].max())))
+        for q, kind in ((beard, K_BEARD), (goatee, K_GOATEE), (drawn_in(0.0035, HAIR), K_SHORT), (drawn_in(0.006, SKIN), K_SHAVEN)):
+            out.append(_kind(q, kind, centres=False))
+    return out
+
+
+# ---- the close level: one step of Loop subdivision (Kobina, 18 Oct 2026: "when the camera gets up close with one, the
+# triangle count increases and they look better")
+def loop(q: dict) -> dict:
+    """A part with each triangle in four and its surface smoothed (Loop's rules inside; an open edge stays where it is,
+    so the piece beside it, which meets it there, still does: a beard and the cheek, a hem and the skin). Vertices in
+    the same place are one first (the model's normals split them). Weights and ramps at the new points are their edge's
+    ends' mean; normals smooth."""
+    key = np.round(q["p"] / 1e-5).astype(np.int64)
+    _, first, weld = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    weld = weld.reshape(-1)
+    P, W, Rm = q["p"][first], q["w"][first], q["ramp"][first]
+    tri = weld[q["tri"]]
+    tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+    n, T = len(P), len(tri)
+    e = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    opp = np.concatenate([tri[:, 2], tri[:, 0], tri[:, 1]])
+    uniq, inv, cnt = np.unique(np.sort(e, axis=1), axis=0, return_inverse=True, return_counts=True)
+    inv = inv.reshape(-1)
+    a, b = uniq[:, 0], uniq[:, 1]
+    bnd = cnt != 2
+    oppsum = np.zeros((len(uniq), 3))
+    np.add.at(oppsum, inv, P[opp])
+    E = np.where(bnd[:, None], 0.5 * (P[a] + P[b]), 0.375 * (P[a] + P[b]) + 0.125 * oppsum)
+    nsum, val = np.zeros((n, 3)), np.zeros(n)
+    np.add.at(nsum, a, P[b]); np.add.at(nsum, b, P[a]); np.add.at(val, a, 1); np.add.at(val, b, 1)
+    bcnt = np.zeros(n)
+    np.add.at(bcnt, a[bnd], 1); np.add.at(bcnt, b[bnd], 1)
+    beta = np.where(val == 3, 3.0 / 16.0, 3.0 / (8.0 * np.maximum(val, 1)))
+    inner = (1 - val * beta)[:, None] * P + beta[:, None] * nsum
+    V = np.where((bcnt > 0)[:, None], P, inner)
+    newP = np.concatenate([V, E])
+    newW = np.concatenate([W, 0.5 * (W[a] + W[b])])
+    newR = np.concatenate([Rm, 0.5 * (Rm[a] + Rm[b])])
+    m01, m12, m20 = inv[:T] + n, inv[T:2 * T] + n, inv[2 * T:] + n
+    t0, t1, t2 = tri[:, 0], tri[:, 1], tri[:, 2]
+    newT = np.concatenate([np.stack([t0, m01, m20], 1), np.stack([t1, m12, m01], 1), np.stack([t2, m20, m12], 1), np.stack([m01, m12, m20], 1)])
+    out = part(newP, vnormals(newP, newT), newW, newT, int(q["reg"][0]), int(q["opt"][0]), int(q["hair"][0]))
+    out["ramp"] = newR
+    return out
+
+
+def _by_hair(q: dict) -> list[dict]:
+    """a part in pieces of one hair value each (a style's cap and its plaits: their kinds differ)"""
+    out = []
+    th = q["hair"][q["tri"]][:, 0]
+    for h in np.unique(th):
+        out.append(sub(q, th == h))
+    return out
+
+
+# ---- the three levels
+BLENDER = Path("/Applications/Blender.app/Contents/MacOS/Blender")
+CACHE = ROOT / "pipeline" / "cache" / "npc" / "lowpoly"
+
+
+def decimate(parts: list[tuple[dict, float, bool]]) -> list[dict]:
+    """each (part, share of its triangles to keep, symmetric) with fewer triangles (Blender's collapse; cached by
+    content), its normals smooth again"""
+    import hashlib
+    import subprocess
+    h = hashlib.sha1()
+    for q, r, s in parts:
+        for k in ("p", "tri", "w", "ramp"):
+            h.update(np.ascontiguousarray(q[k]).tobytes())
+        h.update(f"{r:.4f}{int(s)}".encode())
+    CACHE.mkdir(parents=True, exist_ok=True)
+    res = CACHE / f"{h.hexdigest()[:16]}.npz"
+    if not res.exists():
+        arg = CACHE / "in.npz"
+        data = {"count": len(parts)}
+        for i, (q, r, s) in enumerate(parts):
+            # (the hair library's ramp rides along as one more group)
+            data |= {f"p{i}": q["p"], f"t{i}": q["tri"], f"w{i}": np.concatenate([q["w"], q["ramp"][:, None]], 1), f"r{i}": r, f"s{i}": int(s)}
+        np.savez(arg, **data)
+        subprocess.run([str(BLENDER), "--background", "--factory-startup", "--python", str(Path(__file__).with_name("decimate_blender.py")),
+                        "--", str(arg), str(res)], check=True, capture_output=True)
+    d = np.load(res)
+    out = []
+    for i, (q, r, s) in enumerate(parts):
+        p, tri, w = d[f"p{i}"], d[f"t{i}"], d[f"w{i}"]
+        ramp = w[:, NB] if w.shape[1] > NB else np.zeros(len(p))
+        w = w[:, :NB] / np.maximum(w[:, :NB].sum(1, keepdims=True), 1e-9)
+        out.append(part(p, vnormals(p, tri), w, tri, int(q["reg"][0]), int(q["opt"][0]), int(q["hair"][0])))
+        out[-1]["ramp"] = np.clip(ramp, 0.0, 1.0)
+        # (a beard's kind is all a lower level needs of a face part: nothing there is reshaped)
+    return out
+
+
+def _pieces(q: dict) -> list[dict]:
+    """a part in pieces of one region and one connected surface each (so a level of fewer triangles keeps where one
+    colour ends, and no small piece is taken down to nothing with a big one)"""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+    out = []
+    for r in np.unique(q["reg"]):
+        k = (q["reg"][q["tri"]] == r).all(1)
+        if not k.any():
+            continue
+        g = sub(q, k)
+        _, weld = np.unique(np.round(g["p"] / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+        t = weld.reshape(-1)[g["tri"]]
+        n = int(t.max()) + 1
+        e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]]])
+        _, lab = connected_components(sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), directed=False)
+        tl = lab[t[:, 0]]
+        for c in np.unique(tl):
+            out.append(sub(g, tl == c))
+    return out
+
+
+#: the share of triangles each level keeps: the body and clothes, the hair, his beard. The middle level has no eyes,
+#: brows or lips (a face there is a few pixels); the far one no beard
+KEEP = {1: {"body": 0.24, "hair": 0.45, "beard": 0.35}, 2: {"body": 0.06, "hair": 0.12, "beard": 0.1}}
+#: and the fewest triangles a piece is taken down to (below a third of it, a piece is left out: nails, the far level's soles)
+FLOOR = {1: 24, 2: 12}
+
+
+# The street's people from these two (in the simulation's order: the first two are Low's, three Medium's, all four
+# High's and Ultra's). `beach`: worn at the beach only
+VARIANTS = [
+    {"name": "lp_f_beach", "female": True, "outfit": "beach", "closed": "trainer", "walk": "walkF", "beach": True},
+    {"name": "lp_m_tee", "female": False, "outfit": "tee", "closed": "trainer", "walk": "walk"},
+    {"name": "lp_f_casual", "female": True, "outfit": "casual", "closed": "trainer", "walk": "walkF"},
+    {"name": "lp_f_dress", "female": True, "outfit": "dress", "closed": "flat", "walk": "walkF"},
+]
+
+
+def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
+    """a variant at its levels (near, middle, far, close), each one mesh (p, n, w, tri, reg, opt, hair, off, ramp, shade)"""
+    from . import ao
+    body = join(outfit(m, kind))
+    styles = [q for _, q in hairstyles(m)]
+    fs = faces(m)
+    # (the middle and far levels keep only his beards and the skin under none of them: the eyes, brows and lips are a
+    # few pixels there, and the face mask has a hole where the beard is)
+    beards = [q for q in fs if (q["hair"][0] >> 8) in K_ALWAYS]
+    style_pieces = [x for q in styles for x in _by_hair(q)]
+    levels = []
+    for lv in range(4):
+        if lv == 0:
+            parts = [body] + styles + fs
+        elif lv == 3:
+            # close: the body, the hair and his beards smoothed; the eyes, brows and lips as they are (they are thin
+            # layers over the face, and smoothing would shrink them)
+            parts = [loop(q) for q in _pieces(body)] + [loop(q) for q in style_pieces]
+            parts += [loop(q) for q in beards] + [q for q in fs if (q["hair"][0] >> 8) not in K_ALWAYS]
+        else:
+            keep, floor = KEEP[lv], FLOOR[lv]
+            share = lambda q, r: min(1.0, max(r, floor / max(len(q["tri"]), 1)))
+            pieces = [q for q in _pieces(body) if len(q["tri"]) >= floor / 3 and not (lv == 2 and q["reg"][0] in (PALM, SOLE))]
+            job = [(q, share(q, keep["body"]), False) for q in pieces]
+            job += [(q, share(q, keep["hair"]), False) for q in style_pieces]
+            job += [(b, share(b, keep["beard"]), False) for b in beards if len(b["tri"])]
+            parts = decimate(job)
+            # (what decimation leaves of a very small piece is dropped)
+            parts = [q for q in parts if len(q["tri"])]
+        mesh = join(parts)
+        # (a hairstyle's vertices: where they are from the head's centre, which the hair library scales; a skirt's, how
+        # far below the waist, which the clothing library's length scales)
+        hk = (mesh["hair"] & 255) > 0
+        mesh["off"][hk] = mesh["p"][hk] - m.head_c
+        sk = (mesh["hair"] >> 8) == K_SKIRT
+        if sk.any():
+            mesh["off"][sk] = 0.0
+            mesh["off"][sk, 1] = mesh["p"][sk, 1] - m.skirt_top
+        if occlude:
+            # a hairstyle or a face comes and goes: shaded by the body and by itself only
+            group = np.where(mesh["hair"] & 255, np.log2(np.maximum(mesh["hair"] & 255, 1)).astype(np.int64) + 1, 0)
+            group = np.where(mesh["hair"] >> 8, (mesh["hair"] >> 8) + 8, group)
+            mesh["shade"] = ao.occlusion(mesh, group)
+        else:
+            mesh["shade"] = np.ones(len(mesh["p"]))
+        levels.append(mesh)
+    return levels
+
+
+def variants(levels=(0, 1, 2, 3), occlude: bool = True):
+    """(spec, [mesh per level], skeleton) for each of VARIANTS; a mesh as build.variants gives one (`child` none)"""
+    models = {f: Model(f) for f in (False, True)}
+    for v in VARIANTS:
+        m = models[v["female"]]
+        meshes = person(m, v["outfit"], occlude)
+        out = []
+        for k, q in enumerate(meshes):
+            if k not in levels:
+                out.append(None)
+                continue
+            # (a face part's offset from its centre rides where a built person keeps its move to a child's shape: these
+            # are never children)
+            out.append({"p": q["p"].astype(np.float32), "n": q["n"], "reg": q["reg"].astype(np.uint8), "w": q["w"], "shade": q["shade"],
+                        "opt": q["opt"].astype(np.uint8), "hair": q["hair"].astype(np.uint16), "child": q["off"], "ramp": q["ramp"],
+                        "tri": q["tri"].astype(np.uint32)})
+        yield v, out, m.h
+
+
+def crown(m: dict, female: bool) -> tuple[float, float, float]:
+    """where a head load sits: the top of the short style (the model's own hair), in the rest pose"""
+    k = (m["hair"] & 255) == (1 << (2 if female else 4))
+    p = m["p"][k] if k.any() else m["p"]
+    top = float(p[:, 1].max())
+    cap = p[p[:, 1] > top - 0.03]
+    return float(cap[:, 0].mean()), top, float(cap[:, 2].mean())

@@ -363,5 +363,13 @@
   "agl": 9,
   "heading": -45,
   "pitch": -22
+ },
+ {
+  "id": "beach-la",
+  "x": 8790,
+  "y": -5330,
+  "agl": 2,
+  "heading": 60,
+  "pitch": -4
  }
 ]
