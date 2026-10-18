@@ -1013,3 +1013,16 @@ the front), its pad 4 mm forward 1.9 cm under the lower lip, the sides of its bo
 edges (the lips' hole, where it meets the face). Tried and dropped: filling the sides of the keel (it left the middle a
 groove), a parabola across it through the middle (the sections were already round: it was the width). Checked on face
 sheets: no beard front, three-quarter and side, each beard, two other men's faces.
+
+Committed on Kobina's word as 97cc8e7. Then: "add temple width settings, make -3 the min nose lift, make the default
+chin protrusion 6 and the max 14 and add lips protrusion. move the jaw, jaw corners, chin width in head group to chin".
+- **Temple width** (`templeW`, a face's texel 11 z): the head's sides beside and above the eyes, from just outside an
+  eye's outer corner (at its centre's height + 2.8 cm, 2.4 cm either way), so the eyes and the brows stay; the shapes
+  set it too (heart and inverted triangle wider, diamond and triangle narrower).
+- **Lip protrusion** (`lipOut`, texel 11 w, -4 to 6 mm): the mouth forward or back, the skin round it with it.
+- **Nose tip lift** from -3 (a tip turned well down) to 1.
+- **Chin protrusion** 6 mm as standard (the chin list's first entry is Standard now, the others 6 mm further out than
+  before: weak 0, protruding 12), up to 14.
+- **The panel**: Head's Shape is shape, forehead width, temple width, cheekbones, length; the Chin group has Jaw (jaw
+  width, jaw corners) and Chin (type, chin width, chin height, protrusion). There is one chin width: it was in both.
+Checked on face sheets (both heads, each setting at its limits) and in the editor's window.

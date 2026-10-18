@@ -238,12 +238,10 @@ function faceItems(slot: number, q: FaceParams, changed: boolean): Items {
   return [
     group('Head', [
       section('Shape', [
-        preset('Shape', 'shape', SHAPES, 'The face\'s shape: oval, round, square, heart, diamond, rectangle, triangle (pear) or inverted triangle. It sets the six below, which you can then change.'),
-        num('Forehead width', 'forehead', 'How wide the forehead and temples are: 1 as the model has them.'),
+        preset('Shape', 'shape', SHAPES, 'The face\'s shape: oval, round, square, heart, diamond, rectangle, triangle (pear) or inverted triangle. It sets the widths and length below, and the jaw\'s width, its corners and the chin\'s width (in Chin), which you can then change.'),
+        num('Forehead width', 'forehead', 'How wide the forehead is: 1 as the model has it.'),
+        num('Temple width', 'templeW', 'How wide the head is at the temples, beside and above the eyes: 1 as the model has it.'),
         num('Cheekbones', 'cheeks', 'How wide the face is at the cheekbones: 1 as the model has it.'),
-        num('Jaw', 'jaw', 'How wide the jaw is: 1 as the model has it.'),
-        num('Jaw corners', 'jawCorner', 'How the jaw line runs from its corners to the chin: towards 1 square, towards -1 to a point; 0 as the model has it.'),
-        num('Chin width', 'chinW', 'How wide the chin is where the jaw line ends: 1 as the model has it (the Chin\'s width too).'),
         num('Length', 'faceLen', 'How long the face is below the nose: 1 as the model has it.'),
       ], { key: 'shape' }),
       section('Forehead', [
@@ -290,6 +288,7 @@ function faceItems(slot: number, q: FaceParams, changed: boolean): Items {
       section('Lips', [
         num('Width', 'lipW', 'How wide the mouth is: 1 as the model has it.'),
         num('Fullness', 'lipH', 'How full the lips are: 1 as the model has them.'),
+        num('Protrusion (mm)', 'lipOut', 'How far the lips stand out, the mouth with them (below 0, set back).'),
         num('Colour', 'lipTint', 'The lips\' colour: 0 the skin\'s own, a shade darker; 1 a deep plum.'),
       ], { key: 'lips' }),
       section('Philtrum', [
@@ -306,11 +305,15 @@ function faceItems(slot: number, q: FaceParams, changed: boolean): Items {
       ], { key: 'corners' }),
     ], { tone: 'plain', key: 'lipsGroup' }),
     group('Chin', [
+      section('Jaw', [
+        num('Jaw width', 'jaw', 'How wide the jaw is at its corners: 1 as the model has it.'),
+        num('Jaw corners', 'jawCorner', 'How the jaw line runs from its corners to the chin: towards 1 square, towards -1 to a point; 0 as the model has it.'),
+      ], { key: 'jaw' }),
       section('Chin', [
-        preset('Type', 'chin', CHINS, 'The chin\'s type: cleft, double, weak, protruding, square, round, pointed, long, short, fleshy, narrow, wide or crooked. It sets the numbers below, which you can then change; its form (a cleft, a double chin) stays with the type.'),
-        num('Height', 'chinH', 'How long the chin is below the lower lip: 1 as the model has it.'),
-        num('Width', 'chinW', 'How wide the chin is: 1 as the model has it.'),
-        num('Protrusion (mm)', 'chinOut', 'How far the chin stands out (below 0, set back: a receding chin).'),
+        preset('Type', 'chin', CHINS, 'The chin\'s type: standard, cleft, double, weak, protruding, square, round, pointed, long, short, fleshy, narrow, wide or crooked. It sets the numbers below, which you can then change; its form (a cleft, a double chin) stays with the type.'),
+        num('Chin width', 'chinW', 'How wide the chin is where the jaw line ends at it: 1 as the model has it.'),
+        num('Chin height', 'chinH', 'How long the chin is below the lower lip: 1 as the model has it.'),
+        num('Protrusion (mm)', 'chinOut', 'How far the chin stands out: 6 the standard, 0 as the model has it, below that set back (a receding chin).'),
       ], { key: 'chin' }),
     ], { tone: 'plain', key: 'chinGroup' }),
     isMan(slot) ? group('Beard', [

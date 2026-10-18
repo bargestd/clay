@@ -54,7 +54,8 @@ export function headGlsl(heads: { m: number[]; f: number[] }): string {
     // (nose top width, bottom width, bridge, hump), (tip lift, tip protrusion, chin height, chin width),
     // (chin protrusion mm, pointed (+) or square (-), cleft, double), (fleshy, crooked, philtrum height mm, philtrum
     // width mm), (philtrum depth mm, cupid's bow mm, corners' lift mm, corners' depth mm), (forehead height, slope,
-    // brow ridge mm, fullness mm), (the beard's length mm and density: the hair's layers, src/npc/hairShell.ts), then the
+    // brow ridge mm, fullness mm), (the beard's length mm and density: the hair's layers, src/npc/hairShell.ts; the
+    // temples' width; the lips' protrusion mm), then the
     // face parts': (eye width, eye height, eyes raised m, brow thickness), (brows raised, brow arch, lip width, fullness)
     vec3 headMorph(vec3 p, vec4 L[${LM}], vec4 Q[${HEAD_Q}]) {
       float x = p.x, y = p.y, z = p.z, ax = abs(x);
@@ -105,6 +106,9 @@ export function headGlsl(heads: { m: number[]; f: number[] }): string {
       }
       d.x += (s - 1.0) * x * face * head;
       d.y -= (Q[1].z - 1.0) * max(yT - y, 0.0) * front * head;
+      // ---- the temples: the sides of the head beside and above the eyes, wider or narrower (behind the eyes' outer
+      // corners, so the eyes stay)
+      d.x += (Q[8].z - 1.0) * x * exp(-hsq((y - (ey + 0.028)) / 0.024)) * smoothstep(L[5].z + L[6].x + 0.004, L[5].z + L[6].x + 0.028, ax) * front * head;
       // ---- the eyes: their width and height about their centres, and raised, the skin round them going with them (a
       // smaller eye left the face's hole for it showing)
       {
@@ -152,6 +156,8 @@ export function headGlsl(heads: { m: number[]; f: number[] }): string {
         d.x += (M.z - 1.0) * o.x * wl;
         d.y += (M.w - 1.0) * o.y * wl;
         d.z += (M.w - 1.0) * 0.0025 * (1.0 - smoothstep(0.6, 1.05, r)) * fz;
+        // (and the mouth forward or back, the skin round it with it)
+        d.z += Q[8].w * 0.001 * (1.0 - smoothstep(1.0, 2.6, r)) * fz;
       }
       float wMo = (1.0 - smoothstep(yLt, ySn - 0.001, y)) * smoothstep(yS - 0.002, yLb, y) * lat * fz;
       d.y -= Q[5].z * 0.001 * wMo;
