@@ -66,6 +66,8 @@ SITES = {
     # the University of Ghana's main gate and its forecourt west of the Legon roundabout (Kobina's pictures, 12 Oct 2026)
     "ug-main-gate": {"radius": 190, "at": [4304.0, 4497.0], "name": "University of Ghana main gate", "osm": ["way/320073867"], "grounds": True},
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
+    # Sandbox Beach Club, Labadi (Adjaye Associates, 2020), from Kobina's pictures (18 Oct 2026); not in OSM
+    "sandbox-beach-club": {"radius": 90, "at": [6502.0, -6144.5], "name": "Sandbox Beach Club", "osm": [], "grounds": True},
 }
 
 

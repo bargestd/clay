@@ -180,6 +180,13 @@ MODELS = {
         "clear": ["w1336499415"],
         "nowalls": [[-95, -138, 128, 86]],
     },
+    # Sandbox Beach Club (Kobina's pictures, 18 Oct 2026): not in OSM; Open Buildings has ten pieces of it; the club has
+    # its own walls down to the beach
+    "sandbox-beach-club": {"site": "sandbox-beach-club", "name": "Sandbox Beach Club", "replaces": [], "extent": 42,
+                           "drop": ["ob@6480.6,-6158.7", "ob@6513.6,-6152.6", "ob@6468.7,-6150.4", "ob@6506.7,-6148.8",
+                                    "ob@6483.5,-6147.0", "ob@6502.2,-6137.8", "ob@6509.2,-6129.3", "ob@6518.4,-6143.6",
+                                    "ob@6524.3,-6138.7", "ob@6532.7,-6135.3"],
+                           "nowalls": [[-40, -33, 45, 32]]},
 }
 
 

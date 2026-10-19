@@ -12,7 +12,7 @@ import type { LandmarkEntry } from '../../../src/hero/landmarks.gen';
 const FIN: Record<string, number> = { render: 0, concrete: 1, acp: 2, stone: 3, tile: 4, brick: 5, metal: 6, precast: 7, louvre: 8, glassy: 9, ribbed: 10, panel: 11 };
 const ROUGH: Record<string, [number, number]> = {
   render: [0.88, 0], concrete: [0.92, 0], acp: [0.32, 0.55], stone: [0.55, 0], tile: [0.45, 0], brick: [0.85, 0], metal: [0.38, 0.85],
-  precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0],
+  precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], glassy: [0.1, 0.2],
 };
 
 interface Look { glass: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }

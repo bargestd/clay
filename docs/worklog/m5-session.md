@@ -916,3 +916,59 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
     go; a double-click on the line adds a node (a few pixels' reach, 8 m at least); the menu ("Outline") on a node or
     the line: delete, add here, pick, select all, clear. Checked with the mouse (scratch nodecheck.mjs): pick, Cmd-pick,
     box 8 nodes, Delete 33 -> 25, double-click 25 -> 26, both menus, two picked dragged by the same offset.
+
+- 18 Oct: **Number One Oxford Street rebuilt, Sandbox Beach Club built** (Kobina: "the number one oxford street building
+  looks ok but not like the original, rebuild it from the attached images 1-2 (not the night light streaks along its
+  outlines). then build the sandbox beach resort"). Notes: `docs/hero/oxford-st/notes.md`, `docs/hero/la-labadi/sandbox.md`.
+  - Number One Oxford: the old model was 16 storeys staggered all round; the real one is 12 storeys over an 11 m base,
+    plain long faces and stacked boxes on the short faces only. Heights from slab angles at known distances; the plan
+    fitted to silhouette bearings in five panoramas (`cx, cy` and the 100.2 deg frame in the script). Way of working
+    worth keeping: render the Blender model with the Street View camera (scratch `render_views.py`, Workbench, the
+    panorama's vertical fov) and lay it on the capture; the first overlay showed the OSM outline 2 to 4 m too big.
+  - New: the landmark worker reads finish `glassy` (`src/gen/landmark.ts` ROUGH, and `tools/hero/parity/reference.ts`):
+    glazing drawn opaque and glossy, for curtained glass that reads pale by day. Before this a `glassy` material threw
+    in the worker ("undefined is not iterable") and the model never arrived.
+  - Sandbox: a new site (`landmark_sites.py`), registry entry with ten Open Buildings pieces dropped and its own walls.
+    The game's coast is a flat beach at the anchor's level and a bluff to the road (measured with `pick` from above),
+    so the levels are set on it. Vegetation pack 13,1 placed again (`uv run python -m accra_pipeline.vegetation 13,1`,
+    19 s; the others byte for byte the same): 27 pipeline palms out of the club's box, its own two in.
+  - A/B on one build without touching shared files: `public/data/v1ab` of symlinks to v1 with the old models and pack,
+    then `?data=v1ab` against `?data=v1` (scratch `ab.mjs` runs poseprof alternately on a vite of its own). Removed after.
+  - Parity: number-one-oxford the same value for value; sandbox-beach-club differs only in finish 13 (turf, its hedge),
+    which the reference loader predates (as Jubilee House, the Supreme Court and cut-tq).
+
+  ```
+  Perf: Number One Oxford Street rebuilt; Sandbox Beach Club added (landmark models, High and Ultra only)
+  Scales with: nothing per frame beyond two meshes a model while in the building radius; triangles drawn in the main
+    pass and the shadow cascades
+  Frame, before -> after (uncapped interval, median of 3-5 rounds x 240 frames, M3 Pro, Chromium, 1920 x 1080, High;
+    ?data=v1ab vs ?data=v1, alternated twice or three times; load average 6 to 9 from other sessions):
+    lighting off, quiet run (reference 6.3 / 6.3 / 6.3 -> 6.4 / 6.3 / 6.1):
+      Oxford from 120 m:        7.5 / 7.3 / 7.4 -> 7.4 / 7.4 / 7.3 ms
+      Oxford street, Ring Road: 4.8 / 4.7 / 4.6 -> 4.7 / 4.6 / 4.6 ms
+    lighting on (reference 8.7 / 8.8 -> 8.8 / 9.0):
+      Oxford street:            8.4 / 8.4 -> 8.3 / 8.8 (one round of 10.2 in a run whose reference swung 0.9 ms)
+      Oxford, NE corner:        8.1 / 8.2 -> 8.1 / 8.3
+      Oxford from 120 m:        8.3 / 8.4 -> 8.3 / 8.7
+      Sandbox from the beach:   9.6 / 9.7 -> 9.0 / 9.0
+      Sandbox over terraces:    7.8 / 7.8 -> 6.9 / 7.0
+      Sandbox from the sea:    11.2 / 11.1 -> 10.9 / 11.0
+  Draws / triangles (lighting off): Oxford +-3 draws, -0.03 to +0.03 M tris; Sandbox +2 to +8 draws, -0.15 to -0.19 M
+    tris (27 leaflet palms out, the model's 5.6 k in)
+  Models: Oxford 5.3 k -> 10.1 k tris, 288 -> 547 KB; Sandbox 5.6 k tris, 326 KB. Landmark GPU memory +1.17 MB
+  Main thread: no change at any pose. Arrival (arriveprof, 5 rounds): Oxford longest frame 17.0 ms median (old model
+    20.2), Sandbox 14.9 ms (an empty model 17.1); no frame over 33 ms
+  Per preset: low and medium: not loaded (no low version); high and ultra: as above
+  Bench flight: not run (neither site is on its route)
+  Not measured: Ultra; other hardware
+  ```
+
+- 19 Oct: **Number One Oxford Street's cantilevers redone** after Kobina marked his picture storey by storey (arrows 1
+  to 13): every storey above the first cantilevers, alternately east-west (odd storeys, ~5 m covered trays) and
+  north-south (even storeys, covered trays the length of the long faces, 7.5 m deep on his word after a 5 m and a
+  15 m try). The 18 Oct versions (trays at the ends only, then every odd storey out on all four sides) were wrong.
+  - Checked by laying the game's own screenshot on his photo: its camera solved from three vanishing points
+    (RANSAC on edge pixels) and seven building corners, 13 px rms (scratch `cal/vp.py`, `cal/pnp2.py`,
+    `render_cam.py`, `gameonphoto.py`; m5shots takes the solved camera as a pose). The photo is cropped and edited,
+    so an overlay is good to a few tens of centimetres, not better.
+  - Model 7,644 triangles, 418 KB. Frame time not measured again since the 18 Oct report.

@@ -2557,6 +2557,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -391.8
 },
 {
+"n": "Sandbox Beach Club",
+"x": 6502.0,
+"y": -6144.5
+},
+{
 "n": "Santa Maria",
 "x": -6640.0,
 "y": 1500.0
