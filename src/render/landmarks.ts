@@ -20,7 +20,7 @@ function partBytes(p: LandmarkPart | null): number {
 }
 
 function modelBytes(m: LandmarkMesh): number {
-  let n = partBytes(m.opaque) + partBytes(m.glass);
+  let n = partBytes(m.opaque) + partBytes(m.glass) + partBytes(m.clear);
   for (const i of m.instanced) n += partBytes(i.shape) + i.matrices.byteLength;
   return n;
 }
@@ -107,10 +107,26 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
       warm.push(m);
     }
   }
+  {
+    const part: LandmarkPart = { positions: new Float32Array(9), normals: new Float32Array(9), uvs: new Float32Array(6), colors: new Uint8Array(12),
+      extra: new Uint8Array(12), sphere: [0, 0, 0, 1] };
+    const m = new THREE.Mesh(geometry(part, false, []), mats.landmarkClear);
+    m.name = 'landmarkclear_warm';
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.onAfterRender = () => { warmDraws++; };
+    scene.add(m);
+    warm.push(m);
+  }
   /** (at the streamer's 4 Hz) the warm-up triangles go once they have been drawn a while with materials that have settled */
   const warmed = (): void => {
+    // the clear glass reflects what the glass reflects: the lighting's probe, once it has one
+    if (mats.landmarkClear.envMap !== mats.landmarkGlass.envMap) {
+      mats.landmarkClear.envMap = mats.landmarkGlass.envMap;
+      mats.landmarkClear.needsUpdate = true;
+    }
     if (!warm.length) return;
-    const v = mats.landmark.version + mats.landmarkGlass.version, now = performance.now();
+    const v = mats.landmark.version + mats.landmarkGlass.version + mats.landmarkClear.version, now = performance.now();
     if (v !== warmVersion) { warmVersion = v; warmSince = now; warmDraws = 0; }
     if (warmDraws < 64 || now - warmSince < 3000) return;
     for (const m of warm) {
@@ -128,6 +144,12 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
       if (!part) continue;
       const m = new THREE.Mesh(geometry(part, glass, bufs), glass ? mats.landmarkGlass : mats.landmark);
       m.name = (glass ? 'landmarkglass_' : 'landmark_') + entry.id;
+      objects.push(m);
+    }
+    // clear glass: blended after the opaque scene; its name keeps it out of the shadow casters and the probe's glass
+    if (model.clear) {
+      const m = new THREE.Mesh(geometry(model.clear, false, bufs), mats.landmarkClear);
+      m.name = 'landmarkclear_' + entry.id;
       objects.push(m);
     }
     // instanced parts: the mesh stands at the anchor, at the anchor's ground level (heroMaterial.ts reads the instance
@@ -149,7 +171,7 @@ export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: (
     kind: 'landmark', memKind: 'landmarks', bias: 1, sites,
     radius,
     bytes: (r) => (r.landmark ? modelBytes(r.landmark) : 0),
-    gen: (r) => (r.landmark && (r.landmark.opaque || r.landmark.glass || r.landmark.instanced.length) ? { ms: r.landmark.genMs, items: 1 } : null),
+    gen: (r) => (r.landmark && (r.landmark.opaque || r.landmark.glass || r.landmark.clear || r.landmark.instanced.length) ? { ms: r.landmark.genMs, items: 1 } : null),
     stage(c, r) {
       const s = build(c, r.landmark!);
       staged.set(r, s);

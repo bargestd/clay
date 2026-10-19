@@ -25,12 +25,12 @@ function landmarkEntity(i: number): EntityBase {
   });
 }
 
-/** a model's objects in the scene (its plain, glass and instanced meshes), when it is streamed in */
+/** a model's objects in the scene (its plain, glass, clear glass and instanced meshes), when it is streamed in */
 function objectsOf(lid: string): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];
   for (const o of host().scene.children) {
     const n = o.name;
-    if ((n.startsWith('landmark_') || n.startsWith('landmarkglass_')) && (n.endsWith(`_${lid}`) || n.endsWith(`_${lid}_inst`))) out.push(o);
+    if ((n.startsWith('landmark_') || n.startsWith('landmarkglass_') || n.startsWith('landmarkclear_')) && (n.endsWith(`_${lid}`) || n.endsWith(`_${lid}_inst`))) out.push(o);
   }
   return out;
 }
@@ -57,10 +57,11 @@ const ray = new THREE.Raycaster();
 
 function landmarkHit(probe: MenuProbe): MenuHitCandidate | null {
   ray.ray.copy(probe.ray);
-  const objs = host().scene.children.filter((o) => (o.name.startsWith('landmark_') || o.name.startsWith('landmarkglass_')) && o.visible && !o.name.endsWith('_warm'));
+  const objs = host().scene.children.filter((o) => (o.name.startsWith('landmark_') || o.name.startsWith('landmarkglass_') || o.name.startsWith('landmarkclear_'))
+    && o.visible && !o.name.endsWith('_warm'));
   const hit = ray.intersectObjects(objs, false)[0];
   if (!hit) return null;
-  const lid = hit.object.name.replace(/^landmark(glass)?_/, '').replace(/_inst$/, '');
+  const lid = hit.object.name.replace(/^landmark(glass|clear)?_/, '').replace(/_inst$/, '');
   if (!LANDMARKS.some((l) => l.id === lid)) return null;
   return { entityId: idOf(lid), kind: 'landmark', subject: null, specificity: MENU_HIT.BODY, distance: hit.distance };
 }

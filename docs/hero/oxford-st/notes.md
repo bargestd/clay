@@ -42,7 +42,12 @@ plans and roofs. Signs, billboards and brand colours are left out.
     like them, not open balconies. Now every storey above the first is a covered 5 m tray, east-west on the odd
     storeys and north-south on the even ones, each set back where the other kind stands out; the core between is
     29.6 x 10.3 m. The crown, mast and tank moved onto the narrower core.
-  - Then (Kobina, after seeing 5 m and a 15 m test) the north and south trays are 7.5 m deep (`NSDEP`). The two earlier versions (ends only;
+  - Then (Kobina, after seeing 5 m and a 15 m test) the north and south trays are 7.5 m deep (`NSDEP`).
+  - 19 Oct, the glazing (Kobina: "make them transparent with a tiny green tint like all transparent glass"): the
+    balustrades, the glass box over the entrance and the windows are clear glass with a light green tint, drawn
+    see-through (a new landmark material, `A.clear` / `cg_`). Behind each window, 0.2 m in, sheer white curtains drawn
+    to the sides (a quarter closed, a few open, as in his pictures), and 0.4 m in the room (the glass shader's
+    interiors, as the model has no rooms to see into). The glass box shows a lounge (floor, back wall, low seats). The two earlier versions (ends only;
     every odd storey out on all four sides) were wrong. Checked by laying the game's own screenshot on his picture
     through a camera fitted to seven corners (13 px rms; the photo is a cropped marketing shot) and on Street View from
     Danquah Circle, 13th Lane and Ring Road.

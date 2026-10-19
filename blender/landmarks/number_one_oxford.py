@@ -13,7 +13,8 @@ direction alternating: the odd storeys (and the glass box under them, and the ro
 covered trays about 5 m deep; the even storeys stand out north and south as covered trays 7.5 m deep the length of the
 long faces. Each storey is set back where the other kind stands out, behind a terrace on the tray below. Glass
 balustrades and glazing between white walls. A grey-clad crown with solar panels stands on the roof, a lattice mast
-at its south-east. At the base: on the east a glass box over the entrance, its front flush with the trays above; on
+at its south-east. Clear glass with a light green tint. At the base: on the east a glass box over the entrance (a
+lounge), its front flush with the trays above; on
 the west a glazed podium with a pool deck and five curtained cabanas. The LED strips that outline the slabs at night
 are not modelled (Kobina).
 """
@@ -38,13 +39,19 @@ MAST = A.op("metal", "#c9ccce", rough=0.45, metal=0.8)
 MULLION = A.op("metal", "#33383d", rough=0.4, metal=0.6)
 CLOTH = A.op("render", "#f4f1ea", rough=0.9, wear=0.05)
 TANK = A.op("metal", "#cdb68f", rough=0.6, metal=0.3)
-# The rooms' glazing has pale sheer curtains drawn behind it nearly everywhere, by day it reads as a light grey sheen,
-# not as dark glass: an opaque glossy surface ("glassy") carries that look; the frosted box over the entrance and the
-# frameless balustrades likewise. Dark glass with interiors only where the inside shows: the ground floor, the crown.
-GLASS = A.op("glassy", "#c9cbc5", rough=0.2, metal=0.15)
-DARK = A.gl("#3a474e", 0.5, rooms=True)
-BOXGLASS = A.op("acp", "#b9c9c4", rough=0.3, metal=0.0)
-RAIL = A.op("glassy", "#c3d1ce", rough=0.1, metal=0.2)
+# Clear glass with a light green tint, as float glass has (Kobina, 19 Oct 2026: "make them transparent with a tiny
+# green tint like all transparent glass"). The frameless balustrades and the glass box over the entrance are drawn
+# see-through (A.clear: the scene behind them shows), and so are the windows: behind each, sheer white curtains drawn
+# to the sides (most windows in the pictures have them), and between them the room (the glass shader's interiors,
+# 0.4 m back: a model has no rooms of its own to see into).
+GLAZE = A.clear("#c4e1cf", 0.14)                   # the windows' glass
+ROOM = A.gl("#e6eee9", 0.0, rooms=True)             # the room behind a window (no reflection of its own)
+CURTAIN = A.op("render", "#efece5", rough=0.95, wear=0.0)   # sheer white curtains, drawn to the sides
+DARK = A.gl("#cfe3d6", 0.18, rooms=True)            # the crown's window band
+BOXGLASS = A.clear("#c2dfcd", 0.18)
+RAIL = A.clear("#c6e2d1", 0.16)
+LOUNGE = A.op("render", "#e6dfd2", rough=0.8, wear=0.05)   # inside the glass box
+LOUNGE_FLOOR = A.op("stone", "#9c9286", rough=0.4)
 
 # The tower's frame, fitted to silhouette bearings from five Street View panoramas (the OSM outline, 41.8 x 24.7 m on
 # bearing 103.1, was traced on the leaning satellite view and is 2 to 4 m too large): u along the long side, bearing
@@ -76,6 +83,40 @@ def pane(u0, v0, u1, v1, z0, z1, mat, bld=None):
     """One vertical quad from (u0, v0) to (u1, v1): glass, balustrades, cloth (the runtime draws them two-sided)."""
     p, q = XY(u0, v0), XY(u1, v1)
     (bld or g).face([(p[0], p[1], z0), (q[0], q[1], z0), (q[0], q[1], z1), (p[0], p[1], z1)], mat)
+
+
+_wseed = [20261019]
+
+
+def wrnd():
+    _wseed[0] = (_wseed[0] * 1103515245 + 12345) & 0x7FFFFFFF
+    return _wseed[0] / 0x7FFFFFFF
+
+
+def window(u0, v0, u1, v1, z0, z1, inward, curtains=True):
+    """A window from (u0, v0) to (u1, v1): clear glass, the room 0.4 m behind it (`inward`: the unit direction into the
+    building, in the frame), and between them sheer curtains drawn to the sides by a different amount in each window
+    (a quarter of them closed, a few open)."""
+    du, dv = inward
+    pane(u0, v0, u1, v1, z0, z1, GLAZE)
+    pane(u0 + du * 0.4, v0 + dv * 0.4, u1 + du * 0.4, v1 + dv * 0.4, z0, z1, ROOM)
+    if not curtains:
+        return
+    L = math.hypot(u1 - u0, v1 - v0)
+    tu, tv = (u1 - u0) / L, (v1 - v0) / L
+    r = wrnd()
+    if r < 0.25:
+        fr = (0.5, 0.5)
+    elif r < 0.9:
+        fr = (0.12 + 0.25 * wrnd(), 0.12 + 0.25 * wrnd())
+    else:
+        return
+    for side, f in enumerate(fr):
+        # (one flat panel a side: pleats cost four times the triangles, for folds no one sees from the street)
+        w = f * L
+        s0 = 0.0 if side == 0 else L - w
+        pu, pv = u0 + tu * s0 + du * 0.2, v0 + tv * s0 + dv * 0.2
+        pane(pu, pv, pu + tu * w, pv + tv * w, z0 + 0.05, z1 - 0.08, CURTAIN, bld=b)
 
 
 # ------------------------------------------------------------------------------------------------ dimensions (m)
@@ -133,10 +174,10 @@ def ns_tray(s, k):
     for i in range(5):
         a, c = PIERS[i] + (0.35 if i == 0 else 0.18), PIERS[i + 1] - (0.35 if i == 4 else 0.18)
         if (i + k // 2) % 2:                                                      # a balcony: glazing set back, a rail
-            pane(a, s * (BAL[s] - 1.9), c, s * (BAL[s] - 1.9), z, zc - SL, GLASS)
+            window(a, s * (BAL[s] - 1.9), c, s * (BAL[s] - 1.9), z, zc - SL, (0.0, -s))
             pane(a, s * (BAL[s] - 0.15), c, s * (BAL[s] - 0.15), z, z + 1.05, RAIL)
         else:                                                                     # a room glazed to the front
-            pane(a, s * (BAL[s] - 0.45), c, s * (BAL[s] - 0.45), z, zc - SL, GLASS)
+            window(a, s * (BAL[s] - 0.45), c, s * (BAL[s] - 0.45), z, zc - SL, (0.0, -s))
             m = (a + c) / 2
             blk(m - 0.12, m + 0.12, s * (BAL[s] - 0.45), s * (BAL[s] - 0.3), z, zc - SL, bottom=False)
     if k + 1 < NK:                                                                # the terrace on its roof: rails
@@ -149,7 +190,8 @@ def core_face(s, k):
     """The core's long face on a storey set back there: curtained glazing between white piers, window frames."""
     z, zc = zk(k), zk(k + 1) - SL
     v = s * CW[s]
-    pane(UW, v, UE, v, z, zc, GLASS)
+    for i in range(5):                                                            # a window to each bay
+        window(PIERS[i] + 0.3, v, PIERS[i + 1] - 0.3, v, z, zc, (0.0, -s))
     for u in PIERS:
         blk(u - 0.3, u + 0.3, s * (CW[s] - 0.2), s * (CW[s] + 0.45), z, zc, bottom=False)
     for i in range(5):
@@ -190,22 +232,22 @@ def box(e, k, v0, v1, depth, front, roof=((None, None),)):
         blk(ui, uo, vv, vv + w, z, zc - SL, bottom=False)
         if abs(vv) > 6.5:                                                         # its sides: a window each
             a_, c_ = sorted((ui + e * 1.4, uo - e * 1.0))
-            pane(a_, vv - w * 0.1, c_, vv - w * 0.1, z + 0.4, zc - SL - 0.3, GLASS)
+            window(a_, vv - w * 0.1, c_, vv - w * 0.1, z + 0.4, zc - SL - 0.3, (0.0, 1.0 if w > 0 else -1.0))
     vm = v0 + (v1 - v0) * (0.6 if front == "bal-room" else 0.4)
     if front == "bal":
-        pane(uo - e * 1.3, v0 + 0.35, uo - e * 1.3, v1 - 0.35, z, zc - SL, GLASS)
+        window(uo - e * 1.3, v0 + 0.35, uo - e * 1.3, v1 - 0.35, z, zc - SL, (-e, 0.0))
         pane(uo - e * 0.15, v0 + 0.35, uo - e * 0.15, v1 - 0.35, z, z + 1.05, RAIL)
         return
     if front == "rooms":
-        pane(uo - e * 0.45, v0 + 0.35, uo - e * 0.45, v1 - 0.35, z, zc - SL, GLASS)
+        window(uo - e * 0.45, v0 + 0.35, uo - e * 0.45, v1 - 0.35, z, zc - SL, (-e, 0.0))
         blk(uo - e * 0.3, uo - e * 0.62, vm - 0.2, vm + 0.2, z, zc - SL, bottom=False)
         return
     bal = (v0 + 0.35, vm) if front == "bal-room" else (vm, v1 - 0.35)
     room = (vm, v1 - 0.35) if front == "bal-room" else (v0 + 0.35, vm)
     blk(ui, uo, vm - 0.18, vm + 0.18, z, zc - SL, bottom=False)                   # the wall between
-    pane(uo - e * 1.9, bal[0], uo - e * 1.9, bal[1], z, zc - SL, GLASS)           # balcony: glazing set back
+    window(uo - e * 1.9, bal[0], uo - e * 1.9, bal[1], z, zc - SL, (-e, 0.0))     # balcony: glazing set back
     pane(uo - e * 0.15, bal[0], uo - e * 0.15, bal[1], z, z + 1.05, RAIL)
-    pane(uo - e * 0.45, room[0], uo - e * 0.45, room[1], z, zc - SL, GLASS)       # room: glazed to the front
+    window(uo - e * 0.45, room[0], uo - e * 0.45, room[1], z, zc - SL, (-e, 0.0)) # room: glazed to the front
 
 
 def setback(e, k, v0, v1, glazed):
@@ -213,7 +255,7 @@ def setback(e, k, v0, v1, glazed):
     z, zc = zk(k), zk(k + 1) - SL
     blk(e * WE[e], e * (WE[e] - 0.3), v0, v1, z, zc, bottom=False)
     a, c = glazed
-    pane(e * (WE[e] + 0.02), a, e * (WE[e] + 0.02), c, z, zc, GLASS)
+    window(e * (WE[e] + 0.02), a, e * (WE[e] + 0.02), c, z, zc, (-e, 0.0))
 
 
 for e in (1, -1):
@@ -230,7 +272,7 @@ for e in (1, -1):
         else:                                                                     # set back: glazing in the end wall
             setback(e, k, -CW[-1], CW[1], (-2.6, 2.2) if e > 0 else (-2.2, 2.6))
             a = -6.2 if e > 0 else 4.8
-            pane(e * (WE[e] + 0.02), a, e * (WE[e] + 0.02), a + 1.4, zk(k), zk(k + 1) - SL, GLASS)
+            window(e * (WE[e] + 0.02), a, e * (WE[e] + 0.02), a + 1.4, zk(k), zk(k + 1) - SL, (-e, 0.0))
     sv0, sv1 = tspan(e, NK - 1)
     # the top storey: an open roof frame (a terrace) at each end, on the trays' line
     k = NK - 1
@@ -282,17 +324,22 @@ b.lathe(tx, ty, [(0.0, ZR, TANK), (1.7, ZR, TANK), (1.7, ZR + 0.9, TANK), (1.2, 
 # ------------------------------------------------------------------------------------------------ the base
 # ground floor: dark glass set back under the tower, a white band at the first floor
 for s in (1, -1):
-    pane(UW + 0.4, s * (CW[s] + 0.05), UE - 0.4, s * (CW[s] + 0.05), 0.0, Z_L1 - 0.5, DARK)
-    pane(UW + 0.4, s * (CW[s] + 0.05), UE - 0.4, s * (CW[s] + 0.05), Z_L1, Z0 - SL, DARK)
+    window(UW + 0.4, s * (CW[s] + 0.05), UE - 0.4, s * (CW[s] + 0.05), 0.0, Z_L1 - 0.5, (0.0, -s), curtains=False)
+    window(UW + 0.4, s * (CW[s] + 0.05), UE - 0.4, s * (CW[s] + 0.05), Z_L1, Z0 - SL, (0.0, -s))
     blk(UW, UE, s * (CW[s] - 0.2), s * (CW[s] + 0.4), Z_L1 - 0.5, Z_L1)
     for u in PIERS:
         blk(u - 0.35, u + 0.35, s * (CW[s] - 0.2), s * (CW[s] + 0.35), -0.5, Z0 - SL, bottom=False)
-pane(UE + 0.05, -CW[-1], UE + 0.05, CW[1], 0.0, Z_L1 - 0.4, DARK)
+window(UE + 0.05, -CW[-1], UE + 0.05, CW[1], 0.0, Z_L1 - 0.4, (-1.0, 0.0), curtains=False)
 # the east: a glazed box cantilevered over the entrance, frosted green glass between dark mullions
 BU0, BU1, BV = UE - 0.3, UE + 5.0, 9.0             # flush with the trays' fronts (Street View from Ring Road)
 blk(BU0, BU1, -BV, BV, Z_L1, Z_L1 + 0.4)
 blk(BU0, BU1, -BV, BV, Z0 - 0.3, Z0, top=DECK)
 pane(BU1, -BV, BU1, BV, Z_L1 + 0.4, Z0 - 0.3, BOXGLASS)
+# (seen through it: the lounge's floor, its back wall and a few low seats)
+blk(BU0 + 0.05, BU1 - 0.05, -BV + 0.05, BV - 0.05, Z_L1 + 0.4, Z_L1 + 0.42, mat=LOUNGE_FLOOR, top=LOUNGE_FLOOR, bottom=False)
+blk(BU0, BU0 + 0.25, -BV, BV, Z_L1 + 0.4, Z0 - 0.3, mat=LOUNGE, bottom=False)
+for v in (-6.0, -2.0, 2.0, 6.0):
+    blk(BU0 + 1.2, BU0 + 2.2, v - 1.0, v + 1.0, Z_L1 + 0.42, Z_L1 + 0.85, mat=CLOTH, bottom=False)
 for s in (1, -1):
     pane(BU0, s * BV, BU1, s * BV, Z_L1 + 0.4, Z0 - 0.3, BOXGLASS)
 n = 10
@@ -310,11 +357,11 @@ for s in (1, -1):
 # the west: storey "1" is a white wall with three windows, standing on a glazed podium with a pool deck
 blk(UW, UW + 0.3, -CW[-1], CW[1], Z_L1, Z0 - SL, bottom=False)
 for v in (-2.6, 0.0, 2.6):
-    pane(UW - 0.02, v - 0.7, UW - 0.02, v + 0.7, Z_L1 + 1.3, Z0 - 1.0, GLASS)
+    window(UW - 0.02, v - 0.7, UW - 0.02, v + 0.7, Z_L1 + 1.3, Z0 - 1.0, (1.0, 0.0))
 PU0, PU1, PV0, PV1 = -24.4, UW, -12.0, 7.6
 blk(PU0, PU1, PV0, PV1, Z_L1 - 0.6, Z_L1, top=DECK)
-for (a, c) in (((PU0, PV0), (PU0, PV1)), ((PU0, PV0), (PU1, PV0)), ((PU0, PV1), (PU1, PV1))):
-    pane(a[0], a[1], c[0], c[1], 0.0, Z_L1 - 0.6, DARK)
+for (a, c), inw in ((((PU0, PV0), (PU0, PV1)), (1.0, 0.0)), (((PU0, PV0), (PU1, PV0)), (0.0, 1.0)), (((PU0, PV1), (PU1, PV1)), (0.0, -1.0))):
+    window(a[0], a[1], c[0], c[1], 0.0, Z_L1 - 0.6, inw, curtains=False)
 for i in range(9):
     v = PV0 + (PV1 - PV0) * i / 8
     blk(PU0 - 0.08, PU0 + 0.02, v - 0.05, v + 0.05, 0.0, Z_L1 - 0.6, mat=MULLION, bottom=False)

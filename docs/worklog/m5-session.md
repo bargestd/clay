@@ -972,3 +972,38 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
     `render_cam.py`, `gameonphoto.py`; m5shots takes the solved camera as a pose). The photo is cropped and edited,
     so an overlay is good to a few tens of centimetres, not better.
   - Model 7,644 triangles, 418 KB. Frame time not measured again since the 18 Oct report.
+
+- 19 Oct, later: **clear glass for the landmark models** (Kobina: "fix the glazing. make them transparent with a tiny
+  green tint like all transparent glass"). Number One Oxford Street's balustrades, glass box and windows.
+  - New look `cg_<rrggbb>_<opacity%>` (`A.clear` in blender/lib/accra.py). The worker (`src/gen/landmark.ts`) puts it
+    in a third part, `clear`, in the opaque part's layout; `src/render/landmarks.ts` draws it as one more mesh,
+    `landmarkclear_<id>`, with `landmarkClear` (heroMaterial.ts): blended premultiplied after the opaque scene, no
+    depth write, the target's alpha left alone (the reflections pass reads its marks there), not a shadow caster
+    (the name is not in the lighting's CASTERS), the probe copied from the landmark glass at the streamer's 4 Hz.
+    `forceSinglePass`: three otherwise draws a two-sided blended material twice a frame and marks it changed each
+    time, so its program is looked up again every frame (and the warm-up, which waits for the materials' versions to
+    settle, never ended). Instanced parts may not be clear (drawn as opaque glossy). The editor finds the new mesh
+    with its model (src/editor/modules/landmarks.tsx); the parity reference mirrors the part: number-one-oxford same.
+  - Windows: clear glass, sheer curtains 0.2 m behind (one flat panel a side; pleats were 4,900 triangles), the
+    glass shader's room 0.4 m behind. 8,842 triangles (7,644 before), 481 KB.
+
+  ```
+  Perf: clear glass (landmark models; Number One Oxford Street's balustrades, glass box, windows with curtains)
+  Scales with: the pixels of clear glass on screen (one blended layer over what is behind it), one draw per model
+    that has any; nothing in the shadow passes
+  Frame, before -> after (uncapped interval, median of 4 x 240 frames, M3 Pro, Chromium, 1920 x 1080, High, lighting
+    on; static build, ?data= old model vs new, alternated twice; the machine at load 7 to 14 from other sessions, so
+    every frame is ~18 ms against ~7 on a quiet machine and the reference pose drifted 0.8 ms between runs):
+    reference (no model):     19.0 / 19.0 -> 19.0 / 19.8
+    from the gate, looking up: 17.6 / 18.1 -> 17.5 / 18.5
+    his picture 1's spot:      17.5 / 17.7 -> 17.4 / 18.3
+    Ring Road:                 18.2 / 18.0 -> 18.0 / 18.9
+    Danquah Circle:            18.1 / 17.8 -> 17.6 / 18.6
+    from 120 m:                18.2 / 18.2 -> 17.8 / 18.5
+    No change outside the drift (run 1 after <= before; run 2 after = before + the reference's own +0.8).
+  Arrival (arriveprof, 5 rounds x 3 runs): longest frame 33-35 ms against 23-25 for the old model (the same model
+    without the clear part: 28.8): a regression of ~10 ms on arrival, half the clear part, half the curtains and
+    rooms; GPU waits in the trace (uniform and useProgram calls waiting 15-20 ms), no compile.
+  Landmark GPU memory +0.14 MB. Low/Medium do not load the model.
+  Bench flight: not run (the site is not on its route). Not measured: a quiet machine; Ultra.
+  ```

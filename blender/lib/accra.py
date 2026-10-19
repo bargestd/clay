@@ -13,6 +13,8 @@ Materials carry their look in their names, read by the runtime and drawn with th
                                                                     lawn (the grass shader's colour, src/render/grassGlsl.ts,
                                                                     and the grass blades stand on it: src/render/grass.ts)
   gl_<rrggbb>_<reflectivity%>[_rooms]                               glass (rooms: interiors behind it)
+  cg_<rrggbb>_<opacity%>                                            clear glass, seen through (balustrades, glass boxes):
+                                                                    blended, casts no shadow; not for instanced parts
 
 Edits made in Blender (the editor's "Open in Blender", tools/blender/open.py; Ctrl+S there writes them) are kept beside
 the scripts in blender/landmarks/edits/<id>.json and <id>.blend, and export() lays them over what the script built:
@@ -218,6 +220,12 @@ def op(finish: str, colour: str, rough: float | None = None, metal: float | None
 
 def gl(colour: str, refl: float = 0.45, rooms: bool = False) -> bpy.types.Material:
     return _material(f"gl_{colour.lstrip('#').lower()}_{round(refl * 100)}" + ("_rooms" if rooms else ""), colour)
+
+
+def clear(colour: str = "#d3e8dc", opacity: float = 0.14) -> bpy.types.Material:
+    """Clear glass the game draws see-through: `colour` its tint (a light green, as float glass has), `opacity` how much
+    of what is behind it it takes away face-on (the edges, seen at a slant, reflect more)."""
+    return _material(f"cg_{colour.lstrip('#').lower()}_{round(opacity * 100)}", colour)
 
 
 def _material(name: str, colour: str) -> bpy.types.Material:

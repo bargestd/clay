@@ -73,6 +73,7 @@ async function run(): Promise<Row[]> {
         row.tris = m.tris;
         part('opaque', m.opaque, ref.opaque, false, notes);
         part('glass', m.glass, ref.glass, true, notes);
+        part('clear', m.clear, ref.clear, false, notes);
         if (m.tris !== ref.tris) notes.push(`triangles: ${m.tris} against ${ref.tris}`);
         if (m.instanced.length !== ref.instanced.length) notes.push(`instanced meshes: ${m.instanced.length} against ${ref.instanced.length}`);
         m.instanced.forEach((inst, k) => {

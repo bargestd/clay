@@ -99,6 +99,8 @@ export interface HeroMaterials {
    *  outwards: same shaders, no back-face culling */
   landmark: THREE.MeshStandardMaterial;
   landmarkGlass: THREE.MeshStandardMaterial;
+  /** the landmark models' clear glass (balustrades, glass boxes): seen through, blended after the opaque scene */
+  landmarkClear: THREE.MeshStandardMaterial;
   detailR: { value: number };
   /** the fuel stations' logo atlas (src/fuel/brands.ts TILES): a blank texel until loadFuelLogos() (Quality.fuel) */
   logos: { value: THREE.Texture };
@@ -463,7 +465,67 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   return glass;
   };
   const glass = makeGlass(false, faces), landmarkGlass = makeGlass(true);
-  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkGlass, detailR: uDetailR, logos: uLogos };
+
+  // ---------------------------------------------------------------------------------------------- clear glass
+  // Float glass seen through (the hand-built models' balustrades and glass boxes, `cg_` in blender/lib/accra.py):
+  // the scene behind shows, dimmed by the face-on opacity in aCol.a and tinted by a little of the glass's own colour
+  // (a light green), and the sky's or the probe's reflection grows towards the edges (Schlick, F0 0.04). Written
+  // premultiplied (src ONE, dst ONE_MINUS_SRC_ALPHA) so the reflection is not dimmed with the transmission; the
+  // target's alpha is left as it was (the reflections pass reads the glass marks there). No depth write, no shadow
+  // (its meshes' names are not among the lighting's casters). One extra draw per model that has any.
+  const landmarkClear = new THREE.MeshStandardMaterial({ roughness: 0.04, metalness: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+  // (in one pass: three draws a two-sided blended material back faces then front faces otherwise, marking it changed
+  // twice a frame, which looks its program up again every frame; with the panes not sorted the two passes gain nothing)
+  landmarkClear.forceSinglePass = true;
+  landmarkClear.blending = THREE.CustomBlending;
+  landmarkClear.blendEquation = THREE.AddEquation;
+  landmarkClear.blendSrc = THREE.OneFactor;
+  landmarkClear.blendDst = THREE.OneMinusSrcAlphaFactor;
+  landmarkClear.blendSrcAlpha = THREE.ZeroFactor;
+  landmarkClear.blendDstAlpha = THREE.OneFactor;
+  landmarkClear.customProgramCacheKey = () => 'hero-clear';
+  landmarkClear.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec4 aCol;
+        varying vec4 vCol; varying vec3 vHazeW; varying vec3 vWN;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vCol = aCol;
+        ${INSTANCED_WORLD}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec4 vCol; varying vec3 vHazeW; varying vec3 vWN;
+        uniform float uFadeR;
+        ${HAZE_PARS}
+        ${COMMON}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        streamFade(vHazeW, uFadeR);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 cTint = srgb2lin(vCol.rgb);
+        diffuseColor.rgb = cTint * 0.5;                    // the little light the glass itself scatters, in its tint
+        float cA = vCol.a;`)
+      .replace('#include <opaque_fragment>', `
+        {
+          vec3 cN = normalize(vWN);
+          float cCos = abs(dot(normalize(cameraPosition - vHazeW), cN));
+          float cF = 0.04 + 0.96 * pow(1.0 - cCos, 5.0);
+          float cAlpha = clamp(cA + (1.0 - cA) * cF, 0.0, 1.0);
+          // diffuse in proportion to how much the glass takes away; the specular (reflection) at full strength
+          vec3 cOut = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) * cAlpha
+            + reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+          gl_FragColor = vec4(cOut, cAlpha);
+        }`)
+      .replace('#include <fog_fragment>', `
+        #ifdef USE_FOG
+          {
+            float hzd = length(vHazeW - cameraPosition);
+            float hz = clamp(1.0 - exp(-pow(hzd / uHaze, 1.3)), 0.0, 0.9);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * gl_FragColor.a, hz);
+          }
+        #endif`);
+  };
+  return { faces, depth: faces ? heroFaceDepth() : null, opaque, detail, glass, landmark, landmarkGlass, landmarkClear, detailR: uDetailR, logos: uLogos };
 }
 
 const QUAD_POS = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);

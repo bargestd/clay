@@ -22,17 +22,19 @@ const ROUGH: Record<string, [number, number]> = {
   glassy: [0.1, 0.2],                 // glazing drawn opaque (curtains behind it, frosted glass), as the authored streets' glassy
 };
 
-interface Look { glass: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
+interface Look { glass: boolean; clear: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
 
-/** op_<finish>_<rrggbb>[_r..][_m..][_w..] or gl_<rrggbb>_<refl>[_rooms] (blender/lib/accra.py). */
+/** op_<finish>_<rrggbb>[_r..][_m..][_w..], gl_<rrggbb>_<refl>[_rooms] or cg_<rrggbb>_<opacity> (blender/lib/accra.py). */
 function parseLook(name: string): Look {
   const p = name.split('_');
   const hex = (h: string): [number, number, number] => { const v = parseInt(h, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
   if (p[0] === 'gl') {
     const rooms = p.includes('rooms');
-    return { glass: true, rgb: hex(p[1] ?? '445566'), a: Math.round((Number(p[2] ?? 45) / 100) * 255),
+    return { glass: true, clear: false, rgb: hex(p[1] ?? '445566'), a: Math.round((Number(p[2] ?? 45) / 100) * 255),
       e: [30, 70, 0, (rooms ? 1 : 0) | (2 << 1)] };
   }
+  // clear glass, drawn see-through (heroMaterial.ts landmarkClear): its tint and face-on opacity in aCol, aPbr unused
+  if (p[0] === 'cg') return { glass: false, clear: true, rgb: hex(p[1] ?? 'd3e8dc'), a: Math.round((Number(p[2] ?? 14) / 100) * 255), e: [10, 0, 255, 0] };
   const finish = p[1] in FIN ? p[1] : 'render';
   let [r, m] = ROUGH[finish];
   let w = 0.3;
@@ -40,7 +42,7 @@ function parseLook(name: string): Look {
     const v = Number(t.slice(1)) / 100;
     if (t[0] === 'r') r = v; else if (t[0] === 'm') m = v; else if (t[0] === 'w') w = v;
   }
-  return { glass: false, rgb: hex(p[2] ?? 'cccccc'), a: FIN[finish], e: [Math.round(r * 255), Math.round(m * 255), 255, Math.round(w * 255)] };
+  return { glass: false, clear: false, rgb: hex(p[2] ?? 'cccccc'), a: FIN[finish], e: [Math.round(r * 255), Math.round(m * 255), 255, Math.round(w * 255)] };
 }
 
 /** One drawn mesh: every triangle with its own three vertices, in the authored-building attributes. */
@@ -65,6 +67,8 @@ export interface LandmarkInstances { glass: boolean; shape: LandmarkPart; matric
 export interface LandmarkMesh {
   opaque: LandmarkPart | null;
   glass: LandmarkPart | null;
+  /** clear glass, seen through (in the opaque part's layout) */
+  clear: LandmarkPart | null;
   instanced: LandmarkInstances[];
   g0: number;
   tris: number;
@@ -312,7 +316,8 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
         if (!drawn(def)) continue;                       // points and lines are not meshes
         const obj = single && !shared ? node : child(meshName, holder, IDENTITY);
         const look = parseLook((def.material !== undefined ? json.materials?.[def.material]?.name : undefined) ?? '');
-        if (inst) { instanced.push({ obj, def, look, trs: inst }); continue; }
+        // (clear glass is not drawn instanced: an instanced part of it is drawn as opaque glossy glass)
+        if (inst) { instanced.push({ obj, def, look: look.clear ? { ...look, clear: false, a: FIN.glassy, e: [26, 51, 255, 0] } : look, trs: inst }); continue; }
         let drape = false, group: string | null = null;
         for (let q: Obj | null = obj; q; q = q.parent) {
           if (q.name.startsWith('drape')) drape = true;
@@ -361,9 +366,9 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
 
   // ------------------------------------------------------------------ the merged meshes
   const corners = (def: GPrimitive): number => accessors[def.indices ?? def.attributes.POSITION]?.count ?? 0;
-  let nOpaque = 0, nGlass = 0;
-  for (const p of parts) if (p.look.glass) nGlass += corners(p.def); else nOpaque += corners(p.def);
-  const opaque = nOpaque ? new Out(nOpaque) : null, glass = nGlass ? new Out(nGlass) : null;
+  let nOpaque = 0, nGlass = 0, nClear = 0;
+  for (const p of parts) if (p.look.glass) nGlass += corners(p.def); else if (p.look.clear) nClear += corners(p.def); else nOpaque += corners(p.def);
+  const opaque = nOpaque ? new Out(nOpaque) : null, glass = nGlass ? new Out(nGlass) : null, clear = nClear ? new Out(nClear) : null;
   const nm = new Float64Array(9);
   /** the part's vertices into V: moved by `e` (null: left in the part's own axes), then set at (ox, oy, oz) */
   const finish = (def: GPrimitive, e: Float64Array | null, ox: number, oy: number, oz: number, drape: boolean): number => {
@@ -401,9 +406,9 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
   for (const p of parts) {
     const n = finish(p.def, p.obj.world, ax, p.group ? bases.get(p.group)! : g0, -ay, p.drape);
     const idx = index(p.def);
-    (p.look.glass ? glass! : opaque!).add(idx, idx ? idx.length : n, p.look);
+    (p.look.glass ? glass! : p.look.clear ? clear! : opaque!).add(idx, idx ? idx.length : n, p.look);
   }
-  let tris = (nOpaque + nGlass) / 3;
+  let tris = (nOpaque + nGlass + nClear) / 3;
 
   // ------------------------------------------------------------------ instanced parts
   const groupAt = (x: number, z: number): number | null => {
@@ -461,7 +466,8 @@ export function buildLandmark(glb: ArrayBuffer, anchor: [number, number], ground
     made.push({ glass: s.look.glass, shape, matrices, count, sphere: [sph[0], sph[1], sph[2], sph[3]] });
     tris += (shapeOut.count / 3) * count;
   }
-  return { opaque: opaque ? opaque.part(false) : null, glass: glass ? glass.part(true) : null, instanced: made, g0, tris, genMs: performance.now() - t0 };
+  return { opaque: opaque ? opaque.part(false) : null, glass: glass ? glass.part(true) : null, clear: clear ? clear.part(false) : null, instanced: made, g0, tris,
+    genMs: performance.now() - t0 };
 }
 
 /** the result's buffers, to hand over to the main thread */
@@ -473,6 +479,7 @@ export function landmarkTransfer(m: LandmarkMesh | null): ArrayBufferLike[] {
   };
   part(m.opaque);
   part(m.glass);
+  part(m.clear);
   for (const i of m.instanced) { part(i.shape); out.push(i.matrices.buffer); }
   return out;
 }

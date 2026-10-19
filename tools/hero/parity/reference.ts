@@ -15,17 +15,19 @@ const ROUGH: Record<string, [number, number]> = {
   precast: [0.8, 0], louvre: [0.5, 0.6], ribbed: [0.45, 0.7], panel: [0.88, 0], glassy: [0.1, 0.2],
 };
 
-interface Look { glass: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
+interface Look { glass: boolean; clear: boolean; rgb: [number, number, number]; a: number; e: [number, number, number, number] }
 
-/** op_<finish>_<rrggbb>[_r..][_m..][_w..] or gl_<rrggbb>_<refl>[_rooms] (blender/lib/accra.py). */
+/** op_<finish>_<rrggbb>[_r..][_m..][_w..], gl_<rrggbb>_<refl>[_rooms] or cg_<rrggbb>_<opacity> (blender/lib/accra.py). */
 function parseLook(name: string): Look {
   const p = name.split('_');
   const hex = (h: string): [number, number, number] => { const v = parseInt(h, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
   if (p[0] === 'gl') {
     const rooms = p.includes('rooms');
-    return { glass: true, rgb: hex(p[1] ?? '445566'), a: Math.round((Number(p[2] ?? 45) / 100) * 255),
+    return { glass: true, clear: false, rgb: hex(p[1] ?? '445566'), a: Math.round((Number(p[2] ?? 45) / 100) * 255),
       e: [30, 70, 0, (rooms ? 1 : 0) | (2 << 1)] };
   }
+  // (clear glass, 19 Oct 2026: a third part, which the old loader did not have; mirrored here for the check)
+  if (p[0] === 'cg') return { glass: false, clear: true, rgb: hex(p[1] ?? 'd3e8dc'), a: Math.round((Number(p[2] ?? 14) / 100) * 255), e: [10, 0, 255, 0] };
   const finish = p[1] in FIN ? p[1] : 'render';
   let [r, m] = ROUGH[finish];
   let w = 0.3;
@@ -33,7 +35,7 @@ function parseLook(name: string): Look {
     const v = Number(t.slice(1)) / 100;
     if (t[0] === 'r') r = v; else if (t[0] === 'm') m = v; else if (t[0] === 'w') w = v;
   }
-  return { glass: false, rgb: hex(p[2] ?? 'cccccc'), a: FIN[finish], e: [Math.round(r * 255), Math.round(m * 255), 255, Math.round(w * 255)] };
+  return { glass: false, clear: false, rgb: hex(p[2] ?? 'cccccc'), a: FIN[finish], e: [Math.round(r * 255), Math.round(m * 255), 255, Math.round(w * 255)] };
 }
 
 /** One glTF primitive -> non-indexed world-space geometry with the hero attributes. */
@@ -71,21 +73,21 @@ function convert(src: THREE.BufferGeometry, look: Look, ox: number, oy: number, 
 }
 
 export interface RefInstanced { glass: boolean; geo: THREE.BufferGeometry; matrices: Float32Array; count: number; position: THREE.Vector3; sphere: THREE.Sphere; tris: number }
-export interface RefModel { opaque: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; instanced: RefInstanced[]; tris: number }
+export interface RefModel { opaque: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; clear: THREE.BufferGeometry | null; instanced: RefInstanced[]; tris: number }
 
 const loader = new GLTFLoader();
-const mats = { landmark: new THREE.MeshBasicMaterial(), landmarkGlass: new THREE.MeshBasicMaterial() };
+const mats = { landmark: new THREE.MeshBasicMaterial(), landmarkGlass: new THREE.MeshBasicMaterial(), landmarkClear: new THREE.MeshBasicMaterial() };
 
 /** The model of `entry` from its file's bytes, as the old loader made it. */
 export async function referenceLandmark(glb: ArrayBuffer, entry: LandmarkEntry, terrain: TerrainSampler): Promise<RefModel> {
   const self = { terrain, mats, triangles: 0 };
-  const out: RefModel = { opaque: null, glass: null, instanced: [], tris: 0 };
+  const out: RefModel = { opaque: null, glass: null, clear: null, instanced: [], tris: 0 };
   const s = { entry };
     const [ax, ay] = s.entry.anchor;
     const [gx, gy] = s.entry.ground ?? [0, 0];
     const g0 = self.terrain.heightAt(ax + gx, ay + gy);
     await loader.parseAsync(glb, '').then((gltf) => {
-      const opaque: THREE.BufferGeometry[] = [], glass: THREE.BufferGeometry[] = [];
+      const opaque: THREE.BufferGeometry[] = [], glass: THREE.BufferGeometry[] = [], clear: THREE.BufferGeometry[] = [];
       gltf.scene.updateMatrixWorld(true);
       // objects named drape_* in Blender (glTF node names; three appends _1, _2 to split primitives) hug the terrain;
       // objects named ground-<group>-* stay rigid but stand on the lowest ground under their group (a landmark spread
@@ -132,11 +134,12 @@ export async function referenceLandmark(glb: ArrayBuffer, entry: LandmarkEntry, 
         for (const gr of groups) {
           const look = parseLook(mats[gr.materialIndex ?? 0]?.name ?? '');
           const part = groups.length > 1 ? subGeometry(geo, gr.start, gr.count) : geo;
-          (look.glass ? glass : opaque).push(convert(part, look, ax, base, -ay, drape ? self.terrain : null));
+          (look.glass ? glass : look.clear ? clear : opaque).push(convert(part, look, ax, base, -ay, drape ? self.terrain : null));
         }
         geo.dispose();
       }
-      for (const [list, mat, tag] of [[opaque, self.mats.landmark, 'landmark_'], [glass, self.mats.landmarkGlass, 'landmarkglass_']] as const) {
+      for (const [list, mat, tag] of [[opaque, self.mats.landmark, 'landmark_'], [glass, self.mats.landmarkGlass, 'landmarkglass_'],
+        [clear, self.mats.landmarkClear, 'landmarkclear_']] as const) {
         if (!list.length) continue;
         const merged = mergeGeometries(list, false);
         list.forEach((g) => g.dispose());
@@ -144,7 +147,7 @@ export async function referenceLandmark(glb: ArrayBuffer, entry: LandmarkEntry, 
         merged.computeBoundingSphere();
         const m = new THREE.Mesh(merged, mat);
         m.name = tag + s.entry.id;
-        if (tag === 'landmark_') out.opaque = merged; else out.glass = merged;
+        if (tag === 'landmark_') out.opaque = merged; else if (tag === 'landmarkglass_') out.glass = merged; else out.clear = merged;
         out.tris += merged.getAttribute('position').count / 3;
       }
       // instanced parts: the shape converted once, each instance placed through the model's frame at the anchor's
@@ -164,7 +167,8 @@ export async function referenceLandmark(glb: ArrayBuffer, entry: LandmarkEntry, 
       };
       for (const src of instanced) {
         const mats = Array.isArray(src.material) ? src.material : [src.material];
-        const look = parseLook(mats[0]?.name ?? '');
+        const parsed = parseLook(mats[0]?.name ?? '');
+        const look = parsed.clear ? { ...parsed, clear: false, a: FIN.glassy, e: [26, 51, 255, 0] as [number, number, number, number] } : parsed;
         const geo = convert(src.geometry, look, 0, 0, 0, null);
         geo.computeBoundingSphere();
         let perch = false, onTerrain = false;
