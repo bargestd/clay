@@ -438,6 +438,77 @@ bench 9.9 -> 9.8, street 10.1 -> 10.1, air 9.5 -> 9.9, Korle 8.1 -> 8.2, Sakumon
 loaded (other sessions' builds; load average 4): every frame was main-thread bound (cpu = frame), so a GPU cost under
 about half a millisecond cannot show here. Not resolved: the four extra fetches' cost on the GPU alone.
 
+## 20 Oct 2026: god rays under the water
+
+Kobina: "let's add God rays to the sea (something togglable in gpu ocean water since I suppose it's the source of all
+water)". Built by a worker of the graphics round; uncommitted, awaiting his word.
+
+**What it is** (src/render/gpuocean/composite.ts, `GOD_FRAG`, `FIELD_FRAG`, `godAt`, `godRays()`): with the camera under
+the sea or under an inland body that lets it (its look's Underwater view), by day, above 40 m:
+- the shafts' pattern is gpuocean's own caustic web (vendor ocean.wgsl `causticWeb`: two lookups of its ripple field
+  capTex at xz / 13 cs and xz / 8.7 cs, drifting with its clock), made on the game's side: `FIELD_FRAG` blends
+  gpuocean's capillary noise (its heights, uploaded once as R16F 256 x 256) in the instance's five scrolled copies
+  (`GpuOcean.ripples`, waveField.js `data`, as this frame left them) into a 256 x 256 target each frame, so the web
+  morphs with the ripples as gpuocean's does. Looked up in world metres (offsets in doubles), so it does not jump when
+  the floating origin moves. The shafts' web is two times coarser than gpuocean's and softer (`pass.god`: cell 2,
+  sharpness 0.35 against its 0.6): at its own scale the strands were 10 cm wide and a metre apart, too many and too
+  thin to read, and grainy with few steps;
+- `GOD_FRAG`, at half the drawing buffer's size: along the view ray (to the scene, to the surface's underside, at most
+  80 m), 8 steps (High; Ultra 12) jittered by interleaved gradient noise, spent in the nearest 24 m at t = R u^2; at
+  each the surface point its light came in at, up the refracted sun (Snell, n 1.333: the horizontal part of the sun's
+  direction over 1.333, as gpuocean's `sunDirWater`; so the shafts converge on the refracted sun), the web there, the
+  beam dimmed by the water's extinction (the composite's `uSigma`) from the surface down to the sample (D / mu) and
+  from the sample to the eye (t), scattered by gpuocean's forward phase (its `beamGain`, Henyey-Greenstein g 0.6,
+  clamped 0.45 to 3). It adds what the murk (isotropic, uniform) lacks: the web's departure from its mean times the
+  phase (the dark side at 0.35 of the bright, so the shafts read as light on the murk, not dark spokes) and a share
+  (0.35) of the phase's excess as a glow towards the sun. Beyond 24 m only that glow, in closed form. The web loses its
+  focus with depth (sharpness x exp(-D / 16 m)) and where the steps cross the sheets of light coarsely (its level of
+  detail: softer there, so no grain); the shafts fade from 14 m down and are gone at 40 m (the march stops there);
+- the composite takes them from the half-size target as four bilinear taps round the pixel (a tent over about three
+  texels: the jitter averages out), each weighed by how near its ray's end (alpha) is to the pixel's, so a near
+  object's edge does not take the shafts behind it;
+- their colour is the murk's hue in the day's light (as `uMurk`, without the camera's depth), times the in-scatter per
+  metre (the water's green extinction, at least 0.03 / m: Kobina's sea is set very clear, fog 0.1, and gave 0.009) and
+  the strength. None at night (gpuocean's sun is below the horizon), fading out as the sun goes below 0.25 (sin of
+  its elevation in the air).
+
+**Togglable in the water**: `godRays` in gpuocean's spec (vendor spec.js, underwater group after its caustics, 0 to 3,
+default 1; recorded in vendor/README.md). The editor makes it from the spec: the Sea's Water settings > Seen from under
+> God rays, each water body's own (its look's numbers, eased as its others are), and each look of the Water bodies
+group. 0: nothing marched for that water. `Quality.godRays` the steps (Low 0, Medium 0: no gpuocean, no way under the
+water; High 8, Ultra 12); 0 leaves it out of the shader, no field, no target.
+
+**Off means nothing**: with the camera above the water `uGod.x` is 0, the two passes are not drawn and the composite
+never reaches the code (it is in its under-water branches). Its two programs are made and drawn once when the pass is
+added to the chain (`initialize`): 118 programs with `?qset=godRays:0`, 120 with it, before any dive and after.
+
+Perf (1920 x 1080, uncapped, interleaved on / off on one page through the sea's `godRays`, paired per round; M3 Pro,
+headless Chromium with WebGPU; `node tools/godrays.mjs`). The machine was shared all evening with other workers'
+profilers (vehicles, sea life) and Kobina's Brave: load 4.6 to 13, frames doubled whenever another browser ran. The
+rounds taken without another browser running:
+- High, under water: up towards the sun 5.9 -> 6.1 ms (+0.3 paired), level towards the sun 8.0 -> 8.2 (+0.2, its three
+  quiet rounds), down and away 7.7 -> 8.1 (+0.4), across the sun +0.4 (mixed rounds); with another browser running
+  (frames 14 to 18 ms) +0.6 to +1.2;
+- High, the two passes alone (drawn nine times a frame, `pass.repeat` 8; up, quiet): 5.6 -> 7.8 ms, 0.24 ms a frame;
+  4, 6 and 8 steps measured within 0.1 ms of each other: the cost is the passes, not the steps;
+- Ultra (12 steps), under water, loaded rounds (frames 12 to 18 ms): level +0.3, up +0.5 paired;
+- above the water and in the air, a page each, A B A (`?qset=godRays:0` as B): above 5.7 / 5.6 / 5.7 ms; in the air
+  (streaming) the fastest rounds 5.5 / 5.4 / 5.3 ms;
+- memory `godRays`: 4.4 MB at 1080p (the half-size target 4.15 MB, noise and field 256 KB); draws +2 full-screen passes
+  under water only; main thread: two render calls and about thirty uniform values a frame under water (not measured
+  on its own).
+First tries: at full size in the composite pass itself the IGN grain was a woven texture over the shafts; at half
+size with a 2 x 2 upsample it was blotchier; the tent of four taps and the softer, coarser web fixed both.
+Shots: docs/screens/looks/godrays/ (`before/` the code before the change, `off/` and `after/` this build with
+`godRays:0` and as shipped, the same poses, and `sheet.jpg`). The sea off Jamestown now has sea life in it (another
+worker's), so `before/` has none and `off/`, `after/` have.
+
+Not done: shafts from above the water looking down into clear shallows (the sea bed is culled under a drawn sea, so
+the composite has no depth under the surface there; gpuocean's own surface already shows its caustic web on the bed);
+shadows in the shafts (a canoe or a rock over them does not cut them: gpuocean's own closed-form cones need its
+bodies, which the game does not give it); the moon; the terrain's caustic web on the bed is its own noise, not
+gpuocean's, so the shafts do not land on its strands.
+
 ## Tools
 
 - Dev server: preview `accra-water` (:5178, `tools/vite.water.config.ts`, HMR off, own dep cache).
@@ -450,6 +521,9 @@ about half a millisecond cannot show here. Not resolved: the four extra fetches'
   ocean, interleaved; a variant is a set of assignments on `__accra.gpuSea` by path (`ocean.scale`, `ocean.skip.floor`,
   `ocean.params.layers`, `on` for no sea at all). It is the only timing to trust here: GPU timer queries on this Mac
   return nonsense, and `cpuMs` in an uncapped run is mostly the GPU's back-pressure.
+- `node tools/godrays.mjs [--shots=dir] [--prof] [--steps=4,8 --repeat=8] [--q=ultra] [--qset=godRays:0 --live=0]`:
+  the god rays at poses laid out from the sun off Jamestown (up, level, down, side, waterline, above, air), with the
+  editor's saved world; shots, on / off interleaved (paired per round), steps against off, the passes repeated.
 - `window.__accra.setTerrain({ ocean: false })`: the plane and the painted water back, for an A/B in one page.
   `gpuSea.pass.debug = 1 | 2`: the ocean frame alone, its coverage. `gpuSea.inland`: `.on`, `.looks.look`,
   `.looks.pin`, `.looks.table`, `.scene.looks` (the votes), `.ocean.params`. `water.debug = 1..4` on the GLSL ocean.

@@ -244,6 +244,15 @@ export interface Quality {
   /** whether the surroundings are reflected from the start (the editor's switch then decides): Ultra yes, High no
    *  (it costs High 0.4 to 0.5 ms at the sea, where High is at its gate) */
   waterEnvOn: boolean;
+  /** god rays under the water (src/render/gpuocean/composite.ts godRays; 20 Oct 2026): shafts of sunlight from the
+   *  moving surface (gpuocean's own caustic web, refracted sun), marched along the view ray at half the drawing
+   *  buffer's size, only with the camera under the sea or an inland body, by day, above 40 m. The steps of that march
+   *  (spent in the nearest 24 m; the glow beyond in closed form); 0 leaves it out of the shader (no field, no target,
+   *  nothing a frame). Strength per water body: its Water settings > Seen from under > God rays (0 none). Needs gpuocean
+   *  (`ocean` 2). Cost at 1080p under water: High (8) +0.2 to +0.4 ms a frame, Ultra (12) +0.3 to +0.5; the two passes
+   *  alone 0.24 ms (High); 4.4 MB; two programs made at load; above the water and in the air nothing is drawn.
+   *  docs/worklog/water-session.md (20 Oct 2026) */
+  godRays: number;
   /** vegetation (M8, 12 Oct 2026; src/render/vegetation.ts): trees and shrubs, about 2 million city-wide, in packs of
    *  6 bytes a plant fetched by chunk after the city is flyable (8.3 MB for all of Accra, 50 to 250 kB a 2 km pack).
    *  On on every preset since 12 Oct 2026 (Kobina), with the preset's `veg*` values below; `?veg=0|1` overrides, and
@@ -392,7 +401,7 @@ const PRESETS: Record<PresetName, Quality> = {
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
-    ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false,
+    ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     roadWear: 0, grade: true, signalRadius: 260, drawnRoads: 1, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0,
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
@@ -403,7 +412,7 @@ const PRESETS: Record<PresetName, Quality> = {
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
-    ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false,
+    ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     roadWear: 0, grade: true, signalRadius: 350, drawnRoads: 2, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
@@ -414,7 +423,7 @@ const PRESETS: Record<PresetName, Quality> = {
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
-    ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false,
+    ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     roadWear: 1, grade: true, signalRadius: 450, drawnRoads: 2, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 28, grassNear: 4, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420,
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
@@ -425,7 +434,7 @@ const PRESETS: Record<PresetName, Quality> = {
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
-    ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true,
+    ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     roadWear: 2, grade: true, signalRadius: 600, drawnRoads: 2, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 32, grassNear: 4, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320,
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true,

@@ -10,8 +10,11 @@
 // the host passing the numbers): every ray that runs in the water, to the bed, to anything under the surface or up to
 // the surface's underside (gpuocean's frame there), loses its light to the water's extinction and takes the murk's
 // colour along its length; the waterline splits the view by the port's radius (lensR) as gpuocean's does.
+// And the god rays (20 Oct 2026, Quality.godRays): the sun's shafts through the moving surface, marched at half size
+// (GOD_FRAG) over gpuocean's own caustic web (FIELD_FRAG) and laid over that view (godAt), only while under the water.
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
+import { memory } from '../../stream/memory';
 
 const FRAG = /* glsl */ `
   uniform sampler2D tColor;
@@ -159,6 +162,22 @@ const FRAG = /* glsl */ `
     vec3 ext = exp(-uSigma * t);
     return base * ext + uMurk * mix(0.55, 1.4, clamp(dir.y * 0.5 + 0.5, 0.0, 1.0)) * (1.0 - ext);
   }
+  #if GOD_STEPS > 0
+  // the god rays (GOD_FRAG: the march, at half the size), taken here as four filtered taps round the pixel (a tent over
+  // about three texels a side: the march's jitter, different in each texel, averages out), each by how near the end of
+  // its own ray is to this pixel's, so that the edge of something near does not take the shafts behind it
+  uniform vec4 uGod;
+  uniform sampler2D tGod;
+  /** the god rays' target: its size in texels, and one over it */
+  uniform vec4 uGodTex;
+  vec3 godAt(float tEnd) {
+    vec2 o = 0.75 * uGodTex.zw;
+    vec4 s0 = texture2D(tGod, vUv - o), s1 = texture2D(tGod, vUv + vec2(o.x, -o.y)), s2 = texture2D(tGod, vUv + vec2(-o.x, o.y)), s3 = texture2D(tGod, vUv + o);
+    vec4 d = (vec4(s0.a, s1.a, s2.a, s3.a) - tEnd) / (0.05 * tEnd + 0.3);
+    vec4 w = 1.0 / (1.0 + d * d);
+    return (s0.rgb * w.x + s1.rgb * w.y + s2.rgb * w.z + s3.rgb * w.w) / max(dot(w, vec4(1.0)), 1e-4);
+  }
+  #endif
   void main() {
     vec4 c = texture2D(tColor, vUv);
     #if ENV_STEPS > 0
@@ -183,11 +202,22 @@ const FRAG = /* glsl */ `
       float tSurf = dir.y > 1e-4 ? uSub.x / dir.y : 1e9;
       bool scene = z < 1.0 && tScene < tSurf;
       vec3 base = scene ? c.rgb : c.rgb * (1.0 - o.a) + o.rgb * uGain;
-      gl_FragColor = vec4(inWater(base, dir, scene ? tScene : min(tSurf, 4000.0)), 1.0);
+      float tEnd = scene ? tScene : min(tSurf, 4000.0);
+      vec3 col = inWater(base, dir, tEnd);
+      #if GOD_STEPS > 0
+      if (uGod.x > 0.0) col = max(col + godAt(tEnd), 0.0);
+      #endif
+      gl_FragColor = vec4(col, 1.0);
       return;
     }
     vec3 under = c.rgb;
-    if (uw > 0.001) under = inWater(z < 1.0 ? c.rgb : c.rgb * (1.0 - o.a) + o.rgb * uGain, dir, z < 1.0 ? tScene : 60.0);
+    if (uw > 0.001) {
+      float tU = z < 1.0 ? tScene : 60.0;
+      under = inWater(z < 1.0 ? c.rgb : c.rgb * (1.0 - o.a) + o.rgb * uGain, dir, tU);
+      #if GOD_STEPS > 0
+      if (uGod.x > 0.0) under = max(under + godAt(tU), 0.0);
+      #endif
+    }
     if (o.a < 0.004) { gl_FragColor = vec4(mix(c.rgb, under, uw), 1.0); return; }
     // The water's own depth is not known here, but it lies within a wave's height of sea level: the scene is in front
     // of it where its surface comes before the ray's crossing of that level. Near the camera the level is raised to
@@ -226,20 +256,154 @@ const SKY_FRAG = /* glsl */ `
     gl_FragColor = vec4(top, 0.0, 0.0, 1.0);
   }`;
 
+/** the god rays' march (Quality.godRays), drawn at half the drawing buffer's size into the pass's god target with, in
+ *  alpha, where its ray ends (the composite's upsampling weighs the four texels round a pixel by it) */
+const GOD_FRAG = /* glsl */ `
+  uniform sampler2D tColor;
+  uniform sampler2D tDepth;
+  uniform mat4 uProjInv;
+  uniform mat4 uCamWorld;
+  uniform vec2 uSub;
+  uniform vec3 uSigma;
+  varying vec2 vUv;
+  // God rays under the water (Kobina, 20 Oct 2026: "add God rays to the sea ... togglable in gpu ocean water").
+  // The sun comes through the moving surface refracted (Snell) and focused by the ripples into the web gpuocean draws
+  // on its sand (vendor ocean.wgsl causticWeb: two lookups of its ripple field, tField, which FIELD_FRAG makes each
+  // frame from the same noise and the same scrolled copies as its capTex); a column of water under a bright strand of
+  // that web is a shaft. Along the view ray, a few steps jittered by interleaved gradient noise (denser near the eye):
+  // at each, the surface point its light came in at (up the refracted sun's direction), the web there, the beam dimmed
+  // by the water from the surface down to it and from it to the eye (uSigma), scattered towards the eye by gpuocean's
+  // forward phase (its beamGain: Henyey-Greenstein, g 0.6). What is added is what the murk (isotropic, uniform: the
+  // composite's inWater) lacks: the phase's excess over its floor and the web's departure from its mean, so the shafts glow
+  // towards the sun, and between them, looking across, the water is a little darker. The web loses its focus with
+  // depth and where the steps cross the sheets of light more coarsely than they lie apart (its level of detail: a
+  // softer web there, so no grain), and the shafts are gone by uGodR.y m down.
+  uniform sampler2D tField;
+  /** x 1 while drawn this frame, y the march's steps (at most GOD_STEPS), z the web's sharpness at the surface
+   *  (the pass's god.sharp; gpuocean's own web has 0.6), w the depth (m) over which it loses it */
+  uniform vec4 uGod;
+  /** their colour at the surface: the murk's hue in the day's light (scene radiance), times the in-scatter per metre
+   *  and the water's god rays strength */
+  uniform vec3 uGodCol;
+  /** towards the sun in the water (refracted at the mean surface) */
+  uniform vec3 uGodDir;
+  /** the web's two lookups (uv in the ripple field) at the camera, and per metre of the world */
+  uniform vec4 uGodUv;
+  uniform vec2 uGodS;
+  /** x the march's reach (m), y the depth they are gone by, z the depth they begin to fade at, w the shafts' own range
+   *  (m; beyond it the march's glow alone, in closed form) */
+  uniform vec4 uGodR;
+  /** x the share of their glow (the phase's excess, uniform), y how fast the web softens where the steps are coarse */
+  uniform vec2 uGodK;
+  /** gpuocean's caustic web at xz (m from the camera) with sharpness k, over its mean (so its mean is about 1) */
+  float godWeb(vec2 xz, float k) {
+    float cs = texture2D(tField, uGodUv.xy + xz * uGodS.x).r + texture2D(tField, uGodUv.zw + xz * uGodS.y).r;
+    float w = max(1.0 - k * abs(cs), 0.0);
+    w *= w;
+    return w * w * (1.0 + 4.5 * k + 6.0 * k * k);
+  }
+  /** the shafts' light along the view ray dir, to tEnd (scene radiance, added to the murk's) */
+  vec3 godRays(vec3 dir, float tEnd) {
+    float R = min(tEnd, uGodR.x);
+    // (down to where they are gone)
+    if (dir.y < -1e-3) R = min(R, (uGodR.y - uSub.x) / -dir.y);
+    if (R < 0.05) return vec3(0.0);
+    float cosT = dot(dir, uGodDir), sinT = sqrt(max(1.0 - cosT * cosT, 0.0));
+    float hgD = 1.36 - 1.2 * cosT;
+    float bg = clamp(0.64 / max(hgD * sqrt(hgD), 1e-4), 0.45, 3.0), glow = (bg - 0.45) * uGodK.x;
+    vec2 slant = uGodDir.xz / uGodDir.y;
+    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), n = uGod.y;
+    // the shafts: near the eye, where they are large on screen (t = Rn u^2, the steps closer together nearer)
+    float Rn = min(R, uGodR.w);
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < GOD_STEPS; i++) {
+      if (float(i) >= n) break;
+      float u = (float(i) + ign) / n, t = Rn * u * u, dt = 2.0 * Rn * u / n;
+      float D = uSub.x - dir.y * t;
+      if (D < 0.0) break;
+      float k = uGod.z * exp(-D / uGod.w) / (1.0 + uGodK.y * max(dt * sinT - 0.5, 0.0));
+      // (the web's departure from its mean: what lies between the strands is darkened by less than they are brightened,
+      // so that the shafts read as light on the murk, not as dark spokes between them)
+      float S = godWeb(dir.xz * t + slant * D, k) - 1.0;
+      acc += exp(-uSigma * (D / uGodDir.y + t)) * (dt * (1.0 - smoothstep(uGodR.z, uGodR.y, D)) * (bg * (S > 0.0 ? S : 0.35 * S) + glow));
+    }
+    // beyond them only their glow, in closed form: exp(-sigma (D / mu + t)) with D linear in t (its fade at the middle)
+    if (R > Rn + 0.05 && glow > 0.0) {
+      vec3 b = uSigma * (1.0 - dir.y / uGodDir.y), a = uSigma * (uSub.x / uGodDir.y);
+      vec3 e1 = exp(-b * Rn), e2 = exp(-b * R);
+      vec3 I = mix((e1 - e2) / max(abs(b), 1e-5) * sign(b + 1e-9), vec3(R - Rn) * e1, step(abs(b), vec3(1e-4)));
+      float tm = 0.5 * (Rn + R), Dm = uSub.x - dir.y * tm;
+      acc += exp(-a) * I * (glow * (1.0 - smoothstep(uGodR.z, uGodR.y, Dm)) * (1.0 - smoothstep(0.5 * uGodR.x, uGodR.x, tm)));
+    }
+    return uGodCol * acc;
+  }
+  void main() {
+    // (the ray to the scene, and where it leaves the water: as the composite's, from the depth at this texel)
+    float z = texture2D(tDepth, vUv).r;
+    vec4 v = uProjInv * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    vec3 rel = (uCamWorld * vec4(v.xyz / v.w, 0.0)).xyz;
+    float tScene = length(rel);
+    vec3 dir = rel / tScene;
+    float tSurf = dir.y > 1e-4 ? uSub.x / dir.y : 1e9;
+    float tEnd = z < 1.0 && tScene < tSurf ? tScene : min(tSurf, 4000.0);
+    gl_FragColor = vec4(godRays(dir, tEnd), tEnd);
+  }`;
+
+/** the god rays' ripple field (tField in GOD_FRAG): gpuocean's capillary noise (its heights, unit variance) in five scrolled
+ *  copies, as its wave_field.wgsl blends them into capTex each frame (each copy's uv offset and weight: the instance's
+ *  waveField.js `data`, GodSource.ripples). The same texels as capTex: row 0 at v = 0 in both. */
+const FIELD_FRAG = /* glsl */ `
+  uniform sampler2D tNoise;
+  uniform vec4 uCopies[5];
+  varying vec2 vUv;
+  void main() {
+    float f = 0.0;
+    for (int i = 0; i < 5; i++) f += uCopies[i].z * texture2D(tNoise, vUv + uCopies[i].xy).r;
+    gl_FragColor = vec4(f, 0.0, 0.0, 1.0);
+  }`;
+
+/** what the god rays take from the water the camera is under (host.ts GpuOcean): its ripple field's five scrolled
+ *  copies (uv offset x, y, weight, -), its clock (the web drifts with it) and the sun as it has it (below the horizon
+ *  at night) */
+export interface GodSource { readonly ripples: Float32Array; readonly clock: number; readonly sunDir: ArrayLike<number> }
+/** gpuocean's capillary noise, its heights (size x size, rows from v = 0): vendor noise.js generateCapillaryNoiseTexture */
+export interface GodNoise { size: number; height: Float32Array }
+/** the depth (m) the god rays are gone by, the depth they begin to fade at, the march's reach (m) and the shafts' own
+ *  range (m: the steps are spent within it, the glow beyond it is taken in closed form) */
+const GOD_GONE = 40, GOD_FADE = 14, GOD_REACH = 80, GOD_NEAR = 24;
+/** the depth (m) over which the web loses its focus; the least light the water scatters (per m: clear ocean water's,
+ *  about 0.03; gpuocean's extinction in a water set very clear, as the sea is in the editor, is a third of that) */
+const GOD_FOCUS = 16, GOD_SCATTER = 0.03;
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 export class OceanCompositePass extends Pass {
   private readonly material: THREE.ShaderMaterial;
   /** the skyline (SKY_FRAG), with the surroundings' march only */
   private readonly skyTarget: THREE.WebGLRenderTarget | null = null;
   private readonly skyMaterial: THREE.ShaderMaterial | null = null;
 
+  /** the god rays' march (Quality.godRays; 0: not in the shader, no field, nothing a frame) */
+  readonly godSteps: number;
+  /** the god rays' ripple field (FIELD_FRAG) and the noise it is made of, with the god rays only */
+  private readonly fieldTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly fieldMaterial: THREE.ShaderMaterial | null = null;
+  private readonly noiseTex: THREE.DataTexture | null = null;
+  /** the god rays' march (GOD_FRAG), at half the drawing buffer's size */
+  private readonly godTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly godMaterial: THREE.ShaderMaterial | null = null;
+  private godBytes = 0;
+  private godTargetBytes = 0;
+
   /** `ocean()` returns this frame's ocean texture (it is replaced when the frame is resized), `aux()` its second target
-   *  (GpuOcean.auxTexture); `envSteps` the surroundings' march (Quality.waterEnv: 0 leaves it out of the shader) */
+   *  (GpuOcean.auxTexture); `envSteps` the surroundings' march (Quality.waterEnv: 0 leaves it out of the shader);
+   *  `godSteps` the god rays' (Quality.godRays: 0 leaves them out), over gpuocean's capillary noise (`noise`) */
   constructor(private readonly viewCamera: THREE.PerspectiveCamera, private readonly ocean: () => THREE.Texture, private readonly fog: THREE.Fog,
-    haze: { value: number }, readonly envSteps = 0, private readonly aux: () => THREE.Texture | null = () => null) {
+    haze: { value: number }, readonly envSteps = 0, private readonly aux: () => THREE.Texture | null = () => null, godSteps = 0, noise: GodNoise | null = null) {
     super('OceanCompositePass');
     this.needsDepthTexture = true;
+    const god = this.godSteps = noise ? Math.max(0, Math.round(godSteps)) : 0;
     this.material = new THREE.ShaderMaterial({
-      defines: { ENV_STEPS: envSteps },
+      defines: { ENV_STEPS: envSteps, GOD_STEPS: god },
       uniforms: {
         tColor: { value: null }, tDepth: { value: null }, tOcean: { value: null }, uProjInv: { value: new THREE.Matrix4() },
         uCamWorld: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uGain: { value: 1 }, uSwash: { value: 0.7 },
@@ -249,6 +413,10 @@ export class OceanCompositePass extends Pass {
         uProj: { value: new THREE.Matrix4() }, tAux: { value: null }, tSky: { value: null }, uLevel: { value: 0 }, uSeaOn: { value: 1 },
         tAuxIn: { value: null }, tLevel: { value: null }, uLevelRect: { value: new THREE.Vector4() }, uEnvIn: { value: new THREE.Vector2() }, uEnvAmt: { value: new THREE.Vector2(1, 1) },
         uEnvStepIn: { value: new THREE.Vector2(Math.min(envSteps, 16), 1.3) },
+        tField: { value: null }, uGod: { value: new THREE.Vector4(0, god, 0.6, GOD_FOCUS) }, uGodCol: { value: new THREE.Vector3() },
+        uGodDir: { value: new THREE.Vector3(0, 1, 0) }, uGodUv: { value: new THREE.Vector4() }, uGodS: { value: new THREE.Vector2() },
+        uGodR: { value: new THREE.Vector4(GOD_REACH, GOD_GONE, GOD_FADE, GOD_NEAR) }, uGodK: { value: new THREE.Vector2(0.5, 0.3) },
+        tGod: { value: null }, uGodTex: { value: new THREE.Vector4(1, 1, 1, 1) },
       },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
       fragmentShader: FRAG, depthTest: false, depthWrite: false, toneMapped: false,
@@ -263,9 +431,70 @@ export class OceanCompositePass extends Pass {
       });
       this.material.uniforms.tSky.value = this.skyTarget.texture;
     }
+    if (god > 0 && noise) {
+      // (the noise once, as half floats; the field a frame while the shafts are drawn: 256 x 256, five fetches a texel)
+      const n = noise.size, half = new Uint16Array(n * n);
+      for (let i = 0; i < n * n; i++) half[i] = THREE.DataUtils.toHalfFloat(noise.height[i]);
+      const tex = this.noiseTex = new THREE.DataTexture(half, n, n, THREE.RedFormat, THREE.HalfFloatType);
+      Object.assign(tex, { internalFormat: 'R16F', wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+        generateMipmaps: false, needsUpdate: true });
+      this.fieldTarget = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, format: THREE.RedFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping,
+        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false });
+      this.fieldMaterial = new THREE.ShaderMaterial({
+        uniforms: { tNoise: { value: tex }, uCopies: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector4()) } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+        fragmentShader: FIELD_FRAG, depthTest: false, depthWrite: false,
+      });
+      this.material.uniforms.tField.value = this.fieldTarget.texture;
+      this.godBytes = 2 * n * n * 2;
+      memory.add('godRays', this.godBytes);
+      // the march: its uniforms are the composite's own (one set, written once a frame)
+      const u = this.material.uniforms, shared: Record<string, THREE.IUniform> = {};
+      for (const k of ['tColor', 'tDepth', 'uProjInv', 'uCamWorld', 'uSub', 'uSigma', 'tField', 'uGod', 'uGodCol', 'uGodDir', 'uGodUv', 'uGodS', 'uGodR', 'uGodK']) shared[k] = u[k];
+      this.godTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false });
+      this.godMaterial = new THREE.ShaderMaterial({
+        defines: { GOD_STEPS: god }, uniforms: shared,
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
+        fragmentShader: GOD_FRAG, depthTest: false, depthWrite: false,
+      });
+      u.tGod.value = this.godTarget.texture;
+    }
+  }
+
+  /** with the god rays: their two programs used once now, while the game loads, not when the camera first dives
+   *  (src/render/warm.ts says why compiling ahead is not enough): the field drawn, and this pass drawn into a texel */
+  override initialize(renderer: THREE.WebGLRenderer, alpha: boolean, frameBufferType: number): void {
+    super.initialize(renderer, alpha, frameBufferType);
+    if (!this.fieldTarget || !this.fieldMaterial || !this.godTarget || !this.godMaterial) return;
+    const was = renderer.getRenderTarget(), warm = new THREE.WebGLRenderTarget(1, 1, { type: frameBufferType as THREE.TextureDataType, depthBuffer: false });
+    this.fullscreenMaterial = this.fieldMaterial;
+    renderer.setRenderTarget(this.fieldTarget);
+    renderer.render(this.scene, this.camera);
+    this.fullscreenMaterial = this.godMaterial;
+    renderer.setRenderTarget(this.godTarget);
+    renderer.render(this.scene, this.camera);
+    this.fullscreenMaterial = this.material;
+    renderer.setRenderTarget(warm);
+    renderer.render(this.scene, this.camera);
+    renderer.setRenderTarget(was);
+    warm.dispose();
+  }
+
+  override dispose(): void {
+    memory.remove('godRays', this.godBytes + this.godTargetBytes);
+    this.godBytes = this.godTargetBytes = 0;
+    super.dispose();
   }
 
   override setSize(w: number, h: number): void {
+    if (this.godTarget) {
+      // (the god rays at half the size: rgba half floats, 8 bytes a texel)
+      const gw = Math.max(1, Math.ceil(w / 2)), gh = Math.max(1, Math.ceil(h / 2));
+      this.godTarget.setSize(gw, gh);
+      (this.material.uniforms.uGodTex.value as THREE.Vector4).set(gw, gh, 1 / gw, 1 / gh);
+      memory.remove('godRays', this.godTargetBytes);
+      memory.add('godRays', (this.godTargetBytes = gw * gh * 8));
+    }
     if (!this.skyTarget || !this.skyMaterial) return;
     const cols = Math.max(1, Math.ceil(w / 4));
     this.skyTarget.setSize(cols, 1);
@@ -303,6 +532,17 @@ export class OceanCompositePass extends Pass {
   get inlandOn(): boolean { return (this.material.uniforms.uEnvIn.value as THREE.Vector2).x > 0; }
   /** profiling (tools/waterprof.mjs): false leaves the march out while gpuocean still draws its second target */
   march = true;
+  /** the god rays' look (fixed here; live for look-dev): `cell` how much larger than gpuocean's caustic web the shafts'
+   *  web is (its cells are about a metre: the shafts it gave were too thin and too many to read), `sharp` its sharpness
+   *  at the surface (gpuocean's 0.6: thinner strands), `glow` the share of the phase's excess taken as an even glow,
+   *  `lod` how fast the web softens where the march's steps cross it coarsely */
+  readonly god = { cell: 2, sharp: 0.35, glow: 0.35, lod: 0.2 };
+  /** profiling (tools/godrays.mjs): the god rays' two passes drawn so many more times a frame (the same picture), so
+   *  that a cost too small to see against the frame's own variation is multiplied (not this pass: drawn again, its
+   *  1080p target would be stored and loaded again each time, which a frame never does) */
+  repeat = 0;
+  /** profiling: the god rays' passes to leave out (the composite then reads what they last drew) */
+  readonly godSkip = { field: false, march: false };
   private src: THREE.Texture | null = null;
   /** the water laid over the scene: the sea's frame (null), or with the camera under inland water its frame and its
    *  surface's height (the terrain then does not lay it: main.ts) */
@@ -320,12 +560,16 @@ export class OceanCompositePass extends Pass {
 
   /**
    * The view from under the sea, a frame: `camDepth` how far the camera is under the waves (m, + under; gpuocean's
-   * host), `p` the sea's parameters (its under-water turbidity, fog, chlorophyll, waterline thickness), `sun` the sun's
-   * level (0 night .. 1 high sun). gpuocean's waterSigma and waterHue (atmosphere.wgsl), with its WATER_SIGMA.
+   * host), `p` the sea's parameters (its under-water turbidity, fog, chlorophyll, waterline thickness, and its god rays'
+   * strength), `sun` the sun's level (0 night .. 1 high sun). gpuocean's waterSigma and waterHue (atmosphere.wgsl), with
+   * its WATER_SIGMA. `water`: the instance the camera is under (its ripples, clock and sun, for the god rays; none: no
+   * god rays).
    */
-  under(camDepth: number, p: { uwTurbidity: number; uwFog: number; chlorophyll: number; waterlineThickness: number }, sun: number): void {
+  under(camDepth: number, p: { uwTurbidity: number; uwFog: number; chlorophyll: number; waterlineThickness: number; rippleScale?: number; godRays?: number },
+    sun: number, water: GodSource | null = null): void {
     const u = this.material.uniforms, lens = 0.02 + p.waterlineThickness * 0.5;
     (u.uSub.value as THREE.Vector2).set(camDepth, lens);
+    (u.uGod.value as THREE.Vector4).x = 0;
     if (camDepth <= -lens) return;
     const t = Math.min(1, Math.max(0, p.uwTurbidity)), ch = p.chlorophyll, k = 1 + 3.5 * t;
     const sg = [(0.25 + 0.02 * ch) * k, (0.04 + 0.004 * ch) * k, (0.02 + 0.085 * ch) * k];
@@ -334,6 +578,35 @@ export class OceanCompositePass extends Pass {
     // (the daylight left at the camera's depth, in gpuocean's radiance, made the scene's by the pass's gain)
     const d = Math.max(camDepth, 0), gain = u.uGain.value as number;
     (u.uMurk.value as THREE.Vector3).set(...(hue.map((h, i) => h * Math.exp(-sg[i] * d) * sun * gain) as [number, number, number]));
+    if (this.godSteps > 0) this.godRays(camDepth, p, sun * gain, hue[0], hue[1], hue[2], sg[1] * p.uwFog, water);
+  }
+
+  /** the god rays this frame (under()): off above the water, below GOD_GONE, with the sun down, at strength 0 */
+  private godRays(camDepth: number, p: { rippleScale?: number; godRays?: number }, light: number, h0: number, h1: number, h2: number, sigma: number,
+    water: GodSource | null): void {
+    if (this.godSteps === 0 || !water || !this.fieldMaterial) return;
+    const s = water.sunDir, up = smooth(0.02, 0.25, s[1]), strength = Math.max(0, Number(p.godRays ?? 0)) * up;
+    if (strength <= 0 || camDepth > GOD_GONE) return;
+    const u = this.material.uniforms;
+    (u.uGod.value as THREE.Vector4).x = 1;
+    // the sun in the water: its horizontal part shrinks by the refractive index (Snell, gpuocean's sunDirWater)
+    const hx = s[0] / 1.333, hz = s[2] / 1.333;
+    (u.uGodDir.value as THREE.Vector3).set(hx, Math.sqrt(Math.max(1 - hx * hx - hz * hz, 1e-4)), hz);
+    // their colour: the murk's hue in the day's light, scattered towards the eye at the green's rate (the water's own
+    // extinction, as gpuocean's murk has it; never under GOD_SCATTER, clear ocean water's), times the strength
+    const c = light * Math.max(sigma, GOD_SCATTER) * strength;
+    (u.uGodCol.value as THREE.Vector3).set(h0 * c, h1 * c, h2 * c);
+    // the web's lookups at the camera, in world metres (gpuocean's causticWeb: xz / (13 cs) + (0.023, 0.011) time and
+    // xz / (8.7 cs) + (-0.017, 0.019) time, cs its ripple scale over 0.6), in doubles so that 40 km keeps its texels
+    const cs = Math.max(Number(p.rippleScale ?? 0.6), 0.01) / 0.6 * this.god.cell, T = water.clock, e = this.viewCamera.position, a = 1 / (13 * cs), b = 1 / (8.7 * cs);
+    const ug = u.uGod.value as THREE.Vector4, uk = u.uGodK.value as THREE.Vector2;
+    ug.z = this.god.sharp; uk.x = this.god.glow; uk.y = this.god.lod;
+    const f = (v: number) => v - Math.floor(v);
+    (u.uGodUv.value as THREE.Vector4).set(f(e.x * a + 0.023 * T), f(e.z * a + 0.011 * T), f(e.x * b - 0.017 * T), f(e.z * b + 0.019 * T));
+    (u.uGodS.value as THREE.Vector2).set(a, b);
+    // the field's copies, as the water scrolled them this frame
+    const r = water.ripples, cp = this.fieldMaterial.uniforms.uCopies.value as THREE.Vector4[];
+    for (let i = 0; i < 5; i++) cp[i].set(r[i * 4], r[i * 4 + 1], r[i * 4 + 2], 0);
   }
 
   /** 0 off, 1 the ocean frame alone, 2 its coverage */
@@ -360,6 +633,23 @@ export class OceanCompositePass extends Pass {
       this.fullscreenMaterial = this.skyMaterial;
       renderer.setRenderTarget(this.skyTarget);
       renderer.render(this.scene, this.camera);
+      this.fullscreenMaterial = this.material;
+    }
+    if (u.uGod.value.x > 0 && this.fieldTarget && this.fieldMaterial && this.godTarget && this.godMaterial) {
+      // (the god rays: the ripple field as the water has it this frame, 256 x 256 texels; then their march, at half size)
+      // (profiling: `repeat` more times, tools/godrays.mjs)
+      for (let r = 0; r <= this.repeat; r++) {
+        if (!this.godSkip.field) {
+          this.fullscreenMaterial = this.fieldMaterial;
+          renderer.setRenderTarget(this.fieldTarget);
+          renderer.render(this.scene, this.camera);
+        }
+        if (!this.godSkip.march) {
+          this.fullscreenMaterial = this.godMaterial;
+          renderer.setRenderTarget(this.godTarget);
+          renderer.render(this.scene, this.camera);
+        }
+      }
       this.fullscreenMaterial = this.material;
     }
     renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);

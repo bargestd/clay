@@ -20,6 +20,8 @@ export class Ocean {
   foamC?: [number, number];
   origin: [number, number];
   tableRange: [number, number];
+  /** the water's clock (s, run at its wind speed): its caustic web drifts with it */
+  time: number;
   bindGroups: GPUBindGroup[];
   filmGroups: GPUBindGroup[];
   fillGridPipeline: GPURenderPipeline;

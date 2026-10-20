@@ -84,6 +84,8 @@ export interface GpuSeaOptions {
   dive: boolean;
   envSteps: number;
   envOn: boolean;
+  /** Quality.godRays: the god rays' march under the water (0: none, not in the shader) */
+  godSteps?: number;
 }
 
 /** the inland water's frame relative to the sea's: its ripples are finer than a pixel of either from most of where it
@@ -100,7 +102,9 @@ export async function createGpuSea(o: GpuSeaOptions): Promise<GpuSea | null> {
   if (!shared) return null;
   const { quality, scale, samples, refraction } = o;
   const ocean = await GpuOcean.create(shared, { scene, params: OCEAN_PARAMS, quality, scale, samples, refraction, foam: true, aux: o.envSteps > 0 && samples === 1 });
-  const pass = new OceanCompositePass(o.camera, () => ocean.texture, o.fog, o.haze, ocean.auxTexture ? o.envSteps : 0, () => ocean.auxTexture);
+  // (the god rays make gpuocean's ripple field from its own capillary noise, which every instance shares)
+  const pass = new OceanCompositePass(o.camera, () => ocean.texture, o.fog, o.haze, ocean.auxTexture ? o.envSteps : 0, () => ocean.auxTexture,
+    o.godSteps ?? 0, { size: shared.capNoise.size, height: shared.capNoise.channels.height });
   // (the surface's normals for the surroundings: every frame on Ultra's longer march, every other frame below it)
   ocean.envEvery = o.envSteps > 24 ? 1 : 2;
   pass.swash = 0.7;

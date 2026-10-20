@@ -1,5 +1,5 @@
 // ACCRA: the SPEC table of gpuocean's src/ui.js (lines 21-230 of the working tree on 15 Oct 2026), cut out of the
-// panel code it sits in there and exported; nothing in it is changed but two controls added, the wind speed (waves) and the inland water's edge offset (a group of its own, edge). The editor's Sea and Inland water rows
+// panel code it sits in there and exported; nothing in it is changed but three controls added, the wind speed (waves), the inland water's edge offset (a group of its own, edge) and the god rays (underwater). The editor's Sea and Inland water rows
 // (src/editor/panels/sea.tsx, waterBodies.tsx) make their fields from its water groups (its groups tagged (s) act on the view from
 // above the water, (uw) from under it, (b) on both).
 const SPEC = [
@@ -140,7 +140,10 @@ const SPEC = [
     max: 3,
     step: 0.05,
     value: 1.2
-  }, // 1.0 is the true refracted parallax; below that under-refracts
+  }, // ACCRA: the god rays, shafts of sunlight from the surface seen from under the water (the game draws them: ../composite.ts godRays)
+    { id: 'godRays', label: 'god rays', min: 0, max: 3, step: 0.05, value: 1,
+      hint: 'Shafts of sunlight from the surface, seen from under the water: how strong, 0 none. They come in where the waves focus the sun, lean with its direction in the water, glow towards it, and are gone by 40 m down; none at night.' },
+    // 1.0 is the true refracted parallax; below that under-refracts
     { id: 'distortionStrength', min: 0, max: 2, step: 0.02, value: 1 }, {
       id: 'distortionScale',
       min: 0.1,

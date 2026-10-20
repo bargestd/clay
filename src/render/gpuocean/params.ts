@@ -20,7 +20,7 @@ export const OCEAN_PARAMS: OceanParams = {
   windSpeed: 1, wavelength: 22, amplitude: 0.3, choppiness: 1.5, layers: 8, spread: 40, waveDir: -70, dispersion: 1, lean: 0.5,
   ripple: 0.2, rippleScale: 0.5, rippleAniso: 0.8, rippleBias: 0.8,
   sCaustics: 1, sChlorophyll: 1, sTurbidity: 0.12, sss: 1.5, depth: 8,
-  uwTurbidity: 0.35, uwFog: 1, uwCaustics: 1.2, distortionStrength: 1, distortionScale: 1, particleDensity: 0.35, rippleStrength: 0.6, waterlineThickness: 0.3,
+  uwTurbidity: 0.35, uwFog: 1, uwCaustics: 1.2, godRays: 1, distortionStrength: 1, distortionScale: 1, particleDensity: 0.35, rippleStrength: 0.6, waterlineThickness: 0.3,
   chlorophyll: 0.4,
   plate: 'sparse', foam: 0.6, foamLife: 4, shoreWidth: 1, lapOvershoot: 0.6, noiseScale: 1, noiseSpeed: 1, laceLow: 0.12, laceHigh: 0.35,
   crestStart: 0.72, crestFull: 0.97, opacity: 1, crestScale: 1, surgeRate: 1, contactWidth: 0.5, streaks: 0.5, persistence: 1,

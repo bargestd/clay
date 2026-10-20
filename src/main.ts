@@ -296,7 +296,7 @@ async function main(): Promise<void> {
     seaNote = '';
     terrainData.then((data) => import('./render/gpuocean').then((m) => m.createGpuSea({
       data, camera, composer: post.composer, ao: post.ao, fog: sky.fog, haze: shared.uHaze, quality: q.preset, scale: q.oceanScale, samples: 1,
-      refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn,
+      refraction: q.preset === 'ultra' ? 0.75 : 0.5, dive: q.underwater, envSteps: q.waterEnv, envOn: q.waterEnvOn, godSteps: q.godRays,
     }))).then((g) => {
       if (!g) {
         seaNote = 'plain water: this browser has no WebGPU, which the water of High and Ultra needs';
@@ -1215,7 +1215,7 @@ async function main(): Promise<void> {
             const pr = gpuSea.ocean.params as unknown as { uwCaustics: number }, inWater = gpuSea.ocean.camDepth > 0;
             terrainR.u.uCaust.value.set(inWater ? pr.uwCaustics * (sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5))) : 0, (now / 1000) % 1000);
           }
-          gpuSea.pass.under(gpuSea.ocean.camDepth, gpuSea.ocean.params as unknown as Parameters<typeof gpuSea.pass.under>[1], sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)));
+          gpuSea.pass.under(gpuSea.ocean.camDepth, gpuSea.ocean.params as unknown as Parameters<typeof gpuSea.pass.under>[1], sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)), gpuSea.ocean);
           // (the surroundings in the sea: marched in the pass only while switched on and drawn)
           gpuSea.pass.env(gpuSea.ocean.envDrawn);
           if (gpuSea.ocean.auxBytes !== seaAuxBytes) { memory.remove('oceanAux', seaAuxBytes); seaAuxBytes = gpuSea.ocean.auxBytes; memory.add('oceanAux', seaAuxBytes); }
@@ -1238,7 +1238,7 @@ async function main(): Promise<void> {
             underInland = true;
             inlandFrame = null;
             gpuSea.pass.source(inl.ocean.texture, inl.scene.levelAt(p.x, p.z));
-            gpuSea.pass.under(inl.ocean.camDepth, inl.ocean.params as unknown as Parameters<typeof gpuSea.pass.under>[1], sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)));
+            gpuSea.pass.under(inl.ocean.camDepth, inl.ocean.params as unknown as Parameters<typeof gpuSea.pass.under>[1], sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)), inl.ocean);
             gpuSea.pass.env(false);
             gpuSea.pass.seaOn = true;
             gpuSea.pass.enabled = true;

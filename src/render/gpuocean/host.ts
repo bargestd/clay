@@ -637,4 +637,11 @@ export class GpuOcean {
 
   /** the beach slope the film runs on (the terrain's, above the waterline) */
   get slope(): number { return SLOPE; }
+
+  /** for the god rays under it (composite.ts GodSource): its ripple field's five scrolled copies as this frame left them
+   *  (uv offset x, y, weight, -: what gpuocean's capTex, and so its caustic web, is made of), its clock (the web's drift
+   *  runs on it) and its sun (below the horizon at night) */
+  get ripples(): Float32Array { return this.capField.data; }
+  get clock(): number { return this.ocean.time; }
+  get sunDir(): readonly number[] { return this.sun; }
 }
