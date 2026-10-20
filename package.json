@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --port 5173 --host 127.0.0.1 --strictPort",
     "build": "npm run typecheck && vite build",
+    "build:editor": "npm run typecheck && EDITOR=1 vite build",
     "preview": "vite preview --port 4173 --host 127.0.0.1 --strictPort",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "data": "cd pipeline && uv run python -m accra_pipeline.run",

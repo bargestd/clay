@@ -618,7 +618,7 @@ async function main(): Promise<void> {
   const startBm = bookmarks.find((b) => b.id === (params.get('bm') ?? '')) ?? null;
   const hash = location.hash.match(/^#@(-?[\d.]+),(-?[\d.]+)(?:,([\d.]+))?(?:,(-?[\d.]+))?(?:,(-?[\d.]+))?/);
   // (a page reloaded while editing starts where the editor's view was: src/editor/resume.ts)
-  const resumed = readResume();
+  const resumed = __EDITOR__ ? readResume() : null;
   if (resumed) cam.set(resumed.pose);
   else if (startBm) cam.set(bmView(startBm, (params.get('view') as 'overview' | 'low') ?? 'overview'));
   else if (hash) {
@@ -1044,7 +1044,8 @@ async function main(): Promise<void> {
     cityLayer: (name, shown) => city.set(name, shown),
     cityLayerStats: (name) => city.stats(name),
   };
-  if (!harness && params.get('ui') !== '0') {
+  // (not in the game that ships: __EDITOR__, vite.config.ts)
+  if (__EDITOR__ && !harness && params.get('ui') !== '0') {
     ready.then(() => import('./editor/boot')).then((m) => m.boot(editorHost, api)).catch((e: unknown) => console.error('editor', e));
   }
 
