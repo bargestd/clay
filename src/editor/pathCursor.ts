@@ -22,6 +22,7 @@ const PATH_TOOLS: Record<string, string> = {
   'area.draw': 'area.draw',
   'place.water': 'place.water',
   'place.aquatic': 'place.aquatic',
+  'place.sealife': 'place.sealife',
   'place.settlement': 'settlement',
   'place.vegetation': 'vegetation',
 };

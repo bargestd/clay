@@ -20,6 +20,7 @@ import type { TerrainRenderer, TerrainMode } from '../render/terrain';
 import type { Ocean } from '../render/water/ocean';
 import type { DrawnRoads } from '../roads/drawn';
 import type { PlacedAssets } from '../render/placedAssets';
+import type { SeaLife } from '../render/seaLife';
 import type { Weather } from '../render/weather';
 import type { GroundPaint } from '../render/groundPaint';
 import type { PowerLines } from '../render/powerLines';
@@ -74,6 +75,8 @@ export interface EditorHost {
   readonly drawnRoads: DrawnRoads;
   /** the assets placed in the editor, as the game draws them (src/render/placedAssets.ts), made the first time asked */
   placedAssets(): Promise<PlacedAssets>;
+  /** what lives under the water in the Sea life areas (src/render/seaLife), made the first time asked */
+  seaLife(): Promise<SeaLife>;
   /** the ground classes with the editor's painting in them (src/render/groundPaint.ts), made the first time asked;
    *  null until the classes are in */
   groundPaint(): Promise<GroundPaint | null>;

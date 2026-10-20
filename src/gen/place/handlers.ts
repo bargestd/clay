@@ -10,10 +10,14 @@ import { waterMask, waterTiles, type MaskBody, type WaterJob } from './water';
 import { areaMasks } from './areas';
 import { settlementLayout } from './settlement';
 import { aquaticLayout } from './aquatic';
+import { seaLifeSelect, seaLifeSet, seaLifeShow, type SelectReq } from './seaLife';
+import { seaAmbientReset } from './seaAmbient';
+import { seaModels, seaModelsTransfer } from '../../render/seaLife/models';
+import type { WaterAt } from '../../render/assetGeo';
 import { ghostGeometry, type GhostItem } from './ghost';
 import { setSelection, type Selection } from './selection';
 import type { NodeEdit } from '../../roads/types';
-import type { AquaticRec, SettlementRec, VegAreaRec } from '../../data/worldEdits';
+import type { AquaticRec, SeaLifeRec, SettlementRec, VegAreaRec } from '../../data/worldEdits';
 import { linesGeometry } from './lines';
 import { tunnelsGeometry } from './tunnels';
 import { fxBlocks, fxPuffs, fxTransfer } from './fx';
@@ -30,6 +34,8 @@ export interface PlaceCtx {
   terrain: TerrainSampler | null; classes: Classes | null; frame: FrameInfo | null; dataRoot: string; roads?: RoadIndex;
   /** the sea's extent (src/render/water/seaExtent.ts): the sculpted sea bed is land outside it */
   seaRing?: Pt[];
+  /** the water at a point (the sea, or an inland body at its level), as what floats finds it (place.worker.ts) */
+  waterAt?: WaterAt;
 }
 
 /** the ground class byte at a point (low nibble the class, high nibble the building cover), null outside */
@@ -38,6 +44,20 @@ export function classAt(ctx: PlaceCtx, x: number, y: number): number | null {
   if (!c) return null;
   const i = Math.floor((x - c.x0) / 10), j = Math.floor((c.y1 - y) / 10);
   return i < 0 || j < 0 || i >= c.w || j >= c.h ? null : c.data[j * c.w + i];
+}
+
+/** the water for the sea life round the camera: under inland water, the body the camera is in, at its level (the
+ *  page's, which gpuocean's inland water keeps per place: the walk to a body's point finds the first body it meets,
+ *  which for a lake joined to its rivers is not always its own); at sea, the place worker's own */
+function cameraWater(ctx: PlaceCtx, water: [number, number] | undefined): WaterAt | undefined {
+  const t = ctx.terrain, lv = water?.[0] ?? 0;
+  if (water?.[1] !== 1 || !t) return ctx.waterAt;
+  return (x, y) => {
+    const c = classAt(ctx, x, y);
+    if (c === null || (c & 15) !== 9) return null;
+    const h = t.heightAt(x, y);
+    return h < lv - 0.05 ? { level: lv, kind: 1, depth: lv - h } : null;
+  };
 }
 
 /** the road index, read and packed the first time it is wanted */
@@ -192,5 +212,39 @@ export const placeHandlers: Record<string, Handler> = {
   async aquatic(m, ctx) {
     const { terrain } = need(ctx);
     return { data: aquaticLayout(m.rec as AquaticRec, terrain, (x, y) => classAt(ctx, x, y)), transfer: [] };
+  },
+  /** the sea life's models (src/render/seaLife/models.ts), once */
+  async sealifeModels() {
+    const s = seaModels();
+    return { data: s, transfer: seaModelsTransfer(s) };
+  },
+  /** the Sea life areas now: laid out (those changed), kept here; their boxes and counts back */
+  async sealifeSet(m, ctx) {
+    const { terrain } = need(ctx);
+    return { data: seaLifeSet((m.recs as SeaLifeRec[]) ?? [], terrain, ctx.waterAt!, Number(m.fishCap ?? 0)), transfer: [] };
+  },
+  /** which plants and fish are drawn, at which detail, for the camera there (the areas' and the ambient layer's, which
+   *  is made round it as it goes: src/gen/place/seaAmbient.ts) */
+  async sealifeSelect(m, ctx) {
+    // (under inland water, the ambient layer's water is the body the camera is in, at its level: the page's, which
+    // gpuocean's inland water keeps per place; the walk to a body's point finds the first body it meets, which for a
+    // lake joined to its rivers is not always its own)
+    const req = m as unknown as SelectReq, r = seaLifeSelect(req, ctx.terrain, cameraWater(ctx, req.water));
+    return { data: r, transfer: [...r.plants.map((x) => x.buffer), ...(r.fish ?? []).map((x) => x.buffer)] as ArrayBuffer[] };
+  },
+  /** the look-dev seam: a group or a chase pinned where the pictures are taken (tools/editor/sealifeshots.mjs) */
+  async sealifeShow(m, ctx) {
+    const { terrain } = need(ctx);
+    return { data: seaLifeShow(m as Parameters<typeof seaLifeShow>[0], terrain, cameraWater(ctx, m.water as [number, number] | undefined)!), transfer: [] };
+  },
+  /** the water and the bed at points (x, y north pairs), for the sea life's checks */
+  async sealifeProbe(m, ctx) {
+    const { terrain } = need(ctx), p = m.pts as number[];
+    return { data: Array.from({ length: p.length / 2 }, (_, k) => ({ w: ctx.waterAt!(p[k * 2], p[k * 2 + 1]), h: terrain.heightAt(p[k * 2], p[k * 2 + 1]) })), transfer: [] };
+  },
+  /** the ambient layer's cells made again (the ground or the water changed under them) */
+  async sealifeReset() {
+    seaAmbientReset();
+    return { data: true, transfer: [] };
   },
 };

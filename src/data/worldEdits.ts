@@ -262,6 +262,27 @@ export interface WaterBodyRec {
 }
 
 /** an aquatic zone (src/editor/modules/aquatic.tsx): a fishing beach and the water off it, and what it holds */
+/** a stretch of sea bed (or a lagoon's, a lake's) drawn in the editor and grown with what lives under the water: the
+ *  plants on its bed and shoals of fish over it (src/editor/modules/seaLife.tsx; laid out in the place worker,
+ *  src/gen/place/seaLife.ts; drawn by src/render/seaLife). Its kinds are src/render/seaLife/species.ts's */
+export interface SeaLifeRec {
+  id: string; name: string; ring: [number, number][];
+  /** plants a 100 m² of bed under the water (sand, rock and all) */
+  density: number;
+  /** each plant kind's share (PLANTS' order), 0..1 each: taken relative to their sum */
+  mix: number[];
+  /** shoals of each fish (FISH's order), and how many fish a shoal of the first has (the others scale it by their own
+   *  shoal size) */
+  shoals: number[]; shoalSize: number;
+  /** predators hunting a bait ball in it (src/gen/place/seaLayout.ts buildChase) */
+  chases?: number;
+  seed: number; hidden?: true;
+}
+
+/** the sea life everywhere under the water, beyond the drawn areas (src/gen/place/seaAmbient.ts; the editor's Sea life
+ *  group): off, its density against Quality.seaAmbient's, and how many chases at most against Quality.seaChase's */
+export interface SeaLifeAmbientRec { off?: true; density?: number; chases?: number }
+
 export interface AquaticRec {
   id: string; name: string; ring: [number, number][];
   /** canoes drawn up on the sand, canoes afloat, fish smokers, umbrellas */
@@ -341,6 +362,10 @@ export interface WorldEditsData {
   settlements?: SettlementRec[];
   /** aquatic zones drawn in the editor (their canoes, smokers and umbrellas are in `assets`, marked with their ids) */
   aquatic?: AquaticRec[];
+  /** sea beds grown with plants and fish in the editor */
+  sealife?: SeaLifeRec[];
+  /** the sea life everywhere else under the water (the Sea life group's settings; none: the defaults) */
+  sealifeAmbient?: SeaLifeAmbientRec;
   /** effects placed in the editor (and the smoke of a fishing beach's smokers, marked with its id) */
   fx?: FxPlace[];
   /** sounds placed in the editor (and a fishing beach's surf and crowd, marked with its id) */

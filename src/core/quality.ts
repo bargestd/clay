@@ -178,6 +178,39 @@ export interface Quality {
    *  hull (src/gen/place/buoy.ts) and the floating program carries the answer forward; 0: the clock's slow swell. The
    *  page's part: the waves' few numbers sent and the answers' arrays swapped in */
   buoyHz: number;
+  /** what lives under the water (src/render/seaLife: the editor's Sea life areas, and the ambient layer, seaAmbient):
+   *  its plants, rock formations and fish are drawn within this distance of the camera (m); 0 none (nothing laid out,
+   *  asked for or drawn). Plants at three levels of detail (to a sixth of it, to nearly two-fifths, to the end; a
+   *  formation's by its size), a dithered fade between two, one instanced draw a kind a level (33 at most), chosen in
+   *  the place worker as the camera moves (an ask when it has moved 2 m or turned 12 degrees: in range and in a cone a
+   *  little wider than the view); fish swum in the vertex shader from the clock, two levels, a draw a species a level
+   *  (26 at most). Nothing drawn or asked with the camera out of the water. Off on Low and Medium: their water is the
+   *  plane, opaque, with no way under it */
+  seaLife: number;
+  /** at most so many plants drawn at once (a level's share: 12, 33 and 55 in a hundred, nearest first); 32 bytes each
+   *  on the GPU and per ask */
+  seaLifeCap: number;
+  /** at most so many fish drawn at once, the areas' and the ambient layer's, in range and in view (64 bytes each on
+   *  the GPU, sent when the groups chosen change; their vertices each frame while under the water: a near model is 300
+   *  to 1,000 triangles, a far one 40 to 150) */
+  fish: number;
+  /** the sea life everywhere under the water, not only in the editor's areas (src/gen/place/seaAmbient.ts): plants and
+   *  rock formations (outcrops, ledges, boulder piles) by seeded rules per 32 m cell round the camera, shoals, schools,
+   *  big fish and chases per 128 m cell, by the bed's depth, its habitat (bare sand, meadows, reefs) and whether it is
+   *  the sea or inland water; derived, never stored. The place worker makes the window round the camera (6 ms an ask at most, nearest
+   *  first) and ahead of it along its way, drops what is far behind with a margin, and chooses what is in range and in
+   *  view; the draws are the areas' (seaLife, seaLifeCap, fish bound them). The density's share: 0 none (nothing laid
+   *  out, asked or drawn beyond the areas). Nothing above the water. Off on Low and Medium: their water is the plane,
+   *  opaque, with no way under it */
+  seaAmbient: number;
+  /** predators hunting a bait ball (a great white, a hammerhead, a blue marlin or a school of yellowfin through a ball
+   *  of sardines or mackerel), at most so many drawn at once (0 none). Its fish are in `fish`; the chase is the vertex
+   *  shader's (each bait fish's predators' rose, up to 7, a vertex: a few hundred fish of 300 triangles) */
+  seaChase: number;
+  /** plankton: motes drifting round the camera under the water (src/render/seaLife/plankton.ts), so many at most (more
+   *  of them drawn in murkier water); one instanced draw of a quad each, opaque, a few pixels each; 0 none. Nothing
+   *  above the water */
+  plankton: number;
   /** effects placed in the editor (src/render/fx.ts: smoke, fire, dust, spray, steam): so many particles an emitter at
    *  strength 1 (0 none: nothing made or drawn). Each is an instance of one quad moved in the vertex shader from the
    *  clock (nothing on the CPU a frame but two uniforms); per 500 m block with emitters one blended draw and, with fire,
@@ -402,6 +435,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
+    seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 260, drawnRoads: 1, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0,
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
@@ -413,6 +447,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
+    seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 350, drawnRoads: 2, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
@@ -424,6 +459,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
+    seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
     roadWear: 1, grade: true, signalRadius: 450, drawnRoads: 2, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 28, grassNear: 4, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420,
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
@@ -435,6 +471,7 @@ const PRESETS: Record<PresetName, Quality> = {
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
+    seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
     roadWear: 2, grade: true, signalRadius: 600, drawnRoads: 2, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 32, grassNear: 4, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320,
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true,

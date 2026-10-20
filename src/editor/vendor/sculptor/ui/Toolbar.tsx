@@ -78,6 +78,7 @@ const WATER_GROUP: GroupTool[] = [
   { id: 'place.water', label: 'Lake', icon: 'place.water', hint: 'click round its shore, Enter or a double-click closes it (a lake, a pond, a lagoon)' },
   { id: 'spline.river', label: 'River', icon: 'spline.river', hint: 'click along its course from its source, Enter or a double-click ends it (a river, a stream, a drain)' },
   { id: 'place.aquatic', label: 'Fishing Beach', icon: 'place.aquatic', hint: 'click round the beach and the water off it, Enter or a double-click closes it; canoes drawn up and afloat, fish smokers, umbrellas' },
+  { id: 'place.sealife', label: 'Sea Life', icon: 'place.sealife', hint: 'click round it over the water, Enter or a double-click closes it; plants on the bed (seagrass, sargassum, sea fans, sponges…) and shoals of fish over it' },
 ];
 /** the tools in a group above that an extension adds: grouped when it has added them, not as buttons of their own */
 const GROUPED = new Set<string>(['place.plant', 'paint.plant']);

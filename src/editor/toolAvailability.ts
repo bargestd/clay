@@ -21,6 +21,7 @@ export function toolBlocked(tool: ToolId | string): string {
     case 'hedge.draw': return q.hedges > 0 ? '' : 'hedges are off at this quality';
     case 'place.tunnel': return q.tunnels ? '' : 'tunnels are off at this quality';
     case 'place.asset': return q.placedAssets > 0 ? '' : 'placed assets are off at this quality';
+    case 'place.sealife': return q.seaLife > 0 ? '' : 'sea life is drawn on High and Ultra (the water there can be seen into)';
     case 'road.edit': case 'spline.road': case 'carpark.draw': case 'place.bridge': return q.drawnRoads > 0 ? '' : 'drawn roads and bridges are off at this quality';
     default: return '';
   }

@@ -40,6 +40,7 @@ import { loadHair } from './npc/hair';
 import { loadClothing } from './npc/clothing';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
+import type { SeaLife } from './render/seaLife';
 import { Weather } from './render/weather';
 import { place, placeClasses, placeHeights, setPlaceInit } from './render/placeWorker';
 import type { BedShape } from './render/water/seaBed';
@@ -965,6 +966,22 @@ async function main(): Promise<void> {
   worldLoaded.then(async () => {
     if (q.placedAssets > 0 && worldEdits.data.assets?.length) await (await assets()).set(worldEdits.data.assets);
   }).catch((e: unknown) => console.error('placed assets', e));
+  // what lives under the water (src/render/seaLife; Quality.seaLife, seaAmbient, seaChase, plankton): plants, rock
+  // formations and fish in the editor's Sea life areas and, where the camera can go under the water (gpuocean's WebGPU,
+  // Quality.underwater), everywhere else by seeded rules round the camera; with neither nothing is made, laid out or
+  // drawn (its caustics are the terrain's). Made while the city loads, so its programs are used before a dive
+  let seaLife: SeaLife | null = null, seaLifeMaking: Promise<SeaLife> | null = null;
+  const sealife = (): Promise<SeaLife> => (seaLifeMaking ??= import('./render/seaLife').then((m) =>
+    (seaLife = new m.SeaLife(scene, renderer, camera, shared, terrainR?.u.uCaust ?? null,
+      { range: q.seaLife, cap: q.seaLifeCap, fish: q.fish, ambient: q.seaAmbient, chase: q.seaChase, plankton: q.plankton }))));
+  worldLoaded.then(async () => {
+    const amb = q.seaLife > 0 && q.seaAmbient > 0 && q.underwater && 'gpu' in navigator;
+    if (q.seaLife > 0 && (worldEdits.data.sealife?.length || amb)) {
+      const d = await sealife();
+      await d.setAmbient(amb ? worldEdits.data.sealifeAmbient : { off: true });
+      if (worldEdits.data.sealife?.length) await d.set(worldEdits.data.sealife);
+    }
+  }).catch((e: unknown) => console.error('sea life', e));
   // power lines placed in the editor (src/render/powerLines.ts; Quality.powerLines): the city's utility poles and
   // cables, by 500 m block; with none in world.json nothing is loaded, built or drawn
   let powerLines: PowerLines | null = null, linesMaking: Promise<PowerLines> | null = null;
@@ -1009,7 +1026,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience,
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;
       if (!gc) return null;
@@ -1120,6 +1137,9 @@ async function main(): Promise<void> {
     if (nightWin && shared.uNight.value > 0) nightWin.update(p.x, -p.z);
     // placed assets: which blocks' batches are in range, every eighth frame (one distance a batch, after 25 m of travel)
     if (placedAssets && (frameNo & 7) === 0) placedAssets.update(p);
+    // (the sea life: while the camera is in the water, the sea's or a body's, a few comparisons and its clock a frame; the
+    // place worker asked when it has moved or turned)
+    if (seaLife) seaLife.update(p, now, !!gpuSea && ((gpuSea.on && gpuSea.ocean.camDepth > -0.3) || (!!gpuSea.inland?.on && gpuSea.inland.ocean.camDepth > -0.3)), camVel);
     if (powerLines && (frameNo & 7) === 4) powerLines.update(p);
     // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
     signals?.tick(dt);
@@ -1250,6 +1270,8 @@ async function main(): Promise<void> {
           if (inl.ocean.auxBytes !== inlandAuxBytes) { memory.remove('oceanAux', inlandAuxBytes); inlandAuxBytes = inl.ocean.auxBytes; memory.add('oceanAux', inlandAuxBytes); }
         }
         if (!underInland) gpuSea.pass.source(null);
+        // (the sea life's plankton: the surface over the camera, the water's murk)
+        if (seaLife) seaLife.water(underInland ? inl!.scene.levelAt(p.x, p.z) : 0, (underInland ? inl!.ocean.params : gpuSea.ocean.params) as unknown as Parameters<SeaLife['water']>[1], underInland);
         gpuSea.pass.envInland(inlandEnv ? () => inl!.ocean.auxTexture : null, inl?.levelTex ?? null, inl?.levelRect ?? null);
         gpuSea.pass.envAmount(gpuSea.envAmount, inlandAmt);
         terrainR?.setWaterMark(inlandEnv);

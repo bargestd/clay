@@ -437,6 +437,14 @@ export default function ToolOptions() {
         <Hint>click round the beach and the water off it · Enter or a double-click closes it · canoes drawn up and afloat, smokers and umbrellas: how many in Properties</Hint>
       </>
     );
+  } else if (tool === 'place.sealife') {
+    content = (
+      <>
+        <span className="to-name">sea life</span>
+        <Col title="Outline"><MiniBtn onClick={() => drawFinish(tool)}>✓ Close it</MiniBtn><MiniBtn onClick={() => drawUndo(tool)}>↶ Point</MiniBtn><MiniBtn onClick={drawCancel}>✕ Drop</MiniBtn></Col>
+        <Hint>click round it over the water · Enter or a double-click closes it · its plants and shoals in Properties</Hint>
+      </>
+    );
   } else if (tool === 'place.settlement') {
     content = (
       <>

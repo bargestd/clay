@@ -31,6 +31,7 @@ import { waterBodiesModule } from './water';
 import { vegAreasModule } from './vegAreas';
 import { settlementsModule } from './settlements';
 import { aquaticModule } from './aquatic';
+import { seaLifeGroupModule, seaLifeModule } from './seaLife';
 import { fxModule } from './fx';
 import { soundModule } from './sound';
 import { roadsModule } from './roads';
@@ -94,6 +95,8 @@ export function registerAccraModules(): void {
   registerAccra(vegAreasModule());
   registerAccra(settlementsModule());
   registerAccra(aquaticModule());
+  registerAccra(seaLifeModule());
+  registerAccra(seaLifeGroupModule());
   registerAccra(fxModule());
   registerAccra(soundModule());
   // (after the sounds: both are `sound`, and a placed sound's kind finds the first; this row goes by its id)

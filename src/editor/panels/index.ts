@@ -8,6 +8,7 @@
 import type { EntityBase } from '@sculptor/core/types';
 import type { Items } from '../ui/panel/items';
 import { aquaticPanel } from './aquatic';
+import { seaLifePanel } from './seaLife';
 import { assetsPanel } from './asset';
 import { blocksPanel } from './block';
 import { bridgesPanel } from './bridges';
@@ -35,6 +36,8 @@ import { waterPanel } from './water';
 /** module id -> its pane */
 export const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = {
   aquatic: aquaticPanel,
+  sealife: seaLifePanel,
+  'g:sealife': seaLifePanel,
   assets: assetsPanel,
   blocks: blocksPanel,
   bridges: bridgesPanel,

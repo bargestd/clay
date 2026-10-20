@@ -41,6 +41,8 @@ export type EntityKind =
   | 'tunnel'
   | 'asset'
   | 'aquatic'
+  /** Accra Flight: a stretch of sea bed grown with plants and fish (src/editor/modules/seaLife.tsx) */
+  | 'sealife'
   | 'rock'
   | 'powerline'
   | 'light'
@@ -142,6 +144,8 @@ export type ToolId =
   | 'place.tunnel'
   | 'place.water'
   | 'place.aquatic'
+  /** Accra Flight: draw a Sea life area (plants on the bed, shoals over it) */
+  | 'place.sealife'
   | 'place.rock'
   /** Drop a landmass, shaped by whatever the Terrain tab is currently set to. */
   | 'place.ground'
