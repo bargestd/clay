@@ -185,7 +185,7 @@ async function main(): Promise<void> {
     const [x0, y0, x1, y1] = frame.detail;
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
   }
-  const buildingMat = createBuildingMaterial(shared, q.m5);
+  const buildingMat = createBuildingMaterial(shared, q.m5, { glass: q.facadeGlass, relief: q.facadeRelief, ssr: q.light && q.ssr });
   const roadUniforms = createRoadUniforms(q.roadWear);
   if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
   const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
@@ -563,14 +563,14 @@ async function main(): Promise<void> {
   pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {}, lines: linesFor(worldEdits.data, q) });
   const props = new Props(scene, shared);
   // M5 authored buildings and hand-built landmarks (High and Ultra)
-  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack) : undefined;
+  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief) : undefined;
   // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on
   if (heroMats && q.fuel) loadFuelLogos(heroMats, renderer);
   // their packed-face meshes in the scene, which the picker draws with a depth material of their own
   const heroFaceMeshes = new Set<THREE.Mesh>();
   // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
   // building data misses altogether). A streamed layer like the others, within the building radius
-  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR);
+  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR, false, q.facadeRelief);
   const vegShell = vegIndex ? vegLayer(q, vegIndex, frame.chunk, frame.detail, Object.entries(worldEdits.data.blocks)
     .filter(([, b]) => b.plants?.added?.length || b.plants?.areas?.length).map(([k]) => { const [ci, cj] = k.split(',').map(Number); return ci * 4096 + cj; })) : null;
   // (its impostors are drawn many runs to a call: the extension is asked for here, while loading, because asking the

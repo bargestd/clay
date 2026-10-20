@@ -87,6 +87,20 @@ export interface Quality {
    *  way; packed is half the memory, the upload and the worker's copying, and has no index buffer. On wherever `hero`
    *  is; the field is there to measure the two against each other on one build and to fall back */
   heroPack: boolean;
+  /** the glass of the procedural buildings (materials.ts FACADE_GLSL, the M5 shells' windows and curtain walls): 0
+   *  dark painted panes (the look before 20 Oct 2026); 1 glass that reflects: Fresnel over the environment, and below
+   *  the horizon, where the environment is only sky, a stand-in for the city; 2 also a room seen through each pane (a
+   *  ray into a box behind the glass: floor, ceiling, walls, curtains). Only on the glass's own pixels; the city in it
+   *  from the lighting's probe (no render of its own), and on Ultra the offices' curtain walls within 250 m in the
+   *  screen-space reflections. Measured (High, 1080p): +0.0 to +0.1 ms at street level, +0.2 from 300 m up; Ultra +0.2
+   *  to +0.3 (docs/worklog/looks-session.md) */
+  facadeGlass: number;
+  /** close-up relief of the procedural buildings' surfaces (plaster, render, concrete, sandcrete block, metal sheet):
+   *  within this distance of the camera (m) their normal is bent by a height from the noise texture, faded out by the
+   *  pixel's footprint before it can alias; beyond it, and at 0, the branch is skipped. With it, out to 1.8 times as
+   *  far, the walls' weathering (streaks, patches, block joints: one fetch). A 0.8 MB texture array made at load.
+   *  Measured with the glass (High, 1080p): +0.0 ms close to a wall, +0.1 along a street */
+  facadeRelief: number;
   /** lighting upgrade (PLAN §4 later task 1, M2 pulled forward): sun shadows, AO, bloom, tone mapping and grade in a
    *  post chain (src/render/lighting). On High and Ultra since 8 Oct 2026 (accepted); `?light=0|1` overrides */
   light: boolean;
@@ -376,7 +390,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'low', pixelRatioCap: 1.5, minLoadRadius: 1800, maxLoadRadius: 3200, workers: 2, nightTexWidth: 1536, nightWindow: 512,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
-    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 250, heroPack: true,
+    roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false,
     roadWear: 0, grade: true, signalRadius: 260, drawnRoads: 1, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
@@ -387,7 +401,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
-    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 300, heroPack: true,
+    roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0,
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false,
     roadWear: 0, grade: true, signalRadius: 350, drawnRoads: 2, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
@@ -398,7 +412,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
-    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 450, heroPack: true,
+    roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60,
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false,
     roadWear: 1, grade: true, signalRadius: 450, drawnRoads: 2, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
@@ -409,7 +423,7 @@ const PRESETS: Record<PresetName, Quality> = {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
-    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 800, heroPack: true,
+    roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90,
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true,
     roadWear: 2, grade: true, signalRadius: 600, drawnRoads: 2, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,

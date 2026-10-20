@@ -5,6 +5,7 @@
 // about one ordinary scene render at a fraction of the pixels), then prefiltered and swapped in. Small objects (props,
 // street and facade detail, markings, cables) are on a layer the probe camera does not see.
 import * as THREE from 'three';
+import { setCityProbe } from '../surfaces';
 
 /** layer of objects the main camera draws but the probes skip */
 export const NO_PROBE_LAYER = 2;
@@ -25,6 +26,9 @@ export class ReflectionProbe {
   height = 35;
   /** the city is drawn out to this distance in a probe face (farther it is haze over the sky colour anyway) */
   range = 3000;
+  /** capture even with no target material: the procedural buildings' glass reads the capture through
+   *  surfaces.ts CITY_PROBE (Quality.facadeGlass) and is not a target */
+  always = false;
   /** last capture: ms spent per face render and on the prefilter */
   readonly timing = { faceMs: 0, pmremMs: 0, captures: 0 };
 
@@ -46,7 +50,7 @@ export class ReflectionProbe {
 
   /** after the frame's render: starts or continues a capture (`ground`: terrain height under the camera) */
   step(camera: THREE.Camera, ground: number): void {
-    if (!this.targets.size) return;
+    if (!this.targets.size && !this.always) return;
     const p = camera.position;
     const cx = Math.round(p.x / this.cell), cz = Math.round(p.z / this.cell);
     const key = `${cx},${cz}`;
@@ -87,6 +91,7 @@ export class ReflectionProbe {
     this.timing.pmremMs = performance.now() - t1;
     this.timing.captures++;
     for (const m of this.targets) this.apply(m);
+    setCityProbe(this.envRT.texture);
     this.liveKey = this.nextKey;
     this.face = -1;
   }
@@ -103,6 +108,7 @@ export class ReflectionProbe {
   get position(): THREE.Vector3 { return this.cubeCam.position; }
 
   dispose(): void {
+    setCityProbe(null);
     this.cubeRT.dispose();
     this.envRT?.dispose();
     this.pmrem.dispose();

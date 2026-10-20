@@ -4,7 +4,8 @@
 import { defineConfig, mergeConfig } from 'vite';
 import base from '../vite.config.ts';
 
-export default mergeConfig(base, defineConfig({
+// (the project config may be a function of the command: it is called with this one's env before merging)
+export default defineConfig((env) => mergeConfig(typeof base === "function" ? base(env) : base, {
   root: new URL('..', import.meta.url).pathname,
   cacheDir: 'node_modules/.vite-editor',
   server: { hmr: false },

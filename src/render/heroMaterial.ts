@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
 import { GRASS_GLSL } from './grassGlsl';
-import { HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
+import { FACADE, HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
+import { SURFACE_GLSL, reliefTexture } from './surfaces';
 import { memory, textureBytes } from '../stream/memory';
 
 /** Tileable value noise, four octaves in RGBA (4, 8, 16 and 32 cells across), sampled with mipmaps: one texture
@@ -137,7 +138,9 @@ const INSTANCED_WORLD = `
         #endif`;
 
 /** `faces`: the chunk meshes' materials are for packed faces (the landmark models' twins never are). */
-export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false): HeroMaterials {
+/** `relief`: Quality.facadeRelief, the surfaces' relief close up (m; 0 none), as on the procedural buildings */
+export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false, relief = 0): HeroMaterials {
+  const rt = relief > 0 ? reliefTexture() : null;
   const uNoise = { value: noiseTexture() };
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   blank.needsUpdate = true;
@@ -147,9 +150,13 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   const makeOpaque = (detail: boolean, double = false, packed = false) => {
   const opaque = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
   opaque.defines = detail ? { USE_UV: '', HERO_DETAIL: '' } : { USE_UV: '' };
-  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '');
+  // (not on the hand-built landmarks, the double-sided ones: their uv is the model's, not metres on the facade)
+  const rl = double ? null : rt;
+  if (rl) (opaque.defines as Record<string, string>).HERO_RELIEF = '';
+  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '');
   opaque.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uLogos });
+    if (rl) Object.assign(sh.uniforms, { uFacade: FACADE.uFacade, uRelief: { value: rl.tex }, uReliefG: { value: rl.g }, uProbe: { value: null }, uProbeInfo: { value: new THREE.Vector4() } });
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
@@ -296,6 +303,58 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = vPbr.y;`)
       .replace('#include <fog_fragment>', HAZE_FOG);
+    if (rl) {
+      // the surfaces' relief close up (Quality.facadeRelief; surfaces.ts), as on the procedural buildings: render's
+      // coarse sand finish, concrete's and precast's pores, stone and brick (their joints raked back), ribbed cladding
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec2 uFacade;')
+        .replace('#include <envmap_physical_pars_fragment>', `#include <envmap_physical_pars_fragment>\n${SURFACE_GLSL}`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          // (the derivatives first, outside any branch)
+          vec2 sUv = hHoriz > 0.5 ? vec2(vHazeW.x, -vHazeW.z) : vUv;
+          vec3 sP0 = dFdx(-vViewPosition), sP1 = dFdy(-vViewPosition);
+          vec2 sU0 = dFdx(sUv), sU1 = dFdy(sUv);
+          vec3 sC1 = cross(sP1, normal), sC0 = cross(normal, sP0);
+          vec3 sT = sC1 * sU0.x + sC0 * sU1.x, sB = sC1 * sU0.y + sC0 * sU1.y;
+          sT *= inversesqrt(max(dot(sT, sT), 1e-24));
+          sB *= inversesqrt(max(dot(sB, sB), 1e-24));
+          float sPx = max(max(length(sU0), length(sU1)), 1e-5);
+          float sDist = length(vHazeW - cameraPosition);
+          if (sDist < uFacade.y && hLogo < 0.5 && hFin < 10.5) {
+            float sK = 1.0 - smoothstep(uFacade.y * 0.55, uFacade.y, sDist);
+            vec2 sSl = vec2(0.0);
+            if (hFin < 0.5) {
+              vec4 r0 = reliefAt(sUv, 1.15, 0.0, 0.003, sU0, sU1);
+              vec4 r1 = reliefAt(vec2(sUv.y, -sUv.x) + 3.7, 3.3, 0.0, 0.014, vec2(sU0.y, -sU0.x), vec2(sU1.y, -sU1.x));
+              sSl = r0.xy + vec2(-r1.y, r1.x);
+            } else if (hFin < 1.5 || (hFin > 6.5 && hFin < 7.5)) {
+              vec4 c0 = reliefAt(sUv, 0.8, 1.0, 0.0025, sU0, sU1), c1 = reliefAt(sUv + 2.1, 3.9, 0.0, 0.006, sU0, sU1);
+              sSl = c0.xy + c1.xy;
+              diffuseColor.rgb *= 1.0 - 0.2 * step(0.75, c0.w) * sK;
+            } else if (hFin > 2.5 && hFin < 5.5) {
+              // stone (1.2 x 0.6 m) and brick (225 x 75 mm): a face's grain, the joints 6 mm back
+              bool brick = hFin > 4.5;
+              vec2 sz = brick ? vec2(0.225, 0.075) : vec2(1.2, 0.6);
+              sSl = reliefAt(sUv, brick ? 0.4 : 0.9, 1.0, brick ? 0.003 : 0.004, sU0, sU1).xy;
+              if (hFin < 3.5 || hFin > 4.5) {
+                vec2 q = sUv / sz;
+                q.x += 0.5 * mod(floor(q.y), 2.0);
+                vec2 d = (fract(q) - 0.5) * sz, e = 0.5 * sz - abs(d);
+                float jw = brick ? 0.005 : 0.008, jl = 1.0 - smoothstep(jw * 0.6, jw * 2.0, sPx);
+                sSl += sign(d) * 0.7 * (1.0 - smoothstep(jw * 0.5, jw * 1.5, e)) * step(jw * 0.25, e) * jl;
+              }
+            } else if (hFin > 5.5 && hFin < 6.5) {
+              sSl = reliefAt(sUv * vec2(0.08, 1.0), 0.6, 0.0, 0.0006, sU0 * vec2(0.08, 1.0), sU1 * vec2(0.08, 1.0)).xy * vec2(0.08, 1.0);
+            } else if (hFin > 9.5) {
+              // ribbed cladding: the flanks of the ribs every 0.2 m
+              float rb = fract(sUv.x / 0.2), rl = 1.0 - smoothstep(0.02, 0.06, sPx);
+              sSl.x = (smoothstep(0.08, 0.12, rb) * (1.0 - smoothstep(0.28, 0.32, rb)) * 0.8 - smoothstep(0.63, 0.67, rb) * (1.0 - smoothstep(0.83, 0.87, rb)) * 0.8) * rl;
+            }
+            normal = normalize(normal - sK * (sSl.x * sT + sSl.y * sB));
+          }
+        }`);
+    }
   };
   return opaque;
   };

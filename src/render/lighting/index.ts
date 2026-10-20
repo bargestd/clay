@@ -137,6 +137,7 @@ export class Lighting {
     camera.layers.enable(NO_PROBE_LAYER);
     sky.mesh.layers.enable(SKY_LAYER);
     this.probe = q.probeRes > 0 ? new ReflectionProbe(renderer, scene, q.probeRes) : null;
+    if (this.probe) this.probe.always = q.facadeGlass > 0;
     this.casters = new Set(CASTERS);
     if (q.shadowProps) this.casters.add('props');
     this.nightLights = new NightLightsPass(camera);

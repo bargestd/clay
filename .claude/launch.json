@@ -249,6 +249,22 @@
       ],
       "port": 5196,
       "autoPort": false
+    },
+    {
+      "name": "accra-looks",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.looks.config.ts",
+        "--port",
+        "5187",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5187,
+      "autoPort": false
     }
   ]
 }

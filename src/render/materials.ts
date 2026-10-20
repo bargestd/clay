@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { SHOP_COLOURS } from '../core/shopColours';
 import type { RoadUniforms } from './roadMaterial';
+import { CITY_PROBE, SURFACE_GLSL, reliefTexture } from './surfaces';
 
 export const BAY = 3.0;      // facade bay width (m)
 export const FLOOR = 3.2;    // storey height (m)
@@ -122,6 +123,85 @@ const FACADE_GLSL = /* glsl */ `
     if (h > 0.75) c = vec3(0.07, 0.07, 0.08);
     return c;
   }
+  // the glass's share of this pixel and what lies behind it, for the glass and relief below (Quality.facadeGlass): the
+  // point on the glass in its room (m from the room's left wall and its floor), the room (width, height, depth, seed),
+  // the opening in it (left, right, sill, head), its kind (x 1 offices, y louvres, z the building's seed) and lamp
+  float fGlass = 0.0, fLit = 0.0, fRefl = 0.0;
+  vec2 fRoomP = vec2(0.0);
+  vec4 fRoom = vec4(1.0), fWin = vec4(0.0), fKind = vec4(0.0);
+  #if FACADE_GLASS > 1
+  /** what is seen through a pane: a ray from the glass into the room behind it (p, room, win, kind as fRoomP...; d the
+   *  view ray with x along the wall, y up and z out of it). Homes have curtains a hand behind the glass (two panels
+   *  drawn from the sides, some closed, some a sheer net across), pastel walls, a tiled floor, a wardrobe or cabinet,
+   *  a tube or a bulb in the ceiling; offices ceiling panels, desks and partitions. Radiance, linear */
+  vec3 m5Room(vec2 p, vec3 d, vec4 room, vec4 win, vec4 kind, float night, float lit) {
+    d.z = min(d.z, -1e-3);
+    float sd = room.w * 97.0;
+    vec3 lampC = mix(vec3(1.0, 0.8, 0.58), vec3(0.86, 0.93, 1.0), step(0.45, bhash(sd, 9.2)));
+    float on = night > 0.5 ? lit : lit * step(0.75, bhash(sd, 41.0));
+    float day = 1.0 - night;
+    float tx = d.x > 0.0 ? (room.x - p.x) / d.x : -p.x / min(d.x, -1e-4);
+    float ty = d.y > 0.0 ? (room.y - p.y) / d.y : -p.y / min(d.y, -1e-4);
+    float tz = -room.z / d.z;
+    float t = min(tx, min(ty, tz));
+    vec3 h = vec3(p, 0.0) + d * t;
+    vec3 wallC = kind.x > 0.5 ? vec3(0.66, 0.65, 0.62)
+      : bhash(sd, 1.3) < 0.25 ? vec3(0.78, 0.74, 0.62) : bhash(sd, 1.3) < 0.5 ? vec3(0.62, 0.72, 0.66)
+      : bhash(sd, 1.3) < 0.75 ? vec3(0.64, 0.7, 0.8) : vec3(0.8, 0.66, 0.56);
+    vec3 c, em = vec3(0.0);
+    if (t == ty && d.y > 0.0) {
+      c = vec3(0.72);
+      if (kind.x > 0.5) {
+        vec2 g = fract(h.xz / 1.2);
+        em = step(0.3, g.x) * step(g.x, 0.7) * step(0.15, g.y) * step(g.y, 0.85) * lampC * on * (night > 0.5 ? 3.0 : 0.55);
+      } else {
+        vec2 q = vec2(h.x - room.x * 0.5, h.z + room.z * 0.45);
+        em = step(abs(q.x), 0.6) * step(abs(q.y), 0.035) * lampC * on * (night > 0.5 ? 6.0 : 2.4);
+      }
+    } else if (t == ty) {
+      vec2 g = fract(h.xz / 0.4);
+      c = kind.x > 0.5 ? vec3(0.16, 0.16, 0.17)
+        : mix(vec3(0.42, 0.38, 0.33), vec3(0.62, 0.6, 0.56), bhash(sd, 5.5)) * (0.88 + 0.12 * step(0.03, min(g.x, g.y)));
+    } else if (t == tz) {
+      c = wallC;
+      if (kind.x > 0.5) {
+        float dx = fract(h.x / 2.4 + bhash(sd, 2.0));
+        c = mix(c, vec3(0.12, 0.11, 0.1), step(h.y, 1.1) * step(0.12, dx) * step(dx, 0.85) * 0.85);
+      } else {
+        float fx = bhash(sd, 31.0) * max(room.x - 1.4, 0.0);
+        float wd = step(fx, h.x) * step(h.x, fx + mix(0.8, 1.5, bhash(sd, 33.0))) * step(h.y, mix(0.9, 2.0, bhash(sd, 35.0)));
+        c = mix(c, mix(vec3(0.16, 0.09, 0.05), vec3(0.32, 0.22, 0.13), bhash(sd, 37.0)), wd);
+        float px0 = fract(bhash(sd, 39.0) + 0.5) * max(room.x - 0.8, 0.0);
+        float pic = step(px0, h.x) * step(h.x, px0 + 0.5) * step(1.5, h.y) * step(h.y, 1.9) * (1.0 - wd);
+        c = mix(c, vec3(0.2, 0.16, 0.12), pic * 0.8);
+      }
+    } else {
+      c = wallC * 0.85;
+      c = mix(c, vec3(0.22, 0.15, 0.1), step(h.y, 2.1) * step(abs(-h.z - room.z * 0.65), 0.45));
+    }
+    float fall = exp(h.z * 0.2);
+    // (at night a lit room is as bright as the old lit panes: about 1.6 over its walls)
+    vec3 rad = c * (vec3(0.1) * day * (0.45 + 0.55 * fall) + lampC * on * (night > 0.5 ? 1.9 * (0.6 + 0.4 * fall) : 0.05)) + em;
+    if (kind.x < 0.5) {
+      // curtains 9 cm behind the glass
+      float tc = -0.09 / d.z;
+      vec2 cp = p + d.xy * tc;
+      float cs = bhash(sd, 21.0), ww = win.y - win.x;
+      float drawn = cs < 0.22 ? 0.0 : cs < 0.82 ? mix(0.16, 0.4, (cs - 0.22) / 0.6) : 0.52;
+      float inY = step(win.z - 0.15, cp.y) * step(cp.y, win.w + 0.25);
+      float cover = max(step(cp.x, win.x + drawn * ww) * step(win.x - 0.3, cp.x), step(win.y - drawn * ww, cp.x) * step(cp.x, win.y + 0.3)) * inY * step(0.01, drawn);
+      float fh = bhash(sd, 23.0);
+      vec3 fab = fh < 0.18 ? vec3(0.42, 0.06, 0.06) : fh < 0.34 ? vec3(0.62, 0.48, 0.16) : fh < 0.5 ? vec3(0.1, 0.16, 0.42)
+        : fh < 0.66 ? vec3(0.78, 0.72, 0.6) : fh < 0.8 ? vec3(0.14, 0.32, 0.18) : vec3(0.36, 0.14, 0.34);
+      fab *= 0.72 + 0.28 * cos(cp.x * 52.0 + sd * 3.0);
+      vec3 cAmb = vec3(0.16) * day + lampC * on * (night > 0.5 ? 1.3 : 0.03);     // (at night lit from behind, through the cloth)
+      float sheer = step(0.62, bhash(sd, 29.0)) * inY * 0.55;
+      rad = mix(rad, vec3(0.8) * cAmb, sheer * (1.0 - cover));
+      rad = mix(rad, fab * cAmb, cover);
+    }
+    return rad;
+  }
+  #endif
   void facade(inout vec3 alb, inout float rough, inout vec3 emis, vec2 uv, float px, float cls, float typ, float nowin, vec4 sty, vec4 wl, float night) {
     float L = wl.x * 0.25, ec = wl.y, hs = wl.z / 255.0, sd = sty.w / 255.0, nfl = max(sty.z, 1.0);
     float u = uv.x, v = uv.y;
@@ -219,6 +299,13 @@ const FACADE_GLSL = /* glsl */ `
       alb = mix(alb, bhash(sd, 9.0) > 0.5 ? vec3(0.9) : vec3(0.1, 0.1, 0.12), bars * 0.9);
       rough = mix(rough, 0.12, gl * (1.0 - bars));
       glassK = gl * (1.0 - bars);
+      #if FACADE_GLASS > 0
+      fGlass = glassK;
+      fRoomP = vec2(xb, yf);
+      fRoom = vec4(bw, fh - 0.18, mix(3.2, 5.5, bhash(bi + 7.0, fi + sd * 17.0)), bhash(bi + floor(hs * 97.0), fi + sd * 53.0));
+      fWin = vec4(0.5 * bw - 0.5 * ww, 0.5 * bw + 0.5 * ww, sill, sill + wh);
+      fKind = vec4(inst ? 1.0 : 0.0, (inst || bAll > 0.55) ? 1.0 : 0.0, sd, 0.0);
+      #endif
       // reveal shadow just outside the opening (top and left read darker) and a lit sill
       float outside = max(dd, 0.0);
       float rv = (1.0 - smoothstep(0.0, 0.09, outside)) * step(0.001, dd) * (1.0 - lod);
@@ -240,6 +327,15 @@ const FACADE_GLSL = /* glsl */ `
       alb = mix(alb, vec3(0.6), mull * 0.5);
       rough = mix(0.14, 0.7, clamp(band, 0.0, 1.0));
       glassK = 1.0 - clamp(band, 0.0, 1.0);
+      #if FACADE_GLASS > 0
+      // offices behind the curtain wall, a room three panes (4.5 m) wide
+      float rx = floor(u / 4.5);
+      fGlass = glassK;
+      fRoomP = vec2(u - rx * 4.5, yf - 0.05);
+      fRoom = vec4(4.5, 3.1, mix(5.0, 8.0, bhash(rx, fi + sd * 11.0)), bhash(rx + sd * 31.0, fi));
+      fWin = vec4(0.0, 4.5, 0.75, 3.1);
+      fKind = vec4(1.0, 0.0, sd, 0.0);
+      #endif
     }
     // unfinished top floor: bare concrete frame, open bays, a block parapet wall at the bottom
     if (unf && nowin < 0.5 && ec < 1.5 && fi > maxFi - 0.5 && fi <= maxFi && x >= 0.0 && x < usable) {
@@ -250,6 +346,9 @@ const FACADE_GLSL = /* glsl */ `
       float slab = step(fh - 0.22, yf);
       alb = mix(dark, conc, clamp(colm + low * 0.7 + slab, 0.0, 1.0));
       rough = 0.9;
+      #if FACADE_GLASS > 0
+      fGlass = 0.0;
+      #endif
     }
     // finishes
     float dado = 1.0 - smoothstep(0.8, 0.95, v);
@@ -269,23 +368,60 @@ const FACADE_GLSL = /* glsl */ `
     float mot = 0.93 + 0.14 * vnoise(vec2(u * 0.9, v * 1.1) + sd * 40.0);
     alb *= mix(mot, 1.0, lod * 0.7);
     // night: a share of the openings is lit
-    float lit = step(0.6, bhash(bi + floor(sd * 255.0), fi + hs * 13.0)) * glassK;
+    float litW = step(0.6, bhash(bi + floor(sd * 255.0), fi + hs * 13.0)), lit = litW * glassK;
+    #if FACADE_GLASS > 1
+    fLit = litW;
+    if (uFacade.x < 0.5)        // (the glass below lights the rooms, and far off glows as here)
+    #endif
     emis += night * lit * mix(vec3(1.0, 0.68, 0.34), vec3(0.78, 0.86, 1.0), step(0.9, bhash(bi, fi + 3.0))) * 1.6;
   }
 `;
 
-/** `m5`: the M5 shells' shader (roofs, class-driven walls; Quality.m5) or the M0 one */
-export function createBuildingMaterial(shared: SharedUniforms, m5: boolean): THREE.MeshStandardMaterial {
+/** The M5 shells' surfaces close up: `glass` Quality.facadeGlass (0 painted panes, 1 glass that reflects, 2 and a room
+ *  behind each pane), `relief` Quality.facadeRelief (m; 0 none), `ssr` the glass marks itself for the Ultra
+ *  reflections pass (lighting/ssr.ts). x: the glass on (1) or as before (0), y: the relief's range; both live, for
+ *  A/Bs on one page (tools/looks/facadeprof.mjs) */
+export const FACADE = { uFacade: { value: new THREE.Vector2() } };
+
+/** `m5`: the M5 shells' shader (roofs, class-driven walls; Quality.m5) or the M0 one; `look`: their glass and relief */
+export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look = { glass: 0, relief: 0, ssr: false }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
-  m.defines = { USE_UV: '' };
+  const glass = m5 ? look.glass : 0, relief = m5 && look.relief > 0, ssr = glass > 0 && look.ssr;
+  m.defines = { USE_UV: '', FACADE_GLASS: glass, FACADE_RELIEF: relief ? 1 : 0 };
   if (m5) (m.defines as Record<string, string>).M5 = '';
-  m.customProgramCacheKey = () => (m5 ? 'building-m5' : 'building-m0');
+  if (ssr) (m.defines as Record<string, string>).FACADE_SSR = '';
+  FACADE.uFacade.value.set(glass > 0 ? 1 : 0, relief ? look.relief : 0);
+  const rt = relief ? reliefTexture() : null;
+  m.customProgramCacheKey = () => (m5 ? `building-m5-${glass}${relief ? 1 : 0}${ssr ? 1 : 0}` : 'building-m0');
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uFacade: FACADE.uFacade, ...CITY_PROBE,
+      uRelief: { value: rt?.tex ?? null }, uReliefG: { value: rt?.g ?? new THREE.Vector2() } });
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHazeW;\n#ifdef M5\nattribute vec4 aStyle;\nattribute vec4 aWall;\nvarying vec4 vStyle;\nvarying vec4 vWallA;\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHazeW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef M5\nvStyle = aStyle;\nvWallA = aWall;\n#endif');
+    if (m5 && (glass > 0 || relief)) {
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <envmap_physical_pars_fragment>', `#include <envmap_physical_pars_fragment>\n${SURFACE_GLSL}`)
+        .replace('#include <lights_fragment_maps>', /* glsl */ `#include <lights_fragment_maps>
+        #if FACADE_GLASS > 0 && defined( RE_IndirectSpecular ) && defined( ENVMAP_TYPE_CUBE_UV )
+        if (fGlass > 0.004 && uFacade.x > 0.0) {
+          // the glass sees the city: the lighting's probe where one is captured; else the sky environment above the
+          // horizon and, below it (where the sky dome is only horizon colour), hazy city and sunlit ground
+          vec3 gRv = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+          vec3 gEnv;
+          if (uProbeInfo.w > 0.5) gEnv = probeCity(gRv, material.roughness) * envMapIntensity;
+          else gEnv = radiance * mix(mix(vec3(0.62, 0.6, 0.58), vec3(0.5, 0.44, 0.37), smoothstep(-0.02, -0.45, gRv.y)), vec3(1.0), smoothstep(-0.03, 0.06, gRv.y));
+          radiance = mix(radiance, gEnv, fGlass);
+        }
+        #endif`)
+        .replace('#include <dithering_fragment>', /* glsl */ `#include <dithering_fragment>
+        #ifdef FACADE_SSR
+        // (lighting/ssr.ts GLASS_ALPHA_GLSL; only the offices' curtain walls within 250 m: the pass marches 40 steps for
+        // each marked pixel, and a house's small panes gain little from it over the probe)
+        if (fGlass > 0.5 && fKind.x > 0.5 && uFacade.x > 0.0 && length(vHazeW - cameraPosition) < 250.0) gl_FragColor.a = 0.25 + 0.5 * fRefl;
+        #endif`);
+    }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <fog_fragment>', HAZE_FOG)
       .replace('#include <clipping_planes_fragment>', /* glsl */ `#include <clipping_planes_fragment>
@@ -306,6 +442,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean): THR
         #ifdef M5
         varying vec4 vStyle;
         varying vec4 vWallA;
+        uniform vec2 uFacade;
         ${NOISE_GLSL}
         ${FACADE_GLSL}
         #endif`)
@@ -337,11 +474,17 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean): THR
               float sheet = floor(rs.x / 0.85);
               float lap = floor(rs.y / 2.4 + hash12(vec2(sheet, seedR * 91.0)) * 0.9);
               float hs = hash12(vec2(sheet + seedR * 57.3, lap));
-              diffuseColor.rgb *= 0.84 + 0.30 * hs;
               float rib = 0.5 + 0.5 * cos(rs.x * 82.7);
               diffuseColor.rgb *= 1.0 - 0.16 * rib * (1.0 - smoothstep(0.012, 0.05, fw));
               float fsm = smoothstep(0.012, 0.05, fw);
+              #if FACADE_RELIEF
+              // (with the relief: sheets of one batch differ a little, and rust runs down the slope from the laps)
+              diffuseColor.rgb *= 0.93 + 0.12 * hs;
+              float blot = fbm(rs * vec2(1.2, 0.16) + seedR * 40.0) + 0.12 * (1.0 - smoothstep(0.0, 0.7, fract(rs.y / 2.4 + hash12(vec2(sheet, seedR * 91.0)) * 0.9) * 2.4));
+              #else
+              diffuseColor.rgb *= 0.84 + 0.30 * hs;
               float blot = fbm(rs * vec2(0.55, 0.42) + seedR * 40.0);
+              #endif
               float rust = smoothstep(0.50, 0.74, blot) * (0.2 + 0.7 * hash12(vec2(seedR * 33.0, 5.0)));
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.14, 0.07), rust * 0.65);
               float seam = (1.0 - smoothstep(0.0, 0.05, abs(fract(rs.y / 2.4 + hash12(vec2(sheet, seedR * 91.0)) * 0.9) - 0.0) * 2.4));
@@ -367,6 +510,147 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean): THR
               roughnessFactor = 0.9;
             }
           }
+          #if FACADE_RELIEF || FACADE_GLASS > 0
+          // ---- close up (Quality.facadeRelief, facadeGlass; surfaces.ts). The surface's own directions on screen
+          // first, outside any branch: +u (along the wall or the eave) and +v (up the wall or the slope), view space
+          vec3 sP0 = dFdx(-vViewPosition), sP1 = dFdy(-vViewPosition);
+          vec2 sU0 = dFdx(vUv), sU1 = dFdy(vUv);
+          vec3 sN = normal;
+          vec3 sC1 = cross(sP1, sN), sC0 = cross(sN, sP0);
+          vec3 sT = sC1 * sU0.x + sC0 * sU1.x, sB = sC1 * sU0.y + sC0 * sU1.y;
+          sT *= inversesqrt(max(dot(sT, sT), 1e-24));
+          sB *= inversesqrt(max(dot(sB, sB), 1e-24));
+          float sPx = max(max(length(sU0), length(sU1)), 1e-5);            // metres a pixel
+          float sDist = length(vHazeW - cameraPosition);
+          #endif
+          #if FACADE_RELIEF
+          if (sDist < uFacade.y && fGlass < 0.999) {
+            // the normal bent by the surface's relief at two scales, gone where the camera is beyond the range; the
+            // mipmaps take the relief out as it gets smaller than a pixel. Hollows a little darker.
+            float sK = (1.0 - smoothstep(uFacade.y * 0.55, uFacade.y, sDist)) * (1.0 - fGlass);
+            vec2 sSl = vec2(0.0);
+            float sMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), sMn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+            float sGalv = 1.0 - smoothstep(0.035, 0.12, (sMx - sMn) / max(sMx, 1e-3));     // a grey sheet is bare zinc
+            if (roofCls > 0.5 && cls < 6.5) {
+              // corrugated sheet: ribs every 7.6 cm down the slope (their profile across u, 18 mm deep) and the
+              // sheet's dents; ribs smaller than a pixel spread the sun's highlight across the sheet instead
+              float rib = 1.0 - smoothstep(0.012, 0.045, sPx);
+              sSl.x = -0.62 * sin(vUv.x * 82.7) * rib;
+              sSl += reliefAt(vUv, 1.9, 0.0, 0.006, sU0, sU1).xy;
+              float bare = smoothstep(0.62, 0.42, roughnessFactor);       // (the roof code above: 0.42 bare, 0.72 rust)
+              metalnessFactor = mix(metalnessFactor, 0.8 * sGalv * bare, sK);
+              roughnessFactor = mix(roughnessFactor, max(roughnessFactor, mix(0.36, 0.5, 1.0 - rib)), sK);
+            } else if (roofCls > 0.5 && cls < 7.5) {
+              // clay tiles: each course resting on the one below (tipped, a step every 0.33 m), the pans' curve
+              float cv = fract(vUv.y / 0.33), tl = 1.0 - smoothstep(0.02, 0.06, sPx);
+              sSl.y = (-0.12 + 0.9 * (1.0 - smoothstep(0.0, 0.08, cv))) * tl;
+              sSl.x = -0.3 * sin(vUv.x * 28.56) * tl;
+              sSl += reliefAt(vUv, 0.6, 1.0, 0.0008, sU0, sU1).xy;
+            } else if (roofCls > 0.5) {
+              // a flat concrete roof's screed: pores, the trowel's sweep
+              vec4 c0 = reliefAt(vUv, 0.8, 1.0, 0.0018, sU0, sU1), c1 = reliefAt(vUv, 4.3, 0.0, 0.006, sU0, sU1);
+              sSl = c0.xy + c1.xy;
+              diffuseColor.rgb *= 1.0 - (0.22 * step(0.75, c0.w) + 0.08 * (0.5 - c0.z)) * sK;
+            } else if (cls > 0.5 && cls < 1.5) {
+              // bare sandcrete block: open pores and coarse sand, the joints raked back between 450 x 200 mm blocks
+              vec4 b0 = reliefAt(vUv, 0.7, 1.0, 0.0045, sU0, sU1), b1 = reliefAt(vUv + 1.3, 1.7, 0.0, 0.005, sU0, sU1);
+              sSl = b0.xy + b1.xy;
+              float jl = 1.0 - smoothstep(0.003, 0.008, sPx);
+              if (jl > 0.0) {
+                float cy = vUv.y / 0.2, row = floor(cy), cx = vUv.x / 0.45 + 0.5 * mod(row, 2.0);
+                float dy = (fract(cy) - 0.5) * 0.2, dx = (fract(cx) - 0.5) * 0.45;
+                // across a joint the face drops 6 mm in 8 mm: the slope's sign by which side of it the pixel is
+                float ey = 0.1 - abs(dy), ex = 0.225 - abs(dx);
+                sSl.y += sign(dy) * 0.7 * (1.0 - smoothstep(0.004, 0.012, ey)) * step(0.002, ey) * jl;
+                sSl.x += sign(dx) * 0.7 * (1.0 - smoothstep(0.004, 0.012, ex)) * step(0.002, ex) * jl;
+                diffuseColor.rgb *= 1.0 - 0.25 * (1.0 - smoothstep(0.003, 0.006, min(ey, ex))) * jl;
+              }
+              diffuseColor.rgb *= 1.0 - (0.3 * step(0.75, b0.w) + 0.1 * (0.5 - b0.z)) * sK;
+            } else if (cls > 2.5 && cls < 3.5) {
+              // metal sheeting: the corrugation's profile across u, bare zinc where the sheet is grey
+              float rib = 1.0 - smoothstep(0.012, 0.045, sPx);
+              sSl.x = -0.62 * sin(vUv.x * 82.7) * rib;
+              sSl += reliefAt(vUv, 2.3, 0.0, 0.004, sU0, sU1).xy;
+              metalnessFactor = mix(metalnessFactor, 0.75 * sGalv, sK);
+              roughnessFactor = mix(roughnessFactor, mix(0.34, 0.5, 1.0 - rib), sK);
+            } else {
+              // render (walls, gables, parapets, soffits, compound walls): a coarse sand finish (grains of 3 to 7 mm
+              // in its skin), the trowel's broad waves (the same pattern turned and seen large), its hollows darker
+              // (the grain only where a pixel is under 15 mm: farther it is flat in its mipmaps anyway)
+              vec4 r1 = reliefAt(vec2(vUv.y, -vUv.x) + 3.7, 3.3, 0.0, 0.014, vec2(sU0.y, -sU0.x), vec2(sU1.y, -sU1.x));
+              sSl = vec2(-r1.y, r1.x);
+              if (sPx < 0.015) {
+                vec4 r0 = reliefAt(vUv, 1.15, 0.0, 0.003, sU0, sU1);
+                sSl += r0.xy;
+                diffuseColor.rgb *= 1.0 - 0.14 * (0.5 - r0.z) * sK;
+              }
+            }
+            normal = normalize(normal - sK * (sSl.x * sT + sSl.y * sB));
+          }
+          if (roofCls < 0.5 && (cls < 2.5 || cls > 3.5) && sDist < uFacade.y * 1.8) {
+            // weathering on the walls, out to 1.8 times the relief's range (one fetch: surfaces.ts layer 2): mould
+            // and rain streaks running down, repainted patches, and on rendered blockwork the blocks' joints
+            // ghosting through the render (450 x 200 mm, every other building)
+            float wk = (1.0 - smoothstep(uFacade.y * 1.2, uFacade.y * 1.8, sDist)) * (1.0 - fGlass);
+            vec2 wS = vec2(0.25, 0.125);
+            vec4 we = textureGrad(uRelief, vec3(vUv * wS + vec2(vStyle.w * 0.37, vStyle.w * 0.71), 2.0), sU0 * wS, sU1 * wS);
+            diffuseColor.rgb *= (1.0 - 0.2 * we.r * wk) * (1.0 + 0.1 * (we.g - 0.5) * wk);
+            if (cls < 0.5 || cls > 9.5) {
+              float cy = vUv.y / 0.2, cx = vUv.x / 0.45 + 0.5 * mod(floor(cy), 2.0);
+              float jd = min(min(fract(cy), 1.0 - fract(cy)) * 0.2, min(fract(cx), 1.0 - fract(cx)) * 0.45);
+              diffuseColor.rgb *= 1.0 - 0.035 * (1.0 - smoothstep(0.0, 0.006 + sPx, jd)) * step(0.5, fract(vStyle.w * 0.731)) * (1.0 - smoothstep(0.004, 0.02, sPx)) * wk;
+            }
+          }
+          #endif
+          #if FACADE_GLASS > 0
+          if (fGlass > 0.004 && uFacade.x > 0.0) {
+            // the glass: homes' float glass (some tinted, some mirrored), offices' tinted and coated; F0 tinted, the
+            // diffuse term zero (metalness 1) and what is behind it emitted through it (1 - Fresnel, its tint)
+            vec3 gNW = normalize((vec4(sN, 0.0) * viewMatrix).xyz), gTW = normalize((vec4(sT, 0.0) * viewMatrix).xyz);
+            vec3 gDirW = normalize(vHazeW - cameraPosition);
+            float gCosv = clamp(dot(-gDirW, gNW), 0.0, 1.0);
+            float gB = fract(fKind.z * 13.7), gB2 = fract(fKind.z * 41.3);
+            vec3 gTint; float gF0;
+            if (fKind.x > 0.5) {
+              gTint = gB < 0.3 ? vec3(0.55, 0.78, 0.8) : gB < 0.55 ? vec3(0.72, 0.6, 0.45) : gB < 0.8 ? vec3(0.6, 0.7, 0.82) : vec3(0.6, 0.8, 0.62);
+              gF0 = mix(0.12, 0.34, gB2);
+            } else {
+              gTint = gB < 0.55 ? vec3(0.93, 0.97, 0.96) : gB < 0.75 ? vec3(0.45, 0.36, 0.26) : gB < 0.88 ? vec3(0.32, 0.45, 0.36) : vec3(0.7, 0.66, 0.6);
+              gF0 = gB < 0.55 ? 0.045 : gB < 0.88 ? 0.07 : 0.24;
+            }
+            vec3 gF0c = gF0 * mix(vec3(1.0), gTint, 0.5);
+            float gFv = gF0 + (1.0 - gF0) * pow(1.0 - gCosv, 5.0);
+            // each pane a little out of true (reflections break up pane by pane); louvre blades tipped open, their
+            // lower edges a dark line
+            float gWw = max(fWin.y - fWin.x, 0.3);
+            vec2 gPane = fKind.x > 0.5 ? vec2(floor(fRoomP.x / 1.5), fRoom.w * 31.0) : vec2(floor((fRoomP.x - fWin.x) / (gWw * 0.5)), fRoom.w * 31.0);
+            vec2 gTilt = (vec2(bhash(gPane.x, gPane.y), bhash(gPane.y, gPane.x + 3.0)) - 0.5) * 0.024;
+            float gEdge = 0.0;
+            if (fKind.y > 0.5) {
+              float bl = (fRoomP.y - fWin.z) / 0.085, lv = 1.0 - smoothstep(0.006, 0.02, sPx);
+              gTilt.y += 0.32 * lv;
+              gEdge = (1.0 - smoothstep(0.0, 0.12 + sPx / 0.085, fract(bl))) * lv;
+            }
+            vec3 gIn;
+            #if FACADE_GLASS > 1
+            gIn = uNight > 0.5 ? mix(vec3(0.004), vec3(1.0, 0.68, 0.34) * 1.75, fLit) : vec3(0.018, 0.02, 0.022);
+            float gFar = smoothstep(0.03, 0.11, sPx);
+            if (gFar < 1.0) {
+              vec3 gD = vec3(dot(gDirW, gTW), gDirW.y, dot(gDirW, gNW));
+              gIn = mix(m5Room(fRoomP, gD, fRoom, fWin, fKind, uNight, fLit), gIn, gFar);
+            }
+            #else
+            gIn = vec3(0.018, 0.02, 0.022) * (1.0 - uNight) + 0.004 * uNight;
+            #endif
+            gIn *= 1.0 - 0.8 * gEdge;
+            diffuseColor.rgb = mix(diffuseColor.rgb, gF0c * (1.0 - 0.6 * gEdge), fGlass);
+            metalnessFactor = mix(metalnessFactor, 1.0, fGlass);
+            roughnessFactor = mix(roughnessFactor, 0.03 + 0.03 * bhash(gPane.y, 9.0) + 0.3 * gEdge, fGlass);
+            normal = normalize(normal + fGlass * (gTilt.x * sT + gTilt.y * sB));
+            totalEmissiveRadiance += gIn * (1.0 - gFv) * gTint * fGlass;
+            fRefl = clamp((gF0 - 0.045) / 0.3, 0.0, 1.0);
+          }
+          #endif
           #else
           vec2 cellF = vec2(mod(vUv.x, 5000.0), vUv.y) / vec2(${BAY.toFixed(2)}, ${FLOOR.toFixed(2)});
           vec2 cell = fract(cellF), cellId = floor(cellF);

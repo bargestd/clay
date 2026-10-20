@@ -31,3 +31,6 @@ docs/screens/kit*/
 
 # the east session's check shots (tools/east/eastshots.mjs): not kept (Kobina, 15 Oct 2026: no screenshots in git)
 docs/screens/east/
+
+# this session's look-dev and check shots (buildings, vehicles, sea life, god rays): not kept (no screenshots in git)
+docs/screens/looks/
