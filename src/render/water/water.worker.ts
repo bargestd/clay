@@ -578,7 +578,7 @@ function inland(m: InlandRequest): InlandAssets {
   return { shore, wet, wetW, wetH, level, levelRange, levelCoarse, levelCoarseW: lcW, levelCoarseH: lcH, look, lookW, lookH, lookCell, cells, ms: performance.now() - t0 };
 }
 
-self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest | SeaRequest | SeaBedRequest>) => {
+const onRequest = async (e: MessageEvent<WaterRequest | InlandRequest | SeaRequest | SeaBedRequest>) => {
   const t0 = performance.now();
   if ('seabed' in e.data) {
     const out = seaBed(e.data);
@@ -621,3 +621,6 @@ self.onmessage = async (e: MessageEvent<WaterRequest | InlandRequest | SeaReques
   if (plates) transfer.push(plates.data.buffer);
   (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(out, transfer);
 };
+// (in a worker only: the page imports this module's numbers too (src/render/gpuocean/scenes.ts), and there `self` is the
+// window, whose messages (an extension's, a frame's) would come here as a request without its heightmaps)
+if (typeof document === 'undefined') self.onmessage = onRequest;
