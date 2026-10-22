@@ -406,6 +406,50 @@ impl Sim {
     /// the signal approach at the end of a directed edge (0xFFFF none)
     pub fn edge_signal(&self, de: u32) -> u16 { self.g.esig[(de >> 1) as usize][(de & 1) as usize] }
 
+    /// every corner of the roads' centre lines: its turn (degrees) and the lengths of the pieces either side (m)
+    /// (examples/lanecheck.rs)
+    pub fn bends(&self) -> Vec<[f32; 3]> {
+        let g = &self.g;
+        let mut out = Vec::new();
+        for e in 0..g.elen.len() {
+            let (p0, pn) = (g.ep0[e] as usize, g.epn[e] as usize);
+            for k in 1..pn.saturating_sub(1) {
+                let (i, j, l) = (p0 + k - 1, p0 + k, p0 + k + 1);
+                let (ax, ay, bx, by) = (g.px[j] - g.px[i], g.py[j] - g.py[i], g.px[l] - g.px[j], g.py[l] - g.py[j]);
+                let (la, lb) = ((ax * ax + ay * ay).sqrt(), (bx * bx + by * by).sqrt());
+                if la < 1e-3 || lb < 1e-3 { continue }
+                let c = ((ax * bx + ay * by) / (la * lb)).clamp(-1.0, 1.0);
+                out.push([c.acos().to_degrees(), la, lb]);
+            }
+        }
+        out
+    }
+
+    /// a person's place and facing, if the slot is in use: x, y (m), heading (three's yaw) (examples/lanecheck.rs)
+    pub fn ped_pose(&self, i: usize) -> Option<[f32; 3]> {
+        let p = &self.p;
+        if i >= p.hi || !p.alive[i] { return None }
+        Some([p.x[i], p.y[i], p.h[i]])
+    }
+    /// the people's slots in use (examples/lanecheck.rs)
+    pub fn ped_hi(&self) -> usize { self.p.hi }
+
+    /// the vehicles' slots in use (examples/lanecheck.rs)
+    pub fn veh_hi(&self) -> usize { self.v.hi }
+    /// a vehicle's place and state, if its slot is in use: x, y (m), heading (three's yaw), speed (m/s), how far right
+    /// of its lane's middle it is (m), its front wheels' steer (radians), its lane, its edge (examples/lanecheck.rs)
+    pub fn veh_pose(&self, i: usize) -> Option<[f32; 8]> {
+        let v = &self.v;
+        if i >= v.hi || !v.alive[i] { return None }
+        Some([v.x[i], v.y[i], v.h[i], v.v[i], v.shift[i] + v.pull[i], v.steer[i], v.lane[i] as f32, v.de[i] as f32])
+    }
+    /// more of it: how far along its edge and the edge's length (m), how far through a lane change (1 none), its pull
+    /// (m), whether its road is squeezed there, the lane change's length (m) (examples/lanecheck.rs)
+    pub fn veh_more(&self, i: usize) -> [f32; 6] {
+        let v = &self.v;
+        [v.s[i], self.g.elen[(v.de[i] >> 1) as usize], v.lc_p[i], v.pull[i], self.g.squeeze(v.de[i], v.s[i]), v.lc_len[i]]
+    }
+
     /// how much of the squeezes' arena is in use (samples)
     pub fn sq_used(&self) -> usize { self.g.sq.len() }
 

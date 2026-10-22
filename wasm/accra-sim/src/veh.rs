@@ -21,6 +21,10 @@ const C_DWELL: u8 = 5;
 pub const VCELL: f32 = 12.0;
 /// how far from a junction its turns reach along a road (the arcs' radius is 7 m at most), with a little to spare
 const ARC: f32 = 9.0;
+/// no lane (Vehicles::lc_from)
+const NO_LANE: u8 = 255;
+/// how far off a lane's middle one changing lanes still blocks that lane for those behind in it (m)
+const STRADDLE: f32 = 0.8;
 
 pub struct Vehicles {
     pub cap: usize,
@@ -69,6 +73,17 @@ pub struct Vehicles {
     /// metres right of its lane's middle: what is left of a lane change, and a trotro's pull towards the kerb
     pub shift: Vec<f32>,
     pub pull: Vec<f32>,
+    /// a lane change by distance, not time (Kobina, 22 Oct 2026: they "just drift, never turning wheels or angle tilt on
+    /// the direction of movement"): the shift it began with, how far through it is (0..1, 1 done), over how many metres,
+    /// and the lane it left (NO_LANE: none; while still half in it, those behind in that lane keep behind it)
+    pub lc0: Vec<f32>,
+    pub lc_p: Vec<f32>,
+    pub lc_len: Vec<f32>,
+    pub lc_from: Vec<u8>,
+    /// the pull's sideways slope (m right per m ahead), turned gradually so the pull is a curve
+    pub pull_k: Vec<f32>,
+    /// the sideways slope of its path from both (m right per m ahead): its heading turns off the lane's by it
+    pub lat_k: Vec<f32>,
     /// a trotro's stop ahead: where its front is to halt along this edge (below 0 = none), which stop, the wait left
     pub halt: Vec<f32>,
     pub halt_k: Vec<u32>,
@@ -100,6 +115,7 @@ impl Vehicles {
             s: f(), v: f(), lane: b(), from_lane: b(), next_lane: b(), bend: f(), kind: b(), flags: b(), len: f(), wid: f(),
             pace: f(), col: f(), seed: vec![0; cap], ahead: u(), behind: u(), x: f(), y: f(), z: f(), h: f(), ox: f(), oy: f(),
             oz: f(), oh: f(), slope: f(), born: f(), honk_t: f(), still: f(), why: b(), fe: f(), fn_: f(), shift: f(), pull: f(),
+            lc0: f(), lc_p: vec![1.0; cap], lc_len: vec![20.0; cap], lc_from: vec![NO_LANE; cap], pull_k: f(), lat_k: f(),
             halt: vec![-1.0; cap], halt_k: u(), dwell: f(), opp: u(), spin: f(), steer: f(), side: vec![0; cap], jam: f(), pushed: vec![false; cap],
         }
     }
@@ -448,42 +464,72 @@ impl Sim {
         let g = &self.g;
         let (de, s, lane) = (self.v.de[i], self.v.s[i], self.v.lane[i]);
         let len_e = g.elen[(de >> 1) as usize];
-        let right = g.lane_at(de, lane, s) + self.v.shift[i] + self.v.pull[i];
+        let off = self.v.shift[i] + self.v.pull[i];
         let (nd, fd) = (self.v.next_de[i], self.v.from_de[i]);
-        let arc = |p0: At, c0: At, c2: At, p2: At, t: f32| -> At {
-            let (mx, my) = ((c0.x + c2.x) * 0.5, (c0.y + c2.y) * 0.5);
-            let u = 1.0 - t;
-            let x = u * u * p0.x + 2.0 * u * t * mx + t * t * p2.x;
-            let y = u * u * p0.y + 2.0 * u * t * my + t * t * p2.y;
-            let (dx, dy) = (u * (mx - p0.x) + t * (p2.x - mx), u * (my - p0.y) + t * (p2.y - my));
-            let l = (dx * dx + dy * dy).sqrt().max(1e-4);
-            At { x, y, z: p0.z + (p2.z - p0.z) * t, tx: dx / l, ty: dy / l, slope: p0.slope + (p2.slope - p0.slope) * t }
+        // a point on a lane, `off` right of its middle, facing along the lane as it runs: where the lanes are pressed
+        // across the road (a squeeze) a lane runs across it a little, and faces so
+        let lane_pt = |de: u32, lane: u8, s: f32, off: f32| -> At {
+            let e = (de >> 1) as usize;
+            let mut a = g.at_lane(de, s, g.lane_at(de, lane, s) + off);
+            if g.esq[e] < NO_SQ {
+                let (s0, s1) = ((s - 1.0).max(0.0), (s + 1.0).min(g.elen[e]));
+                if s1 > s0 {
+                    let k = (g.lane_at(de, lane, s1) - g.lane_at(de, lane, s0)) / (s1 - s0);
+                    let l = 1.0 / (1.0 + k * k).sqrt();
+                    (a.tx, a.ty) = ((a.tx + k * a.ty) * l, (a.ty - k * a.tx) * l);
+                }
+            }
+            a
         };
+        // the turn from one road's lane into the next's: a cubic from p0 to p2 that leaves p0 along its lane and comes
+        // into p2 along the next (its handles a third of the chord, longer as the turn tightens: about a circle's), so
+        // the heading turns smoothly from where the turn begins to where it ends (Kobina, 22 Oct 2026: turning looked
+        // "steppy/jagged"; the quadratic about the lanes' ends it replaces met neither lane at its own heading)
+        let arc = |p0: At, p2: At, t: f32| -> At {
+            let (cx, cy) = (p2.x - p0.x, p2.y - p0.y);
+            let k = (cx * cx + cy * cy).sqrt() * (0.3333 + 0.0573 * (1.0 - (p0.tx * p2.tx + p0.ty * p2.ty)));
+            let (ax, ay, bx, by) = (p0.x + p0.tx * k, p0.y + p0.ty * k, p2.x - p2.tx * k, p2.y - p2.ty * k);
+            let u = 1.0 - t;
+            let (w0, w1, w2, w3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            let x = w0 * p0.x + w1 * ax + w2 * bx + w3 * p2.x;
+            let y = w0 * p0.y + w1 * ay + w2 * by + w3 * p2.y;
+            let (d0, d1, d2) = (u * u, 2.0 * u * t, t * t);
+            let dx = d0 * (ax - p0.x) + d1 * (bx - ax) + d2 * (p2.x - bx);
+            let dy = d0 * (ay - p0.y) + d1 * (by - ay) + d2 * (p2.y - by);
+            let l = (dx * dx + dy * dy).sqrt();
+            let (tx, ty) = if l > 1e-4 { (dx / l, dy / l) } else { (p0.tx, p0.ty) };
+            At { x, y, z: p0.z + (p2.z - p0.z) * t, tx, ty, slope: p0.slope + (p2.slope - p0.slope) * t }
+        };
+        // (each end of a turn on its own lane there, so the turn does not move under the vehicle where lanes are squeezed)
         let at = if nd != NONE && s > len_e - self.blend_r(de, nd) {
             let r = self.blend_r(de, nd);
-            let r2 = g.lane_at(nd, self.v.next_lane[i], r);
-            arc(g.at_lane(de, len_e - r, right), g.at_lane(de, len_e, right), g.at_lane(nd, 0.0, r2), g.at_lane(nd, r, r2),
-                ((s - (len_e - r)) / (2.0 * r)).clamp(0.0, 0.5))
+            arc(lane_pt(de, lane, len_e - r, off), lane_pt(nd, self.v.next_lane[i], r, 0.0), ((s - (len_e - r)) / (2.0 * r)).clamp(0.0, 0.5))
         } else if fd != NONE && s < self.blend_r(fd, de) {
             let r = self.blend_r(fd, de);
             let lf = g.elen[(fd >> 1) as usize];
-            let r0 = g.lane_at(fd, self.v.from_lane[i], lf - r);
-            arc(g.at_lane(fd, lf - r, r0), g.at_lane(fd, lf, r0), g.at_lane(de, 0.0, right), g.at_lane(de, r, right),
-                ((r + s) / (2.0 * r)).clamp(0.5, 1.0))
+            arc(lane_pt(fd, self.v.from_lane[i], lf - r, 0.0), lane_pt(de, lane, r, off), ((r + s) / (2.0 * r)).clamp(0.5, 1.0))
         } else {
-            g.at_lane(de, s, right)
+            lane_pt(de, lane, s, off)
+        };
+        // the sideways slope of its path off its lane (m right per m ahead): a lane change's and a pull's
+        let k = self.v.lat_k[i];
+        // (moving across the lane, changing lane or pulling in: the heading turns by its path's sideways slope, the
+        // tangent plus that much of its right (ty, -tx), so it faces the way it goes and its front wheels steer by it)
+        let (tx, ty) = if k == 0.0 { (at.tx, at.ty) } else {
+            let l = 1.0 / (1.0 + k * k).sqrt();
+            ((at.tx + k * at.ty) * l, (at.ty - k * at.tx) * l)
         };
         self.v.x[i] = at.x;
         self.v.y[i] = at.y;
-        self.v.fe[i] = at.tx;
-        self.v.fn_[i] = at.ty;
+        self.v.fe[i] = tx;
+        self.v.fn_[i] = ty;
         // (the height it had, while the road's profile is on its way)
         if !at.z.is_nan() {
             self.v.z[i] = at.z;
             self.v.slope[i] = at.slope;
         }
         // yaw about three's Y so that the model's +Z points along travel (X = east, Z = -north)
-        self.v.h[i] = at.tx.atan2(-at.ty);
+        self.v.h[i] = tx.atan2(-ty);
     }
 
     /// A vehicle at `s` along `de` in `lane`, if the cap has room. None when it would sit on another.
@@ -570,6 +616,11 @@ impl Sim {
         v.still[i] = 0.0;
         v.shift[i] = 0.0;
         v.pull[i] = 0.0;
+        v.lc0[i] = 0.0;
+        v.lc_p[i] = 1.0;
+        v.lc_from[i] = NO_LANE;
+        v.pull_k[i] = 0.0;
+        v.lat_k[i] = 0.0;
         v.dwell[i] = 0.0;
         v.spin[i] = unit(h2 >> 4) * core::f32::consts::TAU;
         v.steer[i] = 0.0;
@@ -747,9 +798,13 @@ impl Sim {
             let jam = self.v.jam[i];
             // (where a squeeze presses this road's lanes into one file, whoever is ahead is in the way, whatever its lane)
             let sq_here = self.g.esq[e] < NO_SQ;
+            // (one changing lane is in both while it is still half in the one it left: those behind in that lane keep
+            // behind it, and it keeps behind the one ahead there)
+            let from = if self.v.lc_p[i] < 1.0 && self.v.shift[i].abs() > STRADDLE { self.v.lc_from[i] } else { NO_LANE };
             while j != NONE && guard < 12 {
                 let ju = j as usize;
-                if self.v.lane[ju] == lane || (sq_here && self.g.lane_gap(de, self.v.s[ju]) < TIGHT) {
+                let straddles = self.v.lc_p[ju] < 1.0 && self.v.lc_from[ju] == lane && self.v.shift[ju].abs() > STRADDLE;
+                if self.v.lane[ju] == lane || self.v.lane[ju] == from || straddles || (sq_here && self.g.lane_gap(de, self.v.s[ju]) < TIGHT) {
                     let before = acc;
                     hold(self.v.s[ju] - self.v.len[ju] * 0.5 - front, vel - self.v.v[ju], 1.8, C_CAR, &mut acc, &mut cause);
                     if acc < before { lead = j }
@@ -994,8 +1049,27 @@ impl Sim {
             }
             let lw = self.g.lane_w(e);
             let kerb = if pulling { (lw * 0.5 - self.v.wid[i] * 0.5 - 0.25).max(0.0) + self.g.esh[e] * 0.6 } else { 0.0 };
-            self.v.pull[i] += (kerb - self.v.pull[i]).clamp(-0.9 * dt, 0.9 * dt);
-            self.v.shift[i] -= self.v.shift[i].clamp(-1.3 * dt, 1.3 * dt);
+            // ---- moving across the road goes by the distance driven, not the time (standing, it does not slide), on a
+            // smooth curve whose slope turns its heading (place) and so its front wheels
+            let ds = vel * dt;
+            // the pull to the kerb and back: its slope turned towards what closes the gap in about 5 m, by at most
+            // 0.03 a metre, never steeper than 0.12 (7 degrees)
+            let want = ((kerb - self.v.pull[i]) * 0.2).clamp(-0.12, 0.12);
+            self.v.pull_k[i] += (want - self.v.pull_k[i]).clamp(-0.03 * ds, 0.03 * ds);
+            self.v.pull[i] += self.v.pull_k[i] * ds;
+            // what is left of a lane change: the minimum-jerk curve, s(p) = 10p^3 - 15p^4 + 6p^5, over its length
+            let mut lc_k = 0.0;
+            if self.v.lc_p[i] < 1.0 {
+                let p = (self.v.lc_p[i] + ds / self.v.lc_len[i]).min(1.0);
+                self.v.lc_p[i] = p;
+                self.v.shift[i] = self.v.lc0[i] * (1.0 - p * p * p * (10.0 + p * (6.0 * p - 15.0)));
+                lc_k = -self.v.lc0[i] * 30.0 * p * p * (1.0 - p) * (1.0 - p) / self.v.lc_len[i];
+                if p >= 1.0 {
+                    self.v.shift[i] = 0.0;
+                    self.v.lc_from[i] = NO_LANE;
+                }
+            }
+            self.v.lat_k[i] = lc_k + self.v.pull_k[i];
             // ---- changing lane (every 0.6 s): into the lane for the turn ahead (the middle for a left, the kerb for a
             // right: from the wrong one it turns across whoever is beside it); else out to pass a slow one, and back
             // towards the kerb when the way is clear
@@ -1049,6 +1123,12 @@ impl Sim {
                         let old = self.g.lane_at(de, lane, s);
                         self.v.lane[i] = tl;
                         self.v.shift[i] += old - self.g.lane_at(de, tl, s);
+                        // over 18 m at a crawl to 55 m at speed (19 to 6 degrees off the lane at most, across a 3.3 m
+                        // lane), done before the turn's arc
+                        self.v.lc0[i] = self.v.shift[i];
+                        self.v.lc_p[i] = 0.0;
+                        self.v.lc_len[i] = (10.0 + 2.4 * vel).clamp(18.0, 55.0).min((dist_end - ARC - 2.0).max(10.0));
+                        self.v.lc_from[i] = lane;
                         // going straight on, it comes out beyond the junction in the lane it is in now (left as it
                         // was, its turn there ran across the lane it had just left)
                         if nd != NONE && side == 0 {
@@ -1133,6 +1213,8 @@ impl Sim {
                 self.v.lane[i] = self.v.next_lane[i];
                 self.v.s[i] = ns - len_e;
                 self.v.shift[i] = 0.0;
+                self.v.lc_p[i] = 1.0;
+                self.v.lc_from[i] = NO_LANE;
                 self.link(i);
                 self.choose_next(i);
             } else {

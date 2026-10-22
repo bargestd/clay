@@ -256,3 +256,62 @@ committed in HEAD's model layout (3 numbers a model; the working tree's copy use
 Checked on the scratch checkout: typecheck, `vite build` and `EDITOR=1 vite build`, sigcheck at Oxford Street (as
 before: a queue of 6, 2 at the line, cleared on green), the three editor checks on its own dev server (all passed, no
 page errors), Low and Medium loading with the three off (no page errors).
+
+## 22 Oct 2026: vehicles' lane changes and curves (street life's simulation)
+
+Kobina: "when turning they turn with their face but when they're switching lanes they just drift, never turning
+wheels or angle tilt on the direction of movement"; then "turning or negotiating curves looks steppy/jagged ... like
+the vehicles follow the jagged or polygon-like curves of the roads ... especially at close ups".
+
+### What was wrong
+
+- A lane change (wasm/accra-sim/src/veh.rs) switched the lane at once and worked the sideways offset off at 1.3 m/s
+  whatever the speed, the heading staying on the lane's line: the vehicle slid across, even nearly standing, and its
+  front wheels (steered from the heading's turn) never moved. A trotro's pull to the kerb did the same at 0.9 m/s.
+- The lanes' centre lines are polylines (262,451 corners: turns p50 7 deg, p90 28, p99 53; the shorter piece either
+  side p50 11 m): `Graph::at` gave each piece's direction, so a vehicle turned each corner in one step.
+- The junctions' turns were quadratics about the lanes' ends, which met neither lane at its own heading (a kink where
+  each turn began and ended), and took their lane offset at the vehicle, not at their ends, so in a squeeze (lanes
+  pressed across the road) the turn moved under the vehicle; the squeeze's own sideways run had no heading either.
+
+### Built
+
+- Lane changes by distance: the minimum-jerk curve (10p^3 - 15p^4 + 6p^5) over 18 m at a crawl to 55 m at speed (19 to
+  6 degrees off the lane at most), done before the junction's turn; standing, it does not move across. Its slope turns
+  the heading (`lat_k`; Sim::place rotates the tangent), so the front wheels steer into it and back. While still half in
+  the lane it left (over 0.8 m off its new lane), those behind in that lane keep behind it, and it behind the one ahead
+  there (`lc_from`).
+- The pull to the kerb likewise: its slope turned towards closing the gap in about 5 m, by at most 0.03 a metre, at most
+  0.12 (7 degrees).
+- Corners rounded in `Graph::at` (graph.rs `corner_d`, `corner`): within d of a corner the quadratic from the corner
+  less d to the corner plus d (half the shorter piece either side: a bend of many short pieces is one smooth curve), and
+  no further than keeps it within 0.4 m of the corner (the drawn roads keep their corners). Everything placed along the
+  lines follows it: vehicles, people, the roads' height samples, birds, the far traffic.
+- Junction turns: a cubic leaving its first lane along that lane and arriving along the next (handles a third of the
+  chord, longer as the turn tightens), each end on its own lane there with the lane's heading (a squeezed lane's
+  sideways run included, `lane_pt`).
+
+### Checks
+
+- `cargo run --release --example lanecheck -- <traffic.raw> 2080 -5850 240` (wasm/accra-sim/examples/lanecheck.rs; new):
+  every vehicle's move each step against its heading. Before -> after: moves over 0.3 m/s sideways 66,458 -> 567; the
+  path off the heading while moving p99 7.92 -> 0.30 deg, p99.9 19.9 -> 1.04; at a crawl, sideways over 0.1 m/s 4,782
+  -> 194 (max 12.7 -> 1.1 m/s); front wheels while off the lane's middle p50 0.00 -> 1.6 deg, p90 0.03 -> 4.5; the
+  heading's turn changing from one step to the next by over 1 deg 25,306 -> 4,884 of 1.9 M (p99 2.86 -> 0.22 deg, p99.9
+  18.2 -> 1.8). What is left is mostly in junctions' turns (a turn's curvature starts at once: G1, not G2) and on
+  edges a few metres long. The "before" is a scratch copy of the crate with these hunks taken out.
+- `simcheck` (300 s, 5 interleaved rounds): step 0.227 -> 0.241 ms median natively; vehicles in each other 0.09 -> 0.10
+  pairs moving, 0.95 -> 0.87 standing. `lanecheck` with PEDS=1: people 0 jumps both ways; steps backwards over 5 cm 81
+  -> 132 of about 770,000 (the inside of a sharp corner, offset further than the rounding's radius, folds back for an
+  instant).
+- In the game, `node tools/npc/drivecheck.mjs --x=1089.9 --y=-4328.8` (new): waits for a vehicle that has held its
+  heading to start turning, follows it with a chase camera and records the page; two lane changes and two bends on the
+  Ring Road (docs/screens/drive/drive.mp4, not in git): the drawn heading turned at most 0.21 deg a frame and the turn
+  changed by at most 0.09 deg from frame to frame.
+
+### Cost
+
+In the street life's worker only (no draw, no data, nothing on the main thread): natively +0.014 ms a 50 ms step
+(0.227 -> 0.241, +6%, 5 rounds interleaved); in the game on High at the Ring Road (380 vehicles, wasm, the before
+module served in its place, 3 rounds interleaved, load 3 to 5) 0.487 -> 0.563 ms median, the rounds overlapping (0.47 to
+0.64 before, 0.48 to 0.67 after). The module 265 -> 269 KB. Main thread a snapshot 0.02 to 0.03 ms, unchanged.

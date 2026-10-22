@@ -32,6 +32,29 @@ const SQ_FLOATS: usize = 1 << 16;
 pub const TIGHT: f32 = 2.5;
 pub const SCELL: f32 = 64.0;
 
+/// how far a curve rounding a centre line's corner may run from the corner (m)
+const CORNER_OFF: f32 = 0.4;
+
+/// the half-length of a corner's curve: `c` the cosine of its turn, `la` and `lb` the pieces either side (m). The
+/// curve's middle is d/2 sin(turn/2) from the corner
+#[inline]
+fn corner_d(c: f32, la: f32, lb: f32) -> f32 {
+    let half_sin = ((1.0 - c.clamp(-1.0, 1.0)) * 0.5).max(0.0).sqrt();
+    let d = la.min(lb) * 0.5;
+    if half_sin * d > 2.0 * CORNER_OFF { 2.0 * CORNER_OFF / half_sin } else { d }
+}
+
+/// on a corner's curve at t (0..1): the corner (cx, cy), the way in (ax, ay) and out (bx, by), the half-length d.
+/// The quadratic from the corner less d of the way in to the corner plus d of the way out: at t its point is the corner
+/// plus d (-(1-t)^2 in + t^2 out), its direction (1-t) in + t out
+#[inline]
+fn corner(cx: f32, cy: f32, ax: f32, ay: f32, bx: f32, by: f32, d: f32, t: f32) -> At {
+    let (a, b) = ((1.0 - t) * (1.0 - t), t * t);
+    let (tx, ty) = ((1.0 - t) * ax + t * bx, (1.0 - t) * ay + t * by);
+    let l = (tx * tx + ty * ty).sqrt().max(1e-6);
+    At { x: cx + d * (b * bx - a * ax), y: cy + d * (b * by - a * ay), z: f32::NAN, tx: tx / l, ty: ty / l, slope: 0.0 }
+}
+
 /// a point on a centre line
 #[derive(Clone, Copy, Default)]
 pub struct At {
@@ -817,7 +840,12 @@ impl Graph {
         if q <= 0.0 { self.lane_w(e) } else { self.lane_w(e) * self.squeezed(e, q).0 }
     }
 
-    /// the centre line `u` metres from the section's first point
+    /// the centre line `u` metres from the section's first point. Its corners are rounded (Kobina, 22 Oct 2026: the
+    /// vehicles followed "the jagged or polygon-like curves of the roads"): within `d` of a corner the line is the
+    /// quadratic curve from the point `d` before it to the point `d` after, the corner its control point, so the
+    /// direction turns through the corner instead of at it. `d` is half the shorter piece either side (a bend drawn as
+    /// many short pieces becomes one smooth curve through their middles), and no more than keeps the curve within
+    /// CORNER_OFF of the corner (the drawn road keeps its corners; a sharp one is turned over a few metres)
     pub fn at(&self, e: usize, u: f32) -> At {
         let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
         let cum = &self.pcum[p0..p0 + pn];
@@ -830,9 +858,31 @@ impl Graph {
         }
         let (i, j) = (p0 + lo, p0 + lo + 1);
         let l = (cum[lo + 1] - cum[lo]).max(1e-4);
-        let t = (u - cum[lo]) / l;
+        let w = u - cum[lo];
         let (dx, dy) = (self.px[j] - self.px[i], self.py[j] - self.py[i]);
-        At { x: self.px[i] + dx * t, y: self.py[i] + dy * t, z: f32::NAN, tx: dx / l, ty: dy / l, slope: 0.0 }
+        let (ux, uy) = (dx / l, dy / l);
+        // the corner this end of the piece is nearer, if it is one (not the section's ends) and within its curve
+        if w < l * 0.5 && lo > 0 {
+            let lp = cum[lo] - cum[lo - 1];
+            if lp > 1e-4 {
+                let (ax, ay) = ((self.px[i] - self.px[i - 1]) / lp, (self.py[i] - self.py[i - 1]) / lp);
+                let d = corner_d(ax * ux + ay * uy, lp, l);
+                if w < d {
+                    return corner(self.px[i], self.py[i], ax, ay, ux, uy, d, (w + d) / (2.0 * d));
+                }
+            }
+        } else if w >= l * 0.5 && lo + 2 < pn {
+            let ln = cum[lo + 2] - cum[lo + 1];
+            if ln > 1e-4 {
+                let (bx, by) = ((self.px[j + 1] - self.px[j]) / ln, (self.py[j + 1] - self.py[j]) / ln);
+                let d = corner_d(ux * bx + uy * by, l, ln);
+                if l - w < d {
+                    return corner(self.px[j], self.py[j], ux, uy, bx, by, d, (w - (l - d)) / (2.0 * d));
+                }
+            }
+        }
+        let t = w / l;
+        At { x: self.px[i] + dx * t, y: self.py[i] + dy * t, z: f32::NAN, tx: ux, ty: uy, slope: 0.0 }
     }
 
     /// the deck's own height `u` metres along an edge, NaN where it lies on the ground there
