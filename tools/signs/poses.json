@@ -1,0 +1,112 @@
+[
+ {
+  "id": "name-0",
+  "x": 1482.1,
+  "y": -7056.8,
+  "heading": 72.4,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "name at 1491.5, -7059.9 facing 253 (along)"
+ },
+ {
+  "id": "stop-0",
+  "x": 336.6,
+  "y": -7057.9,
+  "heading": 261.3,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "stop at 328.1, -7055.8 facing 82 (along)"
+ },
+ {
+  "id": "stop-1",
+  "x": 1525.5,
+  "y": -7457.7,
+  "heading": 320.7,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "stop at 1522.3, -7449.9 facing 83 (between)"
+ },
+ {
+  "id": "stop-2",
+  "x": 1087.7,
+  "y": -6735.2,
+  "heading": 260.5,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "stop at 1079.3, -6734.1 facing 80 (along)"
+ },
+ {
+  "id": "stop-3",
+  "x": 1695.9,
+  "y": -6567.1,
+  "heading": 264.2,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "stop at 1687.1, -6559.9 facing 357 (across)"
+ },
+ {
+  "id": "bus-stop-pole-0",
+  "x": 511.5,
+  "y": -7138.4,
+  "heading": 347.5,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "bus stop pole at 512.9, -7129.9 facing 257 (across)"
+ },
+ {
+  "id": "bus-stop-pole-1",
+  "x": 671.2,
+  "y": -6360,
+  "heading": 160.5,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "bus stop pole at 671.7, -6368.4 facing 70 (across)"
+ },
+ {
+  "id": "bus-stop-pole-2",
+  "x": 1959,
+  "y": -5910.2,
+  "heading": 220.1,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "bus stop pole at 1951.1, -5914.1 facing 131 (across)"
+ },
+ {
+  "id": "bus-stop-pole-3",
+  "x": 734.4,
+  "y": -4682.4,
+  "heading": 331.9,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "bus stop pole at 741.4, -4669.6 facing 77 (across)"
+ },
+ {
+  "id": "give-way-0",
+  "x": 1500.3,
+  "y": -4502.4,
+  "heading": 16.7,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "give way at 1505.9, -4495.6 facing 194 (along)"
+ },
+ {
+  "id": "give-way-1",
+  "x": 2026.5,
+  "y": -5157.9,
+  "heading": 208.3,
+  "agl": 1.4,
+  "pitch": 2,
+  "back": 0,
+  "name": "give way at 2019.0, -5163.0 facing 28 (along)"
+ }
+]

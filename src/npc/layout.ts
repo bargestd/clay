@@ -81,7 +81,13 @@ export interface SimHairWeights { type: 'hairWeights'; w: Float32Array }
  *  beach's share (src/npc/clothing.ts) */
 export interface SimPalette { type: 'palette'; k: number; colours: Float32Array }
 export interface SimOutfits { type: 'outfits'; w: Float32Array; print: Float32Array; beach: number }
-export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimOutfits;
+/** signals set while the game runs (src/traffic/simSignals.ts, wasm/accra-sim/src/placed.rs): what a light at (x, y)
+ *  would control, answered by a SimSignalProbe of the same id; stop lines and timing given; taken away */
+export interface SimSigProbe { type: 'sigProbe'; id: number; x: number; y: number; reach: number }
+export interface SimSigSet { type: 'sigSet'; des: Uint32Array; stops: Float32Array; timing: Float32Array }
+export interface SimSigClear { type: 'sigClear'; des: Uint32Array }
+export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimOutfits
+  | SimSigProbe | SimSigSet | SimSigClear;
 /** The far traffic (src/npc/flow.ts), every few seconds: the instance buffer as the GPU takes it (the cap's worth of
  *  bytes, the first `n` records in use), relative to the origin (`ox` east, `oy` north). `reach`: how far from the
  *  camera the layout is complete (m); `fill`: the share of its wanted vehicles the near tier's cap leaves it (the page
@@ -92,4 +98,5 @@ export type SimResponse =
   | { type: 'ready'; ms: number; bytes: number; edges: number }
   | { type: 'snap'; buf: ArrayBuffer; ms: number }
   | SimFlow
+  | { type: 'sigProbe'; id: number; out: Float32Array }
   | { type: 'error'; message: string };

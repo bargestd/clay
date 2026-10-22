@@ -171,6 +171,8 @@ pub struct Graph {
     pub de_ctl: Vec<u8>,
     /// signal approaches: cycle, when the green begins in it, the green's length
     pub appr: Vec<f32>,
+    /// approaches from traffic.bin (those after them were set while the game runs: placed.rs)
+    pub appr_city: usize,
     pub amber: f32,
     pub all_red: f32,
     pub sx: Vec<f32>,
@@ -321,6 +323,7 @@ impl Graph {
             g.appr.push(f32le(d, o));
             o += 4;
         }
+        g.appr_city = na;
         // crossings, by edge
         let mut cr: Vec<(u32, f32)> = (0..nc).map(|k| (u32le(d, o + k * 8), f32le(d, o + k * 8 + 4))).collect();
         o += nc * 8;

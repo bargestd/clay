@@ -144,5 +144,8 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'hairWeights') { hairWeights = m.w; sim?.set_hair_weights(m.w); }
   else if (m.type === 'palette') { paletteSet.set(m.k, m.colours); sim?.set_palette(m.k, m.colours); }
   else if (m.type === 'outfits') { outfitSet = m; sim?.set_outfits(m.w, m.print, m.beach); }
+  else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);
+  else if (m.type === 'sigSet') sim?.signal_set(m.des, m.stops, m.timing);
+  else if (m.type === 'sigClear') sim?.signal_clear(m.des);
   else step(m);
 };

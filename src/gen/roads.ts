@@ -21,7 +21,7 @@ export { DK, L };
 /** pack.py LINE_KIND */
 const LK = { kerb: 0, kerbPainted: 1, drainOpen: 10, drainSlab: 11, ditch: 12, drainCrossing: 13, centreDash: 20, centreSolid: 21, laneDash: 22, edge: 23, stop: 24, zebra: 25, rut: 26, arrow: 27, rail: 30, guardrail: 31, barrier: 32, axis: 40 } as const;
 /** furniture types (roads.py F) */
-export const FT = { speedBump: 17 } as const;
+export const FT = { streetlightDouble: 1, streetlightSolar: 2, busStopPole: 10, speedBump: 17 } as const;
 /** the roadside trade and advertising placed by rule (roads.py F: billboards 12 and 13, kiosks 14 and 15, umbrella
  *  stalls 16): they give way where `clear` says (a fuel station's forecourt, its totem and signs: src/fuel) */
 const isTrade = (type: number): boolean => type >= 12 && type <= 16;
@@ -530,6 +530,81 @@ function axisAt(a: Axis, px: number, py: number, open: boolean, out: number[]): 
     }
   }
   out[0] = bs; out[1] = bt; out[2] = Math.sqrt(best); out[3] = bi;
+}
+
+// ------------------------------------------------------------------------------------------------ street lights
+/** The chunk's carriageway centre lines as segments (x0, y0, x1, y1, the way's seed), for its street lights. */
+interface LampAxes { seg: Float64Array; n: number }
+/** floats a segment in LampAxes: x0, y0, x1, y1, the way's seed, one-way (1) */
+const AXS = 6;
+
+function lampAxes(c: Ctx, s: ChunkSlice): LampAxes {
+  const rd = c.rd, out: number[] = [];
+  if (rd.lnAx) {
+    for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
+      const a = rd.lnAx[k];
+      if (a < 0) continue;
+      const pts = lineOf(c, k);
+      for (let i = 0; i + 3 < pts.length; i += 2) out.push(pts[i], pts[i + 1], pts[i + 2], pts[i + 3], rd.axB[a], (rd.axA[a] >> 4) & 1);
+    }
+  }
+  return { seg: Float64Array.from(out), n: out.length / AXS };
+}
+
+/**
+ * A street light's facing and look (Kobina, 21 Oct 2026: "most of the street lights I've checked are also facing the
+ * wrong side (pointing in alignment to the road instead of across)"). The pipeline faces a lamp OSM maps (variant 1)
+ * north whatever its road, and a double on a median along its road; here the first is turned to its road (its arm over
+ * the nearest carriageway's centre line) and the second across it (an arm over each carriageway). A lamp of the stage's
+ * own already faces its road. Its look follows its road's seed, so a road's lamps match: the bracket (curved, more
+ * often on a double; angled, more often on a single) and the colour (LED white on an angled or solar one, else sodium
+ * orange): src/render/streetLights.ts LAMP_ANGLED, LAMP_WHITE in the variant. `p`: the props array, `i` the lamp's.
+ */
+function lampLook(ax: LampAxes, p: Float32Array, i: number): void {
+  const type = p[i], x = p[i + 1], y = p[i + 2], v = p[i + 5];
+  let best = 625, qx = 0, qy = 0, tx = 0, ty = 0, seed = -1;
+  for (let k = 0; k < ax.n; k++) {
+    const o = k * AXS, x0 = ax.seg[o], y0 = ax.seg[o + 1], dx = ax.seg[o + 2] - x0, dy = ax.seg[o + 3] - y0;
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 1e-6) continue;
+    const u = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / l2));
+    const px = x0 + dx * u, py = y0 + dy * u, d2 = (px - x) * (px - x) + (py - y) * (py - y);
+    if (d2 < best) {
+      const l = Math.sqrt(l2);
+      best = d2; qx = px; qy = py; tx = dx / l; ty = dy / l; seed = ax.seg[o + 4];
+    }
+  }
+  if (seed >= 0) {
+    const h = p[i + 4], fx = Math.sin(h), fy = Math.cos(h);
+    const d = Math.sqrt(best), toX = d > 0.3 ? (qx - x) / d : -ty, toY = d > 0.3 ? (qy - y) / d : tx;
+    if (type === FT.streetlightDouble ? Math.abs(fx * tx + fy * ty) > 0.7 : (v & 1) === 1) p[i + 4] = Math.atan2(toX, toY);
+  }
+  const r = rand01(seed >= 0 ? seed : (Math.imul(Math.floor(x / 150), 73856093) ^ Math.imul(Math.floor(y / 150), 19349663)) >>> 0, 71);
+  const angled = type === FT.streetlightDouble ? r < 0.35 : r < 0.6;
+  p[i + 5] = (v & 1) | (angled ? 2 : 0) | (angled || type === FT.streetlightSolar ? 4 : 0);
+}
+
+/**
+ * A bus stop pole's facing (Kobina, 22 Oct 2026: the signs "pointing in the wrong directions like the old street
+ * lights"): the pipeline turns its sign to face the road, so drivers see it edge on; here it faces the traffic that comes
+ * along its side of the nearest carriageway (on the right of it: vehicles keep right), or the one way a one-way road's
+ * traffic comes. `p`: the props array, `i` the pole's.
+ */
+function busStopLook(ax: LampAxes, p: Float32Array, i: number): void {
+  const x = p[i + 1], y = p[i + 2];
+  let best = 625, qx = 0, qy = 0, tx = 0, ty = 0, one = 0;
+  for (let k = 0; k < ax.n; k++) {
+    const o = k * AXS, x0 = ax.seg[o], y0 = ax.seg[o + 1], dx = ax.seg[o + 2] - x0, dy = ax.seg[o + 3] - y0;
+    const l2 = dx * dx + dy * dy;
+    if (l2 < 1e-6) continue;
+    const u = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / l2));
+    const px = x0 + dx * u, py = y0 + dy * u, d2 = (px - x) * (px - x) + (py - y) * (py - y);
+    if (d2 < best) { const l = Math.sqrt(l2); best = d2; qx = px; qy = py; tx = dx / l; ty = dy / l; one = ax.seg[o + 5]; }
+  }
+  if (best >= 625) return;
+  // (the pole left of the way's line: the traffic on that side comes against it, from ahead, so it faces ahead)
+  const left = tx * (y - qy) - ty * (x - qx) > 0, f = left && !one ? 1 : -1;
+  p[i + 4] = Math.atan2(tx * f, ty * f);
 }
 
 /** the part of a convex polygon (flat x, y) where nx * x + ny * y <= c */
@@ -1243,6 +1318,7 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   // ---- props
   let props = new Float32Array(s.furn.count * 6);
   let n = 0;
+  let lamps: LampAxes | null = null;
   for (let j = 0; j < s.furn.count; j++) {
     const k = s.furn.first + j;
     const x = c.ox + rd.fxQ[2 * k] * c.q, y = c.oy + rd.fxQ[2 * k + 1] * c.q;
@@ -1256,6 +1332,8 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     props[i * 6 + 3] = H(c, x, y) + (onSidewalk ? SIDEWALK_Y : type === FT.speedBump ? ROAD_Y : 0.0);
     props[i * 6 + 4] = (rd.fxHead[k] / 256) * Math.PI * 2;
     props[i * 6 + 5] = type === FT.speedBump ? v : v & 127;
+    if (type <= FT.streetlightSolar) lampLook(lamps ??= lampAxes(c, s), props, i * 6);
+    else if (type === FT.busStopPole) busStopLook(lamps ??= lampAxes(c, s), props, i * 6);
   }
   if (n < s.furn.count) props = props.slice(0, n * 6);
 

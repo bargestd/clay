@@ -50,6 +50,10 @@ const ROAD_GROUP: GroupTool[] = [
   { id: 'drain.draw', label: 'Drain', icon: 'drain.draw', hint: 'click along the ground, Enter or a double-click ends it; an open U or V drain, a storm drain or a covered one' },
   { id: 'place.structure', label: 'Footbridge', icon: 'place.structure' },
   { id: 'road.surface', label: 'Road surface', icon: 'road.surface' },
+  // Accra Flight: street lights and traffic lights, one at a time (Kobina, 21 Oct 2026; src/editor/modules/poles.tsx)
+  { id: 'place.streetlight', label: 'Street Light', icon: 'place.streetlight', hint: 'click beside the road; turn it so its arm reaches over the road · its bracket, arms, lamp colour and solar panel in Properties' },
+  { id: 'place.sign', label: 'Road Sign', icon: 'place.sign', hint: 'click beside the road; it faces the traffic on that side · stop, give way, a speed limit, no entry, bus stop, a street name, a direction board on posts or over the road, and its lettering, in Properties' },
+  { id: 'place.signal', label: 'Traffic Light', icon: 'place.signal', hint: 'click at a junction or a crossing; turn it to face the traffic · it joins the signals there (or signals the junction), and vehicles stop for it · over the road or a corner post, and its heads, in Properties' },
 ];
 const INFRA_GROUP: GroupTool[] = [
   { id: 'place.bridge', label: 'Bridge', icon: 'place.bridge' },
@@ -88,6 +92,8 @@ const PLACE: { id: ToolId; label: string; icon?: string }[] = [
   { id: 'place.settlement', label: 'Settlement: click round it, Enter or a double-click closes it; lanes and plots laid out in one of the city\'s patterns, built like its own buildings', icon: 'settlement' },
   { id: 'place.powerline', label: 'Power Line: a run of the city\'s utility poles and cables; click the ground' },
   { id: 'place.fx', label: 'Effect: smoke, fire, dust, a fountain\'s spray or steam; click the ground' },
+  // Accra Flight: a flag on its pole (Kobina, 22 Oct 2026; src/editor/modules/flags.tsx)
+  { id: 'place.flag', label: 'Flag: a flagpole and its flag, flying with the wind; click the ground · its design, pole and size in Properties' },
 ];
 
 const MEDIA_GROUP: GroupTool[] = [

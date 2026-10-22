@@ -312,6 +312,40 @@ export interface SoundPlace {
   hidden?: boolean;
 }
 
+/** a street light or a traffic light placed in the editor (src/traffic/placedPoles.ts; Kobina, 21 Oct 2026), at a point
+ *  (local metres) facing `hd` (degrees clockwise from north: a street light's first arm reaches that way, over the
+ *  road; a signal's heads face that way, towards the traffic they control) */
+export interface PolePlace {
+  id: string; name?: string; kind: 'lamp' | 'signal'; x: number; y: number; hd: number;
+  /** a street light: its bracket, one or two arms, a solar panel, its lamps (orange sodium, or white LED, the angled
+   *  one's own) */
+  style?: 'curved' | 'angled'; heads?: 1 | 2; solar?: boolean; colour?: 'orange' | 'white';
+  /** a traffic light: a mast over the road with 2 to 4 heads, or a corner post with 1 to 4 */
+  signal?: 'over' | 'corner'; sets?: number;
+  /** a corner post's heads: each one's facing, in degrees from `hd` clockwise (as many as `sets`) */
+  faces?: number[];
+  hidden?: boolean;
+}
+
+/** a road sign placed in the editor (src/render/signs; Kobina, 22 Oct 2026): what it is, where it stands (local metres)
+ *  and the way its face looks (degrees clockwise from north: towards the traffic it is for); a speed limit's km/h, a
+ *  name plate's street, a board's rows (an arrow and the words, top to bottom) */
+export interface SignPlace {
+  id: string; name?: string; kind: 'stop' | 'giveway' | 'speed' | 'noentry' | 'busstop' | 'name' | 'board' | 'overhead';
+  x: number; y: number; hd: number; speed?: number; text?: string; rows?: { arrow: string; words: string }[];
+  hidden?: boolean;
+}
+
+/** a flag placed in the editor (src/render/flags; Kobina, 22 Oct 2026): its pole at a point (local metres, its foot
+ *  `lift` above the ground), its height and diameter at the foot (m), finish (0 galvanised, 1 white, 2 timber), a plinth;
+ *  its flag's length along the fly and height at the hoist (m) and its design (src/render/flags/designs.ts). It flies
+ *  with the wind */
+export interface FlagPlace {
+  id: string; name?: string; x: number; y: number; lift?: number;
+  height: number; diameter: number; finish: number; plinth?: boolean; fly: number; hoist: number; design: string;
+  hidden?: boolean;
+}
+
 /** a hand-built model moved, turned or hidden */
 export interface LandmarkEdit { dx?: number; dy?: number; turn?: number; hidden?: boolean; scale?: [number, number, number] }
 
@@ -373,6 +407,12 @@ export interface WorldEditsData {
   /** assets placed in the editor, and the models imported there */
   assets?: AssetPlace[];
   assetFiles?: AssetFile[];
+  /** street lights and traffic lights placed in the editor */
+  poles?: PolePlace[];
+  /** flags placed in the editor */
+  flags?: FlagPlace[];
+  /** road signs placed in the editor */
+  signs?: SignPlace[];
   /** fuel stations moved, turned, resized or rebranded in the editor (src/editor/modules/fuel.tsx), by station id:
    *  what differs from src/fuel/stations.gen.ts (src/fuel/types.ts FuelEdit) */
   fuel?: Record<string, FuelEdit>;

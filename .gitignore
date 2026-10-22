@@ -34,3 +34,8 @@ docs/screens/east/
 
 # this session's look-dev and check shots (buildings, vehicles, sea life, god rays): not kept (no screenshots in git)
 docs/screens/looks/
+
+# the street lights and signals session's look-dev and check shots (tools/poles): not kept (no screenshots in git)
+docs/screens/poles*/
+docs/screens/flags*/
+docs/screens/signs*/

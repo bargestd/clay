@@ -19,6 +19,11 @@
 // For a simulation of many vehicles (Rust in a worker, perf-rust-wasm): take `approachTable()` once, keep the stop
 // lines on the lanes, and work each light out from three numbers and the clock, as the heads' shader does:
 //   p = (time - greenStart) mod cycle;  green while p < green, amber while p < green + amber, red after.
+//
+// Sites can come and go while the game runs (Kobina, 21 Oct 2026: a traffic light placed in the editor joins the signal
+// system): addSite() appends one, removeSite() empties one and keeps its index (so every other index holds), and the
+// heads of a site may change (a placed light adds its own). Each change bumps `version`, which the heads' renderers
+// watch (src/traffic/signalHeads.ts, signalPoles.ts); src/traffic/placedPoles.ts makes these changes.
 
 export interface SignalApproach {
   /** the stop line's middle, local metres */
@@ -41,6 +46,12 @@ export interface SignalHead {
   mast: number;
   /** 1 = stands on a raised sidewalk */
   sw: number;
+  /** a mast's heads over the carriageway, 2 to 4 (none: one a lane of its approach, as the pipeline placed it) */
+  sets?: number;
+  /** heads with the same number stand on one post (a placed corner light's); none: posts close together are merged */
+  pole?: number;
+  /** the placed light it belongs to (world.json `poles`), its own facing and style kept there */
+  placed?: string;
 }
 export interface SignalSite {
   id: number;
@@ -55,6 +66,10 @@ export interface SignalSite {
   ped: boolean;
   approaches: SignalApproach[];
   heads: SignalHead[];
+  /** set while the game runs (a placed light's junction), not from signals.json */
+  placed?: boolean;
+  /** taken away: no approaches, no heads (its index stays) */
+  dead?: boolean;
 }
 export interface SignalData { v: number; amber: number; allRed: number; sites: SignalSite[] }
 
@@ -72,30 +87,55 @@ export class Signals {
   /** the signals' clock, seconds: advance it with tick() by the simulation's time step */
   time = 0;
   /** per site: cycle length, and when each stage's green begins within the cycle */
-  readonly cycle: Float32Array;
-  private readonly start: Float32Array[];
+  readonly cycle: number[] = [];
+  private readonly start: Float32Array[] = [];
   private readonly grid = new Map<number, [number, number][]>();      // cell -> (site, approach) by stop-line position
+  /** bumped by every change to the sites or their heads */
+  version = 0;
 
   constructor(data: SignalData) {
-    this.sites = data.sites;
+    this.sites = [];
     this.amber = data.amber;
     this.allRed = data.allRed;
-    this.cycle = new Float32Array(this.sites.length);
-    this.start = [];
-    this.sites.forEach((s, si) => {
-      const st = new Float32Array(s.stages.length);
-      let t = 0;
-      s.stages.forEach((g, k) => { st[k] = t; t += g + this.amber + this.allRed; });
-      this.cycle[si] = t;
-      this.start.push(st);
-      s.approaches.forEach((a, ai) => {
-        const key = this.key(a.x, a.y);
-        let list = this.grid.get(key);
-        if (!list) this.grid.set(key, list = []);
-        list.push([si, ai]);
-      });
-    });
+    for (const s of data.sites) this.addSite(s);
+    this.version = 0;
   }
+
+  /** a site more (its index): its cycle and stages' starts worked out, its stop lines in the grid */
+  addSite(s: SignalSite): number {
+    const si = this.sites.length;
+    this.sites.push(s);
+    const st = new Float32Array(s.stages.length);
+    let t = 0;
+    s.stages.forEach((g, k) => { st[k] = t; t += g + this.amber + this.allRed; });
+    this.cycle.push(t);
+    this.start.push(st);
+    s.approaches.forEach((a, ai) => {
+      const key = this.key(a.x, a.y);
+      let list = this.grid.get(key);
+      if (!list) this.grid.set(key, list = []);
+      list.push([si, ai]);
+    });
+    this.version++;
+    return si;
+  }
+
+  /** a site taken away: its stop lines out of the grid, no approaches or heads; its index stays (dead) */
+  removeSite(si: number): void {
+    const s = this.sites[si];
+    if (!s || s.dead) return;
+    for (const a of s.approaches) {
+      const key = this.key(a.x, a.y), list = this.grid.get(key);
+      if (list) this.grid.set(key, list.filter(([k]) => k !== si));
+    }
+    s.approaches = [];
+    s.heads = [];
+    s.dead = true;
+    this.version++;
+  }
+
+  /** heads changed at a site (a placed light's added or taken away) */
+  touch(): void { this.version++; }
 
   private key(x: number, y: number): number { return (Math.floor(x / CELL) + 512) * 4096 + Math.floor(y / CELL) + 512; }
 

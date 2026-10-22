@@ -143,7 +143,7 @@ function matOf(m: THREE.MeshStandardMaterial): MatData {
 let gltf: { parseAsync(data: ArrayBuffer, path: string): Promise<{ scene: THREE.Group }> } | null = null;
 
 /** a model made: the kit's own, Clay's procedural made over, or a GLB loaded (null: nothing makes it) */
-export async function makeTemplate(id: string, def: ModelDef | null): Promise<TemplateData | null> {
+export async function makeTemplate(id: string, def: ModelDef | null, o: { flags?: boolean } = {}): Promise<TemplateData | null> {
   const parts: PartData[] = [], box = new THREE.Box3();
   let bytes = 0;
   const add = (g: THREE.BufferGeometry | null, slot: Slot, material?: MatData) => {
@@ -155,7 +155,7 @@ export async function makeTemplate(id: string, def: ModelDef | null): Promise<Te
     parts.push(partOf(g, slot, material));
   };
   if (isKit(id) && id !== 'accra/placeholder') {
-    const k = kitModel(id);
+    const k = kitModel(id, o);
     if (k) {
       const { single, double } = k.done();
       add(single, 'kit'); add(double, 'kitD');

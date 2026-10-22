@@ -51,6 +51,8 @@ function show(lid: string, p: LandmarkPlacement): void {
   if (!l) return;
   const t = host().terrain, [ax, ay] = l.anchor;
   placeLandmark(objectsOf(lid), l.anchor, p, t.heightAt(ax + (p.dx ?? 0), ay + (p.dy ?? 0)) - t.heightAt(ax, ay));
+  // (its flags with it: src/render/flags/landmarkFlags.ts)
+  host().landmarkFlags?.refresh(lid, p);
 }
 
 const ray = new THREE.Raycaster();

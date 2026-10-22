@@ -23,7 +23,7 @@ export type PlaceRequest =
   | { id: number; type: 'init'; terrain: TerrainData; classes: Classes | null; frame: FrameInfo; dataRoot: string }
   | { id: number; type: 'classes'; classes: Classes }
   | { id: number; type: 'sculpt'; tiles: Record<string, Float32Array | null> }
-  | { id: number; type: 'template'; asset: string; def: ModelDef | null }
+  | { id: number; type: 'template'; asset: string; def: ModelDef | null; /** a canoe without its flags (the flag asset's) */ noFlags?: boolean }
   | { id: number; type: 'batches'; list: AssetPlace[] }
   | { id: number; type: string; [k: string]: unknown };
 
@@ -152,7 +152,7 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
       }
       case 'template': {
         const r = m as Extract<PlaceRequest, { type: 'template' }>;
-        const t: TemplateData | null = await makeTemplate(r.asset, r.def);
+        const t: TemplateData | null = await makeTemplate(r.asset, r.def, { flags: !r.noFlags });
         if (t) models.set(r.asset, { box: t.box, fit: t.fit, kit: t.parts.some((p) => p.slot === 'kit' || p.slot === 'kitD') });
         return reply(m.id, t, t ? transferOf(t) : []);
       }

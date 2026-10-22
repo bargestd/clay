@@ -1,0 +1,132 @@
+[
+ {
+  "id": "jn-a",
+  "name": "signal site 99338878: approach 0, eye level 28 m back from the stop line",
+  "x": 2110.4,
+  "y": -6142.3,
+  "heading": 37.4,
+  "agl": 1.7,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "jn-a-air",
+  "name": "signal site 99338878 from 35 m, the same approach",
+  "x": 2090.9,
+  "y": -6167.8,
+  "heading": 37.4,
+  "agl": 35,
+  "pitch": -25,
+  "back": 0
+ },
+ {
+  "id": "jn-b",
+  "name": "signal site 30936304: approach 1, eye level 28 m back from the stop line",
+  "x": 3458.5,
+  "y": -1638.7,
+  "heading": 302.5,
+  "agl": 1.7,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "jn-b-air",
+  "name": "signal site 30936304 from 35 m, the same approach",
+  "x": 3485.5,
+  "y": -1655.9,
+  "heading": 302.5,
+  "agl": 35,
+  "pitch": -25,
+  "back": 0
+ },
+ {
+  "id": "jn-c",
+  "name": "signal site 4457141640: approach 0, eye level 28 m back from the stop line",
+  "x": 4678.8,
+  "y": -575.3,
+  "heading": 14.7,
+  "agl": 1.7,
+  "pitch": 4,
+  "back": 0
+ },
+ {
+  "id": "jn-c-air",
+  "name": "signal site 4457141640 from 35 m, the same approach",
+  "x": 4670.7,
+  "y": -606.3,
+  "heading": 14.7,
+  "agl": 35,
+  "pitch": -25,
+  "back": 0
+ },
+ {
+  "id": "liberation-eye",
+  "name": "Liberation Road: eye level along the road",
+  "x": 4403,
+  "y": -1712,
+  "heading": 192,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "liberation-kerb",
+  "name": "Liberation Road: the kerb, GTA-reference framing",
+  "x": 4403.5,
+  "y": -1712.1,
+  "heading": 220,
+  "agl": 1.5,
+  "pitch": -24,
+  "back": 0
+ },
+ {
+  "id": "ring-eye",
+  "name": "Ring Road Central: eye level along the road",
+  "x": 1089.9,
+  "y": -4328.8,
+  "heading": 77,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "independence-eye",
+  "name": "Independence Avenue: eye level along the road",
+  "x": 2859.7,
+  "y": -4986.1,
+  "heading": 208,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "knave-eye",
+  "name": "Kwame Nkrumah Avenue: eye level along the road",
+  "x": 695.8,
+  "y": -5253.7,
+  "heading": 163,
+  "agl": 1.7,
+  "pitch": -6,
+  "back": 0
+ },
+ {
+  "id": "ring-air",
+  "name": "ring: from 120 m, along the road",
+  "x": 1089.5,
+  "y": -4326.9,
+  "heading": 77,
+  "agl": 120,
+  "pitch": -42,
+  "back": 110
+ },
+ {
+  "id": "liberation-air",
+  "name": "liberation: from 120 m, along the road",
+  "x": 4405,
+  "y": -1712.4,
+  "heading": 192,
+  "agl": 120,
+  "pitch": -42,
+  "back": 110
+ }
+]

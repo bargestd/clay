@@ -1,0 +1,258 @@
+# Street lights and traffic signals session
+
+## 21 Oct 2026: proper street lights and traffic lights on High and Ultra, placeable, joining the signals
+
+Kobina, with six reference pictures (two street-light styles, solar ones, a mast over the road in Accra, a corner post
+with clustered heads): "replace all street lights and traffic lights to proper ones. the ones we have look toyish and
+only good for low-medium but not high. most of the street lights I've checked are also facing the wrong side (pointing
+in alignment to the road instead of across)." Street lights: two styles (curved and angled straight bars), one or two
+lights, orange by default or white (the angled one's default). Traffic lights: over the road (2 to 4 sets) and road
+corner (1 to 4), working with the signal system. Round poles, painted metal (green signals, white street lights). High
+and Ultra; placeable and customisable in the Properties dock; a placed traffic light joins the signals and vehicles
+obey it. Perf rules as always.
+
+### What was wrong with the facing
+
+The pipeline (roads.py furniture) gives an OSM-mapped lamp (variant 1) heading 0, north, whatever its road, and a
+double on a median the road's own direction (`atan2(tx, ty)`), so its two arms ran along the road. The stage's own
+singles were right (they face their road). Fixed in the road worker where each chunk's furniture is decoded
+(src/gen/roads.ts `lampLook`): a mapped lamp is turned to the nearest carriageway centre line (the wear axes, line
+kind 40, which every pack has), a double whose arms run along its road is turned across it. Every preset gets it
+(Low and Medium's old lamps face right too). The same pass picks each lamp's look from its road's seed, so a road's
+lamps match: curved or angled (a double is more often curved, a single more often angled), white on an angled or solar
+one, else sodium orange. roads.py itself still writes the old headings; the worker corrects them, so a rebake changes
+nothing. (Moving the correction into roads.py is the right place in the end; it needs a roads + pack run.)
+
+### Built
+
+- `src/render/kit/poles.ts`: the models in the props kit (painted sheet steel scan, its paint tinted; galvanised
+  fittings; concrete plinth): street light (curved: arms springing just under the pole's top and sweeping up to a long
+  flat paddle luminaire; angled: straight arms raked 19 degrees, a gusset each, a slim LED head with fins), 1 or 2
+  arms, optional solar panel (and battery box), near and far levels; signal pole (mast with tie rod and an arm for 2 to
+  4 heads 2.2 m apart, arm at 6.6 m; corner post 3.7 m); signal head (black housing, three lenses, visors, black
+  backplate edged white; hung from an arm or on a post bracket; a far level of 150 triangles). Lenses carry their kind
+  in the vertex metal byte. Kobina, later the same day: "the over traffic lights should be made of galvanised steel
+  look": the masts are bare galvanised steel now; the corner posts stay green.
+- `src/render/kit/streetMaterial.ts`: the kit material plus one instance vec4: a lamp's colour (dark by day, lit at
+  night), or a head's approach timing, the lit lens worked out in the vertex shader from the signals' clock exactly as
+  signalHeads.ts does. One program (`propskit-street`) for all of it, warmed at load.
+- `src/render/streetLights.ts`: the city's lamps (Props hands it each chunk's furniture: `props.lights`) and placed
+  ones, one InstancedMesh per archetype (style x arms x solar) per level, re-sorted into near/far when chunks change or
+  the camera has moved 25 m. Near within `Quality.streetPoles` m (High 140, Ultra 220), shadows with the props.
+- `src/traffic/signalPoles.ts`: High and Ultra's signals. Builds poles from the sites' heads: a mast head becomes a
+  mast with its approach's lanes (2 to 4) as sets, posts within 2.5 m become one post with their heads round it; a
+  placed light's own sets and post grouping come through `SignalHead.sets` / `.pole`. Gathered within signalRadius
+  every 60 m as signalHeads.ts was. Rebuilt when `Signals.version` changes.
+- `src/traffic/signals.ts`: sites can be added and removed while running (`addSite`, `removeSite` keeps indices,
+  `touch`, `version`). `signalHeads.ts` (Low/Medium) rebuilds on a version change.
+- `wasm/accra-sim/src/placed.rs`: `signal_probe(x, y, reach)` (the junction nearest: its node cluster, every road
+  entering from outside with its stop line where vehicles already wait, `nrad`; or with no junction, the road both ways
+  3 m short of the point, a crossing), `signal_set(des, stops, timing)` (appends approach timing, sets `esig`/`esigs`;
+  never overrides traffic.bin's), `signal_clear`. `Graph.appr_city` marks the city's approaches. Vehicles (veh.rs) and
+  people (ped.rs) obey them as any signal.
+- `src/traffic/simSignals.ts` (the worker's side: sigProbe / sigSet / sigClear messages; life.ts attaches its worker
+  when the lane graph is in) and `src/traffic/placedPoles.ts` (world.json `poles`: lamps go to Props as chunk -1; a
+  traffic light joins the site it stands at (city's or placed, within r + 20 m), else a site is made from the probe,
+  staged by axis like roads.py (green by lanes 24/30/38 s, a single axis gets the 14 s pedestrian stage), timed into
+  the simulation; without street life a site of its own heads' approaches, remade from the lane graph when the
+  simulation attaches. Each head picks the approach coming towards it).
+- Editor: `src/editor/modules/poles.tsx` (Street Light and Traffic Light tools in the Roads group; a new light faces the
+  road nearest: a lamp's arm over it, a signal facing the traffic on its side, right-hand traffic; move on the ground,
+  turn with the gizmo's ring; Layers group "Street lights and signals"), `src/editor/panels/pole.tsx` (bracket, lights,
+  lamps colour, solar, facing; kind, heads, each corner head's facing, what it joined). Seams: Clay's types.ts (kind
+  `pole`, tools), placement.ts, Toolbar.tsx ROAD_GROUP; icons drawn in lucide's manner (icons.tsx).
+- `Quality.streetPoles` (Low 0, Medium 0, High 140, Ultra 220; `?poles=0|1`, `?qset=streetPoles:`).
+
+### Checks
+
+- `cargo run --release --example sigcheck -- <traffic.raw> x y [s]` (wasm/accra-sim/examples/sigcheck.rs): two runs of
+  the real graph from one seed, without and with the junction signalled red for 60 s. Oxford Street (4210, -5434):
+  0 vehicles held for a signal without; with it the queue on its 3 approaches grew to 6 (2 standing at the line),
+  cleared after the green at 60 s. Independence Avenue (2859, -4986), 4 approaches: up to 18 queued, 3 at the lines;
+  released on green.
+- `node tools/poles/editcheck.mjs`: real clicks with both tools at the Oxford Street junction; all passed, no page
+  errors: placed, faced (mast 189 deg, the lamp 279 deg with its arm over the road), joined ("Signals this junction
+  (3 approaches in 2 stages)"), `Signals.ahead` finds a stop line on every approach, Properties shows both panes,
+  kind change reaches world.json, 3 corner heads each on their own approach, delete takes the site away, undo brings
+  it back. world.json on disk not touched (no Save).
+- `node tools/poles/poleshots.mjs [--night]`: every model on Black Star Square, close and as the reference pictures
+  frame them. Side-by-side with the references: shapes match; differences left: the reference mast's heads hang a little lower
+  against the pole (mine keep 5.2 m clearance), the reference corner heads have full round visors (mine half cowls).
+- Poses: tools/poles/poses.json (three signal sites' approaches at eye level and from 35 m, the wear poses' streets).
+
+### Cost (perf-gate)
+
+Triangles: street lights 676 to 1,512 near, 124 to 308 far; mast 460, post 352; head 836 to 936 near, about 150 far.
+Building all 24 geometries: 16 ms once, at load. The road worker's facing pass: 0.15 ms a dense chunk (60 lamps,
+1,120 segments; `tsx` microbenchmark of the same function). Main thread on the page: the lamps' re-sort and the
+signals' gather under 0.1 ms (the timer's resolution), a signals rebuild 0.3 to 0.4 ms on a change of sites only.
+
+`node tools/poles/polesprof.mjs --inpage --q=high --pairs=8` (one page, the street program's material hidden and
+shown in turn, 8 pairs of 120 frames, median of the pairs' differences; M3 Pro, Chromium, 1920x1080, load average
+about 5): junction jn-a (the busiest: 45 signal poles and 169 lamps in range) +0.3 ms over drawing none of them; jn-b
++0.1; Ring Road eye level +0.1; Liberation Road +0.1; Ring Road from 120 m +0.0. Draws +11 to +29 there. Split at
+jn-a: signals +0.1, lamps +0.1 (noise floor about 0.2). Ultra (2560x1440): -0.1 to +0.3 on 23 to 32 ms frames.
+The page-level A/B (3 rounds, `polesprof.mjs` without --inpage) was within its own noise on both presets.
+
+Bench flight, High, same build, `--qset=streetPoles:0` against on (docs/perf/2026-10-21-poles3-high-streetPoles-0
+and -poles4-high): p50 8.5 -> 8.5 ms, p99 17.8 -> 17.8, draws max 797 -> 801, triangles max 8.25 -> 8.25 M, GPU
+578 -> 587 MB, download to flyable 9.46 -> 9.47 MB, 2 frames over 33 ms in both; High fails its gate either way (p50,
+p99, worst, triangles, as before this work). Two things the bench caught and that are fixed: the kit's textures (1.6
+MB and the KTX2 transcoder) loaded before flyable (11.64 MB to flyable; now after it, the layers' mean colours until
+then: kitMeans in kit/material.ts), and a 34 to 38 ms frame at 76 s seen in the new runs only (each archetype's first
+draw in flight; every archetype is now built and drawn once at load, src/render/warm.ts's way).
+
+### Not done / open
+
+- The editor-drawn roads' own furniture (flight-sim's lamps and signals, `Quality.drawnRoads` 2) is not replaced.
+- Night ground light is still painted warm along roads (src/gen/nightPainter.ts): a white LED lamp's head is white,
+  its pool on the ground is not.
+- A placed light's height follows the ground when the list changes, not on a sculpt stroke under it.
+
+## 22 Oct 2026: flags, one asset
+
+Kobina: "rebuild the flags in the game ... too basic for high and ultra. let's build a flag asset (pole and fabric),
+instance-able with changeable design on fabric. the fabric has to wave in close ups very well and with degrading
+waviness and mesh density by distance. 6 LODs. pole (diameter and height) can be sized as we want. we'll replace the
+flags at jubilee house, supreme court, university of Ghana entrance, and the canoes with this". Kobina believed they came
+from one shared instance; they did not: each was modelled into its own model as flat quads (two triangles a band) on a
+lathe pole: Jubilee House (one on the roof, ten in the forecourt rows), the Supreme Court (one on a plinth), the UG gate
+(fourteen), and the canoe kit model (three a canoe).
+
+### Built
+
+- `src/render/flags/flags.ts`: the asset. A pole of unit size made the instance's height and diameter in the vertex
+  shader (tapering shaft, truck and ball finial, a plinth if asked; galvanised, white or timber), and a fabric grid placed
+  and moved entirely in the vertex shader: it flies downwind from the pole's top (Weather.state's wind; a 4.5 m/s
+  south-westerly when no weather is set), droops as the wind drops (the fly's line integrated in closed form), and waves
+  in four octaves of travelling waves slanted across the hoist (the big fold sharpened with its second harmonic and
+  breathing; ripples gathering at the free end), quickening with the wind, with gusts; normals from the same function
+  (finite differences). Weave close up, the sun through the cloth from behind, the street light at night. Six fabric
+  levels: grids 64x40, 36x24, 20x12, 10x6, 4x3, 2x1, switching at 8, 22, 55, 110, 220 m from the camera per metre of fly
+  (x Quality.flags); each octave fades out before the level that cannot carry it takes over; nothing past 450 m a metre
+  of fly. Two pole levels. Instances: a frame (a placement's, or a canoe's), the pole's foot in it, pole, cloth, design,
+  seed, and for an afloat canoe its hull's buoyancy (the same heave, pitch and roll as kit/material.ts FLOAT_NORMAL).
+  The levels are chosen on the page when the camera has moved 4 m; buffers sized from the start (CAPS).
+- `src/render/flags/designs.ts`: 15 designs drawn on a canvas into a texture array (3:2, Quality.flagTex wide): Ghana's
+  (the star as tall as the gold band), the UG gate's six band flags as its model had them, eight canoe flags.
+- Landmarks: `blender/lib/accra.py` `write_flags` (landmarks/<id>.flags.json beside the GLB); the three scripts write
+  flags and model none (diffed: only the flags, their poles and the court's plinth left the GLBs). Rebuilt with
+  `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python blender/landmarks/<script>.py` and
+  copied into public/data/v1/landmarks (old GLBs in the session scratchpad). `src/render/flags/landmarkFlags.ts` stands
+  them as the landmark attaches (main.ts wraps the landmark layer), placed as the landmark is (editor moves and turns:
+  modules/landmarks.tsx calls `refresh`).
+- Canoes: `kit/models.ts` CANOE_FLAGS (bow, stern, amidships from the hull's own section function) and `kitModel(id,
+  { flags: false })`; the place worker's template request carries `noFlags`; `placedAssets.ts` hands each whole canoe's
+  three flags to the asset (designs by where it lies), with its batch's buoyancy attributes (`onBuoy` when they change).
+- Editor: the Flag tool (place.flag), `modules/flags.tsx`, `panels/flag.tsx` (design, flag length and height; pole
+  height, diameter, finish, plinth, foot above the ground), world.json `flags`; the game reads them too (main.ts).
+- `Quality.flags` (Low 0, Medium 0, High 1, Ultra 1.4; `?flags=0|1`), `Quality.flagTex` (256, 256, 512, 768). With 0
+  the landmarks fly none and the canoes keep their own.
+
+### Checks
+
+- `node tools/flags/flagshots.mjs [--burst] [--night]`: test flags on Black Star Square, close to far; waving between
+  frames 0.2 s apart. `node tools/flags/flaglod.mjs && python3 tools/flags/flaglod.py`: each switch shot with the clock
+  and camera still: levels 0-3 show no change at their switches (23, 63, 158, 316 m for a 2.9 m flag); the last (632 m,
+  4 px at normal zoom) straightened the droop a little with one quad, now two.
+- `node tools/flags/canoeshots.mjs`: four canoes off the square (none are placed in world.json yet), flags on the sand
+  and afloat. `node tools/flags/editcheck.mjs`: the Flag tool by clicks: placed, Properties, change to world.json,
+  delete, undo: all passed, no page errors. Landmark shots: tools/flags/poses.json with tools/m5shots.mjs.
+
+### Cost
+
+Fabric triangles by level 5,120 / 1,728 / 480 / 120 / 24 / 4; pole about 450 near, 40 far. `tools/flags/flagsprof.mjs`
+(one page, the flags hidden and shown in turn, 8 pairs, median of the pairs' differences; High, 1920x1080, load 5 to
+11): Supreme Court +0.2 ms, UG gate +0.4 (fourteen mid-distance flags; the fabric's shadows then limited to the two
+nearest levels), Jubilee House +0.0 / +0.2, canoes +0.1, nothing in range +0.0; draws +4 to +11. `update()` 1.2 us a
+frame. Ultra could not be read (its control pose moved +1.8 ms with nothing drawn). Bench flight, High, quiet machine
+(load 3.5 to 6.6), flags on vs off: p50 8.7 / 9.0 vs 8.8 / 9.0 ms, p99 18.2 / 19.4 vs 19.2 / 21.3, frames over 33 ms 0 / 3
+vs 3 / 32; earlier runs under load 10 to 28 were unusable. Time to flyable unchanged (4.7 to 6.0 s both ways, one 14.8 s
+outlier with a different byte count). GPU memory +14 MB (the designs at 512 px with mips, the buffers).
+My slip: one `npm run build` wrote the shared dist/ (a build of the same working tree) instead of dist-poles.
+
+## 22 Oct 2026: road signs, small and direction boards; the old signs' facing
+
+Kobina: "1. the road signs (both small ones like stop, bus stop, bus top, speed limit and large ones like directional
+one). 2. also let's fix the current signs they's also pointing in the wrong directions like the old street lights".
+
+### What was wrong with the facing
+
+`scratchpad/signfacing.ts` (tsx; decodes every road pack and measures each sign's heading against the nearest
+carriageway axis, kind 40): the bus stop poles (PROP 10) were the wrong ones, 1,785 of 2,040 facing across the road
+(the pipeline gives OSM-mapped stops heading 0). Stop and give way signs face their minor road's traffic, the shelters
+face the road: right. There are no speed limit signs in the data.
+
+Fixed in the worker for every preset: `src/gen/roads.ts` `busStopLook` turns each pole to face the traffic coming along
+its side of the nearest axis within 25 m (vehicles keep right; on a one-way road, the way it runs). `lampAxes` now
+keeps the one-way bit with each segment (6 floats).
+
+### Built
+
+- `src/render/signs/faces.ts`: the faces. Fixed designs drawn once on a canvas into a 256 px texture array (STOP, give
+  way, speed limits 30/50/60/80/100, no entry, bus stop: Ghana's British pattern); lettering (street names, a board's
+  rows: arrow and words, white on green) drawn into 8:1 layers of a second array only while a sign that shows it is
+  near, 48 layers given out by text, least recently used first (`TextLayers`, one layer's upload when drawn).
+- `src/render/signs/signs.ts`: `RoadSigns`. Eight shapes (stop octagon, give way triangle, round, bus stop plate, name
+  plate, two- and three-row boards on two posts, an overhead board on a galvanised mast with an arm over the lanes);
+  each a round post, an extruded plate with a rim, the printed face and clamps; two levels (10-sided posts and the rim
+  near, 4-sided far). One instanced mesh a shape a level, one material (galvanised metal, retroreflective sheeting;
+  at night the street light's pool, a little stronger on the sheeting). Records come from the road packs (PROP 6-10,
+  which the props then leave to it), from the game's own junction signs and from the editor; sorted near/far when the
+  camera has moved 20 m (`Quality.roadSigns` m of full detail, 700 m for the far level; caps 48 / 160 a shape). Name
+  plates take their street from `labels.roadAt` 9 m behind them.
+- `src/render/signs/roadside.ts`: the signalised junctions' signs: on each main approach (trunk, primary, secondary and
+  links, 2 lanes or more) a direction board 35 m before the stop line on the right (an overhead board 45 m back over 3
+  lanes or more on trunk and primary roads), a row for each way out (arrow from the turn), naming a far town and a near
+  district in that direction from places.json (within 40 degrees of the bearing); a speed limit 35 m further back (100
+  motorway, 80 trunk, 50 in the city). None where it would stand on another approach's carriageway, or within 6 m of
+  one running the same way (two carriageways in side by side, the painted gore between them: found on Patrice Lumumba
+  Road): 178 boards and 181 limits stand, of 207 / 207.
+- Editor: the Road Sign tool (Roads group, before the Traffic Light): `modules/signs.tsx`, `panels/sign.tsx` (kind,
+  limit, street name, a board's three rows of arrow and words, facing); a new sign faces the traffic on its side of the
+  nearest road. world.json `signs`; the game puts them up too (main.ts).
+- `Quality.roadSigns` (Low 0, Medium 0, High 70, Ultra 110; `?signs=0|1`), `Quality.signText` (48, 48, 64, 96 px a text
+  layer). With 0 the props draw their own low-detail signs and there are no boards.
+
+### Checks
+
+- `node tools/signs/signshots.mjs [--night]`: one of each on Black Star Square, close and from a driver's distance.
+- `node tools/signs/cityshots.mjs [--boardsOnly] [--night]`: junction boards from 45 m before them, and the city's
+  signs at tools/signs/poses.json.
+- `node tools/signs/editcheck.mjs`: the Road Sign tool by clicks on a road's kerb: put up facing the traffic on its side
+  (95 against 95 expected), Properties, a board reaching world.json, delete, undo: all passed, no page errors.
+- Night (`--night` on both shot tools): the faces take the street lights' pools and fall dark away from them.
+
+### Cost
+
+A sign is 73 to 198 triangles near (10-sided posts, rims), 25 to 80 far; 16 instanced meshes (8 shapes x 2 levels),
+one program (warmed at load). `tools/signs/signsprof.mjs --inpage` (one page, the signs' material hidden and shown in
+turn, 6 pairs of 120 frames, median of the pairs' differences; High, 1920x1080, M3 Pro, load 8 to 10): board-a -0.1 ms,
+board-b +0.0, jn-a -0.2, jn-b +0.1, liberation-eye +0.1, ring-eye +0.0, ring-air +0.2: nothing above the noise; draws
++10 to +19 (all passes), triangles +0.02 to +0.08 M. The page A/B (`signsprof.mjs --rounds=3`, roadSigns 0 against 70)
+was too noisy to read (rounds of one variant 1.9 ms apart, streaming left the pages with different draw counts):
+-1.2 to +0.6 ms. GPU memory +10 to +14 MB (designs 3.2 MB, 48 text layers 8.4 MB on High, 19 MB on Ultra). Main thread:
+the refresh (camera moved 20 m) under 0.1 ms median, 0.4 ms worst of 60 (a new text layer drawn), 380 to 430 signs
+loaded at the junction poses; between refreshes under 0.1 us a frame. Bench flight not run (the machine stayed at load
+8 to 10 all session, where it gave unusable runs before).
+
+### Not done / open
+
+- Bus shelters (PROP 11) keep their old model; their facing was right.
+- The boards' destinations are a heuristic (places.json by bearing), not Accra's real boards; Kobina can place and
+  letter their own with the Road Sign tool. Generated signs are not editable one by one.
+- Drawn roads (src/editor drawn roads) get no signs of their own.
+- Low and Medium keep the props' low-detail signs; the bus stop facing fix applies to them too.
+
+## 22 Oct 2026: committed (street lights and signals, flags, road signs)
+
+On Kobina's word, one commit of this session's files and hunks only, through a temporary index (HEAD, then the new
+files, and each shared file as HEAD plus this session's hunks: main.ts, quality.ts, worldEdits.ts, placedAssets.ts,
+kit/models.ts and material.ts, life.ts, layout.ts, the workers, the editor's registrations, Clay's Toolbar, accra.py).
+Other sessions' hunks in those files stay uncommitted in the working tree (the freeze frame, the editor overlay and
+holds, floating marks and broken canoes, cars and drivers, the landmarks' hedges). The sim wasm in the commit was
+built from the committed Rust (`npm run wasm -- sim` in a scratch checkout), not the working tree's; sigcheck.rs is
+committed in HEAD's model layout (3 numbers a model; the working tree's copy uses the 5 of the uncommitted cars work).
+Checked on the scratch checkout: typecheck, `vite build` and `EDITOR=1 vite build`, sigcheck at Oxford Street (as
+before: a queue of 6, 2 at the line, cleared on green), the three editor checks on its own dev server (all passed, no
+page errors), Low and Medium loading with the three off (no page errors).

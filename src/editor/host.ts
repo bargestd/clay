@@ -37,6 +37,10 @@ import type { CityLayer, CityLayerStats } from '../stream/cityLayers';
 import type { Labels } from '../ui/labels';
 import type { PerfOverlay } from '../ui/perf';
 import type { GenPool } from '../workers/pool';
+import type { PlacedPoles } from '../traffic/placedPoles';
+import type { Flags } from '../render/flags/flags';
+import type { RoadSigns } from '../render/signs/signs';
+import type { LandmarkFlags } from '../render/flags/landmarkFlags';
 
 /** what the status bar shows about the flight, read twice a second */
 export interface FlightReadout {
@@ -91,6 +95,13 @@ export interface EditorHost {
   weather(): Weather;
   /** the effects placed in the editor (src/render/fx.ts: smoke, fire, dust, spray, steam), made the first time asked */
   fx(): Promise<Fx>;
+  /** the street lights and traffic lights placed in the editor (src/traffic/placedPoles.ts): set it the list on a change */
+  poles: PlacedPoles;
+  /** the flags (src/render/flags; Quality.flags 0: none): the editor's placed ones as a group, and the landmarks' */
+  flags: Flags | null;
+  /** the road signs (src/render/signs; Quality.roadSigns 0: none): the editor's placed ones as a group */
+  signs: RoadSigns | null;
+  landmarkFlags: LandmarkFlags | null;
   /** the ambient sound (src/sound/ambience.ts: the sounds placed and the weather's); null with Quality.sounds 0 */
   ambience: Ambience | null;
   /** the sculpting's texture on the terrain (src/render/sculptAtlas.ts), made the first time it is asked for (the

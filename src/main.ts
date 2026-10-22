@@ -6,7 +6,8 @@ import { DATA_ROOT, fetchJson, type Bookmark, type Landmark, type Manifest, type
 import { TerrainSampler, type TerrainData } from './gen/terrainSampler';
 import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
-import { Streaming } from './stream/streaming';
+import { Streaming, type LayerSpec } from './stream/streaming';
+import { LANDMARKS } from './hero/landmarks.gen';
 import { buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
@@ -20,6 +21,14 @@ import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
 import { Props } from './render/props';
+import { StreetLights } from './render/streetLights';
+import { Flags, placedFlags } from './render/flags/flags';
+import { RoadSigns, placedSigns } from './render/signs/signs';
+import { junctionSigns } from './render/signs/roadside';
+import { LandmarkFlags } from './render/flags/landmarkFlags';
+import { kitTextures } from './render/kit/material';
+import { PlacedPoles } from './traffic/placedPoles';
+import { SignalPoles } from './traffic/signalPoles';
 import type { Vegetation } from './render/vegetation';
 import type { GrassBlades } from './render/grass';
 import { vegLayer, type VegIndex } from './veg/layer';
@@ -96,6 +105,19 @@ interface AccraApi {
   editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; host?: EditorHost };
   /** traffic: the signal controllers (src/traffic/signals.ts), once signals.json has loaded */
   traffic?: { signals: Signals };
+  /** the road signs (src/render/signs), for scripted checks */
+  signs?: RoadSigns | null;
+  /** the flags (src/render/flags), for scripted checks */
+  flags?: Flags | null;
+  /** the terrain's height at local (x, y) m, and the weather (made if there is none), for scripted checks */
+  groundAt?(x: number, y: number): number;
+  /** the editor's placed assets (made if there are none), for scripted checks */
+  assets?(): Promise<PlacedAssets>;
+  /** the view's vertical field (degrees), for look-dev at a distance (none: as it was) */
+  setFov?(deg?: number): void;
+  weather?(): Weather;
+  /** street lights and signal poles (src/render/streetLights.ts, src/traffic/signalPoles.ts, placedPoles.ts), for scripted checks */
+  poles?: { lights: StreetLights | null; signals: () => SignalPoles | null; placed: PlacedPoles };
   /** street life (src/npc): vehicles, people, dogs and birds, once the city is flyable */
   life?: StreetLife;
   /** vegetation (src/render/vegetation.ts), once its models are in: trees and shrubs round the camera */
@@ -563,6 +585,31 @@ async function main(): Promise<void> {
   // (and the drains and hedges drawn in the editor: src/render/lines.ts)
   pool.setEdits({ type: 'edits', blocks: worldEdits.data.blocks, fuel: worldEdits.data.fuel ?? {}, lines: linesFor(worldEdits.data, q) });
   const props = new Props(scene, shared);
+  // the street lights as the kit's models on High and Ultra (Quality.streetPoles: src/render/streetLights.ts), handed the
+  // lamps among each chunk's furniture; and the street lights and traffic lights placed in the editor (world.json
+  // `poles`: src/traffic/placedPoles.ts), whose traffic lights join the signal sites
+  const streetLights = q.streetPoles > 0 ? new StreetLights(scene, shared, q.streetPoles) : null;
+  props.lights = streetLights;
+  // the road signs as models on High and Ultra (Quality.roadSigns: src/render/signs): the chunks' signs, the junctions'
+  // direction boards and speed limits, the editor's; a name plate's street from the labels, once they are in
+  let labelsRef: Labels | null = null;
+  const roadSigns = q.roadSigns > 0 ? new RoadSigns(scene, shared, q.roadSigns, q.signText, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null) : null;
+  props.signs = roadSigns;
+  if (roadSigns) void worldLoaded.then(() => roadSigns.setGroup('placed', placedSigns(worldEdits.data.signs ?? [], (x, y) => terrain.heightAt(x, y))));
+  const placedPoles = new PlacedPoles(props, (x, y) => terrain.heightAt(x, y));
+  // flags (Quality.flags: src/render/flags): the landmarks', the canoes' and the editor's, one asset instanced
+  const flags = q.flags > 0 ? new Flags(scene, shared, q.flags, q.flagTex) : null;
+  if (flags) void worldLoaded.then(() => flags.setGroup('placed', placedFlags(worldEdits.data.flags ?? [], (x, y) => terrain.heightAt(x, y))));
+  // the landmarks' flags (their scripts' flags.json) come and go with the landmarks
+  const landmarkFlags = flags ? new LandmarkFlags(flags, DATA_ROOT, (x, y) => terrain.heightAt(x, y), (id) => worldEdits.data.landmarks[id]) : null;
+  const withFlags = (l: LayerSpec): LayerSpec => {
+    if (!landmarkFlags) return l;
+    const { attach, detach } = l;
+    return { ...l,
+      attach(c, r) { const e = LANDMARKS[c.cj]; if (e && r.landmark) landmarkFlags.attach(e.id, e.anchor, r.landmark.g0); return attach(c, r); },
+      detach(c, a) { const e = LANDMARKS[c.cj]; if (e) landmarkFlags.detach(e.id); detach?.(c, a); } };
+  };
+  void worldLoaded.then(() => placedPoles.set(worldEdits.data.poles ?? []));
   // M5 authored buildings and hand-built landmarks (High and Ultra)
   const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief) : undefined;
   // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on
@@ -586,8 +633,8 @@ async function main(): Promise<void> {
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene),
     ...(q.m5 ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
     ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes)] : []),             // the authored buildings' small parts, near the camera
-    landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
-      { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) }),
+    withFlags(landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
+      { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
     ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
     // the drains and hedges drawn in the editor (Quality.drains, Quality.hedges)
     ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves }, scene)] : []),
@@ -632,6 +679,7 @@ async function main(): Promise<void> {
   }
   cam.bindTouch($('touch'));
   const labels = new Labels($('labels'), places, terrain);
+  labelsRef = labels;
   // text placed in the editor (Clay's Text): labels of their own in the same pool, no draw
   labels.setTexts(worldEdits.data.texts ?? []);
   // labels: one switch (L, or the Debug drop-up) and the kinds shown; remembered per browser ('accra.labels' held the
@@ -694,6 +742,8 @@ async function main(): Promise<void> {
   let gpuMemMax = 0;
   let readyResolve!: () => void;
   const ready = new Promise<void>((r) => (readyResolve = r));
+  // (the street lights' and signals' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
+  if (streetLights) void ready.then(() => kitTextures(renderer, q.kitTex));
   // road textures load after the city is flyable: from the air the flat colours read the same
   let roadTexInfo = 'pending';
   const roadTextures = ready.then(async () => {
@@ -866,16 +916,26 @@ async function main(): Promise<void> {
   api.roads = { structures, labels };
   window.__accra = api;
   // traffic signals (pipeline roads.py signal_sites): the controllers and their heads. Vehicles will read `signals`
-  let signals: Signals | null = null, signalHeads: SignalHeads | null = null;
+  let signals: Signals | null = null, signalHeads: SignalHeads | null = null, signalPoles: SignalPoles | null = null;
   fetchJson<SignalData>('signals.json').then((d) => {
     signals = new Signals(d);
     api.traffic = { signals };
     if (q.signalRadius > 0) {
-      // (its program is used from now, not when the first junction comes into range: src/render/warm.ts)
-      signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
+      // (its program is used from now, not when the first junction comes into range: src/render/warm.ts). High and
+      // Ultra: the kit's poles and heads (src/traffic/signalPoles.ts); Low and Medium: the low-poly heads
+      if (streetLights) signalPoles = new SignalPoles(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius, q.streetPoles, streetLights.material);
+      else signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
       city.arrived('signals');
     }
+    placedPoles.setSignals(signals);
+    roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y)));
   }).catch(() => { /* data built before the signals: no lights */ });
+  api.poles = { lights: streetLights, signals: () => signalPoles, placed: placedPoles };
+  api.flags = flags;
+  api.signs = roadSigns;
+  api.groundAt = (x, y) => terrain.heightAt(x, y);
+  const fov0 = camera.fov;
+  api.setFov = (deg) => { camera.fov = deg ?? fov0; camera.updateProjectionMatrix(); };
   // street life (src/npc): vehicles, people, dogs and birds round the camera, simulated in a worker. Its models and
   // the lane graph load once the city is flyable and the road textures are up
   let life: StreetLife | null = null;
@@ -934,7 +994,7 @@ async function main(): Promise<void> {
   // trees, the grass and the signal heads come later, and are taken out of the view as they come if theirs is hidden
   const city = new CityLayers(scene, streaming, props, {
     trees: { roots: () => [...(veg?.roots ?? []), ...(grass ? [grass.root] : [])] },
-    signals: { roots: () => (signalHeads ? [signalHeads.group] : []), count: () => signalHeads?.shown ?? 0 },
+    signals: { roots: () => (signalHeads ? [signalHeads.group] : signalPoles ? [signalPoles.group] : []), count: () => signalHeads?.shown ?? signalPoles?.shown ?? 0 },
   });
   if (params.has('debug')) debugPanel(api);
 
@@ -960,8 +1020,16 @@ async function main(): Promise<void> {
   let placedAssets: PlacedAssets | null = null, assetsMaking: Promise<PlacedAssets> | null = null;
   const assets = (): Promise<PlacedAssets> => (assetsMaking ??= import('./render/placedAssets').then((m) => {
     m.registerAssetFiles(worldEdits.data.assetFiles ?? []);
-    return (placedAssets = new m.PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, q.shadowProps, q.kitTex));
+    placedAssets = new m.PlacedAssets(scene, renderer, camera, terrain, shared, q.placedAssets, q.shadowProps, q.kitTex);
+    // (the canoes' flags as the flag asset's: src/render/flags)
+    if (flags) {
+      placedAssets.flagsOn = true;
+      placedAssets.onFlags = (list) => flags.setGroup('canoes', list);
+      placedAssets.onBuoy = () => flags.buoyChanged();
+    }
+    return placedAssets;
   }));
+  api.assets = assets;
   // (made while the city loads, so their programs are used before it is flown)
   worldLoaded.then(async () => {
     if (q.placedAssets > 0 && worldEdits.data.assets?.length) await (await assets()).set(worldEdits.data.assets);
@@ -996,6 +1064,7 @@ async function main(): Promise<void> {
   // weather (src/render/weather.ts): made the first time a weather is set (the editor's Weather row, which also applies
   // what world.json saved); none: nothing drawn or updated
   let weather: Weather | null = null;
+  api.weather = () => weatherOf();
   const weatherOf = (): Weather => {
     if (!weather) { weather = new Weather(scene, shared, q.rain); weather.onFlash = () => ambience?.flash(); }
     return weather;
@@ -1026,7 +1095,7 @@ async function main(): Promise<void> {
   const editorHost: EditorHost = {
     renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
-    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience,
+    worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;
       if (!gc) return null;
@@ -1144,16 +1213,24 @@ async function main(): Promise<void> {
     // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
     signals?.tick(dt);
     signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
+    signalPoles?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
     // street life: two uniforms a frame, a step message to its worker every 50 ms of game time
     life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night);
     uiFrame?.(dt);
     props.update();
+    // the street lights: sorted into their two levels when the chunks change or the camera has moved 25 m
+    streetLights?.update(p.x, -p.z);
+    // the road signs: sorted near and far when the chunks change or the camera has moved 20 m
+    roadSigns?.update(p.x, -p.z);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, dt);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
     grass?.update(camera, p.y - ground);
     shared.uGrass.value.x = now / 1000;             // the grass's wind (terrain, lawns, blades)
     weather?.update(camera, dt, now);                // rain's three uniforms, the wet, the dust on the haze, a flash
+    // the flags: the wind and the clock a frame (a south-westerly sea breeze until a weather is set); their levels
+    // chosen again when the camera has moved 4 m
+    if (flags) flags.update(camera.position, weather?.state.windFrom ?? 215, weather?.state.wind ?? 4.5, now / 1000);
     // ambient sound: five times a second, who is heard and from which side (the audio thread does the rest)
     if (ambience && now - soundAt > 200) {
       soundAt = now;

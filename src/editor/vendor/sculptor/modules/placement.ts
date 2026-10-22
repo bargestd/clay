@@ -25,6 +25,10 @@ export const PLACE_TOOLS = new Set<ToolId>([
   'place.text',
   'place.fx',
   'place.sound',
+  'place.streetlight',
+  'place.signal',
+  'place.flag',
+  'place.sign',
 ]);
 
 /** the module that places for each tool (by the entity kind it owns) */
@@ -38,6 +42,11 @@ const TOOL_KIND: Partial<Record<ToolId, string>> = {
   'place.text': 'text',
   'place.fx': 'fx',
   'place.sound': 'sound',
+  // (Accra Flight: one module makes both; it reads the tool)
+  'place.streetlight': 'pole',
+  'place.signal': 'pole',
+  'place.flag': 'flag',
+  'place.sign': 'sign',
 };
 
 /** Create + add the entity for `tool` at a terrain world point (y = surface). */

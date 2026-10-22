@@ -17,6 +17,10 @@ import { Kit, L } from './kit/build';
 import { FLOAT_NORMAL, FLOAT_PARS, FLOAT_VERTEX, buoyOn, kitMaterial, kitTextures } from './kit/material';
 import { drawnAsset, folded, placementMatrix, BLOCK, type BatchData, type MatData, type PartData, type Slot, type TemplateData } from './assetGeo';
 import { place } from './placeWorker';
+import { hash32 } from '../core/hash';
+import { CANOE_FLAGS } from './kit/models';
+import { CANOE_DESIGNS } from './flags/designs';
+import type { FlagRec } from './flags/flags';
 
 export { drawnAsset } from './assetGeo';
 
@@ -84,7 +88,15 @@ export class PlacedAssets {
       f.a.array = x.a; f.a.needsUpdate = true;
       f.v.array = x.v; f.v.needsUpdate = true;
     });
+    this.onBuoy?.();
   }
+
+  /** the canoes' flags as the flag asset's (src/render/flags; Quality.flags on): the canoes are then made without
+   *  theirs, and after each build their flags are handed to `onFlags`, riding their hulls' buoyancy (`onBuoy` when it
+   *  comes in) */
+  flagsOn = false;
+  onFlags: ((list: FlagRec[]) => void) | null = null;
+  onBuoy: (() => void) | null = null;
   /** the one material of every untextured model, one-sided and two-sided: its colour, roughness, metalness and glow
    *  are the vertices' (so a model of many plain materials is one draw) */
   private readonly look: [THREE.MeshStandardMaterial, THREE.MeshStandardMaterial];
@@ -131,7 +143,8 @@ export class PlacedAssets {
     const def = assetStore.get(id) as AssetDef | undefined;
     t = (async (): Promise<Template | null> => {
       if (id.startsWith('accra/') || def?.kind === 'procedural') await kitTextures(this.renderer, this.kitTex);
-      const d = await place<TemplateData | null>({ type: 'template', asset: id, def: def ? { kind: def.kind, proto: def.proto, url: def.url ? new URL(def.url, location.href).href : undefined, category: def.category } : null });
+      const d = await place<TemplateData | null>({ type: 'template', asset: id, def: def ? { kind: def.kind, proto: def.proto, url: def.url ? new URL(def.url, location.href).href : undefined, category: def.category } : null,
+        noFlags: this.flagsOn });
       if (!d) return null;
       const parts = d.parts.map((p) => {
         const g = new THREE.BufferGeometry();
@@ -160,10 +173,19 @@ export class PlacedAssets {
     const next = new THREE.Group(), owners = new Map<THREE.InstancedMesh, string[]>(), batches: Batch[] = [];
     const floats: { a: THREE.InstancedBufferAttribute; v: THREE.InstancedBufferAttribute }[] = [];
     let bytes = 0, count = 0;
+    const flags: FlagRec[] = [];
     for (const b of data) {
       // (a floating batch's buoyancy, in the order the worker has the hulls: one pair of attributes for its parts)
       const fa = b.float && b.fl ? { a: new THREE.InstancedBufferAttribute(new Float32Array(b.ids.length * 4), 4), v: new THREE.InstancedBufferAttribute(new Float32Array(b.ids.length * 3), 3) } : null;
       if (fa) { fa.a.setUsage(THREE.DynamicDrawUsage); fa.v.setUsage(THREE.DynamicDrawUsage); floats.push(fa); }
+      // a whole canoe's three flags: on its hull, riding its buoyancy (each canoe its designs, by where it lies)
+      if (this.flagsOn && b.asset.startsWith('accra/canoe#')) {
+        for (let k = 0; k < b.ids.length; k++) {
+          const frame = new THREE.Matrix4().fromArray(b.m, k * 16), h = hash32(((b.m[k * 16 + 12] * 10) ^ (b.m[k * 16 + 14] * 31)) >>> 0);
+          CANOE_FLAGS.forEach((f, j) => flags.push({ frame, foot: [f.x, f.y, f.z], height: f.h, diameter: 0.045, finish: 2, fly: f.fly, hoist: f.hoist,
+            design: CANOE_DESIGNS[((h >>> (j * 5)) & 31) % CANOE_DESIGNS.length], seed: ((h >>> 3) % 97) / 10 + j * 2.1, float: fa ? { a: fa.a, v: fa.v, k } : undefined }));
+        }
+      }
       const t = await this.template(b.asset);
       if (!t || !t.parts.length) continue;
       count += b.ids.length;
@@ -219,6 +241,7 @@ export class PlacedAssets {
     memory.remove('assets', this.bytes);
     memory.add('assets', (this.bytes = bytes));
     this.lastX = NaN;
+    if (this.flagsOn) this.onFlags?.(flags);
   }
 
   private lastX = NaN;

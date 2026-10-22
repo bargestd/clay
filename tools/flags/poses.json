@@ -1,0 +1,72 @@
+[
+ {
+  "id": "supreme-court-0",
+  "name": "supreme-court flags",
+  "x": 1683.4,
+  "y": -7179.7,
+  "heading": 20,
+  "agl": 1.7,
+  "pitch": 12,
+  "back": 0
+ },
+ {
+  "id": "supreme-court-1",
+  "name": "supreme-court flags",
+  "x": 1646,
+  "y": -7194.8,
+  "heading": 50,
+  "agl": 30,
+  "pitch": -15,
+  "back": 0
+ },
+ {
+  "id": "ug-main-gate-0",
+  "name": "ug-main-gate flags",
+  "x": 4323.8,
+  "y": 4494.2,
+  "heading": 90,
+  "agl": 1.7,
+  "pitch": 8,
+  "back": 0
+ },
+ {
+  "id": "ug-main-gate-1",
+  "name": "ug-main-gate flags",
+  "x": 4288,
+  "y": 4470.3,
+  "heading": 70,
+  "agl": 25,
+  "pitch": -12,
+  "back": 0
+ },
+ {
+  "id": "jubilee-house-0",
+  "name": "Jubilee House forecourt flags from the avenue",
+  "x": 3690,
+  "y": -3445,
+  "heading": 292,
+  "agl": 1.7,
+  "pitch": 9,
+  "back": 0
+ },
+ {
+  "id": "jubilee-house-1",
+  "name": "Jubilee House and its flags from 70 m, east",
+  "x": 3760,
+  "y": -3420,
+  "heading": 282,
+  "agl": 70,
+  "pitch": -16,
+  "back": 0
+ },
+ {
+  "id": "jubilee-house-2",
+  "name": "the forecourt rows close",
+  "x": 3655,
+  "y": -3435,
+  "heading": 300,
+  "agl": 4,
+  "pitch": 14,
+  "back": 0
+ }
+]

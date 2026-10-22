@@ -61,10 +61,6 @@ TREE = A.op("render", "#2f5a2a", rough=0.95)
 TRUNK = A.op("render", "#5a4636", rough=0.9)
 ASPHALT = A.op("concrete", "#3d3f42", rough=0.9, wear=0.3)
 KERB = A.op("concrete", "#e2e0d8", rough=0.8)
-FLAG_R = A.op("render", "#c8102e", rough=0.8)
-FLAG_Y = A.op("render", "#fcd116", rough=0.8)
-FLAG_G = A.op("render", "#006b3f", rough=0.8)
-STAR = A.op("render", "#111111", rough=0.8)
 WIN_GLASS = A.gl("#9fb3b8", 0.4)
 GLASS = A.gl("#4c6f80", 0.55, rooms=True)
 DARK_GLASS = A.gl("#25313a", 0.5)
@@ -385,21 +381,15 @@ for tw in TOWERS:
             b.lathe(x, y, [(0.0, H + 0.8, RIB), (0.28, H + 0.8, RIB), (0.28, zr(u) - D, RIB), (0.0, zr(u) - D, RIB)], seg=10)
 
 
+FLAGS = []
+
+
 def flag(bld, u, v, z0, h, w=3.0, fh=2.0):
-    """A flagpole and a flag in three bands with a star, flying along +u."""
+    """A flagpole with Ghana's flag, for the game's flag asset (A.write_flags: Kobina, 22 Oct 2026, it flies with the
+    wind): one on the building stands on the model's level, one in the yard (draped) on the ground under it."""
     x, y = XY(u, v)
-    bld.lathe(x, y, [(0.0, z0, RIB), (0.1, z0, RIB), (0.05, z0 + h, RIB), (0.0, z0 + h + 0.15, RIB)], seg=8)
-    zt = z0 + h - 0.2
-    for k, mat in enumerate((FLAG_R, FLAG_Y, FLAG_G)):
-        za, zb = zt - fh * (k + 1) / 3, zt - fh * k / 3
-        bld.quad(P3(u, v, za), P3(u + w, v, za), P3(u + w, v, zb), P3(u, v, zb), mat)
-    r0 = fh / 7
-    star = []
-    for k in range(10):
-        r = r0 if k % 2 == 0 else r0 * 0.42
-        ang = math.pi / 2 + k * math.pi / 5
-        star.append(P3(u + w / 2 + r * math.cos(ang), v + 0.02, zt - fh / 2 + r * math.sin(ang)))
-    bld.face(star, STAR)
+    FLAGS.append(dict(x=x, y=y, z=z0, on="ground" if bld is yard else "model", h=h + 0.15, d=0.2, finish=1, fly=w, hoist=fh,
+                      design="ghana"))
 
 
 flag(b, 0.2, 6.25, Z0, 9.0)
@@ -608,3 +598,4 @@ yard.done()
 berms.done()
 A.write_plants("jubilee-house", S, PLANTS)
 A.export("jubilee-house")
+A.write_flags("jubilee-house", FLAGS)

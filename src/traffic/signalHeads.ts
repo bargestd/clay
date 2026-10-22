@@ -6,7 +6,8 @@
 // Cost (perf-gate): only the heads within Quality.signalRadius of the camera are in the instance buffers (a junction
 // has 2 to 15), found through a 256 m grid and rewritten when the camera has moved 60 m; per frame it is one distance
 // test and one uniform. Two draw calls while any head is in range, none otherwise; no shadows (a 13 cm post); the
-// program is used at load (two more draws of nothing for the first seconds). Nothing is allocated after construction.
+// program is used at load (two more draws of nothing for the first seconds). Nothing is allocated after construction,
+// but when the sites change (a light placed in the editor: Signals.version), when every head is gathered again.
 import * as THREE from 'three';
 import { C, Model, V } from '../render/props';
 import { warmPrograms } from '../render/warm';
@@ -47,25 +48,27 @@ function headModel(mast: boolean): THREE.BufferGeometry {
 export class SignalHeads {
   readonly group = new THREE.Group();
   /** heads in the data, and in the instance buffers now */
-  readonly count: number;
+  count = 0;
   shown = 0;
   private readonly uTime = { value: 0 };
   private readonly meshes: THREE.InstancedMesh[] = [];
   private readonly sig: THREE.InstancedBufferAttribute[] = [];
   // every head, flat: 16 floats of matrix, 3 of timing, and which mesh it belongs to; a grid of indices over them
-  private readonly mat: Float32Array;
-  private readonly tim: Float32Array;
-  private readonly kind: Uint8Array;
-  private readonly pos: Float32Array;
-  private readonly cellStart: Uint32Array;
-  private readonly cellItems: Uint32Array;
-  private readonly gx0: number; private readonly gy0: number; private readonly gw: number; private readonly gh: number;
+  private mat = new Float32Array(0);
+  private tim = new Float32Array(0);
+  private kind = new Uint8Array(0);
+  private pos = new Float32Array(0);
+  private cellStart = new Uint32Array(1);
+  private cellItems = new Uint32Array(0);
+  private gx0 = 0; private gy0 = 0; private gw = 1; private gh = 1;
   private lastX = Infinity; private lastY = Infinity;
+  /** the Signals.version the heads were gathered at */
+  private built = -1;
   /** takes the warm-up heads away once the program has been drawn (null from then on) */
   private warmed: (() => boolean) | null;
 
   /** `ground(x, y)`: terrain height at a local point; `radius`: Quality.signalRadius */
-  constructor(scene: THREE.Scene, private readonly signals: Signals, ground: (x: number, y: number) => number, private readonly radius: number) {
+  constructor(scene: THREE.Scene, private readonly signals: Signals, private readonly ground: (x: number, y: number) => number, private readonly radius: number) {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 });
     material.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uSigTime: this.uTime, uAmber: { value: signals.amber } });
@@ -92,39 +95,7 @@ export class SignalHeads {
           }`);
     };
     material.customProgramCacheKey = () => 'signal-heads';
-
-    // ---- every head, once
-    let n = 0;
-    for (const s of signals.sites) n += s.heads.length;
-    this.count = n;
-    this.mat = new Float32Array(n * 16); this.tim = new Float32Array(n * 3); this.kind = new Uint8Array(n); this.pos = new Float32Array(n * 2);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
-    let k = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    signals.sites.forEach((s, si) => {
-      const cyc = signals.cycle[si];
-      for (const h of s.heads) {
-        const a = s.approaches[h.a];
-        q.setFromAxisAngle(up, (-h.hd * Math.PI) / 180);
-        p.set(h.x, ground(h.x, h.y) + (h.sw ? 0.18 : 0), -h.y);
-        m4.compose(p, q, one).toArray(this.mat, k * 16);
-        const start = signals.greenStart(si, a.stage);
-        this.tim[k * 3] = cyc; this.tim[k * 3 + 1] = (((start - s.offset) % cyc) + cyc) % cyc; this.tim[k * 3 + 2] = s.stages[a.stage];
-        this.kind[k] = h.mast ? 1 : 0;
-        this.pos[k * 2] = h.x; this.pos[k * 2 + 1] = h.y;
-        x0 = Math.min(x0, h.x); y0 = Math.min(y0, h.y); x1 = Math.max(x1, h.x); y1 = Math.max(y1, h.y);
-        k++;
-      }
-    });
-    // ---- a grid over them, by counting sort (two flat arrays)
-    this.gx0 = n ? x0 : 0; this.gy0 = n ? y0 : 0;
-    this.gw = n ? Math.floor((x1 - x0) / CELL) + 1 : 1; this.gh = n ? Math.floor((y1 - y0) / CELL) + 1 : 1;
-    this.cellStart = new Uint32Array(this.gw * this.gh + 1);
-    this.cellItems = new Uint32Array(n);
-    const cellOf = (i: number) => Math.floor((this.pos[i * 2 + 1] - this.gy0) / CELL) * this.gw + Math.floor((this.pos[i * 2] - this.gx0) / CELL);
-    for (let i = 0; i < n; i++) this.cellStart[cellOf(i) + 1]++;
-    for (let c = 0; c < this.gw * this.gh; c++) this.cellStart[c + 1] += this.cellStart[c];
-    const fill = this.cellStart.slice(0, this.gw * this.gh);
-    for (let i = 0; i < n; i++) this.cellItems[fill[cellOf(i)]++] = i;
+    this.build();
 
     for (const mast of [0, 1]) {
       const geom = headModel(mast === 1);
@@ -157,9 +128,48 @@ export class SignalHeads {
     }), true);
   }
 
+  /** every head, flat, and a grid over them (at construction and when the sites change) */
+  private build(): void {
+    const signals = this.signals;
+    this.built = signals.version;
+    this.lastX = Infinity;
+    let n = 0;
+    for (const s of signals.sites) n += s.heads.length;
+    this.count = n;
+    this.mat = new Float32Array(n * 16); this.tim = new Float32Array(n * 3); this.kind = new Uint8Array(n); this.pos = new Float32Array(n * 2);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+    let k = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    signals.sites.forEach((s, si) => {
+      const cyc = signals.cycle[si];
+      for (const h of s.heads) {
+        const a = s.approaches[h.a];
+        q.setFromAxisAngle(up, (-h.hd * Math.PI) / 180);
+        p.set(h.x, this.ground(h.x, h.y) + (h.sw ? 0.18 : 0), -h.y);
+        m4.compose(p, q, one).toArray(this.mat, k * 16);
+        const start = signals.greenStart(si, a.stage);
+        this.tim[k * 3] = cyc; this.tim[k * 3 + 1] = (((start - s.offset) % cyc) + cyc) % cyc; this.tim[k * 3 + 2] = s.stages[a.stage];
+        this.kind[k] = h.mast ? 1 : 0;
+        this.pos[k * 2] = h.x; this.pos[k * 2 + 1] = h.y;
+        x0 = Math.min(x0, h.x); y0 = Math.min(y0, h.y); x1 = Math.max(x1, h.x); y1 = Math.max(y1, h.y);
+        k++;
+      }
+    });
+    // ---- a grid over them, by counting sort (two flat arrays)
+    this.gx0 = n ? x0 : 0; this.gy0 = n ? y0 : 0;
+    this.gw = n ? Math.floor((x1 - x0) / CELL) + 1 : 1; this.gh = n ? Math.floor((y1 - y0) / CELL) + 1 : 1;
+    this.cellStart = new Uint32Array(this.gw * this.gh + 1);
+    this.cellItems = new Uint32Array(n);
+    const cellOf = (i: number) => Math.floor((this.pos[i * 2 + 1] - this.gy0) / CELL) * this.gw + Math.floor((this.pos[i * 2] - this.gx0) / CELL);
+    for (let i = 0; i < n; i++) this.cellStart[cellOf(i) + 1]++;
+    for (let c = 0; c < this.gw * this.gh; c++) this.cellStart[c + 1] += this.cellStart[c];
+    const fill = this.cellStart.slice(0, this.gw * this.gh);
+    for (let i = 0; i < n; i++) this.cellItems[fill[cellOf(i)]++] = i;
+  }
+
   /** call once a frame with the camera's local position (x east, y north) and its height above ground */
   update(x: number, y: number, agl: number, maxAgl: number): void {
     if (this.warmed?.()) this.warmed = null;
+    if (this.built !== this.signals.version) this.build();
     this.uTime.value = this.signals.time;
     const on = this.radius > 0 && agl < maxAgl;
     this.group.visible = on;

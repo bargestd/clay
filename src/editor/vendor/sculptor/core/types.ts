@@ -65,6 +65,12 @@ export type EntityKind =
   | 'sound'
   | 'text'
   | 'fx'
+  /** Accra Flight: a street light or a traffic light placed on its own (src/editor/modules/poles.tsx) */
+  | 'pole'
+  /** Accra Flight: a flag on its pole (src/editor/modules/flags.tsx) */
+  | 'flag'
+  /** Accra Flight: a road sign (src/editor/modules/signs.tsx) */
+  | 'sign'
   /**
    * A piece of an opened **game world** — the airport, a city district, a lake,
    * a terrain-shaping op. Its own kind rather than a reuse of `building`/`water`
@@ -161,6 +167,13 @@ export type ToolId =
   | 'place.sound'
   | 'place.text'
   | 'place.fx'
+  /** Accra Flight: a street light, a traffic light where you click (src/editor/modules/poles.tsx) */
+  | 'place.streetlight'
+  | 'place.signal'
+  /** Accra Flight: a flag where you click (src/editor/modules/flags.tsx) */
+  | 'place.flag'
+  /** Accra Flight: a road sign where you click (src/editor/modules/signs.tsx) */
+  | 'place.sign'
   /** Accra Flight: pick grid blocks (click, Shift-click, drag a rectangle) to isolate them for editing */
   | 'blocks'
   /** Accra Flight: place a plant of the chosen species where you click */

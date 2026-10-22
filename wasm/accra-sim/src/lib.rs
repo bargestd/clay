@@ -14,6 +14,7 @@ pub mod graph;
 mod out;
 mod park;
 mod ped;
+mod placed;
 pub mod util;
 mod veh;
 
@@ -269,6 +270,12 @@ impl Sim {
     pub fn birds(&self) -> usize { self.b.count() }
     pub fn honks(&self) -> u32 { self.honks }
 
+    /// Signals set while the game runs (placed.rs): what a traffic light at (x, y) would control, then its stop lines
+    /// and timing, or taken away
+    pub fn signal_probe(&self, x: f32, y: f32, reach: f32) -> Vec<f32> { self.g.signal_probe(x, y, reach) }
+    pub fn signal_set(&mut self, des: &[u32], stops: &[f32], timing: &[f32]) { self.g.signal_set(des, stops, timing) }
+    pub fn signal_clear(&mut self, des: &[u32]) { self.g.signal_clear(des) }
+
     /// Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
     /// signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the
     /// cosine of the view cone's half angle, height above ground, night (0 / 1).
@@ -384,6 +391,21 @@ impl Sim {
 /// for the native checks (examples/simcheck.rs): not part of the module the game loads
 #[cfg(not(target_arch = "wasm32"))]
 impl Sim {
+    /// vehicles on these directed edges, and of them those standing for a signal (examples/sigcheck.rs)
+    pub fn signal_held(&self, des: &[u32]) -> (u32, u32) {
+        let v = &self.v;
+        let (mut on, mut held) = (0, 0);
+        for i in 0..v.hi {
+            if v.alive[i] && des.contains(&v.de[i]) {
+                on += 1;
+                if v.why[i] == 2 && v.v[i] < 0.5 { held += 1 }
+            }
+        }
+        (on, held)
+    }
+    /// the signal approach at the end of a directed edge (0xFFFF none)
+    pub fn edge_signal(&self, de: u32) -> u16 { self.g.esig[(de >> 1) as usize][(de & 1) as usize] }
+
     /// how much of the squeezes' arena is in use (samples)
     pub fn sq_used(&self) -> usize { self.g.sq.len() }
 

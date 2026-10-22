@@ -20,22 +20,39 @@ let loading: Promise<KitTextures> | null = null;
 
 const TEX_ROOT = `${import.meta.env.BASE_URL}textures/`;
 
+type KitMeta = { layers: string[]; mean: number[][]; signs: string[] };
+let meta: Promise<KitMeta> | null = null;
+const metaOf = () => (meta ??= fetch(`${TEX_ROOT}props.json`).then((r) => r.json() as Promise<KitMeta>));
+
+/** one texel a layer: its mean colour, a flat normal, its mean AO, roughness and paint */
+function meanTextures(meta: KitMeta): KitTextures {
+  const n = meta.layers.length;
+  const layer = (f: (k: number) => number[], srgb: boolean) => {
+    const d = new Uint8Array(n * 4);
+    for (let k = 0; k < n; k++) d.set(f(k), k * 4);
+    const tx = new THREE.DataArrayTexture(d, 1, 1, n);
+    tx.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tx.needsUpdate = true;
+    return tx;
+  };
+  return { albedo: layer((k) => [...meta.mean[k].slice(0, 3), 255], true), normal: layer(() => [128, 128, 255, 255], false),
+    orm: layer((k) => [...meta.mean[k].slice(3, 6), 255], false), level: 0, signs: meta.signs };
+}
+
+/** each layer's mean on the kit's material until kitTextures has its arrays (props.json alone, 3.5 kB): for what the
+ *  kit draws before the city is flyable, whose textures are not on the way to it (src/render/streetLights.ts) */
+export function kitMeans(): Promise<void> {
+  return metaOf().then((m) => {
+    if (uniforms.uKitA.value) return;
+    const t = meanTextures(m);
+    uniforms.uKitA.value = t.albedo; uniforms.uKitN.value = t.normal; uniforms.uKitO.value = t.orm;
+  });
+}
+
 /** the kit's textures, loaded once (Quality.kitTex: 2 all, 1 the colours, 0 one texel a layer) */
 export function kitTextures(renderer: THREE.WebGLRenderer, level: number): Promise<KitTextures> {
   loading ??= (async () => {
-    const meta = await fetch(`${TEX_ROOT}props.json`).then((r) => r.json()) as { layers: string[]; mean: number[][]; signs: string[] };
-    // one texel a layer: its mean colour, a flat normal, its mean AO, roughness and paint
-    const n = meta.layers.length;
-    const layer = (f: (k: number) => number[], srgb: boolean) => {
-      const d = new Uint8Array(n * 4);
-      for (let k = 0; k < n; k++) d.set(f(k), k * 4);
-      const tx = new THREE.DataArrayTexture(d, 1, 1, n);
-      tx.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      tx.needsUpdate = true;
-      return tx;
-    };
-    const t: KitTextures = { albedo: layer((k) => [...meta.mean[k].slice(0, 3), 255], true), normal: layer(() => [128, 128, 255, 255], false),
-      orm: layer((k) => [...meta.mean[k].slice(3, 6), 255], false), level: 0, signs: meta.signs };
+    const t = meanTextures(await metaOf());
     if (level > 0) {
       try {
         const kinds = level >= 2 ? ['albedo', 'normal', 'orm'] : ['albedo'];

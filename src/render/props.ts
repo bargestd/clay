@@ -420,6 +420,11 @@ export class Props {
   count = 0;
   /** the parts hidden from the view (setShown): their meshes are not drawn (and made so when they grow) */
   private readonly hidden = new Set<PropPart>();
+  /** High and Ultra (Quality.streetPoles): the street lights are the kit's models (src/render/streetLights.ts), handed
+   *  each chunk's furniture, and not drawn here */
+  lights: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** High and Ultra (Quality.roadSigns): the signs (stop, give way, speed, name, bus stop pole) likewise (src/render/signs) */
+  signs: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
 
   constructor(private readonly scene: THREE.Scene, shared: SharedUniforms) {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
@@ -483,6 +488,7 @@ export class Props {
   setShown(part: PropPart, on: boolean): void {
     if (on) this.hidden.delete(part); else this.hidden.add(part);
     for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) m.visible = on;
+    if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); }
   }
 
   /** the props of a part in the instance buffers now */
@@ -494,6 +500,8 @@ export class Props {
 
   /** Props of a chunk (from RoadDetail.props), or null to drop them. */
   set(chunkKey: number, props: Float32Array | null): void {
+    this.lights?.set(chunkKey, props);
+    this.signs?.set(chunkKey, props);
     if (props && props.length) this.chunks.set(chunkKey, props);
     else if (!this.chunks.delete(chunkKey)) return;
     this.dirty = true;
@@ -504,8 +512,12 @@ export class Props {
     if (!this.dirty) return;
     this.dirty = false;
     const counts = new Map<number, number>();
+    const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs;
+    // (the signs the road signs draw: stop, give way, speed, name, bus stop pole)
+    const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole);
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {
+        if (drawnElsewhere(arr[i])) continue;
         const k = modelKey(arr[i], arr[i + 5]);
         counts.set(k, (counts.get(k) ?? 0) + 1);
       }
@@ -525,6 +537,7 @@ export class Props {
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {
         const type = arr[i], x = arr[i + 1], y = arr[i + 2], z = arr[i + 3], head = arr[i + 4], variant = arr[i + 5];
+        if (drawnElsewhere(type)) continue;
         const k = modelKey(type, variant);
         const mesh = this.meshes.get(k);
         if (!mesh) continue;

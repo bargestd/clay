@@ -94,6 +94,13 @@ export class Sim {
      * A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
      */
     set_palette(k: number, colours: Float32Array): void;
+    signal_clear(des: Uint32Array): void;
+    /**
+     * Signals set while the game runs (placed.rs): what a traffic light at (x, y) would control, then its stop lines
+     * and timing, or taken away
+     */
+    signal_probe(x: number, y: number, reach: number): Float32Array;
+    signal_set(des: Uint32Array, stops: Float32Array, timing: Float32Array): void;
     step(dt: number, sig_t: number, cx: number, cy: number, cz: number, vx: number, vy: number, fx: number, fy: number, fz: number, cos_half: number, agl: number, night: number): number;
     sx_ptr(): number;
     sy_ptr(): number;
@@ -146,6 +153,9 @@ export interface InitOutput {
     readonly sim_set_hair_weights: (a: number, b: number, c: number) => void;
     readonly sim_set_outfits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly sim_set_palette: (a: number, b: number, c: number, d: number) => void;
+    readonly sim_signal_clear: (a: number, b: number, c: number) => void;
+    readonly sim_signal_probe: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly sim_signal_set: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly sim_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
     readonly sim_sx_ptr: (a: number) => number;
     readonly sim_sy_ptr: (a: number) => number;

@@ -71,7 +71,6 @@ PALM_TRUNK = A.op("render", "#8a7a64", rough=0.9)
 LEAF = A.op("render", "#3c6a32", rough=0.95)
 LEAF2 = A.op("render", "#4c7a3a", rough=0.95)
 FROND = A.op("render", "#4f7a34", rough=0.9)
-FLAG_R, FLAG_Y, FLAG_G = (A.op("render", c, rough=0.8) for c in ("#ce1126", "#fcd116", "#006b3f"))
 BLACK = A.op("render", "#111111", rough=0.8)
 
 PLACE = []                                                          # instances: (mesh, location, heading, scale)
@@ -780,19 +779,10 @@ mem.lathe(MX, MY, [(0.0, 2.8, BRONZE), (0.42, 2.8, BRONZE), (0.36, 3.6, BRONZE),
                    (0.13, 4.85, BRONZE), (0.15, 5.05, BRONZE), (0.0, 5.2, BRONZE)], seg=10)
 mem.done()
 
-# the flag in front of the main entrance
+# the flag in front of the main entrance, on its plinth: the game's flag asset (A.write_flags: Kobina, 22 Oct 2026), which
+# flies it with the wind
 FX, FY = 12.6, -22.2
-fl = A.Builder("ground-scflag")
-fl.box(FX - 0.7, FY - 0.7, -0.5, FX + 0.7, FY + 0.7, 0.3, GREY)
-fl.lathe(FX, FY, [(0.0, 0.3, STEEL), (0.08, 0.3, STEEL), (0.05, 11.0, STEEL), (0.09, 11.1, GOLD), (0.0, 11.25, GOLD)], seg=8)
-for j, mat in enumerate((FLAG_R, FLAG_Y, FLAG_G)):
-    za, zb = 10.8 - 0.65 * (j + 1), 10.8 - 0.65 * j
-    fl.quad((FX, FY, za), (FX + 2.9, FY, za), (FX + 2.9, FY, zb), (FX, FY, zb), mat)
-_st = A.star_points(0.0, 0.0, 0.3, 0.12)
-for k in range(10):
-    fl.face([(FX + 1.45, FY - 0.01, 9.825), (FX + 1.45 + _st[k][0], FY - 0.01, 9.825 + _st[k][1]),
-             (FX + 1.45 + _st[(k + 1) % 10][0], FY - 0.01, 9.825 + _st[(k + 1) % 10][1])], BLACK)
-fl.done()
+FLAGS = [dict(x=FX, y=FY, z=0.3, on="ground", h=10.95, d=0.16, finish=0, plinth=True, fly=2.9, hoist=1.95, design="ghana")]
 
 # ------------------------------------------------------------------------------------------------ the fence and the gates
 SOUTH = [(-21.5, -42.0), (-20.6, -50.0), (-18.0, -55.6), (-13.5, -58.6), (-4.0, -59.9), (49.0, -59.9), (93.5, -57.6)]
@@ -870,3 +860,4 @@ print(len(PLACE), "instances")
 
 A.instances("perch_sc", PLACE)
 A.export("supreme-court", gpu_instances=True)
+A.write_flags("supreme-court", FLAGS)

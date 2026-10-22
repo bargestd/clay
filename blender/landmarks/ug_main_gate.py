@@ -82,8 +82,6 @@ GLOBE = A.op("render", "#fbf8ec", rough=0.4, wear=0.0)
 LEAF = A.op("render", "#2f5d2c", rough=0.95)
 FROND = A.op("render", "#6f9a36", rough=0.9)
 TRUNK = A.op("render", "#8d8375", rough=0.95)
-FL = {k: A.op("render", c, rough=0.8, wear=0.0) for k, c in (("red", "#ce1126"), ("gold", "#fcd116"), ("green", "#006b3f"), ("black", "#111111"),
-                                                             ("white", "#f4f4f2"), ("blue", "#1f4fa0"), ("sky", "#5aa9dc"), ("yellow", "#f2c21a"))}
 
 PLACE = []
 
@@ -598,22 +596,16 @@ def palm(x, v, z, h, r, trunk):
     put("crown", GARDEN, (x, Y(v), z + h), (x * 1.7 + v) % 6.28, (r, r, r))
 
 
-# seven flagpoles a side on the upper lawns, Ghana's flag nearest the gate; the flags fly north
-BANDS = [("h", "red", "gold", "green"), ("v", "white", "blue", "white"), ("v", "green", "white", "green"), ("h", "blue", "yellow", "blue"),
-         ("v", "yellow", "blue", "yellow"), ("h", "white", "sky", "white"), ("h", "sky", "sky", "sky")]
-FH, FLEN, FTOP = 1.2, 1.9, UT + 9.3
+# seven flagpoles a side on the upper lawns, Ghana's flag nearest the gate: the game's flag asset (A.write_flags: Kobina,
+# 22 Oct 2026), which flies them with the wind; the others' designs are the bands this model had (designs.ts ug-1..6)
+DESIGNS = ["ghana", "ug-1", "ug-2", "ug-3", "ug-4", "ug-5", "ug-6"]
+FH, FLEN = 1.2, 1.9
+FLAGS = []
 for sg in (-1, 1):
-    for k, (way, *cols) in enumerate(BANDS):
+    for k, design in enumerate(DESIGNS):
         x, v = 39.0 + 3.6 * k, sg * 8.6
-        post(x, v, UT, 0.05, 9.5, "flagpole")
-        F = lambda a, c: (x + 0.12 * a, Y(v) + 0.06 + FLEN * a, FTOP - FH * c - 0.18 * a)      # a along the fly, c down the hoist
-        for j, col in enumerate(cols):
-            a0, a1, c0, c1 = (0.0, 1.0, j / 3, (j + 1) / 3) if way == "h" else (j / 3, (j + 1) / 3, 0.0, 1.0)
-            pl.quad(F(a0, c1), F(a1, c1), F(a1, c0), F(a0, c0), FL[col])
-        if k == 0:                                                  # the black star, on both sides of the gold band
-            for off in (-0.015, 0.015):
-                star = [F(0.5 + dx / FLEN, 0.5 - dz / FH) for dx, dz in A.star_points(0.0, 0.0, 0.19, 0.075)]
-                pl.face([(p[0] + off, p[1], p[2]) for p in star], FL["black"])
+        check(x, Y(v), "flagpole")
+        FLAGS.append(dict(x=x, y=Y(v), z=UT, on="ground", h=9.5, d=0.1, finish=1, fly=FLEN, hoist=FH, design=design))
 # lamps: at the corners of the upper lawns and on the lower lawns
 for x, v, z in ((32.6, 8.6, UT), (32.6, -8.6, UT), (67.6, 8.6, UT), (67.6, -8.6, UT), (72.4, 9.3, 0.1), (72.4, -9.3, 0.1)):
     lamp(x, v, z)
@@ -656,3 +648,4 @@ else:
         bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, A.template_mesh(name, tris, PARTS[kind][1])))
     print(f"triangles: {own + rep} ({own} unique, {rep} in {len(PLACE)} repeated parts {count}), no instances")
 A.export("ug-main-gate", gpu_instances=INSTANCED)
+A.write_flags("ug-main-gate", FLAGS)

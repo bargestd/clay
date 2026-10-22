@@ -2,7 +2,7 @@
 // icons.tsx: lucide by name, `registerIcon` for anything it lacks), so the toolbar, the Layers tree and the dock
 // tabs name them the way they name Clay's.
 import {
-  Box, BrickWall, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
+  Box, BrickWall, Flag, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
   LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pentagon, PenLine, Plane, Search, Shell, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
   Smile, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
@@ -10,6 +10,19 @@ import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
 /** Clay's own bridge glyph, under the game's names for a footbridge */
 const Bridge = (p: IconProps) => <Icon name="place.bridge" {...p} />;
+
+/** a street light (a pole, a curved arm, its head), in lucide's manner: lucide has none */
+const StreetLight = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M8 22V7a3 3 0 0 1 3-3h5" /><path d="M14 4h6l-1 2.5h-4z" /><path d="M5 22h6" />
+  </svg>
+);
+/** a traffic light (a housing, three lenses), in lucide's manner */
+const TrafficLight = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="8" y="2" width="8" height="16" rx="2" /><circle cx="12" cy="6" r="1.2" /><circle cx="12" cy="10" r="1.2" /><circle cx="12" cy="14" r="1.2" /><path d="M12 18v4" />
+  </svg>
+);
 
 let done = false;
 
@@ -28,6 +41,14 @@ export function registerAccraIcons(): void {
   registerIcon('drain', WavesArrowDown);
   registerIcon('drain.draw', WavesArrowDown);
   registerIcon('place.sealife', Shell);
+  registerIcon('place.streetlight', StreetLight);
+  registerIcon('place.signal', TrafficLight);
+  registerIcon('pole', StreetLight);
+  registerIcon('pole.signal', TrafficLight);
+  registerIcon('place.flag', Flag);
+  registerIcon('place.sign', Signpost);
+  registerIcon('sign', Signpost);
+  registerIcon('flag', Flag);
   registerIcon('sealife', Shell);
   registerIcon('hedge', Shrub);
   registerIcon('hedge.draw', Shrub);

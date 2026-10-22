@@ -367,18 +367,28 @@ function signPost(design: number, tint: number): Kit {
 }
 
 // ------------------------------------------------------------------ the coast
+const CANOE_LN = 14, CANOE_B = 1.05;
+/** a canoe's section at t along it (0 bow, 1 stern), a round it from the +z gunwale (0..pi): (z, y) in its model */
+function canoeSection(t: number, a: number): [number, number] {
+  const D = 0.95;
+  const half = CANOE_B * Math.max(0.07, Math.pow(Math.sin(Math.PI * Math.min(0.999, Math.max(0.001, t))), 0.55));
+  const depth = D * (1 + 0.55 * Math.pow(2 * t - 1, 4)), sheer = 0.45 * Math.pow(2 * t - 1, 6);
+  return [Math.cos(a) * half, sheer + depth * (1 - Math.sin(a) * 0.95) + 0.05 - depth * 0.05];
+}
+
+/** a whole canoe's flags, bow, stern and amidships: where each pole stands in its model (on the gunwales' line, on the
+ *  middle), its height, and its flag's size; drawn by the flag asset (src/render/flags) where Quality.flags is on, and
+ *  then left out of the model (kitModel's `flags`) */
+export const CANOE_FLAGS = [0.04, 0.96, 0.5].map((t) => ({ x: (t - 0.5) * CANOE_LN, y: canoeSection(t, 0)[1], z: 0, h: 1.6, fly: 0.7, hoist: 0.45 }));
+
 /** a Fante fishing canoe (Jamestown, Chorkor, Teshie): a dugout hull with planked sides raised at bow and stern, its
  *  painted band and motto down both sides, thwarts, an outboard on its bracket, flags at the ends, a heap of nets */
-function canoe(design: number, hullTint: number): Kit {
+function canoe(design: number, hullTint: number, flags = true): Kit {
   const k = new Kit();
-  const Ln = 14, B = 1.05, D = 0.95, n = 28, m = 9;
+  const Ln = CANOE_LN, B = CANOE_B, n = 28, m = 9;
   // the hull: stations along x, a U section (a, from one gunwale round the keel to the other, 0..pi); outside, and
   // inside in timber
-  const sec = (t: number, a: number): [number, number] => {
-    const half = B * Math.max(0.07, Math.pow(Math.sin(Math.PI * Math.min(0.999, Math.max(0.001, t))), 0.55));
-    const depth = D * (1 + 0.55 * Math.pow(2 * t - 1, 4)), sheer = 0.45 * Math.pow(2 * t - 1, 6);
-    return [Math.cos(a) * half, sheer + depth * (1 - Math.sin(a) * 0.95) + 0.05 - depth * 0.05];
-  };
+  const sec = canoeSection;
   const ring = (t: number) => Array.from({ length: m }, (_, j) => sec(t, (Math.PI * j) / (m - 1)));
   const grid = (a0: number, a1: number, rows: number, push: number, inside: boolean, t0 = 0, t1 = 1, steps = n) => {
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
@@ -435,8 +445,8 @@ function canoe(design: number, hullTint: number): Kit {
   k.box(0.38 * Ln, st[1] - 0.05, -st[0] - 0.2, 0.32, 0.45, 0.42, { layer: L.plastic, paint: 1, tint: 0x1d1d1f });
   k.box(0.38 * Ln, st[1] - 0.9, -st[0] - 0.2, 0.1, 0.85, 0.12, { layer: L.steel, metal: 0.6 });
   k.box(0.3 * Ln, ring(0.8)[3][1] + 0.02, 0, 0.45, 0.3, 0.3, { layer: L.plastic, paint: 1, tint: C.red });
-  // flags on poles at bow and stern
-  for (const [t, col] of [[0.04, C.yellow], [0.96, C.red], [0.5, C.green]] as [number, number][]) {
+  // flags on poles at bow and stern (the flag asset's where it is on: CANOE_FLAGS)
+  if (flags) for (const [t, col] of [[0.04, C.yellow], [0.96, C.red], [0.5, C.green]] as [number, number][]) {
     const r = ring(t), x = (t - 0.5) * Ln, y = r[0][1];
     k.bar({ x, y, z: 0 }, { x, y: y + 1.6, z: 0 }, 0.02, 4, { layer: L.timber });
     k.quad(0.7, 0.45, at(x - 0.36, y + 1.35, 0, 0, 0, 0), { layer: L.fabric, paint: 1, tint: col, double: true });
@@ -546,8 +556,9 @@ export const KIT_DEFS: KitDef[] = [
   { id: 'accra/handcart', name: "Truck pusher's cart", category: 'Accra trade', icon: '🛒', tags: 'cart truck pusher' },
 ];
 
-/** a kit model by its library id (null: not one of the kit's) */
-export function kitModel(id: string): Kit | null {
+/** a kit model by its library id (null: not one of the kit's); `flags` false: a canoe without its flags (the flag
+ *  asset flies them) */
+export function kitModel(id: string, o: { flags?: boolean } = {}): Kit | null {
   const [base, v] = id.split('#'), n = Number(v ?? 0);
   switch (base) {
     case 'accra/container-shop': return containerShop(n, SHOP_SIGNS.find((s) => s[0] === n)?.[2] ?? C.containerBlue);
@@ -565,7 +576,7 @@ export function kitModel(id: string): Kit | null {
     case 'accra/mast': return mast();
     case 'accra/billboard': return billboard(n);
     case 'accra/signpost': return signPost(n, C.blue);
-    case 'accra/canoe': return canoe(n || SIGN.canoe0, [0x1f6fb5, 0xc23b22, 0x2e8b4a, 0xe8b820][(n - SIGN.canoe0) & 3]);
+    case 'accra/canoe': return canoe(n || SIGN.canoe0, [0x1f6fb5, 0xc23b22, 0x2e8b4a, 0xe8b820][(n - SIGN.canoe0) & 3], o.flags !== false);
     case 'accra/fish-smoker': return fishSmoker();
     case 'accra/handcart': return handcart();
     default: return null;

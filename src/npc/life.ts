@@ -22,6 +22,7 @@ import { hairWeightsTo } from './hair';
 import { clothingTo } from './clothing';
 import { B, H, MAX_VARIANT, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
 import { birdMaterial, dogMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type LifeUniforms } from './materials';
+import { simSignals } from '../traffic/simSignals';
 
 export interface LifeOptions {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; q: Quality; shared: SharedUniforms;
@@ -294,8 +295,10 @@ export class StreetLife {
         // a new layout of the far traffic (every several seconds); the buffer it replaces goes back for the next
         const back = this.flow?.take(m);
         if (back) worker.postMessage({ type: 'flowSpare', buf: back } satisfies SimRequest, [back]);
-      } else if (m.type === 'ready') {
+      } else if (m.type === 'sigProbe') simSignals.answer(m.id, m.out);
+      else if (m.type === 'ready') {
         this.ready = true;
+        simSignals.attach(worker);
         this.counts.loadMs = Math.round(performance.now() - t0);
         this.counts.downloadMB += m.bytes / 1048576;
       } else {

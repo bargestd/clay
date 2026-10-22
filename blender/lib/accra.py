@@ -485,6 +485,21 @@ def write_plants(lid: str, site_data: dict, plants) -> None:
     print(f"{lid}: {len(out)} plants handed to the game's vegetation")
 
 
+def write_flags(lid: str, flags) -> None:
+    """The model's flags for the game's flag asset (src/render/flags: Kobina, 22 Oct 2026), next to its model
+    (public/data/v1/landmarks/<lid>.flags.json, or ACCRA_LANDMARK_OUT's folder): a dict a flag, x and y in the site's
+    metres from its anchor, z its pole's foot, over the model's ground level ("on": "model") or the terrain under it
+    ("ground"), the pole's height and diameter at its foot (m), its finish (0 galvanised, 1 white, 2 timber), a plinth,
+    the fabric's fly and hoist (m) and its design (src/render/flags/designs.ts). The flags fly with the wind: none is
+    modelled."""
+    out = Path(os.environ.get("ACCRA_LANDMARK_OUT") or ROOT / "public/data/v1/landmarks") / f"{lid}.flags.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    keep = ("x", "y", "z", "on", "h", "d", "finish", "plinth", "fly", "hoist", "design")
+    rows = [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in f.items() if k in keep} for f in flags]
+    out.write_text(json.dumps(rows, separators=(",", ":")) + "\n")
+    print(f"{lid}: {len(rows)} flags for the game's flag asset")
+
+
 def frame_of(a, b):
     """Local frame along segment a->b: origin a, unit tangent, unit outward normal (right of travel), length."""
     dx, dy = b[0] - a[0], b[1] - a[1]
