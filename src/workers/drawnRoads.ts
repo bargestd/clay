@@ -11,8 +11,21 @@ import type { RoadNetworkReport } from '../editor/vendor/sculptor/modules/roads/
 import type { TerrainSampler } from '../gen/terrainSampler';
 import { BufferAttribute } from 'three';
 import { MeshBuilder } from '../editor/vendor/roads/three/meshBuilder';
-import { clayWithoutSides } from '../roads/sides';
+import { CURB_W, clayWithoutSides, readSides, sidesFromClay } from '../roads/sides';
 import { buildRoadSides, type SidesResult } from '../roads/sideMeshes';
+import type { DecalMesh, SolidMesh } from '../gen/roads';
+import { DK, L } from '../gen/roadKinds';
+import { flattenComposites } from '../editor/vendor/sculptor/modules/roads/compositeGroup';
+import { ROAD_SURFACE_LIFT } from '../editor/vendor/roads/groundDrape';
+import { surfaceBands } from '../editor/vendor/roads/roadClasses';
+import { planJunctions } from '../editor/vendor/roads/three/junctions';
+import { frameAt, pathLength, trimFrames, type PathFrame } from '../editor/vendor/roads/three/roadPath';
+import type { RoadEdge, RoadNetwork } from '../editor/vendor/roads/three/network';
+import { MIN_MEDIAN_WIDTH } from '../editor/vendor/roads/three/pavedAreas';
+import type { BandStation } from '../editor/vendor/roads/three/curbs';
+import { readRoadFurniture } from '../editor/vendor/roads/three/furnitureConfig';
+import { CityDecals, CitySolid, NearestRoad, WHITE, convertClaySurfaces, emitCurb, emitStrip, markingDecals, paintOf, type CarriagewayVertex } from '../roads/cityMesh';
+import { isSealed, lookOf, type RoadLook } from '../roads/look';
 
 /** a geometry's attributes and index, as arrays */
 export interface GeomData {
@@ -23,9 +36,21 @@ export interface GeomData {
   box: [number, number, number, number, number, number];
 }
 
+/** the roads in the city's materials (Quality.drawnLook): src/roads/cityMesh.ts */
+export interface CityRoads {
+  /** carriageways, junctions, car parks, footways, verges: the road material, with its polygon offset */
+  flat: SolidMesh | null;
+  /** kerbs and the steps between bands: the street-detail road material */
+  raised: SolidMesh | null;
+  /** worn paint, gully grates, manholes, dust, ruts, patches */
+  decals: DecalMesh | null;
+}
+
 export interface DrawnRoadsResult {
   surfaces: GeomData | null;
   markings: GeomData | null;
+  /** (in the city's materials: these, and `surfaces` and `markings` are null; the owners are the flat mesh's) */
+  city: CityRoads | null;
   /** which road each surface triangle belongs to: an index into `ownerIds` */
   owners: Uint32Array;
   ownerIds: string[];
@@ -92,8 +117,12 @@ function merged(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferG
   return a;
 }
 
-export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler, transfer: Transferable[]): DrawnRoadsResult {
+/** how the roads are drawn: in the city's materials (Quality.drawnLook), with road wear (Quality.roadWear on) */
+export interface DrawnLook { city: boolean; wear: boolean }
+
+export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler, transfer: Transferable[], look: DrawnLook = { city: false, wear: false }): DrawnRoadsResult {
   const drape = drapeOf(terrain);
+  if (look.city) return buildCityRoads(entities, drape, transfer, look.wear);
   // (a road whose sides are its own is built by Clay without its kerbs, footways and planting: they are laid here, in
   // the order and at the heights its sides say: src/roads/sideMeshes.ts)
   const clay = entities.map((e) => (e.kind === 'road' && e.data.sides ? { ...e, data: clayWithoutSides(e.data) } : e));
@@ -107,28 +136,206 @@ export function buildDrawnRoads(entities: EntityBase[], terrain: TerrainSampler,
     g.dispose();
   }
   const { owners, ownerIds } = ownerList(built.surfaceOwners, transfer);
-  const props = built.props.map((b) => {
-    // (the batch's arrays may be views of a shared buffer: copy what is ours)
+  const props = propsOf(built, transfer);
+  const surfaces = pack(built.surfaces, transfer), markings = pack(built.markings, transfer);
+  const tris = ((built.surfaces.index?.count ?? 0) + (built.markings.index?.count ?? 0)) / 3;
+  built.surfaces.dispose();
+  built.markings.dispose();
+  const bridges = bridgesOf(entities, drape, transfer);
+  return {
+    surfaces, markings, city: null, owners, ownerIds, props, tris, bridges, sides,
+    report: { stats: built.stats, graph: built.graph, skipped: built.network.skipped, notes: built.notes },
+  };
+}
+
+/** an edge as its carriageway was drawn: its frames trimmed at the junctions, and where they start along its road */
+interface Drawn { edge: RoadEdge; frames: readonly PathFrame[]; baseS: number }
+
+/** the props' batches (the batch's arrays may be views of a shared buffer: copy what is ours) */
+function propsOf(built: ReturnType<typeof buildRoadMeshesFromEntities>, transfer: Transferable[]): DrawnRoadsResult['props'] {
+  return built.props.map((b) => {
     const matrices = b.matrices.slice(), colors = b.colors ? b.colors.slice() : null;
     transfer.push(matrices.buffer);
     if (colors) transfer.push(colors.buffer);
     return { kind: b.kind, matrices, colors, count: b.count };
   });
-  const surfaces = pack(built.surfaces, transfer), markings = pack(built.markings, transfer);
-  const tris = ((built.surfaces.index?.count ?? 0) + (built.markings.index?.count ?? 0)) / 3;
+}
+
+/** the bridges, over the same ground (and the roads they carry): Clay's look */
+function bridgesOf(entities: EntityBase[], drape: GroundDrape, transfer: Transferable[]): DrawnRoadsResult['bridges'] {
+  if (!entities.some((e) => e.kind === 'bridge')) return null;
+  const b = buildBridgeMeshes(entities, drape);
+  const bo = ownerList(b.surfaceOwners, transfer);
+  const out = { surfaces: pack(b.surfaces, transfer), markings: pack(b.markings, transfer), ...bo, count: b.stats.bridges, tris: b.stats.surfaceTriangles + b.stats.markingTriangles };
+  b.surfaces.dispose();
+  b.markings.dispose();
+  return out;
+}
+
+/**
+ * What Clay is to build of a road in the city's look: everything but its kerbs, footways and raised median, which are
+ * laid in the city's layout here (src/roads/sideMeshes.ts, raisedMedians); its trees stay Clay's where its sides are
+ * not its own, set out as far from the road as its footway would have put them.
+ */
+function cityClayData(data: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  // (a road with sides of its own, or the drains given before sides could be set, has its trees laid with its sides)
+  if (readSides(data)) { const d = clayWithoutSides(data); return { ...d, furniture: { ...(d.furniture as object), median: false } }; }
+  const f = (data.furniture && typeof data.furniture === 'object' ? data.furniture : {}) as Record<string, unknown>;
+  const cfg = readRoadFurniture(data), walked = cfg.sidewalks !== 'none' && cfg.sidewalkWidth > 0;
+  const planting = { ...((f.planting as object) ?? {}), offset: cfg.planting.offset + (walked ? CURB_W + cfg.sidewalkWidth : 0) };
+  return { ...data, furniture: { ...f, curbs: 'none', sidewalks: 'none', median: false, planting } };
+}
+
+/**
+ * Clay's carriageway vertices, one each in the order its build emitted them (src/editor/vendor/roads/three/roadMeshes.ts:
+ * every edge's bands, trimmed at the junctions, two vertices a frame), with the road coordinates the wear shader takes.
+ * Checked against the mesh at every strip's ends: if Clay ever lays them out otherwise, none (every vertex is then laid
+ * as a junction pad is: textured and worn, without lanes).
+ */
+function carriageway(network: RoadNetwork, P: ArrayLike<number>): { cw: CarriagewayVertex[]; edges: Drawn[] } {
+  const { trims } = planJunctions(network);
+  const cw: CarriagewayVertex[] = [], edges: Drawn[] = [];
+  const near = (k: number, x: number, z: number) => k * 3 + 2 < P.length && Math.abs(P[k * 3] - x) < 1e-3 && Math.abs(P[k * 3 + 2] - z) < 1e-3;
+  let ok = true;
+  for (const edge of network.edges) {
+    const trim = trims.get(edge.id) ?? { start: 0, end: 0 };
+    const frames = edge.loop ? edge.frames : trimFrames(edge.frames, trim.start, edge.length - trim.end);
+    if (frames.length < 2) continue;
+    const baseS = (edge.sourceStartS ?? 0) + (edge.loop ? 0 : trim.start), p = edge.profile;
+    edges.push({ edge, frames, baseS });
+    const hw = p.carriagewayHalfWidth, inset = p.carriagewayHalfWidth - p.surfaceHalfWidth;
+    for (const band of surfaceBands(p)) {
+      const k0 = cw.length, f0 = frames[0], f1 = frames[frames.length - 1];
+      for (const fr of frames) {
+        const angle = Math.atan2(-fr.tz, fr.tx);
+        for (const t of [band.from, band.to]) cw.push({ owner: edge.entityId, s: baseS + fr.s, t, hw, inset, band: band.kind, lanes: p.lanes, oneWay: p.oneWay, angle });
+      }
+      ok &&= near(k0, f0.x + f0.nx * band.from, f0.z + f0.nz * band.from) && near(cw.length - 1, f1.x + f1.nx * band.to, f1.z + f1.nz * band.to);
+    }
+  }
+  return { cw: ok ? cw : [], edges };
+}
+
+/** a raised median's island where the road asks for one (Clay's furniture `median`, on a class with a median): kerbs
+ *  facing each carriageway and the island between them, its ends closed */
+function raisedMedians(edges: readonly Drawn[], raw: ReadonlyMap<string, EntityBase>, drape: GroundDrape,
+  looks: (id: string) => RoadLook, raised: CitySolid, flat: CitySolid, wear: boolean, dropMedian: Set<string>): void {
+  const ground = drape.sample;
+  for (const { edge, frames, baseS } of edges) {
+    const e = raw.get(edge.entityId), p = edge.profile;
+    if (!e || !readRoadFurniture(e.data).median || p.medianWidth < MIN_MEDIAN_WIDTH) continue;
+    dropMedian.add(edge.entityId);
+    raised.owner = flat.owner = edge.entityId;
+    const m = p.medianWidth / 2, look = looks(edge.entityId);
+    const sides = readSides(e.data) ?? sidesFromClay(e.data), kerb = { ...sides.r.curb, h: Math.max(0.12, sides.r.curb.h) };
+    const top = look.median === 'grass' ? kerb.h - 0.04 : kerb.h - 0.02;
+    const at = (fr: PathFrame, lat: number): BandStation => {
+      const x = fr.x + fr.nx * lat, z = fr.z + fr.nz * lat, y = ground(x, z) + ROAD_SURFACE_LIFT;
+      return { s: fr.s, x: fr.x, z: fr.z, nx: fr.nx, nz: fr.nz, kerbLateral: lat, datumY: y, innerY: y, outerY: y, pavedWidth: 0 };
+    };
+    for (const side of [-1, 1] as const) emitCurb(raised, frames.map((fr) => at(fr, side * m)), side > 0 ? -1 : 1, kerb, wear, baseS);
+    const inner = m - CURB_W;
+    if (inner <= 0.05) continue;
+    const paint = look.median === 'grass' ? { layer: L.turf, col: () => WHITE, flagged: false }
+      : paintOf(look.median === 'pavers' ? 'pavers' : 'concrete', look, wear);
+    const yAt = (q: BandStation, o: number) => { const x = q.x + q.nx * o, z = q.z + q.nz * o; return ground(x, z) + ROAD_SURFACE_LIFT + top; };
+    const centre = frames.map((fr) => at(fr, 0));
+    emitStrip(flat, centre, 1, -inner, inner, Math.max(1, Math.ceil((2 * inner) / 1.5)), yAt, paint);
+    // the island's two ends: from the road up to its top, across it
+    for (const [q, dir] of [[centre[0], -1], [centre[centre.length - 1], 1]] as const) {
+      const fr = frameAt(frames, q.s), a = q.x - q.nx * inner, b = q.z - q.nz * inner, c = q.x + q.nx * inner, d = q.z + q.nz * inner;
+      const ya = ground(a, b) + ROAD_SURFACE_LIFT, yc = ground(c, d) + ROAD_SURFACE_LIFT;
+      const v = [raised.v(a, ya, b, L.concreteOld, WHITE), raised.v(c, yc, d, L.concreteOld, WHITE), raised.v(c, yc + top, d, L.concreteOld, WHITE), raised.v(a, ya + top, b, L.concreteOld, WHITE)];
+      raised.quadFacing(v[0], v[1], v[2], v[3], fr.tx * dir, fr.tz * dir);
+    }
+  }
+}
+
+/** a small deterministic random stream (mulberry32) */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** the carriageways' own decals: manhole covers down the lanes, wheel ruts on laterite and gravel, and without road wear
+ *  (Low, Medium) the patches and potholes the wear shader would draw (src/gen/roads.ts: the city's) */
+function carriagewayDecals(edges: readonly Drawn[], drape: GroundDrape, looks: (id: string) => RoadLook,
+  d: CityDecals, wear: boolean): void {
+  const ground = drape.sample, y = (x: number, z: number) => ground(x, z) + ROAD_SURFACE_LIFT + 0.02;
+  for (const { edge, frames, baseS } of edges) {
+    const look = looks(edge.entityId), p = edge.profile, len = pathLength(frames), sealed = isSealed(look.material);
+    let h = 2166136261;
+    for (let i = 0; i < edge.id.length; i++) h = Math.imul(h ^ edge.id.charCodeAt(i), 16777619);
+    const rand = rng((h ^ (look.seed * 7919)) >>> 0), lw = p.laneWidth, half = p.carriagewayHalfWidth;
+    const laneAt = (k: number) => -half + (k + 0.5) * (2 * half / Math.max(1, p.lanes));
+    if (sealed && look.manholes) {
+      for (let s = 8 + rand() * 40; s < len - 4; s += 70 * (0.8 + 0.4 * rand())) {
+        if (rand() > 0.55) continue;
+        const fr = frameAt(frames, s), t = laneAt(Math.floor(rand() * p.lanes)) + (rand() - 0.5) * 0.4 * lw;
+        const x = fr.x + fr.nx * t, z = fr.z + fr.nz * t;
+        d.blob(x, y(x, z), z, fr.tx, fr.tz, 0.36, 0.36, DK.manhole, 230, look.seed);
+      }
+    }
+    if (!sealed && look.ruts) {
+      // two wheel paths a lane, compacted and darker (DK.rut: across -1..1)
+      for (let k = 0; k < p.lanes; k++) for (const o of [-0.8, 0.8]) {
+        const t = laneAt(k) + o;
+        let prev: [number, number] | null = null;
+        for (const fr of frames) {
+          const ax = fr.x + fr.nx * (t - 0.28), az = fr.z + fr.nz * (t - 0.28), bx = fr.x + fr.nx * (t + 0.28), bz = fr.z + fr.nz * (t + 0.28);
+          const a = d.v(ax, y(ax, az), az, baseS + fr.s, -1, DK.rut, 255, look.seed, 0), b = d.v(bx, y(bx, bz), bz, baseS + fr.s, 1, DK.rut, 255, look.seed, 0);
+          if (prev) d.quadUp(prev[0], prev[1], b, a);
+          prev = [a, b];
+        }
+      }
+    }
+    if (!wear && sealed && look.wear > 0.05) {
+      for (let n = Math.round((len / 28) * look.wear * (0.6 + 0.8 * rand())); n > 0; n--) {
+        const s = 2 + rand() * Math.max(0, len - 4), fr = frameAt(frames, s), t = (rand() * 2 - 1) * Math.max(0, half - 0.8);
+        const x = fr.x + fr.nx * t, z = fr.z + fr.nz * t, hole = look.wear > 0.45 && rand() < 0.35;
+        if (hole) { const r = 0.25 + 0.35 * rand(); d.blob(x, y(x, z), z, fr.tx, fr.tz, r, r * (0.7 + 0.3 * rand()), DK.pothole, 230, look.seed); }
+        else d.blob(x, y(x, z) - 0.004, z, fr.tx, fr.tz, 0.6 + 1.0 * rand(), 0.4 + 0.6 * rand(), DK.patch, 200, Math.floor(rand() * 256));
+      }
+    }
+  }
+}
+
+/**
+ * The roads in the city's materials (src/roads/cityMesh.ts): Clay lays the network out without kerbs, footways or
+ * raised medians; its carriageways, junction pads and car parks become the flat mesh, every road's sides and raised
+ * medians are laid in the city's layout, its painted lines become worn paint, and the carriageways get their manholes,
+ * ruts and patches. Its street furniture (lamps, signals, shelters, Clay's trees) and the bridges are as before.
+ */
+function buildCityRoads(entities: EntityBase[], drape: GroundDrape, transfer: Transferable[], wear: boolean): DrawnRoadsResult {
+  const clay = entities.map((e) => (e.kind === 'road' && (e.data.primitive ?? 'road') === 'road' ? { ...e, data: cityClayData(e.data) } : e));
+  const built = buildRoadMeshesFromEntities(clay, drape);
+  const raw = new Map(flattenComposites(entities).map((e) => [e.id, e] as const));
+  const lookCache = new Map<string, RoadLook>();
+  const looks = (id: string): RoadLook => {
+    let l = lookCache.get(id);
+    if (!l) lookCache.set(id, (l = lookOf(id, raw.get(id)?.data ?? {})));
+    return l;
+  };
+  const flat = new CitySolid(wear), raised = new CitySolid(wear), decals = new CityDecals();
+  const P = built.surfaces.getAttribute('position')?.array ?? new Float32Array(0);
+  const { cw, edges } = carriageway(built.network, P);
+  const dropMedian = new Set<string>();
+  raisedMedians(edges, raw, drape, looks, raised, flat, wear, dropMedian);
+  convertClaySurfaces(flat, built.surfaces, built.surfaceOwners, cw, looks, wear, dropMedian);
+  const sides = buildRoadSides(entities, built.network, drape, new MeshBuilder(), { flat, raised, decals, wear, looks });
+  // the painted lines: each to the road whose centre line is nearest
+  const nearest = new NearestRoad();
+  for (const e of built.network.edges) for (const fr of e.frames) nearest.add(fr.x, fr.z, e.entityId);
+  markingDecals(decals, built.markings, nearest, looks);
+  carriagewayDecals(edges, drape, looks, decals, wear);
+  const tris = flat.triangles + raised.triangles + decals.count;
+  const { owners, ownerIds } = ownerList(flat.owners, transfer);
+  const city: CityRoads = { flat: flat.out(transfer), raised: raised.out(transfer), decals: decals.out(transfer) };
+  const props = propsOf(built, transfer);
   built.surfaces.dispose();
   built.markings.dispose();
-  // the bridges, over the same ground (and the roads they carry)
-  let bridges: DrawnRoadsResult['bridges'] = null;
-  if (entities.some((e) => e.kind === 'bridge')) {
-    const b = buildBridgeMeshes(entities, drape);
-    const bo = ownerList(b.surfaceOwners, transfer);
-    bridges = { surfaces: pack(b.surfaces, transfer), markings: pack(b.markings, transfer), ...bo, count: b.stats.bridges, tris: b.stats.surfaceTriangles + b.stats.markingTriangles };
-    b.surfaces.dispose();
-    b.markings.dispose();
-  }
   return {
-    surfaces, markings, owners, ownerIds, props, tris, bridges, sides,
+    surfaces: null, markings: null, city, owners, ownerIds, props, tris, bridges: bridgesOf(entities, drape, transfer), sides,
     report: { stats: built.stats, graph: built.graph, skipped: built.network.skipped, notes: built.notes },
   };
 }

@@ -10,25 +10,43 @@
 import { DRAIN_DEFAULTS, type DrainSpec } from '../data/worldEdits';
 import { readRoadFurniture } from '../editor/vendor/roads/three/furnitureConfig';
 import { sidesOf } from '../editor/vendor/roads/three/pavedAreas';
+import { DEFAULT_PAVERS, readPavers, type PaverLook, type RoadMaterial } from './look';
 
 export const SIDE_ITEMS = ['curb', 'footway', 'drain', 'plants'] as const;
 export type SideItem = (typeof SIDE_ITEMS)[number];
 export const SIDE_LABELS: Record<SideItem, string> = { curb: 'Curb', footway: 'Footway', drain: 'Drain', plants: 'Plants' };
+
+/** a kerb's section (Kobina, 22 Oct 2026: "the curbs are basic"): precast half-battered (the city's: a battered face, a
+ *  rounded nose), bullnosed, square with an arris, splayed (mountable) */
+export const CURB_STYLES = ['battered', 'bullnose', 'square', 'splayed'] as const;
+export type CurbStyle = (typeof CURB_STYLES)[number];
+export const CURB_STYLE_LABELS: Record<CurbStyle, string> = { battered: 'Half-battered', bullnose: 'Bullnose', square: 'Square', splayed: 'Splayed (mountable)' };
+/** paint block by block (every other kerbstone black), as the city's roundabouts, medians and junctions have it */
+export const CURB_PAINTS = ['none', 'yellow', 'white'] as const;
+export type CurbPaint = (typeof CURB_PAINTS)[number];
+export const CURB_PAINT_LABELS: Record<CurbPaint, string> = { none: 'Bare concrete', yellow: 'Black and yellow', white: 'Black and white' };
+/** what a footway is paved with (the city's layers) */
+export const FOOTWAY_MATERIALS = ['pavers', 'concrete', 'concreteOld', 'asphaltDusty', 'laterite', 'gravel'] as const satisfies readonly RoadMaterial[];
+export type FootwayMaterial = (typeof FOOTWAY_MATERIALS)[number];
+/** what the verge the trees stand in is: the ground as it is, grass, bare earth */
+export const VERGE_GROUNDS = ['terrain', 'grass', 'earth'] as const;
+export type VergeGround = (typeof VERGE_GROUNDS)[number];
+export const VERGE_LABELS: Record<VergeGround, string> = { terrain: 'The ground as it is', grass: 'Grass', earth: 'Bare earth' };
 
 /** one side of a road */
 export interface SideSpec {
   /** every item, in the order they come out from the road */
   order: SideItem[];
   on: Record<SideItem, boolean>;
-  /** the kerb's top above the road (m) */
-  curb: { h: number };
-  /** the footway's width (m) */
-  footway: { w: number };
+  /** the kerb's top above the road (m), its section, its paint, and a concrete gutter in front of it */
+  curb: { h: number; style: CurbStyle; paint: CurbPaint; gutter: boolean };
+  /** the footway's width (m), what it is paved with, and its pavers' pattern */
+  footway: { w: number; pave: FootwayMaterial; pavers: PaverLook };
   /** the drain's section (its height is the rule's, not its own) */
   drain: DrainSpec;
   /** trees as Place Plant puts them: species (src/veg/species.ts VEG_SPECIES), size class (scale 0.15 x 1.1^k), how far
    *  apart (m), the verge they stand in (m wide), how much they wander (0..1) */
-  plants: { sp: number; k: number; every: number; w: number; jitter: number };
+  plants: { sp: number; k: number; every: number; w: number; jitter: number; ground: VergeGround };
 }
 export interface RoadSides { l: SideSpec; r: SideSpec }
 
@@ -44,10 +62,10 @@ export const DRAIN_WALL: Record<DrainSpec['kind'], number> = { u: 0.12, v: 0.15,
 export const DEFAULT_SIDE: SideSpec = {
   order: ['curb', 'footway', 'drain', 'plants'],
   on: { curb: true, footway: true, drain: false, plants: false },
-  curb: { h: 0.13 },
-  footway: { w: 2.4 },
+  curb: { h: 0.13, style: 'battered', paint: 'none', gutter: false },
+  footway: { w: 2.4, pave: 'pavers', pavers: DEFAULT_PAVERS },
   drain: { ...DRAIN_DEFAULTS.u },
-  plants: { sp: 0, k: 20, every: 12, w: 1.6, jitter: 0.35 },
+  plants: { sp: 0, k: 20, every: 12, w: 1.6, jitter: 0.35, ground: 'terrain' },
 };
 
 const num = (v: unknown, d: number, lo = -Infinity, hi = Infinity) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -58,15 +76,17 @@ export function readSide(raw: unknown): SideSpec {
   const r = rec(raw), d = DEFAULT_SIDE;
   const order = (Array.isArray(r.order) ? r.order : []).filter((x): x is SideItem => (SIDE_ITEMS as readonly string[]).includes(x as string));
   for (const it of SIDE_ITEMS) if (!order.includes(it)) order.push(it);
-  const on = rec(r.on), dr = rec(r.drain), pl = rec(r.plants);
+  const on = rec(r.on), dr = rec(r.drain), pl = rec(r.plants), cb = rec(r.curb), fw = rec(r.footway);
   const kind = (['u', 'v', 'storm', 'closed'] as const).find((k) => k === dr.kind) ?? d.drain.kind;
+  const one = <T extends string>(list: readonly T[], v: unknown, dv: T): T => (list as readonly unknown[]).includes(v) ? (v as T) : dv;
   return {
     order: [...new Set(order)],
     on: { curb: on.curb === true, footway: on.footway === true, drain: on.drain === true, plants: on.plants === true },
-    curb: { h: num(rec(r.curb).h, d.curb.h, 0.04, 0.4) },
-    footway: { w: num(rec(r.footway).w, d.footway.w, 0.5, 8) },
+    curb: { h: num(cb.h, d.curb.h, 0.04, 0.4), style: one(CURB_STYLES, cb.style, d.curb.style), paint: one(CURB_PAINTS, cb.paint, d.curb.paint), gutter: cb.gutter === true },
+    footway: { w: num(fw.w, d.footway.w, 0.5, 8), pave: one(FOOTWAY_MATERIALS, fw.pave, d.footway.pave), pavers: readPavers(fw.pavers, d.footway.pavers) },
     drain: { ...DRAIN_DEFAULTS[kind], ...dr, kind } as DrainSpec,
-    plants: { sp: num(pl.sp, d.plants.sp, 0, 7), k: num(pl.k, d.plants.k, 0, 31), every: num(pl.every, d.plants.every, 2, 60), w: num(pl.w, d.plants.w, 0.6, 8), jitter: num(pl.jitter, d.plants.jitter, 0, 1) },
+    plants: { sp: num(pl.sp, d.plants.sp, 0, 7), k: num(pl.k, d.plants.k, 0, 31), every: num(pl.every, d.plants.every, 2, 60), w: num(pl.w, d.plants.w, 0.6, 8), jitter: num(pl.jitter, d.plants.jitter, 0, 1),
+      ground: one(VERGE_GROUNDS, pl.ground, d.plants.ground) },
   };
 }
 
@@ -89,7 +109,7 @@ export function sidesFromClay(data: Readonly<Record<string, unknown>>): RoadSide
     ...DEFAULT_SIDE,
     order: [...DEFAULT_SIDE.order],
     on: { curb: kerbs.includes(s), footway: walks.includes(s), drain: !!legacy[key], plants: plantSides.includes(s) },
-    footway: { w: f.sidewalkWidth > 0 ? f.sidewalkWidth : DEFAULT_SIDE.footway.w },
+    footway: { ...DEFAULT_SIDE.footway, w: f.sidewalkWidth > 0 ? f.sidewalkWidth : DEFAULT_SIDE.footway.w },
     drain: legacy[key] ? readSide({ drain: legacy[key] }).drain : { ...DEFAULT_SIDE.drain },
     plants: { ...DEFAULT_SIDE.plants, sp: f.planting.species === 'shrub' ? 5 : f.planting.species === 'conifer' ? 4 : f.planting.species === 'ornamental' ? 2 : 0,
       every: f.planting.spacing, jitter: f.planting.jitter },

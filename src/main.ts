@@ -1009,8 +1009,10 @@ async function main(): Promise<void> {
   addEventListener('resize', resize);
 
   // roads drawn in the editor (src/roads/drawn.ts; Quality.drawnRoads): flight-sim's road system meshes them in a
-  // generation worker once the city is flyable; with none in world.json nothing is loaded, built or drawn
-  const drawnRoads = new DrawnRoads(scene, renderer, camera, pool, q.drawnRoads);
+  // generation worker once the city is flyable; with none in world.json nothing is loaded, built or drawn. In the city's
+  // materials (Quality.drawnLook) they are drawn with the road chunks' own: no program of their own
+  const drawnRoads = new DrawnRoads(scene, renderer, camera, pool, q.drawnRoads,
+    q.drawnLook ? { flat: roadMat, raised: detailSolidMat, decal: decalMat, wear: q.roadWear > 0 } : null);
   ready.then(() => worldLoaded).then(() => {
     if (worldEdits.data.roads?.length) drawnRoads.set(roadEntities(worldEdits.data.roads));
   }).catch((e: unknown) => console.error('drawn roads', e));

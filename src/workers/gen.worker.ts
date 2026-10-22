@@ -320,7 +320,7 @@ scope.onmessage = (e: MessageEvent) => {
     const t0 = performance.now(), id = m.id;
     import('./drawnRoads').then((d) => {
       const transfer: Transferable[] = [];
-      const result = d.buildDrawnRoads(m.entities, terrain!, transfer);
+      const result = d.buildDrawnRoads(m.entities, terrain!, transfer, m.look);
       scope.postMessage({ type: 'drawnRoads', id, result, ms: performance.now() - t0 } satisfies GenDrawnRoadsResult, [...new Set(transfer)]);
     }).catch((err: unknown) => {
       scope.postMessage({ type: 'drawnRoads', id, result: null, ms: performance.now() - t0, message: err instanceof Error ? err.message : String(err) } satisfies GenDrawnRoadsResult);

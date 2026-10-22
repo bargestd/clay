@@ -40,12 +40,13 @@ export class GenPool {
   }
 
   private readonly roadsWaiting = new Map<number, (r: GenDrawnRoadsResult) => void>();
-  /** the roads drawn in the editor, meshed by the first worker (it loads the road system for it the first time) */
-  drawnRoads(entities: EntityBase[]): Promise<GenDrawnRoadsResult> {
+  /** the roads drawn in the editor, meshed by the first worker (it loads the road system for it the first time); `look`:
+   *  in the city's materials, with road wear */
+  drawnRoads(entities: EntityBase[], look?: { city: boolean; wear: boolean }): Promise<GenDrawnRoadsResult> {
     const id = this.nextId++;
     return new Promise((resolve) => {
       this.roadsWaiting.set(id, resolve);
-      this.slots[0].worker.postMessage({ type: 'drawnRoads', id, entities });
+      this.slots[0].worker.postMessage({ type: 'drawnRoads', id, entities, look });
     });
   }
 

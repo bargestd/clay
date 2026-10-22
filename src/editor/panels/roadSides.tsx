@@ -9,11 +9,20 @@ import { drainSpecItems } from './drain';
 import { custom, group, note, section, select, slider, sub, toggle, type Items } from '../ui/panel/items';
 import { SPECIES_NAMES } from '../ext/plants/module';
 import { DRAIN_DEFAULTS, DRAIN_KINDS, DRAIN_LABELS, type DrainKind } from '../../data/worldEdits';
-import { SIDE_LABELS, readSides, sidesFromClay, type RoadSides, type SideItem, type SideSpec } from '../../roads/sides';
+import {
+  CURB_PAINTS, CURB_PAINT_LABELS, CURB_STYLES, CURB_STYLE_LABELS, FOOTWAY_MATERIALS, SIDE_LABELS, VERGE_GROUNDS, VERGE_LABELS, readSides, sidesFromClay,
+  type CurbPaint, type CurbStyle, type FootwayMaterial, type RoadSides, type SideItem, type SideSpec, type VergeGround,
+} from '../../roads/sides';
+import { MATERIAL_LABELS, type PaverLook } from '../../roads/look';
+import { paverItems } from './roadLook';
 
 type Target = 'both' | 'l' | 'r';
 const GROUPS: [Target, string][] = [['both', 'Right & Left'], ['r', 'Right'], ['l', 'Left']];
 const KIND_OPTIONS = DRAIN_KINDS.map((k) => ({ value: k, label: DRAIN_LABELS[k] }));
+const STYLE_OPTIONS = CURB_STYLES.map((k) => ({ value: k, label: CURB_STYLE_LABELS[k] }));
+const PAINT_OPTIONS = CURB_PAINTS.map((k) => ({ value: k, label: CURB_PAINT_LABELS[k] }));
+const PAVE_OPTIONS = FOOTWAY_MATERIALS.map((k) => ({ value: k, label: MATERIAL_LABELS[k] }));
+const VERGE_OPTIONS = VERGE_GROUNDS.map((k) => ({ value: k, label: VERGE_LABELS[k] }));
 /** (made when first drawn: the plants module is still loading when this one is) */
 let speciesOptions: { value: string; label: string }[] | null = null;
 const SPECIES_OPTIONS = () => (speciesOptions ??= SPECIES_NAMES.map((n, i) => ({ value: String(i), label: n })));
@@ -76,8 +85,18 @@ function sideGroup(e: EntityBase, target: Target, title: string): Items {
       differ && note('The two sides differ: this group shows the right side, and what is changed here is set on both.', { tone: 'warn' }),
     ]),
     on.length > 0 && section('Settings', [
-      s.on.curb && sub('Curb', [slider('Height (m)', s.curb.h, [0.05, 0.35, 0.01], (v) => set((x) => ({ ...x, curb: { h: v } }), null), { history: 'Curb height' })]),
-      s.on.footway && sub('Footway', [slider('Width (m)', s.footway.w, [0.5, 8, 0.1], (v) => set((x) => ({ ...x, footway: { w: v } }), null), { history: 'Footway width' })]),
+      s.on.curb && sub('Curb', [
+        select('Section', s.curb.style, STYLE_OPTIONS, (v) => set((x) => ({ ...x, curb: { ...x.curb, style: v as CurbStyle } }), 'Curb section')),
+        slider('Height (m)', s.curb.h, [0.05, 0.35, 0.01], (v) => set((x) => ({ ...x, curb: { ...x.curb, h: v } }), null), { history: 'Curb height' }),
+        select('Paint', s.curb.paint, PAINT_OPTIONS, (v) => set((x) => ({ ...x, curb: { ...x.curb, paint: v as CurbPaint } }), 'Curb paint')),
+        toggle('Gutter', s.curb.gutter, (v) => set((x) => ({ ...x, curb: { ...x.curb, gutter: v } }), `Gutter ${v ? 'on' : 'off'}`),
+          { hint: 'A concrete channel in front of the kerb, its gully grates in it' }),
+      ]),
+      s.on.footway && sub('Footway', [
+        slider('Width (m)', s.footway.w, [0.5, 8, 0.1], (v) => set((x) => ({ ...x, footway: { ...x.footway, w: v } }), null), { history: 'Footway width' }),
+        select('Paving', s.footway.pave, PAVE_OPTIONS, (v) => set((x) => ({ ...x, footway: { ...x.footway, pave: v as FootwayMaterial } }), 'Footway paving')),
+        ...(s.footway.pave === 'pavers' ? paverItems(s.footway.pavers, (p: Partial<PaverLook>, label) => set((x) => ({ ...x, footway: { ...x.footway, pavers: { ...x.footway.pavers, ...p } } }), label), 'Footway') : []),
+      ]),
       s.on.drain && sub('Drain', [
         select('Kind', s.drain.kind, KIND_OPTIONS, (v) => set((x) => ({ ...x, drain: { ...DRAIN_DEFAULTS[v as DrainKind] } }), 'Drain kind')),
         ...drainSpecItems(s.drain, (k, v, label) => set((x) => ({ ...x, drain: { ...x.drain, [k]: v } }), label), false),
@@ -88,6 +107,7 @@ function sideGroup(e: EntityBase, target: Target, title: string): Items {
         slider('Spacing (m)', s.plants.every, [3, 40, 0.5], (v) => set((x) => ({ ...x, plants: { ...x.plants, every: v } }), null), { history: 'Road tree spacing' }),
         slider('Verge width (m)', s.plants.w, [0.6, 6, 0.1], (v) => set((x) => ({ ...x, plants: { ...x.plants, w: v } }), null), { history: 'Verge width' }),
         slider('Variation', s.plants.jitter, [0, 1, 0.05], (v) => set((x) => ({ ...x, plants: { ...x.plants, jitter: v } }), null), { history: 'Road tree variation' }),
+        select('Verge', s.plants.ground, VERGE_OPTIONS, (v) => set((x) => ({ ...x, plants: { ...x.plants, ground: v as VergeGround } }), 'Verge')),
       ]),
       sub('Order', [custom(`order:${target}`, () => <OrderList items={on} onMove={move} />)]),
     ]),

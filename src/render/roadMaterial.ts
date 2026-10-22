@@ -148,8 +148,10 @@ const WEAR_MAIN = /* glsl */ `
             bool ax = vRd.z > 0.05;
             float s = wxz.x, t = wxz.y, hw = 4.0;
             float lanes = 2.0, traffic = 0.3, wearL = 0.5; int seed = 7;
-            if (ax) {
-              s = vRd.x; t = vRd.y; hw = vRd.z;
+            // (away from a centre line a vertex may still carry its road's parameters, flagged in vRd.w: the junction
+            // pads, car parks and bus bays of the roads drawn in the editor, worn as their roads are: src/roads/cityMesh.ts)
+            if (ax || vRd.w > 0.5) {
+              if (ax) { s = vRd.x; t = vRd.y; hw = vRd.z; }
               vec3 prm = vColor.rgb; diffuseColor.rgb = vec3(1.0);    // the colour is the road, not a tint
               float pa = floor(prm.r * 255.0 + 0.5);
               lanes = max(1.0, mod(pa, 16.0)); traffic = floor(pa / 32.0) / 7.0;
@@ -806,7 +808,14 @@ export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wea
           else if (kind == 2 || kind == 4 || kind == 5) { a = 1.0; }
           else if (kind == 3) { float ph = mod(along + seed * 0.03, 12.0); a = band(ph, 0.0, 3.0, fw); }
           else if (kind == 6) { float ph = mod(along, 1.0); a = band(ph, 0.25, 0.75, fw); }
-          if (kind >= 1 && kind <= 6) { a *= fade * wear; }
+          if (kind >= 1 && kind <= 6) {
+            // the paint's colour (the size byte: 0 white, 1 yellow, 2 a concrete slab's joint: the roads drawn in the
+            // editor, src/roads/cityMesh.ts markingDecals; the city's lines are all 0)
+            int pc = int(vPrm.w + 0.5);
+            if (pc == 1) col *= vec3(0.86, 0.66, 0.11);
+            if (pc == 2) { col = vec3(0.04, 0.039, 0.036); rough = 0.95; a *= 0.8; }
+            else a *= fade * wear;
+          }
           else if (kind == 7) {                      // wheel ruts: compacted, darker laterite
             col = vec3(0.22, 0.10, 0.055); rough = 0.8;
             a = (1.0 - across * across) * (0.25 + 0.2 * rnoise(wxz * 0.9 + seed));

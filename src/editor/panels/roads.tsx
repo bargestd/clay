@@ -3,7 +3,8 @@
 // section markings), the road's sides (src/editor/modules/roadSides.tsx: Right & Left, Right, Left) and the network
 // read-out; a road's Properties are the same bands for the road selected (Kobina, 18 Oct 2026: "externalise the road
 // dock tab one and make it available to the road properties panel"). What each control does is Clay's (its
-// roadEditing.ts and the road's data), as the tab had it.
+// roadEditing.ts and the road's data), as the tab had it; the road's Look (its material, wear, paint and details in the
+// city's materials: src/editor/panels/roadLook.ts) is Accra's, and takes the place of Clay's Surface.
 import { useState } from 'react';
 import { useEditor, useSelectedEntities } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
@@ -11,23 +12,22 @@ import { ROAD_CLASSES, ROAD_CLASS_IDS, defaultSurfaceWidth, resolveRoadProfile, 
 import { BAY_ANGLES, carParkSpecFromData, type BayAngle } from '../vendor/roads/carPark';
 import {
   addBusStop, addCarPark, addRoundabout, addSignalScheme, addSplineRoad, assignMarkingSpan, clearMarkingSpans, clearRoadFurniture,
-  patchRoadFurniture, patchSignalScheme, removeBusStop, removeMarkingSpan, setDefaultMarkingStyle, setRoadSurface, snapCarParkToNearestRoad,
+  patchRoadFurniture, patchSignalScheme, removeBusStop, removeMarkingSpan, setDefaultMarkingStyle, snapCarParkToNearestRoad,
 } from '../vendor/sculptor/modules/roads/roadEditing';
 import { roadPrimitiveOf, roundaboutRadius, type RoadPrimitive } from '../vendor/sculptor/modules/roads/roadEntity';
 import { readRoadFurniture } from '../vendor/roads/three/furnitureConfig';
 import { PAVING_BONDS } from '../vendor/roads/three/paving';
 import { readSignalScheme, signalTiming } from '../vendor/roads/three/trafficSignals';
 import { useRoadReport } from '../vendor/sculptor/modules/roads/roadStats';
-import { ROAD_SURFACES, ROAD_SURFACE_IDS, roadSurfaceOf, type RoadSurfaceId } from '../vendor/roads/surfaces';
 import { MARKING_STYLES, MARKING_STYLE_LABELS, type MarkingStyle } from '../vendor/roads/three/markingStyles';
 import { readDefaultMarkingStyle, readMarkingSpans } from '../vendor/roads/three/markingSpans';
 import { selectionRange, useNodeSelection } from '../vendor/sculptor/modules/roads/nodeSelection';
 import { roadSidesItems } from './roadSides';
+import { carParkLookItems, roadLookItems } from './roadLook';
 import { Panel } from '../ui/panel/Panel';
 import { button, divider, group, note, row, section, select, slider, toggle, type Items } from '../ui/panel/items';
 
 const CLASS_OPTIONS = ROAD_CLASS_IDS.map((id) => ({ value: id, label: ROAD_CLASSES[id].label }));
-const SURFACE_OPTIONS = ROAD_SURFACE_IDS.map((id) => ({ value: id, label: ROAD_SURFACES[id].label }));
 const STYLE_OPTIONS = MARKING_STYLES.map((id) => ({ value: id, label: MARKING_STYLE_LABELS[id] }));
 const BOND_OPTIONS = PAVING_BONDS.map((id) => ({ value: id, label: id === 'running' ? 'Running bond' : 'Stack bond' }));
 /** the selection band already names the road, so its first section names the shape */
@@ -71,7 +71,6 @@ function roadItems(e: EntityBase): Items {
     slider('Lanes', profile.lanes, [spec.minLanes, spec.maxLanes, 1], (v) => write(e, { lanes: Math.round(v) })),
     slider('Lane width', round(profile.laneWidth), [2, 6, 0.05], (v) => write(e, { laneWidth: v })),
     slider('Shoulder', round(profile.shoulderWidth), [0, 4, 0.1], (v) => write(e, { shoulderWidth: v })),
-    select('Surface', profile.surface, SURFACE_OPTIONS, (v) => setRoadSurface(e.id, v as RoadSurfaceId)),
     toggle('One way', profile.oneWay, (v) => patch(e, 'One way', { oneWay: v })),
     toggle('Closed loop', e.data.closed === true, (v) => patch(e, 'Closed loop', { closed: v })),
     note(`${profile.lanes} × ${round(profile.laneWidth)} m${profile.medianWidth > 0 ? ` + ${round(profile.medianWidth)} m median` : ''}${profile.shoulderWidth > 0 ? ` + 2 × ${round(profile.shoulderWidth)} m shoulder` : ''} = ${round(profile.surfaceHalfWidth * 2)} m paved`, { inline: true }),
@@ -99,7 +98,7 @@ function carParkItems(e: EntityBase, st: RoadPanelState): Items {
     slider('Bay width', spec.bayWidth, [2.2, 3.6, 0.05], (v) => write(e, { bayWidth: v })),
     slider('Bay depth', spec.bayDepth, [4, 7, 0.1], (v) => write(e, { bayDepth: v })),
     slider('Aisle', spec.aisleWidth, [4, 12, 0.1], (v) => write(e, { aisleWidth: v }), { history: 'Aisle width' }),
-    select('Surface', roadSurfaceOf(e.data).id, SURFACE_OPTIONS, (v) => setRoadSurface(e.id, v as RoadSurfaceId)),
+    ...carParkLookItems(e),
     select('Bay angle', String(spec.bayAngle), BAY_ANGLES.map((a) => ({ value: String(a), label: `${a}°` })), (v) => patch(e, 'Bay angle', { bayAngle: Number(v) as BayAngle })),
     button('⇥ Snap to nearest road', () => snapCarParkToNearestRoad(e.id)),
     row('Bays', String(bays)),
@@ -181,6 +180,7 @@ export function roadSelectionItems(e: EntityBase, st: RoadPanelState): Items {
     group(e.name, [
       section(PRIMITIVE_TITLES[primitive], primitive === 'road' ? roadItems(e) : primitive === 'roundabout' ? roundaboutItems(e)
         : primitive === 'carpark' ? carParkItems(e, st) : signalItems(e, st)),
+      primitive === 'road' && section('Look', roadLookItems(e)),
       primitive === 'road' && section('Street furniture', furnitureItems(e, st)),
       primitive === 'road' && section('Section markings', markingItems(e, st), { open: false }),
     ], { tone: 'selection', key: 'selected' }),

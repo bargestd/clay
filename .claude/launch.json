@@ -267,6 +267,22 @@
       "autoPort": false
     },
     {
+      "name": "accra-painted",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.painted.config.ts",
+        "--port",
+        "5197",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5197,
+      "autoPort": false
+    },
+    {
       "name": "accra-poles",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

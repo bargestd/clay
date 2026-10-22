@@ -46,7 +46,9 @@ export interface GenEdits { type: 'edits'; blocks: Record<string, BlockEdits>;
   /** the drains and hedges drawn in the editor, when they changed (absent: as they were) */
   lines?: LinesData }
 /** the roads drawn in the editor (Clay road entities), to mesh with flight-sim's road system (src/workers/drawnRoads.ts) */
-export interface GenDrawnRoads { type: 'drawnRoads'; id: number; entities: EntityBase[] }
+export interface GenDrawnRoads { type: 'drawnRoads'; id: number; entities: EntityBase[];
+  /** in the city's materials (Quality.drawnLook), with road wear (absent: Clay's look) */
+  look?: { city: boolean; wear: boolean } }
 /** the editor's sculpting changed (src/gen/sculpt.ts): these blocks' tiles as they now are (null: no longer sculpted) */
 export interface GenSculpt { type: 'sculpt'; grid: Omit<SculptData, 'tiles'>; tiles: Record<string, Float32Array | null> }
 /** the editor's Reload (src/editor/reloadCanvas.ts): the packs held are forgotten and fetched again, past the browser's

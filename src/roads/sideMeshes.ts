@@ -7,6 +7,10 @@
 // Where two bands meet at different heights, or the last one stands above the ground, a face closes the step.
 // The drains and trees come back as records: the editor writes them into the world edits (drains: src/gen/drains.ts;
 // trees: placed plants, src/gen/worldEditsPlants.ts), so the game builds them as it builds the others.
+// In the city's materials (Quality.drawnLook: src/roads/cityMesh.ts) the same stations take the city's pieces instead:
+// kerbstones of the side's section and paint, its footway's paving, a grassed or bare verge, gully grates in front of
+// the kerbs and dust where there is none; and every road's sides are laid here, its own or those Clay's furniture
+// would have given it (Clay then plants its trees).
 import type { EntityBase } from '@sculptor/core/types';
 import type { DrainLine } from '../data/worldEdits';
 import { flattenComposites } from '../editor/vendor/sculptor/modules/roads/compositeGroup';
@@ -16,13 +20,22 @@ import { MeshBuilder, linearRgb } from '../editor/vendor/roads/three/meshBuilder
 import type { RoadEdge, RoadNetwork } from '../editor/vendor/roads/three/network';
 import { planJunctions } from '../editor/vendor/roads/three/junctions';
 import { frameAt, pathLength, trimFrames, type PathFrame } from '../editor/vendor/roads/three/roadPath';
-import { DEFAULT_CURB, emitCurb, type BandStation, type CurbSpec } from '../editor/vendor/roads/three/curbs';
+import { DEFAULT_CURB, emitCurb, stationPoint, type BandStation, type CurbSpec } from '../editor/vendor/roads/three/curbs';
 import { emitPavedBase, emitPavingBlocks, pavingBlocks } from '../editor/vendor/roads/three/paving';
 import { emitBayFill, type PavedBandPlan } from '../editor/vendor/roads/three/pavedAreas';
 import { readRoadFurniture, type RoadFurnitureConfig } from '../editor/vendor/roads/three/furnitureConfig';
 import { bayBreakStations, bayDepthAt, busBaysOnRoad, clipBayToEdge, type BusBay } from '../editor/vendor/roads/busStops';
 import { FurnitureBudget, stepsAcross } from '../editor/vendor/roads/furnitureLimits';
-import { CURB_BACK, readSides, sideBands, type RoadSides, type SideBand, type SideSpec } from './sides';
+import { CURB_BACK, readSides, sideBands, sidesFromClay, type RoadSides, type SideBand, type SideSpec } from './sides';
+import { DK } from '../gen/roadKinds';
+import { CitySolid, CityDecals, WHITE, emitCurb as cityCurb, emitRiser, emitStrip, paintOf } from './cityMesh';
+import { isSealed, type RoadLook } from './look';
+import { L } from '../gen/roadKinds';
+
+/** the city's layout to lay the sides in (Quality.drawnLook): the flat surfaces (footways, verges, gutters, bays: the
+ *  road material, with its polygon offset), the raised ones (kerbs, steps), the decals; road wear on or not; each road's
+ *  look */
+export interface CitySides { flat: CitySolid; raised: CitySolid; decals: CityDecals; wear: boolean; looks: (id: string) => RoadLook }
 
 /** a tree on a road's side, as a placed plant (local metres); `id` road:<road>:<edge>:<side>:<n> */
 export interface SideTree { id: string; x: number; y: number; sp: number; k: number; tone: number }
@@ -61,13 +74,20 @@ function thin(q: [number, number][], tol: number): [number, number][] {
   return out;
 }
 
-/** the sides of every road that has its own, built into `surfaces` (owned by their roads); their drains and trees */
-export function buildRoadSides(entities: readonly EntityBase[], network: RoadNetwork, drape: GroundDrape, surfaces: MeshBuilder): SidesResult {
+/** a road's sides as Clay's furniture would give them, its planting left to Clay (the city's look lays every road's) */
+function clayLaid(data: Readonly<Record<string, unknown>>): RoadSides {
+  const s = sidesFromClay(data);
+  return { l: { ...s.l, on: { ...s.l.on, plants: false } }, r: { ...s.r, on: { ...s.r.on, plants: false } } };
+}
+
+/** the sides of every road that has its own (in the city's layout, `city`: every road's), built into `surfaces` (or the
+ *  city's meshes: owned by their roads); their drains and trees */
+export function buildRoadSides(entities: readonly EntityBase[], network: RoadNetwork, drape: GroundDrape, surfaces: MeshBuilder, city: CitySides | null = null): SidesResult {
   const out: SidesResult = { drains: [], trees: [], roads: [] };
   const own = new Map<string, { s: RoadSides; f: RoadFurnitureConfig }>();
   for (const e of flattenComposites(entities)) {
     if (e.kind !== 'road' || !e.visible) continue;
-    const s = readSides(e.data);
+    const s = readSides(e.data) ?? (city && (e.data.primitive ?? 'road') === 'road' ? clayLaid(e.data) : null);
     if (s) own.set(e.id, { s, f: readRoadFurniture(e.data) });
   }
   if (!own.size) return out;
@@ -90,18 +110,69 @@ export function buildRoadSides(entities: readonly EntityBase[], network: RoadNet
       : [];
     surfaces.setOwner(edge.entityId);
     surfaces.setRoughness(1);
+    if (city) city.flat.owner = city.raised.owner = edge.entityId;
     for (const [key, side] of [['l', -1], ['r', 1]] as const) {
       const spec = r.s[key], bands = sideBands(spec);
+      if (city) sideDecals(edge, frames, length, bays, side, spec, bands, r.f, drape, city, baseS);
       if (!bands.length) continue;
-      side1(edge, frames, length, bays, side, key, spec, bands, r.f, drape, surfaces, budget, out);
+      side1(edge, frames, length, bays, side, key, spec, bands, r.f, drape, surfaces, budget, out, city, baseS);
     }
   }
   return out;
 }
 
+/** a small deterministic random stream for an edge's side */
+const sideRng = (edge: RoadEdge, side: number, seed: number) => rng(hashOf(`${edge.id}:${side}:${seed}`));
+
+/**
+ * The city's decals along one side of an edge: gully grates in front of a kerb that meets the road (every 26 m or
+ * so, none in a bus bay), and where no kerb does, dust swept to the edge of a sealed road or spilling off an unsealed
+ * one (src/gen/roads.ts: the city's grates and edge dust).
+ */
+function sideDecals(edge: RoadEdge, frames: readonly PathFrame[], length: number, bays: readonly BusBay[], side: -1 | 1, spec: SideSpec, bands: readonly SideBand[],
+  f: RoadFurnitureConfig, drape: GroundDrape, city: CitySides, baseS: number): void {
+  const gutter = spec.curb.gutter;
+  const look = city.looks(edge.entityId), ground = drape.sample, half = edge.profile.surfaceHalfWidth;
+  const sealed = isSealed(look.material), curbFirst = bands[0]?.item === 'curb', rand = sideRng(edge, side, look.seed);
+  if (curbFirst && sealed && look.grates) {
+    for (let s = 6 + rand() * 20; s < length - 3; s += 26 * (0.8 + 0.4 * rand())) {
+      if (bayDepthAt(s, bays, side, f.busStop.bayDepth) > 0.01) continue;
+      const fr = frameAt(frames, s), L0 = half - (gutter ? 0.15 : 0.32);
+      const x = fr.x + fr.nx * side * L0, z = fr.z + fr.nz * side * L0;
+      city.decals.blob(x, ground(x, z) + ROAD_SURFACE_LIFT + (gutter ? 0.03 : 0.02), z, fr.tx, fr.tz, 0.48, 0.24, DK.grate, 230, look.seed);
+    }
+  }
+  if (!curbFirst && look.dust) {
+    // (per station: from the edge (across 0) to 1.2 m in from it (across 1), or out onto the ground off an unsealed road)
+    const fade = Math.round(255 * (0.45 + 0.5 * look.wear));
+    let prev: [number, number] | null = null;
+    for (let i = 0; i < frames.length; i++) {
+      const fr = frames[i];
+      if (bayDepthAt(fr.s, bays, side, f.busStop.bayDepth) > 0.01) { prev = null; continue; }
+      const ex = fr.x + fr.nx * side * half, ez = fr.z + fr.nz * side * half;
+      const iL = sealed ? half - 1.2 : half + 1.2, ix = fr.x + fr.nx * side * iL, iz = fr.z + fr.nz * side * iL;
+      const ey = ground(ex, ez) + (sealed ? ROAD_SURFACE_LIFT + 0.02 : 0.03), iy = ground(ix, iz) + (sealed ? ROAD_SURFACE_LIFT + 0.02 : 0.03);
+      const a = city.decals.v(ex, ey, ez, baseS + fr.s, 0, DK.dust, fade, look.seed, sealed ? 0 : 1);
+      const b = city.decals.v(ix, iy, iz, baseS + fr.s, 1, DK.dust, fade, look.seed, sealed ? 0 : 1);
+      if (prev) city.decals.quadUp(prev[0], prev[1], b, a);
+      prev = [a, b];
+    }
+  }
+}
+
+/** a mesh of Clay's in the city's layout, in one layer and colour (a bus bay's hardstanding) */
+function claySurface(mb: MeshBuilder, m: CitySolid, layer: number, col: [number, number, number], flagged: boolean): void {
+  const base = m.nv, P = mb.positions;
+  for (let k = 0; k < P.length; k += 3) {
+    if (flagged) m.v(P[k], P[k + 1], P[k + 2], layer, col, 0, 0, 0, 1); else m.v(P[k], P[k + 1], P[k + 2], layer, col);
+  }
+  for (let t = 0; t < mb.indices.length; t += 3) m.tri(base + mb.indices[t], base + mb.indices[t + 1], base + mb.indices[t + 2]);
+}
+
 /** one side of one edge */
 function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bays: readonly BusBay[], side: -1 | 1, key: 'l' | 'r', spec: SideSpec,
-  bands: readonly SideBand[], f: RoadFurnitureConfig, drape: GroundDrape, surfaces: MeshBuilder, budget: FurnitureBudget, out: SidesResult): void {
+  bands: readonly SideBand[], f: RoadFurnitureConfig, drape: GroundDrape, surfaces: MeshBuilder, budget: FurnitureBudget, out: SidesResult,
+  city: CitySides | null, baseS: number): void {
   const ground = drape.sample, half = edge.profile.surfaceHalfWidth, what = `sides of ${edge.id} (${key})`;
   // stations: the drape's step, and every bay's four corners on this side (so a taper's corner is not rounded off)
   const count = stepsAcross(length, Math.max(1, drape.step), 'stations', what, budget);
@@ -156,6 +227,22 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
   bands.forEach((b, i) => {
     const s = st[i];
     if (s.length < 2) return;
+    if (city) {
+      const look = city.looks(edge.entityId);
+      if (b.item === 'curb') {
+        cityCurb(city.raised, s, side, spec.curb, city.wear, baseS);
+        // a concrete gutter in front of a kerb that meets the road
+        if (b === first && spec.curb.gutter) emitStrip(city.flat, s, side, -0.3, 0, 1, (q) => q.datumY + 0.012, { layer: L.concreteClean, col: () => WHITE, flagged: false });
+      } else if (b.item === 'footway') {
+        emitStrip(city.flat, s, side, 0, b.to - b.from, 1, (q, o) => q.innerY + (q.outerY - q.innerY) * Math.min(1, o / Math.max(1e-6, q.pavedWidth)),
+          paintOf(spec.footway.pave, look, city.wear, spec.footway.pavers));
+      } else if (b.item === 'plants' && spec.plants.ground !== 'terrain') {
+        const w = b.to - b.from;
+        emitStrip(city.flat, s, side, 0, w, Math.max(1, Math.ceil(w / 1.5)), (q, o) => { const p = stationPoint(q, side, o); return drape.sample(p.x, p.z) + 0.03; },
+          { layer: spec.plants.ground === 'grass' ? L.turf : L.laterite, col: () => WHITE, flagged: false });
+      }
+      return;
+    }
     if (b.item === 'curb') emitCurb(surfaces, s, side, curbSpec(b));
     else if (b.item === 'footway') {
       emitPavedBase(surfaces, s, side, 0, f.paving.baseColor);
@@ -166,10 +253,17 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
   if (bays.some((b) => b.side === side) && edgeSt.length >= 2) {
     const plan: PavedBandPlan = { kind: 'sidewalk', side, kerbLateral: side * half, outward: side, width: 0, curb: curbFirst };
     const spec = curbFirst ? curbSpec(first) : { ...DEFAULT_CURB, gutterWidth: 0 };
-    for (const bay of bays) if (bay.side === side) emitBayFill(surfaces, edgeSt, plan, bay, half, spec, edge.profile.surfaceColor);
+    const into = city ? new MeshBuilder() : surfaces;
+    for (const bay of bays) if (bay.side === side) emitBayFill(into, edgeSt, plan, bay, half, spec, edge.profile.surfaceColor);
+    if (city) {
+      const look = city.looks(edge.entityId), p = paintOf(look.material, look, city.wear);
+      claySurface(into, city.flat, p.layer, p.col(Math.atan2(frames[0].nx, frames[0].nz)), p.flagged);
+    }
   }
   // ---- the steps between bands, the road's edge and the last band's outer edge: upright faces towards the lower side
-  for (const run of [roadStep, ...steps]) riser(surfaces, run, side);
+  for (const run of [roadStep, ...steps]) {
+    if (city) emitRiser(city.raised, run, side); else riser(surfaces, run, side);
+  }
 
   // ---- the drain: along the middle of its band, at the road's height or the footway's (src/gen/drains.ts builds it)
   const db = bands.find((b) => b.item === 'drain');

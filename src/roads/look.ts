@@ -1,0 +1,115 @@
+// What a road drawn in the editor is made of and how it has aged (Kobina, 22 Oct 2026: "the road lacks texture
+// material, the curbs are basic": the drawn roads in the city's own materials, src/render/roadMaterial.ts). Kept on the
+// road entity as `data.look`, apart from Clay's `surface` (which still sets Clay's own geometry: concrete's slab joints);
+// a road without it looks as its Clay surface says (lookOf). Its kerbs, footways and verges are its sides'
+// (src/roads/sides.ts). The worker meshes the roads in the city's layout from this (src/roads/cityMesh.ts); the panel
+// sets it (src/editor/panels/roads.tsx). Pure data: no three.js, no worker code, so the editor's panel can read it.
+import { L } from '../gen/roadKinds';
+
+/** what a carriageway (or a footway, a car park) can be made of: the city's texture layers */
+export const ROAD_MATERIALS = ['asphalt', 'asphaltWorn', 'asphaltDusty', 'concrete', 'concreteOld', 'pavers', 'laterite', 'gravel'] as const;
+export type RoadMaterial = (typeof ROAD_MATERIALS)[number];
+export const MATERIAL_LABELS: Record<RoadMaterial, string> = {
+  asphalt: 'Asphalt', asphaltWorn: 'Worn asphalt', asphaltDusty: 'Dusty asphalt', concrete: 'Concrete', concreteOld: 'Old concrete',
+  pavers: 'Block paving', laterite: 'Laterite', gravel: 'Gravel',
+};
+export const MATERIAL_LAYER: Record<RoadMaterial, number> = {
+  asphalt: L.asphalt, asphaltWorn: L.asphaltWorn, asphaltDusty: L.asphaltLight, concrete: L.concrete, concreteOld: L.concreteOld,
+  pavers: L.pavers, laterite: L.laterite, gravel: L.gravel,
+};
+/** Clay's surface for a material (its slab joints on concrete, nothing else of it shows): src/editor/vendor/roads/surfaces.ts */
+export const CLAY_SURFACE: Record<RoadMaterial, 'asphalt' | 'concrete' | 'gravel' | 'dirt'> = {
+  asphalt: 'asphalt', asphaltWorn: 'asphalt', asphaltDusty: 'asphalt', concrete: 'concrete', concreteOld: 'concrete', pavers: 'asphalt',
+  laterite: 'dirt', gravel: 'gravel',
+};
+/** sealed surfaces: worn by the road-wear shader, painted, given gully grates and manholes */
+export const isSealed = (m: RoadMaterial): boolean => m !== 'laterite' && m !== 'gravel';
+export const isAsphalt = (m: RoadMaterial): boolean => m === 'asphalt' || m === 'asphaltWorn' || m === 'asphaltDusty';
+
+/** interlocking concrete pavers as the road shader draws them (src/gen/roads.ts PAVE, paverParams) */
+export const PAVER_PATTERNS = ['herringbone', 'uni', 'stretcher', 'herringbone45'] as const;
+export type PaverPattern = (typeof PAVER_PATTERNS)[number];
+export const PATTERN_LABELS: Record<PaverPattern, string> = { herringbone: 'Herringbone', herringbone45: 'Herringbone 45°', uni: 'Zig-zag (uni)', stretcher: 'Stretcher bond' };
+/** the shader's colour schemes, in its order (roadMaterial.ts PAVERS: scheme 0..5) */
+export const PAVER_SCHEMES = ['grey', 'terracotta', 'greyRedBands', 'greyCharcoal', 'redGreySquares', 'greyOchre'] as const;
+export type PaverScheme = (typeof PAVER_SCHEMES)[number];
+export const SCHEME_LABELS: Record<PaverScheme, string> = {
+  grey: 'Grey', terracotta: 'Terracotta', greyRedBands: 'Grey, red bands', greyCharcoal: 'Grey and charcoal', redGreySquares: 'Red and grey squares',
+  greyOchre: 'Grey and ochre',
+};
+export interface PaverLook { pattern: PaverPattern; scheme: PaverScheme; tone: number }
+export const DEFAULT_PAVERS: PaverLook = { pattern: 'uni', scheme: 'redGreySquares', tone: 0.55 };
+
+/** the island of a raised median */
+export const MEDIAN_FILLS = ['grass', 'pavers', 'concrete'] as const;
+export type MedianFill = (typeof MEDIAN_FILLS)[number];
+export const MEDIAN_LABELS: Record<MedianFill, string> = { grass: 'Grass', pavers: 'Block paving', concrete: 'Concrete' };
+
+export interface RoadLook {
+  /** the carriageway */
+  material: RoadMaterial;
+  /** the shoulders ('same': as the carriageway) */
+  shoulder: RoadMaterial | 'same';
+  /** 0 new .. 1 neglected: stretch tones, cracks, patches, potholes (High and Ultra: the road-wear shader; below, patch
+   *  and pothole decals) */
+  wear: number;
+  /** 0 a quiet street .. 1 a trunk road: wheel paths polished, oil down the lanes */
+  traffic: number;
+  /** the paint: 0 nearly gone .. 1 fresh */
+  paint: number;
+  /** the lines' colours: Clay's road class's (a yellow centre line on some), or all white as Ghana paints them */
+  lines: 'class' | 'white';
+  /** the variation (0..255): another stretch pattern, crack layout, grate spacing */
+  seed: number;
+  /** gully grates in front of the kerbs, manhole covers down the middle, dust along edges with no kerb, wheel ruts on
+   *  laterite and gravel */
+  grates: boolean;
+  manholes: boolean;
+  dust: boolean;
+  ruts: boolean;
+  /** a raised median's island */
+  median: MedianFill;
+  /** a carriageway of block paving */
+  pavers: PaverLook;
+}
+
+const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+const pick = <T extends string>(list: readonly T[], v: unknown, d: T): T => (list as readonly unknown[]).includes(v) ? (v as T) : d;
+
+export function readPavers(raw: unknown, d: PaverLook = DEFAULT_PAVERS): PaverLook {
+  const r = rec(raw);
+  return { pattern: pick(PAVER_PATTERNS, r.pattern, d.pattern), scheme: pick(PAVER_SCHEMES, r.scheme, d.scheme), tone: num(r.tone, d.tone, 0, 1) };
+}
+
+/** a stable number for a road (its id): its variation until one is chosen */
+export function seedOf(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return (h >>> 0) % 256;
+}
+
+/** the material a Clay surface stands for, when the road has no look of its own */
+function fromClay(surface: unknown): RoadMaterial {
+  return surface === 'concrete' ? 'concrete' : surface === 'gravel' ? 'gravel' : surface === 'dirt' ? 'laterite' : 'asphalt';
+}
+
+/** a road's (or a car park's) look, made whole: its own, or what its Clay surface says */
+export function lookOf(id: string, data: Readonly<Record<string, unknown>>): RoadLook {
+  const r = rec(data.look);
+  return {
+    material: pick(ROAD_MATERIALS, r.material, fromClay(data.surface)),
+    shoulder: r.shoulder === 'same' ? 'same' : pick(ROAD_MATERIALS, r.shoulder, 'same' as RoadMaterial),
+    wear: num(r.wear, 0.3, 0, 1),
+    traffic: num(r.traffic, 0.4, 0, 1),
+    paint: num(r.paint, 0.75, 0, 1),
+    lines: r.lines === 'white' ? 'white' : 'class',
+    seed: Math.round(num(r.seed, seedOf(id), 0, 255)),
+    grates: r.grates !== false,
+    manholes: r.manholes !== false,
+    dust: r.dust !== false,
+    ruts: r.ruts !== false,
+    median: pick(MEDIAN_FILLS, r.median, 'grass'),
+    pavers: readPavers(r.pavers),
+  };
+}

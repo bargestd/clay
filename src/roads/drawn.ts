@@ -4,11 +4,18 @@
 // drawn with flight-sim's road materials. They are saved in public/edits/world.json `roads`; with none, nothing here is
 // loaded, built or drawn. A change while a build is out waits for it and goes next (the latest wins), and the new
 // meshes are compiled before they replace the old, so an edit never shows a hole or stalls a frame on a shader.
+// In the city's materials (Quality.drawnLook: src/roads/cityMesh.ts) the surfaces, kerbs and paint are three meshes in
+// the city's road layout, drawn with the city's own road, street-detail and decal materials: no program of their own.
 import * as THREE from 'three';
 import type { EntityBase } from '@sculptor/core/types';
 import type { GenPool } from '../workers/pool';
 import type { DrawnRoadsResult, GeomData } from '../workers/drawnRoads';
+import type { DecalMesh, SolidMesh } from '../gen/roads';
 import { memory } from '../stream/memory';
+import { ORDER } from '../stream/layers';
+
+/** the city's road materials the roads are drawn with in its look (src/main.ts: the road chunks' own), and road wear */
+export interface CityMats { flat: THREE.Material; raised: THREE.Material; decal: THREE.Material; wear: boolean }
 
 /** a drawn road as world.json keeps it: a Clay road entity (or the group of a composite such as an interchange) */
 export type DrawnRoad = EntityBase;
@@ -31,8 +38,9 @@ export class DrawnRoads {
   private busy = false;
   private bytes = 0;
 
+  /** `city`: in the city's materials (null: Clay's) */
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer, private readonly camera: THREE.Camera,
-    private readonly pool: GenPool, private readonly level: number) {
+    private readonly pool: GenPool, private readonly level: number, private readonly city: CityMats | null = null) {
     this.group.name = 'drawn_roads';
   }
 
@@ -59,7 +67,7 @@ export class DrawnRoads {
     try {
       if (!roads.some((e) => e.kind === 'road' || e.kind === 'bridge')) this.clear();
       else {
-        const r = await this.pool.drawnRoads(roads);
+        const r = await this.pool.drawnRoads(roads, this.city ? { city: true, wear: this.city.wear } : undefined);
         if (r.result) await this.show(r.result, r.ms);
         else console.error('drawn roads:', r.message);
       }
@@ -91,6 +99,33 @@ export class DrawnRoads {
     const m = await this.materials();
     const next = new THREE.Group();
     let bytes = 0, surfaces: THREE.Mesh | null = null;
+    if (r.city && this.city) {
+      const c = this.city;
+      if (r.city.flat) {
+        bytes += solidBytes(r.city.flat);
+        surfaces = new THREE.Mesh(solidGeometry(r.city.flat), c.flat);
+        surfaces.receiveShadow = true;
+        surfaces.renderOrder = ORDER.cut;
+        surfaces.name = 'drawn_flat';
+        next.add(surfaces);
+      }
+      if (r.city.raised) {
+        bytes += solidBytes(r.city.raised);
+        const k = new THREE.Mesh(solidGeometry(r.city.raised), c.raised);
+        k.castShadow = k.receiveShadow = true;
+        k.renderOrder = ORDER.detail;
+        k.name = 'drawn_kerbs';
+        next.add(k);
+      }
+      if (r.city.decals) {
+        const d = r.city.decals;
+        bytes += d.positions.byteLength + d.uvs.byteLength + d.params.byteLength + d.indices.byteLength;
+        const k = new THREE.Mesh(decalGeometry(d), c.decal);
+        k.renderOrder = ORDER.cut;
+        k.name = 'drawn_paint';
+        next.add(k);
+      }
+    }
     if (r.surfaces) {
       const g = geometry(r.surfaces);
       bytes += geomBytes(r.surfaces);
@@ -183,6 +218,30 @@ function geometry(d: GeomData): THREE.BufferGeometry {
   g.boundingBox = new THREE.Box3(new THREE.Vector3(d.box[0], d.box[1], d.box[2]), new THREE.Vector3(d.box[3], d.box[4], d.box[5]));
   return g;
 }
+
+/** the city's layouts (src/stream/layers.ts solidGeometry, decalGeometry), with the worker's bounds */
+function bounded(g: THREE.BufferGeometry, b: Float32Array, index: Uint32Array): THREE.BufferGeometry {
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5]));
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+  return g;
+}
+function solidGeometry(m: SolidMesh): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(m.colors, 3, true));
+  g.setAttribute('aLayer', new THREE.BufferAttribute(m.layers, 1));
+  if (m.road) g.setAttribute('aRd', new THREE.BufferAttribute(m.road, 4));
+  return bounded(g, m.bounds, m.indices);
+}
+function decalGeometry(m: DecalMesh): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+  g.setAttribute('aUv', new THREE.BufferAttribute(m.uvs, 2));
+  g.setAttribute('aPrm', new THREE.BufferAttribute(m.params, 4));
+  return bounded(g, m.bounds, m.indices);
+}
+const solidBytes = (m: SolidMesh) => m.positions.byteLength + m.layers.byteLength + m.colors.byteLength + m.indices.byteLength + (m.road?.byteLength ?? 0);
 
 function geomBytes(d: GeomData): number {
   return d.attrs.reduce((n, a) => n + a.array.byteLength, 0) + (d.index?.byteLength ?? 0);
