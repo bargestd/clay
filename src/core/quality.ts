@@ -163,6 +163,13 @@ export interface Quality {
   roadSigns: number;
   /** a road sign text layer's height (px; 8 times as wide, 48 layers: 64 px 8.4 MB, 96 px 19 MB with mips) */
   signText: number;
+  /** bus shelters as models (src/render/shelters.ts: Kobina, 24 Oct 2026, three photographs): Accra's roadside shelter,
+   *  its roof reaching out from the back panel and the two ends, a perch seat, three lightboxes whose six faces are ad
+   *  slots (blank until ads are given), in smooth green, faded green or yellow paint. The value is how far
+   *  (m) a shelter keeps its full model (636 triangles; beyond, 132: roof, panels, posts, plinth, seat, to the props'
+   *  range, no shadow); 0 = the props' own low-poly shelter. One program; a draw a level in use (two, and the near one
+   *  in the shadow passes): at most 9 shelters in High's prop range, 14 in Ultra's (the city has 633) */
+  busShelters: number;
   /** flags as one asset (src/render/flags: Kobina, 22 Oct 2026): a sized pole and a fabric waving in the vertex shader
    *  with the wind, six levels (64 x 40 down to one quad) whose waves fade out with distance before the coarser grid
    *  takes over; the landmarks' (Jubilee House, the Supreme Court, the UG gate), the canoes' and those placed in the
@@ -469,7 +476,7 @@ const PRESETS: Record<PresetName, Quality> = {
     light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
-    roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, flags: 0, flagTex: 256, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
+    roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, flags: 0, flagTex: 256, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0,
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
   },
@@ -481,7 +488,7 @@ const PRESETS: Record<PresetName, Quality> = {
     light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
-    roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, flags: 0, flagTex: 256, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
+    roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, flags: 0, flagTex: 256, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
   },
@@ -493,7 +500,7 @@ const PRESETS: Record<PresetName, Quality> = {
     light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
-    roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, flags: 1, flagTex: 512, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
+    roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, flags: 1, flagTex: 512, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 28, grassNear: 4, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420,
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
   },
@@ -505,7 +512,7 @@ const PRESETS: Record<PresetName, Quality> = {
     light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
-    roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, flags: 1.4, flagTex: 768, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
+    roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, flags: 1.4, flagTex: 768, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 32, grassNear: 4, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320,
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true,
   },
@@ -523,6 +530,7 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
   if (params.has('hero')) q.hero = params.get('hero') === '1';
   if (params.has('light')) q.light = params.get('light') === '1';
   if (params.has('signs')) q.roadSigns = params.get('signs') === '0' ? 0 : q.roadSigns || 70;
+  if (params.has('shelters')) q.busShelters = params.get('shelters') === '0' ? 0 : q.busShelters || 150;
   if (params.has('flags')) q.flags = params.get('flags') === '0' ? 0 : q.flags || 1;
   if (params.has('poles')) q.streetPoles = params.get('poles') === '0' ? 0 : q.streetPoles || 140;
   if (params.has('wear')) q.roadWear = Math.max(0, Math.min(2, Number(params.get('wear')) || 0));

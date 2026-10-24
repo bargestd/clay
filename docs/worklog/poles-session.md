@@ -315,3 +315,92 @@ In the street life's worker only (no draw, no data, nothing on the main thread):
 (0.227 -> 0.241, +6%, 5 rounds interleaved); in the game on High at the Ring Road (380 vehicles, wasm, the before
 module served in its place, 3 rounds interleaved, load 3 to 5) 0.487 -> 0.563 ms median, the rounds overlapping (0.47 to
 0.64 before, 0.48 to 0.67 after). The module 265 -> 269 KB. Main thread a snapshot 0.02 to 0.03 ms, unchanged.
+
+## 24 Oct 2026: bus shelters on High and Ultra
+
+Kobina, with three photographs of Accra's shelters (the green steel one twice, one of them stripped by the wind to its
+frame; a yellow one with a corrugated roof): "let's replace all the bus stop shed in high and ultra with a proper one.
+it should support ads images but none to be placed yet. just the sheds. match the reference shots (roof, seating area,
+back, large side, small side, frame, etc)".
+
+### Reading the photographs
+
+All three are taken from in front of the shelter and to the right, low, so the right end is near and the shelter runs
+away to the left. What they share:
+
+- **No posts at the front.** The roof is carried by the back and the two ends and reaches out over the seat. The bare
+  frame (second photograph) is square tube: an edge frame, rafters, beams over the posts.
+- **Roof:** a sheet with a fascia round it, top at about 2.5 m at the front and a little lower at the back (the right
+  end's fascia slopes down from front to back in the first and third). Flat painted sheet on the green ones,
+  corrugated on the yellow.
+- **Back:** a long landscape lightbox (one poster or two), its foot at seat height (about 0.45 m), its top at about
+  1.8 m (measured against the small side where the two meet at the back corner: same distance from the camera).
+- **Seat:** a steel perch along the back panel's foot, on legs braced back to the panel (one in the first, three in
+  the third).
+- **Small side:** a portrait lightbox (1.2 m x 1.75 m, a "6-sheet") on a short plinth (0.25 to 0.3 m) at the left
+  end, set across the end: its edge nearer the camera is taller than its far edge in all three, which a panel parallel
+  to the back cannot be from there. Two short struts from its top to the roof.
+- **Large side:** a tall, narrow lightbox (about 0.45 m x 1.85 m) between two posts at the front of the right end,
+  raised off the ground, the posts carrying the roof's front corner. In the third photograph three posts stand at the
+  right end: the two either side of the panel (equal height, so near each other) and the back post behind, with the
+  back panel's brackets; the end is open between them. I first modelled it as a full-depth end wall; the side-by-side
+  sheet showed the photographs' narrow column, and the third's three posts settled it.
+- **Paint:** Accra green (two of three), a sun-faded green (the stripped one), yellow.
+
+### Built
+
+- `src/render/shelters.ts`: the model in the props kit (`shelterModel(near)`): the roof (sheet, fascia, edge frame,
+  rafters over the ends and the middle, beams over the back panel and the large side's front post), four posts with
+  base plates, three lightboxes with rails standing proud of their faces, the plinth and struts, the perch with its
+  lip, legs and braces. Near 636 triangles; far 132 (roof, posts, lightboxes, plinth and seat as boxes, the same
+  outline). Seen from the road the small side is on the left (I had it mirrored at first: the model's +x is the
+  viewer's left).
+- Smooth paint: the kit's moulded-plastic layer wholly painted. The painted steel's scan is chipped all over, which at
+  a shelter's size read as a wreck.
+- **Ad slots:** the six lightbox faces (`SLOT`: back front and rear, small side in and out, large side in and out),
+  each with its own 0..1 coordinates, u right and v down as the face is seen. Blank acrylic now. `setAds(texture,
+  campaigns)` takes a texture array of campaigns x 6 layers; each shelter then shows one campaign, chosen by its place.
+  Nothing is loaded until then (a one-texel stand-in is bound).
+- **Program:** the kit's material plus one instance vec4 (`propskit-shelter`): the paint, on the surfaces marked by
+  the vertex metal byte 245, and the campaign, which turns the faces marked 246..251 into an ad's layer. A blank face
+  is its vertex colour, roughness 0.45, not metal, with the scan's normal left off.
+- **Instances:** Props hands each chunk's furniture over (`props.shelters`, like the lamps and signs) and skips type 11
+  when it is set. Sorted into near and far when the chunks change or the camera has moved 25 m. Paint from the place's
+  hash: over the city's 633 shelters, 392 green, 125 faded green, 116 yellow.
+- `Quality.busShelters` (m of full model): Low 0, Medium 0 (the props' own shelter), High 150, Ultra 250.
+  `?shelters=0|1`. The kit's textures now load when either the street lights or the shelters are on.
+- Tools: `tools/shelters/sheltershots.mjs` (a row of five on Black Star Square from the photographs' viewpoint and
+  around, far level, `--city=` shelters of the city from the pavement, `--night`); `tools/shelters/sheltersprof.mjs`
+  (A/B busShelters off/on, interleaved; `--inpage` hides and shows the material). A test chunk must not use key -1: the
+  editor's placed lamps use it and clear it.
+
+Checked: side-by-side sheet against the three photographs; six city shelters in place (on the pavement, facing the
+road, people waiting in them); night (dark where no street light reaches, the blank faces catch the street's light).
+
+### Cost
+
+Measured 24 Oct 2026 on the development machine (Apple M3 Pro, Chromium uncapped, Playwright pages; 1920x1080 for
+High, 2560x1440 for Ultra) while other sessions loaded it (load average 5 to 15). Poses: `sh-near` (7 m from a
+shelter at Achimota, the densest of High's discs), `sh-dense` (that disc from 25 m up), `sh-ultra` (the densest of
+Ultra's discs; the camera stands inside a shelter there), `jn-a`, `ring-eye`, `ring-air`.
+
+- **Page A/B, busShelters 0 against on, 3 rounds (High):** unusable. The reference pose drifted 0.7 to 1.4 ms between
+  pages as the load rose to 15, and the differences ran from -4.1 to +0.7 ms.
+- **In one page, the material hidden and shown, 8 pairs of 120 frames (the new shelter against none):**
+  - High: sh-near -0.0, sh-ultra +0.0, sh-dense +0.2, jn-a +0.1 ms. Draws +2 to +5 (near, far, shadow passes);
+    triangles +1k to +8k where the traffic held still.
+  - Ultra: sh-near +0.8, sh-ultra +6.6, jn-a +0.3 ms. The cause is Ultra's full-resolution ambient occlusion (N8AO,
+    `ao: 2`). With `qset=ao:1` (half resolution) the same pose reads 13.7 to 14.2 ms shown or hidden, and sh-near
+    +0.15 (noise). A 1.5 m AO radius around a surface half a metre from the camera covers much of the screen, and the
+    pass slows. Any wall that close does the same. SSR (glass only) and the fourth cascade made no difference.
+- **The old props shelter against the new, a page each, A B A B, median of 3 x 120 frames:**
+  - Ultra: inside 35.8 / 36.0 → 36.8 / 36.5 ms (about +0.75), 7 m 29.2 / 29.3 → 29.4 / 29.7 (about +0.3).
+  - High: inside 7.7 / 8.1 → 7.7 / 7.8, 7 m 8.4 / 8.4 → 8.8 / 9.0 (page noise: the in-page pairs at the same pose
+    read -0.0).
+- **Found on the way, not the shelters':** Ultra's full-resolution AO costs about 15 ms a frame at street level at
+  2560x1440 (29 to 36 ms with `ao: 2`, 14 to 15 with `ao: 1`), against Ultra's 14 ms median gate. The bench flight
+  does not see it: it flies at 150 m, where the AO fades out.
+- **Memory:** about 86 kB (the two levels' geometry and instance buffers, registered as `shelters`). No download
+  beyond the code; no texture until ads are given. The sort runs over 14 records at most, when the camera has moved
+  25 m. Low and Medium build nothing new.
+- Bench flight not run: the machine was shared, and the flight at 150 m sees only far levels.

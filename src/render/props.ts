@@ -425,6 +425,8 @@ export class Props {
   lights: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** High and Ultra (Quality.roadSigns): the signs (stop, give way, speed, name, bus stop pole) likewise (src/render/signs) */
   signs: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** High and Ultra (Quality.busShelters): the bus shelters likewise (src/render/shelters.ts) */
+  shelters: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
 
   constructor(private readonly scene: THREE.Scene, shared: SharedUniforms) {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
@@ -488,7 +490,7 @@ export class Props {
   setShown(part: PropPart, on: boolean): void {
     if (on) this.hidden.delete(part); else this.hidden.add(part);
     for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) m.visible = on;
-    if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); }
+    if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); this.shelters?.setShown(on); }
   }
 
   /** the props of a part in the instance buffers now */
@@ -502,6 +504,7 @@ export class Props {
   set(chunkKey: number, props: Float32Array | null): void {
     this.lights?.set(chunkKey, props);
     this.signs?.set(chunkKey, props);
+    this.shelters?.set(chunkKey, props);
     if (props && props.length) this.chunks.set(chunkKey, props);
     else if (!this.chunks.delete(chunkKey)) return;
     this.dirty = true;
@@ -512,9 +515,9 @@ export class Props {
     if (!this.dirty) return;
     this.dirty = false;
     const counts = new Map<number, number>();
-    const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs;
-    // (the signs the road signs draw: stop, give way, speed, name, bus stop pole)
-    const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole);
+    const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters;
+    // (the signs the road signs draw: stop, give way, speed, name, bus stop pole; the shelters the shelters draw)
+    const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter);
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {
         if (drawnElsewhere(arr[i])) continue;

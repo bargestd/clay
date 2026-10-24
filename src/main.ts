@@ -24,6 +24,7 @@ import { Props } from './render/props';
 import { StreetLights } from './render/streetLights';
 import { Flags, placedFlags } from './render/flags/flags';
 import { RoadSigns, placedSigns } from './render/signs/signs';
+import { Shelters } from './render/shelters';
 import { junctionSigns } from './render/signs/roadside';
 import { LandmarkFlags } from './render/flags/landmarkFlags';
 import { kitTextures } from './render/kit/material';
@@ -107,6 +108,8 @@ interface AccraApi {
   traffic?: { signals: Signals };
   /** the road signs (src/render/signs), for scripted checks */
   signs?: RoadSigns | null;
+  /** the bus shelters (src/render/shelters.ts; Quality.busShelters 0: the props' own), for scripted checks */
+  shelters?: Shelters | null;
   /** the flags (src/render/flags), for scripted checks */
   flags?: Flags | null;
   /** the terrain's height at local (x, y) m, and the weather (made if there is none), for scripted checks */
@@ -596,6 +599,10 @@ async function main(): Promise<void> {
   const roadSigns = q.roadSigns > 0 ? new RoadSigns(scene, shared, q.roadSigns, q.signText, (x, y) => labelsRef?.roadAt(x, y, 30) ?? null) : null;
   props.signs = roadSigns;
   if (roadSigns) void worldLoaded.then(() => roadSigns.setGroup('placed', placedSigns(worldEdits.data.signs ?? [], (x, y) => terrain.heightAt(x, y))));
+  // the bus shelters as models on High and Ultra (Quality.busShelters: src/render/shelters.ts), handed the shelters among
+  // each chunk's furniture
+  const shelters = q.busShelters > 0 ? new Shelters(scene, shared, q.busShelters) : null;
+  props.shelters = shelters;
   const placedPoles = new PlacedPoles(props, (x, y) => terrain.heightAt(x, y));
   // flags (Quality.flags: src/render/flags): the landmarks', the canoes' and the editor's, one asset instanced
   const flags = q.flags > 0 ? new Flags(scene, shared, q.flags, q.flagTex) : null;
@@ -742,8 +749,8 @@ async function main(): Promise<void> {
   let gpuMemMax = 0;
   let readyResolve!: () => void;
   const ready = new Promise<void>((r) => (readyResolve = r));
-  // (the street lights' and signals' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
-  if (streetLights) void ready.then(() => kitTextures(renderer, q.kitTex));
+  // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
+  if (streetLights || shelters) void ready.then(() => kitTextures(renderer, q.kitTex));
   // road textures load after the city is flyable: from the air the flat colours read the same
   let roadTexInfo = 'pending';
   const roadTextures = ready.then(async () => {
@@ -933,6 +940,7 @@ async function main(): Promise<void> {
   api.poles = { lights: streetLights, signals: () => signalPoles, placed: placedPoles };
   api.flags = flags;
   api.signs = roadSigns;
+  api.shelters = shelters;
   api.groundAt = (x, y) => terrain.heightAt(x, y);
   const fov0 = camera.fov;
   api.setFov = (deg) => { camera.fov = deg ?? fov0; camera.updateProjectionMatrix(); };
@@ -1224,6 +1232,8 @@ async function main(): Promise<void> {
     streetLights?.update(p.x, -p.z);
     // the road signs: sorted near and far when the chunks change or the camera has moved 20 m
     roadSigns?.update(p.x, -p.z);
+    // the bus shelters: sorted near and far when the chunks change or the camera has moved 25 m
+    shelters?.update(p.x, -p.z);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
     veg?.update(camera, p.y - ground, dt);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
