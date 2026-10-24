@@ -394,14 +394,20 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         ${COMMON}
         // interior behind a pane: returns radiance (emitted, linear)
         vec3 interior(vec2 uv, vec3 dirW, vec3 nW, float roomW, float floorH, float seed, float night, float litCls) {
-          vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), nW));
+          // (a pane facing straight up has no horizontal tangent: any will do, and the zero vector normalised is a NaN,
+          // which bloom spreads over the whole frame at night)
+          vec3 T = cross(vec3(0.0, 1.0, 0.0), nW);
+          T = dot(T, T) > 1e-12 ? normalize(T) : vec3(1.0, 0.0, 0.0);
           vec3 d = vec3(dot(dirW, T), dirW.y, dot(dirW, nW));
           d.z = min(d.z, -1e-3);
           float depth = mix(4.5, 8.0, hh12(vec2(seed, 3.1)));
           vec3 p = vec3(clamp(uv.x, 0.0, roomW), clamp(uv.y, 0.0, floorH), 0.0);
           float tx = d.x > 0.0 ? (roomW - p.x) / d.x : -p.x / min(d.x, -1e-4);
           float ceilH = floorH - 0.6;                       // suspended ceiling below the slab
-          float ty = d.y > 0.0 ? (ceilH - p.y) / d.y : -p.y / min(d.y, -1e-4);
+          // (a ray entering above the suspended ceiling and rising meets it at once, not behind the glass: rising a hair
+          // above level, as on the eye-level row at street height, it met it hundreds of metres back, the falloff below
+          // overflowed to Inf, and Inf times the night's zero daylight is a NaN, the whole frame's once bloom spreads it)
+          float ty = d.y > 0.0 ? max(ceilH - p.y, 0.0) / d.y : -p.y / min(d.y, -1e-4);
           float tz = -depth / d.z;
           float t = min(tx, min(ty, tz));
           vec3 h = p + d * t;
