@@ -690,7 +690,13 @@ def _logit(p):
 
 # ------------------------------------------------------------------------------------------- per-chunk overlays
 _T: dict = {}          # sources, set by run() before the worker processes fork
-KERBED = ASPHALTS + (M_CONCRETE, M_PAVERS)
+# the paved surfaces: the cross-sections kerb a paved way's sides, and kerbs follow these surfaces' outline (all of them:
+# a concrete side road left out put a kerb straight across its mouth, where it met the asphalt)
+KERBED = ASPHALTS + (M_CONCRETE, M_CONCRETE_OLD, M_PAVERS, M_CONCRETE_CLEAN)
+# gaps in the kerbed surfaces narrower than this are closed before their outline is taken: two kerbs back to back need
+# 0.36 m (src/gen/roads.ts KERB_W 0.18 each), and in a narrower gap each would stand on the carriageway beyond. Wider
+# threads keep both kerbs: a narrow kerbed median (the medians' own islands start at 0.6 m)
+KERB_GAP = 0.4
 MARGIN = 8.0
 
 
@@ -739,6 +745,82 @@ def _lines(g, rect) -> list:
             m = shapely.line_merge(shapely.MultiLineString(lines))
             lines = [q for q in getattr(m, "geoms", [m]) if q.geom_type == "LineString"]
     return [q for q in lines if q.length > 0.3]
+
+
+def _islands_from(g, amin: float):
+    """g with the holes under amin square metres filled"""
+    out = []
+    for q in getattr(g, "geoms", [g]):
+        if q.geom_type == "Polygon" and not q.is_empty:
+            out.append(Polygon(q.exterior, [h for h in q.interiors if Polygon(h).area >= amin]))
+    return shapely.MultiPolygon(out) if len(out) != 1 else out[0]
+
+
+def _facing(g: LineString, area, roads) -> LineString:
+    """g, or g reversed, with `area` (the kerbed surfaces whose outline it is) on its left: by a vote of points 0.35 m
+    either side of it all along (a single point at its middle fell on a median's tip, and the ring round the median
+    faced the road). A tie goes to `roads`, then to g as it is."""
+    L = g.length
+    n = max(3, min(24, int(L / 3.0)))
+    s = (np.arange(n) + 0.5) / n * L
+    a = shapely.get_coordinates(shapely.line_interpolate_point(g, np.maximum(0.0, s - 0.3)))
+    b = shapely.get_coordinates(shapely.line_interpolate_point(g, np.minimum(L, s + 0.3)))
+    m = shapely.get_coordinates(shapely.line_interpolate_point(g, s))
+    t = b - a
+    nl = np.stack([-t[:, 1], t[:, 0]], axis=1) / np.maximum(1e-9, np.hypot(t[:, 0], t[:, 1]))[:, None] * 0.35
+    for g_ in (area, roads):
+        v = int(shapely.contains_xy(g_, *(m + nl).T).sum()) - int(shapely.contains_xy(g_, *(m - nl).T).sum())
+        if v:
+            return g if v > 0 else LineString(list(g.coords)[::-1])
+    return g
+
+
+def kerb_zones_of(ground: list) -> tuple[list, list, list]:
+    """Where the kerbed surfaces' outline becomes kerbs: a band over each kerbed side's edge (0.6 m either side of it).
+    The edge only and that side only: a zone over the whole road put kerbs on any outline inside it (across a side
+    road's mouth, along a gore) and on the other side of a way kerbed on one (the motorways' outer edges, beside their
+    shoulders). Kept clear of kerbs: a way without any (its surface and 0.4 m round it), and a way's unkerbed side.
+    Painted: the bands of the sides the editor painted (kind 2)."""
+    zones, clear, painted = [], [], []
+    for w in ground:
+        if w["cls"] in PATHS:
+            continue
+        hw, pr = w["width"] / 2, w["profile"]
+        if not (pr[-1]["kerb"] or pr[1]["kerb"]):
+            clear.append(w["poly"].buffer(0.4, quad_segs=2))
+            continue
+        for side in (-1, 1):                         # +1 = left of the line's direction
+            k = pr[side]["kerb"]
+            if not k:
+                clear.append(w["line"].buffer(side * (hw + 0.4), single_sided=True))
+                continue
+            band = w["line"].buffer(side * (hw + 0.6), single_sided=True)
+            if hw > 0.6:
+                band = band.difference(w["line"].buffer(side * (hw - 0.6), single_sided=True))
+            zones.append(band)
+            if k == 2 and w.get("kerb_edit"):
+                painted.append(band)
+    return zones, clear, painted
+
+
+def deck_ends_of(bridges: list) -> list:
+    """Boxes over each deck's two ends. Where a road leaves the ground for a deck, its surface ends across the
+    carriageway in a round cap reaching half its width out over the deck, and that outline was given kerbs: a painted
+    kerb across the road at both ends of every bridge and ramp (the "barriers" across the roads at Tetteh Quarshie), and
+    the cap's arcs. A box from 1.2 m back along the road to past the cap, the deck's width and 0.8 m more across."""
+    out = []
+    for b in bridges:
+        cs = list(b["line"].coords)
+        if len(cs) < 2:
+            continue
+        a, h0, h1 = b["width"] / 2 + 0.8, 1.2, b["width"] / 2 + 0.6
+        for p, q in ((cs[0], cs[1]), (cs[-1], cs[-2])):
+            tx, ty = q[0] - p[0], q[1] - p[1]          # (along the deck, away from the ground)
+            n = math.hypot(tx, ty) or 1.0
+            tx, ty = tx / n, ty / n
+            out.append(Polygon([(p[0] - ty * a - tx * h0, p[1] + tx * a - ty * h0), (p[0] + ty * a - tx * h0, p[1] - tx * a - ty * h0),
+                                (p[0] + ty * a + tx * h1, p[1] - tx * a + ty * h1), (p[0] - ty * a + tx * h1, p[1] + tx * a + ty * h1)]))
+    return out
 
 
 def _tiles(cells: list) -> dict:
@@ -839,12 +921,19 @@ def _tiles(cells: list) -> dict:
                     continue
                 wide = 2.0 * q.area / max(1.0, q.length)            # of a long strip: its width
                 tl["medians"].append((q, M_TURF if wide >= MEDIAN_PAVED else M_PAVERS))
-        # kerbs: the kerbed surfaces' outline inside kerb zones, oriented with the carriageway on their left
+        # kerbs: the kerbed surfaces' outline inside kerb zones, oriented with the carriageway on their left. Gaps under
+        # KERB_GAP are closed first: a kerb along each side of one stands on the carriageway beyond (roads moved apart,
+        # gores, closed medians), and the hairline cracks the material precedence leaves between two surfaces put a
+        # kerb along the lane or straight across a junction
         kz = _local("kz", big)
         if kz:
             kerbed = [local[m] for m in KERBED if m in local]
             if kerbed:
-                kl = shapely.union_all(kerbed).boundary.intersection(shapely.union_all(kz))
+                g2 = KERB_GAP / 2
+                ku = shapely.union_all(kerbed).buffer(g2, quad_segs=2, join_style="mitre").buffer(-g2, quad_segs=2, join_style="mitre")
+                ku = _islands_from(ku, 3.0)                     # (no kerb ring round a speck: islands start at 3 m2)
+                shapely.prepare(ku)
+                kl = ku.boundary.intersection(shapely.union_all(kz))
                 uk = _local("uk", big)
                 if uk:
                     kl = kl.difference(shapely.union_all(uk))
@@ -864,12 +953,7 @@ def _tiles(cells: list) -> dict:
                                     [(q, 2) for q in _lines(g0.intersection(kpu), rect)] + [(q, 1) for q in _lines(g0.difference(kpu), rect)]):
                         if g.length < 0.5:
                             continue
-                        mid = g.interpolate(0.5, normalized=True)
-                        a = g.interpolate(max(0.0, g.project(mid) - 0.3)); b = g.interpolate(min(g.length, g.project(mid) + 0.3))
-                        tx, ty = b.x - a.x, b.y - a.y
-                        n = math.hypot(tx, ty) or 1.0
-                        left = Point(mid.x - ty / n * 0.35, mid.y + tx / n * 0.35)
-                        tl["kerbs"].append((g if roads.contains(left) else LineString(list(g.coords)[::-1]), kind))
+                        tl["kerbs"].append((_facing(g, ku, roads), kind))
         # laterite shoulders
         sh = _local("sh", big)
         if sh:
@@ -1873,7 +1957,7 @@ def run() -> None:
     # ---------------------------------------------------------------- street cross-sections
     for w in ways:
         cls, mat, dens, key = w["cls"], w["mat"], w["density"], w["id"]
-        paved = mat in ASPHALTS + (M_CONCRETE, M_CONCRETE_OLD, M_PAVERS, M_CONCRETE_CLEAN)
+        paved = mat in KERBED
         prof = {s: {"kerb": 0, "sidewalk": 0.0, "drain": D_NONE, "drain_w": 0.0, "shoulder": 0.0} for s in (-1, 1)}
         sw_tag = (w["sidewalk"] or "").lower()
         for side in (-1, 1):
@@ -2156,21 +2240,7 @@ def run() -> None:
         poly = poly.intersection(line.buffer(w["width"] / 2 + reach, cap_style="flat", quad_segs=2)).intersection(pl.buffer(pw["width"] / 2 + reach, cap_style="flat", quad_segs=2))
         corridors += [g for g in getattr(poly, "geoms", [poly]) if g.geom_type == "Polygon" and g.area > 2.0]
     deck_fp = [b["line"].buffer(b["width"] / 2 + 0.3, cap_style="flat") for b in bridges]
-    # where a road leaves the ground for a deck its surface ends across the carriageway, and that edge was given a kerb:
-    # a painted kerb straight across the road at both ends of every bridge and ramp (the "barriers" across the roads at
-    # Tetteh Quarshie). A box across each deck's ends takes them out.
-    deck_ends = []
-    for b in bridges:
-        cs = list(b["line"].coords)
-        if len(cs) < 2:
-            continue
-        for p, q in ((cs[0], cs[1]), (cs[-1], cs[-2])):
-            tx, ty = q[0] - p[0], q[1] - p[1]
-            n = math.hypot(tx, ty) or 1.0
-            tx, ty = tx / n, ty / n
-            a, h = b["width"] / 2 + 0.8, 1.2
-            deck_ends.append(Polygon([(p[0] - ty * a - tx * h, p[1] + tx * a - ty * h), (p[0] + ty * a - tx * h, p[1] - tx * a - ty * h),
-                                      (p[0] + ty * a + tx * h, p[1] - tx * a + ty * h), (p[0] - ty * a + tx * h, p[1] + tx * a + ty * h)]))
+    deck_ends = deck_ends_of(bridges)
 
     by_mat = defaultdict(list)
     for w in ground:
@@ -2193,19 +2263,17 @@ def run() -> None:
                 wdt = parse_length(t.get("width")) or (45.0 if t.get("aeroway") == "runway" else 23.0)
                 by_mat[M_RUNWAY].append(line.buffer(wdt / 2, cap_style="flat", join_style="mitre"))
 
-    sw_strips, kerb_zones, unkerbed, drains, shoulders = [], [], [], [], []
-    sw_mats, painted = [], []         # footways paved as an edit says (strip, material); painted kerbs' zones (edits)
+    sw_strips, drains, shoulders = [], [], []
+    sw_mats = []                      # footways paved as an edit says (strip, material)
+    kerb_zones, unkerbed, painted = kerb_zones_of(ground)
     for w in ground:
         if w["cls"] in PATHS:
             continue
         hw = w["width"] / 2
-        anyk = False
         for side in (-1, 1):
             p = w["profile"][side]
             sgn = side          # +1 = left of travel direction
             kerb_w = 0.18 if p["kerb"] else 0.0
-            if p["kerb"]:
-                anyk = True
             off = hw + kerb_w
             if p["sidewalk"] > 0:
                 c = w["line"].offset_curve(sgn * (off + p["sidewalk"] / 2), join_style="round", quad_segs=3)
@@ -2222,21 +2290,6 @@ def run() -> None:
                 c = w["line"].offset_curve(sgn * (hw + p["shoulder"] / 2), join_style="round", quad_segs=3)
                 if not c.is_empty:
                     shoulders.append(c.buffer(p["shoulder"] / 2, cap_style="flat", quad_segs=2))
-        if w.get("kerb_edit"):
-            # a stretch whose kerbs the editor set: a zone on each kerbed side (a painted kerb's also marks its lines
-            # painted), and the sides without one kept clear of kerbs
-            for side in (-1, 1):
-                k = w["profile"][side]["kerb"]
-                if k:
-                    kerb_zones.append(w["line"].buffer(side * (hw + 0.6), single_sided=True))
-                    if k == 2:
-                        painted.append(kerb_zones[-1])
-                else:
-                    unkerbed.append(w["line"].buffer(side * (hw + 0.4), single_sided=True))
-        elif anyk:
-            kerb_zones.append(w["line"].buffer(hw + 0.6, cap_style="flat", quad_segs=3))
-        else:
-            unkerbed.append(w["poly"].buffer(0.4, quad_segs=2))
     rails_src = []
     for kind, wid, t, xy, ids in osm["lines"]:
         if kind == "railway" and t.get("railway") in ("rail", "light_rail", "narrow_gauge") and t.get("tunnel") in (None, "no"):

@@ -1,0 +1,10 @@
+[
+ {"id": "n1-junction", "name": "dual carriageway (49,17): kerbs back to back over a closed median, standing in the lanes", "x": 4536.0, "y": -1205.0, "heading": 14, "agl": 14, "pitch": -40},
+ {"id": "graphic-junction", "name": "Graphic Road junction (43,9): kerbs across the junction along hairline cracks", "x": 1540.0, "y": -5318.0, "heading": 0, "agl": 32, "pitch": -50},
+ {"id": "dual-lanes", "name": "dual carriageway (22,32): 1 km kerbs inside the carriageway", "x": -8571.8, "y": 6374.8, "heading": 46, "agl": 7, "pitch": -20},
+ {"id": "interchange", "name": "motorway under an interchange (27,36): kerbs between lanes and beside the shoulder", "x": -6378.8, "y": 8187.2, "heading": 307, "agl": 8, "pitch": -20},
+ {"id": "motorway-edge", "name": "Tema motorway (62,27): the outer edge kerbed beside its shoulder", "x": 11222.1, "y": 3836.4, "heading": 69, "agl": 4, "pitch": -16},
+ {"id": "median-ring", "name": "planted median (85,38): its kerb ring faced the road", "x": 22895.0, "y": 9230.0, "heading": 355, "agl": 6, "pitch": -22},
+ {"id": "parallel-roads", "name": "two roads side by side (44,6): kerbs in the gap between them", "x": 2260.1, "y": -6934.6, "heading": 66, "agl": 5, "pitch": -18},
+ {"id": "forecourt", "name": "concrete against asphalt (29,13): kerb along the boundary", "x": -5136.1, "y": -3065.2, "heading": 56, "agl": 6, "pitch": -25}
+]
