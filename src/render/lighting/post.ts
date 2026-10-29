@@ -79,6 +79,8 @@ class GradeEffect extends Effect {
 export interface PostOptions {
   /** 0 off, 1 half resolution, 2 full */
   ao: number;
+  /** AO samples a pixel: 16 with N8AO's Medium denoise, more with its High one */
+  aoSamples: number;
   /** bloom at night (by day the exposure keeps nearly everything below the threshold, so the pass is skipped) */
   bloom: boolean;
   /** 'msaa' (4x in the scene buffer: cheap on tile-based GPUs), 'smaa', 'fxaa' or 'none' */
@@ -115,7 +117,10 @@ export class Post {
       ao.configuration.transparencyAware = false;
       ao.configuration.gammaCorrection = false;        // tone mapping and output conversion come later
       ao.configuration.halfRes = o.ao < 2;
-      ao.setQualityMode(o.ao < 2 ? 'Medium' : 'High');
+      // the pass costs about its pixels times its samples: 64 at full resolution was 10 to 24 ms a frame at street
+      // level at 2560x1440 (inside a bus shelter the most), 64 at half 1 to 4 ms
+      ao.setQualityMode(o.aoSamples > 16 ? 'High' : 'Medium');
+      ao.configuration.aoSamples = o.aoSamples;
       ao.configuration.aoRadius = 3;
       ao.configuration.distanceFalloff = 1;
       ao.configuration.intensity = 2.5;

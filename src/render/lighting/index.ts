@@ -141,6 +141,9 @@ export class Lighting {
     this.casters = new Set(CASTERS);
     if (q.shadowProps) this.casters.add('props');
     this.nightLights = new NightLightsPass(camera);
+    // (street life's head lamps find the pass here, so the code that does not load the lighting never imports it:
+    // src/npc/headlights.ts)
+    scene.userData.nightLights = this.nightLights;
     this.ssr = q.ssr ? new SSRPass(camera) : null;
     this.flag(scene);
     scene.addEventListener('childadded', (e) => this.flag(e.child));
@@ -150,7 +153,7 @@ export class Lighting {
       this.shadow.onCascade = (i) => { const on = i < 2; for (const ob of this.small) ob.castShadow = on; };
     }
 
-    this.post = new Post(renderer, scene, camera, { ao: q.ao, bloom: q.bloom, aa: q.aa });
+    this.post = new Post(renderer, scene, camera, { ao: q.ao, aoSamples: q.aoSamples, bloom: q.bloom, aa: q.aa });
     this.post.composer.addPass(this.nightLights, 1);       // into the HDR scene, before the AO
     if (this.ssr) this.post.composer.addPass(this.ssr, 2);
     this.vsky = o.vsky ?? null;
@@ -267,7 +270,7 @@ export class Lighting {
       cascades: this.shadow?.cascades ?? 0, splits: this.shadow?.splits.map((s) => Math.round(s)) ?? [],
       aoRadius: this.post.ao ? +this.post.ao.configuration.aoRadius.toFixed(2) : 0,
       probe: this.probe ? { at: this.probe.position.toArray().map(Math.round), ...this.probe.timing } : null,
-      nightLights: this.nightLights.sourceCount,
+      nightLights: this.nightLights.sourceCount, headlights: this.nightLights.dynamicCount,
       sky: this.vsky ? { quality: this.vsky.quality, scale: this.o.q.skyScale, floor: +this.vsky.skyFloor.toFixed(2), ready: this.vsky.ready, failed: this.vsky.failed } : null,
     };
   }
