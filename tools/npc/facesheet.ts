@@ -2,14 +2,16 @@
 // without the game: for checking face and hair settings against references. On a dev server:
 //   /tools/npc/facesheet.html, then window.sheet([{ label, slot, patch, style, turn, zoom, size }], cols) from a script
 //   (tools/npc/facesheet.mjs takes a picture of it). `patch`: a face's numbers over the slot's as they come.
-import { FaceStage, defaultLook } from '../../src/editor/facePreview';
+import { FaceStage, defaultLook, previewLevel } from '../../src/editor/facePreview';
 import { FACE_DEFAULTS, setFace, type FaceParams } from '../../src/npc/faces';
 
 interface Cell { label?: string; slot: number; patch?: Partial<FaceParams>; style?: number; turn?: number; zoom?: number; size?: number; outfit?: string; lower?: number }
 
-declare global { interface Window { sheet(cells: Cell[], cols?: number): Promise<number> } }
+declare global { interface Window { sheet(cells: Cell[], cols?: number, level?: number): Promise<number> } }
 
-window.sheet = async (cells, cols = 4) => {
+/** `level`: the people's level of detail drawn (3 close, as the library; 0 near, 1 middle, 2 far) */
+window.sheet = async (cells, cols = 4, level = 3) => {
+  previewLevel(level);
   const grid = document.getElementById('grid')!;
   grid.innerHTML = '';
   grid.style.gridTemplateColumns = `repeat(${cols}, ${cells[0]?.size ?? 360}px)`;

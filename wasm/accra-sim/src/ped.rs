@@ -14,8 +14,17 @@ pub const PF_RUN: u8 = 4;
 pub const PF_VENDOR: u8 = 8;
 /// out for a run
 pub const PF_JOG: u8 = 16;
+/// a vehicle beside or ahead on the carriageway reaches further out than there is room to step: waits for it to go
+const PF_BLOCKED: u8 = 32;
+/// knocked down by the game's player and held by the game (game.rs): neither moved nor drawn until it hands them back
+pub const PF_GAME: u8 = 64;
+/// how far beyond the carriageway's edge someone walking on it steps out of a vehicle's way (into the verge)
+const ASIDE_MAX: f32 = 1.4;
 
 // what a person is, decided when dressed: carries a load on the head, is old
+/// how much faster people walk crossing a road than along it (faster in every age and sex: Montufar et al. 2007; the
+/// crossing means of 1.46 to 1.56 m/s against 1.34 to 1.36 on the footway)
+const CROSS_PACE: f32 = 1.12;
 const T_LOAD: u8 = 1;
 const T_OLD: u8 = 2;
 const T_CHILD: u8 = 4;
@@ -80,7 +89,7 @@ pub const K_AREA: u8 = 3;
 
 const S_WALK: u8 = 0;
 const S_WAIT: u8 = 1;
-const S_CROSS: u8 = 2;
+pub(crate) const S_CROSS: u8 = 2;
 const S_STAND: u8 = 3;
 const S_PAUSE: u8 = 4;
 
@@ -91,19 +100,43 @@ const W_ZEBRA: u8 = 2;
 
 // clips (src/npc/assets.ts CLIPS)
 pub const C_WALK: u8 = 0;
+pub const C_WALK_F: u8 = 1;
 pub const C_WALK_CARRY: u8 = 2;
 pub const C_WALK_BRISK: u8 = 3;
 pub const C_WALK_STROLL: u8 = 4;
 pub const C_WALK_OLD: u8 = 5;
 pub const C_WALK_PHONE: u8 = 6;
-/// (a flat-out run: nobody on the street runs like that yet)
-#[allow(dead_code)]
 pub const C_RUN: u8 = 7;
 pub const C_IDLE: u8 = 8;
 pub const C_TALK: u8 = 13;
 pub const C_PHONE: u8 = 16;
 pub const C_JOG: u8 = 18;
 pub const C_WALK_LOAD: u8 = 19;
+// Mixamo's motion capture (tools/npc/mixamo_bake.mjs): from standing to a walk and back, a man's and a woman's; turns
+// while walking (round, and about 35 degrees left and right); a woman's texting walk, quick short steps, brisk walk;
+// runs; a man's hurried walk (quick short steps)
+pub const C_WALK_START: u8 = 20;
+pub const C_WALK_STOP: u8 = 21;
+pub const C_WALK_START_F: u8 = 22;
+pub const C_WALK_STOP_F: u8 = 23;
+pub const C_TURN_ROUND: u8 = 24;
+pub const C_TURN_L: u8 = 25;
+pub const C_TURN_R: u8 = 26;
+pub const C_WALK_PHONE_F: u8 = 27;
+pub const C_WALK_F_QUICK: u8 = 28;
+pub const C_WALK_F_BRISK: u8 = 29;
+pub const C_RUN_FAST: u8 = 30;
+pub const C_SPRINT: u8 = 31;
+pub const C_RUN_F: u8 = 32;
+pub const C_RUN_PLAY: u8 = 33;
+pub const C_WALK_HURRY: u8 = 34;
+
+// a clip played once from its first frame, and what it is for
+const ONCE_START: u8 = 1;
+const ONCE_STOP: u8 = 2;
+const ONCE_TURN: u8 = 3;
+/// walking on to a waiting spot, the stop to come over the last of the way
+const ONCE_ARRIVE: u8 = 4;
 
 pub struct Peds {
     pub cap: usize,
@@ -167,6 +200,18 @@ pub struct Peds {
     /// away from the roads: the wander point that is theirs, and the one they are walking to
     pub home: Vec<u32>,
     pub goal: Vec<u32>,
+    /// a child at play: seconds left of a run (above 0) or of walking before the next (below 0), and the numbers its
+    /// runs are drawn from (a pair of children share them, and so run together), and how many it has had
+    pub play: Vec<f32>,
+    pub play_key: Vec<u32>,
+    pub play_n: Vec<u32>,
+    /// walking on a carriageway: metres stepped out from the walking line for a vehicle going by, and how far it wants
+    pub aside: Vec<f32>,
+    pub aside_to: Vec<f32>,
+    /// a clip playing once (ONCE_*: a start, a stop, a turn; 0 none), when it began and when it ends
+    pub once: Vec<u8>,
+    pub once_t0: Vec<f32>,
+    pub once_end: Vec<f32>,
 }
 
 impl Peds {
@@ -180,6 +225,7 @@ impl Peds {
             c_top: f(), c_bot: f(), c_out: f(), c_acc: f(), look: f(), skin: f(), shoe: f(), look2: f(), build: f(), traits: b(), scale: f(), seed: vec![0; cap], flags: b(), dog_col: f(),
             clip: b(), clip_t0: f(), clip_rate: f(), clipb: f(), clipb_t: vec![-10.0; cap], x: f(), y: f(), z: f(), h: f(),
             ox: f(), oy: f(), oz: f(), oh: f(), spot: vec![NONE; cap], home: vec![NONE; cap], goal: vec![NONE; cap],
+            play: f(), play_key: vec![0; cap], play_n: vec![0; cap], aside: f(), aside_to: f(), once: b(), once_t0: f(), once_end: f(),
         }
     }
     fn alloc(&mut self) -> Option<usize> {
@@ -236,6 +282,10 @@ impl Sim {
             return None;
         }
         let k = if side > 0 { 0 } else { 1 };
+        // (nobody on a side whose walking line lies on another road's carriageway: two ways mapped closer than their widths)
+        if g.enowalk[e] & (1 << k) != 0 {
+            return None;
+        }
         let sw = g.esw[e][k];
         let kerb = fl & if side > 0 { F_KERB_L } else { F_KERB_R } != 0;
         let u = unit(hash32(seed ^ 0xBEEF));
@@ -269,28 +319,137 @@ impl Sim {
         p.clip_rate[i] = rate;
     }
 
-    /// the walk clip for this person at this speed, played so the feet keep up with the ground
+    /// whether the pack has clip `c` (a pack from before Mixamo's clips has only the first twenty)
+    #[inline]
+    fn has_clip(&self, c: u8) -> bool {
+        self.clip[c as usize][0] > 0.5
+    }
+
+    /// a clip played once from its first frame at its own pace: a start, a stop, a turn (`what`). Until it ends nothing
+    /// else is put on, and the person's pace follows it (ONCE_*)
+    fn play_once(&mut self, i: usize, clip: u8, what: u8, rate: f32) {
+        self.set_clip(i, clip, rate);
+        let len = self.clip[clip as usize][1];
+        let p = &mut self.p;
+        p.clip_t0[i] = self.t;
+        p.clip_rate[i] = rate;
+        p.once[i] = what;
+        p.once_t0[i] = self.t;
+        p.once_end[i] = self.t + len / 30.0 / rate.max(0.1);
+    }
+
+    /// how far a person's stride carries them against the rig's: their size, and their body's legs (the Sketchfab people's)
+    #[inline]
+    fn stride_of(&self, i: usize) -> f32 {
+        self.p.scale[i].max(0.5) * self.var_stride[self.p.variant[i] as usize]
+    }
+
+    /// metres a one-off clip of `c` carries this person, and its seconds at `rate`
+    #[inline]
+    fn once_reach(&self, i: usize, c: u8, rate: f32) -> (f32, f32) {
+        let k = self.clip[c as usize];
+        (k[2] * self.stride_of(i), k[1] / 30.0 / rate.max(0.1))
+    }
+
+    /// metres a second the clip playing once carries the person `u` of the way through it, so the feet keep to the
+    /// ground: a start up from nothing (to twice its mean), a stop down to nothing, a turn at its mean
+    pub(crate) fn once_speed(&self, i: usize, u: f32) -> f32 {
+        let (st, t) = self.once_reach(i, self.p.clip[i], self.p.clip_rate[i]);
+        match self.p.once[i] { ONCE_START => 2.0 * st / t * u, ONCE_STOP => 2.0 * st / t * (1.0 - u), ONCE_TURN => st / t, _ => 0.0 }
+    }
+
+    /// how far through the clip playing once (0 .. 1), or None if none is
+    #[inline]
+    pub(crate) fn once_u(&self, i: usize) -> Option<f32> {
+        let p = &self.p;
+        if p.once[i] == 0 || self.t >= p.once_end[i] {
+            return None;
+        }
+        Some(((self.t - p.once_t0[i]) / (p.once_end[i] - p.once_t0[i]).max(0.05)).clamp(0.0, 1.0))
+    }
+
+    /// who walks Mixamo's starts, stops and turns: someone walking along with nothing on the head, not out for a run
+    #[inline]
+    fn plain_walker(&self, i: usize) -> bool {
+        let p = &self.p;
+        p.kind[i] == K_WALK && p.traits[i] & T_LOAD == 0 && p.flags[i] & (PF_JOG | PF_RUN) == 0 && self.has_clip(C_WALK_START)
+    }
+
+    /// the walk clip for this person at this speed, played so the feet keep up with the ground. Of the clips a person
+    /// may walk, the one whose own pace is nearest theirs, so that a step is taken about as often as in the clip
+    /// (Kobina, 22 Oct 2026: walking looked "slow and unnatural": the clip was drawn at random, and a person walking
+    /// 1.0 m/s in the 1.3 m/s walk moved their legs in slow motion, one walking 1.45 m/s in the 0.9 m/s stroll scurried)
     fn walk_clip(&mut self, i: usize, speed: f32) {
         let p = &self.p;
         let (fl, tr, sd) = (p.flags[i], p.traits[i], p.seed[i]);
-        // a jogger jogs; someone hurrying over a road breaks into the same easy run
-        let clip = if p.kind[i] == K_STRAY { C_WALK } else if fl & (PF_JOG | PF_RUN) != 0 { C_JOG }
+        let stride = p.scale[i].max(0.5) * self.var_stride[p.variant[i] as usize];
+        // (a clip's own pace for this person: the metres a cycle covers, their size's, over its seconds)
+        let pace = |c: u8| { let c = self.clip[c as usize]; if c[2] > 0.0 { c[2] * 30.0 / c[1] * stride } else { 1.1 } };
+        let nearest = |cs: &[u8]| -> u8 {
+            let mut best = (cs[0], f32::MAX);
+            for &c in cs {
+                let d = (speed / pace(c)).ln().abs();
+                if d < best.1 { best = (c, d) }
+            }
+            best.0
+        };
+        let own = self.var_walk[p.variant[i] as usize];
+        let female = self.var_f[p.variant[i] as usize] != 0;
+        let mocap = self.has_clip(C_WALK_START);
+        // The walk whose steps come nearest this person's cadence at this speed, of those that keep the feet on the
+        // ground without playing far from their own pace. Measured: men 107 a minute at 1.36 m/s, women 115 at 1.26
+        // (Mobbs et al. 2025), past seventy 104 and 112 at 1.12 (Hollman et al. 2011), children 140 at 1.27 (Smith et al.
+        // 2016); the steps rising with the square root of the speed (a constant walk ratio). Chosen by speed alone, the
+        // long-legged Sketchfab men took Mixamo's long steps 93 times a minute at 1.36 m/s: walking in slow motion
+        // (Kobina, 23 Oct 2026: "people are moving slowly")
+        let (cad0, v0) = if tr & T_CHILD != 0 { (140.0, 1.27) } else if tr & T_OLD != 0 { if female { (112.0, 1.12) } else { (104.0, 1.12) } }
+            else if female { (115.0, 1.26) } else { (107.0, 1.36) };
+        // (in ratios, not logarithms: the same order, at a division each. A walking person keeps their walk between the
+        // fourth steps it is chosen on, and only its pace follows their speed: chosen every step for everyone it cost
+        // 0.25 ms a step)
+        let cur = p.clip[i];
+        if (self.step_no.wrapping_add(i as u32)) & 3 != 0 && fl & (PF_JOG | PF_RUN) == 0 && speed <= 2.0 && tr & T_LOAD == 0
+            && matches!(cur, C_WALK | C_WALK_F | C_WALK_BRISK | C_WALK_STROLL | C_WALK_F_QUICK | C_WALK_F_BRISK | C_WALK_HURRY)
+        {
+            let rate = speed / pace(cur);
+            self.set_clip(i, cur, rate);
+            return;
+        }
+        let want = cad0 * (speed.max(0.3) / v0).sqrt();
+        let cadence = |cs: &[u8]| -> u8 {
+            let mut best = (cs[0], f32::MAX);
+            for &c in cs {
+                if !self.has_clip(c) && c != cs[0] { continue }
+                let rate = speed / pace(c);
+                // (a loop is one cycle, two steps: tools/npc/mixamo_bake.mjs keeps one)
+                let r = rate * 3600.0 / self.clip[c as usize][1] / want;
+                let slow = (0.8 / rate).max(1.0);
+                let quick = (rate / 1.3).max(1.0);
+                let d = r.max(1.0 / r) * slow * slow * quick * quick;
+                if d < best.1 { best = (c, d) }
+            }
+            best.0
+        };
+        let clip = if p.kind[i] == K_STRAY { C_WALK }
+            // a jogger jogs, someone hurrying over a road breaks into the same easy run, a child at play runs (Mixamo's
+            // happy run); a woman runs a woman's run past a jog; a man from a slow run to a fast one by speed
+            else if fl & (PF_JOG | PF_RUN) != 0 || speed > 2.0 {
+                if !mocap { nearest(&[C_JOG, C_RUN]) }
+                else if tr & T_CHILD != 0 && fl & PF_JOG == 0 { C_RUN_PLAY }
+                else if female { nearest(&[C_JOG, C_RUN_F]) }
+                else { nearest(&[C_JOG, C_SPRINT, C_RUN, C_RUN_FAST]) }
+            }
             else if tr & T_LOAD != 0 { if (sd >> 25) & 3 == 0 { C_WALK_LOAD } else { C_WALK_CARRY } }
-            else if tr & T_OLD != 0 && (sd >> 25) & 1 == 0 { C_WALK_OLD }
-            // a child does not stroll or read a phone: its own walk, or a quick one
-            else if tr & T_CHILD != 0 { if (sd >> 28) < 5 { C_WALK_BRISK } else { self.var_walk[p.variant[i] as usize] } }
-            else {
-                let base = self.var_walk[p.variant[i] as usize];
-                match sd >> 28 {
-                    0 | 1 => C_WALK_STROLL,
-                    2 => C_WALK_BRISK,
-                    3 if fl & PF_DOG == 0 => C_WALK_PHONE,
-                    _ => base,
-                }
-            };
-        let c = self.clip[clip as usize];
-        let natural = if c[2] > 0.0 { c[2] * 30.0 / c[1] } else { 1.1 };
-        let rate = speed / (natural * self.p.scale[i].max(0.5) * self.var_stride[self.p.variant[i] as usize]);
+            // the shuffle of an old man, the slowest of them; the others their age walk their own pace
+            else if tr & T_OLD != 0 && self.var_f[p.variant[i] as usize] == 0 && speed < 0.98 { C_WALK_OLD }
+            // reading a phone, not in a hurry
+            else if tr & T_CHILD == 0 && sd >> 28 == 3 && fl & PF_DOG == 0 && speed < 1.25 { if female && mocap { C_WALK_PHONE_F } else { C_WALK_PHONE } }
+            // (the plain walk of their sex as well as their own: a person whose own walk is the brisk one, at a plain
+            // walking pace, played it in slow motion). A woman has her own quick-stepping and brisk walks, a man his hurried one
+            else if female && mocap { cadence(&[own, C_WALK_F, C_WALK_F_QUICK, C_WALK_F_BRISK]) }
+            else if mocap { cadence(&[own, C_WALK_STROLL, C_WALK, C_WALK_BRISK, C_WALK_HURRY]) }
+            else { nearest(&[C_WALK_STROLL, own, if female { C_WALK_F } else { C_WALK }, C_WALK_BRISK]) };
+        let rate = speed / pace(clip);
         self.set_clip(i, clip, rate);
     }
 
@@ -317,7 +476,7 @@ impl Sim {
             }
             got
         } else { (0..nv).filter(|&v| anywhere(v)).nth(h(1) as usize % n_any).unwrap_or(0) };
-        let child = who == D_CHILD || ((who == D_ANY || who == D_BEACH) && !jog && self.cam.night < 0.5 && h(50) % 100 < 13);
+        let mut child = who == D_CHILD || ((who == D_ANY || who == D_BEACH) && !jog && self.cam.night < 0.5 && h(50) % 100 < 13);
         if who == D_BEACH && !child && (h(56) % 1000) as f32 <= self.beach_share * 1000.0 - 0.5 {
             let n_b = (0..nv).filter(|&v| !anywhere(v)).count();
             if n_b > 0 { variant = (0..nv).filter(|&v| !anywhere(v)).nth(h(57) as usize % n_b).unwrap_or(variant) }
@@ -333,13 +492,18 @@ impl Sim {
                 if let Some(v) = (0..nv).find(|&v| fits(v) && self.var_kind[v] & VK_SPORT != 0) {
                     if h(53) % 3 != 0 { variant = v }
                 }
+            } else {
+                // no body a child is drawn on (High and Ultra: his Sketchfab people alone, Quality.peopleBuilt 0): a grown one
+                child = false;
             }
         }
         if jog {
             if let Some(v) = (0..nv).find(|&v| self.var_kind[v] & VK_SPORT != 0) {
                 if h(40) % 3 != 0 { variant = v }
             }
-            if self.var_kind[variant] & (VK_FORMAL | VK_DRESS | VK_SKIRT | VK_BEACH) != 0 { variant = 0 }
+            // (the first outfit one runs in: the tee where the built people are, his Sketchfab man's tee where they are not)
+            let plain = |v: usize| self.var_kind[v] & (VK_FORMAL | VK_DRESS | VK_SKIRT | VK_BEACH) == 0;
+            if !plain(variant) { variant = (0..nv).find(|&v| plain(v)).unwrap_or(0) }
         }
         let kind = self.var_kind[variant];
         let female = self.var_f[variant] != 0;
@@ -524,35 +688,54 @@ impl Sim {
         p.cnext[i] = NONE;
         p.clipb_t[i] = -10.0;
         p.flags[i] = 0;
+        p.aside[i] = 0.0;
+        p.aside_to[i] = 0.0;
+        p.once[i] = 0;
         if kind == K_STRAY {
-            p.speed[i] = 1.5 + 0.9 * unit(h >> 3);
-            p.timer[i] = 6.0 + 14.0 * unit(h >> 5);
+            p.speed[i] = 1.5 + 0.9 * unit(h.rotate_right(3));
+            p.timer[i] = 6.0 + 14.0 * unit(h.rotate_right(5));
             p.flags[i] = PF_JAY;
-            p.scale[i] = 0.8 + 0.25 * unit(h >> 7);
+            p.scale[i] = 0.8 + 0.25 * unit(h.rotate_right(7));
             p.dog_col[i] = pack_hex(DOGS[(h >> 9) as usize % 4]);
             p.n_stray += 1;
         } else {
-            p.speed[i] = 0.95 + 0.55 * unit(h >> 3);
-            // a load on the head or the years slow a walk
-            if p.traits[i] & T_LOAD != 0 { p.speed[i] *= 0.9 }
-            if p.traits[i] & T_OLD != 0 { p.speed[i] *= 0.72 }
+            // Free walking speeds as measured (docs/research/walking.md): a near-normal spread about each group's mean
+            // (z: three of the seed's numbers, mean 0, sd 1). Men 1.36 m/s, women 1.26 (the Kumasi street survey's
+            // 1.34 and 1.19, Bohannon & Andrews' 1.36 to 1.43 and 1.31 to 1.39 for 20 to 59); past seventy men 1.10,
+            // women 1.02; under a head load 0.95 (Lloyd et al.: 0.83 to 0.88 with heavy loads), a load in the hands
+            // 1.10; one in seven grown people strolls (recreation and shopping 1.16 to 1.19 in New York)
+            let z = (unit(h.rotate_right(3)) + unit(h.rotate_right(11)) + unit(h.rotate_right(19)) - 1.5) * 2.0;
+            let female = self.var_f[p.variant[i] as usize] != 0;
+            let tr = p.traits[i];
+            let v = if tr & T_LOAD != 0 {
+                if (seed >> 25) & 3 == 0 { 0.95 + 0.08 * z } else { 1.10 + 0.10 * z }
+            } else if tr & T_OLD != 0 {
+                // (a third of the old men frail and slow, 85 and over: 0.97 m/s and less, shorter steps; their shuffle)
+                if female { 1.02 + 0.12 * z } else if (h >> 9) % 3 == 0 { 0.74 + 0.06 * z } else { 1.12 + 0.12 * z }
+            } else if (h >> 24) % 7 == 0 {
+                1.12 + 0.08 * z
+            } else if female { 1.26 + 0.13 * z } else { 1.36 + 0.14 * z };
+            p.speed[i] = v.clamp(0.8, 1.85);
             // one in nine crosses where and when it suits; one in sixteen is out with the dog
             if (h >> 12) % 9 == 0 { p.flags[i] |= PF_JAY }
             if jog {
-                p.speed[i] = 2.5 + 0.8 * unit(h >> 3);
+                p.speed[i] = 2.5 + 0.8 * unit(h.rotate_right(3));
                 p.flags[i] |= PF_JOG;
             } else if p.traits[i] & T_CHILD != 0 {
-                // a child walks a little slower on shorter legs; one in ten runs
-                p.speed[i] = 0.85 + 0.45 * unit(h >> 3);
-                if (h >> 16) % 10 == 0 && lead.is_none() {
-                    p.speed[i] = 2.0 + 0.8 * unit(h >> 3);
-                    p.flags[i] |= PF_JOG;
-                }
+                // a child of six to twelve walks about as fast as a grown person on shorter legs, at more steps a minute
+                // (1.2 to 1.35 m/s, 131 to 140 steps: Smith, Louw & Brink, Cape Town), and now and then runs (play)
+                p.speed[i] = (1.27 + 0.12 * z).clamp(0.95, 1.6);
+                p.play_key[i] = hash32(seed ^ 0x9A1);
+                p.play_n[i] = 0;
+                p.play[i] = -(2.0 + 18.0 * unit(hash32(seed ^ 0x9A2)));
             } else if (h >> 16) % 16 == 0 && self.cfg.dog_cap > 0 { p.flags[i] |= PF_DOG }
             if let Some(l) = lead {
-                // with the first: its way, its pace, and its school's colours if it wears them
+                // with the first: its way, its pace, its play, and its school's colours if it wears them
                 p.dir[i] = p.dir[l];
                 p.speed[i] = p.speed[l];
+                p.play[i] = p.play[l];
+                p.play_key[i] = p.play_key[l];
+                p.play_n[i] = p.play_n[l];
                 p.flags[i] = p.flags[l] & (PF_JAY | PF_JOG);
                 if p.traits[l] & T_UNIFORM != 0 {
                     p.c_top[i] = p.c_top[l];
@@ -722,25 +905,26 @@ impl Sim {
                         p.n += 1;
                         p.kind[i] = K_AREA;
                         p.state[i] = S_PAUSE;
-                        p.timer[i] = unit(hsh >> 9) * 9.0;
+                        p.timer[i] = unit(hsh.rotate_right(9)) * 9.0;
                         p.home[i] = k as u32;
                         p.e[i] = k as u32;
                         p.goal[i] = NONE;
                         p.spot[i] = NONE;
                         p.cnext[i] = NONE;
                         p.flags[i] = 0;
-                        p.speed[i] = 0.8 + 0.5 * unit(hsh >> 4);
+                        p.once[i] = 0;
+                        p.speed[i] = 0.8 + 0.5 * unit(hsh.rotate_right(4));
                         p.x[i] = x;
                         p.y[i] = y;
                         p.z[i] = z + 0.02;
-                        p.h[i] = unit(hsh >> 12) * core::f32::consts::TAU;
+                        p.h[i] = unit(hsh.rotate_right(12)) * core::f32::consts::TAU;
                         p.ox[i] = x;
                         p.oy[i] = y;
                         p.oz[i] = p.z[i];
                         p.oh[i] = p.h[i];
                         p.clip[i] = [C_IDLE, C_IDLE + 1, C_PHONE, C_TALK, C_IDLE + 3, C_TALK + 2][(hsh >> 20) as usize % 6];
-                        p.clip_t0[i] = -unit(hsh >> 6) * 8.0;
-                        p.clip_rate[i] = 0.9 + 0.2 * unit(hsh >> 14);
+                        p.clip_t0[i] = -unit(hsh.rotate_right(6)) * 8.0;
+                        p.clip_rate[i] = 0.9 + 0.2 * unit(hsh.rotate_right(14));
                         p.clipb_t[i] = -10.0;
                     }
                 }
@@ -825,6 +1009,49 @@ impl Sim {
         }
     }
 
+    /// a vehicle on road section `e` whose body is within `r` metres along it of `s` (from its first point) and across
+    /// it within reach of `q` (right of its centre line, as people's places are)
+    /// Vehicles on `e` within `r` of `s` along it (beyond their own half length) and near `q` across it: how far from the
+    /// road's middle, on the side of `q`, someone must stand to be clear of them all (0: none near); and the same for
+    /// those not wholly behind someone walking in direction `dir`
+    fn vehicle_reach(&self, e: usize, s: f32, q: f32, r: f32, dir: i8) -> (f32, f32) {
+        let len = self.g.elen[e];
+        let sg = if q < 0.0 { -1.0 } else { 1.0 };
+        let (mut need, mut need_ahead) = (0.0f32, 0.0f32);
+        for d in 0..2u32 {
+            let de = e as u32 * 2 + d;
+            let (mut j, mut guard) = (self.de_tail[de as usize], 0);
+            while j != NONE && guard < 24 {
+                let ju = j as usize;
+                let u = if d == 0 { self.v.s[ju] } else { len - self.v.s[ju] };
+                let hl = self.v.len[ju] * 0.5;
+                // (one coming towards them is seen a second and a half of its speed further off: stepping aside at a
+                // walk takes that long)
+                let coming = if d == 0 { s - u } else { u - s };
+                if (u - s).abs() < hl + r + if coming > 0.0 { self.v.v[ju] * 1.5 } else { 0.0 } {
+                    // (its middle across the road, in people's sense: left of the first-to-last direction is plus)
+                    let right = self.g.lane_right(de, self.v.lane[ju]) + self.v.shift[ju] + self.v.pull[ju] + self.v.dodge[ju];
+                    let qv = if d == 0 { -right } else { right };
+                    let hw = self.v.wid[ju] * 0.5;
+                    if (qv - q).abs() < hw + 0.7 {
+                        let clear = sg * qv + hw + 0.4;
+                        need = need.max(clear);
+                        if dir as f32 * (u - s) > -hl {
+                            need_ahead = need_ahead.max(clear);
+                        }
+                    }
+                }
+                j = self.v.ahead[ju];
+                guard += 1;
+            }
+        }
+        // (and the game's player, its vehicles and whoever it has knocked down: game.rs)
+        if self.gm.n > 0 {
+            self.game_reach(e, s, q, r, dir, &mut need, &mut need_ahead);
+        }
+        (need, need_ahead)
+    }
+
     /// is there a gap in the traffic on `e` at `s` (from its first point) long enough to cross in
     fn gap_ok(&self, e: usize, s: f32, need: f32) -> bool {
         let len = self.g.elen[e];
@@ -860,14 +1087,29 @@ impl Sim {
     fn begin_wait(&mut self, i: usize, why: u8, toward: u8) {
         let e = self.p.e[i] as usize;
         let Some((off2, _)) = self.walk_off(e, -self.p.side[i], self.p.seed[i]) else { return };
+        let walking = self.p.state[i] == S_WALK && self.plain_walker(i);
         let p = &mut self.p;
         p.state[i] = S_WAIT;
         p.timer[i] = 0.0;
         p.wait_kind[i] = why;
         p.wait_d[i] = toward;
-        p.cq[i] = p.side[i] as f32 * p.off[i];
+        p.cq[i] = p.side[i] as f32 * (p.off[i] + p.aside[i]);
         p.cq_to[i] = -(p.side[i] as f32) * off2;
         p.cvq[i] = 0.0;
+        p.aside[i] = 0.0;
+        p.aside_to[i] = 0.0;
+        p.flags[i] &= !PF_BLOCKED;
+        // coming to a stop from a walk: on to a spot as far on as Mixamo's stop carries them, the stop played over the
+        // last of the way (S_WAIT); else standing at once
+        if walking {
+            let c = if self.var_f[self.p.variant[i] as usize] != 0 { C_WALK_STOP_F } else { C_WALK_STOP };
+            let (st, _) = self.once_reach(i, c, 1.0);
+            let len = self.g.elen[e];
+            let p = &mut self.p;
+            p.s[i] = (p.s[i] + p.dir[i] as f32 * st).clamp(0.0, len);
+            p.once[i] = ONCE_ARRIVE;
+            return;
+        }
         let rate = 0.9 + 0.2 * unit(hash32(p.seed[i] ^ 0x1D1E));
         self.set_clip(i, C_IDLE + (self.p.seed[i] >> 20 & 1) as u8, rate);
     }
@@ -953,6 +1195,11 @@ impl Sim {
     fn step_area(&mut self, i: usize) {
         let dt = STEP;
         if self.p.state[i] == S_PAUSE {
+            // (two pausing at one wander point stand apart, and step out of the way of anyone walking: crowd.rs)
+            let w = self.p.e[i] as usize;
+            let (ox, oy) = self.crowd_offset(i, false, None);
+            self.p.x[i] = self.g.wx[w] + ox;
+            self.p.y[i] = self.g.wy[w] + oy;
             self.p.timer[i] -= dt;
             if self.p.timer[i] <= 0.0 {
                 let c = self.p.e[i] as usize;
@@ -970,16 +1217,18 @@ impl Sim {
         }
         let gk = self.p.goal[i] as usize;
         let (gx, gy, gz) = (self.g.wx[gk], self.g.wy[gk], self.g.wz[gk] + 0.02);
-        let (dx, dy) = (gx - self.p.x[i], gy - self.p.y[i]);
+        // (round whoever is in the way: crowd.rs)
+        let (ox, oy) = self.crowd_offset(i, true, None);
+        let (dx, dy) = (gx + ox - self.p.x[i], gy + oy - self.p.y[i]);
         let d = (dx * dx + dy * dy).sqrt();
         let step = self.p.speed[i] * dt;
-        if d <= step || gz.is_nan() {
+        if d <= step || gz.is_nan() || (gx - self.p.x[i]).hypot(gy - self.p.y[i]) <= step {
             let kind = self.g.wkind[gk];
             let wait = match kind { 2 => 0.5 + 6.0 * self.rng.f(), 4 => 8.0 + 40.0 * self.rng.f(), _ => 3.0 + 18.0 * self.rng.f() };
             let clip = [C_IDLE, C_IDLE + 1, C_PHONE, C_TALK, C_IDLE + 3, C_IDLE + 2][self.rng.below(6) as usize];
             let p = &mut self.p;
-            p.x[i] = gx;
-            p.y[i] = gy;
+            p.x[i] = gx + ox;
+            p.y[i] = gy + oy;
             p.e[i] = gk as u32;
             p.state[i] = S_PAUSE;
             p.timer[i] = wait;
@@ -995,6 +1244,8 @@ impl Sim {
 
     pub(crate) fn step_peds(&mut self) {
         let dt = STEP;
+        // (everyone where they are, for keeping out of each other's way: crowd.rs)
+        self.crowd_build();
         for k in 0..self.cross_edges.len() {
             self.e_cross[self.cross_edges[k] as usize] = NONE;
         }
@@ -1009,6 +1260,10 @@ impl Sim {
                 self.remove_ped(i);
                 continue;
             }
+            // (down in the game: held where they were until it hands them back, game.rs)
+            if self.p.flags[i] & PF_GAME != 0 {
+                continue;
+            }
             if self.p.kind[i] == K_AREA {
                 self.step_area(i);
                 continue;
@@ -1020,8 +1275,14 @@ impl Sim {
             let e = self.p.e[i] as usize;
             let len = self.g.elen[e];
             let (tx, ty, tz): (f32, f32, f32);
+            // whether they move the way they face, and for one walking along a road its way out across it and how far over
+            // it may go (crowd.rs)
+            let crowd: (bool, Option<(f32, f32, f32, f32)>);
             let mut face = f32::NAN;
             let mut pace = self.p.speed[i];
+            // how much faster than its pace a person may close on where they should be (a corner cut, a change of side),
+            // and the least pace it closes at
+            let (mut catch, mut floor) = (1.7f32, 0.6f32);
             match state {
                 S_WALK | S_PAUSE => {
                     if self.p.kind[i] == K_STRAY {
@@ -1032,7 +1293,50 @@ impl Sim {
                             self.p.timer[i] = if pause { 2.0 + 5.0 * self.rng.f() } else { 7.0 + 16.0 * self.rng.f() };
                         }
                     }
-                    if self.p.state[i] == S_WALK {
+                    if self.p.state[i] == S_WALK && self.p.flags[i] & PF_BLOCKED != 0 {
+                        pace = 0.0;
+                        self.p.once[i] = 0;
+                        self.set_clip(i, C_IDLE, 1.0);
+                    } else if self.p.state[i] == S_WALK {
+                        // a child at play: every so often a run of a few seconds (in free play children's bursts last 3 s
+                        // at the median, 95% under 15: Bailey et al. 1995), on the sidewalk, not on the road; two who
+                        // walk together run together
+                        if self.p.traits[i] & T_CHILD != 0 && self.p.flags[i] & PF_JOG == 0 && self.p.kind[i] == K_WALK {
+                            let on_road = self.p.off[i] < self.g.ehw[e] + 0.35;
+                            let pl = &mut self.p.play[i];
+                            if *pl > 0.0 {
+                                *pl -= dt;
+                                if *pl <= 0.0 || on_road {
+                                    let k = hash32(self.p.play_key[i] ^ self.p.play_n[i].wrapping_mul(0x9E37));
+                                    self.p.play[i] = -(8.0 + 25.0 * unit(k));
+                                    self.p.play_n[i] += 1;
+                                }
+                            } else {
+                                *pl += dt;
+                                if *pl >= 0.0 && !on_road {
+                                    let k = hash32(self.p.play_key[i] ^ self.p.play_n[i].wrapping_mul(0x9E37) ^ 0x51);
+                                    self.p.play[i] = 1.5 + 3.0 * unit(k);
+                                    self.p.play_n[i] += 1;
+                                }
+                            }
+                            if self.p.play[i] > 0.0 {
+                                pace = 2.4 + 0.9 * unit(self.p.play_key[i]);
+                            }
+                        }
+                        // in a turn: round, as far as its steps carry them (nearly on the spot); left or right, a little
+                        // slower, its clip played at their pace; not hurried round a corner cut
+                        if let Some(u) = self.once_u(i) {
+                            if self.p.once[i] == ONCE_TURN {
+                                pace = if self.p.clip[i] == C_TURN_ROUND { self.once_speed(i, u) } else { pace * 0.85 };
+                                catch = 1.15;
+                                floor = 0.1;
+                            } else if self.p.once[i] == ONCE_START {
+                                // (a start not over by the far kerb of a narrow road goes on carrying them at its speed)
+                                pace = self.once_speed(i, u).min(pace);
+                                catch = 1.15;
+                                floor = 0.1;
+                            }
+                        }
                         let step = self.p.dir[i] as f32 * pace * dt;
                         let s0 = self.p.s[i];
                         self.p.s[i] = (s0 + step).clamp(0.0, len);
@@ -1062,17 +1366,65 @@ impl Sim {
                                 self.corner(i);
                             }
                         }
-                        self.walk_clip(i, pace);
+                        if self.once_u(i).is_none() {
+                            self.p.once[i] = 0;
+                            self.walk_clip(i, pace);
+                        }
                     } else {
                         pace = 0.0;
                         self.set_clip(i, C_IDLE, 1.0);
                     }
                     let e = self.p.e[i] as usize;
                     let a = self.g.at(e, self.p.s[i]);
-                    let q = self.p.side[i] as f32 * self.p.off[i];
+                    let mut q = self.p.side[i] as f32 * self.p.off[i];
+                    // on the carriageway with a vehicle near (ahead, or coming up behind): out of its way, to the road's
+                    // edge and as far past it as the vehicle's side reaches (a lorry pulled over to pass another), until it
+                    // has gone by; and where the verge is not room enough, waiting for it. Stepped across at a walk, not
+                    // in a jump (they used to walk on into it, and through the back of a lorry crawling beside them)
+                    let hw = self.g.ehw[e];
+                    let off = self.p.off[i];
+                    if off < hw + 0.35 || self.p.aside[i] > 0.0 {
+                        if (self.step_no.wrapping_add(i as u32)) % 3 == 0 {
+                            let (need, ahead) = if off < hw + 0.35 { self.vehicle_reach(e, self.p.s[i], q, 6.0 + pace.max(1.0) * 2.0, self.p.dir[i]) } else { (0.0, 0.0) };
+                            self.p.aside_to[i] = if need > 0.0 { (need.max(hw + 0.3) - off).clamp(0.0, hw + ASIDE_MAX - off) } else { 0.0 };
+                            if ahead > hw + ASIDE_MAX || ahead > off + self.p.aside[i] + 0.2 {
+                                self.p.flags[i] |= PF_BLOCKED;
+                            } else {
+                                self.p.flags[i] &= !PF_BLOCKED;
+                            }
+                        }
+                        let da = self.p.aside_to[i] - self.p.aside[i];
+                        self.p.aside[i] += da.clamp(-1.0 * dt, 1.6 * dt);
+                        q = self.p.side[i] as f32 * (off + self.p.aside[i]);
+                    }
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
                     tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i];
+                    // (passing whoever is ahead, over across the road no further than its sidewalk lets them: crowd.rs)
+                    {
+                        let k = if self.p.side[i] > 0 { 0 } else { 1 };
+                        let sw = self.g.esw[e][k];
+                        let kerb = if self.g.eflags[e] & if self.p.side[i] > 0 { F_KERB_L } else { F_KERB_R } != 0 { 0.2 } else { 0.0 };
+                        let now = q.abs();
+                        // (on a road without a sidewalk: no further out into it, over onto the verge if need be)
+                        let (lo, hi) = if sw > 0.3 { (hw + kerb + 0.2, hw + kerb + sw - 0.2) } else if now < hw { (now, now + 0.9) } else { ((now - 0.6).max(hw + 0.2), now + 0.6) };
+                        let sg = self.p.side[i] as f32;
+                        crowd = (pace > 0.05, Some((-a.ty * sg, a.tx * sg, (lo - now).min(0.0), (hi - now).max(0.0))));
+                    }
+                    // walking on the carriageway itself (a road with no sidewalk) or its verge, on its list for the drivers
+                    // with those crossing it, going nowhere across it (Kobina, 22 Oct 2026: people "moving through the
+                    // car"; a driver pulling over for someone coming the other way must see who is on the verge)
+                    if q.abs() < self.g.ehw[e] + 1.3 {
+                        let p = &mut self.p;
+                        p.cs[i] = p.s[i];
+                        p.cq[i] = q;
+                        p.cvq[i] = 0.0;
+                        if self.e_cross[e] == NONE {
+                            self.cross_edges.push(e as u32);
+                        }
+                        self.p.cnext[i] = self.e_cross[e];
+                        self.e_cross[e] = i as u32;
+                    }
                 }
                 S_WAIT => {
                     self.p.timer[i] += dt;
@@ -1081,11 +1433,47 @@ impl Sim {
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
                     tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i];
-                    // facing the road
-                    let sg = -q.signum();
-                    face = (-a.ty * sg).atan2(-a.tx * sg);
                     pace = self.p.speed[i];
-                    if (self.step_no.wrapping_add(i as u32)) % 5 == 0 {
+                    // (several waiting at one place stand apart, back from the road rather than out into it: crowd.rs)
+                    let sg = if q < 0.0 { -1.0 } else { 1.0 };
+                    crowd = (false, Some((-a.ty * sg, a.tx * sg, -0.05, 1.3)));
+                    // coming to the spot from a walk: walking on to it at their pace (not sprinting the corner cut), Mixamo's
+                    // stop over the last of the way, its steps carrying them in at its speed, slowing to nothing; then
+                    // standing, facing the road (Kobina, 23 Oct 2026: "people are moving slowly": the stop played while
+                    // they slid up to 2.5 m/s to the spot)
+                    let mut stopping = false;
+                    if self.p.once[i] == ONCE_ARRIVE {
+                        stopping = true;
+                        let c = if self.var_f[self.p.variant[i] as usize] != 0 { C_WALK_STOP_F } else { C_WALK_STOP };
+                        let (st, t) = self.once_reach(i, c, 1.0);
+                        let d = (tx - self.p.x[i]).hypot(ty - self.p.y[i]);
+                        if d <= st + pace * dt {
+                            // (played as quick as starts it near their pace, up to twice its own)
+                            let r = (pace / (2.0 * st / t).max(0.05)).clamp(1.0, 2.0);
+                            self.play_once(i, c, ONCE_STOP, r);
+                        } else {
+                            self.walk_clip(i, pace);
+                        }
+                        catch = 1.0;
+                    }
+                    if self.p.once[i] == ONCE_STOP {
+                        if let Some(u) = self.once_u(i) {
+                            stopping = true;
+                            pace = self.once_speed(i, u);
+                            catch = 1.0;
+                            floor = 0.05;
+                        } else {
+                            self.p.once[i] = 0;
+                            let rate = 0.9 + 0.2 * unit(hash32(self.p.seed[i] ^ 0x1D1E));
+                            self.set_clip(i, C_IDLE + (self.p.seed[i] >> 20 & 1) as u8, rate);
+                        }
+                    }
+                    // facing the road once there (on the way, the way they go)
+                    if !stopping {
+                        let sg = -q.signum();
+                        face = (-a.ty * sg).atan2(-a.tx * sg);
+                    }
+                    if (self.step_no.wrapping_add(i as u32)) % 5 == 0 && !stopping {
                         let jay = self.p.flags[i] & PF_JAY != 0;
                         let waited = self.p.timer[i];
                         let width = (q - self.p.cq_to[i]).abs();
@@ -1103,8 +1491,18 @@ impl Sim {
                             if jay && self.rng.f() < 0.35 {
                                 self.p.flags[i] |= PF_RUN;
                             }
-                            let sp = self.p.speed[i] * if self.p.flags[i] & PF_JOG != 0 { 1.05 } else if self.p.flags[i] & PF_RUN != 0 { 2.3 } else { 1.2 };
-                            self.walk_clip(i, sp);
+                            let sp = self.p.speed[i] * if self.p.flags[i] & PF_JOG != 0 { 1.05 } else if self.p.flags[i] & PF_RUN != 0 { 2.3 } else { CROSS_PACE };
+                            // stepping off from standing: Mixamo's start, then the walk
+                            if self.plain_walker(i) && waited > 1.0 {
+                                // (played as quick as ends it near their pace, up to 1.6 times its own: Mixamo's start
+                                // reaches only a slow walk)
+                                let c = if self.var_f[self.p.variant[i] as usize] != 0 { C_WALK_START_F } else { C_WALK_START };
+                                let (st, t) = self.once_reach(i, c, 1.0);
+                                let r = (sp / (2.0 * st / t).max(0.05)).clamp(1.0, 1.6);
+                                self.play_once(i, c, ONCE_START, r);
+                            } else {
+                                self.walk_clip(i, sp);
+                            }
                         } else if waited > 45.0 {
                             self.p.state[i] = S_WALK;
                         }
@@ -1113,7 +1511,16 @@ impl Sim {
                 _ => {
                     // crossing: straight over, on the crossed edge's list for the drivers
                     let run = self.p.flags[i] & PF_RUN != 0;
-                    pace = self.p.speed[i] * if self.p.flags[i] & PF_JOG != 0 { 1.05 } else if run { 2.3 } else { 1.2 };
+                    pace = self.p.speed[i] * if self.p.flags[i] & PF_JOG != 0 { 1.05 } else if run { 2.3 } else { CROSS_PACE };
+                    if self.p.once[i] == ONCE_START {
+                        if let Some(u) = self.once_u(i) {
+                            // (the start's steps carry them off at its speed)
+                            pace = self.once_speed(i, u).min(pace);
+                        } else {
+                            self.p.once[i] = 0;
+                            self.walk_clip(i, pace);
+                        }
+                    }
                     let (q, to) = (self.p.cq[i], self.p.cq_to[i]);
                     let dq = to - q;
                     let a = self.g.at(e, self.p.s[i]);
@@ -1151,13 +1558,19 @@ impl Sim {
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
                     tz = self.g.z_at(e, self.p.s[i], q).0 + if q.abs() > hw + 0.1 { self.p.raise[i] } else { 0.0 };
+                    crowd = (true, None);
                 }
             }
+            // (and kept out of each other's way: crowd.rs)
+            let (tx, ty) = {
+                let (ox, oy) = self.crowd_offset(i, crowd.0, crowd.1);
+                (tx + ox, ty + oy)
+            };
             // ---- move towards the target (never a jump: a corner cut or a change of side is walked)
             let p = &mut self.p;
             let (dx, dy) = (tx - p.x[i], ty - p.y[i]);
             let d = (dx * dx + dy * dy).sqrt();
-            let reach = pace.max(0.6) * dt * 1.7;
+            let reach = pace.max(floor) * dt * catch;
             if d > 25.0 || d <= reach {
                 p.x[i] = tx;
                 p.y[i] = ty;
@@ -1172,7 +1585,23 @@ impl Sim {
                 face = dx.atan2(-dy);
             }
             if !face.is_nan() {
-                p.h[i] += turn(p.h[i], face) * 0.3;
+                let gap = turn(p.h[i], face);
+                // turning while walking: back the way they came, or a corner of 35 to 80 degrees: Mixamo's turn played
+                // once, the facing coming round over it rather than at once
+                if self.p.state[i] == S_WALK && pace > 0.5 && self.once_u(i).is_none() && self.plain_walker(i) {
+                    let ag = gap.abs();
+                    if ag > 2.4 {
+                        self.play_once(i, C_TURN_ROUND, ONCE_TURN, 1.0);
+                    } else if ag > 0.6 && ag < 1.4 {
+                        // (played at their pace, as a walk is)
+                        let c = if gap > 0.0 { C_TURN_L } else { C_TURN_R };
+                        let (st, t) = self.once_reach(i, c, 1.0);
+                        let r = (pace * 0.85 / (st / t).max(0.05)).clamp(0.7, 1.6);
+                        self.play_once(i, c, ONCE_TURN, r);
+                    }
+                }
+                let k = if self.p.once[i] == ONCE_TURN && self.once_u(i).is_some() { if self.p.clip[i] == C_TURN_ROUND { 0.09 } else { 0.15 } } else { 0.3 };
+                self.p.h[i] += gap * k;
             }
         }
     }

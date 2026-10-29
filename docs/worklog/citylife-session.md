@@ -1026,3 +1026,177 @@ chin protrusion 6 and the max 14 and add lips protrusion. move the jaw, jaw corn
 - **The panel**: Head's Shape is shape, forehead width, temple width, cheekbones, length; the Chin group has Jaw (jaw
   width, jaw corners) and Chin (type, chin width, chin height, protrusion). There is one chin width: it was in both.
 Checked on face sheets (both heads, each setting at its limits) and in the editor's window.
+
+### The hair redone from Kobina's references (19 Oct 2026)
+
+Committed the temple width etc. as d53cb90. Kobina then: "add temple fullness control ... then let's fix the hair":
+hide the hair when editing a face (a switch to show it); laid hair for the women and cornrows (his references: 4C hair
+brushed flat into a ponytail, straight-back cornrows into a bun); box braids redone (his sculpts: braids lying on the
+head from the crown, hanging to the shoulder blades); the bob gone; locs redone (thick locs standing on top of faded
+sides); the men's front hairline "is for women": a barber's line-up and a real fade (his two references).
+
+- **Temple fullness** (`templeFull`, a face's texel 12 x, -5 to 5 mm; HEAD_TEXELS 10, FACE_VEC4 13): a mound about
+  4 cm across in the hollow behind the eye socket's outer rim and above the cheekbone, out along the head's side.
+- **The face library's picture** is bald unless "Show hair" is ticked (PreviewLook.bald; kept while the window moves
+  from face to face); a beard stays, being the face's.
+- **tools/npc/people/lowhair.py** (new): the Sketchfab people's sixteen styles, out of lowpoly.py. Each is a surface
+  over the bald head and what each level adds of its own (`hairstyles` -> name, surface, {level: parts}); person()
+  smooths and decimates the surfaces as before and takes the levels' own parts as they are.
+  - The men's surfaces are the bald head (the scalp and the face's skin by the temples, never the ears) inside `LINEUP`
+    (height by angle round the head: straight across the brow at 1.716, a square corner at 36 degrees, down and back to
+    the sideburn at 62, its foot at 1.613, up the ear's front, over it, behind it to the nape), reaching 4 mm past it,
+    lifted by the style's depth. Their edge is at most 1.2 mm off the skin (lying on it, it flickered; a high top's edge
+    1.5 cm off showed the sky under it). The line itself is drawn per pixel (src/npc/hairLook.ts hairLine: as sharp as a
+    pixel, from the line's gradient and the rest place's screen derivatives).
+  - Fade (a curly top, 2.4 cm and clumpy, over sides faded to the skin), high top and locs (a taper) have a fade:
+    hairFade, the hair thinning from the line + start up the fade's height (fade: 6 mm, 6 cm), from just past the
+    temple's corner round to the back; drawn as 0.8 mm dots that become their mean below a pixel; the hair's layers
+    shorter and fewer down it (by the square of the density: with the layers as long and as many, the back was solid).
+  - Locs: 30 on top from the hairline to the crown, about 15 mm thick (thicker and thinner along each, a round tip),
+    5 to 8 cm, up out of the head and over each its own way, the front ones over the brow; 7 sides x 9 rings up close,
+    22 of them 4 x 2 near, 14 of them 3 x 1 at the middle level, none far.
+  - The women's flat styles are lifted off the bald scalp (drawn in from the cap with a sharper edge than the scalp's,
+    they went under it near the hairline and the skin showed as wide partings and a patch at the temple).
+  - Box braids: rows from the crown drawn on the head (K_BOXES, 6 mm over the scalp); 44 braids from the temples round
+    the back, each lying on the head 3.5 cm and then hanging (`hang`: straight down, or sliding over the skin and the
+    model's own clothes 1.6 cm off them, those from in front of the ear in front of the shoulder, the rest behind;
+    without the clothes they rested on her arms, she has no skin under her top) to about 1.245 m; up close tubes
+    (5 sides, a ring each 2 cm, tapered tips) with a sheet of them inside (the tubes alone were a cage); near, middle
+    and far a sheet through every 3, 6 and 11 braids (7, 4, 3 rings), two faces 8 mm apart closed beside the face, its
+    foot in points. What hangs goes with the neck and the chest lower down (`hanging_weights`), not the head alone. A
+    braid's coordinates round it (or braids across a sheet) and along it ride in the vertex's `opt` and ramp bytes
+    (pack_models.py; the shader skips the optional-part test for them, and the head load's check does too).
+  - Cornrows: 5.5 mm over the scalp, edge 7 mm, rows from the brow back to a bun at the nape drawn on it.
+  - Laid (the bob's place, 15): 2.5 mm over the scalp, edge 5 mm, gelled lines combed to the tie; a ponytail lofted from
+    the back of the crown (2.2 cm at the tie, 7.5 at its fullest, 25 cm, lumpy, 62% as deep as wide), resting on the
+    head, the neck and the back (it stood 4 cm off the neck hanging from the bulge of the head), and a band.
+  - Puff and bun: their slicked part gelled towards the puff or the bun.
+  - Middle and far levels: a style's surface and a beard stand 3 and 6 mm further out and are hair to their edge (the
+    scalp and the hair taken down each their own way, the skin came through; nearly every vertex of the far level's is
+    on its edge, where the colour is the skin's: far heads were bald).
+- **src/npc/hairLook.ts** (new; the game's and the preview's GLSL): kinds by the high byte (10 loc, 12 braid, 13 sheet,
+  14 gelled, 15 cornrows, 16 braids on the head, 17 ponytail); `hairPixel` gives how much is hair, a shade, a roughness
+  and a shine factor and a relief (three evaluations where there is relief) for `hairBump`. Plaits: lobes from either
+  edge in turn leaning back to the middle; every pattern fades to its mean before it is finer than a pixel. Per style
+  `uHairLook` (hair.ts LOOKS: lined up, the fade's start and height, the grain); per style its poles (people.json
+  `hair`). A hair surface's pixel takes the skin's shade where it is not hair (else the margin past the line was a dark
+  band).
+- hair.ts: 15 is "laid", 12 "cornrows"; HANGS 11 and 15; no FADES. The hair's layers skip kinds 12 to 16 (assets.ts
+  shellGeometry) and stop at a lined-up hairline per pixel. The built people's 15 is the sleek crop with the bun
+  (build.py); hair.py's bob is no longer worn. tools/npc/facesheet.mjs takes `--level=0|1|2|3`.
+
+Checked on face sheets (every style front, three-quarter and back on both heads; close-ups of the line, the fade, locs,
+braids, cornrows, laid; the four levels), in the editor's window (bald as it opens, Show hair, the hair tab; no errors)
+and in the game at La beach on High (a woman in braids at 1.5 and 8 m; no console errors).
+
+Perf: the Sketchfab people's hair
+Scales with: the people at each level (near within 13 / 20 m on High / Ultra, close within 5 / 7 m); per pixel the
+hairstyles' pixels of those at the near and close levels.
+Triangles (a variant's mesh, all eight styles; hair only), near / middle / far / close:
+  women 2,760 / 1,227 / 323 / 11,040 -> 3,314 / 1,430 / 412 / 20,982 (box braids up close 10,358)
+  men 2,142 / 956 / 250 / 8,568 -> 3,136 / 1,340 / 288 / 13,886 (locs near 1,008, close 5,374)
+  vertices near: the man 4,584 -> 5,732, the woman 5,088 -> 5,522
+  hair layers' triangles a person: the man 2,558 -> 3,552, the woman 2,516 -> 1,388
+Download: people.bin 1.96 -> 2.00 MB, people0.bin 2.59 -> 2.63 MB, people00.bin (close, High and Ultra only) 2.57 ->
+  3.47 MB.
+Frame, A/B (two production builds served to their pages from disk, d53cb90's hair with the old pack against this;
+uncapped interval, street life on minus off, median over rounds, M3 Pro, 1920 x 1080, High):
+  art-faces (people within the close level), 4 rounds at load 5: 0.24 -> 0.28 ms (rounds spread +-0.2 ms: no
+    measurable change)
+  people-zoom 2 rounds: 0.21 / -0.07 -> -0.08 / 0.31 ms; beach-la 2 rounds: 1.50 (at load 18) / 0.13 -> 0.04 / 0.14 ms
+    (noise)
+Not measured: Ultra; other hardware; the bench flight (the hair is a street-level change: it is not on the flight).
+
+### Hand-editing the hair; no skin at its edges; brows and lashes (19 Oct 2026)
+
+Kobina: "add hair control tools so I can hand edit the hair: fit (vertical and horizontal circles for scaling),
+hairline shape path for the men (what you did is not great). I see some skin attachments on the edges of the hair:
+remove them (or make them transparent). I should be able to apply head shape to hair scalp shape. If the hair style
+has multiple pieces, I should be able to select them and reposition them. Let's make the eye brows look like eye brows
+and lashes look like lashes for the women and copy same for the men."
+
+- **No skin at the edges.** A hairstyle's surface came down to the skin at its edge with the skin's colour, shaded
+  apart from it (a lighter band at the ears, a flap at the temple). Now the Sketchfab people's hairstyles' surfaces,
+  beards, brows and lashes are a draw of their own a variant a level (assets.ts cutGeometry, the same vertices, its own
+  index; life.ts `pedcut`), whose material (materials.ts `cut`) cuts away what of them is not hair (hairLook.ts
+  hairCut, against a threshold dithered over the screen: a natural hairline ends ragged, a lined-up one sharp). The
+  body's draw cuts nothing, so its pixels keep their early depth test. The far level, which has no art, cuts by the
+  vertex.
+- **Hair keeps to the head's shape.** A surface's and a beard's height over the bald head (lowpoly.py person: the
+  distance to the head's skin sown every 1.5 mm, in `opt` in quarter millimetres) lets the shader lay the face library's
+  head shape at the place under it (materials.ts, facePreview.ts: headMorphN at position - normal x height), so it
+  moves as the scalp does.
+- **The men's hairline is a path** (hair.ts LINE_DEFAULT, twelve knots, settings.hair `line`; hairLook.ts uHairLine).
+  The surface under it reaches LINE_MIN (lowhair.py: across the brow to 1.2 cm over the brows, the temples to the eyes,
+  the sideburns to the ears' middle) and is cut away past the line.
+- **Pieces** (lowhair.py K_PIECE 18 for buns, puffs and a ponytail's band; locs and a ponytail; the braids are piece
+  1): an id each in the ramp byte, their middles in people.json `hair.*.pieces`; moved and sized by hair.ts (a 64 x 16
+  float texture: a style a row, a piece's move and size, then its middle; settings.hair `k<slot>`), applied in the
+  vertex shader before the head's shape (hairPiece).
+- **The picture's tools** (facePreview.ts FaceStage tool and hooks; the window's Turn / Fit / Hairline / Pieces):
+  Fit draws a ring across the hair at the head's middle (handles at the sides for width, front and back for depth) and
+  one up and down it (its top for height, its foot for length where it hangs); Hairline draws the path on the bald head
+  (the side facing the camera) with its knots, dragged where wanted (the two sides together, kept in order, above
+  LINE_MIN); Pieces picks the piece under the pointer and drags it in the view's plane, the panel sizes it. A drag shows
+  as it goes (hair.ts state alone) and is one undo step when let go (setDataStep).
+- **Brows** (lowhair.py brows, K_BROWS 2): a patch of the level's own skin round each brow, 0.35 mm over it, with
+  where along and across the model's brow it is (`opt`, `pad`); drawn per pixel (hairLook.ts hairBrow) from the face's
+  thickness, lift and arch: the model's brow's outline (0.85 its slab's height), a soft inner end, a tail to a point;
+  strokes rising at the inner end and lying along it towards the tail; their mean, thinner at the edges, past a pixel.
+  The model's slab brows are gone.
+- **Lashes** (lowhair.py lashes, K_LASHES 4): strips along each lid from the rim of the face's hole for the eye (upper
+  1 cm, lower 4 mm), out and up (or down), both faces; 36 lashes a lid per pixel (hairLook.ts hairLash), leaning out to
+  the outer corner, tapered, longest past the middle. Everyone has them; "Long lashes" (the old Lashes flag) makes them
+  longer and thicker. The woman's model's lash strip is gone; the man now has lashes.
+
+Checked: face sheets (brows and lashes at three distances, both sexes; hair edges at the ears and temples; strongly
+reshaped heads with five styles), the editor (each tool: fit dragged, hairline knot dragged, a loc picked and moved;
+each kept and undoable; no errors), the game at La beach (a woman in braids, a man with locs and a beard, close and
+near; no console errors).
+
+Perf (the hair's two rounds together against d53cb90, the A/B harness above):
+Triangles, near: the man's mesh (all styles) 7,898 -> 8,472 (brows and lashes +238, the surfaces down to LINE_MIN
+  +42 a style), the woman's +146; close +600 to +1,400; middle +150 (the man's).
+Draws: the cut draw, a Sketchfab variant a level with people: at most 16 more (4 variants x 4 levels); +3 at the poses.
+Frame (street life on - off, M3 Pro, 1920 x 1080, High; two of the four rounds were at machine load 16 to 20 ms frames):
+  art-faces quiet rounds 0.48 / 2.85 -> 0.14 / 0.16 ms; people-zoom 0.03 / 0.29 -> 0.34 / 0.23 ms: no measurable change.
+Download: people00.bin 3.47 -> 3.53 MB, people0.bin 2.63 -> 2.66 MB.
+Not measured: Ultra, other hardware, the bench flight.
+
+### The game's player in the street (25 Oct 2026, from the game's traffic session)
+
+Additive, and inert while the game is off (no obstacles: `gm.n == 0` skips every new branch). `wasm/accra-sim/src/
+game.rs` takes the game's obstacles before each step (the player's vehicle or the player on foot, the game's other
+vehicles and its people down: `game_obs_ptr`, `game_set`) and writes after it the vehicles (moving and parked) within
+60 m of the player and the people within 40 m (`game_near_ptr`); `game_take_vehicle` removes a vehicle or a parked car
+for good, `game_take_person` holds a person (`ped.rs PF_GAME`: not stepped, not drawn) until `game_give_person`. Hooks:
+`veh.rs` (a hold for an obstacle ahead along the path, a lane change round one standing, a horn when braking hard for
+one; `boxes_meet`, `pose`, `remove_vehicle` now `pub(crate)`), `ped.rs` (`vehicle_reach` also clears the obstacles),
+`out.rs` (held people skipped), `lib.rs` (`gm`, the near list before `write_out`). The worker side is
+`src/workers/sim.worker.ts` (a `link` message: a MessagePort and a shared block, src/game/link.ts) and
+`life.ts` (`link`, `hideAt`: the record of what the game took sunk until the next snapshot). Check:
+`cargo run --release --example gamecheck -- /tmp/traffic.raw`. Numbers: docs/worklog/game-session.md.
+
+### People keeping out of each other's way, and vehicles holding for anyone in their path (25 Oct 2026, the game's traffic session)
+
+Kobina, passed on by the game session: "humans walking through humans and cars", "cars passing through cars and humans".
+`wasm/accra-sim/src/crowd.rs` (new): everyone in a hashed grid of 4 m cells each step; whoever is on the move looks
+2.4 m ahead and moves over across their way from anyone in it (head-on, both to the right), within their sidewalk's
+band (a road without one: no further out into it, over onto the verge); anyone closer than 0.6 m to another is eased
+apart; anyone inside a vehicle's body (the vehicles' grid of the last step) steps out by its nearest side. The offset
+is eased (1.2 m/s, 2.5 out of a vehicle) and drifts back over a second. Hooks: `ped.rs` step_peds (the grid built
+first; the offset added to the target in each state; waiting people kept back from the road), step_area (pausing at a
+wander point apart, walking round others); `veh.rs` a hold for anyone of the crowd in a vehicle's short path, its body
+exactly (crowd_in_path: what the edge lists miss, a person waiting at a corner its turn cuts), and, with the game on,
+going round a stopped game car on a road of one lane each way (game.rs game_round). Checks:
+`cargo run --release --example crowdcheck -- /tmp/traffic.raw [x y]` (people inside each other, people inside a
+vehicle, by state), trafficcheck as before.
+
+Makola (crowdcheck, 300 s, 700 vehicles, 600 people, sampled twice a second): people inside each other 7,462 samples
+(2,365 pairs) -> 757 (497); walking/walking 5,418 -> 587, waiting/waiting 855 -> 78, pausing/pausing 628 -> 0; people
+inside a vehicle 284 (102 pairs) -> 74 (44 pairs, all with the vehicle standing). Circle (trafficcheck, drift 8 m/s):
+people inside a vehicle 81 (76 with it moving, 44 pairs) -> 40 (7 moving, 26 pairs); vehicles driven into another 69
+(27 pairs) -> 74 (36 pairs): unchanged within the run's spread (the junction rules are this session's, untouched);
+rings of waiting 9 / 81 ring-seconds -> 5 / 58. The step: 0.31 -> 0.50 ms median at those caps (native, a loaded
+machine; the in-game caps are lower). What is left of people inside vehicles: walking or crossing into one standing
+for someone (42 + 21 of the 74).

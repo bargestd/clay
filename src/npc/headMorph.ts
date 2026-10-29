@@ -15,7 +15,7 @@
  *  parts' (eyes, brows, lips, beard and make-up, colours); these are the head's */
 export const HEAD_TEXEL0 = 3;
 /** how many of a face's texels are the head's */
-export const HEAD_TEXELS = 9;
+export const HEAD_TEXELS = 10;
 /** the numbers a head's fields read: the head's texels, then the face parts' first two (the eyes' and lips' sizes) */
 export const HEAD_Q = HEAD_TEXELS + 2;
 /** vec4s of landmarks a head has (lowpoly.landmarks) */
@@ -55,7 +55,7 @@ export function headGlsl(heads: { m: number[]; f: number[] }): string {
     // (chin protrusion mm, pointed (+) or square (-), cleft, double), (fleshy, crooked, philtrum height mm, philtrum
     // width mm), (philtrum depth mm, cupid's bow mm, corners' lift mm, corners' depth mm), (forehead height, slope,
     // brow ridge mm, fullness mm), (the beard's length mm and density: the hair's layers, src/npc/hairShell.ts; the
-    // temples' width; the lips' protrusion mm), then the
+    // temples' width; the lips' protrusion mm), (the temples' fullness mm, three spare), then the
     // face parts': (eye width, eye height, eyes raised m, brow thickness), (brows raised, brow arch, lip width, fullness)
     vec3 headMorph(vec3 p, vec4 L[${LM}], vec4 Q[${HEAD_Q}]) {
       float x = p.x, y = p.y, z = p.z, ax = abs(x);
@@ -109,6 +109,10 @@ export function headGlsl(heads: { m: number[]; f: number[] }): string {
       // ---- the temples: the sides of the head beside and above the eyes, wider or narrower (behind the eyes' outer
       // corners, so the eyes stay)
       d.x += (Q[8].z - 1.0) * x * exp(-hsq((y - (ey + 0.028)) / 0.024)) * smoothstep(L[5].z + L[6].x + 0.004, L[5].z + L[6].x + 0.028, ax) * front * head;
+      // and how full they are: the hollow behind the eye socket's outer rim and above the cheekbone filled out or sunk
+      // (along the head's side, a mound about 4 cm across)
+      d.x += sign(x) * Q[9].x * 0.001 * exp(-hsq((y - (ey + 0.022)) / 0.02) - hsq((z - (L[5].w - 0.04)) / 0.022))
+        * smoothstep(L[5].z + L[6].x, L[5].z + L[6].x + 0.02, ax) * head;
       // ---- the eyes: their width and height about their centres, and raised, the skin round them going with them (a
       // smaller eye left the face's hole for it showing)
       {

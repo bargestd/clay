@@ -8,7 +8,7 @@
 // options, height, top width, bottom width), chin (height, width, protrusion, shape), more lip settings (philtrum,
 // cupid's bow, oral commissures)": the head's own shape, which the people's shader lays over the head as smooth fields
 // from its landmarks (src/npc/headMorph.ts). A face's numbers go to the GPU as a row of a small texture.
-// Cost: a 10 x 16 float texture (2.5 kB), made when street life starts, written again only on a change; read by the
+// Cost: a 13 x 16 float texture (3.3 kB), made when street life starts, written again only on a change; read by the
 // Sketchfab heads' vertices and their skin between the nose and the chin (headMorph.ts); nothing a frame on the CPU.
 import * as THREE from 'three';
 import type { SettingValue } from '../data/worldEdits';
@@ -60,6 +60,8 @@ export interface FaceParams {
   beardLen: number; beardDense: number;
   /** the temples' width (1: the model's), and how far the lips stand out (mm) */
   templeW: number; lipOut: number;
+  /** how full the temples are (mm: below 0 hollow) */
+  templeFull: number;
 }
 
 /** the order a face's numbers are saved in (the head's after the parts': a face saved before them reads as it was) */
@@ -67,7 +69,7 @@ const KEYS: (keyof FaceParams)[] = ['eyeW', 'eyeH', 'eyeLift', 'eyeTone', 'browT
   'shape', 'headW', 'headH', 'forehead', 'cheeks', 'jaw', 'jawCorner', 'faceLen',
   'nose', 'noseLen', 'noseTop', 'noseBase', 'bridge', 'hump', 'tipLift', 'tipOut',
   'chin', 'chinH', 'chinW', 'chinOut', 'chinPoint', 'cleft', 'double', 'fleshy', 'crooked',
-  'philH', 'philW', 'philD', 'bow', 'cornerLift', 'cornerIn', 'foreH', 'foreSlope', 'browRidge', 'foreFull', 'beardLen', 'beardDense', 'templeW', 'lipOut'];
+  'philH', 'philW', 'philD', 'bow', 'cornerLift', 'cornerIn', 'foreH', 'foreSlope', 'browRidge', 'foreFull', 'beardLen', 'beardDense', 'templeW', 'lipOut', 'templeFull'];
 
 type Preset<K extends keyof FaceParams> = { name: string; v: Pick<FaceParams, K> };
 /** the face shapes (Kobina's reference: oval, round, square, heart, diamond, rectangle, triangle, inverted triangle) */
@@ -123,7 +125,7 @@ const f = (eyeW: number, eyeH: number, eyeLift: number, eyeTone: number, browThi
   return { eyeW, eyeH, eyeLift, eyeTone, browThick, browLift, browArch, lipW, lipH, lipTint, beard, liner, lashes,
     shape: sh, headW, headH, ...SHAPES[sh].v, nose: no, ...NOSES[no].v, chin: ch, ...CHINS[ch].v,
     philH, philW: 10, philD, bow, cornerLift, cornerIn: 0, foreH: 1, foreSlope, browRidge, foreFull: 0,
-    beardLen: beard === 1 ? 9 : beard === 3 ? 2.5 : 6, beardDense: 0.85, lipOut: 0 };
+    beardLen: beard === 1 ? 9 : beard === 3 ? 2.5 : 6, beardDense: 0.85, lipOut: 0, templeFull: 0 };
 };
 
 /** the faces as they come (the first four of each sex are the ones the pack used to bake; 5, 7 and 13 are the
@@ -156,7 +158,7 @@ export const FACE_RANGES: Partial<Record<keyof FaceParams, [number, number, numb
   headW: [0.85, 1.15, 0.005], headH: [0.88, 1.12, 0.005],
   forehead: [0.85, 1.15, 0.005], cheeks: [0.85, 1.15, 0.005], jaw: [0.8, 1.2, 0.005], jawCorner: [-1, 1, 0.05], faceLen: [0.85, 1.15, 0.005],
   noseLen: [0.8, 1.2, 0.005], noseTop: [0.8, 1.3, 0.005], noseBase: [0.8, 1.45, 0.005], bridge: [-1, 1, 0.05], hump: [-1, 1, 0.05], tipLift: [-3, 1, 0.05], tipOut: [-1, 1, 0.05],
-  chinH: [0.6, 1.5, 0.005], chinW: [0.4, 2.2, 0.01], chinOut: [-8, 14, 0.1], templeW: [0.85, 1.15, 0.005], lipOut: [-4, 6, 0.1],
+  chinH: [0.6, 1.5, 0.005], chinW: [0.4, 2.2, 0.01], chinOut: [-8, 14, 0.1], templeW: [0.85, 1.15, 0.005], templeFull: [-5, 5, 0.1], lipOut: [-4, 6, 0.1],
   philH: [-3, 5, 0.1], philW: [6, 16, 0.1], philD: [0, 1.5, 0.05], bow: [0, 1.5, 0.05], cornerLift: [-3, 3, 0.1], cornerIn: [-1, 3, 0.1],
   foreH: [0.85, 1.2, 0.005], foreSlope: [-1, 1, 0.05], browRidge: [-2, 4, 0.1], foreFull: [-2, 4, 0.1],
   beardLen: [1, 25, 0.5], beardDense: [0, 1, 0.01],
@@ -215,7 +217,7 @@ export function setFace(slot: number, p: FaceParams): void {
     p.noseTop, p.noseBase, p.bridge, p.hump, p.tipLift, p.tipOut, p.chinH, p.chinW,
     p.chinOut, p.chinPoint, p.cleft, p.double, p.fleshy, p.crooked, p.philH, p.philW,
     p.philD, p.bow, p.cornerLift, p.cornerIn, p.foreH, p.foreSlope, p.browRidge, p.foreFull,
-    p.beardLen, p.beardDense, p.templeW, p.lipOut], slot * FACE_VEC4 * 4);
+    p.beardLen, p.beardDense, p.templeW, p.lipOut, p.templeFull, 0, 0, 0], slot * FACE_VEC4 * 4);
   if (faceTex) faceTex.needsUpdate = true;
 }
 
@@ -226,15 +228,14 @@ export function loadFaces(saved: Record<string, SettingValue> | undefined): void
 loadFaces(undefined);
 
 // ---- the same shaping on the CPU, for the editor's preview (keep in step with materials.ts)
-/** the brows' half width: their arch is highest in the middle and nothing at their ends */
-export const BROW_HALF = 0.03;
 
 /** where a face part's vertex goes for this face: `p` its rest place, `off` its offset from its part's centre. `fields`:
  *  the eyes' and lips' sizes are the head's fields (headMorph.ts, in the shader), and only the brows are shaped here */
 export function shapeFace(kind: number, p: readonly number[], off: readonly number[], q: FaceParams, out: number[], fields = false): void {
   out[0] = p[0]; out[1] = p[1]; out[2] = p[2];
+  // (the brows are drawn per pixel from the face's numbers, on a patch that does not move: src/npc/hairLook.ts hairBrow)
   if (kind === K.brow) {
-    out[1] += off[1] * (q.browThick - 1) + q.browLift / 1000 + (q.browArch / 1000) * Math.max(0, 1 - (off[0] / BROW_HALF) ** 2);
+    return;
   } else if (fields) {
     return;
   } else if (kind === K.lips) {
@@ -248,7 +249,8 @@ export function shapeFace(kind: number, p: readonly number[], off: readonly numb
 
 /** whether a face part of this kind is worn by this face */
 export function wornBy(kind: number, q: FaceParams): boolean {
-  if (kind === K.lashes) return q.lashes;
+  // (lashes are everyone's, as they grow; the flag makes them long: hairLook.ts hairLash)
+  if (kind === K.lashes) return true;
   if (kind === K.liner) return q.liner;
   if (kind === K.beard) return Math.round(q.beard) === 1;
   if (kind === K.goatee) return Math.round(q.beard) === 2;

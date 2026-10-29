@@ -232,7 +232,7 @@ def stride_k(h_new: np.ndarray) -> float:
 # ---- meshes. A part: p, n, w (over the rig's bones), tri; per vertex its region, optional-part bits and hair bits
 #: per-vertex keys a part has besides its triangles; `off` is a face part's offset from its own centre (an eye's, a
 #: brow's, the lips'), by which the shader reshapes it (src/npc/faces.ts)
-VKEYS = ("p", "n", "w", "reg", "opt", "hair", "off", "ramp")
+VKEYS = ("p", "n", "w", "reg", "opt", "hair", "off", "ramp", "uv")
 
 
 def part(p, n, w, tri, reg, opt=0, hair=0) -> dict:
@@ -240,7 +240,7 @@ def part(p, n, w, tri, reg, opt=0, hair=0) -> dict:
     per = lambda x: np.full(nv, x, np.int64) if np.isscalar(x) else np.asarray(x, np.int64)
     return {"p": np.asarray(p, np.float64), "n": np.asarray(n, np.float64), "w": np.asarray(w, np.float64),
             "tri": np.asarray(tri, np.int64).reshape(-1, 3), "reg": per(reg), "opt": per(opt), "hair": per(hair), "off": np.zeros((nv, 3)),
-            "ramp": np.zeros(nv)}
+            "ramp": np.zeros(nv), "uv": np.zeros((nv, 2))}
 
 
 def sub(q: dict, keep: np.ndarray) -> dict:
@@ -300,7 +300,7 @@ def split(q: dict, f) -> tuple[dict, dict]:
     full = {"p": np.concatenate([q["p"], np.reshape(new_p, (-1, 3))]), "n": np.concatenate([q["n"], np.reshape(new_n, (-1, 3))]),
             "w": np.concatenate([q["w"], np.reshape(new_w, (-1, NB))])}
     idx = np.concatenate([np.arange(nv), np.asarray(src, np.int64)])
-    for k in ("reg", "opt", "hair", "off", "ramp"):
+    for k in ("reg", "opt", "hair", "off", "ramp", "uv"):
         full[k] = q[k][idx]
     tris = np.asarray(pos + neg, np.int64).reshape(-1, 3)
     full["tri"] = tris
@@ -544,7 +544,7 @@ def outfit(m: Model, kind: str) -> list[dict]:
     raise ValueError(kind)
 
 
-# ---- hair: the simulation's eight styles a sex (build.py STYLES_M, STYLES_F, in that order), made on this head
+# ---- the bald head, which every hairstyle is laid over (lowhair.py)
 def _edge_dist(q: dict) -> np.ndarray:
     """how far (m, along the mesh) each vertex is from the part's open edge (its hairline); vertices in the same place
     are one (the model's halves meet in a seam that is not an edge)"""
@@ -564,129 +564,6 @@ def _edge_dist(q: dict) -> np.ndarray:
     if not len(edge_v):
         return np.full(len(q["p"]), 1.0)
     return dijkstra(g, directed=False, indices=edge_v).min(0)[weld]
-
-
-def _restyle(m: Model, cap: dict, move, reg: int = HAIR) -> dict:
-    """the cap of hair (the model's head has no scalp under it: the cap is the top of the head) moved by
-    `move(p, n, d, ramp)`: `d` the way out from the head's centre, `ramp` 0 at the hairline (which stays where it is,
-    against the face) to 1 a few centimetres in"""
-    v = cap["p"] - m.head_c
-    d = v / np.linalg.norm(v, axis=1)[:, None]
-    ramp = np.clip(_edge_dist(cap) / 0.035, 0.0, 1.0)
-    ramp = ramp * ramp * (3 - 2 * ramp)
-    out = {k: x.copy() for k, x in cap.items()}
-    out["p"] = move(cap["p"], cap["n"], d, ramp)
-    out["n"] = vnormals(out["p"], out["tri"])
-    out["reg"][:] = reg
-    # (and the hair library resizes it as much as this: its edge stays against the face)
-    out["ramp"] = ramp
-    return out
-
-
-def _in(k: float):
-    """a closer crop: the cap drawn in along itself by `k` m"""
-    return lambda p, n, d, ramp: p - n * (k * ramp)[:, None]
-
-
-def _out(f):
-    """a fuller style: the cap pushed out from the head's centre by `f(d)` m"""
-    return lambda p, n, d, ramp: p + d * (ramp * f(d))[:, None]
-
-
-def _icosphere(c, r, sub: int = 1, sy: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
-    t = (1 + 5 ** 0.5) / 2
-    p = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
-    f = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6),
-         (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
-    p = [np.array(x, float) / np.linalg.norm(x) for x in p]
-    for _ in range(sub):
-        mid, nf = {}, []
-        for a, b, cc in f:
-            def m_(i, j):
-                key = (min(i, j), max(i, j))
-                if key not in mid:
-                    x = p[i] + p[j]
-                    p.append(x / np.linalg.norm(x))
-                    mid[key] = len(p) - 1
-                return mid[key]
-            ab, bc, ca = m_(a, b), m_(b, cc), m_(cc, a)
-            nf += [(a, ab, ca), (b, bc, ab), (cc, ca, bc), (ab, bc, ca)]
-        f = nf
-    p = np.asarray(p) * np.array([1.0, sy, 1.0]) * r + np.asarray(c)
-    return p, np.asarray(f)
-
-
-def _rigid(p: np.ndarray, tri: np.ndarray, reg: int, bone: str = "head", kind: int = 0) -> dict:
-    """a piece on one bone (a bun, a plait), resized by the hair library all over (`ramp` 1)"""
-    w = np.zeros((len(p), NB))
-    w[:, B[bone]] = 1.0
-    q = part(p, vnormals(p, tri), w, tri, reg, hair=kind << 8)
-    q["ramp"][:] = 1.0
-    return q
-
-
-def _strands(m: Model, cap: dict, n: int, radius: float, end_y: float, spread: float) -> dict:
-    """plaits or locs: `n` round strands from the hair at the sides and back of the head down to `end_y`"""
-    v = cap["p"] - m.head_c
-    ang = np.degrees(np.arctan2(v[:, 0], v[:, 2]))
-    out = []
-    for k in range(n):
-        a = -spread + 2 * spread * (k + 0.5) / n
-        a = a + 180 if a < 0 else a - 180                      # (round the back, from one side to the other)
-        near = np.abs(((ang - a) + 180) % 360 - 180) < 14
-        cand = np.where(near & (v[:, 1] > -0.02))[0]
-        if not len(cand):
-            continue
-        root = cap["p"][cand[np.argmin(np.abs(v[cand, 1] - 0.0))]]
-        d = root - m.head_c
-        d[1] = 0
-        d /= max(np.linalg.norm(d), 1e-9)
-        path = [root + d * 0.004, root + d * 0.016 + np.array([0, -0.03, 0]), np.array([root[0], end_y, root[2]]) + d * (0.03 + 0.012 * (k % 2))]
-        sides = 5
-        ring = []
-        for j, c in enumerate(path):
-            t = path[min(j + 1, len(path) - 1)] - path[max(j - 1, 0)]
-            t /= np.linalg.norm(t)
-            e1 = np.cross(t, [0.0, 0.0, 1.0] if abs(t[2]) < 0.9 else [1.0, 0.0, 0.0])
-            e1 /= np.linalg.norm(e1)
-            e2 = np.cross(t, e1)
-            rr = radius * (1.0 if j < len(path) - 1 else 0.7)
-            ring.append([c + rr * (np.cos(2 * np.pi * s / sides) * e1 + np.sin(2 * np.pi * s / sides) * e2) for s in range(sides)])
-        p = np.concatenate([np.asarray(r) for r in ring] + [path[-1][None] + np.array([[0, -0.01, 0]])])
-        tri = []
-        for j in range(len(path) - 1):
-            for s in range(sides):
-                a0, a1 = j * sides + s, j * sides + (s + 1) % sides
-                tri += [(a0, a0 + sides, a1), (a1, a0 + sides, a1 + sides)]
-        tip = len(p) - 1
-        tri += [((len(path) - 1) * sides + s, tip, (len(path) - 1) * sides + (s + 1) % sides) for s in range(sides)]
-        out.append(_rigid(p, np.asarray(tri), HAIR, kind=K_STRAND))
-    return join(out)
-
-
-def _bob(m: Model, cap: dict, end_y: float) -> dict:
-    """the sides and back of a bob: a fall of hair round the head from the temples to `end_y`, open at the face"""
-    c = m.head_c
-    v = cap["p"] - c
-    ang_c = np.arctan2(v[:, 0], v[:, 2])
-    rad_c = np.hypot(v[:, 0], v[:, 2])
-    ys = np.linspace(c[1] + 0.01, end_y, 4)
-    angs = np.radians(np.linspace(-125, 125, 15)) + np.pi        # round the back
-    pts = []
-    for y in ys:
-        for a in angs:
-            near = np.abs(((ang_c - a) + np.pi) % (2 * np.pi) - np.pi) < 0.35
-            r = (rad_c[near].max() if near.any() else 0.09) + 0.008 + 0.01 * np.clip((c[1] - y) / 0.1, 0, 1)
-            pts.append((c[0] + r * np.sin(a), y, c[2] + r * np.cos(a)))
-    n = len(angs)
-    tri = []
-    for j in range(len(ys) - 1):
-        for k in range(n - 1):
-            a0, a1 = j * n + k, j * n + k + 1
-            tri += [(a0, a1, a0 + n), (a1, a1 + n, a0 + n)]
-    p, tri = np.asarray(pts), np.asarray(tri)
-    # (both faces: the inside is seen past the cheek)
-    return join([_rigid(p, tri, HAIR, kind=K_STRAND), _rigid(p, tri[:, ::-1], HAIR, kind=K_STRAND)])
 
 
 def scalp(m: Model) -> dict:
@@ -803,48 +680,10 @@ def head_skin(m: Model) -> tuple[dict, dict | None]:
     return cp(sc), cp(sh)
 
 
-def hairstyles(m: Model) -> list[tuple[str, dict]]:
-    """this head's eight styles, each a part with its bit (1 << its place) in `hair`"""
-    cap = m.parts["cap"]
-    c = m.head_c
-    top_y = float(cap["p"][:, 1].max())
-    # (the model's own cap as it is, with its ramp)
-    own = _restyle(m, cap, lambda p, n, d, ramp: p)
-    afro = _out(lambda d: 0.048 + 0.012 * np.clip(d[:, 1], 0, 1) - 0.012 * np.clip(d[:, 2], 0, 1))
-    if not m.female:
-        top = _restyle(m, cap, _out(lambda d: 0.004 + 0.062 * np.clip((d[:, 1] - 0.25) / 0.5, 0, 1)))
-        top["p"][:, 1] = np.minimum(top["p"][:, 1], top_y + 0.05)
-        fade = lambda p, n, d, ramp: p - n * (ramp * (0.004 + 0.006 * np.clip((0.45 - d[:, 1]) / 0.3, 0, 1)))[:, None]
-        styles = [("shaved", _restyle(m, cap, _in(0.011))), ("low", _restyle(m, cap, _in(0.007))), ("fade", _restyle(m, cap, fade)),
-                  ("waves", _restyle(m, cap, _in(0.005))), ("short", own), ("hightop", top),
-                  ("locs", join([_restyle(m, cap, _out(lambda d: 0.004 + 0 * d[:, 0])), _strands(m, cap, 14, 0.0085, m.h[B["neck"], 1] + 0.01, 150)])),
-                  ("afro", _restyle(m, cap, afro))]
-    else:
-        lips_y = float(m.parts["lips"]["p"][:, 1].mean())
-        sleek = _restyle(m, cap, _in(0.004))
-        ball = lambda off, r, sy=1.0: _rigid(*_icosphere(c + np.asarray(off), r, 1, sy), HAIR)
-        wrap = _restyle(m, cap, _out(lambda d: 0.016 + 0.05 * np.clip(d[:, 1], 0, 1) + 0.022 * np.clip(-d[:, 2], 0, 1)), TOP)
-        back = float(cap["p"][:, 2].min()) - c[2]
-        styles = [("puff", join([sleek, ball((0, top_y - c[1] - 0.005, back * 0.45), 0.075, 0.9)])),
-                  ("bun", join([sleek, ball((0, top_y - c[1] - 0.025, back * 0.75), 0.045)])),
-                  ("short", own), ("braids", join([sleek, _strands(m, cap, 16, 0.007, lips_y - 0.02, 160)])),
-                  ("rows", join([_restyle(m, cap, _in(0.006)), ball((0, 0.0, back - 0.012), 0.034)])), ("wrap", wrap),
-                  ("afro", _restyle(m, cap, afro)), ("bob", join([own, _bob(m, cap, lips_y - 0.01)]))]
-    out = []
-    for k, (name, q) in enumerate(styles):
-        q = {kk: v.copy() for kk, v in q.items()}
-        q["hair"] = (q["hair"] & 0xFF00) | (1 << k)
-        q["off"] = q["p"] - m.head_c
-        out.append((name, q))
-    return out
-
-
 # ---- faces: one kit a sex, reshaped per person by the shader (src/npc/faces.ts: each of the simulation's sixteen faces
 # is a set of numbers, edited in the editor's face library). A face part carries its kind in the high byte of `hair`
 # and its offset from its own centre in `off`
 K_EYE, K_BROW, K_LIPS, K_LASHES, K_MAKEUP, K_BEARD, K_GOATEE, K_SHORT, K_SHAVEN = range(1, 10)
-#: and of a hairstyle's parts, what hangs (plaits, locs, a bob's fall): the hair library's length draws it out
-K_STRAND = 10
 #: and a skirt's rings: the clothing library's skirt length draws them down from the waist (`off`: the drop from it)
 K_SKIRT = 11
 #: the kinds every level has (his beards and the skin under none: the face mask has a hole there)
@@ -871,9 +710,9 @@ def faces(m: Model) -> list[dict]:
     eye_c = {left: eyes["p"][(eyes["p"][:, 0] >= 0) == left].mean(0) for left in (True, False)}
     lips = _kind(P["lips"], K_LIPS, centres=False)
     lips["off"] = P["lips"]["p"] - P["lips"]["p"].mean(0)
-    out = [_kind(eyes, K_EYE, eye_c), _kind(pupils, K_EYE, eye_c), _kind(P["brows_hair"], K_BROW), lips, _kind(P["makeup"], K_MAKEUP, eye_c)]
-    if P.get("lashes_hair") is not None:
-        out.append(_kind(P["lashes_hair"], K_LASHES, eye_c))
+    # (the brows and the lashes are made on each level's skin: lowhair.face_hair; the model's own, solid shapes, are not
+    # worn)
+    out = [_kind(eyes, K_EYE, eye_c), _kind(pupils, K_EYE, eye_c), lips, _kind(P["makeup"], K_MAKEUP, eye_c)]
     if not m.female:
         # (the model's face has no chin under his beard: his face there is the beard drawn in, as skin; and each beard
         # is a layer over that face, its own edge coming down to the skin, with the hair's layers on it: hairShell.ts)
@@ -925,6 +764,8 @@ def loop(q: dict) -> dict:
     newT = np.concatenate([np.stack([t0, m01, m20], 1), np.stack([t1, m12, m01], 1), np.stack([t2, m20, m12], 1), np.stack([m01, m12, m20], 1)])
     out = part(newP, vnormals(newP, newT), newW, newT, int(q["reg"][0]), int(q["opt"][0]), int(q["hair"][0]))
     out["ramp"] = newR
+    # (a piece's id, which is the same over all of it: lowhair.PIECES)
+    out["uv"][:, 0] = q["uv"][0, 0]
     return out
 
 
@@ -972,9 +813,10 @@ def _smooth_values(mesh: dict, k: np.ndarray, v: np.ndarray, rounds: int) -> np.
 
 
 def _by_hair(q: dict) -> list[dict]:
-    """a part in pieces of one hair value each (a style's cap and its plaits: their kinds differ)"""
+    """a part in pieces of one hair value and region each (a style's surface, its bun, its ponytail and the band round
+    it: their kinds or regions differ)"""
     out = []
-    th = q["hair"][q["tri"]][:, 0]
+    th = q["hair"][q["tri"]][:, 0] * 64 + q["reg"][q["tri"]][:, 0]
     for h in np.unique(th):
         out.append(sub(q, th == h))
     return out
@@ -1014,6 +856,7 @@ def decimate(parts: list[tuple[dict, float, bool]]) -> list[dict]:
         w = w[:, :NB] / np.maximum(w[:, :NB].sum(1, keepdims=True), 1e-9)
         out.append(part(p, vnormals(p, tri), w, tri, int(q["reg"][0]), int(q["opt"][0]), int(q["hair"][0])))
         out[-1]["ramp"] = np.clip(ramp, 0.0, 1.0)
+        out[-1]["uv"][:, 0] = q["uv"][0, 0]
         # (a beard's kind is all a lower level needs of a face part: nothing there is reshaped)
     return out
 
@@ -1043,6 +886,8 @@ def _pieces(q: dict) -> list[dict]:
 #: the share of triangles each level keeps: the body and clothes, the hair, his beard. The middle level has no eyes,
 #: brows or lips (a face there is a few pixels); the far one no beard
 KEEP = {1: {"body": 0.24, "hair": 0.45, "beard": 0.35}, 2: {"body": 0.06, "hair": 0.12, "beard": 0.1}}
+#: how much further out a hairstyle's surface or a beard stands at the middle and far levels (m)
+INFLATE = {1: 0.003, 2: 0.006}
 #: and the fewest triangles a piece is taken down to (below a third of it, a piece is left out: nails, the far level's soles)
 FLOOR = {1: 24, 2: 12}
 
@@ -1062,21 +907,27 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
     from . import ao
     head_skin(m)
     body = join(outfit(m, kind) + [scalp(m)] + ([] if m.female else [shaven(m)]))
-    styles = [q for _, q in hairstyles(m)]
+    from . import lowhair
+    made, HAIR_INFO["f" if m.female else "m"] = lowhair.hairstyles(m)
+    styles = [q for _, q, _ in made]
+    # (what a style has at each level of its own, as it is: locs and braids made for each, not smoothed or decimated)
+    own = lambda lv: [x[lv] for _, _, x in made if lv in x]
     fs = faces(m)
     # (the middle and far levels keep only his beards and the skin under none of them: the eyes, brows and lips are a
     # few pixels there, and the face mask has a hole where the beard is)
     beards = [q for q in fs if (q["hair"][0] >> 8) in K_ALWAYS]
     style_pieces = [x for q in styles for x in _by_hair(q)]
     levels = []
+    skin_of = lambda parts: join([sub(q, ((q["reg"] == SKIN) & (q["hair"] == 0))[q["tri"]].all(1)) for q in parts])
     for lv in range(4):
         if lv == 0:
-            parts = [body] + styles + fs
+            parts = [body] + styles + own(0) + fs + lowhair.face_hair(m, skin_of([body]))
         elif lv == 3:
             # close: the body, the hair and his beards smoothed; the eyes, brows and lips as they are (they are thin
             # layers over the face, and smoothing would shrink them)
-            parts = [loop(q) for q in _pieces(body)] + [loop(q) for q in style_pieces]
-            parts += [loop(q) for q in beards] + [q for q in fs if (q["hair"][0] >> 8) not in K_ALWAYS]
+            body3 = [loop(q) for q in _pieces(body)]
+            parts = body3 + [loop(q) for q in style_pieces] + own(3)
+            parts += [loop(q) for q in beards] + [q for q in fs if (q["hair"][0] >> 8) not in K_ALWAYS] + lowhair.face_hair(m, skin_of(body3))
         else:
             keep, floor = KEEP[lv], FLOOR[lv]
             share = lambda q, r: min(1.0, max(r, floor / max(len(q["tri"]), 1)))
@@ -1087,6 +938,17 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             parts = decimate(job)
             # (what decimation leaves of a very small piece is dropped)
             parts = [q for q in parts if len(q["tri"])]
+            # (a style's surface and a beard lie a few millimetres over the scalp and the face: taken down to fewer
+            # triangles each its own way, the skin came through them; further out, they stand a little further off it,
+            # as much as they are moved from their edge)
+            for q in parts:
+                kd = q["hair"] >> 8
+                if q["reg"][0] == HAIR and (((q["hair"][0] & 255) > 0 and kd[0] in (0, 14, 15, 16)) or K_BEARD <= kd[0] <= K_SHORT):
+                    q["p"] = q["p"] + q["n"] * (INFLATE[lv] * np.clip(q["ramp"] / 0.7, 0.0, 1.0))[:, None]
+                    # (and is hair to its edge: the shader colours it by its ramp, and taken down to a few triangles
+                    # nearly all its vertices were on its edge, where it is the skin's colour: a far head was bald)
+                    q["ramp"] = np.maximum(q["ramp"], 0.75)
+            parts += own(lv)
         mesh = join(parts)
         # The head as one surface: the face, the scalp and (his) the beard drawn in as skin, their normals welded where
         # they meet, so the bald head has no seam at the hairline, the temples or the cheeks; and each hairstyle's and
@@ -1125,8 +987,9 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             mesh["off"][sk, 1] = mesh["p"][sk, 1] - m.skirt_top
         if occlude:
             # a hairstyle or a face comes and goes: shaded by the body and by itself only
+            # (a style's parts, its surface and its locs or braids, shade each other)
             group = np.where(mesh["hair"] & 255, np.log2(np.maximum(mesh["hair"] & 255, 1)).astype(np.int64) + 1, 0)
-            group = np.where(mesh["hair"] >> 8, (mesh["hair"] >> 8) + 8, group)
+            group = np.where(((mesh["hair"] & 255) == 0) & (mesh["hair"] >> 8 > 0), (mesh["hair"] >> 8) + 8, group)
             # (his beard drawn in as skin is shaded with the body, as the face it meets is)
             group = np.where((mesh["hair"] >> 8) == K_SHAVEN, 0, group)
             mesh["shade"] = ao.occlusion(mesh, group)
@@ -1141,7 +1004,7 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
         # (materials.ts): there it takes the skin's normals and shading too, so where it meets the skin it cannot be told
         # from it (it showed as pale facets at the temples)
         kind = mesh["hair"] >> 8
-        hairy = (mesh["reg"] == HAIR) & ((((mesh["hair"] & 255) > 0) & (kind == 0)) | ((kind >= K_BEARD) & (kind <= K_SHORT)))
+        hairy = (mesh["reg"] == HAIR) & ((((mesh["hair"] & 255) > 0) & np.isin(kind, (0, 14, 15, 16))) | ((kind >= K_BEARD) & (kind <= K_SHORT)))
         if hairy.any():
             from scipy.spatial import cKDTree
             hi, si = np.nonzero(hairy)[0], np.nonzero(head)[0]
@@ -1151,8 +1014,22 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
             nb = mesh["n"][si[j]] * (1 - cover) + mesh["n"][hi] * cover
             mesh["n"][hi] = nb / np.maximum(np.linalg.norm(nb, axis=1, keepdims=True), 1e-9)
             mesh["shade"][hi] = mesh["shade"][si[j]] * (1 - cover[:, 0]) + mesh["shade"][hi] * cover[:, 0]
+        # how far each hairstyle's surface and beard stands off the bald head under it (m): the shader lays the head's
+        # shape (the face library's: src/npc/headMorph.ts) at that place under it, so it goes as the head does
+        mesh["lift"] = np.zeros(len(mesh["p"]))
+        surf = (mesh["reg"] == HAIR) & ((((mesh["hair"] & 255) > 0) & np.isin(kind, (0, 14, 15, 16))) | ((kind >= K_BEARD) & (kind <= K_SHORT)))
+        if surf.any():
+            from scipy.spatial import cKDTree
+            k = head[mesh["tri"]].all(1)
+            pts = ao._sow_tris(mesh["p"], mesh["tri"][k], 0.0015)
+            mesh["lift"][surf] = cKDTree(pts).query(mesh["p"][surf])[0]
         levels.append(mesh)
     return levels
+
+
+#: what the shader needs to know of each sex's hairstyles (lowhair.hairstyles: the men's hairline, the poles the women's
+#: patterns are laid out from), filled as the variants are made: people.json `hair`
+HAIR_INFO: dict[str, dict] = {}
 
 
 def variants(levels=(0, 1, 2, 3), occlude: bool = True):
@@ -1170,7 +1047,7 @@ def variants(levels=(0, 1, 2, 3), occlude: bool = True):
             # are never children)
             out.append({"p": q["p"].astype(np.float32), "n": q["n"], "reg": q["reg"].astype(np.uint8), "w": q["w"], "shade": q["shade"],
                         "opt": q["opt"].astype(np.uint8), "hair": q["hair"].astype(np.uint16), "child": q["off"], "ramp": q["ramp"],
-                        "tri": q["tri"].astype(np.uint32)})
+                        "uv": q["uv"], "lift": q["lift"], "tri": q["tri"].astype(np.uint32)})
         yield v, out, m.h
 
 

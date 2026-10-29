@@ -1,8 +1,10 @@
 // The hair of the Sketchfab people (Kobina, 18 Oct 2026: "make hair that looks like hair up close and degrades the
 // farther the camera is ... like the approach for trees, I don't mind if we have 6 LODs"). A hairstyle or a beard is a
-// surface over the bald head (tools/npc/people/lowpoly.py: its colour comes down to the skin's at its edge) and, near
+// surface over the bald head (tools/npc/people/lowhair.py: its colour comes down to the skin's at its edge, and what is
+// drawn on it is src/npc/hairLook.ts's: a lined-up hairline, a fade, plaits, gelled lines) and, near
 // the camera, layers of it drawn again a little further out each ("shells"), every layer keeping only the pixels that
-// fall on a hair: thin coils that taper to their tips, of uneven length, fewer at the hairline, darker near the root.
+// fall on a hair: thin coils that taper to their tips, of uneven length, fewer at the hairline and down a fade, darker
+// near the root, none past a lined-up hairline. Braids, cornrows and laid hair have none: their look is drawn on them.
 // From far to near: the plain colour (the far level), the surface (the middle level), the surface with a grain painted
 // on it (the near level), and at the close level (within 5 m on High, 7 on Ultra) layers: all of them within 1.5 m,
 // fewer further out (half by 3 m, a quarter at 5 m and beyond). Further than that a hair is less than a pixel deep. The
@@ -12,15 +14,6 @@
 // Cost: a layer is the hair's triangles again (2,500 a person, every style's and beard's: the ones not worn are nothing
 // from the vertex shader's first lines) and the hair's pixels again, a hash and a few dozen operations each; only for
 // the people within the close level's reach (a handful), nothing on Low and Medium (Quality.hairShells).
-
-/** a twist painted along plaits and locs (they hang, so it runs round them as they go down), gone before it is finer
- *  than a pixel: `foot` the metres a pixel covers */
-export const TWIST_GLSL = /* glsl */ `
-  float hairTwist(vec3 p, float foot) {
-    float s = sin(p.y * 260.0 + (p.x + p.z) * 330.0);
-    return mix(1.0, 0.68 + 0.32 * smoothstep(-0.45, 0.45, s), 1.0 - smoothstep(0.0015, 0.004, foot));
-  }
-`;
 
 export const SHELL_GLSL = /* glsl */ `
   float hairHash(vec3 c) { return fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5453); }

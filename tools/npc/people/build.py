@@ -27,7 +27,7 @@ VARIANTS = [
 STYLES_M = [("shaved", "shaved", []), ("low", "low", []), ("fade", "fade", []), ("waves", "waves", []), ("short", "fade", ["short"]), ("hightop", "fade", ["hightop"]),
             ("locs", "low", ["locs"]), ("afro", "low", ["afro"])]
 STYLES_F = [("puff", "sleek", ["puff", "band"]), ("bun", "sleek", ["bun"]), ("short", "sleek", ["short"]), ("braids", "sleek", ["braids"]), ("rows", "rows", ["bun"]),
-            ("wrap", "none", ["wrap"]), ("afro", "sleek", ["afro"]), ("bob", "sleek", ["bob"])]
+            ("wrap", "none", ["wrap"]), ("afro", "sleek", ["afro"]), ("laid", "sleek", ["bun"])]
 
 
 def styles(female: bool):
