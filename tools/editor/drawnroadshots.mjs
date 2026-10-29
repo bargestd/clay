@@ -60,7 +60,7 @@ try {
       return done;
     }, roads);
     for (const [pn, p] of poses) {
-      await page.evaluate(async (q) => { window.__accra.look(...q); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(60000); await new Promise((r) => setTimeout(r, 600)); }, p);
+      await page.evaluate(async (q) => { window.__accra.look(...q); await new Promise((r) => setTimeout(r, 1500)); await window.__accra.idle(60000); await new Promise((r) => setTimeout(r, 2000)); }, p);
       const file = `${out}/${vn}-${pn}.png`;
       await page.screenshot({ path: file });
       console.log(file, `(worker ${info.ms} ms, ${info.tris} triangles)`);

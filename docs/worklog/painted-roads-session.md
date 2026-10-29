@@ -95,3 +95,79 @@ Bench flight: not run (the flight sees no drawn road; the two shader hunks are a
 Not measured: phones and the M1 / Iris Xe class Low and Medium are for; Ultra (machine load 7 to 10 from other
   sessions during the run: the two old-look pages disagreed by 13 ms)
 ```
+
+## 22 Oct 2026 (evening): the roads' grass as the terrain's
+
+Kobina, with a picture of a junction's planted medians beside a terrain lawn: "the medians or partitions where grass
+are don't use the grass texture that looks like grass at close ups and also has a grass shader. as a result it looks
+flat. let's change it. same problem with the grass in painted roads too."
+
+The roads' grass is road layer 11 (`L.turf`): the city's planted medians and, since this morning, the drawn roads'
+verges, raised-median islands, flush median bands and roundabout islands. It was the laterite scan tinted green, and
+the blades' field counted every road mesh as something blades never grow through.
+
+- `src/render/roadMaterial.ts` `GRASS_MAIN` (`Quality.roadGrass`, a `GRASS` define capped by `grass`): the terrain's
+  grass ground scan (layer 2 of the ground arrays, `setRoadGrass` once they are in; its anti-tiling sample and normal),
+  the grass shader's green in its patches over the dry season's straw as far as the terrain's grass covers, drier
+  patches and a photograph-like light and dark (the terrain gets those from its aerial photograph), the blades' shade
+  within their reach, and at level 2 the grain drawn out along the wind and the gusts. The road scan is not fetched
+  for it. Program name `road-solid-<wear>-<grass>`.
+- `src/render/grass.ts`: road grass is a third kind of ground in the field (pass 2 writes half green for it from the
+  mesh's `aLayer`; pass 3 gives it the surface's height, density 0.75 and kind +4), where the blades grow as wild
+  grass from its surface (a lawn's are mown). `drawn_roads` joins what lies on the ground, so blades no longer stand
+  through a drawn road laid over grass; the drawn roads' group leaves and rejoins the scene on each rebuild
+  (`src/roads/drawn.ts`) so the field follows it. A fix on the way: when a mesh inside a watched group was first drawn,
+  the field's redraw check tested that mesh's own name against the watched prefixes and never redrew.
+- `roadGrass`: Low 1, Medium 1 (scan and colour; no blades on those presets), High 2, Ultra 2. 0 is the old look.
+
+Poses: Ring Road West's planted median beside the Painted Road, (-223.4, -8720) 1.7 m up heading 10, pitching -10
+(the grass a third of the view, blades in front); from 8 m at (-221.4, -8690); the drawn verge as this morning.
+
+```
+Perf: the roads' grass as the terrain's (Quality.roadGrass)
+Scales with: road-grass pixels in view (the shader), and the blades standing on it within grassBladeR (High 28 m,
+  Ultra 32 m); no draw, pass, texture or memory of its own (the ground arrays are the terrain's)
+Frame (uncapped interval, median of 240 frames a page, M3 Pro, Chromium, 1920x1080, High, one page a value,
+  interleaved; machine load 7 to 17 from other sessions throughout):
+  the median filling the view (2.6 m above it, looking down): roadGrass 0 8.3 / 8.1 / 7.7 ms, 2 8.3 / 6.4 / 7.9 ms:
+    no cost measurable (the grass's four fetches replace the road scan's)
+  eye level beside it (1.7 m, along it, blades in front): ten 0/2 pairs, differences -0.5 to +1.4 ms (median +0.55,
+    mean +0.34; the +1.4 at load 17); a 0/1/2 run gave 8.6 / 8.9 / 8.8 ms (medians of three). So: perhaps +0.2 to
+    +0.6 ms there, from the blades on the median; not resolvable at this load
+Programs: road-solid-<wear>-<grass> in place of road-solid-<wear> (the same count); one more stand-in program in the
+  blades' field (grass-on-turf, warmed with the others)
+Per preset: low 1, medium 1 (scan and colour, no blades on those presets), high 2, ultra 2
+Bench flight: not run (machine load; the flight is mostly aerial, where neither part costs)
+Not measured: Ultra; the eye-level cost at a quiet machine; phones and M1 / Iris Xe for Low and Medium
+```
+
+## 22 Oct 2026 (night): grass blades thicker close to the camera
+
+Kobina: "the grass shader's blade density for thick areas is okay in ultra but [low in] high. let's increase it more
+the closer we get". High and Ultra had the same density (`grassBlades` 96, `grassNear` 4: four times 96 a square
+metre within 2 m, falling as 1 / d^2 beyond 4 m); only the radius differs (28 and 32 m, so on High the blades thin from
+20 m, on Ultra from 23 m). At eye level the nearest ground in view is about 2.3 m away, where the fall has begun.
+
+`Quality.grassClose` (`src/render/grass.ts`): C times the density out to 0.75 `grassNear` (3 m), fading back by 2.25
+`grassNear` (9 m) in the blades' vertex shader (`uGClose`); the rings that begin inside 9 m (the 1 m and 2 m tiles)
+carry C times their blades. 1 is the old field exactly. High 2, Ultra 2 (Low, Medium: no blades).
+
+Blades walked a frame (High, from the rings' sizes): 1: 170,000 (625,000 vertices); 2: 266,000 (1.03 M); 3: 360,000
+(1.41 M). A dropped blade costs its vertex shader's first lines.
+
+```
+Perf: grass blades close to the camera (Quality.grassClose)
+Scales with: the blades near the camera (the two nearest rings, fixed per preset); pixels of blades within 9 m
+Frame (uncapped, median of 240 frames, M3 Pro, Chromium, 1920x1080, High, a grass field at Awudome (-595, -4535),
+  1.6 m up heading 0 pitching -14; one page a value, the blades on and off in turn within it, 4 rounds, two pages a
+  value; load 4.5 at the start, 18 at the end):
+  1: blades +0.6 / +0.3 ms (frame with them 8.3 / 8.4)
+  2: +0.1 / +0.4 ms (8.3 / 8.3): within the noise of 1
+  3: +0.7 / +0.6 ms (8.9 / 8.8): +0.5 ms
+Programs, draws, memory: unchanged (the rings' geometry a few hundred kB more)
+Bench flight: not run (aerial: above the blades' radius there is no field and no blade drawn)
+Not measured: Ultra at either value; the earlier runs that evening at load 12 to 20 (frames doubled) were discarded
+```
+
+Seen on the way: at the Korle Lagoon's edge (-176, -8705) blades stand in the water (the field takes the ground classes'
+grass under gpuocean's inland water). Not this change.

@@ -165,7 +165,9 @@ export class DrawnRoads {
     await this.renderer.compileAsync(next, this.camera, this.scene);
     this.clear();
     for (const c of [...next.children]) this.group.add(c);
-    if (!this.group.parent) this.scene.add(this.group);
+    // (added to the scene again with its new meshes: what watches the scene's children sees them, as the grass blades'
+    // field does, src/render/grass.ts)
+    this.scene.add(this.group);
     this.surfaces = surfaces;
     this.owners = { tri: r.owners, ids: r.ownerIds };
     this.bridges = bridges;
@@ -177,6 +179,8 @@ export class DrawnRoads {
 
   /** take the meshes away (the prop archetypes and the materials stay: they are shared and small) */
   private clear(): void {
+    // (out of the scene before its meshes go: what stands in for them elsewhere goes with them)
+    this.scene.remove(this.group);
     for (const c of [...this.group.children]) {
       this.group.remove(c);
       if (c instanceof THREE.InstancedMesh) c.dispose();
