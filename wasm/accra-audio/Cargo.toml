@@ -1,0 +1,23 @@
+[package]
+name = "accra-audio"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight's engines, impacts and voices (wasm): synthesised on the audio thread, in an AudioWorklet"
+license = "UNLICENSED"
+publish = false
+
+# No wasm-bindgen: the module runs in an AudioWorkletGlobalScope, which has no TextDecoder for its glue, so it exports
+# plain functions and pointers (src/lib.rs) and the worklet (src/sound/mixer.worklet.ts) instantiates it itself.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -14,8 +14,10 @@
 import init, { Sim } from '../wasm/sim/accra_sim.js';
 import { ROAD_Y } from '../gen/roadKinds';
 import { TerrainSampler } from '../gen/terrainSampler';
-import { FLOW_REC, type SimRequest, type SimResponse } from '../npc/layout';
+import { FLOW_REC, H, type SimRequest, type SimResponse } from '../npc/layout';
 import type { WorkerScope } from './protocol';
+import { CMD, CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
+import { BusWriter, SH } from '../sound/bus';
 
 const scope = self as unknown as WorkerScope;
 let sim: Sim | null = null;
@@ -89,7 +91,8 @@ function flow(s: Sim): void {
 
 /** how common each hairstyle is (the editor's hair library), kept for the simulation if it is not there yet */
 let hairWeights: Float32Array | null = null;
-/** and the clothing library's palettes and outfits */
+/** and the vehicles' (the editor's vehicles' viewer), and the clothing library's palettes and outfits */
+let modelWeights: Float32Array | null = null, modelTaxi: Float32Array | null = null;
 const paletteSet = new Map<number, Float32Array>();
 let outfitSet: Extract<SimRequest, { type: 'outfits' }> | null = null;
 
@@ -116,23 +119,76 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   flowOn = m.cfg.length > 14 && m.cfg[13] > 0 && m.cfg[14] > 0;
   sim = s;
   if (hairWeights) s.set_hair_weights(hairWeights);
+  if (modelWeights) s.set_model_weights(modelWeights);
+  if (modelTaxi) s.set_model_taxi(modelTaxi);
   for (const [k, c] of paletteSet) s.set_palette(k, c);
   if (outfitSet) s.set_outfits(outfitSet.w, outfitSet.print, outfitSet.beach);
+  s.sound_set(soundVoices, soundReach);
   scope.postMessage({ type: 'ready', ms: Math.round(performance.now() - t0), bytes: packed.byteLength, edges: 0 } satisfies SimResponse);
+}
+
+// ---- the game (?game=1, Quality.gameTraffic): the player and what the game has in the street, from the game worker,
+// and the vehicles and people near the player back to it, worker to worker (src/game/link.ts, wasm/accra-sim game.rs)
+let link: Link | null = null;
+let obsView: Float32Array | null = null, nearView: Float32Array | null = null;
+function gameViews(s: Sim, m: WebAssembly.Memory): void {
+  if (obsView && obsView.buffer === m.buffer) return;
+  obsView = new Float32Array(m.buffer, s.game_obs_ptr(), OB_LEN);
+  nearView = new Float32Array(m.buffer, s.game_near_ptr(), NEAR_LEN);
+}
+/** what the game has taken (a car hit hard, a person knocked down) and handed back */
+function gameCommands(c: Float32Array): void {
+  if (!sim) return;
+  for (let o = 0; o + CMD_REC <= c.length; o += CMD_REC) {
+    if (c[o] === CMD.takeCar) sim.game_take_vehicle(c[o + 1], c[o + 2]);
+    else if (c[o] === CMD.takePerson) sim.game_take_person(c[o + 1], c[o + 2]);
+    else if (c[o] === CMD.givePerson) sim.game_give_person(c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
+  }
+}
+
+// ---- the engines heard (Quality.engineVoices: wasm/accra-sim sound.rs), into the sound bus the audio thread reads
+// (src/sound/bus.ts) under its seqlock: twelve records copied after a step, nothing while sound is off
+let bus: BusWriter | null = null;
+let soundView: Float32Array | null = null;
+let soundVoices = 0, soundReach = 0;
+function sound(s: Sim, m: WebAssembly.Memory, out: Float32Array, cam: Float32Array): void {
+  if (!bus) return;
+  s.sound();
+  if (!soundView || soundView.buffer !== m.buffer) soundView = new Float32Array(m.buffer, s.sound_ptr(), s.sound_len());
+  bus.begin();
+  bus.eng.set(soundView);
+  bus.end();
+  // the step's horns (east, north, height, voice), heard from the camera (east, north, height; its way at 5, 6)
+  const fl = Math.hypot(cam[5], cam[6]) || 1, rx = cam[6] / fl, ry = -cam[5] / fl;
+  for (let k = 0; k < out[H.events]; k++) {
+    const e = H.event + k * 4, dx = out[e] - cam[0], dy = out[e + 1] - cam[1], dz = out[e + 2] - cam[2];
+    const d = Math.max(0.5, Math.hypot(dx, dy, dz));
+    if (d < 250) bus.shot(SH.horn, 1, d, (dx * rx + dy * ry) / d, (out[e] * 7919 + out[e + 1] * 104729) | 0, 0, out[e + 3]);
+  }
 }
 
 function step(m: Extract<SimRequest, { type: 'step' }>): void {
   if (!sim || !memory) return;
   const t0 = performance.now();
   const c = m.cam;
+  if (link) {
+    gameViews(sim, memory);
+    sim.game_set(link.takeObs(obsView!));
+  }
   sim.step(m.dt, m.sigT, c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
   profiles(sim);
+  if (link) {
+    gameViews(sim, memory);
+    link.putNear(nearView!);
+  }
   // one copy out of wasm memory (a view dies when memory grows: make it again then)
   const len = sim.out_len();
   if (!outView || outView.buffer !== memory.buffer || outView.length !== len) outView = new Float32Array(memory.buffer, sim.out_ptr(), len);
   const buf = m.spare && m.spare.byteLength === len * 4 ? m.spare : new ArrayBuffer(len * 4);
   new Float32Array(buf).set(outView);
   scope.postMessage({ type: 'snap', buf, ms: performance.now() - t0 } satisfies SimResponse, [buf]);
+  // (after the snapshot has gone, as the far traffic is)
+  sound(sim, memory, outView, c);
   if (flowOn) flow(sim);
 }
 
@@ -140,12 +196,30 @@ scope.onmessage = (e: MessageEvent) => {
   const m = e.data as SimRequest;
   if (m.type === 'init') {
     start(m).catch((err: unknown) => scope.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) } satisfies SimResponse));
+  } else if (m.type === 'link') {
+    link = new Link(m.port, m.sab);
+    link.onCmd = gameCommands;
   } else if (m.type === 'flowSpare') flowSpare = m.buf;
   else if (m.type === 'hairWeights') { hairWeights = m.w; sim?.set_hair_weights(m.w); }
+  else if (m.type === 'modelWeights') { modelWeights = m.w; sim?.set_model_weights(m.w); }
+  else if (m.type === 'modelTaxi') { modelTaxi = m.w; sim?.set_model_taxi(m.w); }
   else if (m.type === 'palette') { paletteSet.set(m.k, m.colours); sim?.set_palette(m.k, m.colours); }
   else if (m.type === 'outfits') { outfitSet = m; sim?.set_outfits(m.w, m.print, m.beach); }
   else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);
   else if (m.type === 'sigSet') sim?.signal_set(m.des, m.stops, m.timing);
   else if (m.type === 'sigClear') sim?.signal_clear(m.des);
-  else step(m);
+  else if (m.type === 'sigOff') sim?.signal_off(m.des, m.off);
+  else if (m.type === 'sound') {
+    soundVoices = m.sab ? m.voices : 0;
+    soundReach = m.reach;
+    sim?.sound_set(soundVoices, soundReach);
+    if (!m.sab && bus) {
+      // (sound off: the records cleared, so nothing is left sounding)
+      bus.begin(); bus.eng.fill(0); bus.end();
+    }
+    bus = m.sab ? new BusWriter(m.sab, false) : null;
+  }
+  else if (m.type === 'sigCity') {
+    if (sim && !sim.signal_city(m.timing, m.amber, m.allRed)) console.warn('street life: the lane graph (traffic.bin) has other signals than signals.json; rebuild it: cd pipeline && uv run python -m accra_pipeline.traffic');
+  } else step(m);
 };
