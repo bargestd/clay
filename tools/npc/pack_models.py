@@ -20,6 +20,10 @@ Writes:
   bit 128 of the part byte set and their axle in bits 32 and 64 (0 the front one): the game spins them about the
   axle and turns the front pair with the steering (`wheels` in the json, a level: the axles' x, the wheel's radius,
   the front wheels' centre from the middle, whether they steer).
+- vehicles0c.bin: the near levels of the converted cars (tools/npc/carpack.py: Kobina's Sketchfab and 3D Warehouse
+  cars through tools/models/convert.mjs), whose records in vehicles.json come after the built eight with a `role`,
+  a `weight` among the role's and two levels (near, middle: their far level is their role's); a near level of theirs
+  has `f` 1 (this file).
 - vehicles_atlas.webp (1024 x 1024, the presets with the near level): spiderbench's lamp lenses and grilles where
   its models look them up, and in place of everything that carried New York or brand text: Ghanaian-style number
   plates with invented numbers (four white, four yellow, a motorbike's), a plain box side for the truck, a blank
@@ -32,7 +36,8 @@ Writes:
   millimetres) and a spare. The clips are half floats: per frame per bone three RGBA
   texels (a 3 x 4 matrix by rows), and after the rig's bones one texel a bone for each other skeleton (Kobina's
   Sketchfab people, tools/npc/people/lowpoly.py: where its joints are, the clips retargeted); the walks, the jog and the run are baked from spiderbench's Spider-Man gait
-  (tools/npc/gait_bake.mjs, run it first), the others are spiderbench's. Every person but the office worker carries a
+  (tools/npc/gait_bake.mjs, run it first), the others are spiderbench's (the standing ones with their feet held on the
+  ground: tools/npc/stand_bake.mjs). Every person but the office worker carries a
   head load on optional-part bit 64 (a basin of goods, a heaped tray, a tied bundle or a sack: about 60, 30 and 15
   triangles at the three levels), made here: it rides on the head bone and is drawn for those the simulation gives one.
 - people00.bin: the Sketchfab people's close level (Loop-subdivided, lowpoly.py), fetched by the presets that draw it
@@ -47,6 +52,7 @@ import math
 import re
 import struct
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -67,10 +73,15 @@ COMMERCIAL = {"trotro", "truck", "bus"}
 # carries on the head when optional-part bit 64 is set (the office worker carries nothing)
 LOADS = {"m_tee": "sack", "f_dress": "basin", "m_shorts": "tray", "f_casual": "tray", "f_kaba": "basin", "m_shirt": "bundle", "f_skirt": "bundle",
          "lp_m_tee": "sack", "lp_f_casual": "tray", "lp_f_dress": "basin"}
-# clips, in the simulation's order (ped.rs C_*). The walks, the jog and the run are baked from spiderbench's Spider-Man
-# gait for this rig (tools/npc/gait_bake.mjs -> src/gait.bin); the rest are spiderbench's own, as they are
+# clips, in the simulation's order (ped.rs C_*). The walks, runs, starts, stops and turns are Mixamo's motion capture
+# retargeted onto this rig (tools/npc/mixamo_bake.mjs -> src/mixamo.bin); the head-load walks are baked from spiderbench's
+# Spider-Man gait (tools/npc/gait_bake.mjs -> src/gait.bin); the rest are spiderbench's own, as they are, but for the
+# standing ones, whose feet are held on the ground (tools/npc/stand_bake.mjs -> src/stand.bin). A clip takes the first of
+# those four that has it
 CLIPS = ["walk", "walkF", "walkCarry", "walkBrisk", "walkStroll", "walkOld", "walkPhone", "run", "idle", "idleShift", "idleHip",
-         "idlePockets", "idleCrossed", "talk", "talk2", "listen", "phone", "wave", "jog", "walkLoad"]
+         "idlePockets", "idleCrossed", "talk", "talk2", "listen", "phone", "wave", "jog", "walkLoad",
+         "walkStart", "walkStop", "walkStartF", "walkStopF", "walkTurn180", "walkTurnL", "walkTurnR", "walkPhoneF", "walkFQuick",
+         "walkFBrisk", "runFast", "sprint", "runF", "runPlay", "walkHurry"]
 
 CT = {5126: ("<f4", 4), 5123: ("<u2", 2), 5125: ("<u4", 4), 5121: ("u1", 1), 5120: ("i1", 1), 5122: ("<i2", 2)}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -367,8 +378,166 @@ def find_wheels(name: str, pos: np.ndarray, part: np.ndarray) -> tuple[np.ndarra
     return wheel, {"axles": [round(a, 4) for a in axles], "r": round(r, 4), "track": round(track, 4), "steer": int(steer)}
 
 
+#: where the lorry's and the bus's door mirrors' glass is (spiderbench's models: dark plastic facing back, out beyond the
+#: body at the front): the least x of a face's middle
+MIRROR_X = {"truck": 2.5, "bus": 6.0}
+
+
+def mirror_glass(name: str, pos, nrm, uv, part, idx, col, ao, wheel):
+    """The door mirrors' glass as a mirror (part 9): the trotro's own glass there; the lorry's and the bus's faces found
+    by place and facing, given vertices of their own (theirs are shared with the housing's sides); then each mirror's
+    normals leaned out from its middle, a convex mirror's wider view (the glass stays flat)."""
+    import cabin
+    part = part.copy()
+    if name == "trotro":
+        part[(part == 3) & (nrm[:, 0] < -0.7) & (pos[:, 0] > 2.0) & (np.abs(pos[:, 2]) > 0.9)] = cabin.MIRROR
+    if name in MIRROR_X:
+        t = idx.reshape(-1, 3).astype(np.int64)
+        p = pos.astype(np.float64)
+        fn = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+        cen = p[t].mean(1)
+        sel = (part[t[:, 0]] == 6) & (fn[:, 0] < -0.7) & (np.abs(cen[:, 2]) > 1.3) & (cen[:, 0] > MIRROR_X[name])
+        if sel.any():
+            vs = np.unique(t[sel])
+            remap = np.full(len(pos), -1, np.int64)
+            remap[vs] = len(pos) + np.arange(len(vs))
+            t[sel] = remap[t[sel]]
+            n_new = np.zeros((len(vs), 3))
+            np.add.at(n_new, np.searchsorted(vs, idx.reshape(-1, 3)[sel].astype(np.int64)), fn[sel][:, None, :].repeat(3, 1))
+            n_new /= np.maximum(np.linalg.norm(n_new, axis=1, keepdims=True), 1e-12)
+            pos = np.concatenate([pos, pos[vs]])
+            nrm = np.concatenate([nrm, n_new.astype(nrm.dtype)])
+            uv = np.concatenate([uv, np.zeros((len(vs), 2), uv.dtype)])
+            part = np.concatenate([part, np.full(len(vs), cabin.MIRROR, part.dtype)])
+            col = np.concatenate([col, np.tile(srgb8(np.array([0.6, 0.6, 0.6])), (len(vs), 1))])
+            ao = np.concatenate([ao, ao[vs]])
+            wheel = np.concatenate([wheel, np.zeros(len(vs), wheel.dtype)])
+            idx = t.reshape(-1).astype(idx.dtype)
+    k = part == cabin.MIRROR
+    nrm = nrm.copy()
+    for side in (1.0, -1.0):
+        s = k & (np.sign(pos[:, 2]) == side)
+        if s.sum() < 3:
+            continue
+        c = pos[s].mean(0)
+        n0 = nrm[s].mean(0)
+        n0 = n0 / max(np.linalg.norm(n0), 1e-9)
+        off = pos[s] - c
+        off -= np.outer(off @ n0, n0)
+        ext = max(float(np.linalg.norm(off, axis=1).max()), 1e-3)
+        bent = nrm[s] + 0.4 * off / ext
+        nrm[s] = bent / np.linalg.norm(bent, axis=1, keepdims=True)
+    return pos, nrm, uv, part, idx, col, ao, wheel
+
+
+def with_cabin(name: str, pos, nrm, uv, part, idx, col, ao, wheel):
+    """A model's near level with its door mirrors' glass marked as a mirror (`mirror_glass`) and its cabin behind the
+    glass (tools/npc/cabin.py: trim, seats, the dash and the wheel, its occlusion against the body without its glass)."""
+    import cabin
+    pos, nrm, uv, part, idx, col, ao, wheel = mirror_glass(name, pos, nrm, uv, part, idx, col, ao, wheel)
+    d = cabin.interior(name)
+    if d is None:
+        return pos, nrm, uv, part, idx, col, ao, wheel
+    occ = cabin.occlude(pos, idx.reshape(-1, 3).astype(np.int64), part, d)
+    n0, nv = len(pos), len(d["p"])
+    return (np.concatenate([pos, d["p"].astype(pos.dtype)]), np.concatenate([nrm, d["n"].astype(nrm.dtype)]),
+            np.concatenate([uv, np.zeros((nv, 2), uv.dtype)]), np.concatenate([part, d["part"].astype(part.dtype)]),
+            np.concatenate([idx.reshape(-1), (d["tri"].reshape(-1) + n0).astype(idx.dtype)]),
+            np.concatenate([col, srgb8(d["col"])]), np.concatenate([ao, np.round(np.clip(occ, 0, 1) * 255).astype(np.uint8)]),
+            np.concatenate([wheel, np.zeros(nv, wheel.dtype)]))
+
+
+LAMP_PARTS = (7, 8, 4, 13)   # head, tail, turn signal, fog lamp (src/npc/reflectors.ts LAMP_PARTS)
+
+
+def lamp_extents(pos: np.ndarray, part: np.ndarray, idx: np.ndarray) -> list[float] | None:
+    """Where each of a model's lamps is in its lens's plane, for the reflectors seen through it (src/npc/reflectors.ts
+    lampExtents, the same: the editor's viewer measures its edited mesh so): for head, tail, turn signal and fog lamp, at
+    the front then the rear, [axis (0 none, 1 x, 2 y, 3 z), u from, u to, v from, v to] (m). The axis is forwards
+    (backwards at the rear) wherever a fifth of the lamp's area faces that way, else the one it faces most along (by
+    area, left and right as one); its extent is that of the largest patch of its triangles facing along it: facing x, u
+    is |z| and v is y; facing z, u is x outwards and v is y; facing y, u is x outwards and v |z|. None without a lamp"""
+    tri = idx.reshape(-1, 3)
+    kind = np.full(len(tri), -1)
+    p0 = part[tri[:, 0]] & 31
+    for k, pt in enumerate(LAMP_PARTS):
+        kind[p0 == pt] = k
+    if (kind < 0).all():
+        return None
+    a, b, c = pos[tri[:, 0]].astype(np.float64), pos[tri[:, 1]].astype(np.float64), pos[tri[:, 2]].astype(np.float64)
+    n = np.cross(b - a, c - a)
+    area = np.linalg.norm(n, axis=1)
+    ok = (kind >= 0) & (area > 1e-12)
+    g = kind * 2 + ((a[:, 0] + b[:, 0] + c[:, 0]) < 0)
+    out = [0.0] * 40
+    for gi in range(8):
+        sel = ok & (g == gi)
+        if not sel.any():
+            continue
+        f = np.abs(n[sel]).sum(0)
+        axis = 1 if f[0] >= 0.2 * f.sum() else 3 if f[2] >= f[1] else 2
+        facing = sel.copy()
+        facing[sel] = np.abs(n[sel][:, axis - 1]) / area[sel] >= 0.2
+        if not facing.any():
+            continue
+        v = pos[tri[facing].reshape(-1)].astype(np.float64)
+        end = -1.0 if gi % 2 else 1.0
+        u = np.abs(v[:, 2]) if axis == 1 else v[:, 0] * end
+        w = np.abs(v[:, 2]) if axis == 2 else v[:, 1]
+        out[gi * 5:gi * 5 + 5] = [axis] + [round(x, 4) for x in largest_patch(np.stack([u, w], 1).reshape(-1, 3, 2))]
+    return out
+
+
+def largest_patch(tri: np.ndarray) -> list[float]:
+    """The extent [u from, u to, v from, v to] of the largest patch of triangles (n x 3 corners x (u, v)) in a plane:
+    drawn into a grid of at most 128 cells a side (5 mm at least), its patches cells up to two apart (as
+    src/npc/reflectors.ts largestPatch)"""
+    U0, V0 = tri[..., 0].min(), tri[..., 1].min()
+    U1, V1 = tri[..., 0].max(), tri[..., 1].max()
+    c = max(0.005, max(U1 - U0, V1 - V0) / 128)
+    nu, nv = int((U1 - U0) // c) + 1, int((V1 - V0) // c) + 1
+    occ = np.zeros((nv, nu), bool)
+    q = (tri - [U0, V0]) / c
+    cen = np.floor(q.mean(1)).astype(int)
+    occ[np.clip(cen[:, 1], 0, nv - 1), np.clip(cen[:, 0], 0, nu - 1)] = True
+    for (ax, ay), (bx, by), (cx, cy) in q:
+        if abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) < 1e-9:
+            continue
+        xs = np.arange(int(np.floor(min(ax, bx, cx))), int(np.floor(max(ax, bx, cx))) + 1)
+        ys = np.arange(int(np.floor(min(ay, by, cy))), int(np.floor(max(ay, by, cy))) + 1)
+        px, py = np.meshgrid(xs + 0.5, ys + 0.5)
+        w0 = (bx - px) * (cy - py) - (by - py) * (cx - px)
+        w1 = (cx - px) * (ay - py) - (cy - py) * (ax - px)
+        w2 = (ax - px) * (by - py) - (ay - py) * (bx - px)
+        inside = ((w0 >= 0) & (w1 >= 0) & (w2 >= 0)) | ((w0 <= 0) & (w1 <= 0) & (w2 <= 0))
+        yy, xx = np.nonzero(inside)
+        occ[np.clip(ys[yy], 0, nv - 1), np.clip(xs[xx], 0, nu - 1)] = True
+    seen = np.zeros_like(occ)
+    best, box = -1, (0, nu - 1, 0, nv - 1)
+    for y0, x0 in zip(*np.nonzero(occ)):
+        if seen[y0, x0]:
+            continue
+        seen[y0, x0] = True
+        stack, cnt, bx0, bx1, by0, by1 = [(y0, x0)], 0, nu, -1, nv, -1
+        while stack:
+            y, x = stack.pop()
+            cnt += 1
+            bx0, bx1, by0, by1 = min(bx0, x), max(bx1, x), min(by0, y), max(by1, y)
+            for Y in range(max(0, y - 2), min(nv, y + 3)):
+                for X in range(max(0, x - 2), min(nu, x + 3)):
+                    if occ[Y, X] and not seen[Y, X]:
+                        seen[Y, X] = True
+                        stack.append((Y, X))
+        if cnt > best:
+            best, box = cnt, (bx0, bx1, by0, by1)
+    return [float(max(U0, U0 + box[0] * c)), float(min(U1, U0 + (box[1] + 1) * c)), float(max(V0, V0 + box[2] * c)), float(min(V1, V0 + (box[3] + 1) * c))]
+
+
 def pack_vehicles() -> None:
     import cars
+    import cabin
+    import carpack
     sb = Glb(SB / "public/assets/city/vehicles.glb")
     src = Image.open(SB / "public/assets/city/tex/vehicles_atlas2.webp").convert("RGB")
     atlas = np.asarray(src)
@@ -376,8 +545,47 @@ def pack_vehicles() -> None:
     new_atlas = np.asarray(new_img)
     acc_path = OUT / "src" / "accra_vehicles.glb"
     accra = Glb(acc_path) if acc_path.exists() else None
-    blob, near = bytearray(), bytearray()
+    blob, near, near_c, near_e = bytearray(), bytearray(), bytearray(), bytearray()
     models = []
+    lamps: dict[str, list[float] | None] = {}
+
+    def put(name, level, pos, nrm, uv, part, idx, col, ao, wheel, wmeta, lods, wheels, conv=False, into=None, off=False):
+        first = level == 0
+        fields = [("p", "<f4", 3), ("n", "i1", 3), ("part", "u1"), ("c", "u1", 3), ("ao", "u1")] + ([("uv", "<u2", 2)] if first else [])
+        v = np.zeros(len(pos), np.dtype(fields))
+        # the plate's own part id is the near level's alone: the others keep a plain one
+        part = (part if first else np.where(part == PART_PLATE, 0, part)).astype(np.uint8)
+        assert part.max() < 32
+        if level < 2:
+            # a wheel's vertices say so, and which axle: the near and middle programs turn them
+            part = np.where(wheel > 0, part | 128 | ((np.maximum(wheel, 1) - 1) << 5), part).astype(np.uint8)
+            wheels.append(wmeta)
+            t = wheel[idx.reshape(-1, 3)] > 0
+            mixed = int((t.any(1) & ~t.all(1)).sum())
+            if mixed:
+                print(f"  {name} level {level}: {mixed} triangles join a wheel to what does not turn", file=sys.stderr)
+        v["p"], v["n"], v["part"], v["c"], v["ao"] = pos, np.round(np.clip(nrm, -1, 1) * 127), part, col, ao
+        if first and into is None:
+            lamps[name] = lamp_extents(pos, part, idx)
+        # (a car the editor left out of the game: its near level in the editor's own file, which the game never fetches)
+        if first and off:
+            into = near_e
+        if first:
+            # (x at 65535 with y a slot, 1 to 15, is a material's mark (tools/npc/carpack.py; src/npc/materials.ts): a
+            # coordinate of the atlas's own there, at its very corner, is moved a step in)
+            q = np.round(np.clip(uv, 0, 1) * 65535)
+            mark = (q[:, 0] == 65535) & (q[:, 1] >= 1) & (q[:, 1] <= 15)
+            if not conv:
+                q[mark, 0] = 65534
+            v["uv"] = q
+        # (a converted car's near level at its source's full geometry may pass 65,535 vertices: 32-bit indices, `i32`)
+        wide = len(pos) >= 65536
+        assert conv or not wide
+        # (the converted cars' near levels in a file of their own, fetched only where they are drawn: `f` 1)
+        out = into if into is not None else (near_c if conv else near) if first else blob
+        lods.append({"nv": len(pos), "ni": len(idx), "v": len(out), "i": len(out) + v.nbytes} | ({"e": 1} if off and first else {"f": 1} if conv and first else {}) | ({"i32": 1} if wide else {}))
+        out += v.tobytes() + idx.astype("<u4" if wide else "<u2").tobytes()
+        out += b"\0" * (-len(out) % 4)
     for name, src_, node in VEHICLES:
         if src_ == "accra" and (accra is None or accra.mesh(node) is None):
             if name not in FALLBACK:
@@ -405,39 +613,58 @@ def pack_vehicles() -> None:
             if dims is None:
                 lo, hi = pos.min(0), pos.max(0)
                 dims = [float(hi[0] - lo[0]), float(hi[2] - lo[2]), float(hi[1])]
-            first = level == 0
-            fields = [("p", "<f4", 3), ("n", "i1", 3), ("part", "u1"), ("c", "u1", 3), ("ao", "u1")] + ([("uv", "<u2", 2)] if first else [])
-            v = np.zeros(len(pos), np.dtype(fields))
-            # the plate's own part id is the near level's alone: the others keep a plain one
-            part = (part if first else np.where(part == PART_PLATE, 0, part)).astype(np.uint8)
-            assert part.max() < 32
-            if level < 2:
-                # a wheel's vertices say so, and which axle: the near and middle programs turn them
-                part = np.where(wheel > 0, part | 128 | ((np.maximum(wheel, 1) - 1) << 5), part).astype(np.uint8)
-                wheels.append(wmeta)
-                t = wheel[idx.reshape(-1, 3)] > 0
-                mixed = int((t.any(1) & ~t.all(1)).sum())
-                if mixed:
-                    print(f"  {name} level {level}: {mixed} triangles join a wheel to what does not turn", file=sys.stderr)
-            v["p"], v["n"], v["part"], v["c"], v["ao"] = pos, np.round(np.clip(nrm, -1, 1) * 127), part, col, ao
-            if first:
-                v["uv"] = np.round(np.clip(uv, 0, 1) * 65535)
-            assert len(pos) < 65536
-            out = near if first else blob
-            lods.append({"nv": len(pos), "ni": len(idx), "v": len(out), "i": len(out) + v.nbytes})
-            out += v.tobytes() + idx.astype("<u2").tobytes()
-            out += b"\0" * (-len(out) % 4)
-        models.append({"name": name, "len": round(dims[0], 3), "wid": round(dims[1], 3), "hgt": round(dims[2], 3), "lods": lods, "wheels": wheels})
+            if level == 0:
+                # the cabin behind the near level's glass (the game draws it where the windows are see-through)
+                pos, nrm, uv, part, idx, col, ao, wheel = with_cabin(name, pos, nrm, uv, part, idx, col, ao, wheel)
+            if dims is None:
+                lo, hi = pos.min(0), pos.max(0)
+                dims = [float(hi[0] - lo[0]), float(hi[2] - lo[2]), float(hi[1])]
+            put(name, level, pos, nrm, uv, part, idx, col, ao, wheel, wmeta, lods, wheels)
+        models.append({"name": name, "role": name, "len": round(dims[0], 3), "wid": round(dims[1], 3), "hgt": round(dims[2], 3), "lods": lods, "wheels": wheels,
+                       "cabin": cabin.spec(name)} | ({"lamps": lamps[name]} if lamps.get(name) else {}))
         print(f"  {name:7s} {dims[0]:.2f} x {dims[1]:.2f} x {dims[2]:.2f} m, triangles {[l['ni'] // 3 for l in lods]}", file=sys.stderr)
-    (OUT / "vehicles.bin").write_bytes(blob)
-    (OUT / "vehicles0.bin").write_bytes(near)
-    new_img.save(OUT / "vehicles_atlas.webp", quality=90, method=6)
-    (OUT / "vehicles.json").write_text(json.dumps({
-        "v": 4, "vertex": 20, "vertex0": 24, "models": models,
+    # the converted cars (tools/npc/carpack.py), after the eight built ones: a near and a middle level each (their far
+    # level is their role's), a role and how common they are in it
+    for c in carpack.cars({"white": A_WHITE, "tile": A_TILE, "flat": flat["white"]}):
+        lods, wheels = [], []
+        for level, d in enumerate(c["levels"]):
+            put(c["name"], level, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lods, wheels, True, off=bool(c.get("off")))
+        models.append({"name": c["name"], "role": c["role"], "weight": c["weight"], "title": c["title"], "len": round(c["len"], 3), "wid": round(c["wid"], 3),
+                       "hgt": round(c["hgt"], 3), "lods": lods, "wheels": wheels, "cabin": c["cabin"]} | ({"mats": c["mats"]} if c.get("mats") else {})
+                      | ({"lamps": lamps[c["name"]]} if lamps.get(c["name"]) else {}) | ({"off": 1} if c.get("off") else {}))
+        if c.get("base"):
+            # (the near level as it came, before the editor's operations on its triangles and its plates: the editor's
+            # own copy, in a file the game never fetches: src/editor/vehiclePreview.ts)
+            d, lb = c["base"], []
+            put(c["name"], 0, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lb, [], True, near_e)
+            models[-1]["base"] = lb[0] | {"e": 1}
+        print(f"  {c['name']} ({c['role']}) {c['len']:.2f} x {c['wid']:.2f} x {c['hgt']:.2f} m, triangles {[l['ni'] // 3 for l in lods]}", file=sys.stderr)
+    # (each file written whole beside its old one and put in its place, so a page loading the vehicles meanwhile reads
+    # the old file or the new, never half of one: the editor packs them while the game runs, tools/vite.world.ts)
+    def whole(name: str, data: bytes) -> None:
+        tmp = OUT / f"{name}.tmp"
+        tmp.write_bytes(data)
+        tmp.replace(OUT / name)
+    whole("vehicles.bin", bytes(blob))
+    whole("vehicles0.bin", bytes(near))
+    whole("vehicles0c.bin", bytes(near_c))
+    whole("vehicles0e.bin", bytes(near_e))
+    webp = BytesIO()
+    new_img.save(webp, format="WEBP", quality=90, method=6)
+    whole("vehicles_atlas.webp", webp.getvalue())
+    # (the hash of the cars' edits it is packed with, where the editor packed it: src/editor/carPack.ts editsHash)
+    hashed = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--edits=")), None)
+    whole("vehicles.json", json.dumps({
+        "v": 5, "vertex": 20, "vertex0": 24, "near_c": "vehicles0c.bin", "near_e": "vehicles0e.bin", "models": models, "driver": cabin.driver(),
+        **({"edits": hashed} if hashed else {}),
         "atlas": {"file": "vehicles_atlas.webp", "size": new_img.size[0], "white": A_WHITE, "yellow": A_YELLOW, "tile": A_TILE, "platePart": PART_PLATE}},
-        separators=(",", ":")))
-    print(f"vehicles: {len(blob) / 1e6:.2f} MB (middle and far levels), near level {len(near) / 1e6:.2f} MB, "
+        separators=(",", ":")).encode())
+    print(f"vehicles: {len(blob) / 1e6:.2f} MB (middle and far levels), near level {len(near) / 1e6:.2f} MB, the converted cars' {len(near_c) / 1e6:.2f} MB, "
           f"atlas {(OUT / 'vehicles_atlas.webp').stat().st_size / 1e3:.0f} kB", file=sys.stderr)
+    # the converted cars' near level as the game draws it: each reduced until a surface would move 5 mm, in a file of the
+    # game's own (vehicles0c.bin stays the source, the editor's); without it the game draws the source
+    import subprocess
+    subprocess.run(["node", str(ROOT / "tools" / "npc" / "carlod.mjs"), str(OUT)], check=True, cwd=ROOT, stdout=sys.stderr)
 
 
 # ---- head loads: a few triangles on the crown, made here. Regions: ACC (6) is the basin or the tray, in the colour
@@ -588,6 +815,28 @@ def dog_vertices(src: bytes, L: dict) -> tuple[np.ndarray, np.ndarray]:
     return v, np.frombuffer(src, "<u2", L["nt"] * 3, L["idx"])
 
 
+def hold_feet(t: np.ndarray, rows: np.ndarray, h: np.ndarray) -> np.ndarray:
+    """A standing clip on another skeleton (`t`: frames x bones x 3, each bone's translation as lowpoly.retarget left
+    it; `rows`: the rig's frames, whose turns it plays) with its feet held as tools/npc/stand_bake.mjs holds the rig's:
+    each ankle at its mean place over the clip, at this skeleton's ankle height. The rig's legs were solved for the
+    rig's proportions, and the same turns slid these feet up to 25 mm. What the two feet share is taken out by moving
+    the whole body; what is left (up to 5 mm, one foot against the other) by the knee and the ankle, the thigh and the
+    shin lengthened or shortened by half of it each."""
+    from people import rig
+    B = rig.B
+    P = np.einsum("fbij,bj->fbi", rows.reshape(len(rows), rig.NB, 3, 4)[..., :3].astype(np.float64), h) + t
+    feet = [B["footL"], B["footR"]]
+    goal = P[:, feet].mean(0)
+    goal[:, 1] = h[feet, 1]
+    off = P[:, feet] - goal
+    out = t - off.mean(1)[:, None]
+    for k, (shin, foot) in enumerate(((B["shinL"], B["footL"]), (B["shinR"], B["footR"]))):
+        own = off[:, k] - off.mean(1)
+        out[:, shin] -= own / 2
+        out[:, foot] -= own
+    return out
+
+
 def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
     """a built person (tools/npc/people/build.py) in the game's vertex. The Sketchfab people's (lowpoly.py) use `child`
     for a face part's offset from its centre and, in HAIR_UNIT steps, a hairstyle's from the head's centre, and the
@@ -603,6 +852,28 @@ def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
     v["child"] = np.clip(np.round(m["child"] / unit), -127, 127)
     if "ramp" in m:
         v["pad"] = np.round(np.clip(m["ramp"], 0, 1) * 255)
+    if "uv" in m:
+        # The Sketchfab people's hair and face hair carry what the shader draws on them in the two spare bytes, `opt`
+        # and `pad` (they have no optional parts; a piece's ramp is 1): a braid's (or a sheet of them) round it or across
+        # in `opt`, along it in `pad` in steps of lowhair.S_UNIT; a piece's id in `pad`; a brow's along it in `opt`
+        # (-0.25 .. 1.25) and across it in `pad` (quarters of a millimetre about 128); a lash strip's along and out; a
+        # hairstyle's surface's or a beard's height over the head in `opt` (quarters of a millimetre)
+        from people import lowhair as H
+        kind, style = m["hair"] >> 8, (m["hair"] & 255) > 0
+        u, w = m["uv"][:, 0], m["uv"][:, 1]
+        k = np.isin(kind, (H.K_BRAID, H.K_SHEET)) & style
+        v["opt"][k] = np.round(np.clip(u[k], 0, 1) * 255)
+        v["pad"][k] = np.clip(np.round(w[k] / H.S_UNIT), 0, 255)
+        k = np.isin(kind, H.PIECES) & style
+        v["pad"][k] = np.clip(np.round(u[k]), 0, 255)
+        k = (kind == H.K_BROWS) & ~style
+        v["opt"][k] = np.round(np.clip((u[k] + 0.25) / 1.5, 0, 1) * 255)
+        v["pad"][k] = np.clip(np.round(128 + w[k] * 4000), 0, 255)
+        k = (kind == H.K_LASHES) & ~style
+        v["opt"][k], v["pad"][k] = np.round(np.clip(u[k], 0, 1) * 255), np.round(np.clip(w[k], 0, 1) * 255)
+    if "lift" in m:
+        k = m["lift"] > 0
+        v["opt"][k] = np.clip(np.round(m["lift"][k] / 0.00025), 1, 255)
     return v, m["tri"].reshape(-1)
 
 
@@ -615,7 +886,9 @@ def crown(v: np.ndarray) -> tuple[float, float, float]:
 
 
 def with_load(v: np.ndarray, idx: np.ndarray, shape: str, level: int, seat: tuple[float, float, float]) -> tuple[np.ndarray, np.ndarray, int]:
-    assert not (v["opt"] & LOAD_BIT).any(), "optional-part bit 64 is taken in this model"
+    # (a Sketchfab person's hair's and face hair's `opt` is not an optional part: person_vertices; theirs are the body's)
+    data = ((v["hair"] & 255) > 0) | (((v["hair"] >> 8) & 127) > 0)
+    assert not (v["opt"][~data] & LOAD_BIT).any(), "optional-part bit 64 is taken in this model"
     vs, ts, base = [v], [idx.astype(np.int64)], len(v)
     for segs, n, kw in head_load(shape, level):
         p, nrm, reg, ao, tri = lathe(segs, n, **kw)
@@ -724,20 +997,34 @@ def pack_people() -> None:
                          "own": True, "skel": skel, "stride": round(lowpoly.stride_k(h), 4), "beach": bool(spec.get("beach"))})
         print(f"  {name:11s} triangles {[l['nt'] for l in lods]}, vertices {[l['nv'] for l in lods]}", file=sys.stderr)
     dog = {"lods": [put(far, *dog_vertices(src, L)) for L in meta["dog"]["lods"]], "parts": meta["dog"]["parts"], "pivots": meta["dog"]["pivots"]}
-    # the clips the game plays, their rows renumbered: the gait's where it has one of the name
+    # the clips the game plays, their rows renumbered: Mixamo's where it has one of the name, else the gait's
     nb = meta["nb"]
     anim = np.frombuffer(src, "<f4", meta["frames"] * nb * 12, meta["anim"]).reshape(meta["frames"], nb * 12)
     gj = json.loads((OUT / "src" / "gait.json").read_text())
     gait = np.frombuffer((OUT / "src" / "gait.bin").read_bytes(), "<f4").reshape(-1, nb * 12)
     baked = {c["name"]: c for c in gj["clips"]}
+    mj = json.loads((OUT / "src" / "mixamo.json").read_text()) if (OUT / "src" / "mixamo.json").exists() else {"clips": []}
+    mixamo = np.frombuffer((OUT / "src" / "mixamo.bin").read_bytes(), "<f4").reshape(-1, nb * 12) if mj["clips"] else None
+    mocap = {c["name"]: c for c in mj["clips"]}
+    sj = json.loads((OUT / "src" / "stand.json").read_text()) if (OUT / "src" / "stand.json").exists() else {"clips": []}
+    stand = np.frombuffer((OUT / "src" / "stand.bin").read_bytes(), "<f4").reshape(-1, nb * 12) if sj["clips"] else None
+    held = {c["name"]: c for c in sj["clips"]}
     rows, clips, at = [], [], 0
     for c in CLIPS:
-        if c in baked:
-            k, data = baked[c], gait
+        if c in mocap:
+            k, data, made = mocap[c], mixamo, "mixamo"
+        elif c in baked:
+            k, data, made = baked[c], gait, "gait"
+        elif c in held:
+            # (still his clip: only the legs and the hips' height are new)
+            k, data, made = held[c], stand, "spiderbench"
         else:
-            k, data = meta["clips"][c], anim
+            k, data, made = meta["clips"][c], anim, "spiderbench"
         rows.append(data[k["row"]:k["row"] + k["len"]])
-        clips.append({"name": c, "row": at, "len": k["len"], "stride": round(float(k.get("stride", 0)), 4), "gait": c in baked})
+        # (a one-off clip's stride is how far it carries the body: mixamo_bake.mjs)
+        clips.append({"name": c, "row": at, "len": k["len"], "stride": round(float(k.get("stride", 0)), 4), "gait": made == "gait", "made": made,
+                      **({"kind": k["kind"]} if made == "mixamo" else {}), **({"turn": k["turn"]} if "turn" in k else {}),
+                      **({"planted": True} if data is stand else {})})
         at += k["len"]
     # The other skeletons' clips beside the rig's in each frame's row (the texture stays as tall as the clips are long):
     # retargeted, a bone turns as it does on the rig and only where it is differs, so of theirs only that is kept, one
@@ -746,6 +1033,10 @@ def pack_people() -> None:
     extra = []
     for h in skeletons[1:]:
         t = lowpoly.retarget(rig_rows, rig.HEAD, h).reshape(len(rig_rows), nb, 3, 4)[..., 3]
+        for c in clips:
+            if c.get("planted"):
+                span = slice(c["row"], c["row"] + c["len"])
+                t[span] = hold_feet(t[span], rig_rows[span], h)
         extra.append(np.concatenate([t, np.zeros((len(rig_rows), nb, 1), np.float32)], -1).reshape(len(rig_rows), nb * 4))
     a16 = np.concatenate([rig_rows] + extra, axis=1).astype("<f2")
     anim_off = len(far)
@@ -760,8 +1051,9 @@ def pack_people() -> None:
         "v": 6, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM", "SCLERA")},
         "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT,
-        # the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks), and the bit of `hair` that marks theirs
-        "heads": lowpoly.heads(), "ownBit": OWN_BIT}, separators=(",", ":")))
+        # the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks), and the bit of `hair` that marks theirs;
+        # what the shader needs of their hairstyles (lowhair.hairstyles: the men's hairline, the women's patterns' poles)
+        "heads": lowpoly.heads(), "ownBit": OWN_BIT, "hair": lowpoly.HAIR_INFO}, separators=(",", ":")))
     print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, close level {len(close) / 1e6:.2f} MB, "
           f"faces {(OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}", file=sys.stderr)
 
