@@ -11,7 +11,7 @@
 // A right-click (not a drag) opens Clay's context menu for whatever is under it. Nothing here runs per frame except
 // keeping the selection box on a structure that is still being rebuilt.
 import * as THREE from 'three';
-import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { resolveMenuHit, type MenuProbe } from '@sculptor/core/contextMenu';
 import type { EntityBase } from '@sculptor/core/types';
 import { useEditor } from '@sculptor/state/store';
@@ -23,6 +23,7 @@ import { clickZoomFactor } from '@sculptor/viewport/zoomGesture';
 import { strokeToolFor, type StrokeTool } from './extensions';
 import { accraModules, gizmoFor, lockedNow, moduleFor, moduleOf, worldOf, type PressDrag } from './accra';
 import { host } from './host';
+import { surfaceUnder } from './modules/surfaces';
 import { onFrame } from './frame';
 import { viewRect } from '../ui/viewport';
 import { blockAt, blocksInRect, clickBlock } from './modules/blocks';
@@ -30,12 +31,17 @@ import { blockLabel, isLocked } from './blockMeta';
 import { surfaceClick } from './modules/roads';
 import { drawCancel, drawClick, drawCount, drawFinish, drawToolFor, drawUndo } from './draw';
 import { EDITOR_LINE, FatLine } from './fatLine';
+import { gizmoMode, makeGizmo, makeTurnRing } from './gizmo';
 
 const CLICK_PX = 5, CLICK_MS = 600;
 
 export class Interaction {
   private readonly tc: TransformControls;
   private readonly helper: THREE.Object3D;
+  /** the turn ring the Move gizmo carries for what floats (Gizmo.turn): turning about the vertical only, round the
+   *  arrows */
+  private readonly turnTc: TransformControls;
+  private readonly turnHelper: THREE.Object3D;
   /** what the gizmo moves: a stand-in at the selected entity's world placement */
   private readonly proxy = new THREE.Object3D();
   /** the selection's box: thick and bright over anything (src/editor/fatLine.ts) */
@@ -57,26 +63,30 @@ export class Interaction {
 
   constructor() {
     const h = host();
-    this.tc = new TransformControls(h.camera, h.canvas);
-    this.tc.setSpace('local');
-    this.tc.size = 0.9;
-    this.tc.enabled = false;
+    // (the editor's gizmo and turn ring, made as the vehicles' viewer makes its own: src/editor/gizmo.ts)
+    this.tc = makeGizmo(h.camera, h.canvas);
     this.helper = this.tc.getHelper();
-    this.helper.visible = false;
+    this.turnTc = makeTurnRing(h.camera, h.canvas);
+    this.turnHelper = this.turnTc.getHelper();
     this.proxy.name = 'editor_gizmo_target';
-    h.scene.add(this.helper, this.proxy, this.box.group);
+    // (over the finished frame, sea and all: host().overlay)
+    h.overlay.add(this.helper, this.turnHelper, this.proxy, this.box.group);
 
-    this.tc.addEventListener('dragging-changed', (e) => {
-      const dragging = (e as unknown as { value: boolean }).value;
-      h.nav.enabled = !dragging;
-      if (!dragging) this.commit();
-    });
-    this.tc.addEventListener('objectChange', () => {
-      const e = this.selectedEntity();
-      if (e) moduleOf(e)?.preview?.(e, this.proxy);
-    });
+    // (one drag at a time: the arrows, made first, take a press both could have; the other waits until it is let go)
+    for (const [tc, other, label] of [[this.tc, this.turnTc, ''], [this.turnTc, this.tc, 'Turn']] as const) {
+      tc.addEventListener('dragging-changed', (e) => {
+        const dragging = (e as unknown as { value: boolean }).value;
+        h.nav.enabled = !dragging;
+        if (other.object) other.enabled = !dragging;
+        if (!dragging) this.commit(label || undefined);
+      });
+      tc.addEventListener('objectChange', () => {
+        const e = this.selectedEntity();
+        if (e) moduleOf(e)?.preview?.(e, this.proxy);
+      });
+    }
 
-    h.scene.add(this.ring.group);
+    h.overlay.add(this.ring.group);
 
     this.rectEl = document.createElement('div');
     this.rectEl.className = 'block-rect';
@@ -123,6 +133,8 @@ export class Interaction {
       h.nav.cursors = !s.editing || s.navMode;
       // (the editor's keys: S scale and E smooth, so the camera flies back on X and up on Space)
       h.cam.editorKeys = s.editing;
+      // (its gizmo, outlines and handles are drawn over the frame while editing: host().overlay)
+      h.overlay.visible = s.editing;
       h.nav.zoomSpeed = s.zoomSpeed;
       if (!h.nav.cursors) h.canvas.style.cursor = '';
       if (!s.editing || !strokeToolFor(s.activeTool)) this.ring.visible = false;
@@ -145,7 +157,9 @@ export class Interaction {
     for (const u of this.unsub) u();
     this.tc.detach();
     this.tc.dispose();
-    host().scene.remove(this.helper, this.proxy);
+    this.turnTc.detach();
+    this.turnTc.dispose();
+    host().overlay.remove(this.helper, this.turnHelper, this.proxy, this.box.group, this.ring.group);
     this.box.dispose();
     this.ring.dispose();
     this.rectEl.remove();
@@ -168,17 +182,19 @@ export class Interaction {
       this.tc.detach();
       this.tc.enabled = false;
       this.helper.visible = false;
+      this.turnOff();
       this.box.visible = false;
       return;
     }
     this.fitBox();
     const g = gizmoFor(e);
-    const mode = s.activeTool === 'move' ? 'translate' : s.activeTool === 'rotate' ? 'rotate' : s.activeTool === 'scale' ? 'scale' : null;
+    const mode = gizmoMode(s.activeTool);
     const allowed = mode && g && (mode === 'translate' ? g.translate : mode === 'rotate' ? g.rotate : g.scale);
     if (!mode || !allowed) {
       this.tc.detach();
       this.tc.enabled = false;
       this.helper.visible = false;
+      this.turnOff();
       return;
     }
     // the stand-in takes the entity's world placement; the gizmo moves it, and the release writes it back
@@ -194,6 +210,18 @@ export class Interaction {
     this.tc.attach(this.proxy);
     this.tc.enabled = true;
     this.helper.visible = true;
+    // (what floats: the Move gizmo turns it too, by a ring round the arrows)
+    if (mode === 'translate' && g.turn && g.rotate) {
+      this.turnTc.attach(this.proxy);
+      this.turnTc.enabled = true;
+      this.turnHelper.visible = true;
+    } else this.turnOff();
+  }
+
+  private turnOff(): void {
+    this.turnTc.detach();
+    this.turnTc.enabled = false;
+    this.turnHelper.visible = false;
   }
 
   private fitBox(): void {
@@ -204,8 +232,9 @@ export class Interaction {
     this.box.visible = on;
   }
 
-  /** the gizmo let go: the stand-in's world placement becomes the entity's, as one undo step */
-  private commit(): void {
+  /** the gizmo let go: the stand-in's world placement becomes the entity's, as one undo step (`label`: its name in the
+   *  history, else the gizmo's mode's) */
+  private commit(label?: string): void {
     const s = useEditor.getState();
     const e = this.selectedEntity();
     if (!e) return;
@@ -217,7 +246,7 @@ export class Interaction {
     const same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
     if (same(position, e.position) && same(rotation, e.rotation) && same(scale, e.scale)) return;
     const mode = this.tc.getMode();
-    s.pushHistory(mode === 'translate' ? 'Move' : mode === 'rotate' ? 'Turn' : 'Stretch');
+    s.pushHistory(label ?? (mode === 'translate' ? 'Move' : mode === 'rotate' ? 'Turn' : 'Stretch'));
     s.updateEntity(e.id, { position, rotation, scale });
   }
 
@@ -234,7 +263,7 @@ export class Interaction {
     const tool = useEditor.getState().activeTool;
     const h = host();
     // a press on the gizmo is the gizmo's drag, never the camera's
-    if (e.button === 0 && this.tc.enabled && this.tc.axis) { h.nav.enabled = false; return; }
+    if (e.button === 0 && ((this.tc.enabled && this.tc.axis) || (this.turnTc.enabled && this.turnTc.axis))) { h.nav.enabled = false; return; }
     // a module's own drag (a road's anchor, a road being painted)
     if (e.button === 0 && !useEditor.getState().navMode) {
       const probe = this.probe(e.clientX, e.clientY);
@@ -287,7 +316,7 @@ export class Interaction {
     if (!d) return;
     this.down = null;
     const h = host();
-    if (!this.tc.dragging) h.nav.enabled = true;
+    if (!this.tc.dragging && !this.turnTc.dragging) h.nav.enabled = true;
     if (this.drag) { this.drag.end(); this.drag = null; return; }
     if (this.stroke) { this.stroke.end(); this.stroke = null; return; }
     this.rectEl.hidden = true;
@@ -336,7 +365,8 @@ export class Interaction {
       return;
     }
     if (tool === 'select' || tool === 'move' || tool === 'rotate' || tool === 'scale' || tool === 'road.edit') {
-      const hit = resolveMenuHit(this.probe(x, y));
+      // (Alt: the road surface under what is on top: a dirt ground under its road, a pavement under its lamp)
+      const probe = this.probe(x, y), hit = (alt ? surfaceUnder(probe) : null) ?? resolveMenuHit(probe);
       if (!hit) { if (!shift) s.select([]); return; }
       if (!s.entities[hit.entityId]) moduleFor(hit.kind)?.materialise?.(hit);
       const picked = useEditor.getState().entities[hit.entityId];

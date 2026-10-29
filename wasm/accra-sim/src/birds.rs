@@ -148,7 +148,7 @@ impl Sim {
                         // egrets on grass, crows and pigeons at markets and yards, crows on the beach
                         let species = match (kind, (h >> 8) % 4) { (0, 0 | 1) => SP_EGRET, (2, 0 | 1) | (3, 0) => SP_PIGEON, (1, 0) => SP_EGRET, _ => SP_CROW };
                         self.b.flocks[k] = Flock { alive: true, mode: B_GROUND, species, n: 4 + ((h >> 12) % 9) as u8, src: s, x, y, z, t0: -1e9, t1: 0.0,
-                            a: 1.6 + unit(h >> 3) * 2.2, b: 0.0, seed: h };
+                            a: 1.6 + unit(h.rotate_right(3)) * 2.2, b: 0.0, seed: h };
                         made += 1;
                         if made >= 2 {
                             break;
@@ -167,7 +167,7 @@ impl Sim {
                 if !(10..=12).contains(&self.g.ecls[e]) || h % 9 != 0 || self.g.elen[e] < 30.0 || self.b.has(src) {
                     continue;
                 }
-                let u = self.g.elen[e] * (0.3 + 0.4 * unit(h >> 5));
+                let u = self.g.elen[e] * (0.3 + 0.4 * unit(h.rotate_right(5)));
                 let a = self.g.at(e, u);
                 let off = (self.g.ehw[e] - 0.8).max(0.5) * if h & 16 == 0 { 1.0 } else { -1.0 };
                 let (x, y) = (a.x - a.ty * off, a.y + a.tx * off);
@@ -177,7 +177,7 @@ impl Sim {
                 }
                 let Some(k) = self.b.slot() else { return };
                 self.b.flocks[k] = Flock { alive: true, mode: B_GROUND, species: if h & 32 == 0 { SP_PIGEON } else { SP_CROW }, n: 3 + ((h >> 12) % 6) as u8,
-                    src, x, y, z, t0: -1e9, t1: 0.0, a: 1.2 + unit(h >> 3), b: 0.0, seed: h };
+                    src, x, y, z, t0: -1e9, t1: 0.0, a: 1.2 + unit(h.rotate_right(3)), b: 0.0, seed: h };
                 break;
             }
         }

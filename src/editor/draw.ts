@@ -92,7 +92,7 @@ function drawDraft(closed: boolean): void {
   if (!draft) {
     draft = new FatLine(8192, EDITOR_LINE.draw, 3, 'editor_outline_draft');
     draftNodes = makeHandles('editor_outline_draft_nodes');
-    h.scene.add(draft.group, draftNodes);
+    h.overlay.add(draft.group, draftNodes);
   }
   // (a node on each point, the last one green: the line goes on from it)
   const np = new Float32Array(pts.length * 3), ns = new Float32Array(pts.length);
@@ -161,6 +161,13 @@ export interface OutlineOwner {
   set?(e: EntityBase, q: Pt[]): void;
   closed?(e: EntityBase): boolean;
   label?(e: EntityBase): string;
+  /** an open line's stretch from node k to node k + 1 taken out, the line parting there (a kerb's: its history step
+   *  is pushed before) */
+  cut?(e: EntityBase, k: number): void;
+  /** after corner `corner` (a node where it stood, local metres) was rounded to radius `r` (`turn`: the way the
+   *  outline turned there, +1 left, -1 right, as it runs): what goes round with it (a kerb's pavement, a pavement's
+   *  kerb). In the same history step */
+  rounded?(e: EntityBase, corner: Pt, r: number, turn: number, arc: Pt[]): void;
 }
 const owners: OutlineOwner[] = [];
 export const addOutlineOwner = (f: ((e: EntityBase) => readonly Pt[] | null) | OutlineOwner): void => { owners.push(typeof f === 'function' ? { pts: f } : f); };
@@ -198,7 +205,7 @@ export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
   if (!q) { if (handles) handles.visible = false; if (path) path.visible = false; return; }
   if (!handles) {
     handles = makeHandles('editor_outline_handles');
-    h.scene.add(handles);
+    h.overlay.add(handles);
   }
   const pos = new Float32Array(q.length * 3), sel = new Float32Array(q.length);
   q.forEach(([x, y], i) => { pos.set([x, h.terrain.heightAt(x, y) + NODE.lift, -y], i * 3); sel[i] = picked.has(i) ? 1 : 0; });
@@ -209,7 +216,7 @@ export function showHandles(q: readonly Pt[] | null, closed?: boolean): void {
     // (no order on its group: three sorts by a group's order before an object's own, which put the path over the nodes;
     // its lines draw at 999 and 1000, the nodes at 1001, over them)
     path = new FatLine(8192, EDITOR_LINE.select, 2, 'editor_outline_path');
-    h.scene.add(path.group);
+    h.overlay.add(path.group);
   }
   const ring = closed && q.length > 2 ? [...q, q[0]] : q;
   let len = 0;
@@ -372,6 +379,68 @@ export function handleDouble(probe: MenuProbe, q: readonly Pt[], closed: boolean
 }
 const insertAt = (q: readonly Pt[], k: number, x: number, y: number): Pt[] => [...q.slice(0, k + 1), [x, y] as Pt, ...q.slice(k + 1)].map((p) => [...p] as Pt);
 
+/**
+ * Corner k of an outline rounded (Kobina, 25 Oct 2026: "I started rounding the corners of raised pavement"): the node
+ * replaced by an arc of radius `r` (m) tangent to its two sides, a point every 15 degrees or so, the tangent points
+ * kept within 45% of each side (the radius made smaller when a side is too short for it). Null where it cannot be (a
+ * line's end, a straight run). `turn`: +1 where the outline turns left there, -1 right.
+ */
+export function filletCorner(q: readonly Pt[], k: number, r: number, closed: boolean): { q: Pt[]; turn: number; arc: Pt[] } | null {
+  const n = q.length;
+  if (n < 3 || (!closed && (k === 0 || k === n - 1))) return null;
+  const A = q[(k - 1 + n) % n], B = q[k], C = q[(k + 1) % n];
+  const ax = A[0] - B[0], ay = A[1] - B[1], cx = C[0] - B[0], cy = C[1] - B[1];
+  const la = Math.hypot(ax, ay), lc = Math.hypot(cx, cy);
+  if (la < 0.05 || lc < 0.05) return null;
+  const ux = ax / la, uy = ay / la, vx = cx / lc, vy = cy / lc;
+  const cos = Math.max(-1, Math.min(1, ux * vx + uy * vy)), th = Math.acos(cos);     // the angle between the sides at B
+  if (th > Math.PI - 0.03 || th < 0.02) return null;
+  const tanH = Math.tan(th / 2);
+  let t = r / tanH;
+  t = Math.min(t, 0.45 * la, 0.45 * lc);
+  const rr = t * tanH;
+  // the arc's centre: along the bisector, rr / sin(th / 2) from B
+  let bx = ux + vx, by = uy + vy;
+  const bl = Math.hypot(bx, by) || 1;
+  bx /= bl; by /= bl;
+  const d = rr / Math.sin(th / 2), ox = B[0] + bx * d, oy = B[1] + by * d;
+  const t1: Pt = [B[0] + ux * t, B[1] + uy * t], t2: Pt = [B[0] + vx * t, B[1] + vy * t];
+  const a1 = Math.atan2(t1[1] - oy, t1[0] - ox), a2 = Math.atan2(t2[1] - oy, t2[0] - ox);
+  let da = a2 - a1;
+  while (da > Math.PI) da -= 2 * Math.PI;
+  while (da < -Math.PI) da += 2 * Math.PI;
+  const steps = Math.max(2, Math.ceil(Math.abs(da) / (Math.PI / 12)));
+  const arc: Pt[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = a1 + (da * i) / steps;
+    arc.push([+(ox + rr * Math.cos(a)).toFixed(3), +(oy + rr * Math.sin(a)).toFixed(3)]);
+  }
+  // (as it runs A -> B -> C: the cross product of the two directions, positive turning left)
+  const turn = Math.sign((B[0] - A[0]) * (C[1] - B[1]) - (B[1] - A[1]) * (C[0] - B[0])) || 1;
+  return { q: [...q.slice(0, k), ...arc, ...q.slice(k + 1)].map((p) => [...p] as Pt), turn, arc };
+}
+
+/** the selected corners (or corner k) of the outline being edited rounded to radius r, last first (so the indices of
+ *  the others hold), with what goes round with each */
+function roundCorners(c: NonNullable<typeof cur>, which: number[], r: number): void {
+  const closed = c.owner.closed?.(c.e) !== false;
+  let q: Pt[] = c.q.map((p) => [...p] as Pt);
+  const done: { corner: Pt; turn: number; arc: Pt[] }[] = [];
+  for (const k of [...which].sort((a, b) => b - a)) {
+    const f = filletCorner(q, k, r, closed);
+    if (!f) continue;
+    done.push({ corner: [...q[k]] as Pt, turn: f.turn, arc: f.arc });
+    q = f.q;
+  }
+  if (!done.length) { useEditor.getState().setStatus('That corner cannot be rounded (a line\'s end, or a straight run)'); return; }
+  useEditor.getState().pushHistory(`Round ${done.length > 1 ? `${done.length} corners` : 'corner'}`);
+  picked.clear();
+  c.owner.set!(c.e, q);
+  const e = useEditor.getState().entities[c.id] ?? c.e;
+  for (const d of done) c.owner.rounded?.(e, d.corner, r, d.turn, d.arc);
+}
+const ROUND_RADII = [0.5, 1, 2, 3, 5, 8];
+
 /** the outline being edited, if its owner can write it */
 const editable = () => (cur?.owner.set && useEditor.getState().entities[cur.id] === cur.e ? cur : null);
 const minOf = (c: NonNullable<typeof cur>) => (c.owner.closed?.(c.e) === false ? 2 : 3);
@@ -423,11 +492,18 @@ registerMenuProvider({
       items.push(picked.has(i)
         ? { id: 'node-unpick', kind: MENU_ITEM.ACTION, label: 'Take node out of the selection', run: () => { picked.delete(i); redraw(); } }
         : { id: 'node-pick', kind: MENU_ITEM.ACTION, label: 'Add node to the selection', shortcut: '⌘ click', run: () => { picked.add(i); redraw(); } });
+      // (a corner rounded: an arc in its place, and with a kerb or a pavement, what goes round with it)
+      const corners = many ? [...picked] : [i];
+      items.push({ id: 'node-round', kind: MENU_ITEM.SUBMENU, label: many ? `Round ${picked.size} selected corners` : 'Round this corner', icon: 'round-corner',
+        items: ROUND_RADII.map((r) => ({ id: `node-round-${r}`, kind: MENU_ITEM.ACTION, label: `${r} m radius`, run: () => roundCorners(c, corners, r) })) });
     } else if (sub.seg) {
       const s = sub.seg;
       items.push({ id: 'node-add', kind: MENU_ITEM.ACTION, label: 'Add a node here', icon: 'plus', shortcut: 'double-click',
         run: () => { useEditor.getState().pushHistory(c.owner.label?.(c.e) ?? 'Reshape outline'); picked = new Set([s.k + 1]); c.owner.set!(c.e, insertAt(c.q, s.k, s.x, s.y)); } });
       if (picked.size) items.push({ id: 'node-delete-picked', kind: MENU_ITEM.ACTION, label: `Delete ${picked.size} selected node${picked.size === 1 ? '' : 's'}`, icon: 'delete', shortcut: 'Del', disabled: tooFew(picked.size), run: () => removeNodes(new Set(picked)) });
+      // (a line that may part: the stretch between the two nodes either side taken out)
+      if (c.owner.cut && c.owner.closed?.(c.e) === false) items.push({ id: 'seg-cut', kind: MENU_ITEM.ACTION, label: 'Delete this stretch', icon: 'delete',
+        run: () => { useEditor.getState().pushHistory(`Delete ${c.owner.label?.(c.e).replace(/^Reshape /, '') ?? 'line'} stretch`); picked.clear(); c.owner.cut!(c.e, s.k); } });
     }
     items.push({ id: 'node-all', kind: MENU_ITEM.ACTION, label: `Select all ${c.q.length} nodes`, run: () => { picked = new Set(c.q.map((_, k) => k)); redraw(); } });
     if (picked.size) items.push({ id: 'node-none', kind: MENU_ITEM.ACTION, label: 'Clear node selection', shortcut: 'Esc', run: () => { picked.clear(); redraw(); } });

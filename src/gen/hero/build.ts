@@ -5,6 +5,7 @@
 // (wall, reveals, frames, sills, surrounds), ribbon windows, an exposed concrete frame with infill, or solid cladding.
 // Then the ground floor, setbacks and roof terraces, the roof (deck, parapet, plant, crown, mast), balconies, canopies.
 import earcut from 'earcut';
+import { rand01 } from '../../core/hash';
 import type {
   Arcade, Balconies, Canopy, CurtainSkin, DiagridSkin, Finish, FrameSkin, Glass, HeroSpec, MosaicSkin, OpenSkin, Part, PunchedSkin, RibbonSkin, RoofSpec,
   Hex, ShopsSkin, Side, Skin, SkinRule, SolidSkin, Terrace, Tier,
@@ -13,6 +14,10 @@ import { FIN, rgbHex, type Stream } from './out';
 import { bearing, centroid, cleanRing, mainAxis, offsetRing, resample, roundRing, signedArea, splitRuns, type Run, type V2 } from './outline';
 
 export interface Site {
+  /** with the shop gate models (Quality.shopGates): a shop's opening gets a gate record in `out` (the detail pass's;
+   *  null in the shell pass, which only leaves out the drawn shutter), Props' format (src/gen/buildingDetail.ts
+   *  BPROP.shopGate), of the editor's kind and share open if it set them */
+  shops?: { out: number[] | null; kind?: number; open?: number };
   /** outer ring, local metres, counter-clockwise */
   ring: V2[];
   /** ground datum (terrain at the centroid) and the lowest terrain point under the footprint */
@@ -24,7 +29,7 @@ export interface Site {
 }
 
 /** op: structure; dt: small parts (mullions, frames, sills) that fade out with distance; gl: glass */
-interface Ctx { op: Stream; dt: Stream; gl: Stream; seed: number; g: number; party?: [V2, V2][] }
+interface Ctx { op: Stream; dt: Stream; gl: Stream; seed: number; g: number; party?: [V2, V2][]; shops?: Site['shops'] }
 
 const DEF_FLOOR = 3.6, DEF_GROUND = 4.5;
 const ROUGH: Record<Finish, [number, number]> = {
@@ -253,6 +258,11 @@ function emitBay(c: Ctx, skin: Skin, b: Bay, s0: number, s1: number, h0: number,
 }
 
 const SHUTTERS = ['#8d9196', '#6f7f8f', '#5f7a62', '#8a4e3f', '#9aa0a6', '#4f6d8f'];
+/** a building's shop gates by its seed, as the city's shops' (src/gen/buildingDetail.ts shopKind) */
+function shopKindOf(seed: number): number {
+  const r = rand01(seed, 177);
+  return r < 0.24 ? 0 : r < 0.54 ? 1 : r < 0.64 ? 2 : r < 0.84 ? 3 : 4;
+}
 
 /** One shop of a row: piers either side, a lintel band over the opening, and in the opening a roller shutter (part or
  *  all the way down, its coil box at the head), the dark inside of an open shop, or a glazed front. Above the opening
@@ -283,6 +293,20 @@ function shopsBay(c: Ctx, sk: ShopsSkin, b: Bay, s0: number, s1: number, h0: num
     setOpaque(c.op, '#3b3e42', 'metal', 0.9);
     fq(c.op, f, a, e, h0, h0 + 0.35, -rv + 0.04, g);
     fq(c.op, f, a, e, top - 0.1, top, -rv + 0.04, g);
+    return;
+  }
+  // with the gate models: the opening's gate (its record, in the detail pass), the inside behind it to the head
+  if (c.shops) {
+    const sh = c.shops, mid = (a + e) / 2, fr = f.shifted(-rv);
+    if (sh.out) {
+      const kind = sh.kind ?? sk.gates ?? shopKindOf(c.seed), open = sh.open !== undefined ? ((r >>> 12) & 1023) / 1024 < sh.open : pick >= glazed + closed;
+      const hc = Math.max(0, Math.min(31, Math.round((top - h0 - 2.0) * 10)));
+      sh.out.push(31, fr.X(mid, 0), -fr.Z(mid, 0), h0, Math.atan2(f.nx, f.ny),
+        kind | (open ? 8 : 0) | (Math.min(127, Math.round((e - a) * 20)) << 4) | (hc << 11) | ((c.seed & 255) << 16));
+    }
+    setOpaque(c.op, sk.inside ?? '#3a3532', 'render', 0.35, 0.6);
+    fq(c.op, f, a, e, h0, top, -rv - 1.2, g);
+    revealQuads(c.dt, f.shifted(-rv), a, e, h0, top, -1.2, g);
     return;
   }
   // how far down the shutter is: shut, or rolled up to somewhere near the head
@@ -608,7 +632,7 @@ export interface Built { tris: number }
 
 /** Builds one authored building into the chunk's opaque and glass streams. */
 export function buildHero(spec: HeroSpec, site: Site, op: Stream, dt: Stream, gl: Stream): void {
-  const c: Ctx = { op, dt, gl, seed: site.seed, g: site.g, party: spec.party === false || !site.party?.length ? undefined : site.party };
+  const c: Ctx = { op, dt, gl, seed: site.seed, g: site.g, party: spec.party === false || !site.party?.length ? undefined : site.party, shops: site.shops };
   const floorH = spec.floorH ?? DEF_FLOOR, groundH = spec.groundH ?? DEF_GROUND;
   const base = site.g + (spec.plinth ?? 0);
   const floorY = (f: number) => (f <= 0 ? base : base + groundH + (f - 1) * floorH);

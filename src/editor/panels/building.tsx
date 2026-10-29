@@ -8,12 +8,16 @@ import { setData, setDataStep } from '../ui/props';
 import { button, buttons, color, group, note, row, section, select, slider, type Items } from '../ui/panel/items';
 import { CATEGORIES, isPlaced, recOf } from '../modules/placedBuildings';
 import { placedHeight } from '../../gen/placedBuildings';
+import { SHOP_GATES } from '../../data/worldEdits';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 
 // ------------------------------------------------------------------ one of the city's
 const ROOFS = [{ value: '', label: 'as generated' }, { value: 'flat', label: 'Flat' }, { value: 'hip', label: 'Hip' }, { value: 'gable', label: 'Gable' }, { value: 'skillion', label: 'Shed (skillion)' }];
 const ROOF_MATS = [{ value: '', label: 'as generated' }, { value: 'sheet', label: 'Metal sheet' }, { value: 'tile', label: 'Tile' }, { value: 'concrete', label: 'Concrete' }];
 const WALL_MATS = [{ value: '', label: 'as generated' }, { value: 'render', label: 'Render' }, { value: 'block', label: 'Bare block' }, { value: 'glass', label: 'Glass' }, { value: 'metal', label: 'Metal' }];
+const SHOP_KINDS = [{ value: '-1', label: 'its own (by its place)' }, ...SHOP_GATES.map((k, i) => ({ value: String(i), label: k }))];
+/** M5 typology (src/gen/typology.ts TYP): the mixed and market buildings have shopfronts */
+const SHOP_TYPS = new Set([5, 20]);
 
 /** one of the city's buildings: what the data says of it, its storeys, its roof and its walls */
 function buildingPanel(e: EntityBase): Items {
@@ -27,7 +31,7 @@ function buildingPanel(e: EntityBase): Items {
     s.updateEntity(e.id, {
       visible: true, rotation: [0, 0, 0],
       position: bdata ? [bdata.cx[i], e.position[1], -bdata.cy[i]] : e.position,
-      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', wallColour: '', wallMat: '' },
+      data: { ...d, floors: null, floorH: null, roof: '', roofMat: '', roofColour: '', wallColour: '', wallMat: '', shopGate: -1, shopOpen: -1 },
     });
   };
   return [group(e.name, [
@@ -55,7 +59,15 @@ function buildingPanel(e: EntityBase): Items {
       select('Material', String(d.wallMat ?? ''), WALL_MATS, (v) => setDataStep(e.id, 'wallMat', v, 'Wall material')),
       color('Colour', String(d.wallColour || '#d8d2c4'), (v) => setDataStep(e.id, 'wallColour', v, 'Wall colour')),
     ]),
-  ], { tone: 'selection', key: 'building' })];
+    // (its shopfronts' gates: the mixed and market buildings', on High and Ultra)
+    SHOP_TYPS.has(Number(d.typ)) && section('Shops', [
+      select('Shop gates', String(d.shopGate ?? -1), SHOP_KINDS, (v) => setDataStep(e.id, 'shopGate', Number(v), 'Shop gates')),
+      slider(`Open${Number(d.shopOpen) >= 0 ? ' •' : ''}`, Number(d.shopOpen) >= 0 ? Number(d.shopOpen) : 0.45, [0, 1, 0.05], (v) => setData(e.id, 'shopOpen', v), { history: 'Shops open', key: 'shopOpen' }),
+      Number(d.shopOpen) >= 0 && button('Open as they are', () => setDataStep(e.id, 'shopOpen', -1, 'Shops open')),
+      note('The gates in its shopfronts: shut, or open (a grille or a shutter rolled up into its box, a pair of doors swung back). The share open is of its bays.', { tone: 'tip' }),
+      host().q.shopGates > 0 ? null : note('This quality draws the shops\' painted shutters; the gate models are on High and Ultra.'),
+    ].filter(Boolean) as Items),
+  ].filter(Boolean) as Items, { tone: 'selection', key: 'building' })];
 }
 
 // ------------------------------------------------------------------ one placed in the editor

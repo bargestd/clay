@@ -6,7 +6,9 @@
 //   "Tema / Spintex", as Accra's boards read;
 //   a speed limit 35 m before it: 100 km/h on a motorway, 80 on a trunk road, 50 in the city;
 //   neither where it would stand on another approach's carriageway (two coming in side by side, a slip road's gore).
-// Made once, when the signals and the places are in: a few hundred signs, a few milliseconds.
+// Made once, when the signals and the places are in: a few hundred signs, a few milliseconds; and again when the editor
+// moves, turns or takes one out (world.json `boards`, by "site id:approach index:b" for a board, ":s" for a speed limit).
+import type { FurnEdit } from '../../data/worldEdits';
 import type { SignalSite } from '../../traffic/signals';
 import { SIGN, row, type SignRec } from './signs';
 import { speedDesign, type Arrow } from './faces';
@@ -36,7 +38,8 @@ const onRoad = (s: SignalSite, a: SignalSite['approaches'][number], x: number, y
   return along > -2 && along < 160 && Math.abs(ox * dy - oy * dx) < b.w / 2 + (Math.abs(turn(a.hd, b.hd)) < 35 ? 6 : 0.8);
 });
 
-export function junctionSigns(sites: readonly SignalSite[], places: readonly Place[], ground: (x: number, y: number) => number): SignRec[] {
+export function junctionSigns(sites: readonly SignalSite[], places: readonly Place[], ground: (x: number, y: number) => number,
+  edits?: Record<string, FurnEdit>): SignRec[] {
   const pick = (names: string[]) => names.map((n) => places.find((p) => p.n === n)).filter((p): p is Place => !!p);
   const far = pick(FAR), near = pick(NEAR);
   /** the nearest of `list` whose bearing from (x, y) is within 40 degrees of `b`, between d0 and d1 m */
@@ -50,9 +53,17 @@ export function junctionSigns(sites: readonly SignalSite[], places: readonly Pla
     return best;
   };
   const out: SignRec[] = [];
+  /** a sign, as the editor left it (moved, turned, or taken out) */
+  const put = (r: SignRec) => {
+    const e = edits?.[r.key!];
+    if (e?.hidden) return;
+    if (e?.x !== undefined && e.y !== undefined) { r.x = e.x; r.y = e.y; r.z = ground(e.x, e.y); }
+    if (e?.hd !== undefined) r.head = (e.hd * Math.PI) / 180;
+    out.push(r);
+  };
   for (const s of sites) {
-    if (s.dead) continue;
-    for (const a of s.approaches) {
+    if (s.dead || s.placed) continue;
+    for (const [ai, a] of s.approaches.entries()) {
       if (!MAIN.has(a.cls) || a.lanes < 2) continue;
       const h = (a.hd * Math.PI) / 180, dx = Math.sin(h), dy = Math.cos(h), rx = dy, ry = -dx, face = Math.atan2(-dx, -dy);
       // the ways out: each other approach's road, leaving; their turns from this one, left to right
@@ -74,10 +85,10 @@ export function junctionSigns(sites: readonly SignalSite[], places: readonly Pla
       const back = over ? 45 : 35, side = a.w / 2 + (over ? 1.2 : 2.4);
       const bx = a.x - dx * back + rx * side, by = a.y - dy * back + ry * side, half = over ? 0 : 2;
       if (!onRoad(s, a, bx - rx * half, by - ry * half) && !onRoad(s, a, bx + rx * half, by + ry * half))
-        out.push({ x: bx, y: by, z: ground(bx, by), head: face, shape: over ? SIGN.overhead : rows.length > 2 ? SIGN.board3 : SIGN.board2, design: -1, text: rows });
+        put({ x: bx, y: by, z: ground(bx, by), head: face, shape: over ? SIGN.overhead : rows.length > 2 ? SIGN.board3 : SIGN.board2, design: -1, text: rows, key: `${s.id}:${ai}:b` });
       const kmh = a.cls === 0 || a.cls === 5 ? 100 : a.cls === 1 || a.cls === 6 ? 80 : 50;
       const sx = a.x - dx * (back + 35) + rx * (a.w / 2 + 1.1), sy = a.y - dy * (back + 35) + ry * (a.w / 2 + 1.1);
-      if (!onRoad(s, a, sx, sy)) out.push({ x: sx, y: sy, z: ground(sx, sy), head: face, shape: SIGN.round, design: speedDesign(kmh) });
+      if (!onRoad(s, a, sx, sy)) put({ x: sx, y: sy, z: ground(sx, sy), head: face, shape: SIGN.round, design: speedDesign(kmh), key: `${s.id}:${ai}:s` });
     }
   }
   return out;

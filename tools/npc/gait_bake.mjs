@@ -93,24 +93,31 @@ export function xf(m, o, p) {
 //            clip laid over the arms, neck and head.
 const WALK = { wid: 0.65, pYaw: 0.8, roll: -1, toeOff: 0.85, arm: 1.25 };
 // the same walk under a head load: short even steps, the hips level (0.3 of his bob, so the knees stay soft), no
-// lean, the chest hardly turning, less sway, the arms swinging a little
-const CARRY = { v: 1.15, hz: 1.0, mul: { ...WALK, wid: 0.6, bob: 0.3, pYaw: 0.7, cYaw: 0.3, arm: 0.5 }, set: { lean: 0.008 }, sway: -0.005, steady: 1,
+// lean, the chest hardly turning, less sway, the arms swinging a little. Self-chosen speed with a heavy head load 0.83
+// to 0.88 m/s (Lloyd et al. 2010), in shorter, quicker steps than at the same speed without (Charteris et al. 1986):
+// 112 steps a minute, 0.53 m steps
+const CARRY = { v: 1.0, hz: 0.94, mul: { ...WALK, wid: 0.6, bob: 0.3, pYaw: 0.7, cYaw: 0.3, arm: 0.5 }, set: { lean: 0.008 }, sway: -0.005, steady: 1,
   elbows: 1.0, reach: [0.985, 0.98] };
 export const CLIPS = [
-  // an ordinary walk: 120 steps a minute, 0.65 m steps
-  { name: 'walk', v: 1.3, hz: 1.0, mul: { ...WALK }, early: 0.006, elbows: 1.2, reach: [0.995, 0.992] },
-  // a woman's: the feet nearer the line, the pelvis rolling and swaying a little more, the arms held closer in
-  { name: 'walkF', v: 1.2, hz: 1.0, mul: { ...WALK, wid: 0.5, roll: -1.5, abd: 0.75, arm: 1.1, cYaw: 0.9 }, sway: 0.006, early: 0.006, elbows: 1.2,
+  // an ordinary walk, a man's: 106 steps a minute, 0.77 m steps at 1.36 m/s. Measured: 1.36 m/s for men of 20 to 29
+  // (Bohannon & Andrews 2011), 103 to 111 steps a minute in steps of 0.74 to 0.80 m (Mobbs et al. 2025). (It was 120
+  // steps of 0.65 m at 1.3 m/s: quick and short, the steps of someone shorter)
+  { name: 'walk', v: 1.36, hz: 0.9, mul: { ...WALK }, early: 0.006, elbows: 1.2, reach: [0.995, 0.992] },
+  // a woman's: the feet nearer the line, the pelvis rolling and swaying a little more, the arms held closer in. 112
+  // steps a minute, 0.67 m steps at 1.26 m/s (measured: 110 to 119 steps of 0.58 to 0.71 m)
+  { name: 'walkF', v: 1.26, hz: 0.95, mul: { ...WALK, wid: 0.5, roll: -1.5, abd: 0.75, arm: 1.1, cYaw: 0.9 }, sway: 0.006, early: 0.006, elbows: 1.2,
     reach: [0.995, 0.992] },
   { ...CARRY, name: 'walkCarry' },
-  // in a hurry: 138 steps a minute, longer steps, more arm
-  { name: 'walkBrisk', v: 1.7, hz: 1.15, mul: { ...WALK, arm: 1.35 }, early: 0.006, elbows: 1.3, reach: [0.995, 0.993] },
-  // no hurry at all: 95 steps a minute, less arm, less turn in the hips
-  { name: 'walkStroll', v: 0.9, hz: 0.8, mul: { ...WALK, wid: 0.7, arm: 1.1, pYaw: 0.7 }, early: 0.005, elbows: 1.0, reach: [0.995, 0.992] },
+  // in a hurry: 129 steps a minute, 0.79 m steps, more arm (cadence and step length both rise with speed: Fukuchi et
+  // al. 2019. Longer steps than these sank the hips under the floor below)
+  { name: 'walkBrisk', v: 1.7, hz: 1.07, mul: { ...WALK, arm: 1.35 }, early: 0.006, elbows: 1.3, reach: [0.995, 0.993] },
+  // no hurry at all: 100 steps a minute, 0.67 m steps at 1.12 m/s, less arm, less turn in the hips
+  { name: 'walkStroll', v: 1.12, hz: 0.82, mul: { ...WALK, wid: 0.7, arm: 1.1, pYaw: 0.7 }, early: 0.005, elbows: 1.0, reach: [0.995, 0.992] },
   // an old person: short steps on a wider base, both feet down for longer (duty 0.66), the feet barely lifted or
   // rolled, the knees kept bent (reach), the back stooped (his `lean` bends spine and chest and lifts the head back
   // level), hardly any arm
-  { name: 'walkOld', v: 0.65, hz: 0.8, mul: { wid: 0.9, roll: -1, toeOff: 0.75, heel: 0.5, lift: 0.75, pYaw: 0.6, cYaw: 0.6, arm: 0.4, bob: 0.7 },
+  // (the frailest third of men past seventy: 0.74 m/s; 95 steps a minute, 0.46 m steps)
+  { name: 'walkOld', v: 0.72, hz: 0.8, mul: { wid: 0.9, roll: -1, toeOff: 0.75, heel: 0.5, lift: 0.75, pYaw: 0.6, cYaw: 0.6, arm: 0.4, bob: 0.7 },
     set: { duty: 0.66, lean: 0.2 }, elbows: 0.6, reach: [0.98, 0.975] },
   // looking at a phone: slow; the arms, hands, neck and head are spiderbench's own walkPhone clip
   { name: 'walkPhone', v: 1.0, hz: 0.88, mul: { ...WALK, wid: 0.7, pYaw: 0.7, cYaw: 0.5 }, early: 0.005, reach: [0.995, 0.992],

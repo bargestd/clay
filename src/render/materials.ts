@@ -260,11 +260,16 @@ const FACADE_GLSL = /* glsl */ `
       float sy = max(0.04 - yf, yf - 2.45);
       float d = max(sx, sy);
       win = (1.0 - smoothstep(-aa, aa, d));
-      float closed = step(0.45, bhash(floor(hs * 50.0), 7.0));
+      // (shut by its wall's hash; within uShopR of the camera a gate model stands in it and the inside shows behind)
+      float closed = step(0.45, bhash(floor(hs * 50.0), 7.0)) * step(uShopR, length(vHazeW - cameraPosition));
       vec3 shutter = vec3(0.42, 0.43, 0.44) * (0.92 + 0.10 * sin(yf * 90.0) * (1.0 - lod));
       vec3 inside = vec3(0.045, 0.04, 0.04) + 0.05 * smoothstep(1.0, 2.2, yf);
       alb = mix(alb, mix(inside, shutter, closed), win);
       rough = mix(rough, mix(0.2, 0.45, closed), win);
+      // the shop's lights at night, where its inside shows (an open shop's, and behind the gate models' holes and glass)
+      // (dim and uneven, brightest under the ceiling; a third of them dark)
+      float lit = step(0.33, bhash(bi + floor(hs * 97.0), 9.0)) * (0.5 + 0.5 * bhash(bi, floor(hs * 31.0)));
+      emis += night * vec3(1.0, 0.72, 0.42) * 0.05 * lit * win * (1.0 - closed) * (0.35 + 0.65 * smoothstep(0.3, 2.3, yf));
       // sign band above the opening
       float sg = (1.0 - smoothstep(-aa, aa, max(abs(xb - 0.5 * bw) - 0.5 * bw + 0.1, max(2.55 - yf, yf - 3.15))));
       vec3 sc = signColour(mod(floor(wl.z + 0.5) * 5.0 + bi * 3.0 + floor(sty.w + 0.5), ${SHOP_COLOURS.length}.0));   // = shopColourIndex() in shopColours.ts
@@ -381,7 +386,9 @@ const FACADE_GLSL = /* glsl */ `
  *  behind each pane), `relief` Quality.facadeRelief (m; 0 none), `ssr` the glass marks itself for the Ultra
  *  reflections pass (lighting/ssr.ts). x: the glass on (1) or as before (0), y: the relief's range; both live, for
  *  A/Bs on one page (tools/looks/facadeprof.mjs) */
-export const FACADE = { uFacade: { value: new THREE.Vector2() } };
+/** uShopR: within this distance (m) of the camera the shops' gates are models (src/render/shopGates.ts, Quality.shopGateFar)
+ *  and the facade draws every shop's inside behind its opening; 0, none */
+export const FACADE = { uFacade: { value: new THREE.Vector2() }, uShopR: { value: 0 } };
 
 /** `m5`: the M5 shells' shader (roofs, class-driven walls; Quality.m5) or the M0 one; `look`: their glass and relief */
 export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look = { glass: 0, relief: 0, ssr: false }): THREE.MeshStandardMaterial {
@@ -394,7 +401,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
   const rt = relief ? reliefTexture() : null;
   m.customProgramCacheKey = () => (m5 ? `building-m5-${glass}${relief ? 1 : 0}${ssr ? 1 : 0}` : 'building-m0');
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uFacade: FACADE.uFacade, ...CITY_PROBE,
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uFacade: FACADE.uFacade, uShopR: FACADE.uShopR, ...CITY_PROBE,
       uRelief: { value: rt?.tex ?? null }, uReliefG: { value: rt?.g ?? new THREE.Vector2() } });
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
@@ -443,6 +450,7 @@ export function createBuildingMaterial(shared: SharedUniforms, m5: boolean, look
         varying vec4 vStyle;
         varying vec4 vWallA;
         uniform vec2 uFacade;
+        uniform float uShopR;
         ${NOISE_GLSL}
         ${FACADE_GLSL}
         #endif`)
@@ -710,7 +718,7 @@ export function createTerrainMaterial(shared: SharedUniforms, map: THREE.Texture
           return mix(vec3(l), light, 0.7) * l * (albedo * 1.9 + 0.006);
         }
         ${masked ? 'uniform sampler2D uRoadMask; uniform float uRoadNear;' : ''}
-        ${detail ? 'uniform sampler2DArray uAlbedo; uniform sampler2DArray uNormal; uniform float uTex; uniform vec3 uOrigin; uniform vec3 uOff[9]; uniform float uTile[9];' : ''}
+        ${detail ? 'uniform sampler2DArray uAlbedo; uniform sampler2DArray uNormal; uniform float uTex; uniform vec3 uOrigin; uniform vec3 uOff[10]; uniform float uTile[10];' : ''}
         ${NOISE_GLSL}`)
       .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
         float tdist = length(vWPos - cameraPosition);
@@ -738,7 +746,8 @@ export function createTerrainMaterial(shared: SharedUniforms, map: THREE.Texture
     if (detail) {
       sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         if (gd > 0.0) {
-          vec3 tn = texture(uNormal, vec3(guv, 6.0)).xyz * 2.0 - 1.0;
+          vec3 tn = vec3(texture(uNormal, vec3(guv, 6.0)).xy * 2.0 - 1.0, 0.0);      // (blue is the scan's height)
+          tn.z = sqrt(max(0.04, 1.0 - dot(tn.xy, tn.xy)));
           vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
           vec3 T = normalize(vec3(1.0, 0.0, 0.0) - nW * nW.x), B = cross(nW, T);
           vec3 nP = normalize(T * tn.x * gd + B * tn.y * gd + nW * mix(1.0, max(tn.z, 0.2), gd));

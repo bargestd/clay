@@ -99,6 +99,9 @@ export interface ShopsSkin {
   glazed?: number;
   /** the inside of an open shop (default a dark warm grey) */
   inside?: Hex;
+  /** with the shop gate models (Quality.shopGates): their kind (src/data/worldEdits.ts SHOP_GATES; none: the
+   *  building's by its seed, as the city's shops'), in place of the drawn shutters */
+  gates?: number;
 }
 
 /** Ribbon windows: a continuous glass band per floor between solid spandrels. */

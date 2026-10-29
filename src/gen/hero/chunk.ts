@@ -27,9 +27,12 @@ export interface HeroChunk { mesh: HeroMesh | null; skip: Set<number>; /** pack 
  *  where it now stands, and its floors can change. `stations`: the fuel stations whose canopy centre is in the chunk
  *  (src/fuel, Quality.fuel), built into the same streams by their kit (src/gen/fuel/kit.ts); `zones`: the stations whose
  *  canopy could cover this chunk's footprints, which are left out under it. */
+/** `shops`: with the shop gate models (Quality.shopGates): the shops' openings get gate records (the detail pass's
+ *  `shopGates`) in place of their drawn shutters */
 export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, specs: Map<string, HeroSpec>,
-  want: 'shell' | 'detail' = 'shell', packed = true, edits?: ChunkBuildingEdits | null, stations?: StationRow[], zones?: StationRow[]): HeroChunk {
+  want: 'shell' | 'detail' = 'shell', packed = true, edits?: ChunkBuildingEdits | null, stations?: StationRow[], zones?: StationRow[], shops = false): HeroChunk {
   const t0 = performance.now();
+  const shopRecs: number[] | null = shops && want === 'detail' ? [] : null;
   const q = p.quant;
   const [ox, oy] = centre;
   const oqx = Math.round(ox / q), oqy = Math.round(oy / q);
@@ -94,7 +97,7 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
       for (let k = 0; k < Math.min(16, nv); k++) if (pm & (1 << k)) party.push([ring[k], ring[(k + 1) % nv]]);
     }
     try {
-      buildHero(spec, { ring, g, gmin, seed, party }, op, dt, gl);
+      buildHero(spec, { ring, g, gmin, seed, party, shops: shops ? { out: shopRecs, kind: ed?.shopGate, open: ed?.shopOpen } : undefined }, op, dt, gl);
       if (!spec.procedural?.roofOnly) skip.add(b);
       n++;
     } catch (e) {
@@ -120,7 +123,8 @@ export function buildHeroChunk(p: DecodedPack, s: ChunkSlice, centre: [number, n
   const tris = faces.reduce((a, f) => a + (f?.tris ?? 0), 0);
   const lobby = packed && faces[2] ? lobbyPicks(faces[2], ox, -oy, terrain) : undefined;
   const [opaque, detail, glass] = packed ? faces : [op.part(), dt.part(), gl.part(true)];
-  return { mesh: { packed, origin: [ox, -oy], opaque, detail, glass, lobby, buildings: n, tris, bounds, genMs: performance.now() - t0 }, skip, overrides };
+  const shopGates = shopRecs?.length ? new Float32Array(shopRecs) : undefined;
+  return { mesh: { packed, origin: [ox, -oy], opaque, detail, glass, lobby, shopGates, buildings: n, tris, bounds, genMs: performance.now() - t0 }, skip, overrides };
 }
 
 /** Where lit lobbies and shopfronts spill light at night: the ground-floor panes whose rooms are always lit (flags
@@ -157,6 +161,7 @@ export function heroTransfer(m: HeroMesh | null): ArrayBufferLike[] {
   if (!m) return [];
   const out: ArrayBufferLike[] = [m.bounds.buffer];
   if (m.lobby) out.push(m.lobby.buffer);
+  if (m.shopGates) out.push(m.shopGates.buffer);
   for (const part of [m.opaque, m.detail, m.glass]) {
     if (!part) continue;
     if (m.packed) {

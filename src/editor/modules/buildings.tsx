@@ -42,6 +42,7 @@ function buildingEntity(key: string, i: number): EntityBase | null {
       block: key, bid, i, h: d.h[i], levels: d.levels[i], typ,
       floors: ed.floors ?? null, floorH: ed.floorH ?? null, roof: ed.roof ?? '', roofMat: ed.roofMat ?? '',
       roofColour: ed.roofColour ?? '', wallColour: ed.wallColour ?? '', wallMat: ed.wallMat ?? '',
+      shopGate: ed.shopGate ?? -1, shopOpen: ed.shopOpen ?? -1,
     },
   });
 }
@@ -91,6 +92,9 @@ function editOf(e: EntityBase): BuildingEdit {
   if (x.floors !== null && x.floors !== undefined) out.floors = Number(x.floors);
   if (x.floorH !== null && x.floorH !== undefined) out.floorH = Number(x.floorH);
   for (const k of ['roof', 'roofMat', 'roofColour', 'wallColour', 'wallMat'] as const) if (x[k]) out[k] = String(x[k]);
+  // its shops' gates (src/render/shopGates.ts): their kind and how many stand open
+  if (Number(x.shopGate) >= 0) out.shopGate = Number(x.shopGate);
+  if (Number(x.shopOpen) >= 0) out.shopOpen = +Number(x.shopOpen).toFixed(2);
   return out;
 }
 
@@ -117,7 +121,7 @@ let outlineLines: FatLine | null = null;
 
 /** a building's outline about its centroid: the footprint at the ground and at its top, and the corners */
 function drawOutline(e: EntityBase | null): void {
-  if (!outline.parent) host().scene.add(outline);
+  if (!outline.parent) host().overlay.add(outline);
   if (!outlineLines) { outlineLines = new FatLine(4096, EDITOR_LINE.select, 2.5, 'editor_building_outline'); outline.add(outlineLines.group); }
   outlineLines.visible = false;
   if (!e) { outline.visible = false; return; }

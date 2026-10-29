@@ -316,6 +316,486 @@ In the street life's worker only (no draw, no data, nothing on the main thread):
 module served in its place, 3 rounds interleaved, load 3 to 5) 0.487 -> 0.563 ms median, the rounds overlapping (0.47 to
 0.64 before, 0.48 to 0.67 after). The module 265 -> 269 KB. Main thread a snapshot 0.02 to 0.03 ms, unchanged.
 
+## 22 Oct 2026: signals, gridlock, drivers and people, walking
+
+Kobina, with a picture of a gridlocked junction on Prof. Atta Mills High Street: "1. I've seen some cars crossing the
+red light (the overhead type) 2. There are traffic deadlocks at intersections without traffic lights 3. cars don't stop
+for humans to pass sometimes. and when they stop for them to pass, they don't wait for people to completely cross the
+road before the cars move, hence you see the people moving through the car. 4. human walking is a bit slow and feels
+unnatural ... slow walks should only be for old men. children should have children walks, and playful runs."
+
+New check: `cargo run --release --example trafficcheck -- <traffic.raw> x y [s] [drift]` (red, amber and green stop-line
+crossings; vehicles standing over 20 s near unlit junctions; rings of vehicles each held back by the next; people
+inside a vehicle's body, by what each was doing; the step's time). Places used: 2550,-1111 / 2080,-5850 / 1452,-6845 /
+430,-4600, 300 s, camera still, and the signal poses of tools/npc/poses.json.
+
+### Red lights
+
+- **The lane graph had no signals.** `public/data/v1/traffic.bin` was rewritten at 03:16 today with 0 signal
+  approaches (signals.json: 100 sites, 360 approaches). traffic.py reads signals.json next to its output, so a run with
+  its output redirected elsewhere finds none, and every vehicle drove through every city light. Rebuilt into a scratch
+  folder with signals.json copied in (360 of 360 placed; every other count as the live file's, one spot and one parked
+  car fewer for the signal boxes), checked, and swapped in whole. traffic.py now reads signals.json from the live data
+  folder when there is none beside its output, and stops with an error rather than write a graph with no lights.
+- **The game hands the simulation the lights' own timing** (`Signals.timingTable`, `simSignals.city`, `Sim::signal_city`),
+  so a signals.json written since the lane graph cannot leave vehicles on other timings than the heads show. A count
+  that does not match is a console warning to rebuild the lane graph.
+- **Amber:** a vehicle stops where firm braking (3.2 m/s²) does it, and also where its front would not be over the line
+  before red, if it can stop at all (7 m/s²). **Red:** a front a little over the line at a crawl stays.
+- **Lights a few metres past a junction point** are looked at from the road before (stop lines 4.6 m into an edge were
+  first seen from on it).
+- Result at six signal places, 300 s each: 0 red runs at five, 1 at one (a car reaching the line in the step the light
+  turned), against 13 at -3244,-396 before the look-ahead.
+
+### Gridlock where there are no lights
+
+- **What it was:**
+  - Rings of waiting, almost all pairs, each vehicle taking the other to be in its way: 34–66 different rings in 300 s
+    at each place.
+  - "Going regardless" (40 s of getting nowhere: bodies ignored) 2.7 to 125 vehicles a sample, with the lights back.
+- **Height:** vehicles on a flyover and on the road under it held each other for good. Others more than 2.5 m above or
+  below are no longer in the way. At the Circle, going regardless 125 → 22 with the old test.
+- **The test along the path:** the "in its way" test is now the vehicle's own path ahead (`path_of`: 7 places along its
+  lane or its turn, `pose`, worked out once a step when first wanted), its body at each place against the other's body
+  as it stands (`boxes_meet`). Before, the other's whole body was projected across the vehicle's heading.
+  - At the mouth of a junction the path runs all the way through it, so a vehicle does not go in to meet someone in
+    the middle.
+  - Side by side, vehicles pass with 8 cm to spare.
+- **Two in each other's way:** the one further through its junction goes, the lower slot where they are even, so one of
+  any pair always gets by.
+  - Measured against letting it squeeze by only a little closer than it would choose: as many pairs stuck, and more
+    vehicles in each other.
+- **Result** (same places, rings different / ring-seconds; going regardless a sample):
+
+  | | 2550,-1111 | 2080,-5850 | 1452,-6845 | 430,-4600 |
+  |---|---|---|---|---|
+  | Rings, before | 66 / 1476 | 34 / 841 | 34 / 1272 | 40 / 927 |
+  | Rings, after | 3 / 44 | 10 / 66 | 3 / 113 | 4 / 18 |
+  | Going regardless, before | 10.7 | 56.8 | 23.6 | 21.9 |
+  | Going regardless, after | 8.5 | 48.4 | 1.4 | 1.5 |
+
+  The before here is the old test with the lights and the height already put right.
+- **Vehicles in each other** (simcheck; moving + standing pairs a sample):
+
+  | | 2550,-1111 | 2080,-5850 | 1452,-6845 |
+  |---|---|---|---|
+  | Old test | 0.23 + 0.92 | 0.10 + 0.59 | 0.13 + 1.45 |
+  | New test | 0.48 + 0.06 | 0.36 + 0.43 | 0.32 + 0.26 |
+
+  The Circle's are mostly its flyover pairs, which simcheck counts without height.
+- **Left:**
+  - A full roundabout near 2500,-5580 (its ring queued all the way round, entries giving way, exits full): saturation,
+    not a deadlock of the rules.
+  - Roads that run side by side closer than a vehicle's width (a slip road along a main road before they meet, two
+    ways that cross with no junction node).
+
+### People and drivers
+
+- **What it was:** nearly every person found inside a vehicle (1,182 in 300 s at 2080,-5850, 946 of them with the
+  vehicle moving) was walking along a road with no sidewalk, inside its edge.
+  - Drivers looked only at people crossing.
+  - People did not look at vehicles at all.
+- **People on the carriageway** are on its list for the drivers, with those crossing.
+- **Drivers pass round them:**
+  - They ease over in their lane, or across the middle of a road of one lane each way where nobody comes the other way
+    (`dodge`, a curve by distance as a pull is).
+  - They slow to a walking pace and some as they pass.
+  - Where there is no room, they follow behind.
+- **Crossing:** a driver waits until the person is clear of it by a stride more than before.
+- **People step to the road's edge** when a vehicle is near, ahead or coming up behind (`vehicle_near`, looked at every
+  third step).
+- **People inside a vehicle**, before → after:
+
+  | 2550,-1111 | 2080,-5850 | 1452,-6845 | 430,-4600 |
+  |---|---|---|---|
+  | 2126 → 160 | 552 → 43 | 1242 → 396 | 1071 → 241 |
+
+  Most of what is left is a sidewalk of one road lying on another road's lanes (two ways too close together), which the
+  lane graph should leave out.
+
+### Walking
+
+Research: docs/research/walking.md (a sub-agent's survey, with sources).
+
+- **A bug:** `unit()` reads a hash's top 24 bits, and the code fed it `h >> 3` and the like. Every walker's speed came
+  out within 0.95–1.02 m/s, every wanderer in a compound faced north, every parked car's jitter was the same.
+  - 18 uses fixed to `unit(h.rotate_right(k))`, in ped.rs, veh.rs, park.rs, birds.rs and out.rs.
+- **Speeds as measured:**
+  - Men 1.36 ±0.14 m/s, women 1.26 ±0.13; one adult in seven strolls at 1.12.
+  - Older women 1.02; older men 1.12, a frail third of them 0.74 (the old man's shuffle).
+  - Children 1.27; head loads 0.95, loads in the hands 1.10.
+  - Crossing 1.12 times their own pace.
+- **The walk clip by speed:** of the clips a person may walk (stroll, their own, the plain walk of their sex, brisk),
+  the one whose pace is nearest theirs. Before, it was drawn at random, and played in slow motion or hurried.
+- **Children at play:** a run of 1.5–4.5 s every 8–33 s on the sidewalk; a pair runs together.
+- **Measured** (`cargo run --release --example gaitcheck`, 240 s at Makola; new):
+
+  | | Speed (m/s) | Steps a minute | Research | Clip in slow motion |
+  |---|---|---|---|---|
+  | Men | 1.46 | 119 | 103–111 | 82% before → 0% |
+  | Women | 1.35 | 123 | 110–119 | 11% before → 0% |
+  | Older men | | 112 | 102–106 | |
+  | Older women | | 111 | 110–114 | |
+  | Children | | 150 | 131–152 | |
+
+  - Speeds are measured from position, a little above the set speeds.
+  - Children run 3.9–4.6% of their time (3.1% at high intensity in free play).
+  - Adults step about 10% more often than measured because the baked clips' strides are short: rebaking longer strides
+    (tools/npc/gait_bake.mjs) is the next step there.
+
+### Cost
+
+All of it in the simulation's worker (Rust); nothing on the main thread but the timing table sent once.
+
+- **Step time, native, camera still, 2 rounds interleaved:** the commit's crate against now, 0.21–0.23 → 0.31 ms a
+  50 ms step (+0.09 ms, +40%), at street level or 80 m up alike. Over 240 s at the four places: 0.20–0.25 → 0.29–0.34.
+- **In the game** (wasm, High, a "before" module of the working tree without these changes served in its place, 3
+  rounds, load 11 to 18): ring 0.56 → 1.07 ms, kerb 0.82 → 0.85 median. The rounds were 2x apart within either variant:
+  not readable on this machine today.
+- Main thread a snapshot 0.02 to 0.03 ms, unchanged. Module 270 → 275 KB.
+
+## 22 Oct 2026: the rest (sidewalks on other roads, narrow roads, roundabouts, strides)
+
+Kobina: "nice, fix the rest". The rest was what the last report left open: sidewalks lying on another road's lanes,
+roads too narrow for two cars to pass, the roundabout near 2500,-5580 jamming, and the walk clips' short strides.
+
+How measured: `trafficcheck` (native, 300 s) at five places (2550,-1111; 2080,-5850; 1452,-6845; 430,-4600;
+2500,-5580), four seeds each, averaged. The sim takes `seed | 1`, so seeds must be odd: 2 and 3 were the same run. A
+contact is now also counted as an incident: each pair once, however long it lasts. One lorry crawling beside a
+walker had been 100 samples.
+
+### Sidewalks on other roads (the lane graph)
+
+- **traffic.py:** a side of a road whose walking line runs over another road's carriageway is marked nobody-walks
+  (`nowalk`, the EDGE record's last byte, which was padding).
+  - The test is the walking line against an STRtree of ground-level carriageways, with the ends trimmed (8 m, or 30%).
+  - Pieces under 14 m are tested whole, needing half their length over another road. Skipping them had left most of
+    what remained.
+  - Result: 4,955 of 323,331 sides marked. traffic.bin is otherwise byte-identical (3,886 bytes differ, all that
+    byte), and its size is unchanged (5.69 MB gzip).
+- **ped.rs:** nobody spawns on, turns onto or crosses to a nowalk side.
+- **People inside a vehicle**, the same build, old lane graph → new, 4 places x 2 seeds: 2,029 → 1,129 samples.
+  - 1452,-6845: 312/411 → 75/90. 430,-4600: 354/333 → 256/150. 2550,-1111: 232/289 → 186/139.
+  - 2080,-5850: 41/57 → 15/218. The 218 was one lorry crawling on a narrow road while a walker on the road's edge
+    walked through its back.
+
+### Walkers stepping aside
+
+- **Before:** walkers jumped to the road's edge (hw + 0.3) when a vehicle came near. A lorry pulled over to pass
+  another reached past that, and a walker overtaking a crawling lorry walked through it.
+- **Now** (`vehicle_reach`, `aside`, `PF_BLOCKED`):
+  - They step as far out as the vehicle's side reaches, up to 1.4 m past the edge, easing across at 1.6 m/s rather
+    than jumping.
+  - A vehicle coming towards them is seen 1.5 s of its speed further off.
+  - With no room, they wait for it to pass.
+- Incidents with people were flat across builds (63–66 a run). Samples fell, because long incidents got shorter.
+
+### Narrow roads
+
+`oncoming_near`: a car on a road of one lane each way eases right, onto the verge if it must, for an oncoming
+vehicle when the two together are wider than the road. Verge walkers are on the drivers' list (hw + 1.3) so those
+cars see them. At 2550,-1111 vehicles driven into another fell 396 → 84 samples.
+
+### Roundabouts
+
+The ring at Ridge froze solid: 93% of the vehicles on it standing, for minutes. A census (`RING=1`) found four
+causes in turn:
+
+1. **The ring waited on itself.** At every ring node a car waited for room beyond, the rule for not blocking a
+   junction box. A full ring waited all the way round, and since nobody was named as holding it up, nobody's
+   patience ran out. Going on round, a car now just follows the car ahead through the node.
+2. **The merge rule ignored priority.** "Two bound for the same lane beyond: the nearer goes first" made a ring car
+   fall in behind a car waiting to enter, which was giving way to the ring. A car that gives way and has not been given
+   the junction (`yields`) now goes second, there and in the in-each-other's-way standoff.
+3. **Entering cars stopped with their nose in the ring.** The stop line came from the junction radius, which a shallow
+   merge doesn't clear. Entries now stop back by the merge angle: (ring half-width + 0.4 + half their width x cos) /
+   sin, at least 20 degrees, at most 80% of the road.
+4. **A car waiting to enter with its nose in a ring car's way:** the ring car now stops and waves it out (`waved`),
+   and it goes. Ignoring it, the ring car drove into it.
+
+Also:
+
+- **Going round:** a ring car whose exit is full goes round again (`go_round`), decided at least 7.5 m before its turn.
+- **Entries into a ring** don't push in after waiting, and need room on the ring (`box_tight`).
+- **Room checks:** `go_straight` and `go_round` switch the way ahead only with room to stop behind whoever is last in
+  that lane (`room_into`). Switching a few metres from a junction, a car went at 12.7 m/s into a queue and piled up
+  (106 incidents in one run).
+- **Looking past a short piece:** with a road piece under 25 m ahead and nobody in its lane, a car looks along the
+  straightest way past it (`straight_on`). From two short pieces back, a queue at a light just past them had been out
+  of sight until too late. Same-road contacts fell 194 → 77.
+
+Result, the build before these rules → now, 20 runs each on the new lane graph:
+
+| | Before | Now |
+|---|---|---|
+| Vehicles standing over 20 s near a junction (a sample) | 11.35 | 6.73 |
+| Going regardless (a sample) | 34.65 | 14.48 |
+| Vehicles on rings standing | 60% | 18% |
+| Vehicles leaving a ring (a run) | 63 | 109 |
+| Vehicles driven into another, incidents a run | 30.5 | 32.4 |
+| People inside a vehicle, samples / incidents a run | 187 / 63 | 156 / 66 |
+| Stop lines crossed on red (a run) | 0.25 | 0.55 |
+
+Contacts between vehicles are level within the spread (paired differences go both ways) while much more traffic
+moves. Most that remain are at clusters of very short junction pieces, e.g. 2130,-6080, where pieces are 8–11 m long.
+
+### Strides (the walk clips rebaked)
+
+tools/npc/gait_bake.mjs, the CLIPS table, from the research (docs/research/walking.md):
+
+- **Men's walk:** 1.36 m/s, 106 steps of 0.77 m. Was 1.3 m/s, 120 steps of 0.65 m.
+- **Women's walk:** 1.26 m/s, 112 steps of 0.67 m.
+- **Brisk:** 129 steps of 0.79 m. Longer steps sank the hips past the baker's floor.
+- **Stroll:** 1.12 m/s, 100 steps of 0.67 m.
+- **Old man's shuffle:** 0.72 m/s, 95 steps of 0.46 m.
+- **Head loads:** 1.0 m/s, 112 steps of 0.53 m.
+- All pass the baker's checks (loop, slide, reach, knees, hips). The contact sheets look right; the head bobs 42 mm
+  (research: about 43 at this speed).
+
+Packing was done in staging:
+
+- With the current walks, the repack reproduced all six live files byte for byte.
+- With the new walks, only people.bin (1,555 → 1,565 clip frames, +7 KB) and people.json's clips changed.
+
+Measured (`gaitcheck`, which now reads people.json: PEOPLE=<path>):
+
+| Steps a minute | Before | After | Research |
+|---|---|---|---|
+| Men | 118 | 105 | 103–111 |
+| Women | 123 | 112 | 110–119 |
+| Older men | 115 | 103 | 102–106 |
+| Older women | 108 | 94 | 110–114 |
+| Children | 153 | 142 | 131–152 |
+
+Older women now step too slowly: they play the stroll, which has a man's steps. Their own walk played slower did no
+better (94, a third in slow motion). It needs a women's short-step clip (a new clip in the pack, the sim and the game).
+
+### Installed
+
+The live public/data/v1/traffic.bin, npc/people.bin, npc/people.json and npc/src/gait.* are installed, copied in
+beside and renamed over. The old ones are in the session's scratchpad (backup/). The sim module is rebuilt
+(src/wasm/sim, 282 → 290 KB). Typecheck clean. Nothing is committed.
+
+### Cost
+
+All of it in the simulation's worker (Rust) or the pipeline; nothing on the main thread.
+
+- **This task's rules alone,** native, interleaved, 3 rounds, load 1.1: 0.305 → 0.315 ms a step at 2080,-5850 and
+  0.321 → 0.328 at 430,-4600 (+0.01 ms). p99 within the spread.
+- **The commit's crate (before the signals work) → now,** native: 0.19 → 0.26, 0.21 → 0.31, 0.23 → 0.33 ms a 50 ms
+  step. The signals work's +0.09 measured before; this task adds nothing measurable on top.
+- **The shipped module in Node,** the same inputs: 0.38 ms median, 0.87 p99 (700 vehicles, 386 people).
+- **In the game** (tools' uncapped browser, High, 1280 x 720, worker step averaged over 15 s): kerb 0.68, Ridge
+  roundabout 0.66, Makola 0.72 ms. The Browser pane read 3.5–3.9 ms at the same places: the pane, not the module.
+- **Not measured:** the frame with street life on and off. No drawing or main-thread code changed; the snapshot is
+  the same size.
+
+## 23 Oct 2026: Mixamo's motion capture for the people, and the people viewer
+
+Kobina: "what I wanted you to research was walking animation ... mixamo ... proper mo-cap animations all free to
+download ... let's get them use those for our human movement animations: walking (start, stop, turn, texting walking,
+female walking, old man etc), running (at different speeds)", and "add the full body humans section and make a preview
+modal like the vehicle one and use it to preview the walkings".
+
+### The files
+
+- Downloaded from mixamo.com in Kobina's Chrome (signed in there by Kobina; the built-in browser had no login).
+  - Settings: on Mixamo's Remy, FBX binary, without skin, 30 frames a second, keyframe reduction none.
+  - Forward motion kept (not In Place): the bake measures each clip's speed from it and takes it out itself.
+  - Chrome held each finished file behind a "Keep" warning, so the first two were taken from its temporary files, with
+    Kobina's agreement.
+- 28 files, in tools/npc/mixamo/fbx (and Remy's T-pose from the Male Locomotion Pack).
+  - Kept out of git and out of public/ (tools/npc/mixamo/.gitignore). Mixamo's terms let a game use them but not hand
+    the files on.
+  - Each clip's Mixamo name and slider settings are in the CLIPS table of tools/npc/mixamo_bake.mjs.
+- Mixamo's sliders made what it lacks:
+  - an older woman's walk: Female Walk at Speed 65, Stride 30;
+  - a longer-stepping old man: Old Man Walk at Stride 100;
+  - a woman's brisk walk: Female Walk at Speed 75, Stride 65.
+- Mixamo has no elderly woman's walk and no skipping.
+
+### The bake (tools/npc/mixamo_bake.mjs, new)
+
+FBX read by three's FBXLoader in Node. The output is the gait bake's layout (mixamo.bin and mixamo.json beside
+gait.bin).
+
+- **Rotations:** in world space, from each Mixamo bone's turn from its T-pose.
+  - An arm is first turned from the rig's hanging rest to Mixamo's held-out one, by the shortest turn (a hanging palm
+    facing in then faces down, as Mixamo's does).
+  - The torso, neck and head need no first turn.
+- **Legs:** two-bone IK to Mixamo's ankle paths, scaled by the hips' heights (0.936 m against Remy's), with the knee
+  in Mixamo's bend plane, so planted feet stay planted.
+  - The foot turns as Mixamo's ankle-to-toe-tip line does.
+  - The ankle rises when the rig's longer rigid foot would put its tip under the ground (16–71 mm before the fix,
+    0 after).
+- **In place:**
+  - A loop's straight-line travel comes out and becomes its stride (metres a cycle).
+  - A start's or stop's smoothed path comes out, and its travel is stored as its stride.
+  - A turn's smoothed yaw also comes out; its angle is in the pack.
+- Starts and stops are trimmed to the change itself (Mixamo's start stood for 0.4 s and walked on for 1.5 s).
+- The texting walks are cut to one cycle, because the clips' texture is a row a frame and WebGL2 only promises 2048.
+- **Head scale:** 1.06, as the old clips have it.
+- **Phone:** shows only in the texting walks, in the hand Mixamo holds higher.
+- **Checks:** NaN, the loop's wrap, soles under the ground, knees, leg reach. Told: speed, stride, steps a minute
+  (cycles found by the ankle path's self-similarity), planted-foot slide (median 1–6% on most clips, 17% on the jog),
+  hip heights.
+- Contact sheets through tools/npc/gait_sheet.mjs (the output copied in as gait.*): natural heel strike, arm swing,
+  the woman's feet closer to the line, two-handed texting with the head bowed.
+
+| Clip | Mixamo | m/s | Steps a minute |
+|---|---|---|---|
+| walk | Standard Walk | 1.38 | 103 |
+| walkF | Female Walk | 1.12 | 103 |
+| walkStroll | Male Standard Walk | 0.93 | 95 |
+| walkBrisk | Male Standard Walk, Speed 80, Stride 80 | 1.34 | 100 |
+| walkFBrisk | Female Walk, Speed 75, Stride 65 | 1.69 | 133 |
+| walkOld | Old Man Walk, Stride 100 | 0.55 | 78 |
+| walkFOld | Female Walk, Speed 65, Stride 30 | 1.26 | 120 |
+| walkPhone, walkPhoneF | Walking While Texting; Texting And Walking | 0.80, 1.05 | 90, 109 |
+| jog, run, runFast, sprint | Slow Run, Medium Run, Fast Run, Running | 2.76, 4.12, 4.99, 3.33 | 164, 212, 225, 171 |
+| runF, runPlay | Female Run Forward, Happy Run Forward | 4.50, 3.19 | 200, 133 |
+| walkStart(F), walkStop(F) | Start/Stop Walking, Female Start/Stop Walking | 0.48–0.61 m over 1.1–1.6 s | |
+| walkTurn180, walkTurnL, walkTurnR | Walking Turn 180; Walking Left Turn, plain and mirrored | -161°, +35°, -35° | |
+
+### The pack
+
+- **pack_models.py:** CLIPS has 34 names (14 new after the first 20, which keep their places). A clip comes from
+  Mixamo's bake first, then the gait's, then spiderbench's. The head-load walks stay the gait's.
+- **Staged:** with the old walks, the repack reproduced the live files byte for byte, so only the clips changed.
+  - people.bin 2.01 → 2.33 MB (+0.32 MB, loaded after the city is flyable).
+  - Clip frames 1,565 → 2,015 (under WebGL2's guaranteed 2048).
+  - The clip texture 0.9 → 1.16 MB of GPU memory.
+- **Installed:** people.bin, people.json and src/mixamo.* (backups in the session's scratchpad). Old and new code read
+  either pack.
+
+### The simulation (ped.rs)
+
+- **Clip table:** N_CLIP 20 → 40 (lib.rs, src/npc/assets.ts). New C_* 20–33. Mixamo's clips are used only where the
+  pack has them (`has_clip`).
+- **Which clip:**
+  - Women walk their own walk and brisk walk.
+  - Older women walk walkFOld; frail old men the old man's walk.
+  - A woman texts the woman's texting walk.
+  - Children at play run the happy run; a woman runs the woman's run.
+  - A man runs the slow, quick, medium or fast run by speed.
+- **One-off clips** (`play_once`, played from their first frame; ONCE_START, ONCE_STOP, ONCE_TURN) are for plain
+  walkers only (no head load, not jogging or running):
+  - **Start:** stepping off the kerb to cross after waiting over a second; their pace eases up from 0.3 over the clip.
+  - **Stop:** arriving to wait (begin_wait from a walk). The stop's steps carry them its distance on, slowing to
+    nothing, then they idle. No crossing until stopped.
+  - **Turn round** when their facing would swing over 2.4 rad (going back); **turn left or right** at 0.6–1.4 rad.
+    The facing eases at 0.09 (round) or 0.15 a step instead of 0.3, and the pace drops to 0.3 (round) or 0.85.
+- Measured (`gaitcheck`, 200 s at Makola; it now reads 40 clips and counts these): a minute brings 58 starts, 79
+  stops, 68 turns round and about 410 left or right turns across about 600 people.
+
+| Steps a minute | Before (procedural, 22 Oct) | Now | Research |
+|---|---|---|---|
+| Men | 105 | 101 | 103–111 |
+| Women | 112 | 112 | 110–119 |
+| Older men | 103 | 104 | 102–106 |
+| Older women | 94 | 101 | 110–114 |
+| Children | 142 | 143 | 131–152 (running 4.1% of the time) |
+
+- **Contacts,** with Mixamo's starts, stops and turns on against off (`trafficcheck PEOPLE=people.json`, 4 places x 2
+  seeds): people inside a vehicle 1,544 → 1,382 samples (pairs 602 → 545), vehicle contacts 291 → 241. Within the
+  spread, and no worse.
+
+### The viewer (editor only)
+
+- **Assets panel:** a Full-body people section (src/editor/modules/assets.tsx) in place of the disabled "Standing
+  person" card. It shows the twelve people as cards, read from people.json alone.
+- **The window** (src/editor/ui/HumansLibrary.tsx, styles humansLibrary.css, mounted in boot.tsx) is like the vehicles'
+  one:
+  - the people at the left;
+  - the person large in the middle, drawn by the game's own people program from a one-person record texture
+    (src/editor/peoplePreview.ts);
+  - the clips grouped at the right (Walks, Starts and stops, Turns, Runs, Standing), each with its source, frames,
+    speed, stride or distance, and steps a minute;
+  - pace, play, ground moves, and the look (skin, hairstyle, hair colour, face, top, bottom, sandals, build).
+- The floor goes by at the clip's speed. Starts, stops and turns replay with a 0.7 s hold, and a turn turns the person.
+- Drag to orbit, wheel to zoom; ← → the next person, ↑ ↓ the next clip, Space pauses, Esc closes.
+- Checked in the browser:
+  - built-here and Sketchfab people both draw and face their travel;
+  - walk, run, start, the woman's texting (phone in the right hand, head bowed) all look right;
+  - the turn round turns -161° over its second.
+- Not in the shipped game: the editor is `__EDITOR__` only.
+
+### Cost
+
+- **Worker step,** native, with Mixamo's clips on against off in the same build: medians 0.53–0.65 ms both ways.
+- **Worker step in the game** (tools' uncapped browser, High): 0.77, 0.70, 0.73 ms at kerb, Ridge and Makola, at load
+  5 to 6. Before, at load about 3: 0.68, 0.66, 0.72.
+- **Frame:** no shader or draw changed; the same texelFetch per bone. GPU +0.26 MB for the taller clip texture.
+- **Download:** +0.32 MB, after the city is flyable.
+- **Module:** 290 → 288 KB.
+- **Not measured:** the frame with street life on and off. Nothing in the frame's work changed.
+
+### Open
+
+- **Older women** step 101 a minute, not 110–114. Mixamo's Stride slider shortens the steps little.
+- **Turns:** left and right are frequent (any 35–80° change of facing while walking); the right threshold wants
+  watching in the game.
+- **Female stop** ends at 0.26 m/s, Mixamo's clip settling late.
+- **Shared files edited** (others' hunks in them): pack_models.py, src/npc/assets.ts, wasm/accra-sim/src/lib.rs and
+  ped.rs, src/editor/boot.tsx and modules/assets.tsx.
+
+### 23 Oct 2026, later: "people are moving slowly"
+
+Kobina: "the new movement animations are in place but people are moving slowly, why?"
+
+Measured in the game (a probe reading the snapshot in the tools' uncapped browser at the kerb and Makola poses: each
+person's speed from their two places, their clip, its pace, steps a minute, and the speed their feet imply, scaled by
+the person's size and body):
+
+- **People were not slower.** Walking speeds were 1.1–1.5 m/s, as set, and in the walks the feet kept to the ground
+  (body against feet 1.00).
+- **Slow, long steps.** The Sketchfab people (the detailed ones nearest the camera) have hips 6% (the man) and 10%
+  (the women) higher than the rig's. So a clip carries them that much further a step, on top of their own size (up to
+  1.08). In Mixamo's long-stepping Standard Walk the Sketchfab men stepped 86–96 times a minute at 1.3–1.5 m/s, and
+  the women 87–105. Measured: 103–111 and 110–119.
+- **Gliding through one-off clips.** In starts, stops and turns the legs ran slower than the body:
+  - turns 1.5–1.9 times;
+  - the turn round 6 times;
+  - starts 3 times;
+  - stops 4–12 times: a stop played while they slid up to 2.5 m/s to the spot, and the corner catch-up sprint (1.7 times
+    their pace) ran under them.
+
+What changed:
+
+- **The walk by cadence** (ped.rs walk_clip): of the walks that keep the feet on the ground, the one whose steps come
+  nearest the measured cadence at that speed. Men 107 a minute at 1.36 m/s, women 115 at 1.26, past seventy 104 and 112
+  at 1.12, children 140 at 1.27, rising with the square root of speed. A pace far from the clip's own (under 0.8 or over
+  1.3) is penalised. It is chosen every fourth step per walker, staggered; the pace follows every step.
+- **Quicker-stepping walks:** Mixamo's Male Hurried Walk is back (walkHurry: 133 steps a minute at 1.37 m/s, 0.62 m
+  steps). The woman's quick short-step walk (now walkFQuick) serves all women, not only older ones. 35 clips,
+  2,042 frames.
+- **One-off clips move people as their steps do** (once_speed: a start up from nothing, a stop down to nothing, a turn
+  at its mean, scaled by the person's stride):
+  - **Start:** played up to 1.6 times its own pace, so it ends near walking pace. It carries them at its speed on the
+    road, and on the pavement too if it outlasts a narrow road's crossing.
+  - **Stop:** the waiting spot moves on by the stop's own distance. They walk to it at their pace (no catch-up sprint),
+    and the stop plays over the last of the way at up to twice its pace, carrying them in at its speed. They face the
+    road only once there.
+  - **Left and right turns:** played at their pace, with the catch-up held to 1.15.
+  - **Turn round:** moves them only as far as its steps do (about 0.08 m/s).
+
+Measured after, in the game:
+
+- **Sketchfab men:** mostly the hurried walk, 112–122 steps a minute; the fastest keep the standard walk at about
+  100–109, near the measured cadence at 1.5 m/s.
+- **Sketchfab women:** the quick walk, 106–112; the slowest stay on the woman's walk at 90–97.
+- **Built-here people:** 105–132.
+- **Body against feet:** walks 1.00; turns 1.00–1.15; turn round 1.00.
+- **Native trace of a start and a stop:** drawn speed equals the clip's step by step (start 0 → 1.19 m/s, stop
+  1.20 → 0).
+- **gaitcheck** (built-here people only: its table has no Sketchfab people): men 105, women 115, older men 112, older
+  women 98–101, children 145.
+- **Contacts** (trafficcheck PEOPLE=, 4 places x 2 seeds): people inside a vehicle 1,382 → 1,306 samples, pairs
+  545 → 565; vehicle pairs 241 → 263 (within the spread).
+- **Step time,** one run at a time at 1452,-6845: 0.38 ms with the choice by cadence, 0.38 with the previous build,
+  0.38 with Mixamo's clips off. An earlier 0.58 → 0.83 was eight checks sharing the machine.
+- **Module:** 292 KB. **Pack:** people.bin 2.35 MB.
+
 ## 24 Oct 2026: bus shelters on High and Ultra
 
 Kobina, with three photographs of Accra's shelters (the green steel one twice, one of them stripped by the wind to its
@@ -404,3 +884,226 @@ Ultra's discs; the camera stands inside a shelter there), `jn-a`, `ring-eye`, `r
   beyond the code; no texture until ads are given. The sort runs over 14 records at most, when the camera has moved
   25 m. Low and Medium build nothing new.
 - Bench flight not run: the machine was shared, and the flight at 150 m sees only far levels.
+
+## 24 Oct 2026: editing the city's kerbs, furniture, traffic lights, boards and gates; gate and shop gate models
+
+Kobina, with twelve pictures (three of the old gates, four of kerbs running across carriageways, five of shop gates):
+"on some roads, there are curbs in wrong places ... in some locations gates are in wrong places ... some street lights
+aren't well placed ... some traffic lights ... some road signs ... some signages / billboards aren't well placed.
+unfortunately I'm unable to edit all of these. let's make it possible to edit these. the curb editing experience
+should be like the wall editing one. I should be able to delete any instance of these entities too ... the gates you
+made are crap (they look like walls) ... like we have wall variations, let's make gate variations too. like walls, we
+should also be able to place gates. another thing that I want fixed it shop gates. The one you used across the city
+seems like the building shader. Let's make it better ... make them so they can be applied to the various shops."
+
+### Where they came from (read first)
+
+- **Kerbs:** the road pack's kerb lines (pipeline roads.py: the outline of the kerbed surfaces inside the kerb zones),
+  per chunk, no id. They land on carriageways because a way with one kerbed side gets a zone over both sides
+  (roads.py 2276), concrete surfaces are "paved" in the profile but not KERBED (an asphalt/concrete boundary inside a
+  zone becomes a kerb, straight across a side road's mouth), and every edge of the union in a zone is kept with no
+  sliver filter (gores, slip roads, roads shifted apart). Fixing that is a pipeline change and a re-bake (the roads
+  session's stage); not done here.
+- **Street lights, signs, bus stops and shelters, billboards, kiosks, stalls, bumps, palms, bollards:** the road
+  pack's furniture (roads.py rules; billboards 6 to 11 m behind the sidewalk with only a 3.5 m clearance check, which
+  is why they stand on walls).
+- **Traffic lights:** signals.json's sites and heads (High and Ultra draw them as src/traffic/signalPoles.ts poles).
+- **Junction boards and speed limits:** made at run time from the sites (src/render/signs/roadside.ts).
+- **Gates:** the plots stage cut a gap in a compound's wall for each (a slab and two posts in the walls' building
+  material: the corrugated-cladding look, hence "like walls"); OSM barrier=gate nodes stood where mapped, heading 0,
+  often on roads.
+- **Shop gates:** the facade shader's flat grey rippled rectangle on the mixed and market buildings' shop bays; on the
+  route streets a flat quad with the cladding's upright ribs.
+
+### Built: editing (all presets where the thing exists)
+
+- **Kerbs** (src/editor/modules/kerbs.tsx, panels/kerb.tsx): as walls are. A click picks a kerb in any block near the
+  camera (the editor's worker reads a block's kerbs and furniture out of the road pack: `roadbits`, blockData
+  `blockRoadBits`, the blocks round the camera read twice a second while editing, 48 kept); its line and nodes show
+  (drag, double-click to add or take out, Ctrl/box to pick several, Delete them); the gizmo moves and turns it; the
+  context menu on a stretch has **Delete this stretch** (a new `cut` on draw.ts's OutlineOwner: the kerb keeps the
+  part before it, the part after becomes a drawn kerb); Delete or the eye takes a city kerb out. Properties: paint
+  (as the city has it / bare / black and yellow / black and white), turn round (the carriageway on its other side),
+  back to where it was. **Draw Kerb** in the Roads group. Saved in `blocks[k].kerbs` (`edits` by the kerb's index
+  among the block's road lines; `added`). src/gen/roads.ts builds the kerbs and their gully grates from the edits
+  (regen `detail` and `roads`).
+- **Street furniture, traffic lights, junction boards** (src/editor/modules/furniture.tsx, panels/furniture.tsx): one
+  module, three sources, picked with a click on what is drawn (a box per kind in the thing's own frame; looked for
+  along the ray, because the depth pick sees through a thin pole to what stands behind it), an entity only then.
+  Move, turn, Delete (the eye or undo brings it back), "Back as the city has it". A street light also gets the placed
+  ones' bracket, lights, lamps and solar panel. Saved: road furniture in `blocks[k].furniture` (by index among the
+  block's; src/gen/roads.ts furnEdited moves, turns and restyles the record), traffic lights in `heads`
+  ("site:head", src/traffic/headEdits.ts, a mast or a post with its heads picked as one), boards in `boards`
+  ("site:approach:b|s", junctionSigns takes the edits). Utility poles are left out (their cables run between them).
+- **A junction with all its lights deleted signals nothing:** headEdits marks the site `off` and turns the city's
+  stop lines on its approaches off in the simulation (new `signal_off` in wasm/accra-sim placed.rs, keeping what was
+  there to put back; the junction found with the placed lights' probe). A placed light there makes a site of its own.
+  The sim wasm was rebuilt (`npm run wasm -- sim`, the working tree's Rust).
+- **Gates** (src/editor/modules/gates.tsx, panels/gate.tsx): picked with a click (from the renderer's records, any
+  block near), Move/turn, Delete, Properties: style, width, height, paint (named or any colour), piers, lamps on the
+  piers, facing and turn round, "wall up the gap when it is taken out or moved" (on by default for a generated gate),
+  back as the city has it. **Gate** tool in Walls and buildings: clicked on a wall it stands in it facing the road
+  nearest; elsewhere where clicked. Saved in `blocks[k].gates` (`edits` by index among the block's gates; `added`).
+
+### Built: gate models (Quality.gates, gateFar: High 120 / 300 m, Ultra 200 / 450, Low and Medium 0)
+
+- src/render/kit/gates.ts: eight styles (sheet panels, bars over sheet, spear bars, ribbed sheet, sheet with a door,
+  the burglar-proof lattice, arched top, sliding), three width classes (1.1, 2.6, 3.8 m: one leaf, a pair, a wide
+  pair) stretched to the gate's width and height, a far model (frame and sheet, or a frame and a few bars). Flat sheet
+  in the kit's smooth paint (the chipped steel scan put white scratches over a whole leaf), frames and bars and the
+  ribbed cladding in the painted sheet's scan. A globe lamp for some piers.
+- src/gen/walls.ts: gates go out as records (GATE_REC 12 floats) when `gateKit`; the piers stay in the walls' mesh in
+  their wall's render (plinth, shaft, band, cap, chamfered top or a lamp). The walls job now also: applies gate edits,
+  stands OSM gates in the nearest wall (along it, cutting it) and drops those with no wall within 2 m, cuts a placed or
+  moved gate's opening out of the walls it stands in (and of the blocks about it: `round`), walls up a generated
+  gate's gap when it is deleted or moved. Gate style by seed (sliding only where 3 m wide or more), paint by seed.
+- src/render/gates.ts: a draw per archetype in use (24 near, 6 far, 2 lamps), one program (`propskit-gate`), records
+  sorted into levels when the chunks change or the camera has moved 20 m; models made the first time wanted, one a
+  frame. With the Walls city layer.
+- Triangles: near 220 to 1,716 (lattice wide 1,716; sheet pair 628; spear pair 460); far 44 to 184; lamp 112 / 56.
+
+### Built: shop gates (Quality.shopGates, shopGateFar: High 80 / 200 m, Ultra 140 / 320, Low and Medium 0)
+
+- src/render/kit/shopGates.ts: the five from his pictures: perforated roller grille (the holes drawn in the material
+  over smooth slats, the shop's light through them at night), roller shutter (slats 75 mm), frameless glass doors with
+  long pull handles and patch fittings (fixed panes either side on a wide front), the steel bar lattice with its lock
+  box, ribbed steel doors with a hasp and two padlocks. Shut or open (rolled up into the box; a pair swung out square
+  to the wall). Made for a 2.7 m opening, stretched to the bay's.
+- src/gen/buildingDetail.ts: a record per shopfront bay on the shader's bays (`bayLayout`), BPROP.shopGate 31,
+  variant = kind | open << 3 | width (5 cm) << 4 | height code << 11 | seed << 16. Kind by the building's seed
+  (roller shutters 30 %, grilles 24 %, lattices 20 %, ribbed doors 16 %, glass 10 %), 45 % of bays open.
+- The route streets' authored shops (src/gen/hero/build.ts shopsBay) emit the same records in the detail pass, leave
+  their drawn shutter out and show the room behind; ShopsSkin.gates sets an area's kind.
+- src/render/shopGates.ts: Props hands the records over (`props.shopGates`, building detail keys and the authored
+  buildings' at 60,000,000 + chunk), a draw per archetype (18 at most), `propskit-shopgate` (paint, PERF holes, GLASS).
+- The facade shader (materials.ts): within `FACADE.uShopR` (= shopGateFar) every shop bay shows its inside behind the
+  model; beyond, its own shutters. Open shops' insides glow dimly at night, a third of them dark.
+- Per building in Properties (Shops section of a mixed or market building): Shop gates (its own by place, or one of
+  the five), Open share; BuildingEdit.shopGate / shopOpen. A shop-only edit leaves the building's detail on (any other
+  edit still makes it bare, as before).
+- Triangles: perforated 96 shut / 84 open; shutter 432 / 84; glass 296; lattice 1,456 / 1,260; ribbed 524 / 360; far
+  24 to 132.
+
+### Checks
+
+- `tools/streetedit/editcheck.mjs` (real clicks round Danquah Circle, Osu): kerb picked, deleted, undone, two nodes
+  added, a stretch deleted from the context menu; a street light picked, moved 2 m (its edit), deleted, undone; a
+  traffic light picked, deleted, undone, the junction off with all its lights out and on again; a junction board; a
+  city gate deleted (its gap walled up); the Gate tool in a wall; Draw Kerb. All pass, no page errors. The first
+  tries failed on the test's own framing (a camera aimed with the target's height wrong; one inside a house, which the
+  depth picker sees from inside since it draws both faces; a double-click off the canvas under the Properties dock).
+- `tools/editor/toolscheck.mjs --steps=groups,avail,paths`: Gate in Walls and buildings, Kerb in Roads, Gate greyed
+  on Low; no console errors.
+- `tools/gates/gateshots.mjs` (a test wall and row of placed gates on Black Star Square: every style, a gate for
+  people, a wide one, slant, behind, far), `tools/shopgates/shopshots.mjs` (Kaneshie's shops, each kind shut and open,
+  `--night`, `--hero` the route streets' on Kwame Nkrumah Avenue).
+
+### Cost
+
+Measured 24 Oct 2026 on the development machine (Apple M3 Pro, Chromium uncapped, Playwright pages, 1920x1080 High,
+2560x1440 Ultra), load average 3.8 to 6.9. `tools/gates/gatesprof.mjs --what=gates|shops` (page A/B with the field 0
+against the preset, 3 rounds interleaved; `--inpage`: the models' group hidden and shown, 6 pairs of 120 frames).
+Poses: gate-street (a street of compounds in Osu, 4196, -5392), gate-air (35 m up), shops (Kaneshie, 1452, -6845),
+shops-air (30 m up), jn-a, ring-eye.
+
+- Gates, High: page A/B gate-street 7.30 → 7.30, gate-air 7.10 → 7.20, ring-eye 9.10 → 9.20, jn-a 10.0 → 9.4 (noise;
+  reference drift 0.2 to 0.6). In one page: +0.1, +0.1, 0.0, jn-a +0.7 (pairs from -1.9 to +1.9: noise). Draws +11,
+  triangles +46k at gate-street (15 near, 146 far). GPU memory about +5 MB.
+- Gates, Ultra, in one page: gate-street +0.1 (61 near, 311 far), gate-air 0.0, jn-a +0.3, ring-eye -0.1.
+- Shop gates, High: page A/B shops 8.80 → 8.80, shops-air 8.70 → 8.60, jn-a 9.50 → 9.50, ring-eye 9.00 → 9.20 (its
+  pages streamed differently: draws 427 against 567). In one page: 0.0, +0.1, 0.0, 0.0. Draws +15 to +17, triangles
+  +12k to +40k (36 near, 201 far). GPU memory about +1 MB.
+- Shop gates, Ultra, in one page: shops -1.5 (consistent over the six pairs: shown, the models hide facade pixels the
+  shader would shade), shops-air +0.1, jn-a +0.4 (noise), ring-eye 0.0.
+- Main thread: nothing a frame; a sort of the loaded records when the camera has moved 20 m (gates within 450 m, shop
+  bays within 320 m), not timed separately. Workers: the walls job's cutting and fills, the building detail's records,
+  not timed separately. No download (code only).
+- Editing costs only on an edit (a regen of the block's layers, a probe message for a junction turned off).
+- Bench flight not run (Ultra fails its gate already on the AO; the other session's change is pending).
+
+## 25 Oct 2026: pavements, medians, dirt and footpaths editable; rounded corners; dropped kerbs; paving designs; dirt with relief
+
+Kobina: "I started rounding the corners of raised pavement, unfortunately, when I do the sharp corner side
+walk/partition/median pavement still remain. 1. like the kerbs you drew that I'm able to edit now, let's make the
+pavement selectable and editable. 2. there are areas where a curb and its pavement are lowered to the level of the road
+(for blind people) either at both sides of a pavement of one side (sloped up). let's make it possible to do this for
+painted roads' curbs and pavement and also for curbs and pavement you laid 3. when I select a paved area, I should be
+able to edit the pavement design. 4. also let's add close up pavement blocks texture to paved places. I also want to be
+able to select dirt grounds and foot paths. some you applied asphalt or dirt wrongly so I can edit them. Another thing I
+want is texture for dirt grounds. They look like flat picture ... there areas where the dirt roads are not flat so let's
+also get dirt textures that are for very rough ground" (with a dropped-kerb diagram: flush kerb, 1:20 ramp, side
+tapers); then "https://polyhaven.com/textures/ground-terrain is a great resource ... doesn't have to be 4k, 1k-2k is
+fine".
+
+### What was built
+
+- **Road surfaces in the editor** (`src/editor/modules/surfaces.tsx`, `src/editor/panels/surface.tsx`): the road
+  pack's surface polygons of a block (raised sidewalks, medians, carriageways, shoulders, and the per-material unions
+  that hold footpaths, parking and dirt grounds) are rows `surf:<block>:<j>`, picked with a click (pavements and
+  medians over the road; a carriageway, footpath or dirt ground where no road of the road index is under the click;
+  **Alt-click** picks the surface under a road or anything else: `src/editor/interaction.ts`), their outer ring the
+  editor's outline (drag, add, delete corners; holes kept), moved and turned with the gizmo, deleted (the ground
+  shows), back as the city has it. Properties: made of (the road layers, rough laterite, grass), and for block paving
+  the design (pattern, colours, tone, laid along its edges or at an angle). The editor worker's road bits carry each
+  block's surfaces (kind, layer, box, rings).
+- **Drawn surfaces**: Draw Surface (flat, asphalt to start with) and Draw Pavement (raised, block paving, faced all
+  round), rows under "Drawn surfaces". A drawn surface cuts the city's surfaces away under it (both layers: draped
+  pieces less the drawn area's convex parts, `Cutter` in `src/gen/roads.ts`), and a raised city pavement keeps its side
+  faces only outside it and gets faces along the cut, unless "Over the city's surfaces" keeps it a centimetre above.
+- **Round this corner** (`src/editor/draw.ts filletCorner`, a submenu of radii on any outline's node, one or the
+  selected corners): an arc tangent to both sides. On a kerb, the pavement behind it rounds about the same centre
+  (radius less or more the kerb's 0.18 m width), and the reverse; and where the kerb turned right round a pavement, the
+  sliver between the old corner and the arc on the road's side is laid as the road beside it is ("Corner fill", a
+  drawn surface). That is what his corners lacked: the pavement and the road now follow the kerb.
+- **Dropped kerbs** (`src/gen/drops.ts`, `src/editor/modules/drops.tsx`, `src/editor/panels/drop.tsx`): the Dropped
+  Kerb tool puts one on the nearest kerb (city, drawn) or along the nearest painted road. Its field lowers kerbs (the
+  section down to a 12 mm upstand over the flush length, tapers each end, or one end square) and pavements (a ramp back
+  to the full height over `depth`, or "the whole pavement down" for a median crossing, both kerbs dropped), with blister
+  paving (buff or red, `L.tactile` drawn in the road shader: 400 mm flags, 25 mm domes) on the lowered part. Laid by
+  the city's kerbs, raised sidewalks, medians and drawn pavements (pieces broken on the ramp's lines, side faces
+  lowered, furniture on them lowered) and by the painted roads' kerbs, footways and risers (stations added at the
+  breaks). Saved per block (`blocks[].drops`); the painted roads rebuild after the edits reach the workers.
+- **Paving**: the block paving's pattern is worked out before the texture fetches, and each block reads its own patch
+  of the clean concrete scan (an offset per block), so the fetches every layer makes (they read the paving scan and
+  threw it away) give the blocks grain, pores and a normal; chipped arrises. Three new patterns (basketweave, 400 mm
+  square slabs, stack bond) and four schemes (charcoal, yellow and grey, red/yellow/grey, buff): the colour's g byte
+  keeps the pattern's high bits in its low two (`paverParams`), old values read as before.
+- **Dirt**: the road arrays' laterite is Poly Haven's red_dirt_mud_01, gravel gravel_road, and a new tenth layer rough
+  laterite (`L.lateriteRough` 13 → texture layer 9) brown_mud_dry recoloured to laterite; the ground arrays' laterite,
+  earth and mud are red_mud_stones, dry_ground_rocks and brown_mud_dry (1K, CC0; `pipeline/accra_pipeline/textures.py`
+  takes "ph:" assets; ATTRIBUTION.md). The roads' normal maps carry each scan's height in blue (z rebuilt in the
+  shader), and `Quality.dirtRelief` gives earth and gravel relief close up: High 2 (offset mapping, two reads of the
+  height a mip coarser), Ultra 12 (parallax occlusion, steps by the view: a third looking down), `dirtReliefFar` 25 /
+  40 m; Low and Medium 0 (no code). Laterite's colour pull halved (the new scan is red already).
+
+### Checks
+
+- `tools/streetedit/surfacecheck.mjs` (real clicks round Danquah Circle): a pavement picked; a corner rounded from the
+  node's menu, its kerb with it (and the road laid up to the new kerb); concrete; basketweave in yellow and grey;
+  square slabs; deleted, undone. A dirt ground in Labadi: a click picks the road on it, an Alt-click the surface; rough
+  laterite. Draw Surface (rough laterite cut into asphalt) and Draw Pavement. A dropped kerb on a kerb with a pavement
+  behind it, ramped and level. All pass. The painted road (world.json's one) took a dropped kerb too (pictures).
+- `tools/streetedit/editcheck.mjs` (yesterday's kerbs, furniture, lights, boards, gates) and
+  `tools/editor/toolscheck.mjs --steps=groups,avail,paths` (Pavement, Surface, Dropped Kerb in the Roads group): pass,
+  no console errors.
+
+### Cost
+
+Measured 25 Oct 2026 (Apple M3 Pro, Chromium uncapped, Playwright, 1920x1080 High, 2560x1440 Ultra), load average 4 to
+5.5. `tools/streetedit/reliefprof.mjs` (page A/B with `dirtRelief:0` against the preset, 3 rounds; `--inpage`: the
+relief's range set to 0 and back, 16 pairs of 120 frames). Poses: dirt-eye and dirt-down (a laterite road in Labadi,
+5200, -4797, eye height, looking along it and 30° down), dirt-air (20 m up), pav-eye (Danquah's paving), jn-a, ring-eye.
+
+- First form, 8 steps of parallax occlusion on High: +0.48 ms at dirt-down in one page (+0.22 with 16 pairs and 6
+  steps, the steps mattering little): over a feature's share, so High was reshaped to offset mapping.
+- High as shipped (offset mapping): dirt-down +0.06, dirt-eye +0.02 in one page (16 pairs), within noise; page A/B of
+  the first form: dirt-eye +0.05, dirt-air +0.05, ring-eye +0.07, jn-a noise (2.5 ms between rounds of one variant).
+- Ultra (12 steps): dirt-down +0.32, dirt-eye +0.20, dirt-air +0.04, pav-eye +0.02 in one page; Ultra frames here are
+  20 to 38 ms (its AO, the other session's), so about 1% of them.
+- Paving grain: no switch; the same fetch count as before (the paving's fetches read the concrete scan instead of the
+  thrown-away paving scan), not measured separately.
+- Download (after the city is flyable): the road arrays High downloads 4.42 → 5.19 MB (ETC1S albedo 1.83 → 2.00,
+  normals 2.20 → 2.76, ORM 0.39 → 0.43), Ultra 9.68 → 11.29 (UASTC albedo 7.09 → 8.10); ground 5.18 → 5.35 MB. GPU: a
+  tenth layer in each road array (about 2 MB).
+- Surfaces, drops, cuts: no draw, no frame cost; work in the workers only for edited chunks (not timed); the editor's
+  road bits per block carry the surfaces too.

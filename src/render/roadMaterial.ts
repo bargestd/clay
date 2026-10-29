@@ -9,16 +9,23 @@ import * as THREE from 'three';
 import { loadKtx2 } from './ktx2';
 import { grainTexture, NOISE_CELLS, wearNoiseTexture } from './wearNoise';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
+import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
 
 /** texture-array layers, mirrored in pipeline/accra_pipeline/textures.py LAYERS and src/gen/roads.ts L */
-export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean'];
-/** metres per texture repeat */
-const TILE = [4.0, 4.0, 1.8, 3.0, 2.6, 1.7, 4.5, 1.6, 3.2];
+export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean', 'laterite_rough'];
+/** metres per texture repeat (the earth and gravel scans at about their own size: Poly Haven's are 1.5 to 2 m) */
+const TILE = [4.0, 4.0, 1.8, 3.0, 2.6, 1.7, 2.2, 2.0, 3.2, 2.2];
 /** flat colours (sRGB) until the textures arrive: the textures' mean colours */
-const FLAT = [0x3c3c3b, 0x464543, 0x77746f, 0xb4aa95, 0x6c6863, 0x939089, 0xa4613f, 0x807a73, 0xc4c4c2];
+const FLAT = [0x3c3c3b, 0x464543, 0x77746f, 0xb4aa95, 0x6c6863, 0x939089, 0xa4613f, 0x807a73, 0xc4c4c2, 0x9a5a3a];
 /** albedo multiplier per layer: tones the CC0 scans towards the reference pass (laterite less saturated) */
-const TINT = [0xffffff, 0xffffff, 0xf2f0ec, 0xe8e8e8, 0xffffff, 0xdcdcdc, 0xffffff, 0xd8d8d8, 0xffffff];
+const TINT = [0xffffff, 0xffffff, 0xf2f0ec, 0xe8e8e8, 0xffffff, 0xdcdcdc, 0xffffff, 0xe0dcd8, 0xffffff, 0xffffff];
+const NL = TILE.length;
+/** the relief of earth and gravel close up (Quality.dirtRelief): metres from the scan's lowest to its highest point,
+ *  per layer (0: none) */
+const RELIEF_M = [0, 0, 0, 0, 0, 0, 0.035, 0.03, 0, 0.09];
 const ROT = { c: 0.8, s: 0.6, scale: 0.71 };       // second (anti-tiling) sample: uv2 = R * uv * scale
+/** the terrain's grass: its ground-texture layer and metres a repeat (src/render/terrain.ts GROUND_LAYERS, GTILE) */
+const GRASS_LAYER = 2, GRASS_TILE = 2.6;
 
 export interface RoadUniforms {
   uAlbedo: { value: THREE.Texture | null };
@@ -38,6 +45,15 @@ export interface RoadUniforms {
   /** road wear's lookups (wearNoise.ts): smooth noise and the exposed aggregate; null when Quality.roadWear is off */
   uWearNoise: { value: THREE.Texture | null };
   uGrainTex: { value: THREE.Texture | null };
+  /** the terrain's ground textures (albedo, normal arrays: setRoadGrass), for the roads' grass; 1 once they are in */
+  uGrAlb: { value: THREE.Texture | null };
+  uGrNrm: { value: THREE.Texture | null };
+  uGrOn: { value: number };
+  /** the grass layer's origin terms, as uOff and uOff2 are the roads' */
+  uGrOff: { value: THREE.Vector3 };
+  uGrOff2: { value: THREE.Vector2 };
+  /** the relief of earth and gravel (Quality.dirtRelief): metres from the camera at which it has faded out */
+  uReliefFar: { value: number };
 }
 
 /** `wear`: Quality.roadWear; its lookup textures are made only when it is on (WEAR_TEX_BYTES of GPU memory) */
@@ -53,7 +69,15 @@ export function createRoadUniforms(wear = 0): RoadUniforms {
     uTint: { value: TINT.map((c) => new THREE.Color(c)) },
     uTime: { value: 0 },
     uHeat: { value: 1 },
+    uGrAlb: { value: null }, uGrNrm: { value: null }, uGrOn: { value: 0 }, uGrOff: { value: new THREE.Vector3() }, uGrOff2: { value: new THREE.Vector2() },
+    uReliefFar: { value: 30 },
   };
+}
+
+/** the terrain's ground textures, once they are in: the roads' grass (planted medians, the drawn roads' verges and
+ *  islands) is the terrain's (Quality.grass) */
+export function setRoadGrass(u: RoadUniforms, albedo: THREE.Texture, normal: THREE.Texture): void {
+  u.uGrAlb.value = albedo; u.uGrNrm.value = normal; u.uGrOn.value = 1;
 }
 
 const fract = (x: number) => x - Math.floor(x);
@@ -70,6 +94,9 @@ export function updateRoadOrigin(u: RoadUniforms, camera: THREE.Camera): void {
     u.uOff.value[k].set(fract(ux), fract(oz / t), fract(uy));
     u.uOff2.value[k].set(fract((ROT.c * ux - ROT.s * uy) * ROT.scale), fract((ROT.s * ux + ROT.c * uy) * ROT.scale));
   }
+  { const t = GRASS_TILE, ux = ox / t, uy = -oz / t;
+    u.uGrOff.value.set(fract(ux), fract(oz / t), fract(uy));
+    u.uGrOff2.value.set(fract((ROT.c * ux - ROT.s * uy) * ROT.scale), fract((ROT.s * ux + ROT.c * uy) * ROT.scale)); }
 }
 
 const NOISE = /* glsl */ `
@@ -460,6 +487,36 @@ const PAVERS_GLSL = /* glsl */ `
     dir = d == e.x ? vec2(-1.0, 0.0) : d == e.y ? vec2(1.0, 0.0) : d == e.z ? vec2(0.0, -1.0) : vec2(0.0, 1.0);
     id = ivec3(int(col), int(r), 3);
     return d;
+  }
+  // basketweave: 2 x 2 squares of two bricks, laid along x and across it square by square
+  float pvBasket(vec2 p, out vec2 dir, out ivec3 id){
+    vec2 c = floor(p * 0.5), q = p - c * 2.0;
+    bool along = mod(c.x + c.y, 2.0) < 0.5;
+    vec4 e; float r;
+    if (along) { r = floor(q.y); float fy = q.y - r; e = vec4(q.x, 2.0 - q.x, fy, 1.0 - fy); id = ivec3(int(c.x) * 2 + int(r), int(c.y), 4); }
+    else { r = floor(q.x); float fx = q.x - r; e = vec4(fx, 1.0 - fx, q.y, 2.0 - q.y); id = ivec3(int(c.x) * 2 + int(r), int(c.y), 5); }
+    float d = min(min(e.x, e.y), min(e.z, e.w));
+    dir = d == e.x ? vec2(-1.0, 0.0) : d == e.y ? vec2(1.0, 0.0) : d == e.z ? vec2(0.0, -1.0) : vec2(0.0, 1.0);
+    return d;
+  }
+  // square concrete slabs, 400 mm (four units), in a grid; their joints drawn as the blocks' are (a unit is 0.1 m)
+  float pvSlab(vec2 p, out vec2 dir, out ivec3 id){
+    vec2 c = floor(p * 0.25), q = p - c * 4.0;
+    vec4 e = vec4(q.x, 4.0 - q.x, q.y, 4.0 - q.y);
+    float d = min(min(e.x, e.y), min(e.z, e.w));
+    dir = d == e.x ? vec2(-1.0, 0.0) : d == e.y ? vec2(1.0, 0.0) : d == e.z ? vec2(0.0, -1.0) : vec2(0.0, 1.0);
+    id = ivec3(int(c.x), int(c.y), 6);
+    return d * 0.5;                                    // (a slab's chamfer and joint read at the blocks' widths)
+  }
+  // stack bond: 2 x 1 bricks in straight rows and columns
+  float pvStack(vec2 p, out vec2 dir, out ivec3 id){
+    float r = floor(p.y), col = floor(p.x * 0.5);
+    float fx = p.x - col * 2.0, fy = p.y - r;
+    vec4 e = vec4(fx, 2.0 - fx, fy, 1.0 - fy);
+    float d = min(min(e.x, e.y), min(e.z, e.w));
+    dir = d == e.x ? vec2(-1.0, 0.0) : d == e.y ? vec2(1.0, 0.0) : d == e.z ? vec2(0.0, -1.0) : vec2(0.0, 1.0);
+    id = ivec3(int(col), int(r), 7);
+    return d;
   }`;
 
 /** origin-relative world position (exact: the origin is a multiple of 512 m) */
@@ -483,13 +540,65 @@ function stencilCut(m: THREE.Material): void {
 /** Terrain and road surfaces skip pixels inside open drains (drawn after the mask). */
 export function applyDrainCut(m: THREE.Material): void { stencilCut(m); }
 
-/** `wear`: Quality.roadWear (0 off, 1 road wear and kerbstones, 2 with close-range relief) */
-export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0): THREE.MeshStandardMaterial {
+/**
+ * The roads' grass (layer 11: planted medians, the drawn roads' verges, medians and islands) as the terrain's
+ * (Kobina, 22 Oct 2026: "the medians ... don't use the grass texture that looks like grass at close ups and also has a
+ * grass shader"; terrain.ts, grassGlsl.ts): the grass class's ground scan with its anti-tiling sample and normal, the
+ * grass shader's green in its patches over the dry season's straw, as much of it as the terrain's grass covers, darker
+ * in the blades' shade within their reach, and with grass level 2 the grain drawn out along the wind and the gusts. The
+ * blades stand on it there (grass.ts: road grass is wild grass to the blades' field). It costs the four fetches of the
+ * scan it replaces (two albedo, a normal and its mean; the road scan is not fetched for it) and the grass noise.
+ */
+const GRASS_MAIN = /* glsl */ `
+          if (turf) {
+            vec2 gw = vec2(wxz.x, -wxz.y);                      // (map axes: grassGlsl.ts)
+            float lush = grassLush(uGrass.y), gpch = grassPatch(gw);
+            // (the terrain lays the green over its photograph's dry-season straw as far as the grass covers; here the
+            // straw, its light and dark in patches as the photograph's, and drier patches where the island is walked on)
+            float gdry = smoothstep(0.45, 0.75, rnoise(gw * 0.083 + 41.0));
+            vec3 straw = mix(vec3(0.2, 0.17, 0.085), vec3(0.24, 0.18, 0.1), gdry) * (0.85 + 0.3 * rnoise(gw * 0.21 + 3.0));
+            vec3 gc = mix(straw, grassGreen(gpch, lush) * (0.9 + 0.25 * rnoise(gw * 0.6 + 9.0)), grassCover(1.0, gpch, lush) * (1.0 - 0.45 * gdry));
+            tn = vec3(0.0, 0.0, 1.0);
+            if (uGrOn > 0.5) {
+              vec2 guv = vec2(vRel.x, -vRel.z) / ${GRASS_TILE.toFixed(2)} + uGrOff.xz;
+              vec2 guv2 = mat2(${ROT.c}, ${ROT.s}, ${-ROT.s}, ${ROT.c}) * ((guv - uGrOff.xz) * ${ROT.scale}) + uGrOff2;
+              float gbl = smoothstep(0.3, 0.7, rnoise(gw * 0.045 + 17.0));
+              vec3 ga = mix(texture(uGrAlb, vec3(guv, ${GRASS_LAYER}.0)).rgb, texture(uGrAlb, vec3(guv2, ${GRASS_LAYER}.0)).rgb, gbl);
+              vec3 gmean = textureLod(uGrAlb, vec3(0.5, 0.5, ${GRASS_LAYER}.0), 12.0).rgb;
+              float gl = dot(ga, vec3(0.2126, 0.7152, 0.0722)), gml = max(dot(gmean, vec3(0.2126, 0.7152, 0.0722)), 0.02);
+              vec3 gm = clamp(mix(vec3(gl / gml), ga / max(gmean, vec3(0.02)), 0.35), 0.3, 2.2);
+              // (as the terrain's splat: a little stronger up close, gone before it can alias)
+              float gnear = 1.0 - smoothstep(25.0, 140.0, dist), gs = mix(0.75, 1.0, gnear) * (1.0 - smoothstep(300.0, 500.0, dist));
+              gc *= mix(vec3(1.0), gm, gs);
+              vec3 gn = texture(uGrNrm, vec3(guv, ${GRASS_LAYER}.0)).xyz * 2.0 - 1.0;
+              tn = normalize(vec3(gn.xy * gs * mix(0.55, 1.0, gnear), max(gn.z, 0.2)));
+            }
+            if (uGrass.z > 0.0) gc *= mix(0.72, 1.0, smoothstep(uGrass.z * 0.45, uGrass.z, dist));
+            #if GRASS > 1
+            vec2 wdir = vec2(${GRASS_WIND[0]}, ${GRASS_WIND[1]});
+            float gust = grassGust(gw, uGrass.x);
+            gc *= 0.9 + 0.24 * gust;
+            float gNear = 1.0 - smoothstep(18.0, 75.0, dist);
+            if (gNear > 0.0) {
+              vec2 bp = vec2(dot(gw, vec2(-wdir.y, wdir.x)) * 11.0, dot(gw, wdir) * 2.6 + gust * 1.5);
+              float blade = grsNoise(bp) * 0.6 + grsNoise(bp * 2.7 + 7.3) * 0.4;
+              gc *= 1.0 + (blade - 0.5) * 0.55 * gNear;
+              tn = normalize(tn + vec3(wdir * (blade - 0.5) * 0.5 * gNear, 0.0));
+            }
+            tn = normalize(tn + vec3(wdir * (gust - 0.5) * 0.22, 0.0));
+            #endif
+            base = gc; rough = 0.94; macro = 0.5; orm = vec3(1.0);
+          }`;
+
+/** `wear`: Quality.roadWear (0 off, 1 road wear and kerbstones, 2 with close-range relief); `grass`: Quality.grass
+ *  (0 the roads' grass on the laterite scan, 1 the terrain's grass, 2 with its grain and gusts: GRASS_MAIN); `relief`:
+ *  Quality.dirtRelief, the steps the earth and gravel's relief takes through their height (0: none, no code) */
+export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   stencilCut(m);
-  m.defines = { ...m.defines, ROAD_WEAR: wear };
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, DIRT_RELIEF: relief };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, streetLightUniforms(shared));
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
@@ -512,11 +621,12 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         uniform sampler2DArray uNormal;
         uniform sampler2DArray uOrm;
         uniform float uTex;
-        uniform vec3 uOff[9];
-        uniform vec2 uOff2[9];
-        uniform float uTile[9];
-        uniform vec3 uFlat[9];
-        uniform vec3 uTint[9];
+        uniform vec3 uOff[${NL}];
+        uniform vec2 uOff2[${NL}];
+        uniform float uTile[${NL}];
+        uniform vec3 uFlat[${NL}];
+        uniform vec3 uTint[${NL}];
+        uniform float uReliefFar;
         uniform vec3 uOrigin;
         uniform float uNight;
         uniform float uTime;
@@ -532,6 +642,15 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         ${WEAR_NOISE}
         ${WEAR_PARS}
         #endif
+        #if GRASS > 0
+        uniform vec4 uGrass;
+        uniform mediump sampler2DArray uGrAlb;
+        uniform mediump sampler2DArray uGrNrm;
+        uniform float uGrOn;
+        uniform vec3 uGrOff;
+        uniform vec2 uGrOff2;
+        ${GRASS_GLSL}
+        #endif
         ${STREETLIGHT_GLSL}`)
       .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -542,8 +661,13 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           bool panel = li == 9;                        // precast retaining-wall panels: the clean concrete scan plus joints
           bool kerb = li == 10;                        // precast kerbstones: the same scan, units and paint drawn here
           bool turf = li == 11;                        // grass on a median island: the laterite scan's grain, in green
-          if (panel || kerb) li = 8;
+          bool pitch = li == 12;                       // stone pitching on a railway bank: the old concrete scan's grain, stones drawn here
+          bool tactile = li == 14;                     // blister paving at a dropped kerb: the clean concrete scan, domes drawn here
+          bool pav = li == 5;                          // block paving: drawn here, each block a patch of the clean concrete scan
+          if (panel || kerb || tactile || pav) li = 8;
           if (turf) li = 6;
+          if (pitch) li = 4;
+          if (li == 13) li = 9;                        // rough laterite: its own scan, the array's tenth layer
           float lay = float(li);
           float tile = uTile[li];
           vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);     // flat geometric normal, world space
@@ -552,16 +676,90 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           if (top) { uv = vec2(vRel.x, -vRel.z) / tile + uOff[li].xz; T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 0.0, -1.0); }
           else if (abs(nW.x) > abs(nW.z)) { uv = vec2(vRel.z / tile + uOff[li].y, vRel.y / tile); T = vec3(0.0, 0.0, 1.0); B = vec3(0.0, 1.0, 0.0); }
           else { uv = vec2(vRel.x / tile + uOff[li].x, vRel.y / tile); T = vec3(1.0, 0.0, 0.0); B = vec3(0.0, 1.0, 0.0); }
+          // block paving's pattern first: each block takes its own patch of the concrete scan (an offset per block), so
+          // the fetches every layer makes give the blocks their grain, pores and wear (Kobina, 25 Oct 2026: "close up
+          // pavement blocks texture"); the joints hide the seams between patches
+          float pvD = 1.0, pvCa = 1.0, pvSa = 0.0, pvFw = 1.0; vec2 pvDir = vec2(0.0); ivec3 pvId = ivec3(0); int pvPat = 0, pvScheme = 0;
+          if (pav) {
+            vec3 prm = vColor.rgb;
+            float ang = prm.r * 3.14159265, pg = floor(prm.g * 255.0 + 0.5);
+            pvPat = int(pg / 64.0) + 4 * int(mod(pg, 4.0)); pvScheme = int(mod(pg, 64.0) / 4.0);
+            if (pvPat == 3) { pvPat = 0; ang += 0.78539816; }       // herringbone laid at 45 degrees to the kerb
+            pvCa = cos(ang); pvSa = sin(ang);
+            mat2 R = mat2(pvCa, -pvSa, pvSa, pvCa);                 // map axes -> laying axes (x along the long side)
+            float U = pvPat == 1 ? 0.1125 : 0.1;                    // a unit: half a brick's length
+            vec2 per = pvPat == 1 ? vec2(0.45, 0.225) : vec2(0.4, 0.4);
+            vec2 C = R * vec2(uOrigin.x, -uOrigin.z);
+            vec2 K = floor(C / per);
+            vec2 p = (R * vec2(vRel.x, -vRel.z) + (C - K * per)) / U;
+            pvD = pvPat == 0 ? pvHerring(p, pvDir, pvId) : pvPat == 1 ? pvUni(p, pvDir, pvId) : pvPat == 4 ? pvBasket(p, pvDir, pvId)
+              : pvPat == 5 ? pvSlab(p, pvDir, pvId) : pvPat == 6 ? pvStack(p, pvDir, pvId) : pvStretcher(p, pvDir, pvId);
+            ivec2 k = ivec2(K);
+            // global brick id: a period shift is a whole number of lattice steps
+            if (pvPat == 0) pvId.xy += ivec2(2 * k.x + 2 * k.y, k.x - k.y);
+            else if (pvPat == 1) pvId.xy += ivec2(2 * k.x, 2 * k.y);
+            else if (pvPat == 4) pvId.xy += ivec2(2 * k.x, 2 * k.y);
+            else if (pvPat == 5) pvId.xy += k;
+            else pvId.xy += ivec2(2 * k.x, 4 * k.y);
+            pvFw = length(fwidth(p));                               // units per pixel
+            if (top) uv += vec2(pvRand(pvId, 11u), pvRand(pvId, 12u)) * 7.0;
+          }
+          #if DIRT_RELIEF > 0
+          // the relief of earth and gravel close up: the view ray steps down through the scan's height (its normal map's
+          // blue) until it meets the ground, and every fetch below takes the point it met (parallax occlusion)
+          if (top && (li == 6 || li == 7 || li == 9) && !turf) {
+            vec3 toC = cameraPosition - (vRel + uOrigin);
+            float dC = length(toC);
+            float relF = 1.0 - smoothstep(uReliefFar * 0.55, uReliefFar, dC);
+            if (relF > 0.0) {
+              vec3 Vw = toC / max(dC, 1e-3);
+              vec3 Vt = vec3(dot(Vw, T), dot(Vw, B), dot(Vw, nW));
+              float depthM = (li == 9 ? ${RELIEF_M[9]} : li == 7 ? ${RELIEF_M[7]} : ${RELIEF_M[6]}) * relF;
+              vec2 dTot = -Vt.xy / max(Vt.z, 0.3) * depthM / tile;
+              // (the height read a mip coarser than the colour: the relief's shape, not its grain, and half the bandwidth)
+              vec2 gx = dFdx(uv) * 2.0, gy = dFdy(uv) * 2.0;
+              #if DIRT_RELIEF <= 2
+              // High: offset mapping, the point the ray reaches at the depth the height says, refined once (two reads,
+              // no occlusion: stones stand out, nothing hides behind them)
+              vec2 cuv = uv;
+              for (int i = 0; i < DIRT_RELIEF; i++) cuv = uv + dTot * (1.0 - textureGrad(uNormal, vec3(cuv, lay), gx, gy).b);
+              uv = cuv;
+              #else
+              // Ultra: the ray steps down until it meets the ground. As many steps as the view needs: the full count at a
+              // grazing angle close up, a third looking down or at the end of the range, where the parallax is a few texels
+              float ns = max(3.0, float(DIRT_RELIEF) * mix(1.0, 0.35, clamp(Vt.z, 0.0, 1.0)) * mix(0.5, 1.0, relF));
+              vec2 dS = dTot / ns;
+              float hL = 1.0, hS = textureGrad(uNormal, vec3(uv, lay), gx, gy).b, pH = hS, pL = hL;
+              vec2 cuv = uv;
+              for (int i = 0; i < DIRT_RELIEF; i++) {
+                if (hS >= hL || float(i) >= ns) break;
+                pH = hS; pL = hL;
+                hL -= 1.0 / ns; cuv += dS;
+                hS = textureGrad(uNormal, vec3(cuv, lay), gx, gy).b;
+              }
+              // (between the last step above the ground and the first below it)
+              float a = hS - hL, b = pH - pL;
+              uv = cuv - dS * clamp(a / max(a - b, 1e-4), 0.0, 1.0);
+              #endif
+            }
+          }
+          #endif
           vec2 wxz = vRel.xz + uOrigin.xz;                                  // only for low-frequency noise
-          vec3 alb = texture(uAlbedo, vec3(uv, lay)).rgb;
+          // (the roads' grass is the terrain's: GRASS_MAIN fetches its own, not the road scan)
+          #if GRASS > 0
+          bool grassy = turf;
+          #else
+          bool grassy = false;
+          #endif
+          vec3 alb = grassy ? vec3(0.17) : texture(uAlbedo, vec3(uv, lay)).rgb;
           // Worn asphalt pays for its wear here: its stretch tones, dust and wheel tracks break the scan's tiling and
           // give the surface its large-scale variation, and the exposed aggregate is its close-range detail, so it
           // does without the second (anti-tiling) albedo sample, the macro noise and the three close-range detail
           // samples: four texture fetches a pixel near the camera, one beyond.
           #if ROAD_WEAR > 0
-          bool worn = top && li <= 2;
+          bool worn = (top && li <= 2) || grassy;
           #else
-          bool worn = false;
+          bool worn = grassy;
           #endif
           if (top && !worn) {
             vec2 uv2 = mat2(${ROT.c}, ${ROT.s}, ${-ROT.s}, ${ROT.c}) * ((uv - uOff[li].xz) * ${ROT.scale}) + uOff2[li];
@@ -569,8 +767,10 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
             float bl = smoothstep(0.3, 0.7, rnoise(wxz * 0.045 + 17.0));
             alb = mix(alb, alb2, bl);
           }
-          vec3 orm = texture(uOrm, vec3(uv, lay)).rgb;
-          vec3 tn = texture(uNormal, vec3(uv, lay)).xyz * 2.0 - 1.0;
+          vec3 orm = grassy ? vec3(1.0) : texture(uOrm, vec3(uv, lay)).rgb;
+          // (the normal's blue is the scan's height: z from x and y)
+          vec3 tn = vec3(0.0, 0.0, 1.0);
+          if (!grassy) { vec4 nt = texture(uNormal, vec3(uv, lay)); tn.xy = nt.xy * 2.0 - 1.0; tn.z = sqrt(max(0.04, 1.0 - dot(tn.xy, tn.xy))); }
           float macro = worn ? 0.5 : rnoise(wxz * 0.021) * 0.6 + rnoise(wxz * 0.13) * 0.4;
           vec3 toCam = cameraPosition - (vRel + uOrigin);
           float dist = length(toCam);
@@ -584,8 +784,8 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
             vec3 dA = texture(uAlbedo, vec3(duv, lay)).rgb, dM = textureLod(uAlbedo, vec3(0.5, 0.5, lay), 12.0).rgb;
             float r = dot(dA, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(dM, vec3(0.2126, 0.7152, 0.0722)));
             alb *= mix(1.0, clamp(r, 0.5, 1.6), nearF * 0.55);
-            vec3 dN = texture(uNormal, vec3(duv, lay)).xyz * 2.0 - 1.0;
-            tn = normalize(vec3(tn.xy + dN.xy * nearF * 0.7, tn.z));
+            vec2 dN = texture(uNormal, vec3(duv, lay)).xy * 2.0 - 1.0;
+            tn = normalize(vec3(tn.xy + dN * nearF * 0.7, tn.z));
           }
           vec3 wMul = vec3(1.0), wAdd = vec3(0.0); float wKeep = 1.0;
           vec2 slope = vec2(0.0), gS = vec2(1.0, 0.0), gT = vec2(0.0, 1.0);    // relief: slopes in road coordinates, the road's axes on the map
@@ -638,8 +838,12 @@ ${WEAR_MAIN}
           tn.xy *= mix(1.0, 0.35, farF);
           rough = mix(rough, max(rough, 0.85), smoothstep(80.0, 250.0, dist));
           // laterite: keep the scan's detail but pull its colour to the dry-season street tone (sRGB ~180,128,92)
-          if (li == 6 && !turf) { float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(alb, ll * vec3(1.62, 0.92, 0.6), 0.6); }
+          // (the red earth scan is near it already: a lighter pull than the old brown scan needed)
+          if (li == 6 && !turf) { float ll = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(alb, ll * vec3(1.62, 0.92, 0.6), 0.3); }
           vec3 base = mix(uFlat[li], alb * uTint[li], uTex) * wMul * wKeep + wAdd;
+          #if GRASS > 0
+${GRASS_MAIN}
+          #else
           if (turf) {
             // the terrain's grass greens (src/render/terrain.ts), in patches a few metres across; the scan's light and
             // dark stay as the grain. No fetch of its own: the scan and the noise are the ones every layer takes
@@ -651,9 +855,34 @@ ${WEAR_MAIN}
             base = mix(green * mix(1.0, clamp(tl, 0.55, 1.5), uTex), alb * uTint[li], smoothstep(0.3, 0.05, macro) * 0.7 * uTex);
             rough = 0.95;
           }
+          #endif
           #if ROAD_WEAR > 0
 ${KERB_MAIN}
           #endif
+          if (pitch) {
+            // field stones about 0.3 m across bedded in grey mortar, a tone per stone, dust in the joints; laid on the
+            // bank's slope, so drawn on the map's axes (stretched a fifth up the 1:1.5 slope). From afar their average
+            vec2 sp = wxz * 3.3;
+            vec2 si = floor(sp), sf = fract(sp), sid = si, near = vec2(0.5);
+            float d1 = 8.0, d2 = 8.0;
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+              vec2 g = vec2(float(x), float(y)), o = g + 0.15 + 0.7 * vec2(rhash(si + g), rhash(si + g + 17.31));
+              float d = length(o - sf);
+              if (d < d1) { d2 = d1; d1 = d; sid = si + g; near = o; } else if (d < d2) d2 = d;
+            }
+            float edge = (d2 - d1) * 0.5, fwS = fwidth(sp.x) + fwidth(sp.y);
+            float detailS = 1.0 - smoothstep(0.2, 0.7, fwS);
+            float mortar = 1.0 - smoothstep(0.045, 0.045 + fwS, edge);
+            float tS = rhash(sid + 5.3), gl = clamp(dot(alb, vec3(0.2126, 0.7152, 0.0722)) / 0.2, 0.6, 1.4);
+            vec3 stone = mix(vec3(0.15, 0.14, 0.11), vec3(0.33, 0.30, 0.24), tS) * gl;
+            vec3 mortarC = vec3(0.33, 0.32, 0.29) * mix(1.0, 0.7, smoothstep(0.5, 0.9, rnoise(wxz * 0.9 + 3.0)));
+            vec3 avgS = vec3(0.25, 0.23, 0.19);
+            base = mix(avgS, mix(stone, mortarC, mortar), detailS) * (1.0 - 0.25 * smoothstep(0.55, 0.9, rnoise(wxz * 0.15 + 21.0)));
+            // each stone domed a little, the joints recessed
+            vec2 dome = (sf - near) * (1.0 - mortar);
+            tn = normalize(vec3(tn.xy * 0.4 + vec2(dome.x, -dome.y) * 0.5 * detailS, 1.0));     // (tangent space: east, north)
+            rough = 0.93;
+          }
           if (panel && !top) {
             // 1.5 m panels in staggered rows, 2 cm joints, a tone per panel, rain streaks under the joints
             vec2 wp = vec2(abs(nW.x) > abs(nW.z) ? vRel.z + mod(uOrigin.z, 3.0) : vRel.x + mod(uOrigin.x, 3.0), vRel.y + uOrigin.y);
@@ -667,31 +896,16 @@ ${KERB_MAIN}
             float streak = smoothstep(0.55, 1.0, rnoise(vec2(wp.x * 3.0, wp.y * 0.25))) * (1.0 - f.y) * 0.25;
             base *= (0.9 + 0.16 * tonePanel) * (1.0 - 0.5 * joint) * (1.0 - streak);
           }
-          if (li == 5) {
-            // block paving: the vertex colour is the pattern, not a tint (src/gen/roads.ts paverParams)
+          if (pav) {
+            // block paving: the vertex colour is the pattern, not a tint (src/gen/roads.ts paverParams), worked out above
             vec3 prm = vColor.rgb;
             diffuseColor.rgb = vec3(1.0);
-            float ang = prm.r * 3.14159265, pg = floor(prm.g * 255.0 + 0.5);
-            int pat = int(pg / 64.0), scheme = int(mod(pg, 64.0) / 4.0);
-            if (pat == 3) { pat = 0; ang += 0.78539816; }       // herringbone laid at 45 degrees to the kerb
-            float ca = cos(ang), sa = sin(ang);
-            mat2 R = mat2(ca, -sa, sa, ca);                     // map axes -> laying axes (x along the long side)
-            float U = pat == 1 ? 0.1125 : 0.1;                  // a unit: half a brick's length
-            vec2 per = pat == 1 ? vec2(0.45, 0.225) : vec2(0.4, 0.4);
-            vec2 C = R * vec2(uOrigin.x, -uOrigin.z);
-            vec2 K = floor(C / per);
-            vec2 p = (R * vec2(vRel.x, -vRel.z) + (C - K * per)) / U;
-            vec2 dir; ivec3 id;
-            float d = pat == 0 ? pvHerring(p, dir, id) : pat == 1 ? pvUni(p, dir, id) : pvStretcher(p, dir, id);
-            ivec2 k = ivec2(K);
-            // global brick id: a period shift is a whole number of lattice steps
-            if (pat == 0) id.xy += ivec2(2 * k.x + 2 * k.y, k.x - k.y);
-            else if (pat == 1) id.xy += ivec2(2 * k.x, 2 * k.y);
-            else id.xy += ivec2(2 * k.x, 4 * k.y);
-            float fw = length(fwidth(p));                       // units per pixel
+            float d = pvD, fw = pvFw, ca = pvCa, sa = pvSa;
+            vec2 dir = pvDir; ivec3 id = pvId; int pat = pvPat, scheme = pvScheme;
             float detail = (1.0 - smoothstep(0.35, 1.1, fw)) * (top ? 1.0 : 0.0);
-            // colours (linear): grey concrete, faded terracotta, charcoal, ochre
+            // colours (linear): grey concrete, faded terracotta, charcoal, ochre, yellow, buff
             vec3 grey = vec3(0.19, 0.185, 0.172), red = vec3(0.25, 0.115, 0.085), dark = vec3(0.06, 0.059, 0.057), ochre = vec3(0.33, 0.2, 0.08);
+            vec3 yellow = vec3(0.42, 0.31, 0.06), buff = vec3(0.34, 0.28, 0.19), charcoal = vec3(0.075, 0.073, 0.07);
             float r1 = pvRand(id, 1u), r2 = pvRand(id, 2u);
             vec3 c0 = grey, cAvg = grey;
             if (scheme == 1) { c0 = red; cAvg = red; }
@@ -699,32 +913,63 @@ ${KERB_MAIN}
             else if (scheme == 3) { c0 = r2 < 0.18 ? dark : grey; cAvg = mix(grey, dark, 0.18); }
             else if (scheme == 4) { ivec2 b = (pat == 0 ? id.xy / ivec2(3) : id.xy / ivec2(3, 6)); bool odd = ((b.x + b.y) & 1) == 1; c0 = odd ? red : grey; cAvg = mix(grey, red, 0.5); }
             else if (scheme == 5) { c0 = r2 < 0.3 ? ochre : grey; cAvg = mix(grey, ochre, 0.3); }
+            else if (scheme == 6) { c0 = charcoal; cAvg = charcoal; }
+            else if (scheme == 7) { c0 = r2 < 0.5 ? yellow : grey; cAvg = mix(grey, yellow, 0.5); }
+            else if (scheme == 8) { c0 = r2 < 0.34 ? red : r2 < 0.67 ? yellow : grey; cAvg = (red + yellow + grey) / 3.0; }
+            else if (scheme == 9) { c0 = buff; cAvg = buff; }
             float tone = 0.8 + prm.b * 0.5;
             float r3 = pvRand(id, 5u);
             vec3 brick = c0 * (0.8 + 0.36 * r1) * tone * (r3 < 0.06 ? 0.72 : 1.0);    // the odd stained or newer brick
-            // joints: 6 mm, sand and laterite dust; chamfered edges 8 mm
+            // each block's grain: its patch of the concrete scan, as light and dark about the scan's own mean
+            float gl = dot(alb, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(textureLod(uAlbedo, vec3(0.5, 0.5, lay), 12.0).rgb, vec3(0.2126, 0.7152, 0.0722)));
+            brick *= mix(1.0, clamp(gl, 0.55, 1.5), 0.75 * uTex);
+            // joints: 6 mm, sand and laterite dust; chamfered edges 8 mm, worn and chipped here and there
             float jw = 0.03, bw = 0.08;
             float joint = 1.0 - smoothstep(jw - fw * 0.5, jw + fw * 0.5, d);
             float bevel = 1.0 - smoothstep(jw, bw, d);
+            float chip = smoothstep(0.62, 0.9, rnoise(wxz * 9.0 + vec2(float(id.x), float(id.y)) * 0.37)) * bevel;
             vec3 jointCol = vec3(0.07, 0.05, 0.038);
             float dust = smoothstep(0.45, 0.8, rnoise(wxz * 0.6 + 4.0)) * 0.5 + smoothstep(0.6, 0.9, rnoise(wxz * 3.1)) * 0.25;
             float grime = smoothstep(0.35, 0.85, rnoise(wxz * 0.22 + 9.0)) * 0.22 + smoothstep(0.55, 0.9, rnoise(wxz * 1.3 + 2.0)) * 0.12;
             vec3 dustCol = vec3(0.2, 0.12, 0.075);
-            vec3 near = mix(brick * (1.0 - 0.22 * bevel), jointCol, joint * 0.9);
-            near = mix(near, dustCol, dust * 0.4) * (1.0 - grime);
+            vec3 near = mix(brick * (1.0 - 0.22 * bevel) * (1.0 - 0.35 * chip), jointCol, joint * 0.9);
+            near = mix(near, dustCol, (dust * 0.4 + chip * 0.3) * (1.0 - joint));
+            near *= 1.0 - grime;
             // from afar: the average of bricks and joints, with the same dust and grime
             vec3 far = mix(cAvg * tone * 0.9, dustCol, dust * 0.35) * (1.0 - grime);
             alb = mix(far, near, detail);
             base = alb;
             rough = mix(0.88, mix(0.8 + 0.12 * r2, 0.97, joint), detail);
-            // chamfer and a slightly uneven bed: each brick tilts a little
+            // chamfer and a slightly uneven bed: each brick tilts a little; the scan's pores and pits on its face
             vec2 tilt = (vec2(pvRand(id, 3u), pvRand(id, 4u)) - 0.5) * 0.05;
             vec2 g = (dir * bevel * 0.55 + tilt) * detail;
             vec2 gm = vec2(ca * g.x - sa * g.y, sa * g.x + ca * g.y);   // laying axes -> map axes
-            tn = normalize(vec3(gm, 1.0));
+            tn = normalize(vec3(gm + tn.xy * 0.8 * detail * uTex * (1.0 - joint), 1.0));
             orm.r = mix(1.0, 0.7, joint * detail);
           }
-          float useTex = li == 5 ? 1.0 : uTex;                  // block paving is procedural: no texture needed
+          if (tactile) {
+            // blister paving (Kobina: "for blind people"): 400 mm flags, domes 25 mm across on 66.7 mm centres, in the
+            // vertex colour (buff or red) over the scan's grain. The origin is a whole number of flags and domes away
+            // (512 m = 1280 flags = 7680 domes), so the pattern needs no origin term
+            vec2 tp = vec2(vRel.x, -vRel.z);
+            vec2 dc = tp / 0.06667, dq = fract(dc) - 0.5;
+            vec2 fq = tp / 0.4, ff = fract(fq);
+            float fwT = fwidth(dc.x) + fwidth(dc.y);
+            float detailT = 1.0 - smoothstep(0.25, 0.7, fwT);
+            float rr = length(dq) * 0.06667 / 0.0125;                 // 1 at a dome's rim
+            float dome = (1.0 - smoothstep(0.85, 1.0, rr)) * detailT;
+            float fwF = fwidth(fq.x) + fwidth(fq.y);
+            float jointT = (1.0 - smoothstep(0.01, 0.01 + fwF, min(min(ff.x, 1.0 - ff.x), min(ff.y, 1.0 - ff.y)))) * (1.0 - smoothstep(0.05, 0.15, fwF));
+            float gt = dot(alb, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(textureLod(uAlbedo, vec3(0.5, 0.5, lay), 12.0).rgb, vec3(0.2126, 0.7152, 0.0722)));
+            base = vec3(0.55) * mix(1.0, clamp(gt, 0.6, 1.4), 0.6) * (1.0 - 0.45 * jointT) * (1.0 - 0.18 * smoothstep(0.7, 1.0, rr) * detailT);
+            vec2 dn = dq * dome * 1.6;
+            tn = normalize(vec3(dn.x + tn.x * 0.3, -dn.y + tn.y * 0.3, 1.0));
+            rough = mix(0.82, 0.7, dome);
+          }
+          float useTex = pav ? 1.0 : uTex;                      // block paving is procedural: its grain waits for the textures
+          #if GRASS > 0
+          if (grassy) useTex = uGrOn;                           // (the grass's normal is the terrain's scan's)
+          #endif
           diffuseColor.rgb *= base * (0.86 + 0.28 * macro) * mix(1.0, mix(1.0, orm.r, 0.55), useTex);
           // the mirage is a reflection: darker albedo, near-mirror roughness, the sky comes from the environment map
           diffuseColor.rgb *= 1.0 - 0.6 * mir;
@@ -736,7 +981,7 @@ ${KERB_MAIN}
           normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
         }`);
   };
-  m.customProgramCacheKey = () => `road-solid-${wear}`;
+  m.customProgramCacheKey = () => `road-solid-${wear}-${grass}-${relief}`;
   return m;
 }
 

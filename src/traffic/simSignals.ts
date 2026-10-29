@@ -36,10 +36,19 @@ export const simSignals = {
       w.postMessage({ type: 'sigProbe', id, x, y, reach } satisfies SimRequest);
     });
   },
+  /** the city's signals' timing as the lights show it (Signals.timingTable), with amber and all-red: given to the
+   *  simulation once it attaches (its lane graph has the timing signals.json had when it was made) */
+  city(timing: Float32Array, amber: number, allRed: number): void {
+    this.onAttach(() => worker!.postMessage({ type: 'sigCity', timing, amber, allRed } satisfies SimRequest));
+  },
   set(des: Uint32Array, stops: Float32Array, timing: Float32Array): void {
     worker?.postMessage({ type: 'sigSet', des, stops, timing } satisfies SimRequest);
   },
   clear(des: Uint32Array): void {
     if (des.length) worker?.postMessage({ type: 'sigClear', des } satisfies SimRequest);
+  },
+  /** the city's own stop lines on these directed edges turned off, or back on (src/traffic/headEdits.ts) */
+  off(des: Uint32Array, off: boolean): void {
+    if (des.length) worker?.postMessage({ type: 'sigOff', des, off } satisfies SimRequest);
   },
 };

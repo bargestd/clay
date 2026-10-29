@@ -18,6 +18,9 @@ const PATH_TOOLS: Record<string, string> = {
   'hedge.draw': 'hedge.draw',
   'drain.draw': 'drain.draw',
   'wall.draw': 'wall.draw',
+  'kerb.draw': 'kerb.draw',
+  'surface.draw': 'surface.draw',
+  'pavement.draw': 'pavement.draw',
   'place.powerline': 'place.powerline',
   'area.draw': 'area.draw',
   'place.water': 'place.water',
@@ -39,11 +42,16 @@ const cache = new Map<string, string>();
 /** the cursor for a path tool (null: not one) */
 export function pathCursor(tool: string): string | null {
   const icon = PATH_TOOLS[tool];
-  if (!icon) return null;
-  let c = cache.get(tool);
+  return icon ? pointerCursor(icon) : null;
+}
+
+/** his pointer with glyph `icon` small at its bottom right (empty: the pointer alone), for any tool that takes a point:
+ *  the car editor's line and vertex selection too (src/editor/ui/VehiclesLibrary.tsx) */
+export function pointerCursor(icon: string): string {
+  let c = cache.get(icon);
   if (c) return c;
   // (the glyph's shapes without its <svg>: drawn twice, its dark edge under it, as the pointer is)
-  const inner = hasIcon(icon)
+  const inner = icon && hasIcon(icon)
     ? renderToStaticMarkup(createElement(Icon, { name: icon, size: 24, strokeWidth: 2 })).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')
     : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="-2 -2 28 28" fill="none" stroke-linecap="round" stroke-linejoin="round">`
@@ -53,6 +61,6 @@ export function pathCursor(tool: string): string | null {
     + `<g transform="${GLYPH}" stroke="#ffffff" stroke-width="${glyphStroke(1.75)}">${inner}</g>`
     + `</svg>`;
   c = `url("data:image/svg+xml,${encodeURIComponent(svg)}") 2 2, crosshair`;
-  cache.set(tool, c);
+  cache.set(icon, c);
   return c;
 }

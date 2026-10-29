@@ -1,8 +1,10 @@
-"""Material texture arrays from CC0 ambientCG scans (downloaded on first use):
+"""Material texture arrays from CC0 scans, ambientCG's and Poly Haven's ("ph:" assets), downloaded on first use:
   roads  -> public/textures/roads_{albedo,albedo_etc1s,normal,orm}.ktx2   (layers: src/render/roadMaterial.ts ROAD_LAYERS)
   ground -> public/textures/ground_{albedo,normal,orm}.ktx2               (layers: ground.py classes, terrainMaterial.ts)
 2D arrays, mipmapped: albedo 1K (UASTC+RDO and ETC1S for roads, ETC1S for ground), normals 512 UASTC, AO/roughness
-512 ETC1S.
+512 ETC1S. The roads' normals carry the scan's height (its displacement map, each layer's own range) in their blue
+channel: the road shader rebuilds z from x and y, and steps through the height for the relief of earth and gravel
+close up (Kobina, 25 Oct 2026: "they look like flat picture").
 
 Run with Pillow available:  uv run --with pillow python -m accra_pipeline.textures
 """
@@ -10,6 +12,7 @@ from __future__ import annotations
 
 import glob
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -20,8 +23,10 @@ from PIL import Image
 from .fetch import CACHE, ROOT as PIPE_ROOT
 
 SRC = CACHE / "textures" / "ambientcg"
+PH = CACHE / "textures" / "polyhaven"
 WORK = CACHE / "textures" / "work"
-OUT = PIPE_ROOT.parent / "public" / "textures"
+# (TEXTURES_OUT: a staging folder, to copy from when the shaders that read the new layout land with them)
+OUT = Path(os.environ["TEXTURES_OUT"]) if os.environ.get("TEXTURES_OUT") else PIPE_ROOT.parent / "public" / "textures"
 BASISU = CACHE / "tools" / "basis_universal" / "bin" / "basisu"
 SIZE = 1024
 
@@ -33,9 +38,13 @@ LAYERS = [
     ("concrete", "Concrete048", None),
     ("concrete_old", "Concrete044D", None),
     ("pavers", "PavingStones128", None),
-    ("laterite", "Ground109", "laterite"),
-    ("gravel", "Gravel022", None),
+    # laterite roads, shoulders and grounds: compacted red earth, its grit and ruts (Poly Haven, Rob Tuytel, CC0)
+    ("laterite", "ph:red_dirt_mud_01", None),
+    ("gravel", "ph:gravel_road", None),
     ("concrete_clean", "Concrete034", None),
+    # rough laterite: dry clods, stones and hollows, for the uneven dirt roads (Poly Haven, Rob Tuytel, CC0), its
+    # colour remapped to laterite's as the old brown scan's was
+    ("laterite_rough", "ph:brown_mud_dry", "laterite"),
 ]
 
 
@@ -54,13 +63,13 @@ def laterite(rgb: np.ndarray) -> np.ndarray:
 
 # ground layers = ground.py classes 0..8 (9 = water is procedural)
 GROUND = [
-    ("laterite", "Ground109", "laterite"),
-    ("earth", "Ground103", None),
+    ("laterite", "ph:red_mud_stones", None),
+    ("earth", "ph:dry_ground_rocks", None),
     ("grass", "Grass004", None),
     ("leaves", "ScatteredLeaves009", None),
     ("sparse", "Ground013", None),
     ("sand", "Ground080", None),
-    ("mud", "Ground051", None),
+    ("mud", "ph:brown_mud_dry", None),
     ("rock", "Rock062", None),
     ("concrete", "Concrete047A", None),
 ]
@@ -83,9 +92,30 @@ def fetch_asset(asset: str) -> None:
     print(f"  fetched {asset} ({len(data) / 1e6:.1f} MB)", file=sys.stderr)
 
 
+PH_KIND = {"Color": "diff", "NormalGL": "nor_gl", "Roughness": "rough", "AmbientOcclusion": "ao", "Displacement": "disp"}
+
+
+def fetch_ph(asset: str, kind: str) -> Path:
+    """One map of a Poly Haven texture at 1K (CC0), unless it is cached."""
+    import urllib.request
+    m = PH_KIND[kind]
+    f = PH / asset / f"{asset}_{m}_1k.jpg"
+    if not f.exists():
+        f.parent.mkdir(parents=True, exist_ok=True)
+        url = f"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/{asset}/{asset}_{m}_1k.jpg"
+        req = urllib.request.Request(url, headers={"User-Agent": "accra-flight-pipeline/1.0"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            f.write_bytes(r.read())
+        print(f"  fetched {asset} {m}", file=sys.stderr)
+    return f
+
+
 def load(asset: str, kind: str, mode: str) -> Image.Image:
-    fetch_asset(asset)
-    f = glob.glob(str(SRC / asset / f"*_{kind}.jpg"))
+    if asset.startswith("ph:"):
+        f = [str(fetch_ph(asset[3:], kind))]
+    else:
+        fetch_asset(asset)
+        f = glob.glob(str(SRC / asset / f"*_{kind}.jpg"))
     if not f:
         raise FileNotFoundError(f"{asset} {kind}")
     im = Image.open(f[0]).convert(mode)
@@ -94,11 +124,11 @@ def load(asset: str, kind: str, mode: str) -> Image.Image:
 
 def run() -> None:
     build_set("roads", LAYERS, albedo_flags=[("albedo", ["-uastc", "-uastc_level", "2", "-uastc_rdo_l", "5", "-srgb"]),
-                                             ("albedo_etc1s", ["-q", "255", "-srgb"])])
+                                             ("albedo_etc1s", ["-q", "255", "-srgb"])], height=True)
     build_set("ground", GROUND, albedo_flags=[("albedo", ["-q", "255", "-srgb"])])
 
 
-def build_set(set_name: str, layers: list, albedo_flags: list) -> None:
+def build_set(set_name: str, layers: list, albedo_flags: list, height: bool = False) -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     OUT.mkdir(parents=True, exist_ok=True)
     albedo, normal, orm = [], [], []
@@ -107,6 +137,14 @@ def build_set(set_name: str, layers: list, albedo_flags: list) -> None:
         if xf == "laterite":
             c = laterite(c)
         n = load(asset, "NormalGL", "RGB")
+        if height:
+            # (the height in blue, stretched over the byte's range: the shader scales it per layer)
+            d = np.asarray(load(asset, "Displacement", "L")).astype(np.float32)
+            lo, hi = np.percentile(d, 0.5), np.percentile(d, 99.5)
+            d = np.clip((d - lo) / max(1.0, hi - lo) * 255.0, 0, 255).astype(np.uint8)
+            na = np.asarray(n).copy()
+            na[..., 2] = d
+            n = Image.fromarray(na)
         r = np.asarray(load(asset, "Roughness", "L"))
         try:
             ao = np.asarray(load(asset, "AmbientOcclusion", "L"))
@@ -133,7 +171,8 @@ def build_set(set_name: str, layers: list, albedo_flags: list) -> None:
         sizes[tag] = out.stat().st_size
         print(f"  {set_name}_{tag}.ktx2: {sizes[tag] / 1e6:.2f} MB", file=sys.stderr)
     (OUT / f"{set_name}.json").write_text(json.dumps({"layers": [n for n, _, _ in layers], "size": SIZE,
-                                                      "source": {n: f"ambientCG {a} (CC0)" for n, a, _ in layers},
+                                                      "source": {n: f"Poly Haven {a[3:]} (CC0)" if a.startswith("ph:") else f"ambientCG {a} (CC0)" for n, a, _ in layers},
+                                                      **({"normal_blue": "height"} if height else {}),
                                                       "bytes": sizes}, indent=1))
 
 

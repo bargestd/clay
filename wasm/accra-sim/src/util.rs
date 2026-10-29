@@ -14,6 +14,8 @@ pub fn hash32(mut x: u32) -> u32 {
 
 /// 0 .. 1 from a hash
 #[inline]
+/// (from the hash's top 24 bits: a hash shifted down first leaves this a fraction of its range, so take other bits of
+/// one by rotating it, `unit(h.rotate_right(k))`; 22 Oct 2026, every walker's speed came out within 0.95 to 1.02 m/s)
 pub fn unit(h: u32) -> f32 {
     (h >> 8) as f32 * (1.0 / 16_777_216.0)
 }

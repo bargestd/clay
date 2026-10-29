@@ -1,0 +1,9 @@
+/* the people viewer's (src/editor/ui/HumansLibrary.tsx): the clips as buttons in rows, the one playing marked, Mixamo's
+   motion capture tagged; a card's place-holder (no picture: the person is drawn large in the window) */
+.ppl-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 0 4px; }
+.ppl-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; line-height: 1.35;
+  color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border); cursor: pointer; white-space: nowrap; }
+.ppl-chip:hover { border-color: var(--accent); }
+.ppl-chip.on { border-color: var(--accent); background: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent) inset; }
+.ppl-chip-tag { font-size: 10px; letter-spacing: .02em; color: var(--muted); }
+.ppl-card .face-card-wait { display: grid; place-items: center; aspect-ratio: 16 / 10; color: var(--muted); background: var(--sunken); }

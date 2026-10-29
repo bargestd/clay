@@ -132,6 +132,43 @@ impl Graph {
     }
 
     /// Take run-time stop lines away (the city's own stay).
+    /// The city's approaches' timing as the game's lights have it (src/traffic/signals.ts timingTable: cycle, green
+    /// start, green, by approach in signals.json's order), and amber and all-red. traffic.bin's was written from
+    /// signals.json when the lane graph was made; one written since (the roads stage) left vehicles stopping on other
+    /// timings than the lights showed. False, and nothing changed, where the counts differ: the lane graph is older
+    /// than signals.json's sites.
+    pub fn signal_city(&mut self, timing: &[f32], amber: f32, all_red: f32) -> bool {
+        if timing.len() != self.appr_city * 3 {
+            return false;
+        }
+        self.appr[..timing.len()].copy_from_slice(timing);
+        self.amber = amber;
+        self.all_red = all_red;
+        true
+    }
+
+    /// The city's own stop lines (traffic.bin's) on these directed edges turned off (a junction whose traffic lights
+    /// were all taken out in the editor: it is crossed as an unsignalled one), or back on as they were.
+    pub fn signal_off(&mut self, des: &[u32], off: bool) {
+        for &de in des {
+            let (e, d) = ((de >> 1) as usize, (de & 1) as usize);
+            if e >= self.esig.len() {
+                continue;
+            }
+            if off {
+                if self.esig[e][d] != NO_SIG && (self.esig[e][d] as usize) < self.appr_city {
+                    self.sig_off.push((de, self.esig[e][d], self.esigs[e][d]));
+                    self.esig[e][d] = NO_SIG;
+                }
+            } else if let Some(k) = self.sig_off.iter().position(|o| o.0 == de) {
+                let (_, a, s) = self.sig_off.swap_remove(k);
+                self.esig[e][d] = a;
+                self.esigs[e][d] = s;
+            }
+        }
+    }
+
+    /// Take run-time stop lines away (the city's own stay: `signal_off` turns those off).
     pub fn signal_clear(&mut self, des: &[u32]) {
         for &de in des {
             let (e, d) = ((de >> 1) as usize, (de & 1) as usize);

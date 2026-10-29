@@ -13,6 +13,7 @@ export function toolBlocked(tool: ToolId | string): string {
   const q = host().q;
   switch (tool) {
     case 'wall.draw': return q.m5 ? '' : 'walls are built with the detailed buildings, on High and Ultra quality';
+    case 'place.gate': return q.m5 ? '' : 'gates are built with the walls, on High and Ultra quality';
     case 'place.plant': case 'paint.plant': case 'place.vegetation': return q.veg ? '' : 'the trees are off (Debug ▸ Trees turns them on)';
     case 'place.fx': return q.fx > 0 ? '' : 'effects are off at this quality';
     case 'place.flag': return q.flags > 0 ? '' : 'flags are drawn on High and Ultra quality';

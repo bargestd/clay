@@ -27,7 +27,8 @@ Layout (little-endian), after gunzip:
              parking, wander points, wander links
   f32 amber, f32 allRed                                                                          (60 bytes so far)
   nodes      f32 x, y
-  edges      32 bytes each (EDGE below; `built` is the building coverage round the road, 255 = half the ground)
+  edges      32 bytes each (EDGE below; `built` is the building coverage round the road, 255 = half the ground;
+             `nowalk` the sides nobody walks, their walking line over another road: bit 0 left, bit 1 right)
   first      i32 x, y per edge (dm): its first point
   delta      i16 dx, dy per further point (dm)
   deck z     per deck edge in edge order: i16 per point, cm above datum, -32768 = on the ground
@@ -72,6 +73,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+import shapely.ops
 from scipy import ndimage
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components, dijkstra
@@ -90,7 +92,7 @@ DRIVE = set(range(0, 14))                                   # motorway .. servic
 NO_SERVICE = {"parking_aisle", "driveway", "drive-through", "emergency_access"}
 # edge flags
 F_ONEWAY, F_ROUNDABOUT, F_DECK, F_HIGH, F_PAVED, F_STUB, F_KERB_L, F_KERB_R = 1, 2, 4, 8, 16, 32, 64, 128
-EDGE = struct.Struct("<IIIHBBBBBBBBHHHHBB")                 # a b p0 pn cls flags lanesF lanesB hw sh swL swR sigF sigB sigSF sigSB built pad
+EDGE = struct.Struct("<IIIHBBBBBBBBHHHHBB")                 # a b p0 pn cls flags lanesF lanesB hw sh swL swR sigF sigB sigSF sigSB built nowalk (bit 0 left, 1 right)
 assert EDGE.size == 32
 # spot kinds (src/workers/sim.worker.ts mirrors them)
 SPOT_STALL, SPOT_KIOSK, SPOT_STOP, SPOT_SHELTER = 0, 1, 2, 3
@@ -1027,13 +1029,58 @@ def run() -> None:
             if deg[o] == 1:
                 leaf.append(o)
 
+    # ---------------------------------------------------------------- the sides nobody walks: where a side's walking
+    # line (the middle of its sidewalk, its verge, or the edge of the carriageway itself on a minor road, as the
+    # simulation puts people: accra-sim ped.rs walk_off) runs over another road's carriageway at the same level, two
+    # ways mapped closer than their widths (Kobina, 22 Oct 2026: people "moving through the car": a sidewalk of one road
+    # lay on another's lanes). Junction ends left out (where roads meet, they do)
+    t_nw = time.time()
+    ground = [ei for ei, e in enumerate(edges) if e["z"] is None]
+    carr = [LineString(edges[ei]["pts"]).buffer(edges[ei]["hw"], cap_style="flat") for ei in ground]
+    ctree = shapely.STRtree(carr)
+    lines, owner = [], []
+    for ei in ground:
+        e = edges[ei]
+        line = LineString(e["pts"])
+        # (a short piece between two junctions close together, a dual carriageway's crossing, is looked at whole: its
+        # ends are all there is of it)
+        short = e["len"] < 14.0
+        trim = 0.0 if short else min(8.0, 0.3 * e["len"])
+        core = line if short else shapely.ops.substring(line, trim, e["len"] - trim)
+        for k, side in ((0, 1), (1, -1)):
+            sw = e["swL"] if side > 0 else e["swR"]
+            cls = e["cls"]
+            d = e["hw"] + sw * 0.5 if sw > 0.3 else (e["hw"] + 0.7 if cls <= 3 or 5 <= cls <= 9 else max(0.7, e["hw"] - 0.5))
+            off = core.offset_curve(d * side)
+            if off.is_empty or off.length < (2.0 if short else 6.0):
+                continue
+            lines.append(off)
+            owner.append((ei, k, short))
+    hit = defaultdict(float)
+    li, ci = ctree.query(lines, predicate="intersects")
+    pairs = [(a, b) for a, b in zip(li.tolist(), ci.tolist()) if ground[b] != owner[a][0]]
+    if pairs:
+        inter = shapely.intersection([lines[a] for a, _ in pairs], [carr[b] for _, b in pairs])
+        for (a, _), g in zip(pairs, inter):
+            hit[a] += g.length
+    for a, length in hit.items():
+        ei, k, short = owner[a]
+        if (length > 2.0 and length > 0.5 * lines[a].length) if short else (length > 6.0 and length > 0.25 * lines[a].length):
+            edges[ei]["nowalk"] = edges[ei].get("nowalk", 0) | (1 << k)
+            stats["sides_nobody_walks"] += 1
+    print(f"  traffic: {stats['sides_nobody_walks']} of {len(lines)} sides nobody walks (their walking line over another road) ({time.time() - t_nw:.0f} s)", flush=True)
+
     # ---------------------------------------------------------------- signals: each approach onto its edge
     tree = shapely.STRtree([LineString(e["pts"]) for e in edges])
     lines = tree.geometries
     appr = []
     boxes = []                                               # each signalised junction's box (no car parks in one)
     amber = all_red = 0.0
+    # (the roads stage writes signals.json into the live data folder; a run into a staging folder reads it from there,
+    # or the lane graph comes out with no signals and every vehicle drives through every red: 22 Oct 2026)
     sig_path = OUT.parent / "signals.json"
+    if not sig_path.exists():
+        sig_path = CACHE.parent.parent / "public" / "data" / "v1" / "signals.json"
     for e in edges:
         e["sig"] = [0xFFFF, 0xFFFF]; e["sigS"] = [0.0, 0.0]
     if sig_path.exists():
@@ -1229,9 +1276,11 @@ def run() -> None:
             deckz += [-32768 if z is None else int(round(min(320.0, max(-320.0, z)) * 100.0)) for z in e["z"]]
         sw = lambda v: min(255, dm(v))
         erec += EDGE.pack(e["a"], e["b"], p0, len(q), e["cls"], e["flags"], e["lanesF"], e["lanesB"], min(255, dm(e["hw"])), min(255, dm(e["sh"])),
-                          sw(e["swL"]), sw(e["swR"]), e["sig"][0], e["sig"][1], min(65535, dm(e["sigS"][0])), min(65535, dm(e["sigS"][1])), e["built"], 0)
+                          sw(e["swL"]), sw(e["swR"]), e["sig"][0], e["sig"][1], min(65535, dm(e["sigS"][0])), min(65535, dm(e["sigS"][1])), e["built"], e.get("nowalk", 0))
         p0 += len(q)
     n_deck = sum(1 for e in edges if e["z"] is not None)
+    if not appr:
+        raise RuntimeError(f"no signal approaches placed (signals.json: {sig_path}): the lane graph would have no lights")
     counts = (len(nodes), len(edges), p0, n_deck, len(appr), len(crossings), len(spots), len(birds))
     graph = b"".join([
         nodes.tobytes(), bytes(erec), np.array(first, "<i4").tobytes(), np.array(delta, "<i2").tobytes(),

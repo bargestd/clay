@@ -31,11 +31,14 @@ import { DK } from '../gen/roadKinds';
 import { CitySolid, CityDecals, WHITE, emitCurb as cityCurb, emitRiser, emitStrip, paintOf } from './cityMesh';
 import { isSealed, type RoadLook } from './look';
 import { L } from '../gen/roadKinds';
+import type { DropField } from '../gen/drops';
 
 /** the city's layout to lay the sides in (Quality.drawnLook): the flat surfaces (footways, verges, gutters, bays: the
  *  road material, with its polygon offset), the raised ones (kerbs, steps), the decals; road wear on or not; each road's
  *  look */
-export interface CitySides { flat: CitySolid; raised: CitySolid; decals: CityDecals; wear: boolean; looks: (id: string) => RoadLook }
+export interface CitySides { flat: CitySolid; raised: CitySolid; decals: CityDecals; wear: boolean; looks: (id: string) => RoadLook;
+  /** the dropped kerbs placed in the editor (src/gen/drops.ts), or null with none */
+  drops?: DropField | null }
 
 /** a tree on a road's side, as a placed plant (local metres); `id` road:<road>:<edge>:<side>:<n> */
 export interface SideTree { id: string; x: number; y: number; sp: number; k: number; tone: number }
@@ -179,6 +182,12 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
   const ss: number[] = [];
   for (let i = 0; i <= count; i++) ss.push((length * i) / Math.max(1, count));
   for (const s of bayBreakStations(bays, side)) if (s > 1e-6 && s < length - 1e-6) ss.push(s);
+  // and where the kerb passes a dropped kerb's breaks (its flush part, its tapers, its ramp's ends)
+  const drops = city?.drops && !city.drops.empty ? city.drops : null;
+  if (drops) {
+    const face = (s: number): [number, number] => { const fr = frameAt(frames, s), p = { x: fr.x + fr.nx * side * (half + 0.05), z: fr.z + fr.nz * side * (half + 0.05) }; return [p.x, -p.z]; };
+    for (const s of drops.stations(face, length, 1)) if (s > 1e-6 && s < length - 1e-6) ss.push(s);
+  }
   ss.sort((a, b) => a - b);
   const sList = ss.filter((s, i) => i === 0 || s - ss[i - 1] > 1e-4);
 
@@ -230,12 +239,16 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
     if (city) {
       const look = city.looks(edge.entityId);
       if (b.item === 'curb') {
-        cityCurb(city.raised, s, side, spec.curb, city.wear, baseS);
+        cityCurb(city.raised, s, side, spec.curb, city.wear, baseS, drops ? (q) => { const p = stationPoint(q, side, 0); return drops.kerb(p.x, -p.z); } : undefined);
         // a concrete gutter in front of a kerb that meets the road
         if (b === first && spec.curb.gutter) emitStrip(city.flat, s, side, -0.3, 0, 1, (q) => q.datumY + 0.012, { layer: L.concreteClean, col: () => WHITE, flagged: false });
       } else if (b.item === 'footway') {
-        emitStrip(city.flat, s, side, 0, b.to - b.from, 1, (q, o) => q.innerY + (q.outerY - q.innerY) * Math.min(1, o / Math.max(1e-6, q.pavedWidth)),
-          paintOf(spec.footway.pave, look, city.wear, spec.footway.pavers));
+        const w = b.to - b.from, lay = (q: BandStation, o: number) => q.innerY + (q.outerY - q.innerY) * Math.min(1, o / Math.max(1e-6, q.pavedWidth));
+        // (down to the road's level at a dropped kerb, split across so its ramp runs between the breaks)
+        const near = drops && s.some((q) => { const p = stationPoint(q, side, w / 2); return drops.near(p.x - w, -p.z - w, p.x + w, -p.z + w); }) ? drops : null;
+        const y = near ? (q: BandStation, o: number) => { const h = lay(q, o), p = stationPoint(q, side, o); return h - near.pave(p.x, -p.z) * Math.max(0, h - q.datumY - 0.01); } : lay;
+        emitStrip(city.flat, s, side, 0, w, near ? Math.max(1, Math.ceil(w / 0.4)) : 1, y, paintOf(spec.footway.pave, look, city.wear, spec.footway.pavers));
+        if (near) tactileStrips(city, s, side, w, y, near);
       } else if (b.item === 'plants' && spec.plants.ground !== 'terrain') {
         const w = b.to - b.from;
         emitStrip(city.flat, s, side, 0, w, Math.max(1, Math.ceil(w / 1.5)), (q, o) => { const p = stationPoint(q, side, o); return drape.sample(p.x, p.z) + 0.03; },
@@ -261,7 +274,13 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
     }
   }
   // ---- the steps between bands, the road's edge and the last band's outer edge: upright faces towards the lower side
+  // (a raised side's top lowered where a dropped kerb lowers its footway)
+  const walkRise = spec.on.curb ? spec.curb.h - CURB_BACK : 0;
   for (const run of [roadStep, ...steps]) {
+    if (drops && walkRise > 0.02) for (const p of run) {
+      const f = drops.pave(p.x, -p.z);
+      if (f > 0) { const d = f * (walkRise - 0.01); if (p.a > p.b) p.a = Math.max(p.b, p.a - d); else p.b = Math.max(p.a, p.b - d); }
+    }
     if (city) emitRiser(city.raised, run, side); else riser(surfaces, run, side);
   }
 
@@ -285,6 +304,30 @@ function side1(edge: RoadEdge, frames: readonly PathFrame[], length: number, bay
         k: Math.max(0, Math.min(31, Math.round(p.k + (rand() - 0.5) * 4 * p.jitter))), tone: rand() < 0.5 ? 0 : 1 });
     }
   }
+}
+
+/** blister paving on a footway where a dropped kerb lowers it: a strip a few millimetres over the paving for each run of
+ *  stations it covers, as deep as the drop's paving reaches across */
+function tactileStrips(city: CitySides, s: readonly BandStation[], side: -1 | 1, w: number, y: (q: BandStation, o: number) => number, drops: DropField): void {
+  let run: BandStation[] = [], col: [number, number, number] | null = null, depth = 0;
+  const flush = () => {
+    if (run.length >= 2 && col) { const c = col; emitStrip(city.flat, run, side, 0, depth, Math.max(1, Math.ceil(depth / 0.4)), (q, o) => y(q, o) + 0.006, { layer: L.tactile, col: () => c, flagged: false }); }
+    run = []; col = null; depth = 0;
+  };
+  for (let i = 0; i < s.length; i++) {
+    const q = s[i], next = s[i + 1];
+    // (a station's run takes it when the stretch to the next lies on the paving: its middle, 10 cm in)
+    const mid = next ? { ...q, x: (q.x + next.x) / 2, z: (q.z + next.z) / 2 } : q;
+    const p = stationPoint(mid, side, 0.1), c = drops.tactile(p.x, -p.z);
+    if (c) {
+      if (!run.length) col = c;
+      run.push(q);
+      let d = 0.1;
+      while (d + 0.1 <= w) { const r = stationPoint(mid, side, d + 0.1); if (!drops.tactile(r.x, -r.z)) break; d += 0.1; }
+      depth = Math.max(depth, Math.min(w, d + 0.05));
+    } else if (run.length) { run.push(q); flush(); }
+  }
+  flush();
 }
 
 /** an upright face along a run of steps: from height a to b at each, facing the lower side (out of the road, `side`,

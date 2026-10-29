@@ -145,6 +145,9 @@ pub struct Graph {
     pub esig: Vec<[u16; 2]>,
     pub esigs: Vec<[f32; 2]>,
     pub ebuilt: Vec<u8>,
+    /// the sides of an edge nobody walks (their walking line over another road's carriageway): bit 0 left of its
+    /// first-to-last direction, bit 1 right (traffic.py; 0 in a lane graph made before)
+    pub enowalk: Vec<u8>,
     pub elen: Vec<f32>,
     /// marked crossings on an edge: first index into `cross_s` (sorted by edge) and how many
     pub ecross: Vec<u32>,
@@ -196,6 +199,8 @@ pub struct Graph {
     pub appr: Vec<f32>,
     /// approaches from traffic.bin (those after them were set while the game runs: placed.rs)
     pub appr_city: usize,
+    /// the city's stop lines turned off while the game runs (placed.rs signal_off): directed edge, approach, stop line
+    pub sig_off: Vec<(u32, u16, f32)>,
     pub amber: f32,
     pub all_red: f32,
     pub sx: Vec<f32>,
@@ -301,6 +306,7 @@ impl Graph {
             g.esig.push([u16le(d, o + 22), u16le(d, o + 24)]);
             g.esigs.push([u16le(d, o + 26) as f32 * 0.1, u16le(d, o + 28) as f32 * 0.1]);
             g.ebuilt.push(d[o + 30]);
+            g.enowalk.push(d[o + 31]);
             o += 32;
         }
         let first = o;
@@ -1022,6 +1028,15 @@ impl Graph {
             a.ty = -a.ty;
             a
         }
+    }
+
+    /// a point `right` metres to the right of travel, without its height (z NaN)
+    #[inline]
+    pub fn at_lane_flat(&self, de: u32, s: f32, right: f32) -> At {
+        let mut a = self.at_de(de, s);
+        a.x += a.ty * right;
+        a.y -= a.tx * right;
+        a
     }
 
     /// a point `right` metres to the right of travel

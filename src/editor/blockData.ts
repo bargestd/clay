@@ -3,7 +3,7 @@
 // extension, src/editor/ext/plants/data.ts.)
 import { host } from './host';
 import { parseKey } from './modules/blocks';
-import type { BlockBuildings, BlockWalls, EditorRequest, EditorResponse } from '../workers/editor.worker';
+import type { BlockBuildings, BlockRoadBits, BlockWalls, EditorRequest, EditorResponse } from '../workers/editor.worker';
 
 let worker: Worker | null = null;
 let nextId = 1;
@@ -66,6 +66,29 @@ export function blockWalls(key: string): Promise<BlockWalls | null> {
 }
 
 export const loadedWalls = (key: string): BlockWalls | null => readyW.get(key) ?? null;
+
+const roadBits = new Map<string, Promise<BlockRoadBits | null>>();
+const readyR = new Map<string, BlockRoadBits | null>();
+
+/** a block's kerbs and street furniture (read once a session: the kerbs and furniture modules pick from them in any
+ *  block near the camera, isolated or not) */
+export function blockRoadBits(key: string): Promise<BlockRoadBits | null> {
+  let p = roadBits.get(key);
+  if (p) { roadBits.delete(key); roadBits.set(key, p); return p; }
+  const [ci, cj] = parseKey(key), h = host(), per = h.frame.chunksPerPack;
+  const file = h.manifest.packs.find((x) => x.i === Math.floor(ci / per) && x.j === Math.floor(cj / per))?.roads ?? null;
+  p = file
+    ? ask({ type: 'roadbits', dataRoot: h.dataRoot, file, ci, cj, centre: h.frame.chunkCentre(ci, cj) })
+      .then((r) => (r.type === 'roadbits' ? r.data : (console.error('block road bits', r), null)))
+    : Promise.resolve(null);
+  p.then((d) => { if (roadBits.get(key) === p) readyR.set(key, d); });
+  roadBits.set(key, p);
+  // (the blocks read longest ago go: a few dozen are kept)
+  while (roadBits.size > 48) { const old = roadBits.keys().next().value as string; roadBits.delete(old); readyR.delete(old); }
+  return p;
+}
+
+export const loadedRoadBits = (key: string): BlockRoadBits | null => readyR.get(key) ?? null;
 
 /** the Blocks panel's map: 25 m a pixel over the grid, painted once a session in the worker */
 export const MAP_WIDTH = 1280;

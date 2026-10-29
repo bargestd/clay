@@ -11,7 +11,9 @@
 import earcut from 'earcut';
 import { hash32, rand01 } from '../core/hash';
 import type { ChunkSlice, DecodedPack, RoadData } from '../data/pack';
+import type { BlockEdits, FurnEdit, KerbEdit, PaveLook, SurfArea, SurfEdit } from '../data/worldEdits';
 import { MESH_STEP, type TerrainSampler } from './terrainSampler';
+import { DropField } from './drops';
 import type { RoadZone } from '../roads/types';
 import { buildDeck, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
 import { DECAL_Y, DK, L, ROAD_Y, type Rgb } from './roadKinds';
@@ -27,6 +29,8 @@ export const FT = { streetlightDouble: 1, streetlightSolar: 2, busStopPole: 10, 
 const isTrade = (type: number): boolean => type >= 12 && type <= 16;
 
 const SHOULDER_Y = 0.035, KERB_H = 0.15, KERB_W = 0.18, SIDEWALK_Y = 0.18;
+/** a dropped kerb's upstand over the road where it is flush (m) */
+const FLUSH = 0.012;
 /** a median island's top: soil or paving a few centimetres under its kerbs' tops */
 const MEDIAN_Y = 0.11;
 /** a half-battered kerbstone's section: metres back from the road face, metres above the road surface */
@@ -238,13 +242,156 @@ function crossings(g: Grid, x0: number, y0: number, x1: number, y1: number, out:
 // ------------------------------------------------------------------------------------------------ helpers
 interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampler; g: Grid[]; bounds: [number, number, number, number]; seed: number;
   /** drape on the ground as it was beside a cutting (a ring's surface over the cutting it bridges: pack kind 3) */
-  high: boolean }
+  high: boolean;
+  /** the surfaces drawn in the editor that cut the city's away under them, and the dropped kerbs (null: none near) */
+  cut: Cutter | null; drop: DropField | null;
+  /** whether the polygon being draped is the city's (cut by the drawn surfaces) and raised (lowered by the drops) */
+  useCut: boolean; useDrop: boolean }
 
 function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler, salt: number): Ctx {
   const [ox, oy] = centre;
   return { rd: p.roads!, ox, oy, q: p.quant, t, g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
     bounds: [ox - chunk / 2, oy - chunk / 2, ox + chunk / 2, oy + chunk / 2],
-    seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false };
+    seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false, cut: null, drop: null, useCut: false, useDrop: false };
+}
+
+/** the editor's surfaces and dropped kerbs that reach this chunk, from its block and the eight about it (`round`) */
+function editsNear(c: Ctx, round: readonly (BlockEdits | undefined)[] | undefined): void {
+  if (!round) return;
+  const areas: SurfArea[] = [], drops = [];
+  for (const b of round) {
+    for (const a of b?.surfaces?.added ?? []) if (!a.hidden && !a.keep && a.rings[0]?.length >= 3) areas.push(a);
+    for (const d of b?.drops ?? []) if (!d.hidden) drops.push(d);
+  }
+  const [x0, y0, x1, y1] = c.bounds;
+  if (areas.length) { const cut = new Cutter(areas, x0 - 2, y0 - 2, x1 + 2, y1 + 2); if (!cut.empty) c.cut = cut; }
+  if (drops.length) { const d = new DropField(drops); if (d.near(x0 - 2, y0 - 2, x1 + 2, y1 + 2)) c.drop = d; }
+}
+
+/** rings as an edit keeps them ([x, y][] each) */
+const ringsFrom = (rings: [number, number][][]): Float64Array[] => rings.filter((r) => r.length >= 3).map((r) => Float64Array.from(r.flat()));
+
+/** a surface's rings and layer as the editor left them (null: taken out) */
+function surfOf(c: Ctx, k: number, ed: SurfEdit | undefined): { rings: Float64Array[]; layer: number } | null {
+  if (ed?.hidden) return null;
+  const rings = ed?.rings && ed.rings.length ? ringsFrom(ed.rings) : ringsOf(c, k);
+  return rings.length ? { rings, layer: ed?.mat ?? c.rd.rsMat[k] } : null;
+}
+
+/** the height a draped vertex of a surface `lift` m over the ground takes: lowered at a dropped kerb when raised */
+function liftAt(c: Ctx, x: number, y: number, lift: number): number {
+  const h = H(c, x, y) + lift;
+  if (!c.useDrop || !c.drop || lift <= ROAD_Y + 0.02) return h;
+  return h - c.drop.pave(x, y) * (lift - ROAD_Y - 0.01);
+}
+
+/**
+ * The surfaces drawn in the editor that cut the city's away (all but those kept over them): each as convex parts, for
+ * draped pieces to be cut by (a convex piece less a convex part is at most as many convex pieces as the part has
+ * edges), and its rings, for the edges of raised surfaces (which keep their faces only outside, and get faces where a
+ * cut runs through them).
+ */
+class Cutter {
+  readonly parts: { p: number[]; bb: [number, number, number, number] }[] = [];
+  readonly areas: { rings: Float64Array[]; bb: [number, number, number, number] }[] = [];
+  constructor(areas: readonly SurfArea[], x0: number, y0: number, x1: number, y1: number) {
+    for (const a of areas) {
+      const rings = ringsFrom(a.rings);
+      if (!rings.length) continue;
+      const bb = ringsBox(rings);
+      if (bb[0] > x1 || bb[2] < x0 || bb[1] > y1 || bb[3] < y0) continue;
+      this.areas.push({ rings, bb });
+      const flat: number[] = [], holes: number[] = [];
+      rings.forEach((r, i) => { if (i) holes.push(flat.length / 2); for (let k = 0; k < r.length; k++) flat.push(r[k]); });
+      const raw = earcut(flat, holes.length ? holes : undefined), tris: number[] = [];
+      for (let t = 0; t < raw.length; t += 3) {
+        const a0 = raw[t], b = raw[t + 1], d = raw[t + 2];
+        const ccw = (flat[2 * b] - flat[2 * a0]) * (flat[2 * d + 1] - flat[2 * a0 + 1]) - (flat[2 * b + 1] - flat[2 * a0 + 1]) * (flat[2 * d] - flat[2 * a0]) >= 0;
+        if (ccw) tris.push(a0, b, d); else tris.push(a0, d, b);
+      }
+      for (const poly of convexMerge(flat, tris)) {
+        const p: number[] = [];
+        for (const i of poly) p.push(flat[2 * i], flat[2 * i + 1]);
+        let px0 = Infinity, py0 = Infinity, px1 = -Infinity, py1 = -Infinity;
+        for (let i = 0; i < p.length; i += 2) { px0 = Math.min(px0, p[i]); px1 = Math.max(px1, p[i]); py0 = Math.min(py0, p[i + 1]); py1 = Math.max(py1, p[i + 1]); }
+        this.parts.push({ p, bb: [px0, py0, px1, py1] });
+      }
+    }
+  }
+  get empty(): boolean { return !this.parts.length; }
+
+  /** a convex piece less every part it meets (the piece itself when none) */
+  subtract(p: number[]): number[][] {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
+    let cur = [p];
+    for (const q of this.parts) {
+      if (q.bb[0] >= x1 || q.bb[2] <= x0 || q.bb[1] >= y1 || q.bb[3] <= y0) continue;
+      const next: number[][] = [];
+      for (const piece of cur) {
+        // (Q counter-clockwise: inside each edge is its left; what is right of an edge is outside Q)
+        let rest = piece;
+        const Q = q.p, n = Q.length / 2;
+        for (let e = 0; e < n && rest.length >= 6; e++) {
+          const ax = Q[2 * e], ay = Q[2 * e + 1], bx = Q[2 * ((e + 1) % n)], by = Q[2 * ((e + 1) % n) + 1];
+          const lx = -(by - ay), ly = bx - ax, c = lx * ax + ly * ay;
+          if (lx * lx + ly * ly < 1e-12) continue;
+          const out = clipConvex(rest, lx, ly, c);
+          if (out.length >= 6 && Math.abs(polyArea(out)) > 1e-4) next.push(out);
+          rest = clipConvex(rest, -lx, -ly, -c);
+        }
+      }
+      cur = next;
+      if (!cur.length) break;
+    }
+    return cur;
+  }
+
+  /** parts (t0, t1) of the segment p0-p1 outside every area, into `out` (flat pairs) */
+  outside(x0: number, y0: number, x1: number, y1: number, out: number[]): number[] {
+    out.length = 0;
+    const ts = [0, 1], bx0 = Math.min(x0, x1), bx1 = Math.max(x0, x1), by0 = Math.min(y0, y1), by1 = Math.max(y0, y1);
+    const near = this.areas.filter((a) => !(a.bb[0] > bx1 || a.bb[2] < bx0 || a.bb[1] > by1 || a.bb[3] < by0));
+    if (!near.length) { out.push(0, 1); return out; }
+    for (const a of near) crossT(x0, y0, x1, y1, a.rings, ts);
+    ts.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < ts.length; i++) {
+      const ta = ts[i], tb = ts[i + 1];
+      if (tb - ta < 1e-6) continue;
+      const tm = (ta + tb) / 2, mx = x0 + (x1 - x0) * tm, my = y0 + (y1 - y0) * tm;
+      if (near.some((a) => pointInRings(mx, my, a.rings))) continue;
+      if (out.length && out[out.length - 1] === ta) out[out.length - 1] = tb; else out.push(ta, tb);
+    }
+    return out;
+  }
+}
+
+function ringsBox(rings: Float64Array[]): [number, number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of rings) for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); y0 = Math.min(y0, r[i + 1]); y1 = Math.max(y1, r[i + 1]); }
+  return [x0, y0, x1, y1];
+}
+
+function polyArea(p: number[]): number {
+  let a = 0;
+  const n = p.length / 2;
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; }
+  return a / 2;
+}
+
+/** parameters in (0, 1) where the segment p0-p1 crosses the rings' edges, added to `out` */
+function crossT(x0: number, y0: number, x1: number, y1: number, rings: Float64Array[], out: number[]): void {
+  const dx = x1 - x0, dy = y1 - y0;
+  for (const r of rings) {
+    const n = r.length / 2;
+    for (let e = 0; e < n; e++) {
+      const ax = r[2 * e], ay = r[2 * e + 1], ex = r[2 * ((e + 1) % n)] - ax, ey = r[2 * ((e + 1) % n) + 1] - ay;
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((ax - x0) * ey - (ay - y0) * ex) / den, u = ((ax - x0) * dy - (ay - y0) * dx) / den;
+      if (t > 1e-6 && t < 1 - 1e-6 && u >= 0 && u <= 1) out.push(t);
+    }
+  }
 }
 
 function ringOf(c: Ctx, ringIndex: number): Float64Array {
@@ -271,6 +418,12 @@ function lineOf(c: Ctx, k: number): Float64Array {
     out[2 * s + 1] = c.oy + c.rd.lnVerts[(v0 + s) * 2 + 1] * c.q;
   }
   return out;
+}
+
+/** a kerb's line as the editor left it (src/data/worldEdits.ts KerbEdit: null, taken out), else the pack's */
+function kerbLineOf(c: Ctx, k: number, ed: KerbEdit | undefined): Float64Array | null {
+  if (ed?.hidden) return null;
+  return ed?.pts && ed.pts.length >= 2 ? Float64Array.from(ed.pts.flat()) : lineOf(c, k);
 }
 
 function signedArea(r: Float64Array): number {
@@ -428,15 +581,24 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
   const vid = (x: number, y: number): number => {
     const key = (Math.round(x * 100) + 4194304) * 8388608 + (Math.round(y * 100) + 4194304);
     let v = cache.get(key);
-    if (v === undefined) { v = s.v(x, y, H(c, x, y) + lift, layer, col); cache.set(key, v); }
+    if (v === undefined) { v = s.v(x, y, liftAt(c, x, y, lift), layer, col); cache.set(key, v); }
     return v;
   };
-  const pieces: number[][] = [];
+  let pieces: number[][] = [];
+  const cutting = c.useCut && c.cut;
   for (const poly of convexMerge(flat, tris)) {
     const pts: number[] = [];
     for (const i of poly) pts.push(flat[2 * i], flat[2 * i + 1]);
     // with road coordinates a piece is at most 15.6 m: they are linear across it, and a road curves
-    drapePieces(c, pts, LEVELS - 1, pieces, axes ? 2 : LEVELS);
+    // (the city's surfaces give way to the surfaces drawn over them in the editor)
+    for (const q of cutting ? cutting.subtract(pts) : [pts]) drapePieces(c, q, LEVELS - 1, pieces, axes ? 2 : LEVELS);
+  }
+  // a raised surface at a dropped kerb: broken on its ramps' lines, so each piece is planar where it slopes
+  const dropping = c.useDrop && c.drop && lift > ROAD_Y + 0.02 ? c.drop : null;
+  if (dropping) {
+    const split: number[][] = [];
+    for (const p of pieces) dropping.split(p, split);
+    pieces = split;
   }
   const st: number[] = [0, 0, 0, 0];
   // a piece of carriageway takes the road coordinates of the centre line it belongs to (and that road's wear
@@ -448,11 +610,15 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
   for (const { p, ax } of parts) {
     const ids: number[] = [];
     let cx = 0, cy = 0;
-    if (perPiece) {
+    if (perPiece || dropping) {
       for (let i = 0; i < p.length; i += 2) { cx += p[i]; cy += p[i + 1]; }
       cx /= p.length / 2; cy /= p.length / 2;
     }
-    if (perPiece || ax) {
+    // (blister paving on a dropped kerb's lowered part: its own vertices, in its layer and colour)
+    const tac = dropping ? dropping.tactile(cx, cy) : null;
+    if (tac) {
+      for (let i = 0; i < p.length; i += 2) ids.push(s.v(p[i], p[i + 1], liftAt(c, p[i], p[i + 1], lift), L.tactile, tac));
+    } else if (perPiece || ax) {
       const pc = ax ? ax.col : perPiece!(cx, cy);
       let lx = NaN, ly = NaN;
       for (let i = 0; i < p.length; i += 2) {
@@ -467,7 +633,7 @@ function drapePolygon(c: Ctx, rings: Float64Array[], s: Solid, layer: number, li
           axisAt(ax, x, y, true, st);
           ids.push(s.vr(x, y, H(c, x, y) + lift, layer, pc, st[0], st[1], ax.hw, ax.hw - Math.abs(st[1]) - (edges ? edges.dist(x, y) : EDGE_CAP)));
         }
-        else ids.push(s.v(x, y, H(c, x, y) + lift, layer, pc));
+        else ids.push(s.v(x, y, liftAt(c, x, y, lift), layer, pc));
         lx = x; ly = y;
       }
     } else {
@@ -530,6 +696,24 @@ function axisAt(a: Axis, px: number, py: number, open: boolean, out: number[]): 
     }
   }
   out[0] = bs; out[1] = bt; out[2] = Math.sqrt(best); out[3] = bi;
+}
+
+/**
+ * The chunk's carriageway centre lines for the game (wasm/accra-phys statics.rs ROAD_REC: a spawn goes on the nearest):
+ * per segment east and north at each end (m from the chunk's centre), half the width (m), then lanes | one-way << 4
+ * (the axis's low five bits; a one-way road's traffic goes along its line).
+ */
+export function carriageways(p: DecodedPack, s: ChunkSlice): Float32Array {
+  const rd = p.roads;
+  if (!rd?.lnAx) return new Float32Array(0);
+  const q = p.quant, V = rd.lnVerts, out: number[] = [];
+  for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
+    const a = rd.lnAx[k];
+    if (a < 0) continue;
+    const n = rd.lnLen[k], v0 = rd.lnVert[k], hw = Math.max(1, rd.lnW[k] / 20), f = rd.axA[a] & 31;
+    for (let i = v0; i + 1 < v0 + n; i++) out.push(V[2 * i] * q, V[2 * i + 1] * q, V[2 * i + 2] * q, V[2 * i + 3] * q, hw, f);
+  }
+  return new Float32Array(out);
 }
 
 // ------------------------------------------------------------------------------------------------ street lights
@@ -605,6 +789,27 @@ function busStopLook(ax: LampAxes, p: Float32Array, i: number): void {
   // (the pole left of the way's line: the traffic on that side comes against it, from ahead, so it faces ahead)
   const left = tx * (y - qy) - ty * (x - qx) > 0, f = left && !one ? 1 : -1;
   p[i + 4] = Math.atan2(tx * f, ty * f);
+}
+
+/**
+ * A piece of furniture as the editor changed it (src/data/worldEdits.ts FurnEdit): moved (on the ground there, as high
+ * over it as it stood), turned, and a street light's bracket, arms, lamps and panel (as src/render/streetLights.ts reads
+ * them: the type for one arm, two or the solar one, LAMP_ANGLED 2, LAMP_WHITE 4, LAMP_SOLAR 8 in the variant).
+ */
+function furnEdited(c: Ctx, p: Float32Array, i: number, ed: FurnEdit, onSidewalk: boolean): void {
+  const type = p[i];
+  if (ed.x !== undefined && ed.y !== undefined) {
+    p[i + 1] = ed.x; p[i + 2] = ed.y;
+    p[i + 3] = H(c, ed.x, ed.y) + (onSidewalk ? SIDEWALK_Y : type === FT.speedBump ? ROAD_Y : 0);
+  }
+  if (ed.hd !== undefined) p[i + 4] = (ed.hd * Math.PI) / 180;
+  if (type <= FT.streetlightSolar && (ed.style || ed.heads || ed.colour || ed.solar !== undefined)) {
+    const v = p[i + 5], angled = ed.style ? ed.style === 'angled' : (v & 2) !== 0;
+    const heads = ed.heads ?? (type === FT.streetlightDouble ? 2 : 1), solar = ed.solar ?? type === FT.streetlightSolar;
+    const white = ed.colour ? ed.colour === 'white' : ed.style ? angled || solar : (v & 4) !== 0;
+    p[i] = heads === 2 ? FT.streetlightDouble : solar ? FT.streetlightSolar : 0;
+    p[i + 5] = (v & 1) | (angled ? 2 : 0) | (white ? 4 : 0) | (solar ? 8 : 0);
+  }
 }
 
 /** the part of a convex polygon (flat x, y) where nx * x + ny * y <= c */
@@ -746,11 +951,12 @@ class EdgeIndex {
  * pavers in a 90-degree herringbone, faded terracotta or grey, interlocking zig-zag "uni" pavers, plain stretcher bond,
  * often in two colours.
  */
-export const PAVE = { herringbone: 0, uni: 1, stretcher: 2, herringbone45: 3 } as const;
+export const PAVE = { herringbone: 0, uni: 1, stretcher: 2, herringbone45: 3, basketweave: 4, slabs: 5, stack: 6 } as const;
+/** (g: the pattern's low two bits * 64 + the scheme (0..15) * 4 + its high two bits: sixteen patterns, sixteen schemes) */
 export function paverParams(angle: number, pattern: number, scheme: number, tone: number): Rgb {
   let a = angle % Math.PI;
   if (a < 0) a += Math.PI;
-  return [Math.round((a / Math.PI) * 255) % 256, pattern * 64 + scheme * 4, Math.max(0, Math.min(255, Math.round(tone * 255)))];
+  return [Math.round((a / Math.PI) * 255) % 256, (pattern & 3) * 64 + (scheme & 15) * 4 + ((pattern >> 2) & 3), Math.max(0, Math.min(255, Math.round(tone * 255)))];
 }
 
 /** pattern, scheme and tone of a stretch of paving: chosen per polygon from its position, so a street keeps one look */
@@ -800,15 +1006,23 @@ function ringCentre(r: Float64Array): [number, number] {
   return [x / n, y / n];
 }
 
-/** drape a paved polygon with per-piece laying directions (sidewalks) or one direction (squares) */
-function drapePavers(c: Ctx, rings: Float64Array[], s: Solid, lift: number, alongEdges: boolean): void {
+/** drape a paved polygon with per-piece laying directions (sidewalks) or one direction (squares); `look`: the design
+ *  the editor gave it (none: chosen from where it is) */
+function drapePavers(c: Ctx, rings: Float64Array[], s: Solid, lift: number, alongEdges: boolean, look?: PaveLook): void {
   const [cx, cy] = ringCentre(rings[0]);
-  const [pattern, scheme, tone] = paverStyle(cx, cy);
-  if (!alongEdges) {
-    drapePolygon(c, rings, s, L.pavers, lift, paverParams(principalAngle(rings[0]), pattern, scheme, tone));
+  const [pattern, scheme, tone] = look ? [look.pattern, look.scheme, look.tone] : paverStyle(cx, cy);
+  if (look?.angle !== undefined || !alongEdges) {
+    const a = look?.angle !== undefined ? (look.angle * Math.PI) / 180 : principalAngle(rings[0]);
+    drapePolygon(c, rings, s, L.pavers, lift, paverParams(a, pattern, scheme, tone));
     return;
   }
   drapePolygon(c, rings, s, L.pavers, lift, WHITE, (x, y) => paverParams(boundaryAngle(rings, x, y), pattern, scheme, tone));
+}
+
+/** a surface in its layer: block paving with its design, anything else plain */
+function drapeSurface(c: Ctx, rings: Float64Array[], s: Solid, layer: number, lift: number, alongEdges: boolean, look?: PaveLook): void {
+  if (layer === L.pavers) drapePavers(c, rings, s, lift, alongEdges, look);
+  else drapePolygon(c, rings, s, layer, lift, WHITE);
 }
 
 /**
@@ -933,19 +1147,26 @@ function zonedOut(c: Ctx, k: number): boolean {
 }
 
 // ------------------------------------------------------------------------------------------------ base
-export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler): RoadBase | null {
+/** `kerbs`: the block's kerbs as the editor changed them (their gully grates go with them) */
+export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler,
+  edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): RoadBase | null {
   const t0 = performance.now();
   const rd = p.roads;
-  if (!rd || (!s.surf.count && !s.line.count && !s.bridge.count)) return null;
+  const added = edits?.surfaces?.added?.filter((a) => !a.hidden && !a.raised && a.rings[0]?.length >= 3) ?? [];
+  if (!rd || (!s.surf.count && !s.line.count && !s.bridge.count && !added.length)) return null;
   const c = makeCtx(p, s, centre, chunk, t, 0);
+  editsNear(c, round);
   const solid = new Solid();
   const dec = new Decals();
+  const kerbs = edits?.kerbs, sEd = edits?.surfaces?.edits;
 
   // carriageway polygons of this chunk, for "is the other side of this edge more road?"
   const carriage: { k: number; rings: Float64Array[]; bb: [number, number, number, number] }[] = [];
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
     if (rd.rsKind[k] !== 0 && rd.rsKind[k] !== 3) continue;
-    const rings = ringsOf(c, k);
+    const sf = surfOf(c, k, sEd?.[k - s.surf.first]);
+    if (!sf) continue;
+    const rings = sf.rings;
     const r0 = rings[0];
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < r0.length; i += 2) { x0 = Math.min(x0, r0[i]); x1 = Math.max(x1, r0[i]); y0 = Math.min(y0, r0[i + 1]); y1 = Math.max(y1, r0[i + 1]); }
@@ -981,26 +1202,32 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
       });
     }
   }
+  // (the city's surfaces give way to the surfaces drawn over them in the editor, and take the editor's changes)
+  c.useCut = true;
   for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
     const kind = rd.rsKind[k];
     if (kind === 1) continue;                       // raised sidewalks are LOD0 detail
     if (kind === 4 && !MEDIANS) continue;
-    const rings = ringsOf(c, k);
-    const layer = rd.rsMat[k];
+    const ed = sEd?.[k - s.surf.first], sf = surfOf(c, k, ed);
+    if (!sf) continue;
+    const { rings, layer } = sf;
     if (kind === 4) {
       // a median island between two carriageways: paved where it is narrow, planted where it is wide. Flat, in this
-      // layer, so it is there from the air as well; the kerbs either side stand a little over it
-      if (layer === L.pavers) drapePavers(c, rings, solid, MEDIAN_Y, true);
-      else drapePolygon(c, rings, solid, L.turf, MEDIAN_Y, WHITE);
+      // layer, so it is there from the air as well; the kerbs either side stand a little over it (and come down with
+      // them at a dropped kerb)
+      c.useDrop = true;
+      if (layer === L.pavers) drapePavers(c, rings, solid, MEDIAN_Y, true, ed?.pave);
+      else drapePolygon(c, rings, solid, ed?.mat !== undefined ? layer : L.turf, MEDIAN_Y, WHITE);
+      c.useDrop = false;
       continue;
     }
     const worn = WEAR && (kind === 0 || kind === 3) && layer <= L.asphaltLight;        // asphalt: the shader draws its wear
     c.high = kind === 3;                            // a ring's surface over the cutting it bridges: level with the ring
-    if (layer === L.pavers) drapePavers(c, rings, solid, kind === 2 ? SHOULDER_Y : ROAD_Y, false);
+    if (layer === L.pavers) drapePavers(c, rings, solid, kind === 2 ? SHOULDER_Y : ROAD_Y, false, ed?.pave);
     else drapePolygon(c, rings, solid, layer, kind === 2 ? SHOULDER_Y : ROAD_Y, WHITE, undefined, worn ? axisIndex : undefined, edgeIndex);
     c.high = false;
     if (kind !== 0 || layer === L.concreteClean) continue;
-    const loose = layer === L.laterite || layer === L.gravel;
+    const loose = layer === L.laterite || layer === L.gravel || layer === L.lateriteRough;
     if (!worn) edgeDust(c, dec, rings, k, otherRoadAt, loose);      // the wear shader lays its own dust along the edges
     if (layer === L.laterite) scatterBlobs(c, rings, dec, 1 / 420, k, false, true);
     if (loose || worn) continue;
@@ -1009,6 +1236,13 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
       const density = layer === L.asphaltWorn ? 1 / 240 : layer === L.asphaltLight ? 1 / 380 : 1 / 2000;
       scatterBlobs(c, rings, dec, density, k, layer === L.asphalt);
     }
+  }
+  c.useCut = false;
+  // ---- the flat surfaces drawn in the editor (kept in this block): at the roads' level where they cut the city's
+  // away, a little over it where they are kept over it
+  for (const a of added) {
+    const rings = ringsFrom(a.rings);
+    if (rings.length) drapeSurface(c, rings, solid, a.mat, a.keep ? ROAD_Y + 0.008 : ROAD_Y, false, a.pave);
   }
 
   // ---- markings and ruts
@@ -1025,12 +1259,17 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     ribbonDecal(c, dec, pts, w / 2, dk, dk === DK.rut ? 255 : fade);
   }
 
-  // ---- gully grates along kerbs, manhole covers on centre lines
-  for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
-    const kind = rd.lnKind[k];
+  // ---- gully grates along kerbs (as the editor left them, and along the kerbs drawn there), manhole covers on centre lines
+  const kerbCount = s.line.count + (kerbs?.added?.length ?? 0);
+  for (let j = 0; j < kerbCount; j++) {
+    const k = s.line.first + j, add = j >= s.line.count ? kerbs!.added![j - s.line.count] : null;
+    if (add?.hidden || (add && add.pts.length < 2)) continue;
+    const kind = add ? LK.kerb : rd.lnKind[k];
     if (kind !== LK.kerb && kind !== LK.kerbPainted && kind !== LK.centreDash && kind !== LK.centreSolid) continue;
-    const pts = lineOf(c, k);
-    const total = polyLength(pts), kerb = kind === LK.kerb || kind === LK.kerbPainted;
+    const kerb = kind === LK.kerb || kind === LK.kerbPainted;
+    const pts = add ? Float64Array.from(add.pts.flat()) : kerb ? kerbLineOf(c, k, kerbs?.edits?.[j]) : lineOf(c, k);
+    if (!pts) continue;
+    const total = polyLength(pts);
     const step = kerb ? 26 : 70;
     const h0 = hash32((Math.imul(Math.round(pts[0] * 4), 73856093) ^ Math.imul(Math.round(pts[1] * 4), 19349663)) >>> 0);
     for (let d = 6 + rand01(h0, 9) * step; d < total - 2; d += step * (0.8 + 0.4 * rand01(h0 + Math.round(d), 11))) {
@@ -1051,7 +1290,9 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
 
   // ---- bridge decks: resolved against each other, then built
   const decks: Deck[] = [];
+  const railUp: number[] = [];
   for (let k = s.bridge.first; k < s.bridge.first + s.bridge.count; k++) {
+    if (rd.brKind[k] >= 3) { railUp.push(k); continue; }
     if (zonedOut(c, k)) continue;
     const d = deckOf(c, k);
     if (d) decks.push(d);
@@ -1059,6 +1300,11 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   resolveDecks(decks);
   const env = deckEnv(c, (x, y) => otherRoadAt(x, y, -1));
   for (const d of decks) buildDeck(env, solid, dec, d);
+  // ---- a railway up on its bridge and banks (pipeline railbridges.py): the structure and its ballast
+  for (const k of railUp) {
+    if (rd.brKind[k] === 3) railSpan(c, env, solid, dec, k);
+    else railBank(c, solid, k);
+  }
 
   // ---- rail ballast: a trapezoid bank of gravel
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
@@ -1190,54 +1436,288 @@ function deckEnv(c: Ctx, inRoad: (x: number, y: number) => boolean): DeckEnv {
   return { ground: (x, y) => H(c, x, y), inRoad, cut: (x, y) => onBorder(c, x, y, x, y) };
 }
 
+// ------------------------------------------------------------------------------------------------ railway bridges
+// A railway up on a bridge laid by hand (pipeline railbridges.py, from Street View): the span is a single-track deck
+// (src/gen/deck.ts, `track`), each bank a formation on earth slopes, stone-pitched by the abutment, which closes the
+// bank's end under the span with a concrete face. The ballast is laid on both here, the sleepers and rails in the detail.
+const BANK = { slope: 1.5, toeMax: 30, bury: 0.3, pitch: 14, wallW: 0.9, wallUp: 0.15, wallD: 0.45, flat: 0.06 };
+const BANK_TOP: Rgb = [196, 170, 150], PITCH_COL: Rgb = [255, 255, 255], WALL: Rgb = [178, 174, 166];
+/** the paint at an abutment's foot, bottom up: green to 1.2 m, gold to 2 m, red to 2.8 m (metres over the ground) */
+const FLAG_BANDS: [number, Rgb][] = [[1.2, [70, 140, 92]], [2.0, [236, 196, 70]], [2.8, [196, 70, 58]]];
+
+/** a railway record's line and its formation over the rendered terrain at each vertex (the pipeline's heights are
+ *  over its bilinear DTM), absolute; and its vertex flags */
+function railOf(c: Ctx, k: number): { pts: Float64Array; z: Float64Array; e: Float64Array; fl: Uint8Array } | null {
+  const rd = c.rd, n = rd.brLen[k], v0 = rd.brVert[k];
+  if (n < 2) return null;
+  const pts = new Float64Array(n * 2), z = new Float64Array(n), e = new Float64Array(n), fl = new Uint8Array(n);
+  const span = rd.brKind[k] === 3;
+  for (let i = 0; i < n; i++) {
+    const x = c.ox + rd.brVerts[(v0 + i) * 2] * c.q, y = c.oy + rd.brVerts[(v0 + i) * 2 + 1] * c.q;
+    pts[2 * i] = x; pts[2 * i + 1] = y;
+    // (a span as makeDeck lays it; a bank meets the ground where it comes down, a road's height over it before that)
+    e[i] = Math.max(0, rd.brZ[v0 + i] - c.t.heightAt(x, y));
+    z[i] = H(c, x, y) + (span ? Math.max(ROAD_Y + 0.02, e[i]) : e[i] < BANK.flat ? e[i] : Math.max(ROAD_Y, e[i]));
+    fl[i] = rd.brF[v0 + i];
+  }
+  return { pts, z, e, fl };
+}
+
+/** height at distance d along a polyline, from heights at its vertices */
+function heightsAlong(pts: Float64Array, zs: Float64Array): (d: number) => number {
+  const n = pts.length / 2, cum = new Float64Array(n);
+  for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[2 * i] - pts[2 * i - 2], pts[2 * i + 1] - pts[2 * i - 1]);
+  return (d: number) => {
+    if (d <= 0) return zs[0];
+    if (d >= cum[n - 1]) return zs[n - 1];
+    let i = 1;
+    while (cum[i] < d) i++;
+    const f = (d - cum[i - 1]) / Math.max(1e-9, cum[i] - cum[i - 1]);
+    return zs[i - 1] + (zs[i] - zs[i - 1]) * f;
+  };
+}
+
+/** a quad of map points, wound to face (fx, fy, fz) (the solid material draws front faces only) */
+function quadFacing(s: Solid, P: number[][], layer: number, col: Rgb, fx: number, fy: number, fz: number): void {
+  const [a, b, d] = [P[0], P[1], P[3]];
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+  const front = (uy * vz - uz * vy) * fx + (uz * vx - ux * vz) * fy + (ux * vy - uy * vx) * fz >= 0;
+  const id = P.map((p) => s.v(p[0], p[1], p[2], layer, col));
+  if (front) s.quad(id[0], id[1], id[2], id[3]); else s.quad(id[0], id[3], id[2], id[1]);
+}
+
+/** the ballast: a bank of gravel 3.2 m wide at its foot, 2.2 m on top, 0.24 m deep, on the formation `zAt(along)` */
+function ballastOn(c: Ctx, solid: Solid, pts: Float64Array, zAt: (d: number) => number): void {
+  let prev: number[] | null = null;
+  walk(c, pts, (x, y, nx, ny, a) => {
+    const h = zAt(a);
+    const cur = [solid.v(x + nx * 1.6, y + ny * 1.6, h + 0.01, L.gravel), solid.v(x + nx * 1.1, y + ny * 1.1, h + 0.24, L.gravel),
+      solid.v(x - nx * 1.1, y - ny * 1.1, h + 0.24, L.gravel), solid.v(x - nx * 1.6, y - ny * 1.6, h + 0.01, L.gravel)];
+    if (prev) { solid.quad(prev[0], prev[1], cur[1], cur[0]); solid.quad(prev[1], prev[2], cur[2], cur[1]); solid.quad(prev[2], prev[3], cur[3], cur[2]); }
+    prev = cur;
+  });
+}
+
+/** a railway's span: the deck builder's single-track deck (parapet railings, a pier clear of the roads under it), its
+ *  ballast on top */
+function railSpan(c: Ctx, env: DeckEnv, solid: Solid, dec: Decals, k: number): void {
+  const r = railOf(c, k);
+  if (!r) return;
+  const x: number[] = [], y: number[] = [], e: number[] = [];
+  for (let i = 0; i < r.e.length; i++) { x.push(r.pts[2 * i]); y.push(r.pts[2 * i + 1]); e.push(r.z[i] - H(c, r.pts[2 * i], r.pts[2 * i + 1])); }
+  const d = makeDeck({ k, W: c.rd.brW[k] / 10, span: true, track: true, layer: L.gravel, lanes: 0, oneway: false, x, y, e }, env);
+  if (!d) return;
+  buildDeck({ ...env, edge: 'rail' }, solid, dec, d);
+  ballastOn(c, solid, r.pts, heightsAlong(r.pts, r.z));
+}
+
+/** a railway's bank: the formation (laterite, the ballast on it), the slopes down to the ground either side at 1:1.5
+ *  (stone-pitched near the abutment, grass beyond) and, at the abutment, a concrete face over the bank's whole end */
+function railBank(c: Ctx, solid: Solid, k: number): void {
+  const r = railOf(c, k);
+  if (!r) return;
+  const n = r.e.length, hb = c.rd.brW[k] / 20;
+  const cum = new Float64Array(n);
+  for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(r.pts[2 * i] - r.pts[2 * i - 2], r.pts[2 * i + 1] - r.pts[2 * i - 1]);
+  const total = cum[n - 1];
+  const abut0 = (r.fl[0] & 4) !== 0, abut1 = (r.fl[n - 1] & 4) !== 0;
+  // per vertex: centre, unit left normal (mitred), the toes either side
+  const sec: { x: number; y: number; z: number; nx: number; ny: number; up: boolean; o: [number, number]; g: [number, number] }[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = r.pts[2 * i], y = r.pts[2 * i + 1];
+    const p = Math.max(0, i - 1), q = Math.min(n - 1, i + 1);
+    let tx = r.pts[2 * q] - r.pts[2 * p], ty = r.pts[2 * q + 1] - r.pts[2 * p + 1];
+    const tl = Math.hypot(tx, ty) || 1;
+    tx /= tl; ty /= tl;
+    const nx = -ty, ny = tx, z = r.z[i];
+    const o: [number, number] = [hb, hb], g: [number, number] = [0, 0];
+    for (const [j, sd] of [[0, 1], [1, -1]] as const) {
+      // out to where the slope meets the ground (twice: the ground at the first guess's toe)
+      let off = hb + BANK.slope * Math.max(0, z - H(c, x + nx * sd * hb, y + ny * sd * hb));
+      for (let it = 0; it < 2; it++) off = Math.min(hb + BANK.toeMax, hb + BANK.slope * Math.max(0, z - H(c, x + nx * sd * off, y + ny * sd * off)));
+      o[j] = off; g[j] = H(c, x + nx * sd * off, y + ny * sd * off);
+    }
+    sec.push({ x, y, z, nx, ny, up: r.e[i] >= BANK.flat, o, g });
+  }
+  const pitched = (i: number) => (abut0 && cum[i] < BANK.pitch) || (abut1 && total - cum[i] < BANK.pitch);
+  const P = (i: number, off: number, h: number) => [sec[i].x + sec[i].nx * off, sec[i].y + sec[i].ny * off, h];
+  for (let i = 1; i < n; i++) {
+    const a = sec[i - 1], b = sec[i];
+    if (!a.up && !b.up) continue;                   // (where it has come down, the ballast alone, on the ground)
+    // the formation's top, facing up
+    quadFacing(solid, [P(i - 1, hb, a.z), P(i - 1, -hb, a.z), P(i, -hb, b.z), P(i, hb, b.z)], L.laterite, BANK_TOP, 0, 0, 1);
+    // the slopes, facing out and up
+    const layer = pitched(i - 1) || pitched(i) ? L.pitch : L.turf;
+    for (const [j, sd] of [[0, 1], [1, -1]] as const) {
+      const fx = (a.nx + b.nx) * sd, fy = (a.ny + b.ny) * sd;
+      quadFacing(solid, [P(i - 1, sd * hb, a.z), P(i, sd * hb, b.z), P(i, sd * b.o[j], b.g[j] - BANK.bury), P(i - 1, sd * a.o[j], a.g[j] - BANK.bury)],
+        layer, PITCH_COL, fx, fy, 1);
+    }
+  }
+  // the abutments: a concrete wall across the bank's end, its foot painted in the flag's bands (Street View, Liberation
+  // Road), and beyond its sides the slopes turning to spill towards the road as stone-pitched cones, as far as the
+  // room in front of it allows (pipeline railbridges.py, flag bits 4-7), a concrete wing closing each cone's inner side
+  for (const [i, nb, on] of [[0, 1, abut0], [n - 1, n - 2, abut1]] as const) {
+    if (!on) continue;
+    const a = sec[i];
+    // out of the bank, towards the span
+    let ux = a.x - sec[nb].x, uy = a.y - sec[nb].y;
+    const ul = Math.hypot(ux, uy) || 1;
+    ux /= ul; uy /= ul;
+    const room = ((r.fl[i] >> 4) & 15) * 0.5, ww = hb + BANK.wallW, top = a.z + BANK.wallUp;
+    const at = (off: number, du: number, h: number) => [a.x + a.nx * off + ux * du, a.y + a.ny * off + uy * du, h];
+    const g = (p: number[]) => H(c, p[0], p[1]) - BANK.bury;
+    // the wall's face, in bands up from the ground at its two ends
+    const gl = H(c, a.x + a.nx * ww, a.y + a.ny * ww), gr = H(c, a.x - a.nx * ww, a.y - a.ny * ww);
+    let h0l = gl - BANK.bury, h0r = gr - BANK.bury;
+    for (const [up, col] of FLAG_BANDS) {
+      const h1l = Math.min(top, gl + up), h1r = Math.min(top, gr + up);
+      if (h1l > h0l && h1r > h0r) quadFacing(solid, [at(ww, 0, h0l), at(ww, 0, h1l), at(-ww, 0, h1r), at(-ww, 0, h0r)], L.concreteOld, col, ux, uy, 0);
+      h0l = Math.max(h0l, h1l); h0r = Math.max(h0r, h1r);
+    }
+    if (top > h0l || top > h0r) quadFacing(solid, [at(ww, 0, h0l), at(ww, 0, top), at(-ww, 0, top), at(-ww, 0, h0r)], L.concreteOld, WALL, ux, uy, 0);
+    quadFacing(solid, [at(ww, 0, top), at(-ww, 0, top), at(-ww, -BANK.wallD, top), at(ww, -BANK.wallD, top)], L.concreteOld, WALL, 0, 0, 1);
+    for (const [j, sd] of [[0, 1], [1, -1]] as const) {
+      const O = a.o[j], gt = a.g[j] - BANK.bury;
+      // the slope's end at the bank's last section: from its edge (hb, z) to its toe (O, gt)
+      const zs = (off: number) => (O - hb < 1e-3 ? a.z : a.z + ((off - hb) / (O - hb)) * (gt - a.z));
+      // the wall's side above that slope
+      const zw = Math.max(zs(ww), gt);
+      quadFacing(solid, [at(sd * ww, 0, top), at(sd * ww, 0, zw), at(sd * ww, -BANK.wallD, zw), at(sd * ww, -BANK.wallD, top)], L.concreteOld, WALL, a.nx * sd, a.ny * sd, 0);
+      if (O <= ww + 0.05) continue;
+      // the cone: strips from the wall out to the toe, each spilling forward by its height over the ground at 1:1.5
+      const K = 4;
+      let prevT: number[] | null = null, prevF: number[] | null = null;
+      for (let q = 0; q <= K; q++) {
+        const off = ww + ((O - ww) * q) / K;
+        const T = at(sd * off, 0, Math.max(zs(off), gt));
+        const f = Math.min(room, BANK.slope * Math.max(0, T[2] - H(c, T[0], T[1])));
+        const F = at(sd * off, f, 0);
+        F[2] = g(F);
+        if (q === 0 && f > 0.05) {
+          // the wing: the cone's inner side, from the wall's corner to the cone's foot
+          const C = at(sd * ww, 0, gl * (sd > 0 ? 1 : 0) + gr * (sd > 0 ? 0 : 1) - BANK.bury);
+          quadFacing(solid, [T, F, C, C], L.concreteOld, WALL, -a.nx * sd, -a.ny * sd, 0);
+        }
+        if (prevT && prevF) quadFacing(solid, [prevT, T, F, prevF], L.pitch, PITCH_COL, ux, uy, 0.8);
+        prevT = T; prevF = F;
+      }
+    }
+  }
+  ballastOn(c, solid, r.pts, heightsAlong(r.pts, r.z));
+}
+
 // ------------------------------------------------------------------------------------------------ detail (LOD0)
+/** `edits`: the block's edits (src/data/worldEdits.ts): its kerbs changed, taken out or drawn, its furniture moved,
+ *  turned, changed or taken out */
 export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler,
-  clear?: ((x: number, y: number) => boolean) | null): RoadDetail | null {
+  clear?: ((x: number, y: number) => boolean) | null, edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): RoadDetail | null {
   const t0 = performance.now();
   const rd = p.roads;
   if (!rd) return null;
   const c = makeCtx(p, s, centre, chunk, t, 0x5bd1);
+  editsNear(c, round);
   const solid = new Solid();
   const mask = new Solid();
-  const ts: number[] = [];
+  const ts: number[] = [], keep: number[] = [];
+  const sEd = edits?.surfaces?.edits;
 
   // ---- raised sidewalks: top surface + side faces on real edges
   const side: Rgb = [200, 196, 190];
-  for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
-    if (rd.rsKind[k] !== 1) continue;
-    const rings = ringsOf(c, k);
-    // every raised sidewalk is block paving (the pipeline's concrete ones read as plain slabs; Kobina, 8 Oct)
-    drapePavers(c, rings, solid, SIDEWALK_Y, true);
+  /** a raised surface's side face along x0,y0-x1,y1 (the surface on its left when `leftIsInside`), from under the
+   *  ground to its top, the top lowered where a dropped kerb lowers the surface */
+  const face = (x0: number, y0: number, x1: number, y1: number, leftIsInside: boolean, lift: number) => {
+    let pb = -1, pt = -1;
+    const step = (f: number) => {
+      const x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, h = H(c, x, y);
+      const b = solid.v(x, y, h - 0.05, L.concreteOld, side), tp = solid.v(x, y, liftAt(c, x, y, lift), L.concreteOld, side);
+      // outward = to the right of the edge when the surface is on its left
+      if (pb >= 0) { if (leftIsInside) solid.quad(pb, b, tp, pt); else solid.quad(b, pb, pt, tp); }
+      pb = b; pt = tp;
+    };
+    lineSteps(c, x0, y0, x1, y1, ts);
+    if (c.drop) { c.drop.breaks(x0, y0, x1, y1, ts); ts.sort((a, b) => a - b); }
+    step(0);
+    for (const f of ts) step(f);
+    step(1);
+  };
+  /** the side faces of a raised surface's rings: where it is the city's, only outside the surfaces drawn over it, and
+   *  along the edges of those that cut through it */
+  const faces = (rings: Float64Array[], lift: number, cut: boolean) => {
+    c.useDrop = true;
     rings.forEach((r, ri) => {
       const leftIsInside = (ri === 0) === (signedArea(r) > 0);
       const n = r.length / 2;
       for (let e = 0; e < n; e++) {
         const x0 = r[2 * e], y0 = r[2 * e + 1], x1 = r[2 * ((e + 1) % n)], y1 = r[2 * ((e + 1) % n) + 1];
         if (Math.hypot(x1 - x0, y1 - y0) < 0.05 || onBorder(c, x0, y0, x1, y1)) continue;
-        let pb = -1, pt = -1;
-        const step = (f: number) => {
-          const x = x0 + (x1 - x0) * f, y = y0 + (y1 - y0) * f, h = H(c, x, y);
-          const b = solid.v(x, y, h - 0.05, L.concreteOld, side), tp = solid.v(x, y, h + SIDEWALK_Y, L.concreteOld, side);
-          // outward = to the right of the edge when the sidewalk is on its left
-          if (pb >= 0) { if (leftIsInside) solid.quad(pb, b, tp, pt); else solid.quad(b, pb, pt, tp); }
-          pb = b; pt = tp;
-        };
-        step(0);
-        for (const f of lineSteps(c, x0, y0, x1, y1, ts)) step(f);
-        step(1);
+        if (!cut || !c.cut) { face(x0, y0, x1, y1, leftIsInside, lift); continue; }
+        c.cut.outside(x0, y0, x1, y1, keep);
+        for (let i = 0; i < keep.length; i += 2) {
+          const ta = keep[i], tb = keep[i + 1];
+          face(x0 + (x1 - x0) * ta, y0 + (y1 - y0) * ta, x0 + (x1 - x0) * tb, y0 + (y1 - y0) * tb, leftIsInside, lift);
+        }
       }
     });
+    // (a drawn surface cutting through it: its edges inside the surface, faced away from it)
+    if (cut && c.cut) {
+      const bb = ringsBox(rings), ins: number[] = [];
+      for (const a of c.cut.areas) {
+        if (a.bb[0] > bb[2] || a.bb[2] < bb[0] || a.bb[1] > bb[3] || a.bb[3] < bb[1]) continue;
+        a.rings.forEach((r, ri) => {
+          // the cut's inside is on its edge's left for its outer ring (counter-clockwise), right for its holes: the
+          // raised surface is on the other side
+          const cutLeft = (ri === 0) === (signedArea(r) > 0);
+          const n = r.length / 2;
+          for (let e = 0; e < n; e++) {
+            const x0 = r[2 * e], y0 = r[2 * e + 1], x1 = r[2 * ((e + 1) % n)], y1 = r[2 * ((e + 1) % n) + 1];
+            ins.length = 0; ins.push(0, 1);
+            crossT(x0, y0, x1, y1, rings, ins);
+            ins.sort((a2, b2) => a2 - b2);
+            for (let i = 0; i + 1 < ins.length; i++) {
+              const ta = ins[i], tb = ins[i + 1], tm = (ta + tb) / 2;
+              if (tb - ta < 1e-4 || !pointInRings(x0 + (x1 - x0) * tm, y0 + (y1 - y0) * tm, rings)) continue;
+              face(x0 + (x1 - x0) * ta, y0 + (y1 - y0) * ta, x0 + (x1 - x0) * tb, y0 + (y1 - y0) * tb, !cutLeft, lift);
+            }
+          }
+        });
+      }
+    }
+    c.useDrop = false;
+  };
+  for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
+    if (rd.rsKind[k] !== 1) continue;
+    const ed = sEd?.[k - s.surf.first], sf = surfOf(c, k, ed);
+    if (!sf) continue;
+    // every raised sidewalk is block paving (the pipeline's concrete ones read as plain slabs; Kobina, 8 Oct), unless
+    // the editor made it of something else
+    c.useCut = c.useDrop = true;
+    drapeSurface(c, sf.rings, solid, ed?.mat ?? L.pavers, SIDEWALK_Y, true, ed?.pave);
+    c.useCut = c.useDrop = false;
+    faces(sf.rings, SIDEWALK_Y, true);
+  }
+  // ---- the raised surfaces drawn in the editor (kept in this block): pavements a kerb's height up, faced all round
+  for (const a of edits?.surfaces?.added ?? []) {
+    if (a.hidden || !a.raised) continue;
+    const rings = ringsFrom(a.rings);
+    if (!rings.length) continue;
+    c.useDrop = true;
+    drapeSurface(c, rings, solid, a.mat, SIDEWALK_Y, true, a.pave);
+    c.useDrop = false;
+    faces(rings, SIDEWALK_Y, false);
   }
 
   // ---- kerbs (carriageway on the left of the line): road face, top, back. About one kerb line in five is painted in
   // 1 m blocks, black-and-yellow or black-and-white (roundabouts, medians and junctions in the reference pass).
   const kerbCol: Rgb = [196, 194, 188];
+  /** how far down the kerb is here (0 as laid .. 1 flush at a dropped kerb) */
+  const kerbDrop = (x: number, y: number) => (c.drop ? c.drop.kerb(x, y) : 0);
   const kerbRun = (pts: Float64Array, col: Rgb) => {
     let prev: number[] | null = null;
     walk(c, pts, (x, y, nx, ny, _along, h) => {
-      const rx = x - nx * KERB_W, ry = y - ny * KERB_W, hr = H(c, rx, ry);
-      const cur = [solid.v(x, y, h + ROAD_Y - 0.02, L.concreteClean, col), solid.v(x, y, h + ROAD_Y + KERB_H, L.concreteClean, col),
-        solid.v(rx, ry, hr + ROAD_Y + KERB_H, L.concreteClean, col), solid.v(rx, ry, hr - 0.05, L.concreteClean, col)];
+      const rx = x - nx * KERB_W, ry = y - ny * KERB_W, hr = H(c, rx, ry), f = kerbDrop(x, y), top = KERB_H * (1 - f) + FLUSH * f;
+      const cur = [solid.v(x, y, h + ROAD_Y - 0.02, L.concreteClean, col), solid.v(x, y, h + ROAD_Y + top, L.concreteClean, col),
+        solid.v(rx, ry, hr + ROAD_Y + top, L.concreteClean, col), solid.v(rx, ry, hr - 0.05, L.concreteClean, col)];
       if (prev) {
         solid.quad(prev[0], prev[1], cur[1], cur[0]);     // road-facing side
         solid.quad(prev[1], prev[2], cur[2], cur[1]);     // top
@@ -1253,30 +1733,42 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     let prev: number[] | null = null, first: number[] | null = null;
     const cap = (r: number[]) => { for (let j = 1; j + 1 < r.length; j++) { solid.tri(r[0], r[j], r[j + 1]); solid.tri(r[0], r[j + 1], r[j]); } };
     walk(c, pts, (x, y, nx, ny, along, h) => {
-      const hr = H(c, x - nx * KERB_W, y - ny * KERB_W);
+      const hr = H(c, x - nx * KERB_W, y - ny * KERB_W), f = kerbDrop(x, y);
+      // (at a dropped kerb its section comes down to a flush upstand: its shader coordinates stay the stone's)
       const cur = KERB_PROFILE.map(([o, z]) =>
-        solid.vr(x - nx * o, y - ny * o, h + (hr - h) * (o / KERB_W) + ROAD_Y + z, L.kerb, paint, along, o, z));
+        solid.vr(x - nx * o, y - ny * o, h + (hr - h) * (o / KERB_W) + ROAD_Y + (z > 0 ? z * (1 - f) + Math.min(z, FLUSH) * f : z), L.kerb, paint, along, o, z));
       if (prev) for (let j = 0; j + 1 < cur.length; j++) solid.quad(prev[j], prev[j + 1], cur[j + 1], cur[j]);
       else first = cur;
       prev = cur;
     });
     if (first && prev && first !== prev) { cap(first); cap(prev); }
   };
+  const YELLOW: Rgb = [236, 188, 36], PAINT_WHITE: Rgb = [236, 236, 230];
+  /** a kerb laid along `pts`, bare or painted in 1 m blocks of `paint` and black */
+  const kerbAlong = (pts0: Float64Array, paint: Rgb | null) => {
+    // (a point wherever it passes a dropped kerb's breaks, so its tapers run between them)
+    const pts = c.drop ? c.drop.densify(pts0) : pts0;
+    if (WEAR) kerbStones(pts, paint ?? [0, 0, 0]);
+    else if (paint) {
+      const total = polyLength(pts);
+      for (let d = 0, i = 0; d < total; d += 1, i++) kerbRun(slice(pts, d, Math.min(total, d + 1)), i % 2 ? [42, 42, 42] : paint);
+    } else kerbRun(pts, kerbCol);
+  };
+  // (the editor's paint: 0 bare, 1 black and yellow, 2 black and white)
+  const paintOf = (k: number) => (k === 1 ? YELLOW : k === 2 ? PAINT_WHITE : null);
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
     const kind = rd.lnKind[k];
     if (kind !== LK.kerb && kind !== LK.kerbPainted) continue;
-    const pts = lineOf(c, k);
-    const total = polyLength(pts);
-    const hk = hash32((Math.imul(Math.round(pts[0]), 73856093) ^ Math.imul(Math.round(pts[1]), 19349663)) >>> 0);
-    const painted = (kind === LK.kerbPainted || rand01(hk, 17) < 0.2) && total >= 12;
-    const paint: Rgb = rand01(hk, 19) < 0.55 ? [236, 188, 36] : [236, 236, 230];
-    if (WEAR) kerbStones(pts, painted ? paint : [0, 0, 0]);
-    else if (painted) {
-      for (let d = 0, i = 0; d < total; d += 1, i++) kerbRun(slice(pts, d, Math.min(total, d + 1)), i % 2 ? [42, 42, 42] : paint);
-    } else {
-      kerbRun(pts, kerbCol);
-    }
+    // (as the editor left it: taken out, moved, reshaped or painted)
+    const ed = edits?.kerbs?.edits?.[k - s.line.first];
+    const pts = kerbLineOf(c, k, ed);
+    if (!pts) continue;
+    const orig = ed?.pts ? lineOf(c, k) : pts;
+    const hk = hash32((Math.imul(Math.round(orig[0]), 73856093) ^ Math.imul(Math.round(orig[1]), 19349663)) >>> 0);
+    const painted = (kind === LK.kerbPainted || rand01(hk, 17) < 0.2) && polyLength(orig) >= 12;
+    kerbAlong(pts, ed?.paint !== undefined ? paintOf(ed.paint) : painted ? (rand01(hk, 19) < 0.55 ? YELLOW : PAINT_WHITE) : null);
   }
+  for (const a of edits?.kerbs?.added ?? []) if (!a.hidden && a.pts.length >= 2) kerbAlong(Float64Array.from(a.pts.flat()), paintOf(a.paint ?? 0));
 
   // ---- drains
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
@@ -1309,31 +1801,39 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
     });
   }
 
-  // ---- railway sleepers and rails (ballast is in the base mesh)
+  // ---- railway sleepers and rails (ballast is in the base mesh); up on a bridge or a bank, at its formation
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
     if (rd.lnKind[k] !== LK.rail) continue;
     sleepersAndRails(c, solid, lineOf(c, k), rd.lnW[k] / 100 || 1.067);
+  }
+  for (let k = s.bridge.first; k < s.bridge.first + s.bridge.count; k++) {
+    if (rd.brKind[k] < 3) continue;
+    const r = railOf(c, k);
+    if (r) sleepersAndRails(c, solid, r.pts, rd.brLanes[k] / 100 || 1.067, r.z);
   }
 
   // ---- props
   let props = new Float32Array(s.furn.count * 6);
   let n = 0;
   let lamps: LampAxes | null = null;
+  const fe = edits?.furniture;
   for (let j = 0; j < s.furn.count; j++) {
     const k = s.furn.first + j;
     const x = c.ox + rd.fxQ[2 * k] * c.q, y = c.oy + rd.fxQ[2 * k + 1] * c.q;
     const type = rd.fxType[k], v = rd.fxVar[k];
-    if (clear && isTrade(type) && clear(x, y)) continue;
+    const ed = fe?.[j];
+    if (ed?.hidden || (clear && isTrade(type) && clear(x, y))) continue;
     const i = n++;
     // speed bumps keep their road width (dm) in the whole variant byte; for the rest bit 7 = on a raised sidewalk
     const onSidewalk = type !== FT.speedBump && (v & 128) !== 0;
     props[i * 6] = type;
     props[i * 6 + 1] = x; props[i * 6 + 2] = y;
-    props[i * 6 + 3] = H(c, x, y) + (onSidewalk ? SIDEWALK_Y : type === FT.speedBump ? ROAD_Y : 0.0);
+    props[i * 6 + 3] = H(c, x, y) + (onSidewalk ? SIDEWALK_Y - (c.drop ? c.drop.pave(x, y) * (SIDEWALK_Y - ROAD_Y - 0.01) : 0) : type === FT.speedBump ? ROAD_Y : 0.0);
     props[i * 6 + 4] = (rd.fxHead[k] / 256) * Math.PI * 2;
     props[i * 6 + 5] = type === FT.speedBump ? v : v & 127;
     if (type <= FT.streetlightSolar) lampLook(lamps ??= lampAxes(c, s), props, i * 6);
     else if (type === FT.busStopPole) busStopLook(lamps ??= lampAxes(c, s), props, i * 6);
+    if (ed) furnEdited(c, props, i * 6, ed, onSidewalk);
   }
   if (n < s.furn.count) props = props.slice(0, n * 6);
 
@@ -1440,15 +1940,18 @@ function slabDrain(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number,
   }
 }
 
-function sleepersAndRails(c: Ctx, s: Solid, pts: Float64Array, gauge: number): void {
+/** sleepers every 0.62 m and the two rails, on the ballast (0.24 m up): over the ground, or over the formation's
+ *  heights `zs` at the vertices (a railway up on a bridge or a bank) */
+function sleepersAndRails(c: Ctx, s: Solid, pts: Float64Array, gauge: number, zs?: Float64Array): void {
   const total = polyLength(pts);
   const sl: Rgb = [150, 146, 138], steel: Rgb = [96, 88, 80];
+  const zAt = zs ? heightsAlong(pts, zs) : null;
   for (let d = 0.3; d < total; d += 0.62) {
     const p = at(pts, d);
     if (!p) break;
     const [x, y, nx, ny] = p;
     const tx = ny, ty = -nx;                          // along the track
-    const h = H(c, x, y) + 0.24;
+    const h = (zAt ? zAt(d) : H(c, x, y)) + 0.24;
     const hl = 1.25, ht = 0.11;
     const corners = [[-hl, -ht], [hl, -ht], [hl, ht], [-hl, ht]].map(([a, b]) => [x + nx * a + tx * b, y + ny * a + ty * b]);
     const top = corners.map(([X, Y]) => s.v(X, Y, h + 0.12, L.concreteOld, sl));
@@ -1458,8 +1961,8 @@ function sleepersAndRails(c: Ctx, s: Solid, pts: Float64Array, gauge: number): v
   }
   for (const sgn of [-1, 1]) {
     let prev: number[] | null = null;
-    walk(c, pts, (x, y, nx, ny, _a, h) => {
-      const X = x + nx * sgn * gauge / 2, Y = y + ny * sgn * gauge / 2, z = h + 0.51;
+    walk(c, pts, (x, y, nx, ny, a, h) => {
+      const X = x + nx * sgn * gauge / 2, Y = y + ny * sgn * gauge / 2, z = (zAt ? zAt(a) : h) + 0.51;
       const cur = [s.v(X + nx * 0.035, Y + ny * 0.035, z - 0.15, L.concreteOld, steel), s.v(X + nx * 0.035, Y + ny * 0.035, z, L.concreteOld, steel),
         s.v(X - nx * 0.035, Y - ny * 0.035, z, L.concreteOld, steel), s.v(X - nx * 0.035, Y - ny * 0.035, z - 0.15, L.concreteOld, steel)];
       if (prev) for (const [a, b] of [[0, 1], [1, 2], [2, 3]] as const) { s.quad(prev[a], cur[a], cur[b], prev[b]); s.quad(prev[a], prev[b], cur[b], cur[a]); }

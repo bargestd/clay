@@ -34,6 +34,11 @@ import { structuresPanel } from './structures';
 import { textPanel } from './text';
 import { vegAreasPanel } from './vegArea';
 import { wallsPanel } from './wall';
+import { kerbsPanel } from './kerb';
+import { furniturePanel } from './furniture';
+import { gatesPanel } from './gate';
+import { surfacesPanel } from './surface';
+import { dropsPanel } from './drop';
 import { waterPanel } from './water';
 
 /** module id -> its pane */
@@ -66,5 +71,10 @@ export const PANES: Readonly<Record<string, (e: EntityBase) => Items>> = {
   text: textPanel,
   vegareas: vegAreasPanel,
   walls: wallsPanel,
+  gates: gatesPanel,
+  kerbs: kerbsPanel,
+  surfaces: surfacesPanel,
+  drops: dropsPanel,
+  furniture: furniturePanel,
   waterbodies: waterPanel,
 };

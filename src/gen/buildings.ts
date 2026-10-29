@@ -22,6 +22,8 @@ export interface ChunkMesh {
   indices: Uint16Array | Uint32Array;
   bounds: Float32Array;     // minX, minY, minZ, maxX, maxY, maxZ (three.js axes)
   genMs: number;
+  /** M5 walls: the chunk's gates as records for the instanced models (src/gen/walls.ts GATE_REC; Quality.gates) */
+  gates?: Float32Array;
 }
 
 // type codes (pipeline common.py BTYPE)

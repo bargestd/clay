@@ -59,6 +59,8 @@ export interface HeroMesh {
   /** packed: where the lit ground-floor glass throws light at night, [x, y, z, direction x, z] each in world axes
    *  (src/render/lighting/nightLights.ts makes its lights of them) */
   lobby?: Float32Array;
+  /** the detail pass, with the shop gate models: the shops' gates as Props records (src/render/shopGates.ts) */
+  shopGates?: Float32Array;
   buildings: number;
   tris: number;
   bounds: Float32Array;

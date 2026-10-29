@@ -14,13 +14,15 @@ import { fuelSkips, fuelWallCutIn, setFuel, setFuelEdits, stationsIn } from '../
 import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
-import { buildRoadBase, buildRoadDetail, setRoadMedians, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildRoadBase, buildRoadDetail, carriageways, setRoadMedians, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildVegChunk, decodeVeg, vegTransfer, type VegPack } from '../gen/vegetation';
-import { blockEditsOf, buildingEditsFor, editedPack, setWorldEdits } from '../gen/worldEdits';
+import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setWorldEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
 import { editPlants } from '../gen/worldEditsPlants';
 import { TerrainSampler } from '../gen/terrainSampler';
 import { buildLinesChunk, linesTransfer, setLines } from '../gen/lines';
+import { collideBase, collideRoads } from '../gen/collide';
+import { collideTransfer } from '../game/shared';
 import { SculptField } from '../gen/sculpt';
 import type { Bounds } from '../geo/frame';
 import type { GenChunk, GenDrawnRoadsResult, GenRequest, GenResponse, WorkerScope } from './protocol';
@@ -42,6 +44,8 @@ const wallPacks = new Map<string, Promise<WallData>>();
 const MAX_PACKS = 12;          // building and road packs of the ~6 packs around the camera
 const vegPacks = new Map<string, Promise<VegPack>>();
 let vegDensity = 1;
+let gateKit = false;                       // gates as records for the instanced models (Quality.gates)
+let shopKit = false;                       // the shops' gates as records for the models (Quality.shopGates)
 /** how many times the editor reloaded the data (GenFlush): fetched with it in the query after the first, past the
  *  browser's cache */
 let reloads = 0;
@@ -163,6 +167,51 @@ async function handleChunk(m: GenChunk): Promise<void> {
     scope.postMessage(vmsg, vegTransfer(veg) as Transferable[]);
     return;
   }
+  if (m.kind === 'collide') {
+    // the chunk as collision for the game (src/gen/collide.ts), in three parts: 'b|<buildings>|<walls>|<plants>' the
+    // ground, buildings, walls and trees, 'r|<roads>' what the road base generator makes, 'd|<roads>' what the street detail one makes;
+    // with the editor's edits as the drawn chunk has them, and the gates kept in the walls' mesh (no gate kit) so they
+    // collide too
+    const [part, f1, f2, f3] = m.file.split('|');
+    const roads = part !== 'b';
+    const g1 = f1 ? getPack(f1) : null, g2 = !roads && f2 ? getWalls(f2) : null, g3 = !roads && f3 ? getVeg(f3) : null;
+    // (a region with no plants has no plants' file)
+    const [p1, wd, vd] = await Promise.all([g1?.pack ?? null, g2?.pack ?? null, g3?.pack.catch(() => null) ?? null]);
+    const fetchMsC = (!g1 || g1.cached) && (!g2 || g2.cached) && (!g3 || g3.cached) ? 0 : performance.now() - t0;
+    if (cancelled.delete(m.id)) {
+      active.delete(m.id);
+      scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
+      return;
+    }
+    const centreC: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
+    const sl = p1?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null;
+    const block = blockEditsOf(m.ci, m.cj);
+    const key = m.ci * 4096 + m.cj + (part === 'r' ? 1 : part === 'd' ? 2 : 0) * (1 << 24);
+    let collide = null;
+    if (terrain && roads) {
+      collide = collideRoads(key, centreC, terrain,
+        p1 && sl && part === 'r' ? buildRoadBase(p1, sl, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null,
+        p1 && sl && part === 'd' ? buildRoadDetail(p1, sl, centreC, chunkSize, terrain,
+          m5 && hero ? fuelWallCutIn(centreC[0] - chunkSize / 2, centreC[1] - chunkSize / 2, centreC[0] + chunkSize / 2, centreC[1] + chunkSize / 2) : null, block,
+          blocksAround(m.ci, m.cj)) : null,
+        p1 && sl && part === 'r' ? carriageways(p1, sl) : null);
+    } else if (terrain) {
+      const ed = p1 && sl ? buildingEditsFor(p1, sl, centreC) : null;
+      const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
+      // (the plants as the view has them: the preset's density, the editor's edits: src/gen/vegetation.ts)
+      const vk = m.ci * 4096 + m.cj;
+      const plants = vd && (!plantsOnly || plantsOnly.has(`${m.ci},${m.cj}`))
+        ? editPlants(buildVegChunk(vd, vk, centreC, chunkSize, terrain, vegDensity), vk, centreC, chunkSize, terrain, vegDensity) : null;
+      collide = collideBase(key, centreC, chunkSize, terrain,
+        p1 && sl ? { pack: ed ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: ed?.skip } : null,
+        wd ? buildWallMesh(wd, m.ci, m.cj, centreC, terrain, m5 && hero ? wallCutsIn(centreC) : undefined, block, round, false) : null, plants);
+    }
+    if (collide) collide.ms = performance.now() - t0 - fetchMsC;
+    active.delete(m.id);
+    scope.postMessage({ type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: null, road: null, detail: null, collide, fetchMs: fetchMsC, fetchBytes: 0 } satisfies GenResponse,
+      collideTransfer(collide) as Transferable[]);
+    return;
+  }
   if (m.kind === 'walls') {
     const { pack: wp, cached: wc } = getWalls(m.file);
     const wd = await wp;
@@ -173,11 +222,13 @@ async function handleChunk(m: GenChunk): Promise<void> {
       return;
     }
     const centreW: [number, number] = [detail[0] + (m.ci + 0.5) * chunkSize, detail[1] + (m.cj + 0.5) * chunkSize];
-    // (with the editor's wall edits and drawn walls: src/data/worldEdits.ts)
-    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj)?.walls) : null;
+    // (with the editor's walls and gates, changed, drawn and placed, and the gates placed in the blocks round it, which
+    // may cut its walls: src/data/worldEdits.ts)
+    const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
+    const wm = terrain ? buildWallMesh(wd, m.ci, m.cj, centreW, terrain, m5 && hero ? wallCutsIn(centreW) : undefined, blockEditsOf(m.ci, m.cj), round, gateKit) : null;
     const wmsg: GenResponse = { type: 'chunk', id: m.id, ci: m.ci, cj: m.cj, kind: m.kind, mesh: wm, road: null, detail: null, fetchMs: fetchMsW, fetchBytes: wc ? 0 : wd.bytes };
     active.delete(m.id);
-    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer] : []) as Transferable[]);
+    scope.postMessage(wmsg, (wm ? [wm.positions.buffer, wm.uvs.buffer, wm.colors.buffer, wm.indices.buffer, wm.bounds.buffer, wm.styles!.buffer, wm.walls!.buffer, ...(wm.gates ? [wm.gates.buffer] : [])] : []) as Transferable[]);
     return;
   }
   const { pack: pp, cached } = getPack(m.file);
@@ -196,10 +247,12 @@ async function handleChunk(m: GenChunk): Promise<void> {
     if (m.kind === 'bdetail') {
       if (m5) await m5;
       let skip = hero ? await heroSkip(pack, slice, centre) : undefined;
-      // the editor's edited buildings stay bare: their parts would sit on the shell as it was
+      // the editor's edited buildings stay bare: their parts would sit on the shell as it was (a change of its shops'
+      // gates alone leaves it as it is, with its gates as the edit says)
       const ed = buildingEditsFor(pack, slice, centre);
-      if (ed) skip = new Set([...(skip ?? []), ...ed.edited]);
-      const bd = buildBuildingDetail(pack, slice, centre, terrain, skip);
+      const shopOnly = (b: number) => Object.keys(ed!.raw.get(b) ?? {}).every((k) => k === 'shopGate' || k === 'shopOpen');
+      if (ed) skip = new Set([...(skip ?? []), ...[...ed.edited].filter((b) => !shopOnly(b))]);
+      const bd = buildBuildingDetail(pack, slice, centre, terrain, skip, shopKit, ed?.raw);
       det = bd ? { solid: null, mask: null, props: bd.props, cables: new Float32Array(0), genMs: bd.genMs } : null;
     } else if (m.kind === 'buildings') {
       if (m5) await m5;
@@ -211,7 +264,7 @@ async function handleChunk(m: GenChunk): Promise<void> {
       if (m5 && hero) {
         const { specs, stations, zones } = await chunkSpecs(centre);
         if (specs) {
-          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, 'shell', heroPack, ed, stations, zones);
+          const hc = buildHeroChunk(pack, slice, centre, terrain, specs, 'shell', heroPack, ed, stations, zones, shopKit);
           heroMesh = hc.mesh;
           skip = hc.skip;
           overrides = hc.overrides;
@@ -239,12 +292,14 @@ async function handleChunk(m: GenChunk): Promise<void> {
     else if (m.kind === 'hdetail') {
       // the same buildings again, for their small parts only (the camera has come near enough to see them)
       const { specs, stations, zones } = m5 && hero ? await chunkSpecs(centre) : { specs: null, stations: [], zones: [] };
-      if (specs) heroMesh = buildHeroChunk(pack, slice, centre, terrain, specs, 'detail', heroPack, buildingEditsFor(pack, slice, centre), stations, zones).mesh;
+      if (specs) heroMesh = buildHeroChunk(pack, slice, centre, terrain, specs, 'detail', heroPack, buildingEditsFor(pack, slice, centre), stations, zones, shopKit).mesh;
     }
-    else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain);
+    // (with the editor's kerbs and furniture: src/data/worldEdits.ts)
+    else if (m.kind === 'roads') road = buildRoadBase(pack, slice, centre, chunkSize, terrain, blockEditsOf(m.ci, m.cj), blocksAround(m.ci, m.cj));
     // (the rule-placed kiosks, stalls and billboards keep off the fuel stations' forecourts: null without stations near)
     else if (m.kind === 'detail') det = buildRoadDetail(pack, slice, centre, chunkSize, terrain,
-      m5 && hero ? fuelWallCutIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2) : null);
+      m5 && hero ? fuelWallCutIn(centre[0] - chunkSize / 2, centre[1] - chunkSize / 2, centre[0] + chunkSize / 2, centre[1] + chunkSize / 2) : null,
+      blockEditsOf(m.ci, m.cj), blocksAround(m.ci, m.cj));
   }
   // a block the packs have no buildings in, with buildings placed in the editor: theirs alone
   if (!slice && terrain && m.kind === 'buildings') {
@@ -298,6 +353,8 @@ scope.onmessage = (e: MessageEvent) => {
     setRoadWear(!!m.wear);
     setRoadMedians(m.medians !== false);
     vegDensity = m.vegDensity ?? 1;
+    gateKit = m.gates === true;
+    shopKit = m.shops === true;
     if (m.m5) m5 = initBuildingKernel().catch((e: unknown) => { console.error('M5 building kernel', e); m5 = null; });
   } else if (m.type === 'flush') {
     packs.clear(); wallPacks.clear(); vegPacks.clear();

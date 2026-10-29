@@ -70,6 +70,8 @@ export interface SignalSite {
   placed?: boolean;
   /** taken away: no approaches, no heads (its index stays) */
   dead?: boolean;
+  /** its traffic lights all taken out in the editor: it signals nothing (src/traffic/headEdits.ts) */
+  off?: boolean;
 }
 export interface SignalData { v: number; amber: number; allRed: number; sites: SignalSite[] }
 
@@ -166,6 +168,21 @@ export class Signals {
       }
     });
     return out;
+  }
+
+  /**
+   * The city's approaches' timing (sites from signals.json, not those placed while the game runs), three numbers each
+   * in signals.json's order: cycle, when in it the green begins (offset applied), the green's length; for the street
+   * life's simulation, so its vehicles stop on the timings the lights show (src/traffic/simSignals.ts city).
+   */
+  timingTable(): Float32Array {
+    const out: number[] = [];
+    this.sites.forEach((s, si) => {
+      if (s.placed) return;
+      const c = this.cycle[si];
+      for (const a of s.approaches) out.push(c, (((this.start[si][a.stage] - s.offset) % c) + c) % c, s.stages[a.stage]);
+    });
+    return Float32Array.from(out);
   }
 
   /** seconds since the green of `stage` began at `site` (0 .. cycle) */

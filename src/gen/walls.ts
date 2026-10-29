@@ -17,6 +17,24 @@ const MAT = { panel: 0, render: 1, block: 2, sheet: 3, hoarding: 4, balustrade: 
 /** painted white, and the railings' black */
 const WHITE: RGB = [236, 234, 228], IRON: RGB = [18, 18, 20];
 const GATE_COLOURS: RGB[] = [[14, 14, 16], [62, 18, 18], [26, 40, 74], [30, 52, 36], [110, 114, 118]];
+/** a placed gate's piers when no wall is near: white render */
+const RENDER_WHITE: RGB = [226, 220, 208];
+/** a gate's leaf top over the ground (m), as the plots stage's walls stand (2.2 m) */
+const GATE_H = 2.1;
+/** half a chunk (m): the blocks round one whose placed gates may reach its walls */
+const CHUNK_HALF = 250;
+/** floats a gate record (src/render/gates.ts): x, y, ground, facing (radians clockwise from north: out of its
+ *  compound), width, height, style (GATE_STYLES), paint (0xrrggbb), piers' colour, flags (1 piers, 2 lamps on them),
+ *  id (its index among the block's gates in the pack; a placed one's -1 - its index among the block's placed), seed */
+export const GATE_REC = 12;
+const rgbInt = (c: RGB) => (c[0] << 16) | (c[1] << 8) | c[2];
+/** a city gate's style by its seed and width (GATE_STYLES): sheet panels the most, a sliding gate only where it is wide */
+function gateStyle(seed: number, w: number): number {
+  const r = (seed * 2654435761) >>> 24;     // 0..255
+  if (w < 1.8) return r < 110 ? 0 : r < 160 ? 2 : r < 210 ? 3 : 5;
+  if (w >= 3 && r < 14) return 7;
+  return r < 80 ? 0 : r < 130 ? 1 : r < 155 ? 2 : r < 180 ? 3 : r < 220 ? 4 : r < 235 ? 5 : 6;
+}
 
 class F32 {
   a = new Float32Array(8192); n = 0;
@@ -51,12 +69,16 @@ function wallColourOf(mat: number, typ: number, ctx: number, src: number, pal: n
 }
 
 /** `cut` leaves out the pieces of wall (and gates) it is true for: the forecourts of the hand-built landmarks (M5).
- *  `edits`: the editor's (src/data/worldEdits.ts): the block's walls hidden, changed or moved (`pts`), and walls drawn there. */
+ *  `block`: the editor's edits of the block (src/data/worldEdits.ts): its walls hidden, changed or moved (`pts`), walls
+ *  drawn there, its gates changed and gates placed there; `round`: the blocks about it, whose placed gates near its
+ *  edge cut its walls too. `gateKit`: the gates go out as records for the instanced models (src/render/gates.ts,
+ *  Quality.gates) rather than as a leaf and two posts in this mesh. */
 export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [number, number], terrain: TerrainSampler,
-  cut?: (x: number, y: number) => boolean, edits?: BlockEdits['walls']): ChunkMesh | null {
+  cut?: (x: number, y: number) => boolean, block?: BlockEdits, round: readonly (BlockEdits | undefined)[] = [], gateKit = false): ChunkMesh | null {
   const t0 = performance.now();
   const ch = w.chunks.find((c) => c.ci === ci && c.cj === cj);
-  if (!ch && !edits?.added?.length) return null;
+  const edits = block?.walls;
+  if (!ch && !edits?.added?.length && !block?.gates?.added?.length) return null;
   const [ox, oy] = centre;
   const q = w.quant;
   const pos = new F32(), uv = new F32(), col = new U8(), sty = new U8(), wal = new U8();
@@ -264,6 +286,8 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     lines++;
   };
   const hexRGB = (h: string): RGB => { const v = parseInt(h.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+  /** every wall to build: its line, look and seeds (the city's as the editor left them, then those drawn there) */
+  const walls: { px: number[]; py: number[]; mat: number; hgt: number; c: RGB; cls: number; seed: number; hash: number }[] = [];
   for (let k = ch ? ch.wl.first : 0; ch && k < ch.wl.first + ch.wl.count; k++) {
     const n = w.len[k], v0 = w.vert[k];
     if (n < 2) continue;
@@ -276,7 +300,7 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     const px: number[] = [], py: number[] = [];
     if (ed?.pts && ed.pts.length >= 2) for (const [x, y] of ed.pts) { px.push(x); py.push(y); }
     else for (let s = 0; s < n; s++) { px.push(ox + w.verts[(v0 + s) * 2] * q); py.push(oy + w.verts[(v0 + s) * 2 + 1] * q); }
-    wallLine(px, py, mat, hgt, ed?.colour ? hexRGB(ed.colour) : look.c, look.cls, seed, hash);
+    walls.push({ px, py, mat, hgt, c: ed?.colour ? hexRGB(ed.colour) : look.c, cls: look.cls, seed, hash });
   }
   // walls drawn in the editor
   for (const a of edits?.added ?? []) {
@@ -285,25 +309,111 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     let hs = 0;
     for (let i = 0; i < a.id.length; i++) hs = (hs * 31 + a.id.charCodeAt(i)) >>> 0;
     const seed = hs & 255;
-    wallLine(a.pts.map((p) => p[0]), a.pts.map((p) => p[1]), a.mat, a.h, a.colour ? hexRGB(a.colour) : look.c, look.cls, seed, (seed * 31) & 255);
+    walls.push({ px: a.pts.map((p) => p[0]), py: a.pts.map((p) => p[1]), mat: a.mat, hgt: a.h, c: a.colour ? hexRGB(a.colour) : look.c, cls: look.cls, seed, hash: (seed * 31) & 255 });
   }
 
-  // gates: a metal leaf between two posts
+  /** the wall segment nearest (x, y) within `r` m: its direction (radians from east) and the point on it */
+  const nearestWall = (x: number, y: number, r: number): { a: number; x: number; y: number; wall: number } | null => {
+    let best: { a: number; x: number; y: number; wall: number } | null = null, bd = r;
+    walls.forEach((l, wi) => {
+      for (let s = 0; s + 1 < l.px.length; s++) {
+        const ax = l.px[s], ay = l.py[s], ex = l.px[s + 1] - ax, ey = l.py[s + 1] - ay, l2 = ex * ex + ey * ey;
+        if (l2 < 1e-4) continue;
+        const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / l2)), qx = ax + ex * t, qy = ay + ey * t, d = Math.hypot(qx - x, qy - y);
+        if (d < bd) { bd = d; best = { a: Math.atan2(ey, ex), x: qx, y: qy, wall: wi }; }
+      }
+    });
+    return best;
+  };
+
+  // ---- gates: the city's (the plots stage cut a gap for each; OSM's barrier=gate stand where they were mapped), as the
+  // editor left them, and those placed there
+  /** a gate: where it stands, its direction along the wall (radians from east) and the way it faces (radians clockwise
+   *  from north: out of its compound; a city gate's side by its seed), its look */
+  interface Gate { x: number; y: number; a: number; face: number; w: number; h: number; style: number; c: RGB; pier: RGB; piers: boolean; lamps: boolean; seed: number; id: number; cuts: boolean }
+  const gates: Gate[] = [];
+  /** gaps walled up: a generated gate's taken out or moved */
+  const fills: { x: number; y: number; a: number; w: number }[] = [];
+  const ge = block?.gates;
   for (let k = ch ? ch.gt.first : 0; ch && k < ch.gt.first + ch.gt.count; k++) {
-    const x = ox + w.gq[2 * k] * q, y = oy + w.gq[2 * k + 1] * q;
+    let x = ox + w.gq[2 * k] * q, y = oy + w.gq[2 * k + 1] * q;
     if (cut?.(x, y)) continue;
-    const head = (w.gHead[k] / 256) * Math.PI * 2, width = w.gW[k] / 10;
-    const tx = Math.cos(head), ty = Math.sin(head);
-    const g = terrain.heightAt(x, y);
-    const seed = osmSeed(k * 104729 + ci * 17 + cj, 1) & 255;
-    const gc = GATE_COLOURS[seed % GATE_COLOURS.length];
+    const j = k - ch.gt.first, ed = ge?.edits?.[j], src = w.gCs[k] >> 4;
+    let a = (w.gHead[k] / 256) * Math.PI * 2;
+    const width = w.gW[k] / 10, seed = osmSeed(k * 104729 + ci * 17 + cj, 1) & 255;
+    if (src === 0 && ed && (ed.hidden || ed.x !== undefined) && ed.fill !== false) fills.push({ x, y, a, w: width });
+    if (ed?.hidden) continue;
+    let moved = false;
+    if (ed?.x !== undefined && ed.y !== undefined) { x = ed.x; y = ed.y; moved = true; }
+    if (src === 1 && !moved) {
+      // (a mapped gate is mapped as a point: it stands in the wall nearest, along it; with none within 2 m it is a
+      // barrier on a road or a path, which is no compound gate, and is left out)
+      const nw = nearestWall(x, y, 2);
+      if (!nw) continue;
+      x = nw.x; y = nw.y; a = nw.a;
+    }
     const spec = specOf(w.gTyp[k]);
-    const post = lighten(wallColour(spec, w.gCs[k] & 15, w.gPal[k]), 0.35);
-    box(x, y, tx, ty, Math.max(width - 0.3, 0.8), 0.07, g, 0.05, 2.1, gc, CLS.metal, seed, seed);
-    for (const s of [-1, 1]) box(x + tx * s * (width / 2 - 0.06), y + ty * s * (width / 2 - 0.06), tx, ty, 0.4, 0.4, g, -0.2, 2.35, post, CLS.fence, seed, seed);
-    lines++;
+    const style = ed?.style ?? gateStyle(seed, ed?.w ?? width);
+    const side = seed & 1 ? 1 : -1, face = ed?.hd !== undefined ? (ed.hd * Math.PI) / 180 : Math.atan2(-Math.sin(a) * side, Math.cos(a) * side);
+    gates.push({
+      x, y, a: -face + (ed?.hd !== undefined || side > 0 ? 0 : Math.PI), face, w: ed?.w ?? width, h: ed?.h ?? GATE_H, style,
+      c: ed?.colour ? hexRGB(ed.colour) : GATE_COLOURS[seed % GATE_COLOURS.length], pier: lighten(wallColour(spec, w.gCs[k] & 15, w.gPal[k]), 0.35),
+      piers: true, lamps: ed?.lamps ?? ((seed >> 3) % 5 === 0 && width >= 2.4), seed, id: j, cuts: moved || src === 1 || ed?.hd !== undefined || (ed?.w ?? width) > width + 0.05,
+    });
   }
-  if (nv === 0) return null;
+  (ge?.added ?? []).forEach((g, n) => {
+    if (g.hidden) return;
+    let hs = 0;
+    for (let i = 0; i < g.id.length; i++) hs = (hs * 31 + g.id.charCodeAt(i)) >>> 0;
+    // (its piers in the colour of the wall it stands in)
+    const nw = nearestWall(g.x, g.y, 1.5);
+    gates.push({ x: g.x, y: g.y, a: (-g.hd * Math.PI) / 180, face: (g.hd * Math.PI) / 180, w: g.w, h: g.h, style: g.style, c: g.colour ? hexRGB(g.colour) : GATE_COLOURS[0],
+      pier: nw ? lighten(walls[nw.wall].c, 0.2) : RENDER_WHITE, piers: g.piers !== false, lamps: !!g.lamps, seed: hs & 255, id: -1 - n, cuts: true });
+  });
+  // what the gates cut out of the walls: each gate that stands where no gap was cut for it, and the gates placed in the
+  // blocks round this one (near its edge)
+  const cutsBy: { x: number; y: number; tx: number; ty: number; hw: number }[] = [];
+  for (const g of gates) if (g.cuts) cutsBy.push({ x: g.x, y: g.y, tx: Math.cos(g.a), ty: Math.sin(g.a), hw: g.w / 2 - 0.05 });
+  for (const b of round) for (const g of b?.gates?.added ?? []) {
+    if (g.hidden || Math.abs(g.x - ox) > CHUNK_HALF + 6 || Math.abs(g.y - oy) > CHUNK_HALF + 6) continue;
+    const a = (-g.hd * Math.PI) / 180;
+    cutsBy.push({ x: g.x, y: g.y, tx: Math.cos(a), ty: Math.sin(a), hw: g.w / 2 - 0.05 });
+  }
+  // gaps walled up, in the look of the wall that ends at them
+  for (const f of fills) {
+    const tx = Math.cos(f.a), ty = Math.sin(f.a), hw = f.w / 2;
+    const nw = nearestWall(f.x + tx * (hw + 0.3), f.y + ty * (hw + 0.3), 1.2) ?? nearestWall(f.x - tx * (hw + 0.3), f.y - ty * (hw + 0.3), 1.2);
+    if (!nw) continue;
+    const l = walls[nw.wall];
+    walls.push({ px: [f.x - tx * (hw + 0.1), f.x + tx * (hw + 0.1)], py: [f.y - ty * (hw + 0.1), f.y + ty * (hw + 0.1)], mat: l.mat, hgt: l.hgt, c: l.c, cls: l.cls, seed: l.seed, hash: l.hash });
+  }
+  for (const l of walls) for (const piece of cutLine(l.px, l.py, cutsBy)) wallLine(piece[0], piece[1], l.mat, l.hgt, l.c, l.cls, l.seed, l.hash);
+
+  // the gates themselves: records for the instanced models, or a metal leaf between two posts here
+  // (with the models, the piers are built here, in the walls' render: a plinth, the shaft, a band, a cap, its top
+  // chamfered or, with a lamp (the models'), flat)
+  const recs = gateKit ? new Float32Array(gates.length * GATE_REC) : null;
+  gates.forEach((g, n) => {
+    const tx = Math.cos(g.a), ty = Math.sin(g.a);
+    const ground = terrain.heightAt(g.x, g.y);
+    if (recs) {
+      recs.set([g.x, g.y, ground, g.face, g.w, g.h, g.style, rgbInt(g.c), rgbInt(g.pier), (g.piers ? 1 : 0) | (g.lamps ? 2 : 0), g.id, g.seed], n * GATE_REC);
+      if (g.piers) for (const sg of [-1, 1]) {
+        const x = g.x + tx * sg * (g.w / 2 - 0.06), y = g.y + ty * sg * (g.w / 2 - 0.06), gp = terrain.heightAt(x, y), top = g.h + 0.25;
+        box(x, y, tx, ty, 0.48, 0.48, gp, -0.2, 0.22, lighten(g.pier, 0.04), CLS.fence, g.seed, g.seed);
+        box(x, y, tx, ty, 0.4, 0.4, gp, 0.22, top, g.pier, CLS.fence, g.seed, g.seed);
+        box(x, y, tx, ty, 0.43, 0.43, gp, top - 0.21, top - 0.16, g.pier, CLS.fence, g.seed, g.seed);
+        box(x, y, tx, ty, 0.5, 0.5, gp, top, top + 0.07, lighten(g.pier, 0.06), CLS.fence, g.seed, g.seed);
+        if (!g.lamps) pyramid(x, y, tx, ty, 0.46, gp, top + 0.07, top + 0.2, lighten(g.pier, 0.06), CLS.fence, g.seed, g.seed);
+      }
+      lines++;
+      return;
+    }
+    box(g.x, g.y, tx, ty, Math.max(g.w - 0.3, 0.8), 0.07, ground, 0.05, g.h, g.c, CLS.metal, g.seed, g.seed);
+    if (g.piers) for (const sg of [-1, 1]) box(g.x + tx * sg * (g.w / 2 - 0.06), g.y + ty * sg * (g.w / 2 - 0.06), tx, ty, 0.4, 0.4, ground, -0.2, g.h + 0.25, g.pier, CLS.fence, g.seed, g.seed);
+    lines++;
+  });
+  if (nv === 0 && !recs?.length) return null;
   const idx32 = new Uint32Array(idx);
   return {
     ci, cj, buildings: lines,
@@ -311,6 +421,47 @@ export function buildWallMesh(w: WallData, ci: number, cj: number, centre: [numb
     indices: nv < 65536 ? new Uint16Array(idx32) : idx32,
     bounds: new Float32Array([minX, minY, minZ, maxX, maxY, maxZ]),
     genMs: performance.now() - t0,
+    ...(recs ? { gates: recs } : {}),
   };
+}
+
+/** a wall's line with the stretches the gates stand in taken out (each gate: its middle, its direction along the wall,
+ *  half its width): the pieces left, as x and y lists. A gate cuts a segment running within 30 degrees of its own
+ *  direction, within 0.6 m of its middle line */
+function cutLine(px: number[], py: number[], cuts: readonly { x: number; y: number; tx: number; ty: number; hw: number }[]): [number[], number[]][] {
+  if (!cuts.length) return [[px, py]];
+  const out: [number[], number[]][] = [];
+  let cx: number[] = [px[0]], cy: number[] = [py[0]];
+  const flush = () => { if (cx.length >= 2) out.push([cx, cy]); cx = []; cy = []; };
+  for (let s = 0; s + 1 < px.length; s++) {
+    const ax = px[s], ay = py[s], bx = px[s + 1], by = py[s + 1], dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    // the parts of the segment taken out, as fractions along it
+    const gone: [number, number][] = [];
+    if (len > 0.01) for (const c of cuts) {
+      if (Math.abs((dx * c.tx + dy * c.ty) / len) < 0.866) continue;
+      const ua = (ax - c.x) * c.tx + (ay - c.y) * c.ty, ub = (bx - c.x) * c.tx + (by - c.y) * c.ty;
+      const va = (ax - c.x) * -c.ty + (ay - c.y) * c.tx, vb = (bx - c.x) * -c.ty + (by - c.y) * c.tx;
+      if (Math.abs(ub - ua) < 1e-6) continue;
+      let t0 = (-c.hw - ua) / (ub - ua), t1 = (c.hw - ua) / (ub - ua);
+      if (t0 > t1) [t0, t1] = [t1, t0];
+      t0 = Math.max(0, t0); t1 = Math.min(1, t1);
+      if (t1 <= t0) continue;
+      const vm = va + (vb - va) * ((t0 + t1) / 2);
+      if (Math.abs(vm) > 0.6) continue;
+      gone.push([t0, t1]);
+    }
+    gone.sort((p, r) => p[0] - r[0]);
+    let t = 0;
+    for (const [g0, g1] of gone) {
+      if (g1 <= t) continue;
+      if (g0 > t) { cx.push(ax + dx * g0); cy.push(ay + dy * g0); }
+      flush();
+      t = g1;
+      cx.push(ax + dx * t); cy.push(ay + dy * t);
+    }
+    if (t < 1) { cx.push(bx); cy.push(by); }
+  }
+  flush();
+  return out;
 }
 

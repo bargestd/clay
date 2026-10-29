@@ -55,6 +55,8 @@ export class PlacedPoles {
   /** the signal controllers, once signals.json is in */
   setSignals(s: Signals): void {
     this.signals = s;
+    // (the city's own timing to the simulation, before any light placed here joins the sites)
+    simSignals.city(s.timingTable(), s.amber, s.allRed);
     void this.set(this.list);
   }
 
@@ -86,7 +88,7 @@ export class PlacedPoles {
       if (p.kind !== 'signal' || p.hidden) continue;
       let si = this.held.get(p.id);
       const s = si === undefined ? null : sig.sites[si];
-      if (!s || s.dead || Math.hypot(s.x - p.x, s.y - p.y) > s.r + JOIN) si = this.near(p.x, p.y) ?? await this.make(p);
+      if (!s || s.dead || s.off || Math.hypot(s.x - p.x, s.y - p.y) > s.r + JOIN) si = this.near(p.x, p.y) ?? await this.make(p);
       if (si === undefined) continue;
       held.set(p.id, si);
       this.heads(si, p, pole++);
@@ -102,7 +104,7 @@ export class PlacedPoles {
     let best: number | undefined, bd = Infinity;
     this.signals!.sites.forEach((s, si) => {
       const d = Math.hypot(s.x - x, s.y - y);
-      if (!s.dead && d <= s.r + JOIN && d < bd) { bd = d; best = si; }
+      if (!s.dead && !s.off && d <= s.r + JOIN && d < bd) { bd = d; best = si; }
     });
     return best;
   }

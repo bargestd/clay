@@ -29,6 +29,8 @@ export const PLACE_TOOLS = new Set<ToolId>([
   'place.signal',
   'place.flag',
   'place.sign',
+  'place.gate',
+  'place.drop',
 ]);
 
 /** the module that places for each tool (by the entity kind it owns) */
@@ -47,6 +49,8 @@ const TOOL_KIND: Partial<Record<ToolId, string>> = {
   'place.signal': 'pole',
   'place.flag': 'flag',
   'place.sign': 'sign',
+  'place.gate': 'gate',
+  'place.drop': 'drop',
 };
 
 /** Create + add the entity for `tool` at a terrain world point (y = surface). */

@@ -26,6 +26,8 @@ import type { BandStation } from '../editor/vendor/roads/three/curbs';
 import { readRoadFurniture } from '../editor/vendor/roads/three/furnitureConfig';
 import { CityDecals, CitySolid, NearestRoad, WHITE, convertClaySurfaces, emitCurb, emitStrip, markingDecals, paintOf, type CarriagewayVertex } from '../roads/cityMesh';
 import { isSealed, lookOf, type RoadLook } from '../roads/look';
+import { allBlockEdits } from '../gen/worldEdits';
+import { DropField } from '../gen/drops';
 
 /** a geometry's attributes and index, as arrays */
 export interface GeomData {
@@ -322,7 +324,10 @@ function buildCityRoads(entities: EntityBase[], drape: GroundDrape, transfer: Tr
   const dropMedian = new Set<string>();
   raisedMedians(edges, raw, drape, looks, raised, flat, wear, dropMedian);
   convertClaySurfaces(flat, built.surfaces, built.surfaceOwners, cw, looks, wear, dropMedian);
-  const sides = buildRoadSides(entities, built.network, drape, new MeshBuilder(), { flat, raised, decals, wear, looks });
+  // (the dropped kerbs placed in the editor, from the world edits the page last sent this worker)
+  const placed = Object.values(allBlockEdits()).flatMap((b) => b.drops ?? []);
+  const drops = placed.length ? new DropField(placed) : null;
+  const sides = buildRoadSides(entities, built.network, drape, new MeshBuilder(), { flat, raised, decals, wear, looks, drops });
   // the painted lines: each to the road whose centre line is nearest
   const nearest = new NearestRoad();
   for (const e of built.network.edges) for (const fr of e.frames) nearest.add(fr.x, fr.z, e.entityId);

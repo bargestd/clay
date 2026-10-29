@@ -3,8 +3,8 @@
 // tabs name them the way they name Clay's.
 import {
   Box, BrickWall, Flag, Building2, Car, CircleDot, CircleHelp, Copyright, Crosshair, Focus, Gauge, Globe, Grid3x3, Landmark, List, LocateFixed, Lock,
-  LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pentagon, PenLine, Plane, Search, Shell, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
-  Smile, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut,
+  LockOpen, LogOut, MapPin, Maximize, Moon, MousePointerClick, Pause, Pentagon, PenLine, Plane, Play, Search, Shell, Shrub, Signpost, SquareDashed, SquareParking, Sprout, Tag, TrafficCone, TreePine, Triangle,
+  Smile, Video, Move3d, Volume2, VolumeX, WavesArrowDown, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { Icon, registerIcon, type IconProps } from '@sculptor/ui/icons';
 
@@ -21,6 +21,44 @@ const StreetLight = ({ size = 16, color = 'currentColor', strokeWidth = 2, class
 const TrafficLight = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
     <rect x="8" y="2" width="8" height="16" rx="2" /><circle cx="12" cy="6" r="1.2" /><circle cx="12" cy="10" r="1.2" /><circle cx="12" cy="14" r="1.2" /><path d="M12 18v4" />
+  </svg>
+);
+
+/** a kerb (its section: the road, the battered face, the top, the back), in lucide's manner */
+const Kerb = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M2 17h7l1.5-6H19v9" /><path d="M2 21h20" /><path d="M14 11v9" />
+  </svg>
+);
+/** a compound gate (two piers with caps, a double gate of bars between them), in lucide's manner */
+const Gate = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M3 21V5" /><path d="M21 21V5" /><path d="M2 5h2" /><path d="M20 5h2" /><path d="M3 9h18" /><path d="M3 20h18" /><path d="M12 9v11" /><path d="M7.5 9v11" /><path d="M16.5 9v11" />
+  </svg>
+);
+
+/** a stretch of block paving (a pavement's edge, its blocks), in lucide's manner */
+const Paving = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="3" y="4" width="18" height="16" rx="1.5" /><path d="M3 9.5h18" /><path d="M3 15h18" /><path d="M9 4v5.5" /><path d="M15 4v5.5" /><path d="M6 9.5V15" /><path d="M12 9.5V15" /><path d="M18 9.5V15" /><path d="M9 15v5" /><path d="M15 15v5" />
+  </svg>
+);
+/** a surface drawn on the ground (an outline, a corner node), in lucide's manner */
+const Surface = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M4 18 8 6l9 2 3 9z" /><path d="M7 14h.01" /><path d="M11 11h.01" /><path d="M15 14h.01" /><path d="M12 16h.01" />
+  </svg>
+);
+/** a dropped kerb (the kerb's top coming down to the road and back up), in lucide's manner */
+const Drop = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M2 9h4l3.5 6h5L18 9h4" /><path d="M2 19h20" /><path d="M10.5 17h.01" /><path d="M13.5 17h.01" />
+  </svg>
+);
+/** a corner rounded (a square whose corner is an arc), in lucide's manner */
+const RoundCorner = ({ size = 16, color = 'currentColor', strokeWidth = 2, className }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M4 20V12a8 8 0 0 1 8-8h8" /><path d="M4 4h.01" />
   </svg>
 );
 
@@ -47,6 +85,17 @@ export function registerAccraIcons(): void {
   registerIcon('pole.signal', TrafficLight);
   registerIcon('place.flag', Flag);
   registerIcon('place.sign', Signpost);
+  registerIcon('kerb', Kerb);
+  registerIcon('kerb.draw', Kerb);
+  registerIcon('furniture', StreetLight);
+  registerIcon('gate', Gate);
+  registerIcon('place.gate', Gate);
+  registerIcon('surface', Paving);
+  registerIcon('surface.draw', Surface);
+  registerIcon('pavement.draw', Paving);
+  registerIcon('drop', Drop);
+  registerIcon('place.drop', Drop);
+  registerIcon('round-corner', RoundCorner);
   registerIcon('sign', Signpost);
   registerIcon('flag', Flag);
   registerIcon('sealife', Shell);
@@ -68,9 +117,16 @@ export function registerAccraIcons(): void {
   registerIcon('delta', Triangle);
   registerIcon('unsaved', CircleDot);
   registerIcon('pin', MapPin);
+  // the status bar's camera: the game's (it follows you: a car) or the editor's (it flies free)
+  registerIcon('camera', Video);
+  registerIcon('cam.game', Car);
+  registerIcon('cam.editor', Move3d);
   // the status bar's speaker: the game's sound on and off
   registerIcon('sound.on', Volume2);
   registerIcon('sound.off', VolumeX);
+  // and the freeze frame beside it: pause to freeze, play to let it move again
+  registerIcon('freeze.off', Pause);
+  registerIcon('freeze.on', Play);
   // the Blocks window: its close, its help, and its toolbox
   registerIcon('x', X);
   registerIcon('help', CircleHelp);

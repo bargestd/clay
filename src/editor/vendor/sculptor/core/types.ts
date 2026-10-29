@@ -107,7 +107,18 @@ export type EntityKind =
   /** Accra Flight: a drain drawn in the editor (src/editor/modules/drains.tsx) */
   | 'drain'
   /** Accra Flight: a hedge drawn in the editor (src/editor/modules/hedges.tsx) */
-  | 'hedge';
+  | 'hedge'
+  /** Accra Flight: a road kerb, the city's or drawn (src/editor/modules/kerbs.tsx) */
+  | 'kerb'
+  /** Accra Flight: the city's street furniture, traffic lights and junction boards (src/editor/modules/furniture.tsx) */
+  | 'furniture'
+  /** Accra Flight: a compound gate, the city's or placed (src/editor/modules/gates.tsx) */
+  | 'gate'
+  /** Accra Flight: a road surface (a pavement, a median, a carriageway, a footpath, a dirt ground), the city's or drawn
+   *  (src/editor/modules/surfaces.tsx) */
+  | 'surface'
+  /** Accra Flight: a dropped kerb (src/editor/modules/drops.tsx) */
+  | 'drop';
 
 export interface EntityBase {
   id: string;
@@ -191,6 +202,15 @@ export type ToolId =
   /** Accra Flight: click along the ground to lay a drain, or a hedge */
   | 'drain.draw'
   | 'hedge.draw'
+  /** Accra Flight: draw a kerb along the ground (src/editor/modules/kerbs.tsx) */
+  | 'kerb.draw'
+  /** Accra Flight: place a gate in a wall (src/editor/modules/gates.tsx) */
+  | 'place.gate'
+  /** Accra Flight: draw a flat road surface, or a raised pavement (src/editor/modules/surfaces.tsx) */
+  | 'surface.draw'
+  | 'pavement.draw'
+  /** Accra Flight: put a dropped kerb on a kerb (src/editor/modules/drops.tsx) */
+  | 'place.drop'
   /** Accra Flight: click out the corners of a car park (Clay's, its bays laid out inside: src/editor/modules/carParks.ts) */
   | 'carpark.draw'
   /** Accra Flight: a settlement's outline (src/editor/modules/settlements.tsx) */

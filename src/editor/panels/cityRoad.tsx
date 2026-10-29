@@ -123,7 +123,7 @@ function cityRoadPanel(e: EntityBase): Items {
         (r.width !== undefined || r.lanes !== undefined) && button(`As built (${r1(w0)} m, ${lanes0} lane${lanes0 === 1 ? '' : 's'})`, () => set('Road width', (b) => ({ ...b, width: undefined, lanes: undefined }))),
         select('Direction', r.oneway === undefined ? '' : r.oneway ? 'one' : 'two', ONEWAY_OPTIONS, (v) => set('One way', (b) => ({ ...b, oneway: v === '' ? undefined : v === 'one' }))),
         select('Surface', r.surface ?? '', SURFACE_OPTIONS, (v) => set('Road surface', (b) => ({ ...b, surface: (v || undefined) as EditBody['surface'] })),
-          { hint: `As built: ${SURFACES.find((x) => x.k === surfaceOfMat(w.mat))?.label ?? surfaceOfMat(w.mat)}` }),
+          { hint: `As built: ${SURFACES.find((x) => x.k === surfaceOfMat(w.mat))?.label ?? surfaceOfMat(w.mat)}. Baked by the roads stage; Alt-click on the road picks its surface itself, to change what it is made of now` }),
         toggle('Taken out', hidden, (v) => {
           set(v ? 'Take road out' : 'Put road back', (b) => b);
           const now = scopeEdit(sc);

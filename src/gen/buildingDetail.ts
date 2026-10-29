@@ -7,14 +7,22 @@
 import { rand01 } from '../core/hash';
 import { shopColourIndex, shopVariant } from '../core/shopColours';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
+import type { BuildingEdit } from '../data/worldEdits';
 import type { TerrainSampler } from './terrainSampler';
 import { newPlan, planBuilding } from './buildingsM5';
 import { CLS, ST, TYP } from './typology';
 
 /** Props ids of M5 (src/render/props.ts PROP continues after the road furniture). */
 export const BPROP = {
-  tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30,
+  tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30, shopGate: 31,
 } as const;
+
+/** a shop's gates by its seed (src/render/kit/shopGates.ts: perforated grille, roller shutter, glass doors, steel bar
+ *  grille, ribbed steel doors): roller shutters the most, glass the fewest */
+function shopKind(seed: number): number {
+  const r = rand01(seed, 177);
+  return r < 0.24 ? 0 : r < 0.54 ? 1 : r < 0.64 ? 2 : r < 0.84 ? 3 : 4;
+}
 
 export interface BuildingDetail { props: Float32Array; count: number; genMs: number }
 
@@ -70,8 +78,11 @@ function bayLayout(typ: number, glass: boolean, length: number, seed: number, ed
   return { margin, nb, bw, hs, sd, hash, inst, ww, fh: tower ? 3.6 : inst ? 3.5 : shop ? 3.4 : arch ? 6.5 : 3.0, doorBay: Math.floor(fract(sd * 7.31 + hs) * nb) };
 }
 
-/** `skip`: pack building indices that are authored (src/gen/hero); they get no generated clutter. */
-export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, skip?: Set<number>): BuildingDetail | null {
+/** `skip`: pack building indices that are authored (src/gen/hero); they get no generated clutter. `shops`: the shop gates
+ *  as records for the models (src/render/shopGates.ts, Quality.shopGates), with the editor's choice of each building's
+ *  (`edits`, by pack index: BuildingEdit.shopGate, shopOpen). */
+export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [number, number], terrain: TerrainSampler, skip?: Set<number>,
+  shops = false, edits?: Map<number, BuildingEdit>): BuildingDetail | null {
   const t0 = performance.now();
   if (s.count === 0 || !p.typ) return null;
   const q = p.quant;
@@ -157,6 +168,17 @@ export function buildBuildingDetail(p: DecodedPack, s: ChunkSlice, centre: [numb
         const at = (u: number): [number, number] => [ax + tx * u, ay + ty * u];
         const clear = bp.yEave - g;                               // wall height available for signs and units
         if (SHOP.includes(typ) && !glass) {
+          // a gate in every shopfront's opening (the shader's: its bay's width less 0.55 m, 0.04 to 2.45 m high): the
+          // building's kind, each shut or open (as about half the shader's are); the variant: kind | open << 3 |
+          // the width in 5 cm << 4 | the building's seed << 16 (its paint)
+          if (shops) {
+            const ed = edits?.get(b), kind = ed?.shopGate ?? shopKind(seed), share = ed?.shopOpen ?? 0.45;
+            for (let k = 0; k < B.nb; k++) {
+              const [px, py] = at(B.margin + (k + 0.5) * B.bw);
+              const open = rand01(seed, 180 + k) < share ? 8 : 0;
+              out.push(BPROP.shopGate, px, py, g, heading, kind | open | (Math.round(Math.max(0.5, B.bw - 0.55) * 20) << 4) | ((seed & 255) << 16));
+            }
+          }
           // a sign board over every shopfront bay (on the painted band, 2.55 to 3.15 m) and an awning under it on most
           if (clear >= 3.2) {
             for (let k = 0; k < B.nb; k++) {

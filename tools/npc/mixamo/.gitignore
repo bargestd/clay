@@ -1,0 +1,3 @@
+# the raw Mixamo files: Mixamo's terms let a game use them but not hand the files on, so they stay out of git and
+# out of public/ (which the build ships)
+fbx/

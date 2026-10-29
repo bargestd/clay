@@ -12,7 +12,8 @@ import { centroid, type V2 } from '../gen/hero/outline';
 export type EditorRequest =
   | { type: 'buildings'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] }
   | { type: 'map'; id: number; dataRoot: string; ground: string; overview: string; width: number; detail: Bounds }
-  | { type: 'walls'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] };
+  | { type: 'walls'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] }
+  | { type: 'roadbits'; id: number; dataRoot: string; file: string; ci: number; cj: number; centre: [number, number] };
 
 /** a block's compound walls (the pack's, in the block's order: their index is the editor's key), as columns */
 export interface BlockWalls {
@@ -21,6 +22,21 @@ export interface BlockWalls {
   mat: Uint8Array; h: Float32Array; src: Uint8Array;
   /** the line, local metres x, y pairs: wall k's from at[k] to at[k + 1] */
   pts: Float32Array; at: Uint32Array;
+}
+
+/** a block's kerbs and street furniture (the road pack's, in the block's order: their index is the editor's key) */
+export interface BlockRoadBits {
+  /** kerbs: the index among the block's road lines, painted (the pack's kerb_painted), the line (local metres x, y
+   *  pairs, the carriageway on its left): kerb k's from at[k] to at[k + 1] */
+  kn: number; kIdx: Uint32Array; kPaint: Uint8Array; kPts: Float32Array; kAt: Uint32Array;
+  /** furniture: type (roads.py F), local metres, heading (radians clockwise from north), variant byte; its index among
+   *  the block's furniture is its place here */
+  fn: number; fType: Uint8Array; fX: Float32Array; fY: Float32Array; fHead: Float32Array; fVar: Uint8Array;
+  /** surfaces (all of the block's: their index among them is their place here): kind (0 carriageway or paved area, 1
+   *  raised sidewalk, 2 shoulder, 3 a ring's surface over a cutting, 4 median island), texture layer, bounding box
+   *  (x0, y0, x1, y1), rings (surface k's from sRing[k] to sRing[k + 1], the outer first), each ring's points (local
+   *  metres x, y pairs: ring r's from rAt[r] to rAt[r + 1]) */
+  sn: number; sKind: Uint8Array; sMat: Uint8Array; sBox: Float32Array; sRing: Uint32Array; rAt: Uint32Array; sPts: Float32Array;
 }
 
 /** a block's buildings, as columns (one entry per building; outlines flattened, `ringAt` indexes them) */
@@ -45,6 +61,7 @@ export type EditorResponse =
   | { type: 'buildings'; id: number; data: BlockBuildings | null; ms: number }
   | { type: 'map'; id: number; image: ImageBitmap; ms: number; bytes: number }
   | { type: 'walls'; id: number; data: BlockWalls | null; ms: number }
+  | { type: 'roadbits'; id: number; data: BlockRoadBits | null; ms: number }
   | { type: 'error'; id: number; message: string };
 
 const PREFIX = ['w', 'r', 'ob', 'p'];
@@ -123,6 +140,57 @@ async function walls(m: Extract<EditorRequest, { type: 'walls' }>): Promise<Bloc
   return out;
 }
 
+/** pack.py LINE_KIND kerb, kerb_painted */
+const KERB = 0, KERB_PAINTED = 1;
+
+async function roadBits(m: Extract<EditorRequest, { type: 'roadbits' }>): Promise<BlockRoadBits | null> {
+  const p = await lru(packs, m.file, () => fetchContainer(m.dataRoot + m.file).then(({ container, bytes }) => decodePack(container, bytes)));
+  const s = p.chunks.find((c) => c.ci === m.ci && c.cj === m.cj), rd = p.roads;
+  if (!s || !rd) return null;
+  const q = p.quant, [ox, oy] = m.centre;
+  const kIdx: number[] = [], kPaint: number[] = [], kAt: number[] = [], pts: number[] = [];
+  for (let j = 0; j < s.line.count; j++) {
+    const k = s.line.first + j, kind = rd.lnKind[k];
+    if (kind !== KERB && kind !== KERB_PAINTED) continue;
+    kIdx.push(j); kPaint.push(kind === KERB_PAINTED ? 1 : 0); kAt.push(pts.length);
+    const v0 = rd.lnVert[k];
+    for (let i = 0; i < rd.lnLen[k]; i++) pts.push(ox + rd.lnVerts[(v0 + i) * 2] * q, oy + rd.lnVerts[(v0 + i) * 2 + 1] * q);
+  }
+  kAt.push(pts.length);
+  const fn = s.furn.count;
+  const out: BlockRoadBits = {
+    kn: kIdx.length, kIdx: new Uint32Array(kIdx), kPaint: new Uint8Array(kPaint), kPts: new Float32Array(pts), kAt: new Uint32Array(kAt),
+    fn, fType: new Uint8Array(fn), fX: new Float32Array(fn), fY: new Float32Array(fn), fHead: new Float32Array(fn), fVar: new Uint8Array(fn),
+    sn: 0, sKind: new Uint8Array(0), sMat: new Uint8Array(0), sBox: new Float32Array(0), sRing: new Uint32Array(1), rAt: new Uint32Array(1), sPts: new Float32Array(0),
+  };
+  for (let j = 0; j < fn; j++) {
+    const k = s.furn.first + j;
+    out.fType[j] = rd.fxType[k]; out.fX[j] = ox + rd.fxQ[2 * k] * q; out.fY[j] = oy + rd.fxQ[2 * k + 1] * q;
+    out.fHead[j] = (rd.fxHead[k] / 256) * Math.PI * 2; out.fVar[j] = rd.fxVar[k];
+  }
+  const sn = s.surf.count, sp: number[] = [], rAt: number[] = [];
+  out.sn = sn; out.sKind = new Uint8Array(sn); out.sMat = new Uint8Array(sn); out.sBox = new Float32Array(sn * 4); out.sRing = new Uint32Array(sn + 1);
+  for (let j = 0; j < sn; j++) {
+    const k = s.surf.first + j;
+    out.sKind[j] = rd.rsKind[k]; out.sMat[j] = rd.rsMat[k]; out.sRing[j] = rAt.length;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let r = 0; r < rd.rsRings[k]; r++) {
+      const ri = rd.rsRingFirst[k] + r, v0 = rd.rsRingVert[ri];
+      rAt.push(sp.length);
+      for (let i = 0; i < rd.rsRingLen[ri]; i++) {
+        const x = ox + rd.rsVerts[(v0 + i) * 2] * q, y = oy + rd.rsVerts[(v0 + i) * 2 + 1] * q;
+        sp.push(x, y);
+        if (r === 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      }
+    }
+    out.sBox.set([x0, y0, x1, y1], j * 4);
+  }
+  out.sRing[sn] = rAt.length;
+  rAt.push(sp.length);
+  out.rAt = new Uint32Array(rAt); out.sPts = new Float32Array(sp);
+  return out;
+}
+
 const post = (r: EditorResponse, t: Transferable[] = []) => (self as unknown as Worker).postMessage(r, t);
 
 self.onmessage = (e: MessageEvent<EditorRequest>) => {
@@ -134,6 +202,11 @@ self.onmessage = (e: MessageEvent<EditorRequest>) => {
   } else if (m.type === 'walls') {
     walls(m).then((data) => post({ type: 'walls', id: m.id, data, ms: performance.now() - t0 },
       data ? [data.mat.buffer, data.h.buffer, data.src.buffer, data.pts.buffer, data.at.buffer] : []))
+      .catch((err: unknown) => post({ type: 'error', id: m.id, message: String(err) }));
+  } else if (m.type === 'roadbits') {
+    roadBits(m).then((data) => post({ type: 'roadbits', id: m.id, data, ms: performance.now() - t0 },
+      data ? [data.kIdx.buffer, data.kPaint.buffer, data.kPts.buffer, data.kAt.buffer, data.fType.buffer, data.fX.buffer, data.fY.buffer, data.fHead.buffer, data.fVar.buffer,
+        data.sKind.buffer, data.sMat.buffer, data.sBox.buffer, data.sRing.buffer, data.rAt.buffer, data.sPts.buffer] : []))
       .catch((err: unknown) => post({ type: 'error', id: m.id, message: String(err) }));
   } else if (m.type === 'map') {
     // (both files are in the browser's cache by now: the game read them after it became flyable)

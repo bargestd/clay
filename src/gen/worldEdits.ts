@@ -18,6 +18,11 @@ export function setWorldEdits(b: Record<string, BlockEdits>): void { blocks = b;
 
 /** the edits of one block ("ci,cj") as the page last sent them */
 export const blockEditsOf = (ci: number, cj: number): BlockEdits | undefined => blocks[`${ci},${cj}`];
+/** the edits of a block and the eight about it (what reaches over a block's edge: drawn surfaces, dropped kerbs) */
+export const blocksAround = (ci: number, cj: number): (BlockEdits | undefined)[] =>
+  [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => blocks[`${ci + di},${cj + dj}`]));
+/** every block's edits as the page last sent them */
+export const allBlockEdits = (): Readonly<Record<string, BlockEdits>> => blocks;
 
 /** a moved building: its translation (m), turn (rad, counter-clockwise) and stretch along its own axes (sx east-west
  *  and sz north-south as it stood) about its centroid */

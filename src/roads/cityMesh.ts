@@ -179,7 +179,8 @@ export interface CurbLook { h: number; style: CurbStyle; paint: CurbPaint }
  * clean concrete scan, the paint as a tint kerbstone by kerbstone (every other one black) on the city's plain box
  * section, as the city's plain kerbs. Its two ends are capped.
  */
-export function emitCurb(m: CitySolid, stations: readonly BandStation[], outward: 1 | -1, c: CurbLook, wear: boolean, s0: number): void {
+export function emitCurb(m: CitySolid, stations: readonly BandStation[], outward: 1 | -1, c: CurbLook, wear: boolean, s0: number,
+  dropAt?: (st: BandStation) => number): void {
   if (stations.length < 2) return;
   const painted = c.paint !== 'none';
   // (painted without road wear, a stone at a time: the city's plain kerb's box, which keeps Low and Medium's triangles
@@ -187,10 +188,15 @@ export function emitCurb(m: CitySolid, stations: readonly BandStation[], outward
   const sec: [number, number][] = !wear && painted ? [[0, -0.02], [0, c.h], [CURB_W, c.h], [CURB_W, c.h - CURB_BACK]] : curbSection(c.style, c.h);
   const zk = SHADER_KERB_H / c.h;
   const run = !wear && painted ? atJoints(stations, s0) : stations;
-  const ring = (st: BandStation, col: Rgb) => sec.map(([o, z]) => {
-    const { x, z: pz } = stationPoint(st, outward, o);
-    return wear ? m.v(x, st.datumY + z, pz, L.kerb, col, s0 + st.s, o, Math.max(-0.02, z * zk), 0) : m.v(x, st.datumY + z, pz, L.concreteClean, col);
-  });
+  // (`dropAt`: how far down a dropped kerb brings it at a station, 0 .. 1 flush: its section comes down to a 12 mm
+  // upstand, its shader coordinates staying the stone's)
+  const ring = (st: BandStation, col: Rgb) => {
+    const f = dropAt ? dropAt(st) : 0;
+    return sec.map(([o, z]) => {
+      const { x, z: pz } = stationPoint(st, outward, o), zz = f > 0 && z > 0 ? z * (1 - f) + Math.min(z, 0.012) * f : z;
+      return wear ? m.v(x, st.datumY + zz, pz, L.kerb, col, s0 + st.s, o, Math.max(-0.02, z * zk), 0) : m.v(x, st.datumY + zz, pz, L.concreteClean, col);
+    });
+  };
   const quads = (a: number[], b: number[]) => {
     for (let j = 0; j + 1 < a.length; j++) {
       if (outward > 0) { m.tri(a[j], a[j + 1], b[j + 1]); m.tri(a[j], b[j + 1], b[j]); }
