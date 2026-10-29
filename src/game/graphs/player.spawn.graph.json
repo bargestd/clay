@@ -1,0 +1,37 @@
+{
+  "graph": "player.spawn",
+  "title": "The player on foot",
+  "doc": "When the game starts, and on the dev key 3, the player stands at the edge of the road nearest where the camera looks, facing along it the way nearest the camera's; when the camera looks at nothing near (the sky, the far city), at the edge of the road nearest the camera itself.",
+  "nodes": [
+    { "id": "start", "type": "event.start" },
+    { "id": "key", "type": "event.action", "in": { "action": "spawnFoot" } },
+    { "id": "look", "type": "camera.trace" },
+    { "id": "found", "type": "flow.branch" },
+    { "id": "fwd", "type": "camera.forward" },
+    { "id": "facing", "type": "vec3.heading" },
+    { "id": "road", "type": "world.road", "in": { "for": "person" } },
+    { "id": "spawn", "type": "player.spawn" },
+    { "id": "eye", "type": "camera.position" },
+    { "id": "roadNear", "type": "world.road", "in": { "for": "person" } },
+    { "id": "spawnNear", "type": "player.spawn" }
+  ],
+  "links": [
+    "start.then -> look.in",
+    "key.then -> look.in",
+    "look.then -> found.in",
+    "look.hit -> found.condition",
+    "found.true -> road.in",
+    "look.point -> road.at",
+    "fwd.out -> facing.v",
+    "facing.out -> road.heading",
+    "road.then -> spawn.in",
+    "road.point -> spawn.at",
+    "road.heading -> spawn.heading",
+    "found.false -> roadNear.in",
+    "eye.out -> roadNear.at",
+    "facing.out -> roadNear.heading",
+    "roadNear.then -> spawnNear.in",
+    "roadNear.point -> spawnNear.at",
+    "roadNear.heading -> spawnNear.heading"
+  ]
+}

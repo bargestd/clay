@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import { cityEdits } from './tools/vite.edits.ts';
 import { worldEdits } from './tools/vite.world.ts';
+import { gameGraphs } from './tools/vite.graphs.ts';
 
 const root = new URL('.', import.meta.url).pathname;
 
@@ -12,10 +13,16 @@ const editorFlag = (): Plugin => ({
   config: (_, { command }) => ({ define: { __EDITOR__: JSON.stringify(command === 'serve' || process.env.EDITOR === '1') } }),
 });
 
+// cross-origin isolation: the game worker and the page share memory (src/game/shared.ts), and timers are precise to
+// 5 us instead of 100 for the perf tools. Nothing the game loads comes from another origin. The site sends the same
+// (public/_headers)
+const ISOLATE = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
+
 export default defineConfig({
   // the editor saves city edits into public/edits/city-edits.json and world edits into public/edits/world.json
   // (dev server only)
-  plugins: [cityEdits(root), worldEdits(root), editorFlag()],
+  // (and the game's graphs, saved and compiled from the editor's Graphs window: tools/vite.graphs.ts)
+  plugins: [cityEdits(root), worldEdits(root), gameGraphs(root), editorFlag()],
   resolve: {
     preserveSymlinks: true,
     // the world editor's vendored UI (src/editor/vendor/sculptor, copied from flight-sim's src/sculptor) imports itself
@@ -31,6 +38,7 @@ export default defineConfig({
   server: {
     fs: { strict: false },
     // packs and rasters are served raw; we decompress them ourselves in workers
-    headers: { 'Cache-Control': 'no-store' },
+    headers: { 'Cache-Control': 'no-store', ...ISOLATE },
   },
+  preview: { headers: ISOLATE },
 });

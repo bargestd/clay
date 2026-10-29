@@ -1,0 +1,267 @@
+// The city as collision, a chunk at a time (built in the generation workers: src/gen/collide.ts): the terrain as
+// heightfield tiles, buildings and kerbed sidewalks and bridge decks as triangle meshes, walls and street furniture as
+// boxes and capsules. Every collider of a chunk sits at the chunk's centre with its shape in metres from it, so a
+// chunk's data is built once and placed wherever the origin is. A handful of chunks are held at once (the game worker
+// keeps those within reach of the player), so a linear search over them is the right container.
+use crate::world::{groups, Phys, G_ALL, G_BUILDING, G_GROUND, G_PROP};
+use rapier3d::parry::utils::Array2;
+use rapier3d::prelude::*;
+
+struct Chunk {
+    key: u32,
+    /// its centre (east, north)
+    cx: f64,
+    cy: f64,
+    cols: Vec<ColliderHandle>,
+    /// its carriageways' centre lines (records of ROAD_REC), where spawns are put
+    roads: Vec<f32>,
+}
+
+/// the nearest point of a carriageway's centre line: east, north, the line's way (unit, east and north), half the
+/// road's width (m), its lanes and whether it is one-way (its traffic goes the line's way)
+pub struct RoadAt {
+    pub east: f64,
+    pub north: f64,
+    pub dir: (f32, f32),
+    pub half: f32,
+    pub lanes: u32,
+    pub one_way: bool,
+}
+
+pub struct Statics {
+    chunks: Vec<Chunk>,
+    /// where furniture was knocked loose (east, north)
+    pub broken: Vec<(f64, f64)>,
+    /// the chunk being built
+    cur: Option<Chunk>,
+}
+
+/// what a triangle mesh is: ground (wheels and feet stand on it), a building, or a prop (walls)
+pub const MESH_GROUND: u32 = 0;
+pub const MESH_BUILDING: u32 = 1;
+pub const MESH_PROP: u32 = 2;
+
+/// a primitive record: kind, centre east, north, height (m from the chunk centre; height absolute), three sizes, its
+/// turn about up, then the street furniture's type (src/render/props.ts PROP), variant and heading (clockwise from
+/// north, as drawn): a hard enough hit knocks it loose (lib.rs), and those numbers say what it was; then, for a tree
+/// (src/gen/collide.ts TREE), two more bytes of its look, its scale and its whole height, to draw it falling
+pub const PRIM_REC: usize = 14;
+
+/// a breakable collider's tag (Collider::user_data): this bit, then the type (bits 0 .. 7), variant (8 .. 15) and heading
+/// in 65536ths of a turn (16 .. 31); a tree's two bytes more (32 .. 47), its scale (48 .. 79) and height (80 .. 111) as
+/// f32 bits
+pub const TAG: u128 = 1 << 127;
+pub fn tag(ty: u32, variant: u32, heading: f32, more: u32, scale: f32, tall: f32) -> u128 {
+    let h = ((heading.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU) * 65536.0) as u128 & 0xffff;
+    TAG | (ty as u128 & 0xff) | ((variant as u128 & 0xff) << 8) | (h << 16) | ((more as u128 & 0xffff) << 32)
+        | ((scale.to_bits() as u128) << 48) | ((tall.to_bits() as u128) << 80)
+}
+/// a tree's two bytes of look, scale and height from its tag
+pub fn tag_tree(t: u128) -> (u32, f32, f32) {
+    (((t >> 32) & 0xffff) as u32, f32::from_bits(((t >> 48) & 0xffff_ffff) as u32), f32::from_bits(((t >> 80) & 0xffff_ffff) as u32))
+}
+pub fn untag(t: u128) -> Option<(u32, u32, f32)> {
+    if t & TAG == 0 {
+        return None;
+    }
+    Some(((t & 0xff) as u32, ((t >> 8) & 0xff) as u32, ((t >> 16) & 0xffff) as f32 / 65536.0 * std::f32::consts::TAU))
+}
+/// a carriageway segment: east and north at each end (m from the chunk centre), half the width (m), lanes | one-way
+/// << 4 (src/gen/roads.ts carriageways)
+pub const ROAD_REC: usize = 6;
+
+pub const PRIM_BOX: u32 = 0; // half extents along its heading, across, up
+pub const PRIM_CAPSULE: u32 = 1; // radius, half height of the straight part
+pub const PRIM_CYLINDER: u32 = 2; // radius, half height
+pub const PRIM_SHELTER: u32 = 3; // a bus shelter (props.rs shelter), turned by the furniture's heading
+
+impl Statics {
+    pub fn new() -> Self {
+        Statics { chunks: Vec::with_capacity(32), broken: Vec::with_capacity(64), cur: None }
+    }
+
+    pub fn len(&self) -> usize {
+        self.chunks.len()
+    }
+
+    pub fn has(&self, key: u32) -> bool {
+        self.chunks.iter().any(|c| c.key == key)
+    }
+
+    /// Starts adding to a chunk part: `fresh` drops what it had first (a part built again); otherwise this adds a
+    /// piece to what it has (a part arrives in pieces, a few a step).
+    pub fn begin(&mut self, ph: &mut Phys, key: u32, cx: f64, cy: f64, fresh: bool) {
+        if fresh {
+            self.remove(ph, key);
+        }
+        self.cur = Some(match self.chunks.iter().position(|c| c.key == key) {
+            Some(i) => self.chunks.swap_remove(i),
+            None => Chunk { key, cx, cy, cols: Vec::with_capacity(64), roads: Vec::new() },
+        });
+    }
+
+    fn place(&self, ph: &Phys) -> Option<Vector> {
+        self.cur.as_ref().map(|c| ph.to_phys(c.cx, c.cy, 0.0))
+    }
+
+    fn insert(&mut self, ph: &mut Phys, c: Collider) {
+        if let Some(cur) = self.cur.as_mut() {
+            cur.cols.push(ph.w.colliders.insert(c));
+        }
+    }
+
+    /// carriageway segments (records of ROAD_REC)
+    pub fn roads(&mut self, r: &[f32]) {
+        if let Some(cur) = self.cur.as_mut() {
+            cur.roads.extend_from_slice(&r[..r.len() / ROAD_REC * ROAD_REC]);
+        }
+    }
+
+    /// The nearest point of a carriageway held to (east, north), within `reach` metres. (A spawn's question, not a
+    /// step's: it looks at every segment of the chunks held, some thousands.)
+    pub fn road_near(&self, east: f64, north: f64, reach: f64) -> Option<RoadAt> {
+        let mut best = reach * reach;
+        let mut out = None;
+        for c in &self.chunks {
+            let (px, py) = ((east - c.cx) as f32, (north - c.cy) as f32);
+            for r in c.roads.chunks_exact(ROAD_REC) {
+                let (dx, dy) = (r[2] - r[0], r[3] - r[1]);
+                let l2 = dx * dx + dy * dy;
+                if l2 < 1e-6 {
+                    continue;
+                }
+                let u = (((px - r[0]) * dx + (py - r[1]) * dy) / l2).clamp(0.0, 1.0);
+                let (qx, qy) = (r[0] + dx * u, r[1] + dy * u);
+                let d2 = ((px - qx) * (px - qx) + (py - qy) * (py - qy)) as f64;
+                if d2 < best {
+                    best = d2;
+                    let l = l2.sqrt();
+                    let f = r[5] as u32;
+                    out = Some(RoadAt { east: c.cx + qx as f64, north: c.cy + qy as f64, dir: (dx / l, dy / l), half: r[4], lanes: f & 15, one_way: f & 16 != 0 });
+                }
+            }
+        }
+        out
+    }
+
+    /// A heightfield tile: `nx` columns east, `nz` rows south from its north-west corner (e0, n0) in metres from the
+    /// chunk centre, `cell` metres apart; `h` north-first rows of heights (m above sea level).
+    pub fn heightfield(&mut self, ph: &mut Phys, nx: usize, nz: usize, cell: f32, e0: f32, n0: f32, h: &[f32]) {
+        let Some(at) = self.place(ph) else { return };
+        if nx < 2 || nz < 2 || h.len() < nx * nz {
+            return;
+        }
+        // Rapier's heightfield: rows advance along z (south here), columns along x (east), stored column by column
+        let mut data = vec![0.0f32; nx * nz];
+        for i in 0..nz {
+            let row = &h[i * nx..(i + 1) * nx];
+            for (j, v) in row.iter().enumerate() {
+                data[i + j * nz] = *v;
+            }
+        }
+        let w = (nx - 1) as f32 * cell;
+        let d = (nz - 1) as f32 * cell;
+        let centre = at + Vector::new(e0 + w * 0.5, 0.0, -(n0 - d * 0.5));
+        // (its inner edges fixed, as a ground mesh's are: without, something lying across them was nudged on by them for
+        // ever, a fallen pole rolling on the flat a few centimetres a second and never coming to rest)
+        let c = ColliderBuilder::heightfield_with_flags(Array2::new(nz, nx, data), Vector::new(w, 1.0, d), HeightFieldFlags::FIX_INTERNAL_EDGES)
+            .translation(centre)
+            .friction(1.0)
+            .collision_groups(groups(G_GROUND, G_ALL))
+            .build();
+        self.insert(ph, c);
+    }
+
+    /// A triangle mesh: vertices east, north (m from the chunk centre), height (absolute), then triangles.
+    pub fn mesh(&mut self, ph: &mut Phys, kind: u32, v: &[f32], idx: &[u32]) {
+        let Some(at) = self.place(ph) else { return };
+        let nv = v.len() / 3;
+        let nt = idx.len() / 3;
+        if nv < 3 || nt < 1 {
+            return;
+        }
+        let mut verts = Vec::with_capacity(nv);
+        for p in v.chunks_exact(3) {
+            verts.push(Vector::new(p[0], p[2], -p[1]));
+        }
+        let mut tris = Vec::with_capacity(nt);
+        for t in idx.chunks_exact(3) {
+            if (t[0] as usize) < nv && (t[1] as usize) < nv && (t[2] as usize) < nv {
+                tris.push([t[0], t[1], t[2]]);
+            }
+        }
+        // ground meshes are driven over: their inner edges are fixed so a wheel crossing from one triangle to the next
+        // is not knocked by the edge between them
+        let flags = if kind == MESH_GROUND { TriMeshFlags::FIX_INTERNAL_EDGES } else { TriMeshFlags::empty() };
+        let member = match kind {
+            MESH_GROUND => G_GROUND,
+            MESH_BUILDING => G_BUILDING,
+            _ => G_PROP,
+        };
+        let Ok(b) = ColliderBuilder::trimesh_with_flags(verts, tris, flags) else { return };
+        let c = b.translation(at).friction(if kind == MESH_GROUND { 1.0 } else { 0.6 }).collision_groups(groups(member, G_ALL)).build();
+        self.insert(ph, c);
+    }
+
+    /// Boxes, capsules and cylinders standing upright (records of PRIM_REC).
+    pub fn prims(&mut self, ph: &mut Phys, r: &[f32]) {
+        let Some(at) = self.place(ph) else { return };
+        let (cx, cy) = self.cur.as_ref().map(|c| (c.cx, c.cy)).unwrap_or((0.0, 0.0));
+        for p in r.chunks_exact(PRIM_REC) {
+            // (what was knocked loose this session stays gone when its chunk comes back)
+            let (e, n) = (cx + p[1] as f64, cy + p[2] as f64);
+            if self.broken.iter().any(|b| (b.0 - e).abs() < 0.6 && (b.1 - n).abs() < 0.6) {
+                continue;
+            }
+            let pos = at + Vector::new(p[1], p[3], -p[2]);
+            let mut rot = Rotation::from_rotation_y(p[7]);
+            let b = match p[0] as u32 {
+                PRIM_BOX => ColliderBuilder::cuboid(p[4].max(0.01), p[6].max(0.01), p[5].max(0.01)),
+                PRIM_CAPSULE => ColliderBuilder::capsule_y(p[5].max(0.0), p[4].max(0.01)),
+                PRIM_SHELTER => {
+                    rot = Rotation::from_rotation_y(-p[10]);
+                    ColliderBuilder::new(crate::props::shelter())
+                }
+                _ => ColliderBuilder::cylinder(p[5].max(0.01), p[4].max(0.01)),
+            };
+            let c = b.position(Pose::from_parts(pos, rot)).friction(0.6).collision_groups(groups(G_PROP, G_ALL))
+                .user_data(tag(p[8] as u32, p[9] as u32, p[10], p[11] as u32, p[12], p[13])).build();
+            self.insert(ph, c);
+        }
+    }
+
+    pub fn end(&mut self) {
+        if let Some(c) = self.cur.take() {
+            self.chunks.push(c);
+        }
+    }
+
+    pub fn remove(&mut self, ph: &mut Phys, key: u32) {
+        if let Some(i) = self.chunks.iter().position(|c| c.key == key) {
+            let c = self.chunks.swap_remove(i);
+            for h in c.cols {
+                ph.w.remove_collider(h);
+            }
+        }
+    }
+
+    /// a collider out of the world and out of its chunk (knocked loose), where it stood remembered
+    pub fn take(&mut self, ph: &mut Phys, h: ColliderHandle, east: f64, north: f64) {
+        for c in self.chunks.iter_mut() {
+            if let Some(i) = c.cols.iter().position(|x| *x == h) {
+                c.cols.swap_remove(i);
+                break;
+            }
+        }
+        ph.w.remove_collider(h);
+        if self.broken.len() < 4096 {
+            self.broken.push((east, north));
+        }
+    }
+
+    /// the keys held, into `out` (cleared first)
+    pub fn keys(&self, out: &mut Vec<u32>) {
+        out.clear();
+        out.extend(self.chunks.iter().map(|c| c.key));
+    }
+}

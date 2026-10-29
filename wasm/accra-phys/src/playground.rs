@@ -1,0 +1,119 @@
+// The physics' side of the editor's Playground window (src/editor/ui/Playground.tsx; the scenes themselves are set up
+// by the game worker, src/workers/playground.ts): a test's car launched at a speed and held to it on a heading until
+// its first hard contact, then braked or left to roll; walls; someone of the game's walking on their own; an okada with
+// its rider on it; a bump as if the player had walked into someone; everything of the game's cleared; and what each
+// person's body is doing, for the window's read-out. (Kobina, 26 Oct 2026: "let's build playgrounds for testing the
+// human to human rage and crash impacts".)
+//
+// Cost: nothing unless the window uses it; an autopilot is a few multiplies a step for its car.
+use crate::character::State;
+use crate::layout::*;
+use crate::rage::EV_BUMP;
+use crate::vehicle::Auto;
+use crate::{push_ev, Game};
+use rapier3d::prelude::*;
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+impl Game {
+    /// Vehicle `slot` set going at `speed` (m/s) the way it faces; `hold`: an autopilot holds that speed and way until
+    /// its first hard contact, after which it brakes (`brake_after`) or rolls on. False when there is no such vehicle.
+    pub fn pg_launch(&mut self, slot: i32, speed: f32, hold: bool, brake_after: bool) -> bool {
+        let Some(Some(v)) = self.vehicles.get_mut(slot.max(0) as usize).filter(|_| slot >= 0) else { return false };
+        let Some(b) = self.ph.w.bodies.get_mut(v.body) else { return false };
+        let f = b.rotation() * Vector::X;
+        let way = Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X);
+        b.set_linvel(way * speed, true);
+        b.set_angvel(Vector::ZERO, true);
+        v.vel_before = way * speed;
+        v.gear = 1;
+        v.auto = hold.then_some(Auto { speed, way, brake_after });
+        v.free = !hold;
+        true
+    }
+
+    /// a fixed wall for a test: its middle at a city point (three.js x, y, z), half extents (along its length, up,
+    /// across), turned `heading` (clockwise from north, rad)
+    #[allow(clippy::too_many_arguments)]
+    pub fn pg_wall(&mut self, x: f64, y: f64, z: f64, hx: f32, hy: f32, hz: f32, heading: f32) {
+        let at = self.ph.to_phys(x, -z, y);
+        self.props.wall(&mut self.ph, at, Vector::new(hx, hy, hz), std::f32::consts::FRAC_PI_2 - heading);
+    }
+
+    /// Everything of the game's gone but the player (and, `keep_vehicle`, what they drive): its vehicles, its people,
+    /// what lies loose, the walls
+    pub fn pg_clear(&mut self, keep_vehicle: bool) {
+        for s in 0..VEH_CAP {
+            if keep_vehicle && s as i32 == self.possessed {
+                continue;
+            }
+            self.vehicle_remove(s as u32);
+        }
+        for k in 0..CHR_CAP {
+            if k as i32 == self.player {
+                continue;
+            }
+            if let Some(mut c) = self.chars[k].take() {
+                c.remove(&mut self.ph);
+            }
+        }
+        self.props.clear(&mut self.ph);
+    }
+
+    /// person `slot` walks on their own at `speed` (m/s) the way `heading` (clockwise from north, rad); 0 stands. Not
+    /// the player.
+    pub fn char_stroll(&mut self, slot: i32, heading: f32, speed: f32) -> bool {
+        if slot < 0 || slot == self.player {
+            return false;
+        }
+        let Some(Some(c)) = self.chars.get_mut(slot as usize) else { return false };
+        // (north is -z: heading h along the ground is (sin h, -cos h))
+        c.stroll = Vector::new(heading.sin(), 0.0, -heading.cos()) * speed;
+        true
+    }
+
+    /// person `slot`, down, falling from now on: no balance to stand it out (a test's limp drop)
+    pub fn char_fall(&mut self, slot: i32) -> bool {
+        let Some(Some(c)) = self.chars.get_mut(slot.max(0) as usize).filter(|_| slot >= 0) else { return false };
+        let Some(r) = c.ragdoll.as_mut() else { return false };
+        r.fall_now();
+        true
+    }
+
+    /// okada `slot` with its rider on it (the model's own: thrown off by a hard hit), or not
+    pub fn vehicle_rider(&mut self, slot: i32, on: bool) {
+        if let Some(Some(v)) = self.vehicles.get_mut(slot.max(0) as usize).filter(|_| slot >= 0) {
+            v.rider = on;
+        }
+    }
+
+    /// person `slot` bumped as if the player had walked into them at `speed` (m/s): the event the graphs answer
+    pub fn pg_bump(&mut self, slot: i32, speed: f32) -> bool {
+        if slot < 0 || slot == self.player || !self.chars.get(slot as usize).is_some_and(|c| c.is_some()) {
+            return false;
+        }
+        push_ev(&mut self.ev, [EV_BUMP, slot as f32, self.player as f32, speed, 0.0, 0.0, 0.0, 0.0]);
+        true
+    }
+
+    /// What person `slot`'s body is doing (character.rs mode: 0 on its feet ... 7 at the wheel; -1 nobody there), with
+    /// in scratch 0 .. 2 its hips (city x, y, z), 3 the hips' height over the ground, 4 their speed (m/s), 5 seconds in
+    /// this, 6 the gesture it plays (its clip, -1 none), 7 the vehicle that knocked it down (-1 none)
+    pub fn char_info(&mut self, slot: i32) -> i32 {
+        let Some(c) = (if slot < 0 { None } else { self.chars.get(slot as usize).and_then(|c| c.as_ref()) }) else { return -1 };
+        let (mode, secs) = c.mode();
+        let (hips, vel) = match &c.ragdoll {
+            Some(r) => { let b = &self.ph.w.bodies[r.bodies[0]]; (b.translation(), b.linvel()) }
+            None => (c.root + Rotation::from_rotation_y(c.yaw) * c.pose.pos[crate::anim::HIPS], c.vel),
+        };
+        let ground = if c.state == State::Down { c.root.y } else { c.pos.y };
+        let (gesture, by) = (c.gesture.as_ref().map(|g| g.clip as f64).unwrap_or(-1.0), c.hit_by as f64);
+        self.put(hips);
+        self.scratch[3] = (hips.y - ground) as f64;
+        self.scratch[4] = vel.length() as f64;
+        self.scratch[5] = secs as f64;
+        self.scratch[6] = gesture;
+        self.scratch[7] = by;
+        mode
+    }
+}

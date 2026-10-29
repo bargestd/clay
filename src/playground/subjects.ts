@@ -1,0 +1,116 @@
+// The game's physics playgrounds, one subject a page (Kobina, 27 Oct 2026: "I want to test things in isolation; so maybe
+// I chose what I want to test and tune then I see things related to that only not everything mixed up. add different
+// pages"): what each page tests, the part of the test ground it stands on, where the camera starts, the physics
+// numbers it tunes (wasm/accra-phys tune.rs, by key, grouped as the subject thinks of them) and the events its log
+// keeps. The hub (/playground.html) lists them; each page is /playground/<id>.html, all on the dev server only.
+
+export type SubjectId = 'drive' | 'foot' | 'ragdoll' | 'crash' | 'rage';
+
+export interface Subject {
+  id: SubjectId;
+  title: string;
+  /** one line: what the page is for */
+  blurb: string;
+  /** what can be tried there, for the hub's card */
+  tests: string[];
+  /** the test ground's kerb course and ramps (the road and the grass are always there) */
+  arena: { kerbs: boolean; ramps: boolean };
+  /** the player at the start: on foot at (x, z) facing `heading` (degrees clockwise from north); in a car when `car`;
+   *  the game's camera following them or not */
+  start: { x: number; z: number; heading: number; car?: boolean; follow: boolean };
+  /** what the page's own camera looks at to begin with (x, z) and which way (degrees): the scenes stand where it
+   *  looks, along its way, so on the pages that stage scenes the player stands well clear of it */
+  look: { x: number; z: number; heading: number };
+  /** the numbers it tunes, by tune.rs key, in groups */
+  tunes: { title: string; keys: string[] }[];
+  /** the events the log keeps (src/workers/game.worker.ts EV_NAMES) */
+  events: string[];
+}
+
+export const SUBJECTS: Subject[] = [
+  {
+    id: 'drive',
+    title: 'Driving',
+    blurb: 'A car of the game\'s on the test ground with you at the wheel: its engine, brakes, tyres, steering, suspension and drift.',
+    tests: ['0 to 100 km/h, top speed', 'Stopping distance and g', 'Drifts, kerbs and ramps'],
+    arena: { kerbs: true, ramps: true },
+    start: { x: -150, z: 2.5, heading: 90, car: true, follow: true },
+    look: { x: -140, z: 2.5, heading: 90 },
+    tunes: [
+      { title: 'Engine and brakes', keys: ['veh.power', 'veh.throttleOn', 'veh.throttleOff', 'veh.brakeG', 'veh.brakeOn', 'veh.brakeOff', 'veh.coast', 'veh.coastRevs'] },
+      { title: 'Rolling and the air', keys: ['veh.roll', 'veh.drag'] },
+      { title: 'Tyres and steering', keys: ['veh.grip', 'veh.steerRate', 'veh.steerLock'] },
+      { title: 'Suspension', keys: ['veh.suspHz', 'veh.suspDamp', 'veh.antiRoll'] },
+      { title: 'Drift', keys: ['veh.driftOn', 'veh.driftSpeed', 'veh.driftBrake', 'veh.driftGrip'] },
+      { title: 'Body and world', keys: ['veh.mass', 'world.gravity'] },
+    ],
+    events: ['vehicleHit', 'vehicleEntered', 'vehicleLeft'],
+  },
+  {
+    id: 'foot',
+    title: 'On foot',
+    blurb: 'You on foot at the kerb course and the ramps: paces, stepping up kerbs, how steep a slope can be climbed, jumps and landings.',
+    tests: ['Kerbs of 10 to 30 cm', 'Ramps of 15 to 55 degrees', 'Walk, sprint, crawl, jump'],
+    arena: { kerbs: true, ramps: true },
+    start: { x: -54, z: -2, heading: 0, follow: true },
+    look: { x: -54, z: -6, heading: 0 },
+    tunes: [
+      { title: 'Paces', keys: ['foot.walk', 'foot.sprint', 'foot.crawlV', 'foot.scrambleV'] },
+      { title: 'Kerbs and steps', keys: ['foot.stepOn', 'foot.step'] },
+      { title: 'Slopes', keys: ['foot.climbMax', 'foot.slopeSlow', 'foot.scrambleOn', 'foot.scramble'] },
+      { title: 'Jumps and landings', keys: ['foot.jumpV', 'foot.hardLand', 'world.gravity'] },
+    ],
+    events: [],
+  },
+  {
+    id: 'ragdoll',
+    title: 'Knocked down',
+    blurb: 'Someone shoved, dropped or hit by a car: the active ragdoll\'s struck, falling, down and limp phases, then the get-up.',
+    tests: ['A shove at the chest', 'A drop from a height', 'A car at a speed, front, side or back'],
+    arena: { kerbs: false, ramps: false },
+    start: { x: -120, z: 150, heading: 0, follow: false },
+    look: { x: 0, z: 0, heading: 0 },
+    tunes: [
+      { title: 'When a car hits', keys: ['rag.hitMin', 'rag.shove', 'rag.staggerOn', 'rag.strikeLegs', 'rag.strikeBody', 'rag.strikeLift'] },
+      { title: 'Struck and falling', keys: ['rag.struckT', 'rag.struckLegs', 'rag.struckArms', 'rag.fallLegs', 'rag.fallTrunk', 'rag.fallArms'] },
+      { title: 'On the ground', keys: ['rag.groundMin', 'rag.groundPer', 'rag.groundMax', 'rag.limp', 'rag.getUpWait'] },
+      { title: 'Getting up', keys: ['rag.riseClips', 'rag.riseRate'] },
+      { title: 'Muscles and balance', keys: ['rag.muscle', 'rag.assist', 'rag.assistFade', 'rag.standOut'] },
+      { title: 'The body', keys: ['rag.friction', 'rag.damping', 'rag.mass', 'world.gravity'] },
+    ],
+    events: ['personDown', 'personUp', 'vehicleHit'],
+  },
+  {
+    id: 'crash',
+    title: 'Crashes and damage',
+    blurb: 'Cars into cars, walls and okadas: how they dent, what breaks, how hard a street car must be hit to become the physics\'.',
+    tests: ['T-bone, head on, from behind', 'Into a wall', 'Into an okada and its rider'],
+    arena: { kerbs: false, ramps: false },
+    start: { x: -120, z: 150, heading: 0, follow: false },
+    look: { x: 0, z: 0, heading: 0 },
+    tunes: [
+      { title: 'Dents', keys: ['dmg.dentDv', 'dmg.depth', 'dmg.radius', 'dmg.maxPush'] },
+      { title: 'Lamps and glass', keys: ['dmg.breakOn', 'dmg.lampBreak', 'dmg.glassBreak'] },
+      { title: 'Street cars and riders', keys: ['dmg.takeDv', 'veh.riderThrow'] },
+      { title: 'The cars', keys: ['veh.mass', 'veh.brakeG'] },
+    ],
+    events: ['vehicleHit', 'personDown', 'propBroken'],
+  },
+  {
+    id: 'rage',
+    title: 'Road rage',
+    blurb: 'People round you, their gestures, a bump as if you walked into them, a car passing close: what sets road rage off and how it plays.',
+    tests: ['Near misses at a speed and gap', 'Bumps', 'Gestures, yours (Q) and theirs'],
+    arena: { kerbs: false, ramps: false },
+    start: { x: 0, z: 14, heading: 0, follow: false },
+    look: { x: 0, z: 14, heading: 0 },
+    tunes: [
+      { title: 'Near misses', keys: ['rage.on', 'rage.fast', 'rage.close', 'rage.cool'] },
+      { title: 'Bumps', keys: ['rage.bumpV', 'rage.bumpR', 'rage.bumpCool'] },
+      { title: 'Raging', keys: ['rage.leave', 'rage.turn', 'rage.fade'] },
+    ],
+    events: ['nearMiss', 'personBumped', 'personDown', 'personUp'],
+  },
+];
+
+export const subjectById = (id: string | undefined): Subject => SUBJECTS.find((s) => s.id === id) ?? SUBJECTS[0];

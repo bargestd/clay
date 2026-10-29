@@ -1,0 +1,118 @@
+// The game's camera, worked out in the game worker beside what it follows, so it can be kept out of walls with the
+// world's own collision: behind and above the target, swinging round after it as it turns (a spring, quicker the
+// faster it goes), the mouse or the right stick looking round it for a while before it settles back behind, the
+// wheel pulling it nearer or further, and a cast from the target to where the camera wants to be that stops it in
+// front of whatever is in the way. The field of view opens a little with speed.
+use crate::world::{groups, Phys, DT, G_ALL, G_BUILDING, G_GROUND, G_PROP};
+use crate::statics::TAG;
+use rapier3d::prelude::*;
+
+pub struct Camera {
+    pub pos: Vector,
+    pub rot: Rotation,
+    pub fov: f32,
+    /// the swing behind the target (rad about up, 0 = looking along +X), and the look round it on top
+    yaw: f32,
+    pitch: f32,
+    look_yaw: f32,
+    look_pitch: f32,
+    /// seconds since the player last looked round
+    idle: f32,
+    /// distance as a multiple of the target's own
+    zoom: f32,
+    dist: f32,
+    started: bool,
+}
+
+/// what the camera follows this step
+pub struct Follow {
+    pub at: Vector,
+    /// the way it faces (unit, along the ground), its speed (m/s) and its size (m: how far back to sit)
+    pub heading: Vector,
+    pub speed: f32,
+    pub size: f32,
+    pub height: f32,
+    /// the body to leave out of the camera's cast
+    pub body: Option<RigidBodyHandle>,
+    /// how readily it swings round behind (1 a vehicle; a person on foot much less, so one can turn to face the camera)
+    pub swing: f32,
+}
+
+impl Camera {
+    pub fn new() -> Self {
+        Camera { pos: Vector::ZERO, rot: Rotation::IDENTITY, fov: 60.0, yaw: 0.0, pitch: -0.18, look_yaw: 0.0, look_pitch: 0.0, idle: 9.0, zoom: 1.0, dist: 6.0, started: false }
+    }
+
+    /// the way the camera looks (unit)
+    pub fn view(&self) -> Vector {
+        self.rot * -Vector::Z
+    }
+
+    /// a cut: the next step puts the camera straight behind what it follows (the player put somewhere new), the look
+    /// turned back to ahead
+    pub fn cut(&mut self) {
+        self.started = false;
+        self.look_yaw = 0.0;
+        self.look_pitch = 0.0;
+    }
+
+    /// once a step: the look and wheel of this frame (the first step of it) and what it follows
+    pub fn step(&mut self, ph: &Phys, f: &Follow, look_x: f32, look_y: f32, zoom: f32) {
+        let want_yaw = (-f.heading.z).atan2(f.heading.x);
+        if !self.started {
+            self.yaw = want_yaw;
+            self.started = true;
+        }
+        if look_x != 0.0 || look_y != 0.0 {
+            self.idle = 0.0;
+        } else {
+            self.idle += DT;
+        }
+        self.look_yaw = (self.look_yaw - look_x).clamp(-std::f32::consts::PI, std::f32::consts::PI);
+        self.look_pitch = (self.look_pitch + look_y).clamp(-0.9, 0.6);
+        if self.idle > 2.0 {
+            // settle back behind
+            let k = (DT * 2.5).min(1.0);
+            self.look_yaw -= self.look_yaw * k;
+            self.look_pitch -= self.look_pitch * k;
+        }
+        self.zoom = (self.zoom * (1.0 + zoom * 0.12)).clamp(0.5, 3.0);
+        // swing round after the target, faster as it goes faster (still: hardly at all, so one can walk round it)
+        let mut d = want_yaw - self.yaw;
+        while d > std::f32::consts::PI { d -= std::f32::consts::TAU; }
+        while d < -std::f32::consts::PI { d += std::f32::consts::TAU; }
+        let follow = (0.4 + f.speed.abs() * 0.25).min(4.0) * f.swing;
+        self.yaw += d * (DT * follow).min(1.0);
+        let yaw = self.yaw + self.look_yaw;
+        let pitch = (self.pitch + self.look_pitch).clamp(-1.2, 0.5);
+        // from the camera towards the target (pitch below zero: the camera above, looking down)
+        let back = Vector::new(yaw.cos() * pitch.cos(), pitch.sin(), -yaw.sin() * pitch.cos());
+        let target = f.at + Vector::new(0.0, f.height, 0.0);
+        let want_dist = (f.size * 1.1 + 2.5) * self.zoom;
+        self.dist += (want_dist - self.dist) * (DT * 4.0).min(1.0);
+        // kept out of the world: a short cast from the target back to where the camera wants to be (past the street
+        // furniture and the trees' trunks, thin things it would jump in front of as each went by: only the ground,
+        // buildings and walls hold it in)
+        let thin = |_: ColliderHandle, c: &Collider| c.user_data & TAG == 0;
+        let mut filter = QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)).predicate(&thin);
+        if let Some(b) = f.body {
+            filter = filter.exclude_rigid_body(b);
+        }
+        let ray = Ray::new(target, -back);
+        let reach = match ph.w.cast_ray(&ray, self.dist, true, filter) {
+            Some((_, t)) => (t - 0.35).max(0.6),
+            None => self.dist,
+        };
+        let goal = target - back * reach;
+        // a short spring on the place itself, so a bump of the car is not a jolt of the view
+        self.pos = if self.pos == Vector::ZERO { goal } else { self.pos + (goal - self.pos) * (DT * 18.0).min(1.0) };
+        // look at the target from there
+        let dir = (target - self.pos).normalize_or_zero();
+        let fwd = if dir == Vector::ZERO { back } else { dir };
+        // three's camera looks along its -Z: turned by the look's heading, then its pitch, so it never rolls
+        let yaw_l = (-fwd.x).atan2(-fwd.z);
+        let pitch_l = fwd.y.clamp(-1.0, 1.0).asin();
+        self.rot = Rotation::from_rotation_y(yaw_l) * Rotation::from_rotation_x(pitch_l);
+        self.fov = 60.0 + (f.speed.abs() * 0.35).min(14.0);
+    }
+}

@@ -1,0 +1,415 @@
+/* tslint:disable */
+/* eslint-disable */
+
+export class Game {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * where the page's camera is (a city point), in scratch 0 .. 2
+     */
+    camera_eye(): void;
+    /**
+     * the way the camera looks (the game's while it follows the player, else the free one's), in scratch 0 .. 2
+     */
+    camera_forward(): void;
+    /**
+     * where the free camera looks, on the collision world (in scratch 0 .. 2, the surface's normal in 3 .. 5)
+     */
+    camera_hit(): boolean;
+    char_down(slot: number): boolean;
+    /**
+     * person `slot`, down, falling from now on: no balance to stand it out (a test's limp drop)
+     */
+    char_fall(slot: number): boolean;
+    /**
+     * Person `slot` plays clip `clip` (the game's clips: people.json's, then rage.json's) for `secs` (0: once, its
+     * own length), turning to face a city point (x, y, z) when `aim`; `queue`: after the one it plays. False when there
+     * is no such person, or they are down.
+     */
+    char_gesture(slot: number, clip: number, secs: number, x: number, y: number, z: number, aim: boolean, queue: boolean): boolean;
+    char_gesturing(slot: number): boolean;
+    /**
+     * What person `slot`'s body is doing (character.rs mode: 0 on its feet ... 7 at the wheel; -1 nobody there), with
+     * in scratch 0 .. 2 its hips (city x, y, z), 3 the hips' height over the ground, 4 their speed (m/s), 5 seconds in
+     * this, 6 the gesture it plays (its clip, -1 none), 7 the vehicle that knocked it down (-1 none)
+     */
+    char_info(slot: number): number;
+    /**
+     * knocks a person over: an impulse at the chest (N s) and a velocity for the whole body (m/s); a person in a
+     * vehicle is thrown out of it first, from where they sat
+     */
+    char_knock(slot: number, ix: number, iy: number, iz: number, vx: number, vy: number, vz: number): void;
+    /**
+     * its feet (or, down, under its hips), in scratch 0 .. 2
+     */
+    char_pos(slot: number): boolean;
+    /**
+     * A person of `variant` (skeleton `skel`) on its feet at a city point (three.js x, y, z), facing `heading`
+     * (clockwise from north, rad). Returns its slot, or -1.
+     */
+    char_spawn(variant: number, skel: number, x: number, y: number, z: number, heading: number): number;
+    /**
+     * person `slot` walks on their own at `speed` (m/s) the way `heading` (clockwise from north, rad); 0 stands. Not
+     * the player.
+     */
+    char_stroll(slot: number, heading: number, speed: number): boolean;
+    char_valid(slot: number): boolean;
+    chunk_begin(key: number, cx: number, cy: number, fresh: boolean): void;
+    chunk_end(): void;
+    chunk_has(key: number): boolean;
+    chunk_heightfield(nx: number, nz: number, cell: number, e0: number, n0: number, h: Float32Array): void;
+    /**
+     * the chunk keys held
+     */
+    chunk_keys(): Uint32Array;
+    chunk_mesh(kind: number, v: Float32Array, idx: Uint32Array): void;
+    chunk_prims(r: Float32Array): void;
+    chunk_remove(key: number): void;
+    chunk_roads(r: Float32Array): void;
+    /**
+     * what of each vertex is broken (damage.rs BROKE_*), a byte a vertex, after deform
+     */
+    def_broken_ptr(): number;
+    def_nrm_ptr(): number;
+    def_pos_ptr(): number;
+    /**
+     * Works the vehicle in `slot`'s dents into its model: the floats written (def_pos_ptr, def_nrm_ptr), 0 if it has no
+     * model's vertices yet or nothing new.
+     */
+    deform(slot: number): number;
+    /**
+     * Drops a box (0) or a ball (1) at a city point (three.js x, y, z).
+     */
+    drop_at(kind: number, x: number, y: number, z: number): void;
+    /**
+     * the player gets in at the wheel of `slot` (on foot and standing; or with no person, straight in)
+     */
+    enter_vehicle(slot: number): boolean;
+    /**
+     * the events have been read
+     */
+    ev_clear(): void;
+    /**
+     * floats of events since they were last cleared (EV_REC each): the step's, and what the graphs' calls did before it
+     */
+    ev_len(): number;
+    ev_ptr(): number;
+    /**
+     * the player gets out of what it drives, beside the driver's door (on the left: they drive on the right)
+     */
+    exit_vehicle(): boolean;
+    /**
+     * the ground's height under a city point (three.js x, z), NaN where no collision is loaded
+     */
+    ground(x: number, z: number): number;
+    has_mesh(model: number): boolean;
+    input_ptr(): number;
+    /**
+     * the vehicle nearest the player (or, with no player, the camera's focus) within `radius` metres of its edge: one
+     * of the game's, or a street car standing nearer, which becomes the game's for it (traffic.rs)
+     */
+    nearest_vehicle(radius: number): number;
+    constructor();
+    out_len(): number;
+    out_ptr(): number;
+    /**
+     * The person nearest `slot` within `radius` (m) in front of them, on their feet: one of the game's, or one of the
+     * street's, whom the game takes (handed back once they have stood a while). -1: nobody.
+     */
+    person_near(slot: number, radius: number): number;
+    /**
+     * person `slot` bumped as if the player had walked into them at `speed` (m/s): the event the graphs answer
+     */
+    pg_bump(slot: number, speed: number): boolean;
+    /**
+     * Everything of the game's gone but the player (and, `keep_vehicle`, what they drive): its vehicles, its people,
+     * what lies loose, the walls
+     */
+    pg_clear(keep_vehicle: boolean): void;
+    /**
+     * Vehicle `slot` set going at `speed` (m/s) the way it faces; `hold`: an autopilot holds that speed and way until
+     * its first hard contact, after which it brakes (`brake_after`) or rolls on. False when there is no such vehicle.
+     */
+    pg_launch(slot: number, speed: number, hold: boolean, brake_after: boolean): boolean;
+    /**
+     * a fixed wall for a test: its middle at a city point (three.js x, y, z), half extents (along its length, up,
+     * across), turned `heading` (clockwise from north, rad)
+     */
+    pg_wall(x: number, y: number, z: number, hx: number, hy: number, hz: number, heading: number): void;
+    player(): number;
+    player_char(): number;
+    /**
+     * the player on foot at a city point, facing `heading` (clockwise from north); any person it was before goes
+     */
+    player_spawn(x: number, y: number, z: number, heading: number): number;
+    /**
+     * the player takes the wheel of `slot` (-1: gets out of whatever it drives)
+     */
+    possess(slot: number): void;
+    possessed(): number;
+    /**
+     * The nearest road to a city point (within 150 m), as a place to put something: a vehicle (`person` false) in the
+     * kerb-side lane of the way it faces (vehicles keep right), a person at the road's edge; facing along the road the
+     * way nearest `heading` (clockwise from north; a one-way road's own way). On the road's surface: of the decks and
+     * the ground under that point, the one nearest the point's height. The point (city) in scratch 0 .. 2, the heading
+     * in 3; false, with nothing written, when no road is near.
+     */
+    road_near(x: number, y: number, z: number, heading: number, person: boolean): boolean;
+    scratch(i: number): number;
+    /**
+     * The people's clips (people.bin's block as halves, `frames` rows), the rig's bone heads, and per clip its row,
+     * length and stride (people.json's order)
+     */
+    set_anim(data: Uint16Array, frames: number, skeletons: number, heads: Float32Array, clips: Float32Array): void;
+    /**
+     * How a pack's clips play as moves of the whole body or gestures (rage.json, moves.json): per clip 22 numbers as
+     * set_rage takes them
+     */
+    set_clip_moves(meta: Float32Array): void;
+    /**
+     * which clips stand and move: idle, then walk, jog, run, fast run
+     */
+    set_gaits(idle: number, walk: number, jog: number, run: number, fast: number): void;
+    /**
+     * a vehicle model's own vertices (x, y, z), normals, triangles and each vertex's part byte (its aPM.x: the part, 128 a
+     * wheel's), from the page
+     */
+    set_mesh(model: number, pos: Float32Array, nrm: Float32Array, idx: Uint32Array, part: Uint8Array): void;
+    /**
+     * the vehicle models' numbers, MODEL_REC each, in vehicles.json's order
+     */
+    set_models(t: Float32Array): void;
+    /**
+     * The clips of the body's own moves (character.rs Moves), by their index in the game's clips (-1: none): the
+     * stagger back, up from the back, up from the front, the jump standing, running, in the air, a hard landing,
+     * crawling, scrambling on all fours; `air`: where in each jump the feet leave the ground and land (parts of it:
+     * the standing jump's two, the running one's two)
+     */
+    set_moves(r: Int32Array, air: Float32Array): void;
+    /**
+     * the people variant the player is drawn as, and its skeleton (people.json)
+     */
+    set_player_look(variant: number, skel: number): void;
+    /**
+     * How the road-rage pack's clips play (rage.json, src/workers/game.worker.ts): per clip 22 numbers, its index in
+     * the game's clips, whole (1), seated (1), a still pose's seconds held, then its path (nine x, z points).
+     */
+    set_rage(meta: Float32Array): void;
+    /**
+     * the people variants an okada's rider may be (men: people.json's order as street life loaded it)
+     */
+    set_riders(v: Uint8Array): void;
+    /**
+     * the pose at the wheel (vehicles.json driver.poses.rig: the drivers' own, tools/npc/cabin.py), the rig's 18
+     * skinning matrices by rows with the hips' joint at the origin
+     */
+    set_seat_pose(m: Float32Array): void;
+    /**
+     * each street people variant's skeleton (people.json), for the people the game takes
+     */
+    set_skeletons(s: Uint8Array): void;
+    set_vehicle_lights(slot: number, on: boolean): void;
+    /**
+     * One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.
+     */
+    step(first: boolean): void;
+    traffic_arrive(): void;
+    traffic_cmd_clear(): void;
+    traffic_cmd_len(): number;
+    /**
+     * commands for the street worker since they were last read (CMD_REC floats each)
+     */
+    traffic_cmd_ptr(): number;
+    /**
+     * the street's colliders in use: cars, people (for the overlay and the checks)
+     */
+    traffic_counts(): number;
+    /**
+     * where the worker writes a new near list (NEAR_LEN floats), then calls traffic_arrive
+     */
+    traffic_near_ptr(): number;
+    traffic_obs_ptr(): number;
+    /**
+     * The obstacles for the street worker (OB_LEN floats at traffic_obs_ptr), written now: the player's vehicle or
+     * the player on foot first (the street's near list is about them), then the game's other vehicles and its people
+     * off their feet or not the player's, within KEEP_R of the player; the physics' time after them. Returns how many
+     * (0: no player: the street carries on as if the game were off).
+     */
+    traffic_obstacles(): number;
+    vehicle_is_bike(slot: number): boolean;
+    vehicle_lights(slot: number): boolean;
+    /**
+     * its ground point, in scratch 0 .. 2
+     */
+    vehicle_pos(slot: number): boolean;
+    vehicle_remove(slot: number): void;
+    vehicle_reset(slot: number): void;
+    /**
+     * okada `slot` with its rider on it (the model's own: thrown off by a hard hit), or not
+     */
+    vehicle_rider(slot: number, on: boolean): void;
+    /**
+     * A vehicle of model `m` with its ground point at a city point (three.js x, y, z), heading clockwise from north
+     * (rad). Returns its slot, or -1 when the model is unknown or every slot is taken.
+     */
+    vehicle_spawn(m: number, x: number, y: number, z: number, heading: number): number;
+    /**
+     * forward speed, m/s (backwards below zero)
+     */
+    vehicle_speed(slot: number): number;
+    /**
+     * on its side or its roof (its up more than about 70 degrees from the sky's), or a bike that has gone over
+     */
+    vehicle_upset(slot: number): boolean;
+    vehicle_valid(slot: number): boolean;
+    /**
+     * its velocity, in scratch 0 .. 2 (m/s)
+     */
+    vehicle_velocity(slot: number): boolean;
+    /**
+     * Writes the snapshot of the world as it now is.
+     */
+    write(): void;
+}
+
+/**
+ * tunable `k`'s value now (NaN: no such tunable)
+ */
+export function get_tune(k: number): number;
+
+/**
+ * tunable `k` set to `v` (clamped to its range); false when there is no such tunable
+ */
+export function set_tune(k: number, v: number): boolean;
+
+/**
+ * The table as JSON: [{ key, group, label, unit, def, min, max, step, spawn, switch, doc }] in its order (an index is
+ * a tunable's number for set_tune)
+ */
+export function tune_info(): string;
+
+/**
+ * every tunable back to its default
+ */
+export function tune_reset(): void;
+
+export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
+
+export interface InitOutput {
+    readonly memory: WebAssembly.Memory;
+    readonly __wbg_game_free: (a: number, b: number) => void;
+    readonly game_camera_eye: (a: number) => void;
+    readonly game_camera_forward: (a: number) => void;
+    readonly game_camera_hit: (a: number) => number;
+    readonly game_char_down: (a: number, b: number) => number;
+    readonly game_char_fall: (a: number, b: number) => number;
+    readonly game_char_gesture: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => number;
+    readonly game_char_gesturing: (a: number, b: number) => number;
+    readonly game_char_info: (a: number, b: number) => number;
+    readonly game_char_knock: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly game_char_pos: (a: number, b: number) => number;
+    readonly game_char_spawn: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
+    readonly game_char_stroll: (a: number, b: number, c: number, d: number) => number;
+    readonly game_char_valid: (a: number, b: number) => number;
+    readonly game_chunk_begin: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_chunk_end: (a: number) => void;
+    readonly game_chunk_has: (a: number, b: number) => number;
+    readonly game_chunk_heightfield: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly game_chunk_keys: (a: number) => [number, number];
+    readonly game_chunk_mesh: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly game_chunk_prims: (a: number, b: number, c: number) => void;
+    readonly game_chunk_remove: (a: number, b: number) => void;
+    readonly game_chunk_roads: (a: number, b: number, c: number) => void;
+    readonly game_def_broken_ptr: (a: number) => number;
+    readonly game_def_nrm_ptr: (a: number) => number;
+    readonly game_def_pos_ptr: (a: number) => number;
+    readonly game_deform: (a: number, b: number) => number;
+    readonly game_drop_at: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_enter_vehicle: (a: number, b: number) => number;
+    readonly game_ev_clear: (a: number) => void;
+    readonly game_ev_len: (a: number) => number;
+    readonly game_ev_ptr: (a: number) => number;
+    readonly game_exit_vehicle: (a: number) => number;
+    readonly game_ground: (a: number, b: number, c: number) => number;
+    readonly game_has_mesh: (a: number, b: number) => number;
+    readonly game_input_ptr: (a: number) => number;
+    readonly game_nearest_vehicle: (a: number, b: number) => number;
+    readonly game_new: () => number;
+    readonly game_out_len: (a: number) => number;
+    readonly game_out_ptr: (a: number) => number;
+    readonly game_person_near: (a: number, b: number, c: number) => number;
+    readonly game_pg_bump: (a: number, b: number, c: number) => number;
+    readonly game_pg_clear: (a: number, b: number) => void;
+    readonly game_pg_launch: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly game_pg_wall: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
+    readonly game_player: (a: number) => number;
+    readonly game_player_char: (a: number) => number;
+    readonly game_player_spawn: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly game_possess: (a: number, b: number) => void;
+    readonly game_possessed: (a: number) => number;
+    readonly game_road_near: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly game_scratch: (a: number, b: number) => number;
+    readonly game_set_anim: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly game_set_clip_moves: (a: number, b: number, c: number) => void;
+    readonly game_set_gaits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly game_set_mesh: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
+    readonly game_set_models: (a: number, b: number, c: number) => void;
+    readonly game_set_moves: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly game_set_player_look: (a: number, b: number, c: number) => void;
+    readonly game_set_rage: (a: number, b: number, c: number) => void;
+    readonly game_set_riders: (a: number, b: number, c: number) => void;
+    readonly game_set_seat_pose: (a: number, b: number, c: number) => void;
+    readonly game_set_skeletons: (a: number, b: number, c: number) => void;
+    readonly game_set_vehicle_lights: (a: number, b: number, c: number) => void;
+    readonly game_step: (a: number, b: number) => void;
+    readonly game_traffic_arrive: (a: number) => void;
+    readonly game_traffic_cmd_clear: (a: number) => void;
+    readonly game_traffic_cmd_len: (a: number) => number;
+    readonly game_traffic_cmd_ptr: (a: number) => number;
+    readonly game_traffic_counts: (a: number) => number;
+    readonly game_traffic_near_ptr: (a: number) => number;
+    readonly game_traffic_obs_ptr: (a: number) => number;
+    readonly game_traffic_obstacles: (a: number) => number;
+    readonly game_vehicle_is_bike: (a: number, b: number) => number;
+    readonly game_vehicle_lights: (a: number, b: number) => number;
+    readonly game_vehicle_pos: (a: number, b: number) => number;
+    readonly game_vehicle_remove: (a: number, b: number) => void;
+    readonly game_vehicle_reset: (a: number, b: number) => void;
+    readonly game_vehicle_rider: (a: number, b: number, c: number) => void;
+    readonly game_vehicle_spawn: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly game_vehicle_speed: (a: number, b: number) => number;
+    readonly game_vehicle_upset: (a: number, b: number) => number;
+    readonly game_vehicle_valid: (a: number, b: number) => number;
+    readonly game_vehicle_velocity: (a: number, b: number) => number;
+    readonly game_write: (a: number) => void;
+    readonly get_tune: (a: number) => number;
+    readonly set_tune: (a: number, b: number) => number;
+    readonly tune_info: () => [number, number];
+    readonly tune_reset: () => void;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_start: () => void;
+}
+
+export type SyncInitInput = BufferSource | WebAssembly.Module;
+
+/**
+ * Instantiates the given `module`, which can either be bytes or
+ * a precompiled `WebAssembly.Module`.
+ *
+ * @param {{ module: SyncInitInput }} module - Passing `SyncInitInput` directly is deprecated.
+ *
+ * @returns {InitOutput}
+ */
+export function initSync(module: { module: SyncInitInput } | SyncInitInput): InitOutput;
+
+/**
+ * If `module_or_path` is {RequestInfo} or {URL}, makes a request and
+ * for everything else, calls `WebAssembly.instantiate` directly.
+ *
+ * @param {{ module_or_path: InitInput | Promise<InitInput> }} module_or_path - Passing `InitInput` directly is deprecated.
+ *
+ * @returns {Promise<InitOutput>}
+ */
+export default function __wbg_init (module_or_path?: { module_or_path: InitInput | Promise<InitInput> } | InitInput | Promise<InitInput>): Promise<InitOutput>;

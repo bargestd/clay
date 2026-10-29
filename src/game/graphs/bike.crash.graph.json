@@ -1,0 +1,147 @@
+{
+  "graph": "bike.crash",
+  "title": "Thrown off the okada",
+  "doc": "When the player's motorbike hits something hard (its speed along the ground jolts by more than 3.5 m/s in a step), or goes over, the rider is thrown off and falls as a ragdoll.",
+  "nodes": [
+    {
+      "id": "hit",
+      "type": "event.vehicleHit"
+    },
+    {
+      "id": "isBike",
+      "type": "vehicle.isBike"
+    },
+    {
+      "id": "isMine",
+      "type": "vehicle.isPlayers"
+    },
+    {
+      "id": "hard",
+      "type": "math.compare",
+      "in": {
+        "op": ">",
+        "b": 3.5
+      }
+    },
+    {
+      "id": "both",
+      "type": "logic.and"
+    },
+    {
+      "id": "all",
+      "type": "logic.and"
+    },
+    {
+      "id": "thrown",
+      "type": "flow.branch"
+    },
+    {
+      "id": "me",
+      "type": "player.person"
+    },
+    {
+      "id": "vel",
+      "type": "vehicle.velocity"
+    },
+    {
+      "id": "push",
+      "type": "vec3.scale",
+      "in": {
+        "s": 40
+      }
+    },
+    {
+      "id": "carry",
+      "type": "vec3.scale",
+      "in": {
+        "s": 0.9
+      }
+    },
+    {
+      "id": "throw",
+      "type": "person.knock"
+    },
+    {
+      "id": "thud",
+      "type": "sound.play",
+      "in": {
+        "sound": "crash",
+        "volume": 1
+      }
+    },
+    {
+      "id": "check",
+      "type": "event.every",
+      "in": {
+        "seconds": 0.25
+      }
+    },
+    {
+      "id": "mine",
+      "type": "player.vehicle"
+    },
+    {
+      "id": "mineBike",
+      "type": "vehicle.isBike"
+    },
+    {
+      "id": "over",
+      "type": "vehicle.upset"
+    },
+    {
+      "id": "fell",
+      "type": "logic.and"
+    },
+    {
+      "id": "fallen",
+      "type": "flow.branch"
+    },
+    {
+      "id": "fallVel",
+      "type": "vehicle.velocity"
+    },
+    {
+      "id": "fallPush",
+      "type": "vec3.scale",
+      "in": {
+        "s": 20
+      }
+    },
+    {
+      "id": "slide",
+      "type": "person.knock"
+    }
+  ],
+  "links": [
+    "hit.then -> thrown.in",
+    "hit.vehicle -> isBike.vehicle",
+    "hit.vehicle -> isMine.vehicle",
+    "hit.jolt -> hard.a",
+    "isBike.out -> both.a",
+    "isMine.out -> both.b",
+    "both.out -> all.a",
+    "hard.out -> all.b",
+    "all.out -> thrown.condition",
+    "thrown.true -> throw.in",
+    "me.person -> throw.person",
+    "hit.vehicle -> vel.vehicle",
+    "vel.out -> push.v",
+    "vel.out -> carry.v",
+    "push.out -> throw.push",
+    "carry.out -> throw.velocity",
+    "throw.then -> thud.in",
+    "hit.at -> thud.at",
+    "check.then -> fallen.in",
+    "mine.vehicle -> mineBike.vehicle",
+    "mine.vehicle -> over.vehicle",
+    "mineBike.out -> fell.a",
+    "over.out -> fell.b",
+    "fell.out -> fallen.condition",
+    "fallen.true -> slide.in",
+    "me.person -> slide.person",
+    "mine.vehicle -> fallVel.vehicle",
+    "fallVel.out -> fallPush.v",
+    "fallPush.out -> slide.push",
+    "fallVel.out -> slide.velocity"
+  ]
+}

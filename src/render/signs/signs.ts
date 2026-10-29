@@ -24,6 +24,7 @@ import { PROP } from '../props';
 import { OVER } from '../kit/poles';
 import { TextLayers, designTexture, designOf, speedDesign, type Arrow } from './faces';
 import type { SignPlace } from '../../data/worldEdits';
+import { broken } from '../../game/broken';
 
 export const SIGN = { stop: 0, giveway: 1, round: 2, busstop: 3, name: 4, board2: 5, board3: 6, overhead: 7 } as const;
 const SHAPES = 8;
@@ -35,6 +36,8 @@ export interface SignRec {
   design: number;
   /** a name plate's name, a board's rows ("arrow|words") */
   text?: string[];
+  /** a junction board's or speed limit's key for the editor ("site id:approach:b" or ":s": src/render/signs/roadside.ts) */
+  key?: string;
 }
 
 /** floats a record: x, y, z, heading, shape, design, three texts (an index into the strings, -1 none) */
@@ -228,6 +231,26 @@ export class RoadSigns {
       w.name = lv.mesh.name;
       return w;
     }), true);
+    // (a sign the game knocked down is left out from the next sorting on)
+    broken.onChange(() => { this.dirty = true; });
+  }
+
+  /** a knocked-down sign of the city's (its furniture type and variant) as the game's debris (src/game/draw.ts): the
+   *  near plate with its face, without lettering */
+  debrisMesh(type: number, variant: number, cap: number): THREE.InstancedMesh | null {
+    const [shape, design] = type === PROP.stopSign ? [SIGN.stop, designOf('stop')] : type === PROP.giveWaySign ? [SIGN.giveway, designOf('giveway')]
+      : type === PROP.speedSign ? [SIGN.round, speedDesign(variant || 50)] : type === PROP.busStopPole ? [SIGN.busstop, designOf('busstop')]
+      : type === PROP.nameSign ? [SIGN.name, -1] : [-1, -1];
+    if (shape < 0) return null;
+    const g = shapeGeometry(shape, true), a = new Float32Array(cap * 4);
+    for (let k = 0; k < cap; k++) a.set([design, -1, -1, -1], k * 4);
+    g.setAttribute('aSign', new THREE.InstancedBufferAttribute(a, 4));
+    const m = new THREE.InstancedMesh(g, this.material, cap);
+    m.count = 0;
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.name = 'props';
+    return m;
   }
 
   private level(geom: THREE.BufferGeometry, cap: number, l: number, old?: Level): Level {
@@ -303,7 +326,7 @@ export class RoadSigns {
     const count = (a: Float32Array, cull: boolean) => {
       for (let i = 0; i < a.length; i += REC) {
         const dx = a[i] - x, dy = a[i + 1] - y, d2 = dx * dx + dy * dy;
-        if (cull && d2 > range2) continue;
+        if (cull ? d2 > range2 : broken.count > 0 && broken.near(a[i], a[i + 1])) continue;
         (d2 < near2 ? f0 : f1)[a[i + 4]]++;
       }
     };
@@ -317,7 +340,7 @@ export class RoadSigns {
     const write = (a: Float32Array, cull: boolean) => {
       for (let i = 0; i < a.length; i += REC) {
         const dx = a[i] - x, dy = a[i + 1] - y, d2 = dx * dx + dy * dy;
-        if (cull && d2 > range2) continue;
+        if (cull ? d2 > range2 : broken.count > 0 && broken.near(a[i], a[i + 1])) continue;
         const l = d2 < near2 ? 0 : 1, s = a[i + 4], lv = this.levels[l][s], n = this.fill[l][s]++;
         this.q.setFromAxisAngle(this.up, -a[i + 3]);
         this.p.set(a[i], a[i + 2], -a[i + 1]);

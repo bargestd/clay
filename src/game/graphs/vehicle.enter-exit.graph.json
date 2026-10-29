@@ -1,0 +1,22 @@
+{
+  "graph": "vehicle.enter-exit",
+  "title": "Getting in and out",
+  "doc": "F: out of the vehicle the player drives; on foot, into the nearest one within two and a half metres.",
+  "nodes": [
+    { "id": "use", "type": "event.action", "in": { "action": "use" } },
+    { "id": "driving", "type": "player.vehicle" },
+    { "id": "isDriving", "type": "vehicle.valid" },
+    { "id": "which", "type": "flow.branch" },
+    { "id": "out", "type": "player.exitVehicle" },
+    { "id": "near", "type": "vehicle.nearest", "in": { "radius": 2.5 } },
+    { "id": "in", "type": "player.enterVehicle" }
+  ],
+  "links": [
+    "use.then -> which.in",
+    "driving.vehicle -> isDriving.vehicle",
+    "isDriving.out -> which.condition",
+    "which.true -> out.in",
+    "which.false -> in.in",
+    "near.vehicle -> in.vehicle"
+  ]
+}

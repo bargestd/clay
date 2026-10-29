@@ -1,0 +1,91 @@
+/* The Graphs window (GraphEditor.tsx), in the car editor's style (Kobina, 25 Oct 2026: "the style for all modals
+   henceforth"): its window, header, floating glass panels, tabs and bars are carsLibrary.css's (veh-*); what is here
+   is the graph's own: the canvas, the nodes and their pins, the lists in the panels, the status bar. */
+.gx-win .gx-stage { overflow: hidden; background: radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, .025), transparent 70%); }
+.gx-win .react-flow { --xy-background-color: transparent; --xy-edge-stroke: rgba(255, 255, 255, .35); --xy-selection-background-color: var(--accent-tint-strong);
+  --xy-selection-border: 1px solid var(--accent); --xy-node-border-radius: 10px; }
+.gx-win .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent) !important; }
+.gx-win .react-flow__node { font-family: inherit; }
+
+/* a node: a glass card, its category's colour as a thin band along its title */
+.gx-node { min-width: 180px; border-radius: 10px; background: var(--glass-strong); border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi); font-size: 12px; color: var(--text); overflow: visible; }
+.gx-sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--glass-shadow); }
+.gx-err { border-color: var(--warn); }
+.gx-warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--glass-line)); }
+.gx-bad { padding: 8px 10px; color: var(--warn); }
+.gx-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 10px 5px; border-radius: 9px 9px 0 0;
+  font-weight: 600; color: var(--text-strong); background: linear-gradient(90deg, color-mix(in srgb, var(--cat) 55%, transparent), transparent 85%);
+  border-bottom: 1px solid var(--glass-line); }
+.gx-id { font-weight: 450; color: var(--muted); font-size: 10.5px; }
+.gx-body { padding: 4px 0 6px; }
+.gx-row { display: flex; justify-content: space-between; align-items: center; min-height: 22px; gap: 14px; position: relative; }
+.gx-in, .gx-out { display: flex; align-items: center; gap: 6px; position: relative; padding: 0 11px; }
+.gx-out { justify-content: flex-end; }
+.gx-pin { color: var(--text); white-space: nowrap; }
+.gx-h { width: 10px !important; height: 10px !important; border: 2px solid rgba(12, 13, 16, .95) !important; }
+.gx-exec { border-radius: 2px !important; transform: translate(0, -50%) rotate(45deg) !important; }
+.gx-in .gx-h { left: -6px !important; }
+.gx-out .gx-h { right: -6px !important; }
+.gx-const { font: inherit; font-size: 11px; color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
+.gx-const:focus { outline: none; border-color: var(--accent); }
+.gx-num { width: 56px; }
+.gx-text { width: 112px; }
+.gx-vec { display: inline-flex; gap: 2px; }
+.gx-vec .gx-num { width: 42px; }
+
+/* the lists in the panels: the graphs, the nodes to add */
+.gx-list { display: flex; flex-direction: column; gap: 2px; }
+.gx-graph, .gx-add { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit; font-size: 12.5px; color: var(--text);
+  background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; cursor: pointer; }
+.gx-graph { flex-direction: column; align-items: flex-start; gap: 1px; }
+.gx-graph small, .gx-add small { color: var(--muted); font-size: 10.5px; }
+.gx-add small { margin-left: auto; }
+.gx-graph:hover, .gx-add:hover { background: rgba(255, 255, 255, .06); }
+.gx-graph.on { border-color: var(--accent); background: var(--accent-tint-strong); }
+.gx-dot { width: 8px; height: 8px; border-radius: 3px; flex: none; }
+.gx-find { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border);
+  border-radius: 7px; padding: 6px 9px; margin-bottom: 4px; }
+.gx-find:focus { outline: none; border-color: var(--accent); }
+
+/* a new graph's name, at the top of the list (the + in its head) */
+.gx-newrow { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--glass-line); }
+.gx-newnote { color: var(--muted); font-size: 10.5px; line-height: 1.35; }
+.gx-newnote.bad { color: var(--warn); }
+.gx-newacts { display: flex; justify-content: flex-end; gap: 6px; }
+.gx-newacts button { width: auto; padding: 0 12px; font: inherit; font-size: 12px; }
+
+/* the details: pins, issues, variables */
+.gx-pins { display: flex; flex-direction: column; gap: 6px; }
+.gx-pinrow { display: grid; grid-template-columns: 12px auto 1fr; column-gap: 7px; align-items: center; }
+.gx-pinrow b { font-weight: 600; color: var(--text-strong); font-size: 12px; }
+.gx-pinrow small { color: var(--muted); font-size: 10.5px; text-align: right; }
+.gx-pinrow p { grid-column: 2 / -1; margin: 1px 0 0; font-size: 11.5px; color: var(--text); line-height: 1.4; }
+.gx-swatch { width: 9px; height: 9px; }
+.gx-issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gx-issues li { padding: 6px 8px; border-radius: 8px; font-size: 11.5px; line-height: 1.4; cursor: pointer; background: rgba(255, 255, 255, .035);
+  border-left: 3px solid transparent; }
+.gx-issues li:hover { background: rgba(255, 255, 255, .06); }
+.gx-issues li.error { border-left-color: var(--warn); }
+.gx-issues li.warning { border-left-color: color-mix(in srgb, var(--warn) 45%, var(--accent)); }
+.gx-issues li.ok { border-left-color: var(--ok); cursor: default; }
+.gx-issues b { color: var(--text-strong); margin-right: 4px; }
+.gx-issues em { display: block; color: var(--accent-text); font-style: normal; margin-top: 2px; }
+.gx-vars { width: 100%; box-sizing: border-box; min-height: 80px; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-strong);
+  background: var(--sunken); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; resize: vertical; }
+.gx-vars:focus { outline: none; border-color: var(--accent); }
+
+/* the JSON tab: the file as text, in the room between the panels */
+.gx-json { position: absolute; inset: 52px var(--veh-fr) 76px var(--veh-fl); display: flex; flex-direction: column; gap: 8px; }
+.gx-json textarea { flex: 1; min-height: 0; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-strong);
+  background: var(--glass); border: 1px solid var(--glass-line); border-radius: 12px; padding: 12px 14px; resize: none; }
+.gx-json textarea:focus { outline: none; border-color: var(--accent); }
+.gx-json p { margin: 0; font-size: 11.5px; color: var(--muted); }
+.gx-json p.bad { color: var(--warn); }
+
+/* the status bar at the bottom, between the panels */
+.gx-statusbar { display: inline-flex; align-items: center; gap: 8px; justify-self: center; padding: 4px 6px 4px 12px; border-radius: 12px; font-size: 12px; color: var(--text); min-height: 36px; }
+.gx-statusbar .ok { color: var(--ok); font-weight: 600; }
+.gx-statusbar .warn { color: var(--accent-text); font-weight: 600; }
+.gx-statusbar .bad { color: var(--warn); font-weight: 600; }
+.gx-msg { color: var(--muted); max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

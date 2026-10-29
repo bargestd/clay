@@ -1,0 +1,400 @@
+// A physics playground's panel (src/playground/main.tsx), down the page's right side in the car editor's style
+// (src/editor/ui/carsLibrary.css), over the running game. One subject a page (src/playground/subjects.ts; Kobina,
+// 27 Oct 2026: "I chose what I want to test and tune then I see things related to that only"), so the panel has only
+// that subject's:
+//   Test       the clock (slow motion, held, a step at a time), the camera, and the subject's own scenes
+//   Read-out   what the subject's people or vehicles are doing, timed where it can be (the driving page's 0 to 100,
+//              stopping distances), and the events that belong to it
+//   Numbers    the physics numbers that act on it (wasm/accra-phys tune.rs), in the subject's groups, each a slider or
+//              a switch with its description as the label's tooltip; changed ones marked, kept in this browser for the
+//              next visit; back to the game's by group or all; copied out and pasted back as JSON
+// The scenes' settings and the changed numbers are kept in this browser (localStorage, any failure ignored).
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, FlaskConical } from 'lucide-react';
+import { Panel } from '../editor/ui/panel/Panel';
+import { button, buttons, custom, group, note, row, section, select, slider, sub, toggle, type Items } from '../editor/ui/panel/items';
+import { MODES, type PgPerson, type PgStatus, type SceneArgs, type SceneName, type TuneDef } from '../game/pgProtocol';
+import type { GamePlayground } from '../game/playground';
+import type { Subject } from './subjects';
+import '../editor/ui/carsLibrary.css';
+import './playground.css';
+
+/** the page's camera, as the panel moves it: put at a point looking a way (headings and pitches in degrees), the game's
+ *  camera following the player or the page's own free one */
+export interface PgView {
+  lookFrom(x: number, y: number, z: number, heading: number, pitch: number): void;
+  follow(on: boolean): void;
+  following(): boolean;
+  /** where on the test ground a point is (three.js x, z): "the 15 cm kerb", "the road" */
+  where(x: number, z: number): string;
+}
+
+// ---- the scenes' settings, kept in this browser
+type Settings = Record<string, number | string | boolean>;
+const DEFAULTS: Settings = {
+  n: 3, radius: 1.6, arc: 120, who: -1, gesture: 'rageAny', secs: 0, atPlayer: true, bumpSpeed: 1.5, strollSpeed: 1.4,
+  nmModel: 'sedan', nmKmh: 40, nmGap: 0.8,
+  model: 'sedan', kmh: 30, hitFrom: 0, offset: 0, walk: 0, crossing: false, run: 25, hold: true, brakeAfter: true,
+  okKmh: 40, bikeKmh: 20, rider: true,
+  ccKmh: 50, otherModel: 'sedan', otherKmh: 0, angle: 90,
+  wallKmh: 50, impulse: 120, up: 0, height: 3, limp: true, follow: true, view: 'side', myCar: 'sedan',
+};
+const keepKey = (id: string) => `accra.playground.${id}.v2`;
+const tuneKey = (id: string) => `accra.playground.${id}.tunes`;
+function load(id: string): Settings {
+  try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(keepKey(id)) ?? '{}') as Settings) }; } catch { return { ...DEFAULTS }; }
+}
+function keep(id: string, s: Settings): void {
+  try { localStorage.setItem(keepKey(id), JSON.stringify(s)); } catch { /* a private window: not kept */ }
+}
+
+const MODELS = ['sedan', 'hatch', 'suv', 'pickup', 'trotro', 'truck', 'bus'].map((v) => ({ value: v, label: v }));
+const MY_MODELS = [...MODELS, { value: 'moto', label: 'moto (okada)' }];
+const HIT_FROM = [{ value: '0', label: 'their front' }, { value: '90', label: 'their side' }, { value: '180', label: 'their back' }];
+const CAMS = [{ value: 'side', label: 'Side on' }, { value: 'behind', label: 'Behind the car' }, { value: 'above', label: 'From above' }];
+const KMH = 3.6;
+
+/** a re-render whenever the playground has news */
+function useNews(pg: GamePlayground): void {
+  const [, bump] = useState(0);
+  useEffect(() => pg.on(() => bump((n) => n + 1)), [pg]);
+}
+
+/** degrees clockwise from north of a way along the ground (three.js x, z) */
+const headingOf = (x: number, z: number) => (Math.atan2(x, -z) * 180) / Math.PI;
+
+/** the camera on the scene just set up */
+function frame(pg: GamePlayground, view: PgView, how: string): void {
+  const s = pg.last;
+  if (!s?.ok || !s.at || !s.way) return;
+  const [x, y, z] = s.at, [bx, bz] = s.way, rx = -bz, rz = bx;
+  view.follow(false);
+  if (how === 'above') view.lookFrom(x - bx * 2, y + 18, z - bz * 2, headingOf(bx, bz), -78);
+  else if (how === 'behind') view.lookFrom(x - rx * 34 - bx * 3, y + 3.2, z - rz * 34 - bz * 3, headingOf(rx, rz), -6);
+  // (side on: from behind the scene along its way; a crash 20 m back and 5 m on along the car's way, so what comes from
+  // the left crosses the view and what it throws on stays in it; people among themselves, 7 m back at eye height)
+  else if (/^crash|^drop|^shove/.test(s.name)) view.lookFrom(x - bx * 20 + rx * 5, y + 3.5, z - bz * 20 + rz * 5, headingOf(bx, bz), -8);
+  else view.lookFrom(x - bx * 7, y + 1.9, z - bz * 7, headingOf(bx, bz), -6);
+}
+
+/** the subject's numbers as they stand: each known key's index and def, by group */
+function tunesOf(subject: Subject, defs: TuneDef[]): { title: string; ks: number[] }[] {
+  return subject.tunes.map((g) => ({ title: g.title, ks: g.keys.map((key) => defs.findIndex((d) => d.key === key)).filter((k) => k >= 0) }));
+}
+const isChanged = (d: TuneDef, v: number) => Math.abs(v - d.def) > 1e-6;
+
+export function PlaygroundPanel({ pg, view, subject }: { pg: GamePlayground; view: PgView; subject: Subject }) {
+  useNews(pg);
+  const [tab, setTab] = useState<'test' | 'numbers'>('test');
+  const [st, setSt] = useState<Settings>(() => load(subject.id));
+  const put = (k: string, v: number | string | boolean) => setSt((o) => { const n = { ...o, [k]: v }; keep(subject.id, n); return n; });
+  const [paste, setPaste] = useState<string | null>(null);
+
+  // (the status ten times a second, and the tunables once)
+  useEffect(() => {
+    pg.watch(true);
+    if (!pg.info) pg.ask();
+    return () => pg.watch(false);
+  }, [pg]);
+  // (the numbers changed on this page last time, set again once the physics has said what it has)
+  const restored = useRef(false);
+  const info = pg.info;
+  useEffect(() => {
+    if (!info || restored.current) return;
+    restored.current = true;
+    let kept = '{}';
+    try { kept = localStorage.getItem(tuneKey(subject.id)) ?? '{}'; } catch { /* a private window: nothing kept */ }
+    applyValues(pg, subject, kept);
+  }, [info, pg, subject]);
+  // (the changed numbers kept as they change)
+  const changedJson = info ? JSON.stringify(changedValues(pg, subject)) : '';
+  useEffect(() => {
+    if (!restored.current || !changedJson) return;
+    try { localStorage.setItem(tuneKey(subject.id), changedJson); } catch { /* not kept */ }
+  }, [changedJson, subject]);
+  // (the camera on each scene as it is set up, when asked: the pages that stage scenes)
+  const last = pg.last;
+  const frames = subject.id === 'ragdoll' || subject.id === 'crash' || subject.id === 'rage';
+  useEffect(() => { if (frames && last && st.follow) frame(pg, view, String(st.view)); }, [last, pg, view, st.follow, st.view, frames]);
+
+  const items = useMemo<Items>(() => (tab === 'test'
+    ? [clock(pg, view, st, put, frames), group('Test', tests(subject, pg, view, st, put), { tone: 'create', open: true }), group('Read-out', readout(subject, pg, view), { tone: 'selection', open: true })]
+    : numbers(subject, pg, setPaste)),
+  [pg, view, tab, st, subject, frames, pg.info, pg.status, pg.scale, pg.paused, pg.last]);
+
+  const changed = info ? Object.keys(changedValues(pg, subject)).length : 0;
+  return (
+    // (clay: the editor's controls' tokens and type are scoped to it: src/editor/vendor/sculptor/styles.css)
+    <aside className="clay pg-panel veh-float" aria-label={`${subject.title} playground`}>
+      <div className="veh-float-head pg-head">
+        <a className="pg-home" href="/playground.html" title="All the playgrounds"><ArrowLeft size={14} /></a>
+        <span className="pg-title"><FlaskConical size={14} /> {subject.title}</span>
+        <span className="veh-glass veh-tabs pg-tabs" role="tablist">
+          {(['test', 'numbers'] as const).map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+              {t === 'test' ? 'Test' : `Numbers${changed ? ` (${changed})` : ''}`}
+            </button>
+          ))}
+        </span>
+      </div>
+      <div className="veh-float-body"><Panel body items={items} /></div>
+      {paste !== null && (
+        <div className="pg-paste veh-ask">
+          <h3>Paste values</h3>
+          <textarea value={paste} onChange={(e) => setPaste(e.target.value)} placeholder='{"veh.brakeG": 1.1, ...}' rows={8} />
+          <div className="pg-paste-acts">
+            <button type="button" className="veh-ghost" onClick={() => setPaste(null)}>Cancel</button>
+            <button type="button" className="veh-ghost on" onClick={() => { applyValues(pg, subject, paste); setPaste(null); }}>Apply</button>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+// ---- the clock and the camera, on every page
+function clock(pg: GamePlayground, view: PgView, st: Settings, put: (k: string, v: number | string | boolean) => void, frames: boolean): Items[number] {
+  return group('Time and camera', [
+    slider('Speed (of real time)', pg.scale, [0.05, 1, 0.05], (v) => pg.time(v, pg.paused), { hint: 'Slow motion: the physics and what is drawn run at this share of real time.' }),
+    toggle('Held', pg.paused, (v) => pg.time(pg.scale, v), { hint: 'The physics stands still; the camera still moves.' }),
+    buttons(button('Step 1/120 s', () => pg.step(1), { title: 'One step while held' }), button('Step 1/10 s', () => pg.step(12), { title: 'Twelve steps while held' })),
+    toggle('Follow the player', view.following(), (v) => view.follow(v), { hint: 'The game\'s camera behind the player, and the keys move them; off: the page\'s own camera (drag to turn, right-drag to move, wheel to zoom).' }),
+    frames && select('On a scene', String(st.view), CAMS, (v) => { put('view', v); if (pg.last) frame(pg, view, v); }),
+    frames && toggle('To each scene', st.follow === true, (v) => put('follow', v), { hint: 'The camera goes to each scene as it is set up.' }),
+    frames && buttons(button('On the scene', () => frame(pg, view, String(st.view)))),
+  ], { tone: 'plain', open: true });
+}
+
+// ---- each subject's scenes
+function tests(subject: Subject, pg: GamePlayground, view: PgView, st: Settings, put: (k: string, v: number | string | boolean) => void): Items {
+  const n = (k: string) => Number(st[k]), b = (k: string) => st[k] === true, s = (k: string) => String(st[k]);
+  const run = (name: SceneName, args: SceneArgs = {}) => pg.scene(name, args);
+  const at = (name: SceneName, x: number, z: number, heading: number, more: SceneArgs = {}) => { run(name, { x, z, heading, ...more }); view.follow(true); };
+  const carArgs = { model: s('model'), hold: b('hold'), brakeAfter: b('brakeAfter'), run: n('run') };
+  const clear = buttons(button('Clear', () => run('clear'), { title: 'Everything of the game\'s gone but you' }));
+  switch (subject.id) {
+    case 'drive': return [
+      section('Your car', [
+        select('Car', s('myCar'), MY_MODELS, (v) => put('myCar', v)),
+        buttons(button('Get in here', () => { run('drive', { model: s('myCar') }); view.follow(true); }, { title: 'A new one where you stand, the way the camera looks' }),
+          button('Get out', () => run('leave'))),
+      ], { open: true }),
+      section('Start at', [
+        buttons(
+          button('The straight', () => at('drive', -150, 2.5, 90, { model: s('myCar') }), { title: '1 km of road east, for 0 to 100 and stopping' }),
+          button('The ramps', () => at('drive', 23, -60, 180, { model: s('myCar') }), { title: 'Across the road onto the 15 degree ramp, 3 m up' }),
+          button('The kerbs', () => at('drive', -54, 30, 0, { model: s('myCar') }), { title: 'Across the road onto the 10 cm kerb (the others east of it)' }),
+        ),
+      ], { open: true }),
+      note('W goes, S brakes and then reverses, A and D steer; S with a turn above 25 km/h drifts. F gets out. The read-out times 0 to 100 km/h from a standstill and every run down to a stop.', { inline: true }),
+    ];
+    case 'foot': return [
+      section('Start at', [
+        buttons(
+          button('The kerbs', () => at('player', -54, -2, 0), { title: 'Facing the 10 cm kerb; 15, 20, 25 and 30 cm to the east' }),
+          button('The ramps', () => at('player', 23, 4, 180), { title: 'Facing the 15 degree ramp; 25 to 55 degrees to the east' }),
+          button('Open grass', () => at('player', -200, 40, 0)),
+        ),
+      ], { open: true }),
+      note('Kerbs west to east: 10, 15, 20, 25, 30 cm. Ramps west to east: 15, 25, 35, 45, 55 degrees, 3 m up. W A S D walk, Shift sprints, Space jumps, Ctrl crawls.', { inline: true }),
+    ];
+    case 'ragdoll': return [
+      section('Shoved', [
+        slider('Push (N s)', n('impulse'), [0, 600, 5], (v) => put('impulse', v), { hint: 'At the chest; 77 kg: 100 N s is 1.3 m/s.' }),
+        slider('Upwards (share)', n('up'), [0, 1, 0.05], (v) => put('up', v)),
+        buttons(button('Shove someone', () => run('shove', { impulse: n('impulse'), up: n('up') }))),
+      ], { open: true }),
+      section('Dropped', [
+        slider('Height (m)', n('height'), [0.5, 20, 0.5], (v) => put('height', v)),
+        toggle('Limp from the start', b('limp'), (v) => put('limp', v), { hint: 'A ragdoll from the start (off: they fall on their feet: the falling and landing clips).' }),
+        buttons(button('Drop someone', () => run('drop', { height: n('height'), limp: b('limp') }))),
+      ], { open: true }),
+      section('Hit by a car', [
+        select('Car', s('model'), MODELS, (v) => put('model', v)),
+        slider('Speed (km/h)', n('kmh'), [2, 120, 1], (v) => put('kmh', v)),
+        select('Hit on', String(st.hitFrom), HIT_FROM, (v) => put('hitFrom', Number(v))),
+        slider('Off-centre (m)', n('offset'), [-1.5, 1.5, 0.05], (v) => put('offset', v)),
+        slider('Their pace (m/s)', n('walk'), [0, 5, 0.1], (v) => put('walk', v)),
+        toggle('Crossing its way', b('crossing'), (v) => put('crossing', v), { hint: 'Walking across the car\'s way into its path, timed to meet it (off: walking at it).' }),
+        slider('Run-up (m)', n('run'), [5, 80, 1], (v) => put('run', v)),
+        toggle('Hold the speed to the hit', b('hold'), (v) => put('hold', v), { hint: 'An autopilot holds its speed and way until its first hard contact (off: launched, then it rolls).' }),
+        toggle('Brake after the hit', b('brakeAfter'), (v) => put('brakeAfter', v)),
+        buttons(button('Run it', () => run('crashPerson', { ...carArgs, kmh: n('kmh'), hitFrom: n('hitFrom'), offset: n('offset'), walk: n('walk'), crossing: b('crossing') }))),
+      ], { open: true }),
+      clear,
+    ];
+    case 'crash': return [
+      section('The car', [
+        select('Car', s('model'), MODELS, (v) => put('model', v)),
+        slider('Run-up (m)', n('run'), [5, 80, 1], (v) => put('run', v)),
+        toggle('Hold the speed to the hit', b('hold'), (v) => put('hold', v), { hint: 'An autopilot holds its speed and way until its first hard contact (off: launched, then it rolls).' }),
+        toggle('Brake after the hit', b('brakeAfter'), (v) => put('brakeAfter', v)),
+      ], { open: true }),
+      section('Into a car', [
+        slider('Speed (km/h)', n('ccKmh'), [5, 140, 1], (v) => put('ccKmh', v)),
+        select('The other', s('otherModel'), MODELS, (v) => put('otherModel', v)),
+        slider('Its speed (km/h)', n('otherKmh'), [0, 120, 1], (v) => put('otherKmh', v)),
+        slider('Angle (degrees)', n('angle'), [0, 180, 5], (v) => put('angle', v), { hint: '90: into its side (a T-bone); 180: head on; 0: from behind.' }),
+        buttons(button('Run it', () => run('crashCar', { ...carArgs, kmh: n('ccKmh'), otherModel: s('otherModel'), otherKmh: n('otherKmh'), angle: n('angle') }))),
+      ], { open: true }),
+      section('Into a wall', [
+        slider('Speed (km/h)', n('wallKmh'), [5, 140, 1], (v) => put('wallKmh', v)),
+        buttons(button('Run it', () => run('crashWall', { ...carArgs, kmh: n('wallKmh') }))),
+      ], { open: true }),
+      section('Into an okada', [
+        slider('Car speed (km/h)', n('okKmh'), [5, 120, 1], (v) => put('okKmh', v)),
+        slider('Okada speed (km/h)', n('bikeKmh'), [0, 80, 1], (v) => put('bikeKmh', v)),
+        toggle('Its rider on it', b('rider'), (v) => put('rider', v)),
+        buttons(button('Run it', () => run('crashOkada', { ...carArgs, kmh: n('okKmh'), bikeKmh: n('bikeKmh'), rider: b('rider') }))),
+      ]),
+      clear,
+    ];
+    case 'rage': {
+      const people = pg.status?.people ?? [];
+      const whoOpts = [{ value: '-1', label: 'The nearest' }, { value: '-2', label: 'Everyone' },
+        ...people.filter((p) => !p.player).map((p) => ({ value: String(p.slot), label: `Person ${p.slot}` }))];
+      const gestures = (pg.info?.gestures ?? ['rageAny']).map((g) => ({ value: g, label: g }));
+      return [
+        section('People round you', [
+          slider('How many', n('n'), [1, 7, 1], (v) => put('n', v)),
+          slider('How far (m)', n('radius'), [0.8, 6, 0.1], (v) => put('radius', v)),
+          slider('Spread (degrees)', n('arc'), [0, 300, 5], (v) => put('arc', v)),
+          buttons(button('Round me', () => run('crowd', { n: n('n'), radius: n('radius'), arc: n('arc') }))),
+        ], { open: true }),
+        section('What they do', [
+          select('Who', s('who'), whoOpts, (v) => put('who', Number(v))),
+          select('Gesture', s('gesture'), gestures, (v) => put('gesture', v)),
+          slider('For (s, 0 once)', n('secs'), [0, 15, 0.5], (v) => put('secs', v)),
+          toggle('At me', b('atPlayer'), (v) => put('atPlayer', v)),
+          buttons(button('Play it', () => run('gesture', { who: n('who'), gesture: s('gesture'), secs: n('secs'), atPlayer: b('atPlayer') })),
+            button('Bump', () => run('bump', { who: n('who'), speed: n('bumpSpeed') }), { title: 'As if you had walked into them' })),
+          slider('Bump speed (m/s)', n('bumpSpeed'), [0, 5, 0.1], (v) => put('bumpSpeed', v)),
+          slider('Walking pace (m/s)', n('strollSpeed'), [0, 5, 0.1], (v) => put('strollSpeed', v)),
+          buttons(button('Walk across', () => run('stroll', { who: n('who'), speed: n('strollSpeed') })), button('My rage (Q)', () => run('playerRage'))),
+        ], { open: true }),
+        section('A car passing close', [
+          select('Car', s('nmModel'), MODELS, (v) => put('nmModel', v)),
+          slider('Speed (km/h)', n('nmKmh'), [5, 120, 1], (v) => put('nmKmh', v)),
+          slider('Off their side (m)', n('nmGap'), [0.1, 3, 0.05], (v) => put('nmGap', v)),
+          buttons(button('Pass them', () => run('nearMiss', { who: n('who'), model: s('nmModel'), kmh: n('nmKmh'), gap: n('nmGap') }))),
+        ], { open: true }),
+        clear,
+      ];
+    }
+  }
+}
+
+// ---- each subject's read-out
+function readout(subject: Subject, pg: GamePlayground, view: PgView): Items {
+  const s = pg.status;
+  if (!s) return [note('Waiting for the game...', { inline: true })];
+  const last = pg.last;
+  const log = s.log.filter((e) => subject.events.includes(e.name));
+  const person = (p: PgPerson) => row(p.player ? 'You' : `Person ${p.slot}`,
+    `${MODES[p.mode] ?? p.mode}${p.mode > 0 && p.mode < 7 ? ` ${p.secs.toFixed(1)} s` : ''} · hips ${p.hips.toFixed(2)} m · ${p.speed.toFixed(1)} m/s${p.gesture ? ` · ${p.gesture}` : ''}`, { key: `p${p.slot}` });
+  const out: Items = [
+    last && row('Scene', `${last.ok ? '' : 'not set up: '}${last.note}`),
+    row('Game time', `${s.time.toFixed(1)} s${s.paused ? ', held' : s.scale < 1 ? `, at ${s.scale}` : ''}`),
+  ];
+  switch (subject.id) {
+    case 'drive': {
+      const d = s.drive;
+      if (!d) { out.push(note('Not at the wheel: Get in, or start at one of the places.', { inline: true })); break; }
+      const st = d.stop;
+      out.push(
+        row('Speed', `${(d.speed * KMH).toFixed(0)} km/h`),
+        row('Top speed', `${(d.top * KMH).toFixed(0)} km/h`),
+        row('0 to 100 km/h', Number.isFinite(d.zeroTo100) ? `${d.zeroTo100.toFixed(2)} s` : 'from a standstill, flat out'),
+        row('Last stop', st ? `from ${(st.from * KMH).toFixed(0)} km/h in ${st.dist.toFixed(1)} m, ${st.secs.toFixed(2)} s (${(st.from / Math.max(0.01, st.secs) / 9.81).toFixed(2)} g)` : 'brake to a standstill'),
+      );
+      const me = s.people.find((p) => p.player);
+      if (me) out.push(row('Where', view.where(me.x, me.z)));
+      break;
+    }
+    case 'foot': {
+      const me = s.people.find((p) => p.player);
+      if (!me) { out.push(note('No player: start at one of the places.', { inline: true })); break; }
+      out.push(person(me), row('Where', view.where(me.x, me.z)), row('Hips over the ground', `${me.hips.toFixed(2)} m`));
+      break;
+    }
+    case 'ragdoll':
+    case 'rage':
+      out.push(sub('People', s.people.filter((p) => subject.id === 'rage' || !p.player).map(person)));
+      break;
+    case 'crash':
+      out.push(sub('Vehicles', s.vehicles.map((v) => row(`${v.player ? 'Yours' : v.bike ? `Okada ${v.slot}` : `Car ${v.slot}`}`,
+        `${(Math.abs(v.speed) * KMH).toFixed(0)} km/h${v.upset ? ' · over' : ''}`, { key: `v${v.slot}` }))));
+      out.push(sub('People', s.people.filter((p) => !p.player).map(person)));
+      break;
+  }
+  if (subject.events.length) out.push(sub('What happened', log.length ? log.slice(-10).reverse().map((e, k) => row(`${e.t.toFixed(2)} s`, line(e.name, e.a), { key: `e${k}` })) : [note('Nothing yet.', { inline: true })]));
+  return out;
+}
+
+/** an event as a line (src/workers/game.worker.ts EV_NAMES, wasm/accra-phys lib.rs EV_*) */
+function line(name: string, a: number[]): string {
+  switch (name) {
+    case 'vehicleHit': return `vehicle ${a[0]} hit ${['the world', 'a vehicle', 'a person', 'something loose'][a[2]] ?? a[2]}, jolt ${a[6].toFixed(1)} m/s`;
+    case 'personDown': return `person ${a[0]} down${a[1] >= 0 ? `, by vehicle ${a[1]}` : ''}`;
+    case 'personUp': return `person ${a[0]} up`;
+    case 'nearMiss': return `near miss: person ${a[0]}, ${(a[2] * KMH).toFixed(0)} km/h, ${a[6].toFixed(2)} m off`;
+    case 'personBumped': return `person ${a[0]} bumped at ${a[2].toFixed(1)} m/s`;
+    case 'vehicleEntered': return `in vehicle ${a[0]}`;
+    case 'vehicleLeft': return `out of vehicle ${a[0]}`;
+    case 'propBroken': return `something knocked loose (${a[0]})`;
+    default: return `${name} ${a.slice(0, 3).join(' ')}`;
+  }
+}
+
+// ---- the subject's numbers
+function numbers(subject: Subject, pg: GamePlayground, setPaste: (s: string) => void): Items {
+  const info = pg.info;
+  if (!info) return [note('Asking the physics for its numbers...', { inline: true })];
+  const groups = tunesOf(subject, info.defs);
+  const all = groups.flatMap((g) => g.ks);
+  const changed = all.filter((k) => isChanged(info.defs[k], info.values[k])).length;
+  return [
+    note(`${all.length} numbers act on ${subject.title.toLowerCase()}; ${changed} changed from the game's (kept in this browser for next time). Each takes effect at once; those marked "next" apply to what is spawned (or knocked down) after.`, { inline: true }),
+    buttons(
+      button('All back to the game\'s', () => { for (const k of all) pg.set(k, info.defs[k].def); }),
+      button('Copy changed', () => { void navigator.clipboard?.writeText(JSON.stringify(changedValues(pg, subject), null, 1)); }),
+      button('Paste', () => setPaste('')),
+    ),
+    ...groups.map((g, gi) => {
+      const n = g.ks.filter((k) => isChanged(info.defs[k], info.values[k])).length;
+      return group(`${g.title}${n ? ` (${n} changed)` : ''}`, [
+        ...g.ks.map((k) => {
+          const d = info.defs[k], v = info.values[k], mark = isChanged(d, v) ? ' •' : '';
+          const hint = `${d.doc}${d.spawn ? ' (Next: for what is spawned after.)' : ''} The game's: ${d.def}${d.unit ? ` ${d.unit}` : ''}.`;
+          if (d.switch) return toggle(`${d.label}${mark}`, v >= 0.5, (on) => pg.set(k, on ? 1 : 0), { hint, key: d.key });
+          return slider(`${d.label}${d.unit ? ` (${d.unit})` : ''}${d.spawn ? ' next' : ''}${mark}`, v, [d.min, d.max, d.step], (x) => pg.set(k, x), { hint, key: d.key });
+        }),
+        n > 0 && buttons(button('Back to the game\'s', () => { for (const k of g.ks) pg.set(k, info.defs[k].def); })),
+      ], { tone: 'plain', open: gi === 0 });
+    }),
+    custom('pg-foot', () => <p className="hint pg-foot">Ranges and what each does: wasm/accra-phys/src/tune.rs.</p>),
+  ];
+}
+
+/** the subject's changed tunables by key */
+function changedValues(pg: GamePlayground, subject: Subject): Record<string, number> {
+  const out: Record<string, number> = {}, info = pg.info;
+  if (!info) return out;
+  for (const g of tunesOf(subject, info.defs)) for (const k of g.ks) if (isChanged(info.defs[k], info.values[k])) out[info.defs[k].key] = info.values[k];
+  return out;
+}
+
+/** values as {key: value} set (only the subject's: a paste from another page leaves the rest alone); unknown keys and
+ *  what is not a number left out */
+function applyValues(pg: GamePlayground, subject: Subject, text: string): void {
+  const info = pg.info;
+  if (!info) return;
+  let o: unknown;
+  try { o = JSON.parse(text); } catch { return; }
+  if (!o || typeof o !== 'object') return;
+  const mine = new Set(subject.tunes.flatMap((g) => g.keys));
+  for (const [key, v] of Object.entries(o as Record<string, unknown>)) {
+    const k = info.defs.findIndex((d) => d.key === key);
+    if (k >= 0 && mine.has(key) && typeof v === 'number' && Number.isFinite(v)) pg.set(k, v);
+  }
+}

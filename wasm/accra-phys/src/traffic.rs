@@ -1,0 +1,839 @@
+// The street's vehicles and people near the player, in the physics. The street-life worker (wasm/accra-sim game.rs)
+// writes after each of its steps the cars within 60 m of the player and the people within 40 m, with their places at
+// its last two snapshots (the near list, src/game/link.ts); this stands a kinematic box at each car and a sensor at
+// each person, from a fixed pool, moved every step between those two places as the page draws them, so what the
+// player hits is where it is seen. In return, after each tick, the game says where the player and what else of the
+// game's stands in the street are (obstacles), and the street's vehicles brake for them and its walkers step aside.
+//
+// A street car hit hard (the game vehicle's velocity changed by more than dmg.takeDv in the step) becomes the physics':
+// a full vehicle (vehicle.rs) of its model, paint and place, given the share of the blow a body of its mass takes
+// (the contact with the kinematic box stopped the game vehicle as a wall would; that is undone and the two exchange
+// momentum along the contact's normal, as cars of their masses do), dented where it was struck (damage.rs), braking
+// with its rear wheels locked until it stops; then parked where it came to rest, drawn by the game, until the player
+// is far from it and it is out of view. A person a game vehicle runs into is the game's: an active ragdoll knocked
+// over (character.rs, ragdoll.rs) with their look, handed back to the street once they have got up and stood a moment.
+// The street worker is told of each (commands) and leaves out what the game has.
+//
+// Cost (perf-gate): a pool of NV_CAP kinematic boxes and NP_CAP kinematic sensors, made once; a step, one kinematic
+// target each in use (kinematic bodies are not solved, a box costs only its contacts with what the game moves); per
+// near list (20 a second) the pools matched to it (24 x 24 comparisons each). Taken cars: a vehicle each (four ray
+// casts a step), at most WRECK_CAP. Nothing allocated per step.
+use crate::character::{Character, State};
+use crate::damage;
+use crate::layout::*;
+use crate::vehicle::{Vehicle, ROLE_MOTO};
+use crate::world::{groups, Hit, Phys, DT, G_CHAR, G_DEBRIS, G_PEDS, G_RAGDOLL, G_SENSOR, G_TRAFFIC, G_VEHICLE};
+use crate::{push_ev, Game, EV_DOWN, MODEL_REC};
+use rapier3d::prelude::*;
+use wasm_bindgen::prelude::*;
+
+// the near list and the obstacles (wasm/accra-sim game.rs, src/game/link.ts: keep in step)
+pub const OB_CAP: usize = 16;
+pub const OB_REC: usize = 12;
+pub const OB_LEN: usize = 4 + OB_CAP * OB_REC;
+pub const NV_CAP: usize = 32;
+pub const NV_REC: usize = 16;
+pub const NP_CAP: usize = 24;
+pub const NP_REC: usize = 24;
+pub const NV_OFF: usize = 4;
+pub const NP_OFF: usize = NV_OFF + NV_CAP * NV_REC;
+pub const NEAR_LEN: usize = NP_OFF + NP_CAP * NP_REC;
+
+/// commands to the street worker, CMD_REC floats each: what, the street's slot and key, then where (east, north,
+/// height: for a take where it was, so the page can stop drawing the street's copy at once; for a person handed back
+/// where they stand) and, handed back, their yaw (three's)
+pub const CMD_REC: usize = 8;
+pub const CMD_TAKE_CAR: f32 = 1.0;
+pub const CMD_TAKE_PERSON: f32 = 2.0;
+pub const CMD_GIVE_PERSON: f32 = 3.0;
+const CMD_CAP: usize = 32;
+
+/// the player's vehicle pushing a street car this long (s) takes it
+const PUSH_T: f32 = 0.6;
+// a person is knocked down by a game vehicle coming at more than rag.hitMin (1.5 m/s: tune.rs)
+/// and nudged by one moving at more than this into them (m/s, about 1 km/h): taken as they would be knocked, as gently as
+/// it came, their body then pushed by the car's. Slower than rag.hitMin the car drove through them (examples/knock.rs, 25
+/// Oct 2026). A car touching someone at less is watched each step until it moves off into them or the touch ends
+const NUDGE_V: f32 = 0.3;
+/// taken cars kept at most (the farthest goes for a new one)
+const WRECK_CAP: usize = 8;
+/// a taken car or person further than this from the player, out of view, is let go (m)
+const KEEP_R: f32 = 150.0;
+/// a person on their feet this long is handed back (s); the game draws them this much longer, until the street does
+const BACK_T: f32 = 1.5;
+const LEAVE_T: f32 = 0.15;
+/// a near list older than this (s) is no longer believed: the colliders go
+const STALE: f64 = 0.6;
+/// the player on foot running into someone faster than this (m/s) knocks them (a sprint; a jog is stopped by them)
+const RUN_INTO: f32 = 3.6;
+/// the people's sensors: half the capsule's straight part, its radius, its middle over the feet
+const P_HALF: f32 = 0.6;
+const P_R: f32 = 0.32;
+const P_MID: f32 = P_HALF + P_R;
+
+#[derive(Clone, Copy)]
+struct Pooled {
+    body: RigidBodyHandle,
+    col: ColliderHandle,
+    /// the street's slot (-1: free) and key, the model its box is shaped for (cars), its record in the near list
+    slot: i32,
+    key: u32,
+    model: i32,
+    rec: usize,
+    seen: bool,
+    /// how long the player's vehicle has leant on it (s)
+    push: f32,
+    /// people: the game vehicle whose body is in their sensor without having taken them (-1: none)
+    touch: i32,
+}
+
+/// a car the game has taken from the street, by the game's vehicle slot
+#[derive(Clone, Copy, Default)]
+pub struct Wreck {
+    pub on: bool,
+    /// its paint (the street's packed colour) and flags (2: a taxi), how long the game has had it
+    pub paint: f32,
+    pub flags: f32,
+    age: f32,
+}
+
+/// a person the game has taken from the street, by the game's person slot
+#[derive(Clone, Copy, Default)]
+pub struct Street {
+    pub on: bool,
+    slot: u32,
+    key: u32,
+    /// how they look (the street record's look, height, cloth colours, skin, face, footwear, build)
+    pub look: [f32; 10],
+    /// how long they have stood since getting up, and since they were handed back (below 0: not yet)
+    up: f32,
+    leave: f32,
+}
+
+pub struct Traffic {
+    /// the near list, written by the worker (traffic_near_ptr) when a new one comes
+    pub near: Vec<f32>,
+    pub obs: Vec<f32>,
+    pub cmds: Vec<f32>,
+    /// when the near list came (physics seconds), the time between them (s), whether any has
+    t_arr: f64,
+    interval: f32,
+    live: bool,
+    cars: Vec<Pooled>,
+    walkers: Vec<Pooled>,
+    /// recently taken (kind 0 car, 1 person; slot; key; when): the street leaves them out of its next list
+    taken: [(u8, i32, u32, f64); 16],
+    taken_at: usize,
+    pub wreck: [Wreck; VEH_CAP],
+    pub street: [Street; CHR_CAP],
+    /// the player on foot's velocity the step before
+    me_vel: Vector,
+}
+
+impl Traffic {
+    pub fn new() -> Traffic {
+        Traffic {
+            near: vec![0.0; NEAR_LEN],
+            obs: vec![0.0; OB_LEN],
+            cmds: Vec::with_capacity(CMD_CAP * CMD_REC),
+            t_arr: -1e9,
+            interval: 0.05,
+            live: false,
+            cars: Vec::with_capacity(NV_CAP),
+            walkers: Vec::with_capacity(NP_CAP),
+            taken: [(9, -1, 0, -1e9); 16],
+            taken_at: 0,
+            wreck: [Wreck::default(); VEH_CAP],
+            street: [Street::default(); CHR_CAP],
+            me_vel: Vector::ZERO,
+        }
+    }
+
+    /// the pools, made once, all of it out of the world until wanted
+    fn make(&mut self, ph: &mut Phys) {
+        if !self.cars.is_empty() {
+            return;
+        }
+        for k in 0..NV_CAP + NP_CAP {
+            let body = ph.w.bodies.insert(RigidBodyBuilder::kinematic_position_based().translation(Vector::new(0.0, -1000.0, 0.0)).enabled(false).build());
+            let col = if k < NV_CAP {
+                // (a car of the street meets what the game moves, and the player on foot; nothing fixed, no other street car)
+                ColliderBuilder::cuboid(2.2, 0.6, 0.9).collision_groups(groups(G_TRAFFIC, G_VEHICLE | G_CHAR | G_RAGDOLL | G_DEBRIS)).friction(0.5).build()
+            } else {
+                // (a person of the street: a sensor a game vehicle sets off)
+                ColliderBuilder::capsule_y(P_HALF, P_R).translation(Vector::new(0.0, P_MID, 0.0)).sensor(true)
+                    .collision_groups(groups(G_SENSOR, G_VEHICLE)).active_events(ActiveEvents::COLLISION_EVENTS).build()
+            };
+            let col = ph.w.colliders.insert_with_parent(col, body, &mut ph.w.bodies);
+            if k >= NV_CAP {
+                // (and a body the player on foot cannot walk through: only the character controller's casts meet it)
+                ph.w.colliders.insert_with_parent(ColliderBuilder::capsule_y(P_HALF, P_R * 0.8).translation(Vector::new(0.0, P_MID, 0.0))
+                    .collision_groups(groups(G_PEDS, G_CHAR)).build(), body, &mut ph.w.bodies);
+            }
+            for c in ph.w.bodies[body].colliders().to_vec() {
+                if let Some(c) = ph.w.colliders.get_mut(c) {
+                    c.set_enabled(false);
+                }
+            }
+            let p = Pooled { body, col, slot: -1, key: 0, model: -1, rec: 0, seen: false, push: 0.0, touch: -1 };
+            if k < NV_CAP { self.cars.push(p) } else { self.walkers.push(p) }
+        }
+    }
+
+    fn mark_taken(&mut self, kind: u8, slot: i32, key: u32, now: f64) {
+        self.taken[self.taken_at] = (kind, slot, key, now);
+        self.taken_at = (self.taken_at + 1) % self.taken.len();
+    }
+    fn cmd(&mut self, r: [f32; CMD_REC]) {
+        if self.cmds.len() < CMD_CAP * CMD_REC {
+            self.cmds.extend_from_slice(&r);
+        }
+    }
+
+    /// the pooled car whose body this is
+    pub fn car_of(&self, body: RigidBodyHandle) -> Option<usize> {
+        self.cars.iter().position(|c| c.slot >= 0 && c.body == body)
+    }
+    /// the pooled person whose sensor this is
+    fn walker_of(&self, col: ColliderHandle) -> Option<usize> {
+        self.walkers.iter().position(|w| w.slot >= 0 && w.col == col)
+    }
+    /// pooled person `k` touched by game vehicle `vs` too gently to be taken: watched (Game::traffic_watch)
+    pub(crate) fn watch(&mut self, k: usize, vs: usize) {
+        self.walkers[k].touch = vs as i32;
+    }
+
+    /// a pooled body and its colliders in the world or out of it
+    fn enable(ph: &mut Phys, p: &Pooled, on: bool) {
+        let Some(b) = ph.w.bodies.get_mut(p.body) else { return };
+        b.set_enabled(on);
+        for k in 0..b.colliders().len() {
+            let c = ph.w.bodies[p.body].colliders()[k];
+            if let Some(c) = ph.w.colliders.get_mut(c) {
+                c.set_enabled(on);
+            }
+        }
+    }
+    fn release(ph: &mut Phys, p: &mut Pooled) {
+        p.slot = -1;
+        p.touch = -1;
+        Self::enable(ph, p, false);
+    }
+
+    /// A new near list has come: its cars and people matched to the pools (the same street slot and key keep their
+    /// collider), new ones given free ones, those no longer listed let go.
+    fn arrive(&mut self, ph: &mut Phys, models: &[f32]) {
+        self.make(ph);
+        let now = ph.time;
+        if self.live {
+            self.interval = (self.interval * 0.8 + (now - self.t_arr) as f32 * 0.2).clamp(0.03, 0.15);
+        }
+        self.t_arr = now;
+        self.live = true;
+        for (list, off, rec, cap, kind) in [(0usize, NV_OFF, NV_REC, NV_CAP, 0u8), (1, NP_OFF, NP_REC, NP_CAP, 1)] {
+            let n = (self.near[list] as usize).min(cap);
+            let pool = if list == 0 { &mut self.cars } else { &mut self.walkers };
+            for p in pool.iter_mut() {
+                p.seen = false;
+            }
+            for r in 0..n {
+                let o = off + r * rec;
+                let (slot, key) = (self.near[o] as i32, self.near[o + 1] as u32);
+                if self.taken.iter().any(|t| t.0 == kind && t.1 == slot && t.2 == key && now - t.3 < 1.0) {
+                    continue;
+                }
+                let pool = if list == 0 { &mut self.cars } else { &mut self.walkers };
+                if let Some(p) = pool.iter_mut().find(|p| p.slot == slot && p.key == key) {
+                    p.rec = r;
+                    p.seen = true;
+                    continue;
+                }
+                let Some(p) = pool.iter_mut().find(|p| p.slot < 0) else { continue };
+                p.slot = slot;
+                p.key = key;
+                p.rec = r;
+                p.seen = true;
+                p.touch = -1;
+                // (first placed where it is drawn now, so the step does not see it sweep there from where it last was)
+                let near = &self.near[o..o + rec];
+                let pose = if list == 0 { car_pose(ph, near, 0.0) } else { walker_pose(ph, near, 0.0) };
+                if list == 0 {
+                    let m = near[11] as i32;
+                    if p.model != m {
+                        p.model = m;
+                        let t = models.get(m as usize * MODEL_REC..m as usize * MODEL_REC + MODEL_REC);
+                        let (len, wid, hgt, wr) = t.map(|t| (t[1], t[2], t[3], t[6])).unwrap_or((4.4, 1.8, 1.45, 0.31));
+                        let clear = (wr * 0.85).max(0.2);
+                        if let Some(c) = ph.w.colliders.get_mut(p.col) {
+                            c.set_shape(SharedShape::cuboid((len * 0.5 - 0.05).max(0.3), ((hgt - clear) * 0.5).max(0.2), (wid * 0.5 - 0.05).max(0.2)));
+                            c.set_translation_wrt_parent(Vector::new(0.0, clear + (hgt - clear) * 0.5, 0.0));
+                        }
+                    }
+                }
+                Self::enable(ph, p, true);
+                if let Some(b) = ph.w.bodies.get_mut(p.body) {
+                    b.set_position(pose, true);
+                    b.set_next_kinematic_position(pose);
+                }
+            }
+            let pool = if list == 0 { &mut self.cars } else { &mut self.walkers };
+            for p in pool.iter_mut() {
+                if p.slot >= 0 && !p.seen {
+                    Self::release(ph, p);
+                }
+            }
+        }
+    }
+
+    /// Before a step: each pooled car and person where the page draws it at the step's end, between the near list's
+    /// two places (a little past the newer while the next is late, as the page does)
+    fn place(&mut self, ph: &mut Phys) {
+        if !self.live {
+            return;
+        }
+        let since = ph.time + DT as f64 - self.t_arr;
+        if since > STALE {
+            for p in self.cars.iter_mut().chain(self.walkers.iter_mut()) {
+                if p.slot >= 0 {
+                    Self::release(ph, p);
+                }
+            }
+            self.live = false;
+            return;
+        }
+        let a = (since as f32 / self.interval).min(1.2);
+        for (list, pool) in [(0, &self.cars), (1, &self.walkers)] {
+            for p in pool.iter() {
+                if p.slot < 0 {
+                    continue;
+                }
+                let pose = if list == 0 {
+                    car_pose(ph, &self.near[NV_OFF + p.rec * NV_REC..NV_OFF + (p.rec + 1) * NV_REC], a)
+                } else {
+                    walker_pose(ph, &self.near[NP_OFF + p.rec * NP_REC..NP_OFF + (p.rec + 1) * NP_REC], a)
+                };
+                if let Some(b) = ph.w.bodies.get_mut(p.body) {
+                    b.set_next_kinematic_position(pose);
+                }
+            }
+        }
+    }
+}
+
+impl Default for Traffic {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// a street car's pose `a` of the way from its last place to its newest: its ground point, turned by its yaw (the
+/// street's model faces +Z under three's yaw; the physics' faces +X) and its climb
+fn car_pose(ph: &Phys, r: &[f32], a: f32) -> Pose {
+    let at = ph.to_phys((r[6] + (r[2] - r[6]) * a) as f64, (r[7] + (r[3] - r[7]) * a) as f64, (r[8] + (r[4] - r[8]) * a) as f64);
+    let yaw = r[9] + (r[5] - r[9]) * a - std::f32::consts::FRAC_PI_2;
+    Pose::from_parts(at, Rotation::from_rotation_y(yaw) * Rotation::from_rotation_z(r[14].atan()))
+}
+
+/// a street person's: their feet
+fn walker_pose(ph: &Phys, r: &[f32], a: f32) -> Pose {
+    Pose::from_translation(ph.to_phys((r[6] + (r[2] - r[6]) * a) as f64, (r[7] + (r[3] - r[7]) * a) as f64, (r[8] + (r[4] - r[8]) * a) as f64))
+}
+
+#[wasm_bindgen]
+impl Game {
+    /// where the worker writes a new near list (NEAR_LEN floats), then calls traffic_arrive
+    pub fn traffic_near_ptr(&mut self) -> *mut f32 {
+        self.traffic.near.as_mut_ptr()
+    }
+    pub fn traffic_arrive(&mut self) {
+        self.traffic.arrive(&mut self.ph, &self.models);
+    }
+    /// The obstacles for the street worker (OB_LEN floats at traffic_obs_ptr), written now: the player's vehicle or
+    /// the player on foot first (the street's near list is about them), then the game's other vehicles and its people
+    /// off their feet or not the player's, within KEEP_R of the player; the physics' time after them. Returns how many
+    /// (0: no player: the street carries on as if the game were off).
+    pub fn traffic_obstacles(&mut self) -> u32 {
+        let o = &mut self.traffic.obs;
+        let ph = &self.ph;
+        let mut n = 0usize;
+        let mut put = |o: &mut Vec<f32>, t: Vector, f: Vector, hl: f32, hw: f32, v: Vector, kind: f32| {
+            if n < OB_CAP {
+                let r = 4 + n * OB_REC;
+                let fl = Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X);
+                o[r..r + OB_REC].copy_from_slice(&[(t.x as f64 + ph.ox) as f32, (ph.oy - t.z as f64) as f32, t.y, fl.x, -fl.z, hl, hw, v.x, -v.z, kind, 0.0, 0.0]);
+                n += 1;
+            }
+        };
+        let player_veh = if self.possessed >= 0 { self.vehicles.get(self.possessed as usize).and_then(|v| v.as_ref()) } else { None };
+        let player_chr = if self.player >= 0 && self.possessed < 0 { self.chars.get(self.player as usize).and_then(|c| c.as_ref()) } else { None };
+        let veh = |v: &Vehicle| {
+            let b = &ph.w.bodies[v.body];
+            let m = &self.models[v.model as usize * MODEL_REC..];
+            (b.translation(), b.rotation() * Vector::X, m[1] * 0.5, m[2] * 0.5, b.linvel())
+        };
+        let chr = |c: &Character| {
+            let at = c.ragdoll.as_ref().map(|r| ph.w.bodies[r.bodies[0]].translation() - Vector::new(0.0, 0.9, 0.0)).unwrap_or(c.pos);
+            let size = if c.state == State::Animated { 0.35 } else { 0.9 };
+            (at, Vector::new(c.heading.sin(), 0.0, c.heading.cos()), size, c.vel)
+        };
+        let me = if let Some(v) = player_veh {
+            let (t, f, hl, hw, vel) = veh(v);
+            put(o, t, f, hl, hw, vel, 1.0);
+            t
+        } else if let Some(c) = player_chr {
+            let (t, f, s, vel) = chr(c);
+            put(o, t, f, s, s, vel, 2.0);
+            t
+        } else {
+            o[0] = 0.0;
+            return 0;
+        };
+        let near = |t: Vector| (t.x - me.x).powi(2) + (t.z - me.z).powi(2) < KEEP_R * KEEP_R;
+        for (k, v) in self.vehicles.iter().enumerate() {
+            let Some(v) = v else { continue };
+            if k as i32 == self.possessed {
+                continue;
+            }
+            let (t, f, hl, hw, vel) = veh(v);
+            if near(t) {
+                put(o, t, f, hl, hw, vel, 1.0);
+            }
+        }
+        for (k, c) in self.chars.iter().enumerate() {
+            let Some(c) = c else { continue };
+            if (k as i32 == self.player && self.possessed < 0) || c.state == State::Seated {
+                continue;
+            }
+            let (t, f, s, vel) = chr(c);
+            if near(t) {
+                put(o, t, f, s, s, vel, 2.0);
+            }
+        }
+        o[0] = n as f32;
+        o[1] = ph.time as f32;
+        n as u32
+    }
+    pub fn traffic_obs_ptr(&self) -> *const f32 {
+        self.traffic.obs.as_ptr()
+    }
+    /// commands for the street worker since they were last read (CMD_REC floats each)
+    pub fn traffic_cmd_ptr(&self) -> *const f32 {
+        self.traffic.cmds.as_ptr()
+    }
+    pub fn traffic_cmd_len(&self) -> usize {
+        self.traffic.cmds.len()
+    }
+    pub fn traffic_cmd_clear(&mut self) {
+        self.traffic.cmds.clear();
+    }
+    /// each street people variant's skeleton (people.json), for the people the game takes
+    pub fn set_skeletons(&mut self, s: &[u8]) {
+        self.skels = s.to_vec();
+    }
+    /// the street's colliders in use: cars, people (for the overlay and the checks)
+    pub fn traffic_counts(&self) -> u32 {
+        let c = self.traffic.cars.iter().filter(|p| p.slot >= 0).count() as u32;
+        let w = self.traffic.walkers.iter().filter(|p| p.slot >= 0).count() as u32;
+        c | w << 8 | (self.traffic.wreck.iter().filter(|w| w.on).count() as u32) << 16
+    }
+}
+
+impl Game {
+    /// before the step: the street's colliders to where they are drawn, and the player's sensor made to feel them
+    /// (kinematic against kinematic is off by default)
+    pub(crate) fn traffic_place(&mut self) {
+        self.traffic.place(&mut self.ph);
+        // the player on foot running into someone of the street's: they stagger, or go down (the controller has stopped
+        // the player against their body; how fast they came is the step before's)
+        if let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0 && self.possessed < 0) {
+            let (me, came) = (c.pos, self.traffic.me_vel);
+            if c.state == State::Animated && came.length() > RUN_INTO {
+                let hit = self.traffic.walkers.iter().position(|w| {
+                    if w.slot < 0 {
+                        return false;
+                    }
+                    let d = self.ph.w.bodies[w.body].translation() - me;
+                    let flat = Vector::new(d.x, 0.0, d.z);
+                    d.y.abs() < 1.0 && flat.length() < 0.3 + P_R + 0.15 && came.dot(flat.normalize_or(Vector::X)) > RUN_INTO
+                });
+                if let Some(k) = hit {
+                    self.take_person_by(k, -1, came * 22.0, came * 0.3);
+                }
+            }
+            self.traffic.me_vel = self.chars[self.player as usize].as_ref().map(|c| c.vel).unwrap_or(Vector::ZERO);
+        }
+        if let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0) {
+            if let Some(col) = self.ph.w.colliders.get_mut(c.sensor) {
+                let want = ActiveCollisionTypes::default() | ActiveCollisionTypes::KINEMATIC_KINEMATIC;
+                if col.active_collision_types() != want {
+                    col.set_active_collision_types(want);
+                }
+            }
+        }
+    }
+
+    /// the street person whose sensor this is, run into by a game vehicle: the pooled person, the vehicle, and whether
+    /// they are taken (after the contacts are read) or the touch is to be watched (too gentle yet)
+    pub(crate) fn traffic_touch(&self, sensor: ColliderHandle, other: ColliderHandle) -> Option<(usize, usize, bool)> {
+        let k = self.traffic.walker_of(sensor)?;
+        let car = self.ph.w.colliders.get(other)?.parent()?;
+        let vs = self.vehicles.iter().position(|v| v.as_ref().is_some_and(|v| v.body == car))?;
+        Some((k, vs, self.runs_into(k, vs)))
+    }
+
+    /// game vehicle `vs` comes at pooled street person `k` hard enough to knock them, or moves into them at all
+    fn runs_into(&self, k: usize, vs: usize) -> bool {
+        let Some(v) = self.vehicles.get(vs).and_then(|v| v.as_ref()) else { return false };
+        let w = &self.traffic.walkers[k];
+        let r = &self.traffic.near[NP_OFF + w.rec * NP_REC..];
+        let walk = Vector::new(r[2] - r[6], 0.0, r[7] - r[3]) / self.traffic.interval;
+        let vel = self.ph.w.bodies[v.body].linvel();
+        (vel - walk).length() > crate::tune::get(crate::tune::T::HitMin) || Vector::new(vel.x, 0.0, vel.z).length() > NUDGE_V
+    }
+
+    /// A game vehicle put down where a street car stands (a spawn, a reset): the street car goes, unhit, as a game
+    /// clears the spot it puts a car on
+    pub(crate) fn traffic_clear(&mut self, at: Vector, r: f32) {
+        let now = self.ph.time;
+        for k in 0..self.traffic.cars.len() {
+            let mut p = self.traffic.cars[k];
+            if p.slot < 0 {
+                continue;
+            }
+            let t = self.ph.w.bodies[p.body].translation();
+            if (t.x - at.x).powi(2) + (t.z - at.z).powi(2) < r * r {
+                self.traffic.mark_taken(0, p.slot, p.key, now);
+                let (e, n) = ((t.x as f64 + self.ph.ox) as f32, (self.ph.oy - t.z as f64) as f32);
+                self.traffic.cmd([CMD_TAKE_CAR, p.slot as f32, p.key as f32, e, n, t.y, 0.0, 0.0]);
+                Traffic::release(&mut self.ph, &mut p);
+                self.traffic.cars[k] = p;
+            }
+        }
+    }
+
+    /// A street car struck hard by game vehicle `vs` (its collider `mine`, the contact `h`) becomes the physics':
+    /// see the top of this file. False when it cannot be (no vehicle slot, an unknown model).
+    pub(crate) fn take_car(&mut self, k: usize, vs: usize, mine: ColliderHandle, h: &Hit) -> bool {
+        let pose = *self.ph.w.bodies[self.traffic.cars[k].body].position();
+        let Some(slot) = self.adopt_car(k) else { return false };
+        let v = self.vehicles[slot].as_ref().unwrap();
+        let (vb, u2) = (v.body, v.vel_before);
+        // the blow shared as two bodies of their masses share it: along the contact's normal, a little bounce
+        let pb = self.vehicles[vs].as_ref().unwrap().body;
+        let u1 = self.vehicles[vs].as_ref().unwrap().vel_before;
+        let n = if mine == h.a { h.normal } else { -h.normal };
+        let (m1, m2) = (self.ph.w.bodies[pb].mass(), self.ph.w.bodies[vb].mass());
+        let vn = (u1 - u2).dot(n).max(0.0);
+        let j = 1.15 * vn / (1.0 / m1 + 1.0 / m2);
+        if let Some(b) = self.ph.w.bodies.get_mut(vb) {
+            b.apply_impulse_at_point(n * j, h.point, true);
+        }
+        if let Some(b) = self.ph.w.bodies.get_mut(pb) {
+            let now = b.linvel();
+            b.set_linvel(Vector::new(u1.x, now.y, u1.z), true);
+            b.apply_impulse_at_point(-n * j, h.point, true);
+        }
+        // dented where it was struck, by how sharply its speed changed
+        let inv = pose.inverse();
+        let v = self.vehicles[slot].as_mut().unwrap();
+        damage::add(&mut v.dents, inv * h.point, inv.rotation * n, j / m2);
+        v.dented = true;
+        if self.dent_ev.len() < 8 {
+            self.dent_ev.push(slot as u32);
+        }
+        // an okada's rider comes off it: a person of the game's where they sat, going as the bike went, struck by what
+        // struck it (Kobina, 25 Oct 2026: "when you hit a bike with a car the physics ain't right": the rider is part of
+        // the bike's model and stayed on it as it was shoved)
+        if crate::tune::on(crate::tune::T::RiderThrow) && self.vehicles[slot].as_ref().is_some_and(|v| v.role == ROLE_MOTO && v.rider) {
+            self.throw_rider(slot, u2, (u1 - u2).dot(n).max(0.0) * n);
+        }
+        true
+    }
+
+    /// Okada `slot`'s rider thrown off it: their body going at `base` (the bike's velocity before the blow) and struck
+    /// at `hit` (what the blow added); the bike left riderless
+    pub(crate) fn throw_rider(&mut self, slot: usize, base: Vector, hit: Vector) {
+        let Some(v) = self.vehicles[slot].as_mut() else { return };
+        v.rider = false;
+        v.ridden = false;
+        let Some(a) = self.anim.as_ref() else { return };
+        let b = &self.ph.w.bodies[v.body];
+        let (pose, at) = (*b.position(), b.translation());
+        let f = pose.rotation * Vector::X;
+        let Some(k) = self.chars.iter().position(|c| c.is_none()) else { return };
+        let pick = (at.x.to_bits() ^ at.z.to_bits()) as usize;
+        let variant = self.riders.get(pick % self.riders.len().max(1)).copied().unwrap_or(0) as u32;
+        let skel = self.skels.get(variant as usize).copied().unwrap_or(0) as usize;
+        // (their feet where they would stand astride its seat, a little up: the hips come out at the seat's height)
+        let feet = at + pose.rotation * Vector::new(-0.15, 0.2, 0.0);
+        let mut c = Character::new(&mut self.ph, skel, variant, feet, f.x.atan2(f.z));
+        c.step(&mut self.ph, a, &self.gaits, Vector::ZERO);
+        c.knock(&mut self.ph, a, Vector::ZERO, base);
+        if let Some(r) = c.ragdoll.as_mut() {
+            r.strike(&mut self.ph, hit);
+        }
+        c.hit_by = -1;
+        self.chars[k] = Some(c);
+        push_ev(&mut self.ev, [EV_DOWN, k as f32, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+    }
+
+    /// Street car `k` becomes the physics': a vehicle of its model, paint and place, going as it went, the street told.
+    /// Its slot, a free one or (at the cap of taken cars, or none free) the farthest taken car nobody drives; None when
+    /// there is none or its model is unknown.
+    fn adopt_car(&mut self, k: usize) -> Option<usize> {
+        let p = self.traffic.cars[k];
+        let r: [f32; NV_REC] = self.traffic.near[NV_OFF + p.rec * NV_REC..NV_OFF + (p.rec + 1) * NV_REC].try_into().unwrap();
+        let m = r[11] as usize;
+        if p.slot < 0 || (m + 1) * MODEL_REC > self.models.len() {
+            return None;
+        }
+        let pose = *self.ph.w.bodies[p.body].position();
+        let wrecks = self.traffic.wreck.iter().filter(|w| w.on).count();
+        let mut slot = self.vehicles.iter().position(|v| v.is_none()).filter(|_| wrecks < WRECK_CAP);
+        if slot.is_none() {
+            let far = (0..VEH_CAP).filter(|&s| self.traffic.wreck[s].on && s as i32 != self.possessed && self.vehicles[s].is_some())
+                .max_by(|&a, &b| {
+                    let d = |s: usize| (self.ph.w.bodies[self.vehicles[s].as_ref().unwrap().body].translation() - pose.translation).length();
+                    d(a).total_cmp(&d(b))
+                });
+            if let Some(s) = far {
+                self.vehicle_remove(s as u32);
+                self.traffic.wreck[s].on = false;
+                slot = Some(s);
+            }
+        }
+        let slot = slot?;
+        let t = &self.models[m * MODEL_REC..(m + 1) * MODEL_REC];
+        let f = pose.rotation * Vector::X;
+        let mut v = Vehicle::new(&mut self.ph, m as u32, t[0] as u32, t[1], t[2], t[3], t[4], t[5], t[6], t[7], pose.translation, (-f.z).atan2(f.x), Some(&t[12..19]));
+        let u2 = Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X) * r[10];
+        v.vel_before = u2;
+        if let Some(b) = self.ph.w.bodies.get_mut(v.body) {
+            b.set_rotation(pose.rotation, true);
+            b.set_linvel(u2, true);
+        }
+        // (a street okada comes with its rider on it)
+        v.rider = v.role == ROLE_MOTO;
+        self.vehicles[slot] = Some(v);
+        self.traffic.wreck[slot] = Wreck { on: true, paint: r[12], flags: r[13], age: 0.0 };
+        let now = self.ph.time;
+        self.traffic.mark_taken(0, p.slot, p.key, now);
+        let (e, n) = ((pose.translation.x as f64 + self.ph.ox) as f32, (self.ph.oy - pose.translation.z as f64) as f32);
+        self.traffic.cmd([CMD_TAKE_CAR, p.slot as f32, p.key as f32, e, n, pose.translation.y, 0.0, 0.0]);
+        let mut p = p;
+        Traffic::release(&mut self.ph, &mut p);
+        self.traffic.cars[k] = p;
+        Some(slot)
+    }
+
+    /// The street car nearest the player's feet within `radius` of its side that has (nearly) stopped, taken for the
+    /// player to get into (F): its new slot and how far it was
+    pub(crate) fn street_car_near(&mut self, me: Vector, radius: f32) -> Option<(usize, f32)> {
+        let mut best = (usize::MAX, f32::MAX);
+        for (k, p) in self.traffic.cars.iter().enumerate() {
+            if p.slot < 0 {
+                continue;
+            }
+            let r = &self.traffic.near[NV_OFF + p.rec * NV_REC..];
+            let len = self.models.get(r[11] as usize * MODEL_REC + 1).copied().unwrap_or(4.4);
+            let t = self.ph.w.bodies[p.body].translation();
+            let d = Vector::new(t.x - me.x, 0.0, t.z - me.z).length() - len * 0.5;
+            if r[10].abs() < 2.0 && d < radius && d < best.1 {
+                best = (k, d);
+            }
+        }
+        if best.0 == usize::MAX {
+            return None;
+        }
+        self.adopt_car(best.0).map(|s| (s, best.1))
+    }
+
+    /// The player's vehicle leaning on a street car (a push at walking pace: too gentle a contact to take it) for more
+    /// than PUSH_T: it is taken, and gives (it was a wall to a slow push before)
+    pub(crate) fn traffic_push(&mut self) {
+        let Some(v) = self.vehicles.get(self.possessed.max(0) as usize).and_then(|v| v.as_ref()).filter(|_| self.possessed >= 0) else {
+            for p in self.traffic.cars.iter_mut() {
+                p.push = 0.0;
+            }
+            return;
+        };
+        let pressing = v.drive.throttle > 0.2 || v.drive.brake > 0.2;
+        let Some(&col) = self.ph.w.bodies[v.body].colliders().first() else { return };
+        let mut take = usize::MAX;
+        for (k, p) in self.traffic.cars.iter_mut().enumerate() {
+            let touching = p.slot >= 0 && pressing && self.ph.w.contact_pair(col, p.col).is_some_and(|c| c.has_any_active_contact());
+            p.push = if touching { p.push + DT } else { 0.0 };
+            if p.push > PUSH_T {
+                take = k;
+            }
+        }
+        if take != usize::MAX {
+            self.adopt_car(take);
+        }
+    }
+
+    /// After the step's contacts: the street people a game vehicle touched too gently to take are taken once it moves
+    /// into them, and let be once it is out of them
+    pub(crate) fn traffic_watch(&mut self) {
+        for k in 0..self.traffic.walkers.len() {
+            let w = self.traffic.walkers[k];
+            if w.touch < 0 {
+                continue;
+            }
+            let car = self.vehicles.get(w.touch as usize).and_then(|v| v.as_ref()).and_then(|v| self.ph.w.bodies[v.body].colliders().first().copied());
+            let inside = w.slot >= 0 && car.is_some_and(|c| self.ph.w.intersection_pair(w.col, c) == Some(true));
+            if !inside {
+                self.traffic.walkers[k].touch = -1;
+            } else if self.runs_into(k, w.touch as usize) {
+                self.traffic.walkers[k].touch = -1;
+                self.take_person(k, w.touch as usize);
+            }
+        }
+    }
+
+    /// A street person run into by game vehicle `vs` becomes the game's: a person of their variant where they were,
+    /// walking as they were, knocked over by the vehicle as the game's own people are. False when it cannot be.
+    pub(crate) fn take_person(&mut self, k: usize, vs: usize) -> bool {
+        let b = &self.ph.w.bodies[self.vehicles[vs].as_ref().unwrap().body];
+        let (vel, from) = (b.linvel(), b.translation());
+        let Some(slot) = self.adopt_person(k) else { return false };
+        let Some(a) = self.anim.as_ref() else { return false };
+        let mut down = false;
+        if let Some(Some(c)) = self.chars.get_mut(slot) {
+            down = c.struck(&mut self.ph, a, &self.gaits, vel, from);
+            c.hit_by = vs as i32;
+        }
+        if down {
+            push_ev(&mut self.ev, [EV_DOWN, slot as f32, vs as f32, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        }
+        true
+    }
+
+    /// the same, knocked by `by` (a vehicle's slot, -1 the player on foot) with an impulse at the chest (N s) and a
+    /// velocity for the whole body (m/s)
+    fn take_person_by(&mut self, k: usize, by: i32, impulse: Vector, extra: Vector) -> bool {
+        let Some(slot) = self.adopt_person(k) else { return false };
+        let Some(a) = self.anim.as_ref() else { return false };
+        if let Some(Some(c)) = self.chars.get_mut(slot) {
+            c.knock(&mut self.ph, a, impulse, extra);
+            c.hit_by = by;
+        }
+        push_ev(&mut self.ev, [EV_DOWN, slot as f32, by as f32, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        true
+    }
+
+    /// Street person `k` becomes the game's on their feet, standing where they walked (road rage: rage.rs), handed back
+    /// as the people knocked over are once they have stood a while. Their slot, or None.
+    pub(crate) fn take_person_standing(&mut self, k: usize) -> Option<usize> {
+        self.adopt_person(k)
+    }
+
+    /// street person `k` of the pool, when there is one: their feet (physics), how they walk (m/s), their key
+    pub(crate) fn street_walker(&self, k: usize) -> Option<(Vector, Vector, u32)> {
+        let w = self.traffic.walkers.get(k).filter(|w| w.slot >= 0)?;
+        let r = &self.traffic.near[NP_OFF + w.rec * NP_REC..];
+        let walk = Vector::new(r[2] - r[6], 0.0, r[7] - r[3]) / self.traffic.interval;
+        Some((self.ph.w.bodies[w.body].translation(), walk, w.key))
+    }
+    pub(crate) fn street_walkers(&self) -> usize {
+        self.traffic.walkers.len()
+    }
+
+    /// street car `k` of the pool, when there is one: its ground point (physics), its velocity, half its length and width
+    pub(crate) fn street_car(&self, k: usize) -> Option<(Vector, Vector, (f32, f32))> {
+        let p = self.traffic.cars.get(k).filter(|p| p.slot >= 0)?;
+        let r = &self.traffic.near[NV_OFF + p.rec * NV_REC..];
+        let b = &self.ph.w.bodies[p.body];
+        let f = b.rotation() * Vector::X;
+        let m = r[11] as usize * MODEL_REC;
+        let (len, wid) = self.models.get(m + 1..m + 3).map(|t| (t[0], t[1])).unwrap_or((4.4, 1.8));
+        Some((b.translation(), Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X) * r[10], (len * 0.5, wid * 0.5)))
+    }
+    pub(crate) fn street_cars(&self) -> usize {
+        self.traffic.cars.len()
+    }
+
+    /// Street person `k` as a person of the game's, of their variant and look, where they were, walking as they were;
+    /// the street told. Their slot, or None (no slot free, nobody there).
+    fn adopt_person(&mut self, k: usize) -> Option<usize> {
+        let a = self.anim.as_ref()?;
+        let w = self.traffic.walkers[k];
+        if w.slot < 0 {
+            return None;
+        }
+        let slot = self.chars.iter().position(|c| c.is_none())?;
+        let r: [f32; NP_REC] = self.traffic.near[NP_OFF + w.rec * NP_REC..NP_OFF + (w.rec + 1) * NP_REC].try_into().unwrap();
+        let variant = r[11] as u32;
+        let skel = self.skels.get(variant as usize).copied().unwrap_or(0) as usize;
+        let feet = self.ph.w.bodies[w.body].translation();
+        let walk = Vector::new(r[2] - r[6], 0.0, r[7] - r[3]) / self.traffic.interval;
+        let mut c = Character::new(&mut self.ph, skel, variant, feet, r[5]);
+        // (a step of their walk first, so a ragdoll starts from a pose and a pace)
+        c.vel = walk;
+        c.step(&mut self.ph, a, &self.gaits, walk);
+        self.chars[slot] = Some(c);
+        let mut look = [0.0; 10];
+        look[0] = r[13];
+        look[1] = r[12];
+        look[2..10].copy_from_slice(&r[14..22]);
+        self.traffic.street[slot] = Street { on: true, slot: w.slot as u32, key: w.key, look, up: 0.0, leave: -1.0 };
+        let now = self.ph.time;
+        self.traffic.mark_taken(1, w.slot, w.key, now);
+        let (e, n) = ((feet.x as f64 + self.ph.ox) as f32, (self.ph.oy - feet.z as f64) as f32);
+        self.traffic.cmd([CMD_TAKE_PERSON, w.slot as f32, w.key as f32, e, n, feet.y, 0.0, 0.0]);
+        let mut w = w;
+        Traffic::release(&mut self.ph, &mut w);
+        self.traffic.walkers[k] = w;
+        Some(slot)
+    }
+
+    /// After the step's contacts: taken cars brake to a stop and stay where they stopped until the player has gone
+    /// and they are out of view; taken people back on their feet go back to the street
+    pub(crate) fn traffic_tend(&mut self) {
+        let focus = self.ph.to_phys(self.focus[0], -self.focus[1], 0.0);
+        let (eye, look) = if self.possessed >= 0 || self.player >= 0 { (self.cam.pos, self.cam.view()) } else { (self.eye, self.dir) };
+        for s in 0..VEH_CAP {
+            if !self.traffic.wreck[s].on {
+                continue;
+            }
+            let Some(v) = self.vehicles[s].as_ref() else { self.traffic.wreck[s].on = false; continue };
+            self.traffic.wreck[s].age += DT;
+            if s as i32 == self.possessed {
+                continue;
+            }
+            let t = self.ph.w.bodies[v.body].translation();
+            let d = Vector::new(t.x - focus.x, 0.0, t.z - focus.z).length();
+            if d > KEEP_R && self.traffic.wreck[s].age > 3.0 && (t - eye).dot(look) < 0.0 {
+                self.vehicle_remove(s as u32);
+                self.traffic.wreck[s].on = false;
+            }
+        }
+        for s in 0..CHR_CAP {
+            let st = self.traffic.street[s];
+            if !st.on {
+                continue;
+            }
+            let Some(c) = self.chars[s].as_ref() else { self.traffic.street[s].on = false; continue };
+            if st.leave >= 0.0 {
+                self.traffic.street[s].leave += DT;
+                if st.leave + DT > LEAVE_T {
+                    if let Some(mut c) = self.chars[s].take() {
+                        c.remove(&mut self.ph);
+                    }
+                    self.traffic.street[s].on = false;
+                }
+                continue;
+            }
+            // (on their feet and done raging: rage.rs)
+            let up = if c.state == State::Animated && !c.gesturing() { st.up + DT } else { 0.0 };
+            self.traffic.street[s].up = up;
+            let far = Vector::new(c.pos.x - focus.x, 0.0, c.pos.z - focus.z).length() > KEEP_R;
+            if up > BACK_T || far {
+                let (x, y, z) = ((c.pos.x as f64 + self.ph.ox) as f32, (self.ph.oy - c.pos.z as f64) as f32, c.pos.y);
+                let h = c.heading;
+                self.traffic.cmd([CMD_GIVE_PERSON, st.slot as f32, st.key as f32, x, y, z, h, 0.0]);
+                self.traffic.street[s].leave = 0.0;
+            }
+        }
+    }
+}

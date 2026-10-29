@@ -1,0 +1,926 @@
+// A person the game moves: the player on foot, and anyone the game takes from the street (a pedestrian a car has hit).
+// Standing, it is a kinematic capsule moved by Rapier's character controller (steps up kerbs, slides along walls,
+// keeps to the ground down slopes) and animated from the street-life clips: idle, walk, jog, run and the fast run
+// blended by its speed, all on one phase so the feet keep their rhythm through the blend, played at the rate that
+// matches the ground going by. Knocked over, it is an active ragdoll (ragdoll.rs) whose muscles aim at the pose the
+// animation would have; once it has lain still it gets up, blending from the pose it lies in back into a clip.
+//
+// It can play a gesture over what it does (gesture.rs: road rage), and at the wheel it can be drawn there (sit).
+//
+// The pose it is drawn in is written as the people shader's rows (anim.rs), with a record placing it.
+use crate::anim::*;
+use crate::gesture::Gesture;
+use crate::ragdoll::{Mode, Ragdoll};
+use crate::tune::{get, on, T};
+use crate::world::{groups, Phys, DT, G_ALL, G_BUILDING, G_CHAR, G_GROUND, G_PEDS, G_PROP, G_TRAFFIC, G_VEHICLE};
+use rapier3d::control::{CharacterAutostep, CharacterLength, KinematicCharacterController};
+use rapier3d::parry::query::ShapeCastOptions;
+use rapier3d::prelude::*;
+
+/// the clips it plays, by their index in people.json (src/workers/game.worker.ts finds them by name)
+#[derive(Clone, Copy, Default)]
+pub struct Gaits {
+    pub idle: usize,
+    /// walk, jog, run, fast run: in order of speed
+    pub moving: [usize; 4],
+    /// the body's own moves, where the game has their clips (the moves pack: tools/npc/moves_bake.mjs; lib.rs set_moves)
+    pub moves: Moves,
+}
+
+/// the clips of the body's own moves (the game's clip list), each with what was worked out of it once
+#[derive(Clone, Copy, Default)]
+pub struct Moves {
+    /// a light knock's stagger back (the road-rage pack's `shoved`)
+    pub shoved: Option<usize>,
+    /// up from lying on the back, and on the front
+    pub up_back: Option<usize>,
+    pub up_front: Option<usize>,
+    /// a jump from standing and from a run, and where in each the feet leave the ground and come back to it (0 .. 1)
+    pub jump: Option<(usize, f32, f32)>,
+    pub run_jump: Option<(usize, f32, f32)>,
+    /// in the air, going round; a hard landing
+    pub falling: Option<usize>,
+    pub landing: Option<usize>,
+    /// on hands and knees (a loop, played backwards to back up), and on hands and feet up a steep slope
+    pub crawl: Option<usize>,
+    pub scramble: Option<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum State {
+    /// on its feet, animated
+    Animated,
+    /// a ragdoll
+    Down,
+    /// back from the ground into a clip
+    GettingUp,
+    /// at the wheel: not drawn, no capsule in the world
+    Seated,
+}
+
+const RADIUS: f32 = 0.3;
+const HALF: f32 = 0.6;
+const GETUP: f32 = 1.1;
+/// the capsule rides this far over the ground (the controller's skin)
+const LIFT: f32 = 0.02;
+/// The pose follows the body, but no blend turns over faster than this (s): between two gaits, or standing and the walk.
+/// The speed eases at 7 to 9 a second, so a start or a stop took a blend from one clip to the next in three or four
+/// steps, and the feet's planting let go or took hold as fast: a foot or a hand moved from one's place to the other's at
+/// 10 to 19 m/s (examples/person.rs bones; 25 Oct 2026). From a sprint to standing the pose is at most 0.6 s behind the
+/// body (four blends), as long as the body takes to stop
+const FADE: f32 = 0.15;
+/// the root it is drawn about follows the capsule's height over this (s): the controller lets the capsule ride 2 to 3 cm
+/// low while it walks and lifts it back in one step when it stops, and steps it up a kerb in one; the whole body hopped
+const ROOT_T: f32 = 0.05;
+// The highest step walked up without a thought (0.4 m: a kerb, Accra's run 12 to 25 cm and more over a drain; the
+// controller's own step-up let 20 cm stop a walk for 2 s and 25 cm for good, examples/climb.rs), the jump (3.7 m/s:
+// 0.7 m up, 0.75 s in the air), a hard landing's speed, the slope past which the hands come down (27 degrees) and how
+// fast up it, crawling's pace (the clip's own is 0.24 m/s, played faster), the vehicle speed below which someone is
+// only staggered, the get-up clips' rate (Mixamo's 4 to 4.7 s read as slow beside a game's): tunables (tune.rs).
+/// for how long after a jump the ground does not hold it (s)
+const JUMP_LIFT: f32 = 0.12;
+/// a get-up clip takes over from the pose it lies in over this (s), and gives way to standing over the last of it
+const RISE_IN: f32 = 0.35;
+const RISE_OUT: f32 = 0.3;
+
+pub struct Character {
+    pub body: RigidBodyHandle,
+    pub sensor: ColliderHandle,
+    pub skel: usize,
+    pub variant: u32,
+    /// its feet (physics), its heading (rad: the model's +Z turned about up, as the people records take it), its
+    /// velocity
+    pub pos: Vector,
+    pub heading: f32,
+    pub vel: Vector,
+    pub grounded: bool,
+    pub state: State,
+    phase: f32,
+    idle_phase: f32,
+    /// the speed the clips are blended for (m/s): the body's, at most a blend's width each FADE behind it
+    pace: f32,
+    pub local: Local,
+    pub pose: BonePose,
+    prev: BonePose,
+    pub ragdoll: Option<Ragdoll>,
+    /// getting up: the pose it lay in (local turns, about the root it gets up at), and how far through
+    from: Local,
+    t: f32,
+    /// what it is drawn about: root (physics) and turn about up
+    pub root: Vector,
+    pub yaw: f32,
+    /// a cut: the record jumps (ragdoll to clip), so the page does not blend across it
+    pub cut: bool,
+    /// where the ankles stand when standing still (model space), from the idle's first frame
+    stance: Option<[Vector; 2]>,
+    ctrl: KinematicCharacterController,
+    /// the gesture it plays (gesture.rs), and the one after it
+    pub gesture: Option<Gesture>,
+    pub queued: Option<Gesture>,
+    /// the game vehicle that last knocked it down (-1: none, or not one of the game's)
+    pub hit_by: i32,
+    /// the velocity it was last asked for (physics): which way it pushes against what stops it
+    pub asked: Vector,
+    /// at the wheel and drawn there this step (sit)
+    pub shown: bool,
+    /// someone not the player: the velocity they walk at on their own (physics; a test's walker), else they stand
+    pub stroll: Vector,
+    /// the ground's normal under the feet, last step
+    ground_n: Vector,
+    /// in the air: for how long (s), the ground not holding it for this long yet (a jump's start), the fastest it has
+    /// fallen (m/s), the jump clip it plays (clip, take-off and landing as parts of it) and how far through it is (s)
+    air: f32,
+    lift: f32,
+    fall_v: f32,
+    leap: Option<(usize, f32, f32)>,
+    leap_t: f32,
+    /// a hard landing played (s into it; < 0 none)
+    land: f32,
+    /// crawling (Ctrl), and how much of the pose is on all fours (crawling, or a steep climb with the hands)
+    pub crawl: bool,
+    fours: f32,
+    fours_phase: f32,
+    /// how steeply the ground climbs the way it goes (rad, + up)
+    climb: f32,
+    /// just stepped up: held at the step's height until it is over its top (s left), not snapped back down its face
+    perch: f32,
+    /// getting up by a clip: which, and how far through (s)
+    rise: Option<Gesture>,
+}
+
+impl Character {
+    pub fn new(ph: &mut Phys, skel: usize, variant: u32, at: Vector, heading: f32) -> Character {
+        let body = RigidBodyBuilder::kinematic_position_based().translation(at + Vector::new(0.0, HALF + RADIUS, 0.0)).build();
+        let h = ph.w.bodies.insert(body);
+        let sensor = ph.w.colliders.insert_with_parent(
+            // a sensor: a car passes into it rather than stopping dead against it, and the touch knocks the person over
+            ColliderBuilder::capsule_y(HALF, RADIUS).sensor(true).collision_groups(groups(G_CHAR, G_ALL)).active_events(ActiveEvents::COLLISION_EVENTS).build(),
+            h,
+            &mut ph.w.bodies,
+        );
+        let ctrl = KinematicCharacterController {
+            up: Vector::Y,
+            offset: CharacterLength::Absolute(0.02),
+            slide: true,
+            autostep: Some(CharacterAutostep { max_height: CharacterLength::Absolute(0.35), min_width: CharacterLength::Absolute(0.12), include_dynamic_bodies: false }),
+            max_slope_climb_angle: 50f32.to_radians(),
+            min_slope_slide_angle: 55f32.to_radians(),
+            snap_to_ground: Some(CharacterLength::Absolute(0.4)),
+            ..KinematicCharacterController::default()
+        };
+        Character {
+            body: h,
+            sensor,
+            skel,
+            variant,
+            pos: at,
+            heading,
+            vel: Vector::ZERO,
+            grounded: false,
+            state: State::Animated,
+            phase: 0.0,
+            idle_phase: 0.0,
+            pace: 0.0,
+            local: Local::default(),
+            pose: BonePose::default(),
+            prev: BonePose::default(),
+            ragdoll: None,
+            from: Local::default(),
+            t: 0.0,
+            root: at,
+            yaw: heading,
+            cut: true,
+            stance: None,
+            ctrl,
+            gesture: None,
+            queued: None,
+            hit_by: -1,
+            asked: Vector::ZERO,
+            shown: false,
+            stroll: Vector::ZERO,
+            ground_n: Vector::Y,
+            air: 0.0,
+            lift: 0.0,
+            fall_v: 0.0,
+            leap: None,
+            leap_t: 0.0,
+            land: -1.0,
+            crawl: false,
+            fours: 0.0,
+            fours_phase: 0.0,
+            climb: 0.0,
+            perch: 0.0,
+            rise: None,
+        }
+    }
+
+    /// A jump (Space on foot): from standing or from a run, when it is on its feet on the ground and not in the middle of
+    /// something of the whole body. False when it cannot.
+    pub fn jump(&mut self, g: &Gaits) -> bool {
+        if self.state != State::Animated || !self.grounded || self.lift > 0.0 || self.gesture.as_ref().is_some_and(|g| g.mv.whole) {
+            return false;
+        }
+        if self.crawl {
+            // (from all fours, Space stands them up)
+            self.crawl = false;
+            return true;
+        }
+        self.vel.y = get(T::JumpV);
+        self.lift = JUMP_LIFT;
+        self.grounded = false;
+        self.air = 0.0;
+        self.fall_v = 0.0;
+        self.land = -1.0;
+        let speed = Vector::new(self.vel.x, 0.0, self.vel.z).length();
+        self.leap = if speed > 2.4 { g.moves.run_jump.or(g.moves.jump) } else { g.moves.jump.or(g.moves.run_jump) };
+        self.leap_t = 0.0;
+        true
+    }
+
+    /// plays `g` now, or (`queue`) after the one it plays
+    pub fn play(&mut self, g: Gesture, queue: bool) {
+        if queue && self.gesture.is_some() {
+            self.queued = Some(g);
+        } else {
+            self.gesture = Some(g);
+            self.queued = None;
+        }
+    }
+
+    pub fn gesturing(&self) -> bool {
+        self.gesture.is_some()
+    }
+
+    /// the physics' origin moved: what it keeps in physics coordinates moves by `d` with the bodies
+    pub fn shift(&mut self, d: Vector) {
+        self.pos += d;
+        self.root += d;
+        for g in [&mut self.gesture, &mut self.queued].into_iter().flatten() {
+            if let Some(at) = g.at.as_mut() {
+                *at += d;
+            }
+        }
+    }
+
+    /// One step. `want`: the velocity asked for along the ground (m/s, physics axes).
+    pub fn step(&mut self, ph: &mut Phys, anim: &Anim, gaits: &Gaits, want: Vector) {
+        self.prev = self.pose;
+        // (a cut stays until the snapshot has it: lib.rs write clears it)
+        self.asked = want;
+        match self.state {
+            State::Seated => {
+                self.shown = false;
+                // (a gesture at the wheel goes on whether it is drawn there or not: sit draws it)
+                if let Some(g) = self.gesture.as_mut() {
+                    g.step(DT);
+                    if g.done() {
+                        self.gesture = self.queued.take();
+                    }
+                }
+            }
+            State::Animated | State::GettingUp => {
+                // a gesture of the whole body has the legs too (and carries the body where its clip goes); one from the
+                // waist up lets it walk on. Getting up, it waits.
+                let playing = self.state == State::Animated && self.gesture.is_some();
+                let whole = playing && self.gesture.as_ref().is_some_and(|g| g.mv.whole);
+                let want = if self.state == State::GettingUp || whole { Vector::ZERO } else { want };
+                let carry = if whole { self.gesture.as_ref().map(|g| g.carry(DT, self.heading)).unwrap_or(Vector::ZERO) }
+                    else if let Some(r) = self.rise.as_ref().filter(|_| self.state == State::GettingUp) { r.carry(DT * get(T::RiseRate), self.heading) }
+                    else { Vector::ZERO };
+                self.walk(ph, anim, gaits, want, carry);
+                if playing {
+                    self.perform(anim, want);
+                }
+                if self.state == State::GettingUp {
+                    self.t += DT * if self.rise.is_some() { get(T::RiseRate) } else { 1.0 };
+                    if let Some(r) = self.rise.as_mut() {
+                        // a get-up clip: in from the lying pose, out into standing at its end; its path carries the body
+                        let mut l = Local::default();
+                        let len = r.secs;
+                        anim.sample(r.clip, (self.t / len).min(0.999), &mut l);
+                        let w = (self.t / RISE_IN).min(1.0);
+                        let mut from = self.from;
+                        blend(&mut from, &l, w * w * (3.0 - 2.0 * w));
+                        let out = ((len - self.t) / RISE_OUT).clamp(0.0, 1.0);
+                        let mut stand = self.local;
+                        blend(&mut stand, &from, out * out * (3.0 - 2.0 * out));
+                        self.local = stand;
+                        r.t = self.t;
+                        if self.t >= len {
+                            self.rise = None;
+                            self.state = State::Animated;
+                        }
+                    } else {
+                        let w = (self.t / GETUP).min(1.0);
+                        let s = w * w * (3.0 - 2.0 * w);
+                        let mut l = self.from;
+                        blend(&mut l, &self.local, s);
+                        self.local = l;
+                        if w >= 1.0 {
+                            self.state = State::Animated;
+                        }
+                    }
+                }
+                anim.fk(&self.local, self.skel, &mut self.pose);
+                // (a cut, where the record jumps anyway, puts it there at once)
+                let y = if self.cut { self.pos.y } else { self.root.y + (self.pos.y - self.root.y) * (DT / ROOT_T).min(1.0) };
+                self.root = Vector::new(self.pos.x, y, self.pos.z);
+                self.yaw = self.heading;
+                self.plant(ph, anim, gaits);
+            }
+            State::Down => self.down(ph, anim, gaits),
+        }
+    }
+
+    /// the gesture over the pose the walk made, the person turned to what it is aimed at (standing, or whole)
+    fn perform(&mut self, anim: &Anim, want: Vector) {
+        let Some(g) = self.gesture.as_mut() else { return };
+        if g.mv.whole || want.length() < 0.2 {
+            self.heading = g.face(self.pos, self.heading, DT);
+        }
+        let mut scratch = Local::default();
+        g.apply(anim, &mut self.local, &mut scratch, false);
+        g.step(DT);
+        if g.done() {
+            self.gesture = self.queued.take();
+        }
+    }
+
+    /// At the wheel and drawn there: the seat's pose (`seat`: the drivers', lib.rs set_seat_pose), a gesture's upper
+    /// body over it, its hips at `hip` (physics) and the whole turned as the vehicle is (`turn`: the model's axes in
+    /// the world): the record takes the turn about up, the hips the rest (the vehicle's pitch and roll).
+    pub fn sit(&mut self, anim: &Anim, seat: &Local, hip: Vector, turn: Rotation) {
+        self.local = *seat;
+        if let Some(g) = self.gesture.as_ref() {
+            let mut scratch = Local::default();
+            g.apply(anim, &mut self.local, &mut scratch, true);
+        }
+        let f = turn * Vector::Z;
+        let yaw = f.x.atan2(f.z);
+        let about = Rotation::from_rotation_y(yaw);
+        self.local.rot[HIPS] = (about.inverse() * turn * self.local.rot[HIPS]).normalize();
+        anim.fk(&self.local, self.skel, &mut self.pose);
+        // (the roof is a hand's breadth over the head: a hand raised higher, as the seated rage's chair let it be, is
+        // swung down about its shoulder to the head's height)
+        let top = self.pose.pos[HEAD].y;
+        for (arm, bones) in [(UARM_L, &[UARM_L, FARM_L, HAND_L][..]), (UARM_R, &[UARM_R, FARM_R, HAND_R, PROP][..])] {
+            let hand = bones[2];
+            let (s, w) = (self.pose.pos[arm], self.pose.pos[hand]);
+            if w.y <= top {
+                continue;
+            }
+            let d = w - s;
+            let r = d.length();
+            let y = (top - s.y).clamp(-r, r);
+            let flat = Vector::new(d.x, 0.0, d.z).normalize_or(Vector::Z) * (r * r - y * y).max(0.0).sqrt();
+            let q = Rotation::from_rotation_arc(d / r, (flat + Vector::new(0.0, y, 0.0)) / r);
+            for &b in bones {
+                self.pose.rot[b] = (q * self.pose.rot[b]).normalize();
+                self.pose.pos[b] = s + q * (self.pose.pos[b] - s);
+            }
+        }
+        self.yaw = yaw;
+        self.root = hip - about * self.pose.pos[HIPS];
+        self.shown = true;
+    }
+
+    /// on its feet: the controller moves the capsule, the clips follow the speed; `carry` a gesture's own move this
+    /// step (physics)
+    fn walk(&mut self, ph: &mut Phys, anim: &Anim, g: &Gaits, want: Vector, carry: Vector) {
+        // the ground under the feet, and how steeply it climbs the way it is asked to go: up a slope a person goes
+        // slower the steeper it is (half pace at about 22 degrees), and past foot.scramble on hands and feet
+        let n = self.ground_n;
+        let mut want = want;
+        let wl = want.length();
+        self.climb = if self.grounded && wl > 0.05 && n.y > 0.3 { (-(n.x * want.x + n.z * want.z) / (n.y * wl)).atan() } else { 0.0 };
+        if self.climb > 0.0 {
+            want *= (1.0 - get(T::SlopeSlow) * self.climb.tan()).clamp(0.25, 1.0);
+        }
+        let scramble = on(T::ScrambleOn) && self.climb > get(T::Scramble).to_radians() && wl > 0.2;
+        if self.crawl {
+            want = want.clamp_length_max(get(T::CrawlV));
+        } else if scramble {
+            want = want.clamp_length_max(get(T::ScrambleV));
+        }
+        // speed eases towards what is asked (quick to start, a little slower to stop; in the air, hardly at all)
+        let flat = Vector::new(self.vel.x, 0.0, self.vel.z);
+        let rate = if !self.grounded { 1.0 } else if want.length() > flat.length() { 9.0 } else { 7.0 };
+        let mut v = flat + (want - flat) * (rate * DT).min(1.0);
+        // on the ground the step goes along it, up or down its slope (the controller's own climbing went up 35 degrees
+        // at a tenth of the pace asked), and its snap keeps it there; in the air it falls
+        let airborne = (!self.grounded || self.lift > 0.0) && self.perch <= 0.0;
+        // (stepping up, a hair upwards, which the snap leaves alone)
+        v.y = if self.perch > 0.0 { 0.02 } else if airborne { self.vel.y - get(T::Gravity) * DT } else if n.y > 0.3 { -(n.x * v.x + n.z * v.z) / n.y } else { 0.0 };
+        let shape = Capsule::new_y(HALF, RADIUS);
+        let at = Pose3::from_translation(self.pos + Vector::new(0.0, HALF + RADIUS + LIFT, 0.0));
+        let filter = QueryFilter::default().exclude_rigid_body(self.body).groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_TRAFFIC | G_PEDS));
+        let asked = v * DT + carry;
+        self.ctrl.max_slope_climb_angle = get(T::ClimbMax).to_radians();
+        self.ctrl.min_slope_slide_angle = self.ctrl.max_slope_climb_angle + 5f32.to_radians();
+        let mv = {
+            let qp = ph.w.query_pipeline_with_filter(filter);
+            self.ctrl.move_shape(DT, &qp, &shape, &at, asked, |_| {})
+        };
+        let was = self.grounded;
+        self.grounded = (mv.grounded && self.lift <= 0.0) || self.perch > 0.0;
+        if self.lift > 0.0 {
+            self.lift -= DT;
+        }
+        if self.perch > 0.0 {
+            self.perch -= DT;
+        }
+        self.pos += mv.translation;
+        // stopped against a step it can walk up (a kerb): onto it, held there until it is over the top (a quarter of a
+        // second at a walk; it was snapped back down the face the next step)
+        let (ask_h, got_h) = (Vector::new(asked.x, 0.0, asked.z), Vector::new(mv.translation.x, 0.0, mv.translation.z));
+        let mut stepped = 0.0;
+        // (against the way it means to go: sliding along a kerb met at an angle, the eased velocity soon runs along it)
+        let intent = Vector::new(want.x, 0.0, want.z);
+        if on(T::StepOn) && (was || self.grounded) && !airborne && self.perch <= 0.0 && ask_h.length() > 0.003 && intent.length() > 0.2 {
+            let dir = intent.normalize();
+            if got_h.dot(dir) < intent.length() * DT * 0.6 {
+                if let Some(dy) = self.step_up(ph, dir) {
+                    self.pos.y += dy;
+                    stepped = dy;
+                    self.grounded = true;
+                    self.perch = ((RADIUS + 0.05) / (ask_h.length() / DT).max(0.5)).min(0.6);
+                }
+            }
+        }
+        // the ground's slope for the next step: a ray down from the capsule's middle
+        let rf = QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)).exclude_sensors();
+        self.ground_n = ph.w.cast_ray_and_get_normal(&Ray::new(self.pos + Vector::new(0.0, 0.5, 0.0), -Vector::Y), 1.2, true, rf)
+            .map(|(_, h)| h.normal).filter(|n| n.y > 0.0).unwrap_or(Vector::Y);
+        // (what a gesture carried is not walking: the gaits and the next step's easing leave it out; nor is a step up)
+        let moved = mv.translation - Vector::new(0.0, 0.0, 0.0);
+        let walked = if carry == Vector::ZERO { moved } else {
+            let flat = Vector::new(v.x, 0.0, v.z) * DT;
+            let all = (flat + Vector::new(carry.x, 0.0, carry.z)).length();
+            if all > 1e-6 { Vector::new(moved.x, 0.0, moved.z) * (flat.length() / all) + Vector::new(0.0, moved.y, 0.0) } else { moved }
+        };
+        self.vel = walked / DT;
+        if self.grounded {
+            self.vel.y = 0.0;
+        } else if stepped == 0.0 && airborne {
+            // (in the air the velocity is the fall's own, not what the controller let through of it, unless it hit)
+            self.vel.y = if mv.translation.y < v.y * DT * 0.5 && v.y > 0.0 { 0.0 } else { v.y };
+        }
+        // in the air, and back on the ground
+        if !self.grounded {
+            self.air += DT;
+            self.fall_v = self.fall_v.max(-self.vel.y);
+        } else if self.air > 0.0 {
+            if self.fall_v > get(T::HardLand) && g.moves.landing.is_some() {
+                self.land = 0.0;
+            }
+            self.air = 0.0;
+            self.fall_v = 0.0;
+        }
+        if let Some(b) = ph.w.bodies.get_mut(self.body) {
+            b.set_next_kinematic_translation(self.pos + Vector::new(0.0, HALF + RADIUS, 0.0));
+        }
+        // turn to face the way it goes (on all fours, slowly)
+        let speed = Vector::new(self.vel.x, 0.0, self.vel.z).length();
+        if want.length() > 0.2 {
+            let face = want.x.atan2(want.z);
+            let mut d = face - self.heading;
+            while d > std::f32::consts::PI { d -= std::f32::consts::TAU; }
+            while d < -std::f32::consts::PI { d += std::f32::consts::TAU; }
+            let k = if self.fours > 0.5 { 3.0 } else { 10.0 };
+            self.heading += d * (k * DT).min(1.0);
+        }
+        // the gaits: the two either side of the pace, on one phase, at the rate the ground goes by. The pace follows the
+        // speed, at most the width of the blend it is in each FADE (a cut starts it at the speed)
+        let speeds = g.moving.map(|c| anim.clips.get(c).map(|c| c.speed()).unwrap_or(1.0));
+        if self.cut {
+            self.pace = speed;
+        } else {
+            let mut k = 0;
+            while k + 1 < 4 && self.pace > speeds[k + 1] {
+                k += 1;
+            }
+            let band = if self.pace < speeds[0] { speeds[0] } else if k < 3 { speeds[k + 1] - speeds[k] } else { speeds[3] };
+            let r = band.max(0.2) / FADE * DT;
+            self.pace += (speed - self.pace).clamp(-r, r);
+        }
+        let ground = speed;
+        let speed = self.pace;
+        let mut idle = Local::default();
+        let idle_len = anim.clips.get(g.idle).map(|c| c.len).unwrap_or(120).max(1) as f32;
+        self.idle_phase = (self.idle_phase + DT * 30.0 / idle_len).fract();
+        anim.sample(g.idle, self.idle_phase, &mut idle);
+        if speed < 0.05 {
+            self.local = idle;
+        } else {
+            let mut k = 0;
+            while k + 1 < 4 && speed > speeds[k + 1] {
+                k += 1;
+            }
+            let (a, b) = (g.moving[k], g.moving[(k + 1).min(3)]);
+            let (sa, sb) = (speeds[k], speeds[(k + 1).min(3)]);
+            let w = if sb > sa { ((speed - sa) / (sb - sa)).clamp(0.0, 1.0) } else { 0.0 };
+            let stride = anim.clips[a].stride * (1.0 - w) + anim.clips[b].stride * w;
+            self.phase = (self.phase + DT * ground / stride.max(0.3)).fract();
+            let mut la = Local::default();
+            let mut lb = Local::default();
+            anim.sample(a, self.phase, &mut la);
+            anim.sample(b, self.phase, &mut lb);
+            blend(&mut la, &lb, w);
+            // from standing: walking in from the idle below the walk's own speed
+            let walk_w = (speed / sa.max(0.2)).min(1.0);
+            blend(&mut idle, &la, if k == 0 { walk_w } else { 1.0 });
+            self.local = idle;
+        }
+        self.body_moves(anim, g, ground);
+    }
+
+    /// What the body does over the gaits: on all fours (crawling, or a steep climb with the hands down, the body pitched
+    /// up the slope), in the air (the jump's clip, then falling), a hard landing.
+    fn body_moves(&mut self, anim: &Anim, g: &Gaits, ground: f32) {
+        // on all fours
+        let fours = self.crawl || (on(T::ScrambleOn) && self.grounded && self.climb > get(T::Scramble).to_radians());
+        self.fours = (self.fours + if fours { 4.0 } else { -4.0 } * DT).clamp(0.0, 1.0);
+        if self.fours > 0.0 {
+            let back = self.crawl && Vector::new(self.vel.x, 0.0, self.vel.z).dot(Vector::new(self.heading.sin(), 0.0, self.heading.cos())) < -0.1;
+            let clip = if self.crawl { g.moves.crawl } else { g.moves.scramble.or(g.moves.crawl) };
+            let mut l = Local::default();
+            match clip.and_then(|c| anim.clips.get(c).map(|k| (c, k.stride))) {
+                Some((c, stride)) => {
+                    self.fours_phase = (self.fours_phase + DT * ground / stride.max(0.2) * if back { -1.0 } else { 1.0 }).rem_euclid(1.0);
+                    anim.sample(c, if ground < 0.05 { 0.0 } else { self.fours_phase }, &mut l);
+                }
+                None => {
+                    // (no crawl clip: bent at the hips and knees, arms reaching down ahead)
+                    l = self.local;
+                    l.rot[SPINE] = Rotation::from_rotation_x(0.7) * l.rot[SPINE];
+                    l.rot[CHEST] = Rotation::from_rotation_x(0.3) * l.rot[CHEST];
+                    for b in [UARM_L, UARM_R] {
+                        l.rot[b] = Rotation::from_rotation_x(-1.0) * l.rot[b];
+                    }
+                }
+            }
+            // up a slope, the body pitched along it (about its feet: what was on the level ground is on the slope)
+            let pitch = if self.crawl { self.climb.max(-0.3) } else { self.climb };
+            if pitch.abs() > 0.01 {
+                let q = Rotation::from_rotation_x(-pitch);
+                l.rot[HIPS] = (q * l.rot[HIPS]).normalize();
+                l.hips = q * l.hips;
+            }
+            let w = self.fours * self.fours * (3.0 - 2.0 * self.fours);
+            blend(&mut self.local, &l, w);
+        }
+        // in the air: the jump's clip from where the feet leave the ground (its crouch before is the press's own moment),
+        // then falling; or bent knees where there is no clip
+        if self.air > 0.0 || self.leap.is_some() {
+            self.leap_t += DT;
+            let mut l = Local::default();
+            let mut shown = false;
+            if let Some((c, off, down)) = self.leap {
+                let len = anim.clips.get(c).map(|k| k.len.max(1) as f32 / 30.0).unwrap_or(1.0);
+                let ph = off + self.leap_t / len;
+                // (still up at the clip's landing: falling; down before it: on to its landing)
+                if self.air > 0.0 && ph >= down {
+                    self.leap = None;
+                } else {
+                    anim.sample(c, ph.min(0.999), &mut l);
+                    // (the clip's own rise in the air is the physics' to give: the hips no higher than standing)
+                    l.hips.y = l.hips.y.min(Local::default().hips.y);
+                    shown = true;
+                    if ph >= 0.999 {
+                        self.leap = None;
+                    } else if self.air <= 0.0 && ph < down {
+                        // landed early: on from its landing
+                        self.leap = Some((c, down - self.leap_t / len, down));
+                    }
+                }
+            }
+            if !shown && self.air > 0.15 {
+                match g.moves.falling {
+                    Some(c) => {
+                        let len = anim.clips.get(c).map(|k| k.len.max(1) as f32 / 30.0).unwrap_or(1.0);
+                        anim.sample(c, (self.air / len).fract(), &mut l);
+                    }
+                    None => {
+                        l = self.local;
+                        l.rot[THIGH_L] = Rotation::from_rotation_x(-0.6) * l.rot[THIGH_L];
+                        l.rot[THIGH_R] = Rotation::from_rotation_x(-0.3) * l.rot[THIGH_R];
+                        l.rot[SHIN_L] = Rotation::from_rotation_x(0.9) * l.rot[SHIN_L];
+                        l.rot[SHIN_R] = Rotation::from_rotation_x(0.6) * l.rot[SHIN_R];
+                    }
+                }
+                shown = true;
+            }
+            if shown {
+                let w = if self.air > 0.0 { (self.air / 0.08).min(1.0) } else { 1.0 };
+                blend(&mut self.local, &l, w);
+            }
+            if self.air <= 0.0 && self.leap.is_none() {
+                self.leap_t = 0.0;
+            }
+        }
+        // a hard landing: its clip over the legs and all, a moment
+        if self.land >= 0.0 {
+            if let Some(c) = g.moves.landing {
+                let len = anim.clips.get(c).map(|k| k.len.max(1) as f32 / 30.0).unwrap_or(0.5);
+                self.land += DT;
+                let mut l = Local::default();
+                anim.sample(c, (self.land / len).min(0.999), &mut l);
+                let w = ((len - self.land) / 0.2).clamp(0.0, 1.0);
+                blend(&mut self.local, &l, w);
+                if self.land >= len {
+                    self.land = -1.0;
+                }
+            } else {
+                self.land = -1.0;
+            }
+        }
+    }
+
+    /// Stopped against something no higher than foot.step (a kerb, a step): how far up onto it, when there is room above
+    /// and ahead and a walkable top. A capsule's round foot meets a kerb's edge as a slope steeper than it may climb.
+    fn step_up(&self, ph: &Phys, dir: Vector) -> Option<f32> {
+        let shape = Capsule::new_y(HALF, RADIUS);
+        let filter = QueryFilter::default().exclude_rigid_body(self.body).exclude_sensors().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_TRAFFIC));
+        let base = self.pos + Vector::new(0.0, HALF + RADIUS + LIFT, 0.0);
+        let opts = |d: f32| ShapeCastOptions { max_time_of_impact: d, target_distance: 0.0, stop_at_penetration: true, compute_impact_geometry_on_penetration: false };
+        let step = get(T::Step);
+        // room overhead, then ahead at the step's height
+        if ph.w.cast_shape(&Pose3::from_translation(base), Vector::Y, &shape, opts(step), filter).is_some() {
+            return None;
+        }
+        let raised = base + Vector::new(0.0, step, 0.0);
+        if ph.w.cast_shape(&Pose3::from_translation(raised), dir, &shape, opts(RADIUS), filter).is_some() {
+            return None;
+        }
+        // the top it would stand on, a little past the edge, and that it is level enough to stand on
+        let probe = self.pos + dir * (RADIUS + 0.12) + Vector::new(0.0, step + 0.05, 0.0);
+        let (_, hit) = ph.w.cast_ray_and_get_normal(&Ray::new(probe, -Vector::Y), step + 0.1, true, filter)?;
+        let rise = step + 0.05 - hit.time_of_impact;
+        (rise > 0.02 && rise <= step && hit.normal.y > 0.7).then_some(rise + 0.02)
+    }
+
+    /// Standing, the feet stay where they stand: the street-life clips sway the whole leg with the hips (their feet
+    /// slide 7 to 28 cm), so each ankle is put back where the idle's first frame has it, on the ground under it (a kerb,
+    /// a slope: the hips come down if a foot needs to reach lower), by two-bone IK, more the slower it goes.
+    fn plant(&mut self, ph: &Phys, anim: &Anim, g: &Gaits) {
+        let speed = self.pace;
+        // (a gesture of the whole body moves the feet itself)
+        let own = self.gesture.as_ref().filter(|g| g.mv.whole).map(|g| g.weight()).unwrap_or(0.0);
+        let w = (1.0 - speed / 0.6).clamp(0.0, 1.0) * (1.0 - own);
+        if w <= 0.0 || self.state != State::Animated {
+            return;
+        }
+        if self.stance.is_none() {
+            let mut l = Local::default();
+            anim.sample(g.idle, 0.0, &mut l);
+            let mut p = BonePose::default();
+            anim.fk(&l, self.skel, &mut p);
+            self.stance = Some([p.pos[FOOT_L], p.pos[FOOT_R]]);
+        }
+        let stance = self.stance.unwrap();
+        let turn = Rotation::from_rotation_y(self.yaw);
+        let filter = QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)).exclude_sensors();
+        let mut drop = 0.0f32;
+        let mut targets = [Vector::ZERO; 2];
+        for (k, s) in stance.iter().enumerate() {
+            // the ground under where the foot stands, against the root's height (a step up or down of at most 30 cm)
+            let at = self.root + turn * Vector::new(s.x, 0.0, s.z);
+            let dy = ph.w.cast_ray(&Ray::new(at + Vector::new(0.0, 0.5, 0.0), -Vector::Y), 1.0, true, filter)
+                .map(|(_, t)| 0.5 - t).unwrap_or(0.0).clamp(-0.3, 0.3);
+            drop = drop.min(dy);
+            targets[k] = Vector::new(s.x, s.y + dy, s.z);
+        }
+        // the hips down by what the lower foot needs, then each ankle to its place, as much as `w` says
+        if drop < 0.0 {
+            for b in 0..NB {
+                if b != FOOT_L && b != FOOT_R {
+                    self.pose.pos[b].y += drop * w;
+                }
+            }
+        }
+        for (k, (a, b, c)) in [(THIGH_L, SHIN_L, FOOT_L), (THIGH_R, SHIN_R, FOOT_R)].into_iter().enumerate() {
+            let now = self.pose.pos[c];
+            leg_ik(&mut self.pose, a, b, c, now.lerp(targets[k], w));
+        }
+    }
+
+    /// What the body is doing, for a test's read-out: 0 on its feet, 1 standing a shove out, 2 struck, 3 falling, 4 down
+    /// and stirring, 5 limp, 6 getting up, 7 at the wheel; and for how long (s)
+    pub fn mode(&self) -> (i32, f32) {
+        match (self.state, self.ragdoll.as_ref()) {
+            (State::Down, Some(r)) => (match r.mode { Mode::Balance => 1, Mode::Struck => 2, Mode::Fall => 3, Mode::Ground => 4, Mode::Limp => 5 }, r.time),
+            (State::GettingUp, _) => (6, self.t),
+            (State::Seated, _) => (7, 0.0),
+            _ => (0, 0.0),
+        }
+    }
+
+    /// the skeleton changed: the stance is worked out again
+    pub fn reset_stance(&mut self) {
+        self.stance = None;
+    }
+
+    /// knocked over: the ragdoll, from the pose it had and the way it was going, with `impulse` at its chest
+    pub fn knock(&mut self, ph: &mut Phys, anim: &Anim, impulse: Vector, extra_vel: Vector) {
+        self.gesture = None;
+        self.queued = None;
+        if self.state == State::Down || self.state == State::Seated {
+            if let Some(r) = &self.ragdoll {
+                r.push(ph, impulse);
+            }
+            return;
+        }
+        let turn = Rotation::from_rotation_y(self.yaw);
+        // (posed once only, as someone just taken from the street is (traffic.rs adopt_person: made, one step, knocked),
+        // there is no pose before this one: `prev` is still every bone at the origin, and its change over a step was each
+        // bone's height in 1/120 s, 110 to 190 m/s upwards (they flew 170 m up). Their limbs then move with the body)
+        let prev = if self.prev.pos[HIPS] == Vector::ZERO { &self.pose } else { &self.prev };
+        let r = Ragdoll::new(ph, anim, self.skel, &self.pose, prev, self.root, turn, Vector::new(self.vel.x, 0.0, self.vel.z) + extra_vel);
+        r.push(ph, impulse);
+        // the capsule leaves the world while the body is down
+        if let Some(c) = ph.w.bodies.get(self.body).and_then(|b| b.colliders().first().copied()) {
+            if let Some(col) = ph.w.colliders.get_mut(c) {
+                col.set_enabled(false);
+            }
+        }
+        self.ragdoll = Some(r);
+        self.state = State::Down;
+    }
+
+    /// Struck by a vehicle going at `vel` (centred at `from`): a light touch (under rag.shove m/s) staggers them back a step
+    /// or two, facing it, when the game has the clip; harder, the ragdoll, struck (ragdoll.rs strike). True when they
+    /// went down.
+    pub fn struck(&mut self, ph: &mut Phys, anim: &Anim, g: &Gaits, vel: Vector, from: Vector) -> bool {
+        let speed = Vector::new(vel.x, 0.0, vel.z).length();
+        if speed < get(T::Shove) && matches!(self.state, State::Animated | State::GettingUp) {
+            let Some(c) = g.moves.shoved.filter(|_| self.state == State::Animated && on(T::StaggerOn)) else {
+                // (no stagger to play: a push the balance behaviour stands out, as a shove is)
+                let up = Vector::new(0.0, speed * 0.15, 0.0);
+                self.knock(ph, anim, (vel + up) * 30.0, vel * 0.6);
+                return true;
+            };
+            {
+                if !self.gesture.as_ref().is_some_and(|x| x.clip == c) {
+                    let mut x = Gesture::new(anim, c, 0.0, Some(from));
+                    // (turned to the car at once: the clip staggers back from what pushed)
+                    let d = from - self.pos;
+                    if d.x * d.x + d.z * d.z > 0.01 {
+                        self.heading = d.x.atan2(d.z);
+                    }
+                    x.who = -1;
+                    self.play(x, false);
+                }
+                return false;
+            }
+        }
+        if matches!(self.state, State::Down | State::Seated) {
+            if let Some(r) = self.ragdoll.as_mut() {
+                r.strike(ph, vel * 0.6);
+            }
+            return false;
+        }
+        self.knock(ph, anim, Vector::ZERO, Vector::ZERO);
+        if let Some(r) = self.ragdoll.as_mut() {
+            r.strike(ph, vel);
+        }
+        true
+    }
+
+    fn down(&mut self, ph: &mut Phys, anim: &Anim, g: &Gaits) {
+        let Some(r) = self.ragdoll.as_mut() else { self.state = State::Animated; return };
+        // the muscles aim at the standing pose (the behaviour bends it into a fall when it falls)
+        let mut aim = Local::default();
+        anim.sample(g.idle, self.idle_phase, &mut aim);
+        let hips = ph.w.bodies[r.bodies[0]].translation();
+        let ground = ph
+            .w
+            .cast_ray(&Ray::new(hips + Vector::new(0.0, 0.5, 0.0), -Vector::Y), 5.0, true, QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)))
+            .map(|(_, t)| hips.y + 0.5 - t)
+            .unwrap_or(hips.y - 0.9);
+        r.step(ph, &aim, ground);
+        let root = Vector::new(hips.x, ground, hips.z);
+        r.read(ph, anim, root, &mut self.pose);
+        self.root = root;
+        self.yaw = 0.0;
+        self.pos = root;
+        // up again once it has lain still a while
+        if r.mode == Mode::Limp && r.time > get(T::GetUpWait) {
+            self.get_up(ph, anim, g);
+        } else if r.mode == Mode::Balance && r.time > get(T::StandOut) {
+            // it stood the shove out
+            self.get_up(ph, anim, g);
+        }
+    }
+
+    /// From the ragdoll back on its feet: lying down (and the game has the clips), by a get-up clip from the back or
+    /// the front, turned and placed so its first frame lies as the body does (head the same way, hips over the hips),
+    /// and taken over from the lying pose; else (it stood a shove out, or no clip) the root under its hips, facing the
+    /// way its chest faces, the lying pose's local turns blended away over GETUP seconds.
+    fn get_up(&mut self, ph: &mut Phys, anim: &Anim, g: &Gaits) {
+        let Some(r) = self.ragdoll.take() else { return };
+        let chest = *ph.w.bodies[r.bodies[2]].rotation();
+        let f = chest * Vector::Z;
+        let up = chest * Vector::Y;
+        let lying = r.mode != Mode::Balance;
+        let clip = if !lying || !on(T::RiseClips) { None } else if f.y > 0.0 { g.moves.up_back.or(g.moves.up_front) } else { g.moves.up_front.or(g.moves.up_back) };
+        let mut rise = None;
+        let mut at = self.pos;
+        // lying on its back the chest's up points to the sky: it gets up facing its feet's way
+        let face = if up.y.abs() > 0.5 { Vector::new(-up.x * up.y.signum(), 0.0, -up.z * up.y.signum()) } else { Vector::new(f.x, 0.0, f.z) };
+        let mut heading = if face.length() > 0.1 { face.x.atan2(face.z) } else { self.heading };
+        if let Some(c) = clip.filter(|&c| c < anim.clips.len()) {
+            let mut l0 = Local::default();
+            anim.sample(c, 0.0, &mut l0);
+            let mut p0 = BonePose::default();
+            anim.fk(&l0, self.skel, &mut p0);
+            // (the pose read from the ragdoll is about the root with the world's axes)
+            let (ch, rh) = (p0.pos[HEAD] - p0.pos[HIPS], self.pose.pos[HEAD] - self.pose.pos[HIPS]);
+            if ch.x * ch.x + ch.z * ch.z > 0.01 && rh.x * rh.x + rh.z * rh.z > 0.01 {
+                heading = rh.x.atan2(rh.z) - ch.x.atan2(ch.z);
+                let hips = self.root + self.pose.pos[HIPS];
+                let off = Rotation::from_rotation_y(heading) * Vector::new(p0.pos[HIPS].x, 0.0, p0.pos[HIPS].z);
+                at = Vector::new(hips.x - off.x, self.root.y, hips.z - off.z);
+                rise = Some(Gesture::new(anim, c, 0.0, None));
+            }
+        }
+        // the lying pose as local turns about the new root
+        let turn_inv = Rotation::from_rotation_y(heading).inverse();
+        let mut world = [Rotation::IDENTITY; NB];
+        for b in 0..NB {
+            world[b] = turn_inv * self.pose.rot[b];
+        }
+        for b in 0..NB {
+            let p = PARENT[b];
+            self.from.rot[b] = if p < 0 { world[b] } else { (world[p as usize].inverse() * world[b]).normalize() };
+        }
+        // (the hips where they lie, about the root it gets up from)
+        let hips_rel = turn_inv * (self.root + self.pose.pos[HIPS] - at);
+        let k = anim.heads[0][HIPS].y / anim.heads[self.skel.min(anim.heads.len() - 1)][HIPS].y;
+        self.from.hips = anim.heads[0][HIPS] + (hips_rel - anim.heads[self.skel.min(anim.heads.len() - 1)][HIPS]) * k;
+        r.remove(ph);
+        self.heading = heading;
+        self.vel = Vector::ZERO;
+        self.t = 0.0;
+        self.state = State::GettingUp;
+        self.cut = true;
+        self.pos = at;
+        self.rise = rise;
+        self.air = 0.0;
+        self.leap = None;
+        self.land = -1.0;
+        self.crawl = false;
+        if let Some(b) = ph.w.bodies.get_mut(self.body) {
+            b.set_translation(self.pos + Vector::new(0.0, HALF + RADIUS, 0.0), true);
+            if let Some(c) = b.colliders().first().copied() {
+                if let Some(col) = ph.w.colliders.get_mut(c) {
+                    col.set_enabled(true);
+                }
+            }
+        }
+    }
+
+    /// at the wheel: out of the world and not drawn; or back on its feet at `at`
+    pub fn seat(&mut self, ph: &mut Phys, seated: bool, at: Vector, heading: f32) {
+        if let Some(r) = self.ragdoll.take() {
+            r.remove(ph);
+        }
+        self.gesture = None;
+        self.queued = None;
+        self.shown = false;
+        self.state = if seated { State::Seated } else { State::Animated };
+        self.cut = true;
+        if !seated {
+            self.pos = at;
+            self.heading = heading;
+            self.vel = Vector::ZERO;
+        }
+        if let Some(b) = ph.w.bodies.get_mut(self.body) {
+            b.set_translation(self.pos + Vector::new(0.0, HALF + RADIUS, 0.0), true);
+            if let Some(c) = b.colliders().first().copied() {
+                if let Some(col) = ph.w.colliders.get_mut(c) {
+                    col.set_enabled(!seated);
+                }
+            }
+        }
+    }
+
+    pub fn remove(&mut self, ph: &mut Phys) {
+        if let Some(r) = self.ragdoll.take() {
+            r.remove(ph);
+        }
+        ph.w.remove_body(self.body);
+    }
+
+    /// the record and rows the page draws it from: root (3), yaw, variant, skeleton, state, cut, then the rows
+    pub fn write(&self, anim: &Anim, out: &mut [f32]) {
+        out[0] = self.root.x;
+        out[1] = self.root.y;
+        out[2] = self.root.z;
+        out[3] = self.yaw;
+        out[4] = self.variant as f32;
+        out[5] = self.skel as f32;
+        out[6] = match self.state { State::Animated => 0.0, State::Down => 1.0, State::GettingUp => 2.0, State::Seated => 3.0 };
+        out[7] = self.cut as u32 as f32;
+        anim.write_rows(&self.pose, &self.pose, self.skel, &mut out[crate::layout::CHR_HEAD..crate::layout::CHR_HEAD + ROWS]);
+    }
+}

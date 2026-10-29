@@ -60,6 +60,11 @@ function chunkGeometry(m: ChunkMesh, bufs: THREE.BufferAttribute[]): THREE.Buffe
   return g.finish(m.indices, m.bounds);
 }
 
+/** The game's say over the detail chunks' overhead cables (src/game/cables.ts): each chunk's as it comes, so the wires
+ *  of a pole the game knocked down come down, and null when it goes. None while the game is off. */
+let cableWatch: ((key: number, cables: THREE.BufferAttribute | null) => void) | null = null;
+export function watchCables(f: typeof cableWatch): void { cableWatch = f; }
+
 /** overhead cables: line segments */
 function cableGeometry(cables: Float32Array, bufs: THREE.BufferAttribute[]): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
@@ -235,7 +240,10 @@ const HERO_REACH = 200, HERO_TOP = 200;
  * they are built and held only for the chunks about that near: a tenth or less of what the buildings layer holds.
  * The radius leaves room for a building's reach beyond its chunk and for the job to finish before the parts could show.
  */
-export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THREE.Mesh>): LayerSpec {
+/** the authored buildings' shop gates' chunk keys in the street furniture (Props), offset from the others' */
+const HERO_SHOPS_KEY = 60_000_000;
+/** `props`: where the shops' gates go (with the shop gate models, src/render/shopGates.ts, through Props) */
+export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THREE.Mesh>, props?: Props): LayerSpec {
   // each mesh with its bounding sphere in world axes
   const details = new Map<THREE.Mesh, THREE.Sphere>();
   return {
@@ -252,7 +260,7 @@ export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THRE
       const objects: THREE.Object3D[] = [], bufs: THREE.BufferAttribute[] = [];
       heroMeshes({ ...h, opaque: null, glass: null }, hero, c, objects, bufs);
       return { objects, bufs, bytes: heroMeshBytes(h), tris: h.tris, items: h.buildings };
-    }, (_c, _r, b) => {
+    }, (c, r, b) => {
       track(pick, b.objects, true);
       for (const o of b.objects) {
         const m = o as THREE.Mesh;
@@ -260,10 +268,12 @@ export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THRE
         s.center.add(m.position);
         details.set(m, s);
       }
+      if (r.hero?.shopGates) props?.set(HERO_SHOPS_KEY + c.key, r.hero.shopGates);
     }),
-    detach(_c, a) {
+    detach(c, a) {
       track(pick, a.objects, false);
       for (const o of a.objects) details.delete(o as THREE.Mesh);
+      props?.set(HERO_SHOPS_KEY + c.key, null);
     },
   };
 }
@@ -324,16 +334,21 @@ export function detailLayer(solidMat: THREE.Material, maskMat: THREE.Material, c
         tris += d.solid.indices.length / 3;
       }
       if (d.mask) objects.push(named(new THREE.Mesh(maskGeometry(d.mask, bufs), maskMat), `drainmask_${c.ci}_${c.cj}`, ORDER.mask));
-      if (d.cables.length) objects.push(named(new THREE.LineSegments(cableGeometry(d.cables, bufs), cableMat), `cables_${c.ci}_${c.cj}`, ORDER.detail));
+      if (d.cables.length) {
+        const g = cableGeometry(d.cables, bufs);
+        cableWatch?.(c.key, g.getAttribute('position') as THREE.BufferAttribute);
+        objects.push(named(new THREE.LineSegments(g, cableMat), `cables_${c.ci}_${c.cj}`, ORDER.detail));
+      }
       if (!objects.length && !d.props.length) return null;
       return { objects, bufs, bytes: solidBytes(d.solid) + maskBytes(d.mask) + d.cables.byteLength, tris, items: d.props.length / 6 };
     }, (c, r) => props.set(c.key, r.detail!.props)),
-    detach(c: { key: number }, _a: Attached) { props.set(c.key, null); },
+    detach(c: { key: number }, _a: Attached) { props.set(c.key, null); cableWatch?.(c.key, null); },
   };
 }
 
-/** M5: compound walls and gates around the camera (the same material and attributes as the buildings). */
-export function wallLayer(material: THREE.Material, q: Quality): LayerSpec {
+/** M5: compound walls and gates around the camera (the same material and attributes as the buildings); the gates as
+ *  records for the kit's models when `gates` draws them (src/render/gates.ts, Quality.gates). */
+export function wallLayer(material: THREE.Material, q: Quality, gates: { set(key: number, recs: Float32Array | null): void } | null = null): LayerSpec {
   return {
     kind: 'walls', memKind: 'walls', bias: 0.6,
     radius: (agl) => Math.max(0, q.lod0Radius - agl * 2),
@@ -342,9 +357,11 @@ export function wallLayer(material: THREE.Material, q: Quality): LayerSpec {
     ...staged((c, r) => {
       const m = r.mesh!;
       const bufs: THREE.BufferAttribute[] = [];
-      const mesh = named(new THREE.Mesh(chunkGeometry(m, bufs), material), `walls_${c.ci}_${c.cj}`);
-      return { objects: [mesh], bufs, bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
-    }),
+      // (a chunk of gates and no wall: nothing of its own to draw)
+      const objects = m.indices.length ? [named(new THREE.Mesh(chunkGeometry(m, bufs), material), `walls_${c.ci}_${c.cj}`)] : [];
+      return { objects, bufs, bytes: meshBytes(m), tris: m.indices.length / 3, items: m.buildings };
+    }, (c, r) => gates?.set(c.key, r.mesh?.gates ?? null)),
+    detach(c: { key: number }, _a: Attached) { gates?.set(c.key, null); },
   };
 }
 

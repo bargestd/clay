@@ -1,0 +1,84 @@
+// The game worker's two blocks of numbers, shared with TypeScript (src/game/shared.ts, keep in step): the input the
+// page writes each frame, and the snapshot this crate writes after each step, which the page draws from. Physics
+// coordinates are three.js's (x east, y up, z south) less the origin in the snapshot's header (east, north), which
+// moves in whole 256 m steps as the player travels, so f32 stays sub-millimetre across the 40 km city.
+
+/// input: floats
+pub const IN_LEN: usize = 32;
+pub const IN_MOVE_X: usize = 0; // strafe, right +
+pub const IN_MOVE_Y: usize = 1; // forward +
+pub const IN_LOOK_X: usize = 2; // radians since the last frame (yaw, right +)
+pub const IN_LOOK_Y: usize = 3; // radians since the last frame (pitch, up +)
+pub const IN_THROTTLE: usize = 4; // 0..1
+pub const IN_BRAKE: usize = 5; // 0..1
+pub const IN_STEER: usize = 6; // -1..1, right +
+pub const IN_HANDBRAKE: usize = 7; // 0..1
+pub const IN_HELD: usize = 8; // buttons held (bits, below)
+pub const IN_PRESSED: usize = 9; // buttons pressed since the last frame (bits)
+pub const IN_ZOOM: usize = 10; // wheel steps since the last frame
+pub const IN_CAM_X: usize = 11; // the free camera's place and heading when the game starts (three.js, absolute)
+pub const IN_CAM_Y: usize = 12;
+pub const IN_CAM_Z: usize = 13;
+pub const IN_CAM_YAW: usize = 14;
+pub const IN_CAM_DX: usize = 15; // where the free camera looks (unit vector, three.js axes)
+pub const IN_CAM_DY: usize = 16;
+pub const IN_CAM_DZ: usize = 17;
+
+pub const B_JUMP: u32 = 1;
+pub const B_USE: u32 = 2;
+pub const B_HORN: u32 = 4;
+pub const B_LIGHTS: u32 = 8;
+pub const B_CAMERA: u32 = 16;
+pub const B_RESET: u32 = 32;
+pub const B_SPRINT: u32 = 64;
+pub const B_CROUCH: u32 = 128;
+pub const B_DROP: u32 = 256;
+pub const B_SHOVE: u32 = 512;
+pub const B_SPAWN_CAR: u32 = 1024; // (dev) a car where the camera looks, and the player at its wheel
+pub const B_SPAWN_BIKE: u32 = 2048; // (dev) an okada
+pub const B_SPAWN_FOOT: u32 = 4096; // (dev) the player on foot where the camera looks
+
+/// snapshot: floats
+pub const SNAP_LEN: usize = 4736;
+pub const S_TIME: usize = 0; // simulation seconds
+pub const S_OX: usize = 1; // origin, east (m)
+pub const S_OY: usize = 2; // origin, north (m)
+pub const S_MODE: usize = 3; // 0 nothing, 1 on foot, 2 driving, 3 riding, 4 down (a ragdoll)
+pub const S_CAM: usize = 4; // camera: x, y, z, quaternion x, y, z, w, vertical fov (degrees)
+pub const S_SPEED: usize = 12; // m/s of what the player controls
+pub const S_RPM: usize = 13;
+pub const S_GEAR: usize = 14;
+pub const S_NVEH: usize = 15;
+pub const S_NCHR: usize = 16;
+pub const S_NBOX: usize = 17;
+pub const S_NEV: usize = 18;
+pub const S_CHUNKS: usize = 19; // collision chunks held
+pub const S_BODIES: usize = 20;
+pub const S_COLLIDERS: usize = 21;
+pub const S_FOCUS_X: usize = 22; // where the collision world is wanted (three.js x, z), and the player's velocity
+pub const S_FOCUS_Z: usize = 23;
+pub const S_FOCUS_VX: usize = 24;
+pub const S_FOCUS_VZ: usize = 25;
+pub const S_STEP_MS: usize = 26; // written by the worker: ms a step (moving average)
+pub const S_WANT: usize = 27; // written by the worker: collision chunks wanted
+pub const S_APPLY_MS: usize = 28; // written by the worker: ms to put a collision part into the world, and the longest
+pub const S_APPLY_MAX: usize = 29;
+pub const S_TRAFFIC: usize = 30; // written by the worker: the street's colliders in use (traffic.rs traffic_counts)
+
+pub const VEH_OFF: usize = 64;
+pub const VEH_REC: usize = 32;
+pub const VEH_CAP: usize = 16;
+pub const CHR_OFF: usize = VEH_OFF + VEH_REC * VEH_CAP; // 576
+/// root (3), yaw, variant, skeleton, state, cut, its slot, 1 when it is someone of the street's (traffic.rs) and then their
+/// look (look, height, the four cloth colours, skin, face, footwear, build), then the shader's rows (anim.rs)
+pub const CHR_HEAD: usize = 20;
+pub const CHR_REC: usize = CHR_HEAD + crate::anim::ROWS;
+pub const CHR_CAP: usize = 8;
+pub const BOX_OFF: usize = CHR_OFF + CHR_REC * CHR_CAP; // 3040
+pub const BOX_REC: usize = 12; // place, turn (x, y, z, w), kind (0 box, 1 ball), size (half extents or radius), spare
+pub const BOX_CAP: usize = 128;
+pub const EV_OFF: usize = BOX_OFF + BOX_REC * BOX_CAP; // 4576
+pub const EV_REC: usize = 8; // kind, then what the kind says
+pub const EV_CAP: usize = 16;
+
+const _: () = assert!(EV_OFF + EV_REC * EV_CAP <= SNAP_LEN);

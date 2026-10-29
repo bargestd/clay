@@ -1,0 +1,174 @@
+import type { PgRequest, PgResponse } from './pgProtocol';
+import type { GraphPost } from './graph/runtime';
+import type { SoundMsg } from '../sound/bus';
+
+// The game's two blocks of numbers (wasm/accra-phys/src/layout.rs, keep in step) and the shared memory they cross in.
+//
+// When the page is cross-origin isolated (COOP/COEP, vite.config.ts and public/_headers) one SharedArrayBuffer holds
+// a control block, the input the page writes each frame, and three snapshot slots the game worker writes in turn:
+// nothing is posted per frame either way, and the worker keeps its own 120 Hz clock even while the page hitches.
+// Without isolation the same arrays travel as messages (game.worker.ts, src/game/game.ts).
+
+/** input: floats */
+export const IN_LEN = 32;
+export const IN = {
+  moveX: 0, moveY: 1, lookX: 2, lookY: 3, throttle: 4, brake: 5, steer: 6, handbrake: 7, held: 8, pressed: 9, zoom: 10,
+  camX: 11, camY: 12, camZ: 13, camYaw: 14,
+  /** where the free camera looks (unit vector, three.js axes) */
+  camDx: 15, camDy: 16, camDz: 17,
+  /** 1 at night (the graphs' world.isNight; wasm does not read it) */
+  night: 18,
+} as const;
+
+/** buttons (bits of IN.held and IN.pressed) */
+export const BTN = {
+  jump: 1, use: 2, horn: 4, lights: 8, camera: 16, reset: 32, sprint: 64, crouch: 128, drop: 256, shove: 512,
+  /** (dev) a car or an okada where the camera looks, and the player at its wheel */
+  spawnCar: 1024, spawnBike: 2048, spawnFoot: 4096,
+  /** the player's own road rage (src/game/graphs/road.rage.graph.json) */
+  rage: 8192,
+} as const;
+
+/** snapshot: floats */
+export const SNAP_LEN = 4736;
+export const S = {
+  time: 0, ox: 1, oy: 2, mode: 3, cam: 4, speed: 12, rpm: 13, gear: 14, nVeh: 15, nChr: 16, nBox: 17, nEv: 18,
+  chunks: 19, bodies: 20, colliders: 21, focusX: 22, focusZ: 23, focusVx: 24, focusVz: 25,
+  /** written by the worker, not wasm: ms a step (moving average), chunks of collision wanted */
+  stepMs: 26, want: 27,
+  /** ms to put a collision part into the world (moving average), and the longest */
+  applyMs: 28, applyMax: 29,
+  /** the street's colliders in use (wasm/accra-phys traffic.rs traffic_counts): cars + 256 x people + 65536 x cars taken */
+  traffic: 30,
+} as const;
+/** a vehicle's record: place, turn (x, y, z, w), model (vehicles.json), flags (1 brake lights, 2 reverse, 4 the
+ *  player's, 8 lamps on, 16 an okada someone rides: its model's own rider shows), steering (rad), the front and rear wheels' turn (rad), the four wheels' centres' height in the model, speed
+ *  (m/s), rpm, gear, lean (rad), wheels, role, slot; then, for a car taken from the street (wasm/accra-phys traffic.rs),
+ *  its paint (the street's packed colour; 0: the game's own by slot) and its street flags (2: a taxi) */
+export const VEH_OFF = 64, VEH_REC = 32, VEH_CAP = 16;
+export const V = { model: 7, flags: 8, steer: 9, spinF: 10, spinR: 11, wheelY: 12, speed: 16, rpm: 17, gear: 18, lean: 19, wheels: 20, role: 21, slot: 22, paint: 23, street: 24,
+  /** its tyres (wasm/accra-phys vehicle.rs, surface.rs): four skids (0 .. 1), then bits (1 << w on soft ground, 16 << w
+   *  on something), then how far into a drift it is */
+  tyres: 25, drift: 30 } as const;
+/** a vehicle model's numbers for the game worker (wasm/accra-phys lib.rs MODEL_REC): role, length, width, height, front
+ *  and rear axle, wheel radius, half the track, the driver's hip point (x forward, y up, z right) and 1 where it has one,
+ *  then its cabin's box (vehicles.json cabin.box, 7 numbers: the body's shape; zeros where it has none) */
+export const MODEL_REC = 19;
+/** a person's record: root (3), turn about up, variant (in street life's loaded list), skeleton, state (0 on their
+ *  feet, 1 down, 2 getting up, 3 at the wheel: the player drawn in their seat, wasm/accra-phys rage.rs), a cut (the
+ *  record jumped: do not blend), their slot, 1 for someone taken from the street
+ *  and then their look (look, height, the four cloth colours, skin, face, footwear, build: the street record's), then
+ *  from CHR_HEAD the people shader's live rows: the rig's 18 matrices by rows, then their own skeleton's 18 translations
+ *  (wasm/accra-phys anim.rs) */
+export const CHR_HEAD = 20;
+export const CHR_OFF = VEH_OFF + VEH_REC * VEH_CAP, CHR_REC = CHR_HEAD + 18 * 12 + 18 * 4, CHR_CAP = 8;
+export const BOX_OFF = CHR_OFF + CHR_REC * CHR_CAP, BOX_REC = 12, BOX_CAP = 128;
+export const EV_OFF = BOX_OFF + BOX_REC * BOX_CAP, EV_REC = 8, EV_CAP = 16;
+
+/** the control block (Int32): which slot was written last and each slot's sequence (odd while it is being written),
+ *  the buttons, and what accumulates between the worker's reads (presses, look in micro-radians, wheel steps) */
+export const C = { latest: 0, seq: 1, held: 4, pressed: 5, lookX: 6, lookY: 7, zoom: 8, run: 9 } as const;
+export const C_LEN = 16;
+export const SLOTS = 3;
+
+export interface Shared {
+  sab: SharedArrayBuffer;
+  ctl: Int32Array;
+  input: Float32Array;
+  slots: Float32Array[];
+}
+
+const bytesOf = () => C_LEN * 4 + IN_LEN * 4 + SLOTS * SNAP_LEN * 4;
+
+export function makeShared(sab = new SharedArrayBuffer(bytesOf())): Shared {
+  const ctl = new Int32Array(sab, 0, C_LEN);
+  const input = new Float32Array(sab, C_LEN * 4, IN_LEN);
+  const slots: Float32Array[] = [];
+  for (let k = 0; k < SLOTS; k++) slots.push(new Float32Array(sab, C_LEN * 4 + IN_LEN * 4 + k * SNAP_LEN * 4, SNAP_LEN));
+  return { sab, ctl, input, slots };
+}
+
+/** shared memory can be used (the page is cross-origin isolated) */
+export const canShare = (): boolean => typeof SharedArrayBuffer !== 'undefined' && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
+
+/** the collision worker's chunks: 500 m cells keyed ci * 4096 + cj (as src/stream/streaming.ts keys them) */
+export const CHUNK = 500;
+/** collision is held within this of the player, and gathered this far ahead along its velocity (s) */
+export const COLLIDE_R = 300;
+export const COLLIDE_AHEAD = 5;
+
+/** messages to the game worker */
+export type GameRequest =
+  | { type: 'init'; sab: SharedArrayBuffer | null; detail: [number, number]; chunksX: number; chunksY: number; dataRoot: string; log?: boolean;
+      /** road rage (Quality.gameRage) */
+      rage?: boolean }
+  | { type: 'input'; axes: Float32Array; held: number; pressed: number; lookX: number; lookY: number; zoom: number }
+  | { type: 'chunk'; key: number; data: CollideChunk | null }
+  | { type: 'snapBack'; buf: ArrayBuffer }
+  | { type: 'start'; x: number; y: number; z: number; yaw: number }
+  /** a vehicle model's own vertices, normals, triangles and wheel vertices, for its damage (wasm/accra-phys damage.rs) */
+  | { type: 'mesh'; model: number; pos: Float32Array; nrm: Float32Array; idx: Uint32Array; wheel: Uint8Array }
+  /** the people variant the player is drawn as (its index in street life's loaded list) and its skeleton; and every
+   *  variant's skeleton, for the people the game takes from the street */
+  | { type: 'look'; variant: number; skel: number; skels?: Uint8Array; riders?: Uint8Array }
+  /** its end of the channel to the street-life worker (src/game/link.ts), and the shared block when isolated */
+  | { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
+  /** the traffic signals' poles, 5 floats each (local x, y, foot's height, turn, archetype: src/traffic/signalPoles.ts) */
+  | { type: 'poles'; r: Float32Array }
+  | { type: 'stop' }
+  /** the sound bus (src/sound/bus.ts): where the game's engines and one-shots are written (null: stop) */
+  | SoundMsg
+  /** the editor's Playground window (src/game/pgProtocol.ts) */
+  | PgRequest;
+
+/** messages from it */
+export type GameResponse =
+  | { type: 'ready'; ms: number; wasmKB: number }
+  | { type: 'snap'; buf: ArrayBuffer }
+  | { type: 'want'; keys: number[] }
+  /** what the graphs send: a sound at a place, a line on the HUD (src/game/graph/runtime.ts) */
+  | GraphPost
+  | { type: 'graphs'; ids: string[] }
+  /** the worker needs a model's own vertices (its first dent), and a vehicle's dented ones */
+  | { type: 'needMesh'; model: number }
+  | { type: 'dented'; slot: number; model: number; pos: Float32Array; nrm: Float32Array; broken?: Uint8Array }
+  /** what the game took from the street and handed back (src/game/link.ts commands): the page hides the street's copy */
+  | { type: 'streetTaken'; c: Float32Array }
+  /** street furniture knocked loose: its type and variant, where its base stood (three.js axes) */
+  | { type: 'broke'; prop: number; variant: number; x: number; y: number; z: number }
+  /** a tree struck by a vehicle (three.js axes): where it stands, the push's way (x, z), how hard (0 .. 1) */
+  | { type: 'shake'; x: number; z: number; dx: number; dz: number; s: number }
+  | PgResponse
+  | { type: 'error'; message: string };
+
+/** a tree's trunk among the collision's tagged primitives: this type, past the street furniture's (src/render/props.ts
+ *  PROP; wasm/accra-phys lib.rs TREE): a thin one is knocked down by a hard enough hit, a thick one stops the car */
+export const TREE = 40;
+
+/** A chunk's collision (src/gen/collide.ts), metres from the chunk's centre (east, north) with heights absolute */
+export interface CollideChunk {
+  key: number;
+  /** the chunk's centre, east and north */
+  cx: number;
+  cy: number;
+  /** heightfield tiles: per tile nx, nz, cell, e0, n0 (its north-west corner), then nx * nz heights, north-first rows */
+  tiles: { nx: number; nz: number; cell: number; e0: number; n0: number; h: Float32Array }[];
+  /** triangle meshes: kind (0 ground: decks and kerbs; 1 buildings; 2 walls), vertices (east, north, height), triangles */
+  meshes: { kind: number; v: Float32Array; i: Uint32Array }[];
+  /** boxes, capsules, cylinders and shelters (14 floats each: kind, east, north, height, three sizes, turn, then the
+   *  street furniture's type, variant and heading, then a tree's look, scale and height: wasm/accra-phys statics.rs
+   *  PRIM_REC) */
+  prims: Float32Array;
+  /** carriageway centre lines (6 floats a segment: src/gen/roads.ts carriageways), in the road base part */
+  roads: Float32Array;
+  /** ms to build it, in the generation worker */
+  ms: number;
+}
+
+export function collideTransfer(c: CollideChunk | null): ArrayBuffer[] {
+  if (!c) return [];
+  const out: ArrayBuffer[] = [c.prims.buffer as ArrayBuffer, c.roads.buffer as ArrayBuffer];
+  for (const t of c.tiles) out.push(t.h.buffer as ArrayBuffer);
+  for (const m of c.meshes) out.push(m.v.buffer as ArrayBuffer, m.i.buffer as ArrayBuffer);
+  return out;
+}

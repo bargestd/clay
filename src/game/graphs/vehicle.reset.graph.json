@@ -1,0 +1,41 @@
+{
+  "graph": "vehicle.reset",
+  "title": "Righting the vehicle",
+  "doc": "R puts the player's vehicle upright. On its side or roof for three seconds, it is righted by itself.",
+  "vars": { "upset": { "type": "float", "value": 0, "doc": "seconds on its side or roof" } },
+  "nodes": [
+    { "id": "key", "type": "event.action", "in": { "action": "reset" } },
+    { "id": "mine", "type": "player.vehicle" },
+    { "id": "reset", "type": "vehicle.reset" },
+    { "id": "second", "type": "event.every", "in": { "seconds": 1 } },
+    { "id": "isUpset", "type": "vehicle.upset" },
+    { "id": "check", "type": "flow.branch" },
+    { "id": "count", "type": "var.get", "in": { "name": "upset" } },
+    { "id": "plus", "type": "math.add", "in": { "b": 1 } },
+    { "id": "keep", "type": "var.set", "in": { "name": "upset" } },
+    { "id": "clear", "type": "var.set", "in": { "name": "upset", "value": 0 } },
+    { "id": "long", "type": "math.compare", "in": { "op": ">=", "b": 3 } },
+    { "id": "enough", "type": "flow.branch" },
+    { "id": "right", "type": "vehicle.reset" },
+    { "id": "zero", "type": "var.set", "in": { "name": "upset", "value": 0 } },
+    { "id": "say", "type": "hud.message", "in": { "text": "Righted", "seconds": 2 } }
+  ],
+  "links": [
+    "key.then -> reset.in",
+    "mine.vehicle -> reset.vehicle",
+    "second.then -> check.in",
+    "mine.vehicle -> isUpset.vehicle",
+    "isUpset.out -> check.condition",
+    "check.true -> keep.in",
+    "count.value -> plus.a",
+    "plus.out -> keep.value",
+    "check.false -> clear.in",
+    "keep.then -> enough.in",
+    "count.value -> long.a",
+    "long.out -> enough.condition",
+    "enough.true -> right.in",
+    "mine.vehicle -> right.vehicle",
+    "right.then -> zero.in",
+    "zero.then -> say.in"
+  ]
+}

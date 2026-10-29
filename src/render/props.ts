@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { hash32 } from '../core/hash';
 import { SHOP_COLOURS } from '../core/shopColours';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
+import { broken } from '../game/broken';
 
 /** roads.py F */
 export const PROP = {
@@ -14,7 +15,7 @@ export const PROP = {
   stopSign: 6, giveWaySign: 7, speedSign: 8, nameSign: 9, busStopPole: 10, busShelter: 11, billboardLarge: 12,
   billboardMedium: 13, kioskContainer: 14, kioskSmall: 15, umbrellaStall: 16, speedBump: 17, palm: 18, bollard: 19,
   // M5 building detail (src/gen/buildingDetail.ts BPROP, keep in sync)
-  tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30,
+  tank: 20, bulkhead: 21, acRoof: 22, solarHeater: 23, solarPanel: 24, dish: 25, rebar: 26, acWall: 27, canopy: 28, awning: 29, sign: 30, shopGate: 31,
 } as const;
 
 export const C = {
@@ -427,6 +428,8 @@ export class Props {
   signs: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
   /** High and Ultra (Quality.busShelters): the bus shelters likewise (src/render/shelters.ts) */
   shelters: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
+  /** High and Ultra (Quality.shopGates): the shop gates of the building detail (src/render/shopGates.ts) */
+  shopGates: { set(chunkKey: number, props: Float32Array | null): void; setShown(on: boolean): void } | null = null;
 
   constructor(private readonly scene: THREE.Scene, shared: SharedUniforms) {
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.05 });
@@ -471,6 +474,21 @@ export class Props {
       const def: ModelDef = { key: modelKey(type, variant), geom: model.geometry() };
       this.meshes.set(def.key, this.makeMesh(def.key, def.geom, 64));
     }
+    // (what the game knocks loose is left out where it stood: src/game/broken.ts)
+    broken.onChange(() => { this.dirty = true; });
+  }
+
+  /** a mesh of one model, for the game's loose furniture (src/game/draw.ts): its geometry and material shared */
+  debrisMesh(type: number, variant: number, cap: number): THREE.InstancedMesh | null {
+    const m = this.meshes.get(modelKey(type, variant));
+    if (!m) return null;
+    const d = new THREE.InstancedMesh(m.geometry, this.material, cap);
+    d.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
+    d.count = 0;
+    d.frustumCulled = false;
+    d.matrixAutoUpdate = false;
+    d.name = 'props';
+    return d;
   }
 
   private makeMesh(key: number, geom: THREE.BufferGeometry, capacity: number): THREE.InstancedMesh {
@@ -491,6 +509,7 @@ export class Props {
     if (on) this.hidden.delete(part); else this.hidden.add(part);
     for (const [k, m] of this.meshes) if (propPart(k >> 2) === part) m.visible = on;
     if (part === 'street') { this.lights?.setShown(on); this.signs?.setShown(on); this.shelters?.setShown(on); }
+    if (part === 'building') this.shopGates?.setShown(on);
   }
 
   /** the props of a part in the instance buffers now */
@@ -505,6 +524,7 @@ export class Props {
     this.lights?.set(chunkKey, props);
     this.signs?.set(chunkKey, props);
     this.shelters?.set(chunkKey, props);
+    this.shopGates?.set(chunkKey, props);
     if (props && props.length) this.chunks.set(chunkKey, props);
     else if (!this.chunks.delete(chunkKey)) return;
     this.dirty = true;
@@ -517,10 +537,10 @@ export class Props {
     const counts = new Map<number, number>();
     const skip = this.lights ? PROP.streetlightSolar : -1, signs = !!this.signs, shelters = !!this.shelters;
     // (the signs the road signs draw: stop, give way, speed, name, bus stop pole; the shelters the shelters draw)
-    const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter);
+    const drawnElsewhere = (t: number) => t <= skip || (signs && t >= PROP.stopSign && t <= PROP.busStopPole) || (shelters && t === PROP.busShelter) || t === PROP.shopGate;
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {
-        if (drawnElsewhere(arr[i])) continue;
+        if (drawnElsewhere(arr[i]) || broken.near(arr[i + 1], arr[i + 2])) continue;
         const k = modelKey(arr[i], arr[i + 5]);
         counts.set(k, (counts.get(k) ?? 0) + 1);
       }
@@ -540,7 +560,7 @@ export class Props {
     for (const arr of this.chunks.values()) {
       for (let i = 0; i < arr.length; i += 6) {
         const type = arr[i], x = arr[i + 1], y = arr[i + 2], z = arr[i + 3], head = arr[i + 4], variant = arr[i + 5];
-        if (drawnElsewhere(type)) continue;
+        if (drawnElsewhere(type) || broken.near(x, y)) continue;
         const k = modelKey(type, variant);
         const mesh = this.meshes.get(k);
         if (!mesh) continue;
@@ -573,4 +593,18 @@ export class Props {
   }
 
   get drawCalls(): number { let n = 0; for (const m of this.meshes.values()) if (m.count) n++; return n; }
+
+  /** the furniture drawn nearest (x, y) within `r` m whose type `match` takes, as it is drawn (its type, heading and
+   *  variant: a street light's facing and look as the generators made them), or null: the editor's, on a pick */
+  drawnAt(x: number, y: number, r: number, match: (type: number) => boolean): { type: number; head: number; variant: number } | null {
+    let best: { type: number; head: number; variant: number } | null = null, bd = r * r;
+    for (const [key, arr] of this.chunks) {
+      if (key < 0 || key >= 50_000_000) continue;
+      for (let i = 0; i < arr.length; i += 6) {
+        const dx = arr[i + 1] - x, dy = arr[i + 2] - y, d2 = dx * dx + dy * dy;
+        if (d2 < bd && match(arr[i])) { bd = d2; best = { type: arr[i], head: arr[i + 4], variant: arr[i + 5] }; }
+      }
+    }
+    return best;
+  }
 }

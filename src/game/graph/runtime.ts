@@ -1,0 +1,243 @@
+// What a compiled graph runs against, in the game worker (src/workers/game.worker.ts): `Ctx`, the game's API as the
+// nodes call it (nodes.ts), over the physics (wasm/accra-phys lib.rs); the events the graphs' handlers are filed
+// under; timers for delays. Handles are numbers (-1: none). Places are three.js axes, absolute.
+//
+// Cost: an event is a table lookup and its handlers' calls; nothing is allocated when graphs run (vectors are the
+// graphs' own objects, timers a fixed pool, events dispatched from the step's buffer in place).
+import { ROLES } from './nodes';
+
+export class V3 {
+  constructor(public x = 0, public y = 0, public z = 0) {}
+  set(x: number, y: number, z: number): this { this.x = x; this.y = y; this.z = z; return this; }
+}
+
+/** a compiled graph (compile.ts): its id and its handlers, by event and key */
+export interface GraphModule {
+  id: string;
+  on: [string, string, (c: Ctx, ...a: number[]) => void][];
+}
+
+/** what of the physics the graphs reach (wasm/accra-phys lib.rs Game) */
+export interface GameApi {
+  possessed(): number;
+  player_char(): number;
+  char_down(slot: number): boolean;
+  char_valid(slot: number): boolean;
+  char_pos(slot: number): boolean;
+  char_knock(slot: number, ix: number, iy: number, iz: number, vx: number, vy: number, vz: number): void;
+  player_spawn(x: number, y: number, z: number, heading: number): number;
+  enter_vehicle(slot: number): boolean;
+  exit_vehicle(): boolean;
+  nearest_vehicle(radius: number): number;
+  vehicle_valid(slot: number): boolean;
+  vehicle_speed(slot: number): number;
+  vehicle_pos(slot: number): boolean;
+  vehicle_velocity(slot: number): boolean;
+  vehicle_upset(slot: number): boolean;
+  vehicle_is_bike(slot: number): boolean;
+  vehicle_lights(slot: number): boolean;
+  set_vehicle_lights(slot: number, on: boolean): void;
+  vehicle_spawn(m: number, x: number, y: number, z: number, heading: number): number;
+  vehicle_reset(slot: number): void;
+  vehicle_remove(slot: number): void;
+  camera_hit(): boolean;
+  road_near(x: number, y: number, z: number, heading: number, person: boolean): boolean;
+  camera_forward(): void;
+  camera_eye(): void;
+  scratch(i: number): number;
+  char_gesture(slot: number, clip: number, secs: number, x: number, y: number, z: number, aim: boolean, queue: boolean): boolean;
+  char_gesturing(slot: number): boolean;
+  person_near(slot: number, radius: number): number;
+}
+
+/** what the gesture `rageAny` picks from (nodes.ts GESTURES) */
+const ANY = ['rageArms', 'rageFist', 'rageYell', 'ragePoint'] as const;
+/** how long `rageAny`'s yell plays (s): it runs to eight */
+const ANY_SECS = 3.5;
+
+/** what the graphs send the page (sounds, HUD lines) */
+export type GraphPost = { type: 'sound'; sound: string; x: number; y: number; z: number; volume: number } | { type: 'hud'; text: string; seconds: number };
+
+const TIMERS = 64;
+
+export class Ctx {
+  /** game seconds, and the step's length */
+  time = 0;
+  /** the way along the road the last nearestRoad found (radians clockwise from north) */
+  roadHeading = 0;
+  dt = 1 / 120;
+  night = false;
+  private readonly due = new Float64Array(TIMERS);
+  private readonly fns: (((c: Ctx) => void) | null)[] = new Array(TIMERS).fill(null);
+  /** vehicles.json's names and each model's role, to spawn by name or kind */
+  private names: string[] = [];
+  private roles: Int32Array = new Int32Array(0);
+
+  constructor(private readonly g: GameApi, private readonly post: (m: GraphPost) => void, private readonly dev: boolean) {}
+
+  setModels(names: string[], roles: Int32Array): void { this.names = names; this.roles = roles; }
+  /** every clip the game has, by name (src/workers/game.worker.ts setAnim) */
+  private clips: ReadonlyMap<string, number> = new Map();
+  setClips(c: ReadonlyMap<string, number>): void { this.clips = c; }
+
+  // ---- maths the nodes use
+  div(a: number, b: number): number { return b === 0 ? 0 : a / b; }
+  random(): number { return Math.random(); }
+  v3(o: V3, x: number, y: number, z: number): V3 { return o.set(x, y, z); }
+  v3add(o: V3, a: V3, b: V3): V3 { return o.set(a.x + b.x, a.y + b.y, a.z + b.z); }
+  v3scale(o: V3, a: V3, s: number): V3 { return o.set(a.x * s, a.y * s, a.z * s); }
+  dist(a: V3, b: V3): number { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+  /** radians clockwise from north (north is -z) */
+  heading(v: V3): number { return Math.atan2(v.x, -v.z); }
+  private take(o: V3): V3 { return o.set(this.g.scratch(0), this.g.scratch(1), this.g.scratch(2)); }
+
+  // ---- the player
+  playerVehicle(): number { return this.g.possessed(); }
+  playerPerson(): number { return this.g.player_char(); }
+  playerOnFoot(): boolean { const p = this.g.player_char(); return p >= 0 && this.g.possessed() < 0 && !this.g.char_down(p); }
+  playerPosition(o: V3): V3 {
+    const v = this.g.possessed();
+    if (v >= 0 ? this.g.vehicle_pos(v) : this.g.char_pos(this.g.player_char())) return this.take(o);
+    return o;
+  }
+  spawnPlayer(at: V3, heading: number): number { return this.g.player_spawn(at.x, at.y, at.z, heading); }
+  enterVehicle(v: number): boolean { return this.g.enter_vehicle(v); }
+  exitVehicle(): boolean { return this.g.exit_vehicle(); }
+
+  // ---- vehicles
+  nearestVehicle(radius: number): number { return this.g.nearest_vehicle(radius); }
+  vehicleValid(v: number): boolean { return this.g.vehicle_valid(v); }
+  vehicleSpeed(v: number): number { return this.g.vehicle_speed(v); }
+  vehiclePosition(o: V3, v: number): V3 { return this.g.vehicle_pos(v) ? this.take(o) : o; }
+  vehicleVelocity(o: V3, v: number): V3 { return this.g.vehicle_velocity(v) ? this.take(o) : o.set(0, 0, 0); }
+  vehicleUpset(v: number): boolean { return this.g.vehicle_upset(v); }
+  vehicleIsBike(v: number): boolean { return this.g.vehicle_is_bike(v); }
+  vehicleLights(v: number): boolean { return this.g.vehicle_lights(v); }
+  setVehicleLights(v: number, on: boolean): void { this.g.set_vehicle_lights(v, on); }
+  /** by vehicles.json name, else by role (a converted car of it where there is one, as the street's traffic has) */
+  spawnVehicle(model: string, at: V3, heading: number): number {
+    // a kind (sedan, moto ...) is a converted car of it where there is one: on High and Ultra those replace the built
+    // models, which are then not loaded to draw (Quality.lifeCars); a model's own name is that model
+    const role = ROLES.indexOf(model as (typeof ROLES)[number]);
+    let m = role < 0 ? this.names.indexOf(model) : -1;
+    if (role >= 0) {
+      for (let i = this.roles.length - 1; i >= 0; i--) if (this.roles[i] === role && (m < 0 || i >= ROLES.length)) m = i;
+    }
+    // (a little over the ground, so it settles onto its wheels)
+    return m < 0 ? -1 : this.g.vehicle_spawn(m, at.x, at.y + 0.3, at.z, heading);
+  }
+  resetVehicle(v: number): void { this.g.vehicle_reset(v); }
+  removeVehicle(v: number): void { this.g.vehicle_remove(v); }
+  horn(v: number): void {
+    if (!this.g.vehicle_pos(v)) return;
+    this.post({ type: 'sound', sound: 'horn', x: this.g.scratch(0), y: this.g.scratch(1), z: this.g.scratch(2), volume: 1 });
+  }
+
+  // ---- people
+  personValid(p: number): boolean { return this.g.char_valid(p); }
+  personDown(p: number): boolean { return this.g.char_down(p); }
+  personPosition(o: V3, p: number): V3 { return this.g.char_pos(p) ? this.take(o) : o; }
+  knock(p: number, push: V3, vel: V3): void { this.g.char_knock(p, push.x, push.y, push.z, vel.x, vel.y, vel.z); }
+  /** person `p` plays gesture `name` (GESTURES) for `secs` (0: once), facing `at` (none when it is the origin);
+   *  `queue`: after the one they play */
+  gesture(p: number, name: string, at: V3, secs: number, queue: boolean): boolean {
+    let clip = name;
+    if (name === 'rageAny') {
+      clip = ANY[Math.floor(Math.random() * ANY.length)];
+      if (!(secs > 0) && clip === 'rageYell') secs = ANY_SECS;
+    }
+    const c = this.clips.get(clip);
+    if (c === undefined) return false;
+    const aim = at.x !== 0 || at.y !== 0 || at.z !== 0;
+    const ok = this.g.char_gesture(p, c, secs, at.x, at.y, at.z, aim, queue);
+    // (what goes with it, heard: src/game/sound.ts; one queued after another is not, for now)
+    if (ok && !queue) this.onGesture?.(p, clip, secs);
+    return ok;
+  }
+  /** told of each gesture begun (the game worker's sounds) */
+  onGesture: ((p: number, clip: string, secs: number) => void) | null = null;
+  gesturing(p: number): boolean { return this.g.char_gesturing(p); }
+  personNear(p: number, radius: number): number { return this.g.person_near(p, radius); }
+
+  // ---- the camera, the world
+  cameraTrace(point: V3, normal: V3): boolean {
+    if (!this.g.camera_hit()) return false;
+    this.take(point);
+    normal.set(this.g.scratch(3), this.g.scratch(4), this.g.scratch(5));
+    return true;
+  }
+  cameraForward(o: V3): V3 { this.g.camera_forward(); return this.take(o); }
+  cameraPosition(o: V3): V3 { this.g.camera_eye(); return this.take(o); }
+  nearestRoad(at: V3, heading: number, person: boolean, o: V3): boolean {
+    if (!this.g.road_near(at.x, at.y, at.z, heading, person)) { o.set(at.x, at.y, at.z); this.roadHeading = heading; return false; }
+    this.take(o);
+    this.roadHeading = this.g.scratch(3);
+    return true;
+  }
+  isNight(): boolean { return this.night; }
+
+  // ---- the page
+  message(text: string, seconds: number): void { this.post({ type: 'hud', text, seconds }); }
+  sound(name: string, at: V3, volume: number): void { this.post({ type: 'sound', sound: name, x: at.x, y: at.y, z: at.z, volume }); }
+  print(label: string, value: number): void { if (this.dev) console.log(`[graph] ${label}`, value); }
+
+  // ---- time
+  /** `fn` once `seconds` from now (a delay's continuation); quietly dropped when every timer is taken */
+  after(seconds: number, fn: (c: Ctx) => void): void {
+    for (let i = 0; i < TIMERS; i++) if (!this.fns[i]) { this.fns[i] = fn; this.due[i] = this.time + seconds; return; }
+  }
+  /** the timers that are due */
+  run(): void {
+    for (let i = 0; i < TIMERS; i++) {
+      const f = this.fns[i];
+      if (f && this.due[i] <= this.time) { this.fns[i] = null; f(this); }
+    }
+  }
+}
+
+/** the graphs' handlers by event and key, and the events dispatched to them */
+export class Graphs {
+  private readonly table = new Map<string, ((c: Ctx, ...a: number[]) => void)[]>();
+  private readonly every: { period: number; acc: number; fns: ((c: Ctx) => void)[] }[] = [];
+  readonly ids: string[];
+
+  constructor(readonly ctx: Ctx, modules: readonly GraphModule[]) {
+    this.ids = modules.map((m) => m.id);
+    for (const m of modules) {
+      for (const [ev, key, fn] of m.on) {
+        if (ev === 'every') {
+          const period = Math.max(1 / 120, Number(key) || 1);
+          let e = this.every.find((x) => x.period === period);
+          if (!e) { e = { period, acc: 0, fns: [] }; this.every.push(e); }
+          e.fns.push(fn);
+          continue;
+        }
+        const k = `${ev}|${key}`;
+        const l = this.table.get(k) ?? [];
+        l.push(fn);
+        this.table.set(k, l);
+      }
+    }
+  }
+
+  has(ev: string, key = ''): boolean { return this.table.has(`${ev}|${key}`); }
+
+  fire(ev: string, key = '', a0 = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0, a6 = 0): void {
+    const l = this.table.get(`${ev}|${key}`);
+    if (!l) return;
+    for (let i = 0; i < l.length; i++) l[i](this.ctx, a0, a1, a2, a3, a4, a5, a6);
+  }
+
+  /** a step's worth of the clock: tick, the "every" handlers that are due, the timers */
+  step(dt: number): void {
+    const c = this.ctx;
+    c.time += dt;
+    c.dt = dt;
+    this.fire('tick', '', dt);
+    for (const e of this.every) {
+      e.acc += dt;
+      if (e.acc >= e.period) { e.acc -= e.period; for (const f of e.fns) f(c); }
+    }
+    c.run();
+  }
+}

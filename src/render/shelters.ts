@@ -24,7 +24,8 @@ import { Kit, L, at, type Surf } from './kit/build';
 import { kitMaterial, kitMeans } from './kit/material';
 import type { SharedUniforms } from './materials';
 import { memory } from '../stream/memory';
-import { hash32 } from '../core/hash';
+import { SHELTER_PAINTS, shelterHash, shelterPaint } from './kit/shelterPaint';
+import { broken } from '../game/broken';
 import { PROP } from './props';
 import { shareGeometry } from './streetLights';
 import { warmPrograms } from './warm';
@@ -56,10 +57,8 @@ const PAINT: Surf = { layer: L.plastic, paint: 1, metal: PAINTED / 255 };
 /** a slot's face: blank acrylic (its colour), an ad's image when it has one */
 const slot = (k: number): Surf => ({ layer: L.plastic, paint: 0, tint: 0xcfd0ca, metal: (AD + k) / 255 });
 
-/** the paints (sRGB) and how often each is chosen: Accra's green, a sun-faded green, yellow */
-const PAINTS: [number, number][] = [[0x23702f, 3], [0x4f9f7a, 1], [0xc8a35e, 1]];
-const PAINT_PICK = PAINTS.flatMap(([c, n], k) => Array<number>(n).fill(k));
-const PAINT_RGB = PAINTS.map(([c]) => new THREE.Color(c));
+/** the paints (src/render/kit/shelterPaint.ts: also the game's, for one knocked down) */
+const PAINT_RGB = SHELTER_PAINTS.map(([c]) => new THREE.Color(c));
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** a square tube `w` across from a to b */
@@ -214,6 +213,21 @@ export class Shelters {
       w.name = m.name;
       return w;
     }), true);
+    broken.onChange(() => { this.dirty = true; });
+  }
+
+  /** a shelter the game knocked down (`paint` its index in SHELTER_PAINTS), drawn where its body is (src/game/draw.ts):
+   *  the near model, its ad slots blank */
+  debrisMesh(paint: number, cap: number): THREE.InstancedMesh {
+    const g = shareGeometry(this.geoms[0]), c = PAINT_RGB[paint] ?? PAINT_RGB[0], inst = new Float32Array(cap * 4);
+    for (let k = 0; k < cap; k++) inst.set([c.r, c.g, c.b, -1], k * 4);
+    g.setAttribute('aInst', new THREE.InstancedBufferAttribute(inst, 4));
+    const m = new THREE.InstancedMesh(g, this.material, cap);
+    m.count = 0;
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.name = 'props';
+    return m;
   }
 
   /** a level's mesh holding `cap` shelters (a bigger one replaces the old) */
@@ -251,9 +265,9 @@ export class Shelters {
     for (let i = 0; i < props!.length; i += 6) {
       if (props![i] !== PROP.busShelter) continue;
       const x = props![i + 1], y = props![i + 2];
-      const h = hash32((Math.imul(Math.round(x * 10), 73856093) ^ Math.imul(Math.round(y * 10), 19349663)) >>> 0);
+      const h = shelterHash(x, y);
       out[k * REC] = x; out[k * REC + 1] = y; out[k * REC + 2] = props![i + 3]; out[k * REC + 3] = props![i + 4];
-      out[k * REC + 4] = PAINT_PICK[h % PAINT_PICK.length];
+      out[k * REC + 4] = shelterPaint(h);
       out[k * REC + 5] = (h >>> 8) & 0xffff;
       k++;
     }
@@ -288,12 +302,18 @@ export class Shelters {
     // count, so each buffer is big enough before any is written
     f[0] = f[1] = 0;
     for (const a of this.chunks.values()) {
-      for (let i = 0; i < a.length; i += REC) { const dx = a[i] - x, dy = a[i + 1] - y; f[dx * dx + dy * dy < near2 ? 0 : 1]++; }
+      for (let i = 0; i < a.length; i += REC) {
+        if (broken.count && broken.near(a[i], a[i + 1])) continue;
+        const dx = a[i] - x, dy = a[i + 1] - y;
+        f[dx * dx + dy * dy < near2 ? 0 : 1]++;
+      }
     }
     for (let l = 0; l < 2; l++) if (f[l] > this.meshes[l].instanceMatrix.count) this.mesh(l, Math.ceil(f[l] * 1.5));
     f[0] = f[1] = 0;
     for (const a of this.chunks.values()) {
       for (let i = 0; i < a.length; i += REC) {
+        // (one the game knocked down is drawn where its body is: src/game/draw.ts, debrisMesh)
+        if (broken.count && broken.near(a[i], a[i + 1])) continue;
         const dx = a[i] - x, dy = a[i + 1] - y, l = dx * dx + dy * dy < near2 ? 0 : 1;
         const m = this.meshes[l], n = f[l]++;
         this.q.setFromAxisAngle(UP, -a[i + 3]);

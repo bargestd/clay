@@ -1,0 +1,195 @@
+// Loose bodies: what a crash knocks loose (a street light, a sign, a bollard, a palm, a kiosk: statics.rs keeps them
+// fixed until then), and the boxes and balls dropped to test the collision world (`?game=1&phys=drop`, the dev drop
+// key). A fixed pool: when it is full the oldest goes; a piece of street furniture lies where it fell for a while and
+// is then cleared (the city does not grow it back this session: lib.rs keeps where it stood).
+use crate::layout::{BOX_CAP, BOX_OFF, BOX_REC, S_NBOX};
+use crate::world::{groups, Phys, G_ALL, G_DEBRIS};
+use rapier3d::prelude::*;
+
+/// a loose body's record: kind (0 a box, 1 a ball, 10 + the furniture's type), its size (half extent or radius; a
+/// piece of furniture's height; a tree's scale), its variant, how far its body's centre is above the model's base, and
+/// a tree's two bytes more
+#[derive(Clone, Copy)]
+struct Loose {
+    body: RigidBodyHandle,
+    kind: u16,
+    size: f32,
+    variant: f32,
+    base: f32,
+    /// seconds it has been loose
+    age: f32,
+    /// a tree's two bytes of look (statics.rs tag_tree), for drawing it
+    more: f32,
+}
+
+/// furniture lies this long before it is cleared (s)
+const LIFE: f32 = 45.0;
+/// no loose body turns faster than this (rad/s, two turns a second): a pole pinned against a car's nose was spun about
+/// its length at a hundred
+const MAX_SPIN: f32 = 12.0;
+
+/// A bus shelter's height (m), and its shape as src/render/shelters.ts models it (the road towards -z, its back
+/// panel along +z, the small side at +x, the large side's posts at -x): the back, the two ends, the seat and the roof,
+/// centred on half its height as the other primitives are on theirs (src/gen/collide.ts puts it there). Nothing stands
+/// at its front: a car that comes in under the roof meets the seat and the back.
+pub const SHELTER_H: f32 = 2.62;
+pub fn shelter() -> SharedShape {
+    let at = |x: f32, y: f32, z: f32| Pose::from_translation(Vector::new(x, y - SHELTER_H * 0.5, z));
+    SharedShape::compound(vec![
+        (at(0.0, 1.2, 0.62), SharedShape::cuboid(2.2, 1.2, 0.06)),
+        (at(1.85, 1.2, 0.02), SharedShape::cuboid(0.06, 1.2, 0.6)),
+        (at(-1.9, 1.25, 0.0), SharedShape::cuboid(0.06, 1.25, 0.62)),
+        (at(0.0, 0.45, 0.37), SharedShape::cuboid(1.8, 0.03, 0.2)),
+        (at(0.0, 2.52, -0.05), SharedShape::cuboid(2.2, 0.06, 0.95)),
+    ])
+}
+
+/// What stands out at the top of a piece of street furniture (src/render/props.ts PROP), as shapes in its body's frame
+/// (y up, the centre of its pole at the origin, its top `top` above; its heading, the way its arm or face looks, along
+/// -z; a signal mast's arm along +x, as src/traffic/signalPoles.ts turns it): a light's arm, a sign's plate, a mast's
+/// arm, a pole's cross-arm, a palm's crown. Without them a knocked-down pole was a bare thin capsule: almost nothing
+/// against turning about its length and nothing to stop it rolling, so its lamp arm whirled round on the road like a
+/// fan's blade (Kobina, 25 Oct 2026). With them it lies on its arm or plate, as the model does.
+pub fn crown(ty: u32, variant: u32, top: f32) -> Vec<(Pose, SharedShape)> {
+    let at = |x: f32, y: f32, z: f32| Pose::from_translation(Vector::new(x, y, z));
+    let bar = |hx: f32, hy: f32, hz: f32| SharedShape::cuboid(hx, hy, hz);
+    match ty {
+        0 => vec![(at(0.0, top - 0.25, -1.0), bar(0.06, 0.06, 1.0))],
+        1 => vec![(at(0.0, top - 0.25, 0.0), bar(0.06, 0.06, 2.0))],
+        2 => vec![(at(0.0, top - 0.3, -0.8), bar(0.06, 0.06, 0.8)), (at(0.0, top - 0.1, 0.0), bar(0.45, 0.03, 0.35))],
+        3 | 4 => vec![(at(0.0, top - 0.4, 0.0), bar(0.9, 0.05, 0.05))],
+        5 if variant < 3 => {
+            // (src/render/kit/poles.ts OVER: the arm at 6.6 m, 2.5 + 2.2 a set after the first, and 0.7 more; the
+            // mast's capsule is 7 m)
+            let len = 2.5 + 2.2 * (variant as f32 + 1.0) + 0.7;
+            vec![(at(len * 0.5, top - 0.4, 0.0), bar(len * 0.5, 0.08, 0.08))]
+        }
+        5 => vec![(at(0.0, top - 0.95, 0.0), bar(0.3, 0.45, 0.3))],
+        6..=8 => vec![(at(0.0, top - 0.45, 0.0), bar(0.4, 0.4, 0.03))],
+        9 => vec![(at(0.0, top - 0.2, 0.0), bar(0.6, 0.15, 0.03))],
+        10 => vec![(at(0.0, top - 0.35, 0.0), bar(0.25, 0.3, 0.03))],
+        18 => vec![(at(0.0, top - 0.5, 0.0), bar(1.5, 0.1, 0.1)), (at(0.0, top - 0.5, 0.0), bar(0.1, 0.1, 1.5))],
+        _ => Vec::new(),
+    }
+}
+
+pub struct Props {
+    bodies: Vec<Loose>,
+    next: usize,
+    seed: u32,
+}
+
+impl Props {
+    pub fn new() -> Self {
+        Props { bodies: Vec::with_capacity(BOX_CAP), next: 0, seed: 0x9e37_79b9 }
+    }
+
+    fn rand(&mut self) -> f32 {
+        // xorshift: a spread of sizes and spins, not statistics
+        self.seed ^= self.seed << 13;
+        self.seed ^= self.seed >> 17;
+        self.seed ^= self.seed << 5;
+        (self.seed >> 8) as f32 / 16_777_216.0
+    }
+
+    fn keep(&mut self, ph: &mut Phys, l: Loose) {
+        if self.bodies.len() < BOX_CAP {
+            self.bodies.push(l);
+        } else {
+            let old = self.bodies[self.next].body;
+            ph.w.remove_body(old);
+            self.bodies[self.next] = l;
+            self.next = (self.next + 1) % BOX_CAP;
+        }
+    }
+
+    /// a box (kind 0) or a ball (1) of about half a metre, at a physics point, turning a little
+    pub fn drop(&mut self, ph: &mut Phys, kind: u8, at: Vector) {
+        let s = 0.3 + self.rand() * 0.5;
+        let spin = Vector::new(self.rand() - 0.5, self.rand() - 0.5, self.rand() - 0.5) * 4.0;
+        let body = RigidBodyBuilder::dynamic().translation(at).angvel(spin).ccd_enabled(true).build();
+        let h = ph.w.bodies.insert(body);
+        let c = if kind == 0 { ColliderBuilder::cuboid(s, s, s) } else { ColliderBuilder::ball(s) };
+        ph.w.colliders.insert_with_parent(
+            c.density(300.0).friction(0.7).restitution(0.25).collision_groups(groups(G_DEBRIS, G_ALL)).build(),
+            h,
+            &mut ph.w.bodies,
+        );
+        self.keep(ph, Loose { body: h, kind: kind as u16, size: s, variant: 0.0, base: 0.0, age: 0.0, more: 0.0 });
+    }
+
+    /// A wall for a test (kind 2): a fixed box of half extents `half`, its middle at `at`, turned `yaw` about up; drawn
+    /// as the boxes are, stretched
+    pub fn wall(&mut self, ph: &mut Phys, at: Vector, half: Vector, yaw: f32) {
+        let body = RigidBodyBuilder::fixed().pose(Pose::from_parts(at, Rotation::from_rotation_y(yaw))).build();
+        let h = ph.w.bodies.insert(body);
+        ph.w.colliders.insert_with_parent(
+            ColliderBuilder::cuboid(half.x, half.y, half.z).friction(0.8).restitution(0.1).collision_groups(groups(crate::world::G_BUILDING, G_ALL)).build(),
+            h,
+            &mut ph.w.bodies,
+        );
+        self.keep(ph, Loose { body: h, kind: 2, size: half.x, variant: half.y, base: half.z, age: 0.0, more: 0.0 });
+    }
+
+    /// everything loose gone (a test's clean slate), the street furniture too
+    pub fn clear(&mut self, ph: &mut Phys) {
+        for l in self.bodies.drain(..) {
+            ph.w.remove_body(l.body);
+        }
+        self.next = 0;
+    }
+
+    /// A piece of street furniture knocked loose: `shape` as it stood (its centre at `at`, turned `rot`), of `mass`
+    /// kg, moving at `vel` and turning at `spin`; `kind` 10 + its type, its variant, its height and how far its centre
+    /// is above its base (for drawing its model).
+    #[allow(clippy::too_many_arguments)]
+    /// `meets`: the groups it collides with (all; a fallen tree not the vehicles' bodies: their wheels ride over it)
+    /// `damping`: how much its turning is held back (0.3 a pole; a tree's branches drag far more)
+    pub fn loose(&mut self, ph: &mut Phys, shape: SharedShape, local: Pose, at: Vector, rot: Rotation, mass: f32, vel: Vector, spin: Vector, kind: u16, variant: f32, height: f32, base: f32, more: f32, meets: u32, damping: f32) {
+        let body = RigidBodyBuilder::dynamic().pose(Pose::from_parts(at, rot)).linvel(vel).angvel(spin).ccd_enabled(true).angular_damping(damping).build();
+        let h = ph.w.bodies.insert(body);
+        ph.w.colliders.insert_with_parent(
+            ColliderBuilder::new(shape).position(local).mass(mass).friction(0.7).restitution(0.15).collision_groups(groups(G_DEBRIS, meets)).build(),
+            h,
+            &mut ph.w.bodies,
+        );
+        self.keep(ph, Loose { body: h, kind, size: height, variant, base, age: 0.0, more });
+    }
+
+    /// the furniture that has lain long enough goes
+    pub fn age(&mut self, ph: &mut Phys, dt: f32) {
+        let mut i = 0;
+        while i < self.bodies.len() {
+            let l = &mut self.bodies[i];
+            l.age += dt;
+            if let Some(b) = ph.w.bodies.get_mut(l.body) {
+                let w = b.angvel();
+                if w.length_squared() > MAX_SPIN * MAX_SPIN {
+                    b.set_angvel(w * (MAX_SPIN / w.length()), true);
+                }
+            }
+            if l.kind >= 10 && l.age > LIFE {
+                ph.w.remove_body(l.body);
+                self.bodies.swap_remove(i);
+                if self.next >= self.bodies.len() {
+                    self.next = 0;
+                }
+                continue;
+            }
+            i += 1;
+        }
+    }
+
+    pub fn write(&self, ph: &Phys, out: &mut [f32]) {
+        let mut n = 0;
+        for l in &self.bodies {
+            let Some(b) = ph.w.bodies.get(l.body) else { continue };
+            let o = BOX_OFF + n * BOX_REC;
+            let t = b.translation();
+            let r = b.rotation();
+            out[o..o + 12].copy_from_slice(&[t.x, t.y, t.z, r.x, r.y, r.z, r.w, l.kind as f32, l.size, l.variant, l.base, l.more]);
+            n += 1;
+        }
+        out[S_NBOX] = n as f32;
+    }
+}

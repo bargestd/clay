@@ -2,13 +2,17 @@
 // whose drop-up shows it on hover), and the quality switch that sat at the top of the page. One 2 Hz timer reads the
 // flight while the drop-up is open; nothing here renders per frame. The night switch is the Sky's time of day now and
 // the trees' switch is in the Debug drop-up (Kobina, 15 Oct 2026). And the speaker: the game's sound on or off, kept in
-// this browser (src/sound/master.ts).
+// this browser (src/sound/master.ts). Beside it the freeze frame: the scene stands still, the camera flies on. Before it
+// the camera: the game's or the editor's (Kobina, 25 Oct 2026).
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { onSoundOn, setSoundOn, soundOn } from '../../sound/master';
+import { frozen, onFrozen, setFrozen } from '../../core/freeze';
 import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
 import type { FlightReadout } from '../host';
 import type { PresetName } from '../../core/quality';
+import type { CameraView } from '../../game/game';
+import { GraphsButton } from './GraphEditor';
 
 /** the flight, twice a second, while `on` */
 function useReadout(on: boolean): FlightReadout | null {
@@ -53,6 +57,41 @@ const PRESETS: { v: PresetName; label: string }[] = [
   { v: 'low', label: 'Low' }, { v: 'medium', label: 'Medium' }, { v: 'high', label: 'High' }, { v: 'ultra', label: 'Ultra' },
 ];
 
+const CAMERAS: { v: CameraView; icon: string; label: string; note: string }[] = [
+  { v: 'game', icon: 'cam.game', label: 'Game camera', note: 'Follows you, on foot or at the wheel' },
+  { v: 'editor', icon: 'cam.editor', label: 'Editor camera', note: 'Flies free while the game runs on (its keys off)' },
+];
+
+/** whose camera the view is: a drop-up with the game's and the editor's (src/game/game.ts CameraView) */
+function CameraPick() {
+  const h = host(), cam = h.gameCamera;
+  const view = useSyncExternalStore(cam.on, cam.get);
+  const [open, setOpen] = useState(false);
+  const now = CAMERAS.find((c) => c.v === (view ?? 'editor'))!;
+  return (
+    <span className="status-tool cam-pick">
+      {open && (
+        <div className="status-dropup cam-drop">
+          <div className="status-dropup-title"><Icon name="camera" size={14} /> Camera</div>
+          <div className="status-dropup-body cam-opts">
+            {CAMERAS.map((c) => (
+              <button key={c.v} type="button" className={`cam-opt ${now.v === c.v ? 'on' : ''}`} disabled={view === null && c.v === 'game'}
+                onClick={() => { cam.set(c.v); setOpen(false); }}>
+                <Icon name={c.icon} size={14} />
+                <span><b>{c.label}</b><small>{view === null && c.v === 'game' ? 'Not playing: the toolbar\'s Play starts the game' : c.note}</small></span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <button type="button" className={`status-tool-btn ${open ? 'on' : ''}`} title={`Camera: ${now.label.toLowerCase()} (click to switch)`}
+        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={now.icon} size={14} />
+      </button>
+    </span>
+  );
+}
+
 /** the game's sound, on or off (the surf, the traffic, the markets, the weather, the placed sounds, the horns) */
 function SoundToggle() {
   const on = useSyncExternalStore(onSoundOn, soundOn);
@@ -65,11 +104,26 @@ function SoundToggle() {
   );
 }
 
+/** the freeze frame: the scene stands still and the camera still flies (src/core/freeze.ts) */
+function FreezeToggle() {
+  const on = useSyncExternalStore(onFrozen, frozen);
+  return (
+    <button type="button" className={`status-tool-btn ${on ? 'on' : ''}`} aria-pressed={on}
+      title={on ? 'Frozen: click to let the scene move again' : 'Freeze the frame: nothing moves, the camera still flies'}
+      onClick={() => setFrozen(!on)}>
+      <Icon name={on ? 'freeze.on' : 'freeze.off'} size={14} />
+    </button>
+  );
+}
+
 export function GameControls() {
   const h = host();
   return (
     <span className="gamectl">
+      <CameraPick />
       <SoundToggle />
+      <FreezeToggle />
+      <GraphsButton />
       <select
         aria-label="Quality (reloads where you are)"
         title="Quality (reloads where you are)"

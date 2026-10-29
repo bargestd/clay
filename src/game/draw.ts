@@ -1,0 +1,496 @@
+// The game's vehicles and people drawn as street life draws its own (src/npc/life.ts): the same models and the same
+// materials (LifeKit), reading a small record texture of the game's instead of the street's snapshot. Each one is a
+// mesh of its own whose matrix carries its whole turn (a car rolls and flips, a person falls), so its record stands
+// at the origin, unturned, and holds only what the shader needs besides: a vehicle's paint, lamps, steering and wheel
+// turn; a person's look (copied from a pedestrian of the same variant in the street's last snapshot) and the row of
+// live bone matrices the game worker wrote for them (anim.rs), in a texture laid out as the baked clips' rows are.
+//
+// Cost (main thread, a frame): per vehicle a matrix and three texels, per person a matrix, six texels and its bone row
+// (90 texels); one upload of each texture (8 kB and 11.5 kB) when anything is drawn. Draws: a vehicle's body and
+// windows, a person's body and hair. Nothing allocated per frame once the meshes exist.
+import * as THREE from 'three';
+import type { LifeKit } from '../npc/life';
+import type { LifeUniforms } from '../npc/materials';
+import { B, PED_LEVELS, TEX_W } from '../npc/layout';
+import { BOX_OFF, BOX_REC, CHR_HEAD, CHR_OFF, CHR_REC, S, V, VEH_OFF, VEH_REC } from './shared';
+import { hash32 } from '../core/hash';
+import { memory } from '../stream/memory';
+import { SHARD_GLASS, SHARD_HEAD, SHARD_SIGNAL, SHARD_TAIL, type Shards } from './shards';
+
+const NB = 18;
+/** texels of a person's live row: the rig's three a bone, then one a bone for each other skeleton */
+const ROWS_RIG = NB * 12;
+const VEH_AT = TEX_W, PED_AT = TEX_W + 48;
+const LIVE = 8;
+
+/** A knocked-down piece's model, from its renderer (main.ts): an instanced mesh, placed by its instance matrices, or an
+ *  object whose `userData` places its own instances (a tree: src/render/vegetation.ts debris) */
+export type Debris = THREE.Object3D;
+export interface DebrisPlacer {
+  /** instance `k` at the model's origin `at` (three.js world), turned `q`; its loose body's record is `rec` at `o` */
+  place(k: number, at: THREE.Vector3, q: THREE.Quaternion, rec: Float32Array, o: number): void;
+  /** `n` instances drawn this frame */
+  count(n: number): void;
+}
+
+interface VehMesh { body: THREE.Mesh; glass: THREE.Mesh | null; model: number; dented: boolean; drv: THREE.Mesh[]; sex: number; bytes: number;
+  /** an okada's own rider shown (it is part of the model: nobody on it, the model is drawn without) */
+  ridden: boolean;
+  /** what of its lamps and glass is broken (wasm/accra-phys damage.rs, a byte a vertex), its own copy of its parts once
+   *  a lamp has broken, its speed along its way (m/s), for the shards */
+  broken: Uint8Array | null; parts: THREE.BufferAttribute | null; speed: number }
+interface PedMesh { body: THREE.Mesh; cut: THREE.Mesh | null; variant: number; look: Float32Array }
+
+/** the same vertex buffers under another instance attribute (life's geometry keeps its own aStart) */
+function alias(g: THREE.BufferGeometry, start: number): THREE.InstancedBufferGeometry {
+  const a = new THREE.InstancedBufferGeometry();
+  for (const k in g.attributes) if (k !== 'aStart') a.setAttribute(k, g.attributes[k]);
+  a.setIndex(g.index);
+  a.boundingSphere = g.boundingSphere;
+  a.setAttribute('aStart', new THREE.InstancedBufferAttribute(new Float32Array([start]), 1, false, 1e9));
+  a.instanceCount = 1;
+  return a;
+}
+
+/** a float's bits, for the street's hash of a car's paint (no array made a frame) */
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+
+const pack = (r: number, g: number, b: number) => Math.round(Math.sqrt(r) * 255) * 65536 + Math.round(Math.sqrt(g) * 255) * 256 + Math.round(Math.sqrt(b) * 255);
+/** the paint of the game's vehicles by slot: the player's first */
+const PAINT = [pack(0.5, 0.03, 0.02), pack(0.02, 0.08, 0.3), pack(0.8, 0.8, 0.78), pack(0.03, 0.03, 0.03), pack(0.25, 0.3, 0.2)];
+
+export class GameDraw {
+  private readonly u: LifeUniforms;
+  private readonly rec = new Float32Array(TEX_W * 2 * 4);
+  private readonly recTex: THREE.DataTexture;
+  private readonly live: Float32Array;
+  private readonly liveTex: THREE.DataTexture;
+  private readonly width: number;
+  private readonly veh = new Map<number, VehMesh>();
+  private readonly ped = new Map<number, PedMesh>();
+  private vehMat: THREE.Material | null = null;
+  private glassMat: THREE.Material | null = null;
+  private readonly pedMat = new Map<string, THREE.Material>();
+  private readonly frames: number;
+  private readonly m4 = new THREE.Matrix4();
+  private readonly v0 = new THREE.Vector3();
+  private readonly v1 = new THREE.Vector3();
+  private readonly q0 = new THREE.Quaternion();
+  private readonly q1 = new THREE.Quaternion();
+  private readonly one = new THREE.Vector3(1, 1, 1);
+  private readonly yAxis = new THREE.Vector3(0, 1, 0);
+  private readonly seen = new Set<number>();
+  /** the loose furniture's meshes, a model each (type * 256 + variant), made with the first of it, and how many of each
+   *  are drawn this frame */
+  private readonly loose = new Map<number, Debris | null>();
+  private readonly looseN = new Map<number, number>();
+  private readonly lift = new THREE.Matrix4();
+  /** people.json's skeleton per variant name, for the people's rows */
+  constructor(private readonly kit: LifeKit, private readonly scene: THREE.Scene, private readonly layer: number, skeletons: number,
+    private readonly debris: (type: number, variant: number, cap: number) => Debris | null) {
+    this.recTex = new THREE.DataTexture(this.rec, TEX_W, 2, THREE.RGBAFormat, THREE.FloatType);
+    this.width = NB * 3 + NB * Math.max(0, skeletons - 1);
+    this.live = new Float32Array(this.width * LIVE * 4);
+    this.liveTex = new THREE.DataTexture(this.live, this.width, LIVE, THREE.RGBAFormat, THREE.FloatType);
+    for (const t of [this.recTex, this.liveTex]) { t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; }
+    // the street's sun and clock, the game's records, nothing to blend between (the matrix has the place)
+    this.u = { uSun: kit.u.uSun, uLife: { value: this.recTex }, uAlpha: { value: 1 }, uLifeTime: kit.u.uLifeTime };
+    this.frames = (kit.ppl?.look as { frames?: number } | undefined)?.frames ?? 2042;
+  }
+
+  private mesh(name: string, geom: THREE.InstancedBufferGeometry, mat: THREE.Material, order = 0): THREE.Mesh {
+    const m = new THREE.Mesh(geom, mat);
+    m.name = `game_${name}`;
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.layers.set(this.layer);
+    m.renderOrder = order;
+    this.scene.add(m);
+    return m;
+  }
+
+  private vehicleMesh(slot: number, model: number): VehMesh | null {
+    const have = this.veh.get(slot);
+    if (have && have.model === model) return have;
+    if (have) this.dropVehicle(have);
+    const k = this.kit, veh = k.veh;
+    const geom = veh?.near[model] ?? veh?.mid[model] ?? null;
+    if (!veh || !geom || !k.vehicle) return null;
+    this.vehMat ??= k.vehicle(this.u, false);
+    const at = VEH_AT + slot * 3;
+    const body = this.mesh(`veh${slot}`, alias(geom, at), this.vehMat);
+    let glass: THREE.Mesh | null = null;
+    const g = veh.glass[model];
+    if (g) {
+      this.glassMat ??= k.vehicle(this.u, true);
+      glass = this.mesh(`vehglass${slot}`, alias(g, at), this.glassMat, 21);
+    }
+    const v = { body, glass, model, dented: false, drv: [], sex: -1, bytes: 0, ridden: true, broken: null, parts: null, speed: 0 };
+    this.veh.set(slot, v);
+    return v;
+  }
+
+  /** an okada model's triangles without its own rider (parts 16 to 19: blender/npc/accra_vehicles.py), made once a
+   *  model, over the same vertices */
+  private riderless(model: number): THREE.BufferAttribute | null {
+    const have = this.noRider.get(model);
+    if (have !== undefined) return have;
+    const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+    const pm = g?.getAttribute('aPM'), idx = g?.index;
+    let out: THREE.BufferAttribute | null = null;
+    if (pm && idx) {
+      const a = idx.array, keep: number[] = [];
+      const rider = (v: number) => { const p = pm.getX(v) & 31; return p >= 16 && p <= 19; };
+      for (let t = 0; t + 2 < a.length; t += 3) if (!rider(a[t]) && !rider(a[t + 1]) && !rider(a[t + 2])) keep.push(a[t], a[t + 1], a[t + 2]);
+      out = new THREE.BufferAttribute(a instanceof Uint32Array ? new Uint32Array(keep) : new Uint16Array(keep), 1);
+    }
+    this.noRider.set(model, out);
+    return out;
+  }
+  private readonly noRider = new Map<number, THREE.BufferAttribute | null>();
+
+  /** Someone at the wheel of `slot` (Quality.lifeDriver's drivers, src/npc/driver.ts): the player in their own car, a
+   *  car taken from the street its driver as the street drew them; `sex` -1 nobody. The geometry and the materials are
+   *  made once a sex, the meshes once a slot */
+  private driverOf(vm: VehMesh, slot: number, sex: number): void {
+    if (vm.sex === sex) return;
+    for (const m of vm.drv) m.visible = false;
+    vm.sex = sex;
+    vm.drv = [];
+    if (sex < 0 || !this.kit.driver) return;
+    for (const cut of [false, true]) {
+      const key = sex * 2 + (cut ? 1 : 0);
+      let d = this.drvKit.get(key);
+      if (d === undefined) { d = this.kit.driver(this.u, sex, cut); this.drvKit.set(key, d); }
+      if (!d) continue;
+      const name = `drv${slot}_${key}`;
+      let m = this.drvMesh.get(name);
+      if (!m) { m = this.mesh(name, alias(d.geom, VEH_AT + slot * 3), d.mat, cut ? 1 : 0); this.drvMesh.set(name, m); }
+      vm.drv.push(m);
+    }
+  }
+  private readonly drvKit = new Map<number, { geom: THREE.InstancedBufferGeometry; mat: THREE.Material } | null>();
+  private readonly drvMesh = new Map<string, THREE.Mesh>();
+
+  private personMesh(k: number, variant: number, skel: number): PedMesh | null {
+    const have = this.ped.get(k);
+    if (have && have.variant === variant) return have;
+    if (have) this.drop(have.body, have.cut);
+    const kit = this.kit, ppl = kit.ppl;
+    if (!ppl || !kit.person) return null;
+    const levels = ppl.lods[variant];
+    if (!levels) return null;
+    // the nearest level the preset has (the close one skins as the near one does)
+    const level = levels[3] ? 3 : levels[0] ? 0 : levels[1] ? 1 : 2;
+    const geom = levels[level];
+    if (!geom) return null;
+    const ml = level === 3 ? 0 : level;
+    const mat = (cut: boolean) => {
+      const key = `${ml}${cut}`;
+      let m = this.pedMat.get(key);
+      if (!m) { m = kit.person!(this.u, this.liveTex, ml, cut); this.pedMat.set(key, m); }
+      return m;
+    };
+    const at = PED_AT + k * 6;
+    const body = this.mesh(`ped${k}`, alias(geom, at), mat(false));
+    const cg = ppl.cuts[variant]?.[level] ?? null;
+    const cut = cg ? this.mesh(`pedcut${k}`, alias(cg, at), mat(true)) : null;
+    const p = { body, cut, variant, look: this.lookOf(variant) };
+    this.ped.set(k, p);
+    void skel;
+    return p;
+  }
+
+  /** a person's look (texels 3 .. 5 less the clip's, and the height) from a pedestrian of the variant in the street's
+   *  last snapshot; a plain one if none is about */
+  private lookOf(variant: number): Float32Array {
+    const out = new Float32Array([0, 0, 1, 0, pack(0.5, 0.1, 0.1), pack(0.1, 0.1, 0.3), pack(0.05, 0.05, 0.05), pack(0.3, 0.3, 0.3), pack(0.35, 0.2, 0.12), 0, pack(0.1, 0.1, 0.1), 0.5]);
+    const f = this.kit.snapshot();
+    if (!f) return out;
+    for (let level = 0; level < PED_LEVELS; level++) {
+      const b = B.ped + variant * PED_LEVELS + level;
+      const start = f[16 + b * 2], count = f[16 + b * 2 + 1];
+      if (!(count > 0)) continue;
+      const o = start * 4;
+      // D (y: look, z: height), E, F
+      out[0] = f[o + 12]; out[1] = f[o + 13]; out[2] = f[o + 14]; out[3] = f[o + 15];
+      out.set(f.subarray(o + 16, o + 24), 4);
+      return out;
+    }
+    return out;
+  }
+
+  /** a vehicle's meshes gone (its driver's kept for the slot, hidden), and its dented copy's bytes with them */
+  private dropVehicle(vm: VehMesh): void {
+    this.drop(vm.body, vm.glass);
+    for (const m of vm.drv) m.visible = false;
+    if (vm.bytes) memory.remove('game', vm.bytes);
+  }
+
+  private drop(a: THREE.Mesh, b: THREE.Mesh | null): void {
+    for (const m of [a, b]) if (m) { this.scene.remove(m); (m.geometry as THREE.BufferGeometry).dispose(); }
+  }
+
+  /** once a frame: the last two snapshots and where between them the frame is */
+  update(p: Float32Array, c: Float32Array, f: number, night: boolean): void {
+    const ox = c[S.ox], oy = c[S.oy], pox = p[S.ox], poy = p[S.oy];
+    const r = this.rec;
+    let dirty = false;
+    // ---- vehicles
+    this.seen.clear();
+    // (the player drawn in their own car's seat, as themselves: wasm/accra-phys rage.rs; its stand-in driver is not)
+    let seated = false;
+    for (let i = 0; i < c[S.nChr]; i++) if (c[CHR_OFF + i * CHR_REC + 6] === 3) seated = true;
+    for (let i = 0; i < c[S.nVeh]; i++) {
+      const o = VEH_OFF + i * VEH_REC, slot = c[o + V.slot], model = c[o + V.model];
+      const vm = this.vehicleMesh(slot, model);
+      if (!vm) continue;
+      this.seen.add(slot);
+      let po = -1;
+      for (let j = 0; j < p[S.nVeh]; j++) if (p[VEH_OFF + j * VEH_REC + V.slot] === slot) { po = VEH_OFF + j * VEH_REC; break; }
+      this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
+      this.q1.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
+      if (po >= 0) {
+        this.v0.set(p[po] + pox, p[po + 1], p[po + 2] - poy).lerp(this.v1, f);
+        this.q0.set(p[po + 3], p[po + 4], p[po + 5], p[po + 6]).slerp(this.q1, f);
+      } else { this.v0.copy(this.v1); this.q0.copy(this.q1); }
+      this.m4.compose(this.v0, this.q0, this.one);
+      vm.body.matrix.copy(this.m4);
+      vm.body.matrixWorldNeedsUpdate = true;
+      vm.body.visible = true;
+      if (vm.glass) { vm.glass.matrix.copy(this.m4); vm.glass.matrixWorldNeedsUpdate = true; vm.glass.visible = true; }
+      // (at the wheel: the player in their own car; a taken car's driver, a woman one time in three in a private car, as
+      // the street has it: wasm/accra-sim out.rs; nobody on a motorbike, whose rider is their own)
+      const paint = c[o + V.paint], role = c[o + V.role];
+      f32[0] = paint;
+      const woman = paint > 0 && (c[o + V.flags] & 4) === 0 && role <= 3 && (c[o + V.street] & 2) === 0 && hash32(u32[0]) % 3 === 0;
+      const mine = (c[o + V.flags] & 4) !== 0;
+      vm.speed = c[o + V.speed];
+      this.driverOf(vm, slot, role === 7 || (mine && seated) || !(mine || paint > 0) ? -1 : woman ? 1 : 0);
+      // (an okada nobody rides: its rider thrown off, or the player off it, is drawn without its model's own)
+      const ridden = role !== 7 || (c[o + V.flags] & 16) !== 0;
+      if (ridden !== vm.ridden) {
+        const full = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+        const ix = ridden ? full?.index : this.riderless(model);
+        if (ix) { vm.body.geometry.setIndex(ix); vm.ridden = ridden; }
+      }
+      for (const m of vm.drv) { m.matrix.copy(this.m4); m.matrixWorldNeedsUpdate = true; m.visible = true; }
+      const t = (VEH_AT + slot * 3) * 4;
+      r[t] = r[t + 1] = r[t + 2] = 0; r[t + 3] = Math.PI / 2;
+      r[t + 4] = r[t + 5] = r[t + 6] = 0; r[t + 7] = Math.PI / 2;
+      const flags = c[o + V.flags];
+      // (a car taken from the street keeps its paint and its taxi's colours: wasm/accra-phys traffic.rs)
+      r[t + 8] = c[o + V.paint] || PAINT[slot % PAINT.length];
+      r[t + 9] = ((flags & 1) | (c[o + V.street] & 2) | (night ? 4 : 0)) + 8 * model;
+      // (the street program's steering is to the left, the physics' to the right)
+      r[t + 10] = 2000 + Math.min(0.999, Math.max(0, -c[o + V.steer] / 1.4 + 0.5));
+      const spin = (po >= 0 ? p[po + V.spinF] + (c[o + V.spinF] - p[po + V.spinF]) * f : c[o + V.spinF]);
+      r[t + 11] = ((-spin % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      dirty = true;
+    }
+    // (a vehicle gone: its meshes go, so one spawned into its slot starts whole)
+    for (const [slot, vm] of this.veh) if (!this.seen.has(slot)) { this.dropVehicle(vm); this.veh.delete(slot); }
+    // ---- people
+    this.seen.clear();
+    const live = this.live, w = this.width;
+    for (let i = 0; i < c[S.nChr]; i++) {
+      const o = CHR_OFF + i * CHR_REC;
+      const variant = c[o + 4], skel = c[o + 5];
+      const pm = this.personMesh(i, variant, skel);
+      if (!pm) continue;
+      this.seen.add(i);
+      // the previous snapshot's record for this person (by their slot: people come and go), unless the record jumped (a
+      // cut: down to up)
+      let po = -1;
+      if (c[o + 7] < 0.5) for (let j = 0; j < p[S.nChr]; j++) if (p[CHR_OFF + j * CHR_REC + 8] === c[o + 8]) { po = CHR_OFF + j * CHR_REC; break; }
+      this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
+      this.q1.setFromAxisAngle(this.yAxis, c[o + 3]);
+      const g = po >= 0 ? f : 1;
+      if (po >= 0) {
+        this.v0.set(p[po] + pox, p[po + 1], p[po + 2] - poy).lerp(this.v1, g);
+        this.q0.setFromAxisAngle(this.yAxis, p[po + 3]).slerp(this.q1, g);
+      } else { this.v0.copy(this.v1); this.q0.copy(this.q1); }
+      this.m4.compose(this.v0, this.q0, this.one);
+      for (const m of [pm.body, pm.cut]) if (m) { m.matrix.copy(this.m4); m.matrixWorldNeedsUpdate = true; m.visible = true; }
+      // the live row: the rig's matrices, then this skeleton's translations in its own columns
+      const row = i * w * 4, src = o + CHR_HEAD, ps = po + CHR_HEAD;
+      for (let k = 0; k < ROWS_RIG; k++) live[row + k] = po >= 0 ? p[ps + k] + (c[src + k] - p[ps + k]) * g : c[src + k];
+      if (skel > 0) {
+        const col = row + (NB * 3 + (skel - 1) * NB) * 4;
+        for (let k = 0; k < NB * 4; k++) live[col + k] = po >= 0 ? p[ps + ROWS_RIG + k] + (c[src + ROWS_RIG + k] - p[ps + ROWS_RIG + k]) * g : c[src + ROWS_RIG + k];
+      }
+      // the record: placed at the origin unturned; the clip is the live row (a skeleton's rows sit `frames` apart)
+      const t = (PED_AT + i * 6) * 4, clip = i + skel * this.frames;
+      r.fill(0, t, t + 8);
+      r[t + 8] = clip; r[t + 9] = 1; r[t + 10] = 0; r[t + 11] = 0;
+      r[t + 12] = clip; r[t + 15] = -1e6;
+      if (c[o + 9] > 0.5) {
+        // (someone taken from the street: their own look, carried in the record)
+        r[t + 13] = c[o + 10]; r[t + 14] = c[o + 11] || 1;
+        r.set(c.subarray(o + 12, o + 20), t + 16);
+      } else {
+        r[t + 13] = pm.look[1]; r[t + 14] = pm.look[2] || 1;
+        r.set(pm.look.subarray(4, 12), t + 16);
+      }
+      dirty = true;
+    }
+    for (const [k, pm] of this.ped) if (!this.seen.has(k)) { pm.body.visible = false; if (pm.cut) pm.cut.visible = false; }
+    if (dirty) { this.recTex.needsUpdate = true; this.liveTex.needsUpdate = true; }
+    this.drawLoose(p, c, f);
+  }
+
+  /** the furniture knocked loose: its own model (its renderer's), placed by its body, its base under the body's centre */
+  private drawLoose(p: Float32Array, c: Float32Array, f: number): void {
+    this.looseN.clear();
+    const n = c[S.nBox], ox = c[S.ox], oy = c[S.oy], pox = p[S.ox], poy = p[S.oy];
+    for (let i = 0; i < n; i++) {
+      const o = BOX_OFF + i * BOX_REC, kind = c[o + 7];
+      if (kind < 10) continue;
+      const type = kind - 10, variant = c[o + 9], key = type * 256 + variant;
+      let m = this.loose.get(key);
+      if (m === undefined) {
+        m = this.debris(type, variant, 16);
+        // (every part of it on the layer street life draws on)
+        if (m) { m.traverse((x) => x.layers.set(this.layer)); this.scene.add(m); }
+        this.loose.set(key, m);
+      }
+      const k = this.looseN.get(key) ?? 0;
+      if (!m || k >= 16) continue;
+      this.looseN.set(key, k + 1);
+      this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
+      this.q1.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
+      // (the same body in the previous snapshot when it is there, as the bodies keep their order)
+      if (i < p[S.nBox] && p[o + 7] === kind) {
+        this.v0.set(p[o] + pox, p[o + 1], p[o + 2] - poy).lerp(this.v1, f);
+        this.q0.set(p[o + 3], p[o + 4], p[o + 5], p[o + 6]).slerp(this.q1, f);
+      } else { this.v0.copy(this.v1); this.q0.copy(this.q1); }
+      this.m4.compose(this.v0, this.q0, this.one).multiply(this.lift.makeTranslation(0, -c[o + 10], 0));
+      const place = (m.userData as Partial<DebrisPlacer>).place;
+      if (place) place(k, this.v0.set(0, 0, 0).applyMatrix4(this.m4), this.q0, c, o);
+      else (m as THREE.InstancedMesh).setMatrixAt(k, this.m4);
+    }
+    for (const [key, m] of this.loose) {
+      if (!m) continue;
+      const k = this.looseN.get(key) ?? 0, u = m.userData as Partial<DebrisPlacer>;
+      m.visible = k > 0;
+      if (u.count) u.count(k);
+      else { const im = m as THREE.InstancedMesh; im.count = k; im.instanceMatrix.needsUpdate = k > 0; }
+    }
+  }
+
+  /** a vehicle model's own vertices, normals (as floats), triangles and wheel vertices, for its damage in the worker */
+  baseOf(model: number): { pos: Float32Array; nrm: Float32Array; idx: Uint32Array; wheel: Uint8Array } | null {
+    const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model] ?? null;
+    if (!g || !g.index) return null;
+    const P = g.getAttribute('position') as THREE.BufferAttribute, N = g.getAttribute('normal') as THREE.BufferAttribute, M = g.getAttribute('aPM') as THREE.BufferAttribute;
+    const n = P.count, pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), wheel = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      pos[3 * i] = P.getX(i); pos[3 * i + 1] = P.getY(i); pos[3 * i + 2] = P.getZ(i);
+      nrm[3 * i] = N.getX(i); nrm[3 * i + 1] = N.getY(i); nrm[3 * i + 2] = N.getZ(i);
+      // (each vertex's part byte: its part, 128 a wheel's: wasm/accra-phys damage.rs)
+      wheel[i] = M ? M.getX(i) : 0;
+    }
+    return { pos, nrm, idx: Uint32Array.from(g.index.array as ArrayLike<number>), wheel };
+  }
+
+  /** where a broken lamp's or window's shards go (src/game/shards.ts) */
+  shards: Shards | null = null;
+
+  /** a vehicle's dented vertices and normals (wasm/accra-phys damage.rs) into its own copy of its model, and what of
+   *  its lamps and windows is broken */
+  dent(slot: number, model: number, pos: Float32Array, nrm: Float32Array, broken?: Uint8Array): void {
+    const vm = this.veh.get(slot);
+    if (!vm || vm.model !== model) return;
+    const g = vm.body.geometry as THREE.InstancedBufferGeometry;
+    if (!vm.dented) {
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      vm.dented = true;
+      // (its own copy of its model's vertices on the GPU from now on, until it goes; the panes, over the same vertices,
+      // follow the body)
+      memory.add('game', pos.byteLength + nrm.byteLength);
+      vm.bytes = pos.byteLength + nrm.byteLength;
+      if (vm.glass) for (const k of ['position', 'normal']) vm.glass.geometry.setAttribute(k, g.getAttribute(k));
+    } else {
+      const P = g.getAttribute('position') as THREE.BufferAttribute, N = g.getAttribute('normal') as THREE.BufferAttribute;
+      if (P.array.length !== pos.length) return;
+      (P.array as Float32Array).set(pos); P.needsUpdate = true;
+      (N.array as Float32Array).set(nrm); N.needsUpdate = true;
+    }
+    if (broken && broken.length === pos.length / 3) this.breakParts(vm, broken);
+  }
+
+  /** Lamps and windows newly broken: a lamp's lens drawn as the dark hollow behind it, unlit (the car's own copy of its
+   *  parts says closed glass there, dark and glossy, and of its atlas places none: a converted car's lamp takes its look
+   *  from its texture or its material's row whatever its part); a window's glass left out of the body's and the panes'
+   *  triangles; their shards thrown (at most 40 a dent) from the broken triangles, outwards and on with the car */
+  private breakParts(vm: VehMesh, b: Uint8Array): void {
+    const was = vm.broken;
+    let lamps = false, glass = false;
+    for (let i = 0; i < b.length; i++) if (b[i] && !(was && was[i])) { if (b[i] === 1) lamps = true; else glass = true; }
+    if (!lamps && !glass) return;
+    const g = vm.body.geometry as THREE.InstancedBufferGeometry;
+    const pm = (vm.parts ?? g.getAttribute('aPM')) as THREE.BufferAttribute;
+    const kinds = new Uint8Array(b.length);
+    for (let i = 0; i < b.length; i++) if (b[i] && !(was && was[i])) {
+      const p = pm.getX(i) & 31;
+      kinds[i] = b[i] === 2 ? 1 + SHARD_GLASS : 1 + (p === 8 ? SHARD_TAIL : p === 4 ? SHARD_SIGNAL : SHARD_HEAD);
+    }
+    if (lamps) {
+      if (!vm.parts) {
+        vm.parts = new THREE.BufferAttribute(new Uint8Array(pm.array as Uint8Array), 2);
+        g.setAttribute('aPM', vm.parts);
+        const uv = g.getAttribute('aUv') as THREE.BufferAttribute | undefined;
+        if (uv) g.setAttribute('aUv', new THREE.BufferAttribute((uv.array as Uint16Array).slice(), 2, uv.normalized));
+        const bytes = vm.parts.array.byteLength + (uv ? uv.array.byteLength : 0);
+        memory.add('game', bytes);
+        vm.bytes += bytes;
+      }
+      const a = vm.parts.array as Uint8Array;
+      const uv = g.getAttribute('aUv') as THREE.BufferAttribute | undefined, u = uv?.array as Uint16Array | undefined;
+      for (let i = 0; i < b.length; i++) if (b[i] === 1) {
+        a[2 * i] = (a[2 * i] & ~31) | 3;
+        if (u) u[2 * i] = u[2 * i + 1] = 0;
+      }
+      vm.parts.needsUpdate = true;
+      if (uv) uv.needsUpdate = true;
+    }
+    // the shards: from the newly broken triangles (the body's and the panes'), a few each, outwards along the
+    // triangle's face and on with the car
+    const P = g.getAttribute('position') as THREE.BufferAttribute;
+    const m = vm.body.matrix, sh = this.shards;
+    const fwd = this.v0.set(1, 0, 0).transformDirection(m).multiplyScalar(vm.speed * 0.6);
+    const ground = m.elements[13];
+    let thrown = 0;
+    const a = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), w = new THREE.Vector3();
+    const out = new THREE.Vector3();
+    for (const mesh of [vm.body, vm.glass]) {
+      if (!mesh) continue;
+      const idx = mesh.geometry.index;
+      if (!idx) continue;
+      const src = idx.array, keep: number[] = [];
+      for (let t = 0; t + 2 < src.length; t += 3) {
+        const i0 = src[t], i1 = src[t + 1], i2 = src[t + 2];
+        const k = kinds[i0] || kinds[i1] || kinds[i2];
+        if (k && sh && thrown < 40 && sh.random() < 0.5) {
+          a.set(P.getX(i0) + P.getX(i1) + P.getX(i2), P.getY(i0) + P.getY(i1) + P.getY(i2), P.getZ(i0) + P.getZ(i1) + P.getZ(i2)).multiplyScalar(1 / 3);
+          e1.set(P.getX(i1) - P.getX(i0), P.getY(i1) - P.getY(i0), P.getZ(i1) - P.getZ(i0));
+          e2.set(P.getX(i2) - P.getX(i0), P.getY(i2) - P.getY(i0), P.getZ(i2) - P.getZ(i0));
+          n.crossVectors(e1, e2).normalize().transformDirection(m);
+          // (outwards from the car's middle: a triangle's winding does not say which way its face is)
+          w.copy(a).applyMatrix4(m);
+          const s = 0.8 + 1.8 * sh.random();
+          if (n.dot(out.set(w.x - m.elements[12], 0, w.z - m.elements[14])) < 0) n.negate();
+          sh.add(w.x, w.y, w.z, fwd.x + n.x * s + (sh.random() - 0.5), 0.6 + n.y * s + sh.random(), fwd.z + n.z * s + (sh.random() - 0.5), ground, k - 1);
+          thrown++;
+        }
+        // (broken glass's triangles left out)
+        if (!(b[i0] === 2 || b[i1] === 2 || b[i2] === 2)) keep.push(i0, i1, i2);
+      }
+      if (glass && keep.length < src.length) mesh.geometry.setIndex(new THREE.BufferAttribute(src instanceof Uint32Array ? new Uint32Array(keep) : new Uint16Array(keep), 1));
+    }
+    vm.broken = b;
+  }
+
+  get drawn(): number { return this.veh.size + this.ped.size; }
+}

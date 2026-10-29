@@ -18,6 +18,7 @@ import { sigClock } from '../render/kit/streetMaterial';
 import { kitGeometry, shareGeometry } from '../render/streetLights';
 import { warmPrograms } from '../render/warm';
 import type { Signals } from './signals';
+import { broken } from '../game/broken';
 
 const CELL = 256;
 /** the camera moves this far (m) before the poles in range are gathered again */
@@ -32,7 +33,46 @@ const HS = 20;
 /** the angle between two headings (radians) */
 const turn = (a: number, b: number) => Math.abs(((((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
 
-interface PoleBuild { x: number; y: number; z: number; rot: number; arch: number; key?: number; sets: { face: number; tim: number[] }[] }
+/** a pole as the sites make it: where (local metres, its foot's height), its turn, its archetype (0..2 a mast of 2..4
+ *  heads, 3 a corner post), and its heads */
+export interface PoleBuild { x: number; y: number; z: number; rot: number; arch: number; key?: number; sets: { face: number; tim: number[] }[] }
+
+/** The poles of the signal sites: a mast where a head hangs over the road, and the posts within 2.5 m of each other
+ *  as one post with its heads round it (a placed light says its own). Drawn here on High and Ultra; on every preset
+ *  the game's collision (src/game/game.ts) stands one at each. */
+export function signalPoleSites(sig: Signals, ground: (x: number, y: number) => number): PoleBuild[] {
+  const poles: PoleBuild[] = [];
+  sig.sites.forEach((s, si) => {
+    if (s.dead) return;
+    const cyc = sig.cycle[si];
+    const timing = (ai: number) => {
+      const st = s.approaches[ai].stage, g = sig.greenStart(si, st);
+      return [cyc, (((g - s.offset) % cyc) + cyc) % cyc, s.stages[st]];
+    };
+    const posts: PoleBuild[] = [];
+    for (const h of s.heads) {
+      const a = s.approaches[h.a];
+      if (!a) continue;
+      const z = ground(h.x, h.y) + (h.sw ? 0.18 : 0), face = (h.hd * Math.PI) / 180, tim = timing(h.a);
+      if (h.mast) {
+        const n = Math.max(2, Math.min(4, h.sets ?? a.lanes));
+        poles.push({ x: h.x, y: h.y, z, rot: face, arch: n - 2, sets: Array.from({ length: n }, () => ({ face, tim })) });
+        continue;
+      }
+      let p = h.pole !== undefined ? posts.find((c) => c.key === h.pole)
+        : posts.find((c) => c.key === undefined && c.sets.length < 4 && Math.hypot(c.x - h.x, c.y - h.y) < 2.5);
+      if (!p) {
+        p = { x: h.x, y: h.y, z, rot: face, arch: 3, key: h.pole, sets: [] };
+        posts.push(p);
+        poles.push(p);
+      }
+      // (the city's second head the same way on one post shows nothing more)
+      if (h.pole === undefined && p.sets.some((q) => turn(q.face, face) < 0.35)) continue;
+      p.sets.push({ face, tim });
+    }
+  });
+  return poles;
+}
 
 export class SignalPoles {
   readonly group = new THREE.Group();
@@ -92,43 +132,27 @@ export class SignalPoles {
       return w;
     }), true);
     this.build();
+    // (a pole the game knocked down is left out from the next gathering on)
+    broken.onChange(() => { this.lastX = Infinity; });
+  }
+
+  /** a knocked-down pole of an archetype as the game's debris (src/game/draw.ts): the pole without its heads */
+  debrisMesh(arch: number, cap: number): THREE.InstancedMesh {
+    const g = shareGeometry(this.poleMeshes[Math.max(0, Math.min(3, arch))].geometry);
+    g.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4));
+    const m = new THREE.InstancedMesh(g, this.poleMeshes[0].material, cap);
+    m.count = 0;
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.name = 'props';
+    return m;
   }
 
   /** every pole and head, flat, and a grid over the poles (at construction and when the sites change) */
   private build(): void {
-    const sig = this.signals;
-    this.built = sig.version;
+    this.built = this.signals.version;
     this.lastX = Infinity;
-    const poles: PoleBuild[] = [];
-    sig.sites.forEach((s, si) => {
-      if (s.dead) return;
-      const cyc = sig.cycle[si];
-      const timing = (ai: number) => {
-        const st = s.approaches[ai].stage, g = sig.greenStart(si, st);
-        return [cyc, (((g - s.offset) % cyc) + cyc) % cyc, s.stages[st]];
-      };
-      const posts: PoleBuild[] = [];
-      for (const h of s.heads) {
-        const a = s.approaches[h.a];
-        if (!a) continue;
-        const z = this.ground(h.x, h.y) + (h.sw ? 0.18 : 0), face = (h.hd * Math.PI) / 180, tim = timing(h.a);
-        if (h.mast) {
-          const n = Math.max(2, Math.min(4, h.sets ?? a.lanes));
-          poles.push({ x: h.x, y: h.y, z, rot: face, arch: n - 2, sets: Array.from({ length: n }, () => ({ face, tim })) });
-          continue;
-        }
-        let p = h.pole !== undefined ? posts.find((c) => c.key === h.pole)
-          : posts.find((c) => c.key === undefined && c.sets.length < 4 && Math.hypot(c.x - h.x, c.y - h.y) < 2.5);
-        if (!p) {
-          p = { x: h.x, y: h.y, z, rot: face, arch: 3, key: h.pole, sets: [] };
-          posts.push(p);
-          poles.push(p);
-        }
-        // (the city's second head the same way on one post shows nothing more)
-        if (h.pole === undefined && p.sets.some((q) => turn(q.face, face) < 0.35)) continue;
-        p.sets.push({ face, tim });
-      }
-    });
+    const poles = signalPoleSites(this.signals, this.ground);
     let nh = 0;
     for (const p of poles) nh += p.sets.length;
     this.count = poles.length;
@@ -187,6 +211,7 @@ export class SignalPoles {
         for (let t = this.cellStart[c]; t < this.cellStart[c + 1]; t++) {
           const p = this.cellItems[t], dx = this.pos[p * 2] - x, dy = this.pos[p * 2 + 1] - y;
           if (dx * dx + dy * dy > R2) continue;
+          if (broken.count && broken.near(this.pos[p * 2], this.pos[p * 2 + 1])) continue;
           const pm = this.poleMeshes[this.pole[p * PS + 16]];
           if (pm.count >= POLE_CAP) continue;
           const h0 = this.pole[p * PS + 17], hn = this.pole[p * PS + 18];

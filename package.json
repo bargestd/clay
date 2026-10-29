@@ -13,6 +13,7 @@
     "data": "cd pipeline && uv run python -m accra_pipeline.run",
     "textures": "cd pipeline && uv run python -m accra_pipeline.textures",
     "wasm": "node tools/build-wasm.mjs",
+    "graphs": "node tools/graph/build.mjs",
     "shots": "node tools/shots.mjs",
     "bench": "node tools/bench.mjs",
     "deploy": "node tools/deploy.mjs"
@@ -21,6 +22,7 @@
     "node": ">=22.12"
   },
   "dependencies": {
+    "@xyflow/react": "12.12.0",
     "earcut": "3.2.4",
     "lucide-react": "1.16.0",
     "n8ao": "2.0.1",

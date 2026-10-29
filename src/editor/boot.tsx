@@ -13,6 +13,9 @@ import { frameTick } from './frame';
 import { BlocksModal } from './ui/BlocksModal';
 import { CreditsModal } from './ui/Credits';
 import { PeopleModal } from './ui/PeopleLibrary';
+import { GraphModal } from './ui/GraphEditor';
+import { VehiclesModal } from './ui/VehiclesLibrary';
+import { HumansModal } from './ui/HumansLibrary';
 import { ReloadVeil } from './reloadCanvas';
 import { installWhiteBox } from './whitebox';
 import { useTools } from './tools';
@@ -45,6 +48,9 @@ export function boot(host: EditorHost, api: Api): void {
       <BlocksModal />
       <CreditsModal />
       <PeopleModal />
+      <GraphModal />
+      <VehiclesModal />
+      <HumansModal />
       <ReloadVeil />
     </StrictMode>,
   );

@@ -15,6 +15,7 @@ import type { FuelEdit } from '../fuel/types';
 import type { EntityBase } from '@sculptor/core/types';
 import type { DrawnRoadsResult } from './drawnRoads';
 import type { SculptData } from '../gen/sculpt';
+import type { CollideChunk } from '../game/shared';
 
 /** what a chunk job builds: buildings, the road base (surfaces, decals, bridges), the LOD0 street detail or (M5) compound walls and gates;
  *  'hdetail': the small parts of the chunk's authored buildings (mullions, frames, sills, rails), asked for near the camera only;
@@ -23,7 +24,9 @@ import type { SculptData } from '../gen/sculpt';
  *  and `cj` the chunk's key (ci * 4096 + cj), `file` its placement pack */
 /** 'lines': a chunk's drains and hedges drawn in the editor (src/gen/lines.ts); the layer brings its own sites, the job's
  *  `cj` is the chunk's key (ci * 4096 + cj) */
-export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines';
+/** 'collide': the chunk as collision for the game (src/gen/collide.ts); its `file` is the buildings', roads' and walls'
+ *  packs joined by '|' */
+export type LayerKind = 'buildings' | 'roads' | 'detail' | 'walls' | 'bdetail' | 'hdetail' | 'landmark' | 'veg' | 'lines' | 'collide';
 
 export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData; detail: Bounds; chunk: number; workerIndex: number; m5?: boolean; hero?: boolean;
   /** authored buildings as face records (Quality.heroPack) */ heroPack?: boolean;
@@ -31,7 +34,9 @@ export interface GenInit { type: 'init'; dataRoot: string; terrain: TerrainData;
   /** the fuel stations' kit (Quality.fuel; default off) */ fuel?: boolean;
   /** road wear (Quality.roadWear): carriageways and kerbs carry road coordinates for the shader */ wear?: boolean;
   /** median islands (Quality.medians): off leaves them out of the road meshes */ medians?: boolean;
-  /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number }
+  /** share of the plants kept (Quality.vegDensity) */ vegDensity?: number;
+  /** the gates as records for the instanced models (Quality.gates > 0), not in the walls' mesh */ gates?: boolean;
+  /** the shops' gates as records for the models (Quality.shopGates > 0) */ shops?: boolean }
 export interface GenChunk { type: 'chunk'; id: number; ci: number; cj: number; file: string; kind: LayerKind }
 export interface GenCancel { type: 'cancel'; id: number }
 /** placed structures' zones: the road base leaves the pipeline's decks under them out (src/gen/roads.ts setRoadZones) */
@@ -71,6 +76,8 @@ export interface GenChunkResult {
   veg?: VegChunk | null;
   /** the drains and hedges of a 'lines' job */
   lines?: LinesChunk | null;
+  /** the collision of a 'collide' job */
+  collide?: CollideChunk | null;
   road: RoadBase | null;
   detail: RoadDetail | null;
   fetchMs: number;      // pack fetch + decompress + decode (0 when cached)

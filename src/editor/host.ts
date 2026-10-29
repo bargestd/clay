@@ -3,12 +3,13 @@
 // else. Systems that load later (the sea, street life, the vegetation) are getters that answer null until they exist.
 // Map coordinates are local metres, x east and y north; three.js coordinates are X east, Y up, Z = -north.
 import type { BedShape } from '../render/water/seaBed';
+import type { CameraView } from '../game/game';
 import type * as THREE from 'three';
 import type { FreeCamera } from '../camera/freecam';
 import type { MouseNav } from '../camera/mouseNav';
 import type { Quality } from '../core/quality';
 import type { Bookmark, Landmark, Manifest, Place } from '../data/manifest';
-import type { WorldEdits } from '../data/worldEdits';
+import type { FurnEdit, WorldEdits } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
 import type { Frame } from '../geo/frame';
 import type { StreetLife } from '../npc/life';
@@ -40,6 +41,10 @@ import type { GenPool } from '../workers/pool';
 import type { PlacedPoles } from '../traffic/placedPoles';
 import type { Flags } from '../render/flags/flags';
 import type { RoadSigns } from '../render/signs/signs';
+import type { Props } from '../render/props';
+import type { Gates } from '../render/gates';
+import type { Signals } from '../traffic/signals';
+import type { HeadEdits } from '../traffic/headEdits';
 import type { LandmarkFlags } from '../render/flags/landmarkFlags';
 
 /** what the status bar shows about the flight, read twice a second */
@@ -62,6 +67,10 @@ export interface FlightReadout {
 export interface EditorHost {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
+  /** drawn over the finished frame (after the sea's composite and the grade), with no depth, while it is visible (the
+   *  editor shows it while editing): the editor's gizmo, selection box, brush ring, outlines and handles, which must
+   *  show over the water and under it */
+  readonly overlay: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly canvas: HTMLCanvasElement;
   readonly q: Quality;
@@ -101,6 +110,10 @@ export interface EditorHost {
   flags: Flags | null;
   /** the road signs (src/render/signs; Quality.roadSigns 0: none): the editor's placed ones as a group */
   signs: RoadSigns | null;
+  /** the city's street furniture as drawn (src/render/props.ts), its signals (null until signals.json is in) and their
+   *  heads as the editor changed them (src/traffic/headEdits.ts), and its junction boards made again with the editor's
+   *  changes (src/render/signs/roadside.ts) */
+  streetBits: { props: Props; gates: Gates | null; signals(): Signals | null; heads(): HeadEdits | null; setBoards(edits: Record<string, FurnEdit> | undefined): void };
   landmarkFlags: LandmarkFlags | null;
   /** the ambient sound (src/sound/ambience.ts: the sounds placed and the weather's); null with Quality.sounds 0 */
   ambience: Ambience | null;
@@ -156,11 +169,22 @@ export interface EditorHost {
   onAreas(areas: AreaEdit[]): void;
   /** called every frame while the editor is mounted (it must stay cheap: a few uniforms, no allocation) */
   setFrameHook(fn: ((dt: number) => void) | null): void;
+  /** the game held still while a window covers the whole view (the editor's modals: src/editor/hold.ts): `why` names
+   *  who holds it, and it draws and moves nothing until every hold is let go (main.ts) */
+  hold(why: string, on: boolean): void;
   /** one of the city's own layers (buildings, roads, street detail, trees, walls, power lines, signals) shown or hidden
    *  as a whole, what is loaded and what streams in later (src/stream/cityLayers.ts); nothing a frame either way */
   cityLayer(name: CityLayer, shown: boolean): void;
   /** what a city layer holds now: chunks loaded, their triangles and things, its props */
   cityLayerStats(name: CityLayer): CityLayerStats;
+  /** whose camera the view is (src/game/game.ts CameraView): the game's, following the player, or the editor's, flying
+   *  free while the game runs on with its keys off; `get` is null while the game is not running. `on` is one
+   *  function for the page's life (a React store's subscribe), told of a change of camera and of the game starting or
+   *  stopping */
+  readonly gameCamera: { get(): CameraView | null; set(v: CameraView): void; on(f: () => void): () => void };
+  /** play (the toolbar's Play): the game started, the player on foot at the road nearest where the camera looks, with
+   *  the game's camera; already running, the game's camera back on the player */
+  play(): void;
 }
 
 let current: EditorHost | null = null;

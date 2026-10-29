@@ -1,0 +1,218 @@
+// The physics' numbers that matter, tunable while the game runs (Kobina, 26 Oct 2026: "let's build playgrounds for
+// testing the human to human rage and crash impacts. with toggle values setters and slider to control every physics
+// variable that matters"): one table, each number with its group, a name, its unit, its default (what the game plays
+// with: the constants it had), the range a slider gives it, its step and what it does. The editor's Playground window
+// (src/editor/ui/Playground.tsx) draws its sliders and switches from `tune_info`; a value set there is read by the
+// physics on its next step, or (marked "at spawn") by what is made next.
+//
+// The values live in a static table of atomics, initialised with the defaults at build time, so code that never sees
+// the game (the native examples) reads the defaults too. A read is a plain load in wasm (one thread, relaxed order).
+//
+// Cost: a load per use (a few dozen a vehicle or a person a step); nothing allocated; `tune_info` builds its JSON once
+// a session, when the window asks.
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use wasm_bindgen::prelude::*;
+
+/// one number: its key (stable, for presets), group, name, unit, default, range, step, when it takes effect (0 at
+/// once, 1 for what is spawned next), a switch (0 or 1) or not, and what it does
+pub struct Def {
+    pub key: &'static str,
+    pub group: &'static str,
+    pub label: &'static str,
+    pub unit: &'static str,
+    pub def: f32,
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+    pub spawn: bool,
+    pub switch: bool,
+    pub doc: &'static str,
+}
+
+macro_rules! tunables {
+    ($( $id:ident = $group:literal, $key:literal, $label:literal, $unit:literal, $def:expr, [$min:expr, $max:expr, $step:expr] $(, $flag:ident)?; $doc:literal )*) => {
+        /// the tunables, in the table's order
+        #[derive(Clone, Copy, Debug)]
+        #[repr(usize)]
+        #[allow(non_camel_case_types)]
+        pub enum T { $($id),* }
+        pub const DEFS: &[Def] = &[ $( Def { key: $key, group: $group, label: $label, unit: $unit, def: $def, min: $min, max: $max, step: $step,
+            spawn: tunables!(@spawn $($flag)?), switch: tunables!(@switch $($flag)?), doc: $doc } ),* ];
+    };
+    (@spawn spawn) => { true };
+    (@spawn switch) => { false };
+    (@spawn) => { false };
+    (@switch switch) => { true };
+    (@switch spawn) => { false };
+    (@switch) => { false };
+}
+
+tunables! {
+    // ---- vehicles (vehicle.rs)
+    Power = "Vehicles", "veh.power", "Engine power", "x", 1.0, [0.2, 3.0, 0.05]; "The engines' torque, as a share of each role's own (a sedan's is a Corolla's)."
+    ThrottleOn = "Vehicles", "veh.throttleOn", "Throttle down", "/s", 3.0, [0.5, 30.0, 0.5]; "How fast the throttle pedal follows W: full in 1/this seconds."
+    ThrottleOff = "Vehicles", "veh.throttleOff", "Throttle up", "/s", 8.0, [0.5, 30.0, 0.5]; "How fast the throttle pedal comes up when W is let go."
+    BrakeG = "Vehicles", "veh.brakeG", "Brakes", "g", 0.95, [0.2, 1.6, 0.05]; "The brakes at full pedal, as a share of the vehicle's weight (0.95 g: a road car's emergency stop)."
+    BrakeOn = "Vehicles", "veh.brakeOn", "Brake down", "/s", 8.0, [0.5, 30.0, 0.5]; "How fast the brake pedal follows S: full in 1/this seconds."
+    BrakeOff = "Vehicles", "veh.brakeOff", "Brake up", "/s", 8.0, [0.5, 30.0, 0.5]; "How fast the brake pedal comes up."
+    Coast = "Vehicles", "veh.coast", "Engine braking", "m/s2", 0.85, [0.0, 3.0, 0.05]; "Off the throttle in gear, how hard the engine and gearbox hold the car back at idle's revs."
+    CoastRevs = "Vehicles", "veh.coastRevs", "Engine braking, revs", "m/s2", 0.6, [0.0, 3.0, 0.05]; "More of it at the redline's revs."
+    Roll = "Vehicles", "veh.roll", "Rolling resistance", "", 0.012, [0.0, 0.06, 0.002]; "The tyres' rolling resistance, as a share of each one's load."
+    Drag = "Vehicles", "veh.drag", "Air drag", "x", 1.0, [0.0, 3.0, 0.05]; "The air's drag, as a share of each role's own."
+    Grip = "Vehicles", "veh.grip", "Tyre grip", "mu", 1.05, [0.3, 2.0, 0.05]; "The tyres' friction on what they stand on (1.05: dry asphalt)."
+    SteerRate = "Vehicles", "veh.steerRate", "Steering speed", "rad/s", 2.5, [0.5, 10.0, 0.1]; "How fast the wheel turns towards what is asked (back to the middle a little faster)."
+    SteerLock = "Vehicles", "veh.steerLock", "Steering lock", "x", 1.0, [0.3, 2.0, 0.05]; "The steering's lock, as a share of each role's own."
+    SuspHz = "Vehicles", "veh.suspHz", "Suspension stiffness", "Hz", 1.6, [0.6, 4.0, 0.1]; "The springs' natural frequency (a road car: 1.2 to 1.8 Hz; the okada's is a quarter more)."
+    SuspDamp = "Vehicles", "veh.suspDamp", "Suspension damping", "of critical", 0.35, [0.05, 1.5, 0.05]; "The dampers, as a share of critical damping."
+    AntiRoll = "Vehicles", "veh.antiRoll", "Anti-roll bars", "x spring", 0.6, [0.0, 2.0, 0.05]; "The anti-roll bars' rate, as a share of the springs'."
+    Mass = "Vehicles", "veh.mass", "Mass", "x", 1.0, [0.3, 3.0, 0.05], spawn; "Each role's mass, as a share of its own (a sedan 1,300 kg). For vehicles spawned after."
+    DriftOn = "Vehicles", "veh.driftOn", "Drift with S and a turn", "", 1.0, [0.0, 1.0, 1.0], switch; "S with the wheel turned at speed is a drift (the rear lets go) rather than only the brakes."
+    DriftSpeed = "Vehicles", "veh.driftSpeed", "Drift from", "m/s", 10.0, [2.0, 30.0, 0.5]; "The speed a drift can start above."
+    DriftBrake = "Vehicles", "veh.driftBrake", "Brakes lost in a drift", "", 0.67, [0.0, 1.0, 0.01]; "How much of the brakes a drift takes away."
+    DriftGrip = "Vehicles", "veh.driftGrip", "Rear grip lost in a drift", "", 0.55, [0.0, 1.0, 0.01]; "How much of the rear tyres' side grip a drift takes away."
+    RiderThrow = "Vehicles", "veh.riderThrow", "Okada riders thrown off", "", 1.0, [0.0, 1.0, 1.0], switch; "A hard hit throws a street okada's rider off it as a ragdoll, and the bike falls."
+    // ---- people on foot (character.rs, lib.rs)
+    Walk = "On foot", "foot.walk", "Walking pace", "m/s", 2.9, [0.5, 6.0, 0.1]; "The player's pace with a direction held (a jog's)."
+    Sprint = "On foot", "foot.sprint", "Sprinting pace", "m/s", 5.2, [1.0, 10.0, 0.1]; "The player's pace with Shift held."
+    StepOn = "On foot", "foot.stepOn", "Step up kerbs", "", 1.0, [0.0, 1.0, 1.0], switch; "Stopped against a kerb or a step, the person is lifted onto it."
+    Step = "On foot", "foot.step", "Highest step", "m", 0.4, [0.05, 1.0, 0.01]; "The highest kerb or step walked up without a thought."
+    ClimbMax = "On foot", "foot.climbMax", "Steepest slope", "deg", 50.0, [10.0, 80.0, 1.0]; "The steepest slope a person can go up at all."
+    SlopeSlow = "On foot", "foot.slopeSlow", "Uphill slowing", "", 1.2, [0.0, 4.0, 0.05]; "Uphill a person goes at 1 - this x the slope's grade of the pace (at least a quarter)."
+    ScrambleOn = "On foot", "foot.scrambleOn", "Hands on steep slopes", "", 1.0, [0.0, 1.0, 1.0], switch; "Up a slope steeper than the angle below, on hands and feet."
+    Scramble = "On foot", "foot.scramble", "Hands from", "deg", 27.0, [5.0, 60.0, 1.0]; "How steep a slope must be for the hands to come down."
+    ScrambleV = "On foot", "foot.scrambleV", "Scrambling pace", "m/s", 0.9, [0.1, 3.0, 0.05]; "How fast up a slope on hands and feet."
+    CrawlV = "On foot", "foot.crawlV", "Crawling pace", "m/s", 0.5, [0.1, 2.0, 0.05]; "How fast on hands and knees (Ctrl)."
+    JumpV = "On foot", "foot.jumpV", "Jump", "m/s", 3.7, [0.0, 10.0, 0.1]; "How fast the feet leave the ground (3.7 m/s: 0.7 m up)."
+    HardLand = "On foot", "foot.hardLand", "Hard landing from", "m/s", 6.5, [1.0, 20.0, 0.5]; "A fall faster than this lands hard (the landing clip)."
+    Gravity = "World", "world.gravity", "Gravity", "m/s2", 9.81, [1.0, 20.0, 0.1]; "Gravity, for everything the physics moves."
+    // ---- knocked down: the active ragdoll (ragdoll.rs, character.rs, lib.rs)
+    HitMin = "Knocked down", "rag.hitMin", "Knocked from", "m/s", 1.5, [0.0, 10.0, 0.1]; "A vehicle slower than this passes through someone without touching them."
+    Shove = "Knocked down", "rag.shove", "Only staggered below", "m/s", 2.6, [0.0, 10.0, 0.1]; "A vehicle slower than this staggers someone back (the shoved clip) rather than knocking them down."
+    StaggerOn = "Knocked down", "rag.staggerOn", "Stagger clip", "", 1.0, [0.0, 1.0, 1.0], switch; "Below the speed above: the shoved clip (off: the balance behaviour stands it out)."
+    StrikeLegs = "Knocked down", "rag.strikeLegs", "Legs swept", "x", 1.0, [0.0, 2.0, 0.05]; "How much of the vehicle's speed the legs take when struck (1: the bumper's)."
+    StrikeBody = "Knocked down", "rag.strikeBody", "Upper body carried", "x", 1.0, [0.0, 3.0, 0.05]; "How much of it the hips, trunk, arms and head take (1: a half at the hips down to a tenth at the head)."
+    StrikeLift = "Knocked down", "rag.strikeLift", "Lift off the bonnet", "/m/s", 0.07, [0.0, 0.3, 0.005]; "The hips' upward speed from the bonnet's edge, a share of the vehicle's speed."
+    StruckT = "Knocked down", "rag.struckT", "Struck for", "s", 0.45, [0.05, 2.0, 0.05]; "How long the struck behaviour (legs gone, arms braced) lasts before the fall."
+    StruckLegs = "Knocked down", "rag.struckLegs", "Struck: legs", "", 0.03, [0.0, 1.0, 0.01]; "The legs' muscles, struck."
+    StruckArms = "Knocked down", "rag.struckArms", "Struck: arms", "", 0.6, [0.0, 1.0, 0.01]; "The arms' muscles bracing, struck."
+    FallLegs = "Knocked down", "rag.fallLegs", "Falling: legs", "", 0.22, [0.0, 1.0, 0.01]; "The legs' muscles, falling (knees bent)."
+    FallTrunk = "Knocked down", "rag.fallTrunk", "Falling: trunk", "", 0.35, [0.0, 1.0, 0.01]; "The trunk's muscles, falling."
+    FallArms = "Knocked down", "rag.fallArms", "Falling: arms", "", 0.6, [0.0, 1.0, 0.01]; "The arms' muscles reaching out to break the fall."
+    GroundMin = "Knocked down", "rag.groundMin", "Down at least", "s", 0.7, [0.0, 10.0, 0.1]; "How long someone lies curled and stirring, at the least."
+    GroundPer = "Knocked down", "rag.groundPer", "Down longer", "s per m/s", 0.12, [0.0, 1.0, 0.01]; "And more by how hard they were hit."
+    GroundMax = "Knocked down", "rag.groundMax", "Down at most", "s", 3.0, [0.0, 20.0, 0.1]; "How long at the most (before the limp and the get-up)."
+    Limp = "Knocked down", "rag.limp", "Limp tone", "x", 1.0, [0.0, 5.0, 0.1]; "The little tone left lying still."
+    GetUpWait = "Knocked down", "rag.getUpWait", "Lies still for", "s", 0.6, [0.0, 10.0, 0.1]; "How long limp before getting up."
+    RiseClips = "Knocked down", "rag.riseClips", "Get-up clips", "", 1.0, [0.0, 1.0, 1.0], switch; "Up by Mixamo's get-ups (off: the lying pose blended into standing)."
+    RiseRate = "Knocked down", "rag.riseRate", "Get-up speed", "x", 1.3, [0.3, 4.0, 0.05]; "How fast the get-up clips play."
+    Muscle = "Knocked down", "rag.muscle", "Muscles", "x", 1.0, [0.0, 4.0, 0.05]; "Every muscle's stiffness and damping."
+    Assist = "Knocked down", "rag.assist", "Balance", "x", 1.0, [0.0, 4.0, 0.05]; "The upright assist that stands out a shove (gravity's pull is about a third of it)."
+    AssistFade = "Knocked down", "rag.assistFade", "Balance lasts", "s", 1.5, [0.1, 10.0, 0.1]; "Over how long the balance assist fades to a quarter."
+    StandOut = "Knocked down", "rag.standOut", "Stood out after", "s", 1.6, [0.2, 10.0, 0.1]; "Still on their feet this long after a shove: back into the clips."
+    RagFriction = "Knocked down", "rag.friction", "Body friction", "", 0.9, [0.0, 2.0, 0.05], spawn; "The ragdoll's bodies' friction. For people knocked down after."
+    RagDamping = "Knocked down", "rag.damping", "Tumble damping", "", 0.6, [0.0, 5.0, 0.05], spawn; "How much the bodies' turning is held back. For people knocked down after."
+    RagMass = "Knocked down", "rag.mass", "Body mass", "x", 1.0, [0.3, 3.0, 0.05], spawn; "The ragdoll's mass (77 kg), as a share. For people knocked down after."
+    // ---- road rage (rage.rs, gesture.rs)
+    RageOn = "Road rage", "rage.on", "Watch for near misses and bumps", "", 1.0, [0.0, 1.0, 1.0], switch; "The physics looks for near misses and bumps, and the graphs answer them."
+    NearFast = "Road rage", "rage.fast", "Near miss from", "m/s", 6.0, [0.0, 30.0, 0.5]; "A vehicle passing at least this fast..."
+    NearClose = "Road rage", "rage.close", "Near miss within", "m", 1.5, [0.1, 5.0, 0.05]; "...within this of someone's side, not touching, is a near miss."
+    NearCool = "Road rage", "rage.cool", "Near miss again after", "s", 4.0, [0.0, 30.0, 0.5]; "No near miss for the same person again for this long."
+    BumpV = "Road rage", "rage.bumpV", "Bump from", "m/s", 0.8, [0.0, 5.0, 0.05]; "The player pushing into someone faster than this bumps them..."
+    BumpR = "Road rage", "rage.bumpR", "Bump within", "m", 0.85, [0.3, 3.0, 0.05]; "...when their middles are within this."
+    BumpCool = "Road rage", "rage.bumpCool", "Bump again after", "s", 1.2, [0.0, 10.0, 0.1]; "No bump for the same person again for this long."
+    Leave = "Road rage", "rage.leave", "Let go past", "m", 5.0, [1.0, 50.0, 0.5]; "Someone raged at who gets further than this is let go."
+    Turn = "Road rage", "rage.turn", "Turn to face", "rad/s", 4.0, [0.5, 20.0, 0.5]; "How fast someone raging turns to face who they rage at."
+    Fade = "Road rage", "rage.fade", "Gesture fade", "s", 0.25, [0.02, 2.0, 0.01]; "A gesture fades in and out over this."
+    // ---- damage (damage.rs, lib.rs, traffic.rs)
+    DentDv = "Damage", "dmg.dentDv", "Dent from", "m/s", 1.2, [0.0, 20.0, 0.1]; "A jolt in a vehicle's speed bigger than this dents it."
+    DentDepth = "Damage", "dmg.depth", "Dent depth", "x", 1.0, [0.0, 5.0, 0.05]; "How deep a jolt dents."
+    DentRadius = "Damage", "dmg.radius", "Dent width", "x", 1.0, [0.2, 4.0, 0.05]; "How wide."
+    MaxPush = "Damage", "dmg.maxPush", "Crumple at most", "m", 0.45, [0.0, 2.0, 0.01]; "No part of a body pushed in further than this."
+    BreakOn = "Damage", "dmg.breakOn", "Lamps and glass break", "", 1.0, [0.0, 1.0, 1.0], switch; "Lamps and windows in a dent shatter (off: they dent with the body)."
+    LampBreak = "Damage", "dmg.lampBreak", "Lamps break at", "m", 0.012, [0.0, 0.2, 0.001]; "A lamp pushed in this far anywhere breaks whole."
+    GlassBreak = "Damage", "dmg.glassBreak", "Glass breaks at", "m", 0.02, [0.0, 0.2, 0.001]; "A window's piece pushed in this far breaks whole."
+    TakeDv = "Damage", "dmg.takeDv", "Street car taken from", "m/s", 2.0, [0.0, 20.0, 0.1]; "A street car struck harder than this becomes the physics' (it slides, dents, its driver's gone)."
+}
+
+pub const N: usize = DEFS.len();
+
+static VALUES: [AtomicU32; N] = {
+    let mut a = [const { AtomicU32::new(0) }; N];
+    let mut i = 0;
+    while i < N {
+        a[i] = AtomicU32::new(DEFS[i].def.to_bits());
+        i += 1;
+    }
+    a
+};
+
+/// a tunable's value now
+#[inline]
+pub fn get(t: T) -> f32 {
+    f32::from_bits(VALUES[t as usize].load(Relaxed))
+}
+
+/// a switch's value now
+#[inline]
+pub fn on(t: T) -> bool {
+    get(t) >= 0.5
+}
+
+fn esc(s: &str, out: &mut String) {
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            _ => out.push(c),
+        }
+    }
+}
+
+/// The table as JSON: [{ key, group, label, unit, def, min, max, step, spawn, switch, doc }] in its order (an index is
+/// a tunable's number for set_tune)
+#[wasm_bindgen]
+pub fn tune_info() -> String {
+    let mut s = String::with_capacity(N * 260);
+    s.push('[');
+    for (i, d) in DEFS.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str("{\"key\":\"");
+        esc(d.key, &mut s);
+        s.push_str("\",\"group\":\"");
+        esc(d.group, &mut s);
+        s.push_str("\",\"label\":\"");
+        esc(d.label, &mut s);
+        s.push_str("\",\"unit\":\"");
+        esc(d.unit, &mut s);
+        s.push_str(&format!("\",\"def\":{},\"min\":{},\"max\":{},\"step\":{},\"spawn\":{},\"switch\":{},\"doc\":\"", d.def, d.min, d.max, d.step, d.spawn, d.switch));
+        esc(d.doc, &mut s);
+        s.push_str("\"}");
+    }
+    s.push(']');
+    s
+}
+
+/// tunable `k` set to `v` (clamped to its range); false when there is no such tunable
+#[wasm_bindgen]
+pub fn set_tune(k: u32, v: f32) -> bool {
+    let Some(d) = DEFS.get(k as usize) else { return false };
+    let v = if v.is_finite() { v.clamp(d.min, d.max) } else { d.def };
+    VALUES[k as usize].store(v.to_bits(), Relaxed);
+    true
+}
+
+/// tunable `k`'s value now (NaN: no such tunable)
+#[wasm_bindgen]
+pub fn get_tune(k: u32) -> f32 {
+    if (k as usize) < N { f32::from_bits(VALUES[k as usize].load(Relaxed)) } else { f32::NAN }
+}
+
+/// every tunable back to its default
+#[wasm_bindgen]
+pub fn tune_reset() {
+    for (i, d) in DEFS.iter().enumerate() {
+        VALUES[i].store(d.def.to_bits(), Relaxed);
+    }
+}

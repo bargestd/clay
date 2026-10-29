@@ -1,0 +1,24 @@
+/* The physics playgrounds' hub (/playground.html, hub.ts): a column of cards on the playgrounds' dark ground, in the
+   car editor's glass and type. */
+:root {
+  --bg: #0f1013; --card: #1a1b1f; --card-hi: #212228; --line: rgba(255, 255, 255, .09); --text: #d9dade; --strong: #f4f4f6;
+  --muted: #8d8f97; --accent: #e0703a; --off: #6c6e75;
+}
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, sans-serif; }
+#hub { max-width: 1080px; margin: 0 auto; padding: 32px 16px 48px; }
+.hub-head h1 { margin: 0 0 4px; font-size: 24px; font-weight: 600; color: var(--strong); }
+.hub-head p { margin: 0; color: var(--muted); }
+.hub-family { margin-top: 32px; }
+.hub-family h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--strong); }
+.hub-sub { margin: 2px 0 12px; color: var(--muted); font-size: 13px; }
+.hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.hub-card { display: block; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: inherit; text-decoration: none;
+  transition: background .12s, border-color .12s; }
+a.hub-card:hover { background: var(--card-hi); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.hub-card h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--strong); }
+a.hub-card h3::after { content: ' \2192'; color: var(--accent); }
+.hub-card p { margin: 0 0 8px; font-size: 13px; }
+.hub-card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+.hub-card.off { opacity: .72; }
+.hub-card.off h3 { color: var(--off); }
+.hub-state { display: inline-block; margin-top: 10px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .06); color: var(--muted); font-size: 11.5px; }

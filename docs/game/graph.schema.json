@@ -1,0 +1,2127 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://accra-flight/graph.schema.json",
+ "title": "Accra Flight game graph",
+ "description": "A node graph of the game (docs/game/graphs.md). Nodes by type with constants for unlinked inputs; links as \"node.pin -> node.pin\" from an output to an input; compiled by `npm run graphs`.",
+ "type": "object",
+ "required": [
+  "graph",
+  "nodes",
+  "links"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "graph": {
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*$",
+   "description": "the graph id, e.g. \"vehicle.enter-exit\""
+  },
+  "title": {
+   "type": "string"
+  },
+  "doc": {
+   "type": "string"
+  },
+  "vars": {
+   "type": "object",
+   "description": "variables kept between events, read with var.get and written with var.set",
+   "additionalProperties": {
+    "type": "object",
+    "required": [
+     "type"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "type": {
+      "enum": [
+       "bool",
+       "int",
+       "float",
+       "vec3",
+       "string",
+       "vehicle",
+       "person"
+      ]
+     },
+     "value": {},
+     "doc": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "nodes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "type"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+     },
+     "type": {
+      "enum": [
+       "event.start",
+       "event.tick",
+       "event.every",
+       "event.action",
+       "event.vehicleHit",
+       "event.propBroken",
+       "event.personDown",
+       "event.personUp",
+       "event.nearMiss",
+       "event.personBumped",
+       "event.vehicleEntered",
+       "event.vehicleLeft",
+       "flow.branch",
+       "flow.sequence",
+       "flow.doOnce",
+       "flow.gate",
+       "flow.flipFlop",
+       "flow.delay",
+       "math.add",
+       "math.subtract",
+       "math.multiply",
+       "math.divide",
+       "math.min",
+       "math.max",
+       "math.abs",
+       "math.clamp",
+       "math.lerp",
+       "math.compare",
+       "math.random",
+       "logic.and",
+       "logic.or",
+       "logic.not",
+       "vec3.make",
+       "vec3.split",
+       "vec3.add",
+       "vec3.scale",
+       "vec3.distance",
+       "vec3.heading",
+       "var.get",
+       "var.set",
+       "player.vehicle",
+       "player.person",
+       "player.onFoot",
+       "player.position",
+       "player.spawn",
+       "player.enterVehicle",
+       "player.exitVehicle",
+       "vehicle.nearest",
+       "vehicle.valid",
+       "vehicle.speed",
+       "vehicle.position",
+       "vehicle.velocity",
+       "vehicle.upset",
+       "vehicle.isPlayers",
+       "vehicle.isBike",
+       "vehicle.lights",
+       "vehicle.setLights",
+       "vehicle.spawn",
+       "vehicle.reset",
+       "vehicle.remove",
+       "vehicle.horn",
+       "person.valid",
+       "person.isDown",
+       "person.position",
+       "person.knock",
+       "person.gesture",
+       "person.gesturing",
+       "person.isPlayer",
+       "person.near",
+       "camera.trace",
+       "camera.forward",
+       "camera.position",
+       "world.road",
+       "world.isNight",
+       "time.now",
+       "hud.message",
+       "sound.play",
+       "debug.print"
+      ]
+     },
+     "in": {
+      "type": "object"
+     },
+     "doc": {
+      "type": "string"
+     }
+    },
+    "allOf": [
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.start"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.tick"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.every"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "seconds": {
+           "type": "number",
+           "description": "how often (default 1)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.action"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "action": {
+           "type": "string",
+           "enum": [
+            "use",
+            "horn",
+            "lights",
+            "camera",
+            "reset",
+            "jump",
+            "sprint",
+            "crouch",
+            "rage",
+            "drop",
+            "shove",
+            "spawnCar",
+            "spawnBike",
+            "spawnFoot"
+           ],
+           "description": "which action (default \"use\")"
+          },
+          "edge": {
+           "type": "string",
+           "enum": [
+            "pressed",
+            "released"
+           ],
+           "description": "when it goes down, or comes up (default \"pressed\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.vehicleHit"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.propBroken"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.personDown"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.personUp"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.nearMiss"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.personBumped"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.vehicleEntered"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.vehicleLeft"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "flow.branch"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "condition": {
+           "type": "boolean",
+           "description": "which way (default false)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "flow.sequence"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "flow.doOnce"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "flow.gate"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "startOpen": {
+           "type": "boolean",
+           "description": "open at the start (default true)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "flow.flipFlop"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "flow.delay"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "seconds": {
+           "type": "number",
+           "description": "how long (default 1)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.add"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "the first (default 0)"
+          },
+          "b": {
+           "type": "number",
+           "description": "the second (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.subtract"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "the first (default 0)"
+          },
+          "b": {
+           "type": "number",
+           "description": "the second (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.multiply"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "the first (default 0)"
+          },
+          "b": {
+           "type": "number",
+           "description": "the second (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.divide"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "the first (default 0)"
+          },
+          "b": {
+           "type": "number",
+           "description": "the second (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.min"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "the first (default 0)"
+          },
+          "b": {
+           "type": "number",
+           "description": "the second (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.max"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "the first (default 0)"
+          },
+          "b": {
+           "type": "number",
+           "description": "the second (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.abs"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "a number (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.clamp"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "value": {
+           "type": "number",
+           "description": "the value (default 0)"
+          },
+          "min": {
+           "type": "number",
+           "description": "lowest (default 0)"
+          },
+          "max": {
+           "type": "number",
+           "description": "highest (default 1)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.lerp"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "at t = 0 (default 0)"
+          },
+          "b": {
+           "type": "number",
+           "description": "at t = 1 (default 1)"
+          },
+          "t": {
+           "type": "number",
+           "description": "how far (default 0.5)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.compare"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "number",
+           "description": "left (default 0)"
+          },
+          "op": {
+           "type": "string",
+           "enum": [
+            "<",
+            "<=",
+            ">",
+            ">=",
+            "==",
+            "!="
+           ],
+           "description": "how (default \"<\")"
+          },
+          "b": {
+           "type": "number",
+           "description": "right (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "math.random"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "logic.and"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "boolean",
+           "description": "one (default false)"
+          },
+          "b": {
+           "type": "boolean",
+           "description": "the other (default false)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "logic.or"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "boolean",
+           "description": "one (default false)"
+          },
+          "b": {
+           "type": "boolean",
+           "description": "the other (default false)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "logic.not"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "boolean",
+           "description": "a condition (default false)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vec3.make"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "x": {
+           "type": "number",
+           "description": "east (default 0)"
+          },
+          "y": {
+           "type": "number",
+           "description": "up (default 0)"
+          },
+          "z": {
+           "type": "number",
+           "description": "south (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vec3.split"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "v": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "the vector"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vec3.add"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "one"
+          },
+          "b": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "the other"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vec3.scale"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "v": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "the vector"
+          },
+          "s": {
+           "type": "number",
+           "description": "by how much (default 1)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vec3.distance"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "a": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "one"
+          },
+          "b": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "the other"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vec3.heading"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "v": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "a direction"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "var.get"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "the variable"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "var.set"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "name": {
+           "type": "string",
+           "description": "the variable"
+          },
+          "value": {
+           "type": "number",
+           "description": "the new value (its declared type)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "player.vehicle"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "player.person"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "player.onFoot"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "player.position"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "player.spawn"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "at": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "where (on the ground)"
+          },
+          "heading": {
+           "type": "number",
+           "description": "which way (radians clockwise from north) (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "player.enterVehicle"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "which vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "player.exitVehicle"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.nearest"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "radius": {
+           "type": "number",
+           "description": "how far (m) (default 3)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.valid"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.speed"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.position"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.velocity"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.upset"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.isPlayers"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.isBike"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.lights"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.setLights"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          },
+          "on": {
+           "type": "boolean",
+           "description": "on (default true)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.spawn"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "model": {
+           "type": "string",
+           "description": "a model name or a kind (default \"sedan\")"
+          },
+          "at": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "where (on the ground)"
+          },
+          "heading": {
+           "type": "number",
+           "description": "which way (radians clockwise from north) (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.reset"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.remove"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "vehicle.horn"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "vehicle": {
+           "const": -1,
+           "description": "the vehicle"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "person.valid"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "person": {
+           "const": -1,
+           "description": "the person"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "person.isDown"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "person": {
+           "const": -1,
+           "description": "the person"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "person.position"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "person": {
+           "const": -1,
+           "description": "the person"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "person.knock"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "person": {
+           "const": -1,
+           "description": "who"
+          },
+          "push": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "the push"
+          },
+          "velocity": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "how the body is moving"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "person.gesture"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "person": {
+           "const": -1,
+           "description": "who"
+          },
+          "gesture": {
+           "type": "string",
+           "enum": [
+            "rageAny",
+            "rageArms",
+            "rageFist",
+            "rageYell",
+            "ragePoint",
+            "rageArgue",
+            "shove",
+            "shoved",
+            "startle",
+            "seatRage"
+           ],
+           "description": "which (default \"rageAny\")"
+          },
+          "at": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "what to face (left at [0, 0, 0]: nothing) (default [0,0,0])"
+          },
+          "seconds": {
+           "type": "number",
+           "description": "how long (0: once through; longer goes round) (default 0)"
+          },
+          "after": {
+           "type": "boolean",
+           "description": "after the one they play now, instead of in its place (default false)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "person.gesturing"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "person": {
+           "const": -1,
+           "description": "the person"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "person.isPlayer"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "person": {
+           "const": -1,
+           "description": "the person"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "person.near"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "person": {
+           "const": -1,
+           "description": "whose front"
+          },
+          "radius": {
+           "type": "number",
+           "description": "how far (m) (default 1.5)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "camera.trace"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "camera.forward"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "camera.position"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "world.road"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "at": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "near where"
+          },
+          "heading": {
+           "type": "number",
+           "description": "the way wanted (radians clockwise from north) (default 0)"
+          },
+          "for": {
+           "type": "string",
+           "enum": [
+            "vehicle",
+            "person"
+           ],
+           "description": "what it is a place for (default \"vehicle\")"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "world.isNight"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "time.now"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "hud.message"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "text": {
+           "type": "string",
+           "description": "what to say (default \"\")"
+          },
+          "seconds": {
+           "type": "number",
+           "description": "how long (default 3)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "sound.play"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "sound": {
+           "type": "string",
+           "enum": [
+            "horn",
+            "crash",
+            "thud",
+            "door"
+           ],
+           "description": "which (default \"thud\")"
+          },
+          "at": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3,
+           "description": "where"
+          },
+          "volume": {
+           "type": "number",
+           "description": "0 .. 1 (default 1)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "debug.print"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "label": {
+           "type": "string",
+           "description": "what it is (default \"\")"
+          },
+          "value": {
+           "type": "number",
+           "description": "the value (default 0)"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  "links": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^\\s*[A-Za-z]\\w*\\.[A-Za-z]\\w*\\s*->\\s*[A-Za-z]\\w*\\.[A-Za-z]\\w*\\s*$"
+   }
+  },
+  "layout": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "array",
+    "items": {
+     "type": "number"
+    },
+    "minItems": 2,
+    "maxItems": 2
+   }
+  }
+ }
+}

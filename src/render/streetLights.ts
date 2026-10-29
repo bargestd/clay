@@ -18,6 +18,7 @@ import type { SharedUniforms } from './materials';
 import { memory } from '../stream/memory';
 import { PROP } from './props';
 import { warmPrograms } from './warm';
+import { broken } from '../game/broken';
 
 /** an archetype: style (0 curved, 1 angled) * 4 + (arms - 1) * 2 + solar */
 export const archOf = (style: LightStyle, heads: number, solar: boolean): number => (style === 'angled' ? 4 : 0) + (heads === 2 ? 2 : 0) + (solar ? 1 : 0);
@@ -88,6 +89,24 @@ export class StreetLights {
       w.name = m!.name;
       return w;
     }), true);                                                 // (shared: their vertex buffers are the lamps')
+    // (what the game knocks loose is left out where it stood: src/game/broken.ts)
+    broken.onChange(() => { this.dirty = true; });
+  }
+
+  /** a mesh of one lamp's model (the near one), for the game's loose furniture (src/game/draw.ts): its geometry and
+   *  material shared; `type` and `variant` as the street furniture has them */
+  debrisMesh(type: number, variant: number, cap: number): THREE.InstancedMesh {
+    const arch = archOf(variant & LAMP_ANGLED ? 'angled' : 'curved', type === PROP.streetlightDouble ? 2 : 1, type === PROP.streetlightSolar || (variant & LAMP_SOLAR) !== 0);
+    const g = shareGeometry(kitGeometry(`lamp${arch}:0`, () => streetLight(specOf(arch), true)));
+    const c = variant & LAMP_WHITE ? LAMP.white : LAMP.orange, inst = new Float32Array(cap * 4);
+    for (let k = 0; k < cap; k++) inst.set([c[0], c[1], c[2], 0], k * 4);
+    g.setAttribute('aInst', new THREE.InstancedBufferAttribute(inst, 4));
+    const m = new THREE.InstancedMesh(g, this.material, cap);
+    m.count = 0;
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.name = 'props';
+    return m;
   }
   private warmed: (() => boolean) | null;
 
@@ -154,6 +173,7 @@ export class StreetLights {
     const f0 = this.fill[0].fill(0), f1 = this.fill[1].fill(0);
     const count = (a: Float32Array) => {
       for (let i = 0; i < a.length; i += REC) {
+        if (broken.near(a[i], a[i + 1])) continue;
         const dx = a[i] - x, dy = a[i + 1] - y;
         (dx * dx + dy * dy < near2 ? f0 : f1)[a[i + 4]]++;
       }
@@ -163,6 +183,7 @@ export class StreetLights {
     f0.fill(0); f1.fill(0);
     const write = (a: Float32Array) => {
       for (let i = 0; i < a.length; i += REC) {
+        if (broken.near(a[i], a[i + 1])) continue;
         const dx = a[i] - x, dy = a[i + 1] - y, l = dx * dx + dy * dy < near2 ? 0 : 1, arch = a[i + 4];
         const m = this.meshes[l][arch]!, n = this.fill[l][arch]++;
         this.q.setFromAxisAngle(this.up, -a[i + 3]);

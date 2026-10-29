@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { C, Model, V } from '../render/props';
 import { warmPrograms } from '../render/warm';
 import type { Signals } from './signals';
+import { broken } from '../game/broken';
 
 /** lens ids in aGlow */
 const LENS = { red: 1, amber: 2, green: 3 } as const;
@@ -126,6 +127,7 @@ export class SignalHeads {
       w.name = m.name;
       return w;
     }), true);
+    broken.onChange(() => { this.lastX = Infinity; });
   }
 
   /** every head, flat, and a grid over them (at construction and when the sites change) */
@@ -188,6 +190,8 @@ export class SignalHeads {
           if (dx * dx + dy * dy > R2) continue;
           const mk = this.kind[h], at = mk ? n1 : n0;
           if (at >= CAPACITY) continue;
+          // (a pole the game knocked down: a mast stood at its head, a post within 2.5 m of the heads it gathered)
+          if (broken.count && broken.near(this.pos[h * 2], this.pos[h * 2 + 1], mk ? 0.6 : 2.6)) continue;
           const im = this.meshes[mk].instanceMatrix.array as Float32Array, sg = this.sig[mk].array as Float32Array;
           for (let e = 0; e < 16; e++) im[at * 16 + e] = this.mat[h * 16 + e];
           sg[at * 3] = this.tim[h * 3]; sg[at * 3 + 1] = this.tim[h * 3 + 1]; sg[at * 3 + 2] = this.tim[h * 3 + 2];

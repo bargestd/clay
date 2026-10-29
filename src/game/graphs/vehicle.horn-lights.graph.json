@@ -1,0 +1,29 @@
+{
+  "graph": "vehicle.horn-lights",
+  "title": "Horn and lamps",
+  "doc": "E sounds the horn, H turns the lamps on or off; getting in at night, the lamps come on.",
+  "nodes": [
+    { "id": "hornKey", "type": "event.action", "in": { "action": "horn" } },
+    { "id": "mine", "type": "player.vehicle" },
+    { "id": "horn", "type": "vehicle.horn" },
+    { "id": "lightsKey", "type": "event.action", "in": { "action": "lights" } },
+    { "id": "on", "type": "vehicle.lights" },
+    { "id": "flip", "type": "logic.not" },
+    { "id": "set", "type": "vehicle.setLights" },
+    { "id": "entered", "type": "event.vehicleEntered" },
+    { "id": "night", "type": "world.isNight" },
+    { "id": "dusk", "type": "vehicle.setLights" }
+  ],
+  "links": [
+    "hornKey.then -> horn.in",
+    "mine.vehicle -> horn.vehicle",
+    "lightsKey.then -> set.in",
+    "mine.vehicle -> on.vehicle",
+    "on.out -> flip.a",
+    "flip.out -> set.on",
+    "mine.vehicle -> set.vehicle",
+    "entered.then -> dusk.in",
+    "entered.vehicle -> dusk.vehicle",
+    "night.out -> dusk.on"
+  ]
+}

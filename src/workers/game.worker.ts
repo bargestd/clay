@@ -1,0 +1,556 @@
+// The game worker: physics, and everything that moves with it, on a fixed 120 Hz clock of its own (wasm/accra-phys).
+// The page writes input and reads snapshots through shared memory when it is cross-origin isolated, so nothing is
+// posted per frame and a hitch on the page does not stall the simulation; otherwise both travel as messages, buffers
+// going back and forth so nothing is allocated per step.
+//
+// It also decides which 500 m chunks of collision it needs (within COLLIDE_R of the player and ahead along its
+// velocity, every quarter second) and asks the page for them only when that set changes; the page has them built by
+// the generation workers, which already hold the packs and the terrain, and hands the buffers on.
+//
+// Cost (perf-gate): per frame of the worker one copy of the input into wasm and one of the snapshot (16 kB) out; per
+// step one call. Allocation: none per step (the want list only when the set changes).
+import init, { Game, set_tune, tune_reset } from '../wasm/phys/accra_phys.js';
+import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, SNAP_LEN, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
+import type { WorkerScope } from './protocol';
+import { MODELS } from '../npc/layout';
+import type { VehiclesJson } from '../npc/assets';
+import { Ctx, Graphs, type GameApi } from '../game/graph/runtime';
+import { GRAPHS } from '../game/graphs/generated/index';
+import { CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
+import { Playground } from './playground';
+import { GameSound } from '../game/sound';
+
+const scope = self as unknown as WorkerScope;
+const post = (m: GameResponse, t: Transferable[] = []) => scope.postMessage(m, t);
+
+const DT_MS = 1000 / 120;
+/** steps a tick may take to catch up; beyond it the simulation runs slow rather than spiral */
+const MAX_STEPS = 4;
+
+let game: Game | null = null;
+let memory: WebAssembly.Memory | null = null;
+let shared: Shared | null = null;
+let detail: [number, number] = [0, 0];
+let chunksX = 0, chunksY = 0;
+let running = false;
+/** the game's sounds, into the sound bus once the page has one (src/game/sound.ts) */
+const sound = new GameSound();
+
+// the message path's state (no shared memory)
+const axes = new Float32Array(IN_LEN);
+let held = 0, pressed = 0, lookX = 0, lookY = 0, zoom = 0;
+const spare: ArrayBuffer[] = [];
+
+let inView: Float32Array | null = null, outView: Float32Array | null = null;
+function views(g: Game, m: WebAssembly.Memory): void {
+  if (inView && inView.buffer === m.buffer) return;
+  inView = new Float32Array(m.buffer, g.input_ptr(), IN_LEN);
+  outView = new Float32Array(m.buffer, g.out_ptr(), SNAP_LEN);
+}
+
+/** the frame's input into wasm: the axes as they are, the presses, look and wheel since the last tick */
+/** buttons the playground presses (its scenes: the player's Q), added to the next tick's */
+let pgPressed = 0;
+function readInput(g: Game): void {
+  const iv = inView!;
+  if (shared) {
+    iv.set(shared.input);
+    iv[IN.held] = Atomics.load(shared.ctl, C.held);
+    iv[IN.pressed] = Atomics.exchange(shared.ctl, C.pressed, 0);
+    iv[IN.lookX] = Atomics.exchange(shared.ctl, C.lookX, 0) * 1e-6;
+    iv[IN.lookY] = Atomics.exchange(shared.ctl, C.lookY, 0) * 1e-6;
+    iv[IN.zoom] = Atomics.exchange(shared.ctl, C.zoom, 0);
+  } else {
+    iv.set(axes);
+    iv[IN.held] = held;
+    iv[IN.pressed] = pressed;
+    iv[IN.lookX] = lookX;
+    iv[IN.lookY] = lookY;
+    iv[IN.zoom] = zoom;
+    pressed = 0; lookX = 0; lookY = 0; zoom = 0;
+  }
+  if (pgPressed) { iv[IN.pressed] = iv[IN.pressed] | pgPressed; pgPressed = 0; }
+}
+/** where the player is (three.js x, z) and its velocity: from the snapshot (wasm decides: its vehicle, else the camera) */
+let fx = 0, fz = 0, fvx = 0, fvz = 0;
+
+function publish(): void {
+  const out = outView!;
+  if (shared) {
+    const ctl = shared.ctl;
+    const slot = (Atomics.load(ctl, C.latest) + 1) % shared.slots.length;
+    Atomics.add(ctl, C.seq + slot, 1);              // odd: being written
+    shared.slots[slot].set(out);
+    Atomics.add(ctl, C.seq + slot, 1);
+    Atomics.store(ctl, C.latest, slot);
+  } else {
+    const buf = spare.pop() ?? new ArrayBuffer(SNAP_LEN * 4);
+    new Float32Array(buf).set(out);
+    post({ type: 'snap', buf }, [buf]);
+  }
+}
+
+/** the vehicle models' numbers the physics needs, MODEL_REC each in vehicles.json's order: role, length, width,
+ *  height, front and rear axle, wheel radius, half the track (the near level's wheels), the driver's hip point (its
+ *  cabin's seat: x forward, y up, z right) and 1 where it has one, then its cabin's box (the body's shape) */
+function modelTable(vj: VehiclesJson): Float32Array {
+  const t = new Float32Array(vj.models.length * MODEL_REC);
+  vj.models.forEach((m, i) => {
+    const w = m.wheels?.[0], s = m.cabin?.seat, b = m.cabin?.box;
+    const role = Math.max(0, MODELS.indexOf((m.role ?? m.name) as (typeof MODELS)[number]));
+    t.set([role, m.len ?? 4.4, m.wid ?? 1.9, m.hgt ?? 1.45, w?.axles[0] ?? 1.3, w?.axles[1] ?? -1.3, w?.r ?? 0.31, w?.track ?? 0.75,
+      s?.[0] ?? 0, s?.[1] ?? 0, s?.[2] ?? 0, s ? 1 : 0], i * MODEL_REC);
+    if (b?.length === 7) t.set(b, i * MODEL_REC + 12);
+  });
+  return t;
+}
+
+/** what the worker reads of people.json */
+interface PeopleMeta { frames: number; nb: number; skeletons?: number; anim: number; bones: { head: number[] }[]; clips: { name: string; row: number; len: number; stride: number }[] }
+let look: { variant: number; skel: number; skels?: Uint8Array; riders?: Uint8Array } | null = null;
+
+/** what the worker reads of rage.json (tools/npc/rage_bake.mjs) and moves.json (tools/npc/moves_bake.mjs): a pack of
+ *  the game's own clips, the rig's columns only */
+interface RageMeta { nb: number; clips: { name: string; row: number; len: number; stride: number; whole: boolean; seated?: boolean; hold?: number; path?: number[]; air?: number[] }[] }
+/** every clip the game has by name (people.json's, then rage.json's, then moves.json's): its index, for the graphs'
+ *  gestures and the body's moves */
+const clipIndex = new Map<string, number>();
+/** the body's own moves' clips (wasm/accra-phys lib.rs set_moves), in its order, by their names in moves.json and
+ *  rage.json */
+const MOVES = ['shoved', 'getUpBack', 'getUpFront', 'jump', 'runJump', 'falling', 'landing', 'crawl', 'scramble'] as const;
+
+/** The people's clips into the physics (anim.rs): the block of people.bin that holds them, as halves, read once; then
+ *  the game's own packs after them, the road rage's and the body's moves' (each frame of theirs widened to the
+ *  people's row with the other skeletons' columns empty, which only the first frame's are read for), and how those
+ *  play (gesture.rs, character.rs). */
+function setAnim(g: Game, pj: PeopleMeta, pb: ArrayBuffer, packs: { meta: RageMeta | null; bin: ArrayBuffer | null; rage: boolean }[]): void {
+  const sk = pj.skeletons ?? 1;
+  const w = pj.nb * 3 + pj.nb * (sk - 1);
+  const ok = packs.filter((p) => p.meta && p.bin && p.meta.nb === pj.nb).map((p) => ({ ...p, frames: p.meta!.clips.reduce((n, c) => Math.max(n, c.row + c.len), 0) }));
+  const extra = ok.reduce((n, p) => n + p.frames, 0);
+  const halves = new Uint16Array((pj.frames + extra) * w * 4);
+  halves.set(new Uint16Array(pb.slice(pj.anim, pj.anim + pj.frames * w * 8)));
+  const all: { name: string; row: number; len: number; stride: number }[] = [...pj.clips];
+  let row = pj.frames;
+  const firsts: number[] = [];
+  for (const p of ok) {
+    const src = new Uint16Array(p.bin!), rig = pj.nb * 12;
+    for (let f = 0; f < p.frames; f++) halves.set(src.subarray(f * rig, (f + 1) * rig), (row + f) * w * 4);
+    firsts.push(all.length);
+    for (const c of p.meta!.clips) all.push({ ...c, row: c.row + row });
+    row += p.frames;
+  }
+  const heads = new Float32Array(pj.bones.flatMap((b) => b.head));
+  const clips = new Float32Array(all.flatMap((c) => [c.row, c.len, c.stride]));
+  g.set_anim(halves, pj.frames + extra, sk, heads, clips);
+  clipIndex.clear();
+  all.forEach((c, i) => clipIndex.set(c.name, i));
+  const at = (n: string) => Math.max(0, pj.clips.findIndex((c) => c.name === n));
+  g.set_gaits(at('idle'), at('walk'), at('jog'), at('run'), at('runFast'));
+  ok.forEach((p, k) => {
+    const meta = new Float32Array(p.meta!.clips.length * 22);
+    p.meta!.clips.forEach((c, i) => {
+      meta.set([firsts[k] + i, c.whole ? 1 : 0, c.seated ? 1 : 0, c.hold ?? 0], i * 22);
+      if (c.path?.length === 18) meta.set(c.path, i * 22 + 4);
+    });
+    if (p.rage) g.set_rage(meta); else g.set_clip_moves(meta);
+  });
+  // the body's own moves, and where each jump leaves the ground and lands (parts of it)
+  const air = (n: string) => {
+    const c = ok.flatMap((p) => p.meta!.clips).find((x) => x.name === n);
+    return c?.air ? [c.air[0] / c.len, c.air[1] / c.len] : [0.25, 0.6];
+  };
+  g.set_moves(Int32Array.from(MOVES, (n) => clipIndex.get(n) ?? -1), new Float32Array([...air('jump'), ...air('runJump')]));
+}
+
+// ---- the graphs
+let graphs: Graphs | null = null;
+/** (dev, ?gamelog) every event the physics sends the graphs, to the console */
+let log = false;
+let started = false, prevHeld = 0;
+/** the actions' names by their bits (src/game/shared.ts BTN) */
+const ACTION_BITS = Object.entries(BTN) as [string, number][];
+
+/** the frame's presses and releases as the graphs' action events (and the start, once) */
+function actions(gr: Graphs): void {
+  const iv = inView!;
+  gr.ctx.night = iv[IN.night] > 0.5;
+  // (the game starts for the graphs once there is ground to stand on: the collision round the focus all in)
+  if (!started && ready()) { started = true; gr.fire('start'); }
+  const pressed = iv[IN.pressed], held = iv[IN.held];
+  const released = prevHeld & ~held;
+  prevHeld = held;
+  if (!pressed && !released) return;
+  for (const [name, bit] of ACTION_BITS) {
+    if (pressed & bit) gr.fire('action', `${name}:pressed`);
+    if (released & bit) gr.fire('action', `${name}:released`);
+  }
+}
+
+/** every part of the collision wanted is in the world, and nothing is waiting to go in */
+function ready(): boolean {
+  if (!game || !wanted.size || pieceAt < pieces.length) return false;
+  for (const k of wanted) if (!game.chunk_has(k)) return false;
+  return true;
+}
+
+/** the step's events from the physics (wasm/accra-phys lib.rs EV_*) to the graphs, read in place */
+const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped'];
+let evView: Float32Array | null = null;
+const evCopy = new Float32Array(64 * 8);
+function events(g: Game, gr: Graphs): void {
+  const n = g.ev_len();
+  if (!n || !memory) return;
+  // (read, then cleared before the handlers run: what they do raises events of its own for after the next step)
+  if (!evView || evView.buffer !== memory.buffer || evView.byteOffset !== g.ev_ptr()) evView = new Float32Array(memory.buffer, g.ev_ptr(), 64 * 8);
+  const e = evView;
+  for (let k = 0; k < n; k++) evCopy[k] = e[k];
+  g.ev_clear();
+  for (let o = 0; o + 7 < n; o += 8) {
+    const name = EV_NAMES[evCopy[o]], c = evCopy;
+    if (log && name) console.log(`[game] ${name}`, Array.from(c.subarray(o + 1, o + 8)).map((v) => +v.toFixed(2)).join(' '));
+    // (a car dented: worked into its model when the model's vertices are here: dents() below)
+    if (c[o] === 7) dentLater(g, c[o + 1], c[o + 2]);
+    // (furniture knocked loose: the page leaves it out where it stood and draws it where it falls)
+    if (c[o] === 6) post({ type: 'broke', prop: c[o + 1], variant: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
+    // (a tree struck: the page's vegetation shakes it)
+    if (c[o] === 8) post({ type: 'shake', x: c[o + 1], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], s: c[o + 6] });
+    if (sound.on) sound.event(c, o, g);
+    if (pg?.watching && name) pg.event(name, c, o);
+    if (name) gr.fire(name, '', c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6], c[o + 7]);
+  }
+}
+
+// ---- damage: dented cars' models worked out again (wasm/accra-phys damage.rs), one a tick, each at most every 0.2 s
+const dentQueue = new Set<number>();
+const meshAsked = new Set<number>();
+const waitingMesh = new Map<number, Set<number>>();
+const lastDent = new Map<number, number>();
+function dentLater(g: Game, slot: number, model: number): void {
+  if (g.has_mesh(model)) { dentQueue.add(slot); return; }
+  const w = waitingMesh.get(model) ?? new Set<number>();
+  w.add(slot);
+  waitingMesh.set(model, w);
+  if (!meshAsked.has(model)) { meshAsked.add(model); post({ type: 'needMesh', model }); }
+}
+function dents(g: Game): void {
+  if (!dentQueue.size || !memory) return;
+  const now = performance.now();
+  for (const slot of dentQueue) {
+    if (now - (lastDent.get(slot) ?? 0) < 200) continue;
+    dentQueue.delete(slot);
+    lastDent.set(slot, now);
+    const n = g.deform(slot);
+    if (!n) return;
+    const buf = memory.buffer;
+    const pos = new Float32Array(new Float32Array(buf, g.def_pos_ptr(), n));
+    const nrm = new Float32Array(new Float32Array(buf, g.def_nrm_ptr(), n));
+    // (and what of its lamps and windows broke: a byte a vertex)
+    const broken = new Uint8Array(new Uint8Array(buf, g.def_broken_ptr(), n / 3));
+    if (sound.on) {
+      let nb = 0;
+      for (let i = 0; i < broken.length; i++) if (broken[i]) nb++;
+      sound.broken(slot, nb, g);
+    }
+    const v = new Float32Array(buf, g.out_ptr(), SNAP_LEN);
+    let model = -1;
+    for (let i = 0; i < v[S.nVeh]; i++) if (v[VEH_OFF + i * VEH_REC + V.slot] === slot) model = v[VEH_OFF + i * VEH_REC + V.model];
+    post({ type: 'dented', slot, model, pos, nrm, broken }, [pos.buffer, nrm.buffer, broken.buffer]);
+    return;
+  }
+}
+
+// ---- the street (Quality.gameTraffic): its cars and people near the player in, the player and what the game has in
+// the street out, worker to worker (src/game/link.ts, wasm/accra-phys traffic.rs)
+let link: Link | null = null;
+let nearIn: Float32Array | null = null, obsOut: Float32Array | null = null;
+function linkViews(g: Game, m: WebAssembly.Memory): void {
+  if (nearIn && nearIn.buffer === m.buffer) return;
+  nearIn = new Float32Array(m.buffer, g.traffic_near_ptr(), NEAR_LEN);
+  obsOut = new Float32Array(m.buffer, g.traffic_obs_ptr(), OB_LEN);
+}
+/** before the tick's steps: a new near list into the physics */
+function trafficIn(g: Game, m: WebAssembly.Memory): void {
+  linkViews(g, m);
+  if (link!.takeNear(nearIn!)) g.traffic_arrive();
+}
+/** after them: the obstacles out, and what was taken or handed back (a copy only when there is any) */
+function trafficOut(g: Game, m: WebAssembly.Memory): void {
+  g.traffic_obstacles();
+  linkViews(g, m);
+  link!.putObs(obsOut!);
+  const n = g.traffic_cmd_len();
+  if (n >= CMD_REC) {
+    const c = new Float32Array(new Float32Array(m.buffer, g.traffic_cmd_ptr(), n));
+    g.traffic_cmd_clear();
+    // (the page too: it stops drawing the street's copy of what was taken now, not a street step later)
+    post({ type: 'streetTaken', c: new Float32Array(c) });
+    link!.putCmd(c);
+  }
+}
+
+// ---- the clock (the playground's slow motion runs it at a share of real time, its pause holds it, its step takes
+// steps while held)
+let acc = 0, last = 0, stepMs = 0;
+let pgStep = 0, pgStatusT = 0;
+/** the editor's playground (src/workers/playground.ts), made with the graphs */
+let pg: Playground | null = null;
+/** (?gamelog) when the last tick ended: a long wait between ticks and a long tick are told, the tick by its parts */
+let tickEnd = 0;
+
+function tick(): void {
+  if (!running || !game || !memory) return;
+  const now = performance.now();
+  if (log && tickEnd && now - tickEnd > 50) console.log(`[game] the worker waited ${(now - tickEnd).toFixed(0)} ms between ticks`);
+  acc += (now - last) * (pg ? (pg.paused ? 0 : pg.scale) : 1);
+  last = now;
+  let n = Math.floor(acc / DT_MS);
+  if (n > MAX_STEPS) { n = MAX_STEPS; acc = 0; } else acc -= n * DT_MS;
+  if (pgStep > 0) { n += pgStep; pgStep = 0; }
+  if (n > 0) {
+    views(game, memory);
+    readInput(game);
+    if (link) trafficIn(game, memory);
+    const t0 = performance.now();
+    for (let k = 0; k < n; k++) {
+      if (graphs) {
+        if (k === 0) actions(graphs);
+        graphs.step(DT_MS / 1000);
+      }
+      game.step(k === 0);
+      if (graphs) events(game, graphs);
+    }
+    if (link) trafficOut(game, memory);
+    game.write();
+    views(game, memory);
+    fx = outView![S.focusX]; fz = outView![S.focusZ]; fvx = outView![S.focusVx]; fvz = outView![S.focusVz];
+    stepMs += ((performance.now() - t0) / n - stepMs) * 0.05;
+    views(game, memory);
+    outView![S.stepMs] = stepMs;
+    outView![S.want] = wanted.size;
+    outView![S.applyMs] = applyMs;
+    outView![S.applyMax] = applyMax;
+    outView![S.traffic] = link ? game.traffic_counts() : 0;
+    publish();
+    if (sound.on) sound.tick(outView!, inView!, (n * DT_MS) / 1000);
+    const t1 = performance.now();
+    wantT += n * DT_MS;
+    if (wantT >= 250) { wantT = 0; want(game); }
+    const t2 = performance.now();
+    while (chunkQueue.length) arrive(game, chunkQueue.shift()!);
+    const t3 = performance.now();
+    insert(game, 1.5);
+    const t4 = performance.now();
+    dents(game);
+    if (pg) {
+      pg.tick(n);
+      if (pg.watching && now - pgStatusT > 100) { pgStatusT = now; pg.status(); }
+    }
+    const t5 = performance.now();
+    if (log && t5 - now > 20) {
+      console.log(`[game] a ${(t5 - now).toFixed(1)} ms tick: ${n} steps ${(t1 - t0).toFixed(1)}, chunks wanted ${(t2 - t1).toFixed(1)}, arrived ${(t3 - t2).toFixed(1)}, put in ${(t4 - t3).toFixed(1)}, dents ${(t5 - t4).toFixed(1)}`);
+    }
+  }
+  // (held: the read-out goes on, slower)
+  if (n === 0 && pg?.watching && now - pgStatusT > 250) { pgStatusT = now; pg.status(); }
+  tickEnd = performance.now();
+  setTimeout(tick, Math.max(0, DT_MS - acc));
+}
+
+// ---- collision chunks
+/** a chunk's collision comes in three parts (src/gen/collide.ts): part k's keys have k times this added; a fourth, its
+ *  traffic signals' poles, is made here */
+const PART = 1 << 24, PARTS = 3, POLES = 3;
+/** the traffic signals' poles (local x, y, foot's height, turn, archetype: src/traffic/signalPoles.ts), from the page */
+let poles: Float32Array | null = null;
+
+/** a chunk's signal poles as its part 3: a capsule each (a mast's pole to its arm, 7 m; a corner post, 3.7 m: src/render/
+ *  kit/poles.ts OVER, CORNER), knocked loose as street furniture's type 5 with its archetype as the variant */
+function polesInto(g: Game, k: number): void {
+  const i = (k % PART) >> 12, j = k & 4095;
+  const x0 = detail[0] + i * CHUNK, y0 = detail[1] + j * CHUNK, cx = x0 + CHUNK / 2, cy = y0 + CHUNK / 2;
+  const out: number[] = [];
+  const p = poles!;
+  for (let o = 0; o + 4 < p.length; o += 5) {
+    const x = p[o], y = p[o + 1];
+    if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
+    const mast = p[o + 4] < 3, r = mast ? 0.16 : 0.08, h = mast ? 7 : 3.7;
+    out.push(1, x - cx, y - cy, p[o + 2] + h / 2, r, h / 2 - r, 0, 0, 5, p[o + 4], p[o + 3], 0, 0, 0);
+  }
+  g.chunk_begin(k, cx, cy, true);
+  if (out.length) g.chunk_prims(new Float32Array(out));
+  g.chunk_end();
+}
+let wantT = 0;
+let wanted = new Set<number>();
+const chunkQueue: CollideChunk[] = [];
+
+/** the chunk keys (both parts) whose 500 m cells come within COLLIDE_R of the focus or of where it will be in COLLIDE_AHEAD s */
+function want(g: Game): void {
+  const next = new Set<number>();
+  const add = (x: number, z: number, r: number) => {
+    const e = x, n = -z;
+    const i0 = Math.floor((e - r - detail[0]) / CHUNK), i1 = Math.floor((e + r - detail[0]) / CHUNK);
+    const j0 = Math.floor((n - r - detail[1]) / CHUNK), j1 = Math.floor((n + r - detail[1]) / CHUNK);
+    for (let i = Math.max(0, i0); i <= Math.min(chunksX - 1, i1); i++) {
+      for (let j = Math.max(0, j0); j <= Math.min(chunksY - 1, j1); j++) {
+        // the cell's nearest point to the circle's centre
+        const cx = Math.max(detail[0] + i * CHUNK, Math.min(e, detail[0] + (i + 1) * CHUNK));
+        const cy = Math.max(detail[1] + j * CHUNK, Math.min(n, detail[1] + (j + 1) * CHUNK));
+        if ((cx - e) ** 2 + (cy - n) ** 2 <= r * r) {
+          for (let k = 0; k < PARTS; k++) next.add(i * 4096 + j + k * PART);
+          if (poles) next.add(i * 4096 + j + POLES * PART);
+        }
+      }
+    }
+  };
+  add(fx, fz, COLLIDE_R);
+  add(fx + fvx * COLLIDE_AHEAD, fz + fvz * COLLIDE_AHEAD, COLLIDE_R * 0.5);
+  // what is held but no longer near goes, with 150 m of slack so a chunk at the edge is not dropped and asked again
+  for (const k of g.chunk_keys()) {
+    if (next.has(k)) continue;
+    const i = (k % PART) >> 12, j = k & 4095;
+    const cx = Math.max(detail[0] + i * CHUNK, Math.min(fx, detail[0] + (i + 1) * CHUNK));
+    const cy = Math.max(detail[1] + j * CHUNK, Math.min(-fz, detail[1] + (j + 1) * CHUNK));
+    if ((cx - fx) ** 2 + (cy + fz) ** 2 > (COLLIDE_R + 150) ** 2) g.chunk_remove(k);
+    else next.add(k);
+  }
+  for (const k of next) if (k >= POLES * PART && !g.chunk_has(k)) polesInto(g, k);
+  let same = next.size === wanted.size;
+  if (same) for (const k of next) if (!wanted.has(k)) { same = false; break; }
+  if (same) return;
+  wanted = next;
+  post({ type: 'want', keys: [...next].filter((k) => k < POLES * PART && !g.chunk_has(k)) });
+}
+
+let applyMs = 0, applyMax = 0;
+/** a part's meshes and primitives, waiting to go into the world a few a tick (the ground went in when it arrived) */
+interface Piece { key: number; cx: number; cy: number; mesh: CollideChunk['meshes'][number] | null; prims: Float32Array | null }
+const pieces: Piece[] = [];
+let pieceAt = 0;
+
+/** a part arrives: its ground goes in at once (wheels and feet need it first, and a 65 x 65 heightfield is cheap),
+ *  what it had before goes out, the rest waits its turn */
+function arrive(g: Game, c: CollideChunk): void {
+  if (!wanted.has(c.key)) return;
+  g.chunk_begin(c.key, c.cx, c.cy, true);
+  for (const t of c.tiles) g.chunk_heightfield(t.nx, t.nz, t.cell, t.e0, t.n0, t.h);
+  if (c.roads.length) g.chunk_roads(c.roads);
+  g.chunk_end();
+  for (const m of c.meshes) pieces.push({ key: c.key, cx: c.cx, cy: c.cy, mesh: m, prims: null });
+  if (c.prims.length) pieces.push({ key: c.key, cx: c.cx, cy: c.cy, mesh: null, prims: c.prims });
+}
+
+/** pieces into the world until `budget` ms have gone (at least one a tick) */
+function insert(g: Game, budget: number): void {
+  const t0 = performance.now();
+  while (pieceAt < pieces.length) {
+    const p = pieces[pieceAt];
+    pieces[pieceAt++] = null as unknown as Piece;
+    if (!wanted.has(p.key)) continue;
+    const t1 = performance.now();
+    g.chunk_begin(p.key, p.cx, p.cy, false);
+    if (p.mesh) g.chunk_mesh(p.mesh.kind, p.mesh.v, p.mesh.i);
+    if (p.prims) g.chunk_prims(p.prims);
+    g.chunk_end();
+    const ms = performance.now() - t1;
+    applyMs = applyMs ? applyMs + (ms - applyMs) * 0.1 : ms;
+    applyMax = Math.max(applyMax, ms);
+    if (performance.now() - t0 > budget) break;
+  }
+  if (pieceAt === pieces.length) { pieces.length = 0; pieceAt = 0; }
+}
+
+scope.onmessage = (e: MessageEvent) => {
+  const m = e.data as GameRequest;
+  if (m.type === 'init') {
+    detail = m.detail; chunksX = m.chunksX; chunksY = m.chunksY;
+    log = m.log === true;
+    shared = m.sab ? makeShared(m.sab) : null;
+    const t0 = performance.now();
+    const npc = m.dataRoot + 'npc/';
+    // (the road-rage pack is the game's alone, Quality.gameRage: without it the people do not rage, nobody is drawn at
+    // the wheel but the stand-in, nothing else changes)
+    const opt = <T,>(p: Promise<Response>, read: (r: Response) => Promise<T>) => p.then((r) => (r.ok ? read(r) : null)).catch(() => null);
+    const rage = m.rage !== false;
+    // (the body's own moves are gameplay: on every preset)
+    Promise.all([init(), fetch(npc + 'vehicles.json').then((r) => r.json() as Promise<VehiclesJson>),
+      fetch(npc + 'people.json').then((r) => r.json() as Promise<PeopleMeta>), fetch(npc + 'people.bin').then((r) => r.arrayBuffer()),
+      rage ? opt(fetch(npc + 'rage.json'), (r) => r.json() as Promise<RageMeta>) : null, rage ? opt(fetch(npc + 'rage.bin'), (r) => r.arrayBuffer()) : null,
+      opt(fetch(npc + 'moves.json'), (r) => r.json() as Promise<RageMeta>), opt(fetch(npc + 'moves.bin'), (r) => r.arrayBuffer())]).then(([w, vj, pj, pb, rj, rb, mj, mb]) => {
+      memory = w.memory;
+      game = new Game();
+      game.set_models(modelTable(vj));
+      setAnim(game, pj, pb, [{ meta: rj, bin: rb, rage: true }, { meta: mj, bin: mb, rage: false }]);
+      // (the pose at the wheel: the drivers' own, so the player drawn there sits as they do)
+      if (rage && vj.driver?.poses.rig?.length === 216) game.set_seat_pose(new Float32Array(vj.driver.poses.rig));
+      // the graphs (src/game/graphs): their handlers over the game's API
+      // (a graph's sound goes to the sound bus when there is one, not to the page)
+      const ctx = new Ctx(game as unknown as GameApi, (p) => { if (p.type === 'sound' && sound.on) sound.graph(p.sound, p.x, p.y, p.z, p.volume); else post(p); }, import.meta.env.DEV);
+      const sg = game;
+      ctx.onGesture = (p, clip, secs) => sound.gesture(p, clip, secs, sg);
+      ctx.setModels(vj.models.map((x) => x.name), Int32Array.from(vj.models, (x) => Math.max(0, MODELS.indexOf((x.role ?? x.name) as (typeof MODELS)[number]))));
+      ctx.setClips(clipIndex);
+      graphs = new Graphs(ctx, GRAPHS);
+      pg = new Playground(game, ctx, (r) => post(r), clipIndex, () => look?.skels);
+      pg.press = (bits) => { pgPressed |= bits; };
+      post({ type: 'graphs', ids: graphs.ids });
+      if (look) game.set_player_look(look.variant, look.skel);
+      if (look?.skels) game.set_skeletons(look.skels);
+      if (look?.riders) game.set_riders(look.riders);
+      post({ type: 'ready', ms: Math.round(performance.now() - t0), wasmKB: Math.round(w.memory.buffer.byteLength / 1024) });
+    }).catch((err: unknown) => post({ type: 'error', message: err instanceof Error ? err.message : String(err) }));
+  } else if (m.type === 'start') {
+    if (!game || running) return;
+    running = true;
+    last = performance.now();
+    acc = 0;
+    tickEnd = 0;
+    fx = m.x; fz = m.z;
+    if (shared) Atomics.store(shared.ctl, C.run, 1);
+    setTimeout(tick, 0);
+  } else if (m.type === 'mesh') {
+    if (game) {
+      game.set_mesh(m.model, m.pos, m.nrm, m.idx, m.wheel);
+      for (const slot of waitingMesh.get(m.model) ?? []) dentQueue.add(slot);
+      waitingMesh.delete(m.model);
+    }
+  } else if (m.type === 'poles') {
+    // (the sites changed: every chunk's poles again, as want() finds them missing)
+    poles = m.r;
+    if (game) for (const k of game.chunk_keys()) if (k >= POLES * PART) game.chunk_remove(k);
+    wanted = new Set();
+  } else if (m.type === 'look') {
+    look = m;
+    game?.set_player_look(m.variant, m.skel);
+    if (m.skels) game?.set_skeletons(m.skels);
+    if (m.riders) game?.set_riders(m.riders);
+    sound.setMen(m.riders);
+  } else if (m.type === 'link') {
+    link = new Link(m.port, m.sab);
+  } else if (m.type === 'sound') {
+    sound.set(m);
+  } else if (m.type === 'stop') {
+    sound.stop();
+    running = false;
+    started = false;
+    if (shared) Atomics.store(shared.ctl, C.run, 0);
+  } else if (m.type === 'input') {
+    axes.set(m.axes);
+    held = m.held; pressed |= m.pressed; lookX += m.lookX; lookY += m.lookY; zoom += m.zoom;
+  } else if (m.type === 'chunk') {
+    if (m.data) chunkQueue.push(m.data);
+  } else if (m.type === 'pg') {
+    if (!pg || !game) return;
+    if (m.op === 'info') pg.info();
+    else if (m.op === 'set') set_tune(m.k, m.v);
+    else if (m.op === 'reset') { tune_reset(); pg.info(); }
+    else if (m.op === 'time') { pg.scale = Math.max(0.01, Math.min(2, m.scale)); pg.paused = m.paused; }
+    else if (m.op === 'step') pgStep = Math.max(1, Math.min(120, m.n));
+    else if (m.op === 'scene') pg.scene(m.name, m.args);
+    else if (m.op === 'watch') pg.watching = m.on;
+  } else if (m.type === 'snapBack') {
+    if (spare.length < 4) spare.push(m.buf);
+  }
+};
+

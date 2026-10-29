@@ -1,0 +1,1034 @@
+/* @ts-self-types="./accra_phys.d.ts" */
+
+export class Game {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        GameFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_game_free(ptr, 0);
+    }
+    /**
+     * where the page's camera is (a city point), in scratch 0 .. 2
+     */
+    camera_eye() {
+        wasm.game_camera_eye(this.__wbg_ptr);
+    }
+    /**
+     * the way the camera looks (the game's while it follows the player, else the free one's), in scratch 0 .. 2
+     */
+    camera_forward() {
+        wasm.game_camera_forward(this.__wbg_ptr);
+    }
+    /**
+     * where the free camera looks, on the collision world (in scratch 0 .. 2, the surface's normal in 3 .. 5)
+     * @returns {boolean}
+     */
+    camera_hit() {
+        const ret = wasm.game_camera_hit(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    char_down(slot) {
+        const ret = wasm.game_char_down(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * person `slot`, down, falling from now on: no balance to stand it out (a test's limp drop)
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    char_fall(slot) {
+        const ret = wasm.game_char_fall(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * Person `slot` plays clip `clip` (the game's clips: people.json's, then rage.json's) for `secs` (0: once, its
+     * own length), turning to face a city point (x, y, z) when `aim`; `queue`: after the one it plays. False when there
+     * is no such person, or they are down.
+     * @param {number} slot
+     * @param {number} clip
+     * @param {number} secs
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {boolean} aim
+     * @param {boolean} queue
+     * @returns {boolean}
+     */
+    char_gesture(slot, clip, secs, x, y, z, aim, queue) {
+        const ret = wasm.game_char_gesture(this.__wbg_ptr, slot, clip, secs, x, y, z, aim, queue);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    char_gesturing(slot) {
+        const ret = wasm.game_char_gesturing(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * What person `slot`'s body is doing (character.rs mode: 0 on its feet ... 7 at the wheel; -1 nobody there), with
+     * in scratch 0 .. 2 its hips (city x, y, z), 3 the hips' height over the ground, 4 their speed (m/s), 5 seconds in
+     * this, 6 the gesture it plays (its clip, -1 none), 7 the vehicle that knocked it down (-1 none)
+     * @param {number} slot
+     * @returns {number}
+     */
+    char_info(slot) {
+        const ret = wasm.game_char_info(this.__wbg_ptr, slot);
+        return ret;
+    }
+    /**
+     * knocks a person over: an impulse at the chest (N s) and a velocity for the whole body (m/s); a person in a
+     * vehicle is thrown out of it first, from where they sat
+     * @param {number} slot
+     * @param {number} ix
+     * @param {number} iy
+     * @param {number} iz
+     * @param {number} vx
+     * @param {number} vy
+     * @param {number} vz
+     */
+    char_knock(slot, ix, iy, iz, vx, vy, vz) {
+        wasm.game_char_knock(this.__wbg_ptr, slot, ix, iy, iz, vx, vy, vz);
+    }
+    /**
+     * its feet (or, down, under its hips), in scratch 0 .. 2
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    char_pos(slot) {
+        const ret = wasm.game_char_pos(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * A person of `variant` (skeleton `skel`) on its feet at a city point (three.js x, y, z), facing `heading`
+     * (clockwise from north, rad). Returns its slot, or -1.
+     * @param {number} variant
+     * @param {number} skel
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} heading
+     * @returns {number}
+     */
+    char_spawn(variant, skel, x, y, z, heading) {
+        const ret = wasm.game_char_spawn(this.__wbg_ptr, variant, skel, x, y, z, heading);
+        return ret;
+    }
+    /**
+     * person `slot` walks on their own at `speed` (m/s) the way `heading` (clockwise from north, rad); 0 stands. Not
+     * the player.
+     * @param {number} slot
+     * @param {number} heading
+     * @param {number} speed
+     * @returns {boolean}
+     */
+    char_stroll(slot, heading, speed) {
+        const ret = wasm.game_char_stroll(this.__wbg_ptr, slot, heading, speed);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    char_valid(slot) {
+        const ret = wasm.game_char_valid(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} key
+     * @param {number} cx
+     * @param {number} cy
+     * @param {boolean} fresh
+     */
+    chunk_begin(key, cx, cy, fresh) {
+        wasm.game_chunk_begin(this.__wbg_ptr, key, cx, cy, fresh);
+    }
+    chunk_end() {
+        wasm.game_chunk_end(this.__wbg_ptr);
+    }
+    /**
+     * @param {number} key
+     * @returns {boolean}
+     */
+    chunk_has(key) {
+        const ret = wasm.game_chunk_has(this.__wbg_ptr, key);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} nx
+     * @param {number} nz
+     * @param {number} cell
+     * @param {number} e0
+     * @param {number} n0
+     * @param {Float32Array} h
+     */
+    chunk_heightfield(nx, nz, cell, e0, n0, h) {
+        const ptr0 = passArrayF32ToWasm0(h, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_chunk_heightfield(this.__wbg_ptr, nx, nz, cell, e0, n0, ptr0, len0);
+    }
+    /**
+     * the chunk keys held
+     * @returns {Uint32Array}
+     */
+    chunk_keys() {
+        const ret = wasm.game_chunk_keys(this.__wbg_ptr);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * @param {number} kind
+     * @param {Float32Array} v
+     * @param {Uint32Array} idx
+     */
+    chunk_mesh(kind, v, idx) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.game_chunk_mesh(this.__wbg_ptr, kind, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * @param {Float32Array} r
+     */
+    chunk_prims(r) {
+        const ptr0 = passArrayF32ToWasm0(r, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_chunk_prims(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} key
+     */
+    chunk_remove(key) {
+        wasm.game_chunk_remove(this.__wbg_ptr, key);
+    }
+    /**
+     * @param {Float32Array} r
+     */
+    chunk_roads(r) {
+        const ptr0 = passArrayF32ToWasm0(r, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_chunk_roads(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * what of each vertex is broken (damage.rs BROKE_*), a byte a vertex, after deform
+     * @returns {number}
+     */
+    def_broken_ptr() {
+        const ret = wasm.game_def_broken_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    def_nrm_ptr() {
+        const ret = wasm.game_def_nrm_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    def_pos_ptr() {
+        const ret = wasm.game_def_pos_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Works the vehicle in `slot`'s dents into its model: the floats written (def_pos_ptr, def_nrm_ptr), 0 if it has no
+     * model's vertices yet or nothing new.
+     * @param {number} slot
+     * @returns {number}
+     */
+    deform(slot) {
+        const ret = wasm.game_deform(this.__wbg_ptr, slot);
+        return ret >>> 0;
+    }
+    /**
+     * Drops a box (0) or a ball (1) at a city point (three.js x, y, z).
+     * @param {number} kind
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     */
+    drop_at(kind, x, y, z) {
+        wasm.game_drop_at(this.__wbg_ptr, kind, x, y, z);
+    }
+    /**
+     * the player gets in at the wheel of `slot` (on foot and standing; or with no person, straight in)
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    enter_vehicle(slot) {
+        const ret = wasm.game_enter_vehicle(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * the events have been read
+     */
+    ev_clear() {
+        wasm.game_ev_clear(this.__wbg_ptr);
+    }
+    /**
+     * floats of events since they were last cleared (EV_REC each): the step's, and what the graphs' calls did before it
+     * @returns {number}
+     */
+    ev_len() {
+        const ret = wasm.game_ev_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ev_ptr() {
+        const ret = wasm.game_ev_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the player gets out of what it drives, beside the driver's door (on the left: they drive on the right)
+     * @returns {boolean}
+     */
+    exit_vehicle() {
+        const ret = wasm.game_exit_vehicle(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * the ground's height under a city point (three.js x, z), NaN where no collision is loaded
+     * @param {number} x
+     * @param {number} z
+     * @returns {number}
+     */
+    ground(x, z) {
+        const ret = wasm.game_ground(this.__wbg_ptr, x, z);
+        return ret;
+    }
+    /**
+     * @param {number} model
+     * @returns {boolean}
+     */
+    has_mesh(model) {
+        const ret = wasm.game_has_mesh(this.__wbg_ptr, model);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    input_ptr() {
+        const ret = wasm.game_input_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the vehicle nearest the player (or, with no player, the camera's focus) within `radius` metres of its edge: one
+     * of the game's, or a street car standing nearer, which becomes the game's for it (traffic.rs)
+     * @param {number} radius
+     * @returns {number}
+     */
+    nearest_vehicle(radius) {
+        const ret = wasm.game_nearest_vehicle(this.__wbg_ptr, radius);
+        return ret;
+    }
+    constructor() {
+        const ret = wasm.game_new();
+        this.__wbg_ptr = ret;
+        GameFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    out_len() {
+        const ret = wasm.game_out_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    out_ptr() {
+        const ret = wasm.game_out_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The person nearest `slot` within `radius` (m) in front of them, on their feet: one of the game's, or one of the
+     * street's, whom the game takes (handed back once they have stood a while). -1: nobody.
+     * @param {number} slot
+     * @param {number} radius
+     * @returns {number}
+     */
+    person_near(slot, radius) {
+        const ret = wasm.game_person_near(this.__wbg_ptr, slot, radius);
+        return ret;
+    }
+    /**
+     * person `slot` bumped as if the player had walked into them at `speed` (m/s): the event the graphs answer
+     * @param {number} slot
+     * @param {number} speed
+     * @returns {boolean}
+     */
+    pg_bump(slot, speed) {
+        const ret = wasm.game_pg_bump(this.__wbg_ptr, slot, speed);
+        return ret !== 0;
+    }
+    /**
+     * Everything of the game's gone but the player (and, `keep_vehicle`, what they drive): its vehicles, its people,
+     * what lies loose, the walls
+     * @param {boolean} keep_vehicle
+     */
+    pg_clear(keep_vehicle) {
+        wasm.game_pg_clear(this.__wbg_ptr, keep_vehicle);
+    }
+    /**
+     * Vehicle `slot` set going at `speed` (m/s) the way it faces; `hold`: an autopilot holds that speed and way until
+     * its first hard contact, after which it brakes (`brake_after`) or rolls on. False when there is no such vehicle.
+     * @param {number} slot
+     * @param {number} speed
+     * @param {boolean} hold
+     * @param {boolean} brake_after
+     * @returns {boolean}
+     */
+    pg_launch(slot, speed, hold, brake_after) {
+        const ret = wasm.game_pg_launch(this.__wbg_ptr, slot, speed, hold, brake_after);
+        return ret !== 0;
+    }
+    /**
+     * a fixed wall for a test: its middle at a city point (three.js x, y, z), half extents (along its length, up,
+     * across), turned `heading` (clockwise from north, rad)
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} hx
+     * @param {number} hy
+     * @param {number} hz
+     * @param {number} heading
+     */
+    pg_wall(x, y, z, hx, hy, hz, heading) {
+        wasm.game_pg_wall(this.__wbg_ptr, x, y, z, hx, hy, hz, heading);
+    }
+    /**
+     * @returns {number}
+     */
+    player() {
+        const ret = wasm.game_player(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    player_char() {
+        const ret = wasm.game_player_char(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the player on foot at a city point, facing `heading` (clockwise from north); any person it was before goes
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} heading
+     * @returns {number}
+     */
+    player_spawn(x, y, z, heading) {
+        const ret = wasm.game_player_spawn(this.__wbg_ptr, x, y, z, heading);
+        return ret;
+    }
+    /**
+     * the player takes the wheel of `slot` (-1: gets out of whatever it drives)
+     * @param {number} slot
+     */
+    possess(slot) {
+        wasm.game_possess(this.__wbg_ptr, slot);
+    }
+    /**
+     * @returns {number}
+     */
+    possessed() {
+        const ret = wasm.game_possessed(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * The nearest road to a city point (within 150 m), as a place to put something: a vehicle (`person` false) in the
+     * kerb-side lane of the way it faces (vehicles keep right), a person at the road's edge; facing along the road the
+     * way nearest `heading` (clockwise from north; a one-way road's own way). On the road's surface: of the decks and
+     * the ground under that point, the one nearest the point's height. The point (city) in scratch 0 .. 2, the heading
+     * in 3; false, with nothing written, when no road is near.
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} heading
+     * @param {boolean} person
+     * @returns {boolean}
+     */
+    road_near(x, y, z, heading, person) {
+        const ret = wasm.game_road_near(this.__wbg_ptr, x, y, z, heading, person);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} i
+     * @returns {number}
+     */
+    scratch(i) {
+        const ret = wasm.game_scratch(this.__wbg_ptr, i);
+        return ret;
+    }
+    /**
+     * The people's clips (people.bin's block as halves, `frames` rows), the rig's bone heads, and per clip its row,
+     * length and stride (people.json's order)
+     * @param {Uint16Array} data
+     * @param {number} frames
+     * @param {number} skeletons
+     * @param {Float32Array} heads
+     * @param {Float32Array} clips
+     */
+    set_anim(data, frames, skeletons, heads, clips) {
+        const ptr0 = passArray16ToWasm0(data, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(heads, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArrayF32ToWasm0(clips, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.game_set_anim(this.__wbg_ptr, ptr0, len0, frames, skeletons, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * How a pack's clips play as moves of the whole body or gestures (rage.json, moves.json): per clip 22 numbers as
+     * set_rage takes them
+     * @param {Float32Array} meta
+     */
+    set_clip_moves(meta) {
+        const ptr0 = passArrayF32ToWasm0(meta, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_clip_moves(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * which clips stand and move: idle, then walk, jog, run, fast run
+     * @param {number} idle
+     * @param {number} walk
+     * @param {number} jog
+     * @param {number} run
+     * @param {number} fast
+     */
+    set_gaits(idle, walk, jog, run, fast) {
+        wasm.game_set_gaits(this.__wbg_ptr, idle, walk, jog, run, fast);
+    }
+    /**
+     * a vehicle model's own vertices (x, y, z), normals, triangles and each vertex's part byte (its aPM.x: the part, 128 a
+     * wheel's), from the page
+     * @param {number} model
+     * @param {Float32Array} pos
+     * @param {Float32Array} nrm
+     * @param {Uint32Array} idx
+     * @param {Uint8Array} part
+     */
+    set_mesh(model, pos, nrm, idx, part) {
+        const ptr0 = passArrayF32ToWasm0(pos, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(nrm, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passArray32ToWasm0(idx, wasm.__wbindgen_malloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passArray8ToWasm0(part, wasm.__wbindgen_malloc);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.game_set_mesh(this.__wbg_ptr, model, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    }
+    /**
+     * the vehicle models' numbers, MODEL_REC each, in vehicles.json's order
+     * @param {Float32Array} t
+     */
+    set_models(t) {
+        const ptr0 = passArrayF32ToWasm0(t, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_models(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * The clips of the body's own moves (character.rs Moves), by their index in the game's clips (-1: none): the
+     * stagger back, up from the back, up from the front, the jump standing, running, in the air, a hard landing,
+     * crawling, scrambling on all fours; `air`: where in each jump the feet leave the ground and land (parts of it:
+     * the standing jump's two, the running one's two)
+     * @param {Int32Array} r
+     * @param {Float32Array} air
+     */
+    set_moves(r, air) {
+        const ptr0 = passArray32ToWasm0(r, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArrayF32ToWasm0(air, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.game_set_moves(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+    }
+    /**
+     * the people variant the player is drawn as, and its skeleton (people.json)
+     * @param {number} variant
+     * @param {number} skel
+     */
+    set_player_look(variant, skel) {
+        wasm.game_set_player_look(this.__wbg_ptr, variant, skel);
+    }
+    /**
+     * How the road-rage pack's clips play (rage.json, src/workers/game.worker.ts): per clip 22 numbers, its index in
+     * the game's clips, whole (1), seated (1), a still pose's seconds held, then its path (nine x, z points).
+     * @param {Float32Array} meta
+     */
+    set_rage(meta) {
+        const ptr0 = passArrayF32ToWasm0(meta, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_rage(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the people variants an okada's rider may be (men: people.json's order as street life loaded it)
+     * @param {Uint8Array} v
+     */
+    set_riders(v) {
+        const ptr0 = passArray8ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_riders(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the pose at the wheel (vehicles.json driver.poses.rig: the drivers' own, tools/npc/cabin.py), the rig's 18
+     * skinning matrices by rows with the hips' joint at the origin
+     * @param {Float32Array} m
+     */
+    set_seat_pose(m) {
+        const ptr0 = passArrayF32ToWasm0(m, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_seat_pose(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * each street people variant's skeleton (people.json), for the people the game takes
+     * @param {Uint8Array} s
+     */
+    set_skeletons(s) {
+        const ptr0 = passArray8ToWasm0(s, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_skeletons(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} slot
+     * @param {boolean} on
+     */
+    set_vehicle_lights(slot, on) {
+        wasm.game_set_vehicle_lights(this.__wbg_ptr, slot, on);
+    }
+    /**
+     * One fixed step. `first`: the first step of this frame, which takes the frame's presses and look.
+     * @param {boolean} first
+     */
+    step(first) {
+        wasm.game_step(this.__wbg_ptr, first);
+    }
+    traffic_arrive() {
+        wasm.game_traffic_arrive(this.__wbg_ptr);
+    }
+    traffic_cmd_clear() {
+        wasm.game_traffic_cmd_clear(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    traffic_cmd_len() {
+        const ret = wasm.game_traffic_cmd_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * commands for the street worker since they were last read (CMD_REC floats each)
+     * @returns {number}
+     */
+    traffic_cmd_ptr() {
+        const ret = wasm.game_traffic_cmd_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the street's colliders in use: cars, people (for the overlay and the checks)
+     * @returns {number}
+     */
+    traffic_counts() {
+        const ret = wasm.game_traffic_counts(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * where the worker writes a new near list (NEAR_LEN floats), then calls traffic_arrive
+     * @returns {number}
+     */
+    traffic_near_ptr() {
+        const ret = wasm.game_traffic_near_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    traffic_obs_ptr() {
+        const ret = wasm.game_traffic_obs_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The obstacles for the street worker (OB_LEN floats at traffic_obs_ptr), written now: the player's vehicle or
+     * the player on foot first (the street's near list is about them), then the game's other vehicles and its people
+     * off their feet or not the player's, within KEEP_R of the player; the physics' time after them. Returns how many
+     * (0: no player: the street carries on as if the game were off).
+     * @returns {number}
+     */
+    traffic_obstacles() {
+        const ret = wasm.game_traffic_obstacles(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    vehicle_is_bike(slot) {
+        const ret = wasm.game_vehicle_is_bike(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    vehicle_lights(slot) {
+        const ret = wasm.game_vehicle_lights(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * its ground point, in scratch 0 .. 2
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    vehicle_pos(slot) {
+        const ret = wasm.game_vehicle_pos(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} slot
+     */
+    vehicle_remove(slot) {
+        wasm.game_vehicle_remove(this.__wbg_ptr, slot);
+    }
+    /**
+     * @param {number} slot
+     */
+    vehicle_reset(slot) {
+        wasm.game_vehicle_reset(this.__wbg_ptr, slot);
+    }
+    /**
+     * okada `slot` with its rider on it (the model's own: thrown off by a hard hit), or not
+     * @param {number} slot
+     * @param {boolean} on
+     */
+    vehicle_rider(slot, on) {
+        wasm.game_vehicle_rider(this.__wbg_ptr, slot, on);
+    }
+    /**
+     * A vehicle of model `m` with its ground point at a city point (three.js x, y, z), heading clockwise from north
+     * (rad). Returns its slot, or -1 when the model is unknown or every slot is taken.
+     * @param {number} m
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} heading
+     * @returns {number}
+     */
+    vehicle_spawn(m, x, y, z, heading) {
+        const ret = wasm.game_vehicle_spawn(this.__wbg_ptr, m, x, y, z, heading);
+        return ret;
+    }
+    /**
+     * forward speed, m/s (backwards below zero)
+     * @param {number} slot
+     * @returns {number}
+     */
+    vehicle_speed(slot) {
+        const ret = wasm.game_vehicle_speed(this.__wbg_ptr, slot);
+        return ret;
+    }
+    /**
+     * on its side or its roof (its up more than about 70 degrees from the sky's), or a bike that has gone over
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    vehicle_upset(slot) {
+        const ret = wasm.game_vehicle_upset(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    vehicle_valid(slot) {
+        const ret = wasm.game_vehicle_valid(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * its velocity, in scratch 0 .. 2 (m/s)
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    vehicle_velocity(slot) {
+        const ret = wasm.game_vehicle_velocity(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * Writes the snapshot of the world as it now is.
+     */
+    write() {
+        wasm.game_write(this.__wbg_ptr);
+    }
+}
+if (Symbol.dispose) Game.prototype[Symbol.dispose] = Game.prototype.free;
+
+/**
+ * tunable `k`'s value now (NaN: no such tunable)
+ * @param {number} k
+ * @returns {number}
+ */
+export function get_tune(k) {
+    const ret = wasm.get_tune(k);
+    return ret;
+}
+
+/**
+ * tunable `k` set to `v` (clamped to its range); false when there is no such tunable
+ * @param {number} k
+ * @param {number} v
+ * @returns {boolean}
+ */
+export function set_tune(k, v) {
+    const ret = wasm.set_tune(k, v);
+    return ret !== 0;
+}
+
+/**
+ * The table as JSON: [{ key, group, label, unit, def, min, max, step, spawn, switch, doc }] in its order (an index is
+ * a tunable's number for set_tune)
+ * @returns {string}
+ */
+export function tune_info() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.tune_info();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * every tunable back to its default
+ */
+export function tune_reset() {
+    wasm.tune_reset();
+}
+function __wbg_get_imports() {
+    const import0 = {
+        __proto__: null,
+        __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
+            throw new Error(getStringFromWasm0(arg0, arg1));
+        },
+        __wbindgen_init_externref_table: function() {
+            const table = wasm.__wbindgen_externrefs;
+            const offset = table.grow(4);
+            table.set(0, undefined);
+            table.set(offset + 0, undefined);
+            table.set(offset + 1, null);
+            table.set(offset + 2, true);
+            table.set(offset + 3, false);
+        },
+    };
+    return {
+        __proto__: null,
+        "./accra_phys_bg.js": import0,
+    };
+}
+
+const GameFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_game_free(ptr, 1));
+
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+let cachedFloat32ArrayMemory0 = null;
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
+function getStringFromWasm0(ptr, len) {
+    return decodeText(ptr >>> 0, len);
+}
+
+let cachedUint16ArrayMemory0 = null;
+function getUint16ArrayMemory0() {
+    if (cachedUint16ArrayMemory0 === null || cachedUint16ArrayMemory0.byteLength === 0) {
+        cachedUint16ArrayMemory0 = new Uint16Array(wasm.memory.buffer);
+    }
+    return cachedUint16ArrayMemory0;
+}
+
+let cachedUint32ArrayMemory0 = null;
+function getUint32ArrayMemory0() {
+    if (cachedUint32ArrayMemory0 === null || cachedUint32ArrayMemory0.byteLength === 0) {
+        cachedUint32ArrayMemory0 = new Uint32Array(wasm.memory.buffer);
+    }
+    return cachedUint32ArrayMemory0;
+}
+
+let cachedUint8ArrayMemory0 = null;
+function getUint8ArrayMemory0() {
+    if (cachedUint8ArrayMemory0 === null || cachedUint8ArrayMemory0.byteLength === 0) {
+        cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
+    }
+    return cachedUint8ArrayMemory0;
+}
+
+function passArray16ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 2, 2) >>> 0;
+    getUint16ArrayMemory0().set(arg, ptr / 2);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArray32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getUint32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+let cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+cachedTextDecoder.decode();
+const MAX_SAFARI_DECODE_BYTES = 2146435072;
+let numBytesDecoded = 0;
+function decodeText(ptr, len) {
+    numBytesDecoded += len;
+    if (numBytesDecoded >= MAX_SAFARI_DECODE_BYTES) {
+        cachedTextDecoder = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
+        cachedTextDecoder.decode();
+        numBytesDecoded = len;
+    }
+    return cachedTextDecoder.decode(getUint8ArrayMemory0().subarray(ptr, ptr + len));
+}
+
+let WASM_VECTOR_LEN = 0;
+
+let wasmModule, wasmInstance, wasm;
+function __wbg_finalize_init(instance, module) {
+    wasmInstance = instance;
+    wasm = instance.exports;
+    wasmModule = module;
+    cachedFloat32ArrayMemory0 = null;
+    cachedUint16ArrayMemory0 = null;
+    cachedUint32ArrayMemory0 = null;
+    cachedUint8ArrayMemory0 = null;
+    wasm.__wbindgen_start();
+    return wasm;
+}
+
+async function __wbg_load(module, imports) {
+    if (typeof Response === 'function' && module instanceof Response) {
+        if (!module.ok) {
+            throw new Error(`failed to fetch Wasm: ${module.status} ${module.statusText} fetching '${module.url}'`);
+        }
+
+        if (typeof WebAssembly.instantiateStreaming === 'function') {
+            try {
+                return await WebAssembly.instantiateStreaming(module, imports);
+            } catch (e) {
+                const validResponse = expectedResponseType(module.type);
+
+                if (validResponse && module.headers.get('Content-Type') !== 'application/wasm') {
+                    console.warn("`WebAssembly.instantiateStreaming` failed because your server does not serve Wasm with `application/wasm` MIME type. Falling back to `WebAssembly.instantiate` which is slower. Original error:\n", e);
+
+                } else { throw e; }
+            }
+        }
+
+        const bytes = await module.arrayBuffer();
+        return await WebAssembly.instantiate(bytes, imports);
+    } else {
+        const instance = await WebAssembly.instantiate(module, imports);
+
+        if (instance instanceof WebAssembly.Instance) {
+            return { instance, module };
+        } else {
+            return instance;
+        }
+    }
+
+    function expectedResponseType(type) {
+        switch (type) {
+            case 'basic': case 'cors': case 'default': return true;
+        }
+        return false;
+    }
+}
+
+function initSync(module) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module !== undefined) {
+        if (Object.getPrototypeOf(module) === Object.prototype) {
+            ({module} = module)
+        } else {
+            console.warn('using deprecated parameters for `initSync()`; pass a single object instead')
+        }
+    }
+
+    const imports = __wbg_get_imports();
+    if (!(module instanceof WebAssembly.Module)) {
+        module = new WebAssembly.Module(module);
+    }
+    const instance = new WebAssembly.Instance(module, imports);
+    return __wbg_finalize_init(instance, module);
+}
+
+async function __wbg_init(module_or_path) {
+    if (wasm !== undefined) return wasm;
+
+
+    if (module_or_path !== undefined) {
+        if (Object.getPrototypeOf(module_or_path) === Object.prototype) {
+            ({module_or_path} = module_or_path)
+        } else {
+            console.warn('using deprecated parameters for the initialization function; pass a single object instead')
+        }
+    }
+
+    if (module_or_path === undefined) {
+        module_or_path = new URL('accra_phys_bg.wasm', import.meta.url);
+    }
+    const imports = __wbg_get_imports();
+
+    if (typeof module_or_path === 'string' || (typeof Request === 'function' && module_or_path instanceof Request) || (typeof URL === 'function' && module_or_path instanceof URL)) {
+        module_or_path = fetch(module_or_path);
+    }
+
+    const { instance, module } = await __wbg_load(await module_or_path, imports);
+
+    return __wbg_finalize_init(instance, module);
+}
+
+export { initSync, __wbg_init as default };
