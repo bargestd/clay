@@ -48,22 +48,6 @@
       "port": 5176
     },
     {
-      "name": "accra-snapshot",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": [
-        "vite",
-        "preview",
-        "--outDir",
-        "dist-snapshot",
-        "--port",
-        "4174",
-        "--host",
-        "127.0.0.1",
-        "--strictPort"
-      ],
-      "port": 4174
-    },
-    {
       "name": "accra-roads",
       "runtimeExecutable": "npx",
       "runtimeArgs": [
@@ -296,6 +280,87 @@
         "--strictPort"
       ],
       "port": 5193,
+      "autoPort": false
+    },
+    {
+      "name": "accra-game",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.game.config.ts",
+        "--port",
+        "5199",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5199,
+      "autoPort": false
+    },
+    {
+      "name": "engine-physics",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5201",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5201,
+      "autoPort": false
+    },
+    {
+      "name": "accra-sound",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.sound.config.ts",
+        "--port",
+        "5203",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5203
+    },
+    {
+      "name": "accra-lowpoly-old",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "LOWPOLY_PUBLIC=models/lowpoly-old/public",
+        "npx",
+        "vite",
+        "--config",
+        "tools/vite.lowpoly.config.ts",
+        "--port",
+        "5205",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5205,
+      "autoPort": false
+    },
+    {
+      "name": "accra-lowpoly-new",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "LOWPOLY_PUBLIC=models/lowpoly-stage/public",
+        "npx",
+        "vite",
+        "--config",
+        "tools/vite.lowpoly.config.ts",
+        "--port",
+        "5206",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5206,
       "autoPort": false
     }
   ]

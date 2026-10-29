@@ -20,9 +20,14 @@ import { FlowLayer, flowCap } from './flow';
 import { Horn } from './horn';
 import { hairWeightsTo } from './hair';
 import { clothingTo } from './clothing';
-import { B, H, MAX_VARIANT, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
+import { carDriversTo, carWeightsTo } from './carEdits';
+import { B, DRV_CAP, H, MAX_VARIANT, MODEL_STRIDE, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
 import { birdMaterial, dogMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type LifeUniforms } from './materials';
+import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
+import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
 import { simSignals } from '../traffic/simSignals';
+import { Headlights, type HeadlightSink } from './headlights';
+import type { SoundMsg } from '../sound/bus';
 
 export interface LifeOptions {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; q: Quality; shared: SharedUniforms;
@@ -33,6 +38,26 @@ export interface LifeOptions {
   sun: () => THREE.Vector3;
   /** the buffer the scene is drawn into (the post chain's on High and Ultra; null = the screen) */
   sceneTarget: () => THREE.WebGLRenderTarget | null;
+  /** the models and materials only (`kit`), no street simulation: the physics playground (src/playground/main.tsx),
+   *  which draws the game's own people and vehicles with them and has no city */
+  kitOnly?: boolean;
+}
+
+/** What the game (src/game/draw.ts) needs to draw its own vehicles and people as street life draws them: the models,
+ *  the sun and clock uniforms, and materials made exactly as street life makes its own but reading another set of
+ *  records (`u`); and a copy of the last snapshot, to take a person's look from. */
+export interface LifeKit {
+  veh: VehicleModels | null;
+  ppl: PeopleModels | null;
+  u: LifeUniforms;
+  /** a vehicle's near-level body (`pane`: its windows) */
+  vehicle: ((u: LifeUniforms, pane: boolean) => THREE.Material) | null;
+  /** a person at `level` (`cut`: the Sketchfab people's hair), skinned from `anim` */
+  person: ((u: LifeUniforms, anim: THREE.Texture, level: number, cut: boolean) => THREE.Material) | null;
+  /** a driver at the wheel (src/npc/driver.ts), a man (sex 0) or a woman, at the near level: the geometry (the body, or
+   *  `cut` the hair) and its material reading the vehicle records of `u`; null where the preset draws no drivers */
+  driver: ((u: LifeUniforms, sex: number, cut: boolean) => { geom: THREE.InstancedBufferGeometry; mat: THREE.Material } | null) | null;
+  snapshot: () => Float32Array | null;
 }
 
 /** `start`: the group's first texel, as a one-value attribute every instance reads. `span`: how many of the snapshot's
@@ -116,6 +141,8 @@ export class StreetLife {
   /** why it is not, when it should be ('' while it is, or is starting) */
   note = '';
   private worker: Worker | null = null;
+  /** for the game's own vehicles and people (null until started): LifeKit */
+  kit: LifeKit | null = null;
   private readonly u: LifeUniforms = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uLife: { value: null }, uAlpha: { value: 0 }, uLifeTime: { value: 0 } };
   private tex: THREE.DataTexture | null = null;
   private readonly groups: Group[] = [];
@@ -154,7 +181,9 @@ export class StreetLife {
     const q = o.q;
     this.dogCap = q.people > 0 ? (q.lifeDetail === 0 ? 8 : 24) : 0;
     this.parkCap = Math.round(q.traffic * 0.6);
-    this.rows = snapshotRows(q.traffic + this.parkCap, q.people, this.dogCap, q.birds);
+    // (the drivers' records: copies of the near vehicles' within their range, Quality.lifeDriver)
+    this.driverR = q.lifeDriver > 0 && q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2 && q.people > 0 ? q.lifeDriver : 0;
+    this.rows = snapshotRows(q.traffic + this.parkCap, q.people, this.dogCap, q.birds, this.driverR > 0 ? DRV_CAP : 0);
     this.group.name = 'life';
     this.group.matrixAutoUpdate = false;
   }
@@ -164,11 +193,12 @@ export class StreetLife {
     const { q, shared, renderer } = this.o;
     const t0 = performance.now();
     const root = `${this.o.dataRoot}npc/`;
-    // (the people built here, then Kobina's Sketchfab ones, Quality.peopleOwn: a draw each per level in view)
-    const variants = [2, 4, 6, 8][Math.min(3, q.lifeDetail)], own = q.peopleOwn;
+    // (the people built here, Quality.peopleBuilt, then Kobina's Sketchfab ones, Quality.peopleOwn: a draw each per level in view)
+    const variants = q.peopleBuilt, own = q.peopleOwn;
     let veh: VehicleModels | null = null, ppl: PeopleModels | null = null;
     try {
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt) : null, q.people > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.hairShells > 0) : null]);
+      // (the windows a draw of their own where the near level is drawn and has its finish: Quality.lifeGlass, lifeGloss)
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0) : null, q.people > 0 && variants + own > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.hairShells > 0) : null]);
     } catch (e) {
       this.note = `no street life: its models are missing (${e instanceof Error ? e.message : String(e)})`;
       return;
@@ -196,19 +226,56 @@ export class StreetLife {
       this.groups.push(g);
       return g;
     };
+    let vehKit: LifeKit['vehicle'] = null, pplKit: LifeKit['person'] = null, drvKit: LifeKit['driver'] = null;
     if (veh) {
-      const half8 = (a: Float32Array) => { const out = new Float32Array(8); out.set(a.subarray(0, 8)); return out; };
-      const half = half8(veh.half), halfW = half8(veh.halfW), height = half8(veh.height);
+      const half = veh.half, halfW = veh.halfW, height = veh.height;
+      // (which role each model slot plays, for every vehicle program: the far level draws the role's built model)
+      vehicleRole.value.set(veh.role);
       // one material for all the middle groups and one for the near ones, which sample the atlas (lamp lenses, grilles,
       // number plates): three then changes no material state between the draws of a level
       // (wheels turn and steer on the nearest level the preset has: Quality.lifeWheels)
       const nearWheels = q.lifeWheels && veh.near.some((g) => g) ? veh.wheels[0] : null;
-      const body = vehicleMaterial(this.u, shared, half, false, false, null, q.lifeWheels && !nearWheels ? veh.wheels[1] : null);
-      const bodyNear = veh.atlas || nearWheels ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels) : body;
+      // (the finish of the near and middle levels, Quality.lifeGloss: src/npc/vehicleLook.ts)
+      const cabin = veh.cabin;
+      this.glassR.value = q.lifeGlass;
+      const look = (pane: boolean): VehicleLook | null => q.lifeGloss > 0 ? { gloss: q.lifeGloss, pane, glassR: this.glassR, data: cabin } : null;
+      const body = vehicleMaterial(this.u, shared, half, false, false, null, q.lifeWheels && !nearWheels ? veh.wheels[1] : null, look(false), q.lifeLamps);
+      const bodyNear = veh.atlas || nearWheels || look(false) || q.lifeLamps ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps) : body;
+      vehKit = (u, pane) => pane ? vehicleMaterial(u, shared, half, false, false, null, null, look(true))
+        : vehicleMaterial(u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps);
       for (let m = 0; m < N_MODEL; m++) {
         for (const [level, geom] of [[0, veh.near[m]], [1, veh.mid[m]]] as const) {
           if (geom) add(`veh${level}_${m}`, geom as THREE.InstancedBufferGeometry, level ? body : bodyNear, (level ? B.vehMid : B.vehNear) + m, 3);
         }
+      }
+      // the converted cars' outer level beyond Quality.lifeCarOuter, with the near level's program; a built model there
+      // draws its near level (only where the simulation was given the range: none of these groups otherwise)
+      const outer = q.lifeCarOuter > 0 && veh.outer.some((g) => g);
+      if (outer) for (let m = 0; m < N_MODEL; m++) {
+        const geom = veh.outer[m] ?? veh.near[m];
+        if (geom) add(`veh0_o${m}`, geom as THREE.InstancedBufferGeometry, bodyNear, B.vehOut + m, 3);
+      }
+      // the near windows, blended over the cabin behind them: a draw per model that has any, after the opaque scene
+      // (their reflections are the city's probe, read through its own uniforms: src/render/surfaces.ts CITY_PROBE)
+      if (veh.glass.some((g) => g)) {
+        const pane = vehicleMaterial(this.u, shared, half, false, false, null, null, look(true));
+        veh.glass.forEach((g, m) => { if (g) add(`vehglass_${m}`, g, pane, B.vehNear + m, 3).mesh.renderOrder = 21; });
+        if (outer) veh.glass.forEach((g, m) => { const o = veh.outer[m] ? veh.outerGlass[m] : g; if (o) add(`vehglass_o${m}`, o, pane, B.vehOut + m, 3).mesh.renderOrder = 21; });
+      }
+      if (look(false) && new URLSearchParams(location.search).has('vehab')) {
+        // the measuring switch (?vehab=1, tools/npc/vehprof.mjs): the plain programs, the closed glass and no cabin, swapped
+        // in and out on one page so the finish's cost is read against the same scene
+        const midWheels = q.lifeWheels && !nearWheels ? veh.wheels[1] : null;
+        const plainMid = vehicleMaterial(this.u, shared, half, false, false, null, midWheels, null, q.lifeLamps);
+        const plainNear = veh.atlas || nearWheels ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, null, q.lifeLamps) : plainMid;
+        const near = this.groups.filter((g) => g.mesh.name.startsWith('life_veh0_')), mid = this.groups.filter((g) => g.mesh.name.startsWith('life_veh1_'));
+        const lookIdx = near.map((g) => g.geom.index), plainIdx = near.map((g) => g.geom.userData.plain as THREE.BufferAttribute | undefined);
+        this.ab = (on: boolean) => {
+          near.forEach((g, i) => { g.mesh.material = on ? bodyNear : plainNear; const ix = on ? lookIdx[i] : plainIdx[i]; if (ix) g.geom.setIndex(ix); });
+          for (const g of mid) g.mesh.material = on ? body : plainMid;
+          this.hide('vehglass', !on);
+          this.hide('driver', !on || !this.drivers);
+        };
       }
       add('vehfar', veh.far as THREE.InstancedBufferGeometry, vehicleMaterial(this.u, shared, half, true), B.vehFar, 3);
       // the shadow every vehicle casts: its far model flattened along the sun's rays, one draw for all of them
@@ -224,9 +291,16 @@ export class StreetLife {
     if (ppl) {
       // a material per level (the levels skin with four, two and one bone), shared by the variants
       const mats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
+      pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, 0, undefined, cut);
       // (the close level, the fourth, skins as the near one does)
       ppl.lods.forEach((levels, v) => levels.forEach((geom, level) => {
         if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level === 3 ? 0 : level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
+      }));
+      // the Sketchfab people's hairstyles, beards, brows and lashes: a draw a variant a level, of the same people, which
+      // cuts away what of them is not hair (assets.ts cutGeometry)
+      const cutMats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look, 0, undefined, true));
+      ppl.cuts.forEach((levels, v) => levels.forEach((geom, level) => {
+        if (geom) add(`pedcut${level}_${v}`, geom, cutMats[level === 3 ? 0 : level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
       }));
       // the Sketchfab people's hair's layers (src/npc/hairShell.ts; Quality.hairShells): a draw a variant at the close
       // level, an instance a layer of a person (all of them within 1.5 m, fewer further out)
@@ -262,6 +336,31 @@ export class StreetLife {
       this.pedShadow = add('pedshadow', quadGeometry(), shadowMaterial(this.u, shared.uNight, TEXELS.ped, z8, z8, z8, q.lifeShadows >= 2 ? 0.2 : 0.5), -1, TEXELS.ped);
       this.pedShadow.mesh.renderOrder = 20;
       bytes += ppl.bytes;
+      // the drivers of the near vehicles (src/npc/driver.ts; Quality.lifeDriver): two of the people's near levels, seated;
+      // a draw for each one's body and one for its hair, over the simulation's run of the vehicles that have them
+      const who = [ppl.names.indexOf(DRIVERS.m), ppl.names.indexOf(DRIVERS.f)];
+      const dd = veh?.driver && this.driverR > 0 ? driverData(veh.driver, veh.cabin.seat) : null;
+      if (veh && dd && who.every((v) => v >= 0 && ppl.lods[v][0] && ppl.lods[v][1])) {
+        // (two levels: the people's near one within their near range, the middle one beyond, as the street's people have)
+        for (const level of [0, 1]) {
+          who.forEach((v, sex) => {
+            const geo = driverGeometry(ppl.lods[v][level]!, ppl.cuts[v]?.[level] ?? null);
+            const batch = level ? (sex ? B.drvF1 : B.drvM1) : sex ? B.drvF : B.drvM;
+            add(`driver${level}${sex}`, geo.body, driverMaterial(peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look), dd, sex, veh.cabin), batch, 3);
+            if (geo.cut) add(`drivercut${level}${sex}`, geo.cut, driverMaterial(peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look, 0, undefined, true), dd, sex, veh.cabin), batch, 3);
+            bytes += geo.bytes;
+          });
+        }
+        this.setDrivers(this.drivers);
+        // (and for the game's own vehicles: src/game/draw.ts)
+        drvKit = (u, sex, cut) => {
+          const geo = driverGeometry(ppl.lods[who[sex]][0]!, ppl.cuts[who[sex]]?.[0] ?? null);
+          const g = cut ? geo.cut : geo.body;
+          return g ? { geom: g, mat: driverMaterial(peopleMaterial(u, shared, ppl.anim, 0, false, ppl.look, 0, undefined, cut), dd, sex, veh.cabin) } : null;
+        };
+        // (each car's driver as the editor's vehicles' viewer posed it: src/npc/carEdits.ts)
+        carDriversTo((id, a) => { const m = veh.names.indexOf(id); if (m >= 0) poseDriver(dd, m, a); });
+      } else this.driverR = 0;
       this.counts.downloadMB += ppl.download / 1048576;
     }
     if (q.birds > 0) add('birds', birdGeometry(), birdMaterial(this.u, shared), B.bird, 3);
@@ -273,6 +372,7 @@ export class StreetLife {
     }
     memory.add('life', bytes);
     this.gpuBytes = bytes;
+    this.kit = { veh, ppl, u: this.u, vehicle: vehKit, person: pplKit, driver: drvKit, snapshot: () => (this.current ? new Float32Array(this.current) : null) };
     this.o.scene.add(this.group);
     // every program now, not on the frame the first car comes into view
     for (const g of this.groups) g.mesh.visible = true;
@@ -283,8 +383,28 @@ export class StreetLife {
     const compiled = renderer.compileAsync(this.group, this.o.camera, this.o.scene).catch(() => {});
     renderer.setRenderTarget(target);
     await compiled;
-    for (const g of this.groups) g.mesh.visible = false;
+    // (left drawn, with no instance, until the first snapshot says what each group holds: three's first use of a
+    // program, which waits on the GPU process, happens then, while the simulation loads, and not on the frame a group's
+    // first vehicle or driver comes near: docs/worklog/hitch-session.md)
+    for (const g of this.groups) g.mesh.visible = !g.off;
+    // (the vehicles' and the drivers' with one instance whose vertices are all sent off screen: the GPU's own first use
+    // of each program, its pipeline, then too: vehicleLook.ts lifeWarm)
+    lifeWarm.value = 1;
+    for (const g of this.groups) if (/^life_(veh[01f]|vehglass|vehcast|driver)/.test(g.mesh.name)) g.geom.instanceCount = 1;
+    // (the headlights': the head lamps' light and beams at night, in the lighting's night light pass where there is one,
+    // its program used once now: src/npc/headlights.ts, Quality.lifeHeadlights)
+    if (veh) {
+      this.headlights = Headlights.create(veh, q, this.o.scene.userData.nightLights as HeadlightSink | undefined);
+      await this.headlights?.warm(renderer, this.o.sceneTarget());
+    }
 
+    if (this.o.kitOnly) {
+      // (no street, so no first snapshot to end the warm-up with: the game's own vehicles and drivers drawn at once,
+      // the street's groups not at all)
+      lifeWarm.value = 0;
+      this.o.scene.remove(this.group);
+      return;
+    }
     // ---- the simulation
     const worker = new Worker(new URL('../workers/sim.worker.ts', import.meta.url), { type: 'module', name: 'sim' });
     this.worker = worker;
@@ -308,13 +428,20 @@ export class StreetLife {
     };
     worker.onerror = (e) => { this.note = `no street life: ${e.message}`; };
     const cfg = new Float32Array([q.traffic, q.trafficRadius, q.people, q.peopleRadius, q.birds, q.lifeDetail, TEX_W, this.rows, ppl?.lods.length ?? variants, this.dogCap,
-      q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0, q.lifeClose]);
+      q.roadMaxAgl, q.peopleRadius * 1.3, this.parkCap, this.flow ? q.flowRadius : 0, this.flow ? this.flow.cap : 0, q.lifeClose, this.driverR,
+      veh?.outer.some((g) => g) ? q.lifeCarOuter : 0]);
     const init: SimInit = { type: 'init', dataRoot: this.o.dataRoot, terrain: this.o.terrain, cfg,
-      models: veh?.sizes ?? new Float32Array(N_MODEL * 3).fill(2), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
+      models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0 };
     worker.postMessage(init);
+    if (this.soundMsg) worker.postMessage(this.soundMsg satisfies SimRequest);
     // (how common each hairstyle is, as the editor's hair library has it: now and whenever it changes)
     hairWeightsTo((w) => worker.postMessage({ type: 'hairWeights', w } satisfies SimRequest));
+    // (how common each car is, as the editor's vehicles' viewer has it: src/npc/carEdits.ts)
+    if (veh) {
+      carWeightsTo((w) => worker.postMessage({ type: 'modelWeights', w } satisfies SimRequest), (w) => worker.postMessage({ type: 'modelTaxi', w } satisfies SimRequest),
+        veh.names, Float32Array.from({ length: N_MODEL }, (_, m) => veh.sizes[m * MODEL_STRIDE + 4]), veh.role, new URLSearchParams(location.search).has('car'));
+    }
     // (and the clothing library's colours and outfits)
     clothingTo({
       names: ppl?.names ?? [],
@@ -325,6 +452,7 @@ export class StreetLife {
 
   private onSnap(buf: ArrayBuffer, ms: number): void {
     const t0 = performance.now();
+    lifeWarm.value = 0;
     const f = new Float32Array(buf);
     const tex = this.tex!;
     // the snapshot before this one goes back to the worker with the next step
@@ -351,9 +479,11 @@ export class StreetLife {
       g.mesh.visible = count > 0 && !g.off;
       if (g.span === 1 && g.mul === 1) drawn += count;
     }
+    for (const r of this.repeats) for (const c of r.c) { c.visible = r.g.mesh.visible; c.material = r.g.mesh.material; }
     this.run(this.vehShadow, f, H.vehRun);
     this.run(this.vehCast, f, H.vehRun);
     this.run(this.pedShadow, f, H.pedRun);
+    this.headlights?.snap(f, this.o.camera.position);        // (the headlights': the nearest vehicles with lamps on)
     const c = this.counts;
     c.vehicles = f[H.vehicles]; c.people = f[H.people]; c.birds = f[H.birds]; c.drawn = drawn;
     c.stepMs += (ms - c.stepMs) * 0.1;
@@ -364,7 +494,8 @@ export class StreetLife {
       const dx = f[e] - p.x, dy = f[e + 2] - p.y, dz = -f[e + 1] - p.z;
       const d = Math.hypot(dx, dy, dz);
       this.right.setFromMatrixColumn(this.o.camera.matrixWorld, 0);
-      this.horn.play(f[e + 3], d, d > 1 ? (dx * this.right.x + dz * this.right.z) / d : 0);
+      // (with the sound bus running its recorded horns are the street worker's: src/workers/sim.worker.ts)
+      if (!this.soundMsg?.sab) this.horn.play(f[e + 3], d, d > 1 ? (dx * this.right.x + dz * this.right.z) / d : 0);
       c.horns++;
     }
     c.snapMs += (performance.now() - t0 - c.snapMs) * 0.1;
@@ -377,14 +508,88 @@ export class StreetLife {
     g.mesh.visible = f[at + 1] > 0 && !g.off;
   }
 
+  /** The game has taken the vehicle (or the person) at (x, z) (three.js): its record in the last snapshot, and a driver's
+   *  copy of it, sunk out of sight until the next snapshot, which leaves it out. Once an event: a pass over the run's
+   *  records and the texture uploaded again */
+  hideAt(x: number, z: number, person: boolean): void {
+    if (!this.current || !this.tex) return;
+    const f = new Float32Array(this.current), ox = f[H.ox], oy = f[H.oy];
+    const run = person ? H.pedRun : H.vehRun, texels = person ? TEXELS.ped : TEXELS.veh;
+    const start = f[run], n = f[run + 1];
+    let best = -1, bd = person ? 2.0 : 3.5;
+    for (let k = 0; k < n; k++) {
+      const o = (start + k * texels) * 4;
+      const d = Math.min(Math.hypot(f[o] + ox - x, f[o + 2] - oy - z), Math.hypot(f[o + 4] + ox - x, f[o + 6] - oy - z));
+      if (d < bd) { bd = d; best = o; }
+    }
+    if (best < 0) return;
+    const [px, pz] = [f[best + 4], f[best + 6]];
+    f[best + 1] = f[best + 5] = -1e4;
+    if (!person) {
+      // (its driver: a copy of its three texels in the drivers' groups)
+      for (const b of [B.drvM, B.drvF, B.drvM1, B.drvF1]) {
+        const s0 = f[H.batch + b * 2], c = f[H.batch + b * 2 + 1];
+        for (let k = 0; k < c; k++) { const o = (s0 + k * TEXELS.veh) * 4; if (f[o + 4] === px && f[o + 6] === pz) f[o + 1] = f[o + 5] = -1e4; }
+      }
+    }
+    this.tex.needsUpdate = true;
+  }
+
+  /** The sound bus (src/sound/mixer.ts): the worker writes the engines heard into it after each step (null: stops) */
+  private soundMsg: SoundMsg | null = null;
+  sound(m: SoundMsg): void {
+    this.soundMsg = m;
+    this.worker?.postMessage(m satisfies SimRequest);
+  }
+
+  /** The game's channel to the simulation (src/game/link.ts): its worker and this one talk without the page from now on */
+  link(port: MessagePort, sab: SharedArrayBuffer | null): void {
+    this.worker?.postMessage({ type: 'link', port, sab } satisfies SimRequest, [port]);
+  }
+
   /** Off: nothing drawn and no step asked of the worker, which is what the frame costs without street life (the
    *  same-build A/B the profiler interleaves, tools/npc/lifeprof.mjs). On again: the simulation carries on where it stood. */
   setEnabled(on: boolean): void {
     this.enabled = on;
     this.group.visible = on;
+    if (!on) this.headlights?.clear();                       // (the headlights')
   }
   private enabled = true;
+  /** the head lamps' light and beams (src/npc/headlights.ts; null: off on this preset, or no lit pipeline) */
+  headlights: Headlights | null = null;
   private gpuBytes = 0;
+
+  /** the drivers at the wheel (Quality.lifeDriver; the V key): drawn or not. The near windows close by the drivers' range
+   *  while they are drawn (a driver ends where the glass is closed), and by their own range when not */
+  setDrivers(on: boolean): void {
+    this.drivers = on;
+    try { localStorage.setItem('accra.drivers', on ? 'on' : 'off'); } catch { /* private mode */ }
+    this.hide('driver', !on);
+    this.glassR.value = on && this.driverR > 0 ? Math.min(this.o.q.lifeGlass, this.driverR) : this.o.q.lifeGlass;
+  }
+  /** measuring (?vehab=1): the vehicles' finish, windows, cabins and drivers on, or the plain programs and closed glass */
+  debugLook(on: boolean): void { this.ab?.(on); }
+  /** measuring: the groups whose names match `re` drawn `k` times a frame (the same geometry, material and instances), so
+   *  a cost under the frame-to-frame noise is k times larger (tools/npc/vehprof.mjs --repeat) */
+  debugRepeat(re: RegExp, k: number): void {
+    for (const g of this.groups) {
+      if (!re.test(g.mesh.name)) continue;
+      const c = Array.from({ length: k - 1 }, () => {
+        const m = new THREE.Mesh(g.geom, g.mesh.material);
+        m.frustumCulled = false; m.matrixAutoUpdate = false; m.layers.mask = g.mesh.layers.mask; m.renderOrder = g.mesh.renderOrder;
+        this.group.add(m);
+        return m;
+      });
+      this.repeats.push({ g, c });
+    }
+  }
+  private readonly repeats: { g: Group; c: THREE.Mesh[] }[] = [];
+  private ab: ((on: boolean) => void) | null = null;
+  /** whether the drivers are drawn (remembered per browser) */
+  drivers = ((): boolean => { try { return localStorage.getItem('accra.drivers') !== 'off'; } catch { return true; } })();
+  private driverR: number;
+  /** the near windows' see-through range (m), the windows' programs' uniform */
+  private readonly glassR = { value: 0 };
 
   /** profiling and look-dev: leave the groups whose names start with `prefix` (veh0, vehfar, ped1, dog, birds, vehshadow, ...) undrawn */
   hide(prefix: string, off = true): void {
@@ -394,14 +599,17 @@ export class StreetLife {
   /**
    * Once a frame. `dt`: game seconds; `sigT`: the signals' clock; `vel`: the camera's velocity (three's axes).
    * Rate: two uniforms a frame; a step message to the worker every 50 ms of game time.
+   * `still`: the freeze frame (src/core/freeze.ts): no game time passes, everything held at the last snapshot, and the
+   * worker still asked every 50 ms (with no time) for what the camera now sees.
    */
-  update(dt: number, sigT: number, agl: number, vel: THREE.Vector3, night: boolean): void {
+  update(dt: number, sigT: number, agl: number, vel: THREE.Vector3, night: boolean, still = false): void {
     if (!this.ready || !this.worker || !this.enabled) return;
     const now = performance.now();
     const a = Math.min(1.2, (now - this.arrived) / this.interval);
-    this.u.uAlpha.value = Math.min(1, a);
-    this.u.uLifeTime.value = this.simT - this.simSpan * (1 - a);
-    this.flow?.frame(dt, this.o.camera.position.x, this.o.camera.position.z, vel.x, vel.z, agl);
+    this.u.uAlpha.value = still ? 1 : Math.min(1, a);
+    this.u.uLifeTime.value = still ? this.simT : this.simT - this.simSpan * (1 - a);
+    this.headlights?.frame(this.u.uAlpha.value, night);       // (the headlights': the lamps where the vehicles are drawn)
+    this.flow?.frame(still ? 0 : dt, this.o.camera.position.x, this.o.camera.position.z, vel.x, vel.z, agl);
     this.acc += dt;
     if (this.pending || this.acc < STEP) { this.counts.frameMs += (performance.now() - now - this.counts.frameMs) * 0.02; return; }
     const cam = this.o.camera, p = cam.position, c = this.cam;
@@ -414,7 +622,7 @@ export class StreetLife {
     c[9] = agl; c[10] = night ? 1 : 0;
     this.u.uSun.value.copy(this.o.sun()).normalize();
     const m = this.msg;
-    m.dt = Math.min(this.acc, 0.15);
+    m.dt = still ? 0 : Math.min(this.acc, 0.15);
     m.sigT = sigT;
     m.spare = this.spare;
     this.acc = 0;

@@ -11,7 +11,7 @@ import { LANDMARKS } from './hero/landmarks.gen';
 import { buildingDetailLayer, buildingLayer, detailLayer, heroDetailLayer, ORDER, roadLayer, wallLayer } from './stream/layers';
 import { memory } from './stream/memory';
 import { CityLayers } from './stream/cityLayers';
-import { HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
+import { FACADE, HAZE_FOG, HAZE_PARS, createBuildingMaterial, type SharedUniforms } from './render/materials';
 import { NightWindow } from './render/nightWindow';
 import { createHeroMaterials, heroFaceDepth, loadFuelLogos } from './render/heroMaterial';
 import { landmarkLayer } from './render/landmarks';
@@ -19,17 +19,21 @@ import { WEAR_TEX_BYTES } from './render/wearNoise';
 import { StreetLife } from './npc/life';
 import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
-import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, updateRoadOrigin } from './render/roadMaterial';
-import { Props } from './render/props';
+import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
+import { PROP, Props } from './render/props';
+import { TREE } from './game/shared';
 import { StreetLights } from './render/streetLights';
 import { Flags, placedFlags } from './render/flags/flags';
 import { RoadSigns, placedSigns } from './render/signs/signs';
 import { Shelters } from './render/shelters';
+import { Gates } from './render/gates';
+import { ShopGates } from './render/shopGates';
 import { junctionSigns } from './render/signs/roadside';
 import { LandmarkFlags } from './render/flags/landmarkFlags';
 import { kitTextures } from './render/kit/material';
 import { PlacedPoles } from './traffic/placedPoles';
 import { SignalPoles } from './traffic/signalPoles';
+import { HeadEdits } from './traffic/headEdits';
 import type { Vegetation } from './render/vegetation';
 import type { GrassBlades } from './render/grass';
 import { vegLayer, type VegIndex } from './veg/layer';
@@ -41,6 +45,7 @@ import { TerrainRenderer, type TerrainMode } from './render/terrain';
 import { Sky } from './render/sky';
 import { FreeCamera, type View } from './camera/freecam';
 import { MouseNav } from './camera/mouseNav';
+import { GameMode } from './game/game';
 import { Picker } from './render/picker';
 import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { measureView, viewRect } from './ui/viewport';
@@ -48,6 +53,7 @@ import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { loadFaces } from './npc/faces';
 import { loadHair } from './npc/hair';
 import { loadClothing } from './npc/clothing';
+import { loadCarEdits } from './npc/carEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
 import type { SeaLife } from './render/seaLife';
@@ -61,6 +67,8 @@ import { createHedgeLeafMaterials } from './render/hedgeLeaves';
 import type { Tunnels } from './render/tunnels';
 import type { Fx } from './render/fx';
 import { Ambience, timeOfDayFromSun } from './sound/ambience';
+import { SoundMixer } from './sound/mixer';
+import { frozen } from './core/freeze';
 import { buoyOn } from './render/kit/material';
 import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
@@ -78,6 +86,8 @@ import type { GpuInland, GpuSea } from './render/gpuocean';
 
 interface AccraApi {
   ready: Promise<void>;
+  /** the road materials' uniforms (the measuring tools: tools/streetedit/reliefprof.mjs sets the relief's range live) */
+  roadUniforms: ReturnType<typeof createRoadUniforms>;
   flyableMs: number | null;
   /** compressed bytes downloaded (main thread + workers) when the loading screen went away */
   flyableBytes: number | null;
@@ -110,6 +120,8 @@ interface AccraApi {
   signs?: RoadSigns | null;
   /** the bus shelters (src/render/shelters.ts; Quality.busShelters 0: the props' own), for scripted checks */
   shelters?: Shelters | null;
+  gates?: Gates | null;
+  shopGates?: ShopGates | null;
   /** the flags (src/render/flags), for scripted checks */
   flags?: Flags | null;
   /** the terrain's height at local (x, y) m, and the weather (made if there is none), for scripted checks */
@@ -123,8 +135,12 @@ interface AccraApi {
   poles?: { lights: StreetLights | null; signals: () => SignalPoles | null; placed: PlacedPoles };
   /** street life (src/npc): vehicles, people, dogs and birds, once the city is flyable */
   life?: StreetLife;
+  /** the engines and one-shots (src/sound/mixer.ts) */
+  mixer?: SoundMixer;
   /** vegetation (src/render/vegetation.ts), once its models are in: trees and shrubs round the camera */
   veg?: Vegetation;
+  /** the game (src/game, `?game=1`): its worker, input and snapshots */
+  game?: GameMode;
   /** grass blades (src/render/grass.ts), on the presets that have them, once the city is flyable */
   grass?: GrassBlades;
   /** camera at local (x, y) metres, `agl` above the ground, heading (deg, clockwise from north) and pitch (deg) */
@@ -201,6 +217,9 @@ async function main(): Promise<void> {
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   const scene = new THREE.Scene();
+  /** the editor's gizmo and outlines, drawn over the finished frame (EditorHost.overlay); empty unless editing */
+  const overlay = new THREE.Scene();
+  overlay.visible = false;
   const camera = new THREE.PerspectiveCamera(62, viewRect.w / viewRect.h, 2, 90000);
   const shared: SharedUniforms = { uNight: { value: 0 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
     uNightWin: { value: new THREE.Vector4(1, 1, 0, 0) }, uNightSize: { value: 1 },
@@ -213,10 +232,11 @@ async function main(): Promise<void> {
   }
   const buildingMat = createBuildingMaterial(shared, q.m5, { glass: q.facadeGlass, relief: q.facadeRelief, ssr: q.light && q.ssr });
   const roadUniforms = createRoadUniforms(q.roadWear);
+  roadUniforms.uReliefFar.value = q.dirtReliefFar;
   if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
-  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
+  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief);
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;   // 5 cm above the terrain at any range
-  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
+  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief);
   const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
   const drainMaskMat = createDrainMaskMaterial();
   // overhead cables: 1 px lines, so they fade out with distance instead of turning into black scribbles from the air
@@ -576,10 +596,10 @@ async function main(): Promise<void> {
     if (groundClasses) onClasses();
   }
   const pool = new GenPool(q.workers);
-  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity });
+  pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0 });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
-  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear);
+  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief);
   structMat.stencilWrite = false;                     // drains never cut a bridge
   const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
   structDecalMat.stencilWrite = false;
@@ -602,7 +622,15 @@ async function main(): Promise<void> {
   // the bus shelters as models on High and Ultra (Quality.busShelters: src/render/shelters.ts), handed the shelters among
   // each chunk's furniture
   const shelters = q.busShelters > 0 ? new Shelters(scene, shared, q.busShelters) : null;
+  // compound gates as the kit's models, with the walls (src/render/gates.ts; Quality.gates 0: the walls' own leaf)
+  const gates = q.m5 && q.gates > 0 ? new Gates(scene, shared, q.gates, Math.max(q.gates, q.gateFar), (x, y) => terrain.heightAt(x, y)) : null;
   props.shelters = shelters;
+  // the shops' gates as the kit's models, with the building detail (src/render/shopGates.ts; Quality.shopGates 0: the
+  // facade shader's painted shutters), and the facade shows the shops' insides within their range
+  const shopGateFar = Math.max(q.shopGates, q.shopGateFar);
+  const shopGates = q.m5 && q.shopGates > 0 ? new ShopGates(scene, shared, q.shopGates, shopGateFar) : null;
+  props.shopGates = shopGates;
+  FACADE.uShopR.value = shopGates ? shopGateFar : 0;
   const placedPoles = new PlacedPoles(props, (x, y) => terrain.heightAt(x, y));
   // flags (Quality.flags: src/render/flags): the landmarks', the canoes' and the editor's, one asset instanced
   const flags = q.flags > 0 ? new Flags(scene, shared, q.flags, q.flagTex) : null;
@@ -638,8 +666,8 @@ async function main(): Promise<void> {
     buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene),
     roadLayer(roadMat, decalMat, q, scene),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene),
-    ...(q.m5 ? [wallLayer(buildingMat, q), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
-    ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes)] : []),             // the authored buildings' small parts, near the camera
+    ...(q.m5 ? [wallLayer(buildingMat, q, gates), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
+    ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props)] : []),             // the authored buildings' small parts, near the camera
     withFlags(landmarkLayer(scene, landmarkMats, () => streaming.loadRadius, !heroMats,
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
     ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
@@ -669,6 +697,31 @@ async function main(): Promise<void> {
   const cam = new FreeCamera(camera, terrain, frame.ring);
   const picker = new Picker(renderer, scene, pickHide, pickOwn, heroMats?.faces ? { meshes: heroFaceMeshes, material: heroFaceDepth(true) } : null);
   const nav = new MouseNav(cam, canvas, picker, terrain);
+  // the game (src/game, docs/game/plan.md; Quality.game, `?game=1`): with ?game=1 its worker starts once the city is
+  // flyable; on a page with the editor it is there unstarted (no worker, nothing a frame: GameMode.update returns) until
+  // the editor's Play starts it (`play` below). G stops and starts it
+  const withEditor = __EDITOR__ && !harness && params.get('ui') !== '0';
+  const game = q.game || withEditor ? new GameMode({ scene, camera, canvas, pool, frame, manifest, dev: params.get('phys') === 'drop', free: [cam, nav],
+    onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
+    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, night: () => sky.night, layer: lighting ? 2 : 0,
+    // (knocked loose, a piece is drawn with its own renderer's model: on High the kit's lamps, signal poles and signs)
+    debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null : t === PROP.trafficLight ? (signalPoles ? signalPoles.debrisMesh(v, cap) : props.debrisMesh(t, v < 3 ? 1 : 0, cap))
+      : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
+      : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
+      : (roadSigns && t >= PROP.stopSign && t <= PROP.busStopPole ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
+    signals: () => signals, ground: (x, y) => terrain.heightAt(x, y),
+    // (a tree struck shakes; one knocked down leaves its place: src/render/vegetation.ts)
+    shake: (x, z, dx, dz, s) => veg?.shake(x, z, dx, dz, s),
+    broke: (t, x, z) => { if (t === TREE) veg?.gone(x, z); } }) : null;
+  /** play (the editor's Play, G): the game started, the player on foot at the road nearest where the camera looks
+   *  (src/game/graphs/player.spawn.graph.json), and its camera with the mouse looking round; already running, back to
+   *  the player */
+  const play = (): void => {
+    if (!game) return;
+    if (!game.running) game.start();
+    game.setView('game');
+    game.input.lock();
+  };
   const bmView = (b: Bookmark, v: 'overview' | 'low'): View => cam.viewOf(b.x, b.y, b.heading, b.views[v].agl, b.views[v].back);
   const startBm = bookmarks.find((b) => b.id === (params.get('bm') ?? '')) ?? null;
   const hash = location.hash.match(/^#@(-?[\d.]+),(-?[\d.]+)(?:,([\d.]+))?(?:,(-?[\d.]+))?(?:,(-?[\d.]+))?/);
@@ -734,13 +787,26 @@ async function main(): Promise<void> {
   const frames = new FrameStats();
   const gpuTimer = new GpuTimer(gl);
   const perf = new PerfOverlay(document.body, frames, gpuTimer, params.has('perf') && !harness);
+  // the overlays over the view: the panel at the top (#hud: where you are, the height, speed and frame rate) and, in
+  // play, the editor's status bar (src/editor/editor.css): hidden unless U shows them, the panel not written while
+  // hidden (Kobina, 25 Oct 2026: "remove and hide the status bar behind a U toggle"). Shown from the start on a page
+  // driven by a script (navigator.webdriver): the editor's checks click the bar in play, and the play profiles keep
+  // measuring what they measured
+  let hudOn = false;
+  const setHud = (on: boolean): void => { hudOn = on; document.body.classList.toggle('overlays', on); };
+  setHud(navigator.webdriver);
   cam.onKey = (code) => {
     if (code === 'KeyN') setNight(!sky.night);
     // (while the editor is open P and L are its brushes, Clay's keys: ` still shows the perf, the Debug drop-up the labels)
     const editor = api.editor?.open === true;
     if (code === 'Backquote' || (code === 'KeyP' && !editor)) perf.toggle();
     if (code === 'KeyL' && !editor) setLabels(!labels.on);
+    // (the drivers at the wheel of the near vehicles, Quality.lifeDriver: src/npc/driver.ts)
+    if (code === 'KeyV' && !editor) life?.setDrivers(!life.drivers);
     if (code === 'KeyT') void api.editor?.setOpen(!api.editor.open);
+    if (code === 'KeyG' && game && !editor) { if (game.running) game.stop(); else play(); }
+    // (the overlays: the panel at the top and, in play, the status bar)
+    if (code === 'KeyU') setHud(!hudOn);
   };
   if (params.get('night') === '1') setNight(true);
 
@@ -749,8 +815,9 @@ async function main(): Promise<void> {
   let gpuMemMax = 0;
   let readyResolve!: () => void;
   const ready = new Promise<void>((r) => (readyResolve = r));
+  if (game && q.game) void ready.then(() => game.start());
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
-  if (streetLights || shelters) void ready.then(() => kitTextures(renderer, q.kitTex));
+  if (streetLights || shelters || gates || shopGates) void ready.then(() => kitTextures(renderer, q.kitTex));
   // road textures load after the city is flyable: from the air the flat colours read the same
   let roadTexInfo = 'pending';
   const roadTextures = ready.then(async () => {
@@ -798,6 +865,8 @@ async function main(): Promise<void> {
       memory.add('groundTextures', r.gpuBytes);
       laterBytes += r.bytes;
       terrainR?.setGroundTextures(r.textures[0], r.textures[1], r.textures[2]);
+      // (and the roads' grass: planted medians, the drawn roads' verges and islands are the terrain's grass)
+      setRoadGrass(roadUniforms, r.textures[0], r.textures[1]);
       laterParts.textures = true;
     });
     await Promise.allSettled([macroG, macroC, tex]);
@@ -805,7 +874,7 @@ async function main(): Promise<void> {
   }).catch((e: unknown) => console.error('ground', e));
 
   const api: AccraApi = {
-    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting,
+    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting, roadUniforms,
     get water() { return ocean; },
     get gpuSea() { return gpuSea; },
     get seaNote() { return seaNote; },
@@ -921,11 +990,15 @@ async function main(): Promise<void> {
     },
   };
   api.roads = { structures, labels };
+  if (game) api.game = game;
   window.__accra = api;
   // traffic signals (pipeline roads.py signal_sites): the controllers and their heads. Vehicles will read `signals`
   let signals: Signals | null = null, signalHeads: SignalHeads | null = null, signalPoles: SignalPoles | null = null;
+  /** the city's traffic lights as the editor changed them (world.json `heads`: src/traffic/headEdits.ts) */
+  let headEdits: HeadEdits | null = null;
   fetchJson<SignalData>('signals.json').then((d) => {
     signals = new Signals(d);
+    headEdits = new HeadEdits(signals);
     api.traffic = { signals };
     if (q.signalRadius > 0) {
       // (its program is used from now, not when the first junction comes into range: src/render/warm.ts). High and
@@ -935,15 +1008,28 @@ async function main(): Promise<void> {
       city.arrived('signals');
     }
     placedPoles.setSignals(signals);
-    roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y)));
+    // (the city's heads and junction boards as the editor left them: moved, turned or taken out)
+    const sig = signals, he = headEdits;
+    void worldLoaded.then(() => {
+      he.apply(worldEdits.data.heads ?? {});
+      roadSigns?.setGroup('junctions', junctionSigns(sig.sites, places, (x, y) => terrain.heightAt(x, y), worldEdits.data.boards));
+    });
   }).catch(() => { /* data built before the signals: no lights */ });
   api.poles = { lights: streetLights, signals: () => signalPoles, placed: placedPoles };
   api.flags = flags;
   api.signs = roadSigns;
   api.shelters = shelters;
+  api.gates = gates;
+  api.shopGates = shopGates;
   api.groundAt = (x, y) => terrain.heightAt(x, y);
   const fov0 = camera.fov;
   api.setFov = (deg) => { camera.fov = deg ?? fov0; camera.updateProjectionMatrix(); };
+  // the street's and the game's engines, impacts and voices (src/sound/mixer.ts; Quality.engineVoices, engineReach,
+  // sfxVoices): synthesised on the audio thread (wasm/accra-audio) from what the street-life and game workers write into
+  // a shared block; nothing on the main thread a frame, and nothing made before the page is touched
+  const mixer = q.engineVoices > 0 || q.sfxVoices > 0 ? new SoundMixer(q.engineVoices, q.engineReach, Math.max(1, q.sfxVoices)) : null;
+  if (mixer && game) mixer.attach(game, true);
+  api.mixer = mixer ?? undefined;
   // street life (src/npc): vehicles, people, dogs and birds round the camera, simulated in a worker. Its models and
   // the lane graph load once the city is flyable and the road textures are up
   let life: StreetLife | null = null;
@@ -955,12 +1041,14 @@ async function main(): Promise<void> {
       loadFaces(worldEdits.data.settings.faces);
       loadHair(worldEdits.data.settings.hair);
       loadClothing(worldEdits.data.settings.clothing);
+      loadCarEdits(worldEdits.data.settings.cars);
       const lq = { ...q, traffic: Math.round(q.traffic * lifeDensity(ls, 'traffic')), people: Math.round(q.people * lifeDensity(ls, 'people')),
         birds: Math.round(q.birds * lifeDensity(ls, 'birds')) };
       const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, layer: lighting ? 2 : 0,
         sun: () => (lighting?.sun ?? sky.sun).position, sceneTarget: () => lighting?.post.composer.inputBuffer ?? null });
       pickHide.push(l.group);
       life = api.life = l;
+      mixer?.attach(l, false);
       return l.start();
     }).catch((e: unknown) => console.error('street life', e));
   }
@@ -1003,6 +1091,7 @@ async function main(): Promise<void> {
   const city = new CityLayers(scene, streaming, props, {
     trees: { roots: () => [...(veg?.roots ?? []), ...(grass ? [grass.root] : [])] },
     signals: { roots: () => (signalHeads ? [signalHeads.group] : signalPoles ? [signalPoles.group] : []), count: () => signalHeads?.shown ?? signalPoles?.shown ?? 0 },
+    walls: { roots: () => (gates ? [gates.group] : []) },
   });
   if (params.has('debug')) debugPanel(api);
 
@@ -1084,7 +1173,7 @@ async function main(): Promise<void> {
   // few levels and pans)
   const ambience = q.sounds > 0 ? new Ambience(q.sounds, (x, y) => terrain.heightAt(x, y)) : null;
   let soundAt = 0;
-  let buoyAt = 0, buoyBusy = false, buoyNoise = false;
+  let buoyAt = 0, buoyBusy = false, buoyNoise = false, buoyCalmGen = -1;
   worldLoaded.then(() => { if (ambience && worldEdits.data.sounds?.length) ambience.set(worldEdits.data.sounds); }).catch((e: unknown) => console.error('sounds', e));
   worldLoaded.then(async () => {
     if (q.tunnels && worldEdits.data.tunnels?.length) (await tunnels()).set(worldEdits.data.tunnels);
@@ -1102,10 +1191,19 @@ async function main(): Promise<void> {
   // credits) in play mode, the whole editor on T. Until then, and in harness runs or with ?ui=0, there is no UI and
   // the frame pays nothing for it; once mounted it costs the frame one call (`uiFrame`) and a 2 Hz readout.
   let uiFrame: ((dt: number) => void) | null = null;
+  /** what holds the game still (EditorHost.hold: the editor's windows over the whole view; Kobina, 21 Oct 2026: "pause
+   *  the game's drawing while ... every modal is open"): while any does, the loop draws and moves nothing; the time held
+   *  is the freeze's (frozenMs), so nothing in the scene jumps when it lets go */
+  const holds = new Set<string>();
+  let heldAt = 0;
   const editorHost: EditorHost = {
-    renderer, scene, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
+    renderer, scene, overlay, camera, canvas, q, frame, manifest, terrain, cam, nav, pool, streaming, structures, cityEdits,
     ways: wayIndex, patches: surfacePatches, labels, perf, sky, shared, lighting, places, bookmarks, landmarks, dataRoot: DATA_ROOT,
     worldEdits, worldLoaded, drawnRoads, placedAssets: assets, seaLife: sealife, groundPaint: paintGround, powerLines: lines, tunnels, weather: weatherOf, fx: fxOf, ambience, poles: placedPoles, flags, landmarkFlags, signs: roadSigns,
+    streetBits: {
+      props, gates, signals: () => signals, heads: () => headEdits,
+      setBoards: (edits) => { if (signals) roadSigns?.setGroup('junctions', junctionSigns(signals.sites, places, (x, y) => terrain.heightAt(x, y), edits)); },
+    },
     groundClassAt: (x, y) => {
       const gc = groundClasses, d = tdata.detail.bounds;
       if (!gc) return null;
@@ -1137,11 +1235,14 @@ async function main(): Promise<void> {
     },
     onAreas: userAreas,
     setFrameHook: (fn) => { uiFrame = fn; },
+    hold: (why, on) => { if (on) holds.add(why); else holds.delete(why); },
     cityLayer: (name, shown) => city.set(name, shown),
     cityLayerStats: (name) => city.stats(name),
+    gameCamera: { get: () => (game?.running ? game.view : null), set: (v) => game?.setView(v), on: (f) => game?.onView(f) ?? (() => {}) },
+    play,
   };
   // (not in the game that ships: __EDITOR__, vite.config.ts)
-  if (__EDITOR__ && !harness && params.get('ui') !== '0') {
+  if (withEditor) {
     ready.then(() => import('./editor/boot')).then((m) => m.boot(editorHost, api)).catch((e: unknown) => console.error('editor', e));
   }
 
@@ -1156,12 +1257,21 @@ async function main(): Promise<void> {
   /** CPU ms per frame (moving averages): terrain node selection, three's render submission, the whole frame callback */
   let terrainCpuMs = 0, renderCpuMs = 0, frameCpuMs = 0, streamCpuMs = 0;
   const loadStart = performance.now();
+  /** ms spent frozen (the status bar's freeze frame, src/core/freeze.ts): the scene's clock is the real one less these */
+  let frozenMs = 0;
 
   renderer.setAnimationLoop(() => {
     const now = performance.now();
+    if (holds.size) { heldAt ||= now; last = now; return; }
+    if (heldAt) { frozenMs += now - heldAt; heldAt = 0; }
     const rawMs = now - last;
     last = now;
     const dt = Math.min(rawMs / 1000, 0.1);
+    // the freeze frame: what moves in the scene takes `sdt` and `sNow`, which stand still while frozen; the camera, the
+    // streaming, the HUD and the editor keep `dt` and `now`
+    const still = frozen();
+    if (still) frozenMs += rawMs;
+    const sdt = still ? 0 : dt, sNow = now - frozenMs;
     if (loaded) frames.push(rawMs);
 
     if (benchRun && !benchRun.warm) {
@@ -1184,6 +1294,8 @@ async function main(): Promise<void> {
     } else if (!benchRun) {
       cam.update(dt);
     }
+    // the game: its input into shared memory and its last two snapshots drawn (src/game/game.ts)
+    game?.update(dt);
     const p = camera.position;
     // (over the sea the water is the ground: the bed shelves away below it)
     const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);
@@ -1218,14 +1330,14 @@ async function main(): Promise<void> {
     if (placedAssets && (frameNo & 7) === 0) placedAssets.update(p);
     // (the sea life: while the camera is in the water, the sea's or a body's, a few comparisons and its clock a frame; the
     // place worker asked when it has moved or turned)
-    if (seaLife) seaLife.update(p, now, !!gpuSea && ((gpuSea.on && gpuSea.ocean.camDepth > -0.3) || (!!gpuSea.inland?.on && gpuSea.inland.ocean.camDepth > -0.3)), camVel);
+    if (seaLife) seaLife.update(p, sNow, !!gpuSea && ((gpuSea.on && gpuSea.ocean.camDepth > -0.3) || (!!gpuSea.inland?.on && gpuSea.inland.ocean.camDepth > -0.3)), camVel);
     if (powerLines && (frameNo & 7) === 4) powerLines.update(p);
     // traffic signals: the clock (one add), and the heads in range (one distance test; regathered every 60 m of travel)
-    signals?.tick(dt);
+    signals?.tick(sdt);
     signalHeads?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
     signalPoles?.update(p.x, -p.z, p.y - ground, q.roadMaxAgl);
     // street life: two uniforms a frame, a step message to its worker every 50 ms of game time
-    life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night);
+    life?.update(dt, signals?.time ?? 0, p.y - ground, camVel, sky.night, still);
     uiFrame?.(dt);
     props.update();
     // the street lights: sorted into their two levels when the chunks change or the camera has moved 25 m
@@ -1234,15 +1346,17 @@ async function main(): Promise<void> {
     roadSigns?.update(p.x, -p.z);
     // the bus shelters: sorted near and far when the chunks change or the camera has moved 25 m
     shelters?.update(p.x, -p.z);
+    gates?.update(p.x, -p.z);
+    shopGates?.update(p.x, -p.z);
     // vegetation: its light and time uniforms; the instance lists only when the camera has moved or turned enough
-    veg?.update(camera, p.y - ground, dt);
+    veg?.update(camera, p.y - ground, sdt);
     // grass blades: a few uniforms; the field under them when the camera has moved far enough or the city changed
     grass?.update(camera, p.y - ground);
-    shared.uGrass.value.x = now / 1000;             // the grass's wind (terrain, lawns, blades)
-    weather?.update(camera, dt, now);                // rain's three uniforms, the wet, the dust on the haze, a flash
+    shared.uGrass.value.x = sNow / 1000;            // the grass's wind (terrain, lawns, blades)
+    weather?.update(camera, sdt, sNow);              // rain's three uniforms, the wet, the dust on the haze, a flash
     // the flags: the wind and the clock a frame (a south-westerly sea breeze until a weather is set); their levels
     // chosen again when the camera has moved 4 m
-    if (flags) flags.update(camera.position, weather?.state.windFrom ?? 215, weather?.state.wind ?? 4.5, now / 1000);
+    if (flags) flags.update(camera.position, weather?.state.windFrom ?? 215, weather?.state.wind ?? 4.5, sNow / 1000);
     // ambient sound: five times a second, who is heard and from which side (the audio thread does the rest)
     if (ambience && now - soundAt > 200) {
       soundAt = now;
@@ -1255,18 +1369,24 @@ async function main(): Promise<void> {
     // (and the camera may dive while gpuocean is the sea: Quality.underwater)
     cam.dive = gpuSea !== null && gpuSea.on && gpuSea.dive;
     cam.waterFloor = gpuSea?.inland?.on ? inlandFloor : null;
-    if (q.buoyHz > 0 && placedAssets?.floating && gpuSea && !gpuSea.ocean.failed && !buoyBusy && now - buoyAt > 1000 / q.buoyHz) {
+    if (!still && q.buoyHz > 0 && placedAssets?.floating && gpuSea && !gpuSea.ocean.failed && !buoyBusy && now - buoyAt > 1000 / q.buoyHz) {
       buoyAt = now;
       buoyBusy = true;
       buoyOn.value = 1;
       if (!buoyNoise) { buoyNoise = true; void place({ type: 'buoynoise', noise: gpuSea.ocean.waveNoise() }).catch(() => { buoyNoise = false; }); }
       const pa = placedAssets, gen = pa.buoyGen;
+      // (how sheltered each hull's water is, once a build: the drawn waves there are a share of the sea's)
+      if (buoyCalmGen !== gen) {
+        buoyCalmGen = gen;
+        const sea = gpuSea.ocean;
+        void place({ type: 'buoycalm', gen, calm: pa.hullXZ.map((xz) => Float32Array.from({ length: xz.length / 2 }, (_, k) => sea.calmAt(xz[k * 2], xz[k * 2 + 1]))) });
+      }
       void place<{ a: Float32Array; v: Float32Array }[] | null>({ type: 'buoy', gen, t: now / 1000, sea: gpuSea.ocean.waveState(), inland: gpuSea.inland?.ocean.waveState() ?? null })
         .then((r) => { if (r) pa.setBuoy(gen, r); }).catch(() => {}).finally(() => { buoyBusy = false; });
     } else if (!gpuSea || q.buoyHz <= 0) buoyOn.value = 0;
     // effects: the clock a frame; the wind, the night and the blocks in range every eighth frame
-    if (fx) fx.update(p, now, weather?.state.wind ?? 2, weather?.state.windFrom ?? 225, frameNo);
-    roadUniforms.uTime.value = now / 1000;
+    if (fx) fx.update(p, sNow, weather?.state.wind ?? 2, weather?.state.windFrom ?? 225, frameNo);
+    roadUniforms.uTime.value = sNow / 1000;
     updateRoadOrigin(roadUniforms, camera);
     sky.follow(camera);
     sea.position.set(Math.round(p.x / 1250) * 1250, 0, Math.round(p.z / 1250) * 1250);
@@ -1284,8 +1404,8 @@ async function main(): Promise<void> {
     }
     lighting?.update(p.y - ground);
     // (a heavy sky takes the sun in: after the lighting has set it this frame)
-    if (weather && lighting) weather.overcastLight(lighting.sun, sky.hemi, sky.night, dt);
-    if (ocean?.mesh.visible) ocean.update(dt, camera, lighting?.sun ?? sky.sun);
+    if (weather && lighting) weather.overcastLight(lighting.sun, sky.hemi, sky.night, sdt);
+    if (ocean?.mesh.visible) ocean.update(sdt, camera, lighting?.sun ?? sky.sun);
     let inlandFrame: GpuInland | null = null;
     if (gpuSea) {
       if (gpuSea.ocean.failed) {
@@ -1316,13 +1436,13 @@ async function main(): Promise<void> {
           gpuSea.ocean.gain = gain;
           // (the surroundings in it only within 400 m of the water: from higher a building's reflection is a few pixels)
           gpuSea.ocean.env = gpuSea.env && p.y < 400;
-          gpuSea.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
+          gpuSea.ocean.render(sdt, camera, sd, seaSky, seaSize.x, seaSize.y);
           gpuSea.pass.enabled = gpuSea.ocean.visible;
           // (under the sea: the view from inside the water; the sun's level as gpuocean keys its murk off it)
           // (and the bed's caustic web, seen from in the water)
           if (terrainR) {
             const pr = gpuSea.ocean.params as unknown as { uwCaustics: number }, inWater = gpuSea.ocean.camDepth > 0;
-            terrainR.u.uCaust.value.set(inWater ? pr.uwCaustics * (sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5))) : 0, (now / 1000) % 1000);
+            terrainR.u.uCaust.value.set(inWater ? pr.uwCaustics * (sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5))) : 0, (sNow / 1000) % 1000);
           }
           gpuSea.pass.under(gpuSea.ocean.camDepth, gpuSea.ocean.params as unknown as Parameters<typeof gpuSea.pass.under>[1], sky.night ? 0.03 : Math.max(0.1, Math.min(1, sd.y * 2.5)), gpuSea.ocean);
           // (the surroundings in the sea: marched in the pass only while switched on and drawn)
@@ -1339,8 +1459,8 @@ async function main(): Promise<void> {
           const worn = inl.looks.table[inl.looks.look] as unknown as { reflEnv?: number; reflEnvAmt?: number };
           inl.ocean.env = (worn.reflEnv !== undefined ? worn.reflEnv > 0.5 : inl.env) && p.y < 400 && inl.ocean.camDepth < -0.2;
           inlandAmt = worn.reflEnvAmt ?? inl.envAmount;
-          inl.ocean.render(dt, camera, sd, seaSky, seaSize.x, seaSize.y);
-          inl.looks.update(dt);
+          inl.ocean.render(sdt, camera, sd, seaSky, seaSize.x, seaSize.y);
+          inl.looks.update(sdt);
           if (inl.ocean.visible) inlandFrame = inl;
           // (the camera under it, where a body lets it: its frame and murk are laid as the sea's are, from its level)
           if (inl.ocean.visible && inl.ocean.camDepth > -0.2) {
@@ -1373,7 +1493,16 @@ async function main(): Promise<void> {
     terrainR?.setWater(inlandFrame ? inlandFrame.ocean.texture : null, seaSize.x, seaSize.y, inlandFrame?.ocean.gain ?? 1, camera);
     gpuTimer.begin();
     const r0 = performance.now();
-    if (lighting) lighting.render(dt); else renderer.render(scene, camera);
+    if (lighting) lighting.render(sdt); else renderer.render(scene, camera);
+    // the editor's gizmo, outlines and handles over the finished frame (in the scene the sea's composite painted over
+    // them): nothing while the editor is shut (it shows the overlay while editing)
+    if (overlay.visible && overlay.children.length) {
+      const ac = renderer.autoClear;
+      renderer.autoClear = false;
+      renderer.setRenderTarget(null);
+      renderer.render(overlay, camera);
+      renderer.autoClear = ac;
+    }
     renderCpuMs += (performance.now() - r0 - renderCpuMs) * 0.05;
     gpuTimer.end();
     gpuMemMax = Math.max(gpuMemMax, memory.total() / 1048576);
@@ -1394,8 +1523,9 @@ async function main(): Promise<void> {
         readyResolve();
       }
     }
+    // (twice a second while shown; hidden, the time runs on so U shows it up to date in the next frame)
     hudT += dt;
-    if (hudT > 0.5) {
+    if (hudOn && hudT > 0.5) {
       hudT = 0;
       const w = labels.where(p.x, -p.z, p.y - ground), esc = (t: string) => t.replace(/[<>&]/g, '');
       hudWhere.innerHTML = (w.place ? `Over <span>${esc(w.place)}</span>${w.area ? ', ' + esc(w.area) : ''}` : 'Greater Accra')
@@ -1405,7 +1535,7 @@ async function main(): Promise<void> {
       hudStats.textContent = `${Math.round(p.y - ground)} m up · ${Math.round(cam.flySpeed)} m/s · ${frames.summary().fps.toFixed(0)} fps\n`
         + `${s.buildings.toLocaleString()} of ${streaming.totalBuildings.toLocaleString()} buildings loaded\n`
         + `${ll.lat.toFixed(4)}°N, ${Math.abs(ll.lon).toFixed(4)}°${ll.lon < 0 ? 'W' : 'E'}`
-        + (seaNote ? `\n${seaNote}` : '') + (life?.note ? `\n${life.note}` : '');
+        + (seaNote ? `\n${seaNote}` : '') + (life?.note ? `\n${life.note}` : '') + (game?.note ? `\n${game.note}` : '');
     }
     if (perf.due(dt)) {
       const s = streaming.stats(), r = s.layers.roads, d = s.layers.detail;

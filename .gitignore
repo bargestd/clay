@@ -40,3 +40,10 @@ docs/screens/poles*/
 docs/screens/flags*/
 docs/screens/signs*/
 docs/screens/drive*/
+
+# tools/models/convert.mjs: converted models and their unpacked sources (big, and licensed per model: kept out of git)
+/models/
+
+# the sound bank's source recordings (tools/sound/fetch.mjs) and its build scratch
+tools/sound/src/
+tools/sound/build/

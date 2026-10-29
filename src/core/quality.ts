@@ -111,8 +111,12 @@ export interface Quality {
   shadowFar: number;
   /** street and rooftop props cast shadows too */
   shadowProps: boolean;
-  /** ambient occlusion (N8AO): 0 off, 1 half resolution, 2 full */
+  /** ambient occlusion (N8AO): 0 off, 1 half resolution (depth-aware upsampling), 2 full */
   ao: number;
+  /** AO samples a pixel (N8AO's hemisphere taps; 16 with its Medium denoise, more with its High one). The pass costs
+   *  about its pixels times this: street level, Ultra, 2560x1440, 24 Oct 2026, over no AO: half res 16 +0.0 to +1.7 ms,
+   *  half 64 +1.2 to +3.8, full 16 +3.1 to +7.4, full 64 +9.8 to +24 (inside a bus shelter) */
+  aoSamples: number;
   /** reflection probe for the authored glass: cube face size (0 = sky-only environment) */
   probeRes: number;
   /** screen-space reflections on the authored glass (Ultra) */
@@ -170,6 +174,35 @@ export interface Quality {
    *  range, no shadow); 0 = the props' own low-poly shelter. One program; a draw a level in use (two, and the near one
    *  in the shadow passes): at most 9 shelters in High's prop range, 14 in Ultra's (the city has 633) */
   busShelters: number;
+  /** compound gates as models (src/render/gates.ts, src/render/kit/gates.ts: Kobina, 24 Oct 2026, "the gates you made
+   *  are crap (they look like walls) ... let's make gate variations too"): eight styles of Accra's steel gates (sheet
+   *  panels, bars over sheet, spear bars, ribbed sheet, a door in a leaf, the burglar-proof lattice, an arched top,
+   *  sliding) in their paint, between two rendered piers, some with lamps. The value is how far (m) a gate keeps its full
+   *  model (a shadow caster with the props); `gateFar` how far it is drawn at all (a frame and its sheet or a few bars, no
+   *  shadow). 0 = the walls' own flat leaf and posts. One program, a draw an archetype in use (24 near, 6 far, 2 lamps;
+   *  near 220 to 1,716 triangles, far 44 to 184); gates come with the walls, so with Quality.m5 only. Measured 24 Oct
+   *  2026 (docs/worklog/poles-session.md): within noise, +0.0 to +0.1 ms on High and Ultra on a street of compounds */
+  gates: number;
+  gateFar: number;
+  /** shop gates as models (src/render/shopGates.ts, src/render/kit/shopGates.ts: Kobina, 24 Oct 2026, five pictures):
+   *  in every shopfront's opening of the mixed and market buildings, the building's kind (perforated roller grille,
+   *  roller shutter, glass doors, steel bar grille, ribbed steel doors; the editor sets it) shut or open, the shop lit
+   *  inside at night through the holes and the glass. The value is how far (m) a gate keeps its full model (a shadow
+   *  caster with the props); `shopGateFar` how far it is drawn at all, within which the facade shader shows the shops'
+   *  insides behind their openings (beyond, its own painted shutters, as on Low and Medium). 0 = the shader's shutters
+   *  only. One program, a draw an archetype in use (18 at most; 48 to 1,456 triangles near, 24 to 132 far); with
+   *  Quality.m5 only. Measured 24 Oct 2026: within noise on High (0.0 to +0.1 ms among Kaneshie's shops) */
+  shopGates: number;
+  shopGateFar: number;
+  /** the relief of earth and gravel close up (src/render/roadMaterial.ts; Kobina, 25 Oct 2026: "dirt grounds ... look
+   *  like flat picture"): on the road layers' laterite, rough laterite and gravel the view ray steps through the scan's
+   *  height, so ruts, grit and stones stand out: 1 or 2 is offset mapping (that many reads of the height, no
+   *  occlusion), 3 and up parallax occlusion with at most that many steps (stones hide what is behind them). 0 = none
+   *  (no code in the shader); `dirtReliefFar` the metres from the camera by which it has faded out.
+   *  One fetch a step, only on those layers' pixels within the range; no draw, no memory (the height rides in the
+   *  normal map's blue). Measured: see the poles worklog, 25 Oct 2026 */
+  dirtRelief: number;
+  dirtReliefFar: number;
   /** flags as one asset (src/render/flags: Kobina, 22 Oct 2026): a sized pole and a fabric waving in the vertex shader
    *  with the wind, six levels (64 x 40 down to one quad) whose waves fade out with distance before the coarser grid
    *  takes over; the landmarks' (Jubilee House, the Supreme Court, the UG gate), the canoes' and those placed in the
@@ -263,6 +296,18 @@ export interface Quality {
    *  thread's: a loop, a filter, two gains, an oscillator and a panner a voice; the main thread weighs the emitters in
    *  the camera's block five times a second and sets a few levels */
   sounds: number;
+  /** the street's engines heard at once (src/sound/mixer.ts, wasm/accra-audio: recordings, tools/sound/bank.py; each its
+   *  kind's idle and driving loops crossfaded and pitched by its revs, with gears and tyres), the loudest within
+   *  engineReach of the camera, chosen by the street-life worker after each step (wasm/accra-sim sound.rs); the game's
+   *  own vehicles have four more. The audio thread's, about 1 µs a voice a 128-sample quantum; the workers' a pass over
+   *  their live vehicles; the main thread's nothing a frame (once, when sound starts, the 1.7 MB bank decoded and handed
+   *  over a piece a frame). 0 with sfxVoices 0: no audio worklet, no module or bank downloaded */
+  engineVoices: number;
+  /** how far the street's engines are heard (m); they fade out over the last quarter */
+  engineReach: number;
+  /** one-shots playing at once (crashes, glass, poles, trees, falls, the street's fights, doors, starters, horns): the
+   *  quietest is cut short for a new one. The audio thread's, one clip read a sample each */
+  sfxVoices: number;
   /** rain's streaks (src/render/weather.ts): how many round the camera in the heaviest rain (lighter rain draws fewer);
    *  one draw of a quad each, placed and moved in the vertex shader, nothing on the CPU; 0 none (the city still gets
    *  wet). Drawn only while it rains */
@@ -365,16 +410,34 @@ export interface Quality {
   /** grass blades (14 Oct 2026; src/render/grass.ts): D, blades a square metre where the ground is all grass, at a few
    *  metres' distance (4 D within 2 to 2.5 m, falling as 1 / d^2 beyond it); 0 = none (no field, no mesh, no
    *  program). They stand where the grass shader is green and as densely as it is green, on the hand-built sites'
-   *  lawns (the `lawn` finish), never through roads, paving, kerbs or floors, and thin out and widen to `grassBladeR`
+   *  lawns (the `lawn` finish), on the roads' grass (`roadGrass` 2), never through roads (the drawn ones too), paving,
+   *  kerbs or floors, and thin out and widen to `grassBladeR`
    *  metres, beyond which the grass shader carries on. Placed on the GPU: four rings of 1, 2, 4 and 8 m tiles, drawn by
    *  quarters (those out of view are left out), nothing a frame on the CPU but a few uniforms. Only within that distance of the ground (none from the
    *  air). What is ground and what is not comes from a 0.5 m field round the camera, drawn again on the GPU when the
    *  camera has moved about 20 m or the city under it has changed (0.1 ms of WebGL calls on the main thread) */
   grassBlades: number;
   grassBladeR: number;
+  /** the roads' grass (planted medians, the drawn roads' verges, medians and islands: road layer 11) as the terrain's
+   *  (Kobina, 22 Oct 2026: "the medians ... don't use the grass texture ... and also has a grass shader. as a result it
+   *  looks flat"; src/render/roadMaterial.ts GRASS_MAIN): 0 the laterite scan tinted green (the old look); 1 the
+   *  terrain's grass scan and the grass shader's colour; 2 also its grain and gusts, and the blades (where
+   *  `grassBlades` is on) grow on it as wild grass (src/render/grass.ts). Capped by `grass`. Per road-grass pixel the
+   *  four fetches of the scan it replaces and the grass noise; no draw, pass or memory of its own (the ground textures
+   *  are the terrain's). Measured 22 Oct (High, the machine loaded): nothing with a median filling the view; perhaps
+   *  +0.2 to +0.6 ms at eye level beside one, from its blades (1 keeps the look without them;
+   *  docs/worklog/painted-roads-session.md) */
+  roadGrass: number;
   /** grass blades: the distance (m) the density D holds to (four times D within half of it), then falling as 1 / d^2.
    *  The blades the GPU walks grow as its square */
   grassNear: number;
+  /** grass blades close to the camera (Kobina, 22 Oct 2026: "let's increase it more the closer we get"): this many times
+   *  the density out to 0.75 `grassNear` (3 m), fading back to it by 2.25 `grassNear` (9 m), where at eye level the
+   *  nearest ground in view is. 1 = none; the two nearest rings' blades (and their vertex work) grow by this factor,
+   *  the blades drawn near the camera too (2: 266,000 blades walked a frame against 170,000; 3: 360,000). Measured
+   *  22 Oct (High, standing in a grass field, the blades on and off in one page): 2 within the noise of 1, 3 +0.5 ms
+   *  (tools/grassprof.mjs; docs/worklog/painted-roads-session.md) */
+  grassClose: number;
   /** continuous level of detail inside a canopy: it shows the share of its leaf cards its size on screen calls for,
    *  the rest shrunk away in the vertex shader. Off: every card at any size (the field is there to measure it) */
   vegClod: boolean;
@@ -387,6 +450,21 @@ export interface Quality {
    *  rest shrunk to nothing in the vertex shader, the kept ones widened to a pixel and more. 0 = none: the rung's palms
    *  draw their cheaper crown and stem (no program). Only where there is a leaf-card rung (High, Ultra) */
   vegPalm: number;
+  /** the shrubs (28 Oct 2026, Kobina: "let's completely remake the shrubs ... about 15 shrubs ... all shapes and colors";
+   *  tools/veg/shrubs.mjs, src/render/shrubs.ts): sixteen kinds, every leaf geometry (opaque, no texture), on a ladder
+   *  of their own beside the trees' (the trees' card rung had always gone to the tallest plants, so a shrub at a few
+   *  metres was a solid crown). The near model (200 to 2,700 triangles; the share of its leaves its height on screen
+   *  calls for, the rest shrunk away in the vertex shader) above `shrubPx` px, at most `shrubMax` at once; the far
+   *  model (50 to 230 triangles) above `shrubFarPx`, at most `shrubFarMax`; under that the impostor, coloured by kind.
+   *  One instanced draw per kind in view on each rung (32 at most, a few microseconds each). `shrubFarPx` 0 =
+   *  impostors only (no models, no program, no download of public/veg/shrubs.bin, 631 kB); `shrubPx` 0 = no near
+   *  models. Measured 28 Oct (High, models on against impostors only): +0.3 to +0.6 ms at eye level in the densest
+   *  scrub (0.2 of it the models, the rest the grass now seen between their leaves), +0.1 from 12 m, nothing from
+   *  the air or on the street (docs/worklog/shrubs-session.md) */
+  shrubPx: number;
+  shrubMax: number;
+  shrubFarPx: number;
+  shrubFarMax: number;
   /** street life (src/npc, wasm/accra-sim; `?life=0|1`): vehicles simulated and drawn at most, within `trafficRadius`
    *  metres of the camera and below `roadMaxAgl`; 0 = none. They keep lanes, obey the signals, give way and brake for
    *  people on every preset: only how many and how far changes. The simulation is a worker's (0.1 ms a step, 20 steps a
@@ -410,17 +488,25 @@ export interface Quality {
    *  what a person shows; the mesh also holds the hairstyles and footwear they do not wear (a third as much again),
    *  which cost their vertices and no pixels */
   lifeDetail: number;
+  /** how many of the people built here are drawn (tools/npc/people: bodies, heads and clothes of their own on
+   *  spiderbench's rig; of 8 variants, a draw each per level in view). Kobina, 24 Oct 2026: "for the NPCs only sketch fab
+   *  people / custom models and ones created out of them should show in high and ultra": 0 there, his Sketchfab people
+   *  alone (`peopleOwn`), and no children (a child is drawn on a built body). Was tied to lifeDetail (2, 4, 6, 8) */
+  peopleBuilt: number;
   /** of Kobina's Sketchfab people (tools/npc/people/lowpoly.py: his two models with their own bodies and skeletons,
    *  dressed, styled and faced here), how many variants come beside the built ones: the beach's (her crop top and hot
-   *  pants, at the beach only), his tee and trousers, her top and trousers, her dress. A draw each per level in view
-   *  and one more cast shadow each (`lifeShadows` 2); a person 4,300 to 5,000 / 1,000 to 1,180 / 230 to 310 triangles
-   *  at the near, middle and far levels; their clips are the rig's, retargeted (one more texel a bone and frame
-   *  read for them). 0 = none: nothing loaded beyond the pack's extra 0.34 MB of clip translations */
+   *  pants, at the beach only), his tee and trousers, her top and trousers, her dress. Two draws each per level in view
+   *  (the body; its hairstyle, beard, brows and lashes, which cuts away what of them is not hair: src/npc/hairLook.ts)
+   *  and one more cast shadow each (`lifeShadows` 2); a person 4,900 to 6,100 / 1,070 to 1,550 / 260 to 400 triangles
+   *  at the near, middle and far levels (with their hairstyle: tools/npc/people/lowhair.py); their clips are the
+   *  rig's, retargeted (one more texel a bone and frame read for them). 0 = none: nothing loaded beyond the pack's
+   *  extra 0.34 MB of clip translations */
   peopleOwn: number;
   /** within this many metres of the camera the Sketchfab people are drawn at a close level: Loop-subdivided once
-   *  (tools/npc/people/lowpoly.py loop: every triangle in four, the body, clothes, hair and beards smoothed; about
-   *  16,000 to 18,000 triangles a person against the near level's 4,300 to 5,000), from its own file (2.5 MB, fetched
-   *  only where this is above 0). It scales with the people that near, a handful at most. 0 = none */
+   *  (tools/npc/people/lowpoly.py loop: every triangle in four, the body, clothes, hair and beards smoothed; locs and
+   *  box braids made strand by strand; about 18,000 to 23,000 triangles a person, a woman in box braids 27,000, against
+   *  the near level's 4,900 to 6,100), from its own file (3.5 MB, fetched only where this is above 0). It scales with the
+   *  people that near, a handful at most. 0 = none */
   lifeClose: number;
   /** the face library's shapes of the Sketchfab heads (src/npc/headMorph.ts): 0 = the heads as made (the eyes, brows
    *  and lips still shaped); 1 = their size and shape, nose, chin and mouth, by smooth fields in the people's vertex
@@ -430,9 +516,9 @@ export interface Quality {
   faceShapes: number;
   /** the Sketchfab people's hair (src/npc/hairShell.ts): layers of hairs over each style's and beard's surface, this many
    *  at the close level (Quality.lifeClose's reach: all of them within 1.5 m, half by 3 m, a quarter by 5 m); beyond, the
-   *  surface with a grain painted on it. A layer is the hair's 2,500 triangles a person again (all styles': the ones not
-   *  worn are nothing past the vertex shader's first lines) and its pixels again (a hash and a few dozen operations a
-   *  pixel); one draw a variant. 0 = no layers */
+   *  surface with a grain painted on it. A layer is the hair's triangles a person again (all styles': a man's 3,890, a
+   *  woman's 1,390, braids, cornrows and laid hair having none; the ones not worn are nothing past the vertex shader's
+   *  first lines) and its pixels again (a hash and a few dozen operations a pixel); one draw a variant. 0 = no layers */
   hairShells: number;
   /** the shadows street life casts: 0 = a soft patch under each thing; 1 = vehicles cast their shape (their far model
    *  flattened along the sun's rays: one more draw, about 200 triangles a vehicle, no shadow map and no shadow pass);
@@ -465,6 +551,121 @@ export interface Quality {
    *  numbers a vehicle for it on every preset. Off: that program is the plain one. Low has the far models only,
    *  whose wheels are six-sided and blank: off */
   lifeWheels: boolean;
+  /** the vehicles' finish on the near and middle levels (src/npc/vehicleLook.ts; 20 Oct 2026, Kobina: "body reflections,
+   *  specular highlights ... side mirror reflections"): 0 = the plain programs; 1 = paint under a clear coat (a second,
+   *  sharp specular lobe with its Fresnel; duller on old cars and the vehicles that work for a living, dusty low down),
+   *  the panels' normals bowed a little, chrome, wheel discs and lenses that shine, door mirrors that mirror, and the
+   *  city's reflection probe as their environment (with a stand-in below the horizon where there is none); 2 = and the
+   *  flakes of metallic paint within a few metres (band-limited). Per pixel of the near and middle vehicles: one more
+   *  GGX lobe and one more environment lookup (two taps); the flakes a hash and a few dozen operations. No draw, pass
+   *  or texture (the probe is the lighting's, captured anyway). Measured 20 Oct (High, the vehicles drawn 8 times a
+   *  frame and the difference divided, machine loaded): +0.03 to +0.05 ms a frame (docs/worklog/looks-session.md) */
+  lifeGloss: number;
+  /** the vehicles' lamps when they are off (Kobina, 23 Oct 2026: "the head lamps look like flat white/red patches.
+   *  they should look like lamps that are off (glassy/perspex material)"): the head and tail lamps and the turn signals
+   *  of the near and middle vehicles. 0 = flat, the lens's colour; 1 = a glossy lens over a reflector (smooth and mostly
+   *  metal, tinted by the lens: the sky and the street in it), a few operations per vertex of the lamps; 2 = and, on the
+   *  near level with lifeGloss, chrome reflector bowls behind the lens seen in parallax with a frosted bulb in each (none
+   *  modelled: a ray against a sphere and a bulb per pixel of an unlit lamp, gone to an even chrome before a bowl is
+   *  a few pixels across). No draw, pass, texture or vertex. Measured with vehprof (see the worklog). Level 2 archived
+   *  28 Oct 2026 (Kobina: "we don't need shaders for the lights chrome", with the low-poly cars, whose lamps are
+   *  modelled): no preset uses it, the code stays (src/npc/reflectors.ts, the bowls in materials.ts and vehicleLook.ts),
+   *  ?qset=lifeLamps:2 still shows it (docs/worklog/lowpoly-cars-session.md) */
+  lifeLamps: number;
+  /** the near level's windows as a blended draw of their own within this many metres (one per model that has glass,
+   *  at most 7): Fresnel reflection, the sun's glint, the cabin (seats, headrests, dash, wheel: tools/npc/cabin.py,
+   *  250 to 900 triangles a model) and the driver behind tinted glass, closing to dark glass by the range's end; 0 =
+   *  the windows are closed dark glass in the body's draw and no cabin is drawn. With lifeGloss, measured as above:
+   *  +0.04 to +0.08 ms a frame; +0.34 MB to download (the cabins in the near level's file) */
+  lifeGlass: number;
+  /** drivers at the wheel of the moving near vehicles within this many metres (src/npc/driver.ts): Kobina's Sketchfab
+   *  people seated, faced, haired and dressed by the vehicle's own numbers; which vehicles have one is the simulation's
+   *  (in the view's cone, at most 48), a man's and a woman's draw (and their hair's) at the people's near level within
+   *  13 or 20 m and their middle level beyond; a small turn of the head from the clock. Needs lifeGlass and lifeGloss.
+   *  0 = none (no draw, no records, no memory). The V key turns them off and on while flying. Measured as above:
+   *  0 to +0.05 ms a frame on High (the noise of the shared machine), +0.04 to +0.15 on Ultra with one level */
+  lifeDriver: number;
+  /** the cars Kobina brought from Sketchfab and the 3D Warehouse (21 Oct 2026; tools/models/convert.mjs, then
+   *  tools/npc/carpack.py: eleven of them, a Corolla, two Civics, two Yarises, a Veloster, two CR-Vs, an ix35, a Voxy
+   *  and a Sprinter van) in the traffic, each as one of the roles (saloon, hatchback, 4x4, lorry) as often as its weight
+   *  says: 0 = the built models alone; 1 = with them; 2 = in place of the built models of the roles they fill (Kobina:
+   *  "hide the old one for now"). Their middle level is 1,000 to 1,500 triangles (the built ones' 930 to 990), their
+   *  far level their role's; their near level (within 42 or 65 m, on the presets with it) is their source's (since
+   *  21 Oct, 8,600 to 1,050,000 triangles) reduced until a surface would move 5 mm (tools/npc/carlod.mjs, 25 Oct):
+   *  7,700 to 258,000 (the Accent; then the Voxy 124,000, Veloster 92,000, Frontier 77,000, RAV4 69,000, Corolla
+   *  55,000), against the built ones' 2,400, and 35 MB more to fetch (the source's file, 81 MB, is the editor's). Cost
+   *  at a junction with 14 of them in the near level, High 1080p: 13.2 ms a frame against 18.8 with the source's and
+   *  11.5 with the built models (docs/worklog/playmode-session.md). A draw a model a level, as the built ones: more
+   *  models in view is more draws (one and the windows' one each at the near level) */
+  lifeCars: number;
+  /** from this many metres out to the near level's end (42 or 65 m) the converted cars are drawn at their outer level
+   *  (tools/npc/carlod.mjs --outer-err: their near level collapsed further, the cabin across its seams), their windows
+   *  and cabin still drawn through the glass; within it, the near level. The built models keep their near one. A draw
+   *  more per converted model in that band (two with the windows); vehicles0o.bin fetched. 0 = none: no groups, no
+   *  fetch, the simulation's outer range the near one. 0 on all four: tried 25 Oct 2026 for Kobina ("show me pictures
+   *  before it goes live"), no limit held every car: 2 cm (527,000 triangles for the sixteen against the near level's
+   *  806,000; a junction 9.75 -> 8.95 ms, High 1080p) laid a tan patch on the RAV4's white bonnet from the surface
+   *  under it and roughened a Corolla's bumper at 13 m, 1 cm (596,000) still a smudge; clustering and collapse across
+   *  seams on the outside went further (233,000 to 332,000, 1.7 ms) with white flecks, colour bled from a grille and
+   *  tyres opened (docs/worklog/playmode-session.md). Kept for a level made car by car */
+  lifeCarOuter: number;
+  /** the head lamps' light on the street at night (Kobina, 23 Oct 2026: "the head light show no beam and doesn't shed
+   *  light on the surroundings"; src/npc/headlights.ts, src/render/lighting/nightLights.ts): within this many metres
+   *  the nearest moving vehicles' lamps light the road and whatever stands ahead of them, a low beam's cone a pair, at
+   *  most `lifeHeadlightMax` vehicles (the farthest fading as they near the first left out). Screen-space: one
+   *  instanced draw of a wedge a vehicle into the lit scene, rebuilding the surface from the depth; no light in any
+   *  material, no shadow. Needs `light` (the night light pass): 0 = none (no draw, nothing a frame); by day nothing.
+   *  Main thread: 10 to 13 us a snapshot (20 a second), 3 to 5 us a frame. Measured 23 Oct (same build, the lamps off,
+   *  on, and on with beams in interleaved rounds, night, uncapped; the machine shared, A/A noise 0.3 to 2 ms): High
+   *  (1920 x 1080, full size, 8 and 2) +0.0 ms from 30 m up, +0.2 to +0.5 at street level in traffic (worst: the
+   *  Independence Avenue kerb with eight lamps, +0.45); Ultra (2560 x 1440, half size, 14 and 4) +0.05 to +1.0 at
+   *  street level, +0.4 from the air. One draw (two at half size) */
+  lifeHeadlights: number;
+  /** vehicles whose lamps light the street at most (the nearest within `lifeHeadlights`) */
+  lifeHeadlightMax: number;
+  /** the nearest this many of those vehicles also show their beams in the air (haze and dust lit by the lamps, seen
+   *  strongest looking along them), along their first 20 m, within 80 m of the camera: the view ray's piece inside
+   *  the cone integrated in five pieces by the same draw, up to the surface. 0 = none (the draw keeps only the light
+   *  on the street). Measured with the above: +0.0 to +0.2 ms on High at 2 */
+  lifeBeams: number;
+  /** the resolution the head lamps' light and beams are drawn at: 1 = full, straight into the scene buffer with the
+   *  lobbies' lights; 0.5 = half (a quarter of the pixels) into a target of their own (8 bytes a texel), added to the
+   *  scene by a full-screen composite that keeps edges by depth. Half pays for its target and composite (about 0.2 to
+   *  0.3 ms here) and saves three quarters of the wedges' pixels: it wins where they cover much of a large screen */
+  lifeHeadlightRes: number;
+  /** the game (src/game, docs/game/plan.md; `?game=1`): physics, characters and vehicles in the game worker
+   *  (wasm/accra-phys, src/workers/game.worker.ts), collision built round the player by the generation workers
+   *  (src/gen/collide.ts). 0 = not started at load: no worker, no download, nothing a frame until the editor's Play
+   *  (or G) starts it; in the build without the editor, not there at all. Gameplay is the same on every
+   *  preset, so this is a switch, not a knob; what costs by preset comes with its own fields. Off on all four until the
+   *  driving phase is done and measured. Main thread a frame while on: the input into shared memory, a 16 kB snapshot
+   *  copy when a new one is there, the matrices of what it draws */
+  game: number;
+  /** with the game on, the street (street life) and the player meet (src/game/link.ts, wasm/accra-phys traffic.rs,
+   *  wasm/accra-sim game.rs): its vehicles brake for the player and its walkers step aside; its cars within 60 m and
+   *  people within 40 m stand in the physics, a car hit hard and a person run into become the game's. 1 on every
+   *  preset (gameplay), 0 = the two ignore each other: no link, no pool, the street worker as before. Costs a little
+   *  in the two workers only (the step's numbers in docs/worklog/game-session.md); the main thread, the channel once */
+  gameTraffic: number;
+  /** with the game on, road rage (wasm/accra-phys rage.rs, gesture.rs; src/game/graphs/road.rage.graph.json): the
+   *  road-rage clips (rage.bin, 426 kB, the game worker's), the watch for near misses and bumps (the street's people
+   *  passed close by the player's vehicle or bumped become the game's to react), and the player drawn at the wheel as
+   *  themselves (two draws, in place of the stand-in driver's two). 1 on every preset (gameplay), 0 = none of it: no
+   *  download, nobody rages, the stand-in at the wheel. Costs microseconds in the game worker (the step's numbers in
+   *  docs/worklog/game-session.md), nothing on the main thread */
+  gameRage: number;
+  /** the game's tyre marks (src/game/tyres.ts): rubber where a tyre slides on a road, a worn track where one drives on
+   *  soft ground; how many segments are kept (the oldest go first), 0 none. One instanced draw multiplied onto the
+   *  ground, thin strips' pixels, faded out beyond 60 m; 40 B a segment. On High and Ultra the grass blades over a worn
+   *  track lie down (src/render/grassWear.ts: a 256 kB map, one fetch a blade vertex while there is wear) */
+  tyreMarks: number;
+  /** the game's tyre smoke and dust (src/game/tyres.ts): puffs at most at once, 0 none. One instanced draw of soft
+   *  blended quads, thinned within 3 m of the camera; their pixels are what costs (a drift fills part of the screen) */
+  tyreSmoke: number;
+  /** the game's shards of broken lamps and windows (src/game/shards.ts; wasm/accra-phys damage.rs breaks them on every
+   *  preset): shards at most at once, the oldest go first, 0 none. One instanced draw of three vertices a shard, a few
+   *  pixels each, only while any lies (a minute after a crash); 48 B a shard */
+  gameShards: number;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -473,48 +674,56 @@ const PRESETS: Record<PresetName, Quality> = {
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: true, macroFmt: 'ktx2', splatFar: 300, splat: 'blend', texAniso: 4,
     uploadMB: 1, maxNewMeshesPerFrame: 2, stageRateMB: 12, antialias: true,
     roadRadius: 1200, roadMaxAgl: 1200, lod0Radius: 260, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 250, heroPack: true, facadeGlass: 0, facadeRelief: 0,
-    light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
+    light: false, shadowCascades: 1, shadowRes: 1024, shadowFar: 400, shadowProps: false, ao: 0, aoSamples: 16, probeRes: 0, ssr: false, bloom: false, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
-    roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, flags: 0, flagTex: 256, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
-    grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0,
-    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false,
+    roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
+    grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0,
+    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
+    lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 400, splat: 'blend', texAniso: 4,
     uploadMB: 2, maxNewMeshesPerFrame: 4, stageRateMB: 12, antialias: true,
     roadRadius: 1800, roadMaxAgl: 1500, lod0Radius: 350, roadTex: 'etc1s', m5: false, hero: false, heroRoutes: false, fuel: false, heroDetailR: 300, heroPack: true, facadeGlass: 0, facadeRelief: 0,
-    light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
+    light: false, shadowCascades: 2, shadowRes: 2048, shadowFar: 800, shadowProps: false, ao: 1, aoSamples: 16, probeRes: 0, ssr: false, bloom: true, aa: 'fxaa', sky: 'off', skyScale: 0.75,
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
-    roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, flags: 0, flagTex: 256, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
-    grass: 1, grassBlades: 0, grassBladeR: 0, grassNear: 0, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0,
-    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true,
+    roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
+    grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450,
+    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
+    lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
     terrain: 'cdlod', terrainRatio: 128, terrainRings: 6, macroHalf: false, macroFmt: 'ktx2', splatFar: 500, splat: 'blend', texAniso: 4,
     uploadMB: 3, maxNewMeshesPerFrame: 6, stageRateMB: 12, antialias: true,
     roadRadius: 2400, roadMaxAgl: 1800, lod0Radius: 450, roadTex: 'etc1s', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 450, heroPack: true, facadeGlass: 2, facadeRelief: 60,
-    light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
+    light: true, shadowCascades: 3, shadowRes: 2048, shadowFar: 1200, shadowProps: true, ao: 1, aoSamples: 16, probeRes: 256, ssr: false, bloom: true, aa: 'fxaa', sky: 'medium', skyScale: 0.75,
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
-    roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, flags: 1, flagTex: 512, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
-    grass: 2, grassBlades: 96, grassBladeR: 28, grassNear: 4, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420,
-    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true,
+    roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, gates: 120, gateFar: 300, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, flags: 1, flagTex: 512, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
+    grass: 2, grassBlades: 96, grassBladeR: 28, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200,
+    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifeGlass: 42, lifeDriver: 30, lifeCars: 2, lifeCarOuter: 0,
+    lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
     terrain: 'cdlod', terrainRatio: 192, terrainRings: 8, macroHalf: false, macroFmt: 'ktx2', splatFar: 800, splat: 'blend', texAniso: 8,
     uploadMB: 4, maxNewMeshesPerFrame: 8, stageRateMB: 12, antialias: true,
     roadRadius: 3200, roadMaxAgl: 2500, lod0Radius: 600, roadTex: 'uastc', m5: true, hero: true, heroRoutes: true, fuel: true, heroDetailR: 800, heroPack: true, facadeGlass: 2, facadeRelief: 90,
-    light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
+    light: true, shadowCascades: 4, shadowRes: 2048, shadowFar: 1600, shadowProps: true, ao: 2, aoSamples: 64, probeRes: 512, ssr: true, bloom: true, aa: 'fxaa', sky: 'high', skyScale: 0.75,
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
-    roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, flags: 1.4, flagTex: 768, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
-    grass: 2, grassBlades: 96, grassBladeR: 32, grassNear: 4, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320,
-    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true,
+    roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, gates: 200, gateFar: 450, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, flags: 1.4, flagTex: 768, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
+    grass: 2, grassBlades: 96, grassBladeR: 32, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000,
+    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifeGlass: 65, lifeDriver: 45, lifeCars: 2, lifeCarOuter: 0,
+    lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
+    game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024,
   },
 };
 
@@ -531,6 +740,9 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
   if (params.has('light')) q.light = params.get('light') === '1';
   if (params.has('signs')) q.roadSigns = params.get('signs') === '0' ? 0 : q.roadSigns || 70;
   if (params.has('shelters')) q.busShelters = params.get('shelters') === '0' ? 0 : q.busShelters || 150;
+  if (params.has('shopgates')) { q.shopGates = params.get('shopgates') === '0' ? 0 : q.shopGates || 80; q.shopGateFar = q.shopGates ? Math.max(q.shopGateFar, q.shopGates) || 200 : 0; }
+  if (params.has('relief')) { q.dirtRelief = params.get('relief') === '0' ? 0 : q.dirtRelief || 2; q.dirtReliefFar = q.dirtRelief ? q.dirtReliefFar || 25 : 0; }
+  if (params.has('gates')) { q.gates = params.get('gates') === '0' ? 0 : q.gates || 120; q.gateFar = q.gates ? Math.max(q.gateFar, q.gates) || 300 : 0; }
   if (params.has('flags')) q.flags = params.get('flags') === '0' ? 0 : q.flags || 1;
   if (params.has('poles')) q.streetPoles = params.get('poles') === '0' ? 0 : q.streetPoles || 140;
   if (params.has('wear')) q.roadWear = Math.max(0, Math.min(2, Number(params.get('wear')) || 0));
@@ -538,6 +750,7 @@ export function getQuality(params = new URLSearchParams(location.search)): Quali
   if (params.has('veg')) q.veg = params.get('veg') === '1';
   if (params.get('life') === '0') q.traffic = q.people = q.birds = 0;
   if (params.get('lifeart') === '0') q.lifeArt = false;
+  if (params.has('game')) q.game = params.get('game') === '1' ? 1 : 0;
   const overrides = params.get('qset');
   if (overrides) {
     for (const kv of overrides.split(',')) {

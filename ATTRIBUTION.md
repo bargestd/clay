@@ -19,18 +19,21 @@ The map packs are a **derivative database of OpenStreetMap** that the game uses 
 
 ## Textures shipped in `public/textures` (M4, M3)
 
-Road surface (M4) and ground (M3) texture arrays, built by `pipeline/accra_pipeline/textures.py` from ambientCG scans
-(laterite recoloured):
+Road surface (M4) and ground (M3) texture arrays, built by `pipeline/accra_pipeline/textures.py` from ambientCG and
+Poly Haven scans (rough laterite recoloured; 25 Oct 2026: the earth and gravel layers from Poly Haven, with their
+displacement maps for the relief close up):
 
 | Layer | Source | Licence |
 |---|---|---|
 | asphalt, asphalt_worn, asphalt_light | ambientCG Road012A, Road013A, Asphalt031 | CC0 1.0 |
 | concrete, concrete_old, concrete_clean | ambientCG Concrete048, Concrete044D, Concrete034 | CC0 1.0 |
-| pavers, laterite, gravel | ambientCG PavingStones128, Ground109, Gravel022 | CC0 1.0 |
-| ground: laterite, earth, grass, leaves, sparse | ambientCG Ground109, Ground103, Grass004, ScatteredLeaves009, Ground013 | CC0 1.0 |
-| ground: sand, mud, rock, concrete | ambientCG Ground080, Ground051, Rock062, Concrete047A | CC0 1.0 |
+| pavers | ambientCG PavingStones128 | CC0 1.0 |
+| laterite, gravel, laterite_rough | Poly Haven red_dirt_mud_01 (Rob Tuytel), gravel_road (Amal Kumar), brown_mud_dry (Rob Tuytel) | CC0 1.0 |
+| ground: laterite, earth, mud | Poly Haven red_mud_stones, dry_ground_rocks, brown_mud_dry (Rob Tuytel) | CC0 1.0 |
+| ground: grass, leaves, sparse | ambientCG Grass004, ScatteredLeaves009, Ground013 | CC0 1.0 |
+| ground: sand, rock, concrete | ambientCG Ground080, Rock062, Concrete047A | CC0 1.0 |
 
-CC0 needs no credit; ambientCG is credited anyway in the attribution bar.
+CC0 needs no credit; ambientCG and Poly Haven are credited anyway.
 
 The props kit (the editor's Accra asset library, `src/render/kit`): `public/textures/props_*.ktx2`, built by
 `pipeline/accra_pipeline/props_textures.py`.
@@ -86,8 +89,75 @@ there; colours per person by the game. Credited in the game's credits (`src/edit
 | "Low Poly Male" by Loves_Art | sketchfab.com/3d-models/low-poly-male-7d601a034c1c45e68151bddf386e48b3 | CC BY 4.0 |
 | "Low Poly Female" by Donte_Loves_Art | sketchfab.com/3d-models/low-poly-female-07eeb124d210402bbc061e543d0b97a1 | CC BY 4.0 |
 
+## Street vehicles from Sketchfab (`public/data/v1/npc`, `public/data/v1/cars`)
+
+Kobina's low-poly picks (28 Oct 2026, `tools/models/lowpoly`): each vehicle cut out of its pack, its textures turned
+into flat colours, scaled to the real vehicle's length and packed for the traffic. Those under CC BY 4.0:
+
+| Vehicles | Model | Source | Licence |
+|---|---|---|---|
+| Pickup; fire engine, rubbish truck, flatbed tow truck | "Generic passenger car pack" and "Generic civil service vehicles pack" by Comrade1280 | sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5, sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465 | CC BY 4.0 |
+| Mercedes-Benz Sprinter ambulance, panel van, police van, minibus, police minibus | "Low Poly Vehicle Mini Pack 7" by Vladek | sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74 | CC BY 4.0 |
+| Ural-4320 army truck | "Ural Truck Diorama Low Poly" by thcyrax | sketchfab.com/3d-models/ural-truck-diorama-low-poly-0f5af026e75248aaa7010990edbf677b | CC BY 4.0 |
+
+The BMW 4 Series and the Aston Martin DB11 come from Vladek's "Low Poly Vehicle Mini Pack 6" (Sketchfab Standard
+licence: no credit required). The sedans, SUVs and hatchbacks (the C63, GT86, M3 E46, Cayenne, G63, Urus, Escalade,
+Range Rover Sport, Focus RS, Mini JCW, Golf GTI) were saved from Sketchfab's viewer and came with no licence; Kobina
+chose to use them as they are (28 Oct 2026, a personal project).
+
 Not used: FABDEM (CC BY-NC-SA, would need Kobina's approval). Google Maps imagery is used for looking only; nothing from
 it is stored, traced or used as texture.
+
+## Sounds from Freesound (`public/data/v1/sound`)
+
+The engines, impacts, horns and the street's voices (src/sound/mixer.ts, wasm/accra-audio) are cut from these
+recordings by `tools/sound/bank.py` (trimmed, looped, levelled, resampled to 32 kHz, packed into `bank.mp3`), from
+Freesound's public previews (`tools/sound/fetch.mjs`, list in `tools/sound/sources.json`). The CC BY ones are credited
+in the game's credits (`src/editor/ui/Credits.tsx`) too; the CC0 ones need no credit and are listed for the record.
+
+| Freesound # | Recording | Page | Licence |
+|---|---|---|---|
+| 86232 | "Car_Door-open-close.aif" by nmscher | freesound.org/people/nmscher/sounds/86232/ | CC0 1.0 |
+| 104183 | "punch.wav" by Ekokubza123 | freesound.org/people/Ekokubza123/sounds/104183/ | CC0 1.0 |
+| 106113 | "bushhit.wav" by j1987 | freesound.org/people/j1987/sounds/106113/ | CC0 1.0 |
+| 118513 | "Punch_02.wav" by thefsoundman | freesound.org/people/thefsoundman/sounds/118513/ | CC0 1.0 |
+| 141240 | "Renault 19 underhood acceleration" by lovretta | freesound.org/people/lovretta/sounds/141240/ | CC0 1.0 |
+| 144113 | "Man hit by car" by avakas | freesound.org/people/avakas/sounds/144113/ | CC BY 4.0 |
+| 151624 | "Clank Car Crash Collision" by qubodup | freesound.org/people/qubodup/sounds/151624/ | CC0 1.0 |
+| 178615 | "The Rustle of a Bush" by Montacue | freesound.org/people/Montacue/sounds/178615/ | CC0 1.0 |
+| 182474 | "car horn.wav" by keweldog | freesound.org/people/keweldog/sounds/182474/ | CC0 1.0 |
+| 208695 | "car door close.wav" by monotraum | freesound.org/people/monotraum/sounds/208695/ | CC0 1.0 |
+| 234041 | "angry: what" by AmeAngelofSin | freesound.org/people/AmeAngelofSin/sounds/234041/ | CC BY 4.0 |
+| 237375 | "Car Crash" by squareal | freesound.org/people/squareal/sounds/237375/ | CC0 1.0 |
+| 244238 | "Glass Smash.wav" by chewiesmissus | freesound.org/people/chewiesmissus/sounds/244238/ | CC0 1.0 |
+| 332056 | "Fast Collision" by qubodup | freesound.org/people/qubodup/sounds/332056/ | CC0 1.0 |
+| 332383 | "idle_mitsubishi_canter_lorry_truck_in_traffic_jam.wav" by gladkiy | freesound.org/people/gladkiy/sounds/332383/ | CC0 1.0 |
+| 336000 | "Metal Pole Hit" by Ev-Dawg | freesound.org/people/Ev-Dawg/sounds/336000/ | CC0 1.0 |
+| 406490 | "hit - metallic - basketball hoop pipe 01.wav" by Anthousai | freesound.org/people/Anthousai/sounds/406490/ | CC0 1.0 |
+| 417994 | "Body fall.wav" by DylanTheFish | freesound.org/people/DylanTheFish/sounds/417994/ | CC0 1.0 |
+| 427972 | "male grunt.wav" by lipalearning | freesound.org/people/lipalearning/sounds/427972/ | CC0 1.0 |
+| 434878 | "Car Honking" by MicktheMicGuy | freesound.org/people/MicktheMicGuy/sounds/434878/ | CC0 1.0 |
+| 437946 | "G12-14-Feet Scuffle.wav" by craigsmith | freesound.org/people/craigsmith/sounds/437946/ | CC0 1.0 |
+| 437983 | "G13-01-Car Starter.wav" by craigsmith | freesound.org/people/craigsmith/sounds/437983/ | CC0 1.0 |
+| 440773 | "smashing glass.wav" by mgamabile | freesound.org/people/mgamabile/sounds/440773/ | CC0 1.0 |
+| 453995 | "engine idle van diesel exhaust CBC microwave truck side4 nearby.flac" by kyles | freesound.org/people/kyles/sounds/453995/ | CC0 1.0 |
+| 454420 | "bus coach ext pull up brake air release idle.wav" by kyles | freesound.org/people/kyles/sounds/454420/ | CC0 1.0 |
+| 504626 | "BODY FALL - V HVY - DIRT" by leonelmail | freesound.org/people/leonelmail/sounds/504626/ | CC0 1.0 |
+| 504865 | "air_brakes_loud_fade_out.wav" by rabbydaw | freesound.org/people/rabbydaw/sounds/504865/ | CC0 1.0 |
+| 505176 | "Nigeria Soccer Yelling" by mkoop028 | freesound.org/people/mkoop028/sounds/505176/ | CC0 1.0 |
+| 505177 | "Nigeria Soccer Yelling 2" by mkoop028 | freesound.org/people/mkoop028/sounds/505177/ | CC0 1.0 |
+| 505180 | "Nigeria Street Yelling" by mkoop028 | freesound.org/people/mkoop028/sounds/505180/ | CC0 1.0 |
+| 505183 | "Nigeria Soccer Yelling 3" by mkoop028 | freesound.org/people/mkoop028/sounds/505183/ | CC0 1.0 |
+| 505519 | "Minibus SFX - start, idle drive, stop, engine off" by Aldergrove_Studios | freesound.org/people/Aldergrove_Studios/sounds/505519/ | CC BY 4.0 |
+| 510227 | "Suzuki_Gixxer_150cc Engine_Close_Idle_Turn On_Off_acceleration.wav" by Singular_Estudio | freesound.org/people/Singular_Estudio/sounds/510227/ | CC0 1.0 |
+| 527737 | "Angry frustrated and disappointed - Male - Various Sounds.wav" by khenshom | freesound.org/people/khenshom/sounds/527737/ | CC0 1.0 |
+| 536777 | "Smash.ogg" by egomassive | freesound.org/people/egomassive/sounds/536777/ | CC0 1.0 |
+| 537989 | "Argument.wav" by Ambientsoundapp | freesound.org/people/Ambientsoundapp/sounds/537989/ | CC0 1.0 |
+| 562189 | "snd_box_smash.wav" by gristi | freesound.org/people/gristi/sounds/562189/ | CC0 1.0 |
+| 574325 | "Jerry Honda 125 slow follow &amp; ride off.wav" by 3bagbrew | freesound.org/people/3bagbrew/sounds/574325/ | CC0 1.0 |
+| 592388 | "Car Crash (with Glass)" by magnuswaker | freesound.org/people/magnuswaker/sounds/592388/ | CC0 1.0 |
+| 622829 | "Cold start of old diesel car" by Mullumbimby | freesound.org/people/Mullumbimby/sounds/622829/ | CC0 1.0 |
+| 874840 | "Hyundai Elantra Sport Idle Exhaust Loop Medium" by loganzsound | freesound.org/people/loganzsound/sounds/874840/ | CC0 1.0 |
 
 ## Software in the shipped game
 
