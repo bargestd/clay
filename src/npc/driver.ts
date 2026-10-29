@@ -152,7 +152,7 @@ function driverGlsl(): string {
   // the driver of a vehicle's record (three texels: places, colour / flags + kind / climb + steering / wheels' turn), as a
   // person's (six: places, clip, look, cloth, skin): who by the vehicle's numbers, where by its seat
   void driverRecord(vec4 VA, vec4 VB, vec4 VM, out vec4 A, out vec4 B, out vec4 C, out vec4 D, out vec4 E, out vec4 F, out bool hide) {
-    float kind = floor(VM.y / 8.0), fl = VM.y - kind * 8.0;
+    float kind = mod(floor(VM.y / 8.0), 64.0), fl = mod(VM.y, 8.0);
     int m = int(kind + 0.5);
     vec4 seat = uSeat[m];
     float role = uRole[m];
@@ -253,7 +253,7 @@ export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, 
           vec4 lVA = lifeAt(lBase), lVB = lifeAt(lBase + 1.0), lVM = lifeAt(lBase + 2.0);
           float lVy = mix(lVA.w, lVB.w, uAlpha) - 1.5707963, lVc = cos(lVy), lVs = sin(lVy);
           vec3 lPm = turnY(transformed - mix(lVA.xyz, lVB.xyz, uAlpha), lVc, -lVs);
-          vDrvSun = lHide ? 1.0 : cabinLight(lPm, int(floor(lVM.y / 8.0) + 0.5), turnY(uSun, lVc, -lVs));
+          vDrvSun = lHide ? 1.0 : cabinLight(lPm, int(mod(floor(lVM.y / 8.0), 64.0) + 0.5), turnY(uSun, lVc, -lVs));
         }`);
     sh.vertexShader = v;
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vDrvSun;\nvoid main() {')

@@ -13,6 +13,14 @@ import type { SoundMsg } from '../sound/bus';
 
 /** texels a row */
 export const TEX_W = 256;
+/** a vehicle with a door, lid or bumper not as it was built (the game's: src/game/draw.ts) has a panel slot, 1 to
+ *  PANEL_CAP, in its record's flags float (flags + 8 x kind + 512 x slot; 0 none, as every vehicle of the street's
+ *  simulation); slot s's state is four texels of row 0 from PANEL_AT + 4 (s - 1), past the header's last (the horns end
+ *  at float 436, out.rs H_EVENT): how far the doors are open, the windows down, the lids open (0 to 1) and the bumpers'
+ *  halves dropped (0 to 1; 2 gone), each texel the front left, front right, rear left, rear right (the bonnet's, the
+ *  boot's: left half, right half twice). src/npc/materials.ts reads it */
+export const PANEL_AT = 112;
+export const PANEL_CAP = 16;
 
 export const H = {
   time: 1, ox: 2, oy: 3, events: 5, vehicles: 6, people: 7, birds: 8,

@@ -2,8 +2,13 @@
 
 ## Status and handoff (keep this section current; Kobina may finish this from another account)
 
-Last updated 28 Oct 2026, 04:25. Nothing is committed: every change below is in the working tree of the shared
-checkout (other sessions have uncommitted work in the same files; stage only these).
+Last updated 29 Oct 2026. Phase 1 is committed (1991f2d, in the 29 Oct sweep of every session's work); the 29 Oct
+fixes below ("29 Oct 2026: phase 1's faults") and phase 2 ("29 Oct 2026: phase 2") are live and in the working tree,
+uncommitted: tools/models/lowpoly/export.py, picks.json, doorcheck.mjs (new), tools/npc/carpack.py, pack_models.py,
+panels.json (new), jamprof.mjs, src/core/quality.ts (lifePanels), src/npc/{assets,materials,life,layout,driver,
+headlights}.ts, src/game/{draw,game,shared}.ts and src/workers/game.worker.ts (the game session's files: the door and
+knock lines only), .claude/launch.json (accra-lowpoly-live), this worklog; data in public/data/v1 (not in git).
+public/edits/world.json shows changes that are not this session's: leave it to its owner.
 
 **Done (Phase 1, live in public/data/v1):**
 - 23 of Kobina's 24 picks are in the traffic (list and ids: tools/models/lowpoly/picks.json; his picks also in the
@@ -28,8 +33,7 @@ lines), src/core/quality.ts (lifeLamps lines), src/editor/ui/Credits.tsx, ATTRIB
 wasm/accra-sim/src/veh.rs and park.rs (the `if taxi { kind }` lines only), tools/models/lowpoly/taxicheck.mjs,
 public/edits/world.json (the nine `lp-...:x` keys; the file has other sessions' uncommitted edits).
 Data (not in git): public/data/v1/cars, public/data/v1/npc/vehicles*, models/lowpoly-*, models/removed-cars.
-TRAP: .gitignore's `models/` also matches tools/models/, so `git add -f tools/models/lowpoly/...` when committing
-(the converter's files there were force-added the same way).
+(.gitignore's `models/` used to match tools/models/ too; it is `/models/` since 29 Oct, so a plain `git add` works.)
 
 **How to rebuild** (from the repo root):
 1. `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P tools/models/lowpoly/capture.py --
@@ -57,14 +61,16 @@ TRAP: .gitignore's `models/` also matches tools/models/, so `git add -f tools/mo
    `taxiStandIn`, though the picks take their place in the rest of the traffic). Checked with
    tools/models/lowpoly/taxicheck.mjs: 106 taxis seen, all built sedan/hatch; no pick a taxi. When ordinary cars are
    picked, their default taxi weight (their weight) makes them the taxis again.
-3. Fix: the rubbish truck's and the Ural's wheels do not turn (three axles: carpack.find_wheels returns nothing
-   unless the tyres fall in exactly two groups along x; the part byte's axle bits 32/64 hold 0..3 and uAxle is a vec4
-   a model, so a third axle fits the format; check materials.ts's use of uAxle, assets.ts's axle table, the editor's
-   wheel moves (axles 0-1 only, uWheelAt) and the game's tyres before allowing three); the
-   ambulance has no cabin (no driver); the Sprinters' and the Ural's headlamps are not found (no HEAD part).
-4. Phase 2 (doors, bonnet, boot, bumpers, door glass), then Phase 3 (round wheels): plan below ("Build plan"). The
-   vertex format has no spare bits in the part byte (wheels use 32/64/128): the panel id needs the near vertex's
-   atlas coordinate (converted cars mark materials there as uv = (1, slot)) or a wider vertex.
+3. (done 29 Oct: "29 Oct 2026: phase 1's faults" below.) Three-axle wheels turn, the ambulance has its cabin, the
+   Sprinters and the Ural have headlamps; found on the way and fixed: the Ural drawn black, every car's wheel centre
+   1-2.5 cm low, the fire engine's and the ambulance's red bodywork lit as tail lamps. Still open: small reddish lamps
+   at the front of the civil trucks and the Ural read as tail lamps (lit red on braking, 0.01-0.05 m2 each); the
+   capture packs' signal_lamp batches become head/tail lamps, never turn signals (TURN is the editor's only). The
+  editor's wheels (`<id>:w`, carpack.wheels_at) and wheel moves (`<id>:v`) know two axles: setting a three-axle
+  truck's wheels in the editor would leave its middle axle still.
+4. (done 29 Oct, live: "29 Oct 2026: phase 2" below.) Doors, bonnet, boot, bumpers and door glass on all 23 picks;
+   the game swings the driver's door and drops knocked bumper halves. Its open items are listed there (loose bumpers,
+   bonnet/boot/windows in the game, the editor's Panels pick, the G80). Next: Phase 3 (round wheels).
 5. Bench: High run (docs/perf/2026-10-28-lowpoly-cars-high.json): gate FAILED as before (p50 10.39 / 7, p99 26.19 /
    8.3, worst 99.7, 27 frames over 33 ms, 7.85 M tris max / 6). The last High bench on record (22 Oct, flags7) read
    p50 9.0, p99 19.4, 3 frames over 33 ms, 123 programs (now 133), but six days of other sessions' work lie between:
@@ -194,6 +200,46 @@ junction; download (vehicles0c/0g.bin).
 - A Quality field (lifePanels): Low draws panels shut and drops a fallen bumper without a loose piece; the gameplay
   (what fell, what opened) is the same on every preset.
 
+### Phase 2 plan in detail (29 Oct 2026, from reading the code and the models)
+
+What the models give: the shells are decimated triangles with almost no panel seams as edges (sides drawn from the
+packer's own mesh, every pick); the captures have inner door cards (TRIM 0.2-0.3 m inside the skin), the GLB packs
+mostly none. So panels are not found, they are drawn: an outline per panel per model, cut by the packer.
+
+- **Where a panel is said** (tools/npc/panels.json, per car id): a polygon in the side view (x, y) and a range across
+  (z), and a hinge kind: door (front edge, vertical), sliding door, barn door (outer edge), bonnet (rear edge), boot lid
+  (front edge), tailgate (top edge), bumper. Doors mirrored to both sides unless one is named. Checked by pictures
+  of every pick with its panels coloured, and corrected there.
+- **The cut** (carpack.py): every triangle in a panel's box split along the outline's edges and the range's ends
+  (planes across the projection), so the panel's triangles stand apart; the seam's vertices come in pairs (one the
+  body's, one the panel's: the panel is in the vertex split's key). Bumpers also cut at z = 0 (a half can hang).
+  Wheels, the cabin's seats and dash never join a panel.
+- **The vertex says which**, in the part byte's bits 32 and 64, free on every vertex that is not a wheel's (bit 128):
+  1 door, 2 lid, 3 bumper. No format change, no bytes: every reader takes the part as `& 31` and the wheel as 128
+  (materials.ts, assets.ts, headlights.ts, reflectors.ts, draw.ts, damage.rs, carMesh.ts, vehiclePreview.ts), and
+  carlod.mjs already keeps a seam wherever the byte differs. Which door of four, which lid, which bumper half: from the
+  vertex's side (z) and end (x against the model's door split, or 0). Door glass is a door's GLASS: it winds down by
+  closing onto the door's belt line (no glass pokes out of the door below).
+- **Hinges**: a table per model in vehicles.json (`panels`: per slot of 12 its pivot, axis, full angle, belt, slide),
+  as a small float texture beside uWheelAt (37 texels x 40 models).
+- **The state of each vehicle**: most vehicles have none. A vehicle with something open carries a panel slot (1-16)
+  in its record's flags-and-kind float (flags + 8 x kind + 512 x slot: exact in a float to 2^24, the kind still
+  `mod 64`), and slot s's state (doors 4, windows 4, lids 4, bumpers 4: 16 floats, four texels) sits in row 0 of the
+  record texture after the horns (float 448: the snapshot's header row has 588 floats free there; the game's own record
+  texture has row 0 empty). The street's simulation writes slot 0 (nobody gets in or out of a parked car yet: the street
+  mind's work); the game writes one slot per game vehicle (src/game/draw.ts).
+- **The shader**: on the near level of the converted cars, in the body's, the windows' and the shadow's programs: if
+  the vehicle has a slot and the vertex a panel, one texel of state, and where it is open two of hinge, a turn about
+  the hinge (or a slide, or the glass closing onto its belt, or a bumper half dropped, or gone: its vertices onto one
+  point). A vehicle with none pays a compare per vertex, uniform across the instance.
+- **The game** (?game=1): the driver's door opens and shuts as the player gets in or out (the door sound is already
+  there: sound.ts); a hard hit at an end drops that bumper half, then the bumper (gone, its loose piece the debris
+  path's: a second phase of this, with the game session's files).
+- **Quality.lifePanels**: 0 Low, Medium (they never draw the near level); 1 High, Ultra; 2 a check (every near vehicle
+  with all its panels open, for pictures and the worst case). The gameplay is the same on every preset.
+- **Costs to measure**: triangles added by the cuts (expected a few hundred a car), the near level's bytes, the per
+  vertex compare with everything shut (the jam pose), and the worst case (lifePanels 2, every panel open).
+
 ### Phase 3: round wheels
 
 - One wheel made once (a lathed tyre and rim, smooth normals, a few hundred triangles), fitted by the packer to each
@@ -245,3 +291,156 @@ uCabin, uSeat, uHalf, uRole, uPaintFin): about 9 vectors a model, ~290 -> ~360 v
 machine (1024); WebGL2's floor is 256, which the 32 already passed.
 Bench flight (High): gate failed, p50 10.39, p99 26.19, worst 99.7 ms; no same-build before (see handoff step 5).
 Not measured: other hardware; Low and Medium; night (headlights on the new cars).
+
+## 29 Oct 2026: phase 1's faults
+
+What the handoff listed (three-axle wheels, the ambulance's cabin, the Sprinters' and the Ural's headlamps), and what
+turned up looking at them. Each found from the packed data, not guessed: the scratch checks printed, per car, the
+wheels' vertices against their centre and the parts' areas and places (stage.py's area shares diffed before and after
+every change; only the cars named below moved).
+
+- **Three axles** (rubbish truck, Ural): carpack.find_wheels takes two to four groups of tyres now. The axles go in
+  the wheel record front, rearmost, then the ones between (rubbish truck [2.56, -1.94, -0.88], Ural [2.43, -2.47,
+  -1.09]), so whatever reads the first two as front and rear (the game's physics and tyre marks, game.worker.ts; the
+  editor's wheel record and moves) has the whole wheelbase; the shader already turned axle slots 2 and 3 (uAxle.z/w).
+  The game had no wheels for these two before (its defaults: axles at +/-1.3 m, radius 0.31); it has their own now.
+  Tyres up to 1.3 m across (the Ural's are 1.25).
+- **The Ural's front wheels** were modelled steered 27 degrees (the diorama): export.py turns the objects picks.json
+  `straighten` names (Cylinder.028, .029) back straight about their own upright, so they turn about their axle.
+- **Every car's wheel centre was 1-2.5 cm low** (the record's radius is also the height the wheels turn about, and it
+  was the mean of every round piece on the ground, rims and sidewall rings with the tyre): it is each axle's largest
+  tyre's centre now, and on all 25 cars the turning vertices span exactly r either side of it (before, they wobbled
+  by the difference). Radii rose 0.001-0.025 m.
+- **The Ural was drawn black**: its FBX brings vertex colours (COLOR_0, COLOR_1) through export.py into the GLB, the
+  converter then reads every material as the same (base colour linked to the colours) and merged 26 into 3, the first
+  one's colour (0.005 grey) for all. export.py drops colour attributes now; 26 materials stay 26, the near file 1495 ->
+  1040 kB. No other pick carried vertex colours (all 23 checked).
+- **Sprinter headlamps and windows**: mini pack 7's lamps and windows are palette cells, and the headlamps' white is
+  the white vans' paint white once quantised (so the panel van's lamps were painted). picks.json `head_uv` (0.970,
+  0.010; front half: the same cell at the back is the reversing lamps), `tail_uv` (0.826, 0.930; back half) and
+  `glass_uv` (0.992, 0.7815, the 0x383838 the window rule found on the other vans) mark them in export.py.
+- **The ambulance**: its windows were never glass. Its body is taller (2.70 m with the light bar), so export.py's
+  window rule (the darkest colour with a fair share of the band 0.6-0.88 of the height) looked above the cab windows
+  and took the red livery stripe instead: drawn as dark glass, its front end lit as headlamps. With `glass_uv` the
+  rule does not run on it, the stripe is red again, the cab windows are glass (2.3 -> 4.9 m2 of glass, the stripe out
+  and the windows in), and the cabin is found (driver, cabin light).
+- **Lenses that were windows**: carpack's lens test (see-through, at an end, under 62% of the height) also took the
+  ambulance's rear door windows (lit red as tail lamps) and the rubbish truck's windscreen foot (lit as headlamps): a
+  see-through lens must now be below the side windows' foot and in a piece under 0.3 m2. The rubbish truck's
+  headlamps are its real ones by the grille (0.08 m2, 0.82-0.89 m up).
+- **Red bodywork as tail lamps**: "red at the back is a tail lamp whatever it is made of" lit 5 m2 of the fire
+  engine and the ambulance's stripe on braking. Not on a car that keeps its livery now (carpack OVERRIDES paint False):
+  their lamps are named, or marked as above. Fire engine tail 0.034 -> 0.001 of its area, ambulance 0.031 -> 0.003.
+- **Mini pack 6** (BMW 4 Series, DB11) re-exported: the phase 1 export had dark reds where the source has teal accents
+  (by the mirrors, round the grille: rendered from the source's own textures); today's export has the teal. Cause not
+  found (no change of export.py's colour reading since; Blender unchanged since 15 Sep).
+
+Tools: scratch checks only (not kept). The A/B servers: accra-lowpoly-live :5207 serves `public` (what is live),
+accra-lowpoly-new :5206 the staged set (farm.sh).
+
+Live 29 Oct (`stage.py --live`; public/data/v1/npc matches what was measured, file for file).
+
+```
+Perf: phase 1's faults fixed (wheel records, parts, the Ural's materials, the Sprinters' lamps and glass)
+Scales with: nothing new: the same vehicles, triangles and draws; a third axle's wheel vertices take the wheel branch
+  the shader already had (two rare trucks)
+Frame (uncapped interval, p50 median of 3 x 240 frames a run, M3 Pro, Chromium, 1920 x 1080, High, jamprof at the
+busiest junction near 2140,-6066, camera 9 m off, street life frozen; live = :5207 serving public, staged = :5206,
+same build; runs live/staged x2 then staged/live x2; machine load rose 4.2 -> 6.6 during them):
+  all drawn:            live 8.27 8.33 8.47 8.58 (median 8.40) -> staged 8.63 8.58 8.32 8.67 (median 8.61)
+  near converted none:  live 8.18 8.20 8.08 8.31 (median 8.19) -> staged 8.38 8.39 8.21 8.31 (median 8.35)
+  near cars' own cost (all - none): live +0.20 -> staged +0.22 (median)
+  The offset is the same with the near cars hidden (where nothing changed is drawn up close) and follows the order
+  (staged second: +0.3; staged first: 8.50 vs 8.53): within the spread, not the change.
+Draws / triangles at the spot: the same per set of cars (494-501 draws, 4.37-4.50 M with the converted near).
+Data: vehicles0g.bin 11.95 -> 12.02 MB (+71 kB: the Ural's 26 colours split vertices its 3 merged materials shared),
+  vehicles0c.bin +64 kB, vehicles.bin +11 kB; the Ural's converted near file 1495 -> 1040 kB.
+Per preset: all four draw the same models; Low and Medium never fetch the near files.
+Bench flight: not run (no change to what the flight draws beyond the above).
+Not measured: Ultra; night (the new headlamps); a pose with the Ural or the rubbish truck near (none at the spot);
+  other hardware.
+```
+
+## 29 Oct 2026: phase 2, doors, bonnet, boot, bumpers, door glass
+
+Built to the plan above ("Phase 2 plan in detail"); live 29 Oct (`stage.py --live`: public/data/v1/npc matches the
+staged set file for file), uncommitted.
+
+- **Outlines**: tools/npc/panels.json, all 23 picks: door (front doors), door2 (rear doors; the Sprinters' sliding
+  door, right side only, `hinge: slide`), bonnet, boot (boot lid hinged at its front; tailgate `top`; the pickup's and
+  the Ural's bed gates `bottom`; the Sprinters' barn doors `outer`; the G63's side-hung back door `right`; the rubbish
+  truck's hopper `top` at `deg` 55), bumper, bumper2. Each is a polygon in the side view in the packer's own frame (x
+  forwards, y up, footprint centred), read off grid pictures (the scratch grid.py: the packer's mesh over a 10 cm grid,
+  from the side, top and back) and checked by tinted cut pictures of every pick from both sides. The trucks have no
+  bonnet (cab-overs) or boot except where said; the fire engine's lockers and the rubbish truck's rear bumper are left.
+- **The cut** (carpack.py cut_panels, `_cut`): every triangle of the shell (pieces with paint, over 1 m2, glass) and of
+  any piece reaching out of the outline, split along the outline's edges (each edge's plane only near the edge) and,
+  for lids, at |z| = w, for bumpers at z = 0; pieces of their own wholly inside (door cards, handles, mirrors) go with
+  a door whole. A door's depth: 0.3 m inside its skin (where most of what faces its side inside the outline is, by
+  area). A door takes its side glass however far it leans in; a bonnet and a boot lid never take glass, a tailgate its
+  window. The panel is in the vertex split's key, so seam vertices come in pairs; checked: no triangle of the game's
+  near level joins two panels (scratch mixed.mjs). Not in the editor's own copy (`base`).
+- **Ids** (PANEL_IDS): 1 door, 2 door2, 3 bonnet, 5 boot, 6 bumper, 7 bumper2, in the part byte's bits 32/64 with the
+  occlusion byte's lowest bit above them (4 skipped: a panel's part bits are never 00, so carlod.mjs keeps every seam
+  as it keeps a part's). pack_models.put writes them (`pan`).
+- **Hinges**: carpack.hinges -> vehicles.json `panels` (12 slots: front doors, rear doors, bonnet, boot, front bumper,
+  rear bumper, each left then right: kind, pivot, angle, axis, the door's belt, slide) -> src/npc/assets.ts setPanels,
+  a 36 x 40 float texture.
+- **The shader** (materials.ts panelGlsl, near level's body and windows): slot from the record's flags float
+  (`floor(y / 512)`), state from row 0 at PANEL_AT (layout.ts), a turn about the hinge (Rodrigues), a slide (out
+  7 cm, then back), a window closed onto its door's belt, a bumper's half dropped (or, at 2, its vertices on one point).
+  Every reader of the kind takes it `mod 64` now (materials.ts x2, driver.ts x2, headlights.ts).
+- **Double-sided where it opens**: the game's vehicles' materials (life.ts vehKit) and the check draw both faces, so an
+  open door, bonnet or boot shows its inside in the body's colour and the far side closes the cabin from within; the
+  street's hundreds keep one face.
+- **Quality.lifePanels**: 0 Low/Medium (no code; they never draw the near level), 1 High/Ultra, 2 the check (every near
+  vehicle with everything open: `?qset=lifePanels:2`).
+- **The game** (src/game: the game session's files, small changes): the worker posts `door` on getting in or out
+  (EV_ENTER/EV_LEAVE) and `knock` on a hit of 4 m/s and more (game.worker.ts events); draw.ts swings the driver's door
+  (front left) open and shut over 0.8 s (in) or 1.25 s (out), and drops the knocked end's bumper half (dv 3 to 9
+  m/s: 0 to 1, 9 and more: gone), kept while the vehicle is the game's; a slot in the flags while anything is not
+  shut. Checked with tools/models/lowpoly/doorcheck.mjs (a taken C63: flags 80 -> 592, door 1 at 0.45 s, 0 at 1.65 s,
+  its front right bumper half 2) and pictured (docs/screens/citylife/lowpoly/panels-wip, not in git).
+
+Open:
+- The 4 Series' and the DB11's frameless doors carry a thin strip of the roof's edge (their outlines' tops a few cm
+  high).
+- A bumper that comes off is gone, not a loose piece (the debris path: with the game session); nothing in the game
+  opens a bonnet or boot or winds a window yet (the state is there: texels 1 and 2 of a slot); the door's sound
+  (sound.ts: 0.15 s after getting in, 0.6 s after out) is not timed to the drawn door (shut at 0.8 s and 1.25 s).
+- The street's simulation never opens anything (slot 0): people getting in and out of parked cars is the street mind's.
+- The middle level has no cuts: a vehicle beyond the near level (42 m High, 65 m Ultra) shows everything shut.
+- The editor's viewer does not show panels and has no Panels pick yet; outlines are edited in panels.json.
+- The BMW G80 is still held (its captured doors open: shutting them is a turn of its door objects on export).
+
+Tools: tools/models/lowpoly/doorcheck.mjs (the game's door and knock on a taken car, read back and pictured);
+tools/npc/jamprof.mjs variants `poff`, `pon`, `pall` with `--extra=&panelab=1` (src/npc/life.ts panelAb: the near
+programs without the panels' code, with it, with every panel open, swapped on one page). Scratch only (rebuild from
+here if needed): grid pictures (the packer's mesh over a 10 cm grid from the side, top or back, panels tinted) for
+authoring and checking outlines; an offline opener (the shader's turn in numpy over the packed near level).
+
+```
+Perf: phase 2, panels (doors, bonnet, boot, bumpers, door glass)
+Scales with: the converted cars' near-level vertices in view (a compare each, the same for the whole instance); where
+  a vehicle has a panel slot (the game's, at most 16) a texel and a turn on its panels' vertices
+Frame (uncapped interval, p50 median of 6 x 240 frames, M3 Pro, Chromium, 1920 x 1080, High, jamprof at the busiest
+junction near 2140,-6066: M3 E46, G63, 2 Range Rovers, Mini, 2 Sprinter minibuses within 20 m; street life frozen;
+machine load 3 to 6.5):
+  the panels' code with everything shut, same page (poff -> pon): 8.32 -> 8.35, 8.31 -> 8.34 (+0.03, two page loads)
+  every near car with every panel open, both faces, same page (pon -> pall): 8.31 -> 8.34 (+0.03)
+  the cuts' triangles (live data :5207 -> staged :5206, page loads in turn, the near cars' own cost "now" - "none"):
+    +0.26 -> +0.26, +0.18 -> +0.31: within the page-to-page spread (0.4 ms between loads of one setting)
+Draws: unchanged (613 to 616 at the spot). Triangles: the converted cars' near level 311,825 -> 324,836 (+4.2%; 1.8 to
+  10.3% a car)
+  the game (?game=1, tools/gameprof.mjs on :5207, lifePanels 0 -> 1: its vehicles drawn on both faces with the panels'
+    code; 3 rounds, page loads in turn, Makola): standing p50 8.56 -> 8.59, p99 15.09 -> 14.58; driving 8 s p50 8.83 ->
+    8.86 (median of rounds; the first page's drive 9.41 paid its first uses); the game's update 0.03 ms either way
+Main thread: src/game/draw.ts 16 floats a game vehicle a frame, nothing allocated. Worker: two small messages on a door or
+  a knock.
+Download: vehicles0g.bin 12.02 -> 12.66 MB (+0.64); vehicles0c.bin (the editor's, not fetched by the game) 14.19 ->
+  15.74 MB; vehicles.json the hinge tables (12 rows of 11 numbers a car)
+Per preset: Low 0, Medium 0 (no code; neither draws the near level), High 1, Ultra 1; 2 a check
+Bench flight: not run (the street's drawing changes by the near level's 4% more triangles and a compare a vertex)
+Not measured: Ultra; night; other hardware; a game car's door or bumper open in the game's frame (the check's worst
+  case, every near car open, stands for it)
+```

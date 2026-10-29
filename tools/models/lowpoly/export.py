@@ -67,6 +67,12 @@ else:
         q = os.path.join(tdir, os.path.basename(im.filepath.replace('\\', '/')))
         if not os.path.exists(bpy.path.abspath(im.filepath)) and os.path.exists(q):
             im.filepath = q; im.reload()
+    # (wheels modelled steered: turned back straight about their own upright, so they turn about their axle in the game)
+    for name in spec.get('straighten', []):
+        o = bpy.data.objects[name]
+        at = o.matrix_world.translation.copy()
+        o.matrix_world = Matrix.Translation(at) @ Matrix.Rotation(-o.matrix_world.to_euler().z, 4, 'Z') @ Matrix.Translation(-at) @ o.matrix_world
+    bpy.context.view_layer.update()
     groups[''] = ([o for o in bpy.context.scene.objects if o.type == 'MESH' and max(o.dimensions) < 9.5], Vector((0, -1)))
 
 palette = None
@@ -218,6 +224,17 @@ for car in cars:
             rgba[sel] = px[np.clip((v * h).astype(int), 0, h - 1), np.clip((u * w).astype(int), 0, w - 1)] * col
         else:
             rgba[sel] = col
+    # (lamps that are only a cell of the pack's palette, as mini pack 7's headlamps, white as the white vans' paint:
+    # picks.json `head_uv`, in the front half; the same cell at the back is the reversing lamps, left as they are)
+    cell = lambda u, v: (role == '') & (np.abs(fuv[:, 0] - u) < 0.006) & (np.abs(fuv[:, 1] - v) < 0.006)
+    for u, v in spec.get('head_uv', []):
+        role[cell(u, v) & (cen[:, 0] > 0)] = 'lamp'
+    for u, v in spec.get('tail_uv', []):
+        role[cell(u, v) & (cen[:, 0] < 0)] = 'lamp'
+    # (and the windows, where they are a cell of it: the Sprinter ambulance is taller, so the window rule below looked
+    # above its cab windows and took its red stripe; with its glass named here that rule does not run on it)
+    for u, v in spec.get('glass_uv', []):
+        role[cell(u, v)] = 'glass'
     # (a decal's see-through faces are dropped; the rest keep their colour)
     drop = (role == 'decal') & (rgba[:, 3] < 0.5)
     role[role == 'decal'] = ''
@@ -297,6 +314,10 @@ for car in cars:
         bm.to_mesh(me); bm.free()
     while me.uv_layers:
         me.uv_layers.remove(me.uv_layers[0])
+    # (and no vertex colours, as the Ural's FBX brings: with them the converter reads every material as the same one and
+    # merges them, the first one's colour for all)
+    while me.color_attributes:
+        me.color_attributes.remove(me.color_attributes[0])
     ob.name = car['id']
     for o in bpy.context.scene.objects:
         o.select_set(o == ob)

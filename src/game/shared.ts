@@ -138,6 +138,10 @@ export type GameResponse =
   | { type: 'broke'; prop: number; variant: number; x: number; y: number; z: number }
   /** a tree struck by a vehicle (three.js axes): where it stands, the push's way (x, z), how hard (0 .. 1) */
   | { type: 'shake'; x: number; z: number; dx: number; dz: number; s: number }
+  /** someone got into a vehicle or out of it: its driver's door opens and shuts (src/game/draw.ts panels) */
+  | { type: 'door'; slot: number; out: boolean }
+  /** a vehicle knocked hard (three.js axes, the velocity's change, m/s): a bumper's half there drops (src/game/draw.ts) */
+  | { type: 'knock'; slot: number; x: number; y: number; z: number; dv: number }
   | PgResponse
   | { type: 'error'; message: string };
 

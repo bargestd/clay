@@ -280,7 +280,7 @@ export class Headlights {
       const r = cand[k], s = k * SEL, d = Math.sqrt(dist[k]);
       for (let t = 0; t < 8; t++) sel[s + t] = f[r + t];
       sel[s + 8] = f[r + 10];
-      sel[s + 9] = Math.floor(f[r + 9] / 8);
+      sel[s + 9] = Math.floor(f[r + 9] / 8) % 64;
       sel[s + 10] = Math.min(1, Math.max(0, (cutL - d) / fadeL));
       sel[s + 11] = k < nb ? Math.min(1, Math.max(0, (cutB - d) / fadeB)) : 0;
     }

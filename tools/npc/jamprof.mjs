@@ -6,6 +6,8 @@
 //   g      as shipped for the game (vehicles0g.bin: tools/npc/carlod.mjs), made by the game's own functions
 //   built  their role's built model (2,400 triangles)
 //   none   not drawn
+//   pon, poff, pall  as loaded, with the near programs with the panels' code, without it, and with every panel open on
+//              both faces (Quality.lifePanels 1, 0, 2: load with --extra=&panelab=1; src/npc/life.ts panelAb)
 //   r<k>e<mm>  reduced in the page by meshoptimizer to k thousand triangles or an error of mm millimetres
 //   nearonly   the outer level's groups (Quality.lifeCarOuter: load with --extra=&qset=lifeCarOuter:12) drawn with
 //              the near level's geometry, as with the field at 0
@@ -65,6 +67,8 @@ try {
     const { N_MODEL: N } = await import('/src/npc/layout.ts');
     const L = window.__accra.life, veh = L.kit.veh;
     L.__orig ??= new Map();
+    // (the near programs with the panels' code and without: load with --extra=&panelab=1; src/npc/life.ts panelAb)
+    if (v === 'pon' || v === 'poff' || v === 'pall') { if (!L.panelAb) throw new Error('no panelAb: load with --extra=&panelab=1'); L.panelAb(v === 'poff' ? 0 : v === 'pon' ? 1 : 2); }
     for (const g of L.groups) {
       const m = g.batch;
       if (v === 'nearonly' || g.__onear) {
@@ -83,7 +87,7 @@ try {
       const isGlass = g.mesh.name?.includes('glass') || g.mesh.renderOrder === 21;
       if (!L.__orig.has(g)) L.__orig.set(g, g.geom);
       const orig = L.__orig.get(g);
-      if (v === 'now') { g.geom = orig; g.mesh.geometry = orig; g.off = false; }
+      if (v === 'now' || v === 'pon' || v === 'poff' || v === 'pall') { g.geom = orig; g.mesh.geometry = orig; g.off = false; }
       else if (v === 'none') { g.geom = orig; g.mesh.geometry = orig; g.off = true; }
       else if (v === 'g') {
         // the near level as shipped (vehicles0g.bin), made by the game's own functions

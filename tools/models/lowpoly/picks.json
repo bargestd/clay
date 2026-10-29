@@ -1,5 +1,5 @@
 {
- "_": "Kobina's picks from models/new low poly set (28 Oct 2026), for export.py: where each comes from, what it is, its real length (m), traffic role and weight. A pack's batches (capture sources) by what they are; any other untextured batch is dark trim. livery: keeps its own colours (carpack OVERRIDES paint False).",
+ "_": "Kobina's picks from models/new low poly set (28 Oct 2026), for export.py: where each comes from, what it is, its real length (m), traffic role and weight. A pack's batches (capture sources) by what they are; any other untextured batch is dark trim. livery: keeps its own colours (carpack OVERRIDES paint False). straighten: objects modelled steered (the Ural's front wheels, turned 27 degrees in the diorama), turned back straight about their own upright before export. head_uv, tail_uv, glass_uv: palette cells (uv) that are the headlamps (in the front half), the tail lamps (in the back half) and the windows where nothing else marks them (mini pack 7's).",
  "packs": {
   "sedan": {
    "blend": "sedan/pack.blend",
@@ -56,13 +56,17 @@
    "glb": "low_poly_vehicle_mini_pack_6.glb"
   },
   "mini7": {
-   "glb": "low_poly_vehicle_mini_pack_7.glb"
+   "glb": "low_poly_vehicle_mini_pack_7.glb",
+   "head_uv": [[0.970, 0.010]],
+   "tail_uv": [[0.826, 0.930]],
+   "glass_uv": [[0.992, 0.7815]]
   },
   "civil": {
    "glb": "generic_civil_service_vehicles_pack.glb"
   },
   "ural": {
-   "fbx": "ural-truck-diorama-low-poly/source/Ural.fbx"
+   "fbx": "ural-truck-diorama-low-poly/source/Ural.fbx",
+   "straighten": ["Cylinder.028", "Cylinder.029"]
   }
  },
  "cars": [

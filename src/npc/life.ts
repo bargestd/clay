@@ -239,10 +239,14 @@ export class StreetLife {
       const cabin = veh.cabin;
       this.glassR.value = q.lifeGlass;
       const look = (pane: boolean): VehicleLook | null => q.lifeGloss > 0 ? { gloss: q.lifeGloss, pane, glassR: this.glassR, data: cabin } : null;
+      // (the converted cars' doors, lids and bumpers as a vehicle has them, on the near level: Quality.lifePanels)
+      const panels = q.lifePanels > 0 && veh.near.some((g) => g) ? { table: veh.panels, check: q.lifePanels >= 2, inside: q.lifePanels >= 2 } : null;
+      const gamePanels = panels ? { ...panels, inside: true } : null;
       const body = vehicleMaterial(this.u, shared, half, false, false, null, q.lifeWheels && !nearWheels ? veh.wheels[1] : null, look(false), q.lifeLamps);
-      const bodyNear = veh.atlas || nearWheels || look(false) || q.lifeLamps ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps) : body;
-      vehKit = (u, pane) => pane ? vehicleMaterial(u, shared, half, false, false, null, null, look(true))
-        : vehicleMaterial(u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps);
+      const bodyNear = veh.atlas || nearWheels || look(false) || q.lifeLamps || panels
+        ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps, panels) : body;
+      vehKit = (u, pane) => pane ? vehicleMaterial(u, shared, half, false, false, null, null, look(true), 0, gamePanels)
+        : vehicleMaterial(u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps, gamePanels);
       for (let m = 0; m < N_MODEL; m++) {
         for (const [level, geom] of [[0, veh.near[m]], [1, veh.mid[m]]] as const) {
           if (geom) add(`veh${level}_${m}`, geom as THREE.InstancedBufferGeometry, level ? body : bodyNear, (level ? B.vehMid : B.vehNear) + m, 3);
@@ -258,7 +262,7 @@ export class StreetLife {
       // the near windows, blended over the cabin behind them: a draw per model that has any, after the opaque scene
       // (their reflections are the city's probe, read through its own uniforms: src/render/surfaces.ts CITY_PROBE)
       if (veh.glass.some((g) => g)) {
-        const pane = vehicleMaterial(this.u, shared, half, false, false, null, null, look(true));
+        const pane = vehicleMaterial(this.u, shared, half, false, false, null, null, look(true), 0, panels);
         veh.glass.forEach((g, m) => { if (g) add(`vehglass_${m}`, g, pane, B.vehNear + m, 3).mesh.renderOrder = 21; });
         if (outer) veh.glass.forEach((g, m) => { const o = veh.outer[m] ? veh.outerGlass[m] : g; if (o) add(`vehglass_o${m}`, o, pane, B.vehOut + m, 3).mesh.renderOrder = 21; });
       }
@@ -275,6 +279,18 @@ export class StreetLife {
           for (const g of mid) g.mesh.material = on ? body : plainMid;
           this.hide('vehglass', !on);
           this.hide('driver', !on || !this.drivers);
+        };
+      }
+      if (panels && new URLSearchParams(location.search).has('panelab')) {
+        const all = { ...panels, check: true, inside: true };
+        const bodies = [vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps), bodyNear,
+          vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps, all)];
+        const near = this.groups.filter((g) => g.mesh.name.startsWith('life_veh0_')), glass = this.groups.filter((g) => g.mesh.name.startsWith('life_vehglass_'));
+        const panes = [vehicleMaterial(this.u, shared, half, false, false, null, null, look(true)), glass[0]?.mesh.material,
+          vehicleMaterial(this.u, shared, half, false, false, null, null, look(true), 0, all)];
+        this.panelAb = (mode: number) => {
+          for (const g of near) g.mesh.material = bodies[mode];
+          if (panes[1]) for (const g of glass) g.mesh.material = panes[mode] as THREE.Material;
         };
       }
       add('vehfar', veh.far as THREE.InstancedBufferGeometry, vehicleMaterial(this.u, shared, half, true), B.vehFar, 3);
@@ -585,6 +601,10 @@ export class StreetLife {
   }
   private readonly repeats: { g: Group; c: THREE.Mesh[] }[] = [];
   private ab: ((on: boolean) => void) | null = null;
+  /** the measuring switch for the panels' code (?panelab=1, tools/npc/jamprof.mjs `poff` / `pon` / `pall`): the near
+   *  level's programs without it (0), with it (1) and with every panel open on both faces (2: Quality.lifePanels 2),
+   *  swapped on one page */
+  panelAb: ((mode: number) => void) | null = null;
   /** whether the drivers are drawn (remembered per browser) */
   drivers = ((): boolean => { try { return localStorage.getItem('accra.drivers') !== 'off'; } catch { return true; } })();
   private driverR: number;

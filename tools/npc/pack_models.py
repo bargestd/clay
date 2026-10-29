@@ -549,7 +549,7 @@ def pack_vehicles() -> None:
     models = []
     lamps: dict[str, list[float] | None] = {}
 
-    def put(name, level, pos, nrm, uv, part, idx, col, ao, wheel, wmeta, lods, wheels, conv=False, into=None, off=False):
+    def put(name, level, pos, nrm, uv, part, idx, col, ao, wheel, wmeta, lods, wheels, conv=False, into=None, off=False, pan=None):
         first = level == 0
         fields = [("p", "<f4", 3), ("n", "i1", 3), ("part", "u1"), ("c", "u1", 3), ("ao", "u1")] + ([("uv", "<u2", 2)] if first else [])
         v = np.zeros(len(pos), np.dtype(fields))
@@ -564,6 +564,12 @@ def pack_vehicles() -> None:
             mixed = int((t.any(1) & ~t.all(1)).sum())
             if mixed:
                 print(f"  {name} level {level}: {mixed} triangles join a wheel to what does not turn", file=sys.stderr)
+        if pan is not None:
+            # a door's, a lid's or a bumper's vertex says which (tools/npc/carpack.py PANEL_IDS): bits 32 and 64 of the part,
+            # and the occlusion's lowest bit above them
+            on = (wheel == 0) & (pan > 0)
+            part = np.where(on, part | ((pan & 3) << 5), part).astype(np.uint8)
+            ao = np.where(on, (ao & 254) | (pan >> 2), ao).astype(np.uint8)
         v["p"], v["n"], v["part"], v["c"], v["ao"] = pos, np.round(np.clip(nrm, -1, 1) * 127), part, col, ao
         if first and into is None:
             lamps[name] = lamp_extents(pos, part, idx)
@@ -628,10 +634,12 @@ def pack_vehicles() -> None:
     for c in carpack.cars({"white": A_WHITE, "tile": A_TILE, "flat": flat["white"]}):
         lods, wheels = [], []
         for level, d in enumerate(c["levels"]):
-            put(c["name"], level, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lods, wheels, True, off=bool(c.get("off")))
+            put(c["name"], level, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lods, wheels, True, off=bool(c.get("off")),
+                pan=d.get("pan"))
         models.append({"name": c["name"], "role": c["role"], "weight": c["weight"], "title": c["title"], "len": round(c["len"], 3), "wid": round(c["wid"], 3),
                        "hgt": round(c["hgt"], 3), "lods": lods, "wheels": wheels, "cabin": c["cabin"]} | ({"mats": c["mats"]} if c.get("mats") else {})
-                      | ({"lamps": lamps[c["name"]]} if lamps.get(c["name"]) else {}) | ({"off": 1} if c.get("off") else {}))
+                      | ({"lamps": lamps[c["name"]]} if lamps.get(c["name"]) else {}) | ({"off": 1} if c.get("off") else {})
+                      | ({"panels": c["panels"]} if c.get("panels") else {}))
         if c.get("base"):
             # (the near level as it came, before the editor's operations on its triangles and its plates: the editor's
             # own copy, in a file the game never fetches: src/editor/vehiclePreview.ts)

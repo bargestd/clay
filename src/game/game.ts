@@ -228,6 +228,10 @@ export class GameMode {
       for (let o = 0; o + CMD_REC <= c.length; o += CMD_REC) if (c[o] === CMD.takeCar || c[o] === CMD.takePerson) life?.hideAt(c[o + 3], -c[o + 4], c[o] === CMD.takePerson);
     } else if (m.type === 'dented') {
       this.draw?.dent(m.slot, m.model, m.pos, m.nrm, m.broken);
+    } else if (m.type === 'door') {
+      this.draw?.door(m.slot, m.out);
+    } else if (m.type === 'knock') {
+      this.draw?.knock(m.slot, m.x, m.y, m.z, m.dv);
     }
   }
 

@@ -362,6 +362,22 @@
       ],
       "port": 5206,
       "autoPort": false
+    },
+    {
+      "name": "accra-lowpoly-live",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.lowpoly.config.ts",
+        "--port",
+        "5207",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5207,
+      "autoPort": false
     }
   ]
 }

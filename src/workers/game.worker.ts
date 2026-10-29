@@ -215,6 +215,10 @@ function events(g: Game, gr: Graphs): void {
     if (c[o] === 6) post({ type: 'broke', prop: c[o + 1], variant: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
     // (a tree struck: the page's vegetation shakes it)
     if (c[o] === 8) post({ type: 'shake', x: c[o + 1], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], s: c[o + 6] });
+    // (into a vehicle or out of it: the page opens and shuts its driver's door; a knock of 4 m/s and more: a bumper's half
+    // there drops, src/game/draw.ts)
+    if (c[o] === 4 || c[o] === 5) post({ type: 'door', slot: c[o + 1] & 15, out: c[o] === 5 });
+    if (c[o] === 1 && c[o + 7] >= 4) post({ type: 'knock', slot: c[o + 1] & 15, x: c[o + 4], y: c[o + 5], z: c[o + 6], dv: c[o + 7] });
     if (sound.on) sound.event(c, o, g);
     if (pg?.watching && name) pg.event(name, c, o);
     if (name) gr.fire(name, '', c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6], c[o + 7]);

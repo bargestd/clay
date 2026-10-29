@@ -38,6 +38,9 @@ export interface VehiclesJson {
     o?: LodRec;
     /** the cabin's box, the driver's seat, how bowed the panels are (tools/npc/cabin.py; src/npc/vehicleLook.ts) */
     cabin?: CabinJson;
+    /** its doors', lids' and bumpers' hinges (tools/npc/carpack.py hinges): twelve slots of [kind, pivot x y z, angle,
+     *  axis x y z, belt, slide x z] */
+    panels?: number[][];
     /** the materials the editor gave its surfaces, twelve numbers each (src/render/surfaceMaterial.ts encode; src/npc/vehicleLook.ts vehicleMats) */
     mats?: number[];
     /** where its lamps are, five numbers each of eight (src/npc/reflectors.ts lampExtents; tools/npc/pack_models.py lamp_extents) */
@@ -100,6 +103,24 @@ export function setWheels(w: VehicleWheels, m: number, k: WheelJson | null | und
   if (at) at.slice(0, 4).forEach((c, i) => d.set([c[0], c[1], c[2], 1], m * 16 + i * 4));
   w.at.needsUpdate = true;
 }
+/** per model slot, its doors', lids' and bumpers' hinges (tools/npc/carpack.py hinges, `panels` in vehicles.json) for the
+ *  near level's program (Quality.lifePanels): twelve slots (the front doors, the rear doors, the bonnet, the boot, the
+ *  front bumper, the rear one; each left then right) of three texels: pivot and full angle (0: none), axis and the
+ *  door's belt, slide x and z and the kind (0 turned, 1 slid, 2 dropped) */
+export const PANEL_SLOTS = 12;
+export function newPanels(): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Float32Array(N_MODEL * PANEL_SLOTS * 12), PANEL_SLOTS * 3, N_MODEL, THREE.RGBAFormat, THREE.FloatType);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+}
+export function setPanels(t: THREE.DataTexture, m: number, slots: readonly (readonly number[])[] | null | undefined): void {
+  const d = t.image.data as Float32Array, o = m * PANEL_SLOTS * 12;
+  d.fill(0, o, o + PANEL_SLOTS * 12);
+  (slots ?? []).slice(0, PANEL_SLOTS).forEach((s, k) => d.set([s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[0], 0], o + k * 12));
+  t.needsUpdate = true;
+}
 export interface VehicleModels {
   /** per model: near and middle geometry (null where the preset does not draw that level or the model is missing) */
   near: (THREE.BufferGeometry | null)[];
@@ -116,6 +137,8 @@ export interface VehicleModels {
   /** the wheels of the near level and of the middle one, for the programs that turn them: per model the axles' x (four
    *  floats), then radius, the front wheels' centre from the middle, whether they steer (four floats) */
   wheels: VehicleWheels[];
+  /** the hinges of the converted cars' doors, lids and bumpers (setPanels) */
+  panels: THREE.DataTexture;
   half: Float32Array; halfW: Float32Array; height: Float32Array;
   /** lamp lenses, grilles and number plates for the near level (null where the preset has no near level) */
   atlas: THREE.Texture | null;
@@ -313,6 +336,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
   const sizes = new Float32Array(N_MODEL * MODEL_STRIDE), half = new Float32Array(N_MODEL), halfW = new Float32Array(N_MODEL), height = new Float32Array(N_MODEL);
   const role = new Float32Array(N_MODEL), names: (string | null)[] = [];
   const wheels: VehicleWheels[] = [newWheels(), newWheels()];
+  const panels = newPanels();
   // (the roles the converted cars fill: their built models hidden where `cars` is 2)
   const filled = new Set(conv.map((x) => MODELS.indexOf(x.role as (typeof MODELS)[number])));
   // (?car=<id>, for looking at and measuring one car: every vehicle of its role is that car)
@@ -334,6 +358,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     sizes[o] = len; sizes[o + 1] = name === 'moto' ? wid : wid * 0.84; sizes[o + 2] = rec?.wheels?.[0]?.r ?? 0.32; sizes[o + 3] = r; sizes[o + 4] = weight;
     half[m] = len / 2; halfW[m] = sizes[o + 1] / 2; height[m] = rec?.hgt ?? 1.4;
     wheels.forEach((w, level) => setWheels(w, m, rec?.wheels?.[level]));
+    setPanels(panels, m, rec?.panels);
     if (m < N_ROLE && rec && rec.lods.length >= 3) far.push(vehicleGeometry(buf, rec.lods[2], m));
     // (a slot the simulation never fills has nothing made; but the built saloon and hatchback are the taxis where no
     // car has a taxi's weight (Kobina, 28 Oct 2026: the low-poly picks are never taxis), so they are made though the
@@ -361,7 +386,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     mid.push(detail >= 1 ? mk(buf, rec.lods[1]) : null);
   }
   const f = toGeometry(far, 8);
-  return { near, mid, far: f.geom, sizes, role, names, half, halfW, height, wheels, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
+  return { near, mid, far: f.geom, sizes, role, names, half, halfW, height, wheels, panels, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
     cabin: cabinData(names.map((x) => x ?? ''), recs.concat(Array.from({ length: N_MODEL - recs.length }, () => undefined))), driver: meta.driver ?? null,
     bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (bufC?.byteLength ?? 0) + (bufO?.byteLength ?? 0) + (atlas?.download ?? 0) };

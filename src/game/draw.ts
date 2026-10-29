@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import type { LifeKit } from '../npc/life';
 import type { LifeUniforms } from '../npc/materials';
-import { B, PED_LEVELS, TEX_W } from '../npc/layout';
+import { B, PANEL_AT, PANEL_CAP, PED_LEVELS, TEX_W } from '../npc/layout';
 import { BOX_OFF, BOX_REC, CHR_HEAD, CHR_OFF, CHR_REC, S, V, VEH_OFF, VEH_REC } from './shared';
 import { hash32 } from '../core/hash';
 import { memory } from '../stream/memory';
@@ -52,6 +52,15 @@ function alias(g: THREE.BufferGeometry, start: number): THREE.InstancedBufferGeo
   return a;
 }
 
+/** how far the driver's door is open `t` seconds after someone got into the vehicle (or out of it): swung open, held
+ *  while they pass, shut */
+function doorOpen(t: number, out: boolean): number {
+  const o = out ? 0.3 : 0.25, h = out ? 0.9 : 0.45, e = out ? 1.25 : 0.8;
+  if (t < 0 || t >= e) return 0;
+  const k = t < o ? t / o : t < h ? 1 : 1 - (t - h) / (e - h);
+  return k * k * (3 - 2 * k);
+}
+
 /** a float's bits, for the street's hash of a car's paint (no array made a frame) */
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 
@@ -67,6 +76,13 @@ export class GameDraw {
   private readonly liveTex: THREE.DataTexture;
   private readonly width: number;
   private readonly veh = new Map<number, VehMesh>();
+  /** each slot's doors, windows, lids and bumpers as the near level draws them (Quality.lifePanels; four texels of
+   *  src/npc/layout.ts PANEL_AT a slot): the driver's door from when someone last got in or out (ms, and whether out),
+   *  the bumpers' halves from the knocks (0 to 1 dropped, 2 gone); the record's flags carry the slot while any is not 0 */
+  private readonly panels = new Float32Array(PANEL_CAP * 16);
+  private readonly doorAt = new Float64Array(PANEL_CAP).fill(-1e9);
+  private readonly doorOut = new Uint8Array(PANEL_CAP);
+  private readonly inv = new THREE.Matrix4();
   private readonly ped = new Map<number, PedMesh>();
   private vehMat: THREE.Material | null = null;
   private glassMat: THREE.Material | null = null;
@@ -113,6 +129,7 @@ export class GameDraw {
     const have = this.veh.get(slot);
     if (have && have.model === model) return have;
     if (have) this.dropVehicle(have);
+    this.shutPanels(slot);
     const k = this.kit, veh = k.veh;
     const geom = veh?.near[model] ?? veh?.mid[model] ?? null;
     if (!veh || !geom || !k.vehicle) return null;
@@ -240,6 +257,7 @@ export class GameDraw {
     this.seen.clear();
     // (the player drawn in their own car's seat, as themselves: wasm/accra-phys rage.rs; its stand-in driver is not)
     let seated = false;
+    const now = performance.now();
     for (let i = 0; i < c[S.nChr]; i++) if (c[CHR_OFF + i * CHR_REC + 6] === 3) seated = true;
     for (let i = 0; i < c[S.nVeh]; i++) {
       const o = VEH_OFF + i * VEH_REC, slot = c[o + V.slot], model = c[o + V.model];
@@ -282,6 +300,14 @@ export class GameDraw {
       // (a car taken from the street keeps its paint and its taxi's colours: wasm/accra-phys traffic.rs)
       r[t + 8] = c[o + V.paint] || PAINT[slot % PAINT.length];
       r[t + 9] = ((flags & 1) | (c[o + V.street] & 2) | (night ? 4 : 0)) + 8 * model;
+      if (slot < PANEL_CAP) {
+        // its doors, lids and bumpers (the driver's door's swing worked out here): a slot of panels while any is not shut
+        const ps = this.panels, k = slot * 16, at = (PANEL_AT + slot * 4) * 4;
+        ps[k] = doorOpen((now - this.doorAt[slot]) / 1000, this.doorOut[slot] === 1);
+        let any = false;
+        for (let j = 0; j < 16; j++) { r[at + j] = ps[k + j]; if (ps[k + j] !== 0) any = true; }
+        if (any) r[t + 9] += 512 * (slot + 1);
+      }
       // (the street program's steering is to the left, the physics' to the right)
       r[t + 10] = 2000 + Math.min(0.999, Math.max(0, -c[o + V.steer] / 1.4 + 0.5));
       const spin = (po >= 0 ? p[po + V.spinF] + (c[o + V.spinF] - p[po + V.spinF]) * f : c[o + V.spinF]);
@@ -289,7 +315,7 @@ export class GameDraw {
       dirty = true;
     }
     // (a vehicle gone: its meshes go, so one spawned into its slot starts whole)
-    for (const [slot, vm] of this.veh) if (!this.seen.has(slot)) { this.dropVehicle(vm); this.veh.delete(slot); }
+    for (const [slot, vm] of this.veh) if (!this.seen.has(slot)) { this.dropVehicle(vm); this.veh.delete(slot); this.shutPanels(slot); }
     // ---- people
     this.seen.clear();
     const live = this.live, w = this.width;
@@ -398,6 +424,31 @@ export class GameDraw {
 
   /** a vehicle's dented vertices and normals (wasm/accra-phys damage.rs) into its own copy of its model, and what of
    *  its lamps and windows is broken */
+  /** someone got into the vehicle in `slot` or out of it: its driver's door (the front left) swings open and shuts */
+  door(slot: number, out: boolean): void {
+    if (slot >= PANEL_CAP) return;
+    this.doorAt[slot] = performance.now();
+    this.doorOut[slot] = out ? 1 : 0;
+  }
+
+  /** the vehicle in `slot` knocked at (x, y, z) (three.js world) by `dv` m/s: at either end, that bumper's half drops,
+   *  further the harder it was, and comes off from 9 m/s; it stays so while the vehicle is the game's */
+  knock(slot: number, x: number, y: number, z: number, dv: number): void {
+    const vm = this.veh.get(slot);
+    if (!vm || slot >= PANEL_CAP) return;
+    const p = this.v0.set(x, y, z).applyMatrix4(this.inv.copy(vm.body.matrix).invert());
+    const half = this.kit.veh?.half[vm.model] ?? 2;
+    if (Math.abs(p.x) < half - 0.9) return;
+    const j = slot * 16 + 12 + (p.x > 0 ? 0 : 2) + (p.z > 0 ? 1 : 0);
+    this.panels[j] = Math.max(this.panels[j], dv >= 9 ? 2 : Math.min(1, (dv - 3) / 6));
+  }
+
+  private shutPanels(slot: number): void {
+    if (slot >= PANEL_CAP) return;
+    this.panels.fill(0, slot * 16, slot * 16 + 16);
+    this.doorAt[slot] = -1e9;
+  }
+
   dent(slot: number, model: number, pos: Float32Array, nrm: Float32Array, broken?: Uint8Array): void {
     const vm = this.veh.get(slot);
     if (!vm || vm.model !== model) return;

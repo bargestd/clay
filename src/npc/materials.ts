@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../render/materials';
 import type { PeopleLook, VehicleWheels } from './assets';
-import { N_MODEL, STEP } from './layout';
+import { N_MODEL, PANEL_AT, STEP } from './layout';
 import { BODY_SHAPE } from './bodyShape';
 import { FACE_VEC4, faceTexture } from './faces';
 import { HEAD_LMS, HEAD_Q, headGlsl } from './headMorph';
@@ -141,8 +141,50 @@ const MAT_FRAG = /* glsl */ `
  *  those vertices, nothing elsewhere and nothing where it is off. `look` (Quality.lifeGloss, near and middle levels;
  *  src/npc/vehicleLook.ts): paint under a clear coat, the city's reflections, chrome, mirrors and the cabin's light,
  *  in a physical material; with `look.pane` this is the windows' own blended draw (the near level's glass alone). */
+/** a door, a lid or a bumper of the near level as the vehicle has it (Quality.lifePanels; cut by tools/npc/carpack.py,
+ *  whose PANEL_IDS a vertex carries in its part's bits 32 and 64 with the occlusion's lowest bit above them): where the
+ *  vehicle has a panel slot (its record's flags float, 512 a slot) the state is four texels of row 0 from PANEL_AT
+ *  (src/npc/layout.ts), and the hinges are the model's row of uPanel (src/npc/assets.ts setPanels). The window of a door
+ *  winds down by closing onto the door's belt, so no glass shows below it; a bumper's half gone has its vertices on one
+ *  point. `check`: every vehicle with everything open. Before the climb and the turn, on the model's own place */
+function panelGlsl(check: boolean): string {
+  return /* glsl */ `
+        {
+          float lPs = ${check ? '1.0' : 'floor(lM.y / 512.0)'};
+          if (lPs > 0.5 && aPM.x > 31.5 && aPM.x < 127.5) {
+            float lHi = mod(floor(aCol.a * 255.0 + 0.5), 2.0);
+            int lK = int(floor(aPM.x / 32.0) - 1.0 + 3.0 * lHi), lSd = position.z > 0.0 ? 1 : 0;
+            vec4 lPick = vec4(equal(ivec4(0, 1, 2, 3), ivec4((lK & 1) * 2 + lSd)));
+            float lAt = ${PANEL_AT.toFixed(1)} + (lPs - 1.0) * 4.0;
+            float lOpen = ${check ? '1.0' : 'dot(lifeAt(lAt + (lK < 2 ? 0.0 : lK < 4 ? 2.0 : 3.0)), lPick)'};
+            float lWin = lK < 2 ? ${check ? '1.0' : 'dot(lifeAt(lAt + 1.0), lPick)'} : 0.0;
+            if (lOpen > 0.0 || lWin > 0.0) {
+              int lPm = int(lKind + 0.5), lT = (lK * 2 + lSd) * 3;
+              vec4 lH0 = texelFetch(uPanel, ivec2(lT, lPm), 0), lH1 = texelFetch(uPanel, ivec2(lT + 1, lPm), 0), lH2 = texelFetch(uPanel, ivec2(lT + 2, lPm), 0);
+              if (lH0.w != 0.0) {
+                float lPp = mod(aPM.x, 32.0);
+                if (lWin > 0.0 && lH1.w > 0.0 && lPp > 2.5 && lPp < 3.5) lp.y = lH1.w + (lp.y - lH1.w) * (1.0 - lWin);
+                if (lH2.z > 1.5 && lOpen > 1.5) lp = lH0.xyz;
+                else if (lH2.z > 0.5 && lH2.z < 1.5) {
+                  // a van's side door: out, then back along the side
+                  lp.z += lH2.y * clamp(lOpen * 6.0, 0.0, 1.0);
+                  lp.x += lH2.x * clamp((lOpen - 0.12) / 0.88, 0.0, 1.0);
+                } else if (lOpen > 0.0) {
+                  // about its hinge (a bumper's half drops about its middle)
+                  float lA = min(lOpen, 1.0) * lH0.w, lCa = cos(lA), lSa = sin(lA);
+                  vec3 lAx3 = lH1.xyz, lQ3 = lp - lH0.xyz;
+                  lp = lH0.xyz + lQ3 * lCa + cross(lAx3, lQ3) * lSa + lAx3 * dot(lAx3, lQ3) * (1.0 - lCa);
+                  lN = lN * lCa + cross(lAx3, lN) * lSa + lAx3 * dot(lAx3, lN) * (1.0 - lCa);
+                }
+              }
+            }
+          }
+        }`;
+}
+
 export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast = false, atlas: THREE.Texture | null = null,
-  wheels: VehicleWheels | null = null, look: VehicleLook | null = null, lamps = 0): THREE.Material {
+  wheels: VehicleWheels | null = null, look: VehicleLook | null = null, lamps = 0,
+  panels: { table: THREE.DataTexture; check: boolean; inside: boolean } | null = null): THREE.Material {
   const lk = !far && !cast ? look : null;
   const pane = lk?.pane ?? false;
   // (the lamps when off, Quality.lifeLamps: 1 a glossy lens over a reflector; 2 and the bowls in parallax, where the
@@ -158,6 +200,11 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
     : new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   if (pane) paneMaterial(mat as THREE.MeshStandardMaterial);
   const tex = atlas !== null && !far && !cast && !pane;
+  // (the near level's doors, lids and bumpers: its body's program and its windows'; `inside`: both faces drawn, so an open
+  // door, bonnet or boot shows its inside in the body's colour and the far side's skin closes the cabin from within: the
+  // game's few vehicles and the check, never the street's hundreds)
+  const panel = !far && !cast ? panels : null;
+  if (panel?.inside && !pane) mat.side = THREE.DoubleSide;
   // (flakes on the near level only: the middle one's cars are too small to have any)
   const flakes = !!lk && !pane && lk.gloss >= 2 && tex;
   mat.onBeforeCompile = (sh, renderer) => {
@@ -165,6 +212,10 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
     if (wheels) {
       Object.assign(sh.uniforms, { uAxle: { value: wheels.axle }, uWheel: { value: wheels.wheel }, uWheelAt: { value: wheels.at } });
       renderer.initTexture(wheels.at);
+    }
+    if (panel) {
+      sh.uniforms.uPanel = { value: panel.table };
+      renderer.initTexture(panel.table);
     }
     if (mats) sh.uniforms.uMats = vehicleMats;
     if (lk) Object.assign(sh.uniforms, lookUniforms(lk.data), CITY_PROBE, pane ? { uGlassR: lk.glassR, uSeat: { value: lk.data.seat } } : {});
@@ -179,6 +230,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         attribute vec2 aPM;          // part (with a wheel's mark and its axle above it), model
         ${wheels ? `uniform vec4 uAxle[${N_MODEL}]; uniform vec4 uWheel[${N_MODEL}];   // per model: the axles' x; the wheel's radius, the front pair's centre from the middle, whether they steer
         uniform highp sampler2D uWheelAt;                // per model, the front left, front right, rear left, rear right wheel's centre where the editor moved it (w 1)` : ''}
+        ${panel ? 'uniform highp sampler2D uPanel;                  // per model, its panels\' hinges (assets.ts setPanels)' : ''}
         ${tex ? 'attribute vec2 aUv; varying vec3 vLUv;      // where in the atlas, and whether' : mats ? 'attribute vec2 aUv;' : ''}
         ${mats ? `uniform highp sampler2D uMats;               // the cars' own materials (vehicleLook.ts vehicleMats)${patterns ? '\n        varying vec4 vLPat;' : ''}` : ''}
         ${lk ? `${CABIN_GLSL}\n        varying vec4 vLCoat; varying vec3 vLObj;${pane ? `\n        uniform vec4 uSeat[${N_MODEL}];` : ''}` : ''}
@@ -193,7 +245,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         // the models face +X; the record's yaw turns +Z onto the way of travel
         float lYaw = mix(lA.w, lB.w, uAlpha) - 1.5707963;
         float lCs = cos(lYaw), lSn = sin(lYaw);
-        float lKind = floor(lM.y / 8.0), lFl = lM.y - lKind * 8.0, lRole = uRole[int(lKind + 0.5)];
+        float lKind = mod(floor(lM.y / 8.0), 64.0), lFl = mod(lM.y, 8.0), lRole = uRole[int(lKind + 0.5)];
         // (a vehicle is drawn whole from the frame it is there: where it may appear is the simulation's care)
         vec3 lp = position, lN = safeN(normal);
         float lTurn = 0.0;                                    // how fast its wheels turn (radians a second)${lk ? /* glsl */ `
@@ -238,7 +290,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             lp.xz = lPv + vec2(lR.x * lC2 + lR.y * lS2, lR.y * lC2 - lR.x * lS2);
             lN.xz = vec2(lN.x * lC2 + lN.z * lS2, lN.z * lC2 - lN.x * lS2);
           }
-        }` : ''}
+        }` : ''}${panel ? panelGlsl(panel.check) : ''}
         vec3 objectNormal = turnY(lN, lCs, lSn);`)
       .replace('#include <begin_vertex>', /* glsl */ `
         vec3 lp0 = lp;                                        // (the place on the model, before the climb: the lamps' bowls and the textures stay put)
@@ -347,7 +399,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
       }
     }
   };
-  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}`;
+  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}`;
   return mat;
 }
 
@@ -1096,7 +1148,7 @@ export function shadowMaterial(u: LifeUniforms, night: { value: number },
         float base = aStart + float(gl_InstanceID) * ${stride.toFixed(1)};
         vec4 a = lifeAt(base), b = lifeAt(base + 1.0);
         ${stride === 3
-    ? 'vec4 m = lifeAt(base + 2.0); int k = int(floor(m.y / 8.0)); vec2 hs = vec2(uHalfW[k], uHalf[k]); float hgt = uHeight[k]; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.72, 0.6);'
+    ? 'vec4 m = lifeAt(base + 2.0); int k = int(mod(floor(m.y / 8.0), 64.0)); vec2 hs = vec2(uHalfW[k], uHalf[k]); float hgt = uHeight[k]; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.72, 0.6);'
     : 'vec4 m = lifeAt(base + 3.0); bool dog = m.z < 0.0; vec2 hs = dog ? vec2(0.2, 0.45) * -m.z : vec2(0.34, 0.3) * m.z; float hgt = dog ? 0.5 : 1.7 * m.z; float yaw = mix(a.w, b.w, uAlpha); vShape = vec2(0.0, 0.75);'}
         // away from the sun, by the height: long when the sun is low (to a limit), nothing to speak of at noon
         vec2 away = -uSun.xz / max(length(uSun.xz), 1e-4) * min(hgt * sqrt(max(1.0 - uSun.y * uSun.y, 0.0)) / max(uSun.y, 0.25), hgt * 2.2) * 0.5 * (1.0 - uNight);
