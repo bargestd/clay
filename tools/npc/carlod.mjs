@@ -82,8 +82,9 @@ for (const m of meta.models) {
     part[i] = vb[o + 15];
     attr[i * 6 + 3] = vb[o + 16] / 255; attr[i * 6 + 4] = vb[o + 17] / 255; attr[i * 6 + 5] = vb[o + 18] / 255;
   }
-  // (where parts meet, nothing moves)
-  const lock = new Uint8Array(n);
+  // (where parts meet, nothing moves; nor does a tyre, made round by the packer: 5 mm would take its 28 sides back to
+  // about 18)
+  const lock = Uint8Array.from(part, (p) => ((p & 128) && (p & 31) === 5 ? 1 : 0));
   for (let t = 0; t < ni; t += 3) {
     const a = idx[t], b = idx[t + 1], c = idx[t + 2];
     if (part[a] !== part[b] || part[b] !== part[c]) lock[a] = lock[b] = lock[c] = 1;

@@ -32,7 +32,7 @@ import { Panel } from './panel/Panel';
 import { button, buttons, custom, group, note, row, section, select, slider, toggle, type Items } from './panel/items';
 import { setData, setDataStep } from './props';
 import {
-  LEVELS, LEVEL_WHERE, PARTS, VehicleStage, defaultCarLook, packedEdits, partName, partsFrom, partsRuns, vehicleList, vehiclePictures,
+  LEVELS, LEVEL_WHERE, PARTS, PART_CLASSES, VehicleStage, defaultCarLook, packedEdits, partName, partsFrom, partsRuns, vehicleList, vehiclePictures,
   type CarEdits, type CarLook, type GizmoDone, type Snap, type VehicleInfo, type WheelRec,
 } from '../vehiclePreview';
 import { OP, PLATE_H, PLATE_W, idsAfter, idsOfRuns, opsArray, opsFrom, platesArray, platesFrom, platesFromModel, runsOf, type GeoOp, type Plate } from '../carMesh';
@@ -302,6 +302,8 @@ function resetKey(key: string, label: string): void {
 
 /** a row of small buttons (the panel's own are wide and loud: these are the selection's quick verbs) */
 interface Mini { label: ReactNode; title?: string; on?: boolean; off?: boolean; onClick: (e: { ctrlKey: boolean; metaKey: boolean }) => void }
+/** the parts explorer shut, whole and showing everything */
+const NO_EXPLORE: { open: number[]; only: string[] } = { open: Array.from({ length: 16 }, () => 0), only: [] };
 const minis = (key: string, list: (Mini | false | null | undefined)[]) => custom(key, () => (
   <div className="veh-btns">{list.filter(Boolean).map((b, k) => {
     const x = b as Mini;
@@ -399,6 +401,8 @@ const tk = { mode: 'view' as 'view' | 'edit', tool: 'select' as Tool, pick: 'pie
   /** the mesh's edges and vertices behind the faces seen shown too (X; Kobina, 24 Oct 2026: off, only those facing the
    *  camera show, "then put the current behaviour behind a toggle") */
   through: false,
+  /** the selection alone shown (View menu: Selection only) */
+  alone: false,
   driver: null as 'm' | 'f' | null, lib: true, ctl: true, path: 'both' as PathPick, segs: 24, sides: 6,
   /** the Shapes group's tool shown on its button (the last chosen) */
   shape: 'rect' as Tool };
@@ -427,6 +431,9 @@ function Window({ slot }: { slot: number }) {
   const ed = useEdits();
   const v = list?.find((x) => x.slot === slot) ?? null;
   const [look, setLookState] = useState<CarLook>(kept);
+  // the parts explorer (View's Parts): its doors, windows, lids and bumper halves as set here, and the parts shown alone;
+  // the picture's only, back to shut and whole with another car
+  const [explore, setExplore] = useState<{ open: number[]; only: string[] }>(NO_EXPLORE);
   const setLook = (l: CarLook) => { kept = l; setLookState(l); };
   const [level, setLevelState] = useState(keptLevel);
   const setLevel = (l: number) => { keptLevel = l; setLevelState(l); };
@@ -548,6 +555,9 @@ function Window({ slot }: { slot: number }) {
     const st = stage.current, b = box.current;
     if (!st || !b || !ready || busy) return;
     st.showParts = edit && t.view === 'parts';
+    st.explore = edit ? NO_EXPLORE : explore;
+    st.onlySel = edit && t.alone && sel.length ? sel : null;
+    st.packedView = !edit;
     st.showDriver = drvOk ? t.driver : null;
     st.showWire = edit && t.wire;
     st.seeThrough = edit && t.through;
@@ -578,6 +588,7 @@ function Window({ slot }: { slot: number }) {
       .then(() => { if (want.current === key) { st.pick(slot, lv); setBusy(''); } })
       .catch((e: unknown) => { if (want.current === key) { setBusy(''); setErr(e instanceof Error ? e.message : String(e)); } });
   }, [ready, slot, lv, v]);
+  useEffect(() => setExplore(NO_EXPLORE), [slot]);
   // (the edits shown at once: an edit, an undo)
   useEffect(() => { if (editable) stage.current?.setEdits(slot, edits); draw(); }, [edits]);
 
@@ -1323,6 +1334,7 @@ function Window({ slot }: { slot: number }) {
       radio('vparts', 'Parts', t.view === 'parts', () => setTk({ view: 'parts' }), { icon: 'car.parts' }),
       { kind: MENU_ITEM.CHECKBOX, id: 'vmesh', label: 'Mesh', checked: t.wire, run: () => setTk({ wire: !tk.wire }), icon: 'car.mesh' } as MenuItem,
       { kind: MENU_ITEM.CHECKBOX, id: 'vthrough', label: 'See through', shortcut: 'X', checked: t.through, run: () => setTk({ through: !tk.through }), icon: 'car.through' } as MenuItem,
+      { kind: MENU_ITEM.CHECKBOX, id: 'valone', label: 'Selection only', checked: t.alone, disabled: n ? undefined : 'Nothing is selected', run: () => setTk({ alone: !tk.alone }) } as MenuItem,
     ] });
     const at0 = { x: cx, y: cy };
     openMenuAt(sections, at0, { pointer: at0, ray: new Ray(), selection: [], tool: useEditor.getState().activeTool, hit: null });
@@ -1760,6 +1772,44 @@ function Window({ slot }: { slot: number }) {
       on && slider('Rear seats (cm)', (c[6] ?? 0) * 100, [-50, 50, 1], (x) => put(6, x / 100), { key: 'cabdx', history: `${title}: rear seats`, hint: 'Forward or back from where the packer puts them' }),
     ], { tone: 'plain', key: 'cabin', open: false });
   }
+  // the parts explorer: each door, window, lid and bumper half the car has (src/npc/layout.ts PANEL_AT's order: doors,
+  // windows, lids, bumpers; each front left, front right, rear left, rear right), opened as the game opens them, and the
+  // parts shown alone
+  function partsGroup() {
+    const has = stage.current?.panelsOf(slot) ?? null, o = explore.open;
+    const put = (ks: number[], x: number) => setExplore((e) => ({ ...e, open: e.open.map((y, i) => (ks.includes(i) ? x : y)) }));
+    const pct = (ks: number[], label: string, hint?: string) =>
+      slider(label, Math.round(Math.min(1, o[ks[0]]) * 100), [0, 100, 1], (x) => put(ks, x / 100), { key: `px${ks.join('_')}`, hint });
+    const side = ['left', 'right'];
+    const door = (k: number) => (k < 2 ? `Front ${side[k]} door` : has?.[k]?.kind === 1 ? 'Sliding door' : `Rear ${side[k - 2]} door`);
+    const twin = !!has?.[6] && !!has?.[7] && Math.abs(has[6].pivotZ - has[7].pivotZ) > 0.01;
+    const shown = (c: string) => explore.only.includes(c);
+    const only = (c: string) => setExplore((e) => ({ ...e, only: e.only.includes(c) ? e.only.filter((x) => x !== c) : [...e.only, c] }));
+    const anyOpen = o.some((x) => x > 0);
+    return group('Parts', [
+      note(has ? 'Its doors, windows, bonnet, boot and bumpers as the game moves them, and any of its parts alone. The picture\'s only: the car is shut and whole again with another car. View shows it as packed; changes not packed yet show in Edit.'
+        : 'This model has no panels cut (tools/npc/panels.json): its parts can still be shown alone.', { inline: true }),
+      ...(has ? [
+        // (every door, window and lid open; the bumpers left on)
+        buttons(button('Open all', () => setExplore((e) => ({ ...e, open: e.open.map((_, i) => (i < 4 ? +!!has[i] : i < 8 ? +!!has[i - 4]?.window : i < 12 ? +!!has[i - 4] : 0)) }))),
+          button('Shut all', () => setExplore((e) => ({ ...e, open: NO_EXPLORE.open })))),
+        ...[0, 1, 2, 3].filter((k) => has[k]).map((k) => pct([k], `${door(k)} (%)`)),
+        ...[0, 1, 2, 3].filter((k) => has[k]?.window).map((k) => pct([4 + k], `${door(k)}'s window (%)`, 'Wound down: 100')),
+        (has[4] || has[5]) && pct([8, 9], 'Bonnet (%)'),
+        ...(twin ? [6, 7].map((k) => pct([k + 4], `Rear ${side[k - 6]} door (%)`)) : has[6] || has[7] ? [pct([10, 11], has[6]?.kind === 0 && Math.abs(has[6].pivotZ) > 0.01 ? 'Back door (%)' : 'Boot (%)')] : []),
+        ...[[8, 'Front'], [10, 'Rear']].flatMap(([k, end]) => (has[k as number] || has[(k as number) + 1] ? [
+          pct([(k as number) + 4], `${end} bumper, left half (%)`, 'Dropped at its outer end, as one hit hard hangs'),
+          pct([(k as number) + 5], `${end} bumper, right half (%)`),
+          toggle(`${end} bumper off`, o[(k as number) + 4] >= 2, (x) => put([(k as number) + 4, (k as number) + 5], x ? 2 : 0), { key: `poff${k}` }),
+        ] : [])),
+      ] : []),
+      section('Show only', [
+        minis('ponly', [{ label: 'Everything', on: !explore.only.length, onClick: () => setExplore((e) => ({ ...e, only: [] })) },
+          ...PART_CLASSES.map((c) => ({ label: c.label, on: shown(c.id), title: `Show ${c.label.toLowerCase()} (with any others chosen)`, onClick: () => only(c.id) }))]),
+      ], { key: 'ponlys' }),
+      anyOpen && note('Opened as in the game: the doors\' and lids\' insides in the body\'s colour.', { inline: true }),
+    ].filter(Boolean) as Items, { tone: 'plain', key: 'parts' });
+  }
   // the studio's light (the picture's alone)
   const studioGroup = () => group('Studio light', [
     select('Light', look.env, [{ value: 'studio', label: 'Studio: softboxes' }, { value: 'room', label: 'A lit room' }, { value: 'sky', label: 'Sky over a street' }],
@@ -1767,7 +1817,7 @@ function Window({ slot }: { slot: number }) {
     slider('Brightness', look.envBright, [0.2, 2.5, 0.01], (x) => setLook({ ...look, envBright: x }), { key: 'envb' }),
     slider('Turn (°)', Math.round((look.envTurn * 180) / Math.PI), [-180, 180, 1], (x) => setLook({ ...look, envTurn: (x * Math.PI) / 180 }), { key: 'envt', hint: 'The lights round the car' }),
   ], { tone: 'plain', key: 'studio', open: !edit });
-  const items: Items = v && list ? [...(edit ? editItems() : infoItems(v, list, ed, credit, lv, v.built ? [] : [group('In the game', gameItems(), { tone: 'plain', key: 'game' })])), studioGroup()] : [];
+  const items: Items = v && list ? [...(edit ? editItems() : infoItems(v, list, ed, credit, lv, v.built ? [] : [group('In the game', gameItems(), { tone: 'plain', key: 'game' }), ...(lv === 0 ? [partsGroup()] : [])])), studioGroup()] : [];
   const taxiOk = v ? v.role === 'sedan' || v.role === 'hatch' || taxiOf(v, ed) > 0 : false;
   const brushing = edit && (t.tool === 'paint' || t.tool === 'erase');
   const drawTool = SHAPE_TOOLS.find((x) => x.id === t.tool);

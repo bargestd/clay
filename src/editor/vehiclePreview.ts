@@ -22,8 +22,8 @@
 import * as THREE from 'three';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { MODELS, N_MODEL, N_ROLE } from '../npc/layout';
-import { loadPeople, newWheels, setWheels, splitNear, toGeometry, vehicleGeometry, type LodRec, type VehiclesJson, type VehicleWheels, type WheelJson } from '../npc/assets';
+import { MODELS, N_MODEL, N_ROLE, PANEL_AT } from '../npc/layout';
+import { loadPeople, newPanels, newWheels, setPanels, setWheels, splitNear, toGeometry, vehicleGeometry, type LodRec, type VehiclesJson, type VehicleWheels, type WheelJson } from '../npc/assets';
 import { peopleMaterial, vehicleMaterial, type LifeUniforms } from '../npc/materials';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver, type DriverData, type DriverJson } from '../npc/driver';
 import { cabinData, setLampExtents, setVehicleMats, type CabinData, type VehicleLook } from '../npc/vehicleLook';
@@ -89,6 +89,25 @@ export const PARTS: readonly { id: number; name: string; hint: string; colour: s
   { id: 23, name: 'Number plate', hint: 'The atlas\'s plate on these triangles (better: the plates the Plates section places)', colour: '#3cc064' },
   { id: 24, name: 'Taxi wing', hint: 'Paint, yellow on a taxi', colour: '#f2c418' },
 ];
+/** the parts explorer's kinds (View's Parts: `explore.only`), a bit each */
+export const PART_CLASSES = [
+  { id: 'doors', label: 'Doors', bit: 1 }, { id: 'bonnet', label: 'Bonnet', bit: 2 }, { id: 'boot', label: 'Boot', bit: 4 }, { id: 'bumpers', label: 'Bumpers', bit: 8 },
+  { id: 'body', label: 'Body', bit: 16 }, { id: 'glass', label: 'Glass', bit: 32 }, { id: 'wheels', label: 'Wheels', bit: 64 }, { id: 'lamps', label: 'Lamps', bit: 128 },
+  { id: 'cabin', label: 'Cabin', bit: 256 },
+] as const;
+/** a vertex's kinds from its part byte and its occlusion (whose lowest bit is a panel id's third: tools/npc/carpack.py
+ *  PANEL_IDS): a wheel; a door's, the bonnet's, the boot's, a bumper's; and glass, a lamp, the cabin; else the body */
+function classBits(pm: number, ao: number): number {
+  if (pm & 128) return 64;
+  const part = pm & 31, c = (pm >> 5) & 3, pan = c ? c + 4 * (ao & 1) : 0;
+  let b = pan === 1 || pan === 2 ? 1 : pan === 3 ? 2 : pan === 5 ? 4 : pan >= 6 ? 8 : 0;
+  if (part === 3) b |= 32;
+  else if (part === 4 || part === 7 || part === 8 || part === 13) b |= 128;
+  else if (part === 10) b |= 256;
+  else if (!b) b = 16;
+  return b;
+}
+
 export const partName = (id: number): string => PARTS.find((p) => p.id === id)?.name ?? `Part ${id}`;
 
 /** a car's edited parts (carEdits.ts `<id>:p`: its source's triangles, then runs of part, first id, count) as a part per
@@ -133,6 +152,8 @@ interface Pack {
   atlas: ImageBitmap | null;
   /** what the programs need per slot, as the game fills it (assets.ts loadVehicles) */
   role: Float32Array; half: Float32Array; wheels: VehicleWheels[]; cabin: CabinData;
+  /** the converted cars' doors', lids' and bumpers' hinges (assets.ts setPanels) */
+  panels: THREE.DataTexture;
   /** the hash of the edits it was packed with (src/editor/carPack.ts; undefined: packed from the command line) */
   edits?: string;
 }
@@ -153,6 +174,7 @@ function pack(root: string): Promise<Pack> {
     ]);
     const role = new Float32Array(N_MODEL), half = new Float32Array(N_MODEL);
     const wheels: VehicleWheels[] = [newWheels(), newWheels()];
+    const panels = newPanels();
     const list: VehicleInfo[] = [];
     recs.forEach((rec, m) => {
       if (!rec) return;
@@ -161,6 +183,7 @@ function pack(root: string): Promise<Pack> {
       half[m] = (rec.len ?? 2) / 2;
       // (the near level's moved wheels are the edits', done here to the copy as it came: `build`)
       wheels.forEach((w, level) => setWheels(w, m, rec.wheels?.[level], level === 0 && rec.base ? null : undefined));
+      setPanels(panels, m, rec.panels);
       const size = (level: number) => (level === 0 ? json.vertex0 ?? json.vertex : json.vertex);
       const lv = (level: number) => {
         const L = rec.lods[level];
@@ -176,7 +199,7 @@ function pack(root: string): Promise<Pack> {
       });
     });
     const cabin = cabinData(recs.map((x) => x?.name ?? ''), recs);
-    return { json, recs, list, mid, atlas, role, half, wheels, cabin, edits: json.edits };
+    return { json, recs, list, mid, atlas, role, half, wheels, cabin, panels, edits: json.edits };
   })();
   packs = { root, p };
   p.catch(() => { if (packs?.p === p) packs = null; });
@@ -453,6 +476,9 @@ interface Near {
   marks: THREE.BufferGeometry;
   /** each id's drawn triangle (-1: none) */
   drawOf?: Int32Array;
+  /** the parts explorer's view of it (the only parts shown): its vertices, an index of its own rewritten in place, and
+   *  for which choice */
+  only?: { g: THREE.BufferGeometry; key: string };
   inc?: Incident; weld?: { id: Int32Array; inc: Incident };
   /** its vertices, edges and faces, as SketchUp has a model (src/editor/carTopo.ts; made when first asked) */
   topo?: Topo;
@@ -514,7 +540,8 @@ export class VehicleStage {
   private readonly sun = new THREE.DirectionalLight(0xfff2e0, 2.6);
   private readonly ground: THREE.Mesh;
   /** the snapshot: one record of three texels (life.ts: the place before, the place now, paint and flags) */
-  private readonly life = new THREE.DataTexture(new Float32Array(4 * 4), 4, 1, THREE.RGBAFormat, THREE.FloatType);
+  // (the record at texel 0, the panels' state at PANEL_AT: src/npc/layout.ts)
+  private readonly life = new THREE.DataTexture(new Float32Array(256 * 4), 256, 1, THREE.RGBAFormat, THREE.FloatType);
   private readonly u: LifeUniforms = { uSun: { value: new THREE.Vector3(0.45, 0.75, 0.5).normalize() }, uLife: { value: this.life }, uAlpha: { value: 1 }, uLifeTime: { value: 0 } };
   private readonly shared: SharedUniforms = {
     uNight: { value: 0 }, uHaze: { value: 1e6 }, uFadeR: { value: 1e6 }, uNightTex: { value: null }, uGroundRect: { value: new THREE.Vector4() },
@@ -522,7 +549,17 @@ export class VehicleStage {
   };
   /** what the game's programs bind that is the game renderer's: this stage's own instead */
   private own: Record<string, { value: unknown }> = {};
-  private mats: { near: THREE.Material; nearPlain: THREE.Material; pane: THREE.Material; mid: THREE.Material; midPlain: THREE.Material; far: THREE.Material } | null = null;
+  private mats: { near: THREE.Material; nearPlain: THREE.Material; nearOpen: THREE.Material; pane: THREE.Material; mid: THREE.Material; midPlain: THREE.Material; far: THREE.Material } | null = null;
+  /** the parts explorer (View's Parts): how far each door, window, lid and bumper half is (16, in src/npc/layout.ts
+   *  PANEL_AT's order: doors, windows, lids, bumpers; each front left, front right, rear left, rear right) and the only
+   *  parts shown (PART_CLASSES' names; none: all), on the level as packed where the editor keeps an uncut copy */
+  explore: { open: readonly number[]; only: readonly string[] } = { open: [], only: [] };
+  /** View (not Edit): a car the editor keeps an uncut copy of is shown as packed, as the game draws it (round tyres,
+   *  panels cut); Edit shows the copy with the changes as they are made */
+  packedView = false;
+  /** Edit's selection alone (its ids; null: the whole car) */
+  onlySel: readonly number[] | null = null;
+  private readonly nearsView = new Map<number, Near>();
   private atlas: THREE.Texture | null = null;
   private p: Pack | null = null;
   private readonly body = new THREE.Mesh();
@@ -665,10 +702,13 @@ export class VehicleStage {
       m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); Object.assign(sh.uniforms, this.own); };
       return m;
     };
+    // (the panels as the game's own vehicles have them: both faces drawn while any is open)
+    const panels = { table: p.panels, check: false, inside: false };
     this.mats = {
-      near: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, this.atlas, p.wheels[0], look(false), 2)),
-      nearPlain: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, this.atlas, p.wheels[0], null, 1)),
-      pane: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, null, null, look(true))),
+      near: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, this.atlas, p.wheels[0], look(false), 2, panels)),
+      nearPlain: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, this.atlas, p.wheels[0], null, 1, panels)),
+      nearOpen: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, this.atlas, p.wheels[0], look(false), 2, { ...panels, inside: true })),
+      pane: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, null, null, look(true), 0, panels)),
       mid: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, null, p.wheels[1], look(false), 2)),
       midPlain: mk(vehicleMaterial(this.u, this.shared, p.half, false, false, null, p.wheels[1], null, 1)),
       far: mk(vehicleMaterial(this.u, this.shared, p.half, true)),
@@ -685,9 +725,9 @@ export class VehicleStage {
     if (!rec) throw new Error(`no model in slot ${slot}`);
     const len = rec.len ?? 4;
     if (level === 0) {
-      if (this.nears.has(slot)) return;
       // (an edited car: the packer's copy of it as it came, which the edits are done to here)
       const B = rec.base && p.json.near_e ? rec.base : null, L = B ?? rec.lods[0], size = p.json.vertex0 ?? p.json.vertex;
+      if (this.nears.has(slot)) { await this.loadPacked(slot, !!B); return; }
       if (!L) throw new Error(`${rec.name} has no near level`);
       // (one left out of the game: its near level in the editor's file)
       const file = B || L.e ? p.json.near_e! : L.f ? p.json.near_c! : 'vehicles0.bin';
@@ -698,6 +738,7 @@ export class VehicleStage {
       for (let v = 0; v < g.part.length; v++) { pm[v * 2] = g.part[v]; pm[v * 2 + 1] = slot; }
       const base = { pos: g.pos, nrm: g.nrm, col: g.col, pm, uv: g.uv, idx: g.idx instanceof Uint32Array ? g.idx : new Uint32Array(g.idx) };
       this.nears.set(slot, this.build(slot, base, len, rec.name === 'moto'));
+      await this.loadPacked(slot, !!B);
       // (keep three near levels besides this one: the largest converted cars are 30 MB and more on the GPU)
       const keep = [...this.nears.keys()].filter((k) => k !== slot && k !== this.shown?.slot);
       for (const k of keep.slice(0, Math.max(0, keep.length - 3))) this.dropNear(k);
@@ -713,15 +754,29 @@ export class VehicleStage {
     this.made.set(key, { body });
   }
 
-  /** the near level from `base` with its edits */
-  private build(slot: number, base: Near['base'], len: number, moto: boolean, extra?: GeoOp): Near {
-    const e = this.editsBy.get(slot) ?? null, nSrc = e?.nSrc ?? base.idx.length / 3;
+  /** a car with panels whose copy here is uncut (`uncut`): its near level as packed too, for View and the parts
+   *  explorer (once) */
+  private async loadPacked(slot: number, uncut: boolean): Promise<void> {
+    const p = this.p!, rec = p.recs[slot], P0 = rec?.lods[0];
+    if (!uncut || !rec?.panels || !P0?.f || this.nearsView.has(slot)) return;
+    const size = p.json.vertex0 ?? p.json.vertex, pk = await levelBytes(`${this.root}${p.json.near_c!}`, P0, size, false);
+    if (this.nearsView.has(slot)) return;
+    const g = vehicleGeometry(pk.buf, { ...P0, v: P0.v - pk.at, i: P0.i - pk.at }, slot, size);
+    const pm = new Uint8Array(g.part.length * 2);
+    for (let v = 0; v < g.part.length; v++) { pm[v * 2] = g.part[v]; pm[v * 2 + 1] = slot; }
+    const base = { pos: g.pos, nrm: g.nrm, col: g.col, pm, uv: g.uv, idx: g.idx instanceof Uint32Array ? g.idx : new Uint32Array(g.idx) };
+    this.nearsView.set(slot, this.build(slot, base, rec.len ?? 4, rec.name === 'moto', undefined, true));
+  }
+
+  /** the near level from `base` with its edits (`packed`: the level as packed, the edits in it already) */
+  private build(slot: number, base: Near['base'], len: number, moto: boolean, extra?: GeoOp, packed = false): Near {
+    const e = packed ? null : this.editsBy.get(slot) ?? null, nSrc = e?.nSrc ?? base.idx.length / 3;
     const ops = extra ? [...(e?.ops ?? []), extra] : e?.ops ?? [];
     const mesh = withWheelMoves(withMaterials(withWheels(withParts(applyOps(base, Math.min(nSrc, base.idx.length / 3), ops), e?.parts ?? null), e?.wheels ?? null), e?.mats ?? null), e?.moves ?? null);
     // (and the centres they turn and steer about: the level loaded here never has its wheels moved, the packer keeping
     // the copy as it came wherever they are)
     const p = this.p, k = p?.recs[slot]?.wheels?.[0];
-    if (p && k) setWheels(p.wheels[0], slot, k, movedCentres(k, e?.moves));
+    if (p && k && !packed) setWheels(p.wheels[0], slot, k, movedCentres(k, e?.moves));
     const edited = geometryOf(mesh, slot, len);
     // (its lamps where they are now, for the reflectors seen through them: the packer measures the same, vehicles.json `lamps`)
     setLampExtents(slot, lampExtents(mesh.pos, mesh.pm, 2, mesh.idx));
@@ -767,7 +822,8 @@ export class VehicleStage {
   }
 
   private dropNear(slot: number): void {
-    const n = this.nears.get(slot);
+    const n = this.nears.get(slot), v = this.nearsView.get(slot);
+    if (v) { this.freeNear(v, false); this.nearsView.delete(slot); }
     if (!n) return;
     this.freeNear(n, false);
     this.nears.delete(slot);
@@ -776,7 +832,7 @@ export class VehicleStage {
   private freeNear(n: Near, keepBase: boolean): void {
     void keepBase;
     if (this.hl.geometry === n.marks) { this.hl.geometry = this.noMarks; this.hl.visible = false; }
-    for (const g of new Set([n.edited, n.body, n.closed, n.glass, n.plates, n.marks])) g?.dispose();
+    for (const g of new Set([n.edited, n.body, n.closed, n.glass, n.plates, n.marks, n.only?.g])) g?.dispose();
   }
 
   /** the near level shown, with its edits (null: another level is shown) */
@@ -1328,13 +1384,19 @@ export class VehicleStage {
     const rec = p.recs[sh.slot], n = sh.level === 0 ? this.nears.get(sh.slot) : null, s = sh.level ? this.made.get(`${sh.slot}:${sh.level}`) : null;
     if (!rec || (!n && !s)) return;
     this.last = { w, h };
-    const near = !!n, see = !!n && look.glass && look.gloss && !!n.glass, parts = !!n && this.showParts;
-    this.body.geometry = n ? (see ? n.body : n.closed) : s!.body;
-    this.body.material = near ? (look.gloss ? m.near : m.nearPlain) : sh.level === 1 ? (look.gloss ? m.mid : m.midPlain) : m.far;
+    // (the parts explorer: the level as packed where the editor keeps an uncut copy, its panels as they are set, and the
+    // parts chosen alone)
+    const ex = this.explore, open = ex.open.some((x) => x > 0);
+    const mask = PART_CLASSES.reduce((a, c) => (ex.only.includes(c.id) ? a | c.bit : a), 0);
+    const nv = n && !this.showParts && (this.packedView || open || mask) ? this.nearsView.get(sh.slot) ?? n : n;
+    const alone = !!n && nv === n && !!this.onlySel?.length && !mask;
+    const near = !!n, see = !!nv && look.glass && look.gloss && !!nv.glass && !mask && !alone, parts = !!n && this.showParts;
+    this.body.geometry = nv ? (mask ? this.onlyOf(nv, mask) : alone ? this.aloneOf(nv, this.onlySel!) : see ? nv.body : nv.closed) : s!.body;
+    this.body.material = near ? (open ? m.nearOpen : look.gloss ? m.near : m.nearPlain) : sh.level === 1 ? (look.gloss ? m.mid : m.midPlain) : m.far;
     this.body.visible = !parts;
     this.pane.visible = see && !parts;
-    if (see && n?.glass) { this.pane.geometry = n.glass; this.pane.material = m.pane; }
-    this.plates.visible = !!n?.plates;
+    if (see && nv?.glass) { this.pane.geometry = nv.glass; this.pane.material = m.pane; }
+    this.plates.visible = !!n?.plates && nv === n && !mask && !alone;
     if (this.drv) for (const sex of ['m', 'f'] as const) for (const mesh of this.drv.meshes[sex]) mesh.visible = near && this.showDriver === sex;
     if (n?.plates) { this.plates.geometry = n.plates; this.plates.material = look.gloss ? m.near : m.nearPlain; }
     // (the parts view, the mesh's edges, the selection and the wheels' guide: turned as the record turns the car)
@@ -1375,7 +1437,9 @@ export class VehicleStage {
     const d = this.life.image.data as Float32Array, yaw = this.turn + Math.PI / 2;
     d.set([0, 0, 0, yaw, 0, 0, 0, yaw]);
     const taxi = look.taxi && (p.role[sh.slot] < 2), flags = (look.brake ? 1 : 0) + (taxi ? 2 : 0) + (look.night ? 4 : 0);
-    d.set([packPaint(look.paint, sh.slot, look.finish), sh.slot * 8 + flags, 2000 + 0.5 + Math.max(-0.6, Math.min(0.6, look.steer)) / 1.4, 0], 8);
+    d.set([packPaint(look.paint, sh.slot, look.finish), sh.slot * 8 + flags + (open ? 512 : 0), 2000 + 0.5 + Math.max(-0.6, Math.min(0.6, look.steer)) / 1.4, 0], 8);
+    // (panel slot 1's state: src/npc/layout.ts PANEL_AT)
+    for (let k = 0; k < 16; k++) d[PANEL_AT * 4 + k] = ex.open[k] ?? 0;
     this.life.needsUpdate = true;
     // light: a sun from above and behind the camera's left; at night the lamps and a little sky
     this.shared.uNight.value = look.night ? 1 : 0;
@@ -1404,6 +1468,60 @@ export class VehicleStage {
     this.renderer.setPixelRatio(typeof devicePixelRatio === 'number' ? Math.min(2, devicePixelRatio) : 1);
     this.renderer.setSize(w, h, false);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** the near level `n` with only the parts of `mask` (PART_CLASSES' bits): its own index over the level's vertices,
+   *  rewritten in place when the choice changes */
+  private onlyOf(n: Near, mask: number): THREE.BufferGeometry {
+    const key = String(mask), src = n.edited, idx = src.index!.array as Uint32Array | Uint16Array;
+    if (n.only?.key === key) return n.only.g;
+    const o = this.onlyGeom(n), pm = src.getAttribute('aPM').array as Uint8Array, col = src.getAttribute('aCol').array as Uint8Array;
+    const out = o.g.index!.array as Uint32Array;
+    let k = 0;
+    for (let t = 0; t < idx.length; t += 3) {
+      const v = idx[t];
+      if (classBits(pm[v * 2], col[v * 4 + 3]) & mask) { out[k++] = idx[t]; out[k++] = idx[t + 1]; out[k++] = idx[t + 2]; }
+    }
+    return this.onlyDone(o, k, key);
+  }
+
+  /** the near level `n` with only the triangles `ids` (Edit's selection), as onlyOf */
+  private aloneOf(n: Near, ids: readonly number[]): THREE.BufferGeometry {
+    const key = `sel${ids.length}:${ids[0]}:${ids[ids.length - 1]}:${ids[ids.length >> 1]}`;
+    if (n.only?.key === key) return n.only.g;
+    const o = this.onlyGeom(n), d = this.drawOf(n), src = n.mesh.idx, out = o.g.index!.array as Uint32Array;
+    let k = 0;
+    for (const t of ids) { const j = d[t] ?? -1; if (j >= 0 && k + 3 <= out.length) { out[k++] = src[j * 3]; out[k++] = src[j * 3 + 1]; out[k++] = src[j * 3 + 2]; } }
+    return this.onlyDone(o, k, key);
+  }
+
+  private onlyDone(o: NonNullable<Near['only']>, k: number, key: string): THREE.BufferGeometry {
+    o.g.setDrawRange(0, k);
+    o.g.index!.needsUpdate = true;
+    o.key = key;
+    return o.g;
+  }
+
+  /** the near level's own geometry for the parts shown alone: its vertices, an index as long as the level's */
+  private onlyGeom(n: Near): NonNullable<Near['only']> {
+    const src = n.edited, idx = src.index!.array as Uint32Array | Uint16Array;
+    if (!n.only) {
+      const g = new THREE.InstancedBufferGeometry();
+      for (const k in src.attributes) if (k !== 'aStart') g.setAttribute(k, src.attributes[k]);
+      g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx.length), 1).setUsage(THREE.DynamicDrawUsage));
+      g.boundingSphere = src.boundingSphere;
+      started(g);
+      n.only = { g, key: '' };
+    }
+    return n.only;
+  }
+
+  /** the panels a car has (its hinges' table: tools/npc/carpack.py hinges), for the parts explorer: per slot of 12
+   *  (front doors, rear doors, bonnet, boot, front bumper, rear bumper; each left then right) its kind (0 turned, 1 slid,
+   *  2 dropped), whether its door has a window to wind and where across its hinge is, or null where it has none */
+  panelsOf(slot: number): ({ kind: number; window: boolean; pivotZ: number } | null)[] | null {
+    const t = this.p?.recs[slot]?.panels;
+    return t ? t.map((x) => (x[4] !== 0 ? { kind: x[0], window: x[8] > 0, pivotZ: x[3] } : null)) : null;
   }
 
   /** how far right of the picture's middle the room between the panels has its middle (px) */

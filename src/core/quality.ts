@@ -580,6 +580,12 @@ export interface Quality {
    *  is the game's on every preset; Low and Medium never draw the near level. Measured: the worklog,
    *  docs/worklog/lowpoly-cars-session.md */
   lifePanels: number;
+  /** the tyres' tread on the near level (Kobina, 29 Oct 2026: "tyre grooves, appropriately"; src/npc/materials.ts
+   *  TREAD_FRAG, on the round tyres tools/npc/carpack.py makes): grooves round each tyre and blocks across it, per pixel,
+   *  faded before they are under a pixel; a few dozen operations on tyre pixels, four gradients on the rest of a near
+   *  vehicle's. false: plain rubber. Low and Medium never draw the near level. Measured: the worklog,
+   *  docs/worklog/lowpoly-cars-session.md */
+  lifeTread: boolean;
   /** the near level's windows as a blended draw of their own within this many metres (one per model that has glass,
    *  at most 7): Fresnel reflection, the sun's glint, the cabin (seats, headrests, dash, wheel: tools/npc/cabin.py,
    *  250 to 900 triangles a model) and the driver behind tinted glass, closing to dark glass by the range's end; 0 =
@@ -687,7 +693,7 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, drains: 250, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0,
-    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
+    traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128,
   },
@@ -701,7 +707,7 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, drains: 400, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
     grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450,
-    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
+    traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256,
   },
@@ -715,7 +721,7 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
     roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, gates: 120, gateFar: 300, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, flags: 1, flagTex: 512, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, drains: 700, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 28, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200,
-    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeGlass: 42, lifeDriver: 30, lifeCars: 2, lifeCarOuter: 0,
+    traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512,
   },
@@ -729,7 +735,7 @@ const PRESETS: Record<PresetName, Quality> = {
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
     roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, gates: 200, gateFar: 450, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, flags: 1.4, flagTex: 768, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, drains: 1000, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
     grass: 2, grassBlades: 96, grassBladeR: 32, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000,
-    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeGlass: 65, lifeDriver: 45, lifeCars: 2, lifeCarOuter: 0,
+    traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024,
   },

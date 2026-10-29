@@ -147,6 +147,32 @@ const MAT_FRAG = /* glsl */ `
  *  (src/npc/layout.ts), and the hinges are the model's row of uPanel (src/npc/assets.ts setPanels). The window of a door
  *  winds down by closing onto the door's belt, so no glass shows below it; a bumper's half gone has its vertices on one
  *  point. `check`: every vehicle with everything open. Before the climb and the turn, on the model's own place */
+/** a tyre's tread on the near level (the packer makes the tyres round: tools/npc/carpack.py round_tyres), per pixel and
+ *  not modelled: two grooves round it each side of the middle and blocks across it, staggered side to side and slanted,
+ *  their pitch the tyre's size (a lorry's blocks chunkier, wider apart); `vTread` is where on the tyre the pixel is in
+ *  the wheel's own frame, so the pattern turns with it. Each groove fades out before it is narrower than a pixel, the
+ *  ones across as the wheel spins fast (`vTreadS`), as the spokes blur. The gradients are taken before the branch */
+const TREAD_FRAG = /* glsl */ `
+        {
+          vec2 lTx = dFdx(vTread.xy), lTy = dFdy(vTread.xy);
+          float lDw = length(vec2(dFdx(vTread.z), dFdy(vTread.z)));
+          if (vTread.w > 0.01) {
+            float lR = max(length(vTread.xy), 1e-3);
+            float lArc = atan(vTread.y, vTread.x) * lR;
+            // (the arc's change across a pixel, from the gradients of the place: atan's own jumps at the back of the tyre)
+            float lDa = length(vec2(vTread.x * lTx.y - vTread.y * lTx.x, vTread.x * lTy.y - vTread.y * lTy.x)) / lR;
+            float lA = abs(vTread.z), lG = 0.03 * lR, lP = mix(0.085, 0.11, smoothstep(0.42, 0.55, lR)) * lR;
+            float lRound = max(1.0 - smoothstep(0.5 * lG, 0.5 * lG + lDw, abs(lA - 0.1 * lR)), 1.0 - smoothstep(0.5 * lG, 0.5 * lG + lDw, abs(lA - 0.27 * lR)));
+            lRound *= 1.0 - smoothstep(0.3, 0.7, lDw / lG);
+            float lU = lArc / lP + (vTread.z > 0.0 ? 0.5 : 0.0) + lA / (0.6 * lR);
+            float lGap = (0.5 - abs(fract(lU) - 0.5)) * lP;
+            float lW = mix(0.08, 0.16, smoothstep(0.42, 0.55, lR)) * lP;
+            float lAcross = (1.0 - smoothstep(lW, lW + lDa, lGap)) * step(0.1 * lR + lG, lA);
+            lAcross *= (1.0 - smoothstep(0.25, 0.6, lDa / lP)) * (1.0 - vTreadS);
+            diffuseColor.rgb *= 1.0 - 0.6 * vTread.w * max(lRound, lAcross);
+          }
+        }`;
+
 function panelGlsl(check: boolean): string {
   return /* glsl */ `
         {
@@ -184,7 +210,7 @@ function panelGlsl(check: boolean): string {
 
 export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: Float32Array, far: boolean, cast = false, atlas: THREE.Texture | null = null,
   wheels: VehicleWheels | null = null, look: VehicleLook | null = null, lamps = 0,
-  panels: { table: THREE.DataTexture; check: boolean; inside: boolean } | null = null): THREE.Material {
+  panels: { table: THREE.DataTexture; check: boolean; inside: boolean } | null = null, treads = true): THREE.Material {
   const lk = !far && !cast ? look : null;
   const pane = lk?.pane ?? false;
   // (the lamps when off, Quality.lifeLamps: 1 a glossy lens over a reflector; 2 and the bowls in parallax, where the
@@ -200,6 +226,8 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
     : new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0 });
   if (pane) paneMaterial(mat as THREE.MeshStandardMaterial);
   const tex = atlas !== null && !far && !cast && !pane;
+  // (the tyres' tread, the near level's body program with wheels)
+  const tread = tex && !!wheels && treads;
   // (the near level's doors, lids and bumpers: its body's program and its windows'; `inside`: both faces drawn, so an open
   // door, bonnet or boot shows its inside in the body's colour and the far side's skin closes the cabin from within: the
   // game's few vehicles and the check, never the street's hundreds)
@@ -231,6 +259,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         ${wheels ? `uniform vec4 uAxle[${N_MODEL}]; uniform vec4 uWheel[${N_MODEL}];   // per model: the axles' x; the wheel's radius, the front pair's centre from the middle, whether they steer
         uniform highp sampler2D uWheelAt;                // per model, the front left, front right, rear left, rear right wheel's centre where the editor moved it (w 1)` : ''}
         ${panel ? 'uniform highp sampler2D uPanel;                  // per model, its panels\' hinges (assets.ts setPanels)' : ''}
+        ${tread ? 'varying vec4 vTread; varying float vTreadS;      // where on a tyre (TREAD_FRAG), how fast it spins' : ''}
         ${tex ? 'attribute vec2 aUv; varying vec3 vLUv;      // where in the atlas, and whether' : mats ? 'attribute vec2 aUv;' : ''}
         ${mats ? `uniform highp sampler2D uMats;               // the cars' own materials (vehicleLook.ts vehicleMats)${patterns ? '\n        varying vec4 vLPat;' : ''}` : ''}
         ${lk ? `${CABIN_GLSL}\n        varying vec4 vLCoat; varying vec3 vLObj;${pane ? `\n        uniform vec4 uSeat[${N_MODEL}];` : ''}` : ''}
@@ -248,7 +277,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         float lKind = mod(floor(lM.y / 8.0), 64.0), lFl = mod(lM.y, 8.0), lRole = uRole[int(lKind + 0.5)];
         // (a vehicle is drawn whole from the frame it is there: where it may appear is the simulation's care)
         vec3 lp = position, lN = safeN(normal);
-        float lTurn = 0.0;                                    // how fast its wheels turn (radians a second)${lk ? /* glsl */ `
+        float lTurn = 0.0;                                    // how fast its wheels turn (radians a second)${tread ? '\n        vTread = vec4(0.0); vTreadS = 0.0;' : ''}${lk ? /* glsl */ `
         int lMk = int(lKind + 0.5);
         vec3 lSunM = turnY(uSun, lCs, -lSn);                  // the way to the sun in the model's frame
         ${pane ? '' : /* glsl */ `{
@@ -274,14 +303,19 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             // (a wheel the editor moved turns about its own centre, and steers about it: src/npc/carEdits.ts, '<id>:v')
             vec4 lWa = texelFetch(uWheelAt, ivec2(int(lAi) * 2 + (position.z > 0.0 ? 1 : 0), lMi), 0);
             if (lWa.w > 0.5) { lC = lWa.xy; lPz = lWa.z; }
-          }
+          }${tread ? `
+          // (a tyre: where on it, before it turns; the tread band its outside)
+          if (mod(aPM.x, 32.0) > 4.5 && mod(aPM.x, 32.0) < 5.5) {
+            vec2 lTq = lp.xy - lC;
+            vTread = vec4(lTq, abs(lp.z) - abs(lPz), smoothstep(0.955, 0.985, length(lTq) / lWh.x));
+          }` : ''}
           float lDs = length(lB.xz - lA.xz);
           float lTh = (1.0 - uAlpha) * lDs / lWh.x - lM.w;
           float lC1 = cos(lTh), lS1 = sin(lTh);
           vec2 lQ = lp.xy - lC;
           lp.xy = lC + vec2(lQ.x * lC1 - lQ.y * lS1, lQ.x * lS1 + lQ.y * lC1);
           lN.xy = vec2(lN.x * lC1 - lN.y * lS1, lN.x * lS1 + lN.y * lC1);
-          lTurn = lDs / (${STEP.toFixed(3)} * lWh.x);
+          lTurn = lDs / (${STEP.toFixed(3)} * lWh.x);${tread ? '\n          vTreadS = smoothstep(8.0, 25.0, lTurn);' : ''}
           if (lAi < 0.5 && lWh.z > 0.5) {
             float lSt = (fract(lM.z) - 0.5) * 1.4;
             float lC2 = cos(lSt), lS2 = sin(lSt);
@@ -380,12 +414,12 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
     if (cast) castFragment(sh);
     else {
       // the gradients are taken outside the branch (they are undefined inside one), the fetch only where there is a coordinate
-      const atlasPars = tex ? '\nuniform sampler2D uVehTex; varying vec3 vLUv;' : '';
+      const atlasPars = (tex ? '\nuniform sampler2D uVehTex; varying vec3 vLUv;' : '') + (tread ? '\nvarying vec4 vTread; varying float vTreadS;' : '');
       const atlasPaint = tex ? /* glsl */ `
         {
           vec2 lGx = dFdx(vLUv.xy), lGy = dFdy(vLUv.xy);
           if (vLUv.z > 0.5) diffuseColor.rgb *= textureGrad(uVehTex, vLUv.xy, lGx, lGy).rgb;
-        }` : '';
+        }${tread ? TREAD_FRAG : ''}` : '';
       fragment(sh, atlasPars + (lk ? `${LOOK_FRAG_PARS}${pane ? '\nuniform float uGlassR;' : ''}` : '') + (objFrame ? '\nvarying vec3 vLEye; varying vec3 vLNrmM; varying vec2 vLYaw;' : '') + (bowls ? '\nuniform highp sampler2D uMats;' : '')
         + (patterns ? `\nvarying vec4 vLPat;\n${PATTERN_GLSL}` : ''), atlasPaint);
       if (lk) {
@@ -399,7 +433,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
       }
     }
   };
-  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}`;
+  mat.customProgramCacheKey = () => `life-veh4-${far ? 1 : 0}-${cast ? 1 : 0}-${tex ? 1 : 0}-${wheels ? 1 : 0}-${lk ? `${pane ? 'p' : 'b'}${flakes ? 1 : 0}` : 'n'}-l${lampsOn}${bowls ? 'b' : ''}${mats ? 'm' : ''}${patterns ? 't' : ''}${panel ? (panel.check ? 'P' : 'p') : ''}${tread ? 'g' : ''}`;
   return mat;
 }
 

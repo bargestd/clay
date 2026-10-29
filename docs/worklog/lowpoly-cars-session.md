@@ -245,6 +245,29 @@ mostly none. So panels are not found, they are drawn: an outline per panel per m
 - One wheel made once (a lathed tyre and rim, smooth normals, a few hundred triangles), fitted by the packer to each
   model's measured wheel radius and width in place of the model's faceted wheels; it spins as wheels do now.
 
+### Plan, 29 Oct 2026 (Kobina: "yes. and also add: tyre grooves, appropriately; a refinement pass for the doors and
+### parts; explore the parts in the vehicles editor modal (open the openable parts, view selected parts only etc.)")
+
+1. **Round tyres** (carpack.py): each wheel's own tyre (its RUBBER triangles, the ring outside 0.72 of the radius) out,
+   a lathed tyre in, fitted to what it replaced (outer and inner radius, inner and outer face, per axle and side): 36
+   segments, a rounded profile (bead, sidewall bulge, shoulders, tread), smooth normals, about 500 triangles a tyre.
+   The model's own rims stay (their design is the car's). carlod.mjs keeps the tyres' vertices (its 5 mm would take a
+   36-gon back to about 18 sides). The middle level keeps its wheels (beyond 42 m).
+2. **Tread grooves** (materials.ts, near level, tyres only): drawn per pixel on the tread band, not modelled: lateral
+   grooves staggered across circumferential ones, their pitch scaled to the tyre (a lorry's chunkier), the pattern in the
+   wheel's own frame so it turns with it, faded where a groove is under a pixel or the wheel spins fast (as the spokes
+   blur). A few dozen instructions on tyre pixels; nothing elsewhere.
+3. **Parts in the vehicles editor** (src/editor: vehiclePreview.ts, ui/VehiclesLibrary.tsx): in View, a Parts group:
+   each door, window, bonnet, boot and bumper half the car has, opened by a slider (the game's own program, the panel
+   state in the viewer's record texture), Open all / Shut all; Show only: doors, bonnet, boot, bumpers, body, glass,
+   wheels, lamps, cabin (an index of the chosen triangles, made when the choice changes). View shows the near level as
+   packed (cut), Edit the uncut copy: the packer writes one (`base`) for every car with panels, since the editor edits
+   by the source's triangles and the cut reorders them.
+4. **Refinement pass**: every pick looked at opened, in the editor and in the game: outlines (the 4 Series' and DB11's
+   roof strip, door gaps, what a bonnet or tailgate takes), hinge angles, the Sprinters' sliding door's path; and the
+   parts still wrong (the reddish front lamps lit as tail lamps; the capture packs' signal lamps never turn signals).
+5. Measured as before (jamprof on one page, the cuts' and tyres' triangles, the download), live after the pictures.
+
 ## 28 Oct 2026: Phase 1 built and live
 
 - 23 picks in the traffic (the BMW M3 G80 held: it was captured with its doors open; Phase 2 shuts them). The 14
@@ -443,4 +466,70 @@ Per preset: Low 0, Medium 0 (no code; neither draws the near level), High 1, Ult
 Bench flight: not run (the street's drawing changes by the near level's 4% more triangles and a compare a vertex)
 Not measured: Ultra; night; other hardware; a game car's door or bumper open in the game's frame (the check's worst
   case, every near car open, stands for it)
+```
+
+## 29 Oct 2026, later: round tyres, their tread, parts in the editor, a refinement pass
+
+Kobina: "yes [phase 3]. and also add: tyre grooves, appropriately; a refinement pass for the doors and parts; I want to
+be able to explore the parts in the vehicles editor modal (open the openable parts, view selected parts only etc.)".
+
+- **Round tyres** (carpack.py round_tyres, the picks only): each wheel's own tyre (its RUBBER triangles) out, a lathed
+  tyre in, fitted per axle and side to what it replaced (outer and inner radius about the wheel's centre, inner and
+  outer face; 99.5th and 1st percentiles): 28 segments (a 2.1 mm chord on a 0.34 m tyre), 8 profile points (bead,
+  sidewall bulge, rounded shoulders, a flat tread), smooth normals, 392 triangles a tyre. A dark grey, the tread a little
+  greyer than the sidewalls (sRGB 38 to 50; the old tyres were 26, too black for a groove to show). The model's own
+  rims stay. carlod.mjs locks the tyres' vertices (its 5 mm would take 28 sides back to about 18). The G-wagon's and the
+  Cybertruck's own tyres are kept (modelled, and not faceted). The middle level keeps its wheels.
+- **The tread** (materials.ts TREAD_FRAG, Quality.lifeTread: High and Ultra): per pixel on the tread band (radius over
+  0.955 of the wheel's): two grooves round the tyre each side of the middle, blocks across it staggered side to side
+  and slanted; pitch 0.085 of the radius (0.11 on a lorry's, its blocks further apart); the place is the wheel's own
+  frame before it turns, so the pattern turns with the wheel; each groove fades out before it is under a pixel, the
+  ones across as the wheel spins (8 to 25 rad/s). It shows on the built and the kept cars' tyres too (they are RUBBER).
+- **Parts in the vehicles editor** (src/editor/vehiclePreview.ts, ui/VehiclesLibrary.tsx): View's right panel has a
+  Parts group: a slider for each door, window, bonnet, boot (the vans' two rear doors apart) and bumper half the car has,
+  Front/Rear bumper off, Open all, Shut all, and Show only (Doors, Bonnet, Boot, Bumpers, Body, Glass, Wheels, Lamps,
+  Cabin: any together; Everything); Edit's right-click View menu has Selection only. The viewer draws with the game's
+  programs, the panels' state in its record texture (now 256 texels: PANEL_AT), both faces while anything is open;
+  Show only and Selection only are an index of their own over the level's vertices, rewritten in place. The packer now
+  writes an uncut copy (`base`, vehicles0e.bin 0.77 -> 14 MB, the editor's file) for every car with panels: the editor
+  edits by the source's triangles, which the cut reorders; Edit shows that copy, View the level as packed (cut, round
+  tyres), so View is what the game draws and Edit what is edited (changes not packed yet show in Edit).
+  tools/models/lowpoly/partsheet.mjs pictures every pick opened in the editor from both sides (or `--only=Doors`).
+- **Refinement**: every pick looked at opened from both sides in the editor (the sheet: docs/screens/citylife/lowpoly/
+  parts, not in git). The 4 Series' and DB11's door tops lowered 3 cm. A red lens at the front was lit as a tail lamp
+  (the trucks' small reddish lamps): it is a turn signal now, and so are the lamps named as signals (the capture packs'
+  signal_lamp batches): 0.01 to 0.06 m2 of indicators on every pick but the Sprinters (theirs are palette cells, not
+  named: open). The editor fetched the packed copy only for a car shown first (a car loaded earlier never got it):
+  fixed (loadPacked).
+
+Open: the 4 Series and the DB11 keep a thin line along the door's top when it is open (the wound-down glass seen edge
+on, and a few triangles a few cm past the outline); the Sprinters' amber indicators; the fire engine's cab doors are
+small (above the front wheel, as on the model); the editor's Show only draws glass as the body's dark glass (one
+program for what is shown).
+
+Live 29 Oct evening (`stage.py --live`, public/data/v1/npc the staged set file for file), uncommitted. Files: carpack.py
+(round_tyres, the indicators, `base` for panel cars), carlod.mjs (tyres locked), panels.json, src/npc/materials.ts
+(TREAD_FRAG, `treads`), life.ts (lifeTread, the switch's no-tread program), src/core/quality.ts (lifeTread),
+src/editor/vehiclePreview.ts and ui/VehiclesLibrary.tsx (the looks session's files: the Parts group, Selection only,
+the packed copy), tools/npc/jamprof.mjs (`ptread0`), vehshots.mjs (all 32 converted slots), tools/models/lowpoly/
+partsheet.mjs (new).
+
+```
+Perf: round tyres, their tread, the indicators (and the editor's parts explorer, which the game does not run)
+Scales with: the near level's tyres in view (392 triangles a tyre; the tread's few dozen operations on tyre pixels,
+  four gradients on a near vehicle's other pixels)
+Frame (uncapped interval, p50 median of 6 x 240 frames (same page) or 5 (page loads), M3 Pro, Chromium, 1920 x 1080,
+High, jamprof at the busiest junction near 2140,-6066: M3 E46, G63, 2 Range Rovers, Mini, 2 Sprinter minibuses;
+street life frozen; machine load 2 to 4.2):
+  the tread, same page (ptread0 -> pon): 8.26 -> 8.34 (+0.08); a second page's run is not used (its scene changed
+    between variants: 5.39 -> 4.38 M triangles)
+  the panels' code with everything shut, same page (poff -> pon): 8.29 -> 8.34 (+0.05)
+  the new data (live :5207 -> staged :5206, page loads in turn; the near cars' own cost, "now" - "none"):
+    +0.16 -> +0.28, +0.22 -> +0.28; the whole frame 8.41 -> 8.34, 8.31 -> 8.13 (no slower: page-to-page spread)
+Triangles: the converted cars' near level 324,836 -> 334,277 (+2.9%: the tyres; the Ural -30%, its tyres were dense;
+  the Sprinters +13 to +23%, theirs were 96 triangles each). Draws: unchanged.
+Download: vehicles0g.bin 12.66 -> 12.37 MB; vehicles0e.bin (the editor's) 0.77 -> 14 MB, never fetched by the game.
+Per preset: Low, Medium: nothing (no near level; lifeTread false); High, Ultra: the tyres and the tread.
+Bench flight: not run.
+Not measured: Ultra; night; other hardware. Each cost is within about 0.1 ms of the noise: small, not nothing.
 ```

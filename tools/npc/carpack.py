@@ -879,7 +879,11 @@ def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_
     # named so)
     livery = not OVERRIDES.get(cid, {}).get("paint", True)
     part[(lens | (red & ends & low & ~wt & (not livery))) & (cen[:, 0] < 0)] = TAIL
-    part[lens & (cen[:, 0] > 0) & red] = TAIL
+    # (a red lens at the front is no tail lamp: a lorry's small reddish lamps there are its indicators; and the lamps named
+    # as signals are indicators wherever they are (the capture packs' signal_lamp batches): amber, blinking with the
+    # steering)
+    part[lens & (cen[:, 0] > 0) & red] = TURN
+    part[tag("signal", "indicator", "blinker", "turn_") & ~wt & small & ends] = TURN
     # paint: the material covering most of the doors, and any named as paint
     # (facing out: a panel's inner skin, often a dark material of its own, faces in)
     door = (fn[:, 2] * np.sign(cen[:, 2]) > 0.75) & (cen[:, 1] > 0.3 * H) & (cen[:, 1] < 0.55 * H) & (np.abs(cen[:, 0]) < 0.22 * L) & (part == DEFAULT)
@@ -1089,6 +1093,61 @@ def arches(pos, tri) -> dict | None:
     return {"axles": [round(v, 4) for v in axles], "r": round(r, 4), "track": round(flank - 0.16, 4), "steer": 1}
 
 
+#: a tyre's round: segments about its axle (a 2.1 mm chord on a 0.34 m tyre, under a pixel at 4 m, with smooth normals)
+TYRE_SIDES = 28
+
+
+def round_tyres(pos, tri, wheel, wmeta, sides: int = TYRE_SIDES):
+    """the model's own tyres (`tri`: their triangles) remade round: per axle and side a lathed tyre fitted to what it
+    replaces (its outer and inner radius about the wheel's centre, its inner and outer face), the profile a bead, a
+    bulging sidewall, rounded shoulders and a flat tread, with smooth normals; as (pos, nrm, part, axle per vertex,
+    triangles, colour per vertex: a dark grey, the tread a little greyer than the sidewalls, as worn rubber is, so its
+    grooves show), or None where a wheel's tyre cannot be measured"""
+    V = np.unique(tri)
+    P, N, Pt, A, T, C = [], [], [], [], [], []
+    shade = [38, 40, 44, 50, 50, 44, 40, 38]
+    for ai, xa in enumerate(wmeta["axles"]):
+        for sg in (-1.0, 1.0):
+            v = V[(wheel[V] == ai + 1) & (np.sign(pos[V, 2]) == sg)]
+            if len(v) < 12:
+                return None
+            q = pos[v].astype(np.float64)
+            rho = np.hypot(q[:, 0] - xa, q[:, 1] - wmeta["r"])
+            a = np.abs(q[:, 2])
+            ro, ri = float(np.percentile(rho, 99.5)), float(np.percentile(rho, 1))
+            ai_, ao = float(np.percentile(a, 0.5)), float(np.percentile(a, 99.5))
+            h, w = ro - ri, ao - ai_
+            if h < 0.03 or w < 0.05:
+                return None
+            # (radius, across: from the inner face round the tread to the outer one, which meets the rim's lip)
+            prof = [(ri + 0.04 * h, ai_ + 0.05 * w), (ri + 0.55 * h, ai_), (ro - 0.06 * h, ai_ + 0.08 * w), (ro, ai_ + 0.3 * w),
+                    (ro, ao - 0.3 * w), (ro - 0.06 * h, ao - 0.08 * w), (ri + 0.5 * h, ao), (ri + 0.02 * h, ao - 0.06 * w)]
+            pr = np.array(prof)
+            mid = pr.mean(0)
+            # (each profile point's normal: across the profile's tangent, away from the section's middle)
+            tg = np.gradient(pr, axis=0)
+            n2 = np.stack([tg[:, 1], -tg[:, 0]], 1)
+            n2 *= np.where(((pr - mid) * n2).sum(1) < 0, -1.0, 1.0)[:, None]
+            n2 /= np.linalg.norm(n2, axis=1, keepdims=True)
+            base, m = len(P), len(prof)
+            for k in range(sides):
+                t = 2 * np.pi * k / sides
+                c, s_ = np.cos(t), np.sin(t)
+                for (rr, aa), (nr, na), g in zip(prof, n2, shade):
+                    P.append((xa + rr * c, wmeta["r"] + rr * s_, sg * aa))
+                    N.append((nr * c, nr * s_, sg * na))
+                    Pt.append(RUBBER)
+                    A.append(ai + 1)
+                    C.append((g, g, g + 1))
+            for k in range(sides):
+                k2 = (k + 1) % sides
+                for j in range(m - 1):
+                    a0, b0, c0, d0 = base + k * m + j, base + k * m + j + 1, base + k2 * m + j + 1, base + k2 * m + j
+                    T += [(a0, c0, b0), (a0, d0, c0)] if sg > 0 else [(a0, b0, c0), (a0, c0, d0)]
+    return (np.array(P, np.float32), np.array(N, np.float32), np.array(Pt, np.uint8), np.array(A, np.uint8), np.array(T, np.int64),
+            np.array(C, np.uint8))
+
+
 def tyres(w: dict, sides: int):
     """wheels for a model that has none: per wheel a tyre (tread, rounded shoulders, sidewalls) and a rim's face, as
     (pos, nrm, part, axle per vertex, triangles)"""
@@ -1148,7 +1207,20 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
         print(f"  {cid}: {len(specs)} materials of the editor's on {int((mat_t > 0).sum())} triangles")
     else:
         mat_t = None
-    vpos, vnrm, vtri, vpart, vcol, src, vmat, vwh, vpan = _split(pos, nrm, tri, part_t, corner, mat_t, r.get("wheelt"), r.get("pan"))
+    # the model's own tyres out and round ones in (Kobina's low-poly picks, whose tyres are faceted; not in the editor's
+    # copy, whose triangles are the source's)
+    keep_t, lathe = np.ones(len(tri), bool), None
+    if wmeta and not base and cid.startswith("lp-"):
+        drop = (part_t == RUBBER) & (wheel[tri].max(1) > 0)
+        lathe = round_tyres(pos, tri[drop], wheel, wmeta) if drop.any() else None
+        if lathe is not None:
+            keep_t = ~drop
+            print(f"  {cid}: its {int(drop.sum())} tyre triangles made round, {len(lathe[4])} triangles")
+        else:
+            print(f"  {cid}: its tyres could not be measured; left as they are")
+    kept = lambda a: None if a is None else a[keep_t]
+    vpos, vnrm, vtri, vpart, vcol, src, vmat, vwh, vpan = _split(pos, nrm, tri[keep_t], part_t[keep_t], corner[keep_t], kept(mat_t), kept(r.get("wheelt")),
+                                                                 kept(r.get("pan")))
     vmat = vmat if mat_t is not None else None
     if len(vpos) > MAX_VERTS:
         print(f"  {cid}: {len(vpos)} vertices at the near level, more than u16 indices hold; left out")
@@ -1193,6 +1265,14 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
             col = np.concatenate([col, tc]); uv = np.concatenate([uv, np.zeros((len(tp), 2), np.float32)])
             print(f"  {cid}: wheels made under its arches: {wmeta}")
             made = wmeta
+    if lathe is not None:
+        tp, tn, tpart, tax, tt, tc = lathe
+        n0 = len(vpos)
+        vpos = np.concatenate([vpos, tp]); vnrm = np.concatenate([vnrm, tn]); vpart = np.concatenate([vpart, tpart])
+        vtri = np.concatenate([vtri.reshape(-1, 3), tt + n0])
+        vwheel = np.concatenate([vwheel, tax.astype(vwheel.dtype)])
+        vpan = np.concatenate([vpan, np.zeros(len(tp), np.uint8)])
+        col = np.concatenate([col, tc]); uv = np.concatenate([uv, np.zeros((len(tp), 2), np.float32)])
     if not base:
         vpos, wmeta = wheel_moves(cid, vpos, vwheel, wmeta)
     if plates and not base:
@@ -1282,7 +1362,8 @@ def cars(atlas: dict) -> list[dict]:
             # (a car whose triangles, plates or wheels' places the editor changed: its near level as it came too, for the
             # editor, which does them to it as they are edited)
             ed = edits().get(rec["id"], {})
-            if p and (ed.get("g") or ed.get("n") or moved(ed.get("v"))):
+            # (and a car with panels: the cut reorders its triangles, and the editor edits by the source's)
+            if p and (ed.get("g") or ed.get("n") or moved(ed.get("v")) or p.get("panels")):
                 p["base"] = pack(rec, atlas, base=True)["base"]
         except Exception as e:                                          # (one bad file does not stop the others)
             print(f"  {rec['id']}: {type(e).__name__}: {e}; left out")

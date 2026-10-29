@@ -25,7 +25,8 @@ const at = poses.find((p) => p.id === (args.at ?? 'kerb'));
 const kind = args.kind === undefined ? -1 : KINDS.indexOf(args.kind);
 // the model slots as src/npc/assets.ts fills them: the roles' own, then the converted cars (their role and their name)
 const meta = await (await fetch(new URL('data/v1/npc/vehicles.json', base))).json();
-const conv = meta.models.filter((x) => x.role && x.role !== x.name && KINDS.includes(x.role)).slice(0, 24);
+// (the converted cars' slots after the eight built ones: N_MODEL 40, src/npc/layout.ts)
+const conv = meta.models.filter((x) => x.role && x.role !== x.name && KINDS.includes(x.role)).slice(0, 32);
 const SLOTS = [...KINDS.map((k) => ({ name: k, role: KINDS.indexOf(k) })), ...conv.map((x) => ({ name: x.name, role: KINDS.indexOf(x.role) }))];
 const model = args.model === undefined ? -1 : SLOTS.findIndex((x) => x.name === args.model);
 if (args.model !== undefined && model < 0) throw new Error(`no model ${args.model} in vehicles.json`);
