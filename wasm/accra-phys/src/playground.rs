@@ -26,6 +26,7 @@ impl Game {
         b.set_linvel(way * speed, true);
         b.set_angvel(Vector::ZERO, true);
         v.vel_before = way * speed;
+        v.ang_before = Vector::ZERO;
         v.gear = 1;
         v.auto = hold.then_some(Auto { speed, way, brake_after });
         v.free = !hold;

@@ -25,6 +25,7 @@ import { OVER } from '../kit/poles';
 import { TextLayers, designTexture, designOf, speedDesign, type Arrow } from './faces';
 import type { SignPlace } from '../../data/worldEdits';
 import { broken } from '../../game/broken';
+import { ROADSIGN } from '../../game/shared';
 
 export const SIGN = { stop: 0, giveway: 1, round: 2, busstop: 3, name: 4, board2: 5, board3: 6, overhead: 7 } as const;
 const SHAPES = 8;
@@ -235,12 +236,13 @@ export class RoadSigns {
     broken.onChange(() => { this.dirty = true; });
   }
 
-  /** a knocked-down sign of the city's (its furniture type and variant) as the game's debris (src/game/draw.ts): the
-   *  near plate with its face, without lettering */
+  /** a knocked-down sign (the city's furniture type and variant; or one of its own lists', ROADSIGN with its shape and
+   *  design + 1 packed in the variant: solid) as the game's debris (src/game/draw.ts): the near plate with its face,
+   *  without lettering */
   debrisMesh(type: number, variant: number, cap: number): THREE.InstancedMesh | null {
     const [shape, design] = type === PROP.stopSign ? [SIGN.stop, designOf('stop')] : type === PROP.giveWaySign ? [SIGN.giveway, designOf('giveway')]
       : type === PROP.speedSign ? [SIGN.round, speedDesign(variant || 50)] : type === PROP.busStopPole ? [SIGN.busstop, designOf('busstop')]
-      : type === PROP.nameSign ? [SIGN.name, -1] : [-1, -1];
+      : type === PROP.nameSign ? [SIGN.name, -1] : type === ROADSIGN ? [variant & 7, (variant >> 3) - 1] : [-1, -1];
     if (shape < 0) return null;
     const g = shapeGeometry(shape, true), a = new Float32Array(cap * 4);
     for (let k = 0; k < cap; k++) a.set([design, -1, -1, -1], k * 4);
@@ -308,6 +310,22 @@ export class RoadSigns {
   setGroup(key: string, list: readonly SignRec[] | null): void {
     if (list?.length) this.extra.set(key, this.pack(list)); else if (!this.extra.delete(key)) return;
     this.dirty = true;
+    this.version++;
+  }
+
+  /** counts the changes to its own lists: the game takes `solid` again when it moves */
+  version = 0;
+
+  /** its own lists' signs (a junction's direction boards, overhead boards and speed limits; the editor's) as the game's
+   *  collision makes them (src/workers/game.worker.ts signsInto): x, y, foot's height, heading, shape, design each. The
+   *  city's signs come with their chunks' furniture (src/gen/collide.ts). Made when the lists change, a few hundred. */
+  solid(): Float32Array {
+    let n = 0;
+    for (const a of this.extra.values()) n += a.length / REC;
+    const r = new Float32Array(n * 6);
+    let o = 0;
+    for (const a of this.extra.values()) for (let i = 0; i < a.length; i += REC, o += 6) r.set(a.subarray(i, i + 6), o);
+    return r;
   }
 
   setShown(on: boolean): void {
@@ -326,7 +344,8 @@ export class RoadSigns {
     const count = (a: Float32Array, cull: boolean) => {
       for (let i = 0; i < a.length; i += REC) {
         const dx = a[i] - x, dy = a[i + 1] - y, d2 = dx * dx + dy * dy;
-        if (cull ? d2 > range2 : broken.count > 0 && broken.near(a[i], a[i + 1])) continue;
+        // (what the game knocked down is left out where it stood, the city's and its own lists' alike)
+        if ((cull && d2 > range2) || (broken.count > 0 && broken.near(a[i], a[i + 1]))) continue;
         (d2 < near2 ? f0 : f1)[a[i + 4]]++;
       }
     };
@@ -340,7 +359,7 @@ export class RoadSigns {
     const write = (a: Float32Array, cull: boolean) => {
       for (let i = 0; i < a.length; i += REC) {
         const dx = a[i] - x, dy = a[i + 1] - y, d2 = dx * dx + dy * dy;
-        if (cull ? d2 > range2 : broken.count > 0 && broken.near(a[i], a[i + 1])) continue;
+        if ((cull && d2 > range2) || (broken.count > 0 && broken.near(a[i], a[i + 1]))) continue;
         const l = d2 < near2 ? 0 : 1, s = a[i + 4], lv = this.levels[l][s], n = this.fill[l][s]++;
         this.q.setFromAxisAngle(this.up, -a[i + 3]);
         this.p.set(a[i], a[i + 2], -a[i + 1]);

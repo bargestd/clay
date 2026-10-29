@@ -7,7 +7,7 @@
 // Cost (perf-gate): per tick (120 Hz) a pass over the snapshot's vehicles (16 at most) and four records written; per
 // event a record. Nothing allocated per tick; nothing at all while sound is off (no bus).
 import { BusWriter, E, EF, ENG_GAME, ENG_REC, K, SH, type SoundMsg } from '../sound/bus';
-import { CHR_OFF, CHR_REC, IN, S, V, VEH_OFF, VEH_REC, TREE } from './shared';
+import { CHR_OFF, CHR_REC, IN, ROADSIGN, S, V, VEH_OFF, VEH_REC, TREE } from './shared';
 
 /** street furniture's types (src/render/props.ts PROP, kept here so the worker does not load three.js for them) */
 const PROP = {
@@ -241,7 +241,8 @@ export class GameSound {
       } else if (ty === PROP.speedBump) {
         return;
       } else {
-        const heavy = ty === PROP.trafficLight || ty === PROP.busShelter || ty === PROP.billboardLarge || ty === PROP.billboardMedium || ty === PROP.kioskContainer;
+        const heavy = ty === PROP.trafficLight || ty === PROP.busShelter || ty === PROP.billboardLarge || ty === PROP.billboardMedium || ty === PROP.kioskContainer
+          || (ty === ROADSIGN && (c[o + 2] & 7) === 7);
         this.shot(SH.clang, s, x, y, z, 0, heavy ? 1 : 0);
         const lamp = ty === PROP.streetlight || ty === PROP.streetlightDouble || ty === PROP.streetlightSolar || ty === PROP.utilityPoleLamp || ty === PROP.trafficLight;
         if (lamp) this.shot(SH.glass, 0.4, x, y + 5, z, 0.7);

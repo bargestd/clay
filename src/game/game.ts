@@ -55,6 +55,9 @@ export interface GameOptions {
   /** the traffic signals once loaded, whose poles stand in the game's collision on every preset, and the ground's height */
   signals: () => Signals | null;
   ground: (x: number, y: number) => number;
+  /** the signs the signs' renderer draws from lists of its own (a junction's direction boards, overhead boards and speed
+   *  limits, the editor's: High and Ultra, Quality.roadSigns), which stand in the game's collision where they are drawn */
+  signs?: () => { version: number; solid(): Float32Array } | null;
   /** a tree struck (three.js x, z; the push's way; how hard, 0 .. 1), and a piece of furniture or a tree knocked down
    *  (its type, where it stood: three.js x, z): for the vegetation, which shakes the one and takes the other away */
   shake?: (x: number, z: number, dx: number, dz: number, s: number) => void;
@@ -158,6 +161,7 @@ export class GameMode {
   private send(m: GameRequest, t: Transferable[] = []): void { this.worker?.postMessage(m, t); }
   /** the signals' version whose poles the worker has */
   private polesV = -1;
+  private signsV = -1;
 
   start(): void {
     this.boot();
@@ -320,6 +324,13 @@ export class GameMode {
       const ps = signalPoleSites(sig, this.o.ground), r = new Float32Array(ps.length * 5);
       ps.forEach((p, i) => r.set([p.x, p.y, p.z, p.rot, p.arch], i * 5));
       this.send({ type: 'poles', r }, [r.buffer]);
+    }
+    // the signs of the signs' renderer's own lists, again when they change (the editor)
+    const signs = this.o.signs?.();
+    if (signs && signs.version !== this.signsV && this.worker) {
+      this.signsV = signs.version;
+      const r = signs.solid();
+      this.send({ type: 'signs', r }, [r.buffer]);
     }
     const sh = this.shared;
     if (sh) {

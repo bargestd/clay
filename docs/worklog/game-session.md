@@ -596,6 +596,97 @@ Main thread: nothing new a frame (the snapshot clock: a multiply)
 Download, wasm: 2,131 -> 2,154 kB (the table and its JSON)
 The playground page: dev only, not shipped; not measured
 
+## Seams and signs (29 Oct 2026, a session of its own)
+
+Kobina: "while driving, when I cross one city block to the other, the transition is not seamless but one where there's
+a funny transition-looking thing that happens and I usually end up on a position I don't expect and crash in to
+things. Let's fix it. then let's fix crashing into shop signages (road signs + directional signs, sign and
+billboards), etc".
+
+### The seam: the physics' origin moving
+
+The physics keeps a floating origin (world.rs `recentre`) that jumps by whole 256 m steps once the player is 1,024 m
+from it, so about every kilometre of driving. Every body and collider moved with it; the chase camera's place did not
+(camera.rs `pos`, physics coordinates). The snapshot carries the new origin, so the drawn camera was suddenly the shift
+away (870 m driving, 1,024 m on foot) and its spring flew it back over the city in about a quarter of a second, looking
+at the car from wherever it was. That was the "funny transition", and steering blind through it, the crashes. Second:
+the world's casts read the broad phase's tree, which only a step brings up to date, and the shift came before the
+wheels' casts, so for that step the wheels found nothing under them.
+
+- The camera moves with the world (`Camera::shift`), and so do what the camera follows this step, the eye and the
+  wheels' contact points.
+- The shift is now made just before `ph.step()`, after every cast the step makes before it, and keeps each kinematic
+  body's move for the step (`set_translation` puts the next place there too: a person or a street car stood still a
+  step). Telling the broad phase collider by collider at the shift (`set_aabb`) fixed the casts too, but took the step
+  from 1.2 to 1.7 ms to 6.6 to 14.5 ms with 14,000 colliders; the step's own bulk update costs nothing extra.
+- Native (`cargo run --release --example origin`: seven flat chunks with 14,000 boxes, a car east at 100 km/h for
+  3 km, then someone running east across 1,024 m), before -> after: the camera's move beyond the player's in the step
+  of a shift 870.4 m -> 0.000 driving, 1,024 m -> 0.000 on foot; steps with a wheel off the ground 3 -> 0; the step of
+  a shift 1.15 to 1.29 -> 1.22 to 1.76 ms; a step on average 0.0088 -> 0.0092 ms.
+- Page (`node tools/origincheck.mjs --moves=2`: High, headless, the Tema Motorway at 100 km/h from 600 m past its
+  second point, the street's cars out of the physics, `qset=gameTraffic:0`, as a slow lorry stopped the first run),
+  before -> after: the camera 897.2 m -> 0.034 and 0.004 m beyond the car in the frame of a shift, its wheels 0000 ->
+  1111, that frame 20.4 -> 16.5 and 13.9 ms.
+- Also found in reading, not seen happen: a collision part waiting in the worker's queue was not held yet, so a
+  change of the wanted set in that tick asked for it again; the second copy arrived `fresh` and took out the part's
+  buildings, decks and kerbs until its pieces went in again, under whoever was on them. Arrivals now go in before the
+  want, and a part already held is not replaced.
+
+### Signs
+
+Measured first (`cargo run --release --example signs`: a sedan held on a line into each kind at 30, 60 and 90 km/h,
+square and 0.75 m off its centre line; the car's speed and turn 1.5 s on):
+
+- A road sign (25 kg, gives at 7 km/h) clipped on a corner at 60 km/h turned the car 169 degrees and sent it on
+  backwards at 25 km/h; at 90, 125 degrees; square at 90 it tipped the car 12 degrees. Every piece of furniture that
+  gives way did the same in its measure: the bus shelter at 45 km/h (`breakaway`) sent the car 80 m off sideways. The
+  step meets the furniture as a wall; `knock_loose` then gave the car back its speed less what it shared, but kept the
+  turn the wall gave it about the corner that struck.
+- Billboards never gave (`knock_loose` had no case for 12 and 13). The medium one was one 0.25 m pole at its middle,
+  where it is drawn on two legs 4 m apart under a board from 3.2 m up: a car between the legs stopped dead against a
+  pole that is not there, and the legs let cars through.
+- The junction signs (`src/render/signs/roadside.ts`: direction boards on two posts, overhead boards on a cantilever
+  mast, speed limits, 359 in the city) and the editor's signs were not in the collision at all: cars went through them.
+
+What changed:
+
+- `knock_loose` keeps the car's turn from before the step plus the share of the wall's turn that matches the speed the
+  furniture actually took (`Vehicle::ang_before`). Corner hit on a road sign: 60 km/h 169 -> 1.4 degrees, 51.6 km/h on
+  (52.5 with nothing there); 90 km/h 125 -> 2.8 degrees, tipped 7.7 -> 1.4. The shelter at 45: the car on straight at
+  37 km/h.
+- A medium billboard is its two legs and board as one shape (props.rs `billboard`, statics.rs `PRIM_BILLBOARD`): under
+  it between the legs the car drives on; a leg at 30 km/h stops it; at 60 it comes down whole (600 kg, from 9 m/s) and
+  the car goes on at 29 km/h. The large one keeps its single steel mast, now as drawn (0.35 m, 8.2 m), and stops a car.
+- The signs' renderer's own signs are in the collision where they are drawn (High and Ultra, as `Quality.roadSigns`
+  draws them, the way the trees follow what the preset draws): `RoadSigns.solid()` and `version` -> GameMode -> the
+  worker's `signs` message -> part 3 of each chunk beside the signal poles (`signsInto`), tagged `ROADSIGN` (41) with
+  the shape and design + 1 in the variant. A direction board is its posts and plate (`PRIM_BOARD`: a car fits under it
+  between the posts; a post gives at 11 km/h, 90 kg, about 4 km/h off the car); an overhead board's mast is a 0.17 m
+  capsule to 7.5 m (gives at 36 km/h, 450 kg, its arm and board in its fall: props.rs crown); a plate on a post as the
+  city's. Knocked down, the renderer leaves it out where it stood (its own lists now check `broken` too) and the game
+  draws it fallen with its shape's near geometry (`debrisMesh`, type 41); a heavy clang for a mast.
+- Page (`node tools/signcheck.mjs`): a car at 40 km/h into the nearest two-row board to (3000, -6500), at (2417.2,
+  -6502.2): `propBroken 41 5` where it stood, the car on at 36 km/h, the board lying on the grass on its face with its
+  posts up, nothing left standing.
+- Shop signs: the shopfront sign boards (`buildingDetail` BPROP.sign) are on the walls at 2.55 to 3.15 m, inside the
+  building's collision; nothing to change there. The kit's billboards and signboards on two posts (`accra/billboard`,
+  `accra/signpost`) are placed assets; none are placed in world.json today and placed assets have no collision yet.
+
+Perf: seams and signs
+Scales with: nothing per frame. An origin move: once a kilometre of travel, every collider held (3,400 to 4,800 in
+  the page on the motorway). The signs: once per chunk part 3 built, the renderer's own signs (359; High and Ultra only)
+Worker step (native, one car, 14,000 colliders): 0.0088 -> 0.0092 ms on average; the step of an origin move 1.15 to
+  1.29 -> 1.22 to 1.76 ms
+Page frame at an origin move (one run each, High, headless, 1280 x 720, M3 Pro, load 4.5 to 9.6): 20.4 -> 16.5, 13.9 ms:
+  inside the noise of a shared machine, not a measured saving
+Part 3's sign pass (node, 359 signs, 20 in the chunk): 1.5 us median, 16 us p99
+Main thread: one version compared a frame (GameMode.update); signs.ts's sorting asks `broken` for its own lists only
+  while something is down
+Draws / triangles / GPU MB: unchanged (a fallen sign rides the debris path)
+Download, wasm: 2,154 -> 2,157 kB
+Bench flight: not run (nothing drawn changed; the game is not in it)
+Not measured: Low and Medium in the page, phones
+
 ## Gotchas
 
 - Rapier 0.36 is glam-based (`Vec3`, `Quat`, `Pose3`), its step takes a `SoftBodySet`, its event handler must be
@@ -657,3 +748,13 @@ The playground page: dev only, not shipped; not measured
 - The editor's controls take their tokens and type from a `.clay` root (vendor/sculptor/styles.css), and their switches
   and group titles from src/editor/editor.css: a page of its own needs both and the class.
 - Messages to the game worker before its `ready` reach nobody: ask again on `ready` (GamePlayground.ready).
+- The floating origin (world.rs `recentre`) moves bodies and colliders but nothing kept in physics coordinates outside
+  them: the camera's place, what it follows, the wheels' contact points, the people's own places (`Character::shift`).
+  Anything new that keeps a physics point across steps moves in the `if let Some(d) = self.ph.recentre(..)` block.
+- The world's casts read the broad phase's tree, which only a step updates: a collider moved, put in or taken out
+  between steps is not where the casts look until the next step. `BroadPhaseBvh::set_aabb` updates one at once, at
+  about half a microsecond a collider.
+- `RigidBody::set_translation` sets the next position too: on a kinematic body it undoes the move set for the step.
+- A test drive in the page on a long straight: the Tema Motorway from names.json (`tools/origincheck.mjs`), started with
+  `#@lat,lon,agl,heading,pitch` (latitude and longitude, not the city's metres); `?bm=` poses have no long straights,
+  and the street's cars stop a scripted drive (`qset=gameTraffic:0`).

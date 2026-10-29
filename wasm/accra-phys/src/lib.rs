@@ -109,6 +109,10 @@ pub const EV_DENT: f32 = 7.0;
 pub const EV_SHAKE: f32 = 8.0;
 /// a tree's type among the tagged colliders (src/gen/collide.ts TREE)
 pub const TREE: u32 = 40;
+/// a sign drawn by the signs' renderer from a list of its own (src/render/signs/signs.ts: a junction's direction board,
+/// overhead board or speed limit, or one placed in the editor), made by the game worker: its shape (signs.ts SIGN) in
+/// the variant's low three bits, its printed design + 1 above them
+pub const ROADSIGN: u32 = 41;
 const EV_MAX: usize = 64;
 
 fn push_ev(ev: &mut Vec<f32>, r: [f32; EV_REC]) {
@@ -328,14 +332,6 @@ impl Game {
         } else {
             self.focus = [cam_x, cam_z, 0.0, 0.0];
         }
-        let (ox, oy) = (self.ph.ox, self.ph.oy);
-        if self.ph.recentre(self.focus[0], -self.focus[1]) {
-            // (what the people keep in physics coordinates moves with the bodies)
-            let shift = Vector::new((ox - self.ph.ox) as f32, 0.0, (self.ph.oy - oy) as f32);
-            for c in self.chars.iter_mut().flatten() {
-                c.shift(shift);
-            }
-        }
         for (k, v) in self.vehicles.iter_mut().enumerate() {
             let Some(v) = v else { continue };
             // (nobody at the wheel: the brakes and the handbrake on, which hold it without putting it into reverse)
@@ -372,6 +368,23 @@ impl Game {
             }
         }
         self.traffic_place();
+        // the origin under the focus once it has gone a kilometre from it: here, after every cast this step makes
+        // before the physics' own (world.rs recentre), with what is kept in physics coordinates moved with the bodies
+        if let Some(d) = self.ph.recentre(self.focus[0], -self.focus[1]) {
+            for c in self.chars.iter_mut().flatten() {
+                c.shift(d);
+            }
+            for v in self.vehicles.iter_mut().flatten() {
+                for w in v.wheels.iter_mut() {
+                    w.point += d;
+                }
+            }
+            self.cam.shift(d);
+            self.eye += d;
+            if let Some(f) = follow.as_mut() {
+                f.at += d;
+            }
+        }
         self.ph.step();
         self.seat_people();
         self.props.age(&mut self.ph, world::DT);
@@ -530,8 +543,9 @@ impl Game {
     }
 
     /// A piece of street furniture `h`, hit by vehicle `vs`, comes loose if the vehicle came fast enough for its kind:
-    /// a sign gives at walking pace, a street light at 18 km/h, a traffic light at 29, a palm at 32, a utility pole at
-    /// 40 (slower, it stops the car as a wall does). The static collider goes, a loose body of the same shape takes its
+    /// a sign gives at walking pace, a direction board at 11 km/h, a street light at 18, a traffic light at 29, a palm
+    /// or a medium billboard at 32, an overhead board's mast at 36, a utility pole at 40 (slower, it stops the car as a
+    /// wall does; a large billboard's mast always does). The static collider goes, a loose body of the same shape takes its
     /// place moving with the car, and the car keeps its momentum less what it gave (it goes through rather than
     /// stopping dead).
     fn knock_loose(&mut self, h: ColliderHandle, vs: usize, ty: u32, variant: u32, heading: f32) {
@@ -551,6 +565,15 @@ impl Game {
             5 if variant < 3 => (10.0, 450.0),
             5 => (5.0, 90.0),
             6..=10 => (2.0, 25.0),
+            // (a medium billboard on its two legs; the large one's steel mast stops a car as a wall does)
+            13 => (9.0, 600.0),
+            // (the signs' renderer's own: an overhead board's mast as a signal's, a direction board on its two posts, a
+            // plate on a post)
+            ROADSIGN => match variant & 7 {
+                7 => (10.0, 450.0),
+                5 | 6 => (3.0, 90.0),
+                _ => (2.0, 25.0),
+            },
             // (a bus shelter: steel on footings; a car slower than this stops against it)
             11 => (9.0, 500.0),
             14 => (6.0, 900.0),
@@ -601,6 +624,7 @@ impl Game {
             }
         };
         let body = self.ph.w.bodies[v.body].linvel();
+        let (turn_before, turn_now) = (v.ang_before, self.ph.w.bodies[v.body].angvel());
         let car_mass = self.ph.w.bodies[v.body].mass();
         // (what the car keeps of its speed: shared with what it knocked loose; breaking a rooted trunk costs it more)
         let keep = car_mass / (car_mass + mass) * if ty == TREE { 0.65 } else { 1.0 };
@@ -623,10 +647,16 @@ impl Game {
         // (and its crown drags: without, the crown struck the ground first and the tree went on over it onto its head)
         let damping = if ty == TREE { 2.5 } else { 0.3 };
         self.props.loose(&mut self.ph, shape, local, at, rot, mass, vel, spin, 10 + ty as u16, variant as f32, size, lift, more as f32, meets, damping);
-        // the car carries on, slowed by what it shared
+        // the car carries on, slowed by what it shared. The step met the furniture as a wall: it stopped the corner that
+        // struck it and turned the car about that corner (a 25 kg sign clipped at 60 km/h spun it round and sent it on
+        // backwards). Of that turn the car keeps the share of the blow the furniture took, the speed it lost over what
+        // the wall took from it.
         if let Some(b) = self.ph.w.bodies.get_mut(self.vehicles[vs].as_ref().unwrap().body) {
             let v2 = before * keep;
+            let lost = Vector::new(before.x - body.x, 0.0, before.z - body.z).length();
+            let share = if lost > 1e-3 { (speed * (1.0 - keep) / lost).min(1.0) } else { 0.0 };
             b.set_linvel(Vector::new(v2.x, body.y, v2.z), true);
+            b.set_angvel(turn_before + (turn_now - turn_before) * share, true);
         }
         push_ev(&mut self.ev, [EV_BREAK, ty as f32, variant as f32, east as f32, cpose.translation.y - half, -north as f32, speed, vs as f32]);
     }

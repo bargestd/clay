@@ -10,7 +10,7 @@
 // Cost (perf-gate): per frame of the worker one copy of the input into wasm and one of the snapshot (16 kB) out; per
 // step one call. Allocation: none per step (the want list only when the set changes).
 import init, { Game, set_tune, tune_reset } from '../wasm/phys/accra_phys.js';
-import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, SNAP_LEN, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
+import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, ROADSIGN, SNAP_LEN, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
 import type { WorkerScope } from './protocol';
 import { MODELS } from '../npc/layout';
 import type { VehiclesJson } from '../npc/assets';
@@ -338,10 +338,12 @@ function tick(): void {
     publish();
     if (sound.on) sound.tick(outView!, inView!, (n * DT_MS) / 1000);
     const t1 = performance.now();
+    // (what has come goes in before the next want: a part waiting here is not held yet, and was asked for again and
+    // built a second time)
+    while (chunkQueue.length) arrive(game, chunkQueue.shift()!);
+    const t2 = performance.now();
     wantT += n * DT_MS;
     if (wantT >= 250) { wantT = 0; want(game); }
-    const t2 = performance.now();
-    while (chunkQueue.length) arrive(game, chunkQueue.shift()!);
     const t3 = performance.now();
     insert(game, 1.5);
     const t4 = performance.now();
@@ -352,7 +354,7 @@ function tick(): void {
     }
     const t5 = performance.now();
     if (log && t5 - now > 20) {
-      console.log(`[game] a ${(t5 - now).toFixed(1)} ms tick: ${n} steps ${(t1 - t0).toFixed(1)}, chunks wanted ${(t2 - t1).toFixed(1)}, arrived ${(t3 - t2).toFixed(1)}, put in ${(t4 - t3).toFixed(1)}, dents ${(t5 - t4).toFixed(1)}`);
+      console.log(`[game] a ${(t5 - now).toFixed(1)} ms tick: ${n} steps ${(t1 - t0).toFixed(1)}, arrived ${(t2 - t1).toFixed(1)}, chunks wanted ${(t3 - t2).toFixed(1)}, put in ${(t4 - t3).toFixed(1)}, dents ${(t5 - t4).toFixed(1)}`);
     }
   }
   // (held: the read-out goes on, slower)
@@ -362,28 +364,53 @@ function tick(): void {
 }
 
 // ---- collision chunks
-/** a chunk's collision comes in three parts (src/gen/collide.ts): part k's keys have k times this added; a fourth, its
- *  traffic signals' poles, is made here */
+/** a chunk's collision comes in three parts (src/gen/collide.ts): part k's keys have k times this added; a fourth, the
+ *  page's own street furniture (its traffic signals' poles, the signs' renderer's own signs), is made here */
 const PART = 1 << 24, PARTS = 3, POLES = 3;
 /** the traffic signals' poles (local x, y, foot's height, turn, archetype: src/traffic/signalPoles.ts), from the page */
 let poles: Float32Array | null = null;
+/** the signs the signs' renderer draws from lists of its own (local x, y, foot's height, heading, shape, design: src/
+ *  render/signs/signs.ts solid), from the page: none on Low and Medium, which do not draw them */
+let signs: Float32Array | null = null;
 
-/** a chunk's signal poles as its part 3: a capsule each (a mast's pole to its arm, 7 m; a corner post, 3.7 m: src/render/
- *  kit/poles.ts OVER, CORNER), knocked loose as street furniture's type 5 with its archetype as the variant */
+/** a chunk's signal poles and own signs as its part 3: a pole a capsule (a mast's pole to its arm, 7 m; a corner post,
+ *  3.7 m: src/render/kit/poles.ts OVER, CORNER), knocked loose as street furniture's type 5 with its archetype as the
+ *  variant; a sign as signsInto makes it */
 function polesInto(g: Game, k: number): void {
   const i = (k % PART) >> 12, j = k & 4095;
   const x0 = detail[0] + i * CHUNK, y0 = detail[1] + j * CHUNK, cx = x0 + CHUNK / 2, cy = y0 + CHUNK / 2;
   const out: number[] = [];
-  const p = poles!;
+  const p = poles ?? new Float32Array(0);
   for (let o = 0; o + 4 < p.length; o += 5) {
     const x = p[o], y = p[o + 1];
     if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
     const mast = p[o + 4] < 3, r = mast ? 0.16 : 0.08, h = mast ? 7 : 3.7;
     out.push(1, x - cx, y - cy, p[o + 2] + h / 2, r, h / 2 - r, 0, 0, 5, p[o + 4], p[o + 3], 0, 0, 0);
   }
+  if (signs) signsInto(signs, x0, y0, cx, cy, out);
   g.chunk_begin(k, cx, cy, true);
   if (out.length) g.chunk_prims(new Float32Array(out));
   g.chunk_end();
+}
+
+/** the signs of `s` in the chunk from (x0, y0) as collision (wasm/accra-phys statics.rs PRIM_REC), at the sizes src/
+ *  render/signs/signs.ts draws them: an overhead board's mast as a capsule 0.17 m round to 7.5 m (its arm and board,
+ *  4.2 m and more over the road, only in its fall: props.rs crown); a direction board as its two posts and its plate
+ *  (statics.rs PRIM_BOARD: 4 m wide, from 2.1 m up, rows of 0.475 m and 0.24 more), which a car fits under between the
+ *  posts; a plate on a post as the city's signs (src/gen/collide.ts). Each tagged ROADSIGN, its shape and design + 1
+ *  the variant, knocked loose by a hard enough hit (lib.rs knock_loose). */
+function signsInto(s: Float32Array, x0: number, y0: number, cx: number, cy: number, out: number[]): void {
+  for (let o = 0; o + 5 < s.length; o += 6) {
+    const x = s[o], y = s[o + 1];
+    if (x < x0 || x >= x0 + CHUNK || y < y0 || y >= y0 + CHUNK) continue;
+    const z = s[o + 2], hd = s[o + 3], shape = s[o + 4], design = s[o + 5];
+    const v = shape + 8 * (design >= 0 && design < 31 ? design + 1 : 0);
+    if (shape === 7) out.push(1, x - cx, y - cy, z + 3.75, 0.17, 3.75 - 0.17, 0, 0, ROADSIGN, v, hd, 0, 0, 0);
+    else if (shape >= 5) {
+      const h = (shape === 5 ? 2 : 3) * 0.475 + 0.24;
+      out.push(5, x - cx, y - cy, z + (2.1 + h) / 2, 2, 2.1, h, 0, ROADSIGN, v, hd, 0, 0, 0);
+    } else out.push(1, x - cx, y - cy, z + 1.3, 0.05, 1.25, 0, 0, ROADSIGN, v, hd, 0, 0, 0);
+  }
 }
 let wantT = 0;
 let wanted = new Set<number>();
@@ -403,7 +430,7 @@ function want(g: Game): void {
         const cy = Math.max(detail[1] + j * CHUNK, Math.min(n, detail[1] + (j + 1) * CHUNK));
         if ((cx - e) ** 2 + (cy - n) ** 2 <= r * r) {
           for (let k = 0; k < PARTS; k++) next.add(i * 4096 + j + k * PART);
-          if (poles) next.add(i * 4096 + j + POLES * PART);
+          if (poles || signs) next.add(i * 4096 + j + POLES * PART);
         }
       }
     }
@@ -434,9 +461,10 @@ const pieces: Piece[] = [];
 let pieceAt = 0;
 
 /** a part arrives: its ground goes in at once (wheels and feet need it first, and a 65 x 65 heightfield is cheap),
- *  what it had before goes out, the rest waits its turn */
+ *  the rest waits its turn. A part already held stays as it is: a second copy (asked for again while the first was on
+ *  its way) would take out its buildings, decks and kerbs, under whoever was on them, until its pieces went in again. */
 function arrive(g: Game, c: CollideChunk): void {
-  if (!wanted.has(c.key)) return;
+  if (!wanted.has(c.key) || g.chunk_has(c.key)) return;
   g.chunk_begin(c.key, c.cx, c.cy, true);
   for (const t of c.tiles) g.chunk_heightfield(t.nx, t.nz, t.cell, t.e0, t.n0, t.h);
   if (c.roads.length) g.chunk_roads(c.roads);
@@ -519,9 +547,9 @@ scope.onmessage = (e: MessageEvent) => {
       for (const slot of waitingMesh.get(m.model) ?? []) dentQueue.add(slot);
       waitingMesh.delete(m.model);
     }
-  } else if (m.type === 'poles') {
-    // (the sites changed: every chunk's poles again, as want() finds them missing)
-    poles = m.r;
+  } else if (m.type === 'poles' || m.type === 'signs') {
+    // (the sites or the signs changed: every chunk's part 3 again, as want() finds it missing)
+    if (m.type === 'poles') poles = m.r; else signs = m.r.length ? m.r : null;
     if (game) for (const k of game.chunk_keys()) if (k >= POLES * PART) game.chunk_remove(k);
     wanted = new Set();
   } else if (m.type === 'look') {

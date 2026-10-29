@@ -21,7 +21,7 @@ import { SignalHeads } from './traffic/signalHeads';
 import { Signals, type SignalData } from './traffic/signals';
 import { applyDrainCut, createDecalMaterial, createDrainMaskMaterial, createRoadMaterial, createRoadUniforms, loadRoadTextures, setRoadGrass, updateRoadOrigin } from './render/roadMaterial';
 import { PROP, Props } from './render/props';
-import { TREE } from './game/shared';
+import { ROADSIGN, TREE } from './game/shared';
 import { StreetLights } from './render/streetLights';
 import { Flags, placedFlags } from './render/flags/flags';
 import { RoadSigns, placedSigns } from './render/signs/signs';
@@ -708,8 +708,8 @@ async function main(): Promise<void> {
     debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null : t === PROP.trafficLight ? (signalPoles ? signalPoles.debrisMesh(v, cap) : props.debrisMesh(t, v < 3 ? 1 : 0, cap))
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
-      : (roadSigns && t >= PROP.stopSign && t <= PROP.busStopPole ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
-    signals: () => signals, ground: (x, y) => terrain.heightAt(x, y),
+      : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
+    signals: () => signals, ground: (x, y) => terrain.heightAt(x, y), signs: () => roadSigns,
     // (a tree struck shakes; one knocked down leaves its place: src/render/vegetation.ts)
     shake: (x, z, dx, dz, s) => veg?.shake(x, z, dx, dz, s),
     broke: (t, x, z) => { if (t === TREE) veg?.gone(x, z); } }) : null;

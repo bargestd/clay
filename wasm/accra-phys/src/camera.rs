@@ -56,6 +56,14 @@ impl Camera {
         self.look_pitch = 0.0;
     }
 
+    /// the physics' origin moved (world.rs recentre): the camera's place moves with the world, or it was left a
+    /// kilometre behind and flew back over the city in a quarter of a second
+    pub fn shift(&mut self, d: Vector) {
+        if self.pos != Vector::ZERO {
+            self.pos += d;
+        }
+    }
+
     /// once a step: the look and wheel of this frame (the first step of it) and what it follows
     pub fn step(&mut self, ph: &Phys, f: &Follow, look_x: f32, look_y: f32, zoom: f32) {
         let want_yaw = (-f.heading.z).atan2(f.heading.x);

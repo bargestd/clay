@@ -74,6 +74,8 @@ pub const PRIM_BOX: u32 = 0; // half extents along its heading, across, up
 pub const PRIM_CAPSULE: u32 = 1; // radius, half height of the straight part
 pub const PRIM_CYLINDER: u32 = 2; // radius, half height
 pub const PRIM_SHELTER: u32 = 3; // a bus shelter (props.rs shelter), turned by the furniture's heading
+pub const PRIM_BILLBOARD: u32 = 4; // a medium billboard (props.rs billboard), turned so
+pub const PRIM_BOARD: u32 = 5; // a direction board on two posts (props.rs board): half its width, the plate's foot, its height; turned so
 
 impl Statics {
     pub fn new() -> Self {
@@ -221,6 +223,14 @@ impl Statics {
                 PRIM_SHELTER => {
                     rot = Rotation::from_rotation_y(-p[10]);
                     ColliderBuilder::new(crate::props::shelter())
+                }
+                PRIM_BILLBOARD => {
+                    rot = Rotation::from_rotation_y(-p[10]);
+                    ColliderBuilder::new(crate::props::billboard())
+                }
+                PRIM_BOARD => {
+                    rot = Rotation::from_rotation_y(-p[10]);
+                    ColliderBuilder::new(crate::props::board(p[4].max(0.1), p[5].max(0.0), p[6].max(0.05)))
                 }
                 _ => ColliderBuilder::cylinder(p[5].max(0.01), p[4].max(0.01)),
             };

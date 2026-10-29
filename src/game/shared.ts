@@ -115,6 +115,9 @@ export type GameRequest =
   | { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
   /** the traffic signals' poles, 5 floats each (local x, y, foot's height, turn, archetype: src/traffic/signalPoles.ts) */
   | { type: 'poles'; r: Float32Array }
+  /** the signs the signs' renderer draws from lists of its own, 6 floats each (local x, y, foot's height, heading,
+   *  shape, design: src/render/signs/signs.ts solid) */
+  | { type: 'signs'; r: Float32Array }
   | { type: 'stop' }
   /** the sound bus (src/sound/bus.ts): where the game's engines and one-shots are written (null: stop) */
   | SoundMsg
@@ -148,6 +151,10 @@ export type GameResponse =
 /** a tree's trunk among the collision's tagged primitives: this type, past the street furniture's (src/render/props.ts
  *  PROP; wasm/accra-phys lib.rs TREE): a thin one is knocked down by a hard enough hit, a thick one stops the car */
 export const TREE = 40;
+/** a sign the signs' renderer draws from a list of its own (src/render/signs/signs.ts solid: a junction's direction
+ *  board, overhead board or speed limit, or the editor's), made into the collision by the game worker: its shape
+ *  (signs.ts SIGN) in the variant's low three bits, its design + 1 above them (wasm/accra-phys lib.rs ROADSIGN) */
+export const ROADSIGN = 41;
 
 /** A chunk's collision (src/gen/collide.ts), metres from the chunk's centre (east, north) with heights absolute */
 export interface CollideChunk {

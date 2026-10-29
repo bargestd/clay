@@ -44,6 +44,32 @@ pub fn shelter() -> SharedShape {
     ])
 }
 
+/// A medium billboard (src/render/props.ts billboard: a 6 x 3 m board from 3.2 m up on two legs 4 m apart, its width
+/// along x) as one shape, centred on half its height as src/gen/collide.ts puts it. It used to be one capsule at its
+/// middle: a car driven under the board between the legs met a pole that is not drawn, and the legs let it through.
+pub const BILLBOARD_H: f32 = 6.2;
+pub fn billboard() -> SharedShape {
+    let at = |x: f32, y: f32| Pose::from_translation(Vector::new(x, y - BILLBOARD_H * 0.5, 0.0));
+    SharedShape::compound(vec![
+        (at(-2.0, 1.6), SharedShape::cuboid(0.09, 1.6, 0.09)),
+        (at(2.0, 1.6), SharedShape::cuboid(0.09, 1.6, 0.09)),
+        (at(0.0, 4.7), SharedShape::cuboid(3.0, 1.5, 0.175)),
+    ])
+}
+
+/// A direction board on two posts (src/render/signs/signs.ts board2, board3: `hw` half its width along x, its plate
+/// from `b0` to `b0 + h` up, the posts at 0.68 of its half width each side, 6 cm round, 8 cm behind its face), centred
+/// on half its height.
+pub fn board(hw: f32, b0: f32, h: f32) -> SharedShape {
+    let top = b0 + h;
+    let at = |x: f32, y: f32, z: f32| Pose::from_translation(Vector::new(x, y - top * 0.5, z));
+    SharedShape::compound(vec![
+        (at(-hw * 0.68, top * 0.5, 0.08), SharedShape::cylinder(top * 0.5, 0.06)),
+        (at(hw * 0.68, top * 0.5, 0.08), SharedShape::cylinder(top * 0.5, 0.06)),
+        (at(0.0, b0 + h * 0.5, 0.03), SharedShape::cuboid(hw, h * 0.5, 0.03)),
+    ])
+}
+
 /// What stands out at the top of a piece of street furniture (src/render/props.ts PROP), as shapes in its body's frame
 /// (y up, the centre of its pole at the origin, its top `top` above; its heading, the way its arm or face looks, along
 /// -z; a signal mast's arm along +x, as src/traffic/signalPoles.ts turns it): a light's arm, a sign's plate, a mast's
@@ -69,6 +95,16 @@ pub fn crown(ty: u32, variant: u32, top: f32) -> Vec<(Pose, SharedShape)> {
         9 => vec![(at(0.0, top - 0.2, 0.0), bar(0.6, 0.15, 0.03))],
         10 => vec![(at(0.0, top - 0.35, 0.0), bar(0.25, 0.3, 0.03))],
         18 => vec![(at(0.0, top - 0.5, 0.0), bar(1.5, 0.1, 0.1)), (at(0.0, top - 0.5, 0.0), bar(0.1, 0.1, 1.5))],
+        // (a sign of the signs' renderer's own, its shape in the variant's low bits (lib.rs ROADSIGN): an overhead
+        // board's cantilever, src/render/signs/signs.ts, its mast 7.5 m with the arm at 6.6 m reaching 7.9 m and the
+        // 5 x 2.04 m board under it 2.6 to 7.6 m out; a plate on a post as the city's signs above)
+        t if t == crate::ROADSIGN => match variant & 7 {
+            7 => vec![(at(3.95, top - 0.9, 0.0), bar(3.95, 0.08, 0.08)), (at(5.1, top - 2.27, 0.0), bar(2.5, 1.02, 0.03))],
+            0..=2 => vec![(at(0.0, top - 0.45, 0.0), bar(0.4, 0.4, 0.03))],
+            3 => vec![(at(0.0, top - 0.35, 0.0), bar(0.25, 0.3, 0.03))],
+            4 => vec![(at(0.0, top - 0.2, 0.0), bar(0.6, 0.15, 0.03))],
+            _ => Vec::new(),
+        },
         _ => Vec::new(),
     }
 }

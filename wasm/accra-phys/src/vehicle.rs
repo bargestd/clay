@@ -132,8 +132,10 @@ pub struct Vehicle {
     pub brake_lights: bool,
     /// head and tail lamps on
     pub lights: bool,
-    /// its velocity before this step, for how sharply a hit changed it
+    /// its velocity and turn before this step, for how sharply a hit changed it (and to put back what a hit on
+    /// something that gave way should not have taken: lib.rs knock_loose)
     pub vel_before: Vector,
+    pub ang_before: Vector,
     /// its dents (damage.rs), and whether they changed since it was last worked out
     pub dents: Vec<crate::damage::Dent>,
     pub dented: bool,
@@ -256,6 +258,7 @@ impl Vehicle {
             brake_lights: false,
             lights: false,
             vel_before: Vector::ZERO,
+            ang_before: Vector::ZERO,
             dents: Vec::with_capacity(crate::damage::MAX_DENTS),
             dented: false,
             driverless: false,
@@ -290,6 +293,7 @@ impl Vehicle {
         let moto = self.role == ROLE_MOTO;
         let Some(b) = ph.w.bodies.get(self.body) else { return };
         self.vel_before = b.linvel();
+        self.ang_before = b.angvel();
         let pose = *b.position();
         let q = pose.rotation;
         let up = q * Vector::Y;

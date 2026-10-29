@@ -9,7 +9,8 @@
 //     banks, raised sidewalks and kerbs), taken from their own meshes (src/gen/roads.ts) by keeping the triangles
 //     that rise above the terrain under them, so what a wheel meets is what is drawn;
 //   - compound walls and gates from the walls' mesh (src/gen/walls.ts);
-//   - street furniture as capsules and boxes sized by kind, a bus shelter as its back, ends, seat and roof;
+//   - street furniture as capsules and boxes sized by kind, a bus shelter as its back, ends, seat and roof, a medium
+//     billboard as its legs and board;
 //   - the trees' trunks as capsules (the plants the preset draws: a tree the view thins out on Low is not a wall there),
 //     to 4 m, as thick as the drawn stem; shrubs and saplings under 10 cm across are passed through;
 //   - the carriageways' centre lines, where a spawned vehicle or person is put (on the nearest road).
@@ -31,6 +32,8 @@ import { shelterHash, shelterPaint } from '../render/kit/shelterPaint';
 
 /** a bus shelter's height (wasm/accra-phys props.rs SHELTER_H: its shape is made there, centred on half of it) */
 const SHELTER_H = 2.62;
+/** a medium billboard's height, its two legs and board as one shape (props.rs BILLBOARD_H, billboard) */
+const BILLBOARD_H = 6.2;
 
 
 
@@ -173,7 +176,11 @@ function furniture(props: Float32Array, centre: [number, number], out: number[])
       case PROP.utilityPole: case PROP.utilityPoleLamp: cap(0.15, 9); break;
       case PROP.trafficLight: cap(0.14, 5); break;
       case PROP.stopSign: case PROP.giveWaySign: case PROP.speedSign: case PROP.nameSign: case PROP.busStopPole: cap(0.05, 2.6); break;
-      case PROP.billboardLarge: case PROP.billboardMedium: cap(0.25, 6); break;
+      // (a large one on its steel mast as drawn, src/render/props.ts billboard: it stops a car; a medium one on its two
+      // legs 4 m apart under its board, as one shape that comes down whole: props.rs billboard. It was one pole at its
+      // middle, which is not drawn, and a car between the legs stopped dead against it)
+      case PROP.billboardLarge: cap(0.35, 8.2); break;
+      case PROP.billboardMedium: out.push(4, x, y, g + BILLBOARD_H / 2, 0, 0, 0, 0, type, variant, hd, 0, 0, 0); break;
       case PROP.kioskContainer: box(3, 2.4, 2.6); break;
       case PROP.kioskSmall: box(1.2, 1.0, 2.2); break;
       case PROP.umbrellaStall: box(1.2, 0.8, 0.9); break;

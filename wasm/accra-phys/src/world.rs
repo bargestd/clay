@@ -123,10 +123,17 @@ impl Phys {
     }
 
     /// Moves the origin under the focus (east, north) when it has gone more than a kilometre from it: every body and
-    /// every collider without one shifts by the same whole number of metres. Returns whether it moved.
-    pub fn recentre(&mut self, east: f64, north: f64) -> bool {
+    /// every collider without one shifts by the same whole number of metres, a kinematic body's move for the coming
+    /// step with it. Returns the shift (physics), if it moved.
+    ///
+    /// Called just before `step`, after everything that casts into the world for this step has cast: the world's
+    /// queries read the broad phase's tree, which only the step brings up to date, so a cast between this and the
+    /// step finds the world where it was (the wheels found nothing under them). The step updates the tree in bulk,
+    /// cheaper than telling it collider by collider here (1.2 to 1.7 ms against 6.6 to 14.5 for 14,000 colliders,
+    /// native: examples/origin.rs).
+    pub fn recentre(&mut self, east: f64, north: f64) -> Option<Vector> {
         if (east - self.ox).abs() < ORIGIN_REACH && (north - self.oy).abs() < ORIGIN_REACH {
-            return false;
+            return None;
         }
         let nx = (east / ORIGIN_STEP).round() * ORIGIN_STEP;
         let ny = (north / ORIGIN_STEP).round() * ORIGIN_STEP;
@@ -134,8 +141,13 @@ impl Phys {
         self.ox = nx;
         self.oy = ny;
         for (_, b) in self.w.bodies.iter_mut() {
+            let next = b.next_position().translation + shift;
             let t = b.translation() + shift;
             b.set_translation(t, false);
+            // (set_translation puts the next place there too: a person or a street car would stand still a step)
+            if b.is_kinematic() {
+                b.set_next_kinematic_translation(next);
+            }
         }
         for (_, c) in self.w.colliders.iter_mut() {
             if c.parent().is_none() {
@@ -143,7 +155,7 @@ impl Phys {
                 c.set_translation(t);
             }
         }
-        true
+        Some(shift)
     }
 
     pub fn step(&mut self) {
