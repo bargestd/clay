@@ -367,6 +367,114 @@ P = [
  ("mc-west", "MultiChoice's west wing along the fence (as the 2019 photo)", 5.614621, -0.215812, 104, 1.7, 8, 0),
  ("mc-air", "MultiChoice from 55 m, north", 5.614404, -0.21537, 193, 55, -30, 115),
  ("mc-air-s", "MultiChoice from 60 m, south-west", 5.614404, -0.21537, 43, 60, -32, 115),
+ # the National Cathedral of Ghana as designed (docs/hero/landmarks/national-cathedral.md), as Kobina's renders
+ ("ncg-dusk", "National Cathedral from across Castle Road, as the dusk render", 5.558110, -0.194827, 8, 12, 1, 224.7),
+ ("ncg-air-nw", "National Cathedral from 150 m over the north-west garden, as the aerial render", 5.55811, -0.194827, 116, 150, -30, 237.7),
+ ("ncg-air-se", "National Cathedral from 80 m south-east, as the day render with the tower", 5.557875, -0.194552, 333, 80, -20, 183.8),
+ ("ncg-castle", "National Cathedral's panels from the Castle Road kerb", 5.55811, -0.194827, 9, 1.7, 12, 77.2),
+ ("ncg-plaza", "National Cathedral's south-east porch from the plaza", 5.557667, -0.194307, 325, 9.7, 12, 47.9),
+ ("ncg-porch", "National Cathedral: under the south-east porch, along the timber fins", 5.55786, -0.194256, 34, 9.7, 4, 50.4),
+ ("ncg-steps", "National Cathedral: the south-east steps and plaza from 55 m (as Kobina's marked shot)", 5.557508, -0.19433, 6, 55.0, -22, 115.1),
+ # Job 600 (docs/hero/landmarks/job-600.md)
+ ("job600-gate", "Job 600 from State House's gate square, as the Commons photo", 5.558083, -0.189975, 42, 10, 4, 199.0),
+ ("job600-air", "Job 600 from 80 m south-west", 5.558083, -0.189975, 42, 80, -15, 230.0),
+ ("job600-back", "Job 600's back from Angola Lane", 5.558083, -0.189975, 222, 1.7, 22, 95.0),
+ # Parliament House and the State Banquet Hall (docs/hero/landmarks/parliament-house.md)
+ ("parl-kofi", "Parliament House's front building and clock tower from the forecourt (as the Nov 2020 photosphere)", 5.557227, -0.190627, 12, 1.7, 16, 0.0),
+ ("parl-air", "Parliament House, the forecourt and Job 600 from 90 m south-west", 5.557280, -0.190307, 40, 90, -22, 220.0),
+ ("parl-chamber", "Parliament's chamber pavilion from the lawn to its south-west", 5.556871, -0.190069, 42, 1.7, 10, 80.0),
+ ("banq-front", "The State Banquet Hall's glazed front from the drive", 5.557868, -0.191184, 312, 1.7, 8, 75.0),
+ ("parl-front", "Parliament's grand stair and SW face from over the drive (as Kobina's photo)", 5.556709, -0.190214, 42, 9.0, -1, 40.0),
+ ("parl-stair", "Parliament's top flights, planters and balustrades (as Kobina's marked crop)", 5.556707, -0.190265, 42, 7.0, -7, 20.0),
+ ("parl-yard", "Parliament's front yard, plaza and the Speaker's office from 45 m SW (as Kobina's photo)", 5.557404, -0.190579, 42, 40.0, -17, 115.0),
+ # Accra Mall (docs/hero/landmarks/accra-mall.md)
+ ("mall-nne", "Accra Mall from 120 m north-north-east (as the 2023 Commons photo)", 5.622096, -0.173254, 189, 120, -12, 560.0),
+ ("mall-w", "Accra Mall's W face and tower 2 from Liberation Road's car park (as SV 5.62200,-0.17473 h118)", 5.621844, -0.173785, 105, 2.6, 6, 135.0),
+ ("mall-t1", "Accra Mall's tower 1 from the N1 car park (as SV 5.62343,-0.17366 h140)", 5.622848, -0.173226, 140, 2.6, 8, 75.0),
+ ("mall-cinema", "Accra Mall's cinema box and service yard from Spintex Road (as SV 5.62187,-0.17250 h275)", 5.621799, -0.173018, 275, 2.6, 10, 75.0),
+ # Kotoka T3, rebuilt 22 Oct 2026 (docs/hero/landmarks/kotoka-t3.md)
+ ("kt3-sw", "Kotoka T3 from the south-west, 30 m up (as Kobina's picture 17)", 5.601621, -0.173101, 61, 30, -8, 126.8),
+ ("kt3-nw", "Kotoka T3 from the north-west, 30 m up (as Kobina's picture 18)", 5.602607, -0.172766, 158, 30, -9, 113.1),
+ ("kt3-curb", "Kotoka T3's departures curb (as Kobina's picture 20)", 5.602842, -0.173089, 26, 8.2, 1, 112.1),
+ ("kt3-airside", "Kotoka T3's airside links and towers (as Kobina's picture 12)", 5.601108, -0.172464, 17, 33.7, -12, 140.8),
+ ("kt3-arrivals", "Kotoka T3's arrivals front from the car park (as the 2019 Commons photo)", 5.602147, -0.17335, 113, 1.7, 5, 90.0),
+ # Action Chapel International Prayer Cathedral (docs/hero/landmarks/action-chapel.md)
+ ("ac-front", "Action Chapel's front from Spintex Road (as Street View Aug 2024)", 5.625142, -0.16454, 342, 3.3, 5, 94.7),
+ ("ac-air-sw", "Action Chapel from 70 m south-west", 5.625505, -0.164652, 20, 70, -20, 178.0),
+ ("ac-air-ne", "Action Chapel's back from 70 m north-east", 5.625505, -0.164652, 205, 70, -22, 162.7),
+ ("ac-west", "Action Chapel's west side from the car park", 5.625488, -0.164926, 88, 1.7, 20, 20.3),
+ # National Museum of Ghana (docs/hero/landmarks/national-museum.md)
+ ("nm-barnes", "The National Museum's dome over the fence from Barnes Road", 5.560653, -0.206412, 274, 3.0, 5, 46.6),
+ ("nm-entrance", "The National Museum's canopy, relief room and porch", 5.560436, -0.206345, 309, 1.8, 4, 22.0),
+ ("nm-air-se", "The National Museum from 50 m south-east", 5.560644, -0.206417, 318, 50.0, -26, 93.5),
+ ("nm-dome-ne", "The National Museum's dome from 25 m north-east", 5.560654, -0.206412, 218, 25.0, -22, 43.0),
+ # Perez Dome, Perez Chapel International (docs/hero/landmarks/perez-dome.md)
+ ("perez-railway", "The Perez Dome from the railway (as Street View)", 5.60654, -0.208444, 342, 2.5, 5, 91.5),
+ ("perez-ne-drone", "The Perez Dome from 31 m north-east (as the drone photo)", 5.606692, -0.208528, 220, 30.8, -9, 121.7),
+ ("perez-sw-air", "The Perez Dome from 62 m south-west", 5.606692, -0.208528, 24, 62.1, -31, 91.8),
+ ("perez-nnw-front", "The Perez Dome's curved glass front (north-north-west)", 5.606924, -0.208721, 151, 1.7, 13, 23.9),
+ # James Fort (docs/hero/landmarks/james-fort.md)
+ ("jf-harbour", "James Fort's sea faces from Harbour Close", 5.533649, -0.211169, 290, 1.7, 12, 35.6),
+ ("jf-gate", "James Fort's gate from High Street", 5.533934, -0.211295, 122, 1.7, 1, 17.3),
+ ("jf-air", "James Fort from 55 m south-east", 5.533781, -0.211133, 324, 55, -22, 123.2),
+ # Ussher Fort (docs/hero/landmarks/ussher-fort.md)
+ ("uf-gateway", "Ussher Fort's 1924 gateway from High Street", 5.538596, -0.208468, 133, 1.7, 6, 21.6),
+ ("uf-street", "Ussher Fort's long wall from the south-west", 5.538878, -0.208403, 48, 1.7, 3, 69.9),
+ ("uf-air", "Ussher Fort from 60 m over the beach", 5.538625, -0.208358, 334, 57.5, -20, 102.4),
+ # The Qodesh, Lighthouse Chapel International (docs/hero/landmarks/qodesh.md)
+ ("qodesh-street", "The Qodesh's hall end over the street range, from Kotei Robertson Street", 5.588066, -0.229881, 275, 2.6, 9, 66.3),
+ ("qodesh-gate", "A Qodesh gatehouse from the street", 5.587333, -0.229312, 310, 1.3, 10, 26.2),
+ ("qodesh-spire", "The Qodesh's spire corner", 5.586691, -0.229285, 225, 2.4, 19, 42.4),
+ ("qodesh-air", "The Qodesh from 95 m south-east", 5.587939, -0.230016, 318, 95, -23, 201.8),
+ # Kingdom Hall of Jehovah's Witnesses, Lapaz (docs/hero/landmarks/jw-lapaz.md)
+ ("jwlapaz-front", "The Lapaz Kingdom Hall's front", 5.606272, -0.254155, 20, 2.0, 1, 18.9),
+ ("jwlapaz-corner", "The Lapaz Kingdom Hall from the Anorhuma Street corner", 5.606273, -0.254183, 69, 2.0, 0, 21.9),
+ ("jwlapaz-air", "The Lapaz Kingdom Hall from 24 m", 5.606255, -0.254161, 58, 24.0, -29, 40.0),
+ # Okaiman Kingdom Hall of Jehovah's Witnesses (docs/hero/landmarks/jw-okaiman.md)
+ ("jwokaiman-front", "The Okaiman Kingdom Hall's portico from Esi Ahoofe Link", 5.617166, -0.260599, 160, 2.0, 3, 16.5),
+ ("jwokaiman-wnw", "The Okaiman Kingdom Hall from the west-north-west", 5.617182, -0.260606, 127, 2.0, 3, 17.4),
+ ("jwokaiman-east", "The Okaiman Kingdom Hall's east side and annex", 5.617154, -0.260556, 224, 2.5, 2, 14.8),
+ ("jwokaiman-air", "The Okaiman Kingdom Hall from 24 m", 5.617137, -0.260597, 125, 24.0, -29, 40.5),
+ # Kempinski Hotel Gold Coast City (docs/hero/landmarks/kempinski.md)
+ ("kemp-avenue", "Kempinski: the west face from Gamel Abdul Nasser Ave", 5.554621, -0.198249, 72, 2.5, 16, 44.3),
+ ("kemp-forecourt", "Kempinski: the porte-cochere and the fountain", 5.554341, -0.197843, 4, 5, 4, 45.1),
+ ("kemp-se", "Kempinski: the south-east block, east canopy and wings", 5.554386, -0.197572, 308, 30, -10, 114.0),
+ ("kemp-air", "Kempinski: the wings, courtyard, pool deck and Galleria", 5.554296, -0.197663, 50, 130, -25, 266.3),
+ # Holy Trinity Cathedral, Accra (docs/hero/landmarks/holy-trinity.md)
+ ("ht-carpark", "Holy Trinity: from the car park", 5.541447, -0.205947, 192, 1.7, 7, 33.7),
+ ("ht-walk", "Holy Trinity: the north-west side from the walk", 5.541353, -0.206001, 185, 1.7, 10, 27.0),
+ ("ht-tower", "Holy Trinity: the tower", 5.541263, -0.20611, 134, 1.7, 19, 24.3),
+ ("ht-air", "Holy Trinity from the air", 5.541348, -0.205994, 263, 42, -32, 59.5),
+ # Movenpick Ambassador Hotel (docs/hero/landmarks/movenpick.md)
+ ("mov-pool", "Movenpick: from the pool garden", 5.554386, -0.20278, 35, 1.7, 8, 121.6),
+ ("mov-gate", "Movenpick: from the main gate", 5.554383, -0.202275, 300, 2.5, 14, 100.0),
+ ("mov-air-sw", "Movenpick from the air, south-west", 5.554432, -0.20269, 42, 110, -24, 223.0),
+ ("mov-air-ne", "Movenpick from the air, north-east", 5.554522, -0.20269, 230, 100, -25, 195.3),
+ # Kotoka International Airport Terminals 1 and 2 (docs/hero/landmarks/kotoka-t1t2.md)
+ ("t12-landside", "Kotoka T1/T2: the landside from the west", 5.607283, -0.171604, 139, 32, -8, 149.8),
+ ("t12-airside", "Kotoka T1/T2: the airside face", 5.607017, -0.171323, 285, 26, -7, 141.4),
+ ("t12-tower", "Kotoka T1/T2: the old tower and the pavilion", 5.606177, -0.171774, 349, 42, -11, 133.2),
+ ("t12-t1", "Kotoka Terminal 1", 5.608119, -0.17091, 254, 22, -9, 103.0),
+ # Accra International Conference Centre (docs/hero/landmarks/aicc.md)
+ ("aicc-gate", "The AICC from Castle Road at the gate", 5.554599, -0.193025, 222, 2.5, 6, 90.3),
+ ("aicc-lawn", "The AICC: the north-west tower and the foyer from the front lawn", 5.554633, -0.193177, 174, 1.7, 8, 47.4),
+ ("aicc-stair", "The AICC: the grand stair and the canopy", 5.554716, -0.192939, 222, 1.7, 23, 12.5),
+ ("aicc-air", "The AICC from the north", 5.554286, -0.193306, 183, 95, -22, 220.2),
+ # La-Palm Royal Beach Hotel (docs/hero/landmarks/la-palm.md)
+ ("lp-lawn", "La-Palm: the main building from the big lawn", 5.562508, -0.142752, 346, 2.0, 2, 96.0),
+ ("lp-pool", "La-Palm: the pool", 5.562418, -0.143501, 5, 1.8, 2, 72.2),
+ ("lp-air-sw", "La-Palm from the air, south-west", 5.562418, -0.143248, 45, 140, -20, 381.8),
+ ("lp-chalets", "La-Palm: the chalets", 5.561514, -0.144422, 4, 35, -12, 140.4),
+ # ICGC Christ Temple (docs/hero/landmarks/icgc-christ-temple.md)
+ ("icgc-gate", "ICGC Christ Temple from the gate", 5.554622, -0.230262, 176, 6, 1, 86.3),
+ ("icgc-lawn", "ICGC Christ Temple: the west wing over the lawn", 5.554386, -0.230424, 44, 20, -7, 86.3),
+ ("icgc-air", "ICGC Christ Temple from the air", 5.554567, -0.230334, 226, 70, -21, 159.1),
+ ("icgc-body", "ICGC Christ Temple: the Body Temple across the courts", 5.556512, -0.229702, 46, 6, -1, 96.9),
+ # Accra Mall (docs/hero/landmarks/accra-mall.md)
+ ("mall-entrance1", "Accra Mall: entrance 1 from the north car park", 5.622855, -0.173227, 132, 3.1, 2, 36.1),
+ ("mall-terrace", "Accra Mall: the terrace in front of Jet and tower 2", 5.621861, -0.174066, 124, 2.8, -2, 42.4),
+ ("mall-louvred", "Accra Mall: the louvred entrance and its steps", 5.622403, -0.173606, 129, 2.2, 4, 34.8),
+ ("mall-air-nw", "Accra Mall from the air, north-west", 5.622186, -0.173525, 102, 90, -21, 235.4),
 ]
 out = []
 for id_, name, lat, lon, h, agl, pitch, back in P:

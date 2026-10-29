@@ -19,6 +19,7 @@ import type { HedgeMesh } from '../gen/hedges';
 import type { MaskMesh } from '../gen/roads';
 import type { LinesChunk, LinesData } from '../gen/lines';
 import { HEDGE_PLANTS } from '../data/worldEdits';
+import { LANDMARKS } from '../hero/landmarks.gen';
 import type { Attached, Cell, LayerSpec } from '../stream/streaming';
 import type { GenChunkResult } from '../workers/protocol';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, wetPatch, type SharedUniforms } from './materials';
@@ -353,7 +354,12 @@ export function linesLayer(q: Quality, frame: Frame, mats: LineMaterials, scene:
   };
 }
 
+/** the hand-built landmarks' hedges (their scripts lay them out; tools/hero/landmark_registry.py), drawn with the
+ *  editor's where the full models are (High and Ultra: src/main.ts heroMats) */
+const LANDMARK_HEDGES = LANDMARKS.flatMap((l) => l.hedges ?? []);
+
 /** the drains and hedges the workers build on this page: the world edits', those this quality draws */
 export function linesFor(d: { drains?: LinesData['drains']; hedges?: LinesData['hedges'] }, q: Quality): LinesData {
-  return { drains: q.drains > 0 ? d.drains ?? [] : [], hedges: q.hedges > 0 ? d.hedges ?? [] : [], cards: q.hedges > 0 && q.hedgeCards > 0 && q.vegCardPx > 0 };
+  const hedges = q.hedges > 0 ? [...(d.hedges ?? []), ...(q.m5 && q.hero ? LANDMARK_HEDGES : [])] : [];
+  return { drains: q.drains > 0 ? d.drains ?? [] : [], hedges, cards: q.hedges > 0 && q.hedgeCards > 0 && q.vegCardPx > 0 };
 }

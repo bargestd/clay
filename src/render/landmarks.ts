@@ -13,6 +13,7 @@ import { LANDMARKS } from '../hero/landmarks.gen';
 import type { Cell, LayerSpec } from '../stream/streaming';
 import type { GenChunkResult } from '../workers/protocol';
 import type { HeroMaterials } from './heroMaterial';
+import { kitMeans } from './kit/material';
 
 /** Bytes a part holds on the GPU (its vertex attributes), for the memory estimate and the upload budget. */
 function partBytes(p: LandmarkPart | null): number {
@@ -76,6 +77,8 @@ interface Staged { objects: THREE.Object3D[]; bufs: THREE.BufferAttribute[] }
  */
 export function landmarkLayer(scene: THREE.Scene, mats: HeroMaterials, radius: () => number, lowOnly = false,
   placement?: { get(id: string): LandmarkPlacement | undefined; groundAt(x: number, y: number): number }): LayerSpec {
+  // (the timber finish samples the props kit's scans: each layer's mean until the arrays arrive)
+  void kitMeans();
   // `ci` is the site's index for the streamer, `cj` the model's index in the registry for the worker
   const sites: Cell[] = [];
   LANDMARKS.forEach((l, i) => {

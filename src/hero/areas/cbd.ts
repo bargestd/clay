@@ -27,22 +27,8 @@ const specs: HeroSpec[] = [
     ],
     roof: { parapet: 1.2, coping: '#9c4f3a' },
   },
-  // Cathedral Church of the Most Holy Trinity (1894), High Street. ref: Commons "Anglican Holy Trinity Cathedral
-  // Accra.jpg" (Guido Sohne, CC BY-SA 2.0): warm sandstone rubble walls with dressed quoins, narrow lancet windows, a
-  // deep arched recess in the west gable, small gabled bays along the aisles; steep roofs of green-grey shingles (drawn
-  // by the kernel over the authored walls). OSM maps it as building parts: the nave and the tower.
-  {
-    id: 'p775888068', name: 'Holy Trinity Cathedral', floors: 2, groundH: 4.5, floorH: 3.5,
-    skin: [{ skin: stone('#b98a5a', 3.2, [0.7, 2.8], DARK, '#7a5a3c', { surround: { w: 0.18, d: 0.08, colour: '#d2b48a' } }) }],
-    roof: { parapet: 0 },
-    procedural: { roof: 'gable', roofMat: 'tile', roofColour: '#6f8478', wall: '#b98a5a', pitch: 1.0, roofOnly: true },
-  },
-  {
-    id: 'p1443189771', name: 'Holy Trinity Cathedral, tower', floors: 3, groundH: 4.5, floorH: 3.8,
-    skin: [{ skin: stone('#b98a5a', 2.4, [0.6, 2.0], DARK, '#7a5a3c', { surround: { w: 0.18, d: 0.08, colour: '#d2b48a' } }) }],
-    roof: { parapet: 0 },
-    procedural: { roof: 'hip', roofMat: 'tile', roofColour: '#6f8478', wall: '#b98a5a', pitch: 1.4, roofOnly: true },
-  },
+  // The Cathedral Church of the Most Holy Trinity (1894) is hand-built with its tower (blender/landmarks/holy_trinity.py,
+  // 22 Oct 2026).
   // Premier Towers (the banks on its podium). ref: Street View Pension Dr Sept 2024 (5.55268,-0.19962 h185): a podium of
   // three storeys in pinkish render with deep bands of dark windows, the tower above it set back: reflective blue glass
   // between grey solid flanks, a railing round the roof and a mast (about 61 m).

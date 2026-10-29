@@ -1007,3 +1007,157 @@ new walls; burglar-bar aliasing at mid distance; soffit quads are in the roof me
   Landmark GPU memory +0.14 MB. Low/Medium do not load the model.
   Bench flight: not run (the site is not on its route). Not measured: a quiet machine; Ultra.
   ```
+
+- 21 Oct: **four of the city's landmarks hand-built** (Kobina: "let's build more of the city's iconic buildings, the
+  Accra mall parliament house, job 600 building, and National cathedral even though it's not finished. you can check
+  it's intended site from google. images attached"). Notes per site in `docs/hero/landmarks/`: `national-cathedral.md`,
+  `job-600.md`, `parliament-house.md`, `accra-mall.md`. Five models (scripts in `blender/landmarks/`), five sites
+  (`landmark_sites.py`), five registry entries, poses `ncg-*`, `job600-*`, `parl-*`, `banq-front`, `mall-*`.
+  - **National Cathedral** (as designed, Adjaye 2018; the works stopped at the piling): from Kobina's eight pictures
+    (renders, the 2018 model, the site plan, the landscape aerial). The site plan scaled by the two cross streets it
+    shows (Gamel Abdul Nasser Ave to Haile Selassie St, 292 m in OSM): roof 151 x 80 m in 13 bands, centred on the
+    piling. Catenary bands stepping up to the middle, clerestories, staggered cells, porches with timber fin screens,
+    13 dark panels on an arched base, the plinth and colonnade, plazas with oval pools, amphitheatre steps, the bell
+    tower, gardens (drape) and 123 plants handed to the vegetation (pack 11,2 placed again: `uv run python -m
+    accra_pipeline.vegetation 11,2`, 11 s, index unchanged but its totals). The registry clears all 27 footprints in
+    OSM's construction area and its generated walls. 12,334 triangles, 675 KB.
+  - **Job 600**: was a spec (ministries.ts, now a pointer). Re-read from the square-on Commons photo (bays 3.556 m,
+    storeys 3.40 m, windows 2.43 x 1.32) and a helper's reference pass: a 12.4 m podium, 9 storeys in a hashed
+    pixel-mosaic rainscreen, the dark band, the set-back twelfth storey, end towers with ring drums, the central tower
+    with bracketed fins and the stool-seat canopy, the terracotta back tower, slot windows at the back, the end walls'
+    Adinkra murals, the mast. Open Buildings' copy of the left tower 15 m in front (67 m) dropped. 8,310 triangles.
+  - **Parliament House**: the chamber (way 25413931's square, one of the 1965 twin halls) and its annex, the Office of
+    the Speaker on the forecourt (way 584458750; the white colonnaded building people photograph as Parliament), the
+    forecourt with the clock tower, fountains and stars. **State Banquet Hall**: the twin across the drive (way
+    881616803), the same `pavilion()` builder imported from parliament_house.py. 2,638 and 904 triangles.
+  - **Accra Mall**: was a spec (airportNorth.ts #59, now a pointer; it had the 2008-2015 mustard and three towers).
+    Two barrels (Shoprite E-W, the NE block NW-SE), the 16.5 m cinema box, 6 m arcades with clerestory ridges, the
+    open court, A1's strip with its dark boxes, two identical towers (base box, slate piers, column pairs, louvres,
+    sign panel without logo, roof plate on struts). The game's terrain falls 9 m across the site, so the model is
+    `drape_` (its roofs cut to <= 12 m triangles): it follows the ground instead of floating on its S side. A terrain
+    pad would let it stand level (terrain stage, not done). 9,020 triangles, 547 KB.
+  - Tools for this (scratchpad): `esri.py` (georeferenced Esri mosaic with OSM outlines and a 50 m grid),
+    `satsnap.mjs` (Google satellite captures), `preview.py` (run a landmark script and render Workbench views from
+    u/v/z eyes in a frame), `sheet.py` (reference | render pairs), `make_v1ab.sh` (an A/B data folder of symlinks with
+    the named models emptied and the old vegetation files).
+  - Parity: job-600, parliament-house, banquet-hall, accra-mall the same value for value; national-cathedral differs
+    only in its lawn (finish 14), which the reference loader predates (as sandbox-beach-club).
+
+  ```
+  Perf: National Cathedral, Job 600, Parliament House, State Banquet Hall, Accra Mall (landmark models, High and Ultra)
+  Scales with: nothing per frame beyond two meshes (walls, glass) a model while in the building radius; triangles in
+    the main pass and the shadow cascades
+  Frame, before -> after (uncapped interval, median of 3 rounds x 240 frames, run twice each, A B A B; M3 Pro,
+    Chromium, 1920 x 1080, High, lighting on; ?data=v1ab (the five models empty, the old vegetation) vs v1 on one
+    private vite, HMR off; load average 3 to 7 from other sessions; reference k-gate 6.7/6.6 -> 6.6/6.6, drift <= 0.2):
+    ncg-air-se:  7.9 / 8.0 -> 7.7 / 7.6
+    ncg-castle:  7.3 / 7.3 -> 7.5 / 7.6
+    ncg-dusk:    7.2 / 7.3 -> 7.3 / 7.2
+    job600-gate: 7.0 / 7.2 -> 7.3 / 7.3
+    parl-air:    8.8 / 8.8 -> 8.7 / 8.8
+    parl-kofi:   7.3 / 7.3 -> 7.3 / 7.3
+    mall-t1:     6.9 / 6.8 -> 6.7 / 6.7
+    mall-nne:    8.3 / 8.2 -> 8.2 / 8.4
+    No pose moved by more than 0.3 ms either way (below the run-to-run variation).
+  Draws / triangles: vary more between runs than between A and B (traffic and plants); the models add 2 draws each
+  Landmark GPU memory: +2.8 MB at State House (all four there), +1.0 MB at the mall
+  Main thread: no change. Worker: 0.1 to 1.9 ms a model, 6.3 ms the mall (the drape samples the terrain per vertex)
+  Per preset: low and medium: not loaded (no low version); high and ultra: as above
+  Bench flight: not run (none of the sites is on its route)
+  Not measured: Ultra; other hardware; the old specs' own cost (the A side has empty models, not the specs)
+  ```
+
+- 22 Oct: **Kobina's corrections, Kotoka rebuilt, eight more landmarks** (Kobina: "the national cathedral is awesome,
+  except for 2 issues ... parliament house is awfully incomplete ... attachment 6 to the last one are images of Kotoka
+  ... rebuild what we have ... then identify other iconic building and build them. Also ... the kingdom / assembly halls
+  of Jehovah's witnesses"; then "use the hedges we have in system"; then the stair counts and the balustrades).
+  - National Cathedral: the plaza coping stopped at the top steps (it ran past them, "a protruding long thing"); the
+    porches' soffit and the end walls' fins are the new finish **`wood`**: the props kit's timber scan (layer 5 of the
+    kit's texture arrays, the canoes' insides) tinted to the colour, its grain in relief on the landmarks
+    (src/render/heroMaterial.ts, both opaque variants; `kitTex` exported from src/render/kit/material.ts; the landmark
+    layer asks for the kit's means; worker FIN 15 and parity reference). No new program: the branch is in the existing
+    hero shaders.
+  - Parliament House rebuilt on his photos and counts: the hall's floor on its basement storey (26 risers of 0.16 m),
+    the stair as 3, 8, 5, 5, 5 steps from the bottom, three top flights between planters that step down with them, pipe
+    balustrades in red, gold and green bands, the roof as a wedge (its underside sloping up from over the clerestory),
+    the glazed front end to end with the crest panel; the Speaker's yard (plaza, stars, pylon, fountains, front lawns to
+    the game's drives, eleven flags a side, urns). The Banquet Hall shares the pavilion builder.
+  - **Landmarks now hand hedges and flags to the game's own systems** (his word): `A.write_hedges` ->
+    blender/sites/<id>-hedges.json -> registry `hedges` in landmarks.gen.ts -> src/render/lines.ts `linesFor` adds them
+    to the editor's on High/Ultra (HedgeLine `lift` for a model's raised bank: src/gen/hedges.ts); flags through
+    `A.write_flags` (the flag asset). The registry also takes `grounds` boxes (a model's forecourt inside its bounds, so
+    the vegetation plants nothing there).
+  - Kotoka T3 rebuilt by a helper from his 15 pictures and a reference pass (curved processor roof with skylights, lower
+    white halls, the teal mosaic, both curb canopies, square blue link towers, the walkways): 14,238 triangles (16,633
+    before). **Open, roads:** the game's departures viaduct (ways 626883873/75/72) stands 0 to 3.4 m over the forecourt
+    and is 3.6 m wide; the real one is 20 m wide at +7.5 m. The model's curb and fascia are at the real height and meet
+    the road in plan, so a 3 to 6.5 m drop shows until the road is lifted.
+  - Eight new models, built by helpers to one brief (scratchpad builder_brief.md) and registered here: Perez Dome
+    (4,750 tris), James Fort (1,760), Ussher Fort (3,502), National Museum (4,761), Action Chapel Prayer Cathedral
+    (6,162), the Qodesh (7,295; site radius 170 m for the range's south end), and two Kingdom Halls of Jehovah's
+    Witnesses, Lapaz (2,757) and Okaiman (4,549, in its 2026 cream). Notes per site in docs/hero/landmarks/. Vegetation
+    packs placed again: 7,5 8,4 9,3 10,0 10,1 10,2 10,4 11,2 13,5.
+  - Parity: all the same as the old loader but for finishes 12 to 14 (pitch, turf, lawn), which it predates.
+- 22 Oct (later): **Kotoka's departures viaduct and entrance rebuilt** (Kobina, six pictures of the curb, about 2024:
+  "rebuild the kotoka viaduct and the departure entrance. they don't look like the original at all ... rebuild the
+  viaduct (that looks like an over pass in blender to make it look good)"; his description of the two-roofed shed, the
+  concrete strip a curb up from the road, the floor drain, the two curved link roofs).
+  - **The road, in the roads stage**: `pipeline/accra_pipeline/viaducts.py` (new) lays the three bridge ways as a
+    viaduct by hand: OSM's line and ids, a level deck 6.35 m over the anchor's ground (0.15 m under the departures
+    floor) from 140 m along the route to 350 m, ramps with rounded ends (the loop 7.4%, steep enough to pass 4.9 m over
+    the arrivals road way/765383572 at 116 m along; the north ramp 3.4%), 9.5 m wide, 14.6 m with four lanes along the
+    frontage (a stretch edit), asphalt. Hooks in roads.py: the lines and stretch edits after `road_edits()`, `mark` after
+    `cuts.place`, `laid_heights` (traffic.py rides it: 64.66 m on the frontage), bare decks (kind 2) in the output,
+    `write_sites` -> `blender/sites/kotoka-t3-viaduct.json`. Cable spans across a viaduct are dropped (one ran through
+    the north ramp's parapets). Runs: roads (grade.bin unchanged, `0 under it`), pack to staging + rsync (the first run
+    changed 234 road packs and 16 prop packs: Kobina's saved edits since 17 Oct baked with it; later runs one road pack
+    each), traffic. Old packs in the scratchpad (packs-before).
+  - **The model** (`kotoka_t3.py`, the curb section rewritten): the deck lofted along the site file (parapets on edge
+    beams, a shallow box, single rectangular piers every ~12 m, walls to the ground under 2.6 m, abutments; along the
+    frontage a flat slab, a footway behind the outer parapet, a deep blank fascia, the violet columns and a white row);
+    sections thinned where straight and level (3 cm). The curb: road edge, curb, concrete strip with bollards, the
+    drain's grating, the tiled floor. The shed: a tapered grey post per 9.25 m bending out into the large roof's beam
+    (to the road's middle, X-braced purlins, translucent panels), a raking strut at its foot, the curved hood over the
+    bend rolling down over the tiles. Two link canopies (s 160 and 219, from Google's satellite) with cream translucent
+    roofs on round-shouldered dark frames; blue cladding at those doors.
+  - Registry: dropped ob@5134.4,-919.7 and a plot wall under the deck (nowalls [-110, -35, -90, -15]).
+  - **Gotcha: wind landmark faces outward.** Long flat faces striped in wavy bands in the game; with
+    `--qset=shadowCascades:0` they were clean: shadow acne, because the runtime draws both sides but the shadows' normal
+    offset follows the winding, and my lofts' tops were wound downward. `oriented()` in kotoka_t3.py winds each face
+    toward a given side. The concrete finish's board marks also read as stripes on long flat faces: the deck is `render`.
+  - 22,570 triangles (14,238 before), 1,226 KB (803 KB), still three draws. Shots: scratchpad kt3/game_via1, game_via3
+    (the same views as the Workbench previews kt3/pv1, from poses_via.json).
+- 22 Oct (later): **seven more landmarks** (Kobina: "stop the measurements and build out other buildings ... we can
+  measure later"), by helpers to `scratchpad/builder_brief.md` + `builder_brief2.md` (each gathers its own references),
+  registered here; four replaced specs (removed from ministries.ts, cbd.ts, independenceAve.ts, laLabadi.ts):
+  - Kempinski Hotel Gold Coast City + The Galleria (`kempinski`, 4,243 tris; way 601291991 is the Galleria mall);
+    Holy Trinity Cathedral (`holy-trinity`, 5,672; red tile roofs since 2017, the free-standing tower and shrine);
+    Movenpick Ambassador Hotel (`movenpick`, 16,457: ~660 punched windows, the balcony drum and bronze crown); Kotoka
+    Terminals 1 and 2 (`kotoka-t1t2`, 13,355; T2 domestic since Oct 2018, T1 let to McDan; airside face cream, open
+    question for Kobina: 2009 photos show it red-brown); the Accra International Conference Centre (`aicc`, 4,320: a
+    ziggurat on a raised terrace, two lantern towers, four stepped rear towers, 14-riser stair); La-Palm Royal Beach
+    Hotel (`la-palm`, 15,847: main building on a 60-degree grid, 16 hex chalets, lagoon pool, village; a sea wall and
+    level terrace where the game's coast is an 8 m bluff); ICGC Christ Temple (`icgc-christ-temple`, 7,269; site
+    radius 220 m for the Body Temple across the courts). Docs per site in docs/hero/landmarks/.
+  - Sites added to tools/hero/landmark_sites.py; names re-indexed (Holy Trinity keeps its plain name in the registry).
+- 22 Oct (later): **Accra Mall reworked** (Kobina, 15 pictures: "not seated on the correct ground shape and the
+  entrances+gates and car parks are not that good"): level blocks (W -1.95, M -0.85, N +1.0, Shoprite -4.6, B +1.4,
+  cinema +1.5 over the datum 43.294, from the steps in his pictures), herringbone forecourts, bollard arcs, curved stone
+  planters, Jet's curved stair, the louvred entrance, paved car parks with islands, palm planters, 41 camera poles,
+  fence and gates. 23,967 triangles drawn (16.6k unique; poles, planters, bollards, fence posts instanced), 998 KB.
+  Registry: drop ob@5158.6,1483.2, nowalls, grounds; poses mall-entrance1/-terrace/-louvred/-air-nw.
+- **Grounds graded by hand** (new: `pipeline/accra_pipeline/grounds.py`, hooked in roads.py after earthworks): a
+  landmark's `blender/sites/<id>-ground.json` (boundary, feather, level pads, spot heights over a datum) becomes a
+  grade.bin patch placed FIRST in the list (the runtime takes the first patch holding a point; Tetteh Quarshie's
+  1 km patch covers the mall) that carries over what the patches under it add. Pads under ~20 m do not hold their
+  level on the 7.8 m mesh; the smaller of overlapping pads holds. `"paves": true` keeps the roads stage's own parking
+  and square surfaces out of the boundary (the model paves it). Used by accra-mall (+1.9 / -3.0 m) and kempinski
+  (+4.6 / -5.0 m; hotel pad 17.0, Galleria 16.4). grade.bin 41.7 -> 44.6 kB. The Kempinski's north wing's NE corner
+  stays ~1.9 m in the bank (a neighbour's hut stops the boundary). The mall's east yard climbs 15-20% to the service
+  road where the heightmap has the hillside 3-4 m above it: if the real yard is flat, the heightmap is wrong there.
+- Runs: roads (`0 under it`; 6 grading patches), pack to staging + rsync (4 road packs, 1 prop pack, manifest),
+  grade.bin copied live (old one in the scratchpad), vegetation 9,1 9,2 10,1 11,1 12,4 12,5 14,2 (old packs in
+  scratchpad vegbak2). Shots: scratchpad final_game/, *_game/grid.jpg.
+- **Not measured** (Kobina deferred it): the batch adds 4.2k to 24k triangles per site, each three draws (the mall
+  ten: 7 instanced archetypes). The earlier interleaved A/B (before Kotoka's viaduct and the first eight sites, Legon
+  untouched) read +0.3 to +0.7 ms at most poses on High but mixed models with replanted vegetation: unresolved.

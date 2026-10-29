@@ -1,7 +1,7 @@
 // Airport City north to the Tetteh Quarshie Interchange (M5 Track B, street 1 continued; scope extended 8 Oct 2026):
 // the Liberation Road frontage from the Airport roundabout to the interchange, and the buildings around the interchange.
 // Inventory and map: docs/hero/airport-north/; reference notes: docs/hero/airport-north/notes.md.
-import type { Glass, HeroArea, HeroSpec, MosaicSkin, Part, PunchedSkin, Side } from '../types';
+import type { Glass, HeroArea, HeroSpec, MosaicSkin, PunchedSkin, Side } from '../types';
 
 const SKIP = (id: string, why: string): HeroSpec => ({ id, name: why, skip: true, floors: 1, skin: [] });
 
@@ -31,14 +31,6 @@ const VILLAGIO_RED: MosaicSkin = {
   colours: ['#a8322a', '#c4462c', '#8a2622', '#a8322a', '#c86a2e', '#7c2520', '#d9a43a'],
   windows: { every: 5, stagger: true, w: 0.9, h: 1.5, sill: 0.8, frame: '#2e2e2c', glass: { tint: '#2f3a40', refl: 0.3, lit: 'busy' } },
 };
-
-// Accra Mall's entrance towers: a steel and glass frame, louvred above, under a wide dark canopy
-const mallEntrance = (side: Side, at: number): Part => ({
-  anchor: { side, at, w: 12, d: 6, out: 1.5 }, floors: [0, 1], floorH: 7,
-  skin: [{ floors: [0, 1], skin: { kind: 'frame', frame: '#7d8287', finish: 'metal', module: 4, colW: 0.35, colD: 0.2, slabH: 0.5, slabD: 0.2, recess: 0.6,
-    infill: { kind: 'curtain', module: 2, mullion: '#3e4246', glass: { tint: '#8fa3ab', refl: 0.2, lit: 'always' } } } }],
-  roof: { parapet: 0.4, canopy: { overhang: 3.5, t: 0.5, rise: 0.8, colour: '#4e5256', h: 0.6 } },
-});
 
 // The Signature: one terraced slab (floors 4 and up cut back from `cutSide` by `step` metres a floor)
 const SIGNATURE_SKIN: HeroSpec['skin'] = [
@@ -154,19 +146,7 @@ const specs: HeroSpec[] = [
     roof: { parapet: 1.0, coping: '#c9967e' },
   },
 
-  // #59 Accra Mall (relation). ref: Commons "Accra Mall Entrance Panorama.jpg" (looked at only). One tall storey of
-  // mustard-tan render, grey metal fascias on angled struts, entrance towers with louvred tops and wide dark canopies,
-  // dark red stone piers at the doors.
-  {
-    id: 'r8418096', name: 'Accra Mall', floors: 1, groundH: 9,
-    skin: [{ skin: { kind: 'solid', wall: '#d6b46e', finish: 'render' } }],
-    parts: [mallEntrance('W', 0.5), mallEntrance('SW', 0.5), mallEntrance('S', 0.35)],
-    ground: { canopies: [
-      { sides: 'W', depth: 3, h: 4.5, t: 0.35, colour: '#8d9297' },
-      { sides: 'SW', depth: 3, h: 4.5, t: 0.35, colour: '#8d9297' },
-    ] },
-    roof: { parapet: 1.4, coping: '#8d9297', deck: '#a9a59c', plant: [{ w: 14, d: 8, h: 2.5 }, { w: 10, d: 8, h: 2.5, at: [40, 10] }, { w: 10, d: 8, h: 2.5, at: [-45, -10] }] },
-  },
+  // #59 Accra Mall is hand-built with its barrels, cinema box and towers (blender/landmarks/accra_mall.py, 21 Oct 2026).
 
   // #1 and #8: The Signature apartments (OSM landuse "The Signature", way 1124774601), north-east of the interchange.
   // ref: Commons "The Signature Apartments, Ayawaso West (P1100124).jpg" (from the south-east; looked at only), the

@@ -16,6 +16,9 @@ import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../m
 export interface KitTextures { albedo: THREE.Texture; normal: THREE.Texture; orm: THREE.Texture; level: number; signs: string[] }
 
 const uniforms = { uKitA: { value: null as THREE.Texture | null }, uKitN: { value: null as THREE.Texture | null }, uKitO: { value: null as THREE.Texture | null } };
+/** the kit's texture arrays, for the materials that sample its scans too (the landmarks' timber, heroMaterial.ts): the
+ *  same uniform objects, so they follow the means and the arrays as they arrive */
+export const kitTex = uniforms;
 let loading: Promise<KitTextures> | null = null;
 
 const TEX_ROOT = `${import.meta.env.BASE_URL}textures/`;
@@ -80,8 +83,20 @@ export const buoyOn = { value: 0 };
  * forward by their rates (aBuoyV) to this frame, at most 0.12 s; without: a slow heave and roll from the clock, each
  * instance at its own phase. A few instructions a vertex; nothing on the CPU a frame.
  */
-export const FLOAT_PARS = 'attribute vec4 aBuoy;\nattribute vec3 aBuoyV;\nuniform float uBuoyOn;';
+export const FLOAT_PARS = 'attribute vec4 aBuoy;\nattribute vec3 aBuoyV;\nattribute float aWL;\nuniform float uBuoyOn;\nvarying float vWL;';
+/**
+ * What floats marks its pixels in the scene's alpha, above its waterline or under it (the sea's composite pass then
+ * shows the one and draws the water over the other, src/render/gpuocean/composite.ts, instead of cutting it at sea
+ * level, which a hull riding the waves is not at). Its waterline (aWL: m in its model's own frame, its draft less its
+ * lift) rides with it as it heaves, pitches and rolls. Both marks below 0.2, which the screen-space reflections keep
+ * (render/lighting/ssr.ts), and apart from the inland water's (terrain.ts WATER_MARK, 0.125).
+ */
+export const FLOAT_ABOVE = 0.07, FLOAT_UNDER = 0.18;
+export const FLOAT_FRAG_PARS = 'varying float vWL;';
+export const FLOAT_MARK = `#include <dithering_fragment>
+  gl_FragColor.a = vWL >= 0.0 ? ${FLOAT_ABOVE.toFixed(2)} : ${FLOAT_UNDER.toFixed(2)};`;
 export const FLOAT_NORMAL = `#include <beginnormal_vertex>
+  vWL = position.y - aWL;
   #ifdef USE_INSTANCING
     float bPh = dot(instanceMatrix[3].xz, vec2(0.131, 0.0719));
   #else
@@ -136,7 +151,15 @@ export function kitMaterial(shared: SharedUniforms, side: THREE.Side, float = fa
         varying vec4 vKit;
         varying vec2 vKUv;
         varying vec3 vPW;
+        #ifdef KIT_FLOAT
+        ${FLOAT_FRAG_PARS}
+        #endif
         ${STREETLIGHT_GLSL}`)
+      .replace('#include <dithering_fragment>', `#ifdef KIT_FLOAT
+        ${FLOAT_MARK}
+        #else
+        #include <dithering_fragment>
+        #endif`)
       .replace('#include <color_fragment>', `
         vec4 kA = texture(uKitA, vec3(vKUv, vKit.x));
         vec3 kO = texture(uKitO, vec3(vKUv, vKit.x)).rgb;

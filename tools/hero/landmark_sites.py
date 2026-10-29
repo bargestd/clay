@@ -68,6 +68,41 @@ SITES = {
     "bank-square": {"radius": 150, "at": [2215.1, -5420.4], "name": "The Bank Square (Bank of Ghana)", "osm": ["way/1336499411", "way/1336499414"]},
     # Sandbox Beach Club, Labadi (Adjaye Associates, 2020), from Kobina's pictures (18 Oct 2026); not in OSM
     "sandbox-beach-club": {"radius": 90, "at": [6502.0, -6144.5], "name": "Sandbox Beach Club", "osm": [], "grounds": True},
+    # the National Cathedral of Ghana as designed (Kobina's renders and site plan, 21 Oct 2026; works stopped at the
+    # piling): the anchor is the roof's centre, 125.3 m south-east of Gamel Abdul Nasser Avenue along Castle Road's line
+    # and 71.2 m north-east of it; the site is OSM's construction area
+    "national-cathedral": {"radius": 260, "at": [2789.2, -5738.2], "name": "National Cathedral of Ghana", "osm": ["way/1109043804"], "grounds": True},
+    # three of the city's landmarks that were authored specs (Kobina, 21 Oct 2026: "the Accra mall parliament house, job 600
+    # building"): Parliament House and Job 600 in the State House compound, the mall at the Tetteh Quarshie interchange
+    "job-600": {"radius": 130, "at": [3326.8, -5741.2], "name": "Job 600", "osm": ["way/25413948"], "grounds": True},
+    "parliament-house": {"radius": 130, "at": [3326.3, -5883.1], "name": "Parliament House of Ghana", "osm": ["way/25413931"], "grounds": True},
+    "accra-mall": {"radius": 200, "at": [5178.9, 1337.8], "name": "Accra Mall", "osm": ["relation/8418096"], "grounds": True},
+    # Parliament House's twin across the drive (OSM's unnamed square; its "Banquet Hall" name is on a small building)
+    "banquet-hall": {"radius": 80, "at": [3192.8, -5764.9], "name": "State Banquet Hall", "osm": ["way/881616803"], "grounds": True},
+    # more of the city's iconic buildings (Kobina, 22 Oct 2026: "identify other iconic building and build them")
+    "perez-dome": {"radius": 100, "at": [1270.6, -365.1], "name": "Perez Dome, Perez Chapel International", "osm": ["way/403277958"], "grounds": True},
+    "james-fort": {"radius": 90, "at": [984.5, -8433.7], "name": "James Fort", "osm": ["way/177958818"], "grounds": True},
+    "national-museum": {"radius": 80, "at": [1497.0, -5448.0], "name": "National Museum of Ghana", "osm": ["way/187124244"], "grounds": True},
+    "action-chapel": {"radius": 130, "at": [6128.7, 1724.4], "name": "Action Chapel International Prayer Cathedral", "osm": ["way/169117992"], "grounds": True},
+    "ussher-fort": {"radius": 80, "at": [1295.0, -7895.0], "name": "Ussher Fort", "osm": ["way/776059839", "way/776059838", "way/776442380", "way/776442379", "way/776442381", "way/776442382"], "grounds": True},
+    "qodesh": {"radius": 170, "at": [-1124.7, -2439.6], "name": "The Qodesh, Lighthouse Chapel International", "osm": ["way/514527353"], "grounds": True},
+    # two Kingdom Halls of Jehovah's Witnesses near Tabora that Kobina linked (22 Oct 2026): Lapaz (OSM way 1232068400)
+    # and Okaiman (not in OSM; Open Buildings has it)
+    "jw-lapaz": {"radius": 50, "at": [-3784.0, -412.1], "name": "Kingdom Hall of Jehovah's Witnesses, Lapaz", "osm": ["way/1232068400"], "grounds": True},
+    "jw-okaiman": {"radius": 50, "at": [-4497.7, 789.4], "name": "Okaiman Kingdom Hall of Jehovah's Witnesses", "osm": [], "grounds": True},
+    # the next iconic buildings (Kobina, 22 Oct 2026: "build out other buildings"); four were specs in src/hero/areas
+    # (boxes) and become models: the Conference Centre and the Kempinski (ministries.ts), the Movenpick
+    # (independenceAve.ts), Holy Trinity Cathedral (cbd.ts)
+    "aicc": {"radius": 130, "at": [2957.7, -6161.0], "name": "Accra International Conference Centre", "osm": ["way/25414035"], "grounds": True},
+    "kempinski": {"radius": 190, "at": [2480.0, -6160.0], "name": "Kempinski Hotel Gold Coast City",
+                  "osm": ["way/601291993", "way/601291983", "way/601291991"], "grounds": True},
+    "kotoka-t1t2": {"radius": 180, "at": [5405.0, -275.0], "name": "Kotoka International Airport Terminals 1 and 2",
+                    "osm": ["way/369427336", "way/369427338"], "grounds": True},
+    "holy-trinity": {"radius": 60, "at": [1552.3, -7593.2], "name": "Holy Trinity Cathedral, Accra", "osm": ["way/546664046"], "grounds": True},
+    "icgc-christ-temple": {"radius": 220, "at": [-1120.0, -6100.0], "name": "ICGC Christ Temple",
+                           "osm": ["way/251497742", "way/1065884718", "way/879762031", "way/881017870", "way/1003273598"], "grounds": True},
+    "la-palm": {"radius": 310, "at": [8564.0, -5271.3], "name": "La-Palm Royal Beach Hotel", "osm": ["way/175996170"], "grounds": True},
+    "movenpick": {"radius": 110, "at": [1918.0, -6120.0], "name": "Movenpick Ambassador Hotel", "osm": ["way/169866119", "way/175996663"], "grounds": True},
 }
 
 

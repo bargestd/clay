@@ -362,6 +362,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 784.8
 },
 {
+"n": "Action Chapel International Prayer Cathedral",
+"x": 6128.7,
+"y": 1724.4
+},
+{
 "n": "Adabraka Basic School",
 "x": 635.2,
 "y": -5104.2
@@ -1518,8 +1523,8 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 },
 {
 "n": "Holy Trinity Cathedral",
-"x": 1554.0,
-"y": -7592.4
+"x": 1552.3,
+"y": -7593.2
 },
 {
 "n": "Home Science",
@@ -1570,6 +1575,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "IBM",
 "x": -2785.1,
 "y": -1213.2
+},
+{
+"n": "ICGC Christ Temple",
+"x": -1120.0,
+"y": -6100.0
 },
 {
 "n": "IPMC Technology Center",
@@ -1645,6 +1655,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "J.H. Kwabena Nketia Archives",
 "x": 4289.7,
 "y": 4444.7
+},
+{
+"n": "James Fort",
+"x": 984.5,
+"y": -8433.7
 },
 {
 "n": "James Quartey Building",
@@ -1728,13 +1743,18 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 },
 {
 "n": "Kempinski Hotel Gold Coast City",
-"x": 2446.0,
-"y": -6109.1
+"x": 2480.0,
+"y": -6160.0
 },
 {
 "n": "Kia Motors",
 "x": -538.4,
 "y": -5633.6
+},
+{
+"n": "Kingdom Hall of Jehovah's Witnesses, Lapaz",
+"x": -3784.0,
+"y": -412.1
 },
 {
 "n": "Kings",
@@ -1777,6 +1797,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -8249.0
 },
 {
+"n": "Kotoka International Airport Terminals 1 and 2",
+"x": 5405.0,
+"y": -275.0
+},
+{
 "n": "Kpogas Furniture",
 "x": -4491.4,
 "y": -3364.6
@@ -1803,8 +1828,8 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 },
 {
 "n": "La-Palm Royal Beach Hotel",
-"x": 8525.6,
-"y": -5257.4
+"x": 8564.0,
+"y": -5271.3
 },
 {
 "n": "La-Palm Royal Beach Hotel gate",
@@ -2068,8 +2093,8 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 },
 {
 "n": "Movenpick Ambassador Hotel",
-"x": 1913.1,
-"y": -6146.2
+"x": 1918.0,
+"y": -6120.0
 },
 {
 "n": "MultiChoice Ghana",
@@ -2117,9 +2142,19 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": -1760.3
 },
 {
+"n": "National Cathedral of Ghana",
+"x": 2789.2,
+"y": -5738.2
+},
+{
 "n": "National Investment Bank",
 "x": 4833.9,
 "y": -1147.3
+},
+{
+"n": "National Museum of Ghana",
+"x": 1497.0,
+"y": -5448.0
 },
 {
 "n": "National Petroleum Authority",
@@ -2237,6 +2272,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 6956.9
 },
 {
+"n": "Okaiman Kingdom Hall of Jehovah's Witnesses",
+"x": -4497.7,
+"y": 789.4
+},
+{
 "n": "Old law faculty",
 "x": 4263.1,
 "y": 4739.2
@@ -2287,6 +2327,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 6775.3
 },
 {
+"n": "Parliament House of Ghana",
+"x": 3326.3,
+"y": -5883.1
+},
+{
 "n": "Penta Hotel",
 "x": 4321.3,
 "y": -4918.4
@@ -2295,6 +2340,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Perez Chapel International",
 "x": -4230.9,
 "y": -3510.1
+},
+{
+"n": "Perez Dome, Perez Chapel International",
+"x": 1270.6,
+"y": -365.1
 },
 {
 "n": "Petrobay",
@@ -2732,6 +2782,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "y": 8914.8
 },
 {
+"n": "State Banquet Hall",
+"x": 3192.8,
+"y": -5764.9
+},
+{
 "n": "Steam Oil",
 "x": 7904.3,
 "y": -4065.6
@@ -2840,6 +2895,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "The Palms by Eagles",
 "x": 4827.7,
 "y": -1040.0
+},
+{
+"n": "The Qodesh, Lighthouse Chapel International",
+"x": -1124.7,
+"y": -2439.6
 },
 {
 "n": "The Signature",
@@ -3125,6 +3185,11 @@ export const HERO_NAMES: { n: string; x: number; y: number }[] = [
 "n": "Urbano Hotel",
 "x": 4316.9,
 "y": -4957.5
+},
+{
+"n": "Ussher Fort",
+"x": 1295.0,
+"y": -7895.0
 },
 {
 "n": "Vanguard Heights",

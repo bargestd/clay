@@ -10,6 +10,8 @@ Materials carry their look in their names, read by the runtime and drawn with th
 (src/render/heroMaterial.ts), so landmarks get the same detail, weathering and night lighting as the authored streets:
   op_<finish>_<rrggbb>[_r<roughness%>][_m<metalness%>][_w<wear%>]   opaque; finish: render concrete acp stone tile brick
                                                                     metal precast louvre ribbed panel pitch turf
+                                                                    wood (the props kit's timber scan, the canoes' insides,
+                                                                    tinted to the colour)
                                                                     lawn (the grass shader's colour, src/render/grassGlsl.ts,
                                                                     and the grass blades stand on it: src/render/grass.ts)
   gl_<rrggbb>_<reflectivity%>[_rooms]                               glass (rooms: interiors behind it)
@@ -498,6 +500,25 @@ def write_flags(lid: str, flags) -> None:
     rows = [{k: (round(v, 3) if isinstance(v, float) else v) for k, v in f.items() if k in keep} for f in flags]
     out.write_text(json.dumps(rows, separators=(",", ":")) + "\n")
     print(f"{lid}: {len(rows)} flags for the game's flag asset")
+
+
+def write_hedges(lid: str, site_data: dict, hedges) -> None:
+    """The site's hedges, drawn by the game's hedges (src/gen/hedges.ts) with the editor's: (points [(x, y), ...] in the
+    site's metres, height, width, plant, shape, trim, flowers, lift). plant: HEDGE_PLANTS in src/data/worldEdits.ts (0
+    golden duranta, 1 ficus, 2 ixora, 3 bougainvillea, 4 acalypha, 5 hibiscus, 6 croton); shape 0 box, 1 rounded, 2
+    tapered; trim 0 loose .. 1 clipped flat; flowers 0..1; lift: metres the hedge's ground is over the terrain (a bank
+    the model raises, which must then follow the terrain: drape_*). tools/hero/landmark_registry.py puts them in the
+    registry."""
+    ax, ay = site_data["anchor"]
+    out = []
+    for k, (pts, h, w, plant, shape, trim, flowers, lift) in enumerate(hedges):
+        rec = {"id": f"lm:{lid}:{k}", "pts": [[round(ax + x, 2), round(ay + y, 2)] for x, y in pts], "h": h, "w": w,
+               "plant": plant, "shape": shape, "trim": trim, "flowers": flowers}
+        if lift:
+            rec["lift"] = round(lift, 2)
+        out.append(rec)
+    (ROOT / "blender/sites" / f"{lid}-hedges.json").write_text(json.dumps(out, separators=(",", ":")) + "\n")
+    print(f"{lid}: {len(out)} hedges handed to the game's hedges")
 
 
 def frame_of(a, b):

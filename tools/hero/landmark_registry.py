@@ -58,6 +58,19 @@ MODELS = {
                      "w1338018707", "w1338018708", "w1338018709", "w1210009229", "w1210009230"],
         # parked aircraft were detected as buildings on the aprons
         "clear": ["w1250943682", "w1250943683"],
+        # (rebuilt 22 Oct 2026 from Kobina's pictures) Open Buildings pieces the model now draws: a stray block under the
+        # departures curb, the CIP hall's west porch, the stair box at the north-west mosaic box; and one under the
+        # viaduct's deck at the frontage's south end (the deck as seen from above)
+        "drop": ["ob@5161.2,-848.7", "ob@5146.7,-940.3", "ob@5216.7,-795.9", "ob@5134.4,-919.7"],
+        # the generated sheet walls that hugged the old outline: along the pier's apron face, round the processor's front
+        # corners, at the pier's north end
+        "nowalls": [[-40, -200, -20, -180], [-60, -180, -20, -160], [-60, -160, 0, -140], [-60, -140, -40, -120], [-20, -140, 0, -120],
+                    [-60, -120, 20, -100], [-40, -100, 20, -80], [-20, -80, 20, -60], [-60, -60, 40, -40], [-100, -40, -40, -20],
+                    [20, -40, 40, -20], [-100, -20, -60, 0], [20, -20, 60, 0], [40, 0, 60, 20], [40, 20, 60, 40], [60, 40, 80, 60],
+                    [-60, 60, -40, 80], [60, 60, 80, 80], [-60, 80, -20, 100], [60, 80, 100, 100], [80, 100, 100, 120],
+                    [60, 120, 120, 140], [60, 140, 80, 160], [100, 140, 120, 160], [60, 160, 120, 180],
+                    # (22 Oct 2026) a plot's wall under the viaduct's deck at the frontage's south end
+                    [-110, -35, -90, -15]],
     },
     "world-trade-centre": {
         "site": "world-trade-centre", "name": "World Trade Centre Accra (tower and annex)",
@@ -187,6 +200,66 @@ MODELS = {
                                     "ob@6483.5,-6147.0", "ob@6502.2,-6137.8", "ob@6509.2,-6129.3", "ob@6518.4,-6143.6",
                                     "ob@6524.3,-6138.7", "ob@6532.7,-6135.3"],
                            "nowalls": [[-40, -33, 45, 32]]},
+    # the National Cathedral of Ghana as designed (Kobina's renders and site plan, 21 Oct 2026): the site is OSM's
+    # construction area from the Ridge roundabout to Haile Selassie Street, cleared of every footprint and generated wall
+    # (the old bungalows are gone); the model has its podium, plazas, gardens and tower
+    "national-cathedral": {
+        "site": "national-cathedral", "name": "National Cathedral of Ghana", "replaces": [], "clear": ["w1109043804"],
+        "nowalls": [[120, -200, 180, -180], [100, -180, 200, -160], [80, -160, 220, -140], [60, -140, 220, -120],
+                    [40, -120, 220, -100], [20, -100, 200, -80], [0, -80, 160, -60], [-20, -60, 140, -40],
+                    [-40, -40, 120, -20], [-80, -20, 100, 0], [-100, 0, 80, 20], [-120, 20, 60, 40], [-140, 40, 40, 60],
+                    [-160, 60, 20, 80], [-180, 80, 0, 100], [-200, 100, -40, 120], [-220, 120, -60, 140],
+                    [-220, 140, -80, 160], [-220, 160, -100, 180], [-200, 180, -120, 200], [-200, 200, -140, 220],
+                    [-180, 220, -160, 240]],
+    },
+    # Job 600 (OSM's slab); Open Buildings has its left stair tower again 15 m in front of the slab at the mast's height
+    # (67 m), which stood as a dark tower before it
+    "job-600": {"site": "job-600", "name": "Job 600", "replaces": ["w25413948"], "drop": ["ob@3273.0,-5725.1"]},
+    # Parliament House: the chamber's pavilion and its annex (way 25413931), the white front building on the forecourt
+    # (way 584458750), the forecourt's clock tower (Open Buildings has its base, 3 m) and fountains
+    "parliament-house": {"site": "parliament-house", "name": "Parliament House of Ghana", "replaces": ["w25413931", "w584458750"],
+                         "drop": ["ob@3255.9,-5821.3"], "grounds": [[-152, -2, -20, 132]]},
+    # the State Banquet Hall, Parliament's twin pavilion across the drive (way 881616803)
+    "banquet-hall": {"site": "banquet-hall", "name": "State Banquet Hall", "replaces": ["w881616803"]},
+    # Accra Mall (relation 8418096): the arcades, the Shoprite and NE blocks' barrels, the cinema box, both towers
+    # (22 Oct 2026, Kobina: "not seated on the correct ground shape and the entrances+gates and car parks are not that
+    # good") level blocks on its own graded ground (blender/sites/accra-mall-ground.json), the forecourts, terraces, car
+    # parks, fence and gates; the north car park's cabin is modelled
+    "accra-mall": {"site": "accra-mall", "name": "Accra Mall", "replaces": ["r8418096"], "drop": ["ob@5158.6,1483.2"],
+                   "nowalls": [[-110, -120, -30, -100], [-170, -100, 10, -80], [-170, -80, 30, -60], [-170, -60, 50, -40], [-150, -40, 70, -20],
+                               [-130, -20, 90, 0], [-130, 0, 110, 20], [-110, 20, 130, 40], [-110, 40, 110, 60], [-90, 60, 110, 80],
+                               [-70, 80, 110, 100], [-70, 100, 110, 120], [-50, 120, 110, 140], [-30, 140, 50, 160], [-10, 160, 30, 180]],
+                   "grounds": [[-180, -119, 127, 190]]},
+    # Action Chapel International's Prayer Cathedral, Spintex Road (22 Oct 2026); its annexes, terrace and forecourt (Open Buildings pieces) and its grounds
+    "action-chapel": {"site": "action-chapel", "name": "Action Chapel International Prayer Cathedral", "replaces": ["w169117992"], "drop": ["ob@6118.8,1680.1", "ob@6163.7,1693.7", "ob@6128.7,1667.7", "ob@6150.0,1661.0", "ob@6099.0,1710.4", "ob@6095.0,1725.6", "ob@6165.1,1714.9", "ob@6158.0,1738.9"], "grounds": [[-49, -90, 62, 47]]},
+    # the National Museum of Ghana (1957), Barnes Road (22 Oct 2026); its own fence, lawns and paths
+    "national-museum": {"site": "national-museum", "name": "National Museum of Ghana", "replaces": ["w187124244"], "nowalls": [[-73, -44, -40, 13], [-40, -43.2, 47, 13], [-42.5, 13, 47, 36.35], [-59, 13, -42.5, 34.5], [30, -62, 44, -43.2], [30, 36.35, 44, 58]], "grounds": [[-16, -50, 41, 40]]},
+    # the Perez Dome, Perez Chapel International, Dzorwulu (22 Oct 2026); its paved compound is open to the service roads
+    "perez-dome": {"site": "perez-dome", "name": "Perez Dome, Perez Chapel International", "replaces": ["w403277958"], "nowalls": [[-53, -55, -12, 16], [-53, 12, 14, 52], [10, 13, 31, 52], [29, -21, 48, 14], [-16, -55, 48, -17]], "grounds": [[-66.3, -60.2, 48.3, 53.6]]},
+    # James Fort (1673), Jamestown (22 Oct 2026): the fort on its rocks, the prison yard's walls and blocks
+    "james-fort": {"site": "james-fort", "name": "James Fort", "replaces": ["w177958818", "w777917235", "w777917232", "w880987959"], "nowalls": [[-8, -40, 8, -32], [-32, -32, -24, -24], [-8, -32, 16, -24], [-40, -24, 24, -16], [-40, -16, 32, -8], [-40, -8, 32, 0], [-40, 0, 40, 8], [-40, 8, 32, 16], [-32, 16, 24, 24], [-24, 24, 16, 32], [-24, 32, 8, 40], [-24, 40, 8, 48], [-24, 48, 8, 56], [-16, 56, 8, 64], [-16, 64, 0, 72], [-8, 72, 0, 80], [-8, 80, 0, 88]], "grounds": [[-41, 0, 4, 84]]},
+    # Ussher Fort (Dutch, 1649, rebuilt 1839), High Street (22 Oct 2026): OSM has it only in pieces; the model draws them and the yards
+    "ussher-fort": {"site": "ussher-fort", "name": "Ussher Fort", "replaces": ["w776059839", "w776059838", "w776442380", "w776442379", "w776442381", "w776442382", "w776059828", "w776059829", "w776059830"], "drop": ["ob@1248.4,-7918.8", "ob@1256.3,-7910.1", "ob@1269.6,-7895.3", "ob@1333.2,-7891.4"], "nowalls": [[-32, -48, -24, -40], [-40, -40, -16, -32], [-56, -32, -8, -24], [8, -32, 16, -24], [-56, -24, 24, -16], [-56, -16, 24, -8], [-48, -8, 32, 0], [-40, 0, 40, 8], [-32, 8, 40, 16], [-24, 16, 32, 24], [-16, 24, 16, 32], [-8, 32, 8, 40]], "grounds": [[-46, -32, 30, 22]]},
+    # the Qodesh, Lighthouse Chapel International's headquarters, North Kaneshie (22 Oct 2026): the hall, the chapels and the street range with its gatehouses and spire; the site's radius takes in the range's south end
+    "qodesh": {"site": "qodesh", "name": "The Qodesh, Lighthouse Chapel International", "replaces": ["w514527353", "w615188108", "w615188107", "w615188109", "w514527352"], "drop": ["ob@-1069.4,-2407.3", "ob@-1052.3,-2451.2", "ob@-1041.5,-2486.0", "ob@-1033.2,-2527.5", "ob@-1028.6,-2569.0"], "nowalls": [[30, -60, 92, 86], [86, -110, 104, -60], [86, -148, 109, -110], [-22, -100, 8, -40]], "grounds": [[-48, -115, 90, 56], [55, -149, 110, 84]]},
+    # the Kingdom Hall of Jehovah's Witnesses at Lapaz, Nii Okaiman West Main Rd (Kobina's link, 22 Oct 2026); its forecourt is open, its own wall on Anorhuma Street
+    "jw-lapaz": {"site": "jw-lapaz", "name": "Kingdom Hall of Jehovah's Witnesses, Lapaz", "replaces": ["w1232068400"], "nowalls": [[-17.0, -10.0, -5.7, 1.9], [-13.6, -1.0, -2.4, 10.8], [-9.1, -12.5, 0.8, -1.0], [-5.7, -3.5, 4.2, 7.8], [-2.6, -15.0, 7.4, -3.5], [0.8, -6.0, 10.7, 5.4], [-10.2, 8.8, -3.4, 14.6]], "grounds": [[-16.8, -15.7, 10.3, 9.4]]},
+    # the Okaiman Kingdom Hall of Jehovah's Witnesses, Esi Ahoofe Link (Kobina's link, 22 Oct 2026), in its 2026 cream; not in OSM, Open Buildings has it; its own fence, gates and walls
+    "jw-okaiman": {"site": "jw-okaiman", "name": "Okaiman Kingdom Hall of Jehovah's Witnesses", "replaces": [], "drop": ["ob@-4497.7,789.4"], "nowalls": [[-20.1, -14.4, -8.4, -2.1], [-23.8, -5.3, -12.1, 7.0], [-12.1, -11.2, -1.0, 0.9], [-15.8, -2.1, -4.7, 10.0], [-4.7, -8.2, 6.4, 3.9], [-8.4, 0.9, 2.7, 13.0], [2.7, -5.2, 14.8, 7.3], [-1.0, 3.9, 11.1, 16.4]], "grounds": [[-24.1, -13.6, 14.0, 18.4]], "extent": 20},
+    # (22 Oct 2026, batch 2) the hotel and The Galleria; its specs in ministries.ts went
+    "kempinski": {"site": "kempinski", "name": "Kempinski Hotel Gold Coast City", "replaces": ["w601291993", "w601291983", "w601291991"], "nowalls": [[-80, -36, 62, 88], [-28, -97, 80, -36]], "grounds": [[-62, -29, -8, -2]]},
+    # (22 Oct 2026, batch 2) the Anglican cathedral and its tower; its specs in cbd.ts went
+    "holy-trinity": {"site": "holy-trinity", "name": "Holy Trinity Cathedral", "replaces": ["w546664046", "p775888068", "p1443189771"], "nowalls": [[-18.2, -21.0, -2.2, -7.7], [-31.3, -11.8, -15.3, 1.4], [-15.3, -16.9, 1.3, -2.8], [-28.4, -7.7, -11.9, 6.3], [-15.1, -12.6, 7.8, 7.7], [-9.4, -4.4, 13.5, 15.9], [-3.7, 3.8, 20.4, 25.7]], "grounds": [[-22.3, -14.7, -11.2, -4.9], [-31.3, -9.0, -19.4, 1.4], [-19.4, -10.6, -8.3, -0.8], [-28.4, -4.9, -16.5, 5.5], [-15.4, -6.6, 1.0, 11.5], [-6.2, 6.5, 9.6, 23.8]]},
+    # (22 Oct 2026, batch 2) the bent slab, the balcony drum and the podium; its spec in independenceAve.ts went
+    "movenpick": {"site": "movenpick", "name": "Movenpick Ambassador Hotel", "replaces": ["w169866119", "w175996663"], "nowalls": [[-80, -110, 70, 72]]},
+    # (22 Oct 2026, batch 2) the old terminals, the landside block and pavilion, the old tower, the arrivals shed
+    "kotoka-t1t2": {"site": "kotoka-t1t2", "name": "Kotoka International Airport Terminals 1 and 2", "replaces": ["w369427338", "w369427336", "w369427337", "w579949088", "w493875244", "w1218836852", "w1218836853", "w579948584"], "drop": ["ob@5346.4,-303.6", "ob@5379.1,-250.3"], "nowalls": [[-110.6, -177.7, 13.6, -37.5], [-65.7, -70.8, 50.4, 50.1], [-125.1, -39.1, -56.3, 30.8], [-2.0, 19.6, 71.5, 115.0], [-45.7, -194.7, 18.8, -153.1], [30.9, -16.0, 87.5, 13.9], [-87.6, -202.1, -40.7, -157.3]], "grounds": [[-108.9, -153.0, -13.3, 27.6], [-123.1, -34.8, -61.1, 27.6], [5.3, 46.8, 36.7, 112.4]]},
+    # (22 Oct 2026, batch 2) the ziggurat on its raised terrace; its spec in ministries.ts went
+    "aicc": {"site": "aicc", "name": "Accra International Conference Centre", "replaces": ["w25414035"], "drop": ["ob@2960.0,-6112.3", "ob@2990.0,-6213.4", "ob@2942.5,-6215.1"], "nowalls": [[0, -100, 14, -80], [-23, -80, 32, -60], [-45, -60, 50, -40], [-67, -40, 68, -20], [-87, -20, 86, 0], [-86, 0, 100, 20], [-68, 20, 97, 40], [-50, 40, 75, 60], [-32, 60, 52, 80], [-14, 80, 30, 100], [4, 100, 8, 120]], "grounds": [[-76, -75, 96, 97]]},
+    # (22 Oct 2026, batch 2) the main building, chalets, pool, village and grounds; the gate is la-palm-gate; its spec in laLabadi.ts went
+    "la-palm": {"site": "la-palm", "name": "La-Palm Royal Beach Hotel", "replaces": ["w175996170", "w175996162", "w175996158", "w175996160", "w175996168", "w175996177", "w1143170187", "w175996164", "w175996182", "w175996166", "w1143170188", "w175996183", "w175996179", "w527598419", "w527598420", "w527598421", "w527598422"], "drop": ["ob@8531.2,-5359.2", "ob@8549.1,-5360.5", "ob@8542.5,-5373.9", "ob@8569.7,-5359.8", "ob@8544.9,-5346.0", "ob@8584.9,-5292.3", "ob@8567.6,-5291.5", "ob@8594.4,-5366.8", "ob@8698.9,-5204.7", "ob@8688.8,-5195.3", "ob@8677.8,-5183.3"], "nowalls": [[-270, -203, -228, -156], [-244, -203, -109, -136], [-125, -152, -6, -110], [-22, -126, 87, -75], [71, -91, 173, -48], [157, -64, 213, -20]], "grounds": [[-273, -196, 296, 135]]},
+    # (22 Oct 2026, batch 2) the auditorium, its extension and blocks, the Body Temple and the courts (site radius 220 m for the Body Temple)
+    "icgc-christ-temple": {"site": "icgc-christ-temple", "name": "ICGC Christ Temple", "replaces": ["w251497742", "w1065884718", "w1003273598", "w881017870", "w887586974", "w879762031"], "nowalls": [[-104, -129, -60, 42], [-60, -129, 50, 58]], "grounds": [[-104, -129, 50, 58], [-8, 139, 62, 205]]},
 }
 
 
@@ -219,6 +292,9 @@ def main() -> None:
         if extent.is_empty:
             e = m.get("extent", 10)
             extent = shapely.box(-e, -e, e, e)
+        # grounds the model lays out beyond its buildings (a forecourt, lawns): in its bounds, so nothing is planted there
+        for g in m.get("grounds", []):
+            extent = shapely.union_all([extent, shapely.box(*g)])
         replace = []
         for fp in s["footprints"]:
             g = poly(fp["rings"])
@@ -229,15 +305,20 @@ def main() -> None:
                 replace.append(fp["id"])
         minx, miny, maxx, maxy = extent.bounds
         ax, ay = s["anchor"]
+        # the hedges the script lays out (blender/landmarks/*.py A.write_hedges): the game's own, with the editor's
+        hf = ROOT / "blender/sites" / f"{mid}-hedges.json"
+        hedges = json.loads(hf.read_text()) if hf.exists() else []
         entries.append({"id": mid, "name": m["name"], "file": f"landmarks/{mid}.glb", "anchor": [ax, ay],
                         "bounds": [round(ax + minx - 20), round(ay + miny - 20), round(ax + maxx + 20), round(ay + maxy + 20)],
                         "replace": sorted(replace), **({"ground": m["ground"]} if "ground" in m else {}),
                         **({"low": f"landmarks/{mid}-low.glb"} if m.get("low") else {}),
-                        **({"noWalls": [[ax + r[0], ay + r[1], ax + r[2], ay + r[3]] for r in m["nowalls"]]} if "nowalls" in m else {})})
+                        **({"noWalls": [[ax + r[0], ay + r[1], ax + r[2], ay + r[3]] for r in m["nowalls"]]} if "nowalls" in m else {}),
+                        **({"hedges": hedges} if hedges else {})})
         print(f"{mid}: replaces {len(replace)} shipped footprints")
     out = ROOT / "src/hero/landmarks.gen.ts"
     out.write_text("// Generated by tools/hero/landmark_registry.py: hand-built landmark models (blender/landmarks/*.py) and the shipped\n"
                    "// footprints each replaces. Do not edit by hand.\n"
+                   "import type { HedgeLine } from '../data/worldEdits';\n\n"
                    "export interface LandmarkEntry {\n"
                    "  id: string; name: string; file: string; anchor: [number, number]; bounds: [number, number, number, number]; replace: string[];\n"
                    "  /** where the model's ground level is sampled, metres from the anchor (default the anchor) */\n"
@@ -246,6 +327,8 @@ def main() -> None:
                    "  noWalls?: [number, number, number, number][];\n"
                    "  /** a low-poly version drawn on Low and Medium: a place missing from the building data */\n"
                    "  low?: string;\n"
+                   "  /** its hedges, drawn by the game's hedges with the editor's (src/render/lines.ts linesFor) */\n"
+                   "  hedges?: HedgeLine[];\n"
                    "}\n\n"
                    f"export const LANDMARKS: LandmarkEntry[] = {json.dumps(entries, indent=2)};\n")
     print(f"wrote {out.relative_to(ROOT)}")

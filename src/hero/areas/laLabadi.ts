@@ -16,9 +16,8 @@ const frame = (id: string, floors: number): HeroSpec => ({
 });
 
 const specs: HeroSpec[] = [
-  // La-Palm Royal Beach Hotel. ref: Commons "La-Palm Royal Beach Hotel 01.jpg" to "04.jpg" (daSupremo, CC BY-SA 4.0,
-  // 2022): two and three storeys of white render under terracotta tile hip roofs, bands of glass in grey frames.
-  resort('w175996170', 'La-Palm Royal Beach Hotel', '#b5583a'),
+  // The La-Palm Royal Beach Hotel is hand-built with its chalets, pool and village (blender/landmarks/la_palm.py,
+  // 22 Oct 2026).
   // Labadi Beach Hotel. ref: Commons "Labadi Beach Hotel - panoramio.jpg" (seppotuomas, CC BY-SA 3.0) and "Labadi Beach
   // Hotel pool 2015.jpg" (Mina Legend, CC BY 2.0): low white blocks under dark brown tile roofs in a garden.
   resort('w527598411', 'Labadi Beach Hotel', '#5a3d33'),

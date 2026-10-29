@@ -82,12 +82,12 @@ export function buildHedges(list: Indexed<HedgeLine>[], rect: readonly [number, 
     const lump = (1 - trim) * 0.16 * Math.min(H, 2 * hw) + 0.012, seed = il.seed % 10007;
     const P = shape.length, u0 = (seed % 997) * 0.53;
     const n2 = outlineNormals(shape, hw, H);
-    const plant = Math.min(31, Math.max(0, l.plant | 0)), flowers = Math.min(1, Math.max(0, l.flowers));
+    const plant = Math.min(31, Math.max(0, l.plant | 0)), flowers = Math.min(1, Math.max(0, l.flowers)), lift = l.lift ?? 0;
     const attrs = [plant, Math.round(flowers * 255), Math.round(trim * 255)];
     /** the section at `st` (a station, or a point between two): its outline's points (o, z), and its ground */
     const section = (st: Station) => {
-      const gl = terrain.heightAt(st.x + st.nx * st.m * hw, st.y + st.ny * st.m * hw), gr = terrain.heightAt(st.x - st.nx * st.m * hw, st.y - st.ny * st.m * hw);
-      const g = terrain.heightAt(st.x, st.y), foot = Math.min(gl, gr, g), u = st.u + u0;
+      const gl = terrain.heightAt(st.x + st.nx * st.m * hw, st.y + st.ny * st.m * hw) + lift, gr = terrain.heightAt(st.x - st.nx * st.m * hw, st.y - st.ny * st.m * hw) + lift;
+      const g = terrain.heightAt(st.x, st.y) + lift, foot = Math.min(gl, gr, g), u = st.u + u0;
       const tall = 1 + (lump / H) * noise1(u * 0.9, seed) * 1.4;
       const o: number[] = [], z: number[] = [];
       for (let k = 0; k < P; k++) {

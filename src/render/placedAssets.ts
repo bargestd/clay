@@ -11,11 +11,12 @@ import * as THREE from 'three';
 import { assetStore, type AssetDef } from '../editor/vendor/sculptor/modules/assets/assetRegistry';
 import type { AssetFile, AssetPlace } from '../data/worldEdits';
 import type { TerrainSampler } from '../gen/terrainSampler';
+import { DATA_ROOT } from '../data/manifest';
 import { memory } from '../stream/memory';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { Kit, L } from './kit/build';
-import { FLOAT_NORMAL, FLOAT_PARS, FLOAT_VERTEX, buoyOn, kitMaterial, kitTextures } from './kit/material';
-import { drawnAsset, folded, placementMatrix, BLOCK, type BatchData, type MatData, type PartData, type Slot, type TemplateData } from './assetGeo';
+import { FLOAT_FRAG_PARS, FLOAT_MARK, FLOAT_NORMAL, FLOAT_PARS, FLOAT_VERTEX, buoyOn, kitMaterial, kitTextures } from './kit/material';
+import { drawnAsset, floatDraft, folded, placementMatrix, BLOCK, FLOATER, type BatchData, type MatData, type PartData, type Slot, type TemplateData } from './assetGeo';
 import { place } from './placeWorker';
 import { hash32 } from '../core/hash';
 import { CANOE_FLAGS } from './kit/models';
@@ -78,6 +79,20 @@ export class PlacedAssets {
   buoyGen = 0;
   /** how many batches float (the page asks for their buoyancy only when some do) */
   get floating(): number { return this.floats.length; }
+  /** the floating batches' hulls' places (x, z a hull, three.js), in the order of their buoyancy */
+  hullXZ: Float32Array[] = [];
+  /** the placements afloat at the last build, and the height each one's model's origin floats at (its lift on top) */
+  private rests = new Map<string, number>();
+  /** called after each build (the editor puts the gizmo of what floats at its height) */
+  onBuilt: (() => void) | null = null;
+  /** where a placement afloat floats at rest (the height of its model's origin, before its lift); undefined: it does
+   *  not float (on land, made not to, or not built yet) */
+  restOf(id: string): number | undefined { return this.rests.get(id); }
+  /** the placement as drawn: afloat, at its height on the water */
+  private drawnAs(p: AssetPlace): AssetPlace {
+    const r = p.buoyant === false ? undefined : this.rests.get(p.id);
+    return r === undefined ? p : { ...p, abs: r };
+  }
 
   /** the floating batches' heave, pitch, roll (and their rates) from the place worker: the arrays swapped in */
   setBuoy(gen: number, r: { a: Float32Array; v: Float32Array }[]): void {
@@ -140,7 +155,7 @@ export class PlacedAssets {
   template(id: string): Promise<Template | null> {
     let t = this.templates.get(id);
     if (t) return t;
-    const def = assetStore.get(id) as AssetDef | undefined;
+    const def = (assetStore.get(id) ?? carDef(id)) as AssetDef | undefined;
     t = (async (): Promise<Template | null> => {
       if (id.startsWith('accra/') || def?.kind === 'procedural') await kitTextures(this.renderer, this.kitTex);
       const d = await place<TemplateData | null>({ type: 'template', asset: id, def: def ? { kind: def.kind, proto: def.proto, url: def.url ? new URL(def.url, location.href).href : undefined, category: def.category } : null,
@@ -172,12 +187,24 @@ export class PlacedAssets {
     const data = await place<BatchData[]>({ type: 'batches', list, gen });
     const next = new THREE.Group(), owners = new Map<THREE.InstancedMesh, string[]>(), batches: Batch[] = [];
     const floats: { a: THREE.InstancedBufferAttribute; v: THREE.InstancedBufferAttribute }[] = [];
+    const hulls: Float32Array[] = [];
+    const rests = new Map<string, number>();
     let bytes = 0, count = 0;
     const flags: FlagRec[] = [];
     for (const b of data) {
+      if (b.rest) b.ids.forEach((id, k) => { if (b.rest![k] === b.rest![k]) rests.set(id, b.rest![k]); });
       // (a floating batch's buoyancy, in the order the worker has the hulls: one pair of attributes for its parts)
       const fa = b.float && b.fl ? { a: new THREE.InstancedBufferAttribute(new Float32Array(b.ids.length * 4), 4), v: new THREE.InstancedBufferAttribute(new Float32Array(b.ids.length * 3), 3) } : null;
-      if (fa) { fa.a.setUsage(THREE.DynamicDrawUsage); fa.v.setUsage(THREE.DynamicDrawUsage); floats.push(fa); }
+      // (and each one's waterline in its model's frame: its draft less its lift, through its stretch; kit/material.ts
+      // FLOAT_MARK)
+      const wl = fa ? new THREE.InstancedBufferAttribute(Float32Array.from(b.ids, (_, k) => {
+        const e = b.m, o = k * 16, sy = Math.hypot(e[o + 4], e[o + 5], e[o + 6]) || 1, dz = b.rest ? e[o + 13] - b.rest[k] : 0;
+        return ((floatDraft(b.asset) ?? 0.25) - (Number.isFinite(dz) ? dz : 0)) / sy;
+      }), 1) : null;
+      if (fa) {
+        fa.a.setUsage(THREE.DynamicDrawUsage); fa.v.setUsage(THREE.DynamicDrawUsage); floats.push(fa);
+        hulls.push(Float32Array.from({ length: b.ids.length * 2 }, (_, k) => b.fl![(k >> 1) * FLOATER + (k & 1)]));
+      }
       // a whole canoe's three flags: on its hull, riding its buoyancy (each canoe its designs, by where it lies)
       if (this.flagsOn && b.asset.startsWith('accra/canoe#')) {
         for (let k = 0; k < b.ids.length; k++) {
@@ -201,6 +228,7 @@ export class PlacedAssets {
           geometry = part.geometry.clone();
           geometry.setAttribute('aBuoy', fa.a);
           geometry.setAttribute('aBuoyV', fa.v);
+          geometry.setAttribute('aWL', wl!);
         }
         const mesh = new THREE.InstancedMesh(geometry, material, b.ids.length);
         if (geometry !== part.geometry) mesh.userData.ownGeometry = true;
@@ -232,6 +260,8 @@ export class PlacedAssets {
       if (c.userData.ownGeometry) (c as THREE.InstancedMesh).geometry.dispose();
     }
     this.floats = floats;
+    this.hullXZ = hulls;
+    this.rests = rests;
     this.buoyGen = gen;
     for (const c of [...next.children]) this.group.add(c);
     if (this.group.children.length) this.scene.add(this.group);
@@ -242,6 +272,7 @@ export class PlacedAssets {
     memory.add('assets', (this.bytes = bytes));
     this.lastX = NaN;
     if (this.flagsOn) this.onFlags?.(flags);
+    this.onBuilt?.();
   }
 
   private lastX = NaN;
@@ -267,7 +298,7 @@ export class PlacedAssets {
   moveLive(p: AssetPlace): void {
     const t = this.made.get(drawnAsset(p) ?? p.asset);
     if (!t) return;
-    const m = placementMatrix(p, t.boxA, t.fit, this.terrain, new THREE.Matrix4());
+    const m = placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, new THREE.Matrix4());
     for (const [mesh, ids] of this.owners) {
       const k = ids.indexOf(p.id);
       if (k < 0) continue;
@@ -295,7 +326,7 @@ export class PlacedAssets {
   boxNow(p: AssetPlace, out: THREE.Box3): boolean {
     const t = this.made.get(drawnAsset(p) ?? p.asset);
     if (!t || t.box.isEmpty()) return false;
-    out.copy(t.box).applyMatrix4(placementMatrix(p, t.boxA, t.fit, this.terrain, new THREE.Matrix4()));
+    out.copy(t.box).applyMatrix4(placementMatrix(this.drawnAs(p), t.boxA, t.fit, this.terrain, new THREE.Matrix4()));
     return true;
   }
   /** the models made so far */
@@ -330,6 +361,23 @@ export function registerAssetFiles(files: readonly AssetFile[]): void {
     { id: 'accra/placeholder', name: 'Placeholder box', category: 'Placeholders', icon: '⬜', kind: 'procedural', proto: 'placeholder', tags: ['placeholder', 'box', 'stand-in'] },
     ...files.map(importedDef),
   ]);
+}
+
+/** a car of public/data/v1/cars (tools/models/publish.py) placed as an asset (the editor's Assets panel, Cars:
+ *  src/editor/carLibrary.ts): `car/<id>` its full model, `car/<id>/lod1`, `car/<id>/lod2` its lower levels. Known by
+ *  the id alone (not listed in the library), so a saved placement draws in the game without the editor; real metres,
+ *  so placed with fit off */
+const CAR_ID = /^car\/([A-Za-z0-9._-]+)(?:\/lod(\d))?$/;
+export function parseCar(id: string): { car: string; level: number } | null {
+  const m = CAR_ID.exec(id);
+  return m ? { car: m[1], level: Number(m[2] ?? 0) } : null;
+}
+export const carAsset = (car: string, level: number): string => (level ? `car/${car}/lod${level}` : `car/${car}`);
+/** a car's model at a level, in the data folder's cars/ */
+export const carFile = (car: string, level: number): string => `${DATA_ROOT}cars/${car}/${car}${level ? `-lod${level}` : ''}.glb`;
+export function carDef(id: string): AssetDef | undefined {
+  const c = parseCar(id);
+  return c ? { id, name: id, category: 'Cars', icon: '🚗', kind: 'gltf', tags: ['car'], url: carFile(c.car, c.level) } : undefined;
 }
 
 /** a model imported in the editor, as a library entry */
@@ -368,7 +416,15 @@ function lookMaterial(shared: SharedUniforms, side: THREE.Side, float = false): 
           vPW = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vLook;\nvarying vec3 vPW;\n${STREETLIGHT_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float uNight;\nvarying vec4 vLook;\nvarying vec3 vPW;\n${STREETLIGHT_GLSL}
+        #ifdef LOOK_FLOAT
+        ${FLOAT_FRAG_PARS}
+        #endif`)
+      .replace('#include <dithering_fragment>', `#ifdef LOOK_FLOAT
+        ${FLOAT_MARK}
+        #else
+        #include <dithering_fragment>
+        #endif`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vLook.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vLook.y;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

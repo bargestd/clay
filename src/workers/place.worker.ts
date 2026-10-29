@@ -162,7 +162,7 @@ scope.onmessage = async (e: MessageEvent<PlaceRequest>) => {
         // (the floating batches' hulls, for their buoyancy: buoy.ts; the page's batches are this generation)
         const gen = Number((m as Record<string, unknown>).gen ?? 0);
         setFloaters(gen, b.filter((x) => x.float && x.fl).map((x) => x.fl!.slice()));
-        return reply(m.id, b, b.flatMap((x) => [x.m.buffer, ...(x.c ? [x.c.buffer] : []), ...(x.fl ? [x.fl.buffer] : [])]) as ArrayBuffer[]);
+        return reply(m.id, b, b.flatMap((x) => [x.m.buffer, ...(x.c ? [x.c.buffer] : []), ...(x.fl ? [x.fl.buffer] : []), ...(x.rest ? [x.rest.buffer] : [])]) as ArrayBuffer[]);
       }
       default: {
         const h = placeHandlers[m.type];

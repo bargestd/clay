@@ -75,7 +75,8 @@ view for roofs and plan where no photo shows them. Signage and lettering are lef
   seating and ramps the draped grass. A fix is proposed in `pipeline/accra_pipeline/terrain.py` (`flatten_stadiums`:
   pitches inside stadiums flat at the 10th percentile, 6 stadiums, 108 cells), reviewed by the terrain session; it needs
   your yes before `run terrain` and `pack terrain` (shared data).
-- **Kotoka Terminal 3** (`kotoka_t3.py`): the 375 m pier (service level, glazed gate level, curved roof with a skylight),
+- **Kotoka Terminal 3** (`kotoka_t3.py`; rebuilt 22 Oct 2026 from Kobina's pictures, see `kotoka-t3.md`: what follows is the
+  first version): the 375 m pier (service level, glazed gate level, curved roof with a skylight),
   the processor behind the forecourt, the two halls north and south, the steel-and-glass forecourt canopy on splayed
   columns over a departures deck, six fixed links with rotundas and telescopic bridges, the two arched walkway canopies.
   Aprons B and C are cleared of footprints (parked aircraft and bare concrete were detected as buildings). **Open:** the

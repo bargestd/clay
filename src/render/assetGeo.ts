@@ -37,13 +37,17 @@ export interface BatchData {
   scale: number;
   /** afloat: each instance's hull for its buoyancy (src/gen/place/buoy.ts FLOATER numbers each) */
   fl?: Float32Array;
+  /** afloat: each instance's height at rest (m: where its model's origin floats, the water's level less its draft;
+   *  its `dz` goes on top), for the editor's gizmo and box */
+  rest?: Float32Array;
 }
 
 export const BLOCK = 500;
 
-/** what floats, and how deep it sits (m): the props kit's canoes and Clay's mooring buoy */
+/** what floats, and how deep it sits (m: its model's origin under the water's level): the props kit's whole canoes
+ *  (their keel 0.05 m over the origin amidships, so 0.23 m in the water; not the broken ones) and Clay's mooring buoy */
 export function floatDraft(asset: string): number | null {
-  return asset.startsWith('accra/canoe') ? 0.22 : asset === 'proc/buoy' ? 0.25 : null;
+  return asset.startsWith('accra/canoe#') ? 0.28 : asset === 'proc/buoy' ? 0.25 : null;
 }
 
 /** the water at a point: its level (m), sea (0) or inland (1), and how deep it is there (m), or null on land */
@@ -251,9 +255,10 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
   for (let p of list) {
     const asset = drawnAsset(p);
     if (p.hidden || !asset || !models.has(asset)) continue;
-    // (a thing that floats, placed over the water, floats: at the water's level, riding its waves)
-    const draft = floatDraft(asset), w = draft !== null && waterAt ? waterAt(p.x, p.y) : null;
-    if (w && draft !== null) { p = { ...p, float: true, abs: w.level - draft, dz: 0 }; water.set(p, w); }
+    // (a thing that floats, placed over the water, floats: at the water's level, riding its waves, its lift on top; one
+    // made not to float lies on the ground under the water)
+    const draft = p.buoyant === false ? null : floatDraft(asset), w = draft !== null && waterAt ? waterAt(p.x, p.y) : null;
+    if (w && draft !== null) { p = { ...p, float: true, abs: w.level - draft }; water.set(p, w); }
     const bx = Math.floor(p.x / BLOCK), byy = Math.floor(p.y / BLOCK), fl = !!p.float && (isKit(asset) || draft !== null), key = `${asset}|${bx},${byy}|${fl ? 'f' : ''}`;
     let b = by.get(key);
     if (!b) by.set(key, (b = { asset, bx, by: byy, float: fl, its: [] }));
@@ -262,7 +267,7 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
   const out: BatchData[] = [], m = new THREE.Matrix4(), c = new THREE.Color(), sph = new THREE.Sphere(), tmp = new THREE.Box3();
   for (const { asset, bx, by: byy, float, its } of by.values()) {
     const t = models.get(asset)!, mats = new Float32Array(its.length * 16), cols = t.kit ? new Float32Array(its.length * 3).fill(1) : null;
-    const fl = float ? new Float32Array(its.length * FLOATER) : undefined;
+    const fl = float ? new Float32Array(its.length * FLOATER) : undefined, rest = float ? new Float32Array(its.length) : undefined;
     tmp.makeEmpty();
     let big = 1;
     const r = Math.hypot(t.box[3] - t.box[0], t.box[4] - t.box[1], t.box[5] - t.box[2]) / 2;
@@ -274,6 +279,7 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
       big = Math.max(big, ...p.scale);
       tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(r * s));
       tmp.expandByPoint(V.setFromMatrixPosition(m).addScalar(-r * s));
+      if (rest) rest[k] = p.abs ?? NaN;
       if (fl) {
         // its hull: the model's length (x) and beam (z) as placed, and the water under it (the aquatic zones' canoes
         // afloat are on the sea)
@@ -283,7 +289,7 @@ export function batchesOf(list: readonly AssetPlace[], models: Map<string, { box
       }
     });
     tmp.getBoundingSphere(sph);
-    out.push({ asset, bx, by: byy, float, ids: its.map((p) => p.id), m: mats, c: cols, sphere: [sph.center.x, sph.center.y, sph.center.z, sph.radius], scale: big, ...(fl ? { fl } : {}) });
+    out.push({ asset, bx, by: byy, float, ids: its.map((p) => p.id), m: mats, c: cols, sphere: [sph.center.x, sph.center.y, sph.center.z, sph.radius], scale: big, ...(fl ? { fl } : {}), ...(rest ? { rest } : {}) });
   }
   return out;
 }

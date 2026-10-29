@@ -22,7 +22,7 @@ import shapely
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import substring
 
-from . import clearance, cuts, drawn, earthworks
+from . import clearance, cuts, drawn, earthworks, grounds, railbridges, viaducts
 from .common import hash32, parse_length
 from .fetch import CACHE
 from .frame import CHUNK, DETAIL, REGION, in_detail, in_region, region_geom
@@ -1663,6 +1663,9 @@ def laid_heights(cut: dict, k: int, w: dict, pts: list):
     if w.get("fly"):
         zs, on = drawn.heights(w["fly"], cuts.SITES[w["fly"]], pts)
         return (list(pts), [float(z) if o else None for z, o in zip(zs, on)]) if any(on) else None
+    if w.get("viaduct"):
+        zs, on = viaducts.heights(w["viaduct"], pts, cut["ground_at"])
+        return (list(pts), [float(z) if o else None for z, o in zip(zs, on)]) if any(on) else None
     return None
 
 
@@ -1686,6 +1689,10 @@ def run() -> None:
     if overrides:
         print(f"  {len(overrides)} road surfaces set by hand (public/edits/city-edits.json)", file=sys.stderr)
     redits, syn_nodes = road_edits(), {}
+    # (the viaducts laid by hand: their routes from OSM's lines, and their wider stretches as stretch edits)
+    viaducts.set_lines(osm["roads"])
+    for k, rs in road_edits(viaducts.edits()).items():
+        redits[k] += rs
     if redits:
         print(f"  {sum(len(v) for v in redits.values())} road stretches changed in the editor (public/edits/city-edits.json)", file=sys.stderr)
     # nodes moved, added and taken out in the editor: before any way is built, so every road on a node follows it
@@ -1923,6 +1930,8 @@ def run() -> None:
                 w["line"] = shift_line(w["line"], -w["median_side"] * out)
     # the hand-laid sites (cuts.py): the through road's carriageways and the service roads beside a cutting
     cuts.place(ways)
+    # the viaducts laid by hand (viaducts.py): their heights, widths and asphalt are theirs
+    stats["viaduct_pieces"] = viaducts.mark(ways, asphalt_for)
     earthworks.place(ways)
 
     def measure():
@@ -2068,6 +2077,8 @@ def run() -> None:
     # of their own between the two levels
     cut = cuts.build(ways, rings, cut_cross, ring_z, np.asarray(terr_dtm, np.float64))
     earthworks.build(ways, cut, np.asarray(terr_dtm, np.float64))     # (adds its patches and site files to the cuttings')
+    # the grounds the landmarks grade by hand (grounds.py: blender/sites/<id>-ground.json), each first in the patches
+    stats["grounds"] = len(grounds.build(cut, np.asarray(terr_dtm, np.float64)))
     cuts.write(cut["patches"], Path(os.environ.get("GRADE_OUT") or CACHE.parent.parent / "public" / "data" / "v1" / "grade.bin"))
     cuts.write_sites(cut["sites"])
     stats["cuttings"] = len(cut["patches"])
@@ -2131,6 +2142,23 @@ def run() -> None:
                                     "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 2,
                                     "lanes": w["lanes"], "oneway": w["oneway"]})
             continue
+        if w.get("viaduct"):
+            # a viaduct laid by hand (viaducts.py): its heights are given; where it is up, a bare deck (the road surface
+            # and its markings: what carries it is the landmark's model)
+            zs, on = viaducts.heights(w["viaduct"], cs, cut["ground_at"])
+            es = [float(z) - cut["ground_at"](x, y) if up_ else 0.0 for (x, y), z, up_ in zip(cs, zs, on)]
+            for part, pids, pes in split_by_elevation(cs, ids, es, bridge=False):
+                if pes is None:
+                    gw = dict(w)
+                    gw["line"] = LineString(part)
+                    gw["ids"] = [pids[0], pids[-1]]
+                    ground.append(gw)
+                else:
+                    bridges.append({"id": w["id"], "line": LineString(part), "e": np.array(pes),
+                                    "z": np.array([cut["ground_at"](x, y) + e for (x, y), e in zip(part, pes)]),
+                                    "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 2,
+                                    "lanes": w["lanes"], "oneway": w["oneway"], "viaduct": w["viaduct"]})
+            continue
         es = [elev.get(int(n), 0.0) for n in ids]
         for part, pids, pes in split_by_elevation(cs, ids, es, bridge=w["bridge"]):
             if pes is None:                              # on the ground
@@ -2154,6 +2182,10 @@ def run() -> None:
     for b, e in zip(bridges, e_nat):
         b["e"] = e
     stats["elevated_parts"] = len(bridges)
+    viaducts.write_sites(cut["ground_at"], ways)
+    # railway bridges laid by hand (railbridges.py): the track up on its bridge and banks, as bridge records of their own
+    # (kinds 3 and 4), and the stretches where it is up, which the railway on the ground leaves out
+    rail_up, rail_lifted = railbridges.build(osm["lines"], ways, cut["ground_at"], PATHS, stats)
 
     # ---------------------------------------------------------------- sources for the per-chunk overlays
     for w in ground:
@@ -2164,7 +2196,9 @@ def run() -> None:
     # on the buildings are the ones left. Footpaths give way to them (a footway through a market hall is indoors).
     def strong(w: dict) -> bool:
         return w["cls"] in MAJOR or w["cls"] in (4, 9, 20) or bool(w.get("w_tag"))
-    act = clearance.clear(B, ground, bridges, PATHS, strong, stats)
+    # (a railway's span is a deck too; nothing stands on its banks)
+    act = clearance.clear(B, ground, bridges + [r for r in rail_up if r["kind"] == 3], PATHS, strong, stats,
+                          banks=[railbridges.footprint(r) for r in rail_up if r["kind"] == 4 and float(np.max(r["e"])) > 0.5])
     n_b0 = len(B)
     B = [b if act.get(b["key"]) is None else {**b, "poly": act[b["key"]]} for b in B if act.get(b["key"]) is not False]
     bpolys = [b["poly"] for b in B]
@@ -2245,10 +2279,16 @@ def run() -> None:
     by_mat = defaultdict(list)
     for w in ground:
         by_mat[w["mat"]].append(w["poly"])
-    # extra paved areas: parking, pedestrian squares, fuel forecourts, aprons, runways and taxiways
+    # extra paved areas: parking, pedestrian squares, fuel forecourts, aprons, runways and taxiways (not inside a ground
+    # a landmark grades and paves itself: grounds.py)
+    landmark_paved = grounds.paved_by_landmarks()
     for key, t, geom in osm["areas"]:
         if not geom.intersects(dom):
             continue
+        if landmark_paved is not None and geom.intersects(landmark_paved):
+            geom = geom.difference(landmark_paved)
+            if geom.is_empty:
+                continue
         st = (t.get("surface") or "").split(";")[0]
         if t.get("amenity") == "parking" and t.get("parking") not in ("underground", "multi-storey", "rooftop"):
             by_mat[M_LATERITE if st in UNPAVED else SURFACE_MAT.get(st, M_ASPHALT_WORN)].append(shapely.make_valid(geom))
@@ -2293,9 +2333,10 @@ def run() -> None:
     rails_src = []
     for kind, wid, t, xy, ids in osm["lines"]:
         if kind == "railway" and t.get("railway") in ("rail", "light_rail", "narrow_gauge") and t.get("tunnel") in (None, "no"):
-            line = LineString(xy)
-            if line.intersects(dom):
-                rails_src.append((line, 1.067 if t.get("gauge") in (None, "1067") else (parse_length(t.get("gauge")) or 1067) / 1000.0))
+            line = railbridges.off_ground(LineString(xy), rail_lifted)      # (up on a bridge laid by hand: its records carry it)
+            for part in getattr(line, "geoms", [line]):
+                if part.geom_type == "LineString" and part.length > 1.0 and part.intersects(dom):
+                    rails_src.append((part, 1.067 if t.get("gauge") in (None, "1067") else (parse_length(t.get("gauge")) or 1067) / 1000.0))
 
     # ---------------------------------------------------------------- per-chunk overlays, in parallel
     # City-wide unions and differences of 50k road buffers take GEOS tens of minutes; per chunk (plus a margin, so no
@@ -2854,7 +2895,7 @@ def run() -> None:
     furn = [f for f in furn if isinstance(f[0], int) and f[0] >= 0] + furn2
     # poles and boards are taller than a deck is high: none under or through an elevated road (a billboard stood up
     # through the gap between the Ako Adjei flyover's two decks, street lights through its ramps)
-    decks_up = [b["line"].buffer(b["width"] / 2 + 0.8, cap_style="flat", quad_segs=2) for b in bridges if float(np.max(b["e"])) > 1.2]
+    decks_up = [b["line"].buffer(b["width"] / 2 + 0.8, cap_style="flat", quad_segs=2) for b in bridges + rail_up if float(np.max(b["e"])) > 1.2]
     if decks_up and furn:
         dtree_up = shapely.STRtree(decks_up)
         tall = {F["streetlight"], F["streetlight_double"], F["streetlight_solar"], F["utility_pole"], F["utility_pole_lamp"], F["palm"]}
@@ -2870,6 +2911,14 @@ def run() -> None:
             furn = [f for i, f in enumerate(furn) if i not in gone]
             spans = [s_ for s_ in spans if (round(s_[1], 2), round(s_[2], 2)) not in lost and (round(s_[3], 2), round(s_[4], 2)) not in lost]
         stats["furniture_under_decks"] = len(gone)
+    # nor a cable across a viaduct laid by hand: its parapets stand 7.6 m up at Kotoka, where the spans between the
+    # poles of the roads beside it are strung (they went through them)
+    via_up = [b["line"].buffer(b["width"] / 2 + 3.0, cap_style="flat", quad_segs=2) for b in bridges if b.get("viaduct") and float(np.max(b["e"])) > 3.0]
+    if via_up and spans:
+        vtree = shapely.STRtree(via_up)
+        n0 = len(spans)
+        spans = [s_ for s_ in spans if not len(vtree.query(LineString([(s_[1], s_[2]), (s_[3], s_[4])]), predicate="intersects"))]
+        stats["cable_spans_over_viaducts"] = n0 - len(spans)
     if cut["areas"]:
         dug = shapely.union_all(cut["areas"] + cut["kerb_bands"] + cut["clear"] + cut["earth"])
         shapely.prepare(dug)
@@ -2977,7 +3026,7 @@ def run() -> None:
                         chunks[(ci, cj)]["axes"].append((q, *axes[h][1:], s0))
     stats["axes"] = sum(len(c.get("axes", [])) for c in chunks.values())
 
-    for b in bridges:
+    for b in bridges + rail_up:
         mid = b["line"].interpolate(0.5, normalized=True)
         ci, cj = int((mid.x - DETAIL[0]) // CHUNK), int((mid.y - DETAIL[1]) // CHUNK)
         if 0 <= ci < nx_c and 0 <= cj < ny_c:
