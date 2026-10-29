@@ -13,12 +13,16 @@
    set on the canvas while it drags, and win */
 .editor.editing .viewport-host > #c { cursor: var(--tool-cursor, default); }
 
+/* (no backdrop-filter over the canvas: it costs the game a third of its frames in play, src/style.css .panel) */
 .editor.playing .statusbar {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 4;
-  background: rgba(28, 28, 28, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  background: rgba(28, 28, 28, 0.9);
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5px);
 }
 .editor.playing .viewport-host > #touch { bottom: calc(env(safe-area-inset-bottom, 0px) + 46px); }
+/* (in play the bar shows only while U has the overlays on, body.overlays: src/main.ts; Kobina, 25 Oct 2026) */
+body:not(.overlays) .editor.playing .statusbar { display: none; }
+body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
 .statusbar { position: relative; gap: 14px; min-height: 30px; }
 .statusbar .status-msg { color: var(--accent-text); }
 .statusbar .status-edit { width: auto; padding: 0 9px; gap: 5px; display: inline-flex; align-items: center; font-size: 11px; }
@@ -59,6 +63,37 @@
   border: 1px solid var(--border); border-radius: 4px; padding: 0 4px;
 }
 .gamectl .status-tool-btn { width: auto; padding: 0 8px; font-size: 11px; gap: 5px; display: inline-flex; align-items: center; }
+/* the view modes (src/editor/whitebox.ts): textured, white box, normals as 15 px balls; the one on sits in a soft disc */
+.view-modes { display: inline-flex; gap: 2px; align-items: center; margin-left: 4px; }
+.view-mode {
+  width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; transition: background-color 0.12s;
+}
+.view-mode:hover { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.view-mode.on { background: color-mix(in srgb, var(--text) 20%, transparent); }
+.view-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.view-ball {
+  width: 15px; height: 15px; border-radius: 50%; display: block; opacity: 0.8; transition: opacity 0.12s;
+  box-shadow: inset -1.5px -2px 4px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.view-mode:hover .view-ball, .view-mode.on .view-ball { opacity: 1; }
+/* a banded planet: painted, the way the textured city is */
+.view-ball.textured {
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 236, 200, 0.45), transparent 38%),
+    radial-gradient(circle at 50% 50%, transparent 52%, rgba(20, 10, 4, 0.55) 100%),
+    linear-gradient(165deg, #f0b25a 0 18%, #c9692e 18% 32%, #e7a14f 32% 44%, #8b4524 44% 58%, #c7843f 58% 70%, #6f7442 70% 84%, #3d4a32 84%);
+}
+/* plaster under a soft light */
+.view-ball.white { background: radial-gradient(circle at 34% 28%, #ffffff 0, #ececea 26%, #c4c4c0 62%, #7d7d7a 100%); }
+/* three's normal material on a sphere: cyan to the left, magenta below, blue facing the camera */
+.view-ball.normals {
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.4), transparent 32%),
+    radial-gradient(circle at 18% 55%, #3fe6ff 0, transparent 55%),
+    radial-gradient(circle at 70% 85%, #ff3fd0 0, transparent 60%),
+    radial-gradient(circle at 60% 30%, #6a6bff 0, #7b54ff 55%, #b04cf0 100%);
+}
 
 /* the drop-ups' game content */
 .status-dropup .kinds { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 4px 0 2px 18px; }
@@ -381,6 +416,12 @@
 .fmod-look label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .fmod-look input[type=range] { width: 110px; accent-color: var(--accent); }
 .fmod-look select { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.fmod-look select:disabled { opacity: .45; }
+.fmod-look input[type=checkbox] { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.fmod-tools { display: inline-flex; gap: 2px; padding: 2px; background: var(--sunken); border: 1px solid var(--border); border-radius: 7px; }
+.fmod-tools button { font: inherit; font-size: 12px; padding: 3px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+.fmod-tools button:hover { color: var(--text); }
+.fmod-tools button.on { background: var(--accent); color: #fff; }
 .fmod-hint { font-size: 11px; color: var(--muted); opacity: .8; }
 @media (max-width: 900px) {
   .fmod { grid-template-columns: 1fr; grid-template-rows: auto 160px minmax(260px, 1fr) auto; padding: 12px 12px 12px 12px; overflow-y: auto; }
@@ -389,3 +430,18 @@
   .fmod-ctl { order: 3; }
   .fmod-lib .face-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 }
+
+/* the status bar's camera drop-up (GameStatus.tsx CameraPick): the game's camera or the editor's */
+.cam-pick { position: relative; }
+.cam-drop { width: 270px; }
+.cam-opts { display: flex; flex-direction: column; gap: 2px; padding: 6px; }
+.cam-opt { display: flex; align-items: flex-start; gap: 9px; width: 100%; text-align: left; font: inherit; color: var(--text);
+  background: none; border: 1px solid transparent; border-radius: 6px; padding: 7px 8px; cursor: pointer; }
+.cam-opt svg { margin-top: 1px; color: var(--muted); flex: none; }
+.cam-opt span { display: flex; flex-direction: column; gap: 1px; }
+.cam-opt b { font-size: 12.5px; font-weight: 600; }
+.cam-opt small { font-size: 11px; color: var(--muted); }
+.cam-opt:hover:not(:disabled) { background: var(--raised); }
+.cam-opt.on { border-color: var(--accent); }
+.cam-opt.on svg { color: var(--accent); }
+.cam-opt:disabled { opacity: 0.5; cursor: default; }

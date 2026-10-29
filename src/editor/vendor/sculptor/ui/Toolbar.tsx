@@ -16,13 +16,11 @@ import { toolButtonList } from '../../../extensions';
 import { reloadCanvas, useReloading } from '../../../reloadCanvas';
 import { toolBlocked } from '../../../toolAvailability';
 import { UndoRedo } from '../../../ui/HistoryMenu';
+import { CAMERA_TOOLS, TRANSFORM_TOOLS } from '../../../gizmo';
+import { host } from '../../../host';
 
-const TRANSFORM: { id: ToolId; label: string }[] = [
-  { id: 'select', label: 'Select (V)' },
-  { id: 'move', label: 'Move (M)' },
-  { id: 'rotate', label: 'Turn (R)' },
-  { id: 'scale', label: 'Stretch (S)' },
-];
+// Accra Flight: the transform tools are shared with the vehicles' viewer (src/editor/gizmo.ts)
+const TRANSFORM = TRANSFORM_TOOLS;
 
 // terrain brushes shown as individual buttons (Clay's, with Clay's keys: P raise, L lower; [ and ] the radius)
 const SCULPT: { id: ToolId; label: string }[] = [
@@ -48,6 +46,12 @@ const ROAD_GROUP: GroupTool[] = [
   { id: 'carpark.draw', label: 'Car Park', icon: 'carpark.draw', hint: 'click its corners on the ground · Enter or a double-click closes it · its bays are laid out inside' },
   // Accra Flight: drains with the roads (Kobina, 17 Oct 2026)
   { id: 'drain.draw', label: 'Drain', icon: 'drain.draw', hint: 'click along the ground, Enter or a double-click ends it; an open U or V drain, a storm drain or a covered one' },
+  // Accra Flight: kerbs drawn as walls are (src/editor/modules/kerbs.tsx; Kobina, 24 Oct 2026)
+  { id: 'kerb.draw', label: 'Kerb', icon: 'kerb.draw', hint: 'click along the road\'s edge (a point snaps to a kerb\'s corner), Enter or a double-click ends it · the carriageway is on the left of the way you draw (Properties turns it round)' },
+  // Accra Flight: pavements, surfaces and dropped kerbs (src/editor/modules/surfaces.tsx, drops.tsx; Kobina, 25 Oct 2026)
+  { id: 'pavement.draw', label: 'Pavement', icon: 'pavement.draw', hint: 'click its corners on the ground (a corner snaps to a pavement\'s or a kerb\'s within 1 m), Enter or a double-click closes it · a raised pavement of block paving; its paving in Properties' },
+  { id: 'surface.draw', label: 'Surface', icon: 'surface.draw', hint: 'click its corners, Enter or a double-click closes it · a flat surface (asphalt to start with: laterite, gravel, concrete, paving, grass in Properties) that takes the city\'s away under it' },
+  { id: 'place.drop', label: 'Dropped Kerb', icon: 'place.drop', hint: 'click on a kerb: it is lowered to the road there, the pavement ramping down to it, with blister paving · its length, tapers, ramp and paving in Properties' },
   { id: 'place.structure', label: 'Footbridge', icon: 'place.structure' },
   { id: 'road.surface', label: 'Road surface', icon: 'road.surface' },
   // Accra Flight: street lights and traffic lights, one at a time (Kobina, 21 Oct 2026; src/editor/modules/poles.tsx)
@@ -76,6 +80,8 @@ const PLANT_GROUP: GroupTool[] = [
 ];
 const BUILD_GROUP: GroupTool[] = [
   { id: 'wall.draw', label: 'Wall', icon: 'wall.draw', hint: 'click along the ground (a point snaps to a wall\'s corner), Enter or a double-click ends it' },
+  // Accra Flight: gates as walls are (src/editor/modules/gates.tsx; Kobina, 24 Oct 2026)
+  { id: 'place.gate', label: 'Gate', icon: 'place.gate', hint: 'click on a wall: the gate stands in it, facing out of the compound, and cuts its opening · its style, width, height and colour in Properties' },
   { id: 'place.building', label: 'Place Building', icon: 'place.building', hint: 'the Buildings panel\'s kinds, Clay\'s and Accra\'s; click the ground' },
 ];
 const WATER_GROUP: GroupTool[] = [
@@ -187,8 +193,9 @@ export default function Toolbar() {
       </div>
 
       <div className="tool-group">
-        <button className={`tool ${navMode && cameraMode === 'orbit' ? 'tool-active' : ''}`} title="Orbit Camera (O): drag orbits" onClick={() => setCameraMode('orbit')}><Icon name="orbit" /></button>
-        <button className={`tool ${navMode && cameraMode === 'pan' ? 'tool-active' : ''}`} title="Pan Camera (H): drag pans" onClick={() => setCameraMode('pan')}><Icon name="pan" /></button>
+        {CAMERA_TOOLS.map((t) => (
+          <button key={t.id} className={`tool ${navMode && cameraMode === t.id ? 'tool-active' : ''}`} title={t.label} onClick={() => setCameraMode(t.id)}><Icon name={t.id} /></button>
+        ))}
         <button className={`tool ${navMode && cameraMode === 'fly' ? 'tool-active' : ''}`} title="Fly Camera: drag looks round, W A X D fly, Space and Q up and down" onClick={() => setCameraMode('fly')}><Icon name="fly" /></button>
         {/* Zoom sits with orbit/pan/fly because that is where a user looks for it, but it is
             a `setTool` and not a `setCameraMode`: it owns its own drag. */}
@@ -204,8 +211,11 @@ export default function Toolbar() {
         <FilesMenu />
         {/* Accra Flight: the city reloaded from the data files, not the page (src/editor/reloadCanvas.tsx; Kobina, 16 Oct 2026) */}
         <button className="tool" title="Reload the city: every chunk made again from the data files as they are now (after a bake, say), without reloading the page; the editor, its selection and the view stay" disabled={reloading} onClick={() => void reloadCanvas()}><Icon name="reload" /></button>
-        {/* Accra Flight: Play is a filled green play glyph, no fill or border round it (Kobina, 15 Oct 2026) */}
-        <button className="tool tool-play" title="Play (T): close Clay" aria-label="Play" onClick={() => setEditing(false)}><Icon name="play" size={18} /></button>
+        {/* Accra Flight: Play is a filled green play glyph, no fill or border round it (Kobina, 15 Oct 2026); it closes
+            Clay and starts the game, you on foot where the camera looks (25 Oct: "when I press play, I expect to be taken
+            to character that can take a car and drive"). T only closes Clay: the edit checks fly on after it */}
+        <button className="tool tool-play" title="Play: close Clay and play, on foot where the camera looks (T closes Clay and flies)" aria-label="Play"
+          onClick={() => { setEditing(false); host().play(); }}><Icon name="play" size={18} /></button>
       </div>
     </div>
   );
