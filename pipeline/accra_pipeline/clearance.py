@@ -103,10 +103,11 @@ def fit_ways(ways: list, bpolys: np.ndarray, btree, stats: Counter) -> None:
                     w["lanes"] = 1
 
 
-def clear(B: list, ground: list, bridges: list, paths: set, strong, stats: Counter) -> dict:
+def clear(B: list, ground: list, bridges: list, paths: set, strong, stats: Counter, banks: list = ()) -> dict:
     """What to do with every footprint that stands on a carriageway: {key: False | Polygon}.
     `ground`: the roads on the ground with their polygons; `paths`: the classes that are not carriageways;
-    `strong(w)`: the road's width is known (mapped, or a main road)."""
+    `strong(w)`: the road's width is known (mapped, or a main road); `banks`: the ground a railway's embankments
+    cover (railbridges.py), where nothing stands either."""
     osm_keys, ob_pts = protected_keys()
     polys = np.asarray([b["poly"] for b in B], dtype=object)
     src = np.asarray([b["src"] for b in B])
@@ -119,6 +120,14 @@ def clear(B: list, ground: list, bridges: list, paths: set, strong, stats: Count
         (pi, bi) = btree.query_nearest(shapely.points(np.asarray(ob_pts)), max_distance=1.0, all_matches=False)
         prot[bi] = True
     out: dict = {}
+
+    # ---- footprints with their middle on a railway's bank (an authored one stays)
+    if banks:
+        on, _ = shapely.STRtree(list(banks)).query(shapely.centroid(polys), predicate="intersects")
+        for i in np.unique(on):
+            if not prot[i]:
+                out[B[i]["key"]] = False
+                stats["buildings_on_rail_banks"] += 1
 
     # ---- Open Buildings shapes that are a flyover or a footbridge seen from above
     decks = [(b["line"].buffer(b["width"] / 2 + 0.5, cap_style="flat"), float(np.max(b["e"]))) for b in bridges]

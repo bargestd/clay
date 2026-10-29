@@ -40,9 +40,11 @@ export interface RoadData {
   brW: Uint16Array;         // deck width, dm
   brMat: Uint8Array;
   brKind: Uint8Array;       // 0 bridge span (deck slab on piers), 1 approach on an embankment (retaining walls),
-                            // 2 bare: the road surface and markings only, what carries it is a model (pipeline drawn.py)
-  brLanes: Uint8Array;      // lanes, bit 7 one-way
-  brF: Uint8Array;          // per vertex: bit 0 / 1 no parapet on the left / right (merging decks, near the ground)
+                            // 2 bare: the road surface and markings only, what carries it is a model (pipeline drawn.py),
+                            // 3 a railway's span, 4 a railway's bank (pipeline railbridges.py: the formation's heights)
+  brLanes: Uint8Array;      // lanes, bit 7 one-way (a railway's: its gauge, cm)
+  brF: Uint8Array;          // per vertex: bit 0 / 1 no parapet on the left / right (merging decks, near the ground);
+                            // a railway's bank: bit 2 its abutment, bit 3 a join with the next piece
   brLen: Uint16Array;
   brVert: Uint32Array;
   brVerts: Int32Array;

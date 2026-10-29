@@ -14,6 +14,9 @@ export interface Deck {
   k: number; W: number; hw: number; span: boolean; layer: number; lanes: number; oneway: boolean;
   /** the road surface and its markings only: what carries it is a model (pack bridge kind 2, pipeline drawn.py) */
   bare: boolean;
+  /** a railway's span (pack bridge kind 3, pipeline railbridges.py): no lamps or markings, a two-column pier, its ends
+   *  closed by the abutments of the banks (src/gen/roads.ts railBank) */
+  track: boolean;
   /** resampled every <= 3 m: position, deck top, ground, unit left normal (mitred) */
   x: Float64Array; y: Float64Array; z: Float64Array; g: Float64Array; nx: Float64Array; ny: Float64Array;
   /** per vertex: the pipeline's parapet flags (bit 0 left, bit 1 right off); how far the surface is sunk */
@@ -40,7 +43,7 @@ const CONCRETE: Rgb = [214, 212, 206], CONCRETE_DK: Rgb = [196, 194, 188], PANEL
 
 /** what a deck is made from: a centreline with heights above the ground (`e`) or absolute (`z`) per vertex */
 export interface DeckInput {
-  k: number; W: number; span: boolean; layer: number; lanes: number; oneway: boolean; bare?: boolean;
+  k: number; W: number; span: boolean; layer: number; lanes: number; oneway: boolean; bare?: boolean; track?: boolean;
   x: number[]; y: number[]; e?: number[]; z?: number[];
   /** per vertex: bit 0 / 1 = no barrier on the left / right */
   fl?: number[];
@@ -69,11 +72,11 @@ export function makeDeck(inp: DeckInput, env: DeckEnv): Deck | null {
   X.push(ox[ox.length - 1]); Y.push(oy[oy.length - 1]); E.push(oz[oz.length - 1]); F.push(of[of.length - 1]);
   const n = X.length;
   const d: Deck = {
-    k: inp.k, W: inp.W, hw: inp.W / 2, span: inp.span, layer: inp.layer, lanes: inp.lanes, oneway: inp.oneway, bare: !!inp.bare,
+    k: inp.k, W: inp.W, hw: inp.W / 2, span: inp.span, layer: inp.layer, lanes: inp.lanes, oneway: inp.oneway, bare: !!inp.bare, track: !!inp.track,
     x: Float64Array.from(X), y: Float64Array.from(Y), z: new Float64Array(n), g: new Float64Array(n),
     nx: new Float64Array(n), ny: new Float64Array(n), fl: Uint8Array.from(F), low: new Float32Array(n),
     hide: new Uint8Array(n - 1), barL: new Uint8Array(n - 1).fill(1), barR: new Uint8Array(n - 1).fill(1), bb: [Infinity, Infinity, -Infinity, -Infinity],
-    capStart: true, capEnd: true, fills: [],
+    capStart: !inp.track, capEnd: !inp.track, fills: [],
   };
   for (let i = 0; i < n; i++) {
     d.g[i] = env.ground(X[i], Y[i]);
@@ -317,6 +320,7 @@ export function buildDeck(env: DeckEnv, s: DeckSink, dec: DecalSink, d: Deck): v
     for (let k = 1; k + 1 < ids.length; k++) s.tri(ids[0], ids[k], ids[k + 1]);
   }
   if (span && !d.bare) deckPiers(env, s, d, D);
+  if (d.track) return;
   if (!d.bare) deckLights(env, s, d, bw, railed ? RAIL.h : DECK.barH);
   deckMarkings(env, dec, d);
 }
@@ -365,7 +369,7 @@ function deckPiers(env: DeckEnv, s: DeckSink, d: Deck, D: number): void {
     const nx = lerp(d.nx), ny = lerp(d.ny), nl = Math.hypot(nx, ny) || 1;
     return { x: lerp(d.x), y: lerp(d.y), z: lerp(d.z), nx: nx / nl, ny: ny / nl };
   };
-  const portal = d.W > 11;
+  const portal = d.W > 11 || d.track;              // (a railway's: two round columns on a cap, Liberation Road)
   const legs = (p: ReturnType<typeof at>) => (portal ? [-0.3 * d.W, 0.3 * d.W] : [0]).map((o) => [p.x + p.nx * o, p.y + p.ny * o]);
   const clearOf = (p: ReturnType<typeof at>) => legs(p).every(([x, y]) => {
     const tx = p.ny, ty = -p.nx;                       // along the deck
@@ -390,20 +394,23 @@ function deckPiers(env: DeckEnv, s: DeckSink, d: Deck, D: number): void {
       chosen = p;
     }
     last = s0;
-    pierAt(env, s, chosen, d.W, D, portal);
+    pierAt(env, s, chosen, d.W, D, portal, d.track);
   }
 }
 
-function pierAt(env: DeckEnv, s: DeckSink, p: { x: number; y: number; z: number; nx: number; ny: number }, W: number, D: number, portal: boolean): void {
+/** a railway pier's columns, painted at the foot in the flag's bands (Liberation Road): green, gold, red up to (m) */
+const PIER_BANDS: [number, Rgb][] = [[1.2, [70, 140, 92]], [2.0, [236, 196, 70]], [2.8, [196, 70, 58]]];
+
+function pierAt(env: DeckEnv, s: DeckSink, p: { x: number; y: number; z: number; nx: number; ny: number }, W: number, D: number, portal: boolean, track = false): void {
   const tx = p.ny, ty = -p.nx;                        // along the deck
   const zb = p.z - D;                                 // girder soffit
   const CB = L.concreteClean;
   /** an octagonal prism round (cx, cy), half-sizes a (along) and b (across), between two heights */
-  const prism = (cx: number, cy: number, a0: number, b0: number, a1: number, b1: number, h0: number, h1: number, top = false) => {
+  const prism = (cx: number, cy: number, a0: number, b0: number, a1: number, b1: number, h0: number, h1: number, top = false, col = CONCRETE) => {
     const ring = (a: number, b: number, h: number) => {
       const ch = Math.min(a, b) * 0.35;
       const pts = [[a, b - ch], [a - ch, b], [-a + ch, b], [-a, b - ch], [-a, -b + ch], [-a + ch, -b], [a - ch, -b], [a, -b + ch]];
-      return pts.map(([u, v]) => s.v(cx + tx * u + p.nx * v, cy + ty * u + p.ny * v, h, CB, CONCRETE));
+      return pts.map(([u, v]) => s.v(cx + tx * u + p.nx * v, cy + ty * u + p.ny * v, h, CB, col));
     };
     const r0 = ring(a0, b0, h0), r1 = ring(a1, b1, h1);
     // the outline runs counter-clockwise seen from above ((t, n, up) is right-handed like the map axes)
@@ -417,13 +424,16 @@ function pierAt(env: DeckEnv, s: DeckSink, p: { x: number; y: number; z: number;
     prism(p.x, p.y, 0.6, 0.85, 0.75, reach, colTop, zb, true);            // the hammerhead
     prism(p.x, p.y, 1.4, 1.6, 1.4, 1.6, g - 0.5, g + 0.08, true);       // footing pad
   } else {
-    const beamH = 1.6, ob = 0.3 * W;
+    // (a railway's: slimmer columns, nearly round, on a shallower cap)
+    const beamH = track ? 1.0 : 1.6, ob = 0.3 * W, r = track ? 0.55 : 0.65;
     for (const o of [-ob, ob]) {
       const cx = p.x + p.nx * o, cy = p.y + p.ny * o, g = env.ground(cx, cy);
-      prism(cx, cy, 0.65, 0.65, 0.65, 0.65, g - 0.6, zb - beamH);
+      let h0 = g - 0.6;
+      if (track) for (const [up, col] of PIER_BANDS) { prism(cx, cy, r, r, r, r, h0, g + up, false, col); h0 = g + up; }
+      prism(cx, cy, r, r, r, r, h0, zb - beamH);
       prism(cx, cy, 1.4, 1.4, 1.4, 1.4, g - 0.5, g + 0.08, true);
     }
-    prism(p.x, p.y, 0.8, ob + 0.9, 0.8, ob + 0.9, zb - beamH, zb, true);  // cross beam
+    prism(p.x, p.y, track ? 0.7 : 0.8, ob + (track ? 0.8 : 0.9), track ? 0.7 : 0.8, ob + (track ? 0.8 : 0.9), zb - beamH, zb, true);  // cross beam
   }
 }
 
