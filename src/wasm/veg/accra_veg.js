@@ -130,8 +130,8 @@ export class Selector {
         return ret >>> 0;
     }
     /**
-     * `caps`: the records each model's list may hold on each rung (cards, mid crown, far crown, shadow), fade bands
-     * included
+     * `caps`: the records each model's list may hold on each rung (cards, mid crown, far crown, shadow), then each
+     * shrub kind's on its near and far rungs, fade bands included
      * @param {Uint32Array} caps
      */
     constructor(caps) {
@@ -219,6 +219,15 @@ export class Selector {
         wasm.selector_set_far(this.__wbg_ptr, verts, plants, span);
     }
     /**
+     * per shrub kind: its height at scale 1 (m)
+     * @param {Float32Array} height
+     */
+    set_shrubs(height) {
+        const ptr0 = passArrayF32ToWasm0(height, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.selector_set_shrubs(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * per species: plant height at scale 1 (m) and the model it is drawn with
      * @param {Float32Array} height
      * @param {Uint8Array} arch
@@ -232,6 +241,14 @@ export class Selector {
     }
     /**
      * the pixel thresholds of the last pass (0 cards, 1 mid crown, 2 far crown); f32::MAX = that rung is off
+     * @param {number} k
+     * @returns {number}
+     */
+    shrub_threshold(k) {
+        const ret = wasm.selector_shrub_threshold(this.__wbg_ptr, k);
+        return ret;
+    }
+    /**
      * @param {number} k
      * @returns {number}
      */

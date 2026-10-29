@@ -5,8 +5,10 @@
  *  the camera on the way in (wasm/accra-veg select) and the pass's numbers on the way back (VEG_H); from float 64, the
  *  runs of impostors in view */
 export const VEG_HEAD = 256;
-/** floats of the head on the way back: the lists' counts from 0 (model * 4 + rung), then these */
-export const VEG_H = { thr: 24, visited: 27, ms: 28, bench: 29, runs: 33, plants: 34, blocks: 35, run0: 64 } as const;
+/** floats of the head on the way back: the lists' counts from 0 (model * 4 + rung, then a shrub kind's near and far:
+ *  wasm/accra-veg HEAD), then these. Its first `VEG_HEAD_IN` floats carry the camera on the way in */
+export const VEG_H = { thr: 64, shrubThr: 67, visited: 69, ms: 70, bench: 71, runs: 75, plants: 76, blocks: 77, run0: 128 } as const;
+export const VEG_HEAD_IN = 64, VEG_HEAD_OUT = 128;
 /** runs an answer can carry (three floats each: block, first index byte, indices) */
 export const VEG_RUNS = Math.floor((VEG_HEAD * 4 - VEG_H.run0) / 3);
 
@@ -15,9 +17,9 @@ export const VEG_RUNS = Math.floor((VEG_HEAD * 4 - VEG_H.run0) / 3);
 export interface VegTexWant { base: string; leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; palm?: boolean }
 
 export type VegRequest =
-  /** `caps`: records a model's list may hold on each rung (cards, mid, far, shadow); `farVerts`, `farPlants`: vertices
-   *  an impostor, impostors a block */
-  | { type: 'init'; caps: Uint32Array; heights: Float32Array; arch: Uint8Array; farVerts: number; farPlants: number }
+  /** `caps`: records a model's list may hold on each rung (cards, mid, far, shadow), then a shrub kind's (near, far);
+   *  `shrubH`: a shrub kind's height at scale 1; `farVerts`, `farPlants`: vertices an impostor, impostors a block */
+  | { type: 'init'; caps: Uint32Array; heights: Float32Array; arch: Uint8Array; shrubH: Float32Array; farVerts: number; farPlants: number }
   /** a chunk's plants as the generator's worker made them (src/gen/vegetation.ts), handed on untouched */
   | { type: 'add'; key: number; ox: number; oz: number; inst: Float32Array; prm: Uint8Array; cells: Uint16Array }
   | { type: 'remove'; key: number }

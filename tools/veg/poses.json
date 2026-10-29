@@ -127,8 +127,8 @@
  },
  {
   "id": "site-jubilee-house",
-  "x": 3495.0,
-  "y": -3535.0,
+  "x": 3495,
+  "y": -3535,
   "agl": 80,
   "heading": 0,
   "pitch": -22,
@@ -145,7 +145,7 @@
  },
  {
   "id": "site-law-courts",
-  "x": 2380.0,
+  "x": 2380,
   "y": -6925.5,
   "agl": 55,
   "heading": 0,
@@ -154,8 +154,8 @@
  },
  {
   "id": "site-accra-academy",
-  "x": -2616.0,
-  "y": -4530.0,
+  "x": -2616,
+  "y": -4530,
   "agl": 120,
   "heading": 0,
   "pitch": -20,
@@ -163,8 +163,8 @@
  },
  {
   "id": "site-koomsons",
-  "x": -4726.0,
-  "y": 461.0,
+  "x": -4726,
+  "y": 461,
   "agl": 16,
   "heading": 0,
   "pitch": -18,
@@ -223,5 +223,32 @@
   "heading": 0,
   "pitch": -25,
   "note": "Jubilee House from 25 m: the lawns and the edge of the blades' radius"
+ },
+ {
+  "id": "shrub-eye",
+  "x": 36109,
+  "y": 19234,
+  "agl": 1.7,
+  "heading": 30,
+  "pitch": -4,
+  "note": "the densest scrub (chunk 112,58, the east): shrubs at eye level"
+ },
+ {
+  "id": "shrub-low",
+  "x": 36080,
+  "y": 19180,
+  "agl": 12,
+  "heading": 30,
+  "pitch": -14,
+  "note": "the same scrub from 12 m"
+ },
+ {
+  "id": "shrub-air",
+  "x": 35950,
+  "y": 19000,
+  "agl": 120,
+  "heading": 30,
+  "pitch": -20,
+  "note": "the same scrub from the air"
  }
 ]

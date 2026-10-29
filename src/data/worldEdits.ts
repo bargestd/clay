@@ -42,6 +42,10 @@ export interface BuildingEdit {
   sx?: number;
   sz?: number;
   sh?: number;
+  /** its shops' gates (SHOP_GATES index; none: each bay's own by its hash), and how many of its bays stand open
+   *  (0 all shut .. 1 all open; none: as the hash has them) */
+  shopGate?: number;
+  shopOpen?: number;
 }
 
 /** an asset placed in the editor (Clay's asset library: a procedural prop, a model of its folder, a model imported in
@@ -65,6 +69,9 @@ export interface AssetPlace {
   colour?: string;
   /** afloat: it rides the swell (a kit model; `abs` is then its waterline's height) */
   float?: boolean;
+  /** false: a thing that floats (src/render/assetGeo.ts floatDraft) lies on the ground under the water instead (a canoe
+   *  sunk on the sea bed); otherwise, placed over water, it floats at the water's level less its draft, plus `dz` */
+  buoyant?: false;
   /** made by an aquatic zone (its id): the zone's row owns it, and lays it out again when it changes */
   zone?: string;
   hidden?: boolean;
@@ -113,6 +120,8 @@ export interface PlantEdit {
    *  faces and bends (degrees from east, anticlockwise as seen from above; none: its own from where it stands) */
   bend?: number;
   yaw?: number;
+  /** a shrub's kind (src/veg/shrubs.ts SHRUB_KINDS; none: one its place gives) */
+  kind?: number;
 }
 
 export interface BlockEdits {
@@ -133,7 +142,79 @@ export interface BlockEdits {
   /** compound walls (src/gen/walls.ts): the city's changed, by their index among the block's walls in the pack (the
    *  generation workers' key while the data is the same), and walls drawn in the editor */
   walls?: { edits?: Record<string, WallEdit>; added?: WallLine[] };
+  /** compound gates (src/render/gates.ts): the city's changed, by their index among the block's gates in the wall pack,
+   *  and gates placed in the editor */
+  gates?: { edits?: Record<string, GateEdit>; added?: GatePlace[] };
+  /** road kerbs (src/gen/roads.ts): the city's changed, by their index among the block's road lines in the road pack,
+   *  and kerbs drawn in the editor */
+  kerbs?: { edits?: Record<string, KerbEdit>; added?: KerbLine[] };
+  /** the city's street furniture (street lights, signs, bus stops, billboards, kiosks...: the road pack's) moved,
+   *  turned, changed or taken out, by its index among the block's furniture in the road pack */
+  furniture?: Record<string, FurnEdit>;
+  /** road surfaces (src/gen/roads.ts): the city's pavements, medians, carriageways, shoulders, footpaths, dirt grounds
+   *  and paved areas changed, by their index among the block's surfaces in the road pack, and surfaces drawn in the
+   *  editor (kept in the block of their first point) */
+  surfaces?: { edits?: Record<string, SurfEdit>; added?: SurfArea[] };
+  /** dropped kerbs placed in the editor (src/gen/drops.ts), kept in the block they stand in */
+  drops?: DropKerb[];
 }
+
+/** a paved surface's design (the road shader's block paving: src/render/roadMaterial.ts): pattern (PAVE_PATTERNS),
+ *  colour scheme (PAVE_SCHEMES), tone 0..1, and the laying direction (degrees from east, anticlockwise; none: along
+ *  its edges, or for a square its main axis) */
+export interface PaveLook { pattern: number; scheme: number; tone: number; angle?: number }
+export const PAVE_PATTERNS = ['Herringbone', 'Zig-zag (uni)', 'Stretcher bond', 'Herringbone 45°', 'Basketweave', 'Square slabs', 'Stack bond'] as const;
+export const PAVE_SCHEMES = ['Grey', 'Faded terracotta', 'Grey, red bands', 'Grey and charcoal', 'Red and grey squares', 'Grey and ochre', 'Charcoal',
+  'Yellow and grey', 'Red, yellow and grey', 'Buff'] as const;
+/** a surface of the city changed in the editor: taken out (the ground shows), its outline (`rings`: the outer ring then
+ *  its holes, local metres), its material (a road texture layer: SURFACE_MATS) and its paving */
+export interface SurfEdit { hidden?: boolean; rings?: [number, number][][]; mat?: number; pave?: PaveLook }
+/** a surface drawn in the editor: flat (at the roads' level) or `raised` (a pavement, a kerb's height up, its edges
+ *  faced); it cuts the city's surfaces under it away unless `keep` */
+export interface SurfArea { id: string; rings: [number, number][][]; mat: number; raised?: boolean; pave?: PaveLook; keep?: boolean; hidden?: boolean; name?: string }
+/** what a surface can be made of: [road texture layer (src/gen/roadKinds.ts L), label] */
+export const SURFACE_MATS: readonly [number, string][] = [
+  [0, 'Asphalt'], [1, 'Worn asphalt'], [2, 'Dusty asphalt'], [3, 'Concrete'], [4, 'Old concrete'], [8, 'Clean concrete'], [5, 'Block paving'],
+  [6, 'Laterite'], [13, 'Rough laterite (stones, ruts)'], [7, 'Gravel'], [11, 'Grass'],
+];
+
+/** a dropped kerb (Kobina, 25 Oct 2026: "areas where a curb and its pavement are lowered to the level of the road"):
+ *  the kerb flush with the road for `len` m about its middle (x, y: on the kerb's road face, local metres), tapering
+ *  back up over `slope` m each side along the kerb (`ends`: 0 both ends, 1 only the end behind its heading, 2 only
+ *  ahead); the pavement behind it ramps down to it from `depth` m back (`level`: the whole pavement that deep at the
+ *  road's level, both its kerbs dropped: a crossing through a median or a narrow pavement). `hd`: degrees clockwise
+ *  from north along the kerb, the road on its left. Blister paving for blind people on the lowered part (`tactile`:
+ *  0 none, 1 buff, 2 red), `tw` m deep */
+export interface DropKerb { id: string; x: number; y: number; hd: number; len: number; slope: number; depth: number; ends?: number; level?: boolean;
+  tactile?: number; tw?: number; hidden?: boolean; name?: string }
+export const DROP_DEFAULTS = { len: 1.8, slope: 1.2, depth: 1.6, tactile: 1, tw: 0.8 } as const;
+
+/** a kerb of the city changed in the editor: taken out, or its line (`pts`, the carriageway on its left) and paint
+ *  (0 bare concrete, 1 black and yellow, 2 black and white; none: as the city has it) */
+export interface KerbEdit { hidden?: boolean; pts?: [number, number][]; paint?: number }
+/** a kerb drawn in the editor (local metres; the carriageway on the left of the line, the kerb's back on its right) */
+export interface KerbLine { id: string; pts: [number, number][]; paint?: number; hidden?: boolean; name?: string }
+export const KERB_PAINTS = ['Bare concrete', 'Black and yellow', 'Black and white'] as const;
+
+/** a piece of the city's street furniture, or one of its traffic lights or junction boards, changed in the editor:
+ *  taken out, moved (local metres), turned (degrees clockwise from north, the way its face looks: a street light's arm
+ *  reaches that way), and a street light's look (as a placed one's: src/data/worldEdits.ts PolePlace) */
+export interface FurnEdit {
+  hidden?: boolean; x?: number; y?: number; hd?: number;
+  style?: 'curved' | 'angled'; heads?: 1 | 2; solar?: boolean; colour?: 'orange' | 'white';
+}
+
+/** compound gate styles (src/render/kit/gates.ts) */
+export const GATE_STYLES = ['Sheet panels', 'Bars over sheet', 'Spear bars', 'Ribbed sheet', 'Sheet with a door', 'Grille', 'Arched top', 'Sliding'] as const;
+/** a gate of the city changed in the editor: taken out (`fill`: its gap walled up, as a generated gate's is unless
+ *  told), moved and turned (local metres; degrees clockwise from north, the way it faces out of its compound), its
+ *  width and height (m), style (GATE_STYLES), colour */
+export interface GateEdit { hidden?: boolean; fill?: boolean; x?: number; y?: number; hd?: number; w?: number; h?: number; style?: number; colour?: string; lamps?: boolean }
+/** a gate placed in the editor: it cuts the walls it stands in; `lamps`: globe lamps on its piers */
+export interface GatePlace { id: string; x: number; y: number; hd: number; w: number; h: number; style: number; colour?: string; piers?: boolean; lamps?: boolean; hidden?: boolean; name?: string }
+
+/** shop gates (src/render/kit/shopGates.ts; Kobina's pictures, 24 Oct 2026) */
+export const SHOP_GATES = ['Perforated roller grille', 'Roller shutter', 'Glass doors', 'Steel bar grille', 'Ribbed steel doors'] as const;
 
 /** a planted area over one block (src/editor/modules/vegAreas.tsx): where it may plant (`mask`: VEG_MASK_N x
  *  VEG_MASK_N bits, 5 m cells from the block's south-west corner, rows north: inside its outline, off water, buildings
@@ -209,10 +290,10 @@ export const HEDGE_SHAPES = ['Box', 'Rounded', 'Tapered'] as const;
 
 /** a hedge drawn in the editor along the ground through its points (local metres): its height and width (m), plant
  *  (HEDGE_PLANTS) and shape (HEDGE_SHAPES), how neatly it is clipped (0 grown loose .. 1 clipped flat) and how much it
- *  is in flower (0..1) */
+ *  is in flower (0..1); `lift`: how far over the terrain its ground is (m; a hand-built landmark's raised bank) */
 export interface HedgeLine {
   id: string; pts: [number, number][]; h: number; w: number; plant: number; shape: number; trim: number; flowers: number;
-  name?: string; hidden?: boolean;
+  name?: string; hidden?: boolean; lift?: number;
 }
 export const HEDGE_DEFAULT: Omit<HedgeLine, 'id' | 'pts'> = { h: 1.2, w: 0.8, plant: 0, shape: 1, trim: 0.75, flowers: 0.5 };
 
@@ -413,6 +494,12 @@ export interface WorldEditsData {
   flags?: FlagPlace[];
   /** road signs placed in the editor */
   signs?: SignPlace[];
+  /** the city's traffic lights moved, turned or taken out (src/traffic/headEdits.ts), by signal site id and the head's
+   *  index among the site's heads in signals.json, "site:head" */
+  heads?: Record<string, FurnEdit>;
+  /** the junction boards and speed limits this game puts up (src/render/signs/roadside.ts) moved, turned or taken out,
+   *  by signal site id, approach index and b (the board) or s (the speed limit), "site:approach:b" */
+  boards?: Record<string, FurnEdit>;
   /** fuel stations moved, turned, resized or rebranded in the editor (src/editor/modules/fuel.tsx), by station id:
    *  what differs from src/fuel/stations.gen.ts (src/fuel/types.ts FuelEdit) */
   fuel?: Record<string, FuelEdit>;
@@ -425,6 +512,9 @@ interface Stored extends WorldEditsData { savedAt?: number }
 export class WorldEdits {
   data: WorldEditsData = EMPTY();
   savedTo: 'file' | 'browser' | null = null;
+  /** the data as loaded or last written out, and when it was saved: a Save that changed nothing keeps that time, so
+   *  the file stays as it was, byte for byte */
+  private last = { body: '', at: 0 };
 
   async load(): Promise<void> {
     let file: Stored | null = null;
@@ -441,10 +531,13 @@ export class WorldEdits {
       const { savedAt: _, ...rest } = pick;
       this.data = { ...rest, v: 1, settings: rest.settings ?? {}, blocks: rest.blocks ?? {}, landmarks: rest.landmarks ?? {}, roads: rest.roads ?? [] };
     } else this.data = EMPTY();
+    this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
   }
 
   json(): string {
-    const out: Stored = { ...this.data, savedAt: Date.now() };
+    const body = JSON.stringify(this.data, null, 1);
+    if (body !== this.last.body || !this.last.at) this.last = { body, at: Date.now() };
+    const out: Stored = { ...this.data, savedAt: this.last.at };
     return JSON.stringify(out, null, 1) + '\n';
   }
 

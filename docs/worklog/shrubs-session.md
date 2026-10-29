@@ -1,0 +1,236 @@
+# Work log: shrubs remade
+
+**Keep this file current.** It is written so a new session (possibly on another account) can continue without this
+one's history. Read it top to bottom before touching anything.
+
+Session: "Shrubs" (Claude Desktop), 28 Oct 2026, on Kobina's word: "the shrubs we have are basically trees you made to
+appear short. hence even when trees take their full form, the shrubs in the same placed don't, looking like low poly
+blobs up close. just like we made the hedges, let's completely remake the shrubs. find about 15 shrubs and let's make
+them just like the trees and hedges but managed well, including but not limited to ferns and those in the attached
+images. all shapes and colors."
+His four reference pictures: (1) a row of Hawaiian ti / dracaena (Cordyline fruticosa): green-and-yellow striped,
+purple-red, pink-red, strap leaves in tufts on thin canes; (2) a sword / Boston fern (Nephrolepis), arching fronds
+from a centre; (3) a low mound of small dark leaves with large pink flowers (azalea / hibiscus kind); (4) a multi-stem
+shrub with round glossy leaves, a few yellow (pittosporum / clusia kind).
+Then: "log your progress in an md file as you go. I'll use another account to complete it when my tokens finish."
+
+**State (28 Oct 2026, end of the first session): built and working in the game on every preset, NOT committed, not
+yet reviewed by Kobina.** Sixteen original shrub kinds with their own ladder; packs rebuilt with kinds; editor picker;
+measured on High (Cost below). Start at "Open, in order of worth" at the bottom.
+
+Rules that hold here (CLAUDE.md): load `perf-gate` first, measure before and after, every feature a `Quality` field,
+stage and commit only this session's files (the checkout is shared; `src/render/vegetation.ts` and
+`src/gen/hedges.ts` carry other sessions' uncommitted hunks: the game session's tree hits in vegetation.ts).
+
+## What was wrong (found 28 Oct)
+
+- Shrubs are species 5 (`src/veg/species.ts`), drawn with model 3, spiderbench's 'small' tree (7.6 m at scale 1),
+  squashed by `VEG_SHAPE[5] = [1.6, 0.68]`. 194k of them, placed by `pipeline/accra_pipeline/vegetation.py` (scrub
+  land, open grass, forest fringe; R 0.9 to 2.3 m) plus road sides (`src/roads/sides.ts` sp 5) and the editor.
+- The leaf-card rung is shared by every plant and capped: `vegCardMax` High 60, Ultra 120, `vegCardPx` 110 / 80 px.
+  The selector (`wasm/accra-veg/src/lib.rs`, `select`) gives the card rung to the tallest plants on screen first, so a
+  1.5 m shrub never wins against the trees round it: it is drawn as the solid mid crown (240 to 400 triangles, a blob)
+  even at a few metres. And its leaves would be the small tree's cards shrunk to a fifth anyway.
+
+## Plan (28 Oct)
+
+1. **Fifteen-plus shrub kinds, original models** (no spiderbench, so no licence question): made by a script like
+   `tools/veg/palms.mjs`, leaves as real bent strips textured from an original, script-painted atlas.
+   Candidate list (Accra gardens, compounds and scrub, plus his pictures):
+   ti red, ti pink, song of India (green/yellow dracaena), sword fern, hibiscus (red flowers), bougainvillea mound
+   (magenta), croton (red/yellow/green), ixora (red flower heads), round-leaf shrub (his picture 4), golden duranta
+   (lime), copperleaf acalypha (bronze), plantain, cassava, cocoyam / elephant ear, snake plant, guinea-grass tussock
+   (wild scrub), calotropis (grey-green wild scrub).
+2. **Their own ladder in the same selector**: shrubs get their own lists, thresholds and caps (new `Quality` fields),
+   so trees never take their slots; near = every leaf with continuous LOD by rank; mid = a reduced leaf set, never a
+   blob; far = the existing impostor.
+3. **Kind in the data without growing it**: the placement's x_hi / y_hi bytes have 4 spare bits each (positions are
+   12 bits); the instance record's bend bits (prm[2] bits 3-6) are free for shrubs (they never bend).
+4. Pipeline deals kinds by context: ornamentals in compounds and near buildings, wild scrub kinds on open land.
+5. Measure before / after (`tools/veg/prof.mjs`), worklog, report.
+
+## Design (decided 28 Oct, before building)
+
+**The sixteen kinds** (kind 0..15, 4 bits), each an original model made in `tools/veg/shrubs.mjs`:
+
+| k | kind | look | far form |
+|---|---|---|---|
+| 0 | ti red (Cordyline) | maroon strap leaves, pink-red margins, some green at the base, tufts on 2-4 canes | rosette |
+| 1 | ti pink | maroon with bright pink margins and streaks | rosette |
+| 2 | song of India (Dracaena) | green strap leaves, yellow margins, on canes | rosette |
+| 3 | sword fern | 12-16 arching fronds, pinnae as blades | fronds |
+| 4 | hibiscus | dark glossy leaves on a mound, big 5-petal flowers (tone: red, pink, orange, yellow) | mound |
+| 5 | bougainvillea | dark leaves, papery bracts in sprays (tone: magenta, purple, orange, white) | mound |
+| 6 | croton | thick leaves red / yellow / green with yellow veins | mound |
+| 7 | ixora | small dark leaves, round red-orange flower heads | mound |
+| 8 | round-leaf shrub (picture 4) | multi-stem, round glossy leaves, a few yellow | mound |
+| 9 | golden duranta | small lime-yellow leaves, dense | mound |
+| 10 | copperleaf (Acalypha) | bronze-red mottled broad leaves | mound |
+| 11 | plantain | 2-3 m pseudostem, big paddle leaves, torn, a dry one hanging | paddle |
+| 12 | cassava | thin knobbly stems, palmate leaves (5-7 lobes), red petioles | paddle |
+| 13 | cocoyam / elephant ear | big heart leaves on long petioles from the ground | paddle |
+| 14 | snake plant | upright sword leaves, banded, yellow edge | rosette |
+| 15 | guinea grass | wild tussock, straw-green blades, dry tips | fronds |
+
+**Geometry, not cut-out cards.** Every leaf is its own small mesh (a bent strip shaped to the leaf's outline, folded
+on its midrib), opaque: no alpha test, no texture, early depth works. Colour is procedural in the fragment shader from
+per-vertex bytes (how far along the leaf, where across it, element type, the leaf's own variation) and a palette by
+kind and tone. This is how the palms' near crowns were done (`tools/veg/palms.mjs`), which Kobina accepted. No licence
+question (all original), no texture memory.
+
+**Ladder for shrubs, its own**, in the same selector (`wasm/accra-veg`), so trees never take shrubs' slots:
+- near: the kind's model, every leaf; continuous LOD: a shrub shows the share of its leaves its height on screen calls
+  for (by rank), the rest shrink onto their attach point, the kept ones widen. One instanced draw per kind in view.
+- far: four shared far forms (rosette, mound, fronds, paddle) of a few dozen triangles, coloured by kind and tone
+  from the palette and shaped by the kind's proportions. At most four draws, whatever the kinds.
+- impostor: the existing block impostors, coloured by kind (a kind colour table in `farMaterial`).
+- No shadows from shrubs (as now). No mid rung.
+
+**Code layout** (to keep hunks in shared files small): shrub materials and tables in a new `src/render/shrubs.ts`;
+kind tables in a new `src/veg/shrubs.ts`; models in `public/veg/shrubs.bin` (own container: no spiderbench rebake, no
+conflict with palmpatch) + `src/veg/shrubs.gen.ts` (heights, crowns, generated). `src/render/vegetation.ts` only
+wires them in. A viewer page `tools/veg/shrubview.html` (served by the veg Vite config on :5209) draws the sixteen in a
+row with the game's own shrub material, for comparing against the reference pictures.
+
+**Data**: kind in the placement's `x_hi` high nibble (pipeline), into the instance record's prm[2] bits 3-6 (the
+bend's bits; shrubs never bend) in `src/gen/vegetation.ts`; `PlantEdit.kind`; road sides and plant areas pick a kind
+by hash among the garden kinds. Packs without kinds (old) get a kind by hash.
+
+**Quality fields** (proposed, to be tuned by measurement): `shrubPx` (near rung from this height on screen; 0 none),
+`shrubMax` (near cap), `shrubFarPx`, `shrubFarMax`. Low: impostors only (no models, as the trees).
+
+**Found on the way: a bug in the selector's head.** `N_LIST` = 7 models x 4 rungs = 28 counts at head[0..28], but
+`H_THR` = 24 and `H_VISITED` = 27 overwrite counts 24 to 27, which are the royal palm's lists (added 17 Oct). The page
+then draws `min(threshold, cap)` royal palms on those rungs, from stale records. To be fixed in the relayout (counts
+first, the numbers after them).
+
+## Progress
+
+- 28 Oct: diagnosis above; plan and design written.
+- 28 Oct, built (uncommitted), type check clean, `cargo test` 4/4 (new: `shrubs_have_their_own_ladder`):
+  - `tools/veg/shrubs.mjs`: the sixteen models (near + far each) → `public/veg/shrubs.bin` (707 kB gz, too big:
+    trim) and `src/veg/shrubs.gen.ts`. Run `node tools/veg/shrubs.mjs`; it prints triangles per kind. First run:
+    near 196 (snake) to 6,398 (bougainvillea: too many), far 48 to 311.
+  - `src/veg/shrubs.ts`: kinds, names, garden / wild lists and weights, `shrubKindOf`, the palettes (`LOOKS`, 8 tones
+    a kind; `shrubPalette()` → 13 slots x 128 rows), `SHRUB_SCALE` 3.8 (see below).
+  - `src/render/shrubs.ts`: `shrubMaterial` (procedural colour per part; continuous LOD on the near rung; wind) and
+    `shrubPaletteTexture`.
+  - `wasm/accra-veg/src/lib.rs`: shrub lists (N_LIST 60 = 28 tree + 16 x 2), `set_shrubs(heights)`, own histogram,
+    thresholds (`thr_s`) and caps from `select` params 42..45 (near px, far px, near cap, far cap); shrubs never on
+    tree lists or the shadow list; HEAD 128 with counts first (fixes the royal-palm overlap). Built:
+    `npm run wasm -- veg`.
+  - `src/veg/wire.ts` VEG_H relaid (thr 64, shrubThr 67, visited 69, ms 70, bench 71, runs 75, plants 76, blocks 77,
+    run0 128), `VEG_HEAD_IN` 64 / `VEG_HEAD_OUT` 128; `init` carries `shrubH`. Worker copies 128 head floats.
+  - `src/render/vegetation.ts` (small hunks): shader chunks exported for shrubs.ts; `vegInstance` decodes `vgKind`
+    (species 5: bits 3-6 of prm[2]; bend 0), shrub height `uShrubH` and rungs `uShrubRungs`; `farMaterial` shapes and
+    colours shrub impostors by kind (palette slots 11, 12) and drops their trunk strip; load() makes 16 x 2 lists after
+    the trees' and a mesh per kind per rung from `shrubs.bin`; onLists sets `shrubRung` from `VEG_H.shrubThr`;
+    request() writes params 42..45.
+  - `src/core/quality.ts`: `shrubPx`, `shrubMax`, `shrubFarPx`, `shrubFarMax` (Low 0s; Medium 70/40/16/500; High
+    40/160/10/1400; Ultra 30/280/8/2400; NOT measured yet).
+  - Data: `src/gen/vegetation.ts` decodes the kind from x_hi's top nibble when the pack's meta has `shrubKinds`
+    (positions masked to 12 bits), else a hash pick from `SHRUB_ANY`; `vegBendBits` / `shrubKindAt` helpers;
+    `PlantEdit.kind` (`src/data/worldEdits.ts`), used by `src/gen/worldEditsPlants.ts` (bend ignored for shrubs).
+  - **Size:** shrubs keep their old size classes (s 0.15..0.38 from R / 6.1 in the pipeline). The new models are at
+    true size at scale 1, so a shrub is drawn at `SHRUB_SCALE` (3.8) times its record's scale: `uVegShape[5]` and
+    `uShrubH` carry it (VEG_SHAPE in species.ts is untouched; the editor's pick boxes still use the old squashed small
+    tree, which is about the right size).
+- 28 Oct, look iterations in the viewer (`tools/veg/shrubview.html`, shots by
+  `node tools/veg/shrubshot.mjs --out=<dir> --q="kinds=4,5,6,7|kinds=8,9,10,11"`, own server on :5209):
+  - ti red / ti pink / dracaena, cocoyam, snake plant, guinea grass read right from the first build. Ti colours
+    lightened (they rendered near black).
+  - The mounded kinds were sparse twig brooms: ~500 small leaves cover ~12% of a 2 m dome. Fixed the way the hedges
+    are made: a lumpy **core** (part 6) at 0.82-0.92 of the crown, painted in the shader with two offset layers of lit
+    leaves the plant's own leaf size, each tilted its own way (derivative tangent frame), deep shade between; the
+    geometry leaves lie over it in rosettes from points on its surface (`mound()` with `core:`). Rings by latitude
+    angle (the top was a flat facet); the top painted by plan position (it streaked). Open kinds (round-leaf,
+    picture 4) keep no core: twig sprays.
+  - Duranta's kite leaves were zero-area lines (a blade of one segment with points at both ends): small leaves now
+    use `kite()` (2 triangles). PART.leaflet is an alias of leaf (code 6 is the core now).
+  - Plantain halves: midrib -> half-way -> edge (hanging more towards the edge), tears open towards the edge.
+  - shrubs.bin is now 819 kB gz: still to trim (budget it against download; perhaps drop `card` to the leaf base and
+    derive, or fewer leaves on hibiscus / bougainvillea / ixora).
+- 28 Oct, later (after a usage-limit break):
+  - **In the game** (High; poses `shrub-eye`, `shrub-low`, `shrub-air` added to `tools/veg/poses.json`, the densest
+    scrub in the city, chunk 112,58 in the east): near shrubs show their models. The impostors were bright confetti
+    balls from the air: their palette colour (slots 11, 12) is now darkened (x 0.62) and greyed a quarter, flowers a
+    small share (`bloom`). Cassava and round-leaf read as bare sticks at eye level: fuller leaves, darker canes.
+  - **Pipeline** (`pipeline/accra_pipeline/vegetation.py`): kinds dealt by context in 30 m patches, garden kinds
+    within 25 m of a building in a built-up place, wild kinds elsewhere (`SHRUB_GARDEN` / `SHRUB_WILD`, mirrored in
+    src/veg/shrubs.ts); shrub tones uniform over 0..7 (each kind's own eight); kind in x_hi's top nibble; meta
+    `shrubKinds: true`. All 306 packs rebuilt (46 s, `cd pipeline && .venv/bin/python -m accra_pipeline.vegetation`;
+    public/data is gitignored). Download 18.77 -> 19.82 MB (+1.05 MB, the random tones and kinds). Pack 28,14's
+    shrubs: grass 9.9k, cassava 11k, round-leaf 8.1k, plantain 7.2k, fern 1.8k, cocoyam 0.4k.
+  - **Editor**: `src/editor/panels/plant.tsx` has a Kind select for shrubs ("Its own" + the sixteen), tone labelled
+    Colour 1-8, no trunk bend for shrubs; `src/editor/ext/plants/module.tsx` carries `kind` through Rec, entities,
+    edits and the pick sphere (the kind's model, at SHRUB_SCALE). Not tried in the editor UI.
+  - **Measured and reshaped** (below). Tried and dropped: one mesh of all sixteen far models drawn in one call, an
+    instance keeping its own kind's vertices (the GPU walked 2 M vertices to save draws that cost ~4 us each: +0.1 ms
+    worse). Far models trimmed to 48-234 triangles, the heavy near ones trimmed (hibiscus flowers to 2 segments a
+    petal, cassava lobes, cluster counts), High's near rung from 50 px (was 40), far from 13 px (was 10).
+  - `setShrubDetail(on)` on Vegetation and `tools/veg/prof.mjs --toggle=shrubs` (models against impostors only, one
+    page); prof.mjs also prints the main thread's render and frame ms now.
+
+## Cost (28 Oct 2026)
+
+Perf: the shrubs' models (near and far rungs)
+Scales with: shrubs on screen above `shrubFarPx`, capped: near `shrubMax` (Low 0, Medium 40, High 120, Ultra 220),
+  far `shrubFarMax` (0 / 450 / 1200 / 2000); one draw per kind in view per rung (32 at most).
+Frame, impostors only -> models (uncapped interval, median of 4 x 240 frames interleaved on one page, M3 Pro,
+  Playwright Chromium, ANGLE Metal, 1920 x 1080, High), final shapes:
+  shrub-eye (densest scrub, eye level, 88 near + 353 far): 5.64 -> 5.91 (+0.27); repeat at the end 5.38 -> 5.99
+    (+0.62): the "off" baseline moved 0.26 ms with the grass blades' streaming (fields 3 -> 10), "on" held 5.9-6.0
+  shrub-low (12 m): 5.89 -> 6.00 (+0.11)
+  shrub-air (120 m): 6.30 -> 6.31 (0)
+  street (tools/veg/poses.json street, no shrubs near): 8.70 -> 8.66 (noise)
+Where it goes (one page, shrub-eye, earlier shapes): off 5.65, on 6.05, shrub meshes skipped but lists kept 5.83,
+  each shrub draw cut to one instance 5.85. So ~0.2 ms is the models' own GPU work, ~0.18 the terrain and grass
+  blades now seen between leaves the impostor discs used to cover, and submission is negligible. A flat-colour
+  pixel shader with no discard cost the same, so it is neither shading nor the dither; it scales with the many small
+  triangles (far models were cut for that).
+Draws / triangles at shrub-eye: +11 draws, 1.12 -> 1.28 M triangles (+14%: over the +5% default ceiling at the
+  densest point). GPU memory: vegModels 4.3 MB with the shrubs (models + lists; not split out). Main thread: the
+  answer's apply 0.02 ms avg. Worker: select p50 0.08 ms at shrub-eye.
+Download: public/veg/shrubs.bin 631 kB gzip (only where `shrubFarPx` > 0: Medium up); the packs +1.05 MB.
+Per preset: Low impostors only (no models; cost 0); Medium 70 px / 40, 18 px / 450 (not measured); High as above;
+  Ultra 36 px / 220, 10 px / 2000 (not measured).
+Bench flight: not run (mostly aerial; the air pose shows 0).
+Not measured: Medium and Ultra frame cost, other hardware, the editor's kind picker in use, a garden pose (few
+  shrubs stand in compounds: the pipeline only places them on scrub and open grass).
+Not measured either: the old shrubs' own cost. "Off" here is impostors only, cheaper than the old shrubs (the small
+  tree's solid crowns on the trees' rungs), so the change against before is smaller than these deltas.
+
+## Where things are now (for the next session)
+
+| What | Where |
+|---|---|
+| The sixteen models | `tools/veg/shrubs.mjs` (`KINDS` at the bottom: builder + parameters each; `node tools/veg/shrubs.mjs`) -> `public/veg/shrubs.bin`, `src/veg/shrubs.gen.ts` |
+| Kinds, names, palettes, garden / wild lists, SHRUB_SCALE | `src/veg/shrubs.ts` (`LOOKS`: colours and pattern numbers a kind, eight tones) |
+| Shader | `src/render/shrubs.ts` (parts: 0 leaf, 1 stem, 2 petal, 3 eye, 4 flower head, 5 dry, 6 core, 7 blade) |
+| Wiring | `src/render/vegetation.ts` (VERT_PARS vgKind / uShrubH / uShrubRungs, farMaterial, load lists, onLists, request, setShrubDetail) |
+| Selector | `wasm/accra-veg/src/lib.rs` (N_KIND, N_TREE_LIST, set_shrubs, hist_s / thr_s, params 42..45); `npm run wasm -- veg` |
+| Head layout | `src/veg/wire.ts` VEG_H / VEG_HEAD_IN / VEG_HEAD_OUT; worker copies 128 floats |
+| Data | pipeline `vegetation.py` (pick_kind), `src/gen/vegetation.ts` (decode), `src/gen/worldEditsPlants.ts`, `PlantEdit.kind` |
+| Editor | `src/editor/panels/plant.tsx`, `src/editor/ext/plants/module.tsx` |
+| Viewer | `tools/veg/shrubview.html` / `.ts` (`?kinds=4,5&far=1&tone=2&px=60&view=high&dist=9`), `tools/veg/shrubshot.mjs` (own server :5209) |
+| Measuring | `VEG_PORT=5209 node tools/veg/prof.mjs --q=high --toggle=shrubs --poses=shrub-eye,shrub-low,shrub-air,street` |
+
+## Open, in order of worth
+
+1. **His review of the look.** The contact sheet was made from the viewer (four rows of four). Known weak spots:
+   the cored mounds (hibiscus, bougainvillea, ixora, duranta, copperleaf) read as leafy balls up close (the core
+   shows between the leaves); they stand on bare stems (crowns high); the plantain's dry leaf is a stiff brown
+   plank; ti leaves are dark in shade.
+2. **Gardens.** Shrubs stand only where the pipeline puts them (scrub, open grass, forest fringe), so the garden kinds
+   are rare in town. Adding compound shrubs by buildings in built areas (a new placement class, capped per chunk)
+   would put ti, croton, hibiscus and bougainvillea where people look; it adds plants, so measure.
+3. **Triangles at the densest point** +14% (ceiling +5%): if Kobina wants it inside, lower `shrubFarMax` / raise
+   `shrubFarPx` on High, or trim the far models further.
+4. Measure Medium and Ultra; run the bench and the gate when committing.
+5. Not committed. Shared files with this session's hunks: src/render/vegetation.ts (also the game session's
+   uncommitted hunks), src/core/quality.ts, src/data/worldEdits.ts, src/gen/vegetation.ts,
+   src/gen/worldEditsPlants.ts, src/editor/*, src/veg/wire.ts, src/workers/veg.worker.ts, wasm/accra-veg,
+   src/wasm/veg (built), pipeline vegetation.py, tools/veg/prof.mjs, tools/veg/poses.json. Stage only hunks of this
+   work (git add -p) when committing.
+6. Royal-palm head overlap fixed by the relayout (counts 24-27 were overwritten by thresholds since 17 Oct): worth a
+   line in the commit message.

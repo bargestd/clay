@@ -72,6 +72,19 @@ TONES = {
     "red": (7, 0.012),          # the flamboyant in flower: umbrella crowns only
 }
 
+# Shrub kinds (Kobina, 28 Oct 2026: "let's completely remake the shrubs ... about 15 shrubs ... all shapes and colors"):
+# the 4-bit kind of a shrub, kept in x_hi's top four bits (positions are 12). (kind, weight), mirrored in
+# src/veg/shrubs.ts SHRUB_GARDEN and SHRUB_WILD: garden kinds by a building in a built-up place, wild kinds elsewhere.
+SHRUB_GARDEN = [(0, 9), (1, 5), (2, 9), (3, 5), (4, 10), (5, 9), (6, 10), (7, 8), (8, 6), (9, 7), (10, 7), (11, 5), (12, 4), (13, 3), (14, 6)]
+SHRUB_WILD = [(15, 34), (12, 12), (11, 8), (8, 14), (3, 8), (13, 6), (10, 3), (5, 3)]
+
+
+def pick_kind(table: list, u: np.ndarray) -> np.ndarray:
+    """a kind from each u in [0, 1) by the table's weights"""
+    w = np.array([t[1] for t in table], np.float64)
+    return np.array([t[0] for t in table], np.uint8)[np.minimum(np.searchsorted(np.cumsum(w) / w.sum(), u, side="right"), len(table) - 1)]
+
+
 LATERITE, EARTH, GRASS, LEAVES, SPARSE, SAND, MUD, ROCK, CONCRETE, WATER = range(10)
 M32 = 0xFFFFFFFF
 
@@ -436,6 +449,13 @@ def place_pack(pi: int, pj: int) -> dict | None:
         vg = np.where(hit, 9.0, vg - w[name])
     kT = kT.astype(np.uint8)
     kH = np.where(mangrove, 0, kH).astype(np.uint8)
+    # shrubs: a kind, in patches (a 30 m field, so neighbours are mostly of a kind), garden kinds within 25 m of a
+    # building in a built-up place; and any of their kind's eight tones (src/veg/shrubs.ts: flower colours, leaf forms)
+    is_sh = sp == SHRUB
+    patch = 0.65 * vnoise(x, y, 30.0, 81) + 0.35 * r01(IX, IY, 19)
+    garden = built & (at1(d_bld, x, y) < 25)
+    kind = np.where(is_sh, np.where(garden, pick_kind(SHRUB_GARDEN, patch), pick_kind(SHRUB_WILD, patch)), 0).astype(np.uint8)
+    kT = np.where(is_sh, np.minimum(7, np.floor(r01(IX, IY, 20) * 8)), kT).astype(np.uint8)
 
     # ---------------------------------------------------------------- chunks, cells, order
     ci = np.floor((x - DETAIL[0]) / CHUNK).astype(np.int64)
@@ -446,7 +466,7 @@ def place_pack(pi: int, pj: int) -> dict | None:
     cell = (qy // (Q // CELLS)).astype(np.int64) * CELLS + (qx // (Q // CELLS))
     key = ((cj * 4096 + ci) * 16 + cell) * (1 << 24) + morton(qx, qy).astype(np.int64)
     o = np.argsort(key, kind="stable")
-    ci, cj, qx, qy, cell, kS, kW, kH, kT, sp = ci[o], cj[o], qx[o], qy[o], cell[o], kS[o], kW[o], kH[o], kT[o], sp[o]
+    ci, cj, qx, qy, cell, kS, kW, kH, kT, sp, kind = ci[o], cj[o], qx[o], qy[o], cell[o], kS[o], kW[o], kH[o], kT[o], sp[o], kind[o]
     a = (sp.astype(np.uint8) << 5) | kS
     b = (kW << 5) | (kH << 3) | kT
     chunks, cells = [], []
@@ -457,8 +477,8 @@ def place_pack(pi: int, pj: int) -> dict | None:
         chunks.append([int(ci[s0]), int(cj[s0]), s0, s1 - s0])
         cells.append(np.bincount(cell[s0:s1], minlength=CELLS * CELLS).astype(np.uint16))
     counts = np.bincount(sp, minlength=len(SPECIES)).tolist()
-    meta = {"kind": "veg", "version": VEG_VERSION, "pack": [pi, pj], "chunks": chunks, "q": Q, "cells": CELLS}
-    sec = {"x_lo": (qx & 255).astype(np.uint8), "x_hi": (qx >> 8).astype(np.uint8), "y_lo": (qy & 255).astype(np.uint8),
+    meta = {"kind": "veg", "version": VEG_VERSION, "pack": [pi, pj], "chunks": chunks, "q": Q, "cells": CELLS, "shrubKinds": True}
+    sec = {"x_lo": (qx & 255).astype(np.uint8), "x_hi": ((qx >> 8) | (kind.astype(np.uint16) << 4)).astype(np.uint8), "y_lo": (qy & 255).astype(np.uint8),
            "y_hi": (qy >> 8).astype(np.uint8), "a": a, "b": b, "cells": np.concatenate(cells)}
     file = f"veg/v_{pi}_{pj}.bin"
     size = write(OUT.parent / file, container(meta, sec))

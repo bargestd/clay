@@ -35,7 +35,10 @@ import { VEG_MODEL_INFO } from '../veg/models.gen';
 import { VEG_ARCH, VEG_BARK, VEG_BEND_STEP, VEG_MODELS, VEG_SHAPE, VEG_SPECIES, VEG_STEM, VEG_TONES } from '../veg/species';
 import type { GenChunkResult } from '../workers/protocol';
 import { VEG_H, VEG_HEAD, type VegAnswer, type VegRequest } from '../veg/wire';
+import { N_SHRUB, SHRUB_KINDS, SHRUB_SCALE, SHRUB_SP, shrubPalette } from '../veg/shrubs';
+import { SHRUB_MODEL_INFO } from '../veg/shrubs.gen';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
+import { shrubMaterial, shrubPaletteTexture } from './shrubs';
 
 interface PartInfo { verts: number; tris: number; cards?: number; coreTris?: number }
 interface ModelInfo {
@@ -48,6 +51,12 @@ interface ModelInfo {
 }
 
 const N_SP = VEG_SPECIES.length, N_MODEL = VEG_MODELS.length;
+/** the trees' lists (model * 4 + rung) come first; then two a shrub kind, near and far (wasm/accra-veg N_TREE_LIST) */
+const N_TREE_LIST = N_MODEL * 4;
+/** a near shrub shows every leaf from this height on screen (px) */
+const SHRUB_FULL = 300;
+/** the game's trees struck (swaying) and knocked down (not drawn where they stood) the shaders hear of at once */
+const HITS = 4, GONE = 32;
 const R_CARD = 0, R_MID = 1, R_FAR = 2, R_SHADOW = 3, N_RUNG = 4;
 /** fade band: a rung cross-fades over this share of its threshold on each side */
 const BAND = 0.1;
@@ -59,10 +68,10 @@ const WIDE = 14;
 const CLOD_FULL = 320;
 
 // ---------------------------------------------------------------------------------------------- shader text
-const UNIT = '0.0009765625';       // 1 / 1024: the models' positions are int16 in 1/1024 m
+export const UNIT = '0.0009765625';       // 1 / 1024: the models' positions are int16 in 1/1024 m
 
 /** per instance: its shape, turn, size on screen and where it is on the ladder */
-const VERT_PARS = /* glsl */ `
+export const VERT_PARS = /* glsl */ `
   attribute vec4 aInst;      // x, ground height, z from the mesh's origin; scale + 4 * the rung of the list it is on
   attribute vec4 aPrm;       // yaw | species, tone << 3, height class << 6 | width class, bend << 3, seed << 7 | seed
   uniform vec4 uVegLod;      // pixels a metre of plant covers at a metre; fade band; time; wind
@@ -71,22 +80,43 @@ const VERT_PARS = /* glsl */ `
   uniform vec2 uVegShape[${N_SP}];
   uniform float uVegH[${N_SP}];
   uniform float uVegTrunk[${N_SP}]; // the trunk's length at scale 1 (m): a plant's bend is along it, its crown rides on
+  // shrubs (species 5, src/render/shrubs.ts): a kind's height at scale 1, and the shrubs' own rungs (near, far; an
+  // impostor's: its own place at 0)
+  uniform float uShrubH[${N_SHRUB}];
+  uniform vec2 uShrubRungs[2];
+  // The game (src/game, Kobina, 25 Oct 2026: "just like the air move the trees, vehicle hits should shake them,
+  // especially the leafy parts"; "trees don't break yet"): the last trees struck, which sway and settle, the crown most
+  // and its leaves quickest; the trees knocked down, not drawn where they stood; and a knocked-down one's copy, drawn
+  // where its body is (Vegetation.debris: its rung + 4 marks it, its turn a quaternion). With nothing struck or down
+  // the two loops do not start (their counts are 0).
+  attribute vec4 aRot;       // a knocked-down tree's turn; (0, 0, 0, 1), no buffer, for every other
+  uniform vec4 uVegHitP[4];  // a tree struck: where (world x, z), when (the clock), how hard (0 .. 1)
+  uniform vec2 uVegHitD[4];  // the push's way (world x, z)
+  uniform int uVegHits;
+  uniform vec2 uVegGone[32]; // trees knocked down (world x, z)
+  uniform int uVegGoneN;
+  uniform vec4 uVegGoneBox;  // their bounds (x0, z0, x1, z1): one test before the list
   varying vec2 vVegFade;
   varying vec3 vVegW;
   vec3 vgScale; vec3 vgView; float vgCos; float vgSin; float vgPx; float vgEdge; float vgSeed; float vgSeed2; float vgTone; float vgS; int vgSp; bool vgGone;
-  float vgBend; float vgTrunk;
+  float vgBend; float vgTrunk; bool vgLoose; vec3 vgShake; int vgKind;
   void vegInstance() {
-    // (the rung rides on the scale, which is under 4: one material then serves a model's part on every rung)
+    // (the rung rides on the scale, which is under 4: one material then serves a model's part on every rung; a
+    // knocked-down tree's is 4 more)
     float rk = floor(aInst.w * 0.25);
     vgS = aInst.w - rk * 4.0;
-    vec2 rung = uVegRungs[int(rk)];
+    vgLoose = rk > 3.5;
+    if (vgLoose) rk -= 4.0;
     float p1 = aPrm.y, p2 = aPrm.z;
     vgSp = int(mod(p1, 8.0) + 0.5);
+    // (a shrub keeps its kind where a tree keeps its bend, and has its own rungs)
+    vgKind = vgSp == ${SHRUB_SP} ? int(mod(floor(p2 / 8.0), 16.0) + 0.5) : -1;
+    vec2 rung = vgKind >= 0 ? uShrubRungs[min(int(rk), 1)] : uVegRungs[int(rk)];
     vgTone = mod(floor(p1 / 8.0), 8.0);
     float hk = floor(p1 / 64.0), wk = mod(p2, 8.0);
     vgSeed = aPrm.w / 255.0; vgSeed2 = floor(p2 / 128.0);
     // the trunk's bend: ${VEG_BEND_STEP} degrees a step, towards the plant's own +x (its yaw turns it with the rest)
-    vgBend = mod(floor(p2 / 8.0), 16.0) * ${(VEG_BEND_STEP * Math.PI / 180).toFixed(7)};
+    vgBend = vgKind >= 0 ? 0.0 : mod(floor(p2 / 8.0), 16.0) * ${(VEG_BEND_STEP * Math.PI / 180).toFixed(7)};
     float ht = hk < 0.5 ? 0.86 : (hk < 1.5 ? 1.0 : (hk < 2.5 ? 1.14 : 1.3));
     float wd = 0.8 + wk * 0.0714286;
     vec2 shp = uVegShape[vgSp];
@@ -95,7 +125,7 @@ const VERT_PARS = /* glsl */ `
     float yaw = aPrm.x * 0.02454369;
     vgCos = cos(yaw); vgSin = sin(yaw);
     // height on screen: the same numbers the selector uses (wasm/accra-veg walk())
-    float h = uVegH[vgSp] * vgS * ht;
+    float h = (vgKind >= 0 ? uShrubH[vgKind] : uVegH[vgSp]) * vgS * ht;
     vec3 wc = (modelMatrix * vec4(aInst.xyz + vec3(0.0, h * 0.6, 0.0), 1.0)).xyz;
     vec3 tc = cameraPosition - wc;
     float d = max(length(tc), 1.0);
@@ -107,8 +137,31 @@ const VERT_PARS = /* glsl */ `
     vgEdge = 1.0 - smoothstep(uVegEdge * 0.8, uVegEdge * 0.96, length(tc.xz));
     vVegFade.x *= vgEdge;
     vgGone = vVegFade.x <= 0.0 || vVegFade.y <= 0.0;
+    vgShake = vec3(0.0);
+    if (vgLoose || (uVegHits == 0 && uVegGoneN == 0)) return;
+    vec2 wb = (modelMatrix * vec4(aInst.xyz, 1.0)).xz;
+    if (uVegGoneN > 0 && wb.x > uVegGoneBox.x && wb.y > uVegGoneBox.y && wb.x < uVegGoneBox.z && wb.y < uVegGoneBox.w) {
+      for (int i = 0; i < 32; i++) {
+        if (i >= uVegGoneN) break;
+        vec2 d = wb - uVegGone[i];
+        if (dot(d, d) < 0.36) { vgGone = true; vVegFade.y = 0.0; }
+      }
+    }
+    for (int i = 0; i < 4; i++) {
+      if (i >= uVegHits) break;
+      vec4 hp = uVegHitP[i];
+      vec2 d = wb - hp.xy;
+      float r2 = dot(d, d), t = uVegLod.z - hp.z;
+      if (r2 > 9.0 || t < 0.0 || t > 5.0) continue;
+      float a = hp.w * exp(-1.4 * t) * (1.0 - r2 / 9.0);
+      // (the sway: pushed the way it was struck, swinging back past where it stood, settling in a couple of seconds)
+      vgShake.xz += uVegHitD[i] * (a * sin(t * 8.0 + 0.4));
+      vgShake.y = max(vgShake.y, a);
+    }
   }
-  vec3 vegTurn(vec3 v) { return vec3(v.x * vgCos + v.z * vgSin, v.y, v.z * vgCos - v.x * vgSin); }
+  /** a knocked-down tree's turn (aRot, a unit quaternion) */
+  vec3 vegRot(vec3 v) { vec3 t = 2.0 * cross(aRot.xyz, v); return v + aRot.w * t + cross(aRot.xyz, t); }
+  vec3 vegTurn(vec3 v) { return vgLoose ? vegRot(v) : vec3(v.x * vgCos + v.z * vgSin, v.y, v.z * vgCos - v.x * vgSin); }
   // The trunk's bend (Kobina, 17 Oct 2026: "a trunk bend setting"): the trunk's axis an arc in the plant's x-y plane,
   // turning by vgBend over the trunk's length; everything above the trunk (the crown) rides on its end, turned with it.
   // A point at height y is moved to where the arc is at that height, its offset from the axis turned by the arc's angle
@@ -125,7 +178,16 @@ const VERT_PARS = /* glsl */ `
     float a = vgBend * clamp(y * vgScale.y, 0.0, vgTrunk) / vgTrunk, ca = cos(a), sa = sin(a);
     return vec3(n.x * ca + n.y * sa, n.y * ca - n.x * sa, n.z);
   }
-  vec3 vegPlace(vec3 p) { return vegTurn(vegBend(p * vgScale)) + aInst.xyz; }
+  vec3 vegPlace(vec3 p) {
+    vec3 q = vegBend(p * vgScale), w = vegTurn(q) + aInst.xyz;
+    if (vgShake.y > 0.0) {
+      // struck: the whole tree leans with the sway, more the higher, and the crown's leaves flutter quickly besides
+      float hh = max(q.y, 0.0), crown = smoothstep(vgTrunk * 0.6, vgTrunk * 1.3, hh), t = uVegLod.z;
+      w.xz += vgShake.xz * (hh * 0.09);
+      w += vec3(sin(t * 23.0 + p.x * 7.1 + p.y * 3.3), 0.5 * sin(t * 19.0 + p.z * 6.7), cos(t * 21.0 + p.y * 5.9 + p.z * 2.1)) * (0.12 * vgShake.y * crown);
+    }
+    return w;
+  }
   // the crown leans with the wind, more with height; trunk and crown use the same motion so they stay together
   vec3 vegSway(vec3 p) {
     float ph = vgSeed * 6.2831853 + aInst.x * 0.13 + aInst.z * 0.17, t = uVegLod.z;
@@ -147,29 +209,29 @@ const TONE_PARS = /* glsl */ `
     return mix(c, mix(c, vec3(l), 0.25) * vec3(1.22, 1.02, 0.84), uVegSeason.x);
   }`;
 
-const FRAG_PARS = /* glsl */ `
+export const FRAG_PARS = /* glsl */ `
   varying vec2 vVegFade;
   varying vec3 vVegW;
   ${HAZE_PARS}
   float vegIGN(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 /** the cross-fade between rungs: complementary thresholds on the same noise, so one of the two always covers a pixel */
-const FRAG_FADE = /* glsl */ `#include <clipping_planes_fragment>
+export const FRAG_FADE = /* glsl */ `#include <clipping_planes_fragment>
   { float vfn = vegIGN(floor(gl_FragCoord.xy)); if (vfn >= vVegFade.x || vfn < 1.0 - vVegFade.y) discard; }`;
-const FRAG_HAZE = HAZE_FOG.replace(/vHazeW/g, 'vVegW');
+export const FRAG_HAZE = HAZE_FOG.replace(/vHazeW/g, 'vVegW');
 /** a plant that is not on this rung is not rasterised at all */
-const VERT_END = /* glsl */ `#include <project_vertex>
+export const VERT_END = /* glsl */ `#include <project_vertex>
   vVegW = (modelMatrix * vec4(transformed, 1.0)).xyz;
   if (vgGone) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`;
 
 /** the sun's light and direction as the light loop leaves them (three's chunk, with a line added after each light) */
-function lightsWithSunCapture(): string {
+export function lightsWithSunCapture(): string {
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
   const chunk = THREE.ShaderChunk.lights_fragment_begin;
   if (!chunk.includes(call)) throw new Error('vegetation: three\'s light loop changed');
   return 'vec3 leafSun = vec3(0.0); vec3 leafSunDir = vec3(0.0, 1.0, 0.0);\n' + chunk.split(call).join(`leafSun = directLight.color; leafSunDir = directLight.direction;\n${call}`);
 }
 
-type U = Record<string, { value: unknown }>;
+export type U = Record<string, { value: unknown }>;
 
 /**
  * Leaf cards (spiderbench trees.js leafMaterial). Changed for this renderer: the instance is unpacked from two
@@ -695,7 +757,9 @@ function shadowDepthMaterial(common: U): THREE.MeshDepthMaterial {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, common);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}`)
-      .replace('#include <begin_vertex>', `vegInstance();\nvec3 transformed = vegPlace(position * ${UNIT});`);
+      .replace('#include <begin_vertex>', `vegInstance();\nvec3 transformed = vegPlace(position * ${UNIT});`)
+      // (a shadow caster's rung holds every tree near the camera: only one the game knocked down is left out)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n  if (vgGone) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
   };
   return m;
 }
@@ -705,15 +769,17 @@ function shadowDepthMaterial(common: U): THREE.MeshDepthMaterial {
  * a clump mottle), after spiderbench's far canopy blobs (canopy.js). A cheap shader of its own, lit from uniforms:
  * there can be tens of thousands on screen, a few pixels each.
  */
-function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number, farRung: THREE.Vector2): THREE.ShaderMaterial {
+function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number, farRung: THREE.Vector2, shrubRung: THREE.Vector2): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     name: 'veg-far',
     defines: { FAR_MASK: verts - 1 },
-    // (an impostor's record carries no rung: its own thresholds stand at the first place)
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...common, ...light, uHaze: shared.uHaze, uVegRungs: { value: [farRung, farRung, farRung, farRung] } },
+    // (an impostor's record carries no rung: its own thresholds stand at the first place, a shrub's at its own)
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...common, ...light, uHaze: shared.uHaze, uVegRungs: { value: [farRung, farRung, farRung, farRung] },
+      uShrubRungs: { value: [shrubRung, shrubRung] } },
     fog: true,
     vertexShader: /* glsl */ `${VERT_PARS}${TONE_PARS}
       uniform vec3 uVegCrownC[${N_SP}]; uniform vec3 uVegCrownR[${N_SP}]; uniform float uVegStem[${N_SP}];
+      uniform vec3 uShrubCrownC[${N_SHRUB}]; uniform vec3 uShrubCrownR[${N_SHRUB}]; uniform sampler2D uShrubPal;
       uniform vec3 uVegSunDir;
       varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed;
       // a plant's vertices all carry its record: the corner is the vertex's number (0 to 3 the crown's quad; 4 to 7,
@@ -728,6 +794,13 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
         vVegFade = vec2(smoothstep(lo, lo * 1.6, vgPx) * vgEdge, vVegFade.y);
         vTA = vegTone(0); vTB = vegTone(1); vSeed = vgSeed;
         vec3 C = uVegCrownC[vgSp], R = uVegCrownR[vgSp];
+        if (vgKind >= 0) {
+          // a shrub: its kind's outline, and its kind's and tone's colour (leaves, margins, flowers: src/veg/shrubs.ts)
+          C = uShrubCrownC[vgKind]; R = uShrubCrownR[vgKind];
+          int row = vgKind * 8 + int(vgTone + 0.5);
+          vTA = texelFetch(uShrubPal, ivec2(11, row), 0).rgb; vTA *= vTA;
+          vTB = texelFetch(uShrubPal, ivec2(12, row), 0).rgb; vTB *= vTB;
+        }
         // (the crown's middle where the trunk's bend carries it)
         vec3 cTop = vegTurn(vegBend(vec3(0.0, C.y * vgScale.y, 0.0)));
         vec3 wc = (modelMatrix * vec4(aInst.xyz + cTop, 1.0)).xyz;
@@ -745,7 +818,7 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
           float tr = uVegStem[vgSp] * uVegH[vgSp] * vgS;
           wp = (modelMatrix * vec4(aInst.xyz, 1.0)).xyz + right * (corner.x * tr) + (modelMatrix * vec4(cTop, 0.0)).xyz * corner.y;
           vUv = vec2(9.0, corner.x);
-          if (vgPx < 14.0) vVegFade.x = 0.0;
+          if (vgPx < 14.0 || vgKind >= 0) vVegFade.x = 0.0;
         }
         vVegW = wp;
         vSun = vec3(dot(right, uVegSunDir), dot(up, uVegSunDir), dot(V, uVegSunDir));
@@ -944,6 +1017,9 @@ export class Vegetation implements VegHost {
   private depthMat: THREE.MeshDepthMaterial | null = null;
   private readonly rung = [new THREE.Vector2(1e9, 1e9), new THREE.Vector2(1e9, 1e9), new THREE.Vector2(1e9, 1e9)];
   private readonly farRung = new THREE.Vector2(2, 1e9);
+  /** the shrubs' rungs (near, far) and their impostors' (src/render/shrubs.ts) */
+  private readonly shrubRung = [new THREE.Vector2(1e9, 1e9), new THREE.Vector2(1e9, 1e9)];
+  private readonly shrubFarRung = new THREE.Vector2(2, 1e9);
   private readonly common: U;
   private readonly lightU: U;
   private readonly lastPos = new THREE.Vector3(1e9, 0, 0);
@@ -951,6 +1027,12 @@ export class Vegetation implements VegHost {
   private lastF = 0;
   private dirty = true;
   private time = 0;
+  /** the game's (shake, gone, debris): the next slot of the trees struck and when the last stops swaying; the next
+   *  slot of the trees down; each model's parts a knocked-down one is drawn with (the near rung's, else the middle's) */
+  private hitAt = 0;
+  private hitUntil = -1;
+  private goneAt = 0;
+  private readonly looseParts: { base: Base; mat: THREE.Material }[][] = [];
   private readonly wide = new THREE.PerspectiveCamera();
   private readonly frustum = new THREE.Frustum();
   private readonly m4 = new THREE.Matrix4();
@@ -958,7 +1040,7 @@ export class Vegetation implements VegHost {
   private readonly tmpC = new THREE.Color();
   private enabled = true;
   /** running numbers for the overlay and the harness */
-  private st = { card: 0, mid: 0, far: 0, shadow: 0, selects: 0, selectMs: 0, selectMsMax: 0, applyMs: 0, applyMsMax: 0, visited: 0, chunks: 0, impostors: 0, tris: 0, blocks: 0, runs: 0 };
+  private st = { card: 0, mid: 0, far: 0, shadow: 0, shrubNear: 0, shrubFar: 0, selects: 0, selectMs: 0, selectMsMax: 0, applyMs: 0, applyMsMax: 0, visited: 0, chunks: 0, impostors: 0, tris: 0, blocks: 0, runs: 0 };
   /** the main thread's time in this file since resetMain() (ms, and how often), for tools/veg/mainprof.mjs: update()
    *  each frame, a request to the worker, its answer, a chunk arriving or leaving */
   private mm = { frames: 0, frame: 0, requests: 0, request: 0, answers: 0, answer: 0, answerMax: 0, chunks: 0, chunk: 0 };
@@ -969,6 +1051,8 @@ export class Vegetation implements VegHost {
   private readonly triPalm: ([number, number] | undefined)[] = [];
   /** the palms on the leaf-card rung draw their near crowns (setPalmDetail) */
   private palmNear = true;
+  /** the shrubs draw their models, near and far (setShrubDetail; off: every shrub its impostor) */
+  private shrubOn = true;
   private readonly triMid: number[] = [];
   private readonly triFar: number[] = [];
   /** what the worker has sent of the textures, and whoever waits for more */
@@ -992,7 +1076,8 @@ export class Vegetation implements VegHost {
     palTex.needsUpdate = true;
     this.common = {
       uVegLod: { value: new THREE.Vector4(900, BAND, 0, q.vegWind ? 1 : 0) },
-      uVegShape: { value: VEG_SHAPE.map(([a, b]) => new THREE.Vector2(a, b)) },
+      // (a shrub's model is its own shape, at SHRUB_SCALE times its record's scale)
+      uVegShape: { value: VEG_SHAPE.map(([a, b], sp) => sp === SHRUB_SP ? new THREE.Vector2(SHRUB_SCALE, SHRUB_SCALE) : new THREE.Vector2(a, b)) },
       uVegH: { value: new Float32Array(N_SP).fill(10) },
       uVegTrunk: { value: Float32Array.from({ length: N_SP }, (_, sp) => VEG_MODEL_INFO[VEG_ARCH[sp]]?.trunk ?? 3) },
       uVegPal: { value: palTex },
@@ -1001,11 +1086,24 @@ export class Vegetation implements VegHost {
       uVegCrownR: { value: Array.from({ length: N_SP }, () => new THREE.Vector3(5, 4, 5)) },
       uVegBark: { value: VEG_BARK.map((b) => new THREE.Vector4(...b)) },
       uVegStem: { value: Float32Array.from(VEG_STEM) },
+      // (the shrubs: a kind's height and crown, their rungs, their palette by kind and tone)
+      uShrubH: { value: Float32Array.from(SHRUB_MODEL_INFO, (m) => m.height * SHRUB_SCALE) },
+      uShrubRungs: { value: this.shrubRung },
+      uShrubCrownC: { value: SHRUB_MODEL_INFO.map((m) => new THREE.Vector3(...m.centre)) },
+      uShrubCrownR: { value: SHRUB_MODEL_INFO.map((m) => new THREE.Vector3(...m.radii)) },
+      uShrubPal: { value: shrubPaletteTexture(shrubPalette()) },
       uVegSky: { value: 1 },
       uVegEdge: { value: q.vegRadius },
       // (the shadow casters' place holds everything: a caster is drawn whole or not at all)
       uVegRungs: { value: [this.rung[R_CARD], this.rung[R_MID], this.rung[R_FAR], new THREE.Vector2(0, 1e9)] },
       uHaze: o.shared.uHaze,
+      // (the game's: trees struck and knocked down, VERT_PARS)
+      uVegHitP: { value: Array.from({ length: HITS }, () => new THREE.Vector4()) },
+      uVegHitD: { value: Array.from({ length: HITS }, () => new THREE.Vector2()) },
+      uVegHits: { value: 0 },
+      uVegGone: { value: Array.from({ length: GONE }, () => new THREE.Vector2()) },
+      uVegGoneN: { value: 0 },
+      uVegGoneBox: { value: new THREE.Vector4() },
     };
     this.lightU = {
       uVegSunDir: { value: new THREE.Vector3(0, 1, 0) }, uVegSun: { value: new THREE.Vector3(1, 1, 1) },
@@ -1164,19 +1262,22 @@ export class Vegetation implements VegHost {
       const capCard = cards ? Math.ceil(q.vegCardMax * 1.35) + 8 : 0;
       const capMid = crowns ? Math.ceil((q.vegCrownMax / 3) * 1.35) + 8 : 0, capFar = crowns ? Math.ceil(q.vegCrownMax * 1.35) + 8 : 0;
       const capShadow = crowns && q.light && q.shadowCascades > 0 && q.vegShadowR > 0 ? q.vegShadowMax : 0;
-      const caps = [capCard, capMid, capFar, capShadow];
+      // (the shrubs' near and far lists, a pair a kind: Quality.shrub*)
+      const shrubs = crowns && q.shrubFarPx > 0 && q.shrubFarMax > 0;
+      const capSN = shrubs && q.shrubPx > 0 ? Math.ceil(q.shrubMax * 1.35) + 8 : 0, capSF = shrubs ? Math.ceil(q.shrubFarMax * 1.35) + 8 : 0;
+      const caps = [capCard, capMid, capFar, capShadow, capSN, capSF];
       const worker = this.worker = new Worker(new URL('../workers/veg.worker.ts', import.meta.url), { type: 'module', name: 'veg' });
       worker.onmessage = (e: MessageEvent) => this.onMessage(e.data as VegAnswer);
       worker.onerror = (e) => { console.error('vegetation worker', e.message); this.failed = true; this.wake?.(); };
-      worker.postMessage({ type: 'init', caps: Uint32Array.from(caps), heights, arch, farVerts: this.farV, farPlants: this.farPlants } satisfies VegRequest);
+      worker.postMessage({ type: 'init', caps: Uint32Array.from(caps), heights, arch, shrubH: this.common.uShrubH.value as Float32Array, farVerts: this.farV, farPlants: this.farPlants } satisfies VegRequest);
       if (crowns) worker.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0 } satisfies VegRequest);
-      const models = crowns ? await fetchContainer(base + 'models.bin') : null;
+      const [models, shrubModels] = await Promise.all([crowns ? fetchContainer(base + 'models.bin') : null, shrubs ? fetchContainer(base + 'shrubs.bin') : null]);
       const info = models ? (models.container.meta.species as ModelInfo[]) : [];
       const ready = await this.got('ready');
       lapT = performance.now();
       this.farIndex = (ready as Extract<VegAnswer, { type: 'ready' }>).index;
       this.multiDraw = renderer.extensions.get('WEBGL_multi_draw') as WEBGL_multi_draw | null;
-      this.farMat = farMaterial(this.common, this.lightU, o.shared, this.farV, this.farRung);
+      this.farMat = farMaterial(this.common, this.lightU, o.shared, this.farV, this.farRung, this.shrubFarRung);
       const warm: THREE.Object3D[] = [];
       {
         const g = new THREE.BufferGeometry();
@@ -1192,7 +1293,7 @@ export class Vegetation implements VegHost {
         this.leafKit = { col: tex.leaf!, nrm: tex.leafN, sky: this.common.uVegSky as { value: number }, season: this.common.uVegSeason as { value: THREE.Vector2 } };
         await frame();
         // ---- the lists: one pair of buffers for all of them, each list at its own place
-        const total = caps.reduce((s, v) => s + v, 0) * N_MODEL, recs = VEG_HEAD + total;
+        const total = (capCard + capMid + capFar + capShadow) * N_MODEL + (capSN + capSF) * N_SHRUB, recs = VEG_HEAD + total;
         const pair = () => ({ f: new Float32Array(recs * 4), b: new Uint8Array(recs * 4) });
         this.cur = pair();
         this.spare = pair();
@@ -1214,13 +1315,15 @@ export class Vegetation implements VegHost {
           // (the palms' near crowns and stems, on the leaf-card rung: Quality.vegPalm)
           palmFronds: palms ? palmFrondMaterial(this.common, new THREE.Vector4(1 / q.vegPalm, 0.3, 0.8, 0), tex.palm, 'veg-palm-fronds') : null,
           palmBark: palms ? palmBarkMaterial(this.common, tex.palm, 'veg-palm-bark') : null,
+          // (every shrub kind's near and far model: src/render/shrubs.ts)
+          shrub: shrubModels ? shrubMaterial(this.common, new THREE.Vector4(1 / SHRUB_FULL, 0.2, 0.9, 0), this.common.uShrubPal.value as THREE.Texture, 'veg-shrub') : null,
         };
         this.depthMat = capShadow ? shadowDepthMaterial(this.common) : null;
         const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
         let bytes = recs * 20 * 3, at = VEG_HEAD;       // (the buffer on the GPU and the two that travel)
         for (let a = 0; a < N_MODEL; a++) {
           const m = info[a], name = VEG_MODELS[a];
-          const ls = caps.map((cap) => { const l = new List(at, cap, lf, lb); at += cap; return l; });
+          const ls = caps.slice(0, 4).map((cap) => { const l = new List(at, cap, lf, lb); at += cap; return l; });
           this.lists.push(...ls);
           const add = (base: Base, list: List, mat: THREE.Material, part: string) => {
             const mesh = new THREE.Mesh(instanced(base, list), mat);
@@ -1244,6 +1347,7 @@ export class Vegetation implements VegHost {
             const trunk = frond && m.nearFronds && !nearPalm ? trunkFar : trunkMid;
             const mc = add(canopy, ls[R_CARD], nearPalm ? mats.palmFronds! : frond ? mats.frond : mats.leafCard!, 'canopy');
             const mt = add(trunk, ls[R_CARD], frond && mats.palmBark ? mats.palmBark : mats.barkCard ?? mats.bark, 'trunk');
+            this.looseParts[a] = [{ base: canopy, mat: mc.material as THREE.Material }, { base: trunk, mat: mt.material as THREE.Material }];
             this.triCard[a] = canopy.tris + trunk.tris;
             if (nearPalm) {
               // (and the cheaper crown and stem on the same rung, hidden: setPalmDetail switches between the two on one
@@ -1254,9 +1358,10 @@ export class Vegetation implements VegHost {
               this.triPalm[a] = [canopy.tris + trunk.tris, crownMid.tris + trunkFar.tris];
             }
           }
-          add(crownMid, ls[R_MID], frond ? mats.frond : leafy ? mats.leaf : mats.crown, 'crown');
+          const mcm = add(crownMid, ls[R_MID], frond ? mats.frond : leafy ? mats.leaf : mats.crown, 'crown');
           // (a palm's stem the same on the middle rung as on the near one, where the near one is drawn)
-          add(trunkFar, ls[R_MID], frond && mats.palmBark ? mats.palmBark : mats.bark, 'trunkfar');
+          const mtf = add(trunkFar, ls[R_MID], frond && mats.palmBark ? mats.palmBark : mats.bark, 'trunkfar');
+          this.looseParts[a] ??= [{ base: crownMid, mat: mcm.material as THREE.Material }, { base: trunkFar, mat: mtf.material as THREE.Material }];
           add(crownFar, ls[R_FAR], frond ? mats.frond : leafy ? mats.leaf : mats.crown, 'crownfar');
           this.triMid[a] = crownMid.tris + trunkFar.tris;
           this.triFar[a] = crownFar.tris;
@@ -1274,6 +1379,27 @@ export class Vegetation implements VegHost {
             list.geos.length = 0;                      // (its count is set only inside the shadow pass)
             list.meshes.push(mesh);
             this.group.add(mesh);
+          }
+        }
+        // the shrubs: each kind's near model on its near list, its far model on its far one, after the trees' lists (the
+        // selector's order: wasm/accra-veg N_TREE_LIST + kind * 2 + rung). A draw is a few microseconds here: one a kind
+        // costs less than one mesh of every far model whose vertices each far shrub would walk (measured, worklog)
+        const sc = shrubModels?.container;
+        for (let k = 0; k < N_SHRUB; k++) {
+          for (const [r, cap] of [[0, capSN], [1, capSF]] as const) {
+            const list = new List(at, cap, lf, lb);
+            at += cap;
+            this.lists.push(list);
+            if (!sc || !cap) continue;
+            const base = basePart(sc, `${SHRUB_KINDS[k]}_${r ? 'far' : 'near'}`, 'fronds');
+            const mesh = new THREE.Mesh(instanced(base, list), mats.shrub!);
+            mesh.name = `veg_shrub${r ? 'far' : ''}_${SHRUB_KINDS[k]}`;
+            mesh.frustumCulled = false;
+            mesh.matrixAutoUpdate = false;
+            mesh.visible = false;
+            list.meshes.push(mesh);
+            this.group.add(mesh);
+            bytes += base.bytes;
           }
         }
         memory.add('vegModels', bytes);
@@ -1414,6 +1540,12 @@ export class Vegetation implements VegHost {
 
   /** The palms on the leaf-card rung with their near crowns and stems (every leaflet: Quality.vegPalm) or with their
    *  cheaper ones, on one page: the measuring tools' on and off (tools/veg/prof.mjs --toggle=palms) */
+  /** The shrubs' models on or off on one page (tools/veg/prof.mjs --toggle=shrubs): off, every shrub is its impostor. */
+  setShrubDetail(on: boolean): void {
+    this.shrubOn = on;
+    this.dirty = true;
+  }
+
   setPalmDetail(on: boolean): void {
     this.palmNear = on;
     for (const l of this.lists) for (const m of l.meshes) { const pk = m.userData.palm; if (pk !== undefined) m.visible = l.count > 0 && (pk === 'near') === on; }
@@ -1435,6 +1567,79 @@ export class Vegetation implements VegHost {
 
   setSeason(dry: number): void { (this.common.uVegSeason.value as THREE.Vector2).x = Math.max(0, Math.min(1, dry)); }
 
+  /** A tree struck by a vehicle (the game: src/game/game.ts): where it stands (world x, z), the way it was pushed and how
+   *  hard (0 .. 1). It sways and settles in a few seconds, its crown's leaves fluttering (VERT_PARS); the last four
+   *  struck at once. Nothing a frame: a few uniforms set here, and the shaders' loop over them stops when they have. */
+  shake(x: number, z: number, dx: number, dz: number, s: number): void {
+    const k = this.hitAt, c = this.common;
+    (c.uVegHitP.value as THREE.Vector4[])[k].set(x, z, this.time, s);
+    (c.uVegHitD.value as THREE.Vector2[])[k].set(dx, dz);
+    this.hitAt = (k + 1) % HITS;
+    c.uVegHits.value = Math.min(HITS, (c.uVegHits.value as number) + 1);
+    this.hitUntil = this.time + 5;
+  }
+
+  /** A tree knocked down (the game): not drawn where it stood (world x, z) from now on, on any rung; the last 32. */
+  gone(x: number, z: number): void {
+    const c = this.common, list = c.uVegGone.value as THREE.Vector2[];
+    list[this.goneAt].set(x, z);
+    this.goneAt = (this.goneAt + 1) % GONE;
+    const n = c.uVegGoneN.value = Math.min(GONE, (c.uVegGoneN.value as number) + 1);
+    const b = c.uVegGoneBox.value as THREE.Vector4;
+    b.set(Infinity, Infinity, -Infinity, -Infinity);
+    for (let i = 0; i < n; i++) b.set(Math.min(b.x, list[i].x - 1), Math.min(b.y, list[i].y - 1), Math.max(b.z, list[i].x + 1), Math.max(b.w, list[i].y + 1));
+  }
+
+  /**
+   * A knocked-down tree's copy, drawn where its body is (src/game/draw.ts drawLoose): `look` its second byte (species,
+   * tone, height class: the model), `cap` how many at once. Its parts are the near rung's (else the middle's), with the
+   * same materials and programs and their own small instance buffers: the place and scale (aInst, its rung the always
+   * drawn one + 4), the look (aPrm: its third and fourth bytes from the loose record) and the turn (aRot). Null before
+   * the models are in.
+   */
+  debris(look: number, cap: number): THREE.Object3D | null {
+    const parts = this.looseParts[VEG_ARCH[look & 7] ?? 0];
+    if (!parts) return null;
+    const inst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    const prm = new THREE.InstancedBufferAttribute(new Uint8Array(cap * 4), 4);
+    const rot = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    for (const a of [inst, prm, rot]) a.setUsage(THREE.DynamicDrawUsage);
+    const g = new THREE.Group(), geos: THREE.InstancedBufferGeometry[] = [];
+    for (const p of parts) {
+      const geo = new THREE.InstancedBufferGeometry();
+      for (const k in p.base.attrs) geo.setAttribute(k, p.base.attrs[k]);
+      geo.setIndex(p.base.index);
+      geo.setAttribute('aInst', inst);
+      geo.setAttribute('aPrm', prm);
+      geo.setAttribute('aRot', rot);
+      geo.instanceCount = 0;
+      geo.boundingSphere = FAR_SPHERE;
+      const m = new THREE.Mesh(geo, p.mat);
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
+      // (a shadow caster in the nearest cascades with the trees' own depth program, as the lists' shadow meshes are:
+      // src/render/lighting casts by this name)
+      m.name = 'vegshadow_loose';
+      if (this.depthMat) m.customDepthMaterial = this.depthMat;
+      geos.push(geo);
+      g.add(m);
+    }
+    g.matrixAutoUpdate = false;
+    const fa = inst.array as Float32Array, ba = prm.array as Uint8Array, ra = rot.array as Float32Array;
+    g.userData.place = (k: number, at: THREE.Vector3, qq: THREE.Quaternion, rec: Float32Array, o: number) => {
+      // (the loose record: its scale at 8, its look's third and fourth bytes as one number at 11)
+      fa[k * 4] = at.x; fa[k * 4 + 1] = at.y; fa[k * 4 + 2] = at.z; fa[k * 4 + 3] = Math.min(3.99, rec[o + 8]) + 4 * (3 + 4);
+      const more = rec[o + 11];
+      ba[k * 4] = 0; ba[k * 4 + 1] = look; ba[k * 4 + 2] = more & 255; ba[k * 4 + 3] = (more >> 8) & 255;
+      ra[k * 4] = qq.x; ra[k * 4 + 1] = qq.y; ra[k * 4 + 2] = qq.z; ra[k * 4 + 3] = qq.w;
+    };
+    g.userData.count = (n: number) => {
+      for (const geo of geos) geo.instanceCount = n;
+      if (n) inst.needsUpdate = prm.needsUpdate = rot.needsUpdate = true;
+    };
+    return g;
+  }
+
   /** Every frame, before the render: the light, the time and the size of a pixel for the shaders, and a word to the
    *  worker when the camera has moved or turned enough. `agl`: the camera's height above the ground (m). */
   update(camera: THREE.PerspectiveCamera, agl: number, dt: number): void {
@@ -1442,6 +1647,8 @@ export class Vegetation implements VegHost {
     const t0 = performance.now(), mm = this.mm;
     const { o } = this, { q } = o;
     this.time += dt;
+    // (the trees struck have settled: the shaders' loop over them stops)
+    if (this.hitUntil >= 0 && this.time > this.hitUntil) { this.common.uVegHits.value = 0; this.hitUntil = -1; }
     // the light, for the impostors and the leaves' sky light
     const sun = o.sun(), hemi = o.hemi, env = o.env();
     const sunI = sun.intensity / Math.PI;
@@ -1502,6 +1709,9 @@ export class Vegetation implements VegHost {
     // the impostors: within the radius in force, over the height on screen where they vanish
     this.reqEdge = (this.common.uVegEdge as { value: number }).value;
     P[40] = this.reqEdge; P[41] = q.vegMinPx;
+    // the shrubs' ladder (no lists on this preset: none, and every shrub is its impostor)
+    const sn = this.shrubOn ? this.lists[N_TREE_LIST]?.cap ?? 0 : 0, sf = this.shrubOn ? this.lists[N_TREE_LIST + 1]?.cap ?? 0 : 0;
+    P[42] = sn ? q.shrubPx : 0; P[43] = sf ? q.shrubFarPx : 0; P[44] = sn ? q.shrubMax : 0; P[45] = sf ? q.shrubFarMax : 0;
     this.spare = null;
     this.away = sp;
     const msg = this.selMsg, move = this.selMove;
@@ -1535,7 +1745,7 @@ export class Vegetation implements VegHost {
       this.group.updateMatrix();
       this.group.updateMatrixWorld(true);
     }
-    st.card = st.mid = st.far = st.shadow = st.tris = 0;
+    st.card = st.mid = st.far = st.shadow = st.shrubNear = st.shrubFar = st.tris = 0;
     const lf = this.listF, lb = this.listB;
     if (lf && lb) {
       lf.array = f; lb.array = m.b;
@@ -1550,7 +1760,10 @@ export class Vegetation implements VegHost {
         }
         for (let k = 0; k < list.geos.length; k++) list.geos[k].instanceCount = n;
         for (let k = 0; k < list.meshes.length; k++) { const m = list.meshes[k], pk = m.userData.palm; m.visible = n > 0 && (pk === undefined || (pk === 'near') === this.palmNear); }
-        if (r === R_CARD) { st.card += n; st.tris += n * (this.triPalm[a] ? this.triPalm[a]![this.palmNear ? 0 : 1] : (this.triCard[a] ?? 0)); }
+        if (l >= N_TREE_LIST) {
+          const k = (l - N_TREE_LIST) >> 1, info = SHRUB_MODEL_INFO[k];
+          if ((l - N_TREE_LIST) & 1) { st.shrubFar += n; st.tris += n * info.farTris; } else { st.shrubNear += n; st.tris += n * info.nearTris; }
+        } else if (r === R_CARD) { st.card += n; st.tris += n * (this.triPalm[a] ? this.triPalm[a]![this.palmNear ? 0 : 1] : (this.triCard[a] ?? 0)); }
         else if (r === R_MID) { st.mid += n; st.tris += n * (this.triMid[a] ?? 0); }
         else if (r === R_FAR) { st.far += n; st.tris += n * (this.triFar[a] ?? 0); }
         else st.shadow += n;
@@ -1580,6 +1793,10 @@ export class Vegetation implements VegHost {
     this.rung[R_MID].set(T(1), T(0));
     this.rung[R_FAR].set(T(2), T(1));
     this.farRung.set(this.o.q.vegMinPx, T(2));
+    const TS = (k: number) => Math.min(f[VEG_H.shrubThr + k], 1e9);
+    this.shrubRung[0].set(TS(0), 1e9);
+    this.shrubRung[1].set(TS(1), TS(0));
+    this.shrubFarRung.set(this.o.q.vegMinPx, TS(1));
     const took = performance.now() - t0;
     st.applyMs += (took - st.applyMs) * 0.1; st.applyMsMax = Math.max(st.applyMsMax, took);
     const mm = this.mm;
@@ -1590,7 +1807,7 @@ export class Vegetation implements VegHost {
 
   stats(): Record<string, unknown> {
     const s = this.st, mm = this.mm;
-    return { ready: this.ready, chunks: s.chunks, plants: s.impostors, cards: s.card, mid: s.mid, far: s.far, shadow: s.shadow, listTris: s.tris,
+    return { ready: this.ready, chunks: s.chunks, plants: s.impostors, cards: s.card, mid: s.mid, far: s.far, shadow: s.shadow, shrubNear: s.shrubNear, shrubFar: s.shrubFar, listTris: s.tris,
       // (impostors: blocks of vertices in use, and the runs of them drawn)
       blocks: s.blocks, runs: s.runs,
       selects: s.selects, selectMs: +s.selectMs.toFixed(3), selectMsMax: +s.selectMsMax.toFixed(3), visited: s.visited,

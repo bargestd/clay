@@ -5,12 +5,15 @@
 import type { Container } from '../data/container';
 import { hash32 } from '../core/hash';
 import { VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP, vegBendOf } from '../veg/species';
+import { SHRUB_ANY, SHRUB_GARDEN, SHRUB_SP, shrubKindOf } from '../veg/shrubs';
 import type { TerrainSampler } from './terrainSampler';
 
 export interface VegPack {
   /** chunk key (ci * 4096 + cj) -> first plant, count, index of its 16 cell counts */
   chunks: Map<number, [number, number, number]>;
   x: Uint16Array; y: Uint16Array; a: Uint8Array; b: Uint8Array; cells: Uint16Array;
+  /** a shrub's kind (src/veg/shrubs.ts), where the pack has them (null: an older pack, kinds by hash) */
+  kind: Uint8Array | null;
   bytes: number;
 }
 
@@ -18,7 +21,7 @@ export interface VegChunk {
   n: number;
   /** x, ground height, z, scale a plant: x and z from the chunk's centre in three.js axes (z = -north) */
   inst: Float32Array;
-  /** yaw | species, tone << 3, height class << 6 | width class, trunk bend << 3, seed << 7 | seed */
+  /** yaw | species, tone << 3, height class << 6 | width class, trunk bend (a shrub: its kind) << 3, seed << 7 | seed */
   prm: Uint8Array;
   /** plants in each of the 16 culling cells, in the order they are stored */
   cells: Uint16Array;
@@ -34,14 +37,23 @@ export const vegPlantHash = (qx: number, qy: number, key: number): number =>
 /** from that hash: the way a plant faces (degrees from east, anticlockwise from above), and its species' own bend */
 export const vegYawOf = (h: number): number => ((h & 255) / 256) * 360;
 export const vegBendAt = (sp: number, h: number): number => vegBendOf(sp, hash32(h ^ 0x27d4eb2f));
+/** a shrub's kind where none is stored (src/veg/shrubs.ts): from that hash, among the garden kinds (placed by hand, a
+ *  road's planting) or any (an older pack's shrubs, before the pipeline dealt kinds) */
+export const shrubKindAt = (h: number, list = SHRUB_GARDEN): number => shrubKindOf((hash32(h ^ 0x5bd1e995) >>> 8) / 16777216, list);
+/** the four bits a record keeps where a tree keeps its trunk's bend: a shrub's kind (stored, or by hash) */
+export const vegBendBits = (sp: number, h: number, kind?: number): number =>
+  sp === SHRUB_SP ? (kind !== undefined ? kind & 15 : shrubKindAt(h)) : vegBendAt(sp, h);
 
 export function decodeVeg(c: Container, bytes: number): VegPack {
   const xl = c.u8('x_lo'), xh = c.u8('x_hi'), yl = c.u8('y_lo'), yh = c.u8('y_hi');
   const n = xl.length, x = new Uint16Array(n), y = new Uint16Array(n);
-  for (let i = 0; i < n; i++) { x[i] = xl[i] | (xh[i] << 8); y[i] = yl[i] | (yh[i] << 8); }
+  // (positions are 12 bits: a shrub's kind rides in x_hi's top four, where the pack says so)
+  const kinds = !!c.meta.shrubKinds, kind = kinds ? new Uint8Array(n) : null;
+  for (let i = 0; i < n; i++) { x[i] = xl[i] | ((xh[i] & 15) << 8); y[i] = yl[i] | ((yh[i] & 15) << 8); }
+  if (kind) for (let i = 0; i < n; i++) kind[i] = xh[i] >> 4;
   const chunks = new Map<number, [number, number, number]>();
   (c.meta.chunks as [number, number, number, number][]).forEach(([ci, cj, start, count], k) => chunks.set(ci * 4096 + cj, [start, count, k * VEG_CELLS * VEG_CELLS]));
-  return { chunks, x, y, a: c.u8('a').slice(), b: c.u8('b').slice(), cells: c.u16('cells').slice(), bytes };
+  return { chunks, x, y, a: c.u8('a').slice(), b: c.u8('b').slice(), cells: c.u16('cells').slice(), kind, bytes };
 }
 
 /**
@@ -73,8 +85,10 @@ export function buildVegChunk(pack: VegPack, key: number, centre: [number, numbe
     const sp = a >> 5;
     prm[o] = h & 255;
     prm[o + 1] = sp | ((b & 7) << 3) | (((b >> 3) & 3) << 6);
-    // (the trunk's bend, its species' own from a second hash: a coconut palm leans, src/veg/species.ts vegBendOf)
-    prm[o + 2] = (b >> 5) | (vegBendAt(sp, h) << 3) | (((h >>> 16) & 1) << 7);
+    // (the trunk's bend, its species' own from a second hash: a coconut palm leans, src/veg/species.ts vegBendOf; a
+    // shrub's kind in its place)
+    const bits = sp === SHRUB_SP ? (pack.kind ? pack.kind[i] : shrubKindAt(h, SHRUB_ANY)) : vegBendAt(sp, h);
+    prm[o + 2] = (b >> 5) | (bits << 3) | (((h >>> 16) & 1) << 7);
     prm[o + 3] = (h >>> 24) & 255;
     cells[cell]++;
     n++;

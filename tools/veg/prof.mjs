@@ -6,6 +6,7 @@
 //   --ablate=achimota-eye,airport-res-eye   also: the cost part by part at those poses
 //   --toggle=grass   switch the grass blades (window.__accra.grass.setEnabled) instead of the vegetation
 //   --toggle=palms   switch the palms' near crowns (every leaflet) against their cheaper crowns on the leaf-card rung
+//   --toggle=shrubs  switch the shrubs' models (near and far rungs) against every shrub as its impostor
 // The first pose is measured again at the end: if its two rows differ by more than 0.3 ms the machine was not quiet
 // (another session's game tab drawing) and the run is not usable (perf-measure).
 import { readFile } from 'node:fs/promises';
@@ -49,7 +50,8 @@ try {
     await page.evaluate(() => window.__accra.idle(120000));
     const r = await page.evaluate(async ([rounds, sys]) => {
       // (--toggle=palms: the palms' near crowns against their cheaper crowns on the leaf-card rung, vegetation on)
-      const A = window.__accra, veg = sys === 'veg' || sys === 'palms' ? A.veg : null, T = sys === 'palms' ? { setEnabled: (on) => A.veg.setPalmDetail(on) } : A[sys];
+      const A = window.__accra, veg = sys === 'veg' || sys === 'palms' || sys === 'shrubs' ? A.veg : null;
+      const T = sys === 'palms' ? { setEnabled: (on) => A.veg.setPalmDetail(on) } : sys === 'shrubs' ? { setEnabled: (on) => A.veg.setShrubDetail(on) } : A[sys];
       const frames = (n) => new Promise((res) => {
         const dt = []; let last = performance.now(), k = 0;
         const f = () => { const now = performance.now(); dt.push(now - last); last = now; if (++k < n) requestAnimationFrame(f); else { dt.sort((a, b) => a - b); res(dt[dt.length >> 1]); } };
@@ -62,11 +64,13 @@ try {
           await new Promise((res) => setTimeout(res, 400));
           out[on ? 'on' : 'off'].push(await frames(240));
           const s = A.stats();
-          out.s[on ? 'on' : 'off'] = { calls: s.calls, tris: s.tris };
+          const o2 = (out.s[on ? 'on' : 'off'] ??= { calls: 0, tris: 0, render: [], frame: [] });
+          o2.calls = s.calls; o2.tris = s.tris;
+          if (s.cpuMs) { o2.render.push(s.cpuMs.render); o2.frame.push(s.cpuMs.frame); }
         }
       }
       out.sel = veg ? await veg.benchSelect(200) : null;
-      out.veg = sys === 'veg' || sys === 'palms' ? A.stats().veg : null;
+      out.veg = veg ? A.stats().veg : null;
       out.grass = A.stats().grass ?? null;
       return out;
     }, [rounds, args.toggle ?? 'veg']);
@@ -74,7 +78,8 @@ try {
     const off = med(r.off), on = med(r.on), v = r.veg, f = (x) => x.toFixed(2);
     console.log(`${id.padEnd(16)} ${f(off).padStart(6)}  ${f(on).padStart(6)}  ${(on - off >= 0 ? '+' : '') + f(on - off)}  (${r.off.map(f).join(' ')} | ${r.on.map(f).join(' ')})  `
       + `${r.s.off.calls}>${r.s.on.calls}  ${(r.s.off.tris / 1e6).toFixed(2)}>${(r.s.on.tris / 1e6).toFixed(2)}  `
-      + (v ? `${v.cards}/${v.mid}/${v.far}/${v.shadow}  ${(v.listTris / 1e3).toFixed(0)} k  ` : '')
+      + (r.s.off.render.length ? `cpu render ${f(med(r.s.off.render))}>${f(med(r.s.on.render))} frame ${f(med(r.s.off.frame))}>${f(med(r.s.on.frame))}  ` : '')
+      + (v ? `${v.cards}/${v.mid}/${v.far}/${v.shadow} shrubs ${v.shrubNear}/${v.shrubFar}  ${(v.listTris / 1e3).toFixed(0)} k  ` : '')
       + (r.grass ? `grass: ${r.grass.on ? 'on' : 'off'}, fields ${r.grass.fields}, stand-ins drawn ${r.grass.drawn} of ${r.grass.standIns}  ` : '')
       + (r.sel ? `${r.sel.p50.toFixed(2)}/${r.sel.p99.toFixed(2)}/${r.sel.max.toFixed(2)} (${r.sel.visited}); ${v.applyMs}/${v.applyMsMax}` : ''));
   }

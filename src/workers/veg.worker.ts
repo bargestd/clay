@@ -9,7 +9,7 @@
 //   - the textures are fetched, decoded and cut into layers here ('textures').
 // What is left on the main thread is WebGL: the uploads of these buffers and the draws.
 import init, { Selector } from '../wasm/veg/accra_veg.js';
-import { VEG_H, VEG_HEAD, VEG_RUNS, type VegAnswer, type VegRequest, type VegTexWant } from '../veg/wire';
+import { VEG_H, VEG_HEAD, VEG_HEAD_IN, VEG_HEAD_OUT, VEG_RUNS, type VegAnswer, type VegRequest, type VegTexWant } from '../veg/wire';
 import type { WorkerScope } from './protocol';
 
 const scope = self as unknown as WorkerScope;
@@ -40,7 +40,7 @@ function handle(m: VegRequest): void {
     const emptied = sel.far_emptied();
     if (emptied !== NONE) post({ type: 'freed', block: emptied });
   } else if (m.type === 'select') {
-    const { f, b } = m, p = f.subarray(0, 64);
+    const { f, b } = m, p = f.subarray(0, VEG_HEAD_IN);
     let ms = 0;
     let bench: number[] | null = null;
     if (m.runs) {
@@ -60,7 +60,7 @@ function handle(m: VegRequest): void {
       f.set(new Float32Array(memory.buffer, sel.out_f_ptr(), total * 4), VEG_HEAD * 4);
       b.set(new Uint8Array(memory.buffer, sel.out_b_ptr(), total * 4), VEG_HEAD * 4);
     }
-    f.set(new Float32Array(memory.buffer, sel.head_ptr(), 64), 0);
+    f.set(new Float32Array(memory.buffer, sel.head_ptr(), VEG_HEAD_OUT), 0);
     f.set(new Float32Array(memory.buffer, sel.ranges_ptr(), runs * 3), VEG_H.run0);
     f[VEG_H.runs] = runs;
     f[VEG_H.ms] = ms;
@@ -168,6 +168,7 @@ scope.onmessage = (e: MessageEvent) => {
       memory = wasm.memory;
       sel = new Selector(m.caps);
       sel.set_species(m.heights, m.arch);
+      sel.set_shrubs(m.shrubH);
       farVerts = m.farVerts;
       // (a chunk within 4 km of its block's origin: a float there is good to half a millimetre)
       sel.set_far(m.farVerts, m.farPlants, 4000);

@@ -19,6 +19,8 @@ import type { PlantEdit } from '../../../data/worldEdits';
 import { VEG_ARCH, VEG_BEND_STEP, VEG_HT, VEG_S0, VEG_SHAPE, VEG_SSTEP, VEG_WD0, VEG_WDSTEP } from '../../../veg/species';
 import { VEG_MODEL_INFO } from '../../../veg/models.gen';
 import { vegBendAt, vegPlantHash, vegYawOf } from '../../../gen/vegetation';
+import { SHRUB_SCALE, SHRUB_SP } from '../../../veg/shrubs';
+import { SHRUB_MODEL_INFO } from '../../../veg/shrubs.gen';
 import { parseKey } from '../../modules/blocks';
 import { plantGrid } from './data';
 
@@ -30,11 +32,18 @@ const packId = (key: string, qx: number, qy: number) => `plant:${key}:${qx},${qy
 
 /** a plant: where, species, size class, crown width and height classes, tone; its trunk bend (steps of VEG_BEND_STEP
  *  degrees) and the way it faces (degrees), when set (otherwise its own, from where it stands) */
-export interface Rec { x: number; y: number; sp: number; k: number; w: number; h: number; tone: number; bend?: number; yaw?: number }
+export interface Rec { x: number; y: number; sp: number; k: number; w: number; h: number; tone: number; bend?: number; yaw?: number;
+  /** a shrub's kind (src/veg/shrubs.ts), when set (otherwise its own: the pack's, or one where it stands gives) */
+  kind?: number }
 
 /** the crown as a sphere (three.js coordinates): for picking and the selection box; where the trunk's bend carries it
  *  (`h`: the hash its own bend and facing come from, when they are not set) */
 function crown(r: Rec, ground: number, h = 0): { c: THREE.Vector3; r: number; top: number } {
+  if (r.sp === SHRUB_SP) {
+    // a shrub: its kind's model at SHRUB_SCALE times its scale (a hibiscus's measures where its kind is its own)
+    const m = SHRUB_MODEL_INFO[r.kind ?? 4], f = VEG_S0 * Math.pow(VEG_SSTEP, r.k) * SHRUB_SCALE, ht = VEG_HT[r.h] ?? 1, wd = VEG_WD0 + r.w * VEG_WDSTEP;
+    return { c: new THREE.Vector3(r.x, ground + m.centre[1] * f * ht, -r.y), r: Math.max(Math.max(m.radii[0], m.radii[2]) * f * wd, 0.4), top: ground + m.height * f * ht };
+  }
   const info = VEG_MODEL_INFO[VEG_ARCH[r.sp]] ?? VEG_MODEL_INFO[0];
   const s = VEG_S0 * Math.pow(VEG_SSTEP, r.k), ht = VEG_HT[r.h] ?? 1, wd = VEG_WD0 + r.w * VEG_WDSTEP, sh = VEG_SHAPE[r.sp] ?? [1, 1];
   const rad = Math.max(info.radii[0], info.radii[2]) * s * wd * sh[0];
@@ -61,7 +70,7 @@ function hashIn(key: string, x: number, y: number, qx?: number, qy?: number): nu
 export const recOf = (e: EntityBase): Rec => {
   const w = worldOf(e);
   const opt = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-  return { x: w.x, y: -w.z, sp: Number(e.data.sp), k: Number(e.data.k), w: Number(e.data.w ?? 4), h: Number(e.data.hc ?? 1), tone: Number(e.data.tone ?? 0), bend: opt(e.data.bend), yaw: opt(e.data.yaw) };
+  return { x: w.x, y: -w.z, sp: Number(e.data.sp), k: Number(e.data.k), w: Number(e.data.w ?? 4), h: Number(e.data.hc ?? 1), tone: Number(e.data.tone ?? 0), bend: opt(e.data.bend), yaw: opt(e.data.yaw), kind: opt(e.data.kind) };
 };
 
 /** the hash a plant's own facing and bend come from: its place in its chunk's grid (the pack's, or where it stands) */
@@ -79,7 +88,7 @@ export function plantEntity(id: string, key: string | null, r: Rec, extra: Recor
     id, name: `${SPECIES_NAMES[r.sp] ?? 'Plant'}${extra.qx !== undefined ? ` ${String(extra.qx)},${String(extra.qy)}` : ''}`, kind: 'plant',
     parentId: key && useEditor.getState().entities[`block:${key}:plants`] ? `block:${key}:plants` : PLACED,
     position: [r.x, g, -r.y], visible,
-    data: { block: key, sp: r.sp, k: r.k, w: r.w, hc: r.h, tone: r.tone, ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...extra },
+    data: { block: key, sp: r.sp, k: r.k, w: r.w, hc: r.h, tone: r.tone, ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}), ...extra },
   });
 }
 
@@ -98,7 +107,7 @@ export async function expandPlants(key: string): Promise<void> {
     const q = `${d.qx[i]},${d.qy[i]}`, id = packId(key, d.qx[i], d.qy[i]);
     if (s.entities[id]) continue;
     const r = replaced.get(q);
-    const rec: Rec = r ? { x: r.x, y: r.y, sp: r.sp, k: r.k, w: r.w ?? 4, h: r.h ?? 1, tone: r.tone ?? 0, bend: r.bend, yaw: r.yaw }
+    const rec: Rec = r ? { x: r.x, y: r.y, sp: r.sp, k: r.k, w: r.w ?? 4, h: r.h ?? 1, tone: r.tone ?? 0, bend: r.bend, yaw: r.yaw, kind: r.kind }
       : { x: d.x[i], y: d.y[i], sp: d.sp[i], k: d.k[i], w: d.w[i], h: d.hc[i], tone: d.tone[i] };
     add[id] = plantEntity(id, key, rec, { qx: d.qx[i], qy: d.qy[i], ox: d.x[i], oy: d.y[i], o: [d.sp[i], d.k[i], d.w[i], d.hc[i], d.tone[i]] }, !removed.has(q) || !!r);
   }
@@ -106,7 +115,7 @@ export async function expandPlants(key: string): Promise<void> {
   for (const a of pe?.added ?? []) {
     // (a road's trees are the road's: its sides set them, src/editor/modules/roadSides.tsx)
     if (!a.id || a.id.includes(',') || a.id.startsWith('road:') || s.entities[a.id]) continue;
-    add[a.id] = plantEntity(a.id, key, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw }, { placed: true, saved: true });
+    add[a.id] = plantEntity(a.id, key, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind }, { placed: true, saved: true });
   }
   useEditor.setState((st) => ({ entities: { ...st.entities, ...add } }));
 }
@@ -124,11 +133,11 @@ function writeEdit(e: EntityBase, gone = false): void {
   const id = fromPack ? `${String(e.data.qx)},${String(e.data.qy)}` : e.id;
   let added = (pe.added ?? []).filter((a) => a.id !== id);
   const rec: PlantEdit = { id, x: +r.x.toFixed(2), y: +r.y.toFixed(2), sp: r.sp, k: r.k, w: r.w, h: r.h, tone: r.tone,
-    ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}) };
+    ...(r.bend !== undefined ? { bend: r.bend } : {}), ...(r.yaw !== undefined ? { yaw: r.yaw } : {}), ...(r.kind !== undefined ? { kind: r.kind } : {}) };
   if (fromPack) {
     const o = e.data.o as number[];
     const same = !gone && shown(e) && Math.abs(r.x - Number(e.data.ox)) < 0.05 && Math.abs(r.y - Number(e.data.oy)) < 0.05
-      && o[0] === r.sp && o[1] === r.k && o[2] === r.w && o[3] === r.h && o[4] === r.tone && r.bend === undefined && r.yaw === undefined;
+      && o[0] === r.sp && o[1] === r.k && o[2] === r.w && o[3] === r.h && o[4] === r.tone && r.bend === undefined && r.yaw === undefined && r.kind === undefined;
     if (same) removed.delete(id);
     else { removed.add(id); if (!gone && shown(e)) added.push(rec); }
   } else if (!gone && shown(e)) added.push(rec);
@@ -175,7 +184,7 @@ function plantHit(probe: MenuProbe): MenuHitCandidate | null {
       if (a.id?.startsWith('road:')) continue;
       const id = a.id?.includes(',') ? packId(key, ...(a.id.split(',').map(Number) as [number, number])) : a.id ?? '';
       const [qx, qy] = a.id?.includes(',') ? a.id.split(',').map(Number) : [undefined, undefined];
-      test(id, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw }, { key, added: a }, hashIn(key, a.x, a.y, qx, qy));
+      test(id, { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind }, { key, added: a }, hashIn(key, a.x, a.y, qx, qy));
     }
   }
   // placed plants already in the scene graph (outside isolated blocks too)
@@ -195,7 +204,7 @@ function materialise(hit: MenuHitCandidate): void {
       { qx: d.qx[i], qy: d.qy[i], ox: d.x[i], oy: d.y[i], o: [d.sp[i], d.k[i], d.w[i], d.hc[i], d.tone[i]] });
   } else if (sub.added && d) {
     const a = sub.added;
-    const rec: Rec = { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw };
+    const rec: Rec = { x: a.x, y: a.y, sp: a.sp, k: a.k, w: a.w ?? 4, h: a.h ?? 1, tone: a.tone ?? 0, bend: a.bend, yaw: a.yaw, kind: a.kind };
     if (a.id?.includes(',')) {
       const [qx, qy] = a.id.split(',').map(Number);
       let i = 0;

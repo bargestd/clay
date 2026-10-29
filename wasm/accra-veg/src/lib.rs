@@ -11,6 +11,11 @@
 //! largest on screen keep the rung and the rest step down, so the cost is the preset's and never the forest's. The
 //! thresholds in force go back to the shaders, which fade each plant between rungs by the same numbers.
 //!
+//! Shrubs (species 5) have their own ladder in the same pass (28 Oct 2026: they had shared the trees' card rung, whose
+//! cap the tallest plants on screen always took, so a shrub at a few metres was a solid crown): a near rung (the kind's
+//! model, every leaf) and a far rung, each with its own threshold and cap, listed by kind (the 4 bits a shrub's record
+//! keeps where a tree keeps its trunk's bend). Below the far rung a shrub is its impostor as every plant is.
+//!
 //! Culling, cheapest first: the chunk (distance, then the view frustum), the 125 m cell (the same two tests, against
 //! the box of what stands in it), the plant (size on screen; the frustum only where its cell straddles it).
 //!
@@ -30,20 +35,30 @@ pub const R_MID: usize = 1;
 pub const R_FAR: usize = 2;
 pub const R_SHADOW: usize = 3;
 pub const N_RUNG: usize = 4;
-pub const N_LIST: usize = N_ARCH * N_RUNG;
+/// shrub kinds (src/veg/shrubs.ts SHRUB_KINDS) and the species that has them
+pub const N_KIND: usize = 16;
+pub const SHRUB: u32 = 5;
+/// the trees' lists (model * 4 + rung), then two a shrub kind (near, far). (One far list for every kind, drawn as one
+/// mesh of all the far models, was tried on 28 Oct 2026: the GPU walked 2 M vertices for the draws it saved, which
+/// cost about 4 us each, and the frame was 0.1 ms longer.)
+pub const N_TREE_LIST: usize = N_ARCH * N_RUNG;
+pub const N_LIST: usize = N_TREE_LIST + 2 * N_KIND;
 /// buckets of the squared pixel height: four to the octave, from 1 px^2 to 2^24
 const NB: usize = 96;
 /// plants the first pass keeps for the second (beyond it the second pass walks the chunks again)
 const CAND: usize = 24576;
 /// crown height classes of a placement (pipeline vegetation.py HT)
 const HT: [f32; 4] = [0.86, 1.0, 1.14, 1.3];
-/// numbers of the last pass, for the page (`head_ptr`): the lists' counts, then these
-pub const HEAD: usize = 64;
-const H_THR: usize = 24;
-const H_VISITED: usize = 27;
-const H_RANGES: usize = 33;
-const H_LOADED: usize = 34;
-const H_BLOCKS: usize = 35;
+/// numbers of the last pass, for the page (`head_ptr`; src/veg/wire.ts VEG_H): the lists' counts from 0, then these
+/// (the page writes its own at 70 to 74). Kept past the counts: until 28 Oct 2026 the thresholds sat at 24 to 27, over
+/// the royal palm's counts
+pub const HEAD: usize = 128;
+const H_THR: usize = 64;
+const H_SHRUB_THR: usize = 67;
+const H_VISITED: usize = 69;
+const H_RANGES: usize = 75;
+const H_LOADED: usize = 76;
+const H_BLOCKS: usize = 77;
 /// blocks of impostors at most (a chunk that finds no room has none)
 const MAX_BLOCKS: usize = 96;
 const NONE: u32 = u32::MAX;
@@ -112,7 +127,10 @@ pub struct Selector {
     /// plant height at scale 1, and the model each species is drawn with
     height: [f32; N_SPECIES],
     arch: [u8; N_SPECIES],
+    /// a shrub kind's height at scale 1
+    kind_h: [f32; N_KIND],
     hist: [u32; NB],
+    hist_s: [u32; NB],
     // what the first pass found, kept for the second while it fits
     cand_c: Vec<u16>,
     cand_i: Vec<u32>,
@@ -129,8 +147,10 @@ pub struct Selector {
     list_at: [u32; N_LIST],
     list_cap: [u32; N_LIST],
     list_off: [u32; N_LIST + 1],
-    /// the pixel thresholds in force: cards above [0], the mid crown above [1], the far crown above [2]
+    /// the pixel thresholds in force: cards above [0], the mid crown above [1], the far crown above [2]; a shrub's
+    /// near model above thr_s[0], its far one above thr_s[1]
     thr: [f32; 3],
+    thr_s: [f32; 2],
     order: Vec<u32>,
     visited: u32,
     loaded: u32,
@@ -204,8 +224,8 @@ fn box_planes(b: &[f32; 6], pl: &[f32]) -> u8 {
 
 #[wasm_bindgen]
 impl Selector {
-    /// `caps`: the records each model's list may hold on each rung (cards, mid crown, far crown, shadow), fade bands
-    /// included
+    /// `caps`: the records each model's list may hold on each rung (cards, mid crown, far crown, shadow), then each
+    /// shrub kind's on its near and far rungs, fade bands included
     #[wasm_bindgen(constructor)]
     pub fn new(caps: &[u32]) -> Selector {
         let mut list_at = [0u32; N_LIST];
@@ -213,14 +233,17 @@ impl Selector {
         let mut total = 0usize;
         for l in 0..N_LIST {
             list_at[l] = total as u32;
-            list_cap[l] = if l % N_RUNG < caps.len() { caps[l % N_RUNG] } else { 0 };
+            let c = if l < N_TREE_LIST { l % N_RUNG } else { N_RUNG + (l - N_TREE_LIST) % 2 };
+            list_cap[l] = if c < caps.len() { caps[c] } else { 0 };
             total += list_cap[l] as usize;
         }
         Selector {
             chunks: Vec::with_capacity(256),
             height: [10.0; N_SPECIES],
             arch: [0; N_SPECIES],
+            kind_h: [1.5; N_KIND],
             hist: [0; NB],
+            hist_s: [0; NB],
             cand_c: Vec::with_capacity(CAND),
             cand_i: Vec::with_capacity(CAND),
             cand_t: Vec::with_capacity(CAND),
@@ -234,6 +257,7 @@ impl Selector {
             list_cap,
             list_off: [0; N_LIST + 1],
             thr: [0.0; 3],
+            thr_s: [0.0; 2],
             order: Vec::with_capacity(4096),
             visited: 0,
             loaded: 0,
@@ -269,6 +293,13 @@ impl Selector {
         }
     }
 
+    /// per shrub kind: its height at scale 1 (m)
+    pub fn set_shrubs(&mut self, height: &[f32]) {
+        for i in 0..N_KIND.min(height.len()) {
+            self.kind_h[i] = height[i];
+        }
+    }
+
     /// A chunk's plants: `inst` is x, y, z, scale a plant (x and z from the chunk origin, y the ground height), `prm`
     /// its four parameter bytes, `cells` the 16 cell counts in order.
     pub fn add_chunk(&mut self, key: u32, ox: f32, oz: f32, inst: &[f32], prm: &[u8], cells: &[u16]) {
@@ -286,7 +317,8 @@ impl Selector {
         // each cell's plants tallest first: a far cell is then read only as far down as a plant can still matter
         let size_of = |i: usize| -> f32 {
             let p1 = prm[i * 4 + 1];
-            inst[i * 4 + 3] * self.height[(p1 & 7) as usize] * HT[(p1 >> 6) as usize]
+            let h = if (p1 & 7) as u32 == SHRUB { self.kind_h[((prm[i * 4 + 2] >> 3) & 15) as usize] } else { self.height[(p1 & 7) as usize] };
+            inst[i * 4 + 3] * h * HT[(p1 >> 6) as usize]
         };
         let mut order: Vec<u32> = Vec::with_capacity(n);
         let mut at = 0usize;
@@ -421,7 +453,7 @@ impl Selector {
     /// The records are in `out_f` and `out_b` at each list's place; the counts and the rest are in `head`. Returns the
     /// number of records written.
     pub fn select(&mut self, p: &[f32]) -> u32 {
-        if p.len() < 42 {
+        if p.len() < 46 {
             return 0;
         }
         let (cx, cy, cz, f) = (p[0], p[1], p[2], p[3]);
@@ -433,33 +465,39 @@ impl Selector {
         let (orx, orz) = (p[14], p[15]);
         let planes = &p[16..40];
         let (far_r, far_px) = (p[40], p[41]);
+        // shrubs: the near model above this many pixels, the far one above that, each rung's cap (0: no shrub lists)
+        let (s0, s1) = (p[42], p[43]);
+        let caps_s = [p[44] as u32, p[45] as u32];
         let total = self.out_b.len();
         self.far_ranges(cx, cy, cz, f * f, far_r, far_px, planes);
         // (no crowns on this preset: every plant is its impostor, and no list is made)
         if p2 <= 0.0 || total == 0 {
             self.list_off = [0; N_LIST + 1];
             self.thr = [f32::MAX; 3];
+            self.thr_s = [f32::MAX; 2];
             self.visited = 0;
             self.write_head(&[0; N_LIST]);
             return 0;
         }
         let f2 = f * f;
-        // nothing under this is on any list (the far crown's lower fade edge)
-        let low = p2 * (1.0 - keep);
+        // nothing under this is on any list (the far crown's lower fade edge, or the shrubs' far rung's)
+        let shrubs = s1 > 0.0 && caps_s[1] > 0;
+        let low = if shrubs { p2.min(s1) } else { p2 } * (1.0 - keep);
         let low2 = low * low;
 
-        // ---- pass 1: how many plants at each size on screen
+        // ---- pass 1: how many plants at each size on screen (trees and shrubs apart: their ladders are their own)
         self.hist = [0; NB];
+        self.hist_s = [0; NB];
         let mut visited = 0u32;
         self.cand_c.clear();
         self.cand_i.clear();
         self.cand_t.clear();
         let mut overflow = false;
         {
-            let hist = &mut self.hist;
+            let (hist, hist_s, chunks) = (&mut self.hist, &mut self.hist_s, &self.chunks);
             let (kc, ki, kt) = (&mut self.cand_c, &mut self.cand_i, &mut self.cand_t);
             walk(&self.chunks, cx, cy, cz, f2, low2, planes, &mut visited, |c, i, t| {
-                hist[bucket(t)] += 1;
+                if (chunks[c].prm[i] >> 8) & 7 == SHRUB { hist_s[bucket(t)] += 1; } else { hist[bucket(t)] += 1; }
                 if kc.len() < CAND {
                     kc.push(c as u16);
                     ki.push(i as u32);
@@ -501,6 +539,33 @@ impl Selector {
             thr[0] = f32::MAX;
         }
         self.thr = thr;
+        // the shrubs' two rungs the same way, over their own counts
+        let base_s = [s0, s1];
+        let mut thr_s = [f32::MAX; 2];
+        if shrubs {
+            let mut b = NB as i32 - 1;
+            for r in 0..2 {
+                if base_s[r] <= 0.0 || caps_s[r] == 0 {
+                    continue;
+                }
+                let floor_b = bucket(base_s[r] * base_s[r]) as i32;
+                let (mut cum, mut capped) = (0u32, false);
+                while b >= floor_b {
+                    let h = self.hist_s[b as usize];
+                    if cum + h > caps_s[r] {
+                        capped = true;
+                        break;
+                    }
+                    cum += h;
+                    b -= 1;
+                }
+                thr_s[r] = if capped { bucket_floor((b + 1) as usize).sqrt().max(base_s[r]) } else { base_s[r] };
+                if !capped {
+                    b = floor_b - 1;
+                }
+            }
+        }
+        self.thr_s = thr_s;
 
         // ---- pass 2: the plants of each list
         self.tmp_list.clear();
@@ -511,13 +576,17 @@ impl Selector {
         let hi = |v: f32| { if v == f32::MAX { f32::MAX } else { let e = v * (1.0 + keep); e * e } };
         let (c_lo, m_lo, m_hi, f_lo, f_hi) = (lo(thr[0]), lo(thr[1]), hi(thr[0]), lo(thr[2]), hi(thr[1]));
         let cards = p0 > 0.0;
+        let (sn_lo, sf_lo, sf_hi) = (lo(thr_s[0]), lo(thr_s[1]), hi(thr_s[0]));
+        let near_s = shrubs && s0 > 0.0 && caps_s[0] > 0;
         // room left for the shadow list
         let room = total.saturating_sub(shadow_cap);
         {
             let (tl, tc, ti, tt) = (&mut self.tmp_list, &mut self.tmp_chunk, &mut self.tmp_idx, &mut self.tmp_t);
             let (chunks, arch) = (&self.chunks, &self.arch);
             let mut sort = |c: usize, i: usize, t: f32| {
-                let a = arch[((chunks[c].prm[i] >> 8) & 7) as usize] as usize * N_RUNG;
+                let pr = chunks[c].prm[i];
+                let sp = (pr >> 8) & 7;
+                let a = if sp == SHRUB { N_TREE_LIST + ((pr >> 19) & 15) as usize * 2 } else { arch[sp as usize] as usize * N_RUNG };
                 let mut put = |r: usize| {
                     if tl.len() < room {
                         tl.push((a + r) as u8);
@@ -526,6 +595,27 @@ impl Selector {
                         tt.push(t);
                     }
                 };
+                if sp == SHRUB {
+                    // (a shrub: its kind's near list, its far list, or neither, under the far rung: its impostor)
+                    if !shrubs {
+                        return;
+                    }
+                    let mut put_s = |l: usize| {
+                        if tl.len() < room {
+                            tl.push(l as u8);
+                            tc.push(c as u16);
+                            ti.push(i as u32);
+                            tt.push(t);
+                        }
+                    };
+                    if near_s && t >= sn_lo {
+                        put_s(a);
+                    }
+                    if t < sf_hi && t >= sf_lo {
+                        put_s(a + 1);
+                    }
+                    return;
+                }
                 if cards && t >= c_lo {
                     put(R_CARD);
                 }
@@ -570,6 +660,9 @@ impl Selector {
                         for j in 0..xs.len() {
                             if sz[j] <= 2.5 {
                                 break;                      // (tallest first)
+                            }
+                            if (c.prm[i0 + j] >> 8) & 7 == SHRUB {
+                                continue;                   // (shrubs cast none)
                             }
                             let (dx, dz) = (c.ox + xs[j] - cx, c.oz + zs[j] - cz);
                             let d2 = dx * dx + dz * dz;
@@ -623,8 +716,8 @@ impl Selector {
         }
         // (the crown lists stay as found: sorting them too, and drawing the rungs nearest first, measured as nothing on
         // the M3 Pro, 0.0 +- 0.2 ms at eye level in the forest, 12 Oct 2026)
-        for a in 0..N_ARCH {
-            let l = a * N_RUNG + R_CARD;
+        for a in 0..N_ARCH + N_KIND {
+            let l = if a < N_ARCH { a * N_RUNG + R_CARD } else { N_TREE_LIST + (a - N_ARCH) * 2 };
             let (s0, s1) = (self.list_off[l] as usize, self.list_off[l + 1] as usize);
             let tt = &self.tmp_t;
             self.order[s0..s1].sort_unstable_by(|&i, &j| tt[j as usize].total_cmp(&tt[i as usize]));
@@ -636,7 +729,8 @@ impl Selector {
             let s0 = self.list_off[l] as usize;
             let m = (self.list_off[l + 1] - self.list_off[l]).min(self.list_cap[l]) as usize;
             let at = self.list_at[l] as usize;
-            let rung = (l % N_RUNG) as f32 * 4.0;
+            // (a shrub's: 0 near, 1 far; the page reads them against the shrubs' own thresholds)
+            let rung = if l < N_TREE_LIST { (l % N_RUNG) as f32 * 4.0 } else { ((l - N_TREE_LIST) % 2) as f32 * 4.0 };
             for j in 0..m {
                 let k = self.order[s0 + j] as usize;
                 let c = &self.chunks[self.tmp_chunk[k] as usize];
@@ -664,6 +758,7 @@ impl Selector {
             self.head[l] = counts[l] as f32;
         }
         self.head[H_THR..H_THR + 3].copy_from_slice(&self.thr);
+        self.head[H_SHRUB_THR..H_SHRUB_THR + 2].copy_from_slice(&self.thr_s);
         self.head[H_VISITED] = self.visited as f32;
         self.head[H_RANGES] = (self.ranges.len() / 3) as f32;
         self.head[H_LOADED] = self.loaded as f32;
@@ -772,6 +867,9 @@ impl Selector {
         self.far_emptied
     }
     /// the pixel thresholds of the last pass (0 cards, 1 mid crown, 2 far crown); f32::MAX = that rung is off
+    pub fn shrub_threshold(&self, k: usize) -> f32 {
+        self.thr_s[k.min(1)]
+    }
     pub fn threshold(&self, k: usize) -> f32 {
         self.thr[k.min(2)]
     }
@@ -899,7 +997,7 @@ mod tests {
         let mut cells = [0u16; 16];
         cells[0] = n as u16;
         s.add_chunk(7, 0.0, 0.0, &inst, &prm, &cells);
-        let mut p = [0.0f32; 42];
+        let mut p = [0.0f32; 46];
         p[0] = -10.0; p[1] = 2.0; p[2] = 0.0; p[3] = 900.0;
         p[4] = 80.0; p[5] = 26.0; p[6] = 8.0; p[7] = 0.1; p[8] = 0.05;
         p[9] = 10.0; p[10] = 50.0; p[11] = 1000.0;
@@ -925,6 +1023,53 @@ mod tests {
         s.remove_chunk(7);
         assert_eq!(s.loaded(), 0);
         assert_eq!(s.far_emptied(), 0);
+    }
+
+    #[test]
+    fn shrubs_have_their_own_ladder() {
+        // caps: trees' cards 20, mid 80, far 1100, no shadows; a shrub kind's near list 30, far list 200
+        let mut s = Selector::new(&[20, 80, 1100, 0, 30, 200]);
+        s.set_species(&[10.0; 8], &[0, 1, 2, 3, 4, 3, 0, 0]);
+        let mut kh = [1.5f32; N_KIND];
+        kh[3] = 0.7;
+        s.set_shrubs(&kh);
+        s.set_far(4, 16384, 4000.0);
+        // 100 tall trees and, among them, 300 shrubs of kind 3 (the fern), all in a row
+        let mut inst = Vec::new();
+        let mut prm = Vec::new();
+        for i in 0..400 {
+            let shrub = i % 4 != 0;
+            inst.extend_from_slice(&[i as f32 * 1.5, 0.0, 0.0, 1.0]);
+            prm.extend_from_slice(&[0u8, if shrub { 5 } else { 1 } | (1 << 6), if shrub { 3 << 3 } else { 0 }, 0]);
+        }
+        let mut cells = [0u16; 16];
+        cells[0] = 400;
+        s.add_chunk(9, 0.0, 0.0, &inst, &prm, &cells);
+        let mut p = [0.0f32; 46];
+        p[0] = -10.0; p[1] = 1.7; p[2] = 0.0; p[3] = 900.0;
+        p[4] = 80.0; p[5] = 26.0; p[6] = 8.0; p[7] = 0.1; p[8] = 0.05;
+        p[9] = 10.0; p[10] = 50.0; p[11] = 1000.0;
+        p[16..40].copy_from_slice(&planes_all());
+        p[40] = 3000.0; p[41] = 2.0;
+        p[42] = 40.0; p[43] = 10.0; p[44] = 20.0; p[45] = 150.0;
+        s.select(&p);
+        let near = N_TREE_LIST + 3 * 2;
+        let (sn, sf) = (s.list_count(near), s.list_count(near + 1));
+        // the trees did not take the shrubs' places: the nearest shrubs are on their near rung, capped
+        assert!(sn > 0 && sn <= 30, "near {sn}");
+        assert!(sf > 0 && sf <= 200, "far {sf}");
+        assert!(s.shrub_threshold(0) >= 40.0);
+        // and no shrub is on a tree's list (the small tree's, model 3, which shrubs were drawn with)
+        assert_eq!(s.list_count(3 * N_RUNG) + s.list_count(3 * N_RUNG + 1) + s.list_count(3 * N_RUNG + 2), 0);
+        // the head: counts first, the thresholds after them
+        let h = unsafe { std::slice::from_raw_parts(s.head_ptr(), HEAD) };
+        assert_eq!(h[near] as u32, sn);
+        assert_eq!(h[H_SHRUB_THR], s.shrub_threshold(0));
+        let f = unsafe { std::slice::from_raw_parts(s.out_f_ptr(), s.out_len() * 4) };
+        let o = s.list_at(near) as usize * 4;
+        assert!(f[o + 3] < 4.0, "near rung 0, scale 1");
+        let o = s.list_at(near + 1) as usize * 4;
+        assert!(f[o + 3] >= 4.0 && f[o + 3] < 8.0, "far rung 1");
     }
 
     #[test]
@@ -954,7 +1099,7 @@ mod tests {
         // a chunk too far from that block's origin starts another
         s.add_chunk(3, 9000.0, 0.0, &i2, &p2, &c2);
         assert_eq!((s.far_block(), s.far_start()), (1, 0));
-        let mut p = [0.0f32; 42];
+        let mut p = [0.0f32; 46];
         p[1] = 2.0; p[3] = 900.0;
         p[16..40].copy_from_slice(&planes_all());
         p[40] = 3000.0; p[41] = 2.0;

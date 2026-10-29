@@ -37,8 +37,8 @@ export class Selector {
     list_count(l: number): number;
     loaded(): number;
     /**
-     * `caps`: the records each model's list may hold on each rung (cards, mid crown, far crown, shadow), fade bands
-     * included
+     * `caps`: the records each model's list may hold on each rung (cards, mid crown, far crown, shadow), then each
+     * shrub kind's on its near and far rungs, fade bands included
      */
     constructor(caps: Uint32Array);
     out_b_ptr(): number;
@@ -75,12 +75,17 @@ export class Selector {
      */
     set_far(verts: number, plants: number, span: number): void;
     /**
+     * per shrub kind: its height at scale 1 (m)
+     */
+    set_shrubs(height: Float32Array): void;
+    /**
      * per species: plant height at scale 1 (m) and the model it is drawn with
      */
     set_species(height: Float32Array, arch: Uint8Array): void;
     /**
      * the pixel thresholds of the last pass (0 cards, 1 mid crown, 2 far crown); f32::MAX = that rung is off
      */
+    shrub_threshold(k: number): number;
     threshold(k: number): number;
     /**
      * plants the last pass looked at one by one, and plants held
@@ -116,7 +121,9 @@ export interface InitOutput {
     readonly selector_remove_chunk: (a: number, b: number) => void;
     readonly selector_select: (a: number, b: number, c: number) => number;
     readonly selector_set_far: (a: number, b: number, c: number, d: number) => void;
+    readonly selector_set_shrubs: (a: number, b: number, c: number) => void;
     readonly selector_set_species: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly selector_shrub_threshold: (a: number, b: number) => number;
     readonly selector_threshold: (a: number, b: number) => number;
     readonly selector_visited: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
