@@ -2,7 +2,8 @@
 // mode too: Fly-to search, the frame rate, quality, the Debug drop-up (labels, the trees, overlays, the copyright),
 // and the switch into the editor. While editing: where you are (a pin whose drop-up shows it on hover), the readouts
 // as icons in a row (frames a second, selected, the history's steps, edits not saved), the status line, the Blocks
-// window and Isolate, and white box (Kobina, 15 Oct 2026: the bar cleaned up, the Play button gone: the toolbar has it);
+// window and Isolate, and the view modes (Kobina, 15 Oct 2026: the bar cleaned up, the Play button gone: the toolbar has it;
+// 21 Oct 2026: white box became a segmented control of three, textured, white box and normals, as round swatches);
 // after the readouts, what is still being made (Kobina, 18 Oct 2026: src/editor/busy.ts).
 import { useEditor } from '@sculptor/state/store';
 import StatusToolbox from './StatusToolbox';
@@ -10,7 +11,7 @@ import { useRenderFps } from './usePerf';
 import { Icon } from './icons';
 import SearchBox from '../../../ui/SearchBox';
 import { GameControls, LocationPin } from '../../../ui/GameStatus';
-import { useTools } from '../../../tools';
+import { useTools, type ViewMode } from '../../../tools';
 import { openBlocks } from '../../../blocksWindow';
 import { useBusy } from '../../../busy';
 
@@ -44,13 +45,33 @@ function BusyNote() {
   );
 }
 
-/** the Blocks window and Isolate, and white box (they were in the toolbar) */
+const VIEW_MODES: { v: ViewMode; title: string }[] = [
+  { v: 'textured', title: 'Textured: the city as the game draws it' },
+  { v: 'white', title: 'White box: the city\'s models drawn plain, without their materials\' painting (faster while editing)' },
+  { v: 'normals', title: 'Normals: the city\'s models coloured by which way their surfaces face' },
+];
+
+/** how the city's models are drawn while editing: three round swatches, one lit (src/editor/whitebox.ts) */
+function ViewModes() {
+  const mode = useTools((s) => s.viewMode);
+  return (
+    <span className="view-modes" role="radiogroup" aria-label="View mode">
+      {VIEW_MODES.map(({ v, title }) => (
+        <button key={v} type="button" role="radio" aria-checked={mode === v} aria-label={title} title={title}
+          className={`view-mode ${mode === v ? 'on' : ''}`} onClick={() => useTools.getState().set({ viewMode: v })}>
+          <i className={`view-ball ${v}`} aria-hidden="true" />
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** the Blocks window and Isolate, and the view modes (they were in the toolbar) */
 function EditSwitches() {
   const blocks = useEditor((s) => s.blocks);
   const isolated = useEditor((s) => s.isolated);
   const isolate = useEditor((s) => s.isolate);
   const tool = useEditor((s) => s.activeTool);
-  const whiteBox = useTools((s) => s.whiteBox);
   return (
     <span className="gamectl">
       <button className={`status-tool-btn ${tool === 'blocks' ? 'on' : ''}`} title="Blocks (G): the city's map of 500 m blocks, to name, lock, pick and isolate them"
@@ -62,10 +83,7 @@ function EditSwitches() {
         onClick={() => isolate(isolated.length ? [] : blocks)}>
         <Icon name="isolate" size={13} />
       </button>
-      <button className={`status-tool-btn ${whiteBox ? 'on' : ''}`} title="White box: the city's models drawn plain, without their materials' painting (faster while editing)"
-        onClick={() => useTools.getState().set({ whiteBox: !whiteBox })}>
-        <Icon name="whitebox" size={13} /> White box
-      </button>
+      <ViewModes />
     </span>
   );
 }

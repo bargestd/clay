@@ -51,10 +51,14 @@ export interface ToolSettings {
   peopleOpen: { tab: PeopleTab; slot: number } | null;
   /** bumped when a block's label or lock changes (they live in the world edits, outside any store) */
   blocksVersion: number;
-  /** white box: the city's models drawn plain, without their materials' painting (src/editor/whitebox.ts) */
-  whiteBox: boolean;
+  /** how the city's models are drawn while editing (src/editor/whitebox.ts): their own materials, white box (plain,
+   *  without their materials' painting) or their normals */
+  viewMode: ViewMode;
   set(p: Partial<Omit<ToolSettings, 'set'>>): void;
 }
+
+/** the status bar's view modes: textured (the game's own look), white box, normals */
+export type ViewMode = 'textured' | 'white' | 'normals';
 
 /** the people library's tabs */
 export type PeopleTab = 'faces' | 'hair' | 'clothing';
@@ -85,6 +89,6 @@ export const useTools = create<ToolSettings>((set) => ({
   creditsOpen: false,
   peopleOpen: null,
   blocksVersion: 0,
-  whiteBox: false,
+  viewMode: 'textured',
   set: (p) => set(p),
 }));
