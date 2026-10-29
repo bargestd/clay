@@ -1,0 +1,216 @@
+// The page's end of the physics worker: calls into the world (each a promise for its answer), the items as the worker
+// describes them, the events, and the latest two snapshots for drawing between them.
+//
+// Cost on the page, per frame: one read of the newest shared slot (or of the newest transferred buffer) into a buffer
+// of its own; no allocation once the buffers have their size.
+import { CTL, H, ITEM_REC, MAT, SLOTS, SNAP_HEAD, packBody, sharedBytes, type BodySpec, type FromWorker, type ItemDesc, type NerveDef, type ToWorker } from './protocol';
+
+export interface Stats { stepMs: number; steps: number; time: number; items: number }
+type Listener<T> = (v: T) => void;
+
+export class PhysicsClient {
+  readonly worker: Worker;
+  readonly ready: Promise<void>;
+  /** items as the worker last described them, by slot */
+  readonly items = new Map<number, ItemDesc>();
+  stats: Stats = { stepMs: 0, steps: 0, time: 0, items: 0 };
+  /** the two newest snapshots (older, newer) and the page's time each arrived */
+  prev: Float32Array = new Float32Array(0);
+  cur: Float32Array = new Float32Array(0);
+  prevAt = 0;
+  curAt = 0;
+  private scratch: Float32Array = new Float32Array(0);
+  private sab: SharedArrayBuffer | null = null;
+  private ctl: Int32Array | null = null;
+  private slots: Float32Array[] = [];
+  private lastSlotTime = -1;
+  private nextId = 1;
+  private waiting = new Map<number, (r: { value: number | boolean | string; out?: Float32Array }) => void>();
+  private itemListeners: Listener<{ added: ItemDesc[]; removed: number[] }>[] = [];
+  private eventListeners: Listener<Float32Array>[] = [];
+  private incoming: ArrayBuffer | null = null;
+  scale = 1;
+  paused = false;
+
+  constructor(maxItems = 8192) {
+    this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    this.ready = new Promise((resolve, reject) => {
+      this.worker.onmessage = (e: MessageEvent<FromWorker>) => {
+        const m = e.data;
+        switch (m.type) {
+          case 'ready':
+            this.prev = new Float32Array(m.snapCap);
+            this.cur = new Float32Array(m.snapCap);
+            this.scratch = new Float32Array(m.snapCap);
+            if (this.sab) {
+              this.ctl = new Int32Array(this.sab, 0, CTL);
+              for (let k = 0; k < SLOTS; k++) this.slots.push(new Float32Array(this.sab, CTL * 4 + k * m.snapCap * 4, m.snapCap));
+            }
+            resolve();
+            break;
+          case 'reply':
+            this.waiting.get(m.id)?.(m);
+            this.waiting.delete(m.id);
+            break;
+          case 'items':
+            for (const r of m.removed) this.items.delete(r);
+            for (const a of m.added) this.items.set(a.id, a);
+            for (const l of this.itemListeners) l(m);
+            break;
+          case 'events':
+            for (const l of this.eventListeners) l(m.data);
+            break;
+          case 'snap':
+            if (this.incoming) this.send({ type: 'snapBack', buf: this.incoming });
+            this.incoming = m.buf;
+            break;
+          case 'stats':
+            this.stats = m;
+            break;
+          case 'error':
+            console.error('[physics]', m.message);
+            reject(new Error(m.message));
+            break;
+        }
+      };
+    });
+    const isolated = typeof SharedArrayBuffer !== 'undefined' && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
+    // (the snapshot's capacity, as the crate sizes it: SNAP_HEAD + maxItems x ITEM_REC, maxItems clamped to 16..65536)
+    const items = Math.min(65536, Math.max(16, maxItems));
+    if (isolated) this.sab = new SharedArrayBuffer(sharedBytes(SNAP_HEAD + items * ITEM_REC));
+    this.send({ type: 'init', maxItems: items, sab: this.sab });
+  }
+
+  private send(m: ToWorker, t: Transferable[] = []): void {
+    this.worker.postMessage(m, t);
+  }
+
+  /** A call on the world: `out` floats of its `out` buffer come back with the answer (-1: as many as it returns). */
+  call(fn: string, args: number[] = [], params?: Float32Array, out = 0): Promise<{ value: number | boolean | string; out?: Float32Array }> {
+    const id = this.nextId++;
+    return new Promise((resolve) => {
+      this.waiting.set(id, resolve);
+      this.send({ type: 'call', id, fn, args, params, out });
+    });
+  }
+
+  async spawn(b: BodySpec): Promise<number> {
+    return Number((await this.call('spawn', [], packBody(b))).value);
+  }
+  remove(id: number): void { void this.call('remove', [id]); }
+  async clear(groundHalf = 200, groundMaterial = MAT.concrete): Promise<number> {
+    await this.call('clear');
+    return Number((await this.call('ground', [groundHalf, groundMaterial])).value);
+  }
+  impulse(id: number, j: [number, number, number], at: [number, number, number]): void { void this.call('impulse', [id, ...j, ...at]); }
+  kick(id: number, dv: [number, number, number]): void { void this.call('kick', [id, ...dv]); }
+  async explode(at: [number, number, number], radius: number, power: number): Promise<number> {
+    return Number((await this.call('explode', [...at, radius, power])).value);
+  }
+  async joint(kind: number, a: number, b: number, at: [number, number, number], axis: [number, number, number], limits: [number, number] = [0, 0], breakForce = 0, breakTorque = 0): Promise<number> {
+    return Number((await this.call('joint', [kind, a, b, ...at, ...axis, ...limits, breakForce, breakTorque])).value);
+  }
+  async pick(from: [number, number, number], dir: [number, number, number], max = 500): Promise<{ item: number; point: [number, number, number]; normal: [number, number, number] } | null> {
+    const r = await this.call('pick', [...from, ...dir, max], undefined, 6);
+    const o = r.out!;
+    return Number(r.value) < 0 && o[0] === 0 && o[1] === 0 ? null : { item: Number(r.value), point: [o[0], o[1], o[2]], normal: [o[3], o[4], o[5]] };
+  }
+  async grab(item: number, at: [number, number, number], strength = 6): Promise<boolean> {
+    return Boolean((await this.call('grab', [item, ...at, strength])).value);
+  }
+  grabMove(at: [number, number, number]): void { void this.call('grab_move', at); }
+  release(): void { void this.call('release'); }
+  setMaterial(id: number, material: number): void { void this.call('set_material', [id, material]); }
+  setGravity(g: number): void { void this.call('set_gravity', [g]); }
+  setSolver(iterations: number): void { void this.call('set_solver', [iterations]); }
+  async info(id: number): Promise<{ mass: number; vel: [number, number, number]; angvel: [number, number, number]; ke: number } | null> {
+    const r = await this.call('item_info', [id], undefined, 8);
+    if (!r.value) return null;
+    const o = r.out!;
+    return { mass: o[0], vel: [o[1], o[2], o[3]], angvel: [o[4], o[5], o[6]], ke: o[7] };
+  }
+  async energy(): Promise<{ ke: number; momentum: [number, number, number] }> {
+    const r = await this.call('energy', [], undefined, 3);
+    const o = r.out!;
+    return { ke: Number(r.value), momentum: [o[0], o[1], o[2]] };
+  }
+
+  // ---- creatures
+  /** a human standing at (x, z) facing `heading` (rad): its id, or -1 */
+  async human(x: number, z: number, heading = 0, height = 1.75, mass = 75, female = 0, strength = 1): Promise<number> {
+    return Number((await this.call('creature_human', [x, z, heading, height, mass, female, strength])).value);
+  }
+  /** an animal (0 dog, 1 goat, 2 cow): its id, or -1 */
+  async animal(kind: number, x: number, z: number, heading = 0, mass = 30): Promise<number> {
+    return Number((await this.call('creature_animal', [kind, x, z, heading, mass])).value);
+  }
+  removeCreature(id: number): void { void this.call('creature_remove', [id]); }
+  async nerveDefs(): Promise<NerveDef[]> {
+    return JSON.parse(String((await this.call('creature_params')).value)) as NerveDef[];
+  }
+  async partNames(id: number): Promise<string[]> {
+    return JSON.parse(String((await this.call('creature_parts', [id])).value)) as string[];
+  }
+  setNerve(id: number, k: number, v: number): void { void this.call('creature_set', [id, k, v]); }
+  /** what the creature senses and does now (CR offsets), or null */
+  async report(id: number): Promise<Float32Array | null> {
+    const r = await this.call('creature_report', [id], undefined, -1);
+    return r.out && r.out.length ? r.out : null;
+  }
+  async joints(id: number): Promise<Float32Array | null> {
+    const r = await this.call('creature_joints', [id], undefined, -1);
+    return r.out && r.out.length ? r.out : null;
+  }
+  creaturePush(id: number, part: number, j: [number, number, number], at: [number, number, number]): void { void this.call('creature_push', [id, part, ...j, ...at]); }
+  creatureVelocity(id: number, v: [number, number, number]): void { void this.call('creature_velocity', [id, ...v]); }
+  creatureSolver(id: number, extra: number): void { void this.call('creature_solver', [id, extra]); }
+
+  /** the clock: slowed (a share of real time), held, or a number of single steps while held */
+  setClock(scale: number, paused: boolean): void {
+    this.scale = scale;
+    this.paused = paused;
+    this.send({ type: 'clock', scale, paused });
+  }
+  step(n = 1): void { this.send({ type: 'step', n }); }
+
+  onItems(l: Listener<{ added: ItemDesc[]; removed: number[] }>): () => void {
+    this.itemListeners.push(l);
+    return () => { this.itemListeners = this.itemListeners.filter((x) => x !== l); };
+  }
+  onEvents(l: Listener<Float32Array>): () => void {
+    this.eventListeners.push(l);
+    return () => { this.eventListeners = this.eventListeners.filter((x) => x !== l); };
+  }
+
+  /** Takes the newest snapshot if there is one the page has not seen; true when it did. */
+  poll(now: number): boolean {
+    let s: Float32Array;
+    if (this.ctl) {
+      const slot = Atomics.load(this.ctl, 0);
+      const before = Atomics.load(this.ctl, 1 + slot);
+      if (before & 1) return false;
+      s = this.slots[slot];
+    } else if (this.incoming) {
+      s = new Float32Array(this.incoming);
+    } else {
+      return false;
+    }
+    if (s[H.time] === this.lastSlotTime) return false;
+    const n = Math.min(this.scratch.length, SNAP_HEAD + s[H.slots] * ITEM_REC);
+    if (this.scratch.length !== this.cur.length) this.scratch = new Float32Array(this.cur.length);
+    this.scratch.set(s.subarray(0, n));
+    // (a slot the worker rewrote while it was being copied is dropped; the next frame takes the next one)
+    if (this.ctl) {
+      const slot = Atomics.load(this.ctl, 0);
+      if (this.slots[slot] === s && (Atomics.load(this.ctl, 1 + slot) & 1)) return false;
+    }
+    const old = this.prev;
+    this.prev = this.cur;
+    this.prevAt = this.curAt;
+    this.cur = this.scratch;
+    this.scratch = old;
+    this.lastSlotTime = this.cur[H.time];
+    this.curAt = now;
+    return true;
+  }
+}

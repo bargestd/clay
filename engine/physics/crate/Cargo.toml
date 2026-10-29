@@ -1,0 +1,32 @@
+[package]
+name = "engine-physics"
+version = "0.1.0"
+edition = "2021"
+description = "The engine's physics: a Rapier world with materials and breakable joints, creatures with muscles and a nervous system, vehicles with crumple zones"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["wasm"]
+# the wasm-bindgen API (src/api.rs); a game that hosts this crate inside its own wasm builds without it
+wasm = ["dep:wasm-bindgen"]
+# (checks only) Rapier's stage timers, for examples/cost.rs
+profile = ["rapier3d/profiler"]
+
+[dependencies]
+rapier3d = { version = "=0.36.1", default-features = false, features = ["dim3", "f32", "std"] }
+wasm-bindgen = { version = "=0.2.129", optional = true }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# Rapier with one change (../vendor/VENDORED.md): a joint's motor rows solved with its lock rows, so a muscle turns a
+# limb about its joint with the limb's inertia about the joint
+[patch.crates-io]
+rapier3d = { path = "../vendor/rapier3d" }

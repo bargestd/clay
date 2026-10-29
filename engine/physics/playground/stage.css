@@ -1,0 +1,87 @@
+/* The playgrounds' frame: the canvas behind everything, the tools top left, the clock bottom left (stage.ts). */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #dfe5eb;
+  font: 12.5px/1.35 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.pp-view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+}
+.pp-tools,
+.pp-bar {
+  position: fixed;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  background: var(--pp-panel);
+  color: var(--pp-text);
+  border: 1px solid var(--pp-line);
+  border-radius: 10px;
+  box-shadow: var(--pp-shadow);
+  z-index: 10;
+}
+.pp-tools {
+  top: 12px;
+}
+.pp-bar {
+  bottom: 12px;
+  right: 364px;
+  flex-wrap: wrap;
+}
+.pp-tools button,
+.pp-bar button,
+.pp-bar select {
+  padding: 5px 10px;
+  border: 1px solid var(--pp-line);
+  border-radius: 7px;
+  background: var(--pp-input);
+  color: var(--pp-text);
+  font: inherit;
+  cursor: pointer;
+}
+.pp-tools button.pp-on {
+  background: var(--pp-accent);
+  border-color: var(--pp-accent);
+  color: #fff;
+}
+.pp-stats {
+  margin-left: 6px;
+  color: var(--pp-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+.pp-note-float {
+  position: fixed;
+  top: 50%;
+  left: calc(50% - 170px);
+  transform: translate(-50%, -50%);
+  padding: 10px 16px;
+  background: var(--pp-panel);
+  color: var(--pp-text);
+  border: 1px solid var(--pp-line);
+  border-radius: 10px;
+  z-index: 20;
+}
+@media (max-width: 720px) {
+  .pp-panel {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    height: 46%;
+  }
+  .pp-bar {
+    right: 8px;
+    bottom: calc(46% + 20px);
+  }
+}
