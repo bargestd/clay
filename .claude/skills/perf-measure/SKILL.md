@@ -44,6 +44,7 @@ the terrain's parts one at a time saved under 0.2 ms together) while a setting n
 | The bench, for the water | `tools/lib.mjs` starts Chromium without the WebGPU flags, so the sea is the plane, and the flight faces inland | `tools/waterprof.mjs` |
 | A cost smaller than about 0.3 ms from one on/off pair | Below the frame-to-frame variation (about 0.5 ms with streaming) | draw the pass N times a frame and divide the difference (how the sky was measured: 9 draws, difference over 8) |
 | A page after an edit, on a session's dev server | Hot reload is off on those servers: the page still runs the old code | reload it |
+| The bench and `tools/profile.mjs`, for anything the page's UI costs | They load the page as `harness`, with no UI: a `backdrop-filter` over the canvas cost play a third of its frames at 60 Hz and never showed there | `tools/editor/playprof.mjs`, `tools/editor/uiprof.mjs` |
 | A "before" from a worklog | Taken on another day, another build, another load | measure before yourself |
 
 ## The instruments
