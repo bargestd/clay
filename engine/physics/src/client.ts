@@ -85,6 +85,18 @@ export class PhysicsClient {
     this.worker.postMessage(m, t);
   }
 
+  /** The step's work in ms (mean, median, 95th percentile, worst): `steps` steps run back to back on a woken core.
+   *  `stats.stepMs` is wall time on a core that idles between steps, several times this. The world moves on by them. */
+  async measure(steps = 240): Promise<[number, number, number, number]> {
+    const id = this.nextId++;
+    const r = await new Promise<{ out?: Float32Array }>((resolve) => {
+      this.waiting.set(id, resolve);
+      this.send({ type: 'measure', id, steps });
+    });
+    const o = r.out ?? new Float32Array(4);
+    return [o[0], o[1], o[2], o[3]];
+  }
+
   /** A call on the world: `out` floats of its `out` buffer come back with the answer (-1: as many as it returns). */
   call(fn: string, args: number[] = [], params?: Float32Array, out = 0): Promise<{ value: number | boolean | string; out?: Float32Array }> {
     const id = this.nextId++;
@@ -164,6 +176,18 @@ export class PhysicsClient {
   creaturePush(id: number, part: number, j: [number, number, number], at: [number, number, number]): void { void this.call('creature_push', [id, part, ...j, ...at]); }
   creatureVelocity(id: number, v: [number, number, number]): void { void this.call('creature_velocity', [id, ...v]); }
   creatureSolver(id: number, extra: number): void { void this.call('creature_solver', [id, extra]); }
+  /** moves by motion capture on the clip for `use` (CLIP_USE: walk, run) the way `heading` (rad, 0 faces +z); false
+   *  when there is no such clip */
+  async creatureMove(id: number, use: number, heading: number): Promise<boolean> { return Boolean((await this.call('creature_move', [id, use, heading])).value); }
+  creatureStop(id: number): void { void this.call('creature_stop', [id]); }
+  /** walks back and forth between (x0, z0) and (x1, z1) on the clip for `use` */
+  async creatureRoute(id: number, use: number, x0: number, z0: number, x1: number, z1: number): Promise<boolean> {
+    return Boolean((await this.call('creature_route', [id, use, x0, z0, x1, z1])).value);
+  }
+  /** may go kinematic (its cheapest tier) while it walks calmly on a clip */
+  creatureTier(id: number, kinematic: boolean): void { void this.call('creature_tier', [id, kinematic ? 1 : 0]); }
+  /** how many creatures, how many kinematic, then how many in each mode (MODES order) */
+  async creaturesSummary(): Promise<Float32Array> { return (await this.call('creatures_summary', [], undefined, -1)).out ?? new Float32Array(9); }
 
   /** the clock: slowed (a share of real time), held, or a number of single steps while held */
   setClock(scale: number, paused: boolean): void {

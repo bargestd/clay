@@ -10,8 +10,11 @@
 //   node engine/physics/tools/clip_bake.mjs [--out=public/data/v1/engine] [--only=getUpBack]
 //
 // Writes clips.bin (float32, a frame CLIP_REC floats) and clips.json { version, fps, parts, rec, scale, clips: [{ name,
-// use, row, len, src }] }. A frame: the parts touching the ground (a bitmask by part, as a float), the pelvis's position
-// (m, for the reference adult of 1.75 m) and turn (x y z w), then each other part's turn against its parent (x y z w).
+// use, row, len, src, and for a loop: loop 1, tx, tz }] }. A loop (a walk, a run: Kobina, 29 Oct, moving by motion
+// capture) keeps one cycle without the file's closing frame (its first again), turned so it travels along +z (the way
+// the body faces); tx, tz is the travel of one cycle (m, for the reference adult), which the crate adds each time
+// round. A frame: the parts touching the ground (a bitmask by part, as a float), the pelvis's position (m, for the
+// reference adult of 1.75 m) and turn (x y z w), then each other part's turn against its parent (x y z w).
 //
 // How a clip is carried over (as the game's bake does it for its rig):
 //   - Rotations in world space: a part turns from its rest as Mixamo's bone turns from its T-pose. The body's rest has
@@ -33,6 +36,8 @@ const CLIPS = [
   { name: 'getUpBack', file: 'getUpBack', use: 'back', from: 62, to: 182, src: 'Getting Up (Getting Up From Back), Injury Level 0' },
   { name: 'getUpFront', file: 'getUpFront', use: 'front', from: 38, to: 178, src: 'Getting Up (Getting Up From Stomach)' },
   { name: 'getUpProne', file: 'getUpProne', use: 'prone', from: 8, to: 200, src: 'Getting Up (Prone To Standing)' },
+  { name: 'walk', file: 'walkRoot', use: 'walk', loop: true, src: 'Standard Walk' },
+  { name: 'run', file: 'runMed', use: 'run', loop: true, src: 'Medium Run (Medium Speed Running)' },
 ];
 
 // the body plan's parts in order (human.rs), the Mixamo bone each follows, and its parent
@@ -65,7 +70,21 @@ function bake(c) {
   const hipsRest = (m.rest.LeftUpLeg.p.y + m.rest.RightUpLeg.p.y) / 2;
   const scale = (HIP_Y * REF_HEIGHT) / hipsRest;
   const inv = PARTS.map(([, bone]) => m.rest[bone].q.clone().invert());
-  const from = c.from ?? 0, to = Math.min(c.to ?? m.n - 1, m.n - 1);
+  const from = c.from ?? 0;
+  let to = Math.min(c.to ?? m.n - 1, m.n - 1);
+  // a loop: its travel over the cycle, and its closing frame dropped when it is the first again
+  let travel = null, turn = Q();
+  if (c.loop) {
+    const hip = (f) => new THREE.Vector3().addVectors(m.frames[f].LeftUpLeg.p, m.frames[f].RightUpLeg.p).multiplyScalar(0.5);
+    const d = hip(to).sub(hip(from));
+    let same = 0;
+    for (const [, bone] of PARTS) same = Math.max(same, 1 - Math.abs(m.frames[from][bone].q.dot(m.frames[to][bone].q)));
+    if (same > 1e-3) throw new Error(`${c.name}: frames ${from} and ${to} are not one pose (${same.toExponential(1)}); not a loop`);
+    // (turned about the vertical so it travels along +z)
+    turn = Q().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(d.x, d.z));
+    travel = d.applyQuaternion(turn).multiplyScalar(scale);
+    to -= 1;
+  }
   const len = to - from + 1;
   const out = new Float32Array(len * REC);
   const world = PARTS.map(() => Q());
@@ -78,12 +97,13 @@ function bake(c) {
     for (const [part, bone, cm] of TOUCH) if (fr[bone].p.y < cm) touch |= 1 << part;
     touchSum += touch ? 1 : 0;
     out[o] = touch;
-    const l = fr.LeftUpLeg.p, r = fr.RightUpLeg.p;
-    out[o + 1] = ((l.x + r.x) / 2) * scale;
-    out[o + 2] = ((l.y + r.y) / 2) * scale;
-    out[o + 3] = ((l.z + r.z) / 2) * scale;
+    const hp = new THREE.Vector3().addVectors(fr.LeftUpLeg.p, fr.RightUpLeg.p).multiplyScalar(0.5).applyQuaternion(turn);
+    out[o + 1] = hp.x * scale;
+    out[o + 2] = hp.y * scale;
+    out[o + 3] = hp.z * scale;
     // each part's turn in the world: Mixamo's bone's turn from its rest, after the turn from the body's rest to Mixamo's
-    PARTS.forEach(([, bone], i) => world[i].copy(fr[bone].q).multiply(inv[i]).multiply(OFFSET[i]));
+    // (and a loop's turn onto +z before it)
+    PARTS.forEach(([, bone], i) => world[i].copy(turn).multiply(fr[bone].q).multiply(inv[i]).multiply(OFFSET[i]));
     const w = world[0];
     out.set([w.x, w.y, w.z, w.w], o + 4);
     for (let i = 1; i < PARTS.length; i++) {
@@ -92,7 +112,7 @@ function bake(c) {
       out.set([local.x, local.y, local.z, local.w], o + 8 + (i - 1) * 4);
     }
   }
-  return { out, len, scale, touchSum };
+  return { out, len, scale, touchSum, travel };
 }
 
 function main() {
@@ -106,10 +126,11 @@ function main() {
     if (only && !only.has(c.name)) continue;
     const b = bake(c);
     parts.push(b.out);
-    clips.push({ name: c.name, use: c.use, row, len: b.len, src: c.src });
+    clips.push({ name: c.name, use: c.use, row, len: b.len, src: c.src, ...(b.travel ? { loop: 1, tx: +b.travel.x.toFixed(4), tz: +b.travel.z.toFixed(4) } : {}) });
     scale = b.scale;
     row += b.len;
-    console.log(`${c.name.padEnd(12)} ${String(b.len).padStart(4)} frames  ${(b.len / 30).toFixed(2)} s  scale ${b.scale.toFixed(5)}  touching in ${b.touchSum} frames`);
+    const loop = b.travel ? `  loop: ${b.travel.z.toFixed(3)} m a cycle (${(b.travel.z / (b.len / 30)).toFixed(2)} m/s), across ${b.travel.x.toFixed(3)}, up ${b.travel.y.toFixed(3)}` : '';
+    console.log(`${c.name.padEnd(12)} ${String(b.len).padStart(4)} frames  ${(b.len / 30).toFixed(2)} s  scale ${b.scale.toFixed(5)}  touching in ${b.touchSum} frames${loop}`);
   }
   const buf = new Float32Array(row * REC);
   let at = 0;

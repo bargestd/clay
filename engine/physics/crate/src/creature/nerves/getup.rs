@@ -84,6 +84,8 @@ pub struct Handle {
     pub pos: Vector,
     pub rot: Rotation,
     pub vel: Vector,
+    /// how fast it should turn (rad/s, world; a moving body's pins follow the clip's turning, a get-up's hold still)
+    pub spin: Vector,
     /// how much of its share of the weight the helper carries (0..1)
     pub lift: f32,
     /// where it was when getting up began
@@ -414,26 +416,36 @@ impl GetUp {
         let cap_f = p.get(P::GetUpAssist) * weight * 0.5;
         let cap_t = p.get(P::GetUpTorque) * plan.scale_mass * plan.scale_len * 0.5;
         let lift = p.get(P::GetUpLift);
-        let at = s.parts[plan.limbs.spine[0]].com;
-        let mut i_all = 0.0f32;
-        for ps in &s.parts[..s.n] {
-            i_all += ps.inertia + ps.mass * (ps.com - at).length_squared();
-        }
-        let mut out = [(0usize, Vector::ZERO, Vector::ZERO); 2];
-        let mut total = 0.0;
-        for (k, hd) in self.handles.iter().enumerate() {
-            let ps = &s.parts[hd.part];
-            let m = s.mass * 0.5;
-            let f = (m * (w * w * (hd.pos - ps.pos) + 2.0 * w * (hd.vel - ps.vel)) + Vector::Y * (m * g * (lift * hd.lift + self.carry))).clamp_length_max(cap_f);
-            let q = hd.rot * ps.rot.inverse();
-            let q = if q.w < 0.0 { -q } else { q };
-            let (axis, ang) = q.to_axis_angle();
-            let i = i_all * 0.5;
-            let t = (axis * (ang * i * w * w) - ps.angvel * (2.0 * i * w)).clamp_length_max(cap_t);
-            total += f.length();
-            out[k] = (hd.part, f, t);
-        }
+        let up = [lift * self.handles[0].lift + self.carry, lift * self.handles[1].lift + self.carry];
+        let (out, total) = pins(s, &self.handles, w, cap_f, cap_t, up, g);
         self.help = total / weight.max(1e-3);
         out
     }
+}
+
+/// Pins (the get-up's helper, a moving body's pins): at each handle's part, a spring and damper towards where it should
+/// be and how fast it should go (a share of the body's mass each, at rate `w`), plus `up` times that share's weight,
+/// capped at `cap_f`; and a turning spring and damper towards its turn and how fast it should turn, sized by the body's
+/// inertia about the pelvis, capped at `cap_t`. Forces for this step, (part, force, torque), and the forces' sum's size.
+pub fn pins(s: &Senses, handles: &[Handle; 2], w: f32, cap_f: f32, cap_t: f32, up: [f32; 2], g: f32) -> ([(usize, Vector, Vector); 2], f32) {
+    let at = s.parts[handles[0].part].com;
+    let mut i_all = 0.0f32;
+    for ps in &s.parts[..s.n] {
+        i_all += ps.inertia + ps.mass * (ps.com - at).length_squared();
+    }
+    let mut out = [(0usize, Vector::ZERO, Vector::ZERO); 2];
+    let mut total = 0.0;
+    for (k, hd) in handles.iter().enumerate() {
+        let ps = &s.parts[hd.part];
+        let m = s.mass * 0.5;
+        let f = (m * (w * w * (hd.pos - ps.pos) + 2.0 * w * (hd.vel - ps.vel)) + Vector::Y * (m * g * up[k])).clamp_length_max(cap_f);
+        let q = hd.rot * ps.rot.inverse();
+        let q = if q.w < 0.0 { -q } else { q };
+        let (axis, ang) = q.to_axis_angle();
+        let i = i_all * 0.5;
+        let t = (axis * (ang * i * w * w) + (hd.spin - ps.angvel) * (2.0 * i * w)).clamp_length_max(cap_t);
+        total += f.length();
+        out[k] = (hd.part, f, t);
+    }
+    (out, total)
 }

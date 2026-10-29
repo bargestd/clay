@@ -294,3 +294,230 @@ dearer at 0 (91 us, 3.2 passes, against 73 us at 1), a cow cheaper (71 against 7
 off-centre (an experiment, removed) made animals cheap (dog 0.8 passes, cow 0.4) but people dearer (2.2: they drifted
 further and stepped). At the default 0: 3 of 8 builds standing still fall in 64 to 85 s (50 kg woman, 1.95 m, 110 kg),
 get-ups 24 of 24, animals stand two minutes and scramble up, push battery 35 of 72 (36 at 1). Told to Kobina.
+
+
+### The whole-body solve (27 Oct, late; written up 29 Oct)
+
+Kobina chose "faster solver first" (plan D13). Rapier's sweeps carry a muscle's push one joint a sweep, so catching a
+shove needed 6 substeps of 7 sweeps, about 105 us a human against the 60 us budget. Now a creature's joints are one
+articulation in the vendored Rapier (`vendor/rapier3d/src/dynamics/solver/articulation.rs`, `VENDORED.md` change 5):
+each pass finds every part's velocity at once by Featherstone's articulated-body method in impulse form, each
+joint's anchors and locked axes held exactly, each muscle turning at its target speed unless that needs more than
+its strength, when it is let go at its cap (an active set, 3 rounds at most). Contacts, limits and the planted feet's
+grip stay Rapier's rows between whole-body passes. Also:
+- A capped muscle's impulse is bounded over the whole substep, not each pass (`acc`/`gave`): before, extra passes made
+  a capped muscle 2 to 3 times too strong (`examples/art.rs`, "the same, three passes a substep": 19.9 deg at one pass
+  and at three).
+- A creature's parts skip Rapier's stabilisation passes (`VENDORED.md` change 6): the whole-body solve holds them.
+- New levels: `body.fall_passes` 0 and `body.fall_rounds` 1 while falling or lying (a limp body's weak muscles flip
+  most passes; three rounds settled only a third anyway), `getup.passes` 0 (was 3), `body.react_passes` 2
+  (was 6), `body.moving_passes` 2, `body.steady_passes` 0.
+
+`examples/art.rs`, known answers (whole against rows): two boxes held by motors and pushed move as one body (relative
+spin 0, anchor gap 0); a chain of five twisted at one end is held in one step (rows: 0.147 rad/s of give left); a
+capped motor bends 19.9 deg at one and at three passes.
+
+`examples/suite.rs short`, native, M3 Pro, load average 7 to 8 (29 Oct), whole body against rows at today's settings:
+
+| | whole body | rows |
+|---|---|---|
+| standing 30 s | 8 of 8 | 4 of 8 |
+| pushes 20 to 80 N s | 16 of 16 | 8 of 16 |
+| drops 1 / 2 / 3 m | stood / stood / fell | stood / fell / fell |
+| shoved over, up again | 4 of 4 | 1 of 4 |
+| get-ups | 12 of 12 | 6 of 12 |
+| animals knocked over, up again | 3 of 3 | 1 of 3 |
+| person standing / reacting / down / getting up (us, mean) | 22.8 / 30.9 / 26.2 / 27.9 | 31.9 / 47.3 / 36.1 / 37.4 |
+| animal standing / reacting or down / getting up | 21.3 / 28.6 / 31.0 | 31.1 / 44.8 / 39.1 |
+
+(Rows at these settings is not the old rows: its extra passes were taken off when the whole-body solve came in, so
+it only shows the solve carries what the passes used to.) Wasm in Node (27 Oct, fastest of 5 runs): every state's
+mean under 60 us; 95th percentiles over it: a dog falling 72 us, a person catching itself 62 us.
+
+### Why the page said 300 to 500 us a step (29 Oct)
+
+The ragdoll page's read-out said 200 to 380 us a step for one standing human, Node 31 to 41 us. The same wasm in Node
+(`scratchpad gapcost.mjs`: one standing human, after 3000 warming steps):
+
+| How the steps run | mean | p50 | p95 |
+|---|---|---|---|
+| back to back | 41 us | 40 | 48 |
+| 8 ms apart, the thread asleep between (as the worker's clock) | 254 to 305 us | 254 to 295 | 458 to 478 |
+| 8 ms apart, the thread spinning between | 36 to 52 us | 32 to 33 | 49 to 116 |
+| 8 ms apart, spinning and sweeping 32 MB between (every cache cold) | 40 us | 34 | 67 |
+
+Not the caches: the core. While the worker sleeps between steps macOS lets its core clock down, or moves the thread
+to an efficiency core, and a step of 35 us of work takes 250 to 300 us of wall time. That is the OS saving energy on
+a light thread, and nothing in the frame pays for it (the physics has its own worker and 8.3 ms a step), but the
+read-out was not a cost. The worker's figure is now labelled wall time ("step N us wall"), and the ragdoll page has
+**Measure the work**: the worker keeps its core busy 30 ms, then times 240 steps back to back (the world moves on 2 s).
+`client.measure(steps)`, `__pg.measure()` for the checks.
+
+The page, headless Chromium (29 Oct, three Measures a scene, mean/p50/p95 us):
+- Standing (one human): wall 282 us; work 42/40/50, 36/30/40, 30/30/35.
+- Getting up (one human): wall 380 us; work 55/50/75, 33/30/45, 31/30/35.
+- Animals (dog, goat, cow): wall 384 us; work 132/130/160, 110/110/130, 109/105/125 (36 to 44 us an animal).
+Every case is inside 60 us a creature. Any cost quoted from a page is to be taken with Measure, never the live line.
+
+Perf: the page's Measure (playground only, nothing in the step)
+Scales with: nothing per step; on demand, the steps asked for (240)
+Worker: unchanged per step; a Measure holds the worker about 40 ms (30 ms wake, 240 x ~35 us)
+Main thread: unchanged. Not measured: the game, which does not host this crate yet.
+
+## 29 Oct 2026
+
+### Walking by motion capture, knocked and walking on (plan S5, D14)
+
+Kobina: "continue the work on the physics upgrades and the Euphoria clone". Next in the plan was S5: people moving by
+motion capture who react when something happens to them and go back to it after.
+
+**What it is.** `crate/src/creature/nerves/moving.rs`, a new mode of the nervous system (`Mode::Move`, 6). Mixamo's
+Standard Walk (`walkRoot.fbx`), baked as a loop (`tools/clip_bake.mjs`: one cycle without the file's closing frame,
+turned to travel along +z; 35 frames, 1.71 m a cycle, 1.47 m/s; the Medium Run too, 17 frames, 4.38 m/s), plays
+through the muscles. The pelvis and chest are pinned (the get-up's capped spring and damper, now `getup::pins`,
+shared) to where the clip has them along a track that goes the way the body is sent and turns towards it at
+`move.turn`. The clip's own sway rides on the track. The legs whose feet the clip has down carry the weight. It sets
+off and stops where the feet pass each other (the pose nearest standing). Knocked further off its path than
+`move.give` (12 cm), or tipped past 0.6 rad, the pins let go and balance has the body as it is, moving (a stagger from
+the first step); standing steady `move.resume` (0.8 s) later it walks on from where it stands, the way it is sent.
+Reactions (look, flinch, brace, a hand to a wound) lie over the walk. API: `creature_move(id, use, heading)`,
+`creature_stop(id)`, `clip_loop(clip, tx, tz)`; the report carries the pins' force, how far off its path, how far up
+to speed and whether it is asked to move (CR.off, go, wants). New numbers, group Moving: `move.stiffness` 14,
+`move.pin` 0.5 x weight, `move.rate` 12, `move.torque` 300, `move.give` 0.12, `move.resume` 0.8, `move.turn` 1.5,
+`move.twist` 0.5, `move.lean` 0, `move.ramp` 0.6, `move.passes` 0, `move.rounds` 3.
+
+**What it took to make a body of springs walk on a clip** (`examples/walk.rs`, each found by tracing contacts, pins
+and headings a step at a time):
+- The legs did the opposite of the clip (the body loaded the clip's swinging foot). Laying the clip on this body by
+  its joints (`walk fk`): its rigid foot, heel to toe in one piece where Mixamo's bends at the toes, pushed a toe 9 cm
+  into the ground at push-off, and the swinging toe scraped 2 to 3 cm under it, propping the body up on the wrong
+  foot. Each foot is now turned about its ankle, no more than it must be, so heel and toe stay over the ground.
+- Then it walked a second or two at a time: a swinging leg on springs trails its target, and the clip's clearance
+  (a centimetre or two, as people walk) left none. A swinging ankle is lifted up to 4 cm by IK over its swing (a sine
+  timed from the clip's own contacts; the thigh and shin turned the least way that does it). With that it walked
+  30 s, 41.8 m. Stiffer joints (20, 25) and more solver passes had not helped.
+- Turns let go. Three causes: the pins' turning damper pulled towards no spin, so it fought every turn (the pins now
+  have a target spin: the clip's a frame ahead plus the track's turning); a planted foot held the clip's
+  straight-ahead twist against the turning body (a planted foot now keeps the way it landed, its hip twisting under
+  the turn up to `move.twist`, and a swinging foot comes round); and leaning into turns, laid on the clip, threw long
+  turns off their path whichever way it pivoted (about the ground it pulled the pelvis in over feet still on the old
+  line; about the pelvis, half turns still let go), so `move.lean` is 0 for now.
+- Corners after a minute let go (the body lagged its pin 7 to 10 cm, scuffing): `move.rate` 8 -> 12.
+- Stopping: it slows to a crawl, then to rest exactly where the feet pass (from the speed it has and the slowing's
+  length, latched), then the joints go to standing with the pins easing to rest where they are (pulled over the
+  middle of the feet it lurched backwards). It stands with a settling step or two.
+
+**Checks** (`cargo run --release --offline --example walk -- secs=60 quiet [route=square|back] [build]`; native, M3 Pro):
+60 s walking, no let-go, no fall: straight (85.8 m), round a 6 m square, there and back over 8 m (180 deg turns), for
+the 1.75 m 75 kg man, a 1.2 m 25 kg child, a 1.0 m 16 kg toddler, a 50 kg woman, strength 0.6, 1.95 m 95 kg, 110 kg.
+Quarter and near-half turns at 1.5 rad/s both ways; 2.5 rad/s lets go.
+
+Shoves at the chest while walking (`walk battery`), what became of it:
+
+| N s | behind | front | left | right |
+|---|---|---|---|---|
+| 20 | walks on | walks on | walks on | walks on |
+| 40 | walks on | walks on | walks on | walks on |
+| 60 | walks on | 2 steps, walks on at 2.7 s | walks on | walks on |
+| 80 | walks on | 3 steps, on at 3.5 s | 5 steps, on at 2.9 s | 6 steps, on at 3.2 s |
+| 120 | walks on | 1 step, on at 1.6 s | falls, up, on at 11.5 s | falls, up, on at 13.0 s |
+| 160 | 2 steps, on at 2.5 s | 8 steps, on at 3.2 s | falls, up, on at 13.5 s | falls, up, on at 14.1 s |
+| 200 | falls, not walking by 16 s | falls, up, on at 12.3 s | falls, up, on at 14.6 s | falls, up, on at 13.5 s |
+
+The rest of the creature is as it was (`suite short`: 8/8 stand, 16/16 pushes, drops 1 and 2 m stand, 4/4 shoved over
+get up, 12/12 get-ups, animals stand and get up; `art`: known answers unchanged).
+
+The page: Walking scene on the ragdoll page (route square, there and back or straight on; shove at a part from a side
+relative to its heading, Enter; the camera follows; read-out of the pins' force and how far off its path). Headless
+Chromium: 40 s round the square, a 60 N s shove from the right walked through. In the pane: the same, no console
+errors on the current build.
+
+**Cost.** Natively, interleaved runs: walking 36.5 to 38.9 us a step (standing 23 to 24 in `suite`). Wasm in Node
+(`scratchpad wasmwalk.mjs`, fastest of five runs, load average 20): walking 45.1 us mean, p50 44.8, p95 53.4; standing
+34.8 / 33.3 / 45.0. Inside 60 us a creature. Tried and dropped: one round of the whole-body solve's active set while
+walking (`move.rounds` 1): a fifth cheaper (29 to 31 us natively), but the child, toddler and 50 kg woman let go in
+turns; 2 let go twice.
+
+Perf: walking by motion capture (engine playground only; the game does not host this crate yet)
+Scales with: active creatures walking (each one's step); nothing per frame on the page beyond the existing report read
+Worker: walking 45 us mean / 53 p95 a creature in wasm (Node, load 20), standing 35 / 45 under the same load
+Main thread: unchanged (the page sends a heading at most once a report)
+Download: clips.bin 128 -> 143 kB (dev data, out of git); wasm 2156 -> 2146 KB
+Per preset: n/a until the game hosts it (gameplay is the same on every preset)
+Not measured: the kinematic tier (not built), several walkers at once, the page's Measure (load average 8 to 20 made
+it noise: 126 to 312 us mean)
+
+Open: the kinematic tier for crowds (parts following the clip as kinematic bodies, handed to Move on a hit), running
+(lets go every few seconds), Mixamo's start and stop clips, a lean from where the feet land, quadrupeds on clips, the
+let-go seen once just after a get-up walked on.
+
+### The kinematic tier (29 Oct, later; plan D15)
+
+Kobina: "Kinematic tier next". The cheap tier for crowds: people walking on a clip whose parts follow it exactly, made
+physical the moment something is about to act on them, and back once they walk calmly again.
+
+**What it is** (`crate/src/creature/mod.rs`, `nerves/moving.rs`): a creature its host allows it (`creature_tier`),
+in Mode::Move under way at full speed, its pelvis within 5 cm of its path, not hit for 2 s, calm for 1 s and nothing
+near, goes kinematic: each part becomes a kinematic body set each step to where the clip lays it (`Mover::glide`: the
+clip on by a step, the track turned towards the heading, the feet laid; `place_all`: every part by its joints in one
+pass), the offsets it had from the clip easing out over 0.25 s. No senses, nerves or muscles run; the senses' parts,
+centre of mass and velocity are kept from the placing. Its joints are switched off and its parts' colliders too, with
+one sensor capsule round the whole body (`proxy`, on the pelvis) standing in, so a ray (a shot, a pick) still finds
+it. Each step one box query of the broad phase (`near`, `QueryFilter::only_dynamic`) looks for anything dynamic whose
+gap to the body is under 15 cm or closing within 0.2 s; one found, or a push, grab, impulse, kick or blast on it
+(`Sim::wake_item`, `wake_near`), or a lay, lift or velocity set, wakes it first: its parts turn dynamic with the
+clip's speeds, joints and colliders on, and it walks on in Mode::Move, its pins taking whatever comes. Two kinematic
+walkers pass through each other: keeping people apart is the host's steering. Also `creature_route` (back and forth
+between two points; `Want::steer`), `creatures_summary`, CR.kin in the report.
+
+**Found on the way:**
+- Kinematic, the body never moved: the whole-body solve (D13) built trees from kinematic parts too (they have solver
+  slots) and wrote its velocities over theirs. The vendored builder now takes only joints between two dynamic bodies
+  (`VENDORED.md`, `examples/kin.rs`).
+- A kinematic walker cost 13 us natively, 12 of it Rapier's: it assembled and solved the 16 joints between kinematic
+  parts and kept 17 moving colliders in the broad phase. With joints and colliders off and the capsule in: 3.9 us
+  alone, 2.7 us each in a crowd of 16.
+- Woken by a push, it took none of it: a collider switched off weighs nothing, and the push came before Rapier's next
+  step put the mass back. Each part's mass is now kept as additional mass while kinematic and given back as it wakes.
+- The capsule on a dog (switched off, weightless) changed its get-up after a knock: the suite's dog stayed down,
+  every run. Only bipeds move on clips, so only they have one; the people's results were the same to the digit with
+  or without it. Not understood.
+
+**Checks** (native, M3 Pro, load average 5 to 20 through these):
+- `walk tier route=square|back`, 60 s, six builds (1.75 m, 1.2 m child, 1.0 m toddler, 50 kg woman, 1.95 m 95 kg):
+  57 of 59 s walking kinematic, no let-go, no fall.
+- `walk battery tier`: the same ladder as simulated (walks through 20 to 40 N s, staggers at 60 to 80, falls, gets up
+  and walks on at 120+ sideways).
+- A ball thrown at it (`walk ball=kg@m/s@t`), its speed 0.8 s after, kinematic against simulated: 20 kg at 6 m/s 1.25
+  against 1.33 m/s; 5 kg at 12 m/s 3.78 against 3.97 m/s (off a wall it would come back at about 4.8 and 9.6). It
+  wakes before the ball touches and takes the blow on its muscles.
+- `crowd n=16 balls=2 secs=40` (a 20 kg ball every 2 s across 16 lanes 3 m apart): kinematic 87 % of the time,
+  7.4 us a person, 5 falls; all simulated 33.6 us a person, 3 falls.
+- `suite short`, `art`, the walk battery without the tier: unchanged.
+- The page (Crowd scene, headless and in the pane): 16 and 40 people kinematic while calm; balls wake who they reach,
+  they react and go kinematic again (in the pane 15 of 16, then 16 of 16 six seconds on).
+
+**Cost.**
+
+| | kinematic | simulated |
+|---|---|---|
+| one walker, wasm in Node (fastest of 5, load 15) | 4.6 us mean, p95 4.8 | 46.1 us, p95 52.8 |
+| crowd natively (`crowd`), a person | 2.7 to 5.4 us (16 to 100 people) | 32 to 37 us |
+| the page, 16 people calm, whole world a step (Measure) | 60 us | 680 us |
+| the page, 40 people calm | 206 us mean, 160 p50 | 1777 us |
+
+Natively, 100 kinematic walkers: 536 us a step, 170 of it the creatures' own (gliding and placing) and 366 Rapier's
+(updating 1700 kinematic bodies and their islands). A walker parked (its bodies asleep, its snapshot written from the
+clip) would take Rapier out of it: not built.
+
+Perf: the kinematic tier (engine playground; the game does not host this crate yet)
+Scales with: walkers (each a clip laid, 17 parts placed, one box query a step); kinematic ones collide with nothing
+but dynamic bodies near them
+Worker: a kinematic walker 4.6 us a step in wasm against 46 simulated; 40 calm people 0.21 ms a step against 1.78
+Main thread: unchanged (the page reads one summary a tenth of a second)
+Download: wasm 2146 -> 2161 KB
+Not measured: the game's preset caps on walkers (no Quality field until the game hosts the crate), a kinematic person
+standing (only walking glides)
+
+Open: parked walkers drawn from the clip (no Rapier bodies moving), kinematic standing and idle clips, kinematic
+walkers avoiding each other (steering), why the capsule changed the dog.

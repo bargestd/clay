@@ -108,6 +108,24 @@ impl Sim {
         }
     }
 
+    /// The creature item `item` is a part of, if kinematic, simulated from now on (something is about to act on it).
+    pub fn wake_item(&mut self, item: u32) {
+        let Some(it) = self.world.items.get(item as usize).filter(|x| x.alive && x.okind == O_CREATURE) else { return };
+        let owner = it.owner;
+        if let Some(Some(c)) = self.creatures.get_mut(owner as usize) {
+            c.wake(&mut self.world);
+        }
+    }
+
+    /// Every kinematic creature within `radius` (and its own size) of `at`, simulated from now on (a blast).
+    pub fn wake_near(&mut self, at: Vector, radius: f32) {
+        for c in self.creatures.iter_mut().flatten() {
+            if c.kinematic && (c.senses.parts[0].pos - at).length() < radius + c.plan.height {
+                c.wake(&mut self.world);
+            }
+        }
+    }
+
     pub fn creature(&mut self, id: u32) -> Option<&mut Creature> {
         self.creatures.get_mut(id as usize).and_then(|c| c.as_mut())
     }

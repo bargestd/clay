@@ -5,8 +5,8 @@
 //   - the spinal cord: reflexes (stretch in the muscles' springs; withdrawal and the startle flinch after the reflex
 //     delay) and the rhythm generators (cpg.rs) that flail, pedal and writhe;
 //   - the brainstem: posture and balance (balance.rs), automatic, after the postural delay;
-//   - the brain: which behaviour fits now (stand, fall, airborne, on the ground, out cold), each with its
-//     pre-conditions and hysteresis (Faloutsos's composable controllers), and the chosen reactions laid over it
+//   - the brain: which behaviour fits now (stand, move on a clip, fall, airborne, on the ground, out cold), each with
+//     its pre-conditions and hysteresis (Faloutsos's composable controllers), and the chosen reactions laid over it
 //     (brace, look, reach for a wound) after the reaction delay;
 //   - motor commands (muscle.rs MotorPlan) to the muscles.
 // Nothing reacts in zero time: a reflex after ~35 ms, a step after ~90 ms, a chosen reaction after ~170 ms.
@@ -15,6 +15,7 @@ pub mod behave;
 pub mod cpg;
 pub mod getup;
 pub mod limb;
+pub mod moving;
 pub mod params;
 pub mod state;
 
@@ -45,6 +46,39 @@ pub enum Mode {
     Limp = 4,
     /// getting up
     GetUp = 5,
+    /// moving by motion capture (a walk, a run: moving.rs), pinned to its path until knocked off it
+    Move = 6,
+}
+
+/// what a creature is asked to do (a host's command): move on clip `clip` (an index into the simulation's clips) the
+/// way `heading` (rad about y; 0 faces +z), or back and forth between the two points of `route` (world x z), making
+/// for `route[leg]`
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Want {
+    pub clip: usize,
+    pub heading: f32,
+    pub route: Option<[Vec2; 2]>,
+    pub leg: u8,
+}
+
+impl Want {
+    pub fn new(clip: usize, heading: f32) -> Want {
+        Want { clip, heading, route: None, leg: 0 }
+    }
+
+    /// On a route, the heading for its next point from `at`, turning for the other one within `near` of it.
+    pub fn steer(&mut self, at: Vec2, near: f32) {
+        let Some(r) = self.route else { return };
+        let mut to = r[(self.leg & 1) as usize];
+        if (to - at).length() < near {
+            self.leg ^= 1;
+            to = r[(self.leg & 1) as usize];
+        }
+        let d = to - at;
+        if d.length_squared() > 1e-6 {
+            self.heading = d.x.atan2(d.y);
+        }
+    }
 }
 
 pub struct Nerves {
@@ -80,6 +114,9 @@ pub struct Nerves {
     pub getup: getup::GetUp,
     /// (four-legged) how long it has stood sunk or tipped
     pub low_for: f32,
+    /// moving by motion capture: what it is asked to do (None: stand), and the clip it plays
+    pub want: Option<Want>,
+    pub mover: moving::Mover,
 }
 
 impl Nerves {
@@ -113,6 +150,8 @@ impl Nerves {
             steady_for: 0.0,
             getup: getup::GetUp::default(),
             low_for: 0.0,
+            want: None,
+            mover: moving::Mover::default(),
         }
     }
 
@@ -136,7 +175,7 @@ impl Nerves {
 
     /// whether the senses should look for threats this step
     pub fn wants_sight(&self) -> bool {
-        self.state.conscious >= 0.3 && matches!(self.mode, Mode::Stand | Mode::Fall) && self.params.get(P::BraceTime) > 0.0
+        self.state.conscious >= 0.3 && matches!(self.mode, Mode::Stand | Mode::Fall | Mode::Move) && self.params.get(P::BraceTime) > 0.0
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -175,6 +214,9 @@ impl Nerves {
         }
         let params = self.params.clone();
         let p = &params;
+        if let Some(w) = self.want.as_mut() {
+            w.steer(xz(s.com), 0.8 * plan.scale_len);
+        }
         if p.get(P::Statue) > 0.0 {
             // every joint at the standing pose, as stiff as standing legs, both feet carrying the body
             for i in 1..n {
@@ -200,6 +242,33 @@ impl Nerves {
                     self.go(Mode::Fall);
                 } else if s.airborne > p.get(P::AirAfter) {
                     self.go(Mode::Air);
+                } else if let Some(w) = self.want {
+                    // asked to move, and standing steady long enough (after a knock, move.resume): off it goes, from
+                    // where it stands
+                    let ready = self.steady_for >= p.get(P::MoveResume).max(0.1) * plan.scale_time && self.balance.swing < 0;
+                    if ready && clips.get(w.clip).is_some_and(|c| c.looped && c.parts == plan.parts.len()) {
+                        self.mover.begin(plan, s, clips, w.clip);
+                        self.go(Mode::Move);
+                    }
+                }
+            }
+            Mode::Move => {
+                let base = self.base;
+                match self.want {
+                    Some(w) if w.clip != self.mover.clip && clips.get(w.clip).is_some_and(|c| c.looped) => self.mover.switch(plan, s, clips, w.clip),
+                    None => self.mover.stopping = true,
+                    _ => {}
+                }
+                let heading = self.want.map_or(self.mover.yaw, |w| w.heading);
+                match self.mover.step(plan, s, p, clips, heading, &base, mp, dt) {
+                    Some(true) => {}
+                    // stopped where it was asked to: it stands
+                    Some(false) => self.go(Mode::Stand),
+                    // knocked off its path: its balance has it as it is, moving (a stagger from the first step)
+                    None => {
+                        self.go(Mode::Stand);
+                        self.balance.stagger = true;
+                    }
                 }
             }
             Mode::Fall => {
@@ -337,7 +406,7 @@ impl Nerves {
         match s.threat {
             Some(t) => {
                 self.threat_t += dt;
-                if arms_free && self.threat_t >= react * 0.7 && t.ttc < p.get(P::BraceTime) && matches!(self.mode, Mode::Stand | Mode::Fall) {
+                if arms_free && self.threat_t >= react * 0.7 && t.ttc < p.get(P::BraceTime) && matches!(self.mode, Mode::Stand | Mode::Fall | Mode::Move) {
                     let k = ((self.threat_t - react * 0.7) / 0.1).clamp(0.0, 1.0);
                     let from = t.at - t.vel.normalize_or(Vector::Z) * 0.5;
                     behave::brace(plan, s, p, mp, t.at, from, k);
@@ -351,20 +420,20 @@ impl Nerves {
             None => self.threat_t = 0.0,
         }
         // look at where it was hit, for a moment
-        if s.threat.is_none() && st.hit_ago > react && st.hit_ago < react + 1.5 && p.get(P::LookAt) > 0.0 && matches!(self.mode, Mode::Stand | Mode::Ground) {
+        if s.threat.is_none() && st.hit_ago > react && st.hit_ago < react + 1.5 && p.get(P::LookAt) > 0.0 && matches!(self.mode, Mode::Stand | Mode::Ground | Mode::Move) {
             behave::look_at(plan, s, p, mp, st.hit_point, 0.6 * p.get(P::LookAt));
             self.layers |= 2;
         }
         // the startle flinch: a reflex
         let rd = p.get(P::ReflexDelay);
-        if arms_free && st.startle_ago > rd && st.startle_ago < rd + 0.4 && matches!(self.mode, Mode::Stand) {
+        if arms_free && st.startle_ago > rd && st.startle_ago < rd + 0.4 && matches!(self.mode, Mode::Stand | Mode::Move) {
             let t = st.startle_ago - rd;
             let k = (t / 0.06).min(1.0) * (1.0 - ((t - 0.15).max(0.0) / 0.25)).clamp(0.0, 1.0);
             behave::flinch(plan, mp, k * 0.8);
             self.layers |= 4;
         }
         // reach for the wound
-        if arms_free && st.hit_part >= 0 && st.hit_ago > react && st.hit_ago < react + 2.5 && matches!(self.mode, Mode::Stand | Mode::Ground) {
+        if arms_free && st.hit_part >= 0 && st.hit_ago > react && st.hit_ago < react + 2.5 && matches!(self.mode, Mode::Stand | Mode::Ground | Mode::Move) {
             let part = st.hit_part as usize;
             if st.pain.get(part).copied().unwrap_or(0.0) > 0.12 && p.get(P::ReachWound) > 0.0 {
                 let k = ((st.hit_ago - react) / 0.2).min(1.0) * (1.0 - ((st.hit_ago - react - 1.8) / 0.7).clamp(0.0, 1.0));
@@ -387,6 +456,8 @@ impl Nerves {
         let conscious = self.state.conscious >= 0.3;
         let feet = plan.limbs.arms.iter().chain(plan.limbs.legs.iter()).filter_map(|l| l.last()).filter(|&&f| s.support & (1 << f) != 0).count();
         match self.mode {
+            // (four legs do not move on clips yet: it stands)
+            Mode::Move => self.go(Mode::Stand),
             Mode::GetUp => {
                 let base = self.base;
                 match self.getup.step_four(plan, s, p, &base, mp, dt) {
@@ -473,6 +544,16 @@ impl Nerves {
             return;
         }
         self.getup.help = 0.0;
+        if self.mode == Mode::Move && self.state.conscious >= 0.3 {
+            for (part, f, t) in self.mover.pins(plan, s, &self.params, world.gravity) {
+                if let Some(b) = world.w.bodies.get_mut(bodies[part]) {
+                    b.apply_impulse(f * dt, true);
+                    b.apply_torque_impulse(t * dt, true);
+                }
+            }
+            return;
+        }
+        self.mover.help = 0.0;
         if self.mode == Mode::Stand && self.state.conscious >= 0.3 && self.params.get(P::Statue) <= 0.0 {
             self.stay_upright(world, plan, bodies, s, dt);
             // (a landing taken in a crouch: its sway along the ground damped while the legs take it, at most a quarter
@@ -569,6 +650,7 @@ impl Nerves {
         // (the whole-body solve's rounds: 0 is the solver's own, 3)
         match self.mode {
             Mode::GetUp => (n(P::GetUpPasses), n(P::GetUpSubsteps), 0),
+            Mode::Move => (n(P::MovePasses), 0, p.get(P::MoveRounds).clamp(1.0, 3.0) as u8),
             _ if self.steady_for > 0.5 => (n(P::SteadyPasses), n(P::SteadySubsteps), 0),
             Mode::Ground | Mode::Limp if self.still_for > 0.2 => (n(P::SteadyPasses), n(P::SteadySubsteps), 0),
             _ if catching || landing => (n(P::ReactPasses), n(P::ReactSubsteps), 0),

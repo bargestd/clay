@@ -47,6 +47,15 @@ export class Physics {
         return ret !== 0;
     }
     /**
+     * Makes clip `clip` a loop (a walk, a run) that travels (tx, 0, tz) a cycle (m, the reference adult's)
+     * @param {number} clip
+     * @param {number} tx
+     * @param {number} tz
+     */
+    clip_loop(clip, tx, tz) {
+        wasm.physics_clip_loop(this.__wbg_ptr, clip, tx, tz);
+    }
+    /**
      * An animal (0 dog, 1 goat, 2 cow) of `mass` kg standing at (x, z) facing `heading`. Its id, or -1.
      * @param {number} kind
      * @param {number} x
@@ -110,6 +119,19 @@ export class Physics {
      */
     creature_lift(id, h) {
         wasm.physics_creature_lift(this.__wbg_ptr, id, h);
+    }
+    /**
+     * Creature `id` moves by motion capture (nerves/moving.rs) on the clip made for `using` (3 walk, 4 run) the way
+     * `heading` (rad about y; 0 faces +z): it sets off once it stands steady, turns towards `heading` as it goes, and
+     * walks on after anything that knocks it. False when there is no such clip for its body plan.
+     * @param {number} id
+     * @param {number} using
+     * @param {number} heading
+     * @returns {boolean}
+     */
+    creature_move(id, using, heading) {
+        const ret = wasm.physics_creature_move(this.__wbg_ptr, id, using, heading);
+        return ret !== 0;
     }
     /**
      * (checks) creature `id`'s muscles without gravity's load given as torques
@@ -184,6 +206,21 @@ export class Physics {
         return ret >>> 0;
     }
     /**
+     * Creature `id` walks back and forth between (x0, z0) and (x1, z1) on the clip made for `using` (3 walk, 4 run),
+     * making for the first point first. False when there is no such clip for its body plan.
+     * @param {number} id
+     * @param {number} using
+     * @param {number} x0
+     * @param {number} z0
+     * @param {number} x1
+     * @param {number} z1
+     * @returns {boolean}
+     */
+    creature_route(id, using, x0, z0, x1, z1) {
+        const ret = wasm.physics_creature_route(this.__wbg_ptr, id, using, x0, z0, x1, z1);
+        return ret !== 0;
+    }
+    /**
      * creature `id`'s number `k` set to `v` (clamped to its range); false when there is no such creature or number
      * @param {number} id
      * @param {number} k
@@ -204,6 +241,22 @@ export class Physics {
         wasm.physics_creature_solver(this.__wbg_ptr, id, extra);
     }
     /**
+     * Creature `id` stops moving where it is (it finishes its step and stands).
+     * @param {number} id
+     */
+    creature_stop(id) {
+        wasm.physics_creature_stop(this.__wbg_ptr, id);
+    }
+    /**
+     * Whether creature `id` may go kinematic (its cheapest tier: its parts follow its clip exactly) while it walks
+     * calmly on a clip; anything dynamic coming near wakes it.
+     * @param {number} id
+     * @param {boolean} kinematic
+     */
+    creature_tier(id, kinematic) {
+        wasm.physics_creature_tier(this.__wbg_ptr, id, kinematic);
+    }
+    /**
      * Creature `id`'s parts set going at a velocity (m/s), all together: thrown, or dropped moving
      * @param {number} id
      * @param {number} vx
@@ -212,6 +265,15 @@ export class Physics {
      */
     creature_velocity(id, vx, vy, vz) {
         wasm.physics_creature_velocity(this.__wbg_ptr, id, vx, vy, vz);
+    }
+    /**
+     * How the creatures are into `out`: how many, how many kinematic, then how many in each mode (stand, fall, air,
+     * ground, limp, get up, move); the floats written.
+     * @returns {number}
+     */
+    creatures_summary() {
+        const ret = wasm.physics_creatures_summary(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * What an item is and how to draw it, into `out`: kind, material, owner's kind, owner, part, generation, the number

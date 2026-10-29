@@ -67,6 +67,7 @@ pub struct Threat {
     pub size: f32,
 }
 
+#[derive(Clone)]
 pub struct Senses {
     pub n: usize,
     pub parts: [PartState; MAX_PARTS],

@@ -108,6 +108,21 @@ params! {
     GetUpSubsteps, "getup.substeps", "Getting up", "Solver substeps", "", 0.0, 0.0, 8.0, "Extra solver substeps while it gets up";
     GetUpTorque, "getup.torque", "Getting up", "Helper torque", "N m", 300.0, 0.0, 1500.0, "The most the helper turns the trunk towards the clip's, for an average adult";
 
+    // ---- moving by motion capture (moving.rs: a walk or run loop through the muscles, the pelvis and chest pinned to
+    // its path; the pins let go when it is knocked further than they hold, and the nervous system has it)
+    MoveStiffness, "move.stiffness", "Moving", "Joint stiffness", "rad/s", 14.0, 2.0, 25.0, "How firmly the joints follow the walk or run";
+    MovePin, "move.pin", "Moving", "Pins' strength", "x weight", 0.5, 0.0, 2.0, "The most the pins at the pelvis and chest give, against the body's weight: stronger, it shrugs off harder knocks before its own balance has to take over";
+    MoveRate, "move.rate", "Moving", "Pins' stiffness", "rad/s", 12.0, 1.0, 25.0, "How tightly the pins keep the body on the clip's path";
+    MoveTorque, "move.torque", "Moving", "Pins' torque", "N m", 300.0, 0.0, 1500.0, "The most the pins turn the trunk towards the clip's, for an average adult";
+    MoveGive, "move.give", "Moving", "Let go when off by", "m", 0.12, 0.03, 0.6, "The pelvis this far off the clip's path: the pins let go and its balance takes it (it steps, staggers or falls)";
+    MoveResume, "move.resume", "Moving", "Walks on after", "s", 0.8, 0.0, 10.0, "Standing steady this long after being knocked, it walks on";
+    MoveTurn, "move.turn", "Moving", "Turns at", "rad/s", 1.5, 0.1, 6.0, "The fastest it turns towards the way it is sent";
+    MoveTwist, "move.twist", "Moving", "Hip twists in turns", "rad", 0.5, 0.0, 0.6, "How far a planted foot's hip twists under a turning body, so the foot keeps the way it landed (0: it holds the clip's twist, and turns with the body)";
+    MoveLean, "move.lean", "Moving", "Leans into turns", "x", 0.0, 0.0, 2.0, "How far it leans into a turn against the lean its speed and turn take (1: as a person leans). Off by default: laid on the clip, a lean let long turns slip off their path (29 Oct); a lean that comes from where the feet land is still to do";
+    MoveRamp, "move.ramp", "Moving", "Gets going in", "s", 0.6, 0.1, 3.0, "Seconds to come up to speed from standing, or to slow to a stop";
+    MovePasses, "move.passes", "Moving", "Solver passes", "", 0.0, 0.0, 15.0, "Extra solver passes while it moves on its clip (the pins steer it)";
+    MoveRounds, "move.rounds", "Moving", "Muscle rounds", "", 3.0, 1.0, 3.0, "While it moves on its clip: the most times a solver pass solves the whole body again for the muscles that reach their strength and let go (1 is a fifth cheaper, but children and light bodies let go of their walk in turns, 29 Oct)";
+
     // ---- for checking the body itself
     Statue, "debug.statue", "Checks", "Statue", "", 0.0, 0.0, 1.0, "Holds the standing pose with no balance at all (a statue on its feet): for checking the muscles";
 }

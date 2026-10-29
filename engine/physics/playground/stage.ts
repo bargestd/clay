@@ -32,6 +32,8 @@ export interface Stage {
   onFrame(fn: (dt: number) => void): void;
   /** the camera looking at `target` from `from` */
   look(from: [number, number, number], target: [number, number, number]): void;
+  /** the camera and what it looks at moved along the ground by (dx, dz): following something that moves */
+  pan(dx: number, dz: number): void;
   clearWorld(groundMaterial?: number): Promise<void>;
   say(text: string): void;
 }
@@ -108,6 +110,12 @@ export async function createStage(title: string, sub: string): Promise<Stage> {
       camera.position.set(...from);
       controls.target.set(...target);
       controls.update();
+    },
+    pan(dx, dz) {
+      camera.position.x += dx;
+      camera.position.z += dz;
+      controls.target.x += dx;
+      controls.target.z += dz;
     },
     async clearWorld(groundMaterial = MAT.concrete) {
       dummies.skip.delete(stage.ground);
@@ -311,7 +319,7 @@ export async function createStage(title: string, sub: string): Promise<Stage> {
       impacts = 0;
       lastRate = now;
       const s = client.stats;
-      stats.textContent = `${fps.toFixed(0)} fps   step ${(s.stepMs * 1000).toFixed(0)} us   ${dummies.count()} bodies   ${impactRate.toFixed(0)} hits/s   t ${s.time.toFixed(1)} s`;
+      stats.textContent = `${fps.toFixed(0)} fps   step ${(s.stepMs * 1000).toFixed(0)} us wall   ${dummies.count()} bodies   ${impactRate.toFixed(0)} hits/s   t ${s.time.toFixed(1)} s`;
     }
   });
 

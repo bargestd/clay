@@ -469,7 +469,10 @@ impl ArticulationSet {
         for &ji in joint_indices {
             let j = &joints[ji].weight;
             let [s1, s2] = j.solver_body_ids;
-            if j.data.articulation != 0 && s1 != u32::MAX && s2 != u32::MAX {
+            // (both parts dynamic: a kinematic part has a solver slot too, and solved whole its velocity was written
+            // over its kinematic one, so a creature made kinematic did not move)
+            let dynamic = |h: RigidBodyHandle| bodies.get(h).is_some_and(|b| b.is_dynamic());
+            if j.data.articulation != 0 && s1 != u32::MAX && s2 != u32::MAX && dynamic(j.body1) && dynamic(j.body2) {
                 self.work.push((j.data.articulation, ji));
             }
         }

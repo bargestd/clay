@@ -82,6 +82,8 @@ export type ToWorker =
   | CallMsg
   | { type: 'clock'; scale: number; paused: boolean }
   | { type: 'step'; n: number }
+  /** the step's work: `steps` steps back to back on a woken core, timed one by one (the world moves on by them) */
+  | { type: 'measure'; id: number; steps: number }
   | { type: 'snapBack'; buf: ArrayBuffer };
 
 export type FromWorker =
@@ -127,18 +129,23 @@ export const prim = (shape: number, dims: number[], pos: [number, number, number
 
 // ---- creatures (crate/src/api.rs creature_*, creature/nerves)
 /** the nervous system's modes, by number */
-export const MODES = ['stand', 'fall', 'air', 'ground', 'limp', 'get up'] as const;
+export const MODES = ['stand', 'fall', 'air', 'ground', 'limp', 'get up', 'move'] as const;
 /** a creature's report (api.rs creature_report): offsets of what it carries */
 export const CR = {
   mode: 0, modeT: 1, cpX: 2, cpZ: 3, cpIn: 4, swing: 5, steps: 6, conscious: 7, arousal: 8, pain: 9, fatigue: 10, threat: 11, layers: 12,
   comX: 13, comY: 14, comZ: 15, speed: 16, tilt: 17, orient: 18, weak: 19,
   lean: 20, groundY: 21, toX: 22, toY: 23, toZ: 24, polyN: 25, polyX: 26, polyZ: 27, velX: 28, velY: 29, velZ: 30, shiftX: 31, shiftZ: 32, poly: 33,
-  /** the get-up helper's force, against the body's weight */
+  /** the get-up helper's or a moving body's pins' force, against the body's weight */
   help: 65,
+  /** moving on a clip (nerves/moving.rs): how far the pelvis is off its path (m), how far up to speed (0..1), whether
+   *  it is asked to move */
+  off: 66, go: 67, wants: 68,
+  /** in its kinematic tier (its parts following its clip exactly) */
+  kin: 69,
 } as const;
-export const CREATURE_REPORT = 33 + 32 + 1;
+export const CREATURE_REPORT = 33 + 32 + 5;
 /** what a motion clip is for (crate/src/creature/clip.rs ClipUse), by the bake's `use` */
-export const CLIP_USE: Record<string, number> = { back: 0, front: 1, prone: 2 };
+export const CLIP_USE: Record<string, number> = { back: 0, front: 1, prone: 2, walk: 3, run: 4 };
 /** floats a joint in creature_joints: now x y z, target x y z (rad), effort (share of strength), load held (N m) */
 export const JOINT_REC = 8;
 /** a nervous-system number as the crate describes it (params.rs) */

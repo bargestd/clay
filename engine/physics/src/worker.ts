@@ -149,6 +149,25 @@ scope.onmessage = async (e: MessageEvent<ToWorker>) => {
       case 'step':
         pending += m.n;
         break;
+      case 'measure': {
+        // (the clock's own figure is wall time: between steps the thread sleeps 8 ms and macOS lets its core clock
+        // down or moves it to an efficiency core, so a light step reads 5 to 8 times its work; here the core is kept
+        // busy for 30 ms first, then each step is timed back to back)
+        if (!phys) throw new Error('not ready');
+        const wake = performance.now() + 30;
+        while (performance.now() < wake);
+        const t = new Float64Array(Math.max(1, m.steps));
+        for (let i = 0; i < t.length; i++) {
+          const t0 = performance.now();
+          phys.step(1);
+          t[i] = performance.now() - t0;
+        }
+        publish();
+        const mean = t.reduce((a, b) => a + b, 0) / t.length;
+        t.sort();
+        post({ type: 'reply', id: m.id, value: mean, out: new Float32Array([mean, t[t.length >> 1], t[Math.floor(t.length * 0.95)], t[t.length - 1]]) });
+        break;
+      }
       case 'snapBack':
         spare.push(m.buf);
         break;

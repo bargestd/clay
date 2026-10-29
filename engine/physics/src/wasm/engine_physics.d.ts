@@ -21,6 +21,10 @@ export class Physics {
      */
     clip_frames(clip: number, first: number, count: number): boolean;
     /**
+     * Makes clip `clip` a loop (a walk, a run) that travels (tx, 0, tz) a cycle (m, the reference adult's)
+     */
+    clip_loop(clip: number, tx: number, tz: number): void;
+    /**
      * An animal (0 dog, 1 goat, 2 cow) of `mass` kg standing at (x, z) facing `heading`. Its id, or -1.
      */
     creature_animal(kind: number, x: number, z: number, heading: number, mass: number): number;
@@ -47,6 +51,12 @@ export class Physics {
      */
     creature_lift(id: number, h: number): void;
     /**
+     * Creature `id` moves by motion capture (nerves/moving.rs) on the clip made for `using` (3 walk, 4 run) the way
+     * `heading` (rad about y; 0 faces +z): it sets off once it stands steady, turns towards `heading` as it goes, and
+     * walks on after anything that knocks it. False when there is no such clip for its body plan.
+     */
+    creature_move(id: number, using: number, heading: number): boolean;
+    /**
      * (checks) creature `id`'s muscles without gravity's load given as torques
      */
     creature_no_ff(id: number, on: boolean): void;
@@ -70,6 +80,11 @@ export class Physics {
      */
     creature_report(id: number): number;
     /**
+     * Creature `id` walks back and forth between (x0, z0) and (x1, z1) on the clip made for `using` (3 walk, 4 run),
+     * making for the first point first. False when there is no such clip for its body plan.
+     */
+    creature_route(id: number, using: number, x0: number, z0: number, x1: number, z1: number): boolean;
+    /**
      * creature `id`'s number `k` set to `v` (clamped to its range); false when there is no such creature or number
      */
     creature_set(id: number, k: number, v: number): boolean;
@@ -79,9 +94,23 @@ export class Physics {
      */
     creature_solver(id: number, extra: number): void;
     /**
+     * Creature `id` stops moving where it is (it finishes its step and stands).
+     */
+    creature_stop(id: number): void;
+    /**
+     * Whether creature `id` may go kinematic (its cheapest tier: its parts follow its clip exactly) while it walks
+     * calmly on a clip; anything dynamic coming near wakes it.
+     */
+    creature_tier(id: number, kinematic: boolean): void;
+    /**
      * Creature `id`'s parts set going at a velocity (m/s), all together: thrown, or dropped moving
      */
     creature_velocity(id: number, vx: number, vy: number, vz: number): void;
+    /**
+     * How the creatures are into `out`: how many, how many kinematic, then how many in each mode (stand, fall, air,
+     * ground, limp, get up, move); the floats written.
+     */
+    creatures_summary(): number;
     /**
      * What an item is and how to draw it, into `out`: kind, material, owner's kind, owner, part, generation, the number
      * of primitives, then PRIM_REC floats each. Returns the floats written (0: no such item).
@@ -148,21 +177,27 @@ export interface InitOutput {
     readonly physics_clear_events: (a: number) => void;
     readonly physics_clip_add: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly physics_clip_frames: (a: number, b: number, c: number, d: number) => number;
+    readonly physics_clip_loop: (a: number, b: number, c: number, d: number) => void;
     readonly physics_creature_animal: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly physics_creature_get: (a: number, b: number, c: number) => number;
     readonly physics_creature_human: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly physics_creature_joints: (a: number, b: number) => number;
     readonly physics_creature_lay: (a: number, b: number, c: number) => void;
     readonly physics_creature_lift: (a: number, b: number, c: number) => void;
+    readonly physics_creature_move: (a: number, b: number, c: number, d: number) => number;
     readonly physics_creature_no_ff: (a: number, b: number, c: number) => void;
     readonly physics_creature_params: (a: number) => [number, number];
     readonly physics_creature_parts: (a: number, b: number) => [number, number];
     readonly physics_creature_push: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly physics_creature_remove: (a: number, b: number) => void;
     readonly physics_creature_report: (a: number, b: number) => number;
+    readonly physics_creature_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly physics_creature_set: (a: number, b: number, c: number, d: number) => number;
     readonly physics_creature_solver: (a: number, b: number, c: number) => void;
+    readonly physics_creature_stop: (a: number, b: number) => void;
+    readonly physics_creature_tier: (a: number, b: number, c: number) => void;
     readonly physics_creature_velocity: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly physics_creatures_summary: (a: number) => number;
     readonly physics_describe: (a: number, b: number) => number;
     readonly physics_energy: (a: number) => number;
     readonly physics_events_len: (a: number) => number;

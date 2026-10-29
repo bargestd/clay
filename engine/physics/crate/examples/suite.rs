@@ -92,7 +92,7 @@ impl Run {
             let animal = c.plan.kind != engine_physics::creature::plan::Kind::Biped;
             let cat = match (c.nerves.mode, animal) {
                 (Mode::Stand, false) if c.nerves.steady_for > 0.5 => 0,
-                (Mode::Stand | Mode::Fall | Mode::Air, false) => 1,
+                (Mode::Stand | Mode::Fall | Mode::Air | Mode::Move, false) => 1,
                 (Mode::Ground | Mode::Limp, false) => 2,
                 (Mode::GetUp, false) => 3,
                 (Mode::Stand, true) if c.nerves.steady_for > 0.5 => 4,

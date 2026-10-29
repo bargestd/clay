@@ -51,7 +51,7 @@ let noFF = false;
 
 // ---- the get-up clips (engine/physics/tools/clip_bake.mjs: Mixamo's, so in public/data, out of git), loaded once
 // into the worker for every creature; without them a person stays down
-interface ClipsJson { fps: number; parts: number; rec: number; clips: { name: string; use: string; row: number; len: number }[] }
+interface ClipsJson { fps: number; parts: number; rec: number; clips: { name: string; use: string; row: number; len: number; loop?: number; tx?: number; tz?: number }[] }
 let clipsNote = '';
 try {
   const [j, b] = await Promise.all([fetch('/data/v1/engine/clips.json'), fetch('/data/v1/engine/clips.bin')]);
@@ -65,8 +65,9 @@ try {
       const n = Math.min(per, c.len - f);
       await client.call('clip_frames', [k, f, n], all.subarray((c.row + f) * meta.rec, (c.row + f + n) * meta.rec));
     }
+    if (c.loop) await client.call('clip_loop', [k, c.tx ?? 0, c.tz ?? 0]);
   }
-  clipsNote = `${meta.clips.length} get-up clips loaded (${meta.clips.map((c) => c.name).join(', ')}).`;
+  clipsNote = `${meta.clips.length} clips loaded (${meta.clips.map((c) => c.name).join(', ')}).`;
 } catch {
   clipsNote = 'No get-up clips: run node engine/physics/tools/clip_bake.mjs (Mixamo\'s files in tools/npc/mixamo/fbx). People stay down without them.';
 }
@@ -94,11 +95,13 @@ function partPos(id: number, part: number): [number, number, number] | null {
 const SIDES = ['from behind', 'from the front', 'from its right', 'from its left'] as const;
 const sideDir = (s: number): [number, number, number] => [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0]][s] as [number, number, number];
 const PARTS = ['chest', 'pelvis', 'head', 'upper_arm_l', 'thigh_l'];
-function push(id: number, part: string, side: number, ns: number, up = 0): boolean {
+function push(id: number, part: string, side: number, ns: number, up = 0, heading = 0): boolean {
   const k = Math.max(0, names.indexOf(part));
   const at = partPos(id, k);
   if (!at) return false;
-  const d = sideDir(side);
+  // (its sides as it faces: turned by its heading)
+  const f = sideDir(side), c = Math.cos(heading), s = Math.sin(heading);
+  const d: [number, number, number] = [f[0] * c + f[2] * s, 0, f[2] * c - f[0] * s];
   client.creaturePush(id, k, [d[0] * ns, up * ns, d[2] * ns], [at[0], at[1] + (part === 'chest' ? 0.1 : 0), at[2]]);
   return true;
 }
@@ -170,6 +173,59 @@ const scenes: Scene[] = [
     act: { label: 'Lay down again', run(p) { const id = creatures[0]; if (id !== undefined) void client.call('creature_lay', [id, p.how]); } },
   },
   {
+    name: 'Walking',
+    doc: 'A human walking by motion capture (Mixamo\'s walk through its muscles, its pelvis and chest pinned to the walk\'s path) round a route. Shove it (Enter): the pins hold what they can; knocked further off its path, they let go and its balance takes it as it is, moving: it staggers or falls, gets up, and walks on.',
+    sliders: [
+      ...BUILD,
+      { key: 'route', label: 'Route (square, there and back, straight on)', min: 0, max: 2, step: 1, value: 0 },
+      { key: 'tier', label: 'Kinematic when calm', min: 0, max: 1, step: 1, value: 1, doc: 'Walking calmly, its parts follow the clip exactly (about 3 us a step against 35 simulated); anything coming near wakes it first' },
+      { key: 'ns', label: 'Shove', min: 5, max: 300, step: 5, value: 60, unit: 'N s' },
+      { key: 'side', label: 'From (behind, front, right, left)', min: 0, max: 3, step: 1, value: 2 },
+      { key: 'part', label: 'At (chest, pelvis, head, shoulder, thigh)', min: 0, max: 4, step: 1, value: 0 },
+    ],
+    groups: ['Moving', 'Balance', 'Reactions', 'Body'],
+    camera: [[-4.5, 2.2, -1.5], [0, 0.9, 1.5]],
+    async build(p) {
+      const id = await human(p);
+      walk.leg = 0;
+      walk.heading = 0;
+      if (id >= 0 && !(await client.creatureMove(id, CLIP_USE.walk, 0))) walk.note = 'No walk clip: run node engine/physics/tools/clip_bake.mjs.';
+      else walk.note = '';
+      if (id >= 0) client.creatureTier(id, p.tier > 0);
+    },
+    act: { label: 'Shove', run(p) { const id = creatures[0]; if (id !== undefined) push(id, PARTS[p.part] ?? 'chest', p.side, p.ns, 0, walk.heading); } },
+  },
+  {
+    name: 'Crowd',
+    doc: 'People walking back and forth on lanes by motion capture. Kinematic when calm: their parts follow the clip exactly, nearly free; anything coming near wakes one first, and it takes the blow on its muscles, staggers or falls, gets up, walks on, and goes kinematic again. Enter rolls a ball across the lanes.',
+    sliders: [
+      { key: 'n', label: 'People', min: 1, max: 40, step: 1, value: 16 },
+      { key: 'gap', label: 'Lanes apart', min: 2, max: 6, step: 0.5, value: 3, unit: 'm' },
+      { key: 'tier', label: 'Kinematic when calm', min: 0, max: 1, step: 1, value: 1 },
+      { key: 'm', label: 'Ball mass', min: 1, max: 80, step: 1, value: 20, unit: 'kg' },
+      { key: 'speed', label: 'Ball speed', min: 2, max: 20, step: 0.5, value: 6, unit: 'm/s' },
+    ],
+    groups: ['Moving', 'Balance', 'Body'],
+    camera: [[-14, 12, -16], [10, 0.5, 0]],
+    async build(p) {
+      for (let i = 0; i < p.n; i++) {
+        const x = i * p.gap, z = -8 + ((i * 3.7) % 16);
+        const id = await made(await client.human(x, z, 0));
+        if (id < 0) continue;
+        await client.creatureRoute(id, CLIP_USE.walk, x, 10, x, -10);
+        client.creatureTier(id, p.tier > 0);
+      }
+    },
+    act: {
+      label: 'Roll a ball',
+      run(p) {
+        // (across every lane at chest height, at a place along them chosen at random)
+        const z = -7 + Math.random() * 14;
+        void client.spawn({ prims: [prim(P.sphere, [0.15])], material: MAT.rubber, pos: [-3, 1.2, z], mass: p.m, vel: [p.speed, 0, 0], ccd: true });
+      },
+    },
+  },
+  {
     name: 'Hit',
     doc: 'Something flung at a standing human (Enter): its mass, speed and the height it comes at. The nervous system feels the blow: a flinch, pain where it hit, a stagger or a fall.',
     sliders: [
@@ -213,6 +269,24 @@ const scenes: Scene[] = [
   },
 ];
 
+// ---- the walking scene's route: corners in turn (a 6 m square turning left; there and back; straight on), the way to
+// the next sent each report; the camera follows
+const ROUTES: [number, number][][] = [[[0, 6], [6, 6], [6, 0], [0, 0]], [[0, 8], [0, 0]], [[0, 1000]]];
+const walk = { leg: 0, heading: 0, note: '', at: null as [number, number] | null };
+function steer(id: number, x: number, z: number): void {
+  const route = ROUTES[params.Walking.route] ?? ROUTES[0];
+  let [tx, tz] = route[walk.leg % route.length];
+  if (Math.hypot(tx - x, tz - z) < 0.8) {
+    walk.leg++;
+    [tx, tz] = route[walk.leg % route.length];
+  }
+  const h = Math.atan2(tx - x, tz - z);
+  if (Math.abs(h - walk.heading) > 1e-3) {
+    walk.heading = h;
+    void client.creatureMove(id, CLIP_USE.walk, h);
+  }
+}
+
 // ---- the overlays: the support polygon, the centre of mass over it, the capture point, the swinging foot's target
 const over = new THREE.Group();
 world3d.add(over);
@@ -246,8 +320,16 @@ const cpOut = read.readout('Capture point inside the feet by');
 const stepOut = read.readout('Steps');
 const comOut = read.readout('Centre of mass');
 const feelOut = read.readout('Conscious / pain');
-const helpOut = read.readout('Get-up helper');
-const costOut = read.readout('A step costs');
+const helpOut = read.readout('Get-up helper / pins');
+const pathOut = read.readout('Off its path / up to speed');
+const crowdOut = read.readout('Kinematic / walking / down');
+const costOut = read.readout('A step, wall time');
+const workOut = read.readout('A step\'s work');
+read.button('Measure the work', () => {
+  workOut.set('measuring...');
+  void client.measure(240).then(([mean, p50, p95]) =>
+    workOut.set(`${(mean * 1000).toFixed(0)} us mean, ${(p50 * 1000).toFixed(0)} median, ${(p95 * 1000).toFixed(0)} p95 (240 steps back to back; the world moved on 2 s)`));
+});
 const log = read.table(['time', 'creature', 'mode']);
 const logRows: (string | number)[][] = [];
 const nerveSec = panel.section('Its nervous system');
@@ -294,7 +376,7 @@ function nerves(s: Scene): void {
 const battery = { running: false, rows: [] as (string | number)[][] };
 async function choose(s: Scene): Promise<void> {
   current = s;
-  docLine.textContent = s.name === 'Getting up' ? `${s.doc} ${clipsNote}` : s.doc;
+  docLine.textContent = s.name === 'Getting up' || s.name === 'Walking' ? `${s.doc} ${clipsNote}` : s.doc;
   sceneSec.body.replaceChildren();
   const p = params[s.name];
   for (const x of s.sliders) sceneSec.slider({ label: x.label, min: x.min, max: x.max, step: x.step, value: p[x.key], unit: x.unit, doc: x.doc, onChange: (v) => { p[x.key] = v; } });
@@ -389,6 +471,12 @@ stage.onFrame((dt) => {
     cl.setXYZ(1, r[CR.comX], r[CR.comY], r[CR.comZ]);
     cl.needsUpdate = true;
     cpDot.position.set(r[CR.cpX], gy, r[CR.cpZ]);
+    if (current.name === 'Walking') {
+      steer(id, r[CR.comX], r[CR.comZ]);
+      // (the camera keeps its place relative to the walker)
+      if (walk.at) stage.pan(r[CR.comX] - walk.at[0], r[CR.comZ] - walk.at[1]);
+      walk.at = [r[CR.comX], r[CR.comZ]];
+    } else walk.at = null;
     target.visible = Number.isFinite(r[CR.toX]);
     if (target.visible) target.position.set(r[CR.toX], gy, r[CR.toZ]);
     if (since > 0.1) {
@@ -399,8 +487,10 @@ stage.onFrame((dt) => {
       stepOut.set(`${r[CR.steps]}`);
       comOut.set(`${r[CR.comY].toFixed(2)} m up, ${r[CR.speed].toFixed(2)} m/s`);
       feelOut.set(`${r[CR.conscious].toFixed(2)} / ${r[CR.pain].toFixed(2)}`);
-      helpOut.set(MODES[r[CR.mode]] === 'get up' ? `${(r[CR.help] * 100).toFixed(0)}% of its weight` : '-');
-      costOut.set(`${(client.stats.stepMs * 1000).toFixed(0)} us (the whole world, in the worker)`);
+      helpOut.set(MODES[r[CR.mode]] === 'get up' || MODES[r[CR.mode]] === 'move' ? `${(r[CR.help] * 100).toFixed(0)}% of its weight` : '-');
+      pathOut.set(r[CR.kin] ? 'kinematic (on its clip exactly)' : MODES[r[CR.mode]] === 'move' ? `${(r[CR.off] * 100).toFixed(0)} cm / ${(r[CR.go] * 100).toFixed(0)}%` : r[CR.wants] ? 'not moving (walks on once it stands steady)' : '-');
+      void client.creaturesSummary().then((c) => crowdOut.set(`${c[1]} of ${c[0]} / ${c[2 + 6]} / ${c[2 + 1] + c[2 + 2] + c[2 + 3] + c[2 + 4] + c[2 + 5]}`));
+      costOut.set(`${(client.stats.stepMs * 1000).toFixed(0)} us (the whole world; its core idles between steps, so several times the work)`);
     }
   });
   if (showJoints && sinceJ > 0.25) {
@@ -426,6 +516,9 @@ await choose(scenes[0]);
   act: () => current.act?.run(params[current.name]),
   creatures: () => creatures,
   report: () => (creatures[0] === undefined ? null : client.report(creatures[0])),
+  measure: (steps = 240) => client.measure(steps),
+  /** a number of a scene's own (its next build uses it) */
+  set: (scene: string, key: string, value: number) => { if (params[scene]) params[scene][key] = value; },
   table: () => [...document.querySelectorAll('.pp-table tr')].map((r) => [...r.children].map((c) => c.textContent)),
   stage,
 };

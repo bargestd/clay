@@ -138,12 +138,15 @@ impl Physics {
     }
 
     pub fn impulse(&mut self, item: u32, jx: f32, jy: f32, jz: f32, px: f32, py: f32, pz: f32) {
+        self.sim.wake_item(item);
         body::impulse(&mut self.sim.world, item, Vector::new(jx, jy, jz), Vector::new(px, py, pz));
     }
     pub fn kick(&mut self, item: u32, vx: f32, vy: f32, vz: f32) {
+        self.sim.wake_item(item);
         body::kick(&mut self.sim.world, item, Vector::new(vx, vy, vz));
     }
     pub fn explode(&mut self, x: f32, y: f32, z: f32, radius: f32, power: f32) -> u32 {
+        self.sim.wake_near(Vector::new(x, y, z), radius);
         body::explode(&mut self.sim.world, Vector::new(x, y, z), radius, power)
     }
 
@@ -170,6 +173,7 @@ impl Physics {
     }
 
     pub fn grab(&mut self, item: u32, x: f32, y: f32, z: f32, strength: f32) -> bool {
+        self.sim.wake_item(item);
         self.sim.world.grab(item, Vector::new(x, y, z), strength)
     }
     pub fn grab_move(&mut self, x: f32, y: f32, z: f32) {
@@ -236,8 +240,10 @@ impl Physics {
 
 /// floats `creature_report` writes: the nervous system's report (REPORT), then the whole body's lean, the ground's
 /// height, the swinging foot's target (x y z), the support polygon's corner count and centre (x z), the centre of
-/// mass's velocity (x y z), the balance's hip shift (x z), and the polygon's corners (x z, 16 of them)
-pub const CREATURE_REPORT: usize = crate::creature::nerves::REPORT + 13 + 32 + 1;
+/// mass's velocity (x y z), the balance's hip shift (x z), the polygon's corners (x z, 16 of them); then the helper's or
+/// the pins' force (share of the weight), how far the pelvis is off its moving path (m), how far up to speed,
+/// whether it is asked to move, and whether it is kinematic
+pub const CREATURE_REPORT: usize = crate::creature::nerves::REPORT + 13 + 32 + 5;
 /// floats a joint in `creature_joints`: its turn now and its target (x y z, rad), how hard it worked (share of its
 /// strength) and the load it held up (N m)
 pub const JOINT_REC: usize = 8;
@@ -319,7 +325,12 @@ impl Physics {
             o[n + 13 + k * 2] = p.x;
             o[n + 14 + k * 2] = p.y;
         }
-        o[n + 45] = c.nerves.getup.help;
+        let mv = &c.nerves.mover;
+        o[n + 45] = if c.nerves.mode == crate::creature::nerves::Mode::Move { mv.help } else { c.nerves.getup.help };
+        o[n + 46] = mv.off;
+        o[n + 47] = mv.go;
+        o[n + 48] = if c.nerves.want.is_some() { 1.0 } else { 0.0 };
+        o[n + 49] = if c.kinematic { 1.0 } else { 0.0 };
         CREATURE_REPORT as u32
     }
 
@@ -353,6 +364,9 @@ impl Physics {
 
     /// Creature `id`'s parts set going at a velocity (m/s), all together: thrown, or dropped moving
     pub fn creature_velocity(&mut self, id: u32, vx: f32, vy: f32, vz: f32) {
+        if let Some(c) = self.sim.creatures.get_mut(id as usize).and_then(|c| c.as_mut()) {
+            c.wake(&mut self.sim.world);
+        }
         let w = &mut self.sim.world;
         if let Some(Some(c)) = self.sim.creatures.get(id as usize) {
             for &b in &c.bodies {
@@ -365,6 +379,9 @@ impl Physics {
 
     /// Creature `id` lifted `h` metres, as it stands, its parts still (to be dropped)
     pub fn creature_lift(&mut self, id: u32, h: f32) {
+        if let Some(c) = self.sim.creatures.get_mut(id as usize).and_then(|c| c.as_mut()) {
+            c.wake(&mut self.sim.world);
+        }
         let w = &mut self.sim.world;
         if let Some(Some(c)) = self.sim.creatures.get(id as usize) {
             for &b in &c.bodies {
@@ -427,6 +444,70 @@ impl Physics {
         }
         c.frames[a..a + n].copy_from_slice(&self.params[..n]);
         true
+    }
+
+    /// Creature `id` moves by motion capture (nerves/moving.rs) on the clip made for `using` (3 walk, 4 run) the way
+    /// `heading` (rad about y; 0 faces +z): it sets off once it stands steady, turns towards `heading` as it goes, and
+    /// walks on after anything that knocks it. False when there is no such clip for its body plan.
+    pub fn creature_move(&mut self, id: u32, using: u32, heading: f32) -> bool {
+        use crate::creature::clip::ClipUse;
+        let using = ClipUse::from_u32(using);
+        let Some(c) = self.sim.creatures.get_mut(id as usize).and_then(|c| c.as_mut()) else { return false };
+        let n = c.plan.parts.len();
+        let Some(clip) = self.sim.clips.iter().position(|k| k.using == using && k.looped && k.parts == n) else { return false };
+        c.nerves.want = Some(crate::creature::nerves::Want::new(clip, heading));
+        true
+    }
+
+    /// Creature `id` walks back and forth between (x0, z0) and (x1, z1) on the clip made for `using` (3 walk, 4 run),
+    /// making for the first point first. False when there is no such clip for its body plan.
+    pub fn creature_route(&mut self, id: u32, using: u32, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+        if !self.creature_move(id, using, 0.0) {
+            return false;
+        }
+        let Some(c) = self.sim.creature(id) else { return false };
+        if let Some(w) = c.nerves.want.as_mut() {
+            w.route = Some([Vec2::new(x0, z0), Vec2::new(x1, z1)]);
+            w.steer(crate::creature::pose::xz(c.senses.com), 0.0);
+        }
+        true
+    }
+
+    /// Whether creature `id` may go kinematic (its cheapest tier: its parts follow its clip exactly) while it walks
+    /// calmly on a clip; anything dynamic coming near wakes it.
+    pub fn creature_tier(&mut self, id: u32, kinematic: bool) {
+        if let Some(c) = self.sim.creature(id) {
+            c.tier_kinematic = kinematic;
+        }
+    }
+
+    /// How the creatures are into `out`: how many, how many kinematic, then how many in each mode (stand, fall, air,
+    /// ground, limp, get up, move); the floats written.
+    pub fn creatures_summary(&mut self) -> u32 {
+        let mut o = [0.0f32; 9];
+        for c in self.sim.creatures.iter().flatten() {
+            o[0] += 1.0;
+            if c.kinematic {
+                o[1] += 1.0;
+            }
+            o[2 + (c.nerves.mode as usize).min(6)] += 1.0;
+        }
+        self.out[..9].copy_from_slice(&o);
+        9
+    }
+
+    /// Creature `id` stops moving where it is (it finishes its step and stands).
+    pub fn creature_stop(&mut self, id: u32) {
+        if let Some(c) = self.sim.creature(id) {
+            c.nerves.want = None;
+        }
+    }
+
+    /// Makes clip `clip` a loop (a walk, a run) that travels (tx, 0, tz) a cycle (m, the reference adult's)
+    pub fn clip_loop(&mut self, clip: u32, tx: f32, tz: f32) {
+        if let Some(c) = self.sim.clips.get_mut(clip as usize) {
+            c.set_loop(Vector::new(tx, 0.0, tz));
+        }
     }
 
     /// (checks) creature `id`'s muscles without gravity's load given as torques
