@@ -29,7 +29,7 @@ try {
   const view = await page.evaluate(async () => { const m = await import('/src/ui/viewport.ts'); return { ...m.viewRect }; });
   const at = (fx, fy) => [view.x + view.w * fx, view.y + view.h * fy];
   const sel = () => page.evaluate(async () => { const m = await import('/src/editor/selection.tsx'); const s = m.groundSelection(); return { active: m.isActive(), ops: s.ops.map((o) => `${o.op} ${o.shape.kind}`), inverted: s.inverted }; });
-  const ants = () => page.evaluate(() => { const g = window.__accra.editor.host.scene.getObjectByName('editor_selection_ants'); return g?.visible ? g.children[0].geometry.instanceCount : 0; });
+  const ants = () => page.evaluate(() => { const g = window.__accra.editor.host.overlay.getObjectByName('editor_selection_ants'); return g?.visible ? g.children[0].geometry.instanceCount : 0; });
   const drag = async (a, b, mods = []) => {
     for (const k of mods) await page.keyboard.down(k);
     await page.mouse.move(...a); await page.mouse.down();

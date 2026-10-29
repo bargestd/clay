@@ -154,7 +154,7 @@ class AreaLines {
   constructor() {
     this.group.name = 'editor_areas';
     this.group.visible = false;
-    host().scene.add(this.group);
+    host().overlay.add(this.group);
   }
 
   private line(ring: [number, number][], closed: boolean, step: number): Float32Array {
@@ -288,7 +288,7 @@ export async function surfaceClick(x: number, y: number): Promise<void> {
     wayLineObj = new THREE.Line(g, new THREE.LineBasicMaterial({ color: ORANGE, depthTest: false, transparent: true }));
     wayLineObj.renderOrder = 999;
     wayLineObj.frustumCulled = false;
-    h.scene.add(wayLineObj);
+    h.overlay.add(wayLineObj);
   } else { wayLineObj.geometry.dispose(); wayLineObj.geometry = g; }
   wayLineObj.visible = true;
 }
@@ -356,7 +356,7 @@ function showStreetLine(e: EntityBase | null): void {
     wayLineObj = new THREE.Line(g, new THREE.LineBasicMaterial({ color: ORANGE, depthTest: false, transparent: true }));
     wayLineObj.renderOrder = 999;
     wayLineObj.frustumCulled = false;
-    h.scene.add(wayLineObj);
+    h.overlay.add(wayLineObj);
   } else { wayLineObj.geometry.dispose(); wayLineObj.geometry = g; }
   wayLineObj.visible = true;
 }

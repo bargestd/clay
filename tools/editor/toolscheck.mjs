@@ -100,7 +100,7 @@ try {
       await page.mouse.move(mx, my);
       await page.waitForTimeout(250);
       const r = await page.evaluate(([mx, my]) => {
-        const h = window.__accra.editor.host, g = h.scene.getObjectByName('editor_brush_ring');
+        const h = window.__accra.editor.host, g = h.overlay.getObjectByName('editor_brush_ring');
         const seg = g.children[1], arr = seg.geometry.attributes.instanceStart.data.array, n = seg.geometry.instanceCount, V = h.camera.position.constructor;
         let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
         return import('/src/ui/viewport.ts').then(({ viewRect }) => {
@@ -322,7 +322,7 @@ try {
       const mx = view.x + view.w / 2, my = view.y + view.h * 0.6, pts = [], old = [];
       for (let i = -40; i <= 40; i += 1) {
         await page.mouse.move(mx + i, my);
-        pts.push(await page.evaluate(() => { const g = window.__accra.editor.host.scene.getObjectByName('editor_brush_ring').children[1].geometry.attributes.instanceStart.data.array; let x = 0, z = 0; for (let k = 0; k < 64; k++) { x += g[k * 6]; z += g[k * 6 + 2]; } return [x / 64, z / 64]; }));
+        pts.push(await page.evaluate(() => { const g = window.__accra.editor.host.overlay.getObjectByName('editor_brush_ring').children[1].geometry.attributes.instanceStart.data.array; let x = 0, z = 0; for (let k = 0; k < 64; k++) { x += g[k * 6]; z += g[k * 6 + 2]; } return [x / 64, z / 64]; }));
         // (the way it was: Clay's plane iteration for the ground and the draped ring's middle, eight passes)
         old.push(await page.evaluate(async ([sx, sy, r]) => {
           const { groundPointUnder } = await import('/src/editor/vendor/sculptor/state/canvasMenu.ts'), { viewRect: vr } = await import('/src/ui/viewport.ts');
@@ -541,7 +541,7 @@ try {
       await window.__accra.idle(30000);
     });
     const scr = (x, y, up = 0) => page.evaluate(async ([x, y, up]) => { const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor; const v = new V(x, h.terrain.heightAt(x, y) + up, -y).project(h.camera); return [vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h]; }, [x, y, up]);
-    const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? '']; const sc = window.__accra.editor.host.scene; const n = sc.getObjectByName('editor_outline_handles'), dn = sc.getObjectByName('editor_outline_draft_nodes');
+    const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? '']; const ov = window.__accra.editor.host.overlay; const n = ov.getObjectByName('editor_outline_handles'), dn = ov.getObjectByName('editor_outline_draft_nodes');
       return { tool: s.activeTool, sel: s.selectedIds, kind: e?.kind, local: Array.isArray(e?.data?.local) ? e.data.local.length : null, ring: Array.isArray(e?.data?.ring) ? e.data.ring.length : null, nodes: n?.visible ? n.geometry.attributes.position.count : 0, picked: n?.visible ? Array.from(n.geometry.attributes.sel.array).filter((v) => v > 0.5).length : 0, draftNodes: dn?.visible ? dn.geometry.attributes.position.count : 0, cursor: window.__accra.editor.host.canvas.style.cursor.slice(0, 14) }; });
     const P = [[2995, -6950], [3025, -6935], [3055, -6955]];
     // a power line: three clicks, the last a double-click
@@ -592,7 +592,7 @@ try {
     console.log(`paths: a named area: 4 clicks (${ad.draftNodes} nodes on the draft), Enter: ${area.kind}, ${area.ring} corners, ${area.nodes} nodes shown, tool ${area.tool}`);
     // a drawn road's anchors
     await page.evaluate(async () => { const m = await import('/src/editor/modules/drawnRoads.tsx'); window.__accra.editor.store.getState().setTool('road.edit'); m.addRoadHere(); await new Promise((r) => setTimeout(r, 1500)); });
-    const road = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), sc = window.__accra.editor.host.scene, a = sc.getObjectByName('editor_road_anchors'), p = sc.getObjectByName('editor_road_path'); const e = s.entities[s.selectedIds[0]]; return { id: e?.id, points: e?.data.points?.length, anchors: a?.visible ? a.geometry.attributes.position.count : 0, path: !!p?.visible, shader: a?.material?.type }; });
+    const road = await page.evaluate(() => { const s = window.__accra.editor.store.getState(), ov = window.__accra.editor.host.overlay, a = ov.getObjectByName('editor_road_anchors'), p = ov.getObjectByName('editor_road_path'); const e = s.entities[s.selectedIds[0]]; return { id: e?.id, points: e?.data.points?.length, anchors: a?.visible ? a.geometry.attributes.position.count : 0, path: !!p?.visible, shader: a?.material?.type }; });
     await shot('15-road-anchors');
     await page.evaluate(async (id) => { const m = await import('/src/editor/vendor/sculptor/modules/roads/RoadsModule.tsx'); m.setNodeSelection({ roadId: id, anchor: 1, indices: [1] }); }, road.id);
     await page.keyboard.press('Delete'); await page.waitForTimeout(500);
@@ -660,7 +660,7 @@ try {
     {
       await page.evaluate(async ([ox, oy]) => { window.__accra.look(ox, oy - 30, 14, 0, -38); await new Promise((r) => setTimeout(r, 1200)); await window.__accra.idle(20000); }, [o.x, o.y]);
       const scr = (x, y, up = 0) => page.evaluate(async ([x, y, up]) => { const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect, V = h.camera.position.constructor; const v = new V(x, h.terrain.heightAt(x, y) + up, -y).project(h.camera); return [vr.x + (v.x + 1) / 2 * vr.w, vr.y + (1 - v.y) / 2 * vr.h]; }, [x, y, up]);
-      const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? '']; const n = window.__accra.editor.host.scene.getObjectByName('editor_outline_handles');
+      const st = () => page.evaluate(() => { const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? '']; const n = window.__accra.editor.host.overlay.getObjectByName('editor_outline_handles');
         return { kind: e?.kind, name: e?.name, nodes: n?.visible ? n.geometry.attributes.position.count : 0, pts: Array.isArray(e?.data?.local) ? e.data.local.map((p) => p.map((v) => +v.toFixed(1))) : null, count: Object.values(s.entities).filter((x) => x.kind === 'hedge').length }; });
       const [vx, vy] = await scr(o.x + 6, o.y - 5.6);
       await page.mouse.click(vx, vy);
@@ -877,7 +877,7 @@ try {
     const park = await page.evaluate(async () => {
       const s = window.__accra.editor.store.getState(), e = s.entities[s.selectedIds[0] ?? ''], m = await import('/src/editor/modules/carParks.ts');
       const r = window.__lastRoads, g = r?.report.graph.carParks.find((p) => p.id === e?.id);
-      return e ? { kind: e.kind, primitive: e.data.primitive, corners: m.carParkCorners(e), turn: +(e.rotation[1] * 180 / Math.PI).toFixed(1), bays: g?.bays ?? null, status: s.status, handles: window.__accra.editor.host.scene.getObjectByName('editor_outline_handles')?.visible ?? false } : null;
+      return e ? { kind: e.kind, primitive: e.data.primitive, corners: m.carParkCorners(e), turn: +(e.rotation[1] * 180 / Math.PI).toFixed(1), bays: g?.bays ?? null, status: s.status, handles: window.__accra.editor.host.overlay.getObjectByName('editor_outline_handles')?.visible ?? false } : null;
     });
     console.log(`carpark: 5 corners clicked (one inside the others): ${JSON.stringify(park)}`);
     await page.evaluate(() => window.__accra.editor.store.getState().setTool('select'));

@@ -24,7 +24,7 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { entity, shown, type AccraModule } from '../accra';
+import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, lineDist, type Pt } from '../draw';
 import { WATER_CLASS } from '../../gen/groundPaint';
@@ -403,7 +403,7 @@ function showPieces(): void {
   };
   for (const q of rings) add(q, true);
   for (const l of lines) add(l.pts, false);
-  if (!pieces) { pieces = new FatLine(16384, EDITOR_LINE.select, 2, 'editor_water_pieces'); h.scene.add(pieces.group); }
+  if (!pieces) { pieces = new FatLine(16384, EDITOR_LINE.select, 2, 'editor_water_pieces'); h.overlay.add(pieces.group); }
   pieces.segments(p, p.length / 6);
   pieces.visible = true;
 }
@@ -471,7 +471,7 @@ export function waterBodiesModule(): AccraModule {
       if (gone.length) queueMicrotask(() => useEditor.setState((st) => { const entities = { ...st.entities }; for (const id of gone) delete entities[id]; return { entities }; }));
     },
     save() {
-      const list = Object.values(useEditor.getState().entities).filter((e) => isBody(e) && !isCity(e)).map((e) => ({
+      const list = seededRows((e) => isBody(e) && !isCity(e)).map((e) => ({
         id: e.id, name: e.name, shape: String(e.data.shape) as 'lake' | 'river', pts: ptsOf(e), level: Number(e.data.level),
         ...(isRiver(e) ? { level1: Number(e.data.level1), width: Number(e.data.width) } : {}),
         ...(e.data.look ? { look: String(e.data.look) } : {}),
@@ -479,7 +479,7 @@ export function waterBodiesModule(): AccraModule {
       }));
       const d = host().worldEdits.data;
       if (list.length) d.water = list; else delete d.water;
-      const city = Object.values(useEditor.getState().entities).filter((e) => isCity(e) && (cityEdited(e) || ownLook(e))).map((e) => ({
+      const city = seededRows((e) => isCity(e) && (cityEdited(e) || ownLook(e))).map((e) => ({
         osm: String(e.data.city), name: e.name, kind: String(e.data.cityKind), orig: e.data.orig as [number, number][], origLevel: Number(e.data.origLevel),
         pts: ptsOf(e) as [number, number][], level: Number(e.data.level),
         ...(ownLook(e) ? { ocean: ownLook(e)! } : {}), ...(e.data.bed ? { bed: e.data.bed as BodyBed } : {}),

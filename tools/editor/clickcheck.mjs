@@ -41,14 +41,14 @@ try {
     const rows = [];
     for (const fy of [0.45, 0.6, 0.75, 0.9]) for (const fx of [0.15, 0.3, 0.45, 0.6, 0.75, 0.9]) {
       const sx = Math.round(view.x + view.w * fx), sy = Math.round(view.y + view.h * fy);
-      const before = await page.evaluate(() => { const n = window.__accra.editor.host.scene.getObjectByName('editor_outline_draft_nodes'); return n?.visible ? n.geometry.attributes.position.count : 0; });
+      const before = await page.evaluate(() => { const n = window.__accra.editor.host.overlay.getObjectByName('editor_outline_draft_nodes'); return n?.visible ? n.geometry.attributes.position.count : 0; });
       await page.mouse.click(sx, sy);
       await page.waitForTimeout(120);
       const r = await page.evaluate(async ([sx, sy, before]) => {
         const h = window.__accra.editor.host, vr = (await import('/src/ui/viewport.ts')).viewRect;
         const { groundPointUnder } = await import('/src/editor/vendor/sculptor/state/canvasMenu.ts');
         const V3 = h.camera.position.constructor;
-        const n = h.scene.getObjectByName('editor_outline_draft_nodes');
+        const n = h.overlay.getObjectByName('editor_outline_draft_nodes');
         const count = n?.visible ? n.geometry.attributes.position.count : 0;
         if (count <= before) return null;
         const a = n.geometry.attributes.position, i = count - 1;

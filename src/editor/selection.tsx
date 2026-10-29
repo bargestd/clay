@@ -138,7 +138,7 @@ function drawAnts(): void {
       group.add(l);
       return l;
     });
-    h.scene.add(group);
+    h.overlay.add(group);
     ants = { group, geo, dash, line: lines[1] };
   }
   if (!segs.length) { ants.group.visible = false; return; }
@@ -162,7 +162,7 @@ function drawAnts(): void {
 let draft: FatLine | null = null;
 function drawDraft(s: SelShape | null): void {
   const h = host();
-  if (!draft) { draft = new FatLine(2048, EDITOR_LINE.draw, 2, 'editor_marquee_draft'); h.scene.add(draft.group); }
+  if (!draft) { draft = new FatLine(2048, EDITOR_LINE.draw, 2, 'editor_marquee_draft'); h.overlay.add(draft.group); }
   if (!s || s.kind === 'poly') { draft.visible = false; return; }
   const ring = outlineOf(s), p: number[] = [];
   for (let i = 0; i <= ring.length; i++) {

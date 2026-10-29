@@ -163,7 +163,9 @@ function drawnEntity(r: WallLine): EntityBase {
   return entity({
     id: `dwall:${r.id}`, name: r.name ?? 'Wall', kind: 'wall', parentId: DRAWN,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
-    data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(2), +(y - cy).toFixed(2)]), h: r.h, mat: r.mat, colour: r.colour ?? '' },
+    // (to the mm, as a reshape's: its corners come back to the cm they were saved at, which rounding both to the cm
+    // could move by one)
+    data: { drawn: true, local: r.pts.map(([x, y]) => [+(x - cx).toFixed(3), +(y - cy).toFixed(3)]), h: r.h, mat: r.mat, colour: r.colour ?? '' },
   });
 }
 

@@ -122,7 +122,7 @@ export function drawRoad(): void {
     roadLine = new FatLine(16384, EDITOR_LINE.select, 2, 'editor_road_picked');
     stretchLine = new FatLine(16384, PICKED_GREEN, 6, 'editor_road_stretch');
     arrows = new FatLine(2048, EDITOR_LINE.select, 3, 'editor_road_arrows');
-    h.scene.add(roadLine.group, stretchLine.group, arrows.group);
+    h.overlay.add(roadLine.group, stretchLine.group, arrows.group);
   }
   const p = drape(ns, NODE.lift);
   roadLine.through(p, p.length / 3, false);
@@ -168,7 +168,7 @@ export function drawRoad(): void {
   // the handles: a node of the index (it has ids) on every node; none on an index without them
   if (!handles) {
     handles = makeHandles('editor_road_nodes');
-    h.scene.add(handles);
+    h.overlay.add(handles);
   }
   const withIds = ns.filter((n) => Number.isFinite(n.id));
   const sel = nodeSelection(), picked = new Set(sel.way === way ? sel.ids : []);

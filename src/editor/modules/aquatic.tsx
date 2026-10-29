@@ -12,7 +12,7 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { entity, shown, type AccraModule } from '../accra';
+import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
 import { setZoneAssets } from './placedAssets';
@@ -128,7 +128,7 @@ export function aquaticModule(): AccraModule {
     },
     removed(e) { if (isZone(e)) void write(null, e.id).catch((err: unknown) => console.warn('fishing beach', err)); },
     save() {
-      const list: AquaticRec[] = Object.values(useEditor.getState().entities).filter(isZone).map(recOf);
+      const list: AquaticRec[] = seededRows(isZone).map(recOf);
       const w = host().worldEdits.data;
       if (list.length) w.aquatic = list; else delete w.aquatic;
     },

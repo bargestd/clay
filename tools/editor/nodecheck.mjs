@@ -44,7 +44,7 @@ try {
     const v = h.camera.position.clone().set(x, h.terrain.heightAt(x, y) + up, -y).project(h.camera);
     return { x: c.left + (v.x + 1) / 2 * c.width, y: c.top + (1 - v.y) / 2 * c.height, on: v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 };
   }, [x, y, up]);
-  const handles = () => page.evaluate(() => { const o = window.__accra.editor.host.scene.getObjectByName('editor_outline_handles'); return o?.visible ? o.geometry.attributes.position.count : 0; });
+  const handles = () => page.evaluate(() => { const o = window.__accra.editor.host.overlay.getObjectByName('editor_outline_handles'); return o?.visible ? o.geometry.attributes.position.count : 0; });
 
   if (steps.has('walls')) {
     const key = '43,9';
@@ -85,7 +85,7 @@ try {
       check(id === `wall:${key}:${w.i}`, `a click picks the wall (${id})`);
       const nh = await handles();
       check(nh === w.pts.length, `its ${w.pts.length} corners have handles (${nh})`);
-      const outline = await page.evaluate(() => window.__accra.editor.host.scene.getObjectByName('editor_outline_path')?.visible ?? false);
+      const outline = await page.evaluate(() => window.__accra.editor.host.overlay.getObjectByName('editor_outline_path')?.visible ?? false);
       check(outline, 'its line is drawn');
       const c0 = await screenOf(w.pts[0][0], w.pts[0][1], 0.8);
       await page.mouse.move(c0.x, c0.y);
@@ -174,7 +174,7 @@ try {
       await page.evaluate((id) => window.__accra.editor.store.getState().select([id]), body.id);
       await page.waitForTimeout(700);
       const order = await page.evaluate(() => {
-        const sc = window.__accra.editor.host.scene, p = sc.getObjectByName('editor_outline_path'), n = sc.getObjectByName('editor_outline_handles');
+        const ov = window.__accra.editor.host.overlay, p = ov.getObjectByName('editor_outline_path'), n = ov.getObjectByName('editor_outline_handles');
         return { path: !!p?.visible, nodes: n?.visible ? n.geometry.attributes.position.count : 0, pathGroup: p?.renderOrder ?? null, pathLines: p ? p.children.map((c) => c.renderOrder) : [], nodeOrder: n?.renderOrder ?? null };
       });
       check(order.path && order.nodes === body.pts.length && order.pathGroup === 0 && order.nodeOrder > Math.max(...order.pathLines),
@@ -239,7 +239,7 @@ try {
       const id = await page.evaluate(() => window.__accra.editor.store.getState().selectedIds[0]);
       check(id === `rway:${road.way}`, `a click on the road picks it (${id})`);
       const counts = await page.evaluate(() => {
-        const sc = window.__accra.editor.host.scene, n = sc.getObjectByName('editor_road_nodes'), l = sc.getObjectByName('editor_road_picked');
+        const ov = window.__accra.editor.host.overlay, n = ov.getObjectByName('editor_road_nodes'), l = ov.getObjectByName('editor_road_picked');
         return { nodes: n?.visible ? n.geometry.attributes.position.count : 0, line: !!l?.visible };
       });
       check(counts.nodes === road.n.length && counts.line, `its line and a handle on each of its ${road.n.length} nodes (${counts.nodes}, line ${counts.line})`);

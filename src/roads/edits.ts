@@ -15,6 +15,9 @@ export class EditStore {
   savedTo: 'file' | 'browser' | null = null;
   private listeners: (() => void)[] = [];
   private fileAt = 0;
+  /** the edits as loaded or last written out, and when they were saved: a Save that changed nothing keeps that time,
+   *  so the file stays as it was, byte for byte */
+  private last = { body: '', at: 0 };
 
   async load(): Promise<void> {
     let file: Stored | null = null;
@@ -33,6 +36,7 @@ export class EditStore {
       const { savedAt: _, ...rest } = pick;
       this.data = { ...rest, v: 1, structures: pick.structures ?? [], areas: pick.areas ?? [], surfaces: pick.surfaces ?? [], roads: pick.roads ?? [] };
     } else this.data = EMPTY();
+    this.last = { body: JSON.stringify(this.data, null, 1), at: pick?.savedAt ?? 0 };
   }
 
   onChange(fn: () => void): void { this.listeners.push(fn); }
@@ -103,7 +107,9 @@ export class EditStore {
   }
 
   json(): string {
-    const out: Stored = { ...this.data, savedAt: Date.now() };
+    const body = JSON.stringify(this.data, null, 1);
+    if (body !== this.last.body || !this.last.at) this.last = { body, at: Date.now() };
+    const out: Stored = { ...this.data, savedAt: this.last.at };
     return JSON.stringify(out, null, 1) + '\n';
   }
 

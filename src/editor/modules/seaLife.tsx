@@ -12,7 +12,7 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { entity, shown, type AccraModule } from '../accra';
+import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
 import type { SeaLifeAmbientRec, SeaLifeRec } from '../../data/worldEdits';
@@ -132,7 +132,7 @@ export function seaLifeModule(): AccraModule {
     },
     removed(e) { if (isSeaLife(e)) flush(); },
     save() {
-      const list = Object.values(useEditor.getState().entities).filter(isSeaLife).map(recOf);
+      const list = seededRows(isSeaLife).map(recOf);
       const w = host().worldEdits.data, amb = ambientOf(useEditor.getState().entities[GROUP]);
       if (list.length) w.sealife = list; else delete w.sealife;
       if (amb.off || amb.density !== 1 || amb.chases !== 1) w.sealifeAmbient = amb; else delete w.sealifeAmbient;

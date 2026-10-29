@@ -14,6 +14,7 @@
 // when no sea is in view. The shader's own savings are in vendor/shaders (marked ACCRA).
 import * as THREE from 'three';
 import type { CoastGrid } from '../../gen/terrainSampler';
+import { fromHalf } from '../../gen/terrainMaps';
 import { AccraCoast } from './accraCoast';
 import { ChainSim, SLOPE, sampleWaveHeight, sampleWaveLevel } from './vendor/chain';
 import { Clouds } from './vendor/clouds';
@@ -191,6 +192,17 @@ export class GpuOcean {
 
   /** the waves as they are now, for what floats: the floating origin, the scrolled copies, each layer's numbers (dx, dz,
    *  1 / tile, amplitude, scroll u, v); the arrays are new each time (they go to the place worker) */
+  /** the share of the waves the water at (x, z) (three.js) lacks, as the shaders cut them there (wave_common.wgsl
+   *  accraCalm: sheltered water, a harbour basin or a lagoon open to the sea, has only a share of the sea's waves) */
+  calmAt(x: number, z: number): number {
+    const c = this.o.scene.calm;
+    if (!c) return 0;
+    const fx = Math.min(Math.max((x - c.bounds[0]) / c.res - 0.5, 0), c.w - 1.001), fy = Math.min(Math.max((z + c.bounds[3]) / c.res - 0.5, 0), c.h - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, o = j * c.w + i, d = c.data;
+    const v = (fromHalf(d[o]) * (1 - tx) + fromHalf(d[o + 1]) * tx) * (1 - ty) + (fromHalf(d[o + c.w]) * (1 - tx) + fromHalf(d[o + c.w + 1]) * tx) * ty;
+    return v * this.o.scene.calmLook[2];
+  }
+
   waveState(): { ox: number; oz: number; copies: Float32Array; layers: Float32Array } {
     const ls = this.ocean.layerCache as unknown as { dx: number; dz: number; invL: number; amp: number; su: number; sv: number }[];
     const layers = new Float32Array(ls.length * 6);

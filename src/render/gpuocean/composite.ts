@@ -14,6 +14,8 @@
 // (GOD_FRAG) over gpuocean's own caustic web (FIELD_FRAG) and laid over that view (godAt), only while under the water.
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
+import { WATER_MARK } from '../terrain';
+import { FLOAT_ABOVE, FLOAT_UNDER } from '../kit/material';
 import { memory } from '../../stream/memory';
 
 const FRAG = /* glsl */ `
@@ -182,7 +184,7 @@ const FRAG = /* glsl */ `
     vec4 c = texture2D(tColor, vUv);
     #if ENV_STEPS > 0
     // (inland water the terrain laid, marked in alpha: the surroundings in it, and nothing of the sea there)
-    if (uEnvIn.x > 0.0 && c.a > 0.05 && c.a < 0.2) { gl_FragColor = vec4(envInland(c.rgb), 1.0); return; }
+    if (uEnvIn.x > 0.0 && abs(c.a - ${WATER_MARK.toFixed(3)}) < 0.025) { gl_FragColor = vec4(envInland(c.rgb), 1.0); return; }
     #endif
     vec4 o = uSeaOn > 0.5 ? texture2D(tOcean, vec2(vUv.x, 1.0 - vUv.y)) : vec4(0.0);
     if (uDebug > 0.5) { gl_FragColor = vec4(uDebug > 1.5 ? vec3(o.a) : o.rgb * uGain, 1.0); return; }
@@ -198,9 +200,12 @@ const FRAG = /* glsl */ `
     float thr = uSub.x / max(uSub.y, 1e-3), band = 0.035 + 0.5 * clamp(uSub.y, 0.0, 1.0);
     float uw = sub ? smoothstep(thr + band, thr - band, dir.y) : 0.0;
     if (uw > 0.999) {
-      // the ray leaves the water at the surface if it rises to it; before that, what it meets is under the water
+      // the ray leaves the water at the surface if it rises to it; before that, what it meets is under the water. The
+      // surface is only known over the camera, and what floats rides the waves round it: a floating thing's pixels
+      // (marked in the scene's alpha: kit/material.ts FLOAT_MARK) are seen, its hull a dark shape over the camera
       float tSurf = dir.y > 1e-4 ? uSub.x / dir.y : 1e9;
-      bool scene = z < 1.0 && tScene < tSurf;
+      bool floating = c.a > ${(FLOAT_ABOVE - 0.03).toFixed(3)} && c.a < ${(FLOAT_UNDER + 0.015).toFixed(3)};
+      bool scene = z < 1.0 && (floating || tScene < tSurf);
       vec3 base = scene ? c.rgb : c.rgb * (1.0 - o.a) + o.rgb * uGain;
       float tEnd = scene ? tScene : min(tSurf, 4000.0);
       vec3 col = inWater(base, dir, tEnd);
@@ -226,7 +231,10 @@ const FRAG = /* glsl */ `
     float tSea = dir.y < -1e-5 ? (uCamPos.y - uLevel) / -dir.y : 1e9;
     float lift = uSwash * (1.0 - smoothstep(600.0, 2200.0, tSea));
     float tWater = dir.y < -1e-5 ? max(uCamPos.y - uLevel - lift, 0.0) / -dir.y : 1e9;
-    if (z < 1.0 && tScene < tWater) { gl_FragColor = vec4(mix(c.rgb, under, uw), 1.0); return; }
+    // (what floats says itself which of its pixels are above its waterline and which under the water: kit/material.ts
+    // FLOAT_MARK; it rides the waves, not sea level)
+    bool above = abs(c.a - ${FLOAT_ABOVE.toFixed(3)}) < 0.03, drowned = abs(c.a - ${FLOAT_UNDER.toFixed(3)}) < 0.015;
+    if (z < 1.0 && (above || (!drowned && tScene < tWater))) { gl_FragColor = vec4(mix(c.rgb, under, uw), 1.0); return; }
     vec3 oc = o.rgb * uGain;
     #if ENV_STEPS > 0
     if (uEnv.x > 0.0 && !sub && dir.y < -1e-4) oc = envReflect(oc, o.a, texture2D(tAux, vec2(vUv.x, 1.0 - vUv.y)), dir, tSea, uLevel, vec2(uEnv.y, uEnvStep.y), uEnvAmt.x);
@@ -344,8 +352,9 @@ const GOD_FRAG = /* glsl */ `
     vec3 rel = (uCamWorld * vec4(v.xyz / v.w, 0.0)).xyz;
     float tScene = length(rel);
     vec3 dir = rel / tScene;
-    float tSurf = dir.y > 1e-4 ? uSub.x / dir.y : 1e9;
-    float tEnd = z < 1.0 && tScene < tSurf ? tScene : min(tSurf, 4000.0);
+    float tSurf = dir.y > 1e-4 ? uSub.x / dir.y : 1e9, a = texture2D(tColor, vUv).a;
+    bool floating = a > ${(FLOAT_ABOVE - 0.03).toFixed(3)} && a < ${(FLOAT_UNDER + 0.015).toFixed(3)};
+    float tEnd = z < 1.0 && (floating || tScene < tSurf) ? tScene : min(tSurf, 4000.0);
     gl_FragColor = vec4(godRays(dir, tEnd), tEnd);
   }`;
 

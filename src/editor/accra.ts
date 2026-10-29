@@ -19,6 +19,8 @@ export interface Gizmo {
   scale?: boolean;
   /** moves on the ground only (the height follows the terrain) */
   planar?: boolean;
+  /** the Move gizmo turns it too, by a ring about the vertical round its arrows (what floats) */
+  turn?: boolean;
 }
 
 export interface AccraModule extends EditorModule {
@@ -142,6 +144,14 @@ export function lockedNow(e: EntityBase): boolean {
     p = g.parentId;
   }
   return false;
+}
+
+/** the rows that pass `test` in the order a module's seed lists them: the record's, reversed (src/editor/seed.ts fills
+ *  the record from the end, so the first row is on top in Layers). A save lists its rows this way, so its seed reads
+ *  them back into the same record and a Save with nothing changed writes the file as it was (in the record's own
+ *  order every Save reversed them) */
+export function seededRows(test: (e: EntityBase) => unknown): EntityBase[] {
+  return Object.values(useEditor.getState().entities).filter(test).reverse();
 }
 
 /** a plain entity record */

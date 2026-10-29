@@ -13,7 +13,7 @@ import type { EntityBase } from '@sculptor/core/types';
 import { nextId, useEditor } from '@sculptor/state/store';
 import type { SculptTool } from '@sculptor/modules/terrain/sculpt';
 import { getSculptModifiers, installSculptModifierTracking, resolveSculptStroke } from '@sculptor/modules/terrain/sculptModifiers';
-import { entity, shown, type AccraModule } from '../accra';
+import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { addStrokeTool } from '../extensions';
 import { useTools } from '../tools';
@@ -271,7 +271,7 @@ export function sculptModule(): AccraModule {
     },
     duplicable: () => false,
     save() {
-      const layers = Object.values(useEditor.getState().entities).filter(isLayer).map((e) => {
+      const layers = seededRows(isLayer).map((e) => {
         const tiles: Record<string, string> = {};
         for (const [k, t] of Object.entries(tilesOf(e))) tiles[k] = packTile(t);
         return { id: e.id, name: e.name, tool: String(e.data.tool), visible: e.visible, tiles };

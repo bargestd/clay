@@ -243,7 +243,7 @@ function boxEdges(x: number, y: number, bearing: number, w: number, d: number, y
 
 function drawOutline(s: StationRow | null): void {
   const h = host();
-  if (!lines) { lines = new FatLine(512, EDITOR_LINE.select, 2.5, 'editor_fuel'); h.scene.add(lines.group); }
+  if (!lines) { lines = new FatLine(512, EDITOR_LINE.select, 2.5, 'editor_fuel'); h.overlay.add(lines.group); }
   if (!s) { lines.visible = false; return; }
   pts.length = 0;
   const t = h.terrain, g = t.heightAt(s.x, s.y);

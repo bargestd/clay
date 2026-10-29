@@ -24,7 +24,7 @@ import { fxBlocks, fxPuffs, fxTransfer } from './fx';
 import { renderVoiceSamples, soundSourceOrDefault } from '../../editor/vendor/sculptor/modules/sound/soundCatalogue';
 import { hashString } from '../../editor/vendor/sculptor/math/prng';
 import { cityMarkets, cityNear } from './cityAmb';
-import { buoyStep, setWaveNoise, type WaveState } from './buoy';
+import { buoyStep, setCalm, setWaveNoise, type WaveState } from './buoy';
 import { paintCompose, paintEnd, paintStamp, sculptCompose, sculptEnd, sculptStamp, seabedRects, stampTransfer, tilesTransfer, type PaintLayer, type PaintStamp, type SculptStamp } from './strokes';
 import type { FxPlace } from '../../data/worldEdits';
 import type { PowerLinePlace } from '../../render/powerLines';
@@ -191,6 +191,11 @@ export const placeHandlers: Record<string, Handler> = {
   /** gpuocean's wave noise (once), for the buoyancy */
   async buoynoise(m) {
     setWaveNoise(m.noise as { size: number; heights: Float32Array[] });
+    return { data: true, transfer: [] };
+  },
+  /** how sheltered each floater's water is, after the page's batches of a generation were built */
+  async buoycalm(m) {
+    setCalm(Number(m.gen), m.calm as Float32Array[]);
     return { data: true, transfer: [] };
   },
   /** what floats, riding the waves now: heave, pitch, roll and their rates, by floating batch */

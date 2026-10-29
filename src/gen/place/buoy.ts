@@ -4,7 +4,12 @@
 // each hull's water is sampled where gpuocean's CPU sampler samples it for the camera (vendor/chain.js
 // sampleWaveHeight): at its middle, bow, stern and both sides. Out of that come its heave, pitch and roll, and how fast
 // each is changing, which the floating program (kit/material.ts FLOAT_GLSL) carries forward to the frame being drawn.
-// Near the beach the waves are cut down with the depth (gpuocean's shoaling there is its own, not sampled).
+// The sampler was checked against the drawn surface on a frozen sea (a camera stepped down through it: they agree to
+// the camera's near plane); sampling where the surface's sideways shift brings it from was tried, and put hulls 0.2 m
+// low. Sheltered water (a harbour basin, a lagoon open to the sea) has a share of the waves, as gpuocean draws it there
+// (GpuOcean.calmAt, sent once a build). gpuocean keeps its waves' full height into the shallows (it stretches them
+// sideways there: ocean.wgsl sampleWaves' shallowAmp), so the heave is full too, cut down only in the last metre and a
+// half before the sand (it was cut by the depth down to 4 m, and the drawn crests rose over canoes' middles).
 import { sampleWaveHeight } from '../../render/gpuocean/vendor/chain';
 import { FLOATER } from '../../render/assetGeo';
 import type { LayerCache, NoiseSet } from '../../render/gpuocean/vendor/types';
@@ -19,6 +24,13 @@ let gen = -1;
 let hulls: Float32Array[] = [];
 let last: Float32Array[] = [];
 let lastT = 0;
+/** each floater's share of the waves its water lacks (sheltered water: GpuOcean.calmAt), by batch; the generation it is
+ *  for */
+let calm: Float32Array[] = [];
+let calmGen = -1;
+
+/** the floaters' sheltered shares, for the batches of generation `g` */
+export function setCalm(g: number, list: Float32Array[]): void { calmGen = g; calm = list; }
 
 export function setWaveNoise(n: { size: number; heights: Float32Array[] }): void { noise = n as unknown as NoiseSet; }
 
@@ -56,8 +68,10 @@ export function buoyStep(g: number, t: number, sea: WaveState | null, inland: Wa
       if (s && layers) {
         // (the hull's own frame: its length along (cos, -sin) of its turn in three.js x, z; its beam across that)
         const ax = cx, az = -sx, bx = sx, bz = cx;
-        const H = (dx: number, dz: number) => sampleWaveHeight(x + dx - s.ox, z + dz - s.oz, noise!, fld[kind], layers);
-        const k = kind === 0 ? Math.min(1, Math.max(0, (depth - 0.3) / 3.7)) : 1;
+        // (sheltered water has a share of the sea's waves, as gpuocean draws it there)
+        const damp = kind === 0 && calmGen === gen ? 1 - (calm[b]?.[i] ?? 0) : 1;
+        const H = (dx: number, dz: number) => sampleWaveHeight(x + dx - s.ox, z + dz - s.oz, noise!, fld[kind], layers) * damp;
+        const k = kind === 0 ? Math.min(1, Math.max(0, (depth - 0.3) / 1.2)) : 1;
         const hb = H(ax * L * 0.45, az * L * 0.45), hs = H(-ax * L * 0.45, -az * L * 0.45);
         const hp = H(bx * B * 0.5, bz * B * 0.5), hq = H(-bx * B * 0.5, -bz * B * 0.5), hm = H(0, 0);
         heave = ((hb + hs + hp + hq) * 0.125 + hm * 0.5) * k;

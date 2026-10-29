@@ -32,7 +32,7 @@ import { selectionFor } from '@sculptor/modules/roads/nodeSelection';
 import { compositeWorldMatrix, effectiveLocked, indexEntities, isCompositeRoot, type EntityIndex } from '@sculptor/modules/roads/compositeGroup';
 import { entityWorldPoints } from '@sculptor/modules/roads/roadEntity';
 import { resampleCenterline } from '../vendor/roads/three/roadPath';
-import type { AccraModule, PressDrag } from '../accra';
+import { seededRows, type AccraModule, type PressDrag } from '../accra';
 import { host } from '../host';
 import { EDITOR_LINE, FatLine } from '../fatLine';
 import { NODE, boxSelectOver, makeHandles, nearNode, setHandles } from '../draw';
@@ -280,7 +280,7 @@ export function drawnRoadsModule(): AccraModule {
       // (and the drains and trees of the roads' sides, as the worker laid them out: into the world edits)
       h.drawnRoads.onBuilt = (r) => { publishRoadReport(r.report); applyRoadSides(r.sides); };
       overlay ??= new Overlay();
-      h.scene.add(overlay.group);
+      h.overlay.add(overlay.group);
       // the network follows the road entities (the stroke being painted is shown as a line until it ends, as in
       // flight-sim: a stroke costs line updates, not network rebuilds)
       let last: EntityBase[] = [];
@@ -353,8 +353,7 @@ export function drawnRoadsModule(): AccraModule {
       return true;
     },
     save() {
-      const s = useEditor.getState();
-      host().worldEdits.data.roads = Object.values(s.entities).filter((e) => isRoadEntity(e) && e.id !== recordingRoadId());
+      host().worldEdits.data.roads = seededRows((e) => isRoadEntity(e) && e.id !== recordingRoadId());
     },
     editing(on) {
       if (overlay) overlay.group.visible = on;

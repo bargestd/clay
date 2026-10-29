@@ -157,7 +157,9 @@ class Overlay {
     this.hover.frustumCulled = false;
     this.hover.renderOrder = 999;
     this.hover.visible = false;
-    host().scene.add(this.grid, this.picked.group, this.isolated.group, this.hover);
+    host().scene.add(this.grid);
+    // (the outlines over everything, the sea too: host().overlay)
+    host().overlay.add(this.picked.group, this.isolated.group, this.hover);
   }
 
   /** outline a block in the view (null: none) */

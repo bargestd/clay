@@ -935,6 +935,8 @@ composite still leaves before reading the depth where the sea's frame has no wat
 - `node tools/editor/toolscheck.mjs [--steps=radius,cursor,ring,lines,strokes,water,keys,pan,zoom,panel,mute,inland,smooth,jitter]`: the refined tools checked.
 - `node tools/editor/bedprof.mjs`: the bed under gpuocean against the old painted water; the city sound's ask.
 - `node tools/editor/buoyprof.mjs`: sixty canoes riding the waves against not; under the water against above it.
+- `node tools/editor/sealifeprof.mjs`: a Sea life area's plants and fish against not at four poses (under the water
+  across the bed, beside a shoal, above the water, in the air), the place worker's ask, the editor's overlay pass.
 
 ## Gotchas
 
@@ -1385,3 +1387,107 @@ no console errors. Editor UI only: nothing in the frame.
 In the vegetation worklog (docs/worklog/vegetation-session.md, last section): the coconut palm made again with every
 leaflet on High and Ultra, evolveduk's bark on its stem, the royal palm with PlantCatalog's trunk and crownshaft, and
 a trunk bend (and facing) for every plant, set in Place Plant's bar and a plant's Properties.
+
+## 18 Oct 2026: what floats, broken canoes, sea life
+
+Kobina: a canoe put on the sea had its gizmo on the ground (the sea bed), so once dragged into the sea it could not be
+moved without hiding the sea; the canoes sat above the water with a gap under them; add an up arrow and a turn to the
+Move gizmo for what floats; not everything that can float should (some go on the sea bed); underwater plants "in the
+same philosophy of the other plants (high quality, LODs)" and fish; half canoes cut across and one broken diagonally.
+Then, mid-task: "I can't see the canoe from under the water when I look up out of the water."
+
+**Why the canoes sat high.** The place worker gave a canoe the water level of the inland body its spot is joined to
+through water cells: off Jamestown the ground classes call the surf water, so the walk ran from the sea into Korle
+Lagoon and the canoe floated at the lagoon's level (0.89 m) less its draft: +0.67 m against -0.22 m. The walk now
+stops at the open coast's 55 m strip as the water worker's does (place.worker.ts inlandLevel, COAST_STRIP), so the sea
+is the sea's: the canoe's instance at -0.28 m (sea level less its draft, now 0.28 m: 0.23 m of hull in the water).
+
+**Why they were swamped once at the right height.** Two more things, found with the waves frozen and a camera
+stepped through the water: (1) the buoyancy cut the waves by the depth down to 4 m, but gpuocean keeps their full
+height into the shallows (it stretches them sideways there), now full to 1.5 m; sheltered water's share of the waves
+(gpuocean's calm mask) is applied to the hulls too (GpuOcean.calmAt, sent once a build: `buoycalm`); (2) the sea's
+composite showed the scene only above sea level (0 m) and drew the water over everything below it, so a hull riding
+down into a trough was cut off flat at 0 m and one on a crest showed below the drawn water. What floats now marks its
+pixels in the scene's alpha, above its waterline (0.07) or under it (0.18) (kit/material.ts FLOAT_MARK; its waterline,
+`aWL`, its draft less its lift in its model's frame, rides with its heave, pitch and roll), and the composite shows the
+one and draws the water over the other. Both marks are below 0.2, which the Ultra reflections keep (lighting/ssr.ts);
+the inland water's test is narrowed to its own 0.125. From under the water a floating thing's pixels are always the
+scene's (murked by distance), so the canoe shows over the camera, hull and all; before, gpuocean's underside (which
+has no canoe in it) was drawn over everything beyond the surface over the camera. Sampling the waves where the
+surface's sideways shift brings them from was tried, and put hulls 0.2 m low: gpuocean's own sampler agrees with the
+drawn surface to the camera's near plane.
+
+**The gizmo and the box.** A placed asset's height in the editor is where it floats (PlacedAssets.restOf, from the
+batches' `rest`, the water level less the draft) plus its lift, not the ground; the live drag and the selection box
+use it too. Afloat, the Move gizmo has its up arrow (a move up alone is its height on the water: `dz`) and a second
+TransformControls, rotate only about Y, as a ring round the arrows (Gizmo.turn; one drag at a time). Properties: a
+**Floats** switch for what can float (AssetPlace.buoyant false: it lies on the ground, the sea bed, plus its lift) and
+"Height on the water" (-3..3 m) while afloat. The editor's gizmo, selection box, brush ring, path nodes and lines,
+road anchors and the other depth-free outlines are now drawn in `host().overlay`, a scene rendered after the finished
+frame (main.ts), so the sea's composite no longer paints over them; nothing is drawn there while the editor is shut.
+The check tools that looked them up in the scene look in the overlay.
+
+**Broken canoes** (props kit, models.ts): the canoe made with a break (`Break`: the piece kept runs from its end to a
+ragged line round the section), its planks' raw ends and six splinters at the break, its paint bleached, no outboard,
+flags or nets: `accra/canoe-bow#18`, `#20` and `accra/canoe-stern#19`, `#21` (halves, each centred on its own middle)
+and `accra/canoe-broken#20` (broken diagonally, its two pieces where they fell). They do not float.
+
+**Sea life** (Sea Life tool in the Water group; src/editor/modules/seaLife.tsx, panels/seaLife.tsx; world.json
+`sealife`): an outline over water, laid out in the place worker (src/gen/place/seaLife.ts): plants on the bed where the
+water is deep enough for each kind and the bed's patches suit it (rocky patches tens of metres across, each kind's own
+patches in them), and shoals with a path round a point that stays under the water and over the bed. Kinds
+(src/render/seaLife/species.ts): seagrass, sargassum, sea lettuce, sea fans (square to the surge), sea whips, sponges,
+reef rocks; round sardinella, red pandora, grey triggerfish (sea), blackchin tilapia (sea and lagoons). Models made
+once in the worker (src/render/seaLife/models.ts): three levels for each plant, the same plant on each (per-branch
+seeds), the far ones a few broad pieces with the near one's outline; two for each fish (eyes, fins, the species'
+colours and marks). Drawn (src/render/seaLife/index.ts): one instanced draw a kind a level; the worker chooses, as the
+camera moves (an ask when it has moved 2 m in the water near an area), which plants are at which level, nearest
+first, the small kinds ending sooner, the far ones thinned out (by their own phase, the same every ask) and grown a
+quarter, a level over its share of the cap thinned evenly; in the vertex shader the turn, size, the surge (a swing
+towards the shore and a flutter, less with depth) and the dithered fade between levels by the camera's distance now;
+the bed's caustic web on them. Fish swim in the vertex shader from the clock: the shoal's path, each fish's place in
+it (those behind earlier on the path), its own wander, its body bending in a wave to its tail. Drawn only with the
+camera in the water: from above, gpuocean's surface covers what is under it (measured: +0.8 ms for nothing before).
+Quality.seaLife (range: 0 / 0 / 60 / 90), seaLifeCap (0 / 0 / 8,000 / 16,000), fish (0 / 0 / 500 / 1,200): off on Low
+and Medium, whose water is the opaque plane with no way under it. Gotcha: three fixes an InstancedBufferGeometry's
+most instances (`_maxInstanceCount`) from its interleaved buffer's size at the first draw: buffers are made at the
+cap and never replaced (the fish drew one each until then).
+
+Perf (tools/editor/sealifeprof.mjs, High, 1920x1080, uncapped, 4 interleaved rounds of 240 frames, load 3 to 5; a
+Sea life area of the defaults, 0.72 ha off the lighthouse, 150 plants a 100 m², about 8,400 laid out, 260 fish):
+- under the water looking across the bed (the worst): 7.90 -> 8.00 ms (+0.10), 24 draws, 362 k triangles (all
+  levels), 4,486 plant instances with the fades;
+- beside a shoal: 8.70 -> 8.80 (+0.10), 15 draws;
+- above the water over the area, and in the air 2 km off: 0 draws, within noise;
+- an ask 7.9 ms in the place worker (worst 14.4), its answer put into the buffers on the page in 0.1 to 0.2 ms;
+  1.93 MB on the GPU (models, the buffers at the cap);
+- first try was 820 k triangles and +0.50 ms under the water (sea fans' tubes): the fine twigs are now flat strips
+  in the fan's plane, the middle levels of sponges and sargassum coarser, the middle level ends at 38% of the range.
+- the editor's overlay (gizmo, ring and box over the frame): within noise (6.5 / 6.6 ms).
+- buoyancy (tools/editor/buoyprof.mjs, 60 canoes): 6.2 ms on and off; an ask 6.1 ms.
+Not measured: Ultra, other hardware.
+
+Tools: `node tools/editor/sealifeprof.mjs [--rounds=4]` (above).
+
+## 21 Oct 2026: a Save with nothing edited leaves the edit files as they were
+
+Seen by another session: a page loaded and saved with only `settings.cars` changed reversed `sculpt.layers`, moved
+five drawn-wall corners in blocks 45,6 and 46,6 by 1 cm, and gave both files a new `savedAt`. Three causes:
+- **Order.** `seed.ts` fills the record from the end (the first row on top in Layers), so a module's rows sit in the
+  record in the reverse of its seed; the saves that listed rows in record order (sculpt, drawn roads, water and city
+  water, planted areas, settlements, aquatic zones, sea life) reversed them every Save. They now take
+  `seededRows(test)` (src/editor/accra.ts): the record reversed, which their seeds read back into the same record.
+  Order does not change the ground (the sculpt layers are summed), but the file churned every Save.
+- **Rounding.** A drawn wall's points about its middle were rounded to the cm, then the middle added back and
+  rounded to the cm again: a corner could move 1 cm a Save. To the mm now, as the other lines' (lines.ts, power lines).
+- **savedAt.** `WorldEdits` and the city edits' `EditStore` keep the time they were loaded or last saved with while
+  their data is the same (one compare of the data's JSON on Save), so the file is byte for byte as it was.
+
+Checked (scratchpad scripts, the looks server :5187): the current files, loaded, opened and snapshotted, and a real
+Save (bake and car pack refused): both byte-identical (`cmp`, and `python3 -m json.tool` diffs empty). A world file
+with three rows in each of those lists (served by interception, nothing on disk): each list's order kept, and a
+second load-then-snapshot gives the first back byte for byte. An edit still saves: a sculpt row hidden and a drawn
+wall moved 1.234 m give the new values and a new `savedAt`.
+Not fixed: a water body's `:bed` layer is made again on every load (water.tsx `apply` with no `prev`), carved into the
+ground as composed at that moment; lakes 30 m apart beside the sculpted blocks came out with different bed tiles on
+the next load (600 m apart: identical). No water bodies are in world.json now.

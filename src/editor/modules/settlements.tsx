@@ -14,7 +14,7 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { entity, shown, type AccraModule } from '../accra';
+import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { regenBlock } from '../regen';
 import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
@@ -131,7 +131,7 @@ export function settlementsModule(): AccraModule {
     },
     removed(e) { if (isSettlement(e)) void write(null, e.id).catch((err: unknown) => console.warn('settlement', err)); },
     save() {
-      const list: SettlementRec[] = Object.values(useEditor.getState().entities).filter(isSettlement).map(recOf);
+      const list: SettlementRec[] = seededRows(isSettlement).map(recOf);
       const w = host().worldEdits.data;
       if (list.length) w.settlements = list; else delete w.settlements;
     },

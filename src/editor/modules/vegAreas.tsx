@@ -12,7 +12,7 @@ import type { MenuHitCandidate, MenuProbe } from '@sculptor/core/contextMenu';
 import { MENU_HIT } from '@sculptor/core/contextMenu';
 import { nextId, useEditor } from '@sculptor/state/store';
 import { groundPointUnder } from '@sculptor/state/canvasMenu';
-import { entity, shown, type AccraModule } from '../accra';
+import { entity, seededRows, shown, type AccraModule } from '../accra';
 import { host } from '../host';
 import { regenBlock } from '../regen';
 import { addDrawTool, addOutlineOwner, bboxOf, handleDouble, handlePress, inside, type Pt } from '../draw';
@@ -125,7 +125,7 @@ export function vegAreasModule(): AccraModule {
       void write(null, e.id).catch((err: unknown) => console.warn('planted area', err));
     },
     save() {
-      const list: VegAreaRec[] = Object.values(useEditor.getState().entities).filter(isArea).map((e) => ({
+      const list: VegAreaRec[] = seededRows(isArea).map((e) => ({
         id: e.id, name: e.name, ring: ringOf(e), mix: e.data.mix as number[], density: Number(e.data.density), k: e.data.k as [number, number],
         seed: Number(e.data.seed), ...(e.data.clear ? { clear: true } : {}), ...(!e.visible ? { hidden: true } : {}),
       }));
