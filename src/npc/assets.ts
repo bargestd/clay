@@ -3,19 +3,47 @@
 // vehicles of every model share one geometry and one draw. With the near level (lifeDetail 2 and up) come its two
 // textures, and only then: the vehicles' atlas (lamp lenses, grilles, number plates) and the people's faces.
 import * as THREE from 'three';
-import { MAX_VARIANT, MODELS, N_MODEL } from './layout';
+import { MAX_VARIANT, MODELS, MODEL_STRIDE, N_MODEL, N_ROLE } from './layout';
+import { HK, type HairMeta } from './hairLook';
+import { setPieceCentres } from './hair';
+import { cabinData, type CabinData, type CabinJson } from './vehicleLook';
+import type { DriverJson } from './driver';
 
 /** clips, in the simulation's order (wasm/accra-sim/src/ped.rs C_*, tools/npc/pack_models.py CLIPS) */
-export const N_CLIP = 20;
+export const N_CLIP = 40;
 
-interface LodRec { nv: number; ni?: number; nt?: number; v: number; i: number }
-interface VehiclesJson {
+export interface LodRec { nv: number; ni?: number; nt?: number; v: number; i: number; /** 1: in the converted cars' near file */ f?: number; /** 1: in the editor's own file (a car left out of the game) */ e?: number; /** 1: 32-bit indices (a level of more than 65,535 vertices) */ i32?: number }
+export interface VehiclesJson {
   vertex: number;
   /** the near level's vertex size (with the atlas coordinate) and its atlas */
   vertex0?: number; atlas?: { file: string };
+  /** the converted cars' near levels (tools/npc/carpack.py) */
+  near_c?: string;
+  /** the same reduced, as the game draws them (tools/npc/carlod.mjs: each car's `g`) */
+  near_g?: string;
+  /** their outer level (tools/npc/carlod.mjs: each car's `o`; Quality.lifeCarOuter) */
+  near_o?: string;
+  /** the hash of the cars' edits it was packed with, where the editor packed it (src/editor/carPack.ts editsHash) */
+  edits?: string;
   /** `wheels`: for the near and the middle level, the axles' x, the wheel's radius, the front wheels' centre from the
    *  middle and whether they steer (tools/npc/pack_models.py) */
-  models: { name: string; len?: number; wid?: number; hgt?: number; lods: LodRec[]; wheels?: ({ axles: number[]; r: number; track: number; steer: number } | null)[] }[];
+  /** the built models by their role's name, then the converted cars with the `role` they play and how common they are
+   *  among its models (`weight`), at two levels (near, middle) */
+  models: { name: string; role?: string; weight?: number; title?: string; len?: number; wid?: number; hgt?: number; lods: LodRec[]; wheels?: (WheelJson | null)[];
+    /** 1: left out of the game by the editor (src/npc/carEdits.ts `<id>:o`): no weight, its near level in the editor's file */
+    off?: number;
+    /** a converted car's near level as the game draws it, in `near_g` (tools/npc/carlod.mjs) */
+    g?: LodRec;
+    /** a converted car's outer level, in `near_o` (tools/npc/carlod.mjs) */
+    o?: LodRec;
+    /** the cabin's box, the driver's seat, how bowed the panels are (tools/npc/cabin.py; src/npc/vehicleLook.ts) */
+    cabin?: CabinJson;
+    /** the materials the editor gave its surfaces, twelve numbers each (src/render/surfaceMaterial.ts encode; src/npc/vehicleLook.ts vehicleMats) */
+    mats?: number[];
+    /** where its lamps are, five numbers each of eight (src/npc/reflectors.ts lampExtents; tools/npc/pack_models.py lamp_extents) */
+    lamps?: number[] }[];
+  /** the seated driver's pose per skeleton of the people (tools/npc/cabin.py; src/npc/driver.ts) */
+  driver?: DriverJson;
 }
 /** the sheets of painted faces (tools/npc/people/faces.py): cells of `px`, men's, women's, boys', girls'; the skin they
  *  are painted in (linear); how a cell is laid round the head (the angle it reaches each way, how much closer its
@@ -44,26 +72,100 @@ interface PeopleJson {
   /** the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks: six vec4s each), which the face
    *  library's shapes are laid out from (src/npc/headMorph.ts) */
   heads?: { m: number[]; f: number[] };
+  /** their hairstyles' (tools/npc/people/lowhair.py): the men's hairline, the poles the women's patterns are laid out from */
+  hair?: HairMeta;
   dog: { lods: LodRec[]; parts: Record<string, number>; pivots: Record<string, number[]> };
   clips: { name: string; row: number; len: number; stride: number }[];
 }
 
-export interface VehicleWheels { axle: Float32Array; wheel: Float32Array }
+/** a level's wheels: the axles' x, the wheel's radius, the front wheels' centre from the middle, whether they steer, and
+ *  where the editor moved a wheel the centre each turns about (front left, front right, rear left, rear right: x, y, z) */
+export interface WheelJson { axles: number[]; r: number; track: number; steer: number; at?: number[][] }
+/** per model slot: the axles' x (four), [radius, track, steers, 0], and a table of each wheel's centre where moved */
+export interface VehicleWheels { axle: Float32Array; wheel: Float32Array; at: THREE.DataTexture }
+export function newWheels(): VehicleWheels {
+  const at = new THREE.DataTexture(new Float32Array(N_MODEL * 16), 4, N_MODEL, THREE.RGBAFormat, THREE.FloatType);
+  at.minFilter = at.magFilter = THREE.NearestFilter;
+  at.generateMipmaps = false;
+  at.needsUpdate = true;
+  return { axle: new Float32Array(N_MODEL * 4), wheel: new Float32Array(N_MODEL * 4), at };
+}
+/** slot `m`'s wheels from its record (null: none); `at` in place of the record's own centres (the viewer's live moves) */
+export function setWheels(w: VehicleWheels, m: number, k: WheelJson | null | undefined, at: readonly (readonly number[])[] | null = k?.at ?? null): void {
+  w.wheel.set([k?.r ?? 0.32, k?.track ?? 0.75, k?.steer ?? 0, 0], m * 4);
+  w.axle.fill(0, m * 4, m * 4 + 4);
+  (k?.axles ?? []).slice(0, 4).forEach((x, a) => { w.axle[m * 4 + a] = x; });
+  const d = w.at.image.data as Float32Array;
+  d.fill(0, m * 16, m * 16 + 16);
+  if (at) at.slice(0, 4).forEach((c, i) => d.set([c[0], c[1], c[2], 1], m * 16 + i * 4));
+  w.at.needsUpdate = true;
+}
 export interface VehicleModels {
   /** per model: near and middle geometry (null where the preset does not draw that level or the model is missing) */
   near: (THREE.BufferGeometry | null)[];
   mid: (THREE.BufferGeometry | null)[];
   /** every model's far level in one geometry: `aModel` says whose a vertex is */
   far: THREE.BufferGeometry;
-  /** length, width and wheel radius per model (for the simulation) and half length, half width, height (for the shaders) */
+  /** length, width, wheel radius, role and weight per model slot (for the simulation: layout.ts MODEL_STRIDE) and half
+   *  length, half width, height (for the shaders) */
   sizes: Float32Array;
+  /** per model slot: the role it plays (the far level is the role's built model; vehicleRole) */
+  role: Float32Array;
+  /** per model slot: its name (null: an empty slot) */
+  names: (string | null)[];
   /** the wheels of the near level and of the middle one, for the programs that turn them: per model the axles' x (four
    *  floats), then radius, the front wheels' centre from the middle, whether they steer (four floats) */
   wheels: VehicleWheels[];
   half: Float32Array; halfW: Float32Array; height: Float32Array;
   /** lamp lenses, grilles and number plates for the near level (null where the preset has no near level) */
   atlas: THREE.Texture | null;
+  /** per model: the near level's windows as a geometry of their own over the same vertices, drawn blended
+   *  (Quality.lifeGlass; null where the preset has them closed in the body, or the model has none) */
+  glass: (THREE.InstancedBufferGeometry | null)[];
+  /** per model: the converted cars' outer level and its windows (Quality.lifeCarOuter; null for the built models, which
+   *  draw their near level there too, and where the field is 0) */
+  outer: (THREE.InstancedBufferGeometry | null)[];
+  outerGlass: (THREE.InstancedBufferGeometry | null)[];
+  /** the cabins' and the drivers' numbers per model (src/npc/vehicleLook.ts) */
+  cabin: CabinData;
+  /** the seated driver's pose (null: a pack without one) */
+  driver: DriverJson | null;
   bytes: number; download: number;
+}
+
+/** the parts of a cabin (tools/npc/cabin.py): trim, seats, the dash and the wheel */
+const CABIN_PARTS = [10, 11, 12];
+/** glass (tools/npc/cars.py GLASS) */
+const GLASS_PART = 3;
+
+/** The near level of a model in two over the same vertices: what the body's draw keeps, and the windows (null: none).
+ *  `pane`: the windows are their own draw and the cabin is drawn; else the windows stay in the body and the cabin, which
+ *  closed glass would hide, is left out. The okada's few panes (lamp covers) stay where they are. */
+export function splitNear(g: THREE.InstancedBufferGeometry, pane: boolean, okada: boolean): { glass: THREE.InstancedBufferGeometry | null; bytes: number } {
+  const pm = g.attributes.aPM.array as Uint8Array, idx = g.index!.array as Uint16Array | Uint32Array;
+  const part = (i: number) => pm[i * 2] & 31;
+  const keep: number[] = [], glass: number[] = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const p = part(idx[t]);
+    if (pane && !okada && p === GLASS_PART) glass.push(idx[t], idx[t + 1], idx[t + 2]);
+    else if (pane || !CABIN_PARTS.includes(p)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+  }
+  if (keep.length === idx.length) return { glass: null, bytes: 0 };
+  const Arr = idx instanceof Uint32Array ? Uint32Array : Uint16Array;
+  // (the measuring switch, ?vehab=1: the index as it was without the cabin, to swap in: src/npc/life.ts debugLook)
+  if (pane && new URLSearchParams(location.search).has('vehab')) {
+    const plain: number[] = [];
+    for (let t = 0; t < idx.length; t += 3) if (!CABIN_PARTS.includes(part(idx[t]))) plain.push(idx[t], idx[t + 1], idx[t + 2]);
+    g.userData.plain = new THREE.BufferAttribute(new Arr(plain), 1);
+  }
+  g.setIndex(new THREE.BufferAttribute(new Arr(keep), 1));
+  if (!glass.length) return { glass: null, bytes: (keep.length - idx.length) * Arr.BYTES_PER_ELEMENT };
+  const w = new THREE.InstancedBufferGeometry();
+  for (const k in g.attributes) w.setAttribute(k, g.attributes[k]);
+  w.setIndex(new THREE.BufferAttribute(new Arr(glass), 1));
+  w.boundingSphere = g.boundingSphere;
+  w.instanceCount = 0;
+  return { glass: w, bytes: (keep.length + glass.length - idx.length) * Arr.BYTES_PER_ELEMENT };
 }
 /** what the people's shaders need beyond the models: the sheet of faces (the texture on the presets that draw it, and
  *  within how many metres: the paint fades out just short of that) and at which level it is drawn (0 the near one; 1 on
@@ -81,7 +183,9 @@ export interface PeopleLook {
   /** the Sketchfab heads' landmarks (null: no shapes, Quality.faceShapes 0, or a pack without them) */
   heads: { m: number[]; f: number[] } | null;
   /** and their fine grooves drawn per pixel (Quality.faceShapes 2) */
-  grooves: boolean }
+  grooves: boolean;
+  /** what the shader needs of their hairstyles (people.json `hair`: src/npc/hairLook.ts) */
+  hair: HairMeta | null }
 
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
@@ -89,6 +193,9 @@ export interface PeopleModels {
   /** [variant][level]: the hair's layers' triangles (src/npc/hairShell.ts) at the close level, the only one that has
    *  them: the near level's hair's triangles over the near level's vertices; null where there are none or none are drawn */
   shells: (THREE.InstancedBufferGeometry | null)[][];
+  /** [variant][level]: the Sketchfab people's hair and face hair, drawn apart and cut away where it is not hair
+   *  (cutGeometry); null for the people built here */
+  cuts: (THREE.InstancedBufferGeometry | null)[][];
   dog: THREE.BufferGeometry[];
   dogParts: Record<string, number>; dogPivots: Record<string, number[]>;
   anim: THREE.DataTexture;
@@ -135,7 +242,7 @@ async function image(url: string, anisotropy: number, colour = true): Promise<{ 
 
 /** 20-byte vertices: position, normal + part, colour + occlusion. The near level's are 24: with the atlas coordinate
  *  (two normalised u16; 0, 0 where the colour is the vertex's own) */
-function vehicleGeometry(buf: ArrayBuffer, L: LodRec, model: number, size = 20): { pos: Float32Array; nrm: Int8Array; col: Uint8Array; part: Uint8Array; uv: Uint16Array | null; idx: Uint16Array; model: number } {
+export function vehicleGeometry(buf: ArrayBuffer, L: LodRec, model: number, size = 20): { pos: Float32Array; nrm: Int8Array; col: Uint8Array; part: Uint8Array; uv: Uint16Array | null; idx: Uint16Array | Uint32Array; model: number } {
   const n = L.nv, u8 = new Uint8Array(buf, L.v, n * size), f32 = new DataView(buf, L.v, n * size);
   const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), col = new Uint8Array(n * 4), part = new Uint8Array(n);
   const uv = size >= 24 ? new Uint16Array(n * 2) : null;
@@ -147,10 +254,11 @@ function vehicleGeometry(buf: ArrayBuffer, L: LodRec, model: number, size = 20):
     col[i * 4] = u8[o + 16]; col[i * 4 + 1] = u8[o + 17]; col[i * 4 + 2] = u8[o + 18]; col[i * 4 + 3] = u8[o + 19];
     if (uv) { uv[i * 2] = f32.getUint16(o + 20, true); uv[i * 2 + 1] = f32.getUint16(o + 22, true); }
   }
-  return { pos, nrm, col, part, uv, idx: new Uint16Array(buf.slice(L.i, L.i + (L.ni ?? 0) * 2)), model };
+  const ni = L.ni ?? 0;
+  return { pos, nrm, col, part, uv, idx: L.i32 ? new Uint32Array(buf.slice(L.i, L.i + ni * 4)) : new Uint16Array(buf.slice(L.i, L.i + ni * 2)), model };
 }
 
-function toGeometry(parts: ReturnType<typeof vehicleGeometry>[], radius: number): { geom: THREE.BufferGeometry; bytes: number } {
+export function toGeometry(parts: ReturnType<typeof vehicleGeometry>[], radius: number): { geom: THREE.BufferGeometry; bytes: number } {
   let nv = 0, ni = 0;
   for (const p of parts) { nv += p.part.length; ni += p.idx.length; }
   const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 3), col = new Uint8Array(nv * 4), pm = new Uint8Array(nv * 2);
@@ -178,36 +286,85 @@ function toGeometry(parts: ReturnType<typeof vehicleGeometry>[], radius: number)
 
 /** `detail`: Quality.lifeDetail (0 = far models only, 1 = with the middle ones, 2 and 3 = with the near ones) */
 /** `art`: Quality.lifeArt (the atlas on the near vehicles; without it no texture is fetched and their program is the plain one) */
-export async function loadVehicles(root: string, detail: number, art: boolean): Promise<VehicleModels> {
-  const [meta, buf, buf0] = await Promise.all([json<VehiclesJson>(root + 'vehicles.json'), bin(root + 'vehicles.bin'),
-    detail >= 2 ? bin(root + 'vehicles0.bin') : Promise.resolve(null)]);
+/** `pane`: Quality.lifeGlass above 0 (the near windows a draw of their own, the cabin behind them drawn) */
+/** `cars`: Quality.lifeCars (0 = the built models alone; 1 = the converted cars with them; 2 = the converted cars in place
+ *  of the built models of the roles they play). A model never drawn has no geometry made and its near file is not fetched */
+/** `outer`: Quality.lifeCarOuter above 0 (the converted cars' outer level made, vehicles0o.bin fetched) */
+export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false): Promise<VehicleModels> {
+  const meta = await json<VehiclesJson>(root + 'vehicles.json');
+  // the slots: the roles' own models, then the converted cars (as many as there are slots)
+  const own = MODELS.map((name) => meta.models.find((x) => x.name === name));
+  const conv = cars > 0 ? meta.models.filter((x) => x.role && x.role !== x.name && (MODELS as readonly string[]).includes(x.role)).slice(0, N_MODEL - N_ROLE) : [];
+  const recs = [...own, ...conv];
+  // (the converted cars' near level as the game draws it: each one's source reduced until a surface would move 5 mm,
+  // tools/npc/carlod.mjs; `?carlod=full` draws the source, as the editor shows it, to compare)
+  const reduced = !!meta.near_g && conv.every((x) => x.off || x.g) && new URLSearchParams(location.search).get('carlod') !== 'full';
+  const nearC = reduced ? meta.near_g : meta.near_c;
+  const withOuter = outer && reduced && !!meta.near_o && conv.every((x) => x.off || x.o);
+  const [buf, buf0, bufC, bufO] = await Promise.all([bin(root + 'vehicles.bin'), detail >= 2 ? bin(root + 'vehicles0.bin') : Promise.resolve(null),
+    detail >= 2 && conv.length && nearC ? bin(root + nearC) : Promise.resolve(null),
+    detail >= 2 && conv.length && withOuter ? bin(root + meta.near_o!) : Promise.resolve(null)]);
   // the atlas only with the level that shows it; anisotropy 4 (plates are read along the side of a queue)
   const atlas = art && buf0 && meta.atlas && (meta.vertex0 ?? 20) >= 24 ? await image(root + meta.atlas.file, 4) : null;
   const near: (THREE.BufferGeometry | null)[] = [], mid: (THREE.BufferGeometry | null)[] = [], far: ReturnType<typeof vehicleGeometry>[] = [];
-  const sizes = new Float32Array(N_MODEL * 3), half = new Float32Array(N_MODEL), halfW = new Float32Array(N_MODEL), height = new Float32Array(N_MODEL);
-  const wheels: VehicleWheels[] = [0, 1].map(() => ({ axle: new Float32Array(N_MODEL * 4), wheel: new Float32Array(N_MODEL * 4) }));
+  const glass: (THREE.InstancedBufferGeometry | null)[] = Array.from({ length: N_MODEL }, () => null);
+  const outerG: (THREE.InstancedBufferGeometry | null)[] = Array.from({ length: N_MODEL }, () => null);
+  const outerGlass: (THREE.InstancedBufferGeometry | null)[] = Array.from({ length: N_MODEL }, () => null);
+  const sizes = new Float32Array(N_MODEL * MODEL_STRIDE), half = new Float32Array(N_MODEL), halfW = new Float32Array(N_MODEL), height = new Float32Array(N_MODEL);
+  const role = new Float32Array(N_MODEL), names: (string | null)[] = [];
+  const wheels: VehicleWheels[] = [newWheels(), newWheels()];
+  // (the roles the converted cars fill: their built models hidden where `cars` is 2)
+  const filled = new Set(conv.map((x) => MODELS.indexOf(x.role as (typeof MODELS)[number])));
+  // (?car=<id>, for looking at and measuring one car: every vehicle of its role is that car)
+  const only = new URLSearchParams(location.search).get('car');
+  const onlyRole = only ? conv.find((x) => x.name === only)?.role : undefined;
   let bytes = 0;
-  MODELS.forEach((name, m) => {
-    const rec = meta.models.find((x) => x.name === name);
+  for (let m = 0; m < N_MODEL; m++) {
+    const rec = recs[m];
+    const name = m < N_ROLE ? MODELS[m] : rec?.name ?? null;
+    const r = m < N_ROLE ? m : rec ? MODELS.indexOf(rec.role as (typeof MODELS)[number]) : 0;
+    let weight = !rec && m >= N_ROLE ? 0 : m < N_ROLE ? (cars === 2 && filled.has(m) ? 0 : 1) : rec?.off ? 0 : rec?.weight ?? 1;
+    if (onlyRole && (m < N_ROLE ? MODELS[m] === onlyRole : rec?.role === onlyRole)) weight = rec?.name === only ? 1 : 0;
+    names.push(rec || m < N_ROLE ? name : null);
+    role[m] = r;
     // a model not built yet: the simulation still has it as a road user of a plausible size, and nothing is drawn
     const len = rec?.len ?? 2, wid = rec?.wid ?? 0.8;
     // the packed width takes in the mirrors: the body is narrower
-    sizes[m * 3] = len; sizes[m * 3 + 1] = name === 'moto' ? wid : wid * 0.84; sizes[m * 3 + 2] = rec?.wheels?.[0]?.r ?? 0.32;
-    half[m] = len / 2; halfW[m] = sizes[m * 3 + 1] / 2; height[m] = rec?.hgt ?? 1.4;
-    wheels.forEach((w, level) => {
-      const k = rec?.wheels?.[level];
-      w.wheel.set([k?.r ?? 0.32, k?.track ?? 0.75, k?.steer ?? 0, 0], m * 4);
-      (k?.axles ?? []).slice(0, 4).forEach((x, a) => { w.axle[m * 4 + a] = x; });
-    });
-    if (!rec || rec.lods.length < 3) { near.push(null); mid.push(null); return; }
-    const mk = (b: ArrayBuffer, L: LodRec, size = 20) => { const r = toGeometry([vehicleGeometry(b, L, m, size)], len); bytes += r.bytes; return r.geom; };
-    near.push(buf0 ? mk(buf0, rec.lods[0], meta.vertex0 ?? meta.vertex) : null);
+    const o = m * MODEL_STRIDE;
+    sizes[o] = len; sizes[o + 1] = name === 'moto' ? wid : wid * 0.84; sizes[o + 2] = rec?.wheels?.[0]?.r ?? 0.32; sizes[o + 3] = r; sizes[o + 4] = weight;
+    half[m] = len / 2; halfW[m] = sizes[o + 1] / 2; height[m] = rec?.hgt ?? 1.4;
+    wheels.forEach((w, level) => setWheels(w, m, rec?.wheels?.[level]));
+    if (m < N_ROLE && rec && rec.lods.length >= 3) far.push(vehicleGeometry(buf, rec.lods[2], m));
+    // (a slot the simulation never fills has nothing made; but the built saloon and hatchback are the taxis where no
+    // car has a taxi's weight (Kobina, 28 Oct 2026: the low-poly picks are never taxis), so they are made though the
+    // converted cars take their place in the rest of the traffic: wasm/accra-sim veh.rs spawn_at)
+    const taxiStandIn = m < N_ROLE && (MODELS[m] === 'sedan' || MODELS[m] === 'hatch') && !onlyRole;
+    if (!rec || (weight <= 0 && !taxiStandIn) || rec.lods.length < 2) { near.push(null); mid.push(null); continue; }
+    const mk = (b: ArrayBuffer, L: LodRec, size = 20) => { const g = toGeometry([vehicleGeometry(b, L, m, size)], len); bytes += g.bytes; return g.geom; };
+    const nb = rec.lods[0].f ? bufC : buf0, L0 = rec.lods[0].f && reduced && rec.g ? rec.g : rec.lods[0];
+    const n0 = nb ? mk(nb, L0, meta.vertex0 ?? meta.vertex) as THREE.InstancedBufferGeometry : null;
+    if (n0) {
+      // the windows apart, or the cabin out (once, here)
+      const s = splitNear(n0, pane, name === 'moto');
+      glass[m] = s.glass;
+      bytes += s.bytes;
+    }
+    near.push(n0);
+    // (the outer level: the same vertex and windows as the near one, fewer of them)
+    if (n0 && bufO && rec.lods[0].f && rec.o) {
+      const o0 = mk(bufO, rec.o, meta.vertex0 ?? meta.vertex) as THREE.InstancedBufferGeometry;
+      const s = splitNear(o0, pane, name === 'moto');
+      outerG[m] = o0;
+      outerGlass[m] = s.glass;
+      bytes += s.bytes;
+    }
     mid.push(detail >= 1 ? mk(buf, rec.lods[1]) : null);
-    far.push(vehicleGeometry(buf, rec.lods[2], m));
-  });
+  }
   const f = toGeometry(far, 8);
-  return { near, mid, far: f.geom, sizes, half, halfW, height, wheels, atlas: atlas?.tex ?? null, bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
-    download: buf.byteLength + (buf0?.byteLength ?? 0) + (atlas?.download ?? 0) };
+  return { near, mid, far: f.geom, sizes, role, names, half, halfW, height, wheels, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
+    cabin: cabinData(names.map((x) => x ?? ''), recs.concat(Array.from({ length: N_MODEL - recs.length }, () => undefined))), driver: meta.driver ?? null,
+    bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
+    download: buf.byteLength + (buf0?.byteLength ?? 0) + (bufC?.byteLength ?? 0) + (bufO?.byteLength ?? 0) + (atlas?.download ?? 0) };
 }
 
 /** `stride`-byte vertices: position, normal + region, bones, weights, occlusion, optional-part bits, the hairstyles it is
@@ -247,9 +404,11 @@ function personGeometry(buf: ArrayBuffer, L: LodRec, stride = 28): { geom: THREE
  *  kind), over the person's own vertices: the hair's layers draw them (src/npc/hairShell.ts) */
 function shellGeometry(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry | null {
   const ra = g.attributes.aRA.array as Uint8Array, hair = g.attributes.aHair.array as Uint16Array, idx = g.index!.array as Uint16Array;
+  // (a style's surface, locs and a ponytail, his beards: not braids, cornrows or laid hair, whose look is all drawn on
+  // them: src/npc/hairLook.ts)
   const own = (i: number) => {
     const kind = (hair[i] >> 8) & 127;
-    return ra[i * 4] === HAIR_REGION && hair[i] >= 0x8000 && ((hair[i] & 255) > 0 || (kind >= 6 && kind <= 8));
+    return ra[i * 4] === HAIR_REGION && hair[i] >= 0x8000 && (((hair[i] & 255) > 0 && (kind < HK.braid || kind > HK.boxes)) || (kind >= 6 && kind <= 8));
   };
   const out: number[] = [];
   for (let t = 0; t < idx.length; t += 3) if (own(idx[t]) && own(idx[t + 1]) && own(idx[t + 2])) out.push(idx[t], idx[t + 1], idx[t + 2]);
@@ -263,6 +422,29 @@ function shellGeometry(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry |
 }
 /** the people's hair region (tools/npc/people/rig.py HAIR) */
 const HAIR_REGION = 4;
+
+/** A Sketchfab variant's level in two: the body and all that is drawn whole (its index, in place), and its hairstyles'
+ *  surfaces, beards, brows and lashes (another geometry over the same vertices), whose draw cuts away what of them is
+ *  not hair (materials.ts `cut`): no skin at a hairstyle's edge. The body's draw cuts nothing, so its pixels are still
+ *  rejected by depth before they are shaded. */
+function cutGeometry(g: THREE.BufferGeometry): THREE.InstancedBufferGeometry | null {
+  const ra = g.attributes.aRA.array as Uint8Array, hair = g.attributes.aHair.array as Uint16Array, idx = g.index!.array as Uint16Array;
+  const cut = (i: number) => {
+    const kind = (hair[i] >> 8) & 127;
+    return ra[i * 4] === HAIR_REGION && hair[i] >= 0x8000
+      && (((hair[i] & 255) > 0 && (kind === 0 || (kind >= HK.sleek && kind <= HK.boxes))) || kind === HK.brows || kind === HK.lashes || (kind >= 6 && kind <= 8));
+  };
+  const keep: number[] = [], out: number[] = [];
+  for (let t = 0; t < idx.length; t += 3) (cut(idx[t]) && cut(idx[t + 1]) && cut(idx[t + 2]) ? out : keep).push(idx[t], idx[t + 1], idx[t + 2]);
+  if (!out.length) return null;
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(keep), 1));
+  const c = new THREE.InstancedBufferGeometry();
+  for (const k in g.attributes) c.setAttribute(k, g.attributes[k]);
+  c.setIndex(new THREE.BufferAttribute(new Uint16Array(out), 1));
+  c.boundingSphere = g.boundingSphere;
+  c.instanceCount = 0;
+  return c;
+}
 
 /** numbers per variant in PeopleModels.variants */
 export const VTAB = 6;
@@ -283,6 +465,7 @@ export async function loadPeople(root: string, variants: number, own: number, de
   let bytes = (faces?.bytes ?? 0) + (forms?.bytes ?? 0);
   const lods: (THREE.BufferGeometry | null)[][] = [];
   const shellGeoms: (THREE.InstancedBufferGeometry | null)[][] = [];
+  const cutGeoms: (THREE.InstancedBufferGeometry | null)[][] = [];
   const shown = [...meta.variants.filter((V) => !V.own).slice(0, variants), ...meta.variants.filter((V) => V.own).slice(0, own)].slice(0, MAX_VARIANT);
   const vtab = new Float32Array(MAX_VARIANT * VTAB);
   for (let v = 0; v < shown.length; v++) {
@@ -295,6 +478,8 @@ export async function loadPeople(root: string, variants: number, own: number, de
     // the near level's vertices; the close level's smoothed hair lies just inside them)
     const hairOf = (g: THREE.BufferGeometry | null) => { const r = shells && V.own && g ? shellGeometry(g) : null; if (r) bytes += r.index!.array.byteLength; return r; };
     shellGeoms.push([null, null, null, closeGeom ? hairOf(nearGeom) : null]);
+    // (after the layers, which are made of the near level's hair's triangles before they leave its index)
+    cutGeoms.push(lods[v].map((g) => { const r = V.own && g ? cutGeometry(g) : null; if (r) bytes += r.index!.array.byteLength; return r; }));
     // what it wears, as the simulation's bits (wasm/accra-sim ped.rs VK_*), and its closed shoe
     const kind = (V.dress ? 1 : 0) | (V.skirt ? 2 : 0) | (V.suit ? 4 : 0) | (V.formal ? 8 : 0) | (V.sport ? 16 : 0) | (V.load ? 32 : 0) | (V.print ? 64 : 0)
       | (V.beach ? 128 : 0) | (V.own ? 256 : 0) | (closeGeom ? 512 : 0);
@@ -311,10 +496,11 @@ export async function loadPeople(root: string, variants: number, own: number, de
   bytes += meta.frames * w * 8;
   const clips = new Float32Array(N_CLIP * 3);
   meta.clips.slice(0, N_CLIP).forEach((c, k) => clips.set([c.row, c.len, c.stride], k * 3));
-  return { lods, shells: shellGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
+  setPieceCentres(meta.hair);
+  return { lods, shells: shellGeoms, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
     look: { frames: meta.frames, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
-      childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1 },
+      childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1, hair: meta.hair ?? null },
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

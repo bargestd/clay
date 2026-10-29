@@ -14,6 +14,8 @@ pub struct Parked {
     pub z: Vec<f32>,
     pub h: Vec<f32>,
     pub kind: Vec<u8>,
+    /// the model drawn (its kind is its role)
+    pub model: Vec<u8>,
     pub flags: Vec<u8>,
     pub col: Vec<f32>,
     pub spot: Vec<u32>,
@@ -25,7 +27,7 @@ pub struct Parked {
 impl Parked {
     pub fn new(cap: usize, spots: usize) -> Parked {
         let f = || vec![0.0f32; cap];
-        Parked { cap, n: 0, x: f(), y: f(), z: f(), h: f(), kind: vec![0; cap], flags: vec![0; cap], col: f(), spot: vec![0; cap], born: f(),
+        Parked { cap, n: 0, x: f(), y: f(), z: f(), h: f(), kind: vec![0; cap], model: vec![0; cap], flags: vec![0; cap], col: f(), spot: vec![0; cap], born: f(),
             live: vec![0; spots / 32 + 1] }
     }
 }
@@ -48,6 +50,7 @@ impl Sim {
                 p.z[k] = p.z[last];
                 p.h[k] = p.h[last];
                 p.kind[k] = p.kind[last];
+                p.model[k] = p.model[last];
                 p.flags[k] = p.flags[last];
                 p.col[k] = p.col[last];
                 p.spot[k] = p.spot[last];
@@ -88,16 +91,21 @@ impl Sim {
                     self.k.n += 1;
                     self.k.live[s >> 5] |= 1 << (s & 31);
                     let pick = (hs >> 8) % 100;
-                    let (kind, taxi) = if pick < 30 { (M_SEDAN, false) } else if pick < 54 { (M_HATCH, false) } else if pick < 74 { (M_SUV, false) }
+                    let taxi_m = if (84..95).contains(&pick) { self.pick_taxi(hash32(hs ^ 0x7A11_C0DE)) } else { None };
+                    let (kind, taxi) = if let Some(m) = taxi_m { (self.model_role[m as usize], true) }
+                        else if pick < 30 { (M_SEDAN, false) } else if pick < 54 { (M_HATCH, false) } else if pick < 74 { (M_SUV, false) }
                         else if pick < 84 { (M_PICKUP, false) } else if pick < 95 { (if hs & 1 == 0 { M_SEDAN } else { M_HATCH }, true) } else { (M_TROTRO, false) };
                     // the way it faces (clockwise from north), as the yaw the shaders turn models by
-                    let hd = self.g.khd[s] + (unit(hs >> 3) - 0.5) * 0.08;
+                    let hd = self.g.khd[s] + (unit(hs.rotate_right(3)) - 0.5) * 0.08;
+                    // (a taxi where no model has a taxi's weight: the built saloon or hatchback, as in veh.rs spawn_at)
+                    let model = taxi_m.unwrap_or_else(|| if taxi { kind } else { self.pick_model(kind, hash32(hs ^ 0x6D0D_E1A5)) });
                     let p = &mut self.k;
                     p.x[k] = x;
                     p.y[k] = y;
                     p.z[k] = z;
                     p.h[k] = hd.sin().atan2(-hd.cos());
                     p.kind[k] = kind;
+                    p.model[k] = model;
                     p.flags[k] = if taxi { VF_TAXI } else { 0 };
                     p.col[k] = pack_hex(PAINT[(hs >> 16) as usize % PAINT.len()]);
                     p.spot[k] = s as u32;

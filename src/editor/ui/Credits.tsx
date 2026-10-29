@@ -6,11 +6,14 @@ import { useEffect } from 'react';
 import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
 import { useTools } from '../tools';
+import { useHoldGame } from '../hold';
 
 /** models and textures under CC BY used in the game (ATTRIBUTION.md: what of each, and where) */
 const MODELS = [
   '"Low Poly Male" by Loves_Art and "Low Poly Female" by Donte_Loves_Art (sketchfab.com, CC BY 4.0): street people, re-posed, dressed and styled',
+  '"Generic passenger car pack" and "Generic civil service vehicles pack" by Comrade1280, "Low Poly Vehicle Mini Pack 7" by Vladek, "Ural Truck Diorama Low Poly" by thcyrax (sketchfab.com, CC BY 4.0): street vehicles, recoloured and scaled',
   '"Coconut Palm" by evolveduk and "Realistic HD Royal palm (6/25)" by PlantCatalog (sketchfab.com, CC BY 4.0): the palms\' stem textures',
+  '"Man hit by car" by avakas and "angry: what" by AmeAngelofSin and "Minibus SFX - start, idle drive, stop, engine off" by Aldergrove_Studios (freesound.org, CC BY 4.0): a person struck, a woman\'s shout, a trotro\'s engine',
 ];
 
 export default function Credits() {
@@ -32,6 +35,8 @@ export default function Credits() {
 export function CreditsModal() {
   const open = useTools((s) => s.creditsOpen);
   const close = () => useTools.getState().set({ creditsOpen: false });
+  // (the game held still under it: src/editor/hold.ts)
+  useHoldGame('credits', open);
   useEffect(() => {
     if (!open) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };

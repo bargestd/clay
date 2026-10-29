@@ -34,6 +34,32 @@ export class Sim {
     flow_qx_ptr(): number;
     flow_qy_ptr(): number;
     flow_qz_ptr(): number;
+    /**
+     * a person back from the game, on their feet at a city point (east, north, height) facing `h` (three's yaw): from
+     * there they walk back to where they were going (or stand there)
+     */
+    game_give_person(slot: number, key: number, x: number, y: number, z: number, h: number): void;
+    game_near_len(): number;
+    /**
+     * the near list (NEAR_LEN floats), written by each step while there are obstacles
+     */
+    game_near_ptr(): number;
+    /**
+     * where the game worker writes its obstacles (OB_LEN floats), before each step
+     */
+    game_obs_ptr(): number;
+    /**
+     * how many of them hold this step (0: none, the game is off)
+     */
+    game_set(n: number): void;
+    /**
+     * a person the game has knocked down: held, neither moved nor drawn, until it hands them back
+     */
+    game_take_person(slot: number, key: number): boolean;
+    /**
+     * a vehicle the game has taken (hit hard): it leaves the street for good. False if the slot holds another now
+     */
+    game_take_vehicle(slot: number, key: number): boolean;
     honks(): number;
     kx_ptr(): number;
     ky_ptr(): number;
@@ -86,6 +112,16 @@ export class Sim {
      */
     set_hair_weights(w: Float32Array): void;
     /**
+     * How often each vehicle model is the one a taxi is, from now on: a weight per model slot (0: never a taxi; the
+     * editor's vehicles' viewer, src/npc/carEdits.ts). None above zero: a taxi a sedan or a hatchback, as built.
+     */
+    set_model_taxi(w: Float32Array): void;
+    /**
+     * How common each vehicle model is among its role's from now on (vehicles that appear after this): a weight per
+     * model slot (the editor's vehicles' viewer; src/npc/carEdits.ts). Fewer than N_MODEL: the rest as they are.
+     */
+    set_model_weights(w: Float32Array): void;
+    /**
      * How common each people variant is (relative weights, in the order the variants were given), the share of its
      * prints that stay (0 .. 1), and the share of the people at a beach who wear the beach's own clothes.
      */
@@ -94,13 +130,28 @@ export class Sim {
      * A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
      */
     set_palette(k: number, colours: Float32Array): void;
+    /**
+     * the city's signals' timing as the game's lights show it (false: the lane graph's signals are not signals.json's)
+     */
+    signal_city(timing: Float32Array, amber: number, all_red: number): boolean;
     signal_clear(des: Uint32Array): void;
+    signal_off(des: Uint32Array, off: boolean): void;
     /**
      * Signals set while the game runs (placed.rs): what a traffic light at (x, y) would control, then its stop lines
      * and timing, or taken away
      */
     signal_probe(x: number, y: number, reach: number): Float32Array;
     signal_set(des: Uint32Array, stops: Float32Array, timing: Float32Array): void;
+    /**
+     * after a step: the engine records for where the camera is, read at `sound_ptr` (SND_CAP x SND_REC floats)
+     */
+    sound(): void;
+    sound_len(): number;
+    sound_ptr(): number;
+    /**
+     * The engines heard (sound.rs, src/sound/bus.ts): how many at most and how far (m); 0 none
+     */
+    sound_set(k: number, reach: number): void;
     step(dt: number, sig_t: number, cx: number, cy: number, cz: number, vx: number, vy: number, fx: number, fy: number, fz: number, cos_half: number, agl: number, night: number): number;
     sx_ptr(): number;
     sy_ptr(): number;
@@ -129,6 +180,13 @@ export interface InitOutput {
     readonly sim_flow_qx_ptr: (a: number) => number;
     readonly sim_flow_qy_ptr: (a: number) => number;
     readonly sim_flow_qz_ptr: (a: number) => number;
+    readonly sim_game_give_person: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly sim_game_near_len: (a: number) => number;
+    readonly sim_game_near_ptr: (a: number) => number;
+    readonly sim_game_obs_ptr: (a: number) => number;
+    readonly sim_game_set: (a: number, b: number) => void;
+    readonly sim_game_take_person: (a: number, b: number, c: number) => number;
+    readonly sim_game_take_vehicle: (a: number, b: number, c: number) => number;
     readonly sim_honks: (a: number) => number;
     readonly sim_kx_ptr: (a: number) => number;
     readonly sim_ky_ptr: (a: number) => number;
@@ -151,11 +209,19 @@ export interface InitOutput {
     readonly sim_qz_ptr: (a: number) => number;
     readonly sim_report: (a: number) => [number, number];
     readonly sim_set_hair_weights: (a: number, b: number, c: number) => void;
+    readonly sim_set_model_taxi: (a: number, b: number, c: number) => void;
+    readonly sim_set_model_weights: (a: number, b: number, c: number) => void;
     readonly sim_set_outfits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly sim_set_palette: (a: number, b: number, c: number, d: number) => void;
+    readonly sim_signal_city: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly sim_signal_clear: (a: number, b: number, c: number) => void;
+    readonly sim_signal_off: (a: number, b: number, c: number, d: number) => void;
     readonly sim_signal_probe: (a: number, b: number, c: number, d: number) => [number, number];
     readonly sim_signal_set: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly sim_sound: (a: number) => void;
+    readonly sim_sound_len: (a: number) => number;
+    readonly sim_sound_ptr: (a: number) => number;
+    readonly sim_sound_set: (a: number, b: number, c: number) => void;
     readonly sim_step: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => number;
     readonly sim_sx_ptr: (a: number) => number;
     readonly sim_sy_ptr: (a: number) => number;

@@ -112,6 +112,69 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * a person back from the game, on their feet at a city point (east, north, height) facing `h` (three's yaw): from
+     * there they walk back to where they were going (or stand there)
+     * @param {number} slot
+     * @param {number} key
+     * @param {number} x
+     * @param {number} y
+     * @param {number} z
+     * @param {number} h
+     */
+    game_give_person(slot, key, x, y, z, h) {
+        wasm.sim_game_give_person(this.__wbg_ptr, slot, key, x, y, z, h);
+    }
+    /**
+     * @returns {number}
+     */
+    game_near_len() {
+        const ret = wasm.sim_game_near_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the near list (NEAR_LEN floats), written by each step while there are obstacles
+     * @returns {number}
+     */
+    game_near_ptr() {
+        const ret = wasm.sim_game_near_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * where the game worker writes its obstacles (OB_LEN floats), before each step
+     * @returns {number}
+     */
+    game_obs_ptr() {
+        const ret = wasm.sim_game_obs_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * how many of them hold this step (0: none, the game is off)
+     * @param {number} n
+     */
+    game_set(n) {
+        wasm.sim_game_set(this.__wbg_ptr, n);
+    }
+    /**
+     * a person the game has knocked down: held, neither moved nor drawn, until it hands them back
+     * @param {number} slot
+     * @param {number} key
+     * @returns {boolean}
+     */
+    game_take_person(slot, key) {
+        const ret = wasm.sim_game_take_person(this.__wbg_ptr, slot, key);
+        return ret !== 0;
+    }
+    /**
+     * a vehicle the game has taken (hit hard): it leaves the street for good. False if the slot holds another now
+     * @param {number} slot
+     * @param {number} key
+     * @returns {boolean}
+     */
+    game_take_vehicle(slot, key) {
+        const ret = wasm.sim_game_take_vehicle(this.__wbg_ptr, slot, key);
+        return ret !== 0;
+    }
+    /**
      * @returns {number}
      */
     honks() {
@@ -306,6 +369,26 @@ export class Sim {
         wasm.sim_set_hair_weights(this.__wbg_ptr, ptr0, len0);
     }
     /**
+     * How often each vehicle model is the one a taxi is, from now on: a weight per model slot (0: never a taxi; the
+     * editor's vehicles' viewer, src/npc/carEdits.ts). None above zero: a taxi a sedan or a hatchback, as built.
+     * @param {Float32Array} w
+     */
+    set_model_taxi(w) {
+        const ptr0 = passArrayF32ToWasm0(w, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_model_taxi(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * How common each vehicle model is among its role's from now on (vehicles that appear after this): a weight per
+     * model slot (the editor's vehicles' viewer; src/npc/carEdits.ts). Fewer than N_MODEL: the rest as they are.
+     * @param {Float32Array} w
+     */
+    set_model_weights(w) {
+        const ptr0 = passArrayF32ToWasm0(w, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_model_weights(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * How common each people variant is (relative weights, in the order the variants were given), the share of its
      * prints that stay (0 .. 1), and the share of the people at a beach who wear the beach's own clothes.
      * @param {Float32Array} weights
@@ -330,12 +413,34 @@ export class Sim {
         wasm.sim_set_palette(this.__wbg_ptr, k, ptr0, len0);
     }
     /**
+     * the city's signals' timing as the game's lights show it (false: the lane graph's signals are not signals.json's)
+     * @param {Float32Array} timing
+     * @param {number} amber
+     * @param {number} all_red
+     * @returns {boolean}
+     */
+    signal_city(timing, amber, all_red) {
+        const ptr0 = passArrayF32ToWasm0(timing, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.sim_signal_city(this.__wbg_ptr, ptr0, len0, amber, all_red);
+        return ret !== 0;
+    }
+    /**
      * @param {Uint32Array} des
      */
     signal_clear(des) {
         const ptr0 = passArray32ToWasm0(des, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.sim_signal_clear(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {Uint32Array} des
+     * @param {boolean} off
+     */
+    signal_off(des, off) {
+        const ptr0 = passArray32ToWasm0(des, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_signal_off(this.__wbg_ptr, ptr0, len0, off);
     }
     /**
      * Signals set while the game runs (placed.rs): what a traffic light at (x, y) would control, then its stop lines
@@ -364,6 +469,34 @@ export class Sim {
         const ptr2 = passArrayF32ToWasm0(timing, wasm.__wbindgen_malloc);
         const len2 = WASM_VECTOR_LEN;
         wasm.sim_signal_set(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+    }
+    /**
+     * after a step: the engine records for where the camera is, read at `sound_ptr` (SND_CAP x SND_REC floats)
+     */
+    sound() {
+        wasm.sim_sound(this.__wbg_ptr);
+    }
+    /**
+     * @returns {number}
+     */
+    sound_len() {
+        const ret = wasm.sim_sound_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sound_ptr() {
+        const ret = wasm.sim_sound_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * The engines heard (sound.rs, src/sound/bus.ts): how many at most and how far (m); 0 none
+     * @param {number} k
+     * @param {number} reach
+     */
+    sound_set(k, reach) {
+        wasm.sim_sound_set(this.__wbg_ptr, k, reach);
     }
     /**
      * @param {number} dt

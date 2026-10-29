@@ -1,0 +1,379 @@
+{
+ "_": "Kobina's picks from models/new low poly set (28 Oct 2026), for export.py: where each comes from, what it is, its real length (m), traffic role and weight. A pack's batches (capture sources) by what they are; any other untextured batch is dark trim. livery: keeps its own colours (carpack OVERRIDES paint False).",
+ "packs": {
+  "sedan": {
+   "blend": "sedan/pack.blend",
+   "texture": "LOW POLY 22 SEDAN  PACK/car_texture.png",
+   "glass": [
+    "model_42"
+   ],
+   "tail": [
+    "model_24",
+    "model_45"
+   ],
+   "signal": [
+    "model_23"
+   ]
+  },
+  "suv": {
+   "blend": "suv/pack.blend",
+   "texture": "LOW POLY 9 SUV PACK/car_texture.png",
+   "glass": [
+    "model_14"
+   ],
+   "tail": [
+    "model_8",
+    "model_13"
+   ],
+   "signal": [
+    "model_9",
+    "model_10"
+   ]
+  },
+  "hatch": {
+   "blend": "hatch/pack.blend",
+   "texture": "LOW POLY HATCHBACK PACK/car_texture.png",
+   "glass": [
+    "model_10",
+    "model_22"
+   ],
+   "tail": [
+    "model_9"
+   ],
+   "signal": [
+    "model_4",
+    "model_7"
+   ]
+  },
+  "bmw": {
+   "blend": "bmw/pack.blend",
+   "texture": ""
+  },
+  "passenger": {
+   "glb": "generic_passenger_car_pack.glb"
+  },
+  "mini6": {
+   "glb": "low_poly_vehicle_mini_pack_6.glb"
+  },
+  "mini7": {
+   "glb": "low_poly_vehicle_mini_pack_7.glb"
+  },
+  "civil": {
+   "glb": "generic_civil_service_vehicles_pack.glb"
+  },
+  "ural": {
+   "fbx": "ural-truck-diorama-low-poly/source/Ural.fbx"
+  }
+ },
+ "cars": [
+  {
+   "pick": "sedan-11",
+   "src": "car_11",
+   "id": "lp-mercedes-amg-c63-coupe",
+   "title": "Mercedes-AMG C63 Coupé",
+   "make": "Mercedes-Benz",
+   "role": "sedan",
+   "weight": 0.4,
+   "length": 4.75
+  },
+  {
+   "pick": "sedan-14",
+   "src": "car_14",
+   "id": "lp-toyota-gt86",
+   "title": "Toyota GT86",
+   "make": "Toyota",
+   "role": "sedan",
+   "weight": 0.4,
+   "length": 4.24
+  },
+  {
+   "pick": "sedan-23",
+   "src": "car_23",
+   "id": "lp-bmw-m3-e46",
+   "title": "BMW M3 (E46)",
+   "make": "BMW",
+   "role": "sedan",
+   "weight": 0.5,
+   "length": 4.49
+  },
+  {
+   "pick": "suv-00",
+   "src": "car_00",
+   "id": "lp-porsche-cayenne",
+   "title": "Porsche Cayenne",
+   "make": "Porsche",
+   "role": "suv",
+   "weight": 0.5,
+   "length": 4.92
+  },
+  {
+   "pick": "suv-01",
+   "src": "car_01",
+   "id": "lp-mercedes-amg-g63",
+   "title": "Mercedes-AMG G63",
+   "make": "Mercedes-Benz",
+   "role": "suv",
+   "weight": 0.6,
+   "length": 4.87
+  },
+  {
+   "pick": "suv-02",
+   "src": "car_02",
+   "id": "lp-lamborghini-urus",
+   "title": "Lamborghini Urus",
+   "make": "Lamborghini",
+   "role": "suv",
+   "weight": 0.2,
+   "length": 5.11
+  },
+  {
+   "pick": "suv-05",
+   "src": "car_05",
+   "id": "lp-cadillac-escalade",
+   "title": "Cadillac Escalade (2015)",
+   "make": "Cadillac",
+   "role": "suv",
+   "weight": 0.6,
+   "length": 5.18
+  },
+  {
+   "pick": "suv-08",
+   "src": "car_08",
+   "id": "lp-range-rover-sport",
+   "title": "Range Rover Sport",
+   "make": "Land Rover",
+   "role": "suv",
+   "weight": 1.0,
+   "length": 4.88
+  },
+  {
+   "pick": "hatch-01",
+   "src": "car_01",
+   "id": "lp-ford-focus-rs",
+   "title": "Ford Focus RS (2009)",
+   "make": "Ford",
+   "role": "hatch",
+   "weight": 0.5,
+   "length": 4.4
+  },
+  {
+   "pick": "hatch-02",
+   "src": "car_02",
+   "id": "lp-mini-jcw",
+   "title": "Mini John Cooper Works",
+   "make": "Mini",
+   "role": "hatch",
+   "weight": 0.5,
+   "length": 3.88
+  },
+  {
+   "pick": "hatch-04",
+   "src": "car_04",
+   "id": "lp-vw-golf-gti",
+   "title": "Volkswagen Golf GTI (Mk7)",
+   "make": "Volkswagen",
+   "role": "hatch",
+   "weight": 1.0,
+   "length": 4.27
+  },
+  {
+   "pick": "bmw-00",
+   "src": "car_00",
+   "id": "lp-bmw-m3-g80",
+   "title": "BMW M3 (G80)",
+   "make": "BMW",
+   "role": "sedan",
+   "weight": 0.2,
+   "length": 4.79,
+   "hold": "captured with its doors open: waits for Phase 2 to shut them"
+  },
+  {
+   "pick": "passenger-05",
+   "src": "Pickup Body",
+   "id": "lp-generic-pickup",
+   "title": "Pickup (crew cab)",
+   "make": "",
+   "role": "pickup",
+   "weight": 2.0,
+   "length": 5.2,
+   "credits": {
+    "author": "Comrade1280 (https://sketchfab.com/comrade1280)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5"
+   }
+  },
+  {
+   "pick": "mini6-03",
+   "src": "lux_2.001",
+   "id": "lp-bmw-4-series",
+   "title": "BMW 4 Series (G22)",
+   "make": "BMW",
+   "role": "sedan",
+   "weight": 0.5,
+   "length": 4.77,
+   "credits": {
+    "author": "Vladek (https://sketchfab.com/vladek27)",
+    "licence": "Sketchfab Standard",
+    "source": "https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-6-3f343b730f964c9e8fc74a56001b99dc"
+   }
+  },
+  {
+   "pick": "mini6-05",
+   "src": "lux_3.001",
+   "id": "lp-aston-martin-db11",
+   "title": "Aston Martin DB11",
+   "make": "Aston Martin",
+   "role": "sedan",
+   "weight": 0.1,
+   "length": 4.74,
+   "credits": {
+    "author": "Vladek (https://sketchfab.com/vladek27)",
+    "licence": "Sketchfab Standard",
+    "source": "https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-6-3f343b730f964c9e8fc74a56001b99dc"
+   }
+  },
+  {
+   "pick": "mini7-01",
+   "src": "van.002",
+   "id": "lp-sprinter-ambulance",
+   "title": "Mercedes-Benz Sprinter ambulance",
+   "make": "Mercedes-Benz",
+   "role": "truck",
+   "weight": 0.2,
+   "length": 5.62,
+   "livery": true,
+   "credits": {
+    "author": "Vladek (https://sketchfab.com/vladek27)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74"
+   }
+  },
+  {
+   "pick": "mini7-02",
+   "src": "van.003",
+   "id": "lp-sprinter-panel-van",
+   "title": "Mercedes-Benz Sprinter panel van",
+   "make": "Mercedes-Benz",
+   "role": "truck",
+   "weight": 1.0,
+   "length": 5.62,
+   "credits": {
+    "author": "Vladek (https://sketchfab.com/vladek27)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74"
+   }
+  },
+  {
+   "pick": "mini7-11",
+   "src": "van.012",
+   "id": "lp-sprinter-police-van",
+   "title": "Mercedes-Benz Sprinter police van",
+   "make": "Mercedes-Benz",
+   "role": "truck",
+   "weight": 0.2,
+   "length": 5.61,
+   "livery": true,
+   "credits": {
+    "author": "Vladek (https://sketchfab.com/vladek27)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74"
+   }
+  },
+  {
+   "pick": "mini7-17",
+   "src": "van.019",
+   "id": "lp-sprinter-minibus",
+   "title": "Mercedes-Benz Sprinter minibus",
+   "make": "Mercedes-Benz",
+   "role": "trotro",
+   "weight": 2.0,
+   "length": 6.37,
+   "credits": {
+    "author": "Vladek (https://sketchfab.com/vladek27)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74"
+   }
+  },
+  {
+   "pick": "mini7-24",
+   "src": "van.026",
+   "id": "lp-sprinter-police-minibus",
+   "title": "Mercedes-Benz Sprinter police minibus",
+   "make": "Mercedes-Benz",
+   "role": "truck",
+   "weight": 0.2,
+   "length": 5.62,
+   "livery": true,
+   "credits": {
+    "author": "Vladek (https://sketchfab.com/vladek27)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/low-poly-vehicle-mini-pack-7-c8fce59e51874a4182dc20a66cbc6c74"
+   }
+  },
+  {
+   "pick": "civil-02",
+   "src": "fire_truck",
+   "id": "lp-fire-engine",
+   "title": "Fire engine",
+   "make": "",
+   "role": "truck",
+   "weight": 0.1,
+   "length": 8.41,
+   "livery": true,
+   "credits": {
+    "author": "Comrade1280 (https://sketchfab.com/comrade1280)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465"
+   }
+  },
+  {
+   "pick": "civil-03",
+   "src": "garbage_truck",
+   "id": "lp-rubbish-truck",
+   "title": "Rubbish truck",
+   "make": "",
+   "role": "truck",
+   "weight": 0.3,
+   "length": 7.68,
+   "livery": true,
+   "credits": {
+    "author": "Comrade1280 (https://sketchfab.com/comrade1280)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465"
+   }
+  },
+  {
+   "pick": "civil-09",
+   "src": "towtruck",
+   "id": "lp-flatbed-tow-truck",
+   "title": "Flatbed tow truck",
+   "make": "",
+   "role": "truck",
+   "weight": 0.3,
+   "length": 6.98,
+   "livery": true,
+   "credits": {
+    "author": "Comrade1280 (https://sketchfab.com/comrade1280)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465"
+   },
+   "turn": 360
+  },
+  {
+   "pick": "ural-00",
+   "src": "",
+   "id": "lp-ural-4320",
+   "title": "Ural-4320 army truck",
+   "make": "Ural",
+   "role": "truck",
+   "weight": 0.3,
+   "length": 7.37,
+   "credits": {
+    "author": "thcyrax (https://sketchfab.com/thcyrax3D)",
+    "licence": "CC-BY-4.0",
+    "source": "https://sketchfab.com/3d-models/ural-truck-diorama-low-poly-0f5af026e75248aaa7010990edbf677b"
+   },
+   "livery": true
+  }
+ ]
+}

@@ -3,6 +3,7 @@
 
 use crate::graph::{tier, At, F_PAVED, F_ROUNDABOUT, F_STUB, NO_SIG, NO_SQ, TIGHT};
 use crate::util::{hash32, pack_hex, turn, unit, NONE};
+use crate::ped::S_CROSS;
 use crate::{Sim, M_BUS, M_HATCH, M_MOTO, M_PICKUP, M_SEDAN, M_SUV, M_TROTRO, M_TRUCK, STEP};
 
 /// vehicle flags (also the low bits of the state the shader gets)
@@ -25,6 +26,26 @@ const ARC: f32 = 9.0;
 const NO_LANE: u8 = 255;
 /// how far off a lane's middle one changing lanes still blocks that lane for those behind in it (m)
 const STRADDLE: f32 = 0.8;
+/// places along a vehicle's path ahead in the "in its way" test
+const PATH_K: usize = 7;
+/// where along the path ahead they are, as shares of its reach
+const PATH_AT: [f32; PATH_K] = [0.06, 0.15, 0.28, 0.42, 0.6, 0.8, 1.0];
+
+/// whether two boxes overlap (their sides separate them on no axis): centres, unit directions along each (east,
+/// north), half lengths and half widths
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub(crate) fn boxes_meet(ax: f32, ay: f32, af: f32, ag: f32, al: f32, aw: f32, bx: f32, by: f32, bf: f32, bg: f32, bl: f32, bw: f32) -> bool {
+    let (dx, dy) = (bx - ax, by - ay);
+    for (ux, uy) in [(af, ag), (-ag, af), (bf, bg), (-bg, bf)] {
+        let ra = (af * ux + ag * uy).abs() * al + (af * uy - ag * ux).abs() * aw;
+        let rb = (bf * ux + bg * uy).abs() * bl + (bf * uy - bg * ux).abs() * bw;
+        if (dx * ux + dy * uy).abs() > ra + rb {
+            return false;
+        }
+    }
+    true
+}
 
 pub struct Vehicles {
     pub cap: usize,
@@ -44,6 +65,8 @@ pub struct Vehicles {
     /// the turn onto the next edge (radians, left positive)
     pub bend: Vec<f32>,
     pub kind: Vec<u8>,
+    /// the model drawn for it (its kind is its role: src/npc/layout.ts MODELS)
+    pub model: Vec<u8>,
     pub flags: Vec<u8>,
     pub len: Vec<f32>,
     pub wid: Vec<f32>,
@@ -65,8 +88,9 @@ pub struct Vehicles {
     pub born: Vec<f32>,
     pub honk_t: Vec<f32>,
     pub still: Vec<f32>,
-    /// what it last held back for (the checks read it)
+    /// what it last held back for (the checks read it), and the vehicle that held it back if one did (NONE)
     pub why: Vec<u8>,
+    pub by: Vec<u32>,
     /// unit direction of travel (east, north)
     pub fe: Vec<f32>,
     pub fn_: Vec<f32>,
@@ -82,6 +106,10 @@ pub struct Vehicles {
     pub lc_from: Vec<u8>,
     /// the pull's sideways slope (m right per m ahead), turned gradually so the pull is a curve
     pub pull_k: Vec<f32>,
+    /// how far it has moved over in its lane (m right; left below 0) to pass someone walking on the road, and that
+    /// move's slope, turned as the pull's is
+    pub dodge: Vec<f32>,
+    pub dodge_k: Vec<f32>,
     /// the sideways slope of its path from both (m right per m ahead): its heading turns off the lane's by it
     pub lat_k: Vec<f32>,
     /// a trotro's stop ahead: where its front is to halt along this edge (below 0 = none), which stop, the wait left
@@ -103,6 +131,13 @@ pub struct Vehicles {
     pub jam: Vec<f32>,
     /// it has waited everything out and goes regardless of what is in its way (the checks count these)
     pub pushed: Vec<bool>,
+    /// when a vehicle of the main road last stopped for this one, waiting to come out of a side road with its nose in
+    /// the way, and so waved it out
+    pub waved: Vec<f32>,
+    /// its path ahead this step, worked out when first wanted (path_of): PATH_K places (x, y, unit east, north, metres
+    /// ahead of where it is), and the step it was worked out in (plus one: 0 never)
+    pub path: Vec<[f32; PATH_K * 5]>,
+    pub path_at: Vec<u32>,
 }
 
 impl Vehicles {
@@ -112,11 +147,12 @@ impl Vehicles {
         let b = || vec![0u8; cap];
         Vehicles {
             cap, hi: 0, n: 0, free: Vec::with_capacity(cap), alive: vec![false; cap], de: u(), from_de: u(), next_de: u(),
-            s: f(), v: f(), lane: b(), from_lane: b(), next_lane: b(), bend: f(), kind: b(), flags: b(), len: f(), wid: f(),
+            s: f(), v: f(), lane: b(), from_lane: b(), next_lane: b(), bend: f(), kind: b(), model: b(), flags: b(), len: f(), wid: f(),
             pace: f(), col: f(), seed: vec![0; cap], ahead: u(), behind: u(), x: f(), y: f(), z: f(), h: f(), ox: f(), oy: f(),
-            oz: f(), oh: f(), slope: f(), born: f(), honk_t: f(), still: f(), why: b(), fe: f(), fn_: f(), shift: f(), pull: f(),
-            lc0: f(), lc_p: vec![1.0; cap], lc_len: vec![20.0; cap], lc_from: vec![NO_LANE; cap], pull_k: f(), lat_k: f(),
-            halt: vec![-1.0; cap], halt_k: u(), dwell: f(), opp: u(), spin: f(), steer: f(), side: vec![0; cap], jam: f(), pushed: vec![false; cap],
+            oz: f(), oh: f(), slope: f(), born: f(), honk_t: f(), still: f(), why: b(), by: u(), fe: f(), fn_: f(), shift: f(), pull: f(),
+            lc0: f(), lc_p: vec![1.0; cap], lc_len: vec![20.0; cap], lc_from: vec![NO_LANE; cap], pull_k: f(), dodge: f(), dodge_k: f(), lat_k: f(),
+            halt: vec![-1.0; cap], halt_k: u(), dwell: f(), opp: u(), spin: f(), steer: f(), side: vec![0; cap], jam: f(), pushed: vec![false; cap], waved: vec![-10.0; cap],
+            path: vec![[0.0; PATH_K * 5]; cap], path_at: vec![0; cap],
         }
     }
     fn alloc(&mut self) -> Option<usize> {
@@ -298,7 +334,7 @@ impl Sim {
         }
     }
 
-    fn remove_vehicle(&mut self, i: usize) {
+    pub(crate) fn remove_vehicle(&mut self, i: usize) {
         self.unlink(i);
         self.v.alive[i] = false;
         self.v.free.push(i as u32);
@@ -349,11 +385,101 @@ impl Sim {
         if pick == NONE {
             return false;
         }
+        // (and only with room to stop behind whoever is last in its lane there: a few metres from the junction, it
+        // went straight on at speed into a queue it had not been looking at)
+        let nl = Self::lane_beyond(self.v.lane[i], self.g.lanes(de), self.g.lanes(pick));
+        let vel = self.v.v[i];
+        if self.room_into(i, pick, nl) < vel * vel / 8.0 + 2.0 {
+            return false;
+        }
         self.v.next_de[i] = pick;
         self.v.bend[i] = bend_now;
         self.v.side[i] = 0;
         self.v.opp[i] = NONE;
-        self.v.next_lane[i] = Self::lane_beyond(self.v.lane[i], self.g.lanes(de), self.g.lanes(pick));
+        self.v.next_lane[i] = nl;
+        self.g.want((pick >> 1) as usize);
+        self.g.squeeze_make((pick >> 1) as usize);
+        true
+    }
+
+    /// The way out of the end of `de` most nearly straight on (within 40 degrees), NONE if there is none
+    fn straight_on(&self, de: u32) -> u32 {
+        let n = self.g.end_node(de) as usize;
+        let back = de ^ 1;
+        let (a, b) = (self.g.noff[n] as usize, self.g.noff[n + 1] as usize);
+        let mut into = 0.0f32;
+        for k in a..b {
+            if self.g.nadj[k] == back {
+                into = self.g.nang[k] + core::f32::consts::PI;
+            }
+        }
+        let (mut pick, mut best) = (NONE, 0.7f32);
+        for k in a..b {
+            let o = self.g.nadj[k];
+            let oe = (o >> 1) as usize;
+            if o == back || self.g.lanes(o) == 0 || self.g.ecls[oe] > 13 || self.g.eflags[oe] & F_STUB != 0 {
+                continue;
+            }
+            let bend = turn(into, self.g.nang[k]).abs();
+            if bend < best {
+                best = bend;
+                pick = o;
+            }
+        }
+        pick
+    }
+
+    /// How far vehicle `i` could go, past the end of its edge into `nd` in lane `nl` there, before it reached the last
+    /// vehicle in that lane (f32::MAX: nobody there)
+    fn room_into(&self, i: usize, nd: u32, nl: u8) -> f32 {
+        let dist_end = self.g.elen[(self.v.de[i] >> 1) as usize] - self.v.s[i] - self.v.len[i] * 0.5;
+        let (mut j, mut guard) = (self.de_tail[nd as usize], 0);
+        while j != NONE && guard < 12 {
+            let ju = j as usize;
+            if self.v.lane[ju] == nl || self.v.lc_from[ju] == nl {
+                return dist_end + self.v.s[ju] - self.v.len[ju] * 0.5;
+            }
+            j = self.v.ahead[ju];
+            guard += 1;
+        }
+        f32::MAX
+    }
+
+    /// On a roundabout, with the exit it wanted full: on round the ring instead, and out at a later one. Waiting at
+    /// the mouth of a full exit stopped the ring, and with it every entry. True if it now goes on round.
+    fn go_round(&mut self, i: usize) -> bool {
+        let de = self.v.de[i];
+        let n = self.g.end_node(de) as usize;
+        let back = de ^ 1;
+        let (a, b) = (self.g.noff[n] as usize, self.g.noff[n + 1] as usize);
+        let mut into = 0.0f32;
+        for k in a..b {
+            if self.g.nadj[k] == back {
+                into = self.g.nang[k] + core::f32::consts::PI;
+            }
+        }
+        let (mut pick, mut bend_now) = (NONE, 0.0f32);
+        for k in a..b {
+            let o = self.g.nadj[k];
+            let oe = (o >> 1) as usize;
+            if o != back && o != self.v.next_de[i] && self.g.lanes(o) > 0 && self.g.eflags[oe] & F_ROUNDABOUT != 0 {
+                pick = o;
+                bend_now = turn(into, self.g.nang[k]);
+            }
+        }
+        if pick == NONE {
+            return false;
+        }
+        let nl = Self::lane_beyond(self.v.lane[i], self.g.lanes(de), self.g.lanes(pick));
+        let vel = self.v.v[i];
+        if self.room_into(i, pick, nl) < vel * vel / 8.0 + 2.0 {
+            return false;
+        }
+        self.v.next_de[i] = pick;
+        self.v.bend[i] = bend_now;
+        self.v.side[i] = 0;
+        self.v.opp[i] = NONE;
+        self.v.next_lane[i] = nl;
         self.g.want((pick >> 1) as usize);
         self.g.squeeze_make((pick >> 1) as usize);
         true
@@ -459,18 +585,20 @@ impl Sim {
         }
     }
 
-    /// the vehicle's place and heading from its edge, distance and lane; an arc where it turns from one edge to the next
-    fn place(&mut self, i: usize) {
+    /// Where a vehicle is and the way it faces, `s` metres along `de` in `lane`, `off` right of the lane's middle: on
+    /// the lane, or on the turn into the next road (`nd`, its lane there) or from the last (`fd`, its lane there).
+    /// `flat`: no heights (the path ahead in the "in its way" test). Its own state does not come into it, so the same
+    /// function places it now (place) and where it will be (path_of)
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn pose(&self, de: u32, s: f32, lane: u8, off: f32, nd: u32, next_lane: u8, fd: u32, from_lane: u8, flat: bool) -> At {
         let g = &self.g;
-        let (de, s, lane) = (self.v.de[i], self.v.s[i], self.v.lane[i]);
         let len_e = g.elen[(de >> 1) as usize];
-        let off = self.v.shift[i] + self.v.pull[i];
-        let (nd, fd) = (self.v.next_de[i], self.v.from_de[i]);
         // a point on a lane, `off` right of its middle, facing along the lane as it runs: where the lanes are pressed
         // across the road (a squeeze) a lane runs across it a little, and faces so
         let lane_pt = |de: u32, lane: u8, s: f32, off: f32| -> At {
             let e = (de >> 1) as usize;
-            let mut a = g.at_lane(de, s, g.lane_at(de, lane, s) + off);
+            let right = g.lane_at(de, lane, s) + off;
+            let mut a = if flat { g.at_lane_flat(de, s, right) } else { g.at_lane(de, s, right) };
             if g.esq[e] < NO_SQ {
                 let (s0, s1) = ((s - 1.0).max(0.0), (s + 1.0).min(g.elen[e]));
                 if s1 > s0 {
@@ -501,16 +629,117 @@ impl Sim {
             At { x, y, z: p0.z + (p2.z - p0.z) * t, tx, ty, slope: p0.slope + (p2.slope - p0.slope) * t }
         };
         // (each end of a turn on its own lane there, so the turn does not move under the vehicle where lanes are squeezed)
-        let at = if nd != NONE && s > len_e - self.blend_r(de, nd) {
+        if nd != NONE && s > len_e - self.blend_r(de, nd) {
             let r = self.blend_r(de, nd);
-            arc(lane_pt(de, lane, len_e - r, off), lane_pt(nd, self.v.next_lane[i], r, 0.0), ((s - (len_e - r)) / (2.0 * r)).clamp(0.0, 0.5))
+            arc(lane_pt(de, lane, len_e - r, off), lane_pt(nd, next_lane, r, 0.0), ((s - (len_e - r)) / (2.0 * r)).clamp(0.0, 0.5))
         } else if fd != NONE && s < self.blend_r(fd, de) {
             let r = self.blend_r(fd, de);
             let lf = g.elen[(fd >> 1) as usize];
-            arc(lane_pt(fd, self.v.from_lane[i], lf - r, 0.0), lane_pt(de, lane, r, off), ((r + s) / (2.0 * r)).clamp(0.5, 1.0))
+            arc(lane_pt(fd, from_lane, lf - r, 0.0), lane_pt(de, lane, r, off), ((r + s) / (2.0 * r)).clamp(0.5, 1.0))
         } else {
             lane_pt(de, lane, s, off)
-        };
+        }
+    }
+
+    /// The width of the nearest vehicle coming the other way on its road within `ahead` metres, if one is
+    fn oncoming_near(&self, de: u32, s: f32, ahead: f32) -> Option<f32> {
+        let od = de ^ 1;
+        let len = self.g.elen[(de >> 1) as usize];
+        let (mut j, mut guard, mut best) = (self.de_tail[od as usize], 0, (f32::MAX, 0.0f32));
+        while j != NONE && guard < 16 {
+            let ju = j as usize;
+            let d = len - self.v.s[ju] - s;
+            if d > -self.v.len[ju] && d < ahead && d < best.0 {
+                best = (d, self.v.wid[ju]);
+            }
+            j = self.v.ahead[ju];
+            guard += 1;
+        }
+        if best.0 < f32::MAX { Some(best.1) } else { None }
+    }
+
+    /// Whether nobody comes the other way on its road within `ahead` metres (and what closes on it in three seconds)
+    pub(crate) fn oncoming_clear(&self, de: u32, s: f32, ahead: f32, vel: f32) -> bool {
+        let od = de ^ 1;
+        let len = self.g.elen[(de >> 1) as usize];
+        let (mut j, mut guard) = (self.de_tail[od as usize], 0);
+        while j != NONE && guard < 16 {
+            let ju = j as usize;
+            let d = len - self.v.s[ju] - s;
+            if d > -self.v.len[ju] && d < ahead + (vel + self.v.v[ju]) * 3.0 {
+                return false;
+            }
+            j = self.v.ahead[ju];
+            guard += 1;
+        }
+        true
+    }
+
+    /// How far ahead of its middle it looks for others in its way: three metres and what it covers in 1.1 s (one metre
+    /// when it has been getting nowhere and creeps), and at the mouth of a junction all the way through it (it does not
+    /// go in to meet someone in the middle, where neither can then get by)
+    pub(crate) fn path_reach(&self, i: usize) -> f32 {
+        let v = &self.v;
+        let (de, nd, half) = (v.de[i], v.next_de[i], v.len[i] * 0.5);
+        let reach = if v.jam[i] >= 9.0 { 1.0 } else { 3.0 + v.v[i] * 1.1 };
+        let dist_end = self.g.elen[(de >> 1) as usize] - v.s[i];
+        let through = if nd != NONE && self.g.de_ctl[de as usize] & 1 != 0 && dist_end < half + 9.0 { dist_end + self.blend_r(de, nd) + 1.0 } else { 0.0 };
+        reach.max(through)
+    }
+
+    /// Its path ahead this step (PATH_K places over its path_reach, metres ahead of its middle), along its lane or its
+    /// turn into the next road, worked out once a step when first wanted
+    fn path_of(&mut self, i: usize) -> [f32; PATH_K * 5] {
+        let stamp = self.step_no.wrapping_add(1);
+        if self.v.path_at[i] == stamp {
+            return self.v.path[i];
+        }
+        let reach = self.path_reach(i);
+        let v = &self.v;
+        let (de, s, lane, off, nd, nl, fd, fl) = (v.de[i], v.s[i], v.lane[i], v.shift[i] + v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i]);
+        let len_e = self.g.elen[(de >> 1) as usize];
+        let mut out = [0.0f32; PATH_K * 5];
+        for (k, f) in PATH_AT.iter().enumerate() {
+            let d = reach * f;
+            let a = if s + d <= len_e || nd == NONE {
+                self.pose(de, (s + d).min(len_e), lane, off, nd, nl, fd, fl, true)
+            } else {
+                // (into the next road: from this one, its lane there, the next after it not chosen yet)
+                self.pose(nd, s + d - len_e, nl, v.pull[i], NONE, 0, de, lane, true)
+            };
+            out[k * 5..k * 5 + 5].copy_from_slice(&[a.x, a.y, a.tx, a.ty, d]);
+        }
+        self.v.path[i] = out;
+        self.v.path_at[i] = stamp;
+        out
+    }
+
+    /// How far ahead along its path (m, from its middle) vehicle `i` would first touch vehicle `j` as it stands, its
+    /// body `widen` metres wider each side; None: `j` is not in its way within `reach`
+    pub(crate) fn path_meets(&mut self, i: usize, j: usize, reach: f32, widen: f32) -> Option<f32> {
+        let path = self.path_of(i);
+        let v = &self.v;
+        let (hl, hw) = (v.len[i] * 0.5, v.wid[i] * 0.5 + widen);
+        let (bx, by, bf, bg, bl, bw) = (v.x[j], v.y[j], v.fe[j], v.fn_[j], v.len[j] * 0.5, v.wid[j] * 0.5);
+        let mut last = 0.0;
+        for k in 0..PATH_K {
+            let p = &path[k * 5..k * 5 + 5];
+            if p[4] > reach + 1e-3 {
+                break;
+            }
+            if boxes_meet(p[0], p[1], p[2], p[3], hl, hw, bx, by, bf, bg, bl, bw) {
+                return Some(last);
+            }
+            last = p[4];
+        }
+        None
+    }
+
+    /// The vehicle's place and heading from its edge, distance and lane (pose), its heading turned by any move across
+    /// its lane
+    fn place(&mut self, i: usize) {
+        let v = &self.v;
+        let at = self.pose(v.de[i], v.s[i], v.lane[i], v.shift[i] + v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i], false);
         // the sideways slope of its path off its lane (m right per m ahead): a lane change's and a pull's
         let k = self.v.lat_k[i];
         // (moving across the lane, changing lane or pulling in: the heading turns by its path's sideways slope, the
@@ -539,7 +768,10 @@ impl Sim {
         // the mix by road: trotros, taxis and trucks on the through roads, cars and motorbikes everywhere
         let r = unit(hash32(seed ^ 0x51ED));
         let major = cls <= 9;
-        let (kind, taxi) = if r < 0.20 { (if hash32(seed) & 1 == 0 { M_SEDAN } else { M_HATCH }, true) }
+        // (a taxi is the model the taxis' weights pick, where they are set: the editor's vehicles' viewer)
+        let taxi_m = if r < 0.20 { self.pick_taxi(hash32(seed ^ 0x7A11_C0DE)) } else { None };
+        let (kind, taxi) = if let Some(m) = taxi_m { (self.model_role[m as usize], true) }
+            else if r < 0.20 { (if hash32(seed) & 1 == 0 { M_SEDAN } else { M_HATCH }, true) }
             else if r < (if major { 0.37 } else { 0.27 }) { (M_TROTRO, false) }
             else if r < 0.47 { (M_MOTO, false) }
             else if r < 0.62 { (M_SEDAN, false) }
@@ -549,7 +781,10 @@ impl Sim {
             else if major && r < 0.985 { (M_TRUCK, false) }
             else if major && cls <= 4 { (M_BUS, false) }
             else { (M_SUV, false) };
-        let len = self.model_len[kind as usize];
+        // (a taxi where no model has a taxi's weight is the built saloon or hatchback, whose slot is its role's: the
+        // page makes those two for it, src/npc/assets.ts)
+        let model = taxi_m.unwrap_or_else(|| if taxi { kind } else { self.pick_model(kind, hash32(seed ^ 0x6D0D_E1A5)) });
+        let len = self.model_len[model as usize];
         // room: nobody within a length and a half either way in this lane
         let mut j = self.de_tail[de as usize];
         let mut guard = 0;
@@ -568,7 +803,7 @@ impl Sim {
         let n = self.vg_n as isize;
         let (pi, pj) = (((p.x - self.vg_x0) / VCELL).floor() as isize, ((p.y - self.vg_y0) / VCELL).floor() as isize);
         if pi >= 0 && pj >= 0 && pi < n && pj < n {
-            let (half, hw) = (len * 0.5, self.model_wid[kind as usize] * 0.5);
+            let (half, hw) = (len * 0.5, self.model_wid[model as usize] * 0.5);
             for cj in (pj - 1).max(0)..=(pj + 1).min(n - 1) {
                 for ci in (pi - 1).max(0)..=(pi + 1).min(n - 1) {
                     let c = (cj * n + ci) as usize;
@@ -600,9 +835,10 @@ impl Sim {
         v.lane[i] = lane;
         v.from_lane[i] = lane;
         v.kind[i] = kind;
+        v.model[i] = model;
         v.flags[i] = if taxi { VF_TAXI } else { 0 };
         v.len[i] = len;
-        v.wid[i] = self.model_wid[kind as usize];
+        v.wid[i] = self.model_wid[model as usize];
         v.pace[i] = 0.82 + 0.3 * unit(h2) + if kind == M_MOTO { 0.08 } else if kind == M_TRUCK || kind == M_BUS { -0.12 } else { 0.0 };
         v.col[i] = pack_hex(match kind {
             M_TROTRO => TROTRO[(h2 >> 8) as usize % TROTRO.len()],
@@ -616,17 +852,21 @@ impl Sim {
         v.still[i] = 0.0;
         v.shift[i] = 0.0;
         v.pull[i] = 0.0;
+        v.by[i] = NONE;
         v.lc0[i] = 0.0;
         v.lc_p[i] = 1.0;
         v.lc_from[i] = NO_LANE;
         v.pull_k[i] = 0.0;
+        v.dodge[i] = 0.0;
+        v.dodge_k[i] = 0.0;
         v.lat_k[i] = 0.0;
         v.dwell[i] = 0.0;
-        v.spin[i] = unit(h2 >> 4) * core::f32::consts::TAU;
+        v.spin[i] = unit(h2.rotate_right(4)) * core::f32::consts::TAU;
         v.steer[i] = 0.0;
         v.jam[i] = 0.0;
         v.side[i] = 0;
         v.pushed[i] = false;
+        v.waved[i] = -10.0;
         let _ = fl;
         self.link_sorted(i);
         self.choose_next(i);
@@ -779,13 +1019,16 @@ impl Sim {
             let mut cause = C_FREE;
             let mut person = NONE;
             // an obstacle `gap` metres ahead of the front bumper, closing at `dv`
-            let hold = |gap: f32, dv: f32, s0: f32, c: u8, acc: &mut f32, cause: &mut u8| {
+            // (and the vehicle that holds it back, if one does: `who`, NONE for a light, a line, a person)
+            let mut by = NONE;
+            let hold = |gap: f32, dv: f32, s0: f32, c: u8, who: u32, acc: &mut f32, cause: &mut u8, by: &mut u32| {
                 let want = s0 + (vel * headway + vel * dv / (2.0 * (amax * bcomf).sqrt())).max(0.0);
                 let q = want / gap.max(0.15);
                 let a = free.min(amax) - amax * q * q;
                 if a < *acc {
                     *acc = a;
                     *cause = c;
+                    *by = who;
                 }
             };
             // ---- the vehicle ahead in this lane, on this edge or the next
@@ -806,7 +1049,7 @@ impl Sim {
                 let straddles = self.v.lc_p[ju] < 1.0 && self.v.lc_from[ju] == lane && self.v.shift[ju].abs() > STRADDLE;
                 if self.v.lane[ju] == lane || self.v.lane[ju] == from || straddles || (sq_here && self.g.lane_gap(de, self.v.s[ju]) < TIGHT) {
                     let before = acc;
-                    hold(self.v.s[ju] - self.v.len[ju] * 0.5 - front, vel - self.v.v[ju], 1.8, C_CAR, &mut acc, &mut cause);
+                    hold(self.v.s[ju] - self.v.len[ju] * 0.5 - front, vel - self.v.v[ju], 1.8, C_CAR, j, &mut acc, &mut cause, &mut by);
                     if acc < before { lead = j }
                     led = true;
                     break;
@@ -824,7 +1067,7 @@ impl Sim {
                             cause = C_CAR;
                         }
                     } else {
-                        hold(gap, vel - self.v.v[ju], 1.8, C_CAR, &mut acc, &mut cause);
+                        hold(gap, vel - self.v.v[ju], 1.8, C_CAR, j, &mut acc, &mut cause, &mut by);
                     }
                     if acc < before { lead = j }
                 }
@@ -832,26 +1075,64 @@ impl Sim {
                 guard += 1;
             }
             // (and whether there is room for it beyond the junction: it does not enter a box it cannot leave)
-            let mut box_full = false;
+            let (mut box_full, mut box_tight) = (false, false);
             if nd != NONE && dist_end < 90.0 {
                 let nl = self.v.next_lane[i];
                 let mut j = self.de_tail[nd as usize];
                 let mut guard = 0;
+                let mut seen = false;
                 while j != NONE && guard < 12 {
                     let ju = j as usize;
                     if (self.v.lane[ju] == nl || (self.g.esq[(nd >> 1) as usize] < NO_SQ && self.g.lane_gap(nd, self.v.s[ju]) < TIGHT)) && ju != i {
                         let room = self.v.s[ju] - self.v.len[ju] * 0.5;
                         box_full = room < half * 2.0 + 2.0 && self.v.v[ju] < 1.5;
+                        box_tight = room < half * 2.0 + 4.0 && self.v.v[ju] < 3.0;
                         if !led {
                             let before = acc;
-                            hold(dist_end + room - half, vel - self.v.v[ju], 1.8, C_CAR, &mut acc, &mut cause);
+                            hold(dist_end + room - half, vel - self.v.v[ju], 1.8, C_CAR, j, &mut acc, &mut cause, &mut by);
                             if acc < before { lead = j }
                         }
+                        seen = true;
                         break;
                     }
                     j = self.v.ahead[ju];
                     guard += 1;
                 }
+                // (and past a short road beyond with nobody in its lane, the road after that, the way most nearly
+                // straight on: a queue at a light a few metres into it was out of sight from two short pieces back, and
+                // they came on at speed into it)
+                let ln = self.g.elen[(nd >> 1) as usize];
+                if !seen && !led && ln < 25.0 && dist_end < 60.0 {
+                    let nn = self.straight_on(nd);
+                    if nn != NONE {
+                        let nl2 = Self::lane_beyond(nl, self.g.lanes(nd), self.g.lanes(nn));
+                        let (mut j, mut guard) = (self.de_tail[nn as usize], 0);
+                        while j != NONE && guard < 12 {
+                            let ju = j as usize;
+                            if (self.v.lane[ju] == nl2 || self.v.lc_from[ju] == nl2) && ju != i {
+                                let room = self.v.s[ju] - self.v.len[ju] * 0.5;
+                                let before = acc;
+                                hold(dist_end + ln + room - half, vel - self.v.v[ju], 1.8, C_CAR, j, &mut acc, &mut cause, &mut by);
+                                if acc < before { lead = j }
+                                break;
+                            }
+                            j = self.v.ahead[ju];
+                            guard += 1;
+                        }
+                    }
+                }
+            }
+            // (on a roundabout it does not wait at the mouth of a full exit: it goes on round, before its turn begins)
+            if box_full && fl & F_ROUNDABOUT != 0 && dist_end > 7.5 && dist_end < 40.0
+                && self.g.eflags[(nd >> 1) as usize] & F_ROUNDABOUT == 0 && self.go_round(i)
+            {
+                box_full = false;
+            }
+            let nd = self.v.next_de[i];
+            // (going on round a ring: no junction box to keep clear, only the car ahead to follow through the node.
+            // Waiting for room at each node, a full ring waited on itself all the way round)
+            if box_full && fl & F_ROUNDABOUT != 0 && self.g.eflags[(nd >> 1) as usize] & F_ROUNDABOUT != 0 {
+                box_full = false;
             }
             // ---- the signal at the end of this edge
             let sig = self.g.esig[e][d];
@@ -859,12 +1140,33 @@ impl Sim {
             if sig != NO_SIG {
                 let line = self.g.esigs[e][d];
                 signalled = true;
-                if front < line - 0.3 {
-                    let (asp, _) = self.g.aspect(sig, self.sig_t);
+                // (behind the line; or a little over it at a crawl, having crept up to it: no licence to go on red)
+                if front < line - 0.3 || (front < line + 0.6 && vel < 2.0) {
+                    let (asp, left) = self.g.aspect(sig, self.sig_t);
                     let dist = line - 0.8 - front;
-                    // red: stop. Amber: stop if that takes no more than firm braking
-                    if asp == 0 || (asp == 1 && vel * vel / (2.0 * 3.2) < dist) || box_full {
-                        hold(dist, vel, 0.6, C_SIGNAL, &mut acc, &mut cause);
+                    // red: stop. Amber: stop where firm braking does it, and also where it would not be over the line
+                    // before the red, if it can stop at all (Kobina, 22 Oct 2026: cars "crossing the red light"; going
+                    // on with no time to clear the line was a red run)
+                    let need = vel * vel / (2.0 * dist.max(0.05));
+                    let amber_stop = asp == 1 && (need < 3.2 || ((dist + 0.8) / vel.max(0.1) > left && need < 7.0));
+                    if asp == 0 || amber_stop || box_full {
+                        hold(dist.max(0.0), vel, 0.6, C_SIGNAL, NONE, &mut acc, &mut cause, &mut by);
+                    }
+                }
+            }
+            // ---- and the light at the end of the road beyond, where its stop line is near: a stop line a few metres
+            // past a junction point was seen only from on that road, too late to stop for
+            if nd != NONE {
+                let (ne, ndr) = ((nd >> 1) as usize, (nd & 1) as usize);
+                let sig2 = self.g.esig[ne][ndr];
+                if sig2 != NO_SIG {
+                    let dist = dist_end - half + self.g.esigs[ne][ndr] - 0.8;
+                    if dist < 10.0 + vel * vel / (2.0 * 3.2) {
+                        let (asp, left) = self.g.aspect(sig2, self.sig_t);
+                        let need = vel * vel / (2.0 * dist.max(0.05));
+                        if asp == 0 || (asp == 1 && (need < 3.2 || ((dist + 0.8) / vel.max(0.1) > left && need < 7.0))) {
+                            hold(dist.max(0.0), vel, 0.6, C_SIGNAL, NONE, &mut acc, &mut cause, &mut by);
+                        }
                     }
                 }
             }
@@ -872,7 +1174,15 @@ impl Sim {
             let ctl = self.g.de_ctl[de as usize];
             if ctl & 1 != 0 && !signalled {
                 let n = self.g.end_node(de) as usize;
-                let dstop = len_e - self.g.nrad[n].min(len_e * 0.5) - front;
+                let mut stopd = self.g.nrad[n].min(len_e * 0.5);
+                // (into a roundabout: far enough back that its nose is clear of the ring, which on a shallow merge the
+                // junction's radius was not: the ring's cars stood for it while it gave way to them)
+                if nd != NONE && fl & F_ROUNDABOUT == 0 && self.g.eflags[(nd >> 1) as usize] & F_ROUNDABOUT != 0 {
+                    let (sn, cs) = self.v.bend[i].abs().min(1.5).sin_cos();
+                    let need = (self.g.ehw[(nd >> 1) as usize] + 0.4 + self.v.wid[i] * 0.5 * cs) / sn.max(0.35);
+                    stopd = stopd.max(need).min(len_e * 0.8);
+                }
+                let dstop = len_e - stopd - front;
                 // (the main road says when it will be there from six seconds off: a side road needs about that to get across)
                 let look = if ctl & 2 == 0 { 16.0 + vel * 6.0 } else { 14.0 + vel * 3.2 };
                 if dstop < look && dstop > -2.5 {
@@ -888,27 +1198,32 @@ impl Sim {
                             self.n_prio_step[n] = self.step_no;
                         }
                         if live && !mine && holder != NONE && self.g.de_ctl[holder as usize] & 2 != 0 && dstop > 1.0 {
-                            hold(dstop, vel, 0.8, C_GIVE_WAY, &mut acc, &mut cause);
+                            hold(dstop, vel, 0.8, C_GIVE_WAY, NONE, &mut acc, &mut cause, &mut by);
                         }
                         // and does not drive into a junction it cannot leave: a queue stops short of the side road's
                         // mouth and the gap in the median, so that what turns there is not driven through
                         if box_full && dstop > 0.5 {
-                            hold(dstop, vel, 0.8, C_CAR, &mut acc, &mut cause);
+                            hold(dstop, vel, 0.8, C_CAR, NONE, &mut acc, &mut cause, &mut by);
                         }
                     } else {
                         let fresh = self.step_no.wrapping_sub(self.n_prio_step[n]) <= 1;
                         let clear = !fresh || self.n_prio_eta[n] > 2.8 + through / 6.0;
-                        let patient = jam < 14.0;
+                        // (into a roundabout it does not push in, and enters only with room on the ring beyond it: one that
+                        // pushed in, or stopped on the ring, held up the ring behind it, and the ring was what it waited on)
+                        let into_ring = fl & F_ROUNDABOUT == 0 && self.g.eflags[(nd >> 1) as usize] & F_ROUNDABOUT != 0;
+                        let clear = clear || now - self.v.waved[i] < 0.6;
+                        let patient = jam < 14.0 || into_ring;
                         // (across the line with the junction its own, it goes through with it: the main road brakes for
                         // whoever is crossing)
-                        let go = (!live || mine) && (clear || !patient || (mine && dstop < 0.5)) && !(box_full && dstop > 0.5);
+                        let go = (!live || mine) && (clear || !patient || (mine && dstop < 0.5))
+                            && !((box_full || (into_ring && box_tight)) && dstop > 0.5);
                         if go {
                             if dstop < 7.0 + vel * 1.2 {
                                 self.n_res_de[n] = de;
                                 self.n_res_until[n] = now + through / vel.max(2.5) + 0.4;
                             }
                         } else {
-                            hold(dstop.max(0.0), vel, 0.8, C_GIVE_WAY, &mut acc, &mut cause);
+                            hold(dstop.max(0.0), vel, 0.8, C_GIVE_WAY, NONE, &mut acc, &mut cause, &mut by);
                         }
                     }
                 }
@@ -942,7 +1257,7 @@ impl Sim {
                     let hu = h as usize;
                     let away = self.g.elen[(opp >> 1) as usize] - self.v.s[hu];
                     if self.v.v[hu] > 1.5 && away < 70.0 && away / self.v.v[hu] < 3.8 {
-                        hold(dstop.max(0.0), vel, 0.8, C_GIVE_WAY, &mut acc, &mut cause);
+                        hold(dstop.max(0.0), vel, 0.8, C_GIVE_WAY, h, &mut acc, &mut cause, &mut by);
                     }
                 }
             }
@@ -958,18 +1273,24 @@ impl Sim {
             if !pushing {
                 let contact = jam >= 9.0;
                 let (fe, fnn) = (self.v.fe[i], self.v.fn_[i]);
-                let reach = if contact { half + 1.0 } else { half + 3.0 + vel * 1.1 };
                 let (margin, s0) = if contact { (0.2, 0.3) } else { (0.4, 0.8) };
+                let path_reach = self.path_reach(i);
+                // (and side by side it passes with a hand's breadth to spare, as Accra's drivers do on narrow roads)
+                let widen = if contact { 0.0 } else { 0.08 };
+                // how far through its junction it is: further, it goes first where two are each in the other's way
+                let committed = |s: f32, len: f32, half: f32, from: u32| if from != NONE && s < ARC + half { 100.0 + s } else { s - len };
                 let n = self.vg_n as isize;
-                let pi = ((self.v.x[i] + fe * reach * 0.6 - self.vg_x0) / VCELL) as isize;
-                let pj = ((self.v.y[i] + fnn * reach * 0.6 - self.vg_y0) / VCELL) as isize;
+                let mid = (half + path_reach) * 0.5;
+                let pi = ((self.v.x[i] + fe * mid - self.vg_x0) / VCELL) as isize;
+                let pj = ((self.v.y[i] + fnn * mid - self.vg_y0) / VCELL) as isize;
                 for cj in (pj - 1).max(0)..=(pj + 1).min(n - 1) {
                     for ci in (pi - 1).max(0)..=(pi + 1).min(n - 1) {
                         let c = (cj * n + ci) as usize;
                         for q in self.vg_start[c] as usize..self.vg_start[c + 1] as usize {
                             let j = self.vg_items[q] as usize;
                             let dej = self.v.de[j];
-                            if j == i || !self.v.alive[j] {
+                            // (nor one on another level: a flyover over the road, a road under a bridge)
+                            if j == i || !self.v.alive[j] || (self.v.z[j] - self.v.z[i]).abs() > 2.5 {
                                 continue;
                             }
                             let (sj, hlj) = (self.v.s[j], self.v.len[j] * 0.5);
@@ -987,40 +1308,95 @@ impl Sim {
                             } else if dej == nd && sj > ARC + hlj {
                                 continue; // the road beyond: only one still turning into it
                             }
+                            // (one that gives way to this road where they meet, and has not been given the junction: this
+                            // one goes first. A roundabout's ring fell in behind those waiting to enter it, who waited on the
+                            // ring)
+                            let yields = dej != de && self.g.de_ctl[dej as usize] & 3 == 3 && self.g.de_ctl[de as usize] & 3 == 1
+                                && self.g.end_node(dej) == self.g.end_node(de)
+                                && !(self.n_res_de[self.g.end_node(de) as usize] == dej && self.n_res_until[self.g.end_node(de) as usize] > now);
                             // one of another road bound for the same lane of the same road beyond: whoever is nearer
                             // the junction goes first, and the other falls in behind it, by how much further it has to go
-                            if dej != de && nd != NONE && self.v.next_de[j] == nd && self.v.next_lane[j] == self.v.next_lane[i] && dist_end < 40.0 {
+                            if dej != de && nd != NONE && self.v.next_de[j] == nd && self.v.next_lane[j] == self.v.next_lane[i] && dist_end < 40.0 && !yields {
                                 let dj_end = self.g.elen[(dej >> 1) as usize] - sj;
                                 if dj_end < 40.0 && (dj_end < dist_end || (dj_end == dist_end && j < i)) {
-                                    hold((dist_end - dj_end - half - hlj).max(0.15), vel - self.v.v[j], 1.8, C_CAR, &mut acc, &mut cause);
+                                    hold((dist_end - dj_end - half - hlj).max(0.15), vel - self.v.v[j], 1.8, C_CAR, j as u32, &mut acc, &mut cause, &mut by);
                                 }
                             }
                             let (dx, dy) = (self.v.x[j] - self.v.x[i], self.v.y[j] - self.v.y[i]);
-                            let along = dx * fe + dy * fnn;
-                            if along < 0.5 || along > reach + hlj {
+                            if dx * fe + dy * fnn < -hlj || dx * dx + dy * dy > (half + path_reach + hlj + 2.0) * (half + path_reach + hlj + 2.0) {
                                 continue;
                             }
-                            // the other's box, seen along and across this one's heading
-                            let (fj, gj) = (self.v.fe[j], self.v.fn_[j]);
-                            let (cs, sn) = ((fe * fj + fnn * gj).abs(), (fe * gj - fnn * fj).abs());
-                            let (hl, hw) = (hlj, self.v.wid[j] * 0.5);
-                            let lat = dx * fnn - dy * fe;
-                            if lat.abs() > self.v.wid[i] * 0.5 + sn * hl + cs * hw + margin * 0.6 {
-                                continue;
+                            // the other's body in its own path ahead, along its lane or its turn: how far it can go before
+                            // it would touch it (Kobina, 22 Oct 2026: deadlocks where roads meet. Seen across its heading,
+                            // as it was, two passing each other in their own lanes, or one whose turn took it clear, each
+                            // took the other to be in its way, and both stood there for good)
+                            let Some(gap) = self.path_meets(i, j, path_reach, widen) else { continue };
+                            // (one waiting to come out of a side road with its nose in this one's way: it stops for it and
+                            // waves it out, as drivers do; ignoring it, it drove into it, and waiting with it unsaid, the
+                            // two stood there)
+                            if yields {
+                                self.v.waved[j] = now;
                             }
-                            let gap = along - half - cs * hl - sn * hw;
-                            if i < j && !contact {
-                                // both in each other's way: this one (the lower slot) goes. Not into the other, though:
-                                // it gives no room, but it does not touch (it used to go regardless, and through it)
-                                let (aj, lj) = (-(dx * fj + dy * gj), -(dx * gj - dy * fj));
-                                if aj > 0.5 && aj < hl + 3.0 + self.v.v[j] * 1.1 + half && lj.abs() < hw + sn * half + cs * self.v.wid[i] * 0.5 + 0.25 {
-                                    if gap < 1.2 + vel * 0.5 && lat.abs() < self.v.wid[i] * 0.5 + sn * hl + cs * hw + 0.1 {
-                                        hold(gap - 0.2, vel, 0.3, C_GIVE_WAY, &mut acc, &mut cause);
-                                    }
+                            // both in each other's way: the one further through its junction goes (the lower slot where
+                            // they are even), the other waits for it, so that one of two always gets by (each giving the
+                            // other room, both stood for good: a pair merging into one road, two crossing roads that meet
+                            // with no junction between them)
+                            let rj = self.path_reach(j);
+                            if self.path_meets(j, i, rj, widen).is_some() {
+                                // (measured: the one plainly ahead of the other going first instead drove more of them
+                                // into each other, 396 to 440 and 88 to 151 at two places in 300 s)
+                                let ci = committed(s, len_e, half, self.v.from_de[i]);
+                                let cj = committed(sj, self.g.elen[(dej >> 1) as usize], hlj, self.v.from_de[j]);
+                                if ci > cj || (ci == cj && i < j) {
+                                    // (measured: letting it squeeze by only as far as a little closer than it would choose
+                                    // left as many pairs stuck, and more vehicles in each other, as it going on)
                                     continue;
                                 }
                             }
-                            hold(gap - margin, vel, s0, C_GIVE_WAY, &mut acc, &mut cause);
+                            hold(gap - margin, vel, s0, C_GIVE_WAY, j as u32, &mut acc, &mut cause, &mut by);
+                        }
+                    }
+                }
+            }
+            // ---- anyone of the crowd in its path, its body exactly (crowd.rs): who the lists of people on its roads miss (one
+            // waiting at a corner its turn cuts, one stepping out of a market), held back for as for someone crossing
+            if !pushing {
+                let reach = self.path_reach(i);
+                let path = self.path_of(i);
+                if let Some(gap) = self.crowd_in_path(i, reach, &path) {
+                    let before = acc;
+                    hold(gap - 0.4, vel, 0.5, C_PERSON, NONE, &mut acc, &mut cause, &mut by);
+                    if acc < before {
+                        person = NONE;
+                    }
+                }
+            }
+            // ---- the game's player, its vehicles and whoever it has knocked down (game.rs): in its way along its path,
+            // held back for as for a car, at their speed along it (and gone round where the road has another lane)
+            let mut game_held = false;
+            // (standing in its lane on a road of one lane each way, gone round over the middle at a crawl when nobody
+            // comes, as for someone walking in the road: game.rs game_round)
+            let game_pass = if self.gm.n > 0 { self.game_round(i) } else { None };
+            if let Some((_, gap)) = game_pass {
+                let cap = 3.0 + gap.max(0.0) * 0.3;
+                if vel > cap {
+                    let a = ((cap - vel) * 0.8).max(-3.0);
+                    if a < acc {
+                        acc = a;
+                        cause = C_CAR;
+                    }
+                }
+            } else if self.gm.n > 0 {
+                let reach = (12.0 + vel * 2.6 + vel * vel / 6.0).min(70.0);
+                if let Some((gap, va)) = self.game_ahead(i, reach) {
+                    let before = acc;
+                    hold(gap, vel - va, 2.0, C_CAR, NONE, &mut acc, &mut cause, &mut by);
+                    game_held = acc < before && va < 1.5;
+                    if acc < -3.4 && vel > 3.5 && now > self.v.honk_t[i] && now - self.last_honk > 2.5 {
+                        self.v.honk_t[i] = now + 5.0 + 9.0 * self.rng.f();
+                        if self.rng.f() < 0.4 {
+                            self.last_honk = now;
+                            self.honk(i);
                         }
                     }
                 }
@@ -1032,7 +1408,7 @@ impl Sim {
                 if self.v.dwell[i] > 0.0 {
                     self.v.dwell[i] -= dt;
                     pulling = true;
-                    hold(0.1, vel, 0.3, C_DWELL, &mut acc, &mut cause);
+                    hold(0.1, vel, 0.3, C_DWELL, NONE, &mut acc, &mut cause, &mut by);
                     if self.v.dwell[i] <= 0.0 {
                         self.v.halt[i] = -1.0;
                     }
@@ -1040,7 +1416,7 @@ impl Sim {
                     self.v.halt[i] = -1.0;
                 } else {
                     pulling = gap < 34.0;
-                    hold(gap.max(0.0), vel, 0.3, C_DWELL, &mut acc, &mut cause);
+                    hold(gap.max(0.0), vel, 0.3, C_DWELL, NONE, &mut acc, &mut cause, &mut by);
                     if gap < 1.5 && vel < 0.5 {
                         self.v.dwell[i] = 6.0 + 9.0 * self.rng.f();
                         self.stop_exchange(e, self.v.halt_k[i] as usize);
@@ -1087,6 +1463,9 @@ impl Sim {
                 && (dist_end > 45.0 || (for_turn && dist_end > ARC + 2.0))
             {
                 let slow = lead != NONE && cause == C_CAR && self.v.v[lead as usize] < v0 * 0.65 && vel < v0 * 0.85;
+                // (held by something of the game's standing in its lane: out round it, into any gap worth having)
+                let round = game_held && vel < v0 * 0.85;
+                let slow = slow || round;
                 let dir: i32 = if for_turn { if turn_lane < lane as i32 { -1 } else { 1 } }
                     else if turn_lane >= 0 { 0 }                    // in its lane for the turn: it stays there
                     else if slow { if lane > 0 { -1 } else { 1 } } else if lane + 1 < lanes_here && self.rng.f() < 0.2 { 1 } else { 0 };
@@ -1117,7 +1496,7 @@ impl Sim {
                         guard += 1;
                     }
                     // (for a turn any gap that takes it will do; to pass, only one worth having)
-                    let better = if for_turn { true } else if slow { va > self.v.v[lead as usize] + 1.0 || ga > 35.0 } else { ga > 45.0 };
+                    let better = if for_turn { true } else if round { ga > 12.0 } else if slow { va > self.v.v[lead as usize] + 1.0 || ga > 35.0 } else { ga > 45.0 };
                     let (need_a, need_b) = if for_turn { (2.5 + vel * 0.5, 2.5 + vb * 0.6) } else { (5.0 + vel * 0.9, 4.0 + vb * 0.9) };
                     if better && ga > need_a && gb > need_b {
                         let old = self.g.lane_at(de, lane, s);
@@ -1137,13 +1516,24 @@ impl Sim {
                     }
                 }
             }
-            // ---- people (and dogs) crossing this edge, or the next
+            // ---- people (and dogs) crossing this edge, or the next, and walking along its carriageway
             let lane = self.v.lane[i];
-            let right = self.g.lane_at(de, lane, s) + self.v.shift[i] + self.v.pull[i];
+            let base = self.g.lane_at(de, lane, s) + self.v.shift[i] + self.v.pull[i];
+            let right = base + self.v.dodge[i];
             let clear = self.v.wid[i] * 0.5 + 0.75;
             let look = 10.0 + vel * 2.6 + vel * vel / (2.0 * 3.0);
+            // (one walking along the road: passed with this much room to the side, more the faster; how far it may move
+            // over for them, in its lane, and on a road of one lane each way across the middle where nobody comes the
+            // other way; and the move it wants this step)
+            let pass_clear = self.v.wid[i] * 0.5 + 0.55 + vel * 0.03;
+            let lw = self.g.lane_w(e);
+            let (lanes_f, lanes_b) = (self.g.lanes(de), self.g.lanes(de ^ 1));
+            let mut left_room = (lw * 0.5 - self.v.wid[i] * 0.5 - 0.1).max(0.0);
+            let right_room = (self.g.ehw[e] - (base + self.v.wid[i] * 0.5) - 0.15).max(0.0);
+            let mut over_middle: Option<bool> = None;
+            let mut dodge_want = 0.0f32;
             for hop in 0..2 {
-                let (ce, cd, base, lr) = if hop == 0 { (e, d, -front, right) } else {
+                let (ce, cd, base_g, lr) = if hop == 0 { (e, d, -front, right) } else {
                     if nd == NONE || dist_end > look { break }
                     ((nd >> 1) as usize, (nd & 1) as usize, dist_end - half, self.g.lane_at(nd, self.v.next_lane[i], 0.0))
                 };
@@ -1154,12 +1544,52 @@ impl Sim {
                     let (ps, pq, pv) = (self.p.cs[ku], self.p.cq[ku], self.p.cvq[ku]);
                     // along and to the right of this direction of travel
                     let (along, lat, lv) = if cd == 0 { (ps, -pq, -pv) } else { (cl - ps, pq, pv) };
-                    let gap = base + along;
-                    if gap > -0.5 && gap < look {
+                    let gap = base_g + along;
+                    let walking = self.p.state[ku] != S_CROSS;
+                    if walking && hop == 0 && gap > -half * 2.0 && gap < look {
+                        // walking along the road: round them, or behind them
                         let rel = lat - lr;
-                        if rel.abs() < clear || (rel * lv < 0.0 && rel.abs() < clear + lv.abs() * 2.2) {
+                        if rel.abs() < pass_clear {
+                            // the move over that passes them (left of them if they are right of its middle)
+                            let need = if rel > 0.0 { lat - pass_clear - base } else { lat + pass_clear - base };
+                            let mut ok = need <= right_room && need >= -left_room;
+                            if !ok && need < 0.0 && lanes_f == 1 && lanes_b >= 1 && lane == 0 {
+                                // (across the middle, where the way ahead is free of anyone coming)
+                                let free = *over_middle.get_or_insert_with(|| self.oncoming_clear(de, s, gap.max(0.0) + half * 2.0 + 12.0, vel));
+                                if free {
+                                    left_room += lw * 0.75;
+                                    ok = need >= -left_room;
+                                }
+                            }
+                            if ok {
+                                if need.abs() > dodge_want.abs() {
+                                    dodge_want = need;
+                                }
+                                // (and not past them fast: a walking pace and some, as close as they are)
+                                let cap = 3.5 + gap.max(0.0) * 0.35;
+                                if vel > cap && gap < 25.0 {
+                                    let a = ((cap - vel) * 0.8).max(-3.0);
+                                    if a < acc {
+                                        acc = a;
+                                        cause = C_PERSON;
+                                        by = NONE;
+                                        person = k;
+                                    }
+                                }
+                            } else if gap > -0.5 {
+                                let before = acc;
+                                hold(gap - 2.0, vel, 0.8, C_PERSON, NONE, &mut acc, &mut cause, &mut by);
+                                if acc < before {
+                                    person = k;
+                                }
+                            }
+                        }
+                    } else if !walking && gap > -0.5 && gap < look {
+                        // crossing: waits until they are clear of it by a stride, and goes behind them, not at them
+                        let rel = lat - lr;
+                        if rel.abs() < clear + 0.3 || (rel * lv < 0.0 && rel.abs() < clear + 0.3 + lv.abs() * 2.2) {
                             let before = acc;
-                            hold(gap - 1.6, vel, 0.6, C_PERSON, &mut acc, &mut cause);
+                            hold(gap - 1.6, vel, 0.6, C_PERSON, NONE, &mut acc, &mut cause, &mut by);
                             if acc < before {
                                 person = k;
                             }
@@ -1168,9 +1598,31 @@ impl Sim {
                     k = self.p.cnext[ku];
                 }
             }
+            if let (Some((need, _)), true) = (game_pass, dodge_want == 0.0) {
+                dodge_want = need;
+            }
+            // a road too narrow for two to pass in their lanes (a bus and a car on a lane each of 1.8 m): with someone
+            // coming the other way near, over to its own edge and onto the verge as far as it must, as Accra's drivers
+            // do (they used to pass through each other). Someone walking there comes first (the walkers on the verge
+            // are on the drivers' list): it goes round them, or behind them
+            if dodge_want == 0.0 && lanes_f == 1 && lanes_b >= 1 && lane == 0 {
+                if let Some(wj) = self.oncoming_near(de, s, 30.0 + vel * 2.0) {
+                    let need = (self.v.wid[i] + wj) * 0.5 + 0.25 - lw;
+                    if need > 0.0 {
+                        dodge_want = need.min(right_room + 0.6);
+                    }
+                }
+            }
+            // the move over for someone walking on the road, by distance as a pull is (and back when they are passed)
+            let ds = vel * dt;
+            let want = ((dodge_want - self.v.dodge[i]) * 0.25).clamp(-0.14, 0.14);
+            self.v.dodge_k[i] += (want - self.v.dodge_k[i]).clamp(-0.035 * ds, 0.035 * ds);
+            self.v.dodge[i] += self.v.dodge_k[i] * ds;
+            self.v.lat_k[i] += self.v.dodge_k[i];
             // ---- move
             let acc = acc.clamp(-8.5, amax);
             self.v.why[i] = cause;
+            self.v.by[i] = by;
             let nv = (vel + acc * dt).max(0.0);
             let ns = s + (vel + nv) * 0.5 * dt;
             self.v.v[i] = nv;
@@ -1231,7 +1683,7 @@ impl Sim {
             // its wheels: turned by the way it has come, and the front pair steered as the heading turns (the angle
             // a wheelbase makes of the path's bend), eased so a kink in the lane does not flick them
             let ds = self.v.v[i] * dt;
-            let k = self.v.kind[i] as usize;
+            let k = self.v.model[i] as usize;
             let v = &mut self.v;
             v.spin[i] += ds / self.model_wr[k];
             if v.spin[i] > 16.0 * core::f32::consts::TAU {

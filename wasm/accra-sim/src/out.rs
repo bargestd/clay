@@ -4,9 +4,10 @@
 //! thread touches nothing per entity. What cannot be in view is left out here. src/npc/layout.ts mirrors the layout.
 
 use crate::birds::{B_GROUND, B_TRANSIT, SP_EGRET};
-use crate::ped::{K_STAND, K_STRAY, PF_DOG};
+use crate::ped::{K_STAND, K_STRAY, PF_DOG, PF_GAME};
 use crate::util::{hash32, turn, unit};
-use crate::{Sim, N_MODEL};
+use crate::{Sim, M_MOTO, M_PICKUP, N_MODEL};
+use crate::veh::VF_TAXI;
 
 pub const H_TIME: usize = 1;
 pub const H_OX: usize = 2;
@@ -19,19 +20,33 @@ pub const H_BIRD: usize = 8;
 pub const H_VEH_RUN: usize = 10;
 pub const H_PED_RUN: usize = 12;
 pub const H_BATCH: usize = 16;
-/// (after the groups' starts and counts, two floats a group: with sixteen people variants those run to float 154)
-pub const H_EVENT: usize = 192;
+/// (after the groups' starts and counts, two floats a group: with sixteen people variants and 40 vehicle models those
+/// run to float 402)
+pub const H_EVENT: usize = 404;
 
 pub const B_VEH_NEAR: usize = 0;
-pub const B_VEH_MID: usize = N_MODEL;
-pub const B_VEH_FAR: usize = 2 * N_MODEL;
+/// the converted cars' outer level, beyond Cfg::veh_outer to the near level's end (Quality.lifeCarOuter; the built
+/// models draw their near level in these groups too); between the near and the middle groups, so "below B_VEH_MID" is
+/// still every vehicle drawn near (the drivers, the headlights)
+pub const B_VEH_OUT: usize = N_MODEL;
+pub const B_VEH_MID: usize = 2 * N_MODEL;
+pub const B_VEH_FAR: usize = 3 * N_MODEL;
 pub const B_PED: usize = B_VEH_FAR + 1;
 /// a people variant's groups: near, middle, far, close (the close level is the Sketchfab people's: ped.rs VK_CLOSE)
 pub const PED_LEVELS: usize = 4;
 pub const B_DOG: usize = B_PED + PED_LEVELS * crate::MAX_VARIANT;
 pub const B_LEASH: usize = B_DOG + 2;
 pub const B_BIRD: usize = B_LEASH + 1;
-pub const N_BATCH: usize = B_BIRD + 1;
+/// the drivers (src/npc/driver.ts): copies of the records of the moving vehicles within Cfg::driver_r and in view, the
+/// men's and the women's at the people's near level, then the same at their middle level (beyond the people's near
+/// range), so each of their draws sees only its own
+pub const B_DRV_M: usize = B_BIRD + 1;
+pub const B_DRV_F: usize = B_BIRD + 2;
+pub const B_DRV_M1: usize = B_BIRD + 3;
+pub const B_DRV_F1: usize = B_BIRD + 4;
+pub const N_BATCH: usize = B_DRV_F1 + 1;
+/// drivers at most (src/npc/layout.ts DRV_CAP)
+pub const DRV_CAP: usize = 48;
 const _: () = assert!(H_BATCH + 2 * N_BATCH <= H_EVENT && H_EVENT + 4 * 8 <= 1024);
 
 const VEH_TEXELS: usize = 3;
@@ -54,14 +69,18 @@ impl Sim {
         let detail = self.cfg.detail;
         // ---- vehicles: which group each is in
         let (near, mid) = match detail { 0 => (0.0f32, 0.0f32), 1 => (0.0, 110.0), 2 => (42.0, 170.0), _ => (65.0, 260.0) };
+        // (within `outer` the near level, beyond it to `near` the outer one: Quality.lifeCarOuter, 0 = none)
+        let outer = if self.cfg.veh_outer > 0.0 { self.cfg.veh_outer.min(near) } else { near };
+        // (where a driver is drawn at the people's near level: their near range, below)
+        let dnear = match detail { 0 | 1 => 0.0f32, 2 => 13.0, _ => 20.0 };
         for i in 0..self.v.hi {
             let mut b = SKIP;
             if self.v.alive[i] {
                 let (x, y, z) = (self.v.x[i], self.v.y[i], self.v.z[i]);
                 if cam.sees(x, y, z + 1.0, 9.0) {
                     let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
-                    let m = self.v.kind[i] as usize;
-                    let k = if d2 < near * near { B_VEH_NEAR + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
+                    let m = self.v.model[i] as usize;
+                    let k = if d2 < outer * outer { B_VEH_NEAR + m } else if d2 < near * near { B_VEH_OUT + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
                     count[k] += 1;
                     b = k as u16;
                 }
@@ -75,8 +94,9 @@ impl Sim {
             let (x, y, z) = (self.k.x[k], self.k.y[k], self.k.z[k]);
             if cam.sees(x, y, z + 1.0, 9.0) {
                 let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
-                let m = self.k.kind[k] as usize;
-                let g = if d2 < (near * near).min(900.0) { B_VEH_NEAR + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
+                let m = self.k.model[k] as usize;
+                let pn = (near * near).min(900.0);
+                let g = if d2 < (outer * outer).min(pn) { B_VEH_NEAR + m } else if d2 < pn { B_VEH_OUT + m } else if d2 < mid * mid { B_VEH_MID + m } else { B_VEH_FAR };
                 count[g] += 1;
                 b = g as u16;
             }
@@ -111,11 +131,29 @@ impl Sim {
                     o[6] = -(v.y[i] - oy);
                     o[7] = h;
                     o[8] = v.col[i];
-                    o[9] = (v.flags[i] & 3) as f32 + night + v.kind[i] as f32 * 8.0;
+                    o[9] = (v.flags[i] & 3) as f32 + night + v.model[i] as f32 * 8.0;
                     // the climb and the steering in one number (whole part: the slope in 4000ths about 2000; fraction: the
                     // steering about a half), then how far the wheels have turned
                     o[10] = ((v.slope[i] + 0.5) * 4000.0).round().clamp(0.0, 4000.0) + (v.steer[i] / 1.4 + 0.5).clamp(0.002, 0.998);
                     o[11] = v.spin[i];
+                    // a driver at its wheel: a near vehicle (not the okada, whose rider is its own) within the drivers'
+                    // range and in the view's cone itself (not only within the 30 m everything is kept in); a private
+                    // car's driver is a woman one time in three
+                    let m = v.kind[i];
+                    if (b as usize) < B_VEH_MID && m != M_MOTO && self.drv.len() < DRV_CAP {
+                        let (dx, dy, dz) = (v.x[i] - cam.x, v.y[i] - cam.y, v.z[i] + 1.2 - cam.z);
+                        let d2 = dx * dx + dy * dy + dz * dz;
+                        let dr = self.cfg.driver_r;
+                        if d2 < dr * dr {
+                            let d = d2.sqrt().max(0.1);
+                            if dx * cam.fx + dy * cam.fy + dz * cam.fz > (cam.cos_half - 3.5 / d - 0.04) * d {
+                                let woman = m <= M_PICKUP && v.flags[i] & VF_TAXI == 0 && hash32(v.col[i].to_bits()) % 3 == 0;
+                                // (the people's levels: the near one within its range, the middle one beyond)
+                                let far = d2 > dnear * dnear;
+                                self.drv.push((k as u32) << 2 | (far as u32) << 1 | woman as u32);
+                            }
+                        }
+                    }
                 }
             }
             v.ox[i] = v.x[i];
@@ -142,9 +180,11 @@ impl Sim {
                 o[6] = o[2];
                 o[7] = o[3];
                 o[8] = p.col[k];
-                o[9] = (p.flags[k] & 2) as f32 + p.kind[k] as f32 * 8.0; // lamps out
+                o[9] = (p.flags[k] & 2) as f32 + p.model[k] as f32 * 8.0; // lamps out
                 o[10] = 2000.5; // level, wheels straight
-                o[11] = p.col[k] * 0.37 % 6.2832; // its wheels as they happened to stop
+                // its wheels as they happened to stop, below zero: a parked car (a moving one's turn is never below
+                // zero), which has nobody at the wheel (src/npc/driver.ts)
+                o[11] = -1.0 - p.col[k] * 0.37 % 6.2832;
             }
         }
         // ---- people, then dogs (strays, and the ones on a leash), in records of one size
@@ -156,7 +196,8 @@ impl Sim {
         let dog_cap = self.cfg.dog_cap;
         for i in 0..self.p.hi {
             let mut b = SKIP;
-            if self.p.alive[i] {
+            // (not someone the game holds: it draws them itself, game.rs)
+            if self.p.alive[i] && self.p.flags[i] & PF_GAME == 0 {
                 let (x, y, z) = (self.p.x[i], self.p.y[i], self.p.z[i]);
                 if cam.sees(x, y, z + 1.0, 2.5) {
                     let d2 = (x - cam.x).powi(2) + (y - cam.y).powi(2) + (z - cam.z).powi(2);
@@ -356,7 +397,7 @@ impl Sim {
                         let (across, back) = if f.species == SP_EGRET {
                             (if b & 1 == 0 { rank } else { -rank } * 1.7, rank * 2.0)
                         } else {
-                            ((unit(h >> 3) - 0.5) * 11.0, unit(h >> 7) * 12.0)
+                            ((unit(h.rotate_right(3)) - 0.5) * 11.0, unit(h.rotate_right(7)) * 12.0)
                         };
                         o[5] = f.t0;
                         o[6] = across;
@@ -364,19 +405,40 @@ impl Sim {
                     }
                     _ => {
                         o[5] = f.t0 + b as f32 * 1.9;
-                        o[6] = f.a * (0.75 + 0.5 * unit(h >> 5));
+                        o[6] = f.a * (0.75 + 0.5 * unit(h.rotate_right(5)));
                         o[7] = b as f32 * 11.0;
                     }
                 }
                 o[8] = f.a;
                 o[9] = f.b;
                 o[10] = tint;
-                o[11] = f.species as f32 + (0.85 + 0.3 * unit(h >> 9)) * 0.25;
+                o[11] = f.species as f32 + (0.85 + 0.3 * unit(h.rotate_right(9))) * 0.25;
                 k += BIRD_TEXELS * 4;
                 nb += 1;
             }
         }
         count[B_BIRD] = nb;
+        // ---- the drivers: their vehicles' records copied after the birds, a group a sex a level
+        let mut at = k / 4;
+        for (key, b) in [(0u32, B_DRV_M), (1u32, B_DRV_F), (2u32, B_DRV_M1), (3u32, B_DRV_F1)] {
+            start[b] = at;
+            let mut n = 0;
+            for q in 0..self.drv.len() {
+                let e = self.drv[q];
+                if e & 3 != key {
+                    continue;
+                }
+                let (src, dst) = ((e >> 2) as usize, at * 4);
+                if dst + VEH_TEXELS * 4 > len {
+                    break;
+                }
+                self.out.copy_within(src..src + VEH_TEXELS * 4, dst);
+                at += VEH_TEXELS;
+                n += 1;
+            }
+            count[b] = n;
+        }
+        self.drv.clear();
         // ---- header
         let o = &mut self.out;
         o[0] = 1.0;

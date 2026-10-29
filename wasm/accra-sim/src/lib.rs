@@ -9,12 +9,15 @@
 //! crosses the wasm boundary.
 
 mod birds;
+mod crowd;
 mod flow;
+pub mod game;
 pub mod graph;
 mod out;
 mod park;
 mod ped;
 mod placed;
+mod sound;
 pub mod util;
 mod veh;
 
@@ -24,8 +27,14 @@ use wasm_bindgen::prelude::*;
 
 /// the simulation step (s)
 pub const STEP: f32 = 0.05;
-/// vehicle models, by role (src/npc/assets.ts keeps the same order)
-pub const N_MODEL: usize = 8;
+/// vehicle roles (how a vehicle behaves: its lanes, stops, pace and horn), each with its own built model in the first
+/// N_ROLE model slots, in this order (src/npc/assets.ts keeps the same); the converted cars come after them, each
+/// playing one of the roles (src/npc/layout.ts MODELS)
+pub const N_ROLE: usize = 8;
+/// model slots (40 since 28 Oct 2026: the eight built ones, the G-wagon and the Cybertruck, and Kobina's low-poly picks)
+pub const N_MODEL: usize = 40;
+/// a model's numbers from the page: length, width, wheel radius, role, how common among its role's (0 = never)
+pub const MODEL_STRIDE: usize = 5;
 pub const M_SEDAN: u8 = 0;
 pub const M_HATCH: u8 = 1;
 pub const M_SUV: u8 = 2;
@@ -36,7 +45,7 @@ pub const M_BUS: u8 = 6;
 pub const M_MOTO: u8 = 7;
 /// people variants a preset can show, and animation clips (src/npc/assets.ts CLIPS, same order)
 pub const MAX_VARIANT: usize = 16;
-pub const N_CLIP: usize = 20;
+pub const N_CLIP: usize = 40;
 
 #[derive(Default, Clone, Copy)]
 pub struct Cam {
@@ -88,6 +97,12 @@ pub struct Cfg {
     pub park_cap: usize,
     /// within this many metres a Sketchfab person is drawn at the close level (Quality.lifeClose; 0 = never)
     pub ped_close: f32,
+    /// within this many metres the moving vehicles' drivers are drawn (Quality.lifeDriver; 0 = none): out.rs copies
+    /// those vehicles' records into the drivers' groups
+    pub driver_r: f32,
+    /// beyond this many metres the converted cars are drawn at their outer level, to the near level's end
+    /// (Quality.lifeCarOuter; 0 = none): out.rs B_VEH_OUT
+    pub veh_outer: f32,
 }
 
 #[wasm_bindgen]
@@ -107,6 +122,13 @@ pub struct Sim {
     pub(crate) model_len: [f32; N_MODEL],
     pub(crate) model_wid: [f32; N_MODEL],
     pub(crate) model_wr: [f32; N_MODEL],
+    pub(crate) model_role: [u8; N_MODEL],
+    pub(crate) model_w: [f32; N_MODEL],
+    /// how often each model is the one a taxi is (the editor's vehicles' viewer: set_model_taxi), and their sum (0: a
+    /// taxi is a sedan or a hatchback by the models' weights, as built)
+    pub(crate) taxi_w: [f32; N_MODEL],
+    pub(crate) taxi_sum: f32,
+    pub(crate) role_w: [f32; N_ROLE],
     /// clip rows, lengths (frames) and strides (m a cycle; 0 = not a walk)
     pub(crate) clip: [[f32; 3]; N_CLIP],
     /// per people variant: 1 = a woman, and its walk clip
@@ -158,9 +180,56 @@ pub struct Sim {
     pub(crate) events: [[f32; 4]; 8],
     pub(crate) last_honk: f32,
     pub(crate) scratch: Vec<u16>,
+    /// the drivers drawn this snapshot: where their vehicle's record is (texel x 4) and their sex in the low bit (out.rs)
+    pub(crate) drv: Vec<u32>,
     pub(crate) honks: u32,
     /// the far tier: dots on the major roads beyond the simulated radius (flow.rs)
     pub(crate) flow: flow::Flow,
+    /// the game's player and what it has in the street, and the near list it is given (game.rs)
+    pub(crate) gm: game::GameLink,
+    /// everyone's place in a grid, and the offsets they keep from each other (crowd.rs)
+    pub(crate) cw: crowd::Crowd,
+    /// the vehicles heard from the camera (sound.rs)
+    pub(crate) snd: sound::Sound,
+}
+
+impl Sim {
+    /// a model for a vehicle of this role, by the models' weights (the role's own built one where no model has any)
+    pub(crate) fn pick_model(&self, role: u8, h: u32) -> u8 {
+        let total = self.role_w[role as usize];
+        if total <= 0.0 {
+            return role;
+        }
+        let u = (h >> 8) as f32 * (1.0 / 16_777_216.0) * total;
+        let mut acc = 0.0;
+        for m in 0..N_MODEL {
+            if self.model_role[m] == role && self.model_w[m] > 0.0 {
+                acc += self.model_w[m];
+                if u < acc {
+                    return m as u8;
+                }
+            }
+        }
+        role
+    }
+
+    /// the model a taxi is, by the taxis' weights (None: none set; a sedan or a hatchback then)
+    pub(crate) fn pick_taxi(&self, h: u32) -> Option<u8> {
+        if self.taxi_sum <= 0.0 {
+            return None;
+        }
+        let u = (h >> 8) as f32 * (1.0 / 16_777_216.0) * self.taxi_sum;
+        let mut acc = 0.0;
+        for m in 0..N_MODEL {
+            if self.taxi_w[m] > 0.0 {
+                acc += self.taxi_w[m];
+                if u < acc {
+                    return Some(m as u8);
+                }
+            }
+        }
+        None
+    }
 }
 
 #[wasm_bindgen]
@@ -179,16 +248,29 @@ impl Sim {
             veh_cap: c(0) as usize, veh_radius: c(1), ped_cap: c(2) as usize, ped_radius: c(3), bird_cap: c(4) as usize,
             detail: c(5) as usize, tex_w: (c(6) as usize).max(64), tex_rows: (c(7) as usize).max(2),
             n_variant: (c(8) as usize).clamp(1, MAX_VARIANT), dog_cap: c(9) as usize, veh_agl: c(10), ped_agl: c(11),
-            park_cap: c(12) as usize, ped_close: c(15),
+            park_cap: c(12) as usize, ped_close: c(15), driver_r: c(16), veh_outer: c(17),
         };
-        // a model's length, width and wheel radius
+        // a model's length, width and wheel radius, its role and weight (a role's own model alone where none is given)
         let mut model_len = [4.6; N_MODEL];
         let mut model_wid = [1.8; N_MODEL];
         let mut model_wr = [0.32; N_MODEL];
-        for m in 0..N_MODEL.min(models.len() / 3) {
-            model_len[m] = models[m * 3];
-            model_wid[m] = models[m * 3 + 1];
-            model_wr[m] = models[m * 3 + 2].max(0.1);
+        let mut model_role = [0u8; N_MODEL];
+        let mut model_w = [0.0f32; N_MODEL];
+        let mut role_w = [0.0f32; N_ROLE];
+        for m in 0..N_ROLE {
+            model_role[m] = m as u8;
+            model_w[m] = 1.0;
+        }
+        for m in 0..N_MODEL.min(models.len() / MODEL_STRIDE) {
+            let o = m * MODEL_STRIDE;
+            model_len[m] = models[o];
+            model_wid[m] = models[o + 1];
+            model_wr[m] = models[o + 2].max(0.1);
+            model_role[m] = (models[o + 3].max(0.0) as usize).min(N_ROLE - 1) as u8;
+            model_w[m] = models[o + 4].max(0.0);
+        }
+        for m in 0..N_MODEL {
+            role_w[model_role[m] as usize] += model_w[m];
         }
         let mut clip = [[0.0, 30.0, 0.0]; N_CLIP];
         for k in 0..N_CLIP.min(clips.len() / 3) {
@@ -213,7 +295,7 @@ impl Sim {
             vg_n, vg_x0: 0.0, vg_y0: 0.0, vg_start: vec![0; vg_n * vg_n + 1], vg_fill: vec![0; vg_n * vg_n], vg_items: vec![0; cfg.veh_cap + 1],
             w_live: vec![0; g.wx.len() / 32 + 1],
             rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
-            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), var_w: [1.0; MAX_VARIANT], var_print: [1.0; MAX_VARIANT], beach_share: 0.3,
+            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), var_w: [1.0; MAX_VARIANT], var_print: [1.0; MAX_VARIANT], beach_share: 0.3,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
             n_res_de: vec![NONE; nn], n_res_until: vec![0.0; nn], n_prio_eta: vec![0.0; nn], n_prio_step: vec![0; nn],
@@ -223,7 +305,8 @@ impl Sim {
             b: birds::Birds::new(cfg.bird_cap),
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), g,
+            drv: Vec::with_capacity(crate::out::DRV_CAP),
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap), snd: sound::Sound::new(), g,
         }
     }
 
@@ -270,11 +353,24 @@ impl Sim {
     pub fn birds(&self) -> usize { self.b.count() }
     pub fn honks(&self) -> u32 { self.honks }
 
+    /// The engines heard (sound.rs, src/sound/bus.ts): how many at most and how far (m); 0 none
+    pub fn sound_set(&mut self, k: usize, reach: f32) {
+        self.snd.k = k.min(sound::SND_CAP);
+        self.snd.reach = reach;
+    }
+    /// after a step: the engine records for where the camera is, read at `sound_ptr` (SND_CAP x SND_REC floats)
+    pub fn sound(&mut self) { self.sound_pass() }
+    pub fn sound_ptr(&self) -> *const f32 { self.snd.out.as_ptr() }
+    pub fn sound_len(&self) -> usize { self.snd.out.len() }
+
     /// Signals set while the game runs (placed.rs): what a traffic light at (x, y) would control, then its stop lines
     /// and timing, or taken away
     pub fn signal_probe(&self, x: f32, y: f32, reach: f32) -> Vec<f32> { self.g.signal_probe(x, y, reach) }
     pub fn signal_set(&mut self, des: &[u32], stops: &[f32], timing: &[f32]) { self.g.signal_set(des, stops, timing) }
     pub fn signal_clear(&mut self, des: &[u32]) { self.g.signal_clear(des) }
+    pub fn signal_off(&mut self, des: &[u32], off: bool) { self.g.signal_off(des, off) }
+    /// the city's signals' timing as the game's lights show it (false: the lane graph's signals are not signals.json's)
+    pub fn signal_city(&mut self, timing: &[f32], amber: f32, all_red: f32) -> bool { self.g.signal_city(timing, amber, all_red) }
 
     /// Advance by `dt` seconds of game time (whole steps, at most three) and write the snapshot. `sig_t` is the
     /// signals' clock. The camera: position (east, north, height), velocity, view direction (east, north, up), the
@@ -291,6 +387,28 @@ impl Sim {
             self.hair_w[sex] = if ws.iter().sum::<u32>() > 0 { [ws[0], ws[1], ws[2], ws[3], ws[4], ws[5], ws[6], ws[7]] }
                 else if sex == 0 { ped::HAIR_M } else { ped::HAIR_F };
         }
+    }
+
+    /// How common each vehicle model is among its role's from now on (vehicles that appear after this): a weight per
+    /// model slot (the editor's vehicles' viewer; src/npc/carEdits.ts). Fewer than N_MODEL: the rest as they are.
+    pub fn set_model_weights(&mut self, w: &[f32]) {
+        for m in 0..N_MODEL.min(w.len()) {
+            self.model_w[m] = w[m].max(0.0);
+        }
+        self.role_w = [0.0; N_ROLE];
+        for m in 0..N_MODEL {
+            self.role_w[self.model_role[m] as usize] += self.model_w[m];
+        }
+    }
+
+    /// How often each vehicle model is the one a taxi is, from now on: a weight per model slot (0: never a taxi; the
+    /// editor's vehicles' viewer, src/npc/carEdits.ts). None above zero: a taxi a sedan or a hatchback, as built.
+    pub fn set_model_taxi(&mut self, w: &[f32]) {
+        self.taxi_w = [0.0; N_MODEL];
+        for m in 0..N_MODEL.min(w.len()) {
+            self.taxi_w[m] = w[m].max(0.0);
+        }
+        self.taxi_sum = self.taxi_w.iter().sum();
     }
 
     /// A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
@@ -320,7 +438,8 @@ impl Sim {
             self.warm = 2.5;
         }
         self.last_cam = (cx, cy);
-        let steps = ((dt / STEP + 0.5) as u32).clamp(1, 3);
+        // (no time at all: the freeze frame; nothing moves, the snapshot is written again for where the camera looks)
+        let steps = if dt > 0.0 { ((dt / STEP + 0.5) as u32).clamp(1, 3) } else { 0 };
         self.sig_t = sig_t;
         for _ in 0..steps {
             self.t += STEP;
@@ -354,6 +473,13 @@ impl Sim {
             if self.cfg.bird_cap > 0 {
                 self.step_birds();
             }
+        }
+        // (the vehicles and people near the game's player, while it has one in the street: game.rs)
+        if self.gm.n > 0 {
+            self.game_near();
+        } else {
+            self.gm.near[0] = 0.0;
+            self.gm.near[1] = 0.0;
         }
         self.write_out();
         steps
@@ -434,6 +560,90 @@ impl Sim {
     /// the people's slots in use (examples/lanecheck.rs)
     pub fn ped_hi(&self) -> usize { self.p.hi }
 
+    /// a vehicle on the road: its directed edge, metres along it, its length, width and speed, what it last held back
+    /// for, how long it has been getting nowhere (s), whether it goes regardless (examples/trafficcheck.rs)
+    pub fn veh_road(&self, i: usize) -> Option<(u32, f32, f32, f32, f32, u8, f32, bool)> {
+        let v = &self.v;
+        if i >= v.hi || !v.alive[i] { return None }
+        Some((v.de[i], v.s[i], v.len[i], v.wid[i], v.v[i], v.why[i], v.jam[i], v.pushed[i]))
+    }
+    /// the light at the end of a directed edge, if it has one: its stop line (m along the edge) and what it shows now
+    /// (0 red, 1 amber, 2 green) (examples/trafficcheck.rs)
+    pub fn edge_light(&self, de: u32) -> Option<(f32, u8)> {
+        let (e, d) = ((de >> 1) as usize, (de & 1) as usize);
+        let a = self.g.esig[e][d];
+        if a == graph::NO_SIG { return None }
+        Some((self.g.esigs[e][d], self.g.aspect(a, self.sig_t).0))
+    }
+    /// the node a directed edge ends at, how far back from it vehicles wait (m), the edge's length, and its control
+    /// bits there (bit 0 roads meet, bit 1 it gives way) (examples/trafficcheck.rs)
+    /// whether an edge is part of a roundabout's ring (examples/trafficcheck.rs)
+    pub fn edge_ring(&self, de: u32) -> bool { self.g.eflags[(de >> 1) as usize] & graph::F_ROUNDABOUT != 0 }
+    pub fn edge_end(&self, de: u32) -> (u32, f32, f32, u8) {
+        let n = self.g.end_node(de);
+        (n, self.g.nrad[n as usize], self.g.elen[(de >> 1) as usize], self.g.de_ctl[de as usize])
+    }
+    /// how many directions of edges end at a light, and how many signal approaches there are (examples/trafficcheck.rs)
+    pub fn lights(&self) -> (usize, usize) {
+        (self.g.esig.iter().map(|s| s.iter().filter(|&&a| a != graph::NO_SIG).count()).sum(), self.g.appr.len() / 3)
+    }
+    /// who holds a junction without lights (the directed edge, NONE none) and until when, against the time now; and how
+    /// many roads meet there (examples/trafficcheck.rs)
+    pub fn node_hold(&self, n: u32) -> (u32, f32, f32, u32) {
+        let n = n as usize;
+        (self.n_res_de[n], self.n_res_until[n], self.t, self.g.noff[n + 1] - self.g.noff[n])
+    }
+    /// the vehicle that held a vehicle back in its last step (NONE: none, or a light, a line, a person)
+    /// (examples/trafficcheck.rs)
+    pub fn veh_by(&self, i: usize) -> u32 { self.v.by[i] }
+    /// a vehicle's next directed edge, and the lane it will take there (examples/trafficcheck.rs)
+    pub fn veh_next(&self, i: usize) -> (u32, u8) { (self.v.next_de[i], self.v.next_lane[i]) }
+    /// how far vehicle `i` could go along its path before touching vehicle `j` as it stands (None: not in its way within
+    /// its reach) (examples/trafficcheck.rs)
+    pub fn veh_in_path(&mut self, i: usize, j: usize) -> Option<f32> {
+        let r = self.path_reach(i);
+        self.path_meets(i, j, r, 0.0)
+    }
+    /// a vehicle's height (m) and a person's (examples/trafficcheck.rs)
+    pub fn veh_z(&self, i: usize) -> f32 { self.v.z[i] }
+    pub fn ped_z(&self, i: usize) -> f32 { self.p.z[i] }
+    /// a node's place (examples/trafficcheck.rs)
+    pub fn node_at(&self, n: u32) -> (f32, f32) { (self.g.nx[n as usize], self.g.ny[n as usize]) }
+    /// a person's place and what they are doing (0 walking, 1 waiting to cross, 2 crossing, 3 standing, 4 pausing)
+    /// (examples/trafficcheck.rs)
+    pub fn ped_state(&self, i: usize) -> Option<(f32, f32, u8)> {
+        let p = &self.p;
+        if i >= p.hi || !p.alive[i] { return None }
+        Some((p.x[i], p.y[i], p.state[i]))
+    }
+
+    /// where a person is on their road: its section, metres along it, metres right of its centre line (crossing: where
+    /// on the crossing), the road's half width there (examples/trafficcheck.rs)
+    pub fn ped_place(&self, i: usize) -> Option<(u32, f32, f32, f32)> {
+        let p = &self.p;
+        if i >= p.hi || !p.alive[i] { return None }
+        let e = p.e[i] as usize;
+        let q = if p.state[i] == 1 || p.state[i] == 2 { p.cq[i] } else { p.side[i] as f32 * p.off[i] };
+        Some((p.e[i], p.s[i], q, self.g.ehw[e]))
+    }
+
+    /// a person's gait: clip, its rate, traits (1 load, 2 old, 4 child), woman, size, state, kind, speed, the clip's
+    /// frames a cycle (examples/gaitcheck.rs)
+    pub fn ped_gait(&self, i: usize) -> Option<(u8, f32, u8, bool, f32, u8, u8, f32, f32)> {
+        let p = &self.p;
+        if i >= p.hi || !p.alive[i] { return None }
+        let c = p.clip[i] as usize;
+        Some((p.clip[i], p.clip_rate[i], p.traits[i], self.var_f[p.variant[i] as usize] != 0, p.scale[i], p.state[i], p.kind[i], p.speed[i], self.clip[c][1]))
+    }
+
+    /// a person's clip playing once (ped.rs ONCE_*), how far through it, the speed it carries them at, and where they
+    /// are drawn and should be (examples/gaitcheck.rs ONCE=1)
+    pub fn ped_once(&self, i: usize) -> (u8, f32, f32, f32, f32) {
+        let u = self.once_u(i).unwrap_or(-1.0);
+        let v = if u >= 0.0 { self.once_speed(i, u) } else { 0.0 };
+        (self.p.once[i], u, v, self.p.x[i], self.p.y[i])
+    }
+
     /// the vehicles' slots in use (examples/lanecheck.rs)
     pub fn veh_hi(&self) -> usize { self.v.hi }
     /// a vehicle's place and state, if its slot is in use: x, y (m), heading (three's yaw), speed (m/s), how far right
@@ -502,7 +712,7 @@ impl Sim {
             if i < v.hi { (v.x[i], v.y[i], v.fe[i], v.fn_[i], v.len[i] * 0.5 - 0.15, v.wid[i] * 0.5 - 0.15) }
             else {
                 let q = i - v.hi;
-                let m = k.kind[q] as usize;
+                let m = k.model[q] as usize;
                 // (a parked car's yaw is the shader's: the way it faces is east sin, north -cos)
                 (k.x[q], k.y[q], k.h[q].sin(), -k.h[q].cos(), self.model_len[m] * 0.5 - 0.15, self.model_wid[m] * 0.5 - 0.15)
             }
