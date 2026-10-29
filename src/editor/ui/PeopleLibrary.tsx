@@ -10,6 +10,7 @@ import { create } from 'zustand';
 import { useEditor } from '@sculptor/state/store';
 import { Icon } from '@sculptor/ui/icons';
 import { host } from '../host';
+import { useHoldGame } from '../hold';
 import { useTools, type PeopleTab } from '../tools';
 import { setData, setDataStep } from './props';
 import { Panel } from './panel/Panel';
@@ -18,10 +19,10 @@ import {
   BEARDS, CHINS, FACE_DEFAULTS, FACE_RANGES, FACE_SLOTS, NOSES, SHAPES, face, faceKey, faceName, fromArray as faceFrom, isMan, toArray as faceArray, type FaceParams,
 } from '../../npc/faces';
 import {
-  COLOUR_NAMES, HAIR_DEFAULTS, HAIR_NAMES, HAIR_RANGES, HAIR_SLOTS, HANGS, colourKey, fromArray as hairFrom, hair, hairColour, hairKey, hairName,
-  toArray as hairArray, type HairParams,
+  COLOUR_NAMES, HAIR_DEFAULTS, HAIR_NAMES, HAIR_RANGES, HAIR_SLOTS, HANGS, LINE_KEY, colourKey, fromArray as hairFrom, hair, hairColour, hairKey, hairName,
+  pieceCentres, pieceKey, pieces, piecesArray, setHair, setHairLine, setPieces, toArray as hairArray, type HairParams, type PieceEdit,
 } from '../../npc/hair';
-import { FaceStage, defaultLook, pictures, type PreviewLook, type Shot } from '../facePreview';
+import { FaceStage, defaultLook, pictures, type HairTool, type PreviewLook, type Shot } from '../facePreview';
 import {
   BEACH_DEFAULT, OUTFITS, OUTFIT_DEFAULT, PALETTES, SKIRT_DEFAULT, outfitKey, palette, paletteKey, parsePalette, skirt, type OutfitParams,
 } from '../../npc/clothing';
@@ -178,6 +179,8 @@ export function PeopleAssets() {
 export function PeopleModal() {
   const open = useTools((s) => s.peopleOpen);
   const editing = useEditor((s) => s.editing);
+  // (the game held still under it: src/editor/hold.ts)
+  useHoldGame('people', !!open && editing);
   if (!open || !editing) return null;
   return <Guard><Window tab={open.tab} slot={open.slot} /></Guard>;
 }
@@ -241,6 +244,7 @@ function faceItems(slot: number, q: FaceParams, changed: boolean): Items {
         preset('Shape', 'shape', SHAPES, 'The face\'s shape: oval, round, square, heart, diamond, rectangle, triangle (pear) or inverted triangle. It sets the widths and length below, and the jaw\'s width, its corners and the chin\'s width (in Chin), which you can then change.'),
         num('Forehead width', 'forehead', 'How wide the forehead is: 1 as the model has it.'),
         num('Temple width', 'templeW', 'How wide the head is at the temples, beside and above the eyes: 1 as the model has it.'),
+        num('Temple fullness (mm)', 'templeFull', 'How full the temples are, the hollow behind the eye socket\'s outer rim and above the cheekbone: filled out, or sunk below 0.'),
         num('Cheekbones', 'cheeks', 'How wide the face is at the cheekbones: 1 as the model has it.'),
         num('Length', 'faceLen', 'How long the face is below the nose: 1 as the model has it.'),
       ], { key: 'shape' }),
@@ -326,15 +330,28 @@ function faceItems(slot: number, q: FaceParams, changed: boolean): Items {
     ], { tone: 'plain', key: 'beardGroup' }) : group('Make-up', [
       section('Make-up', [
         toggle('Eyeliner', q.liner, (v) => changeFace(slot, 'liner', v, `${name}: eyeliner`), { key: 'liner', hint: 'A dark line round the eyes.' }),
-        toggle('Lashes', q.lashes, (v) => changeFace(slot, 'lashes', v, `${name}: lashes`), { key: 'lashes', hint: 'Long lashes on the upper lids.' }),
+        toggle('Long lashes', q.lashes, (v) => changeFace(slot, 'lashes', v, `${name}: long lashes`), { key: 'lashes', hint: 'Long, curled lashes, as with mascara (off: as they grow; everyone has lashes).' }),
       ], { key: 'makeup' }),
     ], { tone: 'plain', key: 'makeupGroup' }),
     changed && buttons(button('Back to as it came', () => reset(FACES, faceKey(slot), `${name}: back to as it came`), { title: 'This face\'s numbers as they came' })),
   ];
 }
 
-function hairItems(slot: number, q: HairParams, changed: boolean): Items {
+/** a style's pieces' names (lowhair.py: their ids in order) */
+const PIECE_NAMES: Record<number, string[]> = { 8: ['Puff'], 9: ['Bun'], 11: ['Braids'], 12: ['Bun'], 15: ['Ponytail', 'Band'] };
+export const pieceName = (slot: number, id: number): string => (slot === 6 ? `Loc ${id}` : PIECE_NAMES[slot]?.[id - 1] ?? `Piece ${id}`);
+
+/** a style's piece changed (one undo step, or none: a slider opens its own) */
+function setPiece(slot: number, id: number, e: PieceEdit | null, step: string | null): void {
+  const cur = { ...pieces(slot) };
+  if (e) cur[id] = e; else delete cur[id];
+  const v = piecesArray(cur);
+  if (step) setDataStep(HAIR, pieceKey(slot), v, step); else setData(HAIR, pieceKey(slot), v);
+}
+
+function hairItems(slot: number, q: HairParams, changed: boolean, piece = 0): Items {
   const name = hairName(slot);
+  const parts = pieceCentres(slot).length, moved = pieces(slot), sel = piece > 0 && piece <= parts ? piece : 0, e = moved[sel] ?? [0, 0, 0, 1];
   const num = (label: string, k: keyof HairParams, hint: string) => slider(label, q[k], HAIR_RANGES[k], (v) => changeHair(slot, k, v, null),
     { key: k, hint, history: `${name}: ${label.toLowerCase()}` });
   const colours = useEditor.getState().entities[HAIR]?.data ?? {};
@@ -344,9 +361,19 @@ function hairItems(slot: number, q: HairParams, changed: boolean): Items {
         num('Width', 'width', 'How wide the hair stands from the head: 1 as it comes. Its edge stays on the face.'),
         num('Height', 'height', 'How high it stands above the middle of the head: 1 as it comes.'),
         num('Depth', 'depth', 'How far it reaches to the front and back: 1 as it comes.'),
-        HANGS.has(slot) && num('Length', 'length', 'How far the plaits, locs or the bob hang: 1 as they come.'),
+        HANGS.has(slot) && num('Length', 'length', 'How far the braids or the ponytail hang: 1 as they come.'),
       ], { key: 'shape' }),
-      slot !== 13 && section('Hairs', [
+      slot < 8 && section('Hairline', [
+        note('The men\'s hairline, the same for all eight styles: with the Hairline tool on the picture, drag its points on the head (the two sides move together). Below the lowest it may go, a point stays.', { inline: true }),
+        useEditor.getState().entities[HAIR]?.data[LINE_KEY] !== undefined && buttons(button('Hairline as it came', () => reset(HAIR, LINE_KEY, 'Men\'s hairline as it came'))),
+      ], { key: 'line' }),
+      parts > 0 && section('Pieces', [
+        note(sel ? `${pieceName(slot, sel)}: drag it with the Pieces tool to move it; size it here.` : `This style has ${parts > 1 ? `${parts} pieces` : 'a piece'} of its own (${parts > 3 ? 'its locs' : Array.from({ length: parts }, (_, k) => pieceName(slot, k + 1).toLowerCase()).join(', ')}): pick one in the picture with the Pieces tool to move or size it.`, { inline: true }),
+        sel > 0 && slider('Size', e[3], [0.4, 2.5, 0.01], (v) => setPiece(slot, sel, [e[0], e[1], e[2], v], null), { key: `size${sel}`, hint: 'How big this piece is: 1 as it comes.', history: `${name}: ${pieceName(slot, sel).toLowerCase()} size` }),
+        sel > 0 && moved[sel] !== undefined && buttons(button('Back to as it came', () => setPiece(slot, sel, null, `${name}: ${pieceName(slot, sel).toLowerCase()} as it came`))),
+        Object.keys(moved).length > 0 && buttons(button('All pieces as they came', () => reset(HAIR, pieceKey(slot), `${name}: pieces as they came`))),
+      ], { key: 'pieces' }),
+      ![11, 12, 13].includes(slot) && section('Hairs', [
         num('Length (mm)', 'hairLen', 'How long its hairs stand from the head (drawn in layers up close: High and Ultra).'),
         num('Density', 'density', 'How thick they grow: 1 full, towards 0 sparse. Fewer grow at the hairline whatever this is.'),
         num('Curl', 'curl', 'How tightly they coil: 0 straight, 1 tight coils.'),
@@ -443,6 +470,10 @@ const TABS: { tab: PeopleTab; label: string; off?: string }[] = [
   { tab: 'faces', label: 'Faces' }, { tab: 'hair', label: 'Hair' }, { tab: 'clothing', label: 'Clothing' },
 ];
 
+/** whether the faces tab's picture wears its hairstyle (off as the window opens: the head's shape shows; kept while
+ *  the window moves from face to face) */
+let faceHair = false;
+
 function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
   const faceRec = useEditor((s) => s.entities[FACES]?.data[faceKey(slot)]);
   const hairRec = useEditor((s) => s.entities[HAIR]?.data);
@@ -451,6 +482,13 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
   // what the picture wears besides (the hair tab shows a face of the style's sex; the faces tab a style of the face's)
   const [look, setLook] = useState<PreviewLook>(() => defaultLook(slot));
   const [pictureFace, setPictureFace] = useState(() => hairLook(slot).face);
+  const [showHair, setShowHair] = useState(faceHair);
+  // the hair tab's tool on the picture (FaceStage: turn it, the fit's rings, the men's hairline, a style's pieces) and
+  // the piece picked
+  const [hairTool, setHairTool] = useState<HairTool>('turn');
+  const [piece, setPieceSel] = useState(0);
+  const toolDrag = useRef(false);
+  useEffect(() => { setPieceSel(0); }, [slot, tab]);
   const [styles, setStyles] = useState<{ man: string[]; woman: string[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -488,7 +526,22 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
     const st = stage.current, b = box.current;
     if (!st || !b || !ready) return;
     st.framing = tab === 'clothing' ? 'body' : 'head';
-    const lk = tab === 'hair' ? { ...look, style: slot % 8 } : tab === 'clothing' && out ? { ...look, ...(wear ?? {}), outfit: kitFor(out), style: (out.female ? 4 : 1) } : look;
+    st.tool = tab !== 'hair' || (hairTool === 'line' && !man) || (hairTool === 'pieces' && !pieceCentres(slot).length) ? 'turn' : hairTool;
+    st.selected = tab === 'hair' ? piece : 0;
+    // (a drag shows as it goes, kept as one step when it is let go)
+    st.hooks = {
+      fit: (key, v, done) => {
+        const r = HAIR_RANGES[key], val = +Math.min(r[1], Math.max(r[0], v)).toFixed(3);
+        if (done) changeHair(slot, key, val, `${hairName(slot)}: ${key}`); else { setHair(slot, { ...hair(slot), [key]: val }); draw(); }
+      },
+      line: (knots, done) => { if (done) setDataStep(HAIR, LINE_KEY, knots, 'Men\'s hairline'); else { setHairLine(knots); draw(); } },
+      pick: (id) => setPieceSel(id),
+      move: (id, e, done) => {
+        const cur = { ...pieces(slot), [id]: e };
+        if (done) setPiece(slot, id, e, `${hairName(slot)}: ${pieceName(slot, id).toLowerCase()} moved`); else { setPieces(slot, cur); draw(); }
+      },
+    };
+    const lk = tab === 'hair' ? { ...look, style: slot % 8 } : tab === 'clothing' && out ? { ...look, ...(wear ?? {}), outfit: kitFor(out), style: (out.female ? 4 : 1) } : { ...look, bald: !showHair };
     st.draw(shownFace, tab === 'faces' ? q : face(shownFace), lk, Math.max(64, b.clientWidth), Math.max(64, b.clientHeight));
   };
   useEffect(draw);
@@ -496,7 +549,7 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
     const ro = new ResizeObserver(() => draw());
     if (box.current) ro.observe(box.current);
     return () => ro.disconnect();
-  }, [ready, slot, tab, look, faceRec, hairRec, clothRec, pictureFace, wear]);
+  }, [ready, slot, tab, look, faceRec, hairRec, clothRec, pictureFace, wear, showHair, hairTool, piece]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -514,15 +567,28 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
 
   const drag = useRef<{ x: number; turn: number } | null>(null);
   const down = (e: React.PointerEvent) => {
-    drag.current = { x: e.clientX, turn: stage.current?.turn ?? 0 };
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const st = stage.current, b = box.current;
+    if (st && b) {
+      const r = b.getBoundingClientRect();
+      if (st.down(e.clientX - r.left, e.clientY - r.top, r.width, r.height)) { toolDrag.current = true; draw(); return; }
+    }
+    drag.current = { x: e.clientX, turn: stage.current?.turn ?? 0 };
   };
   const move = (e: React.PointerEvent) => {
+    if (toolDrag.current && stage.current && box.current) {
+      const r = box.current.getBoundingClientRect();
+      stage.current.move(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+      return;
+    }
     if (!drag.current || !stage.current) return;
     stage.current.turn = drag.current.turn + (e.clientX - drag.current.x) * 0.01;
     draw();
   };
-  const up = () => { drag.current = null; };
+  const up = () => {
+    if (toolDrag.current) { toolDrag.current = false; stage.current?.up(); draw(); }
+    drag.current = null;
+  };
   const wheel = (e: React.WheelEvent) => {
     if (!stage.current) return;
     stage.current.zoom = Math.max(0.5, Math.min(2.2, stage.current.zoom * Math.exp(-e.deltaY * 0.0015)));
@@ -531,7 +597,13 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
 
   const faceChanged = faceRec !== undefined && JSON.stringify(q) !== JSON.stringify(FACE_DEFAULTS[slot]);
   const hairChanged = hairRec?.[hairKey(slot)] !== undefined && JSON.stringify(h) !== JSON.stringify(HAIR_DEFAULTS[slot]);
-  const items = tab === 'hair' ? hairItems(slot, h, hairChanged) : tab === 'clothing' ? clothingItems(Math.min(slot, OUTFITS.length - 1)) : faceItems(slot, q, faceChanged);
+  const items = tab === 'hair' ? hairItems(slot, h, hairChanged, piece) : tab === 'clothing' ? clothingItems(Math.min(slot, OUTFITS.length - 1)) : faceItems(slot, q, faceChanged);
+  const tools: { id: HairTool; label: string; hint: string }[] = [
+    { id: 'turn', label: 'Turn', hint: 'Drag to turn the head' },
+    { id: 'fit', label: 'Fit', hint: 'Rings round the hair: drag a point on the orange one out or in for its width (at the sides) and depth (front and back), on the blue one for its height (and, for hair that hangs, how far it hangs)' },
+    ...(man ? [{ id: 'line' as const, label: 'Hairline', hint: 'The men\'s hairline as a path on the head: drag its points (the two sides move together)' }] : []),
+    ...(pieceCentres(slot).length ? [{ id: 'pieces' as const, label: 'Pieces', hint: 'Click a piece of the style (a bun, the ponytail, a loc) to pick it, drag it to move it; size it in the panel' }] : []),
+  ];
   const styleList = styles ? (man ? styles.man : styles.woman) : [];
   const title = tab === 'hair' ? hairName(slot) : out ? `${out.label} (${out.female ? 'women' : 'men'})` : faceName(slot);
   const faceSex = out ? !out.female : man;
@@ -565,12 +637,18 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
             <input type="range" min={0} max={1} step={0.01} value={look.skin} onChange={(e) => setLook({ ...look, skin: Number(e.target.value) })} />
           </label>
           {tab === 'faces' ? (
-            <label title="The picture's hairstyle only: in the game each person has their own">
-              <span>Hair</span>
-              <select value={look.style} onChange={(e) => setLook({ ...look, style: Number(e.target.value) })}>
-                {styleList.map((n, i) => <option key={n} value={i}>{n}</option>)}
-              </select>
-            </label>
+            <>
+              <label title="Show the picture with a hairstyle (off: the bare head, its shape all in view)">
+                <input type="checkbox" checked={showHair} onChange={(e) => { faceHair = e.target.checked; setShowHair(faceHair); }} />
+                <span>Show hair</span>
+              </label>
+              <label title="The picture's hairstyle only: in the game each person has their own">
+                <span>Hair</span>
+                <select value={look.style} disabled={!showHair} onChange={(e) => setLook({ ...look, style: Number(e.target.value) })}>
+                  {styleList.map((n, i) => <option key={n} value={i}>{n}</option>)}
+                </select>
+              </label>
+            </>
           ) : (
             <label title="The picture's face only">
               <span>Face</span>
@@ -586,6 +664,14 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
               <label title="The picture's bottom only"><span>Bottom</span>
                 <input type="color" value={wear.bottom} onChange={(e) => setWear({ ...wear, bottom: e.target.value })} /></label>
             </>
+          )}
+          {tab === 'hair' && (
+            <div className="fmod-tools" role="radiogroup" aria-label="Picture tool">
+              {tools.map((t) => (
+                <button key={t.id} type="button" role="radio" aria-checked={(tools.some((x) => x.id === hairTool) ? hairTool : 'turn') === t.id}
+                  className={(tools.some((x) => x.id === hairTool) ? hairTool : 'turn') === t.id ? 'on' : ''} title={t.hint} onClick={() => setHairTool(t.id)}>{t.label}</button>
+              ))}
+            </div>
           )}
           <label title="The picture's hair colour only: in the game each person has one of the four">
             <span>Colour</span>

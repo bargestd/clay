@@ -16,7 +16,8 @@ How a car is made
 
 Axes as the game has them: +X forward, +Y up, +Z the car's right; wheels rest on y = 0. Parts as the vehicles' shader
 reads them: 0 base (its own colour), 1 paint, 2 metal, 3 glass, 5 rubber, 6 plastic, 7 head lamps, 8 tail lamps, 23 a
-number plate (near level), 24 paint that is yellow on a taxi (the four wings)."""
+number plate (near level), 24 paint that is yellow on a taxi (the four wings), 9 the door mirrors' glass (near level);
+the cabin behind the glass is tools/npc/cabin.py's."""
 from __future__ import annotations
 
 import math
@@ -26,9 +27,11 @@ from pathlib import Path
 import numpy as np
 
 BASE, PAINT, METAL, GLASS, RUBBER, PLASTIC, HEAD, TAIL, PLATE, WING = 0, 1, 2, 3, 5, 6, 7, 8, 23, 24
+#: the door mirrors' glass (near level): the game's shader makes it a mirror of the reflection probe (src/npc/vehicleLook.ts)
+MIRROR = 9
 #: linear base colours (paint is white: the game multiplies in the vehicle's own)
 COL = {BASE: (0.33, 0.33, 0.33), PAINT: (1.0, 1.0, 1.0), WING: (1.0, 1.0, 1.0), METAL: (0.5, 0.5, 0.5), GLASS: (0.02, 0.02, 0.02), RUBBER: (0.02, 0.02, 0.02),
-       PLASTIC: (0.045, 0.045, 0.045), HEAD: (0.85, 0.86, 0.88), TAIL: (0.36, 0.02, 0.02), PLATE: (0.88, 0.88, 0.84)}
+       PLASTIC: (0.045, 0.045, 0.045), HEAD: (0.85, 0.86, 0.88), TAIL: (0.36, 0.02, 0.02), PLATE: (0.88, 0.88, 0.84), MIRROR: (0.6, 0.6, 0.6)}
 AMBER = (0.80, 0.30, 0.02)
 #: the plate's first white tile in the atlas (pack_models.py A_WHITE, A_TILE): u, v, width, height
 PLATE_UV = (0.5, 0.8125, 0.25, 0.0625)
@@ -556,6 +559,11 @@ class Car:
             rg = self.ring(x)
             zb = rg[B][2]
             m.box((x - 0.02, rg[B][1] + 0.075, sgn * (zb + 0.085)), (0.045, 0.055, 0.075), st(PAINT, group=51))
+            # its glass, on the face towards the back, in a dark rim a little inside the housing's edge
+            gx, gy, gz = x - 0.0665, rg[B][1] + 0.075, sgn * (zb + 0.085)
+            m.quad((gx + 0.0008, gy - 0.052, gz - 0.072), (gx + 0.0008, gy - 0.052, gz + 0.072), (gx + 0.0008, gy + 0.052, gz + 0.072), (gx + 0.0008, gy + 0.052, gz - 0.072),
+                   st(PLASTIC, 0.012, group=53), (-1.0, 0.0, 0.0))
+            m.quad((gx, gy - 0.046, gz - 0.066), (gx, gy - 0.046, gz + 0.066), (gx, gy + 0.046, gz + 0.066), (gx, gy + 0.046, gz - 0.066), st(MIRROR, group=52), (-1.0, 0.0, 0.0))
             m.box((x - 0.02, rg[B][1] + 0.03, sgn * (zb + 0.02)), (0.03, 0.018, 0.03), blk)
             for (x0, x1) in sp["glass"]:
                 xh = x1 + 0.13

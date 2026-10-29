@@ -21,9 +21,10 @@ import { host } from '../host';
 import { pickPoint } from '../pick';
 import { useTools } from '../tools';
 import { armTool } from '../toolAvailability';
-import { Note } from '../ui/props';
+import { Note, setData } from '../ui/props';
 import type { AssetFile, AssetPlace } from '../../data/worldEdits';
 import { drawnAsset, importedDef, registerAssetFiles, type PlacedAssets } from '../../render/placedAssets';
+import { floatDraft } from '../../render/assetGeo';
 import { exportOrigin } from '../exportGlb';
 import { LANDMARKS } from '../../hero/landmarks.gen';
 import { KIT_DEFS } from '../../render/kit/models';
@@ -69,7 +70,37 @@ const pidOf = (e: EntityBase): string => (e.id.startsWith('asset:') ? e.id.slice
 
 /** the game's drawer, once made (the first placement, or the editor opening on a world that has some) */
 let drawer: PlacedAssets | null = null;
-const drawerReady = (): Promise<PlacedAssets> => host().placedAssets().then((d) => (drawer = d));
+const drawerReady = (): Promise<PlacedAssets> => host().placedAssets().then((d) => {
+  if (!drawer) d.onBuilt = settleAfloat;
+  return (drawer = d);
+});
+
+/** where a placement's model stands before its lift: afloat, the height it floats at (the water's level less its draft,
+ *  as the last build found it); else its own height (`abs`) or the ground's */
+function baseOf(r: AssetPlace): number {
+  const f = r.buoyant === false ? undefined : drawer?.restOf(r.id);
+  return f ?? r.abs ?? host().terrain.heightAt(r.x, r.y);
+}
+
+/** whether a placed asset floats now (on the water, and not made to lie under it) */
+export function afloat(e: EntityBase): boolean {
+  const r = recOf(e);
+  return r.buoyant !== false && drawer?.restOf(r.id) !== undefined;
+}
+
+/** whether it is a thing that can float (a whole canoe, a buoy): the Floats switch is for these */
+export const canFloat = (e: EntityBase): boolean => floatDraft(String(e.data.assetId)) !== null;
+
+/** after a build: what floats has its gizmo and box at its height on the water (and what stopped floating, on the
+ *  ground), without a history step */
+function settleAfloat(): void {
+  const st = useEditor.getState();
+  for (const e of Object.values(st.entities)) {
+    if (!isAsset(e) || !canFloat(e)) continue;
+    const r = recOf(e), want = baseOf(r) + r.dz, w = worldOf(e);
+    if (Math.abs(w.y - want) > 0.01) st.updateEntity(e.id, { position: [e.position[0], e.position[1] + want - w.y, e.position[2]] });
+  }
+}
 
 /** the ground under the assets changed (sculpting): they stand on it again */
 export function assetsGroundChanged(): void { drawer?.rebuild(); }
@@ -100,6 +131,7 @@ export function recOf(e: EntityBase): AssetPlace {
   if (e.name !== assetStore.get(r.asset)?.name) r.name = e.name;
   if (d.fit === false) r.fit = false;
   if (typeof d.abs === 'number') r.abs = d.abs;
+  if (d.buoyant === false) r.buoyant = false;
   if (d.model) r.model = String(d.model);
   if (d.colour) r.colour = String(d.colour);
   if (!shown(e)) r.hidden = true;
@@ -107,12 +139,13 @@ export function recOf(e: EntityBase): AssetPlace {
 }
 
 /** an asset's entity (filed under `parentId`: its position is then the world's, which the caller makes local) */
-function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBase {
-  const g = r.abs ?? host().terrain.heightAt(r.x, r.y);
+export function assetEntity(r: AssetPlace, parentId: string = ASSETS): EntityBase {
+  const g = baseOf(r);
   return entity({
     id: `asset:${r.id}`, name: r.name ?? assetStore.get(r.asset)?.name ?? r.asset, kind: 'asset', parentId,
     position: [r.x, g + r.dz, -r.y], rotation: [0, r.turn, 0], scale: [r.scale[0], r.scale[1], r.scale[2]], visible: !r.hidden,
-    data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', colour: r.colour ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}) },
+    data: { assetId: r.asset, dz: r.dz, fit: r.fit !== false, model: r.model ?? '', colour: r.colour ?? '', ...(r.abs !== undefined ? { abs: r.abs } : {}),
+      ...(r.buoyant === false ? { buoyant: false } : {}) },
   });
 }
 
@@ -170,9 +203,10 @@ export function placeLibraryAsset(id: string, point: readonly number[]): void {
   const pid = nextId('asset');
   // (turned by its id, not at random: the same world opened twice is the same world)
   const turn = ((hashString(pid) % 3600) / 3600) * Math.PI * 2;
-  // it stands where it was clicked: on the ground, or on the roof the click met
+  // it stands where it was clicked: on the ground, or on the roof the click met (a thing that floats, at its waterline:
+  // a click on the water is not a lift)
   const lift = point[1] - host().terrain.heightAt(point[0], -point[2]);
-  const dz = lift > 0.05 ? +lift.toFixed(2) : 0;
+  const dz = lift > 0.05 && floatDraft(def.id) === null ? +lift.toFixed(2) : 0;
   s.addEntities([assetEntity({ id: pid, asset: def.id, x: point[0], y: -point[2], dz, turn, scale: [1, 1, 1] })], [`asset:${pid}`], `Add ${def.name}`);
 }
 
@@ -204,10 +238,18 @@ function linkModel(e: EntityBase, r: AssetPlace): void {
   queueMicrotask(() => useEditor.getState().updateEntity(lm.id, want));
 }
 
-export function applyAsset(e: EntityBase, _prev: EntityBase | undefined): void {
-  const r = recOf(e);
-  // its height: the ground under it and its lift (a move on the ground leaves the height where it was)
-  const want = (r.abs ?? host().terrain.heightAt(r.x, r.y)) + r.dz, w = worldOf(e);
+export function applyAsset(e: EntityBase, prev: EntityBase | undefined): void {
+  const r = recOf(e), base = baseOf(r), w = worldOf(e);
+  // afloat, the Move gizmo's up arrow sets its height on the water: a move up or down alone is its lift
+  if (prev && afloat(e) && prev.position[1] !== e.position[1] && prev.position[0] === e.position[0] && prev.position[2] === e.position[2]
+    && Math.abs(w.y - (base + r.dz)) > 0.01) {
+    r.dz = +(w.y - base).toFixed(2);
+    const dz = r.dz;
+    queueMicrotask(() => setData(e.id, 'dz', dz));
+  }
+  // its height: the ground under it, or the water it floats on, and its lift (a move on the ground leaves the height
+  // where it was)
+  const want = base + r.dz;
   if (Math.abs(w.y - want) > 0.01) queueMicrotask(() => {
     const cur = useEditor.getState().entities[e.id];
     if (cur) useEditor.getState().updateEntity(e.id, { position: [cur.position[0], cur.position[1] + want - w.y, cur.position[2]] });
@@ -276,7 +318,7 @@ export function assetBounds(e: EntityBase, out: THREE.Box3): boolean {
     if (lm && moduleOf(lm)?.bounds?.(lm, out)) return true;
   }
   if (drawer?.boxNow(r, out)) return true;
-  const g = (r.abs ?? host().terrain.heightAt(r.x, r.y)) + r.dz;
+  const g = baseOf(r) + r.dz;
   out.set(new THREE.Vector3(r.x - 1, g, -r.y - 1), new THREE.Vector3(r.x + 1, g + 2, -r.y + 1));
   return true;
 }

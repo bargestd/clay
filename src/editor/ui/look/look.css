@@ -1,0 +1,79 @@
+/* The look panel (LookPanel.tsx): Color, Material and Textures as a pill tab bar, swatches as spheres with their names
+   under them, the chosen one outlined in the accent (Kobina's reference, 24 Oct 2026). It sits on whatever panel holds
+   it and takes that panel's colours. */
+.look { display: flex; flex-direction: column; min-height: 0; height: 100%; font-size: 12px; color: var(--text); }
+.look-empty { align-items: center; justify-content: center; padding: 16px; text-align: center; color: var(--muted); }
+.look-empty p { margin: 0; max-width: 220px; line-height: 1.45; }
+
+.look-now { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px 6px; }
+.look-now-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.look-now-text b { font-weight: 600; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.look-now-text span { color: var(--muted); font-size: 11px; }
+.look-reset { flex: none; font: inherit; font-size: 11.5px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--glass-line, var(--border));
+  background: transparent; color: var(--text); cursor: pointer; }
+.look-reset:hover { background: rgba(255, 255, 255, .08); color: var(--text-strong); }
+
+.look-tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 4px 12px 8px; padding: 3px; border-radius: 12px;
+  background: rgba(255, 255, 255, .07); }
+.look-tabs button { font: inherit; font-size: 12.5px; font-weight: 500; padding: 6px 4px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--text); cursor: pointer; white-space: nowrap; }
+.look-tabs button:hover:not(:disabled):not(.on) { background: rgba(255, 255, 255, .07); }
+.look-tabs button.on { background: var(--accent); color: var(--accent-on); }
+.look-tabs button:disabled { opacity: .4; cursor: default; }
+
+.look-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 14px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .18) transparent; }
+
+/* the swatches: as many to a row as there is room for */
+.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.look-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 7px; border-radius: 12px; border: 1.5px solid transparent;
+  background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; min-width: 0; }
+.look-tile span { max-width: 100%; text-align: center; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.look-tile:hover { background: rgba(255, 255, 255, .06); }
+.look-tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text-strong); }
+.look-tile:focus-visible, .look-dot:focus-visible, .look-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.look-ball { display: block; border-radius: 50%; flex: none; user-select: none; }
+.look-ball-wait { box-shadow: inset -6px -8px 14px rgba(0, 0, 0, .35), inset 4px 5px 10px rgba(255, 255, 255, .15); opacity: .7; }
+
+/* advanced settings: folded under the swatches */
+.look-adv { margin-top: 10px; border-top: 1px solid var(--glass-line, var(--border)); padding-top: 6px; }
+.look-adv-head { font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: none; border: 0;
+  padding: 4px 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.look-adv-head:hover { color: var(--text-strong); }
+.look-caret { display: inline-block; transition: transform .12s; font-size: 10px; }
+.look-caret.open { transform: rotate(90deg); }
+.look-adv-body { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+
+/* the Color tab */
+.look-colour { display: flex; flex-direction: column; gap: 8px; }
+.look-sub { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+.look-sub-gap { margin: 12px 0 6px; }
+.look-palette { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.look-dot { width: 100%; aspect-ratio: 1; max-width: 30px; justify-self: center; border-radius: 50%; padding: 0; border: 0; cursor: pointer; background: var(--dot);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.look-dot.on { box-shadow: 0 0 0 2px var(--accent), inset 0 0 0 2px rgba(0, 0, 0, .5); }
+.look-body-pick { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; border: 1.5px solid var(--glass-line, var(--border)); background: transparent;
+  font: inherit; color: var(--text); cursor: pointer; text-align: left; }
+.look-body-pick .look-dot { width: 26px; flex: none; }
+.look-dot-body { background: conic-gradient(from 210deg, var(--dot) 0 60%, #c41e25 60% 72%, #1d4ea8 72% 84%, #e4e6e8 84%); }
+.look-body-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text-strong); }
+.look-picker { display: flex; flex-direction: column; gap: 8px; }
+.look-sv { position: relative; height: 120px; border-radius: 10px; cursor: crosshair; touch-action: none;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, var(--hue)); }
+.look-hue { position: relative; height: 14px; border-radius: 7px; cursor: ew-resize; touch-action: none;
+  background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00); }
+.look-knob { position: absolute; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, .6); pointer-events: none; }
+.look-hex { display: flex; align-items: center; gap: 8px; }
+.look-hex .look-dot { width: 22px; flex: none; cursor: default; }
+.look-hex input { flex: 1; min-width: 0; font: inherit; font-family: ui-monospace, monospace; font-size: 12px; padding: 5px 8px; border-radius: 8px;
+  border: 1px solid var(--glass-line, var(--border)); background: rgba(0, 0, 0, .25); color: var(--text-strong); }
+.look-hex input:focus { outline: none; border-color: var(--accent); }
+.look-eye { font: inherit; font-size: 11.5px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--glass-line, var(--border)); background: transparent; color: var(--text); cursor: pointer; }
+.look-eye:hover { background: rgba(255, 255, 255, .07); color: var(--text-strong); }
+
+/* the Material tab's sections (the thing's own, the library's, the glasses): each folded or opened by its heading */
+.look-sec + .look-sec { margin-top: 6px; border-top: 1px solid var(--glass-line, var(--border)); padding-top: 4px; }
+.look-sec-head { width: 100%; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: none; border: 0;
+  padding: 5px 0; cursor: pointer; display: flex; align-items: center; gap: 6px; text-align: left; }
+.look-sec-head:hover { color: var(--text-strong); }
+.look-sec-n { margin-left: auto; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; opacity: .7; }
+.look-sec.open > .look-grid { margin: 2px 0 6px; }

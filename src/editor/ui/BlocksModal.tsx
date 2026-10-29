@@ -9,6 +9,7 @@ import { Icon } from '@sculptor/ui/icons';
 import { HintChip } from '@sculptor/ui/Hint';
 import { useDismissOnOutside } from '@sculptor/ui/useDismissOnOutside';
 import { host } from '../host';
+import { useHoldGame } from '../hold';
 import { useTools } from '../tools';
 import { closeBlocks } from '../blocksWindow';
 import { blockAt, blockBounds, blockPickable, clickBlock } from '../modules/blocks';
@@ -18,6 +19,8 @@ import { blockLabel, blockOwnLabel, blockPlace, isLocked, namedOrLocked, setBloc
 export function BlocksModal() {
   const open = useTools((s) => s.blocksOpen);
   const editing = useEditor((s) => s.editing);
+  // (the game held still under it: src/editor/hold.ts)
+  useHoldGame('blocks', open && editing);
   if (!open || !editing) return null;
   return <Modal />;
 }

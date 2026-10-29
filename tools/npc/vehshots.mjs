@@ -4,8 +4,11 @@
 //   node tools/npc/vehshots.mjs --out=veh-wip --at=kerb --kind=sedan [--still] [--moving] [--n=3] [--dist=7] [--side=35]
 //   options: --base= --q=high --size=1600x900 --side= (degrees round from straight ahead of it: 0 its nose, 90 its
 //   left side, 180 its tail) --height=1.3 (the camera's, above the vehicle's wheels) --fov=32 --every=0.2 (seconds
-//   between frames) --pick=0 (0 nearest, 1 the next ...) --taxi --turning (its heading is changing) --dense (the
-//   vehicle with the most others within 14 m of it: a queue, a full kerb) --night --qset= --extra= --settle=8
+//   between frames) --pick=0 (0 nearest, 1 the next ...) --fwd= --left= (metres from its middle to look at) --taxi
+//   --turning (its heading is changing) --dense (the
+//   vehicle with the most others within 14 m of it: a queue, a full kerb) --driven (not a parked car: someone at the
+//   wheel; with --still, one standing in traffic) --night --qset= --extra= --settle=8 --model= (a model by its name in
+//   vehicles.json, as a converted car's id: --kind is then its role, and the files are named after it)
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ROOT, launchGpuBrowser } from '../lib.mjs';
@@ -20,6 +23,12 @@ const [W, H] = (args.size ?? '1600x900').split('x').map(Number);
 const poses = JSON.parse(await readFile(join(ROOT, 'tools/npc/poses.json'), 'utf8'));
 const at = poses.find((p) => p.id === (args.at ?? 'kerb'));
 const kind = args.kind === undefined ? -1 : KINDS.indexOf(args.kind);
+// the model slots as src/npc/assets.ts fills them: the roles' own, then the converted cars (their role and their name)
+const meta = await (await fetch(new URL('data/v1/npc/vehicles.json', base))).json();
+const conv = meta.models.filter((x) => x.role && x.role !== x.name && KINDS.includes(x.role)).slice(0, 24);
+const SLOTS = [...KINDS.map((k) => ({ name: k, role: KINDS.indexOf(k) })), ...conv.map((x) => ({ name: x.name, role: KINDS.indexOf(x.role) }))];
+const model = args.model === undefined ? -1 : SLOTS.findIndex((x) => x.name === args.model);
+if (args.model !== undefined && model < 0) throw new Error(`no model ${args.model} in vehicles.json`);
 const outDir = join(ROOT, 'docs/screens/citylife', args.out ?? 'veh-wip');
 await mkdir(outDir, { recursive: true });
 const browser = await launchGpuBrowser();
@@ -34,7 +43,7 @@ try {
   await page.evaluate(() => window.__accra.idle(120000));
   await page.waitForFunction(() => { const l = window.__accra.stats().life; return l && l.loadMs > 0; }, null, { timeout: 60000, polling: 250 });
   await page.waitForTimeout(Number(args.settle ?? 8) * 1000);
-  const filt = { kind, still: args.still ? 1 : 0, moving: args.moving ? 1 : 0, taxi: args.taxi ? 1 : 0, turning: args.turning ? 1 : 0, dense: args.dense ? 1 : 0 };
+  const filt = { kind, model, roles: SLOTS.map((x) => x.role), still: args.still ? 1 : 0, moving: args.moving ? 1 : 0, taxi: args.taxi ? 1 : 0, turning: args.turning ? 1 : 0, dense: args.dense ? 1 : 0, driven: args.driven ? 1 : 0 };
   // the vehicles' records, three texels each: the place before, the place now (x, height, z, yaw), colour, flags + 8 kind
   const find = (origin, pick, lock) => page.evaluate(([o, pk, lk, fl]) => {
     const f = window.__accra.life.u.uLife.value.image.data;
@@ -45,8 +54,8 @@ try {
       const kd = Math.floor(f[k + 9] / 8), flags = f[k + 9] - kd * 8;
       const moved = Math.hypot(f[k + 4] - f[k], f[k + 6] - f[k + 2]);
       const turned = Math.abs(f[k + 7] - f[k + 3]);
-      if ((fl.kind >= 0 && kd !== fl.kind) || (fl.still && moved > 0.002) || (fl.moving && moved < 0.05) || (fl.taxi && !(flags & 2))
-        || (fl.turning && (turned < 0.012 || moved < 0.03))) continue;
+      if ((fl.kind >= 0 && (fl.roles[kd] ?? kd) !== fl.kind) || (fl.model >= 0 && kd !== fl.model) || (fl.still && moved > 0.002) || (fl.moving && moved < 0.05) || (fl.taxi && !(flags & 2))
+        || (fl.turning && (turned < 0.012 || moved < 0.03)) || (fl.driven && f[k + 11] < -0.5)) continue;
       const e = f[k + 4] + ox, nn = oy - f[k + 6];
       found.push({ e, n: nn, z: f[k + 5], h: f[k + 7], kind: kd, moved, steer: (f[k + 10] - Math.floor(f[k + 10]) - 0.5) * 1.4, d: Math.hypot(e - o[0], nn - o[1]) });
     }
@@ -63,9 +72,12 @@ try {
   const fov = Number(args.fov ?? 32), up = Number(args.height ?? 1.3);
   for (let k = 0; k < Number(args.n ?? 3); k++) {
     who = (await find([at.x, at.y], 0, who)) ?? who;
-    // it faces east sin h, north -cos h; the camera stands `side` round from its nose and looks back at it
-    const ce = who.e + dist * Math.sin(who.h + side), cn = who.n - dist * Math.cos(who.h + side);
-    const heading = (Math.atan2(who.e - ce, who.n - cn) * 180) / Math.PI;
+    // it faces east sin h, north -cos h; the camera stands `side` round from its nose and looks back at it (at a point
+    // --fwd= metres ahead of its middle and --left= to its left: a driver's seat, a mirror)
+    const fwd = Number(args.fwd ?? 0), left = Number(args.left ?? 0);
+    const te = who.e + fwd * Math.sin(who.h) + left * Math.cos(who.h), tn = who.n - fwd * Math.cos(who.h) + left * Math.sin(who.h);
+    const ce = te + dist * Math.sin(who.h + side), cn = tn - dist * Math.cos(who.h + side);
+    const heading = (Math.atan2(te - ce, tn - cn) * 180) / Math.PI;
     const aimed = await page.evaluate(([x, y, a, hd, fv, aim]) => {
       window.__accra.look(x, y, a, hd, 0);
       const c = window.__accra.life.o.camera; c.fov = fv; c.updateProjectionMatrix();
@@ -75,9 +87,9 @@ try {
       return pt;
     }, [ce, cn, Math.max(1.62, up), heading, fov, [who.z + Number(args.aim ?? 0.75), dist]]);
     await page.waitForTimeout(k === 0 ? 2500 : Number(args.every ?? 0.2) * 1000);
-    const file = join(outDir, `${args.name ?? args.kind ?? 'veh'}-${k}.jpg`);
+    const file = join(outDir, `${args.name ?? args.model ?? args.kind ?? 'veh'}-${k}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 92 });
-    console.log(`${file.replace(ROOT, '')}  ${KINDS[who.kind]}, moved ${who.moved.toFixed(3)} m a step, steering ${who.steer.toFixed(2)}, pitch ${aimed.toFixed(1)}`);
+    console.log(`${file.replace(ROOT, '')}  ${SLOTS[who.kind]?.name ?? who.kind}, moved ${who.moved.toFixed(3)} m a step, steering ${who.steer.toFixed(2)}, pitch ${aimed.toFixed(1)}`);
   }
 } finally {
   await browser.close();

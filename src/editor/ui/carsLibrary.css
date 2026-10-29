@@ -1,0 +1,318 @@
+/* The Assets panel's Cars section (CarsLibrary.tsx): a row a car, its picture at the left (click to view it), what it
+   is at the right. Colours are Clay's tokens. */
+.cars { display: flex; flex-direction: column; gap: 4px; }
+.car-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+/* (a narrow dock: one card a row; a wide one, where the section has a row of its own, as many as fit) */
+.car-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 6px; }
+.car-role { display: flex; align-items: baseline; gap: 6px; margin: 6px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--muted); }
+.car-group:first-child .car-role { margin-top: 0; }
+.car-role span { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .7; }
+.car-card { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; padding: 5px; min-width: 0;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; cursor: grab; }
+.car-card:hover { border-color: var(--accent); }
+.car-card.on { border-color: var(--accent); background: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent) inset; }
+.car-thumb { position: relative; display: block; padding: 0; border: 0; border-radius: 5px; overflow: hidden; cursor: pointer; align-self: start;
+  background: var(--sunken); }
+.car-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+.car-thumb:disabled { cursor: default; opacity: .5; }
+.car-flag { position: absolute; left: 4px; top: 4px; font-size: 9px; line-height: 1.5; padding: 0 4px; border-radius: 4px;
+  background: rgba(0, 0, 0, .62); color: var(--warn); border: 1px solid var(--warn-line); }
+.car-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 11px; color: var(--text); }
+.car-title { font-size: 12px; font-weight: 600; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.car-warn { color: var(--warn); font-weight: 400; cursor: help; }
+.car-line { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.car-credit { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.car-credit a, .car-by { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.car-info a { color: var(--accent-text); text-decoration: none; }
+.car-info a:hover { text-decoration: underline; }
+.car-lic { flex: none; font-size: 9.5px; line-height: 1.5; padding: 0 5px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; cursor: help; }
+.car-lic.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.car-lic.warn { color: var(--warn); border-color: var(--warn-line); background: var(--warn-tint); }
+.car-acts { display: flex; align-items: center; gap: 4px; margin-top: 3px; min-width: 0; }
+.car-btn { font: inherit; font-size: 11px; padding: 2px 9px; border-radius: 5px; cursor: pointer; color: var(--text);
+  background: var(--raised); border: 1px solid var(--border); }
+.car-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--text-strong); }
+.car-btn:disabled { opacity: .45; cursor: default; }
+.car-src { margin-left: auto; min-width: 0; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.car-src-none { color: var(--muted); opacity: .7; }
+/* a placed car's Properties (src/editor/panels/car.tsx) */
+.car-link { color: var(--accent-text); text-decoration: none; }
+.car-link:hover { text-decoration: underline; }
+/* the vehicles' viewer (VehiclesLibrary.tsx): the traffic's models as cards, here and in the window as the people's are */
+.veh-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.veh-card img, .veh-card .face-card-wait { aspect-ratio: 16 / 10; }
+.veh-note { margin: 0; font-size: 12px; color: var(--muted); }
+.veh-credit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); }
+.veh-credit a { color: var(--accent-text); text-decoration: none; }
+.veh-credit a:hover { text-decoration: underline; }
+.veh-drawn { position: absolute; left: 12px; top: 10px; font-size: 11px; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
+.fmod-look .fmod-tools button:disabled { opacity: .4; cursor: default; }
+.fmod-look .fmod-tools small { opacity: .7; font-size: 10px; }
+/* its Edit tab: the parts as swatches, the part painted now, the brush's ring, the packer's progress */
+.veh-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.veh-parts button { display: flex; align-items: center; gap: 6px; font: inherit; font-size: 11.5px; padding: 4px 6px; border-radius: 6px; cursor: pointer;
+  color: var(--text); background: var(--sunken); border: 1px solid var(--border); text-align: left; min-width: 0; white-space: nowrap; overflow: hidden; }
+.veh-parts button:hover { border-color: var(--accent); }
+.veh-parts button.on { border-color: var(--accent); background: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent) inset; }
+.veh-sw { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, .25); }
+.veh-now { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); }
+.fmod-stage.veh-editing { cursor: crosshair; }
+.veh-brush { position: absolute; border: 1.5px solid #ff8a2a; border-radius: 50%; pointer-events: none; box-sizing: border-box; }
+.veh-pack { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+.veh-pack.bad { color: var(--warn); }
+.veh-pack pre { margin: 4px 0 0; max-height: 96px; overflow: auto; font-size: 10px; line-height: 1.35; white-space: pre-wrap; color: var(--muted); }
+/* the car editor's tools down the picture's left, as the main toolbar's buttons (Clay's .tool), its options along the
+   top, the views at the top right; a box being dragged; every-one-of-a-part swatches */
+.veh-toolbar { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; padding: 4px; gap: 2px; z-index: 2;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow-pop); cursor: default; }
+.veh-tool-group { display: flex; flex-direction: column; gap: 1px; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.veh-tool-group:last-child { border-bottom: none; }
+.veh-options { position: absolute; left: 62px; top: 10px; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; z-index: 2;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow-pop); cursor: default; font-size: 12px; color: var(--muted); }
+.veh-options:empty { display: none; }
+.veh-options label { display: inline-flex; align-items: center; gap: 6px; }
+.veh-options input[type=range] { width: 100px; accent-color: var(--accent); }
+.veh-options select { font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.veh-hint { font-size: 11.5px; color: var(--muted); }
+.veh-view { position: absolute; right: 10px; top: 10px; display: flex; align-items: center; gap: 2px; padding: 4px; z-index: 2;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 9px; box-shadow: var(--shadow-pop); cursor: default; }
+.veh-count { padding: 0 6px 0 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.veh-marquee { position: absolute; border: 1px dashed #ff8a2a; background: rgba(255, 138, 42, .08); pointer-events: none; }
+.veh-every { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 2px 0 4px; }
+.veh-every button { width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px;
+  background: var(--sunken); border: 1px solid var(--border); cursor: pointer; }
+.veh-every button:hover { border-color: var(--accent); }
+.veh-every-hint { margin-left: 4px; font-size: 11px; color: var(--muted); }
+.veh-btns { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
+.veh-btns .car-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; }
+.veh-btns .car-btn.on { border-color: var(--accent); color: var(--text-strong); background: var(--accent-tint-strong); }
+/* what a selection is now: chips of its parts (the panel's "It is" row, over the picture), and the part buttons it is */
+.veh-isnow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.veh-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px 2px 5px; border-radius: 999px; font-size: 11.5px; line-height: 1.4;
+  color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border); white-space: nowrap; }
+.veh-chip b { font-weight: 500; color: var(--muted); }
+.veh-chip-more { color: var(--muted); }
+.veh-isnow-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 8px; }
+.veh-isnow-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.veh-isnow-from { font-size: 11px; color: var(--muted); }
+.veh-parts button.now { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.veh-part-n { margin-left: auto; padding: 0 5px; border-radius: 999px; font-size: 10px; color: var(--accent-on); background: var(--accent); }
+/* (the options bar stops short of the views at the top right; its chips stay on one line) */
+.veh-options { max-width: calc(100% - 62px - 190px); overflow: hidden; }
+.veh-options .veh-isnow { flex-wrap: nowrap; }
+.veh-options .veh-hint { white-space: nowrap; }
+/* the pieces grouped here: a row each (its name to edit, its triangles, Select, ungroup), the selection's own marked */
+.veh-pieces { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 6px; }
+.veh-piece { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; padding: 2px 3px; border-radius: 6px; border: 1px solid transparent; }
+.veh-piece.on { border-color: var(--accent); background: var(--accent-tint-strong); }
+.veh-piece input { min-width: 0; font: inherit; font-size: 12px; color: var(--text-strong); background: var(--sunken); border: 1px solid var(--border); border-radius: 5px; padding: 2px 6px; }
+.veh-piece input:focus { outline: none; border-color: var(--accent); }
+.veh-piece-n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 2px; }
+.veh-piece .car-btn { padding: 2px 7px; display: inline-flex; align-items: center; }
+.veh-chip-piece { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+
+/* ---- the vehicles' window (Kobina, 22 Oct 2026: "more premium"): the picture fills the window, 18 px round it and 50
+   at the top for the header; the lists, the bars and the tabs float over it on frosted glass and the car is framed in
+   the room between the panels (VehicleStage.inset). Its own class (veh-win): the people's window keeps .fmod's grid. */
+.fmod.veh-win { display: block; padding: 0; background: rgba(7, 8, 11, .985);
+  --glass: rgba(26, 27, 31, .58); --glass-strong: rgba(30, 31, 36, .72); --glass-line: rgba(255, 255, 255, .09); --glass-hi: rgba(255, 255, 255, .06);
+  --glass-blur: blur(20px) saturate(1.6); --glass-shadow: 0 12px 32px rgba(0, 0, 0, .38);
+  /* (muted text is the primary text made see-through, so it takes the glass's tint instead of sitting grey on it) */
+  --muted: color-mix(in srgb, var(--text-strong) 60%, transparent); }
+.veh-glass, .veh-float, .veh-round, .veh-help { background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-line); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi); box-sizing: border-box; }
+
+/* the header: help at the far left, the title in the middle, close at the right */
+.veh-head { position: absolute; left: 0; right: 0; top: 0; height: 50px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.veh-head h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text-strong); letter-spacing: .01em; }
+.veh-head h2 svg { color: var(--accent); }
+.veh-head .fmod-name { font-weight: 450; }
+.veh-round { position: absolute; top: 7px; width: 36px; height: 36px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text); cursor: pointer; pointer-events: auto; transition: background-color .12s, color .12s; }
+.veh-round:hover { background: var(--accent); border-color: transparent; color: var(--accent-on); }
+.veh-round:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.veh-help-btn { left: 18px; }
+.veh-close { right: 18px; }
+
+/* the picture */
+.fmod-stage.veh-stage { position: absolute; left: 18px; right: 18px; top: 50px; bottom: 18px; border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
+
+/* the floating panels: the list at the left, the details or the edits at the right; each hides to a button */
+.veh-float { position: absolute; top: 60px; bottom: 28px; z-index: 3; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; }
+.veh-lib { left: 28px; width: var(--veh-lib); }
+.veh-ctl { right: 28px; width: var(--veh-ctl); }
+/* Edit: the right column as two panels, one over the other (Kobina, 24 Oct 2026: "two rows of resizable panels"): what the
+   selection is and can be above, its look below (./look/LookPanel.tsx); the gap between them is dragged to share the
+   height (VehiclesLibrary: --veh-split, the upper one's share), a double click shares it as at first */
+.veh-col { position: absolute; top: 60px; bottom: 28px; right: 28px; width: var(--veh-ctl); z-index: 3; display: flex; flex-direction: column; }
+.veh-col > .veh-float { position: relative; top: auto; bottom: auto; min-height: 110px; }
+.veh-col-top { flex: 0 0 var(--veh-split, 55%); }
+.veh-col-look { flex: 1 1 0; }
+.veh-col-bar { flex: none; height: 10px; cursor: row-resize; position: relative; touch-action: none; }
+.veh-col-bar::after { content: ''; position: absolute; left: 50%; top: 50%; width: 36px; height: 4px; border-radius: 2px; transform: translate(-50%, -50%);
+  background: rgba(255, 255, 255, .22); transition: background-color .12s, width .12s; }
+.veh-col-bar:hover::after { background: var(--accent); width: 52px; }
+.veh-float-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 7px 0 14px;
+  border-bottom: 1px solid var(--glass-line); font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.veh-ghost { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.veh-ghost:hover { background: rgba(255, 255, 255, .08); color: var(--text-strong); }
+.veh-float-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .18) transparent; }
+.veh-float-body > .panel-body { padding: 10px 10px 16px; }
+.veh-float-body > .veh-note { padding: 12px 14px; }
+.veh-float .panel-group { background: rgba(255, 255, 255, .025); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); margin-bottom: 8px; }
+.veh-float .panel-group-label { margin-bottom: 6px; }
+.veh-lib .face-grid { margin-bottom: 8px; }
+.veh-rail { position: absolute; top: 60px; z-index: 3; width: 36px; height: 36px; padding: 0; border-radius: 10px; color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.veh-rail:hover { color: var(--accent-text); }
+.veh-rail-l { left: 28px; }
+.veh-rail-r { right: 28px; }
+
+/* View / Edit at the picture's top right, left of the right panel */
+/* View | Edit, and what keeps the changes beside them (undo, redo, Save, Save & pack), left of the right panel */
+.veh-topbar { position: absolute; top: 60px; right: var(--veh-tr); z-index: 3; display: flex; align-items: center; gap: 8px; }
+.veh-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; }
+.veh-keep { display: inline-flex; align-items: center; gap: 2px; padding: 3px 4px; border-radius: 11px; }
+.veh-keep .hist { display: inline-flex; }
+.veh-keep .tool { height: 30px; }
+.veh-keep .tool.wide { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; width: auto; font: inherit; font-size: 12.5px; white-space: nowrap; }
+.veh-keep-sep { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--glass-line, var(--border)); }
+.veh-pack-pop { position: absolute; top: 104px; right: var(--veh-tr); z-index: 3; width: 320px; }
+.veh-pack-head { display: flex; align-items: flex-start; gap: 6px; }
+.veh-pack-head > span { flex: 1; }
+.veh-float-acts { display: inline-flex; gap: 2px; }
+.veh-card-off { opacity: .55; }
+.veh-card-off:hover, .veh-card-off.on { opacity: .85; }
+.veh-danger { color: #ff8a80; }
+.veh-danger:hover:not(:disabled) { background: rgba(255, 90, 80, .16); color: #ffb3ab; }
+.veh-removed { display: flex; flex-direction: column; gap: 4px; }
+.veh-removed-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.veh-removed-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.veh-removed-row small { color: var(--muted); font-size: 11px; }
+.veh-moves td { font-variant-numeric: tabular-nums; }
+/* questions over the window: before closing, removing a car, adding one */
+.veh-ask { width: min(440px, calc(100% - 32px)); padding: 18px 20px 16px; border-radius: 16px; border: 1px solid var(--glass-line, var(--border)); background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); color: var(--text); font-size: 13px; }
+.veh-ask h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--text-strong); display: flex; align-items: center; gap: 8px; }
+.veh-ask p { margin: 0 0 14px; line-height: 1.5; color: var(--text); }
+.veh-ask-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.veh-ask-btns button { font: inherit; font-size: 12.5px; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--glass-line, var(--border)); background: transparent; color: var(--text); cursor: pointer; }
+.veh-ask-btns button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); color: var(--text-strong); }
+.veh-ask-btns button:disabled { opacity: .45; cursor: default; }
+.veh-ask-btns .veh-ask-main { background: var(--accent); border-color: transparent; color: var(--accent-on); font-weight: 600; }
+.veh-ask-btns .veh-ask-main:hover:not(:disabled) { background: var(--accent); color: var(--accent-on); filter: brightness(1.08); }
+.veh-ask-btns .veh-ask-main.veh-danger { background: #c62f28; color: #fff; }
+.veh-add { width: min(520px, calc(100% - 32px)); }
+.veh-drop { display: flex; align-items: center; gap: 10px; padding: 14px; margin-bottom: 12px; border: 1.5px dashed var(--glass-line, var(--border)); border-radius: 12px; color: var(--muted); }
+.veh-drop > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veh-drop.over { border-color: var(--accent); color: var(--text-strong); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.veh-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 12px; }
+.veh-field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); min-width: 0; }
+.veh-field input, .veh-field select { font: inherit; font-size: 12.5px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--glass-line, var(--border)); background: rgba(0, 0, 0, .25); color: var(--text-strong); min-width: 0; }
+.veh-field input:focus, .veh-field select:focus { outline: none; border-color: var(--accent); }
+.veh-warn { color: #ffcf7a !important; font-size: 12px; }
+.veh-add-tail { margin: 0 0 12px; padding: 8px 10px; max-height: 110px; overflow: auto; border-radius: 8px; background: rgba(0, 0, 0, .3); font-size: 11px; line-height: 1.45; white-space: pre-wrap; color: var(--muted); }
+.veh-add-foot { margin: 10px 0 0 !important; font-size: 11.5px; color: var(--muted) !important; }
+@media (max-width: 560px) { .veh-fields { grid-template-columns: 1fr; } }
+.veh-tabs button { font: inherit; font-size: 12.5px; font-weight: 500; padding: 5px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+.veh-tabs button:hover:not(:disabled):not(.on) { background: rgba(255, 255, 255, .07); }
+.veh-tabs button.on { background: var(--accent); color: var(--accent-on); }
+.veh-tabs button:disabled { opacity: .4; cursor: default; }
+.veh-win .veh-drawn { left: var(--veh-fl); right: var(--veh-fr); top: 104px; text-align: center; opacity: .75; }
+
+/* the bars along the bottom, between the panels: the options, the tools in the middle, the views */
+.veh-bars { position: absolute; left: var(--veh-fl); right: var(--veh-fr); bottom: 28px; z-index: 3; display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; column-gap: 0; row-gap: 10px; pointer-events: none; }
+.veh-bars > * { pointer-events: auto; }
+.veh-bars > .veh-bar-side { display: flex; min-width: 0; pointer-events: none; }
+.veh-bar-side > * { pointer-events: auto; }
+.veh-bar-l { justify-content: flex-end; padding-right: 10px; }
+.veh-bar-r { justify-content: flex-start; padding-left: 10px; }
+.veh-bars > .veh-bar-side:empty { padding: 0; }
+.veh-win .veh-toolbar { position: static; flex-direction: row; align-items: center; gap: 0; padding: 4px; border-radius: 13px; }
+.veh-win .veh-tool-group { flex-direction: row; gap: 1px; padding: 0 4px; border-bottom: 0; border-right: 1px solid var(--glass-line); }
+.veh-win .veh-tool-group:last-child { border-right: 0; }
+.veh-win .veh-options { position: static; max-width: 100%; height: 44px; min-height: 0; padding: 0 8px; gap: 10px; border-radius: 13px; color: var(--muted); }
+.veh-win .veh-options .fmod-tools { background: rgba(0, 0, 0, .22); border-color: var(--glass-line); }
+.veh-win .veh-options input[type=range] { width: 84px; }
+.veh-win .veh-options select, .veh-win .fmod-look select { background: rgba(0, 0, 0, .25); border-color: var(--glass-line); }
+.veh-paint { gap: 7px; }
+.veh-win .veh-view { position: static; height: 44px; padding: 0 4px; border-radius: 13px; }
+.veh-win .fmod-look { position: static; transform: none; max-width: 100%; gap: 9px; padding: 6px 12px; border-radius: 13px; min-height: 44px; }
+.veh-win .fmod-look input[type=range] { width: 76px; }
+.veh-win .fmod-look .fmod-tools { background: rgba(0, 0, 0, .22); border-color: var(--glass-line); }
+.veh-sep { align-self: stretch; width: 1px; margin: 6px 1px; background: var(--glass-line); }
+/* (a narrow room between the panels: the options and the views above, the tools under them, still in the middle) */
+.veh-bars { container-type: inline-size; }
+@container (max-width: 720px) {
+  .veh-bars > .veh-toolbar { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  .veh-bars > .veh-bar-l { grid-column: 1; grid-row: 1; }
+  .veh-bars > .veh-bar-r { grid-column: 3; grid-row: 1; }
+}
+
+/* the right panel, quieter: the levels as one table, the part swatches under a label */
+.veh-levels { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; margin: 0 0 6px; }
+.veh-levels th, .veh-levels td { padding: 5px 6px; text-align: right; font-weight: 400; }
+.veh-levels thead th { font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding-top: 0; }
+.veh-levels tbody th { text-align: left; color: var(--muted); }
+.veh-levels tbody td { color: var(--text-strong); }
+.veh-levels tbody tr { cursor: help; }
+.veh-levels tbody tr + tr > * { border-top: 1px solid rgba(255, 255, 255, .06); }
+.veh-levels tbody tr.on th { color: var(--accent-text); }
+.veh-every-label { margin-right: 4px; font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+
+/* the help: frosted glass over the window, its parts in cards */
+.veh-help-scrim { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 70px 40px 40px;
+  background: rgba(6, 7, 10, .38); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: veh-fade .14s ease-out; }
+.veh-help { width: min(1240px, 100%); max-height: 100%; overflow-y: auto; border-radius: 18px; padding: 18px 22px 16px; background: var(--glass-strong);
+  scrollbar-width: thin; animation: veh-rise .16s ease-out; }
+.veh-help > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.veh-help h3 { margin: 0; display: inline-flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; color: var(--text-strong); }
+.veh-help h3 svg { color: var(--accent); }
+.veh-help-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(262px, 1fr)); gap: 12px; }
+.veh-help section { padding: 12px 14px 10px; border-radius: 12px; background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.veh-help h4 { margin: 0 0 9px; display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--accent-text); }
+.veh-help dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 7px; align-items: baseline; }
+.veh-help dt { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; max-width: 130px; }
+.veh-help dd { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text); }
+.veh-help kbd, .veh-help-foot kbd { display: inline-block; min-width: 14px; padding: 1px 6px; border-radius: 5px; font: 500 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center; color: var(--text-strong); background: rgba(255, 255, 255, .08); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .1); white-space: nowrap; }
+.veh-help-foot { margin: 14px 2px 0; font-size: 11.5px; color: var(--muted); }
+@keyframes veh-fade { from { opacity: 0; } }
+@keyframes veh-rise { from { opacity: 0; transform: translateY(6px) scale(.99); } }
+/* what a click takes, as icons (src/editor/ui/pickIcons.tsx): their fills are the accent, so the one chosen is lit
+   with a light glass, not the accent */
+.veh-win .veh-picks button { display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 8px; border-radius: 6px; color: var(--muted); }
+.veh-win .veh-picks button:hover { color: var(--text-strong); background: rgba(255, 255, 255, .06); }
+.veh-win .veh-picks button.on { color: var(--text-strong); background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+.veh-win .veh-picks button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* the line tool's and the vertex selection's marks (VehiclesLibrary.tsx SnapMarks): SketchUp's inference colours, a
+   green Endpoint, a cyan Midpoint, a red square On Edge, its name beside it; the line from the last point (dashed where
+   the pointer takes nothing) */
+.veh-snap { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.veh-band { stroke: #ffffff; stroke-width: 1.6; }
+.veh-band.free { stroke-dasharray: 5 4; opacity: .65; }
+.veh-snap-from { fill: #ffffff; stroke: #0b0d12; stroke-width: 1.5; }
+.veh-snap-end { fill: #2fd16a; stroke: #0b0d12; stroke-width: 1.5; }
+.veh-snap-mid { fill: #33d6f0; stroke: #0b0d12; stroke-width: 1.5; }
+.veh-snap-on { fill: #f04438; stroke: #0b0d12; stroke-width: 1.5; }
+.veh-snap-vert { fill: rgba(255, 138, 42, .25); stroke: #ff8a2a; stroke-width: 2.2; }
+.veh-snap-edge { stroke: #ff8a2a; stroke-width: 3; stroke-linecap: round; opacity: .8; }
+.veh-snap-tip { font: 500 11.5px/1 system-ui, sans-serif; fill: #ffffff; paint-order: stroke; stroke: rgba(8, 9, 12, .75); stroke-width: 3px; stroke-linejoin: round; }
+.veh-win .veh-path-pick button { height: 30px; padding: 0 10px; border-radius: 6px; }
+/* the shapes and Push/Pull (src/editor/carShapes.ts): the shape as it would be made, the face Push/Pull takes (its rim, where
+   it goes, posts between), the measurement in the options bar (what is typed lit) */
+.veh-shape { fill: rgba(255, 255, 255, .1); stroke: #ffffff; stroke-width: 1.6; stroke-linejoin: round; }
+.veh-rim { fill: none; stroke: #ff8a2a; stroke-width: 2; stroke-linecap: round; }
+.veh-rim-was { fill: none; stroke: #ff8a2a; stroke-width: 1.2; stroke-dasharray: 4 3; opacity: .7; }
+.veh-rim-post { fill: none; stroke: #ffffff; stroke-width: 1; opacity: .6; }
+.veh-options .veh-num { width: 52px; font: inherit; font-size: 12px; color: var(--text); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.veh-measure { min-width: 92px; padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, .22); border: 1px solid var(--glass-line, var(--border)); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.veh-measure.typed { border-color: var(--accent); color: var(--text-strong); }
+/* the Shapes group's button: its list opens above it, on the bar's glass */
+.veh-win .veh-group .tgb-flyout { top: auto; bottom: calc(100% + 10px); left: -4px; min-width: 170px; padding: 5px; border-radius: 11px; }
+.veh-win .veh-group .tgb-item { white-space: nowrap; }
+.veh-win .veh-group .veh-group-key { margin-left: auto; padding-left: 14px; font: 500 11px/1 system-ui, sans-serif; color: var(--muted); background: none; border: 0; }

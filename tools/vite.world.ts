@@ -5,6 +5,13 @@
 // only. The city edits (structures, named areas, road surfaces) keep their own file and endpoint (tools/vite.edits.ts).
 // GET /__bake tells, and POST /__bake starts, the bake of the road edits (public/edits/city-edits.json "roads"): the
 // pipeline's roads stage and what follows from it, in the background (see bake() below).
+// GET /__carpack tells, and POST /__carpack starts, the packing of the traffic's vehicles again (tools/npc/pack_models.py
+// --vehicles, about 12 s), which reads the cars' edits saved in public/edits/world.json (the editor's vehicles' viewer);
+// ?edits=<hash> is written into vehicles.json (what it was packed with: src/editor/carPack.ts).
+// The cars' catalogue from the same viewer (tools/models/catalogue.py): GET /__cars tells how an addition is going and
+// which cars were removed; POST /__cars/add?name=&title=&role=&file=... with the model file as the body converts and
+// publishes it (a minute or two, watched with GET); POST /__cars/remove?id= and /__cars/restore?id= move a car out of the
+// catalogue into models/removed-cars and back (nothing is deleted). The viewer packs the cars after each.
 // POST /__blender?landmark=<id> or ?url=<model path> opens one of the editor's custom models in Blender on this machine
 // (tools/blender/open.py): a hand-built landmark built by its script with its edits (Ctrl+S in Blender saves new ones
 // and exports the game's model); a library model imported.
@@ -105,6 +112,36 @@ async function bake(root: string): Promise<void> {
   if (bakeState.again) void bake(root);
 }
 
+/** the vehicles' packing (one at a time; one asked for while one runs runs after it) */
+const carState = { running: false, startedAt: 0, finishedAt: 0, ok: null as boolean | null, error: '', tail: [] as string[], again: false };
+let carEdits = '';
+function packCars(root: string): void {
+  Object.assign(carState, { running: true, startedAt: Date.now(), finishedAt: 0, ok: null, error: '', tail: [], again: false });
+  const p = spawn('uv', ['run', 'python', '../tools/npc/pack_models.py', '--vehicles', ...(carEdits ? [`--edits=${carEdits}`] : [])], { cwd: `${root}/pipeline`, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
+  const take = (b: Buffer) => { carState.tail = [...carState.tail, ...b.toString('utf8').split('\n').filter(Boolean)].slice(-40); };
+  p.stdout.on('data', take); p.stderr.on('data', take);
+  const end = (ok: boolean, error = '') => {
+    Object.assign(carState, { running: false, finishedAt: Date.now(), ok, error });
+    if (carState.again) packCars(root);
+  };
+  p.on('error', (e) => end(false, String(e)));
+  p.on('close', (code) => end(code === 0, code === 0 ? '' : `pack_models.py --vehicles exited ${code}`));
+}
+
+/** the catalogue's tool (tools/models/catalogue.py), its lines kept; resolves with its exit code */
+function catalogue(root: string, args: string[], take: (line: string) => void): Promise<number> {
+  return new Promise((ok) => {
+    const p = spawn('uv', ['run', 'python', '../tools/models/catalogue.py', ...args], { cwd: `${root}/pipeline`, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
+    const lines = (b: Buffer) => { for (const l of b.toString('utf8').split('\n')) if (l.trim()) take(l); };
+    p.stdout.on('data', lines); p.stderr.on('data', lines);
+    p.on('error', (e) => { take(String(e)); ok(1); });
+    p.on('close', (code) => ok(code ?? 1));
+  });
+}
+/** a car being added (one at a time) */
+const addState = { running: false, id: '', startedAt: 0, finishedAt: 0, ok: null as boolean | null, error: '', tail: [] as string[] };
+const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
 export function worldEdits(root: string): Plugin {
   return {
     name: 'accra-world-edits',
@@ -161,6 +198,65 @@ export function worldEdits(root: string): Plugin {
         } else if (req.method !== 'GET') { res.statusCode = 405; res.end(); return; }
         res.setHeader('content-type', 'application/json');
         res.statusCode = 200; res.end(JSON.stringify(bakeState));
+      });
+      server.middlewares.use('/__carpack', (req, res) => {
+        if (req.method === 'POST') {
+          carEdits = (new URL(req.url ?? '', 'http://x').searchParams.get('edits') ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 32);
+          if (carState.running) carState.again = true;
+          else packCars(root);
+        } else if (req.method !== 'GET') { res.statusCode = 405; res.end(); return; }
+        res.setHeader('content-type', 'application/json');
+        res.statusCode = 200; res.end(JSON.stringify(carState));
+      });
+      server.middlewares.use('/__cars', (req, res) => {
+        const u = new URL(req.url ?? '', 'http://x'), q = u.searchParams, json = (code: number, v: unknown) => {
+          res.setHeader('content-type', 'application/json'); res.statusCode = code; res.end(JSON.stringify(v));
+        };
+        if (req.method === 'GET') {
+          void readFile(`${root}/models/removed-cars/removed.json`, 'utf8').then((t) => (JSON.parse(t) as { cars: unknown[] }).cars, () => [])
+            .then((removed) => json(200, { add: addState, removed }));
+          return;
+        }
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        const verb = u.pathname.replace(/^\/+/, '');
+        if (verb === 'remove' || verb === 'restore') {
+          const id = q.get('id') ?? '';
+          if (!/^[a-z0-9-]+$/.test(id)) { json(400, { ok: false, error: 'no such car' }); return; }
+          const tail: string[] = [];
+          void catalogue(root, [verb, id], (l) => tail.push(l)).then((code) => json(code === 0 ? 200 : 500, { ok: code === 0, error: code === 0 ? '' : tail.slice(-3).join(' '), tail }));
+          return;
+        }
+        if (verb !== 'add') { res.statusCode = 404; res.end(); return; }
+        if (addState.running) { json(409, { ok: false, error: `${addState.id} is being added` }); return; }
+        const id = slugOf(q.get('name') || q.get('title') || ''), title = (q.get('title') ?? '').trim(), role = q.get('role') ?? '';
+        const file = (q.get('file') ?? '').replace(/[^\w.\- ]+/g, '').trim();
+        if (!id || !title || !role || !/\.(glb|gltf|fbx|obj|dae|blend|zip|kmz|rar)$/i.test(file)) {
+          json(400, { ok: false, error: 'a name, a title, a role and a model file (.glb, .gltf, .fbx, .obj, .dae, .blend or a .zip of one)' });
+          return;
+        }
+        const dir = `${root}/models/incoming/${id}`, path = `${dir}/${file}`;
+        Object.assign(addState, { running: true, id, startedAt: Date.now(), finishedAt: 0, ok: null, error: '', tail: ['Receiving the file…'] });
+        void (async () => {
+          try {
+            await mkdir(dir, { recursive: true });
+            const parts: Buffer[] = [];
+            let n = 0;
+            await new Promise<void>((ok, bad) => {
+              req.on('data', (c: Buffer) => { parts.push(c); n += c.length; if (n > 1e9) { req.destroy(); bad(new Error('more than 1 GB')); } });
+              req.on('end', () => ok()); req.on('error', bad);
+            });
+            await writeFile(path, Buffer.concat(parts));
+            json(200, { ok: true, id });
+            const args = ['add', path, `--name=${id}`, `--title=${title}`, `--role=${role}`];
+            for (const k of ['make', 'weight', 'author', 'licence', 'source', 'length', 'turn']) { const v = q.get(k); if (v) args.push(`--${k}=${v}`); }
+            const take = (l: string) => { addState.tail = [...addState.tail, l].slice(-40); };
+            const code = await catalogue(root, args, take);
+            Object.assign(addState, { running: false, finishedAt: Date.now(), ok: code === 0, error: code === 0 ? '' : addState.tail.slice(-2).join(' ') });
+          } catch (e) {
+            Object.assign(addState, { running: false, finishedAt: Date.now(), ok: false, error: String(e) });
+            if (!res.headersSent) json(500, { ok: false, error: String(e) });
+          }
+        })();
       });
       server.middlewares.use('/__world', (req, res) => {
         if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }

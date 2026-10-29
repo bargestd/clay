@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
 import { GRASS_GLSL } from './grassGlsl';
+import { kitTex } from './kit/material';
 import { FACADE, HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
 import { SURFACE_GLSL, reliefTexture } from './surfaces';
 import { memory, textureBytes } from '../stream/memory';
@@ -155,7 +156,8 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   if (rl) (opaque.defines as Record<string, string>).HERO_RELIEF = '';
   opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '');
   opaque.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uLogos });
+    Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uLogos,
+      uKitA: kitTex.uKitA, uKitN: kitTex.uKitN });
     if (rl) Object.assign(sh.uniforms, { uFacade: FACADE.uFacade, uRelief: { value: rl.tex }, uReliefG: { value: rl.g }, uProbe: { value: null }, uProbeInfo: { value: new THREE.Vector4() } });
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
@@ -185,6 +187,7 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPbr; varying vec3 vHazeW; varying vec3 vWN;
         uniform float uNight; uniform float uFadeR; uniform float uDetailR; uniform vec4 uGrass; uniform sampler2D uLogos;
+        uniform sampler2DArray uKitA; uniform sampler2DArray uKitN;
         ${HAZE_PARS}
         ${COMMON}
         ${GRASS_GLSL}`)
@@ -246,6 +249,10 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           hK = 0.96 + 0.06 * vn(hWq * vec2(0.5, 30.0));
         } else if (hFin < 7.5) {        // precast
           hK = 0.9 + 0.14 * hMot;
+        } else if (hFin > 14.5) {       // timber (the hand-built landmarks): the props kit's timber scan, as the canoes' insides
+          // have it (layer 5, 2 m a tile), its grain up a wall and along x on a soffit; the scan over its own mean colour, so
+          // the vertex colour is the wood's (with the 1-texel means before the arrays arrive, the plain colour)
+          hBase *= texture(uKitA, vec3((hHoriz > 0.5 ? vHazeW.xz : hFu.yx) * 0.5, 5.0)).rgb / vec3(0.1000, 0.0762, 0.0595);
         } else if (hFin > 13.5) {       // a lawn (the hand-built sites): the grass shader's look (grassGlsl.ts), watered,
           // with faint mowing stripes; the grass blades (grass.ts) stand on it on the presets that have them
           vec2 hLw = vec2(vHazeW.x, -vHazeW.z);
@@ -303,6 +310,24 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = vPbr.y;`)
       .replace('#include <fog_fragment>', HAZE_FOG);
+    if (double) {
+      // timber's grain in relief, from the kit's normal scan, in a frame made from the screen derivatives (no tangents
+      // stored), as the kit's material does; the derivatives outside the branch
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec2 wUv = (hHoriz > 0.5 ? vHazeW.xz : hFu.yx) * 0.5;
+          vec3 wP0 = dFdx(-vViewPosition), wP1 = dFdy(-vViewPosition);
+          vec2 wU0 = dFdx(wUv), wU1 = dFdy(wUv);
+          if (hFin > 14.5 && hFin < 15.5) {
+            vec3 kN = texture(uKitN, vec3(wUv, 5.0)).xyz * 2.0 - 1.0;
+            vec3 c1 = cross(wP1, normal), c0 = cross(normal, wP0);
+            vec3 wT = c1 * wU0.x + c0 * wU1.x, wB = c1 * wU0.y + c0 * wU1.y;
+            float wD = max(dot(wT, wT), dot(wB, wB));
+            float wS = wD == 0.0 ? 0.0 : inversesqrt(wD);
+            normal = normalize(wT * (kN.x * wS) + wB * (kN.y * wS) + normal * max(kN.z, 0.2));
+          }
+        }`);
+    }
     if (rl) {
       // the surfaces' relief close up (Quality.facadeRelief; surfaces.ts), as on the procedural buildings: render's
       // coarse sand finish, concrete's and precast's pores, stone and brick (their joints raked back), ribbed cladding
