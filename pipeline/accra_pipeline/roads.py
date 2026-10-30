@@ -2200,7 +2200,7 @@ def run() -> None:
     act = clearance.clear(B, ground, bridges + [r for r in rail_up if r["kind"] == 3], PATHS, strong, stats,
                           banks=[railbridges.footprint(r) for r in rail_up if r["kind"] == 4 and float(np.max(r["e"])) > 0.5])
     n_b0 = len(B)
-    B = [b if act.get(b["key"]) is None else {**b, "poly": act[b["key"]]} for b in B if act.get(b["key"]) is not False]
+    B = [b if act.get(clearance.uid(b)) is None else {**b, "poly": act[clearance.uid(b)]} for b in B if act.get(clearance.uid(b)) is not False]
     bpolys = [b["poly"] for b in B]
     btree_c = shapely.STRtree(bpolys)
     print(f"  buildings on carriageways: {stats['clear_dropped']} dropped ({stats['buildings_under_decks']} of them under decks), "

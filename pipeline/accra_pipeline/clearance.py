@@ -13,15 +13,22 @@ So each gives way where it is the weaker evidence:
                somebody built it by hand; one that reaches onto the road is cut back to the road's edge and kept
                while enough of it is left. Open Buildings shapes under an elevated deck are the deck. The other way
                round for a big building on a minor road of unmapped width (a service way drawn through a mall, a
-               market hall, a factory): the building stays and the road stops at its walls.
-  -> cache/stage/clear.pkl  {"buildings": {key: False (dropped) | Polygon (cut back)}, "stats": {...}}
+               market hall, a factory): the building stays and the road stops at its walls. For an Open Buildings
+               shape only where a service road or track leads into it and ends there (Kobina, 29 Oct 2026: "there are
+               so many buildings in roads"): one that a street runs through or along is the model tracing the road,
+               the stalls on it or a car park, so it is cut back like any other and goes when slivers are all it
+               leaves.
+  -> cache/stage/clear.pkl  {"buildings": {uid: False (dropped) | Polygon (cut back)}, "stats": {...}}, by `uid(b)`: a
+     building's key alone is not one (an Open Buildings key can be an OSM way id, a multipolygon's parts share theirs)
      pack.py and the audit (tools/roads/audit.py) apply it; `apply()` here does it for any other reader.
+Buildings Kobina moved or hid in the editor (public/edits/world.json) are left as they are, as authored ones are.
 
 Sidewalks, drains and footpaths give way to every building that is left (roads.py _tiles): where one of them is, was
 always a guess.
 """
 from __future__ import annotations
 
+import json
 import pickle
 import re
 from collections import Counter
@@ -47,10 +54,24 @@ BIG = 120.0                # m2: a footprint this large is a building, not a kio
 BIG_SLIVER, BIG_SHARE = 25.0, 0.15   # ... rather than cut more than this off it
 ROOF = 13                  # common.BTYPE["roof"]: canopies stand over roads
 DECK_CLEAR = 3.0           # an Open Buildings shape under a deck this high is the deck
+LEADS_IN = (13, 14)        # service roads and tracks: the only roads that may end inside an Open Buildings shape
+THROUGH = 3.0              # metres of a street's centre line inside a shape before it runs through it
+ALONG = 0.5                # ... or this share of the shape's long side: the street runs along it (the model traced the road)
+OB_MIN_W = 3.0             # what is left of a big Open Buildings shape cut back must be this wide over most of it (a strip along
+                           # the road is the road traced); a small one (a kiosk, a container shop) keeps the rule for all
+
+
+def uid(b: dict) -> tuple:
+    """What clear.pkl knows a building by: its key, whether it is an Open Buildings shape, and its middle as the stage
+    has it (which clearing never moves). Its key alone is not unique: 129 Open Buildings keys are also OSM way ids and a
+    multipolygon's parts share their relation's id, so a decision on one fell on the other too (29 Oct 2026: an OSM
+    house in the west took the cut shape of an Open Buildings one 30 km east)."""
+    return b["key"], b["src"] == 2, round(b["cx"], 1), round(b["cy"], 1)
 
 
 def protected_keys() -> tuple[set, list]:
-    """Buildings somebody authored (src/hero/areas) or replaced with a model (landmarks.gen.ts): never touched.
+    """Buildings somebody authored (src/hero/areas), replaced with a model (landmarks.gen.ts) or moved or hid in the
+    editor (world.json blocks[k].buildings, keyed as authored ones are): never touched.
     Returns (OSM keys as in the stage: way ids, relation ids), [(x, y) of Open Buildings ones]."""
     osm_keys, ob = set(), []
     files = list((ROOT / "src" / "hero" / "areas").glob("*.ts")) + [ROOT / "src" / "hero" / "landmarks.gen.ts"]
@@ -62,7 +83,42 @@ def protected_keys() -> tuple[set, list]:
             osm_keys.add(int(m.group(2)))
         for m in re.finditer(r"""['"]ob@(-?[\d.]+),(-?[\d.]+)['"]""", s):
             ob.append((float(m.group(1)), float(m.group(2))))
+    edits = ROOT / "public" / "edits" / "world.json"
+    if edits.exists():
+        for blk in json.loads(edits.read_text()).get("blocks", {}).values():
+            for k in blk.get("buildings", {}):
+                if m := re.fullmatch(r"[wr](\d+)(?:#\d+)?", k):
+                    osm_keys.add(int(m.group(1)))
+                elif m := re.fullmatch(r"ob@(-?[\d.]+),(-?[\d.]+)", k):
+                    ob.append((float(m.group(1)), float(m.group(2))))
     return osm_keys, ob
+
+
+def leads_in(p: Polygon, hit: list) -> bool:
+    """Whether the streets in `hit` only lead into the shape and end there (a service road or a track into a shed),
+    rather than running through it or along it."""
+    env = np.asarray(shapely.oriented_envelope(p).exterior.coords)
+    long_side = max(float(np.hypot(*(env[1] - env[0]))), float(np.hypot(*(env[2] - env[1]))))
+    inner = p.buffer(-0.3, quad_segs=2)
+    near = p.buffer(2.0, quad_segs=2)
+    ends = 0
+    for w in hit:
+        ln = w["line"]
+        inside = ln.intersection(inner).length
+        if inside < 0.5:
+            continue
+        if w["cls"] not in LEADS_IN or inside >= ALONG * long_side:
+            return False
+        end_in = near.contains(Point(ln.coords[0])) or near.contains(Point(ln.coords[-1]))
+        if inside >= THROUGH and not end_in:
+            return False
+        ends += end_in
+    return ends > 0
+
+
+def thin(g) -> bool:
+    """A sliver: under OB_MIN_W across over a third of it."""
+    return g.buffer(-OB_MIN_W / 2, quad_segs=2).buffer(OB_MIN_W / 2, quad_segs=2).intersection(g).area < 0.67 * g.area
 
 
 def fit_ways(ways: list, bpolys: np.ndarray, btree, stats: Counter) -> None:
@@ -126,7 +182,7 @@ def clear(B: list, ground: list, bridges: list, paths: set, strong, stats: Count
         on, _ = shapely.STRtree(list(banks)).query(shapely.centroid(polys), predicate="intersects")
         for i in np.unique(on):
             if not prot[i]:
-                out[B[i]["key"]] = False
+                out[uid(B[i])] = False
                 stats["buildings_on_rail_banks"] += 1
 
     # ---- Open Buildings shapes that are a flyover or a footbridge seen from above
@@ -138,7 +194,7 @@ def clear(B: list, ground: list, bridges: list, paths: set, strong, stats: Count
         ci, _ = dtree.query(cen, predicate="intersects")
         for i in np.unique(ci):
             if src[i] == 2 and not prot[i]:
-                out[B[i]["key"]] = False
+                out[uid(B[i])] = False
                 stats["buildings_under_decks"] += 1
 
     # ---- footprints on carriageways
@@ -153,7 +209,7 @@ def clear(B: list, ground: list, bridges: list, paths: set, strong, stats: Count
     for a, e in zip(starts[:-1], starts[1:]):
         i = int(bi[a])
         b = B[i]
-        if b["key"] in out:
+        if uid(b) in out:
             continue
         p = polys[i]
         hit = [car[int(j)] for j in wi[a:e]]
@@ -174,8 +230,9 @@ def clear(B: list, ground: list, bridges: list, paths: set, strong, stats: Count
         if b.get("type") == ROOF or (b.get("min_height") or 0) >= 2.5:
             stats["clear_roofs_left"] += 1          # a canopy, or a part that starts above the road
             continue
+        ob = b["src"] == 2
         gone = False
-        if not inside:
+        if not inside or ob:                              # (what of an Open Buildings shape stands beside the road may be a shed)
             cut = p.difference(U.buffer(EDGE, quad_segs=2, join_style="mitre"))
             parts = [g for g in getattr(cut, "geoms", [cut]) if g.geom_type == "Polygon" and not g.is_empty]
             best = max(parts, key=lambda g: g.area) if parts else None
@@ -184,31 +241,34 @@ def clear(B: list, ground: list, bridges: list, paths: set, strong, stats: Count
                 if best.geom_type != "Polygon":
                     bp = [g for g in getattr(best, "geoms", []) if g.geom_type == "Polygon"]
                     best = max(bp, key=lambda g: g.area) if bp else None
-            gone = best is None or best.is_empty or best.area < max(KEEP_AREA, KEEP_SHARE * p.area)
+            gone = best is None or best.is_empty or best.area < max(KEEP_AREA, KEEP_SHARE * p.area) or (ob and p.area >= BIG and thin(best))
         # (a big building would lose more than a sliver to a minor road: the road is what is out of place)
         loses = inside or gone or p.area - best.area > max(BIG_SLIVER, BIG_SHARE * p.area)
         if loses and not is_strong and p.area >= BIG:
-            # a big building with a minor road through it: the road stops at its walls
-            for w in hit:
-                w.setdefault("cut_b", []).append(p)
-            stats[f"clear_road_gives_way_{kind}"] += 1
-            continue
-        if inside:
+            if not ob or leads_in(p, hit):
+                # a big building with a minor road through it (or a service road into an Open Buildings shed): the
+                # road stops at its walls
+                for w in hit:
+                    w.setdefault("cut_b", []).append(p)
+                stats[f"clear_road_gives_way_{kind}"] += 1
+                continue
+            stats["clear_ob_road_kept"] += 1              # the road through or along it stays; the shape is cut or goes
+        if inside and (not ob or gone):
             stats[f"clear_in_{kind}_{grp}"] += 1
             cases.append((b["key"], round(p.centroid.x, 1), round(p.centroid.y, 1), kind, grp, round(p.area), round(on)))
-            out[b["key"]] = False
+            out[uid(b)] = False
             continue
         if gone:
             stats[f"clear_on_dropped_{kind}_{grp}"] += 1
-            out[b["key"]] = False
+            out[uid(b)] = False
             continue
         best = orient(Polygon(best.exterior).simplify(0.05, preserve_topology=True), 1.0) if not best.interiors else orient(best.simplify(0.05, preserve_topology=True), 1.0)
         if not best.is_valid or best.is_empty:
             stats[f"clear_on_dropped_{kind}_{grp}"] += 1
-            out[b["key"]] = False
+            out[uid(b)] = False
             continue
         stats[f"clear_on_cut_{kind}_{grp}"] += 1
-        out[b["key"]] = best
+        out[uid(b)] = best
     for w in car:
         if "cut_b" in w:
             w["poly"] = shapely.make_valid(w["poly"].difference(shapely.union_all(w.pop("cut_b")).buffer(0.15, quad_segs=2)))
@@ -230,7 +290,7 @@ def apply(B: list) -> list:
         act = pickle.load(f)["buildings"]
     out = []
     for b in B:
-        a = act.get(b["key"])
+        a = act.get(uid(b))
         if a is None:
             out.append(b)
         elif a is not False:

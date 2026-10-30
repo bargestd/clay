@@ -46,7 +46,7 @@ def main() -> None:
             cl = pickle.load(f)
         kept = []
         for b in B:
-            a = cl["buildings"].get(b["key"])
+            a = cl["buildings"].get(R.clearance.uid(b))
             if a is None:
                 kept.append(b)
             elif a is not False:
