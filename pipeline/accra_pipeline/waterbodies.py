@@ -131,6 +131,10 @@ def run(out=None) -> None:
     with open(STAGE / "osm.pkl", "rb") as f:
         osm = pickle.load(f)
     geo = {key: g for key, _t, g in osm["areas"]}
+    # (the storm drains laid by hand are not water: their areas are no bodies, and the lines through them are cut out)
+    from . import stormdrains
+    drained = shapely.union_all(stormdrains.lying(osm)).buffer(10.0)
+    bodies = [b for b in bodies if b["osm"] not in stormdrains.area_keys()]
     # the waterway lines as ground.py paints them
     paint = [(t.get("name"), t["waterway"], shapely.LineString(xy)) for kind, _id, t, xy, _ids in osm["lines"]
              if kind == "waterway" and t.get("waterway") in WIDTH and len(xy) >= 2]
@@ -199,7 +203,7 @@ def run(out=None) -> None:
         line = line.intersection(dom)
         if line.is_empty or line.length == 0:
             continue
-        line = line.difference(lakes)
+        line = line.difference(lakes).difference(drained)
         if line.is_empty or line.length == 0:
             in_lakes += 1
             continue

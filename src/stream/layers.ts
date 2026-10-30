@@ -289,7 +289,7 @@ export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: 
     kind: 'roads', memKind: 'roads', bias: 0.9,
     // from high up the painted ground carries the roads (and the draw calls go to buildings)
     radius: (agl) => (agl < q.roadMaxAgl ? q.roadRadius : 0),
-    bytes: (r) => solidBytes(r.road?.surface ?? null) + decalBytes(r.road?.decals ?? null),
+    bytes: (r) => solidBytes(r.road?.surface ?? null) + solidBytes(r.road?.up ?? null) + decalBytes(r.road?.decals ?? null),
     gen: (r) => (r.road && (r.road.surface || r.road.decals) ? { ms: r.road.genMs, items: 1 } : null),
     ...staged((c, r) => {
       const rb = r.road!;
@@ -299,11 +299,16 @@ export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: 
         objects.push(named(new THREE.Mesh(solidGeometry(rb.surface, bufs), roadMat), `roads_${c.ci}_${c.cj}`, ORDER.cut));
         tris += rb.surface.indices.length / 3;
       }
+      // (decks over an open drain: drawn with the opaque detail, before the drains' stencil mask, so it cannot cut them)
+      if (rb.up) {
+        objects.push(named(new THREE.Mesh(solidGeometry(rb.up, bufs), roadMat), `roads_up_${c.ci}_${c.cj}`, ORDER.detail));
+        tris += rb.up.indices.length / 3;
+      }
       if (rb.decals) {
         objects.push(named(new THREE.Mesh(decalGeometry(rb.decals, bufs), decalMat), `decals_${c.ci}_${c.cj}`, ORDER.cut));
         tris += rb.decals.indices.length / 3;
       }
-      return { objects, bufs, bytes: solidBytes(rb.surface) + decalBytes(rb.decals), tris, items: 1 };
+      return { objects, bufs, bytes: solidBytes(rb.surface) + solidBytes(rb.up) + decalBytes(rb.decals), tris, items: 1 };
     }),
   };
 }

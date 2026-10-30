@@ -14,6 +14,7 @@ import type { ChunkSlice, DecodedPack, RoadData } from '../data/pack';
 import type { BlockEdits, FurnEdit, KerbEdit, PaveLook, SurfArea, SurfEdit } from '../data/worldEdits';
 import { MESH_STEP, type TerrainSampler } from './terrainSampler';
 import { DropField } from './drops';
+import { overDrain } from './lines';
 import type { RoadZone } from '../roads/types';
 import { buildDeck, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
 import { DECAL_Y, DK, L, ROAD_Y, type Rgb } from './roadKinds';
@@ -56,7 +57,8 @@ export interface SolidMesh { positions: Float32Array; layers: Uint8Array; colors
   road?: Float32Array }
 export interface DecalMesh { positions: Float32Array; uvs: Float32Array; params: Uint8Array; indices: Uint32Array; bounds: Float32Array }
 export interface MaskMesh { positions: Float32Array; indices: Uint32Array; bounds: Float32Array }
-export interface RoadBase { surface: SolidMesh | null; decals: DecalMesh | null; genMs: number }
+/** `up`: the decks over an open drain the editor drew (drawn before the drains' stencil mask, so it never cuts them) */
+export interface RoadBase { surface: SolidMesh | null; up: SolidMesh | null; decals: DecalMesh | null; genMs: number }
 /** props: per instance type, x, y, z (ground), heading (rad, clockwise from north), variant */
 export interface RoadDetail { solid: SolidMesh | null; mask: MaskMesh | null; props: Float32Array; cables: Float32Array; genMs: number }
 
@@ -1299,26 +1301,24 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   }
   resolveDecks(decks);
   const env = deckEnv(c, (x, y) => otherRoadAt(x, y, -1));
-  for (const d of decks) buildDeck(env, solid, dec, d);
+  let up: Solid | null = null;
+  for (const d of decks) {
+    let over = false;
+    for (let i = 0; i < d.x.length && !over; i++) over = overDrain(d.x[i], d.y[i], d.hw);
+    buildDeck(env, over ? (up ??= new Solid()) : solid, dec, d);
+  }
   // ---- a railway up on its bridge and banks (pipeline railbridges.py): the structure and its ballast
   for (const k of railUp) {
     if (rd.brKind[k] === 3) railSpan(c, env, solid, dec, k);
     else railBank(c, solid, k);
   }
 
-  // ---- rail ballast: a trapezoid bank of gravel
+  // ---- rail ballast: a trapezoid bank of crushed stone
   for (let k = s.line.first; k < s.line.first + s.line.count; k++) {
-    if (rd.lnKind[k] !== LK.rail) continue;
-    let prev: number[] | null = null;
-    walk(c, lineOf(c, k), (x, y, nx, ny, _a, h) => {
-      const cur = [solid.v(x + nx * 1.6, y + ny * 1.6, h + 0.01, L.gravel), solid.v(x + nx * 1.1, y + ny * 1.1, h + 0.24, L.gravel),
-        solid.v(x - nx * 1.1, y - ny * 1.1, h + 0.24, L.gravel), solid.v(x - nx * 1.6, y - ny * 1.6, h + 0.01, L.gravel)];
-      if (prev) { solid.quad(prev[0], prev[1], cur[1], cur[0]); solid.quad(prev[1], prev[2], cur[2], cur[1]); solid.quad(prev[2], prev[3], cur[3], cur[2]); }
-      prev = cur;
-    });
+    if (rd.lnKind[k] === LK.rail) ballastOn(c, solid, lineOf(c, k), null);
   }
 
-  return { surface: solid.out(), decals: dec.out(), genMs: performance.now() - t0 };
+  return { surface: solid.out(), up: up?.out() ?? null, decals: dec.out(), genMs: performance.now() - t0 };
 }
 
 /** laterite dust blown onto the edges of paved roads (dusty edges everywhere in the reference pass) */
@@ -1486,13 +1486,20 @@ function quadFacing(s: Solid, P: number[][], layer: number, col: Rgb, fx: number
   if (front) s.quad(id[0], id[1], id[2], id[3]); else s.quad(id[0], id[3], id[2], id[1]);
 }
 
-/** the ballast: a bank of gravel 3.2 m wide at its foot, 2.2 m on top, 0.24 m deep, on the formation `zAt(along)` */
-function ballastOn(c: Ctx, solid: Solid, pts: Float64Array, zAt: (d: number) => number): void {
+/** the ballast: crushed stone (Kobina, 30 Oct 2026: "brown sand ballast instead of gravel"), the cribs between the
+ *  sleepers filled to 3 cm under their tops, a shoulder 0.35 m past their ends, then 1:1.5 down to a foot 4.2 m wide;
+ *  on the formation `zAt(along)`, or on the ground (null: the crest level with the ground at the line, each foot on the
+ *  ground where it stands, a few centimetres into it) */
+const BALLAST = { top: 0.33, crest: 1.6, foot: 2.1 };
+function ballastOn(c: Ctx, solid: Solid, pts: Float64Array, zAt: ((d: number) => number) | null): void {
+  const { top, crest, foot } = BALLAST;
   let prev: number[] | null = null;
-  walk(c, pts, (x, y, nx, ny, a) => {
-    const h = zAt(a);
-    const cur = [solid.v(x + nx * 1.6, y + ny * 1.6, h + 0.01, L.gravel), solid.v(x + nx * 1.1, y + ny * 1.1, h + 0.24, L.gravel),
-      solid.v(x - nx * 1.1, y - ny * 1.1, h + 0.24, L.gravel), solid.v(x - nx * 1.6, y - ny * 1.6, h + 0.01, L.gravel)];
+  walk(c, pts, (x, y, nx, ny, a, g) => {
+    const h = zAt ? zAt(a) : g, zt = h + top;
+    const fl = zAt ? h + 0.01 : Math.min(H(c, x + nx * foot, y + ny * foot) - 0.03, zt - 0.05);
+    const fr = zAt ? h + 0.01 : Math.min(H(c, x - nx * foot, y - ny * foot) - 0.03, zt - 0.05);
+    const cur = [solid.v(x + nx * foot, y + ny * foot, fl, L.ballast), solid.v(x + nx * crest, y + ny * crest, zt, L.ballast),
+      solid.v(x - nx * crest, y - ny * crest, zt, L.ballast), solid.v(x - nx * foot, y - ny * foot, fr, L.ballast)];
     if (prev) { solid.quad(prev[0], prev[1], cur[1], cur[0]); solid.quad(prev[1], prev[2], cur[2], cur[1]); solid.quad(prev[2], prev[3], cur[3], cur[2]); }
     prev = cur;
   });
@@ -1505,7 +1512,7 @@ function railSpan(c: Ctx, env: DeckEnv, solid: Solid, dec: Decals, k: number): v
   if (!r) return;
   const x: number[] = [], y: number[] = [], e: number[] = [];
   for (let i = 0; i < r.e.length; i++) { x.push(r.pts[2 * i]); y.push(r.pts[2 * i + 1]); e.push(r.z[i] - H(c, r.pts[2 * i], r.pts[2 * i + 1])); }
-  const d = makeDeck({ k, W: c.rd.brW[k] / 10, span: true, track: true, layer: L.gravel, lanes: 0, oneway: false, x, y, e }, env);
+  const d = makeDeck({ k, W: c.rd.brW[k] / 10, span: true, track: true, layer: L.ballast, lanes: 0, oneway: false, x, y, e }, env);
   if (!d) return;
   buildDeck({ ...env, edge: 'rail' }, solid, dec, d);
   ballastOn(c, solid, r.pts, heightsAlong(r.pts, r.z));
@@ -1940,8 +1947,9 @@ function slabDrain(c: Ctx, s: Solid, mask: Solid, pts: Float64Array, hw: number,
   }
 }
 
-/** sleepers every 0.62 m and the two rails, on the ballast (0.24 m up): over the ground, or over the formation's
- *  heights `zs` at the vertices (a railway up on a bridge or a bank) */
+/** sleepers every 0.62 m, 0.24 to 0.36 m up and bedded in the ballast to 3 cm under their tops (BALLAST), and the two
+ *  rails on them: over the ground, or over the formation's heights `zs` at the vertices (a railway up on a bridge or a
+ *  bank) */
 function sleepersAndRails(c: Ctx, s: Solid, pts: Float64Array, gauge: number, zs?: Float64Array): void {
   const total = polyLength(pts);
   const sl: Rgb = [150, 146, 138], steel: Rgb = [96, 88, 80];
@@ -1955,7 +1963,7 @@ function sleepersAndRails(c: Ctx, s: Solid, pts: Float64Array, gauge: number, zs
     const hl = 1.25, ht = 0.11;
     const corners = [[-hl, -ht], [hl, -ht], [hl, ht], [-hl, ht]].map(([a, b]) => [x + nx * a + tx * b, y + ny * a + ty * b]);
     const top = corners.map(([X, Y]) => s.v(X, Y, h + 0.12, L.concreteOld, sl));
-    const bot = corners.map(([X, Y]) => s.v(X, Y, h - 0.02, L.concreteOld, sl));
+    const bot = corners.map(([X, Y]) => s.v(X, Y, h + 0.06, L.concreteOld, sl));      // (the rest is in the ballast)
     s.quad(top[0], top[3], top[2], top[1]);           // corners run clockwise in map view
     for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; s.quad(bot[k2], bot[k], top[k], top[k2]); }
   }

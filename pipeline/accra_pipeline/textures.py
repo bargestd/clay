@@ -45,6 +45,9 @@ LAYERS = [
     # rough laterite: dry clods, stones and hollows, for the uneven dirt roads (Poly Haven, Rob Tuytel, CC0), its
     # colour remapped to laterite's as the old brown scan's was
     ("laterite_rough", "ph:brown_mud_dry", "laterite"),
+    # a railway's ballast: grey gravel stones (Kobina, 30 Oct 2026: "use https://polyhaven.com/a/gravel_stones for the
+    # ballast"; Poly Haven, Amal Kumar, CC0, a 2 m scan)
+    ("ballast", "ph:gravel_stones", None),
 ]
 
 

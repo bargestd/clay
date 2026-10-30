@@ -64,7 +64,23 @@ SITES = {
     "tq": {"name": "Tetteh Quarshie Interchange", "at": (4828.0, 1445.0), "radius": 520.0,
            "under": [413842862, 413842863], "over": [40649987, 40649950], "clear": 6.6, "unsmear": (80.0, 330.0),
            "banks": [104540661, 40650018]},
+    # The Achimota Overhead (Kobina, 30 Oct 2026: "the overhead at the location shared is flat, not arched as you did
+    # but and the road underneath is lower"): the George Walker Bush Highway (N1) over Nsawam Road (N6), loops in the
+    # north-west and south-east quarters, slip roads in the others. Street View (Aug and Sept 2024) along both roads and
+    # under the deck, and the satellite: the N1 runs level across on two beam decks side by side, piers under
+    # crossheads in the N6's median, abutment walls painted with murals and grassed banks above them; the N6 comes down
+    # to it from both sides and is lowest under the deck. The heightmap has the N1's fill smeared 5 m onto the N6
+    # (15.1 m 290 m south, 20.4 m at the crossing, 15.5 m 110 m north), which lifted the N6 onto a hump and the solver the
+    # N1 a further 5.6 m over it. Here the bump is taken out over `bump` m either side, the N6 is dug `dig` m under its
+    # own level at the crossing (level for DIG_FLAT either side, back up at DIG_GRADE) and the N1 crosses `clear` over
+    # that, on fill where the land is lower. `drop`: the footways OSM maps as bridges beside the deck, and their ramps.
+    "achimota": {"name": "Achimota Overhead", "at": (-930.0, 245.0), "radius": 380.0,
+                 "under": [337484282, 514279594], "over": [112738221, 173184990], "clear": 6.6, "unsmear": (60.0, 260.0),
+                 "bump": 140.0, "dig": 1.7, "banks": [],
+                 "drop": [1549490519, 1549490520, 1549490521, 1549490522, 1549490523, 1549490524, 1549490525]},
 }
+DROP = {wid for s in SITES.values() for wid in s.get("drop", [])}
+DIG_FLAT, DIG_GRADE = 20.0, 0.04  # a dug road below: level under the bridge and this far either side, then up at this grade
 _STATE: dict[str, dict] = {}
 
 
@@ -221,9 +237,13 @@ def build(ways: list, cut: dict, dtm: np.ndarray) -> None:
         # ---- the two through roads' profiles along their axes
         stU = np.arange(sU0 - Rb, sU0 + Rb + 1, 10.0)
         natU = G(*axU.at(stU))
-        m = np.abs(stU - sU0) < 100.0                      # (the heightmap's bump where the bridge and its fill are)
+        m = np.abs(stU - sU0) < site.get("bump", 100.0)    # (the heightmap's bump where the bridge and its fill are)
         natU[m] = np.interp(stU[m], stU[~m], natU[~m])
         zU = _avg(natU, 5)
+        dig = float(site.get("dig", 0.0))
+        if dig > 0:                                        # the road below dug down under the bridge
+            run = np.maximum(0.0, np.abs(stU - sU0) - DIG_FLAT)
+            zU = _avg(zU - np.maximum(0.0, dig - DIG_GRADE * run), 3)
         zb = float(np.interp(sU0, stU, zU)) + float(site["clear"])
         stO = np.arange(sO0 - Rb, sO0 + Rb + 1, 10.0)
         zO = _avg(np.maximum(_avg(G(*axO.at(stO)), 6), zb - 0.025 * np.maximum(0.0, np.abs(stO - sO0) - 25.0)), 3)
@@ -283,8 +303,9 @@ def build(ways: list, cut: dict, dtm: np.ndarray) -> None:
             w["box"] = (w["p"][:, 0].min(), w["p"][:, 1].min(), w["p"][:, 0].max(), w["p"][:, 1].max())
         over_w = [w for w in W if w["over"]]
 
-        def over_level(x, y):
-            """the level of the road above at points: its nearest carriageway's"""
+        def over_level(x, y, over_w=over_w):
+            """the level of the road above at points: its nearest carriageway's (this site's: it is called after the
+            loop has gone on to the next site, so its roads are bound here)"""
             x, y = np.atleast_1d(np.asarray(x, np.float64)), np.atleast_1d(np.asarray(y, np.float64))
             best, z = np.full(len(x), np.inf), np.zeros(len(x))
             for w in over_w:

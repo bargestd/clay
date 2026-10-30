@@ -54,9 +54,11 @@ function innerEdges(inner: [number, number][], s: number, k: number, out: Edge[]
   }
 }
 
-function section(l: DrainLine, st: Station, terrain: TerrainSampler): Section {
+/** `f`: how far along the line the station is (0 .. 1): a drain laid in pieces tapers from `w`, `base` to `w1`, `base1` */
+function section(l: DrainLine, st: Station, terrain: TerrainSampler, f: number): Section {
   const g = (o: number) => terrain.heightAt(st.x + st.nx * st.m * o, st.y + st.ny * st.m * o);
-  const a = Math.max(0.15, l.w / 2), d = Math.max(0.1, l.d), h = Math.max(0, l.h);
+  const w = l.w1 ? l.w + (l.w1 - l.w) * f : l.w;
+  const a = Math.max(0.15, w / 2), d = Math.max(0.1, l.d), h = Math.max(0, l.h);
   const gl = g(a), gr = g(-a), floor = Math.min(gl, gr) - d, top = Math.max(gl, gr);
   const edges: Edge[] = [];
   if (l.kind === 'closed') {
@@ -75,7 +77,8 @@ function section(l: DrainLine, st: Station, terrain: TerrainSampler): Section {
     t = 0.15; joint = l.stone ? 0 : 20; beam = true;
   } else if (l.kind === 'storm' && l.taper) {
     // sloped panels from the ground to the floor; a parapet above the ground when it has one
-    const b = Math.min(a - 0.2, Math.max(0.3, (l.base ?? a) / 2));
+    const base = l.base1 && l.base ? l.base + (l.base1 - l.base) * f : l.base;
+    const b = Math.min(a - 0.2, Math.max(0.3, (base ?? a) / 2));
     rimL = gl + h; rimR = gr + h;
     inner = h > 0.02 ? [[a, rimL], [a, gl], [b, floor], [-b, floor], [-a, gr], [-a, rimR]] : [[a, gl + 0.03], [b, floor], [-b, floor], [-a, gr + 0.03]];
     if (h <= 0.02) { rimL = gl + 0.03; rimR = gr + 0.03; }
@@ -128,7 +131,7 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
   };
 
   for (const il of list) {
-    const l = il.line, runs = runsIn(il, rect, split);
+    const l = il.line, runs = runsIn(il, rect, split), len = il.at[il.at.length - 1] || 1;
     if (!runs.length) continue;
     lines++;
     const litter = Math.round(Math.min(1, Math.max(0, l.litter ?? 0)) * 255), u0 = (il.seed % 997) * 0.731;
@@ -137,7 +140,7 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
     for (const run of runs) {
       let prev: number[] | null = null, prevM: [number, number] | null = null, prevSt: Station | null = null;
       for (const st of run) {
-        const sec = section(l, st, terrain), u = st.u + u0;
+        const sec = section(l, st, terrain, Math.min(1, Math.max(0, st.u / len))), u = st.u + u0;
         const at = (o: number, z: number) => [st.x + st.nx * st.m * o, z, -(st.y + st.ny * st.m * o)];
         const depth = (z: number) => Math.round(Math.min(1, Math.max(0, (sec.top - z) / Math.max(0.05, sec.top - sec.floor))) * 255);
         const cur: number[] = [];
@@ -161,8 +164,10 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
           if (prevM) midx.push(prevM[0], m[0], m[1], prevM[0], m[1], prevM[1], prevM[0], m[1], m[0], prevM[0], prevM[1], m[1]);
           prevM = m;
         }
-        // the line's ends: the channel closed, facing into it (a covered drain's slab ends face out)
-        if (st.end !== 0) {
+        // the line's ends: the channel closed, facing into it (a covered drain's slab ends face out); a piece's end where
+        // the next piece goes on is left open, and a culvert's mouth is a dark opening in the wall
+        const endKind = st.end !== 0 ? l.ends?.[st.end < 0 ? 0 : 1] ?? 'wall' : 'wall';
+        if (st.end !== 0 && endKind !== 'open') {
           const tx = st.ny, ty = -st.nx, inward = st.end < 0 ? 1 : -1;
           const out = sec.open ? [tx * inward, 0, -ty * inward] : [-tx * inward, 0, ty * inward];
           const fan = (ring: readonly (readonly [number, number])[], face: readonly number[]): void => {
@@ -176,6 +181,17 @@ export function buildDrains(list: Indexed<DrainLine>[], rect: readonly [number, 
             }
           };
           fan(sec.inner, out);
+          if (endKind === 'culvert' && sec.open) {
+            // the opening: across the floor, three quarters of the depth up, 2 cm proud of the wall, darkest
+            const fl = sec.inner[Math.floor(sec.inner.length / 2) - 1], fr = sec.inner[Math.floor(sec.inner.length / 2)];
+            const half = Math.min(Math.abs(fl[0]), Math.abs(fr[0])) * 0.9, zt = sec.floor + Math.min(3, 0.75 * (sec.top - sec.floor));
+            const k = nv, sh = 0.02 * (st.end < 0 ? 1 : -1), dx = st.ny * sh, dy = -st.nx * sh;
+            for (const [o, z] of [[half, sec.floor + 0.02], [-half, sec.floor + 0.02], [-half, zt], [half, zt]] as const) {
+              const p = at(o, z);
+              pos.push(p[0] + dx, p[1], p[2] - dy); uv.push(u, z); surf.push(DS.concrete, 255, 255, 0); nv++;
+            }
+            quad(k, k + 1, k + 2, k + 3, out);
+          }
           // (and the ends of walls that stand above the ground, facing out of the line)
           if (sec.open && l.h > 0.05) for (const e of sec.edges) {
             if (e.s !== DS.coping) continue;

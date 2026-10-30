@@ -156,6 +156,9 @@ def barriers(roads_stage: dict, ov: dict) -> tuple[np.ndarray, np.ndarray]:
     for r in ov["lines"]["railway"]:
         if len(r["xy"]) >= 2:
             extra.append(LineString(r["xy"]).buffer(RAIL_HALF, quad_segs=2))
+    # the storm drains laid by hand, across their whole top (stormdrains.py: the Odaw, wider than its waterway's half)
+    from . import stormdrains
+    extra += stormdrains.lying()
     for r in ov["lines"]["aeroway"]:
         if len(r["xy"]) >= 2:
             extra.append(LineString(r["xy"]).buffer(max(r.get("width", 20.0), 6.0) / 2.0, cap_style="flat", quad_segs=2))

@@ -22,7 +22,7 @@ import shapely
 from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.ops import substring
 
-from . import clearance, cuts, drawn, earthworks, grounds, railbridges, viaducts
+from . import clearance, cuts, drawn, earthworks, grounds, railbridges, stormdrains, viaducts
 from .common import hash32, parse_length
 from .fetch import CACHE
 from .frame import CHUNK, DETAIL, REGION, in_detail, in_region, region_geom
@@ -524,7 +524,8 @@ def way_pieces(roads: list, dom, redits: dict, syn: dict, stats: Counter):
     direction (a "oneway=-1" way turned round). tools/editor/edit_index.py lays the ways out with it too."""
     for wid, t, xy, ids in roads:
         cls = CLS.get(t.get("highway"))
-        if cls is None or t.get("area") == "yes" or t.get("tunnel") not in (None, "no") or wid in cuts.DROP:
+        if cls is None or t.get("area") == "yes" or t.get("tunnel") not in (None, "no") or wid in cuts.DROP \
+                or wid in earthworks.DROP:
             continue
         whole = line = LineString(xy)
         if line.length < 0.5 or not line.intersects(dom):
@@ -2065,6 +2066,10 @@ def run() -> None:
         a = terr_dtm
         return float((a[j, i] * (1 - tx) + a[j, i + 1] * tx) * (1 - ty) + (a[j + 1, i] * (1 - tx) + a[j + 1, i + 1] * tx) * ty)
 
+    # the ground with the land beside the storm drains put back (stormdrains.py): the bridges over them are laid on that
+    drain_patches = stormdrains.all_patches(np.asarray(terr["dtm"], np.float64), osm)
+    ground_s = stormdrains.Lifted(ground_h, drain_patches)
+
     water_u = shapely.union_all([g for key, t, g in osm["areas"] if t.get("natural") == "water" or t.get("waterway") == "riverbank"])
     shapely.prepare(water_u)
     waterways = [LineString(xy) for kind, wid, t, xy, ids in osm["lines"] if kind == "waterway"]
@@ -2072,11 +2077,12 @@ def run() -> None:
     rail_lines = [LineString(xy) for kind, wid, t, xy, ids in osm["lines"]
                   if kind == "railway" and t.get("railway") in ("rail", "light_rail", "narrow_gauge") and t.get("tunnel") in (None, "no")]
     rl_tree = shapely.STRtree(rail_lines) if rail_lines else None
-    elev, rings, cut_cross, ring_z = solve_elevations(ways, water_u, ww_tree, rail_lines, rl_tree, stats, ground=ground_h)
+    elev, rings, cut_cross, ring_z = solve_elevations(ways, water_u, ww_tree, rail_lines, rl_tree, stats, ground=ground_s)
     # cuttings: the roads those roundabouts bridge are dug out by a grading of the terrain; their slip roads get heights
     # of their own between the two levels
     cut = cuts.build(ways, rings, cut_cross, ring_z, np.asarray(terr_dtm, np.float64))
     earthworks.build(ways, cut, np.asarray(terr_dtm, np.float64))     # (adds its patches and site files to the cuttings')
+    cut["patches"] += drain_patches                                  # (the ground beside the storm drains, as it was)
     # the grounds the landmarks grade by hand (grounds.py: blender/sites/<id>-ground.json), each first in the patches
     stats["grounds"] = len(grounds.build(cut, np.asarray(terr_dtm, np.float64)))
     cuts.write(cut["patches"], Path(os.environ.get("GRADE_OUT") or CACHE.parent.parent / "public" / "data" / "v1" / "grade.bin"))
@@ -2170,7 +2176,7 @@ def run() -> None:
                 ground.append(gw)
             else:
                 bridges.append({"id": w["id"], "line": LineString(part), "e": np.array(pes),
-                                "z": np.array([ground_h(x, y) + e for (x, y), e in zip(part, pes)]),
+                                "z": np.array([ground_s(x, y) + e for (x, y), e in zip(part, pes)]),
                                 "width": w["width"], "mat": w["mat"], "cls": w["cls"], "kind": 0 if w["bridge"] else 1,
                                 "lanes": w["lanes"], "oneway": w["oneway"]})
     # parapets go by the height above the ground as graded (a ring over a cutting needs them; the kits want `e` above
@@ -2197,8 +2203,10 @@ def run() -> None:
     def strong(w: dict) -> bool:
         return w["cls"] in MAJOR or w["cls"] in (4, 9, 20) or bool(w.get("w_tag"))
     # (a railway's span is a deck too; nothing stands on its banks)
+    # (and nothing over the storm drains laid by hand: stormdrains.py)
     act = clearance.clear(B, ground, bridges + [r for r in rail_up if r["kind"] == 3], PATHS, strong, stats,
-                          banks=[railbridges.footprint(r) for r in rail_up if r["kind"] == 4 and float(np.max(r["e"])) > 0.5])
+                          banks=[railbridges.footprint(r) for r in rail_up if r["kind"] == 4 and float(np.max(r["e"])) > 0.5]
+                          + stormdrains.lying(osm, [w["poly"] for w in ground]))
     n_b0 = len(B)
     B = [b if act.get(clearance.uid(b)) is None else {**b, "poly": act[clearance.uid(b)]} for b in B if act.get(clearance.uid(b)) is not False]
     bpolys = [b["poly"] for b in B]

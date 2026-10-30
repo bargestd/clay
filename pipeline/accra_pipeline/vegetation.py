@@ -191,6 +191,9 @@ def load() -> None:
     for lm in json.loads(src[a:src.rindex("]") + 1]):
         if not lm["id"].startswith("cut-"):
             bare.append(shapely.box(*lm["bounds"]))
+    # nor in the storm drains laid by hand (stormdrains.py: the Odaw)
+    from . import stormdrains
+    bare += [g for g in stormdrains.lying(osm) if not g.is_empty]
     _W["bare"] = (bare, shapely.STRtree(bare))
     trees = []
     for _id, t, x, y in osm["points"]:

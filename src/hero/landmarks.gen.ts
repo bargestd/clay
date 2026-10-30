@@ -2081,6 +2081,23 @@ export const LANDMARKS: LandmarkEntry[] = [
     "low": "landmarks/cut-ako-adjei-low.glb"
   },
   {
+    "id": "cut-achimota",
+    "name": "Achimota Overhead",
+    "file": "landmarks/cut-achimota.glb",
+    "anchor": [
+      -932.534,
+      246.2
+    ],
+    "bounds": [
+      -1333,
+      -154,
+      -533,
+      646
+    ],
+    "replace": [],
+    "low": "landmarks/cut-achimota-low.glb"
+  },
+  {
     "id": "bank-square",
     "name": "The Bank Square, Bank of Ghana head office",
     "file": "landmarks/bank-square.glb",

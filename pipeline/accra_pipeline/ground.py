@@ -196,7 +196,11 @@ def run() -> None:
     if ww:
         m = rasterize(((g, 1) for g in ww), out_shape=(h, w), transform=tf, fill=0, dtype="uint8", all_touched=False).astype(bool)
         cls[m & ~sea] = WATER
-    print(f"  classes refined by Sentinel-2 and OSM, {len(ww)} waterways ({time.time() - t0:.0f} s)", file=sys.stderr)
+    # the storm drains laid by hand (stormdrains.py) are concrete channels, not water: the land beside them
+    from . import stormdrains
+    n_dry = stormdrains.dry(cls, osm)
+    print(f"  classes refined by Sentinel-2 and OSM, {len(ww)} waterways, {n_dry} cells over storm drains made land "
+          f"({time.time() - t0:.0f} s)", file=sys.stderr)
 
     q_cover = np.clip(np.round(cover * 15), 0, 15).astype(np.uint8)
     packed = (cls & 15) | (q_cover << 4)

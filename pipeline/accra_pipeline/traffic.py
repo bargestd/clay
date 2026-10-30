@@ -80,7 +80,7 @@ from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
 from shapely.geometry import LineString, Point
 
-from . import cuts, roads
+from . import cuts, roads, stormdrains
 from .common import hash32
 from .fetch import CACHE
 from .frame import CHUNK, DETAIL, in_region, region_overlaps
@@ -931,12 +931,14 @@ def run() -> None:
     dtm = np.load(STAGE / "terrain.npz")["dtm"]
     print(f"  traffic: {len(ways)} ways as built ({time.time() - t0:.0f} s)", file=sys.stderr)
 
-    def ground_h(x: float, y: float) -> float:              # roads.run's own (the height bridge decks were given)
+    def ground_0(x: float, y: float) -> float:              # roads.run's own (the height bridge decks were given)
         fx = (x - DETAIL[0]) / 31.25 - 0.5
         fy = (DETAIL[3] - y) / 31.25 - 0.5
         i = int(min(max(fx, 0), dtm.shape[1] - 1.001)); j = int(min(max(fy, 0), dtm.shape[0] - 1.001))
         tx, ty = min(max(fx - i, 0), 1), min(max(fy - j, 0), 1)
         return float((dtm[j, i] * (1 - tx) + dtm[j, i + 1] * tx) * (1 - ty) + (dtm[j + 1, i] * (1 - tx) + dtm[j + 1, i + 1] * tx) * ty)
+    # (with the land beside the storm drains put back, as roads.run lays the decks over them)
+    ground_h = stormdrains.Lifted(ground_0, stormdrains.all_patches(np.asarray(dtm, np.float64)))
 
     # ---------------------------------------------------------------- which ways, and where they meet
     keep = [k for k, w in enumerate(ways)

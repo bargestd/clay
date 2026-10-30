@@ -258,7 +258,14 @@ export interface DrainSpec {
   /** water standing in it (m), and how much rubbish floats on it (0..1) */
   water?: number;
   litter?: number;
+  /** a drain laid in pieces (the Odaw, pipeline stormdrains.py): `w1` and `base1` its width and floor at the line's far
+   *  end, the section going from `w` and `base` to them along it (none: the same all along); `ends` its start and end,
+   *  a wall across it (the default), `open` where the next piece goes on, `culvert` the dark mouth of a culvert */
+  w1?: number;
+  base1?: number;
+  ends?: [DrainEnd, DrainEnd];
 }
+export type DrainEnd = 'wall' | 'open' | 'culvert';
 
 /** what each kind is laid at when it is chosen (a roadside U drain, a stone-pitched V swale, a storm drain like the
  *  Odaw's sloped channel, a slab-covered U) */

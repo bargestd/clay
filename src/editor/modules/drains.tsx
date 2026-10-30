@@ -38,6 +38,10 @@ function specOf(d: Record<string, unknown>): DrainSpec {
     if (Number(d.water) > 0) r.water = +Number(d.water).toFixed(2);
     if (Number(d.litter) > 0) r.litter = +Number(d.litter).toFixed(2);
   }
+  // (a drain laid in pieces keeps its taper along it and its ends: pipeline stormdrains.py)
+  if (Number(d.w1) > 0) r.w1 = +Number(d.w1).toFixed(2);
+  if (r.taper && Number(d.base1) > 0) r.base1 = +Math.min(Number(d.base1), (r.w1 ?? r.w) - 0.4).toFixed(2);
+  if (Array.isArray(d.ends)) r.ends = d.ends as DrainLine['ends'];
   return r;
 }
 
@@ -53,7 +57,8 @@ function drainEntity(r: DrainLine): EntityBase {
   return entity({
     id: `drain:${r.id}`, name: r.name ?? nameOf(r.kind), kind: 'drain', parentId: GROUP,
     position: [cx, host().terrain.heightAt(cx, cy), -cy], visible: !r.hidden,
-    data: { local, kind: r.kind, w: r.w, d: r.d, h: r.h, taper: !!r.taper, base: r.base ?? Math.max(0.6, r.w / 2), stone: !!r.stone, water: r.water ?? 0, litter: r.litter ?? 0 },
+    data: { local, kind: r.kind, w: r.w, d: r.d, h: r.h, taper: !!r.taper, base: r.base ?? Math.max(0.6, r.w / 2), stone: !!r.stone, water: r.water ?? 0, litter: r.litter ?? 0,
+      ...(r.w1 ? { w1: r.w1 } : {}), ...(r.base1 ? { base1: r.base1 } : {}), ...(r.ends ? { ends: r.ends } : {}) },
   });
 }
 

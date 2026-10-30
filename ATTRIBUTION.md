@@ -29,6 +29,7 @@ displacement maps for the relief close up):
 | concrete, concrete_old, concrete_clean | ambientCG Concrete048, Concrete044D, Concrete034 | CC0 1.0 |
 | pavers | ambientCG PavingStones128 | CC0 1.0 |
 | laterite, gravel, laterite_rough | Poly Haven red_dirt_mud_01 (Rob Tuytel), gravel_road (Amal Kumar), brown_mud_dry (Rob Tuytel) | CC0 1.0 |
+| ballast (railways, 30 Oct 2026) | Poly Haven gravel_stones (Amal Kumar) | CC0 1.0 |
 | ground: laterite, earth, mud | Poly Haven red_mud_stones, dry_ground_rocks, brown_mud_dry (Rob Tuytel) | CC0 1.0 |
 | ground: grass, leaves, sparse | ambientCG Grass004, ScatteredLeaves009, Ground013 | CC0 1.0 |
 | ground: sand, rock, concrete | ambientCG Ground080, Rock062, Concrete047A | CC0 1.0 |

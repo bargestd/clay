@@ -56,8 +56,36 @@ function chunksOf(pts: readonly Pt[], x0: number, y0: number, chunk: number, out
   }
 }
 
+/** the grid setLines indexed by: the detail domain's south-west and the chunk size */
+let grid = { x0: 0, y0: 0, chunk: 1 };
+
+/** whether a point is within `r` m of an open drain's opening (src/gen/roads.ts: a road deck over one is drawn before
+ *  the drains' stencil mask, which then never cuts it). A few drains a chunk at most: their segments are walked */
+export function overDrain(x: number, y: number, r: number): boolean {
+  const { x0, y0, chunk } = grid;
+  const reach = r + 20;
+  for (let ci = Math.floor((x - reach - x0) / chunk); ci <= Math.floor((x + reach - x0) / chunk); ci++) {
+    for (let cj = Math.floor((y - reach - y0) / chunk); cj <= Math.floor((y + reach - y0) / chunk); cj++) {
+      const c = byChunk.get(ci * 4096 + cj);
+      if (!c) continue;
+      for (const i of c.d) {
+        const l = drains[i].line, p = drains[i].pts;
+        if (l.kind === 'closed') continue;
+        const lim = r + l.w / 2 + 0.6;
+        for (let k = 0; k + 1 < p.length; k++) {
+          const ax = p[k][0], ay = p[k][1], bx = p[k + 1][0] - ax, by = p[k + 1][1] - ay;
+          const t = Math.min(1, Math.max(0, ((x - ax) * bx + (y - ay) * by) / (bx * bx + by * by || 1)));
+          if (Math.hypot(x - ax - t * bx, y - ay - t * by) < lim) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 /** the lines as they now are (the drains and hedges of the world edits); `x0`, `y0`: the detail domain's south-west */
 export function setLines(d: LinesData, x0: number, y0: number, chunk: number): void {
+  grid = { x0, y0, chunk };
   drains = d.drains.filter((l) => !l.hidden && l.pts.length >= 2).map(indexed);
   cards = !!d.cards;
   hedges = d.hedges.filter((l) => !l.hidden && l.pts.length >= 2).map(indexed);

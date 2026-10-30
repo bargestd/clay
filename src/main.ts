@@ -672,7 +672,7 @@ async function main(): Promise<void> {
       { get: (id) => worldEdits.data.landmarks[id], groundAt: (x, y) => terrain.heightAt(x, y) })),
     ...(vegShell ? [vegShell.spec] : []),                                            // trees and shrubs (asks for nothing until its models are in)
     // the drains and hedges drawn in the editor (Quality.drains, Quality.hedges)
-    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves }, scene)] : []),
+    ...(q.drains > 0 || q.hedges > 0 ? [linesLayer(q, frame, { drain: createDrainMaterial(shared), hedge: createHedgeMaterial(shared), mask: drainMaskMat, leaves: hedgeLeaves }, scene, worldEdits.data.drains ?? [])] : []),
   ], q);
   // first the buildings around the start: flyable sooner
   streaming.held.add('roads').add('detail').add('walls').add('bdetail').add('hdetail').add('landmark').add('lines');

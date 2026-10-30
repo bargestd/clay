@@ -12,17 +12,17 @@ import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type Shared
 import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
 
 /** texture-array layers, mirrored in pipeline/accra_pipeline/textures.py LAYERS and src/gen/roads.ts L */
-export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean', 'laterite_rough'];
+export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean', 'laterite_rough', 'ballast'];
 /** metres per texture repeat (the earth and gravel scans at about their own size: Poly Haven's are 1.5 to 2 m) */
-const TILE = [4.0, 4.0, 1.8, 3.0, 2.6, 1.7, 2.2, 2.0, 3.2, 2.2];
+const TILE = [4.0, 4.0, 1.8, 3.0, 2.6, 1.7, 2.2, 2.0, 3.2, 2.2, 2.0];
 /** flat colours (sRGB) until the textures arrive: the textures' mean colours */
-const FLAT = [0x3c3c3b, 0x464543, 0x77746f, 0xb4aa95, 0x6c6863, 0x939089, 0xa4613f, 0x807a73, 0xc4c4c2, 0x9a5a3a];
+const FLAT = [0x3c3c3b, 0x464543, 0x77746f, 0xb4aa95, 0x6c6863, 0x939089, 0xa4613f, 0x807a73, 0xc4c4c2, 0x9a5a3a, 0x4f4e4c];
 /** albedo multiplier per layer: tones the CC0 scans towards the reference pass (laterite less saturated) */
-const TINT = [0xffffff, 0xffffff, 0xf2f0ec, 0xe8e8e8, 0xffffff, 0xdcdcdc, 0xffffff, 0xe0dcd8, 0xffffff, 0xffffff];
+const TINT = [0xffffff, 0xffffff, 0xf2f0ec, 0xe8e8e8, 0xffffff, 0xdcdcdc, 0xffffff, 0xe0dcd8, 0xffffff, 0xffffff, 0xffffff];
 const NL = TILE.length;
 /** the relief of earth and gravel close up (Quality.dirtRelief): metres from the scan's lowest to its highest point,
  *  per layer (0: none) */
-const RELIEF_M = [0, 0, 0, 0, 0, 0, 0.035, 0.03, 0, 0.09];
+const RELIEF_M = [0, 0, 0, 0, 0, 0, 0.035, 0.03, 0, 0.09, 0.03];
 const ROT = { c: 0.8, s: 0.6, scale: 0.71 };       // second (anti-tiling) sample: uv2 = R * uv * scale
 /** the terrain's grass: its ground-texture layer and metres a repeat (src/render/terrain.ts GROUND_LAYERS, GTILE) */
 const GRASS_LAYER = 2, GRASS_TILE = 2.6;
@@ -663,10 +663,12 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           bool turf = li == 11;                        // grass on a median island: the laterite scan's grain, in green
           bool pitch = li == 12;                       // stone pitching on a railway bank: the old concrete scan's grain, stones drawn here
           bool tactile = li == 14;                     // blister paving at a dropped kerb: the clean concrete scan, domes drawn here
+          bool ballast = li == 15;                     // a railway's ballast: Poly Haven's gravel_stones, the array's eleventh layer
           bool pav = li == 5;                          // block paving: drawn here, each block a patch of the clean concrete scan
           if (panel || kerb || tactile || pav) li = 8;
           if (turf) li = 6;
           if (pitch) li = 4;
+          if (ballast) li = 10;
           if (li == 13) li = 9;                        // rough laterite: its own scan, the array's tenth layer
           float lay = float(li);
           float tile = uTile[li];
@@ -707,14 +709,14 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           #if DIRT_RELIEF > 0
           // the relief of earth and gravel close up: the view ray steps down through the scan's height (its normal map's
           // blue) until it meets the ground, and every fetch below takes the point it met (parallax occlusion)
-          if (top && (li == 6 || li == 7 || li == 9) && !turf) {
+          if (top && (li == 6 || li == 7 || li == 9 || li == 10) && !turf) {
             vec3 toC = cameraPosition - (vRel + uOrigin);
             float dC = length(toC);
             float relF = 1.0 - smoothstep(uReliefFar * 0.55, uReliefFar, dC);
             if (relF > 0.0) {
               vec3 Vw = toC / max(dC, 1e-3);
               vec3 Vt = vec3(dot(Vw, T), dot(Vw, B), dot(Vw, nW));
-              float depthM = (li == 9 ? ${RELIEF_M[9]} : li == 7 ? ${RELIEF_M[7]} : ${RELIEF_M[6]}) * relF;
+              float depthM = (li == 10 ? ${RELIEF_M[10]} : li == 9 ? ${RELIEF_M[9]} : li == 7 ? ${RELIEF_M[7]} : ${RELIEF_M[6]}) * relF;
               vec2 dTot = -Vt.xy / max(Vt.z, 0.3) * depthM / tile;
               // (the height read a mip coarser than the colour: the relief's shape, not its grain, and half the bandwidth)
               vec2 gx = dFdx(uv) * 2.0, gy = dFdy(uv) * 2.0;

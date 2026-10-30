@@ -9,9 +9,10 @@ export const L = { asphalt: 0, asphaltWorn: 1, asphaltLight: 2, concrete: 3, con
   /** procedural: stone pitching (stones laid in mortar) on a railway bank's slopes by its abutments, on the old concrete scan (road shader) */ pitch: 12,
   /** rough laterite: stones and ruts in red earth (texture layer 9: Poly Haven red_laterite_soil_stones) */ lateriteRough: 13,
   /** procedural: blister paving for blind people at a dropped kerb, on the clean concrete scan, the vertex colour its
-   *  tint (road shader) */ tactile: 14 } as const;
+   *  tint (road shader) */ tactile: 14,
+  /** a railway's ballast: grey gravel stones (texture layer 10: Poly Haven gravel_stones) */ ballast: 15 } as const;
 /** the texture-array layer a surface layer samples (the procedural ones draw on a scan) */
-export const TEX_LAYER: Record<number, number> = { 9: 3, 10: 8, 11: 6, 12: 4, 13: 9, 14: 8 };
+export const TEX_LAYER: Record<number, number> = { 9: 3, 10: 8, 11: 6, 12: 4, 13: 9, 14: 8, 15: 10 };
 /** decal kinds, read by the decal shader (src/render/roadMaterial.ts) */
 export const DK = { dash: 1, solid: 2, laneDash: 3, edge: 4, stop: 5, zebra: 6, rut: 7, dust: 8, patch: 9, pothole: 10, oil: 11, grate: 12, manhole: 13, arrow: 14, puddle: 15 } as const;
 /** road surfaces sit this far above the terrain; decals this far above their surface (m) */

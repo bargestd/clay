@@ -18,7 +18,7 @@ import type { DrainMesh } from '../gen/drains';
 import type { HedgeMesh } from '../gen/hedges';
 import type { MaskMesh } from '../gen/roads';
 import type { LinesChunk, LinesData } from '../gen/lines';
-import { HEDGE_PLANTS } from '../data/worldEdits';
+import { HEDGE_PLANTS, type DrainLine } from '../data/worldEdits';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { Attached, Cell, LayerSpec } from '../stream/streaming';
 import type { GenChunkResult } from '../workers/protocol';
@@ -275,11 +275,25 @@ export interface LineMaterials { drain: THREE.Material; hedge: THREE.Material; m
  * chunk's key for the worker), wanted within the farther of the two distances (less from high up), each chunk's drains
  * and hedges shown within their own (checked with every streaming update, a few times a second).
  */
-export function linesLayer(q: Quality, frame: Frame, mats: LineMaterials, scene: THREE.Scene): LayerSpec {
+export function linesLayer(q: Quality, frame: Frame, mats: LineMaterials, scene: THREE.Scene, drains: readonly DrainLine[] = []): LayerSpec {
+  // (a chunk that holds a storm drain stands its site out by the storm drains' extra range: it is wanted, and its drains
+  // shown, that much farther; Quality.stormDrains)
+  const grow = q.drains > 0 ? Math.max(0, q.stormDrains - q.drains) : 0;
+  const far = new Set<number>();
+  if (grow > 0) for (const l of drains) {
+    if (l.kind !== 'storm' || l.hidden) continue;
+    for (let i = 0; i + 1 < l.pts.length; i++) {
+      const [ax, ay] = l.pts[i], [bx, by] = l.pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 50) + 1;
+      for (let k = 0; k <= n; k++) {
+        const x = ax + ((bx - ax) * k) / n, y = ay + ((by - ay) * k) / n;
+        far.add(Math.floor((x - frame.detail[0]) / frame.chunk) * 4096 + Math.floor((y - frame.detail[1]) / frame.chunk));
+      }
+    }
+  }
   const sites: Cell[] = [];
   for (let cj = 0; cj < frame.chunksY; cj++) for (let ci = 0; ci < frame.chunksX; ci++) {
-    const [x0, y0, x1, y1] = frame.chunkBounds(ci, cj);
-    sites.push({ ci: sites.length, cj: ci * 4096 + cj, key: ci * 4096 + cj, x0, y0, x1, y1, file: 'lines', roadFile: null, wallFile: null,
+    const [x0, y0, x1, y1] = frame.chunkBounds(ci, cj), g = far.has(ci * 4096 + cj) ? grow : 0;
+    sites.push({ ci: sites.length, cj: ci * 4096 + cj, key: ci * 4096 + cj, x0: x0 - g, y0: y0 - g, x1: x1 + g, y1: y1 + g, file: 'lines', roadFile: null, wallFile: null,
       affinity: (cj >> 2) * 64 + (ci >> 2), dist: Infinity });
   }
   const R = Math.max(q.drains, q.hedges);

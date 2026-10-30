@@ -95,7 +95,7 @@ function getVeg(file: string): { pack: Promise<VegPack>; cached: boolean } {
 
 function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike[] {
   const out: ArrayBufferLike[] = [];
-  if (r?.surface) out.push(r.surface.positions.buffer, r.surface.layers.buffer, r.surface.colors.buffer, r.surface.indices.buffer, r.surface.bounds.buffer);
+  for (const m of [r?.surface, r?.up]) if (m) out.push(m.positions.buffer, m.layers.buffer, m.colors.buffer, m.indices.buffer, m.bounds.buffer);
   if (r?.surface?.road) out.push(r.surface.road.buffer);
   if (d?.solid?.road) out.push(d.solid.road.buffer);
   if (r?.decals) out.push(r.decals.positions.buffer, r.decals.uvs.buffer, r.decals.params.buffer, r.decals.indices.buffer, r.decals.bounds.buffer);

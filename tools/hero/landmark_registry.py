@@ -186,6 +186,9 @@ MODELS = {
     "cut-tq": {"site": "cut-tq", "name": "Tetteh Quarshie Interchange", "replaces": [], "extent": 420, "low": True},
     # (the whole interchange: the cutting, the lids and the pit, the flyover and its ramps)
     "cut-ako-adjei": {"site": "cut-ako-adjei", "name": "Ako Adjei Interchange", "replaces": [], "extent": 340, "low": True},
+    # (the Achimota Overhead's earthworks, Kobina 30 Oct 2026: the N6 dug under a level N1, the banks, the abutments and
+    # the bridge; pipeline earthworks.py lays the site out)
+    "cut-achimota": {"site": "cut-achimota", "name": "Achimota Overhead", "replaces": [], "extent": 380, "low": True},
     "bank-square": {
         "site": "bank-square", "name": "The Bank Square, Bank of Ghana head office",
         "replaces": ["w1336499411", "w1336499412", "w1336499413", "w1336499414"],
