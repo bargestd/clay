@@ -67,7 +67,8 @@ OVERRIDES: dict[str, dict] = {
 #: source's triangles, then runs of part, first id, count), `<id>:w` its wheels (front axle x, rear axle x, radius,
 #: track, steers), `<id>:g` its triangles moved, turned, stretched, deleted, split or flipped (src/editor/carMesh.ts,
 #: apply_ops below: the same, by the same ids), `<id>:n` its number plates (carMesh.ts plates), `<id>:v` its wheels moved
-#: (x, y, z for the front left, front right, rear left, rear right: wheel_moves below), `<id>:o` 0 left out of the game
+#: (x, y, z for the front left, front right, rear left, rear right: wheel_moves below), `<id>:o` 0 left out of the game,
+#: `<id>:b` its panels marked by triangle (edited_panels) and `<id>:l` its panels' outlines redrawn (panel_specs)
 EDITS = ROOT / "public" / "edits" / "world.json"
 _edits: dict | None = None
 
@@ -113,6 +114,20 @@ def edited_mats(cid: str, ids: np.ndarray, n_src: int, n_ids: int) -> np.ndarray
     for k in range(1, len(p) - 2, 3):
         a, c = int(p[k + 1]), int(p[k + 2])
         out[max(0, a):min(len(out), a + c)] = int(p[k])
+    return out[ids]
+
+
+def edited_panels(cid: str, ids: np.ndarray, n_src: int, n_ids: int) -> np.ndarray | None:
+    """per triangle the panel the editor marked it as (`<id>:b`, runs as the parts' are: PANEL_IDS' ids, 0 the body;
+    255 as packed), or None where the car has no marks"""
+    p = edits().get(cid, {}).get("b")
+    if not p or int(p[0]) != n_src:
+        return None
+    out = np.full(max(n_ids, n_src), 255, np.uint8)
+    for k in range(1, len(p) - 2, 3):
+        a, c, v = int(p[k + 1]), int(p[k + 2]), int(p[k])
+        if v in (0, 1, 2, 3, 5, 6, 7):
+            out[max(0, a):min(len(out), a + c)] = v
     return out[ids]
 
 
@@ -524,8 +539,27 @@ PANELS_FILE = Path(__file__).with_name("panels.json")
 SWING, SLIDE, DROOP = 0, 1, 2
 
 
+def base_cut_off(cid: str) -> bool:
+    """(nothing to guess for a car with no outlines)"""
+    return not panel_specs(cid)
+
+
 def panel_specs(cid: str) -> dict:
-    return json.loads(PANELS_FILE.read_text()).get(cid, {}) if PANELS_FILE.exists() else {}
+    """a car's outlines: panels.json's, each panel as the editor redrew it where it did (`<id>:l`, the same shape as
+    JSON; a panel set to null there is taken away)"""
+    spec = dict(json.loads(PANELS_FILE.read_text()).get(cid, {})) if PANELS_FILE.exists() else {}
+    own = edits().get(cid, {}).get("l")
+    if own:
+        try:
+            for k, v in json.loads(own).items():
+                if k in PANEL_IDS:
+                    if v and len(v.get("at", [])) >= 3:
+                        spec[k] = v
+                    else:
+                        spec.pop(k, None)
+        except (ValueError, AttributeError):
+            print(f"  {cid}: its outlines in the edits could not be read; panels.json's used")
+    return spec
 
 
 def _inside(p2: np.ndarray, poly: np.ndarray) -> np.ndarray:
@@ -614,21 +648,32 @@ def _regions(spec: dict, pos, tri, part) -> list[dict]:
                 o = np.argsort(zs)
                 mid = float(zs[o][np.searchsorted(np.cumsum(area[skin][o]), 0.5 * area[skin].sum())]) if skin.sum() > 3 else half
                 inner = float(s["inner"]) if "inner" in s else mid - 0.3
-                out.append({"id": pid, "side": sg, "poly": poly, "inner": inner, "hinge": s.get("hinge", "front"), "name": f"{name}{side}"})
+                out.append({"id": pid, "side": sg, "poly": poly, "inner": inner, "hinge": s.get("hinge", "front"), "name": f"{name}{side}"}
+                           | ({"seal": float(s["seal"])} if "seal" in s else {}))
         elif pid in (3, 5):
             out.append({"id": pid, "side": 0, "poly": poly, "w": float(s.get("w", 0.8 * half)), "hinge": s.get("hinge", "rear" if pid == 3 else "front"),
-                        "name": name} | ({"deg": float(s["deg"])} if "deg" in s else {}))
+                        "name": name} | ({"deg": float(s["deg"])} if "deg" in s else {}) | ({"seal": float(s["seal"])} if "seal" in s else {}))
         else:
-            out.append({"id": pid, "side": 0, "poly": poly, "name": name, "hinge": "droop"})
+            out.append({"id": pid, "side": 0, "poly": poly, "name": name, "hinge": "droop"} | ({"seal": float(s["seal"])} if "seal" in s else {}))
     return out
 
 
-def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel):
+def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel, marks=None, cut=True):
     """the car's panels (panels.json) cut free of its body: per triangle its panel's id (0 none), the mesh with the
     cuts in it (its triangles' prim, part and ids those of the triangles they came from; new vertices turn with no
-    wheel), and the regions, for the hinges"""
+    wheel), and the regions, for the hinges. `marks` (per triangle, the editor's: edited_panels) are its panels where
+    they are not 255, over every piece the cut made of that triangle; a panel marked that has no outline gets its
+    kind's usual hinge. `cut` False: the outlines' guess on whole triangles (the editor's copy shows it)"""
     spec = panel_specs(cid)
     regs = _regions(spec, pos, tri, part) if spec else []
+    have = {g["id"] for g in regs}
+    if marks is not None:
+        for pid in sorted({int(x) for x in np.unique(marks)} & {1, 2, 3, 5, 6, 7} - have):
+            name = next(k for k, v in PANEL_IDS.items() if v == pid)
+            if pid <= 2:
+                regs += [{"id": pid, "side": sg, "poly": np.zeros((0, 2)), "inner": 9.0, "hinge": "front", "name": f"{name}{'L' if sg < 0 else 'R'}"} for sg in (-1, 1)]
+            else:
+                regs.append({"id": pid, "side": 0, "poly": np.zeros((0, 2)), "w": 0.0, "hinge": {3: "rear", 5: "front"}.get(pid, "droop"), "name": name})
     if not regs:
         return pos, nrm, tri, corner, prim, part, ids, wheel, np.zeros(len(tri), np.uint8), []
     parent = np.arange(len(tri))
@@ -648,11 +693,14 @@ def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel):
     np.minimum.at(clo, c0, tp.min(1))
     np.maximum.at(chi, c0, tp.max(1))
     for g in regs:
+        if not len(g["poly"]):
+            g["cut"] = shell0
+            continue
         plo, phi = g["poly"].min(0), g["poly"].max(0)
         meets = (chi >= plo).all(1) & (clo <= phi).all(1)
         out_of = (clo < plo - 0.05).any(1) | (chi > phi + 0.05).any(1)
         g["cut"] = shell0 | (meets & out_of)[c0]
-    for g in regs:
+    for g in (regs if cut else []):
         poly = g["poly"]
         lo2, hi2 = poly.min(0) - 0.02, poly.max(0) + 0.02
         zlo, zhi = (-9.0, 9.0)
@@ -685,6 +733,9 @@ def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel):
     free = wheel[tri].max(1) == 0
     shell, tcomp = shell_of(tri, part, area)
     for g in regs:
+        g.setdefault("tris", 0)
+        if not len(g["poly"]):
+            continue
         inp = _inside(cen[:, :2], g["poly"]) & free & (pid == 0)
         if g["id"] <= 2:
             # (its window: the glass facing the side, however far in it leans at the top; not the windscreen's corner)
@@ -702,6 +753,14 @@ def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel):
                 inp &= part != GLASS
         pid[inp] = g["id"]
         g["tris"] = int(inp.sum())
+    if marks is not None:
+        mk = marks[parent]
+        on = (mk != 255) & free
+        pid[on] = mk[on]
+    if cut:
+        pos, nrm, tri, corner, prim, part, ids, wheel, pid, ns = seal_panels(pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs)
+        if ns:
+            print(f"  {cid}: the panels' edges sealed, {ns} triangles")
     return pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs
 
 
@@ -716,6 +775,132 @@ def plate_panels(regs: list[dict], qp, qt) -> np.ndarray:
                 out[vs] = g["id"]
                 break
     return out
+
+
+def _straighter(pts: np.ndarray, tol: float) -> list[int]:
+    """which of a polyline's points to keep for it to stay within `tol` of itself (Douglas and Peucker's)"""
+    keep, stack = {0, len(pts) - 1}, [(0, len(pts) - 1)]
+    while stack:
+        i, j = stack.pop()
+        if j <= i + 1:
+            continue
+        d = pts[j] - pts[i]
+        L = np.linalg.norm(d)
+        seg = pts[i + 1:j] - pts[i]
+        dist = np.linalg.norm(np.cross(seg, d / L), axis=1) if L > 1e-9 else np.linalg.norm(seg, axis=1)
+        k = int(np.argmax(dist))
+        if dist[k] > tol:
+            keep.add(i + 1 + k)
+            stack += [(i, i + 1 + k), (i + 1 + k, j)]
+    return sorted(keep)
+
+
+def seal_panels(pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs):
+    """each panel's cut edge closed (Kobina, 29 Oct 2026: "there's usually space between the outer door panel and the
+    inner plastic lining panel, we need to be able to seal it"): along the edge where a panel meets the body, a strip
+    from the panel's skin inwards as deep as the panel is (`seal` m in its outline; by default a door's from its skin
+    to its lining, 8 cm where it has none; a lid's and a bumper's none unless set), on the panel (it goes with the door), and the
+    same on the body (the opening's jamb, there when it is open). Each strip the colour and part of the face beside it
+    (glass's edge as trim). Returns the mesh with them, their triangles' parents and panels"""
+    cen, fn, area = _faces(pos, tri)
+    key = np.round(pos.astype(np.float64) / 1e-4).astype(np.int64)
+    _, vid = np.unique(key, axis=0, return_inverse=True)
+    vid = vid.reshape(-1)
+    T = vid[tri]
+    P, N, Tn, C, par, pan = [], [], [], [], [], []
+    n0 = len(pos)
+    for g in regs:
+        sides = (g["side"],) if g["side"] else ((-1, 1) if g["id"] <= 2 else (0,))
+        for side in sides:
+            F = (pid == g["id"]) & ((cen[:, 2] * side > 0) if side else True)
+            if F.sum() < 4:
+                continue
+            skin = F & (part != GLASS)
+            if g["id"] <= 2:
+                inward = np.array([0.0, 0.0, -float(side)])
+                out_z = np.abs(cen[:, 2]) * (fn[:, 2] * side > 0.7)
+                zs = np.abs(cen[skin & (fn[:, 2] * side > 0.7), 2])
+                sk = float(np.median(zs)) if len(zs) else 0.0
+                lining = skin & (np.abs(fn[:, 2]) > 0.7) & (np.abs(cen[:, 2]) < sk - 0.04)
+                depth = g.get("seal", min(0.3, sk - float(np.median(np.abs(cen[lining, 2])))) if lining.sum() > 8 else 0.08)
+                del out_z
+            else:
+                m = (fn[skin] * area[skin, None]).sum(0)
+                inward = -m / max(np.linalg.norm(m), 1e-9)
+                depth = g.get("seal", 0.0)
+            if depth <= 0.002:
+                continue
+            # (its edges: each triangle's three, welded by place; an edge of it once only is its border)
+            fi = np.nonzero(F)[0]
+            e = np.concatenate([T[fi][:, [0, 1]], T[fi][:, [1, 2]], T[fi][:, [2, 0]]])
+            ef = np.concatenate([fi, fi, fi])
+            ec = np.concatenate([T[fi][:, 2], T[fi][:, 0], T[fi][:, 1]])
+            srt = np.sort(e, 1)
+            u, inv, cnt = np.unique(srt, axis=0, return_inverse=True, return_counts=True)
+            border = cnt[inv.reshape(-1)] == 1
+            # (only where it meets the body: the panel's own holes, as a window's frame inside it, are its own)
+            body_e = set(map(tuple, np.sort(np.concatenate([T[pid == 0][:, [0, 1]], T[pid == 0][:, [1, 2]], T[pid == 0][:, [2, 0]]]), 1)))
+            meets = np.array([tuple(x) in body_e for x in srt], bool) if len(srt) else np.zeros(0, bool)
+            sel = np.nonzero(border & meets)[0]
+            if not len(sel):
+                continue
+            vpos = np.zeros((vid.max() + 1, 3))
+            vpos[vid] = pos
+            # (the seam as chains of its edges, each run nearly straight within 8 mm one segment: the cut leaves many
+            # short edges in a line)
+            nxt = {int(e[k, 0]): k for k in sel}
+            seen = set()
+            for k0 in sel:
+                if k0 in seen:
+                    continue
+                chain, k = [], k0
+                while k is not None and k not in seen:
+                    seen.add(k)
+                    chain.append(k)
+                    k = nxt.get(int(e[k, 1]))
+                pts = [int(e[chain[0], 0])] + [int(e[k, 1]) for k in chain]
+                keep = _straighter(vpos[pts], 0.008)
+                if len(keep) < 2:
+                    continue
+                O = vpos[[pts[i] for i in keep]]
+                I = O + inward * depth
+                # (which way the strip faces: out of the panel, across its first edge, from the face beside it)
+                k1 = chain[keep[0]]
+                qn = np.cross(O[1] - O[0], I[0] - O[0])
+                flip = qn @ (0.5 * (O[0] + O[1]) - vpos[int(ec[k1])]) < 0
+                # (each point's normal: the mean of its segments')
+                segn = np.cross(O[1:] - O[:-1], I[:-1] - O[:-1])
+                segn /= np.maximum(np.linalg.norm(segn, axis=1, keepdims=True), 1e-12)
+                pn = np.zeros_like(O)
+                pn[:-1] += segn; pn[1:] += segn
+                pn /= np.maximum(np.linalg.norm(pn, axis=1, keepdims=True), 1e-12)
+                if flip:
+                    pn = -pn
+                m = len(O)
+                for jamb in (False, True):
+                    base = n0 + len(P)
+                    P += list(O) + list(I)
+                    N += list(-pn if jamb else pn) * 2
+                    for i in range(m - 1):
+                        kk = chain[keep[i]]
+                        q = (base + i, base + i + 1, base + m + i + 1, base + m + i)
+                        if flip != jamb:
+                            q = (q[1], q[0], q[3], q[2])
+                        Tn += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
+                        col = corner[ef[kk]].mean(0)
+                        C += [np.stack([col] * 3)] * 2
+                        par += [ef[kk], ef[kk]]
+                        pan += [0 if jamb else g["id"]] * 2
+    if not P:
+        return pos, nrm, tri, corner, prim, part, ids, wheel, pid, 0
+    par = np.array(par)
+    pos2 = np.concatenate([pos, np.array(P, pos.dtype)])
+    nrm2 = np.concatenate([nrm, np.array(N, nrm.dtype)])
+    tri2 = np.concatenate([tri, np.array(Tn, tri.dtype)])
+    cor2 = np.concatenate([corner, np.array(C, corner.dtype)])
+    part2 = np.concatenate([part, np.where(part[par] == GLASS, TRIM, part[par]).astype(part.dtype)])
+    return (pos2, nrm2, tri2, cor2, np.concatenate([prim, prim[par]]), part2, np.concatenate([ids, ids[par]]),
+            np.concatenate([wheel, np.zeros(len(P), wheel.dtype)]), np.concatenate([pid, np.array(pan, pid.dtype)]), len(Tn))
 
 
 def hinges(regs: list[dict], vpos, vpart, vpan) -> list[list[float]] | None:
@@ -1022,10 +1207,17 @@ def load(rec: dict, level: int = 0, path: Path | None = None, geo: bool = True) 
     pan, regs = None, []
     if geo:
         n0 = len(tri)
-        pos, nrm, tri, corner, prim, part_t, ids, wheel, pan, regs = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel)
+        marks = edited_panels(cid, ids, n_src, n_ids)
+        pos, nrm, tri, corner, prim, part_t, ids, wheel, pan, regs = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel, marks)
+        if marks is not None:
+            print(f"  {cid}: panels marked in the editor on {int((marks != 255).sum())} triangles, over the outlines' cut")
         if regs:
-            print(f"  {cid}: panels (triangles, added by its cut) {', '.join('%s %d %d' % (g['name'], g['tris'], g['added']) for g in regs)}; the cuts added "
+            print(f"  {cid}: panels (triangles, added by its cut) {', '.join('%s %d %d' % (g['name'], g['tris'], g.get('added', 0)) for g in regs)}; the cuts added "
                   f"{len(tri) - n0} triangles")
+    elif not base_cut_off(cid):
+        # (the editor's own copy: the outlines' guess on whole triangles, uncut, which it shows and the marks go over)
+        pan, regs = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel, cut=False)[8:]
+        pan = pan if regs else None
     # (the materials the editor gave its surfaces: each triangle's slot)
     mat_t = edited_mats(cid, ids, n_src, n_ids) if geo else None
     wh_t = edited_wheels(cid, ids, n_src, n_ids) if geo else None
@@ -1344,9 +1536,11 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
                                                                       ("head", HEAD), ("tail", TAIL), ("mirror", MIRROR), ("trim", TRIM), ("plate", PLATE))}
     print(f"  {cid}: {len(vpos)} vertices, {len(vtri)} / {len(mtri)} triangles, wheels {wmeta}, area shares {share}")
     table = hinges(r["regs"], vpos, vpart, vpan)
+    # (its outlines as panels.json has them, for the editor to show and redraw: `<id>:l` goes over them)
+    drawn = json.loads(PANELS_FILE.read_text()).get(cid) if PANELS_FILE.exists() else None
     return {"name": cid, "role": rec["role"], "weight": rec["weight"], "title": rec["title"], "levels": [near, mid],
             "len": L, "wid": W, "hgt": H, "cabin": cabin} | ({"mats": mats} if mats else {}) | ({"off": 1} if edits().get(cid, {}).get("o") == 0 else {}) \
-        | ({"panels": table} if table else {})
+        | ({"panels": table} if table else {}) | ({"outlines": drawn} if drawn else {})
 
 
 def cars(atlas: dict) -> list[dict]:

@@ -41,6 +41,8 @@ export interface VehiclesJson {
     /** its doors', lids' and bumpers' hinges (tools/npc/carpack.py hinges): twelve slots of [kind, pivot x y z, angle,
      *  axis x y z, belt, slide x z] */
     panels?: number[][];
+    /** its panels' outlines as tools/npc/panels.json has them (the vehicles editor shows and redraws them) */
+    outlines?: Record<string, PanelOutline>;
     /** the materials the editor gave its surfaces, twelve numbers each (src/render/surfaceMaterial.ts encode; src/npc/vehicleLook.ts vehicleMats) */
     mats?: number[];
     /** where its lamps are, five numbers each of eight (src/npc/reflectors.ts lampExtents; tools/npc/pack_models.py lamp_extents) */
@@ -103,6 +105,9 @@ export function setWheels(w: VehicleWheels, m: number, k: WheelJson | null | und
   if (at) at.slice(0, 4).forEach((c, i) => d.set([c[0], c[1], c[2], 1], m * 16 + i * 4));
   w.at.needsUpdate = true;
 }
+/** a panel's outline (tools/npc/panels.json): its side view polygon (x forwards, y up, m), and for doors the sides it
+ *  is on and how far in it reaches; for lids the half width; its hinge, angle and seal */
+export interface PanelOutline { at: number[][]; sides?: string; inner?: number; w?: number; hinge?: string; deg?: number; seal?: number }
 /** per model slot, its doors', lids' and bumpers' hinges (tools/npc/carpack.py hinges, `panels` in vehicles.json) for the
  *  near level's program (Quality.lifePanels): twelve slots (the front doors, the rear doors, the bonnet, the boot, the
  *  front bumper, the rear one; each left then right) of three texels: pivot and full angle (0: none), axis and the

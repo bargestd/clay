@@ -47,8 +47,10 @@ import { authorOf, carsRoot, licenceOf, useCars, type Car } from '../carLibrary'
 import { colourWord, inRuns, modelLooks, nameless, sourceMaterials, type ModelLook, type SourceMaterial } from '../carSource';
 import {
   CARS, TAXI_ROLES, cabinKey, driverKey, finishKey, geoKey, headlightsKey, matsKey, offKey, partsKey, piecesKey, platesKey, reflectorsKey, taxiKey, useKey, weightKey, wheelMovesKey,
-  wheelSecKey, wheelsKey,
+  wheelSecKey, wheelsKey, panelMarksKey, outlinesKey,
 } from '../../npc/carEdits';
+import { HINGES, PANEL_KINDS, outlinesNow, usualDeg } from '../carPanels';
+import type { PanelOutline } from '../../npc/assets';
 import { HEADLIGHT_FIELDS, headlightDefault } from '../../npc/headlights';
 import { LAMP_NAMES, LAMP_PARTS, reflectorSettings } from '../../npc/reflectors';
 import { addCar, editsHash, needsPack, onPacked, packBlocked, packCars, packedWith, readCatalogue, removeCar, useCatalogue, usePack, type NewCar } from '../carPack';
@@ -63,6 +65,7 @@ registerIcon('car.mesh', Grid3x3);
 registerIcon('car.through', ScanEye);
 registerIcon('car.close', Triangle);
 registerIcon('car.parts', Shapes);
+registerIcon('car.outline', Hexagon);
 registerIcon('car.finish', Sparkles);
 registerIcon('car.split', Scissors);
 registerIcon('car.flip', FlipVertical2);
@@ -302,6 +305,8 @@ function resetKey(key: string, label: string): void {
 
 /** a row of small buttons (the panel's own are wide and loud: these are the selection's quick verbs) */
 interface Mini { label: ReactNode; title?: string; on?: boolean; off?: boolean; onClick: (e: { ctrlKey: boolean; metaKey: boolean }) => void }
+/** a panel's name in words (src/editor/carPanels.ts PANEL_KINDS: by name or id; 0 the body) */
+const panelLabel = (k: string | number) => PANEL_KINDS.find((x) => x.name === k || x.id === k)?.label.toLowerCase() ?? 'body';
 /** the parts explorer shut, whole and showing everything */
 const NO_EXPLORE: { open: number[]; only: string[] } = { open: Array.from({ length: 16 }, () => 0), only: [] };
 const minis = (key: string, list: (Mini | false | null | undefined)[]) => custom(key, () => (
@@ -351,15 +356,16 @@ function PartsNow({ now, edited, max = 4 }: { now: readonly PartCount[]; edited?
 
 /** the editor's tools down the picture's side: the main editor's transform tools and camera tools (their icons, names
  *  and keys: src/editor/gizmo.ts), and the part brush */
-type Tool = 'select' | 'move' | 'rotate' | 'scale' | 'paint' | 'erase' | 'orbit' | 'pan' | 'vsel' | 'line' | 'rect' | 'circle' | 'poly' | 'push';
+type Tool = 'select' | 'move' | 'rotate' | 'scale' | 'paint' | 'erase' | 'orbit' | 'pan' | 'vsel' | 'line' | 'rect' | 'circle' | 'poly' | 'push' | 'outline';
 /** SketchUp's: vertices and edges selected (the main editor's node arrow), and its line tool */
 const PATH_TOOLS: { id: Tool; icon: string; label: string; key: string }[] = [
   { id: 'vsel', icon: 'car.vsel', label: 'Select Vertices and Edges (A): click near one, or drag a box; Delete erases them', key: 'a' },
   { id: 'line', icon: 'car.line', label: 'Line (L): click point after point on vertices and edges; a line across a face splits it, a loop that closes makes a face; Esc ends', key: 'l' },
 ];
 const BRUSH_TOOLS: { id: Tool; icon: string; label: string; key: string }[] = [
-  { id: 'paint', icon: 'paint', label: 'Paint Part (B): paint the part chosen over what is under the brush', key: 'b' },
-  { id: 'erase', icon: 'car.erase', label: 'Erase Part (E): paint triangles back to what the packer found', key: 'e' },
+  { id: 'paint', icon: 'paint', label: 'Paint Part (B): paint the part (or the panel: a door, the bonnet, the boot, a bumper) chosen over what is under the brush', key: 'b' },
+  { id: 'erase', icon: 'car.erase', label: 'Erase Part (E): paint triangles back to what the packer found (their panel, with a panel chosen)', key: 'e' },
+  { id: 'outline', icon: 'car.outline', label: 'Panel Outline (K): where a panel is cut, seen from the side: drag its points, click its edge for a new one, Delete takes the one in hand away', key: 'k' },
 ];
 /** a place in the car's frame (a vertex selected is kept by its place: the model is made again after every edit) */
 type P3 = [number, number, number];
@@ -397,7 +403,7 @@ const wheelWords = (ws: readonly number[]) => (ws.length === 4 ? 'every wheel' :
 /** what the picture wears and the edit tools' settings, kept while the window moves from car to car */
 let kept: CarLook = defaultCarLook();
 let keptLevel = 0;
-const tk = { mode: 'view' as 'view' | 'edit', tool: 'select' as Tool, pick: 'piece' as Pick, part: 3, brush: 14, tol: 1, crease: 180, view: 'parts' as 'finish' | 'parts', wire: false,
+const tk = { mode: 'view' as 'view' | 'edit', tool: 'select' as Tool, pick: 'piece' as Pick, part: 3, brush: 14, tol: 1, crease: 180, view: 'parts' as 'finish' | 'parts' | 'panels', wire: false,
   /** the mesh's edges and vertices behind the faces seen shown too (X; Kobina, 24 Oct 2026: off, only those facing the
    *  camera show, "then put the current behaviour behind a toggle") */
   through: false,
@@ -523,7 +529,19 @@ function Window({ slot }: { slot: number }) {
   // the wheels moved (`<id>:v`)
   const movesRec = ed?.[wheelMovesKey(id)] as number[] | undefined;
   const wheelOf = useMemo(() => partsFrom(wheelRec, nSrc, nIds), [wheelRec, nSrc, nIds]);
-  const edits = useMemo<CarEdits>(() => ({ nSrc, ops, parts, plates, mats: matOf, specs: matsRec ? specs : null, wheels: wheelOf, moves: movesRec ?? null }), [nSrc, ops, parts, plates, matOf, specs, matsRec, wheelOf, movesRec]);
+  // its panels: marked by triangle (`<id>:b`; 255 as packed) and its outlines now (as packed with the editor's over
+  // them: `<id>:l`; src/editor/carPanels.ts)
+  const marksRec = ed?.[panelMarksKey(id)] as number[] | undefined, outlinesRec = ed?.[outlinesKey(id)] as string | undefined;
+  const marks = useMemo(() => partsFrom(marksRec, nSrc, nIds), [marksRec, nSrc, nIds]);
+  const outlines = useMemo(() => (ready && v && !v.built ? outlinesNow(stage.current?.packedOutlines(slot), outlinesRec) : null), [outlinesRec, slot, ready, v]);
+  const edits = useMemo<CarEdits>(() => ({ nSrc, ops, parts, plates, mats: matOf, specs: matsRec ? specs : null, wheels: wheelOf, moves: movesRec ?? null, marks, outlines }),
+    [nSrc, ops, parts, plates, matOf, specs, matsRec, wheelOf, movesRec, marks, outlines]);
+  // the Panel Outline tool: the panel whose outline is drawn, its point in hand, the outline as it is being dragged
+  const [oPanel, setOPanel] = useState('door');
+  const [oPoint, setOPoint] = useState(-1);
+  const [oDraft, setODraft] = useState<number[][] | null>(null);
+  const oDrag = useRef<{ i: number; at: number[][] } | null>(null);
+  const outlinesShown = outlines && oDraft && outlines[oPanel] ? { ...outlines, [oPanel]: { ...outlines[oPanel], at: oDraft } } : outlines;
   const edited = parts ? parts.reduce((a, p) => a + (p !== 255 ? 1 : 0), 0) : 0;
   // the pieces grouped here (src/npc/carEdits.ts `<id>:q`: a name and triangles each; a triangle is in one at most), and
   // which piece each id is in
@@ -555,6 +573,8 @@ function Window({ slot }: { slot: number }) {
     const st = stage.current, b = box.current;
     if (!st || !b || !ready || busy) return;
     st.showParts = edit && t.view === 'parts';
+    st.showPanels = edit && t.view === 'panels';
+    st.outline = edit && outlinesShown && (t.tool === 'outline' || t.view === 'panels') ? { all: outlinesShown, active: t.tool === 'outline' ? oPanel : null, point: oPoint } : null;
     st.explore = edit ? NO_EXPLORE : explore;
     st.onlySel = edit && t.alone && sel.length ? sel : null;
     st.packedView = !edit;
@@ -648,6 +668,39 @@ function Window({ slot }: { slot: number }) {
   };
   const setMats = (ids: readonly number[], slot: number, label: string) => { if (v && ids.length) setKeys({ [useKey(id)]: matRuns(ids, slot) }, label); };
 
+  /** the triangles `ids` made part of panel `pid` (src/editor/carPanels.ts PANEL_KINDS' ids; 0 the body; null: as packed) */
+  const setMarks = (ids: readonly number[], pid: number | null, label: string) => {
+    if (!v || !ids.length) return;
+    const cur = marks ? marks.slice() : new Uint8Array(Math.max(nSrc, nIds)).fill(255);
+    for (const x of ids) if (x < cur.length) cur[x] = pid ?? 255;
+    const out = partsRuns(cur, nSrc);
+    setKeys({ [panelMarksKey(id)]: out.length > 1 ? out : undefined }, label);
+  };
+  const selPanel = useMemo(() => {
+    const s = new Set<number>();
+    for (const x of sel) { s.add(marks && x < marks.length ? marks[x] : 255); if (s.size > 1) return -1; }
+    return s.size ? [...s][0] : 255;
+  }, [sel, marks]);
+  /** panel `name`'s outline as the editor has it (null: taken away; undefined: as packed) */
+  const saveOutline = (name: string, val: PanelOutline | null | undefined, label: string) => {
+    let own: Record<string, PanelOutline | null> = {};
+    try { own = outlinesRec ? JSON.parse(outlinesRec) as Record<string, PanelOutline | null> : {}; } catch { own = {}; }
+    if (val === undefined) delete own[name]; else own[name] = val;
+    setKeys({ [outlinesKey(id)]: Object.keys(own).length ? JSON.stringify(own) : undefined }, label);
+  };
+  /** a panel's first outline: a box where that panel usually is, from the car's size, to be dragged into place */
+  const newOutline = (name: string): PanelOutline => {
+    const L = v?.len ?? 4.4, H = v?.hgt ?? 1.5, box = (x0: number, x1: number, y0: number, y1: number) => [[x0 * L, y0 * H], [x1 * L, y0 * H], [x1 * L, y1 * H], [x0 * L, y1 * H]];
+    const at = { door: box(-0.05, 0.2, 0.2, 0.85), door2: box(-0.25, -0.05, 0.2, 0.85), bonnet: box(0.25, 0.55, 0.55, 1.0), boot: box(-0.55, -0.4, 0.4, 1.0),
+      bumper: box(0.42, 0.55, 0, 0.3), bumper2: box(-0.55, -0.42, 0, 0.3) }[name] ?? box(-0.1, 0.1, 0.2, 0.8);
+    return { at: at.map((q) => q.map((x) => +x.toFixed(3))) };
+  };
+  const removePoint = () => {
+    const o = outlines?.[oPanel];
+    if (!o || oPoint < 0 || o.at.length <= 3) return;
+    saveOutline(oPanel, { ...o, at: o.at.filter((_, i) => i !== oPoint) }, `${title}: a point of the ${panelLabel(oPanel)}'s outline taken away`);
+    setOPoint(-1);
+  };
   /** the surfaces `ids` given to wheel `w` (1 front left .. 4 rear right; 0: as packed) */
   const setWheel = (ids: readonly number[], w: number, label: string) => {
     if (!v || !ids.length) return;
@@ -802,6 +855,7 @@ function Window({ slot }: { slot: number }) {
     spread(parts, partsKey(id));
     spread(matOf, useKey(id));
     spread(wheelOf, wheelSecKey(id));
+    spread(marks, panelMarksKey(id));
     setKeys(vals, label);
   };
   /** where the pointer at `q` is on a shape's plane: the vertex or edge it snaps to there (`sn`), else where its ray meets
@@ -1172,6 +1226,7 @@ function Window({ slot }: { slot: number }) {
         else if (edit && (tk.tool === 'vsel' || DRAWS.has(tk.tool))) setTk({ tool: 'select' });
         else tryClose();
       }
+      else if (edit && t.tool === 'outline' && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); removePoint(); }
       else if (edit && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); if (vsel.length || esel.length) erasePath(); else del(); }
       else if (edit && k === 'v' && tk.tool === 'select') { e.preventDefault(); setTk({ pick: PICKS[(PICKS.indexOf(tk.pick) + 1) % PICKS.length] }); }
       else if (edit && /^[1-4]$/.test(k)) { e.preventDefault(); setTk({ tool: 'select', pick: PICKS[Number(k) - 1] }); }
@@ -1183,7 +1238,7 @@ function Window({ slot }: { slot: number }) {
     };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
-  }, [slot, list, edit, sel, plateSel, ops, pieces, vsel, esel, chain, asking, adding, removing, draft, push, typed, held]);
+  }, [slot, list, edit, sel, plateSel, ops, pieces, vsel, esel, chain, asking, adding, removing, draft, push, typed, held, oPanel, oPoint, outlines]);
 
   // ---- the picture's drags: the camera's (orbit, pan; right-drag orbits, middle-drag pans in any tool), a selection's
   // click or box, a brush's stroke; the gizmo takes its own
@@ -1332,6 +1387,7 @@ function Window({ slot }: { slot: number }) {
     sections.push({ id: 'view', label: 'View', items: [
       radio('vfinish', 'As the game draws it', t.view === 'finish', () => setTk({ view: 'finish' }), { icon: 'car.finish' }),
       radio('vparts', 'Parts', t.view === 'parts', () => setTk({ view: 'parts' }), { icon: 'car.parts' }),
+      radio('vpanels', 'Panels', t.view === 'panels', () => setTk({ view: 'panels' }), { icon: 'car.outline' }),
       { kind: MENU_ITEM.CHECKBOX, id: 'vmesh', label: 'Mesh', checked: t.wire, run: () => setTk({ wire: !tk.wire }), icon: 'car.mesh' } as MenuItem,
       { kind: MENU_ITEM.CHECKBOX, id: 'vthrough', label: 'See through', shortcut: 'X', checked: t.through, run: () => setTk({ through: !tk.through }), icon: 'car.through' } as MenuItem,
       { kind: MENU_ITEM.CHECKBOX, id: 'valone', label: 'Selection only', checked: t.alone, disabled: n ? undefined : 'Nothing is selected', run: () => setTk({ alone: !tk.alone }) } as MenuItem,
@@ -1353,18 +1409,36 @@ function Window({ slot }: { slot: number }) {
     if (edit && e.button === 0 && st.gizmoActive) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const p = at(e);
+    if (edit && e.button === 0 && t.tool === 'outline') {
+      // (a point taken in hand, or one put in where the edge was clicked; anywhere else the camera turns)
+      const o = outlines?.[oPanel], h = o ? st.outlineHit(p.x, p.y, o.at) : null;
+      const q = h && 'edge' in h ? st.outlineAt(p.x, p.y) : null;
+      if (o && h && ('point' in h || q)) {
+        const at2 = o.at.map((x) => [...x]), i = 'point' in h ? h.point : h.edge + 1;
+        if (!('point' in h)) at2.splice(i, 0, q!);
+        oDrag.current = { i, at: at2 };
+        setOPoint(i);
+        setODraft(at2);
+        return;
+      }
+    }
     if (edit && e.button === 0 && (t.tool === 'paint' || t.tool === 'erase')) {
       stroke.current = { ids: new Set(), erase: t.tool === 'erase', at: 0 };
       paint(e);
       return;
     }
-    const how = e.button === 1 || (e.button === 0 && t.tool === 'pan') ? 'pan' : e.button === 2 || t.tool === 'orbit' || !edit ? 'orbit' : DRAWS.has(t.tool) ? 'draw' : 'select';
+    const how = e.button === 1 || (e.button === 0 && t.tool === 'pan') ? 'pan' : e.button === 2 || t.tool === 'orbit' || t.tool === 'outline' || !edit ? 'orbit' : DRAWS.has(t.tool) ? 'draw' : 'select';
     drag.current = { x: e.clientX, y: e.clientY, turn: st.turn, tilt: st.tilt, how, moved: false, add: adds(e), alt: e.altKey, menu: MAC && e.button === 0 && e.ctrlKey && !e.metaKey, started: false };
     // (the drawing tools take the press as a click and, after a drag, the release as another: press, drag and let go draws
     // a line or a shape, as clicking and moving does; the camera stays (Kobina, 24 Oct 2026))
     if (how === 'draw' && !drag.current.menu) drag.current.started = drawAt(p, true);
   };
   const move = (e: React.PointerEvent) => {
+    if (oDrag.current) {
+      const p = at(e), q = stage.current?.outlineAt(p.x, p.y), d = oDrag.current;
+      if (q) { d.at[d.i] = q; setODraft([...d.at]); }
+      return;
+    }
     if (edit && (t.tool === 'paint' || t.tool === 'erase')) { const p = at(e); setCursor({ x: p.x, y: p.y }); }
     // (what the line tool, the shapes and the vertex selection would take here, and the face Push/Pull would, found a frame
     // at most)
@@ -1413,9 +1487,18 @@ function Window({ slot }: { slot: number }) {
     const s = stroke.current, d = drag.current, st = stage.current;
     stroke.current = null;
     drag.current = null;
+    if (oDrag.current) {
+      const g = oDrag.current, o = outlines?.[oPanel];
+      oDrag.current = null;
+      if (o) saveOutline(oPanel, { ...o, at: g.at }, `${title}: the ${panelLabel(oPanel)}'s outline`);
+      setODraft(null);
+      return;
+    }
     if (s && st) {
       st.highlight(sel);
-      setParts([...s.ids], s.erase ? null : t.part, `${title}: ${plural(s.ids.size)} ${s.erase ? 'as packed' : `to ${partName(t.part).toLowerCase()}`}`);
+      // (a panel chosen: the triangles marked as part of it, or back to as packed)
+      if (t.part >= 100) setMarks([...s.ids], s.erase ? null : t.part - 100, `${title}: ${plural(s.ids.size)} ${s.erase ? 'as packed' : `to the ${panelLabel(t.part - 100)}`}`);
+      else setParts([...s.ids], s.erase ? null : t.part, `${title}: ${plural(s.ids.size)} ${s.erase ? 'as packed' : `to ${partName(t.part).toLowerCase()}`}`);
       draw();
       return;
     }
@@ -1481,6 +1564,30 @@ function Window({ slot }: { slot: number }) {
     ];
   };
 
+  // the Panel Outline tool's panel: the outline being drawn, how it opens, the sides, a lid's width, the seal (the packer
+  // cuts along it: Save & pack)
+  function outlineGroup() {
+    const o = outlines?.[oPanel], name = panelLabel(oPanel);
+    const put = (x: Partial<PanelOutline>, what: string) => o && saveOutline(oPanel, { ...o, ...x }, `${title}: the ${name}'s ${what}`);
+    const door = oPanel === 'door' || oPanel === 'door2', lid = oPanel === 'bonnet' || oPanel === 'boot', hinge = o?.hinge ?? HINGES[oPanel][0][0];
+    return group(`Outline · ${PANEL_KINDS.find((k) => k.name === oPanel)?.label ?? ''}`, [
+      note('Where the panel is cut, seen from the side (drawn over the car\'s left side; a door\'s is mirrored to the right). Drag a point; click the outline\'s edge for a new one; Delete takes the point in hand away. The marks (the brush\'s panels) go over what it cuts. Save & pack to see it open.', { inline: true }),
+      select('Panel', oPanel, PANEL_KINDS.map((k) => ({ value: k.name, label: `${k.label}${outlines?.[k.name] ? '' : ' (none)'}` })), (x) => { setOPanel(x); setOPoint(-1); }, { key: 'opanel' }),
+      ...(o ? [
+        select('Hinge', hinge, HINGES[oPanel].map(([value, label]) => ({ value, label })), (x) => put({ hinge: x }, 'hinge'), { key: 'ohinge' }),
+        door && select('Sides', o.sides ?? 'LR', [{ value: 'LR', label: 'Both' }, { value: 'L', label: 'Left only' }, { value: 'R', label: 'Right only' }], (x) => put({ sides: x }, 'sides'), { key: 'osides' }),
+        lid && slider('Half width (m)', o.w ?? +(((v?.wid ?? 1.8) / 2) * 0.8).toFixed(2), [0.1, 1.6, 0.01], (x) => put({ w: x }, 'width'), { key: 'ow', hint: 'How far either side of the middle it reaches' }),
+        door && toggle('Seal to its lining', o.seal === undefined, (x) => { const { seal: _, ...rest } = o; void _; saveOutline(oPanel, x ? rest : { ...o, seal: 0.08 }, `${title}: the ${name}'s seal`); },
+          { key: 'oseala', hint: 'Its cut edge closed from its skin in as far as its inner lining (8 cm where it has none)' }),
+        (!door || o.seal !== undefined) && slider('Seal (cm)', Math.round((o.seal ?? 0) * 100), [0, 40, 1], (x) => put({ seal: x / 100 }, 'seal'), { key: 'oseal', hint: 'How deep its cut edge is closed, from its skin inwards (0: open)' }),
+        hinge !== 'slide' && slider('Opens (°)', o.deg ?? usualDeg(oPanel, hinge), [0, 180, 1], (x) => put({ deg: x === usualDeg(oPanel, hinge) ? undefined : x }, 'angle'),
+          { key: 'odeg', hint: 'How far it turns open (its hinge\'s usual until moved; 0: it stays shut)' }),
+        buttons(oPoint >= 0 && o.at.length > 3 && button('Take the point away', removePoint, { title: 'The point in hand (Delete)' }),
+          button('As packed', () => saveOutline(oPanel, undefined, `${title}: the ${name}'s outline as packed`)),
+          button('Remove', () => saveOutline(oPanel, null, `${title}: the ${name}'s outline taken away`))),
+      ] : [buttons(button('New outline', () => saveOutline(oPanel, newOutline(oPanel), `${title}: a ${name} outline`)))]),
+    ].filter(Boolean) as Items, { tone: 'plain', key: 'outline' });
+  }
   const editItems = (): Items => {
     if (!v) return [];
     const st = stage.current;
@@ -1568,6 +1675,12 @@ function Window({ slot }: { slot: number }) {
             onClick: () => setWheel(sel, w, `${title}: ${plural(sel.length)} ${w ? `to the ${full} wheel` : 'as packed'}`),
           }))),
         ], { key: 'wheelsec', open: selWheel !== 0 }),
+        sel.length > 0 && !v?.built && section('Panel', [
+          minis('panelsec', [...PANEL_KINDS.map((k) => ({ label: k.label, on: selPanel === k.id, title: `Make them part of the ${k.label.toLowerCase()} (on the side each is on)`,
+            onClick: () => setMarks(sel, k.id, `${title}: ${plural(sel.length)} to the ${k.label.toLowerCase()}`) })),
+          { label: 'Body', on: selPanel === 0, title: 'No panel: they stay with the body', onClick: () => setMarks(sel, 0, `${title}: ${plural(sel.length)} to the body`) },
+          { label: 'As packed', on: selPanel === 255, title: 'As the outlines make them', onClick: () => setMarks(sel, null, `${title}: ${plural(sel.length)} panels as packed`) }]),
+        ], { key: 'panelsec', open: true }),
         sel.length > 0 && section('Edit it', [
           minis('verbs', [
             { label: <><Icon name="car.delete" size={13} /> Delete</>, title: 'Take these triangles away (Delete)', onClick: () => del() },
@@ -1817,7 +1930,7 @@ function Window({ slot }: { slot: number }) {
     slider('Brightness', look.envBright, [0.2, 2.5, 0.01], (x) => setLook({ ...look, envBright: x }), { key: 'envb' }),
     slider('Turn (°)', Math.round((look.envTurn * 180) / Math.PI), [-180, 180, 1], (x) => setLook({ ...look, envTurn: (x * Math.PI) / 180 }), { key: 'envt', hint: 'The lights round the car' }),
   ], { tone: 'plain', key: 'studio', open: !edit });
-  const items: Items = v && list ? [...(edit ? editItems() : infoItems(v, list, ed, credit, lv, v.built ? [] : [group('In the game', gameItems(), { tone: 'plain', key: 'game' }), ...(lv === 0 ? [partsGroup()] : [])])), studioGroup()] : [];
+  const items: Items = v && list ? [...(edit ? [...(t.tool === 'outline' && outlines ? [outlineGroup()] : []), ...editItems()] : infoItems(v, list, ed, credit, lv, v.built ? [] : [group('In the game', gameItems(), { tone: 'plain', key: 'game' }), ...(lv === 0 ? [partsGroup()] : [])])), studioGroup()] : [];
   const taxiOk = v ? v.role === 'sedan' || v.role === 'hatch' || taxiOf(v, ed) > 0 : false;
   const brushing = edit && (t.tool === 'paint' || t.tool === 'erase');
   const drawTool = SHAPE_TOOLS.find((x) => x.id === t.tool);
@@ -1883,16 +1996,22 @@ function Window({ slot }: { slot: number }) {
   ) : brushing ? (
     <>
       {t.tool === 'paint' && (
-        <label className="veh-paint" title={PARTS.find((p) => p.id === t.part)?.hint}>
-          <span className="veh-sw" style={{ background: PARTS.find((p) => p.id === t.part)?.colour }} />
-          <select value={t.part} onChange={(e) => setTk({ part: Number(e.target.value) })} aria-label="The part the brush paints">
-            {PARTS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        <label className="veh-paint" title={t.part >= 100 ? 'A panel: what opens, drops or comes off with it (the side is each triangle\'s own)' : PARTS.find((p) => p.id === t.part)?.hint}>
+          <span className="veh-sw" style={{ background: t.part >= 100 ? PANEL_KINDS.find((k) => k.id === t.part - 100)?.colour ?? '#9ea3ab' : PARTS.find((p) => p.id === t.part)?.colour }} />
+          <select value={t.part} onChange={(e) => { const x = Number(e.target.value); setTk({ part: x, view: x >= 100 ? 'panels' : 'parts' }); }} aria-label="The part or panel the brush paints">
+            <optgroup label="Parts">{PARTS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>
+            <optgroup label="Panels">{PANEL_KINDS.map((k) => <option key={k.id} value={100 + k.id}>{k.label}</option>)}<option value={100}>Body (no panel)</option></optgroup>
           </select>
         </label>
       )}
       <label title="The brush's size, in pixels of the picture"><span>Size</span>
         <input type="range" min={3} max={80} step={1} value={t.brush} onChange={(e) => setTk({ brush: Number(e.target.value) })} /></label>
     </>
+  ) : t.tool === 'outline' ? (
+    <label title="The panel whose outline is drawn (the others fainter); its hinge, sides, width and seal in the panel on the right"><span>Panel</span>
+      <select value={oPanel} onChange={(e) => { setOPanel(e.target.value); setOPoint(-1); }} aria-label="The panel whose outline is drawn">
+        {PANEL_KINDS.map((k) => <option key={k.name} value={k.name}>{k.label}{outlines?.[k.name] ? '' : ' (none)'}</option>)}
+      </select></label>
   ) : null;
 
   return (

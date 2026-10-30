@@ -533,3 +533,56 @@ Per preset: Low, Medium: nothing (no near level; lifeTread false); High, Ultra: 
 Bench flight: not run.
 Not measured: Ultra; night; other hardware. Each cost is within about 0.1 ms of the noise: small, not nothing.
 ```
+
+## 29 Oct 2026, night: panels marked by hand in the vehicles editor
+
+Kobina: "I like the doors and parts set up. problem is that for most of them you cut out the parts (doors, trunks,
+bonnets, bumpers) in the wrong places. is there a way I can demarcate which polygons make up a part (in a way like we
+do for the paint and lights)? if not can we do it I can edit them". There was not (outlines in panels.json only).
+
+Plan:
+- **Marks** per source triangle, as the wheels' (`<id>:j`): `<id>:b` in the world edits' cars, runs of a panel id
+  (1 front doors, 2 rear doors (a van's sliding door), 3 bonnet, 5 boot, 6 front bumper, 7 rear bumper; 0 body, no
+  panel; 255 as packed). The side is the triangle's own (z), as in the game.
+- **The packer**: a car with marks is not cut along its outlines: its panels are its marks, and where it has none the
+  outlines' guess on whole triangles (a triangle in an outline by its middle) — what the editor shows. Panels marked
+  that have no outline get the usual hinge for their kind (panels.json still names a panel's hinge where it is
+  other). The editor's uncut copy carries the outlines' guess in its vertices, so the editor can show it.
+- **The editor**: the Paint Part brush's choice gets the panels (body included) as a group of their own; the
+  selection's panel gets a Panel section (as Wheel's); the View menu a Panels view (the car coloured by panel); Erase
+  takes painted panels back to as packed. Where a seam has no edge, the Line tool splits the faces first.
+
+Then Kobina: "can you incorporate your design with the outlines as well?" (asked which way: "Also edit the outlines"),
+and "when the doors are cut there's usually space between the outer door panel and the inner plastic lining panel, we
+need to be able to seal it". Built:
+
+- **The packer** (carpack.py): the outlines still cut; the marks (`<id>:b`, edited_panels) then set every piece the cut
+  made of a marked triangle; a car's outlines are panels.json's with the editor's redrawn ones over them (`<id>:l`,
+  JSON of panels.json's shape, a panel null where taken away: panel_specs); a panel marked with no outline gets its
+  kind's usual hinge. The editor's uncut copy carries the outlines' guess on whole triangles in its vertices.
+  vehicles.json now carries each car's panels.json outlines (`outlines`) for the editor.
+- **Seals** (carpack.py seal_panels): along each panel's seam with the body, a strip from the skin inwards as deep as
+  the panel is (a door's from its skin to its lining by default, 8 cm where it has none; a lid's and a bumper's none
+  unless its outline says `seal`), on the panel and the same on the body (the opening's jamb); the seam walked as
+  chains, each run straight within 8 mm one segment, the strip's vertices shared along it; the face beside it gives
+  the colour and part (glass's edge as trim). +5.7% triangles on the near level (334,251 -> 353,262), vehicles0g.bin
+  12.37 -> 13.15 MB.
+- **The editor** (src/editor/carPanels.ts new; vehiclePreview.ts, ui/VehiclesLibrary.tsx; carEdits.ts the two keys):
+  - Edit's Panels view (View menu): the car coloured by panel (front doors red, rear doors amber, bonnet blue, boot
+    green, bumpers purple and pink, body grey), as the packer will make it: the outlines' guess (worked out here from
+    the outlines as they are now) under the marks; the outlines drawn over the side the camera is on.
+  - Marks: the Paint Part brush's choice has a Panels group (the six and Body); with one chosen it marks, and Erase
+    takes the marks back to as packed; a selection has a Panel section (the six, Body, As packed).
+  - Panel Outline tool (K): the chosen panel's outline with its points: drag one, click its edge for a new one, Delete
+    takes the one in hand away; its Outline group (right): the panel, its hinge (a lid at its front, a tailgate at its
+    top, drops down, two doors, one door hung left or right, a van's sliding door), the sides a door is on, a lid's
+    half width, the seal (doors: to its lining, or cm), how far it opens (its hinge's usual angle until moved,
+    carPanels.ts usualDeg; none for a sliding door), As packed, Remove, New outline.
+  Checked by script (tools/editor/vehedit.mjs on :5206): a door point dragged writes `<id>:l`; a piece marked Bonnet
+  writes `<id>:b` and shows blue at once. Save & pack makes them the game's.
+
+Live 29 Oct night (stage.py --live, public/data/v1/npc the staged set file for file); committed 30 Oct.
+Perf: the seals' frame cost is not measured: the machine was loaded (another session compiling Rust and wasm, load 5
+-> 34; frames 12.5 to 14 ms against 8.3 earlier), so the pair taken is not used. By their triangles (+5.7% on the near
+cars, whose own cost was 0.2 to 0.3 ms) the expectation is about 0.015 ms; to be measured on a quiet machine. The
+editor's parts are the editor's only (the shipped build has no editor).

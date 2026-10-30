@@ -65,6 +65,10 @@ export const reflectorsKey = (id: string): string => `${id}:r`;
 export const headlightsKey = (id: string): string => `${id}:h`;
 export const offKey = (id: string): string => `${id}:o`;
 export const wheelMovesKey = (id: string): string => `${id}:v`;
+/** its doors, bonnet, boot and bumpers marked by triangle (runs as the parts': tools/npc/carpack.py PANEL_IDS, 0 the
+ *  body; 255 as packed) and its panels' outlines redrawn (JSON, panels.json's shape, a panel null where taken away) */
+export const panelMarksKey = (id: string): string => `${id}:b`;
+export const outlinesKey = (id: string): string => `${id}:l`;
 /** the kinds of edit the packer reads (a change to one needs a pack to reach the game; the rest the game takes at once) */
 export const PACKED_KINDS = new Set(['p', 'w', 'g', 'n', 'm', 'u', 'j', 'c', 'o', 'v']);
 

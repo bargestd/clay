@@ -639,12 +639,12 @@ def pack_vehicles() -> None:
         models.append({"name": c["name"], "role": c["role"], "weight": c["weight"], "title": c["title"], "len": round(c["len"], 3), "wid": round(c["wid"], 3),
                        "hgt": round(c["hgt"], 3), "lods": lods, "wheels": wheels, "cabin": c["cabin"]} | ({"mats": c["mats"]} if c.get("mats") else {})
                       | ({"lamps": lamps[c["name"]]} if lamps.get(c["name"]) else {}) | ({"off": 1} if c.get("off") else {})
-                      | ({"panels": c["panels"]} if c.get("panels") else {}))
+                      | ({"panels": c["panels"]} if c.get("panels") else {}) | ({"outlines": c["outlines"]} if c.get("outlines") else {}))
         if c.get("base"):
             # (the near level as it came, before the editor's operations on its triangles and its plates: the editor's
             # own copy, in a file the game never fetches: src/editor/vehiclePreview.ts)
             d, lb = c["base"], []
-            put(c["name"], 0, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lb, [], True, near_e)
+            put(c["name"], 0, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lb, [], True, near_e, pan=d.get("pan"))
             models[-1]["base"] = lb[0] | {"e": 1}
         print(f"  {c['name']} ({c['role']}) {c['len']:.2f} x {c['wid']:.2f} x {c['hgt']:.2f} m, triangles {[l['ni'] // 3 for l in lods]}", file=sys.stderr)
     # (each file written whole beside its old one and put in its place, so a page loading the vehicles meanwhile reads

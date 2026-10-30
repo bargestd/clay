@@ -37,6 +37,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { buildTopo, cornersAt, hidden, vpos, type Topo } from './carTopo';
+import { OutlineOverlay, panelGuess, panelsMaterial, withPanels, type Outlines } from './carPanels';
 
 type ModelRec = VehiclesJson['models'][number] & { base?: LodRec & { e?: number } };
 
@@ -456,6 +457,9 @@ export interface CarEdits {
   wheels: Uint8Array | null;
   /** the wheels moved (WheelRec moves; null: none) */
   moves: readonly number[] | null;
+  /** its panels: marked by id (`<id>:b`: src/editor/carPanels.ts; 255 as packed) and its outlines now (as packed with
+   *  the editor's over them), which the edited copy shows as the packer will make them */
+  marks?: Uint8Array | null; outlines?: Outlines | null;
 }
 
 /** a model at its middle or far level */
@@ -562,6 +566,8 @@ export class VehicleStage {
   private readonly nearsView = new Map<number, Near>();
   private atlas: THREE.Texture | null = null;
   private p: Pack | null = null;
+  private readonly eyeAt = new THREE.Vector3();
+  private readonly inv = new THREE.Matrix4();
   private readonly body = new THREE.Mesh();
   private readonly pane = new THREE.Mesh();
   private readonly plates = new THREE.Mesh();
@@ -573,6 +579,7 @@ export class VehicleStage {
   // ---- the edit tools': drawn turned with the car (what the game's programs draw, the record turns)
   private readonly turned = new THREE.Group();
   private readonly partsMesh = new THREE.Mesh(new THREE.BufferGeometry(), partsMaterial());
+  private readonly partsMat = this.partsMesh.material;
   private readonly wire = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
     color: 0x9fc6ff, wireframe: true, transparent: true, opacity: 0.32, depthWrite: false, toneMapped: false }));
   private readonly hl = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
@@ -606,6 +613,12 @@ export class VehicleStage {
   private readonly pickTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
   /** the parts in false colours in place of the finish; the mesh's edges over it; the wheels' guide (null: none) */
   showParts = false;
+  /** the Panels view (the car coloured by panel: src/editor/carPanels.ts) */
+  showPanels = false;
+  /** the outlines over the car (Edit's Panel Outline tool): all of them, the one being drawn, its point in hand */
+  outline: { all: Outlines; active: string | null; point: number } | null = null;
+  private readonly outlineView = new OutlineOverlay();
+  private readonly panelsMat = panelsMaterial();
   showWire = false;
   /** the edges' and vertices' marks behind the faces seen shown too (the old way) */
   seeThrough = false;
@@ -650,7 +663,7 @@ export class VehicleStage {
     this.ground.renderOrder = -1;
     this.scene.add(this.ground);
     for (const m of [this.body, this.pane, this.plates, this.partsMesh, this.wire, this.hl, this.pickMesh, this.pickPlates]) { m.frustumCulled = false; m.visible = false; }
-    this.turned.add(this.partsMesh, this.wire, this.hl, this.guide, this.proxy, this.occluder, this.edgeLines, this.looseLines, this.dots, this.selDots, this.selLines);
+    this.turned.add(this.partsMesh, this.wire, this.hl, this.guide, this.proxy, this.occluder, this.edgeLines, this.looseLines, this.dots, this.selDots, this.selLines, this.outlineView.group);
     // (after the car's opaque meshes, the driver and the cabin seen through the glass: it hides marks, not them)
     this.occluder.renderOrder = 1;
     this.occluder.frustumCulled = false;
@@ -772,7 +785,10 @@ export class VehicleStage {
   private build(slot: number, base: Near['base'], len: number, moto: boolean, extra?: GeoOp, packed = false): Near {
     const e = packed ? null : this.editsBy.get(slot) ?? null, nSrc = e?.nSrc ?? base.idx.length / 3;
     const ops = extra ? [...(e?.ops ?? []), extra] : e?.ops ?? [];
-    const mesh = withWheelMoves(withMaterials(withWheels(withParts(applyOps(base, Math.min(nSrc, base.idx.length / 3), ops), e?.parts ?? null), e?.wheels ?? null), e?.mats ?? null), e?.moves ?? null);
+    const mesh0 = withWheelMoves(withMaterials(withWheels(withParts(applyOps(base, Math.min(nSrc, base.idx.length / 3), ops), e?.parts ?? null), e?.wheels ?? null), e?.mats ?? null), e?.moves ?? null);
+    // (its panels as the packer will make them: the outlines' guess under the marks, src/editor/carPanels.ts)
+    const outl = e?.outlines && Object.keys(e.outlines).length ? e.outlines : null;
+    const mesh = outl || e?.marks ? withPanels(mesh0, e?.marks ?? null, outl ? panelGuess(mesh0, outl) : null) : mesh0;
     // (and the centres they turn and steer about: the level loaded here never has its wheels moved, the packer keeping
     // the copy as it came wherever they are)
     const p = this.p, k = p?.recs[slot]?.wheels?.[0];
@@ -800,9 +816,9 @@ export class VehicleStage {
     // (the materials' numbers: the model's row of the table, at once, no geometry made again)
     if (e.specs !== was?.specs) setVehicleMats(slot, e.specs ? e.specs.flatMap(encode) : this.p?.recs[slot]?.mats);
     const n = this.nears.get(slot);
-    if (!n || (was && was.nSrc === e.nSrc && was.ops === e.ops && was.parts === e.parts && was.plates === e.plates && was.mats === e.mats && was.wheels === e.wheels && was.moves === e.moves && n.edits === e)) return;
+    if (!n || (was && was.nSrc === e.nSrc && was.ops === e.ops && was.parts === e.parts && was.plates === e.plates && was.mats === e.mats && was.wheels === e.wheels && was.moves === e.moves && was.marks === e.marks && was.outlines === e.outlines && n.edits === e)) return;
     // (only the plates changed, or the materials' numbers: the plates alone are made again)
-    if (n.edits && n.edits.ops === e.ops && n.edits.parts === e.parts && n.edits.nSrc === e.nSrc && n.edits.mats === e.mats && n.edits.wheels === e.wheels && n.edits.moves === e.moves) {
+    if (n.edits && n.edits.ops === e.ops && n.edits.parts === e.parts && n.edits.nSrc === e.nSrc && n.edits.mats === e.mats && n.edits.wheels === e.wheels && n.edits.moves === e.moves && n.edits.marks === e.marks && n.edits.outlines === e.outlines) {
       n.plates?.dispose();
       const atlas = this.p?.json.atlas;
       n.plates = e.plates && atlas ? geometryOf(plateMesh(e.plates, atlas), slot, n.len) : null;
@@ -900,6 +916,34 @@ export class VehicleStage {
     v.project(this.camera);
     return { x: ((v.x + 1) / 2) * this.last.w, y: ((1 - v.y) / 2) * this.last.h, w };
   }
+
+  /** an outline's point under (`cx`, `cy`) within 12 px, else its edge within 8 px (a point to be put in after
+   *  `edge`), on the plane the outlines are drawn on */
+  outlineHit(cx: number, cy: number, at: readonly number[][]): { point: number } | { edge: number } | null {
+    const z = this.outlineView.z, s = at.map(([x, y]) => this.screenOf(new THREE.Vector3(x, y, z)));
+    let best = -1, bd = 12;
+    s.forEach((q, i) => { const d = Math.hypot(q.x - cx, q.y - cy); if (d < bd) { bd = d; best = i; } });
+    if (best >= 0) return { point: best };
+    let edge = -1, ed = 8;
+    s.forEach((a, i) => {
+      const b = s[(i + 1) % s.length], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((cx - a.x) * dx + (cy - a.y) * dy) / L2)) : 0;
+      const d = Math.hypot(a.x + t * dx - cx, a.y + t * dy - cy);
+      if (d < ed) { ed = d; edge = i; }
+    });
+    return edge >= 0 ? { edge } : null;
+  }
+
+  /** where on the outlines' plane (x forwards, y up, m) the pointer at (`cx`, `cy`) is (null: looking along it) */
+  outlineAt(cx: number, cy: number): [number, number] | null {
+    const r = this.rayAt(cx, cy), z = this.outlineView.z;
+    if (Math.abs(r.direction.z) < 1e-4) return null;
+    const t = (z - r.origin.z) / r.direction.z;
+    return t > 0 ? [+(r.origin.x + t * r.direction.x).toFixed(3), +(r.origin.y + t * r.direction.y).toFixed(3)] : null;
+  }
+
+  /** the outlines a car has as packed (tools/npc/panels.json's, in vehicles.json) */
+  packedOutlines(slot: number): Outlines | undefined { return this.p?.recs[slot]?.outlines; }
 
   /** what is under (`cx`, `cy`) to snap to: a vertex within 10 px, an edge's middle within 7, an edge within 7 (the visible
    *  ones, of the triangles under the pointer, and the editor's lines; `loose`: their middles too, which have no point of
@@ -1388,9 +1432,9 @@ export class VehicleStage {
     // parts chosen alone)
     const ex = this.explore, open = ex.open.some((x) => x > 0);
     const mask = PART_CLASSES.reduce((a, c) => (ex.only.includes(c.id) ? a | c.bit : a), 0);
-    const nv = n && !this.showParts && (this.packedView || open || mask) ? this.nearsView.get(sh.slot) ?? n : n;
+    const nv = n && !this.showParts && !this.showPanels && (this.packedView || open || mask) ? this.nearsView.get(sh.slot) ?? n : n;
     const alone = !!n && nv === n && !!this.onlySel?.length && !mask;
-    const near = !!n, see = !!nv && look.glass && look.gloss && !!nv.glass && !mask && !alone, parts = !!n && this.showParts;
+    const near = !!n, see = !!nv && look.glass && look.gloss && !!nv.glass && !mask && !alone, parts = !!n && (this.showParts || this.showPanels);
     this.body.geometry = nv ? (mask ? this.onlyOf(nv, mask) : alone ? this.aloneOf(nv, this.onlySel!) : see ? nv.body : nv.closed) : s!.body;
     this.body.material = near ? (open ? m.nearOpen : look.gloss ? m.near : m.nearPlain) : sh.level === 1 ? (look.gloss ? m.mid : m.midPlain) : m.far;
     this.body.visible = !parts;
@@ -1401,6 +1445,10 @@ export class VehicleStage {
     if (n?.plates) { this.plates.geometry = n.plates; this.plates.material = look.gloss ? m.near : m.nearPlain; }
     // (the parts view, the mesh's edges, the selection and the wheels' guide: turned as the record turns the car)
     this.partsMesh.visible = parts;
+    this.partsMesh.material = this.showPanels ? this.panelsMat : this.partsMat;
+    // (the outlines, on the plane just outside the side of the car the camera is on: a door's is mirrored to the other)
+    const eyeZ = n && this.outline ? this.eyeAt.copy(this.camera.position).applyMatrix4(this.inv.copy(this.turned.matrixWorld).invert()).z : 1;
+    this.outlineView.set(n && this.outline ? this.outline.all : null, this.outline?.active ?? null, this.outline?.point ?? -1, (eyeZ >= 0 ? 1 : -1) * ((rec.wid ?? 1.8) / 2 + 0.02));
     // (the mesh's view: its visible edges, the hidden ones inside a face left out, as SketchUp draws them)
     this.wire.visible = false;
     if (n) { this.partsMesh.geometry = n.edited; this.wire.geometry = n.edited; }
@@ -1552,6 +1600,8 @@ export class VehicleStage {
   /** `lose`: give the context back at once (a canvas of the stage's own) */
   dispose(lose = false): void {
     this.gizmo.dispose();
+    this.outlineView.dispose();
+    this.panelsMat.dispose();
     for (const k of [...this.nears.keys()]) this.dropNear(k);
     for (const s of this.made.values()) s.body.dispose();
     this.made.clear();
