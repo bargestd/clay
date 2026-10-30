@@ -105,7 +105,8 @@ pub struct Nerves {
     pub changed: bool,
     pub from_mode: Mode,
     /// the behaviour layers active this step, as bits (for the read-outs): 1 brace, 2 look, 4 flinch, 8 reach for the
-    /// wound, 16 loose, 32 protect the head, 64 catch the fall, 128 writhe, 256 stepping, 512 prepare to land
+    /// wound, 16 loose, 32 protect the head, 64 catch the fall, 128 writhe, 256 stepping, 512 prepare to land, 1024
+    /// staggering (arms flailing, looking where it goes)
     pub layers: u32,
     /// how long the body has stood steady (s; 0 while it steps, falls, is hit or anything but stands): the extra solver
     /// passes it gets (its simulation level) come off once it has been steady a while
@@ -237,6 +238,13 @@ impl Nerves {
                 if self.balance.steps >= 2 {
                     self.balance.stagger = true;
                 }
+                // (staggering hard: the arms flail and the head looks where it goes; eased off, the oscillators wind down)
+                if self.balance.urgency > 0.02 {
+                    behave::stagger(plan, s, p, &mut self.cpg, mp, self.balance.urgency);
+                    self.layers |= 1024;
+                } else {
+                    self.cpg.quiet();
+                }
                 if out == Outcome::Lost {
                     self.fall_dir = behave::fall_dir(plan, s);
                     self.go(Mode::Fall);
@@ -260,7 +268,15 @@ impl Nerves {
                     _ => {}
                 }
                 let heading = self.want.map_or(self.mover.yaw, |w| w.heading);
-                match self.mover.step(plan, s, p, clips, heading, &base, mp, dt) {
+                let going = self.mover.step(plan, s, p, clips, heading, &base, mp, dt);
+                // (stumbling on in its walk: the arms flail and the head looks where it goes, as in a stagger)
+                if self.mover.stumble > 0.02 {
+                    behave::stagger(plan, s, p, &mut self.cpg, mp, self.mover.stumble);
+                    self.layers |= 1024;
+                } else {
+                    self.cpg.quiet();
+                }
+                match going {
                     Some(true) => {}
                     // stopped where it was asked to: it stands
                     Some(false) => self.go(Mode::Stand),
@@ -610,13 +626,16 @@ impl Nerves {
             }
         }
         let at = s.parts[pelvis].com;
-        let mut i_up = 0.0f32;
+        let (mut i_up, mut i_yaw) = (0.0f32, 0.0f32);
         for k in 0..s.n {
             if legs & (1 << k) == 0 {
                 let ps = &s.parts[k];
                 i_up += ps.inertia + ps.mass * (ps.com - at).length_squared();
+                let d = ps.com - at;
+                i_yaw += ps.inertia + ps.mass * (d.x * d.x + d.z * d.z);
             }
         }
+        let turning = self.balance.stagger && self.params.get(P::StaggerTurn) > 0.0 && self.balance.urgency > 0.02;
         for (part, share) in [(pelvis, 0.4f32), (chest, 0.6)] {
             let ps = &s.parts[part];
             let up = ps.rot * Vector::Y;
@@ -627,7 +646,14 @@ impl Nerves {
             let dir = if axis.length_squared() > 1e-10 { axis.normalize() } else { Vector::ZERO };
             let spin = ps.angvel - Vector::Y * ps.angvel.y;
             let i = i_up * share;
-            let t = (dir * (ang * i * w * w) - spin * (2.0 * i * w)).clamp_length_max(cap * share);
+            let mut t = dir * (ang * i * w * w) - spin * (2.0 * i * w);
+            // (staggering: turned towards where it goes, the way its balance faces, about the vertical: a planted foot's
+            // hip twists only so far, and without it the body kept facing the way it was shoved from)
+            if turning {
+                let yaw_err = wrap(self.balance.heading - super::pose::heading_of(ps.rot));
+                t.y += yaw_err * i_yaw * share * w * w - ps.angvel.y * 2.0 * i_yaw * share * w;
+            }
+            let t = t.clamp_length_max(cap * share);
             if let Some(b) = world.w.bodies.get_mut(bodies[part]) {
                 b.apply_torque_impulse(t * dt, true);
             }
@@ -692,6 +718,11 @@ impl Nerves {
 pub const REPORT: usize = 20;
 /// the fastest landing (m/s down) the legs take in a crouch rather than giving way: about a 3.3 m drop
 const LAND_MAX: f32 = 8.0;
+#[inline]
+fn wrap(a: f32) -> f32 {
+    (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+}
+
 /// how hard a landing's sway is damped (1/s), scaled with the stay-upright assist
 const LAND_DAMP: f32 = 6.0;
 /// lying still this long (s) before getting up

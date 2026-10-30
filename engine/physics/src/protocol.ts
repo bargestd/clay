@@ -142,8 +142,10 @@ export const CR = {
   off: 66, go: 67, wants: 68,
   /** in its kinematic tier (its parts following its clip exactly) */
   kin: 69,
+  /** stumbling on in its walk after a knock (0..1: how much the pins have eased off) */
+  stumble: 70,
 } as const;
-export const CREATURE_REPORT = 33 + 32 + 5;
+export const CREATURE_REPORT = 33 + 32 + 6;
 /** what a motion clip is for (crate/src/creature/clip.rs ClipUse), by the bake's `use` */
 export const CLIP_USE: Record<string, number> = { back: 0, front: 1, prone: 2, walk: 3, run: 4 };
 /** floats a joint in creature_joints: now x y z, target x y z (rad), effort (share of strength), load held (N m) */

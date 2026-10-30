@@ -521,3 +521,83 @@ standing (only walking glides)
 
 Open: parked walkers drawn from the clip (no Rapier bodies moving), kinematic standing and idle clips, kinematic
 walkers avoiding each other (steering), why the capsule changed the dog.
+
+### The playgrounds' home, and staggers (29 Oct, night)
+
+Kobina: "make me a playground home page that has a link to all playground. and a link back to home from each.
+launch the playground for me to play with and I'll give you feedback. while I'm playing in the grounds, continue with
+what is needed to get us to euphoria. also note that want to have this as a separate open source library for people
+to use".
+
+**Home.** `/playground.html` (src/playground/hub.ts) is the home of every playground: the engine's pages first, each
+scene a link of its own (`ragdoll.html#walking`; `engine/physics/playground/pages.ts` lists them, `sceneFromHash` and
+`hashScene` keep the address on the scene chosen, so a reload or a shared link opens it), then the game's five. Every
+page links back: the engine's "← All playgrounds" (the page's `playground-home` meta, else the engine's own home),
+the game's "← Home". The engine has a home of its own for when it is a library, `engine/physics/playground/index.html`
+(home.ts, home.css, the panel kit's tokens, light and dark). Open source: plan D16 (what moving it out takes; Mixamo
+clips cannot go with it).
+
+**What was wrong with staggers.** Seen as film strips (`examples/walk.rs film=path` writes every part's joint and
+centre of mass 24 times a second; `node engine/physics/tools/film.mjs frames.jsonl` draws them as stick figures from
+behind and from the left in a headless Chromium; the Browser pane could not be used while Kobina played in it):
+- knocked off its walk, the walker let go to standing balance, which stopped it dead: it stood with its arms out and
+  shuffled, nothing like a stumble;
+- shoved hard from the side, the body tipped over like a plank, feet together, knees folding into a squat; the steps
+  landed short because the ground met the falling foot early (touched at 0.72 of the swing). At 120 N s it goes
+  sideways at 1.6 m/s and up to 2.5 m/s as it falls: a fall, not a stagger anyone catches.
+
+**Stumbling on in the walk** (`nerves/moving.rs`, `stagger.walk`, `stagger.catch`; plan D17). Knocked further off its
+path than move.give, it no longer lets go: the walk keeps going, the track is drawn to the body (TRACK_FOLLOW 0.08 s)
+instead of the pins pulling it back, the pins' pull along the ground eases off by 80 % (they still hold it up and
+upright), each swinging foot is carried towards where the knock is taking the body (its pelvis's gap to its pin plus
+its speed against the pin's over the pendulum's rate, the capture point's lead; at most 38 cm, reached as it lands;
+lay_feet takes a carry beside the lift), a planted foot's carry eases out over 0.3 s so its leg, going back to the
+clip's pose over it, brings the body back (SIMBICON's foot placement, on a clip). Arms flail and the head looks where
+it goes (`behave::stagger`, the spinal oscillators). Caught (its speed against the clip, eased over a step, under
+0.2 m/s for 0.35 s; latched until a new knock doubles it) the pins come back over 0.25 s. It lets go to balance as
+before when tipped past 0.6 rad, carried off faster than 1.5 m/s, or not caught in 2.5 s.
+
+Found on the way:
+- Whole-body speed against the pelvis pin's speed swings by +-0.3 m/s over a stride (arms and legs), so "caught" was
+  never true and every stumble timed out: the pelvis's own speed, eased over a step.
+- Easing the pins whole let the trunk sink and tip while the feet caught it (tilt 0.16 -> 0.55 rad over 0.9 s, then
+  let go and fell): only their pull along the ground eases now.
+
+**Staggering from standing** (`balance.rs`, `stagger.*`). Once staggering (two steps, or knocked off a walk) with its
+capture point well outside its feet, an urgency 0..1: the arms flail and the head looks where it goes; it gives up at
+a lean of 0.95 rather than 0.8 and never only for how far out the capture point is (its steps chase it); it turns
+towards where it goes at 1 rad/s with a capped helping torque about the vertical (the stay-upright assist's cap).
+Tried and turned off by default, each measured on the standing push battery (47 of 72 stood with all of it off):
+turning at 3 rad/s 41, leaning into it 43 (0.15 rad s/m) and 45 (0.05), quicker steps 41 (0.85). Kept as sliders.
+
+**Checks** (native, M3 Pro, load average 10 to 18):
+- `walk staggers` (new: 60 to 200 N s from four sides, each at five points of the walk's cycle; what became of it, the
+  steps, how long on its feet). Hard shoves (120 N s and over) fell 47 of 60 before, 35 of 60 now, on their feet
+  1.53 -> 2.34 s on average. 100 N s from the side: 8 of 10 fell before, none now (they stumble on, 1.6 to 1.7 s, or
+  stagger in balance and walk on). 160 and 200 N s sideways still fall within 0.3 to 0.45 s, as a body knocked
+  sideways at 2 m/s would.
+- `walk battery`: 20 to 80 N s from every side and 120 from behind and in front now walk on in the walk (stumbling);
+  falls from 120 sideways up, as before.
+- `push` (standing battery): 47 of 72, as before. `suite short`: 8/8 stand, 16/16 pushes (80 N s now stands on all
+  four sides), drops 1 and 2 m stand, 4/4 shoved over get up, 12/12 get-ups, animals stand and get up. `art`, `kin`:
+  unchanged. 60 s walks, square and there and back, five builds: no let-go, no fall.
+- `crowd n=16 balls=2 secs=40`: 0 falls (5 before), kinematic 91 % of the time (87).
+- The page (headless, `scratchpad stumblepage.mjs`): Walking, kinematic, shoved 90 N s from the side: wakes, stumbles
+  on 1.4 s ("stumbling on" in the read-out, CR.stumble), walks on, kinematic again at 2.5 s; the Staggering sliders
+  on the Pushes, Walking, Crowd and Hit scenes; no console errors.
+
+**Cost** (wasm in Node, `scratchpad wasmwalk.mjs --dir=`, fastest of five runs, the committed build against the new,
+interleaved, second of two rounds; load 13): walking 46.6 -> 46.7 us, standing 34.3 -> 34.0, kinematic 4.6 -> 4.8,
+walking shoved every 2.5 s 43.1 -> 44.6 (p95 58.9 -> 54.4). Within the noise; under 60.
+
+Perf: stumbling on in the walk, staggering (engine playground only; the game does not host this crate yet)
+Scales with: creatures stumbling (a few vector operations each a step); nothing per frame on the page
+Worker: unchanged within noise (above); stumbling 44.6 us a step in wasm
+Main thread: unchanged (one more float in the report)
+Download: wasm 2161 -> 2172 KB
+Per preset: n/a until the game hosts it (gameplay is the same on every preset)
+Not measured: several people stumbling at once in the page; the look judged by Kobina
+
+Open: a stagger that stays on its feet longer when knocked hard sideways (crossover steps that land; the body tips
+over its stance foot in 0.3 s), staggering while running, the stumble's lean (from where the feet land rather than
+laid on), a stumble that turns into a fall with steps (Euphoria's staggerFall going down).

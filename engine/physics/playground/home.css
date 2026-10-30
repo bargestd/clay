@@ -1,0 +1,16 @@
+/* The engine's playgrounds home (home.ts), in the panel kit's tokens (panel.css), light and dark. */
+html, body { margin: 0; background: var(--pp-bg); color: var(--pp-text); font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+#home { max-width: 1080px; margin: 0 auto; padding: 32px 16px 48px; }
+.ph-head h1 { margin: 0 0 4px; font-size: 24px; font-weight: 600; }
+.ph-head p { margin: 0 0 20px; color: var(--pp-muted); }
+.ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.ph-card { padding: 14px 16px 16px; border: 1px solid var(--pp-line); border-radius: 12px; background: var(--pp-panel); box-shadow: var(--pp-shadow); }
+.ph-card p { margin: 4px 0 10px; font-size: 13px; }
+.ph-title { font-size: 16px; font-weight: 600; color: var(--pp-text); text-decoration: none; }
+a.ph-title::after { content: ' \2192'; color: var(--pp-accent); }
+a.ph-title:hover { color: var(--pp-accent); }
+.ph-card.off { opacity: .7; }
+.ph-scenes { display: flex; flex-wrap: wrap; gap: 6px; }
+.ph-scenes a { padding: 3px 10px; border-radius: 999px; background: var(--pp-input); color: var(--pp-text); font-size: 12.5px; text-decoration: none; }
+.ph-scenes a:hover { background: var(--pp-accent-soft); color: var(--pp-accent); }
+.ph-state { display: block; margin-top: 12px; color: var(--pp-muted); font-size: 12px; }

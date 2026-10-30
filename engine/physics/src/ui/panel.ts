@@ -148,13 +148,12 @@ export class Panel {
   constructor(parent: HTMLElement, title: string, sub?: string) {
     this.root = el('aside', 'pp-panel');
     const head = el('header', 'pp-title');
-    // (a page that names its game's list of playgrounds, <meta name="playground-home" content="/...">, links back to it)
-    const home = document.querySelector<HTMLMetaElement>('meta[name="playground-home"]')?.content;
-    if (home) {
-      const a = el('a', 'pp-home', '\u2190 Playgrounds') as HTMLAnchorElement;
-      a.href = home;
-      head.append(a);
-    }
+    // (back to the playgrounds' home: the one a page names, <meta name="playground-home" content="/...">, as a game's list
+    // of all its playgrounds; else the engine's own, index.html beside the page)
+    const home = document.querySelector<HTMLMetaElement>('meta[name="playground-home"]')?.content ?? 'index.html';
+    const a = el('a', 'pp-home', '\u2190 All playgrounds') as HTMLAnchorElement;
+    a.href = home;
+    head.append(a);
     head.append(el('h1', undefined, title));
     if (sub) head.append(el('p', undefined, sub));
     this.scroll = el('div', 'pp-scroll');

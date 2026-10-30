@@ -243,7 +243,7 @@ impl Physics {
 /// mass's velocity (x y z), the balance's hip shift (x z), the polygon's corners (x z, 16 of them); then the helper's or
 /// the pins' force (share of the weight), how far the pelvis is off its moving path (m), how far up to speed,
 /// whether it is asked to move, and whether it is kinematic
-pub const CREATURE_REPORT: usize = crate::creature::nerves::REPORT + 13 + 32 + 5;
+pub const CREATURE_REPORT: usize = crate::creature::nerves::REPORT + 13 + 32 + 6;
 /// floats a joint in `creature_joints`: its turn now and its target (x y z, rad), how hard it worked (share of its
 /// strength) and the load it held up (N m)
 pub const JOINT_REC: usize = 8;
@@ -331,6 +331,7 @@ impl Physics {
         o[n + 47] = mv.go;
         o[n + 48] = if c.nerves.want.is_some() { 1.0 } else { 0.0 };
         o[n + 49] = if c.kinematic { 1.0 } else { 0.0 };
+        o[n + 50] = if c.nerves.mode == crate::creature::nerves::Mode::Move { mv.stumble } else { 0.0 };
         CREATURE_REPORT as u32
     }
 

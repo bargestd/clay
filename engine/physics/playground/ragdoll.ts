@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { createStage } from './stage';
 import { CLIP_USE, CR, EV, EV_REC, JOINT_REC, MAT, MODES, O, P, prim, type NerveDef } from '../src/protocol';
+import { hashScene, sceneFromHash } from './pages';
 
 const stage = await createStage('Ragdoll', 'Creatures on their muscles under a nervous system. Pick a scene, tune its numbers, Reset (R), act (Enter).');
 const { client, panel, dummies, scene: world3d } = stage;
@@ -133,7 +134,7 @@ const scenes: Scene[] = [
       { key: 'part', label: 'At (chest, pelvis, head, shoulder, thigh)', min: 0, max: 4, step: 1, value: 0 },
       { key: 'up', label: 'Upwards (share)', min: 0, max: 1, step: 0.05, value: 0 },
     ],
-    groups: ['Balance', 'Nerves', 'Reactions', 'Body'],
+    groups: ['Balance', 'Staggering', 'Nerves', 'Reactions', 'Body'],
     camera: [[-4.2, 1.6, 1.5], [0, 0.9, 0.6]],
     async build(p) { await human(p); },
     act: { label: 'Push', run(p) { const id = creatures[0]; if (id !== undefined) push(id, PARTS[p.part] ?? 'chest', p.side, p.ns, p.up); } },
@@ -174,7 +175,7 @@ const scenes: Scene[] = [
   },
   {
     name: 'Walking',
-    doc: 'A human walking by motion capture (Mixamo\'s walk through its muscles, its pelvis and chest pinned to the walk\'s path) round a route. Shove it (Enter): the pins hold what they can; knocked further off its path, they let go and its balance takes it as it is, moving: it staggers or falls, gets up, and walks on.',
+    doc: 'A human walking by motion capture (Mixamo\'s walk through its muscles, its pelvis and chest pinned to the walk\'s path) round a route. Shove it (Enter): the pins hold what they can; knocked further off its path, it stumbles on in its walk, its feet landing where the knock takes it and its arms flailing; harder, its balance takes it as it is, moving: it staggers or falls, gets up, and walks on.',
     sliders: [
       ...BUILD,
       { key: 'route', label: 'Route (square, there and back, straight on)', min: 0, max: 2, step: 1, value: 0 },
@@ -183,7 +184,7 @@ const scenes: Scene[] = [
       { key: 'side', label: 'From (behind, front, right, left)', min: 0, max: 3, step: 1, value: 2 },
       { key: 'part', label: 'At (chest, pelvis, head, shoulder, thigh)', min: 0, max: 4, step: 1, value: 0 },
     ],
-    groups: ['Moving', 'Balance', 'Reactions', 'Body'],
+    groups: ['Moving', 'Staggering', 'Balance', 'Reactions', 'Body'],
     camera: [[-4.5, 2.2, -1.5], [0, 0.9, 1.5]],
     async build(p) {
       const id = await human(p);
@@ -205,7 +206,7 @@ const scenes: Scene[] = [
       { key: 'm', label: 'Ball mass', min: 1, max: 80, step: 1, value: 20, unit: 'kg' },
       { key: 'speed', label: 'Ball speed', min: 2, max: 20, step: 0.5, value: 6, unit: 'm/s' },
     ],
-    groups: ['Moving', 'Balance', 'Body'],
+    groups: ['Moving', 'Staggering', 'Balance', 'Body'],
     camera: [[-14, 12, -16], [10, 0.5, 0]],
     async build(p) {
       for (let i = 0; i < p.n; i++) {
@@ -235,7 +236,7 @@ const scenes: Scene[] = [
       { key: 'at', label: 'Height it comes at', min: 0.2, max: 2, step: 0.05, value: 1.3, unit: 'm' },
       { key: 'r', label: 'Its radius', min: 0.05, max: 0.6, step: 0.01, value: 0.15, unit: 'm' },
     ],
-    groups: ['Reactions', 'Nerves', 'Falling', 'Body'],
+    groups: ['Reactions', 'Staggering', 'Nerves', 'Falling', 'Body'],
     camera: [[-5, 1.8, 2.5], [0, 1, 0]],
     async build(p) { await human(p); },
     act: {
@@ -376,6 +377,7 @@ function nerves(s: Scene): void {
 const battery = { running: false, rows: [] as (string | number)[][] };
 async function choose(s: Scene): Promise<void> {
   current = s;
+  hashScene(s.name);
   docLine.textContent = s.name === 'Getting up' || s.name === 'Walking' ? `${s.doc} ${clipsNote}` : s.doc;
   sceneSec.body.replaceChildren();
   const p = params[s.name];
@@ -488,7 +490,7 @@ stage.onFrame((dt) => {
       comOut.set(`${r[CR.comY].toFixed(2)} m up, ${r[CR.speed].toFixed(2)} m/s`);
       feelOut.set(`${r[CR.conscious].toFixed(2)} / ${r[CR.pain].toFixed(2)}`);
       helpOut.set(MODES[r[CR.mode]] === 'get up' || MODES[r[CR.mode]] === 'move' ? `${(r[CR.help] * 100).toFixed(0)}% of its weight` : '-');
-      pathOut.set(r[CR.kin] ? 'kinematic (on its clip exactly)' : MODES[r[CR.mode]] === 'move' ? `${(r[CR.off] * 100).toFixed(0)} cm / ${(r[CR.go] * 100).toFixed(0)}%` : r[CR.wants] ? 'not moving (walks on once it stands steady)' : '-');
+      pathOut.set(r[CR.kin] ? 'kinematic (on its clip exactly)' : MODES[r[CR.mode]] === 'move' ? `${(r[CR.off] * 100).toFixed(0)} cm / ${(r[CR.go] * 100).toFixed(0)}%${r[CR.stumble] > 0.02 ? ', stumbling on' : ''}` : r[CR.wants] ? 'not moving (walks on once it stands steady)' : '-');
       void client.creaturesSummary().then((c) => crowdOut.set(`${c[1]} of ${c[0]} / ${c[2 + 6]} / ${c[2 + 1] + c[2 + 2] + c[2 + 3] + c[2 + 4] + c[2 + 5]}`));
       costOut.set(`${(client.stats.stepMs * 1000).toFixed(0)} us (the whole world; its core idles between steps, so several times the work)`);
     }
@@ -508,7 +510,8 @@ stage.onFrame((dt) => {
   }
 });
 
-await choose(scenes[0]);
+await choose(sceneFromHash(scenes));
+addEventListener('hashchange', () => { const s = sceneFromHash(scenes); if (s !== current) void choose(s); });
 // (for the checks: engine/physics/tools/shots.mjs)
 (window as unknown as { __pg: unknown }).__pg = {
   scenes: scenes.map((s) => s.name),

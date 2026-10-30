@@ -23,5 +23,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0c0f; }
   border: 1px solid var(--glass-line); border-radius: 8px; padding: 8px; resize: vertical; }
 .pg-paste-acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 .pg-paste-acts button { width: auto; padding: 0 12px; font: inherit; font-size: 12px; }
-.pg-home { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); }
+.pg-home { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: 6px; color: var(--muted); font-size: 12px; text-decoration: none; white-space: nowrap; }
 .pg-home:hover { color: var(--text-strong); background: var(--glass-hi); }

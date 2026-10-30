@@ -2,13 +2,16 @@
 // off it, and walking on. The clips are the bake's (engine/physics/tools/clip_bake.mjs, in public/data/v1/engine, out of
 // git).
 //   cargo run --release --offline --example walk [-- secs=12 run heading=0 turn=1.2@4 stop=8 shove=60@4 side=left
-//     part=chest height=1.75 mass=75 strength=1 set:key=value quiet]
+//     part=chest height=1.75 mass=75 strength=1 set:key=value quiet film=path]
 //   cargo run --release --offline --example walk -- battery [run]
+//   cargo run --release --offline --example walk -- staggers [run]
 // Without `battery`: every 1/4 s its mode, phase, speed up, where it is, its speed, how far off its path, the pins' force.
 // `turn=a@t`: sent the way `a` (rad) from `t` s; `stop=t`: asked to stop at `t` s; `shove=Ns@t`: shoved at `part` from
 // `side` (behind, front, left, right) at `t` s. `battery`: shoves of 20 to 200 N s at the chest from four sides while it
 // walks, each sorted by what became of it (kept walking; staggered and walked on; fell, got up and walked on; still
-// down at the end) and what each state cost a step.
+// down at the end) and what each state cost a step. `staggers`: shoves of 60 to 200 N s from four sides, each at five
+// points of the walk's cycle, and what the stagger was: walked through, staggered and walked on, or fell; the steps it
+// took and how long it stayed on its feet.
 use engine_physics::body;
 use engine_physics::creature::clip::ClipUse;
 use engine_physics::creature::human::*;
@@ -104,6 +107,10 @@ fn main() {
         fk(&o);
         return;
     }
+    if args.iter().any(|a| a == "staggers") {
+        staggers(&o);
+        return;
+    }
     if args.iter().any(|a| a == "battery") {
         battery(&o);
         return;
@@ -131,6 +138,7 @@ fn main() {
     });
     let mut ball_item: Option<u32> = None;
     let part = arg("part").unwrap_or_else(|| "chest".into());
+    let mut film = arg("film").map(|p| std::fs::File::create(p).expect("film: cannot write there"));
     let steps = (secs / DT) as usize;
     let mut costs = Costs::default();
     let mut last_mode = Mode::Stand;
@@ -213,6 +221,17 @@ fn main() {
         let c = s.creature(id).unwrap();
         costs.add(c.nerves.mode, c.kinematic, us);
         let mode = c.nerves.mode;
+        // (film=path: every part's joint and centre of mass 24 times a second from just before the shove to 2.5 s after,
+        // for a strip of pictures: engine/physics/tools/film.mjs)
+        if let (Some(f), Some((_, when))) = (film.as_mut(), shove) {
+            if t > when - 0.25 && t < when + 2.5 && k % 5 == 0 {
+                use std::io::Write;
+                let parts: Vec<String> = c.senses.parts[..c.senses.n].iter().map(|p| format!("[{:.3},{:.3},{:.3},{:.3},{:.3},{:.3}]", p.pos.x, p.pos.y, p.pos.z, p.com.x, p.com.y, p.com.z)).collect();
+                let parents: Vec<String> = c.plan.parts.iter().map(|d| d.parent.to_string()).collect();
+                writeln!(f, "{{\"t\":{:.3},\"mode\":\"{}\",\"steps\":{},\"swing\":{},\"urgency\":{:.2},\"support\":{},\"parents\":[{}],\"parts\":[{}]}}",
+                    t - when, MODES[mode as usize], c.nerves.balance.steps, c.nerves.balance.swing, c.nerves.balance.urgency, c.senses.support, parents.join(","), parts.join(",")).unwrap();
+            }
+        }
         if last_mode == Mode::Move && mode == Mode::Stand && c.nerves.want.is_some() {
             let_go += 1;
         }
@@ -271,6 +290,21 @@ fn main() {
                 c.senses.up.z,
             );
         }
+        if args.iter().any(|a| a == "dbgs") && mode == Mode::Move && c.nerves.mover.stumble_t >= 0.0 && k % 3 == 0 {
+            let m = &c.nerves.mover;
+            println!("{t:6.3} move  stumble {:4.2} for {:4.2} off {:4.2} drift ({:5.2} {:5.2}) tilt {:4.2} touch {}{} v ({:5.2} {:5.2})",
+                m.stumble, m.stumble_t, m.off, m.drift.x, m.drift.z, c.senses.tilt, (m.touch >> 13) & 1, (m.touch >> 16) & 1, c.senses.vel.x, c.senses.vel.z);
+        }
+        if args.iter().any(|a| a == "dbgs") && matches!(mode, Mode::Stand | Mode::Fall) && k % 3 == 0 {
+            // (the stagger: balance's step, the capture point against the feet, why it gave up)
+            let b = &c.nerves.balance;
+            println!(
+                "{t:6.3} {:5} swing {:2} ph {:4.2} steps {:2} cp_in {:6.3} why {} lean {:4.2} com y {:4.2} v ({:5.2} {:5.2}) weak {:4.2} urg {:4.2} hd {:5.2} pel {:5.2} sup {}{} load {:4.0} {:4.0} spin y {:5.2}",
+                MODES[mode as usize], b.swing, b.phase, b.steps, b.cp_in, b.why, c.senses.lean, c.senses.com.y, c.senses.vel.x, c.senses.vel.z, b.weak, b.urgency, b.heading,
+                engine_physics::creature::pose::heading_of(c.senses.parts[0].rot),
+                (c.senses.support >> 13) & 1, (c.senses.support >> 16) & 1, c.senses.foot_load[0], c.senses.foot_load[1], c.senses.spin.y,
+            );
+        }
         if !quiet && (k % 30 == 0 || mode != last_mode) {
             let m = &c.nerves.mover;
             let pel = c.senses.parts[0].pos;
@@ -319,10 +353,85 @@ fn print_costs(c: &Costs) {
     println!("{line}");
 }
 
+/// Staggers: shoves at the chest from four sides, each at five points of the walk's cycle (the result swings with where
+/// the feet are), sorted by what became of it, with the steps taken before it settled or fell and how long it was on
+/// its feet from the shove.
+fn staggers(o: &Setup) {
+    let sides = ["behind", "front", "left", "right"];
+    println!("shove (N s)  side     through  stumbled (s)  on  fell   steps (on / fell)   on its feet before falling (s)");
+    let (mut all_steps, mut all_fell, mut all_t, mut n_hard) = (0.0f32, 0, 0.0f32, 0);
+    for ns in [60.0f32, 80.0, 100.0, 120.0, 160.0, 200.0] {
+        for side in sides {
+            let (mut through, mut on, mut fell, mut stumbled, mut st_t) = (0, 0, 0, 0, 0.0f32);
+            let (mut st_on, mut st_fell, mut t_fell) = (0u32, 0u32, 0.0f32);
+            for ph in 0..5 {
+                let (mut s, id) = make(o);
+                let shove_at = 4.0 + ph as f32 * 0.11;
+                let (mut left, mut steps, mut fall_t, mut fall_steps, mut stum) = (false, 0u32, -1.0f32, 0u32, 0.0f32);
+                for k in 0..((shove_at + 5.0) / DT) as usize {
+                    let t = k as f32 * DT;
+                    if (t - shove_at).abs() < DT * 0.5 {
+                        let c = s.creatures[id as usize].as_mut().unwrap();
+                        let ps = c.senses.parts[2];
+                        let d = side_dir(side, c.nerves.mover.yaw);
+                        c.push(&mut s.world, 2, d * ns, ps.com);
+                    }
+                    let before = s.creatures[id as usize].as_ref().map_or(0, |c| c.nerves.balance.steps);
+                    s.step(1);
+                    let c = s.creature(id).unwrap();
+                    if t > shove_at {
+                        let m = c.nerves.mode;
+                        left |= m != Mode::Move;
+                        stum = stum.max(c.nerves.mover.stumble_t);
+                        steps = steps.max(c.nerves.balance.steps);
+                        if m == Mode::Fall && fall_t < 0.0 {
+                            fall_t = t - shove_at;
+                            fall_steps = before.max(steps);
+                        }
+                    }
+                }
+                if fall_t >= 0.0 {
+                    fell += 1;
+                    st_fell += fall_steps;
+                    t_fell += fall_t;
+                } else if left {
+                    on += 1;
+                    st_on += steps;
+                } else if stum > 0.0 {
+                    stumbled += 1;
+                    st_t += stum;
+                } else {
+                    through += 1;
+                }
+                if ns >= 120.0 {
+                    n_hard += 1;
+                    all_steps += if fall_t >= 0.0 { fall_steps } else { steps } as f32;
+                    all_fell += (fall_t >= 0.0) as u32;
+                    all_t += if fall_t >= 0.0 { fall_t } else { 5.0 };
+                }
+            }
+            let mean = |a: u32, n: i32| if n > 0 { format!("{:.1}", a as f32 / n as f32) } else { "-".into() };
+            println!(
+                "{ns:8.0}     {side:7}  {through:5}  {stumbled:4} {:>5}     {on:4}  {fell:4}   {:>5} / {:<5}       {}",
+                if stumbled > 0 { format!("{:.1}", st_t / stumbled as f32) } else { "-".into() },
+                mean(st_on, on),
+                mean(st_fell, fell),
+                if fell > 0 { format!("{:.2}", t_fell / fell as f32) } else { "-".into() }
+            );
+        }
+    }
+    println!(
+        "hard shoves (120 N s and over): {all_fell} of {n_hard} fell; {:.1} steps each before settling or falling; on its feet {:.2} s on average (5 s when it never fell)",
+        all_steps / n_hard as f32,
+        all_t / n_hard as f32
+    );
+}
+
 /// Shoves at the chest while it walks: what became of it.
 fn battery(o: &Setup) {
     let sides = ["behind", "front", "left", "right"];
     let mut costs = Costs::default();
+    println!("(a fall: steps / seconds / metres from the shove to falling)");
     println!("shove at the chest while {} (N s)   {:30}{:30}{:30}{:30}", if o.run { "running" } else { "walking" }, sides[0], sides[1], sides[2], sides[3]);
     for ns in [20.0f32, 40.0, 60.0, 80.0, 120.0, 160.0, 200.0] {
         let mut line = format!("{ns:6.0}                              ");
@@ -330,6 +439,8 @@ fn battery(o: &Setup) {
             let (mut s, id) = make(o);
             let (mut left, mut fell, mut back_at) = (false, false, -1.0f32);
             let (mut min_mode, mut steps) = (Mode::Move, 0);
+            // (the stagger before a fall: its steps, how long from the shove, how far the body went)
+            let (mut fall_steps, mut fall_t, mut fall_d, mut from) = (0u32, -1.0f32, 0.0f32, Vec2::ZERO);
             let shove_at = 4.0;
             let end = 20.0;
             for k in 0..(end / DT) as usize {
@@ -339,7 +450,9 @@ fn battery(o: &Setup) {
                     let ps = c.senses.parts[2];
                     let d = side_dir(side, c.nerves.mover.yaw);
                     c.push(&mut s.world, 2, d * ns, ps.com);
+                    from = xz(c.senses.com);
                 }
+                let before = s.creatures[id as usize].as_ref().map_or(0, |c| c.nerves.balance.steps);
                 let t0 = Instant::now();
                 s.step(1);
                 let us = t0.elapsed().as_secs_f64() * 1e6;
@@ -347,6 +460,9 @@ fn battery(o: &Setup) {
                 costs.add(c.nerves.mode, c.kinematic, us);
                 if t > shove_at {
                     let m = c.nerves.mode;
+                    if m == Mode::Fall && fall_t < 0.0 {
+                        (fall_steps, fall_t, fall_d) = (before, t - shove_at, (xz(c.senses.com) - from).length());
+                    }
                     if m != Mode::Move && !left {
                         left = true;
                     }
@@ -366,9 +482,9 @@ fn battery(o: &Setup) {
             } else if back_at >= 0.0 && !fell {
                 format!("{steps} steps, on at {back_at:.1}s")
             } else if back_at >= 0.0 {
-                format!("fell, up, on at {back_at:.1}s")
+                format!("fell {fall_steps}/{fall_t:.1}s/{fall_d:.1}m, on {back_at:.0}s")
             } else if fell {
-                "fell, not walking".to_string()
+                format!("fell {fall_steps}/{fall_t:.1}s/{fall_d:.1}m, down")
             } else {
                 format!("{steps} steps, not walking")
             };

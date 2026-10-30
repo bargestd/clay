@@ -227,6 +227,31 @@ pub fn high_fall(plan: &BodyPlan, s: &Senses, p: &Params, cpg: &mut Cpg, mp: &mu
     }
 }
 
+/// Staggering (Euphoria's staggerFall with armsWindmill): the arms thrown out to the sides and circling on the spinal
+/// oscillators, out of step with each other, elbows soft; and the head turned to where the body is going, looking down
+/// at the ground there. `k` is how hard it staggers.
+pub fn stagger(plan: &BodyPlan, s: &Senses, p: &Params, cpg: &mut Cpg, mp: &mut MotorPlan, k: f32) {
+    let pi = std::f32::consts::PI;
+    let a = p.get(P::StaggerArms) * k;
+    cpg.set([a, a, 0.0, 0.0, 0.0, 0.0], p.get(P::StaggerArmRate) / plan.scale_time, [0.0, 0.6 * pi, 0.0, 0.0, 0.0, 0.0], 0.1);
+    for (i, arm) in plan.limbs.arms.iter().enumerate() {
+        if arm.len() < 3 {
+            continue;
+        }
+        let side = if i == 0 { 1.0 } else { -1.0 };
+        let (c, sn) = (cpg.cos(i), cpg.sin(i));
+        // (out to the side about 60 degrees, swinging forward and back and up and down about it)
+        over(mp, arm[0], rx(-0.4 + 0.7 * c) * rz(side * (1.05 + 0.35 * sn)), 9.0, 0.8, k.min(1.0));
+        over(mp, arm[1], rx(-0.5 - 0.3 * (sn * 0.5 + 0.5)), 8.0, 0.7, k.min(1.0));
+        over(mp, arm[2], rx(0.0), 6.0, 0.6, k.min(1.0));
+    }
+    let v = Vector::new(s.vel.x, 0.0, s.vel.z);
+    if p.get(P::StaggerLook) > 0.0 && v.length() > 0.3 {
+        let at = Vector::new(s.com.x, s.ground_y, s.com.z) + v.normalize() * (1.5 * plan.scale_len);
+        look_at(plan, s, p, mp, at, p.get(P::StaggerLook) * k.min(1.0));
+    }
+}
+
 /// Lying hurt: a curled pose that writhes on the spinal oscillators with noise, its size by how much it hurts, fading.
 pub fn writhe(plan: &BodyPlan, p: &Params, cpg: &mut Cpg, mp: &mut MotorPlan, hurt: f32, weight: f32) {
     let a = (p.get(P::Writhe) * hurt).min(1.5);

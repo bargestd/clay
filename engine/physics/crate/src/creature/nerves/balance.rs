@@ -9,6 +9,10 @@
 //     to where the body will be after the prediction time (Euphoria's predictionTime), re-aimed every step of its
 //     swing; stance feet are kept apart, never crossed;
 // and it gives up when the chest leans past its limit, the centre of mass sinks too low, or the steps run out.
+// Staggering (Euphoria's staggerFall): once it has needed two steps, or was knocked off a walk, and its capture point is
+// well outside its feet, it turns towards where it is going (a shove from the side becomes a stumble forward its steps
+// can keep up with), steps quicker, leans into it, and gives up later; the arms flail and the head looks where it goes
+// (mod.rs, behave.rs). Each staggering step leaves the legs weaker, so a stagger it cannot catch ends in a fall.
 //
 // Cost: a handful of vector operations and three two-bone solves a step; nothing allocated.
 use super::limb::{lengths, orient_two, reach};
@@ -46,6 +50,9 @@ pub struct Balance {
     /// steps lose strength as a stagger goes on (1: full)
     pub weak: f32,
     pub stagger: bool,
+    /// how hard it staggers (0..1: its capture point from the step margin to 30 cm past it, eased), for the arms and the
+    /// head; 0 when not staggering
+    pub urgency: f32,
     /// read-outs: the capture point, how far inside the feet it is, the hips' wanted shift
     pub cp: Vec2,
     pub cp_in: f32,
@@ -82,6 +89,7 @@ impl Default for Balance {
             started: false,
             weak: 1.0,
             stagger: false,
+            urgency: 0.0,
             cp: Vec2::ZERO,
             cp_in: 0.0,
             shift: Vec2::ZERO,
@@ -113,6 +121,16 @@ impl Balance {
         self.crouch = ((v_down - 1.5).max(0.0) * 0.06 * sc).min(0.3 * sc);
         self.landed = 0.0;
     }
+}
+
+/// a stagger turns towards where it goes only above this speed (m/s), and not when that is further round than this
+/// (rad) from the way it faces: going backwards, it staggers backwards
+const STAGGER_TURN_SPEED: f32 = 0.5;
+const STAGGER_TURN_MAX: f32 = 2.0;
+
+#[inline]
+fn wrap(a: f32) -> f32 {
+    (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 
 /// a body going sideways faster than this (m/s) onto its loaded foot crosses the other over; slower, it side-steps
@@ -160,9 +178,14 @@ impl Balance {
         } else {
             heading_of(pel.rot)
         };
-        let mut dh = toward - self.heading;
-        dh = (dh + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
-        self.heading += dh * (dt * 1.5).min(1.0);
+        // (staggering and moving: towards where it goes, at the stagger's turning rate)
+        let turn = p.get(P::StaggerTurn) / st;
+        let dv = wrap(s.vel.x.atan2(s.vel.z) - self.heading);
+        if self.stagger && turn > 0.0 && xz(s.vel).length() > STAGGER_TURN_SPEED * sc / st && dv.abs() < STAGGER_TURN_MAX {
+            self.heading = wrap(self.heading + dv.clamp(-turn * dt, turn * dt));
+        } else {
+            self.heading += wrap(toward - self.heading) * (dt * 1.5).min(1.0);
+        }
         let yaw = Rotation::from_rotation_y(self.heading);
         let fwd = yaw * Vector::Z;
         let left = yaw * Vector::X;
@@ -189,15 +212,20 @@ impl Balance {
         self.cp = cp;
         self.cp_in = cp_in;
 
-        // ---- giving up
-        let lean_limit = p.get(P::GiveUpLean);
+        // ---- how hard it staggers (quick to rise, slower to ease)
+        let margin = p.get(P::StepMargin) * sc;
+        let want = if self.stagger { ((margin - cp_in) / (0.3 * sc)).clamp(0.0, 1.0) } else { 0.0 };
+        self.urgency += (want - self.urgency) * (dt / if want > self.urgency { 0.05 } else { 0.4 }).min(1.0);
+
+        // ---- giving up (staggering: later, and never only for how far out the capture point is: its steps chase it)
+        let lean_limit = if self.stagger { p.get(P::StaggerGiveUp).max(p.get(P::GiveUpLean)) } else { p.get(P::GiveUpLean) };
         let why = if s.lean > lean_limit {
             2
         } else if s.com.y - ground < p.get(P::GiveUpHeight) * stand_com - 1.5 * self.crouch {
             3
         } else if self.steps as f32 > p.get(P::MaxSteps) {
             4
-        } else if s.poly_n > 0 && cp_in < -1.6 * plan.hip_height {
+        } else if s.poly_n > 0 && cp_in < -1.6 * plan.hip_height && !self.stagger {
             5
         } else {
             0
@@ -278,7 +306,6 @@ impl Balance {
         };
 
         // ---- stepping
-        let margin = p.get(P::StepMargin) * sc;
         if self.swing < 0 {
             self.landed += dt;
             let need = (s.poly_n == 0 || cp_in < margin || !(sup[0] && sup[1])) && self.landed > LAND_HOLD;
@@ -317,7 +344,7 @@ impl Balance {
                 }
                 // (a step that would set the foot down where it already is helps nothing: the other foot goes. The loaded
                 // foot on the falling side otherwise made the other set itself beside it again and again, a shuffle)
-                let step_t = p.get(P::StepTime) * st;
+                let step_t = p.get(P::StepTime) * st * if self.stagger { p.get(P::StaggerQuick) } else { 1.0 };
                 if (aim(k, step_t).0 - xz(s.parts[foot_of(k)].pos)).length() < 0.05 * sc {
                     k = 1 - k;
                 }
@@ -332,7 +359,7 @@ impl Balance {
                 }
             }
         }
-        let step_time = p.get(P::StepTime) * st;
+        let step_time = p.get(P::StepTime) * st * if self.stagger { p.get(P::StaggerQuick) } else { 1.0 };
         if self.swing >= 0 {
             let k = self.swing as usize;
             // urgent steps are quicker
@@ -360,6 +387,7 @@ impl Balance {
             if self.calm > 1.5 {
                 self.steps = 0;
                 self.stagger = false;
+                self.urgency = 0.0;
                 self.weak = (self.weak + dt * 0.3).min(1.0);
             }
         }
@@ -416,6 +444,10 @@ impl Balance {
         // it sat back past its heels after a landing and staggered away backwards)
         let bend_fwd = (hip_k * over(err.dot(xz(fwd))) / (0.2 * sc)).clamp(-0.25, 0.35) + self.crouch / sc * CROUCH_LEAN;
         let bend_side = (hip_k * over(err.dot(xz(left))) / (0.2 * sc)).clamp(-0.25, 0.25);
+        // (staggering: the trunk leans the way it goes, the upper body ahead of the feet)
+        let lean_in = p.get(P::StaggerLean) * self.urgency * st / sc;
+        let bend_fwd = bend_fwd + (lean_in * xz(s.vel).dot(xz(fwd))).clamp(-0.2, 0.4);
+        let bend_side = bend_side + (lean_in * xz(s.vel).dot(xz(left))).clamp(-0.25, 0.25);
         let pel_rot = yaw;
 
         // ---- legs

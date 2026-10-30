@@ -14,9 +14,14 @@
 // the clip's pose there while the clip waits, then it comes up to speed (move.ramp); asked to stop, it slows, finishes
 // the step to that pose, and the joints and pins take it to standing over the middle of its feet.
 //
-// Knocked further off its path than the pins hold (move.give), it lets go: the nervous system has the body as it is,
-// moving, and balance steps, staggers or falls as it would from standing; once it stands steady again for move.resume
-// it walks on from where it stands. Reactions (a flinch, a look, a hand to a wound, bracing) lie over the walk as over
+// Knocked further off its path than the pins hold (move.give), it stumbles on in its walk (stagger.walk; Euphoria's
+// staggers keep the feet going): the track follows the body instead of pulling it back, the pins ease off, and each
+// swinging foot is carried towards the body's capture point (where the knock is taking it, against where the clip
+// has it), so it lands under the body and the stance leg, going back to the clip's pose over it, brings the body back
+// (the foot placement of walking controllers such as SIMBICON); the arms flail. Caught, the pins come back. Tipped too
+// far, carried off faster than steps catch, or not caught in time, it lets go: the nervous system has the body as it
+// is, moving, and balance steps, staggers or falls as it would from standing; once it stands steady again for
+// move.resume it walks on from where it stands. Reactions (a flinch, a look, a hand to a wound, bracing) lie over the walk as over
 // standing.
 //
 // The feet are laid for a body of joint springs: a body's foot is one rigid piece from heel to toe, Mixamo's bends at
@@ -56,6 +61,18 @@ const LEAN_MAX: f32 = 0.35;
 const LEAN_TIME: f32 = 0.2;
 /// a swinging foot's hip twist (move.twist) comes round to none in about this long (s)
 const TWIST_BACK: f32 = 0.12;
+/// stumbling on: the most a swinging foot is carried off the clip's place (m, the reference adult's); a planted foot's
+/// carry eases out over this long (s), its leg bringing the body back over it
+const CARRY_MAX: f32 = 0.38;
+const CARRY_EASE: f32 = 0.3;
+/// stumbling on: it lets go when carried off faster than this against the clip (m/s), or not caught within this long
+/// (s); caught once its speed against the clip stays under this (m/s) for this long (s)
+const STUMBLE_FAST: f32 = 1.5;
+const STUMBLE_LONG: f32 = 2.5;
+const CAUGHT_SPEED: f32 = 0.2;
+const CAUGHT_FOR: f32 = 0.35;
+/// the track catches up with the body, stumbling, in about this long (s)
+const TRACK_FOLLOW: f32 = 0.08;
 
 #[inline]
 fn smooth(t: f32) -> f32 {
@@ -85,18 +102,19 @@ fn place(plan: &BodyPlan, pose: &Pose, root: Vector, rot: Rotation, i: usize) ->
     (p + r * (plan.parts[i].joint - plan.parts[par as usize].joint), r * pose[i])
 }
 
-/// The legs in `pose` laid for the body (the pelvis at `root` turned `rot`): each ankle lifted by `lift` (m) with the
-/// thigh and shin turned the least way that does it, the foot keeping its turn; then each foot turned about its ankle,
+/// The legs in `pose` laid for the body (the pelvis at `root` turned `rot`): each ankle lifted by `lift` (m) and carried
+/// along the ground by `carry` (world) with the thigh and shin turned the least way that does it, the foot keeping its
+/// turn; then each foot turned about its ankle,
 /// as little as it must, so its sole's heel and toe stay over the ground at `ground_y` (a foot the clip has off the
 /// ground clears it by `clear`).
 #[allow(clippy::too_many_arguments)]
-fn lay_feet(plan: &BodyPlan, pose: &mut Pose, root: Vector, rot: Rotation, ground_y: f32, touch: u32, clear: f32, lift: [f32; 2]) {
+fn lay_feet(plan: &BodyPlan, pose: &mut Pose, root: Vector, rot: Rotation, ground_y: f32, touch: u32, clear: f32, lift: [f32; 2], carry: [Vector; 2]) {
     for (k, leg) in plan.limbs.legs.iter().enumerate().take(2) {
         let Some(&foot) = leg.last() else { continue };
         if plan.parts[foot].role != Role::Foot || leg.len() < 3 {
             continue;
         }
-        if lift[k] > 1e-4 {
+        if lift[k] > 1e-4 || carry[k].length_squared() > 1e-8 {
             let (thigh, shin) = (leg[0], leg[1]);
             let hip_par = plan.parts[thigh].parent as usize;
             let (pp, pr) = place(plan, pose, root, rot, hip_par);
@@ -107,7 +125,7 @@ fn lay_feet(plan: &BodyPlan, pose: &mut Pose, root: Vector, rot: Rotation, groun
             let ankle = knee + rs * (plan.parts[foot].joint - plan.parts[shin].joint);
             let rf = rs * pose[foot];
             let (l1, l2) = ((plan.parts[shin].joint - plan.parts[thigh].joint).length(), (plan.parts[foot].joint - plan.parts[shin].joint).length());
-            let to = ankle + Vector::Y * lift[k];
+            let to = ankle + Vector::Y * lift[k] + carry[k];
             let knee2 = super::super::pose::two_bone(hip, to, l1, l2, knee - hip);
             let a1 = Rotation::from_rotation_arc((knee - hip).normalize_or(Vector::NEG_Y), (knee2 - hip).normalize_or(Vector::NEG_Y));
             let rh2 = a1 * rh;
@@ -197,6 +215,15 @@ pub struct Mover {
     /// how far the pelvis is from its pin (m), and the pins' force last step against the body's weight (read-outs)
     pub off: f32,
     pub help: f32,
+    /// stumbling on in its walk: how much (0..1; the pins ease off by it), for how long (s; < 0 not stumbling), how long
+    /// it has been nearly caught (s); each foot carried off the clip's place (world, along the ground)
+    pub stumble: f32,
+    pub stumble_t: f32,
+    caught_for: f32,
+    caught: bool,
+    carry: [Vector; 2],
+    /// the pelvis's speed against its pin's, along the ground, eased over a step (a walk's own sway is in both)
+    pub drift: Vector,
 }
 
 impl Default for Mover {
@@ -227,6 +254,12 @@ impl Default for Mover {
             root: (Vector::ZERO, Rotation::IDENTITY),
             off: 0.0,
             help: 0.0,
+            stumble: 0.0,
+            stumble_t: -1.0,
+            caught_for: 0.0,
+            caught: false,
+            carry: [Vector::ZERO; 2],
+            drift: Vector::ZERO,
         }
     }
 }
@@ -332,7 +365,7 @@ impl Mover {
             }
         }
         let lift = [self.swing_lift(0, t, c.duration()) * k, self.swing_lift(1, t, c.duration()) * k];
-        lay_feet(plan, &mut self.pose, p0, r0, self.ground_y, smp.touch, FOOT_CLEAR * k, lift);
+        lay_feet(plan, &mut self.pose, p0, r0, self.ground_y, smp.touch, FOOT_CLEAR * k, lift, self.carry);
         let spine = &plan.limbs.spine;
         let (mut p, mut r) = (p0, r0);
         for w in spine.windows(2) {
@@ -365,6 +398,12 @@ impl Mover {
         self.stopping = false;
         self.off = 0.0;
         self.help = 0.0;
+        self.stumble = 0.0;
+        self.stumble_t = -1.0;
+        self.caught_for = 0.0;
+        self.caught = false;
+        self.carry = [Vector::ZERO; 2];
+        self.drift = Vector::ZERO;
         self.mix = f32::MAX;
         self.start_phase(Phase::Settle, plan, s);
     }
@@ -490,12 +529,83 @@ impl Mover {
         }
         let sum = stance[0] + stance[1];
         mp.stance = if sum > 0.0 { [stance[0] / sum, stance[1] / sum, 0.0, 0.0] } else { [0.0; 4] };
-        // ---- knocked off its path, or tipped: it lets go
-        self.off = (s.parts[self.handles[0].part].pos - self.handles[0].pos).length();
-        if !settling && (self.off > p.get(P::MoveGive) * plan.scale_len || s.tilt > TIP_GIVE) {
+        // ---- knocked off its path: it stumbles on, or (tipped, carried off too fast, not caught in time) lets go
+        let pel = s.parts[self.handles[0].part].pos;
+        self.off = (pel - self.handles[0].pos).length();
+        if settling {
+            return Some(true);
+        }
+        if s.tilt > TIP_GIVE {
             return None;
         }
-        Some(true)
+        let knocked = self.off > p.get(P::MoveGive) * plan.scale_len;
+        if self.stumble_t < 0.0 {
+            if !knocked {
+                return Some(true);
+            }
+            if p.get(P::StaggerWalk) <= 0.0 || self.stopping {
+                return None;
+            }
+            self.stumble_t = 0.0;
+            self.caught_for = 0.0;
+            self.caught = false;
+            let v = s.parts[self.handles[0].part].vel - self.handles[0].vel;
+            self.drift = Vector::new(v.x, 0.0, v.z);
+        }
+        if self.stumble(plan, s, p, period, touch, dt) { Some(true) } else { None }
+    }
+
+    /// One step of stumbling on in its walk: the track drawn to the body, each swinging foot carried towards where the
+    /// knock is taking it, a planted one's carry easing out; caught, it eases back to walking. False: let go.
+    fn stumble(&mut self, plan: &BodyPlan, s: &Senses, p: &Params, period: f32, touch: u32, dt: f32) -> bool {
+        let (sc, st) = (plan.scale_len, plan.scale_time);
+        self.stumble_t += dt;
+        let hd = self.handles[0];
+        let pel = s.parts[hd.part].pos;
+        // (the pelvis's speed against its pin's, along the ground, now and eased over a step)
+        let v = s.parts[hd.part].vel - hd.vel;
+        let drift = Vector::new(v.x, 0.0, v.z);
+        self.drift += (drift - self.drift) * (dt / (0.25 * st)).min(1.0);
+        if self.drift.length() > STUMBLE_FAST * sc / st || (self.stumble_t > STUMBLE_LONG * st && !self.caught) {
+            return false;
+        }
+        // (the track drawn to where the body is: the pins hold it up and turned, but no longer pull it back to the path)
+        let gap = Vector::new(pel.x - hd.pos.x, 0.0, pel.z - hd.pos.z);
+        self.track += gap * (dt / (TRACK_FOLLOW * st)).min(1.0);
+        // (where the knock is taking it against where the clip has it: the gap and the speed over the pendulum's rate,
+        // the capture point's lead)
+        let w0 = (9.81 / s.height.max(0.3)).sqrt();
+        let want = if self.caught { Vector::ZERO } else { (gap + self.drift / w0) * p.get(P::StaggerCatch) };
+        let want = want.clamp_length_max(CARRY_MAX * sc);
+        for (k, leg) in plan.limbs.legs.iter().enumerate().take(2) {
+            let Some(&f) = leg.last() else { continue };
+            if touch & (1 << f) == 0 {
+                // (swinging: carried there over its swing, reaching it as it lands)
+                let [from, len] = self.swing[k];
+                let u = if len > 0.0 { ((self.t - from).rem_euclid(period) / len).min(1.0) } else { 1.0 };
+                self.carry[k] = self.carry[k].lerp(want, smooth(u * 1.4));
+            } else {
+                self.carry[k] *= 1.0 - (dt / (CARRY_EASE * st)).min(1.0);
+            }
+        }
+        // ---- caught: slow against the clip for a while (kept unless knocked again, at twice that); the pins come back as
+        // it eases out
+        let speed = self.drift.length() / (sc / st);
+        self.caught_for = if speed < CAUGHT_SPEED { self.caught_for + dt } else { 0.0 };
+        if self.caught_for > CAUGHT_FOR * st {
+            self.caught = true;
+        } else if speed > 2.0 * CAUGHT_SPEED {
+            self.caught = false;
+        }
+        let to = if self.caught { 0.0 } else { 1.0 };
+        self.stumble += (to - self.stumble) * (dt / if self.caught { 0.25 * st } else { 0.03 * st }).min(1.0);
+        if self.caught && self.stumble < 0.05 {
+            self.stumble = 0.0;
+            self.stumble_t = -1.0;
+            self.caught = false;
+            self.carry = [Vector::ZERO; 2];
+        }
+        true
     }
 
     /// The clip on by a step on its way (not settling or stopping): the turn towards `heading` (the planted feet's hip
@@ -561,7 +671,7 @@ impl Mover {
 
     /// whether it is under way at full speed on its clip, neither settling, blending nor stopping (it may glide)
     pub fn cruising(&self, plan: &BodyPlan) -> bool {
-        self.phase == Phase::Going && !self.stopping && self.go >= 1.0 && self.mix > SETTLE * plan.scale_time
+        self.phase == Phase::Going && !self.stopping && self.go >= 1.0 && self.mix > SETTLE * plan.scale_time && self.stumble_t < 0.0
     }
 
     /// After stopping: the joints from the clip's pose to the standing one (the trailing foot comes up beside the other),
@@ -604,7 +714,13 @@ impl Mover {
         let weight = s.mass * g;
         let cap_f = p.get(P::MovePin) * weight * 0.5;
         let cap_t = p.get(P::MoveTorque) * plan.scale_mass * plan.scale_len * 0.5;
-        let (out, total) = pins(s, &self.handles, w, cap_f, cap_t, [0.0; 2], g);
+        let (mut out, total) = pins(s, &self.handles, w, cap_f, cap_t, [0.0; 2], g);
+        // (stumbling on: their pull along the ground eased off, so the body goes where the knock takes it and its feet
+        // catch it; they still hold it up and upright. Eased whole, the trunk sank and tipped while the feet caught it)
+        let ease = 1.0 - 0.8 * self.stumble;
+        for o in out.iter_mut() {
+            o.1 = Vector::new(o.1.x * ease, o.1.y, o.1.z * ease);
+        }
         self.help = total / weight.max(1e-3);
         out
     }

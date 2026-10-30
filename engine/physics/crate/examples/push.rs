@@ -1,7 +1,7 @@
 // The push battery, natively: a human stands on its own for 3 s (does it stay up, and where does it settle), then is
 // shoved at the chest from each side with growing impulses; what it does (stands it out, steps, falls) and how many
 // steps; a drop from a height; and the cost of a step.
-//   cargo run --release --offline --example push [-- quick]
+//   cargo run --release --offline --example push [-- quick set:key=value]
 use engine_physics::body;
 use engine_physics::creature::human::{human, HumanSpec, CHEST};
 use engine_physics::creature::nerves::Mode;
@@ -26,6 +26,14 @@ fn world_with_human(spec: HumanSpec, at: Vector) -> (Sim, u32) {
     }
     if std::env::args().any(|a| a == "nocarry") {
         s.creature(id).unwrap().muscles.no_swing_comp = true;
+    }
+    // (set:key=value: a nervous-system number)
+    for a in std::env::args() {
+        if let Some((k, v)) = a.strip_prefix("set:").and_then(|kv| kv.split_once('=')) {
+            if let Ok(v) = v.parse() {
+                s.creature(id).unwrap().nerves.params.set_key(k, v);
+            }
+        }
     }
     if let Some(x) = xpgs() {
         let bs = s.creature(id).unwrap().bodies.clone();

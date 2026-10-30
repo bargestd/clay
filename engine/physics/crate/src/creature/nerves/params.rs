@@ -62,9 +62,21 @@ params! {
     MaxSteps, "bal.max_steps", "Balance", "Steps before falling", "", 14.0, 1.0, 50.0, "Gives up after this many steps without settling";
     GiveUpLean, "bal.give_up_lean", "Balance", "Gives up at lean", "rad", 0.8, 0.2, 1.5, "The body's lean (its centre of mass from upright over its feet) past which it falls";
     GiveUpHeight, "bal.give_up_height", "Balance", "Gives up at height", "", 0.6, 0.2, 0.95, "Falls once the centre of mass sinks below this share of its standing height";
-    StaggerLoss, "bal.stagger_loss", "Balance", "Stagger weakening", "", 0.06, 0.0, 0.5, "The legs' strength lost each staggering step (falls in the end)";
     AssistUpright, "bal.assist", "Balance", "Stay-upright assist", "N m", 120.0, 0.0, 600.0, "A helping torque that keeps the trunk upright while it stands and steps (Euphoria's stayUpright), at most this for an average adult; 0: the muscles alone";
     AssistRate, "bal.assist_rate", "Balance", "Assist stiffness", "rad/s", 7.0, 1.0, 20.0, "How quickly the assist rights the trunk";
+
+    // ---- staggering (balance.rs: Euphoria's staggerFall; once its balance has needed two steps, or it was knocked off a
+    // walk, and its capture point is well outside its feet: how hard is the urgency, 0..1)
+    StaggerLoss, "bal.stagger_loss", "Staggering", "Weakening a step", "", 0.06, 0.0, 0.5, "The legs' strength lost each staggering step (falls in the end)";
+    StaggerTurn, "stagger.turn", "Staggering", "Turns into it", "rad/s", 1.0, 0.0, 8.0, "Turns towards where it is going while it staggers (Euphoria's staggerFall turns towards the velocity), a capped helping torque about the vertical with it; none when it goes backwards; 0: it keeps facing the way it did. Faster cost standing pushes (3 rad/s: 41 of 72 stood against 47, 29 Oct)";
+    StaggerQuick, "stagger.quick", "Staggering", "Step time", "x", 1.0, 0.5, 1.0, "Its steps' time while it staggers, against a calm step's (the urgency already quickens them up to 1.3 times). Quicker cost standing pushes (0.85: 41 of 72 stood against 47, 29 Oct)";
+    StaggerLean, "stagger.lean", "Staggering", "Leans into it", "rad s/m", 0.0, 0.0, 0.6, "The trunk leans the way it goes, this much a metre a second, by the urgency (the upper body ahead of the feet, as a stumble looks). Off by default: it throws the body further the way it falls (0.15: 43 of 72 standing pushes stood against 47, 29 Oct)";
+    StaggerArms, "stagger.arms", "Staggering", "Arms flail", "", 1.0, 0.0, 2.0, "The arms thrown out and circling while it staggers (Euphoria's armsWindmill), by the urgency";
+    StaggerArmRate, "stagger.arm_rate", "Staggering", "Flailing rate", "Hz", 1.8, 0.5, 4.0, "";
+    StaggerLook, "stagger.look", "Staggering", "Looks where it goes", "", 1.0, 0.0, 1.0, "The head turns to where it is going and down at the ground there";
+    StaggerWalk, "stagger.walk", "Staggering", "Stumbles on in its walk", "", 1.0, 0.0, 1.0, "Knocked off its walk, it stumbles on in it: the walk keeps going, its path follows the body, the pins ease off and each swinging foot lands where the body's momentum needs it, until it has caught itself; only what that cannot hold goes to standing balance. 0: it lets go at once, as before";
+    StaggerCatch, "stagger.catch", "Staggering", "Foot placement", "", 1.0, 0.0, 2.0, "Stumbling on in its walk: how far a swinging foot goes towards where the knock is taking the body (1: under its capture point, the point it would come to rest over)";
+    StaggerGiveUp, "stagger.give_up", "Staggering", "Gives up at lean", "rad", 0.95, 0.2, 1.5, "While it staggers: the lean past which it falls (gives up standing at bal.give_up_lean); its steps chase a capture point however far out, until the lean, the height or the steps run out";
 
     // ---- falling
     FallArms, "fall.arms", "Falling", "Arm stiffness", "rad/s", 15.0, 2.0, 20.0, "Arms reaching to break the fall";

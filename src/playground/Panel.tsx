@@ -127,7 +127,7 @@ export function PlaygroundPanel({ pg, view, subject }: { pg: GamePlayground; vie
     // (clay: the editor's controls' tokens and type are scoped to it: src/editor/vendor/sculptor/styles.css)
     <aside className="clay pg-panel veh-float" aria-label={`${subject.title} playground`}>
       <div className="veh-float-head pg-head">
-        <a className="pg-home" href="/playground.html" title="All the playgrounds"><ArrowLeft size={14} /></a>
+        <a className="pg-home" href="/playground.html" title="Back to every playground"><ArrowLeft size={14} /> Home</a>
         <span className="pg-title"><FlaskConical size={14} /> {subject.title}</span>
         <span className="veh-glass veh-tabs pg-tabs" role="tablist">
           {(['test', 'numbers'] as const).map((t) => (

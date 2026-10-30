@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createStage, type Stage } from './stage';
 import { EV, EV_REC, J, MAT, MATERIALS, MATERIAL_PROPS, P, prim, type BodySpec } from '../src/protocol';
+import { hashScene, sceneFromHash } from './pages';
 
 const stage = await createStage('Impact physics', 'Rigid bodies, materials, joints that break, explosions. Click a scene, change its numbers, Reset (R).');
 const { client, panel, dummies } = stage;
@@ -319,6 +320,7 @@ const TABLE_HEADS: Record<string, string[]> = {
 
 async function choose(s: Scene): Promise<void> {
   current = s;
+  hashScene(s.name);
   docLine.textContent = s.doc;
   sceneSec.body.replaceChildren();
   const p = params[s.name];
@@ -358,7 +360,8 @@ stage.onFrame((dt) => {
   }
 });
 
-await choose(scenes[0]);
+await choose(sceneFromHash(scenes));
+addEventListener('hashchange', () => { const s = sceneFromHash(scenes); if (s !== current) void choose(s); });
 // (for the checks: engine/physics/tools/shots.mjs)
 (window as unknown as { __pg: unknown }).__pg = {
   scenes: scenes.map((s) => s.name),
