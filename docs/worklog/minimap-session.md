@@ -15,8 +15,9 @@ A round map bottom left, over the view, in flight and in the game (`?game=1`):
   stand; driving or riding: the vehicle's nose), the camera's otherwise;
 - closer on foot (1.1 m a CSS pixel, about 200 m across), further out with speed (1.9 m a pixel at 67 km/h) and
   height (15 m a pixel at 700 m up; 48 at most), eased;
-- the ground classes coloured (built-over ground lighter, water blue, grass greener), roads by class (motorway and
-  trunk gold, the rest light grey, widest first), rivers and streams, railways dashed, runways;
+- the ground classes coloured (built-over ground lighter, water, grass), roads by class (widest first), rivers and
+  streams, railways dashed, runways; the colours a scheme for the day and one for the night (below: Verdant and Neon,
+  Kobina's picks), swapped when the sky turns;
 - above the editor's status bar while U shows it; hidden while editing (the editor carries it into its view with the
   canvas and the HUD).
 
@@ -28,12 +29,14 @@ The main thread draws nothing of it (Kobina's standing rule: `main-thread-is-for
 |---|---|
 | `src/ui/minimap.ts` | the page's side: the canvas (`#minimap`), handed to the worker with `transferControlToOffscreen`; `update()` a frame writes eight floats into a SharedArrayBuffer (no canvas call, no message, no allocation); a ResizeObserver sends the size (0 while hidden: the worker's frames stop); registers its GPU memory with `memory.add('minimap')` |
 | `src/ui/minimapWire.ts` | the pose's layout, the tile size and bound, the messages |
+| `src/ui/minimapSchemes.ts` | the colour schemes, four for the day and four for the night, and the two in use |
 | `src/workers/minimap.worker.ts` | owns the canvas; on its own `requestAnimationFrame` reads the pose, redraws only if the view moved a tenth of a pixel, turned or zoomed; paints missing tiles nearest first within 6 ms a frame (a coarser tile's part stands in meanwhile); tiles kept in a Map in drawing order (least recently drawn evicted, `ImageBitmap.close()`) |
 | `wasm/accra-map` (Rust, 29 kB) -> `src/wasm/map` | holds the ground and the overview's lines once; a 500 m grid over the lines (counting sort); per tile the ground's RGBA (a pixel the mean of up to 4 x 4 cells, through a 256-entry colour table) and the lines cut to the tile, thinned (0.6 px) and in drawing order. `npm run wasm -- map` (added to `tools/build-wasm.mjs`) |
 | `src/core/quality.ts` | `minimap` (canvas pixel ratio at most; 0 = none) and `minimapHz` (redraws a second at most, 0 = with the screen) |
 | `src/main.ts` | made after the labels (before the editor mounts), started on `ready`, `minimap?.update(...)` after the ground height in the loop; `__accra.minimap` |
 | `src/style.css`, `src/editor/GameViewport.tsx` | placement and size (`clamp(140px, 12.5vw, 210px)`, 120 px under 640 px wide); `'minimap'` added to the ids the editor moves into its view |
 | `tools/minimapprof.mjs` | the measurement below |
+| `tools/minimapschemes.mjs` | the schemes side by side at four places, a sheet for the day and one for the night |
 
 Tiles: 256 px at eight levels, 0.5 to 64 m a pixel; the level drawn is the one whose pixels are nearest the screen's
 (0.64 to 1.57 of their size, with a margin so it does not flap). Data: `ground.bin` (10 m classes) and `overview.bin`
@@ -94,6 +97,39 @@ node tools/minimapprof.mjs --url=http://127.0.0.1:5231/ --q=high --dpr=2 --round
 Checked besides: in the game (`?game=1&bm=kotoka-runway`) the pose is the game's focus point exactly, on foot and
 driving; the car's heading from its body -154.2 deg against its velocity's -154.1. The editor open: `display: none`,
 0 redraws a second; shut: back at 60. The production build (`vite build`, no editor) runs it.
+
+## Colours: a day scheme and a night scheme (30 Oct, afternoon)
+
+Kobina: "I want to change the mini map colors. 1. let's have a color scheme for daytime and night time. 2. make 4
+color variations each for these times, let me choose".
+
+- A scheme (`src/ui/minimapSchemes.ts`) is the ten ground classes' colours, the built-over and off-map colours, a
+  colour for each of the ten line groups, and the rim, the north badge and the arrow. The worker's `STYLES` keep only
+  the shapes (widths, levels, caps, dashes).
+- Day: Slate (the first look), Paper (a printed atlas), Laterite (red earth), **Verdant** (green-grey, teal water).
+  Night: Midnight (navy), Sodium (street-light amber), **Neon** (violet-black, cyan roads, pink motorways and rim),
+  Blueprint. His picks: Verdant by day, Neon at night (`DAY_SCHEME`, `NIGHT_SCHEME`).
+- The page sends the night's scheme when `sky.night` turns (N, `?night=1`, the editor) and the day's when it turns
+  back: one comparison a frame. The worker sets the colour table in wasm and drops its tiles; those in view are
+  painted again over the next frames within the 6 ms budget. `?mmday=<name>&mmnight=<name>` tries any of the eight;
+  `__accra.minimap.preview(name)` shows one until the sky next turns.
+- The first night sheet's sea was nearly black on three of the four: the night schemes' water was lifted before he
+  chose.
+
+Sheets (outside git): `node tools/minimapschemes.mjs --url=http://127.0.0.1:5231/ --out=<dir> [--only=day|night]`.
+
+Cost, High, ratio 1, same tool with a fourth variant `swap` (shown, the scheme swapped every 20 frames: every tile in
+view painted again each time). The machine was busier than in the morning (frames 13 to 15 ms at poses that were 8.8;
+rounds spread by about 1 ms):
+
+| Pose | hidden | still | redraw | swap | swap - hidden |
+|---|---|---|---|---|---|
+| street | 13.45 | 13.50 | 13.58 | 13.64 | +0.19 |
+| bench | 14.81 | 14.77 | 14.67 | 15.04 | +0.23 |
+| air (700 m) | 15.21 | 15.05 | 15.22 | 15.22 | +0.01 |
+
+Within the spread. In the worker a repaint after a swap is 0.14 to 0.63 ms a tile on average, the longest 9.7 ms
+(a coarse tile at 700 m). A real swap happens when the sky turns, not every 20 frames.
 
 ## Gotchas
 

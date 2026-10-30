@@ -9,6 +9,7 @@
 import init, { MapData } from '../wasm/map/accra_map.js';
 import { fetchContainer } from '../data/container';
 import { MM, TILE, tileCap, type MinimapAnswer, type MinimapInit, type MinimapRequest, type MinimapStats } from '../ui/minimapWire';
+import type { MinimapScheme } from '../ui/minimapSchemes';
 import type { WorkerScope } from './protocol';
 
 const scope = self as unknown as WorkerScope & { requestAnimationFrame?: (f: (t: number) => void) => number };
@@ -18,26 +19,22 @@ const raf: (f: (t: number) => void) => void = scope.requestAnimationFrame
 const post = (m: MinimapAnswer) => scope.postMessage(m);
 
 // ---------------------------------------------------------------- the look
-// the ground's colours (wasm/accra-map set_palette), by class (pipeline ground.py): laterite, earth, grass, leaves,
-// sparse, sand, mud, rock, concrete, water; what built-over ground goes to; what lies off the map
-const LAND = [70, 73, 72, 69, 72, 71, 62, 76, 62, 57, 71, 58, 71, 76, 66, 114, 109, 90, 67, 69, 64, 80, 80, 80, 86, 88, 91, 44, 78, 106];
-const BUILT = [90, 93, 97], VOID = [36, 40, 44];
-const VOID_CSS = `rgb(${VOID.join(',')})`;
-/** a line group's look (wasm/accra-map G_*, in drawing order): its colour, its width (m; rivers and runways have their
- *  own), the fewest pixels it is drawn at, and the last level it shows on (-1: not drawn) */
-interface Style { colour: string; m: number; min: number; last: number; cap: CanvasLineCap; own?: boolean; dash?: number[] }
+// the colours are the scheme's (src/ui/minimapSchemes.ts: the day's or the night's, sent by the page)
+/** a line group's shape (wasm/accra-map G_*, in drawing order): its width (m; rivers and runways have their own), the
+ *  fewest pixels it is drawn at, and the last level it shows on (-1: not drawn) */
+interface Style { m: number; min: number; last: number; cap: CanvasLineCap; own?: boolean; dash?: number[] }
 const STYLES: Style[] = [
-  { colour: '#3b6283', m: 3, min: 0.6, last: 3, cap: 'round' },                   // streams, drains, ditches
-  { colour: '#3b6283', m: 12, min: 1.2, last: 7, cap: 'round', own: true },       // rivers, canals
-  { colour: '#7b7e83', m: 45, min: 1.5, last: 7, cap: 'butt', own: true },        // runways, taxiways
-  { colour: '#9da1a5', m: 2.5, min: 0.6, last: -1, cap: 'round' },                // footways, paths, steps: in the
-                                                                                   // centre mostly the pavements
-  { colour: '#a9adb1', m: 4.5, min: 0.6, last: 2, cap: 'round' },                 // service roads, tracks
-  { colour: '#b9bdc1', m: 7, min: 0.8, last: 4, cap: 'round' },                   // residential, unclassified
-  { colour: '#2a2d31', m: 3, min: 1, last: 5, cap: 'butt', dash: [4, 3] },        // railways
-  { colour: '#cdd0d3', m: 10, min: 1.1, last: 5, cap: 'round' },                  // tertiary
-  { colour: '#e3e5e7', m: 11, min: 1.5, last: 7, cap: 'round' },                  // primary, secondary
-  { colour: '#efcb78', m: 15, min: 2, last: 7, cap: 'round' },                    // motorway, trunk
+  { m: 3, min: 0.6, last: 3, cap: 'round' },                   // streams, drains, ditches
+  { m: 12, min: 1.2, last: 7, cap: 'round', own: true },       // rivers, canals
+  { m: 45, min: 1.5, last: 7, cap: 'butt', own: true },        // runways, taxiways
+  { m: 2.5, min: 0.6, last: -1, cap: 'round' },                // footways, paths, steps: in the centre mostly the
+                                                                // pavements
+  { m: 4.5, min: 0.6, last: 2, cap: 'round' },                 // service roads, tracks
+  { m: 7, min: 0.8, last: 4, cap: 'round' },                   // residential, unclassified
+  { m: 3, min: 1, last: 5, cap: 'butt', dash: [4, 3] },        // railways
+  { m: 10, min: 1.1, last: 5, cap: 'round' },                  // tertiary
+  { m: 11, min: 1.5, last: 7, cap: 'round' },                  // primary, secondary
+  { m: 15, min: 2, last: 7, cap: 'round' },                    // motorway, trunk
 ];
 const NG = STYLES.length;
 const LEVELS = 8;
@@ -54,6 +51,9 @@ let pose: Float32Array | null = null;
 let hz = 0;
 let map: MapData | null = null;
 let mem: WebAssembly.Memory | null = null;
+/** the colours drawn with, and what lies off the map as CSS */
+let scheme: MinimapScheme | null = null;
+let voidCss = '#000';
 /** the ground's bounds (local m) and its cells kept */
 let X0 = 0, Y0 = 0, Y1 = 0, res = 10;
 /** the canvas (device pixels) and its pixels a CSS pixel */
@@ -82,7 +82,6 @@ async function load(m: MinimapInit): Promise<void> {
   const [gh, gw] = info.shape;
   [X0, Y0, , Y1] = info.bounds;
   const md = new MapData(...info.bounds);
-  md.set_palette(new Uint8Array(LAND), new Uint8Array(BUILT), new Uint8Array(VOID), 0.15, 0.6);
   // the ground straight into wasm's memory, whole as it comes or a band of rows at a time made coarser
   const f = md.ground_begin(gw, gh, info.res, m.groundRes), cells = g.container.u8('ground');
   const into = new Uint8Array(mem.buffer, md.ground_ptr(), f > 1 ? gw * f : gw * gh);
@@ -100,6 +99,7 @@ async function load(m: MinimapInit): Promise<void> {
   lines(3, 'ae', true, true);
   md.build_index();
   map = md;
+  if (scheme) colour(scheme);
   tcan = new OffscreenCanvas(TILE, TILE);
   tctx = tcan.getContext('2d', { alpha: false }) as OffscreenCanvasRenderingContext2D;
   gcan = new OffscreenCanvas(260, 260);
@@ -107,6 +107,18 @@ async function load(m: MinimapInit): Promise<void> {
   tctx.lineJoin = 'round';
   dirty = true;
   post({ type: 'ready', ms: performance.now() - t0, bytes: g.bytes + ov.bytes, held: md.held_bytes(), wasm: mem.buffer.byteLength, lines: md.lines(), res });
+}
+
+/** a scheme in: the ground's colour table, and every tile painted again (they go; the ones in view are painted
+ *  again over the next frames, nearest first, within the frame's budget) */
+function colour(s: MinimapScheme): void {
+  scheme = s;
+  voidCss = `rgb(${s.void.join(',')})`;
+  if (!map) return;
+  map.set_palette(new Uint8Array(s.land), new Uint8Array(s.built), new Uint8Array(s.void), 0.15, 0.6);
+  for (const b of tiles.values()) b.close();
+  tiles.clear();
+  dirty = true;
 }
 
 // ---------------------------------------------------------------- a tile
@@ -135,7 +147,7 @@ function paint(l: number, i: number, j: number): ImageBitmap {
       const st = STYLES[g], end = ends[g];
       if (r >= end) continue;
       const own = st.own === true;
-      tctx.strokeStyle = st.colour;
+      tctx.strokeStyle = scheme!.lines[g];
       tctx.lineCap = st.cap;
       tctx.setLineDash(st.dash ?? NO_DASH);
       let w = -1;
@@ -163,7 +175,7 @@ function frame(t: number): void {
   raf(frame);
   const dt = Math.min(0.1, (t - (lastT || t)) / 1000);
   lastT = t;
-  if (!map || !ctx || !pose || W <= 0) return;
+  if (!map || !ctx || !pose || !scheme || W <= 0) return;
   const p = pose, force = p[MM.force] > 0;
   // the scale: closer on foot, further out with speed and height (m a CSS pixel), eased
   const target = Math.min(48, Math.max(1.1, 1.1 + p[MM.speed] * 0.045 + Math.max(0, p[MM.agl]) * 0.02));
@@ -219,7 +231,7 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   c.beginPath();
   c.arc(cx, cy, R, 0, Math.PI * 2);
   c.clip();
-  c.fillStyle = VOID_CSS;
+  c.fillStyle = voidCss;
   c.fillRect(0, 0, W, H);
   c.translate(cx, cy);
   c.rotate(-h);
@@ -250,26 +262,27 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   c.beginPath();
   c.moveTo(0, -8.5); c.lineTo(6.5, 7); c.lineTo(0, 3.2); c.lineTo(-6.5, 7);
   c.closePath();
-  c.fillStyle = '#ffffff';
+  const sc = scheme!;
+  c.fillStyle = sc.arrow;
   c.fill();
   c.lineWidth = 2;
   c.lineJoin = 'round';
-  c.strokeStyle = 'rgba(0,0,0,0.8)';
+  c.strokeStyle = sc.arrowEdge;
   c.stroke();
   // the rim
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.beginPath();
   c.arc(cx, cy, R, 0, Math.PI * 2);
   c.lineWidth = 3 * b;
-  c.strokeStyle = 'rgba(10,12,14,0.72)';
+  c.strokeStyle = sc.rim;
   c.stroke();
   // north: a badge on the rim where north lies
   const nx = cx - sn * R, ny = cy - cs * R;
   c.beginPath();
   c.arc(nx, ny, 7.5 * b, 0, Math.PI * 2);
-  c.fillStyle = 'rgb(16,18,20)';
+  c.fillStyle = sc.badge;
   c.fill();
-  c.fillStyle = '#ffffff';
+  c.fillStyle = sc.badgeText;
   c.font = `700 ${10 * b}px system-ui, sans-serif`;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -301,6 +314,7 @@ scope.onmessage = (e: MessageEvent<MinimapRequest>) => {
     ctx.imageSmoothingQuality = 'medium';
     pose = new Float32Array(m.pose);
     hz = m.hz;
+    colour(m.scheme);
     load(m).catch((err: unknown) => post({ type: 'error', message: String(err) }));
   } else if (m.type === 'size') {
     // (hidden, the frames stop: the editor's own view, a page that is not drawn)
@@ -312,6 +326,8 @@ scope.onmessage = (e: MessageEvent<MinimapRequest>) => {
       dirty = true;
       start();
     } else running = false;
+  } else if (m.type === 'scheme') {
+    colour(m.scheme);
   } else if (m.type === 'stats') {
     stats.tiles = tiles.size;
     stats.cap = cap;

@@ -1,5 +1,6 @@
 // What the minimap's page side (src/ui/minimap.ts) and its worker (src/workers/minimap.worker.ts) share: the pose's
 // layout in shared memory, the tiles' size and bound, and the messages.
+import type { MinimapScheme } from './minimapSchemes';
 
 /** the pose: Float32 in shared memory, written by the page once a frame, read by the worker on its own frames */
 export const MM = {
@@ -34,9 +35,12 @@ export interface MinimapInit {
   groundRes: number;
   /** redraws a second at most, 0 = with the screen */
   hz: number;
+  /** the colours to start with */
+  scheme: MinimapScheme;
 }
 
-export type MinimapRequest = MinimapInit | { type: 'size'; w: number; h: number; ratio: number } | { type: 'stats' };
+export type MinimapRequest = MinimapInit | { type: 'size'; w: number; h: number; ratio: number } | { type: 'scheme'; scheme: MinimapScheme }
+  | { type: 'stats' };
 
 export interface MinimapStats {
   /** redraws, ms a redraw (moving average), tiles painted, ms a tile (moving average, longest) */

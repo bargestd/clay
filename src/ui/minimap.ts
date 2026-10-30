@@ -1,13 +1,16 @@
 // The minimap (Quality.minimap): a round map over the view, bottom left, turned with the camera, the player an arrow
-// at its centre and north a badge on its rim; closer on foot, further out with speed and height. It is drawn entirely by its own worker
-// (src/workers/minimap.worker.ts) on an OffscreenCanvas, from the ground and the overview the game has already
-// downloaded. The page's part is a frame's few numbers into shared memory: no canvas call, no message, no allocation.
+// at its centre and north a badge on its rim; closer on foot, further out with speed and height. Its colours are a
+// scheme for the day and one for the night (src/ui/minimapSchemes.ts), swapped when the sky turns. It is drawn
+// entirely by its own worker (src/workers/minimap.worker.ts) on an OffscreenCanvas, from the ground and the overview
+// the game has already downloaded. The page's part is a frame's few numbers into shared memory: no canvas call, no
+// message, no allocation.
 import type * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import type { GameMode } from '../game/game';
 import { S, V, VEH_OFF, VEH_REC } from '../game/shared';
 import { memory } from '../stream/memory';
 import { MM, MM_LEN, TILE, tileCap, type MinimapAnswer, type MinimapRequest, type MinimapStats } from './minimapWire';
+import { DAY, DAY_SCHEME, NIGHT, NIGHT_SCHEME, type MinimapScheme } from './minimapSchemes';
 
 export class Minimap {
   readonly el: HTMLCanvasElement;
@@ -15,6 +18,8 @@ export class Minimap {
   private worker: Worker | null = null;
   /** the player's heading, held while they stand still */
   private heading = 0;
+  /** the night's scheme in use (the sky is dark) */
+  private dark = false;
   /** what is registered with the GPU memory estimate: the tiles kept at most and the canvas */
   private bytes = 0;
   private asked: ((s: MinimapStats) => void)[] = [];
@@ -22,13 +27,16 @@ export class Minimap {
    *  ground's cells (m) */
   info: { ms: number; bytes: number; held: number; wasm: number; lines: number; res: number } | null = null;
 
-  /** null where the browser cannot hand a canvas to a worker or share memory with one (no minimap there) */
-  static create(q: Quality, files: { dataRoot: string; ground: string; overview: string }): Minimap | null {
+  /** null where the browser cannot hand a canvas to a worker or share memory with one (no minimap there). The
+   *  schemes are the ones `?mmday=` and `?mmnight=` name, else the chosen ones */
+  static create(q: Quality, files: { dataRoot: string; ground: string; overview: string }, params: URLSearchParams): Minimap | null {
     if (q.minimap <= 0 || !globalThis.crossOriginIsolated || !('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return null;
-    return new Minimap(q, files);
+    const day = DAY[params.get('mmday') ?? ''] ?? DAY[DAY_SCHEME], night = NIGHT[params.get('mmnight') ?? ''] ?? NIGHT[NIGHT_SCHEME];
+    return new Minimap(q, files, day, night);
   }
 
-  private constructor(private readonly q: Quality, private readonly files: { dataRoot: string; ground: string; overview: string }) {
+  private constructor(private readonly q: Quality, private readonly files: { dataRoot: string; ground: string; overview: string },
+    private readonly day: MinimapScheme, private readonly night: MinimapScheme) {
     // (in the page from the start, so the editor moves it into its view with the others: src/editor/GameViewport.tsx)
     const el = document.createElement('canvas');
     el.id = 'minimap';
@@ -55,7 +63,7 @@ export class Minimap {
     this.worker = w;
     const { q, files } = this;
     this.send({ type: 'init', canvas: off, pose: this.pose.buffer as SharedArrayBuffer, dataRoot: files.dataRoot, ground: files.ground,
-      overview: files.overview, groundRes: q.minimap > 1 ? 10 : 20, hz: q.minimapHz }, [off]);
+      overview: files.overview, groundRes: q.minimap > 1 ? 10 : 20, hz: q.minimapHz, scheme: this.dark ? this.night : this.day }, [off]);
     new ResizeObserver(([e]) => {
       const ratio = Math.min(devicePixelRatio || 1, q.minimap);
       const W = Math.round(e.contentRect.width * ratio), H = Math.round(e.contentRect.height * ratio);
@@ -68,9 +76,13 @@ export class Minimap {
     }).observe(this.el);
   }
 
-  /** once a frame: where the view is and which way it faces, how high and fast. The player's place while the game's
-   *  camera follows them, else the camera's */
-  update(camera: THREE.Camera, agl: number, vel: THREE.Vector3, game: GameMode | null): void {
+  /** once a frame: where the view is and which way it faces, how high and fast (the player's place while the game's
+   *  camera follows them, else the camera's), and whether it is night (the scheme sent when that changes) */
+  update(camera: THREE.Camera, agl: number, vel: THREE.Vector3, game: GameMode | null, night: boolean): void {
+    if (night !== this.dark) {
+      this.dark = night;
+      this.send({ type: 'scheme', scheme: night ? this.night : this.day });
+    }
     const p = this.pose, q = camera.quaternion;
     // the way the camera looks, flat (looking straight down or up: the way its top points)
     let fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y));
@@ -112,6 +124,13 @@ export class Minimap {
   /** shown or not (the worker's frames stop while it is hidden) */
   set shown(on: boolean) { this.el.style.display = on ? '' : 'none'; }
   get shown(): boolean { return this.el.style.display !== 'none'; }
+
+  /** another scheme by name (the day's or the night's), until the sky next turns: tools/minimapschemes.mjs */
+  preview(name: string): boolean {
+    const s = DAY[name] ?? NIGHT[name];
+    if (s) this.send({ type: 'scheme', scheme: s });
+    return !!s;
+  }
 
   /** redrawn every frame whether or not the view moved: the measuring tools' worst case */
   force(on: boolean): void { this.pose[MM.force] = on ? 1 : 0; }

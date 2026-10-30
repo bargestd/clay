@@ -1,8 +1,9 @@
 // What the minimap costs (src/ui/minimap.ts, Quality.minimap), with the page's own UI (the bench and tools/profile.mjs
 // load the page as `harness`, which has no minimap). Uncapped Chromium on the real GPU, 1920 x 1080:
 //  1. one page, interleaved rounds at each pose: the minimap hidden (its worker's frames stop), shown with the view
-//     still (nothing redrawn), and shown redrawn every frame (its worst case, the view moving or turning all the time);
-//     the median, p90 and p99 of 300 frame intervals, and the worker's counters;
+//     still (nothing redrawn), shown redrawn every frame (its worst case, the view moving or turning all the time), and
+//     shown with its colours swapped every 20 frames (the day's and the night's scheme: every tile in view painted
+//     again); the median, p90 and p99 of 300 frame intervals, and the worker's counters;
 //  2. the page's own call a frame (Minimap.update), timed over 200,000 calls;
 //  3. pages loaded with ?qset=minimap:0 and without, in turn (--loads pairs): the whole of it, the worker included.
 // --shots=dir saves the minimap (and the view) at each pose.
@@ -25,15 +26,15 @@ if (shots) mkdirSync(shots, { recursive: true });
 
 const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 /** 300 frame intervals in the page: median, p90, p99, worst */
-const sample = (page) => page.evaluate(async () => {
+const sample = (page, flip = false) => page.evaluate(async (flip) => {
   await new Promise((r) => setTimeout(r, 800));
-  const dt = [];
+  const dt = [], mm = window.__accra.minimap;
   let last = performance.now();
-  await new Promise((res) => { let n = 0; const f = () => { const now = performance.now(); dt.push(now - last); last = now; if (++n < 300) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
+  await new Promise((res) => { let n = 0; const f = () => { const now = performance.now(); dt.push(now - last); last = now; if (flip && n % 20 === 0) mm.preview(n % 40 ? 'neon' : 'verdant'); if (++n < 300) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
   dt.shift();
   dt.sort((a, b) => a - b);
   return { med: dt[dt.length >> 1], p90: dt[Math.floor(dt.length * 0.9)], p99: dt[Math.floor(dt.length * 0.99)], max: dt[dt.length - 1] };
-});
+}, flip);
 const open = async (browser, extra = '') => {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: dpr });
   page.on('pageerror', (e) => console.log('  page error:', e.message));
@@ -54,7 +55,8 @@ try {
   await page.waitForFunction(() => window.__accra.minimap?.info, null, { timeout: 90000, polling: 250 });
   const info = await page.evaluate(() => window.__accra.minimap.info);
   console.log(`minimap ready in ${info.ms.toFixed(0)} ms: ${info.lines} lines, ground at ${info.res} m, ${(info.held / 1048576).toFixed(1)} MB held in the worker's wasm memory of ${(info.wasm / 1048576).toFixed(1)}, ${(info.bytes / 1048576).toFixed(1)} MB read (cache)`);
-  const VARIANTS = { hidden: { shown: false, force: false }, still: { shown: true, force: false }, redraw: { shown: true, force: true } };
+  const VARIANTS = { hidden: { shown: false, force: false }, still: { shown: true, force: false }, redraw: { shown: true, force: true },
+    swap: { shown: true, force: false, flip: true } };
   for (const [pose, p] of Object.entries(POSES)) {
     await settle(page, p);
     if (shots) {
@@ -67,7 +69,7 @@ try {
     const res = {};
     for (let r = 0; r < rounds; r++) for (const [name, v] of Object.entries(VARIANTS)) {
       await page.evaluate((v) => { window.__accra.minimap.shown = v.shown; window.__accra.minimap.force(v.force); }, v);
-      (res[name] ??= []).push(await sample(page));
+      (res[name] ??= []).push(await sample(page, !!v.flip));
     }
     await page.evaluate(() => { window.__accra.minimap.shown = true; window.__accra.minimap.force(false); });
     const st = await page.evaluate(() => window.__accra.minimap.stats());

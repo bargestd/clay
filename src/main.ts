@@ -747,7 +747,7 @@ async function main(): Promise<void> {
   // the minimap (src/ui/minimap.ts; Quality.minimap): its canvas now, so the editor takes it into its view with the
   // others; its worker and data once the city is flyable. A frame it costs a few numbers into shared memory
   const minimap = !harness && params.get('ui') !== '0'
-    ? Minimap.create(q, { dataRoot: DATA_ROOT, ground: manifest.files.ground, overview: manifest.files.overview }) : null;
+    ? Minimap.create(q, { dataRoot: DATA_ROOT, ground: manifest.files.ground, overview: manifest.files.overview }, params) : null;
   // text placed in the editor (Clay's Text): labels of their own in the same pool, no draw
   labels.setTexts(worldEdits.data.texts ?? []);
   // labels: one switch (L, or the Debug drop-up) and the kinds shown; remembered per browser ('accra.labels' held the
@@ -1308,8 +1308,8 @@ async function main(): Promise<void> {
     const p = camera.position;
     // (over the sea the water is the ground: the bed shelves away below it)
     const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);
-    // the minimap: where the view is, into shared memory (its worker draws it)
-    minimap?.update(camera, p.y - ground, camVel, game);
+    // the minimap: where the view is, into shared memory (its worker draws it); its night colours with the sky's
+    minimap?.update(camera, p.y - ground, camVel, game, sky.night);
     // near plane follows the height above ground: 25 cm at eye level (kerbs, drains), 2 m from the air (depth precision)
     const near = Math.min(2, Math.max(0.2, (p.y - ground) * 0.12));
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
