@@ -4,6 +4,8 @@
 //! thinned to what a pixel shows, in the order they are drawn. The worker makes only the canvas calls.
 use wasm_bindgen::prelude::*;
 
+pub mod route;
+
 /// line groups, in the order they are drawn (the worker's STYLES has one style each)
 pub const G_STREAM: u8 = 0;
 pub const G_RIVER: u8 = 1;

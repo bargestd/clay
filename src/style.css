@@ -159,3 +159,18 @@ body.harness #top, body.harness #touch { display: none; }
 body.overlays #minimap { bottom: calc(env(safe-area-inset-bottom, 0px) + 48px); }
 .editor.editing .viewport-host > #minimap { display: none; }
 @media (max-width: 640px) { #minimap { width: 120px; } }
+/* the full-screen map (M: src/ui/bigMap.ts), drawn by the minimap's worker; opaque, over everything but the loading
+   screen, so the view behind it is not drawn. No filter or blur on it either */
+#bigmap { position: fixed; inset: 0; z-index: 9; background: #101418; }
+#bigmap[hidden] { display: none; }
+#bigmap canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+#bigmap .bm-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 8px); background: rgba(8, 10, 12, 0.82); color: #e8ecef;
+  font: 500 13px/1.3 system-ui, sans-serif; pointer-events: none;
+}
+#bigmap .bm-left { font-weight: 650; color: #c6f07a; }
+#bigmap .bm-scale { display: inline-flex; align-items: center; gap: 8px; }
+#bigmap .bm-scale i { display: inline-block; height: 6px; border: 2px solid #e8ecef; border-top: 0; }
+#bigmap .bm-keys { margin-left: auto; color: #a9b3ba; }
+@media (max-width: 640px) { #bigmap .bm-keys { display: none; } }

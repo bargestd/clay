@@ -53,6 +53,13 @@ body:not(.overlays) .editor.playing .viewport-host > #touch { bottom: calc(env(s
 .search-list li mark { background: none; color: var(--accent-text); font-weight: 650; }
 .search-list li.empty { color: var(--muted); cursor: default; }
 .search-list li .far { color: var(--muted); font-size: 10.5px; margin-left: 4px; }
+.search-list li .tag { margin-left: auto; }
+.search-list li .route {
+  align-self: center; display: inline-flex; padding: 2px 4px; margin: -2px -4px -2px -4px; border: 0; border-radius: 4px;
+  background: none; color: var(--muted); cursor: pointer;
+}
+.search-list li .route:hover { background: var(--hover, rgba(127, 127, 127, 0.18)); color: var(--text); }
+.search-list li[aria-selected='true'] .route { color: var(--accent-on); }
 
 .flightline { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
 .flightline b { color: var(--text); }

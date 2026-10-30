@@ -80,11 +80,47 @@ export class MapData {
     set_palette(land: Uint8Array, built: Uint8Array, _void: Uint8Array, lo: number, hi: number): void;
 }
 
+export class Roads {
+    free(): void;
+    [Symbol.dispose](): void;
+    edges(): number;
+    /**
+     * the next piece of traffic.bin, unpacked: 0 while more is wanted, 1 once the roads are whole (the rest of the
+     * file is not needed), -1 if it is not a lane graph this reads
+     */
+    feed(b: Uint8Array): number;
+    /**
+     * what it holds (bytes)
+     */
+    held_bytes(): number;
+    /**
+     * the last route's length (m), and the nodes it settled
+     */
+    length(): number;
+    constructor();
+    nodes(): number;
+    pts_ptr(): number;
+    /**
+     * whether the roads are whole
+     */
+    ready(): boolean;
+    /**
+     * a route from (fx, fy) to (tx, ty) (local m): on foot (mode 0), in a vehicle (1: from the road it is on, its way
+     * along a one-way road kept) or for a camera (2: as a vehicle, but from whichever road near it serves best), its
+     * estimate weighted by `weight` (1: the shortest; more: fewer junctions searched, a little longer). Each end may be
+     * on any road within SIDE m of the nearest (the far side of a dual carriageway), the walk to it counted. The number
+     * of points (pts_ptr), 0 when either place has no road within `reach` m or no road joins them
+     */
+    route(fx: number, fy: number, tx: number, ty: number, mode: number, reach: number, weight: number): number;
+    visited(): number;
+}
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_mapdata_free: (a: number, b: number) => void;
+    readonly __wbg_roads_free: (a: number, b: number) => void;
     readonly mapdata_add_lines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
     readonly mapdata_build_index: (a: number) => void;
     readonly mapdata_ground_band: (a: number, b: number) => void;
@@ -104,6 +140,16 @@ export interface InitOutput {
     readonly mapdata_runs_ptr: (a: number) => number;
     readonly mapdata_select: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
     readonly mapdata_set_palette: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly roads_edges: (a: number) => number;
+    readonly roads_feed: (a: number, b: number, c: number) => number;
+    readonly roads_held_bytes: (a: number) => number;
+    readonly roads_length: (a: number) => number;
+    readonly roads_new: () => number;
+    readonly roads_nodes: (a: number) => number;
+    readonly roads_pts_ptr: (a: number) => number;
+    readonly roads_ready: (a: number) => number;
+    readonly roads_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly roads_visited: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_start: () => void;

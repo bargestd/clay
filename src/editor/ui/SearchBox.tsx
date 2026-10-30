@@ -1,5 +1,6 @@
 // Fly-to search in the status bar: a WAI-ARIA combobox whose list opens upwards. `/` focuses it from anywhere, arrows
-// move, Enter flies, Escape closes. The ranking runs in a worker (src/editor/search); this is the box and the list.
+// move, Enter flies, Shift+Enter (or a row's road button) routes there instead (the waypoint: src/ui/waypoint.ts),
+// Escape closes. The ranking runs in a worker (src/editor/search); this is the box and the list.
 // (It replaces src/ui/menu.ts's box at the top of the page; same keys, same groups, a better search.)
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@sculptor/ui/icons';
@@ -7,6 +8,7 @@ import { host } from '../host';
 import { GROUP, GROUPS, norm, type SearchHit } from '../search/engine';
 import { search, warmSearch } from '../search/client';
 import { selectFuelStation } from '../modules/fuel';
+import { waypoint } from '../../ui/waypoint';
 
 /** a hit's view: a bookmark's own, close for a building or a junction, wider for a district; a fuel station close,
  *  and selected */
@@ -81,13 +83,15 @@ export default function SearchBox() {
     (list.current?.children[active] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
-  const pick = (k: number) => {
+  /** fly to hit k, or set the waypoint there (the minimap routes to it) */
+  const pick = (k: number, route = false) => {
     const h = hits[k];
     if (!h) return;
     setOpen(false);
     setQ('');
     input.current?.blur();
-    fly(h);
+    if (route) waypoint.set(h.x, h.y, h.name);
+    else fly(h);
   };
 
   return (
@@ -116,7 +120,7 @@ export default function SearchBox() {
             if (hits.length) setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length);
           } else if (e.key === 'Enter') {
             e.preventDefault();
-            pick(active);
+            pick(active, e.shiftKey);
           } else if (e.key === 'Escape') {
             e.preventDefault();
             setQ('');
@@ -139,6 +143,10 @@ export default function SearchBox() {
             >
               <span className="name">{marked(h.name, q)}</span>
               <span className="tag">{GROUPS[h.group]}<span className="far">{km(h)}</span></span>
+              <button type="button" className="route" title="Route to (Shift+Enter)" aria-label={`Route to ${h.name}`} tabIndex={-1}
+                onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); pick(k, true); }}>
+                <Icon name="road" size={12} />
+              </button>
             </li>
           ))}
           {!hits.length && <li className="empty">{q ? 'No place matches' : 'Loading the names…'}</li>}

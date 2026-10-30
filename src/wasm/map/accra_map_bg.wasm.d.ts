@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_mapdata_free: (a: number, b: number) => void;
+export const __wbg_roads_free: (a: number, b: number) => void;
 export const mapdata_add_lines: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number) => void;
 export const mapdata_build_index: (a: number) => void;
 export const mapdata_ground_band: (a: number, b: number) => void;
@@ -21,6 +22,16 @@ export const mapdata_run_w_ptr: (a: number) => number;
 export const mapdata_runs_ptr: (a: number) => number;
 export const mapdata_select: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
 export const mapdata_set_palette: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+export const roads_edges: (a: number) => number;
+export const roads_feed: (a: number, b: number, c: number) => number;
+export const roads_held_bytes: (a: number) => number;
+export const roads_length: (a: number) => number;
+export const roads_new: () => number;
+export const roads_nodes: (a: number) => number;
+export const roads_pts_ptr: (a: number) => number;
+export const roads_ready: (a: number) => number;
+export const roads_route: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+export const roads_visited: (a: number) => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_start: () => void;

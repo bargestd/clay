@@ -1,14 +1,19 @@
-// The minimap's worker (its page side: src/ui/minimap.ts). It owns the minimap's canvas, handed over as an
-// OffscreenCanvas, and draws it on its own animation frames: the page's main thread writes where the view is into
-// shared memory once a frame and does nothing else for it. The map is painted here as tiles of 256 pixels at eight
-// scales (0.5 to 64 m a pixel) from what the game has already downloaded, the ground classes (ground.bin) and the
-// overview's roads, waterways, railways and runways (overview.bin); wasm/accra-map holds them and does the work per
-// cell and per point, this file makes the canvas calls. The tiles are kept in a bounded cache, the least recently drawn
-// going first; one not painted yet is stood in for by a coarser one while a few are painted a frame, within a budget.
-// Nothing is redrawn while the view stands still.
-import init, { MapData } from '../wasm/map/accra_map.js';
+// The minimap's worker (its page side: src/ui/minimap.ts, and src/ui/bigMap.ts for the full-screen map). It owns the
+// minimap's canvas, handed over as an OffscreenCanvas, and the full-screen map's once that first opens, and draws them
+// on its own animation frames: the page's main thread writes where the view is into shared memory once a frame and
+// does nothing else for them. The map is painted here as tiles of 256 pixels at eight scales (0.5 to 64 m a pixel)
+// from what the game has already downloaded, the ground classes (ground.bin) and the overview's roads, waterways,
+// railways and runways (overview.bin); wasm/accra-map holds them and does the work per cell and per point, this file
+// makes the canvas calls. The tiles are kept in a bounded cache, the least recently drawn going first; one not
+// painted yet is stood in for by a coarser one while a few are painted a frame, within a budget. Nothing is redrawn
+// while the view stands still.
+// The route to the waypoint: the roads (traffic.bin's lane graph) are read into wasm the first time a waypoint is set;
+// a route is found there (A*, wasm/accra-map/src/route.rs), followed here a frame (where the player is along it, a few
+// segments searched), found again when they leave it or change between driving and walking, and ended when they
+// arrive.
+import init, { MapData, Roads } from '../wasm/map/accra_map.js';
 import { fetchContainer } from '../data/container';
-import { MM, TILE, tileCap, type MinimapAnswer, type MinimapInit, type MinimapRequest, type MinimapStats } from '../ui/minimapWire';
+import { MM, TILE, bigTileCap, tileCap, type MinimapAnswer, type MinimapInit, type MinimapRequest, type MinimapStats } from '../ui/minimapWire';
 import type { MinimapScheme } from '../ui/minimapSchemes';
 import type { WorkerScope } from './protocol';
 
@@ -19,7 +24,7 @@ const raf: (f: (t: number) => void) => void = scope.requestAnimationFrame
 const post = (m: MinimapAnswer) => scope.postMessage(m);
 
 // ---------------------------------------------------------------- the look
-// the colours are the scheme's (src/ui/minimapSchemes.ts: the day's or the night's, sent by the page)
+// the colours are the scheme's (src/ui/minimapColours.json: the day's or the night's, sent by the page)
 /** a line group's shape (wasm/accra-map G_*, in drawing order): its width (m; rivers and runways have their own), the
  *  fewest pixels it is drawn at, and the last level it shows on (-1: not drawn) */
 interface Style { m: number; min: number; last: number; cap: CanvasLineCap; own?: boolean; dash?: number[] }
@@ -43,12 +48,16 @@ const MASK = Array.from({ length: LEVELS }, (_, l) => STYLES.reduce((m, s, g) =>
 /** the widest line (m: a runway), for how far past a tile's edge its lines are taken */
 const WIDEST = 60;
 const NO_DASH: number[] = [];
+const CONNECT_DASH = [2, 3];
+/** the route: its width and its edge's (CSS pixels) */
+const ROUTE_W = 4, ROUTE_EDGE = 7;
 
 // ---------------------------------------------------------------- state
 let canvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
 let pose: Float32Array | null = null;
 let hz = 0;
+let dataRoot = '';
 let map: MapData | null = null;
 let mem: WebAssembly.Memory | null = null;
 /** the colours drawn with, and what lies off the map as CSS */
@@ -63,7 +72,7 @@ let running = false, dirty = true;
 let logMpp = Math.log(4), level = 3;
 /** the pose last drawn, and when */
 let dx = NaN, dy = NaN, dh = NaN, dph = NaN, dm = NaN, lastT = 0, drawnAt = 0;
-const stats: MinimapStats = { draws: 0, drawMs: 0, paints: 0, paintMs: 0, paintMax: 0, tiles: 0, cap: 0, level: 0, mpp: 0 };
+const stats: MinimapStats = { draws: 0, drawMs: 0, paints: 0, paintMs: 0, paintMax: 0, tiles: 0, cap: 0, level: 0, mpp: 0, routePts: 0, routeSeg: 0, routeOff: 0 };
 
 /** the tiles painted, by key (level, column, row), least recently drawn first */
 const tiles = new Map<number, ImageBitmap>();
@@ -72,6 +81,29 @@ const keyOf = (l: number, i: number, j: number): number => (l * 8192 + (i + 4096
 let tcan: OffscreenCanvas, tctx: OffscreenCanvasRenderingContext2D, gcan: OffscreenCanvas, gctx: OffscreenCanvasRenderingContext2D;
 /** the tiles in view not painted yet, this frame: keys and squared distances from the centre */
 const wantK: number[] = [], wantD: number[] = [];
+
+/** the full-screen map: its canvas, size (device pixels) and pixels a CSS pixel, open or not; where it looks (local m,
+ *  m a CSS pixel) and the level its tiles are; what it last drew */
+let big: OffscreenCanvas | null = null;
+let bctx: OffscreenCanvasRenderingContext2D | null = null;
+let BW = 0, BH = 0, bRatio = 1, bigOpen = false, bigDirty = true;
+let bx = 0, by = 0, bMpp = 3, bLevel = 3;
+let bpx = NaN, bpy = NaN, bph = NaN;
+
+/** the route: the roads (once asked for), the waypoint, the route's points (local m, x and y) and how far along it
+ *  each is (m); the segment the player is on, how far along they are, how far off it, and since when (ms) */
+let roads: Roads | null = null, roadsAsked = false;
+let dest: { x: number; y: number } | null = null;
+let rpts = new Float32Array(0), rcum = new Float32Array(0), rn = 0;
+let rseg = 0, ralong = 0, roff = 0, offSince = -1, rpx = 0, rpy = 0;
+/** how the route was found (1 driving, 0 on foot, -1 none yet), when (ms) and from where (local m), and what was last
+ *  told of what is left */
+let rDrive = -1, routedAt = -1e9, routedX = NaN, routedY = NaN, toldAt = 0, toldLeft = -1;
+/** off the route by more than this (m) for ROUTE_LATE ms, it is found again (no more than once in ROUTE_EVERY ms, and
+ *  only once they are ROUTE_MOVED m from where it was last found); this near the waypoint (m), they have arrived */
+const OFF_DRIVE = 30, OFF_FOOT = 20, ROUTE_LATE = 900, ROUTE_EVERY = 1500, ROUTE_MOVED = 10, ARRIVE_DRIVE = 30, ARRIVE_FOOT = 12;
+/** a place this far from any road (m) has no route */
+const REACH = 3000;
 
 // ---------------------------------------------------------------- loading
 async function load(m: MinimapInit): Promise<void> {
@@ -109,6 +141,31 @@ async function load(m: MinimapInit): Promise<void> {
   post({ type: 'ready', ms: performance.now() - t0, bytes: g.bytes + ov.bytes, held: md.held_bytes(), wasm: mem.buffer.byteLength, lines: md.lines(), res });
 }
 
+/** the roads for routes, the first time a waypoint is set: traffic.bin unpacked as it comes and fed to wasm a piece at
+ *  a time until its roads are whole (the parked cars, wander points and the rest after them are never unpacked) */
+async function loadRoads(): Promise<void> {
+  const t0 = performance.now();
+  if (!map) await new Promise<void>((r) => { const k = setInterval(() => { if (map) { clearInterval(k); r(); } }, 50); });
+  const res = await fetch(dataRoot + 'traffic.bin');
+  if (!res.ok) throw new Error(`traffic.bin: HTTP ${res.status}`);
+  const packed = new Uint8Array(await res.arrayBuffer());
+  // (a host that set Content-Encoding has unpacked it already)
+  const body = packed[0] === 0x1f && packed[1] === 0x8b
+    ? new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip')) : new Blob([packed]).stream();
+  const reader = body.getReader();
+  const r = new Roads();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error('traffic.bin ended before its roads');
+    const k = r.feed(value);
+    if (k < 0) throw new Error('traffic.bin is not a lane graph this build reads');
+    if (k > 0) { void reader.cancel(); break; }
+  }
+  roads = r;
+  post({ type: 'roads', ms: performance.now() - t0, held: r.held_bytes(), wasm: mem!.buffer.byteLength });
+  if (dest) reroute(performance.now());
+}
+
 /** a scheme in: the ground's colour table, and every tile painted again (they go; the ones in view are painted
  *  again over the next frames, nearest first, within the frame's budget) */
 function colour(s: MinimapScheme): void {
@@ -119,6 +176,7 @@ function colour(s: MinimapScheme): void {
   for (const b of tiles.values()) b.close();
   tiles.clear();
   dirty = true;
+  bigDirty = true;
 }
 
 // ---------------------------------------------------------------- a tile
@@ -169,13 +227,222 @@ function paint(l: number, i: number, j: number): ImageBitmap {
   return tcan.transferToImageBitmap();
 }
 
+/** the tiles of level l in columns i0..i1 and rows j0..j1 not painted yet, nearest (x, y) first, until `budget` ms
+ *  have gone since t0 (one at least); true if some are still to paint */
+function fill(l: number, i0: number, i1: number, j0: number, j1: number, x: number, y: number, t0: number, budget: number): boolean {
+  const T = TILE * 0.5 * 2 ** l;
+  wantK.length = 0; wantD.length = 0;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const key = keyOf(l, i, j);
+    if (tiles.has(key)) continue;
+    const ex = X0 + (i + 0.5) * T - x, ey = Y0 + (j + 0.5) * T - y;
+    wantK.push(key); wantD.push(ex * ex + ey * ey);
+  }
+  for (let n = 0; n < wantK.length; n++) {
+    if (n > 0 && performance.now() - t0 > budget) return true;
+    let b = n;
+    for (let m = n + 1; m < wantK.length; m++) if (wantD[m] < wantD[b]) b = m;
+    const key = wantK[b];
+    wantK[b] = wantK[n]; wantD[b] = wantD[n];
+    const j = (key % 8192) - 4096, i = (Math.floor(key / 8192) % 8192) - 4096;
+    const p0 = performance.now();
+    tiles.set(key, paint(l, i, j));
+    const ms = performance.now() - p0;
+    stats.paints++;
+    stats.paintMs += (ms - stats.paintMs) * 0.1;
+    stats.paintMax = Math.max(stats.paintMax, ms);
+  }
+  return false;
+}
+
+/** the tiles of level l in columns i0..i1 and rows j0..j1 onto c, whose transform puts (x, y) at its origin in metres
+ *  (north up); a coarser tile's part where one is not painted yet */
+function lay(c: OffscreenCanvasRenderingContext2D, l: number, i0: number, i1: number, j0: number, j1: number, x: number, y: number): void {
+  const lm = 0.5 * 2 ** l, T = TILE * lm, over = lm * 0.5;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const key = keyOf(l, i, j), left = X0 + i * T - x, top = y - (Y0 + (j + 1) * T);
+    const bmp = tiles.get(key);
+    if (bmp) {
+      tiles.delete(key);
+      tiles.set(key, bmp);
+      c.drawImage(bmp, left, top, T + over, T + over);
+      continue;
+    }
+    for (let up = 1; up <= 3 && l + up < LEVELS; up++) {
+      const f = 2 ** up, pi = Math.floor(i / f), pj = Math.floor(j / f), pk = keyOf(l + up, pi, pj), pb = tiles.get(pk);
+      if (!pb) continue;
+      const sub = TILE / f;
+      c.drawImage(pb, (i - pi * f) * sub, (f - 1 - (j - pj * f)) * sub, sub, sub, left, top, T + over, T + over);
+      break;
+    }
+  }
+}
+
+/** the least recently drawn tiles past the bound go (never one drawn this frame: the bound is more than a view) */
+function evict(): void {
+  while (tiles.size > cap) {
+    const old = tiles.keys().next().value as number;
+    tiles.get(old)!.close();
+    tiles.delete(old);
+  }
+}
+
+// ---------------------------------------------------------------- the route
+/** find the route from where the player is to the waypoint (driving by the one-way streets; if they allow none,
+ *  either way) */
+function reroute(t: number): void {
+  if (!dest || !pose) return;
+  if (!roads) {
+    if (!roadsAsked) {
+      roadsAsked = true;
+      loadRoads().catch((err: unknown) => { roadsAsked = false; post({ type: 'error', message: `roads: ${String(err)}` }); });
+    }
+    return;
+  }
+  const mode = pose[MM.drive], drive = mode > 0, x = pose[MM.x], y = pose[MM.y], t0 = performance.now();
+  let n = roads.route(x, y, dest.x, dest.y, mode, REACH, 1);
+  let visited = roads.visited();
+  if (!n && drive) { n = roads.route(x, y, dest.x, dest.y, 0, REACH, 1); visited += roads.visited(); }
+  const ms = performance.now() - t0;
+  rn = n;
+  if (rpts.length < n * 2) { rpts = new Float32Array(n * 2 + 256); rcum = new Float32Array(n + 128); }
+  if (n) {
+    rpts.set(new Float32Array(mem!.buffer, roads.pts_ptr(), n * 2));
+    rcum[0] = 0;
+    for (let k = 1; k < n; k++) rcum[k] = rcum[k - 1] + Math.hypot(rpts[k * 2] - rpts[k * 2 - 2], rpts[k * 2 + 1] - rpts[k * 2 - 1]);
+  }
+  rseg = 0; offSince = -1;
+  project(x, y);
+  rDrive = drive ? 1 : 0;
+  routedAt = t; routedX = x; routedY = y;
+  const length = n ? rcum[n - 1] : 0;
+  toldAt = t; toldLeft = length;
+  post({ type: 'route', ok: n > 0, length, left: length, ms, visited });
+  dirty = true; bigDirty = true;
+}
+
+/** a frame: where the player is along the route (the segments round the last one), whether they have left it, changed
+ *  between driving and walking, or arrived; what is left told now and then */
+function follow(t: number): void {
+  if (!dest || !pose) return;
+  const x = pose[MM.x], y = pose[MM.y], drive = pose[MM.drive] > 0;
+  // arrived (in the air, only once low over it)
+  if (Math.hypot(x - dest.x, y - dest.y) < (drive ? ARRIVE_DRIVE : ARRIVE_FOOT) && pose[MM.agl] < 60) {
+    dest = null; rn = 0;
+    post({ type: 'arrived' });
+    dirty = true; bigDirty = true;
+    return;
+  }
+  if (!roads || (rDrive >= 0 && (drive ? 1 : 0) !== rDrive && t - routedAt > ROUTE_EVERY)) { reroute(t); return; }
+  const moved = Math.hypot(x - routedX, y - routedY) > ROUTE_MOVED;
+  if (rn < 2) { if (rDrive < 0 || (t - routedAt > ROUTE_EVERY * 4 && moved)) reroute(t); return; }
+  project(x, y);
+  // off it for long enough, and moved since it was found (the ground under them: from the air, once over it)
+  if (roff > (drive ? OFF_DRIVE : OFF_FOOT) + Math.max(0, pose[MM.agl]) * 0.5) {
+    if (offSince < 0) offSince = t;
+    if (t - offSince > ROUTE_LATE && t - routedAt > ROUTE_EVERY && moved) { reroute(t); return; }
+  } else offSince = -1;
+  const left = rcum[rn - 1] - ralong + Math.hypot(rpts[rn * 2 - 2] - dest.x, rpts[rn * 2 - 1] - dest.y);
+  if (t - toldAt > 500 && Math.abs(left - toldLeft) > 5) {
+    toldAt = t; toldLeft = left;
+    post({ type: 'route', ok: true, length: rcum[rn - 1], left, ms: 0, visited: 0 });
+  }
+}
+
+/** where (x, y) is along the route: the nearest of the segments round the last one (two back, forty on), the point
+ *  on it, how far along the route that is and how far off (m) */
+function project(x: number, y: number): void {
+  if (rn < 2) { rpx = x; rpy = y; ralong = 0; roff = 0; return; }
+  let best = Infinity, bk = rseg, bu = 0;
+  for (let k = Math.max(0, rseg - 2), k1 = Math.min(rn - 2, rseg + 40); k <= k1; k++) {
+    const ax = rpts[k * 2], ay = rpts[k * 2 + 1], ex = rpts[k * 2 + 2] - ax, ey = rpts[k * 2 + 3] - ay;
+    const l2 = ex * ex + ey * ey, u = l2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * ex + (y - ay) * ey) / l2)) : 0;
+    const d = Math.hypot(x - ax - ex * u, y - ay - ey * u);
+    if (d < best) { best = d; bk = k; bu = u; }
+  }
+  rseg = bk;
+  rpx = rpts[bk * 2] + (rpts[bk * 2 + 2] - rpts[bk * 2]) * bu;
+  rpy = rpts[bk * 2 + 1] + (rpts[bk * 2 + 3] - rpts[bk * 2 + 1]) * bu;
+  ralong = rcum[bk] + (rcum[bk + 1] - rcum[bk]) * bu;
+  roff = best;
+}
+
+/** the route and the waypoint onto c, whose transform puts (x, y) at its origin in metres (north up, y down) and
+ *  draws k device pixels a metre; b device pixels a CSS pixel */
+function drawRoute(c: OffscreenCanvasRenderingContext2D, x: number, y: number, k: number, b: number): void {
+  if (!dest) return;
+  const sc = scheme!;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  if (rn >= 2) {
+    // from where the player is along it to its end, an edge under a line
+    const path = (): void => {
+      c.beginPath();
+      c.moveTo(rpx - x, y - rpy);
+      for (let n = rseg + 1; n < rn; n++) c.lineTo(rpts[n * 2] - x, y - rpts[n * 2 + 1]);
+    };
+    path();
+    c.setLineDash(NO_DASH);
+    c.strokeStyle = sc.routeEdge;
+    c.lineWidth = (ROUTE_EDGE * b) / k;
+    c.stroke();
+    c.strokeStyle = sc.route;
+    c.lineWidth = (ROUTE_W * b) / k;
+    c.stroke();
+    // off the roads at either end (the player away from it, the waypoint off the road): dotted, thin
+    const ex = rpts[rn * 2 - 2], ey = rpts[rn * 2 - 1];
+    c.setLineDash([(CONNECT_DASH[0] * b) / k, (CONNECT_DASH[1] * b) / k]);
+    c.lineWidth = (2 * b) / k;
+    c.beginPath();
+    if (Math.hypot(dest.x - ex, dest.y - ey) * k > 4 * b) { c.moveTo(ex - x, y - ey); c.lineTo(dest.x - x, y - dest.y); }
+    if (roff * k > 6 * b) { c.moveTo(pose![MM.x] - x, y - pose![MM.y]); c.lineTo(rpx - x, y - rpy); }
+    c.stroke();
+    c.setLineDash(NO_DASH);
+  }
+}
+
+/** the waypoint's pin at device pixel (px, py), r its radius */
+function drawPin(c: OffscreenCanvasRenderingContext2D, px: number, py: number, r: number, b: number): void {
+  const sc = scheme!;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.beginPath();
+  c.arc(px, py, r, 0, Math.PI * 2);
+  c.fillStyle = sc.pin;
+  c.fill();
+  c.lineWidth = 2 * b;
+  c.strokeStyle = sc.pinEdge;
+  c.stroke();
+  c.beginPath();
+  c.arc(px, py, r * 0.32, 0, Math.PI * 2);
+  c.fillStyle = sc.pinEdge;
+  c.fill();
+}
+
+/** the player's arrow at device pixel (px, py), turned by a (rad, clockwise from up); b device pixels a CSS pixel */
+function drawArrow(c: OffscreenCanvasRenderingContext2D, px: number, py: number, a: number, b: number): void {
+  const ca = Math.cos(a) * b, sa = Math.sin(a) * b, sc = scheme!;
+  c.setTransform(ca, sa, -sa, ca, px, py);
+  c.beginPath();
+  c.moveTo(0, -8.5); c.lineTo(6.5, 7); c.lineTo(0, 3.2); c.lineTo(-6.5, 7);
+  c.closePath();
+  c.fillStyle = sc.arrow;
+  c.fill();
+  c.lineWidth = 2;
+  c.lineJoin = 'round';
+  c.strokeStyle = sc.arrowEdge;
+  c.stroke();
+}
+
 // ---------------------------------------------------------------- a frame
 function frame(t: number): void {
   if (!running) return;
   raf(frame);
   const dt = Math.min(0.1, (t - (lastT || t)) / 1000);
   lastT = t;
-  if (!map || !ctx || !pose || !scheme || W <= 0) return;
+  if (!map || !pose || !scheme) return;
+  follow(t);
+  if (bigOpen) { if (bctx && BW > 0) frameBig(); return; }
+  if (!ctx || W <= 0) return;
   const p = pose, force = p[MM.force] > 0;
   // the scale: closer on foot, further out with speed and height (m a CSS pixel), eased
   const target = Math.min(48, Math.max(1.1, 1.1 + p[MM.speed] * 0.045 + Math.max(0, p[MM.agl]) * 0.02));
@@ -195,35 +462,15 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   // the level whose pixels are nearest the screen's (drawn at 0.7 to 1.4 of their size), held for a margin
   const want = Math.log2(devM / 0.5);
   if (Math.abs(want - level) > 0.65) level = Math.max(0, Math.min(LEVELS - 1, Math.round(want)));
-  const lm = 0.5 * 2 ** level, T = TILE * lm;
+  const T = TILE * 0.5 * 2 ** level;
   // the disc: the player at its centre, its rim inset by the north badge's radius so the badge can sit on it
   const b = ratio, cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 8.5 * b, cs = Math.cos(h), sn = Math.sin(h);
-  // the tiles under it (its radius on the map, whichever way it is turned)
+  // the tiles under it (its radius on the map, whichever way it is turned); the missing ones painted first, nearest
+  // the centre first, within 6 ms (one at least)
   const rm = R / k;
   const i0 = Math.floor((x - rm - X0) / T), i1 = Math.floor((x + rm - X0) / T);
   const j0 = Math.floor((y - rm - Y0) / T), j1 = Math.floor((y + rm - Y0) / T);
-  // the missing ones painted first, nearest the centre first, within 6 ms (one at least)
-  wantK.length = 0; wantD.length = 0;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const key = keyOf(level, i, j);
-    if (tiles.has(key)) continue;
-    const ex = X0 + (i + 0.5) * T - x, ey = Y0 + (j + 0.5) * T - y;
-    wantK.push(key); wantD.push(ex * ex + ey * ey);
-  }
-  for (let n = 0; n < wantK.length; n++) {
-    if (n > 0 && performance.now() - t0 > 6) { dirty = true; break; }
-    let b = n;
-    for (let m = n + 1; m < wantK.length; m++) if (wantD[m] < wantD[b]) b = m;
-    const key = wantK[b];
-    wantK[b] = wantK[n]; wantD[b] = wantD[n];
-    const j = (key % 8192) - 4096, i = (Math.floor(key / 8192) % 8192) - 4096;
-    const p0 = performance.now();
-    tiles.set(key, paint(level, i, j));
-    const ms = performance.now() - p0;
-    stats.paints++;
-    stats.paintMs += (ms - stats.paintMs) * 0.1;
-    stats.paintMax = Math.max(stats.paintMax, ms);
-  }
+  if (fill(level, i0, i1, j0, j1, x, y, t0, 6)) dirty = true;
   // the map, turned so the camera looks up the screen, inside the disc
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, W, H);
@@ -236,39 +483,17 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   c.translate(cx, cy);
   c.rotate(-h);
   c.scale(k, k);
-  const over = lm * 0.5;
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const key = keyOf(level, i, j), left = X0 + i * T - x, top = y - (Y0 + (j + 1) * T);
-    const bmp = tiles.get(key);
-    if (bmp) {
-      tiles.delete(key);
-      tiles.set(key, bmp);
-      c.drawImage(bmp, left, top, T + over, T + over);
-      continue;
-    }
-    // a coarser tile's part in its place
-    for (let up = 1; up <= 3 && level + up < LEVELS; up++) {
-      const f = 2 ** up, pi = Math.floor(i / f), pj = Math.floor(j / f), pk = keyOf(level + up, pi, pj), pb = tiles.get(pk);
-      if (!pb) continue;
-      const sub = TILE / f;
-      c.drawImage(pb, (i - pi * f) * sub, (f - 1 - (j - pj * f)) * sub, sub, sub, left, top, T + over, T + over);
-      break;
-    }
-  }
+  lay(c, level, i0, i1, j0, j1, x, y);
+  drawRoute(c, x, y, k, b);
   c.restore();
+  // the waypoint: where it is, or on the rim the way it lies (smaller)
+  if (dest) {
+    const mx = (dest.x - x) * k, my = (y - dest.y) * k, d = Math.hypot(mx, my), lim = R - 7 * b, f = d > lim ? lim / d : 1;
+    drawPin(c, cx + (mx * cs + my * sn) * f, cy + (-mx * sn + my * cs) * f, (f < 1 ? 4.5 : 6) * b, b);
+  }
   // the player: an arrow at the centre, turned by how they face against the camera
-  const a = ph - h, ca = Math.cos(a) * b, sa = Math.sin(a) * b;
-  c.setTransform(ca, sa, -sa, ca, cx, cy);
-  c.beginPath();
-  c.moveTo(0, -8.5); c.lineTo(6.5, 7); c.lineTo(0, 3.2); c.lineTo(-6.5, 7);
-  c.closePath();
+  drawArrow(c, cx, cy, ph - h, b);
   const sc = scheme!;
-  c.fillStyle = sc.arrow;
-  c.fill();
-  c.lineWidth = 2;
-  c.lineJoin = 'round';
-  c.strokeStyle = sc.arrowEdge;
-  c.stroke();
   // the rim
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.beginPath();
@@ -287,20 +512,41 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillText('N', nx, ny + 0.5 * b);
-  // (the least recently drawn tiles go past the bound: never one drawn this frame, the bound is two views' worth)
-  while (tiles.size > cap) {
-    const old = tiles.keys().next().value as number;
-    tiles.get(old)!.close();
-    tiles.delete(old);
-  }
+  evict();
   stats.draws++;
   stats.drawMs += (performance.now() - t0 - stats.drawMs) * 0.1;
   stats.level = level;
   stats.mpp = mpp;
 }
 
-function start(): void {
-  if (running || W <= 0) return;
+/** the full-screen map: north up, where the page says it looks; redrawn when that, the route, the player or a tile
+ *  painted changes */
+function frameBig(): void {
+  const p = pose!, x = p[MM.x], y = p[MM.y], ph = p[MM.heading], devM = bMpp / bRatio;
+  if (!bigDirty && Math.hypot(x - bpx, y - bpy) < devM * 0.5 && Math.abs(ph - bph) < 0.01) return;
+  bpx = x; bpy = y; bph = ph;
+  bigDirty = false;
+  const c = bctx!, t0 = performance.now(), k = 1 / devM, b = bRatio;
+  const want = Math.log2(devM / 0.5);
+  if (Math.abs(want - bLevel) > 0.65) bLevel = Math.max(0, Math.min(LEVELS - 1, Math.round(want)));
+  const T = TILE * 0.5 * 2 ** bLevel, hw = (BW / 2) / k, hh = (BH / 2) / k;
+  const i0 = Math.floor((bx - hw - X0) / T), i1 = Math.floor((bx + hw - X0) / T);
+  const j0 = Math.floor((by - hh - Y0) / T), j1 = Math.floor((by + hh - Y0) / T);
+  if (fill(bLevel, i0, i1, j0, j1, bx, by, t0, 8)) bigDirty = true;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = voidCss;
+  c.fillRect(0, 0, BW, BH);
+  c.setTransform(k, 0, 0, k, BW / 2, BH / 2);
+  lay(c, bLevel, i0, i1, j0, j1, bx, by);
+  // (the route half as wide again as on the minimap: the main roads are wider here)
+  drawRoute(c, bx, by, k, b * 1.5);
+  if (dest) drawPin(c, BW / 2 + (dest.x - bx) * k, BH / 2 + (by - dest.y) * k, 8 * b, b);
+  drawArrow(c, BW / 2 + (x - bx) * k, BH / 2 + (by - y) * k, ph, b * 1.3);
+  evict();
+}
+
+function wake(): void {
+  if (running || (W <= 0 && !bigOpen)) return;
   running = true;
   lastT = 0;
   raf(frame);
@@ -314,6 +560,7 @@ scope.onmessage = (e: MessageEvent<MinimapRequest>) => {
     ctx.imageSmoothingQuality = 'medium';
     pose = new Float32Array(m.pose);
     hz = m.hz;
+    dataRoot = m.dataRoot;
     colour(m.scheme);
     load(m).catch((err: unknown) => post({ type: 'error', message: String(err) }));
   } else if (m.type === 'size') {
@@ -322,15 +569,38 @@ scope.onmessage = (e: MessageEvent<MinimapRequest>) => {
     if (canvas && W > 0) {
       canvas.width = W;
       canvas.height = H;
-      cap = tileCap(W, H);
+      cap = Math.max(cap, tileCap(W, H));
+      if (!bigOpen) cap = tileCap(W, H);
       dirty = true;
-      start();
-    } else running = false;
+      wake();
+    } else if (!bigOpen) running = false;
   } else if (m.type === 'scheme') {
     colour(m.scheme);
+  } else if (m.type === 'route') {
+    dest = m.to;
+    rn = 0; rDrive = -1;
+    if (dest) reroute(performance.now());
+    dirty = true; bigDirty = true;
+  } else if (m.type === 'bigCanvas') {
+    big = m.canvas;
+    bctx = big.getContext('2d', { alpha: false }) as OffscreenCanvasRenderingContext2D;
+  } else if (m.type === 'big') {
+    // open: the tiles' bound takes in its view; shut: its canvas emptied and the bound back to the minimap's
+    bigOpen = m.w > 0;
+    BW = m.w; BH = m.h; bRatio = m.ratio;
+    if (big) { big.width = Math.max(1, BW); big.height = Math.max(1, BH); }
+    if (bctx) bctx.imageSmoothingQuality = 'medium';
+    cap = bigOpen ? tileCap(W, H) + bigTileCap(BW, BH) : tileCap(W, H);
+    if (!bigOpen) { evict(); dirty = true; if (W <= 0) running = false; }
+    bigDirty = true;
+    wake();
+  } else if (m.type === 'bigView') {
+    bx = m.x; by = m.y; bMpp = m.mpp;
+    bigDirty = true;
   } else if (m.type === 'stats') {
     stats.tiles = tiles.size;
     stats.cap = cap;
+    stats.routePts = rn; stats.routeSeg = rseg; stats.routeOff = roff;
     post({ type: 'stats', stats });
   }
 };

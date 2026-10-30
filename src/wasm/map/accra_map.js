@@ -214,6 +214,109 @@ export class MapData {
     }
 }
 if (Symbol.dispose) MapData.prototype[Symbol.dispose] = MapData.prototype.free;
+
+export class Roads {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        RoadsFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_roads_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    edges() {
+        const ret = wasm.roads_edges(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * the next piece of traffic.bin, unpacked: 0 while more is wanted, 1 once the roads are whole (the rest of the
+     * file is not needed), -1 if it is not a lane graph this reads
+     * @param {Uint8Array} b
+     * @returns {number}
+     */
+    feed(b) {
+        const ptr0 = passArray8ToWasm0(b, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.roads_feed(this.__wbg_ptr, ptr0, len0);
+        return ret;
+    }
+    /**
+     * what it holds (bytes)
+     * @returns {number}
+     */
+    held_bytes() {
+        const ret = wasm.roads_held_bytes(this.__wbg_ptr);
+        return ret;
+    }
+    /**
+     * the last route's length (m), and the nodes it settled
+     * @returns {number}
+     */
+    length() {
+        const ret = wasm.roads_length(this.__wbg_ptr);
+        return ret;
+    }
+    constructor() {
+        const ret = wasm.roads_new();
+        this.__wbg_ptr = ret;
+        RoadsFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    nodes() {
+        const ret = wasm.roads_nodes(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    pts_ptr() {
+        const ret = wasm.roads_pts_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * whether the roads are whole
+     * @returns {boolean}
+     */
+    ready() {
+        const ret = wasm.roads_ready(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * a route from (fx, fy) to (tx, ty) (local m): on foot (mode 0), in a vehicle (1: from the road it is on, its way
+     * along a one-way road kept) or for a camera (2: as a vehicle, but from whichever road near it serves best), its
+     * estimate weighted by `weight` (1: the shortest; more: fewer junctions searched, a little longer). Each end may be
+     * on any road within SIDE m of the nearest (the far side of a dual carriageway), the walk to it counted. The number
+     * of points (pts_ptr), 0 when either place has no road within `reach` m or no road joins them
+     * @param {number} fx
+     * @param {number} fy
+     * @param {number} tx
+     * @param {number} ty
+     * @param {number} mode
+     * @param {number} reach
+     * @param {number} weight
+     * @returns {number}
+     */
+    route(fx, fy, tx, ty, mode, reach, weight) {
+        const ret = wasm.roads_route(this.__wbg_ptr, fx, fy, tx, ty, mode, reach, weight);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    visited() {
+        const ret = wasm.roads_visited(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) Roads.prototype[Symbol.dispose] = Roads.prototype.free;
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,
@@ -239,6 +342,9 @@ function __wbg_get_imports() {
 const MapDataFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_mapdata_free(ptr, 1));
+const RoadsFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_roads_free(ptr, 1));
 
 function getStringFromWasm0(ptr, len) {
     return decodeText(ptr >>> 0, len);

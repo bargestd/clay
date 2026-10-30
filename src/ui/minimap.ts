@@ -1,16 +1,20 @@
 // The minimap (Quality.minimap): a round map over the view, bottom left, turned with the camera, the player an arrow
 // at its centre and north a badge on its rim; closer on foot, further out with speed and height. Its colours are a
-// scheme for the day and one for the night (src/ui/minimapSchemes.ts), swapped when the sky turns. It is drawn
-// entirely by its own worker (src/workers/minimap.worker.ts) on an OffscreenCanvas, from the ground and the overview
-// the game has already downloaded. The page's part is a frame's few numbers into shared memory: no canvas call, no
-// message, no allocation.
+// scheme for the day and one for the night (src/ui/minimapColours.json, src/ui/minimapSchemes.ts), swapped when the
+// sky turns. The route to the waypoint (src/ui/waypoint.ts) is drawn on it in yellow-green, and the full-screen map
+// (M: src/ui/bigMap.ts) is drawn from its tiles. It is drawn entirely by its own worker
+// (src/workers/minimap.worker.ts) on an OffscreenCanvas, from the ground and the overview the game has already
+// downloaded, and the roads in traffic.bin once a waypoint is first set. The page's part is a frame's few numbers into
+// shared memory: no canvas call, no message, no allocation.
 import type * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import type { GameMode } from '../game/game';
 import { S, V, VEH_OFF, VEH_REC } from '../game/shared';
 import { memory } from '../stream/memory';
 import { MM, MM_LEN, TILE, tileCap, type MinimapAnswer, type MinimapRequest, type MinimapStats } from './minimapWire';
-import { DAY, DAY_SCHEME, NIGHT, NIGHT_SCHEME, type MinimapScheme } from './minimapSchemes';
+import { DAY, DAY_SCHEME, NIGHT, NIGHT_SCHEME, toScheme, withColours, type PartialColours, type SchemeColours } from './minimapSchemes';
+import { BigMap } from './bigMap';
+import type { WaypointRoute } from './waypoint';
 
 export class Minimap {
   readonly el: HTMLCanvasElement;
@@ -26,6 +30,17 @@ export class Minimap {
   /** once the worker has its data: how long it took (ms), bytes fetched, bytes it holds and its wasm memory, lines, the
    *  ground's cells (m) */
   info: { ms: number; bytes: number; held: number; wasm: number; lines: number; res: number } | null = null;
+  /** once the roads are in (the first waypoint): how long they took (ms), bytes they hold, the worker's wasm memory */
+  roads: { ms: number; held: number; wasm: number } | null = null;
+  /** the last route found: how long it took (ms) and the junctions it looked at */
+  lastRoute: { ms: number; visited: number; length: number } | null = null;
+  /** told of the route to the waypoint (found, or what is left of it) and of arriving */
+  onRoute: (r: WaypointRoute) => void = () => {};
+  onArrive: () => void = () => {};
+  /** the full-screen map (M), once the worker is running */
+  big: BigMap | null = null;
+  /** the waypoint sent before the worker started */
+  private to: { x: number; y: number } | null = null;
 
   /** null where the browser cannot hand a canvas to a worker or share memory with one (no minimap there). The
    *  schemes are the ones `?mmday=` and `?mmnight=` name, else the chosen ones */
@@ -36,7 +51,7 @@ export class Minimap {
   }
 
   private constructor(private readonly q: Quality, private readonly files: { dataRoot: string; ground: string; overview: string },
-    private readonly day: MinimapScheme, private readonly night: MinimapScheme) {
+    private day: SchemeColours, private night: SchemeColours) {
     // (in the page from the start, so the editor moves it into its view with the others: src/editor/GameViewport.tsx)
     const el = document.createElement('canvas');
     el.id = 'minimap';
@@ -58,12 +73,23 @@ export class Minimap {
         console.info(`minimap: ${m.lines} lines, ground at ${m.res} m, ${(m.held / 1048576).toFixed(1)} MB held, in ${m.ms.toFixed(0)} ms`);
       } else if (m.type === 'stats') {
         for (const f of this.asked.splice(0)) f(m.stats);
+      } else if (m.type === 'route') {
+        if (m.visited) this.lastRoute = { ms: m.ms, visited: m.visited, length: m.length };
+        this.onRoute({ ok: m.ok, length: m.length, left: m.left });
+      } else if (m.type === 'arrived') {
+        this.to = null;
+        this.onArrive();
+      } else if (m.type === 'roads') {
+        this.roads = { ms: m.ms, held: m.held, wasm: m.wasm };
+        console.info(`minimap: roads for routes, ${(m.held / 1048576).toFixed(1)} MB held, in ${m.ms.toFixed(0)} ms`);
       } else console.error('minimap', m.message);
     };
     this.worker = w;
     const { q, files } = this;
     this.send({ type: 'init', canvas: off, pose: this.pose.buffer as SharedArrayBuffer, dataRoot: files.dataRoot, ground: files.ground,
-      overview: files.overview, groundRes: q.minimap > 1 ? 10 : 20, hz: q.minimapHz, scheme: this.dark ? this.night : this.day }, [off]);
+      overview: files.overview, groundRes: q.minimap > 1 ? 10 : 20, hz: q.minimapHz, scheme: toScheme(this.dark ? this.night : this.day) }, [off]);
+    if (this.to) this.send({ type: 'route', to: this.to });
+    if (q.bigMap > 0) this.big = new BigMap(q.bigMap, (m, t) => this.send(m, t), () => ({ x: this.pose[MM.x], y: this.pose[MM.y] }));
     new ResizeObserver(([e]) => {
       const ratio = Math.min(devicePixelRatio || 1, q.minimap);
       const W = Math.round(e.contentRect.width * ratio), H = Math.round(e.contentRect.height * ratio);
@@ -81,7 +107,7 @@ export class Minimap {
   update(camera: THREE.Camera, agl: number, vel: THREE.Vector3, game: GameMode | null, night: boolean): void {
     if (night !== this.dark) {
       this.dark = night;
-      this.send({ type: 'scheme', scheme: night ? this.night : this.day });
+      this.send({ type: 'scheme', scheme: toScheme(night ? this.night : this.day) });
     }
     const p = this.pose, q = camera.quaternion;
     // the way the camera looks, flat (looking straight down or up: the way its top points)
@@ -110,6 +136,7 @@ export class Minimap {
       p[MM.heading] = this.heading;
       p[MM.agl] = 0;
       p[MM.speed] = speed;
+      p[MM.drive] = mode === 2 || mode === 3 ? 1 : 0;
     } else {
       this.heading = cam;
       p[MM.x] = camera.position.x;
@@ -117,6 +144,7 @@ export class Minimap {
       p[MM.heading] = cam;
       p[MM.agl] = agl;
       p[MM.speed] = Math.hypot(vel.x, vel.z);
+      p[MM.drive] = 2;
     }
     p[MM.camHeading] = cam;
   }
@@ -128,9 +156,28 @@ export class Minimap {
   /** another scheme by name (the day's or the night's), until the sky next turns: tools/minimapschemes.mjs */
   preview(name: string): boolean {
     const s = DAY[name] ?? NIGHT[name];
-    if (s) this.send({ type: 'scheme', scheme: s });
+    if (s) this.send({ type: 'scheme', scheme: toScheme(s) });
     return !!s;
   }
+
+  /** some parts of the scheme in use (the day's or the night's, whichever is shown) changed, as the colours' JSON
+   *  names them: `__accra.minimap.colours({ route: { line: '#9acd32' } })`; the scheme now in use */
+  colours(d: PartialColours): SchemeColours {
+    const s = withColours(this.dark ? this.night : this.day, d);
+    toScheme(s);                                  // (throws on a ground colour that is not #rrggbb, before anything changes)
+    if (this.dark) this.night = s; else this.day = s;
+    this.send({ type: 'scheme', scheme: toScheme(s) });
+    return s;
+  }
+
+  /** the waypoint (local m) the route is drawn to, or none */
+  route(to: { x: number; y: number } | null): void {
+    this.to = to ? { x: to.x, y: to.y } : null;
+    this.send({ type: 'route', to: this.to });
+  }
+
+  /** the full-screen map open: the view behind it need not be drawn */
+  get covering(): boolean { return this.big?.open === true; }
 
   /** redrawn every frame whether or not the view moved: the measuring tools' worst case */
   force(on: boolean): void { this.pose[MM.force] = on ? 1 : 0; }

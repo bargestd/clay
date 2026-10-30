@@ -49,6 +49,7 @@ import { GameMode } from './game/game';
 import { Picker } from './render/picker';
 import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
 import { Minimap } from './ui/minimap';
+import { waypoint } from './ui/waypoint';
 import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { loadFaces } from './npc/faces';
@@ -116,6 +117,8 @@ interface AccraApi {
   /** the minimap (src/ui/minimap.ts; Quality.minimap), for tools/minimapprof.mjs: its counters, shown or not, redrawn
    *  every frame */
   minimap?: Minimap | null;
+  /** the waypoint (src/ui/waypoint.ts): set, cleared and listened to by game logic and scripts; the minimap routes to it */
+  waypoint: typeof waypoint;
   /** the editor (src/editor), once its chunk has loaded after the city is flyable (not with `harness` or `ui=0`) */
   editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; host?: EditorHost };
   /** traffic: the signal controllers (src/traffic/signals.ts), once signals.json has loaded */
@@ -748,6 +751,39 @@ async function main(): Promise<void> {
   // others; its worker and data once the city is flyable. A frame it costs a few numbers into shared memory
   const minimap = !harness && params.get('ui') !== '0'
     ? Minimap.create(q, { dataRoot: DATA_ROOT, ground: manifest.files.ground, overview: manifest.files.overview }, params) : null;
+  // the waypoint (src/ui/waypoint.ts): the minimap finds and draws the road route to it, follows the player along it and
+  // says when they arrive; K marks the point aimed at (the mouse's, the screen's centre while the game holds the
+  // pointer), M opens the full-screen map
+  if (minimap) {
+    waypoint.subscribe((w, why) => { if (why !== 'route') minimap.route(w); });
+    minimap.onRoute = (r) => waypoint.routed(r);
+    minimap.onArrive = () => waypoint.clear('arrived');
+  }
+  const aim = { x: -1, y: -1 }, aimRay = new THREE.Raycaster(), aimNdc = new THREE.Vector2();
+  canvas.addEventListener('pointermove', (e) => { aim.x = e.clientX; aim.y = e.clientY; }, { passive: true });
+  const markWaypoint = (): void => {
+    const r = canvas.getBoundingClientRect(), centre = document.pointerLockElement === canvas || aim.x < 0;
+    aimNdc.set(centre ? 0 : ((aim.x - r.left) / r.width) * 2 - 1, centre ? 0 : -((aim.y - r.top) / r.height) * 2 + 1);
+    aimRay.setFromCamera(aimNdc, camera);
+    // the ground (or the sea) along the ray, as the editor's brushes find it: steps of 2% of the way, then halved; no
+    // draw and no read-back (the picker's cost 17 ms), buildings passed through (a waypoint wants the ground)
+    const { origin: o, direction: d } = aimRay.ray;
+    const below = (k: number) => o.y + d.y * k <= Math.max(terrain.heightAt(o.x + d.x * k, -(o.z + d.z * k)), 0);
+    let s = d.y < 0 && o.y > 700 ? (o.y - 700) / -d.y : 0, at = -1;
+    for (let i = 0; i < 600 && s < 40000 && at < 0 && !below(0); i++) {
+      const next = s + Math.max(1, s * 0.02);
+      if (below(next)) {
+        let a = s, b = next;
+        for (let k = 0; k < 20 && b - a > 0.05; k++) { const m = (a + b) / 2; if (below(m)) b = m; else a = m; }
+        at = b;
+      }
+      s = next;
+    }
+    // (at the sky, or at the waypoint: cleared)
+    const w = waypoint.get(), x = o.x + d.x * at, y = -(o.z + d.z * at);
+    if (at < 0 || (w && Math.hypot(w.x - x, w.y - y) < 25)) waypoint.clear();
+    else waypoint.set(x, y);
+  };
   // text placed in the editor (Clay's Text): labels of their own in the same pool, no draw
   labels.setTexts(worldEdits.data.texts ?? []);
   // labels: one switch (L, or the Debug drop-up) and the kinds shown; remembered per browser ('accra.labels' held the
@@ -813,6 +849,9 @@ async function main(): Promise<void> {
     if (code === 'KeyV' && !editor) life?.setDrivers(!life.drivers);
     if (code === 'KeyT') void api.editor?.setOpen(!api.editor.open);
     if (code === 'KeyG' && game && !editor) { if (game.running) game.stop(); else play(); }
+    // (the waypoint where the view is aimed; the full-screen map: src/ui/waypoint.ts, src/ui/bigMap.ts)
+    if (code === 'KeyK' && !editor) markWaypoint();
+    if (code === 'KeyM' && !editor) minimap?.big?.toggle();
     // (the overlays: the panel at the top and, in play, the status bar)
     if (code === 'KeyU') setHud(!hudOn);
   };
@@ -883,7 +922,7 @@ async function main(): Promise<void> {
   }).catch((e: unknown) => console.error('ground', e));
 
   const api: AccraApi = {
-    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting, roadUniforms, minimap,
+    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting, roadUniforms, minimap, waypoint,
     get water() { return ocean; },
     get gpuSea() { return gpuSea; },
     get seaNote() { return seaNote; },
@@ -1504,10 +1543,12 @@ async function main(): Promise<void> {
     terrainR?.setWater(inlandFrame ? inlandFrame.ocean.texture : null, seaSize.x, seaSize.y, inlandFrame?.ocean.gain ?? 1, camera);
     gpuTimer.begin();
     const r0 = performance.now();
-    if (lighting) lighting.render(sdt); else renderer.render(scene, camera);
+    // (not while the full-screen map covers the view: the last frame stays under it, src/ui/bigMap.ts)
+    const covered = minimap?.covering === true;
+    if (!covered) { if (lighting) lighting.render(sdt); else renderer.render(scene, camera); }
     // the editor's gizmo, outlines and handles over the finished frame (in the scene the sea's composite painted over
     // them): nothing while the editor is shut (it shows the overlay while editing)
-    if (overlay.visible && overlay.children.length) {
+    if (!covered && overlay.visible && overlay.children.length) {
       const ac = renderer.autoClear;
       renderer.autoClear = false;
       renderer.setRenderTarget(null);

@@ -1,9 +1,11 @@
 // What the minimap costs (src/ui/minimap.ts, Quality.minimap), with the page's own UI (the bench and tools/profile.mjs
 // load the page as `harness`, which has no minimap). Uncapped Chromium on the real GPU, 1920 x 1080:
 //  1. one page, interleaved rounds at each pose: the minimap hidden (its worker's frames stop), shown with the view
-//     still (nothing redrawn), shown redrawn every frame (its worst case, the view moving or turning all the time), and
+//     still (nothing redrawn), shown redrawn every frame (its worst case, the view moving or turning all the time),
 //     shown with its colours swapped every 20 frames (the day's and the night's scheme: every tile in view painted
-//     again); the median, p90 and p99 of 300 frame intervals, and the worker's counters;
+//     again), redrawn every frame with a route to a waypoint 4 km off drawn on it (src/ui/waypoint.ts), and the
+//     full-screen map open (M: the view behind it not drawn); the median, p90 and p99 of 300 frame intervals, and the
+//     worker's counters;
 //  2. the page's own call a frame (Minimap.update), timed over 200,000 calls;
 //  3. pages loaded with ?qset=minimap:0 and without, in turn (--loads pairs): the whole of it, the worker included.
 // --shots=dir saves the minimap (and the view) at each pose.
@@ -56,7 +58,7 @@ try {
   const info = await page.evaluate(() => window.__accra.minimap.info);
   console.log(`minimap ready in ${info.ms.toFixed(0)} ms: ${info.lines} lines, ground at ${info.res} m, ${(info.held / 1048576).toFixed(1)} MB held in the worker's wasm memory of ${(info.wasm / 1048576).toFixed(1)}, ${(info.bytes / 1048576).toFixed(1)} MB read (cache)`);
   const VARIANTS = { hidden: { shown: false, force: false }, still: { shown: true, force: false }, redraw: { shown: true, force: true },
-    swap: { shown: true, force: false, flip: true } };
+    swap: { shown: true, force: false, flip: true }, route: { shown: true, force: true, route: true }, map: { shown: true, force: false, map: true } };
   for (const [pose, p] of Object.entries(POSES)) {
     await settle(page, p);
     if (shots) {
@@ -68,9 +70,21 @@ try {
     }
     const res = {};
     for (let r = 0; r < rounds; r++) for (const [name, v] of Object.entries(VARIANTS)) {
-      await page.evaluate((v) => { window.__accra.minimap.shown = v.shown; window.__accra.minimap.force(v.force); }, v);
+      // (the waypoint 4 km off on a bearing of 135 deg from where the view is; the map opened and shut)
+      await page.evaluate(async ([v, p]) => {
+        const a = window.__accra, mm = a.minimap;
+        mm.shown = v.shown; mm.force(v.force);
+        if (v.route && !a.waypoint.get()) {
+          a.waypoint.set(p[0] + 2828, p[1] - 2828);
+          for (let k = 0; k < 100 && !a.waypoint.route; k++) await new Promise((r) => setTimeout(r, 50));
+        } else if (!v.route) a.waypoint.clear();
+        if (v.map) mm.big?.show(); else mm.big?.hide();
+      }, [v, p]);
       (res[name] ??= []).push(await sample(page, !!v.flip));
     }
+    await page.evaluate(() => { window.__accra.minimap.big?.hide(); window.__accra.waypoint.clear(); });
+    const rt = await page.evaluate(() => ({ last: window.__accra.minimap.lastRoute, roads: window.__accra.minimap.roads }));
+    if (rt.last) console.log(`  route: ${rt.last.length.toFixed(0)} m found in ${rt.last.ms.toFixed(2)} ms, ${rt.last.visited} junctions; roads ${rt.roads ? `${rt.roads.ms.toFixed(0)} ms, ${(rt.roads.held / 1048576).toFixed(1)} MB, wasm ${(rt.roads.wasm / 1048576).toFixed(1)} MB` : '-'}`);
     await page.evaluate(() => { window.__accra.minimap.shown = true; window.__accra.minimap.force(false); });
     const st = await page.evaluate(() => window.__accra.minimap.stats());
     console.log(`${pose} (${p.join(', ')}):`);
