@@ -1,10 +1,11 @@
-// npm run wasm [-- gen|sim|veg]: build the Rust crates (simd128) with wasm-bindgen --target web and wasm-opt -O3:
+// npm run wasm [-- gen|sim|veg|phys|audio|map]: build the Rust crates (simd128) with wasm-bindgen --target web and wasm-opt -O3:
 //   wasm/accra-gen -> src/wasm/pkg      geometry kernels, loaded by the generation workers
 //   wasm/accra-sim -> src/wasm/sim      street life (vehicles, people, dogs, birds), loaded by the simulation worker
 //   wasm/accra-veg -> src/wasm/veg      vegetation: which plants are drawn at which level of detail, on the main thread
 //   wasm/accra-phys -> src/wasm/phys    the game: physics (Rapier), vehicles, characters, ragdolls; loaded by the game worker
 //   wasm/accra-audio -> src/wasm/audio  engines, impacts and voices, run in an AudioWorklet: no wasm-bindgen (its glue needs
 //                                       a TextDecoder the worklet has not), the plain module only
+//   wasm/accra-map -> src/wasm/map      the minimap: the ground and the overview's lines, painted a tile at a time in its worker
 // Separate modules, so each user downloads and compiles only the one it runs.
 import { execSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, statSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { join } from 'node:path';
 const ROOT = new URL('..', import.meta.url).pathname;
 const CRATES = { gen: ['wasm/accra-gen', 'src/wasm/pkg', 'accra_gen'], sim: ['wasm/accra-sim', 'src/wasm/sim', 'accra_sim'],
   veg: ['wasm/accra-veg', 'src/wasm/veg', 'accra_veg'], phys: ['wasm/accra-phys', 'src/wasm/phys', 'accra_phys'],
-  audio: ['wasm/accra-audio', 'src/wasm/audio', 'accra_audio', 'raw'] };
+  audio: ['wasm/accra-audio', 'src/wasm/audio', 'accra_audio', 'raw'], map: ['wasm/accra-map', 'src/wasm/map', 'accra_map'] };
 const run = (cmd, opts = {}) => execSync(cmd, { stdio: 'inherit', ...opts });
 const want = process.argv.slice(2).filter((a) => a in CRATES);
 

@@ -48,6 +48,7 @@ import { MouseNav } from './camera/mouseNav';
 import { GameMode } from './game/game';
 import { Picker } from './render/picker';
 import { ALL_LABEL_KINDS, Labels, type NamesData } from './ui/labels';
+import { Minimap } from './ui/minimap';
 import { measureView, viewRect } from './ui/viewport';
 import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { loadFaces } from './npc/faces';
@@ -112,6 +113,9 @@ interface AccraApi {
   seaNote: string;
   /** roads upgrade: placed structures and the labels, for scripted checks (the toolbox is the editor now) */
   roads?: { structures: Structures; labels: Labels };
+  /** the minimap (src/ui/minimap.ts; Quality.minimap), for tools/minimapprof.mjs: its counters, shown or not, redrawn
+   *  every frame */
+  minimap?: Minimap | null;
   /** the editor (src/editor), once its chunk has loaded after the city is flyable (not with `harness` or `ui=0`) */
   editor?: { setOpen(on: boolean): Promise<void>; open: boolean; store?: unknown; host?: EditorHost };
   /** traffic: the signal controllers (src/traffic/signals.ts), once signals.json has loaded */
@@ -740,6 +744,10 @@ async function main(): Promise<void> {
   cam.bindTouch($('touch'));
   const labels = new Labels($('labels'), places, terrain);
   labelsRef = labels;
+  // the minimap (src/ui/minimap.ts; Quality.minimap): its canvas now, so the editor takes it into its view with the
+  // others; its worker and data once the city is flyable. A frame it costs a few numbers into shared memory
+  const minimap = !harness && params.get('ui') !== '0'
+    ? Minimap.create(q, { dataRoot: DATA_ROOT, ground: manifest.files.ground, overview: manifest.files.overview }) : null;
   // text placed in the editor (Clay's Text): labels of their own in the same pool, no draw
   labels.setTexts(worldEdits.data.texts ?? []);
   // labels: one switch (L, or the Debug drop-up) and the kinds shown; remembered per browser ('accra.labels' held the
@@ -816,6 +824,7 @@ async function main(): Promise<void> {
   let readyResolve!: () => void;
   const ready = new Promise<void>((r) => (readyResolve = r));
   if (game && q.game) void ready.then(() => game.start());
+  if (minimap) void ready.then(() => minimap.start());
   // (the street lights', signals' and shelters' textures, the kit's, once the city is flyable: src/render/streetLights.ts)
   if (streetLights || shelters || gates || shopGates) void ready.then(() => kitTextures(renderer, q.kitTex));
   // road textures load after the city is flyable: from the air the flat colours read the same
@@ -874,7 +883,7 @@ async function main(): Promise<void> {
   }).catch((e: unknown) => console.error('ground', e));
 
   const api: AccraApi = {
-    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting, roadUniforms,
+    ready, flyableMs: null, flyableBytes: null, gpu: gpuName, roadTextures, lighting, roadUniforms, minimap,
     get water() { return ocean; },
     get gpuSea() { return gpuSea; },
     get seaNote() { return seaNote; },
@@ -1299,6 +1308,8 @@ async function main(): Promise<void> {
     const p = camera.position;
     // (over the sea the water is the ground: the bed shelves away below it)
     const ground = Math.max(terrain.heightAt(p.x, -p.z), 0);
+    // the minimap: where the view is, into shared memory (its worker draws it)
+    minimap?.update(camera, p.y - ground, camVel, game);
     // near plane follows the height above ground: 25 cm at eye level (kerbs, drains), 2 m from the air (depth precision)
     const near = Math.min(2, Math.max(0.2, (p.y - ground) * 0.12));
     if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }

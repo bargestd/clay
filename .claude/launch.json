@@ -378,6 +378,20 @@
       ],
       "port": 5207,
       "autoPort": false
+    },
+    {
+      "name": "accra-minimap",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5231",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5231,
+      "autoPort": false
     }
   ]
 }

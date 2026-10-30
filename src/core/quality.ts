@@ -687,6 +687,18 @@ export interface Quality {
    *  preset): shards at most at once, the oldest go first, 0 none. One instanced draw of three vertices a shard, a few
    *  pixels each, only while any lies (a minute after a crash); 48 B a shard */
   gameShards: number;
+  /** the minimap (src/ui/minimap.ts): bottom left, turned with the camera, closer on foot and further out with speed
+   *  and height. Drawn by its own worker on an OffscreenCanvas (src/workers/minimap.worker.ts, wasm/accra-map) as 256 px
+   *  tiles painted from the ground classes and the overview's lines, which the game has already downloaded (read again
+   *  from the browser's cache once the city is flyable; no download of its own but its 29 kB module). The value is its
+   *  canvas's pixel ratio at most (the screen's caps it); 1 or less keeps the ground at 20 m instead of 10, a quarter of
+   *  the worker's ground. 0 = none: no worker, no canvas, nothing a frame. The page's part is a few numbers into shared
+   *  memory a frame; the tiles kept are two views' worth at its size, 256 kB each (Low 6 MB, Medium 8, High and Ultra
+   *  12.5 at most) */
+  minimap: number;
+  /** the minimap's redraws a second at most, 0 = with the screen; it redraws only when the view has moved, turned or
+   *  zoomed */
+  minimapHz: number;
 }
 
 const PRESETS: Record<PresetName, Quality> = {
@@ -703,6 +715,7 @@ const PRESETS: Record<PresetName, Quality> = {
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128,
+    minimap: 1, minimapHz: 30,
   },
   medium: {
     preset: 'medium', pixelRatioCap: 1.5, minLoadRadius: 2000, maxLoadRadius: 4500, workers: 3, nightTexWidth: 2048, nightWindow: 768,
@@ -717,6 +730,7 @@ const PRESETS: Record<PresetName, Quality> = {
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256,
+    minimap: 1.5, minimapHz: 60,
   },
   high: {
     preset: 'high', pixelRatioCap: 1.75, minLoadRadius: 2300, maxLoadRadius: 6000, workers: 4, nightTexWidth: 3072, nightWindow: 1536,
@@ -731,6 +745,7 @@ const PRESETS: Record<PresetName, Quality> = {
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512,
+    minimap: 2, minimapHz: 0,
   },
   ultra: {
     preset: 'ultra', pixelRatioCap: 2, minLoadRadius: 2600, maxLoadRadius: 8000, workers: 6, nightTexWidth: 4096, nightWindow: 2048,
@@ -745,6 +760,7 @@ const PRESETS: Record<PresetName, Quality> = {
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024,
+    minimap: 2, minimapHz: 0,
   },
 };
 

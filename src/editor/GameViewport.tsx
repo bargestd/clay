@@ -1,5 +1,5 @@
 // Clay's viewport, holding the game's own canvas instead of an R3F one. On mount it moves the canvas, the label
-// layer, the HUD, the perf overlay and the touch buttons into the viewport's box, so the docks shrink the view rather
+// layer, the HUD, the perf overlay, the touch buttons and the minimap into the viewport's box, so the docks shrink the view rather
 // than cover it, and from then on tells the game whenever that box changes size. It also installs the editor's mouse
 // (src/editor/interaction.ts), the sync of entities to the game (src/editor/sync.ts) and the hooks Clay's own code
 // reaches the viewport through (`__gwmPick`, the zoom API behind its "Frame selection" rows), gives the canvas
@@ -33,7 +33,7 @@ export default function GameViewport() {
     const box = ref.current?.parentElement;
     if (!box) return;
     const h = host();
-    for (const id of ['c', 'labels', 'top', 'touch', 'perf']) {
+    for (const id of ['c', 'labels', 'top', 'touch', 'perf', 'minimap']) {
       const el = document.getElementById(id);
       if (el) box.appendChild(el);
     }

@@ -147,3 +147,15 @@ body.harness #toolbox { display: none; }
   #hud { min-width: 0; max-width: 58vw; }
 }
 body.harness #top, body.harness #touch { display: none; }
+/* the minimap (src/ui/minimap.ts), drawn by its own worker; nothing over or on it that filters (a filter or blur over
+   the canvas makes Chromium composite the whole frame through a pass of its own: see .panel). Above the editor's
+   status bar while U shows it; hidden while editing */
+#minimap {
+  position: fixed; z-index: 3; pointer-events: none; display: block;
+  left: calc(env(safe-area-inset-left, 0px) + 14px); bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  width: clamp(140px, 12.5vw, 210px); aspect-ratio: 1;
+}
+.viewport-host > #minimap { position: absolute; }
+body.overlays #minimap { bottom: calc(env(safe-area-inset-bottom, 0px) + 48px); }
+.editor.editing .viewport-host > #minimap { display: none; }
+@media (max-width: 640px) { #minimap { width: 120px; } }

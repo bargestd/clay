@@ -1,0 +1,125 @@
+// The minimap (Quality.minimap): a round map over the view, bottom left, turned with the camera, the player an arrow
+// at its centre and north a badge on its rim; closer on foot, further out with speed and height. It is drawn entirely by its own worker
+// (src/workers/minimap.worker.ts) on an OffscreenCanvas, from the ground and the overview the game has already
+// downloaded. The page's part is a frame's few numbers into shared memory: no canvas call, no message, no allocation.
+import type * as THREE from 'three';
+import type { Quality } from '../core/quality';
+import type { GameMode } from '../game/game';
+import { S, V, VEH_OFF, VEH_REC } from '../game/shared';
+import { memory } from '../stream/memory';
+import { MM, MM_LEN, TILE, tileCap, type MinimapAnswer, type MinimapRequest, type MinimapStats } from './minimapWire';
+
+export class Minimap {
+  readonly el: HTMLCanvasElement;
+  private readonly pose = new Float32Array(new SharedArrayBuffer(MM_LEN * 4));
+  private worker: Worker | null = null;
+  /** the player's heading, held while they stand still */
+  private heading = 0;
+  /** what is registered with the GPU memory estimate: the tiles kept at most and the canvas */
+  private bytes = 0;
+  private asked: ((s: MinimapStats) => void)[] = [];
+  /** once the worker has its data: how long it took (ms), bytes fetched, bytes it holds and its wasm memory, lines, the
+   *  ground's cells (m) */
+  info: { ms: number; bytes: number; held: number; wasm: number; lines: number; res: number } | null = null;
+
+  /** null where the browser cannot hand a canvas to a worker or share memory with one (no minimap there) */
+  static create(q: Quality, files: { dataRoot: string; ground: string; overview: string }): Minimap | null {
+    if (q.minimap <= 0 || !globalThis.crossOriginIsolated || !('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return null;
+    return new Minimap(q, files);
+  }
+
+  private constructor(private readonly q: Quality, private readonly files: { dataRoot: string; ground: string; overview: string }) {
+    // (in the page from the start, so the editor moves it into its view with the others: src/editor/GameViewport.tsx)
+    const el = document.createElement('canvas');
+    el.id = 'minimap';
+    el.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(el);
+    this.el = el;
+  }
+
+  /** the worker and its data, once the city is flyable; its size whenever the canvas's changes (0 while hidden: the
+   *  worker's frames stop) */
+  start(): void {
+    if (this.worker) return;
+    const off = this.el.transferControlToOffscreen();
+    const w = new Worker(new URL('../workers/minimap.worker.ts', import.meta.url), { type: 'module', name: 'minimap' });
+    w.onmessage = (e: MessageEvent<MinimapAnswer>) => {
+      const m = e.data;
+      if (m.type === 'ready') {
+        this.info = { ms: m.ms, bytes: m.bytes, held: m.held, wasm: m.wasm, lines: m.lines, res: m.res };
+        console.info(`minimap: ${m.lines} lines, ground at ${m.res} m, ${(m.held / 1048576).toFixed(1)} MB held, in ${m.ms.toFixed(0)} ms`);
+      } else if (m.type === 'stats') {
+        for (const f of this.asked.splice(0)) f(m.stats);
+      } else console.error('minimap', m.message);
+    };
+    this.worker = w;
+    const { q, files } = this;
+    this.send({ type: 'init', canvas: off, pose: this.pose.buffer as SharedArrayBuffer, dataRoot: files.dataRoot, ground: files.ground,
+      overview: files.overview, groundRes: q.minimap > 1 ? 10 : 20, hz: q.minimapHz }, [off]);
+    new ResizeObserver(([e]) => {
+      const ratio = Math.min(devicePixelRatio || 1, q.minimap);
+      const W = Math.round(e.contentRect.width * ratio), H = Math.round(e.contentRect.height * ratio);
+      this.send({ type: 'size', w: W, h: H, ratio });
+      if (W > 0) {
+        memory.remove('minimap', this.bytes);
+        this.bytes = tileCap(W, H) * TILE * TILE * 4 + W * H * 4 * 2;
+        memory.add('minimap', this.bytes);
+      }
+    }).observe(this.el);
+  }
+
+  /** once a frame: where the view is and which way it faces, how high and fast. The player's place while the game's
+   *  camera follows them, else the camera's */
+  update(camera: THREE.Camera, agl: number, vel: THREE.Vector3, game: GameMode | null): void {
+    const p = this.pose, q = camera.quaternion;
+    // the way the camera looks, flat (looking straight down or up: the way its top points)
+    let fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y));
+    if (fx * fx + fz * fz < 0.04) {
+      const s = -2 * (q.y * q.z - q.w * q.x) < 0 ? 1 : -1;
+      fx = 2 * (q.x * q.y - q.w * q.z) * s;
+      fz = 2 * (q.y * q.z + q.w * q.x) * s;
+    }
+    const cam = Math.atan2(fx, -fz);
+    const snap = game && game.running && game.view === 'game' ? game.snapshot : null;
+    if (snap && snap[S.mode] > 0) {
+      const vx = snap[S.focusVx], vz = snap[S.focusVz], speed = Math.hypot(vx, vz), mode = snap[S.mode];
+      if (mode === 2 || mode === 3) {
+        // driving or riding: the way the vehicle's nose points (its +x)
+        for (let v = 0, n = snap[S.nVeh]; v < n; v++) {
+          const o = VEH_OFF + v * VEH_REC;
+          if ((snap[o + V.flags] & 4) === 0) continue;
+          const x = snap[o + 3], y = snap[o + 4], z = snap[o + 5], w = snap[o + 6];
+          this.heading = Math.atan2(1 - 2 * (y * y + z * z), -2 * (x * z - w * y));
+          break;
+        }
+      } else if (speed > 0.6) this.heading = Math.atan2(vx, -vz);
+      p[MM.x] = snap[S.focusX];
+      p[MM.y] = -snap[S.focusZ];
+      p[MM.heading] = this.heading;
+      p[MM.agl] = 0;
+      p[MM.speed] = speed;
+    } else {
+      this.heading = cam;
+      p[MM.x] = camera.position.x;
+      p[MM.y] = -camera.position.z;
+      p[MM.heading] = cam;
+      p[MM.agl] = agl;
+      p[MM.speed] = Math.hypot(vel.x, vel.z);
+    }
+    p[MM.camHeading] = cam;
+  }
+
+  /** shown or not (the worker's frames stop while it is hidden) */
+  set shown(on: boolean) { this.el.style.display = on ? '' : 'none'; }
+  get shown(): boolean { return this.el.style.display !== 'none'; }
+
+  /** redrawn every frame whether or not the view moved: the measuring tools' worst case */
+  force(on: boolean): void { this.pose[MM.force] = on ? 1 : 0; }
+
+  /** the worker's counters (tools/minimapprof.mjs) */
+  stats(): Promise<MinimapStats> {
+    return new Promise((resolve) => { this.asked.push(resolve); this.send({ type: 'stats' }); });
+  }
+
+  private send(m: MinimapRequest, t: Transferable[] = []): void { this.worker?.postMessage(m, t); }
+}
