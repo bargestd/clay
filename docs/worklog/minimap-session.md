@@ -167,10 +167,16 @@ aimed at the view, by Route to in the search, and by a click on a full-screen ma
   foot (plus half the height above ground) for 0.9 s, and moved 10 m since, it is found again (not more than every
   1.5 s); between walking and driving, found again; within 30 m (12 on foot), low, arrived: the waypoint is cleared.
   What is left is told every half second.
-- **Drawn**: from where the player is along it to its end, an edge under a yellow-green line (4 and 7 CSS px; half
-  as wide again on the full-screen map); dotted where the player or the waypoint is off the roads; the pin.
+- **Drawn** (as Kobina showed, 30 Oct night: "thick and going from src to dest... the only break (with a
+  radial/circular fade out) should be around current position indicator... the indicator should be on top"): the
+  whole route, from where it was found to the waypoint, so the trail runs on behind the arrow; a flat yellow-green
+  line 8 CSS px wide, no edge (a third wider on the full-screen map); round the arrow it fades out in a circle, clear
+  within 11 px and whole from 30 (a radial gradient as the stroke's colour: one stroke, no layer); the arrow and the
+  pin on top; dotted, faded the same, where the player or the waypoint is off the roads. The path is laid in metres
+  under the map's transform and stroked in device pixels, so widths and fade are the screen's. A route found again
+  (off it, or between walking and driving) starts where the player is then.
 - **Colours** are now the JSON (`src/ui/minimapColours.json`), parts by name; the route is `route.line` /
-  `route.edge`, the pin `pin.fill` / `pin.edge` (`#a8e532` in every scheme). `__accra.minimap.colours({...})` lays a
+  `route.edge` (`"none"` in every scheme: no edge), the pin `pin.fill` / `pin.edge` (`#a8e532` in every scheme). `__accra.minimap.colours({...})` lays a
   change over the scheme shown (a ground colour that is not `#rrggbb` is refused before anything changes).
 - `Quality.bigMap` (new): the full-screen map's pixel ratio at most, 0 none. Low, Medium, High 1; Ultra 1.5.
 
@@ -189,6 +195,10 @@ aimed at the view, by Route to in the search, and by a click on a full-screen ma
   view drawn) and with vsync it holds the screen's rate (16.7 ms in headless): uncapped headless Chromium paces
   frames that draw no WebGL itself. Not a cost.
 - Pages off/on at bench (High): 12.82 / 13.09 ms, the "on" rounds 13.09 and 12.69: within spread.
+- The trail (whole route, faded round the arrow), same tool, High: `route` against `redraw` bench 9.32 / 9.03
+  (rounds 2 and 3: 9.32, 8.87 / 9.03, 8.88), street 9.18 / 9.18, air 10.94 / 10.86 ms; air again over 5 rounds
+  14.50 / 14.14 with rounds 2 to 5 within 0.2 of each other and p99 19.52 / 19.51 (a first run's air p99 of 22 was
+  the machine: load average 4 to 7.5 during it). The worker's redraw 0.16 to 0.64 ms.
 - Main thread: `Minimap.update` 0.055 us a call; a K press 0.07 ms (median of 12, 0.39 at most).
 - Download: the module 13.2 -> 22.2 kB gzipped. traffic.bin is street life's (on every preset), so in the shipped
   build the route reads it from the browser's cache; on the dev server it is read again.

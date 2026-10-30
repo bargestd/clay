@@ -7,7 +7,7 @@
 //   roads      motorway (and trunk), primary (and secondary), tertiary, residential (and unclassified), service (and
 //              tracks), paths (footways: not drawn today)
 //   railways, runways
-//   route      the route to the waypoint: its line and the edge round it; pin: the waypoint
+//   route      the route to the waypoint: its line and the edge round it ("none": no edge); pin: the waypoint
 //   player     the arrow; north: the badge on the rim and its letter; rim
 // Lines, markers and the rim take any CSS colour; the ground's are "#rrggbb". `?mmday=` and `?mmnight=` try another
 // scheme by name; `__accra.minimap.colours({...})` lays a scheme's parts over the one shown (tools, look-dev).

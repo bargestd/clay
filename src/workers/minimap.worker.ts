@@ -48,9 +48,11 @@ const MASK = Array.from({ length: LEVELS }, (_, l) => STYLES.reduce((m, s, g) =>
 /** the widest line (m: a runway), for how far past a tile's edge its lines are taken */
 const WIDEST = 60;
 const NO_DASH: number[] = [];
+/** the dotted links off the roads (CSS pixels: dash, gap) */
 const CONNECT_DASH = [2, 3];
-/** the route: its width and its edge's (CSS pixels) */
-const ROUTE_W = 4, ROUTE_EDGE = 7;
+/** the route: its width and its edge's, when the scheme gives it one (CSS pixels); round the player's arrow it fades
+ *  out, clear within FADE_IN of it and whole from FADE_OUT */
+const ROUTE_W = 8, ROUTE_EDGE = 11, FADE_IN = 11, FADE_OUT = 30;
 
 // ---------------------------------------------------------------- state
 let canvas: OffscreenCanvas | null = null;
@@ -60,9 +62,12 @@ let hz = 0;
 let dataRoot = '';
 let map: MapData | null = null;
 let mem: WebAssembly.Memory | null = null;
-/** the colours drawn with, and what lies off the map as CSS */
+/** the colours drawn with, and what lies off the map as CSS; the route's and its edge's at no opacity (the fade round
+ *  the arrow; edge null: none) */
 let scheme: MinimapScheme | null = null;
-let voidCss = '#000';
+let voidCss = '#000', routeClear = 'rgba(0,0,0,0)', edgeClear: string | null = null;
+/** CSS colours read back as the canvas has them (#rrggbb or rgba(...)) */
+let parse: OffscreenCanvasRenderingContext2D | null = null;
 /** the ground's bounds (local m) and its cells kept */
 let X0 = 0, Y0 = 0, Y1 = 0, res = 10;
 /** the canvas (device pixels) and its pixels a CSS pixel */
@@ -171,12 +176,25 @@ async function loadRoads(): Promise<void> {
 function colour(s: MinimapScheme): void {
   scheme = s;
   voidCss = `rgb(${s.void.join(',')})`;
+  routeClear = clear(s.route) ?? routeClear;
+  edgeClear = s.routeEdge === 'none' || s.routeEdge === 'transparent' ? null : clear(s.routeEdge);
   if (!map) return;
   map.set_palette(new Uint8Array(s.land), new Uint8Array(s.built), new Uint8Array(s.void), 0.15, 0.6);
   for (const b of tiles.values()) b.close();
   tiles.clear();
   dirty = true;
   bigDirty = true;
+}
+
+/** a CSS colour at no opacity (null if the canvas does not read it as one) */
+function clear(css: string): string | null {
+  parse ??= new OffscreenCanvas(1, 1).getContext('2d') as OffscreenCanvasRenderingContext2D;
+  parse.fillStyle = '#010203';
+  parse.fillStyle = css;
+  const v = String(parse.fillStyle);
+  if (v === '#010203' && css.toLowerCase() !== '#010203') return null;
+  if (v.startsWith('#')) return `rgba(${parseInt(v.slice(1, 3), 16)},${parseInt(v.slice(3, 5), 16)},${parseInt(v.slice(5, 7), 16)},0)`;
+  return v.replace(/,\s*[\d.]+\)$/, ',0)');
 }
 
 // ---------------------------------------------------------------- a tile
@@ -367,38 +385,55 @@ function project(x: number, y: number): void {
   roff = best;
 }
 
-/** the route and the waypoint onto c, whose transform puts (x, y) at its origin in metres (north up, y down) and
- *  draws k device pixels a metre; b device pixels a CSS pixel */
-function drawRoute(c: OffscreenCanvasRenderingContext2D, x: number, y: number, k: number, b: number): void {
-  if (!dest) return;
+/** the route onto c, whose transform puts (x, y) at its origin in metres (north up, y down) and draws k device pixels
+ *  a metre: the whole of it, from where it was found to the waypoint, a thick line (and its edge, if the scheme has
+ *  one) faded out round the player's arrow at device pixel (px, py); dotted where the player or the waypoint is off
+ *  the roads. b device pixels a CSS pixel, f the line's size against the minimap's. The path is laid in metres, then
+ *  stroked in device pixels, so the widths and the fade are the screen's */
+function drawRoute(c: OffscreenCanvasRenderingContext2D, x: number, y: number, k: number, b: number, px: number, py: number, f: number): void {
+  if (!dest || rn < 2) return;
   const sc = scheme!;
+  c.beginPath();
+  c.moveTo(rpts[0] - x, y - rpts[1]);
+  for (let n = 1; n < rn; n++) c.lineTo(rpts[n * 2] - x, y - rpts[n * 2 + 1]);
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  if (rn >= 2) {
-    // from where the player is along it to its end, an edge under a line
-    const path = (): void => {
-      c.beginPath();
-      c.moveTo(rpx - x, y - rpy);
-      for (let n = rseg + 1; n < rn; n++) c.lineTo(rpts[n * 2] - x, y - rpts[n * 2 + 1]);
-    };
-    path();
-    c.setLineDash(NO_DASH);
-    c.strokeStyle = sc.routeEdge;
-    c.lineWidth = (ROUTE_EDGE * b) / k;
+  c.setLineDash(NO_DASH);
+  if (edgeClear) {
+    c.strokeStyle = faded(c, sc.routeEdge, edgeClear, px, py, b * f);
+    c.lineWidth = ROUTE_EDGE * b * f;
     c.stroke();
-    c.strokeStyle = sc.route;
-    c.lineWidth = (ROUTE_W * b) / k;
-    c.stroke();
-    // off the roads at either end (the player away from it, the waypoint off the road): dotted, thin
-    const ex = rpts[rn * 2 - 2], ey = rpts[rn * 2 - 1];
-    c.setLineDash([(CONNECT_DASH[0] * b) / k, (CONNECT_DASH[1] * b) / k]);
-    c.lineWidth = (2 * b) / k;
-    c.beginPath();
-    if (Math.hypot(dest.x - ex, dest.y - ey) * k > 4 * b) { c.moveTo(ex - x, y - ey); c.lineTo(dest.x - x, y - dest.y); }
-    if (roff * k > 6 * b) { c.moveTo(pose![MM.x] - x, y - pose![MM.y]); c.lineTo(rpx - x, y - rpy); }
-    c.stroke();
-    c.setLineDash(NO_DASH);
   }
+  c.strokeStyle = faded(c, sc.route, routeClear, px, py, b * f);
+  c.lineWidth = ROUTE_W * b * f;
+  c.stroke();
+  c.restore();
+  // off the roads at either end (the waypoint off the road, the player away from the route): dotted, thin, faded the
+  // same round the arrow
+  const ex = rpts[rn * 2 - 2], ey = rpts[rn * 2 - 1], toPin = Math.hypot(dest.x - ex, dest.y - ey) * k > 4 * b, toRoute = roff * k > 6 * b;
+  if (!toPin && !toRoute) return;
+  c.beginPath();
+  if (toPin) { c.moveTo(ex - x, y - ey); c.lineTo(dest.x - x, y - dest.y); }
+  if (toRoute) { c.moveTo(pose![MM.x] - x, y - pose![MM.y]); c.lineTo(rpx - x, y - rpy); }
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.lineCap = 'round';
+  c.setLineDash([CONNECT_DASH[0] * b * f, CONNECT_DASH[1] * b * f]);
+  c.lineWidth = 2.5 * b * f;
+  c.strokeStyle = faded(c, sc.route, routeClear, px, py, b * f);
+  c.stroke();
+  c.restore();
+}
+
+/** a colour fading to `none` towards device pixel (px, py): clear within FADE_IN of it, whole from FADE_OUT (CSS pixels
+ *  times s) */
+function faded(c: OffscreenCanvasRenderingContext2D, css: string, none: string, px: number, py: number, s: number): CanvasGradient {
+  const g = c.createRadialGradient(px, py, FADE_IN * s, px, py, FADE_OUT * s);
+  g.addColorStop(0, none);
+  g.addColorStop(1, css);
+  return g;
 }
 
 /** the waypoint's pin at device pixel (px, py), r its radius */
@@ -484,7 +519,7 @@ function draw(x: number, y: number, h: number, ph: number, mpp: number): void {
   c.rotate(-h);
   c.scale(k, k);
   lay(c, level, i0, i1, j0, j1, x, y);
-  drawRoute(c, x, y, k, b);
+  drawRoute(c, x, y, k, b, cx, cy, 1);
   c.restore();
   // the waypoint: where it is, or on the rim the way it lies (smaller)
   if (dest) {
@@ -538,10 +573,11 @@ function frameBig(): void {
   c.fillRect(0, 0, BW, BH);
   c.setTransform(k, 0, 0, k, BW / 2, BH / 2);
   lay(c, bLevel, i0, i1, j0, j1, bx, by);
-  // (the route half as wide again as on the minimap: the main roads are wider here)
-  drawRoute(c, bx, by, k, b * 1.5);
+  // (the route and the arrow a third larger than on the minimap: the main roads are wider here)
+  const ax = BW / 2 + (x - bx) * k, ay = BH / 2 + (by - y) * k;
+  drawRoute(c, bx, by, k, b, ax, ay, 1.3);
   if (dest) drawPin(c, BW / 2 + (dest.x - bx) * k, BH / 2 + (by - dest.y) * k, 8 * b, b);
-  drawArrow(c, BW / 2 + (x - bx) * k, BH / 2 + (by - y) * k, ph, b * 1.3);
+  drawArrow(c, ax, ay, ph, b * 1.3);
   evict();
 }
 
