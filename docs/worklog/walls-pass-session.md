@@ -152,3 +152,28 @@ Per preset: Low and Medium draw no walls (0); High and Ultra as above
 Bench flight: not run (machine loaded by another session's Blender; the change is data)
 Not measured: worker time a wall chunk, Ultra, other hardware; frame differences under 0.3 ms are inside this run's noise
 ```
+
+## 30 Oct 2026: the same numbering on every run
+
+world.json keys wall and gate edits by their place in the block's wall pack, so a rerun on unchanged data has to number
+them the same. It did not: `run()` joined the tiles' walls in the order the workers finished (`imap_unordered`), and a
+block where two 1 km tiles' walls meet came out in another order each time. The Tantra publish showed it in 7 of its 11
+wall packs (only the order changed: w_19_12, w_23_9, w_23_10, w_26_9, w_27_9, w_3_8, w_4_8), and the Odaw one in
+w_23_9 and w_23_10 again. Now each tile's result is kept by its tile and they are joined in tile order (`tile_job`).
+
+Checked on x -4000..-1000, y 2000..5000 (9 tiles, `PLOTS_BBOX`, live stage of the Odaw build b4, `<scratch>/order.sh`
+and `ordercmp.py`):
+
+| runs | walls (17,907) | gates (6,130) |
+|---|---|---|
+| new code, 6 workers vs 2 workers | identical | identical |
+| old code, 6 workers, twice | the same set, 6,845 in another place | the same set, 2,294 in another place |
+| new vs old | the same set | the same set |
+
+So the walls themselves are unchanged; only their order is. The first plots run with this code numbers most blocks
+differently from what is live (tile order instead of finishing order), once: that publish carries the edits with
+wallcarry across every wall pack that differs, as every publish does. After it, a rerun changes the numbers only where
+the walls change.
+
+Perf: none in the game (the packs hold the same walls in another order; the stage keeps its tiles' results until all
+are in, which it held anyway in `out`).

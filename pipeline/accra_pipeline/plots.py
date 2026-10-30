@@ -32,7 +32,8 @@ the road and its drain instead of breaking into pieces where it strays onto them
 leaves (clear.pkl): walls are laid round the houses that are drawn.
 
 Output per wall: polyline, material, height, and the owning building's type, district and wall colour index (so the
-runtime paints it like the house). Everything is deterministic (hash of the building key). Check a run with
+runtime paints it like the house). Everything is deterministic (hash of the building key), down to the order of a block's
+walls and gates, by which world.json keys their edits: the same data gives the same numbering. Check a run with
 tools/walls/wallcheck.py (what stands in a road, a drain, a building or across another wall) and look at any place with
 tools/walls/wallmap.py; `PLOTS_BBOX=x0,y0,x1,y1[;x0,y0,x1,y1...]` walls only the buildings in those boxes and writes walls_debug.pkl, and
 `PLOTS_OUT=name.pkl` writes a whole run beside walls.pkl without replacing it.
@@ -779,6 +780,10 @@ def do_tile(tile: tuple[int, int]) -> dict:
     return {"walls": walls, "gates": gates, "stats": stats}
 
 
+def tile_job(tile: tuple[int, int]) -> tuple[tuple[int, int], dict]:
+    return tile, do_tile(tile)
+
+
 def run() -> None:
     t0 = time.time()
     with open(STAGE / ("buildings_t.pkl"), "rb") as f:
@@ -834,12 +839,18 @@ def run() -> None:
     gc.freeze()
     workers = int(os.environ.get("PLOTS_WORKERS") or max(1, min(9, (os.cpu_count() or 4) - 1)))
     out = {"walls": [], "gates": []}
+    got = {}
     stats = Counter()
     with get_context("fork").Pool(workers, maxtasksperchild=8) as pool:      # (a worker's memory goes back every few tiles)
-        for r in pool.imap_unordered(do_tile, sorted(tiles, key=lambda t: -len(tiles[t]))):
-            out["walls"] += r["walls"]
-            out["gates"] += r["gates"]
+        for t, r in pool.imap_unordered(tile_job, sorted(tiles, key=lambda t: -len(tiles[t]))):
+            got[t] = r
             stats.update(r["stats"])
+    # joined in tile order, not the order the workers finish in: world.json keys wall and gate edits by their place in the
+    # block, and a block where two tiles' walls meet came out numbered differently on each run (30 Oct 2026)
+    for t in sorted(got):
+        out["walls"] += got[t]["walls"]
+        out["gates"] += got[t]["gates"]
+    del got
     print(f"  generated: {stats['plots']:,} compounds, {len(out['walls']):,} wall lines ({stats['wall_m'] / 1000:.1f} km), {stats['gates']:,} gates, "
           f"{stats['no_street']:,} without a street, {stats['clipped_away']:,} clipped away, "
           f"{stats['failed']:,} failed at {time.time() - t0:.0f} s; {stats['street_axes']:,} square to their street, "
