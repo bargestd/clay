@@ -17,6 +17,8 @@ export const PANEL_KINDS = [
   { name: 'bumper', id: 6, label: 'Front bumper', colour: '#8e4ec6' },
   { name: 'bumper2', id: 7, label: 'Rear bumper', colour: '#e93d82' },
 ] as const;
+/** the body's colour in the Panels view (what is in no panel: panelsMaterial's grey) */
+export const BODY_COLOUR = '#9e9e9e';
 export type Outlines = Record<string, PanelOutline>;
 /** the hinges a panel's outline may name (tools/npc/carpack.py hinges), with words */
 export const HINGES: Record<string, readonly (readonly [string, string])[]> = {
@@ -108,7 +110,8 @@ export function panelGuess(m: CarMesh, outlines: Outlines): Uint8Array {
   return out;
 }
 
-const panelOf = (pm: number, ao: number) => (pm & 128 ? 0 : (pm >> 5) & 3 ? ((pm >> 5) & 3) + 4 * (ao & 1) : 0);
+/** a vertex's panel (PANEL_KINDS' ids, 0 none) from its part byte and its occlusion byte, as the packer writes them */
+export const panelOf = (pm: number, ao: number) => (pm & 128 ? 0 : (pm >> 5) & 3 ? ((pm >> 5) & 3) + 4 * (ao & 1) : 0);
 
 /** the mesh with each drawn triangle's panel in its vertices: `marks` by id (255: as packed) over `guess` by drawn
  *  triangle (null: the vertices' own, as packed); a triangle whose vertices say otherwise gets vertices of its own */

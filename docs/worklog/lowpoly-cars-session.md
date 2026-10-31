@@ -655,3 +655,33 @@ Per preset: low unchanged (far models only); medium, high, ultra the new middle 
 Bench flight: not run (the flight is aerial: no car at the middle level is near enough to matter)
 Not measured: Medium, Ultra, a quiet machine, other hardware
 ```
+
+## 31 Oct 2026: panels designated as parts are
+
+Kobina: a toggle for the Panels view in the view tools; "I want the panel designation experience to be like the part
+designation experience. the outline approach is confusing and imprecise. leave the outlines as they exist but we need a
+way to toggle between outline and designation with selection and coloring like we do for the parts"; the Panel
+section's items with their colour before the name, as the parts have.
+
+- **The view tools** (bottom right) have Panels after Parts (a door, lucide DoorOpen, `car.panels`; the View menu's
+  Panels takes it too): on, each panel in its colour and the body grey; again, back to the parts.
+- **A Panels group** heads the Edit panel in the Panels view (or with the Panel Outline tool): Designate or Outline.
+  Designate is the Select tool (whatever pick) with the outlines hidden: they are drawn now only with the outline tool
+  (VehiclesLibrary st.outline), so what shows is the colours alone. Outline is the Panel Outline tool (K) and its group,
+  as before.
+- **The selection's Panel section** is PanelPicker: the panels and Body as swatches with their names, in two columns,
+  how many of the selection each holds (as Make it's parts do), and As outlined (the marks taken off). First after
+  Select in the Panels view; where it was otherwise.
+- **"It is"** shows the selection's panels as chips in the Panels view (as outlined / set here, by the marks).
+- **Select** has a Panel row in the Panels view: a swatch a panel, every triangle of it (Ctrl/Cmd adds), its count in
+  the tip. VehicleStage.ofPanel, panelsNow, panelCounts read the drawn near mesh's panel bits (carPanels.panelOf,
+  exported), as the Panels view's material does.
+- Help: a Panels row under Surfaces.
+- tools/editor/vehedit.mjs: `wire` found the Mesh button by place (now by its title, the Panels button sits before
+  it); `view:panels`.
+
+Checked with vehedit.mjs on the Golf (:5207): the view button, the switch, a piece put in the front doors ("It is: Front
+doors, set here", the picker's "all"), Outline showing the outlines and Designate hiding them. Nothing saved.
+
+Perf: the vehicles editor only (not in the shipped build, not in the game's frame). A panel's triangles are found on a
+click and counted when the edits change in the Panels view, one pass over the near level's 20k triangles each.

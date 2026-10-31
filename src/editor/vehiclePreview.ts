@@ -37,7 +37,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { buildTopo, cornersAt, hidden, vpos, type Topo } from './carTopo';
-import { OutlineOverlay, panelGuess, panelsMaterial, withPanels, type Outlines } from './carPanels';
+import { OutlineOverlay, panelGuess, panelOf, panelsMaterial, withPanels, type Outlines } from './carPanels';
 
 type ModelRec = VehiclesJson['models'][number] & { base?: LodRec & { e?: number } };
 
@@ -1229,6 +1229,45 @@ export class VehicleStage {
       count.set(p, (count.get(p) ?? 0) + 1);
     }
     return [...count].map(([part, c]) => ({ part, n: c })).sort((a, b) => b.n - a.n);
+  }
+
+  /** a drawn triangle's panel as the Panels view shows it (src/editor/carPanels.ts PANEL_KINDS' ids; 0 the body, the
+   *  wheels with it) */
+  private panelAt(m: CarMesh, k: number): number {
+    const v = m.idx[k * 3];
+    return panelOf(m.pm[v * 2], m.col[v * 4 + 3]);
+  }
+
+  /** every id drawn in panel `pid` (0: the body) */
+  ofPanel(pid: number): number[] {
+    const n = this.nearNow();
+    if (!n) return [];
+    const m = n.mesh, out: number[] = [];
+    for (let k = 0; k < m.id.length; k++) if (m.id[k] >= 0 && this.panelAt(m, k) === pid) out.push(m.id[k]);
+    return out;
+  }
+
+  /** what the triangles `ids` are now, as drawn: how many in each panel (0 the body), most first */
+  panelsNow(ids: readonly number[]): { panel: number; n: number }[] {
+    const n = this.nearNow();
+    if (!n) return [];
+    const d = this.drawOf(n), m = n.mesh, count = new Map<number, number>();
+    for (const t of ids) {
+      const k = d[t] ?? -1;
+      if (k < 0) continue;
+      const p = this.panelAt(m, k);
+      count.set(p, (count.get(p) ?? 0) + 1);
+    }
+    return [...count].map(([panel, c]) => ({ panel, n: c })).sort((a, b) => b.n - a.n);
+  }
+
+  /** how many of the car's triangles each panel has now, by its id (0 the body) */
+  panelCounts(): number[] {
+    const n = this.nearNow(), out = new Array<number>(8).fill(0);
+    if (!n) return out;
+    const m = n.mesh;
+    for (let k = 0; k < m.id.length; k++) if (m.id[k] >= 0) out[this.panelAt(m, k)]++;
+    return out;
   }
 
   /** every id drawn */

@@ -8,7 +8,7 @@
 //   drag:x,y,x2,y2     a left drag across it (a box with Select, a stroke with the brushes, a turn otherwise)
 //   rdrag / mdrag:...  a right (orbit) or middle (pan) drag
 //   zoom:<px>          the wheel, towards the middle
-//   view:finish|parts  the view; wire:1|0 the mesh's edges
+//   view:finish|parts|panels  the view; wire:1|0 the mesh's edges
 //   gizmo:dx,dy,dz     the gizmo's drag as the stage takes it (the car's frame, metres; a turn with r=deg about y)
 //   button:<label>     a panel's button by its text; open:<group> a panel group opened
 //   edit / viewtab     the tabs; pack: Save and pack, until it ends; save: Ctrl+S
@@ -96,8 +96,8 @@ try {
       await page.mouse.move(stage.x + p[2], stage.y + p[3], { steps: 14 }); await page.mouse.up({ button });
       if (k === 'cdrag') await page.keyboard.up('Meta');
     } else if (k === 'zoom') { await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2); await page.mouse.wheel(0, -p[0]); }
-    else if (k === 'view') await page.locator('.veh-view button').nth(a === 'finish' ? 0 : 1).click();
-    else if (k === 'wire') await page.locator('.veh-view button').nth(2).click();
+    else if (k === 'view') await page.locator('.veh-view button').nth(a === 'finish' ? 0 : a === 'panels' ? 2 : 1).click();
+    else if (k === 'wire') await page.locator('.veh-view button[title^="The mesh"]').click();
     else if (k === 'gizmo') {
       await page.evaluate(([dx, dy, dz]) => {
         const st = window.__vehicleStage;
