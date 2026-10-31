@@ -32,7 +32,7 @@ import { Panel } from './panel/Panel';
 import { button, buttons, custom, group, note, row, section, select, slider, toggle, type Items } from './panel/items';
 import { setData, setDataStep } from './props';
 import {
-  LEVELS, LEVEL_WHERE, PARTS, PART_CLASSES, VehicleStage, defaultCarLook, packedEdits, partName, partsFrom, partsRuns, vehicleList, vehiclePictures,
+  HOME_TILT, HOME_TURN, LEVELS, LEVEL_WHERE, PARTS, PART_CLASSES, VehicleStage, defaultCarLook, packedEdits, partName, partsFrom, partsRuns, vehicleList, vehiclePictures,
   type CarEdits, type CarLook, type GizmoDone, type Snap, type VehicleInfo, type WheelRec,
 } from '../vehiclePreview';
 import { OP, PLATE_H, PLATE_W, idsAfter, idsOfRuns, opsArray, opsFrom, platesArray, platesFrom, platesFromModel, runsOf, type GeoOp, type Plate } from '../carMesh';
@@ -55,6 +55,7 @@ import { HEADLIGHT_FIELDS, headlightDefault } from '../../npc/headlights';
 import { LAMP_NAMES, LAMP_PARTS, reflectorSettings } from '../../npc/reflectors';
 import { addCar, editsHash, needsPack, onPacked, packBlocked, packCars, packedWith, readCatalogue, removeCar, useCatalogue, usePack, type NewCar } from '../carPack';
 import { PickIcon } from './pickIcons';
+import { ViewGizmo, type GizmoKey, type ViewGizmoDriver } from './ViewGizmo';
 import './carsLibrary.css';
 
 const root = () => `${host().dataRoot}npc/`;
@@ -443,6 +444,24 @@ const PICKS: readonly Pick[] = ['triangle', 'piece', 'part', 'wheel'];
 const WHEEL_NAMES = ['front left', 'front right', 'rear left', 'rear right'];
 const wheelWords = (ws: readonly number[]) => (ws.length === 4 ? 'every wheel' : ws.length === 1 ? `the ${WHEEL_NAMES[ws[0]]} wheel` : `the ${ws.map((w) => WHEEL_NAMES[w]).join(', ')} wheels`);
 
+/** how far over and under the car the camera goes in Edit (radians from level: all but straight down or up) */
+const TILT_MAX = 1.569;
+/** the view gizmo's bubbles here: the car's own axes (X its nose, Y up, Z its right) */
+const CAR_GIZMO_TITLES: Record<GizmoKey, string> = {
+  'x+': 'From the front (+X, its nose)',
+  'x-': 'From the back (−X)',
+  'y+': 'From above (+Y), the nose up',
+  'y-': 'From under (−Y), the nose up',
+  'z+': 'From its right side (+Z)',
+  'z-': 'From its left side (−Z)',
+  home: 'Reset the view: the whole car, as at first',
+};
+/** where a click on a bubble turns the car and tilts the camera: level from the ends and sides, the nose up the
+ *  picture from above and under */
+const GIZMO_TO: Record<Exclude<GizmoKey, 'home'>, [number, number]> = {
+  'x+': [-Math.PI / 2, 0], 'x-': [Math.PI / 2, 0], 'z+': [0, 0], 'z-': [Math.PI, 0], 'y+': [Math.PI / 2, TILT_MAX], 'y-': [-Math.PI / 2, -TILT_MAX],
+};
+
 /** what the picture wears and the edit tools' settings, kept while the window moves from car to car */
 let kept: CarLook = defaultCarLook();
 let keptLevel = 0;
@@ -637,6 +656,56 @@ function Window({ slot }: { slot: number }) {
     const d = st.drawn;
     setDrawn((o) => (o && o.tris === d.tris && o.calls === d.calls ? o : d));
   };
+  const drawNow = useRef(draw);
+  drawNow.current = draw;
+
+  // the view gizmo (the main editor's, src/editor/ui/ViewGizmo.tsx) over this camera: the car's own axes; a drag turns
+  // the car as the picture's drag does, a click turns to look along an axis over 0.35 s, the middle puts the view back
+  const gizmo = useMemo<ViewGizmoDriver>(() => {
+    let anim: { turn0: number; turn1: number; tilt0: number; tilt1: number; t: number; at: [number, number] } | null = null;
+    const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    return {
+      titles: CAR_GIZMO_TITLES,
+      axes: (out) => stage.current?.axesInView(out) ?? out.identity(),
+      frames: (cb) => {
+        let id = 0, last = performance.now();
+        const f = (now: number) => {
+          const dt = Math.min(0.1, (now - last) / 1000), st = stage.current;
+          last = now;
+          // (the turn of a click, unless the car was turned some other way meanwhile)
+          if (anim && st && (st.turn !== anim.at[0] || st.tilt !== anim.at[1])) anim = null;
+          if (anim && st) {
+            anim.t = Math.min(1, anim.t + dt / 0.35);
+            const k = ease(anim.t);
+            st.turn = anim.turn0 + (anim.turn1 - anim.turn0) * k;
+            st.tilt = anim.tilt0 + (anim.tilt1 - anim.tilt0) * k;
+            anim.at = [st.turn, st.tilt];
+            if (anim.t >= 1) anim = null;
+            drawNow.current();
+          }
+          cb(dt);
+          id = requestAnimationFrame(f);
+        };
+        id = requestAnimationFrame(f);
+        return () => cancelAnimationFrame(id);
+      },
+      drag: (dx, dy) => {
+        const st = stage.current;
+        if (!st) return;
+        anim = null;
+        st.turn += dx * 0.01;
+        st.tilt = Math.max(-TILT_MAX, Math.min(TILT_MAX, st.tilt + dy * 0.006));
+        drawNow.current();
+      },
+      look: (key) => {
+        const st = stage.current;
+        if (!st) return;
+        const [turn1, tilt1] = key === 'home' ? [HOME_TURN, HOME_TILT] : GIZMO_TO[key];
+        if (key === 'home') { st.panX = st.panY = st.panZ = 0; st.zoom = 1; }
+        anim = { turn0: st.turn, turn1: st.turn + Math.atan2(Math.sin(turn1 - st.turn), Math.cos(turn1 - st.turn)), tilt0: st.tilt, tilt1, t: 0, at: [st.turn, st.tilt] };
+      },
+    };
+  }, []);
 
   // the level shown: fetched and made the first time (a converted car's near level can be tens of megabytes); editing
   // is on the near level
@@ -1285,6 +1354,7 @@ function Window({ slot }: { slot: number }) {
       else if (edit && /^[1-4]$/.test(k)) { e.preventDefault(); setTk({ tool: 'select', pick: PICKS[Number(k) - 1] }); }
       else if (edit && k === 'x') { e.preventDefault(); setTk({ through: !tk.through }); }
       else if (edit && k === 'r' && e.shiftKey) { e.preventDefault(); setTk({ tool: 'rect', shape: 'rect' }); }
+      else if (k === 'f' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); stage.current?.home(); draw(); }
       else if (edit && TOOL_KEYS[k]) { e.preventDefault(); setTk(SHAPES.has(TOOL_KEYS[k]) ? { tool: TOOL_KEYS[k], shape: TOOL_KEYS[k] } : { tool: TOOL_KEYS[k] }); }
       else if (e.key === 'ArrowLeft' && order.length) { e.preventDefault(); openVehicles(order[(i + order.length - 1) % order.length]); }
       else if (e.key === 'ArrowRight' && order.length) { e.preventDefault(); openVehicles(order[(i + 1) % order.length]); }
@@ -1540,7 +1610,8 @@ function Window({ slot }: { slot: number }) {
     }
     if (d.how === 'pan') { st.panBy(e.movementX, e.movementY); draw(); return; }
     st.turn = d.turn + dx * 0.01;
-    st.tilt = Math.max(-0.05, Math.min(1.45, d.tilt + dy * 0.006));
+    // (in Edit under the car and over it too, about the place looked at; View keeps it above the floor)
+    st.tilt = Math.max(edit ? -TILT_MAX : -0.05, Math.min(edit ? TILT_MAX : 1.45, d.tilt + dy * 0.006));
     draw();
   };
   const up = (e: React.PointerEvent) => {
@@ -1589,7 +1660,7 @@ function Window({ slot }: { slot: number }) {
   };
   const wheel = (e: React.WheelEvent) => {
     if (!stage.current) return;
-    stage.current.zoom = Math.max(0.6, Math.min(12, stage.current.zoom * Math.exp(-e.deltaY * 0.0015)));
+    stage.current.zoom = Math.max(edit ? 0.2 : 0.6, Math.min(edit ? 60 : 12, stage.current.zoom * Math.exp(-e.deltaY * 0.0015)));
     draw();
   };
 
@@ -2178,6 +2249,7 @@ function Window({ slot }: { slot: number }) {
       {(packing || packOk !== null) && <div className="veh-pack-pop"><PackStatus /></div>}
       {drawn && !busy && !edit && <div className="veh-drawn">{drawn.tris.toLocaleString()} triangles · {drawn.calls} draw{drawn.calls === 1 ? '' : 's'}</div>}
 
+      {edit && ready && v && <ViewGizmo driver={gizmo} />}
       <div className="veh-bars">
         <div className="veh-bar-side veh-bar-l">{edit && options && <div className="veh-glass veh-options">{options}</div>}</div>
         {edit ? (
@@ -2453,6 +2525,7 @@ const HELP: { title: string; icon: string; rows: [string[], ReactNode][] }[] = [
     [['Right-drag'], 'Turn the car, with any tool'],
     [['Middle-drag', 'H'], 'Move across'],
     [['Wheel'], 'Come closer or go back'],
+    [['F'], 'The whole car in view again (in Edit the camera goes anywhere: under the car, over it, inside it)'],
     [['←', '→'], 'The previous or the next vehicle'],
     [['Esc'], 'Let the selection go, then close'],
   ] },

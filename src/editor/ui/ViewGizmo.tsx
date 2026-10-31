@@ -7,7 +7,9 @@
 // point from the same distance. In three.js's axes: +X east, +Y up, +Z south.
 // Cost: no draw and no pass; a frame compares the camera's turn with the last one, and only when it has turned are
 // the six bubbles moved. While the editor is open only.
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+// The vehicles editor has one too (src/editor/ui/VehiclesLibrary.tsx), over its own camera: a `driver` says what the
+// axes are, what a drag and a click do and when a frame is; without one it is the game's camera, as above.
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import * as THREE from 'three';
 import { host } from '../host';
 import { onFrame } from '../frame';
@@ -24,7 +26,8 @@ const HOME_PITCH = -0.61, SIDE_PITCH = -0.61;
 /** how long a click's turn takes (s) */
 const TURN_S = 0.35;
 
-type Key = 'x+' | 'x-' | 'y+' | 'y-' | 'z+' | 'z-' | 'home';
+export type GizmoKey = 'x+' | 'x-' | 'y+' | 'y-' | 'z+' | 'z-' | 'home';
+type Key = GizmoKey;
 const BUBBLES: Key[] = ['x+', 'x-', 'y+', 'y-', 'z+', 'z-'];
 const TITLES: Record<Key, string> = {
   'x+': 'View from +X, the east, looking west',
@@ -35,6 +38,17 @@ const TITLES: Record<Key, string> = {
   'z-': 'View from −Z, the north, looking south',
   home: 'Reset the view: north, 35° down, about the same point',
 };
+
+/** what the gizmo shows and moves: the axes' turn into the camera's frame, a frame's callback, a drag on it (pixels;
+ *  `first` on its first move) and a click on a bubble or the middle; the bubbles' tips, and those it cannot look along */
+export interface ViewGizmoDriver {
+  axes(out: THREE.Quaternion): THREE.Quaternion;
+  frames(cb: (dt: number) => void): () => void;
+  drag(dx: number, dy: number, first: boolean): void;
+  look(key: Key): void;
+  titles: Record<Key, string>;
+  off?: readonly Key[];
+}
 
 interface Turn { P: THREE.Vector3; d: number; yaw0: number; yaw1: number; pitch0: number; pitch1: number; t: number; at: THREE.Vector3 }
 
@@ -49,23 +63,67 @@ function pivotNow(): THREE.Vector3 {
   return c.position.clone().addScaledVector(f, 500);
 }
 
-export function ViewGizmo() {
+/** the game's camera (the main editor's): a drag orbits about the ground in the middle of the view, a click turns to
+ *  look along an axis over TURN_S */
+function gameDriver(): ViewGizmoDriver {
+  let turn: Turn | null = null, pivot: THREE.Vector3 | null = null;
+  const lookAlong = (key: Key) => {
+    if (key === 'y-') return;
+    const h = host(), cam = h.cam, P = pivotNow(), d = Math.max(30, h.camera.position.distanceTo(P));
+    const side = Math.min(-0.15, cam.pitch < -1.25 ? SIDE_PITCH : cam.pitch);
+    const to: Record<Exclude<Key, 'y-'>, [number, number]> = {
+      'y+': [0, MIN_PITCH], 'x+': [Math.PI / 2, side], 'x-': [-Math.PI / 2, side], 'z+': [0, side], 'z-': [Math.PI, side], home: [0, HOME_PITCH],
+    };
+    const [yaw1, pitch1] = to[key];
+    cam.cancelFlight();
+    turn = { P, d, yaw0: cam.yaw, yaw1: cam.yaw + wrap(yaw1 - cam.yaw), pitch0: cam.pitch, pitch1, t: 0, at: h.camera.position.clone() };
+  };
+  return {
+    titles: TITLES,
+    off: ['y-'],
+    axes: (out) => out.copy(host().camera.quaternion).invert(),
+    frames: (cb) => onFrame((dt) => {
+      const h = host(), t = turn;
+      if (t) {
+        // (someone else moved the camera: the turn gives way)
+        if (h.camera.position.distanceToSquared(t.at) > 1e-4) turn = null;
+        else {
+          t.t = Math.min(1, t.t + dt / TURN_S);
+          const k = ease(t.t), yaw = t.yaw0 + (t.yaw1 - t.yaw0) * k, pitch = t.pitch0 + (t.pitch1 - t.pitch0) * k;
+          const cp = Math.cos(pitch);
+          let x = t.P.x + Math.sin(yaw) * cp * t.d, y = t.P.y - Math.sin(pitch) * t.d, zz = t.P.z + Math.cos(yaw) * cp * t.d;
+          y = Math.max(y, h.cam.groundAt(x, -zz) + EYE);
+          h.cam.set({ x, y, z: zz, yaw, pitch });
+          t.at.copy(h.camera.position);
+          if (t.t >= 1) turn = null;
+        }
+      }
+      cb(dt);
+    }),
+    drag: (dx, dy, first) => {
+      if (first) { pivot = pivotNow(); turn = null; host().cam.cancelFlight(); }
+      host().nav.orbitAbout(pivot!, dx, dy);
+    },
+    look: lookAlong,
+  };
+}
+
+export function ViewGizmo({ driver }: { driver?: ViewGizmoDriver } = {}) {
+  const dv = useMemo(() => driver ?? gameDriver(), [driver]);
   const svg = useRef<SVGSVGElement>(null);
   const lines = useRef<(SVGLineElement | null)[]>([]);
   const bubbles = useRef<(SVGGElement | null)[]>([]);
   const hub = useRef<SVGGElement | null>(null);
-  const turn = useRef<Turn | null>(null);
-  const drag = useRef<{ x: number; y: number; lx: number; ly: number; key: Key | null; moved: boolean; pivot: THREE.Vector3 | null } | null>(null);
+  const drag = useRef<{ x: number; y: number; lx: number; ly: number; key: Key | null; moved: boolean } | null>(null);
   const [active, setActive] = useState(false);
 
-  // the bubbles follow the camera's turn; a click's turn runs here too
+  // the bubbles follow the camera's turn (the driver runs a click's turn on the same frames)
   useEffect(() => {
     const q = new THREE.Quaternion(), v = new THREE.Vector3(), last = new THREE.Quaternion(0, 0, 0, 0);
     const z = new Float32Array(6), order = [0, 1, 2, 3, 4, 5];
     const place = () => {
       const g = svg.current;
       if (!g) return;
-      q.copy(host().camera.quaternion).invert();
       for (let i = 0; i < 3; i++) {
         v.copy(AXES[i]).applyQuaternion(q);
         const x = C + v.x * ARM, y = C - v.y * ARM;
@@ -81,42 +139,16 @@ export function ViewGizmo() {
       for (const k of order) { const el = bubbles.current[k]; if (el) g.appendChild(el); }
       if (hub.current) g.appendChild(hub.current);
     };
-    const stop = onFrame((dt) => {
-      const h = host(), t = turn.current;
-      if (t) {
-        // (someone else moved the camera: the turn gives way)
-        if (h.camera.position.distanceToSquared(t.at) > 1e-4) turn.current = null;
-        else {
-          t.t = Math.min(1, t.t + dt / TURN_S);
-          const k = ease(t.t), yaw = t.yaw0 + (t.yaw1 - t.yaw0) * k, pitch = t.pitch0 + (t.pitch1 - t.pitch0) * k;
-          const cp = Math.cos(pitch);
-          let x = t.P.x + Math.sin(yaw) * cp * t.d, y = t.P.y - Math.sin(pitch) * t.d, zz = t.P.z + Math.cos(yaw) * cp * t.d;
-          y = Math.max(y, h.cam.groundAt(x, -zz) + EYE);
-          h.cam.set({ x, y, z: zz, yaw, pitch });
-          t.at.copy(h.camera.position);
-          if (t.t >= 1) turn.current = null;
-        }
-      }
-      const cq = h.camera.quaternion;
-      if (Math.abs(cq.x - last.x) + Math.abs(cq.y - last.y) + Math.abs(cq.z - last.z) + Math.abs(cq.w - last.w) < 1e-6) return;
-      last.copy(cq);
+    const stop = dv.frames(() => {
+      dv.axes(q);
+      if (Math.abs(q.x - last.x) + Math.abs(q.y - last.y) + Math.abs(q.z - last.z) + Math.abs(q.w - last.w) < 1e-6) return;
+      last.copy(q);
       place();
     });
+    dv.axes(q);
     place();
     return stop;
-  }, []);
-
-  const lookAlong = (key: Key) => {
-    if (key === 'y-') return;
-    const h = host(), cam = h.cam, P = pivotNow(), d = Math.max(30, h.camera.position.distanceTo(P));
-    const side = Math.min(-0.15, cam.pitch < -1.25 ? SIDE_PITCH : cam.pitch);
-    const to: Record<Exclude<Key, 'y-'>, [number, number]> = {
-      'y+': [0, MIN_PITCH], 'x+': [Math.PI / 2, side], 'x-': [-Math.PI / 2, side], 'z+': [0, side], 'z-': [Math.PI, side], home: [0, HOME_PITCH],
-    };
-    const [yaw1, pitch1] = to[key];
-    cam.cancelFlight();
-    turn.current = { P, d, yaw0: cam.yaw, yaw1: cam.yaw + wrap(yaw1 - cam.yaw), pitch0: cam.pitch, pitch1, t: 0, at: h.camera.position.clone() };
-  };
+  }, [dv]);
 
   const keyOf = (t: EventTarget | null): Key | null => ((t as Element | null)?.closest?.('[data-key]')?.getAttribute('data-key') as Key | null) ?? null;
   const onDown = (e: RPointerEvent<SVGSVGElement>) => {
@@ -124,22 +156,23 @@ export function ViewGizmo() {
     e.preventDefault();
     e.stopPropagation();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, key: keyOf(e.target), moved: false, pivot: null };
+    drag.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, key: keyOf(e.target), moved: false };
     setActive(true);
   };
   const onMove = (e: RPointerEvent<SVGSVGElement>) => {
     const d = drag.current;
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) return;
-    if (!d.moved) { d.moved = true; d.pivot = pivotNow(); turn.current = null; host().cam.cancelFlight(); }
-    host().nav.orbitAbout(d.pivot!, e.clientX - d.lx, e.clientY - d.ly);
+    const first = !d.moved;
+    d.moved = true;
+    dv.drag(e.clientX - d.lx, e.clientY - d.ly, first);
     d.lx = e.clientX; d.ly = e.clientY;
   };
   const onUp = () => {
     const d = drag.current;
     drag.current = null;
     setActive(false);
-    if (d && !d.moved && d.key) lookAlong(d.key);
+    if (d && !d.moved && d.key && !dv.off?.includes(d.key)) dv.look(d.key);
   };
 
   return (
@@ -165,8 +198,8 @@ export function ViewGizmo() {
       {BUBBLES.map((k, j) => {
         const i = j >> 1, pos = j % 2 === 0, colour = COLOURS[i];
         return (
-          <g key={k} ref={(el) => { bubbles.current[j] = el; }} data-key={k} className={`vg-bubble ${pos ? 'pos' : 'neg'} ${k === 'y-' ? 'off' : ''}`}>
-            <title>{TITLES[k]}</title>
+          <g key={k} ref={(el) => { bubbles.current[j] = el; }} data-key={k} className={`vg-bubble ${pos ? 'pos' : 'neg'} ${dv.off?.includes(k) ? 'off' : ''}`}>
+            <title>{dv.titles[k]}</title>
             {pos
               ? <circle r={R_POS} fill={colour} />
               : <circle r={R_NEG} fill={colour} fillOpacity={0.28} stroke={colour} strokeWidth={1.5} />}
@@ -175,7 +208,7 @@ export function ViewGizmo() {
         );
       })}
       <g ref={hub} data-key="home" className="vg-hub" transform={`translate(${C} ${C})`}>
-        <title>{TITLES.home}</title>
+        <title>{dv.titles.home}</title>
         <circle r={R_HUB} />
       </g>
     </svg>

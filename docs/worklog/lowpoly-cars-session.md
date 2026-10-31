@@ -710,3 +710,20 @@ the hinges and one for the opened copy; nothing per frame.
   Body as radios (the one ticked when the whole selection is in it, as drawn) and As outlined; Select has **Every one of
   a panel**; the four "A click takes a ..." radios are one submenu, **A click takes** (A triangle, A piece, A part, A
   wheel; 1-4). Built cars have no panel items. Checked with vehedit.mjs `rclick` and `menu:`.
+- The Panels view's body is a darker grey (carPanels.ts BODY_COLOUR #5c5c5c, the material reads it; was 0.62).
+- **A free camera in Edit** (Kobina: "make the orbit and pan camera free so I can view the model how I want"): where
+  the camera looks is kept in the car's own frame (panX/Y/Z), so turning the car orbits about the place looked at, not
+  the car's middle; a pan moves across the picture as it is seen (the camera's right and its tilted up), not along the
+  car's axes; the tilt runs from under the car to straight over it (±89°; View keeps 0 to 83°); the wheel zooms from
+  0.2 to 60 (0.6 to 12 in View); the near and far planes follow the camera's distance from the car, so it can go close
+  or inside. F puts the camera back (the whole car, a little above). Checked: a pan, the car seen from under, F.
+- **The view gizmo in Edit** (Kobina: "bring the xyz view gizmo we have in the main editor here as well"): the main
+  editor's (src/editor/ui/ViewGizmo.tsx) split into its drawing and a driver (`ViewGizmoDriver`: the axes' turn into
+  the camera's frame, a frame callback, drag, look, the tips, the bubbles it cannot take). Without a driver it is the
+  game's camera exactly as before (checked: +X turns to yaw 90, the middle to north 35° down, a drag orbits, −Y greyed).
+  The vehicles editor's driver (VehiclesLibrary `gizmo`): the car's own axes (X the nose, Y up, Z its right, through
+  VehicleStage.axesInView), a drag turns the car as the picture's drag does, a click turns over 0.35 s to look along an
+  axis (level from the ends and sides, nose up the picture from above and under: −Y too, here), the middle puts the
+  whole view back (turn, tilt, pan, zoom); its frames are requestAnimationFrame while Edit is open (a quaternion compare
+  a frame, the bubbles moved only when the view turned). Over the views at the room's right (carsLibrary.css).
+  Checked: +Y, −Z, +X and the middle on the Golf.

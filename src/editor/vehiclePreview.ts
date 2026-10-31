@@ -533,6 +533,11 @@ function withWheelMoves(m: CarMesh, moves: readonly number[] | null): CarMesh {
 }
 
 /** a stage: a vehicle, its lights and a camera on it, drawn into `canvas` */
+/** the up axis the car turns about */
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+/** the view as it first is: the car's turn (its nose to the front left) and the camera's height above it (radians) */
+export const HOME_TURN = 2.35, HOME_TILT = 0.2;
+
 export class VehicleStage {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -632,14 +637,21 @@ export class VehicleStage {
   seeThrough = false;
   wheels: WheelRec | null = null;
   /** the turn of the car (radians: 0 its nose to the right), the camera's height above it (radians), how close (1: it
-   *  fills the view), where it looks (m across and up from the car's middle) */
-  turn = 2.35;
-  tilt = 0.2;
+   *  fills the view), where it looks (m from the car's middle, in the car's own frame: it turns with the car, so the
+   *  camera orbits about the place looked at) */
+  turn = HOME_TURN;
+  tilt = HOME_TILT;
   zoom = 1;
   /** the picture's pixels at its left and right that floating panels cover: the car is framed in the room between */
   inset = { l: 0, r: 0 };
   panX = 0;
   panY = 0;
+  panZ = 0;
+  /** the camera's distance from where it looks, as last drawn (the pan's scale) */
+  private lastDist = 10;
+  private readonly aim = new THREE.Vector3();
+  private readonly carMid = new THREE.Vector3();
+  private readonly panStep = new THREE.Vector3();
   /** the driver at the wheel (the man's, the woman's; null: none), as the game's drivers' program draws them */
   showDriver: 'm' | 'f' | null = null;
   private drv: { data: DriverData; meshes: Record<'m' | 'f', THREE.Mesh[]> } | null = null;
@@ -1560,12 +1572,16 @@ export class VehicleStage {
     const len = rec.len ?? 4, wid = rec.wid ?? 1.8, hgt = rec.hgt ?? 1.5;
     const r = 0.5 * Math.hypot(len, wid, hgt), aspect = w / h, room = Math.max(0.3, (w - this.inset.l - this.inset.r) / h);
     const fit = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.min(1, room * 0.9);
-    const dist = (fit * 0.92) / Math.max(0.3, this.zoom);
-    this.camera.position.set(this.panX, hgt * 0.42 + this.panY + dist * Math.sin(this.tilt), dist * Math.cos(this.tilt));
-    this.camera.lookAt(this.panX, hgt * 0.42 + this.panY, 0);
+    const dist = (fit * 0.92) / Math.max(0.05, this.zoom);
+    const at = this.aim.set(this.panX, hgt * 0.42 + this.panY, this.panZ).applyAxisAngle(Y_AXIS, this.turn);
+    this.camera.position.set(at.x, at.y + dist * Math.sin(this.tilt), at.z + dist * Math.cos(this.tilt));
+    this.camera.lookAt(at);
+    this.lastDist = dist;
     this.camera.aspect = aspect;
-    this.camera.near = Math.max(0.02, dist - r * 3);
-    this.camera.far = dist + r * 4;
+    // (the car between the planes wherever the camera is: inside its sphere, close in)
+    const dc = this.camera.position.distanceTo(this.carMid.set(0, hgt * 0.42, 0));
+    this.camera.near = dc > r * 1.2 ? dc - r * 1.2 : Math.max(0.005, dist * 0.05);
+    this.camera.far = dc + r * 4;
     this.frame(w, h);
     this.camera.updateMatrixWorld();
     this.ground.scale.set(len * 1.5, len * 1.5, 1);
@@ -1637,15 +1653,22 @@ export class VehicleStage {
     if (Math.abs(c) < 0.5) this.camera.clearViewOffset(); else this.camera.setViewOffset(w, h, -c, 0, w, h);
   }
 
-  /** the pan the camera has for a drag of (`dx`, `dy`) pixels: the car's middle stays under the pointer */
+  /** the pan the camera has for a drag of (`dx`, `dy`) pixels: across the picture as it is seen, the place under the
+   *  pointer staying under it (at the distance looked at), kept in the car's frame */
   panBy(dx: number, dy: number): void {
-    const rec = this.p?.recs[this.shown?.slot ?? -1];
-    const r = 0.5 * Math.hypot(rec?.len ?? 4, rec?.wid ?? 1.8, rec?.hgt ?? 1.5);
-    const dist = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / Math.max(0.3, this.zoom);
-    const k = (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.last.h;
-    this.panX -= dx * k;
-    this.panY += dy * k;
+    const k = (2 * this.lastDist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.last.h;
+    // (the camera's right is across the picture, its up tilted back with it)
+    const c = Math.cos(this.tilt), s = Math.sin(this.tilt);
+    const d = this.panStep.set(-dx * k, dy * k * c, -dy * k * s).applyAxisAngle(Y_AXIS, -this.turn);
+    this.panX += d.x; this.panY += d.y; this.panZ += d.z;
   }
+
+  /** the camera as it first was: the whole car in view, a little above it */
+  home(): void { this.panX = this.panY = this.panZ = 0; this.zoom = 1; this.tilt = HOME_TILT; }
+
+  /** the turn taking the car's own axes (X its nose, Y up, Z its right) into the camera's frame, as last drawn (the
+   *  view gizmo's) */
+  axesInView(out: THREE.Quaternion): THREE.Quaternion { return out.copy(this.camera.quaternion).invert().multiply(this.turned.quaternion); }
 
   /** what the shown level holds and costs in the picture: triangles drawn (the windows' draw counted; the marks'
    *  occluder, the same triangles again in depth, not) */

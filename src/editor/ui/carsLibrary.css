@@ -223,6 +223,9 @@
 .veh-tabs button:disabled { opacity: .4; cursor: default; }
 .veh-win .veh-drawn { left: var(--veh-fl); right: var(--veh-fr); top: 104px; text-align: center; opacity: .75; }
 
+/* the view gizmo (src/editor/ui/ViewGizmo.tsx, the main editor's) in Edit: over the views, at the room's right */
+.veh-win .view-gizmo { right: calc(var(--veh-fr) + 4px); bottom: 84px; }
+
 /* the bars along the bottom, between the panels: the options, the tools in the middle, the views */
 .veh-bars { position: absolute; left: var(--veh-fl); right: var(--veh-fr); bottom: 28px; z-index: 3; display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; column-gap: 0; row-gap: 10px; pointer-events: none; }

@@ -17,8 +17,8 @@ export const PANEL_KINDS = [
   { name: 'bumper', id: 6, label: 'Front bumper', colour: '#8e4ec6' },
   { name: 'bumper2', id: 7, label: 'Rear bumper', colour: '#e93d82' },
 ] as const;
-/** the body's colour in the Panels view (what is in no panel: panelsMaterial's grey) */
-export const BODY_COLOUR = '#9e9e9e';
+/** the body's colour in the Panels view (what is in no panel: panelsMaterial's grey, dark so the panels stand out) */
+export const BODY_COLOUR = '#5c5c5c';
 export type Outlines = Record<string, PanelOutline>;
 /** the hinges a panel's outline may name (tools/npc/carpack.py hinges), with words */
 export const HINGES: Record<string, readonly (readonly [string, string])[]> = {
@@ -236,7 +236,7 @@ export function withPanels(m: CarMesh, marks: Uint8Array | null, guess: Uint8Arr
 
 /** the Panels view: each panel its colour, the body a grey, the wheels darker; lit by one light as the Parts view is */
 export function panelsMaterial(): THREE.ShaderMaterial {
-  const pal = new Float32Array(8 * 3).fill(0.62);
+  const pal = new Float32Array(8 * 3).fill(parseInt(BODY_COLOUR.slice(1, 3), 16) / 255);
   for (const k of PANEL_KINDS) for (let c = 0; c < 3; c++) pal[k.id * 3 + c] = parseInt(k.colour.slice(1 + c * 2, 3 + c * 2), 16) / 255;
   return new THREE.ShaderMaterial({
     uniforms: { uPal: { value: pal } },
