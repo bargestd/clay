@@ -60,6 +60,10 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "public" / "data" / "v1" / "npc"
+#: where the people pack is written (--out=: a staged one, tools/npc/clothes_stage.mjs); its sources stay in OUT/src
+PEOPLE_OUT = Path(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--out=")), str(OUT)))
+if not PEOPLE_OUT.is_absolute():
+    PEOPLE_OUT = ROOT / PEOPLE_OUT
 SB = Path(next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--spiderbench=")), "/Users/kobina/WebstormProjects/spiderbench"))
 
 # the simulation's vehicle roles, in its order (wasm/accra-sim/src/lib.rs M_*): name, source file, node
@@ -686,8 +690,12 @@ VERTEX = np.dtype([("p", "<f4", 3), ("n", "i1", 3), ("reg", "u1"), ("si", "u1", 
 CHILD_UNIT = 0.0005
 #: a Sketchfab person's hairstyle's place from the head's centre (m): 2.5 mm, up to 32 cm
 HAIR_UNIT = 0.0025
-#: and a skirt's drop from the waist: 5 mm, up to 63 cm
-SKIRT_UNIT = 0.005
+#: and a skirt's drop from the waist, or a tunic's from its top: 8.5 mm, up to 1.08 m (a skirt is made to the ankle)
+SKIRT_UNIT = 0.0085
+#: a tunic's rings' kind (tools/npc/people/lowpoly.py K_TUNIC)
+TUNIC_KIND = 39
+#: the garment pieces' kinds (lowpoly.K_GARMENT + 2 x a switch, + 1 worn with it on): from here to 32 more
+GARMENT_KIND = 32
 LOAD_BIT = 64
 #: the top bit of a vertex's `hair`: a Sketchfab person's (its kind is the high byte's other seven)
 OWN_BIT = 0x8000
@@ -855,7 +863,9 @@ def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
     v["si"], v["sw"] = rig.pack_weights(m["w"])
     v["ao"] = np.round(np.clip(m["shade"], 0, 1) * 255)
     v["opt"], v["hair"] = m["opt"], m["hair"]
-    unit = (np.where(((m["hair"] & 255) > 0)[:, None], HAIR_UNIT, np.where(((m["hair"] >> 8) == 11)[:, None], SKIRT_UNIT, CHILD_UNIT))
+    # (a skirt's or a tunic's rings: their drop from its top, which the shader draws up to a person's length)
+    hangs = np.isin(m["hair"] >> 8, (11, TUNIC_KIND))[:, None]
+    unit = (np.where(((m["hair"] & 255) > 0)[:, None], HAIR_UNIT, np.where(hangs, SKIRT_UNIT, CHILD_UNIT))
             if "ramp" in m else CHILD_UNIT)
     v["child"] = np.clip(np.round(m["child"] / unit), -127, 127)
     if "ramp" in m:
@@ -883,6 +893,13 @@ def person_vertices(m: dict) -> tuple[np.ndarray, np.ndarray]:
         k = m["lift"] > 0
         v["opt"][k] = np.clip(np.round(m["lift"][k] / 0.00025), 1, 255)
     return v, m["tri"].reshape(-1)
+
+
+def garment_switches(m: dict) -> int:
+    """the switches a mesh's garment pieces follow, a bit each (tools/npc/people/lowpoly.py worn)"""
+    kind = (m["hair"].astype(np.int64) >> 8) & 127
+    g = kind[(kind >= GARMENT_KIND) & (kind < GARMENT_KIND + 32)] - GARMENT_KIND
+    return int(np.bitwise_or.reduce(1 << np.unique(g // 2))) if len(g) else 0
 
 
 def crown(v: np.ndarray) -> tuple[float, float, float]:
@@ -919,12 +936,12 @@ def pack_faces(faces) -> dict:
     # (what the sculpted heads give every face is kept between runs, outside what the game serves)
     colour, form, info = faces.sheet(ROOT / "pipeline" / "cache" / "npc")
     rgba = np.concatenate([srgb8(colour[..., :3]), np.round(np.clip(colour[..., 3:], 0, 1) * 255).astype(np.uint8)], -1)
-    Image.fromarray(rgba, "RGBA").save(OUT / "faces.webp", quality=92, alpha_quality=100, method=6, exact=True)
+    Image.fromarray(rgba, "RGBA").save(PEOPLE_OUT / "faces.webp", quality=92, alpha_quality=100, method=6, exact=True)
     h, w = form.shape[:2]
     half = form.reshape(h // 2, 2, w // 2, 2, 4).mean((1, 3))
     n = half[..., :3] / np.maximum(np.linalg.norm(half[..., :3], axis=-1, keepdims=True), 1e-9)
     nrm = np.concatenate([np.round((n * 0.5 + 0.5) * 255), np.round(np.clip(half[..., 3:], 0, 1) * 255)], -1).astype(np.uint8)
-    Image.fromarray(nrm, "RGBA").save(OUT / "faces_n.webp", quality=94, alpha_quality=100, method=6, exact=True)
+    Image.fromarray(nrm, "RGBA").save(PEOPLE_OUT / "faces_n.webp", quality=94, alpha_quality=100, method=6, exact=True)
     return {"file": "faces.webp", "forms": "faces_n.webp"} | info
 
 
@@ -998,11 +1015,14 @@ def pack_people() -> None:
             lods.append(put(near if k == 0 else close if k == 3 else far, v, idx))
         kind = spec["outfit"]
         variants.append({"name": name, "female": bool(spec["female"]), "walk": walk_id[spec["walk"]], "load": shape, "lods": lods,
-                         "dress": kind == "dress", "skirt": False, "suit": False, "formal": False, "sport": False, "print": kind == "tee", "closed": spec["closed"],
+                         # (none is a print shirt: what they wear is the outfits' (wasm/accra-sim ped.rs), their garments below)
+                         "dress": kind == "dress", "skirt": False, "suit": False, "formal": False, "sport": False, "print": False, "closed": spec["closed"],
                          "styles": [n for n, _, _ in build.styles(spec["female"])],
                          # its own body (no child of it, no build put on it), its skeleton's clips, how far its stride
                          # carries it against the rig's, and whether it is worn at the beach only
-                         "own": True, "skel": skel, "stride": round(lowpoly.stride_k(h), 4), "beach": bool(spec.get("beach"))})
+                         "own": True, "skel": skel, "stride": round(lowpoly.stride_k(h), 4), "beach": bool(spec.get("beach")),
+                         # the garments it has for some to wear (a bit a switch: lowpoly.G_*, the simulation's G_*)
+                         "garments": garment_switches(meshes[0])})
         print(f"  {name:11s} triangles {[l['nt'] for l in lods]}, vertices {[l['nv'] for l in lods]}", file=sys.stderr)
     dog = {"lods": [put(far, *dog_vertices(src, L)) for L in meta["dog"]["lods"]], "parts": meta["dog"]["parts"], "pivots": meta["dog"]["pivots"]}
     # the clips the game plays, their rows renumbered: Mixamo's where it has one of the name, else the gait's
@@ -1052,18 +1072,20 @@ def pack_people() -> None:
     info = pack_faces(faces)
     # cropped hair, as the shader paints it: a row of numbers per style, men's eight then women's
     crops = [list(hair.CROPS[c]) for female in (False, True) for _, c, _ in build.styles(female)]
-    (OUT / "people.bin").write_bytes(far)
-    (OUT / "people0.bin").write_bytes(near)
-    (OUT / "people00.bin").write_bytes(close)
-    (OUT / "people.json").write_text(json.dumps({
-        "v": 6, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
+    (PEOPLE_OUT / "people.bin").write_bytes(far)
+    (PEOPLE_OUT / "people0.bin").write_bytes(near)
+    (PEOPLE_OUT / "people00.bin").write_bytes(close)
+    (PEOPLE_OUT / "people.json").write_text(json.dumps({
+        "v": 7, "skeletons": len(skeletons), "vertex": VERTEX.itemsize, "childUnit": CHILD_UNIT, "hairUnit": HAIR_UNIT, "skirtUnit": SKIRT_UNIT, "closeFile": "people00.bin", "nb": nb, "bones": meta["bones"], "legK": 1, "legY": 0.98,
         "regions": {k: getattr(rig, k) for k in ("SKIN", "TOP", "BOTTOM", "SHOES", "HAIR", "OUTER", "ACC", "DARK", "WHITE", "SCREEN", "PHONE", "LIP", "EYE", "FACE", "SOLE", "GOLD", "PALM", "SCLERA")},
         "variants": variants, "dog": dog, "clips": clips, "frames": at, "anim": anim_off, "faces": info, "crops": crops, "loadBit": LOAD_BIT,
         # the Sketchfab heads' landmarks, the man's and the woman's (lowpoly.landmarks), and the bit of `hair` that marks theirs;
         # what the shader needs of their hairstyles (lowhair.hairstyles: the men's hairline, the women's patterns' poles)
-        "heads": lowpoly.heads(), "ownBit": OWN_BIT, "hair": lowpoly.HAIR_INFO}, separators=(",", ":")))
+        "heads": lowpoly.heads(), "ownBit": OWN_BIT, "hair": lowpoly.HAIR_INFO,
+        # a tunic's and a skirt's lengths, as shares of the longest (the simulation picks one a person: ped.rs)
+        "lengths": lowpoly.LENGTHS, "cloth": lowpoly.cloth_info()}, separators=(",", ":")))
     print(f"people: {len(far) / 1e6:.2f} MB (middle and far levels, dog, {at} frames of clips), near level {len(near) / 1e6:.2f} MB, close level {len(close) / 1e6:.2f} MB, "
-          f"faces {(OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}", file=sys.stderr)
+          f"faces {(PEOPLE_OUT / 'faces.webp').stat().st_size / 1e3:.0f} + {(PEOPLE_OUT / 'faces_n.webp').stat().st_size / 1e3:.0f} kB; head-load triangles by level {added}", file=sys.stderr)
 
 
 if __name__ == "__main__":

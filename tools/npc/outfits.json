@@ -1,0 +1,1022 @@
+[
+ {
+  "title": "Men (on High and Ultra; Low and Medium draw the same through the Sketchfab man)",
+  "cells": [
+   {
+    "label": "T-shirt and jeans",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.3,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#2d4266",
+     "finish": 1
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "plain"
+   },
+   {
+    "label": "T-shirt and jeans",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.55,
+     "style": 1,
+     "face": 2,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#15161a",
+     "bottom": "#1c2a4a",
+     "finish": 1,
+     "pattern": 1,
+     "seed": 0.02
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "a printed graphic"
+   },
+   {
+    "label": "T-shirt and khakis",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 1,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#2f6fc0",
+     "bottom": "#b59f74",
+     "finish": 2,
+     "pattern": 2,
+     "seed": 0.31
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "stripes"
+   },
+   {
+    "label": "T-shirt and chinos",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.2,
+     "style": 1,
+     "face": 3,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#d9382e",
+     "bottom": "#5d6340",
+     "finish": 2,
+     "pattern": 1,
+     "seed": 0.41
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "a graphic"
+   },
+   {
+    "label": "Football shirt and jeans",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 4,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#e8b820",
+     "bottom": "#22335a",
+     "finish": 1,
+     "pattern": 4,
+     "seed": 0.6
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "Polo and chinos",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.6,
+     "style": 1,
+     "face": 6,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#1f8a55",
+     "bottom": "#1f2a44",
+     "finish": 2,
+     "garments": 4
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "T-shirt and shorts",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": true,
+     "build": 0,
+     "top": "#9aa4ae",
+     "bottom": "#cdb991",
+     "finish": 2,
+     "garments": 1,
+     "pattern": 1,
+     "seed": 0.77
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "Office shirt",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 2,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#dfe8f2",
+     "bottom": "#2d3036",
+     "finish": 2,
+     "garments": 6,
+     "pattern": 3,
+     "seed": 0.2
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "checks"
+   },
+   {
+    "label": "Office shirt and tie",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.35,
+     "style": 1,
+     "face": 5,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f4f3ee",
+     "bottom": "#1d2536",
+     "finish": 2,
+     "garments": 6,
+     "pattern": 14,
+     "seed": 0.11
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "Suit",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 1,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f4f3ee",
+     "bottom": "#1d2536",
+     "outer": "#1d2536",
+     "finish": 2,
+     "garments": 22,
+     "pattern": 14,
+     "seed": 0.53
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "Kaftan",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 3,
+     "hair": 0,
+     "sandals": true,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#f2f0ea",
+     "garments": 10,
+     "length": 2,
+     "pattern": 13,
+     "seed": 0.05
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "to the knee, embroidered"
+   },
+   {
+    "label": "Kaftan",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.25,
+     "style": 1,
+     "face": 7,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#1f2c4f",
+     "bottom": "#1f2c4f",
+     "garments": 10,
+     "length": 3,
+     "pattern": 13,
+     "seed": 0.02
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "long"
+   },
+   {
+    "label": "Beach shirt and shorts",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 4,
+     "hair": 0,
+     "sandals": true,
+     "build": 0,
+     "top": "#1d2b45",
+     "bottom": "#d8c9a8",
+     "finish": 2,
+     "garments": 13,
+     "length": 0,
+     "pattern": 5,
+     "seed": 0.36
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "African print shirt",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 6,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#1c1d21",
+     "finish": 2,
+     "garments": 12,
+     "length": 0,
+     "pattern": 8,
+     "seed": 0.18
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "wax print"
+   },
+   {
+    "label": "African print shirt",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.5,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#2d3036",
+     "finish": 2,
+     "garments": 8,
+     "length": 0,
+     "pattern": 11,
+     "seed": 0.3
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "adinkra cloth"
+   },
+   {
+    "label": "Smock (fugu)",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 5,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#2d3036",
+     "finish": 2,
+     "garments": 8,
+     "length": 1,
+     "pattern": 6,
+     "seed": 0.05
+    },
+    "w": 250,
+    "h": 440
+   }
+  ],
+  "cols": 8
+ },
+ {
+  "title": "Women",
+  "cells": [
+   {
+    "label": "Top and jeans",
+    "body": "lp_f_casual",
+    "look": {
+     "skin": 0.42,
+     "style": 3,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#e06a8c",
+     "bottom": "#3d5680",
+     "finish": 1
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "Top and jeans",
+    "body": "lp_f_casual",
+    "look": {
+     "skin": 0.3,
+     "style": 1,
+     "face": 2,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#18191d",
+     "finish": 1,
+     "pattern": 1,
+     "seed": 0.25
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "a graphic"
+   },
+   {
+    "label": "Top and trousers",
+    "body": "lp_f_casual",
+    "look": {
+     "skin": 0.42,
+     "style": 5,
+     "face": 4,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#2a8a8a",
+     "bottom": "#1f2a44",
+     "finish": 2
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "Blouse and skirt",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.55,
+     "style": 0,
+     "face": 1,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#15161a",
+     "garments": 2,
+     "length": 0
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "to the knee"
+   },
+   {
+    "label": "Top and skirt",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 4,
+     "face": 3,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#e8b820",
+     "bottom": "#1f2a44",
+     "garments": 2,
+     "length": 1,
+     "pattern": 2,
+     "seed": 0.31
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "below the knee"
+   },
+   {
+    "label": "Dress",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 2,
+     "face": 5,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#2f6fc0",
+     "bottom": "#2f6fc0",
+     "length": 1
+    },
+    "w": 250,
+    "h": 440
+   },
+   {
+    "label": "Dress",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 6,
+     "face": 6,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#f2f0ea",
+     "length": 2,
+     "pattern": 5,
+     "worn": 3,
+     "seed": 0.6,
+     "garments": 2
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "flowers"
+   },
+   {
+    "label": "African print dress",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.3,
+     "style": 3,
+     "face": 7,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#f2f0ea",
+     "length": 1,
+     "pattern": 9,
+     "worn": 3,
+     "seed": 0.4,
+     "garments": 2
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "wax print"
+   },
+   {
+    "label": "African print dress",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#f2f0ea",
+     "length": 2,
+     "pattern": 7,
+     "worn": 3,
+     "seed": 0.01
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "kente"
+   },
+   {
+    "label": "Kaba and slit",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 4,
+     "face": 2,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#f2f0ea",
+     "length": 3,
+     "garments": 34,
+     "pattern": 10,
+     "worn": 3,
+     "seed": 0.8
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "wax print"
+   },
+   {
+    "label": "Kaba and slit",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.6,
+     "style": 5,
+     "face": 4,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#f2f0ea",
+     "length": 3,
+     "garments": 34,
+     "pattern": 11,
+     "worn": 3,
+     "seed": 0.15
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "adinkra cloth"
+   },
+   {
+    "label": "African print top and jeans",
+    "body": "lp_f_casual",
+    "look": {
+     "skin": 0.42,
+     "style": 2,
+     "face": 1,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#22335a",
+     "finish": 1,
+     "pattern": 12,
+     "seed": 0.55
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "wax print"
+   }
+  ],
+  "cols": 6
+ },
+ {
+  "title": "From behind",
+  "cells": [
+   {
+    "label": "T-shirt and jeans",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.55,
+     "style": 1,
+     "face": 2,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#15161a",
+     "bottom": "#1c2a4a",
+     "finish": 1,
+     "pattern": 1,
+     "seed": 0.02
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "a printed graphic",
+    "turn": 3.3
+   },
+   {
+    "label": "Football shirt",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 4,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#e8b820",
+     "bottom": "#22335a",
+     "finish": 1,
+     "pattern": 4,
+     "seed": 0.6
+    },
+    "w": 250,
+    "h": 440,
+    "turn": 3.3,
+    "sub": "the back"
+   },
+   {
+    "label": "Suit",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 1,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f4f3ee",
+     "bottom": "#1d2536",
+     "outer": "#1d2536",
+     "finish": 2,
+     "garments": 22,
+     "pattern": 14,
+     "seed": 0.53
+    },
+    "w": 250,
+    "h": 440,
+    "turn": 3.3
+   },
+   {
+    "label": "Kaftan",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.25,
+     "style": 1,
+     "face": 7,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#1f2c4f",
+     "bottom": "#1f2c4f",
+     "garments": 10,
+     "length": 3,
+     "pattern": 13,
+     "seed": 0.02
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "long",
+    "turn": 3.3
+   },
+   {
+    "label": "Top and jeans",
+    "body": "lp_f_casual",
+    "look": {
+     "skin": 0.42,
+     "style": 3,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#e06a8c",
+     "bottom": "#3d5680",
+     "finish": 1
+    },
+    "w": 250,
+    "h": 440,
+    "turn": 3.3
+   },
+   {
+    "label": "Kaba and slit",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 4,
+     "face": 2,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f2f0ea",
+     "bottom": "#f2f0ea",
+     "length": 3,
+     "garments": 34,
+     "pattern": 10,
+     "worn": 3,
+     "seed": 0.8
+    },
+    "w": 250,
+    "h": 440,
+    "sub": "wax print",
+    "turn": 3.3
+   }
+  ],
+  "cols": 6
+ },
+ {
+  "title": "The cloth up close",
+  "cells": [
+   {
+    "label": "Wax print",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#fff",
+     "bottom": "#fff",
+     "pattern": 8,
+     "worn": 3,
+     "seed": 0.05,
+     "length": 1
+    },
+    "w": 250,
+    "h": 300,
+    "sub": "ripples in a well",
+    "zoom": 2.7,
+    "aim": 1.12,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Wax print",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#fff",
+     "bottom": "#fff",
+     "pattern": 9,
+     "worn": 3,
+     "seed": 0.55,
+     "length": 1
+    },
+    "w": 250,
+    "h": 300,
+    "sub": "fronds",
+    "zoom": 2.7,
+    "aim": 1.12,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Wax print",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#fff",
+     "bottom": "#fff",
+     "pattern": 10,
+     "worn": 3,
+     "seed": 0.3,
+     "length": 1
+    },
+    "w": 250,
+    "h": 300,
+    "sub": "strings of beads",
+    "zoom": 2.7,
+    "aim": 1.12,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Wax print",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#fff",
+     "bottom": "#fff",
+     "pattern": 12,
+     "worn": 3,
+     "seed": 0.9,
+     "length": 1
+    },
+    "w": 250,
+    "h": 300,
+    "sub": "a tortoise's shell",
+    "zoom": 2.7,
+    "aim": 1.12,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Adinkra cloth",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#fff",
+     "bottom": "#fff",
+     "pattern": 11,
+     "worn": 3,
+     "seed": 0.4,
+     "length": 1
+    },
+    "w": 250,
+    "h": 300,
+    "zoom": 2.7,
+    "aim": 1.12,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Kente",
+    "body": "lp_f_dress",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#fff",
+     "bottom": "#fff",
+     "pattern": 7,
+     "worn": 3,
+     "seed": 0.2,
+     "length": 1
+    },
+    "w": 250,
+    "h": 300,
+    "zoom": 2.7,
+    "aim": 1.12,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Smock",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#fff",
+     "bottom": "#2d3036",
+     "pattern": 6,
+     "garments": 8,
+     "length": 1,
+     "seed": 0.42
+    },
+    "w": 250,
+    "h": 300,
+    "zoom": 2.7,
+    "aim": 1.22,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Beach shirt",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#c4302a",
+     "bottom": "#cdb991",
+     "pattern": 5,
+     "garments": 13,
+     "seed": 0.71
+    },
+    "w": 250,
+    "h": 300,
+    "zoom": 2.7,
+    "aim": 1.22,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Kaftan",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#5a1b2a",
+     "bottom": "#5a1b2a",
+     "pattern": 13,
+     "garments": 10,
+     "length": 2,
+     "seed": 0.02
+    },
+    "w": 250,
+    "h": 300,
+    "sub": "embroidered neck and front",
+    "zoom": 2.7,
+    "aim": 1.22,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Suit",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#f4f3ee",
+     "bottom": "#2d3036",
+     "outer": "#2d3036",
+     "garments": 22,
+     "pattern": 14,
+     "seed": 0.6
+    },
+    "w": 250,
+    "h": 300,
+    "sub": "lapels, buttons, pocket",
+    "zoom": 2.7,
+    "aim": 1.22,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "T-shirt graphic",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#7a3fa0",
+     "bottom": "#2d4266",
+     "pattern": 1,
+     "seed": 0.6,
+     "finish": 1
+    },
+    "w": 250,
+    "h": 300,
+    "zoom": 2.7,
+    "aim": 1.22,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   },
+   {
+    "label": "Shirt",
+    "body": "lp_m_tee",
+    "look": {
+     "skin": 0.42,
+     "style": 1,
+     "face": 0,
+     "hair": 0,
+     "sandals": false,
+     "build": 0,
+     "top": "#bcd0e6",
+     "bottom": "#2d3036",
+     "pattern": 3,
+     "garments": 6,
+     "seed": 0.9
+    },
+    "w": 250,
+    "h": 300,
+    "sub": "checks and buttons",
+    "zoom": 2.7,
+    "aim": 1.22,
+    "turn": 0.25,
+    "clip": "idle",
+    "t": 0.5
+   }
+  ],
+  "cols": 6
+ }
+]

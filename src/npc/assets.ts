@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { MAX_VARIANT, MODELS, MODEL_STRIDE, N_MODEL, N_ROLE } from './layout';
 import { HK, type HairMeta } from './hairLook';
+import type { ClothMeta } from './clothLook';
 import { setPieceCentres } from './hair';
 import { cabinData, type CabinData, type CabinJson } from './vehicleLook';
 import type { DriverJson } from './driver';
@@ -65,7 +66,15 @@ interface PeopleJson {
     dress?: boolean; skirt?: boolean; suit?: boolean; formal?: boolean; sport?: boolean; print?: boolean;
     /** Kobina's Sketchfab people (tools/npc/people/lowpoly.py): a body of its own (no child of it, no build), the
      *  skeleton whose clips it plays, how far its stride carries it against the rig's, worn at the beach only */
-    own?: boolean; skel?: number; stride?: number; beach?: boolean }[];
+    own?: boolean; skel?: number; stride?: number; beach?: boolean;
+    /** the garments it has for some to wear, a bit a switch (lowpoly.py G_*: src/npc/clothLook.ts GARMENT) */
+    garments?: number }[];
+  /** the pack's version (7: the Sketchfab people's garments, which the outfits switch: wasm/accra-sim ped.rs OUTFITS) */
+  v?: number;
+  /** a tunic's and a skirt's lengths, as shares of the longest (lowpoly.LENGTHS) */
+  lengths?: { tunic: number[]; skirt: number[] };
+  /** where the cloth looks' places are on the Sketchfab man and woman (lowpoly.cloth_info) */
+  cloth?: Partial<ClothMeta>;
   /** the skeletons the clips are baked for, side by side in each frame's row (the rig's first) */
   skeletons?: number;
   /** metres to one step of a Sketchfab person's hairstyle vertex's place from the head's centre (in aChild) */
@@ -213,7 +222,9 @@ export interface PeopleLook {
   /** and their fine grooves drawn per pixel (Quality.faceShapes 2) */
   grooves: boolean;
   /** what the shader needs of their hairstyles (people.json `hair`: src/npc/hairLook.ts) */
-  hair: HairMeta | null }
+  hair: HairMeta | null;
+  /** a tunic's and a skirt's lengths (null: drawn as made) and the cloth looks' places (src/npc/clothLook.ts) */
+  lengths: { tunic: number[]; skirt: number[] } | null; cloth: Partial<ClothMeta> | null }
 
 export interface PeopleModels {
   /** [variant][level]; level 0 only where the preset draws it */
@@ -511,8 +522,9 @@ export async function loadPeople(root: string, variants: number, own: number, de
     // (after the layers, which are made of the near level's hair's triangles before they leave its index)
     cutGeoms.push(lods[v].map((g) => { const r = V.own && g ? cutGeometry(g) : null; if (r) bytes += r.index!.array.byteLength; return r; }));
     // what it wears, as the simulation's bits (wasm/accra-sim ped.rs VK_*), and its closed shoe
+    // (and from bit 10 the garments it has for some to wear: ped.rs G_*)
     const kind = (V.dress ? 1 : 0) | (V.skirt ? 2 : 0) | (V.suit ? 4 : 0) | (V.formal ? 8 : 0) | (V.sport ? 16 : 0) | (V.load ? 32 : 0) | (V.print ? 64 : 0)
-      | (V.beach ? 128 : 0) | (V.own ? 256 : 0) | (closeGeom ? 512 : 0);
+      | (V.beach ? 128 : 0) | (V.own ? 256 : 0) | (closeGeom ? 512 : 0) | ((V.garments ?? 0) & 63) * 1024;
     vtab.set([V.female ? 1 : 0, V.walk, kind, V.closed === 'leather' ? 1 : V.closed === 'flat' ? 2 : 0, V.stride ?? 1, (V.skel ?? 0) * meta.frames], v * VTAB);
   }
   const dog = meta.dog.lods.map((L) => { const r = personGeometry(buf, L, meta.vertex); bytes += r.bytes; return r.geom; });
@@ -531,6 +543,7 @@ export async function loadPeople(root: string, variants: number, own: number, de
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
     look: { frames: meta.frames, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
-      childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1, hair: meta.hair ?? null },
+      childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1, hair: meta.hair ?? null,
+      lengths: meta.lengths ?? null, cloth: meta.cloth ?? null },
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };
 }

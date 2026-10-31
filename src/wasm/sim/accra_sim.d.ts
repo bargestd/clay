@@ -122,14 +122,15 @@ export class Sim {
      */
     set_model_weights(w: Float32Array): void;
     /**
-     * How common each people variant is (relative weights, in the order the variants were given), the share of its
-     * prints that stay (0 .. 1), and the share of the people at a beach who wear the beach's own clothes.
-     */
-    set_outfits(weights: Float32Array, prints: Float32Array, beach: number): void;
-    /**
      * A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
      */
     set_palette(k: number, colours: Float32Array): void;
+    /**
+     * What the people dressed from now on wear: how common each outfit is (relative weights in ped.rs OUTFITS' order;
+     * none or empty: as built), the share of the grown people who are men (below 0: as built), and the share of the
+     * people at a beach in the beach's own clothes.
+     */
+    set_wardrobe(weights: Float32Array, men: number, beach: number): void;
     /**
      * the city's signals' timing as the game's lights show it (false: the lane graph's signals are not signals.json's)
      */
@@ -211,8 +212,8 @@ export interface InitOutput {
     readonly sim_set_hair_weights: (a: number, b: number, c: number) => void;
     readonly sim_set_model_taxi: (a: number, b: number, c: number) => void;
     readonly sim_set_model_weights: (a: number, b: number, c: number) => void;
-    readonly sim_set_outfits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly sim_set_palette: (a: number, b: number, c: number, d: number) => void;
+    readonly sim_set_wardrobe: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sim_signal_city: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly sim_signal_clear: (a: number, b: number, c: number) => void;
     readonly sim_signal_off: (a: number, b: number, c: number, d: number) => void;

@@ -94,7 +94,7 @@ let hairWeights: Float32Array | null = null;
 /** and the vehicles' (the editor's vehicles' viewer), and the clothing library's palettes and outfits */
 let modelWeights: Float32Array | null = null, modelTaxi: Float32Array | null = null;
 const paletteSet = new Map<number, Float32Array>();
-let outfitSet: Extract<SimRequest, { type: 'outfits' }> | null = null;
+let wardrobeSet: Extract<SimRequest, { type: 'wardrobe' }> | null = null;
 
 async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   const t0 = performance.now();
@@ -122,7 +122,7 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   if (modelWeights) s.set_model_weights(modelWeights);
   if (modelTaxi) s.set_model_taxi(modelTaxi);
   for (const [k, c] of paletteSet) s.set_palette(k, c);
-  if (outfitSet) s.set_outfits(outfitSet.w, outfitSet.print, outfitSet.beach);
+  if (wardrobeSet) s.set_wardrobe(wardrobeSet.w, wardrobeSet.men, wardrobeSet.beach);
   s.sound_set(soundVoices, soundReach);
   scope.postMessage({ type: 'ready', ms: Math.round(performance.now() - t0), bytes: packed.byteLength, edges: 0 } satisfies SimResponse);
 }
@@ -204,7 +204,7 @@ scope.onmessage = (e: MessageEvent) => {
   else if (m.type === 'modelWeights') { modelWeights = m.w; sim?.set_model_weights(m.w); }
   else if (m.type === 'modelTaxi') { modelTaxi = m.w; sim?.set_model_taxi(m.w); }
   else if (m.type === 'palette') { paletteSet.set(m.k, m.colours); sim?.set_palette(m.k, m.colours); }
-  else if (m.type === 'outfits') { outfitSet = m; sim?.set_outfits(m.w, m.print, m.beach); }
+  else if (m.type === 'wardrobe') { wardrobeSet = m; sim?.set_wardrobe(m.w, m.men, m.beach); }
   else if (m.type === 'sigProbe') scope.postMessage({ type: 'sigProbe', id: m.id, out: sim ? sim.signal_probe(m.x, m.y, m.reach) : new Float32Array(0) } satisfies SimResponse);
   else if (m.type === 'sigSet') sim?.signal_set(m.des, m.stops, m.timing);
   else if (m.type === 'sigClear') sim?.signal_clear(m.des);

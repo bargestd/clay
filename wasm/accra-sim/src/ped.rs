@@ -66,13 +66,105 @@ pub const P_TRAINERS: usize = 6;
 pub const P_LEATHER: usize = 7;
 pub const P_FLATS: usize = 8;
 pub const P_SLIDES: usize = 9;
-pub const N_PAL: usize = 10;
+/// jeans, chinos and khakis, kaftans' cloth (the outfits': OUTFITS)
+pub const P_JEANS: usize = 10;
+pub const P_CHINOS: usize = 11;
+pub const P_KAFTANS: usize = 12;
+pub const N_PAL: usize = 13;
 
 /// the palettes as built
 pub fn palettes() -> [Vec<u32>; N_PAL] {
     [TOPS.to_vec(), BOTTOMS.to_vec(), DRESSES.to_vec(), SHIRTS.to_vec(), SUITS.to_vec(), BAGS.to_vec(), TRAINERS.to_vec(), LEATHER.to_vec(),
-        FLATS.to_vec(), SLIDES.to_vec()]
+        FLATS.to_vec(), SLIDES.to_vec(), JEANS.to_vec(), CHINOS.to_vec(), KAFTANS.to_vec()]
 }
+
+// ---- outfits (Kobina, 31 Oct 2026: "In Accra most men wear t shirts and jeans, khakis of different colors. some wear
+// shorts, beach shirt and shorts, suits, kaftan. rarely the funny African prints. that for women. even the women like to
+// wear casual, non African print clothing too"). A person's sex first (Sim::men_share), then what they wear from their
+// sex's outfits by how common each is (OUTFITS; the editor's Clothing tab: set_wardrobe), more suits and office shirts
+// where offices are and fewer at the markets, then a body of the preset's that can wear it: one of Kobina's Sketchfab
+// people with the garments it needs (tools/npc/people/lowpoly.py G_*, a variant's kind from bit 10), or one built here
+// of the shape it needs (VK_*). A pack without the garments (before version 7) has its Sketchfab people in what they
+// came in: the outfits that need none.
+
+/// garment switches: a person's (look2 from bit 10) and what a body has (its variant's kind from bit 10)
+pub const G_SHORTS: u32 = 1;
+pub const G_SLEEVES: u32 = 2;
+pub const G_COLLAR: u32 = 4;
+pub const G_TUNIC: u32 = 8;
+pub const G_JACKET: u32 = 16;
+/// a skirt to the ankle (her legs under it are not drawn)
+pub const G_LONG: u32 = 32;
+// the patterns (src/npc/clothLook.ts PAT): look's three print bits and look2's bits 18 and 19
+const PAT_GRAPHIC: u32 = 1;
+const PAT_STRIPES: u32 = 2;
+const PAT_CHECKS: u32 = 3;
+const PAT_JERSEY: u32 = 4;
+const PAT_BEACH: u32 = 5;
+const PAT_SMOCK: u32 = 6;
+const PAT_KENTE: u32 = 7;
+const PAT_ADINKRA: u32 = 11;
+const PAT_KAFTAN: u32 = 13;
+const PAT_TIE: u32 = 14;
+/// the wax prints: ripples, fronds, beads, a tortoise's shell
+const PAT_WAX: [u32; 4] = [8, 9, 10, 12];
+// a bottom's finish (look2's bits 20 and 21)
+const FIN_JEANS: u32 = 1;
+const FIN_CHINO: u32 = 2;
+/// the shapes of a body (VK_*) an outfit asks for
+const SHAPES: u16 = VK_DRESS | VK_SKIRT | VK_SUIT | VK_FORMAL | VK_SPORT | VK_PRINT;
+/// no body built here can wear it
+const NO_BUILT: u16 = u16::MAX;
+
+/// an outfit (src/npc/clothing.ts OUTFIT_KINDS has them in this order, by the names beside them): a woman's, how common as built (percent of its
+/// sex), the garments a Sketchfab body needs for it and the shape it is (VK_*), and the shape of a body built here that
+/// can wear it
+pub struct Outfit { pub female: bool, pub w: f32, needs: u32, own: u16, built: u16 }
+pub const N_OUTFIT: usize = 17;
+const O_TEE_JEANS: usize = 0;
+const O_TEE_CHINOS: usize = 1;
+const O_POLO: usize = 2;
+const O_TEE_SHORTS: usize = 3;
+const O_OFFICE: usize = 4;
+const O_KAFTAN: usize = 5;
+const O_BEACH: usize = 6;
+const O_SUIT: usize = 7;
+const O_PRINT_SHIRT: usize = 8;
+const O_SMOCK: usize = 9;
+const O_TOP_JEANS: usize = 10;
+const O_TOP_TROUSERS: usize = 11;
+const O_TOP_SKIRT: usize = 12;
+const O_DRESS: usize = 13;
+const O_PRINT_DRESS: usize = 14;
+const O_KABA: usize = 15;
+const O_PRINT_TOP: usize = 16;
+pub const OUTFITS: [Outfit; N_OUTFIT] = [
+    Outfit { female: false, w: 31.0, needs: 0, own: 0, built: 0 },                   // tee_jeans
+    Outfit { female: false, w: 25.0, needs: 0, own: 0, built: 0 },                   // tee_chinos
+    Outfit { female: false, w: 8.0, needs: G_COLLAR, own: 0, built: 0 },                   // polo
+    Outfit { female: false, w: 8.0, needs: G_SHORTS, own: 0, built: VK_SPORT },                   // tee_shorts
+    Outfit { female: false, w: 8.0, needs: G_COLLAR | G_SLEEVES, own: 0, built: VK_FORMAL },                   // office
+    Outfit { female: false, w: 6.0, needs: G_SLEEVES | G_TUNIC, own: 0, built: VK_PRINT },                   // kaftan
+    Outfit { female: false, w: 5.0, needs: G_COLLAR | G_TUNIC | G_SHORTS, own: 0, built: VK_PRINT },                   // beach_shirt
+    Outfit { female: false, w: 4.0, needs: G_COLLAR | G_SLEEVES | G_JACKET, own: 0, built: VK_FORMAL },                   // suit
+    Outfit { female: false, w: 3.0, needs: G_TUNIC, own: 0, built: VK_PRINT },                   // print_shirt
+    Outfit { female: false, w: 2.0, needs: G_TUNIC, own: 0, built: VK_PRINT },                   // smock
+    Outfit { female: true, w: 24.0, needs: 0, own: 0, built: 0 },                   // top_jeans
+    Outfit { female: true, w: 14.0, needs: 0, own: 0, built: 0 },                   // top_trousers
+    Outfit { female: true, w: 16.0, needs: G_SLEEVES, own: VK_DRESS, built: VK_SKIRT },                   // top_skirt
+    Outfit { female: true, w: 24.0, needs: 0, own: VK_DRESS, built: VK_DRESS },                   // dress
+    Outfit { female: true, w: 8.0, needs: 0, own: VK_DRESS, built: VK_DRESS },                   // print_dress
+    Outfit { female: true, w: 7.0, needs: G_SLEEVES | G_LONG, own: VK_DRESS, built: VK_SKIRT | VK_SUIT },                   // kaba
+    Outfit { female: true, w: 4.0, needs: 0, own: 0, built: NO_BUILT },                   // print_top
+];
+/// the share of the grown people who are men, as built
+pub const MEN_SHARE: f32 = 0.5;
+
+/// what a person wears: the colours of the top, the bottom and the outer garment (a jacket's), the pattern and where
+/// (1 the top, 2 the bottom, 3 both in one cloth), the garments, the length (a tunic's or a skirt's), the bottom's
+/// finish, and the shoes (0 the body's own closed ones, 1 leather), and how often open ones (percent)
+/// (`bot_is`: 0 its own colour, 1 the top's, 2 the jacket's)
+struct Wear { top: u32, bot: u32, out: u32, bot_is: u8, pat: u32, worn: u32, garm: u32, len: u32, fin: u32, leather: bool, open: u32 }
 
 // optional parts (tools/npc/people/rig.py O_*)
 const O_CAP: u32 = 4;
@@ -252,6 +344,13 @@ pub const TRAINERS: [u32; 8] = [0xf2f2ee, 0xf2f2ee, 0x17181b, 0x17181b, 0xc8281e
 pub const LEATHER: [u32; 4] = [0x121214, 0x121214, 0x2e1b10, 0x6b4426];
 pub const FLATS: [u32; 8] = [0x121214, 0x121214, 0x8a1f24, 0xa57a4c, 0x1d2b45, 0xc9a23a, 0xe9e6dc, 0x5a2a3a];
 pub const SLIDES: [u32; 8] = [0x121214, 0x121214, 0x3a2416, 0x1f4f9a, 0xb4322a, 0x1f7a4a, 0xd85a8a, 0xe9e6dc];
+// jeans: deep to pale indigo, black and greys; chinos and khakis in the colours they come in; kaftans' cloth (plain,
+// from white and cream to black, with the blues, wines, browns and greens Friday wear comes in)
+pub const JEANS: [u32; 10] = [0x1c2a4a, 0x22335a, 0x2d4266, 0x3d5680, 0x5b7aa6, 0x7f98bb, 0x18191d, 0x2e3036, 0x4f535b, 0x14203a];
+pub const CHINOS: [u32; 16] = [0xb59f74, 0xcdb991, 0xd8c9a8, 0xa89e8a, 0x5d6340, 0x4a5233, 0x1f2a44, 0x6b4a2e, 0x9c7650, 0x7a7b7e,
+    0x3c3e44, 0x5e1f2a, 0x8a4524, 0xe6dcc4, 0x18191c, 0x8fa9c4];
+pub const KAFTANS: [u32; 14] = [0xf2f0ea, 0xf2f0ea, 0xe8dcc0, 0x9cc0e0, 0x1f2c4f, 0x151618, 0x5a1b2a, 0x5e4030, 0x8a8d92, 0x5a6142,
+    0xb8913c, 0x24438f, 0x1d5e62, 0xc9b79a];
 // skin, deep to light (linear), warm: most people are in the middle three
 // (their warmth is the reference pictures': red to green near 3 to 1, measured with the model laid over them)
 const SKIN: [[f32; 3]; 5] = [[0.100, 0.034, 0.016], [0.150, 0.051, 0.024], [0.200, 0.068, 0.031], [0.245, 0.082, 0.038], [0.300, 0.104, 0.050]];
@@ -460,22 +559,10 @@ impl Sim {
     fn dress(&mut self, i: usize, seed: u32, jog: bool, who: u8) {
         let nv = self.cfg.n_variant;
         let h = |k: u32| hash32(seed ^ k.wrapping_mul(0x9E37_79B9));
-        // (the beach's own clothes only at the beach)
+        // (the beach's own clothes only at the beach; a body to start from, which the outfit below replaces)
         let anywhere = |v: usize| self.var_kind[v] & VK_BEACH == 0;
         let n_any = (0..nv).filter(|&v| anywhere(v)).count().max(1);
-        // each outfit as common as the editor's clothing library has it (var_w; all alike as built)
-        let tot: f32 = (0..nv).filter(|&v| anywhere(v)).map(|v| self.var_w[v].max(0.0)).sum();
-        let mut variant = if tot > 0.0 {
-            let mut roll = unit(h(1)) * tot;
-            let mut got = 0;
-            for v in (0..nv).filter(|&v| anywhere(v)) {
-                got = v;
-                let w = self.var_w[v].max(0.0);
-                if roll < w { break; }
-                roll -= w;
-            }
-            got
-        } else { (0..nv).filter(|&v| anywhere(v)).nth(h(1) as usize % n_any).unwrap_or(0) };
+        let mut variant = (0..nv).filter(|&v| anywhere(v)).nth(h(1) as usize % n_any).unwrap_or(0);
         let mut child = who == D_CHILD || ((who == D_ANY || who == D_BEACH) && !jog && self.cam.night < 0.5 && h(50) % 100 < 13);
         if who == D_BEACH && !child && (h(56) % 1000) as f32 <= self.beach_share * 1000.0 - 0.5 {
             let n_b = (0..nv).filter(|&v| !anywhere(v)).count();
@@ -505,6 +592,25 @@ impl Sim {
             let plain = |v: usize| self.var_kind[v] & (VK_FORMAL | VK_DRESS | VK_SKIRT | VK_BEACH) == 0;
             if !plain(variant) { variant = (0..nv).find(|&v| plain(v)).unwrap_or(0) }
         }
+        // Their sex, then what they wear, then a body that can wear it; a child keeps the body picked above and wears what
+        // goes with it (the beach's own clothes are the beach's)
+        let mut outfit = None;
+        if self.var_kind[variant] & VK_BEACH == 0 {
+            let o = if child {
+                let (k, girl) = (self.var_kind[variant], self.var_f[variant] != 0);
+                Some(if girl { if k & VK_DRESS != 0 { O_DRESS } else if k & VK_SKIRT != 0 { O_TOP_SKIRT } else { O_TOP_JEANS } }
+                    else if k & VK_SPORT != 0 { O_TEE_SHORTS } else if h(58) & 1 == 0 { O_TEE_JEANS } else { O_TEE_CHINOS })
+            } else {
+                let woman = (h(60) % 1000) as f32 >= self.men_share * 1000.0;
+                let o = if jog { Some(if woman { O_TOP_TROUSERS } else { O_TEE_SHORTS }) } else { self.pick_outfit(woman, unit(h(61)), who == D_BEACH) };
+                // (a body of the preset's that can wear it, one of them at random)
+                match o.and_then(|o| self.body_for(o, h(62)).map(|v| (o, v))) {
+                    Some((o, v)) => { variant = v; Some(o) }
+                    None => None,
+                }
+            };
+            outfit = o.map(|o| (o, self.wear(o, seed, jog, child)));
+        }
         let kind = self.var_kind[variant];
         let female = self.var_f[variant] != 0;
         let pick = |pal: &[u32], k: u32| pal[(h(k) >> 4) as usize % pal.len()];
@@ -516,13 +622,14 @@ impl Sim {
         };
         // (the palettes as the editor's clothing library has them: Sim::pal, P_*)
         let pal = &self.pal;
-        let top = dye(if kind & VK_DRESS != 0 { pick(&pal[P_DRESSES], 2) } else if kind & VK_FORMAL != 0 { pick(&pal[P_SHIRTS], 2) } else if kind & VK_SUIT != 0 { pick(&pal[P_DRESSES], 2) } else { pick(&pal[P_TOPS], 2) }, 3);
-        let bottom = dye(if kind & VK_FORMAL != 0 { pick(&pal[P_SUITS], 4) } else if kind & VK_SKIRT != 0 { pick(&pal[P_DRESSES], 4) } else { pick(&pal[P_BOTTOMS], 4) }, 5);
+        let top = dye(if let Some((_, w)) = &outfit { w.top } else if kind & VK_DRESS != 0 { pick(&pal[P_DRESSES], 2) } else if kind & VK_FORMAL != 0 { pick(&pal[P_SHIRTS], 2) } else if kind & VK_SUIT != 0 { pick(&pal[P_DRESSES], 2) } else { pick(&pal[P_TOPS], 2) }, 3);
+        let bottom = dye(if let Some((_, w)) = &outfit { w.bot } else if kind & VK_FORMAL != 0 { pick(&pal[P_SUITS], 4) } else if kind & VK_SKIRT != 0 { pick(&pal[P_DRESSES], 4) } else { pick(&pal[P_BOTTOMS], 4) }, 5);
         // A head load: about one woman in seven and one man in thirty carries a basin of goods, a tray, a tied bundle or a
         // sack (tools/npc/pack_models.py LOADS, optional-part bit 64). The goods take the outer colour, the basin or tray the bag's.
         const GOODS: [u32; 10] = [0xe8862a, 0xc22a1e, 0x8aa23a, 0xe0c040, 0xc99a5c, 0x8a6a48, 0xdfe9ef, 0xd8cf9a, 0xb08050, 0x2a2826];
         const BASINS: [u32; 8] = [0xe9e8e2, 0x8fb4d6, 0xb9bcc0, 0xa3a7ab, 0x3f8a5e, 0x2f62a8, 0xb4322a, 0xe0b838];
-        let load = !jog && !child && kind & VK_LOAD != 0 && h(20) % 100 < if female { 14 } else { 3 };
+        let formal = matches!(outfit, Some((O_SUIT | O_OFFICE, _)));
+        let load = !jog && !child && !formal && kind & VK_LOAD != 0 && h(20) % 100 < if female { 14 } else { 3 };
         let uniform = child && h(54) % 100 < 55;
         // The face: one of its sex's eight, the two older men's and the older woman's less often
         let r = h(10) % 100;
@@ -569,26 +676,21 @@ impl Sim {
         if female && !child && h(16) % 100 < 55 { mask |= O_JEWEL }
         if load { mask |= O_LOAD }
         // Footwear: a sandal, or the variant's closed shoe; the office and a run are no place for sandals
-        let open = kind & VK_FORMAL == 0 && !jog && h(12) % 100 < if female { 56 } else { 44 };
+        let open = kind & VK_FORMAL == 0 && !jog && h(12) % 100 < match &outfit { Some((_, w)) => w.open, None => if female { 56 } else { 44 } };
         mask |= if open { O_OPEN } else { O_CLOSED };
-        let shoe_kind = self.var_shoe[variant];
+        // (leather with a suit, an office shirt, a kaftan often: whatever the body's own closed shoe)
+        let shoe_kind = if matches!(&outfit, Some((_, w)) if w.leather) { 1 } else { self.var_shoe[variant] };
         let shoe = if open { pick(&self.pal[P_SLIDES], 33) } else if uniform { 0x121214 } else { match shoe_kind { 1 => pick(&self.pal[P_LEATHER], 33), 2 => pick(&self.pal[P_FLATS], 33), _ => pick(&self.pal[P_TRAINERS], 33) } };
         // the sole: white under a trainer more often than not, dark under leather, the sandal's own
         let sole = if open { 1 + h(34) % 2 } else { match shoe_kind { 1 => 1, 2 => 1 + h(34) % 2, _ => if h(34) % 4 == 0 { 1 } else { 0 } } };
-        // Wax prints and woven cloth (src/npc/materials.ts waxPrint, motifs 1 to 7). `worn`: 1 the top (a dress is its
-        // top), 2 the bottom, 3 both in the one cloth. Kaba and slit is nearly always the one cloth; about half of the
-        // dresses, a man's loose shirt often, the office never
-        let r = h(24) % 100;
-        let worn = if kind & VK_FORMAL != 0 || jog || uniform { 0 }
-            else if kind & VK_SUIT != 0 { if r < 82 { 3 } else { 0 } }
-            else if kind & VK_DRESS != 0 { (r < 52) as u32 }
-            else if kind & VK_SKIRT != 0 { if r < 18 { 3 } else if r < 48 { 2 } else { (r < 64) as u32 } }
-            else if kind & VK_PRINT != 0 { (r < 55) as u32 }
-            else if female { (r < 30) as u32 }
-            else { (r < 14) as u32 };
-        // (as often as the clothing library leaves it: var_print, the share of the prints as built that stay)
-        let worn = if worn != 0 && unit(h(26)) >= self.var_print[variant] { 0 } else { worn };
-        let pattern = if worn == 0 { 0 } else { 1 + h(23) % 7 };
+        // The outfit's pattern (src/npc/clothLook.ts PAT) and where (`worn`: 1 the top, a dress's bodice; 2 the bottom; 3
+        // both in the one cloth), the garments, a tunic's or a skirt's length, the bottom's finish; the beach's own clothes
+        // and a school's plain
+        let (pattern, worn, garm, len, fin) = match &outfit {
+            Some((_, w)) if uniform => (0, 0, w.garm & !(G_COLLAR | G_TUNIC | G_JACKET), 0, 0),
+            Some((_, w)) => (w.pat, w.worn, w.garm, w.len, w.fin),
+            None => (0, 0, 0, 0, 0),
+        };
         let p = &mut self.p;
         p.variant[i] = variant as u8;
         // a school's colours are the same on every child of it, give or take the wash
@@ -599,15 +701,18 @@ impl Sim {
         };
         p.c_top[i] = if uniform { wash(SCHOOL_TOP, 3) } else { top };
         // one cloth: the skirt is the top's
-        p.c_bot[i] = if uniform { wash(SCHOOL_BOTTOM, 5) } else if kind & VK_SUIT != 0 || worn == 3 { top } else { bottom };
-        p.c_out[i] = if load { dye(pick(&GOODS, 21), 7) } else { dye(pick(&self.pal[P_SUITS], 6), 7) };
+        p.c_bot[i] = if uniform { wash(SCHOOL_BOTTOM, 5) } else if let Some((_, w)) = &outfit { match w.bot_is { 1 => top, 2 => dye(w.out, 7), _ => bottom } }
+            else if kind & VK_SUIT != 0 || worn == 3 { top } else { bottom };
+        p.c_out[i] = if load { dye(pick(&GOODS, 21), 7) } else if let Some((_, w)) = &outfit { dye(w.out, 7) } else { dye(pick(&self.pal[P_SUITS], 6), 7) };
         p.c_acc[i] = if load { dye(pick(&BASINS, 22), 9) } else { dye(pick(&self.pal[P_BAGS], 8), 9) };
         // exact in a float: 24 bits
-        p.look[i] = (face | (style + if female { 8 } else { 0 }) << 5 | mask << 9 | pattern << 17 | worn << 20 | hair_col << 22) as f32;
+        p.look[i] = (face | (style + if female { 8 } else { 0 }) << 5 | mask << 9 | (pattern & 7) << 17 | worn << 20 | hair_col << 22) as f32;
         p.skin[i] = skin;
         p.shoe[i] = pack_hex(shoe);
         // (a child's head is its own shape, the vertices' aChild: its jaw and chin stay near the middle of the range)
-        p.look2[i] = if child { sole | (3 + h(35) % 2) << 2 | (3 + h(36) % 2) << 5 | 1 << 8 | (female as u32) << 9 } else { sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 } as f32;
+        // (and what the outfits add: whether a woman, the garments, the length, the pattern's high bits, the finish)
+        let worn_by = (female as u32) << 9 | garm << 10 | len << 16 | (pattern >> 3) << 18 | fin << 20;
+        p.look2[i] = if child { sole | (3 + h(35) % 2) << 2 | (3 + h(36) % 2) << 5 | 1 << 8 | worn_by } else { sole | (h(35) % 8) << 2 | (h(36) % 8) << 5 | worn_by } as f32;
         // build: most people near the middle, some slight, some heavy; nobody out running is heavy (a body of its own
         // keeps its shape)
         let b = unit(h(37));
@@ -620,6 +725,181 @@ impl Sim {
         p.scale[i] = if child { 0.60 + 0.20 * unit(h(18)) } else { (if female { 0.93 } else { 0.99 }) + 0.09 * unit(h(18)) };
         p.seed[i] = seed;
         p.dog_col[i] = pack_hex(DOGS[(h(19) >> 4) as usize % DOGS.len()]);
+    }
+
+    /// whether variant `v` can wear outfit `o`: a Sketchfab body of its shape with the garments it needs, or a body built
+    /// here of the shape it needs; of its sex, and not the beach's
+    fn fits(&self, o: usize, v: usize) -> bool {
+        let (k, of) = (self.var_kind[v], &OUTFITS[o]);
+        if (self.var_f[v] != 0) != of.female || k & VK_BEACH != 0 {
+            return false;
+        }
+        if k & VK_OWN != 0 { k & SHAPES == of.own && (k as u32 >> 10) & of.needs == of.needs } else { of.built != NO_BUILT && k & SHAPES == of.built }
+    }
+
+    /// one of the preset's bodies that can wear outfit `o` (by `h`), if any
+    fn body_for(&self, o: usize, h: u32) -> Option<usize> {
+        let nv = self.cfg.n_variant;
+        let n = (0..nv).filter(|&v| self.fits(o, v)).count();
+        if n == 0 { None } else { (0..nv).filter(|&v| self.fits(o, v)).nth(h as usize % n) }
+    }
+
+    /// what a man (or a woman) wears, by how common each outfit is (the editor's Clothing tab: out_w) among those a body
+    /// of the preset's can wear; more suits and office shirts where the vehicles outweigh the people on foot (offices,
+    /// not homes or markets: the activity map round the camera), shorts and beach shirts at the beach. None: nothing fits
+    fn pick_outfit(&self, woman: bool, roll: f32, beach: bool) -> Option<usize> {
+        let (ped, veh) = self.g.activity(self.cam.x, self.cam.y);
+        let office = (veh / ped.max(0.3) - 1.0).clamp(0.0, 2.0);
+        let w = |o: usize| -> f32 {
+            let k = match o { O_SUIT => 1.0 + 1.5 * office, O_OFFICE => 1.0 + 0.8 * office, _ => 1.0 }
+                * if beach { match o { O_TEE_SHORTS | O_BEACH => 3.0, O_SUIT | O_OFFICE => 0.1, _ => 1.0 } } else { 1.0 };
+            self.out_w[o].max(0.0) * k
+        };
+        let nv = self.cfg.n_variant;
+        for sex in [woman, !woman] {
+            let can = |o: usize| OUTFITS[o].female == sex && (0..nv).any(|v| self.fits(o, v));
+            let tot: f32 = (0..N_OUTFIT).filter(|&o| can(o)).map(w).sum();
+            if tot <= 0.0 {
+                continue;
+            }
+            let mut r = roll * tot;
+            let mut got = None;
+            for o in (0..N_OUTFIT).filter(|&o| can(o)) {
+                got = Some(o);
+                if r < w(o) { break; }
+                r -= w(o);
+            }
+            return got;
+        }
+        None
+    }
+
+    /// The colours, pattern, garments, length and shoes of outfit `o` on someone (`seed`): out for a run (plain or a
+    /// football shirt), a child (nothing formal, no print)
+    fn wear(&self, o: usize, seed: u32, jog: bool, child: bool) -> Wear {
+        let h = |k: u32| hash32(seed ^ (k + 101).wrapping_mul(0x85EB_CA6B));
+        let pal = &self.pal;
+        let pick = |p: usize, k: u32| { let v = &pal[p]; v[(h(k) >> 4) as usize % v.len()] };
+        // a pattern from (pattern, how often) pairs
+        let choose = |opts: &[(u32, u32)], k: u32| -> u32 {
+            let tot: u32 = opts.iter().map(|o| o.1).sum();
+            let mut r = h(k) % tot.max(1);
+            for &(p, n) in opts {
+                if r < n { return p; }
+                r -= n;
+            }
+            0
+        };
+        let wax = || PAT_WAX[(h(9) >> 3) as usize % PAT_WAX.len()];
+        let african = |k: u32| { let r = h(k) % 100; if r < 70 { wax() } else if r < 85 { PAT_KENTE } else { PAT_ADINKRA } };
+        // trousers for a shirt worn out, a smock, a print shirt: dark ones, chinos or jeans
+        let trousers = |k: u32| -> (u32, u32) { let r = h(k) % 100; if r < 45 { (pick(P_SUITS, k + 1), FIN_CHINO) } else if r < 75 { (pick(P_CHINOS, k + 1), FIN_CHINO) } else { (pick(P_JEANS, k + 1), FIN_JEANS) } };
+        let mut w = Wear { top: pick(P_TOPS, 1), bot: pick(P_BOTTOMS, 2), out: pick(P_SUITS, 3), bot_is: 0, pat: 0, worn: 0, garm: 0, len: 0, fin: 0, leather: false, open: 44 };
+        let tee = |w: &mut Wear, opts: &[(u32, u32)]| { w.pat = if jog { choose(&[(0, 70), (PAT_JERSEY, 30)], 4) } else { choose(opts, 4) }; };
+        match o {
+            O_TEE_JEANS => { tee(&mut w, &[(0, 58), (PAT_GRAPHIC, 24), (PAT_STRIPES, 10), (PAT_JERSEY, 8)]); w.bot = pick(P_JEANS, 2); w.fin = FIN_JEANS; }
+            O_TEE_CHINOS => { tee(&mut w, &[(0, 62), (PAT_GRAPHIC, 22), (PAT_STRIPES, 10), (PAT_JERSEY, 6)]); w.bot = pick(P_CHINOS, 2); w.fin = FIN_CHINO; }
+            O_POLO => {
+                w.garm = G_COLLAR;
+                w.pat = choose(&[(0, 80), (PAT_STRIPES, 20)], 4);
+                if h(5) & 1 == 0 { w.bot = pick(P_JEANS, 2); w.fin = FIN_JEANS } else { w.bot = pick(P_CHINOS, 2); w.fin = FIN_CHINO }
+            }
+            O_TEE_SHORTS => {
+                w.garm = G_SHORTS;
+                tee(&mut w, &[(0, 45), (PAT_GRAPHIC, 25), (PAT_JERSEY, 22), (PAT_STRIPES, 8)]);
+                let r = h(5) % 100;
+                if jog || r < 15 { w.bot = pick(P_BOTTOMS, 2) } else if r < 75 { w.bot = pick(P_CHINOS, 2); w.fin = FIN_CHINO } else { w.bot = pick(P_JEANS, 2); w.fin = FIN_JEANS }
+                w.open = 60;
+            }
+            O_OFFICE => {
+                w.garm = G_COLLAR | G_SLEEVES;
+                w.top = pick(P_SHIRTS, 1);
+                w.pat = choose(&[(0, 55), (PAT_CHECKS, 22), (PAT_STRIPES, 8), (PAT_TIE, 15)], 4);
+                w.bot = if h(5) % 100 < 60 { pick(P_SUITS, 2) } else { pick(P_CHINOS, 2) };
+                w.fin = FIN_CHINO;
+                w.leather = true;
+                w.open = 0;
+            }
+            O_KAFTAN => {
+                w.garm = G_SLEEVES | G_TUNIC;
+                w.len = if h(6) % 100 < 65 { 2 } else { 3 };
+                w.top = pick(P_KAFTANS, 1);
+                // (matching trousers; one in ten in a print, worn over plain trousers)
+                if h(7) % 100 < 10 { w.pat = african(8); w.bot = pick(P_SUITS, 2); } else { w.pat = if h(7) % 100 < 94 { PAT_KAFTAN } else { 0 }; w.bot_is = 1; }
+                w.leather = h(5) & 1 == 0;
+                w.open = 50;
+            }
+            O_BEACH => {
+                w.garm = G_COLLAR | G_TUNIC | G_SHORTS;
+                w.pat = if h(7) % 100 < 88 { PAT_BEACH } else { wax() };
+                if h(5) % 100 < 70 { w.bot = pick(P_CHINOS, 2); w.fin = FIN_CHINO } else { w.bot = pick(P_JEANS, 2); w.fin = FIN_JEANS }
+                w.open = 65;
+            }
+            O_SUIT => {
+                w.garm = G_COLLAR | G_SLEEVES | G_JACKET;
+                // (a white shirt mostly)
+                w.top = if h(5) % 100 < 60 { 0xf4f3ee } else { pick(P_SHIRTS, 1) };
+                w.out = pick(P_SUITS, 3);
+                w.bot_is = 2;
+                w.pat = if h(7) % 100 < 80 { PAT_TIE } else { 0 };
+                w.fin = FIN_CHINO;
+                w.leather = true;
+                w.open = 0;
+            }
+            O_PRINT_SHIRT => {
+                w.garm = G_TUNIC | if h(5) % 100 < 40 { G_COLLAR } else { 0 };
+                w.pat = african(8);
+                (w.bot, w.fin) = trousers(10);
+            }
+            O_SMOCK => {
+                w.garm = G_TUNIC;
+                w.len = 1;
+                w.pat = PAT_SMOCK;
+                (w.bot, w.fin) = trousers(10);
+                w.leather = h(5) & 1 == 0;
+            }
+            O_TOP_JEANS | O_TOP_TROUSERS | O_PRINT_TOP => {
+                w.pat = if o == O_PRINT_TOP { african(8) } else { choose(&[(0, 70), (PAT_STRIPES, 12), (PAT_GRAPHIC, 13), (PAT_CHECKS, 5)], 4) };
+                if o == O_TOP_TROUSERS || (o == O_PRINT_TOP && h(5) % 100 < 40) {
+                    if jog || h(6) & 1 == 0 { w.bot = pick(P_BOTTOMS, 2) } else { w.bot = pick(P_CHINOS, 2); w.fin = FIN_CHINO }
+                } else { w.bot = pick(P_JEANS, 2); w.fin = FIN_JEANS }
+                w.open = 56;
+            }
+            O_TOP_SKIRT => {
+                w.garm = if h(5) % 100 < 80 { G_SLEEVES } else { 0 };
+                w.len = [0, 0, 1, 1, 1, 2, 2, 0][(h(6) % 8) as usize];
+                w.pat = choose(&[(0, 82), (PAT_STRIPES, 12), (PAT_GRAPHIC, 6)], 4);
+                let r = h(7) % 100;
+                if r < 50 { w.bot = pick(P_DRESSES, 2) } else if r < 80 { w.bot = pick(P_BOTTOMS, 2) } else { w.bot = pick(P_JEANS, 2); w.fin = FIN_JEANS }
+                w.open = 56;
+            }
+            O_DRESS | O_PRINT_DRESS => {
+                w.garm = if h(5) % 100 < if o == O_DRESS { 40 } else { 60 } { G_SLEEVES } else { 0 };
+                w.len = if o == O_DRESS { [0, 0, 1, 1, 2][(h(6) % 5) as usize] } else { 1 + h(6) % 2 };
+                w.top = pick(P_DRESSES, 1);
+                w.bot_is = 1;
+                w.pat = if o == O_PRINT_DRESS { african(8) } else { choose(&[(0, 80), (PAT_STRIPES, 8), (PAT_BEACH, 12)], 4) };
+                w.open = 56;
+            }
+            O_KABA => {
+                w.garm = G_SLEEVES | G_LONG;
+                w.len = 3;
+                w.top = pick(P_DRESSES, 1);
+                w.bot_is = 1;
+                w.pat = african(8);
+                w.open = 56;
+            }
+            _ => {}
+        }
+        if child {
+            // (a child: nothing formal, no print, no long skirt)
+            if w.pat >= PAT_SMOCK { w.pat = 0 }
+            w.garm &= G_SHORTS | G_SLEEVES;
+            w.len = w.len.min(1);
+        }
+        // where the pattern is: the top (a dress's skirt is its bottom), both in one cloth
+        w.worn = if w.pat == 0 { 0 } else if w.bot_is == 1 && w.pat != PAT_KAFTAN { 3 } else { 1 };
+        w
     }
 
     fn remove_ped(&mut self, i: usize) {

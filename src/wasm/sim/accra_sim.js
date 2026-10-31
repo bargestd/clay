@@ -389,20 +389,6 @@ export class Sim {
         wasm.sim_set_model_weights(this.__wbg_ptr, ptr0, len0);
     }
     /**
-     * How common each people variant is (relative weights, in the order the variants were given), the share of its
-     * prints that stay (0 .. 1), and the share of the people at a beach who wear the beach's own clothes.
-     * @param {Float32Array} weights
-     * @param {Float32Array} prints
-     * @param {number} beach
-     */
-    set_outfits(weights, prints, beach) {
-        const ptr0 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passArrayF32ToWasm0(prints, wasm.__wbindgen_malloc);
-        const len1 = WASM_VECTOR_LEN;
-        wasm.sim_set_outfits(this.__wbg_ptr, ptr0, len0, ptr1, len1, beach);
-    }
-    /**
      * A clothing palette (ped.rs P_*) from now on: its colours as 0xRRGGBB numbers (exact in a float). None: as built.
      * @param {number} k
      * @param {Float32Array} colours
@@ -411,6 +397,19 @@ export class Sim {
         const ptr0 = passArrayF32ToWasm0(colours, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.sim_set_palette(this.__wbg_ptr, k, ptr0, len0);
+    }
+    /**
+     * What the people dressed from now on wear: how common each outfit is (relative weights in ped.rs OUTFITS' order;
+     * none or empty: as built), the share of the grown people who are men (below 0: as built), and the share of the
+     * people at a beach in the beach's own clothes.
+     * @param {Float32Array} weights
+     * @param {number} men
+     * @param {number} beach
+     */
+    set_wardrobe(weights, men, beach) {
+        const ptr0 = passArrayF32ToWasm0(weights, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.sim_set_wardrobe(this.__wbg_ptr, ptr0, len0, men, beach);
     }
     /**
      * the city's signals' timing as the game's lights show it (false: the lane graph's signals are not signals.json's)

@@ -392,6 +392,23 @@
       ],
       "port": 5231,
       "autoPort": false
+    },
+    {
+      "name": "accra-clothes",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": [
+        "LOWPOLY_PUBLIC=models/clothes-stage/public",
+        "npx",
+        "vite",
+        "--config",
+        "tools/vite.lowpoly.config.ts",
+        "--port",
+        "5214",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5214
     }
   ]
 }

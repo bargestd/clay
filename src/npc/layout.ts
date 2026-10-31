@@ -103,10 +103,10 @@ export const FLOW_REC = 10;
 export interface SimFlowSpare { type: 'flowSpare'; buf: ArrayBuffer }
 /** how common each hairstyle is from now on: a man's eight then a woman's (src/npc/hair.ts) */
 export interface SimHairWeights { type: 'hairWeights'; w: Float32Array }
-/** a clothing palette (ped.rs P_*) from now on: 0xRRGGBB numbers; and the outfits: how common, prints kept, the
- *  beach's share (src/npc/clothing.ts) */
+/** a clothing palette (ped.rs P_*) from now on: 0xRRGGBB numbers; and what the street wears: how common each outfit is
+ *  (ped.rs OUTFITS' order), the men's share (below 0: as built), the beach's share in its own (src/npc/clothing.ts) */
 export interface SimPalette { type: 'palette'; k: number; colours: Float32Array }
-export interface SimOutfits { type: 'outfits'; w: Float32Array; print: Float32Array; beach: number }
+export interface SimWardrobe { type: 'wardrobe'; w: Float32Array; men: number; beach: number }
 /** how common each vehicle model is among its role's from now on: a weight per model slot (src/npc/carEdits.ts) */
 export interface SimModelWeights { type: 'modelWeights'; w: Float32Array }
 /** how often each vehicle model is the one a taxi is, from now on (0: never; src/npc/carEdits.ts) */
@@ -123,7 +123,7 @@ export interface SimSigOff { type: 'sigOff'; des: Uint32Array; off: boolean }
 export interface SimSigCity { type: 'sigCity'; timing: Float32Array; amber: number; allRed: number }
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
-export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimOutfits | SimModelWeights | SimModelTaxi
+export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimModelWeights | SimModelTaxi
   | SimSigProbe | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg;
 /** The far traffic (src/npc/flow.ts), every few seconds: the instance buffer as the GPU takes it (the cap's worth of
  *  bytes, the first `n` records in use), relative to the origin (`ox` east, `oy` north). `reach`: how far from the

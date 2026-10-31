@@ -461,9 +461,8 @@ export class StreetLife {
     }
     // (and the clothing library's colours and outfits)
     clothingTo({
-      names: ppl?.names ?? [],
       palette: (k, colours) => worker.postMessage({ type: 'palette', k, colours } satisfies SimRequest),
-      outfits: (w, print, beach) => worker.postMessage({ type: 'outfits', w, print, beach } satisfies SimRequest),
+      wardrobe: (w, men, beach) => worker.postMessage({ type: 'wardrobe', w, men, beach } satisfies SimRequest),
     });
   }
 

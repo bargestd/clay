@@ -24,7 +24,7 @@ import {
 } from '../../npc/hair';
 import { FaceStage, defaultLook, pictures, type HairTool, type PreviewLook, type Shot } from '../facePreview';
 import {
-  BEACH_DEFAULT, OUTFITS, OUTFIT_DEFAULT, PALETTES, SKIRT_DEFAULT, outfitKey, palette, paletteKey, parsePalette, skirt, type OutfitParams,
+  BEACH_DEFAULT, BODIES, MEN_DEFAULT, OUTFIT_KINDS, PALETTES, SKIRT_DEFAULT, outfitKey, palette, paletteKey, parsePalette, skirt,
 } from '../../npc/clothing';
 
 const FACES = 'faces', HAIR = 'hair', CLOTHING = 'clothing';
@@ -46,7 +46,7 @@ function hairLook(slot: number): { face: number; look: PreviewLook } {
 
 /** the look an outfit's card and picture are shown in: the first face of its sex, its first colours */
 function outfitLook(i: number): { face: number; look: PreviewLook } {
-  const o = OUTFITS[i], f = o.female ? 8 : 0;
+  const o = BODIES[i], f = o.female ? 8 : 0;
   const tops = palette(o.skirt ? 2 : 0), top = `#${tops[(o.beach ? 5 : 3) % tops.length]}`, bottom = `#${palette(1)[0]}`;
   return { face: f, look: { ...defaultLook(f), top, bottom, outfit: o.name } };
 }
@@ -66,7 +66,7 @@ function shotsNow(): Map<string, { shot: Shot; sig: string }> {
     const { face: f, look } = hairLook(s);
     out.set(`h${s}`, { shot: { slot: f, look, turn: 0.75, zoom: 1.05 }, sig: JSON.stringify([hair(s), face(f), c0]) });
   }
-  OUTFITS.forEach((o, i) => {
+  BODIES.forEach((o, i) => {
     if (!o.own) return;
     const { face: f, look } = outfitLook(i);
     out.set(`o${i}`, { shot: { slot: f, look, turn: 0.45, zoom: 1.45, body: true }, sig: JSON.stringify([look, skirt(), face(f), hair((f < 8 ? 0 : 8) + look.style), c0]) });
@@ -145,12 +145,12 @@ export function HairCards({ selected, onPick }: { selected?: number; onPick?: (s
 export function OutfitCards({ selected, onPick }: { selected?: number; onPick?: (i: number) => void }) {
   useEffect(() => { refreshPictures(); }, []);
   const card = (i: number) => {
-    const o = OUTFITS[i];
+    const o = BODIES[i];
     return <Card key={o.name} id={`o${i}`} label={o.label} sub={o.beach ? 'beach' : o.own ? undefined : 'built'} on={selected === i}
       title={`${o.label} (${o.female ? 'women' : 'men'}${o.own ? ', the Sketchfab people' : ', the people built here'}): click to edit`}
       onClick={() => (onPick ? onPick(i) : openClothing(i))} />;
   };
-  const own = OUTFITS.map((o, i) => (o.own ? i : -1)).filter((i) => i >= 0), built = OUTFITS.map((o, i) => (o.own ? -1 : i)).filter((i) => i >= 0);
+  const own = BODIES.map((o, i) => (o.own ? i : -1)).filter((i) => i >= 0), built = BODIES.map((o, i) => (o.own ? -1 : i)).filter((i) => i >= 0);
   return (
     <div className="face-cards">
       <h4>The Sketchfab people</h4>
@@ -419,36 +419,54 @@ function Swatches({ k }: { k: number }) {
   );
 }
 
-const outfitNow = (name: string): OutfitParams => {
-  const a = useEditor.getState().entities[CLOTHING]?.data[outfitKey(name)] as number[] | undefined;
-  return Array.isArray(a) ? { weight: Number(a[0] ?? 1), print: Number(a[1] ?? 1) } : { ...OUTFIT_DEFAULT };
-};
-function changeOutfit(name: string, k: keyof OutfitParams, v: number, step: string | null): void {
-  const o = { ...outfitNow(name), [k]: v };
-  if (step) setDataStep(CLOTHING, outfitKey(name), [o.weight, o.print], step); else setData(CLOTHING, outfitKey(name), [o.weight, o.print]);
+/** what the street wears (a pack of version 7 on: src/npc/clothing.ts OUTFIT_KINDS): each outfit's share of its sex,
+ *  and the men's share of the grown people */
+function mixGroup(data: Record<string, unknown>) {
+  const share = (name: string) => {
+    const v = data[outfitKey(name)];
+    return typeof v === 'number' ? v : OUTFIT_KINDS.find((o) => o.name === name)!.share;
+  };
+  const sex = (female: boolean) => {
+    const list = OUTFIT_KINDS.filter((o) => o.female === female);
+    const tot = list.reduce((a, o) => a + share(o.name), 0);
+    const print = list.filter((o) => o.print).reduce((a, o) => a + share(o.name), 0);
+    return section(female ? 'Women' : 'Men', [
+      ...list.map((o) => slider(o.label, share(o.name), [0, 60, 1], (v) => setData(CLOTHING, outfitKey(o.name), v),
+        { key: `k_${o.name}`, history: `${o.label}: share`, hint: `About ${Math.round((100 * share(o.name)) / Math.max(1, tot))}% of the ${female ? 'women' : 'men'} wear it${o.print ? ' (an African print)' : ''}. The people dressed from now on.` })),
+      note(`African prints: ${Math.round((100 * print) / Math.max(1, tot))}% of the ${female ? 'women' : 'men'}.`, { inline: true }),
+    ], { key: female ? 'mixF' : 'mixM' });
+  };
+  const changed = OUTFIT_KINDS.some((o) => data[outfitKey(o.name)] !== undefined) || data.men !== undefined;
+  return group('What the street wears', [
+    note('Each outfit\'s share of its sex, and how many of the grown people are men. Fewer suits away from offices, more shorts at the beach.', { inline: true }),
+    slider('Men', typeof data.men === 'number' ? data.men : MEN_DEFAULT, [0, 1, 0.01], (v) => setData(CLOTHING, 'men', v),
+      { key: 'men', history: 'Clothing: men\'s share', hint: 'The share of the grown people on the street who are men.' }),
+    sex(false), sex(true),
+    changed && buttons(button('Mix as it came', () => {
+      const st = useEditor.getState(), e = st.entities[CLOTHING];
+      if (!e) return;
+      st.pushHistory('Clothing mix as it came');
+      const keys = new Set([...OUTFIT_KINDS.map((o) => outfitKey(o.name)), 'men']);
+      st.updateEntity(CLOTHING, { data: Object.fromEntries(Object.entries(e.data).filter(([k]) => !keys.has(k))) });
+    })),
+  ], { tone: 'plain', key: 'mix' });
 }
 
 function clothingItems(i: number): Items {
-  const o = OUTFITS[i], q = outfitNow(o.name);
+  const o = BODIES[i];
   const data = useEditor.getState().entities[CLOTHING]?.data ?? {};
   const label = `${o.label} (${o.female ? 'women' : 'men'}${o.own ? '' : ', built here'})`;
-  const others = OUTFITS.filter((x) => !x.beach);
-  const share = o.beach ? null : Math.round((100 * q.weight) / Math.max(0.01, others.reduce((a, x) => a + outfitNow(x.name).weight, 0)));
   return [
-    group('This outfit', [
+    group('This body', [
       section(label, [
-        !o.beach && slider('How common', q.weight, [0, 5, 0.1], (v) => changeOutfit(o.name, 'weight', v, null),
-          { key: 'weight', history: `${o.label}: how common`, hint: 'How often people wear it, against the street\'s other outfits (1 each as built; 0: never). The people dressed from now on: those already on the street keep theirs.' }),
-        share !== null && note(`About ${share}% of the street wears it (on High and Ultra, which have every outfit).`, { inline: true }),
+        note(o.beach ? 'Worn at a beach only, by some of the women there.' : 'Who wears what on it is the street\'s mix below: an outfit goes to a body that can wear it.', { inline: true }),
         o.beach && slider('At the beach', Number(data.beach ?? BEACH_DEFAULT), [0, 1, 0.01], (v) => setData(CLOTHING, 'beach', v),
           { key: 'beach', history: 'Beach clothes: share', hint: 'The share of the people at a beach who wear it (it is never worn away from one).' }),
-        slider('Prints', q.print, [0, 1, 0.01], (v) => changeOutfit(o.name, 'print', v, null),
-          { key: 'print', history: `${o.label}: prints`, hint: 'How many of the prints it comes in as built it keeps: 1 all, 0 plain cloth only.' }),
         o.skirt && slider('Skirt length', Number(data.skirt ?? SKIRT_DEFAULT), [0.6, 1.5, 0.01], (v) => setData(CLOTHING, 'skirt', v),
-          { key: 'skirt', history: 'Dress: skirt length', hint: 'How far the skirt reaches from the waist: 1 as made (to the knee).' }),
+          { key: 'skirt', history: 'Dress: skirt length', hint: 'How far the skirt reaches from the waist, against each person\'s own length (the knee, below it, mid-calf, the ankle): 1 as made.' }),
       ], { key: 'outfit' }),
-      data[outfitKey(o.name)] !== undefined && buttons(button('Back to as it came', () => reset(CLOTHING, outfitKey(o.name), `${o.label}: back to as it came`))),
     ], { tone: 'plain', key: 'outfitGroup' }),
+    mixGroup(data),
     group('Everyone\'s clothes', [
       section('Colours', [
         note('Everyone\'s clothes are dyed from these (the people built here too): each person one of a palette, a little lighter or darker. The people dressed from now on.', { inline: true }),
@@ -514,13 +532,13 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
 
   // (a hairstyle can stand well above the head: the picture starts further out on the hair tab)
   useEffect(() => { if (stage.current) { stage.current.zoom = tab === 'hair' ? 0.78 : 1; draw(); } }, [tab, ready]);
-  const count = tab === 'clothing' ? OUTFITS.length : 16;
+  const count = tab === 'clothing' ? BODIES.length : 16;
   const clothRec = useEditor((s) => s.entities[CLOTHING]?.data);
-  const out = tab === 'clothing' ? OUTFITS[Math.min(slot, OUTFITS.length - 1)] : null;
+  const out = tab === 'clothing' ? BODIES[Math.min(slot, BODIES.length - 1)] : null;
   const [wear, setWear] = useState<{ top: string; bottom: string } | null>(null);
   useEffect(() => { if (out) { const l = outfitLook(slot).look; setWear({ top: l.top, bottom: l.bottom ?? '#23324e' }); setPictureFace(out.female ? 8 : 0); } }, [tab, slot]);
   // (the built people are not in the picture: the woman or the man of the Sketchfab people in the nearest outfit)
-  const kitFor = (o: typeof OUTFITS[number]) => (o.own ? o.name : o.female ? (/dress|skirt|kaba/.test(o.name) ? 'lp_f_dress' : 'lp_f_casual') : 'lp_m_tee');
+  const kitFor = (o: typeof BODIES[number]) => (o.own ? o.name : o.female ? (/dress|skirt|kaba/.test(o.name) ? 'lp_f_dress' : 'lp_f_casual') : 'lp_m_tee');
   const shownFace = tab === 'faces' ? slot : pictureFace;
   const draw = () => {
     const st = stage.current, b = box.current;
@@ -597,7 +615,7 @@ function Window({ tab, slot }: { tab: PeopleTab; slot: number }) {
 
   const faceChanged = faceRec !== undefined && JSON.stringify(q) !== JSON.stringify(FACE_DEFAULTS[slot]);
   const hairChanged = hairRec?.[hairKey(slot)] !== undefined && JSON.stringify(h) !== JSON.stringify(HAIR_DEFAULTS[slot]);
-  const items = tab === 'hair' ? hairItems(slot, h, hairChanged, piece) : tab === 'clothing' ? clothingItems(Math.min(slot, OUTFITS.length - 1)) : faceItems(slot, q, faceChanged);
+  const items = tab === 'hair' ? hairItems(slot, h, hairChanged, piece) : tab === 'clothing' ? clothingItems(Math.min(slot, BODIES.length - 1)) : faceItems(slot, q, faceChanged);
   const tools: { id: HairTool; label: string; hint: string }[] = [
     { id: 'turn', label: 'Turn', hint: 'Drag to turn the head' },
     { id: 'fit', label: 'Fit', hint: 'Rings round the hair: drag a point on the orange one out or in for its width (at the sides) and depth (front and back), on the blue one for its height (and, for hair that hangs, how far it hangs)' },

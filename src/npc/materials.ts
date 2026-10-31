@@ -28,9 +28,11 @@ import { HAIR_SLOTS, hairColourUniform, hairLineUniform, hairLookUniform, hairSh
 import { SHELL_GLSL } from './hairShell';
 import { LIFT_UNIT, SHEET_UNIT, S_UNIT, hairLookGlsl } from './hairLook';
 import { skirtUniform } from './clothing';
+import { clothLookGlsl, clothMeanGlsl } from './clothLook';
 import { CABIN_FRAG, CABIN_GLSL, COAT_FRAG, FLAKE_FRAG, LAMP_FRAG, LOOK_FRAG_PARS, LOOK_PARTS, MAPS_FRAG, PANE_FRAG, PANE_PARTS, lifeWarm, lookUniforms, vehicleMats, vehicleRole, paneMaterial, type VehicleLook } from './vehicleLook';
 import { PATTERN_GLSL } from '../render/surfaceMaterial';
 import { CITY_PROBE, SURFACE_GLSL } from '../render/surfaces';
+
 
 /** the city probe's lookup of src/render/surfaces.ts (probeCity) without the walls' relief before it, whose sampler the
  *  vehicles do not bind */
@@ -437,94 +439,6 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
   return mat;
 }
 
-/**
- * A print's two other colours and how much of the cloth each covers, for the vertex shader of the far level (which
- * shows the mean) and the fragment shader of the others (which draw the motif and fade to the same mean).
- * `c`: the cloth's own colour as lit by `shade`. The deep colour is the cloth's turned round the wheel and darkened
- * (indigo on pale cloth); the bright one is gold, or a deep red on cloth that is already yellow.
- */
-const PRINT_INKS = /* glsl */ `
-  void printInks(vec3 c, float shade, out vec3 c2, out vec3 c3) {
-    float l = dot(c, vec3(0.30, 0.59, 0.11));
-    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
-    float sat = (mx - mn) / max(mx, 1e-4);
-    c2 = mix(l * vec3(0.10, 0.17, 0.62), vec3(l * 0.07) + c.brg * 0.12, sat);
-    float warm = clamp((c.r - c.b) / max(c.r, 1e-4), 0.0, 1.0) * smoothstep(0.3, 0.55, c.g / max(c.r, 1e-4));
-    c3 = shade * mix(vec3(0.80, 0.47, 0.035), vec3(0.42, 0.03, 0.025), warm);
-  }
-  // the share of the deep and of the bright colour in a motif (1 .. 7)
-  vec2 printShare(float id) {
-    return id < 1.5 ? vec2(0.32, 0.05) : id < 2.5 ? vec2(0.25, 0.06) : id < 3.5 ? vec2(0.03, 0.19) : id < 4.5 ? vec2(0.38, 0.12)
-      : id < 5.5 ? vec2(0.38, 0.33) : id < 6.5 ? vec2(0.10, 0.24) : vec2(0.28, 0.13);
-  }
-  vec3 printMean(vec3 c, float shade, float id) {
-    vec3 c2, c3; printInks(c, shade, c2, c3);
-    vec2 s = printShare(id);
-    return c * (1.0 - s.x - s.y) + c2 * s.x + c3 * s.y;
-  }`;
-
-/**
- * Wax prints and woven cloth, per pixel, from the rest pose and nothing else: the cloth is wrapped once round the
- * body's axis, six repeats to the turn (about 16 cm on a torso, more on a skirt), so there is no seam and no texture.
- * Motifs: 1 rings, 2 diamonds, 3 leaves, 4 chevron bands, 5 a kente-like weave of strips, 6 eyes, 7 fans. Edges are
- * as soft as a pixel is wide in the pattern, and the whole print fades to its mean colour before a repeat is three
- * pixels: nothing left to alias, and nothing to see change where the far level takes over.
- */
-const PRINT_GLSL = /* glsl */ `
-  ${PRINT_INKS}
-  float lBand(float x, float a, float b, float e) { return smoothstep(a - e, a + e, x) - smoothstep(b - e, b + e, x); }
-  float lDisc(float d, float r, float e) { return 1.0 - smoothstep(r - e, r + e, d); }
-  vec3 waxPrint(vec3 c, vec3 p, vec3 dx, vec3 dy, float id, float shade) {
-    vec3 c2, c3; printInks(c, shade, c2, c3);
-    vec2 sh = printShare(id);
-    vec3 mean = c * (1.0 - sh.x - sh.y) + c2 * sh.x + c3 * sh.y;
-    float pz = p.z + (p.z < 0.0 ? -1e-5 : 1e-5);           // never atan(0, 0)
-    float r2 = max(p.x * p.x + pz * pz, 1e-4);
-    const float RN = 0.95493, YN = 6.4;                    // repeats to the radian, and to the metre of height
-    vec2 g = vec2(atan(p.x, pz) * RN, p.y * YN);
-    // a pixel's reach in repeats, from quantities that do not jump where the angle wraps
-    vec2 gx = vec2((pz * dx.x - p.x * dx.z) / r2 * RN, dx.y * YN), gy = vec2((pz * dy.x - p.x * dy.z) / r2 * RN, dy.y * YN);
-    float fw = min(max(length(gx), length(gy)), 100.0);     // (min: a gradient that is not a number ends as the mean, not as a black frame)
-    float show = 1.0 - smoothstep(0.1, 0.3, fw);
-    if (show <= 0.0) return mean;
-    float e = fw * 0.75 + 0.012, w2 = 0.0, w3 = 0.0;
-    if (id < 1.5) {                                        // rings round a disc, rows staggered
-      vec2 f = fract(vec2(g.x + 0.5 * mod(floor(g.y), 2.0), g.y)) - 0.5;
-      float d = length(f);
-      w2 = lBand(d, 0.27, 0.42, e); w3 = lDisc(d, 0.13, e);
-    } else if (id < 2.5) {                                 // diamonds, a dot where four meet
-      vec2 f = fract(g) - 0.5;
-      float d = abs(f.x) + abs(f.y);
-      w2 = lBand(d, 0.26, 0.44, e); w3 = max(lDisc(d, 0.12, e), lDisc(length(abs(f) - 0.5), 0.1, e));
-    } else if (id < 3.5) {                                 // leaves, turned the other way in every other square
-      vec2 ci = floor(g), f = fract(g) - 0.5;
-      float s = mod(ci.x + ci.y, 2.0) < 0.5 ? 1.0 : -1.0;
-      vec2 o = vec2(0.26, 0.26 * s);
-      w3 = lDisc(max(length(f - o), length(f + o)), 0.56, e);
-      w2 = w3 * (1.0 - smoothstep(0.02, 0.02 + e, abs(dot(f, vec2(0.7071, 0.7071 * s)))));
-    } else if (id < 4.5) {                                 // broad chevron bands and a thin one
-      float t = fract(g.y * 0.9 + abs(fract(g.x * 0.5) - 0.5) * 1.1);
-      w2 = lBand(t, 0.08, 0.46, e); w3 = lBand(t, 0.62, 0.74, e);
-    } else if (id < 5.5) {                                 // strips sewn side by side: weft blocks with bars, warp blocks with stripes
-      float st = floor(g.x * 2.0), by = g.y * 1.5 + 0.5 * mod(st, 2.0);
-      vec2 f = vec2(fract(g.x * 2.0), fract(by));
-      w3 = clamp(0.5 + sin(3.14159 * by) / (e * 9.0), 0.0, 1.0);          // every other block down a strip, its ends as soft as the rest
-      w2 = mix(lBand(abs(f.x - 0.5), 0.14, 0.34, e * 2.0), lBand(abs(f.y - 0.5), 0.12, 0.26, e * 1.5), w3);
-      float seam = 1.0 - smoothstep(0.03, 0.03 + e * 2.0, min(f.x, 1.0 - f.x));
-      w2 = max(w2, seam);
-    } else if (id < 6.5) {                                 // eyes: a bright disc, ringed, with a dark centre
-      vec2 f = fract(vec2(g.x + 0.5 * mod(floor(g.y), 2.0), g.y)) - 0.5;
-      float d = length(f);
-      w3 = lDisc(d, 0.3, e); w2 = max(lDisc(d, 0.11, e), lBand(d, 0.3, 0.36, e));
-    } else {                                               // fans in staggered rows
-      float row = floor(g.y * 2.0);
-      vec2 f = vec2(fract(g.x + 0.5 * mod(row, 2.0)) - 0.5, fract(g.y * 2.0) * 0.5);
-      float d = length(f);
-      w2 = lBand(d, 0.40, 0.5, e); w3 = lBand(d, 0.16, 0.26, e);
-    }
-    return mix(mean, mix(mix(c, c3, w3), c2, w2), show);
-  }`;
-
 /** where the head turns on the neck in the rest pose (the rig's head bone, tools/npc/people/rig.py) */
 const HEAD_JOINT = [0.0, 1.5109, 0.005];
 
@@ -618,6 +532,12 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
   const FACE_AT = 'uniform highp sampler2D uFaceTex;\n        vec4 faceAt(int fi, int k) { return texelFetch(uFaceTex, ivec2(k, fi), 0); }';
   // what is drawn on the Sketchfab people's hairstyles (src/npc/hairLook.ts: the men's line and fade, plaits, gelled lines)
   const HAIR_LOOK = hairUnit > 0 ? hairLookGlsl(look?.hair) : '';
+  // what people wear (wasm/accra-sim ped.rs OUTFITS): garments switched per person, a tunic's or a skirt's length (from
+  // the pack: a pack without them draws everything as made), the cloth looks (src/npc/clothLook.ts)
+  const lens = look?.lengths;
+  const LENGTHS = lens ? /* glsl */ `
+        const float L_TUNIC[4] = float[4](${lens.tunic.map((x) => x.toFixed(4)).join(', ')});
+        const float L_SKIRT[4] = float[4](${lens.skirt.map((x) => x.toFixed(4)).join(', ')});` : '';
   mat.onBeforeCompile = (sh, renderer) => {
     Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim }, uFaceTex: { value: faceTexture() }, uHair: hairUniform, uHairCol: hairColourUniform, uSkirt: skirtUniform,
       ...(hairUnit > 0 ? { uHairLook: hairLookUniform, uHairLine: hairLineUniform, uHairPieces: { value: pieceTexture() } } : {}),
@@ -647,7 +567,8 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         ${childUnit > 0 ? 'attribute vec3 aChild;                                          // where the vertex moves to on a child, in steps of childUnit' : ''}
         uniform highp sampler2D uAnim;
         varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld;
-        ${art ? `varying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair;${hairUnit > 0 ? ' varying vec4 vPHairK; varying vec4 vPFace;' : ''}` : cast || !prints ? '' : PRINT_INKS}
+        ${art ? `varying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair;${hairUnit > 0 ? ' varying vec4 vPHairK; varying vec4 vPFace;' : ''} varying vec4 vPCloth;` : cast || !prints ? '' : clothMeanGlsl()}
+        ${LENGTHS}
         ${cut ? 'varying float vLCut;' : ''}
         ${forms ? 'varying vec3 vPB0; varying vec3 vPB1;       // the rest pose\'s x and y axes as the eye sees them, for the face\'s forms' : ''}
         ${art ? '' : crop}
@@ -698,6 +619,15 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         bool lData = lOwn && (lHs > 0.5 || lKind > 0.5);
         bool lPc = lHs > 0.5 && (lKind > 9.5 && lKind < 10.5 || lKind > 16.5 && lKind < 18.5);
         bool lHide = (aRA.z > 0.5 && !lData && mod(floor(lMask / aRA.z), 2.0) < 0.5) || (lHs > 0.5 && mod(floor(lHs / exp2(mod(lHairId, 8.0))), 2.0) < 0.5);
+        // a garment worn by some (tools/npc/people/lowpoly.py worn): its kind is 32 + 2 x its switch, + 1 where it is worn
+        // with the switch on; the switches are this person's (look2 from bit 10: ped.rs G_*)
+        float lGarm = mod(floor(lF.y / 1024.0), 64.0), lLenF = mod(floor(lF.y / 65536.0), 4.0);
+        if (lOwn && lKind > 31.5 && lKind < 47.5) {
+          float lGk = lKind - 32.0, lGb = floor(lGk * 0.5);
+          lHide = lHide || ((mod(floor(lGarm / exp2(lGb)), 2.0) > 0.5) != (lGk - lGb * 2.0 > 0.5));
+        }
+        // (her legs under a skirt: kind 48 + the length they are drawn under, whole from inside its hem down)
+        if (lOwn && lKind > 47.5 && lKind < 50.5) lHide = lHide || abs(lKind - 48.0 - lLenF) > 0.5;
         // a face part of the Sketchfab people's (its kind: src/npc/faces.ts K) is worn as their face has it: lashes,
         // liner, and which of his beards (the skin drawn in under none, or round a goatee)
         int lFi = int(min(mod(lLook, 32.0), 15.0));
@@ -742,7 +672,11 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         }` : ''}
         ${skirtUnit > 0 ? /* glsl */ `
         // a Sketchfab dress's skirt, as long as the clothing library has it (clothing.ts: aChild.y its drop from the waist)
-        if (lKind > 10.5 && lKind < 11.5) lRest.y += aChild.y * ${skirtUnit.toFixed(4)} * (uSkirt - 1.0);` : ''}
+        ${LENGTHS ? /* glsl */ `// (and drawn up to this person's length: look2's bits 16 and 17, as a tunic is: a shirt worn out, a smock, a kaftan)
+        int lLen = int(lLenF + 0.5);
+        if (lKind > 10.5 && lKind < 11.5) lRest.y += aChild.y * ${skirtUnit.toFixed(4)} * (uSkirt * L_SKIRT[lLen] - 1.0);
+        if (lKind > 38.5 && lKind < 39.5) lRest.y += aChild.y * ${skirtUnit.toFixed(4)} * (L_TUNIC[lLen] - 1.0);`
+    : `if (lKind > 10.5 && lKind < 11.5) lRest.y += aChild.y * ${skirtUnit.toFixed(4)} * (uSkirt - 1.0);`}` : ''}
         ${hairUnit > 0 ? /* glsl */ `
         float lRamp = lBraid || lPc ? 1.0 : aRA.w / 255.0;
         if (lHs > 0.5 && (lKind < 0.5 || lKind > 9.5) && lRamp > 0.002) {
@@ -798,9 +732,18 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         iM = vec4(0.0, 0.0, (lF.w + 0.2) * 100.0 + 0.5, 0.0);
         vec3 transformed = turnY((lSk * vec4(bodyShape(lRest), 1.0)).xyz * lD.z, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
         {
-          // the print: its motif (0 = plain cloth) and where it is worn (1 the top and what is tied in it, 2 the bottom, 3 both)
-          float patI = mod(floor(lLook / 131072.0), 8.0), patW = mod(floor(lLook / 1048576.0), 4.0);
-          bool lPrint = ${prints ? 'patI > 0.5 && ((R > 0.5 && R < 1.5 && mod(patW, 2.0) > 0.5) || (R > 1.5 && R < 2.5 && patW > 1.5))' : 'false'};
+          // the pattern (src/npc/clothLook.ts PAT: look's three print bits, look2's bits 18 and 19 the high ones) and where
+          // it is worn (1 the top and what is tied in it, 2 the bottom, 3 both); look2's bits 20 and 21 the bottom's finish:
+          // 1 jeans, 2 chinos. This vertex's cloth: the top's pattern where the top wears it; the bottom's, the top's in
+          // one cloth, else its finish; a jacket's own. And a seed of the person's for the pattern's own choices
+          float patI = mod(floor(lLook / 131072.0), 8.0) + 8.0 * mod(floor(lF.y / 262144.0), 4.0), patW = mod(floor(lLook / 1048576.0), 4.0);
+          float lFin = mod(floor(lF.y / 1048576.0), 4.0);
+          // (a plain collared shirt is pattern 15: its buttons alone)
+          float lPat = R > 0.5 && R < 1.5 ? (mod(patW, 2.0) > 0.5 ? patI : lOwn && mod(floor(lF.y / 4096.0), 2.0) > 0.5 ? 15.0 : 0.0)
+            : R > 1.5 && R < 2.5 ? (patW > 1.5 ? patI : lFin > 0.5 ? 23.0 + lFin : 0.0)
+            : R > 4.5 && R < 5.5 && lOwn && mod(floor(lF.y / 16384.0), 2.0) > 0.5 ? 16.0 : 0.0;
+          float lSeed = fract(lLook * 0.0001373 + lE.y * 0.00000917 + lD.z * 13.7);
+          bool lPrint = ${prints ? 'lPat > 0.5' : 'false'};
           vec3 sk = unpackRGB(lF.x);
           float c_ = floor(lLook / 4194304.0);
           vec3 hr = ${HAIR_COLOURS.replace(/\bc\b/g, 'c_')};
@@ -842,10 +785,12 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           // a fade's dots and the rows have it, hairLook.ts)
           if (lCover >= 0.0) lShade = ${art ? '0.5 + 0.5 * aRA.y / 255.0' : 'mix(0.5 + 0.5 * aRA.y / 255.0, lShade, lCover)'};
           ${art ? /* glsl */ `
-          vPRest = position;
+          vPRest = ${LENGTHS ? '(lKind > 10.5 && lKind < 11.5) || (lKind > 38.5 && lKind < 39.5) ? vec3(position.x, lRest.y, position.z) : position' : 'position'};    // (a skirt's or a tunic's where drawn up, so its pattern is not squeezed)
           // (x: a built head 1, hair 2 (a Sketchfab person's hairstyle or beard 2.4, how much of it is hair in vPHair.w,
           // what it is in vPHairK), a Sketchfab person's skin 3, which may have the face's grooves)
-          vPArt = vec4(lHead ? 1.0 : R > 3.5 && R < 4.5 ? (lCover >= 0.0 ? 2.4 : 2.0) : lOwn && R < 0.5 ? 3.0 : 0.0, lShade, lPrint ? 1.0 : 0.0, patI + 8.0 * mod(lLook, 32.0));
+          vPArt = vec4(lHead ? 1.0 : R > 3.5 && R < 4.5 ? (lCover >= 0.0 ? 2.4 : 2.0) : lOwn && R < 0.5 ? 3.0 : 0.0, lShade, lPrint ? 1.0 : 0.0, 8.0 * mod(lLook, 32.0));
+          // (the cloth's pattern, the seed, the garments and whether a woman, the region: src/npc/clothLook.ts)
+          vPCloth = vec4(lPrint ? lPat : 0.0, lSeed, mod(floor(lF.y / 1024.0), 64.0) + 64.0 * mod(floor(lF.y / 512.0), 2.0), R);
           vPSkin = sk;
           vPHair = vec4(hr, lCover >= 0.0 ? lCover : lHairId);${hairUnit > 0 ? `
           // (a Sketchfab hairstyle's kind, a plait's coordinates (round it, or braids across a sheet; along it m), the style)
@@ -857,7 +802,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           { mat3 lM = mat3(lSk); vPB0 = normalMatrix * turnY(lM[0], lCs, lSn); vPB1 = normalMatrix * turnY(lM[1], lCs, lSn); }` : ''}`
     : cast ? '' : /* glsl */ `
           if (lHead) { float lG; c = mix(c, hr, lCrop(position, lHairId, lG)); }                   // cropped hair, per vertex
-          ${prints ? 'if (lPrint) c = printMean(c, 1.0, patI);            // the far level: the mean colour of the print' : ''}`}
+          ${prints ? 'if (lPrint) c = clothMean(c, lPat, lSeed, 1.0);        // the far level: the mean colour of the pattern' : ''}`}
           vLCol = c * lShade;
           vLMat = vec3(rg, 0.0, mt);${cut ? '\n          vLCut = lCover >= 0.0 ? lCover : 1.0;' : ''}
         }
@@ -876,14 +821,14 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         }`);
     } else if (art) {
       const S = sheet;
-      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0; float lSpecK = 1.0;${hairUnit > 0 ? `\nvarying vec4 vPHairK; varying vec4 vPFace; vec3 lRelief = vec3(0.0);${HAIR_LOOK}` : ''}${grooves && heads ? headGlsl(heads) : ''}${PRINT_GLSL}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}`, /* glsl */ `
+      fragment(sh, `\nvarying vec3 vPRest; varying vec4 vPArt; varying vec3 vPSkin; varying vec4 vPHair; float lRoughK = 1.0; float lSpecK = 1.0;${hairUnit > 0 ? `\nvarying vec4 vPHairK; varying vec4 vPFace; vec3 lRelief = vec3(0.0);${HAIR_LOOK}` : ''}${grooves && heads ? headGlsl(heads) : ''}\nvarying vec4 vPCloth;${clothMeanGlsl()}${clothLookGlsl(look?.cloth)}${crop}${GRAIN_GLSL}${faces ? '\nuniform sampler2D uFaces;' : ''}${forms ? '\nuniform sampler2D uFaceForms; varying vec3 vPB0; varying vec3 vPB1; vec4 lForm = vec4(0.0);' : ''}`, /* glsl */ `
         {
           // gradients outside the branches (they are undefined inside one); the work only where there is something to paint
           vec3 lDx = dFdx(vPRest), lDy = dFdy(vPRest);${hairUnit > 0 ? '\n          vec2 lUx = dFdx(vPHairK.yz), lUy = dFdy(vPHairK.yz);' : ''}
           float lFoot = length(lDx) + length(lDy);                 // metres of the model a pixel covers
-          float lId = floor(vPArt.w + 0.5), lMotif = mod(lId, 8.0);
+          float lId = floor(vPArt.w + 0.5);
           bool lHead = vPArt.x > 0.5 && vPArt.x < 1.5;
-          ${prints ? 'if (vPArt.z > 0.5) diffuseColor.rgb = waxPrint(diffuseColor.rgb, vPRest, lDx, lDy, lMotif, vPArt.y);' : ''}
+          ${prints ? 'if (vPCloth.x > 0.5) diffuseColor.rgb = clothLook(diffuseColor.rgb, vPRest, lDx, lDy, vPCloth, vPArt.y);' : ''}
           ${faces && S ? /* glsl */ `
           // the painted face: a cell of the sheet laid round the head, its columns closer together at the front. It is
           // gone just short of where the next level, which has none, takes over
@@ -971,7 +916,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
       }
     } else fragment(sh, cut ? '\nvarying float vLCut;' : '', cut ? '\n        if (vLCut < 0.5) discard;' : '');
   };
-  mat.customProgramCacheKey = () => `life-ped9-${cut ? 1 : 0}-${hairUnit > 0 ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-${shells}`;
+  mat.customProgramCacheKey = () => `life-ped10-${cut ? 1 : 0}-${hairUnit > 0 ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-${shells}`;
   return mat;
 }
 

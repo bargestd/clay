@@ -178,12 +178,25 @@ function driverGlsl(): string {
     float style = floor(h3 * 7.999) + (woman ? 8.0 : 0.0);
     float mask = 32.0 + (!woman && h4 < 0.1 ? 4.0 : 0.0) + (woman && h4 < 0.55 ? 8.0 : 0.0) + (h5 > 0.86 ? 1.0 : 0.0);
     float hc = h6 < 0.7 ? 0.0 : h6 < 0.95 ? 1.0 : 2.0;
-    bool print = !woman && h5 < 0.12;
-    float look = face + style * 32.0 + mask * 512.0 + (print ? 1.0 + floor(h4 * 6.999) : 0.0) * 131072.0 + (print ? 1.0 : 0.0) * 1048576.0 + hc * 4194304.0;
+    // what they wear, as the street's outfits have it (wasm/accra-sim ped.rs): a man in a tee most often, plain, a
+    // graphic, stripes or a football shirt; a polo, an office shirt (a tie on some), a suit, a kaftan's top; an African
+    // print now and then; a woman in a top, plain mostly. The garments a seated person shows: a collar, long sleeves, a
+    // jacket. The patterns: src/npc/clothLook.ts PAT
+    float pat = 0.0, garm = 0.0;
+    float r = fract(h5 * 7.13 + h1);
+    if (woman) pat = h4 < 0.72 ? 0.0 : h4 < 0.84 ? 2.0 : h4 < 0.93 ? 1.0 : 8.0 + floor(h6 * 2.99);
+    else if (r < 0.52) pat = h4 < 0.62 ? 0.0 : h4 < 0.84 ? 1.0 : h4 < 0.94 ? 2.0 : 4.0;
+    else if (r < 0.72) { garm = 4.0; pat = h4 < 0.8 ? 0.0 : 2.0; }
+    else if (r < 0.88) { garm = 6.0; pat = h4 < 0.55 ? 0.0 : h4 < 0.8 ? 3.0 : 14.0; }
+    else if (r < 0.94) { garm = 22.0; pat = h4 < 0.8 ? 14.0 : 0.0; }
+    else if (r < 0.97) { garm = 2.0; pat = 13.0; }
+    else pat = 8.0 + floor(h6 * 2.99);
+    float look = face + style * 32.0 + mask * 512.0 + mod(pat, 8.0) * 131072.0 + (pat > 0.5 ? 1.0 : 0.0) * 1048576.0 + hc * 4194304.0;
     D = vec4(0.0, look, woman ? 0.95 + 0.06 * h5 : 0.99 + 0.08 * h5, -1000.0);
     float dye = 0.82 + 0.3 * h6;
     E = vec4(lDrvPack(lDrvShirt(h4, woman) * dye), lDrvPack(vec3(0.03, 0.035, 0.05)), lDrvPack(vec3(0.05)), lDrvPack(vec3(0.05)));
-    F = vec4(lDrvPack(lDrvSkin(h5, h6)), 1.0 + 4.0 * floor(h6 * 7.999) + 32.0 * floor(h1 * 7.999), lDrvPack(vec3(0.03)), 0.0);
+    F = vec4(lDrvPack(lDrvSkin(h5, h6)), 1.0 + 4.0 * floor(h6 * 7.999) + 32.0 * floor(h1 * 7.999)
+      + (woman ? 512.0 : 0.0) + garm * 1024.0 + floor(pat / 8.0) * 262144.0, lDrvPack(vec3(0.03)), 0.0);
     // the head: a slow drift, and now and then a look to a mirror and back
     float t = uLifeTime + h1 * 97.0;
     float glance = smoothstep(0.82, 0.97, sin(t * 0.21 + h2 * 6.28)) * (h3 < 0.5 ? 1.0 : -1.0);

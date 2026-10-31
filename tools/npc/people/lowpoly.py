@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from . import rig
-from .rig import B, BOTTOM, DARK, EYE, HAIR, LIP, NB, PALM, SCLERA, SHOES, SKIN, SOLE, TOP
+from .rig import B, BOTTOM, DARK, EYE, HAIR, LIP, NB, OUTER, PALM, SCLERA, SHOES, SKIN, SOLE, TOP
 
 ROOT = Path(__file__).resolve().parents[3]
 #: where the models are kept (copied from Kobina's flight-sim/dist/assets, where he downloaded them)
@@ -452,15 +452,21 @@ def _cover_trousers(m: Model, q: dict, top: float, ankle: float) -> np.ndarray:
     return np.minimum(np.minimum(top - p[:, 1], p[:, 1] - ankle), 0.5 - arm)
 
 
-def _skirt(m: Model, skin: dict, top: float, hem: float, flare: float, reg: int) -> dict:
+def _skirt(m: Model, skin: dict, top: float, hem: float, flare: float, reg: int, rings_n: int = 7, kind: int | None = None,
+           ease0: float = 0.006, ease1: float = 0.006, gap: float = 0.0, sway: float = 0.8, hang: bool = False) -> dict:
     """a skirt: rings from the waist down, each round the body at its height with a little ease, flaring below the
-    hips; it moves with the hips at the waist and partly with each thigh towards the hem"""
+    hips; it moves with the hips at the waist and partly with each thigh towards the hem. Also a tunic's or a jacket's
+    skirt below the waist (`kind`, a garment's): `ease0` the ease at its top ring (below 0: inside the cloth it hangs
+    from, so its edge is hidden) and `ease1` at the others, `gap` the half-angle (radians) of an opening at the front
+    at the hem, closing to none at the top (a jacket's fronts below its button), `sway` how much of the hem goes with
+    the thighs, `hang` straight down from its top: never narrower, round one middle (a tunic drawn up short squeezes its
+    rings together, and rings that followed the legs in and out lay in folds)"""
     p = skin["p"]
     arm = weight_of(skin, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
     body = p[arm < 0.3]
-    ys = np.linspace(top, hem, 7)
+    ys = np.linspace(top, hem, rings_n)
     n_around = 18
-    rings = []
+    rings, bare = [], None
     for k, y in enumerate(ys):
         win = 0.03
         band = body[np.abs(body[:, 1] - y) < win]
@@ -473,47 +479,263 @@ def _skirt(m: Model, skin: dict, top: float, hem: float, flare: float, reg: int)
         cx, cz = 0.5 * (x0 + x1), 0.5 * (z0 + z1)
         # (round the widest the body has been above: a skirt hangs from the hips, it does not follow the legs in)
         rx, rz = 0.5 * (x1 - x0), 0.5 * (z1 - z0)
-        if rings:
-            rx, rz = max(rx, rings[-1][2] - flare * 0.4 / len(ys)), max(rz, rings[-1][3] - flare * 0.4 / len(ys))
-        ease = 0.006 + flare * t
+        if bare and hang:
+            # (round the middle above, never narrower, grown where it must to take in all of the body here)
+            rx, rz, cx, cz = max(bare[0], abs(cx - bare[2]) + rx), max(bare[1], abs(cz - bare[3]) + rz), bare[2], bare[3]
+        elif bare:
+            rx, rz = max(rx, bare[0] - flare * 0.4 / len(ys)), max(rz, bare[1] - flare * 0.4 / len(ys))
+        bare = (rx, rz, cx, cz)
+        # (the ease over the body, not over the ring above: added ring after ring it was a bell)
+        ease = ease0 + (ease1 - ease0) * min(1.0, k / 3.0) + flare * t
         rings.append((cx, cz, rx + ease, rz + ease))
     pts, wts = [], []
+    # (an opening at the front: the ring's columns spread over what is left of the turn)
+    cols = n_around + (1 if gap > 0 else 0)
     for k, (y, (cx, cz, rx, rz)) in enumerate(zip(ys, rings)):
         t = k / (len(ys) - 1)
-        for j in range(n_around):
-            a = 2 * np.pi * j / n_around
+        g = gap * t
+        for j in range(cols):
+            # (a = 0 is the front)
+            a = (2 * np.pi * j / n_around) if gap <= 0 else (g + (2 * np.pi - 2 * g) * j / n_around)
             x, z = cx + rx * np.sin(a), cz + rz * np.cos(a)
             pts.append((x, y, z))
             # (towards the hem it goes with the legs, each side with its own and the middle with both, so a stride
             # carries the cloth with it instead of coming through it)
             w = np.zeros(NB)
-            sh = 0.8 * t ** 1.2
+            sh = sway * t ** 1.2
             left = float(np.clip(0.5 + (x - cx) / max(rx, 1e-3) * 0.8, 0.0, 1.0))
             w[B["hips"]], w[B["thighL"]], w[B["thighR"]] = 1.0 - sh, sh * left, sh * (1.0 - left)
             wts.append(w)
     tri = []
     for k in range(len(ys) - 1):
         for j in range(n_around):
-            a, b = k * n_around + j, k * n_around + (j + 1) % n_around
-            c, d = a + n_around, b + n_around
+            a, b = k * cols + j, k * cols + ((j + 1) % cols if gap <= 0 else j + 1)
+            c, d = a + cols, b + cols
             tri += [(a, c, b), (b, c, d)]
     pts = np.asarray(pts)
     tri = np.asarray(tri)
-    q = part(pts, vnormals(pts, tri), np.asarray(wts), tri, reg, hair=K_SKIRT << 8)
+    q = part(pts, vnormals(pts, tri), np.asarray(wts), tri, reg, hair=(K_SKIRT if kind is None else kind) << 8)
     q["off"][:, 1] = pts[:, 1] - top
     return q
 
 
+# ---- garments some wear and others do not (Kobina, 31 Oct 2026: "In Accra most men wear t shirts and jeans, khakis of
+# different colors. some wear shorts, beach shirt and shorts, suits, kaftan ... even the women like to wear casual, non
+# African print clothing too"): pieces laid over a variant's own clothes, each worn by those a switch of the
+# simulation's says (wasm/accra-sim ped.rs G_*, in the record's look2). A piece's kind is K_GARMENT + 2 x its switch,
+# + 1 where it is worn with the switch on (+ 0 with it off); the shader leaves out the rest at the cost of a fetch
+# (src/npc/materials.ts). Nothing of what most people wear is cut for the others: a long trouser leg is whole and the
+# shorts are a piece of their own, so no seam shows on the many for the few.
+K_GARMENT = 32
+G_SHORTS, G_SLEEVES, G_COLLAR, G_TUNIC, G_JACKET, G_LONG = range(6)
+#: the kind of a tunic's rings, whose drop from its top the simulation's lengths draw up (a shirt worn out, a smock, a
+#: kaftan): its `off` is that drop, as a skirt's is
+K_TUNIC = K_GARMENT + 2 * G_TUNIC + 1
+#: her legs under a skirt of length k (0 .. 2) are kind K_LEGS + k, drawn only under that length: whole from inside its
+#: hem down (none under a skirt to the ankle). A stride's forward leg came through the front of a longer skirt; whole
+#: for each length, they have no seam where a shorter one's would end
+K_LEGS = 48
+
+
+def worn(q: dict, switch: int, on: bool = True) -> dict:
+    """a garment piece worn by those whose `switch` is on (`on`), or off"""
+    q["hair"][:] = (K_GARMENT + 2 * switch + int(on)) << 8
+    return q
+
+
+def _out(q: dict, d, reg: int | None = None) -> dict:
+    """a copy of a piece moved out along its welded normals by `d` m (a number, or one a vertex): a garment over what
+    it covers (the model's own normals are split along its seams, and a copy moved out along them tears there)"""
+    out = {k: v.copy() for k, v in q.items()}
+    out["p"] = q["p"] + wnormals(q["p"], q["tri"]) * np.reshape(np.asarray(d, np.float64), (-1, 1))
+    out["n"] = wnormals(out["p"], out["tri"])
+    if reg is not None:
+        out["reg"][:] = reg
+    return out
+
+
+def _slice(q: dict, y: float) -> np.ndarray:
+    """where a piece crosses the height y: points along its outline (x, z)"""
+    p, tri = q["p"], q["tri"]
+    out = []
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        pa, pb = p[tri[:, a]], p[tri[:, b]]
+        k = (pa[:, 1] - y) * (pb[:, 1] - y) < 0
+        t = (y - pa[k, 1]) / (pb[k, 1] - pa[k, 1])
+        out.append(pa[k] + (pb[k] - pa[k]) * t[:, None])
+    pts = np.concatenate(out) if out else np.zeros((0, 3))
+    return pts[:, [0, 2]]
+
+
+def _weights_from(q: dict, src: dict) -> np.ndarray:
+    """a made piece's bone weights: those of the nearest vertex of what it lies on"""
+    from scipy.spatial import cKDTree
+    _, j = cKDTree(src["p"]).query(q["p"])
+    return src["w"][j]
+
+
+#: a man's shorts end this far above his knee joint (m); his legs under them are his trousers' legs drawn in to a calf's
+SHORTS_HEM = 0.045
+#: a tunic hangs from this far above his trousers' top to its longest (mid-calf); the simulation draws it up to a shirt
+#: worn out (to the seat), a smock (the thigh), a kaftan (the knee) or a long one (people.json `lengths`)
+TUNIC_TOP, TUNIC_HEM = 0.05, 0.36
+#: a dress's skirt is made to the ankle; the simulation draws it up to the knee, below it, mid-calf
+SKIRT_HEM = 0.14
+#: how far each length's hem is below the hips (a tunic's: a shirt worn out, a smock) or the knee joint (a kaftan, and a
+#: skirt's: at the knee, below it, mid-calf); the longest is as made
+TUNIC_HEMS = (("hips", -0.13), ("hips", -0.25), ("knee", -0.01))
+SKIRT_HEMS = (("knee", -0.045), ("knee", -0.145), ("knee", -0.265))
+#: each length as a share of the longest (people.json `lengths`; the shader draws a tunic's or a skirt's rings up by it),
+#: filled as the variants are made
+LENGTHS: dict[str, list[float]] = {}
+
+
+def cloth_info() -> dict:
+    """where the cloth looks' places are (people.json `cloth`, src/npc/clothLook.ts ClothMeta): his tee's neckline at the
+    front and the back, his jacket's button, his wrist, and the middle of a tee's chest graphic on him and on her (m)"""
+    m, f = Model(False), Model(True)
+    tp = m.parts["top"]["p"]
+    mid = np.abs(tp[:, 0]) < 0.03
+    return {"neckF": round(float(tp[mid & (tp[:, 2] > 0), 1].max()), 4), "neckB": round(float(tp[mid & (tp[:, 2] < 0), 1].max()), 4),
+            "button": round(float(m.h[B["spine"], 1] + 0.05), 4), "wrist": round(float(m.h[B["handL"], 1] + 0.025), 4),
+            "chestM": round(float(m.h[B["neck"], 1] - 0.16), 4), "chestF": round(float(f.h[B["neck"], 1] - 0.12), 4)}
+
+
+def _lengths(m: Model, top: float, longest: float, hems) -> list[float]:
+    at = {"hips": m.h[B["hips"], 1], "knee": m.h[B["shinL"], 1]}
+    return [round(float((top - (at[j] + d)) / (top - longest)), 4) for j, d in hems] + [1.0]
+
+
+def _tee_sleeves(m: Model) -> dict:
+    """his tee's short sleeves (what of it goes with his arms)"""
+    top = m.parts["top"]
+    arm = weight_of(top, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
+    return split(top, arm - 0.5)[0]
+
+
+def _shirt_sleeves(m: Model, d_cuff: float, d_arm: float, reg: int, above_wrist: float = 0.025, over: dict | None = None) -> dict:
+    """long sleeves: over his tee's short sleeves (or `over`, the tee as a jacket has it) and on down his forearms to
+    the wrist, one surface, so nothing shows where the tee's sleeve ends; `d_cuff` m off the skin at the cuff and
+    `d_arm` up the arm and over the rest"""
+    skin = m.parts["skin"]
+    arm = weight_of(skin, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
+    fa = sub(skin, (arm > 0.5)[skin["tri"]].all(1))
+    wrist = m.h[B["handL"], 1] + above_wrist
+    fa, _ = split(fa, fa["p"][:, 1] - wrist)
+    fa = join([_tee_sleeves(m) if over is None else over, fa])
+    y = fa["p"][:, 1]
+    t = np.clip((y - wrist) / 0.08, 0.0, 1.0)
+    return _out(fa, d_cuff + (d_arm - d_cuff) * t * t * (3 - 2 * t), reg)
+
+
+def _collar(m: Model) -> dict:
+    """a shirt's collar: a band standing up the neck from the tee's neckline and folded down over it, open at the
+    front, its points coming down onto the chest; both sides drawn (its inside shows at the front)"""
+    neck = m.parts["skin"]
+    nk = sub(neck, ((neck["w"][:, B["neck"]] + neck["w"][:, B["head"]]) > 0.5)[neck["tri"]].all(1))
+    top = m.parts["top"]
+    # the neckline: how high the tee comes up the neck at the front and the back
+    tp = top["p"]
+    mid = np.abs(tp[:, 0]) < 0.03
+    y_front, y_back = float(tp[mid & (tp[:, 2] > 0), 1].max()), float(tp[mid & (tp[:, 2] < 0), 1].max())
+    ring = _slice(nk, y_back - 0.005)
+    cx, cz = 0.5 * (ring[:, 0].min() + ring[:, 0].max()), 0.5 * (ring[:, 1].min() + ring[:, 1].max())
+    rx, rz = 0.5 * (ring[:, 0].max() - ring[:, 0].min()), 0.5 * (ring[:, 1].max() - ring[:, 1].min())
+    gap, cols = 0.30, 26
+    rows = []
+    for j in range(cols + 1):
+        a = gap + (2 * np.pi - 2 * gap) * j / cols                # (a = 0: the front)
+        front = ((1 + np.cos(a)) / 2) ** 4
+        yb = y_back - (y_back - y_front) * ((1 + np.cos(a)) / 2) ** 2 - 0.006
+        h = 0.030 - 0.012 * front
+        s, c = np.sin(a), np.cos(a)
+        at = lambda r, y: (cx + (rx + r) * s, y, cz + (rz + r) * c)
+        # the stand from the neckline up the neck; the fall from its fold down over the tee, lower at the points
+        rows.append([at(0.002, yb), at(0.005, yb + h), at(0.020 + 0.012 * front, yb - 0.010 - 0.034 * front)])
+    pts = np.asarray(rows).reshape(-1, 3)
+    tri = []
+    for j in range(cols):
+        for r in range(2):
+            a, b = j * 3 + r, (j + 1) * 3 + r
+            tri += [(a, b, a + 1), (b, b + 1, a + 1)]
+    tri = np.asarray(tri)
+    q = part(pts, vnormals(pts, tri), np.zeros((len(pts), NB)), tri, TOP)
+    q["w"] = _weights_from(q, join([nk, top]))
+    # (its underside: the same triangles turned, a millimetre in)
+    under = {k: v.copy() for k, v in q.items()}
+    under["tri"] = tri[:, ::-1]
+    under["p"] = q["p"] - q["n"] * 0.0012
+    under["n"] = -q["n"]
+    return join([q, under])
+
+
+def _jacket(m: Model, d: float = 0.012) -> list[dict]:
+    """a suit's jacket: his tee and its short sleeves `d` m further out, open in a V from the button to the neck (the
+    shirt and the tie show in it), sleeves of its own to just above his shirt's cuffs, and its skirt to the seat, its
+    fronts parting below the button"""
+    top = m.parts["top"]
+    p = top["p"]
+    button = m.h[B["spine"], 1] + 0.05
+    neck = float(p[:, 1].max())
+    t = np.clip((p[:, 1] - button) / (neck - button), 0.0, 1.0)
+    w = 0.078 * t ** 0.85 - 0.0015
+    body, _ = split(top, np.maximum(np.abs(p[:, 0]) - w, 0.02 - p[:, 2]))
+    # (its body and sleeves one surface: as two, moved out each along its own normals, they parted at the shoulder)
+    jacket = _shirt_sleeves(m, d - 0.002, d, OUTER, above_wrist=0.045, over=body)
+    hips = m.h[B["hips"], 1]
+    skirt = _skirt(m, join([m.parts["skin"], top, m.parts["bottom"]]), hips + TUNIC_TOP, hips - 0.15, 0.012, OUTER, rings_n=4,
+                   kind=K_GARMENT + 2 * G_JACKET + 1, ease0=0.008, ease1=0.02, gap=0.42, sway=0.45, hang=True)
+    return [worn(jacket, G_JACKET), skirt]
+
+
+def _man_garments(m: Model) -> list[dict]:
+    """what he may wear over or instead of his tee and trousers: shorts (and his legs under them), long sleeves, a
+    collar, a tunic below the waist (a shirt worn out, a smock, a kaftan), a jacket"""
+    P = m.parts
+    bottom = P["bottom"]
+    hem = m.h[B["shinL"], 1] + SHORTS_HEM
+    trousers = worn({k: v.copy() for k, v in bottom.items()}, G_SHORTS, False)
+    # the shorts: his trousers above the hem, opening out a little towards it
+    shorts, _ = split(bottom, bottom["p"][:, 1] - hem)
+    crotch = m.h[B["hips"], 1] - 0.12
+    t = np.clip((crotch - shorts["p"][:, 1]) / (crotch - hem), 0.0, 1.0)
+    shorts = worn(_out(shorts, 0.009 * t ** 1.5), G_SHORTS)
+    # his legs under them: the trousers' legs from inside the shorts down, drawn in towards the bones to a calf and an
+    # ankle
+    legs, _ = split(bottom, hem + 0.09 - bottom["p"][:, 1])
+    lp = legs["p"].copy()
+    side = np.where(lp[:, 0] >= 0, "L", "R")
+    knee = np.stack([m.h[B["shin" + s]] for s in side])
+    ankle = np.stack([m.h[B["foot" + s]] for s in side])
+    u = np.clip((knee[:, 1] - lp[:, 1]) / (knee[:, 1] - ankle[:, 1]), 0.0, 1.0)[:, None]
+    axis = knee + (ankle - knee) * u
+    s = 0.93 - 0.11 * u
+    lp[:, [0, 2]] = axis[:, [0, 2]] + (lp[:, [0, 2]] - axis[:, [0, 2]]) * s[:, :1]
+    legs["p"] = lp
+    legs["n"] = wnormals(lp, legs["tri"])
+    legs["reg"][:] = SKIN
+    legs = worn(legs, G_SHORTS)
+    sleeves = worn(_shirt_sleeves(m, 0.004, 0.006, TOP), G_SLEEVES)
+    collar = worn(_collar(m), G_COLLAR)
+    hips = m.h[B["hips"], 1]
+    m.tunic_top = hips + TUNIC_TOP
+    LENGTHS["tunic"] = _lengths(m, m.tunic_top, TUNIC_HEM, TUNIC_HEMS)
+    tunic = _skirt(m, join([P["skin"], P["top"], bottom]), m.tunic_top, TUNIC_HEM, 0.02, TOP, rings_n=10, kind=K_TUNIC,
+                   ease0=-0.002, ease1=0.014, sway=0.7, hang=True)
+    return [trousers, shorts, legs, sleeves, collar, tunic] + _jacket(m)
+
+
 def outfit(m: Model, kind: str) -> list[dict]:
     """the body and what is worn on it: `beach` her own crop top and hot pants (bare feet on a sandal's sole), `tee`
-    his own tee and trousers, `casual` a top and trousers over her body, `dress` a dress"""
+    his own tee and trousers (and what he may wear over or instead of them: _man_garments), `casual` a top and trousers
+    over her body, `dress` a dress (or a blouse and skirt)"""
     P = m.parts
     if kind == "beach":
         foot = {k: v.copy() for k, v in P["shoes"].items()}
         foot["reg"][:] = SKIN
         return [P["skin"], P["nails"], P["top"], P["bottom"], foot, P["sole"]]
     if kind == "tee":
-        return [P["skin"], P["nails"], P["top"], P["bottom"], P["shoes"], P["sole"]]
+        return [P["skin"], P["nails"], P["top"], P["shoes"], P["sole"]] + _man_garments(m)
     # (the model has no skin under her crop top and hot pants: what is laid over her body is laid over those too)
     under = []
     for k in ("top", "bottom"):
@@ -534,13 +756,28 @@ def outfit(m: Model, kind: str) -> list[dict]:
     if kind == "dress":
         waist = m.h[B["spine"], 1] + 0.01
         bodice, skin = lay(skin, _cover_tee(m, skin, sleeve=0.0, hem=waist - 0.02, neck_drop=0.05))
+        # (the skirt is made to the ankle, in the bottom's colour: a dress is one colour, a blouse and skirt two; the
+        # simulation draws it up to the knee or below it, people.json `lengths`)
         hem = m.h[B["shinL"], 1] + 0.03
         m.skirt_top = waist
-        skirt = _skirt(m, join([P["skin"]] + under), waist, hem, 0.03, TOP)
-        # (the body inside the skirt is not drawn: a thigh at the end of a stride came through its side)
+        LENGTHS["skirt"] = _lengths(m, waist, SKIRT_HEM, SKIRT_HEMS)
+        skirt = _skirt(m, join([P["skin"]] + under), waist, SKIRT_HEM, 0.05, BOTTOM, rings_n=10)
+        # (the body inside the skirt is not drawn as far down as the shortest skirt's hem: a thigh at the end of a stride
+        # came through its side)
         arm = weight_of(skin, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
         _, skin = split(skin, np.minimum(np.minimum(skin["p"][:, 1] - (hem + 0.06), waist - skin["p"][:, 1]), 0.5 - arm))
-        return [skin, P["nails"], shell(bodice, 0.006, TOP), skirt, P["shoes"], P["sole"]]
+        # her legs below that: whole from a little inside each length's hem down (none under a skirt to the ankle)
+        leg = weight_of(skin, "thighL", "thighR", "shinL", "shinR", "footL", "footR")
+        legs, skin = split(skin, np.minimum(hem + 0.06 - skin["p"][:, 1], leg - 0.5))
+        knee = m.h[B["shinL"], 1]
+        tops = [hem + 0.06] + [knee + d + 0.05 for _, d in SKIRT_HEMS[1:]]
+        legs = [_kind(split(legs, top - legs["p"][:, 1])[0], K_LEGS + k, centres=False) for k, top in enumerate(tops)]
+        # short sleeves, for a blouse or a kaba: over the top of her arms, a little looser than the bodice
+        arm = weight_of(skin, "upperArmL", "upperArmR", "forearmL", "forearmR", "handL", "handR")
+        shoulder = m.h[B["upperArmL"], 1]
+        sl, _ = split(skin, np.minimum(skin["p"][:, 1] - (shoulder - 0.13), arm - 0.35))
+        sleeves = worn(_out(sl, 0.0075, TOP), G_SLEEVES)
+        return [skin, *legs, P["nails"], shell(bodice, 0.006, TOP), skirt, sleeves, P["shoes"], P["sole"]]
     raise ValueError(kind)
 
 
@@ -862,13 +1099,15 @@ def decimate(parts: list[tuple[dict, float, bool]]) -> list[dict]:
 
 
 def _pieces(q: dict) -> list[dict]:
-    """a part in pieces of one region and one connected surface each (so a level of fewer triangles keeps where one
-    colour ends, and no small piece is taken down to nothing with a big one)"""
+    """a part in pieces of one region, one kind and one connected surface each (so a level of fewer triangles keeps
+    where one colour ends, and no small piece is taken down to nothing with a big one)"""
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
     out = []
-    for r in np.unique(q["reg"]):
-        k = (q["reg"][q["tri"]] == r).all(1)
+    # (and of one kind: a garment worn by some lies on another worn by others, in the same place along their edges)
+    rk = q["reg"] * 65536 + q["hair"]
+    for r in np.unique(rk):
+        k = (rk[q["tri"]] == r).all(1)
         if not k.any():
             continue
         g = sub(q, k)
@@ -985,6 +1224,11 @@ def person(m: Model, kind: str, occlude: bool = True) -> list[dict]:
         if sk.any():
             mesh["off"][sk] = 0.0
             mesh["off"][sk, 1] = mesh["p"][sk, 1] - m.skirt_top
+        # (a tunic's, how far below its top: the simulation's lengths draw it up)
+        tk = (mesh["hair"] >> 8) == K_TUNIC
+        if tk.any():
+            mesh["off"][tk] = 0.0
+            mesh["off"][tk, 1] = mesh["p"][tk, 1] - m.tunic_top
         if occlude:
             # a hairstyle or a face comes and goes: shaded by the body and by itself only
             # (a style's parts, its surface and its locs or braids, shade each other)

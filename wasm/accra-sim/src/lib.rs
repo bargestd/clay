@@ -142,12 +142,13 @@ pub struct Sim {
     /// how common each hairstyle is, a man's eight and a woman's (ped.rs HAIR_M, HAIR_F; the editor's hair library
     /// changes them: set_hair_weights)
     pub(crate) hair_w: [[u32; 8]; 2],
-    /// the clothing palettes (ped.rs P_*), how common each outfit is and the share of its prints that stay, and the
-    /// share of the people at a beach in the beach's own (the editor's clothing library: set_palette, set_outfits)
+    /// the clothing palettes (ped.rs P_*: set_palette), how common each outfit is (ped.rs OUTFITS), the share of the
+    /// grown people who are men, and the share of the people at a beach in the beach's own (the editor's clothing
+    /// library: set_wardrobe)
     pub(crate) pal: [Vec<u32>; ped::N_PAL],
-    pub(crate) var_w: [f32; MAX_VARIANT],
-    pub(crate) var_print: [f32; MAX_VARIANT],
     pub(crate) beach_share: f32,
+    pub(crate) out_w: [f32; ped::N_OUTFIT],
+    pub(crate) men_share: f32,
     pub(crate) v: veh::Vehicles,
     pub(crate) k: park::Parked,
     /// where vehicles are, for the one that finds another in its way: a square of VCELL cells round the camera
@@ -295,7 +296,8 @@ impl Sim {
             vg_n, vg_x0: 0.0, vg_y0: 0.0, vg_start: vec![0; vg_n * vg_n + 1], vg_fill: vec![0; vg_n * vg_n], vg_items: vec![0; cfg.veh_cap + 1],
             w_live: vec![0; g.wx.len() / 32 + 1],
             rng: Rng(seed | 1), cfg, cam: Cam::default(), t: 0.0, sig_t: 0.0, step_no: 0, warm: 3.0, last_cam: (f32::MAX, f32::MAX),
-            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), var_w: [1.0; MAX_VARIANT], var_print: [1.0; MAX_VARIANT], beach_share: 0.3,
+            scan: 0, e_stamp: vec![0; ne], model_len, model_wid, model_wr, model_role, model_w, role_w, taxi_w: [0.0; N_MODEL], taxi_sum: 0.0, clip, var_f, var_walk, var_kind, var_shoe, var_stride, var_row, hair_w: [ped::HAIR_M, ped::HAIR_F], pal: ped::palettes(), beach_share: 0.3,
+            out_w: core::array::from_fn(|o| ped::OUTFITS[o].w), men_share: ped::MEN_SHARE,
             v: veh::Vehicles::new(cfg.veh_cap),
             de_head: vec![NONE; ne * 2], de_tail: vec![NONE; ne * 2], de_n: vec![0; ne * 2],
             n_res_de: vec![NONE; nn], n_res_until: vec![0.0; nn], n_prio_eta: vec![0.0; nn], n_prio_step: vec![0; nn],
@@ -419,14 +421,15 @@ impl Sim {
         self.pal[k] = if colours.is_empty() { ped::palettes()[k].clone() } else { colours.iter().map(|&c| (c.max(0.0) as u32) & 0xFF_FFFF).collect() };
     }
 
-    /// How common each people variant is (relative weights, in the order the variants were given), the share of its
-    /// prints that stay (0 .. 1), and the share of the people at a beach who wear the beach's own clothes.
-    pub fn set_outfits(&mut self, weights: &[f32], prints: &[f32], beach: f32) {
-        for v in 0..MAX_VARIANT {
-            self.var_w[v] = weights.get(v).copied().unwrap_or(1.0).max(0.0);
-            self.var_print[v] = prints.get(v).copied().unwrap_or(1.0).clamp(0.0, 1.0);
-        }
+    /// What the people dressed from now on wear: how common each outfit is (relative weights in ped.rs OUTFITS' order;
+    /// none or empty: as built), the share of the grown people who are men (below 0: as built), and the share of the
+    /// people at a beach in the beach's own clothes.
+    pub fn set_wardrobe(&mut self, weights: &[f32], men: f32, beach: f32) {
         self.beach_share = beach.clamp(0.0, 1.0);
+        for o in 0..ped::N_OUTFIT {
+            self.out_w[o] = weights.get(o).copied().filter(|w| w.is_finite()).unwrap_or(ped::OUTFITS[o].w).max(0.0);
+        }
+        self.men_share = if men >= 0.0 { men.clamp(0.0, 1.0) } else { ped::MEN_SHARE };
     }
 
     pub fn step(&mut self, dt: f32, sig_t: f32, cx: f32, cy: f32, cz: f32, vx: f32, vy: f32, fx: f32, fy: f32, fz: f32,
@@ -559,6 +562,12 @@ impl Sim {
     }
     /// the people's slots in use (examples/lanecheck.rs)
     pub fn ped_hi(&self) -> usize { self.p.hi }
+    /// a person's people variant, look and look2, if the slot is in use (examples/outfitcheck.rs)
+    pub fn ped_look(&self, i: usize) -> Option<(u8, f32, f32)> {
+        let p = &self.p;
+        if i >= p.hi || !p.alive[i] { return None }
+        Some((p.variant[i], p.look[i], p.look2[i]))
+    }
 
     /// a vehicle on the road: its directed edge, metres along it, its length, width and speed, what it last held back
     /// for, how long it has been getting nowhere (s), whether it goes regardless (examples/trafficcheck.rs)

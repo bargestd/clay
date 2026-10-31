@@ -40,6 +40,10 @@ export interface PersonLook {
   sandals: boolean;
   /** slight -0.12 .. heavy 0.28 (the Sketchfab people keep their own shape) */
   build: number;
+  /** what the outfits add (a pack of version 7 on: wasm/accra-sim ped.rs Wear): the pattern (src/npc/clothLook.ts PAT)
+   *  and where (1 the top, 2 the bottom, 3 both), the garments (GARMENT bits), a tunic's or a skirt's length (0 .. 3),
+   *  the bottom's finish (1 jeans, 2 chinos), a jacket's colour, the person's seed for the pattern's own choices */
+  pattern?: number; worn?: number; garments?: number; length?: number; finish?: number; outer?: string; seed?: number;
 }
 export const DEFAULT_LOOK: PersonLook = { skin: 0.42, style: 1, hair: 0, face: 0, top: '#2f6fb2', bottom: '#3a3a40', sandals: false, build: 0 };
 
@@ -121,7 +125,9 @@ export class PeopleStage {
   /** the ground goes by at the clip's speed (off: they walk on the spot, the feet sliding) */
   moving = true;
   look: PersonLook = { ...DEFAULT_LOOK };
-  /** the camera: about the person (radians: 0 in front), above (radians), how close (1: they fill the view) */
+  /** the camera: about the person (radians: 0 in front), above (radians), how close (1: they fill the view), and the
+   *  height it looks at (m) */
+  aim = 0.92;
   turn = 0.75;
   tilt = 0.12;
   zoom = 1;
@@ -217,6 +223,13 @@ export class PeopleStage {
     this.walked = 0;
   }
 
+  /** clip `name` held `s` seconds in, nothing blended in (a still: tools/npc/outfitsheet.ts) */
+  hold(name: string, s: number): void {
+    this.play(name);
+    this.t = this.t0 + s;
+    this.leftAt = -10;
+  }
+
   /** the frame of `c` showing now (its own pace at this.rate) */
   private frameOf(c: ClipInfo): number {
     return Math.floor(((this.t - this.t0) * this.rate * 30) % c.len);
@@ -264,10 +277,14 @@ export class PeopleStage {
     r[0] = 0; r[1] = 0; r[2] = 0; r[3] = yaw;
     r[4] = 0; r[5] = 0; r[6] = 0; r[7] = yaw;
     r[8] = row; r[9] = frames; r[10] = rate; r[11] = t0;
-    const look = (L.face & 7) + (female ? 8 : 0) | ((L.style & 7) + (female ? 8 : 0)) << 5 | (L.sandals ? O_OPEN : O_CLOSED) << 9 | (L.hair & 3) << 22;
-    r[12] = this.leftRow + base; r[13] = look; r[14] = 1; r[15] = this.leftAt;
-    r[16] = packHex(L.top); r[17] = packHex(L.bottom); r[18] = packHex('#6b5e52'); r[19] = packHex('#5a3f2a');
-    r[20] = skinAt(L.skin); r[21] = (L.sandals ? 1 : 0) | 3 << 2 | 3 << 5; r[22] = packHex(L.sandals ? '#7a5a3a' : '#2a2a2c');
+    const pat = L.pattern ?? 0;
+    const look = (L.face & 7) + (female ? 8 : 0) | ((L.style & 7) + (female ? 8 : 0)) << 5 | (L.sandals ? O_OPEN : O_CLOSED) << 9 | (pat & 7) << 17 | (L.worn ?? (pat ? 1 : 0)) << 20 | (L.hair & 3) << 22;
+    // (the seed the shader takes from the look, the bottom's colour and the height: a scale a hair off 1 moves it)
+    r[12] = this.leftRow + base; r[13] = look; r[14] = 1 + (L.seed ?? 0) * 0.073; r[15] = this.leftAt;
+    r[16] = packHex(L.top); r[17] = packHex(L.bottom); r[18] = packHex(L.outer ?? '#6b5e52'); r[19] = packHex('#5a3f2a');
+    r[20] = skinAt(L.skin);
+    r[21] = (L.sandals ? 1 : 0) | 3 << 2 | 3 << 5 | (female ? 1 : 0) << 9 | ((L.garments ?? 0) & 63) << 10 | ((L.length ?? 0) & 3) << 16 | ((pat >> 3) & 3) << 18 | ((L.finish ?? 0) & 3) << 20;
+    r[22] = packHex(L.sandals ? '#7a5a3a' : '#2a2a2c');
     r[23] = this.bodies[this.body]?.own ? 0 : L.build;
     this.life.needsUpdate = true;
   }
@@ -290,8 +307,8 @@ export class PeopleStage {
     if (size.x !== w || size.y !== h) this.renderer.setSize(w, h, false);
     const d = 4.6 / this.zoom;
     this.camera.aspect = w / h;
-    this.camera.position.set(Math.sin(this.turn) * Math.cos(this.tilt) * d, 0.95 + Math.sin(this.tilt) * d, Math.cos(this.turn) * Math.cos(this.tilt) * d);
-    this.camera.lookAt(0, 0.92, 0);
+    this.camera.position.set(Math.sin(this.turn) * Math.cos(this.tilt) * d, this.aim + 0.03 + Math.sin(this.tilt) * d, Math.cos(this.turn) * Math.cos(this.tilt) * d);
+    this.camera.lookAt(0, this.aim, 0);
     const shift = (this.inset.l - this.inset.r) / 2;
     this.camera.setViewOffset(w, h, -shift, 0, w, h);
     this.camera.updateProjectionMatrix();
