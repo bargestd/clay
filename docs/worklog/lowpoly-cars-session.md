@@ -685,3 +685,28 @@ doors, set here", the picker's "all"), Outline showing the outlines and Designat
 
 Perf: the vehicles editor only (not in the shipped build, not in the game's frame). A panel's triangles are found on a
 click and counted when the edits change in the Panels view, one pass over the near level's 20k triangles each.
+
+### Later 31 Oct: Open, and the switch in the Panel section
+
+Kobina: "add opening and closing of panels (based on current designation. saved or not) toggle to the panel section.
+move Designate outline toggle to panel section and remove the stupid help text in UI it's noisy."
+
+- **The Panel section** holds the Designate / Outline switch and an **Open** switch, and is the first thing under
+  Surface in the Panels view (or with the outline tool), selection or not. Under them: the panel swatches with a
+  selection, or the outline's settings when outlining. The Panels group and the Outline group are gone, and with them
+  both notes.
+- **Open** swings every door, lid and bumper half open as designated now, the edits unsaved included: the hinges are
+  made from the editor's mesh (carPanels.ts panelHinges, carpack.py hinges' rules: a panel's hinge its outline's or its
+  kind's usual, `deg` its outline's) and put in the pack's table for that car while Open is on (VehicleStage.openHere;
+  the pack's own go back when it is off, on another car, and on close). In the finish view the game's program opens
+  them; in the Panels and Parts views a copy of the mesh is opened on the CPU (carPanels.ts openedMesh, the shader's
+  turn, slide and drop) and drawn in the views' colours. Made again only when the mesh or the toggle changes.
+- Checked with vehedit.mjs on the Golf: opened in the Panels view, a piece put in the front doors swinging with them at
+  once, Outline with its settings in the section, the finish view opened, then shut.
+
+Perf: editor only. A change of the designation with Open on costs one pass over the near level's vertices (20k) for
+the hinges and one for the opened copy; nothing per frame.
+- The car's context menu (Kobina, with pictures): **Make it a panel** after Make it a part, its submenu the panels and
+  Body as radios (the one ticked when the whole selection is in it, as drawn) and As outlined; Select has **Every one of
+  a panel**; the four "A click takes a ..." radios are one submenu, **A click takes** (A triangle, A piece, A part, A
+  wheel; 1-4). Built cars have no panel items. Checked with vehedit.mjs `rclick` and `menu:`.

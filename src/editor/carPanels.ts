@@ -113,6 +113,91 @@ export function panelGuess(m: CarMesh, outlines: Outlines): Uint8Array {
 /** a vertex's panel (PANEL_KINDS' ids, 0 none) from its part byte and its occlusion byte, as the packer writes them */
 export const panelOf = (pm: number, ao: number) => (pm & 128 ? 0 : (pm >> 5) & 3 ? ((pm >> 5) & 3) + 4 * (ao & 1) : 0);
 
+/** the hinges' kinds (tools/npc/carpack.py SWING, SLIDE, DROOP) */
+const SWING = 0, SLIDE = 1, DROOP = 2;
+
+/** a number at fraction `q` of the way through `xs` sorted (numpy's percentile, linear between neighbours) */
+function quantile(xs: number[], q: number): number {
+  if (!xs.length) return 0;
+  xs.sort((a, b) => a - b);
+  const at = q * (xs.length - 1), i = Math.floor(at), f = at - i;
+  return i + 1 < xs.length ? xs[i] * (1 - f) + xs[i + 1] * f : xs[i];
+}
+
+/** the table the game turns the panels by (src/npc/assets.ts setPanels), from the mesh as the editor has it now, its
+ *  panels as designated here, saved or not (tools/npc/carpack.py hinges, by the same rules): per slot of 12 (front
+ *  doors, rear doors, bonnet, boot, front bumper, rear bumper; each left then right) [kind, pivot x y z, angle (rad, its
+ *  sign the way out), axis x y z, the door's belt (-1 none), slide x z]. A panel's hinge is its outline's, or its kind's
+ *  usual; null: no panel */
+export function panelHinges(m: CarMesh, outlines: Outlines | null | undefined): number[][] | null {
+  const nv = m.pos.length / 3, pan = new Uint8Array(nv), p = m.pos;
+  for (let v = 0; v < nv; v++) pan[v] = panelOf(m.pm[v * 2], m.col[v * 4 + 3]);
+  const slots = Array.from({ length: 12 }, () => new Array<number>(11).fill(0));
+  let any = false;
+  PANEL_KINDS.forEach((kind, i) => {
+    const o = outlines?.[kind.name], h = o?.hinge ?? HINGES[kind.name][0][0];
+    // (a bonnet or a boot lid turns as one: the same hinge in both its halves' slots)
+    const whole = (kind.id === 3 || kind.id === 5) && h !== 'outer';
+    for (const side of [-1, 1]) {
+      const at: number[] = [];
+      for (let v = 0; v < nv; v++) if (pan[v] === kind.id && (whole || p[v * 3 + 2] * side > 0)) at.push(v);
+      if (at.length < 3) continue;
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      let glass = 0, gy = Infinity, zMax = 0;
+      for (const v of at) {
+        for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], p[v * 3 + c]); hi[c] = Math.max(hi[c], p[v * 3 + c]); }
+        zMax = Math.max(zMax, Math.abs(p[v * 3 + 2]));
+        if ((m.pm[v * 2] & 31) === GLASS) { glass++; gy = Math.min(gy, p[v * 3 + 1]); }
+      }
+      // (the highest point within `d` of an end along the car)
+      const topNear = (x: number, d: number) => at.reduce((y, v) => (Math.abs(p[v * 3] - x) < d ? Math.max(y, p[v * 3 + 1]) : y), -Infinity);
+      let kd = SWING, piv = [0, 0, 0], ang = 0, axis = [0, 1, 0], slide = [0, 0];
+      if (h === 'front' && kind.id <= 2) {
+        // a door: about the upright at its front edge, on its outside (its skin there, not a mirror standing out of it)
+        piv = [hi[0], 0, side * quantile(at.filter((v) => p[v * 3] > hi[0] - 0.12).map((v) => Math.abs(p[v * 3 + 2])), 0.75)]; ang = side * 1.15;
+      } else if (h === 'front') { piv = [hi[0], topNear(hi[0], 0.1), 0]; ang = -1.1; axis = [0, 0, 1]; }
+      else if (h === 'slide') { kd = SLIDE; slide = [-(hi[0] - lo[0]) - 0.04, side * 0.07]; piv = [hi[0], 0, side * zMax]; ang = 1; }
+      else if (h === 'outer') { piv = [lo[0], 0, side * zMax]; ang = side * 1.75; }
+      else if (h === 'left' || h === 'right') { const hs = h === 'left' ? -1 : 1; piv = [lo[0], 0, hs * zMax]; ang = hs * 1.7; }
+      else if (h === 'rear') { piv = [lo[0], topNear(lo[0], 0.1), 0]; ang = 0.85; axis = [0, 0, 1]; }
+      else if (h === 'top') { piv = [hi[0], hi[1], 0]; ang = -1.3; axis = [0, 0, 1]; }
+      else if (h === 'bottom') { piv = [hi[0], lo[1], 0]; ang = 1.55; axis = [0, 0, 1]; }
+      else if (h === 'droop') { kd = DROOP; piv = [(lo[0] + hi[0]) / 2, hi[1], 0]; ang = side * 0.4; axis = [1, 0, 0]; }
+      if (o?.deg !== undefined) ang = (ang < 0 ? -1 : 1) * (o.deg * Math.PI) / 180;
+      slots[i * 2 + (side < 0 ? 0 : 1)] = [kd, ...piv, ang, ...axis, glass >= 3 ? gy : -1, ...slide];
+      any = true;
+    }
+  });
+  return any ? slots : null;
+}
+
+/** the mesh's places and normals with its panels open as the game opens them (src/npc/materials.ts panelGlsl: every
+ *  door, lid and bumper half all the way, the windows up) about the hinges of `table` (panelHinges): the Panels and
+ *  Parts views with Open on, whose programs do not open them */
+export function openedMesh(m: CarMesh, table: readonly (readonly number[])[]): { pos: Float32Array; nrm: Int8Array } {
+  const pos = m.pos.slice(), nrm = m.nrm.slice(), nv = pos.length / 3;
+  const turn = (a: Float32Array | Int8Array, i: number, px: number, py: number, pz: number, ax: number, ay: number, az: number, c: number, s: number, k: number) => {
+    // (k: 1 a place, 127 a normal in bytes, rounded)
+    const qx = a[i] / k - px, qy = a[i + 1] / k - py, qz = a[i + 2] / k - pz, d = (ax * qx + ay * qy + az * qz) * (1 - c);
+    const put = (j: number, x: number) => { a[j] = k === 1 ? x : Math.round(x * k); };
+    put(i, px + qx * c + (ay * qz - az * qy) * s + ax * d);
+    put(i + 1, py + qy * c + (az * qx - ax * qz) * s + ay * d);
+    put(i + 2, pz + qz * c + (ax * qy - ay * qx) * s + az * d);
+  };
+  for (let v = 0; v < nv; v++) {
+    const b = m.pm[v * 2];
+    if (b < 32 || b > 127) continue;
+    const s = table[((b >> 5) - 1 + 3 * (m.col[v * 4 + 3] & 1)) * 2 + (m.pos[v * 3 + 2] > 0 ? 1 : 0)];
+    if (!s || s[4] === 0) continue;
+    if (s[0] === SLIDE) { pos[v * 3] += s[9]; pos[v * 3 + 2] += s[10]; continue; }
+    // about its hinge (a bumper's half drops about its middle)
+    const c = Math.cos(s[4]), sn = Math.sin(s[4]);
+    turn(pos, v * 3, s[1], s[2], s[3], s[5], s[6], s[7], c, sn, 1);
+    turn(nrm, v * 3, 0, 0, 0, s[5], s[6], s[7], c, sn, 127);
+  }
+  return { pos, nrm };
+}
+
 /** the mesh with each drawn triangle's panel in its vertices: `marks` by id (255: as packed) over `guess` by drawn
  *  triangle (null: the vertices' own, as packed); a triangle whose vertices say otherwise gets vertices of its own */
 export function withPanels(m: CarMesh, marks: Uint8Array | null, guess: Uint8Array | null): CarMesh {

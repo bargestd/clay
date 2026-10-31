@@ -483,6 +483,8 @@ function Window({ slot }: { slot: number }) {
   // the parts explorer (View's Parts): its doors, windows, lids and bumper halves as set here, and the parts shown alone;
   // the picture's only, back to shut and whole with another car
   const [explore, setExplore] = useState<{ open: number[]; only: string[] }>(NO_EXPLORE);
+  /** Edit's Open: the panels opened as they are designated here, saved or not (VehicleStage.openHere) */
+  const [openHere, setOpenHere] = useState(false);
   const setLook = (l: CarLook) => { kept = l; setLookState(l); };
   const [level, setLevelState] = useState(keptLevel);
   const setLevel = (l: number) => { keptLevel = l; setLevelState(l); };
@@ -621,6 +623,7 @@ function Window({ slot }: { slot: number }) {
     st.explore = edit ? NO_EXPLORE : explore;
     st.onlySel = edit && t.alone && sel.length ? sel : null;
     st.packedView = !edit;
+    st.openHere = edit && openHere && !!v && !v.built;
     st.showDriver = drvOk ? t.driver : null;
     st.showWire = edit && t.wire;
     st.seeThrough = edit && t.through;
@@ -1386,6 +1389,7 @@ function Window({ slot }: { slot: number }) {
     if (u.plates.length && !u.ids.length) { if (plate !== u.plates[0]) { plate = u.plates[0]; ids = []; setSel([]); setPlateSel(plate); } }
     else if (u.ids.length && !sel.includes(u.ids[0])) { ids = pickOf(u.ids[0]); plate = null; setPlateSel(null); setSel(ids); }
     const n = ids.length, none = 'Select some triangles first', now = n ? st.partsNow(ids) : [];
+    const panelled = !!v && !v.built, nowP = n && panelled ? st.panelsNow(ids) : [];
     const inPieces = ids.some((x) => pieceOf.has(x));
     const pk = n ? pieceOf.get(ids[0]) : undefined, whole = pk !== undefined && pieces[pk].ids.length === n && pieces[pk].ids.every((x) => ids.includes(x));
     const act = (id: string, label: string, run: () => void, o: Partial<MenuItem> & { checked?: boolean; destructive?: boolean } = {}): MenuItem =>
@@ -1409,6 +1413,11 @@ function Window({ slot }: { slot: number }) {
       act('ungroup', 'Ungroup', () => ungroupSel(ids), { icon: 'ungroup', shortcut: `⇧${ADD_KEY}G`, disabled: inPieces ? undefined : n ? 'Not in a piece' : none }),
       sub('part', 'Make it a part', PARTS.map((p) => radio(`p${p.id}`, p.name, now.length === 1 && now[0].part === p.id,
         () => setParts(ids, p.id, `${title}: ${plural(n)} to ${p.name.toLowerCase()}`))), { icon: 'car.parts', disabled: n ? undefined : none }),
+      ...(panelled ? [sub('panel', 'Make it a panel', [
+        ...PANEL_ROWS.map((r) => radio(`m${r.id}`, r.label, nowP.length === 1 && nowP[0].panel === r.id,
+          () => setMarks(ids, r.id, `${title}: ${plural(n)} to the ${r.label.toLowerCase()}`))),
+        act('mout', 'As outlined', () => setMarks(ids, null, `${title}: ${plural(n)} panels as outlined`)),
+      ], { icon: 'car.panels', disabled: n ? undefined : none })] : []),
     ] });
     if (plate === null) sections.push({ id: 'edit', items: [
       radio('move', 'Move', t.tool === 'move', tool('move'), { icon: 'move', shortcut: 'M', disabled: n ? undefined : none }),
@@ -1420,7 +1429,7 @@ function Window({ slot }: { slot: number }) {
       act('delete', n ? `Delete ${plural(n)}` : 'Delete', () => del(ids), { icon: 'car.delete', shortcut: 'Del', destructive: true, disabled: n ? undefined : none }),
     ] });
     sections.push({ id: 'select', label: 'Select', items: [
-      ...PICKS.map((p, k) => radio(`pick${p}`, `A click takes a ${p}`, t.pick === p, () => setTk({ tool: 'select', pick: p }), { shortcut: String(k + 1) })),
+      sub('picks', 'A click takes', PICKS.map((p, k) => radio(`pick${p}`, `A ${p}`, t.pick === p, () => setTk({ tool: 'select', pick: p }), { shortcut: String(k + 1) })), { icon: 'select' }),
       act('all', 'All', () => { setPlateSel(null); setSel(st.allIds()); }, { shortcut: `${ADD_KEY}A` }),
       act('none', 'None', () => { setSel([]); setPlateSel(null); }, { shortcut: 'Esc', disabled: n || plate !== null ? undefined : 'Nothing is selected' }),
       act('invert', 'Invert', () => { const s = new Set(ids); setPlateSel(null); setSel(st.allIds().filter((x) => !s.has(x))); }),
@@ -1432,6 +1441,7 @@ function Window({ slot }: { slot: number }) {
         act('wrr', 'Rear right', () => selectWheels([3])),
       ], { icon: 'car.wheel' }),
       sub('every', 'Every one of a part', PARTS.map((p) => act(`e${p.id}`, p.name, () => { setPlateSel(null); setSel(st.ofPart(p.id)); }))),
+      ...(panelled ? [sub('everyp', 'Every one of a panel', PANEL_ROWS.map((r) => act(`ep${r.id}`, r.label, () => { setPlateSel(null); setSel(st.ofPanel(r.id)); })))] : []),
       ...(pieces.length ? [sub('pieces', 'A piece', pieces.map((g, k) => act(`q${k}`, `${g.name} (${g.ids.length.toLocaleString()})`, () => { setPlateSel(null); setSel(g.ids); })), { icon: 'groupSelection' })] : []),
     ] });
     sections.push({ id: 'view', label: 'View', items: [
@@ -1614,14 +1624,13 @@ function Window({ slot }: { slot: number }) {
     ];
   };
 
-  // the Panel Outline tool's panel: the outline being drawn, how it opens, the sides, a lid's width, the seal (the packer
-  // cuts along it: Save & pack)
-  function outlineGroup() {
+  // the Panel Outline tool's settings, in the Panel section: the outline being drawn, how it opens, the sides, a lid's
+  // width, the seal (the packer cuts along it: Save & pack)
+  function outlineItems(): Items {
     const o = outlines?.[oPanel], name = panelLabel(oPanel);
     const put = (x: Partial<PanelOutline>, what: string) => o && saveOutline(oPanel, { ...o, ...x }, `${title}: the ${name}'s ${what}`);
     const door = oPanel === 'door' || oPanel === 'door2', lid = oPanel === 'bonnet' || oPanel === 'boot', hinge = o?.hinge ?? HINGES[oPanel][0][0];
-    return group(`Outline · ${PANEL_KINDS.find((k) => k.name === oPanel)?.label ?? ''}`, [
-      note('Where the panel is cut, seen from the side (drawn over the car\'s left side; a door\'s is mirrored to the right). Drag a point; click the outline\'s edge for a new one; Delete takes the point in hand away. The marks (the brush\'s panels) go over what it cuts. Save & pack to see it open.', { inline: true }),
+    return [
       select('Panel', oPanel, PANEL_KINDS.map((k) => ({ value: k.name, label: `${k.label}${outlines?.[k.name] ? '' : ' (none)'}` })), (x) => { setOPanel(x); setOPoint(-1); }, { key: 'opanel' }),
       ...(o ? [
         select('Hinge', hinge, HINGES[oPanel].map(([value, label]) => ({ value, label })), (x) => put({ hinge: x }, 'hinge'), { key: 'ohinge' }),
@@ -1636,20 +1645,7 @@ function Window({ slot }: { slot: number }) {
           button('As packed', () => saveOutline(oPanel, undefined, `${title}: the ${name}'s outline as packed`)),
           button('Remove', () => saveOutline(oPanel, null, `${title}: the ${name}'s outline taken away`))),
       ] : [buttons(button('New outline', () => saveOutline(oPanel, newOutline(oPanel), `${title}: a ${name} outline`)))]),
-    ].filter(Boolean) as Items, { tone: 'plain', key: 'outline' });
-  }
-  // the Panels view's two ways to say what each panel is: Designate, triangles selected and put in a panel as parts are
-  // made, each panel in its colour; or Outline, the cut drawn from the side (Panel Outline, K), the marks over it
-  function panelsGroup() {
-    const outlining = t.tool === 'outline';
-    return group('Panels', [
-      minis('pmode', [
-        { label: <><Icon name="select" size={13} /> Designate</>, on: !outlining, title: 'Select triangles and put them in a panel, as parts are made: each panel in its colour',
-          onClick: () => setTk({ view: 'panels', tool: tk.tool === 'outline' ? 'select' : tk.tool }) },
-        { label: <><Icon name="car.outline" size={13} /> Outline</>, on: outlining, title: 'Where each panel is cut, drawn from the side (Panel Outline, K)', onClick: () => setTk({ view: 'panels', tool: 'outline' }) },
-      ]),
-      !outlining && note(`Select triangles (V: a triangle, a piece or a part a click; ${ADD_KEY}-click adds, Alt-click takes away), then choose their panel under Panel: Body takes them out of every panel, As outlined gives them back to the outlines. Or paint them with the brush (B) with a panel chosen. Pack makes it the game's.`, { inline: true }),
-    ].filter(Boolean) as Items, { tone: 'plain', key: 'panels' });
+    ].filter(Boolean) as Items;
   }
   const editItems = (): Items => {
     if (!v) return [];
@@ -1678,11 +1674,21 @@ function Window({ slot }: { slot: number }) {
       ];
     };
     const pathSel = vsel.length + esel.length > 0;
-    // (the selection's panel: the panels as swatches, as Make it's parts)
-    const panelSec = sel.length > 0 && !v.built && section('Panel', [
-      custom('panelpick', () => <PanelPicker now={selPanels} onPick={(p) => setMarks(sel, p, `${title}: ${plural(sel.length)} to the ${panelRow(p).label.toLowerCase()}`)} />),
-      minis('panelsec', [{ label: 'As outlined', on: selPanel === 255, title: 'Back to what the outlines make them (the packer\'s cut)',
-        onClick: () => setMarks(sel, null, `${title}: ${plural(sel.length)} panels as outlined`) }]),
+    // (the panels: Designate, the selection put in one by its swatch as Make it's parts are, or Outline, the cut drawn
+    // from the side (Panel Outline, K); Open, them opened as designated now)
+    const outlining = t.tool === 'outline', panelFirst = panelsView || outlining;
+    const panelSec = !v.built && (panelFirst || sel.length > 0) && section('Panel', [
+      minis('pmode', [
+        { label: <><Icon name="select" size={13} /> Designate</>, on: t.view === 'panels' && !outlining, title: 'Select triangles and put them in a panel, as parts are made: each panel in its colour',
+          onClick: () => setTk({ view: 'panels', tool: tk.tool === 'outline' ? 'select' : tk.tool }) },
+        { label: <><Icon name="car.outline" size={13} /> Outline</>, on: outlining, title: 'Where each panel is cut, drawn from the side (Panel Outline, K)', onClick: () => setTk({ view: 'panels', tool: 'outline' }) },
+      ]),
+      toggle('Open', openHere, (x) => setOpenHere(x), { key: 'popen', hint: 'The doors, bonnet, boot and bumpers opened as they are designated now, saved or not, as the game opens them' }),
+      ...(outlining ? outlineItems() : sel.length > 0 ? [
+        custom('panelpick', () => <PanelPicker now={selPanels} onPick={(p) => setMarks(sel, p, `${title}: ${plural(sel.length)} to the ${panelRow(p).label.toLowerCase()}`)} />),
+        minis('panelsec', [{ label: 'As outlined', on: selPanel === 255, title: 'Back to what the outlines make them (the packer\'s cut)',
+          onClick: () => setMarks(sel, null, `${title}: ${plural(sel.length)} panels as outlined`) }]),
+      ] : []),
     ], { key: 'panelsec', open: true });
     return [
       pathSel && group(`Selection · ${pathWords(vsel.length, esel.length)}`, [
@@ -1713,6 +1719,7 @@ function Window({ slot }: { slot: number }) {
             <span className="veh-isnow-from">the {plateSel ? 'rear' : 'front'} one, placed here</span></div>
         )),
         !sel.length && plateSel === null && note('Nothing selected: click the car, or choose below.', { inline: true }),
+        panelFirst && panelSec,
         section('Select', [
           minis('selall', [
             { label: 'All', title: `Every triangle (${ADD_KEY}A)`, onClick: () => { setPlateSel(null); setSel(st?.allIds() ?? []); } },
@@ -1737,7 +1744,6 @@ function Window({ slot }: { slot: number }) {
             slider('Stop at edges over (°)', t.crease, [5, 180, 1], (x) => setTk({ crease: x }), { key: 'crease', hint: 'A piece stops where the surface bends more sharply than this (a window\'s edge in a body of one mesh); 180: it never stops' }),
           ], { key: 'reach', open: false }),
         ], { key: 'select' }),
-        panelsView && panelSec,
         sel.length > 0 && section('Make it', [
           minis('group', [
             { label: <><Icon name="groupSelection" size={13} /> A piece</>, title: `Group these triangles as a piece of their own (${ADD_KEY}G): the Piece pick then takes them whole, wherever they are`, onClick: () => groupSel() },
@@ -1752,7 +1758,7 @@ function Window({ slot }: { slot: number }) {
             onClick: () => setWheel(sel, w, `${title}: ${plural(sel.length)} ${w ? `to the ${full} wheel` : 'as packed'}`),
           }))),
         ], { key: 'wheelsec', open: selWheel !== 0 }),
-        !panelsView && panelSec,
+        !panelFirst && panelSec,
         sel.length > 0 && section('Edit it', [
           minis('verbs', [
             { label: <><Icon name="car.delete" size={13} /> Delete</>, title: 'Take these triangles away (Delete)', onClick: () => del() },
@@ -2002,7 +2008,7 @@ function Window({ slot }: { slot: number }) {
     slider('Brightness', look.envBright, [0.2, 2.5, 0.01], (x) => setLook({ ...look, envBright: x }), { key: 'envb' }),
     slider('Turn (°)', Math.round((look.envTurn * 180) / Math.PI), [-180, 180, 1], (x) => setLook({ ...look, envTurn: (x * Math.PI) / 180 }), { key: 'envt', hint: 'The lights round the car' }),
   ], { tone: 'plain', key: 'studio', open: !edit });
-  const items: Items = v && list ? [...(edit ? [...(v && !v.built && (t.view === 'panels' || t.tool === 'outline') ? [panelsGroup()] : []), ...(t.tool === 'outline' && outlines ? [outlineGroup()] : []), ...editItems()] : infoItems(v, list, ed, credit, lv, v.built ? [] : [group('In the game', gameItems(), { tone: 'plain', key: 'game' }), ...(lv === 0 ? [partsGroup()] : [])])), studioGroup()] : [];
+  const items: Items = v && list ? [...(edit ? [...editItems()] : infoItems(v, list, ed, credit, lv, v.built ? [] : [group('In the game', gameItems(), { tone: 'plain', key: 'game' }), ...(lv === 0 ? [partsGroup()] : [])])), studioGroup()] : [];
   const taxiOk = v ? v.role === 'sedan' || v.role === 'hatch' || taxiOf(v, ed) > 0 : false;
   const brushing = edit && (t.tool === 'paint' || t.tool === 'erase');
   const drawTool = SHAPE_TOOLS.find((x) => x.id === t.tool);
@@ -2501,7 +2507,7 @@ const HELP: { title: string; icon: string; rows: [string[], ReactNode][] }[] = [
     [['Wheel'], 'A hub, a disc or a cap the packer missed: given to its wheel, it turns (and steers) with it'],
     [['Wheels'], 'Select one or more (the Wheel pick, or Wheels: All, FL, FR, RL, RR) and Move them: what turns with each goes with it, and turns about where it is put'],
     [['Inside faces'], 'A panel\'s inside where the model has none, so the far door shows through the glass'],
-    [['Panels'], 'The doors, bonnet, boot and bumpers (the door button by Parts): Designate, select triangles and choose their panel under Panel (Body takes them out, As outlined gives them back), each panel in its colour; or Outline, the cut drawn from the side (K). Pack makes them the game\'s'],
+    [['Panels'], 'The doors, bonnet, boot and bumpers (the door button by Parts): Designate, select triangles and choose their panel under Panel (Body takes them out, As outlined gives them back), each panel in its colour; or Outline, the cut drawn from the side (K). Open swings them open as they are designated now, saved or not. Pack makes them the game\'s'],
     [['Cabin'], 'Floor, trims, dash, wheel and seats for a car with no inside, where its glass bounds a cabin (after Pack)'],
     [['Paint finish'], 'Gloss, clear coat, how many are metallic, flakes: every one of the car in the traffic, at once'],
   ] },

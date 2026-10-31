@@ -37,7 +37,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { buildTopo, cornersAt, hidden, vpos, type Topo } from './carTopo';
-import { OutlineOverlay, panelGuess, panelOf, panelsMaterial, withPanels, type Outlines } from './carPanels';
+import { OutlineOverlay, openedMesh, panelGuess, panelHinges, panelOf, panelsMaterial, withPanels, type Outlines } from './carPanels';
 
 type ModelRec = VehiclesJson['models'][number] & { base?: LodRec & { e?: number } };
 
@@ -558,6 +558,14 @@ export class VehicleStage {
    *  PANEL_AT's order: doors, windows, lids, bumpers; each front left, front right, rear left, rear right) and the only
    *  parts shown (PART_CLASSES' names; none: all), on the level as packed where the editor keeps an uncut copy */
   explore: { open: readonly number[]; only: readonly string[] } = { open: [], only: [] };
+  /** Edit's Open: the doors, lids and bumpers opened as they are designated here, saved or not (their hinges from the
+   *  mesh as it is: carPanels.ts panelHinges, in the pack's table while it is on), the car as the game draws it */
+  openHere = false;
+  /** the table openHere put in for a car (the pack's own goes back when it is off), and the mesh it was made from */
+  private hereHinges: { slot: number; mesh: CarMesh; table: number[][] | null } | null = null;
+  /** the copy here opened, for the Panels and Parts views with Open on (their programs do not open panels): its places
+   *  and normals of its own, the rest the copy's; made again when the copy or its hinges change */
+  private opened: { mesh: CarMesh; table: number[][]; g: THREE.InstancedBufferGeometry } | null = null;
   /** View (not Edit): a car the editor keeps an uncut copy of is shown as packed, as the game draws it (round tyres,
    *  panels cut); Edit shows the copy with the changes as they are made */
   packedView = false;
@@ -1469,9 +1477,18 @@ export class VehicleStage {
     this.last = { w, h };
     // (the parts explorer: the level as packed where the editor keeps an uncut copy, its panels as they are set, and the
     // parts chosen alone)
-    const ex = this.explore, open = ex.open.some((x) => x > 0);
-    const mask = PART_CLASSES.reduce((a, c) => (ex.only.includes(c.id) ? a | c.bit : a), 0);
-    const nv = n && !this.showParts && !this.showPanels && (this.packedView || open || mask) ? this.nearsView.get(sh.slot) ?? n : n;
+    // (Edit's Open: the copy here, its panels as designated now, opened about hinges made from it)
+    const here = this.openHere && !!n;
+    if (here && (this.hereHinges?.mesh !== n.mesh || this.hereHinges.slot !== sh.slot)) {
+      this.hereBack();
+      const table = panelHinges(n.mesh, this.editsBy.get(sh.slot)?.outlines ?? rec.outlines);
+      setPanels(p.panels, sh.slot, table);
+      this.hereHinges = { slot: sh.slot, mesh: n.mesh, table };
+    } else if (!here) this.hereBack();
+    const ht = here ? this.hereHinges?.table ?? null : null;
+    const ex = this.explore, open = here ? !!ht : ex.open.some((x) => x > 0);
+    const mask = here ? 0 : PART_CLASSES.reduce((a, c) => (ex.only.includes(c.id) ? a | c.bit : a), 0);
+    const nv = n && !here && !this.showParts && !this.showPanels && (this.packedView || open || mask) ? this.nearsView.get(sh.slot) ?? n : n;
     const alone = !!n && nv === n && !!this.onlySel?.length && !mask;
     const near = !!n, see = !!nv && look.glass && look.gloss && !!nv.glass && !mask && !alone, parts = !!n && (this.showParts || this.showPanels);
     this.body.geometry = nv ? (mask ? this.onlyOf(nv, mask) : alone ? this.aloneOf(nv, this.onlySel!) : see ? nv.body : nv.closed) : s!.body;
@@ -1490,7 +1507,7 @@ export class VehicleStage {
     this.outlineView.set(n && this.outline ? this.outline.all : null, this.outline?.active ?? null, this.outline?.point ?? -1, (eyeZ >= 0 ? 1 : -1) * ((rec.wid ?? 1.8) / 2 + 0.02));
     // (the mesh's view: its visible edges, the hidden ones inside a face left out, as SketchUp draws them)
     this.wire.visible = false;
-    if (n) { this.partsMesh.geometry = n.edited; this.wire.geometry = n.edited; }
+    if (n) { this.partsMesh.geometry = here && ht && parts ? this.openedOf(n, ht) : n.edited; this.wire.geometry = n.edited; }
     const dragging = this.gz?.kind === 'verts' && this.gizmo.dragging;
     const lines = !!n && this.showLoose && n.mesh.loose.some((L) => L.alive);
     if (n && (this.showWire || this.showEdges || this.showDots || lines)) this.baseMarks(this.topo()!);
@@ -1508,7 +1525,7 @@ export class VehicleStage {
     (this.selDots.material as THREE.ShaderMaterial).uniforms.uSize.value = 9 * pr;
     (this.selLines.material as LineMaterial).resolution.set(w, h);
     this.turned.rotation.y = this.turn;
-    this.hl.visible &&= near;
+    this.hl.visible &&= near && !here;
     const wr = near ? this.wheels : null;
     this.guide.visible = !!wr;
     if (wr) {
@@ -1526,7 +1543,8 @@ export class VehicleStage {
     const taxi = look.taxi && (p.role[sh.slot] < 2), flags = (look.brake ? 1 : 0) + (taxi ? 2 : 0) + (look.night ? 4 : 0);
     d.set([packPaint(look.paint, sh.slot, look.finish), sh.slot * 8 + flags + (open ? 512 : 0), 2000 + 0.5 + Math.max(-0.6, Math.min(0.6, look.steer)) / 1.4, 0], 8);
     // (panel slot 1's state: src/npc/layout.ts PANEL_AT)
-    for (let k = 0; k < 16; k++) d[PANEL_AT * 4 + k] = ex.open[k] ?? 0;
+    // (Open here: every door, lid and bumper half it has, the windows up)
+    for (let k = 0; k < 16; k++) d[PANEL_AT * 4 + k] = ht ? (k >= 4 && k < 8 ? 0 : +(ht[k < 4 ? k : k - 4][4] !== 0)) : here ? 0 : ex.open[k] ?? 0;
     this.life.needsUpdate = true;
     // light: a sun from above and behind the camera's left; at night the lamps and a little sky
     this.shared.uNight.value = look.night ? 1 : 0;
@@ -1636,8 +1654,37 @@ export class VehicleStage {
     return { tris: this.renderer.info.render.triangles - o / 3, calls: this.renderer.info.render.calls - (o ? 1 : 0) };
   }
 
+  /** the copy here with its panels opened about `table` (made once a copy and table) */
+  private openedOf(n: Near, table: number[][]): THREE.InstancedBufferGeometry {
+    const o = this.opened;
+    if (o && o.mesh === n.mesh && o.table === table) return o.g;
+    this.dropOpened();
+    const { pos, nrm } = openedMesh(n.mesh, table), g = sharing(n.edited);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+    this.opened = { mesh: n.mesh, table, g };
+    return g;
+  }
+
+  /** (its geometry let go: its own places and normals with it; the copy's buffers it shares are made again when drawn) */
+  private dropOpened(): void {
+    this.opened?.g.dispose();
+    this.opened = null;
+  }
+
+  /** the pack's own hinges back for the car Open here changed (the pack is the session's: View and the next window
+   *  read it) */
+  private hereBack(): void {
+    const h = this.hereHinges, p = this.p;
+    if (!h || !p) return;
+    setPanels(p.panels, h.slot, p.recs[h.slot]?.panels);
+    this.hereHinges = null;
+    this.dropOpened();
+  }
+
   /** `lose`: give the context back at once (a canvas of the stage's own) */
   dispose(lose = false): void {
+    this.hereBack();
     this.gizmo.dispose();
     this.outlineView.dispose();
     this.panelsMat.dispose();
