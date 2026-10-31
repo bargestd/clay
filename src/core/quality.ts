@@ -551,12 +551,12 @@ export interface Quality {
    *  texture, no per-pixel work (hair is coloured per vertex, faces are bare). No draw is added either way. Measured
    *  with all of street life: +0.0 to +0.2 ms */
   lifeArt: boolean;
-  /** vehicles' wheels turn as they roll and the front pair turns with the steering, on the nearest level of detail the
-   *  preset has (the near one within 42 or 65 m; on Medium the middle one). The vertex shader of that level's
-   *  program turns the vertices marked as a wheel's (about 300 of a near car's 2,000) about their axle and, at the
-   *  front, about their upright: a sine and cosine pair each; no draw, texture or pass. The simulation keeps two
-   *  numbers a vehicle for it on every preset. Off: that program is the plain one. Low has the far models only,
-   *  whose wheels are six-sided and blank: off */
+  /** vehicles' wheels turn as they roll and the front pair turns with the steering, on the near and the middle levels
+   *  (the converted cars' middle level is their near one reduced, wheels and all, so the swap at 42 or 65 m shows no
+   *  wheel stopping: tools/npc/carpack.py middle_level). The vertex shader turns the vertices marked as a wheel's (about
+   *  300 of a near car's 2,000) about their axle and, at the front, about their upright: a sine and cosine pair each;
+   *  no draw, texture or pass. The simulation keeps two numbers a vehicle for it on every preset. Off: those programs
+   *  are the plain ones. Low has the far models only, whose wheels are six-sided and blank: off */
   lifeWheels: boolean;
   /** the vehicles' finish on the near and middle levels (src/npc/vehicleLook.ts; 20 Oct 2026, Kobina: "body reflections,
    *  specular highlights ... side mirror reflections"): 0 = the plain programs; 1 = paint under a clear coat (a second,

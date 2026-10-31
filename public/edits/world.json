@@ -7,9 +7,9 @@
    "lp-bmw-m3-e46:x": 0,
    "lp-bmw-4-series:x": 0,
    "lp-aston-martin-db11:x": 0,
-   "lp-ford-focus-rs:x": 0,
-   "lp-mini-jcw:x": 0,
-   "lp-vw-golf-gti:x": 0,
+   "lp-ford-focus-rs:x": 0.5,
+   "lp-mini-jcw:x": 0.5,
+   "lp-vw-golf-gti:x": 1,
    "lp-bmw-m3-g80:x": 0,
    "mercedes-benz-g-class-w263:p": [
     12508,

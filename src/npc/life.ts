@@ -233,8 +233,9 @@ export class StreetLife {
       vehicleRole.value.set(veh.role);
       // one material for all the middle groups and one for the near ones, which sample the atlas (lamp lenses, grilles,
       // number plates): three then changes no material state between the draws of a level
-      // (wheels turn and steer on the nearest level the preset has: Quality.lifeWheels)
+      // (wheels turn and steer on the near and the middle levels: Quality.lifeWheels)
       const nearWheels = q.lifeWheels && veh.near.some((g) => g) ? veh.wheels[0] : null;
+      const midWheels = q.lifeWheels ? veh.wheels[1] : null;
       // (the finish of the near and middle levels, Quality.lifeGloss: src/npc/vehicleLook.ts)
       const cabin = veh.cabin;
       this.glassR.value = q.lifeGlass;
@@ -242,7 +243,7 @@ export class StreetLife {
       // (the converted cars' doors, lids and bumpers as a vehicle has them, on the near level: Quality.lifePanels)
       const panels = q.lifePanels > 0 && veh.near.some((g) => g) ? { table: veh.panels, check: q.lifePanels >= 2, inside: q.lifePanels >= 2 } : null;
       const gamePanels = panels ? { ...panels, inside: true } : null;
-      const body = vehicleMaterial(this.u, shared, half, false, false, null, q.lifeWheels && !nearWheels ? veh.wheels[1] : null, look(false), q.lifeLamps);
+      const body = vehicleMaterial(this.u, shared, half, false, false, null, midWheels, look(false), q.lifeLamps);
       const bodyNear = veh.atlas || nearWheels || look(false) || q.lifeLamps || panels
         ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, look(false), q.lifeLamps, panels, q.lifeTread) : body;
       vehKit = (u, pane) => pane ? vehicleMaterial(u, shared, half, false, false, null, null, look(true), 0, gamePanels)
@@ -269,7 +270,6 @@ export class StreetLife {
       if (look(false) && new URLSearchParams(location.search).has('vehab')) {
         // the measuring switch (?vehab=1, tools/npc/vehprof.mjs): the plain programs, the closed glass and no cabin, swapped
         // in and out on one page so the finish's cost is read against the same scene
-        const midWheels = q.lifeWheels && !nearWheels ? veh.wheels[1] : null;
         const plainMid = vehicleMaterial(this.u, shared, half, false, false, null, midWheels, null, q.lifeLamps);
         const plainNear = veh.atlas || nearWheels ? vehicleMaterial(this.u, shared, half, false, false, veh.atlas, nearWheels, null, q.lifeLamps) : plainMid;
         const near = this.groups.filter((g) => g.mesh.name.startsWith('life_veh0_')), mid = this.groups.filter((g) => g.mesh.name.startsWith('life_veh1_'));

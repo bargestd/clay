@@ -32,7 +32,6 @@ import numpy as np
 from PIL import Image
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
 CARS = ROOT / "public" / "data" / "v1" / "cars"
@@ -663,7 +662,8 @@ def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel, marks=No
     cuts in it (its triangles' prim, part and ids those of the triangles they came from; new vertices turn with no
     wheel), and the regions, for the hinges. `marks` (per triangle, the editor's: edited_panels) are its panels where
     they are not 255, over every piece the cut made of that triangle; a panel marked that has no outline gets its
-    kind's usual hinge. `cut` False: the outlines' guess on whole triangles (the editor's copy shows it)"""
+    kind's usual hinge. `cut` False: the outlines' guess on whole triangles (the editor's copy shows it). Last, how many
+    triangles the seals added (the mesh's last ones: seal_panels)"""
     spec = panel_specs(cid)
     regs = _regions(spec, pos, tri, part) if spec else []
     have = {g["id"] for g in regs}
@@ -675,7 +675,7 @@ def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel, marks=No
             else:
                 regs.append({"id": pid, "side": 0, "poly": np.zeros((0, 2)), "w": 0.0, "hinge": {3: "rear", 5: "front"}.get(pid, "droop"), "name": name})
     if not regs:
-        return pos, nrm, tri, corner, prim, part, ids, wheel, np.zeros(len(tri), np.uint8), []
+        return pos, nrm, tri, corner, prim, part, ids, wheel, np.zeros(len(tri), np.uint8), [], 0
     parent = np.arange(len(tri))
     # (only the shell and the glass are cut: the pieces with paint on them, or over a square metre (a livery's), and the
     # windows (a van's side glass is one piece along it); any other piece of its own (a door card, a handle, a lamp) goes
@@ -757,11 +757,12 @@ def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel, marks=No
         mk = marks[parent]
         on = (mk != 255) & free
         pid[on] = mk[on]
+    ns = 0
     if cut:
         pos, nrm, tri, corner, prim, part, ids, wheel, pid, ns = seal_panels(pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs)
         if ns:
             print(f"  {cid}: the panels' edges sealed, {ns} triangles")
-    return pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs
+    return pos, nrm, tri, corner, prim, part, ids, wheel, pid, regs, ns
 
 
 def plate_panels(regs: list[dict], qp, qt) -> np.ndarray:
@@ -1024,7 +1025,51 @@ def wheels_at(pos, comp, w) -> tuple[np.ndarray, dict]:
     return wheel, {"axles": [round(a, 4) for a in axles], "r": round(r, 4), "track": round(track, 4), "steer": int(w[4]) if len(w) > 4 else 1}
 
 
-def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_src=None, n_ids=None) -> tuple[np.ndarray, dict]:
+#: a taxi's wings: the paint below the belt line beyond this share of the car's length either side of its middle
+WING_X = 0.27
+
+
+def _wing_zone(pos, nrm, tri, cab, lines=None):
+    """per triangle, whether it is where a taxi's wings are: below the belt line, towards either end, facing sideways
+    (the bonnet's and the boot's tops stay the car's colour, as a taxi's do); and those lines (x at the rear, x at the
+    front, the belt's y). Facing by its corners' normals, the surface as it is shaded: a low-poly wing's folds have
+    thin triangles facing up across it (the Focus's crossed its wings with stripes of paint)"""
+    cen = _faces(pos, tri)[0]
+    up = nrm[tri][:, :, 1].mean(1)
+    if lines is None:
+        lo, hi = pos.min(0), pos.max(0)
+        L, H = hi[0] - lo[0], float(np.percentile(pos[:, 1], 99.7))
+        xm = 0.5 * (lo[0] + hi[0])
+        lines = (float(xm - WING_X * L), float(xm + WING_X * L), float((cab["box"][4] if cab else 0.55 * H) - 0.02))
+    x0, x1, yb = lines
+    return (cen[:, 1] < yb) & ((cen[:, 0] < x0) | (cen[:, 0] > x1)) & (up < 0.55), lines
+
+
+def cut_wings(pos, nrm, tri, corner, prim, part, ids, wheel, cab):
+    """a taxi's wings with straight edges (Kobina, 30 Oct 2026, made the Golf, the Focus and the Mini the taxis; their
+    wings were whole triangles, the Golf's rear one a ragged patch): the paint's triangles across a wing's edges (a line
+    across the car towards either end, and the belt line) split along them, each piece then a wing or paint by where it
+    is. A triangle the editor made a wing elsewhere stays one. The mesh, and per triangle its prim, part and id"""
+    zone, (x0, x1, yb) = _wing_zone(pos, nrm, tri, cab)
+    # (the triangles whose part is the rule's: paint, and wings where the rule puts them)
+    ruled = (part == PAINT) | ((part == WINGS) & zone)
+    parent = np.arange(len(tri))
+    big = 9.0
+    for n, d, lo, hi in ((np.array([1.0, 0.0, 0.0]), x0, np.array([-big, -big, -big]), np.array([big, yb + 0.05, big])),
+                         (np.array([1.0, 0.0, 0.0]), x1, np.array([-big, -big, -big]), np.array([big, yb + 0.05, big])),
+                         (np.array([0.0, 1.0, 0.0]), yb, np.array([-big, -big, -big]), np.array([x0 + 0.05, big, big])),
+                         (np.array([0.0, 1.0, 0.0]), yb, np.array([x1 - 0.05, -big, -big]), np.array([big, big, big]))):
+        ok = ruled[parent] & (wheel[tri].max(1) == 0) & (nrm[tri][:, :, 1].mean(1) < 0.55)
+        pos, nrm, tri, corner, par = _cut(pos, nrm, tri, corner, n, d, lo, hi, ok)
+        parent = parent[par]
+        wheel = np.concatenate([wheel, np.zeros(len(pos) - len(wheel), wheel.dtype)])
+    part = part[parent].copy()
+    r = ruled[parent]
+    part[r] = np.where(_wing_zone(pos, nrm, tri, cab, (x0, x1, yb))[0][r], WINGS, PAINT)
+    return pos, nrm, tri, corner, prim[parent], part, ids[parent], wheel
+
+
+def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_src=None, n_ids=None, nrm=None) -> tuple[np.ndarray, dict]:
     """per triangle: its part; and the cabin's box and seat"""
     cen, fn, area = _faces(pos, tri)
     col = corner.mean(1)
@@ -1128,10 +1173,9 @@ def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_
         k = inside & ~np.isin(part, (GLASS, MIRROR)) & ~wt
         part[k] = TRIM
     # a taxi's wings: the paint of the four corners below the belt line, by triangle (a vertex between two colours would
-    # blend them across the panel)
-    belt = cab["box"][4] if cab else 0.55 * H
-    # (the wings face sideways: the bonnet's and the boot's tops stay the car's colour, as a taxi's do)
-    part[(part == PAINT) & (cen[:, 1] < belt - 0.02) & (np.abs(cen[:, 0] - 0.5 * (lo[0] + hi[0])) > 0.27 * L) & (fn[:, 1] < 0.55)] = WINGS
+    # blend them across the panel; cut_wings splits the triangles across their edges first)
+    if nrm is not None:
+        part[(part == PAINT) & _wing_zone(pos, nrm, tri, cab)[0]] = WINGS
     if ed is not None:
         k = (ed != 255) & (ed != PAINT)
         part[k] = ed[k]
@@ -1155,6 +1199,34 @@ def _split(pos, nrm, tri, part, corner, mat=None, wh=None, pan=None):
     np.add.at(w, inv, 1.0)
     return pos[v], nrm[v], inv.reshape(-1, 3), vp, c / w[:, None], v, ((uniq // 8) % 16).astype(np.uint8), (uniq % 8).astype(np.uint8), \
         ((uniq // 128) % 8).astype(np.uint8)
+
+
+#: how far a surface of the middle level may stand from the near level's (m): about a pixel of 1080p at the near
+#: range's end on High (42 m, the game's 62 degrees), a third of one at Ultra's (65 m)
+MID_ERR = 0.05
+#: the cabin's parts (src/npc/assets.ts CABIN_PARTS: TRIM, then tools/npc/cabin.py's seats, dash and wheel)
+CABIN = (TRIM, 11, 12)
+
+
+def middle_level(pos, nrm, col, part, wheel, tri):
+    """a middle level made of the near one (Kobina, 30 Oct 2026: "the swap should be imperceptible"; the converted LOD2
+    it was had a shape and colours of its own: a Sprinter's windows white, a Focus without its lamps, a Mini without its
+    stripes): its triangles reduced by meshoptimizer (tools/npc/midlod.mjs) until a surface would move more than MID_ERR,
+    every vertex where two parts meet held. The vertices kept (indices into the near level's) and the triangles over
+    them"""
+    import subprocess
+    import tempfile
+    n, t = len(pos), np.ascontiguousarray(tri, np.uint32).reshape(-1)
+    key = (part.astype(np.uint16) + 32 * wheel.astype(np.uint16)).astype(np.uint8)
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = Path(tmp) / "near.bin", Path(tmp) / "mid.bin"
+        head = np.array([n, len(t)], np.uint32).tobytes() + pos.astype("<f4").tobytes() + nrm.astype("<f4").tobytes() \
+            + np.ascontiguousarray(col[:, :3], np.uint8).tobytes() + key.tobytes()
+        src.write_bytes(head + bytes((4 - len(head) % 4) % 4) + t.astype("<u4").tobytes())
+        subprocess.run(["node", str(ROOT / "tools" / "npc" / "midlod.mjs"), str(src), str(dst), str(MID_ERR)], check=True, cwd=ROOT)
+        kept = np.frombuffer(dst.read_bytes(), "<u4").astype(np.int64)
+    keep_v, inv = np.unique(kept, return_inverse=True)
+    return keep_v, inv.reshape(-1, 3)
 
 
 def _occlusion(pos, nrm, part, H):
@@ -1200,15 +1272,20 @@ def load(rec: dict, level: int = 0, path: Path | None = None, geo: bool = True) 
         print(f"  {cid}: wheels where the editor put them, {int((wheel > 0).sum())} vertices turn")
     if wmeta is None:
         print(f"  {cid}: no wheels found; its wheels will not turn")
-    part_t, cab = classify(cid, pos, tri, corner, prim, prims, wheel, wmeta, ids, n_src, n_ids)
+    part_t, cab = classify(cid, pos, tri, corner, prim, prims, wheel, wmeta, ids, n_src, n_ids, nrm)
     if cab is None:
         print(f"  {cid}: its glass does not bound a cabin; no cabin light, no driver")
+    # (a car that may be a taxi: its wings cut straight, not in the editor's own copy, whose triangles are the source's)
+    if geo and rec.get("role") in ("sedan", "hatch") and (part_t == WINGS).any():
+        n0 = len(tri)
+        pos, nrm, tri, corner, prim, part_t, ids, wheel = cut_wings(pos, nrm, tri, corner, prim, part_t, ids, wheel, cab)
+        print(f"  {cid}: its wings cut straight, {len(tri) - n0} triangles added")
     # (its doors, bonnet, boot and bumpers cut free: not in the editor's own copy, whose triangles are the source's)
-    pan, regs = None, []
+    pan, regs, seals = None, [], 0
     if geo:
         n0 = len(tri)
         marks = edited_panels(cid, ids, n_src, n_ids)
-        pos, nrm, tri, corner, prim, part_t, ids, wheel, pan, regs = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel, marks)
+        pos, nrm, tri, corner, prim, part_t, ids, wheel, pan, regs, seals = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel, marks)
         if marks is not None:
             print(f"  {cid}: panels marked in the editor on {int((marks != 255).sum())} triangles, over the outlines' cut")
         if regs:
@@ -1216,7 +1293,7 @@ def load(rec: dict, level: int = 0, path: Path | None = None, geo: bool = True) 
                   f"{len(tri) - n0} triangles")
     elif not base_cut_off(cid):
         # (the editor's own copy: the outlines' guess on whole triangles, uncut, which it shows and the marks go over)
-        pan, regs = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel, cut=False)[8:]
+        pan, regs = cut_panels(cid, pos, nrm, tri, corner, prim, part_t, ids, wheel, cut=False)[8:10]
         pan = pan if regs else None
     # (the materials the editor gave its surfaces: each triangle's slot)
     mat_t = edited_mats(cid, ids, n_src, n_ids) if geo else None
@@ -1224,7 +1301,7 @@ def load(rec: dict, level: int = 0, path: Path | None = None, geo: bool = True) 
     if wh_t is not None and wh_t.any():
         print(f"  {cid}: {int((wh_t > 0).sum())} triangles given to a wheel by the editor")
     return {"wheelt": wh_t,"pos": pos, "nrm": nrm, "tri": tri, "corner": corner, "prim": prim, "prims": prims, "wheel": wheel, "wmeta": wmeta,
-            "part": part_t, "cab": cab, "place": place, "ids": ids, "n_src": n_src, "mat": mat_t, "pan": pan, "regs": regs}
+            "part": part_t, "cab": cab, "place": place, "ids": ids, "n_src": n_src, "mat": mat_t, "pan": pan, "regs": regs, "seals": seals}
 
 
 def moved(mv) -> bool:
@@ -1442,7 +1519,6 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     vpart[(vpart == PLATE) & (uv.sum(1) == 0)] = DEFAULT
     if vmat is not None:
         uv[vmat > 0] = np.stack([np.ones(int((vmat > 0).sum())), vmat[vmat > 0] / 65535.0], 1)
-    made = None
     if wmeta is None:
         # (a model without wheels, as the i30's: wheels of our own under its arches)
         wmeta = arches(pos, tri)
@@ -1456,7 +1532,6 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
             tc = np.where(tpart[:, None] == RUBBER, np.array([[26, 26, 27]], np.uint8), np.array([[150, 152, 156]], np.uint8))
             col = np.concatenate([col, tc]); uv = np.concatenate([uv, np.zeros((len(tp), 2), np.float32)])
             print(f"  {cid}: wheels made under its arches: {wmeta}")
-            made = wmeta
     if lathe is not None:
         tp, tn, tpart, tax, tt, tc = lathe
         n0 = len(vpos)
@@ -1500,34 +1575,23 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     if base:
         return {"base": near}
 
-    # the middle level: the converted LOD2, each vertex as the nearest outside triangle of the near level
-    mp = read(d / rec["levels"][2]["file"])
-    mpos, mnrm, mtri, _, _ = merged(mp)
-    mpos = place(mpos)
-    if OVERRIDES.get(cid, {}).get("mirror"):
-        mpos = mpos * np.array([1, 1, -1], np.float32); mnrm = mnrm * np.array([1, 1, -1], np.float32); mtri = mtri[:, ::-1].copy()
-    cen, _, _ = _faces(pos, tri)
-    outside = ~np.isin(part_t, (TRIM,))
-    tree = cKDTree(cen[outside])
-    tcol = corner.mean(1)[outside]
-    tpart = part_t[outside]
-    _, near_t = tree.query(mpos)
-    mpart = tpart[near_t].copy()
-    mpart[mpart == PLATE] = DEFAULT
+    # the middle level: the near one, without the cabin (behind glass this level draws closed) and the panels' seals
+    # (seen only with a panel open, which this level never is), reduced to MID_ERR (middle_level)
+    vt = vtri.reshape(-1, 3)
+    out = np.zeros(len(vt), bool)
+    if r["seals"]:
+        # (the seals are the cut mesh's last triangles, its tyres' taken out before them: the source's triangles come
+        # first in the near level, then what the packer adds)
+        ns, nk = int(keep_t[len(tri) - r["seals"]:].sum()), int(keep_t.sum())
+        out[nk - ns:nk] = True
+    out |= np.isin(vpart[vt[:, 0]], CABIN) & (vwheel[vt[:, 0]] == 0)
+    keep_v, mtri = middle_level(vpos, vnrm, col, vpart, vwheel, vt[~out])
+    mpart = vpart[keep_v].copy()
     mpart[mpart == MIRROR] = CHROME
-    mcol = _srgb8(tcol[near_t, :3])
-    mcol[np.isin(mpart, (PAINT, WINGS))] = 255
-    if made:
-        # (the wheels made for a wheelless model, coarser, at this level too)
-        tp, tn, tpart, _, tt = tyres(made, 10)
-        n0 = len(mpos)
-        mpos = np.concatenate([mpos, tp]); mnrm = np.concatenate([mnrm, tn]); mpart = np.concatenate([mpart, tpart])
-        mtri = np.concatenate([mtri.reshape(-1, 3), tt + n0])
-        mcol = np.concatenate([mcol, np.where(tpart[:, None] == RUBBER, np.array([[26, 26, 27]], np.uint8), np.array([[150, 152, 156]], np.uint8))])
-    mid = {"pos": mpos.astype(np.float32), "nrm": mnrm.astype(np.float32), "uv": np.zeros((len(mpos), 2), np.float32), "part": mpart,
-           "idx": mtri.reshape(-1).astype(np.uint32), "col": mcol, "ao": _occlusion(mpos, mnrm, mpart, H),
-           # (a shell's wheels are of a piece with its body: they stay still at this level)
-           "wheel": np.zeros(len(mpos), np.uint8), "wmeta": {k: v for k, v in wmeta.items() if k != "at"} | {"steer": 0} if wmeta else None}
+    mid = {"pos": vpos[keep_v].astype(np.float32), "nrm": vnrm[keep_v].astype(np.float32), "uv": np.zeros((len(keep_v), 2), np.float32), "part": mpart,
+           "idx": mtri.reshape(-1).astype(np.uint32), "col": col[keep_v], "ao": ao[keep_v],
+           # (its wheels the near level's: they turn and steer as they do there)
+           "wheel": vwheel[keep_v], "wmeta": wmeta}
     mats = mat_numbers(specs) if vmat is not None else None
     cabin = {"box": [round(v, 3) for v in cab["box"]], "seat": [round(v, 3) for v in cab["seat"]], "bow": 0.14} if cab else \
         {"box": [0.4, -0.4, 0.4, -0.4, 0.5, 1.2, 0.3], "bow": 0.14}

@@ -586,3 +586,72 @@ Perf: the seals' frame cost is not measured: the machine was loaded (another ses
 -> 34; frames 12.5 to 14 ms against 8.3 earlier), so the pair taken is not used. By their triangles (+5.7% on the near
 cars, whose own cost was 0.2 to 0.3 ms) the expectation is about 0.015 ms; to be measured on a quiet machine. The
 editor's parts are the editor's only (the shipped build has no editor).
+
+## 30 Oct 2026: the near/middle swap, and the taxis
+
+Kobina: "the swap should be imperceptible but sadly it is, because even at a fairly close distance, the middle one still
+shows before changing the near after getting closer." Then, mid-turn: "I see vehicles designated far only in close
+proximity. why?"
+
+**The swap.** The sim (wasm/accra-sim out.rs) puts a converted car at the near level within 42 m (High; 65 Ultra; a
+parked car within 30), the middle level beyond, with no fade. Photographed at 41 and 43 m (the game's 62 degrees, 1080p;
+scratch swapcheck.mjs: a car in frozen traffic, the level the sim gave it read from the snapshot), the middle level was
+not the same car: it was the converted LOD2 (1,500 triangles, convert_picks --lods=0,4000,1500) coloured per vertex
+from the nearest near triangle, so a Sprinter's windows were white, a Focus lost its lamps and went dark, a Mini lost its
+stripes and roof colour, the pickup its grille, and the wheels were blobs. The distance was not the fault: that model
+would show at any distance where a car is 40 pixels long.
+
+Tried first, in the page (meshoptimizer on the near group, swapped live): reducing the near level by a triangle budget
+or an error stalls at 11-14k on most picks (19k near): every vertex where two parts meet held, and seams (normals,
+colours) everywhere. Across the seams (Permissive), with only the vertices where two parts meet held and the cabin left
+out, it goes to about 5k at 3 cm, 4k at 5 cm, 3.5k at 8 cm, and at 41 m all three look as the near level does
+(lamps, stripes, windows, wheels).
+
+Built:
+- **The middle level is the near one reduced** (tools/npc/carpack.py middle_level, MID_ERR 5 cm: about a pixel of
+  1080p at 42 m, a third at 65): the near level as packed (its parts, colours, editor materials, round tyres, plates,
+  wheels) without the cabin (TRIM and the packer's seats and dash: this level's glass is closed) and without the panels'
+  seals (seen only with a panel open; they are the cut mesh's last triangles, cut_panels now says how many), reduced by
+  tools/npc/midlod.mjs (meshoptimizer, ErrorAbsolute + Permissive, the vertices where two parts or a wheel meet held,
+  colour weighted over the normal). Its wheels are the near level's, with the near level's wheel record.
+- **The middle level's wheels turn on High and Ultra too** (src/npc/life.ts midWheels; Quality.lifeWheels' comment):
+  they turned only on the nearest level a preset had, so a moving car's wheels stopped at the swap.
+- Middle level triangles: 39,907 -> 99,206 over the 25 converted cars (1,500 each -> 1,800 to 6,700; Sprinters about
+  2,000, cars 3,000-5,400, trucks 5,800-6,700). vehicles.bin (middle and far levels, fetched on Medium, High, Ultra):
+  1.70 -> 3.80 MB. The near level unchanged (vehicles0g.bin 13.15 -> 13.16 MB: the wings' cuts).
+- Pictures (scratch after-sheet.png): at 43 m each car's middle level now reads as its near one at 41 m.
+
+**Far only, close.** The library's "far only" are the built models whose role a pick fills; but the taxis were the built
+saloon and hatchback (28 Oct: "leave taxis to the built sedan and hatch until I pick ordinary cars"), drawn at every
+distance. Read from the snapshot at the junction: 5 built hatch taxis near and middle, nothing else of the far only
+models (the built motorbike is drawn near: it has no pick, and is labelled "built"). Asked: the taxis are to be the
+Golf, the Focus and the Mini. public/edits/world.json settings.cars `<id>:x`: 0 -> 0.5 (Focus, Mini) and 1 (Golf), as
+the editor's Taxi switch writes (its weight, at least 0.5), as text. taxicheck.mjs: 146 taxis seen, Golf 59, Mini 57,
+Focus 30, no built saloon or hatchback in traffic at all.
+- **Their wings cut straight** (carpack.py cut_wings, sedan and hatch roles only): a wing was whole triangles (the
+  Golf's rear one a ragged patch); the paint is now split along the wing's lines (a quarter of the length from either
+  end, the belt) first, and each piece is a wing or paint by where it is (86-200 triangles a car). Facing is judged by
+  the corners' normals, not the face's: the Focus's wings had thin upward-facing fold triangles across them, left as
+  paint stripes.
+
+vehshots.mjs puts --out under docs/screens/citylife even when it is absolute: give it a relative path climbing out
+(seven ../ to /), or the pictures land in the repo.
+
+Live 30 Oct (models/lowpoly-stage, then stage.py --live; the live npc folder checked identical to the staged one).
+
+```
+Perf: the converted cars' middle level made of their near one, its wheels turning
+Scales with: converted cars at the middle level (High 42-170 m, Ultra 65-260 m, Medium 0-110 m; Low none), capped by
+  Quality.traffic (220 / 380 / 600)
+Frame (uncapped interval, scratch midprof.mjs, median of 4 rounds x 240 frames, M3 Pro, Chromium, 1920x1080, High):
+  60 m from jamprof's busiest junction, life frozen, 15-19 converted cars at the middle level:
+  one new / old pair: within the noise (machine load 5-12 from other sessions, frames 15-18 ms, not 8)
+  the middle groups drawn 8 times over (indices repeated): +0.53, +0.58, +0.41 ms per 8 -> +0.05 to 0.07 ms a frame
+  (an upper bound, from a loaded machine)
+Draws: unchanged (one a model and level). Triangles: middle level 1,500 -> 1,800-6,700 a car (39,907 -> 99,206 in all)
+Main thread: none. Worker: none (the sim's levels are unchanged)
+Download: vehicles.bin 1.70 -> 3.80 MB on Medium, High, Ultra, fetched after flyable (street life loads after the world)
+Per preset: low unchanged (far models only); medium, high, ultra the new middle level, its wheels turning
+Bench flight: not run (the flight is aerial: no car at the middle level is near enough to matter)
+Not measured: Medium, Ultra, a quiet machine, other hardware
+```
