@@ -553,3 +553,32 @@ Perf: palm near crowns (detailed against the cheaper crowns on the same rung, in
     2 MB); models and lists 0.9 -> 1.4 MB. Download after flyable: models.bin 253 -> 549 kB (Medium and up), the
     textures 0.8 MB (High, Ultra). Main thread and workers: nothing new a frame; a chunk's job as before.
   Not measured: other hardware; the bench flight.
+
+## 4 Nov 2026: the trunks right side out
+
+Kobina, with a screenshot of a tree's foot on a lawn: "The trees look awkward at the base. They look concave instead
+of a circle/convex/ellipse." Every trunk in `public/veg/models.bin` was inside out. spiderbench's tube code
+(`treetrunk.js`: the ring frame `b = t x n`, rings pushed `a0+k, a1+k, a0+k+1`) winds every face towards the tube's
+axis, and its `computeVertexNormals` then points the normals there too; `tools/veg/palms.mjs` `stemMesh` had the same
+frame and order, with outward normals of its own. The bark is drawn one-sided (`barkMaterial`, `palmBarkMaterial`,
+FrontSide), so the near wall was culled and the inside of the far wall showed: a trunk's foot on the ground was the
+far half of its ring, an arch rising at the middle, and the bark was lit from the side away from the sun. Checked on
+the file (every trunk part, every triangle below 1.5 m wound inwards; crowns and shrubs outward) and on screen at a
+park tree on Botanical Gardens Road, Legon (3660.5, 5266.4), before and after, and at a coconut palm (3660.2, 5088.7).
+
+- The fix is in the data; nothing in the renderer changed. `bake.mjs` `trunk()` reverses each triangle and the
+  normals of spiderbench's tubes (limbs too), `palms.mjs` winds its stems outward (its bands, the boot and the
+  crownshaft, were already), and `tools/veg/trunkpatch.mjs` did the same once to the `models.bin` in the tree:
+  18 trunk parts, the header marked `trunksOut` (bake.mjs writes it too; the patch refuses a marked file). palms.mjs as
+  edited reproduces all 46 palm sections of the patched file byte for byte, so palmpatch.mjs stays consistent.
+- Draws, triangles, vertices and bytes are the same; the trunk covers the same pixels from its other wall.
+Perf: trunks right side out (models.bin before, after, before, one page load each; vegetation off/on interleaved
+  on the page; uncapped interval, median of 4 rounds x 240 frames; M3 Pro, Chrome (Playwright's own Chromium was not
+  installed that day, so `channel: 'chrome'`), 1920x1080, High; Kobina's Brave busy in the background):
+  legon-eye: 7.83 / 7.78 -> 7.78 (the pose again at the run's end: 7.77 -> 7.98)
+  achimota-eye: 8.98 / 8.95 -> 9.01
+  trunk-close (3 m north of the Legon park tree, 1.7 m up, 24 degrees down): 7.75 / 7.64 -> 7.77
+  The after run sits inside the two before runs' spread (up to 0.2 ms): no cost. Draws, triangles, bytes unchanged
+  (the same meshes reordered); the counts differ between page loads with what had streamed in, not with the file.
+  Bench flight: not run (data only, the same triangles; from 150 m a trunk is a few pixels).
+  Not measured: other hardware; Low (impostor trunk strips, not these meshes) and Medium, Ultra (same meshes).

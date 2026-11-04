@@ -81,7 +81,9 @@ function stemMesh(axis, H, radius, rings, sides, boot, foot = 0.4) {
       const ao = Math.min(1, 0.55 + 0.45 * Math.min(1, Math.max(0, y) / 1.1)) * (1 - 0.35 * Math.exp(-Math.max(0, H - y) / 0.7));
       A.push(Math.round(ao * 255), Math.round(Math.max(0, Math.min(1, t)) * 255), y > H - boot ? 1 : 0, 0);
     }
-    if (r > 0) for (let k = 0; k < sides; k++) { const a0 = (r - 1) * (sides + 1) + k, a1 = r * (sides + 1) + k; I.push(a0, a1, a0 + 1, a0 + 1, a1, a1 + 1); }
+    // (each face wound to point out of the stem, which is drawn one-sided: the other order put the inside of the far
+    // wall on screen, its foot an arch rising at the middle)
+    if (r > 0) for (let k = 0; k < sides; k++) { const a0 = (r - 1) * (sides + 1) + k, a1 = r * (sides + 1) + k; I.push(a0, a0 + 1, a1, a0 + 1, a1 + 1, a1); }
   });
   return { P, N, UV, A, I, get verts() { return P.length / 3; }, get tris() { return I.length / 3; } };
 }

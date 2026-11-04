@@ -178,14 +178,20 @@ function crown(key, m) {
   idx(key, m.index, m.verts);
   return { verts: m.verts, tris: m.index.length / 3 };
 }
+/** spiderbench's tubes are inside out (its ring frame winds every face, and so every normal, towards the axis): drawn
+ *  one-sided, the near wall was culled and the inside of the far one showed, its foot an arch rising at the middle
+ *  (Kobina, 4 Nov 2026: "concave instead of a circle"). Turned outward here: the triangles' order and the normals. */
 function trunk(key, m) {
+  const nrm = m.normal.data, index = Uint32Array.from(m.index);
+  for (let i = 0; i < nrm.length; i++) nrm[i] = -nrm[i];
+  for (let t = 0; t < index.length; t += 3) { const b = index[t + 1]; index[t + 1] = index[t + 2]; index[t + 2] = b; }
   packPN(key, m);
   put(`${key}_uv`, Float32Array.from(m.uv.data));
   const n = m.verts, A = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) A[i * 4] = Math.round(Math.max(0, Math.min(1, m.color.data[i * 3])) * 255);     // bark occlusion
   put(`${key}_ao`, A);
-  idx(key, m.index, n);
-  return { verts: n, tris: m.index.length / 3 };
+  idx(key, index, n);
+  return { verts: n, tris: index.length / 3 };
 }
 function cardsOnly(key, m) {
   packPN(key, m);
@@ -251,7 +257,8 @@ function container(meta, secs) {
   return Buffer.concat([Buffer.from('ACR1'), len, header, Buffer.alloc(hpad, 0x20), ...blobs]);
 }
 const commit = execSync('git rev-parse --short HEAD', { cwd: SPIDER }).toString().trim();
-const meta = { kind: 'vegmodels', version: 2, unit: UNIT, source: `spiderbench ${commit}; the palms are made in tools/veg/palms.mjs`, species, ground };
+// (`trunksOut`: the trunks are wound and lit outward, see trunk(); tools/veg/trunkpatch.mjs leaves such a file alone)
+const meta = { kind: 'vegmodels', version: 2, unit: UNIT, source: `spiderbench ${commit}; the palms are made in tools/veg/palms.mjs`, species, ground, trunksOut: true };
 mkdirSync(OUT, { recursive: true });
 const raw = container(meta, sections);
 writeFileSync(join(OUT, 'models.bin'), gzipSync(raw, { level: 9 }));
