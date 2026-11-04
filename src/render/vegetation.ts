@@ -35,7 +35,7 @@ import { VEG_MODEL_INFO } from '../veg/models.gen';
 import { VEG_ARCH, VEG_BARK, VEG_BEND_STEP, VEG_MODELS, VEG_SHAPE, VEG_SPECIES, VEG_STEM, VEG_TONES } from '../veg/species';
 import type { GenChunkResult } from '../workers/protocol';
 import { VEG_H, VEG_HEAD, type VegAnswer, type VegRequest } from '../veg/wire';
-import { N_SHRUB, SHRUB_KINDS, SHRUB_SCALE, SHRUB_SP, shrubPalette } from '../veg/shrubs';
+import { N_SHRUB, SHRUB_BANANA, SHRUB_KINDS, SHRUB_SCALE, SHRUB_SP, shrubPalette } from '../veg/shrubs';
 import { SHRUB_MODEL_INFO } from '../veg/shrubs.gen';
 import { HAZE_FOG, HAZE_PARS, type SharedUniforms } from './materials';
 import { shrubMaterial, shrubPaletteTexture } from './shrubs';
@@ -109,8 +109,8 @@ export const VERT_PARS = /* glsl */ `
     if (vgLoose) rk -= 4.0;
     float p1 = aPrm.y, p2 = aPrm.z;
     vgSp = int(mod(p1, 8.0) + 0.5);
-    // (a shrub keeps its kind where a tree keeps its bend, and has its own rungs)
-    vgKind = vgSp == ${SHRUB_SP} ? int(mod(floor(p2 / 8.0), 16.0) + 0.5) : -1;
+    // (a shrub keeps its kind where a tree keeps its bend and a seed bit, five bits, and has its own rungs)
+    vgKind = vgSp == ${SHRUB_SP} ? int(mod(floor(p2 / 8.0), 32.0) + 0.5) : -1;
     vec2 rung = vgKind >= 0 ? uShrubRungs[min(int(rk), 1)] : uVegRungs[int(rk)];
     vgTone = mod(floor(p1 / 8.0), 8.0);
     float hk = floor(p1 / 64.0), wk = mod(p2, 8.0);
@@ -757,7 +757,11 @@ function shadowDepthMaterial(common: U): THREE.MeshDepthMaterial {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, common);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${VERT_PARS}`)
-      .replace('#include <begin_vertex>', `vegInstance();\nvec3 transformed = vegPlace(position * ${UNIT});`)
+      .replace('#include <begin_vertex>', `vegInstance();
+        // (a shrub's level is judged by its height on screen, which the light's camera does not see: in the shadow pass
+        // its own lists, the banana's, already say which stand near)
+        if (vgKind >= 0) vgGone = false;
+        vec3 transformed = vegPlace(position * ${UNIT});`)
       // (a shadow caster's rung holds every tree near the camera: only one the game knocked down is left out)
       .replace('#include <project_vertex>', `#include <project_vertex>\n  if (vgGone) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`);
   };
@@ -775,13 +779,15 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
     defines: { FAR_MASK: verts - 1 },
     // (an impostor's record carries no rung: its own thresholds stand at the first place, a shrub's at its own)
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...common, ...light, uHaze: shared.uHaze, uVegRungs: { value: [farRung, farRung, farRung, farRung] },
-      uShrubRungs: { value: [shrubRung, shrubRung] } },
+      uShrubRungs: { value: [shrubRung, shrubRung] },
+      // (the shrubs' atlas, once it is loaded and Quality.shrubFarLeaves says so: a kind's spray over its stand-in)
+      tShrC: { value: null }, uShrubTex: { value: 0 }, uShrubFarLayer: { value: Float32Array.from(SHRUB_MODEL_INFO, (m) => m.farLayer) } },
     fog: true,
     vertexShader: /* glsl */ `${VERT_PARS}${TONE_PARS}
       uniform vec3 uVegCrownC[${N_SP}]; uniform vec3 uVegCrownR[${N_SP}]; uniform float uVegStem[${N_SP}];
       uniform vec3 uShrubCrownC[${N_SHRUB}]; uniform vec3 uShrubCrownR[${N_SHRUB}]; uniform sampler2D uShrubPal;
-      uniform vec3 uVegSunDir;
-      varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed;
+      uniform vec3 uVegSunDir; uniform float uShrubFarLayer[${N_SHRUB}];
+      varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed; varying float vShrLayer;
       // a plant's vertices all carry its record: the corner is the vertex's number (0 to 3 the crown's quad; 4 to 7,
       // where the impostor is the whole tree, its trunk strip: z = 1, x across it, y up it)
       const vec3 FQ[8] = vec3[8](vec3(-1.0, -1.0, 0.0), vec3(1.0, -1.0, 0.0), vec3(1.0, 1.0, 0.0), vec3(-1.0, 1.0, 0.0),
@@ -794,6 +800,7 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
         vVegFade = vec2(smoothstep(lo, lo * 1.6, vgPx) * vgEdge, vVegFade.y);
         vTA = vegTone(0); vTB = vegTone(1); vSeed = vgSeed;
         vec3 C = uVegCrownC[vgSp], R = uVegCrownR[vgSp];
+        vShrLayer = vgKind >= 0 ? uShrubFarLayer[vgKind] : -1.0;
         if (vgKind >= 0) {
           // a shrub: its kind's outline, and its kind's and tone's colour (leaves, margins, flowers: src/veg/shrubs.ts)
           C = uShrubCrownC[vgKind]; R = uShrubCrownR[vgKind];
@@ -831,7 +838,8 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
       #include <fog_pars_fragment>
       ${FRAG_PARS}
       uniform vec3 uVegSun; uniform vec3 uVegSkyC; uniform vec3 uVegGroundC; uniform vec3 uVegEnv;
-      varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed;
+      uniform highp sampler2DArray tShrC; uniform float uShrubTex;
+      varying vec2 vUv; varying vec3 vTA; varying vec3 vTB; varying vec3 vSun; varying vec2 vUp; varying float vSeed; varying float vShrLayer;
       void main() {
         float n = vegIGN(floor(gl_FragCoord.xy));
         if (n >= vVegFade.x || n < 1.0 - vVegFade.y) discard;
@@ -845,15 +853,23 @@ function farMaterial(common: U, light: U, shared: SharedUniforms, verts: number,
           return;
         }
         float r2 = dot(vUv, vUv);
-        // a ragged rim
-        if (r2 > 0.78 + 0.22 * vegIGN(floor(gl_FragCoord.xy) + 5.0)) discard;
+        vec3 leafc = vec3(-1.0);
+        if (vShrLayer >= 0.0 && uShrubTex > 0.5) {
+          // a shrub: its kind's spray painted over the crown, 1.7 times across from its seed's place; solid towards the
+          // middle, the painted leaves' own outline towards the rim (its gradients from the unwrapped place: no seams)
+          vec2 t = (vUv * 0.5 + 0.5) * 1.7 + vec2(vSeed, vSeed * 1.7);
+          vec4 lc = textureGrad(tShrC, vec3(fract(t), vShrLayer), dFdx(t), dFdy(t));
+          float core = 1.0 - smoothstep(0.2, 0.7, r2);
+          if (r2 > 1.0 || max(core, lc.a * 1.5 * (1.0 - smoothstep(0.7, 1.0, r2))) < 0.5) discard;
+          leafc = mix(vTA * 1.25, lc.rgb * 0.8, lc.a * (1.0 - 0.5 * core));
+        } else if (r2 > 0.78 + 0.22 * vegIGN(floor(gl_FragCoord.xy) + 5.0)) discard;   // a ragged rim
         float w = sqrt(max(1.0 - r2, 0.0));
         float nl = vUv.x * vSun.x + vUv.y * vSun.y + w * vSun.z;
         float ny = vUv.y * vUp.x + w * vUp.y;
         // clumps: soft lumps of tone over the crown, by its seed
         float ph = vSeed * 31.0;
         float clump = 0.5 + 0.27 * sin(vUv.x * 5.3 + ph) * sin(vUv.y * 4.7 + ph * 1.7) + 0.23 * sin((vUv.x + vUv.y) * 8.9 + ph * 2.3) * sin((vUv.x - vUv.y) * 7.3 + ph);
-        vec3 alb = mix(vTB, vTA, 0.35 + 0.5 * clump) * (0.62 + 0.3 * clump);
+        vec3 alb = leafc.x >= 0.0 ? leafc * (0.72 + 0.4 * clump) : mix(vTB, vTA, 0.35 + 0.5 * clump) * (0.62 + 0.3 * clump);
         alb *= mix(0.45, 1.05, smoothstep(-0.9, 0.7, ny));         // dark underside / inner crown
         vec3 lit = uVegSun * max(nl * 0.8 + 0.2, 0.0) + mix(uVegGroundC, uVegSkyC, ny * 0.5 + 0.5) + uVegEnv;
         gl_FragColor = vec4(alb * lit, 1.0);
@@ -870,7 +886,7 @@ interface Base { attrs: Record<string, THREE.BufferAttribute | THREE.Interleaved
 
 /** a part's kind: a leaf-card canopy, a solid crown (a palm's cheaper crowns too), a palm's near crown (every leaflet
  *  with its midrib point and rank: tools/veg/palms.mjs), a trunk */
-function basePart(c: Container, key: string, kind: 'canopy' | 'crown' | 'fronds' | 'trunk'): Base {
+function basePart(c: Container, key: string, kind: 'canopy' | 'crown' | 'fronds' | 'trunk' | 'shrub'): Base {
   const pos = c.i16(`${key}_pos`), nrm = c.i8(`${key}_nrm`);
   const pb = new THREE.InterleavedBuffer(pos, 4), nb = new THREE.InterleavedBuffer(nrm, 4);
   const attrs: Base['attrs'] = {
@@ -878,6 +894,19 @@ function basePart(c: Container, key: string, kind: 'canopy' | 'crown' | 'fronds'
     normal: new THREE.InterleavedBufferAttribute(nb, 3, 0, true),
   };
   let bytes = pos.byteLength + nrm.byteLength;
+  if (kind === 'shrub') {
+    // (a shrub's part, tools/veg/shrubs.mjs: its rank, how much it is lit as the plant's volume, its leaf's attach
+    // point, exposure / variation / along / atlas layer, and where it is in the atlas: u16, u x 65535 and v x 4096)
+    attrs.aRank = new THREE.InterleavedBufferAttribute(pb, 1, 3, false);
+    attrs.aVol = new THREE.InterleavedBufferAttribute(nb, 1, 3, true);
+    const card = c.i16(`${key}_card`), leaf = c.u8(`${key}_leaf`), uv = c.u16(`${key}_uv`);
+    attrs.aCard = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(card, 4), 3, 0, false);
+    attrs.aLeaf = new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(leaf, 4), 4, 0, true);
+    attrs.aUv = new THREE.BufferAttribute(uv, 2, false);
+    bytes += card.byteLength + leaf.byteLength + uv.byteLength;
+    const idx = c.u16(`${key}_idx`);
+    return { attrs, index: new THREE.BufferAttribute(idx, 1), tris: idx.length / 3, bytes: bytes + idx.byteLength };
+  }
   if (kind === 'canopy' || kind === 'fronds') {
     attrs.aRank = new THREE.InterleavedBufferAttribute(pb, 1, 3, false);
     const card = c.i16(`${key}_card`);
@@ -1270,7 +1299,7 @@ export class Vegetation implements VegHost {
       worker.onmessage = (e: MessageEvent) => this.onMessage(e.data as VegAnswer);
       worker.onerror = (e) => { console.error('vegetation worker', e.message); this.failed = true; this.wake?.(); };
       worker.postMessage({ type: 'init', caps: Uint32Array.from(caps), heights, arch, shrubH: this.common.uShrubH.value as Float32Array, farVerts: this.farV, farPlants: this.farPlants } satisfies VegRequest);
-      if (crowns) worker.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0 } satisfies VegRequest);
+      if (crowns) worker.postMessage({ type: 'textures', base, leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0, shrub: shrubs, shrubPx: q.shrubTexPx } satisfies VegRequest);
       const [models, shrubModels] = await Promise.all([crowns ? fetchContainer(base + 'models.bin') : null, shrubs ? fetchContainer(base + 'shrubs.bin') : null]);
       const info = models ? (models.container.meta.species as ModelInfo[]) : [];
       const ready = await this.got('ready');
@@ -1288,7 +1317,9 @@ export class Vegetation implements VegHost {
       if (models) {
         const c = models.container;
         // ---- textures: the leaf atlas (and its normals on High and Ultra), the bark arrays, as the worker decoded them
-        const tex = await this.textures({ leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0, aniso: q.texAniso }, frame);
+        const tex = await this.textures({ leaf: true, leafN: nrm && cards, bark: true, barkN: nrm, palm: cards && q.vegPalm > 0, shrub: shrubs, aniso: q.texAniso }, frame);
+        // (the shrubs' far stand-ins paint their kind's spray once the atlas is here: Quality.shrubFarLeaves)
+        if (tex.shrub && q.shrubFarLeaves && this.farMat) { this.farMat.uniforms.tShrC.value = tex.shrub.col.value; this.farMat.uniforms.uShrubTex.value = 1; }
         memory.add('vegTextures', tex.bytes);
         this.leafKit = { col: tex.leaf!, nrm: tex.leafN, sky: this.common.uVegSky as { value: number }, season: this.common.uVegSeason as { value: THREE.Vector2 } };
         await frame();
@@ -1316,7 +1347,7 @@ export class Vegetation implements VegHost {
           palmFronds: palms ? palmFrondMaterial(this.common, new THREE.Vector4(1 / q.vegPalm, 0.3, 0.8, 0), tex.palm, 'veg-palm-fronds') : null,
           palmBark: palms ? palmBarkMaterial(this.common, tex.palm, 'veg-palm-bark') : null,
           // (every shrub kind's near and far model: src/render/shrubs.ts)
-          shrub: shrubModels ? shrubMaterial(this.common, new THREE.Vector4(1 / SHRUB_FULL, 0.2, 0.9, 0), this.common.uShrubPal.value as THREE.Texture, 'veg-shrub') : null,
+          shrub: shrubModels && tex.shrub ? shrubMaterial(this.common, new THREE.Vector4(1 / SHRUB_FULL, 0.2, 0.9, 0), this.common.uShrubPal.value as THREE.Texture, tex.shrub, 'veg-shrub') : null,
         };
         this.depthMat = capShadow ? shadowDepthMaterial(this.common) : null;
         const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
@@ -1391,7 +1422,7 @@ export class Vegetation implements VegHost {
             at += cap;
             this.lists.push(list);
             if (!sc || !cap) continue;
-            const base = basePart(sc, `${SHRUB_KINDS[k]}_${r ? 'far' : 'near'}`, 'fronds');
+            const base = basePart(sc, `${SHRUB_KINDS[k]}_${r ? 'far' : 'near'}`, 'shrub');
             const mesh = new THREE.Mesh(instanced(base, list), mats.shrub!);
             mesh.name = `veg_shrub${r ? 'far' : ''}_${SHRUB_KINDS[k]}`;
             mesh.frustumCulled = false;
@@ -1400,6 +1431,21 @@ export class Vegetation implements VegHost {
             list.meshes.push(mesh);
             this.group.add(mesh);
             bytes += base.bytes;
+            if (k === SHRUB_BANANA && this.depthMat) {
+              // (a banana stands where a tree would and casts a shadow as one: its far model in the shadow passes only,
+              // from its own lists, its count set inside the pass)
+              const sg = instanced(r ? base : basePart(sc, `${SHRUB_KINDS[k]}_far`, 'shrub'), list);
+              list.geos.pop();
+              const sm = new THREE.Mesh(sg, proxyMat);
+              sm.name = `vegshadow_banana${r}`;
+              sm.frustumCulled = false;
+              sm.matrixAutoUpdate = false;
+              sm.customDepthMaterial = this.depthMat;
+              sm.onBeforeShadow = () => { sg.instanceCount = list.count; };
+              sm.onAfterShadow = () => { sg.instanceCount = 0; };
+              list.meshes.push(sm);
+              this.group.add(sm);
+            }
           }
         }
         memory.add('vegModels', bytes);
@@ -1470,7 +1516,7 @@ export class Vegetation implements VegHost {
   }
 
   /** The textures as the worker decoded them, put on the GPU a piece a frame. */
-  private async textures(want: { leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; palm: boolean; aniso: number }, frame: () => Promise<void>): Promise<VegTextures> {
+  private async textures(want: { leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; palm: boolean; shrub: boolean; aniso: number }, frame: () => Promise<void>): Promise<VegTextures> {
     const { renderer } = this.o, laps = this.loadMs;
     const timed = (name: string, f: () => void) => { const t = performance.now(); f(); laps[name] = +Math.max(laps[name] ?? 0, performance.now() - t).toFixed(2); };
     const aniso = Math.min(want.aniso || 4, renderer.capabilities.getMaxAnisotropy());
@@ -1527,7 +1573,9 @@ export class Vegetation implements VegHost {
       col: await flat('palmC', true), nrm: await flat('palmN'), royalC: await flat('royalC', true), royalN: await flat('royalN'),
       shaftC: await flat('shaftC', true), shaftN: await flat('shaftN'),
     } : null;
-    return { leaf, leafN, bark, barkN, palm, bytes };
+    // the shrubs' painted atlas (tools/veg/shrubtex.ts)
+    const shrub = want.shrub ? { col: await array('shrubC', true), nrm: await array('shrubN', false) } : null;
+    return { leaf, leafN, bark, barkN, palm, shrub, bytes };
   }
 
   /** Draw or hide all of it, and stop or resume its work each frame: the measuring tools' on and off on one page
@@ -1827,5 +1875,7 @@ interface VegTextures {
   bark: { value: THREE.Texture } | null; barkN: { value: THREE.Texture } | null;
   /** the palms': the coconut palm's bark, the royal palm's trunk and its crownshaft, colour and normals each */
   palm: PalmTex | null;
+  /** the shrubs' atlas: colour (alpha the outline), and relief / gloss / tint flag */
+  shrub: { col: { value: THREE.Texture }; nrm: { value: THREE.Texture } } | null;
   bytes: number;
 }

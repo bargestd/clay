@@ -108,6 +108,19 @@ async function pixels(url: string): Promise<{ data: Uint8Array; w: number; h: nu
   }
 }
 
+/** square RGBA layers of side `n`, each to side n / 2 by the mean of four texels */
+function halve(src: Uint8Array, n: number, layers: number): Uint8Array<ArrayBuffer> {
+  const m = n >> 1, out = new Uint8Array(m * m * 4 * layers);
+  for (let l = 0; l < layers; l++) {
+    const a = l * n * n * 4, b = l * m * m * 4;
+    for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
+      const i = a + (y * 2 * n + x * 2) * 4, j = i + n * 4, o = b + (y * m + x) * 4;
+      for (let c = 0; c < 4; c++) out[o + c] = (src[i + c] + src[i + 4 + c] + src[j + c] + src[j + 4 + c] + 2) >> 2;
+    }
+  }
+  return out;
+}
+
 /** rows `y0` to `y0 + h` of `src` (w wide), bottom row first, into `dst` at `at` */
 function flipInto(dst: Uint8Array, at: number, src: Uint8Array, w: number, y0: number, h: number): void {
   for (let y = 0; y < h; y++) dst.set(src.subarray((y0 + h - 1 - y) * w * 4, (y0 + h - y) * w * 4), at + y * w * 4);
@@ -125,20 +138,24 @@ async function textures(w: VegTexWant): Promise<void> {
     const bm = await bitmap(w.base + file, true);
     post({ type: 'bitmap', name, bitmap: bm }, [bm]);
   };
-  // the bark files are strips of square layers, top to bottom
-  const strip = async (name: string, file: string) => {
+  // the bark files are strips of square layers, top to bottom; `div`: each layer's side halved that many times (a box
+  // filter, as a mip level is made), for a preset that takes smaller layers (Quality.shrubTexPx)
+  const strip = async (name: string, file: string, div = 0) => {
     const px = await pixels(w.base + file);
     if (px) {
-      const size = px.w, layers = Math.round(px.h / size), data = new Uint8Array(size * size * 4 * layers);
+      const size = px.w, layers = Math.round(px.h / size);
+      let data = new Uint8Array(size * size * 4 * layers);
       for (let l = 0; l < layers; l++) flipInto(data, l * size * size * 4, px.data, size, l * size, size);
-      post({ type: 'layers', name, data, size, layers }, [data.buffer]);
+      let sz = size;
+      for (let k = 0; k < div && sz > 8; k++) { data = halve(data, sz, layers); sz >>= 1; }
+      post({ type: 'layers', name, data, size: sz, layers }, [data.buffer]);
       return;
     }
     // (opaque, so a canvas reads them back exactly)
     const bm = await bitmap(w.base + file, false);
     const size = bm.width, layers = Math.round(bm.height / size);
     const cv = new OffscreenCanvas(size, size), cx = cv.getContext('2d', { willReadFrequently: true })!;
-    const data = new Uint8Array(size * size * 4 * layers);
+    let data = new Uint8Array(size * size * 4 * layers);
     for (let l = 0; l < layers; l++) {
       cx.setTransform(1, 0, 0, -1, 0, size);
       cx.clearRect(0, 0, size, size);
@@ -146,12 +163,19 @@ async function textures(w: VegTexWant): Promise<void> {
       data.set(cx.getImageData(0, 0, size, size).data, l * size * size * 4);
     }
     bm.close();
-    post({ type: 'layers', name, data, size, layers }, [data.buffer]);
+    let sz = size;
+    for (let k = 0; k < div && sz > 8; k++) { data = halve(data, sz, layers); sz >>= 1; }
+    post({ type: 'layers', name, data, size: sz, layers }, [data.buffer]);
   };
   if (w.leaf) await flat('leaf', 'leaves_col.png');
   if (w.leafN) await flat('leafN', 'leaves_nrm.png');
   if (w.bark) await strip('bark', 'bark_col.webp');
   if (w.barkN) await strip('barkN', 'bark_nrm.webp');
+  // the shrubs' painted atlas (tools/veg/shrubtex.ts): colour with the outline in alpha; relief, gloss and the tint flag
+  if (w.shrub) {
+    const div = Math.max(0, Math.round(Math.log2(256 / (w.shrubPx || 256))));
+    await strip('shrubC', 'shrub_col.webp', div); await strip('shrubN', 'shrub_nrm.webp', div);
+  }
   // the coconut palm's bark (evolveduk's, CC-BY 4.0: tools/veg/palmpatch.mjs)
   // the palms': the coconut palm's bark (evolveduk's), the royal palm's trunk and crownshaft (PlantCatalog's); CC-BY 4.0,
   // taken out of their models by tools/veg/palmpatch.mjs

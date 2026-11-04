@@ -6,7 +6,7 @@ import { VEG_MASK_N, type PlantEdit, type VegArea } from '../data/worldEdits';
 import { hash32 } from '../core/hash';
 import { VEG_BEND_MAX, VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP } from '../veg/species';
 import type { TerrainSampler } from './terrainSampler';
-import { vegBendBits, vegPlantHash, type VegChunk } from './vegetation';
+import { vegBendBits, vegPlantHash, vegThirdByte, type VegChunk } from './vegetation';
 import { blockEditsOf } from './worldEdits';
 
 /**
@@ -68,7 +68,7 @@ export function editPlants(v: VegChunk | null, key: number, centre: [number, num
       prm[o + 1] = (a.sp & 7) | (((a.tone ?? 0) & 7) << 3) | (((a.h ?? 1) & 3) << 6);
       // (a shrub keeps its kind there: set, or one a hash gives)
       const bend = a.bend !== undefined && (a.sp & 7) !== 5 ? Math.max(0, Math.min(VEG_BEND_MAX, Math.round(a.bend))) : vegBendBits(a.sp & 7, h, a.kind);
-      prm[o + 2] = ((a.w ?? 4) & 7) | (bend << 3) | (((h >>> 16) & 1) << 7);
+      prm[o + 2] = vegThirdByte(a.sp & 7, a.w ?? 4, bend, h);
       prm[o + 3] = (h >>> 24) & 255;
       cells[c]++;
       n++;

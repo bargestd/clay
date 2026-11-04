@@ -22,6 +22,134 @@ Rules that hold here (CLAUDE.md): load `perf-gate` first, measure before and aft
 stage and commit only this session's files (the checkout is shared; `src/render/vegetation.ts` and
 `src/gen/hedges.ts` carry other sessions' uncommitted hunks: the game session's tree hits in vegetation.ts).
 
+## 4 Nov 2026: remade again, thirty kinds, painted (read this first)
+
+Kobina, after seeing the sixteen: "now let's remake the shrubs. what you did was utter trash. how many did you make.
+if < 30, make 30 of them. high quality and beautiful. then we can still lower quality ones". Looked at in the viewer,
+the sixteen were dark leafy balls with leaf decals on a painted core, standing on bare sticks, untextured flat leaves,
+and the open kinds sparse twig brooms.
+
+**State (4 Nov, end of the session): thirty kinds live in the game (High, Ultra and Medium draw models; Low impostors),
+NOT committed, not yet reviewed by Kobina in the game.** He saw a viewer contact sheet mid-way.
+
+What changed:
+- **A painted leaf atlas** (`tools/veg/shrubtex.ts`, page `tools/veg/shrubtex.html`, driver `node tools/veg/shrubtex.mjs
+  --chrome`): 46 layers drawn in 2D in a browser from botanical descriptions (all original): every kind's leaves (with
+  margins, stripes, bands, spots, veins at true angles for the leaf's proportions, dry tips, tears), sprays of small
+  leaves on twigs (back leaves darker), fronds (fern, areca, sago, the bipinnate barbados leaf), flowers (hibiscus,
+  bougainvillea bracts, ixora and lantana heads, allamanda trumpets, oleander pinwheels, barbados flames, heliconia
+  bracts, canna, calotropis crowns), grass plumes, four stem skins. Out: `public/veg/shrub_col.webp` (256 px layers,
+  sRGB, alpha the outline, 462 kB) and `shrub_nrm.webp` (128 px: normal x, y from a painted height, gloss, alpha 128 =
+  tinted by the tone's flower colour), and `tools/veg/shrubtex.json` (layer names for the generator). Petals and bracts
+  are painted pale and tinted per tone in the shader (palette slot 4).
+- **The models** (`tools/veg/shrubs.mjs`, rewritten): habits instead of one mound builder. `canes` (ti plants,
+  dracaenas: canes with spiralled tufts, old leaves drooping), `rosette` (fern, snake plant, agave, grasses with
+  plumes, cocoyam and caladium on stalks, sago), `stalks` (canna, heliconia with upright paddles, elephant grass),
+  `palm` (areca), `bush` (a frame of stems, twigs to points spread over the crown on a golden spiral, sprays on the
+  outer twigs, shaded sprays inside, flowers among them; croton's big leaves one by one), `plantain`, `cassava`.
+  Each leaf, spray, frond and flower is a bent, folded strip textured from its atlas layer (the strip follows the
+  leaf's outline so little is cut away); stems are tubes with a skin. A far model from the same code with fewer,
+  larger pieces and no twigs. `--stage` writes public/veg/next/shrubs.bin for the viewer only.
+- **The kinds**: 0-15 as before (packs and edits keep their kinds), 16-29 new: allamanda, oleander, pride of Barbados,
+  lantana, heliconia, canna, areca palm, sago palm, agave, caladium, corn plant, elephant grass, Siam weed, calotropis.
+  Five bits now: the record's third byte bits 3-7 for a shrub (a tree keeps bend + seed bit; `vegThirdByte`). The
+  pipeline still writes four bits (the first sixteen); `shrubKindDealt` (src/veg/shrubs.ts) deals the fourteen new
+  among them by 30 m patch in the chunk generator (garden kinds 42% of patches, guinea grass / round-leaf 50% to the
+  new wild kinds). Pipeline dealing of all thirty and a packs rebuild are open.
+- **The material** (`src/render/shrubs.ts`, replaced): samples the atlas (alpha cut at a half, raised with the mip
+  level so far leaves keep their coverage), the painted relief in the derivative tangent frame, gloss per texel,
+  tinted petals, exposure darkening inside the crown, sprays lit as the crown's volume on both faces, leaves as
+  leaves with the sun through them. The near rung's continuous LOD (rank, shrink onto attach point) kept.
+- **The selector** (`wasm/accra-veg`): N_KIND 30 (88 lists), kinds read as five bits, the head's numbers moved up by
+  32 (thr 96, shrubThr 99, visited 101, ms 102, bench 103, runs 107, plants 108, blocks 109; src/veg/wire.ts VEG_H).
+  Built (`npm run wasm -- veg`), `cargo test --release` 4/4.
+- **Wiring** (src/render/vegetation.ts): `basePart(..., 'shrub')` (aUv u16, aVol from the normal's w), the atlas
+  through the worker (`shrub` in VegTexWant, 'shrubC' / 'shrubN' strips), kind decode `mod(.., 32)`.
+- Viewer: `tools/veg/shrubview.html?rows=..&kinds=..` (now reads the bin's own kind list; `?next=1` the staged file).
+- Found on the way: Playwright's own Chromium is gone from this machine; every tool here was run against the installed
+  Google Chrome (`channel: 'chrome'`, same flags). `shrubtex.mjs --chrome` does that itself.
+
+Perf: the thirty shrubs (models against impostors only, interleaved on one page; M3 Pro, Chrome (channel 'chrome',
+  Playwright's Chromium being gone), ANGLE Metal, 1920 x 1080, High, 4 rounds x 240 frames, uncapped). The same run
+  taken before the change on the sixteen, same tool, same poses:
+  shrub-eye (densest scrub, eye level): before 5.50 -> 5.81 (+0.32), repeat 5.64 -> 6.03 (+0.39);
+                                        after  5.68 -> 6.19 (+0.50), repeat 5.77 -> 6.00 (+0.23)
+  shrub-low (12 m): before 5.95 -> 5.94 (0); after 5.97 -> 6.22 (+0.24)
+  shrub-air (120 m): before 6.84 -> 6.89 (+0.05); after 6.70 -> 6.78 (+0.08)
+  street (no shrub drawn either way): before -0.04, after +0.23 (noise: rounds 8.74-9.34 off, 8.92-9.46 on)
+  The reference pose's "off" agreed with itself within 0.14 ms before and 0.09 after.
+Draws: shrub-eye 208 -> 206 (as before); shrub-low +37 (before +9); shrub-air +49 (before +4): every kind in view has
+  its far list's draw, 60 at most. Over the +5% draw ceiling from the air; the frame moved 0.08 ms there on this machine.
+Triangles at shrub-eye: 1.14 -> 1.32 M (+16%; before +18%). GPU memory: textures 31.3 -> 50.5 MB (+19.2, the atlas),
+  models and lists 4.0 -> 6.0 MB (+2.0): +21 MB on High (ceiling 50). Download: shrubs.bin 631 -> 834 kB, the atlas
+  0.6 MB (Medium up, after flyable).
+Main thread: the answer's apply 0.02 to 0.04 ms avg. Worker: select p50 0.09 ms at shrub-eye.
+Per preset: Low impostors only (no models, no atlas); Medium 70 px / 40, 18 px / 450 (not measured; the atlas's 20 MB is
+  most of Medium's 25 MB ceiling: halve its layers there if Medium is short); High as above; Ultra 36 px / 220,
+  10 px / 2000 (not measured).
+Bench flight: not run (Playwright's Chromium is missing, the bench launches it). Not measured: Medium, Ultra, other
+  hardware, a garden pose with the ornamental kinds.
+
+Not done: pipeline dealing the thirty (needs vegetation.py, which other sessions have uncommitted hunks in, and a packs
+rebuild), better impostors for shrubs (still the shaded ellipsoid in the kind's colour: "dark balls" far off), the
+canvas fallback in the worker loses colour under transparent texels (browsers without ImageDecoder: darker leaf edges),
+Medium and Ultra measured, his review in the game.
+
+## 4 Nov 2026, continued: Medium's atlas, leafy far stand-ins, the bananas' shadows
+
+- `Quality.shrubTexPx` (Low 0, Medium 128, High and Ultra 256): the worker halves each atlas layer (a box filter,
+  `halve` in src/workers/veg.worker.ts) that many times before it travels, so Medium holds the atlas at 128 px (relief
+  64): about 5 MB instead of 20 against its 25 MB per feature. The material reads its layer size from the texture.
+- `Quality.shrubFarLeaves` (on where the atlas loads): the far stand-in (farMaterial's impostor) of a kind whose near
+  model is mostly sprays or fronds paints that tile over its crown, 1.7 times across from the plant's seed, solid in
+  the middle and the painted leaves' outline at the rim (textureGrad from the unwrapped place, so no seams); its colour
+  the tile's mixed with the palette's far colour. Fifteen kinds have a far layer (`farLayer` in SHRUB_MODEL_INFO,
+  chosen in tools/veg/shrubs.mjs); the others (single big leaves, grasses, plantains) keep the plain shaded ball.
+- The bananas cast shadows: a shadow-only mesh of the banana's far model (52 triangles) on each of its two lists,
+  named `vegshadow_banana*` (the lighting module's casters, cascades 0 and 1), its count set inside the shadow pass only.
+  The depth material no longer drops a shrub by its rung (`vgKind >= 0`: the rung is judged from the light's camera,
+  where every plant is a speck); its lists already say which stand near.
+
+Clean run, before these three (models against impostors on one page, M3 Pro, Chrome, the preset's viewport, 4 x 240
+frames; the reference pose repeated within 0.02 ms on every preset):
+  High (1920x1080): shrub-eye +0.43, repeat +0.49; airport-res-eye -0.13 and street -0.33 (noise: no difference)
+  Medium (1600x900): shrub-eye +0.16, repeat +0.14; airport-res-eye, street 0; vegetation textures 14.3 MB in all
+  Ultra (2560x1440): shrub-eye -0.12, repeat 0 (no cost to see); street +0.42 (noise, rounds 29.7-30.6)
+  Seen on the way, not from the shrubs: Ultra's frame is 26 ms at shrub-eye and 30 ms on the street even with the
+  shrubs' models off, far over its 14 ms gate.
+Then the leafy stand-ins, A/B/A by page load (`?qset=shrubFarLeaves:0|1|0`), High, the same tool:
+  shrub-low impostors only 6.06 / 6.09 / 6.06 (+0.03), models on 6.23 / 6.25 / 6.23 (+0.02)
+  shrub-air impostors only 6.87 / 6.54 / 6.77, models on 6.75 / 6.66 / 6.76 (noise either way, about 0.2)
+  So no cost to see. The bananas' shadows (no switch, so not a clean A/B): airport-res-eye 8.81 / 8.90 / 8.82 with
+  them, 8.70 to 8.83 in the clean run just before them: within noise. Their casters: a 52-triangle far model each,
+  two cascades, only the bananas within the shadows' reach.
+Pictures checked: a banana's shadow on the ground (3745.3, -1896.5); shrub-low with the stand-ins off and on.
+
+
+## 4 Nov 2026, later: the banana and the monstera (32 kinds)
+
+Kobina: "let's add plantain or banana plants to the trees (very rare), and monstera to the shrubs". The kind's five
+bits had room for exactly two more: kind 30 banana, 31 monstera (N_KIND 32 in wasm/accra-veg, 92 lists, still under
+the head's numbers at 96).
+- Atlas +2 layers (48): `monstera` (the heart leaf with splits from the margin and holes by the midrib, cut out of
+  every plane) and `banana-bunch` (hands of green fingers curving back up, the bare stalk, the purple bud).
+- Models: `banana` is the plantain habit taller and stouter (4.8 m stem, 6 m with leaves, 12 leaves), its bunch on a
+  stalk arching out of the crown (two crossed cards), suckers at its foot; `monstera` a rosette of long stalks with
+  the blades hanging out and down (1.3 m).
+- The trees: in the chunk generator a street or small tree (species 0, 3) is a banana instead when its own hash says
+  so: `BANANA_IN_1024` = 10 (src/veg/shrubs.ts), drawn 4.8 to 6.6 m. Counted with the real generator over the Airport
+  Residential pack (v_11_4): 26 bananas among 3,070 street and small trees (0.85%). A banana is a shrub record, so it is
+  on the shrubs' ladder and casts no shadow (shrubs are never on the shadow list).
+- Monstera: a garden kind (SHRUB_GARDEN weight 5, and dealt among the garden patches by shrubKindDealt); the banana
+  is also in the garden list at weight 2 (hand and road plantings).
+- Checked: viewer pictures, a banana in the game at (3745.3, -1896.5) from two sides.
+Perf (models against impostors, one page, High, 1920 x 1080, M3 Pro, Chrome): shrub-eye 5.74 -> 6.22 (+0.48), repeat
+  5.67 -> 6.28 (+0.61) (thirty kinds, earlier: +0.50, +0.23); airport-res-eye (town trees, bananas among them; 1 near
+  and 2 far shrubs drawn) +0.1 to +0.2 in its first two rounds, then the machine was loaded by something else (street
+  22 ms against 9 in the run before; that run's last rounds and the street pose are not usable). GPU memory: textures
+  +0.8 MB (two layers), models and lists +0.3 MB. Up to 4 more draws (two kinds, two rungs). A banana takes a tree's
+  place one for one; its cost against the tree it replaces is not separable (no switch) and was not measured.
+
 ## What was wrong (found 28 Oct)
 
 - Shrubs are species 5 (`src/veg/species.ts`), drawn with model 3, spiderbench's 'small' tree (7.6 m at scale 1),

@@ -35,8 +35,9 @@ pub const R_MID: usize = 1;
 pub const R_FAR: usize = 2;
 pub const R_SHADOW: usize = 3;
 pub const N_RUNG: usize = 4;
-/// shrub kinds (src/veg/shrubs.ts SHRUB_KINDS) and the species that has them
-pub const N_KIND: usize = 16;
+/// shrub kinds (src/veg/shrubs.ts SHRUB_KINDS: thirty-two since 4 Nov 2026, every value of five bits of a record's
+/// third byte from bit 3) and the species that has them
+pub const N_KIND: usize = 32;
 pub const SHRUB: u32 = 5;
 /// the trees' lists (model * 4 + rung), then two a shrub kind (near, far). (One far list for every kind, drawn as one
 /// mesh of all the far models, was tried on 28 Oct 2026: the GPU walked 2 M vertices for the draws it saved, which
@@ -50,15 +51,16 @@ const CAND: usize = 24576;
 /// crown height classes of a placement (pipeline vegetation.py HT)
 const HT: [f32; 4] = [0.86, 1.0, 1.14, 1.3];
 /// numbers of the last pass, for the page (`head_ptr`; src/veg/wire.ts VEG_H): the lists' counts from 0, then these
-/// (the page writes its own at 70 to 74). Kept past the counts: until 28 Oct 2026 the thresholds sat at 24 to 27, over
-/// the royal palm's counts
+/// (the page writes its own at 102 to 106). Kept past the counts: until 28 Oct 2026 the thresholds sat at 24 to 27, over
+/// the royal palm's counts; moved up by 32 on 4 Nov 2026, when thirty shrub kinds made the counts 88
 pub const HEAD: usize = 128;
-const H_THR: usize = 64;
-const H_SHRUB_THR: usize = 67;
-const H_VISITED: usize = 69;
-const H_RANGES: usize = 75;
-const H_LOADED: usize = 76;
-const H_BLOCKS: usize = 77;
+const _: () = assert!(N_LIST <= 96, "the lists' counts run into the head's numbers");
+const H_THR: usize = 96;
+const H_SHRUB_THR: usize = 99;
+const H_VISITED: usize = 101;
+const H_RANGES: usize = 107;
+const H_LOADED: usize = 108;
+const H_BLOCKS: usize = 109;
 /// blocks of impostors at most (a chunk that finds no room has none)
 const MAX_BLOCKS: usize = 96;
 const NONE: u32 = u32::MAX;
@@ -317,7 +319,7 @@ impl Selector {
         // each cell's plants tallest first: a far cell is then read only as far down as a plant can still matter
         let size_of = |i: usize| -> f32 {
             let p1 = prm[i * 4 + 1];
-            let h = if (p1 & 7) as u32 == SHRUB { self.kind_h[((prm[i * 4 + 2] >> 3) & 15) as usize] } else { self.height[(p1 & 7) as usize] };
+            let h = if (p1 & 7) as u32 == SHRUB { self.kind_h[(((prm[i * 4 + 2] >> 3) & 31) as usize).min(N_KIND - 1)] } else { self.height[(p1 & 7) as usize] };
             inst[i * 4 + 3] * h * HT[(p1 >> 6) as usize]
         };
         let mut order: Vec<u32> = Vec::with_capacity(n);
@@ -586,7 +588,7 @@ impl Selector {
             let mut sort = |c: usize, i: usize, t: f32| {
                 let pr = chunks[c].prm[i];
                 let sp = (pr >> 8) & 7;
-                let a = if sp == SHRUB { N_TREE_LIST + ((pr >> 19) & 15) as usize * 2 } else { arch[sp as usize] as usize * N_RUNG };
+                let a = if sp == SHRUB { N_TREE_LIST + (((pr >> 19) & 31) as usize).min(N_KIND - 1) * 2 } else { arch[sp as usize] as usize * N_RUNG };
                 let mut put = |r: usize| {
                     if tl.len() < room {
                         tl.push((a + r) as u8);

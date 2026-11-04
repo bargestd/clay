@@ -457,21 +457,28 @@ export interface Quality {
    *  rest shrunk to nothing in the vertex shader, the kept ones widened to a pixel and more. 0 = none: the rung's palms
    *  draw their cheaper crown and stem (no program). Only where there is a leaf-card rung (High, Ultra) */
   vegPalm: number;
-  /** the shrubs (28 Oct 2026, Kobina: "let's completely remake the shrubs ... about 15 shrubs ... all shapes and colors";
-   *  tools/veg/shrubs.mjs, src/render/shrubs.ts): sixteen kinds, every leaf geometry (opaque, no texture), on a ladder
-   *  of their own beside the trees' (the trees' card rung had always gone to the tallest plants, so a shrub at a few
-   *  metres was a solid crown). The near model (200 to 2,700 triangles; the share of its leaves its height on screen
-   *  calls for, the rest shrunk away in the vertex shader) above `shrubPx` px, at most `shrubMax` at once; the far
-   *  model (50 to 230 triangles) above `shrubFarPx`, at most `shrubFarMax`; under that the impostor, coloured by kind.
-   *  One instanced draw per kind in view on each rung (32 at most, a few microseconds each). `shrubFarPx` 0 =
-   *  impostors only (no models, no program, no download of public/veg/shrubs.bin, 631 kB); `shrubPx` 0 = no near
-   *  models. Measured 28 Oct (High, models on against impostors only): +0.3 to +0.6 ms at eye level in the densest
-   *  scrub (0.2 of it the models, the rest the grass now seen between their leaves), +0.1 from 12 m, nothing from
-   *  the air or on the street (docs/worklog/shrubs-session.md) */
+  /** the shrubs (28 Oct 2026, Kobina: "let's completely remake the shrubs"; remade as thirty kinds on 4 Nov 2026: "high
+   *  quality and beautiful"; tools/veg/shrubs.mjs, tools/veg/shrubtex.ts, src/render/shrubs.ts): every leaf, spray, frond
+   *  and flower textured from a painted atlas (public/veg/shrub_col.webp / shrub_nrm.webp, 46 layers, 20 MB on the GPU
+   *  with mips, loaded only where `shrubFarPx` > 0), on a ladder of their own beside the trees'. The near model (300 to
+   *  4,600 triangles; the share of its pieces its height on screen calls for, the rest shrunk away in the vertex shader)
+   *  above `shrubPx` px, at most `shrubMax` at once; the far model (4 to 250 triangles) above `shrubFarPx`, at most
+   *  `shrubFarMax`; under that the impostor, coloured by kind. One instanced draw per kind in view on each rung (60 at
+   *  most). `shrubFarPx` 0 = impostors only (no models, no program, no atlas, no download of shrubs.bin, 834 kB);
+   *  `shrubPx` 0 = no near models. Measured 4 Nov (High, models on against impostors only, one page): +0.23 to +0.50 ms
+   *  at eye level in the densest scrub (the sixteen before: +0.32 to +0.39), +0.24 from 12 m, +0.08 from the air with
+   *  +49 draws (every kind's far list in view), nothing on the street (docs/worklog/shrubs-session.md) */
   shrubPx: number;
   shrubMax: number;
   shrubFarPx: number;
   shrubFarMax: number;
+  /** the shrubs' atlas layers' size on this preset (px; the painted ones are 256, the relief 128): Medium takes them
+   *  halved in the vegetation's worker, 4 MB on the GPU instead of 20 (its whole budget for a feature is 25) */
+  shrubTexPx: number;
+  /** the shrubs' far stand-ins (the impostors) painted with their kind's own spray from the atlas, solid in the middle
+   *  and leafy at the rim, instead of a plain shaded ball (4 Nov 2026); one texture read a pixel of a shrub's stand-in,
+   *  only where the atlas is loaded (shrubFarPx > 0) */
+  shrubFarLeaves: boolean;
   /** street life (src/npc, wasm/accra-sim; `?life=0|1`): vehicles simulated and drawn at most, within `trafficRadius`
    *  metres of the camera and below `roadMaxAgl`; 0 = none. They keep lanes, obey the signals, give way and brake for
    *  people on every preset: only how many and how far changes. The simulation is a worker's (0.1 ms a step, 20 steps a
@@ -718,7 +725,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, drains: 250, stormDrains: 700, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
-    grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0,
+    grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0, shrubTexPx: 0, shrubFarLeaves: false,
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128,
@@ -733,7 +740,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, drains: 400, stormDrains: 1100, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
-    grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450,
+    grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256,
@@ -748,7 +755,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
     roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, gates: 120, gateFar: 300, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, flags: 1, flagTex: 512, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, drains: 700, stormDrains: 1800, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
-    grass: 2, grassBlades: 96, grassBladeR: 28, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200,
+    grass: 2, grassBlades: 96, grassBladeR: 28, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512,
@@ -763,7 +770,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
     roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, gates: 200, gateFar: 450, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, flags: 1.4, flagTex: 768, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, drains: 1000, stormDrains: 2600, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
-    grass: 2, grassBlades: 96, grassBladeR: 32, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000,
+    grass: 2, grassBlades: 96, grassBladeR: 32, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeCars: 2, lifeCarOuter: 0,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024,

@@ -5,7 +5,7 @@
 import type { Container } from '../data/container';
 import { hash32 } from '../core/hash';
 import { VEG_CELLS, VEG_Q, VEG_S0, VEG_SSTEP, vegBendOf } from '../veg/species';
-import { SHRUB_ANY, SHRUB_GARDEN, SHRUB_SP, shrubKindOf } from '../veg/shrubs';
+import { BANANA_IN_1024, SHRUB_ANY, SHRUB_BANANA, SHRUB_GARDEN, SHRUB_SP, shrubKindDealt, shrubKindOf } from '../veg/shrubs';
 import type { TerrainSampler } from './terrainSampler';
 
 export interface VegPack {
@@ -40,9 +40,12 @@ export const vegBendAt = (sp: number, h: number): number => vegBendOf(sp, hash32
 /** a shrub's kind where none is stored (src/veg/shrubs.ts): from that hash, among the garden kinds (placed by hand, a
  *  road's planting) or any (an older pack's shrubs, before the pipeline dealt kinds) */
 export const shrubKindAt = (h: number, list = SHRUB_GARDEN): number => shrubKindOf((hash32(h ^ 0x5bd1e995) >>> 8) / 16777216, list);
-/** the four bits a record keeps where a tree keeps its trunk's bend: a shrub's kind (stored, or by hash) */
+/** the bits a record keeps where a tree keeps its trunk's bend: a shrub's kind (stored, or by hash; five bits) */
 export const vegBendBits = (sp: number, h: number, kind?: number): number =>
-  sp === SHRUB_SP ? (kind !== undefined ? kind & 15 : shrubKindAt(h)) : vegBendAt(sp, h);
+  sp === SHRUB_SP ? (kind !== undefined ? kind & 31 : shrubKindAt(h)) : vegBendAt(sp, h);
+/** a record's third byte: width class, then a tree's bend (4 bits) and a seed bit, or a shrub's kind (5 bits) */
+export const vegThirdByte = (sp: number, width: number, bits: number, h: number): number =>
+  (width & 7) | (sp === SHRUB_SP ? (bits & 31) << 3 : ((bits & 15) << 3) | (((h >>> 16) & 1) << 7));
 
 export function decodeVeg(c: Container, bytes: number): VegPack {
   const xl = c.u8('x_lo'), xh = c.u8('x_hi'), yl = c.u8('y_lo'), yh = c.u8('y_hi');
@@ -81,14 +84,20 @@ export function buildVegChunk(pack: VegPack, key: number, centre: [number, numbe
     const lx = (qx + 0.5) * step - half, ly = (qy + 0.5) * step - half;
     const g = terrain.heightAt(centre[0] + lx, centre[1] + ly);
     const o = n * 4;
-    inst[o] = lx; inst[o + 1] = g; inst[o + 2] = -ly; inst[o + 3] = s;
-    const sp = a >> 5;
+    // (a street or small tree is, very rarely, a banana instead: a shrub of the banana's kind, 4.8 to 6.6 m tall)
+    // (its own hash: the plant's own bits already set its facing, tone and seed)
+    const sp0 = a >> 5, hb = sp0 === 0 || sp0 === 3 ? hash32((h ^ 0x68e31da4) >>> 0) : 1023, banana = (hb & 1023) < BANANA_IN_1024;
+    const sp = banana ? SHRUB_SP : sp0;
+    inst[o] = lx; inst[o + 1] = g; inst[o + 2] = -ly; inst[o + 3] = banana ? 0.21 + 0.08 * (((hb >>> 12) & 255) / 255) : s;
     prm[o] = h & 255;
     prm[o + 1] = sp | ((b & 7) << 3) | (((b >> 3) & 3) << 6);
     // (the trunk's bend, its species' own from a second hash: a coconut palm leans, src/veg/species.ts vegBendOf; a
     // shrub's kind in its place)
-    const bits = sp === SHRUB_SP ? (pack.kind ? pack.kind[i] : shrubKindAt(h, SHRUB_ANY)) : vegBendAt(sp, h);
-    prm[o + 2] = (b >> 5) | (bits << 3) | (((h >>> 16) & 1) << 7);
+    // (a stored kind is one of the first sixteen: the other fourteen are dealt among them by 30 m patch)
+    const bits = banana ? SHRUB_BANANA : sp === SHRUB_SP
+      ? (pack.kind ? shrubKindDealt(pack.kind[i], hash32((Math.imul(Math.floor((centre[0] + lx) / 30), 73856093) ^ Math.imul(Math.floor((centre[1] + ly) / 30), 19349663) ^ pack.kind[i]) >>> 0) / 4294967296) : shrubKindAt(h, SHRUB_ANY))
+      : vegBendAt(sp, h);
+    prm[o + 2] = vegThirdByte(sp, b >> 5, bits, h);
     prm[o + 3] = (h >>> 24) & 255;
     cells[cell]++;
     n++;

@@ -6,15 +6,15 @@
  *  runs of impostors in view */
 export const VEG_HEAD = 256;
 /** floats of the head on the way back: the lists' counts from 0 (model * 4 + rung, then a shrub kind's near and far:
- *  wasm/accra-veg HEAD), then these. Its first `VEG_HEAD_IN` floats carry the camera on the way in */
-export const VEG_H = { thr: 64, shrubThr: 67, visited: 69, ms: 70, bench: 71, runs: 75, plants: 76, blocks: 77, run0: 128 } as const;
+ *  wasm/accra-veg HEAD; 88 of them with thirty kinds), then these from 96. Its first `VEG_HEAD_IN` floats carry the camera on the way in */
+export const VEG_H = { thr: 96, shrubThr: 99, visited: 101, ms: 102, bench: 103, runs: 107, plants: 108, blocks: 109, run0: 128 } as const;
 export const VEG_HEAD_IN = 64, VEG_HEAD_OUT = 128;
 /** runs an answer can carry (three floats each: block, first index byte, indices) */
 export const VEG_RUNS = Math.floor((VEG_HEAD * 4 - VEG_H.run0) / 3);
 
 /** `palm`: the palms' textures (public/veg/palm_bark_*.webp, royal_*.png: the coconut palm's bark, the royal palm's
  *  trunk and crownshaft), where palms have near crowns */
-export interface VegTexWant { base: string; leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; palm?: boolean }
+export interface VegTexWant { base: string; leaf: boolean; leafN: boolean; bark: boolean; barkN: boolean; palm?: boolean; shrub?: boolean; shrubPx?: number }
 
 export type VegRequest =
   /** `caps`: records a model's list may hold on each rung (cards, mid, far, shadow), then a shrub kind's (near, far);
