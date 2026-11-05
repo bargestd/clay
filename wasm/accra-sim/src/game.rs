@@ -168,7 +168,8 @@ impl Sim {
             return None;
         }
         // its way ahead, a place every few metres, along its lane or its turn into the next road
-        let (de, s, lane, off, nd, nl, fd, fl) = (v.de[i], v.s[i], v.lane[i], v.shift[i] + v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i]);
+        // (its lane change carried on ahead: veh.rs shift_at)
+        let (de, s, lane, side_off, nd, nl, fd, fl) = (v.de[i], v.s[i], v.lane[i], v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i]);
         let pull = v.pull[i];
         let len_e = self.g.elen[(de >> 1) as usize];
         let step = (reach / GAME_STEPS as f32).max(1.5);
@@ -177,7 +178,7 @@ impl Sim {
         while m < GAME_STEPS && step * (m + 1) as f32 <= reach + 1e-3 {
             let d = step * (m + 1) as f32;
             let a = if s + d <= len_e || nd == NONE {
-                self.pose(de, (s + d).min(len_e), lane, off, nd, nl, fd, fl, true)
+                self.pose(de, (s + d).min(len_e), lane, self.shift_at(i, d) + side_off, nd, nl, fd, fl, true)
             } else {
                 self.pose(nd, s + d - len_e, nl, pull, NONE, 0, de, lane, true)
             };
@@ -220,21 +221,27 @@ impl Sim {
     /// round someone walking in the road: over the middle when nobody comes the other way within its reach, and once
     /// beside it, on past it whatever comes. The move across its lane it wants (m right of where its lane puts it; left
     /// below 0) and how far ahead the obstacle is; None where it cannot (or need not) go round.
-    pub(crate) fn game_round(&self, i: usize) -> Option<(f32, f32)> {
+    /// `share`: how much of the lane over the middle it will take (0.75 as the rules had it; its mind can choose more)
+    pub(crate) fn game_round(&self, i: usize, share: f32) -> Option<(f32, f32)> {
         let v = &self.v;
         let (de, s, lane, wid, hl, vel) = (v.de[i], v.s[i], v.lane[i], v.wid[i], v.len[i] * 0.5, v.v[i]);
         let e = (de >> 1) as usize;
         if self.g.lanes(de) != 1 || self.g.lanes(de ^ 1) < 1 || lane != 0 {
             return None;
         }
-        let a = self.g.at(e, s);
+        // (its place on the centre line by the way it goes: at(e, s) measured from the edge's start whichever way, and
+        // one going the other way saw the obstacle where the mirrored place put it, metres off on a curve: 4 Nov 2026)
+        let a = self.g.at_de(de, s);
         // (right of the way it goes, and its way)
-        let (tx, ty) = if de & 1 == 0 { (a.tx, a.ty) } else { (-a.tx, -a.ty) };
+        let (tx, ty) = (a.tx, a.ty);
         let (rx, ry) = (ty, -tx);
         let base = self.g.lane_at(de, lane, s) + v.shift[i] + v.pull[i];
         let lw = self.g.lane_w(e);
-        let left_room = (lw * 0.5 - wid * 0.5 - 0.1).max(0.0) + lw * 0.75;
+        let left_room = (lw * 0.5 - wid * 0.5 - 0.1).max(0.0) + lw * share;
         let mut best: Option<(f32, f32)> = None;
+        // (and past on the kerb side, onto the verge a little as on a narrow road: veh.rs oncoming_near)
+        let right_room = (self.g.ehw[e] - (base + wid * 0.5) - 0.15).max(0.0) + 0.6;
+        let mut best_r: Option<(f32, f32)> = None;
         for k in 0..self.gm.n {
             let o = &self.gm.obs[4 + k * OB_REC..4 + (k + 1) * OB_REC];
             if o[7].abs() + o[8].abs() > 0.7 || (o[2] - v.z[i]).abs() > 2.5 {
@@ -253,6 +260,18 @@ impl Sim {
             if (lat - base).abs() > across + wid * 0.5 + 0.5 {
                 continue;
             }
+            // (one standing mostly over the middle and into its lane: past it on the kerb side where there is the room,
+            // with nobody coming to wait for. 4 Nov 2026: one a few centimetres into the lane held a queue for good,
+            // all waiting to go round it over the middle, where it stood)
+            if lat < base {
+                let need_r = lat + across + wid * 0.5 + 0.5 - base;
+                if need_r <= right_room {
+                    if best_r.is_none_or(|b| need_r > b.0) {
+                        best_r = Some((need_r, gap));
+                    }
+                    continue;
+                }
+            }
             // past it on its left with half a metre to spare, if the lane and the middle of the road give room for it
             let need = lat - across - wid * 0.5 - 0.5 - base;
             if need < -left_room {
@@ -266,7 +285,12 @@ impl Sim {
                 best = Some((need, gap));
             }
         }
-        best
+        // (one to go left of and another right of: no way through)
+        match (best, best_r) {
+            (Some(_), Some(_)) => None,
+            (Some(b), None) => Some(b),
+            (None, r) => r,
+        }
     }
 
     /// For someone walking on the carriageway at `s` along road section `e`, `q` right of its centre line (people's

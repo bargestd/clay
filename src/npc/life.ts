@@ -511,7 +511,8 @@ export class StreetLife {
       const d = Math.hypot(dx, dy, dz);
       this.right.setFromMatrixColumn(this.o.camera.matrixWorld, 0);
       // (with the sound bus running its recorded horns are the street worker's: src/workers/sim.worker.ts)
-      if (!this.soundMsg?.sab) this.horn.play(f[e + 3], d, d > 1 ? (dx * this.right.x + dz * this.right.z) / d : 0);
+      // (the voice's low two bits the vehicle's kind, the bits above its pattern: wasm/accra-sim mind.rs horn_voice)
+      if (!this.soundMsg?.sab) this.horn.play(f[e + 3] & 3, d, d > 1 ? (dx * this.right.x + dz * this.right.z) / d : 0, f[e + 3] >> 2);
       c.horns++;
     }
     c.snapMs += (performance.now() - t0 - c.snapMs) * 0.1;

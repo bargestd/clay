@@ -13,6 +13,7 @@ mod crowd;
 mod flow;
 pub mod game;
 pub mod graph;
+mod mind;
 mod out;
 mod park;
 mod ped;
@@ -192,6 +193,8 @@ pub struct Sim {
     pub(crate) cw: crowd::Crowd,
     /// the vehicles heard from the camera (sound.rs)
     pub(crate) snd: sound::Sound,
+    /// the street mind: the decisions' slots, the horns lately, the deadlock search (mind.rs)
+    pub(crate) mind: mind::Brain,
 }
 
 impl Sim {
@@ -308,7 +311,7 @@ impl Sim {
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
             n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
             drv: Vec::with_capacity(crate::out::DRV_CAP),
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap), snd: sound::Sound::new(), g,
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), g,
         }
     }
 

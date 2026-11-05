@@ -163,7 +163,12 @@ function sound(s: Sim, m: WebAssembly.Memory, out: Float32Array, cam: Float32Arr
   for (let k = 0; k < out[H.events]; k++) {
     const e = H.event + k * 4, dx = out[e] - cam[0], dy = out[e + 1] - cam[1], dz = out[e + 2] - cam[2];
     const d = Math.max(0.5, Math.hypot(dx, dy, dz));
-    if (d < 250) bus.shot(SH.horn, 1, d, (dx * rx + dy * ry) / d, (out[e] * 7919 + out[e + 1] * 104729) | 0, 0, out[e + 3]);
+    if (d >= 250) continue;
+    // (the voice's two low bits are the vehicle's kind, those above the pattern its driver chose: wasm/accra-sim
+    // mind.rs horn_voice. A tap; two taps; a long one, as three overlapping)
+    const v = out[e + 3] | 0, kind = v & 3, pattern = v >> 2, pan = (dx * rx + dy * ry) / d, seed = (out[e] * 7919 + out[e + 1] * 104729) | 0;
+    const n = pattern === 0 ? 1 : pattern === 1 ? 2 : 3, gap = pattern === 1 ? 0.28 : 0.3;
+    for (let r = 0; r < n; r++) bus.shot(SH.horn, 1, d, pan, seed + r, r * gap, kind);
   }
 }
 

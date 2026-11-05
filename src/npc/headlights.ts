@@ -281,8 +281,11 @@ export class Headlights {
       for (let t = 0; t < 8; t++) sel[s + t] = f[r + t];
       sel[s + 8] = f[r + 10];
       sel[s + 9] = Math.floor(f[r + 9] / 8) % 64;
-      sel[s + 10] = Math.min(1, Math.max(0, (cutL - d) / fadeL));
-      sel[s + 11] = k < nb ? Math.min(1, Math.max(0, (cutB - d) / fadeB)) : 0;
+      // (its lights flashing to wave another through: the flag word's fraction, wasm/accra-sim mind.rs flashing; the
+      // main beam, twice the light and half again the beam in the air)
+      const fw = f[r + 9], flash = fw - Math.floor(fw) > 0.125;
+      sel[s + 10] = Math.min(1, Math.max(0, (cutL - d) / fadeL)) * (flash ? 2 : 1);
+      sel[s + 11] = k < nb ? Math.min(1, Math.max(0, (cutB - d) / fadeB)) * (flash ? 1.5 : 1) : 0;
     }
     this.n = n;
     this.ox = ox;

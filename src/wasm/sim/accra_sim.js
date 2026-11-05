@@ -203,6 +203,97 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * how often the network for decision `d` chose as the rules would have, and how many choices it made
+     * @param {number} d
+     * @returns {Uint32Array}
+     */
+    mind_agree(d) {
+        const ret = wasm.sim_mind_agree(this.__wbg_ptr, d);
+        var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * asks to be let through posted, and drivers who stopped to let a queue through, since the start
+     * @returns {number}
+     */
+    mind_asks() {
+        const ret = wasm.sim_mind_asks(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * deadlocks broken and decisions made since the start
+     * @returns {number}
+     */
+    mind_broken() {
+        const ret = wasm.sim_mind_broken(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    mind_decided() {
+        const ret = wasm.sim_mind_decided(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    mind_flashes() {
+        const ret = wasm.sim_mind_flashes(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * Set a trained network for decision `d` (NET_LEN weights) and whether it makes the decision; empty weights take it
+     * away. Returns whether it was taken.
+     * @param {number} d
+     * @param {Float32Array} w
+     * @param {boolean} on
+     * @returns {boolean}
+     */
+    mind_net(d, w, on) {
+        const ptr0 = passArrayF32ToWasm0(w, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.sim_mind_net(this.__wbg_ptr, d, ptr0, len0, on);
+        return ret !== 0;
+    }
+    /**
+     * @returns {number}
+     */
+    mind_rec_n() {
+        const ret = wasm.sim_mind_rec_n(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    mind_rec_ptr() {
+        const ret = wasm.sim_mind_rec_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * recording of decisions for training on or off; the ring (REC_CAP records of REC_W floats), how many were
+     * written in all (the newest at (n - 1) % REC_CAP)
+     * @param {boolean} on
+     */
+    mind_record(on) {
+        wasm.sim_mind_record(this.__wbg_ptr, on);
+    }
+    /**
+     * @returns {number}
+     */
+    mind_yield_asked() {
+        const ret = wasm.sim_mind_yield_asked(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    mind_yields() {
+        const ret = wasm.sim_mind_yields(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * @returns {number}
      */
     n_bird_spots() {
@@ -597,6 +688,11 @@ const SimFinalization = (typeof FinalizationRegistry === 'undefined')
 function getArrayF32FromWasm0(ptr, len) {
     ptr = ptr >>> 0;
     return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+function getArrayU32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getUint32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
 }
 
 let cachedFloat32ArrayMemory0 = null;

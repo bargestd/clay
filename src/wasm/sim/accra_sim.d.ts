@@ -64,6 +64,34 @@ export class Sim {
     kx_ptr(): number;
     ky_ptr(): number;
     kz_ptr(): number;
+    /**
+     * how often the network for decision `d` chose as the rules would have, and how many choices it made
+     */
+    mind_agree(d: number): Uint32Array;
+    /**
+     * asks to be let through posted, and drivers who stopped to let a queue through, since the start
+     */
+    mind_asks(): number;
+    /**
+     * deadlocks broken and decisions made since the start
+     */
+    mind_broken(): number;
+    mind_decided(): number;
+    mind_flashes(): number;
+    /**
+     * Set a trained network for decision `d` (NET_LEN weights) and whether it makes the decision; empty weights take it
+     * away. Returns whether it was taken.
+     */
+    mind_net(d: number, w: Float32Array, on: boolean): boolean;
+    mind_rec_n(): number;
+    mind_rec_ptr(): number;
+    /**
+     * recording of decisions for training on or off; the ring (REC_CAP records of REC_W floats), how many were
+     * written in all (the newest at (n - 1) % REC_CAP)
+     */
+    mind_record(on: boolean): void;
+    mind_yield_asked(): number;
+    mind_yields(): number;
     n_bird_spots(): number;
     n_parking(): number;
     n_points(): number;
@@ -192,6 +220,17 @@ export interface InitOutput {
     readonly sim_kx_ptr: (a: number) => number;
     readonly sim_ky_ptr: (a: number) => number;
     readonly sim_kz_ptr: (a: number) => number;
+    readonly sim_mind_agree: (a: number, b: number) => [number, number];
+    readonly sim_mind_asks: (a: number) => number;
+    readonly sim_mind_broken: (a: number) => number;
+    readonly sim_mind_decided: (a: number) => number;
+    readonly sim_mind_flashes: (a: number) => number;
+    readonly sim_mind_net: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly sim_mind_rec_n: (a: number) => number;
+    readonly sim_mind_rec_ptr: (a: number) => number;
+    readonly sim_mind_record: (a: number, b: number) => void;
+    readonly sim_mind_yield_asked: (a: number) => number;
+    readonly sim_mind_yields: (a: number) => number;
     readonly sim_n_bird_spots: (a: number) => number;
     readonly sim_n_parking: (a: number) => number;
     readonly sim_n_points: (a: number) => number;
@@ -232,8 +271,8 @@ export interface InitOutput {
     readonly sim_wy_ptr: (a: number) => number;
     readonly sim_wz_ptr: (a: number) => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_start: () => void;
 }
 

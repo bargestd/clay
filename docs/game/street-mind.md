@@ -4,7 +4,10 @@ Kobina, 27 Oct 2026: "I want a more intelligent street life (like real humans)."
 a weird jump getting out of a vehicle, starting on the road and being knocked down, inconsistent honking, traffic
 stopping for him and staying stopped, deadlocks, people not noticing a vehicle coming or someone knocked down, drivers
 not noticing an accident ("they all just stop and never go again"), "and several other": the rest is for us to fill
-in. Nothing here is built yet.
+in. Step 1 was built on 4 Nov 2026, as rules with a slot a trained network can take for any one decision (his
+choice): `wasm/accra-sim/src/mind.rs`; what, why and the numbers are in `docs/worklog/street-mind-session.md`. On
+one-lane roads an oncoming driver may stop and flash a queue stuck behind the player through (drawn: the head lamps).
+The deadlock breaker is built but off (it measured worse).
 
 ## His answers (27 Oct 2026)
 

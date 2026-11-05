@@ -337,7 +337,11 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           float P = mod(aPM.x, 32.0);
           vec3 c = aCol.rgb * aCol.rgb;
           vec3 paint = unpackRGB(lM.x);
-          bool brake = mod(lFl, 2.0) > 0.5, taxi = mod(floor(lFl * 0.5), 2.0) > 0.5, night = lFl > 3.5;${tex ? /* glsl */ `
+          bool brake = mod(lFl, 2.0) > 0.5, taxi = mod(floor(lFl * 0.5), 2.0) > 0.5, night = lFl > 3.5;
+          // (flashing its lights to wave another through, Kobina's "go ahead": the flag word's fraction, a quarter while
+          // they are lit; wasm/accra-sim mind.rs flashing. By day the lamps lit as they are at night and more; at night,
+          // when they are lit already, the main beam: a wider bloom off the lens)
+          bool flash = fract(lM.y) > 0.125;${tex ? /* glsl */ `
           vec2 lUv = aUv;
           bool lTex = aUv.x + aUv.y > 0.0 && !(aUv.x > 0.99998 && aUv.y < 0.00025);   // (x at 1, y a slot: a material's mark, not the atlas)
           if (lTex) c = vec3(1.0);                             // the atlas's colour, under the vertex's shade
@@ -366,7 +370,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           }
           else if (P < 5.5) rough = 0.95;
           else if (P < 6.5) rough = 0.62;
-          else if (P < 7.5) { c = lensOf(c, vec3(0.9, 0.91, 0.93)); rough = 0.2; glow = night ? 7.0 : 0.0; }
+          else if (P < 7.5) { c = lensOf(c, vec3(0.9, 0.91, 0.93)); rough = 0.2; glow = flash ? (night ? 24.0 : 14.0) : night ? 7.0 : 0.0; }
           else if (P < 8.5) { c = lensOf(c, vec3(0.6, 0.04, 0.03)); rough = 0.3; glow = brake ? 6.0 : night ? 1.4 : 0.0; }
           else if (P < 9.5) { c = vec3(0.012, 0.016, 0.02); rough = 0.05; }   // a door mirror's glass: dark glass here, a mirror with the finish (vehicleLook.ts)
           else if (P > 12.5 && P < 13.5) {

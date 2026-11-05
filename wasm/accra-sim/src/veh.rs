@@ -11,13 +11,16 @@ pub const VF_BRAKE: u8 = 1;
 pub const VF_TAXI: u8 = 2;
 
 /// why a vehicle is holding back
-const C_FREE: u8 = 0;
-const C_CAR: u8 = 1;
-const C_SIGNAL: u8 = 2;
-const C_GIVE_WAY: u8 = 3;
-const C_PERSON: u8 = 4;
+pub(crate) const C_FREE: u8 = 0;
+pub(crate) const C_CAR: u8 = 1;
+pub(crate) const C_SIGNAL: u8 = 2;
+pub(crate) const C_GIVE_WAY: u8 = 3;
+pub(crate) const C_PERSON: u8 = 4;
 /// a trotro at a stop: standing, and meant to be
-const C_DWELL: u8 = 5;
+pub(crate) const C_DWELL: u8 = 5;
+/// waiting for room beyond the junction (a vehicle standing there): a rule more than a body in the way, the link of a
+/// deadlock the breaker gives the go to first (mind.rs)
+pub(crate) const C_BOX: u8 = 6;
 /// cells of the grid vehicles are found through when one is in another's way off its own lane (m)
 pub const VCELL: f32 = 12.0;
 /// how far from a junction its turns reach along a road (the arcs' radius is 7 m at most), with a little to spare
@@ -138,6 +141,24 @@ pub struct Vehicles {
     /// ahead of where it is), and the step it was worked out in (plus one: 0 never)
     pub path: Vec<[f32; PATH_K * 5]>,
     pub path_at: Vec<u32>,
+    /// the street mind (mind.rs): its driver's nature (boldness, patience, kindness, curiosity: a byte each); the horn
+    /// it has sounded so far while held up (mind::H_*); until when it has chosen to go round what holds it, how much of
+    /// the lane over the middle it will take for that and the gap into another lane it will take (as a share of the
+    /// usual); until when the deadlock breaker has given it the go; when it last flashed its lights to let another
+    /// through; and whether something of the game's is what holds it back
+    pub nat: Vec<u32>,
+    pub horn_s: Vec<u8>,
+    pub round_t: Vec<f32>,
+    pub round_k: Vec<f32>,
+    pub gap_k: Vec<f32>,
+    pub go_t: Vec<f32>,
+    pub flash_t: Vec<f32>,
+    pub gheld: Vec<bool>,
+    /// letting a queue through (mind.rs yield_hold): the ask it stops for (its slot plus one; 0 none), since when, and
+    /// the last ask it decided on (each once)
+    pub yield_k: Vec<u8>,
+    pub yield_t: Vec<f32>,
+    pub ask_seen: Vec<u32>,
 }
 
 impl Vehicles {
@@ -153,6 +174,8 @@ impl Vehicles {
             lc0: f(), lc_p: vec![1.0; cap], lc_len: vec![20.0; cap], lc_from: vec![NO_LANE; cap], pull_k: f(), dodge: f(), dodge_k: f(), lat_k: f(),
             halt: vec![-1.0; cap], halt_k: u(), dwell: f(), opp: u(), spin: f(), steer: f(), side: vec![0; cap], jam: f(), pushed: vec![false; cap], waved: vec![-10.0; cap],
             path: vec![[0.0; PATH_K * 5]; cap], path_at: vec![0; cap],
+            nat: vec![0; cap], horn_s: b(), round_t: vec![-1.0; cap], round_k: f(), gap_k: vec![1.0; cap], go_t: vec![-1.0; cap],
+            flash_t: vec![-10.0; cap], gheld: vec![false; cap], yield_k: b(), yield_t: f(), ask_seen: vec![0; cap],
         }
     }
     fn alloc(&mut self) -> Option<usize> {
@@ -659,14 +682,27 @@ impl Sim {
     }
 
     /// Whether nobody comes the other way on its road within `ahead` metres (and what closes on it in three seconds)
+    /// (One standing to let it through, and all behind it, are not coming: mind.rs yield_hold)
     pub(crate) fn oncoming_clear(&self, de: u32, s: f32, ahead: f32, vel: f32) -> bool {
         let od = de ^ 1;
         let len = self.g.elen[(de >> 1) as usize];
+        let mut wall = f32::MAX;
+        if self.t <= self.mind.ask_live {
+            let (mut j, mut guard) = (self.de_tail[od as usize], 0);
+            while j != NONE && guard < 16 {
+                let ju = j as usize;
+                if self.v.yield_k[ju] != 0 && self.v.v[ju] < 0.6 {
+                    wall = wall.min(len - self.v.s[ju] - s - self.v.len[ju] * 0.5);
+                }
+                j = self.v.ahead[ju];
+                guard += 1;
+            }
+        }
         let (mut j, mut guard) = (self.de_tail[od as usize], 0);
         while j != NONE && guard < 16 {
             let ju = j as usize;
             let d = len - self.v.s[ju] - s;
-            if d > -self.v.len[ju] && d < ahead + (vel + self.v.v[ju]) * 3.0 {
+            if d > -self.v.len[ju] && d < ahead + (vel + self.v.v[ju]) * 3.0 && d - self.v.len[ju] * 0.5 < wall - 0.5 {
                 return false;
             }
             j = self.v.ahead[ju];
@@ -681,10 +717,24 @@ impl Sim {
     pub(crate) fn path_reach(&self, i: usize) -> f32 {
         let v = &self.v;
         let (de, nd, half) = (v.de[i], v.next_de[i], v.len[i] * 0.5);
-        let reach = if v.jam[i] >= 9.0 { 1.0 } else { 3.0 + v.v[i] * 1.1 };
+        let reach = if v.jam[i] >= 9.0 * crate::mind::jam_k(v.nat[i]) { 1.0 } else { 3.0 + v.v[i] * 1.1 };
         let dist_end = self.g.elen[(de >> 1) as usize] - v.s[i];
         let through = if nd != NONE && self.g.de_ctl[de as usize] & 1 != 0 && dist_end < half + 9.0 { dist_end + self.blend_r(de, nd) + 1.0 } else { 0.0 };
         reach.max(through)
+    }
+
+    /// What will be left of vehicle `i`'s lane change `d` metres further on (m right of its lane's middle): the
+    /// minimum-jerk curve it is on, carried on ahead (its path held at the shift it has now, one that began a change
+    /// close behind something in the lane it left saw that still in its way, stood half across both lanes, and held
+    /// up both: 4 Nov 2026, the queue behind the player's car on roads of two lanes)
+    #[inline]
+    pub(crate) fn shift_at(&self, i: usize, d: f32) -> f32 {
+        let v = &self.v;
+        if v.lc_p[i] >= 1.0 {
+            return v.shift[i];
+        }
+        let p = (v.lc_p[i] + d / v.lc_len[i]).min(1.0);
+        v.lc0[i] * (1.0 - p * p * p * (10.0 + p * (6.0 * p - 15.0)))
     }
 
     /// Its path ahead this step (PATH_K places over its path_reach, metres ahead of its middle), along its lane or its
@@ -696,13 +746,13 @@ impl Sim {
         }
         let reach = self.path_reach(i);
         let v = &self.v;
-        let (de, s, lane, off, nd, nl, fd, fl) = (v.de[i], v.s[i], v.lane[i], v.shift[i] + v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i]);
+        let (de, s, lane, side_off, nd, nl, fd, fl) = (v.de[i], v.s[i], v.lane[i], v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i]);
         let len_e = self.g.elen[(de >> 1) as usize];
         let mut out = [0.0f32; PATH_K * 5];
         for (k, f) in PATH_AT.iter().enumerate() {
             let d = reach * f;
             let a = if s + d <= len_e || nd == NONE {
-                self.pose(de, (s + d).min(len_e), lane, off, nd, nl, fd, fl, true)
+                self.pose(de, (s + d).min(len_e), lane, self.shift_at(i, d) + side_off, nd, nl, fd, fl, true)
             } else {
                 // (into the next road: from this one, its lane there, the next after it not chosen yet)
                 self.pose(nd, s + d - len_e, nl, v.pull[i], NONE, 0, de, lane, true)
@@ -867,6 +917,16 @@ impl Sim {
         v.side[i] = 0;
         v.pushed[i] = false;
         v.waved[i] = -10.0;
+        v.nat[i] = crate::mind::nature(seed, kind == M_MOTO, kind == M_TROTRO);
+        v.horn_s[i] = 0;
+        v.round_t[i] = -1.0;
+        v.round_k[i] = 0.0;
+        v.gap_k[i] = 1.0;
+        v.go_t[i] = -1.0;
+        v.flash_t[i] = -10.0;
+        v.gheld[i] = false;
+        v.yield_k[i] = 0;
+        v.ask_seen[i] = 0;
         let _ = fl;
         self.link_sorted(i);
         self.choose_next(i);
@@ -974,6 +1034,10 @@ impl Sim {
         let now = self.t;
         let far2 = (self.cfg.veh_radius * 1.18).powi(2);
         let (cx, cy) = (self.cam.x + self.cam.vx * 1.5, self.cam.y + self.cam.vy * 1.5);
+        // (once a second, deadlocks found and broken: mind.rs)
+        if self.step_no % 20 == 7 {
+            self.break_deadlocks();
+        }
         self.build_vgrid();
         for i in 0..self.v.hi {
             if !self.v.alive[i] {
@@ -1039,6 +1103,11 @@ impl Sim {
             // the vehicle it is held by, if any: a queue is only stuck when its head is
             let mut lead = NONE;
             let jam = self.v.jam[i];
+            // (each driver's own patience, as a share of the rules' thresholds of getting nowhere: mind.rs jam_k; and
+            // the go the deadlock breaker has given it: first where two are in each other's way, creeping through what
+            // gap there is. Given more, through the junction's rules into a full box, it gridlocked the next junction)
+            let jn = jam / crate::mind::jam_k(self.v.nat[i]);
+            let breaking = now < self.v.go_t[i];
             // (where a squeeze presses this road's lanes into one file, whoever is ahead is in the way, whatever its lane)
             let sq_here = self.g.esq[e] < NO_SQ;
             // (one changing lane is in both while it is still half in the one it left: those behind in that lane keep
@@ -1047,7 +1116,12 @@ impl Sim {
             while j != NONE && guard < 12 {
                 let ju = j as usize;
                 let straddles = self.v.lc_p[ju] < 1.0 && self.v.lc_from[ju] == lane && self.v.shift[ju].abs() > STRADDLE;
-                if self.v.lane[ju] == lane || self.v.lane[ju] == from || straddles || (sq_here && self.g.lane_gap(de, self.v.s[ju]) < TIGHT) {
+                // (the one ahead in the lane it is leaving: only if its change will not have taken it clear of that one by
+                // the time it gets there; held behind it regardless, one a few metres behind a car standing there never
+                // moved, so never got across)
+                let in_from = from != NO_LANE && self.v.lane[ju] == from
+                    && self.shift_at(i, (self.v.s[ju] - self.v.len[ju] * 0.5 - front).max(0.0)).abs() > STRADDLE;
+                if self.v.lane[ju] == lane || in_from || straddles || (sq_here && self.g.lane_gap(de, self.v.s[ju]) < TIGHT) {
                     let before = acc;
                     hold(self.v.s[ju] - self.v.len[ju] * 0.5 - front, vel - self.v.v[ju], 1.8, C_CAR, j, &mut acc, &mut cause, &mut by);
                     if acc < before { lead = j }
@@ -1076,6 +1150,8 @@ impl Sim {
             }
             // (and whether there is room for it beyond the junction: it does not enter a box it cannot leave)
             let (mut box_full, mut box_tight) = (false, false);
+            // (and whom it waits on there: the deadlock breaker follows who holds back whom)
+            let mut box_who = NONE;
             if nd != NONE && dist_end < 90.0 {
                 let nl = self.v.next_lane[i];
                 let mut j = self.de_tail[nd as usize];
@@ -1086,6 +1162,7 @@ impl Sim {
                     if (self.v.lane[ju] == nl || (self.g.esq[(nd >> 1) as usize] < NO_SQ && self.g.lane_gap(nd, self.v.s[ju]) < TIGHT)) && ju != i {
                         let room = self.v.s[ju] - self.v.len[ju] * 0.5;
                         box_full = room < half * 2.0 + 2.0 && self.v.v[ju] < 1.5;
+                        box_who = j;
                         box_tight = room < half * 2.0 + 4.0 && self.v.v[ju] < 3.0;
                         if !led {
                             let before = acc;
@@ -1149,8 +1226,12 @@ impl Sim {
                     // on with no time to clear the line was a red run)
                     let need = vel * vel / (2.0 * dist.max(0.05));
                     let amber_stop = asp == 1 && (need < 3.2 || ((dist + 0.8) / vel.max(0.1) > left && need < 7.0));
-                    if asp == 0 || amber_stop || box_full {
+                    if asp == 0 || amber_stop {
                         hold(dist.max(0.0), vel, 0.6, C_SIGNAL, NONE, &mut acc, &mut cause, &mut by);
+                    } else if box_full {
+                        // (a green light with no room beyond: waiting on the vehicle there, not on the light, so that
+                        // standing there counts as getting nowhere)
+                        hold(dist.max(0.0), vel, 0.6, C_BOX, box_who, &mut acc, &mut cause, &mut by);
                     }
                 }
             }
@@ -1203,7 +1284,7 @@ impl Sim {
                         // and does not drive into a junction it cannot leave: a queue stops short of the side road's
                         // mouth and the gap in the median, so that what turns there is not driven through
                         if box_full && dstop > 0.5 {
-                            hold(dstop, vel, 0.8, C_CAR, NONE, &mut acc, &mut cause, &mut by);
+                            hold(dstop, vel, 0.8, C_BOX, box_who, &mut acc, &mut cause, &mut by);
                         }
                     } else {
                         let fresh = self.step_no.wrapping_sub(self.n_prio_step[n]) <= 1;
@@ -1212,7 +1293,7 @@ impl Sim {
                         // pushed in, or stopped on the ring, held up the ring behind it, and the ring was what it waited on)
                         let into_ring = fl & F_ROUNDABOUT == 0 && self.g.eflags[(nd >> 1) as usize] & F_ROUNDABOUT != 0;
                         let clear = clear || now - self.v.waved[i] < 0.6;
-                        let patient = jam < 14.0 || into_ring;
+                        let patient = jn < 14.0 || into_ring;
                         // (across the line with the junction its own, it goes through with it: the main road brakes for
                         // whoever is crossing)
                         let go = (!live || mine) && (clear || !patient || (mine && dstop < 0.5))
@@ -1249,7 +1330,7 @@ impl Sim {
             }
             // ---- a left turn waits for the traffic coming the other way
             let opp = self.v.opp[i];
-            if opp != NONE && jam < 10.0 {
+            if opp != NONE && jn < 10.0 {
                 let n = self.g.end_node(de) as usize;
                 let dstop = len_e - self.g.nrad[n].min(len_e * 0.5) - front;
                 let h = self.de_head[opp as usize];
@@ -1268,10 +1349,10 @@ impl Sim {
             // other's way the one in the lower slot goes.
             // Getting nowhere for 9 s it stops giving room and only keeps from touching (it creeps through what gap
             // there is); after 40 s in view, as the last resort, it goes regardless (out of view it has been taken away)
-            let pushing = jam >= 40.0;
+            let pushing = jn >= 40.0;
             self.v.pushed[i] = pushing;
             if !pushing {
-                let contact = jam >= 9.0;
+                let contact = jn >= 9.0 || breaking;
                 let (fe, fnn) = (self.v.fe[i], self.v.fn_[i]);
                 let (margin, s0) = if contact { (0.2, 0.3) } else { (0.4, 0.8) };
                 let path_reach = self.path_reach(i);
@@ -1347,7 +1428,8 @@ impl Sim {
                                 // into each other, 396 to 440 and 88 to 151 at two places in 300 s)
                                 let ci = committed(s, len_e, half, self.v.from_de[i]);
                                 let cj = committed(sj, self.g.elen[(dej >> 1) as usize], hlj, self.v.from_de[j]);
-                                if ci > cj || (ci == cj && i < j) {
+                                // (and one given the go to break a deadlock goes first)
+                                if breaking || ci > cj || (ci == cj && i < j) {
                                     // (measured: letting it squeeze by only as far as a little closer than it would choose
                                     // left as many pairs stuck, and more vehicles in each other, as it going on)
                                     continue;
@@ -1374,9 +1456,13 @@ impl Sim {
             // ---- the game's player, its vehicles and whoever it has knocked down (game.rs): in its way along its path,
             // held back for as for a car, at their speed along it (and gone round where the road has another lane)
             let mut game_held = false;
+            // (and how far it is from what of the game's holds it: a lane change round it must be short enough to clear it)
+            let mut game_gap = f32::MAX;
             // (standing in its lane on a road of one lane each way, gone round over the middle at a crawl when nobody
             // comes, as for someone walking in the road: game.rs game_round)
-            let game_pass = if self.gm.n > 0 { self.game_round(i) } else { None };
+            // (how much of the lane over the middle it takes: a quarter less than all of it, or what its mind chose)
+            let share = if now < self.v.round_t[i] { self.v.round_k[i] } else { 0.75 };
+            let game_pass = if self.gm.n > 0 { self.game_round(i, share) } else { None };
             if let Some((_, gap)) = game_pass {
                 let cap = 3.0 + gap.max(0.0) * 0.3;
                 if vel > cap {
@@ -1392,6 +1478,7 @@ impl Sim {
                     let before = acc;
                     hold(gap, vel - va, 2.0, C_CAR, NONE, &mut acc, &mut cause, &mut by);
                     game_held = acc < before && va < 1.5;
+                    game_gap = gap;
                     if acc < -3.4 && vel > 3.5 && now > self.v.honk_t[i] && now - self.last_honk > 2.5 {
                         self.v.honk_t[i] = now + 5.0 + 9.0 * self.rng.f();
                         if self.rng.f() < 0.4 {
@@ -1400,6 +1487,18 @@ impl Sim {
                         }
                     }
                 }
+            }
+            self.v.gheld[i] = game_held;
+            // ---- asking to be let through, and letting through (mind.rs): one waiting to go round, or going round,
+            // something of the game's in its lane on a road of one lane each way asks those coming the other way; one
+            // of those may stop short of it and flash them through
+            if self.gm.n > 0 && now < self.v.round_t[i] && lane == 0 && self.g.lanes(de) == 1 && self.g.lanes(de ^ 1) >= 1 {
+                if let Some(far) = self.game_far_end(i) {
+                    self.ask_through(i, far);
+                }
+            }
+            if let Some(gap) = self.yield_hold(i, front, vel) {
+                hold(gap, vel, 0.5, C_GIVE_WAY, NONE, &mut acc, &mut cause, &mut by);
             }
             // ---- a trotro pulling in at a stop, waiting there, and off again
             let mut pulling = false;
@@ -1433,6 +1532,14 @@ impl Sim {
             let want = ((kerb - self.v.pull[i]) * 0.2).clamp(-0.12, 0.12);
             self.v.pull_k[i] += (want - self.v.pull_k[i]).clamp(-0.03 * ds, 0.03 * ds);
             self.v.pull[i] += self.v.pull_k[i] * ds;
+            // (stuck half across behind what it is going round, the rest of the change is made short, as a driver at a
+            // crawl turns the wheel hard: begun a few metres behind it over the 18 m a change takes at least, it could
+            // not get clear of it, and stood across both lanes)
+            if self.v.lc_p[i] < 1.0 && vel < 1.0 && self.v.lc_len[i] > 6.0 && self.v.shift[i].abs() > 0.5 && (game_held || self.v.jam[i] > 2.0) {
+                self.v.lc0[i] = self.v.shift[i];
+                self.v.lc_p[i] = 0.0;
+                self.v.lc_len[i] = 5.5;
+            }
             // what is left of a lane change: the minimum-jerk curve, s(p) = 10p^3 - 15p^4 + 6p^5, over its length
             let mut lc_k = 0.0;
             if self.v.lc_p[i] < 1.0 {
@@ -1459,12 +1566,14 @@ impl Sim {
                 for_turn = false;
             }
             let nd = self.v.next_de[i];
+            let decided = now < self.v.round_t[i];
             if lanes_here >= 2 && (self.step_no as usize + i) % 12 == 0 && self.v.shift[i].abs() < 0.3 && s > 12.0 && self.v.halt[i] < 0.0
-                && (dist_end > 45.0 || (for_turn && dist_end > ARC + 2.0))
+                && (dist_end > if decided { 20.0 } else { 45.0 } || (for_turn && dist_end > ARC + 2.0))
             {
                 let slow = lead != NONE && cause == C_CAR && self.v.v[lead as usize] < v0 * 0.65 && vel < v0 * 0.85;
                 // (held by something of the game's standing in its lane: out round it, into any gap worth having)
-                let round = game_held && vel < v0 * 0.85;
+                // (or round whatever it is its mind chose to go round, the queue too: mind.rs think_held)
+                let round = (game_held || decided) && vel < v0 * 0.85;
                 let slow = slow || round;
                 let dir: i32 = if for_turn { if turn_lane < lane as i32 { -1 } else { 1 } }
                     else if turn_lane >= 0 { 0 }                    // in its lane for the turn: it stays there
@@ -1487,7 +1596,11 @@ impl Sim {
                     let (mut j, mut guard) = (self.v.behind[i], 0);
                     while j != NONE && guard < 10 {
                         let ju = j as usize;
-                        if self.v.lane[ju] == tl {
+                        // (not one standing behind it half across, still in this lane: changing out of it, that one has
+                        // not yet got to the lane this one would go to, and taking it for in the way there, each waited
+                        // on the other)
+                        let still_here = self.v.lc_from[ju] == lane && self.v.lc_p[ju] < 1.0 && self.v.shift[ju].abs() > STRADDLE && self.v.v[ju] < 0.5;
+                        if self.v.lane[ju] == tl && !still_here {
                             gb = s - half - self.v.s[ju] - self.v.len[ju] * 0.5;
                             vb = self.v.v[ju];
                             break;
@@ -1497,8 +1610,16 @@ impl Sim {
                     }
                     // (for a turn any gap that takes it will do; to pass, only one worth having)
                     let better = if for_turn { true } else if round { ga > 12.0 } else if slow { va > self.v.v[lead as usize] + 1.0 || ga > 35.0 } else { ga > 45.0 };
-                    let (need_a, need_b) = if for_turn { (2.5 + vel * 0.5, 2.5 + vb * 0.6) } else { (5.0 + vel * 0.9, 4.0 + vb * 0.9) };
-                    if better && ga > need_a && gb > need_b {
+                    // (the gap it takes to go round is its own: the timid want more, the bold take less)
+                    let gk = if decided && !for_turn { self.v.gap_k[i] } else { 1.0 };
+                    let (need_a, need_b) = if for_turn { (2.5 + vel * 0.5, 2.5 + vb * 0.6) } else { ((5.0 + vel * 0.9) * gk, (4.0 + vb * 0.9) * gk) };
+                    // (round something standing close ahead in this lane: a change short enough to clear it, sharper the
+                    // closer, and none at all where there is not the room to turn out)
+                    // (the game's gap is found in steps of a metre and a half, so read as the most it could be)
+                    let room = if !(slow || round) || for_turn { f32::MAX } else if game_held { game_gap + 1.4 } else if lead != NONE && self.v.lane[lead as usize] == lane {
+                        self.v.s[lead as usize] - self.v.len[lead as usize] * 0.5 - front
+                    } else { f32::MAX };
+                    if better && ga > need_a && gb > need_b && room > 2.5 && !self.game_blocks_lane(i, tl, need_a + half + 6.0, half + 4.0) {
                         let old = self.g.lane_at(de, lane, s);
                         self.v.lane[i] = tl;
                         self.v.shift[i] += old - self.g.lane_at(de, tl, s);
@@ -1507,6 +1628,9 @@ impl Sim {
                         self.v.lc0[i] = self.v.shift[i];
                         self.v.lc_p[i] = 0.0;
                         self.v.lc_len[i] = (10.0 + 2.4 * vel).clamp(18.0, 55.0).min((dist_end - ARC - 2.0).max(10.0));
+                        if room < 20.0 {
+                            self.v.lc_len[i] = self.v.lc_len[i].min((room * 1.6).max(if room < 3.5 { 4.5 } else { 5.5 }));
+                        }
                         self.v.lc_from[i] = lane;
                         // going straight on, it comes out beyond the junction in the lane it is in now (left as it
                         // was, its turn there ran across the lane it had just left)
@@ -1634,11 +1758,20 @@ impl Sim {
             // standing where it should not have to: not at a red light, and not in a queue whose head is at one
             let held = nv < 0.25 && match cause {
                 C_SIGNAL | C_FREE | C_DWELL => false,
-                C_CAR => lead != NONE && self.v.still[lead as usize] > 0.0,
+                // (behind one itself held, or in its way; and behind something of the game's standing: that counted as
+                // nothing, so the car behind the player's waited for good, and the queue behind it too)
+                C_CAR | C_BOX => game_held || (lead != NONE && self.v.still[lead as usize] > 0.0) || (by != NONE && self.v.still[by as usize] > 0.0),
                 _ => true,
             };
             self.v.still[i] = if held { self.v.still[i] + dt } else { 0.0 };
             self.v.jam[i] = if nv > 1.5 { 0.0 } else if held { jam + dt } else { jam };
+            // ---- its mind (mind.rs): held up, it thinks every half second whether to sound the horn and how, and
+            // whether to go round; under way again, the horn is put away
+            if held && self.v.jam[i] > 1.0 && (self.step_no as usize + i) % 10 == 0 {
+                self.think_held(i);
+            } else if nv > 4.0 {
+                self.v.horn_s[i] = 0;
+            }
             // the horn, rarely: someone made it brake hard, or stands in its way
             if cause == C_PERSON && person != NONE && now > self.v.honk_t[i] && now - self.last_honk > 2.5 {
                 let hard = acc < -3.4 && vel > 3.5;
@@ -1697,11 +1830,17 @@ impl Sim {
     }
 
     fn honk(&mut self, i: usize) {
+        self.honk_as(i, crate::mind::H_TAP);
+    }
+
+    /// the horn in one of its patterns (mind.rs H_*), heard by the mind's ear (no other within earshot just after)
+    pub(crate) fn honk_as(&mut self, i: usize, pattern: u8) {
         self.honks += 1;
+        self.mind.heard(self.v.x[i], self.v.y[i], self.t);
         if self.n_events < 8 {
             let k = self.v.kind[i];
             let voice = if k == M_MOTO { 2.0 } else if k == M_TRUCK || k == M_BUS { 1.0 } else if k == M_TROTRO { 3.0 } else { 0.0 };
-            self.events[self.n_events] = [self.v.x[i], self.v.y[i], self.v.z[i] + 1.0, voice];
+            self.events[self.n_events] = [self.v.x[i], self.v.y[i], self.v.z[i] + 1.0, crate::mind::horn_voice(voice, pattern)];
             self.n_events += 1;
         }
     }

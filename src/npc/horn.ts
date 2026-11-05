@@ -12,6 +12,10 @@ const VOICE: readonly { f: [number, number]; type: OscillatorType; taps: number[
   { f: [466, 587], type: 'sawtooth', taps: [0, 0.2, 0.4], len: 0.13 },
 ];
 
+/** the same voices in their drivers' other patterns (wasm/accra-sim mind.rs): two taps, and a long one */
+const TWO = VOICE.map((v) => ({ ...v, taps: [0, 0.28] }));
+const LONG = VOICE.map((v) => ({ ...v, taps: [0], len: 1.3 }));
+
 export class Horn {
   private ctx: AudioContext | null = null;
   played = 0;
@@ -27,14 +31,15 @@ export class Horn {
     addEventListener('keydown', wake, { passive: true });
   }
 
-  /** a horn `dist` metres away, `pan` from -1 (left of the view) to 1 (right) */
-  play(voice: number, dist: number, pan: number): void {
+  /** a horn `dist` metres away, `pan` from -1 (left of the view) to 1 (right); `pattern` its driver's (wasm/accra-sim
+   *  mind.rs): 0 the voice's own tap, 1 two taps, 2 a long one */
+  play(voice: number, dist: number, pan: number, pattern = 0): void {
     const ctx = this.ctx;
     this.played++;
     if (!ctx || ctx.state !== 'running' || !soundOn()) return;
     const level = 0.5 / (1 + (dist / 40) ** 2);
     if (level < 0.004) return;
-    const v = VOICE[Math.max(0, Math.min(VOICE.length - 1, Math.round(voice)))];
+    const v = (pattern === 1 ? TWO : pattern === 2 ? LONG : VOICE)[Math.max(0, Math.min(VOICE.length - 1, Math.round(voice)))];
     const out = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';

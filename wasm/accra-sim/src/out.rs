@@ -131,7 +131,10 @@ impl Sim {
                     o[6] = -(v.y[i] - oy);
                     o[7] = h;
                     o[8] = v.col[i];
-                    o[9] = (v.flags[i] & 3) as f32 + night + v.model[i] as f32 * 8.0;
+                    // (and a quarter on it while its lights flash: every reader takes the word's whole bits, mod 8, by 8
+                    // or by 512, and none of them the fraction: mind.rs flashing)
+                    o[9] = (v.flags[i] & 3) as f32 + night + v.model[i] as f32 * 8.0
+                        + if crate::mind::flashing(if crate::mind::FLASH_ALL { (self.t + i as f32 * 0.37) % 2.0 } else { self.t - v.flash_t[i] }) { 0.25 } else { 0.0 };
                     // the climb and the steering in one number (whole part: the slope in 4000ths about 2000; fraction: the
                     // steering about a half), then how far the wheels have turned
                     o[10] = ((v.slope[i] + 0.5) * 4000.0).round().clamp(0.0, 4000.0) + (v.steer[i] / 1.4 + 0.5).clamp(0.002, 0.998);
