@@ -194,3 +194,12 @@ Bench flight / in-game frame A/B: not run (no Playwright Chromium here; the pane
   with the direction fix, the share and the kerb-side pass, and `game_ahead`'s `shift_at`), `sim.worker.ts`,
   `life.ts` and the rebuilt `src/wasm/sim`. Commit through a temporary index with only these hunks, and build the
   wasm from the staged Rust.
+
+## 5 Nov 2026: committed
+
+Kobina: "Yes, commit it". Committed as 51461d7 through a temporary index: this session's whole files, and only its
+hunks of game.rs (game_ahead's shift_at, game_round's share, direction and kerb-side pass), sim.worker.ts (horn
+patterns), life.ts (the horn's pattern) and materials.ts (the flash). The game session's hunks in those files stay in
+the working tree. src/wasm/sim in the commit was built from the staged Rust in a scratch export; there `cargo test`
+passed (4), every example built (and mindcheck with `--cfg mind`), `tsc --noEmit` passed, and mindcheck blocked ran.
+The working tree's src/wasm/sim is still the build of the whole working tree, which the game runs.
