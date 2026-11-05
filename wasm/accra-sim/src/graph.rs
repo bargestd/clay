@@ -20,7 +20,11 @@ pub const NO_SIG: u16 = 0xFFFF;
 pub const PENDING: u32 = u32::MAX - 1;
 /// metres between the stations of a height profile, and the floats the profiles of the roads in use may take
 pub const PSTEP: f32 = 4.0;
-const PROF_FLOATS: usize = 800_000;
+/// a raised sidewalk's top over the road, the ground the road lies on (m): src/gen/roadKinds.ts SIDEWALK_UP, under the
+/// kerb's 0.15
+pub const SIDEWALK_UP: f32 = 0.13;
+/// (three floats a station: the left edge, the right edge, the centre line)
+const PROF_FLOATS: usize = 1_200_000;
 /// cells of the edge and bird grids, and of the grid of standing spots (m)
 pub const CELL: f32 = 128.0;
 /// a squeeze's samples are this far apart along a road (m)
@@ -165,7 +169,8 @@ pub struct Graph {
     /// height of a deck's surface at its points (from the file); NaN where the road lies on the ground
     pub pz: Vec<f32>,
     /// Height profiles: for a road in use, the surface's height every PSTEP metres along it at its left and its right
-    /// edge (sidewalks included), taken by the host from the terrain as drawn, so wheels and feet meet the ground on
+    /// edge (sidewalks included) and on its centre line, three a station, taken by the host from the ground as the
+    /// terrain draws it (the roads lie on it: src/gen/terrainSampler.ts MeshGround), so wheels and feet meet it on
     /// rises between far-apart corner points and on cross slopes. `eprof`: where an edge's profile starts in `prof`
     /// (NONE = not asked for, PENDING = asked). Asked for as roads come into range; a fixed arena, started again when full.
     pub eprof: Vec<u32>,
@@ -178,6 +183,8 @@ pub struct Graph {
     pub sq: Vec<f32>,
     pub prof: Vec<f32>,
     pub prof_used: usize,
+    /// each edge's box, its reach included (west, south, east, north), for refresh_box; made when first asked
+    pub ebb: Vec<[f32; 4]>,
     pub need: Vec<u32>,
     pub qx: Vec<f32>,
     pub qy: Vec<f32>,
@@ -647,6 +654,22 @@ impl Graph {
         (mix(&self.act_ped), mix(&self.act_veh))
     }
 
+    /// How far over the ground someone standing at a point is: a raised sidewalk's top (SIDEWALK_UP) where the point
+    /// lies on the sidewalk of the road nearest it (from its kerb's face to its outer edge, a hand's breadth either
+    /// way), else 0. Every sidewalk is drawn raised, kerbed or not (src/gen/roads.ts). Not for every step: it walks
+    /// the edges round the point, as nearest_edge does (a stander's spawn).
+    pub fn walk_raise(&self, x: f32, y: f32) -> f32 {
+        let Some((e, _, q)) = self.nearest_edge(x, y, 14.0) else { return 0.0 };
+        let left = q > 0.0;
+        let (hw, sw) = (self.ehw[e], self.esw[e][if left { 0 } else { 1 }]);
+        if sw <= 0.3 {
+            return 0.0;
+        }
+        let kerb = if self.eflags[e] & if left { F_KERB_L } else { F_KERB_R } != 0 { 0.2 } else { 0.0 };
+        let a = q.abs() - hw;
+        if a > 0.05 && a < kerb + sw + 0.1 { SIDEWALK_UP } else { 0.0 }
+    }
+
     /// the road nearest a point within `reach` metres: the edge, the distance along it, and how far left of its centre
     /// line the point lies (load-time: it walks the edges of the grid cells round the point)
     pub fn nearest_edge(&self, x: f32, y: f32, reach: f32) -> Option<(usize, f32, f32)> {
@@ -930,9 +953,47 @@ impl Graph {
         self.eprof[e] < PENDING
     }
 
+    /// The ground under the roads in a box changed (a road chunk's ground laid flat came, changed or went:
+    /// src/gen/terrainSampler.ts RoadBed): the roads with a profile that reach into it ask for it again, each keeping
+    /// its old one until the new one is committed. Returns how many asked (at most what `need` has room for).
+    pub fn refresh_box(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) -> u32 {
+        if self.ebb.len() != self.elen.len() {
+            // (each edge's box with its reach, made the first time)
+            self.ebb = (0..self.elen.len())
+                .map(|e| {
+                    let (p0, pn) = (self.ep0[e] as usize, self.epn[e] as usize);
+                    let (wl, wr) = self.reach(e);
+                    let m = wl.max(wr) + 1.0;
+                    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                    for k in p0..p0 + pn {
+                        b[0] = b[0].min(self.px[k] - m);
+                        b[1] = b[1].min(self.py[k] - m);
+                        b[2] = b[2].max(self.px[k] + m);
+                        b[3] = b[3].max(self.py[k] + m);
+                    }
+                    b
+                })
+                .collect();
+        }
+        let mut n = 0;
+        for e in 0..self.elen.len() {
+            if self.eprof[e] >= PENDING || self.need.len() >= 1000 {
+                continue;
+            }
+            let b = self.ebb[e];
+            if b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1 {
+                continue;
+            }
+            self.need.push(e as u32);
+            n += 1;
+        }
+        n
+    }
+
     /// Lay out the sample points of the profiles asked for (at most `max` points this time): `qx`, `qy`, and in `qz`
     /// the deck's height where the road is a deck (the host fills the rest from its terrain; `qh` = the ground as it
-    /// was beside a cutting). Returns the number of points.
+    /// was beside a cutting). Three a station: the left edge, the right edge, the centre line. Returns the number of
+    /// points.
     pub fn profile_begin(&mut self, max: usize) -> usize {
         self.qx.clear();
         self.qy.clear();
@@ -943,8 +1004,8 @@ impl Graph {
         while let Some(&e) = self.need.last() {
             let e = e as usize;
             let n = self.stations(e);
-            if self.qx.len() + 2 * n > max {
-                if self.qbatch.is_empty() && 2 * n > max {
+            if self.qx.len() + 3 * n > max {
+                if self.qbatch.is_empty() && 3 * n > max {
                     self.need.pop(); // longer than a batch can hold: it keeps the heights it has
                     self.eprof[e] = NONE;
                     continue;
@@ -960,7 +1021,7 @@ impl Graph {
                 let u = len * k as f32 / (n - 1) as f32;
                 let a = self.at(e, u);
                 let dz = if deck { self.deck_z(e, u) } else { f32::NAN };
-                for (sg, w) in [(1.0f32, wl), (-1.0, wr)] {
+                for (sg, w) in [(1.0f32, wl), (-1.0, wr), (0.0, 0.0)] {
                     self.qx.push(a.x - a.ty * sg * w);
                     self.qy.push(a.y + a.tx * sg * w);
                     self.qz.push(dz);
@@ -972,12 +1033,13 @@ impl Graph {
         self.qx.len()
     }
 
-    /// the host has written the heights: keep them
+    /// the host has written the heights: keep them (three a station, left, right, centre: the ground as drawn bends
+    /// across a wide road, at the terrain mesh's lines, and the centre line is where the wheels mostly are)
     pub fn profile_commit(&mut self) {
         let mut at = 0usize;
         for k in 0..self.qbatch.len() {
             let (e, n) = self.qbatch[k];
-            let floats = 2 * n as usize;
+            let floats = 3 * n as usize;
             if self.prof_used + floats > self.prof.len() {
                 // the arena is full: every road gives its profile up and asks again when it is next used
                 for p in self.eprof.iter_mut() {
@@ -1009,11 +1071,12 @@ impl Graph {
         let t = (u / step).clamp(0.0, (n - 1) as f32 - 1e-3);
         let i = t as usize;
         let f = t - i as f32;
-        let p = &self.prof[o as usize + 2 * i..o as usize + 2 * i + 4];
-        let (zl, zr) = (p[0] + (p[2] - p[0]) * f, p[1] + (p[3] - p[1]) * f);
+        let p = &self.prof[o as usize + 3 * i..o as usize + 3 * i + 6];
+        let (zl, zr, zc) = (p[0] + (p[3] - p[0]) * f, p[1] + (p[4] - p[1]) * f, p[2] + (p[5] - p[2]) * f);
         let (wl, wr) = self.reach(e);
-        let w = ((q + wr) / (wl + wr)).clamp(0.0, 1.0);
-        (zr + (zl - zr) * w, ((p[2] + p[3]) - (p[0] + p[1])) * 0.5 / step)
+        // (straight from the centre line to each edge: the road's two halves each a plane between stations)
+        let z = if q >= 0.0 { zc + (zl - zc) * (q / wl.max(0.1)).min(1.0) } else { zc + (zr - zc) * (-q / wr.max(0.1)).min(1.0) };
+        (z, (p[5] - p[2]) / step)
     }
 
     /// the centre line `s` metres along a directed edge, facing the way of travel

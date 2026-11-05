@@ -16,7 +16,8 @@ import { COAST_BANDS, COAST_NONE, coastAtlas, NODE, nodeLevelOffset, type CoastA
 import { GRADE_MAX, type GradeField } from '../gen/terrainSampler';
 import { SCULPT_N, SCULPT_P } from '../gen/sculpt';
 import { PAINT_CLASSES } from '../gen/groundPaint';
-import { COAST, COAST_ACTIVE, EDGE_FADE, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
+import { BED_N, COAST, COAST_ACTIVE, EDGE_FADE, FLAT_TOL, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
+import { BED_PER_ROW, type BedAtlas } from './bedAtlas';
 import type { TerrainMaps } from '../workers/protocol';
 import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
 import { seaMaskTexture } from './water/seaExtent';
@@ -113,6 +114,9 @@ export class TerrainRenderer {
     uGrR: { value: Array.from({ length: GRADE_MAX }, () => new THREE.Vector4()) }, uGrO: { value: new Array<number>(GRADE_MAX).fill(0) },
     /** the editor's sculpting (setSculpt): its texture, the block grid and the tiles a row, the blocks east and north */
     uSculpt: { value: null as THREE.Texture | null }, uScQ: { value: new THREE.Vector4() }, uScG: { value: new THREE.Vector2() },
+    /** the ground laid flat under the roads (setBed: src/render/bedAtlas.ts): its texture; the detail domain's west and
+     *  north edges, chunks east and north (none yet: an empty table) */
+    uBed: { value: emptyBed() as THREE.Texture }, uBedQ: { value: new THREE.Vector4(0, 0, 0, 0) }, uBedT: { value: 0 },
   };
   /** materials that sample the terrain's heights and take SCULPT with it (the grass blades' field) */
   readonly sculptMaterials: THREE.Material[] = [];
@@ -274,6 +278,15 @@ export class TerrainRenderer {
       sh.vertexShader = patchVertex(sh.vertexShader);
     };
     this.pickMaterial.customProgramCacheKey = () => `terrain-m3-pick-g${gradeN}-s${this.pickMaterial?.defines?.SCULPT ?? 0}`;
+  }
+
+  /** the ground laid flat under the roads (src/render/bedAtlas.ts): the vertex shader adds its tiles at the corners */
+  setBed(atlas: BedAtlas): void {
+    const u = this.u;
+    u.uBed.value = atlas.texture;
+    u.uBedQ.value.copy(atlas.q);
+    u.uBedT.value = atlas.tableRows;
+    atlas.onGrow = (t) => { u.uBed.value = t; };
   }
 
   /** the editor's sculpting (src/render/sculptAtlas.ts), or none: compiled in or out of the shaders (SCULPT), so the
@@ -496,10 +509,10 @@ export class TerrainRenderer {
     const x0 = NODE.x0 + i * size, y1 = NODE.y1 - j * size;
     const o = this.lvlOff[l] + (j * n + i) * 2;
     const k = this.u.uExag.value;
-    this.nodeTop = (this.nb[o + 1] + this.sculptUp) * k;
+    this.nodeTop = (this.nb[o + 1] + this.sculptUp + BED_REACH) * k;
     this.nodeSea = !this.seaNodes || this.seaNodes[o / 2] === 1;
-    let lo = (this.nb[o] - this.sculptDown) * k;
-    const hi = (this.nb[o + 1] + this.sculptUp) * k + this.u.uCarpetH.value;
+    let lo = (this.nb[o] - this.sculptDown - BED_REACH) * k;
+    const hi = (this.nb[o + 1] + this.sculptUp + BED_REACH) * k + this.u.uCarpetH.value;
     if (this.u.uCurv.value > 0) {
       const dx = Math.max(Math.abs(x0 - c.x), Math.abs(x0 + size - c.x)), dz = Math.max(Math.abs(-y1 - c.z), Math.abs(-y1 + size - c.z));
       lo -= this.u.uCurv.value * (dx * dx + dz * dz);
@@ -788,6 +801,43 @@ export const SCULPT_GLSL = /* glsl */ `
   }
   #endif`;
 
+/** how far the ground laid flat under the roads moves at most (m): the nodes' culling boxes grow by it */
+const BED_REACH = FLAT_TOL * 2;
+
+/** an empty bed (no chunk has a tile): one zero texel */
+function emptyBed(): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint16Array(1), 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+  t.needsUpdate = true;
+  return t;
+}
+
+/** The ground laid flat under the roads (src/render/bedAtlas.ts, mirrors RoadBed.corner and RoadBed.at): metres added
+ *  at a mesh corner (bedAt: p at the corner, or the corner nearest it), and flat between three corners (bedFlat). */
+export const BED_GLSL = /* glsl */ `
+  uniform highp sampler2D uBed;         // first uBedT tile rows: texel (ci, cj) the chunk's slot + 1; then 64 x 64 tiles, row 0 the north edge
+  uniform vec4 uBedQ;                   // detail domain's west and north edges, chunks east and north
+  uniform float uBedT;
+  float bedCorner(ivec2 c) {
+    if (c.x < 0 || c.y < 0) return 0.0;
+    ivec2 b = c / ${BED_N};
+    int gy = int(uBedQ.w);
+    if (b.x >= int(uBedQ.z) || b.y >= gy) return 0.0;
+    float s = texelFetch(uBed, ivec2(b.x, gy - 1 - b.y), 0).r;
+    if (s < 0.5) return 0.0;
+    int k = int(s + 0.5) - 1;
+    return texelFetch(uBed, ivec2(k % ${BED_PER_ROW}, int(uBedT) + k / ${BED_PER_ROW}) * ${BED_N} + c - b * ${BED_N}, 0).r;
+  }
+  float bedAt(vec2 p) {
+    return bedCorner(ivec2(floor(vec2(p.x - uBedQ.x, uBedQ.y - p.y) / ${MESH_STEP} + 0.5)));
+  }
+  float bedFlat(vec2 p) {
+    vec2 f = vec2(p.x - uBedQ.x, uBedQ.y - p.y) / ${MESH_STEP}, fi = floor(f), t = f - fi;
+    ivec2 i = ivec2(fi);
+    if (t.x + t.y <= 1.0) { float tl = bedCorner(i); return tl + (bedCorner(i + ivec2(1, 0)) - tl) * t.x + (bedCorner(i + ivec2(0, 1)) - tl) * t.y; }
+    float br = bedCorner(i + ivec2(1, 1));
+    return br + (bedCorner(i + ivec2(0, 1)) - br) * (1.0 - t.x) + (bedCorner(i + ivec2(1, 0)) - br) * (1.0 - t.y);
+  }`;
+
 /** heights: mirrors TerrainSampler.heightAt (Catmull-Rom on u16 samples, ring outside the detail domain, cross-fade,
  * the coast model, the grading) */
 export const HEIGHT_GLSL = /* glsl */ `
@@ -867,6 +917,7 @@ function patchVertex(vs: string): string {
       varying vec2 vScl;
       #endif
       ${HEIGHT_GLSL}
+      ${BED_GLSL}
       ${GRADE_GLSL}
       ${SCULPT_GLSL}`)
     .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
@@ -890,6 +941,7 @@ function patchVertex(vs: string): string {
       vec2 gm = gi - odd * mk;
       vec2 pl = vec2(aNode.x + gm.x * sp, aNode.y - gm.y * sp);
       bool moved = mk > 0.0 && odd.x + odd.y > 0.0;
+      vec2 pc = pl;                        // (where it stands on the grid, before a cutting's wall takes it: the bed's)
       float bl = moved ? terrainBase(pl) : b0;
       vec2 snap = vec2(0.0);
       #if GRADE_N > 0
@@ -909,6 +961,11 @@ function patchVertex(vs: string): string {
       #else
       float h = moved ? coastH(bl, pl) * uExag : h0;
       #endif
+      // the ground laid flat under the roads (TerrainSampler.heightAt's bed): at the vertex's own mesh corner, on every
+      // level (a block laid flat at 2^L cells is exactly level L's two triangles there, so each level draws the blocks
+      // as coarse as itself and finer ones on their planes); a vertex sliding onto the next level's grid follows the
+      // finest triangles as it goes, so it meets that level's vertex where it lands
+      h += (moved ? bedFlat(pc) : bedAt(pc)) * uExag;
       vBase = bl;
       #if SCULPT > 0
       // the editor's sculpting, last (TerrainSampler.heightAt): its slope goes to the fragment shader's normal

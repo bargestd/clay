@@ -3,7 +3,7 @@ import './style.css';
 import { getQuality } from './core/quality';
 import { Frame } from './geo/frame';
 import { DATA_ROOT, fetchJson, type Bookmark, type Landmark, type Manifest, type Place } from './data/manifest';
-import { TerrainSampler, type TerrainData } from './gen/terrainSampler';
+import { RoadBed, TerrainSampler, type TerrainData } from './gen/terrainSampler';
 import { GenPool } from './workers/pool';
 import type { TerrainMaps, WorldInit, WorldResponse } from './workers/protocol';
 import { Streaming, type LayerSpec } from './stream/streaming';
@@ -75,6 +75,7 @@ import { buoyOn } from './render/kit/material';
 import { cellsPerBlock, composeSaved } from './gen/groundPaint';
 import { SculptField, composeSculpt } from './gen/sculpt';
 import { SculptAtlas } from './render/sculptAtlas';
+import { BedAtlas } from './render/bedAtlas';
 import type { EditorHost } from './editor/host';
 import { readResume } from './editor/resume';
 import type { AreaEdit } from './roads/types';
@@ -242,7 +243,9 @@ async function main(): Promise<void> {
   roadUniforms.uReliefFar.value = q.dirtReliefFar;
   if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
   const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief);
-  roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;   // 5 cm above the terrain at any range
+  // (the roads lie on the ground as drawn, flush: src/gen/roadKinds.ts ROAD_Y; this keeps them over the terrain at any
+  // range, and within 2 mm under it from a metre or two away, a pixel's depth across: what stands on them loses no more)
+  roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
   const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief);
   const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
   const drainMaskMat = createDrainMaskMaterial();
@@ -479,11 +482,23 @@ async function main(): Promise<void> {
   };
   let tdataRef: TerrainData | null = null;
   let terrainSampler: TerrainSampler | null = null;
+  // the ground laid flat under the roads (src/gen/terrainSampler.ts RoadBed): each road chunk's tile as it comes and
+  // goes (roadLayer), for the main thread's heights, the terrain's and the grass's shaders (src/render/bedAtlas.ts) and
+  // the street life (its worker keeps its own copy)
+  const roadBed = new RoadBed(frame.detail);
+  const bedAtlas = new BedAtlas(frame.detail, roadBed.gx, roadBed.gy);
+  let lifeBed: ((ci: number, cj: number, tile: Float32Array | null) => void) | null = null;
+  // what the main thread stood on the ground near the roads (signal poles and heads, junction boards, the editor's
+  // signs, lamps and flags) is stood again when road chunks' ground laid flat comes or changes: a second after the last
+  // one, all at once (a few milliseconds; never in a frame of its own while nothing changes)
+  let reground: (() => void) | null = null, regroundTimer = 0;
+  const groundMoved = () => { if (!regroundTimer) regroundTimer = window.setTimeout(() => { regroundTimer = 0; reground?.(); }, 1000); };
   Promise.all([terrainData, terrainMaps, macroP]).then(([data, maps, macro]) => {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
       { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
         water: q.ocean === 2 });
+    terrainR.setBed(bedAtlas);
     // (the sea's extent, if it is in already: below, onSeaExtent)
     const sx = seaExtentNow();
     if (sx) terrainR.setSeaNodes(sx.nodes);
@@ -533,6 +548,7 @@ async function main(): Promise<void> {
   });
   const tdata = await terrainData;
   const terrain = new TerrainSampler(tdata);
+  terrain.bed = roadBed;
   /** the editor's sea bed (src/render/water/seaBed.ts): the heightmaps' sea rows made again in the water worker, then
    *  handed to the samplers, the terrain's textures, the oceans' beds and the place worker; again when the sea's
    *  extent is reshaped while it has a shape */
@@ -671,7 +687,12 @@ async function main(): Promise<void> {
   const hedgeLeaves = q.hedges > 0 && q.vegCrownPx > 0 && vegShell ? createHedgeLeafMaterials(shared, q.vegCardPx > 0, q.vegCardPx > 0 ? q.hedgeCards : 0) : null;
   const streaming: Streaming = new Streaming(frame, manifest, pool, scene, [
     buildingLayer(buildingMat, q, heroMats, heroFaceMeshes, scene),
-    roadLayer(roadMat, decalMat, q, scene),
+    roadLayer(roadMat, decalMat, q, scene, (ci, cj, tile) => {
+      roadBed.set(ci, cj, tile);
+      bedAtlas.set(ci, cj, tile);
+      lifeBed?.(ci, cj, tile);
+      groundMoved();
+    }),
     detailLayer(detailSolidMat, drainMaskMat, cableMat, props, q, scene),
     ...(q.m5 ? [wallLayer(buildingMat, q, gates), buildingDetailLayer(props, q)] : []),     // M5: compound walls and gates, LOD0 building detail
     ...(heroMats ? [heroDetailLayer(q, heroMats, heroFaceMeshes, props)] : []),             // the authored buildings' small parts, near the camera
@@ -716,7 +737,7 @@ async function main(): Promise<void> {
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
       : t === PROP.busShelter && shelters ? shelters.debrisMesh(v, cap)
       : (roadSigns && ((t >= PROP.stopSign && t <= PROP.busStopPole) || t === ROADSIGN) ? roadSigns.debrisMesh(t, v, cap) : null) ?? props.debrisMesh(t, v, cap),
-    signals: () => signals, ground: (x, y) => terrain.heightAt(x, y), signs: () => roadSigns,
+    signals: () => signals, ground: (x, y) => terrain.drawnAt(x, y), signs: () => roadSigns,
     // (a tree struck shakes; one knocked down leaves its place: src/render/vegetation.ts)
     shake: (x, z, dx, dz, s) => veg?.shake(x, z, dx, dz, s),
     broke: (t, x, z) => { if (t === TREE) veg?.gone(x, z); } }) : null;
@@ -1051,7 +1072,7 @@ async function main(): Promise<void> {
     if (q.signalRadius > 0) {
       // (its program is used from now, not when the first junction comes into range: src/render/warm.ts). High and
       // Ultra: the kit's poles and heads (src/traffic/signalPoles.ts); Low and Medium: the low-poly heads
-      if (streetLights) signalPoles = new SignalPoles(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius, q.streetPoles, streetLights.material);
+      if (streetLights) signalPoles = new SignalPoles(scene, signals, (x, y) => terrain.drawnAt(x, y), q.signalRadius, q.streetPoles, streetLights.material);
       else signalHeads = new SignalHeads(scene, signals, (x, y) => terrain.heightAt(x, y), q.signalRadius);
       city.arrived('signals');
     }
@@ -1063,6 +1084,15 @@ async function main(): Promise<void> {
       roadSigns?.setGroup('junctions', junctionSigns(sig.sites, places, (x, y) => terrain.heightAt(x, y), worldEdits.data.boards));
     });
   }).catch(() => { /* data built before the signals: no lights */ });
+  let worldIn = false;
+  void worldLoaded.then(() => { worldIn = true; });
+  reground = () => {
+    signalPoles?.reground();
+    signalHeads?.reground();
+    placedPoles.reground();
+    roadSigns?.restand((x, y) => terrain.heightAt(x, y));
+    if (worldIn && worldEdits.data.flags?.length) flags?.setGroup('placed', placedFlags(worldEdits.data.flags, (x, y) => terrain.heightAt(x, y)));
+  };
   api.poles = { lights: streetLights, signals: () => signalPoles, placed: placedPoles };
   api.flags = flags;
   api.signs = roadSigns;
@@ -1070,6 +1100,8 @@ async function main(): Promise<void> {
   api.gates = gates;
   api.shopGates = shopGates;
   api.groundAt = (x, y) => terrain.heightAt(x, y);
+  // (the ground laid flat under the roads, on the CPU and in the terrain's atlas: tools/roads/flatstats.mjs)
+  (api as unknown as Record<string, unknown>).bed = { cpu: roadBed, atlas: bedAtlas, reground: () => reground?.(), terrainU: () => terrainR?.u };
   const fov0 = camera.fov;
   api.setFov = (deg) => { camera.fov = deg ?? fov0; camera.updateProjectionMatrix(); };
   // the street's and the game's engines, impacts and voices (src/sound/mixer.ts; Quality.engineVoices, engineReach,
@@ -1092,10 +1124,11 @@ async function main(): Promise<void> {
       loadCarEdits(worldEdits.data.settings.cars);
       const lq = { ...q, traffic: Math.round(q.traffic * lifeDensity(ls, 'traffic')), people: Math.round(q.people * lifeDensity(ls, 'people')),
         birds: Math.round(q.birds * lifeDensity(ls, 'birds')) };
-      const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, layer: lighting ? 2 : 0,
+      const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, bed: roadBed, layer: lighting ? 2 : 0,
         sun: () => (lighting?.sun ?? sky.sun).position, sceneTarget: () => lighting?.post.composer.inputBuffer ?? null });
       pickHide.push(l.group);
       life = api.life = l;
+      lifeBed = (ci, cj, tile) => l.bed(ci, cj, tile);
       mixer?.attach(l, false);
       return l.start();
     }).catch((e: unknown) => console.error('street life', e));

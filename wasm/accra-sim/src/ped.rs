@@ -4,7 +4,7 @@
 //! the lights. People stand at stalls, kiosks and stops. A crossing person is put on the crossed edge's list, which is
 //! what makes vehicles brake.
 
-use crate::graph::{F_DECK, F_KERB_L, F_KERB_R, NO_SIG, SCELL};
+use crate::graph::{F_DECK, F_KERB_L, F_KERB_R, NO_SIG, SCELL, SIDEWALK_UP};
 use crate::util::{hash32, pack_hex, pack_rgb, turn, unit, NONE};
 use crate::{Sim, STEP};
 
@@ -388,8 +388,10 @@ impl Sim {
         let sw = g.esw[e][k];
         let kerb = fl & if side > 0 { F_KERB_L } else { F_KERB_R } != 0;
         let u = unit(hash32(seed ^ 0xBEEF));
+        // (every sidewalk is drawn raised, its top SIDEWALK_UP over the road, kerbed or not: src/gen/roadKinds.ts; the
+        // road lies on the ground as drawn, and its profile is that ground: sim.worker.ts)
         if sw > 0.3 {
-            return Some((hw + if kerb { 0.2 } else { 0.0 } + sw * (0.25 + 0.5 * u), if kerb { 0.16 } else { 0.02 }));
+            return Some((hw + if kerb { 0.2 } else { 0.0 } + sw * (0.25 + 0.5 * u), SIDEWALK_UP));
         }
         let one_way = g.elb[e] == 0;
         if cls <= 1 || fl & F_DECK != 0 || (one_way && cls <= 9 && side > 0) {
@@ -1082,7 +1084,8 @@ impl Sim {
         p.cnext[i] = NONE;
         p.x[i] = sx + fx * ahead + rx * across;
         p.y[i] = sy + fy * ahead + ry * across;
-        p.z[i] = sz + 0.02;
+        // (on the sidewalk's top where they stand on one: a stop's pole and its shelter stand on it, src/gen/roads.ts)
+        p.z[i] = sz + 0.02 + self.g.walk_raise(p.x[i], p.y[i]);
         let (dx, dy) = match face { 1 => (-fx, -fy), 2 => (-rx, -ry), _ => (fx, fy) };
         p.h[i] = dx.atan2(-dy) + u * 0.5;
         p.ox[i] = p.x[i];

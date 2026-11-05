@@ -128,6 +128,10 @@ export class Sim {
     qy_ptr(): number;
     qz_ptr(): number;
     /**
+     * the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box)
+     */
+    refresh_box(x0: number, y0: number, x1: number, y1: number): number;
+    /**
      * a line about the traffic's state, for the checks: mean speed, how many stand still and why
      */
     report(): string;
@@ -247,6 +251,7 @@ export interface InitOutput {
     readonly sim_qx_ptr: (a: number) => number;
     readonly sim_qy_ptr: (a: number) => number;
     readonly sim_qz_ptr: (a: number) => number;
+    readonly sim_refresh_box: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly sim_report: (a: number) => [number, number];
     readonly sim_set_hair_weights: (a: number, b: number, c: number) => void;
     readonly sim_set_model_taxi: (a: number, b: number, c: number) => void;

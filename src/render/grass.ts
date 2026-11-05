@@ -31,7 +31,7 @@ import * as THREE from 'three';
 import type { Quality } from '../core/quality';
 import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
-import { GRADE_GLSL, HEIGHT_GLSL, SCULPT_GLSL, type TerrainRenderer } from './terrain';
+import { BED_GLSL, GRADE_GLSL, HEIGHT_GLSL, SCULPT_GLSL, type TerrainRenderer } from './terrain';
 import { grassWearUniforms } from './grassWear';
 
 export interface GrassOptions {
@@ -76,6 +76,7 @@ const GROUND_FRAG = /* glsl */ `
   precision highp float;
   precision highp int;
   ${HEIGHT_GLSL}
+  ${BED_GLSL}
   ${GRADE_GLSL}
   ${SCULPT_GLSL}
   uniform highp usampler2D uCls;
@@ -93,12 +94,13 @@ const GROUND_FRAG = /* glsl */ `
   void main() {
     vec2 wp = uFld.xy + vUv * uFld.z;                 // world x, z
     vec2 p = vec2(wp.x, -wp.y);                       // local x, y: east, north
-    // the ground's height, as the terrain's vertex shader has it
+    // the ground's height, as the terrain's vertex shader has it (and the ground laid flat under the roads, flat
+    // between the mesh's corners as it is drawn: TerrainSampler.heightAt)
     float b0 = terrainBase(p);
     #if GRADE_N > 0
-    float h = (coastH(b0, p) + gradeOf(gradeF(p))) * uExag;
+    float h = (coastH(b0, p) + bedFlat(p) + gradeOf(gradeF(p))) * uExag;
     #else
-    float h = coastH(b0, p) * uExag;
+    float h = (coastH(b0, p) + bedFlat(p)) * uExag;
     #endif
     #if SCULPT > 0
     h += sculptAt(p).x * uExag;           // the editor's sculpting, as the terrain's vertex shader adds it
@@ -471,7 +473,7 @@ export class GrassBlades {
         uHD: t.uHD, uHR: t.uHR, uDRect: t.uDRect, uRRect: t.uRRect, uDB: t.uDB, uHQ: t.uHQ, uExag: t.uExag,
         uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uCoastBand: t.uCoastBand, uCoastW: t.uCoastW, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO,
         uCls: t.uCls, uClsOn: t.uClsOn, uMacC: t.uMacC, uMacG: t.uMacG, uMacGOn: t.uMacGOn, uMacSat: t.uMacSat, uMacWarm: t.uMacWarm,
-        uGrass: o.shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG,
+        uGrass: o.shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG, uBed: t.uBed, uBedQ: t.uBedQ, uBedT: t.uBedT,
       },
       vertexShader: QUAD_VERT, fragmentShader: GROUND_FRAG, depthTest: false, depthWrite: false,
     });

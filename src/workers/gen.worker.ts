@@ -14,7 +14,7 @@ import { fuelSkips, fuelWallCutIn, setFuel, setFuelEdits, stationsIn } from '../
 import type { StationRow } from '../fuel/types';
 import { LANDMARKS } from '../hero/landmarks.gen';
 import type { HeroSpec } from '../hero/types';
-import { buildRoadBase, buildRoadDetail, carriageways, setRoadMedians, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
+import { buildRoadBase, buildRoadDetail, carriageways, roadBed, setRoadMedians, setRoadWear, setRoadZones, type RoadBase, type RoadDetail } from '../gen/roads';
 import { buildVegChunk, decodeVeg, vegTransfer, type VegPack } from '../gen/vegetation';
 import { blockEditsOf, blocksAround, buildingEditsFor, editedPack, setWorldEdits } from '../gen/worldEdits';
 import { mergeMeshes, placedPack } from '../gen/placedBuildings';
@@ -96,6 +96,9 @@ function getVeg(file: string): { pack: Promise<VegPack>; cached: boolean } {
 function roadTransfer(r: RoadBase | null, d: RoadDetail | null): ArrayBufferLike[] {
   const out: ArrayBufferLike[] = [];
   for (const m of [r?.surface, r?.up]) if (m) out.push(m.positions.buffer, m.layers.buffer, m.colors.buffer, m.indices.buffer, m.bounds.buffer);
+  // (the ground laid flat under the roads goes as a copy: the worker keeps its own for the chunk's other jobs)
+  if (r?.bed) r.bed = r.bed.slice();
+  if (r?.bed) out.push(r.bed.buffer);
   if (r?.surface?.road) out.push(r.surface.road.buffer);
   if (d?.solid?.road) out.push(d.solid.road.buffer);
   if (r?.decals) out.push(r.decals.positions.buffer, r.decals.uvs.buffer, r.decals.params.buffer, r.decals.indices.buffer, r.decals.bounds.buffer);
@@ -172,12 +175,14 @@ async function handleChunk(m: GenChunk): Promise<void> {
     // ground, buildings, walls and trees, 'r|<roads>' what the road base generator makes, 'd|<roads>' what the street detail one makes;
     // with the editor's edits as the drawn chunk has them, and the gates kept in the walls' mesh (no gate kit) so they
     // collide too
-    const [part, f1, f2, f3] = m.file.split('|');
+    // (and the ground's part its roads' pack, '|<roads>' last: the ground laid flat under them, src/gen/roads.ts roadBed)
+    const [part, f1, f2, f3, f4] = m.file.split('|');
     const roads = part !== 'b';
     const g1 = f1 ? getPack(f1) : null, g2 = !roads && f2 ? getWalls(f2) : null, g3 = !roads && f3 ? getVeg(f3) : null;
+    const g4 = !roads && f4 ? getPack(f4) : null;
     // (a region with no plants has no plants' file)
-    const [p1, wd, vd] = await Promise.all([g1?.pack ?? null, g2?.pack ?? null, g3?.pack.catch(() => null) ?? null]);
-    const fetchMsC = (!g1 || g1.cached) && (!g2 || g2.cached) && (!g3 || g3.cached) ? 0 : performance.now() - t0;
+    const [p1, wd, vd, p4] = await Promise.all([g1?.pack ?? null, g2?.pack ?? null, g3?.pack.catch(() => null) ?? null, g4?.pack.catch(() => null) ?? null]);
+    const fetchMsC = (!g1 || g1.cached) && (!g2 || g2.cached) && (!g3 || g3.cached) && (!g4 || g4.cached) ? 0 : performance.now() - t0;
     if (cancelled.delete(m.id)) {
       active.delete(m.id);
       scope.postMessage({ type: 'cancelled', id: m.id } satisfies GenResponse);
@@ -189,12 +194,13 @@ async function handleChunk(m: GenChunk): Promise<void> {
     const key = m.ci * 4096 + m.cj + (part === 'r' ? 1 : part === 'd' ? 2 : 0) * (1 << 24);
     let collide = null;
     if (terrain && roads) {
-      collide = collideRoads(key, centreC, terrain,
-        p1 && sl && part === 'r' ? buildRoadBase(p1, sl, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null,
+      const rb = p1 && sl && part === 'r' ? buildRoadBase(p1, sl, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null;
+      collide = collideRoads(key, centreC, terrain, rb,
         p1 && sl && part === 'd' ? buildRoadDetail(p1, sl, centreC, chunkSize, terrain,
           m5 && hero ? fuelWallCutIn(centreC[0] - chunkSize / 2, centreC[1] - chunkSize / 2, centreC[0] + chunkSize / 2, centreC[1] + chunkSize / 2) : null, block,
           blocksAround(m.ci, m.cj)) : null,
-        p1 && sl && part === 'r' ? carriageways(p1, sl) : null);
+        p1 && sl && part === 'r' ? carriageways(p1, sl) : null,
+        rb ? rb.bed : p1 && sl ? roadBed(p1, sl, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null);
     } else if (terrain) {
       const ed = p1 && sl ? buildingEditsFor(p1, sl, centreC) : null;
       const round = [-1, 0, 1].flatMap((di) => [-1, 0, 1].map((dj) => (di || dj ? blockEditsOf(m.ci + di, m.cj + dj) : undefined)));
@@ -202,9 +208,11 @@ async function handleChunk(m: GenChunk): Promise<void> {
       const vk = m.ci * 4096 + m.cj;
       const plants = vd && (!plantsOnly || plantsOnly.has(`${m.ci},${m.cj}`))
         ? editPlants(buildVegChunk(vd, vk, centreC, chunkSize, terrain, vegDensity), vk, centreC, chunkSize, terrain, vegDensity) : null;
+      const s4 = p4?.chunks.find((c) => c.ci === m.ci && c.cj === m.cj) ?? null;
       collide = collideBase(key, centreC, chunkSize, terrain,
         p1 && sl ? { pack: ed ? editedPack(p1, sl, centreC, ed) : p1, slice: sl, skip: ed?.skip } : null,
-        wd ? buildWallMesh(wd, m.ci, m.cj, centreC, terrain, m5 && hero ? wallCutsIn(centreC) : undefined, block, round, false) : null, plants);
+        wd ? buildWallMesh(wd, m.ci, m.cj, centreC, terrain, m5 && hero ? wallCutsIn(centreC) : undefined, block, round, false) : null, plants,
+        p4 && s4 ? roadBed(p4, s4, centreC, chunkSize, terrain, block, blocksAround(m.ci, m.cj)) : null);
     }
     if (collide) collide.ms = performance.now() - t0 - fetchMsC;
     active.delete(m.id);

@@ -409,6 +409,22 @@
         "--strictPort"
       ],
       "port": 5214
+    },
+    {
+      "name": "accra-ground",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--config",
+        "tools/vite.ground.config.ts",
+        "--port",
+        "5233",
+        "--host",
+        "127.0.0.1",
+        "--strictPort"
+      ],
+      "port": 5233,
+      "autoPort": false
     }
   ]
 }

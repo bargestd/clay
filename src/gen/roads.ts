@@ -12,12 +12,12 @@ import earcut from 'earcut';
 import { hash32, rand01 } from '../core/hash';
 import type { ChunkSlice, DecodedPack, RoadData } from '../data/pack';
 import type { BlockEdits, FurnEdit, KerbEdit, PaveLook, SurfArea, SurfEdit } from '../data/worldEdits';
-import { MESH_STEP, type TerrainSampler } from './terrainSampler';
+import { BED_N, levelChunk, MESH_STEP, MeshGround, RoadBed, type TerrainSampler } from './terrainSampler';
 import { DropField } from './drops';
 import { overDrain } from './lines';
 import type { RoadZone } from '../roads/types';
 import { buildDeck, makeDeck, resolveDecks, type Deck, type DeckEnv } from './deck';
-import { DECAL_Y, DK, L, ROAD_Y, type Rgb } from './roadKinds';
+import { DECAL_Y, DK, L, ROAD_Y, SIDEWALK_UP, type Rgb } from './roadKinds';
 
 export { DK, L };
 
@@ -29,15 +29,22 @@ export const FT = { streetlightDouble: 1, streetlightSolar: 2, busStopPole: 10, 
  *  stalls 16): they give way where `clear` says (a fuel station's forecourt, its totem and signs: src/fuel) */
 const isTrade = (type: number): boolean => type >= 12 && type <= 16;
 
-const SHOULDER_Y = 0.035, KERB_H = 0.15, KERB_W = 0.18, SIDEWALK_Y = 0.18;
+/** over the ground (m): a laterite shoulder (beside the carriageway, never under it: roads.py cuts it away), a kerb's
+ *  top over the road, a raised sidewalk's top (the road as it was, 5 cm up, kept the same steps over it) */
+const SHOULDER_Y = ROAD_Y, KERB_H = 0.15, KERB_W = 0.18, SIDEWALK_Y = ROAD_Y + SIDEWALK_UP;
 /** a dropped kerb's upstand over the road where it is flush (m) */
 const FLUSH = 0.012;
 /** a median island's top: soil or paving a few centimetres under its kerbs' tops */
-const MEDIAN_Y = 0.11;
+const MEDIAN_Y = ROAD_Y + 0.06;
 /** a half-battered kerbstone's section: metres back from the road face, metres above the road surface */
 const KERB_PROFILE: [number, number][] = [[0, -0.02], [0.004, 0.072], [0.02, 0.122], [0.036, 0.143], [0.058, KERB_H], [KERB_W, KERB_H], [KERB_W, -0.1]];
-/** draping tolerances (m): surfaces, and lines lying on them (together under DECAL_Y) */
-const TOL_SURF = 0.01, TOL_LINE = 0.006;
+/** draping tolerances (m) against the ground as drawn (MeshGround): how far a surface may dip under it (the road's
+ *  depth offset hides that much from a metre or two away) and stand over it (at its edge, an edge a few millimetres
+ *  high), and the same for the lines laid on the surfaces: markings (DECAL_Y over the road covers a line under and a
+ *  surface over), kerbs (their foot 2 cm into the ground), drains, rails. Measured 5 Nov 2026 (tools/roads/flushprof.mjs,
+ *  High, Tantra Hills): lines held to 1 mm under and 4 mm over drew 0.70 M marking triangles in range, at 6 and 12 mm
+ *  0.48 M, beside 0.60 M in the surfaces (worklog flush-roads-session.md) */
+const SURF_UNDER = 0.002, SURF_OVER = 0.005, LINE_UNDER = 0.006, LINE_OVER = 0.012;
 /** grid levels: 7.8125 m (the terrain's finest LOD) times 2^k */
 const LEVELS = 4;
 const WHITE: Rgb = [255, 255, 255];
@@ -58,7 +65,10 @@ export interface SolidMesh { positions: Float32Array; layers: Uint8Array; colors
 export interface DecalMesh { positions: Float32Array; uvs: Float32Array; params: Uint8Array; indices: Uint32Array; bounds: Float32Array }
 export interface MaskMesh { positions: Float32Array; indices: Uint32Array; bounds: Float32Array }
 /** `up`: the decks over an open drain the editor drew (drawn before the drains' stencil mask, so it never cuts them) */
-export interface RoadBase { surface: SolidMesh | null; up: SolidMesh | null; decals: DecalMesh | null; genMs: number }
+export interface RoadBase { surface: SolidMesh | null; up: SolidMesh | null; decals: DecalMesh | null; genMs: number;
+  /** the ground laid flat under this chunk's roads (src/gen/terrainSampler.ts levelChunk: metres added at its mesh
+   *  corners, BED_N x BED_N), for the terrain's vertex shader and everything that stands on the ground; null: none */
+  bed: Float32Array | null }
 /** props: per instance type, x, y, z (ground), heading (rad, clockwise from north), variant */
 export interface RoadDetail { solid: SolidMesh | null; mask: MaskMesh | null; props: Float32Array; cables: Float32Array; genMs: number }
 
@@ -243,6 +253,9 @@ function crossings(g: Grid, x0: number, y0: number, x1: number, y1: number, out:
 
 // ------------------------------------------------------------------------------------------------ helpers
 interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampler; g: Grid[]; bounds: [number, number, number, number]; seed: number;
+  /** the ground as the terrain draws it, laid flat under this chunk's roads (`bed`), which everything here is laid on (H) */
+  m: MeshGround;
+  bed: Float32Array | null;
   /** drape on the ground as it was beside a cutting (a ring's surface over the cutting it bridges: pack kind 3) */
   high: boolean;
   /** the surfaces drawn in the editor that cut the city's away under them, and the dropped kerbs (null: none near) */
@@ -250,11 +263,107 @@ interface Ctx { rd: RoadData; ox: number; oy: number; q: number; t: TerrainSampl
   /** whether the polygon being draped is the city's (cut by the drawn surfaces) and raised (lowered by the drops) */
   useCut: boolean; useDrop: boolean }
 
-function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler, salt: number): Ctx {
+function makeCtx(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler, salt: number,
+  edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Ctx {
   const [ox, oy] = centre;
-  return { rd: p.roads!, ox, oy, q: p.quant, t, g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
+  const c: Ctx = { rd: p.roads!, ox, oy, q: p.quant, t, m: null as unknown as MeshGround, bed: null, g: Array.from({ length: LEVELS }, (_, k) => new Grid(t, k)),
     bounds: [ox - chunk / 2, oy - chunk / 2, ox + chunk / 2, oy + chunk / 2],
     seed: hash32((Math.imul(s.ci, 4099) ^ Math.imul(s.cj, 131) ^ salt) >>> 0), high: false, cut: null, drop: null, useCut: false, useDrop: false };
+  c.bed = bedOf(c, p, s, edits, round);
+  let rb: RoadBed | null = null;
+  if (c.bed) {
+    rb = new RoadBed(t.t.detail.bounds);
+    rb.set(s.ci, s.cj, c.bed);
+  }
+  c.m = new MeshGround(t, rb);
+  return c;
+}
+
+// ------------------------------------------------------------------------------------------------ the ground under the roads
+/** The ground laid flat under a chunk's roads (Kobina, 5 Nov 2026): the corners of the terrain mesh's cells that any
+ *  surface the road generators lay on the ground touches (carriageways, shoulders, rings, medians, sidewalks, as the
+ *  editor left them, and the surfaces drawn in the editor, flat or raised), each block of them flat within FLAT_TOL laid
+ *  on its two triangles (terrainSampler.ts levelChunk). The same for the road base, the street detail and the
+ *  collision of a chunk, made once a worker: kept by pack (weakly: a pack the workers' cache lets go takes its tiles with
+ *  it) and chunk, for as long as the chunk's edits are the same objects. */
+type BedEntry = { e: BlockEdits | undefined; r: readonly (BlockEdits | undefined)[] | undefined; tile: Float32Array | null };
+const beds = new WeakMap<DecodedPack, Map<number, BedEntry>>();
+function bedOf(c: Ctx, p: DecodedPack, s: ChunkSlice, edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Float32Array | null {
+  const same = (a?: readonly (BlockEdits | undefined)[], b?: readonly (BlockEdits | undefined)[]) =>
+    a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
+  let byChunk = beds.get(p);
+  if (!byChunk) beds.set(p, (byChunk = new Map()));
+  const key = s.ci * 4096 + s.cj, hit = byChunk.get(key);
+  if (hit && hit.e === edits && same(hit.r, round)) return hit.tile;
+  const W = BED_N + 1, mask = new Uint8Array(W * W);
+  const [x0, , , y1] = c.bounds;
+  let any = false;
+  const mark = (rings: Float64Array[]) => { if (rings[0] && rings[0].length >= 6) { markRing(mask, rings[0], x0, y1); any = true; } };
+  const sEd = edits?.surfaces?.edits;
+  for (let k = s.surf.first; k < s.surf.first + s.surf.count; k++) {
+    const sf = surfOf(c, k, sEd?.[k - s.surf.first]);
+    if (sf) mark(sf.rings);
+  }
+  for (const b of [edits, ...(round ?? [])]) for (const a of b?.surfaces?.added ?? []) if (!a.hidden && a.rings[0]?.length >= 3) mark(ringsFrom(a.rings));
+  const d = c.t.t.detail.bounds;
+  const tile = any ? levelChunk(c.t, Math.round((x0 - d[0]) / MESH_STEP), Math.round((d[3] - y1) / MESH_STEP), mask) : null;
+  byChunk.set(key, { e: edits, r: round, tile });
+  return tile;
+}
+
+/** the ground laid flat under this chunk's roads, as the road base and the street detail lay their surfaces on it
+ *  (null: none): for the collision's ground (src/gen/collide.ts) */
+export function roadBed(p: DecodedPack, s: ChunkSlice, centre: [number, number], chunk: number, t: TerrainSampler,
+  edits?: BlockEdits, round?: readonly (BlockEdits | undefined)[]): Float32Array | null {
+  return p.roads ? makeCtx(p, s, centre, chunk, t, 0, edits, round).bed : null;
+}
+
+/** Mark the corners of the mesh cells a ring touches (the cells its edges pass through and those whose centre is inside
+ *  it) in a chunk's mask: BED_N + 1 corners a side, row 0 the north edge, (x0, y1) the chunk's north-west corner. */
+function markRing(mask: Uint8Array, r: Float64Array, x0: number, y1: number): void {
+  const N = BED_N, W = N + 1, n = r.length / 2;
+  const cell = (cu: number, cv: number) => {
+    if (cu < 0 || cv < 0 || cu >= N || cv >= N) return;
+    const k = cv * W + cu;
+    mask[k] = mask[k + 1] = mask[k + W] = mask[k + W + 1] = 1;
+  };
+  const U = new Float64Array(n), V = new Float64Array(n);
+  let vmin = Infinity, vmax = -Infinity, umin = Infinity, umax = -Infinity;
+  for (let i = 0; i < n; i++) {
+    U[i] = (r[2 * i] - x0) / MESH_STEP; V[i] = (y1 - r[2 * i + 1]) / MESH_STEP;
+    vmin = Math.min(vmin, V[i]); vmax = Math.max(vmax, V[i]); umin = Math.min(umin, U[i]); umax = Math.max(umax, U[i]);
+  }
+  if (umax < 0 || vmax < 0 || umin > N || vmin > N) return;
+  // the cells each edge passes through (a grid walk: the next line it crosses, east-west or north-south)
+  for (let a = 0; a < n; a++) {
+    const b = (a + 1) % n, au = U[a], av = V[a], bu = U[b], bv = V[b];
+    if (Math.max(au, bu) < 0 || Math.max(av, bv) < 0 || Math.min(au, bu) > N || Math.min(av, bv) > N) continue;
+    let cu = Math.floor(au), cv = Math.floor(av);
+    const eu = Math.floor(bu), ev = Math.floor(bv), du = bu - au, dv = bv - av;
+    const su = du > 0 ? 1 : du < 0 ? -1 : 0, sv = dv > 0 ? 1 : dv < 0 ? -1 : 0;
+    const tdu = su ? Math.abs(1 / du) : Infinity, tdv = sv ? Math.abs(1 / dv) : Infinity;
+    let tu = su > 0 ? (cu + 1 - au) * tdu : su < 0 ? (au - cu) * tdu : Infinity;
+    let tv = sv > 0 ? (cv + 1 - av) * tdv : sv < 0 ? (av - cv) * tdv : Infinity;
+    cell(cu, cv);
+    for (let guard = Math.abs(eu - cu) + Math.abs(ev - cv) + 2; (cu !== eu || cv !== ev) && guard > 0; guard--) {
+      if (tu < tv) { cu += su; tu += tdu; } else { cv += sv; tv += tdv; }
+      cell(cu, cv);
+    }
+  }
+  // the cells whose centre is inside (even-odd along the row of centres)
+  const xs: number[] = [];
+  for (let cv = Math.max(0, Math.floor(vmin)); cv <= Math.min(N - 1, Math.floor(vmax)); cv++) {
+    const yc = cv + 0.5;
+    xs.length = 0;
+    for (let a = 0; a < n; a++) {
+      const b = (a + 1) % n;
+      if ((V[a] <= yc) !== (V[b] <= yc)) xs.push(U[a] + ((yc - V[a]) * (U[b] - U[a])) / (V[b] - V[a]));
+    }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      for (let cu = Math.max(0, Math.ceil(xs[k] - 0.5)), c1 = Math.min(N - 1, Math.floor(xs[k + 1] - 0.5)); cu <= c1; cu++) cell(cu, cv);
+    }
+  }
 }
 
 /** the editor's surfaces and dropped kerbs that reach this chunk, from its block and the eight about it (`round`) */
@@ -442,47 +551,78 @@ function onBorder(c: Ctx, x0: number, y0: number, x1: number, y1: number): boole
     || (Math.abs(y0 - by0) < e && Math.abs(y1 - by0) < e) || (Math.abs(y0 - by1) < e && Math.abs(y1 - by1) < e);
 }
 
-const H = (c: Ctx, x: number, y: number) => (c.high ? c.t.highAt(x, y) : c.t.heightAt(x, y));
+/** the ground as drawn (flat on the terrain mesh's 7.8 m triangles), or as it was beside a cutting: what every surface,
+ *  line and kerb here is laid on, so that each lies on the triangles drawn under it and on the game's heightfield */
+const H = (c: Ctx, x: number, y: number) => c.m.at(x, y, c.high);
 
-/** a convex piece lies within `tol` of the terrain when fan-triangulated (checked along the edges and inside) */
-function flatPiece(c: Ctx, p: number[], tol: number): boolean {
+/** the straight run from (ax, ay) at za to (bx, by) at zb stays within `under` below and `over` above the ground as
+ *  drawn: that ground is flat between the mesh's lines (the finest grid's, in its three families), so the run's
+ *  farthest from it is where it crosses one */
+function chordFits(c: Ctx, ax: number, ay: number, za: number, bx: number, by: number, zb: number, under: number, over: number): boolean {
+  const g = c.g[0];
+  for (let fam = 0; fam < 3; fam++) {
+    const fa = g.f(fam, ax, ay), fb = g.f(fam, bx, by);
+    if (Math.abs(fb - fa) < 1e-9) continue;
+    const lo = Math.min(fa, fb), hi = Math.max(fa, fb);
+    for (let k = Math.floor(lo) + 1; k < hi; k++) {
+      const t = (k - fa) / (fb - fa);
+      const d = za + (zb - za) * t - H(c, ax + (bx - ax) * t, ay + (by - ay) * t);
+      if (d < -under || d > over) return false;
+    }
+  }
+  return true;
+}
+
+/** A convex piece, fan-triangulated from its first corner as it is drawn, lies within `under` below and `over` above the
+ *  ground as drawn. Both are flat on triangles, so the difference is too, and its extremes are where the piece's edges
+ *  and diagonals cross the mesh's lines and at the mesh's corners inside the piece: exact, not sampled. */
+function flatPiece(c: Ctx, p: number[], under: number, over: number): boolean {
   const n = p.length / 2;
   const hz = new Float64Array(n);
   for (let i = 0; i < n; i++) hz[i] = H(c, p[2 * i], p[2 * i + 1]);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    if (!chordFits(c, p[2 * i], p[2 * i + 1], hz[i], p[2 * j], p[2 * j + 1], hz[j], under, over)) return false;
+  }
+  for (let b = 2; b + 1 < n; b++) if (!chordFits(c, p[0], p[1], hz[0], p[2 * b], p[2 * b + 1], hz[b], under, over)) return false;
+  // the mesh's corners inside
+  const g = c.g[0];
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const u = g.f(0, p[2 * i], p[2 * i + 1]), v = g.f(1, p[2 * i], p[2 * i + 1]);
+    if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+  }
   const ax = p[0], ay = p[1];
-  for (let b = 1; b + 1 < n; b++) {
-    const d = b + 1, bx = p[2 * b], by = p[2 * b + 1], dx = p[2 * d], dy = p[2 * d + 1];
-    const longest = Math.max(Math.hypot(bx - ax, by - ay), Math.hypot(dx - bx, dy - by), Math.hypot(ax - dx, ay - dy));
-    const m = Math.max(2, Math.ceil(longest / 6));          // barycentric sample grid, about every 6 m
-    for (let u = 0; u <= m; u++) {
-      for (let v = 0; u + v <= m; v++) {
-        if ((u === 0 && v === 0) || u === m || v === m) continue;     // the corners are exact
-        const wb = u / m, wd = v / m, wa = 1 - wb - wd;
-        const x = ax * wa + bx * wb + dx * wd, y = ay * wa + by * wb + dy * wd;
-        if (Math.abs(H(c, x, y) - (hz[0] * wa + hz[b] * wb + hz[d] * wd)) > tol) return false;
+  for (let i = Math.ceil(u0); i <= u1; i++) {
+    for (let j = Math.ceil(v0); j <= v1; j++) {
+      const x = g.x0 + i * MESH_STEP, y = g.y1 - j * MESH_STEP;
+      for (let b = 1; b + 1 < n; b++) {
+        const bx = p[2 * b], by = p[2 * b + 1], dx = p[2 * b + 2], dy = p[2 * b + 3];
+        const det = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay);
+        if (Math.abs(det) < 1e-12) continue;
+        const wb = ((x - ax) * (dy - ay) - (dx - ax) * (y - ay)) / det, wd = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / det;
+        if (wb < -1e-9 || wd < -1e-9 || wb + wd > 1 + 1e-9) continue;
+        const d = hz[0] * (1 - wb - wd) + hz[b] * wb + hz[b + 1] * wd - H(c, x, y);
+        if (d < -under || d > over) return false;
+        break;
       }
     }
   }
   return true;
 }
 
-/** pieces of a convex polygon, split level by level (coarsest first) until each lies within TOL_SURF of the terrain;
- *  levels from `force` up are split whatever the ground does (pieces no larger than the level below) */
+/** pieces of a convex polygon, split level by level (coarsest first) until each lies on the ground as drawn (within
+ *  SURF_UNDER under it and SURF_OVER over it); levels from `force` up are split whatever the ground does (pieces no
+ *  larger than the level below) */
 function drapePieces(c: Ctx, poly: number[], level: number, out: number[][], force = LEVELS): void {
-  if (level < 0 || (level < force && flatPiece(c, poly, TOL_SURF))) { out.push(poly); return; }
+  if (level < 0 || (level < force && flatPiece(c, poly, SURF_UNDER, SURF_OVER))) { out.push(poly); return; }
   for (const p of gridPieces(c.g[level], poly)) drapePieces(c, p, level - 1, out, force);
 }
 
-/** the chord of p0-p1 between parameters f0 and f1 stays within TOL_LINE of the terrain (sampled about every 3 m) */
+/** the chord of p0-p1 between parameters f0 and f1 lies on the ground as drawn (within LINE_UNDER and LINE_OVER) */
 function flatChord(c: Ctx, x0: number, y0: number, x1: number, y1: number, f0: number, f1: number): boolean {
   const ax = x0 + (x1 - x0) * f0, ay = y0 + (y1 - y0) * f0, bx = x0 + (x1 - x0) * f1, by = y0 + (y1 - y0) * f1;
-  const m = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / 3));
-  const ha = H(c, ax, ay), hb = H(c, bx, by);
-  for (let k = 1; k < m; k++) {
-    const f = k / m;
-    if (Math.abs(H(c, ax + (bx - ax) * f, ay + (by - ay) * f) - (ha + (hb - ha) * f)) > TOL_LINE) return false;
-  }
-  return true;
+  return chordFits(c, ax, ay, H(c, ax, ay), bx, by, H(c, bx, by), LINE_UNDER, LINE_OVER);
 }
 
 /** extra points (parameters in (f0, f1), in order) so the line stays on the terrain: grid crossings, coarsest first */
@@ -498,7 +638,7 @@ function splitLine(c: Ctx, x0: number, y0: number, x1: number, y1: number, f0: n
   }
 }
 
-/** where segment p0-p1 needs extra points to stay within TOL_LINE of the terrain (sorted parameters, maybe none) */
+/** where segment p0-p1 needs extra points to stay on the ground as drawn (sorted parameters, maybe none) */
 function lineSteps(c: Ctx, x0: number, y0: number, x1: number, y1: number, out: number[]): number[] {
   out.length = 0;
   splitLine(c, x0, y0, x1, y1, 0, 1, LEVELS - 1, out);
@@ -1156,7 +1296,7 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
   const rd = p.roads;
   const added = edits?.surfaces?.added?.filter((a) => !a.hidden && !a.raised && a.rings[0]?.length >= 3) ?? [];
   if (!rd || (!s.surf.count && !s.line.count && !s.bridge.count && !added.length)) return null;
-  const c = makeCtx(p, s, centre, chunk, t, 0);
+  const c = makeCtx(p, s, centre, chunk, t, 0, edits, round);
   editsNear(c, round);
   const solid = new Solid();
   const dec = new Decals();
@@ -1318,7 +1458,7 @@ export function buildRoadBase(p: DecodedPack, s: ChunkSlice, centre: [number, nu
     if (rd.lnKind[k] === LK.rail) ballastOn(c, solid, lineOf(c, k), null);
   }
 
-  return { surface: solid.out(), up: up?.out() ?? null, decals: dec.out(), genMs: performance.now() - t0 };
+  return { surface: solid.out(), up: up?.out() ?? null, decals: dec.out(), bed: c.bed, genMs: performance.now() - t0 };
 }
 
 /** laterite dust blown onto the edges of paved roads (dusty edges everywhere in the reference pass) */
@@ -1622,7 +1762,7 @@ export function buildRoadDetail(p: DecodedPack, s: ChunkSlice, centre: [number, 
   const t0 = performance.now();
   const rd = p.roads;
   if (!rd) return null;
-  const c = makeCtx(p, s, centre, chunk, t, 0x5bd1);
+  const c = makeCtx(p, s, centre, chunk, t, 0x5bd1, edits, round);
   editsNear(c, round);
   const solid = new Solid();
   const mask = new Solid();

@@ -124,7 +124,9 @@ export interface SimSigCity { type: 'sigCity'; timing: Float32Array; amber: numb
 /** the game worker's end of their channel (src/game/link.ts), and the shared block when the page is isolated */
 export interface SimLink { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
 export type SimRequest = SimInit | SimStep | SimFlowSpare | SimHairWeights | SimPalette | SimWardrobe | SimModelWeights | SimModelTaxi
-  | SimSigProbe | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg;
+  | SimSigProbe | SimSigSet | SimSigClear | SimSigOff | SimSigCity | SimLink | SoundMsg | SimBed;
+/** a road chunk's ground laid flat under its roads (src/gen/terrainSampler.ts RoadBed), or gone (null) */
+export interface SimBed { type: 'bed'; ci: number; cj: number; tile: Float32Array | null }
 /** The far traffic (src/npc/flow.ts), every few seconds: the instance buffer as the GPU takes it (the cap's worth of
  *  bytes, the first `n` records in use), relative to the origin (`ox` east, `oy` north). `reach`: how far from the
  *  camera the layout is complete (m); `fill`: the share of its wanted vehicles the near tier's cap leaves it (the page

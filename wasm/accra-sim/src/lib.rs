@@ -332,6 +332,8 @@ impl Sim {
     /// ground as it was beside a cutting is meant), and, once they are written, keep them
     pub fn profile_begin(&mut self, max: usize) -> usize { self.g.profile_begin(max) }
     pub fn profile_commit(&mut self) { self.g.profile_commit() }
+    /// the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box)
+    pub fn refresh_box(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) -> u32 { self.g.refresh_box(x0, y0, x1, y1) }
     pub fn qx_ptr(&self) -> *const f32 { self.g.qx.as_ptr() }
     pub fn qy_ptr(&self) -> *const f32 { self.g.qy.as_ptr() }
     pub fn qz_ptr(&mut self) -> *mut f32 { self.g.qz.as_mut_ptr() }

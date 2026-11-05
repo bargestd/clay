@@ -12,7 +12,7 @@
 // zero. No shadow pass, no extra pass, no read-back. Models and clips load after the city is flyable.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
-import type { TerrainData } from '../gen/terrainSampler';
+import type { RoadBed, TerrainData } from '../gen/terrainSampler';
 import type { SharedUniforms } from '../render/materials';
 import { memory } from '../stream/memory';
 import { N_CLIP, VTAB, loadPeople, loadVehicles, type PeopleModels, type VehicleModels } from './assets';
@@ -32,6 +32,8 @@ import type { SoundMsg } from '../sound/bus';
 export interface LifeOptions {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; camera: THREE.PerspectiveCamera; q: Quality; shared: SharedUniforms;
   dataRoot: string; terrain: TerrainData;
+  /** the ground laid flat under the roads (the road chunks' tiles as they are now; each change follows by bed()) */
+  bed?: RoadBed;
   /** the layer its meshes are drawn on (the lighting's reflection probes leave one layer out: nothing that moves belongs in them) */
   layer: number;
   /** the sun's direction (towards it) */
@@ -451,6 +453,8 @@ export class StreetLife {
       models: veh?.sizes ?? new Float32Array(0), clips: ppl?.clips ?? new Float32Array(N_CLIP * 3), variants: ppl?.variants ?? new Float32Array(MAX_VARIANT * VTAB),
       seed: (Math.random() * 0xffffffff) >>> 0 };
     worker.postMessage(init);
+    // (the road chunks' ground laid flat so far; the rest as it comes: bed())
+    this.o.bed?.forEach((ci, cj, tile) => worker.postMessage({ type: 'bed', ci, cj, tile: tile.slice() } satisfies SimRequest));
     if (this.soundMsg) worker.postMessage(this.soundMsg satisfies SimRequest);
     // (how common each hairstyle is, as the editor's hair library has it: now and whenever it changes)
     hairWeightsTo((w) => worker.postMessage({ type: 'hairWeights', w } satisfies SimRequest));
@@ -557,6 +561,11 @@ export class StreetLife {
   sound(m: SoundMsg): void {
     this.soundMsg = m;
     this.worker?.postMessage(m satisfies SimRequest);
+  }
+
+  /** a road chunk's ground laid flat under its roads, as it now is (null: gone): the roads' heights there are taken again */
+  bed(ci: number, cj: number, tile: Float32Array | null): void {
+    this.worker?.postMessage({ type: 'bed', ci, cj, tile: tile ? tile.slice() : null } satisfies SimRequest);
   }
 
   /** The game's channel to the simulation (src/game/link.ts): its worker and this one talk without the page from now on */

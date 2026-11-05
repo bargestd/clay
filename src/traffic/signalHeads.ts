@@ -9,6 +9,7 @@
 // program is used at load (two more draws of nothing for the first seconds). Nothing is allocated after construction,
 // but when the sites change (a light placed in the editor: Signals.version), when every head is gathered again.
 import * as THREE from 'three';
+import { ROAD_Y, SIDEWALK_UP } from '../gen/roadKinds';
 import { C, Model, V } from '../render/props';
 import { warmPrograms } from '../render/warm';
 import type { Signals } from './signals';
@@ -146,7 +147,7 @@ export class SignalHeads {
       for (const h of s.heads) {
         const a = s.approaches[h.a];
         q.setFromAxisAngle(up, (-h.hd * Math.PI) / 180);
-        p.set(h.x, this.ground(h.x, h.y) + (h.sw ? 0.18 : 0), -h.y);
+        p.set(h.x, this.ground(h.x, h.y) + (h.sw ? ROAD_Y + SIDEWALK_UP : ROAD_Y), -h.y);
         m4.compose(p, q, one).toArray(this.mat, k * 16);
         const start = signals.greenStart(si, a.stage);
         this.tim[k * 3] = cyc; this.tim[k * 3 + 1] = (((start - s.offset) % cyc) + cyc) % cyc; this.tim[k * 3 + 2] = s.stages[a.stage];
@@ -167,6 +168,9 @@ export class SignalHeads {
     const fill = this.cellStart.slice(0, this.gw * this.gh);
     for (let i = 0; i < n; i++) this.cellItems[fill[cellOf(i)]++] = i;
   }
+
+  /** the ground under the heads changed (a road chunk's ground laid flat under its roads): stood again at the next update */
+  reground(): void { this.built = -1; }
 
   /** call once a frame with the camera's local position (x east, y north) and its height above ground */
   update(x: number, y: number, agl: number, maxAgl: number): void {

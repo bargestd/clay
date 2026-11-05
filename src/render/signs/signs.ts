@@ -313,6 +313,19 @@ export class RoadSigns {
     this.version++;
   }
 
+  /** its own lists' signs stood on the ground again (their foot is the ground's height: junctionSigns, placedSigns),
+   *  after the ground under the roads was laid flat (src/main.ts reground): a few hundred heights, in place */
+  restand(ground: (x: number, y: number) => number): void {
+    let moved = false;
+    for (const a of this.extra.values()) {
+      for (let i = 0; i < a.length; i += REC) {
+        const z = ground(a[i], a[i + 1]);
+        if (Math.abs(z - a[i + 2]) > 1e-3) { a[i + 2] = z; moved = true; }
+      }
+    }
+    if (moved) { this.dirty = true; this.version++; }
+  }
+
   /** counts the changes to its own lists: the game takes `solid` again when it moves */
   version = 0;
 

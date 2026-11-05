@@ -18,6 +18,7 @@ import { sigClock } from '../render/kit/streetMaterial';
 import { kitGeometry, shareGeometry } from '../render/streetLights';
 import { warmPrograms } from '../render/warm';
 import type { Signals } from './signals';
+import { ROAD_Y, SIDEWALK_UP } from '../gen/roadKinds';
 import { broken } from '../game/broken';
 
 const CELL = 256;
@@ -53,7 +54,7 @@ export function signalPoleSites(sig: Signals, ground: (x: number, y: number) => 
     for (const h of s.heads) {
       const a = s.approaches[h.a];
       if (!a) continue;
-      const z = ground(h.x, h.y) + (h.sw ? 0.18 : 0), face = (h.hd * Math.PI) / 180, tim = timing(h.a);
+      const z = ground(h.x, h.y) + (h.sw ? ROAD_Y + SIDEWALK_UP : ROAD_Y), face = (h.hd * Math.PI) / 180, tim = timing(h.a);
       if (h.mast) {
         const n = Math.max(2, Math.min(4, h.sets ?? a.lanes));
         poles.push({ x: h.x, y: h.y, z, rot: face, arch: n - 2, sets: Array.from({ length: n }, () => ({ face, tim })) });
@@ -187,6 +188,9 @@ export class SignalPoles {
     const fill = this.cellStart.slice(0, this.gw * this.gh);
     for (let i = 0; i < n; i++) this.cellItems[fill[cellOf(i)]++] = i;
   }
+
+  /** the ground under the poles changed (a road chunk's ground laid flat under its roads): stood again at the next update */
+  reground(): void { this.built = -1; }
 
   /** once a frame: the camera's local position (x east, y north) and its height above ground */
   update(x: number, y: number, agl: number, maxAgl: number): void {

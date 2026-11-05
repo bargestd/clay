@@ -13,7 +13,7 @@
 // snapshot has gone, which therefore never waits.
 import init, { Sim } from '../wasm/sim/accra_sim.js';
 import { ROAD_Y } from '../gen/roadKinds';
-import { TerrainSampler } from '../gen/terrainSampler';
+import { BED_N, MESH_STEP, MeshGround, RoadBed, TerrainSampler } from '../gen/terrainSampler';
 import { FLOW_REC, H, type SimRequest, type SimResponse } from '../npc/layout';
 import type { WorkerScope } from './protocol';
 import { CMD, CMD_REC, Link, NEAR_LEN, OB_LEN } from '../game/link';
@@ -24,28 +24,23 @@ let sim: Sim | null = null;
 let memory: WebAssembly.Memory | null = null;
 let outView: Float32Array | null = null;
 let terrain: TerrainSampler | null = null;
+/** the ground as drawn (flat on the terrain mesh's triangles): the roads lie on it and the game's heightfield is it */
+let drawn: MeshGround | null = null;
 /** the far traffic is on (a radius and a cap in the configuration), and the buffer the page handed back */
 let flowOn = false;
 let flowSpare: ArrayBuffer | null = null;
-
-/** The ground as it was before a road's cutting was dug (TerrainSampler.highAt, which comes with the cuttings), for a
- *  ring over one; a sampler without cuttings has only the ground as it is */
-function highAt(t: TerrainSampler, x: number, y: number): number {
-  const f = (t as { highAt?: (x: number, y: number) => number }).highAt;
-  return f ? f.call(t, x, y) : t.heightAt(x, y);
-}
 
 /** The height profiles the simulation has asked for (roads newly in range): at most 4,000 points a step, about a
  *  millisecond, and only while new roads keep coming. A road on a deck brings its own heights; the rest are the
  *  terrain's, or the ground as it was beside a cutting for a ring over one. */
 function profiles(s: Sim): void {
   const n = s.profile_begin(4000);
-  if (!n || !memory || !terrain) return;
+  if (!n || !memory || !drawn) return;
   const buf = memory.buffer;
   const qx = new Float32Array(buf, s.qx_ptr(), n), qy = new Float32Array(buf, s.qy_ptr(), n), qz = new Float32Array(buf, s.qz_ptr(), n);
   const high = new Uint8Array(buf, s.qh_ptr(), n);
   for (let i = 0; i < n; i++) {
-    qz[i] = (qz[i] === qz[i] ? qz[i] : high[i] ? highAt(terrain, qx[i], qy[i]) : terrain.heightAt(qx[i], qy[i])) + ROAD_Y;
+    qz[i] = (qz[i] === qz[i] ? qz[i] : drawn.at(qx[i], qy[i], high[i] !== 0)) + ROAD_Y;
   }
   s.profile_commit();
 }
@@ -57,7 +52,7 @@ function profiles(s: Sim): void {
 const FLOW_POINTS = 3000;
 let flowN = -1, flowAt = 0, flowMs = 0, flowRust = 0;
 function flow(s: Sim): void {
-  if (!memory || !terrain) return;
+  if (!memory || !drawn) return;
   const t0 = performance.now();
   if (flowN < 0) {
     flowN = s.flow_begin();
@@ -71,7 +66,7 @@ function flow(s: Sim): void {
   const qx = new Float32Array(buf, s.flow_qx_ptr(), n), qy = new Float32Array(buf, s.flow_qy_ptr(), n), qz = new Float32Array(buf, s.flow_qz_ptr(), n);
   const high = new Uint8Array(buf, s.flow_qh_ptr(), n);
   for (let i = flowAt; i < end; i++) {
-    qz[i] = (qz[i] === qz[i] ? qz[i] : high[i] ? highAt(terrain, qx[i], qy[i]) : terrain.heightAt(qx[i], qy[i])) + ROAD_Y;
+    qz[i] = (qz[i] === qz[i] ? qz[i] : drawn.at(qx[i], qy[i], high[i] !== 0)) + ROAD_Y;
   }
   flowAt = end;
   if (end < n) { flowMs += performance.now() - t0; return; }
@@ -110,12 +105,14 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   // the terrain as drawn, sampled every 4 m along each road at both its edges, so wheels and feet meet the ground on
   // a rise between two far-apart corner points and on a cross slope.
   terrain = new TerrainSampler(m.terrain);
-  const buf = memory.buffer;
-  for (const [n, xp, yp, zp] of [[s.n_spots(), s.sx_ptr(), s.sy_ptr(), s.sz_ptr()], [s.n_bird_spots(), s.bx_ptr(), s.by_ptr(), s.bz_ptr()],
-    [s.n_parking(), s.kx_ptr(), s.ky_ptr(), s.kz_ptr()], [s.n_wander(), s.wx_ptr(), s.wy_ptr(), s.wz_ptr()]]) {
-    const x = new Float32Array(buf, xp, n), y = new Float32Array(buf, yp, n), z = new Float32Array(buf, zp, n);
-    for (let i = 0; i < n; i++) z[i] = terrain.heightAt(x[i], y[i]);
-  }
+  // (the ground laid flat under the roads: the road chunks' tiles the page has, and from now on as they come)
+  terrain.bed = new RoadBed(m.terrain.detail.bounds);
+  for (const b of bedsWaiting.values()) terrain.bed.set(b.ci, b.cj, b.tile);
+  bedsWaiting.clear();
+  drawn = new MeshGround(terrain);
+  points = [[s.n_spots(), s.sx_ptr(), s.sy_ptr(), s.sz_ptr()], [s.n_bird_spots(), s.bx_ptr(), s.by_ptr(), s.bz_ptr()],
+    [s.n_parking(), s.kx_ptr(), s.ky_ptr(), s.kz_ptr()], [s.n_wander(), s.wx_ptr(), s.wy_ptr(), s.wz_ptr()]];
+  standOn(-Infinity, -Infinity, Infinity, Infinity);
   flowOn = m.cfg.length > 14 && m.cfg[13] > 0 && m.cfg[14] > 0;
   sim = s;
   if (hairWeights) s.set_hair_weights(hairWeights);
@@ -136,6 +133,30 @@ function gameViews(s: Sim, m: WebAssembly.Memory): void {
   obsView = new Float32Array(m.buffer, s.game_obs_ptr(), OB_LEN);
   nearView = new Float32Array(m.buffer, s.game_near_ptr(), NEAR_LEN);
 }
+/** the points things stand at (count and the x, y, z arrays' addresses in the simulation's memory) */
+let points: [number, number, number, number][] = [];
+/** road chunks' ground laid flat under their roads that came before the simulation (src/gen/terrainSampler.ts RoadBed) */
+const bedsWaiting = new Map<number, { ci: number; cj: number; tile: Float32Array | null }>();
+/** the points things stand at inside a box take the ground's height as it now is */
+function standOn(x0: number, y0: number, x1: number, y1: number): void {
+  if (!memory || !drawn) return;
+  const buf = memory.buffer;
+  for (const [n, xp, yp, zp] of points) {
+    const x = new Float32Array(buf, xp, n), y = new Float32Array(buf, yp, n), z = new Float32Array(buf, zp, n);
+    for (let i = 0; i < n; i++) if (x[i] >= x0 && x[i] <= x1 && y[i] >= y0 && y[i] <= y1) z[i] = drawn.at(x[i], y[i]);
+  }
+}
+/** A road chunk's ground laid flat came, changed or went: what stands in it is put on it again, and the roads that
+ *  reach into it ask for their heights again (each keeps its old ones until the new come: wasm/accra-sim refresh_box). */
+function bedTile(ci: number, cj: number, tile: Float32Array | null): void {
+  if (!terrain?.bed || !sim) { bedsWaiting.set(ci * 4096 + cj, { ci, cj, tile }); return; }
+  terrain.bed.set(ci, cj, tile);
+  const d = terrain.t.detail.bounds, span = BED_N * MESH_STEP;
+  const x0 = d[0] + ci * span, y0 = d[1] + cj * span;
+  standOn(x0, y0, x0 + span, y0 + span);
+  sim.refresh_box(x0, y0, x0 + span, y0 + span);
+}
+
 /** what the game has taken (a car hit hard, a person knocked down) and handed back */
 function gameCommands(c: Float32Array): void {
   if (!sim) return;
@@ -201,6 +222,8 @@ scope.onmessage = (e: MessageEvent) => {
   const m = e.data as SimRequest;
   if (m.type === 'init') {
     start(m).catch((err: unknown) => scope.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) } satisfies SimResponse));
+  } else if (m.type === 'bed') {
+    bedTile(m.ci, m.cj, m.tile);
   } else if (m.type === 'link') {
     link = new Link(m.port, m.sab);
     link.onCmd = gameCommands;

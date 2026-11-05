@@ -22,7 +22,7 @@ import earcut from 'earcut';
 import type { ChunkSlice, DecodedPack } from '../data/pack';
 import type { ChunkMesh } from './buildings';
 import type { SolidMesh } from './roads';
-import { MESH_STEP, type TerrainSampler } from './terrainSampler';
+import { MESH_STEP, MeshGround, RoadBed, type TerrainSampler } from './terrainSampler';
 import { CHUNK, TREE, type CollideChunk } from '../game/shared';
 import { PROP } from '../render/props';
 import type { VegChunk } from './vegetation';
@@ -39,13 +39,23 @@ const BILLBOARD_H = 6.2;
 
 /** heightfield spacing: the terrain mesh's finest (src/gen/terrainSampler.ts MESH_STEP; chunk edges fall on it) */
 const CELL = MESH_STEP;
-/** a road triangle is kept when a corner stands this far over the ground beneath it (m): base (decks, banks), detail
- *  (raised sidewalks at 0.18, kerbs at 0.15 over the 0.05 road) */
-const RISE_BASE = 0.3, RISE_DETAIL = 0.09;
+/** a road triangle is kept when a corner stands this far over the ground drawn beneath it (m, MeshGround: the
+ *  heightfield's own triangles): base (decks, their approaches from 2 cm up, banks, median islands at 6 cm; the
+ *  carriageways and shoulders lie on the ground, within 5 mm of it, and are the heightfield), detail (raised sidewalks
+ *  at 0.13, kerbs at 0.15 over the road, which lies on the ground) */
+const RISE_BASE = 0.03, RISE_DETAIL = 0.09;
 
 /** a mesh is cut into pieces of at most this many triangles: the game worker puts one into the world in a millisecond
  *  or two (welding a ground mesh's inner edges costs about a microsecond a triangle), a few a step */
 const PIECE = 1500;
+
+/** the ground as drawn for a chunk: with its tile of the ground laid flat under its roads (src/gen/roads.ts roadBed) */
+function groundOf(t: TerrainSampler, centre: [number, number], chunk: number, bed: Float32Array | null | undefined): MeshGround {
+  if (!bed) return new MeshGround(t, null);
+  const d = t.t.detail.bounds, rb = new RoadBed(d);
+  rb.set(Math.floor((centre[0] - d[0]) / chunk), Math.floor((centre[1] - d[1]) / chunk), bed);
+  return new MeshGround(t, rb);
+}
 
 class Tris {
   v: number[] = [];
@@ -133,14 +143,15 @@ function buildings(p: DecodedPack, s: ChunkSlice, centre: [number, number], t: T
   }
 }
 
-/** the triangles of a drawn mesh (three.js axes, absolute) that rise `rise` over the ground under them */
-function raised(m: { positions: Float32Array; indices: ArrayLike<number> } | null, centre: [number, number], t: TerrainSampler, rise: number, out: Tris): void {
+/** the triangles of a drawn mesh (three.js axes, absolute) that rise `rise` over the ground drawn under them (the
+ *  heightfield's triangles: what lies on it already collides as the heightfield) */
+function raised(m: { positions: Float32Array; indices: ArrayLike<number> } | null, centre: [number, number], g: MeshGround, rise: number, out: Tris): void {
   if (!m) return;
   const P = m.positions, I = m.indices, [ox, oy] = centre;
   const map = new Int32Array(P.length / 3).fill(-1);
   const up = new Float32Array(P.length / 3).fill(NaN);
   const over = (k: number) => {
-    if (up[k] !== up[k]) up[k] = P[k * 3 + 1] - t.heightAt(P[k * 3], -P[k * 3 + 2]);
+    if (up[k] !== up[k]) up[k] = P[k * 3 + 1] - g.at(P[k * 3], -P[k * 3 + 2]);
     return up[k];
   };
   for (let k = 0; k + 2 < I.length; k += 3) {
@@ -209,16 +220,19 @@ function trunks(v: VegChunk, out: number[]): void {
   }
 }
 
-/** part 0: the ground, the buildings (`skip`: hidden in the editor), the walls and the trees */
+/** part 0: the ground (`bed`: laid flat under the chunk's roads), the buildings (`skip`: hidden in the editor), the
+ *  walls and the trees */
 export function collideBase(key: number, centre: [number, number], chunk: number, t: TerrainSampler,
-  b: { pack: DecodedPack; slice: ChunkSlice; skip?: Set<number> } | null, wallMesh: ChunkMesh | null, veg: VegChunk | null): CollideChunk {
+  b: { pack: DecodedPack; slice: ChunkSlice; skip?: Set<number> } | null, wallMesh: ChunkMesh | null, veg: VegChunk | null,
+  bed?: Float32Array | null): CollideChunk {
   const t0 = performance.now();
   const [ox, oy] = centre, half = chunk / 2;
   const n = Math.round(chunk / CELL) + 1;
-  const h = new Float32Array(n * n);
+  const h = new Float32Array(n * n), drawn = groundOf(t, centre, chunk, bed);
+  // (the corners as drawn: laid flat where the ground nearly is, sculpted, graded; MeshGround)
   for (let i = 0; i < n; i++) {
     const y = oy + half - i * CELL;
-    for (let j = 0; j < n; j++) h[i * n + j] = t.heightAt(ox - half + j * CELL, y);
+    for (let j = 0; j < n; j++) h[i * n + j] = drawn.at(ox - half + j * CELL, y);
   }
   const bld = new Tris(), walls = new Tris();
   if (b) buildings(b.pack, b.slice, centre, t, bld, b.skip);
@@ -235,11 +249,12 @@ export function collideBase(key: number, centre: [number, number], chunk: number
 /** part 1 (`detail` null: the road base's decks and banks) or part 2 (`base` null: the street detail's sidewalks and kerbs,
  *  and the furniture): what stands clear of the ground in the road generators' meshes */
 export function collideRoads(key: number, centre: [number, number], t: TerrainSampler, base: { surface: SolidMesh | null } | null,
-  detail: { solid: SolidMesh | null; props: Float32Array } | null, roads: Float32Array | null): CollideChunk {
+  detail: { solid: SolidMesh | null; props: Float32Array } | null, roads: Float32Array | null,
+  bed?: Float32Array | null): CollideChunk {
   const t0 = performance.now();
-  const ground = new Tris();
-  raised(base?.surface ?? null, centre, t, RISE_BASE, ground);
-  raised(detail?.solid ?? null, centre, t, RISE_DETAIL, ground);
+  const ground = new Tris(), drawn = groundOf(t, centre, CHUNK, bed);
+  raised(base?.surface ?? null, centre, drawn, RISE_BASE, ground);
+  raised(detail?.solid ?? null, centre, drawn, RISE_DETAIL, ground);
   const meshes: CollideChunk['meshes'] = [];
   ground.out(0, CHUNK / 2, meshes);
   const prims: number[] = [];

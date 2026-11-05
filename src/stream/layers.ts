@@ -278,8 +278,10 @@ export function heroDetailLayer(q: Quality, hero: HeroMaterials, pick?: Set<THRE
   };
 }
 
-/** `scene`: where the layer's programs are used while the city loads (src/render/warm.ts) */
-export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality, scene: THREE.Scene): LayerSpec {
+/** `scene`: where the layer's programs are used while the city loads (src/render/warm.ts); `bed`: told of each chunk's
+ *  ground laid flat under its roads as it is shown, and when it goes (null) */
+export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: Quality, scene: THREE.Scene,
+  bed?: (ci: number, cj: number, tile: Float32Array | null) => void): LayerSpec {
   const warm = [warmSolid(roadMat, 'roads_warm', ORDER.cut, false),
     named(new THREE.Mesh(decalGeometry({ positions: new Float32Array(9), uvs: new Float32Array(6), params: new Uint8Array(12), indices: WARM_INDEX, bounds: WARM_BOUNDS }, []), decalMat), 'decals_warm', ORDER.cut)];
   if (q.roadWear > 0) warm.push(warmSolid(roadMat, 'roads_warm', ORDER.cut, true));
@@ -309,7 +311,8 @@ export function roadLayer(roadMat: THREE.Material, decalMat: THREE.Material, q: 
         tris += rb.decals.indices.length / 3;
       }
       return { objects, bufs, bytes: solidBytes(rb.surface) + solidBytes(rb.up) + decalBytes(rb.decals), tris, items: 1 };
-    }),
+    }, (c, r) => bed?.(c.ci, c.cj, r.road?.bed ?? null)),
+    detach(c) { bed?.(c.ci, c.cj, null); },
   };
 }
 

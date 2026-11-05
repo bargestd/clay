@@ -53,6 +53,7 @@ export const sim_qh_ptr: (a: number) => number;
 export const sim_qx_ptr: (a: number) => number;
 export const sim_qy_ptr: (a: number) => number;
 export const sim_qz_ptr: (a: number) => number;
+export const sim_refresh_box: (a: number, b: number, c: number, d: number, e: number) => number;
 export const sim_report: (a: number) => [number, number];
 export const sim_set_hair_weights: (a: number, b: number, c: number) => void;
 export const sim_set_model_taxi: (a: number, b: number, c: number) => void;

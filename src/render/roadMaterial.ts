@@ -991,7 +991,8 @@ ${KERB_MAIN}
 export function createDecalMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     transparent: true, depthWrite: false, flatShading: true, roughness: 0.75, metalness: 0,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+    // (DECAL_Y over the road, and drawn a pixel's depth nearer than the road, whose own offset is -1, -4: src/main.ts)
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
   });
   stencilCut(m);
   m.defines = { ...m.defines, ROAD_WEAR: wear };

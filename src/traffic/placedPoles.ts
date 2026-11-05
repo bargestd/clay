@@ -67,6 +67,9 @@ export class PlacedPoles {
     return (this.queue = this.queue.then(() => this.apply(this.list)).catch((e: unknown) => console.error('placed signals', e)));
   }
 
+  /** the ground under the lamps changed (a road chunk's ground laid flat under its roads): stood on it again */
+  reground(): void { this.lamps(this.list); }
+
   private lamps(list: readonly PolePlace[]): void {
     const l = list.filter((p) => p.kind === 'lamp' && !p.hidden);
     const a = new Float32Array(l.length * 6);

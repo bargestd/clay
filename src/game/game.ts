@@ -251,7 +251,7 @@ export class GameMode {
       const part = Math.floor(k / (1 << 24)), ci = (k % (1 << 24)) >> 12, cj = k & 4095;
       const p = this.packs.get(`${Math.floor(ci / per)},${Math.floor(cj / per)}`);
       if (!p) continue;
-      const file = part === 1 ? `r|${p.roads ?? ''}` : part === 2 ? `d|${p.roads ?? ''}` : `b|${p.file}|${p.walls ?? ''}|veg/v_${ci >> 2}_${cj >> 2}.bin`;
+      const file = part === 1 ? `r|${p.roads ?? ''}` : part === 2 ? `d|${p.roads ?? ''}` : `b|${p.file}|${p.walls ?? ''}|veg/v_${ci >> 2}_${cj >> 2}.bin|${p.roads ?? ''}`;
       // before the drawing's jobs (the game cannot go where its ground is not), the ground first
       this.jobs.set(k, this.o.pool.submit({ ci, cj, file, kind: 'collide', affinity: p.j * 64 + p.i, priority: part - 3 }));
     }

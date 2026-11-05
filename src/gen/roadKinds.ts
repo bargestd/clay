@@ -15,6 +15,15 @@ export const L = { asphalt: 0, asphaltWorn: 1, asphaltLight: 2, concrete: 3, con
 export const TEX_LAYER: Record<number, number> = { 9: 3, 10: 8, 11: 6, 12: 4, 13: 9, 14: 8, 15: 10 };
 /** decal kinds, read by the decal shader (src/render/roadMaterial.ts) */
 export const DK = { dash: 1, solid: 2, laneDash: 3, edge: 4, stop: 5, zebra: 6, rut: 7, dust: 8, patch: 9, pothole: 10, oil: 11, grate: 12, manhole: 13, arrow: 14, puddle: 15 } as const;
-/** road surfaces sit this far above the terrain; decals this far above their surface (m) */
-export const ROAD_Y = 0.05, DECAL_Y = 0.02;
+/** road surfaces sit this far above the terrain; decals this far above their surface (m). The roads lie on the ground
+ *  as drawn (src/gen/terrainSampler.ts MeshGround), flush: no edge to see under from low down, and the ground the
+ *  game's wheels and feet stand on (its heightfield) is the road's surface (Kobina, 5 Nov 2026). They were 5 cm up
+ *  before, on a smoother ground than the one drawn: 5 to 15 cm over it. The road material's depth offset keeps them
+ *  over the terrain (src/main.ts), the decals' a little more over them (roadMaterial.ts createDecalMaterial). The
+ *  paint is 1.2 cm up (2 cm before) so that its lines may follow the ground more loosely than the surfaces (roads.ts
+ *  LINE_UNDER): a third fewer triangles in the markings in the hills */
+export const ROAD_Y = 0, DECAL_Y = 0.012;
+/** a raised sidewalk's top over the road (m): under its kerb's top (KERB_H 0.15 in roads.ts), where a pole, a stop,
+ *  a walker stand (src/traffic/signalPoles.ts, wasm/accra-sim ped.rs walk_off) */
+export const SIDEWALK_UP = 0.13;
 export type Rgb = [number, number, number];

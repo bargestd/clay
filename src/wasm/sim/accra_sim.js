@@ -431,6 +431,18 @@ export class Sim {
         return ret >>> 0;
     }
     /**
+     * the ground under the roads in a box changed: their profiles are asked for again (Graph::refresh_box)
+     * @param {number} x0
+     * @param {number} y0
+     * @param {number} x1
+     * @param {number} y1
+     * @returns {number}
+     */
+    refresh_box(x0, y0, x1, y1) {
+        const ret = wasm.sim_refresh_box(this.__wbg_ptr, x0, y0, x1, y1);
+        return ret >>> 0;
+    }
+    /**
      * a line about the traffic's state, for the checks: mean speed, how many stand still and why
      * @returns {string}
      */
