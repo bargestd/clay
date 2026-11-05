@@ -72,6 +72,8 @@ impl Shot {
             SH_CRASH => (s >= 0.4) as usize,
             SH_CLANG => (p >= 1.0) as usize,
             SH_STARTER => matches!(p as u8, K_PICKUP | K_TROTRO | K_TRUCK | K_BUS) as usize,
+            // (a door's latch as it opens, else its slam)
+            SH_DOOR => (p >= 1.0) as usize,
             _ => woman as usize,
         };
         if k.n[self.set] == 0 {

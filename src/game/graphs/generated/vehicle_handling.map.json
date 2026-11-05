@@ -1,0 +1,1 @@
+{"source":"src/game/graphs/vehicle.handling.graph.json","lines":[[5,"start"],[7,"stop"],[9,"brakeOn"],[11,"brakeBite"],[13,"brakeCurve"],[15,"brakes"],[17,"brakeGrip"],[19,"abs"],[21,"power"],[23,"pedal"],[25,"shift"],[27,"traction"],[29,"grip"],[31,"marks"],[33,"drift"],[35,"driftKey"],[37,"driftFrom"],[39,"spin"],[41,"tip"],[43,"lift"],[45,"steerRate"],[47,"lock"]]}

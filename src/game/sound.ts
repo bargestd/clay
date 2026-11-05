@@ -91,14 +91,15 @@ export class GameSound {
     let best = 0;
     for (let i = 0; i < n; i++) {
       const o = VEH_OFF + i * VEH_REC;
-      if ((snap[o + V.flags] & 4) !== 0) { pick[0] = i; best = 1; break; }
+      if ((snap[o + V.flags] & 4) !== 0 && snap[o + V.role] !== 8) { pick[0] = i; best = 1; break; }
     }
     for (let k = best; k < ENG_GAME; k++) {
       let near = -1, nd = 1e9;
       for (let i = 0; i < n; i++) {
         let taken = false;
         for (let j = 0; j < k; j++) if (pick[j] === i) taken = true;
-        if (taken) continue;
+        // (a bicycle has no engine: wasm/accra-phys vehicle.rs ROLE_BIKE)
+        if (taken || snap[VEH_OFF + i * VEH_REC + V.role] === 8) continue;
         const o = VEH_OFF + i * VEH_REC;
         const dx = snap[o] + snap[S.ox] - x, dz = snap[o + 2] - snap[S.oy] - z;
         const d = dx * dx + dz * dz;
@@ -127,8 +128,9 @@ export class GameSound {
       const a = dt > 0 ? (speed - this.v0[slot]) / dt : 0;
       this.v0[slot] = speed;
       this.acc[slot] += (a - this.acc[slot]) * 0.05;
-      // running: the player's (once it has caught), an okada ridden, or anything still driven along
-      const running = player ? this.t >= this.catchAt[slot] : ridden || (!this.off[slot] && Math.abs(speed) > 0.5);
+      // running: the player's (once it has caught), an okada ridden, a car whose driver is at it or left it running
+      // (wasm/accra-phys lib.rs flags 32), or anything still driven along
+      const running = player ? this.t >= this.catchAt[slot] : ridden || (snap[o + V.flags] & 32) !== 0 || (!this.off[slot] && Math.abs(speed) > 0.5);
       const kind = snap[o + V.wheels] === 2 ? K.moto : snap[o + V.role];
       e[r + E.id] = this.id[slot];
       e[r + E.kind] = kind;
@@ -175,6 +177,14 @@ export class GameSound {
     return man ? 95 + 45 * h : 185 + 50 * h;
   }
 
+  /** the role of the game's vehicle in `slot` as the physics has it (8 a bicycle), -1 where there is none */
+  private roleOf(slot: number): number {
+    const snap = this.snap;
+    if (!snap) return -1;
+    for (let i = 0; i < snap[S.nVeh]; i++) if (snap[VEH_OFF + i * VEH_REC + V.slot] === slot) return snap[VEH_OFF + i * VEH_REC + V.role];
+    return -1;
+  }
+
   private kindOf(slot: number): number {
     const snap = this.snap;
     if (!snap) return K.sedan;
@@ -214,22 +224,28 @@ export class GameSound {
       this.shot(SH.scuffle, 0.5, x, y, z);
       this.shot(SH.grunt, 0.4, x, y, z, 0.3, this.pitch(p));
     } else if (kind === 4 || kind === 5) {
-      // into a vehicle: the door, then the starter, and the engine catches after it; out: off, and the door
+      // into a vehicle (its door shut behind them: kind 11), the starter, and the engine catches after it; out: off. A
+      // car taken from its driver was left running (Kobina, 31 Oct 2026: "the engine sound should be running not sound
+      // like I am the one who started the car"): no starter, it runs on
       const slot = c[o + 1] & 15;
-      if (!g.vehicle_pos(slot)) return;
+      if (!g.vehicle_pos(slot) || this.roleOf(slot) === 8) return;
       const x = g.scratch(0), y = g.scratch(1), z = g.scratch(2), vk = this.kindOf(slot);
-      if (kind === 4) {
+      if (kind === 4 && c[o + 2] > 0.5) {
+        this.off[slot] = 0;
+        this.catchAt[slot] = this.t;
+      } else if (kind === 4) {
         this.off[slot] = 0;
         const moto = vk === K.moto;
-        if (!moto) this.shot(SH.door, 1, x, y, z, 0.15);
         const len = moto ? 0.4 : vk === K.truck || vk === K.bus || vk === K.trotro ? 1.0 : 0.75;
-        this.shot(SH.starter, 1, x, y, z, moto ? 0.2 : 0.55, vk);
-        this.catchAt[slot] = this.t + (moto ? 0.2 : 0.55) + len;
+        this.shot(SH.starter, 1, x, y, z, moto ? 0.2 : 0.35, vk);
+        this.catchAt[slot] = this.t + (moto ? 0.2 : 0.35) + len;
       } else {
         this.off[slot] = 1;
         this.catchAt[slot] = 1e9;
-        if (vk !== K.moto) this.shot(SH.door, 1, x, y, z, 0.6);
       }
+    } else if (kind === 11) {
+      // a driver's door (wasm/accra-phys board.rs): its latch as it opens (the bank's second set), its slam as it shuts
+      this.shot(SH.door, c[o + 2] > 0.5 ? 0.8 : 1, c[o + 3], c[o + 4], c[o + 5], 0, c[o + 2] > 0.5 ? 1 : 0);
     } else if (kind === 6) {
       // street furniture knocked loose: type, variant, base (three.js), the vehicle's speed
       const ty = c[o + 1], x = c[o + 3], y = c[o + 4], z = c[o + 5], s = Math.min(1, Math.max(0.35, c[o + 6] / 14));

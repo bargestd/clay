@@ -2,14 +2,22 @@
 // TypeScript (src/game/graphs/generated/<id>.ts, with a map from its lines to the nodes, and an index the game worker
 // imports). --check: compile and compare, exit 1 if a generated file is stale or missing (CI). --schema: also write
 // docs/game/graph.schema.json and docs/game/nodes.md from the node library, for whoever writes graphs by hand or by AI.
-// The compiler is the same TypeScript the editor runs (src/game/graph/compile.ts), loaded through Vite.
-import { writeFileSync } from 'node:fs';
+// The compiler is the same TypeScript the editor runs (src/game/graph/compile.ts), loaded through Vite. First the
+// physics' tunables are read from the Rust (tools/graph/tunables.mjs) into src/game/graph/tunables.ts, which the
+// physics nodes offer.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { compileAll, stale, writeAll } from './lib.mjs';
+import { tunablesTs } from './tunables.mjs';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
 const check = process.argv.includes('--check'), schema = process.argv.includes('--schema');
+
+const tunPath = join(ROOT, 'src/game/graph/tunables.ts'), tun = tunablesTs(ROOT);
+const tunStale = !existsSync(tunPath) || readFileSync(tunPath, 'utf8') !== tun;
+if (check && tunStale) { console.error('stale: src/game/graph/tunables.ts (wasm/accra-phys/src/tune.rs changed)\nrun: npm run graphs'); process.exit(1); }
+if (!check && tunStale) { writeFileSync(tunPath, tun); console.log('wrote src/game/graph/tunables.ts from tune.rs'); }
 
 const vite = await createServer({ root: ROOT, configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
 try {

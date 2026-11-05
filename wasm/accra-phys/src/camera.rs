@@ -7,6 +7,9 @@ use crate::world::{groups, Phys, DT, G_ALL, G_BUILDING, G_GROUND, G_PROP};
 use crate::statics::TAG;
 use rapier3d::prelude::*;
 
+/// a hand-over from one thing followed to another eases the point looked at across over about this (s)
+const HAND_T: f32 = 0.35;
+
 pub struct Camera {
     pub pos: Vector,
     pub rot: Rotation,
@@ -22,6 +25,11 @@ pub struct Camera {
     zoom: f32,
     dist: f32,
     started: bool,
+    /// what it followed last step, the point it looked at, and how far that point is still carried from the new one's
+    /// (a hand-over from the car to the person getting out, or back: eased out, not a jump of the view)
+    body: Option<RigidBodyHandle>,
+    target: Vector,
+    carry: Vector,
 }
 
 /// what the camera follows this step
@@ -40,7 +48,8 @@ pub struct Follow {
 
 impl Camera {
     pub fn new() -> Self {
-        Camera { pos: Vector::ZERO, rot: Rotation::IDENTITY, fov: 60.0, yaw: 0.0, pitch: -0.18, look_yaw: 0.0, look_pitch: 0.0, idle: 9.0, zoom: 1.0, dist: 6.0, started: false }
+        Camera { pos: Vector::ZERO, rot: Rotation::IDENTITY, fov: 60.0, yaw: 0.0, pitch: -0.18, look_yaw: 0.0, look_pitch: 0.0, idle: 9.0, zoom: 1.0, dist: 6.0, started: false,
+            body: None, target: Vector::ZERO, carry: Vector::ZERO }
     }
 
     /// the way the camera looks (unit)
@@ -52,6 +61,7 @@ impl Camera {
     /// turned back to ahead
     pub fn cut(&mut self) {
         self.started = false;
+        self.carry = Vector::ZERO;
         self.look_yaw = 0.0;
         self.look_pitch = 0.0;
     }
@@ -62,14 +72,17 @@ impl Camera {
         if self.pos != Vector::ZERO {
             self.pos += d;
         }
+        self.target += d;
     }
 
     /// once a step: the look and wheel of this frame (the first step of it) and what it follows
     pub fn step(&mut self, ph: &Phys, f: &Follow, look_x: f32, look_y: f32, zoom: f32) {
         let want_yaw = (-f.heading.z).atan2(f.heading.x);
-        if !self.started {
+        let fresh = !self.started;
+        if fresh {
             self.yaw = want_yaw;
             self.started = true;
+            self.carry = Vector::ZERO;
         }
         if look_x != 0.0 || look_y != 0.0 {
             self.idle = 0.0;
@@ -95,7 +108,15 @@ impl Camera {
         let pitch = (self.pitch + self.look_pitch).clamp(-1.2, 0.5);
         // from the camera towards the target (pitch below zero: the camera above, looking down)
         let back = Vector::new(yaw.cos() * pitch.cos(), pitch.sin(), -yaw.sin() * pitch.cos());
+        // the point it looks at: what it follows, carried over from what it followed until now (HAND_T)
         let target = f.at + Vector::new(0.0, f.height, 0.0);
+        if !fresh && f.body != self.body && self.target != Vector::ZERO {
+            self.carry += self.target - target;
+        }
+        self.body = f.body;
+        self.carry -= self.carry * (DT / HAND_T).min(1.0);
+        let target = target + self.carry;
+        self.target = target;
         let want_dist = (f.size * 1.1 + 2.5) * self.zoom;
         self.dist += (want_dist - self.dist) * (DT * 4.0).min(1.0);
         // kept out of the world: a short cast from the target back to where the camera wants to be (past the street

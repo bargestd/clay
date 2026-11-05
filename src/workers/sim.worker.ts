@@ -163,7 +163,7 @@ function gameCommands(c: Float32Array): void {
   for (let o = 0; o + CMD_REC <= c.length; o += CMD_REC) {
     if (c[o] === CMD.takeCar) sim.game_take_vehicle(c[o + 1], c[o + 2]);
     else if (c[o] === CMD.takePerson) sim.game_take_person(c[o + 1], c[o + 2]);
-    else if (c[o] === CMD.givePerson) sim.game_give_person(c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
+    else if (c[o] === CMD.givePerson) sim.game_give_person(c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6], c[o + 7]);
   }
 }
 

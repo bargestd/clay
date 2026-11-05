@@ -16,7 +16,7 @@ use crate::character::State;
 use crate::gesture::{near_miss, Gesture, Move};
 use crate::layout::*;
 use crate::tune::{get, on, T};
-use crate::vehicle::ROLE_MOTO;
+use crate::vehicle::two_wheeled;
 use crate::{push_ev, Game, MODEL_REC};
 use rapier3d::prelude::*;
 use wasm_bindgen::prelude::*;
@@ -216,17 +216,24 @@ impl Game {
         }
         let Some(Some(v)) = self.vehicles.get(self.possessed as usize) else { return };
         let m = &self.models[v.model as usize * MODEL_REC..(v.model as usize + 1) * MODEL_REC];
-        // (an okada's rider is its own; a model with no seat has nobody drawn)
-        if v.role == ROLE_MOTO || m[11] < 0.5 {
+        // (an okada's rider is its own, a bicycle's rider is drawn on it by ride.rs; a model with no seat has nobody drawn)
+        if two_wheeled(v.role) || m[11] < 0.5 {
             return;
         }
         let b = &self.ph.w.bodies[v.body];
         let hip = b.translation() + b.rotation() * Vector::new(m[8], m[9], m[10]);
         // (the model's +Z forward is the vehicle's +X)
         let turn = *b.rotation() * Rotation::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        // (the hands on the model's own steering wheel, turning it as the wheels are turned: Kobina, 31 Oct 2026, "use the
+        // steering position to pose the drivers in cars including me ... I want the driver hands to be steering")
+        let hands = self.steering(v.model).map(|(c, n, r)| crate::board::rim_hands(c, n, r, v.steer).map(|h| b.translation() + b.rotation() * h));
         if let Some(Some(c)) = self.chars.get_mut(self.player as usize) {
             if c.state == State::Seated {
                 c.sit(a, seat, hip, turn);
+                if let Some([l, r]) = hands {
+                    c.reach(false, l, 1.0);
+                    c.reach(true, r, 1.0);
+                }
             }
         }
     }

@@ -231,7 +231,7 @@ fn game(p: &Pack) {
     let other = g.char_spawn(0, 0, 25.0, 0.0, -2.0, 0.0);
     let me = g.vehicle_spawn(0, 0.0, 0.0, 0.0, std::f32::consts::FRAC_PI_2);
     g.player_spawn(-20.0, 0.0, 30.0, 0.0);
-    g.enter_vehicle(me);
+    g.enter_vehicle(me, true);
     let (mut seen_game, mut seen_street, mut taken, mut given, mut seated) = (None, None, -1i32, None, None::<(f32, f32)>);
     let mut startled_at = 0.0;
     for k in 0..(14.0 * 120.0) as usize {

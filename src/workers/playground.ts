@@ -128,7 +128,7 @@ export class Playground {
   /** what the player drives, timed: its top speed, 0 to 100 km/h, the last run down to a stop (m/s, m, s) */
   private readonly drive = { slot: -1, speed: 0, top: 0, zeroTo100: NaN, from0: NaN, peak: 0, peakT: 0, run: 0, x: 0, z: 0, stop: null as PgDrive['stop'] };
   /** the player put at the wheel of a test's car once they can be (just made, they are not on their feet yet) */
-  private enter: { slot: number; tries: number } | null = null;
+  private enter: { slot: number; tries: number; walk?: boolean } | null = null;
 
   private timeDrive(): void {
     const g = this.g, d = this.drive, s = g.possessed(), t = this.ctx.time;
@@ -151,7 +151,7 @@ export class Playground {
     if (this.watching) this.timeDrive();
     if (this.enter) {
       const e = this.enter;
-      if (this.g.enter_vehicle(e.slot) || --e.tries <= 0) this.enter = null;
+      if (this.g.enter_vehicle(e.slot, !e.walk) || --e.tries <= 0) this.enter = null;
     }
     for (let i = this.pending.length - 1; i >= 0; i--) {
       const p = this.pending[i];
@@ -178,7 +178,7 @@ export class Playground {
   private dropCar(): void {
     const s = this.g.possessed();
     if (s < 0) return;
-    this.g.exit_vehicle();
+    this.g.exit_vehicle(true);
     this.g.vehicle_remove(s);
   }
 
@@ -201,8 +201,9 @@ export class Playground {
     return out;
   }
 
-  /** person `who` (-1 the nearest to the player that is not them, -2 everyone) */
+  /** person `who` (-1 the nearest to the player that is not them, -2 everyone, -3 the player) */
   private who(w: number): number[] {
+    if (w === -3) return this.g.player_char() >= 0 ? [this.g.player_char()] : [];
     const all = this.people();
     if (w === -2) return all;
     if (w >= 0) return all.includes(w) ? [w] : [];
@@ -224,7 +225,7 @@ export class Playground {
     const done = (ok: boolean, note: string) => this.post({ type: 'pgScene', name, ok, note, at: [this.a.x, this.a.y, this.a.z], way: [this.b.x, this.b.z] });
     const g = this.g, c = this.ctx;
     if (name === 'clear') { g.pg_clear(true); done(true, 'cleared'); return; }
-    if (name === 'leave') { done(g.exit_vehicle(), 'out'); return; }
+    if (name === 'leave') { done(g.exit_vehicle(false), 'out: braking, the door, a step out'); return; }
     if (name === 'player' || (name === 'drive' && typeof args.x === 'number')) {
       // (at a point the page names: x, z three.js, heading degrees clockwise from north)
       const x = num('x', 0), z = num('z', 0), h = (num('heading', 0) * Math.PI) / 180;
@@ -258,6 +259,19 @@ export class Playground {
     // (people among themselves are round the player: the scene is where they stand)
     if ((name === 'gesture' || name === 'bump' || name === 'stroll') && g.char_pos(g.player_char())) a.set(g.scratch(0), g.scratch(1), g.scratch(2));
     switch (name) {
+      case 'board': {
+        // (a car across the view, its driver's door to the camera, `driver`: someone at its wheel; the player 4 m
+        // back from it walks to its door and gets in: wasm/accra-phys board.rs, its jacks)
+        this.dropCar();
+        const y = this.ground(a.x, a.z, a.y), s = this.car(str('model', 'sedan'), a.x, a.z, y, Playground.heading(rx, rz), 0, args);
+        if (s < 0) { done(false, 'no vehicle slot'); return; }
+        if (args.driver) g.vehicle_set_driver(s, true);
+        const px = a.x - b.x * 4, pz = a.z - b.z * 4;
+        g.player_spawn(px, this.ground(px, pz, y), pz, Playground.heading(b.x, b.z));
+        this.enter = { slot: s, tries: 240, walk: true };
+        done(true, `${str('model', 'sedan')}${args.driver ? ', its driver at the wheel' : ''}`);
+        return;
+      }
       case 'crowd': {
         const me = g.player_char();
         if (me < 0 || !g.char_pos(me)) { done(false, 'no player'); return; }
@@ -290,7 +304,9 @@ export class Playground {
       }
       case 'stroll': {
         const ks = this.who(num('who', -2));
-        for (const k of ks) g.char_stroll(k, Playground.heading(rx, rz), num('speed', 1.4));
+        // (along the scene's right, or `heading`: degrees clockwise from north)
+        const h = args.heading === undefined ? Playground.heading(rx, rz) : (num('heading', 0) * Math.PI) / 180;
+        for (const k of ks) g.char_stroll(k, h, num('speed', 1.4));
         done(ks.length > 0, `${ks.length} walking`);
         return;
       }
@@ -369,6 +385,16 @@ export class Playground {
         const imp = name === 'shove' ? num('impulse', 120) : 0;
         if (name === 'shove' || args.limp !== false) this.pending.push({ slot: p, steps: 3, ix: rx * imp, iy: num('up', 0) * imp, iz: rz * imp, limp: name === 'drop' });
         done(true, name === 'drop' ? `dropped from ${h} m${args.limp !== false ? ', limp' : ''}` : `shoved with ${imp} N s`);
+        return;
+      }
+      case 'knockStreet': {
+        // (whoever stands in front of the player within `radius`, the street's taken for it, knocked down along the
+        // player's way as a car would at `speed`)
+        const me = g.player_char(), p = me >= 0 ? g.person_near(me, num('radius', 2.5)) : -1;
+        if (p < 0) { done(false, 'nobody in front of the player'); return; }
+        const v = num('speed', 6), imp = num('impulse', 80);
+        g.char_knock(p, b.x * imp, 0.3 * imp, b.z * imp, b.x * v, 0.4, b.z * v);
+        done(true, `knocked ${p} down`);
         return;
       }
     }

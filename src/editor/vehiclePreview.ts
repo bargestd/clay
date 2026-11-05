@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { MODELS, N_MODEL, N_ROLE, PANEL_AT } from '../npc/layout';
-import { loadPeople, newPanels, newWheels, setPanels, setWheels, splitNear, toGeometry, vehicleGeometry, type LodRec, type VehiclesJson, type VehicleWheels, type WheelJson } from '../npc/assets';
+import { loadPeople, newPanels, newWheels, setPanels, setSteering, setWheels, splitNear, toGeometry, vehicleGeometry, type LodRec, type VehiclesJson, type VehicleWheels, type WheelJson } from '../npc/assets';
 import { peopleMaterial, vehicleMaterial, type LifeUniforms } from '../npc/materials';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver, type DriverData, type DriverJson } from '../npc/driver';
 import { cabinData, setLampExtents, setVehicleMats, type CabinData, type VehicleLook } from '../npc/vehicleLook';
@@ -37,7 +37,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { buildTopo, cornersAt, hidden, vpos, type Topo } from './carTopo';
-import { OutlineOverlay, openedMesh, panelGuess, panelHinges, panelOf, panelsMaterial, withPanels, type Outlines } from './carPanels';
+import { GripsOverlay, OutlineOverlay, fitRim, openedMesh, panelGuess, panelHinges, panelOf, panelsMaterial, withPanels, type Grips, type Outlines } from './carPanels';
 
 type ModelRec = VehiclesJson['models'][number] & { base?: LodRec & { e?: number } };
 
@@ -183,7 +183,7 @@ function pack(root: string): Promise<Pack> {
       role[m] = r;
       half[m] = (rec.len ?? 2) / 2;
       // (the near level's moved wheels are the edits', done here to the copy as it came: `build`)
-      wheels.forEach((w, level) => setWheels(w, m, rec.wheels?.[level], level === 0 && rec.base ? null : undefined));
+      wheels.forEach((w, level) => { setWheels(w, m, rec.wheels?.[level], level === 0 && rec.base ? null : undefined); setSteering(w, m, rec.grips?.wheel); });
       setPanels(panels, m, rec.panels);
       const size = (level: number) => (level === 0 ? json.vertex0 ?? json.vertex : json.vertex);
       const lv = (level: number) => {
@@ -631,6 +631,9 @@ export class VehicleStage {
   /** the outlines over the car (Edit's Panel Outline tool): all of them, the one being drawn, its point in hand */
   outline: { all: Outlines; active: string | null; point: number } | null = null;
   private readonly outlineView = new OutlineOverlay();
+  /** where the hands go, over the car (Edit's Hands tool: src/editor/carPanels.ts Grips), and the one being placed */
+  grips: { all: Grips; active: string | null } | null = null;
+  private readonly gripsView = new GripsOverlay();
   private readonly panelsMat = panelsMaterial();
   showWire = false;
   /** the edges' and vertices' marks behind the faces seen shown too (the old way) */
@@ -683,7 +686,7 @@ export class VehicleStage {
     this.ground.renderOrder = -1;
     this.scene.add(this.ground);
     for (const m of [this.body, this.pane, this.plates, this.partsMesh, this.wire, this.hl, this.pickMesh, this.pickPlates]) { m.frustumCulled = false; m.visible = false; }
-    this.turned.add(this.partsMesh, this.wire, this.hl, this.guide, this.proxy, this.occluder, this.edgeLines, this.looseLines, this.dots, this.selDots, this.selLines, this.outlineView.group);
+    this.turned.add(this.partsMesh, this.wire, this.hl, this.guide, this.proxy, this.occluder, this.edgeLines, this.looseLines, this.dots, this.selDots, this.selLines, this.outlineView.group, this.gripsView.group);
     // (after the car's opaque meshes, the driver and the cabin seen through the glass: it hides marks, not them)
     this.occluder.renderOrder = 1;
     this.occluder.frustumCulled = false;
@@ -964,6 +967,58 @@ export class VehicleStage {
 
   /** the outlines a car has as packed (tools/npc/panels.json's, in vehicles.json) */
   packedOutlines(slot: number): Outlines | undefined { return this.p?.recs[slot]?.outlines; }
+  /** where the hands go as packed (vehicles.json grips) */
+  packedGrips(slot: number): Grips | undefined { return this.p?.recs[slot]?.grips; }
+
+  /** the steering wheel's rim fitted to the piece under (`cx`, `cy`) (fitRim: its middle, the way it faces, its radius),
+   *  or null where it is not round */
+  rimAt(cx: number, cy: number): number[] | null {
+    const n = this.nearNow();
+    if (!n) return null;
+    // (what the pointer's ray meets, glass aside, nearest first: the wheel is seen through the windscreen and, from
+    // behind, past the seat; the first piece that is round)
+    const m = n.mesh, ray = this.rayAt(cx, cy), o = ray.origin, dir = ray.direction;
+    const hits: [number, number][] = [];
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), pv = new THREE.Vector3(), tv = new THREE.Vector3(), qv = new THREE.Vector3();
+    for (let k = 0; k < m.idx.length / 3; k++) {
+      const a = m.idx[k * 3], b = m.idx[k * 3 + 1], c = m.idx[k * 3 + 2];
+      if ((m.pm[a * 2] & 31) === 3 || m.id[k] < 0) continue;
+      e1.set(m.pos[b * 3] - m.pos[a * 3], m.pos[b * 3 + 1] - m.pos[a * 3 + 1], m.pos[b * 3 + 2] - m.pos[a * 3 + 2]);
+      e2.set(m.pos[c * 3] - m.pos[a * 3], m.pos[c * 3 + 1] - m.pos[a * 3 + 1], m.pos[c * 3 + 2] - m.pos[a * 3 + 2]);
+      pv.crossVectors(dir, e2);
+      const det = e1.dot(pv);
+      if (Math.abs(det) < 1e-12) continue;
+      tv.set(o.x - m.pos[a * 3], o.y - m.pos[a * 3 + 1], o.z - m.pos[a * 3 + 2]);
+      const u = tv.dot(pv) / det;
+      if (u < 0 || u > 1) continue;
+      qv.crossVectors(tv, e1);
+      const v = dir.dot(qv) / det, t = e2.dot(qv) / det;
+      if (v < 0 || u + v > 1 || t <= 0) continue;
+      hits.push([t, k]);
+    }
+    hits.sort((a, b) => a[0] - b[0]);
+    const d = this.drawOf(n), tried = new Set<number>();
+    let pieces = 0;
+    for (const [, hk] of hits) {
+      if (pieces >= 8 || tried.has(m.id[hk])) continue;
+      pieces++;
+      const ids = this.piece(m.id[hk], 1, 180), seen = new Set<number>(), p: number[] = [];
+      for (const t of ids) tried.add(t);
+      for (const t of ids) {
+        const k = d[t] ?? -1;
+        if (k < 0) continue;
+        for (let c = 0; c < 3; c++) {
+          const v = m.idx[k * 3 + c];
+          if (seen.has(v)) continue;
+          seen.add(v);
+          p.push(m.pos[v * 3], m.pos[v * 3 + 1], m.pos[v * 3 + 2]);
+        }
+      }
+      const w = fitRim(p);
+      if (w) return w;
+    }
+    return null;
+  }
 
   /** what is under (`cx`, `cy`) to snap to: a vertex within 10 px, an edge's middle within 7, an edge within 7 (the visible
    *  ones, of the triangles under the pointer, and the editor's lines; `loose`: their middles too, which have no point of
@@ -1437,7 +1492,7 @@ export class VehicleStage {
     return (this.drvLoad ??= (async () => {
       await this.ready();
       const p = this.p!, j = (p.json as unknown as { driver?: DriverJson }).driver;
-      const data = j ? driverData(j, p.cabin.seat) : null;
+      const data = j ? driverData(j, p.cabin.seat, Array.from({ length: N_MODEL }, (_, m) => p.recs[m]?.grips?.wheel ?? null)) : null;
       if (!data) return false;
       const ppl = await loadPeople(this.root, 0, 4, 2, true, false, 2, false);
       const mk = (m: THREE.Material) => {
@@ -1517,6 +1572,7 @@ export class VehicleStage {
     // (the outlines, on the plane just outside the side of the car the camera is on: a door's is mirrored to the other)
     const eyeZ = n && this.outline ? this.eyeAt.copy(this.camera.position).applyMatrix4(this.inv.copy(this.turned.matrixWorld).invert()).z : 1;
     this.outlineView.set(n && this.outline ? this.outline.all : null, this.outline?.active ?? null, this.outline?.point ?? -1, (eyeZ >= 0 ? 1 : -1) * ((rec.wid ?? 1.8) / 2 + 0.02));
+    this.gripsView.set(n && this.grips ? this.grips.all : null, this.grips?.active ?? null);
     // (the mesh's view: its visible edges, the hidden ones inside a face left out, as SketchUp draws them)
     this.wire.visible = false;
     if (n) { this.partsMesh.geometry = here && ht && parts ? this.openedOf(n, ht) : n.edited; this.wire.geometry = n.edited; }
@@ -1710,6 +1766,7 @@ export class VehicleStage {
     this.hereBack();
     this.gizmo.dispose();
     this.outlineView.dispose();
+    this.gripsView.dispose();
     this.panelsMat.dispose();
     for (const k of [...this.nears.keys()]) this.dropNear(k);
     for (const s of this.made.values()) s.body.dispose();

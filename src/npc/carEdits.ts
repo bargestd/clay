@@ -69,8 +69,11 @@ export const wheelMovesKey = (id: string): string => `${id}:v`;
  *  body; 255 as packed) and its panels' outlines redrawn (JSON, panels.json's shape, a panel null where taken away) */
 export const panelMarksKey = (id: string): string => `${id}:b`;
 export const outlinesKey = (id: string): string => `${id}:l`;
+/** where the hands go: its steering wheel and its doors' handles, placed in the editor (JSON: src/editor/carPanels.ts
+ *  Grips; tools/npc/carpack.py grips) */
+export const gripsKey = (id: string): string => `${id}:i`;
 /** the kinds of edit the packer reads (a change to one needs a pack to reach the game; the rest the game takes at once) */
-export const PACKED_KINDS = new Set(['p', 'w', 'g', 'n', 'm', 'u', 'j', 'c', 'o', 'v']);
+export const PACKED_KINDS = new Set(['p', 'w', 'g', 'n', 'm', 'u', 'j', 'c', 'o', 'v', 'i']);
 
 /** the roles a taxi is by default (layout.ts MODELS: sedan, hatch) */
 export const TAXI_ROLES = new Set([0, 1]);

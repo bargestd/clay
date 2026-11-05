@@ -13,7 +13,7 @@
 //! per walker on a carriageway, every third step, the same for the obstacles as for the vehicles near them; the near
 //! list one pass over the vehicles and people in use and a sort of those in reach. Nothing allocated.
 
-use crate::ped::{K_STRAY, PF_GAME};
+use crate::ped::{K_STRAY, O_LOAD, PF_GAME, T_LOAD};
 use crate::util::NONE;
 use crate::veh::boxes_meet;
 use crate::Sim;
@@ -124,14 +124,24 @@ impl Sim {
         true
     }
     /// a person back from the game, on their feet at a city point (east, north, height) facing `h` (three's yaw): from
-    /// there they walk back to where they were going (or stand there)
-    pub fn game_give_person(&mut self, slot: u32, key: u32, x: f32, y: f32, z: f32, h: f32) {
+    /// there they walk back to where they were going (or stand there). `flags` 1: the load they carried on their head
+    /// fell off it in the game (wasm/accra-phys traffic.rs drop_loads): they go on without it. `flags` 2: killed in the
+    /// game (wasm/accra-phys injury.rs): gone from the street for good.
+    pub fn game_give_person(&mut self, slot: u32, key: u32, x: f32, y: f32, z: f32, h: f32, flags: u32) {
         let i = slot as usize;
         if i >= self.p.hi || !self.p.alive[i] || self.p.seed[i] & 0xFF_FFFF != key {
             return;
         }
+        if flags & 2 != 0 {
+            self.remove_ped(i);
+            return;
+        }
         let p = &mut self.p;
         p.flags[i] &= !PF_GAME;
+        if flags & 1 != 0 {
+            p.look[i] = (p.look[i] as u32 & !(O_LOAD << 9)) as f32;
+            p.traits[i] &= !T_LOAD;
+        }
         p.x[i] = x;
         p.y[i] = y;
         p.z[i] = z;

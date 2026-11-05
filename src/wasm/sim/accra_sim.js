@@ -113,16 +113,19 @@ export class Sim {
     }
     /**
      * a person back from the game, on their feet at a city point (east, north, height) facing `h` (three's yaw): from
-     * there they walk back to where they were going (or stand there)
+     * there they walk back to where they were going (or stand there). `flags` 1: the load they carried on their head
+     * fell off it in the game (wasm/accra-phys traffic.rs drop_loads): they go on without it. `flags` 2: killed in the
+     * game (wasm/accra-phys injury.rs): gone from the street for good.
      * @param {number} slot
      * @param {number} key
      * @param {number} x
      * @param {number} y
      * @param {number} z
      * @param {number} h
+     * @param {number} flags
      */
-    game_give_person(slot, key, x, y, z, h) {
-        wasm.sim_game_give_person(this.__wbg_ptr, slot, key, x, y, z, h);
+    game_give_person(slot, key, x, y, z, h, flags) {
+        wasm.sim_game_give_person(this.__wbg_ptr, slot, key, x, y, z, h, flags);
     }
     /**
      * @returns {number}

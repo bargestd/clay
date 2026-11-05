@@ -24,10 +24,12 @@ export interface TuneDef {
 export type SceneName =
   // road rage: people round the player, a gesture, a bump, a car passing close, the player's own rage
   | 'crowd' | 'gesture' | 'bump' | 'nearMiss' | 'playerRage' | 'stroll'
-  // crashes: a car into someone, into an okada and its rider, into another car, into a wall; someone shoved, dropped
-  | 'crashPerson' | 'crashOkada' | 'crashCar' | 'crashWall' | 'shove' | 'drop'
-  // the player on foot at a point; at the wheel of a car (at a point, or where they stand); out of it
-  | 'player' | 'drive' | 'leave'
+  // crashes: a car into someone, into an okada and its rider, into another car, into a wall; someone shoved, dropped;
+  // the street's person right in front of the player knocked down (taken from the street: a head load falls off)
+  | 'crashPerson' | 'crashOkada' | 'crashCar' | 'crashWall' | 'shove' | 'drop' | 'knockStreet'
+  // the player on foot at a point; at the wheel of a car (at a point, or where they stand); out of it; walking up to a
+  // car and getting in (`driver`: someone at its wheel, got out of it first)
+  | 'player' | 'drive' | 'leave' | 'board'
   // everything of the game's gone but the player
   | 'clear';
 export type SceneArgs = Record<string, number | string | boolean>;

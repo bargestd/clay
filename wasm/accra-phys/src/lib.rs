@@ -3,15 +3,18 @@
 // things that move in it. The page writes its input into `input` each frame and draws from `out`, the snapshot this
 // writes after the steps of a frame (layout.rs). Calls cross the boundary a few times a frame, never per entity.
 pub mod anim;
+pub mod board;
 pub mod camera;
 pub mod character;
 pub mod damage;
 pub mod gesture;
+pub mod injury;
 #[allow(dead_code)]
 pub mod layout;
 pub mod playground;
 pub mod props;
 pub mod rage;
+pub mod ride;
 pub mod ragdoll;
 pub mod statics;
 pub mod surface;
@@ -27,7 +30,7 @@ use layout::*;
 use props::Props;
 use rapier3d::prelude::*;
 use statics::Statics;
-use vehicle::{Drive, Vehicle, ROLE_MOTO};
+use vehicle::{two_wheeled, Drive, Vehicle, ROLE_BIKE, ROLE_MOTO};
 use wasm_bindgen::prelude::*;
 use world::Phys;
 
@@ -87,8 +90,27 @@ pub struct Game {
     /// the pose at the wheel (rage.rs set_seat_pose), and road rage's watch (rage.rs)
     seat: Option<anim::Local>,
     rage: rage::Rage,
-    /// the variants an okada's rider is drawn as when thrown (set_riders)
+    /// the variants an okada's rider is drawn as when thrown (set_riders), and the drivers' (a man, a woman: set_drivers;
+    /// 255 none), whom a jacked car's driver is (board.rs)
     riders: Vec<u8>,
+    drivers: [u8; 2],
+    /// each street variant's head load in its own rest pose (set_loads: centre, half extents; none: all 0), and the
+    /// number the next dropped one takes (traffic.rs drop_loads)
+    loads: Vec<[f32; 6]>,
+    load_id: u32,
+    /// each model's driver's door (set_doors: board.rs DOOR_REC), and the player getting in or out (board.rs)
+    doors: Vec<[f32; board::DOOR_REC]>,
+    /// each model's bicycle numbers (set_bikes: ride.rs BIKE_REC; all 0 for one that is not a bike), and the player on one
+    bikes: Vec<[f32; ride::BIKE_REC]>,
+    pub(crate) ride: ride::Ride,
+    /// walking to a bike to get on it: its slot and for how long (s; ride.rs)
+    mounting: Option<(usize, f32)>,
+    board: Option<board::Board>,
+    /// getting off a bike (or out of what has no door to walk through) that was moving: braked to a stop first, for
+    /// how long so far (s): exit_vehicle
+    leaving: Option<f32>,
+    /// the vehicle the player was on or in last (its slot, -1 none): F finds it from further away (nearest_vehicle)
+    last_ridden: i32,
 }
 
 /// events for the graphs: a vehicle hit something (vehicle, force N, what: 0 the world, 1 a vehicle, 2 a person, 3
@@ -97,10 +119,29 @@ pub struct Game {
 /// knocked them down or -1); the player got into a vehicle (vehicle); out of one (vehicle). Road rage's are rage.rs's
 /// (9, 10).
 pub const EV_HIT: f32 = 1.0;
+/// a vehicle's speed along the ground changed by more than this in a step (m/s): a crash, whose turn and lift are settled
+/// (Game::settle); a car leaning on a wall or another is not
+const SETTLE_DV: f32 = 0.5;
 pub const EV_DOWN: f32 = 2.0;
 pub const EV_UP: f32 = 3.0;
 pub const EV_ENTER: f32 = 4.0;
+
+/// lowbias32 (C. Wellons), as src/core/hash.ts has it: the page and the game pick the same from the same bits
+pub(crate) fn hash32(mut x: u32) -> u32 {
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7feb_352d);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846c_a68b);
+    x ^= x >> 16;
+    x
+}
 pub const EV_LEAVE: f32 = 5.0;
+/// getting off something moving with no door to walk through (a bike): braked until slower than this (m/s), or for at
+/// most this long (s), then off
+const LEAVE_V: f32 = 0.6;
+/// F finds the vehicle the player was on last from this far from its end (m), where nothing nearer is
+const LAST_R: f32 = 6.0;
+const LEAVE_MAX: f32 = 4.0;
 /// a piece of street furniture knocked loose (type, variant, x, y of its base, z, the vehicle's speed, the vehicle)
 pub const EV_BREAK: f32 = 6.0;
 /// a vehicle has new dents (vehicle, model): the worker has its model dented again (deform)
@@ -115,7 +156,7 @@ pub const TREE: u32 = 40;
 pub const ROADSIGN: u32 = 41;
 const EV_MAX: usize = 64;
 
-fn push_ev(ev: &mut Vec<f32>, r: [f32; EV_REC]) {
+pub(crate) fn push_ev(ev: &mut Vec<f32>, r: [f32; EV_REC]) {
     if ev.len() < EV_MAX * EV_REC {
         ev.extend_from_slice(&r);
     }
@@ -166,6 +207,16 @@ impl Game {
             seat: None,
             rage: rage::Rage::default(),
             riders: Vec::new(),
+            drivers: [255; 2],
+            loads: Vec::new(),
+            load_id: 0,
+            doors: Vec::new(),
+            bikes: Vec::new(),
+            ride: ride::Ride::default(),
+            mounting: None,
+            leaving: None,
+            last_ridden: -1,
+            board: None,
         }
     }
 
@@ -200,14 +251,47 @@ impl Game {
         self.riders = v.to_vec();
     }
 
+    /// the people variants the cars' drivers are drawn as, a man and a woman (src/npc/driver.ts DRIVERS: people.json's
+    /// order as street life loaded it; 255 none): a jacked car's driver gets out as one of them (board.rs)
+    pub fn set_drivers(&mut self, v: &[u8]) {
+        for (k, x) in v.iter().take(2).enumerate() {
+            self.drivers[k] = *x;
+        }
+    }
+
+    /// Each vehicle model's driver's door, board.rs DOOR_REC floats a model in set_models' order (src/workers/game.worker.ts
+    /// doorTable, from vehicles.json `panels` and `steps`): its hinge's pivot (x, z), full angle, window belt, 1 where it
+    /// has one; then the steps up to it where its sill is high (a truck's): the sill, the door's back edge, where along
+    /// they are (x from, to), how far out their outer edge is (|z|), how many (up to 4) and their tops.
+    pub fn set_doors(&mut self, v: &[f32]) {
+        self.doors = v.chunks_exact(board::DOOR_REC).map(|c| c.try_into().unwrap()).collect();
+    }
+
+    /// Each vehicle model's bicycle numbers, ride.rs BIKE_REC floats a model in set_models' order (src/workers/game.worker.ts
+    /// bikeTable, from vehicles.json `bike`; all 0 for a model that is not one)
+    pub fn set_bikes(&mut self, v: &[f32]) {
+        self.bikes = v.chunks_exact(ride::BIKE_REC).map(|c| c.try_into().unwrap()).collect();
+    }
+
+    /// Each street variant's head load, six floats a variant (src/game/draw.ts loadBoxes, from its model): the load's
+    /// centre and half extents in the variant's rest pose (m); all 0 for a variant that carries none.
+    pub fn set_loads(&mut self, v: &[f32]) {
+        self.loads = v.chunks_exact(6).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5]]).collect();
+    }
+
     /// The clips of the body's own moves (character.rs Moves), by their index in the game's clips (-1: none): the
     /// stagger back, up from the back, up from the front, the jump standing, running, in the air, a hard landing,
-    /// crawling, scrambling on all fours; `air`: where in each jump the feet leave the ground and land (parts of it:
-    /// the standing jump's two, the running one's two)
+    /// crawling, scrambling on all fours, into a car's driver's seat, out of it; `air`: where in each jump the feet
+    /// leave the ground and land (parts of it: the standing jump's two, the running one's two), then the car clips'
+    /// six marks each (board.rs; -1: none)
     pub fn set_moves(&mut self, r: &[i32], air: &[f32]) {
         let Some(a) = self.anim.as_ref() else { return };
         let get = |i: usize| r.get(i).copied().filter(|&c| c >= 0 && (c as usize) < a.clips.len()).map(|c| c as usize);
         let leap = |c: Option<usize>, k: usize| c.map(|c| (c, air.get(k).copied().unwrap_or(0.25), air.get(k + 1).copied().unwrap_or(0.6)));
+        let marked = |c: Option<usize>, k: usize| {
+            let m = air.get(k..k + 6).filter(|m| m.iter().all(|&x| (0.0..=1.0).contains(&x)))?;
+            c.map(|c| (c, [m[0], m[1], m[2], m[3], m[4], m[5]]))
+        };
         self.gaits.moves = character::Moves {
             shoved: get(0),
             up_back: get(1),
@@ -218,6 +302,9 @@ impl Game {
             landing: get(6),
             crawl: get(7),
             scramble: get(8),
+            car_in: marked(get(9), 4),
+            car_out: marked(get(10), 10),
+            ladder: get(11),
         };
     }
 
@@ -256,12 +343,25 @@ impl Game {
         let Some(slot) = self.vehicles.iter().position(|v| v.is_none()) else { return -1 };
         let t = &self.models[o..o + MODEL_REC];
         let at = self.ph.to_phys(x, -z, y);
-        let v = Vehicle::new(&mut self.ph, m, t[0] as u32, t[1], t[2], t[3], t[4], t[5], t[6], t[7], at,
+        let mut v = Vehicle::new(&mut self.ph, m, t[0] as u32, t[1], t[2], t[3], t[4], t[5], t[6], t[7], at,
             std::f32::consts::FRAC_PI_2 - heading, Some(&t[12..19]));
+        // (a bicycle's gearing: its cranks turn with the rear wheel by it)
+        if let Some(b) = self.bike_of(m) {
+            v.ratio = b[17];
+        }
         // (a street car standing there goes: traffic.rs)
         self.traffic_clear(at, t[1] * 0.5 + 3.0);
         self.vehicles[slot] = Some(v);
         slot as i32
+    }
+
+    /// someone at the wheel of `slot` (its engine running), or nobody: the player taking it gets them out first (board.rs
+    /// jacks); a car taken from the traffic has its driver already (traffic.rs adopt_car)
+    pub fn vehicle_set_driver(&mut self, slot: u32, on: bool) {
+        if let Some(Some(v)) = self.vehicles.get_mut(slot as usize) {
+            v.driver = on && !two_wheeled(v.role);
+            v.running = on && v.role != ROLE_BIKE;
+        }
     }
 
     pub fn vehicle_remove(&mut self, slot: u32) {
@@ -270,6 +370,9 @@ impl Game {
         }
         if self.possessed == slot as i32 {
             self.possessed = -1;
+        }
+        if self.last_ridden == slot as i32 {
+            self.last_ridden = -1;
         }
     }
 
@@ -296,6 +399,11 @@ impl Game {
         let eye = self.ph.to_phys(i[IN_CAM_X] as f64, -(i[IN_CAM_Z] as f64), i[IN_CAM_Y] as f64);
         let dir = Vector::new(i[IN_CAM_DX], i[IN_CAM_DY], i[IN_CAM_DZ]);
         let drive = Drive { throttle: i[IN_THROTTLE], brake: i[IN_BRAKE], steer: i[IN_STEER], handbrake: i[IN_HANDBRAKE] };
+        // (getting off something moving: the brakes on, held upright and steered straight, until it stops: exit_vehicle)
+        if self.leaving.is_some() && self.possessed < 0 {
+            self.leaving = None;
+        }
+        let drive = if self.leaving.is_some() { Drive { brake: 1.0, ..Drive::default() } } else { drive };
         let (cam_x, cam_z) = (i[IN_CAM_X] as f64, i[IN_CAM_Z] as f64);
         let (move_x, move_y, i_held) = (i[IN_MOVE_X], i[IN_MOVE_Y], i[IN_HELD] as u32);
         self.eye = eye;
@@ -313,8 +421,19 @@ impl Game {
         let mut follow: Option<Follow> = None;
         let view = self.cam.view();
         let on_foot = self.possessed < 0 && self.player >= 0;
-        if self.possessed >= 0 {
-            if let Some(Some(v)) = self.vehicles.get(self.possessed as usize) {
+        // (at the wheel or getting in or out, the person is where they are drawn: their place had stayed where they got in,
+        // so getting out the camera flew back there, and the focus with it, which took the collision round the car away
+        // and the street with it (Kobina, 5 Nov 2026: "the camera goes to where I entered the vehicle, even if I've driven
+        // to a far place", "the hero sometimes falls from the sky"))
+        if let Some(Some(c)) = self.chars.get_mut(self.player.max(0) as usize).filter(|_| self.player >= 0) {
+            if c.state == State::Seated && c.shown {
+                c.pos = c.root;
+            }
+        }
+        // (getting out, the camera and the focus stay with the vehicle until they are on their feet beside it)
+        let cam_car = if self.possessed >= 0 { self.possessed } else { self.board.as_ref().filter(|b| !b.inward).map(|b| b.slot as i32).unwrap_or(-1) };
+        if cam_car >= 0 && self.vehicles.get(cam_car as usize).is_some_and(|v| v.is_some()) {
+            if let Some(Some(v)) = self.vehicles.get(cam_car as usize) {
                 let b = &self.ph.w.bodies[v.body];
                 let t = b.translation();
                 let vel = b.linvel();
@@ -324,7 +443,7 @@ impl Game {
                 follow = Some(Follow { at: t, heading: h, speed: v.speed, size: m[1], height: m[3] * 0.75 + 0.6, body: Some(v.body), swing: 1.0 });
                 self.focus = [t.x as f64 + self.ph.ox, t.z as f64 - self.ph.oy, vel.x as f64, vel.z as f64];
             }
-        } else if let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| on_foot) {
+        } else if let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0 && self.possessed < 0) {
             let at = c.ragdoll.as_ref().map(|r| self.ph.w.bodies[r.bodies[0]].translation() - Vector::new(0.0, 0.9, 0.0)).unwrap_or(c.pos);
             let h = Vector::new(c.heading.sin(), 0.0, c.heading.cos());
             follow = Some(Follow { at, heading: h, speed: c.vel.length(), size: 1.2, height: 1.55, body: Some(c.body), swing: 0.25 });
@@ -334,15 +453,31 @@ impl Game {
         }
         for (k, v) in self.vehicles.iter_mut().enumerate() {
             let Some(v) = v else { continue };
+            // (held still far away: traffic.rs park_far)
+            if v.frozen {
+                continue;
+            }
             // (nobody at the wheel: the brakes and the handbrake on, which hold it without putting it into reverse)
             v.driverless = k as i32 != self.possessed;
             v.ridden = v.rider || k as i32 == self.possessed;
+            v.sprint = k as i32 == self.possessed && i_held & B_SPRINT != 0;
             v.drive = if k as i32 == self.possessed { drive }
                 else if v.auto.is_some() { v.autopilot(&self.ph) }
                 else if v.free { Drive::default() }
                 else { Drive { brake: 1.0, handbrake: 1.0, ..Drive::default() } };
             v.step(&mut self.ph);
         }
+        if let Some(t) = self.leaving {
+            let speed = self.veh(self.possessed).map(|v| v.speed.abs()).unwrap_or(0.0);
+            self.leaving = Some(t + world::DT);
+            if speed < LEAVE_V || t > LEAVE_MAX {
+                self.leaving = None;
+                self.exit_vehicle(true);
+            }
+        }
+        // (walking to a vehicle's door to get in: board.rs; a direction held gives it up)
+        let board_want = self.board_want(move_x.abs() + move_y.abs() > 0.1);
+        let board_want = board_want.or_else(|| self.bike_want(move_x.abs() + move_y.abs() > 0.1));
         if let Some(a) = self.anim.as_ref() {
             // the player walks the way the camera looks: forward is the view along the ground
             let fwd = Vector::new(view.x, 0.0, view.z).normalize_or(Vector::X);
@@ -362,6 +497,7 @@ impl Game {
             }
             let mv = Vector::new(move_x, 0.0, move_y);
             let want = (fwd * mv.z + right * mv.x).clamp_length_max(1.0) * pace;
+            let want = board_want.unwrap_or(want);
             for (k, c) in self.chars.iter_mut().enumerate() {
                 let Some(c) = c else { continue };
                 c.step(&mut self.ph, a, &self.gaits, if k as i32 == self.player && on_foot { want } else if k as i32 == self.player { Vector::ZERO } else { c.stroll });
@@ -387,8 +523,12 @@ impl Game {
         }
         self.ph.step();
         self.seat_people();
+        self.ride_people();
+        self.board_step();
         self.props.age(&mut self.ph, world::DT);
         self.hits();
+        self.injuries();
+        self.drop_loads();
         self.traffic_push();
         self.traffic_watch();
         self.traffic_tend();
@@ -397,7 +537,7 @@ impl Game {
         if let Some(f) = follow {
             // (after the step, with what it follows where it now is)
             let at = match f.body {
-                Some(b) if self.possessed >= 0 => self.ph.w.bodies[b].translation(),
+                Some(b) if cam_car >= 0 => self.ph.w.bodies[b].translation(),
                 _ => f.at,
             };
             let f = Follow { at, ..f };
@@ -413,6 +553,9 @@ impl Game {
         // (people of the street's run into, taken once the contacts are read: traffic.rs)
         let mut takes = [(0usize, 0usize); 8];
         let mut n_take = 0;
+        // (the game's own people struck, killed or not once the contacts are read: injury.rs)
+        let mut struck = [(0usize, 0.0f32, 0i32); 8];
+        let mut n_struck = 0;
         for t in self.touch_buf.iter() {
             let Some(a) = self.anim.as_ref() else { break };
             if !t.started {
@@ -442,15 +585,24 @@ impl Game {
                     if (c.state == State::Animated || c.state == State::GettingUp) && c.struck(&mut self.ph, a, &self.gaits, vel, from) {
                         c.hit_by = vs;
                         push_ev(&mut self.ev, [EV_DOWN, k as f32, vs as f32, 0.0, 0.0, 0.0, 0.0, 0.0]);
+                        if n_struck < struck.len() {
+                            struck[n_struck] = (k, Vector::new(vel.x, 0.0, vel.z).length(), vs);
+                            n_struck += 1;
+                        }
                     }
                 }
             }
+        }
+        for &(k, speed, vs) in &struck[..n_struck] {
+            self.injure(k, speed, vs);
         }
         for &(k, vs) in &takes[..n_take] {
             self.take_person(k, vs);
         }
         self.hit_buf.clear();
         self.hit_buf.extend_from_slice(&self.ph.ev.hits.lock().unwrap());
+        // (each vehicle's crash settled once a step, however many of its colliders touched: settle)
+        let mut settled = 0u32;
         for hi in 0..self.hit_buf.len() {
             let h = self.hit_buf[hi];
             for (mine, other) in [(h.a, h.b), (h.b, h.a)] {
@@ -492,6 +644,11 @@ impl Game {
                         let now = self.ph.w.bodies[body].linvel();
                         dv = Vector::new(now.x - before.x, 0.0, now.z - before.z).length();
                     }
+                }
+                // a crash into a car or the world: of the turn, tip and lift the contacts gave, the shares kept
+                if dv > SETTLE_DV && kind <= 1.0 && settled & (1 << vs) == 0 {
+                    settled |= 1 << vs;
+                    self.settle(vs);
                 }
                 // a dent where it was struck, into the car (in its frame), from a jolt of more than walking pace
                 if dv > tune::get(tune::T::DentDv) {
@@ -539,6 +696,27 @@ impl Game {
                     push_ev(&mut self.ev, [EV_UP, k as f32, c.hit_by as f32, 0.0, 0.0, 0.0, 0.0, 0.0]);
                 }
             }
+        }
+    }
+
+    /// Vehicle `vs` crashed this step (into a car, or the world): of the turn about up the contacts gave it the share
+    /// veh.hitSpin is kept, of its roll and pitch veh.hitTip, of the upward speed veh.hitLift (Kobina, 5 Nov 2026: "when
+    /// I hit another car the impact reaction is too dramatic, like the car just start spinning or summersaulting
+    /// violently": a parked car hit head on at 50 km/h turned the car 60 degrees, a street car at 60 spun it at 6.5
+    /// rad/s and lifted it 0.37 m). The contacts' push along the ground is kept whole: the car still stops or is
+    /// shoved as hard.
+    pub(crate) fn settle(&mut self, vs: usize) {
+        let Some(Some(v)) = self.vehicles.get(vs) else { return };
+        let (w0, u0) = (v.ang_before, v.vel_before);
+        let Some(b) = self.ph.w.bodies.get_mut(v.body) else { return };
+        let up = *b.rotation() * Vector::Y;
+        let dw = b.angvel() - w0;
+        let yaw = up * dw.dot(up);
+        b.set_angvel(w0 + yaw * tune::get(tune::T::HitSpin) + (dw - yaw) * tune::get(tune::T::HitTip), true);
+        let u1 = b.linvel();
+        let lift = (u1.y - u0.y.max(0.0)).max(0.0);
+        if lift > 0.0 {
+            b.set_linvel(u1 - Vector::Y * lift * (1.0 - tune::get(tune::T::HitLift)), true);
         }
     }
 
@@ -801,6 +979,7 @@ impl Game {
             self.chars[self.player as usize] = None;
         }
         self.possessed = -1;
+        self.board = None;
         self.player = self.char_spawn(self.look.0, self.look.1, x, y, z, heading);
         // (somewhere new: the camera cuts to behind them rather than swinging round)
         self.cam.cut();
@@ -831,13 +1010,33 @@ impl Game {
         if let Some((s, _)) = self.street_car_near(me, best.1.min(radius)) {
             return s as i32;
         }
+        // (none that near: the one they were on last, from further away, walked to: thrown off a bike, they land metres
+        // from it)
+        if best.0 < 0 && self.last_ridden >= 0 && self.last_ridden != self.possessed {
+            if let Some(v) = self.veh(self.last_ridden) {
+                let t = self.ph.w.bodies[v.body].translation();
+                let m = &self.models[v.model as usize * MODEL_REC..];
+                if Vector::new(t.x - me.x, 0.0, t.z - me.z).length() - m[1] * 0.5 < LAST_R {
+                    return self.last_ridden;
+                }
+            }
+        }
         best.0
     }
 
-    /// the player gets in at the wheel of `slot` (on foot and standing; or with no person, straight in)
-    pub fn enter_vehicle(&mut self, slot: i32) -> bool {
-        if slot < 0 || !self.vehicles.get(slot as usize).is_some_and(|v| v.is_some()) {
+    /// the player gets in at the wheel of `slot` (on foot and standing; or with no person, straight in): walking to
+    /// its door, opening it, getting in and shutting it (board.rs), or seated at once (`now`: a test's or a dev key's;
+    /// a motorbike's, or a vehicle with no seat, always). True when it began.
+    pub fn enter_vehicle(&mut self, slot: i32, now: bool) -> bool {
+        if slot < 0 || !self.vehicles.get(slot as usize).is_some_and(|v| v.is_some()) || self.board.is_some() {
             return false;
+        }
+        if !now && self.board_in(slot as usize) {
+            return true;
+        }
+        // (a bike: walked to, by its saddle, first: ride.rs)
+        if !now && self.vehicles[slot as usize].as_ref().is_some_and(|v| two_wheeled(v.role)) && self.bike_walk(slot as usize) {
+            return true;
         }
         if self.player >= 0 {
             let Some(Some(c)) = self.chars.get_mut(self.player as usize) else { return false };
@@ -847,21 +1046,40 @@ impl Game {
             let me = c.pos;
             c.seat(&mut self.ph, true, me, 0.0);
         }
+        // (a bike lying where it fell: picked up as they get on, ride.rs)
+        self.pick_up(slot as usize);
         self.possessed = slot;
-        push_ev(&mut self.ev, [EV_ENTER, slot as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        self.last_ridden = slot;
+        self.take_wheel(slot as usize);
+        self.ride_begin();
         true
     }
 
-    /// the player gets out of what it drives, beside the driver's door (on the left: they drive on the right)
-    pub fn exit_vehicle(&mut self) -> bool {
-        if self.possessed < 0 {
+    /// the player gets out of what it drives, beside the driver's door (on the left: they drive on the right): braking to
+    /// a stop, opening the door, stepping out and shutting it (board.rs), or out at once (`now`)
+    pub fn exit_vehicle(&mut self, now: bool) -> bool {
+        if self.possessed < 0 || self.board.is_some() {
             return false;
+        }
+        if self.leaving.is_some() {
+            return true;
+        }
+        if !now && self.board_out() {
+            return true;
+        }
+        // (moving, on a bike or in what has no door to walk through: braked to a stop first, then off beside it; they
+        // were put down where F was pressed while it went on without them, tens of metres at speed)
+        if !now && !self.vehicle_upset(self.possessed) && self.veh(self.possessed).is_some_and(|v| v.speed.abs() > LEAVE_V) {
+            self.leaving = Some(0.0);
+            return true;
         }
         let slot = self.possessed as usize;
         let Some(Some(v)) = self.vehicles.get(slot) else { return false };
         let b = &self.ph.w.bodies[v.body];
         let m = &self.models[v.model as usize * MODEL_REC..];
-        let at = b.translation() + b.rotation() * Vector::new(m[4] * 0.15, 0.0, -(m[2] * 0.5 + 0.55));
+        // (off a bicycle: beside it, by its saddle)
+        let side = if v.role == ROLE_BIKE { Vector::new(-0.2, 0.0, -(m[2] * 0.5 + 0.2)) } else { Vector::new(m[4] * 0.15, 0.0, -(m[2] * 0.5 + 0.55)) };
+        let at = b.translation() + b.rotation() * side;
         let f = b.rotation() * Vector::X;
         let heading = f.x.atan2(f.z);
         let ground = self.ph.w.cast_ray(&Ray::new(at + Vector::new(0.0, 2.0, 0.0), -Vector::Y), 6.0, true, QueryFilter::default().exclude_rigid_body(v.body))
@@ -870,8 +1088,25 @@ impl Game {
         if let Some(Some(c)) = self.chars.get_mut(self.player.max(0) as usize).filter(|_| self.player >= 0) {
             c.seat(&mut self.ph, false, Vector::new(at.x, ground, at.z), heading);
         }
+        if let Some(Some(v)) = self.vehicles.get_mut(slot) {
+            v.running = false;
+        }
         push_ev(&mut self.ev, [EV_LEAVE, slot as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         true
+    }
+
+    /// At the wheel of `slot` now (in at once, or at the end of getting in: board.rs): its driver, if any, is out of it
+    /// by now, and EV_ENTER says whether the engine was left running (a car taken from its driver: no starter then,
+    /// src/game/sound.ts) before it runs
+    pub(crate) fn take_wheel(&mut self, slot: usize) {
+        let mut was = 0.0;
+        if let Some(Some(v)) = self.vehicles.get_mut(slot) {
+            was = v.running as u32 as f32;
+            // (a bicycle has nothing to run)
+            v.running = v.role != ROLE_BIKE;
+            v.driver = false;
+        }
+        push_ev(&mut self.ev, [EV_ENTER, slot as f32, was, 0.0, 0.0, 0.0, 0.0, 0.0]);
     }
 
     pub fn vehicle_valid(&self, slot: i32) -> bool {
@@ -898,12 +1133,25 @@ impl Game {
         self.scratch[2] = v.z as f64;
         true
     }
+    /// how it turns and how it sits, for tests: its turn rate about its own forward (roll), up (yaw) and right (pitch)
+    /// axes in scratch 0 .. 2 (rad/s), how far its up is from the sky's (scratch 3, rad) and its heading (scratch 4, rad
+    /// about up, 0 = east, three's sense)
+    pub fn vehicle_motion(&mut self, slot: i32) -> bool {
+        let Some(b) = self.veh(slot).map(|v| &self.ph.w.bodies[v.body]) else { return false };
+        let (q, w) = (*b.rotation(), b.angvel());
+        let (f, u, r) = (q * Vector::X, q * Vector::Y, q * Vector::Z);
+        let s = [w.dot(f), w.dot(u), w.dot(r), u.y.clamp(-1.0, 1.0).acos(), (-f.z).atan2(f.x)];
+        for (k, x) in s.into_iter().enumerate() {
+            self.scratch[k] = x as f64;
+        }
+        true
+    }
     /// on its side or its roof (its up more than about 70 degrees from the sky's), or a bike that has gone over
     pub fn vehicle_upset(&self, slot: i32) -> bool {
         self.veh(slot).is_some_and(|v| v.fallen || (self.ph.w.bodies[v.body].rotation() * Vector::Y).y < 0.35)
     }
     pub fn vehicle_is_bike(&self, slot: i32) -> bool {
-        self.veh(slot).is_some_and(|v| v.role == ROLE_MOTO)
+        self.veh(slot).is_some_and(|v| two_wheeled(v.role))
     }
     pub fn vehicle_lights(&self, slot: i32) -> bool {
         self.veh(slot).is_some_and(|v| v.lights)
@@ -934,6 +1182,9 @@ impl Game {
     /// knocks a person over: an impulse at the chest (N s) and a velocity for the whole body (m/s); a person in a
     /// vehicle is thrown out of it first, from where they sat
     pub fn char_knock(&mut self, slot: i32, ix: f32, iy: f32, iz: f32, vx: f32, vy: f32, vz: f32) {
+        if slot >= 0 && slot == self.player && self.boarding() {
+            self.board_cancel();
+        }
         let Some(a) = self.anim.as_ref() else { return };
         if slot < 0 {
             return;
@@ -962,6 +1213,8 @@ impl Game {
         o[S_CHUNKS] = self.statics.len() as f32;
         o[S_BODIES] = self.ph.w.bodies.len() as f32;
         o[S_COLLIDERS] = self.ph.w.colliders.len() as f32;
+        o[S_TURNED] = self.statics.turned as f32;
+        o[S_PLAYER] = self.player as f32;
         o[S_FOCUS_X] = self.focus[0] as f32;
         o[S_FOCUS_Z] = self.focus[1] as f32;
         o[S_FOCUS_VX] = self.focus[2] as f32;
@@ -978,7 +1231,7 @@ impl Game {
             o[r..r + 7].copy_from_slice(&[t.x, t.y, t.z, q.x, q.y, q.z, q.w]);
             o[r + 7] = v.model as f32;
             o[r + 8] = (v.brake_lights as u32 | ((v.gear < 0) as u32) << 1 | ((k as i32 == self.possessed) as u32) << 2 | (v.lights as u32) << 3
-                | ((v.role == ROLE_MOTO && v.ridden) as u32) << 4) as f32;
+                | ((v.role == ROLE_MOTO && v.ridden) as u32) << 4 | (v.running as u32) << 5 | (v.driver as u32) << 6) as f32;
             o[r + 9] = v.steer;
             o[r + 10] = v.wheels[0].spin;
             o[r + 11] = v.wheels[v.n - 1].spin;
@@ -986,7 +1239,8 @@ impl Game {
                 o[r + 12 + w] = v.wheels[w].mount.y - v.wheels[w].drop;
             }
             o[r + 16] = v.speed;
-            o[r + 17] = v.rpm;
+            // (a bicycle's cranks in place of an engine's speed: src/game/draw.ts turns them by it)
+            o[r + 17] = if v.role == ROLE_BIKE { v.crank } else { v.rpm };
             o[r + 18] = v.gear as f32;
             o[r + 19] = v.lean;
             o[r + 20] = v.n as f32;
@@ -1015,6 +1269,7 @@ impl Game {
             }
             o[r + 29] = bits as f32;
             o[r + 30] = v.drift;
+            o[r + 31] = v.door;
             n += 1;
         }
         o[S_NVEH] = n as f32;
@@ -1034,7 +1289,7 @@ impl Game {
                 // its slot, and someone of the street's look (traffic.rs)
                 let st = &self.traffic.street[k];
                 o[r + 8] = k as f32;
-                o[r + 9] = st.on as u32 as f32;
+                o[r + 9] = if st.on && st.drv { 2.0 } else { st.on as u32 as f32 };
                 o[r + 10..r + 20].copy_from_slice(if st.on { &st.look } else { &[0.0; 10] });
                 n += 1;
             }
@@ -1051,7 +1306,7 @@ impl Game {
             }
         }
         if let Some(Some(v)) = self.vehicles.get(self.possessed.max(0) as usize).filter(|_| self.possessed >= 0) {
-            o[S_MODE] = if v.role == ROLE_MOTO { 3.0 } else { 2.0 };
+            o[S_MODE] = if two_wheeled(v.role) { 3.0 } else { 2.0 };
             o[S_SPEED] = v.speed;
             o[S_RPM] = v.rpm;
             o[S_GEAR] = v.gear as f32;

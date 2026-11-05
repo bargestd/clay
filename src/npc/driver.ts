@@ -50,6 +50,57 @@ export interface DriverJson {
 /** the people variants who drive (a man's, a woman's): Kobina's Sketchfab people */
 export const DRIVERS = { m: 'lp_m_tee', f: 'lp_f_casual' } as const;
 
+/** A car's driver's look as driverRecord (the GLSL below) makes it from the vehicle's record, for the one who gets out
+ *  of a car the player takes (wasm/accra-phys board.rs jacks; src/game/draw.ts): the person's record's look, height,
+ *  cloth colours (four) and skin, face, footwear, build, from the car's paint (the record's colour), its model and their
+ *  sex. In single floats as the shader has them, so the same hashes pick the same; keep the two in step. */
+export function driverLook(paint: number, kind: number, woman: boolean, out = new Float32Array(10)): Float32Array {
+  const f = Math.fround, fr = (x: number) => f(x - Math.floor(x));
+  const h1 = fr(f(f(paint * f(0.0001373)) + f(kind * f(0.3183)))), h2 = fr(f(f(paint * f(0.00007919)) + f(kind * f(0.7071))));
+  const h3 = fr(f(f(paint * f(0.00011177)) + f(kind * f(0.5772))));
+  const h4 = fr(f(f(h1 * f(13.37)) + f(h2 * f(7.31)))), h5 = fr(f(f(h2 * f(17.17)) + f(h3 * f(3.71)))), h6 = fr(f(f(h3 * f(11.13)) + f(h1 * f(5.53))));
+  const face = Math.floor(h2 * 7.999) + (woman ? 8 : 0), style = Math.floor(h3 * 7.999) + (woman ? 8 : 0);
+  const mask = 32 + (!woman && h4 < 0.1 ? 4 : 0) + (woman && h4 < 0.55 ? 8 : 0) + (h5 > 0.86 ? 1 : 0);
+  const hc = h6 < 0.7 ? 0 : h6 < 0.95 ? 1 : 2;
+  let pat = 0, garm = 0;
+  const r = fr(f(f(h5 * f(7.13)) + h1));
+  if (woman) pat = h4 < 0.72 ? 0 : h4 < 0.84 ? 2 : h4 < 0.93 ? 1 : 8 + Math.floor(h6 * 2.99);
+  else if (r < 0.52) pat = h4 < 0.62 ? 0 : h4 < 0.84 ? 1 : h4 < 0.94 ? 2 : 4;
+  else if (r < 0.72) { garm = 4; pat = h4 < 0.8 ? 0 : 2; }
+  else if (r < 0.88) { garm = 6; pat = h4 < 0.55 ? 0 : h4 < 0.8 ? 3 : 14; }
+  else if (r < 0.94) { garm = 22; pat = h4 < 0.8 ? 14 : 0; }
+  else if (r < 0.97) { garm = 2; pat = 13; }
+  else pat = 8 + Math.floor(h6 * 2.99);
+  const look = face + style * 32 + mask * 512 + (pat % 8) * 131072 + (pat > 0.5 ? 1 : 0) * 1048576 + hc * 4194304;
+  const pack = (c: readonly number[]) => c.reduce((a, x) => a * 256 + Math.floor(Math.sqrt(Math.min(1, Math.max(0, x))) * 255 + 0.5), 0);
+  const dye = 0.82 + 0.3 * h6;
+  out[0] = look;
+  out[1] = woman ? 0.95 + 0.06 * h5 : 0.99 + 0.08 * h5;
+  out[2] = pack(driverShirt(h4, woman).map((x) => x * dye));
+  out[3] = pack([0.03, 0.035, 0.05]); out[4] = pack([0.05, 0.05, 0.05]); out[5] = pack([0.05, 0.05, 0.05]);
+  out[6] = pack(driverSkin(h5, h6));
+  out[7] = 1 + 4 * Math.floor(h6 * 7.999) + 32 * Math.floor(h1 * 7.999) + (woman ? 512 : 0) + garm * 1024 + Math.floor(pat / 8) * 262144;
+  out[8] = pack([0.03, 0.03, 0.03]); out[9] = 0;
+  return out;
+}
+
+/** lDrvSkin and lDrvShirt below, for driverLook */
+function driverSkin(u: number, w: number): number[] {
+  const x = u < 0.14 ? u / 0.14 * 0.6 : u < 0.46 ? 0.6 + (u - 0.14) / 0.32 * 0.9 : u < 0.80 ? 1.5 + (u - 0.46) / 0.34
+    : u < 0.95 ? 2.5 + (u - 0.80) / 0.15 * 0.9 : 3.4 + (u - 0.95) / 0.05 * 0.6;
+  const S = [[0.100, 0.034, 0.016], [0.150, 0.051, 0.024], [0.200, 0.068, 0.031], [0.245, 0.082, 0.038], [0.300, 0.104, 0.050]];
+  const i = Math.min(3, Math.floor(x)), t = Math.min(1, x - i), warm = 0.07 * (w - 0.5);
+  return S[i].map((a, k) => (a + (S[i + 1][k] - a) * t) * (k === 0 ? 1 + warm : k === 2 ? 1 - warm : 1));
+}
+function driverShirt(u: number, woman: boolean): number[] {
+  if (woman) {
+    return u < 0.2 ? [0.7, 0.68, 0.64] : u < 0.35 ? [0.02, 0.02, 0.025] : u < 0.5 ? [0.45, 0.05, 0.12] : u < 0.62 ? [0.06, 0.12, 0.35]
+      : u < 0.74 ? [0.62, 0.32, 0.4] : u < 0.86 ? [0.05, 0.25, 0.2] : [0.75, 0.48, 0.08];
+  }
+  return u < 0.26 ? [0.72, 0.72, 0.7] : u < 0.42 ? [0.33, 0.45, 0.62] : u < 0.54 ? [0.03, 0.04, 0.09] : u < 0.64 ? [0.02, 0.02, 0.02]
+    : u < 0.72 ? [0.22, 0.22, 0.23] : u < 0.8 ? [0.32, 0.04, 0.05] : u < 0.88 ? [0.06, 0.18, 0.08] : u < 0.94 ? [0.6, 0.45, 0.25] : [0.7, 0.42, 0.05];
+}
+
 /** the rig's bones (tools/npc/people/rig.py) a vertex is dropped for when it is wholly theirs: the shins, the feet, the
  *  phone's bone */
 const DROP_BONES = new Set([12, 13, 15, 16, 17]);
@@ -79,13 +130,23 @@ export function driverGeometry(person: THREE.BufferGeometry, cutOf: THREE.Buffer
 /** what the drivers' programs share: the poses (a row a model and sex, the man's then the woman's: 54 texels of the
  *  bones' matrices by rows, then the head's joint), the seats per model (hip point, and 1 where the model has a driver),
  *  and the packer's seats and pose as they came */
-export interface DriverData { pose: THREE.DataTexture; flat: Float32Array; head: Float32Array; seat: Float32Array; seat0: Float32Array; json: DriverJson }
+export interface DriverData { pose: THREE.DataTexture; flat: Float32Array; head: Float32Array; seat: Float32Array; seat0: Float32Array; json: DriverJson;
+  /** per model slot its steering wheel (vehicles.json grips.wheel: middle, the way it faces, radius; null: none) */
+  wheels: readonly (readonly number[] | null)[];
+  /** the turns of the wheel posed a car and sex (STEPS; 1: Quality.lifeDriverSteer off, the hands still) */
+  steps: number }
 const POSE_W = 55;
+/** The hands go round with the steering wheel (Kobina, 31 Oct 2026: "I want the driver hands to be steering (moving
+ *  around the steering wheel)"): each car's driver posed at STEPS turns of the wheel, from STEER_MAX to the left to as
+ *  far to the right (wasm/accra-phys board.rs: the wheel turns STEER_TURN times the road wheels' angle), the arms of the
+ *  two nearest to its steering blended in the shader; the hands at RIM_HOLD of the wheel's radius (board.rs). */
+const STEPS = 7, STEER_TURN = 2.6, STEER_MAX = 1.75, RIM_HOLD = 0.97;
 
-export function driverData(j: DriverJson, seat: Float32Array): DriverData | null {
+export function driverData(j: DriverJson, seat: Float32Array, wheels: readonly (readonly number[] | null)[] = [], steer = true): DriverData | null {
   const m = j.poses.m, f = j.poses.f;
   if (!m || !f || m.length !== 216 || f.length !== 216) return null;
-  const pose = new THREE.DataTexture(new Float32Array(POSE_W * N_MODEL * 2 * 4), POSE_W, N_MODEL * 2, THREE.RGBAFormat, THREE.FloatType);
+  const steps = steer ? STEPS : 1;
+  const pose = new THREE.DataTexture(new Float32Array(POSE_W * N_MODEL * 2 * steps * 4), POSE_W, N_MODEL * 2 * steps, THREE.RGBAFormat, THREE.FloatType);
   pose.minFilter = pose.magFilter = THREE.NearestFilter;
   pose.generateMipmaps = false;
   const flat = new Float32Array(432);
@@ -93,30 +154,46 @@ export function driverData(j: DriverJson, seat: Float32Array): DriverData | null
   flat.set(f, 216);
   const head = new Float32Array(8);
   head.set([...(j.heads.m ?? [0, 0.55, -0.15]), 0, ...(j.heads.f ?? [0, 0.45, -0.15]), 0]);
-  return { pose, flat, head, seat, seat0: seat.slice(), json: j };
+  const d: DriverData = { pose, flat, head, seat, seat0: seat.slice(), json: j, wheels, steps };
+  // (every car's driver at its own wheel, its hands at each turn of it)
+  if (steer) for (let k = 0; k < N_MODEL; k++) if (d.seat0[k * 4 + 3] > 0.5) poseDriver(d, k, null);
+  return d;
 }
 
 /** a car's driver (model slot `m`) posed again: [seat x, y, z (the vehicle's frame, m), recline (degrees), the wheel
- *  forward, up (m from where the packer has it), the grip (degrees from the rim's top)]; null: as packed */
+ *  forward, up (m from where it is), the grip (degrees from the rim's top)]; null: as packed. The wheel is the model's own
+ *  where the packer found it or the editor placed it (vehicles.json grips), the packer's pose's where not; the hands
+ *  hold it at each of its turns. */
 export function poseDriver(d: DriverData, m: number, a: readonly number[] | null): void {
   const j = d.json, img = d.pose.image.data as Float32Array, p0 = j.params;
-  const own = !!a && a.length >= 7 && !!p0 && !!j.rest?.m && !!j.rest?.f;
-  if (own) {
-    (['m', 'f'] as const).forEach((sex, k) => {
-      const r = driverPose(j.rest![sex], { ...p0!, recline: a![3], wheel: [p0!.wheel[0], p0!.wheel[1] + a![5], p0!.wheel[2] + a![4]], grip: a![6] });
-      const row = (m * 2 + k) * POSE_W * 4;
+  if (!p0 || !j.rest?.m || !j.rest?.f || d.seat0[m * 4 + 3] < 0.5) return;
+  const own = !!a && a.length >= 7;
+  // (the hands still: a car's driver from the uniforms unless the editor posed it again)
+  if (d.steps === 1 && !own) { d.seat.set(d.seat0.subarray(m * 4, m * 4 + 4), m * 4); return; }
+  const seat = own ? [a![0], a![1], a![2]] : Array.from(d.seat0.subarray(m * 4, m * 4 + 3));
+  // (the wheel in the person's frame from the hips: X their left, Y up, Z forward; its tilt from upright, its size)
+  const w = d.wheels[m];
+  const base: Pick<PoseParams, 'wheel' | 'wheelR' | 'tilt'> = w && w.length >= 7
+    ? { wheel: [-(w[2] - seat[2]), w[1] - seat[1], w[0] - seat[0]], wheelR: w[6] * RIM_HOLD, tilt: (Math.atan2(w[4], -w[3]) * 180) / Math.PI }
+    : { wheel: [...p0.wheel], wheelR: p0.wheelR, tilt: p0.tilt };
+  const wheel: [number, number, number] = own ? [base.wheel[0], base.wheel[1] + a![5], base.wheel[2] + a![4]] : base.wheel;
+  (['m', 'f'] as const).forEach((sex, k) => {
+    for (let s = 0; s < d.steps; s++) {
+      const turn = d.steps > 1 ? -STEER_MAX + (2 * STEER_MAX * s) / (d.steps - 1) : 0;
+      const r = driverPose(j.rest![sex], { ...p0, ...base, wheel, recline: own ? a![3] : p0.recline, grip: own ? a![6] : p0.grip, turn });
+      const row = ((m * 2 + k) * d.steps + s) * POSE_W * 4;
       img.set(r.m, row);
       img.set([...r.head, 0], row + 54 * 4);
-    });
-    d.pose.needsUpdate = true;
-  }
-  // (the seat's fourth number: 1 a driver with the packer's pose, 2 with its own from the texture)
-  if (d.seat0[m * 4 + 3] > 0.5) d.seat.set(own ? [a![0], a![1], a![2], 2] : d.seat0.subarray(m * 4, m * 4 + 4), m * 4);
+    }
+  });
+  d.pose.needsUpdate = true;
+  // (the seat's fourth number: 2, the pose from the texture)
+  d.seat.set([seat[0], seat[1], seat[2], 2], m * 4);
 }
 
 /** GLSL before the people's vertex main(): the record of a driver made from the vehicle's, the seated skinning, the head's
  *  idle turn */
-function driverGlsl(): string {
+function driverGlsl(steps: number): string {
   return /* glsl */ `
   uniform float uDrvSex;
   uniform vec4 uDrvPose[108];
@@ -124,6 +201,9 @@ function driverGlsl(): string {
   uniform highp sampler2D uDrvPoses;
   int lDrvRow = 0;
   bool lDrvOwn = false;
+  // (the hands round the wheel: the two poses nearest its turn, and how far between them)
+  int lDrvStep = 0;
+  float lDrvStepF = 0.0;
   uniform vec4 uSeat[${N_MODEL}];
   uniform float uRole[${N_MODEL}];                // the role each model plays (layout.ts MODELS)
   uniform float uLifeWarm;
@@ -161,8 +241,13 @@ function driverGlsl(): string {
     float h4 = fract(h1 * 13.37 + h2 * 7.31), h5 = fract(h2 * 17.17 + h3 * 3.71), h6 = fract(h3 * 11.13 + h1 * 5.53);
     bool woman = uDrvSex > 0.5;
     lDrvSk = uDrvSex;
-    lDrvRow = m * 2 + (woman ? 1 : 0);
     lDrvOwn = seat.w > 1.5;
+    // (the wheel turned clockwise as the driver sees it for the steering to the right: the record's is to the left)
+    ${steps > 1 ? /* glsl */ `float turn = clamp(-(fract(VM.z) - 0.5) * 1.4 * ${STEER_TURN.toFixed(2)}, -${STEER_MAX.toFixed(2)}, ${STEER_MAX.toFixed(2)});
+    float st = (turn + ${STEER_MAX.toFixed(2)}) / ${(2 * STEER_MAX / (steps - 1)).toFixed(4)};
+    lDrvStep = int(min(floor(st), ${(steps - 2).toFixed(1)}));
+    lDrvStepF = st - float(lDrvStep);` : ''}
+    lDrvRow = (m * 2 + (woman ? 1 : 0)) * ${steps};
     // the seat's hip point on the vehicle, as its body is turned and tilted
     vec3 sc = vec3(seat.x, seat.y + seat.x * (floor(VM.z) / 4000.0 - 0.5), seat.z);
     float ya = VA.w - 1.5707963, yb = VB.w - 1.5707963;
@@ -205,7 +290,16 @@ function driverGlsl(): string {
   }
   mat4 lDrvRows(int i) {
     vec4 r0, r1, r2;
-    if (lDrvOwn) { r0 = texelFetch(uDrvPoses, ivec2(i, lDrvRow), 0); r1 = texelFetch(uDrvPoses, ivec2(i + 1, lDrvRow), 0); r2 = texelFetch(uDrvPoses, ivec2(i + 2, lDrvRow), 0); }
+    if (lDrvOwn) {
+      // (an arm's bones, 5 to 10, between the two nearest turns of the wheel; the rest are the same in every one)
+      int row = lDrvRow + lDrvStep;
+      r0 = texelFetch(uDrvPoses, ivec2(i, row), 0); r1 = texelFetch(uDrvPoses, ivec2(i + 1, row), 0); r2 = texelFetch(uDrvPoses, ivec2(i + 2, row), 0);
+      if (i >= 15 && i <= 30 && lDrvStepF > 0.001) {
+        r0 = mix(r0, texelFetch(uDrvPoses, ivec2(i, row + 1), 0), lDrvStepF);
+        r1 = mix(r1, texelFetch(uDrvPoses, ivec2(i + 1, row + 1), 0), lDrvStepF);
+        r2 = mix(r2, texelFetch(uDrvPoses, ivec2(i + 2, row + 1), 0), lDrvStepF);
+      }
+    }
     else { int o = int(lDrvSk + 0.5) * 54 + i; r0 = uDrvPose[o]; r1 = uDrvPose[o + 1]; r2 = uDrvPose[o + 2]; }
     return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
   }
@@ -216,7 +310,7 @@ function driverGlsl(): string {
       float k = b < 3.5 ? 0.35 : 1.0;
       float cy = cos(lDrvYaw * k), sy = sin(lDrvYaw * k), cp = cos(lDrvPitch * k), sp = sin(lDrvPitch * k);
       mat3 R = mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy) * mat3(1.0, 0.0, 0.0, 0.0, cp, sp, 0.0, -sp, cp);
-      vec3 p = lDrvOwn ? texelFetch(uDrvPoses, ivec2(54, lDrvRow), 0).xyz : uDrvHead[int(lDrvSk + 0.5)].xyz;
+      vec3 p = lDrvOwn ? texelFetch(uDrvPoses, ivec2(54, lDrvRow + lDrvStep), 0).xyz : uDrvHead[int(lDrvSk + 0.5)].xyz;
       m = mat4(vec4(R[0], 0.0), vec4(R[1], 0.0), vec4(R[2], 0.0), vec4(p - R * p, 1.0)) * m;
     }
     return m;
@@ -253,7 +347,7 @@ export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, 
       sh.vertexShader = v.replace('void main() {', 'void main() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;');
       return;
     }
-    v = v.replace('void main() {', `${driverGlsl()}\nvoid main() {`)
+    v = v.replace('void main() {', `${driverGlsl(d.steps)}\nvoid main() {`)
       .replace(RECORD, /* glsl */ `float lBase = aStart + float(gl_InstanceID) * 3.0;
         vec4 lA, lB, lC, lD, lE, lF;
         bool lDrvHide;
@@ -275,6 +369,6 @@ export function driverMaterial(mat: THREE.Material, d: DriverData, sex: number, 
         reflectedLight.indirectDiffuse *= 0.5 + 0.3 * vDrvSun; reflectedLight.indirectSpecular *= 0.3 + 0.3 * vDrvSun;
         totalEmissiveRadiance *= 0.3;`);
   };
-  mat.customProgramCacheKey = () => `${key()}-drv1`;
+  mat.customProgramCacheKey = () => `${key()}-drv1-${d.steps}`;
   return mat;
 }

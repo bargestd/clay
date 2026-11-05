@@ -76,6 +76,7 @@
        "event.propBroken",
        "event.personDown",
        "event.personUp",
+       "event.personKilled",
        "event.nearMiss",
        "event.personBumped",
        "event.vehicleEntered",
@@ -106,6 +107,7 @@
        "vec3.scale",
        "vec3.distance",
        "vec3.heading",
+       "vec3.along",
        "var.get",
        "var.set",
        "player.vehicle",
@@ -137,6 +139,8 @@
        "person.gesturing",
        "person.isPlayer",
        "person.near",
+       "physics.set",
+       "physics.get",
        "camera.trace",
        "camera.forward",
        "camera.position",
@@ -321,6 +325,24 @@
        "properties": {
         "type": {
          "const": "event.personUp"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {}
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "event.personKilled"
         }
        }
       },
@@ -1107,6 +1129,37 @@
       "if": {
        "properties": {
         "type": {
+         "const": "vec3.along"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "heading": {
+           "type": "number",
+           "description": "which way (radians clockwise from north) (default 0)"
+          },
+          "ahead": {
+           "type": "number",
+           "description": "metres ahead (default 1)"
+          },
+          "right": {
+           "type": "number",
+           "description": "metres to the right (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
          "const": "var.get"
         }
        }
@@ -1274,6 +1327,10 @@
           "vehicle": {
            "const": -1,
            "description": "which vehicle"
+          },
+          "now": {
+           "type": "boolean",
+           "description": "seated at once, without the door (a test's or a dev key's) (default false)"
           }
          }
         }
@@ -1293,7 +1350,12 @@
         "in": {
          "type": "object",
          "additionalProperties": false,
-         "properties": {}
+         "properties": {
+          "now": {
+           "type": "boolean",
+           "description": "out at once, without the door (default false)"
+          }
+         }
         }
        }
       }
@@ -1870,6 +1932,266 @@
           "radius": {
            "type": "number",
            "description": "how far (m) (default 1.5)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "physics.set"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "type": "string",
+           "enum": [
+            "veh.power",
+            "veh.throttleOn",
+            "veh.throttleOff",
+            "veh.brakeG",
+            "veh.brakeOn",
+            "veh.brakeOff",
+            "veh.coast",
+            "veh.coastRevs",
+            "veh.roll",
+            "veh.drag",
+            "veh.grip",
+            "veh.steerRate",
+            "veh.steerLock",
+            "veh.suspHz",
+            "veh.suspDamp",
+            "veh.antiRoll",
+            "veh.mass",
+            "veh.driftOn",
+            "veh.driftKey",
+            "veh.driftSpeed",
+            "veh.driftBrake",
+            "veh.driftGrip",
+            "veh.stopTime",
+            "veh.brakeBite",
+            "veh.brakeCurve",
+            "veh.brakeGrip",
+            "veh.traction",
+            "veh.abs",
+            "veh.shiftDip",
+            "veh.skidSlip",
+            "veh.hitSpin",
+            "veh.hitTip",
+            "veh.hitLift",
+            "veh.boardClips",
+            "veh.boardRate",
+            "veh.jackHow",
+            "bike.power",
+            "bike.push",
+            "veh.riderThrow",
+            "foot.walk",
+            "foot.sprint",
+            "foot.stepOn",
+            "foot.step",
+            "foot.ik",
+            "foot.stepRise",
+            "foot.climbMax",
+            "foot.slopeSlow",
+            "foot.scrambleOn",
+            "foot.scramble",
+            "foot.scrambleV",
+            "foot.crawlV",
+            "foot.jumpV",
+            "foot.fallPose",
+            "foot.hardLand",
+            "world.gravity",
+            "rag.hitMin",
+            "rag.shove",
+            "rag.staggerOn",
+            "rag.strikeLegs",
+            "rag.strikeBody",
+            "rag.strikeLift",
+            "rag.struckT",
+            "rag.struckLegs",
+            "rag.struckArms",
+            "rag.fallLegs",
+            "rag.fallTrunk",
+            "rag.fallArms",
+            "rag.groundMin",
+            "rag.groundPer",
+            "rag.groundMax",
+            "rag.limp",
+            "rag.getUpWait",
+            "rag.riseClips",
+            "rag.riseRate",
+            "rag.muscle",
+            "rag.assist",
+            "rag.assistFade",
+            "rag.standOut",
+            "rag.friction",
+            "rag.damping",
+            "rag.mass",
+            "kill.at",
+            "kill.spread",
+            "kill.runOver",
+            "kill.bloodAt",
+            "rage.on",
+            "rage.fast",
+            "rage.close",
+            "rage.cool",
+            "rage.bumpV",
+            "rage.bumpR",
+            "rage.bumpCool",
+            "rage.leave",
+            "rage.turn",
+            "rage.fade",
+            "dmg.dentDv",
+            "dmg.depth",
+            "dmg.radius",
+            "dmg.maxPush",
+            "dmg.breakOn",
+            "dmg.lampBreak",
+            "dmg.glassBreak",
+            "dmg.takeDv"
+           ],
+           "description": "which number (default \"veh.stopTime\")"
+          },
+          "value": {
+           "type": "number",
+           "description": "its new value (default 0)"
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "physics.get"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "in": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "key": {
+           "type": "string",
+           "enum": [
+            "veh.power",
+            "veh.throttleOn",
+            "veh.throttleOff",
+            "veh.brakeG",
+            "veh.brakeOn",
+            "veh.brakeOff",
+            "veh.coast",
+            "veh.coastRevs",
+            "veh.roll",
+            "veh.drag",
+            "veh.grip",
+            "veh.steerRate",
+            "veh.steerLock",
+            "veh.suspHz",
+            "veh.suspDamp",
+            "veh.antiRoll",
+            "veh.mass",
+            "veh.driftOn",
+            "veh.driftKey",
+            "veh.driftSpeed",
+            "veh.driftBrake",
+            "veh.driftGrip",
+            "veh.stopTime",
+            "veh.brakeBite",
+            "veh.brakeCurve",
+            "veh.brakeGrip",
+            "veh.traction",
+            "veh.abs",
+            "veh.shiftDip",
+            "veh.skidSlip",
+            "veh.hitSpin",
+            "veh.hitTip",
+            "veh.hitLift",
+            "veh.boardClips",
+            "veh.boardRate",
+            "veh.jackHow",
+            "bike.power",
+            "bike.push",
+            "veh.riderThrow",
+            "foot.walk",
+            "foot.sprint",
+            "foot.stepOn",
+            "foot.step",
+            "foot.ik",
+            "foot.stepRise",
+            "foot.climbMax",
+            "foot.slopeSlow",
+            "foot.scrambleOn",
+            "foot.scramble",
+            "foot.scrambleV",
+            "foot.crawlV",
+            "foot.jumpV",
+            "foot.fallPose",
+            "foot.hardLand",
+            "world.gravity",
+            "rag.hitMin",
+            "rag.shove",
+            "rag.staggerOn",
+            "rag.strikeLegs",
+            "rag.strikeBody",
+            "rag.strikeLift",
+            "rag.struckT",
+            "rag.struckLegs",
+            "rag.struckArms",
+            "rag.fallLegs",
+            "rag.fallTrunk",
+            "rag.fallArms",
+            "rag.groundMin",
+            "rag.groundPer",
+            "rag.groundMax",
+            "rag.limp",
+            "rag.getUpWait",
+            "rag.riseClips",
+            "rag.riseRate",
+            "rag.muscle",
+            "rag.assist",
+            "rag.assistFade",
+            "rag.standOut",
+            "rag.friction",
+            "rag.damping",
+            "rag.mass",
+            "kill.at",
+            "kill.spread",
+            "kill.runOver",
+            "kill.bloodAt",
+            "rage.on",
+            "rage.fast",
+            "rage.close",
+            "rage.cool",
+            "rage.bumpV",
+            "rage.bumpR",
+            "rage.bumpCool",
+            "rage.leave",
+            "rage.turn",
+            "rage.fade",
+            "dmg.dentDv",
+            "dmg.depth",
+            "dmg.radius",
+            "dmg.maxPush",
+            "dmg.breakOn",
+            "dmg.lampBreak",
+            "dmg.glassBreak",
+            "dmg.takeDv"
+           ],
+           "description": "which number (default \"veh.stopTime\")"
           }
          }
         }

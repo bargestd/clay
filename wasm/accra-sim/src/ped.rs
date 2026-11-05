@@ -25,7 +25,19 @@ const ASIDE_MAX: f32 = 1.4;
 /// how much faster people walk crossing a road than along it (faster in every age and sex: Montufar et al. 2007; the
 /// crossing means of 1.46 to 1.56 m/s against 1.34 to 1.36 on the footway)
 const CROSS_PACE: f32 = 1.12;
-const T_LOAD: u8 = 1;
+/// The kerb's height walked up (or down) over a stride across it, from KERB_FROM m short of its face (the road's half
+/// width) to the kerb stone's back (0.2 m past it), not in a hop (Kobina, 1 Nov 2026: "NPC also jump to curbs"; crossing,
+/// it came all at once past the kerb line). 0 on the road .. 1 on the pavement, eased, `q` across the road.
+const KERB_FROM: f32 = 0.25;
+/// a walker's height changes no faster than this, and this more a m/s of their pace (m/s): a kerb's 16 cm over about
+/// a third of a second at a walk (slopes are followed: 40 % at a walk)
+const Z_RATE: f32 = 0.4;
+const Z_RATE_PACE: f32 = 0.1;
+fn kerb_up(q: f32, hw: f32) -> f32 {
+    let u = ((q.abs() - hw + KERB_FROM) / (KERB_FROM + 0.2)).clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+pub(crate) const T_LOAD: u8 = 1;
 const T_OLD: u8 = 2;
 const T_CHILD: u8 = 4;
 /// in a school's colours
@@ -171,7 +183,7 @@ const O_CAP: u32 = 4;
 const O_JEWEL: u32 = 8;
 const O_OPEN: u32 = 16;
 const O_CLOSED: u32 = 32;
-const O_LOAD: u32 = 64;
+pub(crate) const O_LOAD: u32 = 64;
 
 pub const K_WALK: u8 = 0;
 pub const K_STAND: u8 = 1;
@@ -904,7 +916,7 @@ impl Sim {
         w
     }
 
-    fn remove_ped(&mut self, i: usize) {
+    pub(crate) fn remove_ped(&mut self, i: usize) {
         let p = &mut self.p;
         if p.kind[i] == K_STAND {
             let s = p.spot[i] as usize;
@@ -1682,7 +1694,8 @@ impl Sim {
                     }
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
-                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i];
+                    // (stepped aside off the pavement for a vehicle: down the kerb, as crossing)
+                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * kerb_up(q, hw);
                     // (passing whoever is ahead, over across the road no further than its sidewalk lets them: crowd.rs)
                     {
                         let k = if self.p.side[i] > 0 { 0 } else { 1 };
@@ -1840,7 +1853,7 @@ impl Sim {
                     let q = self.p.cq[i];
                     tx = a.x - a.ty * q;
                     ty = a.y + a.tx * q;
-                    tz = self.g.z_at(e, self.p.s[i], q).0 + if q.abs() > hw + 0.1 { self.p.raise[i] } else { 0.0 };
+                    tz = self.g.z_at(e, self.p.s[i], q).0 + self.p.raise[i] * kerb_up(q, hw);
                     crowd = (true, None);
                 }
             }
@@ -1862,7 +1875,11 @@ impl Sim {
                 p.y[i] += dy / d * reach;
             }
             if !tz.is_nan() {
-                p.z[i] += (tz - p.z[i]) * 0.35;
+                // (eased, and no faster up or down than a step's rise at their pace: where a pavement with a kerb meets
+                // one without, at a corner, its height changed at once; a long way off, placed anew, it is taken at once)
+                let dz = (tz - p.z[i]) * 0.35;
+                let most = (Z_RATE + Z_RATE_PACE * pace) * dt;
+                p.z[i] += if (tz - p.z[i]).abs() > 1.0 { tz - p.z[i] } else { dz.clamp(-most, most) };
             }
             if face.is_nan() && d > 0.004 && pace > 0.0 {
                 face = dx.atan2(-dy);

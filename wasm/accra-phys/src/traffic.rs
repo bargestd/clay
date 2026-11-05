@@ -41,8 +41,31 @@ pub const NEAR_LEN: usize = NP_OFF + NP_CAP * NP_REC;
 
 /// commands to the street worker, CMD_REC floats each: what, the street's slot and key, then where (east, north,
 /// height: for a take where it was, so the page can stop drawing the street's copy at once; for a person handed back
-/// where they stand) and, handed back, their yaw (three's)
+/// where they stand) and, handed back, their yaw (three's) and flags (GIVE_NO_LOAD: their head load fell off)
 pub const CMD_REC: usize = 8;
+pub const GIVE_NO_LOAD: f32 = 1.0;
+/// CMD_GIVE_PERSON's flags: killed in the game (injury.rs): the street lets them go for good (wasm/accra-sim game.rs)
+const GIVE_DEAD: f32 = 2.0;
+/// someone killed lies where they fell until out of view and further than OWN_R (or KEEP_R), or this long (s) unseen
+const DEAD_T: f32 = 90.0;
+/// the bit of a street person's look that is their head load (wasm/accra-sim ped.rs dress: the optional parts' mask from
+/// bit 9; the load is its 64, tools/npc/pack_models.py LOAD_BIT)
+const LOOK_LOAD: u32 = 64 << 9;
+/// a dropped load's mass (kg): a basin of oranges, a tray of bread, a bundle of cloth, a sack of charcoal
+const LOAD_KG: f32 = 7.0;
+/// a rider's helmet off their head: its middle above the head's joint (m, the rest pose's), its size as a ball (m) and
+/// mass (kg)
+const HELMET_UP: f32 = 0.11;
+const HELMET_R: f32 = 0.14;
+const HELMET_KG: f32 = 1.3;
+/// a load stays on a falling head until the head tips past this (its up's height, cos 40 degrees) or for this long (s):
+/// let go at once, the head had barely begun to move and the body was swept away from under it
+const LOAD_TIP: f32 = 0.766;
+const LOAD_HOLD: f32 = 0.3;
+/// how much a dropped load's turning is held back (its goods shift and drag: it tumbles once or twice and lies)
+const LOAD_SPIN_DAMP: f32 = 2.0;
+/// the near list's ids of parked cars start here (wasm/accra-sim game.rs PARKED)
+const PARKED: f32 = (1u32 << 23) as f32;
 pub const CMD_TAKE_CAR: f32 = 1.0;
 pub const CMD_TAKE_PERSON: f32 = 2.0;
 pub const CMD_GIVE_PERSON: f32 = 3.0;
@@ -59,6 +82,22 @@ const NUDGE_V: f32 = 0.3;
 const WRECK_CAP: usize = 8;
 /// a taken car or person further than this from the player, out of view, is let go (m)
 const KEEP_R: f32 = 150.0;
+/// The car the player drove last stays where they left it until they have been further than MINE_R from it for MINE_T
+/// (m, s) and it is out of view (Kobina, 31 Oct 2026: "I drove to a location parked, got down and explored around, came
+/// back for the car I brought but it was gone (it shouldn't happen like that until I move far away for a very long
+/// time)"): it was let go at KEEP_R, 150 m, like any other.
+const MINE_R: f32 = 500.0;
+const MINE_T: f32 = 600.0;
+/// A vehicle of the game's nobody drives, further than FREEZE_R from the focus, is held still where it stands, its body
+/// out of the world: the collision ring under it goes past 450 m (src/game/shared.ts COLLIDE_R 300 m and 150 m of slack)
+/// and it would fall through the ground. Nearer than THAW_R with ground under it again, it is let go. (m)
+const FREEZE_R: f32 = 260.0;
+const THAW_R: f32 = 240.0;
+/// people of the game's own (out of a jacked car, off a knocked okada: no street record to hand back to) out of view
+/// and further than this go (m), and run from the player at this pace (m/s; walk: a rider got up from a fall)
+const OWN_R: f32 = 45.0;
+pub(crate) const FLEE_RUN: f32 = 5.2;
+const FLEE_WALK: f32 = 1.5;
 /// a person on their feet this long is handed back (s); the game draws them this much longer, until the street does
 const BACK_T: f32 = 1.5;
 const LEAVE_T: f32 = 0.15;
@@ -95,6 +134,9 @@ pub struct Wreck {
     pub paint: f32,
     pub flags: f32,
     age: f32,
+    /// the one the player drove last (MINE_R), and how long they have been further than MINE_R from it (s)
+    pub mine: bool,
+    away: f32,
 }
 
 /// a person the game has taken from the street, by the game's person slot
@@ -108,6 +150,26 @@ pub struct Street {
     /// how long they have stood since getting up, and since they were handed back (below 0: not yet)
     up: f32,
     leave: f32,
+    /// the load they carried on their head fell off it (drop_loads): handed back without it; and how long they have
+    /// been down with it still on (s)
+    dropped: bool,
+    held: f32,
+    /// someone of the game's own, not the street's (a jacked car's driver, a thrown rider): never handed back, gone once
+    /// out of view past OWN_R; on their feet they go away from where `from` is (physics) at `pace` (m/s; 0 stand)
+    pub own: bool,
+    pub from: Vector,
+    pub pace: f32,
+    /// a car's driver, their look the street's drivers' (src/npc/driver.ts driverLook), made by the page from the look's
+    /// first numbers: the car's paint, its model and 1 a woman
+    pub drv: bool,
+}
+
+impl Street {
+    /// someone of the game's own (`drv`: a car's driver, `look` their car's paint, model and sex), going from `from` at
+    /// `pace` once on their feet
+    pub(crate) fn own(look: [f32; 10], from: Vector, pace: f32, drv: bool) -> Street {
+        Street { on: true, own: true, drv, look, from, pace, leave: -1.0, ..Street::default() }
+    }
 }
 
 pub struct Traffic {
@@ -528,11 +590,17 @@ impl Game {
         if let Some(b) = self.ph.w.bodies.get_mut(vb) {
             b.apply_impulse_at_point(n * j, h.point, true);
         }
+        // (the player's car put back as it came, its turn too: the kinematic car had stopped it as a wall does and
+        // turned it as a wall would, about the contact high on its body)
+        let w1 = self.vehicles[vs].as_ref().unwrap().ang_before;
         if let Some(b) = self.ph.w.bodies.get_mut(pb) {
             let now = b.linvel();
             b.set_linvel(Vector::new(u1.x, now.y, u1.z), true);
+            b.set_angvel(w1, true);
             b.apply_impulse_at_point(-n * j, h.point, true);
         }
+        // (the taken car's turn and lift from the blow kept to their shares, as the player's is: lib.rs settle)
+        self.settle(slot);
         // dented where it was struck, by how sharply its speed changed
         let inv = pose.inverse();
         let v = self.vehicles[slot].as_mut().unwrap();
@@ -551,30 +619,53 @@ impl Game {
     }
 
     /// Okada `slot`'s rider thrown off it: their body going at `base` (the bike's velocity before the blow) and struck
-    /// at `hit` (what the blow added); the bike left riderless
+    /// at `hit` (what the blow added); the bike left riderless. The same one who rode it (Kobina, 31 Oct 2026: "when I
+    /// knock down a motor rider, the person that falls is different, swapped for another somehow": a man of the street's
+    /// picked by where the bike was, in some passer-by's clothes): the drivers' man (set_drivers) in the rider's shirt,
+    /// trousers and skin (the page colours them from the bike's model and paint: src/game/draw.ts riderLook), the
+    /// helmet off their head as they go (a loose body drawn with the bike's own helmet, props.rs KIND_HELMET); once up
+    /// they walk off. Someone of the game's own, gone once out of sight.
     pub(crate) fn throw_rider(&mut self, slot: usize, base: Vector, hit: Vector) {
         let Some(v) = self.vehicles[slot].as_mut() else { return };
         v.rider = false;
         v.ridden = false;
+        let model = v.model;
         let Some(a) = self.anim.as_ref() else { return };
         let b = &self.ph.w.bodies[v.body];
         let (pose, at) = (*b.position(), b.translation());
         let f = pose.rotation * Vector::X;
         let Some(k) = self.chars.iter().position(|c| c.is_none()) else { return };
         let pick = (at.x.to_bits() ^ at.z.to_bits()) as usize;
-        let variant = self.riders.get(pick % self.riders.len().max(1)).copied().unwrap_or(0) as u32;
+        let variant = if self.drivers[0] != 255 { self.drivers[0] as u32 } else { self.riders.get(pick % self.riders.len().max(1)).copied().unwrap_or(0) as u32 };
         let skel = self.skels.get(variant as usize).copied().unwrap_or(0) as usize;
         // (their feet where they would stand astride its seat, a little up: the hips come out at the seat's height)
         let feet = at + pose.rotation * Vector::new(-0.15, 0.2, 0.0);
         let mut c = Character::new(&mut self.ph, skel, variant, feet, f.x.atan2(f.z));
         c.step(&mut self.ph, a, &self.gaits, Vector::ZERO);
+        // (the helmet where the head is as they leave the seat, going as the head goes, tossed up and spinning)
+        let turn = Rotation::from_rotation_y(c.yaw);
+        let head = c.pose.rot[crate::anim::HEAD];
+        let hat = c.root + turn * (c.pose.pos[crate::anim::HEAD] + head * Vector::new(0.0, HELMET_UP, 0.0));
+        let hrot = (turn * head * Rotation::from_rotation_y(-std::f32::consts::FRAC_PI_2)).normalize();
         c.knock(&mut self.ph, a, Vector::ZERO, base);
         if let Some(r) = c.ragdoll.as_mut() {
             r.strike(&mut self.ph, hit);
         }
         c.hit_by = -1;
         self.chars[k] = Some(c);
+        let paint = if self.traffic.wreck[slot].on { self.traffic.wreck[slot].paint } else { 0.0 };
+        let mut look = [0.0; 10];
+        look[..5].copy_from_slice(&[paint, model as f32, 0.0, 1.0, slot as f32]);
+        // (they walk off from where the blow came)
+        self.traffic.street[k] = Street::own(look, at - hit.normalize_or_zero() * 3.0, FLEE_WALK, true);
+        let id = self.load_id;
+        self.load_id = self.load_id.wrapping_add(1) & 0xFF_FFFF;
+        let spin = Vector::new(hit.z, 3.0, -hit.x) * 0.6;
+        let meets = crate::world::G_ALL & !(G_RAGDOLL | G_CHAR | G_SENSOR | G_PEDS);
+        self.props.loose(&mut self.ph, SharedShape::ball(HELMET_R), Pose::IDENTITY, hat, hrot, HELMET_KG, base + hit * 0.8 + Vector::new(0.0, 2.0, 0.0), spin,
+            crate::props::KIND_HELMET, model as f32, slot as f32, id as f32, 0.0, meets, 0.8);
         push_ev(&mut self.ev, [EV_DOWN, k as f32, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        self.injure(k, Vector::new(hit.x, 0.0, hit.z).length(), -1);
     }
 
     /// Street car `k` becomes the physics': a vehicle of its model, paint and place, going as it went, the street told.
@@ -591,7 +682,7 @@ impl Game {
         let wrecks = self.traffic.wreck.iter().filter(|w| w.on).count();
         let mut slot = self.vehicles.iter().position(|v| v.is_none()).filter(|_| wrecks < WRECK_CAP);
         if slot.is_none() {
-            let far = (0..VEH_CAP).filter(|&s| self.traffic.wreck[s].on && s as i32 != self.possessed && self.vehicles[s].is_some())
+            let far = (0..VEH_CAP).filter(|&s| self.traffic.wreck[s].on && !self.traffic.wreck[s].mine && s as i32 != self.possessed && self.vehicles[s].is_some())
                 .max_by(|&a, &b| {
                     let d = |s: usize| (self.ph.w.bodies[self.vehicles[s].as_ref().unwrap().body].translation() - pose.translation).length();
                     d(a).total_cmp(&d(b))
@@ -612,10 +703,14 @@ impl Game {
             b.set_rotation(pose.rotation, true);
             b.set_linvel(u2, true);
         }
-        // (a street okada comes with its rider on it)
+        // (a street okada comes with its rider on it; a car of the traffic with its driver at the wheel and its engine
+        // running, a parked one empty: wasm/accra-sim game.rs lists the parked from PARKED)
         v.rider = v.role == ROLE_MOTO;
+        let parked = r[0] >= PARKED;
+        v.driver = !parked && v.role != ROLE_MOTO;
+        v.running = !parked;
         self.vehicles[slot] = Some(v);
-        self.traffic.wreck[slot] = Wreck { on: true, paint: r[12], flags: r[13], age: 0.0 };
+        self.traffic.wreck[slot] = Wreck { on: true, paint: r[12], flags: r[13], ..Wreck::default() };
         let now = self.ph.time;
         self.traffic.mark_taken(0, p.slot, p.key, now);
         let (e, n) = ((pose.translation.x as f64 + self.ph.ox) as f32, (self.ph.oy - pose.translation.z as f64) as f32);
@@ -705,6 +800,8 @@ impl Game {
         }
         if down {
             push_ev(&mut self.ev, [EV_DOWN, slot as f32, vs as f32, 0.0, 0.0, 0.0, 0.0, 0.0]);
+            // (killed, by the blow's odds: injury.rs)
+            self.injure(slot, Vector::new(vel.x, 0.0, vel.z).length(), vs as i32);
         }
         true
     }
@@ -776,7 +873,7 @@ impl Game {
         look[0] = r[13];
         look[1] = r[12];
         look[2..10].copy_from_slice(&r[14..22]);
-        self.traffic.street[slot] = Street { on: true, slot: w.slot as u32, key: w.key, look, up: 0.0, leave: -1.0 };
+        self.traffic.street[slot] = Street { on: true, slot: w.slot as u32, key: w.key, look, up: 0.0, leave: -1.0, ..Street::default() };
         let now = self.ph.time;
         self.traffic.mark_taken(1, w.slot, w.key, now);
         let (e, n) = ((feet.x as f64 + self.ph.ox) as f32, (self.ph.oy - feet.z as f64) as f32);
@@ -785,6 +882,90 @@ impl Game {
         Traffic::release(&mut self.ph, &mut w);
         self.traffic.walkers[k] = w;
         Some(slot)
+    }
+
+    /// Someone taken from the street knocked down with a load on their head: it leaves the head (Kobina, 30 Oct 2026:
+    /// "carrying things, fall with their things stuck on their heads"; it was part of their model, skinned to the head,
+    /// and went down with it). It rides the head as the fall begins, until the head tips (LOAD_TIP, LOAD_HOLD), then
+    /// goes as a loose body the load's size (set_loads: a box round it) from where it sat on the head, turned as the
+    /// head was, at the head's velocity tossed a little; drawn with the person's own model (src/game/draw.ts). The person
+    /// is drawn without it from then on and handed back to the street without it. Nothing when nobody taken carries
+    /// one: a test of a few bits a person a step.
+    pub(crate) fn drop_loads(&mut self) {
+        for s in 0..CHR_CAP {
+            let st = self.traffic.street[s];
+            if !st.on || (st.look[0] as u32) & LOOK_LOAD == 0 {
+                continue;
+            }
+            let (Some(a), Some(Some(c))) = (self.anim.as_ref(), self.chars.get(s)) else { continue };
+            let Some(r) = c.ragdoll.as_ref().filter(|_| c.state == State::Down) else { continue };
+            // (on the head while the head is upright, a moment)
+            let hb = &self.ph.w.bodies[r.bodies[3]];
+            self.traffic.street[s].held += DT;
+            if (hb.rotation() * Vector::Y).y > LOAD_TIP && st.held < LOAD_HOLD {
+                continue;
+            }
+            let l = self.loads.get(c.variant as usize).copied().unwrap_or([0.0; 6]);
+            if l[3] > 0.0 {
+                // where it sat: the head's turn about its joint, as the model's skin puts it
+                let h = a.heads[c.skel.min(a.heads.len() - 1)][crate::anim::HEAD];
+                let turn = Rotation::from_rotation_y(c.yaw);
+                let head = c.pose.rot[crate::anim::HEAD];
+                let at = c.root + turn * (c.pose.pos[crate::anim::HEAD] + head * (Vector::new(l[0], l[1], l[2]) - h));
+                let rot = (turn * head).normalize();
+                let (vel, spin) = (hb.linvel() + Vector::new(0.0, 0.8, 0.0), hb.angvel() * 0.5 + Vector::new(1.5, 0.0, -1.0));
+                // (a box even for a round basin: a cylinder landed on its rim and rolled off down the street like a coin)
+                let shape = SharedShape::cuboid(l[3], l[4], l[5]);
+                let id = self.load_id;
+                self.load_id = self.load_id.wrapping_add(1) & 0xFF_FFFF;
+                // (not against the body it fell from: it starts where the head is)
+                let meets = crate::world::G_ALL & !(G_RAGDOLL | G_CHAR | G_SENSOR | G_PEDS);
+                self.props.loose(&mut self.ph, shape, Pose::IDENTITY, at, rot, LOAD_KG, vel, spin, crate::props::KIND_LOAD, c.variant as f32, s as f32, id as f32,
+                    c.skel as f32, meets, LOAD_SPIN_DAMP);
+            }
+            self.traffic.street[s].look[0] = ((st.look[0] as u32) & !LOOK_LOAD) as f32;
+            self.traffic.street[s].dropped = true;
+        }
+    }
+
+    /// Vehicles of the game's nobody drives held still far from the focus (FREEZE_R), and let go again near it once there
+    /// is ground under them: a few comparisons a vehicle a step, a ray for one held still and near
+    fn park_far(&mut self, focus: Vector) {
+        let board = self.board.map(|b| b.slot as i32).unwrap_or(-1);
+        for s in 0..self.vehicles.len() {
+            let Some(v) = self.vehicles[s].as_ref() else { continue };
+            if s as i32 == self.possessed || s as i32 == board {
+                if v.frozen {
+                    self.thaw(s);
+                }
+                continue;
+            }
+            let t = self.ph.w.bodies[v.body].translation();
+            let d = Vector::new(t.x - focus.x, 0.0, t.z - focus.z).length();
+            if !v.frozen && d > FREEZE_R {
+                let body = v.body;
+                if let Some(b) = self.ph.w.bodies.get_mut(body) {
+                    b.set_linvel(Vector::ZERO, false);
+                    b.set_angvel(Vector::ZERO, false);
+                    b.set_enabled(false);
+                }
+                self.vehicles[s].as_mut().unwrap().frozen = true;
+            } else if v.frozen && d < THAW_R {
+                let f = QueryFilter::default().groups(groups(crate::world::G_ALL, crate::world::G_GROUND | crate::world::G_BUILDING)).exclude_sensors();
+                if self.ph.w.cast_ray(&Ray::new(t + Vector::new(0.0, 2.0, 0.0), -Vector::Y), 6.0, true, f).is_some() {
+                    self.thaw(s);
+                }
+            }
+        }
+    }
+
+    fn thaw(&mut self, s: usize) {
+        let Some(v) = self.vehicles[s].as_mut() else { return };
+        v.frozen = false;
+        if let Some(b) = self.ph.w.bodies.get_mut(v.body) {
+            b.set_enabled(true);
+            b.wake_up(true);
+        }
     }
 
     /// After the step's contacts: taken cars brake to a stop and stay where they stopped until the player has gone
@@ -799,15 +980,32 @@ impl Game {
             let Some(v) = self.vehicles[s].as_ref() else { self.traffic.wreck[s].on = false; continue };
             self.traffic.wreck[s].age += DT;
             if s as i32 == self.possessed {
+                // (the one the player drives is theirs now: the one before is let go as any other)
+                if !self.traffic.wreck[s].mine {
+                    for w in self.traffic.wreck.iter_mut() {
+                        w.mine = false;
+                    }
+                    self.traffic.wreck[s].mine = true;
+                }
+                self.traffic.wreck[s].away = 0.0;
                 continue;
             }
             let t = self.ph.w.bodies[v.body].translation();
             let d = Vector::new(t.x - focus.x, 0.0, t.z - focus.z).length();
-            if d > KEEP_R && self.traffic.wreck[s].age > 3.0 && (t - eye).dot(look) < 0.0 {
+            let unseen = (t - eye).dot(look) < 0.0 || d > KEEP_R * 2.0;
+            let w = &mut self.traffic.wreck[s];
+            let go = if w.mine {
+                w.away = if d > MINE_R { w.away + DT } else { 0.0 };
+                w.away > MINE_T && unseen
+            } else {
+                d > KEEP_R && w.age > 3.0 && unseen
+            };
+            if go {
                 self.vehicle_remove(s as u32);
-                self.traffic.wreck[s].on = false;
+                self.traffic.wreck[s] = Wreck::default();
             }
         }
+        self.park_far(focus);
         for s in 0..CHR_CAP {
             let st = self.traffic.street[s];
             if !st.on {
@@ -827,11 +1025,45 @@ impl Game {
             // (on their feet and done raging: rage.rs)
             let up = if c.state == State::Animated && !c.gesturing() { st.up + DT } else { 0.0 };
             self.traffic.street[s].up = up;
+            if c.dead {
+                // (killed: lying where they fell until out of sight, then gone; the street told so, for good)
+                let d = Vector::new(c.pos.x - focus.x, 0.0, c.pos.z - focus.z).length();
+                let unseen = (c.pos - eye).dot(look) < 0.0;
+                let lain = c.ragdoll.as_ref().map(|r| r.time).unwrap_or(0.0);
+                if (unseen && (d > OWN_R || lain > DEAD_T)) || d > KEEP_R {
+                    if !st.own {
+                        let (x, y, z) = ((c.pos.x as f64 + self.ph.ox) as f32, (self.ph.oy - c.pos.z as f64) as f32, c.pos.y);
+                        self.traffic.cmd([CMD_GIVE_PERSON, st.slot as f32, st.key as f32, x, y, z, c.heading, GIVE_DEAD]);
+                    }
+                    if let Some(mut c) = self.chars[s].take() {
+                        c.remove(&mut self.ph);
+                    }
+                    self.traffic.street[s] = Street::default();
+                }
+                continue;
+            }
+            if st.own {
+                // (someone of the game's own: away from the player once on their feet, gone once out of sight)
+                let d = Vector::new(c.pos.x - focus.x, 0.0, c.pos.z - focus.z).length();
+                let unseen = (c.pos - eye).dot(look) < 0.0;
+                if (d > OWN_R && unseen) || d > KEEP_R {
+                    if let Some(mut c) = self.chars[s].take() {
+                        c.remove(&mut self.ph);
+                    }
+                    self.traffic.street[s] = Street::default();
+                    continue;
+                }
+                if let Some(Some(c)) = self.chars.get_mut(s) {
+                    let away = Vector::new(c.pos.x - st.from.x, 0.0, c.pos.z - st.from.z).normalize_or(Vector::X);
+                    c.stroll = if c.state == State::Animated && up > 0.25 { away * st.pace } else { Vector::ZERO };
+                }
+                continue;
+            }
             let far = Vector::new(c.pos.x - focus.x, 0.0, c.pos.z - focus.z).length() > KEEP_R;
             if up > BACK_T || far {
                 let (x, y, z) = ((c.pos.x as f64 + self.ph.ox) as f32, (self.ph.oy - c.pos.z as f64) as f32, c.pos.y);
                 let h = c.heading;
-                self.traffic.cmd([CMD_GIVE_PERSON, st.slot as f32, st.key as f32, x, y, z, h, 0.0]);
+                self.traffic.cmd([CMD_GIVE_PERSON, st.slot as f32, st.key as f32, x, y, z, h, if st.dropped { GIVE_NO_LOAD } else { 0.0 }]);
                 self.traffic.street[s].leave = 0.0;
             }
         }

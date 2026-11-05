@@ -18,6 +18,7 @@ import { facesModule } from './faces';
 import { carEditsModule } from './carEdits';
 import { hairModule } from './hair';
 import { clothingModule } from './clothing';
+import { heroClothesModule } from './heroClothes';
 import { ambienceRow } from '../panels/ambience';
 import { sculptModule } from './sculpt';
 import { paintModule } from './paint';
@@ -83,6 +84,7 @@ export function registerAccraModules(): void {
   registerAccra(facesModule());
   registerAccra(hairModule());
   registerAccra(clothingModule());
+  registerAccra(heroClothesModule());
   // (the traffic's cars as the vehicles' viewer changed them: src/editor/ui/VehiclesLibrary.tsx)
   registerAccra(carEditsModule());
   registerAccra(drawnRoadsModule());

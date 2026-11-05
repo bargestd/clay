@@ -18,13 +18,13 @@ use accra_phys::traffic::*;
 use accra_phys::Game;
 use rapier3d::prelude::*;
 
-fn set(g: &mut Game, i: usize, v: f32) { unsafe { *(g.input_ptr() as *mut f32).add(i) = v; } }
-fn out(g: &Game, i: usize) -> f32 { unsafe { *g.out_ptr().add(i) } }
+pub fn set(g: &mut Game, i: usize, v: f32) { unsafe { *(g.input_ptr() as *mut f32).add(i) = v; } }
+pub fn out(g: &Game, i: usize) -> f32 { unsafe { *g.out_ptr().add(i) } }
 
 /// the street's one person: east, north, three's yaw, and where they were at the last list
-struct Person { at: [f32; 2], prev: [f32; 2], yaw: f32 }
+pub struct Person { pub at: [f32; 2], pub prev: [f32; 2], pub yaw: f32 }
 
-fn write(g: &mut Game, p: Option<&Person>) {
+pub fn write(g: &mut Game, p: Option<&Person>) {
     let near = unsafe { std::slice::from_raw_parts_mut(g.traffic_near_ptr(), NEAR_LEN) };
     near[0] = 0.0;
     near[1] = 0.0;
@@ -91,7 +91,7 @@ fn cost() {
         times[4], times[0], times[8]);
 }
 
-fn world() -> (Game, Vec<Vector>) {
+pub fn world() -> (Game, Vec<Vector>) {
     let mut g = Game::new();
     g.set_models(&[0.0, 4.518, 1.996, 1.449, 1.36, -1.24, 0.31, 0.745, 0.17, 0.55, -0.37, 1.0, 0.93, -1.45, 0.36, -0.8, 0.93, 1.379, 0.76]);
     g.chunk_begin(1, 0.0, 0.0, true);
@@ -119,7 +119,7 @@ fn world() -> (Game, Vec<Vector>) {
 }
 
 /// the bones of the person in slot `slot` as the snapshot has them (world, physics), and whether they are down
-fn bones(g: &Game, rig: &[Vector], slot: i32, into: &mut Vec<Vector>) -> Option<f32> {
+pub fn bones(g: &Game, rig: &[Vector], slot: i32, into: &mut Vec<Vector>) -> Option<f32> {
     into.clear();
     for n in 0..out(g, S_NCHR) as usize {
         let r = CHR_OFF + n * CHR_REC;

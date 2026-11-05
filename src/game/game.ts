@@ -19,6 +19,7 @@ import { GameInput } from './input';
 import { BOX_OFF, BOX_REC, C, CHUNK, IN, S, SNAP_LEN, V, VEH_OFF, VEH_REC, canShare, collideTransfer, makeShared, type GameRequest, type GameResponse, type Shared } from './shared';
 import { DATA_ROOT } from '../data/manifest';
 import { GameDraw, type Debris } from './draw';
+import { DRIVERS } from '../npc/driver';
 import { signalPoleSites } from '../traffic/signalPoles';
 import { watchFallenCables } from './cables';
 import type { Signals } from '../traffic/signals';
@@ -26,10 +27,12 @@ import { broken } from './broken';
 import type { StreetLife } from '../npc/life';
 import { CMD, CMD_REC, LINK_BYTES } from './link';
 import { Shards } from './shards';
+import { Blood } from './blood';
 import { GamePlayground } from './playground';
 import { Tyres } from './tyres';
 import { GrassWear } from '../render/grassWear';
 import type { SoundMsg } from '../sound/bus';
+import { loadHero, type HeroModel } from '../npc/hero';
 
 export interface GameOptions {
   scene: THREE.Scene;
@@ -71,6 +74,11 @@ export interface GameOptions {
   tyres?: { marks: number; smoke: number; grass: boolean };
   /** broken lamps' and windows' shards at most at once (Quality.gameShards), 0 none */
   shards?: number;
+  /** blood pools at most at once (Quality.gameBlood: src/game/blood.ts), 0 none */
+  blood?: number;
+  /** the player as the main character (Quality.playerModel: 2 his full level, 1 his light one, 0 the street's Sketchfab
+   *  man): src/npc/hero.ts */
+  player?: number;
 }
 
 /** whose camera the view is: the game's, following the player, or the editor's, flying free while the game runs on */
@@ -83,6 +91,11 @@ export class GameMode {
   private viewMode: CameraView = 'game';
   private readonly viewers = new Set<() => void>();
   private worker: Worker | null = null;
+  /** (dev) the game's code and physics as the worker loaded them (their ETags): told when they change under it */
+  private built: string | null = null;
+  /** (dev) when the physics this page plays was built, after the speed ("physics 21:00"): which build a tab runs is
+   *  seen at a glance (Kobina, 5 Nov 2026: changes that worked in one browser seemed missing in another) */
+  private physAt = '';
   private shared: Shared | null = null;
   private ready = false;
   running = false;
@@ -132,9 +145,27 @@ export class GameMode {
     watchFallenCables(o.ground, (key) => [d[0] + ((key >> 12) + 0.5) * CHUNK, d[1] + ((key & 4095) + 0.5) * CHUNK]);
   }
 
+  /** (dev) the ETags of the physics' wasm, the game worker and the graphs, as the dev server has them now (its own
+   *  paths: nothing of this is in a build) */
+  private async builtNow(): Promise<string | null> {
+    const urls = ['/src/wasm/phys/accra_phys_bg.wasm', '/src/workers/game.worker.ts',
+      ...['index', ...this.graphIds.map((g) => g.replace(/[^a-z0-9]+/g, '_'))].map((g) => `/src/game/graphs/generated/${g}.ts`)];
+    try {
+      const tags = await Promise.all(urls.map((u) => fetch(u, { method: 'HEAD', cache: 'no-store' }).then((r) => r.headers.get('etag') ?? r.headers.get('last-modified') ?? '')));
+      return tags.join('|');
+    } catch { return null; }
+  }
+
   private boot(): void {
     if (this.worker) return;
+    if (import.meta.env.DEV) {
+      void fetch('/src/wasm/phys/accra_phys_bg.wasm', { method: 'HEAD', cache: 'no-store' }).then((r) => {
+        const t = new Date(r.headers.get('last-modified') ?? '');
+        if (!Number.isNaN(t.getTime())) this.physAt = `  · physics ${t.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${t.toTimeString().slice(0, 5)}`;
+      }).catch(() => { /* not told */ });
+    }
     fetch(DATA_ROOT + 'npc/people.json').then((r) => r.json()).then((pj) => (this.people = pj)).catch((e: unknown) => console.warn('people.json', e));
+    void loadHero(DATA_ROOT + 'npc/', this.o.player ?? 0).then((h) => (this.hero = h));
     fetch(DATA_ROOT + 'npc/vehicles.json').then((r) => r.json()).then((vj: { models: { len?: number; wid?: number; hgt?: number; wheels?: ({ axles: number[]; r: number; track: number } | null)[] }[] }) => {
       this.models = vj.models.map((m) => ({ len: m.len ?? 4.4, wid: m.wid ?? 1.9, hgt: m.hgt ?? 1.45, axleF: m.wheels?.[0]?.axles[0] ?? 1.3,
         axleR: m.wheels?.[0]?.axles[1] ?? -1.3, r: m.wheels?.[0]?.r ?? 0.31, track: m.wheels?.[0]?.track ?? 0.75 }));
@@ -147,7 +178,8 @@ export class GameMode {
     w.onerror = (e) => console.error('game worker', e.message);
     const f = this.o.frame;
     this.send({ type: 'init', sab: this.shared?.sab ?? null, detail: [f.detail[0], f.detail[1]], chunksX: f.chunksX, chunksY: f.chunksY, dataRoot: DATA_ROOT, rage: this.o.rage !== false,
-      log: new URLSearchParams(location.search).has('gamelog') });
+      log: new URLSearchParams(location.search).has('gamelog'),
+      lag: import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('gamelag')) || 0 : 0 });
     if (this.soundMsg) this.send(this.soundMsg);
   }
 
@@ -164,6 +196,15 @@ export class GameMode {
   private signsV = -1;
 
   start(): void {
+    // (dev: the worker is made once a page and kept through stop and start, so a physics or graphs rebuilt since the page
+    // was opened is not played until it is reloaded: Kobina, 5 Nov 2026, "it doesn't look like your handling and braking
+    // changes are in", in a tab opened before them. Said on the screen at each start)
+    if (import.meta.env.DEV && this.worker) void this.builtNow().then((b) => {
+      if (b && this.built && b !== this.built) {
+        console.warn('[game] the physics or the graphs were rebuilt since this page was opened: reload it to play them');
+        this.hud('The game was rebuilt since this page opened: reload the page (⌘R) to play the new one', 8);
+      }
+    });
     this.boot();
     this.running = true;
     this.input.enabled = this.viewMode === 'game';
@@ -218,11 +259,18 @@ export class GameMode {
       this.onSound?.(m.sound, m.x, m.y, m.z, m.volume);
     } else if (m.type === 'graphs') {
       this.graphIds = m.ids;
+      // (dev: the game's code and physics as this worker loaded them, to tell at a later start when they change)
+      if (import.meta.env.DEV) void this.builtNow().then((b) => { this.built = b; });
     } else if (m.type === 'broke') {
       broken.add(m.x, -m.z);
       this.o.broke?.(m.prop, m.x, m.z);
     } else if (m.type === 'shake') {
       this.o.shake?.(m.x, m.z, m.dx, m.dz, m.s);
+    } else if (m.type === 'blood') {
+      // (on the drawn ground: a road is laid a few centimetres over the terrain the physics may stand on, as the tyres'
+      // marks are: src/game/tyres.ts)
+      const g = this.o.ground(m.x, -m.z);
+      this.blood?.add(m.x, Number.isFinite(g) ? Math.max(m.y, g + 0.05) : m.y, m.z, m.amount);
     } else if (m.type === 'needMesh') {
       const b = this.draw?.baseOf(m.model);
       if (b) this.send({ type: 'mesh', model: m.model, ...b }, [b.pos.buffer, b.nrm.buffer, b.idx.buffer, b.wheel.buffer] as ArrayBuffer[]);
@@ -232,8 +280,6 @@ export class GameMode {
       for (let o = 0; o + CMD_REC <= c.length; o += CMD_REC) if (c[o] === CMD.takeCar || c[o] === CMD.takePerson) life?.hideAt(c[o + 3], -c[o + 4], c[o] === CMD.takePerson);
     } else if (m.type === 'dented') {
       this.draw?.dent(m.slot, m.model, m.pos, m.nrm, m.broken);
-    } else if (m.type === 'door') {
-      this.draw?.door(m.slot, m.out);
     } else if (m.type === 'knock') {
       this.draw?.knock(m.slot, m.x, m.y, m.z, m.dv);
     }
@@ -358,6 +404,8 @@ export class GameMode {
     const f = t1 > t0 && !this.pg.paused ? Math.min(1, Math.max(0, (tNow - t0) / (t1 - t0))) : 1;
     this.drawBoxes(p, c, f);
     if (!this.draw) this.makeDraw();
+    // (the main character, once both he and the drawing have come)
+    if (this.draw && this.hero) { this.draw.setHero(this.hero); this.hero = null; }
     if (this.draw) this.draw.update(p, c, f, this.o.night());
     else this.drawVehicles(p, c, f);
     // the tyres' marks, smoke and screech (src/game/tyres.ts), made with the first drawing
@@ -369,6 +417,9 @@ export class GameMode {
     // broken lamps' and windows' shards (src/game/shards.ts), made with the first drawing
     if (this.draw && !this.shards && (this.o.shards ?? 0) > 0) this.draw.shards = this.shards = new Shards(this.o.scene, this.o.layer, this.o.shards!);
     this.shards?.update(this.o.night() ? 1 : 0);
+    // blood from under someone struck hard, run over or killed (src/game/blood.ts), made with the first drawing
+    if (this.draw && !this.blood && (this.o.blood ?? 0) > 0) this.blood = new Blood(this.o.scene, this.o.layer, this.o.blood!);
+    this.blood?.update(this.o.night() ? 1 : 0);
     // the game's camera while the player drives (or walks: P2), the page's own otherwise
     const follow = this.viewMode === 'game' && c[S.mode] > 0 && p[S.mode] > 0;
     if (follow !== this.following) {
@@ -382,7 +433,7 @@ export class GameMode {
     if (driving && this.hudT > 0.1) {
       this.hudT = 0;
       const kmh = Math.round(Math.abs(c[S.speed]) * 3.6), gear = c[S.gear];
-      const text = `${kmh} km/h  ${gear < 0 ? 'R' : gear}`;
+      const text = `${kmh} km/h  ${gear < 0 ? 'R' : gear}${this.physAt}`;
       if (!this.speedEl) {
         const d = document.createElement('div');
         d.style.cssText = 'position:fixed;right:18px;bottom:54px;padding:6px 12px;border-radius:8px;background:rgba(10,12,16,.62);color:#fff;font:700 22px/1 system-ui,sans-serif;pointer-events:none;z-index:30;letter-spacing:.02em';
@@ -425,8 +476,11 @@ export class GameMode {
     this.hudTimer = window.setTimeout(() => { if (this.hudEl) this.hudEl.style.opacity = '0'; }, seconds * 1000);
   }
   private draw: GameDraw | null = null;
+  /** the main character's model, from when it has come until the drawing takes it */
+  private hero: HeroModel | null = null;
   private tyres: Tyres | null = null;
   private shards: Shards | null = null;
+  private blood: Blood | null = null;
   /** the editor's Playground window's way in (src/game/pgProtocol.ts): the physics' tunables, the clock, the scenes */
   readonly pg = new GamePlayground((m) => this.send(m));
   private people: { skeletons?: number; variants: { name: string; skel?: number; female?: boolean }[] } | null = null;
@@ -445,7 +499,10 @@ export class GameMode {
     const skels = Uint8Array.from(names, (n) => people.variants.find((v) => v.name === n)?.skel ?? 0);
     // (and the men among them, whom an okada's rider thrown off it is drawn as)
     const riders = Uint8Array.from(names.map((n, i) => (people.variants.find((v) => v.name === n)?.female === false ? i : -1)).filter((i) => i >= 0 && i < 256));
-    this.send({ type: 'look', variant: names.indexOf(name), skel, skels, riders });
+    // (and the drivers' man and woman, whom a jacked car's driver and a thrown okada rider are: src/npc/driver.ts)
+    const drivers = Uint8Array.from([DRIVERS.m, DRIVERS.f], (n) => (names.includes(n) ? names.indexOf(n) : 255));
+    // (and each variant's head load, for one knocked off: draw.ts loadBoxes)
+    this.send({ type: 'look', variant: names.indexOf(name), skel, skels, riders, drivers, loads: this.draw.loadBox });
     if (this.vBody) { this.vBody.visible = false; this.vWheel!.visible = false; }
   }
 

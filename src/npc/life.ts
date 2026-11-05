@@ -22,7 +22,7 @@ import { hairWeightsTo } from './hair';
 import { clothingTo } from './clothing';
 import { carDriversTo, carWeightsTo } from './carEdits';
 import { B, DRV_CAP, H, MAX_VARIANT, MODEL_STRIDE, N_MODEL, PED_LEVELS, STEP, TEXELS, TEX_W, snapshotRows, type SimInit, type SimRequest, type SimResponse, type SimStep } from './layout';
-import { birdMaterial, dogMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type LifeUniforms } from './materials';
+import { birdMaterial, dogMaterial, heroMaterial, leashMaterial, peopleMaterial, shadowMaterial, vehicleMaterial, type HeroTextures, type LifeUniforms } from './materials';
 import { lifeWarm, vehicleRole, type VehicleLook } from './vehicleLook';
 import { DRIVERS, driverData, driverGeometry, driverMaterial, poseDriver } from './driver';
 import { simSignals } from '../traffic/simSignals';
@@ -59,6 +59,8 @@ export interface LifeKit {
   /** a driver at the wheel (src/npc/driver.ts), a man (sex 0) or a woman, at the near level: the geometry (the body, or
    *  `cut` the hair) and its material reading the vehicle records of `u`; null where the preset draws no drivers */
   driver: ((u: LifeUniforms, sex: number, cut: boolean) => { geom: THREE.InstancedBufferGeometry; mat: THREE.Material } | null) | null;
+  /** the main character (src/npc/hero.ts), skinned from `anim` as a person is, his colours from `map` */
+  hero: ((u: LifeUniforms, anim: THREE.Texture, tex: HeroTextures) => THREE.Material) | null;
   snapshot: () => Float32Array | null;
 }
 
@@ -228,7 +230,7 @@ export class StreetLife {
       this.groups.push(g);
       return g;
     };
-    let vehKit: LifeKit['vehicle'] = null, pplKit: LifeKit['person'] = null, drvKit: LifeKit['driver'] = null;
+    let vehKit: LifeKit['vehicle'] = null, pplKit: LifeKit['person'] = null, drvKit: LifeKit['driver'] = null, heroKit: LifeKit['hero'] = null;
     if (veh) {
       const half = veh.half, halfW = veh.halfW, height = veh.height;
       // (which role each model slot plays, for every vehicle program: the far level draws the role's built model)
@@ -311,6 +313,7 @@ export class StreetLife {
       // a material per level (the levels skin with four, two and one bone), shared by the variants
       const mats = [0, 1, 2].map((level) => peopleMaterial(this.u, shared, ppl.anim, level, false, ppl.look));
       pplKit = (u, anim, level, cut) => peopleMaterial(u, shared, anim, level, false, ppl.look, 0, undefined, cut);
+      heroKit = (u, anim, tex) => heroMaterial(u, shared, anim, tex, ppl.look.frames);
       // (the close level, the fourth, skins as the near one does)
       ppl.lods.forEach((levels, v) => levels.forEach((geom, level) => {
         if (geom) add(`ped${level}_${v}`, geom as THREE.InstancedBufferGeometry, mats[level === 3 ? 0 : level], B.ped + v * PED_LEVELS + level, TEXELS.ped);
@@ -358,7 +361,7 @@ export class StreetLife {
       // the drivers of the near vehicles (src/npc/driver.ts; Quality.lifeDriver): two of the people's near levels, seated;
       // a draw for each one's body and one for its hair, over the simulation's run of the vehicles that have them
       const who = [ppl.names.indexOf(DRIVERS.m), ppl.names.indexOf(DRIVERS.f)];
-      const dd = veh?.driver && this.driverR > 0 ? driverData(veh.driver, veh.cabin.seat) : null;
+      const dd = veh?.driver && this.driverR > 0 ? driverData(veh.driver, veh.cabin.seat, veh.steering, q.lifeDriverSteer) : null;
       if (veh && dd && who.every((v) => v >= 0 && ppl.lods[v][0] && ppl.lods[v][1])) {
         // (two levels: the people's near one within their near range, the middle one beyond, as the street's people have)
         for (const level of [0, 1]) {
@@ -391,7 +394,7 @@ export class StreetLife {
     }
     memory.add('life', bytes);
     this.gpuBytes = bytes;
-    this.kit = { veh, ppl, u: this.u, vehicle: vehKit, person: pplKit, driver: drvKit, snapshot: () => (this.current ? new Float32Array(this.current) : null) };
+    this.kit = { veh, ppl, u: this.u, vehicle: vehKit, person: pplKit, driver: drvKit, hero: heroKit, snapshot: () => (this.current ? new Float32Array(this.current) : null) };
     this.o.scene.add(this.group);
     // every program now, not on the frame the first car comes into view
     for (const g of this.groups) g.mesh.visible = true;

@@ -353,7 +353,7 @@ fn main() {
             g.ev_clear();
         }
         let slot = g.nearest_vehicle(2.5);
-        let entered = g.enter_vehicle(slot);
+        let entered = g.enter_vehicle(slot, true);
         let took = cmds(&mut g).iter().any(|c| c[0] == CMD_TAKE_CAR);
         println!("on foot, F beside a standing street car: the nearest vehicle {slot} (the street told: {took}), in it {entered}, driving it {}", g.possessed() == slot);
     }

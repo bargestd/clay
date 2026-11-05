@@ -304,3 +304,129 @@ export class OutlineOverlay {
     this.points.geometry.dispose(); (this.points.material as THREE.Material).dispose();
   }
 }
+
+/** Where the hands go (Kobina, 31 Oct 2026: "car designations like the doors, trunk etc for door handle(s) position,
+ *  steering wheel position. door inner handle help to close it"): the steering wheel's rim and each door's handles,
+ *  as the packer found them (tools/npc/carpack.py grips, vehicles.json `grips`) with those placed here over them
+ *  (`<id>:i`, JSON: `wheel` its middle, the way its face looks and its radius; `<door><o|i>` a handle, outside or inside,
+ *  the door shut, x y z). The game puts the hands on them: the handle as the door opens, the inside one as it is pulled
+ *  shut, the rim at the wheel and round it as it steers (wasm/accra-phys board.rs). */
+export interface Grips { wheel?: number[]; doors?: number[][] }
+export const GRIP_MARKS = [
+  { key: 'wheel', label: 'Steering wheel', hint: 'Click its rim: the round piece is fitted' },
+  { key: '0o', label: 'Front left door, handle', hint: 'Click the handle outside' },
+  { key: '0i', label: 'Front left door, inside', hint: 'Click where the hand pulls it shut from inside' },
+  { key: '1o', label: 'Front right door, handle', hint: 'Click the handle outside' },
+  { key: '1i', label: 'Front right door, inside', hint: 'Click where the hand pulls it shut from inside' },
+  { key: '2o', label: 'Rear left door, handle', hint: 'Click the handle outside' },
+  { key: '2i', label: 'Rear left door, inside', hint: 'Click where the hand pulls it shut from inside' },
+  { key: '3o', label: 'Rear right door, handle', hint: 'Click the handle outside' },
+  { key: '3i', label: 'Rear right door, inside', hint: 'Click where the hand pulls it shut from inside' },
+] as const;
+export type GripMark = (typeof GRIP_MARKS)[number]['key'];
+
+/** the grips a car has now: as packed with those placed here over them */
+export function gripsNow(packed: Grips | undefined, own: string | undefined): Grips {
+  const out: Grips = { wheel: packed?.wheel ? [...packed.wheel] : undefined, doors: (packed?.doors ?? []).map((d) => [...d]) };
+  if (!own) return out;
+  let o: Record<string, number[]> = {};
+  try { o = JSON.parse(own) as Record<string, number[]>; } catch { return out; }
+  if (o.wheel?.length === 7) out.wheel = o.wheel;
+  for (let k = 0; k < 4; k++) {
+    for (const [j, s] of [[0, 'o'], [3, 'i']] as const) {
+      const p = o[`${k}${s}`];
+      if (p?.length !== 3) continue;
+      const d = out.doors![k]?.length === 6 ? out.doors![k] : [0, 0, 0, 0, 0, 0];
+      d.splice(j, 3, ...p);
+      out.doors![k] = d;
+    }
+  }
+  return out;
+}
+
+/** The rim among corners `p` (x y z, the car's frame): the circle most of them lie on, facing back at the driver
+ *  (its face looking back and up, leaning back no more than a bus's), 0.12 to 0.3 m across, as the packer finds one
+ *  (carpack.py _rim): its middle, the way it faces and its radius, or null */
+export function fitRim(p: readonly number[]): number[] | null {
+  const n = p.length / 3;
+  if (n < 6) return null;
+  const P = (i: number) => new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+  let best: { score: number; c: THREE.Vector3; n: THREE.Vector3; r: number } | null = null;
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed >>> 8) / 16777216; };
+  const q = new THREE.Vector3();
+  for (let it = 0; it < 500; it++) {
+    const a = P(Math.floor(rnd() * n)), b = P(Math.floor(rnd() * n)), c = P(Math.floor(rnd() * n));
+    const u = b.clone().sub(a), v = c.clone().sub(a), w = u.clone().cross(v);
+    const ww = w.lengthSq();
+    if (ww < 1e-12) continue;
+    const nn = w.clone().normalize();
+    if (nn.x > 0) nn.negate();
+    if (nn.x > -0.35 || nn.y < -0.05 || nn.y > 0.72 || Math.abs(nn.z) > 0.25) continue;
+    const ctr = a.clone().add(w.clone().cross(u).multiplyScalar(v.dot(v)).add(v.clone().cross(w).multiplyScalar(u.dot(u))).multiplyScalar(1 / (2 * ww)));
+    const r = a.distanceTo(ctr);
+    if (r < 0.12 || r > 0.3) continue;
+    const e1 = u.clone().normalize(), e2 = nn.clone().cross(e1), seen = new Set<number>();
+    let on = 0;
+    for (let i = 0; i < n; i++) {
+      q.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]).sub(ctr);
+      const h = q.dot(nn);
+      const rr = Math.sqrt(Math.max(0, q.lengthSq() - h * h));
+      if (Math.abs(h) < 0.025 && Math.abs(rr - r) < 0.03) { on++; seen.add(Math.floor((Math.atan2(q.dot(e2), q.dot(e1)) + Math.PI) / (Math.PI / 8))); }
+    }
+    const cover = seen.size / 16, score = on * cover * Math.min(1, r / 0.17) ** 2;
+    if (cover >= 0.6 && (!best || score > best.score)) best = { score, c: ctr, n: nn, r };
+  }
+  return best ? [best.c.x, best.c.y, best.c.z, best.n.x, best.n.y, best.n.z, best.r].map((x) => Math.round(x * 1e4) / 1e4) : null;
+}
+
+/** the grips over the car, always on top: the wheel's rim as a ring, each handle a dot (outside orange, inside blue),
+ *  the one being placed larger and white */
+export class GripsOverlay {
+  readonly group = new THREE.Group();
+  private readonly ring = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xff3b30, depthTest: false, transparent: true, toneMapped: false }));
+  private readonly points = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 11, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true, toneMapped: false }));
+
+  constructor() {
+    this.ring.renderOrder = this.points.renderOrder = 31;
+    this.group.add(this.ring, this.points);
+    this.group.visible = false;
+  }
+
+  set(g: Grips | null, active: string | null): void {
+    this.group.visible = !!g;
+    if (!g) return;
+    const rp: number[] = [];
+    const w = g.wheel;
+    if (w?.length === 7) {
+      const c = new THREE.Vector3(w[0], w[1], w[2]), n = new THREE.Vector3(w[3], w[4], w[5]).normalize();
+      const top = new THREE.Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize(), right = top.clone().cross(n);
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        rp.push(...c.clone().addScaledVector(top, Math.cos(a) * w[6]).addScaledVector(right, Math.sin(a) * w[6]).toArray());
+      }
+    }
+    (this.ring.material as THREE.LineBasicMaterial).color.set(active === 'wheel' ? 0xffffff : 0xff3b30);
+    const pp: number[] = [], pc: number[] = [];
+    (g.doors ?? []).forEach((d, k) => {
+      if (d?.length !== 6) return;
+      for (const [j, s, col] of [[0, 'o', [1, 0.55, 0]], [3, 'i', [0, 0.45, 1]]] as const) {
+        const on = active === `${k}${s}`;
+        pp.push(d[j], d[j + 1], d[j + 2]);
+        pc.push(...(on ? [1, 1, 1] : col));
+      }
+    });
+    const put = (geo: THREE.BufferGeometry, p: number[], c?: number[]) => {
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      if (c) geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+      geo.computeBoundingSphere();
+    };
+    put(this.ring.geometry, rp);
+    put(this.points.geometry, pp, pc);
+  }
+
+  dispose(): void {
+    this.ring.geometry.dispose(); (this.ring.material as THREE.Material).dispose();
+    this.points.geometry.dispose(); (this.points.material as THREE.Material).dispose();
+  }
+}

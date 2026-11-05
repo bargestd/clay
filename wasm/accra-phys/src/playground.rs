@@ -74,6 +74,48 @@ impl Game {
     }
 
     /// person `slot`, down, falling from now on: no balance to stand it out (a test's limp drop)
+    /// (a check) the player at the wheel of what they drive: how far each hand (left, right) is from where it holds the
+    /// model's steering wheel turned as it is now, in scratch 0 .. 1 (m); false where there is no wheel or nobody at it
+    pub fn pg_rim_gap(&mut self) -> bool {
+        let Some(Some(v)) = self.vehicles.get(self.possessed.max(0) as usize).filter(|_| self.possessed >= 0) else { return false };
+        let Some((c0, n, r)) = self.steering(v.model) else { return false };
+        let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0) else { return false };
+        let b = &self.ph.w.bodies[v.body];
+        let want = crate::board::rim_hands(c0, n, r, v.steer).map(|h| b.translation() + b.rotation() * h);
+        let turn = Rotation::from_rotation_y(c.yaw);
+        for (k, bone) in [crate::anim::HAND_L, crate::anim::HAND_R].into_iter().enumerate() {
+            self.scratch[k] = (c.root + turn * c.pose.pos[bone] - want[k]).length() as f64;
+        }
+        true
+    }
+
+    /// (a check) on a bicycle: how far each ankle and wrist is from where ride.rs put it (left foot, right, left hand,
+    /// right; m) in scratch 0 .. 3, the bike's lean (rad) and its cranks' angle in 4 and 5; false when not on one
+    pub fn pg_ride_gap(&mut self) -> bool {
+        let Some(Some(v)) = self.vehicles.get(self.possessed.max(0) as usize).filter(|_| self.possessed >= 0) else { return false };
+        if v.role != crate::vehicle::ROLE_BIKE {
+            return false;
+        }
+        let (lean, crank) = (v.lean, v.crank);
+        let Some(Some(c)) = self.chars.get(self.player.max(0) as usize).filter(|_| self.player >= 0) else { return false };
+        let turn = Rotation::from_rotation_y(c.yaw);
+        for (k, bone) in [crate::anim::FOOT_L, crate::anim::FOOT_R, crate::anim::HAND_L, crate::anim::HAND_R].into_iter().enumerate() {
+            self.scratch[k] = (c.root + turn * c.pose.pos[bone] - self.ride.want[k]).length() as f64;
+        }
+        self.scratch[4] = lean as f64;
+        self.scratch[5] = crank as f64;
+        // (the trunk's lean forward from upright, rad: the chest over the hips in the rider's own frame, +z forward)
+        let d = c.pose.pos[crate::anim::CHEST] - c.pose.pos[crate::anim::HIPS];
+        self.scratch[6] = d.z.atan2(d.y) as f64;
+        self.scratch[7] = self.ride.lean as f64;
+        true
+    }
+
+    /// (a check) vehicle `slot` held still far from the focus (traffic.rs park_far)
+    pub fn vehicle_frozen(&self, slot: i32) -> bool {
+        self.vehicles.get(slot.max(0) as usize).and_then(|v| v.as_ref()).is_some_and(|v| v.frozen)
+    }
+
     pub fn char_fall(&mut self, slot: i32) -> bool {
         let Some(Some(c)) = self.chars.get_mut(slot.max(0) as usize).filter(|_| slot >= 0) else { return false };
         let Some(r) = c.ragdoll.as_mut() else { return false };

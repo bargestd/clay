@@ -40,7 +40,6 @@ export class Game {
         return ret !== 0;
     }
     /**
-     * person `slot`, down, falling from now on: no balance to stand it out (a test's limp drop)
      * @param {number} slot
      * @returns {boolean}
      */
@@ -263,12 +262,15 @@ export class Game {
         wasm.game_drop_at(this.__wbg_ptr, kind, x, y, z);
     }
     /**
-     * the player gets in at the wheel of `slot` (on foot and standing; or with no person, straight in)
+     * the player gets in at the wheel of `slot` (on foot and standing; or with no person, straight in): walking to
+     * its door, opening it, getting in and shutting it (board.rs), or seated at once (`now`: a test's or a dev key's;
+     * a motorbike's, or a vehicle with no seat, always). True when it began.
      * @param {number} slot
+     * @param {boolean} now
      * @returns {boolean}
      */
-    enter_vehicle(slot) {
-        const ret = wasm.game_enter_vehicle(this.__wbg_ptr, slot);
+    enter_vehicle(slot, now) {
+        const ret = wasm.game_enter_vehicle(this.__wbg_ptr, slot, now);
         return ret !== 0;
     }
     /**
@@ -293,11 +295,13 @@ export class Game {
         return ret >>> 0;
     }
     /**
-     * the player gets out of what it drives, beside the driver's door (on the left: they drive on the right)
+     * the player gets out of what it drives, beside the driver's door (on the left: they drive on the right): braking to
+     * a stop, opening the door, stepping out and shutting it (board.rs), or out at once (`now`)
+     * @param {boolean} now
      * @returns {boolean}
      */
-    exit_vehicle() {
-        const ret = wasm.game_exit_vehicle(this.__wbg_ptr);
+    exit_vehicle(now) {
+        const ret = wasm.game_exit_vehicle(this.__wbg_ptr, now);
         return ret !== 0;
     }
     /**
@@ -398,6 +402,25 @@ export class Game {
         return ret !== 0;
     }
     /**
+     * (a check) on a bicycle: how far each ankle and wrist is from where ride.rs put it (left foot, right, left hand,
+     * right; m) in scratch 0 .. 3, the bike's lean (rad) and its cranks' angle in 4 and 5; false when not on one
+     * @returns {boolean}
+     */
+    pg_ride_gap() {
+        const ret = wasm.game_pg_ride_gap(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * person `slot`, down, falling from now on: no balance to stand it out (a test's limp drop)
+     * (a check) the player at the wheel of what they drive: how far each hand (left, right) is from where it holds the
+     * model's steering wheel turned as it is now, in scratch 0 .. 1 (m); false where there is no wheel or nobody at it
+     * @returns {boolean}
+     */
+    pg_rim_gap() {
+        const ret = wasm.game_pg_rim_gap(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
      * a fixed wall for a test: its middle at a city point (three.js x, y, z), half extents (along its length, up,
      * across), turned `heading` (clockwise from north, rad)
      * @param {number} x
@@ -495,6 +518,16 @@ export class Game {
         wasm.game_set_anim(this.__wbg_ptr, ptr0, len0, frames, skeletons, ptr1, len1, ptr2, len2);
     }
     /**
+     * Each vehicle model's bicycle numbers, ride.rs BIKE_REC floats a model in set_models' order (src/workers/game.worker.ts
+     * bikeTable, from vehicles.json `bike`; all 0 for a model that is not one)
+     * @param {Float32Array} v
+     */
+    set_bikes(v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_bikes(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
      * How a pack's clips play as moves of the whole body or gestures (rage.json, moves.json): per clip 22 numbers as
      * set_rage takes them
      * @param {Float32Array} meta
@@ -503,6 +536,28 @@ export class Game {
         const ptr0 = passArrayF32ToWasm0(meta, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.game_set_clip_moves(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * Each vehicle model's driver's door, board.rs DOOR_REC floats a model in set_models' order (src/workers/game.worker.ts
+     * doorTable, from vehicles.json `panels` and `steps`): its hinge's pivot (x, z), full angle, window belt, 1 where it
+     * has one; then the steps up to it where its sill is high (a truck's): the sill, the door's back edge, where along
+     * they are (x from, to), how far out their outer edge is (|z|), how many (up to 4) and their tops.
+     * @param {Float32Array} v
+     */
+    set_doors(v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_doors(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * the people variants the cars' drivers are drawn as, a man and a woman (src/npc/driver.ts DRIVERS: people.json's
+     * order as street life loaded it; 255 none): a jacked car's driver gets out as one of them (board.rs)
+     * @param {Uint8Array} v
+     */
+    set_drivers(v) {
+        const ptr0 = passArray8ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_drivers(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * which clips stand and move: idle, then walk, jog, run, fast run
@@ -514,6 +569,16 @@ export class Game {
      */
     set_gaits(idle, walk, jog, run, fast) {
         wasm.game_set_gaits(this.__wbg_ptr, idle, walk, jog, run, fast);
+    }
+    /**
+     * Each street variant's head load, six floats a variant (src/game/draw.ts loadBoxes, from its model): the load's
+     * centre and half extents in the variant's rest pose (m); all 0 for a variant that carries none.
+     * @param {Float32Array} v
+     */
+    set_loads(v) {
+        const ptr0 = passArrayF32ToWasm0(v, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.game_set_loads(this.__wbg_ptr, ptr0, len0);
     }
     /**
      * a vehicle model's own vertices (x, y, z), normals, triangles and each vertex's part byte (its aPM.x: the part, 128 a
@@ -547,8 +612,9 @@ export class Game {
     /**
      * The clips of the body's own moves (character.rs Moves), by their index in the game's clips (-1: none): the
      * stagger back, up from the back, up from the front, the jump standing, running, in the air, a hard landing,
-     * crawling, scrambling on all fours; `air`: where in each jump the feet leave the ground and land (parts of it:
-     * the standing jump's two, the running one's two)
+     * crawling, scrambling on all fours, into a car's driver's seat, out of it; `air`: where in each jump the feet
+     * leave the ground and land (parts of it: the standing jump's two, the running one's two), then the car clips'
+     * six marks each (board.rs; -1: none)
      * @param {Int32Array} r
      * @param {Float32Array} air
      */
@@ -675,6 +741,15 @@ export class Game {
         return ret >>> 0;
     }
     /**
+     * (a check) vehicle `slot` held still far from the focus (traffic.rs park_far)
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    vehicle_frozen(slot) {
+        const ret = wasm.game_vehicle_frozen(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
      * @param {number} slot
      * @returns {boolean}
      */
@@ -688,6 +763,17 @@ export class Game {
      */
     vehicle_lights(slot) {
         const ret = wasm.game_vehicle_lights(this.__wbg_ptr, slot);
+        return ret !== 0;
+    }
+    /**
+     * how it turns and how it sits, for tests: its turn rate about its own forward (roll), up (yaw) and right (pitch)
+     * axes in scratch 0 .. 2 (rad/s), how far its up is from the sky's (scratch 3, rad) and its heading (scratch 4, rad
+     * about up, 0 = east, three's sense)
+     * @param {number} slot
+     * @returns {boolean}
+     */
+    vehicle_motion(slot) {
+        const ret = wasm.game_vehicle_motion(this.__wbg_ptr, slot);
         return ret !== 0;
     }
     /**
@@ -718,6 +804,15 @@ export class Game {
      */
     vehicle_rider(slot, on) {
         wasm.game_vehicle_rider(this.__wbg_ptr, slot, on);
+    }
+    /**
+     * someone at the wheel of `slot` (its engine running), or nobody: the player taking it gets them out first (board.rs
+     * jacks); a car taken from the traffic has its driver already (traffic.rs adopt_car)
+     * @param {number} slot
+     * @param {boolean} on
+     */
+    vehicle_set_driver(slot, on) {
+        wasm.game_vehicle_set_driver(this.__wbg_ptr, slot, on);
     }
     /**
      * A vehicle of model `m` with its ground point at a city point (three.js x, y, z), heading clockwise from north

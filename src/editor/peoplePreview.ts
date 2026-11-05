@@ -10,7 +10,10 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadPeople, VTAB, type PeopleModels } from '../npc/assets';
-import { peopleMaterial, type LifeUniforms } from '../npc/materials';
+import { heroMaterial, peopleMaterial, type LifeUniforms } from '../npc/materials';
+import { loadHero, type HeroModel } from '../npc/hero';
+import { onRings } from '../npc/heroRings';
+import { HeroRingsView } from './heroRingsView';
 import type { SharedUniforms } from '../render/materials';
 
 /** a clip as the pack lists it (people.json), with where it came from (tools/npc/mixamo_bake.mjs's mixamo.json) */
@@ -125,16 +128,30 @@ export class PeopleStage {
   /** the ground goes by at the clip's speed (off: they walk on the spot, the feet sliding) */
   moving = true;
   look: PersonLook = { ...DEFAULT_LOOK };
-  /** the camera: about the person (radians: 0 in front), above (radians), how close (1: they fill the view), and the
-   *  height it looks at (m) */
+  /** the camera: about the person (radians: 0 in front), above (radians), how close (1: they fill the view), the
+   *  height it looks at (m), and how far the place it looks at has been panned from there (m, the world's axes) */
   aim = 0.92;
   turn = 0.75;
   tilt = 0.12;
   zoom = 1;
+  readonly pan = new THREE.Vector3();
+  /** the picture's height in pixels and the camera's distance, as last drawn (a pan's metres a pixel) */
+  private lastH = 1;
+  private lastD = 4.6;
   /** the picture's pixels at its left and right that floating panels cover: the person is framed in the room between */
   inset = { l: 0, r: 0 };
   /** triangles and draws in the last picture */
   drawn = { tris: 0, calls: 0 };
+  // ---- the main character (src/npc/hero.ts): drawn on the street man's skeleton and record, in place of his meshes;
+  // his clothes' rings round him (src/editor/heroRingsView.ts), which stand in his rest pose
+  private heroMesh: THREE.Mesh | null = null;
+  private heroModel: HeroModel | null = null;
+  private heroLoad: Promise<void> | null = null;
+  heroOn = false;
+  /** 1: his rest pose, no clip (the rings stand in it) */
+  readonly heroRest = { value: 1 };
+  readonly rings: HeroRingsView;
+  private readonly unRings: () => void;
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly root: string) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -163,6 +180,77 @@ export class PeopleStage {
     this.floor.renderOrder = -1;
     this.floorMap.repeat.set(32, 32);
     this.scene.add(this.floor);
+    this.rings = new HeroRingsView(this.scene, this.camera, canvas);
+    this.unRings = onRings(() => this.rings.refresh());
+  }
+
+  /** the camera the picture is drawn with (the window's gizmo and picks) */
+  get view(): THREE.PerspectiveCamera { return this.camera; }
+
+  /** the pan for a drag of (`dx`, `dy`) pixels: across the picture as it is seen, the place under the pointer staying
+   *  under it at the distance looked at */
+  panBy(dx: number, dy: number): void {
+    const k = (2 * this.lastD * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / Math.max(1, this.lastH);
+    const m = this.camera.matrixWorld.elements;
+    // (the camera's right and up, its matrix's first two columns)
+    this.pan.x += (-m[0] * dx + m[4] * dy) * k;
+    this.pan.y += (-m[1] * dx + m[5] * dy) * k;
+    this.pan.z += (-m[2] * dx + m[6] * dy) * k;
+  }
+
+  /** the camera as it first was: the person whole in view, a little to their side */
+  home(): void { this.pan.set(0, 0, 0); this.zoom = 1; this.turn = 0.75; this.tilt = 0.12; }
+
+  /** the world's axes (X their left, Y up, Z their front) in the camera's frame: the view gizmo's turn */
+  axesInView(out: THREE.Quaternion): THREE.Quaternion { return out.copy(this.camera.quaternion).invert(); }
+
+  /** a person's mesh of `src` drawn from the record's first texel */
+  private one(src: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
+    const g = new THREE.InstancedBufferGeometry();
+    for (const k in src.attributes) if (k !== 'aStart') g.setAttribute(k, src.attributes[k]);
+    if (src.index) g.setIndex(src.index);
+    g.setAttribute('aStart', new THREE.InstancedBufferAttribute(new Float32Array(1), 1, false, 1e9));
+    g.instanceCount = 1;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
+    return g;
+  }
+
+  /** the stage's own uniforms on a program of the game's */
+  private mk(m: THREE.Material): THREE.Material {
+    const f = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); Object.assign(sh.uniforms, this.own); };
+    return m;
+  }
+
+  /** the main character shown (his model and atlas fetched the first time), on the street man's skeleton */
+  showHero(): Promise<void> {
+    // (the people first: his clips are theirs)
+    return this.ready().then(() => this.heroNow());
+  }
+
+  private heroNow(): Promise<void> {
+    const ppl = this.ppl;
+    if (!ppl) return Promise.resolve();
+    const man = ppl.names.indexOf('lp_m_tee');
+    if (man < 0) return Promise.reject(new Error('the street\'s Sketchfab man (lp_m_tee), whose skeleton he plays on, is not in the pack'));
+    this.heroLoad ??= loadHero(this.root, 2).then((h) => {
+      if (!h) throw new Error('his model (npc/hero.json) could not be read');
+      const geom = this.one(h.geom);
+      // (drawn as much of as his clothes leave uncovered: src/npc/hero.ts)
+      h.use(geom);
+      this.heroModel = h;
+      const m = new THREE.Mesh(geom, this.mk(heroMaterial(this.u, this.shared, ppl.anim, h, ppl.look.frames, this.heroRest)));
+      m.frustumCulled = false;
+      this.scene.add(m);
+      this.heroMesh = m;
+      this.rings.build();
+    });
+    return this.heroLoad.then(() => {
+      this.heroOn = true;
+      this.body = man;
+      for (const ms of this.meshes.values()) for (const m of ms) m.visible = false;
+      this.heroMesh!.visible = true;
+    });
   }
 
   /** the people, their clips and the clips' sources, fetched once */
@@ -183,7 +271,10 @@ export class PeopleStage {
   /** the person shown: the body's meshes made the first time */
   show(index: number): void {
     const ppl = this.ppl;
-    if (!ppl || index === this.body) return;
+    if (!ppl || (index === this.body && !this.heroOn)) return;
+    this.heroOn = false;
+    if (this.heroMesh) this.heroMesh.visible = false;
+    this.rings.visible = false;
     for (const [k, ms] of this.meshes) for (const m of ms) m.visible = k === index;
     this.body = index;
     if (this.meshes.has(index)) return;
@@ -191,23 +282,9 @@ export class PeopleStage {
     const levels = ppl.lods[index];
     const geom = levels[3] ?? levels[0] ?? levels[1];
     if (!geom) return;
-    const mk = (m: THREE.Material) => {
-      const f = m.onBeforeCompile;
-      m.onBeforeCompile = (sh, r) => { f.call(m, sh, r); Object.assign(sh.uniforms, this.own); };
-      return m;
-    };
-    const one = (src: THREE.BufferGeometry): THREE.InstancedBufferGeometry => {
-      const g = new THREE.InstancedBufferGeometry();
-      for (const k in src.attributes) if (k !== 'aStart') g.setAttribute(k, src.attributes[k]);
-      if (src.index) g.setIndex(src.index);
-      g.setAttribute('aStart', new THREE.InstancedBufferAttribute(new Float32Array(1), 1, false, 1e9));
-      g.instanceCount = 1;
-      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3);
-      return g;
-    };
-    const ms: THREE.Mesh[] = [new THREE.Mesh(one(geom), mk(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look)))];
+    const ms: THREE.Mesh[] = [new THREE.Mesh(this.one(geom), this.mk(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look)))];
     const cut = ppl.cuts[index]?.[levels[3] ? 3 : 0];
-    if (cut) ms.push(new THREE.Mesh(one(cut), mk(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look, 0, undefined, true))));
+    if (cut) ms.push(new THREE.Mesh(this.one(cut), this.mk(peopleMaterial(this.u, this.shared, ppl.anim, 0, false, ppl.look, 0, undefined, true))));
     for (const m of ms) { m.frustumCulled = false; this.scene.add(m); }
     this.meshes.set(index, ms);
   }
@@ -294,7 +371,8 @@ export class PeopleStage {
     if (!this.ppl || this.body < 0 || !this.clip) return;
     if (this.playing) {
       this.t += dt;
-      this.walked += this.speedNow() * dt;
+      // (the main character standing still to be sized: the floor too)
+      if (!(this.heroOn && this.heroRest.value > 0.5)) this.walked += this.speedNow() * dt;
     }
     this.u.uLifeTime.value = this.t;
     this.write();
@@ -306,9 +384,12 @@ export class PeopleStage {
     const size = this.renderer.getSize(new THREE.Vector2());
     if (size.x !== w || size.y !== h) this.renderer.setSize(w, h, false);
     const d = 4.6 / this.zoom;
+    this.lastH = h;
+    this.lastD = d;
     this.camera.aspect = w / h;
-    this.camera.position.set(Math.sin(this.turn) * Math.cos(this.tilt) * d, this.aim + 0.03 + Math.sin(this.tilt) * d, Math.cos(this.turn) * Math.cos(this.tilt) * d);
-    this.camera.lookAt(0, this.aim, 0);
+    const p = this.pan;
+    this.camera.position.set(p.x + Math.sin(this.turn) * Math.cos(this.tilt) * d, p.y + this.aim + 0.03 + Math.sin(this.tilt) * d, p.z + Math.cos(this.turn) * Math.cos(this.tilt) * d);
+    this.camera.lookAt(p.x, p.y + this.aim, p.z);
     const shift = (this.inset.l - this.inset.r) / 2;
     this.camera.setViewOffset(w, h, -shift, 0, w, h);
     this.camera.updateProjectionMatrix();
@@ -334,6 +415,10 @@ export class PeopleStage {
 
   dispose(): void {
     cancelAnimationFrame(this.raf);
+    this.unRings();
+    this.rings.dispose();
+    this.heroModel?.dispose();
+    if (this.heroMesh) { (this.heroMesh.geometry as THREE.BufferGeometry).dispose(); (this.heroMesh.material as THREE.Material).dispose(); }
     for (const ms of this.meshes.values()) for (const m of ms) { (m.geometry as THREE.BufferGeometry).dispose(); (m.material as THREE.Material).dispose(); }
     this.floorMap.dispose();
     this.env.dispose();

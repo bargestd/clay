@@ -1,8 +1,10 @@
-// A native test of the drift (S held with the wheel turned at speed, vehicle.rs) and of how hard the tyres slide
+// A native test of the drift (the drift's key, veh.driftKey: S, held with the wheel turned at speed, vehicle.rs) and of
+// how hard the tyres slide
 // (their skid, for the marks, smoke and screech: src/game/tyres.ts): a car at 60 km/h on the flat, then S and the wheel
 // to the left; how far its tail swings out (the slide's angle to its heading), its yaw rate, the speed it keeps, the
-// rear tyres' skid; then S let go: the grip back. And for comparison the same with S alone (braking: no drift), plain
-// cornering at the limit, and the soft ground under it (the heightfield off the road; a road across it).
+// rear tyres' skid; then S let go: the grip back. And for comparison the handbrake with the wheel turned (not the
+// drift's key: the brakes), S alone (braking), plain cornering at the limit, and the soft ground under it (the
+// heightfield off the road; a road across it).
 // `cargo run --release --example drift`
 use accra_phys::layout::*;
 use accra_phys::Game;
@@ -23,7 +25,7 @@ fn world() -> Game {
 }
 
 /// up to 60 km/h east, then `secs` of the inputs given; prints what the car did
-fn run(label: &str, brake: f32, steer: f32, secs: f32) {
+fn run(label: &str, brake: f32, hand: f32, steer: f32, secs: f32) {
     let mut g = world();
     let v = g.vehicle_spawn(0, -150.0, 0.0, 0.0, std::f32::consts::FRAC_PI_2);
     g.possess(v);
@@ -37,6 +39,7 @@ fn run(label: &str, brake: f32, steer: f32, secs: f32) {
     let (mut slide_max, mut yaw_max, mut skid_max, mut drift_max) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     for k in 0..(secs * 120.0) as usize {
         set(&mut g, IN_BRAKE, brake);
+        set(&mut g, IN_HANDBRAKE, hand);
         set(&mut g, IN_STEER, steer);
         g.step(k % 2 == 0);
         g.write();
@@ -69,9 +72,10 @@ fn run(label: &str, brake: f32, steer: f32, secs: f32) {
 }
 
 fn main() {
-    run("S and the wheel left at 60 km/h, 2 s", 1.0, -1.0, 2.0);
-    run("S and the wheel left at 60 km/h, 1 s, then let go", 1.0, -1.0, 1.0);
-    run("S alone at 60 km/h (the brakes), 2 s", 1.0, 0.0, 2.0);
-    run("the wheel left alone at 60 km/h, 2 s", 0.0, -1.0, 2.0);
-    run("nothing, 1 s (on the road)", 0.0, 0.0, 1.0);
+    run("S and the wheel left at 60 km/h, 2 s", 1.0, 0.0, -1.0, 2.0);
+    run("S and the wheel left at 60 km/h, 1 s, then let go", 1.0, 0.0, -1.0, 1.0);
+    run("the handbrake and the wheel left at 60 km/h (its brakes, not the drift's key), 2 s", 0.0, 1.0, -1.0, 2.0);
+    run("S alone at 60 km/h (the brakes), 2 s", 1.0, 0.0, 0.0, 2.0);
+    run("the wheel left alone at 60 km/h, 2 s", 0.0, 0.0, -1.0, 2.0);
+    run("nothing, 1 s (on the road)", 0.0, 0.0, 0.0, 1.0);
 }

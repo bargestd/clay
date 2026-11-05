@@ -13,8 +13,9 @@
 //   node tools/npc/moves_bake.mjs [--out=public/data/v1/npc] [--only=jump,crawl] [--dry]
 //
 // Writes moves.bin (half floats, a frame the rig's 18 bones x 12, as rage.bin) and moves.json { nb, fps, clips: [{ name,
-// row, len, kind, whole, stride, path?, air?, src }] }: a one-off faces the way it faced at its start and records where it
-// carries the body (path, nine points); a loop's stride is the metres a cycle carries it.
+// row, len, kind, whole, stride, path?, air?, marks?, src }] }: a one-off faces the way it faced at its start and records
+// where it carries the body (path, nine points); a fixed one carries it in its frames; a loop's stride is the metres a
+// cycle carries it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, args, loadRig } from './gait_bake.mjs';
@@ -34,6 +35,19 @@ export const MOVES = [
   { name: 'landing', file: 'landing', kind: 'once', from: 9, src: 'Falling To Landing (Landing From Falling Idle)' },
   { name: 'crawl', file: 'crawl', kind: 'loop', src: 'Crawling (Crawling Forward On Hands And Knees), Emotion 50, Body Style 50' },
   { name: 'scramble', file: 'scramble', kind: 'loop', src: 'Running Crawl (Running On All Fours)' },
+  // (getting into the driver's seat and out of it, the door and all, on the left as the game's cars have it: their
+  // travel kept, which the game places by the car's seat (wasm/accra-phys board.rs); marks, the frames: the door opens
+  // from (its latch) and to, the body goes from the ground into the seat (out: from the seat onto the ground) from and
+  // to, the door shuts from and to (its slam). Read off contact sheets of the bake: in, the left hand at the handle by
+  // 30 and the door pulled wide by 50, the right foot into the car at 60 and seated at 92, the left hand out to the
+  // door from 104, pulled in 114 to 126; out, the left hand on the door at 18 and pushed out to 44, the left foot on the
+  // ground at 54 and standing at 80, turned back to the car and the door pushed to from 114 to 132)
+  { name: 'carIn', file: 'carEnter', kind: 'fixed', marks: [30, 50, 60, 92, 112, 128], src: 'Entering Car (Entering Into The Driverside Of A Car)' },
+  { name: 'carOut', file: 'carExit', kind: 'fixed', marks: [18, 44, 46, 80, 114, 132], src: 'Exiting Car (Exiting Out Of The Driverside Of A Car)' },
+  // (up a truck's steps to its door, facing it, a hand on either side of the door's frame: a ladder climbed a rung at a
+  // time, the right foot first (a rung up by 9), the left past it (two up by 30), the right again from 39; its travel
+  // kept, its hips 0.5 m higher at its end, which board.rs carries on with when it loops. Downloaded 30 Oct 2026)
+  { name: 'ladderUp', file: 'ladderStep', kind: 'fixed', src: 'Climbing (Ladder Climb One Step At A Time), trimmed as Mixamo has it (48 frames)' },
 ];
 
 /** float to IEEE half (round to nearest even; the clips' numbers are well inside half's range) */
@@ -63,10 +77,10 @@ function main() {
     const { data, out, fail } = bakeClip({ name: c.name, file: c.file, kind: c.kind, src: c.src, cycles: c.cycles, from: c.from, to: c.to }, rig, scales);
     if (fail.length) { console.log(`${c.name}: ${fail.join('; ')}`); failed++; continue; }
     parts.push(data);
-    const once = c.kind === 'once';
-    clips.push({ name: c.name, row, len: out.n, kind: c.kind, whole: true, stride: +(once ? out.dist : out.stride).toFixed(3), ...(once ? { path: out.path } : {}),
-      ...(c.air ? { air: c.air } : {}), src: c.src });
-    console.log(`${c.name.padEnd(13)} ${String(out.n).padStart(4)} frames  ${(out.n / 30).toFixed(2)} s  ${c.kind}  ${once ? `carries ${out.dist.toFixed(2)} m` : `${out.stride.toFixed(2)} m a cycle, ${out.speed.toFixed(2)} m/s`}`);
+    const once = c.kind === 'once', fixed = c.kind === 'fixed';
+    clips.push({ name: c.name, row, len: out.n, kind: c.kind, whole: true, stride: +(once || fixed ? out.dist : out.stride).toFixed(3), ...(once ? { path: out.path } : {}),
+      ...(c.air ? { air: c.air } : {}), ...(c.marks ? { marks: c.marks } : {}), src: c.src });
+    console.log(`${c.name.padEnd(13)} ${String(out.n).padStart(4)} frames  ${(out.n / 30).toFixed(2)} s  ${c.kind}  ${once || fixed ? `carries ${out.dist.toFixed(2)} m` : `${out.stride.toFixed(2)} m a cycle, ${out.speed.toFixed(2)} m/s`}`);
     row += out.n;
   }
   const total = parts.reduce((s, p) => s + p.length, 0);

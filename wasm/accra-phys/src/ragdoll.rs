@@ -101,6 +101,8 @@ pub struct Ragdoll {
     /// how hard it was hit (m/s: a vehicle's speed), which sets how long it stays down; a seed for how it stirs
     pub hard: f32,
     seed: f32,
+    /// killed (character.rs dead): no bracing, no stirring, limp from the moment it is down
+    pub dead: bool,
 }
 
 /// a bone's turn relative to its body's parent body: the head's body hangs off the chest through the neck
@@ -169,7 +171,7 @@ impl Ragdoll {
             joints[i] = Some(ph.w.impulse_joints.insert(bodies[p], bodies[i], j.build(), true));
         }
         let seed = (root.x * 12.9898 + root.z * 78.233).sin().abs();
-        Ragdoll { bodies, joints, skel, strength: [0.9, 0.9, 0.6, 0.8], assist: 1.0, mode: Mode::Balance, time: 0.0, still: 0.0, fall: Vector::X, hard: 0.0, seed }
+        Ragdoll { bodies, joints, skel, strength: [0.9, 0.9, 0.6, 0.8], assist: 1.0, mode: Mode::Balance, time: 0.0, still: 0.0, fall: Vector::X, hard: 0.0, seed, dead: false }
     }
 
     /// Struck by a vehicle going at `vel`: each body takes its share of the vehicle's velocity along the ground
@@ -249,7 +251,7 @@ impl Ragdoll {
                 // standing it out: the assist fades over a second and a half; past 40 degrees, or with the hips low,
                 // it is a fall
                 self.assist = (1.0 - self.time / get(T::AssistFade)).max(0.25);
-                if tilt > 0.7 || height < 0.62 || (self.time > 0.4 && self.assist < 0.3 && tilt > 0.45) {
+                if self.dead || tilt > 0.7 || height < 0.62 || (self.time > 0.4 && self.assist < 0.3 && tilt > 0.45) {
                     self.mode = Mode::Fall;
                     self.time = 0.0;
                 }
@@ -265,11 +267,16 @@ impl Ragdoll {
             }
             Mode::Fall => {
                 self.assist = 0.0;
-                self.strength = [get(T::FallLegs), get(T::FallTrunk), get(T::FallArms), 0.7];
+                // (killed: nothing reaches out to break the fall)
+                self.strength = if self.dead { [0.04, 0.06, 0.04, 0.1] } else { [get(T::FallLegs), get(T::FallTrunk), get(T::FallArms), 0.7] };
                 if (lying && self.time > 0.25) || (self.still > 0.4 && self.time > 0.6) {
-                    self.mode = Mode::Ground;
+                    self.mode = if self.dead { Mode::Limp } else { Mode::Ground };
                     self.time = 0.0;
                 }
+            }
+            Mode::Ground if self.dead => {
+                self.mode = Mode::Limp;
+                self.time = 0.0;
             }
             Mode::Ground => {
                 // curled and stirring, weaker as it goes
@@ -283,7 +290,7 @@ impl Ragdoll {
             }
             Mode::Limp => {
                 self.assist = 0.0;
-                let t = get(T::Limp);
+                let t = get(T::Limp) * if self.dead { 0.5 } else { 1.0 };
                 self.strength = [0.04 * t, 0.05 * t, 0.04 * t, 0.1 * t];
             }
         }

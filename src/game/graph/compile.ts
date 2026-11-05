@@ -9,6 +9,7 @@
 // graph allocates nothing when it runs. Every node's statements are preceded by a comment naming it, and the map says
 // which lines came from which node.
 import { BY_TYPE, NODES, zero } from './nodes';
+import { TUNABLES } from './tunables';
 import type { Gen, GraphFile, NodeDef, NodeInst, PinDef, PinType, Value } from './types';
 
 export interface Issue {
@@ -114,6 +115,13 @@ export function compile(g: GraphFile, source = 'graph'): Compiled {
       const type = (def.type === 'var.set' && pin === 'value') ? vars.get(String(n.in?.name)) ?? pd.type : pd.type;
       const m = fits({ ...pd, type }, v);
       if (m) err(`input "${pin}" ${m}, not ${JSON.stringify(v)}`, n.id, pin);
+    }
+    // (a physics number set outside its range is kept to it by the physics: said here, where it can be put right)
+    if (def.type === 'physics.set' && typeof n.in?.value === 'number') {
+      const t = TUNABLES.find((x) => x.key === String(n.in?.key ?? 'veh.stopTime'));
+      const v = n.in.value;
+      if (t && (v < t.min || v > t.max)) warn(`${t.key} (${t.label}) goes from ${t.min} to ${t.max}${t.unit ? ` ${t.unit}` : ''}: ${v} will be kept to ${v < t.min ? t.min : t.max}`, n.id, 'value');
+      else if (t?.switch && v !== 0 && v !== 1) warn(`${t.key} (${t.label}) is a switch: 0 or 1`, n.id, 'value');
     }
     if (def.type === 'var.get' || def.type === 'var.set') {
       const name = String(n.in?.name ?? '');

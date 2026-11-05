@@ -8,7 +8,10 @@
 //   - the handbrake locks the rear wheels and takes most of their side grip: a slide on demand.
 // Anti-roll bars share the load across each axle; air drag grows with the square of the speed. A motorbike has the
 // same two wheels in a line and a lean controller that banks it into the turn the steering asks for (a real bike's
-// balance is a rider's work; here it is a PD torque about its long axis), which lets go once it has fallen.
+// balance is a rider's work; here it is a PD torque about its long axis), which lets go once it has fallen. A bicycle
+// (ROLE_BIKE, tools/npc/bikes.py) is a motorbike pedalled: no engine and no gears, the rider's power at the rear wheel
+// (bike.power; Shift half again), as hard a push as legs give at walking pace (bike.push), and S its brakes alone; its
+// cranks turn with the rear wheel while it is pedalled and stand still while it coasts (`crank`, drawn and ridden by).
 //
 // The model is the street-life one (src/npc/assets.ts): it faces +X, its right is +Z, its ground point is its origin.
 // Sizes and wheels come from vehicles.json; mass, engine and gearing from its role (ROLES).
@@ -50,7 +53,8 @@ const MOTO_GEARS: &[f32] = &[2.9, 2.0, 1.55, 1.28, 1.08];
 /// and 200 km/h; now a Corolla or an Accent's, 0-50 in 4.2 s, 0-100 in 11.3, 170 km/h, and the hatch, 4x4, pickup and
 /// trotro as the city's own are (examples/pace.rs). The okada was geared so tall that first gear went to 100 km/h and it
 /// topped 158: now a small bike's torque through a 125's overall gearing, 0-50 in 5.3 s, 101 km/h at the top)
-const ROLES: [Role; 8] = [
+/// (and the bicycle: a 15 kg bike and its 75 kg rider, sitting up: CdA 0.5)
+const ROLES: [Role; 9] = [
     Role { mass: 1300.0, torque: 165.0, redline: 6500.0, front: 1.0, cda: 0.65, lock: 0.62, gears: CAR_GEARS, fin: 3.9 },
     Role { mass: 1100.0, torque: 130.0, redline: 6500.0, front: 1.0, cda: 0.62, lock: 0.65, gears: CAR_GEARS, fin: 4.0 },
     Role { mass: 1900.0, torque: 250.0, redline: 6000.0, front: 0.45, cda: 0.95, lock: 0.58, gears: CAR_GEARS, fin: 3.9 },
@@ -59,6 +63,7 @@ const ROLES: [Role; 8] = [
     Role { mass: 8000.0, torque: 1100.0, redline: 3000.0, front: 0.0, cda: 4.0, lock: 0.55, gears: HEAVY_GEARS, fin: 4.6 },
     Role { mass: 11000.0, torque: 1300.0, redline: 2800.0, front: 0.0, cda: 6.5, lock: 0.6, gears: HEAVY_GEARS, fin: 4.9 },
     Role { mass: 260.0, torque: 15.0, redline: 9500.0, front: 0.0, cda: 0.55, lock: 0.55, gears: MOTO_GEARS, fin: 9.0 },
+    Role { mass: 90.0, torque: 0.0, redline: 1.0, front: 0.0, cda: 0.5, lock: 0.7, gears: &[1.0], fin: 1.0 },
 ];
 
 // How fast the pedals follow what is asked (a key is all or nothing at once, a foot takes a moment to press a pedal
@@ -69,9 +74,23 @@ const ROLES: [Role; 8] = [
 // walking pace), the tyres' grip, the springs, the drift: tunables (tune.rs, the Playground window), their defaults
 // what the game plays with.
 pub const ROLE_MOTO: u32 = 7;
+pub const ROLE_BIKE: u32 = 8;
+/// a motorbike or a bicycle: two wheels in a line, held up by the lean
+pub fn two_wheeled(role: u32) -> bool {
+    role == ROLE_MOTO || role == ROLE_BIKE
+}
 /// a model's cabin as vehicles.json gives it (cabin.box): the glass's foot ahead and behind (m along the model), its
 /// top ahead and behind, the waist's height and the roof's, half the cabin's width
 pub const CABIN: usize = 7;
+/// a bicycle's brakes, of a car's (veh.brakeG): about 0.55 g, short of tipping it over its front wheel
+const BIKE_BRAKE: f32 = 0.58;
+/// the speed veh.stopTime is a stop's length from (m/s: 100 km/h), and the shortest a stop is planned (s)
+const STOP_REF: f32 = 100.0 / 3.6;
+const STOP_MIN: f32 = 0.5;
+/// a motorbike's and a bicycle's brakes at full pedal (g), as they were tuned before the cars' grew (veh.brakeG)
+const TWO_WHEEL_BRAKE_G: f32 = 0.95;
+/// a bicycle stopped under its rider leans onto their left foot (rad)
+const STAND_TILT: f32 = 0.14;
 /// how much faster than its bars take it a motorbike may turn about up (rad/s): the lean's own wobble, not a slide
 const YAW_BAND: f32 = 0.1;
 
@@ -118,6 +137,8 @@ pub struct Vehicle {
     pub gear: i32,
     pub rpm: f32,
     shift: f32,
+    /// the gear change under way's length (s)
+    shift_len: f32,
     /// forward speed (m/s, signed), for the HUD and the gearbox
     pub speed: f32,
     pub drive: Drive,
@@ -143,14 +164,31 @@ pub struct Vehicle {
     pub driverless: bool,
     /// how far into a drift it is (0 .. 1): S held with the wheel turned at speed
     pub drift: f32,
-    /// where the throttle and brake pedals are (0 .. 1), following `drive` at the pedals' rates
-    pedals: [f32; 2],
+    /// where the throttle, brake and handbrake are (0 .. 1), following `drive` at the pedals' rates
+    pedals: [f32; 3],
+    /// how long the brakes have been on (s), and the stop's length, worked out as they went on (veh.stopTime by the speed)
+    stop_t: f32,
+    stop_len: f32,
     /// its inertia about up (kg m2)
     i_yaw: f32,
     /// nobody at the wheel, a test's autopilot holds it at a speed on a heading until it hits something (lib.rs pg_launch)
     pub auto: Option<Auto>,
     /// nobody at the wheel and the brakes off: it rolls on (a test's car after its hit, when asked)
     pub free: bool,
+    /// how far its driver's door is open (0 shut .. 1 its full angle): someone getting in or out (board.rs)
+    pub door: f32,
+    /// its engine running: driven, or left running by the driver it was taken from (getting in starts nothing then)
+    pub running: bool,
+    /// the street's driver still at its wheel (a car taken from the traffic, not a parked one): drawn there, and out of
+    /// it when the player takes it (board.rs jacks)
+    pub driver: bool,
+    /// held still where it stands, far from the focus, its body out of the world (traffic.rs park_far)
+    pub frozen: bool,
+    /// a bicycle's cranks: how far they have turned (rad, forwards; 0 .. 2 pi), the rear wheel's turns a crank turn
+    /// (its model's: lib.rs set_bikes), and Shift held (pedalled harder)
+    pub crank: f32,
+    pub ratio: f32,
+    pub sprint: bool,
 }
 
 /// a test's autopilot: the speed it holds (m/s), the way it holds (unit, along the ground), and after its first hard
@@ -168,8 +206,9 @@ impl Vehicle {
     #[allow(clippy::too_many_arguments)]
     pub fn new(ph: &mut Phys, model: u32, role: u32, len: f32, wid: f32, hgt: f32, axle_f: f32, axle_r: f32, radius: f32,
         half_track: f32, at: Vector, yaw: f32, cabin: Option<&[f32]>) -> Vehicle {
-        let r = &ROLES[(role as usize).min(7)];
-        let moto = role == ROLE_MOTO;
+        let r = &ROLES[(role as usize).min(ROLES.len() - 1)];
+        let moto = two_wheeled(role);
+        let bike = role == ROLE_BIKE;
         let mass = r.mass * get(T::Mass);
         let n = if moto { 2 } else { 4 };
         // (mounts a little above the wheels' tops; the springs: springs())
@@ -183,9 +222,10 @@ impl Vehicle {
         }
         // the chassis: a rounded box from just above the wheels' bottom to the roof; the centre of mass low, as an engine,
         // gearbox and floor put it
-        let clear = if moto { 0.32 } else { radius * 0.85 };
+        let clear = if bike { radius * 0.8 } else if moto { 0.32 } else { radius * 0.85 };
         let (hx, hz) = ((len * 0.5 - 0.05).max(0.3), (wid * 0.5 - 0.08).max(0.15));
-        let com_y = if moto { 0.62 } else if role >= 5 { hgt * 0.36 } else { radius + 0.24 };
+        // (a bicycle's: its rider's weight, most of the whole, high over the saddle)
+        let com_y = if bike { hgt * 0.95 } else if moto { 0.62 } else if role >= 5 { hgt * 0.36 } else { radius + 0.24 };
         let inertia = Vector::new(
             mass / 12.0 * (hgt * hgt + wid * wid),
             mass / 12.0 * (len * len + wid * wid),
@@ -249,6 +289,7 @@ impl Vehicle {
             gear: 1,
             rpm: IDLE,
             shift: 0.0,
+            shift_len: SHIFT_TIME,
             speed: 0.0,
             drive: Drive::default(),
             fallen: false,
@@ -263,10 +304,19 @@ impl Vehicle {
             dented: false,
             driverless: false,
             drift: 0.0,
-            pedals: [0.0; 2],
+            pedals: [0.0; 3],
+            stop_t: 0.0,
+            stop_len: 0.0,
             i_yaw: inertia.y,
             auto: None,
             free: false,
+            door: 0.0,
+            running: false,
+            driver: false,
+            frozen: false,
+            crank: 0.0,
+            ratio: 2.5,
+            sprint: false,
         }
     }
 
@@ -289,8 +339,9 @@ impl Vehicle {
     }
 
     pub fn step(&mut self, ph: &mut Phys) {
-        let role = &ROLES[(self.role as usize).min(7)];
-        let moto = self.role == ROLE_MOTO;
+        let role = &ROLES[(self.role as usize).min(ROLES.len() - 1)];
+        let moto = two_wheeled(self.role);
+        let bike = self.role == ROLE_BIKE;
         let Some(b) = ph.w.bodies.get(self.body) else { return };
         self.vel_before = b.linvel();
         self.ang_before = b.angvel();
@@ -306,6 +357,11 @@ impl Vehicle {
         let d = self.drive;
         let g = get(T::Gravity);
         let mu = get(T::Grip);
+        // (the brakes' most: a car's veh.brakeG; a motorbike's and a bicycle's the 0.95 g they were tuned at, short of
+        // going over the bars, whatever the cars' is)
+        let brake_g = if moto { TWO_WHEEL_BRAKE_G } else { get(T::BrakeG) };
+        // (a car's tyres hold more along the road than across it under the brakes: veh.brakeGrip)
+        let brake_grip = if moto { 1.0 } else { get(T::BrakeGrip) };
         // the suspension: the springs at SuspHz with the vehicle's mass shared among its wheels (a quarter more on the
         // bike), damped at SuspDamp of critical; each sits at its static compression with the wheel centre at the
         // model's own height (the ground point at y = 0 on level ground)
@@ -324,18 +380,19 @@ impl Vehicle {
 
         // ---- the gearbox, and braking into reverse as GTA does: S brakes, then reverses once stopped
         // (the pedals follow the keys at their rates, on the fixed step; nobody at the wheel, they are where asked)
-        let asked = [d.throttle.clamp(0.0, 1.0), d.brake.clamp(0.0, 1.0)];
+        let asked = [d.throttle.clamp(0.0, 1.0), d.brake.clamp(0.0, 1.0), d.handbrake.clamp(0.0, 1.0)];
         if self.driverless {
             self.pedals = asked;
         } else {
-            let rates = [(get(T::ThrottleOn), get(T::ThrottleOff)), (get(T::BrakeOn), get(T::BrakeOff))];
-            for k in 0..2 {
+            let rates = [(get(T::ThrottleOn), get(T::ThrottleOff)), (get(T::BrakeOn), get(T::BrakeOff)), (get(T::BrakeOn), get(T::BrakeOff))];
+            for k in 0..3 {
                 let (on, off) = rates[k];
                 self.pedals[k] += (asked[k] - self.pedals[k]).clamp(-off * DT, on * DT);
             }
         }
         let (mut throttle, mut brake) = (self.pedals[0], self.pedals[1]);
-        if self.gear > 0 && brake > 0.1 && throttle < 0.1 && speed < 0.8 && !moto && !self.driverless && self.drift <= 0.0 {
+        // (into reverse once all but stopped: at 0.8 m/s the reverse's push ended a stop in veh.stopTime early)
+        if self.gear > 0 && brake > 0.1 && throttle < 0.1 && speed < 0.3 && !moto && !self.driverless && self.drift <= 0.0 {
             self.gear = -1;
         } else if self.gear < 0 && throttle > 0.1 && speed > -0.8 {
             self.gear = 1;
@@ -352,16 +409,26 @@ impl Vehicle {
         // most of their side grip, the brakes only brush the speed off, and a turn about up starts the slide the way
         // the wheel is turned; counter-steering holds it, the throttle feeds it; let go of S and the grip comes back
         // over a third of a second. Below 36 km/h S brakes and reverses as before
+        // (the drift's key is veh.driftKey: S, Kobina's choice on 5 Nov 2026, after the handbrake was tried as GTA has
+        // it; the handbrake when it is not the drift's key is the brakes. Braking straight never drifts)
         let flat = Vector::new(v_body.x, 0.0, v_body.z).length();
-        let drifting = !moto && !self.driverless && on(T::DriftOn) && self.gear > 0 && d.brake > 0.3 && d.steer.abs() > 0.3
+        let key = get(T::DriftKey).round() as i32;
+        let asks = (key != 1 && d.handbrake > 0.5) || (key != 0 && d.brake > 0.3);
+        let drifting = !moto && !self.driverless && on(T::DriftOn) && self.gear > 0 && asks && d.steer.abs() > 0.3
             && (speed > get(T::DriftSpeed) || (self.drift > 0.0 && flat > 3.5));
         let start = drifting && self.drift < 0.6;
         self.drift = if drifting { (self.drift + DT * 4.0).min(1.0) } else { (self.drift - DT * 3.0).max(0.0) };
-        // (a third of the brakes are kept in a drift: at a seventh, S with the wheel turned, which is braking into a
-        // corner too, barely slowed the car)
-        if self.drift > 0.0 {
-            brake *= 1.0 - get(T::DriftBrake) * self.drift;
+        // the handbrake of a car driven, not drifting: the brakes (a parked car's locks its rear wheels: below)
+        if !self.driverless && !moto {
+            brake = brake.max(self.pedals[2]);
         }
+        // (a third of the brakes are kept in a drift: at a seventh, braking into a corner too barely slowed the car. A
+        // third of the brakes it was tuned with, 0.95 g, whatever the cars' brakes are now)
+        if self.drift > 0.0 {
+            let tuned = 1.0 + (TWO_WHEEL_BRAKE_G / brake_g.max(0.1) - 1.0) * self.drift;
+            brake *= (1.0 - get(T::DriftBrake) * self.drift) * tuned;
+        }
+
         self.brake_lights = brake > 0.05 || self.drift > 0.5;
         // (stopped with nothing pressed, it holds where it is, as an automatic in park does: no creeping down a camber)
         let hold = if throttle < 0.05 && (brake < 0.05 || self.driverless) && speed.abs() < 1.0 { 0.6 } else { 0.0 };
@@ -428,19 +495,72 @@ impl Vehicle {
             if self.rpm > role.redline * 0.88 && (self.gear as usize) < role.gears.len() {
                 self.gear += 1;
                 self.shift = SHIFT_TIME;
+                self.shift_len = SHIFT_TIME;
             } else if self.rpm < role.redline * 0.42 && self.gear > 1 {
                 self.gear -= 1;
                 self.shift = SHIFT_TIME * 0.6;
+                self.shift_len = SHIFT_TIME * 0.6;
             }
         }
         let x = self.rpm / role.redline - 0.6;
         let curve = (1.0 - x * x / 0.36 * 0.45).max(0.3);
         // (off the throttle in gear the engine holds it back, more the faster it turns (veh.coast), and less as the pedal
         // comes up; none near a stop, where the hold takes over)
-        let torque = if self.rpm > role.redline || self.shift > 0.0 || throttle < 0.05 { 0.0 } else { role.torque * get(T::Power) * curve * throttle };
+        // (through a gear change an automatic keeps some of its push, eased down and back up: Kobina, 5 Nov 2026, "For
+        // acceleration, make this natural"; it had none for a quarter of a second, a jolt of 50 g/s each change)
+        let change = if self.shift > 0.0 && self.gear > 0 {
+            let u = 1.0 - self.shift / self.shift_len.max(DT);
+            1.0 - (1.0 - get(T::ShiftDip)) * (std::f32::consts::PI * u.clamp(0.0, 1.0)).sin()
+        } else { 1.0 };
+        let torque = if self.rpm > role.redline || throttle < 0.05 { 0.0 } else { role.torque * get(T::Power) * curve * throttle * change };
         let lift = (1.0 - throttle / 0.3).clamp(0.0, 1.0);
         let coast = mass * (get(T::Coast) + get(T::CoastRevs) * (self.rpm / role.redline).min(1.0)) * (speed.abs() / 2.5).min(1.0) * lift;
-        let drive_force = torque * g_ratio * 0.85 / r0 - speed.signum() * coast;
+        let mut drive_force = torque * g_ratio * 0.85 / r0 - speed.signum() * coast;
+        if bike {
+            // pedalled: the rider's power at the rear wheel, as hard as legs push at walking pace; nothing holds it back
+            // off the pedals but the tyres and the air (it freewheels)
+            let power = get(T::BikePower) * if self.sprint { 1.5 } else { 1.0 };
+            drive_force = if self.gear > 0 && speed > -0.5 { throttle * (power / speed.max(0.5)).min(get(T::BikePush)) } else { 0.0 };
+            self.gear = 1;
+            self.rpm = 0.0;
+        }
+
+        // ---- the brakes of a vehicle driven bring it to a stop in veh.stopTime from whatever speed it went when they went
+        // on (Kobina, 5 Nov 2026: "should decelerate to 0m/s in 3secs. make this settable"), pressed harder the longer S
+        // is held, as a foot presses a pedal ("the only unnatural feeling is that the deceleration happens uniformly ...
+        // use amount of time the key is pressed to ramp up the amount of deceleration"): the press goes from
+        // veh.brakeBite of its last at the first touch to all of it by the stop's end (veh.brakeCurve: 1 a steady rise,
+        // above 1 slow and then quicker), so a tap only slows the car a little. Every step the press's size is worked out
+        // again from the speed left and the press still to come (so a slope and the pedal's travel are made up for), less
+        // what already slows it (the engine held back off the throttle, the tyres' rolling, the air), no more than the
+        // brakes give (veh.brakeG); the pedal's share of the brakes follows from it
+        if !self.driverless && brake > 0.05 && self.drift <= 0.0 {
+            // (the stop's length from the speed as the brakes went on: veh.stopTime from 100 km/h, in proportion from
+            // slower, Kobina's choice, 5 Nov 2026, after every stop took 2.5 s and one from 30 km/h felt long; at least
+            // STOP_MIN)
+            if self.stop_t <= 0.0 {
+                self.stop_len = (get(T::StopTime) * speed.abs() / STOP_REF).max(STOP_MIN);
+            }
+            self.stop_t += DT;
+            let (stop, bite, curve) = (self.stop_len, get(T::BrakeBite), get(T::BrakeCurve));
+            let other = (-drive_force * speed.signum()).max(0.0) / mass + get(T::Roll) * g + 0.6 * role.cda * get(T::Drag) * speed * speed / mass;
+            let want = if self.stop_t < stop - 0.05 {
+                // (the press now, and all of it from now to the end: v = size x that. Where a press rising from veh.brakeBite
+                // would have to end past what the brakes and tyres give, from speed, it starts as much firmer as it must:
+                // Kobina, 5 Nov 2026, "make 100km/h should stop at 2.5"; from city speeds it rises from the light touch)
+                let t = self.stop_t;
+                let (d, q) = (stop - t, (stop - t * (t / stop).powf(curve)) / (curve + 1.0));
+                let top = g * brake_g.min(0.9 * mu * brake_grip) + other;
+                let b = if d - q > 1e-4 { bite.max((speed.abs() / top - q) / (d - q)).min(1.0) } else { bite };
+                let press = b + (1.0 - b) * (t / stop).powf(curve);
+                speed.abs() * press / (q + b * (d - q)).max(1e-3)
+            } else {
+                speed.abs() / 0.05
+            };
+            brake *= ((want - other) / (g * brake_g)).clamp(0.0, 1.0);
+        } else if brake <= 0.05 {
+            self.stop_t = 0.0;
+        }
 
         // ---- loads: spring, damper, anti-roll
         let mut load = [0.0f32; 4];
@@ -463,7 +583,12 @@ impl Vehicle {
 
         // ---- tyre forces, applied as impulses at the contacts
         let body = &mut ph.w.bodies[self.body];
-        let brake_max = mass * g * get(T::BrakeG) / self.n as f32;
+        let brake_max = mass * g * brake_g / self.n as f32;
+        // (with ABS, the brakes shared by the load on each wheel, as a car's electronic brake force distribution shares
+        // them: with the front's 1.2 to the rear's 0.8 the front wheels reached their grip first, and a stop from 80 km/h
+        // asked of the brakes took a quarter of a second longer)
+        let all_load: f32 = load[..self.n].iter().sum();
+        let ebd = !self.driverless && !moto && on(T::Abs) && all_load > 0.0;
         let roll = get(T::Roll);
         for i in 0..self.n {
             let w = &mut self.wheels[i];
@@ -479,16 +604,8 @@ impl Vehicle {
             let vy = v.dot(w.right);
             let share = if w.front { role.front } else { 1.0 - role.front };
             let axle_n = if moto { 1.0 } else { 2.0 };
-            let locked = !w.front && d.handbrake > 0.5;
-            // along
-            let mut fx = if driven > 0.0 && share > 0.0 { drive_force * share / axle_n } else { 0.0 };
-            let stop = vx.abs() * corner / DT;
-            let bf = brake.max(hold) * brake_max * if w.front { 1.2 } else { 0.8 };
-            fx -= vx.signum() * bf.min(stop);
-            fx -= vx.signum() * (roll * fz).min(stop);
-            if locked {
-                fx = -vx.signum() * (0.8 * mu * fz).min(stop);
-            }
+            // (a parked car's handbrake locks its rear wheels; a driven car's handbrake is its brakes or its drift)
+            let locked = !w.front && d.handbrake > 0.5 && self.driverless;
             // across: the slip curve, blended into a sideways stop at walking pace
             let alpha = vy.atan2(vx.abs().max(0.5));
             let ba = 8.0 * alpha;
@@ -507,20 +624,55 @@ impl Vehicle {
                 let bite = ((slip - 0.7) / 0.6).clamp(0.0, 1.0);
                 fy *= 1.0 - get(T::DriftGrip) * self.drift * (1.0 - bite);
             }
-            // the friction circle
-            let lim = mu * fz;
+            // along: what the tyre has left along once it corners (a vehicle driven: traction control and ABS keep the
+            // engine's push and the brakes inside it, so a wheel neither spins nor locks: Kobina, 5 Nov 2026, marks only
+            // when "screeching or drifting". Without, the inner front wheel of a car turning on the keys spun under the
+            // throttle and marked the road through every bend)
+            let room = ((mu * fz) * (mu * fz) - fy * fy).max(0.0).sqrt();
+            let driver = !self.driverless;
+            let push = if driven > 0.0 && share > 0.0 { drive_force * share / axle_n } else { 0.0 };
+            let mut fx = push;
+            let stop = vx.abs() * corner / DT;
+            // (a bicycle's at most BIKE_BRAKE of the car's, more of it behind: its rider's weight high over the front wheel
+            // took it over the bars at the car's 0.95 g)
+            let bf = brake.max(hold) * brake_max * if bike { BIKE_BRAKE * if w.front { 0.8 } else { 1.2 } } else if ebd { fz * self.n as f32 / all_load } else if w.front { 1.2 } else { 0.8 };
+            fx -= vx.signum() * bf.min(stop);
+            // (the push along the way it rolls held to what is left by traction control, the hold against it, the brakes
+            // and the engine's braking together, by ABS)
+            let along = fx * if vx < 0.0 { -1.0 } else { 1.0 };
+            // (under a driver's brakes the tyre holds veh.brakeGrip more along than its grip: a stop from 100 km/h in 2.5 s
+            // asks 1.13 g, more than dry asphalt's 1.05 gives, and bends keep their grip)
+            let bg = if driver && along < 0.0 && self.drift <= 0.0 { brake_grip } else { 1.0 };
+            if driver && ((along > 0.0 && on(T::Traction)) || (along < 0.0 && on(T::Abs))) {
+                let cap = if along > 0.0 { 0.95 * room } else { 0.9 * ((mu * bg * fz) * (mu * bg * fz) - fy * fy).max(0.0).sqrt() };
+                fx = fx.clamp(-cap, cap);
+            }
+            fx -= vx.signum() * (roll * fz).min(stop);
+            if locked {
+                fx = -vx.signum() * (0.8 * mu * fz).min(stop);
+            }
+            // the friction circle (longer along under a driver's brakes)
+            let lim = mu * fz * bg;
             let tot = (fx * fx + fy * fy).sqrt();
             // how hard it slides: sideways past the curve's grip (a drift, a corner taken too fast), locked, or braked or
             // driven past what the tyre holds
-            let slide_y = (vy.abs() - 0.6).max(0.0) * if alpha.abs() > 0.12 { 1.0 } else { 0.3 };
-            let slide_x = if locked { vx.abs() } else if tot > lim && vx.abs() > 3.0 { (1.0 - lim / tot) * (vx.abs() + 4.0) * 0.5 } else { 0.0 };
-            w.skid = (((slide_y * slide_y + slide_x * slide_x).sqrt() - 1.0) / 5.0).clamp(0.0, 1.0);
+            // (Kobina, 5 Nov 2026: marks "should only happen on grass or lawns and in some cases like speeding off on dirt
+            // roads or screeching or drifting": a tyre cornering at its grip's peak, about 15 degrees of slip, is not
+            // sliding. Only the sideways speed past veh.skidSlip counts, a drift's or a spin's; at 0.6 m/s sideways
+            // every hard turn on the keys marked the road)
+            let slide_y = (vy.abs() - vx.abs() * get(T::SkidSlip).to_radians().tan()).max(0.0);
+            let slide_x = if locked { vx.abs() } else if tot > lim * 1.05 && vx.abs() > 3.0 { (1.0 - lim / tot) * (vx.abs() + 4.0) * 0.5 } else { 0.0 };
+            w.skid = (((slide_y * slide_y + slide_x * slide_x).sqrt() - 0.5) / 4.0).clamp(0.0, 1.0);
             if tot > lim && tot > 0.0 {
                 let s = lim / tot;
                 fx *= s;
                 fy *= s;
             }
-            let f = up * fz + w.fwd * fx + w.right * fy;
+            // (the load along the ground's normal, as the tyre meets it: along the body's own up, the springs pushed it
+            // forwards as its nose dipped under the brakes (a stop asked of them took 3 % longer, 10 % from 100 km/h) and
+            // out of a bend as it rolled. A face steeper than 45 degrees, a kerb's side, keeps the body's up)
+            let along = if w.normal.dot(up) > 0.7 { w.normal } else { up };
+            let f = along * fz + w.fwd * fx + w.right * fy;
             body.apply_impulse_at_point(f * DT, w.point, true);
             w.spin += if locked { 0.0 } else { vx / w.radius * DT };
         }
@@ -557,6 +709,15 @@ impl Vehicle {
             let l = j.length();
             body.apply_impulse(-j * if l > lim { lim / l } else { 1.0 }, true);
         }
+        // (a bicycle's cranks: with the rear wheel while it is pedalled, still while it coasts)
+        if bike {
+            let rear = &self.wheels[self.n - 1];
+            if d.throttle > 0.05 && rear.hit {
+                let rate = speed.max(0.0) / rear.radius / self.ratio.max(0.5);
+                self.crank = (self.crank + rate * DT).rem_euclid(std::f32::consts::TAU);
+                self.rpm = rate * 60.0 / std::f32::consts::TAU;
+            }
+        }
         for i in 0..self.n {
             self.wheels[i].spin %= std::f32::consts::TAU;
         }
@@ -571,7 +732,7 @@ impl Vehicle {
             body.apply_torque_impulse(-av * (mass * 0.4 * DT), true);
         }
 
-        // ---- the motorbike's lean: banked into the turn the steering asks for
+        // ---- the motorbike's (and the bicycle's) lean: banked into the turn the steering asks for
         if moto {
             let lean = -right_body.y.clamp(-1.0, 1.0).asin();
             self.lean = lean;
@@ -594,9 +755,13 @@ impl Vehicle {
                 let turn = speed * yaw / g;
                 let turn = if turn * asked <= 0.0 { 0.0 } else if turn.abs() > asked.abs() { asked } else { turn };
                 let mut want = (turn * 0.8 + asked * 0.2).atan().clamp(-0.85, 0.85);
-                // at walking pace the rider's feet are down: upright, held harder
+                // at walking pace the rider's feet are down: upright, held harder; a bicycle stopped under its rider tips
+                // onto the left foot they put down (ride.rs)
                 let feet = 1.0 - (speed.abs() / 4.0).min(1.0);
                 want *= 1.0 - feet;
+                if bike && self.ridden && speed.abs() < 0.5 && d.throttle < 0.05 {
+                    want = -STAND_TILT;
+                }
                 let rate = body.angvel().dot(fwd_body);
                 let i_roll = mass * 0.35;
                 let tq = (want - lean) * (120.0 + 180.0 * feet) - rate * (22.0 + 18.0 * feet);
@@ -617,6 +782,21 @@ impl Vehicle {
                 }
             }
         }
+    }
+
+    /// upright on its heading where it is, its ground point at `ground` (y) and a hand's breadth up, still: a bike picked up
+    /// (ride.rs pick_up)
+    pub fn stand(&mut self, ph: &mut Phys, ground: f32) {
+        let Some(b) = ph.w.bodies.get_mut(self.body) else { return };
+        let p = *b.position();
+        let f = p.rotation * Vector::X;
+        let yaw = (-f.z).atan2(f.x);
+        b.set_position(Pose::from_parts(Vector::new(p.translation.x, ground + 0.05, p.translation.z), Rotation::from_rotation_y(yaw)), true);
+        b.set_linvel(Vector::ZERO, true);
+        b.set_angvel(Vector::ZERO, true);
+        self.fallen = false;
+        self.lean = 0.0;
+        self.gear = 1;
     }
 
     /// upright where it is, a metre up, still: the reset key

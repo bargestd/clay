@@ -13,7 +13,9 @@ export const N_BONE = 18;
 /** what a pose is made from (vehicles.json driver.params, as cabin.py has them): the recline (degrees back from upright),
  *  the wheel's middle (person's frame, m), its radius, how far its face leans back (degrees), where the hands hold the
  *  rim (degrees from its top) */
-export interface PoseParams { recline: number; wheel: [number, number, number]; wheelR: number; tilt: number; grip: number }
+export interface PoseParams { recline: number; wheel: [number, number, number]; wheelR: number; tilt: number; grip: number;
+  /** the wheel turned this far (radians, clockwise as the driver sees it: a turn to the right), the hands with it */
+  turn?: number }
 
 type M3 = number[]; // 3 x 3, by rows
 type V3 = [number, number, number];
@@ -67,9 +69,11 @@ export function driverPose(rest: ArrayLike<number>, p: PoseParams): { m: Float32
   }
   const origin: V3 = [...P[B.hips]];
   // the grips: ten and two on the rim, its up and its side
-  const tilt = rad(p.tilt), up: V3 = [0, Math.cos(tilt), Math.sin(tilt)], side: V3 = [1, 0, 0], a = rad(p.grip);
+  const tilt = rad(p.tilt), up: V3 = [0, Math.cos(tilt), Math.sin(tilt)], side: V3 = [1, 0, 0], a = rad(p.grip), t = p.turn ?? 0;
   const C = p.wheel as V3;
-  const grips: V3[] = [add(C, sc(add(sc(side, Math.sin(a)), sc(up, Math.cos(a))), p.wheelR)), add(C, sc(add(sc(side, -Math.sin(a)), sc(up, Math.cos(a))), p.wheelR))];
+  // (turned clockwise as the driver sees it, both hands go round towards their right: X is their left)
+  const rim = (b: number) => add(C, sc(add(sc(side, Math.sin(b)), sc(up, Math.cos(b))), p.wheelR));
+  const grips: V3[] = [rim(a - t), rim(-a - t)];
   // the arms: from where the shoulders now are to the grips, the elbows out and down
   for (const [s, k, out] of [['L', 0, 1], ['R', 1, -1]] as const) {
     const ua = B[`upperArm${s}`], fa = B[`forearm${s}`], ha = B[`hand${s}`];

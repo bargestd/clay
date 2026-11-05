@@ -40,6 +40,11 @@ export const S = {
   applyMs: 28, applyMax: 29,
   /** the street's colliders in use (wasm/accra-phys traffic.rs traffic_counts): cars + 256 x people + 65536 x cars taken */
   traffic: 30,
+  /** ground triangles the physics turned to face up since the start (wasm/accra-phys statics.rs orient_up): a mesh wound inwards */
+  turned: 31,
+  /** the player's person slot (a person record's slot, at its 8th float), -1 for none: drawn as the main character
+   *  (src/npc/hero.ts) where the preset has him */
+  player: 32,
 } as const;
 /** a vehicle's record: place, turn (x, y, z, w), model (vehicles.json), flags (1 brake lights, 2 reverse, 4 the
  *  player's, 8 lamps on, 16 an okada someone rides: its model's own rider shows), steering (rad), the front and rear wheels' turn (rad), the four wheels' centres' height in the model, speed
@@ -49,7 +54,9 @@ export const VEH_OFF = 64, VEH_REC = 32, VEH_CAP = 16;
 export const V = { model: 7, flags: 8, steer: 9, spinF: 10, spinR: 11, wheelY: 12, speed: 16, rpm: 17, gear: 18, lean: 19, wheels: 20, role: 21, slot: 22, paint: 23, street: 24,
   /** its tyres (wasm/accra-phys vehicle.rs, surface.rs): four skids (0 .. 1), then bits (1 << w on soft ground, 16 << w
    *  on something), then how far into a drift it is */
-  tyres: 25, drift: 30 } as const;
+  tyres: 25, drift: 30,
+  /** how far its driver's door is open (0 .. 1: someone getting in or out, wasm/accra-phys board.rs) */
+  door: 31 } as const;
 /** a vehicle model's numbers for the game worker (wasm/accra-phys lib.rs MODEL_REC): role, length, width, height, front
  *  and rear axle, wheel radius, half the track, the driver's hip point (x forward, y up, z right) and 1 where it has one,
  *  then its cabin's box (vehicles.json cabin.box, 7 numbers: the body's shape; zeros where it has none) */
@@ -100,6 +107,9 @@ export const COLLIDE_AHEAD = 5;
 /** messages to the game worker */
 export type GameRequest =
   | { type: 'init'; sab: SharedArrayBuffer | null; detail: [number, number]; chunksX: number; chunksY: number; dataRoot: string; log?: boolean;
+    /** (dev, ?gamelag=ms) the worker's ticks held this far apart, as a busy machine or browser holds them: for checking
+     *  that the game keeps real time */
+    lag?: number;
       /** road rage (Quality.gameRage) */
       rage?: boolean }
   | { type: 'input'; axes: Float32Array; held: number; pressed: number; lookX: number; lookY: number; zoom: number }
@@ -110,7 +120,7 @@ export type GameRequest =
   | { type: 'mesh'; model: number; pos: Float32Array; nrm: Float32Array; idx: Uint32Array; wheel: Uint8Array }
   /** the people variant the player is drawn as (its index in street life's loaded list) and its skeleton; and every
    *  variant's skeleton, for the people the game takes from the street */
-  | { type: 'look'; variant: number; skel: number; skels?: Uint8Array; riders?: Uint8Array }
+  | { type: 'look'; variant: number; skel: number; skels?: Uint8Array; riders?: Uint8Array; drivers?: Uint8Array; loads?: Float32Array }
   /** its end of the channel to the street-life worker (src/game/link.ts), and the shared block when isolated */
   | { type: 'link'; port: MessagePort; sab: SharedArrayBuffer | null }
   /** the traffic signals' poles, 5 floats each (local x, y, foot's height, turn, archetype: src/traffic/signalPoles.ts) */
@@ -141,8 +151,9 @@ export type GameResponse =
   | { type: 'broke'; prop: number; variant: number; x: number; y: number; z: number }
   /** a tree struck by a vehicle (three.js axes): where it stands, the push's way (x, z), how hard (0 .. 1) */
   | { type: 'shake'; x: number; z: number; dx: number; dz: number; s: number }
+  /** blood oozing from under someone lying still (three.js axes, y the physics' ground), how much (0 .. 1), killed */
+  | { type: 'blood'; x: number; y: number; z: number; amount: number; dead: boolean }
   /** someone got into a vehicle or out of it: its driver's door opens and shuts (src/game/draw.ts panels) */
-  | { type: 'door'; slot: number; out: boolean }
   /** a vehicle knocked hard (three.js axes, the velocity's change, m/s): a bumper's half there drops (src/game/draw.ts) */
   | { type: 'knock'; slot: number; x: number; y: number; z: number; dv: number }
   | PgResponse

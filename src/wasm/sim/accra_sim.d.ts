@@ -36,9 +36,11 @@ export class Sim {
     flow_qz_ptr(): number;
     /**
      * a person back from the game, on their feet at a city point (east, north, height) facing `h` (three's yaw): from
-     * there they walk back to where they were going (or stand there)
+     * there they walk back to where they were going (or stand there). `flags` 1: the load they carried on their head
+     * fell off it in the game (wasm/accra-phys traffic.rs drop_loads): they go on without it. `flags` 2: killed in the
+     * game (wasm/accra-phys injury.rs): gone from the street for good.
      */
-    game_give_person(slot: number, key: number, x: number, y: number, z: number, h: number): void;
+    game_give_person(slot: number, key: number, x: number, y: number, z: number, h: number, flags: number): void;
     game_near_len(): number;
     /**
      * the near list (NEAR_LEN floats), written by each step while there are obstacles
@@ -213,7 +215,7 @@ export interface InitOutput {
     readonly sim_flow_qx_ptr: (a: number) => number;
     readonly sim_flow_qy_ptr: (a: number) => number;
     readonly sim_flow_qz_ptr: (a: number) => number;
-    readonly sim_game_give_person: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly sim_game_give_person: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly sim_game_near_len: (a: number) => number;
     readonly sim_game_near_ptr: (a: number) => number;
     readonly sim_game_obs_ptr: (a: number) => number;

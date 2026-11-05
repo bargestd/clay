@@ -6,6 +6,9 @@
 // graphs' own objects, timers a fixed pool, events dispatched from the step's buffer in place).
 import { ROLES } from './nodes';
 
+/** a bicycle's role in the physics (wasm/accra-phys vehicle.rs ROLE_BIKE: after ROLES) */
+const BIKE = 8;
+
 export class V3 {
   constructor(public x = 0, public y = 0, public z = 0) {}
   set(x: number, y: number, z: number): this { this.x = x; this.y = y; this.z = z; return this; }
@@ -26,8 +29,8 @@ export interface GameApi {
   char_pos(slot: number): boolean;
   char_knock(slot: number, ix: number, iy: number, iz: number, vx: number, vy: number, vz: number): void;
   player_spawn(x: number, y: number, z: number, heading: number): number;
-  enter_vehicle(slot: number): boolean;
-  exit_vehicle(): boolean;
+  enter_vehicle(slot: number, now: boolean): boolean;
+  exit_vehicle(now: boolean): boolean;
   nearest_vehicle(radius: number): number;
   vehicle_valid(slot: number): boolean;
   vehicle_speed(slot: number): number;
@@ -89,6 +92,11 @@ export class Ctx {
   dist(a: V3, b: V3): number { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
   /** radians clockwise from north (north is -z) */
   heading(v: V3): number { return Math.atan2(v.x, -v.z); }
+  /** `ahead` along heading `h` (clockwise from north: north is -z) and `right` to its right, along the ground */
+  along(o: V3, h: number, ahead: number, right: number): V3 {
+    const s = Math.sin(h), k = Math.cos(h);
+    return o.set(ahead * s + right * k, 0, -ahead * k + right * s);
+  }
   private take(o: V3): V3 { return o.set(this.g.scratch(0), this.g.scratch(1), this.g.scratch(2)); }
 
   // ---- the player
@@ -101,8 +109,8 @@ export class Ctx {
     return o;
   }
   spawnPlayer(at: V3, heading: number): number { return this.g.player_spawn(at.x, at.y, at.z, heading); }
-  enterVehicle(v: number): boolean { return this.g.enter_vehicle(v); }
-  exitVehicle(): boolean { return this.g.exit_vehicle(); }
+  enterVehicle(v: number, now = false): boolean { return this.g.enter_vehicle(v, now); }
+  exitVehicle(now = false): boolean { return this.g.exit_vehicle(now); }
 
   // ---- vehicles
   nearestVehicle(radius: number): number { return this.g.nearest_vehicle(radius); }
@@ -118,8 +126,14 @@ export class Ctx {
   spawnVehicle(model: string, at: V3, heading: number): number {
     // a kind (sedan, moto ...) is a converted car of it where there is one: on High and Ultra those replace the built
     // models, which are then not loaded to draw (Quality.lifeCars); a model's own name is that model
-    const role = ROLES.indexOf(model as (typeof ROLES)[number]);
+    // (a bicycle: one of the game's at random, the street has none: tools/npc/bikes.py)
+    const role = model === 'bicycle' ? BIKE : ROLES.indexOf(model as (typeof ROLES)[number]);
     let m = role < 0 ? this.names.indexOf(model) : -1;
+    if (role === BIKE) {
+      let n = 0;
+      for (let i = 0; i < this.roles.length; i++) if (this.roles[i] === BIKE && Math.random() * ++n < 1) m = i;
+      return m < 0 ? -1 : this.g.vehicle_spawn(m, at.x, at.y + 0.3, at.z, heading);
+    }
     if (role >= 0) {
       for (let i = this.roles.length - 1; i >= 0; i--) if (this.roles[i] === role && (m < 0 || i >= ROLES.length)) m = i;
     }
@@ -158,6 +172,20 @@ export class Ctx {
   onGesture: ((p: number, clip: string, secs: number) => void) | null = null;
   gesturing(p: number): boolean { return this.g.char_gesturing(p); }
   personNear(p: number, radius: number): number { return this.g.person_near(p, radius); }
+
+  // ---- the physics' numbers (tune.rs), by key: the index the physics knows them by, from its own table (tune_info)
+  private tunes: { index: ReadonlyMap<string, number>; set: (k: number, v: number) => unknown; get: (k: number) => number } | null = null;
+  setTunables(index: ReadonlyMap<string, number>, set: (k: number, v: number) => unknown, get: (k: number) => number): void {
+    this.tunes = { index, set, get };
+  }
+  setTune(key: string, v: number): void {
+    const k = this.tunes?.index.get(key);
+    if (k !== undefined) this.tunes!.set(k, v);
+  }
+  tune(key: string): number {
+    const k = this.tunes?.index.get(key);
+    return k === undefined ? 0 : this.tunes!.get(k);
+  }
 
   // ---- the camera, the world
   cameraTrace(point: V3, normal: V3): boolean {

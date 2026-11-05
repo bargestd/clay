@@ -17,9 +17,6 @@ export class Game {
      */
     camera_hit(): boolean;
     char_down(slot: number): boolean;
-    /**
-     * person `slot`, down, falling from now on: no balance to stand it out (a test's limp drop)
-     */
     char_fall(slot: number): boolean;
     /**
      * Person `slot` plays clip `clip` (the game's clips: people.json's, then rage.json's) for `secs` (0: once, its
@@ -82,9 +79,11 @@ export class Game {
      */
     drop_at(kind: number, x: number, y: number, z: number): void;
     /**
-     * the player gets in at the wheel of `slot` (on foot and standing; or with no person, straight in)
+     * the player gets in at the wheel of `slot` (on foot and standing; or with no person, straight in): walking to
+     * its door, opening it, getting in and shutting it (board.rs), or seated at once (`now`: a test's or a dev key's;
+     * a motorbike's, or a vehicle with no seat, always). True when it began.
      */
-    enter_vehicle(slot: number): boolean;
+    enter_vehicle(slot: number, now: boolean): boolean;
     /**
      * the events have been read
      */
@@ -95,9 +94,10 @@ export class Game {
     ev_len(): number;
     ev_ptr(): number;
     /**
-     * the player gets out of what it drives, beside the driver's door (on the left: they drive on the right)
+     * the player gets out of what it drives, beside the driver's door (on the left: they drive on the right): braking to
+     * a stop, opening the door, stepping out and shutting it (board.rs), or out at once (`now`)
      */
-    exit_vehicle(): boolean;
+    exit_vehicle(now: boolean): boolean;
     /**
      * the ground's height under a city point (three.js x, z), NaN where no collision is loaded
      */
@@ -132,6 +132,17 @@ export class Game {
      */
     pg_launch(slot: number, speed: number, hold: boolean, brake_after: boolean): boolean;
     /**
+     * (a check) on a bicycle: how far each ankle and wrist is from where ride.rs put it (left foot, right, left hand,
+     * right; m) in scratch 0 .. 3, the bike's lean (rad) and its cranks' angle in 4 and 5; false when not on one
+     */
+    pg_ride_gap(): boolean;
+    /**
+     * person `slot`, down, falling from now on: no balance to stand it out (a test's limp drop)
+     * (a check) the player at the wheel of what they drive: how far each hand (left, right) is from where it holds the
+     * model's steering wheel turned as it is now, in scratch 0 .. 1 (m); false where there is no wheel or nobody at it
+     */
+    pg_rim_gap(): boolean;
+    /**
      * a fixed wall for a test: its middle at a city point (three.js x, y, z), half extents (along its length, up,
      * across), turned `heading` (clockwise from north, rad)
      */
@@ -162,14 +173,36 @@ export class Game {
      */
     set_anim(data: Uint16Array, frames: number, skeletons: number, heads: Float32Array, clips: Float32Array): void;
     /**
+     * Each vehicle model's bicycle numbers, ride.rs BIKE_REC floats a model in set_models' order (src/workers/game.worker.ts
+     * bikeTable, from vehicles.json `bike`; all 0 for a model that is not one)
+     */
+    set_bikes(v: Float32Array): void;
+    /**
      * How a pack's clips play as moves of the whole body or gestures (rage.json, moves.json): per clip 22 numbers as
      * set_rage takes them
      */
     set_clip_moves(meta: Float32Array): void;
     /**
+     * Each vehicle model's driver's door, board.rs DOOR_REC floats a model in set_models' order (src/workers/game.worker.ts
+     * doorTable, from vehicles.json `panels` and `steps`): its hinge's pivot (x, z), full angle, window belt, 1 where it
+     * has one; then the steps up to it where its sill is high (a truck's): the sill, the door's back edge, where along
+     * they are (x from, to), how far out their outer edge is (|z|), how many (up to 4) and their tops.
+     */
+    set_doors(v: Float32Array): void;
+    /**
+     * the people variants the cars' drivers are drawn as, a man and a woman (src/npc/driver.ts DRIVERS: people.json's
+     * order as street life loaded it; 255 none): a jacked car's driver gets out as one of them (board.rs)
+     */
+    set_drivers(v: Uint8Array): void;
+    /**
      * which clips stand and move: idle, then walk, jog, run, fast run
      */
     set_gaits(idle: number, walk: number, jog: number, run: number, fast: number): void;
+    /**
+     * Each street variant's head load, six floats a variant (src/game/draw.ts loadBoxes, from its model): the load's
+     * centre and half extents in the variant's rest pose (m); all 0 for a variant that carries none.
+     */
+    set_loads(v: Float32Array): void;
     /**
      * a vehicle model's own vertices (x, y, z), normals, triangles and each vertex's part byte (its aPM.x: the part, 128 a
      * wheel's), from the page
@@ -182,8 +215,9 @@ export class Game {
     /**
      * The clips of the body's own moves (character.rs Moves), by their index in the game's clips (-1: none): the
      * stagger back, up from the back, up from the front, the jump standing, running, in the air, a hard landing,
-     * crawling, scrambling on all fours; `air`: where in each jump the feet leave the ground and land (parts of it:
-     * the standing jump's two, the running one's two)
+     * crawling, scrambling on all fours, into a car's driver's seat, out of it; `air`: where in each jump the feet
+     * leave the ground and land (parts of it: the standing jump's two, the running one's two), then the car clips'
+     * six marks each (board.rs; -1: none)
      */
     set_moves(r: Int32Array, air: Float32Array): void;
     /**
@@ -236,8 +270,18 @@ export class Game {
      * (0: no player: the street carries on as if the game were off).
      */
     traffic_obstacles(): number;
+    /**
+     * (a check) vehicle `slot` held still far from the focus (traffic.rs park_far)
+     */
+    vehicle_frozen(slot: number): boolean;
     vehicle_is_bike(slot: number): boolean;
     vehicle_lights(slot: number): boolean;
+    /**
+     * how it turns and how it sits, for tests: its turn rate about its own forward (roll), up (yaw) and right (pitch)
+     * axes in scratch 0 .. 2 (rad/s), how far its up is from the sky's (scratch 3, rad) and its heading (scratch 4, rad
+     * about up, 0 = east, three's sense)
+     */
+    vehicle_motion(slot: number): boolean;
     /**
      * its ground point, in scratch 0 .. 2
      */
@@ -248,6 +292,11 @@ export class Game {
      * okada `slot` with its rider on it (the model's own: thrown off by a hard hit), or not
      */
     vehicle_rider(slot: number, on: boolean): void;
+    /**
+     * someone at the wheel of `slot` (its engine running), or nobody: the player taking it gets them out first (board.rs
+     * jacks); a car taken from the traffic has its driver already (traffic.rs adopt_car)
+     */
+    vehicle_set_driver(slot: number, on: boolean): void;
     /**
      * A vehicle of model `m` with its ground point at a city point (three.js x, y, z), heading clockwise from north
      * (rad). Returns its slot, or -1 when the model is unknown or every slot is taken.
@@ -325,11 +374,11 @@ export interface InitOutput {
     readonly game_def_pos_ptr: (a: number) => number;
     readonly game_deform: (a: number, b: number) => number;
     readonly game_drop_at: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly game_enter_vehicle: (a: number, b: number) => number;
+    readonly game_enter_vehicle: (a: number, b: number, c: number) => number;
     readonly game_ev_clear: (a: number) => void;
     readonly game_ev_len: (a: number) => number;
     readonly game_ev_ptr: (a: number) => number;
-    readonly game_exit_vehicle: (a: number) => number;
+    readonly game_exit_vehicle: (a: number, b: number) => number;
     readonly game_ground: (a: number, b: number, c: number) => number;
     readonly game_has_mesh: (a: number, b: number) => number;
     readonly game_input_ptr: (a: number) => number;
@@ -341,6 +390,8 @@ export interface InitOutput {
     readonly game_pg_bump: (a: number, b: number, c: number) => number;
     readonly game_pg_clear: (a: number, b: number) => void;
     readonly game_pg_launch: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly game_pg_ride_gap: (a: number) => number;
+    readonly game_pg_rim_gap: (a: number) => number;
     readonly game_pg_wall: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
     readonly game_player: (a: number) => number;
     readonly game_player_char: (a: number) => number;
@@ -350,8 +401,12 @@ export interface InitOutput {
     readonly game_road_near: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly game_scratch: (a: number, b: number) => number;
     readonly game_set_anim: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
+    readonly game_set_bikes: (a: number, b: number, c: number) => void;
     readonly game_set_clip_moves: (a: number, b: number, c: number) => void;
+    readonly game_set_doors: (a: number, b: number, c: number) => void;
+    readonly game_set_drivers: (a: number, b: number, c: number) => void;
     readonly game_set_gaits: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
+    readonly game_set_loads: (a: number, b: number, c: number) => void;
     readonly game_set_mesh: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => void;
     readonly game_set_models: (a: number, b: number, c: number) => void;
     readonly game_set_moves: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -370,12 +425,15 @@ export interface InitOutput {
     readonly game_traffic_near_ptr: (a: number) => number;
     readonly game_traffic_obs_ptr: (a: number) => number;
     readonly game_traffic_obstacles: (a: number) => number;
+    readonly game_vehicle_frozen: (a: number, b: number) => number;
     readonly game_vehicle_is_bike: (a: number, b: number) => number;
     readonly game_vehicle_lights: (a: number, b: number) => number;
+    readonly game_vehicle_motion: (a: number, b: number) => number;
     readonly game_vehicle_pos: (a: number, b: number) => number;
     readonly game_vehicle_remove: (a: number, b: number) => void;
     readonly game_vehicle_reset: (a: number, b: number) => void;
     readonly game_vehicle_rider: (a: number, b: number, c: number) => void;
+    readonly game_vehicle_set_driver: (a: number, b: number, c: number) => void;
     readonly game_vehicle_spawn: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly game_vehicle_speed: (a: number, b: number) => number;
     readonly game_vehicle_upset: (a: number, b: number) => number;

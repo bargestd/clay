@@ -6,7 +6,7 @@ use crate::layout::{BOX_CAP, BOX_OFF, BOX_REC, S_NBOX};
 use crate::world::{groups, Phys, G_ALL, G_DEBRIS};
 use rapier3d::prelude::*;
 
-/// a loose body's record: kind (0 a box, 1 a ball, 10 + the furniture's type), its size (half extent or radius; a
+/// a loose body's record: kind (0 a box, 1 a ball, 2 a test's wall, 3 a head load, 10 + the furniture's type), its size (half extent or radius; a
 /// piece of furniture's height; a tree's scale), its variant, how far its body's centre is above the model's base, and
 /// a tree's two bytes more
 #[derive(Clone, Copy)]
@@ -22,8 +22,17 @@ struct Loose {
     more: f32,
 }
 
-/// furniture lies this long before it is cleared (s)
+/// furniture, a head load knocked off someone's head (KIND_LOAD) and a helmet (KIND_HELMET) lie this long before they
+/// are cleared (s)
 const LIFE: f32 = 45.0;
+/// a loose body's kind: a head load (traffic.rs drop_loads), its record's size the person's slot it fell from, its
+/// variant theirs, its base a number of its own, its more their skeleton (src/game/draw.ts draws it with their model)
+pub const KIND_LOAD: u16 = 3;
+/// an okada rider's helmet off their head as they are thrown (traffic.rs throw_rider), its record's size the bike's slot,
+/// its variant the bike's model, its base a number of its own (src/game/draw.ts draws it with the bike model's helmet)
+pub const KIND_HELMET: u16 = 4;
+/// how fast a head load resting on its side is tipped flat (rad/s: enough to carry its middle over its edge)
+const TIP_SPIN: f32 = 6.0;
 /// no loose body turns faster than this (rad/s, two turns a second): a pole pinned against a car's nose was spun about
 /// its length at a hundred
 const MAX_SPIN: f32 = 12.0;
@@ -203,8 +212,17 @@ impl Props {
                 if w.length_squared() > MAX_SPIN * MAX_SPIN {
                     b.set_angvel(w * (MAX_SPIN / w.length()), true);
                 }
+                // a head load come to rest on its side or an edge (a basin standing like a wheel): tipped onto its top or
+                // its bottom, whichever is nearer, as its goods would take it
+                if l.kind == KIND_LOAD {
+                    let up = b.rotation() * Vector::Y;
+                    if up.y.abs() < 0.85 && b.linvel().length_squared() < 0.25 && w.length_squared() < 1.0 {
+                        let axis = up.cross(if up.y >= 0.0 { Vector::Y } else { -Vector::Y }).normalize_or_zero();
+                        b.set_angvel(axis * TIP_SPIN, true);
+                    }
+                }
             }
-            if l.kind >= 10 && l.age > LIFE {
+            if (l.kind >= 10 || l.kind == KIND_LOAD || l.kind == KIND_HELMET) && l.age > LIFE {
                 ph.w.remove_body(l.body);
                 self.bodies.swap_remove(i);
                 if self.next >= self.bodies.len() {

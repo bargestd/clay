@@ -6,8 +6,11 @@
 // numbers; then, with the game on, 8 s of driving (frame intervals, the update, the longest gap between snapshots).
 // --b=<url params>: the other rounds are the game on with these too, instead of the game off (an A/B of a game
 // feature through its Quality field: --b='&qset=gameTraffic:0'). Each round also reads the street-life worker's step.
-// --bfirst: each round starts with the other arm (the first page in a fresh browser pays first uses of its own).
-//   node tools/gameprof.mjs [--url=http://localhost:5199/] [--rounds=3] [--bm=makola] [--q=high] [--b=&qset=k:v]
+// The arms take turns at going first (on, off; off, on; ...): the page that goes first pays first uses of its own, and a
+// fixed order once read as 0.5 ms of p99 that was not there (31 Oct 2026, the main character on Low); --bfirst starts
+// with the other arm. --frames=N: frames a page (240; a p99 of 240 is the third longest frame of one page, so a p99 to
+// compare wants 1,200, as tools/heroprof.mjs takes).
+//   node tools/gameprof.mjs [--url=http://localhost:5199/] [--rounds=3] [--bm=makola] [--q=high] [--b=&qset=k:v] [--frames=240]
 import { launchGpuBrowser, waitForApp } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -18,19 +21,20 @@ const bm = opt('bm', 'makola');
 const preset = opt('q', 'high');
 const bParams = opt('b', '');
 const bFirst = args.includes('--bfirst');
+const frames = Number(opt('frames', '240'));
 
-/** 240 frames: sorted intervals, and the game's update time over them (ms a frame) */
-const FRAMES = `async () => {
+/** n frames: sorted intervals, and the game's update time over them (ms a frame) */
+const FRAMES = `async (n) => {
   const g = window.__accra.game;
   let up = 0;
   if (g) { const orig = g.update.bind(g); g.update = (dt) => { const t = performance.now(); orig(dt); up += performance.now() - t; }; g.__orig = orig; }
   const dt = [];
   let last = performance.now();
-  await new Promise((res) => { let n = 0; const f = () => { const now = performance.now(); dt.push(now - last); last = now; if (++n < 240) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
+  await new Promise((res) => { let k = 0; const f = () => { const now = performance.now(); dt.push(now - last); last = now; if (++k < n) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
   if (g) g.update = g.__orig;
   dt.shift();
   dt.sort((a, b) => a - b);
-  return { p50: dt[dt.length >> 1], p99: dt[Math.floor(dt.length * 0.99)], max: dt[dt.length - 1], update: g ? up / 240 : 0, cpu: window.__accra.stats().cpuMs };
+  return { p50: dt[dt.length >> 1], p99: dt[Math.floor(dt.length * 0.99)], max: dt[dt.length - 1], update: g ? up / n : 0, cpu: window.__accra.stats().cpuMs };
 }`;
 
 const fmt = (n) => n.toFixed(2);
@@ -39,7 +43,7 @@ let pose = null;
 const rows = [];
 try {
   for (let r = 0; r < rounds; r++) {
-    for (const on of bFirst ? [false, true] : [true, false]) {
+    for (const on of (r % 2 === 1) !== bFirst ? [false, true] : [true, false]) {
       const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
       page.on('pageerror', (e) => console.log('  page error:', e.message));
       await page.goto(`${url}?harness=1&q=${preset}&bm=${bm}&view=low${on ? '&game=1' : bParams ? `&game=1${bParams}` : ''}`);
@@ -59,7 +63,7 @@ try {
         await page.evaluate(() => window.__accra.idle(90000));
         await page.waitForTimeout(3000);
       }
-      const f = await page.evaluate(`(${FRAMES})()`);
+      const f = await page.evaluate(`(${FRAMES})(${frames})`);
       const row = { round: r, game: on, ...f };
       row.lifeStep = await page.evaluate(() => window.__accra.stats().life?.stepMs ?? 0);
       if (on || bParams) {

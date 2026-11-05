@@ -1,7 +1,8 @@
 {
   "graph": "player.spawn",
   "title": "The player on foot",
-  "doc": "When the game starts, and on the dev key 3, the player stands at the edge of the road nearest where the camera looks, facing along it the way nearest the camera's; when the camera looks at nothing near (the sky, the far city), at the edge of the road nearest the camera itself.",
+  "doc": "When the game starts, and on the dev key 3, the player stands at the edge of the road nearest where the camera looks, facing along it the way nearest the camera's; when the camera looks at nothing near (the sky, the far city), at the edge of the road nearest the camera itself. The first time, a bicycle stands at the kerb a step and a half ahead of them, facing the same way (one of the game's at random; F gets on).",
+  "vars": { "heading": { "type": "float", "value": 0, "doc": "the way the player was put facing (radians clockwise from north)" } },
   "nodes": [
     { "id": "start", "type": "event.start" },
     { "id": "key", "type": "event.action", "in": { "action": "spawnFoot" } },
@@ -13,7 +14,15 @@
     { "id": "spawn", "type": "player.spawn" },
     { "id": "eye", "type": "camera.position" },
     { "id": "roadNear", "type": "world.road", "in": { "for": "person" } },
-    { "id": "spawnNear", "type": "player.spawn" }
+    { "id": "spawnNear", "type": "player.spawn" },
+    { "id": "keep", "type": "var.set", "in": { "name": "heading" } },
+    { "id": "keepNear", "type": "var.set", "in": { "name": "heading" } },
+    { "id": "once", "type": "flow.doOnce" },
+    { "id": "way", "type": "var.get", "in": { "name": "heading" } },
+    { "id": "me", "type": "player.position" },
+    { "id": "step", "type": "vec3.along", "in": { "ahead": 1.6, "right": 0.25 } },
+    { "id": "kerb", "type": "vec3.add" },
+    { "id": "bike", "type": "vehicle.spawn", "in": { "model": "bicycle" } }
   ],
   "links": [
     "start.then -> look.in",
@@ -27,11 +36,23 @@
     "road.then -> spawn.in",
     "road.point -> spawn.at",
     "road.heading -> spawn.heading",
+    "spawn.then -> keep.in",
+    "road.heading -> keep.value",
     "found.false -> roadNear.in",
     "eye.out -> roadNear.at",
     "facing.out -> roadNear.heading",
     "roadNear.then -> spawnNear.in",
     "roadNear.point -> spawnNear.at",
-    "roadNear.heading -> spawnNear.heading"
+    "roadNear.heading -> spawnNear.heading",
+    "spawnNear.then -> keepNear.in",
+    "roadNear.heading -> keepNear.value",
+    "keep.then -> once.in",
+    "keepNear.then -> once.in",
+    "once.then -> bike.in",
+    "way.value -> step.heading",
+    "me.out -> kerb.a",
+    "step.out -> kerb.b",
+    "kerb.out -> bike.at",
+    "way.value -> bike.heading"
   ]
 }

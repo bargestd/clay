@@ -10,10 +10,10 @@ function h_use(c: Ctx): void {
   // node:which (flow.branch)
   if (c.vehicleValid(c.playerVehicle())) {
     // node:out (player.exitVehicle)
-    s_out_ok = c.exitVehicle();
+    s_out_ok = c.exitVehicle(false);
   } else {
     // node:in (player.enterVehicle)
-    s_in_ok = c.enterVehicle(c.nearestVehicle(2.5));
+    s_in_ok = c.enterVehicle(c.nearestVehicle(2.5), false);
   }
 }
 

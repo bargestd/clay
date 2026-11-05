@@ -55,6 +55,9 @@ SHOTS = [
     ('wood.0', 536777, 0.03, 0.75, -13, 0.1), ('wood.1', 562189, 0.0, 0.62, -13, 0.1),
     ('leaves.0', 106113, 0.0, 0.9, -17, 0.2), ('leaves.1', 178615, 0.0, 1.1, -17, 0.25),
     ('door.0', 208695, 0.12, 0.26, -15, 0.05), ('door.1', 86232, 2.43, 1.05, -15, 0.15),
+    ('door.2', 86232, 5.12, 0.9, -15, 0.15), ('door.3', 86232, 7.38, 0.85, -15, 0.15),
+    # (the same recording's three openings: the handle pulled and the latch let go, before each of its slams)
+    ('dooropen.0', 86232, 0.52, 1.0, -24, 0.15), ('dooropen.1', 86232, 3.66, 0.95, -24, 0.15), ('dooropen.2', 86232, 6.24, 0.85, -24, 0.15),
     ('starter.car', 437983, 11.54, 1.35, -16, 0.15), ('starter.diesel', 622829, 2.9, 2.4, -16, 0.3),
     ('airbrake', 504865, 0.0, 1.6, -17, 0.5),
     ('horn.0', 182474, 0.59, 0.8, -12, 0.08), ('horn.1', 434878, 0.0, 0.45, -12, 0.05),
@@ -85,12 +88,12 @@ ENGINES = [
     {'idle': ['moto.idle'], 'drive': 'moto.drive', 'high': 'moto.high', 'pitch': 1.0, 'gain': 1.0},
 ]
 # what each one-shot kind (wasm/accra-audio layout.rs SH_*) draws from: its clips, and the other set it takes instead
-# (a heavy crash, a heavy clang, a woman's voice, a diesel's starter)
+# (a heavy crash, a heavy clang, a woman's voice, a diesel's starter, a door opening)
 SHOT_KITS = {
     1: ('crash.light', 'crash.heavy'), 2: ('glass', None), 3: ('body', None), 4: ('fall', None), 5: ('punch', None),
     6: ('scuffle', None), 7: ('grunt', None), 8: ('shout', 'what'), 9: ('argue', None), 10: ('grunt', None),
     11: ('clang.light', 'clang.heavy'), 12: ('wood', None), 13: ('leaves', None), 14: ('starter.car', 'starter.diesel'),
-    15: ('door', None), 16: ('horn', None), 17: ('scuffle', None),
+    15: ('door', 'dooropen'), 16: ('horn', None), 17: ('scuffle', None),
 }
 
 

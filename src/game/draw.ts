@@ -5,23 +5,64 @@
 // turn; a person's look (copied from a pedestrian of the same variant in the street's last snapshot) and the row of
 // live bone matrices the game worker wrote for them (anim.rs), in a texture laid out as the baked clips' rows are.
 //
+// A head load knocked off someone (wasm/accra-phys traffic.rs drop_loads) is drawn the same way with its person's own
+// model under an index of the load's triangles alone, its head bone's row placing it where its body is.
+//
 // Cost (main thread, a frame): per vehicle a matrix and three texels, per person a matrix, six texels and its bone row
-// (90 texels); one upload of each texture (8 kB and 11.5 kB) when anything is drawn. Draws: a vehicle's body and
-// windows, a person's body and hair. Nothing allocated per frame once the meshes exist.
+// (90 texels), per dropped load a matrix, six texels and a bone; one upload of each texture (8 kB and 23 kB) when
+// anything is drawn. Draws: a vehicle's body and windows, a person's body and hair, a dropped load (at most 8). Nothing
+// allocated per frame once the meshes exist (a load's look once, when it falls).
 import * as THREE from 'three';
 import type { LifeKit } from '../npc/life';
 import type { LifeUniforms } from '../npc/materials';
 import { B, PANEL_AT, PANEL_CAP, PED_LEVELS, TEX_W } from '../npc/layout';
-import { BOX_OFF, BOX_REC, CHR_HEAD, CHR_OFF, CHR_REC, S, V, VEH_OFF, VEH_REC } from './shared';
+import { BOX_OFF, BOX_REC, CHR_CAP, CHR_HEAD, CHR_OFF, CHR_REC, S, V, VEH_OFF, VEH_REC } from './shared';
 import { hash32 } from '../core/hash';
+import { driverLook } from '../npc/driver';
 import { memory } from '../stream/memory';
 import { SHARD_GLASS, SHARD_HEAD, SHARD_SIGNAL, SHARD_TAIL, type Shards } from './shards';
+import type { HeroModel } from '../npc/hero';
 
 const NB = 18;
 /** texels of a person's live row: the rig's three a bone, then one a bone for each other skeleton */
 const ROWS_RIG = NB * 12;
 const VEH_AT = TEX_W, PED_AT = TEX_W + 48;
-const LIVE = 8;
+/** live rows and records: the game's people (CHR_CAP), then the head loads knocked off them (LOADS) */
+const LOADS = 8;
+const LIVE = CHR_CAP + LOADS;
+/** a loose body that is a head load (wasm/accra-phys props.rs KIND_LOAD), and its part of a person's model: optional part
+ *  64 (tools/npc/pack_models.py LOAD_BIT), on the head bone; as a bit of a street look (the mask from bit 9) */
+const KIND_LOAD = 3, LOAD_BIT = 64, LOOK_LOAD = LOAD_BIT << 9, HEAD = 4;
+/** a loose body that is an okada rider's helmet (props.rs KIND_HELMET): drawn with its bike model's helmet (part 19:
+ *  blender/npc/accra_vehicles.py), its skin and trousers the rider's thrown off it (parts 16, 18); helmets drawn at most */
+const KIND_HELMET = 4, HELMETS = 4, P_SKIN = 16, P_TROUSERS = 18, P_HELMET = 19;
+
+/** a Sketchfab person's hair and face hair carry data in their optional part's byte (src/npc/materials.ts lData) */
+const hairData = (h: number) => h >= 0x8000 && ((h & 255) > 0 || ((h >> 8) & 127) > 0);
+
+/** Each variant's head load in its rest pose, from its model: the centre and half extents of the vertices of its load
+ *  (six floats a variant, 0 where it carries none), for the physics' body (wasm/accra-phys lib.rs set_loads) and for
+ *  placing the model's load by it. Once a session. */
+export function loadBoxes(kit: LifeKit): Float32Array {
+  const lods = kit.ppl?.lods ?? [];
+  const out = new Float32Array(lods.length * 6);
+  lods.forEach((levels, v) => {
+    const g = levels[0] ?? levels.find((x) => x);
+    if (!g) return;
+    const ra = g.attributes.aRA.array as Uint8Array, hair = g.attributes.aHair.array as Uint16Array, pos = g.attributes.position.array as Float32Array;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < hair.length; i++) {
+      if (ra[i * 4 + 2] !== LOAD_BIT || hairData(hair[i])) continue;
+      for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i * 3 + k]); hi[k] = Math.max(hi[k], pos[i * 3 + k]); }
+    }
+    if (!(hi[0] > lo[0])) return;
+    for (let k = 0; k < 3; k++) { out[v * 6 + k] = (lo[k] + hi[k]) / 2; out[v * 6 + 3 + k] = (hi[k] - lo[k]) / 2; }
+  });
+  return out;
+}
+
+/** a dropped load's look: its person's (texels 3 .. 5 of their record: look with the load, height, cloth colours) */
+interface Dropped { look: number; look2: number; cloth: Float32Array }
 
 /** A knocked-down piece's model, from its renderer (main.ts): an instanced mesh, placed by its instance matrices, or an
  *  object whose `userData` places its own instances (a tree: src/render/vegetation.ts debris) */
@@ -52,17 +93,19 @@ function alias(g: THREE.BufferGeometry, start: number): THREE.InstancedBufferGeo
   return a;
 }
 
-/** how far the driver's door is open `t` seconds after someone got into the vehicle (or out of it): swung open, held
- *  while they pass, shut */
-function doorOpen(t: number, out: boolean): number {
-  const o = out ? 0.3 : 0.25, h = out ? 0.9 : 0.45, e = out ? 1.25 : 0.8;
-  if (t < 0 || t >= e) return 0;
-  const k = t < o ? t / o : t < h ? 1 : 1 - (t - h) / (e - h);
-  return k * k * (3 - 2 * k);
-}
-
 /** a float's bits, for the street's hash of a car's paint (no array made a frame) */
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+
+/** a car taken from the street has a woman at its wheel one time in three where it is a private car (not a taxi), as
+ *  the street draws its drivers (wasm/accra-sim out.rs); the driver out of a jacked car is the same (wasm/accra-phys
+ *  board.rs driver_look) */
+function driverWoman(paint: number, role: number, street: number): boolean {
+  f32[0] = paint;
+  return paint > 0 && role <= 3 && (street & 2) === 0 && hash32(u32[0]) % 3 === 0;
+}
+
+/** a bicycle's role in the game's snapshot (wasm/accra-phys vehicle.rs ROLE_BIKE) */
+const ROLE_BIKE = 8;
 
 const pack = (r: number, g: number, b: number) => Math.round(Math.sqrt(r) * 255) * 65536 + Math.round(Math.sqrt(g) * 255) * 256 + Math.round(Math.sqrt(b) * 255);
 /** the paint of the game's vehicles by slot: the player's first */
@@ -77,13 +120,15 @@ export class GameDraw {
   private readonly width: number;
   private readonly veh = new Map<number, VehMesh>();
   /** each slot's doors, windows, lids and bumpers as the near level draws them (Quality.lifePanels; four texels of
-   *  src/npc/layout.ts PANEL_AT a slot): the driver's door from when someone last got in or out (ms, and whether out),
+   *  src/npc/layout.ts PANEL_AT a slot): the driver's door as the physics has it (V.door: someone getting in or out),
    *  the bumpers' halves from the knocks (0 to 1 dropped, 2 gone); the record's flags carry the slot while any is not 0 */
   private readonly panels = new Float32Array(PANEL_CAP * 16);
-  private readonly doorAt = new Float64Array(PANEL_CAP).fill(-1e9);
-  private readonly doorOut = new Uint8Array(PANEL_CAP);
   private readonly inv = new THREE.Matrix4();
   private readonly ped = new Map<number, PedMesh>();
+  /** the main character (src/npc/hero.ts, Quality.playerModel) and his mesh, drawn in the player's record in place of
+   *  their variant's (its one aStart moved to whichever record that is) */
+  private hero: { model: HeroModel; mesh: THREE.Mesh; start: THREE.InstancedBufferAttribute } | null = null;
+  private readonly heroLook = new Float32Array([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   private vehMat: THREE.Material | null = null;
   private glassMat: THREE.Material | null = null;
   private readonly pedMat = new Map<string, THREE.Material>();
@@ -101,6 +146,16 @@ export class GameDraw {
   private readonly loose = new Map<number, Debris | null>();
   private readonly looseN = new Map<number, number>();
   private readonly lift = new THREE.Matrix4();
+  /** each variant's head load (loadBoxes), the loads knocked off people's heads by their number (what they look like,
+   *  kept from when they fell, as their person is handed back), the load-only geometries by variant and record, and
+   *  the meshes drawing them (record CHR_CAP + j) */
+  readonly loadBox: Float32Array;
+  private readonly dropped = new Map<number, Dropped>();
+  private readonly droppedSeen = new Set<number>();
+  private readonly loadGeom = new Map<number, THREE.InstancedBufferGeometry | null>();
+  private readonly loadMesh: (THREE.Mesh | null)[] = new Array(LOADS).fill(null);
+  private readonly loadIdx = new Map<number, THREE.BufferAttribute | null>();
+  private readonly rot = new THREE.Matrix4();
   /** people.json's skeleton per variant name, for the people's rows */
   constructor(private readonly kit: LifeKit, private readonly scene: THREE.Scene, private readonly layer: number, skeletons: number,
     private readonly debris: (type: number, variant: number, cap: number) => Debris | null) {
@@ -112,6 +167,18 @@ export class GameDraw {
     // the street's sun and clock, the game's records, nothing to blend between (the matrix has the place)
     this.u = { uSun: kit.u.uSun, uLife: { value: this.recTex }, uAlpha: { value: 1 }, uLifeTime: kit.u.uLifeTime };
     this.frames = (kit.ppl?.look as { frames?: number } | undefined)?.frames ?? 2042;
+    this.loadBox = loadBoxes(kit);
+  }
+
+  /** the main character, once his model has come (his material made now, his program with it) */
+  setHero(model: HeroModel): void {
+    if (this.hero || !this.kit.hero) return;
+    const geom = alias(model.geom, PED_AT);
+    // (drawn as much of as his clothes leave uncovered: src/npc/hero.ts)
+    model.use(geom);
+    const mesh = this.mesh('hero', geom, this.kit.hero(this.u, this.liveTex, model));
+    mesh.visible = false;
+    this.hero = { model, mesh, start: geom.getAttribute('aStart') as THREE.InstancedBufferAttribute };
   }
 
   private mesh(name: string, geom: THREE.InstancedBufferGeometry, mat: THREE.Material, order = 0): THREE.Mesh {
@@ -277,14 +344,16 @@ export class GameDraw {
       vm.body.matrixWorldNeedsUpdate = true;
       vm.body.visible = true;
       if (vm.glass) { vm.glass.matrix.copy(this.m4); vm.glass.matrixWorldNeedsUpdate = true; vm.glass.visible = true; }
-      // (at the wheel: the player in their own car; a taken car's driver, a woman one time in three in a private car, as
-      // the street has it: wasm/accra-sim out.rs; nobody on a motorbike, whose rider is their own)
+      // (at the wheel: the player in their own car; a taken car's driver while they are at it (flags 64: not a parked
+      // car's, nor once they are out of it, wasm/accra-phys board.rs), a woman one time in three in a private car, as the
+      // street has it: wasm/accra-sim out.rs; nobody on a motorbike, whose rider is their own)
       const paint = c[o + V.paint], role = c[o + V.role];
       f32[0] = paint;
-      const woman = paint > 0 && (c[o + V.flags] & 4) === 0 && role <= 3 && (c[o + V.street] & 2) === 0 && hash32(u32[0]) % 3 === 0;
+      const theirs = (c[o + V.flags] & 64) !== 0;
+      const woman = theirs && driverWoman(paint, role, c[o + V.street]);
       const mine = (c[o + V.flags] & 4) !== 0;
       vm.speed = c[o + V.speed];
-      this.driverOf(vm, slot, role === 7 || (mine && seated) || !(mine || paint > 0) ? -1 : woman ? 1 : 0);
+      this.driverOf(vm, slot, role === 7 || (mine && seated) || !(mine || theirs) ? -1 : woman ? 1 : 0);
       // (an okada nobody rides: its rider thrown off, or the player off it, is drawn without its model's own)
       const ridden = role !== 7 || (c[o + V.flags] & 16) !== 0;
       if (ridden !== vm.ridden) {
@@ -296,6 +365,13 @@ export class GameDraw {
       const t = (VEH_AT + slot * 3) * 4;
       r[t] = r[t + 1] = r[t + 2] = 0; r[t + 3] = Math.PI / 2;
       r[t + 4] = r[t + 5] = r[t + 6] = 0; r[t + 7] = Math.PI / 2;
+      if (role === ROLE_BIKE) {
+        // (a bicycle's cranks, where the street's record has its last yaw, which the game's never blends from: the
+        // vehicle program turns them by it, src/npc/materials.ts; the physics has them in place of the engine's speed)
+        const now = c[o + V.rpm], was = po >= 0 ? p[po + V.rpm] : now;
+        const d = ((now - was + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+        r[t + 3] = was + d * f;
+      }
       const flags = c[o + V.flags];
       // (a car taken from the street keeps its paint and its taxi's colours: wasm/accra-phys traffic.rs)
       r[t + 8] = c[o + V.paint] || PAINT[slot % PAINT.length];
@@ -303,7 +379,7 @@ export class GameDraw {
       if (slot < PANEL_CAP) {
         // its doors, lids and bumpers (the driver's door's swing worked out here): a slot of panels while any is not shut
         const ps = this.panels, k = slot * 16, at = (PANEL_AT + slot * 4) * 4;
-        ps[k] = doorOpen((now - this.doorAt[slot]) / 1000, this.doorOut[slot] === 1);
+        ps[k] = po >= 0 ? p[po + V.door] + (c[o + V.door] - p[po + V.door]) * f : c[o + V.door];
         let any = false;
         for (let j = 0; j < 16; j++) { r[at + j] = ps[k + j]; if (ps[k + j] !== 0) any = true; }
         if (any) r[t + 9] += 512 * (slot + 1);
@@ -319,12 +395,22 @@ export class GameDraw {
     // ---- people
     this.seen.clear();
     const live = this.live, w = this.width;
+    let heroSeen = false;
     for (let i = 0; i < c[S.nChr]; i++) {
       const o = CHR_OFF + i * CHR_REC;
       const variant = c[o + 4], skel = c[o + 5];
-      const pm = this.personMesh(i, variant, skel);
-      if (!pm) continue;
+      // (the player as the main character, where he has come and is on their skeleton)
+      const hero = this.hero && c[o + 8] === c[S.player] && skel === this.hero.model.skeleton ? this.hero : null;
+      const pm = hero ? null : this.personMesh(i, variant, skel);
+      if (!hero && !pm) continue;
       this.seen.add(i);
+      if (hero) {
+        heroSeen = true;
+        const at = PED_AT + i * 6;
+        if (hero.start.getX(0) !== at) { hero.start.setX(0, at); hero.start.needsUpdate = true; }
+        const was = this.ped.get(i);
+        if (was) { was.body.visible = false; if (was.cut) was.cut.visible = false; }
+      }
       // the previous snapshot's record for this person (by their slot: people come and go), unless the record jumped (a
       // cut: down to up)
       let po = -1;
@@ -337,7 +423,7 @@ export class GameDraw {
         this.q0.setFromAxisAngle(this.yAxis, p[po + 3]).slerp(this.q1, g);
       } else { this.v0.copy(this.v1); this.q0.copy(this.q1); }
       this.m4.compose(this.v0, this.q0, this.one);
-      for (const m of [pm.body, pm.cut]) if (m) { m.matrix.copy(this.m4); m.matrixWorldNeedsUpdate = true; m.visible = true; }
+      for (const m of hero ? [hero.mesh] : [pm!.body, pm!.cut]) if (m) { m.matrix.copy(this.m4); m.matrixWorldNeedsUpdate = true; m.visible = true; }
       // the live row: the rig's matrices, then this skeleton's translations in its own columns
       const row = i * w * 4, src = o + CHR_HEAD, ps = po + CHR_HEAD;
       for (let k = 0; k < ROWS_RIG; k++) live[row + k] = po >= 0 ? p[ps + k] + (c[src + k] - p[ps + k]) * g : c[src + k];
@@ -350,19 +436,245 @@ export class GameDraw {
       r.fill(0, t, t + 8);
       r[t + 8] = clip; r[t + 9] = 1; r[t + 10] = 0; r[t + 11] = 0;
       r[t + 12] = clip; r[t + 15] = -1e6;
-      if (c[o + 9] > 0.5) {
+      if (c[o + 9] > 1.5) {
+        // (a jacked car's driver or a rider thrown off an okada: the look the street drew them in, from their vehicle)
+        const lk = this.ownLook(c[o + 8], c[o + 10], c[o + 11], c[o + 12] > 0.5, c[o + 13] > 0.5, c[o + 14]);
+        r[t + 13] = lk[0]; r[t + 14] = lk[1];
+        r.set(lk.subarray(2, 10), t + 16);
+      } else if (c[o + 9] > 0.5) {
         // (someone taken from the street: their own look, carried in the record)
         r[t + 13] = c[o + 10]; r[t + 14] = c[o + 11] || 1;
         r.set(c.subarray(o + 12, o + 20), t + 16);
       } else {
-        r[t + 13] = pm.look[1]; r[t + 14] = pm.look[2] || 1;
-        r.set(pm.look.subarray(4, 12), t + 16);
+        const look = pm ? pm.look : this.heroLook;
+        r[t + 13] = look[1]; r[t + 14] = look[2] || 1;
+        r.set(look.subarray(4, 12), t + 16);
       }
       dirty = true;
     }
     for (const [k, pm] of this.ped) if (!this.seen.has(k)) { pm.body.visible = false; if (pm.cut) pm.cut.visible = false; }
+    if (this.hero) this.hero.mesh.visible = heroSeen;
+    if (this.drawLoads(p, c, f)) dirty = true;
+    this.drawHelmets(p, c, f);
     if (dirty) { this.recTex.needsUpdate = true; this.liveTex.needsUpdate = true; }
     this.drawLoose(p, c, f);
+  }
+
+  /** The look of someone of the game's own, made once a person (by their slot) from the vehicle they came out of: a
+   *  jacked car's driver as the street drew them at its wheel (src/npc/driver.ts driverLook, from its paint, model and
+   *  their sex), or an okada's rider (wasm/accra-phys traffic.rs throw_rider) in the rider's shirt (the bike's paint's
+   *  hue, as materials.ts tints part 17), trousers and skin (its model's parts 18 and 16), plain, no cap: the same one
+   *  who rode it */
+  private ownLook(k: number, paint: number, model: number, woman: boolean, rider: boolean, bike: number): Float32Array {
+    const key = `${paint}|${model}|${woman}|${rider}|${bike}`;
+    let o = this.own.get(k);
+    if (o && o.key === key) return o.look;
+    const tint = paint || PAINT[bike % PAINT.length];
+    const look = driverLook(tint, model, woman);
+    if (rider) {
+      const h = (tint * 0.000137 - Math.floor(tint * 0.000137)) * 6.2832;
+      look[2] = pack(...([0, 2.1, 4.2].map((d) => (0.42 + 0.38 * Math.cos(h + d)) ** 2) as [number, number, number]));
+      const col = this.bikeColours(model);
+      if (col) { look[3] = col[1]; look[6] = col[0]; }
+      // (plain: no print, no garment over the tee, no cap)
+      look[0] -= (look[0] % 4194304) - (look[0] % 131072);
+      if (Math.floor(look[0] / 2048) % 2 === 1) look[0] -= 2048;
+      look[7] %= 1024;
+    }
+    o = { key, look };
+    this.own.set(k, o);
+    return look;
+  }
+  private readonly own = new Map<number, { key: string; look: Float32Array }>();
+
+  /** an okada model's rider's skin and trousers as a person's packed cloth colours (the vertices' own, which the vehicles'
+   *  shader squares: the people's packing is their square root, the same bytes), worked out once a model */
+  private bikeColours(model: number): [number, number] | null {
+    if (this.bikeCol.has(model)) return this.bikeCol.get(model)!;
+    const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+    const pm = g?.getAttribute('aPM'), col = g?.getAttribute('aCol');
+    let out: [number, number] | null = null;
+    if (pm && col) {
+      const sum = [[0, 0, 0, 0], [0, 0, 0, 0]];
+      for (let v = 0; v < pm.count; v++) {
+        const part = pm.getX(v) & 31, j = part === P_SKIN ? 0 : part === P_TROUSERS ? 1 : -1;
+        if (j < 0) continue;
+        sum[j][0] += col.getX(v); sum[j][1] += col.getY(v); sum[j][2] += col.getZ(v); sum[j][3]++;
+      }
+      if (sum[0][3] && sum[1][3]) {
+        const b = (s: number[]) => s.slice(0, 3).reduce((a, x) => a * 256 + Math.round((x / s[3]) * 255), 0);
+        out = [b(sum[0]), b(sum[1])];
+      }
+    }
+    this.bikeCol.set(model, out);
+    return out;
+  }
+  private readonly bikeCol = new Map<number, [number, number] | null>();
+
+  /** The helmets off riders' heads (props.rs KIND_HELMET): each its bike model's helmet triangles alone (made once a
+   *  model, over the same vertices) under the bike's record, placed by its body about the helmet's middle */
+  private drawHelmets(p: Float32Array, c: Float32Array, f: number): void {
+    const n = c[S.nBox], ox = c[S.ox], oy = c[S.oy], pox = p[S.ox], poy = p[S.oy];
+    let j = 0;
+    for (let i = 0; i < n && j < HELMETS; i++) {
+      const o = BOX_OFF + i * BOX_REC;
+      if (c[o + 7] !== KIND_HELMET) continue;
+      const bike = c[o + 8], model = c[o + 9], id = c[o + 10];
+      const h = this.helmetOf(model);
+      const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+      if (!h || !g || !this.vehMat) continue;
+      // (over the bike's record: made once a model and slot)
+      const gk = model * 16 + bike;
+      let geom = this.helmetGeom.get(gk);
+      if (!geom) {
+        geom = alias(g, VEH_AT + bike * 3);
+        geom.setIndex(h.index);
+        geom.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.5);
+        this.helmetGeom.set(gk, geom);
+      }
+      let m = this.helmet[j];
+      if (!m) { m = this.mesh(`helmet${j}`, geom, this.vehMat); this.helmet[j] = m; }
+      else if (m.geometry !== geom) m.geometry = geom;
+      j++;
+      this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
+      this.q1.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
+      let q = -1;
+      for (let i2 = 0; i2 < p[S.nBox]; i2++) { const o2 = BOX_OFF + i2 * BOX_REC; if (p[o2 + 7] === KIND_HELMET && p[o2 + 10] === id) { q = o2; break; } }
+      if (q >= 0) {
+        this.v0.set(p[q] + pox, p[q + 1], p[q + 2] - poy).lerp(this.v1, f);
+        this.q0.set(p[q + 3], p[q + 4], p[q + 5], p[q + 6]).slerp(this.q1, f);
+      } else { this.v0.copy(this.v1); this.q0.copy(this.q1); }
+      m.matrix.compose(this.v0, this.q0, this.one).multiply(h.centre);
+      m.matrixWorldNeedsUpdate = true;
+      m.visible = true;
+    }
+    for (let i = j; i < HELMETS; i++) { const m = this.helmet[i]; if (m) m.visible = false; }
+  }
+  private readonly helmet: (THREE.Mesh | null)[] = new Array(HELMETS).fill(null);
+  private readonly helmetGeom = new Map<number, THREE.InstancedBufferGeometry>();
+
+  /** an okada model's helmet: its triangles alone as an index over the model's vertices, and the move that puts its
+   *  middle at the origin; null where it has none */
+  private helmetOf(model: number): { index: THREE.BufferAttribute; centre: THREE.Matrix4 } | null {
+    if (this.helmets.has(model)) return this.helmets.get(model)!;
+    const g = this.kit.veh?.near[model] ?? this.kit.veh?.mid[model];
+    const pm = g?.getAttribute('aPM'), pos = g?.getAttribute('position'), idx = g?.index;
+    let out: { index: THREE.BufferAttribute; centre: THREE.Matrix4 } | null = null;
+    if (g && pm && pos && idx) {
+      const a = idx.array, keep: number[] = [];
+      const on = (v: number) => (pm.getX(v) & 31) === P_HELMET;
+      const mid = new THREE.Vector3(), seen = new Set<number>();
+      for (let t = 0; t + 2 < a.length; t += 3) {
+        if (!on(a[t]) || !on(a[t + 1]) || !on(a[t + 2])) continue;
+        keep.push(a[t], a[t + 1], a[t + 2]);
+        for (let e = 0; e < 3; e++) if (!seen.has(a[t + e])) { seen.add(a[t + e]); mid.x += pos.getX(a[t + e]); mid.y += pos.getY(a[t + e]); mid.z += pos.getZ(a[t + e]); }
+      }
+      if (keep.length) {
+        mid.divideScalar(seen.size);
+        const index = new THREE.BufferAttribute(a instanceof Uint32Array ? new Uint32Array(keep) : new Uint16Array(keep), 1);
+        out = { index, centre: new THREE.Matrix4().makeTranslation(-mid.x, -mid.y, -mid.z) };
+      }
+    }
+    this.helmets.set(model, out);
+    return out;
+  }
+  private readonly helmets = new Map<number, { index: THREE.BufferAttribute; centre: THREE.Matrix4 } | null>();
+
+  /** The head loads knocked off people (wasm/accra-phys traffic.rs drop_loads), each drawn with its person's own model
+   *  under an index of its load's triangles alone, so only those few dozen vertices are run: the head bone's row
+   *  turns and places the load where its body is (the record and the mesh at the body's centre). Its look is its
+   *  person's, taken when it falls. True when any was drawn. */
+  private drawLoads(p: Float32Array, c: Float32Array, f: number): boolean {
+    const n = c[S.nBox], ox = c[S.ox], oy = c[S.oy], pox = p[S.ox], poy = p[S.oy], r = this.rec, live = this.live, w = this.width;
+    let j = 0;
+    this.droppedSeen.clear();
+    for (let i = 0; i < n && j < LOADS; i++) {
+      const o = BOX_OFF + i * BOX_REC;
+      if (c[o + 7] !== KIND_LOAD) continue;
+      const slot = c[o + 8], variant = c[o + 9], id = c[o + 10], skel = c[o + 11];
+      this.droppedSeen.add(id);
+      let d = this.dropped.get(id);
+      if (!d) {
+        // (the person it fell from is in this snapshot: it fell this step)
+        d = { look: 0, look2: 1, cloth: new Float32Array(8) };
+        let po = -1;
+        for (let k = 0; k < c[S.nChr]; k++) if (c[CHR_OFF + k * CHR_REC + 8] === slot && c[CHR_OFF + k * CHR_REC + 9] > 0.5) { po = CHR_OFF + k * CHR_REC; break; }
+        if (po >= 0) { d.look = c[po + 10]; d.look2 = c[po + 11] || 1; d.cloth.set(c.subarray(po + 12, po + 20)); }
+        else { const l = this.lookOf(variant); d.look = l[1]; d.look2 = l[2] || 1; d.cloth.set(l.subarray(4, 12)); }
+        d.look = (d.look | LOOK_LOAD) >>> 0;
+        this.dropped.set(id, d);
+      }
+      const k = CHR_CAP + j;
+      const m = this.loadMeshFor(j, variant);
+      if (!m) continue;
+      j++;
+      // where it is: the same body in the previous snapshot (by its number), else where it is now
+      this.v1.set(c[o] + ox, c[o + 1], c[o + 2] - oy);
+      this.q1.set(c[o + 3], c[o + 4], c[o + 5], c[o + 6]);
+      let q = -1;
+      for (let i2 = 0; i2 < p[S.nBox]; i2++) { const o2 = BOX_OFF + i2 * BOX_REC; if (p[o2 + 7] === KIND_LOAD && p[o2 + 10] === id) { q = o2; break; } }
+      if (q >= 0) {
+        this.v0.set(p[q] + pox, p[q + 1], p[q + 2] - poy).lerp(this.v1, f);
+        this.q0.set(p[q + 3], p[q + 4], p[q + 5], p[q + 6]).slerp(this.q1, f);
+      } else { this.v0.copy(this.v1); this.q0.copy(this.q1); }
+      m.matrix.makeTranslation(this.v0.x, this.v0.y, this.v0.z);
+      m.matrixWorldNeedsUpdate = true;
+      m.visible = true;
+      // the head bone's row: the load's rest centre turned by its body, about the mesh's origin (its body's centre)
+      const e = this.rot.makeRotationFromQuaternion(this.q0).elements, b = this.loadBox, bo = variant * 6;
+      const cx = b[bo], cy = b[bo + 1], cz = b[bo + 2];
+      const tx = -(e[0] * cx + e[4] * cy + e[8] * cz), ty = -(e[1] * cx + e[5] * cy + e[9] * cz), tz = -(e[2] * cx + e[6] * cy + e[10] * cz);
+      const row = k * w * 4, h = row + HEAD * 12;
+      live[h] = e[0]; live[h + 1] = e[4]; live[h + 2] = e[8]; live[h + 3] = tx;
+      live[h + 4] = e[1]; live[h + 5] = e[5]; live[h + 6] = e[9]; live[h + 7] = ty;
+      live[h + 8] = e[2]; live[h + 9] = e[6]; live[h + 10] = e[10]; live[h + 11] = tz;
+      if (skel > 0) { const t = row + (NB * 3 + (skel - 1) * NB + HEAD) * 4; live[t] = tx; live[t + 1] = ty; live[t + 2] = tz; live[t + 3] = 0; }
+      // its record, as a person's: at the origin, unturned, the live row its clip
+      const t = (PED_AT + k * 6) * 4, clip = k + skel * this.frames;
+      r.fill(0, t, t + 8);
+      r[t + 8] = clip; r[t + 9] = 1; r[t + 10] = 0; r[t + 11] = 0;
+      r[t + 12] = clip; r[t + 13] = d.look; r[t + 14] = d.look2; r[t + 15] = -1e6;
+      r.set(d.cloth, t + 16);
+    }
+    for (let i = j; i < LOADS; i++) { const m = this.loadMesh[i]; if (m) m.visible = false; }
+    if (this.dropped.size > this.droppedSeen.size) for (const id of this.dropped.keys()) if (!this.droppedSeen.has(id)) this.dropped.delete(id);
+    return j > 0;
+  }
+
+  /** the mesh drawing load `j` (record CHR_CAP + j) of variant `variant`: its person's nearest level, its load's
+   *  triangles alone (made once a variant and kept: the alias shares the street's vertex buffers, which disposing it
+   *  would release) */
+  private loadMeshFor(j: number, variant: number): THREE.Mesh | null {
+    const kit = this.kit, ppl = kit.ppl;
+    const levels = ppl?.lods[variant];
+    if (!ppl || !kit.person || !levels) return null;
+    const level = levels[3] ? 3 : levels[0] ? 0 : levels[1] ? 1 : 2;
+    const g = levels[level];
+    if (!g || !g.index) return null;
+    const key = (variant * LOADS + j) * 4 + level;
+    let geom = this.loadGeom.get(key);
+    if (geom === undefined) {
+      let ix = this.loadIdx.get(variant * 4 + level);
+      if (ix === undefined) {
+        const ra = g.attributes.aRA.array as Uint8Array, hair = g.attributes.aHair.array as Uint16Array, idx = g.index.array as ArrayLike<number>;
+        const on = (i: number) => ra[i * 4 + 2] === LOAD_BIT && !hairData(hair[i]);
+        const keep: number[] = [];
+        for (let t = 0; t + 2 < idx.length; t += 3) if (on(idx[t]) && on(idx[t + 1]) && on(idx[t + 2])) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+        ix = keep.length ? new THREE.BufferAttribute(new Uint16Array(keep), 1) : null;
+        this.loadIdx.set(variant * 4 + level, ix);
+      }
+      geom = ix ? alias(g, PED_AT + (CHR_CAP + j) * 6) : null;
+      if (geom && ix) { geom.setIndex(ix); geom.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.6); }
+      this.loadGeom.set(key, geom);
+    }
+    if (!geom) return null;
+    const ml = level === 3 ? 0 : level, mk = `${ml}false`;
+    let mat = this.pedMat.get(mk);
+    if (!mat) { mat = kit.person(this.u, this.liveTex, ml, false); this.pedMat.set(mk, mat); }
+    let m = this.loadMesh[j];
+    if (!m) { m = this.mesh(`load${j}`, geom, mat); this.loadMesh[j] = m; }
+    else if (m.geometry !== geom) m.geometry = geom;
+    return m;
   }
 
   /** the furniture knocked loose: its own model (its renderer's), placed by its body, its base under the body's centre */
@@ -424,12 +736,6 @@ export class GameDraw {
 
   /** a vehicle's dented vertices and normals (wasm/accra-phys damage.rs) into its own copy of its model, and what of
    *  its lamps and windows is broken */
-  /** someone got into the vehicle in `slot` or out of it: its driver's door (the front left) swings open and shuts */
-  door(slot: number, out: boolean): void {
-    if (slot >= PANEL_CAP) return;
-    this.doorAt[slot] = performance.now();
-    this.doorOut[slot] = out ? 1 : 0;
-  }
 
   /** the vehicle in `slot` knocked at (x, y, z) (three.js world) by `dv` m/s: at either end, that bumper's half drops,
    *  further the harder it was, and comes off from 9 m/s; it stays so while the vehicle is the game's */
@@ -446,7 +752,6 @@ export class GameDraw {
   private shutPanels(slot: number): void {
     if (slot >= PANEL_CAP) return;
     this.panels.fill(0, slot * 16, slot * 16 + 16);
-    this.doorAt[slot] = -1e9;
   }
 
   dent(slot: number, model: number, pos: Float32Array, nrm: Float32Array, broken?: Uint8Array): void {

@@ -44,6 +44,12 @@ pub struct Moves {
     /// on hands and knees (a loop, played backwards to back up), and on hands and feet up a steep slope
     pub crawl: Option<usize>,
     pub scramble: Option<usize>,
+    /// into the driver's seat and out of it (board.rs), with where in each the door opens, the body goes between the
+    /// ground and the seat and the door shuts (from and to, parts of it: moves_bake.mjs marks)
+    pub car_in: Option<(usize, [f32; 6])>,
+    pub car_out: Option<(usize, [f32; 6])>,
+    /// up a ladder a rung at a time, facing it (a loop that rises: board.rs climbs a truck's steps by it)
+    pub ladder: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -61,6 +67,8 @@ pub enum State {
 const RADIUS: f32 = 0.3;
 const HALF: f32 = 0.6;
 const GETUP: f32 = 1.1;
+/// seconds a pose handed over (ease_from: out of a vehicle by its clip) takes to blend into the clips' own
+const EASE: f32 = 0.4;
 /// the capsule rides this far over the ground (the controller's skin)
 const LIFT: f32 = 0.02;
 /// The pose follows the body, but no blend turns over faster than this (s): between two gaits, or standing and the walk.
@@ -69,9 +77,31 @@ const LIFT: f32 = 0.02;
 /// 10 to 19 m/s (examples/person.rs bones; 25 Oct 2026). From a sprint to standing the pose is at most 0.6 s behind the
 /// body (four blends), as long as the body takes to stop
 const FADE: f32 = 0.15;
-/// the root it is drawn about follows the capsule's height over this (s): the controller lets the capsule ride 2 to 3 cm
-/// low while it walks and lifts it back in one step when it stops, and steps it up a kerb in one; the whole body hopped
+/// the root it is drawn about follows the capsule's height over this (s) when its feet are not on the ground (a jump, a
+/// fall): the controller lets the capsule ride 2 to 3 cm low while it walks and lifts it back in one step when it stops
 const ROOT_T: f32 = 0.05;
+/// Its feet on the ground (feet): each foot's ground is probed at its ankle and a toe's length ahead (TOE, m), a foot
+/// in the air looking further ahead (SWING m, and LOOK s of how fast it swings, at most AHEAD m) so it is over a kerb's edge
+/// before it gets there; that ground eases up over FOOT_UP s and down over FOOT_DOWN s; a probe reaches REACH m above
+/// and below the capsule's feet. The weight is on the lower foot of the clip's, shared while the two are within
+/// STANCE_DY m of each other. The stepping fades in and out over IK_FADE s (off the ground, on all fours, a whole-body
+/// gesture: off).
+const TOE: f32 = 0.12;
+const SWING: f32 = 0.08;
+const LOOK: f32 = 0.06;
+const AHEAD: f32 = 0.4;
+const FOOT_UP: f32 = 0.03;
+const FOOT_DOWN: f32 = 0.06;
+const REACH: f32 = 0.5;
+const STANCE_DY: f32 = 0.06;
+const IK_FADE: f32 = 0.1;
+/// a foot in the air is taken to land within this (s); one put down keeps the ground it was put on while it slides less
+/// than LATCH (m) from where it was put
+const LAND_T: f32 = 0.15;
+const LATCH: f32 = 0.06;
+/// the hips go up or down a step no faster than VMAX + VMAX_K x the pace (m/s)
+const VMAX: f32 = 0.8;
+const VMAX_K: f32 = 0.35;
 // The highest step walked up without a thought (0.4 m: a kerb, Accra's run 12 to 25 cm and more over a drain; the
 // controller's own step-up let 20 cm stop a walk for 2 s and 25 cm for good, examples/climb.rs), the jump (3.7 m/s:
 // 0.7 m up, 0.75 s in the air), a hard landing's speed, the slope past which the hands come down (27 degrees) and how
@@ -134,6 +164,8 @@ pub struct Character {
     fall_v: f32,
     leap: Option<(usize, f32, f32)>,
     leap_t: f32,
+    /// off the ground by a jump (Space), not by walking off something: the air's clips from the start
+    jumped: bool,
     /// a hard landing played (s into it; < 0 none)
     land: f32,
     /// crawling (Ctrl), and how much of the pose is on all fours (crawling, or a steep climb with the hands)
@@ -144,8 +176,25 @@ pub struct Character {
     climb: f32,
     /// just stepped up: held at the step's height until it is over its top (s left), not snapped back down its face
     perch: f32,
+    /// its feet on the ground (feet): each foot's ground and where it may land (physics y, eased), where each ankle was
+    /// along the ground and how high the clip had it last step (how fast it swings and falls), and how much the stepping
+    /// applies (0 .. 1)
+    foot_g: [f32; 2],
+    land_g: [f32; 2],
+    foot_w: [Vector; 2],
+    foot_up: [f32; 2],
+    /// where each foot was put down (along the ground; None: in the air)
+    foot_at: [Option<Vector>; 2],
+    ik_w: f32,
     /// getting up by a clip: which, and how far through (s)
     rise: Option<Gesture>,
+    /// on its feet from a pose it was handed (ease_from, in `from`): the seconds of blending left
+    ease: f32,
+    /// killed (lib.rs injure, run_over): down for good, limp, never getting up
+    pub dead: bool,
+    /// how badly it bleeds once it lies still (0 none .. 1), and whether that blood has been told (EV_BLOOD)
+    pub bleed: f32,
+    pub bled: bool,
 }
 
 impl Character {
@@ -200,6 +249,7 @@ impl Character {
             stroll: Vector::ZERO,
             ground_n: Vector::Y,
             air: 0.0,
+            jumped: false,
             lift: 0.0,
             fall_v: 0.0,
             leap: None,
@@ -210,7 +260,17 @@ impl Character {
             fours_phase: 0.0,
             climb: 0.0,
             perch: 0.0,
+            foot_g: [at.y; 2],
+            land_g: [at.y; 2],
+            foot_w: [at; 2],
+            foot_up: [0.0; 2],
+            foot_at: [None; 2],
+            ik_w: 0.0,
             rise: None,
+            ease: 0.0,
+            dead: false,
+            bleed: 0.0,
+            bled: false,
         }
     }
 
@@ -227,6 +287,7 @@ impl Character {
         }
         self.vel.y = get(T::JumpV);
         self.lift = JUMP_LIFT;
+        self.jumped = true;
         self.grounded = false;
         self.air = 0.0;
         self.fall_v = 0.0;
@@ -255,6 +316,14 @@ impl Character {
     pub fn shift(&mut self, d: Vector) {
         self.pos += d;
         self.root += d;
+        for k in 0..2 {
+            self.foot_g[k] += d.y;
+            self.land_g[k] += d.y;
+            self.foot_w[k] += Vector::new(d.x, 0.0, d.z);
+            if let Some(a) = self.foot_at[k].as_mut() {
+                *a += Vector::new(d.x, 0.0, d.z);
+            }
+        }
         for g in [&mut self.gesture, &mut self.queued].into_iter().flatten() {
             if let Some(at) = g.at.as_mut() {
                 *at += d;
@@ -321,11 +390,17 @@ impl Character {
                         }
                     }
                 }
+                // (a pose handed over, blended into the clips' own)
+                if self.state == State::Animated && self.ease > 0.0 {
+                    self.ease -= DT;
+                    let w = 1.0 - (self.ease / EASE).max(0.0);
+                    let mut l = self.from;
+                    blend(&mut l, &self.local, w * w * (3.0 - 2.0 * w));
+                    self.local = l;
+                }
                 anim.fk(&self.local, self.skel, &mut self.pose);
-                // (a cut, where the record jumps anyway, puts it there at once)
-                let y = if self.cut { self.pos.y } else { self.root.y + (self.pos.y - self.root.y) * (DT / ROOT_T).min(1.0) };
-                self.root = Vector::new(self.pos.x, y, self.pos.z);
                 self.yaw = self.heading;
+                self.feet(ph, anim, gaits);
                 self.plant(ph, anim, gaits);
             }
             State::Down => self.down(ph, anim, gaits),
@@ -384,6 +459,119 @@ impl Character {
         self.shown = true;
     }
 
+    /// Getting into a vehicle or out of it (board.rs), drawn between standing and the seat's pose (`s`: 0 standing, 1
+    /// seated), the trunk and neck bent forward by `duck` (rad) to clear the door's frame, its hips at `hip` (physics)
+    /// and the whole turned as `turn` (the model's axes in the world), as sit draws it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn board_pose(&mut self, anim: &Anim, g: &Gaits, seat: &Local, s: f32, duck: f32, hip: Vector, turn: Rotation) {
+        let mut l = Local::default();
+        anim.sample(g.idle, 0.0, &mut l);
+        blend(&mut l, seat, s);
+        for (b, k) in [(SPINE, 0.45), (CHEST, 0.35), (NECK, 0.2)] {
+            l.rot[b] = (Rotation::from_rotation_x(duck * k) * l.rot[b]).normalize();
+        }
+        let f = turn * Vector::Z;
+        let yaw = f.x.atan2(f.z);
+        let about = Rotation::from_rotation_y(yaw);
+        l.rot[HIPS] = (about.inverse() * turn * l.rot[HIPS]).normalize();
+        self.local = l;
+        anim.fk(&self.local, self.skel, &mut self.pose);
+        self.yaw = yaw;
+        self.root = hip - about * self.pose.pos[HIPS];
+        self.shown = true;
+    }
+
+    /// Getting in or out by a clip (board.rs): drawn in `l` (its hips' turn about the seat pose's frame, its hips' joint
+    /// at the rig's x and z), the whole turned as `turn` (the model's axes in the world, as sit has it), its hips over
+    /// `hip` (physics x and z) and its root at height `root_y`.
+    pub fn pose_at(&mut self, anim: &Anim, l: &Local, turn: Rotation, hip: Vector, root_y: f32) {
+        let f = turn * Vector::Z;
+        let yaw = f.x.atan2(f.z);
+        let about = Rotation::from_rotation_y(yaw);
+        self.local = *l;
+        self.local.rot[HIPS] = (about.inverse() * turn * l.rot[HIPS]).normalize();
+        anim.fk(&self.local, self.skel, &mut self.pose);
+        self.yaw = yaw;
+        let h = about * self.pose.pos[HIPS];
+        self.root = Vector::new(hip.x - h.x, root_y, hip.z - h.z);
+        self.shown = true;
+    }
+
+    /// On its feet (after seat), starting from the pose it is drawn in now, blended into the clips' own over EASE: the
+    /// end of a clip played by board.rs.
+    pub fn ease_from(&mut self) {
+        let mut l = self.local;
+        l.rot[HIPS] = (Rotation::from_rotation_y(self.heading).inverse() * Rotation::from_rotation_y(self.yaw) * l.rot[HIPS]).normalize();
+        self.from = l;
+        self.ease = EASE;
+    }
+
+    /// On a bicycle and drawn there (ride.rs): the seat's pose (`seat`, as sit has it) with the trunk bent forward by
+    /// `lean` (rad, shared as `shares` says, the neck and head taking `look` of it back to look ahead), blended from the
+    /// standing idle by `s` (0 .. 1: getting on, turning from `from_yaw`, the way they stood), its hips at `hip` (physics)
+    /// and the whole turned as the bike is (`turn`: the model's axes in the world, its lean among them). The feet and
+    /// hands go on after (foot_to, reach).
+    #[allow(clippy::too_many_arguments)]
+    pub fn ride(&mut self, anim: &Anim, g: &Gaits, seat: &Local, lean: f32, shares: [(usize, f32); 3], look: f32, hip: Vector, turn: Rotation, s: f32,
+        from_yaw: f32) {
+        let mut l = *seat;
+        for (b, k) in shares {
+            l.rot[b] = (Rotation::from_rotation_x(lean * k) * l.rot[b]).normalize();
+        }
+        for (b, k) in [(NECK, 0.5), (HEAD, 0.5)] {
+            l.rot[b] = (Rotation::from_rotation_x(-lean * look * k) * l.rot[b]).normalize();
+        }
+        if s < 1.0 {
+            let mut st = Local::default();
+            anim.sample(g.idle, 0.0, &mut st);
+            blend(&mut st, &l, s);
+            l = st;
+        }
+        let f = turn * Vector::Z;
+        let yaw = f.x.atan2(f.z);
+        let about = Rotation::from_rotation_y(yaw);
+        l.rot[HIPS] = (about.inverse() * turn * l.rot[HIPS]).normalize();
+        self.local = l;
+        anim.fk(&self.local, self.skel, &mut self.pose);
+        // (getting on: from the way they stood to the bike's, the shorter way round)
+        let d = (yaw - from_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        self.yaw = if s < 1.0 { from_yaw + d * s } else { yaw };
+        self.root = hip - Rotation::from_rotation_y(self.yaw) * self.pose.pos[HIPS];
+        self.shown = true;
+    }
+
+    /// A foot (its ankle) put on `target` (physics) as much as `w` says (0 .. 1), as reach puts a hand: on a pedal
+    pub fn foot_to(&mut self, right: bool, target: Vector, w: f32) {
+        if w <= 0.0 {
+            return;
+        }
+        let (a, b, c) = if right { (THIGH_R, SHIN_R, FOOT_R) } else { (THIGH_L, SHIN_L, FOOT_L) };
+        let at = Rotation::from_rotation_y(self.yaw).inverse() * (target - self.root);
+        let now = self.pose.pos[c];
+        leg_ik(&mut self.pose, a, b, c, now.lerp(at, w.min(1.0)));
+    }
+
+    /// A hand put on `target` (physics) as much as `w` says (0 .. 1): two-bone IK of the arm about the pose as it is
+    /// drawn now (after step, sit or board_pose); the hand keeps its turn. `right`: the right hand.
+    pub fn reach(&mut self, right: bool, target: Vector, w: f32) {
+        if w <= 0.0 {
+            return;
+        }
+        let (a, b, c) = if right { (UARM_R, FARM_R, HAND_R) } else { (UARM_L, FARM_L, HAND_L) };
+        let at = Rotation::from_rotation_y(self.yaw).inverse() * (target - self.root);
+        let now = self.pose.pos[c];
+        leg_ik(&mut self.pose, a, b, c, now.lerp(at, w.min(1.0)));
+        if right {
+            // (the phone's bone rides the right hand: folded away, it goes where the hand goes)
+            self.pose.pos[PROP] = self.pose.pos[HAND_R];
+        }
+    }
+
+    /// where its hips are drawn now (physics)
+    pub fn hips(&self) -> Vector {
+        self.root + Rotation::from_rotation_y(self.yaw) * self.pose.pos[HIPS]
+    }
+
     /// on its feet: the controller moves the capsule, the clips follow the speed; `carry` a gesture's own move this
     /// step (physics)
     fn walk(&mut self, ph: &mut Phys, anim: &Anim, g: &Gaits, want: Vector, carry: Vector) {
@@ -416,6 +604,10 @@ impl Character {
         let filter = QueryFilter::default().exclude_rigid_body(self.body).groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP | G_VEHICLE | G_TRAFFIC | G_PEDS));
         let asked = v * DT + carry;
         self.ctrl.max_slope_climb_angle = get(T::ClimbMax).to_radians();
+        // (the controller's own step-up no higher than step_up's: anything higher is a jump, Space's)
+        if let Some(a) = self.ctrl.autostep.as_mut() {
+            a.max_height = CharacterLength::Absolute(get(T::Step));
+        }
         self.ctrl.min_slope_slide_angle = self.ctrl.max_slope_climb_angle + 5f32.to_radians();
         let mv = {
             let qp = ph.w.query_pipeline_with_filter(filter);
@@ -475,6 +667,7 @@ impl Character {
             }
             self.air = 0.0;
             self.fall_v = 0.0;
+            self.jumped = false;
         }
         if let Some(b) = ph.w.bodies.get_mut(self.body) {
             b.set_next_kinematic_translation(self.pos + Vector::new(0.0, HALF + RADIUS, 0.0));
@@ -594,7 +787,8 @@ impl Character {
                     }
                 }
             }
-            if !shown && self.air > 0.15 {
+            // (walked off a kerb or a step: not a fall to look like one; the feet step down it)
+            if !shown && self.air > 0.15 && (self.jumped || self.fall_v > get(T::FallPose)) {
                 match g.moves.falling {
                     Some(c) => {
                         let len = anim.clips.get(c).map(|k| k.len.max(1) as f32 / 30.0).unwrap_or(1.0);
@@ -659,6 +853,114 @@ impl Character {
         (rise > 0.02 && rise <= step && hit.normal.y > 0.7).then_some(rise + 0.02)
     }
 
+    /// Where it is drawn, and its feet on the ground while it moves. The capsule goes up a kerb in a single step (the
+    /// controller's step-up, or step_up's) and drops off one as fast; drawn about it, the whole body hopped up and down
+    /// and the feet hung over the road or sank into the kerb (examples/kerbstep.rs). So each foot is put on the ground
+    /// under it by two-bone IK, as high over it as the clip has it over the level, and the hips go with the ground under
+    /// the foot that carries the weight: up a kerb the leading foot lands on top with its knee bent, and the body rises
+    /// as the weight goes onto it, over a part of a stride (foot.stepRise); the trailing foot swings up after it. A step
+    /// down is the same backwards. Standing still, plant does the feet.
+    fn feet(&mut self, ph: &Phys, anim: &Anim, g: &Gaits) {
+        let own = self.gesture.as_ref().filter(|g| g.mv.whole).map(|g| g.weight()).unwrap_or(0.0);
+        let on_ground = self.state == State::Animated && self.grounded && self.air <= 0.0 && self.leap.is_none() && self.land < 0.0;
+        let want = if on(T::FootIk) && on_ground { (1.0 - self.fours) * (1.0 - own) } else { 0.0 };
+        self.ik_w = if self.cut { want } else { self.ik_w + (want - self.ik_w).clamp(-DT / IK_FADE, DT / IK_FADE) };
+        let turn = Rotation::from_rotation_y(self.yaw);
+        let speed = Vector::new(self.vel.x, 0.0, self.vel.z).length();
+        let mut target = self.pos.y;
+        // (no higher than a foot can reach down to its ground: as far as the clip has it lifted)
+        let mut cap = f32::MAX;
+        // (standing still, plant has the feet: this hands them over to it as the pace falls, and costs nothing standing)
+        let ik = self.ik_w * (self.pace / 0.6).min(1.0);
+        if ik > 0.0 {
+            let rest = self.stance(anim, g).map(|s| s.y);
+            let fwd = turn * Vector::Z;
+            let filter = QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)).exclude_sensors();
+            let top = self.pos.y + REACH;
+            let probe = |p: Vector| {
+                ph.w.cast_ray_and_get_normal(&Ray::new(Vector::new(p.x, top, p.z), -Vector::Y), 2.0 * REACH, true, filter)
+                    .filter(|(_, h)| h.normal.y > 0.5)
+                    .map(|(_, h)| top - h.time_of_impact)
+            };
+            let mut lift = [0.0f32; 2];
+            for (k, f) in [FOOT_L, FOOT_R].into_iter().enumerate() {
+                let a = self.pose.pos[f];
+                let w = Vector::new(self.pos.x, 0.0, self.pos.z) + turn * Vector::new(a.x, 0.0, a.z);
+                // (in the air: ahead of itself by how fast it swings forward, and coming down, where it will land: as far
+                // on as it swings in the time its height takes to fall)
+                let up = a.y - rest[k];
+                lift[k] = up;
+                let air = up > 0.02 && !self.cut;
+                let (fv, fall) = if air { (((w - self.foot_w[k]).dot(fwd) / DT).max(0.0), (self.foot_up[k] - up) / DT) } else { (0.0, 0.0) };
+                self.foot_w[k] = w;
+                self.foot_up[k] = up;
+                let (ga, gt) = (probe(w), probe(w + fwd * (TOE + if air { SWING + (fv * LOOK).min(AHEAD) } else { 0.0 })));
+                let (ga, gt) = (ga.or(gt).unwrap_or(self.pos.y), gt.or(ga).unwrap_or(self.pos.y));
+                // it stands on the higher of the two (no toe in a kerb's face); planted, it keeps its ground unless that
+                // rises (the clip's foot slides a centimetre or two: off a kerb's edge it fell 15 cm); in the air it may
+                // land lower
+                let mut gnd = ga.max(gt);
+                if air || self.cut {
+                    self.foot_at[k] = None;
+                } else if up < 0.01 {
+                    let at = *self.foot_at[k].get_or_insert(w);
+                    if (w - at).length_squared() < LATCH * LATCH {
+                        gnd = gnd.max(self.foot_g[k]);
+                    }
+                }
+                let land = if air {
+                    let t = if fall > 0.05 { (up / fall).min(LAND_T) } else { LAND_T };
+                    gnd.min(probe(w + fwd * (TOE + (fv * t).min(2.0 * AHEAD))).unwrap_or(gnd)).min(ga)
+                } else { gnd };
+                let ease = |x: f32, to: f32| if self.cut { to } else { x + (to - x) * (DT / if to > x { FOOT_UP } else { FOOT_DOWN }).min(1.0) };
+                self.foot_g[k] = ease(self.foot_g[k], gnd);
+                self.land_g[k] = ease(self.land_g[k], land);
+                cap = cap.min(self.land_g[k] + up.max(0.0));
+            }
+            // the weight: on the lower foot of the clip's, shared while both are down
+            let x = (0.5 + (lift[1] - lift[0]) / STANCE_DY).clamp(0.0, 1.0);
+            let wl = x * x * (3.0 - 2.0 * x);
+            let stance = self.foot_g[0] * wl + self.foot_g[1] * (1.0 - wl);
+            target += (stance - self.pos.y) * ik;
+        } else {
+            self.foot_g = [self.pos.y; 2];
+            self.land_g = self.foot_g;
+            self.foot_at = [None; 2];
+        }
+        // the hips rise or drop over part of a stride's length along the ground (off the ground, quickly), and never stay
+        // higher than a foot can reach down to its ground: stepping down, the leg that stays bends as the other reaches
+        let tau = ROOT_T + ((get(T::StepRise) / speed.max(0.5)).clamp(ROOT_T, 0.25) - ROOT_T) * self.ik_w;
+        let y = if self.cut { target } else { self.root.y + (target - self.root.y) * (DT / tau).min(1.0) };
+        let y = if ik > 0.0 { y.min(self.pos.y + (cap - self.pos.y) * ik) } else { y };
+        // (and no faster than a person's hips go up or down a step at that pace: 1.3 m/s at a walk, 2.6 at a sprint;
+        // a foot that cannot reach as far meanwhile is left a little short)
+        let vmax = (VMAX + VMAX_K * speed) * DT;
+        let y = if self.cut || self.ik_w <= 0.0 { y } else { self.root.y + (y - self.root.y).clamp(-vmax, vmax) };
+        self.root = Vector::new(self.pos.x, y, self.pos.z);
+        if ik > 0.0 {
+            // each ankle on its own ground, as high over it as the clip has it over the level
+            for (k, (a, b, c)) in [(THIGH_L, SHIN_L, FOOT_L), (THIGH_R, SHIN_R, FOOT_R)].into_iter().enumerate() {
+                let now = self.pose.pos[c];
+                let dy = (self.foot_g[k] - self.root.y) * ik;
+                if dy.abs() > 1e-3 {
+                    leg_ik(&mut self.pose, a, b, c, now + Vector::new(0.0, dy, 0.0));
+                }
+            }
+        }
+    }
+
+    /// where the ankles stand when standing still (model space), from the idle's first frame
+    fn stance(&mut self, anim: &Anim, g: &Gaits) -> [Vector; 2] {
+        if self.stance.is_none() {
+            let mut l = Local::default();
+            anim.sample(g.idle, 0.0, &mut l);
+            let mut p = BonePose::default();
+            anim.fk(&l, self.skel, &mut p);
+            self.stance = Some([p.pos[FOOT_L], p.pos[FOOT_R]]);
+        }
+        self.stance.unwrap()
+    }
+
     /// Standing, the feet stay where they stand: the street-life clips sway the whole leg with the hips (their feet
     /// slide 7 to 28 cm), so each ankle is put back where the idle's first frame has it, on the ground under it (a kerb,
     /// a slope: the hips come down if a foot needs to reach lower), by two-bone IK, more the slower it goes.
@@ -670,14 +972,7 @@ impl Character {
         if w <= 0.0 || self.state != State::Animated {
             return;
         }
-        if self.stance.is_none() {
-            let mut l = Local::default();
-            anim.sample(g.idle, 0.0, &mut l);
-            let mut p = BonePose::default();
-            anim.fk(&l, self.skel, &mut p);
-            self.stance = Some([p.pos[FOOT_L], p.pos[FOOT_R]]);
-        }
-        let stance = self.stance.unwrap();
+        let stance = self.stance(anim, g);
         let turn = Rotation::from_rotation_y(self.yaw);
         let filter = QueryFilter::default().groups(groups(G_ALL, G_GROUND | G_BUILDING | G_PROP)).exclude_sensors();
         let mut drop = 0.0f32;
@@ -803,8 +1098,10 @@ impl Character {
         self.root = root;
         self.yaw = 0.0;
         self.pos = root;
-        // up again once it has lain still a while
-        if r.mode == Mode::Limp && r.time > get(T::GetUpWait) {
+        // up again once it has lain still a while (never, killed)
+        if self.dead {
+            r.dead = true;
+        } else if r.mode == Mode::Limp && r.time > get(T::GetUpWait) {
             self.get_up(ph, anim, g);
         } else if r.mode == Mode::Balance && r.time > get(T::StandOut) {
             // it stood the shove out
@@ -865,6 +1162,7 @@ impl Character {
         self.cut = true;
         self.pos = at;
         self.rise = rise;
+        self.ease = 0.0;
         self.air = 0.0;
         self.leap = None;
         self.land = -1.0;
@@ -887,6 +1185,7 @@ impl Character {
         self.gesture = None;
         self.queued = None;
         self.shown = false;
+        self.ease = 0.0;
         self.state = if seated { State::Seated } else { State::Animated };
         self.cut = true;
         if !seated {

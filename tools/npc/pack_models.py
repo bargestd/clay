@@ -643,7 +643,8 @@ def pack_vehicles() -> None:
         models.append({"name": c["name"], "role": c["role"], "weight": c["weight"], "title": c["title"], "len": round(c["len"], 3), "wid": round(c["wid"], 3),
                        "hgt": round(c["hgt"], 3), "lods": lods, "wheels": wheels, "cabin": c["cabin"]} | ({"mats": c["mats"]} if c.get("mats") else {})
                       | ({"lamps": lamps[c["name"]]} if lamps.get(c["name"]) else {}) | ({"off": 1} if c.get("off") else {})
-                      | ({"panels": c["panels"]} if c.get("panels") else {}) | ({"outlines": c["outlines"]} if c.get("outlines") else {}))
+                      | ({"panels": c["panels"]} if c.get("panels") else {}) | ({"outlines": c["outlines"]} if c.get("outlines") else {})
+                      | ({"steps": c["steps"]} if c.get("steps") else {}) | ({"grips": c["grips"]} if c.get("grips") else {}))
         if c.get("base"):
             # (the near level as it came, before the editor's operations on its triangles and its plates: the editor's
             # own copy, in a file the game never fetches: src/editor/vehiclePreview.ts)
@@ -651,6 +652,16 @@ def pack_vehicles() -> None:
             put(c["name"], 0, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lb, [], True, near_e, pan=d.get("pan"))
             models[-1]["base"] = lb[0] | {"e": 1}
         print(f"  {c['name']} ({c['role']}) {c['len']:.2f} x {c['wid']:.2f} x {c['hgt']:.2f} m, triangles {[l['ni'] // 3 for l in lods]}", file=sys.stderr)
+    # the bicycles (tools/npc/bikes.py), after the cars: a near and a middle level each, the role `bicycle` (the street's
+    # slots play them as okadas it never spawns, weight 0: src/npc/assets.ts), and the rider's places
+    import bikes
+    for c in bikes.bikes():
+        lods, wheels = [], []
+        for level, d in enumerate(c["levels"]):
+            put(c["name"], level, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lods, wheels, True,
+                pan=d.get("pan"))
+        models.append({"name": c["name"], "role": c["role"], "weight": c["weight"], "title": c["title"], "len": round(c["len"], 3), "wid": round(c["wid"], 3),
+                       "hgt": round(c["hgt"], 3), "lods": lods, "wheels": wheels, "cabin": c["cabin"], "bike": c["bike"]})
     # (each file written whole beside its old one and put in its place, so a page loading the vehicles meanwhile reads
     # the old file or the new, never half of one: the editor packs them while the game runs, tools/vite.world.ts)
     def whole(name: str, data: bytes) -> None:
@@ -819,6 +830,116 @@ def phone_vertices(src: bytes, L: dict) -> tuple[np.ndarray, np.ndarray]:
     return v, remap[tri].reshape(-1)
 
 
+# ---- the phone, held (Kobina, 30 Oct 2026: "holding phones hold them awkwardly"). The rig has no fingers, so a hold is
+# the hand's angle and the phone's place in it. spiderbench's phone rode the prop bone where his own model had it, and
+# Mixamo's texting walks turned the hand with it: on these people it lay across an open palm like a ruler, stood edge-on
+# between two flat hands, or showed its back to the eyes (pictures: docs/worklog/game-session.md). Now it lies in each
+# model's own right palm in the rest pose (along the fingers, its screen out of the palm: phone_in_palm), and in the
+# clips that hold it each holding hand is turned about its own length until its palm, and so the screen, faces the eyes,
+# the forearm taking half the turn (grip_phones). The other clips fold the phone away as before.
+#: the clips that hold the phone, and the hands that hold it (the phone is in the right; the left is turned with it)
+PHONE_CLIPS = {"walkPhone": ("handR", "handL"), "walkPhoneF": ("handR",), "phone": ("handR",)}
+#: the phone's middle this far from the palm's middle towards the fingers (m), and the most a hand is turned (rad)
+PHONE_IN = 0.02
+PHONE_TURN = 1.75
+#: the eyes from the head's joint in the rest pose (m: up, forward)
+EYES = np.array([0.0, 0.09, 0.09])
+
+
+def hand_frame(v: np.ndarray, h: np.ndarray, hand: int, fore: int, ref: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A hand's rest frame from a model's own vertices (`h` its joints): its way to the fingers (from its forearm's joint
+    to its own), its palm's normal (the hand's thinnest way across that, on the side of its PALM vertices; or `ref`, the
+    rig's, for a model in the rig's rest pose whose hand is not flat: a Sketchfab woman's relaxed fingers made her
+    thinnest way run across her palm's edge) and the middle of its palm's surface."""
+    from people import rig
+    d = h[hand] - h[fore]
+    d = d / np.linalg.norm(d)
+    on = (v["si"][:, 0] == hand) & (v["sw"][:, 0] > 200)
+    P = v["p"][on].astype(np.float64)
+    c = P.mean(0)
+    Q = P - c
+    Q -= np.outer(Q @ d, d)
+    if ref is not None:
+        n = ref - d * (ref @ d)
+        return d, n / np.linalg.norm(n), c + n / np.linalg.norm(n) * np.percentile(Q @ (n / np.linalg.norm(n)), 90)
+    e1 = np.cross(d, [0.0, 1.0, 0.0])
+    e1 = e1 / np.linalg.norm(e1)
+    e2 = np.cross(d, e1)
+    x, y = Q @ e1, Q @ e2
+    _, U = np.linalg.eigh(np.array([[x @ x, x @ y], [x @ y, y @ y]]))
+    n = U[0, 0] * e1 + U[1, 0] * e2
+    palm = on & (v["reg"] == rig.PALM)
+    if palm.any() and (v["p"][palm].mean(0) - c) @ n < 0:
+        n = -n
+    return d, n, c + n * np.percentile(Q @ n, 90)
+
+
+def phone_in_palm(pv: np.ndarray, d: np.ndarray, n: np.ndarray, palm: np.ndarray) -> np.ndarray:
+    """the phone's vertices (phone_vertices) moved to lie in a palm (hand_frame): along the fingers, its back on the
+    palm, its screen out of it"""
+    from people import rig
+    p = pv["p"].astype(np.float64)
+    c = (p.min(0) + p.max(0)) / 2
+    Q = p - c
+    _, U = np.linalg.eigh(Q.T @ Q)                              # its thin way, its width, its length
+    t, a = U[:, 0], U[:, 2]
+    if (p[pv["reg"] == rig.SCREEN].mean(0) - c) @ t < 0:
+        t = -t
+    along = d - n * (d @ n)
+    along /= np.linalg.norm(along)
+    R = np.stack([along, np.cross(n, along), n], 1) @ np.stack([a, np.cross(t, a), t], 1).T
+    out = pv.copy()
+    out["p"] = (Q @ R.T + palm + n * (np.abs(Q @ t).max() + 0.003) + along * PHONE_IN).astype(np.float32)
+    out["n"] = np.round(np.clip((pv["n"].astype(np.float64) / 127) @ R.T, -1, 1) * 127)
+    return out
+
+
+def axis_turn(u: np.ndarray, a: float) -> np.ndarray:
+    """the turn by `a` radians about the unit axis `u`"""
+    K = np.array([[0, -u[2], u[1]], [u[2], 0, -u[0]], [-u[1], u[0], 0]])
+    return np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * (K @ K)
+
+
+def grip_phones(rows: np.ndarray, clips: list[dict], palms: dict) -> np.ndarray:
+    """In the clips that hold the phone (PHONE_CLIPS), each holding hand turned about its own length until its palm
+    (`palms`: the rig's rest way to the fingers and palm normal by hand) faces the eyes, as much as PHONE_TURN allows,
+    smoothed over the clip; the forearm takes half the turn about its own length (the wrist stays where it is) and the
+    prop bone, which carries the phone, goes with the right hand. `rows`: the rig's frames (bones x 12)."""
+    from people import rig
+    B, H = rig.B, rig.HEAD
+    f = rows.reshape(len(rows), len(H), 3, 4).astype(np.float64)
+    A, t = f[..., :3], f[..., 3]
+    P = np.einsum("fbij,bj->fbi", A, H) + t
+    head = B["head"]
+    for c in clips:
+        for hn in PHONE_CLIPS.get(c["name"], ()):
+            hb, fb = B[hn], B["forearm" + hn[-1]]
+            d0, n0 = palms[hn]
+            span = np.arange(c["row"], c["row"] + c["len"])
+            th = np.zeros(len(span))
+            for i, fr in enumerate(span):
+                d, n = A[fr, hb] @ d0, A[fr, hb] @ n0
+                u = P[fr, head] + A[fr, head] @ EYES - (P[fr, hb] + d * 0.08)
+                u -= d * (u @ d)
+                m = n - d * (n @ d)
+                th[i] = math.atan2(np.cross(m, u) @ d, m @ u)
+            th = np.unwrap(th)
+            k = np.ones(5) / 5
+            th = np.clip(np.convolve(np.concatenate([th[-2:], th, th[:2]]), k, "valid"), -PHONE_TURN, PHONE_TURN)
+            for i, fr in enumerate(span):
+                df = P[fr, hb] - P[fr, fb]
+                df /= np.linalg.norm(df)
+                A[fr, fb] = axis_turn(df, th[i] * 0.5) @ A[fr, fb]
+                t[fr, fb] = P[fr, fb] - A[fr, fb] @ H[fb]
+                A[fr, hb] = axis_turn(A[fr, hb] @ d0, th[i]) @ A[fr, hb]
+                t[fr, hb] = P[fr, hb] - A[fr, hb] @ H[hb]
+                if hn == "handR":
+                    pb = B["prop"]
+                    A[fr, pb] = A[fr, hb]
+                    t[fr, pb] = P[fr, hb] + A[fr, hb] @ (H[pb] - H[hb]) - A[fr, pb] @ H[pb]
+    return np.concatenate([A, t[..., None]], -1).reshape(len(rows), -1).astype(np.float32)
+
+
 def dog_vertices(src: bytes, L: dict) -> tuple[np.ndarray, np.ndarray]:
     nv = L["nv"]
     v = np.zeros(nv, VERTEX)
@@ -964,6 +1085,9 @@ def pack_people() -> None:
 
     walk_id = {c: k for k, c in enumerate(CLIPS)}
     variants = []
+    # (the rig's right hand's way to the fingers and palm normal, from the first built person: the clips' turns are
+    # worked out on it, and it says which side of a Sketchfab hand is its palm)
+    rig_palm, palm_ref = None, None
     for spec, meshes in build.variants():
         name, shape = spec["name"], LOADS.get(spec["name"])
         seat = None
@@ -971,7 +1095,13 @@ def pack_people() -> None:
         for k, m in enumerate(meshes):
             v, idx = person_vertices(m)
             seat = seat or crown(v)                              # one seat for the three levels, from the near one's head
+            # (the phone in the right palm, the near level's: one place for the three)
+            if k == 0:
+                frame = hand_frame(v, rig.HEAD, rig.B["handR"], rig.B["forearmR"])
+                if palm_ref is None:
+                    rig_palm, palm_ref = frame[:2], frame[1]
             pv, pi = phones[k]
+            pv = phone_in_palm(pv, *frame)
             v, idx = np.concatenate([v, pv]), np.concatenate([idx, pi + len(v)])
             if shape:
                 v, idx, n = with_load(v, idx, shape, k, seat)
@@ -995,13 +1125,12 @@ def pack_people() -> None:
             skeletons.append(h)
             skel = len(skeletons) - 1
         lods = []
-        hand = h[rig.B["handR"]] - rig.HEAD[rig.B["handR"]]
+        frame = hand_frame(person_vertices(meshes[0])[0], h, rig.B["handR"], rig.B["forearmR"], palm_ref)
         for k, m in enumerate(meshes):
             v, idx = person_vertices(m)
-            # the phone in this one's right hand (the close level has the near one's)
+            # the phone in this one's right palm (the close level has the near one's)
             pv, pi = phones[0 if k == 3 else k]
-            pv = pv.copy()
-            pv["p"] += hand.astype(np.float32)
+            pv = phone_in_palm(pv, *frame)
             v, idx = np.concatenate([v, pv]), np.concatenate([idx, pi + len(v)])
             if shape:
                 v, idx, n = with_load(v, idx, shape, 0 if k == 3 else k, lowpoly.crown(meshes[0], spec["female"]))
@@ -1058,6 +1187,10 @@ def pack_people() -> None:
     # retargeted, a bone turns as it does on the rig and only where it is differs, so of theirs only that is kept, one
     # RGBA texel a bone (the translation; the shader takes the turn from the rig's)
     rig_rows = np.concatenate(rows)
+    # (the phone held: the holding hands turned to the eyes; the rig's palms, the left the right's mirror)
+    d0, n0 = rig_palm
+    mirror = np.array([-1.0, 1.0, 1.0])
+    rig_rows = grip_phones(rig_rows, clips, {"handR": (d0, n0), "handL": (d0 * mirror, n0 * mirror)})
     extra = []
     for h in skeletons[1:]:
         t = lowpoly.retarget(rig_rows, rig.HEAD, h).reshape(len(rig_rows), nb, 3, 4)[..., 3]

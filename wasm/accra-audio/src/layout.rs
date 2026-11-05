@@ -80,6 +80,7 @@ pub const SH_WOOD: u8 = 12;
 pub const SH_LEAVES: u8 = 13;
 /// an engine started (param: the kind)
 pub const SH_STARTER: u8 = 14;
+/// a vehicle's door (param: 1 its latch as it opens, else its slam)
 pub const SH_DOOR: u8 = 15;
 /// a horn (param: 0 a car's, 1 a lorry's or bus's, 2 an okada's, 3 a trotro's)
 pub const SH_HORN: u8 = 16;

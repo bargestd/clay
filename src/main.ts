@@ -55,6 +55,7 @@ import { WorldEdits, lifeDensity } from './data/worldEdits';
 import { loadFaces } from './npc/faces';
 import { loadHair } from './npc/hair';
 import { loadClothing } from './npc/clothing';
+import { setRingEdits } from './npc/heroRings';
 import { loadCarEdits } from './npc/carEdits';
 import { DrawnRoads, roadEntities } from './roads/drawn';
 import type { PlacedAssets } from './render/placedAssets';
@@ -731,7 +732,7 @@ async function main(): Promise<void> {
   const withEditor = __EDITOR__ && !harness && params.get('ui') !== '0';
   const game = q.game || withEditor ? new GameMode({ scene, camera, canvas, pool, frame, manifest, dev: params.get('phys') === 'drop', free: [cam, nav],
     onFree: () => cam.set({ x: camera.position.x, y: camera.position.y, z: camera.position.z, yaw: camera.rotation.y, pitch: camera.rotation.x }),
-    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, night: () => sky.night, layer: lighting ? 2 : 0,
+    life: () => life, traffic: q.gameTraffic > 0, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks, smoke: q.tyreSmoke, grass: q.grassBlades > 0 }, shards: q.gameShards, blood: q.gameBlood, player: q.playerModel, night: () => sky.night, layer: lighting ? 2 : 0,
     // (knocked loose, a piece is drawn with its own renderer's model: on High the kit's lamps, signal poles and signs)
     debris: (t, v, cap) => t === TREE ? veg?.debris(v, cap) ?? null : t === PROP.trafficLight ? (signalPoles ? signalPoles.debrisMesh(v, cap) : props.debrisMesh(t, v < 3 ? 1 : 0, cap))
       : streetLights && t <= PROP.streetlightSolar ? streetLights.debrisMesh(t, v, cap)
@@ -1122,6 +1123,8 @@ async function main(): Promise<void> {
       loadHair(worldEdits.data.settings.hair);
       loadClothing(worldEdits.data.settings.clothing);
       loadCarEdits(worldEdits.data.settings.cars);
+      // (the main character's clothes as the People window sized them: src/npc/heroRings.ts)
+      setRingEdits(worldEdits.data.settings.hero);
       const lq = { ...q, traffic: Math.round(q.traffic * lifeDensity(ls, 'traffic')), people: Math.round(q.people * lifeDensity(ls, 'people')),
         birds: Math.round(q.birds * lifeDensity(ls, 'birds')) };
       const l = new StreetLife({ scene, renderer, camera, q: lq, shared, dataRoot: DATA_ROOT, terrain: tdata, bed: roadBed, layer: lighting ? 2 : 0,

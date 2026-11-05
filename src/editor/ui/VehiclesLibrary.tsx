@@ -17,7 +17,7 @@
 // Line tool (L, with SketchUp's Endpoint, Midpoint and On Edge), their rules in src/editor/carTopo.ts.
 import { Component, Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
-import { ArrowUpFromLine, Circle, ScanEye, Triangle, CircleDot, CircleHelp, DoorOpen, Eraser, FlipVertical2, Grid3x3, Hexagon, Merge, Package, Pencil, Plus, RectangleHorizontal, Scissors, Shapes, Sparkles, Square, Trash2 } from 'lucide-react';
+import { ArrowUpFromLine, Circle, ScanEye, Triangle, CircleDot, CircleHelp, DoorOpen, Eraser, FlipVertical2, Grid3x3, Hand, Hexagon, Merge, Package, Pencil, Plus, RectangleHorizontal, Scissors, Shapes, Sparkles, Square, Trash2 } from 'lucide-react';
 import { Matrix4, Ray, Vector3 } from 'three';
 import { useEditor } from '@sculptor/state/store';
 import { MENU_ITEM, type MenuItem, type MenuSection } from '@sculptor/core/contextMenu';
@@ -47,9 +47,9 @@ import { authorOf, carsRoot, licenceOf, useCars, type Car } from '../carLibrary'
 import { colourWord, inRuns, modelLooks, nameless, sourceMaterials, type ModelLook, type SourceMaterial } from '../carSource';
 import {
   CARS, TAXI_ROLES, cabinKey, driverKey, finishKey, geoKey, headlightsKey, matsKey, offKey, partsKey, piecesKey, platesKey, reflectorsKey, taxiKey, useKey, weightKey, wheelMovesKey,
-  wheelSecKey, wheelsKey, panelMarksKey, outlinesKey,
+  wheelSecKey, wheelsKey, panelMarksKey, outlinesKey, gripsKey,
 } from '../../npc/carEdits';
-import { BODY_COLOUR, HINGES, PANEL_KINDS, outlinesNow, usualDeg } from '../carPanels';
+import { BODY_COLOUR, GRIP_MARKS, HINGES, PANEL_KINDS, gripsNow, outlinesNow, usualDeg } from '../carPanels';
 import type { PanelOutline } from '../../npc/assets';
 import { HEADLIGHT_FIELDS, headlightDefault } from '../../npc/headlights';
 import { LAMP_NAMES, LAMP_PARTS, reflectorSettings } from '../../npc/reflectors';
@@ -67,6 +67,7 @@ registerIcon('car.through', ScanEye);
 registerIcon('car.close', Triangle);
 registerIcon('car.parts', Shapes);
 registerIcon('car.outline', Hexagon);
+registerIcon('car.grip', Hand);
 registerIcon('car.panels', DoorOpen);
 registerIcon('car.finish', Sparkles);
 registerIcon('car.split', Scissors);
@@ -400,7 +401,7 @@ function PartsNow({ now, edited, max = 4 }: { now: readonly PartCount[]; edited?
 
 /** the editor's tools down the picture's side: the main editor's transform tools and camera tools (their icons, names
  *  and keys: src/editor/gizmo.ts), and the part brush */
-type Tool = 'select' | 'move' | 'rotate' | 'scale' | 'paint' | 'erase' | 'orbit' | 'pan' | 'vsel' | 'line' | 'rect' | 'circle' | 'poly' | 'push' | 'outline';
+type Tool = 'select' | 'move' | 'rotate' | 'scale' | 'paint' | 'erase' | 'orbit' | 'pan' | 'vsel' | 'line' | 'rect' | 'circle' | 'poly' | 'push' | 'outline' | 'grip';
 /** SketchUp's: vertices and edges selected (the main editor's node arrow), and its line tool */
 const PATH_TOOLS: { id: Tool; icon: string; label: string; key: string }[] = [
   { id: 'vsel', icon: 'car.vsel', label: 'Select Vertices and Edges (A): click near one, or drag a box; Delete erases them', key: 'a' },
@@ -410,6 +411,7 @@ const BRUSH_TOOLS: { id: Tool; icon: string; label: string; key: string }[] = [
   { id: 'paint', icon: 'paint', label: 'Paint Part (B): paint the part (or the panel: a door, the bonnet, the boot, a bumper) chosen over what is under the brush', key: 'b' },
   { id: 'erase', icon: 'car.erase', label: 'Erase Part (E): paint triangles back to what the packer found (their panel, with a panel chosen)', key: 'e' },
   { id: 'outline', icon: 'car.outline', label: 'Panel Outline (K): where a panel is cut, seen from the side: drag its points, click its edge for a new one, Delete takes the one in hand away', key: 'k' },
+  { id: 'grip', icon: 'car.grip', label: 'Hands (G): where the hands go, the steering wheel and the doors\' handles: choose one in the Panel section and click it on the car', key: 'g' },
 ];
 /** a place in the car's frame (a vertex selected is kept by its place: the model is made again after every edit) */
 type P3 = [number, number, number];
@@ -598,6 +600,10 @@ function Window({ slot }: { slot: number }) {
   const marksRec = ed?.[panelMarksKey(id)] as number[] | undefined, outlinesRec = ed?.[outlinesKey(id)] as string | undefined;
   const marks = useMemo(() => partsFrom(marksRec, nSrc, nIds), [marksRec, nSrc, nIds]);
   const outlines = useMemo(() => (ready && v && !v.built ? outlinesNow(stage.current?.packedOutlines(slot), outlinesRec) : null), [outlinesRec, slot, ready, v]);
+  // where the hands go: the steering wheel and the doors' handles as packed, those placed here over them (`<id>:i`)
+  const gripsRec = ed?.[gripsKey(id)] as string | undefined;
+  const grips = useMemo(() => (ready && v && !v.built ? gripsNow(stage.current?.packedGrips(slot), gripsRec) : null), [gripsRec, slot, ready, v]);
+  const [gripAt, setGripAt] = useState<string>('wheel');
   const edits = useMemo<CarEdits>(() => ({ nSrc, ops, parts, plates, mats: matOf, specs: matsRec ? specs : null, wheels: wheelOf, moves: movesRec ?? null, marks, outlines }),
     [nSrc, ops, parts, plates, matOf, specs, matsRec, wheelOf, movesRec, marks, outlines]);
   // the Panel Outline tool: the panel whose outline is drawn, its point in hand, the outline as it is being dragged
@@ -639,6 +645,7 @@ function Window({ slot }: { slot: number }) {
     st.showParts = edit && t.view === 'parts';
     st.showPanels = edit && t.view === 'panels';
     st.outline = edit && outlinesShown && t.tool === 'outline' ? { all: outlinesShown, active: oPanel, point: oPoint } : null;
+    st.grips = edit && grips && t.tool === 'grip' ? { all: grips, active: gripAt } : null;
     st.explore = edit ? NO_EXPLORE : explore;
     st.onlySel = edit && t.alone && sel.length ? sel : null;
     st.packedView = !edit;
@@ -803,6 +810,16 @@ function Window({ slot }: { slot: number }) {
     if (val === undefined) delete own[name]; else own[name] = val;
     setKeys({ [outlinesKey(id)]: Object.keys(own).length ? JSON.stringify(own) : undefined }, label);
   };
+  /** grip `key` (wheel, or a door's handle: `0o` .. `3i`) as placed here (undefined: as packed) */
+  const saveGrip = (key: string, val: number[] | undefined, label: string | null) => {
+    let own: Record<string, number[]> = {};
+    try { own = gripsRec ? JSON.parse(gripsRec) as Record<string, number[]> : {}; } catch { own = {}; }
+    if (val === undefined) delete own[key]; else own[key] = val.map((x) => Math.round(x * 1e4) / 1e4);
+    const json = Object.keys(own).length ? JSON.stringify(own) : undefined;
+    // (a slider's drag: one step of history, its own)
+    if (label) setKeys({ [gripsKey(id)]: json }, label); else setData(CARS, gripsKey(id), json);
+  };
+  const gripLabel = (key: string) => GRIP_MARKS.find((g) => g.key === key)?.label.toLowerCase() ?? key;
   /** a panel's first outline: a box where that panel usually is, from the car's size, to be dragged into place */
   const newOutline = (name: string): PanelOutline => {
     const L = v?.len ?? 4.4, H = v?.hgt ?? 1.5, box = (x0: number, x1: number, y0: number, y1: number) => [[x0 * L, y0 * H], [x1 * L, y0 * H], [x1 * L, y1 * H], [x0 * L, y1 * H]];
@@ -1552,6 +1569,18 @@ function Window({ slot }: { slot: number }) {
         return;
       }
     }
+    if (edit && e.button === 0 && t.tool === 'grip') {
+      // (the wheel fitted to the round piece clicked; a handle where the click meets the surface)
+      if (gripAt === 'wheel') {
+        const w = st.rimAt(p.x, p.y);
+        if (w) saveGrip('wheel', w, `${title}: the steering wheel placed`);
+        else status(`${title}: not round enough for a wheel there: click its rim`);
+      } else {
+        const hit = st.surfaceAt(p.x, p.y, 6);
+        if (hit) saveGrip(gripAt, [hit.at.x, hit.at.y, hit.at.z], `${title}: the ${gripLabel(gripAt)} placed`);
+      }
+      return;
+    }
     if (edit && e.button === 0 && (t.tool === 'paint' || t.tool === 'erase')) {
       stroke.current = { ids: new Set(), erase: t.tool === 'erase', at: 0 };
       paint(e);
@@ -1695,6 +1724,19 @@ function Window({ slot }: { slot: number }) {
     ];
   };
 
+  // the Hands tool's settings, in the Panel section: which is being placed, the wheel's size, back to what was found
+  function gripItems(): Items {
+    const own = (() => { try { return gripsRec ? JSON.parse(gripsRec) as Record<string, number[]> : {}; } catch { return {}; } })();
+    const mark = GRIP_MARKS.find((g) => g.key === gripAt) ?? GRIP_MARKS[0], w = grips?.wheel;
+    const found = gripAt === 'wheel' ? !!w : (grips?.doors?.[Number(gripAt[0])]?.length ?? 0) === 6;
+    return [
+      select('Place', gripAt, GRIP_MARKS.map((g) => ({ value: g.key, label: g.label })), (x) => setGripAt(x), { key: 'gripat' }),
+      note(`${mark.hint}. ${own[gripAt] ? 'Placed here.' : found ? 'As the packer found it.' : 'None yet: the game guesses it.'} Pack makes it the game's.`, { inline: true }),
+      gripAt === 'wheel' && w?.length === 7 && slider('Radius (m)', w[6], [0.1, 0.32, 0.005], (x) => saveGrip('wheel', [...w.slice(0, 6), x], null),
+        { key: 'gripr', history: `${title}: the steering wheel's size`, hint: 'Where the hands hold its rim' }),
+      own[gripAt] && buttons(button('As found', () => saveGrip(gripAt, undefined, `${title}: the ${gripLabel(gripAt)} as the packer found it`))),
+    ];
+  }
   // the Panel Outline tool's settings, in the Panel section: the outline being drawn, how it opens, the sides, a lid's
   // width, the seal (the packer cuts along it: Save & pack)
   function outlineItems(): Items {
@@ -1747,15 +1789,16 @@ function Window({ slot }: { slot: number }) {
     const pathSel = vsel.length + esel.length > 0;
     // (the panels: Designate, the selection put in one by its swatch as Make it's parts are, or Outline, the cut drawn
     // from the side (Panel Outline, K); Open, them opened as designated now)
-    const outlining = t.tool === 'outline', panelFirst = panelsView || outlining;
+    const outlining = t.tool === 'outline', gripping = t.tool === 'grip', panelFirst = panelsView || outlining || gripping;
     const panelSec = !v.built && (panelFirst || sel.length > 0) && section('Panel', [
       minis('pmode', [
         { label: <><Icon name="select" size={13} /> Designate</>, on: t.view === 'panels' && !outlining, title: 'Select triangles and put them in a panel, as parts are made: each panel in its colour',
           onClick: () => setTk({ view: 'panels', tool: tk.tool === 'outline' ? 'select' : tk.tool }) },
         { label: <><Icon name="car.outline" size={13} /> Outline</>, on: outlining, title: 'Where each panel is cut, drawn from the side (Panel Outline, K)', onClick: () => setTk({ view: 'panels', tool: 'outline' }) },
+        { label: <><Icon name="car.grip" size={13} /> Hands</>, on: gripping, title: 'Where the hands go: the steering wheel and the doors\' handles, outside and in (Hands, G)', onClick: () => setTk({ view: 'panels', tool: 'grip' }) },
       ]),
       toggle('Open', openHere, (x) => setOpenHere(x), { key: 'popen', hint: 'The doors, bonnet, boot and bumpers opened as they are designated now, saved or not, as the game opens them' }),
-      ...(outlining ? outlineItems() : sel.length > 0 ? [
+      ...(gripping ? gripItems() : outlining ? outlineItems() : sel.length > 0 ? [
         custom('panelpick', () => <PanelPicker now={selPanels} onPick={(p) => setMarks(sel, p, `${title}: ${plural(sel.length)} to the ${panelRow(p).label.toLowerCase()}`)} />),
         minis('panelsec', [{ label: 'As outlined', on: selPanel === 255, title: 'Back to what the outlines make them (the packer\'s cut)',
           onClick: () => setMarks(sel, null, `${title}: ${plural(sel.length)} panels as outlined`) }]),

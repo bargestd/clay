@@ -9,7 +9,7 @@
 //
 // Cost (perf-gate): per frame of the worker one copy of the input into wasm and one of the snapshot (16 kB) out; per
 // step one call. Allocation: none per step (the want list only when the set changes).
-import init, { Game, set_tune, tune_reset } from '../wasm/phys/accra_phys.js';
+import init, { Game, get_tune, set_tune, tune_info, tune_reset } from '../wasm/phys/accra_phys.js';
 import { BTN, C, CHUNK, COLLIDE_AHEAD, COLLIDE_R, IN, IN_LEN, MODEL_REC, ROADSIGN, SNAP_LEN, S, V, VEH_OFF, VEH_REC, makeShared, type CollideChunk, type GameRequest, type GameResponse, type Shared } from '../game/shared';
 import type { WorkerScope } from './protocol';
 import { MODELS } from '../npc/layout';
@@ -24,8 +24,17 @@ const scope = self as unknown as WorkerScope;
 const post = (m: GameResponse, t: Transferable[] = []) => scope.postMessage(m, t);
 
 const DT_MS = 1000 / 120;
-/** steps a tick may take to catch up; beyond it the simulation runs slow rather than spiral */
-const MAX_STEPS = 4;
+/** steps a tick may take to catch up (200 ms of game; STEP_BUDGET stops it sooner when steps are dear). It was 4, and the time past it was dropped: a worker ticked
+ *  every 80 ms (a busy machine, a browser holding it) ran the game at 0.4 of real time, and S took 6.3 s to stop a car
+ *  from 50 km/h that the physics stops in 2.5 (Kobina, 5 Nov 2026, "it takes 6 seconds to come to zero even from
+ *  50km/h"). Now what is behind is made up over the next ticks, which come at once */
+const MAX_STEPS = 24;
+/** more than this behind (ms) is let go: after a real stall (a tab hidden, a debugger stop) the game resumes, it does
+ *  not race through seconds */
+const MAX_BEHIND = 250;
+/** a tick's steps stop after this long (ms), the rest carried to the next tick: the worker keeps its other work (the
+ *  collision coming in, the dents) going between */
+const STEP_BUDGET = 6;
 
 let game: Game | null = null;
 let memory: WebAssembly.Memory | null = null;
@@ -97,7 +106,7 @@ function modelTable(vj: VehiclesJson): Float32Array {
   const t = new Float32Array(vj.models.length * MODEL_REC);
   vj.models.forEach((m, i) => {
     const w = m.wheels?.[0], s = m.cabin?.seat, b = m.cabin?.box;
-    const role = Math.max(0, MODELS.indexOf((m.role ?? m.name) as (typeof MODELS)[number]));
+    const role = roleOf(m);
     t.set([role, m.len ?? 4.4, m.wid ?? 1.9, m.hgt ?? 1.45, w?.axles[0] ?? 1.3, w?.axles[1] ?? -1.3, w?.r ?? 0.31, w?.track ?? 0.75,
       s?.[0] ?? 0, s?.[1] ?? 0, s?.[2] ?? 0, s ? 1 : 0], i * MODEL_REC);
     if (b?.length === 7) t.set(b, i * MODEL_REC + 12);
@@ -105,19 +114,59 @@ function modelTable(vj: VehiclesJson): Float32Array {
   return t;
 }
 
+/** a model's role for the physics (wasm/accra-phys vehicle.rs ROLES): src/npc/layout.ts MODELS', then a bicycle's */
+const ROLE_BIKE = 8;
+const roleOf = (m: VehiclesJson['models'][number]) => (m.bike ? ROLE_BIKE : Math.max(0, MODELS.indexOf((m.role ?? m.name) as (typeof MODELS)[number])));
+
+/** each model's bicycle numbers for the physics (wasm/accra-phys ride.rs BIKE_REC), in vehicles.json's order: the
+ *  steering axis, the cranks, the pedals' half spacing, the hips over the saddle, the left grip, the gearing, the
+ *  rider's lean, 1 (all 0 for a model that is not a bicycle: tools/npc/bikes.py) */
+const BIKE_REC = 20;
+function bikeTable(vj: VehiclesJson): Float32Array {
+  const t = new Float32Array(vj.models.length * BIKE_REC);
+  vj.models.forEach((m, i) => {
+    const b = m.bike;
+    if (b) t.set([...b.head, ...b.crank, b.pedal, ...b.saddle, ...b.grip, b.ratio, b.lean, 1], i * BIKE_REC);
+  });
+  return t;
+}
+
+/** each model's driver's door for the physics (wasm/accra-phys board.rs DOOR_REC), in vehicles.json's order: its
+ *  front-left hinge (`panels` slot 0: kind, pivot x y z, full angle, axis x y z, belt, slide x z) as pivot x and z, the
+ *  full angle, the window's belt, 1 where it turns about an upright hinge (0: the physics guesses one from the seat) */
+function doorTable(vj: VehiclesJson): Float32Array {
+  const R = 30;
+  const t = new Float32Array(vj.models.length * R);
+  vj.models.forEach((m, i) => {
+    // (the steering wheel, where the model has one: tools/npc/carpack.py grips)
+    const w = m.grips?.wheel;
+    if (w?.length === 7) t.set([...w, 1], i * R + 22);
+    const d = m.panels?.[0];
+    if (!d || d[0] !== 0 || d[4] === 0 || Math.abs(d[6]) <= 0.9) return;
+    t.set([d[1], d[3], d[4], d[8] > 0 ? d[8] : 0, 1], i * R);
+    // (the steps up to it, where its sill is high: tools/npc/carpack.py steps_under)
+    const s = m.steps;
+    if (s?.y.length) t.set([s.sill, s.back ?? 0, s.x[0], s.x[1], s.z, Math.min(s.y.length, 4), ...s.y.slice(0, 4)], i * R + 5);
+    // (its handles, outside and inside)
+    const h = m.grips?.doors?.[0];
+    if (h?.length === 6) t.set([...h, 1], i * R + 15);
+  });
+  return t;
+}
+
 /** what the worker reads of people.json */
 interface PeopleMeta { frames: number; nb: number; skeletons?: number; anim: number; bones: { head: number[] }[]; clips: { name: string; row: number; len: number; stride: number }[] }
-let look: { variant: number; skel: number; skels?: Uint8Array; riders?: Uint8Array } | null = null;
+let look: { variant: number; skel: number; skels?: Uint8Array; riders?: Uint8Array; drivers?: Uint8Array; loads?: Float32Array } | null = null;
 
 /** what the worker reads of rage.json (tools/npc/rage_bake.mjs) and moves.json (tools/npc/moves_bake.mjs): a pack of
  *  the game's own clips, the rig's columns only */
-interface RageMeta { nb: number; clips: { name: string; row: number; len: number; stride: number; whole: boolean; seated?: boolean; hold?: number; path?: number[]; air?: number[] }[] }
+interface RageMeta { nb: number; clips: { name: string; row: number; len: number; stride: number; whole: boolean; seated?: boolean; hold?: number; path?: number[]; air?: number[]; marks?: number[] }[] }
 /** every clip the game has by name (people.json's, then rage.json's, then moves.json's): its index, for the graphs'
  *  gestures and the body's moves */
 const clipIndex = new Map<string, number>();
 /** the body's own moves' clips (wasm/accra-phys lib.rs set_moves), in its order, by their names in moves.json and
  *  rage.json */
-const MOVES = ['shoved', 'getUpBack', 'getUpFront', 'jump', 'runJump', 'falling', 'landing', 'crawl', 'scramble'] as const;
+const MOVES = ['shoved', 'getUpBack', 'getUpFront', 'jump', 'runJump', 'falling', 'landing', 'crawl', 'scramble', 'carIn', 'carOut', 'ladderUp'] as const;
 
 /** The people's clips into the physics (anim.rs): the block of people.bin that holds them, as halves, read once; then
  *  the game's own packs after them, the road rage's and the body's moves' (each frame of theirs widened to the
@@ -155,18 +204,25 @@ function setAnim(g: Game, pj: PeopleMeta, pb: ArrayBuffer, packs: { meta: RageMe
     });
     if (p.rage) g.set_rage(meta); else g.set_clip_moves(meta);
   });
-  // the body's own moves, and where each jump leaves the ground and lands (parts of it)
+  // the body's own moves, where each jump leaves the ground and lands, and the car clips' marks (parts of them)
+  const clip = (n: string) => ok.flatMap((p) => p.meta!.clips).find((x) => x.name === n);
   const air = (n: string) => {
-    const c = ok.flatMap((p) => p.meta!.clips).find((x) => x.name === n);
+    const c = clip(n);
     return c?.air ? [c.air[0] / c.len, c.air[1] / c.len] : [0.25, 0.6];
   };
-  g.set_moves(Int32Array.from(MOVES, (n) => clipIndex.get(n) ?? -1), new Float32Array([...air('jump'), ...air('runJump')]));
+  const marks = (n: string) => {
+    const c = clip(n);
+    return c?.marks?.length === 6 ? c.marks.map((m) => m / c.len) : [-1, -1, -1, -1, -1, -1];
+  };
+  g.set_moves(Int32Array.from(MOVES, (n) => clipIndex.get(n) ?? -1), new Float32Array([...air('jump'), ...air('runJump'), ...marks('carIn'), ...marks('carOut')]));
 }
 
 // ---- the graphs
 let graphs: Graphs | null = null;
 /** (dev, ?gamelog) every event the physics sends the graphs, to the console */
 let log = false;
+/** (dev, ?gamelag=ms) the ticks held this far apart (src/game/shared.ts init) */
+let lag = 0;
 let started = false, prevHeld = 0;
 /** the actions' names by their bits (src/game/shared.ts BTN) */
 const ACTION_BITS = Object.entries(BTN) as [string, number][];
@@ -195,7 +251,7 @@ function ready(): boolean {
 }
 
 /** the step's events from the physics (wasm/accra-phys lib.rs EV_*) to the graphs, read in place */
-const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped'];
+const EV_NAMES = ['', 'vehicleHit', 'personDown', 'personUp', 'vehicleEntered', 'vehicleLeft', 'propBroken', '', '', 'nearMiss', 'personBumped', 'door', 'personKilled', ''];
 let evView: Float32Array | null = null;
 const evCopy = new Float32Array(64 * 8);
 function events(g: Game, gr: Graphs): void {
@@ -215,9 +271,10 @@ function events(g: Game, gr: Graphs): void {
     if (c[o] === 6) post({ type: 'broke', prop: c[o + 1], variant: c[o + 2], x: c[o + 3], y: c[o + 4], z: c[o + 5] });
     // (a tree struck: the page's vegetation shakes it)
     if (c[o] === 8) post({ type: 'shake', x: c[o + 1], z: c[o + 3], dx: c[o + 4], dz: c[o + 5], s: c[o + 6] });
-    // (into a vehicle or out of it: the page opens and shuts its driver's door; a knock of 4 m/s and more: a bumper's half
-    // there drops, src/game/draw.ts)
-    if (c[o] === 4 || c[o] === 5) post({ type: 'door', slot: c[o + 1] & 15, out: c[o] === 5 });
+    // (blood from under someone lying still: src/game/blood.ts; wasm/accra-phys injury.rs)
+    if (c[o] === 13) post({ type: 'blood', x: c[o + 3], y: c[o + 4], z: c[o + 5], amount: c[o + 2], dead: c[o + 6] > 0.5 });
+    // (a knock of 4 m/s and more: a bumper's half there drops, src/game/draw.ts; the driver's door is the physics' own
+    // now, in the vehicle's record: wasm/accra-phys board.rs)
     if (c[o] === 1 && c[o + 7] >= 4) post({ type: 'knock', slot: c[o + 1] & 15, x: c[o + 4], y: c[o + 5], z: c[o + 6], dv: c[o + 7] });
     if (sound.on) sound.event(c, o, g);
     if (pg?.watching && name) pg.event(name, c, o);
@@ -308,8 +365,9 @@ function tick(): void {
   if (log && tickEnd && now - tickEnd > 50) console.log(`[game] the worker waited ${(now - tickEnd).toFixed(0)} ms between ticks`);
   acc += (now - last) * (pg ? (pg.paused ? 0 : pg.scale) : 1);
   last = now;
-  let n = Math.floor(acc / DT_MS);
-  if (n > MAX_STEPS) { n = MAX_STEPS; acc = 0; } else acc -= n * DT_MS;
+  if (acc > MAX_BEHIND) acc = MAX_BEHIND;
+  let n = Math.min(Math.floor(acc / DT_MS), MAX_STEPS);
+  acc -= n * DT_MS;
   if (pgStep > 0) { n += pgStep; pgStep = 0; }
   if (n > 0) {
     views(game, memory);
@@ -323,6 +381,8 @@ function tick(): void {
       }
       game.step(k === 0);
       if (graphs) events(game, graphs);
+      // (over its budget: the steps left go to the next tick)
+      if (k + 1 < n && !pg?.paused && performance.now() - t0 > STEP_BUDGET) { acc += (n - k - 1) * DT_MS; n = k + 1; break; }
     }
     if (link) trafficOut(game, memory);
     game.write();
@@ -360,7 +420,7 @@ function tick(): void {
   // (held: the read-out goes on, slower)
   if (n === 0 && pg?.watching && now - pgStatusT > 250) { pgStatusT = now; pg.status(); }
   tickEnd = performance.now();
-  setTimeout(tick, Math.max(0, DT_MS - acc));
+  setTimeout(tick, lag > 0 ? lag : Math.max(0, DT_MS - acc));
 }
 
 // ---- collision chunks
@@ -498,6 +558,7 @@ scope.onmessage = (e: MessageEvent) => {
   if (m.type === 'init') {
     detail = m.detail; chunksX = m.chunksX; chunksY = m.chunksY;
     log = m.log === true;
+    lag = import.meta.env.DEV ? Math.max(0, Number(m.lag) || 0) : 0;
     shared = m.sab ? makeShared(m.sab) : null;
     const t0 = performance.now();
     const npc = m.dataRoot + 'npc/';
@@ -513,16 +574,21 @@ scope.onmessage = (e: MessageEvent) => {
       memory = w.memory;
       game = new Game();
       game.set_models(modelTable(vj));
+      game.set_doors(doorTable(vj));
+      game.set_bikes(bikeTable(vj));
       setAnim(game, pj, pb, [{ meta: rj, bin: rb, rage: true }, { meta: mj, bin: mb, rage: false }]);
-      // (the pose at the wheel: the drivers' own, so the player drawn there sits as they do)
-      if (rage && vj.driver?.poses.rig?.length === 216) game.set_seat_pose(new Float32Array(vj.driver.poses.rig));
+      // (the pose at the wheel: the drivers' own, so the player drawn there sits as they do, and gets in and out of it:
+      // wasm/accra-phys board.rs)
+      if (vj.driver?.poses.rig?.length === 216) game.set_seat_pose(new Float32Array(vj.driver.poses.rig));
       // the graphs (src/game/graphs): their handlers over the game's API
       // (a graph's sound goes to the sound bus when there is one, not to the page)
       const ctx = new Ctx(game as unknown as GameApi, (p) => { if (p.type === 'sound' && sound.on) sound.graph(p.sound, p.x, p.y, p.z, p.volume); else post(p); }, import.meta.env.DEV);
       const sg = game;
       ctx.onGesture = (p, clip, secs) => sound.gesture(p, clip, secs, sg);
-      ctx.setModels(vj.models.map((x) => x.name), Int32Array.from(vj.models, (x) => Math.max(0, MODELS.indexOf((x.role ?? x.name) as (typeof MODELS)[number]))));
+      ctx.setModels(vj.models.map((x) => x.name), Int32Array.from(vj.models, roleOf));
       ctx.setClips(clipIndex);
+      // (the physics' numbers by key for the graphs' physics nodes: vehicle.handling sets the car's)
+      ctx.setTunables(new Map((JSON.parse(tune_info()) as { key: string }[]).map((d, i) => [d.key, i])), set_tune, get_tune);
       graphs = new Graphs(ctx, GRAPHS);
       pg = new Playground(game, ctx, (r) => post(r), clipIndex, () => look?.skels);
       pg.press = (bits) => { pgPressed |= bits; };
@@ -530,6 +596,8 @@ scope.onmessage = (e: MessageEvent) => {
       if (look) game.set_player_look(look.variant, look.skel);
       if (look?.skels) game.set_skeletons(look.skels);
       if (look?.riders) game.set_riders(look.riders);
+      if (look?.drivers) game.set_drivers(look.drivers);
+      if (look?.loads) game.set_loads(look.loads);
       post({ type: 'ready', ms: Math.round(performance.now() - t0), wasmKB: Math.round(w.memory.buffer.byteLength / 1024) });
     }).catch((err: unknown) => post({ type: 'error', message: err instanceof Error ? err.message : String(err) }));
   } else if (m.type === 'start') {
@@ -557,6 +625,8 @@ scope.onmessage = (e: MessageEvent) => {
     game?.set_player_look(m.variant, m.skel);
     if (m.skels) game?.set_skeletons(m.skels);
     if (m.riders) game?.set_riders(m.riders);
+    if (m.drivers) game?.set_drivers(m.drivers);
+    if (m.loads) game?.set_loads(m.loads);
     sound.setMen(m.riders);
   } else if (m.type === 'link') {
     link = new Link(m.port, m.sab);

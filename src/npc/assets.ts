@@ -46,6 +46,16 @@ export interface VehiclesJson {
     outlines?: Record<string, PanelOutline>;
     /** the materials the editor gave its surfaces, twelve numbers each (src/render/surfaceMaterial.ts encode; src/npc/vehicleLook.ts vehicleMats) */
     mats?: number[];
+    /** the steps up to its driver's door where its sill is high (tools/npc/carpack.py steps_under; the player climbs them,
+     *  wasm/accra-phys board.rs): their tops, where along (x from, to), their outer edge (|z|), the sill, the door's back edge */
+    steps?: { y: number[]; x: [number, number]; z: number; sill: number; back?: number };
+    /** where the hands go (tools/npc/carpack.py grips, or as the editor placed them: `<id>:i`): the steering wheel's rim
+     *  (its middle, the way its face looks (back at the driver), its radius) and each door's handles, the door shut (0
+     *  front left .. 3 rear right: outside x y z, inside x y z; empty where it has no such door) */
+    grips?: { wheel?: number[]; doors?: number[][] };
+    /** a bicycle's (tools/npc/bikes.py; the role `bicycle`, which the street never spawns: the game's alone): the head
+     *  tube's axis, the cranks, the rider's places */
+    bike?: BikeJson;
     /** where its lamps are, five numbers each of eight (src/npc/reflectors.ts lampExtents; tools/npc/pack_models.py lamp_extents) */
     lamps?: number[] }[];
   /** the seated driver's pose per skeleton of the people (tools/npc/cabin.py; src/npc/driver.ts) */
@@ -96,22 +106,46 @@ interface PeopleJson {
  *  where the editor moved a wheel the centre each turns about (front left, front right, rear left, rear right: x, y, z) */
 export interface WheelJson { axles: number[]; r: number; track: number; steer: number; at?: number[][] }
 /** per model slot: the axles' x (four), [radius, track, steers, 0], and a table of each wheel's centre where moved */
+/** a bicycle's numbers (tools/npc/bikes.py; the model's frame, m): the steering axis (a point on it, its way up), the
+ *  cranks (the bottom bracket's x and y, the pedals' circle, the left pedal's angle at rest from +x towards +y), the
+ *  pedals' half spacing, the rider's hip over the saddle, the left hand's grip, the rear wheel's turns a crank turn,
+ *  the rider's trunk forward of upright (rad) */
+export interface BikeJson { head: number[]; crank: number[]; pedal: number; saddle: number[]; grip: number[]; ratio: number; lean: number }
 export interface VehicleWheels { axle: Float32Array; wheel: Float32Array; at: THREE.DataTexture }
 export function newWheels(): VehicleWheels {
-  const at = new THREE.DataTexture(new Float32Array(N_MODEL * 16), 4, N_MODEL, THREE.RGBAFormat, THREE.FloatType);
+  const at = new THREE.DataTexture(new Float32Array(N_MODEL * WHEEL_ROW), WHEEL_ROW / 4, N_MODEL, THREE.RGBAFormat, THREE.FloatType);
   at.minFilter = at.magFilter = THREE.NearestFilter;
   at.generateMipmaps = false;
   at.needsUpdate = true;
   return { axle: new Float32Array(N_MODEL * 4), wheel: new Float32Array(N_MODEL * 4), at };
 }
+/** the table's row a model: four wheels' centres where moved, then its steering wheel's middle (w 1) and the way it faces
+ *  (a bicycle's steering axis instead: w 2), then a bicycle's cranks (setBike) */
+const WHEEL_ROW = 28;
 /** slot `m`'s wheels from its record (null: none); `at` in place of the record's own centres (the viewer's live moves) */
 export function setWheels(w: VehicleWheels, m: number, k: WheelJson | null | undefined, at: readonly (readonly number[])[] | null = k?.at ?? null): void {
   w.wheel.set([k?.r ?? 0.32, k?.track ?? 0.75, k?.steer ?? 0, 0], m * 4);
   w.axle.fill(0, m * 4, m * 4 + 4);
   (k?.axles ?? []).slice(0, 4).forEach((x, a) => { w.axle[m * 4 + a] = x; });
   const d = w.at.image.data as Float32Array;
-  d.fill(0, m * 16, m * 16 + 16);
-  if (at) at.slice(0, 4).forEach((c, i) => d.set([c[0], c[1], c[2], 1], m * 16 + i * 4));
+  d.fill(0, m * WHEEL_ROW, m * WHEEL_ROW + 16);
+  if (at) at.slice(0, 4).forEach((c, i) => d.set([c[0], c[1], c[2], 1], m * WHEEL_ROW + i * 4));
+  w.at.needsUpdate = true;
+}
+/** slot `m`'s steering wheel (vehicles.json grips.wheel: middle, the way its face looks, radius; null: none, it stays
+ *  still): its vertices (tools/npc/carpack.py WHEEL_TURNS) turn about it with the steering (materials.ts) */
+export function setSteering(w: VehicleWheels, m: number, wheel: readonly number[] | null | undefined): void {
+  const d = w.at.image.data as Float32Array, o = m * WHEEL_ROW + 16;
+  if (wheel && wheel.length >= 6) d.set([wheel[0], wheel[1], wheel[2], 1, wheel[3], wheel[4], wheel[5], 0], o);
+  else d.fill(0, o, o + 8);
+  w.at.needsUpdate = true;
+}
+/** slot `m` as a bicycle (null: not one): its fork, stem and bars turn about the head tube's axis with the steering,
+ *  its front wheel with them, its cranks by the crank's angle (materials.ts) */
+export function setBike(w: VehicleWheels, m: number, bike: BikeJson | null | undefined): void {
+  if (!bike) return;
+  const d = w.at.image.data as Float32Array, o = m * WHEEL_ROW + 16;
+  d.set([bike.head[0], bike.head[1], bike.head[2], 2, bike.head[3], bike.head[4], bike.head[5], 0, bike.crank[0], bike.crank[1], bike.crank[2], bike.crank[3]], o);
   w.at.needsUpdate = true;
 }
 /** a panel's outline (tools/npc/panels.json): its side view polygon (x forwards, y up, m), and for doors the sides it
@@ -167,6 +201,8 @@ export interface VehicleModels {
   cabin: CabinData;
   /** the seated driver's pose (null: a pack without one) */
   driver: DriverJson | null;
+  /** per model slot its steering wheel (grips.wheel; null: none found or placed), which its driver holds (driver.ts) */
+  steering: (number[] | null)[];
   bytes: number; download: number;
 }
 
@@ -333,7 +369,9 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
   const meta = await json<VehiclesJson>(root + 'vehicles.json');
   // the slots: the roles' own models, then the converted cars (as many as there are slots)
   const own = MODELS.map((name) => meta.models.find((x) => x.name === name));
-  const conv = cars > 0 ? meta.models.filter((x) => x.role && x.role !== x.name && (MODELS as readonly string[]).includes(x.role)).slice(0, N_MODEL - N_ROLE) : [];
+  // (the bicycles among them, the game's alone: they play the okada's role in the slots, which the street never spawns)
+  const conv = cars > 0 ? meta.models.filter((x) => x.role && x.role !== x.name && ((MODELS as readonly string[]).includes(x.role) || x.bike)).slice(0, N_MODEL - N_ROLE) : [];
+  const roleOf = (x: VehiclesJson['models'][number]) => (x.bike ? MODELS.indexOf('moto') : MODELS.indexOf(x.role as (typeof MODELS)[number]));
   const recs = [...own, ...conv];
   // (the converted cars' near level as the game draws it: each one's source reduced until a surface would move 5 mm,
   // tools/npc/carlod.mjs; `?carlod=full` draws the source, as the editor shows it, to compare)
@@ -354,7 +392,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
   const wheels: VehicleWheels[] = [newWheels(), newWheels()];
   const panels = newPanels();
   // (the roles the converted cars fill: their built models hidden where `cars` is 2)
-  const filled = new Set(conv.map((x) => MODELS.indexOf(x.role as (typeof MODELS)[number])));
+  const filled = new Set(conv.filter((x) => !x.bike).map(roleOf));
   // (?car=<id>, for looking at and measuring one car: every vehicle of its role is that car)
   const only = new URLSearchParams(location.search).get('car');
   const onlyRole = only ? conv.find((x) => x.name === only)?.role : undefined;
@@ -362,8 +400,8 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
   for (let m = 0; m < N_MODEL; m++) {
     const rec = recs[m];
     const name = m < N_ROLE ? MODELS[m] : rec?.name ?? null;
-    const r = m < N_ROLE ? m : rec ? MODELS.indexOf(rec.role as (typeof MODELS)[number]) : 0;
-    let weight = !rec && m >= N_ROLE ? 0 : m < N_ROLE ? (cars === 2 && filled.has(m) ? 0 : 1) : rec?.off ? 0 : rec?.weight ?? 1;
+    const r = m < N_ROLE ? m : rec ? roleOf(rec) : 0;
+    let weight = !rec && m >= N_ROLE ? 0 : m < N_ROLE ? (cars === 2 && filled.has(m) ? 0 : 1) : rec?.off || rec?.bike ? 0 : rec?.weight ?? 1;
     if (onlyRole && (m < N_ROLE ? MODELS[m] === onlyRole : rec?.role === onlyRole)) weight = rec?.name === only ? 1 : 0;
     names.push(rec || m < N_ROLE ? name : null);
     role[m] = r;
@@ -373,14 +411,15 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     const o = m * MODEL_STRIDE;
     sizes[o] = len; sizes[o + 1] = name === 'moto' ? wid : wid * 0.84; sizes[o + 2] = rec?.wheels?.[0]?.r ?? 0.32; sizes[o + 3] = r; sizes[o + 4] = weight;
     half[m] = len / 2; halfW[m] = sizes[o + 1] / 2; height[m] = rec?.hgt ?? 1.4;
-    wheels.forEach((w, level) => setWheels(w, m, rec?.wheels?.[level]));
+    wheels.forEach((w, level) => { setWheels(w, m, rec?.wheels?.[level]); setSteering(w, m, rec?.grips?.wheel); setBike(w, m, rec?.bike); });
     setPanels(panels, m, rec?.panels);
     if (m < N_ROLE && rec && rec.lods.length >= 3) far.push(vehicleGeometry(buf, rec.lods[2], m));
     // (a slot the simulation never fills has nothing made; but the built saloon and hatchback are the taxis where no
     // car has a taxi's weight (Kobina, 28 Oct 2026: the low-poly picks are never taxis), so they are made though the
     // converted cars take their place in the rest of the traffic: wasm/accra-sim veh.rs spawn_at)
     const taxiStandIn = m < N_ROLE && (MODELS[m] === 'sedan' || MODELS[m] === 'hatch') && !onlyRole;
-    if (!rec || (weight <= 0 && !taxiStandIn) || rec.lods.length < 2) { near.push(null); mid.push(null); continue; }
+    // (and a bicycle, which only the game draws)
+    if (!rec || (weight <= 0 && !taxiStandIn && !rec.bike) || rec.lods.length < 2) { near.push(null); mid.push(null); continue; }
     const mk = (b: ArrayBuffer, L: LodRec, size = 20) => { const g = toGeometry([vehicleGeometry(b, L, m, size)], len); bytes += g.bytes; return g.geom; };
     const nb = rec.lods[0].f ? bufC : buf0, L0 = rec.lods[0].f && reduced && rec.g ? rec.g : rec.lods[0];
     const n0 = nb ? mk(nb, L0, meta.vertex0 ?? meta.vertex) as THREE.InstancedBufferGeometry : null;
@@ -404,6 +443,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
   const f = toGeometry(far, 8);
   return { near, mid, far: f.geom, sizes, role, names, half, halfW, height, wheels, panels, atlas: atlas?.tex ?? null, glass, outer: outerG, outerGlass,
     cabin: cabinData(names.map((x) => x ?? ''), recs.concat(Array.from({ length: N_MODEL - recs.length }, () => undefined))), driver: meta.driver ?? null,
+    steering: Array.from({ length: N_MODEL }, (_, m) => recs[m]?.grips?.wheel ?? null),
     bytes: bytes + f.bytes + (atlas?.bytes ?? 0),
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (bufC?.byteLength ?? 0) + (bufO?.byteLength ?? 0) + (atlas?.download ?? 0) };
 }

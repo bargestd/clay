@@ -64,6 +64,8 @@ pub const S_WANT: usize = 27; // written by the worker: collision chunks wanted
 pub const S_APPLY_MS: usize = 28; // written by the worker: ms to put a collision part into the world, and the longest
 pub const S_APPLY_MAX: usize = 29;
 pub const S_TRAFFIC: usize = 30; // written by the worker: the street's colliders in use (traffic.rs traffic_counts)
+pub const S_TURNED: usize = 31; // ground triangles turned to face up since the start (statics.rs orient_up)
+pub const S_PLAYER: usize = 32; // the player's person slot (a person record's slot, at its 8th float), -1 for none
 
 pub const VEH_OFF: usize = 64;
 pub const VEH_REC: usize = 32;

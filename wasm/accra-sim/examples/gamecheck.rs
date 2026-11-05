@@ -176,7 +176,7 @@ fn main() {
         let near2 = unsafe { std::slice::from_raw_parts(sim.game_near_ptr(), sim.game_near_len()) };
         let listed = (0..near2[1] as usize).any(|k| near2[NP_OFF + k * NP_REC] as u32 == slot);
         let at = sim.ped_pose(slot as usize);
-        sim.game_give_person(slot, key, cx + 1.0, cy, 0.0, 0.0);
+        sim.game_give_person(slot, key, cx + 1.0, cy, 0.0, 0.0, 0);
         step(&mut sim, t, cx, cy);
         t += 0.05;
         let near3 = unsafe { std::slice::from_raw_parts(sim.game_near_ptr(), sim.game_near_len()) };

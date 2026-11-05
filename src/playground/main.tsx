@@ -75,7 +75,7 @@ const game = new GameMode({ scene, camera, canvas, pool: new ArenaPool(parts) as
     orbit.update();
   },
   life: () => life, night: () => false, layer: 0, debris: () => null, signals: () => null, ground: (x, y) => arenaHeight(x, y, parts),
-  traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512 });
+  traffic: false, rage: q.gameRage > 0, tyres: { marks: q.tyreMarks || 2048, smoke: q.tyreSmoke || 96, grass: false }, shards: q.gameShards || 512, blood: q.gameBlood || 16 });
 
 const view: PgView = {
   lookFrom(x, y, z, heading, pitch) {

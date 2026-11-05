@@ -60,6 +60,7 @@ pub fn load() -> (Anim, Gaits) {
         landing: mv("landing"),
         crawl: mv("crawl"),
         scramble: mv("scramble"),
+        ..Moves::default()
     };
     let gaits = Gaits { idle: name("idle"), moving: [name("walk"), name("jog"), name("run"), name("runFast")], moves };
     (anim, gaits)

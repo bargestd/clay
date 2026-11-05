@@ -2,8 +2,9 @@
 // and the vehicles' viewer (src/editor/ui/VehiclesLibrary.tsx; Kobina, 21 Oct 2026: "make the main editor transform
 // tools and gizmos reusable ... icons and mouse cursors should match"): the tools with their names and keys, the
 // camera's orbit and pan, the cursor each shows over a view (its own toolbar icon: @sculptor/ui/cursors), and three's
-// TransformControls as the editor sets them up (local axes, its size; the Move gizmo's turn ring for what floats).
-import type { Camera } from 'three';
+// TransformControls as the editor sets them up (local axes, its size; the Stretch gizmo's yellow cube for all three ways
+// at once; the Move gizmo's turn ring for what floats).
+import { BoxGeometry, type Camera, type MeshBasicMaterial, type Mesh, type Object3D, type Vector3 } from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { ToolId } from '@sculptor/core/types';
 import { cursorFor } from '@sculptor/ui/cursors';
@@ -41,7 +42,48 @@ export function makeGizmo(camera: Camera, dom: HTMLElement): TransformControls {
   tc.size = GIZMO_SIZE;
   tc.enabled = false;
   tc.getHelper().visible = false;
+  allWays(tc, dom);
   return tc;
+}
+
+/** pixels of drag that double (or halve) a size on the yellow cube */
+const DOUBLE_PX = 150;
+
+/** the Stretch gizmo's cube in its middle, for all three ways at once (Kobina, 31 Oct 2026: "the scale gizmo need the
+ *  yellow one that scales x, y, z equally up and down"): yellow and larger than three's own small white one, and its drag
+ *  is the editor's, not three's (which goes by the distance from the middle, so a press on the cube jumps and a drag
+ *  across it turns the thing inside out): up or right larger, down or left smaller, each way alike from its sizes at the
+ *  press, double or half every DOUBLE_PX pixels. Under the pointer it lights up as three's handles do */
+function allWays(tc: TransformControls, dom: HTMLElement): void {
+  const gizmo = (tc as unknown as { _gizmo: { gizmo: { scale: Object3D } } })._gizmo.gizmo.scale;
+  gizmo.traverse((o) => {
+    if (o.name !== 'XYZ') return;
+    const h = o as Mesh;
+    // (its own material: three's is shared with other handles)
+    const m = (h.material as MeshBasicMaterial).clone();
+    m.color.setHex(0xffb000);
+    m.opacity = 0.9;
+    h.material = m;
+    h.geometry = new BoxGeometry(0.16, 0.16, 0.16);
+  });
+  const down = tc.pointerDown.bind(tc), move = tc.pointerMove.bind(tc);
+  let from: { x: number; y: number; s: Vector3 } | null = null;
+  tc.pointerDown = (p) => {
+    down(p);
+    from = p && tc.dragging && tc.mode === 'scale' && tc.axis === 'XYZ' && tc.object ? { x: p.x, y: p.y, s: tc.object.scale.clone() } : null;
+  };
+  tc.pointerMove = (p) => {
+    const o = tc.object;
+    if (!from || !p || !o || !tc.dragging || tc.axis !== 'XYZ' || tc.mode !== 'scale') { move(p); return; }
+    // (three's own move asks the same: no button held means a move)
+    if (p.button !== -1) return;
+    const r = dom.getBoundingClientRect();
+    const px = ((p.x - from.x) * r.width + (p.y - from.y) * r.height) / 2;
+    o.scale.copy(from.s).multiplyScalar(2 ** (px / DOUBLE_PX));
+    o.updateMatrixWorld();
+    tc.dispatchEvent({ type: 'change' });
+    tc.dispatchEvent({ type: 'objectChange' });
+  };
 }
 
 /** the ring the Move gizmo carries for what floats: turning about the vertical only */

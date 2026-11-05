@@ -44,7 +44,8 @@ const FPS = 30;
 //
 // name: the game's clip (pack_models.py CLIPS; the simulation's C_* in wasm/accra-sim/src/ped.rs). file: in FBX.
 // src: Mixamo's name and description for it. kind: loop (a cycle, played round), start (from standing to the walk),
-// stop (from the walk to standing), turn (a walking turn: `turn` degrees, left positive), once. phone: a texting walk
+// stop (from the walk to standing), turn (a walking turn: `turn` degrees, left positive), once, fixed (a one-off whose
+// travel stays in it: the hips go from where they start, facing +z, to where Mixamo's go). phone: a texting walk
 // (the phone shows in the hand Mixamo carries higher). from, to: the frames kept, where a file has more than the change
 // it is for (Mixamo's start stands for 0.4 s first and walks on for 1.5 s after; its stop walks for 1.1 s first).
 // cycles: of a loop's several, the first so many (the clips' texture is a row a frame, and WebGL2 promises 2048 rows).
@@ -200,6 +201,9 @@ export function bakeClip(c, rig, scales) {
     // (a one-off keeps the way it faced at its start: a jump back goes backwards, and a gesture in place goes nowhere,
     // so the way it went would turn it any way at all)
     else if (c.kind === 'once') { const y0 = yaw[0]; yaw = yaw.map(() => y0); }
+    // (a fixed one keeps its travel too: the hips go where Mixamo's go from where they start, as getting into a car
+    // goes from the kerb into its seat, which the game places by the car's own seat)
+    else if (c.kind === 'fixed') { const y0 = yaw[0]; yaw = yaw.map(() => y0); px = hx.map(() => hx[0]); pz = hz.map(() => hz[0]); }
   }
   // the hand that holds the phone: the one Mixamo carries higher
   let phoneHand = null;
@@ -308,7 +312,9 @@ export function bakeClip(c, rig, scales) {
     });
   }
   // ---- what it measures: its speed (a loop's stride is the metres a cycle carries it), from or to what, the turn
-  const dist = (a, b) => Math.hypot(px[b] - px[a], pz[b] - pz[a]) * s;
+  // (a fixed clip's travel is the hips' own)
+  const [tx, tz] = c.kind === 'fixed' ? [hx, hz] : [px, pz];
+  const dist = (a, b) => Math.hypot(tx[b] - tx[a], tz[b] - tz[a]) * s;
   const out = { name: c.name, src: c.src, kind: c.kind, n, s, reach: reachMax, phoneHand };
   if (c.kind === 'loop') {
     const dx = (hx[n] ?? hx[n - 1]) - hx[0], dz = (hz[n] ?? hz[n - 1]) - hz[0];

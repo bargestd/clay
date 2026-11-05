@@ -84,6 +84,15 @@ Outputs:
 - `person` person: who
 - `by` vehicle: the vehicle that knocked them down (none otherwise)
 
+### `event.personKilled`: When someone is killed
+
+Runs when a person is killed: struck hard by a vehicle (the faster, the likelier) or run over where they lie. They never get up.
+
+Outputs:
+- `then` exec: what runs next
+- `person` person: who
+- `by` vehicle: the vehicle that killed them (none otherwise)
+
 ### `event.nearMiss`: When someone is nearly hit
 
 Runs when a vehicle doing more than 22 km/h passes within a metre and a half of someone on their feet without touching them: the player on foot, or anyone the game has (a person of the street's passed by the player's vehicle becomes the game's for it, and goes back to the street once they have stood a while after the last gesture). At most once in four seconds a person.
@@ -420,6 +429,18 @@ Inputs:
 Outputs:
 - `out` float: the heading
 
+### `vec3.along`: Along a heading
+
+a step along the ground: so far ahead along a compass heading and so far to its right (m)
+
+Inputs:
+- `heading` float, default `0`: which way (radians clockwise from north)
+- `ahead` float, default `1`: metres ahead
+- `right` float, default `0`: metres to the right
+
+Outputs:
+- `out` vec3: the step
+
 ## variables
 
 ### `var.get`: Get variable
@@ -489,26 +510,28 @@ Outputs:
 
 ### `player.enterVehicle`: Get in
 
-the player gets in at the wheel of a vehicle (on foot and standing)
+the player gets in at the wheel of a vehicle (on foot and standing): walks to its driver's door, opens it, gets in and shuts it, then drives; or seated at once
 
 Inputs:
 - `in` exec: run this
 - `vehicle` vehicle: which vehicle
+- `now` bool, default `false`: seated at once, without the door (a test's or a dev key's)
 
 Outputs:
 - `then` exec: what runs next
-- `ok` bool: whether they got in
+- `ok` bool: whether getting in began
 
 ### `player.exitVehicle`: Get out
 
-the player gets out beside the driver's door
+the player gets out beside the driver's door: brakes to a stop, opens it, steps out and shuts it; or out at once
 
 Inputs:
 - `in` exec: run this
+- `now` bool, default `false`: out at once, without the door
 
 Outputs:
 - `then` exec: what runs next
-- `ok` bool: whether they got out
+- `ok` bool: whether getting out began
 
 ## vehicles
 
@@ -617,7 +640,7 @@ Outputs:
 
 ### `vehicle.spawn`: Spawn vehicle
 
-a vehicle at a place, facing a heading: by model (a vehicles.json name) or by kind (sedan, hatch, suv, pickup, trotro, truck, bus, moto) Cost: a body, its collider and its draws.
+a vehicle at a place, facing a heading: by model (a vehicles.json name) or by kind (sedan, hatch, suv, pickup, trotro, truck, bus, moto, bicycle: one of the bicycles at random) Cost: a body, its collider and its draws.
 
 Inputs:
 - `in` exec: run this
@@ -755,6 +778,30 @@ Inputs:
 Outputs:
 - `then` exec: what runs next
 - `found` person: who (none if nobody)
+
+## physics
+
+### `physics.set`: Set physics value
+
+sets one of the physics' numbers (wasm/accra-phys tune.rs, the playground pages' sliders) by its key: the brakes' stop time, the grip, how much of a crash's spin a car keeps, a walking pace ... Kept to its range; read by the physics from its next step (the vehicles' mass: by what is spawned after). A switch is 0 or 1.
+
+Inputs:
+- `in` exec: run this
+- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `foot.jumpV`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv` (a constant), default `"veh.stopTime"`: which number
+- `value` float, default `0`: its new value
+
+Outputs:
+- `then` exec: what runs next
+
+### `physics.get`: Physics value
+
+one of the physics' numbers now, by its key (as physics.set takes it)
+
+Inputs:
+- `key` one of `veh.power`, `veh.throttleOn`, `veh.throttleOff`, `veh.brakeG`, `veh.brakeOn`, `veh.brakeOff`, `veh.coast`, `veh.coastRevs`, `veh.roll`, `veh.drag`, `veh.grip`, `veh.steerRate`, `veh.steerLock`, `veh.suspHz`, `veh.suspDamp`, `veh.antiRoll`, `veh.mass`, `veh.driftOn`, `veh.driftKey`, `veh.driftSpeed`, `veh.driftBrake`, `veh.driftGrip`, `veh.stopTime`, `veh.brakeBite`, `veh.brakeCurve`, `veh.brakeGrip`, `veh.traction`, `veh.abs`, `veh.shiftDip`, `veh.skidSlip`, `veh.hitSpin`, `veh.hitTip`, `veh.hitLift`, `veh.boardClips`, `veh.boardRate`, `veh.jackHow`, `bike.power`, `bike.push`, `veh.riderThrow`, `foot.walk`, `foot.sprint`, `foot.stepOn`, `foot.step`, `foot.ik`, `foot.stepRise`, `foot.climbMax`, `foot.slopeSlow`, `foot.scrambleOn`, `foot.scramble`, `foot.scrambleV`, `foot.crawlV`, `foot.jumpV`, `foot.fallPose`, `foot.hardLand`, `world.gravity`, `rag.hitMin`, `rag.shove`, `rag.staggerOn`, `rag.strikeLegs`, `rag.strikeBody`, `rag.strikeLift`, `rag.struckT`, `rag.struckLegs`, `rag.struckArms`, `rag.fallLegs`, `rag.fallTrunk`, `rag.fallArms`, `rag.groundMin`, `rag.groundPer`, `rag.groundMax`, `rag.limp`, `rag.getUpWait`, `rag.riseClips`, `rag.riseRate`, `rag.muscle`, `rag.assist`, `rag.assistFade`, `rag.standOut`, `rag.friction`, `rag.damping`, `rag.mass`, `kill.at`, `kill.spread`, `kill.runOver`, `kill.bloodAt`, `rage.on`, `rage.fast`, `rage.close`, `rage.cool`, `rage.bumpV`, `rage.bumpR`, `rage.bumpCool`, `rage.leave`, `rage.turn`, `rage.fade`, `dmg.dentDv`, `dmg.depth`, `dmg.radius`, `dmg.maxPush`, `dmg.breakOn`, `dmg.lampBreak`, `dmg.glassBreak`, `dmg.takeDv` (a constant), default `"veh.stopTime"`: which number
+
+Outputs:
+- `out` float: its value
 
 ## camera
 

@@ -34,7 +34,7 @@ function h_carKey(c: Ctx): void {
     // node:car (vehicle.spawn)
     s_car_vehicle = c.spawnVehicle("sedan", s_roadCar_point, s_roadCar_heading);
     // node:intoCar (player.enterVehicle)
-    s_intoCar_ok = c.enterVehicle(s_car_vehicle);
+    s_intoCar_ok = c.enterVehicle(s_car_vehicle, true);
   }
 }
 
@@ -50,7 +50,7 @@ function h_bikeKey(c: Ctx): void {
     // node:bike (vehicle.spawn)
     s_bike_vehicle = c.spawnVehicle("moto", s_roadBike_point, s_roadBike_heading);
     // node:ontoBike (player.enterVehicle)
-    s_ontoBike_ok = c.enterVehicle(s_bike_vehicle);
+    s_ontoBike_ok = c.enterVehicle(s_bike_vehicle, true);
   }
 }
 

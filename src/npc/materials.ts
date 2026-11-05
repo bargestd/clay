@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from '../render/materials';
 import type { PeopleLook, VehicleWheels } from './assets';
 import { N_MODEL, PANEL_AT, STEP } from './layout';
+import { MAX_RINGS, heroRingUniform } from './heroRings';
 import { BODY_SHAPE } from './bodyShape';
 import { FACE_VEC4, faceTexture } from './faces';
 import { HEAD_LMS, HEAD_Q, headGlsl } from './headMorph';
@@ -33,6 +34,8 @@ import { CABIN_FRAG, CABIN_GLSL, COAT_FRAG, FLAKE_FRAG, LAMP_FRAG, LOOK_FRAG_PAR
 import { PATTERN_GLSL } from '../render/surfaceMaterial';
 import { CITY_PROBE, SURFACE_GLSL } from '../render/surfaces';
 
+/** the steering wheel's turn for the road wheels' (wasm/accra-phys board.rs STEER_TURN), and its most either way (rad) */
+const STEER_TURN = 2.6, STEER_MAX = 1.75;
 
 /** the city probe's lookup of src/render/surfaces.ts (probeCity) without the walls' relief before it, whose sampler the
  *  vehicles do not bind */
@@ -259,7 +262,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
         attribute vec4 aCol;
         attribute vec2 aPM;          // part (with a wheel's mark and its axle above it), model
         ${wheels ? `uniform vec4 uAxle[${N_MODEL}]; uniform vec4 uWheel[${N_MODEL}];   // per model: the axles' x; the wheel's radius, the front pair's centre from the middle, whether they steer
-        uniform highp sampler2D uWheelAt;                // per model, the front left, front right, rear left, rear right wheel's centre where the editor moved it (w 1)` : ''}
+        uniform highp sampler2D uWheelAt;                // per model, the front left, front right, rear left, rear right wheel's centre where the editor moved it (w 1), the steering wheel's (a bicycle's head tube), a bicycle's cranks (assets.ts setBike)` : ''}
         ${panel ? 'uniform highp sampler2D uPanel;                  // per model, its panels\' hinges (assets.ts setPanels)' : ''}
         ${tread ? 'varying vec4 vTread; varying float vTreadS;      // where on a tyre (TREAD_FRAG), how fast it spins' : ''}
         ${tex ? 'attribute vec2 aUv; varying vec3 vLUv;      // where in the atlas, and whether' : mats ? 'attribute vec2 aUv;' : ''}
@@ -293,7 +296,37 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           }
         }`}` : ''}
         ${wheels ? /* glsl */ `
-        if (aPM.x > 127.5) {
+        // (a turning vertex's model's steering wheel or, w 2, a bicycle's steering axis: read for those alone)
+        vec4 lBk = aPM.x > 127.5 ? texelFetch(uWheelAt, ivec2(4, int(lKind + 0.5)), 0) : vec4(0.0);
+        if (aPM.x > 127.5 && floor(mod(aPM.x, 128.0) / 32.0) > 2.5) {
+          // the steering wheel (tools/npc/carpack.py WHEEL_TURNS, the fourth axle's mark): turned about its column as
+          // the steering turns the wheels, clockwise to the right as its driver sees it, as far as the hands at it take
+          // it (wasm/accra-phys board.rs STEER_TURN, STEER_MAX; the record's steering is to the left). A bicycle's fork,
+          // stem and bars (tools/npc/bikes.py): about the head tube, as far as the wheels are turned
+          vec4 lSc = lBk, lSx = texelFetch(uWheelAt, ivec2(5, int(lKind + 0.5)), 0);
+          if (lSc.w > 0.5) {
+            float lA = lSc.w > 1.5 ? (fract(lM.z) - 0.5) * 1.4 : clamp((fract(lM.z) - 0.5) * 1.4 * ${STEER_TURN.toFixed(2)}, -${STEER_MAX.toFixed(2)}, ${STEER_MAX.toFixed(2)});
+            float lCa = cos(lA), lSa = sin(lA);
+            vec3 lQ3 = lp - lSc.xyz;
+            lp = lSc.xyz + lQ3 * lCa + cross(lSx.xyz, lQ3) * lSa + lSx.xyz * dot(lSx.xyz, lQ3) * (1.0 - lCa);
+            lN = lN * lCa + cross(lSx.xyz, lN) * lSa + lSx.xyz * dot(lSx.xyz, lN) * (1.0 - lCa);
+          }
+        } else if (aPM.x > 127.5 && lBk.w > 1.5 && floor(mod(aPM.x, 128.0) / 32.0) > 1.5) {
+          // a bicycle's cranks and chainring (the third axle's mark): turned about the bottom bracket by the crank's angle
+          // (the game's record has it where the street's has the last yaw: src/game/draw.ts), forwards clockwise from the
+          // right as a wheel turns; a pedal (part 14) carried round the pedals' circle, level
+          vec4 lCk = texelFetch(uWheelAt, ivec2(6, int(lKind + 0.5)), 0);
+          float lCr = -lA.w;
+          if (abs(mod(aPM.x, 32.0) - 14.0) < 0.5) {
+            float lB0 = lCk.w + (position.z < 0.0 ? 0.0 : 3.14159265);
+            lp.xy += lCk.z * (vec2(cos(lB0 + lCr), sin(lB0 + lCr)) - vec2(cos(lB0), sin(lB0)));
+          } else {
+            float lC1 = cos(lCr), lS1 = sin(lCr);
+            vec2 lQ = lp.xy - lCk.xy;
+            lp.xy = lCk.xy + vec2(lQ.x * lC1 - lQ.y * lS1, lQ.x * lS1 + lQ.y * lC1);
+            lN.xy = vec2(lN.x * lC1 - lN.y * lS1, lN.x * lS1 + lN.y * lC1);
+          }
+        } else if (aPM.x > 127.5) {
           // a wheel: turned about its axle by how far the vehicle has come (the record has it at this snapshot; the
           // way since the last one brings it back to now), and a front one about its own upright by the steering
           int lMi = int(lKind + 0.5);
@@ -318,7 +351,14 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           lp.xy = lC + vec2(lQ.x * lC1 - lQ.y * lS1, lQ.x * lS1 + lQ.y * lC1);
           lN.xy = vec2(lN.x * lC1 - lN.y * lS1, lN.x * lS1 + lN.y * lC1);
           lTurn = lDs / (${STEP.toFixed(3)} * lWh.x);${tread ? '\n          vTreadS = smoothstep(8.0, 25.0, lTurn);' : ''}
-          if (lAi < 0.5 && lWh.z > 0.5) {
+          if (lAi < 0.5 && lBk.w > 1.5) {
+            // (a bicycle's front wheel: turned with its fork about the head tube)
+            vec3 lSx = texelFetch(uWheelAt, ivec2(5, lMi), 0).xyz;
+            float lSt = (fract(lM.z) - 0.5) * 1.4, lC2 = cos(lSt), lS2 = sin(lSt);
+            vec3 lQ3 = lp - lBk.xyz;
+            lp = lBk.xyz + lQ3 * lC2 + cross(lSx, lQ3) * lS2 + lSx * dot(lSx, lQ3) * (1.0 - lC2);
+            lN = lN * lC2 + cross(lSx, lN) * lS2 + lSx * dot(lSx, lN) * (1.0 - lC2);
+          } else if (lAi < 0.5 && lWh.z > 0.5) {
             float lSt = (fract(lM.z) - 0.5) * 1.4;
             float lC2 = cos(lSt), lS2 = sin(lSt);
             vec2 lPv = vec2(lC.x, lPz);
@@ -503,6 +543,38 @@ const GRAIN_GLSL = /* glsl */ `
 /** the people's rig's bones (tools/npc/people/rig.py): a frame of a skeleton's clips is this many bones' matrices */
 const NB = 18;
 
+/** The people's skinning (their baked clips' rows, or the game's live rows laid out as they are): a bone's matrix at a
+ *  row, a clip's pose of a bone at the clock, and a vertex's blend of its bones (four at `level` 0, two at 1, one at 2;
+ *  frames blended below 2). `frames`: a skeleton's rows; the next skeleton's start this many on, in the next columns */
+function skinGlsl(frames: number, level: number): string {
+  const bones = level === 0 ? 4 : level === 1 ? 2 : 1;
+  return /* glsl */ `
+        mat4 boneRow(float row, float b) {
+          // (rows past the clips' frames are another skeleton's, the Sketchfab people's: the bone turns as on the rig, and
+          // where it is comes from that skeleton's own texel, after the rig's bones: tools/npc/pack_models.py)
+          float sk = floor((row + 0.5) / ${frames.toFixed(1)});
+          int bi = int(b + 0.5);
+          ivec2 c = ivec2(bi * 3, int(row + 0.5 - sk * ${frames.toFixed(1)}));
+          vec4 r0 = texelFetch(uAnim, c, 0), r1 = texelFetch(uAnim, c + ivec2(1, 0), 0), r2 = texelFetch(uAnim, c + ivec2(2, 0), 0);
+          if (sk > 0.5) { vec3 t = texelFetch(uAnim, ivec2(${NB * 3} + (int(sk) - 1) * ${NB} + bi, c.y), 0).xyz; r0.w = t.x; r1.w = t.y; r2.w = t.z; }
+          return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
+        }
+        // C: clip row, frames, rate, start. D.x: the pose being left, D.w: when the change began
+        mat4 poseBone(vec4 C, vec4 D, float b) {
+          float fr = mod((uLifeTime - C.w) * C.z * 30.0, C.y);
+          float f0 = min(floor(fr), C.y - 1.0);
+          ${level < 2 ? 'float f1 = f0 + 1.0 >= C.y ? 0.0 : f0 + 1.0; float ft = fr - f0;\n          mat4 m = boneRow(C.x + f0, b) * (1.0 - ft) + boneRow(C.x + f1, b) * ft;' : 'mat4 m = boneRow(C.x + f0, b);'}
+          float w = clamp((uLifeTime - D.w) * 4.0, 0.0, 1.0);
+          if (w < 1.0) m = boneRow(floor(D.x), b) * (1.0 - w) + m * w;
+          return m;
+        }
+        mat4 skin(vec4 C, vec4 D) {
+          ${bones === 1 ? 'return poseBone(C, D, aSI.x);'
+    : bones === 2 ? 'float w1 = aSW.y / max(aSW.x + aSW.y, 1e-4);\n          mat4 m = poseBone(C, D, aSI.x) * (1.0 - w1);\n          if (w1 > 0.01) m += poseBone(C, D, aSI.y) * w1;\n          return m;'
+      : 'mat4 m = poseBone(C, D, aSI.x) * aSW.x;\n          if (aSW.y > 0.0) m += poseBone(C, D, aSI.y) * aSW.y;\n          if (aSW.z > 0.0) m += poseBone(C, D, aSI.z) * aSW.z;\n          if (aSW.w > 0.0) m += poseBone(C, D, aSI.w) * aSW.w;\n          return m;'}
+        }`;
+}
+
 /** `level`: 0 near (four bones, frames blended), 1 middle (two bones, blended), 2 far (one bone, the nearest frame).
  *  `look`: the sheet of painted faces where the preset draws it and the level that samples it, the cropped hairstyles,
  *  whether prints are drawn. A person's skin, hair, footwear and build come in their record (six texels). */
@@ -578,30 +650,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         ${art ? '' : crop}
         vec4 iM;                 // the build, where spiderbench's bodyShape reads it
         ${BODY_SHAPE}
-        mat4 boneRow(float row, float b) {
-          // (rows past the clips' frames are another skeleton's, the Sketchfab people's: the bone turns as on the rig, and
-          // where it is comes from that skeleton's own texel, after the rig's bones: tools/npc/pack_models.py)
-          float sk = floor((row + 0.5) / ${frames.toFixed(1)});
-          int bi = int(b + 0.5);
-          ivec2 c = ivec2(bi * 3, int(row + 0.5 - sk * ${frames.toFixed(1)}));
-          vec4 r0 = texelFetch(uAnim, c, 0), r1 = texelFetch(uAnim, c + ivec2(1, 0), 0), r2 = texelFetch(uAnim, c + ivec2(2, 0), 0);
-          if (sk > 0.5) { vec3 t = texelFetch(uAnim, ivec2(${NB * 3} + (int(sk) - 1) * ${NB} + bi, c.y), 0).xyz; r0.w = t.x; r1.w = t.y; r2.w = t.z; }
-          return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
-        }
-        // C: clip row, frames, rate, start. D.x: the pose being left, D.w: when the change began
-        mat4 poseBone(vec4 C, vec4 D, float b) {
-          float fr = mod((uLifeTime - C.w) * C.z * 30.0, C.y);
-          float f0 = min(floor(fr), C.y - 1.0);
-          ${level < 2 ? 'float f1 = f0 + 1.0 >= C.y ? 0.0 : f0 + 1.0; float ft = fr - f0;\n          mat4 m = boneRow(C.x + f0, b) * (1.0 - ft) + boneRow(C.x + f1, b) * ft;' : 'mat4 m = boneRow(C.x + f0, b);'}
-          float w = clamp((uLifeTime - D.w) * 4.0, 0.0, 1.0);
-          if (w < 1.0) m = boneRow(floor(D.x), b) * (1.0 - w) + m * w;
-          return m;
-        }
-        mat4 skin(vec4 C, vec4 D) {
-          ${bones === 1 ? 'return poseBone(C, D, aSI.x);'
-    : bones === 2 ? 'float w1 = aSW.y / max(aSW.x + aSW.y, 1e-4);\n          mat4 m = poseBone(C, D, aSI.x) * (1.0 - w1);\n          if (w1 > 0.01) m += poseBone(C, D, aSI.y) * w1;\n          return m;'
-      : 'mat4 m = poseBone(C, D, aSI.x) * aSW.x;\n          if (aSW.y > 0.0) m += poseBone(C, D, aSI.y) * aSW.y;\n          if (aSW.z > 0.0) m += poseBone(C, D, aSI.z) * aSW.z;\n          if (aSW.w > 0.0) m += poseBone(C, D, aSI.w) * aSW.w;\n          return m;'}
-        }`)
+        ${skinGlsl(frames, level)}`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
         ${shells ? `// (an instance is a layer of a person's hair: ${shells} a person)
         float lInst = float(gl_InstanceID), lPer = floor((lInst + 0.5) / ${shells.toFixed(1)}), lLayer = lInst - lPer * ${shells.toFixed(1)} + 1.0;
@@ -921,6 +970,96 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
     } else fragment(sh, cut ? '\nvarying float vLCut;' : '', cut ? '\n        if (vLCut < 0.5) discard;' : '');
   };
   mat.customProgramCacheKey = () => `life-ped10-${cut ? 1 : 0}-${hairUnit > 0 ? 1 : 0}-${childUnit > 0 ? 1 : 0}-${level}-${cast ? 1 : 0}-${faces ? 1 : 0}-${forms ? 1 : 0}-${art ? 1 : 0}-${prints ? 1 : 0}-${heads ? 1 : 0}-${grooves ? 1 : 0}-${shells}`;
+  return mat;
+}
+
+/** The main character (src/npc/hero.ts; tools/npc/hero/build.py), a model of his own drawn in the player's record of
+ *  the game's (src/game/draw.ts: at the origin, unturned, its clip the player's live row of `anim`, `frames` rows a
+ *  skeleton; the editor's People window places and turns its record as the street's are), skinned as the near people
+ *  are and lit as they are, his colours from his atlas (`map`, sRGB). A garment's vertex first goes with its rings as
+ *  the editor has sized them (aRI, aRW, the shared heroRingUniform: src/npc/heroRings.ts). A vertex's material (aMat):
+ *  0 skin, 1 cloth, 2 shoe, 3 eye, 4 a hair card, cut where the atlas is clear, 5 teeth: its roughness. His skin is
+ *  his own picture on his own UVs (`skin`, its shine in the alpha: the skin's roughness), and where there is one its
+ *  surface's direction (`skinN`, tangent space, its frame from the UVs' change across the pixel). `rest`: his rest
+ *  pose, no clip (the People window's sizing).
+ *  Cost: the near people's skinning (four bones, twelve texel fetches a vertex), on a garment's vertex four ring
+ *  matrices more (uniforms); a pixel two fetches (the atlas and his skin, one kept), and on his skin a third for its
+ *  surface where it has one */
+/** the main character's pictures (src/npc/hero.ts HeroModel) */
+export interface HeroTextures { map: THREE.Texture; skin: THREE.Texture | null; skinN: THREE.Texture | null }
+
+export function heroMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THREE.Texture, tex: HeroTextures, frames: number,
+  rest: { value: number } = { value: 0 }): THREE.Material {
+  const { map, skin, skinN } = tex;
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, base(u, shared, { uAnim: { value: anim }, uHeroMap: { value: map }, uHeroSkin: { value: skin ?? map }, uHeroSkinN: { value: skinN },
+      uRings: heroRingUniform, uHeroRest: rest }));
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        ${READ}
+        attribute vec4 aSI; attribute vec4 aSW; attribute float aMat; attribute vec2 aUv; attribute vec4 aRI; attribute vec4 aRW;
+        uniform highp sampler2D uAnim;
+        uniform vec4 uRings[${MAX_RINGS * 3}];
+        uniform float uHeroRest;
+        varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld; varying vec2 vHUv; varying float vHMat;
+        ${skinGlsl(frames, 0)}
+        // a ring's move of a point (w 1) or a direction (w 0)
+        vec3 ringMove(float k, vec4 p) { int i = int(k + 0.5) * 3; return vec3(dot(uRings[i], p), dot(uRings[i + 1], p), dot(uRings[i + 2], p)); }`)
+      .replace('#include <beginnormal_vertex>', /* glsl */ `
+        vec4 lA = lifeAt(aStart), lB = lifeAt(aStart + 1.0), lC = lifeAt(aStart + 2.0), lD = lifeAt(aStart + 3.0);
+        mat4 lSk = uHeroRest > 0.5 ? mat4(1.0) : skin(lC, lD);
+        // (a garment's vertex as its rings have it)
+        vec3 lPos = position, lNrm = normal;
+        if (aRW.x > 0.0) {
+          vec4 lP4 = vec4(position, 1.0), lN4 = vec4(normal, 0.0);
+          lPos = ringMove(aRI.x, lP4) * aRW.x + ringMove(aRI.y, lP4) * aRW.y + ringMove(aRI.z, lP4) * aRW.z + ringMove(aRI.w, lP4) * aRW.w;
+          lNrm = ringMove(aRI.x, lN4) * aRW.x + ringMove(aRI.y, lN4) * aRW.y + ringMove(aRI.z, lN4) * aRW.z + ringMove(aRI.w, lN4) * aRW.w;
+        }
+        float lYaw = mix(lA.w, lB.w, uAlpha), lCs = cos(lYaw), lSn = sin(lYaw);
+        vec3 objectNormal = turnY(safeN(mat3(lSk) * lNrm), lCs, lSn);`)
+      .replace('#include <begin_vertex>', /* glsl */ `
+        // (the game's record stands at the origin, unturned: its mesh's matrix places him; the People window's turns)
+        vec3 transformed = turnY((lSk * vec4(lPos, 1.0)).xyz, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
+        vHUv = aUv;
+        vHMat = aMat;
+        vLCol = vec3(1.0);
+        // (roughness by material: skin, cloth, a shoe's leather and mesh, an eye's wet, a hair card, teeth)
+        vLMat = vec3(aMat < 0.5 ? 0.55 : aMat < 1.5 ? 0.9 : aMat < 2.5 ? 0.6 : aMat < 3.5 ? 0.15 : aMat < 4.5 ? 0.8 : 0.35, 0.0, 0.0);
+        vLWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+    fragment(sh, `\nuniform sampler2D uHeroMap; uniform sampler2D uHeroSkin;${skinN ? ' uniform sampler2D uHeroSkinN;' : ''} varying vec2 vHUv; varying float vHMat;`, /* glsl */ `
+        // (both fetched outside a branch, one kept: a fetch in a branch has no mip level to go by)
+        vec4 lAtlas = texture2D(uHeroMap, vHUv), lSkinC = texture2D(uHeroSkin, vHUv);
+        bool lSkin = vHMat < 0.5${skin ? '' : ' && false'};
+        vec4 lTex = lSkin ? lSkinC : lAtlas;
+        if (vHMat > 3.5 && vHMat < 4.5 && lTex.a < 0.5) discard;
+        diffuseColor.rgb *= lTex.rgb;`);
+    if (skin) {
+      // his skin's shine (the alpha) as its roughness: shinier where the picture is brighter (the face's oil, the lips)
+      sh.fragmentShader = sh.fragmentShader.replace('float roughnessFactor = vLMat.x;', 'float roughnessFactor = lSkin ? mix(0.72, 0.38, lSkinC.a) : vLMat.x;');
+    }
+    if (skinN) {
+      // his skin's surface: its picture's direction in the frame the UVs make across the pixel (three's perturbNormal2Arb,
+      // which a mirrored half's UVs turn round as they should); the derivatives outside the branch
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        {
+          vec3 lQ0 = dFdx(-vViewPosition), lQ1 = dFdy(-vViewPosition);
+          vec2 lS0 = dFdx(vHUv), lS1 = dFdy(vHUv);
+          vec3 lMap = texture2D(uHeroSkinN, vHUv).xyz * 2.0 - 1.0;
+          if (lSkin) {
+            // (the picture's rows run down where its v ran up: its green turned round)
+            lMap.y = -lMap.y;
+            vec3 lN = normal, lQ1p = cross(lQ1, lN), lQ0p = cross(lN, lQ0);
+            vec3 lT = lQ1p * lS0.x + lQ0p * lS1.x, lBt = lQ1p * lS0.y + lQ0p * lS1.y;
+            float lDet = max(dot(lT, lT), dot(lBt, lBt));
+            float lSc = lDet == 0.0 ? 0.0 : faceDirection * inversesqrt(lDet);
+            vec3 lP = lT * (lMap.x * lSc) + lBt * (lMap.y * lSc) + lN * lMap.z;
+            normal = dot(lP, lP) > 1e-8 ? normalize(lP) : lN;
+          }
+        }`);
+    }
+  };
+  mat.customProgramCacheKey = () => `life-hero3-${frames}-${skin ? 1 : 0}-${skinN ? 1 : 0}`;
   return mat;
 }
 

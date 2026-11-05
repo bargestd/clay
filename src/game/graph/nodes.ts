@@ -3,6 +3,7 @@
 // a few statements over the game's API (runtime.ts Ctx) or plain TypeScript: there is nothing a graph can do that code
 // cannot, and a graph costs what the same code costs.
 import type { NodeDef, PinDef, PinType, Value } from './types';
+import { TUNABLE_KEYS } from './tunables';
 
 const x = (name = 'in', doc = 'run this'): PinDef => ({ name, type: 'exec', doc });
 const then = (name = 'then', doc = 'what runs next'): PinDef => ({ name, type: 'exec', doc });
@@ -54,6 +55,8 @@ export const NODES: NodeDef[] = [
     inputs: [], outputs: [then(), p('person', 'person', 'who'), p('by', 'vehicle', 'the vehicle that hit them (none otherwise)')], event: { name: 'personDown', args: ['person', 'by'] } },
   { type: 'event.personUp', title: 'When someone gets up', category: 'events', kind: 'event', doc: 'Runs when a person who was down starts to get up.',
     inputs: [], outputs: [then(), p('person', 'person', 'who'), p('by', 'vehicle', 'the vehicle that knocked them down (none otherwise)')], event: { name: 'personUp', args: ['person', 'by'] } },
+  { type: 'event.personKilled', title: 'When someone is killed', category: 'events', kind: 'event', doc: 'Runs when a person is killed: struck hard by a vehicle (the faster, the likelier) or run over where they lie. They never get up.',
+    inputs: [], outputs: [then(), p('person', 'person', 'who'), p('by', 'vehicle', 'the vehicle that killed them (none otherwise)')], event: { name: 'personKilled', args: ['person', 'by'] } },
   { type: 'event.nearMiss', title: 'When someone is nearly hit', category: 'events', kind: 'event',
     doc: 'Runs when a vehicle doing more than 22 km/h passes within a metre and a half of someone on their feet without touching them: the player on foot, or anyone the game has (a person of the street\'s passed by the player\'s vehicle becomes the game\'s for it, and goes back to the street once they have stood a while after the last gesture). At most once in four seconds a person.',
     inputs: [], outputs: [then(), p('person', 'person', 'who'), p('vehicle', 'vehicle', 'the vehicle (none: a car of the street\'s)'), p('speed', 'float', 'how fast it went (m/s)'),
@@ -123,6 +126,10 @@ export const NODES: NodeDef[] = [
     (g) => `c.dist(${g.in('a')}, ${g.in('b')})`),
   pure('vec3.heading', 'Heading of', 'vectors', 'the compass heading a direction points along the ground (radians clockwise from north)',
     [p('v', 'vec3', 'a direction')], [p('out', 'float', 'the heading')], (g) => `c.heading(${g.in('v')})`),
+  pure('vec3.along', 'Along a heading', 'vectors', 'a step along the ground: so far ahead along a compass heading and so far to its right (m)',
+    [p('heading', 'float', 'which way (radians clockwise from north)', { default: 0 }), p('ahead', 'float', 'metres ahead', { default: 1 }),
+      p('right', 'float', 'metres to the right', { default: 0 })], [p('out', 'vec3', 'the step')],
+    (g) => `c.along(${g.vec('v')}, ${g.in('heading')}, ${g.in('ahead')}, ${g.in('right')})`),
 
   // ---------------------------------------------------------------------------------------------------- variables
   pure('var.get', 'Get variable', 'variables', 'a variable of the graph (declared in its "vars")', [{ name: 'name', type: 'string', doc: 'the variable', constant: true }],
@@ -139,10 +146,12 @@ export const NODES: NodeDef[] = [
   exec('player.spawn', 'Spawn player', 'player', 'puts the player on foot at a place, facing a heading; any person they were before goes',
     [p('at', 'vec3', 'where (on the ground)'), p('heading', 'float', 'which way (radians clockwise from north)', { default: 0 })], [p('person', 'person', 'the player')],
     (g) => `${g.out('person')} = c.spawnPlayer(${g.in('at')}, ${g.in('heading')});\n${g.then()}`),
-  exec('player.enterVehicle', 'Get in', 'player', 'the player gets in at the wheel of a vehicle (on foot and standing)', [p('vehicle', 'vehicle', 'which vehicle')],
-    [p('ok', 'bool', 'whether they got in')], (g) => `${g.out('ok')} = c.enterVehicle(${g.in('vehicle')});\n${g.then()}`),
-  exec('player.exitVehicle', 'Get out', 'player', 'the player gets out beside the driver\'s door', [], [p('ok', 'bool', 'whether they got out')],
-    (g) => `${g.out('ok')} = c.exitVehicle();\n${g.then()}`),
+  exec('player.enterVehicle', 'Get in', 'player', 'the player gets in at the wheel of a vehicle (on foot and standing): walks to its driver\'s door, opens it, gets in and shuts it, then drives; or seated at once',
+    [p('vehicle', 'vehicle', 'which vehicle'), p('now', 'bool', 'seated at once, without the door (a test\'s or a dev key\'s)', { default: false })],
+    [p('ok', 'bool', 'whether getting in began')], (g) => `${g.out('ok')} = c.enterVehicle(${g.in('vehicle')}, ${g.in('now')});\n${g.then()}`),
+  exec('player.exitVehicle', 'Get out', 'player', 'the player gets out beside the driver\'s door: brakes to a stop, opens it, steps out and shuts it; or out at once',
+    [p('now', 'bool', 'out at once, without the door', { default: false })], [p('ok', 'bool', 'whether getting out began')],
+    (g) => `${g.out('ok')} = c.exitVehicle(${g.in('now')});\n${g.then()}`),
 
   // ---------------------------------------------------------------------------------------------------- vehicles
   pure('vehicle.nearest', 'Nearest vehicle', 'vehicles', 'the vehicle nearest the player within a distance of its edge (none if none)',
@@ -165,7 +174,7 @@ export const NODES: NodeDef[] = [
     (g) => `c.vehicleLights(${g.in('vehicle')})`),
   exec('vehicle.setLights', 'Set lights', 'vehicles', 'turns its lamps on or off', [p('vehicle', 'vehicle', 'the vehicle'), p('on', 'bool', 'on', { default: true })], [],
     (g) => `c.setVehicleLights(${g.in('vehicle')}, ${g.in('on')});\n${g.then()}`),
-  exec('vehicle.spawn', 'Spawn vehicle', 'vehicles', 'a vehicle at a place, facing a heading: by model (a vehicles.json name) or by kind (sedan, hatch, suv, pickup, trotro, truck, bus, moto)',
+  exec('vehicle.spawn', 'Spawn vehicle', 'vehicles', 'a vehicle at a place, facing a heading: by model (a vehicles.json name) or by kind (sedan, hatch, suv, pickup, trotro, truck, bus, moto, bicycle: one of the bicycles at random)',
     [p('model', 'string', 'a model name or a kind', { default: 'sedan' }), p('at', 'vec3', 'where (on the ground)'), p('heading', 'float', 'which way (radians clockwise from north)', { default: 0 })],
     [p('vehicle', 'vehicle', 'the new vehicle (none if every slot is taken)')], (g) => `${g.out('vehicle')} = c.spawnVehicle(${g.in('model')}, ${g.in('at')}, ${g.in('heading')});\n${g.then()}`,
     'a body, its collider and its draws'),
@@ -199,6 +208,18 @@ export const NODES: NodeDef[] = [
   exec('person.near', 'Person in front', 'people', 'the person on their feet nearest someone within a distance in front of them: one of the game\'s, or one of the street\'s, who becomes the game\'s for it (and goes back to the street once they have stood a while)',
     [p('person', 'person', 'whose front'), p('radius', 'float', 'how far (m)', { default: 1.5 })], [p('found', 'person', 'who (none if nobody)')],
     (g) => `${g.out('found')} = c.personNear(${g.in('person')}, ${g.in('radius')});\n${g.then()}`, 'a look at the people near (at most 8 of the game\'s, 24 of the street\'s)'),
+
+  // ---------------------------------------------------------------------------------------------------- the physics' numbers
+  // (Kobina, 5 Nov 2026: "I hope all of these things physics variable are defined using our node graph systems and hence
+  // adjustable from there": every tunable of the physics, wasm/accra-phys tune.rs, by its key; vehicle.handling sets the
+  // car's at the start)
+  exec('physics.set', 'Set physics value', 'physics',
+    'sets one of the physics\' numbers (wasm/accra-phys tune.rs, the playground pages\' sliders) by its key: the brakes\' stop time, the grip, how much of a crash\'s spin a car keeps, a walking pace ... Kept to its range; read by the physics from its next step (the vehicles\' mass: by what is spawned after). A switch is 0 or 1.',
+    [k('key', TUNABLE_KEYS, 'veh.stopTime', 'which number'), p('value', 'float', 'its new value', { default: 0 })], [],
+    (g) => `c.setTune(${JSON.stringify(String(g.value('key') ?? 'veh.stopTime'))}, ${g.in('value')});\n${g.then()}`),
+  pure('physics.get', 'Physics value', 'physics', 'one of the physics\' numbers now, by its key (as physics.set takes it)',
+    [k('key', TUNABLE_KEYS, 'veh.stopTime', 'which number')], [p('out', 'float', 'its value')],
+    (g) => `c.tune(${JSON.stringify(String(g.value('key') ?? 'veh.stopTime'))})`),
 
   // ---------------------------------------------------------------------------------------------------- the camera and the world
   exec('camera.trace', 'Where the camera looks', 'camera', 'casts from the camera along its view onto the city: the point it meets', [],

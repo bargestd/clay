@@ -1,0 +1,313 @@
+{
+  "graph": "vehicle.handling",
+  "title": "How the cars drive",
+  "doc": "The numbers the cars the player drives go by, set when the game starts (Kobina, 5 Nov 2026): the brakes (from 100 km/h a stop in 2.5 s, slower in proportion, pressed harder the longer S is held), the pull away, the tyres and when they mark the road, the drift and its key (S), how hard a crash turns a car, the steering. Change a value here and save: the game runs it from its next load. Every other number of the physics can be set the same way (Set physics value, any key); the playground pages' sliders change them while it runs.",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "event.start"
+    },
+    {
+      "id": "stop",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.stopTime",
+        "value": 2.5
+      },
+      "doc": "S held going forwards (W going backwards), or the handbrake (not the drift's key): from 100 km/h to a stop in this many seconds, from slower in proportion (50 km/h in half of it, 30 km/h in under a second; never under half a second), pressed harder the longer it is held (the two below). Kobina, 5 Nov 2026: 2.5 s, in proportion. At 2.5 every stop averages 1.13 g, near what the brakes and tyres give, so the press starts firm; 3.0 brings back a lighter first touch (0.5 g rising to 1.2), 3.5 lighter still."
+    },
+    {
+      "id": "brakeOn",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.brakeOn",
+        "value": 3.3
+      },
+      "doc": "How fast the brakes come on with S (or the handbrake): 3.3 a second, a third of them every 100 ms, full in 0.3 s (Kobina, 5 Nov 2026). The stop still takes the time above: the brakes make up for coming on slower."
+    },
+    {
+      "id": "brakeBite",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.brakeBite",
+        "value": 0.3
+      },
+      "doc": "S held, the brakes press harder the longer it is held, as a foot on a pedal (Kobina, 5 Nov 2026): how hard they are at the first touch, a share of how hard they end the stop (1: the same all the way). Where the stop cannot be made rising from this (a short stop asked of the brakes), it starts firmer."
+    },
+    {
+      "id": "brakeCurve",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.brakeCurve",
+        "value": 1.0
+      },
+      "doc": "How the press grows while S is held: 1 a steady rise, 2 slow at first and quicker at the end, 0.5 quick at first."
+    },
+    {
+      "id": "brakes",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.brakeG",
+        "value": 1.25
+      },
+      "doc": "The most a car's brakes can do, as a share of its weight (g): 1.25, a sports car's, so 100 km/h stops in 2.5 s (it was 0.95). Motorbikes and bicycles keep 0.95, the drift its own."
+    },
+    {
+      "id": "brakeGrip",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.brakeGrip",
+        "value": 1.3
+      },
+      "doc": "Under the brakes a car's tyres hold this much more along the road than their grip: a stop from 100 km/h in 2.5 s asks 1.13 g, more than dry asphalt's 1.05; bends and drifts keep the grip below."
+    },
+    {
+      "id": "abs",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.abs",
+        "value": 1
+      },
+      "doc": "ABS: no wheel locks under the brakes, so a car braked hard goes straight and still steers (1 on, 0 off)."
+    },
+    {
+      "id": "power",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.power",
+        "value": 1.0
+      },
+      "doc": "The engines' push, as a share of each kind's own (a sedan's is a Corolla's: 0 to 100 km/h in about 10.6 s)."
+    },
+    {
+      "id": "pedal",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.throttleOn",
+        "value": 3.0
+      },
+      "doc": "How fast the throttle follows W (full in 1/this seconds): a key pressed is a foot pressing the pedal down."
+    },
+    {
+      "id": "shift",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.shiftDip",
+        "value": 0.45
+      },
+      "doc": "How much of the push the automatic keeps through a gear change, eased down and back up (0: a jolt each change)."
+    },
+    {
+      "id": "traction",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.traction",
+        "value": 1
+      },
+      "doc": "Traction control: pulling away or out of a bend spins no wheel and marks no road (1 on, 0 off)."
+    },
+    {
+      "id": "grip",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.grip",
+        "value": 1.05
+      },
+      "doc": "The tyres' grip on the road (1.05: dry asphalt)."
+    },
+    {
+      "id": "marks",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.skidSlip",
+        "value": 26.0
+      },
+      "doc": "A tyre marks the road, smokes and screeches only once it slides sideways past this slip angle (degrees): a drift or a spin, never a hard turn. Soft ground (grass, earth) is marked whatever the tyre does."
+    },
+    {
+      "id": "drift",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.driftOn",
+        "value": 1
+      },
+      "doc": "Drifting at all (1 on, 0 off)."
+    },
+    {
+      "id": "driftKey",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.driftKey",
+        "value": 1
+      },
+      "doc": "The drift's key with the wheel turned: 1 S (Kobina's choice, 5 Nov 2026: braking into a bend above the speed below lets the tail go), 0 the handbrake (Space), 2 either. The handbrake that is not the drift's key is the brakes."
+    },
+    {
+      "id": "driftFrom",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.driftSpeed",
+        "value": 10.0
+      },
+      "doc": "The speed a drift can start above (m/s; 10 is 36 km/h)."
+    },
+    {
+      "id": "spin",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.hitSpin",
+        "value": 0.35
+      },
+      "doc": "Of the turn a crash into a car or a wall gives a car, the share it keeps (1: all the solver gives; a car hit head on at 50 km/h then turned 60 degrees)."
+    },
+    {
+      "id": "tip",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.hitTip",
+        "value": 0.2
+      },
+      "doc": "Of the roll and pitch a crash gives, the share kept (1: all; cars rose onto each other and went over)."
+    },
+    {
+      "id": "lift",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.hitLift",
+        "value": 0.3
+      },
+      "doc": "Of the upward speed a crash gives, the share kept."
+    },
+    {
+      "id": "steerRate",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.steerRate",
+        "value": 2.5
+      },
+      "doc": "How fast the wheels turn towards A or D (rad/s)."
+    },
+    {
+      "id": "lock",
+      "type": "physics.set",
+      "in": {
+        "key": "veh.steerLock",
+        "value": 1.0
+      },
+      "doc": "The steering's lock, as a share of each kind's own (it narrows as the speed rises)."
+    }
+  ],
+  "links": [
+    "start.then -> stop.in",
+    "stop.then -> brakeOn.in",
+    "brakeOn.then -> brakeBite.in",
+    "brakeBite.then -> brakeCurve.in",
+    "brakeCurve.then -> brakes.in",
+    "brakes.then -> brakeGrip.in",
+    "brakeGrip.then -> abs.in",
+    "abs.then -> power.in",
+    "power.then -> pedal.in",
+    "pedal.then -> shift.in",
+    "shift.then -> traction.in",
+    "traction.then -> grip.in",
+    "grip.then -> marks.in",
+    "marks.then -> drift.in",
+    "drift.then -> driftKey.in",
+    "driftKey.then -> driftFrom.in",
+    "driftFrom.then -> spin.in",
+    "spin.then -> tip.in",
+    "tip.then -> lift.in",
+    "lift.then -> steerRate.in",
+    "steerRate.then -> lock.in"
+  ],
+  "layout": {
+    "start": [
+      0,
+      0
+    ],
+    "stop": [
+      260,
+      0
+    ],
+    "brakeOn": [
+      260,
+      150
+    ],
+    "brakeBite": [
+      260,
+      300
+    ],
+    "brakeCurve": [
+      260,
+      450
+    ],
+    "brakes": [
+      260,
+      600
+    ],
+    "brakeGrip": [
+      260,
+      750
+    ],
+    "abs": [
+      560,
+      0
+    ],
+    "power": [
+      560,
+      150
+    ],
+    "pedal": [
+      560,
+      300
+    ],
+    "shift": [
+      560,
+      450
+    ],
+    "traction": [
+      560,
+      600
+    ],
+    "grip": [
+      560,
+      750
+    ],
+    "marks": [
+      860,
+      0
+    ],
+    "drift": [
+      860,
+      150
+    ],
+    "driftKey": [
+      860,
+      300
+    ],
+    "driftFrom": [
+      860,
+      450
+    ],
+    "spin": [
+      860,
+      600
+    ],
+    "tip": [
+      860,
+      750
+    ],
+    "lift": [
+      1160,
+      0
+    ],
+    "steerRate": [
+      1160,
+      150
+    ],
+    "lock": [
+      1160,
+      300
+    ]
+  }
+}

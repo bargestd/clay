@@ -30,6 +30,8 @@ pub struct RoadAt {
 
 pub struct Statics {
     chunks: Vec<Chunk>,
+    /// ground triangles turned to face up since the start (orient_up): a mesh wound inwards
+    pub turned: u32,
     /// where furniture was knocked loose (east, north)
     pub broken: Vec<(f64, f64)>,
     /// the chunk being built
@@ -79,7 +81,7 @@ pub const PRIM_BOARD: u32 = 5; // a direction board on two posts (props.rs board
 
 impl Statics {
     pub fn new() -> Self {
-        Statics { chunks: Vec::with_capacity(32), broken: Vec::with_capacity(64), cur: None }
+        Statics { chunks: Vec::with_capacity(32), turned: 0, broken: Vec::with_capacity(64), cur: None }
     }
 
     pub fn len(&self) -> usize {
@@ -193,7 +195,12 @@ impl Statics {
             }
         }
         // ground meshes are driven over: their inner edges are fixed so a wheel crossing from one triangle to the next
-        // is not knocked by the edge between them
+        // is not knocked by the edge between them. That takes the faces' winding as their outside: one wound inwards
+        // (the playground's kerbs were) gave contacts on its top pointing down, and someone walking up onto it never
+        // stood on it (the falling clip, at a crawl: examples/kerbmesh.rs). Each piece is turned to face up first.
+        if kind == MESH_GROUND {
+            self.turned += orient_up(&verts, &mut tris);
+        }
         let flags = if kind == MESH_GROUND { TriMeshFlags::FIX_INTERNAL_EDGES } else { TriMeshFlags::empty() };
         let member = match kind {
             MESH_GROUND => G_GROUND,
@@ -274,4 +281,77 @@ impl Statics {
         out.clear();
         out.extend(self.chunks.iter().map(|c| c.key));
     }
+}
+
+/// Winds each connected piece of a ground mesh (triangles sharing an edge, corners within a millimetre one) so its
+/// outside is up: its highest sloping triangle (more than a third up or down) is made to face the sky, and the rest of
+/// the piece turned with it, so neighbours stay wound alike. Returns how many triangles were turned. At a chunk's
+/// coming in, a fraction of a microsecond a triangle; nothing a step.
+pub fn orient_up(v: &[Vector], t: &mut [[u32; 3]]) -> u32 {
+    use std::collections::HashMap;
+    let n = t.len();
+    if n == 0 {
+        return 0;
+    }
+    // corners welded by place
+    let key = |p: Vector| ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64, (p.z * 1000.0).round() as i64);
+    let mut weld: HashMap<(i64, i64, i64), u32> = HashMap::with_capacity(v.len());
+    let id: Vec<u32> = v.iter().map(|&p| {
+        let k = weld.len() as u32;
+        *weld.entry(key(p)).or_insert(k)
+    }).collect();
+    // pieces: triangles joined across shared edges
+    let mut up: Vec<u32> = (0..n as u32).collect();
+    fn root(up: &mut [u32], mut a: u32) -> u32 {
+        while up[a as usize] != a {
+            up[a as usize] = up[up[a as usize] as usize];
+            a = up[a as usize];
+        }
+        a
+    }
+    let mut edges: HashMap<(u32, u32), u32> = HashMap::with_capacity(n * 3 / 2);
+    for (i, tri) in t.iter().enumerate() {
+        for e in 0..3 {
+            let (a, b) = (id[tri[e] as usize], id[tri[(e + 1) % 3] as usize]);
+            if a == b {
+                continue;
+            }
+            match edges.entry((a.min(b), a.max(b))) {
+                std::collections::hash_map::Entry::Occupied(o) => {
+                    let (ra, rb) = (root(&mut up, i as u32), root(&mut up, *o.get()));
+                    if ra != rb {
+                        up[ra as usize] = rb;
+                    }
+                }
+                std::collections::hash_map::Entry::Vacant(o) => {
+                    o.insert(i as u32);
+                }
+            }
+        }
+    }
+    // each piece's highest sloping triangle, and whether it faces down
+    let mut top: HashMap<u32, (f32, bool)> = HashMap::new();
+    for (i, tri) in t.iter().enumerate() {
+        let (a, b, c) = (v[tri[0] as usize], v[tri[1] as usize], v[tri[2] as usize]);
+        let nrm = (b - a).cross(c - a);
+        let l = nrm.length();
+        if l < 1e-8 || (nrm.y / l).abs() < 0.33 {
+            continue;
+        }
+        let y = (a.y + b.y + c.y) / 3.0;
+        let r = root(&mut up, i as u32);
+        let e = top.entry(r).or_insert((f32::MIN, false));
+        if y > e.0 {
+            *e = (y, nrm.y < 0.0);
+        }
+    }
+    let mut turned = 0;
+    for i in 0..n {
+        let r = root(&mut up, i as u32);
+        if top.get(&r).is_some_and(|e| e.1) {
+            t[i].swap(1, 2);
+            turned += 1;
+        }
+    }
+    turned
 }
