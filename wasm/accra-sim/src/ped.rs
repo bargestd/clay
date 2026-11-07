@@ -43,6 +43,9 @@ const R_FREEZE: u8 = 5;
 /// how long the startled steps back last (s), and their pace (m/s)
 const STEP_BACK_T: f32 = 0.55;
 const STEP_BACK_PACE: f32 = 0.9;
+/// with Mixamo's backing away (C_WALK_BACK): its pace (m/s) and how long a step back lasts at the most (s)
+const BACK_AWAY_PACE: f32 = 0.6;
+const BACK_AWAY_T: f32 = 1.4;
 /// a vehicle is a danger to someone crossing when it would reach them within this (s) and could not stop short of them
 /// braking this hard (m/s2; the player's car is not taken to stop at all)
 const DANGER_T: f32 = 3.2;
@@ -271,6 +274,13 @@ pub const C_SPRINT: u8 = 31;
 pub const C_RUN_F: u8 = 32;
 pub const C_RUN_PLAY: u8 = 33;
 pub const C_WALK_HURRY: u8 = 34;
+/// Mixamo's for the street's manners (7 Nov 2026; tools/npc/mixamo_bake.mjs): backing away facing what comes, startled
+/// with a look right (and its mirror, left), cowering before a hit. A pack without them: the walk played backwards, the
+/// idle, the pose's brace (out.rs)
+pub const C_WALK_BACK: u8 = 35;
+pub const C_REACT: u8 = 36;
+pub const C_REACT_L: u8 = 37;
+pub const C_COWER: u8 = 38;
 
 // a clip played once from its first frame, and what it is for
 const ONCE_START: u8 = 1;
@@ -278,6 +288,8 @@ const ONCE_STOP: u8 = 2;
 const ONCE_TURN: u8 = 3;
 /// walking on to a waiting spot, the stop to come over the last of the way
 const ONCE_ARRIVE: u8 = 4;
+/// a reaction played once: startled, cowering
+const ONCE_REACT: u8 = 5;
 
 pub struct Peds {
     pub cap: usize,
@@ -1625,6 +1637,8 @@ impl Sim {
         } else {
             R_STEP_BACK
         };
+        // (backing away a while, facing it, each their own, where Mixamo's clip carries it)
+        let back_t = if self.clip[C_WALK_BACK as usize][0] > 0.5 { STEP_BACK_T + (BACK_AWAY_T - STEP_BACK_T) * unit(hash32(self.p.seed[i] ^ 0xBAC5)) } else { STEP_BACK_T };
         let p = &mut self.p;
         p.react[i] = r;
         p.once[i] = 0;
@@ -1632,7 +1646,7 @@ impl Sim {
             p.flags[i] |= PF_RUN;
         } else {
             p.cq_to[i] = q0;
-            p.react_t[i] = STEP_BACK_T;
+            p.react_t[i] = if r == R_STEP_BACK { back_t } else { STEP_BACK_T };
             if t_arr < 2.0 { p.flags[i] |= PF_RUN } else { p.flags[i] &= !PF_RUN }
         }
         // (running for it with something heavy on their head: it goes; Kobina's list, 7 Nov 2026: "Drop and Discard")
@@ -2019,6 +2033,21 @@ impl Sim {
                 let away = (p.x[i] - p.watch_x[i]).atan2(-(p.y[i] - p.watch_y[i]));
                 p.h[i] += turn(p.h[i], away) * 0.35;
                 p.hyaw[i] *= 0.7;
+                let cower = self.clip[C_COWER as usize][0] > 0.5;
+                if cower {
+                    // (Mixamo's cower, once, from its start: hunched, the hands before the face; the pose adds nothing)
+                    let p = &mut self.p;
+                    p.hpitch[i] = 0;
+                    p.lean_to[i] = 0;
+                    if p.lean[i] > 0 { p.lean[i] -= 1 }
+                    if !(self.p.clip[i] == C_COWER && self.p.once[i] == ONCE_REACT) {
+                        self.play_once(i, C_COWER, ONCE_REACT, 1.1);
+                    }
+                    if self.p.brace[i] <= 0.0 {
+                        self.p.once[i] = 0;
+                    }
+                    continue;
+                }
                 p.hpitch[i] = if p.brace[i] > 0.0 { 2 } else { 0 };
                 p.lean_to[i] = 2;
                 if p.lean[i] < 2 { p.lean[i] += 1 }
@@ -2387,11 +2416,20 @@ impl Sim {
                         let freeze = fz < 0.18 || (t_arr < 1.6 && fz < 0.5) || (tr & T_OLD != 0 && fz < 0.4);
                         self.p.react[i] = if freeze { R_FREEZE } else { R_SEEN };
                         self.p.react_t[i] = if freeze { 0.35 + 0.5 * u } else { 0.12 + 0.5 * u + if tr & T_OLD != 0 { 0.3 } else if tr & T_CHILD != 0 { -0.05 } else { 0.0 } };
+                        if freeze && self.has_clip(C_REACT) {
+                            // (Mixamo's startle, once: a jolt, the hands up, the head round to it, right or left of them)
+                            let h = self.p.h[i];
+                            let left = (vx - self.p.x[i]) * h.cos() + (vy - self.p.y[i]) * h.sin() > 0.0;
+                            self.play_once(i, if left { C_REACT_L } else { C_REACT }, ONCE_REACT, 1.15);
+                            self.p.react_t[i] = 0.7 + 0.5 * u;
+                        }
                     }
                     if self.p.react[i] == R_FREEZE {
                         pace = 0.0;
-                        self.p.once[i] = 0;
-                        self.set_clip(i, C_IDLE, 1.0);
+                        if self.p.once[i] != ONCE_REACT {
+                            self.p.once[i] = 0;
+                            self.set_clip(i, C_IDLE, 1.0);
+                        }
                     }
                     if self.p.react[i] == R_SEEN || self.p.react[i] == R_FREEZE {
                         self.p.react_t[i] -= dt;
@@ -2425,11 +2463,19 @@ impl Sim {
                         R_STEP_BACK => {
                             pace = STEP_BACK_PACE;
                             self.p.react_t[i] -= dt;
-                            // (facing the way they were going, the walk played backwards)
+                            // (facing the way they were going: Mixamo's backing away, at their pace; else the walk played
+                            // backwards)
                             let sg = (self.p.cq0[i] - self.p.cq[i]).signum();
                             let a = self.g.at(e, self.p.s[i]);
                             face = (a.ty * sg).atan2(a.tx * sg);
-                            self.set_clip(i, C_WALK, -0.7);
+                            if self.has_clip(C_WALK_BACK) {
+                                pace = BACK_AWAY_PACE;
+                                let c = self.clip[C_WALK_BACK as usize];
+                                let cp = if c[2] > 0.0 { c[2] * 30.0 / c[1] * self.stride_of(i) } else { 0.41 };
+                                self.set_clip(i, C_WALK_BACK, (pace / cp.max(0.1)).clamp(0.6, 2.2));
+                            } else {
+                                self.set_clip(i, C_WALK, -0.7);
+                            }
                             self.p.once[i] = 0;
                             if self.p.react_t[i] <= 0.0 {
                                 self.p.react[i] = R_BACK;

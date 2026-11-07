@@ -239,7 +239,7 @@ export class PeopleStage {
       // (drawn as much of as his clothes leave uncovered: src/npc/hero.ts)
       h.use(geom);
       this.heroModel = h;
-      const m = new THREE.Mesh(geom, this.mk(heroMaterial(this.u, this.shared, ppl.anim, h, ppl.look.frames, this.heroRest)));
+      const m = new THREE.Mesh(geom, this.mk(heroMaterial(this.u, this.shared, ppl.anim, h, ppl.look.frames, this.heroRest, ppl.look.animW ?? 0)));
       m.frustumCulled = false;
       this.scene.add(m);
       this.heroMesh = m;

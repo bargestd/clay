@@ -22,12 +22,12 @@ and where they stand:
 |---|---|
 | Dodging walked, not glided; each their own timing, distance, speed and way | built |
 | Pinned by a wall: turn their back to it, facing the road | built (65%) |
-| Seeing a car while crossing: step back facing it, walk or run back to the kerb they left, or sprint over | built |
-| Startle freeze ("deer in the headlights"), likelier the nearer it looms | built |
+| Seeing a car while crossing: step back facing it, walk or run back to the kerb they left, or sprint over | built: backing away is Mixamo's Walk Backwards |
+| Startle freeze ("deer in the headlights"), likelier the nearer it looms | built: Mixamo's Reacting, looking toward the vehicle |
 | Gap acceptance and pacing: quicken to be over ahead of it, or wait at the kerb | built |
 | Body language at the kerb: step back, look at the phone while waiting; lean in and step to the edge when about to go | built |
 | Look along the road at the kerb (the near lane's traffic first, the other way, the near way again), tracking a car | built: a pose under the clip (head yaw, pitch, lean, brace) |
-| Bracing and shielding before an unavoidable hit: turned away, arms up before the face, chin down | built (the same pose; the game's ragdoll takes over at the hit) |
+| Bracing and shielding before an unavoidable hit: turned away, arms up before the face, chin down | built: Mixamo's Terrified (cower), the pose as fallback; the game's ragdoll takes over at the hit |
 | Drop and discard: a head load let go when running from a car or bracing | built in the game (a loose body, their look); phones put away by the run's clip; bags not yet |
 
 ## His answers (27 Oct 2026)

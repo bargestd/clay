@@ -75,6 +75,13 @@ export const CLIPS = [
   { name: 'runPlay', file: 'runHappy', kind: 'loop', src: 'Run Forward (Happy Run Forward)' },
   // (quick short steps: the long-legged Sketchfab men stepped 93 a minute in the Standard Walk at 1.36 m/s)
   { name: 'walkHurry', file: 'walkBrisk', kind: 'loop', src: 'Walking (Male Hurried Walk)' },
+  // (Kobina, 7 Nov 2026, the street's manners: stepping back from a vehicle facing it, startled by one, cowering before
+  // a hit. back: a loop that goes backwards, the body facing away from its travel; downloaded on CH01, his Mixamo
+  // character that day, not Remy: the bake scales by each file's own hips)
+  { name: 'walkBack', file: 'walkBack', kind: 'loop', back: true, cycles: 1, src: 'Walk Backwards (Slowly Backing Away In Fear)' },
+  { name: 'react', file: 'reacting', kind: 'once', src: 'Reacting (Being Surprised And Looking Right)', from: 20, to: 75 },
+  { name: 'reactL', file: 'reactingL', kind: 'once', src: 'Reacting, Mirror', from: 20, to: 75 },
+  { name: 'cower', file: 'terrified', kind: 'once', src: 'Terrified (Being Terrified While Standing)', to: 54 },
 ];
 
 // the rig's bones and the Mixamo bones they follow (prop rides on a hand)
@@ -187,7 +194,8 @@ export function bakeClip(c, rig, scales) {
     const mxr = rx.reduce((a, b) => a + b, 0) / n, mzr = rz.reduce((a, b) => a + b, 0) / n;
     px = hx.map((_, f) => mxr + dx * f / n);
     pz = hz.map((_, f) => mzr + dz * f / n);
-    yaw = hx.map(() => Math.atan2(dx, dz));
+    // (one that goes backwards faces away from its travel)
+    yaw = hx.map(() => Math.atan2(dx, dz) + (c.back ? Math.PI : 0));
   } else {
     // a step's worth of smoothing takes the sway out of the path and the swing of the hips out of the facing
     const w = 15;

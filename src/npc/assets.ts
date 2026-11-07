@@ -12,6 +12,8 @@ import type { DriverJson } from './driver';
 
 /** clips, in the simulation's order (wasm/accra-sim/src/ped.rs C_*, tools/npc/pack_models.py CLIPS) */
 export const N_CLIP = 40;
+/** the clips' texture's rows a band (src/npc/materials.ts skinGlsl: keep in step) */
+export const ANIM_BAND = 2048;
 
 export interface LodRec { nv: number; ni?: number; nt?: number; v: number; i: number; /** 1: in the converted cars' near file */ f?: number; /** 1: in the editor's own file (a car left out of the game) */ e?: number; /** 1: 32-bit indices (a level of more than 65,535 vertices) */ i32?: number }
 export interface VehiclesJson {
@@ -248,6 +250,8 @@ export function splitNear(g: THREE.InstancedBufferGeometry, pane: boolean, okada
 export interface PeopleLook {
   /** frames of clips a skeleton has (a record's clip row is the frame plus this times its skeleton) */
   frames: number;
+  /** the clips' texture's width a band of ANIM_BAND frames (0: one band, as a live texture of the game's is) */
+  animW?: number;
   /** metres to a step of a Sketchfab hairstyle's place from the head's centre (0: none in the pack) */
   hairUnit: number;
   /** and of a Sketchfab skirt's drop from the waist */
@@ -577,19 +581,25 @@ export async function loadPeople(root: string, variants: number, own: number, de
   const dog = meta.dog.lods.map((L) => { const r = personGeometry(buf, L, meta.vertex); bytes += r.bytes; return r.geom; });
   // the clips: per frame a row of bones, three RGBA half-float texels a bone (a 3 x 4 matrix by rows), then for each
   // other skeleton one texel a bone (where it is: it turns as the rig's does)
+  // (frames past ANIM_BAND go in a band of columns beside the first, and so on: WebGL2 promises 2048 rows, and the clips
+  // passed them on 7 Nov 2026 with the street's manners. src/npc/materials.ts skinGlsl reads a frame's band)
   const w = meta.nb * 3 + meta.nb * ((meta.skeletons ?? 1) - 1);
-  const anim = new THREE.DataTexture(new Uint16Array(buf.slice(meta.anim, meta.anim + meta.frames * w * 8)), w, meta.frames, THREE.RGBAFormat, THREE.HalfFloatType);
+  const bands = Math.ceil(meta.frames / ANIM_BAND), rowsTex = Math.min(meta.frames, ANIM_BAND);
+  const src = new Uint16Array(buf.slice(meta.anim, meta.anim + meta.frames * w * 8));
+  const texels = bands > 1 ? new Uint16Array(w * bands * rowsTex * 4) : src;
+  if (bands > 1) for (let f = 0; f < meta.frames; f++) texels.set(src.subarray(f * w * 4, (f + 1) * w * 4), ((f % ANIM_BAND) * w * bands + Math.floor(f / ANIM_BAND) * w) * 4);
+  const anim = new THREE.DataTexture(texels, w * bands, rowsTex, THREE.RGBAFormat, THREE.HalfFloatType);
   anim.minFilter = anim.magFilter = THREE.NearestFilter;
   anim.generateMipmaps = false;
   anim.needsUpdate = true;
-  bytes += meta.frames * w * 8;
+  bytes += texels.byteLength;
   const clips = new Float32Array(N_CLIP * 3);
   meta.clips.slice(0, N_CLIP).forEach((c, k) => clips.set([c.row, c.len, c.stride], k * 3));
   setPieceCentres(meta.hair);
   return { lods, shells: shellGeoms, cuts: cutGeoms, dog, dogParts: meta.dog.parts, dogPivots: meta.dog.pivots, anim, clips, variants: vtab, names: shown.map((V) => V.name), bytes,
     // (the levels' reach is the simulation's: wasm/accra-sim/src/out.rs. The near level reaches 13 m at detail 2 and 20 m
     // at 3; where the middle level is the nearest, faces are drawn on it within 9 m)
-    look: { frames: meta.frames, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
+    look: { frames: meta.frames, animW: bands > 1 ? w : 0, hairUnit: meta.hairUnit ?? 0, skirtUnit: meta.skirtUnit ?? 0, sheet: meta.faces ?? null, faces: faces?.tex ?? null, forms: faces ? forms?.tex ?? null : null, faceFar: detail >= 3 ? 20 : detail === 2 ? 13 : 9, faceLevel: detail >= 2 ? 0 : 1, crops: meta.crops ?? [], prints: art,
       childUnit: meta.vertex >= 32 ? meta.childUnit ?? 0.0005 : 0, heads: shapes > 0 ? meta.heads ?? null : null, grooves: shapes > 1, hair: meta.hair ?? null,
       lengths: meta.lengths ?? null, cloth: meta.cloth ?? null },
     download: buf.byteLength + (buf0?.byteLength ?? 0) + (buf00?.byteLength ?? 0) + (faces?.download ?? 0) + (forms?.download ?? 0) };

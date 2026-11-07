@@ -602,11 +602,13 @@ const GRAIN_GLSL = /* glsl */ `
 
 /** the people's rig's bones (tools/npc/people/rig.py): a frame of a skeleton's clips is this many bones' matrices */
 const NB = 18;
+/** the clips' texture's rows a band (src/npc/assets.ts ANIM_BAND: keep in step) */
+const ANIM_BAND = 2048;
 
 /** The people's skinning (their baked clips' rows, or the game's live rows laid out as they are): a bone's matrix at a
  *  row, a clip's pose of a bone at the clock, and a vertex's blend of its bones (four at `level` 0, two at 1, one at 2;
  *  frames blended below 2). `frames`: a skeleton's rows; the next skeleton's start this many on, in the next columns */
-function skinGlsl(frames: number, level: number): string {
+function skinGlsl(frames: number, level: number, bandW = 0): string {
   const bones = level === 0 ? 4 : level === 1 ? 2 : 1;
   return /* glsl */ `
         mat4 boneRow(float row, float b) {
@@ -614,9 +616,12 @@ function skinGlsl(frames: number, level: number): string {
           // where it is comes from that skeleton's own texel, after the rig's bones: tools/npc/pack_models.py)
           float sk = floor((row + 0.5) / ${frames.toFixed(1)});
           int bi = int(b + 0.5);
-          ivec2 c = ivec2(bi * 3, int(row + 0.5 - sk * ${frames.toFixed(1)}));
+          int fr = int(row + 0.5 - sk * ${frames.toFixed(1)});
+          // (a frame past the first band of ${ANIM_BAND} rows is in a band of columns beside it: src/npc/assets.ts)
+          ${bandW > 0 ? `int band = fr / ${ANIM_BAND}; fr -= band * ${ANIM_BAND}; int x0 = band * ${bandW};` : 'const int x0 = 0;'}
+          ivec2 c = ivec2(x0 + bi * 3, fr);
           vec4 r0 = texelFetch(uAnim, c, 0), r1 = texelFetch(uAnim, c + ivec2(1, 0), 0), r2 = texelFetch(uAnim, c + ivec2(2, 0), 0);
-          if (sk > 0.5) { vec3 t = texelFetch(uAnim, ivec2(${NB * 3} + (int(sk) - 1) * ${NB} + bi, c.y), 0).xyz; r0.w = t.x; r1.w = t.y; r2.w = t.z; }
+          if (sk > 0.5) { vec3 t = texelFetch(uAnim, ivec2(x0 + ${NB * 3} + (int(sk) - 1) * ${NB} + bi, c.y), 0).xyz; r0.w = t.x; r1.w = t.y; r2.w = t.z; }
           return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);
         }
         // C: clip row, frames, rate, start. D.x: the pose being left, D.w: when the change began
@@ -710,7 +715,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         ${art ? '' : crop}
         vec4 iM;                 // the build, where spiderbench's bodyShape reads it
         ${BODY_SHAPE}
-        ${skinGlsl(frames, level)}
+        ${skinGlsl(frames, level, look?.animW ?? 0)}
         ${POSE_GLSL.replace('POSE_BLEND', bones === 1 ? 'return layerBone(si.x, yaw, pitch, lean, brace);'
     : bones === 2 ? 'float w1 = sw.y / max(sw.x + sw.y, 1e-4);\n          return layerBone(si.x, yaw, pitch, lean, brace) * (1.0 - w1) + (w1 > 0.01 ? layerBone(si.y, yaw, pitch, lean, brace) * w1 : mat4(0.0));'
       : 'mat4 t = layerBone(si.x, yaw, pitch, lean, brace) * sw.x;\n          if (sw.y > 0.0) t += layerBone(si.y, yaw, pitch, lean, brace) * sw.y;\n          if (sw.z > 0.0) t += layerBone(si.z, yaw, pitch, lean, brace) * sw.z;\n          if (sw.w > 0.0) t += layerBone(si.w, yaw, pitch, lean, brace) * sw.w;\n          return t;')}`)
@@ -1056,7 +1061,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
 export interface HeroTextures { map: THREE.Texture; skin: THREE.Texture | null; skinN: THREE.Texture | null }
 
 export function heroMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THREE.Texture, tex: HeroTextures, frames: number,
-  rest: { value: number } = { value: 0 }): THREE.Material {
+  rest: { value: number } = { value: 0 }, animW = 0): THREE.Material {
   const { map, skin, skinN } = tex;
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
   mat.onBeforeCompile = (sh) => {
@@ -1070,7 +1075,7 @@ export function heroMaterial(u: LifeUniforms, shared: SharedUniforms, anim: THRE
         uniform vec4 uRings[${MAX_RINGS * 3}];
         uniform float uHeroRest;
         varying vec3 vLCol; varying vec3 vLMat; varying vec3 vLWorld; varying vec2 vHUv; varying float vHMat;
-        ${skinGlsl(frames, 0)}
+        ${skinGlsl(frames, 0, animW)}
         // a ring's move of a point (w 1) or a direction (w 0)
         vec3 ringMove(float k, vec4 p) { int i = int(k + 0.5) * 3; return vec3(dot(uRings[i], p), dot(uRings[i + 1], p), dot(uRings[i + 2], p)); }`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `

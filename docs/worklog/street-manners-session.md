@@ -134,6 +134,27 @@ the browser (not run: the machine is shared). wasm: sim 368 -> 401 KB, phys +10 
   road. Step, 3 alternated runs: off 0.510 / 0.507 / 0.506, on 0.545 / 0.545 / 0.549 ms (+0.038 ms a 50 ms step, of
   which the pose about 0.016). sim wasm 411 KB.
 
+## Mixamo's clips (7 Nov 2026, his downloads)
+
+He downloaded on his Mixamo (his Chrome, his login; character CH01_NONPBR left as it was: the bake scales by each file's
+own hips): Walk Backwards ("Slowly Backing Away In Fear"), Terrified, Reacting ("Being Surprised And Looking Right") and
+Reacting mirrored, as FBX without skin at 30 fps, in `tools/npc/mixamo/fbx/` (walkBack, terrified, reacting, reactingL;
+kept out of git). Mixamo's trim does not reach the file.
+
+- `mixamo_bake.mjs`: `walkBack` a loop with `back: true` (the body faces away from its travel), 116 frames, 0.41 m/s;
+  `react`/`reactL` once, frames 20-75; `cower` once, frames 0-54. The 23 clips before bake byte-identical.
+- The clips' texture passed 2048 rows (2042 + 283 = 2325): frames past 2048 go in a second band of columns
+  (`assets.ts` ANIM_BAND, `materials.ts skinGlsl` bandW; 180 x 2048, 2 bands). Checked in the page: 3960 texels of frames
+  either side of 2048 match people.bin.
+- People repacked with `--people --out=` a staging folder, compared with the live pack (geometry, near and close levels,
+  faces identical; people.bin +204 KB of frames, its old frames identical), then installed. The live pack before is in
+  `models/people-stage/live-backup-7nov/` (people.bin/json, src mixamo.bin/json).
+- The sim (`ped.rs` C_WALK_BACK 35, C_REACT 36, C_REACT_L 37, C_COWER 38): backing away facing the vehicle at 0.6 m/s for
+  0.55-1.4 s each; the startle freeze plays the react clip once toward the side the vehicle is, 0.7-1.2 s; the brace plays
+  the cower once (the pose's arms only without the clip). A pack without them falls back as before.
+- Looked at in the browser (`:5183`, frames pinned on a stall-keeper and walkers): cower, startle and backing away draw as
+  whole bodies in their poses. Download: people.bin 2.38 -> 2.59 MB.
+
 ## Open
 
 Bags are not dropped (an optional part not on the head: its own draw), nor phones as objects (the run's clip puts them

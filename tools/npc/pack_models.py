@@ -85,7 +85,10 @@ LOADS = {"m_tee": "sack", "f_dress": "basin", "m_shorts": "tray", "f_casual": "t
 CLIPS = ["walk", "walkF", "walkCarry", "walkBrisk", "walkStroll", "walkOld", "walkPhone", "run", "idle", "idleShift", "idleHip",
          "idlePockets", "idleCrossed", "talk", "talk2", "listen", "phone", "wave", "jog", "walkLoad",
          "walkStart", "walkStop", "walkStartF", "walkStopF", "walkTurn180", "walkTurnL", "walkTurnR", "walkPhoneF", "walkFQuick",
-         "walkFBrisk", "runFast", "sprint", "runF", "runPlay", "walkHurry"]
+         "walkFBrisk", "runFast", "sprint", "runF", "runPlay", "walkHurry",
+         # (7 Nov 2026, the street's manners: backing away from a vehicle facing it, startled by one looking right and
+         # left, cowering before a hit; Mixamo's, tools/npc/mixamo_bake.mjs)
+         "walkBack", "react", "reactL", "cower"]
 
 CT = {5126: ("<f4", 4), 5123: ("<u2", 2), 5125: ("<u4", 4), 5121: ("u1", 1), 5120: ("i1", 1), 5122: ("<i2", 2)}
 NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}

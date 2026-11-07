@@ -300,7 +300,8 @@ impl Sim {
                         // the build (to the 0.01 the shader reads it at), and above it the pose laid under the clip
                         // (src/npc/materials.ts POSE_GLSL): the head's yaw 7 bits, its pitch 2, the lean 3, the brace 1
                         let yaw = ((p.hyaw[i] / POSE_YAW).round() as i32 + 64).clamp(1, 127) as u32;
-                        let braced = p.brace[i] > 0.0;
+                        // (the pose's brace only where no cower clip plays it: ped.rs C_COWER)
+                        let braced = p.brace[i] > 0.0 && p.clip[i] != crate::ped::C_COWER;
                         let code = if p.hyaw[i].abs() > 0.012 || p.hpitch[i] > 0 || p.lean[i] > 0 || braced {
                             yaw | (p.hpitch[i] as u32 & 3) << 7 | (p.lean[i] as u32 & 7) << 9 | if braced { 4096 } else { 0 }
                         } else {
