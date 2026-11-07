@@ -89,6 +89,8 @@ export const PARTS: readonly { id: number; name: string; hint: string; colour: s
   { id: 10, name: 'Cabin trim', hint: 'Inside the cabin: lit only through the glass', colour: '#8f5d3b' },
   { id: 23, name: 'Number plate', hint: 'The atlas\'s plate on these triangles (better: the plates the Plates section places)', colour: '#3cc064' },
   { id: 24, name: 'Taxi wing', hint: 'Paint, yellow on a taxi', colour: '#f2c418' },
+  { id: 25, name: 'Police paint', hint: 'Paint in the vehicle\'s own colour, always: a police vehicle\'s dark blue, a police motorbike\'s white', colour: '#1f3c94' },
+  { id: 20, name: 'Light bar lens', hint: 'A police light bar\'s red or blue lens: flashing on a third of them', colour: '#ff3ad0' },
 ];
 /** the parts explorer's kinds (View's Parts: `explore.only`), a bit each */
 export const PART_CLASSES = [
@@ -103,7 +105,7 @@ function classBits(pm: number, ao: number): number {
   const part = pm & 31, c = (pm >> 5) & 3, pan = c ? c + 4 * (ao & 1) : 0;
   let b = pan === 1 || pan === 2 ? 1 : pan === 3 ? 2 : pan === 5 ? 4 : pan >= 6 ? 8 : 0;
   if (part === 3) b |= 32;
-  else if (part === 4 || part === 7 || part === 8 || part === 13) b |= 128;
+  else if (part === 4 || part === 7 || part === 8 || part === 13 || part === 20) b |= 128;
   else if (part === 10) b |= 256;
   else if (!b) b = 16;
   return b;

@@ -40,7 +40,8 @@ groups = {}           # name -> (objects, front direction in the source's ground
 if 'blend' in spec:
     bpy.ops.wm.open_mainfile(filepath=os.path.join(SPLIT, spec['blend']))
     for c in cars:
-        groups[c['src']] = ([bpy.context.scene.objects[c['src']]], Vector((0, -1)))
+        # (a capture's vehicles face -y, but the ARCADE packs', which stand turned in the capture: picks.json `front`)
+        groups[c['src']] = ([bpy.context.scene.objects[c['src']]], Vector(c.get('front', spec.get('front', (0, -1)))))
 elif 'glb' in spec:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, spec['glb']))
@@ -78,6 +79,13 @@ else:
 palette = None
 if spec.get('texture'):
     palette = bpy.data.images.load(os.path.join(SRC, spec['texture']))
+# (a capture's batch with a texture of its own (the ARCADE packs' lamps: `tex`), and a pick in another of its pack's
+# colour variants (`texture` on the pick: the ARCADE Ultimate Pack's ColorVar2, whose paint is white all over)
+_imgs = {}
+def image(rel):
+    if rel not in _imgs:
+        _imgs[rel] = bpy.data.images.load(os.path.join(SRC, rel))
+    return _imgs[rel]
 
 
 # ------------------------------------------------------------------------------------------------------- colours
@@ -203,11 +211,12 @@ for car in cars:
             continue
         nm = names[k].split('.')[0]
         col, img = base_of(mt)
-        if PACK in ('sedan', 'suv', 'hatch'):
+        if 'blend' in spec and 'bmw' != PACK:
             # (a capture's batch: its role from picks.json, its colour from the palette where it is textured)
             textured = img is not None or (mt and mt.node_tree and any(n.type == 'TEX_IMAGE' for n in mt.node_tree.nodes))
-            img = palette if textured else None
-            r = 'glass' if nm in spec.get('glass', []) else 'tail' if nm in spec.get('tail', []) else 'signal' if nm in spec.get('signal', []) else '' if textured else 'trim'
+            img = (image(spec['tex'][nm]) if nm in spec.get('tex', {}) else image(car['texture']) if car.get('texture') else palette) if textured else None
+            r = 'glass' if nm in spec.get('glass', []) else 'tail' if nm in spec.get('tail', []) else 'signal' if nm in spec.get('signal', []) \
+                else 'lamp' if nm in spec.get('lamp', []) else '' if textured else 'trim'
         else:
             r = ''
             if 'glass' in nm or nm.startswith(('gl_', 'lg_')) or '_gl_' in nm or '_lg_' in nm:
@@ -243,8 +252,8 @@ for car in cars:
 
     # the windows, where they are only a colour (a palette model with no glass of its own): the dark colour that covers
     # most of the side windows and the windscreen
-    if not (role == 'glass').any():
-        win = (role == '') & (cen[:, 2] > 0.6 * Hh) & (cen[:, 2] < 0.88 * Hh) & ((np.abs(fn[:, 1]) > 0.6) | (fn[:, 0] > 0.4)) & (np.abs(cen[:, 0]) < 0.35 * L)
+    if not (role == 'glass').any() and not car.get('noglass'):
+        win =(role == '') & (cen[:, 2] > 0.6 * Hh) & (cen[:, 2] < 0.88 * Hh) & ((np.abs(fn[:, 1]) > 0.6) | (fn[:, 0] > 0.4)) & (np.abs(cen[:, 0]) < 0.35 * L)
         if win.any():
             # (the darkest colour with a fair share of the band: a panel van's band is mostly its body)
             ks, ws = np.unique(key[win], return_inverse=True)
@@ -265,7 +274,30 @@ for car in cars:
         flank = 0.85 * hi[1]
     door = (role == '') & (np.abs(fn[:, 1]) > 0.75) & (cen[:, 2] > 0.3 * Hh) & (cen[:, 2] < 0.55 * Hh) & (np.abs(cen[:, 0]) < 0.22 * L) & (np.abs(cen[:, 1]) > flank - 0.12)
     paint = np.zeros(nf, bool)
-    if door.any() and not car.get('livery'):
+    # (the windows only within `glass_x` along the vehicle and not facing up (`glass_up`, the most a window's normal may
+    # point up): the ARCADE saloon's dark roof, grille and lamp backs share the windows' colour)
+    if car.get('glass_x'):
+        gx0, gx1 = car['glass_x']
+        role[(role == 'glass') & ((cen[:, 0] < gx0) | (cen[:, 0] > gx1))] = ''
+    if car.get('glass_up') is not None:
+        role[(role == 'glass') & (fn[:, 2] > car['glass_up'])] = ''
+    # (and more of the windows' shades, named (`glass_rgb`): the ARCADE saloon's panes are three greys)
+    for gc in car.get('glass_rgb', []):
+        gx0, gx1 = car.get('glass_x', (-99, 99))
+        role[(role == '') & (np.abs(srgb8 - np.array(gc)).sum(1) <= 12) & (cen[:, 0] >= gx0) & (cen[:, 0] <= gx1) & (cen[:, 2] > 0.5 * Hh)
+             & (fn[:, 2] <= car.get('glass_up', 1.0))] = 'glass'
+    if car.get('paint_rgb') or car.get('paint_min') or car.get('paint_region'):
+        # (the colours that are its paint, named: a motorbike has no doors to find it by; the ARCADE packs' paint mask is
+        # white, in shades from 0xc8 up (`paint_min`, every channel at least it); and the boxes (x from, to, height from,
+        # to, m, this frame's) whose faces are paint whatever their colour: a delivery bike's box)
+        for pc in car.get('paint_rgb', []):
+            paint |= (role == '') & (np.abs(srgb8 - np.array(pc)).sum(1) <= 24)
+        if car.get('paint_min'):
+            paint |= (role == '') & (srgb8.min(1) >= car['paint_min'])
+        for x0, x1, z0, z1 in car.get('paint_region', []):
+            paint |= (role == '') & (cen[:, 0] >= x0) & (cen[:, 0] <= x1) & (cen[:, 2] >= z0) & (cen[:, 2] <= z1)
+        role[paint] = 'paint'
+    elif door.any() and not car.get('livery'):
         ks, ws = np.unique(key[door], return_inverse=True)
         pk = ks[np.argmax(np.bincount(ws, weights=area[door]))]
         pc = np.array([pk // 65536, (pk // 256) % 256, pk % 256])

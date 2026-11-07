@@ -1,5 +1,5 @@
 {
- "_": "Kobina's picks from models/new low poly set (28 Oct 2026), for export.py: where each comes from, what it is, its real length (m), traffic role and weight. A pack's batches (capture sources) by what they are; any other untextured batch is dark trim. livery: keeps its own colours (carpack OVERRIDES paint False). straighten: objects modelled steered (the Ural's front wheels, turned 27 degrees in the diorama), turned back straight about their own upright before export. head_uv, tail_uv, glass_uv: palette cells (uv) that are the headlamps (in the front half), the tail lamps (in the back half) and the windows where nothing else marks them (mini pack 7's).",
+ "_": "Kobina's picks from models/new low poly set (28 Oct 2026), for export.py: where each comes from, what it is, its real length (m), traffic role and weight. A pack's batches (capture sources) by what they are; any other untextured batch is dark trim. livery: keeps its own colours (carpack OVERRIDES paint False). straighten: objects modelled steered (the Ural's front wheels, turned 27 degrees in the diorama), turned back straight about their own upright before export. head_uv, tail_uv, glass_uv: palette cells (uv) that are the headlamps (in the front half), the tail lamps (in the back half) and the windows where nothing else marks them (mini pack 7's). The ARCADE packs (7 Nov 2026, captures split by capture.py into models/arcade-split): a pack's front (the way its vehicles face in the capture), tex (a batch's own texture), lamp (batches that are lamps); a pick's texture (another colour variant: the Ultimate Pack's ColorVar2, white wherever it is paint), paint_rgb / paint_min / paint_region (its paint by colour, by every channel at least, by boxes x0 x1 z0 z1 in the export's frame), noglass, glass_x / glass_up / glass_rgb (windows only along x, not facing up beyond, and more of their shades), police (tools/npc/police.py dresses it), same_as (its export is that pick's, copied).",
  "packs": {
   "sedan": {
    "blend": "sedan/pack.blend",
@@ -63,6 +63,20 @@
   },
   "civil": {
    "glb": "generic_civil_service_vehicles_pack.glb"
+  },
+  "arcade": {
+   "blend": "arcade/pack.blend",
+   "texture": "UPDATE (September 2021)_ ARCADE Ultimate Pack/ColorVar1_Texture.png",
+   "tex": {"model_1": "UPDATE (September 2021)_ ARCADE Ultimate Pack/LightsTextureAtlas.png"},
+   "lamp": ["model_1"],
+   "front": [-0.5, -0.866025]
+  },
+  "uvp": {
+   "blend": "uvp/pack.blend",
+   "texture": "ARCADE Update - UVP 8.4/ColorVar1_Texture.png",
+   "tex": {"model_1": "ARCADE Update - UVP 8.4/Lights_1_Tex.png"},
+   "lamp": ["model_1"],
+   "front": [0, -1]
   },
   "ural": {
    "fbx": "ural-truck-diorama-low-poly/source/Ural.fbx",
@@ -378,6 +392,43 @@
     "source": "https://sketchfab.com/3d-models/ural-truck-diorama-low-poly-0f5af026e75248aaa7010990edbf677b"
    },
    "livery": true
+  },
+  {
+   "pick": "uvp-01", "src": "car_01", "id": "lp-police-saloon", "title": "Police saloon", "make": "Ghana Police Service",
+   "role": "sedan", "weight": 0.15, "length": 4.79, "turn": 360, "police": "car",
+   "paint_min": 112, "glass_x": [-1.75, 1.2], "glass_up": 0.8, "glass_rgb": [[32, 32, 32], [48, 48, 48]],
+   "credits": {"author": "ARCADE Update - UVP 8.4 (Sketchfab; saved from the viewer)", "licence": "", "source": "https://sketchfab.com/"}
+  },
+  {
+   "pick": "passenger-05", "src": "Pickup Body", "id": "lp-police-pickup", "title": "Police pickup", "make": "Ghana Police Service",
+   "role": "pickup", "weight": 0.25, "length": 5.2, "turn": 360, "police": "car", "same_as": "lp-generic-pickup",
+   "credits": {"author": "Comrade1280 (https://sketchfab.com/comrade1280)", "licence": "CC-BY-4.0",
+               "source": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5"}
+  },
+  {
+   "pick": "arcade-03", "src": "car_03", "id": "lp-police-armoured", "title": "Police armoured car", "make": "Ghana Police Service",
+   "role": "suv", "weight": 0.05, "length": 5.3, "turn": 360, "police": "car", "paint_min": 199, "glass_x": [0.25, 2.0], "texture": "UPDATE (September 2021)_ ARCADE Ultimate Pack/ColorVar2_Texture.png",
+   "credits": {"author": "ARCADE Ultimate Pack (Sketchfab; saved from the viewer)", "licence": "", "source": "https://sketchfab.com/"}
+  },
+  {
+   "pick": "arcade-08", "src": "car_08", "id": "lp-police-motorbike", "title": "Police motorbike", "make": "Ghana Police Service",
+   "role": "moto", "weight": 0.12, "length": 2.05, "turn": 360, "police": "bike", "paint_min": 199, "noglass": true, "texture": "UPDATE (September 2021)_ ARCADE Ultimate Pack/ColorVar2_Texture.png",
+   "credits": {"author": "ARCADE Ultimate Pack (Sketchfab; saved from the viewer)", "licence": "", "source": "https://sketchfab.com/"}
+  },
+  {
+   "pick": "arcade-08", "src": "car_08", "id": "lp-moto-standard", "title": "Standard motorbike", "make": "Motorbike",
+   "role": "moto", "weight": 0.8, "length": 2.05, "turn": 360, "paint_min": 199, "noglass": true, "texture": "UPDATE (September 2021)_ ARCADE Ultimate Pack/ColorVar2_Texture.png",
+   "credits": {"author": "ARCADE Ultimate Pack (Sketchfab; saved from the viewer)", "licence": "", "source": "https://sketchfab.com/"}
+  },
+  {
+   "pick": "arcade-06", "src": "car_06", "id": "lp-moto-scooter", "title": "Scooter", "make": "Scooter",
+   "role": "moto", "weight": 0.4, "length": 1.85, "turn": 360, "paint_min": 199, "noglass": true, "texture": "UPDATE (September 2021)_ ARCADE Ultimate Pack/ColorVar2_Texture.png",
+   "credits": {"author": "ARCADE Ultimate Pack (Sketchfab; saved from the viewer)", "licence": "", "source": "https://sketchfab.com/"}
+  },
+  {
+   "pick": "arcade-07", "src": "car_07", "id": "lp-moto-delivery", "title": "Delivery motorbike", "make": "Motorbike",
+   "role": "moto", "weight": 0.5, "length": 2.3, "turn": 360, "paint_min": 199, "noglass": true, "texture": "UPDATE (September 2021)_ ARCADE Ultimate Pack/ColorVar2_Texture.png", "paint_region": [[-1.5, -0.6, 1.08, 1.6]],
+   "credits": {"author": "ARCADE Ultimate Pack (Sketchfab; saved from the viewer)", "licence": "", "source": "https://sketchfab.com/"}
   }
  ]
 }

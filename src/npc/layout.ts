@@ -29,7 +29,7 @@ export const H = {
   /** per group: start texel, count */
   batch: 16,
   /** horns: east, north, height, voice (after the groups' starts and counts: 2 x B.count floats from `batch`) */
-  event: 404,
+  event: 452,
 } as const;
 
 /** vehicle roles, in the simulation's order (wasm/accra-sim lib.rs M_*): the first model slots are their own built
@@ -38,7 +38,7 @@ export const MODELS = ['sedan', 'hatch', 'suv', 'pickup', 'trotro', 'truck', 'bu
 export const N_ROLE = MODELS.length;
 /** model slots: the roles' own, then the converted cars (tools/npc/carpack.py, vehicles.json's models after the
  *  built ones), each playing one of the roles (wasm/accra-sim lib.rs N_MODEL) */
-export const N_MODEL = 40;
+export const N_MODEL = 48;
 /** a model's numbers for the simulation: length, width, wheel radius, role, how common among its role's (lib.rs) */
 export const MODEL_STRIDE = 5;
 export const MAX_VARIANT = 16;

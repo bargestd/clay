@@ -36,6 +36,8 @@ import { CITY_PROBE, SURFACE_GLSL } from '../render/surfaces';
 
 /** the steering wheel's turn for the road wheels' (wasm/accra-phys board.rs STEER_TURN), and its most either way (rad) */
 const STEER_TURN = 2.6, STEER_MAX = 1.75;
+/** the share of police vehicles whose light bars flash (tools/npc/police.py SIREN_SHARE: keep in step) */
+const SIREN_SHARE = '0.35';
 
 /** the city probe's lookup of src/render/surfaces.ts (probeCity) without the walls' relief before it, whose sampler the
  *  vehicles do not bind */
@@ -395,8 +397,9 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           float rough = 0.55, glow = 0.0, metal = 0.0;
           if (P < 0.5) rough = 0.5;
           else if (P < 1.5 || P > 23.5) {
-            // paint; a Ghanaian taxi's four wings (part 24) are yellow
-            c *= taxi && P > 23.5 ? vec3(0.86, 0.44, 0.02) : paint; rough = 0.3;
+            // paint; a Ghanaian taxi's four wings (part 24) are yellow; a police vehicle's paint (part 25) is its own
+            // colour always, dark blue or a motorbike's white (tools/npc/police.py)
+            c *= P > 24.5 ? vec3(1.0) : taxi && P > 23.5 ? vec3(0.86, 0.44, 0.02) : paint; rough = 0.3;
           }
           else if (P < 2.5) { rough = 0.36; metal = 0.7; }
           else if (P < 3.5) { c = vec3(0.012, 0.016, 0.02); rough = 0.05; }
@@ -418,9 +421,22 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             c = lensOf(c, position.x > 0.0 ? vec3(0.9, 0.9, 0.8) : vec3(0.6, 0.04, 0.03)); rough = 0.2;
             glow = night && fract(lM.x * 0.0000419 + lKind * 0.71) < 0.33 ? (position.x > 0.0 ? 4.0 : 3.0) : 0.0;
           }
-          else if (P > 16.5 && P < 17.5) {                    // a rider's shirt: its own colour from the paint's
-            float h = fract(lM.x * 0.000137) * 6.2832;
-            c = 0.42 + 0.38 * cos(h + vec3(0.0, 2.1, 4.2));
+          else if (P > 16.5 && P < 17.5) {
+            // a rider's shirt: its own colour from the paint's, where the model has it white (a police rider's uniform
+            // is its own: blender/npc/riders.py)
+            if (aCol.r > 0.9) {
+              float h = fract(lM.x * 0.000137) * 6.2832;
+              c = 0.42 + 0.38 * cos(h + vec3(0.0, 2.1, 4.2));
+            }
+          }
+          else if (P > 19.5 && P < 20.5) {
+            // a police light bar's lens (tools/npc/police.py): on ${SIREN_SHARE} of the police vehicles flashing, red
+            // and blue by turns, twice each, every vehicle at its own phase; a glossy lens of its colour when off
+            bool lRed = aCol.r > aCol.b;
+            float lPh = fract(uLifeTime * 1.1 + fract(lM.x * 0.0000317 + lKind * 0.29));
+            bool lOn = fract(lM.x * 0.0000531 + lKind * 0.43) < ${SIREN_SHARE} && (lRed == (lPh < 0.5)) && fract(lPh * 4.0) < 0.62;
+            rough = 0.2; c = lRed ? vec3(0.45, 0.02, 0.015) : vec3(0.015, 0.05, 0.5);
+            if (lOn) { c = lRed ? vec3(1.0, 0.04, 0.02) : vec3(0.04, 0.2, 1.0); glow = night ? 10.0 : 7.0; }
           }
           ${lampsOn ? /* glsl */ `// a lamp that is off: a glossy lens over a reflector, tinted by the lens (Quality.lifeLamps)
           if (((P > 3.5 && P < 4.5) || (P > 6.5 && P < 8.5) || (P > 12.5 && P < 13.5)) && glow < 0.01) { rough = 0.1; metal = 0.8; c *= 0.8; }` : ''}

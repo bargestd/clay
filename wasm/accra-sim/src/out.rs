@@ -22,9 +22,9 @@ pub const H_BIRD: usize = 8;
 pub const H_VEH_RUN: usize = 10;
 pub const H_PED_RUN: usize = 12;
 pub const H_BATCH: usize = 16;
-/// (after the groups' starts and counts, two floats a group: with sixteen people variants and 40 vehicle models those
-/// run to float 402)
-pub const H_EVENT: usize = 404;
+/// (after the groups' starts and counts, two floats a group: with sixteen people variants and 48 vehicle models those
+/// run to float 450)
+pub const H_EVENT: usize = 452;
 
 pub const B_VEH_NEAR: usize = 0;
 /// the converted cars' outer level, beyond Cfg::veh_outer to the near level's end (Quality.lifeCarOuter; the built

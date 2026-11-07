@@ -33,6 +33,8 @@ from PIL import Image
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
+import police
+
 ROOT = Path(__file__).resolve().parents[2]
 CARS = ROOT / "public" / "data" / "v1" / "cars"
 ROLES = ["sedan", "hatch", "suv", "pickup", "trotro", "truck", "bus", "moto"]
@@ -41,6 +43,12 @@ ROLES = ["sedan", "hatch", "suv", "pickup", "trotro", "truck", "bus", "moto"]
 MAX_VERTS = 3_000_000
 
 DEFAULT, PAINT, CHROME, GLASS, RUBBER, PLASTIC, HEAD, TAIL, MIRROR, TRIM, PLATE, WINGS = 0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 23, 24
+#: the police vehicles' (tools/npc/police.py): a light bar's lens, flashing on some; paint in the vehicle's own colour
+SIREN, POLICE_PAINT = police.SIREN, police.POLICE_PAINT
+#: the okada's plate in the vehicles' atlas (pack_models.py A_MOTO: keep in step), which the motorbikes carry behind
+A_MOTO = (0.5, 0.140625, 0.625, 0.234375)
+#: the motorbikes' riders (blender/npc/riders.py: the okada's rider on each bike's seat, grips and pegs)
+RIDERS = ROOT / "public" / "data" / "v1" / "npc" / "src" / "riders.npz"
 #: set in the editor only (src/editor/vehiclePreview.ts PARTS; the game's shader: src/npc/materials.ts): turn signals
 #: (amber, blinking on the side the vehicle steers to) and fog lamps (lit at night on some vehicles)
 TURN, FOG = 4, 13
@@ -1430,6 +1438,9 @@ def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_
         ax = np.array(wmeta["axles"])[np.maximum(wheel[tri].max(1), 1) - 1]
         rad = np.hypot(cen[:, 0] - ax, cen[:, 1] - wmeta["r"])
         part[wt] = np.where(rad[wt] > 0.72 * wmeta["r"], RUBBER, CHROME)
+        # (a motorbike's small wheels have deep tyres: a scooter's ten-inch rim is half the wheel; its tyre is the dark of it)
+        if hi[2] - lo[2] < 1.0:
+            part[wt & (rad > 0.45 * wmeta["r"]) & (lum < 0.06)] = RUBBER
     see = ((alpha < 0.72) | tag("glass", "window", "windshield", "windscreen", "vidro")) & ~wt
     if OVERRIDES.get(cid, {}).get("glass"):
         see |= tag(*OVERRIDES[cid]["glass"]) & ~wt
@@ -1439,6 +1450,9 @@ def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_
     ends = (cen[:, 0] > hi[0] - 0.75) | (cen[:, 0] < lo[0] + 0.75)
     red = (rgb[:, 0] > 0.08) & (rgb[:, 0] > 3.0 * rgb[:, 1]) & (rgb[:, 0] > 3.0 * rgb[:, 2])
     low = cen[:, 1] < 0.62 * H
+    # (a motorbike's lamps stand high on it: its headlamp is at the bars)
+    if hi[2] - lo[2] < 1.0:
+        low[:] = True
     # (what is see-through is a lens only below the side windows' foot and in a piece of its own the size of a lamp's: a
     # van's rear door windows are low for its height, and a lorry's windscreen comes down below its side windows)
     sg = see & (np.abs(fn[:, 2]) > 0.6) & ~ends
@@ -1485,6 +1499,11 @@ def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_
     body_w = np.percentile(np.abs(cen[door, 2]), 95) if door.any() else 0.85 * hi[2]
     mir = (fn[:, 0] < -0.55) & (np.abs(cen[:, 2]) > body_w + 0.03) & (cen[:, 1] > 0.42 * H) & (cen[:, 1] < 0.85 * H) & (cen[:, 0] > lo[0] + 0.35 * L) & ~wt & (part != GLASS)
     part[mir] = MIRROR
+    # (a police vehicle's light bar of its own: its red and blue lenses flash, tools/npc/police.py)
+    if police.of(cid):
+        n = police.sirens(pos, tri, part, names[prim], rgb, H)
+        if n:
+            print(f"  {cid}: {n} triangles of its light bar's lenses")
     # what the editor set, before the cabin is found from the glass (and again at the end, over the cabin's trim and the
     # wings; paint set there stays the wings' where a taxi's are)
     ed = edited_parts(cid, np.arange(len(tri)) if ids is None else ids, len(tri) if n_src is None else n_src, len(tri) if n_ids is None else n_ids)
@@ -1807,6 +1826,87 @@ def tyres(w: dict, sides: int):
     return (np.array(P, np.float32), np.array(N, np.float32), np.array(Pt, np.uint8), np.array(A, np.uint8), np.array(T, np.int64))
 
 
+def bike_tyres(pos, tri, wheel, wmeta, sides: int = TYRE_SIDES):
+    """a motorbike's tyres made round (round_tyres is a car's: a tyre each side of the middle): per axle one lathed tyre
+    across the bike's middle, fitted to the triangles it replaces (`tri`), as round_tyres returns them"""
+    V = np.unique(tri)
+    P, N, Pt, A, T, C = [], [], [], [], [], []
+    shade = [38, 40, 44, 50, 50, 44, 40, 38]
+    for ai, xa in enumerate(wmeta["axles"]):
+        v = V[wheel[V] == ai + 1]
+        if len(v) < 12:
+            return None
+        q = pos[v].astype(np.float64)
+        rho = np.hypot(q[:, 0] - xa, q[:, 1] - wmeta["r"])
+        zc = float(np.median(q[:, 2]))
+        ro, ri = float(np.percentile(rho, 99.5)), float(np.percentile(rho, 1))
+        hw = float(np.percentile(np.abs(q[:, 2] - zc), 99.5))
+        h = ro - ri
+        if h < 0.02 or hw < 0.02:
+            return None
+        prof = [(ri + 0.04 * h, -0.75 * hw), (ri + 0.55 * h, -hw), (ro - 0.1 * h, -0.85 * hw), (ro, -0.4 * hw),
+                (ro, 0.4 * hw), (ro - 0.1 * h, 0.85 * hw), (ri + 0.55 * h, hw), (ri + 0.04 * h, 0.75 * hw)]
+        pr = np.array(prof)
+        mid = pr.mean(0)
+        tg = np.gradient(pr, axis=0)
+        n2 = np.stack([tg[:, 1], -tg[:, 0]], 1)
+        n2 *= np.where(((pr - mid) * n2).sum(1) < 0, -1.0, 1.0)[:, None]
+        n2 /= np.linalg.norm(n2, axis=1, keepdims=True)
+        base, m = len(P), len(prof)
+        for k in range(sides):
+            t = 2 * np.pi * k / sides
+            c, s_ = np.cos(t), np.sin(t)
+            for (rr, aa), (nr, na), g in zip(prof, n2, shade):
+                P.append((xa + rr * c, wmeta["r"] + rr * s_, zc + aa))
+                N.append((nr * c, nr * s_, na))
+                Pt.append(RUBBER)
+                A.append(ai + 1)
+                C.append((g, g, g + 1))
+        for k in range(sides):
+            k2 = (k + 1) % sides
+            for j in range(m - 1):
+                a0, b0, c0, d0 = base + k * m + j, base + k * m + j + 1, base + k2 * m + j + 1, base + k2 * m + j
+                T += [(a0, c0, b0), (a0, d0, c0)]
+    return (np.array(P, np.float32), np.array(N, np.float32), np.array(Pt, np.uint8), np.array(A, np.uint8), np.array(T, np.int64),
+            np.array(C, np.uint8))
+
+
+def moto_plate(vpos, vpart):
+    """a motorbike's plate, the okada's (two lines, yellow: A_MOTO), under its tail lamp, facing back: (positions,
+    normals, atlas coordinates, triangles), or None"""
+    t = vpos[vpart == TAIL]
+    if not len(t):
+        return None
+    x, y = float(t[:, 0].min()), float(t[:, 1].mean()) - 0.13
+    w, h = 0.20, 0.15
+    behind = (np.abs(vpos[:, 2]) < w / 2) & (np.abs(vpos[:, 1] - y) < h / 2)
+    x = min(x, float(vpos[behind, 0].min())) - 0.005 if behind.any() else x - 0.005
+    P = [(x, y + h / 2, -w / 2), (x, y + h / 2, w / 2), (x, y - h / 2, w / 2), (x, y - h / 2, -w / 2)]
+    # (from behind the bike's left (-z) is on the right: the plate's left edge, u 0, at +z)
+    UV = [(A_MOTO[2], A_MOTO[1]), (A_MOTO[0], A_MOTO[1]), (A_MOTO[0], A_MOTO[3]), (A_MOTO[2], A_MOTO[3])]
+    return np.array(P, np.float32), np.tile(np.array([[-1.0, 0, 0]], np.float32), (4, 1)), np.array(UV, np.float32), np.array([(0, 2, 1), (0, 3, 2)], np.int64)
+
+
+_riders = None
+
+
+def rider(cid: str, level: int):
+    """a motorbike's rider (blender/npc/riders.py), welded: (positions, normals, parts, sRGB colours, occlusion u8,
+    triangles), or None"""
+    global _riders
+    if _riders is None:
+        _riders = dict(np.load(RIDERS)) if RIDERS.exists() else {}
+    k = f"{cid}:{level}:"
+    if k + "p" not in _riders:
+        return None
+    p, n, c, a, t = (_riders[k + x] for x in "pncat")
+    part = np.repeat(t, 3)
+    key = np.concatenate([np.round(p * 2e4), np.round(n * 1e3), part[:, None], np.round(c * 255), np.round(a * 255)[:, None]], 1)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    return (p[first], n[first], part[first].astype(np.uint8), _srgb8(c[first]), np.round(a[first] * 255).astype(np.uint8),
+            inv.reshape(-1, 3).astype(np.int64))
+
+
 def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     """a car from the catalogue: its near and middle levels as pack_models.py writes them (pos, nrm, uv, part, idx, col,
     ao, wheel, wheel record), its size and its cabin; None (and why, printed) when it cannot be. `base`: the near level
@@ -1817,10 +1917,15 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     # (the editor's plates in place of what the model calls its plates, which keep their own colours)
     plates = plates_from(edits().get(cid, {}).get("n"))
     pos, nrm, tri, corner, prim, prims = r["pos"], r["nrm"], r["tri"], r["corner"], r["prim"], r["prims"]
+    # (a motorbike: its plate the okada's, behind, made below; no car's plates)
+    bike = rec.get("role") == "moto"
     # (Kobina's low-poly picks have no plates of their own: where the editor set none, its default places)
-    if plates is None and cid.startswith("lp-"):
+    if plates is None and cid.startswith("lp-") and not bike:
         plates = default_plates(pos)
     wheel, wmeta, part_t, cab, place = r["wheel"], r["wmeta"], r["part"], r["cab"], r["place"]
+    # (a motorbike's wheels in its middle: it steers about its fork, not about a car's wheel's upright)
+    if bike and wmeta:
+        wmeta = {**wmeta, "track": 0.0}
     # the editor's materials: a surface's colour is its material's (which the middle level takes from it too), and its
     # vertices are marked (1, slot) in the atlas coordinate, which the near programs read the table by
     mat_t, specs = r.get("mat"), ([] if base else mat_specs(cid))
@@ -1838,7 +1943,7 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     keep_t, lathe = np.ones(len(tri), bool), None
     if wmeta and not base and cid.startswith("lp-"):
         drop = (part_t == RUBBER) & (wheel[tri].max(1) > 0)
-        lathe = round_tyres(pos, tri[drop], wheel, wmeta) if drop.any() else None
+        lathe = (bike_tyres if bike else round_tyres)(pos, tri[drop], wheel, wmeta) if drop.any() else None
         if lathe is not None:
             keep_t = ~drop
             print(f"  {cid}: its {int(drop.sum())} tyre triangles made round, {len(lathe[4])} triangles")
@@ -1860,6 +1965,10 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     L, W, H = float(hi[0] - lo[0]), float(hi[2] - lo[2]), float(np.percentile(vpos[:, 1], 99.7))
     col = _srgb8(vcol[:, :3])
     col[np.isin(vpart, (PAINT, WINGS))] = 255
+    # (a police vehicle's paint in its own colour, always: tools/npc/police.py)
+    pol = police.of(cid)
+    if pol:
+        police.repaint(cid, vpart, col)
     # (a tyre is black whatever its material says: the Veloster's is white, its colour lost with a texture)
     col[vpart == RUBBER] = np.minimum(col[vpart == RUBBER], 34)
     # number plates: the atlas's white tile, read from outside
@@ -1942,7 +2051,48 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     grip, turns = ({}, None) if base else grips(cid, vpos, vnrm, vtri, vpart, vpan, vwheel, r["regs"], cab)
     if turns is not None:
         vwheel = np.where(turns, WHEEL_TURNS, vwheel).astype(vwheel.dtype)
+
+    # what is laid on it: a motorbike's plate; a police vehicle's light bar (part of the body, reduced with it at the
+    # middle level), then its decals and a motorbike's rider (`extra`: the middle level has them as they are, its own
+    # rider's level, tools/npc/police.py, blender/npc/riders.py)
+    def add(p, n, pt, c, u=None, pn=None, t=None):
+        nonlocal vpos, vnrm, vpart, vtri, vwheel, vpan, col, uv
+        n0 = len(vpos)
+        vpos = np.concatenate([vpos, p.astype(vpos.dtype)]); vnrm = np.concatenate([vnrm, n.astype(vnrm.dtype)])
+        vpart = np.concatenate([vpart, np.asarray(pt, vpart.dtype)]); vtri = np.concatenate([vtri.reshape(-1, 3), t + n0])
+        vwheel = np.concatenate([vwheel, np.zeros(len(p), vwheel.dtype)])
+        vpan = np.concatenate([vpan, np.zeros(len(p), np.uint8) if pn is None else pn.astype(np.uint8)])
+        col = np.concatenate([col, np.asarray(c, np.uint8).reshape(-1, 3)])
+        uv = np.concatenate([uv, np.zeros((len(p), 2), np.float32) if u is None else u.astype(np.float32)])
+        return n0
+    if bike and not base:
+        mp = moto_plate(vpos, vpart)
+        if mp is not None:
+            add(mp[0], mp[1], np.zeros(4, np.uint8), np.tile(np.array([244, 194, 20], np.uint8), (4, 1)), mp[2], None, mp[3])
+    if pol and not base:
+        b = police.bar(cid, vpos, vtri.reshape(-1, 3))
+        if b is not None:
+            bp, bn, bt, bc = b
+            add(bp, bn, np.repeat(bt, 3), bc, t=np.arange(len(bp)).reshape(-1, 3))
+            print(f"  {cid}: a light bar on its roof, {len(bp) // 3} triangles")
+    n_body = len(vtri.reshape(-1, 3))
+    dec_v = (len(vpos), len(vpos))
+    if pol and not base:
+        d = police.decals(cid, vpos, vnrm, vtri.reshape(-1, 3), vpart, vpan)
+        if d is not None:
+            dp, dn, duv, dc, dpan, dt = d
+            n0 = add(dp, dn, np.full(len(dp), POLICE_PAINT, np.uint8), dc, duv, dpan, dt)
+            dec_v = (n0, len(vpos))
+            print(f"  {cid}: decals, {len(dt)} triangles")
+    rd_ao = None
+    rd = rider(cid, 0) if bike and not base else None
+    if rd is not None:
+        n0 = add(rd[0], rd[1], rd[2], rd[3], t=rd[5])
+        rd_ao = (n0, rd[4])
+        print(f"  {cid}: its rider, {len(rd[5])} triangles")
     ao = _occlusion(vpos, vnrm, vpart, H)
+    if rd_ao is not None:
+        ao[rd_ao[0]:rd_ao[0] + len(rd_ao[1])] = rd_ao[1]
     near = {"pos": vpos.astype(np.float32), "nrm": vnrm.astype(np.float32), "uv": uv, "part": vpart, "idx": vtri.reshape(-1).astype(np.uint32),
             "col": col, "ao": ao, "wheel": vwheel, "wmeta": wmeta, "pan": vpan}
     if base:
@@ -1958,13 +2108,28 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
         ns, nk = int(keep_t[len(tri) - r["seals"]:].sum()), int(keep_t.sum())
         out[nk - ns:nk] = True
     out |= (np.isin(vpart[vt[:, 0]], CABIN) & (vwheel[vt[:, 0]] == 0)) | (vwheel[vt[:, 0]] == WHEEL_TURNS)
-    keep_v, mtri = middle_level(vpos, vnrm, col, vpart, vwheel, vt[~out])
+    # (the decals and the rider: the decals as they are, the rider at its own middle level)
+    out[n_body:] = True
+    # (a motorbike's at 2 cm: its tyres stay round and its spokes and fork thin, and it is small already)
+    keep_v, mtri = middle_level(vpos, vnrm, col, vpart, vwheel, vt[~out], 0.02 if bike else MID_ERR)
+    if dec_v[1] > dec_v[0]:
+        dtri = vt[(vt[:, 0] >= dec_v[0]) & (vt[:, 0] < dec_v[1])]
+        mtri = np.concatenate([mtri.reshape(-1, 3), dtri - dec_v[0] + len(keep_v)])
+        keep_v = np.concatenate([keep_v, np.arange(dec_v[0], dec_v[1])])
     mpart = vpart[keep_v].copy()
     mpart[mpart == MIRROR] = CHROME
     mid = {"pos": vpos[keep_v].astype(np.float32), "nrm": vnrm[keep_v].astype(np.float32), "uv": np.zeros((len(keep_v), 2), np.float32), "part": mpart,
            "idx": mtri.reshape(-1).astype(np.uint32), "col": col[keep_v], "ao": ao[keep_v],
            # (its wheels the near level's: they turn and steer as they do there)
            "wheel": vwheel[keep_v], "wmeta": wmeta}
+    r1 = rider(cid, 1) if bike else None
+    if r1 is not None:
+        n0 = len(mid["pos"])
+        for k, v in (("pos", r1[0]), ("nrm", r1[1]), ("part", r1[2]), ("col", r1[3]), ("ao", r1[4])):
+            mid[k] = np.concatenate([mid[k], v.astype(mid[k].dtype)])
+        mid["uv"] = np.concatenate([mid["uv"], np.zeros((len(r1[0]), 2), np.float32)])
+        mid["wheel"] = np.concatenate([mid["wheel"], np.zeros(len(r1[0]), mid["wheel"].dtype)])
+        mid["idx"] = np.concatenate([mid["idx"], (r1[5] + n0).reshape(-1).astype(np.uint32)])
     mats = mat_numbers(specs) if vmat is not None else None
     cabin = {"box": [round(v, 3) for v in cab["box"]], "seat": [round(v, 3) for v in cab["seat"]], "bow": 0.14} if cab else \
         {"box": [0.4, -0.4, 0.4, -0.4, 0.5, 1.2, 0.3], "bow": 0.14}
@@ -1983,7 +2148,8 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     return {"name": cid, "role": rec["role"], "weight": rec["weight"], "title": rec["title"], "levels": [near, mid],
             "len": L, "wid": W, "hgt": H, "cabin": cabin} | ({"mats": mats} if mats else {}) | ({"off": 1} if edits().get(cid, {}).get("o") == 0 else {}) \
         | ({"panels": table} if table else {}) | ({"outlines": drawn} if drawn else {}) \
-        | ({"steps": {k: st[k] for k in ("y", "x", "z", "sill", "back")}} if st else {}) | ({"grips": grip} if grip else {})
+        | ({"steps": {k: st[k] for k in ("y", "x", "z", "sill", "back")}} if st else {}) | ({"grips": grip} if grip else {}) \
+        | ({"police": 1} if pol else {})
 
 
 def cars(atlas: dict) -> list[dict]:

@@ -202,7 +202,7 @@ export class StreetLife {
     let veh: VehicleModels | null = null, ppl: PeopleModels | null = null;
     try {
       // (the windows a draw of their own where the near level is drawn and has its finish: Quality.lifeGlass, lifeGloss)
-      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0) : null, q.people > 0 && variants + own > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.hairShells > 0) : null]);
+      [veh, ppl] = await Promise.all([q.traffic > 0 ? loadVehicles(root, q.lifeDetail, q.lifeArt, q.lifeGlass > 0 && q.lifeGloss > 0 && q.lifeDetail >= 2, q.lifeCars, q.lifeCarOuter > 0, q.lifePolice, q.lifeMotos) : null, q.people > 0 && variants + own > 0 ? loadPeople(root, variants, own, q.lifeDetail, q.lifeArt, q.lifeClose > 0, q.faceShapes, q.hairShells > 0) : null]);
     } catch (e) {
       this.note = `no street life: its models are missing (${e instanceof Error ? e.message : String(e)})`;
       return;

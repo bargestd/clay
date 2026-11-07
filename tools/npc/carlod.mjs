@@ -85,6 +85,12 @@ for (const m of meta.models) {
   // (where parts meet, nothing moves; nor does a tyre, made round by the packer: 5 mm would take its 28 sides back to
   // about 18)
   const lock = Uint8Array.from(part, (p) => ((p & 128) && (p & 31) === 5 ? 1 : 0));
+  // (nor does a vertex with a place in the atlas but a material's mark: a police vehicle's lettering and crest are grids
+  // laid on the body, tools/npc/police.py, whose letters would slide if a vertex moved)
+  for (let i = 0; i < n; i++) {
+    const u = dv.getUint16(i * STRIDE + 20, true), v = dv.getUint16(i * STRIDE + 22, true);
+    if ((u || v) && !(u === 65535 && v >= 1 && v <= 15)) lock[i] = 1;
+  }
   for (let t = 0; t < ni; t += 3) {
     const a = idx[t], b = idx[t + 1], c = idx[t + 2];
     if (part[a] !== part[b] || part[b] !== part[c]) lock[a] = lock[b] = lock[c] = 1;
@@ -94,8 +100,10 @@ for (const m of meta.models) {
   const cabinOnly = Uint8Array.from(lock, (l, i) => (l || (part[i] & 128) || !CABIN.includes(part[i] & 31) ? 1 : 0));
   const W = [0.25, 0.25, 0.25, 0.5, 0.5, 0.5];
   // (a bicycle as it was packed: its spokes and tubes are 2 mm to 4 cm across, and it is small already: tools/npc/bikes.py)
-  const [inside] = m.bike ? [idx] : M.simplifyWithAttributes(idx, pos, 3, attr, 6, W, cabinOnly, 0, CABIN_ERR, ['ErrorAbsolute']);
-  const [out] = m.bike ? [idx] : M.simplifyWithAttributes(inside, pos, 3, attr, 6, W, lock, 0, ERR, ['ErrorAbsolute']);
+  // (and a motorbike, as small, its spokes and its rider's limbs as thin: tools/npc/police.py, blender/npc/riders.py)
+  const asIs = m.bike || m.role === 'moto';
+  const [inside] = asIs ? [idx] : M.simplifyWithAttributes(idx, pos, 3, attr, 6, W, cabinOnly, 0, CABIN_ERR, ['ErrorAbsolute']);
+  const [out] = asIs ? [idx] : M.simplifyWithAttributes(inside, pos, 3, attr, 6, W, lock, 0, ERR, ['ErrorAbsolute']);
   m.g = put('g', vb, n, out);
   if (!OUTER_ERR) { before += ni / 3; console.log(`  ${m.name.padEnd(42)} ${String(ni / 3).padStart(9)} -> near ${String(m.g.ni / 3).padStart(7)} triangles`); continue; }
   // the outer level: from the near one, to OUTER_ERR as the near level was made; then the cabin alone on across the seams

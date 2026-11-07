@@ -106,6 +106,13 @@ licence: no credit required). The sedans, SUVs and hatchbacks (the C63, GT86, M3
 Range Rover Sport, Focus RS, Mini JCW, Golf GTI) were saved from Sketchfab's viewer and came with no licence; Kobina
 chose to use them as they are (28 Oct 2026, a personal project).
 
+The police vehicles and the motorbikes (7 Nov 2026, `tools/models/lowpoly/picks.json`, `tools/npc/police.py`): the police
+saloon from "ARCADE Update - UVP 8.4" and the armoured car, the police motorbike, the standard motorbike, the scooter and
+the delivery motorbike from "ARCADE Ultimate Pack (September 2021 update)", both saved from Sketchfab's viewer by Kobina
+with no licence (used as the captured packs above are); the police pickup is Comrade1280's pickup (CC BY 4.0, above).
+The Ghana Police Service crest on them is Kobina's picture of it (`tools/npc/police/crest.png`); the riders on the
+motorbikes are the okada's own rider (`blender/npc/riders.py`).
+
 Not used: FABDEM (CC BY-NC-SA, would need Kobina's approval). Google Maps imagery is used for looking only; nothing from
 it is stored, traced or used as texture.
 

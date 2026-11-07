@@ -53,6 +53,8 @@ export interface VehiclesJson {
      *  (its middle, the way its face looks (back at the driver), its radius) and each door's handles, the door shut (0
      *  front left .. 3 rear right: outside x y z, inside x y z; empty where it has no such door) */
     grips?: { wheel?: number[]; doors?: number[][] };
+    /** a police vehicle (tools/npc/police.py: Quality.lifePolice) */
+    police?: number;
     /** a bicycle's (tools/npc/bikes.py; the role `bicycle`, which the street never spawns: the game's alone): the head
      *  tube's axis, the cranks, the rider's places */
     bike?: BikeJson;
@@ -365,7 +367,9 @@ export function toGeometry(parts: ReturnType<typeof vehicleGeometry>[], radius: 
 /** `cars`: Quality.lifeCars (0 = the built models alone; 1 = the converted cars with them; 2 = the converted cars in place
  *  of the built models of the roles they play). A model never drawn has no geometry made and its near file is not fetched */
 /** `outer`: Quality.lifeCarOuter above 0 (the converted cars' outer level made, vehicles0o.bin fetched) */
-export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false): Promise<VehicleModels> {
+/** `police`, `motos`: Quality.lifePolice, lifeMotos (the police vehicles, the ARCADE motorbikes beside the okada; off:
+ *  their weights 0, nothing of theirs made) */
+export async function loadVehicles(root: string, detail: number, art: boolean, pane = false, cars = 2, outer = false, police = true, motos = true): Promise<VehicleModels> {
   const meta = await json<VehiclesJson>(root + 'vehicles.json');
   // the slots: the roles' own models, then the converted cars (as many as there are slots)
   const own = MODELS.map((name) => meta.models.find((x) => x.name === name));
@@ -392,7 +396,8 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
   const wheels: VehicleWheels[] = [newWheels(), newWheels()];
   const panels = newPanels();
   // (the roles the converted cars fill: their built models hidden where `cars` is 2)
-  const filled = new Set(conv.filter((x) => !x.bike).map(roleOf));
+  // (not the okada's: the motorbikes ride beside it, Kobina's own built one with its rider)
+  const filled = new Set(conv.filter((x) => !x.bike && x.role !== 'moto').map(roleOf));
   // (?car=<id>, for looking at and measuring one car: every vehicle of its role is that car)
   const only = new URLSearchParams(location.search).get('car');
   const onlyRole = only ? conv.find((x) => x.name === only)?.role : undefined;
@@ -402,6 +407,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     const name = m < N_ROLE ? MODELS[m] : rec?.name ?? null;
     const r = m < N_ROLE ? m : rec ? roleOf(rec) : 0;
     let weight = !rec && m >= N_ROLE ? 0 : m < N_ROLE ? (cars === 2 && filled.has(m) ? 0 : 1) : rec?.off || rec?.bike ? 0 : rec?.weight ?? 1;
+    if (rec && m >= N_ROLE && ((rec.police && !police) || (rec.role === 'moto' && !rec.police && !motos))) weight = 0;
     if (onlyRole && (m < N_ROLE ? MODELS[m] === onlyRole : rec?.role === onlyRole)) weight = rec?.name === only ? 1 : 0;
     names.push(rec || m < N_ROLE ? name : null);
     role[m] = r;
@@ -409,7 +415,8 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     const len = rec?.len ?? 2, wid = rec?.wid ?? 0.8;
     // the packed width takes in the mirrors: the body is narrower
     const o = m * MODEL_STRIDE;
-    sizes[o] = len; sizes[o + 1] = name === 'moto' ? wid : wid * 0.84; sizes[o + 2] = rec?.wheels?.[0]?.r ?? 0.32; sizes[o + 3] = r; sizes[o + 4] = weight;
+    const moto = r === MODELS.indexOf('moto') && !rec?.bike;
+    sizes[o] = len; sizes[o + 1] = moto ? wid : wid * 0.84; sizes[o + 2] = rec?.wheels?.[0]?.r ?? 0.32; sizes[o + 3] = r; sizes[o + 4] = weight;
     half[m] = len / 2; halfW[m] = sizes[o + 1] / 2; height[m] = rec?.hgt ?? 1.4;
     wheels.forEach((w, level) => { setWheels(w, m, rec?.wheels?.[level]); setSteering(w, m, rec?.grips?.wheel); setBike(w, m, rec?.bike); });
     setPanels(panels, m, rec?.panels);
@@ -425,7 +432,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     const n0 = nb ? mk(nb, L0, meta.vertex0 ?? meta.vertex) as THREE.InstancedBufferGeometry : null;
     if (n0) {
       // the windows apart, or the cabin out (once, here)
-      const s = splitNear(n0, pane, name === 'moto');
+      const s = splitNear(n0, pane, moto);
       glass[m] = s.glass;
       bytes += s.bytes;
     }
@@ -433,7 +440,7 @@ export async function loadVehicles(root: string, detail: number, art: boolean, p
     // (the outer level: the same vertex and windows as the near one, fewer of them)
     if (n0 && bufO && rec.lods[0].f && rec.o) {
       const o0 = mk(bufO, rec.o, meta.vertex0 ?? meta.vertex) as THREE.InstancedBufferGeometry;
-      const s = splitNear(o0, pane, name === 'moto');
+      const s = splitNear(o0, pane, moto);
       outerG[m] = o0;
       outerGlass[m] = s.glass;
       bytes += s.bytes;

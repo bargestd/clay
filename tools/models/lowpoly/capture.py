@@ -1,6 +1,8 @@
 # Blender: an OBJ capture pack (draw calls dumped as model_N.obj, batched across vehicles, triangle strips) back into
 # single vehicles, one object each.
-#   Blender -b --factory-startup -P capture.py -- <pack dir> <out dir> [texture.png]
+#   Blender -b --factory-startup -P capture.py -- <pack dir> <out dir> [texture.png] [scale=0.01] [up=Y] [min=1.0,2.0]
+# up: the capture's up axis (the ARCADE Ultimate Pack's is Z). min: the smallest vehicle's width and length in metres
+# (bikes need 0.3,1.2).
 # Writes <out>/cars.json and <out>/pack.blend (objects car_00, car_01, ... standing where the capture had them).
 # Strip joins in a batch leave long thin triangles from one vehicle to the next: the vehicles are found from the
 # short triangles' connected pieces, then a long triangle is kept only when it lies inside one vehicle's box.
@@ -11,6 +13,8 @@ argv = sys.argv[sys.argv.index('--') + 1:]
 src, out = argv[0], argv[1]
 tex = argv[2] if len(argv) > 2 else os.path.join(src, 'car_texture.png')
 SCALE = float(argv[3]) if len(argv) > 3 else 0.01
+UP = argv[4] if len(argv) > 4 else 'Y'
+MINW, MINL = map(float, argv[5].split(',')) if len(argv) > 5 else (1.0, 2.0)
 LONG = 0.8      # m: a triangle edge longer than this waits until the vehicles are known
 os.makedirs(out, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -51,7 +55,8 @@ batches = []    # per batch: positions, uvs, tris (original vertex ids), welded 
 pieces = []     # (batch, tri ids, lo, hi)
 for bi, (f, uv) in enumerate(uniq):
     before = set(bpy.data.objects)
-    bpy.ops.wm.obj_import(filepath=f, global_scale=SCALE)
+    if UP == 'Z': bpy.ops.wm.obj_import(filepath=f, global_scale=SCALE, forward_axis='Y', up_axis='Z')
+    else: bpy.ops.wm.obj_import(filepath=f, global_scale=SCALE)
     ob = [o for o in bpy.data.objects if o not in before][0]
     me = ob.data
     n = len(me.vertices)
@@ -110,7 +115,7 @@ cars = []
 for g in groups.values():
     glo = np.min([pieces[k][2] for k in g], 0); ghi = np.max([pieces[k][3] for k in g], 0)
     size = ghi - glo
-    if size[0] < 1.0 or size[1] < 2.0: continue     # (bits on the floor, not a vehicle)
+    if min(size[0], size[1]) < MINW or max(size[0], size[1]) < MINL: continue     # (bits on the floor, not a vehicle)
     cars.append(dict(pieces=g, lo=glo, hi=ghi))
 cars.sort(key=lambda c: (round(float(c['lo'][1]) / 3), float(c['lo'][0])))
 print('vehicles', len(cars))

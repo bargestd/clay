@@ -32,8 +32,9 @@ pub const STEP: f32 = 0.05;
 /// N_ROLE model slots, in this order (src/npc/assets.ts keeps the same); the converted cars come after them, each
 /// playing one of the roles (src/npc/layout.ts MODELS)
 pub const N_ROLE: usize = 8;
-/// model slots (40 since 28 Oct 2026: the eight built ones, the G-wagon and the Cybertruck, and Kobina's low-poly picks)
-pub const N_MODEL: usize = 40;
+/// model slots (40 since 28 Oct 2026: the eight built ones, the G-wagon and the Cybertruck, and Kobina's low-poly picks;
+/// 48 since 7 Nov 2026, with the police vehicles and the ARCADE motorbikes)
+pub const N_MODEL: usize = 48;
 /// a model's numbers from the page: length, width, wheel radius, role, how common among its role's (0 = never)
 pub const MODEL_STRIDE: usize = 5;
 pub const M_SEDAN: u8 = 0;

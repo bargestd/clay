@@ -280,6 +280,9 @@ def build_atlas(src: Image.Image) -> tuple[Image.Image, dict]:
     band, dest = (236, 236, 232), (9, 9, 10)
     d.rectangle((256, 608, 511, 671), fill=band)
     d.rectangle((0, 592, 255, 655), fill=dest)
+    # the police vehicles' lettering and crest (tools/npc/police.py), in the corner nothing else reads
+    import police
+    police.draw(at)
     flat = {"white": PLATE_WHITE, "yellow": PLATE_YELLOW, "panel": tuple(int(v) for v in np.asarray(panel).reshape(-1, 3).mean(0)),
             "band": band, "dest": dest, "ads": (214, 214, 210)}
     return at, flat
@@ -644,7 +647,8 @@ def pack_vehicles() -> None:
                        "hgt": round(c["hgt"], 3), "lods": lods, "wheels": wheels, "cabin": c["cabin"]} | ({"mats": c["mats"]} if c.get("mats") else {})
                       | ({"lamps": lamps[c["name"]]} if lamps.get(c["name"]) else {}) | ({"off": 1} if c.get("off") else {})
                       | ({"panels": c["panels"]} if c.get("panels") else {}) | ({"outlines": c["outlines"]} if c.get("outlines") else {})
-                      | ({"steps": c["steps"]} if c.get("steps") else {}) | ({"grips": c["grips"]} if c.get("grips") else {}))
+                      | ({"steps": c["steps"]} if c.get("steps") else {}) | ({"grips": c["grips"]} if c.get("grips") else {})
+                      | ({"police": 1} if c.get("police") else {}))
         if c.get("base"):
             # (the near level as it came, before the editor's operations on its triangles and its plates: the editor's
             # own copy, in a file the game never fetches: src/editor/vehiclePreview.ts)
