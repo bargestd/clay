@@ -59,6 +59,7 @@ export const sim_set_hair_weights: (a: number, b: number, c: number) => void;
 export const sim_set_model_taxi: (a: number, b: number, c: number) => void;
 export const sim_set_model_weights: (a: number, b: number, c: number) => void;
 export const sim_set_palette: (a: number, b: number, c: number, d: number) => void;
+export const sim_set_room: (a: number, b: number, c: number) => number;
 export const sim_set_wardrobe: (a: number, b: number, c: number, d: number, e: number) => void;
 export const sim_signal_city: (a: number, b: number, c: number, d: number, e: number) => number;
 export const sim_signal_clear: (a: number, b: number, c: number) => void;

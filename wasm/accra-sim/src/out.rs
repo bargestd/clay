@@ -3,6 +3,8 @@
 //! entity's place at the last snapshot and at this one, so the vertex shader moves it between the two and the main
 //! thread touches nothing per entity. What cannot be in view is left out here. src/npc/layout.ts mirrors the layout.
 
+/// the pose code's steps (src/npc/materials.ts POSE_YAW: keep in step): the head's yaw a step (rad)
+const POSE_YAW: f32 = 0.0203;
 use crate::birds::{B_GROUND, B_TRANSIT, SP_EGRET};
 use crate::ped::{K_STAND, K_STRAY, PF_DOG, PF_GAME};
 use crate::util::{hash32, turn, unit};
@@ -295,7 +297,16 @@ impl Sim {
                         o[20] = p.skin[i];
                         o[21] = p.look2[i];
                         o[22] = p.shoe[i];
-                        o[23] = p.build[i];
+                        // the build (to the 0.01 the shader reads it at), and above it the pose laid under the clip
+                        // (src/npc/materials.ts POSE_GLSL): the head's yaw 7 bits, its pitch 2, the lean 3, the brace 1
+                        let yaw = ((p.hyaw[i] / POSE_YAW).round() as i32 + 64).clamp(1, 127) as u32;
+                        let braced = p.brace[i] > 0.0;
+                        let code = if p.hyaw[i].abs() > 0.012 || p.hpitch[i] > 0 || p.lean[i] > 0 || braced {
+                            yaw | (p.hpitch[i] as u32 & 3) << 7 | (p.lean[i] as u32 & 7) << 9 | if braced { 4096 } else { 0 }
+                        } else {
+                            0
+                        };
+                        o[23] = (p.build[i] * 100.0).round() * 0.01 + 2.0 * code as f32;
                     }
                 }
                 if dog != 0 {

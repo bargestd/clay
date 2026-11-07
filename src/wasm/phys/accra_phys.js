@@ -732,8 +732,11 @@ export class Game {
     /**
      * The obstacles for the street worker (OB_LEN floats at traffic_obs_ptr), written now: the player's vehicle or
      * the player on foot first (the street's near list is about them), then the game's other vehicles and its people
-     * off their feet or not the player's, within KEEP_R of the player; the physics' time after them. Returns how many
-     * (0: no player: the street carries on as if the game were off).
+     * off their feet or not the player's, then the street furniture knocked loose (OK_THING), all within KEEP_R of the
+     * player; the physics' time after them. Each still one carries the room round it (ROOM_*), measured once where it
+     * lies. Returns how many (0: no player: the street carries on as if the game were off).
+     * Cost: a few products an obstacle (OB_CAP at most), a scan of the room ring each, and four box sweeps for each of
+     * at most ROOM_PER_STEP obstacles a call that has not been measured where it now stands (none while nothing moves).
      * @returns {number}
      */
     traffic_obstacles() {

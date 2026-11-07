@@ -25,6 +25,9 @@ pub const PSTEP: f32 = 4.0;
 pub const SIDEWALK_UP: f32 = 0.13;
 /// (three floats a station: the left edge, the right edge, the centre line)
 const PROF_FLOATS: usize = 1_200_000;
+/// the room beside a road (walkroom.bin): its step (m), and what stands for "nothing within reach" (m)
+pub const ROOM_UNIT: f32 = 0.05;
+pub const ROOM_OPEN: f32 = 12.75;
 /// cells of the edge and bird grids, and of the grid of standing spots (m)
 pub const CELL: f32 = 128.0;
 /// a squeeze's samples are this far apart along a road (m)
@@ -152,6 +155,10 @@ pub struct Graph {
     /// the sides of an edge nobody walks (their walking line over another road's carriageway): bit 0 left of its
     /// first-to-last direction, bit 1 right (traffic.py; 0 in a lane graph made before)
     pub enowalk: Vec<u8>,
+    /// the room beside each side of an edge (pipeline walkroom.py -> walkroom.bin, set_room): from the carriageway's
+    /// edge to the nearest roof, compound wall or gate along its middle, left then right of its first-to-last
+    /// direction, in ROOM_UNIT metres (255: none within reach). Empty until the host gives it: everything open
+    pub eroom: Vec<[u8; 2]>,
     pub elen: Vec<f32>,
     /// marked crossings on an edge: first index into `cross_s` (sorted by edge) and how many
     pub ecross: Vec<u32>,
@@ -712,6 +719,44 @@ impl Graph {
     pub fn lanes(&self, de: u32) -> u8 {
         if de & 1 == 0 { self.elf[(de >> 1) as usize] } else { self.elb[(de >> 1) as usize] }
     }
+    /// The room beside side `k` (0 left of its first-to-last direction, 1 right) of edge `e`: metres from the
+    /// carriageway's edge to the nearest roof or wall (walkroom.bin); ROOM_OPEN where nothing stands within reach or
+    /// the host has given none
+    #[inline]
+    pub fn room(&self, e: usize, k: usize) -> f32 {
+        match self.eroom.get(e) {
+            Some(r) if r[k] < 255 => r[k] as f32 * ROOM_UNIT,
+            _ => ROOM_OPEN,
+        }
+    }
+
+    /// walkroom.bin after gunzip (pipeline walkroom.py): kept when it was made from this lane graph (its count of
+    /// edges, and a check over their ends, points and widths, agree)
+    pub fn set_room(&mut self, d: &[u8]) -> bool {
+        self.eroom.clear();
+        self.set_room_in(d)
+    }
+    fn set_room_in(&mut self, d: &[u8]) -> bool {
+        if d.len() < 16 || &d[0..4] != b"AWRM" || u32le(d, 4) != 1 {
+            return false;
+        }
+        let ne = self.ea.len();
+        if u32le(d, 8) as usize != ne || d.len() < 16 + ne * 2 {
+            return false;
+        }
+        let mut check = 0u32;
+        for e in 0..ne {
+            let hw_dm = (self.ehw[e] * 10.0).round() as u32;
+            check = check.wrapping_add(self.ea[e].wrapping_mul(31)).wrapping_add(self.eb[e].wrapping_mul(17))
+                .wrapping_add((self.epn[e] as u32).wrapping_mul(7)).wrapping_add(hw_dm);
+        }
+        if check != u32le(d, 12) {
+            return false;
+        }
+        self.eroom = d[16..16 + ne * 2].chunks_exact(2).map(|c| [c[0], c[1]]).collect();
+        true
+    }
+
     #[inline]
     pub fn lane_w(&self, e: usize) -> f32 {
         if self.elb[e] == 0 {

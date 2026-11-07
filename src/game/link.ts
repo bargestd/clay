@@ -15,8 +15,10 @@
 // The layouts mirror wasm/accra-sim/src/game.rs and wasm/accra-phys/src/traffic.rs: keep the three in step.
 
 /** obstacles: a header (count, the physics' time), then OB_REC floats each (east, north, height, the way it faces as a
- *  unit (east, north), half its length and width, its velocity (east, north), kind: 1 a vehicle, 2 a person) */
-export const OB_CAP = 16, OB_REC = 12, OB_LEN = 4 + OB_CAP * OB_REC;
+ *  unit (east, north), half its length and width, its velocity (east, north), kind: 1 a vehicle, 2 a person, 3 a thing
+ *  knocked down (a pole, a light, a sign, a palm), two unused, then the room beyond its faces ahead, behind, left and
+ *  right of the way it faces (m; -1 not measured yet)) */
+export const OB_CAP = 48, OB_REC = 16, OB_LEN = 4 + OB_CAP * OB_REC;
 /** the near list: a header (vehicles, people, the street's time), then the vehicles' records, then the people's */
 export const NV_CAP = 32, NV_REC = 16, NP_CAP = 24, NP_REC = 24;
 export const NV_OFF = 4, NP_OFF = NV_OFF + NV_CAP * NV_REC, NEAR_LEN = NP_OFF + NP_CAP * NP_REC;

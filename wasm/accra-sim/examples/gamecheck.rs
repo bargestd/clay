@@ -37,7 +37,8 @@ fn step(sim: &mut Sim, t: f32, cx: f32, cy: f32) {
 fn obstacle(sim: &mut Sim, k: usize, x: f32, y: f32, z: f32, fe: f32, fnn: f32, ve: f32, vn: f32, person: bool) {
     let o = unsafe { std::slice::from_raw_parts_mut(sim.game_obs_ptr().add(4 + k * OB_REC), OB_REC) };
     let (hl, hw) = if person { (0.35, 0.35) } else { (2.26, 0.95) };
-    o.copy_from_slice(&[x, y, z, fe, fnn, hl, hw, ve, vn, if person { 2.0 } else { 1.0 }, 0.0, 0.0]);
+    o[..12].copy_from_slice(&[x, y, z, fe, fnn, hl, hw, ve, vn, if person { 2.0 } else { 1.0 }, 0.0, 0.0]);
+    o[12..].fill(-1.0);
 }
 
 fn main() {
@@ -90,6 +91,12 @@ fn main() {
         let gap = ((ox - q[0]) * fe + (oy - q[1]) * fnn) - 2.26 - sim.veh_road(i).map(|r| r.2 * 0.5).unwrap_or(2.2);
         if gap < least { least = gap; v_at = q[3]; }
         if stopped_at < 0.0 && q[3] < 0.1 { stopped_at = k as f32 * 0.05; }
+        if std::env::var("TRACE").is_ok() && k % 20 == 0 {
+            let (len, wid) = sim.veh_road(i).map(|r| (r.2, r.3)).unwrap_or((4.4, 1.8));
+            let (qf, qg) = (q[2].sin(), -q[2].cos());
+            println!("  s1 {:.0} s: gap {gap:.1} speed {:.1} lanes {:?} lane {} overlap {} round {:?}", k as f32 * 0.05, q[3], sim.veh_lanes(i), q[6],
+                meet(q[0], q[1], qf, qg, len * 0.5, wid * 0.5, ox, oy, fe, fnn, 2.26, 0.95), sim.veh_round(i));
+        }
     }
     println!("  least gap {least:.2} m (at {v_at:.2} m/s); stood still after {stopped_at:.1} s");
     let near = unsafe { std::slice::from_raw_parts(sim.game_near_ptr(), sim.game_near_len()) };
@@ -156,6 +163,11 @@ fn main() {
             let along = (q[0] - ox) * fe + (q[1] - oy) * fnn;
             if along.abs() < 2.26 + len * 0.5 { least_side = least_side.min(((q[0] - ox) * fnn - (q[1] - oy) * fe).abs() - 0.95 - wid * 0.5); }
             if passed.is_none() && along > 2.26 + len * 0.5 { passed = Some(k as f32 * 0.05); }
+            if std::env::var("TRACE").is_ok() && k % 40 == 0 {
+                let r = sim.veh_road(i).unwrap();
+                println!("  {:.0} s: lane_w/ehw {:?} along {along:.1} speed {:.1} why {} jam {:.1} round {:?} ahead {:?} mind {:?} oncoming(40) {}", k as f32 * 0.05, sim.veh_lane_w(i), q[3], r.5, r.6,
+                    sim.veh_round(i), sim.veh_game_ahead(i, 30.0).0, sim.veh_mind(i), sim.veh_oncoming_clear(i, 40.0));
+            }
         }
         println!("a stopped car of the game's 40 m ahead of #{i} on a road of a lane each way: past it {}; boxes overlapping {touched} steps; least room beside it {:.2} m",
             passed.map(|s| format!("after {s:.1} s")).unwrap_or("never (waited behind)".into()), least_side);

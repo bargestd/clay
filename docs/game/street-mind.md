@@ -9,6 +9,27 @@ choice): `wasm/accra-sim/src/mind.rs`; what, why and the numbers are in `docs/wo
 one-lane roads an oncoming driver may stop and flash a queue stuck behind the player through (drawn: the head lamps).
 The deadlock breaker is built but off (it measured worse).
 
+## Street manners (7 Nov 2026)
+
+Built on his reports that day (worklog `docs/worklog/street-manners-session.md`): walkers keep out of walls and houses
+(`walkroom.bin`), go round what stands in their way as boxes (the game's cars, people down, fallen poles and lights,
+parked cars, vehicles standing) or cross the road or turn back where there is no way round; street vehicles go round
+what the game knocked down onto the verge or pavement, or turn round where the road is blocked across and others avoid
+it; crossing walkers react to a vehicle that will not stop; street cars knock street people down. Behaviours he named,
+and where they stand:
+
+| Behaviour | Status |
+|---|---|
+| Dodging walked, not glided; each their own timing, distance, speed and way | built |
+| Pinned by a wall: turn their back to it, facing the road | built (65%) |
+| Seeing a car while crossing: step back facing it, walk or run back to the kerb they left, or sprint over | built |
+| Startle freeze ("deer in the headlights"), likelier the nearer it looms | built |
+| Gap acceptance and pacing: quicken to be over ahead of it, or wait at the kerb | built |
+| Body language at the kerb: step back, look at the phone while waiting; lean in and step to the edge when about to go | built |
+| Look along the road at the kerb (the near lane's traffic first, the other way, the near way again), tracking a car | built: a pose under the clip (head yaw, pitch, lean, brace) |
+| Bracing and shielding before an unavoidable hit: turned away, arms up before the face, chin down | built (the same pose; the game's ragdoll takes over at the hit) |
+| Drop and discard: a head load let go when running from a car or bracing | built in the game (a loose body, their look); phones put away by the run's clip; bags not yet |
+
 ## His answers (27 Oct 2026)
 
 | Question | Answer | What it decides |

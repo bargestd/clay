@@ -1,7 +1,8 @@
 //! Vehicles: lane following with the intelligent-driver model, signals, giving way where roads meet, braking for
 //! people in the road, the horn, and keeping the roads round the camera stocked.
 
-use crate::graph::{tier, At, F_PAVED, F_ROUNDABOUT, F_STUB, NO_SIG, NO_SQ, TIGHT};
+use crate::game::Round;
+use crate::graph::{tier, At, F_PAVED, F_ROUNDABOUT, F_STUB, NO_SIG, NO_SQ, SIDEWALK_UP, TIGHT};
 use crate::util::{hash32, pack_hex, turn, unit, NONE};
 use crate::ped::S_CROSS;
 use crate::{Sim, M_BUS, M_HATCH, M_MOTO, M_PICKUP, M_SEDAN, M_SUV, M_TROTRO, M_TRUCK, STEP};
@@ -159,6 +160,12 @@ pub struct Vehicles {
     pub yield_k: Vec<u8>,
     pub yield_t: Vec<f32>,
     pub ask_seen: Vec<u32>,
+    /// turning round where its road is blocked across (turn_round): how far through the turn it is (0..1; 1 not
+    /// turning), where it began (east, north, and the way it faced), and the turn's length (m). Through the turn it is
+    /// already on the road the other way, standing at its end of the turn, and drawn along the turn (place)
+    pub ut: Vec<f32>,
+    pub ut_p0: Vec<[f32; 4]>,
+    pub ut_len: Vec<f32>,
 }
 
 impl Vehicles {
@@ -176,6 +183,7 @@ impl Vehicles {
             path: vec![[0.0; PATH_K * 5]; cap], path_at: vec![0; cap],
             nat: vec![0; cap], horn_s: b(), round_t: vec![-1.0; cap], round_k: f(), gap_k: vec![1.0; cap], go_t: vec![-1.0; cap],
             flash_t: vec![-10.0; cap], gheld: vec![false; cap], yield_k: b(), yield_t: f(), ask_seen: vec![0; cap],
+            ut: vec![1.0; cap], ut_p0: vec![[0.0; 4]; cap], ut_len: vec![1.0; cap],
         }
     }
     fn alloc(&mut self) -> Option<usize> {
@@ -225,6 +233,11 @@ pub(crate) fn road_density(cls: u8, flags: u8) -> f32 {
     // the difference between districts shows. Unscaled, every district wanted more than the cap and all looked alike.
     (if flags & F_PAVED == 0 { d * 0.5 } else { d }) * 0.36
 }
+
+/// how long a road found blocked across stays avoided by those choosing their way (s)
+const ROAD_CLOSED: f32 = 150.0;
+/// roads marked closed at once, at most
+pub(crate) const CLOSED_CAP: usize = 16;
 
 /// Accra's paint: whites, silvers and greys first, then black, blues, the odd red, green or gold
 pub(crate) const PAINT: [u32; 16] = [0xe8e8e4, 0xdcdcd8, 0xf0efe8, 0xb9bcc0, 0xa3a7ab, 0x8b8f94, 0x5d6166, 0x2a2c30, 0x141517, 0x1b2a4a, 0x2c4a78,
@@ -548,6 +561,8 @@ impl Sim {
                 if ot > my_tier { w *= if ocls == 13 { 0.12 } else { 0.45 } } else if ot < my_tier { w *= 1.6 }
                 if ofl & F_ROUNDABOUT != 0 && self.g.eflags[e] & F_ROUNDABOUT != 0 { w *= 0.9 }
                 if big && (ocls >= 11 || ab > 1.9) { w *= 0.1 }
+                // (a road found blocked across by one who turned round there: taken only where there is no other way)
+                if self.road_closed(o) { w *= 0.002 }
                 if pass == 0 {
                     total += w;
                 } else {
@@ -789,7 +804,38 @@ impl Sim {
     /// its lane
     fn place(&mut self, i: usize) {
         let v = &self.v;
-        let at = self.pose(v.de[i], v.s[i], v.lane[i], v.shift[i] + v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i], false);
+        let mut at = self.pose(v.de[i], v.s[i], v.lane[i], v.shift[i] + v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i], false);
+        // (gone round something onto a pavement: up its kerb as its side goes over the carriageway's edge)
+        if v.dodge[i] > 0.3 && !at.z.is_nan() {
+            let (de, e) = (v.de[i], (v.de[i] >> 1) as usize);
+            let kr = if de & 1 == 0 { 1 } else { 0 };
+            if self.g.esw[e][kr] > 0.3 {
+                let lat = self.g.lane_at(de, v.lane[i], v.s[i]) + v.shift[i] + v.pull[i] + v.dodge[i];
+                at.z += SIDEWALK_UP * ((lat + v.wid[i] * 0.5 - self.g.ehw[e]) / v.wid[i].max(0.5)).clamp(0.0, 1.0);
+            }
+        }
+        // (turning round: along the turn, from where it began to where it ends on its road the other way: a curve that
+        // leaves the first along the way it faced and comes into the second along its new way, its handles short, so
+        // that it swings round in little more than the road's width)
+        if v.ut[i] < 1.0 {
+            let [x0, y0, t0x, t0y] = v.ut_p0[i];
+            let (x2, y2) = (at.x, at.y);
+            let k = ((x2 - x0).hypot(y2 - y0) * 0.448).clamp(0.6, 1.8);
+            let (ax, ay, bx, by) = (x0 + t0x * k, y0 + t0y * k, x2 - at.tx * k, y2 - at.ty * k);
+            let t = v.ut[i];
+            let u = 1.0 - t;
+            let (w0, w1, w2, w3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+            let (d0, d1, d2) = (u * u, 2.0 * u * t, t * t);
+            let dx = d0 * (ax - x0) + d1 * (bx - ax) + d2 * (x2 - bx);
+            let dy = d0 * (ay - y0) + d1 * (by - ay) + d2 * (y2 - by);
+            let l = (dx * dx + dy * dy).sqrt();
+            at.x = w0 * x0 + w1 * ax + w2 * bx + w3 * x2;
+            at.y = w0 * y0 + w1 * ay + w2 * by + w3 * y2;
+            if l > 1e-4 {
+                (at.tx, at.ty) = (dx / l, dy / l);
+            }
+            self.v.lat_k[i] = 0.0;
+        }
         // the sideways slope of its path off its lane (m right per m ahead): a lane change's and a pull's
         let k = self.v.lat_k[i];
         // (moving across the lane, changing lane or pulling in: the heading turns by its path's sideways slope, the
@@ -809,6 +855,71 @@ impl Sim {
         }
         // yaw about three's Y so that the model's +Z points along travel (X = east, Z = -north)
         self.v.h[i] = tx.atan2(-ty);
+    }
+
+    /// Turning round where its road is blocked across (mind.rs think_held: Kobina, 7 Nov 2026, "they sometimes drive
+    /// away when something is blocking them but we need to make that decision making more robust"): onto the road the
+    /// other way, in its kerb's lane, level with where it stands, drawn swinging round to it over the turn (place);
+    /// the road it leaves marked closed for those choosing their way at the junctions behind (ROAD_CLOSED). False where
+    /// there is no road the other way, or it stands too near a road's end to turn there.
+    pub(crate) fn turn_round(&mut self, i: usize) -> bool {
+        let (de, s) = (self.v.de[i], self.v.s[i]);
+        let e = (de >> 1) as usize;
+        let od = de ^ 1;
+        let len = self.g.elen[e];
+        if self.g.lanes(od) == 0 || self.g.elb[e] == 0 || s < 4.0 || len - s < 4.0 || self.v.ut[i] < 1.0 {
+            return false;
+        }
+        let p0 = [self.v.x[i], self.v.y[i], self.v.fe[i], self.v.fn_[i]];
+        self.close_road(de);
+        self.unlink(i);
+        let lane = self.g.lanes(od) - 1;
+        let v = &mut self.v;
+        v.de[i] = od;
+        v.s[i] = len - s;
+        v.lane[i] = lane;
+        v.from_de[i] = NONE;
+        v.from_lane[i] = lane;
+        v.shift[i] = 0.0;
+        v.lc0[i] = 0.0;
+        v.lc_p[i] = 1.0;
+        v.lc_from[i] = NO_LANE;
+        v.pull[i] = 0.0;
+        v.pull_k[i] = 0.0;
+        v.dodge[i] = 0.0;
+        v.dodge_k[i] = 0.0;
+        v.halt[i] = -1.0;
+        v.v[i] = v.v[i].min(1.0);
+        v.jam[i] = 0.0;
+        v.still[i] = 0.0;
+        v.round_t[i] = -1.0;
+        v.horn_s[i] = 0;
+        v.gheld[i] = false;
+        v.ut[i] = 0.0;
+        v.ut_p0[i] = p0;
+        self.link_sorted(i);
+        self.choose_next(i);
+        // (the turn's length: about its chord and its handles)
+        let end = self.pose(od, len - s, lane, 0.0, NONE, 0, NONE, 0, true);
+        let chord = (end.x - p0[0]).hypot(end.y - p0[1]);
+        self.v.ut_len[i] = (chord + 2.0 * (chord * 0.448).clamp(0.6, 1.8)).max(3.0);
+        true
+    }
+
+    /// directed edge `de` found blocked across: those choosing their way avoid it for ROAD_CLOSED seconds
+    fn close_road(&mut self, de: u32) {
+        let until = self.t + ROAD_CLOSED;
+        let k = self.closed.iter().position(|c| c.0 == de).unwrap_or_else(|| {
+            // (a free place, or the one that ends soonest)
+            (0..self.closed.len()).min_by(|&a, &b| self.closed[a].1.total_cmp(&self.closed[b].1)).unwrap_or(0)
+        });
+        self.closed[k] = (de, until);
+    }
+
+    /// whether directed edge `de` is marked closed (close_road)
+    #[inline]
+    pub(crate) fn road_closed(&self, de: u32) -> bool {
+        self.closed.iter().any(|c| c.0 == de && c.1 > self.t)
     }
 
     /// A vehicle at `s` along `de` in `lane`, if the cap has room. None when it would sit on another.
@@ -927,6 +1038,7 @@ impl Sim {
         v.gheld[i] = false;
         v.yield_k[i] = 0;
         v.ask_seen[i] = 0;
+        v.ut[i] = 1.0;
         let _ = fl;
         self.link_sorted(i);
         self.choose_next(i);
@@ -1073,6 +1185,10 @@ impl Sim {
                 if dist_end < 30.0 {
                     v0 = v0.min(road_speed(self.g.ecls[ne], self.g.eflags[ne]) * self.v.pace[i] + dist_end * 0.25);
                 }
+            }
+            // (turning round: at a crawl)
+            if self.v.ut[i] < 1.0 {
+                v0 = v0.min(2.2);
             }
             let amax = if kind == M_MOTO { 2.6 } else if kind == M_TRUCK || kind == M_BUS { 1.0 } else if kind == M_TROTRO { 1.5 } else { 1.9 };
             let bcomf = 2.6f32;
@@ -1445,9 +1561,9 @@ impl Sim {
             if !pushing {
                 let reach = self.path_reach(i);
                 let path = self.path_of(i);
-                if let Some(gap) = self.crowd_in_path(i, reach, &path) {
+                if let Some((gap, along)) = self.crowd_in_path(i, reach, &path) {
                     let before = acc;
-                    hold(gap - 0.4, vel, 0.5, C_PERSON, NONE, &mut acc, &mut cause, &mut by);
+                    hold(gap - 0.4, vel - along, 0.5, C_PERSON, NONE, &mut acc, &mut cause, &mut by);
                     if acc < before {
                         person = NONE;
                     }
@@ -1460,23 +1576,39 @@ impl Sim {
             let mut game_gap = f32::MAX;
             // (standing in its lane on a road of one lane each way, gone round over the middle at a crawl when nobody
             // comes, as for someone walking in the road: game.rs game_round)
-            // (how much of the lane over the middle it takes: a quarter less than all of it, or what its mind chose)
+            // (how much of the lane over the middle it takes: a quarter less than all of it, or what its mind chose; and
+            // whether its mind has chosen to go round, past the carriageway's edge if it must: game.rs game_round)
             let share = if now < self.v.round_t[i] { self.v.round_k[i] } else { 0.75 };
-            let game_pass = if self.gm.n > 0 { self.game_round(i, share) } else { None };
-            if let Some((_, gap)) = game_pass {
-                let cap = 3.0 + gap.max(0.0) * 0.3;
-                if vel > cap {
-                    let a = ((cap - vel) * 0.8).max(-3.0);
-                    if a < acc {
-                        acc = a;
-                        cause = C_CAR;
-                    }
+            let decided_round = now < self.v.round_t[i];
+            let round = if self.gm.n > 0 && self.v.ut[i] >= 1.0 { self.game_round(i, share, decided_round, true) } else { Round::Clear };
+            // (a way round, taken only where its path moved across by it clears what it goes round: on a bend or through
+            // a junction the reckoning square to the road took a car into a pole's end)
+            let game_pass = match round {
+                Round::Pass(d, gap) if self.game_ahead_at(i, gap.max(0.0) + self.v.len[i] + 12.0, self.v.pull[i] + d).is_none() => Some((d, gap)),
+                _ => None,
+            };
+            if let Some((need, gap)) = game_pass {
+                // (at a crawl, slower while most of the move across is still to make: a car turns hard out of its lane
+                // at walking pace, and not at all standing)
+                // (and close to it with any of the move still to make, a creep: its corner clipped a pole's end turning out late)
+                let left = (need - self.v.dodge[i]).abs();
+                let mut cap = if left > 0.05 && gap < 4.0 { 0.5 + gap.max(0.0) * 0.3 } else { ((3.0 + gap.max(0.0) * 0.3) * if left > 0.4 { 0.45 } else { 1.0 }).max(0.9) };
+                // (its path as it is now still touching it: no further on until it has moved across)
+                if left > 0.05 && self.game_ahead(i, 6.0).is_some_and(|(g, _)| g < 1.0) {
+                    cap = 0.0;
+                }
+                // (and gathering speed towards it no quicker than closes the gap to it)
+                let a = ((cap - vel) * 0.8).max(-3.0);
+                if a < acc {
+                    acc = a;
+                    cause = C_CAR;
                 }
             } else if self.gm.n > 0 {
                 let reach = (12.0 + vel * 2.6 + vel * vel / 6.0).min(70.0);
                 if let Some((gap, va)) = self.game_ahead(i, reach) {
                     let before = acc;
-                    hold(gap, vel - va, 2.0, C_CAR, NONE, &mut acc, &mut cause, &mut by);
+                    // (further back from something standing still: room to turn out round it, or to turn round)
+                    hold(gap, vel - va, if va.abs() < 0.3 { 5.0 } else { 2.0 }, C_CAR, NONE, &mut acc, &mut cause, &mut by);
                     game_held = acc < before && va < 1.5;
                     game_gap = gap;
                     if acc < -3.4 && vel > 3.5 && now > self.v.honk_t[i] && now - self.last_honk > 2.5 {
@@ -1567,7 +1699,7 @@ impl Sim {
             }
             let nd = self.v.next_de[i];
             let decided = now < self.v.round_t[i];
-            if lanes_here >= 2 && (self.step_no as usize + i) % 12 == 0 && self.v.shift[i].abs() < 0.3 && s > 12.0 && self.v.halt[i] < 0.0
+            if lanes_here >= 2 && (self.step_no as usize + i) % 12 == 0 && self.v.shift[i].abs() < 0.3 && s > 12.0 && self.v.halt[i] < 0.0 && self.v.ut[i] >= 1.0
                 && (dist_end > if decided { 20.0 } else { 45.0 } || (for_turn && dist_end > ARC + 2.0))
             {
                 let slow = lead != NONE && cause == C_CAR && self.v.v[lead as usize] < v0 * 0.65 && vel < v0 * 0.85;
@@ -1733,14 +1865,22 @@ impl Sim {
                 if let Some(wj) = self.oncoming_near(de, s, 30.0 + vel * 2.0) {
                     let need = (self.v.wid[i] + wj) * 0.5 + 0.25 - lw;
                     if need > 0.0 {
-                        dodge_want = need.min(right_room + 0.6);
+                        // (onto the verge no nearer a roof or a wall than its room: walkroom.bin; none over an open drain)
+                        let kr = if de & 1 == 0 { 1 } else { 0 };
+                        let verge = if self.g.enowalk[e] & (4 << kr) != 0 { 0.0 } else { (self.g.room(e, kr) - 0.35).clamp(0.0, 0.6) };
+                        dodge_want = need.min(right_room + verge);
                     }
                 }
             }
-            // the move over for someone walking on the road, by distance as a pull is (and back when they are passed)
-            let ds = vel * dt;
-            let want = ((dodge_want - self.v.dodge[i]) * 0.25).clamp(-0.14, 0.14);
-            self.v.dodge_k[i] += (want - self.v.dodge_k[i]).clamp(-0.035 * ds, 0.035 * ds);
+            // the move over for someone walking on the road, or round something standing in it, by distance as a pull is
+            // (and back when they are passed): at speed a gentle slope, at a crawl as hard as the wheels turn
+            // (round something of the game's, it keeps turning out at a crawl even held nearly still beside it: by distance
+            // alone it stood with its move half made, its nose at the obstacle's corner)
+            let ds = if game_pass.is_some() && (dodge_want - self.v.dodge[i]).abs() > 0.05 { vel.max(0.5) * dt } else { vel * dt };
+            let crawl = 1.0 - ((vel - 2.0) / 6.0).clamp(0.0, 1.0);
+            let (most, gain, ease) = (0.14 + 0.56 * crawl, 0.25 + 0.3 * crawl, 0.035 + 0.315 * crawl);
+            let want = ((dodge_want - self.v.dodge[i]) * gain).clamp(-most, most);
+            self.v.dodge_k[i] += (want - self.v.dodge_k[i]).clamp(-ease * ds, ease * ds);
             self.v.dodge[i] += self.v.dodge_k[i] * ds;
             self.v.lat_k[i] += self.v.dodge_k[i];
             // ---- move
@@ -1748,8 +1888,13 @@ impl Sim {
             self.v.why[i] = cause;
             self.v.by[i] = by;
             let nv = (vel + acc * dt).max(0.0);
-            let ns = s + (vel + nv) * 0.5 * dt;
+            let mut ns = s + (vel + nv) * 0.5 * dt;
             self.v.v[i] = nv;
+            // (turning round: along the turn, standing where it ends on its new road until it is through)
+            if self.v.ut[i] < 1.0 {
+                self.v.ut[i] = (self.v.ut[i] + (vel + nv) * 0.5 * dt / self.v.ut_len[i]).min(1.0);
+                ns = s;
+            }
             if acc < -1.2 || (nv < 0.3 && cause != C_FREE) {
                 self.v.flags[i] |= VF_BRAKE
             } else if acc > -0.3 {
@@ -1769,6 +1914,13 @@ impl Sim {
             // whether to go round; under way again, the horn is put away
             if held && self.v.jam[i] > 1.0 && (self.step_no as usize + i) % 10 == 0 {
                 self.think_held(i);
+                // (it chose to turn round: it is on the road the other way now, at its place there; the rest of this
+                // step, worked out for the road it was on, would put it back where it was along that one)
+                if self.v.de[i] != de {
+                    self.resort(i);
+                    self.place(i);
+                    continue;
+                }
             } else if nv > 4.0 {
                 self.v.horn_s[i] = 0;
             }

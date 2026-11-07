@@ -100,6 +100,15 @@ async function start(m: Extract<SimRequest, { type: 'init' }>): Promise<void> {
   memory = wasm.memory;
   const s = new Sim(raw, m.cfg, m.models, m.clips, m.variants, m.seed);
   if (!s.ok()) throw new Error('traffic.bin is not a lane graph this build reads');
+  // the room beside the roads before the first roof or wall (pipeline walkroom.py): walkers keep inside it, and a
+  // vehicle going round something in its lane keeps inside it on the verge. Optional: without it all counts as open
+  try {
+    const rr = await fetch(m.dataRoot + 'walkroom.bin');
+    if (rr.ok) {
+      const room = new Uint8Array(await new Response(new Blob([await rr.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+      if (!s.set_room(room)) console.warn('street life: walkroom.bin was made from another lane graph; rebuild it: cd pipeline && uv run python -m accra_pipeline.walkroom');
+    }
+  } catch { /* (no room data: as before) */ }
   // Heights. The points things stand at (stalls and stops, bird spots, parking spots, the wander points away from
   // the roads) take the terrain's height now. Roads take theirs as they come into use (profiles(), after each step):
   // the terrain as drawn, sampled every 4 m along each road at both its edges, so wheels and feet meet the ground on

@@ -486,6 +486,50 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
 /** where the head turns on the neck in the rest pose (the rig's head bone, tools/npc/people/rig.py) */
 const HEAD_JOINT = [0.0, 1.5109, 0.005];
 
+/** the pose code's steps (wasm/accra-sim out.rs POSE_YAW, POSE_LEAN: keep in step) */
+const POSE_YAW = 0.0203, POSE_LEAN = 0.035;
+
+/** A pose laid under a person's clip, in the rest pose (Kobina's list, 7 Nov 2026: tracking a car with the head, the look
+ *  right, left and right again, leaning forward to show they are about to cross, bracing with the arms up before a hit
+ *  that cannot be escaped). The street simulation sends it as a code of 13 bits above the build in the record's last
+ *  float (wasm/accra-sim out.rs POSE_*): the head's yaw (7 bits, POSE_YAW radians a step about 64; left of their facing
+ *  is plus) and pitch (2: level, up a little, down, down far), the lean forward from the spine (3: POSE_LEAN a step) and
+ *  the brace (1: the elbows bent up, the arms raised forward and in about the shoulders, the hands before the face).
+ *  Each bone's turn about its joint (the rig's: the Sketchfab people's are near them, as a child's head is grown about
+ *  the rig's joint), blended by the vertex's own weights, before the skinning. Cost: none where the code is 0 (a branch
+ *  per vertex on the person's number); else a few 4x4 products a vertex. */
+const POSE_GLSL = /* glsl */ `
+        const vec3 P_HJ = vec3(${HEAD_JOINT.map((x) => x.toFixed(4)).join(', ')});
+        const vec3 P_SJ = vec3(0.0, 1.0559, 0.0);
+        mat3 pRotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+        mat3 pRotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+        mat4 pAbout(mat3 r, vec3 p) { return mat4(vec4(r[0], 0.0), vec4(r[1], 0.0), vec4(r[2], 0.0), vec4(p - r * p, 1.0)); }
+        mat4 layerBone(float bf, float yaw, float pitch, float lean, bool brace) {
+          int b = int(bf + 0.5);
+          mat4 t = mat4(1.0);
+          bool arm = b >= 5 && b <= 10 || b == 17;
+          if (brace && arm) {
+            float sx = b <= 7 ? 1.0 : -1.0;
+            mat4 sh = pAbout(pRotY(-0.4 * sx) * pRotX(-1.75), vec3(0.185 * sx, 1.3809, -0.01));
+            t = b == 5 || b == 8 ? sh : sh * pAbout(pRotX(-1.9), vec3(0.212 * sx, 1.1059, -0.035));
+          }
+          if (b == 3 || b == 4) {
+            float k = b == 4 ? 1.0 : 0.5;
+            t = pAbout(pRotY(yaw * k) * pRotX(pitch * k), P_HJ) * t;
+          }
+          if (lean > 0.0 && (b >= 1 && b <= 10 || b == 17)) t = pAbout(pRotX(lean * (b == 1 ? 0.5 : 1.0)), P_SJ) * t;
+          return t;
+        }
+        mat4 poseLayer(float code, vec4 si, vec4 sw) {
+          float yaw = (mod(code, 128.0) - 64.0) * ${POSE_YAW.toFixed(5)};
+          float pc = mod(floor(code / 128.0), 4.0);
+          float pitch = pc < 0.5 ? 0.0 : pc < 1.5 ? -0.12 : pc < 2.5 ? 0.22 : 0.45;
+          float lean = mod(floor(code / 512.0), 8.0) * ${POSE_LEAN.toFixed(4)};
+          bool brace = code > 4095.5;
+          POSE_BLEND
+        }`;
+
+
 /** linear colours of hair: black, a softer black, brown, grey (the simulation picks one: ped.rs dress) */
 /** a person's hair colour of the four (src/npc/hair.ts: black, a softer black, brown, grey as built; the hair library
  *  changes them) */
@@ -650,7 +694,10 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         ${art ? '' : crop}
         vec4 iM;                 // the build, where spiderbench's bodyShape reads it
         ${BODY_SHAPE}
-        ${skinGlsl(frames, level)}`)
+        ${skinGlsl(frames, level)}
+        ${POSE_GLSL.replace('POSE_BLEND', bones === 1 ? 'return layerBone(si.x, yaw, pitch, lean, brace);'
+    : bones === 2 ? 'float w1 = sw.y / max(sw.x + sw.y, 1e-4);\n          return layerBone(si.x, yaw, pitch, lean, brace) * (1.0 - w1) + (w1 > 0.01 ? layerBone(si.y, yaw, pitch, lean, brace) * w1 : mat4(0.0));'
+      : 'mat4 t = layerBone(si.x, yaw, pitch, lean, brace) * sw.x;\n          if (sw.y > 0.0) t += layerBone(si.y, yaw, pitch, lean, brace) * sw.y;\n          if (sw.z > 0.0) t += layerBone(si.z, yaw, pitch, lean, brace) * sw.z;\n          if (sw.w > 0.0) t += layerBone(si.w, yaw, pitch, lean, brace) * sw.w;\n          return t;')}`)
       .replace('#include <beginnormal_vertex>', /* glsl */ `
         ${shells ? `// (an instance is a layer of a person's hair: ${shells} a person)
         float lInst = float(gl_InstanceID), lPer = floor((lInst + 0.5) / ${shells.toFixed(1)}), lLayer = lInst - lPer * ${shells.toFixed(1)} + 1.0;
@@ -694,6 +741,9 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
         ${shells ? `// (the layers this person has at their distance: fewer further out; the rest are nothing, as early as can be)
         lHide = lHide || lLayer > shellCount(${shells.toFixed(1)}, distance((modelMatrix * vec4(mix(lA.xyz, lB.xyz, uAlpha), 1.0)).xyz, cameraPosition), uShellReach.x, uShellReach.y);` : ''}
         mat4 lSk = lHide ? mat4(0.0) : skin(lC, lD);
+        // the pose laid under the clip (POSE_GLSL), its code above the build in the record's last float
+        float lCode = floor((lF.w + 1.0) * 0.5);
+        mat4 lPose = lCode > 0.5 && !lHide ? poseLayer(lCode, aSI, aSW) : mat4(1.0);
         float lYaw = mix(lA.w, lB.w, uAlpha);
         float lCs = cos(lYaw), lSn = sin(lYaw);
         vec3 lNrm = normal, lMo = vec3(0.0), lPos = position;${hairUnit > 0 ? /* glsl */ `
@@ -707,7 +757,7 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           bool lOver = lHs > 0.5 && (lKind < 0.5 || lKind > 13.5 && lKind < 16.5) || lKind > 5.5 && lKind < 8.5;
           lMo = headMorphN(lPos - (lOver ? normal * aRA.z * ${LIFT_UNIT} : vec3(0.0)), normal, lHL, lHQ, lNrm);
         }` : ''}
-        vec3 objectNormal = lHide ? vec3(0.0, 1.0, 0.0) : turnY(safeN(mat3(lSk) * lNrm), lCs, lSn);`)
+        vec3 objectNormal = lHide ? vec3(0.0, 1.0, 0.0) : turnY(safeN(mat3(lSk) * (mat3(lPose) * lNrm)), lCs, lSn);`)
       .replace('#include <begin_vertex>', /* glsl */ `
         float R = aRA.x;
         vec3 lRest = lPos + lMo;
@@ -782,7 +832,8 @@ export function peopleMaterial(u: LifeUniforms, shared: SharedUniforms, anim: TH
           const vec3 lHj = vec3(${HEAD_JOINT.map((x) => x.toFixed(4)).join(', ')});
           lRest = mix(lRest, lHj + (lRest - lHj) * clamp(1.0 + (0.9 - lD.z) * 1.25, 1.0, 1.4), lHw);
         }
-        iM = vec4(0.0, 0.0, (lF.w + 0.2) * 100.0 + 0.5, 0.0);
+        lRest = (lPose * vec4(lRest, 1.0)).xyz;
+        iM = vec4(0.0, 0.0, (lF.w - 2.0 * lCode + 0.2) * 100.0 + 0.5, 0.0);
         vec3 transformed = turnY((lSk * vec4(bodyShape(lRest), 1.0)).xyz * lD.z, lCs, lSn) + mix(lA.xyz, lB.xyz, uAlpha);
         {
           // the pattern (src/npc/clothLook.ts PAT: look's three print bits, look2's bits 18 and 19 the high ones) and where

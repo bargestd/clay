@@ -20,18 +20,53 @@ use crate::Sim;
 use wasm_bindgen::prelude::*;
 
 /// obstacles: a header (count, then the game's clock), then OB_REC floats each: east, north, height (its ground), the
-/// way it faces (unit east, north), half its length and width, its velocity (east, north, m/s), its kind
-pub const OB_CAP: usize = 16;
-pub const OB_REC: usize = 12;
+/// way it faces (unit east, north), half its length and width, its velocity (east, north, m/s), its kind, two unused,
+/// then the room beyond its faces ahead, behind, left and right of the way it faces (m, measured by the physics
+/// against the houses, walls, poles and trees round it: wasm/accra-phys traffic.rs room_round; -1 not yet)
+pub const OB_CAP: usize = 48;
+pub const OB_REC: usize = 16;
 pub const OB_LEN: usize = 4 + OB_CAP * OB_REC;
 /// a person (the player on foot, someone knocked down): room is kept round them as for someone in the road
 pub const OK_PERSON: f32 = 2.0;
+/// a thing knocked down or loose in the street (a pole, a street light, a signal, a sign, a palm, a kiosk): gone round by
+/// vehicles, onto the verge if they must, and by walkers (Kobina, 7 Nov 2026: "a car passed over a fallen electric pole")
+pub const OK_THING: f32 = 3.0;
+/// going round something in the road: how far past the carriageway's edge a vehicle's side may go at most (m), how
+/// near the roofs and walls beside the road (graph.rs room) and what stands round the obstacle it comes (m), and the
+/// room it leaves the obstacle (m)
+const VERGE_MAX: f32 = 3.6;
+const WALL_ROOM: f32 = 0.35;
+const PASS_ROOM: f32 = 0.5;
+/// how far ahead of its front an obstacle is gone round (m)
+const ROUND_AHEAD: f32 = 30.0;
+
+/// What vehicle `i` can do about what of the game's stands in its way (game_round)
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Round {
+    /// nothing of the game's in its way within ROUND_AHEAD
+    Clear,
+    /// going round it: the move across its lane it wants (m right; left below 0), and how far ahead the nearest is
+    Pass(f32, f32),
+    /// something in its way it cannot go round from where it is (across its lane and the verge, or round it only over
+    /// the middle with someone coming): how far ahead
+    Blocked(f32),
+}
+
+/// The room beyond obstacle `o`'s face that looks most along (dx, dy) (a unit vector, east and north), as the physics
+/// measured it; None where it has not yet
+#[inline]
+pub(crate) fn ob_room(o: &[f32], dx: f32, dy: f32) -> Option<f32> {
+    let (a, b) = (dx * o[3] + dy * o[4], -dx * o[4] + dy * o[3]);
+    let k = if a.abs() >= b.abs() { if a > 0.0 { 12 } else { 13 } } else if b > 0.0 { 14 } else { 15 };
+    (o[k] >= 0.0).then_some(o[k])
+}
 /// the near list: a header (vehicles, people, the simulation's time), then the vehicles' records, then the people's.
 /// A vehicle: slot, key (its seed's low 24 bits), place now (east, north, height), yaw (three's, unwrapped from the
 /// last), place and yaw at the last snapshot, speed, model, paint, flags (1 brake lights, 2 taxi), climb; a parked car's
 /// slot is PARKED plus its spot (its key the spot's low 24 bits). A person:
 /// slot, key, place now and yaw, place and yaw at the last snapshot, pace, variant, height, then their look as the
-/// snapshot's record has it (look, cloth colours, skin, face, footwear, build), and their kind (ped.rs K_*)
+/// snapshot's record has it (look, cloth colours, skin, face, footwear, build), their kind (ped.rs K_*), and 1 where
+/// they have just let their head load go (ped.rs drop_load: the game drops it from their head, wasm/accra-phys traffic.rs)
 pub const NV_CAP: usize = 32;
 pub const NV_REC: usize = 16;
 pub const NP_CAP: usize = 24;
@@ -158,11 +193,19 @@ impl Sim {
     /// would touch it, and the obstacle's speed along its way. Each obstacle is swept a second along its velocity, so
     /// one coming across is seen where it will be.
     pub(crate) fn game_ahead(&mut self, i: usize, reach: f32) -> Option<(f32, f32)> {
+        let off = self.v.pull[i] + self.v.dodge[i];
+        self.game_ahead_at(i, reach, off)
+    }
+
+    /// game_ahead along its path moved `off` m right of its lane (its pull and its move across included): the check
+    /// that a way round found across the road (game_round) clears what it goes round along the path it will take, on a
+    /// bend and through a junction as well as on the straight
+    pub(crate) fn game_ahead_at(&mut self, i: usize, reach: f32, off: f32) -> Option<(f32, f32)> {
         let n = self.gm.n;
         let v = &self.v;
         let (x, y, z, fe, fnn, hl, hw) = (v.x[i], v.y[i], v.z[i], v.fe[i], v.fn_[i], v.len[i] * 0.5, v.wid[i] * 0.5);
-        // (first which are near enough ahead at all: most of the time none)
-        let mut near = 0u32;
+        // (first which are near enough ahead at all: most of the time none. A bit each: OB_CAP is under 64)
+        let mut near = 0u64;
         for k in 0..n {
             let o = &self.gm.obs[4 + k * OB_REC..4 + (k + 1) * OB_REC];
             if (o[2] - z).abs() > 2.5 {
@@ -171,22 +214,23 @@ impl Sim {
             let (dx, dy) = (o[0] + o[7] * 0.5 - x, o[1] + o[8] * 0.5 - y);
             let size = hl + o[5] + o[6] + (o[7] * o[7] + o[8] * o[8]).sqrt() * 0.5;
             if dx * fe + dy * fnn > -size && dx * dx + dy * dy < (reach + size) * (reach + size) {
-                near |= 1 << k;
+                near |= 1u64 << k;
             }
         }
         if near == 0 {
             return None;
         }
-        // its way ahead, a place every few metres, along its lane or its turn into the next road
+        // its way ahead, a place every few metres from where it is now (where it stands too: one grazing a pole's end on a
+        // bend had it between two places ahead), along its lane or its turn into the next road
         // (its lane change carried on ahead: veh.rs shift_at)
-        let (de, s, lane, side_off, nd, nl, fd, fl) = (v.de[i], v.s[i], v.lane[i], v.pull[i] + v.dodge[i], v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i]);
+        let (de, s, lane, side_off, nd, nl, fd, fl) = (v.de[i], v.s[i], v.lane[i], off, v.next_de[i], v.next_lane[i], v.from_de[i], v.from_lane[i]);
         let pull = v.pull[i];
         let len_e = self.g.elen[(de >> 1) as usize];
-        let step = (reach / GAME_STEPS as f32).max(1.5);
+        let step = (reach / (GAME_STEPS - 1) as f32).max(1.0);
         let mut way = [[0.0f32; 5]; GAME_STEPS];
         let mut m = 0;
-        while m < GAME_STEPS && step * (m + 1) as f32 <= reach + 1e-3 {
-            let d = step * (m + 1) as f32;
+        while m < GAME_STEPS && step * m as f32 <= reach + 1e-3 {
+            let d = step * m as f32;
             let a = if s + d <= len_e || nd == NONE {
                 self.pose(de, (s + d).min(len_e), lane, self.shift_at(i, d) + side_off, nd, nl, fd, fl, true)
             } else {
@@ -197,7 +241,7 @@ impl Sim {
         }
         let mut best: Option<(f32, f32)> = None;
         for k in 0..n {
-            if near & (1 << k) == 0 {
+            if near & (1u64 << k) == 0 {
                 continue;
             }
             let o = &self.gm.obs[4 + k * OB_REC..4 + (k + 1) * OB_REC];
@@ -212,7 +256,9 @@ impl Sim {
             } else {
                 (o[0], o[1], of, og, ohl, ohw)
             };
-            let widen = if o[9] == OK_PERSON { 0.55 } else { 0.1 };
+            // (room round someone down; round a thing knocked down a little too, for the bend of a road its body turns
+            // through that its path, a place every metre and a half, does not)
+            let widen = if o[9] == OK_PERSON { 0.55 } else if o[9] == OK_THING { 0.35 } else { 0.1 };
             let mut last = 0.0;
             for p in way.iter().take(m) {
                 if boxes_meet(p[0], p[1], p[2], p[3], hl, hw + widen, cx, cy, bf, bg, bl, bw) {
@@ -227,31 +273,54 @@ impl Sim {
         best
     }
 
-    /// Going round something of the game's standing in its lane, on a road of one lane each way, as vehicle `i` goes
-    /// round someone walking in the road: over the middle when nobody comes the other way within its reach, and once
-    /// beside it, on past it whatever comes. The move across its lane it wants (m right of where its lane puts it; left
-    /// below 0) and how far ahead the obstacle is; None where it cannot (or need not) go round.
-    /// `share`: how much of the lane over the middle it will take (0.75 as the rules had it; its mind can choose more)
-    pub(crate) fn game_round(&self, i: usize, share: f32) -> Option<(f32, f32)> {
+    /// Going round what of the game's stands in its way (a car left in the road, someone down, a pole, a light or a palm
+    /// knocked down), on any road. Over to its right where its lane is the kerb's: onto the shoulder and, once its mind
+    /// has chosen to go round (`decided`: mind.rs think_held), past the carriageway's edge onto the verge, the dirt or
+    /// the pavement, as far as the roofs and walls beside the road leave room (graph.rs room, walkroom.bin) and the
+    /// room the physics measured round the obstacle allows (a pole, a tree, a wall beside it); then back into its lane
+    /// (Kobina, 7 Nov 2026: "they should circumvent those, even if it mean driving on dirt or pavements to circumvent
+    /// those and join the road back"). Over to its left within its lane, or from the lane next to the middle of a road
+    /// with traffic the other way over the middle, `share` of a lane, when nobody comes within its reach (beside the
+    /// obstacle it goes on past whatever comes). The least move that clears everything in its way with PASS_ROOM to
+    /// spare is taken. Another lane its own way is a lane change's to take (veh.rs).
+    /// `traffic`: whether anyone coming the other way counts (false: whether the way round is there at all, for the
+    /// choice to turn round, which someone coming does not make)
+    pub(crate) fn game_round(&self, i: usize, share: f32, decided: bool, traffic: bool) -> Round {
         let v = &self.v;
         let (de, s, lane, wid, hl, vel) = (v.de[i], v.s[i], v.lane[i], v.wid[i], v.len[i] * 0.5, v.v[i]);
         let e = (de >> 1) as usize;
-        if self.g.lanes(de) != 1 || self.g.lanes(de ^ 1) < 1 || lane != 0 {
-            return None;
+        let (lf, lb) = (self.g.lanes(de), self.g.lanes(de ^ 1));
+        if lf == 0 {
+            return Round::Clear;
         }
         // (its place on the centre line by the way it goes: at(e, s) measured from the edge's start whichever way, and
         // one going the other way saw the obstacle where the mirrored place put it, metres off on a curve: 4 Nov 2026)
         let a = self.g.at_de(de, s);
         // (right of the way it goes, and its way)
         let (tx, ty) = (a.tx, a.ty);
-        let (rx, ry) = (ty, -tx);
-        let base = self.g.lane_at(de, lane, s) + v.shift[i] + v.pull[i];
-        let lw = self.g.lane_w(e);
-        let left_room = (lw * 0.5 - wid * 0.5 - 0.1).max(0.0) + lw * share;
-        let mut best: Option<(f32, f32)> = None;
-        // (and past on the kerb side, onto the verge a little as on a narrow road: veh.rs oncoming_near)
-        let right_room = (self.g.ehw[e] - (base + wid * 0.5) - 0.15).max(0.0) + 0.6;
-        let mut best_r: Option<(f32, f32)> = None;
+        let half = wid * 0.5;
+        let mid = self.g.lane_at(de, lane, s);
+        let base = mid + v.shift[i] + v.pull[i];
+        let lw = self.g.lane_gap(de, s);
+        let hw = self.g.ehw[e];
+        // how far right its right side may go: from the kerb's lane the carriageway's edge and, chosen, past it as far
+        // as the roofs and walls beside the road leave room (none over an open drain or a ditch); else its lane's edge
+        let kerb_lane = lane + 1 == lf;
+        let kr = if de & 1 == 0 { 1 } else { 0 };
+        let drain = self.g.enowalk[e] & (4 << kr) != 0;
+        let verge = if drain || !decided { 0.0 } else { (self.g.room(e, kr) - WALL_ROOM).clamp(0.0, VERGE_MAX) };
+        let right_edge = if kerb_lane { hw - 0.1 + verge } else { mid + lw * 0.5 - 0.05 };
+        // how far left its left side may go: from the lane next to the middle of a road with traffic the other way, over
+        // the middle by `share` of a lane (more lanes the other way: all but the far one's share); else its lane's edge
+        // (with another lane its way, a lane change round it comes first: over the middle only once its mind has chosen)
+        let over = lane == 0 && lb >= 1 && self.g.elb[e] > 0 && (lf == 1 || decided);
+        let left_edge = if over { -(lw * (lb as f32 - 1.0) + lw * share) } else { mid - lw * 0.5 + 0.05 };
+        // ---- what is in its way within ROUND_AHEAD: across the road from the centre line (to the right), its span, how
+        // far ahead, and the room the physics measured beyond its faces to the right and the left of this road
+        const MAX: usize = 12;
+        let mut ob = [(0.0f32, 0.0f32, 0.0f32, -1.0f32, -1.0f32); MAX];
+        let mut m = 0;
+        let mut nearest = f32::MAX;
         for k in 0..self.gm.n {
             let o = &self.gm.obs[4 + k * OB_REC..4 + (k + 1) * OB_REC];
             if o[7].abs() + o[8].abs() > 0.7 || (o[2] - v.z[i]).abs() > 2.5 {
@@ -259,47 +328,69 @@ impl Sim {
             }
             let (dx, dy) = (o[0] - v.x[i], o[1] - v.y[i]);
             let ahead = dx * tx + dy * ty;
-            let (c, sn) = (o[3] * tx + o[4] * ty, o[3] * ty - o[4] * tx);
+            // (across the road as the road runs where it lies, not where the vehicle is: on a bend, measured square to
+            // the vehicle's way, one lying along its lane 6 m on looked a lane over, and was driven into)
+            let b = if ahead > 1.0 && s + ahead < self.g.elen[e] { self.g.at_de(de, s + ahead) } else { a };
+            let (c, sn) = (o[3] * b.tx + o[4] * b.ty, o[3] * b.ty - o[4] * b.tx);
             let (along, across) = (c.abs() * o[5] + sn.abs() * o[6], sn.abs() * o[5] + c.abs() * o[6]);
             let gap = ahead - along - hl;
-            if gap < -(along + hl) * 2.0 || gap > 30.0 {
+            if gap < -(along + hl) * 2.0 || gap > ROUND_AHEAD {
                 continue;
             }
-            // across the road from the centre line, to the right; in its lane's way at all
-            let lat = (o[0] - a.x) * rx + (o[1] - a.y) * ry;
-            if (lat - base).abs() > across + wid * 0.5 + 0.5 {
+            let lat = (o[0] - b.x) * b.ty + (o[1] - b.y) * -b.tx;
+            // (nowhere near the band it may use)
+            if lat - across > right_edge + PASS_ROOM || lat + across < left_edge - PASS_ROOM {
                 continue;
             }
-            // (one standing mostly over the middle and into its lane: past it on the kerb side where there is the room,
-            // with nobody coming to wait for. 4 Nov 2026: one a few centimetres into the lane held a queue for good,
-            // all waiting to go round it over the middle, where it stood)
-            if lat < base {
-                let need_r = lat + across + wid * 0.5 + 0.5 - base;
-                if need_r <= right_room {
-                    if best_r.is_none_or(|b| need_r > b.0) {
-                        best_r = Some((need_r, gap));
-                    }
-                    continue;
+            if m < MAX {
+                ob[m] = (lat - across, lat + across, gap, ob_room(o, b.ty, -b.tx).unwrap_or(-1.0), ob_room(o, -b.ty, b.tx).unwrap_or(-1.0));
+                m += 1;
+            }
+            nearest = nearest.min(gap);
+        }
+        if m == 0 {
+            return Round::Clear;
+        }
+        // ---- the least move across that clears them all: none, or just past one of them on either side
+        let fits = |d: f32| -> bool {
+            let (lo, hi) = (base + d - half, base + d + half);
+            if hi > right_edge + 1e-3 || lo < left_edge - 1e-3 {
+                return false;
+            }
+            for &(olo, ohi, _, room_r, room_l) in ob.iter().take(m) {
+                if hi > olo - PASS_ROOM && lo < ohi + PASS_ROOM {
+                    return false;
+                }
+                // (right of it: no further out than what stands beyond it leaves room; left of it likewise. Unmeasured, it
+                // keeps to the carriageway)
+                if lo >= ohi && hi > hw - 0.1 && hi > ohi + if room_r < 0.0 { 0.0 } else { room_r - WALL_ROOM } {
+                    return false;
+                }
+                if hi <= olo && room_l >= 0.0 && lo < olo - (room_l - WALL_ROOM) {
+                    return false;
                 }
             }
-            // past it on its left with half a metre to spare, if the lane and the middle of the road give room for it
-            let need = lat - across - wid * 0.5 - 0.5 - base;
-            if need < -left_room {
-                return None;
-            }
-            // (beside it, it goes on past; before it, only with nobody coming)
-            if gap > 0.0 && !self.oncoming_clear(de, s, gap + hl * 4.0 + 12.0, vel) {
-                return None;
-            }
-            if best.is_none_or(|b| need < b.0) {
-                best = Some((need, gap));
+            true
+        };
+        if fits(0.0) {
+            return Round::Clear;
+        }
+        let mut best: Option<f32> = None;
+        for &(olo, ohi, ..) in ob.iter().take(m) {
+            for d in [ohi + PASS_ROOM + half - base + 0.01, olo - PASS_ROOM - half - base - 0.01] {
+                if best.is_some_and(|b| d.abs() >= b.abs()) || !fits(d) {
+                    continue;
+                }
+                // (over the middle: before the obstacle, only with nobody coming; beside it, it goes on past)
+                if traffic && base + d - half < 0.0 && self.g.elb[e] > 0 && nearest > 0.0 && !self.oncoming_clear(de, s, nearest + hl * 4.0 + 12.0, vel) {
+                    continue;
+                }
+                best = Some(d);
             }
         }
-        // (one to go left of and another right of: no way through)
-        match (best, best_r) {
-            (Some(_), Some(_)) => None,
-            (Some(b), None) => Some(b),
-            (None, r) => r,
+        match best {
+            Some(d) => Round::Pass(d, nearest),
+            None => Round::Blocked(nearest),
         }
     }
 
@@ -391,7 +482,7 @@ impl Sim {
             let o = &mut gm.near[NP_OFF + k * NP_REC..NP_OFF + (k + 1) * NP_REC];
             o.copy_from_slice(&[i as f32, (p.seed[i] & 0xFF_FFFF) as f32, p.x[i], p.y[i], p.z[i], h, p.ox[i], p.oy[i], p.oz[i], p.oh[i], p.speed[i],
                 p.variant[i] as f32, p.scale[i], p.look[i], p.c_top[i], p.c_bot[i], p.c_out[i], p.c_acc[i], p.skin[i], p.look2[i], p.shoe[i], p.build[i],
-                p.kind[i] as f32, 0.0]);
+                p.kind[i] as f32, if self.t - p.drop_t[i] < 0.5 { 1.0 } else { 0.0 }]);
         }
         gm.near[0] = nv as f32;
         gm.near[1] = np as f32;
@@ -399,9 +490,46 @@ impl Sim {
     }
 }
 
-/// for the native checks (examples/gamecheck.rs)
+/// for the native checks (examples/gamecheck.rs, streetcheck.rs)
 #[cfg(not(target_arch = "wasm32"))]
 impl Sim {
+    /// parts of the street's manners off, for an A/B on one build (Sim::street_off: 1 boxes, 2 room, 4 crossing)
+    pub fn street_off(&mut self, bits: u32) {
+        self.street_off = bits;
+        if bits & 2 != 0 {
+            self.g.eroom.clear();
+        }
+    }
+    /// someone walking along a road (not crossing, not wandering): their road section, the side they are on (0 left of
+    /// its first-to-last direction, 1 right), how far their middle is from its centre line where they actually are
+    /// (m: the crowd's offset and any step aside included), and the carriageway's half width there
+    pub fn ped_lateral(&self, i: usize) -> Option<(usize, usize, f32, f32)> {
+        let p = &self.p;
+        if i >= p.hi || !p.alive[i] || p.kind[i] != crate::ped::K_WALK || p.state[i] == crate::ped::S_CROSS || p.flags[i] & PF_GAME != 0 {
+            return None;
+        }
+        let e = p.e[i] as usize;
+        let a = self.g.at(e, p.s[i]);
+        let lat = (p.x[i] - a.x) * -a.ty + (p.y[i] - a.y) * a.tx;
+        Some((e, if lat > 0.0 { 0 } else { 1 }, lat.abs(), self.g.ehw[e]))
+    }
+    /// a person's manners now: state, crossing reaction (ped.rs R_*), bracing (s left), head yaw (rad), lean (steps),
+    /// seconds since they let a load go
+    pub fn ped_manners(&self, i: usize) -> Option<(u8, u8, f32, f32, u8, f32)> {
+        let p = &self.p;
+        if i >= p.hi || !p.alive[i] {
+            return None;
+        }
+        Some((p.state[i], p.react[i], p.brace[i], p.hyaw[i], p.lean[i], self.t - p.drop_t[i]))
+    }
+    /// the room beside side `k` of edge `e` (graph.rs room)
+    pub fn room_of(&self, e: usize, k: usize) -> f32 { self.g.room(e, k) }
+    /// parked cars: how many, and one's middle, heading (three's yaw), length and width
+    pub fn parked_n(&self) -> usize { self.k.n }
+    pub fn parked_box(&self, q: usize) -> [f32; 5] {
+        let m = self.k.model[q] as usize;
+        [self.k.x[q], self.k.y[q], self.k.h[q], self.model_len[m], self.model_wid[m]]
+    }
     /// the lanes of a vehicle's road its way and the other
     pub fn veh_lanes(&self, i: usize) -> (u8, u8) {
         (self.g.lanes(self.v.de[i]), self.g.lanes(self.v.de[i] ^ 1))

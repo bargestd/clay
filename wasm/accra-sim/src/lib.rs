@@ -181,6 +181,12 @@ pub struct Sim {
     /// horns sounded since the last snapshot: place (east, north, height) and voice
     pub(crate) events: [[f32; 4]; 8],
     pub(crate) last_honk: f32,
+    /// roads found blocked across by a driver who turned round there (veh.rs turn_round): directed edge and until when;
+    /// those choosing their way at a junction avoid them
+    pub(crate) closed: [(u32, f32); veh::CLOSED_CAP],
+    /// the checks' A/B on one build (examples/streetcheck.rs, street_off; 0 in the game): 1 the boxes walkers go round
+    /// (crowd.rs), 2 the room beside the roads (walkroom.bin), 4 crossing walkers' reactions to a vehicle coming
+    pub(crate) street_off: u32,
     pub(crate) scratch: Vec<u16>,
     /// the drivers drawn this snapshot: where their vehicle's record is (texel x 4) and their sex in the low bit (out.rs)
     pub(crate) drv: Vec<u32>,
@@ -309,15 +315,22 @@ impl Sim {
             spot_live: vec![0; spots / 32 + 1],
             b: birds::Birds::new(cfg.bird_cap),
             out: vec![0.0; cfg.tex_w * cfg.tex_rows * 4],
-            n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
+            n_events: 0, events: [[0.0; 4]; 8], last_honk: -100.0, closed: [(NONE, -1.0); veh::CLOSED_CAP], street_off: 0, scratch: vec![0; (cfg.veh_cap + cfg.park_cap).max(cfg.ped_cap + cfg.dog_cap) + 1],
             drv: Vec::with_capacity(crate::out::DRV_CAP),
-            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), g,
+            honks: 0, flow: flow::Flow::new(&g, c(13), c(14) as usize), gm: game::GameLink::new(), cw: crowd::Crowd::new(cfg.ped_cap + cfg.dog_cap, cfg.park_cap), snd: sound::Sound::new(), mind: mind::Brain::new(cfg.veh_cap), g,
         }
     }
 
     /// false when the data was not a lane graph this build reads
     pub fn ok(&self) -> bool {
         !self.g.ea.is_empty()
+    }
+
+    /// the room beside the roads (pipeline walkroom.py -> walkroom.bin, after gunzip): walkers keep off the roofs and
+    /// walls beside them, and a vehicle going round something in its lane keeps off them too. False when it was made
+    /// from another lane graph (then everything beside the roads counts as open, as before)
+    pub fn set_room(&mut self, d: &[u8]) -> bool {
+        self.g.set_room(d)
     }
 
     // ---- the host writes ground heights straight into these: the standing, bird, parking and wander points once at

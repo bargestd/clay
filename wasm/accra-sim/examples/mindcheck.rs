@@ -50,7 +50,8 @@ fn step(sim: &mut Sim, t: f32, cx: f32, cy: f32, h: f32) {
 
 fn obstacle(sim: &mut Sim, x: f32, y: f32, z: f32, fe: f32, fnn: f32) {
     let o = unsafe { std::slice::from_raw_parts_mut(sim.game_obs_ptr().add(4), OB_REC) };
-    o.copy_from_slice(&[x, y, z, fe, fnn, 2.26, 0.95, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    o[..12].copy_from_slice(&[x, y, z, fe, fnn, 2.26, 0.95, 0.0, 0.0, 1.0, 0.0, 0.0]);
+    if o.len() > 12 { o[12..].fill(-1.0); }
 }
 
 /// vehicles in deadlock loops: each held back by the next (veh_by), round to the first, all getting nowhere

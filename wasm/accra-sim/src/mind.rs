@@ -395,6 +395,34 @@ impl Sim {
             self.v.round_k[i] = y[2].clamp(0.5, 1.2);
             self.v.gap_k[i] = y[3].clamp(0.4, 1.6);
         }
+        // turning round (Kobina, 7 Nov 2026: "they sometimes drive away when something is blocking them but we need to
+        // make that decision making more robust"): what holds the queue is something of the game's it cannot go round
+        // (across its lane and what room there is beside it, every other lane its way blocked too), and it has waited
+        // half again its patience at the front, twice it further back; then, with nobody coming close the other way, it
+        // turns round and goes another way, and those choosing their way behind avoid the road (veh.rs turn_round)
+        if y[1] > 0.5 && self.v.gheld[h] && self.v.ut[i] >= 1.0 && x[0] * 4.0 > if first { 1.5 } else { 2.0 }
+            && self.blocked_across(h) && self.oncoming_clear(self.v.de[i], self.v.s[i], 20.0, 0.0)
+        {
+            self.turn_round(i);
+        }
+    }
+
+    /// Whether what of the game's holds vehicle `h` blocks its road across: it cannot go round it from its lane even
+    /// past the carriageway's edge, and every other lane its way has it (or something else of the game's) in it too
+    pub(crate) fn blocked_across(&mut self, h: usize) -> bool {
+        match self.game_round(h, 1.2, true, false) {
+            crate::game::Round::Blocked(_) => {}
+            // (a way round only where its path moved across by it clears what is there: veh.rs)
+            crate::game::Round::Pass(d, gap) => {
+                if self.game_ahead_at(h, gap.max(0.0) + self.v.len[h] + 12.0, self.v.pull[h] + d).is_none() {
+                    return false;
+                }
+            }
+            crate::game::Round::Clear => return false,
+        }
+        let (de, lane) = (self.v.de[h], self.v.lane[h]);
+        let reach = self.v.len[h] + 25.0;
+        (0..self.g.lanes(de)).all(|tl| tl == lane || self.game_blocks_lane(h, tl, reach, self.v.len[h] * 0.5 + 4.0))
     }
 
     /// Whether something of the game's is in lane `tl` of vehicle `i`'s road from `behind` metres behind its middle to
@@ -761,7 +789,23 @@ mod tests {
 #[cfg(not(target_arch = "wasm32"))]
 impl Sim {
     /// going round the game's obstacle: the move across its lane it wants and the gap (game.rs game_round)
-    pub fn veh_game_round(&self, i: usize) -> Option<(f32, f32)> { if i < self.v.hi && self.v.alive[i] { self.game_round(i, if self.t < self.v.round_t[i] { self.v.round_k[i] } else { 0.75 }) } else { None } }
+    pub fn veh_game_round(&self, i: usize) -> Option<(f32, f32)> {
+        if i >= self.v.hi || !self.v.alive[i] {
+            return None;
+        }
+        let decided = self.t < self.v.round_t[i];
+        match self.game_round(i, if decided { self.v.round_k[i] } else { 0.75 }, decided, true) {
+            crate::game::Round::Pass(d, gap) => Some((d, gap)),
+            _ => None,
+        }
+    }
+    /// what game_round says for vehicle i (Clear, Pass, Blocked), as its mind has it now
+    pub fn veh_round(&self, i: usize) -> crate::game::Round {
+        let decided = self.t < self.v.round_t[i];
+        self.game_round(i, if decided { self.v.round_k[i] } else { 0.75 }, decided, true)
+    }
+    /// how far its turning round has got (1: not turning)
+    pub fn veh_turning(&self, i: usize) -> f32 { self.v.ut[i] }
     /// the game's obstacle ahead along its path within `reach`: the gap and its speed (game.rs game_ahead), and the
     /// path's lateral offsets at 1.5 m steps (veh.rs shift_at)
     pub fn veh_game_ahead(&mut self, i: usize, reach: f32) -> (Option<(f32, f32)>, [f32; 6]) {
@@ -775,9 +819,6 @@ impl Sim {
         let v = &self.v;
         let (de, s, lane, wid, hl, vel) = (v.de[i], v.s[i], v.lane[i], v.wid[i], v.len[i] * 0.5, v.v[i]);
         let e = (de >> 1) as usize;
-        if self.g.lanes(de) != 1 || self.g.lanes(de ^ 1) < 1 || lane != 0 {
-            return format!("lanes {} {} lane {}", self.g.lanes(de), self.g.lanes(de ^ 1), lane);
-        }
         let share = if self.t < v.round_t[i] { v.round_k[i] } else { 0.75 };
         let a = self.g.at_de(de, s);
         let (tx, ty) = (a.tx, a.ty);

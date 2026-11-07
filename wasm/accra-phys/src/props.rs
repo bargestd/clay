@@ -129,6 +129,13 @@ impl Props {
         Props { bodies: Vec::with_capacity(BOX_CAP), next: 0, seed: 0x9e37_79b9 }
     }
 
+    /// The street furniture knocked loose (kind 10 and over: a pole, a street light, a signal, a sign, a palm, a kiosk),
+    /// for the street's obstacles (traffic.rs traffic_obstacles): what the street's vehicles and walkers go round. Not the
+    /// test boxes, head loads or helmets: walked over and driven over
+    pub fn furniture(&self) -> impl Iterator<Item = RigidBodyHandle> + '_ {
+        self.bodies.iter().filter(|l| l.kind >= 10).map(|l| l.body)
+    }
+
     fn rand(&mut self) -> f32 {
         // xorshift: a spread of sizes and spins, not statistics
         self.seed ^= self.seed << 13;

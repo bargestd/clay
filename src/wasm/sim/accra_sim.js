@@ -505,6 +505,19 @@ export class Sim {
         wasm.sim_set_palette(this.__wbg_ptr, k, ptr0, len0);
     }
     /**
+     * the room beside the roads (pipeline walkroom.py -> walkroom.bin, after gunzip): walkers keep off the roofs and
+     * walls beside them, and a vehicle going round something in its lane keeps off them too. False when it was made
+     * from another lane graph (then everything beside the roads counts as open, as before)
+     * @param {Uint8Array} d
+     * @returns {boolean}
+     */
+    set_room(d) {
+        const ptr0 = passArray8ToWasm0(d, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.sim_set_room(this.__wbg_ptr, ptr0, len0);
+        return ret !== 0;
+    }
+    /**
      * What the people dressed from now on wear: how common each outfit is (relative weights in ped.rs OUTFITS' order;
      * none or empty: as built), the share of the grown people who are men (below 0: as built), and the share of the
      * people at a beach in the beach's own clothes.

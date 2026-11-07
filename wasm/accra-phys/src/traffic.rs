@@ -27,9 +27,12 @@ use crate::{push_ev, Game, EV_DOWN, MODEL_REC};
 use rapier3d::prelude::*;
 use wasm_bindgen::prelude::*;
 
-// the near list and the obstacles (wasm/accra-sim game.rs, src/game/link.ts: keep in step)
-pub const OB_CAP: usize = 16;
-pub const OB_REC: usize = 12;
+// the near list and the obstacles (wasm/accra-sim game.rs, src/game/link.ts: keep in step). An obstacle: east, north,
+// its ground's height, the way it faces (unit east, north), half its length and width, its velocity (east, north), its
+// kind (1 a vehicle, 2 a person, OK_THING), two unused, then the room round it (ROOM_*) beyond its faces ahead,
+// behind, left and right of the way it faces (m; -1 not measured yet)
+pub const OB_CAP: usize = 48;
+pub const OB_REC: usize = 16;
 pub const OB_LEN: usize = 4 + OB_CAP * OB_REC;
 pub const NV_CAP: usize = 32;
 pub const NV_REC: usize = 16;
@@ -71,6 +74,23 @@ pub const CMD_TAKE_PERSON: f32 = 2.0;
 pub const CMD_GIVE_PERSON: f32 = 3.0;
 const CMD_CAP: usize = 32;
 
+/// an obstacle that is a thing knocked down or loose in the street (a pole, a street light, a signal, a sign, a palm, a
+/// kiosk: props.rs furniture): the street's vehicles go round it, onto the verge if they must, and its walkers too
+/// (Kobina, 7 Nov 2026: "a car passed over a fallen electric pole")
+const OK_THING: f32 = 3.0;
+/// The room round a still obstacle, for whoever goes round it (wasm/accra-sim game.rs game_round): from each of its four
+/// faces a thin box as long as the face and ROOM_EXT more each way, from ROOM_LO to ROOM_HI over its ground (over kerbs
+/// and the ground's lumps, under nothing a car goes under), swept out to ROOM_MAX against what stands still: houses,
+/// walls, poles, trees, signs. Measured for at most ROOM_PER_STEP obstacles a call, and kept (ROOM_CAP, a ring) while
+/// the obstacle stays within ROOM_MOVED of where it was measured
+const ROOM_MAX: f32 = 6.0;
+const ROOM_EXT: f32 = 2.5;
+const ROOM_LO: f32 = 0.25;
+const ROOM_HI: f32 = 1.45;
+const ROOM_PER_STEP: usize = 2;
+const ROOM_CAP: usize = 64;
+const ROOM_MOVED: f32 = 0.25;
+
 /// the player's vehicle pushing a street car this long (s) takes it
 const PUSH_T: f32 = 0.6;
 // a person is knocked down by a game vehicle coming at more than rag.hitMin (1.5 m/s: tune.rs)
@@ -78,6 +98,8 @@ const PUSH_T: f32 = 0.6;
 /// it came, their body then pushed by the car's. Slower than rag.hitMin the car drove through them (examples/knock.rs, 25
 /// Oct 2026). A car touching someone at less is watched each step until it moves off into them or the touch ends
 const NUDGE_V: f32 = 0.3;
+/// a street car going faster than this (m/s, about 9 km/h) into someone of the street's knocks them down (street_hits)
+const STREET_HIT_V: f32 = 2.5;
 /// taken cars kept at most (the farthest goes for a new one)
 const WRECK_CAP: usize = 8;
 /// a taken car or person further than this from the player, out of view, is let go (m)
@@ -190,6 +212,15 @@ pub struct Traffic {
     pub street: [Street; CHR_CAP],
     /// the player on foot's velocity the step before
     me_vel: Vector,
+    /// the room measured round still obstacles (traffic_obstacles): whose (kind << 32 and its slot or body), where it
+    /// stood, the room beyond its four faces; a ring
+    room_key: [u64; ROOM_CAP],
+    room_at: [Vector; ROOM_CAP],
+    room_v: [[f32; 4]; ROOM_CAP],
+    room_next: usize,
+    /// the street people whose head load the game dropped lately (street_drops): their key and when, a ring
+    drop_seen: [(u32, f64); 8],
+    drop_next: usize,
 }
 
 impl Traffic {
@@ -208,6 +239,12 @@ impl Traffic {
             wreck: [Wreck::default(); VEH_CAP],
             street: [Street::default(); CHR_CAP],
             me_vel: Vector::ZERO,
+            room_key: [u64::MAX; ROOM_CAP],
+            room_at: [Vector::ZERO; ROOM_CAP],
+            room_v: [[-1.0; 4]; ROOM_CAP],
+            room_next: 0,
+            drop_seen: [(u32::MAX, -1e9); 8],
+            drop_next: 0,
         }
     }
 
@@ -409,71 +446,151 @@ impl Game {
     }
     pub fn traffic_arrive(&mut self) {
         self.traffic.arrive(&mut self.ph, &self.models);
+        self.street_drops();
     }
     /// The obstacles for the street worker (OB_LEN floats at traffic_obs_ptr), written now: the player's vehicle or
     /// the player on foot first (the street's near list is about them), then the game's other vehicles and its people
-    /// off their feet or not the player's, within KEEP_R of the player; the physics' time after them. Returns how many
-    /// (0: no player: the street carries on as if the game were off).
+    /// off their feet or not the player's, then the street furniture knocked loose (OK_THING), all within KEEP_R of the
+    /// player; the physics' time after them. Each still one carries the room round it (ROOM_*), measured once where it
+    /// lies. Returns how many (0: no player: the street carries on as if the game were off).
+    /// Cost: a few products an obstacle (OB_CAP at most), a scan of the room ring each, and four box sweeps for each of
+    /// at most ROOM_PER_STEP obstacles a call that has not been measured where it now stands (none while nothing moves).
     pub fn traffic_obstacles(&mut self) -> u32 {
-        let o = &mut self.traffic.obs;
-        let ph = &self.ph;
+        // (each: where, the way it faces, half length and width, velocity, kind, its ground, whose)
+        let mut list = [(Vector::ZERO, Vector::X, 0.0f32, 0.0f32, Vector::ZERO, 0.0f32, 0.0f32, 0u64); OB_CAP];
         let mut n = 0usize;
-        let mut put = |o: &mut Vec<f32>, t: Vector, f: Vector, hl: f32, hw: f32, v: Vector, kind: f32| {
-            if n < OB_CAP {
-                let r = 4 + n * OB_REC;
-                let fl = Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X);
-                o[r..r + OB_REC].copy_from_slice(&[(t.x as f64 + ph.ox) as f32, (ph.oy - t.z as f64) as f32, t.y, fl.x, -fl.z, hl, hw, v.x, -v.z, kind, 0.0, 0.0]);
-                n += 1;
+        {
+            let ph = &self.ph;
+            let mut put = |t: Vector, f: Vector, hl: f32, hw: f32, v: Vector, kind: f32, ground: f32, key: u64| {
+                if n < OB_CAP {
+                    list[n] = (t, Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X), hl, hw, v, kind, ground, key);
+                    n += 1;
+                }
+            };
+            let player_veh = if self.possessed >= 0 { self.vehicles.get(self.possessed as usize).and_then(|v| v.as_ref()) } else { None };
+            let player_chr = if self.player >= 0 && self.possessed < 0 { self.chars.get(self.player as usize).and_then(|c| c.as_ref()) } else { None };
+            let veh = |v: &Vehicle| {
+                let b = &ph.w.bodies[v.body];
+                let m = &self.models[v.model as usize * MODEL_REC..];
+                (b.translation(), b.rotation() * Vector::X, m[1] * 0.5, m[2] * 0.5, b.linvel())
+            };
+            let chr = |c: &Character| {
+                let at = c.ragdoll.as_ref().map(|r| ph.w.bodies[r.bodies[0]].translation() - Vector::new(0.0, 0.9, 0.0)).unwrap_or(c.pos);
+                let size = if c.state == State::Animated { 0.35 } else { 0.9 };
+                (at, Vector::new(c.heading.sin(), 0.0, c.heading.cos()), size, c.vel)
+            };
+            let me = if let Some(v) = player_veh {
+                let (t, f, hl, hw, vel) = veh(v);
+                put(t, f, hl, hw, vel, 1.0, t.y, 1 << 32 | self.possessed as u64);
+                t
+            } else if let Some(c) = player_chr {
+                let (t, f, s, vel) = chr(c);
+                put(t, f, s, s, vel, 2.0, t.y, 2 << 32 | self.player as u64);
+                t
+            } else {
+                self.traffic.obs[0] = 0.0;
+                return 0;
+            };
+            let near = |t: Vector| (t.x - me.x).powi(2) + (t.z - me.z).powi(2) < KEEP_R * KEEP_R;
+            for (k, v) in self.vehicles.iter().enumerate() {
+                let Some(v) = v else { continue };
+                if k as i32 == self.possessed {
+                    continue;
+                }
+                let (t, f, hl, hw, vel) = veh(v);
+                if near(t) {
+                    put(t, f, hl, hw, vel, 1.0, t.y, 1 << 32 | k as u64);
+                }
             }
-        };
-        let player_veh = if self.possessed >= 0 { self.vehicles.get(self.possessed as usize).and_then(|v| v.as_ref()) } else { None };
-        let player_chr = if self.player >= 0 && self.possessed < 0 { self.chars.get(self.player as usize).and_then(|c| c.as_ref()) } else { None };
-        let veh = |v: &Vehicle| {
-            let b = &ph.w.bodies[v.body];
-            let m = &self.models[v.model as usize * MODEL_REC..];
-            (b.translation(), b.rotation() * Vector::X, m[1] * 0.5, m[2] * 0.5, b.linvel())
-        };
-        let chr = |c: &Character| {
-            let at = c.ragdoll.as_ref().map(|r| ph.w.bodies[r.bodies[0]].translation() - Vector::new(0.0, 0.9, 0.0)).unwrap_or(c.pos);
-            let size = if c.state == State::Animated { 0.35 } else { 0.9 };
-            (at, Vector::new(c.heading.sin(), 0.0, c.heading.cos()), size, c.vel)
-        };
-        let me = if let Some(v) = player_veh {
-            let (t, f, hl, hw, vel) = veh(v);
-            put(o, t, f, hl, hw, vel, 1.0);
-            t
-        } else if let Some(c) = player_chr {
-            let (t, f, s, vel) = chr(c);
-            put(o, t, f, s, s, vel, 2.0);
-            t
-        } else {
-            o[0] = 0.0;
-            return 0;
-        };
-        let near = |t: Vector| (t.x - me.x).powi(2) + (t.z - me.z).powi(2) < KEEP_R * KEEP_R;
-        for (k, v) in self.vehicles.iter().enumerate() {
-            let Some(v) = v else { continue };
-            if k as i32 == self.possessed {
-                continue;
+            for (k, c) in self.chars.iter().enumerate() {
+                let Some(c) = c else { continue };
+                if (k as i32 == self.player && self.possessed < 0) || c.state == State::Seated {
+                    continue;
+                }
+                let (t, f, s, vel) = chr(c);
+                if near(t) {
+                    put(t, f, s, s, vel, 2.0, t.y, 2 << 32 | k as u64);
+                }
             }
-            let (t, f, hl, hw, vel) = veh(v);
-            if near(t) {
-                put(o, t, f, hl, hw, vel, 1.0);
+            // the street furniture knocked loose: its footprint on the ground from its shape's box as it lies (the
+            // longest of the box's three axes over the ground the way it faces), its ground the box's lowest point
+            for body in self.props.furniture() {
+                let Some(b) = ph.w.bodies.get(body) else { continue };
+                let Some(c) = b.colliders().first().and_then(|h| ph.w.colliders.get(*h)) else { continue };
+                let pose = *c.position();
+                let la = c.shape().compute_local_aabb();
+                let (mid, he) = (la.center(), la.half_extents());
+                let t = pose * mid;
+                if !near(t) {
+                    continue;
+                }
+                let axes = [pose.rotation * Vector::new(he.x, 0.0, 0.0), pose.rotation * Vector::new(0.0, he.y, 0.0), pose.rotation * Vector::new(0.0, 0.0, he.z)];
+                let flat = |a: Vector| a.x * a.x + a.z * a.z;
+                let long = axes.iter().copied().fold(Vector::ZERO, |m, a| if flat(a) > flat(m) { a } else { m });
+                let f = Vector::new(long.x, 0.0, long.z).normalize_or(Vector::X);
+                let g = Vector::new(f.z, 0.0, -f.x);
+                let hl = axes.iter().map(|a| (a.x * f.x + a.z * f.z).abs()).sum::<f32>();
+                let hw = axes.iter().map(|a| (a.x * g.x + a.z * g.z).abs()).sum::<f32>();
+                put(t, f, hl.max(0.1), hw.max(0.1), b.linvel(), OK_THING, c.compute_aabb().mins.y, 3 << 32 | body.into_raw_parts().0 as u64);
             }
         }
-        for (k, c) in self.chars.iter().enumerate() {
-            let Some(c) = c else { continue };
-            if (k as i32 == self.player && self.possessed < 0) || c.state == State::Seated {
-                continue;
+        // the room round each still one: as measured where it stands now, or measured now (a few a call)
+        let mut budget = ROOM_PER_STEP;
+        let ph = &self.ph;
+        let tr = &mut self.traffic;
+        let o = &mut tr.obs;
+        for (k, &(t, f, hl, hw, v, kind, ground, key)) in list.iter().take(n).enumerate() {
+            let r = 4 + k * OB_REC;
+            o[r..r + 12].copy_from_slice(&[(t.x as f64 + ph.ox) as f32, (ph.oy - t.z as f64) as f32, if kind == OK_THING { ground } else { t.y },
+                f.x, -f.z, hl, hw, v.x, -v.z, kind, 0.0, 0.0]);
+            let mut room = [-1.0f32; 4];
+            if v.x * v.x + v.z * v.z < 0.25 && !(kind == 2.0 && hl < 0.5) {
+                let flat = |a: Vector| Vector::new(a.x, 0.0, a.z);
+                let seen = (0..ROOM_CAP).find(|&q| tr.room_key[q] == key);
+                if let Some(q) = seen.filter(|&q| flat(tr.room_at[q] - t).length() < ROOM_MOVED) {
+                    room = tr.room_v[q];
+                } else if budget > 0 {
+                    budget -= 1;
+                    room = Self::room_round(ph, t, f, hl, hw, if kind == OK_THING { ground } else { t.y - 0.6 });
+                    let q = seen.unwrap_or_else(|| {
+                        let q = tr.room_next;
+                        tr.room_next = (tr.room_next + 1) % ROOM_CAP;
+                        q
+                    });
+                    tr.room_key[q] = key;
+                    tr.room_at[q] = t;
+                    tr.room_v[q] = room;
+                }
             }
-            let (t, f, s, vel) = chr(c);
-            if near(t) {
-                put(o, t, f, s, s, vel, 2.0);
-            }
+            o[r + 12..r + 16].copy_from_slice(&room);
         }
         o[0] = n as f32;
         o[1] = ph.time as f32;
         n as u32
+    }
+
+    /// The room beyond the four faces of a box on the ground (centre `t`, facing `f` over the ground, half length and
+    /// width, its ground's height): ahead, behind, left and right (m, up to ROOM_MAX), against what stands still
+    fn room_round(ph: &Phys, t: Vector, f: Vector, hl: f32, hw: f32, ground: f32) -> [f32; 4] {
+        use rapier3d::parry::query::ShapeCastOptions;
+        use rapier3d::parry::shape::Cuboid;
+        let g = Vector::new(f.z, 0.0, -f.x);
+        let rot = Rotation::from_rotation_y((-f.z).atan2(f.x));
+        let mid = Vector::new(t.x, ground + (ROOM_LO + ROOM_HI) * 0.5, t.z);
+        let hy = (ROOM_HI - ROOM_LO) * 0.5;
+        let filter = QueryFilter::default().exclude_sensors().groups(groups(crate::world::G_ALL, crate::world::G_BUILDING | crate::world::G_PROP));
+        let opts = ShapeCastOptions { max_time_of_impact: ROOM_MAX, target_distance: 0.0, stop_at_penetration: true, compute_impact_geometry_on_penetration: false };
+        let mut out = [ROOM_MAX; 4];
+        // (box local x along f, z along -g: the faces' boxes thin across the way they are swept)
+        let sides = [(f, hl, Cuboid::new(Vector::new(0.04, hy, hw + ROOM_EXT))), (-f, hl, Cuboid::new(Vector::new(0.04, hy, hw + ROOM_EXT))),
+            (g, hw, Cuboid::new(Vector::new(hl + ROOM_EXT, hy, 0.04))), (-g, hw, Cuboid::new(Vector::new(hl + ROOM_EXT, hy, 0.04)))];
+        for (k, (dir, half, shape)) in sides.iter().enumerate() {
+            let at = Pose::from_parts(mid + *dir * (*half + 0.06), rot);
+            if let Some((_, hit)) = ph.w.cast_shape(&at, *dir, shape, opts, filter) {
+                out[k] = hit.time_of_impact.clamp(0.0, ROOM_MAX);
+            }
+        }
+        out
     }
     pub fn traffic_obs_ptr(&self) -> *const f32 {
         self.traffic.obs.as_ptr()
@@ -767,9 +884,98 @@ impl Game {
         }
     }
 
+    /// Someone of the street's near the player let their head load go (wasm/accra-sim ped.rs drop_load: running from a
+    /// vehicle, or bracing for one; Kobina's list, 7 Nov 2026: "Drop and Discard"): it falls from their head as a loose
+    /// body the load's size (set_loads), tossed on as they went, drawn with their model (src/game/draw.ts: their look found
+    /// in the street's snapshot by where it fell, its slot -1). Once a person (by key) a few seconds. A test of a float a
+    /// person of the near list, when it comes.
+    fn street_drops(&mut self) {
+        let n = (self.traffic.near[1] as usize).min(NP_CAP);
+        let now = self.ph.time;
+        for k in 0..n {
+            let r: [f32; NP_REC] = self.traffic.near[NP_OFF + k * NP_REC..NP_OFF + (k + 1) * NP_REC].try_into().unwrap();
+            if r[23] < 0.5 {
+                continue;
+            }
+            let key = r[1] as u32;
+            if self.traffic.drop_seen.iter().any(|&(k2, t)| k2 == key && now - t < 3.0) {
+                continue;
+            }
+            self.traffic.drop_seen[self.traffic.drop_next] = (key, now);
+            self.traffic.drop_next = (self.traffic.drop_next + 1) % self.traffic.drop_seen.len();
+            let variant = r[11] as usize;
+            let l = self.loads.get(variant).copied().unwrap_or([0.0; 6]);
+            if l[3] <= 0.0 {
+                continue;
+            }
+            let scale = if r[12] > 0.2 { r[12] } else { 1.0 };
+            let rot = Rotation::from_rotation_y(r[5]);
+            let feet = self.ph.to_phys(r[2] as f64, r[3] as f64, r[4] as f64);
+            let at = feet + rot * (Vector::new(l[0], l[1], l[2]) * scale);
+            let vel = rot * Vector::new(0.4, 0.7, 1.2);
+            let spin = rot * Vector::new(1.8, 0.0, -0.8);
+            let id = self.load_id;
+            self.load_id = self.load_id.wrapping_add(1) & 0xFF_FFFF;
+            let skel = self.skels.get(variant).copied().unwrap_or(0) as f32;
+            let meets = crate::world::G_ALL & !(G_RAGDOLL | G_CHAR | G_SENSOR | G_PEDS);
+            self.props.loose(&mut self.ph, SharedShape::cuboid(l[3] * scale, l[4] * scale, l[5] * scale), Pose::IDENTITY, at, rot, LOAD_KG, vel, spin,
+                crate::props::KIND_LOAD, variant as f32, -1.0, id as f32, skel, meets, LOAD_SPIN_DAMP);
+        }
+    }
+
+    /// The street's vehicles run into the street's people too (Kobina, 7 Nov 2026: "NPC vehicles don't knock down NPCs
+    /// they pass through them"): both are kinematic here, moved by the street, and kinematic bodies do not meet. So each
+    /// step a street car going faster than STREET_HIT_V with someone of the street's within its body's box (and a
+    /// little room) ahead of its middle takes them as a game car's blow does, struck at its velocity from its middle;
+    /// the street's drivers hold back for them where they lie (game.rs obstacles). One a step at most.
+    /// Cost: a few products a pair of the pools (NV_CAP x NP_CAP at most), skipped for cars standing or creeping.
+    fn street_hits(&mut self) {
+        let mut hit: Option<(usize, Vector, Vector)> = None;
+        'cars: for c in self.traffic.cars.iter() {
+            if c.slot < 0 {
+                continue;
+            }
+            let r = &self.traffic.near[NV_OFF + c.rec * NV_REC..];
+            let speed = r[10];
+            if speed < STREET_HIT_V {
+                continue;
+            }
+            let m = (r[11] as usize) * MODEL_REC;
+            let (hl, hw) = (self.models.get(m + 1).copied().unwrap_or(4.4) * 0.5, self.models.get(m + 2).copied().unwrap_or(1.8) * 0.5);
+            let b = &self.ph.w.bodies[c.body];
+            let (t, f) = (b.translation(), b.rotation() * Vector::X);
+            let f = Vector::new(f.x, 0.0, f.z).normalize_or(Vector::X);
+            let g = Vector::new(f.z, 0.0, -f.x);
+            for (k, w) in self.traffic.walkers.iter().enumerate() {
+                if w.slot < 0 {
+                    continue;
+                }
+                let d = self.ph.w.bodies[w.body].translation() - t;
+                let (along, lat) = (d.x * f.x + d.z * f.z, d.x * g.x + d.z * g.z);
+                if d.y.abs() < 1.2 && along > 0.0 && along < hl + 0.3 && lat.abs() < hw + 0.25 {
+                    hit = Some((k, f * speed, t));
+                    break 'cars;
+                }
+            }
+        }
+        let Some((k, vel, from)) = hit else { return };
+        let Some(slot) = self.adopt_person(k) else { return };
+        let Some(a) = self.anim.as_ref() else { return };
+        let mut down = false;
+        if let Some(Some(c)) = self.chars.get_mut(slot) {
+            down = c.struck(&mut self.ph, a, &self.gaits, vel, from);
+            c.hit_by = -1;
+        }
+        if down {
+            push_ev(&mut self.ev, [EV_DOWN, slot as f32, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+            self.injure(slot, vel.length(), -1);
+        }
+    }
+
     /// After the step's contacts: the street people a game vehicle touched too gently to take are taken once it moves
-    /// into them, and let be once it is out of them
+    /// into them, and let be once it is out of them; and those a street car runs into are knocked down (street_hits)
     pub(crate) fn traffic_watch(&mut self) {
+        self.street_hits();
         for k in 0..self.traffic.walkers.len() {
             let w = self.traffic.walkers[k];
             if w.touch < 0 {
@@ -891,10 +1097,14 @@ impl Game {
     /// head was, at the head's velocity tossed a little; drawn with the person's own model (src/game/draw.ts). The person
     /// is drawn without it from then on and handed back to the street without it. Nothing when nobody taken carries
     /// one: a test of a few bits a person a step.
+    /// Only someone taken off the street's pavements carries one. Someone of the game's own (a jacked car's driver, a
+    /// thrown okada rider) never does: their look's first number is their vehicle's paint, not a street look, and a
+    /// white or silver paint has the load's bit set (Kobina, 7 Nov 2026: "some white bag like things appears out of
+    /// nowhere ... one of those things came out of the car"; "only walking people can carry bag loads").
     pub(crate) fn drop_loads(&mut self) {
         for s in 0..CHR_CAP {
             let st = self.traffic.street[s];
-            if !st.on || (st.look[0] as u32) & LOOK_LOAD == 0 {
+            if !st.on || st.own || st.drv || (st.look[0] as u32) & LOOK_LOAD == 0 {
                 continue;
             }
             let (Some(a), Some(Some(c))) = (self.anim.as_ref(), self.chars.get(s)) else { continue };

@@ -1358,6 +1358,10 @@ def run() -> None:
           f"{len(spots)} spots, {len(birds)} bird spots, {len(prec)} parked cars, {len(wrec)} wander points, {len(lk)} wander links, "
           f"activity map {act_p.shape[1]} x {act_p.shape[0]} "
           f"-> {OUT.name} {len(body) / 1e6:.2f} MB, {OUT.stat().st_size / 1e6:.2f} MB gzip in {time.time() - t0:.0f} s", file=sys.stderr)
+    # the room beside each road before the first roof or wall, made from the lane graph just written (walkroom.bin
+    # names the graph it belongs to: an old one is not read with a new graph)
+    from . import walkroom
+    walkroom.run()
 
 
 if __name__ == "__main__":

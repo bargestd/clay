@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import type { LifeKit } from '../npc/life';
 import type { LifeUniforms } from '../npc/materials';
-import { B, PANEL_AT, PANEL_CAP, PED_LEVELS, TEX_W } from '../npc/layout';
+import { B, H, PANEL_AT, PANEL_CAP, PED_LEVELS, TEX_W } from '../npc/layout';
 import { BOX_OFF, BOX_REC, CHR_CAP, CHR_HEAD, CHR_OFF, CHR_REC, S, V, VEH_OFF, VEH_REC } from './shared';
 import { hash32 } from '../core/hash';
 import { driverLook } from '../npc/driver';
@@ -36,6 +36,9 @@ const KIND_LOAD = 3, LOAD_BIT = 64, LOOK_LOAD = LOAD_BIT << 9, HEAD = 4;
 /** a loose body that is an okada rider's helmet (props.rs KIND_HELMET): drawn with its bike model's helmet (part 19:
  *  blender/npc/accra_vehicles.py), its skin and trousers the rider's thrown off it (parts 16, 18); helmets drawn at most */
 const KIND_HELMET = 4, HELMETS = 4, P_SKIN = 16, P_TROUSERS = 18, P_HELMET = 19;
+
+/** a person's build without the pose the street lays above it in the same float (src/npc/materials.ts POSE_GLSL) */
+const plainBuild = (w: number): number => w - 2 * Math.floor((w + 1) * 0.5);
 
 /** a Sketchfab person's hair and face hair carry data in their optional part's byte (src/npc/materials.ts lData) */
 const hairData = (h: number) => h >= 0x8000 && ((h & 255) > 0 || ((h >> 8) & 127) > 0);
@@ -299,8 +302,33 @@ export class GameDraw {
       // D (y: look, z: height), E, F
       out[0] = f[o + 12]; out[1] = f[o + 13]; out[2] = f[o + 14]; out[3] = f[o + 15];
       out.set(f.subarray(o + 16, o + 24), 4);
+      out[11] = plainBuild(out[11]);
       return out;
     }
+    return out;
+  }
+
+  /** The look of the street's person of `variant` nearest (x, z) (world, three's) in its last snapshot: the one who let a
+   *  head load fall there (wasm/accra-phys traffic.rs street_drops), as lookOf lays it out; theirs, else any of the
+   *  variant's */
+  private lookNear(variant: number, x: number, z: number): Float32Array {
+    const f = this.kit.snapshot();
+    if (!f) return this.lookOf(variant);
+    let best = -1, bd = 36;
+    for (let level = 0; level < PED_LEVELS; level++) {
+      const b = B.ped + variant * PED_LEVELS + level;
+      const start = f[16 + b * 2], count = f[16 + b * 2 + 1];
+      for (let k = 0; k < count; k++) {
+        const o = (start + k * 6) * 4;
+        const d = (f[o + 4] + f[H.ox] - x) ** 2 + (f[o + 6] - f[H.oy] - z) ** 2;
+        if (d < bd) { bd = d; best = o; }
+      }
+    }
+    if (best < 0) return this.lookOf(variant);
+    const out = this.lookOf(variant);
+    out[0] = f[best + 12]; out[1] = f[best + 13]; out[2] = f[best + 14]; out[3] = f[best + 15];
+    out.set(f.subarray(best + 16, best + 24), 4);
+    out[11] = plainBuild(out[11]);
     return out;
   }
 
@@ -597,11 +625,23 @@ export class GameDraw {
       if (!d) {
         // (the person it fell from is in this snapshot: it fell this step)
         d = { look: 0, look2: 1, cloth: new Float32Array(8) };
+        // (only someone taken off the street carries their street look in the record: a jacked driver's or a thrown
+        // rider's (9 above 1.5) is their vehicle's paint and model, and the model's number as the look's height drew
+        // the load ten to forty times its size: a white "bag" the size of a car, 7 Nov 2026)
         let po = -1;
-        for (let k = 0; k < c[S.nChr]; k++) if (c[CHR_OFF + k * CHR_REC + 8] === slot && c[CHR_OFF + k * CHR_REC + 9] > 0.5) { po = CHR_OFF + k * CHR_REC; break; }
+        for (let k = 0; k < c[S.nChr]; k++) {
+          const q = CHR_OFF + k * CHR_REC;
+          if (c[q + 8] === slot && c[q + 9] > 0.5 && c[q + 9] < 1.5) { po = q; break; }
+        }
         if (po >= 0) { d.look = c[po + 10]; d.look2 = c[po + 11] || 1; d.cloth.set(c.subarray(po + 12, po + 20)); }
-        else { const l = this.lookOf(variant); d.look = l[1]; d.look2 = l[2] || 1; d.cloth.set(l.subarray(4, 12)); }
+        else {
+          // (one the street let go, of nobody of the game's: the look of whoever of the street is nearest where it fell)
+          const l = slot < 0 ? this.lookNear(variant, c[o] + ox, c[o + 2] - oy) : this.lookOf(variant);
+          d.look = l[1]; d.look2 = l[2] || 1; d.cloth.set(l.subarray(4, 12));
+        }
         d.look = (d.look | LOOK_LOAD) >>> 0;
+        // (a person's height, whatever came: a child's to a tall adult's)
+        d.look2 = Math.min(1.3, Math.max(0.5, d.look2));
         this.dropped.set(id, d);
       }
       const k = CHR_CAP + j;
