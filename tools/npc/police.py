@@ -29,8 +29,9 @@ HERE = Path(__file__).resolve().parent
 CREST = HERE / "police" / "crest.png"
 FONT = Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")
 
-#: the parts (src/npc/materials.ts): a light bar's lens, flashing on some police vehicles; paint in its own colour
-SIREN, POLICE_PAINT = 20, 25
+#: the parts (src/npc/materials.ts): a light bar's lens, flashing on some police vehicles; numbers stencilled on the body
+#: (the atlas's cell a mask: white paint over the body's own colour); paint in its own colour
+SIREN, STENCIL, POLICE_PAINT = 20, 21, 25
 #: the paints (sRGB, as a vertex's colour: the shader squares it): the cars' dark blue, the motorbike's white
 NAVY = (22, 36, 84)
 WHITE = (232, 234, 236)
@@ -47,6 +48,13 @@ REG_NAVY, REG_WHITE = (0, 0, 512, 184), (0, 192, 512, 376)
 TEXT_NAVY, CREST_NAVY = (12, 12, 372, 98), (388, 12, 500, 124)
 TEXT_WHITE, CREST_WHITE = (12, 204, 372, 290), (388, 204, 500, 316)
 TEXT_ASPECT = (TEXT_NAVY[2] - TEXT_NAVY[0]) / (TEXT_NAVY[3] - TEXT_NAVY[1])
+#: the stencilled numbers' masks (white on black) on a black field below the motorbike's plate (pack_models.py): the
+#: police armoured car's (Kobina, 7 Nov 2026: GP and a number painted on it) and the army truck's (only numbers, a worn
+#: stencil); the paint they are in (linear, as the shader mixes it: materials.ts STENCIL_INK)
+REG_STENCIL = (512, 296, 1024, 384)
+STENCIL_CELLS = {"gp": ((520, 304, 776, 368), "GP 2084"), "army": ((784, 304, 1016, 368), "48 517")}
+STENCIL_INK = 0.78
+STENCIL_FONT = Path("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf")
 
 
 def _lin(c):
@@ -130,6 +138,42 @@ def _crest(size: int, bg, edge: bool) -> Image.Image:
     return out.convert("RGB").resize((size, size), Image.LANCZOS)
 
 
+def _stencil(text: str, w: int, h: int, seed: int) -> Image.Image:
+    """a stencilled number, worn: condensed capitals with the stencil's bridges cut (the round ones' tops and bottoms),
+    paint missing in blotches and specks; white on black, a mask"""
+    s = 4
+    W, Hh = w * s, h * s
+    im = Image.new("L", (W, Hh), 0)
+    d = ImageDraw.Draw(im)
+    size = int(Hh * 1.05)
+    while True:
+        f = ImageFont.truetype(str(STENCIL_FONT), size)
+        track = size * 0.08
+        widths = [d.textlength(ch, font=f) for ch in text]
+        total = sum(widths) + track * (len(text) - 1)
+        box = f.getbbox(text)
+        if total <= W * 0.96 and box[3] - box[1] <= Hh * 0.8:
+            break
+        size -= 4
+    x = (W - total) / 2
+    top = (Hh - (box[3] - box[1])) / 2 - box[1]
+    gh = box[3] - box[1]
+    for ch, cw in zip(text, widths):
+        d.text((x, top), ch, font=f, fill=255)
+        if ch not in " -1I":
+            # (the bridges: a gap down the middle of the glyph's top and bottom)
+            cx, bw = x + cw / 2, gh * 0.075
+            d.rectangle((cx - bw / 2, top + box[1] - 2, cx + bw / 2, top + box[1] + gh * 0.2), fill=0)
+            d.rectangle((cx - bw / 2, top + box[3] - gh * 0.2, cx + bw / 2, top + box[3] + 2), fill=0)
+        x += cw + track
+    m = np.asarray(im, np.float64) / 255
+    rng = np.random.default_rng(seed)
+    blot = np.asarray(Image.fromarray((rng.random((Hh // 10 + 1, W // 10 + 1)) * 255).astype(np.uint8)).resize((W, Hh), Image.BICUBIC), np.float64) / 255
+    speck = rng.random((Hh, W))
+    m *= np.clip((blot - 0.06) * 5, 0.35, 1.0) * np.where(speck < 0.025, 0.3, 1.0)
+    return Image.fromarray(np.round(m * 255).astype(np.uint8)).resize((w, h), Image.LANCZOS).convert("RGB")
+
+
 _cells: dict | None = None
 
 
@@ -142,6 +186,8 @@ def cells() -> dict:
         cs = CREST_NAVY[2] - CREST_NAVY[0]
         _cells = {"text_navy": (TEXT_NAVY, _text(tw, th, bn, INK_WHITE)), "crest_navy": (CREST_NAVY, _crest(cs, bn, True)),
                   "text_white": (TEXT_WHITE, _text(tw, th, bw, texel_of(INK_NAVY))), "crest_white": (CREST_WHITE, _crest(cs, bw, False))}
+        for k, (box, text) in STENCIL_CELLS.items():
+            _cells[f"stencil_{k}"] = (box, _stencil(text, box[2] - box[0], box[3] - box[1], len(_cells)))
     return _cells
 
 
@@ -150,6 +196,7 @@ def draw(at: Image.Image) -> None:
     d = ImageDraw.Draw(at)
     d.rectangle(REG_NAVY, fill=texel_of(NAVY))
     d.rectangle(REG_WHITE, fill=texel_of(WHITE))
+    d.rectangle(REG_STENCIL, fill=(0, 0, 0))
     for box, im in cells().values():
         at.paste(im, box[:2])
 
@@ -172,16 +219,32 @@ LIVERY: dict[str, dict] = {
 }
 #: the share of police vehicles whose light bars flash (src/npc/materials.ts SIREN_SHARE: keep in step)
 SIREN_SHARE = 0.35
+#: numbers stencilled on the body in place of plates (Kobina, 7 Nov 2026: "army vehicles and police armoured vehicle
+#: number plate is just numbers written with grunge stencil text"): decals as above, the face "front" read from ahead,
+#: (z, y), the cell's kind; on the front bumper and behind
+STENCILS: dict[str, list] = {
+    "lp-police-armoured": [("front", (0.0, 0.55), 0.10, "stencil_gp"), ("back", (-0.27, 0.84), 0.10, "stencil_gp")],
+    "lp-ural-4320": [("front", (0.42, 1.03), 0.10, "stencil_army"), ("back", (0.0, 1.345), 0.09, "stencil_army")],
+}
+#: the police's plates (GP and a number, pack_models.py A_POLICE): every police vehicle that has plates (the vans from
+#: before, Vladek's, too)
+POLICE_PLATES = {"lp-police-saloon", "lp-police-pickup", "lp-sprinter-police-van", "lp-sprinter-police-minibus"}
 
 
 def of(cid: str) -> dict | None:
     return LIVERY.get(cid)
 
 
+def stencils(cid: str) -> list:
+    return STENCILS.get(cid, [])
+
+
 def repaint(cid: str, part: np.ndarray, col: np.ndarray) -> None:
-    """the paint in the vehicle's own colour (in place: per vertex part and sRGB colour)"""
+    """the paint in the vehicle's own colour (in place: per vertex part and sRGB colour): its paint, and what the
+    editor made police paint (part 25, whatever colour it had: Kobina, 7 Nov 2026, a pillar made police paint stayed
+    white)"""
     L = LIVERY[cid]
-    k = (part == 1) | (part == 24)
+    k = (part == 1) | (part == 24) | (part == POLICE_PAINT)
     part[k] = POLICE_PAINT
     col[k] = L["paint"]
 
@@ -267,11 +330,12 @@ LIFT = 0.004
 HANDLE = 0.035
 
 
-def decals(cid: str, pos, nrm, tri, part, pan):
-    """the vehicle's decals as vertices and triangles: (positions, normals, atlas coordinates, sRGB colours (the cell
-    blurred to the grid, for the middle level), panel per vertex, triangles); laid on the body by rays along the face's
-    inward normal, onto its skin, so a decal over glass or off the body's edge loses those quads"""
-    L = LIVERY[cid]
+def decals(cid: str, pos, nrm, tri, part, pan, vcol):
+    """the vehicle's decals as vertices and triangles: (positions, normals, atlas coordinates, sRGB colours at the near
+    level (a stencil's the body's under it, which the shader lays the mask over) and at the middle one (the cell blurred
+    to the grid; a stencil's mixed into the body's colour), parts, panel per vertex, triangles); laid on the body by rays along the face's inward normal, onto its skin, so a decal over glass or
+    off the body's edge loses those quads"""
+    L = LIVERY.get(cid, {})
     # (laid on the body's skin: its paint, and what is flush with it in its own colour or plastic, as a pickup's black
     # body-line triangles; never on glass, a lamp, a mirror, the cabin or a wheel)
     on = np.isin(part[tri], (POLICE_PAINT, 0, 6)).all(1)
@@ -280,13 +344,14 @@ def decals(cid: str, pos, nrm, tri, part, pan):
     OA, OB, OC = pos[tri[other, 0]], pos[tri[other, 1]], pos[tri[other, 2]]
     onn = np.nonzero(on)[0]
     ink = "white" if L.get("bike") else "navy"
-    P, Nn, UV, Col, Pan, T = [], [], [], [], [], []
+    P, Nn, UV, Col, Col0, Pt, Pan, T = [], [], [], [], [], [], [], []
     lo, hi = pos.min(0), pos.max(0)
-    for face, (a, b), h, kind in L["decals"]:
+    for face, (a, b), h, kind in L.get("decals", []) + stencils(cid):
         sides = ["+z", "-z"] if face == "both" else [face]
-        box, im = cells()[f"{kind}_{ink}"]
-        w = h * (TEXT_ASPECT if kind == "text" else 1.0)
-        nu, nv = GRID if kind == "text" else (6, 6)
+        sten = kind.startswith("stencil")
+        box, im = cells()[kind if sten else f"{kind}_{ink}"]
+        w = h * ((box[2] - box[0]) / (box[3] - box[1]) if kind != "crest" else 1.0)
+        nu, nv = GRID if kind != "crest" else (6, 6)
         small = np.asarray(im.resize((nu + 1, nv + 1), Image.BOX), np.float64)
         for sd in sides:
             # (the decal's frame: right, up, and the way out of the body)
@@ -296,6 +361,8 @@ def decals(cid: str, pos, nrm, tri, part, pan):
                 U, V, O, c0 = np.array([-1, 0, 0.]), np.array([0, 1, 0.]), np.array([0, 0, -1.]), np.array([a, b, lo[2] - 0.5])
             elif sd == "top":
                 U, V, O, c0 = np.array([0, 0, -1.]), np.array([-1, 0, 0.]), np.array([0, 1, 0.]), np.array([a, hi[1] + 0.5, b])
+            elif sd == "front":
+                U, V, O, c0 = np.array([0, 0, -1.]), np.array([0, 1, 0.]), np.array([1, 0, 0.]), np.array([hi[0] + 0.5, b, a])
             else:
                 U, V, O, c0 = np.array([0, 0, 1.]), np.array([0, 1, 0.]), np.array([-1, 0, 0.]), np.array([lo[0] - 0.5, b, a])
             s = np.linspace(0, 1, nu + 1); t = np.linspace(0, 1, nv + 1)
@@ -315,8 +382,16 @@ def decals(cid: str, pos, nrm, tri, part, pan):
             p = hitp + n * LIFT
             uv = np.stack([(box[0] + S_ * (box[2] - box[0])) / N, (box[1] + T_ * (box[3] - box[1])) / N], 1)
             jj, ii = (T_ * nv).round().astype(int), (S_ * nu).round().astype(int)
-            # (the cell's colours as the shader would make them of a vertex's: linear, square-rooted)
-            col = np.round(np.sqrt(_lin(small[jj, ii])) * 255).astype(int)
+            # (the cell's colours as the shader would make them of a vertex's: linear, square-rooted; a stencil's, its
+            # paint over the colour of the body under it as the shader mixes them)
+            if sten:
+                under = (vcol[tri[ti, 0]].astype(np.float64) / 255) ** 2
+                mk = small[jj, ii, :1] / 255
+                col = np.round(np.sqrt(under * (1 - mk) + STENCIL_INK * mk) * 255).astype(int)
+                # (the near level's: the body's own, which the shader lays the mask's paint over)
+                col0 = vcol[tri[ti, 0]].astype(int)
+            else:
+                col = col0 = np.round(np.sqrt(_lin(small[jj, ii])) * 255).astype(int)
             pv = pan[tri[ti, 0]] if pan is not None else np.zeros(len(p), np.uint8)
             base = sum(len(x) for x in P)
             for j in range(nv):
@@ -330,7 +405,8 @@ def decals(cid: str, pos, nrm, tri, part, pan):
                         T += [(base + q[0], base + q[1], base + q[2]), (base + q[0], base + q[2], base + q[3])]
                     else:
                         T += [(base + q[0], base + q[2], base + q[1]), (base + q[0], base + q[3], base + q[2])]
-            P.append(p); Nn.append(n); UV.append(uv); Col.append(col); Pan.append(pv)
+            P.append(p); Nn.append(n); UV.append(uv); Col.append(col); Col0.append(col0); Pan.append(pv)
+            Pt.append(np.full(len(p), STENCIL if sten else POLICE_PAINT, np.uint8))
     if not T:
         return None
     # (only the vertices the kept quads use: a ray that missed has no place on the body)
@@ -338,4 +414,4 @@ def decals(cid: str, pos, nrm, tri, part, pan):
     used, inv = np.unique(T, return_inverse=True)
     pick = lambda xs: np.concatenate(xs)[used]
     return (pick(P).astype(np.float32), pick(Nn).astype(np.float32), pick(UV).astype(np.float32),
-            np.clip(pick(Col), 0, 255).astype(np.uint8), pick(Pan).astype(np.uint8), inv.reshape(-1, 3))
+            np.clip(pick(Col0), 0, 255).astype(np.uint8), np.clip(pick(Col), 0, 255).astype(np.uint8), pick(Pt), pick(Pan).astype(np.uint8), inv.reshape(-1, 3))

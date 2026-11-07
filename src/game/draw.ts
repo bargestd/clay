@@ -36,6 +36,8 @@ const KIND_LOAD = 3, LOAD_BIT = 64, LOOK_LOAD = LOAD_BIT << 9, HEAD = 4;
 /** a loose body that is an okada rider's helmet (props.rs KIND_HELMET): drawn with its bike model's helmet (part 19:
  *  blender/npc/accra_vehicles.py), its skin and trousers the rider's thrown off it (parts 16, 18); helmets drawn at most */
 const KIND_HELMET = 4, HELMETS = 4, P_SKIN = 16, P_TROUSERS = 18, P_HELMET = 19;
+/** the helmet's visor (Kobina's full-face helmet since 7 Nov 2026: blender/npc/helmet.py), part of the helmet and the rider */
+const P_VISOR = 26;
 
 /** a person's build without the pose the street lays above it in the same float (src/npc/materials.ts POSE_GLSL) */
 const plainBuild = (w: number): number => w - 2 * Math.floor((w + 1) * 0.5);
@@ -227,7 +229,7 @@ export class GameDraw {
     let out: THREE.BufferAttribute | null = null;
     if (pm && idx) {
       const a = idx.array, keep: number[] = [];
-      const rider = (v: number) => { const p = pm.getX(v) & 31; return p >= 16 && p <= 19; };
+      const rider = (v: number) => { const p = pm.getX(v) & 31; return (p >= 16 && p <= 19) || p === P_VISOR; };
       for (let t = 0; t + 2 < a.length; t += 3) if (!rider(a[t]) && !rider(a[t + 1]) && !rider(a[t + 2])) keep.push(a[t], a[t + 1], a[t + 2]);
       out = new THREE.BufferAttribute(a instanceof Uint32Array ? new Uint32Array(keep) : new Uint16Array(keep), 1);
     }
@@ -590,7 +592,7 @@ export class GameDraw {
     let out: { index: THREE.BufferAttribute; centre: THREE.Matrix4 } | null = null;
     if (g && pm && pos && idx) {
       const a = idx.array, keep: number[] = [];
-      const on = (v: number) => (pm.getX(v) & 31) === P_HELMET;
+      const on = (v: number) => { const p = pm.getX(v) & 31; return p === P_HELMET || p === P_VISOR; };
       const mid = new THREE.Vector3(), seen = new Set<number>();
       for (let t = 0; t + 2 < a.length; t += 3) {
         if (!on(a[t]) || !on(a[t + 1]) || !on(a[t + 2])) continue;

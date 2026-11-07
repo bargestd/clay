@@ -144,7 +144,14 @@ A_DEST = (0.0, 0.59375, 0.25, 0.625)        # the bus's destination board: blank
 A_WHITE = (0.5, 0.8125)
 A_YELLOW = (0.5, 0.0)
 A_TILE = (0.25, 0.0625)
-A_MOTO = (0.5, 0.140625, 0.625, 0.234375)   # the okada's: 128 x 96 px, two lines
+#: a motorbike's plate (128 x 96 px, two lines; blue, white letters: Kobina, 7 Nov 2026), on a blue field of its own
+A_MOTO = (0.5078125, 0.171875, 0.6328125, 0.265625)
+#: the police's plates (GP and a number, black on white: Kobina, 7 Nov 2026), four tiles two by two as the others are,
+#: low in the atlas (y < 0.5) so the shader never swaps them; a diplomat's (red, white letters) and the government's
+#: (green, white letters) four each, placed so the shader reaches them from the white ones by one step (materials.ts)
+A_POLICE = (0.5, 0.375)
+A_CD = (0.0, 0.8125)
+A_GV = (0.0, 0.6875)
 #: the part id of a number plate at the near level (spiderbench's parts end at 22): the shader picks its tile
 PART_PLATE = 23
 
@@ -154,7 +161,14 @@ INK = (18, 18, 18)
 # invented numbers in the real pattern (region, number, year)
 PLATES_WHITE = ["GR 4827-21", "GT 7315-19", "GW 2096-23", "GE 5631-20"]
 PLATES_YELLOW = ["GT 1948-18", "GR 8203-22", "GN 6472-17", "GS 3059-20"]
-PLATE_MOTO = ("M-22", "GR 6184")
+PLATE_MOTO = ("M-21-GR", "618")
+PLATES_POLICE = ["GP 1408", "GP 2763", "GP 3519", "GP 4086"]
+PLATES_CD = ["CD 214 18", "CD 377 21", "CD 105 19", "CD 462 23"]
+PLATES_GV = ["GV 318-20", "GV 590-18", "GV 274-19", "GV 742-22"]
+PLATE_BLUE = (30, 70, 160)
+PLATE_RED = (206, 32, 56)
+PLATE_TEAL = (30, 168, 164)
+INK_WHITE = (250, 250, 248)
 
 # plate lettering without a font file: strokes on a 4 x 6 grid (x right, y down), drawn with round ends
 GLYPHS = {
@@ -179,6 +193,10 @@ GLYPHS = {
     "M": [[(0, 6), (0, 0), (2, 3.4), (4, 0), (4, 6)]],
     "H": [[(0, 0), (0, 6)], [(4, 0), (4, 6)], [(0, 3), (4, 3)]],
     "-": [[(0.9, 3), (3.1, 3)]],
+    "P": [[(0, 6), (0, 0), (3.2, 0), (4, 0.8), (4, 2.2), (3.2, 3), (0, 3)]],
+    "C": [[(4, 0.9), (3.2, 0), (0.8, 0), (0, 0.8), (0, 5.2), (0.8, 6), (3.2, 6), (4, 5.1)]],
+    "D": [[(0, 0), (2.6, 0), (4, 1.4), (4, 4.6), (2.6, 6), (0, 6), (0, 0)]],
+    "V": [[(0, 0), (2, 6), (4, 0)]],
 }
 SS = 4   # plates are drawn at four times their size and reduced
 
@@ -209,29 +227,42 @@ def flag_box(d: ImageDraw.ImageDraw, x: float, y: float, w: float, h: float) -> 
     d.polygon(star, fill=(0, 0, 0))
 
 
-def plate_long(text: str, bg: tuple[int, int, int]) -> Image.Image:
-    """256 x 64: the flag box and GH at the left, the registration in black"""
+def plate_long(text: str, bg: tuple[int, int, int], ink=INK, flag_right: bool = False) -> Image.Image:
+    """256 x 64: the flag box and GH at the left (a diplomat's and the government's at the right), the registration"""
     w, h, s = 256, 64, SS
     im = Image.new("RGB", (w * s, h * s), bg)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((3 * s, 3 * s, (w - 3) * s - 1, (h - 3) * s - 1), radius=7 * s, outline=INK, width=round(2.2 * s))
-    flag_box(d, 11 * s, 11 * s, 28 * s, 24 * s)
-    stroke_text(d, "GH", 12.5 * s, 40 * s, 13 * s, 10.5 * s, 4.5 * s, 2.8 * s)
+    d.rounded_rectangle((3 * s, 3 * s, (w - 3) * s - 1, (h - 3) * s - 1), radius=7 * s, outline=ink, width=round(2.2 * s))
+    fx = (w - 39) * s if flag_right else 11 * s
+    flag_box(d, fx, 11 * s, 28 * s, 24 * s)
+    stroke_text(d, "GH", fx + 1.5 * s, 40 * s, 13 * s, 10.5 * s, 4.5 * s, 2.8 * s, fill=ink)
     cw, gap, th = 15.5 * s, 5.4 * s, 5.2 * s
-    x0 = (46 * s + (w - 7) * s - text_width(text, cw, gap)) / 2
-    stroke_text(d, text, x0, 13.5 * s, 37 * s, cw, gap, th)
+    # (the longest numbers a little narrower, to fit beside the flag)
+    room = (w - 53) * s
+    if text_width(text, cw, gap) > room:
+        k = room / text_width(text, cw, gap)
+        cw, gap = cw * k, gap * k
+    lo, hi = (7 * s, (w - 46) * s) if flag_right else (46 * s, (w - 7) * s)
+    x0 = (lo + hi - text_width(text, cw, gap)) / 2
+    stroke_text(d, text, x0, 13.5 * s, 37 * s, cw, gap, th, fill=ink)
     return im.resize((w, h), Image.LANCZOS)
 
 
-def plate_moto(lines: tuple[str, str], bg: tuple[int, int, int]) -> Image.Image:
-    """128 x 96: two lines"""
+def plate_moto(lines: tuple[str, str], bg: tuple[int, int, int], ink=INK_WHITE) -> Image.Image:
+    """128 x 96: two lines, as Ghana's motorbikes have them (blue, white letters): the region and year above, a ring, the
+    number and the flag box with GH below"""
     w, h, s = 128, 96, SS
     im = Image.new("RGB", (w * s, h * s), bg)
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((3 * s, 3 * s, (w - 3) * s - 1, (h - 3) * s - 1), radius=7 * s, outline=INK, width=round(2.2 * s))
-    for k, text in enumerate(lines):
-        cw, gap, th = 12.5 * s, 4.6 * s, 4.6 * s
-        stroke_text(d, text, (w * s - text_width(text, cw, gap)) / 2, (12 + k * 39) * s, 32 * s, cw, gap, th)
+    d.rounded_rectangle((3 * s, 3 * s, (w - 3) * s - 1, (h - 3) * s - 1), radius=7 * s, outline=ink, width=round(2.2 * s))
+    cw, gap, th = 11.5 * s, 3.6 * s, 4.6 * s
+    top = lines[0]
+    stroke_text(d, top, (w * s - text_width(top, cw, gap)) / 2, 10 * s, 32 * s, cw, gap, th, fill=ink)
+    r = 6.5 * s
+    d.ellipse((12 * s - r, 68 * s - r, 12 * s + r, 68 * s + r), outline=ink, width=round(1.6 * s))
+    stroke_text(d, lines[1], 28 * s, 52 * s, 32 * s, 15 * s, 4.4 * s, th, fill=ink)
+    flag_box(d, (w - 25) * s, 52 * s, 17 * s, 15 * s)
+    stroke_text(d, "GH", (w - 25.5) * s, 71 * s, 11 * s, 7.6 * s, 2.4 * s, 2.2 * s, fill=ink)
     return im.resize((w, h), Image.LANCZOS)
 
 
@@ -270,12 +301,21 @@ def build_atlas(src: Image.Image) -> tuple[Image.Image, dict]:
     # the plates, each colour among its own so that reduced copies of the atlas do not mix the two
     d = ImageDraw.Draw(at)
     d.rectangle((512, 768, n, n), fill=PLATE_WHITE)
-    d.rectangle((512, 0, n, 384), fill=PLATE_YELLOW)
+    d.rectangle((512, 0, n, 152), fill=PLATE_YELLOW)
+    # (the motorbike's plate on a blue field; the police's on white; the diplomats' and the government's each on its own
+    # colour, so reduced copies of the atlas do not mix them)
+    d.rectangle((512, 152, n, 296), fill=PLATE_BLUE)
+    d.rectangle((512, 384, n, 512), fill=PLATE_WHITE)
+    d.rectangle((0, 832, 512, n), fill=PLATE_RED)
+    d.rectangle((0, 696, 512, 832), fill=PLATE_TEAL)
     for k in range(4):
         off = (round(A_TILE[0] * n) * (k % 2), round(A_TILE[1] * n) * (k // 2))
         at.paste(plate_long(PLATES_WHITE[k], PLATE_WHITE), (round(A_WHITE[0] * n) + off[0], round(A_WHITE[1] * n) + off[1]))
         at.paste(plate_long(PLATES_YELLOW[k], PLATE_YELLOW), (round(A_YELLOW[0] * n) + off[0], round(A_YELLOW[1] * n) + off[1]))
-    at.paste(plate_moto(PLATE_MOTO, PLATE_YELLOW), px(A_MOTO[:2]))
+        at.paste(plate_long(PLATES_POLICE[k], PLATE_WHITE), (round(A_POLICE[0] * n) + off[0], round(A_POLICE[1] * n) + off[1]))
+        at.paste(plate_long(PLATES_CD[k], PLATE_RED, INK_WHITE, True), (round(A_CD[0] * n) + off[0], round(A_CD[1] * n) + off[1]))
+        at.paste(plate_long(PLATES_GV[k], PLATE_TEAL, INK_WHITE, True), (round(A_GV[0] * n) + off[0], round(A_GV[1] * n) + off[1]))
+    at.paste(plate_moto(PLATE_MOTO, PLATE_BLUE), px(A_MOTO[:2]))
     # what was lettered, plain
     x0, y0, x1, y1 = px(A_PANEL)
     panel = box_panel(x1 - x0, y1 - y0)
@@ -286,7 +326,7 @@ def build_atlas(src: Image.Image) -> tuple[Image.Image, dict]:
     # the police vehicles' lettering and crest (tools/npc/police.py), in the corner nothing else reads
     import police
     police.draw(at)
-    flat = {"white": PLATE_WHITE, "yellow": PLATE_YELLOW, "panel": tuple(int(v) for v in np.asarray(panel).reshape(-1, 3).mean(0)),
+    flat = {"white": PLATE_WHITE, "yellow": PLATE_YELLOW, "moto": PLATE_BLUE, "panel": tuple(int(v) for v in np.asarray(panel).reshape(-1, 3).mean(0)),
             "band": band, "dest": dest, "ads": (214, 214, 210)}
     return at, flat
 
@@ -333,7 +373,7 @@ def accra_vertices(name: str, m: dict, flat: dict) -> tuple[np.ndarray, np.ndarr
     ao = np.round(np.clip(m["COLOR_0"][:, 3] if m["COLOR_0"].shape[1] > 3 else np.ones(len(pos)), 0, 1) * 255).astype(np.uint8)
     uv = np.zeros((len(pos), 2), np.float32)
     cream = (part == 0) & (np.abs(lin - np.array([0.80, 0.78, 0.70], np.float32)).max(1) < 0.04)
-    col[cream] = flat["yellow"]
+    col[cream] = flat["moto" if name == "moto" else "yellow"]
     part = part.copy()
     for sign in (1, -1):                                       # the front plate, the rear one
         k = cream & (nrm[:, 0] * sign > 0.9)
@@ -641,7 +681,7 @@ def pack_vehicles() -> None:
         print(f"  {name:7s} {dims[0]:.2f} x {dims[1]:.2f} x {dims[2]:.2f} m, triangles {[l['ni'] // 3 for l in lods]}", file=sys.stderr)
     # the converted cars (tools/npc/carpack.py), after the eight built ones: a near and a middle level each (their far
     # level is their role's), a role and how common they are in it
-    for c in carpack.cars({"white": A_WHITE, "tile": A_TILE, "flat": flat["white"]}):
+    for c in carpack.cars({"white": A_WHITE, "tile": A_TILE, "flat": flat["white"], "police": A_POLICE, "moto": A_MOTO, "flat_moto": flat["moto"]}):
         lods, wheels = [], []
         for level, d in enumerate(c["levels"]):
             put(c["name"], level, d["pos"], d["nrm"], d["uv"], d["part"], d["idx"], d["col"], d["ao"], d["wheel"], d["wmeta"], lods, wheels, True, off=bool(c.get("off")),
@@ -651,7 +691,7 @@ def pack_vehicles() -> None:
                       | ({"lamps": lamps[c["name"]]} if lamps.get(c["name"]) else {}) | ({"off": 1} if c.get("off") else {})
                       | ({"panels": c["panels"]} if c.get("panels") else {}) | ({"outlines": c["outlines"]} if c.get("outlines") else {})
                       | ({"steps": c["steps"]} if c.get("steps") else {}) | ({"grips": c["grips"]} if c.get("grips") else {})
-                      | ({"police": 1} if c.get("police") else {}))
+                      | ({"police": 1, "livery": c["livery"]} if c.get("police") else {}))
         if c.get("base"):
             # (the near level as it came, before the editor's operations on its triangles and its plates: the editor's
             # own copy, in a file the game never fetches: src/editor/vehiclePreview.ts)

@@ -514,8 +514,10 @@ export function connect(T: Topo, p: number, q: number, eye: THREE.Vector3): { op
 /** edges `e1` and `e2`, which meet, closed into a triangle (Kobina, 24 Oct 2026: two edges selected that share a vertex,
  *  "Close ... completes the triangle with the last edge and its face"): the face over the two and the edge between their
  *  far ends, turned as an open edge of theirs has it, else facing `eye`; the editor's lines along it become its edges.
- *  `why`: the reason it cannot be (they do not meet, it is there already, they lie in a line, it would lie over a face) */
-export function closeTriangle(T: Topo, e1: number, e2: number, eye: THREE.Vector3): { ops: GeoOp[] } | { why: string } {
+ *  Over a face there too, if asked (Kobina, 7 Nov 2026: "even if triangle will lie on face allow closing ... this should
+ *  be a free editing tool; if it doesn't work I will undo"): `over` says it does. `why`: the reason there is no triangle
+ *  to make (they do not meet, it is there already, they lie in a line) */
+export function closeTriangle(T: Topo, e1: number, e2: number, eye: THREE.Vector3): { ops: GeoOp[]; over: boolean } | { why: string } {
   const A = T.edges[e1], B = T.edges[e2];
   if (!A || !B || e1 === e2) return { why: 'Select two edges that meet' };
   const r = A.a === B.a || A.a === B.b ? A.a : A.b === B.a || A.b === B.b ? A.b : -1;
@@ -524,10 +526,85 @@ export function closeTriangle(T: Topo, e1: number, e2: number, eye: THREE.Vector
   if (T.vTris[r].some((k) => [0, 1, 2].every((c) => [p, q, r].includes(T.vOf[k * 3 + c])))) return { why: 'Closed already: the face is there' };
   const a = vpos(T, p), n = new THREE.Vector3().crossVectors(vpos(T, q).sub(a), vpos(T, r).sub(a));
   if (n.lengthSq() < 1e-14) return { why: 'The two edges lie in a line' };
-  if (overFace(T, p, q, r)) return { why: 'The triangle would lie over a face there' };
   const drop: number[] = [], tris = loopFace(T, [p, q, r], eye, 0, drop);
   if (!tris) return { why: 'No face fits there' };
-  return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...add(tris)] };
+  return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...add(tris)], over: overFace(T, p, q, r) };
+}
+
+const other = (T: Topo, e: number, v: number) => (T.edges[e].a === v ? T.edges[e].b : T.edges[e].a);
+/** the triangle `p` `q` `r` has its face already */
+const closedAt = (T: Topo, p: number, q: number, r: number) => T.vTris[r].some((k) => [0, 1, 2].every((c) => [p, q, r].includes(T.vOf[k * 3 + c])));
+
+/** the triangle `p` `q` `r` would close a gap: not there already, and not lying over a face there */
+export const fills = (T: Topo, p: number, q: number, r: number): boolean => !closedAt(T, p, q, r) && !overFace(T, p, q, r);
+
+/** the vertices joined to both `p` and `q` by edges (Kobina, 7 Nov 2026: "select common sibling vertex"), the one Close
+ *  can fill a gap with first: around a gap the two ends share its corner and, as often, a vertex of the surface behind
+ *  it, whose triangle with them lies over the faces between (Kobina: Close then said "the triangle would lie over a face
+ *  there"). So, in order: those whose triangle `fills`; those whose two edges have a face on one side at most (a gap's
+ *  rim, or the editor's lines) before those with faces on both; the nearest to the middle of the two */
+export function siblings(T: Topo, p: number, q: number): number[] {
+  const P = new Set(T.vEdges[p].map((e) => other(T, e, p)));
+  const out = [...new Set(T.vEdges[q].map((e) => other(T, e, q)))].filter((r) => r !== p && P.has(r));
+  const mid = vpos(T, p).add(vpos(T, q)).multiplyScalar(0.5);
+  const full = (e: number) => Number(T.edges[e].tris.length >= 2);
+  const key = new Map(out.map((r) => [r, [fills(T, p, q, r) ? 0 : 1, full(T.edgeOf(p, r)) + full(T.edgeOf(q, r)), vpos(T, r).distanceToSquared(mid)]]));
+  return out.sort((a, b) => { const A = key.get(a)!, B = key.get(b)!; return A[0] - B[0] || A[1] - B[1] || A[2] - B[2]; });
+}
+
+/** two vertices that look as one and are not (corners are one vertex only within 0.02 mm: a model's seams leave pairs
+ *  apart by a hair): an edge of `p`'s and an edge of `q`'s ending within `tol` of each other at two vertices, the
+ *  nearest such pair and how far apart; null: none */
+export function nearMiss(T: Topo, p: number, q: number, tol = 2e-3): { a: number; b: number; d: number } | null {
+  let best: { a: number; b: number; d: number } | null = null;
+  const A = new THREE.Vector3(), B = new THREE.Vector3();
+  for (const ea of T.vEdges[p]) {
+    const a = other(T, ea, p);
+    if (a === q) continue;
+    for (const eb of T.vEdges[q]) {
+      const b = other(T, eb, q);
+      if (b === p || b === a) continue;
+      const d = vpos(T, a, A).distanceTo(vpos(T, b, B));
+      if (d < tol && (!best || d < best.d)) best = { a, b, d };
+    }
+  }
+  return best;
+}
+
+/** in words, how far apart (mm) */
+const mm = (d: number) => `${d * 1000 < 0.1 ? (d * 1000).toFixed(3) : (d * 1000).toFixed(2)} mm`;
+
+/** why two vertices have no vertex joining them, for the editor to say */
+export function noSiblingWhy(T: Topo, p: number, q: number): string {
+  const m = nearMiss(T, p, q);
+  return m ? `No vertex joins both: their edges end ${mm(m.d)} apart, at two vertices, not one. Select those two and Merge them first`
+    : 'No vertex is joined to both by an edge';
+}
+
+/** three vertices closed into a triangle, its face and the edges it lacks (Kobina, 7 Nov 2026: Close "should work if all
+ *  3 vertices of 2 edges with a common connected vertex are selected", then any three, edges or none: "Yes, any three").
+ *  Two of their pairs joined by edges: closed as closeTriangle closes those two (edges seen before edges hidden inside a
+ *  face). Else the face over the three as they are, turned as an open edge of theirs has it, else facing `eye`; `note`:
+ *  a corner of it that is two vertices a hair apart (its other edges end at the other one: the face does not join them) */
+export function closeVertices(T: Topo, vs: readonly number[], eye: THREE.Vector3): { ops: GeoOp[]; over: boolean; note?: string } | { why: string } {
+  if (vs.length !== 3 || new Set(vs).size !== 3) return { why: 'Select three corners' };
+  const es = [[0, 1], [1, 2], [0, 2]].map(([i, j]) => T.edgeOf(vs[i], vs[j])).filter((e) => e >= 0);
+  if (es.length >= 2) {
+    es.sort((a, b) => Number(hidden(T, a)) - Number(hidden(T, b)));
+    return closeTriangle(T, es[0], es[1], eye);
+  }
+  const [p, q, r] = vs;
+  if (closedAt(T, p, q, r)) return { why: 'Closed already: the face is there' };
+  const a = vpos(T, p), n = new THREE.Vector3().crossVectors(vpos(T, q).sub(a), vpos(T, r).sub(a));
+  if (n.lengthSq() < 1e-14) return { why: 'The three lie in a line' };
+  const drop: number[] = [], tris = loopFace(T, [p, q, r], eye, 0, drop);
+  if (!tris) return { why: 'No face fits there' };
+  let note: string | undefined;
+  for (let i = 0; i < 3 && !note; i++) {
+    const m = nearMiss(T, vs[(i + 1) % 3], vs[(i + 2) % 3]);
+    if (m && (m.a === vs[i] || m.b === vs[i])) note = `a corner of it is two vertices ${mm(m.d)} apart: Merge them to join it to the edges ending at the other`;
+  }
+  return { ops: [...(drop.length ? [{ op: OP.UNEDGE, ids: [], drop: [...new Set(drop)] }] : []), ...add(tris)], over: overFace(T, p, q, r), ...(note ? { note } : {}) };
 }
 
 /** a face filling `loop` (null: it is not flat within 1.5 mm, or crosses itself), face `f` of its operation; the editor's

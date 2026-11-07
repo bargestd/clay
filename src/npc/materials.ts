@@ -38,6 +38,10 @@ import { CITY_PROBE, SURFACE_GLSL } from '../render/surfaces';
 const STEER_TURN = 2.6, STEER_MAX = 1.75;
 /** the share of police vehicles whose light bars flash (tools/npc/police.py SIREN_SHARE: keep in step) */
 const SIREN_SHARE = '0.35';
+/** the shares of private vehicles with a diplomat's plate and with the government's (Kobina, 7 Nov 2026: rare) */
+const PLATE_CD = 0.012, PLATE_GV = 0.025;
+/** the stencilled numbers' paint, linear (tools/npc/police.py STENCIL_INK: keep in step) */
+const STENCIL_INK = '0.78';
 
 /** the city probe's lookup of src/render/surfaces.ts (probeCity) without the walls' relief before it, whose sampler the
  *  vehicles do not bind */
@@ -292,7 +296,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           // (the creases between panels stay, and a highlight runs along them as a line)
           float P0 = mod(aPM.x, 32.0);
           vec4 lBx = uBox[lMk];
-          if (((P0 > 0.5 && P0 < 1.5) || P0 > 23.5) && lBx.w > 0.0) {
+          if (((P0 > 0.5 && P0 < 1.5) || (P0 > 23.5 && P0 < 25.5)) && lBx.w > 0.0) {
             vec3 q = (position - vec3(0.0, lBx.z * 0.5, 0.0)) / vec3(lBx.x, lBx.z * 0.5, lBx.y);
             lN = normalize(lN + lBx.w * (q - lN * dot(q, lN)));
           }
@@ -386,17 +390,27 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           bool flash = fract(lM.y) > 0.125;${tex ? /* glsl */ `
           vec2 lUv = aUv;
           bool lTex = aUv.x + aUv.y > 0.0 && !(aUv.x > 0.99998 && aUv.y < 0.00025);   // (x at 1, y a slot: a material's mark, not the atlas)
-          if (lTex) c = vec3(1.0);                             // the atlas's colour, under the vertex's shade
+          // (the atlas's colour, under the vertex's shade; but numbers stencilled on the body (part 21, tools/npc/police.py)
+          // keep the body's colour, the atlas's cell a mask of the paint laid over it)
+          bool lStencil = P > 20.5 && P < 21.5;
+          if (lTex && !lStencil) c = vec3(1.0);
           if (P > 22.5 && P < 23.5) {
             // a number plate: its tile is the first of four of its colour (two by two); which, by the vehicle
             float k = mod(mod(lM.x, 4.0) + mod(floor(lM.x / 256.0), 4.0) + floor(lM.x / 65536.0) + lKind, 4.0);
             lUv += vec2(0.25 * mod(k, 2.0), 0.0625 * floor(k * 0.5));
             if (taxi && aUv.y > 0.5) lUv.y -= 0.8125;          // white (low in the atlas) to yellow (at its top)
+            else if (aUv.y > 0.5) {
+              // a private vehicle's white plate: on a few, a diplomat's (red) or the government's (green), Kobina's ask
+              // (7 Nov 2026: "make them rare"); their tiles a step left of the white ones (tools/npc/pack_models.py A_CD, A_GV)
+              float lPk = fract(lM.x * 0.0000277 + lKind * 0.1731);
+              if (lPk < ${PLATE_CD}) lUv.x -= 0.5;
+              else if (lPk < ${PLATE_CD + PLATE_GV}) lUv += vec2(-0.5, -0.125);
+            }
           }
-          vLUv = vec3(lUv, lTex ? 1.0 : 0.0);` : ''}
+          vLUv = vec3(lUv, lTex ? (lStencil ? 2.0 : 1.0) : 0.0);` : ''}
           float rough = 0.55, glow = 0.0, metal = 0.0;
           if (P < 0.5) rough = 0.5;
-          else if (P < 1.5 || P > 23.5) {
+          else if (P < 1.5 || (P > 23.5 && P < 25.5)) {
             // paint; a Ghanaian taxi's four wings (part 24) are yellow; a police vehicle's paint (part 25) is its own
             // colour always, dark blue or a motorbike's white (tools/npc/police.py)
             c *= P > 24.5 ? vec3(1.0) : taxi && P > 23.5 ? vec3(0.86, 0.44, 0.02) : paint; rough = 0.3;
@@ -429,6 +443,9 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
               c = 0.42 + 0.38 * cos(h + vec3(0.0, 2.1, 4.2));
             }
           }
+          // a rider's helmet (Kobina's full-face one, blender/npc/helmet.py): its shell glossy paint, its visor dark glass
+          else if (P > 18.5 && P < 19.5) rough = 0.22;
+          else if (P > 25.5 && P < 26.5) rough = 0.04;
           else if (P > 19.5 && P < 20.5) {
             // a police light bar's lens (tools/npc/police.py): on ${SIREN_SHARE} of the police vehicles flashing, red
             // and blue by turns, twice each, every vehicle at its own phase; a glossy lens of its colour when off
@@ -450,7 +467,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
             // vehicle's colour, a lamp's light is its colour
             int lSl = int(aUv.y * 65535.0 + 0.5), lMi = int(lKind + 0.5);
             vec4 lM0 = texelFetch(uMats, ivec2(lSl * 4, lMi), 0), lM1 = texelFetch(uMats, ivec2(lSl * 4 + 1, lMi), 0);
-            if (!((P > 0.5 && P < 1.5) || P > 23.5)) c = lM0.rgb;
+            if (!((P > 0.5 && P < 1.5) || (P > 23.5 && P < 25.5))) c = lM0.rgb;
             ${pane ? 'lCoat = 0.65 * lM0.a; rough = 0.02 + 0.2 * lM1.x; lIn = 2.0 + lM1.w;'
               : `rough = lM1.x; metal = lM1.y; lCoat = lM1.z; lCoatR = 0.03 + 0.25 * lM1.x; lIn = 2.0 + lM1.w; lFlake = min(lFlake, 0.0);
               vec4 lM3 = texelFetch(uMats, ivec2(lSl * 4 + 3, lMi), 0);
@@ -463,7 +480,7 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
           if (aUv.x > 0.99998 && aUv.y < 0.00025) {
             int lSl = int(aUv.y * 65535.0 + 0.5), lMi = int(lKind + 0.5);
             vec4 lM0 = texelFetch(uMats, ivec2(lSl * 4, lMi), 0), lM1 = texelFetch(uMats, ivec2(lSl * 4 + 1, lMi), 0);
-            if (!((P > 0.5 && P < 1.5) || P > 23.5)) c = lM0.rgb;
+            if (!((P > 0.5 && P < 1.5) || (P > 23.5 && P < 25.5))) c = lM0.rgb;
             rough = lM1.x; metal = lM1.y; glow = max(glow, texelFetch(uMats, ivec2(lSl * 4 + 3, lMi), 0).y);
           }` : ''}${objFrame ? /* glsl */ `
           vLNrmM = lN; vLYaw = vec2(lCs, lSn);
@@ -480,7 +497,11 @@ export function vehicleMaterial(u: LifeUniforms, shared: SharedUniforms, half: F
       const atlasPaint = tex ? /* glsl */ `
         {
           vec2 lGx = dFdx(vLUv.xy), lGy = dFdy(vLUv.xy);
-          if (vLUv.z > 0.5) diffuseColor.rgb *= textureGrad(uVehTex, vLUv.xy, lGx, lGy).rgb;
+          if (vLUv.z > 0.5) {
+            vec3 lAt = textureGrad(uVehTex, vLUv.xy, lGx, lGy).rgb;
+            // (a stencil's cell is a mask: its paint over the body's colour, shaded as the body; else the atlas's colour)
+            diffuseColor.rgb = vLUv.z > 1.5 ? mix(diffuseColor.rgb, vec3(${STENCIL_INK}), lAt.g) : diffuseColor.rgb * lAt;
+          }
         }${tread ? TREAD_FRAG : ''}` : '';
       fragment(sh, atlasPars + (lk ? `${LOOK_FRAG_PARS}${pane ? '\nuniform float uGlassR;' : ''}` : '') + (objFrame ? '\nvarying vec3 vLEye; varying vec3 vLNrmM; varying vec2 vLYaw;' : '') + (bowls ? '\nuniform highp sampler2D uMats;' : '')
         + (patterns ? `\nvarying vec4 vLPat;\n${PATTERN_GLSL}` : ''), atlasPaint);

@@ -1,0 +1,11 @@
+{
+  "_": "A vehicle part's usual colour (sRGB 0-255), which a surface takes when the car editor makes it that part (Kobina, 7 Nov 2026: 'yes set it'). Read by src/editor/carMesh.ts withParts and tools/npc/carpack.py classify alike. Chrome, plastic and rubber are the material library's (src/render/surfaceMaterial.ts); a lamp's its lens's when off (src/npc/materials.ts lensOf); a fog lamp's dark, so the shader gives it white ahead and red behind. Paint (white, times the car's paint), police paint (the livery) and the parts the shader colours itself (glass, mirror glass, a light bar's lens, plates, stencils) are not here.",
+  "2": [233, 235, 238],
+  "4": [237, 173, 69],
+  "5": [21, 21, 22],
+  "6": [43, 45, 49],
+  "7": [243, 244, 246],
+  "8": [203, 56, 48],
+  "10": [33, 33, 33],
+  "13": [20, 20, 20]
+}

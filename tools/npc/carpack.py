@@ -22,6 +22,8 @@ colour from the nearest triangle of the near level's outside.
 """
 from __future__ import annotations
 
+import hashlib
+import itertools
 import json
 import math
 import struct
@@ -37,6 +39,9 @@ import police
 
 ROOT = Path(__file__).resolve().parents[2]
 CARS = ROOT / "public" / "data" / "v1" / "cars"
+#: a part's usual colour (sRGB 0-255), which a surface the editor made that part takes (src/npc/partColours.json: the
+#: editor reads it too, carMesh.ts withParts)
+PART_COLOURS = {int(k): v for k, v in json.loads((ROOT / "src" / "npc" / "partColours.json").read_text()).items() if k != "_"}
 ROLES = ["sedan", "hatch", "suv", "pickup", "trotro", "truck", "bus", "moto"]
 #: more than this many vertices at the near level and a car stays out (past 65,535 the level has 32-bit indices: the
 #: cars kept at their sources' full geometry, 21 Oct 2026)
@@ -45,8 +50,6 @@ MAX_VERTS = 3_000_000
 DEFAULT, PAINT, CHROME, GLASS, RUBBER, PLASTIC, HEAD, TAIL, MIRROR, TRIM, PLATE, WINGS = 0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 23, 24
 #: the police vehicles' (tools/npc/police.py): a light bar's lens, flashing on some; paint in the vehicle's own colour
 SIREN, POLICE_PAINT = police.SIREN, police.POLICE_PAINT
-#: the okada's plate in the vehicles' atlas (pack_models.py A_MOTO: keep in step), which the motorbikes carry behind
-A_MOTO = (0.5, 0.140625, 0.625, 0.234375)
 #: the motorbikes' riders (blender/npc/riders.py: the okada's rider on each bike's seat, grips and pegs)
 RIDERS = ROOT / "public" / "data" / "v1" / "npc" / "src" / "riders.npz"
 #: set in the editor only (src/editor/vehiclePreview.ts PARTS; the game's shader: src/npc/materials.ts): turn signals
@@ -250,11 +253,19 @@ def apply_ops(pos, nrm, tri, corner, prim, ops):
                 w = np.stack([refs[:, 1], refs[:, 2], 1 - refs[:, 1] - refs[:, 2]], 1)          # (3 points, 3 corners)
                 v = tri[t]                                                                    # (3 points, 3 corners)
                 base = len(pos)
-                pos = np.concatenate([pos, np.einsum("pc,pcx->px", w, pos[v])])
-                nrm = np.concatenate([nrm, unit(np.einsum("pc,pcx->px", w, nrm[v]))])
+                p3 = np.einsum("pc,pcx->px", w, pos[v])
+                # (flat, and one colour and material: those of the point whose part it takes, as the editor has it (the
+                # second's where the last two points share one, else the first's). Each corner its own point's, a face
+                # joining the window's frame, its glass and the cabin drew a gradient: Kobina, 7 Nov 2026)
+                fn = np.cross(p3[1] - p3[0], p3[2] - p3[0])
+                fn = fn / max(np.linalg.norm(fn), 1e-12)
+                k = 1 if prim[t[1]] == prim[t[2]] else 0
+                c = np.einsum("c,cx->x", w[k], corner[t[k]].astype(np.float64))
+                pos = np.concatenate([pos, p3])
+                nrm = np.concatenate([nrm, np.repeat(fn[None], 3, 0)])
                 tri = np.concatenate([tri, [[base, base + 1, base + 2]]])
-                corner = np.concatenate([corner, np.einsum("pc,pcx->px", w, corner[t].astype(np.float64))[None].astype(corner.dtype)])
-                prim = np.concatenate([prim, prim[t[:1]]])
+                corner = np.concatenate([corner, np.repeat(c[None], 3, 0)[None].astype(corner.dtype)])
+                prim = np.concatenate([prim, prim[t[k:k + 1]]])
                 alive = np.concatenate([alive, [True]])
             continue
         if g["op"] == OP_SHAPE:
@@ -527,6 +538,118 @@ def _faces(pos, tri):
     return p[tri].mean(1), fn, area
 
 
+class _Grid:
+    """triangles by the cells (`h` across) their boxes meet: those near a box found from its cells, not from every
+    triangle's box (a car's 27,000, for each chunk of rays, was most of the outside test's time)"""
+    def __init__(self, tlo: np.ndarray, thi: np.ndarray, h: float = 0.1):
+        self.h, self.tlo, self.thi = h, tlo, thi
+        lo, hi = np.floor(tlo / h).astype(np.int64), np.floor(thi / h).astype(np.int64)
+        cells: dict[tuple, list[int]] = {}
+        for i, (a, b) in enumerate(zip(lo.tolist(), hi.tolist())):
+            for x in range(a[0], b[0] + 1):
+                for y in range(a[1], b[1] + 1):
+                    for z in range(a[2], b[2] + 1):
+                        cells.setdefault((x, y, z), []).append(i)
+        self.cells = {k: np.array(v, np.int64) for k, v in cells.items()}
+
+    def near(self, clo: np.ndarray, chi: np.ndarray) -> np.ndarray:
+        a, b = np.floor(clo / self.h).astype(np.int64), np.floor(chi / self.h).astype(np.int64)
+        got = [self.cells[k] for k in itertools.product(range(a[0], b[0] + 1), range(a[1], b[1] + 1), range(a[2], b[2] + 1)) if k in self.cells]
+        if not got:
+            return np.zeros(0, np.int64)
+        ix = np.unique(np.concatenate(got))
+        return ix[(self.thi[ix] >= clo).all(1) & (self.tlo[ix] <= chi).all(1)]
+
+
+def _escapes(o: np.ndarray, d: np.ndarray, A: np.ndarray, B: np.ndarray, C: np.ndarray, grid: "_Grid", step: float = 0.15, chunk: int = 16) -> np.ndarray:
+    """which rays (origins `o`, directions `d`, one each) cross none of the triangles A B C ahead of them, before they
+    leave the triangles' box (Moller and Trumbore's test). Walked `step` at a time, the rays in chunks of their
+    neighbours going the same way, each chunk against only the triangles near that stretch (`grid`): a ray from a
+    cabin's inside meets a seat or a window in its first stretch. Against every triangle, the packing took 104 s, not 28"""
+    blo, bhi = grid.tlo.min(0) - 0.01, grid.thi.max(0) + 0.01
+    inv = 1.0 / np.where(np.abs(d) > 1e-12, d, 1e-12)
+    out_t = np.clip(np.maximum((blo - o) * inv, (bhi - o) * inv).min(1), 0.0, None)
+    octant = ((d > 0) * np.array([1, 2, 4])).sum(1)
+    A32 = A.astype(np.float32)
+    E1, E2 = (B - A).astype(np.float32), (C - A).astype(np.float32)
+    hit = np.zeros(len(o), bool)
+    t0 = 0.0
+    while True:
+        live = np.nonzero(~hit & (out_t > t0))[0]
+        if not len(live):
+            break
+        t1 = np.minimum(t0 + step, out_t[live])
+        s0, s1 = o[live] + d[live] * t0, o[live] + d[live] * t1[:, None]
+        cell = np.floor(s0 / 0.15).astype(np.int64)
+        order = np.lexsort((cell[:, 2], cell[:, 1], cell[:, 0], octant[live]))
+        for s in range(0, len(live), chunk):
+            j = order[s:s + chunk]
+            ix = live[j]
+            near = grid.near(np.minimum(s0[j], s1[j]).min(0), np.maximum(s0[j], s1[j]).max(0))
+            if not len(near):
+                continue
+            a, e1, e2 = A32[near][None], E1[near][None], E2[near][None]
+            oo, dd = o[ix, None, :].astype(np.float32), d[ix, None, :].astype(np.float32)
+            pv = np.cross(dd, e2)
+            det = (e1 * pv).sum(2)
+            iv = 1.0 / np.where(np.abs(det) > 1e-12, det, np.inf)
+            tv = oo - a
+            u = (tv * pv).sum(2) * iv
+            q = np.cross(tv, e1)
+            v = (dd * q).sum(2) * iv
+            t = (e2 * q).sum(2) * iv
+            hit[ix] = ((u >= 0) & (v >= 0) & (u + v <= 1) & (t > max(t0, 1e-4)) & (t <= t1[j, None] + 1e-6)).any(1)
+        t0 += step
+    return ~hit
+
+
+#: what _seen_outside found, by a hash of the car's triangles and the ones asked about (a pack does again only the cars
+#: whose shape changed: the test is a second or two a car); the newest OUTSIDE_KEEP kept
+OUTSIDE_CACHE = ROOT / "models" / "cache" / "outside"
+OUTSIDE_KEEP = 400
+
+
+def _seen_outside(pos, tri, cen, fn, cand: np.ndarray, lean: float = 35.0) -> np.ndarray:
+    """which of the triangles `cand` the car's outside shows: a ray from each, 3 mm off it, along its normal or leaning
+    `lean` degrees off it to any of four sides, leaves the car crossing no triangle (the glass in the way too)"""
+    P = pos[tri].astype(np.float32)
+    key = hashlib.sha1(b"outside1" + np.float32(lean).tobytes() + P.tobytes() + np.asarray(cand, np.int64).tobytes()).hexdigest()
+    path = OUTSIDE_CACHE / f"{key}.npy"
+    if path.exists():
+        got = np.load(path)
+        if len(got) == len(cand):
+            return got.astype(bool)
+    seen = _seen_outside_now(pos, tri, cen, fn, cand, lean)
+    try:
+        OUTSIDE_CACHE.mkdir(parents=True, exist_ok=True)
+        np.save(path, seen)
+        old = sorted(OUTSIDE_CACHE.glob("*.npy"), key=lambda f: f.stat().st_mtime)
+        for f in old[:max(0, len(old) - OUTSIDE_KEEP)]:
+            f.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return seen
+
+
+def _seen_outside_now(pos, tri, cen, fn, cand: np.ndarray, lean: float) -> np.ndarray:
+    n = fn[cand]
+    a = np.where(np.abs(n[:, 1:2]) < 0.9, np.array([[0.0, 1.0, 0.0]]), np.array([[1.0, 0.0, 0.0]]))
+    t1 = np.cross(n, a); t1 /= np.maximum(np.linalg.norm(t1, axis=1, keepdims=True), 1e-12)
+    t2 = np.cross(n, t1)
+    c, sn = np.cos(np.radians(lean)), np.sin(np.radians(lean))
+    P = pos[tri].astype(np.float64)
+    A, B, C = P[:, 0], P[:, 1], P[:, 2]
+    grid = _Grid(np.minimum(np.minimum(A, B), C), np.maximum(np.maximum(A, B), C))
+    o = cen[cand] + 0.003 * n
+    seen = np.zeros(len(cand), bool)
+    for d in (n, c * n + sn * t1, c * n - sn * t1, c * n + sn * t2, c * n - sn * t2):
+        left = ~seen
+        if not left.any():
+            break
+        seen[left] = _escapes(o[left], d[left], A, B, C, grid)
+    return seen
+
+
 def _components(nv: int, tri: np.ndarray) -> np.ndarray:
     r = np.concatenate([tri[:, 0], tri[:, 1], tri[:, 2]])
     c = np.concatenate([tri[:, 1], tri[:, 2], tri[:, 0]])
@@ -719,6 +842,11 @@ def cut_panels(cid: str, pos, nrm, tri, corner, prim, part, ids, wheel, marks=No
         g["cut"] = shell0 | (meets & out_of)[c0]
     for g in (regs if cut else []):
         poly = g["poly"]
+        # (a panel marked in the editor with no outline has no edge to cut along: its marked triangles go whole. Cutting
+        # it threw, and the packer left the whole car out: Kobina's G-Class, 7 Nov 2026)
+        if not len(poly):
+            g["added"] = 0
+            continue
         lo2, hi2 = poly.min(0) - 0.02, poly.max(0) + 0.02
         zlo, zhi = (-9.0, 9.0)
         if g["id"] <= 2:
@@ -1538,13 +1666,26 @@ def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_
         towards = (fn[:, 2] * np.sign(cen[:, 2]) < -0.5) & (np.abs(cen[:, 2]) < flank - 0.04)
         inside = (cen[:, 0] < cowl - 0.02) & (cen[:, 0] > deck + 0.04) & (cen[:, 1] > floor) & (cen[:, 1] < roof) & ((np.abs(cen[:, 2]) < w - 0.02) | towards)
         k = inside & ~np.isin(part, (GLASS, MIRROR)) & ~wt
+        # (but not the outside's: the box's corners took in a boxy car's pillars beside its rear screen, which then drew in
+        # the trim's colour, black triangles on a white G63 (Kobina, 7 Nov 2026). A face near the box's walls turned away
+        # from its middle that the outside shows (_seen_outside: a ray from it leaves the car unhindered) is the body's)
+        mid = np.array([(cowl + deck) / 2, (floor + roof) / 2, 0.0])
+        wall = np.minimum(np.minimum(cen[:, 0] - deck, cowl - cen[:, 0]), np.minimum(w - np.abs(cen[:, 2]), roof - cen[:, 1]))
+        cand = np.nonzero(k & (((cen - mid) * fn).sum(1) > 0) & (wall < 0.15) & (area > 0))[0]
+        if len(cand):
+            out = cand[_seen_outside(pos, tri, cen, fn, cand)]
+            k[out] = False
+            if len(out):
+                print(f"  {cid}: {len(out)} triangles in the cabin's box the outside shows ({area[out].sum():.2f} m2) left the body's")
         part[k] = TRIM
     # a taxi's wings: the paint of the four corners below the belt line, by triangle (a vertex between two colours would
     # blend them across the panel; cut_wings splits the triangles across their edges first)
     if nrm is not None:
         part[(part == PAINT) & _wing_zone(pos, nrm, tri, cab)[0]] = WINGS
     if ed is not None:
-        k = (ed != 255) & (ed != PAINT)
+        # (paint set in the editor too, over the cabin's trim: Kobina, 7 Nov 2026, "I should be able to fix these manually
+        # and the packer has to follow what I have done"; where a taxi's wings are, they stay its wings)
+        k = (ed != 255) & ~((ed == PAINT) & (part == WINGS))
         part[k] = ed[k]
     # (a cabin made of the paint's material, as the Range Rover's, the G-Class's and the Mini's whole insides are: the
     # paint's white stands for the body's colour, which the cabin does not take, so it drew white; it is the car's own
@@ -1555,6 +1696,13 @@ def classify(cid: str, pos, tri, corner, prim, prims, wheel, wmeta, ids=None, n_
         c = (col[other, :3] * area[other, None]).sum(0) / area[other].sum() if area[other].sum() > 0.3 else np.full(3, CABIN_GREY, np.float32)
         corner[own, :, :3] = c.astype(corner.dtype)
         print(f"  {cid}: its cabin of the paint's material ({area[own].sum():.1f} m2) in its trim's colour")
+    # (a part the editor set takes its usual colour, as the editor shows it (Kobina, 7 Nov 2026: "yes set it"); paint and
+    # police paint take theirs later, white and the livery)
+    if ed is not None:
+        for p, rgb in PART_COLOURS.items():
+            k = (ed == p) & (part == p)
+            if k.any():
+                corner[k, :, :3] = _lin(np.asarray(rgb, np.float64) / 255.0).astype(corner.dtype)
     return part, cab
 
 
@@ -1871,9 +2019,9 @@ def bike_tyres(pos, tri, wheel, wmeta, sides: int = TYRE_SIDES):
             np.array(C, np.uint8))
 
 
-def moto_plate(vpos, vpart):
-    """a motorbike's plate, the okada's (two lines, yellow: A_MOTO), under its tail lamp, facing back: (positions,
-    normals, atlas coordinates, triangles), or None"""
+def moto_plate(vpos, vpart, A_MOTO):
+    """a motorbike's plate, the okada's (two lines, blue: pack_models.py A_MOTO), under its tail lamp, facing back:
+    (positions, normals, atlas coordinates, triangles), or None"""
     t = vpos[vpart == TAIL]
     if not len(t):
         return None
@@ -1882,8 +2030,8 @@ def moto_plate(vpos, vpart):
     behind = (np.abs(vpos[:, 2]) < w / 2) & (np.abs(vpos[:, 1] - y) < h / 2)
     x = min(x, float(vpos[behind, 0].min())) - 0.005 if behind.any() else x - 0.005
     P = [(x, y + h / 2, -w / 2), (x, y + h / 2, w / 2), (x, y - h / 2, w / 2), (x, y - h / 2, -w / 2)]
-    # (from behind the bike's left (-z) is on the right: the plate's left edge, u 0, at +z)
-    UV = [(A_MOTO[2], A_MOTO[1]), (A_MOTO[0], A_MOTO[1]), (A_MOTO[0], A_MOTO[3]), (A_MOTO[2], A_MOTO[3])]
+    # (read from behind, the bike's left (-z) on the left: the plate's left edge, u 0, at -z)
+    UV = [(A_MOTO[0], A_MOTO[1]), (A_MOTO[2], A_MOTO[1]), (A_MOTO[2], A_MOTO[3]), (A_MOTO[0], A_MOTO[3])]
     return np.array(P, np.float32), np.tile(np.array([[-1.0, 0, 0]], np.float32), (4, 1)), np.array(UV, np.float32), np.array([(0, 2, 1), (0, 3, 2)], np.int64)
 
 
@@ -1919,9 +2067,13 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     pos, nrm, tri, corner, prim, prims = r["pos"], r["nrm"], r["tri"], r["corner"], r["prim"], r["prims"]
     # (a motorbike: its plate the okada's, behind, made below; no car's plates)
     bike = rec.get("role") == "moto"
-    # (Kobina's low-poly picks have no plates of their own: where the editor set none, its default places)
-    if plates is None and cid.startswith("lp-") and not bike:
+    # (Kobina's low-poly picks have no plates of their own: where the editor set none, its default places; none where
+    # numbers are stencilled on the body instead, the army's and the police armoured car's: tools/npc/police.py)
+    stn = police.stencils(cid)
+    if plates is None and cid.startswith("lp-") and not bike and not stn:
         plates = default_plates(pos)
+    if stn:
+        plates = None
     wheel, wmeta, part_t, cab, place = r["wheel"], r["wmeta"], r["part"], r["cab"], r["place"]
     # (a motorbike's wheels in its middle: it steers about its fork, not about a car's wheel's upright)
     if bike and wmeta:
@@ -2009,7 +2161,8 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
     if not base:
         vpos, wmeta = wheel_moves(cid, vpos, vwheel, wmeta)
     if plates and not base:
-        qp, qn, quv, qt = plate_quads(plates, atlas)
+        # (a police vehicle's: GP and a number, the police's tiles: tools/npc/police.py POLICE_PLATES)
+        qp, qn, quv, qt = plate_quads(plates, {**atlas, "white": atlas["police"]} if cid in police.POLICE_PLATES and "police" in atlas else atlas)
         n0 = len(vpos)
         vpos = np.concatenate([vpos, qp]); vnrm = np.concatenate([vnrm, qn]); vpart = np.concatenate([vpart, np.full(len(qp), PLATE, vpart.dtype)])
         vtri = np.concatenate([vtri.reshape(-1, 3), qt + n0])
@@ -2066,9 +2219,9 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
         uv = np.concatenate([uv, np.zeros((len(p), 2), np.float32) if u is None else u.astype(np.float32)])
         return n0
     if bike and not base:
-        mp = moto_plate(vpos, vpart)
+        mp = moto_plate(vpos, vpart, atlas["moto"])
         if mp is not None:
-            add(mp[0], mp[1], np.zeros(4, np.uint8), np.tile(np.array([244, 194, 20], np.uint8), (4, 1)), mp[2], None, mp[3])
+            add(mp[0], mp[1], np.zeros(4, np.uint8), np.tile(np.array(atlas["flat_moto"], np.uint8), (4, 1)), mp[2], None, mp[3])
     if pol and not base:
         b = police.bar(cid, vpos, vtri.reshape(-1, 3))
         if b is not None:
@@ -2076,12 +2229,13 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
             add(bp, bn, np.repeat(bt, 3), bc, t=np.arange(len(bp)).reshape(-1, 3))
             print(f"  {cid}: a light bar on its roof, {len(bp) // 3} triangles")
     n_body = len(vtri.reshape(-1, 3))
-    dec_v = (len(vpos), len(vpos))
-    if pol and not base:
-        d = police.decals(cid, vpos, vnrm, vtri.reshape(-1, 3), vpart, vpan)
+    dec_v, dec_mid = (len(vpos), len(vpos)), None
+    if (pol or stn) and not base:
+        d = police.decals(cid, vpos, vnrm, vtri.reshape(-1, 3), vpart, vpan, col)
         if d is not None:
-            dp, dn, duv, dc, dpan, dt = d
-            n0 = add(dp, dn, np.full(len(dp), POLICE_PAINT, np.uint8), dc, duv, dpan, dt)
+            dp, dn, duv, dc, dcm, dpt, dpan, dt = d
+            n0 = add(dp, dn, dpt, dc, duv, dpan, dt)
+            dec_mid = dcm
             dec_v = (n0, len(vpos))
             print(f"  {cid}: decals, {len(dt)} triangles")
     rd_ao = None
@@ -2122,6 +2276,10 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
            "idx": mtri.reshape(-1).astype(np.uint32), "col": col[keep_v], "ao": ao[keep_v],
            # (its wheels the near level's: they turn and steer as they do there)
            "wheel": vwheel[keep_v], "wmeta": wmeta}
+    # (the decals at the end: their middle level's colours, the cells blurred, stencils mixed into the body's colour)
+    if dec_mid is not None:
+        mid["col"] = mid["col"].copy()
+        mid["col"][len(keep_v) - len(dec_mid):] = dec_mid
     r1 = rider(cid, 1) if bike else None
     if r1 is not None:
         n0 = len(mid["pos"])
@@ -2149,7 +2307,7 @@ def pack(rec: dict, atlas: dict, base: bool = False) -> dict | None:
             "len": L, "wid": W, "hgt": H, "cabin": cabin} | ({"mats": mats} if mats else {}) | ({"off": 1} if edits().get(cid, {}).get("o") == 0 else {}) \
         | ({"panels": table} if table else {}) | ({"outlines": drawn} if drawn else {}) \
         | ({"steps": {k: st[k] for k in ("y", "x", "z", "sill", "back")}} if st else {}) | ({"grips": grip} if grip else {}) \
-        | ({"police": 1} if pol else {})
+        | ({"police": 1, "livery": [int(x) for x in police.LIVERY[cid]["paint"]]} if pol else {})
 
 
 def cars(atlas: dict) -> list[dict]:

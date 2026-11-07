@@ -59,6 +59,8 @@ export interface VehicleInfo {
   wheelRec: WheelRec | null;
   /** packed as left out of the game (src/npc/carEdits.ts `<id>:o`) */
   off: boolean;
+  /** a police vehicle's paint (sRGB 0-255; null: not one): what its paint and police paint are, always */
+  livery: number[] | null;
 }
 
 /** a car's wheels: the axles' x (front first), the radius, the front wheels' centre from the middle, whether they steer;
@@ -91,6 +93,7 @@ export const PARTS: readonly { id: number; name: string; hint: string; colour: s
   { id: 24, name: 'Taxi wing', hint: 'Paint, yellow on a taxi', colour: '#f2c418' },
   { id: 25, name: 'Police paint', hint: 'Paint in the vehicle\'s own colour, always: a police vehicle\'s dark blue, a police motorbike\'s white', colour: '#1f3c94' },
   { id: 20, name: 'Light bar lens', hint: 'A police light bar\'s red or blue lens: flashing on a third of them', colour: '#ff3ad0' },
+  { id: 21, name: 'Stencilled number', hint: 'Numbers painted on the body through a stencil (an army truck\'s, a police armoured car\'s): the atlas\'s mask over the body\'s colour', colour: '#e8e8e0' },
 ];
 /** the parts explorer's kinds (View's Parts: `explore.only`), a bit each */
 export const PART_CLASSES = [
@@ -198,7 +201,7 @@ function pack(root: string): Promise<Pack> {
         slot: m, name: rec.name, title: rec.title ?? `${rec.name[0].toUpperCase()}${rec.name.slice(1)} (built here)`, role: MODELS[r], roleIndex: r, built,
         len: rec.len ?? 0, wid: rec.wid ?? 0, hgt: rec.hgt ?? 0,
         weight: built ? (filled.has(rec.name) ? 0 : 1) : rec.weight ?? 1,
-        levels: [lv(0), lv(1), built ? lv(2) : null], wheels: !!rec.wheels?.[0], wheelRec: rec.wheels?.[0] ?? null, off: !!rec.off,
+        levels: [lv(0), lv(1), built ? lv(2) : null], wheels: !!rec.wheels?.[0], wheelRec: rec.wheels?.[0] ?? null, off: !!rec.off, livery: rec.livery ?? null,
       });
     });
     const cabin = cabinData(recs.map((x) => x?.name ?? ''), recs);
@@ -810,7 +813,7 @@ export class VehicleStage {
   private build(slot: number, base: Near['base'], len: number, moto: boolean, extra?: GeoOp, packed = false): Near {
     const e = packed ? null : this.editsBy.get(slot) ?? null, nSrc = e?.nSrc ?? base.idx.length / 3;
     const ops = extra ? [...(e?.ops ?? []), extra] : e?.ops ?? [];
-    const mesh0 = withWheelMoves(withMaterials(withWheels(withParts(applyOps(base, Math.min(nSrc, base.idx.length / 3), ops), e?.parts ?? null), e?.wheels ?? null), e?.mats ?? null), e?.moves ?? null);
+    const mesh0 = withWheelMoves(withMaterials(withWheels(withParts(applyOps(base, Math.min(nSrc, base.idx.length / 3), ops), e?.parts ?? null, this.p?.recs[slot]?.livery ?? null), e?.wheels ?? null), e?.mats ?? null), e?.moves ?? null);
     // (its panels as the packer will make them: the outlines' guess under the marks, src/editor/carPanels.ts)
     const outl = e?.outlines && Object.keys(e.outlines).length ? e.outlines : null;
     const mesh = outl || e?.marks ? withPanels(mesh0, e?.marks ?? null, outl ? panelGuess(mesh0, outl) : null) : mesh0;

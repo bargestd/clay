@@ -9,7 +9,7 @@ lengths (two bones, the elbow out and down, the knee forward and out, as his are
 Writes public/data/v1/npc/src/riders.npz (generated, not in git): per bike id and level (0 near, 1 middle) the corners
 of its rider's triangles in the vehicles' frame (x forward, y up, z the bike's right), in the arrays `<id>:<level>:p`
 (positions), `:n` (normals), `:c` (linear colour), `:a` (occlusion) and `:t` (part per triangle: 16 skin, 17 shirt, 18
-trousers, 19 helmet, 0 the shoes, as the okada's are, so the game takes the rider off the bike as it does the okada's:
+trousers, 19 helmet, 26 its visor (blender/npc/helmet.py), 0 the shoes, as the okada's are, so the game takes the rider off the bike as it does the okada's:
 src/game/draw.ts riderless). tools/npc/carpack.py puts them on the bikes. A police rider wears his uniform: a navy
 shirt the shader leaves as it is (src/npc/materials.ts keeps a shirt that is not white), dark trousers, a white helmet.
 Police personnel of their own come later (docs/worklog/police-vehicles-session.md).
@@ -24,6 +24,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accra_vehicles as av  # noqa: E402
+import helmet  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "public" / "data" / "v1" / "npc" / "src" / "riders.npz"
@@ -96,23 +97,8 @@ def rider_at(m: av.Mesh, L: int, j: dict):
     m.cap(R[-1], (0, 0, 1))
     m.style(av.SKIN, crease=60)
     m.tube([mv((-0.218, 0.0, 1.44)), mv((-0.20, 0.0, 1.525))], 0.052, 8 if hi else 6, caps=(False, False), up=(1, 0, 0))
-    hc, hr = av.M_HELMET
-    hc = mv(hc)
-    ax = av.norm((0.75, 0.0, -0.66))
-    fc = mv((-0.19, 0.0, 1.59))
-    i0 = m.mark()
-    rings = m.ellipsoid(fc, (0.098, 0.082, 0.118), ax, [28, 54, 80] if hi else [40, 80], 12 if hi else 6)
-    m.cap(rings[0], ax)
-    m.outward(i0, fc)
-    m.style(av.HELMET, WHITE_HELMET if police else None, crease=60)
-    th = [68, 82, 97, 113, 130, 148, 165] if hi else [68, 92, 118, 148]
-    rings = m.ellipsoid(hc, hr, ax, th, 16 if hi else 8)
-    m.cap(rings[-1], av.mul(ax, -1))
-    i0 = m.mark()
-    m.loft([rings[0], [av.lerp3(p, fc, 0.30) for p in rings[0]]])
-    m.facing(i0, ax)
-    if hi:
-        m.bar(mv((-0.092, 0.0, 1.672)), mv((-0.022, 0.0, 1.652)), 0.15, 0.012, up=(0.27, 0.0, 0.96))
+    # the helmet: Kobina's full-face one (blender/npc/helmet.py), white on a police rider
+    helmet.put(m, L, mv(av.M_HELMET[0]), WHITE_HELMET if police else None)
     # arms: the shoulder with the trunk, the hand on the grip, the elbow out and down as the okada rider's
     i0 = m.mark()
     Sh = v3(SH) + T

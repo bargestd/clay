@@ -34,6 +34,7 @@
 // corners' count, the corners (id, corner), and the transform's twelve numbers or the place's three; for edge its lines'
 // count and per line two points; for unedge the count and the lines' places; for shape its triangles' count and per
 // triangle its face, its point (id, weight, weight) and its corners' places (nine numbers)].
+import partColours from '../npc/partColours.json';
 import * as THREE from 'three';
 
 export const OP = { MOVE: 1, DELETE: 2, SPLIT: 3, FLIP: 4, ADD: 5, VMOVE: 6, VSET: 7, EDGE: 8, UNEDGE: 9, BACK: 10, SHAPE: 11 } as const;
@@ -228,6 +229,18 @@ export function applyOps(base: MeshArrays, nSrc: number, ops: readonly GeoOp[]):
           // blend across it)
           const pa = pm[d0 * 2], pb = pm[(d0 + 1) * 2], pc = pm[(d0 + 2) * 2], part = pb === pc ? pb : pa;
           for (let c = 0; c < 3; c++) pm[(d0 + c) * 2] = part;
+          // (and flat, in one colour: that corner's. Each corner its own point's normal and colour, a face joining a
+          // window's frame, its glass and the cabin drew a gradient across it: Kobina, 7 Nov 2026. The packer does the
+          // same: tools/npc/carpack.py apply_ops)
+          const k = d0 + (pb === pc ? 1 : 0);
+          const ax = pos[(d0 + 1) * 3] - pos[d0 * 3], ay = pos[(d0 + 1) * 3 + 1] - pos[d0 * 3 + 1], az = pos[(d0 + 1) * 3 + 2] - pos[d0 * 3 + 2];
+          const bx = pos[(d0 + 2) * 3] - pos[d0 * 3], by = pos[(d0 + 2) * 3 + 1] - pos[d0 * 3 + 1], bz = pos[(d0 + 2) * 3 + 2] - pos[d0 * 3 + 2];
+          n.set(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+          if (n.lengthSq() > 1e-20) {
+            n.normalize().multiplyScalar(127);
+            for (let c = 0; c < 3; c++) { nrm[(d0 + c) * 3] = Math.round(n.x); nrm[(d0 + c) * 3 + 1] = Math.round(n.y); nrm[(d0 + c) * 3 + 2] = Math.round(n.z); }
+          }
+          for (let c = 0; c < 3; c++) if (d0 + c !== k) for (let q = 0; q < 4; q++) col[(d0 + c) * 4 + q] = col[k * 4 + q];
         }
         alive[nIds] = ok ? 1 : 0;
         face[nIds++] = gi * 4096 + x.f;
@@ -388,7 +401,11 @@ export function applyOps(base: MeshArrays, nSrc: number, ops: readonly GeoOp[]):
 
 /** parts set by id (255: as packed), each such triangle on vertices of its own with its new part (its wheel's marks
  *  kept) and its colour as the packer sets it for that part (white under paint, dark tyres) */
-export function withParts(m: CarMesh, parts: Uint8Array | null): CarMesh {
+/** a part's usual colour (sRGB), which a surface made that part takes (src/npc/partColours.json: the packer reads it too) */
+const PART_COLOUR = new Map(Object.entries(partColours).filter(([k]) => k !== '_').map(([k, v]) => [Number(k), v as number[]]));
+const WHITE = [255, 255, 255];
+
+export function withParts(m: CarMesh, parts: Uint8Array | null, livery: readonly number[] | null = null): CarMesh {
   if (!parts) return m;
   const list: number[] = [];
   for (let k = 0; k < m.id.length; k++) { const t = m.id[k]; if (t >= 0 && t < parts.length && parts[t] !== 255) list.push(k); }
@@ -407,10 +424,14 @@ export function withParts(m: CarMesh, parts: Uint8Array | null): CarMesh {
       const v = m.idx[k * 3 + c], d = nv + j * 3 + c;
       for (let q = 0; q < 3; q++) { pos[d * 3 + q] = pos[v * 3 + q]; nrm[d * 3 + q] = nrm[v * 3 + q]; }
       for (let q = 0; q < 4; q++) col[d * 4 + q] = col[v * 4 + q];
-      pm[d * 2] = (pm[v * 2] & 0xe0) | p; pm[d * 2 + 1] = pm[v * 2 + 1];
+      // (a part set takes the colour that goes with it, whatever the surface was (Kobina, 7 Nov 2026: "why does it not
+      // just change to what I make it"): paint white, which the shader multiplies by the car's paint; a police vehicle's
+      // paint and police paint its livery, as tools/npc/police.py repaint packs them; rubber dark)
+      const q = livery && (p === 1 || p === 24 || p === 25) ? 25 : p;
+      pm[d * 2] = (pm[v * 2] & 0xe0) | q; pm[d * 2 + 1] = pm[v * 2 + 1];
       if (uv) { uv[d * 2] = uv[v * 2]; uv[d * 2 + 1] = uv[v * 2 + 1]; }
-      if (p === 1 || p === 24) { col[d * 4] = col[d * 4 + 1] = col[d * 4 + 2] = 255; }
-      else if (p === 5) for (let q = 0; q < 3; q++) col[d * 4 + q] = Math.min(col[d * 4 + q], 34);
+      const usual = q === 25 && livery ? livery : p === 1 || p === 24 ? WHITE : PART_COLOUR.get(p);
+      if (usual) { col[d * 4] = usual[0]; col[d * 4 + 1] = usual[1]; col[d * 4 + 2] = usual[2]; }
       idx[k * 3 + c] = d;
     }
   });

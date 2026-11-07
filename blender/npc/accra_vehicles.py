@@ -19,7 +19,8 @@ What is in the file
   occlusion, 1 open, 0.35 in the deepest cavity), TEXCOORD_1.x = part id. TEXCOORD_0 is zeros.
 - Part ids (src/npc/materials.ts shades by them): 0 base (keeps its colour), 1 paint (white here, the game multiplies in
   the vehicle's colour), 2 metal, 3 glass, 5 rubber, 6 plastic, 7 head lamps, 8 tail lamps, 16 skin, 17 shirt (white
-  here, tinted per rider), 18 trousers, 19 helmet.
+  here, tinted per rider), 18 trousers, 19 helmet, 26 the helmet's visor (Kobina's full-face helmet since 7 Nov 2026:
+  blender/npc/helmet.py).
 - Triangle ceilings: 9,000 / 1,500 / 220 for the trotro's three levels, 6,500 / 1,300 / 180 for the okada's.
 
 How it is made
@@ -1131,24 +1132,10 @@ def rider(m: Mesh, L: int):
     m.cap(R[-1], (0, 0, 1))
     m.style(SKIN, crease=60)
     m.tube([(-0.218, 0.0, 1.44), (-0.20, 0.0, 1.525)], 0.052, 8 if hi else 6, caps=(False, False), up=(1, 0, 0))
-    # the face: the front of the head, inside the helmet's opening
-    hc, hr = M_HELMET
-    ax = norm((0.75, 0.0, -0.66))
-    fc = (-0.19, 0.0, 1.59)
-    i0 = m.mark()
-    rings = m.ellipsoid(fc, (0.098, 0.082, 0.118), ax, [28, 54, 80] if hi else [40, 80], 12 if hi else 6)
-    m.cap(rings[0], ax)
-    m.outward(i0, fc)
-    # the open-face helmet: everything but a round opening over the face and neck
-    m.style(HELMET, crease=60)
-    th = [68, 82, 97, 113, 130, 148, 165] if hi else [68, 92, 118, 148]
-    rings = m.ellipsoid(hc, hr, ax, th, 16 if hi else 8)
-    m.cap(rings[-1], mul(ax, -1))
-    i0 = m.mark()
-    m.loft([rings[0], [lerp3(p, fc, 0.30) for p in rings[0]]])
-    m.facing(i0, ax)
-    if hi:
-        m.bar((-0.092, 0.0, 1.672), (-0.022, 0.0, 1.652), 0.15, 0.012, up=(0.27, 0.0, 0.96))   # peak
+    # the helmet: Kobina's full-face one (blender/npc/helmet.py, 7 Nov 2026), glossy paint and a dark visor over the face
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import helmet
+    helmet.put(m, L, M_HELMET[0])
     # arms
     i0 = m.mark()
     Sh, El, Wr = (-0.232, 0.180, 1.345), (-0.015, 0.262, 1.13), (0.205, 0.338, 1.078)

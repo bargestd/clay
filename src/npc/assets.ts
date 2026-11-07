@@ -57,6 +57,9 @@ export interface VehiclesJson {
     grips?: { wheel?: number[]; doors?: number[][] };
     /** a police vehicle (tools/npc/police.py: Quality.lifePolice) */
     police?: number;
+    /** a police vehicle's paint (sRGB, 0-255): its police paint's colour (part 25), which the editor gives a surface made
+     *  police paint or paint (src/editor/carMesh.ts withParts) as the packer does */
+    livery?: number[];
     /** a bicycle's (tools/npc/bikes.py; the role `bicycle`, which the street never spawns: the game's alone): the head
      *  tube's axis, the cranks, the rider's places */
     bike?: BikeJson;

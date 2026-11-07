@@ -161,7 +161,7 @@ export const LOOK_PARTS = /* glsl */ `
         {
           float lH1 = fract(lM.x * 0.0001373 + lKind * 0.3183), lH2 = fract(lM.x * 0.00009173 + lKind * 0.618);
           bool lCom = lRole > 3.5 && lRole < 6.5;                  // trotro, lorry, bus
-          if ((P > 0.5 && P < 1.5) || P > 23.5) {
+          if ((P > 0.5 && P < 1.5) || (P > 23.5 && P < 25.5)) {
             // paint: about half the private cars metallic; a coat crisp on most, duller on one in five (older) and on
             // the vehicles that work for a living; the road's dust low on the body takes the coat's shine
             vec4 lPf = uPaintFin[lMk];
@@ -188,6 +188,9 @@ export const LOOK_PARTS = /* glsl */ `
             lCoat = 1.0; lCoatR = 0.02; lIn = 3.0; lFlake = -1.0 - (P < 4.5 ? 2.0 : P > 12.5 ? 3.0 : P < 7.5 ? 0.0 : 1.0) - 4.0 * float(lMk);
           }
           else if (P > 8.5 && P < 9.5) { c = vec3(0.62, 0.64, 0.66); rough = 0.02; metal = 1.0; }   // mirror glass
+          // a rider's helmet (blender/npc/helmet.py): the shell a glossy paint under a clear coat, the visor glass
+          else if (P > 18.5 && P < 19.5) { lCoat = 1.0; lCoatR = 0.035; rough = 0.38; lIn = 2.3; }
+          else if (P > 25.5 && P < 26.5) { rough = 0.02; lCoat = 1.0; lCoatR = 0.015; lIn = 3.5; }
           else if (P > 9.5 && P < 12.5) {
             // the cabin: trim, seats, the dash and the wheel, lit by the sun only through the glass
             rough = P < 10.5 ? 0.85 : P < 11.5 ? 0.92 : 0.55;

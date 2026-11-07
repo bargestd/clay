@@ -8,6 +8,12 @@ built from that commit's sources; the other sessions' hunks in quality.ts, ATTRI
 ped.rs stay in the working tree). The live pack before this session is kept in `models/police-backup/live-before`
 (npc/vehicles*, cars/cars.json): copy those back to undo.
 
+Second commit, 7 Nov 2026 afternoon (on Kobina's "commit"; the one after a8ec791, own files only): plates (GP, the
+stencilled numbers, the blue motorbike plate, rare CD and GV), his helmet on every rider, and the editor and packer
+fixes below (the G-Class left out, packed kinds b/l, Close on any three corners and Select common sibling vertex, the
+cabin box's outside faces, paint edits followed, added triangles flat, parts' usual colours, the livery, materials
+setting parts). Backups of the live pack at each step in `models/police-backup/` (before-gclass-fix, before-cabin-fix).
+
 **Police personnel come later** (Kobina, 7 Nov 2026: "in future we'll add police personnel"). Until then the police
 cars are driven by the street's ordinary drivers (src/npc/driver.ts) and the police motorbike carries the okada's
 rider in a police uniform's colours (navy shirt, dark trousers, white helmet: blender/npc/riders.py). When police people
@@ -126,6 +132,70 @@ Bench flight: not run (Playwright)
 Not measured: the frame on any preset; phones' uniform limits
 ```
 
+## Plates (7 Nov 2026, later; live, uncommitted)
+
+Kobina: police vehicles carry no ordinary plates, "just GP and a number"; army vehicles and the police armoured car have
+"just numbers written with grunge stencil text"; motorbike plates are blue (his picture of Ghana's plate kinds); add the
+diplomats' red and the government's green plates, rare.
+
+- Atlas (pack_models.py build_atlas): police plates "GP nnnn" (black on white) at A_POLICE (0.5, 0.375), four tiles two by
+  two as the white and yellow ones, low in the atlas so the shader never swaps them; diplomatic "CD nnn nn" (white on red)
+  at A_CD (0, 0.8125) and government "GV nnn-nn" (white on teal) at A_GV (0, 0.6875), the flag box at the right as on
+  his picture; the motorbike's plate blue, two lines ("M-21-GR", a ring, "618", flag and GH) at a new A_MOTO on a blue
+  field (the okada's moves with it at pack time). New stroke glyphs P, C, D, V.
+- Shader (materials.ts): a private vehicle's white plate becomes a diplomat's on PLATE_CD 1.2% and the government's on
+  PLATE_GV 2.5% of vehicles (by the record's colour word), a step left of the white tiles; taxis stay yellow.
+- carpack: POLICE_PLATES (the saloon, the pickup and Vladek's two police vans) use the GP tiles; the motorbikes' plate
+  is the blue one; the armoured car and the Ural get no plates but stencilled numbers (police.py STENCILS: front and
+  back, decals as the lettering is), part 21 STENCIL. A stencil's cell is a mask (white on black, DIN Condensed Bold
+  with the stencil's bridges cut and paint worn in blotches and specks): the near shader mixes STENCIL_INK (0.78 linear)
+  over the body's own colour by the mask, the middle level has the mix baked into its vertex colours. Armoured: "GP
+  2084" on the lower front panel and the left rear door; Ural: "48 517" on the front bumper (inboard of its lamp) and
+  the tailgate's plank.
+- Atlas 79 -> 128 kB. No new draw, program or texture; one branch more per plate vertex and per textured pixel.
+- Checked in Blender renders of the live pack (plate swaps forced on two cars to check the tiles); not seen in the game.
+
+## Riders' helmets (7 Nov 2026, later; live, uncommitted)
+
+Kobina: "time to upgrade the helmet of the motor riders ... models/helmet.obj ... beat it down the more and add the
+glass and glossy paint material"; then, of my first fit: "too wide on either side", to look like his Maya picture of it.
+
+- blender/npc/helmet.py: his full-face helmet (2,832 triangles, a shell and a visor material; models/helmet.obj is
+  git-ignored like every source model) put on every motorbike rider in place of the open-face ellipsoid helmet and the
+  face it framed: the okada's (accra_vehicles.py rider(), so accra_vehicles.glb was rebuilt; the old one is kept in
+  models/police-backup/accra_vehicles-before-helmet.glb) and the ARCADE bikes' (riders.py; riders.npz rebuilt, old in
+  models/police-backup/riders-before-helmet.npz). Reshaped first (_shape): the source runs 1.5 times its width front to
+  back and narrows to a point behind; it is drawn in (SHORTEN 0.72 behind the head, 0.88 ahead, 0.95 up and down) and
+  its back filled out towards a rounded box (a super-ellipsoid, ROUND_N 2.6, ROUND_FILL 0.95), never in, the neck's
+  opening left: 0.32 x 0.26 x 0.32 m. Then reduced (Blender's collapse, symmetric): about 295 triangles near, 180 middle.
+  Sized 0.262 m across (WIDTH); the head's middle at the okada rider's M_HELMET centre.
+- Parts: the shell is the helmet part (19), the visor a new part 26 (VISOR). materials.ts: helmet rough 0.22, visor
+  0.04; vehicleLook.ts (High/Ultra): the shell a glossy paint under a clear coat (lCoat 1, lCoatR 0.035), the visor glass
+  (lIn 3.5); the paint and bowed-panel tests now stop at part 25 so the visor is not paint. src/game/draw.ts: the visor
+  is the rider's (riderless) and the thrown helmet's (helmetOf) with the shell.
+- The far level (moto_l2: the rider as boxes) is unchanged. The okada's near level 4,195 triangles (was 4,196), middle
+  1,300; the ARCADE riders 1,315 near (was 1,272), 458 middle (was 440).
+- Seen in Blender (Workbench: colours, not the finish). The glossy coat and the glass are not seen in the game yet.
+
+## The G-Class left out of the pack (7 Nov 2026, 06:10; live, uncommitted)
+
+Kobina packed from the editor at 06:00 and "one of the g wagons I packed is no more in the list". It was the Sketchfab
+`mercedes-benz-g-class-w263` (the low-poly `lp-mercedes-amg-g63` stayed). He had designated panels on it in the editor
+(`:b` marks: the left front door, both bumpers), and it has no outlines (no panels.json entry). `cut_panels` gave those
+marked panels an empty outline, the first loop skipped them, the cutting loop did not: `poly.min` threw on the empty
+array, and `carpack.cars` caught it and left the car out ("one bad file does not stop the others"), so the pack still
+ended well. Broken since 2d943b8 (30 Oct), first hit now. Fixed in `tools/npc/carpack.py` (a marked panel with no
+outline is not cut; its marked triangles go whole, sealed: 152 triangles), and repacked with
+`pack_models.py --vehicles --edits=f0179e75` (the hash his 06:00 pack had, the same as world.json's then). 43 models;
+the 06:00 pack is in `models/police-backup/before-gclass-fix`. Seen in data only (the model list, its panels: 745
+vertices of the left door, all on the left), not in the viewer.
+
+Then, on his yes: `src/npc/carEdits.ts` PACKED_KINDS gains `b` (panel marks) and `l` (outlines), which the packer reads
+(carpack `edited_panels`, `panel_specs`) and the hash left out, so the viewer never asked for a pack after panels were
+designated or outlined. That changes every hash, so the vehicles were packed again with the new one (8d41334f, 06:14;
+world.json unchanged during it). Checked in the editor on his dev server (:5173): `editsHash()` 8d41334f, the pack's
+the same, 43 models with the G-Class.
+
 ## Open
 
 1. The dirt bike for the police motorbike: capture it from the Sketchfab viewer (it is not in the Ultimate Pack's
@@ -134,3 +204,111 @@ Not measured: the frame on any preset; phones' uniform limits
    left `__ab` in no file: port jamprof's variant loop to javascript_tool, groups `g.off` for the seven slots).
 3. The game's driving of the new motorbikes (the player on them, ride.rs seat/grips) was not tried.
 4. Police people (above).
+
+## Close on vertices, and Select common sibling vertex (7 Nov 2026, 06:30; uncommitted)
+
+Kobina: Close (the car editor's vertices and edges: two edges that meet closed into a triangle) "doesn't seem to work for
+me ... selecting both doesn't show me the `close` context menu option"; asked for "select common sibling vertex" after
+two vertices are selected, and "close should work if all 3 vertices of 2 edges with a common connected vertex are
+selected" ("if it currently for edges only, let's make it work for nodes too").
+
+Why it did not show: Close was offered only for exactly two edges and no vertices; vertices never qualified. A second
+cause where edges look as if they meet: corners weld into one vertex only within 0.02 mm (carTopo Welder), so a seam
+in a model leaves two vertices a hair apart, and nothing joins the two far ends.
+
+- `src/editor/carTopo.ts`: `siblings(T, p, q)` (joined to both by edges seen, else hidden ones too; a triangle without
+  a face first, then the nearest to their middle), `nearMiss` (an edge of each ending within 2 mm at two vertices),
+  `noSiblingWhy`, `closeVertices(T, vs, eye)` (three corners, two pairs joined by edges: closeTriangle on those two;
+  else why, naming a near miss in mm).
+- `src/editor/ui/VehiclesLibrary.tsx`: Close for two edges or any selection of three corners (vertices, edge and
+  vertex); two vertices alone: Close shown greyed with why, and "Select common sibling vertex" (right-click) / "Common
+  vertex" (Edit panel) adds the joining vertex. Help rows updated.
+- Checked: tsc clean; carTopo on hand-made meshes in the pane (sibling found; three corners close as the two edges do,
+  any order; a 0.05 mm split corner reported for both; one edge only and closed already refused). Not clicked through
+  in the window (the pane was hidden, the page starved). Editor only: not in the shipped game, no frame cost.
+
+Then (06:45), Kobina: the sibling selected, all three selected, Close greyed: "it says the triangle will lie over a face
+there". Cause: `siblings` took the nearest of the vertices joined to both to the middle of the two; around a gap the two
+ends share its corner and a vertex of the surface behind it, and where the corner is near one end the one behind is
+nearer the middle, and its triangle lies over the faces between. Reproduced on a hand-made mesh (a sliver gap p-r-q, r
+near p; x behind it): by distance x, Close "would lie over a face there". Now `siblings` ranks by `fills` (not there
+already, not over a face) first, then edges with a face on one side at most (a gap's rim) before those with faces on both,
+then distance: r, and Close closes it; with x lifted 5 cm off the plane (where the over-a-face test cannot see it) r
+still first. The status line says when the vertex picked fills no gap.
+
+Then (07:00), Kobina: "even if triangle will lie on face allow closing. if I want to. this should be a free editing
+tool; if it doesn't work I will undo". `closeTriangle` no longer refuses a triangle over a face; it returns `over`, and
+the status line and the undo step's label say "closed over a face". Refused still, as there is no triangle to make: the
+face is there already, the edges lie in a line, they do not meet / one edge only. (The Line tool's own closing of a
+triangle as a line is drawn still skips one over a face: it is not asked for there.) Checked on the hand-made mesh: the
+triangle over the faces closes (over: true), the gap's closes (over: false), in a line and closed already refused.
+
+Then (07:10), on his "Yes, any three": `closeVertices` closes any three corners, joined by edges or not (two pairs with
+edges: closeTriangle as before; else the face over the three by loopFace, its sides edges with it, turned by an open
+edge of theirs else to the eye). Refused only: the face there already, the three in a line. A corner that is two
+vertices a hair apart no longer refuses: the status line notes it (Merge to join it). Help row and the Edit panel's
+tooltip say so. Checked on hand-made meshes: no edges and one edge close; the split corner closes with its note; in a
+line and closed already refused.
+
+## Black triangles after packing, paint edits, added triangles' gradient (7 Nov 2026, 13:30-14:30; live, uncommitted)
+
+Kobina: black triangles beside the G63's rear window after packing ("happens to a number of vehicles in random places
+after packing"); "manually changing it to car paint does nothing", "not ... even in the vehicle editor preview"; then
+"sometimes I get this gradient kind of thing when I put triangles where they are missing. I should be able to fix these
+manually and the packer has to follow what I have done."
+
+- Cause of the black: carpack `classify` takes every face inside the cabin's box (from the glass) as the cabin's
+  (TRIM); since 82fa7a7 (5 Nov) a cabin of the paint's material is coloured the trim's colour (dark) in `corner`. The
+  box's corners took in outside faces: the G63's D-pillar faces beside the rear screen, the Golf's whole C-pillars, the
+  police saloon's, the Escalade's, a van's windscreen surround. Fixed: `_seen_outside` (a face near the box's walls,
+  turned away from its middle, from which a ray along its normal or leaning 35° leaves the car crossing nothing, the
+  glass counted) is the body's. Checked on drawings of the pack, before/after (models/police-backup/g63-before-after.png)
+  and magenta sheets of 11 cars: every face it frees is on the outside.
+- Why paint did nothing: the packer re-applied the editor's parts over the cabin's trim except paint (kept for a taxi's
+  wings), and the trim colour is baked into the vertices of the copy the editor edits; paint multiplies the body's colour
+  by the vertex colour (materials.ts `c *= paint`), so a repainted face drew dark and glossy. Now paint set in the editor
+  wins too (not over a taxi's wings), and is not given the trim's colour. Consequence shown to Kobina: the G63's own paint
+  edits cover its dash, console, boot floor and walls (203 triangles, models/police-backup/g63-cabin-paint.png): they draw
+  in the body's colour now; set them to trim if not meant.
+- The gradient: an added triangle's corners each took their own point's normal and colour (carMesh.ts `point`, carpack
+  `apply_ops`), so a face joining a window's frame, its glass and the cabin shaded across. Now flat (its own normal) and
+  one colour and material (the point whose part it takes), in the editor and the packer alike. Checked: the Golf's,
+  Escalade's and G63's added triangles all flat and one colour.
+- Pack time: the ray test first took the pack from 28 s to 104 s; chunked by the box of each stretch (30 cm, then 15 cm),
+  a 10 cm grid of triangles, and a disk cache of results (models/cache/outside, by a hash of the car's triangles and the
+  faces asked about, newest 400 kept): full pack 29.8 s cold, 27.2 s warm. Same counts throughout (20 on the G63, 140 on
+  the Golf ...).
+- Backups: models/police-backup/before-cabin-fix (the pack before). Live pack edits hash 72087995 (his edits at 14:20).
+- Not seen in the editor or the game by me: drawings from the packed data only.
+
+## Parts set in the editor take their colour; police paint is the livery (7 Nov 2026, 14:40; live, uncommitted)
+
+Kobina, on the police saloon's white strip between its windows: "why is it that me changing the type of piece/triangle
+to paint or police paint not change the color to match the vehicle's color. even manually setting the color does
+nothing ... why does it not just change to what I make it"; "why are multiplying color instead of just setting the
+material?"; "this should be a fix applicable to all vehicles".
+
+- Why: a part set kept the surface's own vertex colour. Paint is the car's paint times the vertex colour (one mesh drawn
+  in every car's colour, the packer making paint's vertices white); police paint (25) is the vertex colour itself, made
+  the livery by tools/npc/police.py repaint, which took only parts 1 and 24: a surface made police paint kept the
+  source's white, in the editor (carMesh withParts set white for 1/24 only) and the pack. A colour picked in the Look
+  panel is skipped on paint parts by the shader (materials.ts: "paint keeps the vehicle's colour"); the panel makes a
+  painted selection its own colour (part 0) first, but only for parts 1/24 and only where the selection was one part.
+- Fixed: repaint takes part 25 too; vehicles.json carries a police model's `livery` (sRGB); withParts gives 25, and on a
+  police vehicle 1/24 too (as 25), the livery, as the pack does; Body colour on a police car is its livery. A colour
+  picked on any car makes every paint, wings or police-paint surface of the selection its own colour, surface by
+  surface (several parts at once too). The shader is unchanged (no game cost).
+- Checked: the pack's police paint vertices on the saloon, armoured car and motorbike all the livery (decal edges aside);
+  the saloon drawn from the pack, no white left. Not seen in the editor (reload it).
+- Open, asked: whether "Make it" plastic / chrome / trim should also set those parts' usual colour.
+
+Then (15:00), on his "yes set it. also when I change a parts material and color in the material panel, set it too":
+- `src/npc/partColours.json`: each part's usual colour (sRGB): chrome, plastic, rubber the material library's; lamps their
+  lenses' (the shader's lensOf keeps the face's own colour unless it is dark: a lamp made of a white face drew a white
+  lens); a fog lamp dark (white ahead, red behind by the shader); cabin trim dark grey. Read by carMesh.ts withParts and
+  carpack classify (after the cabin's trim colouring, for the triangles the editor set that part).
+- Make it (menu, panel, parts brush) gives up a surface's own look in the same step, so the part's look shows.
+- The Look panel: a library material picked makes the selection the part it is (metals chrome, plastics and grilles
+  plastic, rubber rubber; paints, leathers, fabrics, wood, Standard its own colour, part 0; glass glass as before).
+- Checked: the police saloon's edited chrome and plastic pack in their usual colours (225 and 84 vertices); the rest as
+  the model has them. Repacked live. Not seen in the editor.

@@ -36,7 +36,7 @@ import {
   type CarEdits, type CarLook, type GizmoDone, type Snap, type VehicleInfo, type WheelRec,
 } from '../vehiclePreview';
 import { OP, PLATE_H, PLATE_W, idsAfter, idsOfRuns, opsArray, opsFrom, platesArray, platesFrom, platesFromModel, runsOf, type GeoOp, type Plate } from '../carMesh';
-import { closeTriangle, collapse, connect, deleteEdges, edgeThrough, edgesOn, facesOn, splitEdgeAt, vpos, type Topo } from '../carTopo';
+import { closeTriangle, closeVertices, collapse, connect, deleteEdges, edgeThrough, edgesOn, facesOn, fills, noSiblingWhy, siblings, splitEdgeAt, vpos, type Topo } from '../carTopo';
 import { flatRegion, imprint, normalOf, planeOf, polygon, pushPull, rayPlane, rectangle, rimOf, standing, type Plane } from '../carShapes';
 import { ARROW as NODE_ARROW, NODE_CURSOR } from '../handleHover';
 import { pointerCursor } from '../pathCursor';
@@ -777,9 +777,12 @@ function Window({ slot }: { slot: number }) {
     const cur = parts ? parts.slice() : new Uint8Array(Math.max(nSrc, nIds)).fill(255);
     let n = 0;
     for (const x of ids) if (x < cur.length && cur[x] !== (part ?? 255)) { cur[x] = part ?? 255; n++; }
-    if (!n) return;
+    // (made a part, a surface takes that part's look: its colour (src/npc/partColours.json) and finish, any look of its
+    // own given up, in the same step (Kobina, 7 Nov 2026: "yes set it"))
+    const looked = part !== null && !!matOf && ids.some((x) => x < matOf.length && matOf[x] !== 255 && matOf[x] !== 0);
+    if (!n && !looked) return;
     const out = partsRuns(cur, nSrc);
-    if (out.length) setDataStep(CARS, partsKey(id), out, label); else resetKey(partsKey(id), label);
+    setKeys({ [partsKey(id)]: out.length ? out : undefined, ...(looked ? { [useKey(id)]: matRuns(ids, 0) } : {}) }, label);
   };
   /** the surfaces `ids` given material `slot` (0: the part's own) */
   const matRuns = (ids: readonly number[], slot: number, from: Uint8Array | null = matOf) => {
@@ -893,17 +896,60 @@ function Window({ slot }: { slot: number }) {
     setVsel([p3(mid.divideScalar(vs.length))]);
     setEsel([]);
   };
-  /** two edges selected that meet: what closing them into a triangle makes, or why it cannot (null: not two edges) */
+  /** how many corners the selection has: its vertices and its edges' ends, each once */
+  const cornersOf = (V: readonly P3[], Es: readonly [P3, P3][]) => {
+    const out: P3[] = [];
+    for (const q of [...V, ...Es.flat()]) if (!out.some((x) => same3(x, q))) out.push(q);
+    return out.length;
+  };
+  /** a selection Close can make a triangle of: two edges, or three corners (two edges' ends, an edge and a vertex, three
+   *  vertices: Kobina, 7 Nov 2026, "close should work if all 3 vertices of 2 edges with a common connected vertex are
+   *  selected", then any three, joined by edges or not) */
+  const closeable = (V: readonly P3[], Es: readonly [P3, P3][]) => (Es.length === 2 && !V.length) || cornersOf(V, Es) === 3;
+  /** what closing the selection into a triangle makes, or why it cannot (null: not a selection Close is for; two vertices
+   *  alone: why not, the vertex joining them wanted too) */
   const closing = (V: readonly P3[] = vsel, Es: readonly [P3, P3][] = esel) => {
     const st = stage.current, T = st?.topo();
-    if (!st || !T || V.length || Es.length !== 2) return null;
+    if (!st || !T) return null;
+    if (V.length === 2 && !Es.length) {
+      const r = resolvePath(T, V, Es);
+      if (r.vs.length !== 2) return { why: 'Select two vertices' };
+      return { why: siblings(T, r.vs[0], r.vs[1]).length ? 'Select the vertex joining them too (Select common sibling vertex), then Close' : noSiblingWhy(T, r.vs[0], r.vs[1]) };
+    }
+    if (!closeable(V, Es)) return null;
     const r = resolvePath(T, V, Es);
-    return r.es.length === 2 ? closeTriangle(T, r.es[0], r.es[1], st.eye()) : { why: 'Select two edges that meet' };
+    if (Es.length === 2 && !V.length) return r.es.length === 2 ? closeTriangle(T, r.es[0], r.es[1], st.eye()) : { why: 'Select two edges that meet' };
+    return closeVertices(T, pathVerts(T, r), st.eye());
+  };
+  /** of two vertices selected, the vertex joined to both by edges (null: not two vertices) */
+  const siblingOf = (V: readonly P3[] = vsel, Es: readonly [P3, P3][] = esel): { at: P3; of: number; fill: boolean } | { why: string } | null => {
+    const T = stage.current?.topo();
+    if (!T || V.length !== 2 || Es.length) return null;
+    const r = resolvePath(T, V, Es);
+    if (r.vs.length !== 2) return { why: 'Select two vertices' };
+    const s = siblings(T, r.vs[0], r.vs[1]);
+    return s.length ? { at: p3(vpos(T, s[0])), of: s.length, fill: fills(T, r.vs[0], r.vs[1], s[0]) } : { why: noSiblingWhy(T, r.vs[0], r.vs[1]) };
+  };
+  /** the vertex joined to both selected too (Kobina, 7 Nov 2026: "select common sibling vertex"): the three corners,
+   *  for Close */
+  const selectSibling = (V: readonly P3[] = vsel, Es: readonly [P3, P3][] = esel) => {
+    const s = siblingOf(V, Es);
+    if (!s) return;
+    if ('why' in s) { status(`${title}: ${s.why}`); return; }
+    setVsel([...V, s.at]);
+    setEsel([]);
+    setSel([]);
+    setPlateSel(null);
+    status(`${title}: ${s.of > 1 ? `of the ${s.of} vertices joined to both, the one at the gap` : 'the vertex joined to both'} selected: ${s.fill ? 'Close makes the triangle' : 'but no triangle on them fills a gap (Close says why)'}`);
   };
   /** the two edges closed into a triangle: the edge between their far ends and the face (one undo step) */
   const closePath = (V: readonly P3[] = vsel, Es: readonly [P3, P3][] = esel) => {
     const c = closing(V, Es);
-    if (c && 'ops' in c) addOps(c.ops, `${title}: a triangle closed`);
+    if (c && 'ops' in c) {
+      addOps(c.ops, `${title}: a triangle closed${c.over ? ' over a face' : ''}`);
+      const note = 'note' in c ? c.note : undefined;
+      if (c.over || note) status(`${title}: a triangle closed${c.over ? ' over a face there' : ''}${note ? `; ${note}` : ''} (Undo takes it away)`);
+    }
     else if (c) status(`${title}: not closed: ${c.why.toLowerCase()}`);
   };
   /** the faces on them selected (SketchUp's Select > Connected Faces) */
@@ -1164,9 +1210,21 @@ function Window({ slot }: { slot: number }) {
   // glass makes it a window (part 3, see-through), a solid material on a window makes it solid (part 0)
   const selPart = selNow.length === 1 ? selNow[0].part : -1;
   const PAINTED = new Set(['car-paint', 'metallic-paint', 'matte-paint']);
+  /** the part each of the library's materials makes a surface (src/render/surfaceMaterial.ts MATERIALS): metals chrome,
+   *  plastics and grilles plastic, rubber rubber; paints, leathers, fabrics, wood and the rest its own colour (part 0:
+   *  the material's colour shows); glass is the glass's (part 3) */
+  const PART_OF_MATERIAL: Record<string, number> = {
+    chrome: 2, 'brushed-aluminium': 2, steel: 2, gunmetal: 2, brass: 2, bronze: 2, copper: 2, gold: 2, 'tread-plate': 2, hammered: 2,
+    'gloss-plastic': 6, 'matte-plastic': 6, 'powder-coat': 6, 'carbon-fibre': 6, 'honeycomb-grille': 6, rubber: 5,
+    'car-paint': 0, 'metallic-paint': 0, 'matte-paint': 0, standard: 0, leather: 0, 'quilted-leather': 0, suede: 0, fabric: 0, wood: 0, glow: 0,
+  };
+  /** a police vehicle's paint as a colour (null: not one): its body colour, always */
+  const livery = v?.livery ? `#${v.livery.map((x) => x.toString(16).padStart(2, '0')).join('')}` : null;
+  /** the parts that are a body colour: paint, a taxi's wings, police paint */
+  const BODY = new Set([1, 24, 25]);
   const partLook = (part: number): MaterialSpec => {
     const L = (mid: string) => fromLibrary([...MATERIALS, ...GLASSES].find((x) => x.id === mid)!);
-    const m = part === 1 || part === 24 ? { ...L('car-paint'), colour: look.paint } : part === 3 ? L('tinted-glass') : part === 2 ? L('chrome') : part === 5 ? L('rubber')
+    const m = part === 1 || part === 24 || (part === 25 && livery) ? { ...L('car-paint'), colour: livery ?? look.paint } : part === 3 ? L('tinted-glass') : part === 2 ? L('chrome') : part === 5 ? L('rubber')
       : part === 6 ? L('matte-plastic') : part === 9 ? { ...L('chrome'), rough: 0.01 } : part === 11 ? L('fabric') : L('standard');
     return { ...m, preset: '', name: `${part >= 0 ? partName(part) : 'Several parts'}: as the model has it` };
   };
@@ -1218,15 +1276,22 @@ function Window({ slot }: { slot: number }) {
   };
   const onLook = (next: MaterialSpec, label: string | null) => {
     if (isGlass(next)) { applyLook(next, label, selPart === 3 ? undefined : 3); return; }
+    // (a material of the library picked: the selection becomes the part it is, as Make it does (Kobina, 7 Nov 2026: "when I
+    // change a parts material and color in the material panel, set it too"))
+    const asPart = next.preset !== lookNow?.preset ? PART_OF_MATERIAL[next.preset] : undefined;
+    if (asPart !== undefined) { applyLook(next, label, asPart); return; }
     if (selNow.some((x) => x.part === 3)) {
       const panes = new Set(stage.current?.ofPart(3) ?? []);
       applyLook(next, label, 0, sel.filter((x) => panes.has(x)));
       return;
     }
-    const painted = selPart === 1 || selPart === 24;
-    // (a colour on paint makes it its own colour; so does a material that is not paint)
-    const own = painted && (next.colour !== lookNow?.colour || (next.preset !== lookNow?.preset && !PAINTED.has(next.preset)));
-    applyLook(next, label, own ? 0 : undefined);
+    // (a colour on paint, a taxi's wings or police paint makes those surfaces their own colour, so the colour shows; so
+    // does a material that is not paint. Surface by surface, on any car: a selection of several parts too, where only its
+    // painted surfaces change part (Kobina, 7 Nov 2026: "this should be a fix applicable to all vehicles"))
+    const st = stage.current, body = new Set(st ? [...BODY].flatMap((k) => st.ofPart(k)) : []);
+    const painted = sel.filter((x) => body.has(x));
+    const own = painted.length > 0 && (next.colour !== lookNow?.colour || (next.preset !== lookNow?.preset && !PAINTED.has(next.preset)));
+    applyLook(next, label, own ? 0 : undefined, own ? painted : sel);
   };
   useEffect(() => { setSelNow(edit && sel.length ? stage.current?.partsNow(sel) ?? [] : []); }, [sel, edits, busy, edit]);
   // (and its panels, and how many triangles each panel has, in the Panels view)
@@ -1456,7 +1521,8 @@ function Window({ slot }: { slot: number }) {
       const none = 'Select vertices or edges first', any = V.length || Es.length ? undefined : none;
       const pathItems: MenuItem[] = [
         { kind: MENU_ITEM.ACTION, id: 'perase', label: 'Erase', icon: 'car.delete', shortcut: 'Del', destructive: true, disabled: any, run: () => erasePath(V, Es) } as MenuItem,
-        ...(Es.length === 2 && !V.length ? [(() => { const c = closing(V, Es); return { kind: MENU_ITEM.ACTION, id: 'pclose', label: 'Close', icon: 'car.close', disabled: c && 'why' in c ? c.why : undefined, run: () => closePath(V, Es) } as MenuItem; })()] : []),
+        ...(V.length === 2 && !Es.length ? [(() => { const s = siblingOf(V, Es); return { kind: MENU_ITEM.ACTION, id: 'psib', label: 'Select common sibling vertex', icon: 'car.vsel', disabled: s && 'why' in s ? s.why : undefined, run: () => selectSibling(V, Es) } as MenuItem; })()] : []),
+        ...((V.length === 2 && !Es.length) || closeable(V, Es) ? [(() => { const c = closing(V, Es); return { kind: MENU_ITEM.ACTION, id: 'pclose', label: 'Close', icon: 'car.close', disabled: c && 'why' in c ? c.why : undefined, run: () => closePath(V, Es) } as MenuItem; })()] : []),
         { kind: MENU_ITEM.ACTION, id: 'pmerge', label: 'Merge at their middle', icon: 'car.merge', disabled: V.length + Es.length * 2 >= 2 ? undefined : 'Select two vertices, or an edge', run: () => mergePath(V, Es) } as MenuItem,
         { kind: MENU_ITEM.ACTION, id: 'pfaces', label: 'Select their faces', icon: 'groupSelection', disabled: any, run: () => facesOfPath(V, Es) } as MenuItem,
         { kind: MENU_ITEM.ACTION, id: 'pnone', label: 'Select none', shortcut: 'Esc', disabled: any, run: () => clearPath() } as MenuItem,
@@ -1808,7 +1874,8 @@ function Window({ slot }: { slot: number }) {
       pathSel && group(`Selection · ${pathWords(vsel.length, esel.length)}`, [
         minis('path', [
           { label: <><Icon name="car.delete" size={13} /> Erase</>, title: 'Erase them (Delete): a vertex takes every edge on it; an edge between flat faces joins them, else the faces go and leave their other edges as lines', onClick: () => erasePath() },
-          esel.length === 2 && !vsel.length && { label: <><Icon name="car.close" size={13} /> Close</>, title: 'The two edges meet: the triangle closed, its third edge and its face', onClick: () => closePath() },
+          vsel.length === 2 && !esel.length && { label: <><Icon name="car.vsel" size={13} /> Common vertex</>, title: 'Select the vertex joined to both by edges (Select common sibling vertex): then Close makes the triangle', onClick: () => selectSibling() },
+          closeable(vsel, esel) && { label: <><Icon name="car.close" size={13} /> Close</>, title: 'Two edges that meet, or any three corners: the triangle closed, the edges it lacks and its face (over a face there too: Undo takes it away)', onClick: () => closePath() },
           vsel.length + esel.length * 2 >= 2 && { label: <><Icon name="car.merge" size={13} /> Merge</>, title: 'The vertices meet at their middle; the triangles between them go', onClick: () => mergePath() },
           { label: <><Icon name="groupSelection" size={13} /> Their faces</>, title: 'Select the faces on them instead', onClick: () => facesOfPath() },
           { label: 'None', title: 'Let them go (Esc)', onClick: () => clearPath() },
@@ -2252,7 +2319,7 @@ function Window({ slot }: { slot: number }) {
             <LookPanel spec={lookNow} history={`${title}: surface`} own={ownLooks.length ? { label: 'The model\'s', items: ownLooks } : null} hint="Select a surface (click the car) to give it a colour, a material and a texture."
               begin={(label) => useEditor.getState().pushHistory(label)} onChange={onLook}
               body={isGlass(lookNow) || !sel.length ? null : {
-                on: selPart === 1 || selPart === 24, colour: look.paint, label: 'Body colour',
+                on: selPart === 1 || selPart === 24 || (selPart === 25 && !!livery), colour: livery ?? look.paint, label: 'Body colour',
                 title: 'Each car\'s own paint in the traffic (the picture shows the paint chosen at the bottom); its finish stays this surface\'s',
                 pick: () => applyLook(selMat > 0 ? lookNow : null, `${title}: ${plural(sel.length)} in the body colour`, 1),
               }}
@@ -2604,7 +2671,8 @@ const HELP: { title: string; icon: string; rows: [string[], ReactNode][] }[] = [
     [['X'], 'See through: the edges and vertices behind the faces you see shown too (off: only those of the faces facing you, as with the mesh shown)'],
     [['Delete'], 'Erase them: a vertex takes every edge on it; an edge between flat faces joins them (a vertex left inside goes, and two triangles), else the faces go and leave their other edges as lines'],
     [['Merge'], 'The selected vertices meet at their middle; the triangles between go'],
-    [['Close'], 'Two edges selected that share a vertex: the triangle closed, its third edge and its face (right-click, or the Edit panel)'],
+    [['Close'], 'Two edges selected that share a vertex, or any three corners (vertices, or an edge and a vertex), joined by edges or not: the triangle closed, the edges it lacks and its face, over a face there too (right-click, or the Edit panel; Undo takes it away)'],
+    [['Common vertex'], 'Two vertices selected: Select common sibling vertex takes the vertex joined to both by edges too, for Close. None there: it says why, as when two edges end a hair apart at two vertices (Merge those first)'],
     [['M', 'R', 'S'], 'Move, turn, stretch the vertices: the faces on them follow'],
     [['L'], 'Line: click point after point on vertices and edges (Endpoint, Midpoint, On Edge), or press, drag and let go. From an edge or a vertex to another of the same face, the face splits; joining two ends of edges that meet closes the triangle; a loop that closes, flat, makes a face. Esc ends it'],
   ] },
