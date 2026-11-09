@@ -119,7 +119,7 @@ Kobina: denser blades; control in Properties of distance tiers and density; bump
 option with its density; grass varieties; shrubs and flowers in grassy places as an option; its own thread; a Grass
 group entity with one "All grass" entity, grass picked by clicking it on the canvas.
 
-### What was built (uncommitted)
+### What was built (committed c92b98a)
 
 - **Settings** (`src/grass/settings.ts`): GrassRec in world.json `grass` (none saved while it is the defaults): distance
   tiers (out to, blades a m²; up to 5), height, bumpiness, new growth (on, density), six varieties' shares (carpet,
@@ -308,7 +308,7 @@ Kobina: "I have made a new slider component in /Users/kobina/WebstormProjects/sc
 in the dock tabs and options bars use it first in the grass properties dock panel. also clean up the grass properties
 dock panel, it has noise".
 
-### What was built (uncommitted)
+### What was built (committed c92b98a)
 
 - **The slider, copied with cp** into `src/editor/vendor/scrubby-slider/` (`scrubby-slider.tsx`, `scrubby-slider.css`,
   and the CSS again as `ScrubbySlider.css`, the name the component imports; checked with cmp). Two edits, marked
@@ -397,7 +397,7 @@ up to about 2.4 times on a tuft), and a car's floor is about 0.3 m up: the blade
 the glass and out of the roof and sides. Furniture, walls, gates, hedges, placed assets and buildings were not in the
 field either; a wall's top and a kiosk's roof are above 2.2 m.
 
-### What was built (uncommitted)
+### What was built (committed c92b98a)
 
 - **Cars press the grass** (`Quality.grassPress`, `src/render/grassPress.ts`): each frame while the blades are drawn,
   a one-byte map round the camera (a quarter-metre texel; 64 m half side on High, 128 on Ultra) of how much each spot
@@ -474,3 +474,13 @@ Not measured: Ultra's 1024² map, other hardware, the densest traffic in the map
   authored buildings drawn by packed faces (`hero_`) cannot be stood in for by a plain material and are not in the
   field.
 - People and dogs walk through tall grass as before (left so: grass round a walker's legs is right).
+
+### Committed (9 Nov 2026, Kobina: "Yes, commit")
+
+c92b98a: every round of this session (canopy, settings and varieties, plants, the Grass entity, the wasm culling,
+reach and the far field, the scrub slider, the press map and objects held out), this session's hunks only. Staged in a
+private index (`GIT_INDEX_FILE`) as HEAD plus the hunks picked from `git diff -U0` (a quality preset's two lines: the
+second only; terrain's defines without the cuttings' `CUT_DROP`; grass.ts without the cuttings' `uGrX`), checked in a
+scratch worktree (tsc clean; the page on its own server: grass drawn, every program linked), then the shared index
+reset for those paths. Left in the tree: other sessions' hunks in the same files, and this session's
+`.claude/launch.json` entry (`accra-grass`: its scratch path is this machine's).
