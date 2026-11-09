@@ -1,0 +1,19 @@
+[package]
+name = "accra-grass"
+version = "0.1.0"
+edition = "2021"
+description = "Accra Flight grass (wasm): which tiles of blades are worth drawing a frame, and where the plants in the grass stand"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "=0.2.129"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

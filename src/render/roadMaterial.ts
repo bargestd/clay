@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { loadKtx2 } from './ktx2';
 import { grainTexture, NOISE_CELLS, wearNoiseTexture } from './wearNoise';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
-import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
 
 /** texture-array layers, mirrored in pipeline/accra_pipeline/textures.py LAYERS and src/gen/roads.ts L */
 export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean', 'laterite_rough', 'ballast'];
@@ -557,7 +557,12 @@ const GRASS_MAIN = /* glsl */ `
             // straw, its light and dark in patches as the photograph's, and drier patches where the island is walked on)
             float gdry = smoothstep(0.45, 0.75, rnoise(gw * 0.083 + 41.0));
             vec3 straw = mix(vec3(0.2, 0.17, 0.085), vec3(0.24, 0.18, 0.1), gdry) * (0.85 + 0.3 * rnoise(gw * 0.21 + 3.0));
-            vec3 gc = mix(straw, grassGreen(gpch, lush) * (0.9 + 0.25 * rnoise(gw * 0.6 + 9.0)), grassCover(1.0, gpch, lush) * (1.0 - 0.45 * gdry));
+            float gcov = grassCover(1.0, gpch, lush) * (1.0 - 0.45 * gdry);
+            #if GRASS_CANOPY > 0
+            gcov = grassSeen(gcov, max(V.y, 0.0));          // (a layer of blades: from low down more of it green)
+            grsCanopy = 1.0 - 0.5 * uWet;
+            #endif
+            vec3 gc = mix(straw, grassGreen(gpch, lush) * (0.9 + 0.25 * rnoise(gw * 0.6 + 9.0)), gcov);
             tn = vec3(0.0, 0.0, 1.0);
             if (uGrOn > 0.5) {
               vec2 guv = vec2(vRel.x, -vRel.z) / ${GRASS_TILE.toFixed(2)} + uGrOff.xz;
@@ -577,7 +582,7 @@ const GRASS_MAIN = /* glsl */ `
             #if GRASS > 1
             vec2 wdir = vec2(${GRASS_WIND[0]}, ${GRASS_WIND[1]});
             float gust = grassGust(gw, uGrass.x);
-            gc *= 0.9 + 0.24 * gust;
+            gc *= 1.0 + (0.24 * gust - 0.1) * uGrass.w;
             float gNear = 1.0 - smoothstep(18.0, 75.0, dist);
             if (gNear > 0.0) {
               vec2 bp = vec2(dot(gw, vec2(-wdir.y, wdir.x)) * 11.0, dot(gw, wdir) * 2.6 + gust * 1.5);
@@ -587,16 +592,24 @@ const GRASS_MAIN = /* glsl */ `
             }
             tn = normalize(tn + vec3(wdir * (gust - 0.5) * 0.22, 0.0));
             #endif
+            #if GRASS_CANOPY > 1
+            { // tufts and hollows (grassGlsl.ts)
+              vec3 gt = grassTufts(gw, dist * 0.0011 * inversesqrt(max(V.y, 0.05)), max(V.y, 0.0), 1.0);
+              tn = normalize(tn - vec3(gt.xy, 0.0));
+              gc *= gt.z;
+            }
+            #endif
             base = gc; rough = 0.94; macro = 0.5; orm = vec3(1.0);
           }`;
 
 /** `wear`: Quality.roadWear (0 off, 1 road wear and kerbstones, 2 with close-range relief); `grass`: Quality.grass
  *  (0 the roads' grass on the laterite scan, 1 the terrain's grass, 2 with its grain and gusts: GRASS_MAIN); `relief`:
  *  Quality.dirtRelief, the steps the earth and gravel's relief takes through their height (0: none, no code) */
-export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0): THREE.MeshStandardMaterial {
+export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear = 0, grass = 0, relief = 0, canopy = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 });
   stencilCut(m);
-  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, DIRT_RELIEF: relief };
+  const gc = grass > 0 ? canopy : 0;
+  m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, streetLightUniforms(shared));
     wetPatch(sh, shared);
@@ -650,12 +663,18 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         uniform vec3 uGrOff;
         uniform vec2 uGrOff2;
         ${GRASS_GLSL}
+        #if GRASS_CANOPY > 0
+        ${GRASS_CANOPY_GLSL}
+        #endif
         #endif
         ${STREETLIGHT_GLSL}`)
       .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)'))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vRel + uOrigin));      // by day the night texture is not read`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `
+        #if GRASS_CANOPY > 0
+        grsCanopy = 0.0;
+        #endif
         {
           int li = int(vLayer + 0.5);
           bool panel = li == 9;                        // precast retaining-wall panels: the clean concrete scan plus joints
@@ -982,8 +1001,9 @@ ${KERB_MAIN}
           #endif
           normal = normalize((viewMatrix * vec4(nP, 0.0)).xyz);
         }`);
+    if (gc > 0) sh.fragmentShader = grassCanopyLight(sh.fragmentShader);
   };
-  m.customProgramCacheKey = () => `road-solid-${wear}-${grass}-${relief}`;
+  m.customProgramCacheKey = () => `road-solid-${wear}-${grass}-${relief}-gc${gc}`;
   return m;
 }
 

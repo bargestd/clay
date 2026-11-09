@@ -14,6 +14,7 @@
 import { useEditor, useSelectedEntities } from '@sculptor/state/store';
 import type { EntityBase } from '@sculptor/core/types';
 import RangeSlider from './RangeSlider';
+import { ScrubField, fitsScrub } from '../../../ui/ScrubField'; // ACCRA: Kobina's scrub field for small ranges
 import { Hint } from './Hint';
 import { CURVE_TRACK_STEPS, curvedToValue, snapToStep, valueToCurve } from './sliderCurve';
 import { useTools } from '../../../tools';
@@ -88,6 +89,10 @@ export function MiniSlider({
   const usable = Number.isFinite(value) ? value : min;
   if (import.meta.env.DEV && !Number.isFinite(value)) {
     console.warn(`MiniSlider "${label}": expected a number, got ${String(value)} — falling back to ${min}.`);
+  }
+  // ACCRA: a straight range of few steps is Kobina's scrub field (src/editor/ui/ScrubField.tsx, `fitsScrub`; 9 Nov 2026)
+  if (curve === 1 && fitsScrub(min, max, step)) {
+    return <ScrubField variant="bar" label={label} value={usable} min={min} max={max} step={step} onChange={onChange} history={false} />;
   }
   return (
     <label className="to-field">

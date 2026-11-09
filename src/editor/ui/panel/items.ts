@@ -28,6 +28,10 @@ export interface SliderItem extends Base {
   history?: string;
   /** what it does: its label's tooltip (every field's `hint` is; Kobina, 18 Oct 2026: descriptions as tooltips) */
   hint?: string;
+  /** its unit: after the number in Kobina's scrub field (a range of few steps: src/editor/ui/ScrubField.tsx
+   *  `fitsScrub`), in brackets after the label on Clay's slider; and the scrub field's decimals (default: the step's) */
+  suffix?: string;
+  precision?: number;
   onChange(v: number): void;
 }
 /** a switch: label at the left, the switch at the right edge; the label switches it too */

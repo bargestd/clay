@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import RangeSlider from './RangeSlider';
 import { HintChip, type HintTone } from './Hint';
 import { Icon } from './icons';
+import { ScrubField, fitsScrub } from '../../../ui/ScrubField'; // ACCRA: Kobina's scrub field for small ranges
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -40,6 +41,10 @@ export function Slider({
   /** Called when that gesture ends — see `RangeSliderProps.onEditEnd`. */
   onEditEnd?: () => void;
 }) {
+  // ACCRA: a range of few steps is Kobina's scrub field (src/editor/ui/ScrubField.tsx, `fitsScrub`; 9 Nov 2026)
+  if (fitsScrub(min, max, step)) {
+    return <ScrubField label={label} value={value} min={min} max={max} step={step} onChange={onChange} history={false} onStart={onEditStart} onEnd={onEditEnd} />;
+  }
   return (
     <RangeSlider
       label={label}

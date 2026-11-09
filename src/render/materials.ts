@@ -26,7 +26,7 @@ export interface SharedUniforms {
   /** uNightTex's size (m) */
   uNightSize: { value: number };
   /** the grass (src/render/grassGlsl.ts): time (s) for its gusts, dryness of the season (0 the rains .. 1 harmattan), the
-   *  grass blades' radius (m; 0 = none: src/render/grass.ts), - */
+   *  grass blades' radius (m; 0 = none: src/render/grass.ts), the wind (1 as it was; the Grass settings') */
   uGrass: { value: THREE.Vector4 };
   /** how wet the city's surfaces are after rain, 0..1 (src/render/weather.ts; wetPatch) */
   uWet: { value: number };

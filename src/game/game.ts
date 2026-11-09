@@ -607,6 +607,8 @@ export class GameMode {
 
   /** the newest snapshot (tests) */
   get snapshot(): Float32Array { return this.cur; }
+  /** the game's vehicles as boxes, for the grass they press (GameDraw.pressBoxes) */
+  pressBoxes(out: Float32Array, cap: number): number { return this.draw?.pressBoxes(out, cap) ?? 0; }
 
   /** presses buttons as if from the keyboard for one frame (tests, the harness) */
   press(bits: number): void { this.input.pressed |= bits; }

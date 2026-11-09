@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Btn, Check, CollapsibleCard, Color, Divider, InfoCard, PanelGroup, Section, Select, Toggle } from '@sculptor/ui/controls';
 import { HistorySlider } from '@sculptor/ui/HistorySlider';
 import { HistoryTextField } from '@sculptor/ui/HistoryTextField';
+import { ScrubField, fitsScrub } from '../ScrubField';
 import type { Item, Items } from './items';
 
 /** each item's key among its siblings: its own, else its kind and name, made unique (a key stays the same while
@@ -37,8 +38,16 @@ function Node({ it }: { it: Item }): ReactNode {
         : <Section title={it.title} defaultOpen={it.open} wide={it.wide} tip={it.hint}>{renderItems(it.items)}</Section>;
     case 'sub':
       return <><div className="panel-sub">{it.title}</div>{renderItems(it.items)}</>;
-    case 'slider':
-      return <Tip text={it.hint}><HistorySlider label={it.label} history={it.history ?? it.label} value={it.value} min={it.min} max={it.max} step={it.step ?? 0.01} onChange={it.onChange} /></Tip>;
+    case 'slider': {
+      // a range of few steps is Kobina's scrub field, its unit after the number; a larger one Clay's slider, the unit
+      // in its label (ScrubField.tsx `fitsScrub`; Kobina, 9 Nov 2026: "about 40% of them when the range not large")
+      const step = it.step ?? 0.01;
+      if (fitsScrub(it.min, it.max, step)) {
+        return <ScrubField label={it.label} history={it.history} hint={it.hint} value={it.value} min={it.min} max={it.max} step={step} suffix={it.suffix} precision={it.precision} onChange={it.onChange} />;
+      }
+      const label = it.suffix ? `${it.label} (${it.suffix.trim()})` : it.label;
+      return <Tip text={it.hint}><HistorySlider label={label} history={it.history ?? it.label} value={it.value} min={it.min} max={it.max} step={step} onChange={it.onChange} /></Tip>;
+    }
     case 'switch':
       return <Tip text={it.hint}><Toggle label={it.label} value={it.value} mixed={it.mixed} title={it.title} onChange={it.onChange} /></Tip>;
     case 'check':

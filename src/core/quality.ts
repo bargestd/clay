@@ -414,17 +414,49 @@ export interface Quality {
    *  1 the colour (two noise lookups a grass pixel), 2 also blades within 75 m and gusts crossing it (five more).
    *  It rides in the terrain's own pass: no draw, no texture, no memory */
   grass: number;
-  /** grass blades (14 Oct 2026; src/render/grass.ts): D, blades a square metre where the ground is all grass, at a few
-   *  metres' distance (4 D within 2 to 2.5 m, falling as 1 / d^2 beyond it); 0 = none (no field, no mesh, no
-   *  program). They stand where the grass shader is green and as densely as it is green, on the hand-built sites'
-   *  lawns (the `lawn` finish), on the roads' grass (`roadGrass` 2), never through roads (the drawn ones too), paving,
-   *  kerbs or floors, and thin out and widen to `grassBladeR`
-   *  metres, beyond which the grass shader carries on. Placed on the GPU: four rings of 1, 2, 4 and 8 m tiles, drawn by
-   *  quarters (those out of view are left out), nothing a frame on the CPU but a few uniforms. Only within that distance of the ground (none from the
-   *  air). What is ground and what is not comes from a 0.5 m field round the camera, drawn again on the GPU when the
-   *  camera has moved about 20 m or the city under it has changed (0.1 ms of WebGL calls on the main thread) */
+  /** the grass lit as a layer of blades, not a surface (9 Nov 2026; src/render/grassGlsl.ts GRASS_CANOPY_GLSL; Kobina:
+   *  "it only looks like grass when looking at it directly from above, in other views it shows a glossy surface"), on
+   *  the terrain's grass, the hand-built sites' lawns, the roads' grass and the blades. 0 as before (no shader code);
+   *  1 its mirror-like reflection cut to a sixth, the sun's light on it by the direction it is seen from (brighter with
+   *  the sun behind, a hot spot round the eye's shadow, darker towards the sun), and seen from low down more of it
+   *  grass; 2 also tufts and hollows (about 1 and 3 m across, faded out by a pixel's size). Arithmetic on grass pixels
+   *  only: no texture, draw, pass or memory. Needs `grass`. Measured 9 Nov (High, 1080p, standing in Kotoka's grass
+   *  facing the sun, grass on ~60% of the screen; the terrain drawn 17 times a frame, the difference over 17, median of
+   *  five runs): 1 +0.05 ms, 2 +0.23 ms; Low (1920x1080 drawn) 1 +0.035 ms (docs/worklog/grass-session.md) */
+  grassCanopy: number;
+  /** grass blades (14 Oct 2026; src/render/grass.ts; their density, reach, varieties, new growth and the rest are the
+   *  editor's Grass settings, src/grass/settings.ts, 9 Nov 2026): the most blades a square metre (0 = none: no field, no
+   *  mesh, no program), `grassBladeR` the furthest they reach (m), beyond which the grass shader carries on, and
+   *  `grassCover` the most layers of blades that may cover the ground from the camera (where the density would pile on
+   *  more, far off or seen low, there are this many: the cost follows the pixels the grass covers, not its area). They stand where the
+   *  grass shader is green and as densely as it is green, on the hand-built sites' lawns, on the roads' grass
+   *  (`roadGrass` 2), never through roads, paving, kerbs or floors. Placed on the GPU in rings of tiles doubling in
+   *  distance; the tiles drawn a frame are those in view, within reach and over grass, listed by the grass worker
+   *  (wasm/accra-grass) from the camera a frame before; a ring thins by drawing the first part of its tiles' blades
+   *  (sorted by the share they stand at). Only within the reach of the ground (none from higher). What is ground and
+   *  what is not comes from a field round the camera, drawn again on the GPU when the camera has moved about 20 m or the
+   *  city under it has changed */
   grassBlades: number;
   grassBladeR: number;
+  grassCover: number;
+  /** the plants and flowers that grow in the grass (9 Nov 2026; src/render/grassPlants.ts, the kinds and their mix the
+   *  editor's Grass settings): how far they reach (m; 0 = none: no mesh, no program). Placed on the GPU from the
+   *  blades' field, so only where there are blades; each kind two draws (near and far models) */
+  grassPlants: number;
+  /** vehicles press the grass (9 Nov 2026; src/render/grassPress.ts; Kobina: "when a car passes or is parked over
+   *  grass, tall grass is shows up in the car's cabin and on top of it, even on the sides"): a map of how much each spot
+   *  is pressed by a street or game vehicle, this many metres round the camera (half its side; 0 none: no target, no
+   *  draw, no shader code), drawn each frame while the blades are. No blade stands under a vehicle, those beside it lean
+   *  away, lower; no plant within its margin. Needs `grassBlades`. A quarter-metre texel: 256 kB at 64 m, 1 MB at 128;
+   *  a clear and a box a vehicle a frame, a blade one fetch within the map (three beside a vehicle). Measured 9 Nov in
+   *  docs/worklog/grass-session.md */
+  grassPress: number;
+  /** what stands on the ground holds the grass out of its footprint (9 Nov 2026; src/render/grass.ts STAND, BUILD;
+   *  Kobina: "it's similar with other objects too"): 0 only what lies on the ground (roads, kerbs, drains, the sites'
+   *  floors), 1 also the street furniture, walls and their gates, shop gates, hedges, bus shelters and placed assets, 2
+   *  also the buildings. Drawn into the grass's field when it is drawn again (every 20 m or so the camera goes, or the
+   *  city under it changed), nothing a frame; the far field holds out only the buildings. Needs `grassBlades` */
+  grassStand: number;
   /** the roads' grass (planted medians, the drawn roads' verges, medians and islands: road layer 11) as the terrain's
    *  (Kobina, 22 Oct 2026: "the medians ... don't use the grass texture ... and also has a grass shader. as a result it
    *  looks flat"; src/render/roadMaterial.ts GRASS_MAIN): 0 the laterite scan tinted green (the old look); 1 the
@@ -435,16 +467,6 @@ export interface Quality {
    *  +0.2 to +0.6 ms at eye level beside one, from its blades (1 keeps the look without them;
    *  docs/worklog/painted-roads-session.md) */
   roadGrass: number;
-  /** grass blades: the distance (m) the density D holds to (four times D within half of it), then falling as 1 / d^2.
-   *  The blades the GPU walks grow as its square */
-  grassNear: number;
-  /** grass blades close to the camera (Kobina, 22 Oct 2026: "let's increase it more the closer we get"): this many times
-   *  the density out to 0.75 `grassNear` (3 m), fading back to it by 2.25 `grassNear` (9 m), where at eye level the
-   *  nearest ground in view is. 1 = none; the two nearest rings' blades (and their vertex work) grow by this factor,
-   *  the blades drawn near the camera too (2: 266,000 blades walked a frame against 170,000; 3: 360,000). Measured
-   *  22 Oct (High, standing in a grass field, the blades on and off in one page): 2 within the noise of 1, 3 +0.5 ms
-   *  (tools/grassprof.mjs; docs/worklog/painted-roads-session.md) */
-  grassClose: number;
   /** continuous level of detail inside a canopy: it shows the share of its leaf cards its size on screen calls for,
    *  the rest shrunk away in the vertex shader. Off: every card at any size (the field is there to measure it) */
   vegClod: boolean;
@@ -758,7 +780,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 260, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 1, drawnLook: true, placedAssets: 800, kitTex: 1, underwater: false, bedRelief: 0, buoyHz: 0, fx: 12, fxRange: 600, sounds: 4, engineVoices: 3, engineReach: 70, sfxVoices: 4, rain: 1500, powerLines: 600, drains: 250, stormDrains: 700, hedges: 200, hedgeCards: 0, tunnels: true, medians: true,
-    grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0, shrubTexPx: 0, shrubFarLeaves: false,
+    grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1200, vegCardPx: 0, vegCrownPx: 0, vegMinPx: 3, vegCardMax: 0, vegCrownMax: 0, vegDensity: 0.5, vegShadowR: 0, vegShadowMax: 0, vegWind: false, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 0, shrubMax: 0, shrubFarPx: 0, shrubFarMax: 0, shrubTexPx: 0, shrubFarLeaves: false,
     traffic: 120, trafficRadius: 450, people: 60, peopleRadius: 140, birds: 40, lifeDetail: 0, peopleBuilt: 2, peopleOwn: 2, lifeClose: 0, playerModel: 1, faceShapes: 1, hairShells: 0, lifeShadows: 0, flowRadius: 1500, lifeArt: false, lifeWheels: false, lifeGloss: 0, lifeLamps: 0, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 512, tyreSmoke: 24, gameShards: 128, gameBlood: 8,
@@ -773,7 +795,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 0, oceanScale: 0.5, waterEnv: 0, waterEnvOn: false, godRays: 0,
     seaLife: 0, seaLifeCap: 0, fish: 0, seaAmbient: 0, seaChase: 0, plankton: 0,
     roadWear: 0, grade: true, signalRadius: 350, streetPoles: 0, roadSigns: 0, signText: 48, busShelters: 0, gates: 0, gateFar: 0, shopGates: 0, shopGateFar: 0, dirtRelief: 0, dirtReliefFar: 0, flags: 0, flagTex: 256, drawnRoads: 2, drawnLook: true, placedAssets: 1200, kitTex: 2, underwater: false, bedRelief: 0, buoyHz: 0, fx: 20, fxRange: 900, sounds: 6, engineVoices: 5, engineReach: 90, sfxVoices: 6, rain: 3000, powerLines: 900, drains: 400, stormDrains: 1100, hedges: 300, hedgeCards: 0, tunnels: true, medians: true,
-    grass: 1, grassBlades: 0, grassBladeR: 0, roadGrass: 1, grassNear: 0, grassClose: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
+    grass: 1, grassCanopy: 1, grassBlades: 0, grassBladeR: 0, grassCover: 0, grassPlants: 0, grassPress: 0, grassStand: 0, roadGrass: 1, veg: true, vegRadius: 1800, vegCardPx: 0, vegCrownPx: 14, vegMinPx: 2.5, vegCardMax: 0, vegCrownMax: 450, vegDensity: 0.75, vegShadowR: 0, vegShadowMax: 0, vegWind: true, vegClod: true, vegSides: true, vegPalm: 0, shrubPx: 70, shrubMax: 40, shrubFarPx: 18, shrubFarMax: 450, shrubTexPx: 128, shrubFarLeaves: true,
     traffic: 220, trafficRadius: 600, people: 150, peopleRadius: 200, birds: 90, lifeDetail: 1, peopleBuilt: 4, peopleOwn: 3, lifeClose: 0, playerModel: 1, faceShapes: 2, hairShells: 0, lifeShadows: 1, flowRadius: 2500, lifeArt: true, lifeWheels: true, lifeGloss: 0, lifeLamps: 1, lifePanels: 0, lifeTread: false, lifeGlass: 0, lifeDriver: 0, lifeDriverSteer: false, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 0, lifeHeadlightMax: 0, lifeBeams: 0, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 1024, tyreSmoke: 48, gameShards: 256, gameBlood: 12,
@@ -788,7 +810,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 2, oceanScale: 0.75, waterEnv: 16, waterEnvOn: false, godRays: 8,
     seaLife: 60, seaLifeCap: 8000, fish: 700, seaAmbient: 1, seaChase: 1, plankton: 1500,
     roadWear: 1, grade: true, signalRadius: 450, streetPoles: 140, roadSigns: 70, signText: 64, busShelters: 150, gates: 120, gateFar: 300, shopGates: 80, shopGateFar: 200, dirtRelief: 2, dirtReliefFar: 25, flags: 1, flagTex: 512, drawnRoads: 2, drawnLook: true, placedAssets: 1800, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 20, fx: 32, fxRange: 1300, sounds: 8, engineVoices: 8, engineReach: 120, sfxVoices: 10, rain: 6000, powerLines: 1300, drains: 700, stormDrains: 1800, hedges: 450, hedgeCards: 70, tunnels: true, medians: true,
-    grass: 2, grassBlades: 96, grassBladeR: 28, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
+    grass: 2, grassCanopy: 2, grassBlades: 1200, grassBladeR: 350, grassCover: 4, grassPlants: 30, grassPress: 64, grassStand: 2, roadGrass: 2, veg: true, vegRadius: 2600, vegCardPx: 110, vegCrownPx: 10, vegMinPx: 2, vegCardMax: 60, vegCrownMax: 600, vegDensity: 1, vegShadowR: 140, vegShadowMax: 400, vegWind: true, vegClod: true, vegSides: true, vegPalm: 420, shrubPx: 50, shrubMax: 120, shrubFarPx: 13, shrubFarMax: 1200, shrubTexPx: 256, shrubFarLeaves: true,
     traffic: 380, trafficRadius: 800, people: 320, peopleRadius: 280, birds: 180, lifeDetail: 2, peopleBuilt: 0, peopleOwn: 4, lifeClose: 5, playerModel: 2, faceShapes: 2, hairShells: 12, lifeShadows: 2, flowRadius: 3500, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 42, lifeDriver: 30, lifeDriverSteer: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 80, lifeHeadlightMax: 8, lifeBeams: 2, lifeHeadlightRes: 1,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 2048, tyreSmoke: 96, gameShards: 512, gameBlood: 16,
@@ -803,7 +825,7 @@ const PRESETS: Record<PresetName, Quality> = {
     ocean: 2, oceanScale: 1, waterEnv: 32, waterEnvOn: true, godRays: 12,
     seaLife: 70, seaLifeCap: 16000, fish: 1400, seaAmbient: 1, seaChase: 2, plankton: 3000,
     roadWear: 2, grade: true, signalRadius: 600, streetPoles: 220, roadSigns: 110, signText: 96, busShelters: 250, gates: 200, gateFar: 450, shopGates: 140, shopGateFar: 320, dirtRelief: 12, dirtReliefFar: 40, flags: 1.4, flagTex: 768, drawnRoads: 2, drawnLook: true, placedAssets: 2500, kitTex: 2, underwater: true, bedRelief: 1, buoyHz: 30, fx: 48, fxRange: 1800, sounds: 12, engineVoices: 12, engineReach: 150, sfxVoices: 16, rain: 9000, powerLines: 1800, drains: 1000, stormDrains: 2600, hedges: 600, hedgeCards: 110, tunnels: true, medians: true,
-    grass: 2, grassBlades: 96, grassBladeR: 32, roadGrass: 2, grassNear: 4, grassClose: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
+    grass: 2, grassCanopy: 2, grassBlades: 1600, grassBladeR: 800, grassCover: 6, grassPlants: 40, grassPress: 128, grassStand: 2, roadGrass: 2, veg: true, vegRadius: 3600, vegCardPx: 80, vegCrownPx: 8, vegMinPx: 1.5, vegCardMax: 120, vegCrownMax: 1200, vegDensity: 1, vegShadowR: 200, vegShadowMax: 600, vegWind: true, vegClod: true, vegSides: true, vegPalm: 320, shrubPx: 36, shrubMax: 220, shrubFarPx: 10, shrubFarMax: 2000, shrubTexPx: 256, shrubFarLeaves: true,
     traffic: 600, trafficRadius: 1100, people: 500, peopleRadius: 340, birds: 300, lifeDetail: 3, peopleBuilt: 0, peopleOwn: 4, lifeClose: 7, playerModel: 2, faceShapes: 2, hairShells: 16, lifeShadows: 2, flowRadius: 5000, lifeArt: true, lifeWheels: true, lifeGloss: 2, lifeLamps: 1, lifePanels: 1, lifeTread: true, lifeGlass: 65, lifeDriver: 45, lifeDriverSteer: true, lifeCars: 2, lifeCarOuter: 0, lifePolice: true, lifeMotos: true,
     lifeHeadlights: 120, lifeHeadlightMax: 14, lifeBeams: 4, lifeHeadlightRes: 0.5,
     game: 0, gameTraffic: 1, gameRage: 1, tyreMarks: 4096, tyreSmoke: 160, gameShards: 1024, gameBlood: 24,

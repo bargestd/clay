@@ -2,14 +2,14 @@
 // close boost), the blades shown and hidden in turn within it (GrassBlades.setEnabled), so what streams differently
 // between pages is in both halves of each difference.
 //   node tools/grassprof.mjs [--base=http://127.0.0.1:5197/] [--q=high] [--pose=x,y,agl,heading,pitch]
-//     [--variants=grassClose:1;grassClose:2] [--rounds=3]
+//     [--variants=grassBlades:600;grassBlades:1200] [--rounds=3]
 import { launchGpuBrowser } from './lib.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), '1'] : [a.slice(2, i), a.slice(i + 1)]; }));
 const base = args.base ?? 'http://127.0.0.1:5197/';
 const preset = args.q ?? 'high';
 const pose = (args.pose ?? '-595,-4535,1.6,0,-14').split(',').map(Number);
-const variants = (args.variants ?? 'grassClose:1;grassClose:2').split(';');
+const variants = (args.variants ?? 'grassBlades:600;grassBlades:1200').split(';');
 const rounds = Number(args.rounds ?? 3);
 
 const browser = await launchGpuBrowser({ uncapped: true });

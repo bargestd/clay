@@ -3,6 +3,7 @@
 // else. Systems that load later (the sea, street life, the vegetation) are getters that answer null until they exist.
 // Map coordinates are local metres, x east and y north; three.js coordinates are X east, Y up, Z = -north.
 import type { BedShape } from '../render/water/seaBed';
+import type { GrassBlades } from '../render/grass';
 import type { CameraView } from '../game/game';
 import type * as THREE from 'three';
 import type { FreeCamera } from '../camera/freecam';
@@ -146,6 +147,8 @@ export interface EditorHost {
   ocean(): Ocean | null;
   /** the sea plane (drawn when neither gpuocean nor the GLSL ocean is) */
   seaPlane(): THREE.Mesh;
+  /** the grass blades and the plants in the grass (src/render/grass.ts), once made (High and Ultra) */
+  grass(): GrassBlades | null;
   life(): StreetLife | null;
   /** the world point under a client pixel (three.js coordinates), or null for sky */
   pick(clientX: number, clientY: number): THREE.Vector3 | null;

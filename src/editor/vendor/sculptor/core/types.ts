@@ -43,6 +43,8 @@ export type EntityKind =
   | 'aquatic'
   /** Accra Flight: a stretch of sea bed grown with plants and fish (src/editor/modules/seaLife.tsx) */
   | 'sealife'
+  /** Accra Flight: the city's grass, its blades, varieties and the plants in it (src/editor/modules/grass.tsx) */
+  | 'grass'
   | 'rock'
   | 'powerline'
   | 'light'

@@ -891,4 +891,22 @@ export class GameDraw {
   }
 
   get drawn(): number { return this.veh.size + this.ped.size; }
+
+  /** The game's vehicles as boxes on the ground, for the grass they press (src/render/grassPress.ts PRESS_BOX): each
+   *  one drawn, its middle (three x, y, z), the way its length points (x, z: its model's x axis, as the street's
+   *  records turn it), half its length and its width; at most `cap`, the number written */
+  pressBoxes(out: Float32Array, cap: number): number {
+    const v = this.kit.veh;
+    if (!v) return 0;
+    let n = 0;
+    for (const vm of this.veh.values()) {
+      if (n >= cap || !vm.body.visible) continue;
+      const e = vm.body.matrix.elements, o = n * 8;
+      out[o] = e[12]; out[o + 1] = e[13]; out[o + 2] = e[14];
+      out[o + 3] = e[0]; out[o + 4] = e[2];
+      out[o + 5] = v.half[vm.model]; out[o + 6] = v.halfW[vm.model]; out[o + 7] = 0;
+      n++;
+    }
+    return n;
+  }
 }

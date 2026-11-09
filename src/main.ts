@@ -234,7 +234,7 @@ async function main(): Promise<void> {
     uNightWin: { value: new THREE.Vector4(1, 1, 0, 0) }, uNightSize: { value: 1 },
     uHaze: { value: 40000 }, uFadeR: { value: q.minLoadRadius }, uWet: { value: 0 },
     // the grass's time and season (the vegetation's `?season=wet|dry`): the terrain's grass shader, the lawns, the blades
-    uGrass: { value: new THREE.Vector4(0, params.get('season') === 'wet' ? 0 : params.get('season') === 'dry' ? 1 : 0.4, 0, 0) } };
+    uGrass: { value: new THREE.Vector4(0, params.get('season') === 'wet' ? 0 : params.get('season') === 'dry' ? 1 : 0.4, 0, 1) } };
   {
     const [x0, y0, x1, y1] = frame.detail;
     shared.uGroundRect.value.set(x0, y1, 1 / (x1 - x0), 1 / (y1 - y0));
@@ -243,11 +243,11 @@ async function main(): Promise<void> {
   const roadUniforms = createRoadUniforms(q.roadWear);
   roadUniforms.uReliefFar.value = q.dirtReliefFar;
   if (q.roadWear > 0) memory.add('roadWear', WEAR_TEX_BYTES);
-  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief);
+  const roadMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
   // (the roads lie on the ground as drawn, flush: src/gen/roadKinds.ts ROAD_Y; this keeps them over the terrain at any
   // range, and within 2 mm under it from a metre or two away, a pixel's depth across: what stands on them loses no more)
   roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -4;
-  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief);
+  const detailSolidMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
   const decalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
   const drainMaskMat = createDrainMaskMaterial();
   // overhead cables: 1 px lines, so they fade out with distance instead of turning into black scribbles from the air
@@ -290,6 +290,8 @@ async function main(): Promise<void> {
   let classesToPlace: (() => void) | null = null;
   /** the ground classes are in: the editor's painted ground goes onto them (set once the world edits are) */
   let onClasses: (() => void) | null = null;
+  /** the classes to the grass worker, once the grass is made (src/render/grass.ts setClasses: where its culling looks for grass) */
+  let classesToGrass: (() => void) | null = null;
   let inlandAsked = false;
   /** the ground classes with the editor's paint (its water bodies' water and dry ground), once the painted ground is made */
   let paintedClasses: (() => Uint8Array) | null = null;
@@ -423,6 +425,7 @@ async function main(): Promise<void> {
         terrainR?.setClasses(m.classes, m.w, m.h);
         groundClasses = { classes: m.classes, w: m.w, h: m.h };
         classesToPlace?.();
+        classesToGrass?.();
         onClasses?.();
         tryInland();
         memory.add('ground', m.w * m.h);
@@ -498,7 +501,7 @@ async function main(): Promise<void> {
     const t0 = performance.now();
     terrainR = new TerrainRenderer(data, maps, shared, roadUniforms.uOrigin,
       { mode: (q.terrain === 'clipmap' ? 'clipmap' : 'cdlod'), ratio: q.terrainRatio, rings: q.terrainRings, splatFar: q.splatFar, splat: q.splat, grass: q.grass,
-        water: q.ocean === 2 });
+        grassCanopy: q.grassCanopy, water: q.ocean === 2 });
     terrainR.setBed(bedAtlas);
     // (the sea's extent, if it is in already: below, onSeaExtent)
     const sx = seaExtentNow();
@@ -623,7 +626,7 @@ async function main(): Promise<void> {
   pool.init({ type: 'init', dataRoot: DATA_ROOT, terrain: tdata, detail: frame.detail, chunk: frame.chunk, m5: q.m5, hero: q.m5 && q.hero, heroPack: q.heroPack, heroRoutes: q.heroRoutes, fuel: q.m5 && q.hero && q.fuel, wear: q.roadWear > 0, medians: q.medians, vegDensity: q.vegDensity, gates: q.m5 && q.gates > 0, shops: q.m5 && q.shopGates > 0 });
   // placed road structures (procedural footbridges at their OSM sites, toolbox edits): their zones go to the workers
   // before any road chunk is generated, so the pipeline's decks under them are left out
-  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief);
+  const structMat = createRoadMaterial(roadUniforms, shared, q.roadWear, Math.min(q.grass, q.roadGrass), q.dirtRelief, q.grass > 0 ? q.grassCanopy : 0);
   structMat.stencilWrite = false;                     // drains never cut a bridge
   const structDecalMat = createDecalMaterial(roadUniforms, shared, q.roadWear);
   structDecalMat.stencilWrite = false;
@@ -670,14 +673,14 @@ async function main(): Promise<void> {
   };
   void worldLoaded.then(() => placedPoles.set(worldEdits.data.poles ?? []));
   // M5 authored buildings and hand-built landmarks (High and Ultra)
-  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief) : undefined;
+  const heroMats = q.m5 && q.hero ? createHeroMaterials(shared, q.heroDetailR, q.heroPack, q.facadeRelief, q.grassCanopy) : undefined;
   // the fuel stations' logos (Quality.fuel): one atlas, only with the stations on
   if (heroMats && q.fuel) loadFuelLogos(heroMats, renderer);
   // their packed-face meshes in the scene, which the picker draws with a depth material of their own
   const heroFaceMeshes = new Set<THREE.Mesh>();
   // hand-built models: all of them on High and Ultra; on Low and Medium the few with a low-poly version (places the
   // building data misses altogether). A streamed layer like the others, within the building radius
-  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR, false, q.facadeRelief);
+  const landmarkMats = heroMats ?? createHeroMaterials(shared, q.heroDetailR, false, q.facadeRelief, q.grassCanopy);
   const vegShell = vegIndex ? vegLayer(q, vegIndex, frame.chunk, frame.detail, Object.entries(worldEdits.data.blocks)
     .filter(([, b]) => b.plants?.added?.length || b.plants?.areas?.length).map(([k]) => { const [ci, cj] = k.split(',').map(Number); return ci * 4096 + cj; })) : null;
   // (its impostors are drawn many runs to a call: the extension is asked for here, while loading, because asking the
@@ -1159,14 +1162,19 @@ async function main(): Promise<void> {
   // grass blades (src/render/grass.ts; Quality.grassBlades): their programs and their first field once the city is flyable
   let grass: GrassBlades | null = null;
   if (q.grassBlades > 0) {
-    ready.then(() => import('./render/grass')).then(async (m) => {
+    // (after the world's edits: the grass's settings are in them)
+    Promise.all([ready, worldLoaded.catch(() => {})]).then(() => import('./render/grass')).then(async (m) => {
       if (!terrainR) return;
       const g = new m.GrassBlades({ renderer, scene, camera, q, shared, terrain: terrainR, groundAt: (x, y) => terrain.heightAt(x, y),
-        sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, layer: lighting ? 2 : 0 });
+        sceneTarget: () => lighting?.post.composer.inputBuffer ?? null, layer: lighting ? 2 : 0, settings: worldEdits.data.grass,
+        // (the vehicles that press it: Quality.grassPress, src/render/grassPress.ts)
+        life: () => life, game: (out, cap) => game?.pressBoxes(out, cap) ?? 0 });
       pickHide.push(g.root);
       await g.warm();
       memory.add('grass', g.gpuBytes);
       grass = api.grass = g;
+      classesToGrass = () => { const gc = groundClasses, d = tdata.detail.bounds; if (gc) g.setClasses(gc.classes, gc.w, gc.h, d[0], d[3]); };
+      classesToGrass();
       city.arrived('trees');
     }).catch((e: unknown) => console.error('grass', e));
   }
@@ -1300,7 +1308,7 @@ async function main(): Promise<void> {
       terrain.sculpt ??= new SculptField(tdata.sculpt, tdata.sculpt.tiles);
       return gpuSculpt();
     },
-    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, shapeSeaBed,
+    terrainR: () => terrainR, gpuSea: () => gpuSea, inlandWater, ocean: () => ocean, seaPlane: () => sea, life: () => life, grass: () => grass, shapeSeaBed,
     pick: (x, y) => picker.pick(camera, x, y),
     flyTo: (x, y, agl = 170, back = 450) => cam.flyTo(cam.viewOf(x, y, (-cam.yaw * 180) / Math.PI, agl, back)),
     flyToBookmark: (id) => { const b = bookmarks.find((x) => x.id === id); if (b) cam.flyTo(bmView(b, 'overview')); },

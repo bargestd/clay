@@ -19,7 +19,7 @@ import { PAINT_CLASSES } from '../gen/groundPaint';
 import { BED_N, COAST, COAST_ACTIVE, EDGE_FADE, FLAT_TOL, MESH_STEP, type CoastGrid, type HeightGrid, type TerrainData } from '../gen/terrainSampler';
 import { BED_PER_ROW, type BedAtlas } from './bedAtlas';
 import type { TerrainMaps } from '../workers/protocol';
-import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
 import { seaMaskTexture } from './water/seaExtent';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
 
@@ -46,6 +46,9 @@ export interface TerrainOptions {
   splat: string;
   /** the grass shader (Quality.grass): 0 none (no shader code), 1 its colour, 2 with blades close up and the wind */
   grass?: number;
+  /** the grass lit as blades, not a surface (Quality.grassCanopy; grassGlsl.ts GRASS_CANOPY_GLSL): 0 none (no shader
+   *  code), 1 without its sheen, the sun by the direction it is seen from, denser seen from low down, 2 also tufts */
+  grassCanopy?: number;
   /** gpuocean's inland water may be laid on this terrain (Quality.ocean 2; see setWater). Without it the water
    *  frame's sampler is not in the shader: one of the fragment stage's 16 texture units back */
   water?: boolean;
@@ -232,12 +235,15 @@ export class TerrainRenderer {
     // the grading is compiled for the patches the data has: none, and it is not in the shader at all
     const gradeN = this.gradeN = Math.min(GRADE_MAX, t.grade?.patches.length ?? 0);
     const grass = Math.max(0, Math.min(2, Math.round(o.grass ?? 0)));
+    const canopy = grass > 0 ? Math.max(0, Math.min(2, Math.round(o.grassCanopy ?? 0))) : 0;
     const water = o.water ? 1 : 0;
-    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, WATER_TEX: water, SCULPT: 0, PAINT: 0 };
+    m.defines = { ...m.defines, GRADE_N: gradeN, GRASS: grass, GRASS_CANOPY: canopy, WATER_TEX: water, SCULPT: 0, PAINT: 0 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u, streetLightUniforms(shared), { uOrigin: origin, uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR });
       wetPatch(sh, shared);
       sh.vertexShader = patchVertex(sh.vertexShader);
+      // (the grass's light: read from the defines, which the program's key carries)
+      if (Number(sh.defines?.GRASS_CANOPY ?? 0) > 0) sh.fragmentShader = grassCanopyLight(sh.fragmentShader);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
         .replace('#include <map_fragment>', FRAG_MAP)
@@ -257,7 +263,7 @@ export class TerrainRenderer {
           #endif
           ${HAZE_FOG.replace(/vHazeW/g, '(vRel + uOrigin)')}`);
     };
-    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-gr${grass}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-p${this.material?.defines?.PAINT ?? 0}`;
+    m.customProgramCacheKey = () => `terrain-m3-g${gradeN}-gr${grass}-gc${this.material?.defines?.GRASS_CANOPY ?? 0}-w${water}-s${this.material?.defines?.SCULPT ?? 0}-p${this.material?.defines?.PAINT ?? 0}`;
     this.material = m;
     this.meshes = [g, gq].map((geo, n) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -1043,6 +1049,9 @@ const FRAG_PARS = /* glsl */ `
   uniform vec4 uGrass;
   ${GRASS_GLSL}
   #endif
+  #if GRASS_CANOPY > 0
+  ${GRASS_CANOPY_GLSL}
+  #endif
   uniform vec3 uGOff[9];
   uniform vec2 uGOff2[9];
   uniform float uGTile[9];
@@ -1081,6 +1090,9 @@ const FRAG_PARS = /* glsl */ `
   }`;
 
 const FRAG_MAP = /* glsl */ `
+  #if GRASS_CANOPY > 0
+  grsCanopy = 0.0;
+  #endif
   vec3 wpos = vRel + uOrigin;
   vec2 wxz = vec2(wpos.x, -wpos.z);                  // local x, y: low-frequency noise only
   vec3 toCam = cameraPosition - wpos;
@@ -1288,12 +1300,23 @@ const FRAG_MAP = /* glsl */ `
     vec3 green = grassGreen(gPatch, lush);
     float cover = grassCover(gGrass, gPatch, lush);
     vec3 gc = green * clamp(glum(mac) / 0.15, 0.55, 1.5);
+    #if GRASS_CANOPY > 0
+    // a layer of blades (grassGlsl.ts GRASS_CANOPY_GLSL): from low down more of it is grass, less the ground between
+    float gMv = max(toCam.y, 0.0) / dist;
+    cover = grassSeen(cover, gMv);
+    #if GRASS_CANOPY > 1
+    // tufts and hollows (a pixel's size on the ground: 1080p's, stretched along the view as it nears the horizon)
+    vec3 gTuft = grassTufts(wxz, dist * 0.0011 * inversesqrt(max(gMv, 0.05)), gMv, 1.0);
+    gTn = normalize(gTn - vec3(gTuft.xy * cover, 0.0));
+    gc *= gTuft.z;
+    #endif
+    #endif
     // under the grass blades (grass.ts, uGrass.z their radius): the ground between them, in their shade
     if (uGrass.z > 0.0) gc *= mix(0.72, 1.0, smoothstep(uGrass.z * 0.45, uGrass.z, dist));
     #if GRASS > 1
     vec2 wdir = vec2(${GRASS_WIND[0]}, ${GRASS_WIND[1]});
     float gust = grassGust(wxz, uGrass.x);
-    gc *= 0.9 + 0.24 * gust;
+    gc *= 1.0 + (0.24 * gust - 0.1) * uGrass.w;        // (uGrass.w: the wind, the Grass settings')
     float gNear = 1.0 - smoothstep(18.0, 75.0, dist);
     if (gNear > 0.0) {
       // blades: a fine grain, drawn out along the wind and leaning with the gust
@@ -1306,6 +1329,9 @@ const FRAG_MAP = /* glsl */ `
     tRough = mix(tRough, 0.82, cover * gust);
     #endif
     mac = mix(mac, gc, cover);
+    #if GRASS_CANOPY > 0
+    grsCanopy = cover * (1.0 - 0.5 * uWet);      // (rain lays the blades flat and wets them: some of the sheen back)
+    #endif
   }
   #endif
   bool wBed = uWaterOn > 0.5 || uWaterOwn > 0.5;
@@ -1360,6 +1386,9 @@ const FRAG_MAP = /* glsl */ `
     gTn = normalize(mix(gTn, vec3(0.0, 0.0, 1.0), gWall));
     tRough = mix(tRough, 0.9, gWall);
   }
+  #endif
+  #if GRASS_CANOPY > 0
+  grsCanopy *= (1.0 - gWet) * (1.0 - gWall);
   #endif`;
 
 const FRAG_NORMAL = /* glsl */ `

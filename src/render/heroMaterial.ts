@@ -9,7 +9,7 @@
 // its normal from the corners, and its uv from the two the record holds; from there on the shaders are the same.
 import * as THREE from 'three';
 import type { HeroFaces, HeroMeshPart } from '../gen/hero/out';
-import { GRASS_GLSL } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, grassCanopyLight } from './grassGlsl';
 import { kitTex } from './kit/material';
 import { FACADE, HAZE_FOG, HAZE_PARS, type SharedUniforms, wetPatch } from './materials';
 import { SURFACE_GLSL, reliefTexture } from './surfaces';
@@ -140,7 +140,7 @@ const INSTANCED_WORLD = `
 
 /** `faces`: the chunk meshes' materials are for packed faces (the landmark models' twins never are). */
 /** `relief`: Quality.facadeRelief, the surfaces' relief close up (m; 0 none), as on the procedural buildings */
-export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false, relief = 0): HeroMaterials {
+export function createHeroMaterials(shared: SharedUniforms, detailR: number, faces = false, relief = 0, canopy = 0): HeroMaterials {
   const rt = relief > 0 ? reliefTexture() : null;
   const uNoise = { value: noiseTexture() };
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
@@ -150,11 +150,12 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
   // ---------------------------------------------------------------------------------------------- opaque
   const makeOpaque = (detail: boolean, double = false, packed = false) => {
   const opaque = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
-  opaque.defines = detail ? { USE_UV: '', HERO_DETAIL: '' } : { USE_UV: '' };
+  // (the lawns lit as a layer of blades: Quality.grassCanopy, grassGlsl.ts)
+  opaque.defines = detail ? { USE_UV: '', HERO_DETAIL: '', GRASS_CANOPY: canopy } : { USE_UV: '', GRASS_CANOPY: canopy };
   // (not on the hand-built landmarks, the double-sided ones: their uv is the model's, not metres on the facade)
   const rl = double ? null : rt;
   if (rl) (opaque.defines as Record<string, string>).HERO_RELIEF = '';
-  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '');
+  opaque.customProgramCacheKey = () => (detail ? 'hero-detail' : 'hero-opaque') + (double ? '-2s' : '') + (packed ? '-f' : '') + (rl ? '-r' : '') + (canopy ? `-gc${canopy}` : '');
   opaque.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNight: shared.uNight, uHaze: shared.uHaze, uFadeR: shared.uFadeR, uNoise, uDetailR, uGrass: shared.uGrass, uLogos,
       uKitA: kitTex.uKitA, uKitN: kitTex.uKitN });
@@ -190,7 +191,10 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         uniform sampler2DArray uKitA; uniform sampler2DArray uKitN;
         ${HAZE_PARS}
         ${COMMON}
-        ${GRASS_GLSL}`)
+        ${GRASS_GLSL}
+        #if GRASS_CANOPY > 0
+        ${GRASS_CANOPY_GLSL}
+        #endif`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         streamFade(vHazeW, uFadeR);
         #ifdef HERO_DETAIL
@@ -203,6 +207,9 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
         }
         #endif`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        #if GRASS_CANOPY > 0
+        grsCanopy = 0.0;
+        #endif
         float hFin = floor(vCol.a * 255.0 + 0.5);
         vec3 hBase = srgb2lin(vCol.rgb);
         vec2 hFu = vUv;                                     // metres along the facade, metres above the datum
@@ -262,8 +269,14 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
           hK = (0.94 + 0.08 * vn(hLw * 0.9)) * (1.0 + hNear * 0.05 * (hStripe - 0.5));
           // under the grass blades (uGrass.z their radius, 0 without them): the lawn between them, in their shade
           if (uGrass.z > 0.0) hK *= mix(0.72, 1.0, smoothstep(uGrass.z * 0.45, uGrass.z, length(vHazeW - cameraPosition)));
+          #if GRASS_CANOPY > 0
+          grsCanopy = hHoriz * (1.0 - 0.5 * uWet);
+          #endif
         } else if (hFin > 12.5) {       // grass on made ground beside the terrain's: patches of a few metres, and a finer grain
           hK = 0.86 + 0.18 * vn(hWq * 0.07) + 0.10 * vn(hWq * 0.9);
+          #if GRASS_CANOPY > 0
+          grsCanopy = hHoriz * (1.0 - 0.5 * uWet);
+          #endif
         } else if (hFin > 11.5) {       // stone pitching on a bank: rubble of about 0.4 m set in paler mortar
           vec2 pq = hWq / 0.42, pi = floor(pq), pf = pq - pi;
           float d1 = 9.0, d2 = 9.0;
@@ -326,6 +339,18 @@ export function createHeroMaterials(shared: SharedUniforms, detailR: number, fac
             float wS = wD == 0.0 ? 0.0 : inversesqrt(wD);
             normal = normalize(wT * (kN.x * wS) + wB * (kN.y * wS) + normal * max(kN.z, 0.2));
           }
+        }`);
+    }
+    if (canopy > 0) {
+      sh.fragmentShader = grassCanopyLight(sh.fragmentShader);
+      // the lawns' tufts (mown: lower than a field's) and the made ground's grass's, in relief on the level faces
+      if (canopy > 1) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (grsCanopy > 0.0) {
+          float hMv = max(normalize(cameraPosition - vHazeW).y, 0.0);
+          vec3 hTf = grassTufts(vec2(vHazeW.x, -vHazeW.z), hPx, hMv, hFin > 13.5 ? 0.35 : 0.8);
+          // (the slope on the map's axes, east and north, to the world's x and z = -north, then to the view's)
+          normal = normalize(normal + mat3(viewMatrix) * vec3(-hTf.x, 0.0, hTf.y) * grsCanopy);
+          diffuseColor.rgb *= mix(1.0, hTf.z, grsCanopy);
         }`);
     }
     if (rl) {

@@ -29,10 +29,17 @@
 // them. From the air (above the radius) there is no field, no draw and no work at all.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
-import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
+import { NOISE_SIZE, NOISE_SPAN } from '../grass/noise';
+import { GRASS_KINDS, PLANT_KINDS, bladesFor, grassOf, type GrassRec } from '../grass/settings';
+import { grassClasses, grassFrame, grassMesh, grassNoise, grassPlantMeshes, grassTiles, grassUnmesh } from '../grass/client';
+import { GrassPlants } from './grassPlants';
+import type { BladeShape, BladeTile } from '../grass/blades';
+import { memory } from '../stream/memory';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
 import { BED_GLSL, GRADE_GLSL, HEIGHT_GLSL, SCULPT_GLSL, type TerrainRenderer } from './terrain';
 import { grassWearUniforms } from './grassWear';
+import { GrassPress, PRESS_PARS, type PressOptions } from './grassPress';
 
 export interface GrassOptions {
   renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; q: Quality; shared: SharedUniforms;
@@ -44,29 +51,82 @@ export interface GrassOptions {
   sceneTarget: () => THREE.WebGLRenderTarget | null;
   /** the layer the blades are drawn on (the reflection probes leave it out) */
   layer: number;
+  /** the grass's settings (world.json `grass`; none: the defaults) */
+  settings?: Partial<GrassRec> | null;
+  /** the vehicles that press the grass (Quality.grassPress; src/render/grassPress.ts): the street life, the game's */
+  life?: PressOptions['life'];
+  game?: PressOptions['game'];
 }
 
-/** field texel (m) */
+/** the near field: its texel (m), samples of what lies on the ground across a texel, how much further it reaches than
+ *  the near blades (m: the camera can move this far before it is drawn again), how far it serves (m), and the highest
+ *  the camera may be over the ground for it to be kept up (above, every blade reads the far field) */
 const TEXEL = 0.5;
-/** samples of what lies on the ground across a field texel */
 const SUB = 4;
-/** the field reaches this much further than the blades (m): the camera can move this far before it is drawn again */
 const MARGIN = 26;
+const NEAR_R = 60;
+const NEAR_AGL = 50;
+/** the far field (to the reach): its texels at most a side, samples across one, how much further it reaches than the
+ *  reach (m) */
+const FAR_N = 768;
+const FAR_SUB = 2;
+const FAR_MARGIN = 80;
+/** a far blade grows so that it stands at least this many pixels tall (by at most FAR_GROW times): far off a blade
+ *  stands for a tuft, and the grass still reads as grass */
+const MIN_PX = 4;
+const FAR_GROW = 5;
 /** what lies on the ground: roads and their shoulders and decks, kerbs, pavements and drains, drain cuts, the
- *  hand-built sites (whose lawns are told apart by their finish) and the roads drawn in the editor (src/roads/drawn.ts);
- *  the roads' grass is told apart by its layer */
-const BLOCKERS = ['roads_', 'detail_', 'drainmask_', 'landmark_', 'drawn_roads'];
+ *  hand-built sites (whose lawns are told apart by their finish), the roads drawn in the editor (src/roads/drawn.ts),
+ *  the hand-set surfaces not yet baked (src/roads/ways.ts) and the placed structures (footbridges' stairs, interchange
+ *  kits: src/roads/structures.ts); the roads' grass is told apart by its layer. Their surfaces count from ON_BELOW below
+ *  the ground to ON_ABOVE above it (a deck over a field is not on it) */
+const LIE = ['roads_', 'detail_', 'drainmask_', 'landmark_', 'drawn_roads', 'surfpatch', 'structures'];
+/** what stands on the ground (Quality.grassStand 1; Kobina, 9 Nov 2026: "it's similar with other objects too"): the
+ *  street furniture (kiosks, containers, stalls, benches, bus shelters, signs), walls and their gates and spikes, shop
+ *  gates, hedges, the assets placed in the editor. Their surfaces up to STAND_ABOVE over the ground hold the grass out
+ *  of their footprint (a bench's seat, a kiosk's roof, a wall's top), what is higher does not (a lamp's arm, a
+ *  billboard's board); a pole's sides are not seen from above, so a pole holds out next to nothing */
+const STAND = ['props', 'walls_', 'gates', 'hedges_', 'placed_assets', 'detail_shelters'];
+const STAND_ABOVE = 4.5;
+/** what holds no grass out, so is not drawn into the field (it cost 0.2 ms a field in Makola): poles and what is on
+ *  them (street lights, road signs, signal heads: their sides are not seen from above, their arms and boards are high),
+ *  shop gates (on shop fronts), wall spikes (on walls). And an instanced model taller than TALL m: a pole, a mast, a
+ *  billboard or a palm, whose foot is a few centimetres */
+const NONE = ['detail_streetlights', 'detail_roadsigns', 'detail_signalheads', 'shopgates', 'wall spikes'];
+const TALL = 6;
+/** the buildings (Quality.grassStand 2): the whole of their footprint, under the roof however high (seen from the
+ *  field's camera: ABOVE over its base) */
+const BUILD = ['chunk_'];
+const BUILD_ABOVE = 1000;
+/** what a mesh is to the field: lies on the ground (0), stands on it (1), a building (2); -1 nothing */
+type Kind = 0 | 1 | 2;
+function kindOf(name: string, stand: number): Kind | -1 {
+  if (NONE.some((p) => name.startsWith(p))) return -1;
+  if (stand >= 1 && STAND.some((p) => name.startsWith(p))) return 1;
+  if (stand >= 2 && BUILD.some((p) => name.startsWith(p))) return 2;
+  return LIE.some((p) => name.startsWith(p)) ? 0 : -1;
+}
+/** whether it and everything it is in are shown */
+function shown(o: THREE.Object3D | null): boolean {
+  for (; o; o = o.parent) if (!o.visible) return false;
+  return true;
+}
 /** the roads' grass: road layer 11 (src/gen/roadKinds.ts L.turf) */
 const TURF_LAYER = 11;
 /** the `lawn` finish (src/gen/landmark.ts FIN) */
 const LAWN_FINISH = 14;
 /** a surface counts as lying on the ground from this far below it to this far above it (m) */
 const ON_BELOW = 3, ON_ABOVE = 2.2;
+/** how often (frames) the instanced meshes that stand in the field are looked at for a change of their instances */
+const INST_EVERY = 16;
 /** the camera that looks down on what lies on the ground stands this far above the field's base height (m) and sees
  *  this far */
 const ABOVE = 60, RANGE = 160;
 /** how often the field may be drawn again for a change in the city (ms) */
 const DIRTY_MS = 600;
+
+/** grass varieties the blade shader knows (src/grass/settings.ts GRASS_KINDS) */
+const N_KINDS = GRASS_KINDS.length;
 
 const QUAD_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -135,7 +195,7 @@ const GROUND_FRAG = /* glsl */ `
   }`;
 
 /** pass 2: what lies on the ground, seen from above (red: something; green: a lawn, half green: the roads' grass);
- *  nothing far above or below it */
+ *  nothing far above or below it (uWin: how far below and above the ground a surface counts, by what it is) */
 const ON_VERT = /* glsl */ `
   #ifdef LAWN
   attribute vec4 aCol;
@@ -167,11 +227,12 @@ const ON_VERT = /* glsl */ `
 const ON_FRAG = /* glsl */ `
   uniform sampler2D uGround;
   uniform vec4 uFld;
+  uniform vec2 uWin;
   varying vec3 vW;
   varying float vLawn;
   void main() {
     float dy = vW.y - (texture(uGround, (vW.xz - uFld.xy) / uFld.z).r + uFld.w);
-    if (dy > ${ON_ABOVE.toFixed(2)} || dy < ${(-ON_BELOW).toFixed(2)}) discard;
+    if (dy > uWin.y || dy < -uWin.x) discard;
     gl_FragColor = vec4(vLawn > 0.25 ? 0.0 : 1.0, vLawn, 0.0, 1.0);
   }`;
 
@@ -188,11 +249,11 @@ const FIELD_FRAG = /* glsl */ `
     ivec2 ij = ivec2(gl_FragCoord.xy);
     vec4 a = texelFetch(uGround, ij, 0);
     // (the samples' rows run north to south: the camera looked down with north up)
-    int r0 = ${SUB} * (textureSize(uGround, 0).y - 1 - ij.y);
+    int r0 = SUB * (textureSize(uGround, 0).y - 1 - ij.y);
     bool blocked = false, lawn = false, turf = false;
     float ly = -1e9, ty = -1e9;
-    for (int dy = 0; dy < ${SUB}; dy++) for (int dx = 0; dx < ${SUB}; dx++) {
-      ivec2 q = ivec2(${SUB} * ij.x + dx, r0 + dy);
+    for (int dy = 0; dy < SUB; dy++) for (int dx = 0; dx < SUB; dx++) {
+      ivec2 q = ivec2(SUB * ij.x + dx, r0 + dy);
       float d = texelFetch(uOnD, q, 0).r;
       if (d >= 1.0) continue;
       vec2 c = texelFetch(uOn, q, 0).rg;
@@ -210,60 +271,121 @@ const FIELD_FRAG = /* glsl */ `
 
 // ---------------------------------------------------------------------------------------------- the blades
 const BLADE_PARS = /* glsl */ `
-  attribute vec4 aBlade;      // where in its tile (x, z: m), the share of the density it stands at, a seed
-  uniform sampler2D uGField;  // the field: ground height above its base, density, colour factor, patch (+ 2 on a lawn, + 4 on road grass)
-  uniform vec4 uGFld;         // the field's west and north edges from the mesh's origin (x, z), 1 / its size (m), -
-  uniform vec4 uGGrid;        // tile size (m), tiles a row of this quarter of the ring, the quarter's first tile (x, z)
-  uniform vec4 uGHole;        // the hole in the ring (the ring inside it): its first tile (x, z), tiles across (0: none)
-  uniform vec4 uGTile;        // the world tile index of the ring's tile (0, 0) (x, z); the near density over this ring's; -
-  uniform vec4 uGLod;         // radius (m), full-density radius (m), metres a pixel covers at a metre, 1 = drawing
-  uniform vec4 uGClose;       // the close boost (Quality.grassClose): its factor near the camera, and from and to (m) where it fades out
-  uniform vec4 uGrass;        // time (s), dryness
+  attribute vec4 aBlade;      // where in its tile (x, z: m), the share of the density it stands at (the tile's triangles
+                              // are listed by it), a seed
+  attribute vec2 aTile;       // the tile, from the ring's square's corner (the grass worker's list)
+  uniform sampler2D uGField;  // the near field: ground height above its base, density, colour factor, patch (+ 2 on a lawn, + 4 on road grass)
+  uniform vec4 uGFld;         // its west and north edges from the mesh's origin (x, z), 1 / its size (m), its base height
+  uniform sampler2D uGFieldF; // the far field (the same, coarser, to the reach), and its place
+  uniform vec4 uGFldF;
+  uniform float uGNear;       // 1 while the near field is kept up (the camera near the ground)
+  uniform vec4 uGGrid;        // tile size (m), -, -, -
+  uniform vec4 uGHole;        // the ring inside this one: its square's west and north edges from this one's (m), its size (m; 0: none)
+  uniform vec4 uGTile;        // -, -, 1 / the ring's blades a m², 1 for the new growth's ring
+  uniform vec4 uGLod;         // the reach (m), the density (blades a m²), metres a pixel covers at a metre, 1 = drawing
+  uniform float uGCov;        // the cover (layers of blades) over a far blade's screen size at a metre (settings.ts bladesFor)
+  uniform vec4 uGOpt;         // height (times), bumpiness, new growth (blades a m²), its reach (m)
+  uniform vec4 uGKA[${N_KINDS}];       // the varieties: shortest and tallest (m), width at the foot (m), lean
+  uniform vec4 uGKB[${N_KINDS}];       // their tint (rgb times), the share of seed stalks
+  uniform vec4 uGKC[${N_KINDS}];       // the head's colour, its length (a share of the stalk)
+  uniform vec4 uGKD[${N_KINDS}];       // the head's width (times), tussocks, stiffness, the shares added up to this one (0..1)
+  uniform vec4 uGrass;        // time (s), dryness, -, wind
   uniform sampler2D uWearTex; // worn by tyres (grassWear.ts): wear in red, round the player
   uniform vec4 uWearRect;     // its west and north edges (world x, z), 1 / its size (m), 1 while there is any
+  uniform sampler2D uGNoise;  // the blades' noise (src/grass/noise.ts): r, g 8 m, b 1 m, a 3.2 m, repeating every ${NOISE_SPAN} m
+  #ifdef GRASS_PRESS
+  ${PRESS_PARS}
+  #endif
   varying vec3 vGCol;
   varying vec3 vGW;
   varying float vGT;
   ${GRASS_GLSL}
   vec3 gP; vec3 gN; bool gGone;
+  // how much a far blade grows dp (m) from the eye, to stand ${MIN_PX} pixels tall on average (render/grass.ts grow)
+  float grassGrow(float dp) { return clamp(${MIN_PX.toFixed(1)} * dp * uGLod.z / (0.25 * uGOpt.x), 1.0, ${FAR_GROW.toFixed(1)}); }
+  // blades a m² dp (m) from the eye, sn the camera's height over it: the density, or fewer where it would cover the
+  // ground more layers deep than the cover allows (far blades grown, each covering more); fading out over the reach's
+  // outer fifth by the distance across the ground, dr (src/grass/settings.ts densityAt)
+  float grassDensity(float dp, float sn, float dr) {
+    return min(uGLod.y, uGCov * clamp(sn, 0.03, 1.0) / (max(dp, 0.5) * uGLod.z * grassGrow(dp))) * (1.0 - smoothstep(uGLod.x * 0.8, uGLod.x, dr));
+  }
   void grassBlade() {
     gGone = true; gP = vec3(0.0); gN = vec3(0.0, 1.0, 0.0); vGCol = vec3(0.0); vGT = 0.0;
-    float T = uGGrid.x, W = uGGrid.y;
-    float id = float(gl_InstanceID);
-    float iz = floor(id / W), ix = id - iz * W;
-    ix += uGGrid.z; iz += uGGrid.w;
-    if (uGHole.z > 0.0 && ix >= uGHole.x && ix < uGHole.x + uGHole.z && iz >= uGHole.y && iz < uGHole.y + uGHole.z) return;
-    // its blades turned a quarter turn at a time, and the share each stands at shifted, by the tile's place in the world:
-    // no two neighbouring tiles look alike
-    float th = grsHash(uGTile.xy + vec2(ix, iz) + vec2(0.37, 0.71));
+    float T = uGGrid.x;
+    float ix = aTile.x, iz = aTile.y;
+    // its blades turned a quarter turn at a time by the tile's place in the world: no two neighbouring tiles look alike
+    vec2 tw = floor((modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz / T + 0.5) + vec2(ix, iz);
+    float th = grsHash(tw + vec2(0.37, 0.71));
     vec2 o = aBlade.xy - 0.5 * T;
     float qt = floor(th * 4.0);
     o = qt < 1.0 ? o : (qt < 2.0 ? vec2(-o.y, o.x) : (qt < 3.0 ? -o : vec2(o.y, -o.x)));
     vec2 root = (vec2(ix, iz) + 0.5) * T + o;
-    float r = fract(aBlade.z + th * 7.13);
-    // the density: four times the near density within half the full-density radius, then falling as the square of the
-    // distance, to nothing at the radius, and close to the camera more again (uGClose); this ring holds 1 / uGTile.z of
-    // the near density
+    // (the ring within draws its own square)
+    if (uGHole.z > 0.0 && root.x >= uGHole.x && root.y >= uGHole.y && root.x < uGHole.x + uGHole.z && root.y < uGHole.y + uGHole.z) return;
+    float r = aBlade.z;
     vec3 rw = (modelMatrix * vec4(root.x, 0.0, root.y, 1.0)).xyz;
-    float d = length(cameraPosition - rw), d1 = 0.5 * uGLod.y;
-    float close = 1.0 + (uGClose.x - 1.0) * (1.0 - smoothstep(uGClose.y, uGClose.z, d));
-    float k = 4.0 * (d < d1 ? 1.0 : d1 * d1 / (d * d)) * close * (1.0 - smoothstep(uGLod.x * 0.72, uGLod.x, d)) * uGTile.z * uGLod.w;
+    vec2 dxz = cameraPosition.xz - rw.xz;
+    float d = length(dxz);
+    bool young = uGTile.w > 0.5;
+    // the most that may stand here (seen from straight above), before anything is looked up
+    float k = (young ? uGOpt.z * (1.0 - smoothstep(uGOpt.w * 0.6, uGOpt.w, d)) : grassDensity(d, 1.0, d)) * uGTile.z * uGLod.w;
     if (r >= k) return;
-    vec2 uv = (root - uGFld.xy) * uGFld.z;
+    // the near field where it is kept up and holds the root, else the far one
+    vec2 uvN = (root - uGFld.xy) * uGFld.z;
+    bool nearF = uGNear > 0.5 && uvN.x > 0.01 && uvN.y > 0.01 && uvN.x < 0.99 && uvN.y < 0.99;
+    vec2 uv = nearF ? uvN : (root - uGFldF.xy) * uGFldF.z;
     if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return;
-    vec4 f = textureLod(uGField, uv, 0.0);
-    if (r >= k * f.g) return;
+    vec4 f = nearF ? textureLod(uGField, uv, 0.0) : textureLod(uGFieldF, uv, 0.0);
+    if (f.g < 0.02) return;
+    float fBase = nearF ? uGFld.w : uGFldF.w;
+    // in view at all: a sphere round the tallest it could be (grown far off) against the clip volume
+    vec3 base = vec3(root.x, f.r + fBase - (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).y - 0.015, root.y);
+    float rs = 1.6 + 0.02 * d;
+    vec4 cc = projectionMatrix * (modelViewMatrix * vec4(base + vec3(0.0, 0.6, 0.0), 1.0));
+    if (cc.w < -rs || abs(cc.x) > cc.w + rs * (projectionMatrix[0][0] + 1.0) || abs(cc.y) > cc.w + rs * (projectionMatrix[1][1] + 1.0)) return;
+    #ifdef GRASS_PRESS
+    // pressed by a vehicle (grassPress.ts): none under it; beside it lower, laid away from it, still in the wind
+    float pr = grassPressed(rw.xz);
+    if (pr > 0.96) return;
+    vec2 pAway = pr > 0.004 ? grassPressAway(rw.xz, pr) : vec2(0.0);
+    #endif
+    // as many as stand here, seen from the eye (its distance to this ground, and its height over it)
+    float hy = cameraPosition.y - (f.r + fBase), d3 = sqrt(d * d + hy * hy);
+    if (!young) k = grassDensity(d3, hy / max(d3, 0.5), d) * uGTile.z * uGLod.w;
     // (lawn, road grass or wild grass by the nearest texel: blended, a lawn's edge would grow wild grass; road grass is
     // wild grass standing on its surface)
-    float fk = texelFetch(uGField, ivec2(uv * vec2(textureSize(uGField, 0))), 0).a;
+    float fk = nearF ? texelFetch(uGField, ivec2(uv * vec2(textureSize(uGField, 0))), 0).a : texelFetch(uGFieldF, ivec2(uv * vec2(textureSize(uGFieldF, 0))), 0).a;
     bool turf = fk > 3.5, lawn = !turf && fk > 1.5;
     f.a = turf ? fk : lawn ? max(f.a, 2.0) : min(f.a, 1.0);
     float pch = turf ? fk - 4.0 : lawn ? f.a - 2.0 : f.a, dens = f.g;
-    float s1 = aBlade.w, s2 = fract(s1 * 91.7 + th * 3.1), s3 = fract(s1 * 47.3 + th * 11.9);
+    float s1 = aBlade.w, s2 = fract(s1 * 91.7 + th * 3.1), s3 = fract(s1 * 47.3 + th * 11.9), s4 = fract(s1 * 13.7 + th * 5.3);
+    vec2 wxz = vec2(rw.x, -rw.z);
+    // the variety: by patches some 6 m across, their cells warped by a slow noise into rounded shapes and their edges
+    // mixed over a couple of metres (each blade looks well off its root), dealt by the shares; a lawn is carpet or couch
+    vec4 nz = textureLod(uGNoise, wxz / ${NOISE_SPAN.toFixed(1)}, 0.0);
+    vec2 kp = wxz / 6.0 + (nz.rg - 0.5) * 2.4 + (vec2(s1, s3) - 0.5) * 0.9;
+    float ku = grsHash(floor(kp) + vec2(3.7, 1.3));
+    int kind = ${N_KINDS - 1};
+    for (int i = 0; i < ${N_KINDS}; i++) if (ku < uGKD[i].w) { kind = i; break; }
+    if (lawn) kind = ku < 0.5 ? 0 : 1;
+    vec4 KA = uGKA[kind], KB = uGKB[kind], KC = uGKC[kind], KD = uGKD[kind];
+    // bumpiness: tufts (1 m) and mounds (3 m), the tall grass on their tops, the tussock grasses gathered on them; a
+    // lawn is mown
+    float bump = uGOpt.y * (lawn ? 0.12 : 1.0);
+    float tuft = (nz.b - 0.5) * 1.3 + (nz.a - 0.5) * 0.9;
+    float gather = young ? 1.0 : mix(1.0, clamp(0.45 + 1.8 * (tuft + 0.25), 0.0, 1.8), bump * KD.y);
+    if (r >= k * dens * gather) return;
     float dry = uGrass.y, lush = grassLush(dry);
-    // height: a lawn is mown; wild grass is taller in its green patches, where it is dense, and in the rains
-    float h = lawn ? 0.05 + 0.045 * s2
-                   : mix(0.13, 0.42, smoothstep(0.25, 0.8, pch)) * (0.65 + 0.7 * s2) * (0.55 + 0.45 * dens) * (0.75 + 0.25 * lush);
+    // its height: its variety's, spread more the bumpier, taller in its green patches, where it is dense, in the rains,
+    // and on the tufts
+    float h;
+    if (young) h = (0.025 + 0.065 * s2) * sqrt(uGOpt.x);
+    else if (lawn) h = (0.05 + 0.045 * s2) * uGOpt.x;
+    else {
+      h = mix(KA.x, KA.y, mix(0.5, s2, 0.35 + 0.65 * bump)) * uGOpt.x * (0.75 + 0.5 * smoothstep(0.25, 0.8, pch)) * (0.6 + 0.4 * dens) * (0.75 + 0.25 * lush);
+      h *= max(0.2, 1.0 + 1.3 * bump * tuft);
+      if (turf) h *= 0.8;
+    }
     // worn by tyres (grassWear.ts): crushed down, laid over and darker where a vehicle has driven
     float worn = 0.0;
     if (uWearRect.w > 0.5) {
@@ -271,39 +393,68 @@ const BLADE_PARS = /* glsl */ `
       if (wuv.x > 0.0 && wuv.y > 0.0 && wuv.x < 1.0 && wuv.y < 1.0) worn = textureLod(uWearTex, wuv, 0.0).r;
       h *= 1.0 - 0.75 * worn;
     }
-    vec3 base = vec3(root.x, f.r - 0.015, root.y);
-    // in view at all: a sphere round the blade against the clip volume
-    vec4 cc = projectionMatrix * (modelViewMatrix * vec4(base + vec3(0.0, h * 0.5, 0.0), 1.0));
-    float rr = h * 0.7 + 0.08;
-    if (cc.w < -rr || abs(cc.x) > cc.w + rr * (projectionMatrix[0][0] + 1.0) || abs(cc.y) > cc.w + rr * (projectionMatrix[1][1] + 1.0)) return;
+    #ifdef GRASS_PRESS
+    h *= 1.0 - 0.5 * pr;
+    #endif
+    // far off, grown to stay a few pixels tall: a blade stands for a tuft
+    float grown = young ? 1.0 : clamp(${MIN_PX.toFixed(1)} * d3 * uGLod.z / max(h, 0.02), 1.0, ${FAR_GROW.toFixed(1)});
+    h *= grown;
     gGone = false;
+    // a seed stalk (more of the spear grass's in the dry season): narrow, its head at the top
+    bool head = !young && !lawn && s4 < KB.w * (kind == 3 ? 0.5 + dry : 1.0) * (0.6 + 0.8 * lush);
     // its face turned to the camera, so that a blade is never seen from behind (its normal stays on the lit side)
     float yaw = s3 * 6.2831853;
     vec3 across = vec3(cos(yaw), 0.0, sin(yaw)), face = vec3(-across.z, 0.0, across.x);
     vec3 toCam = cameraPosition - (modelMatrix * vec4(base, 1.0)).xyz;
     float dc = max(length(toCam), 0.01);
     if (dot(face, toCam) < 0.0) { face = -face; across = -across; }
-    // its width: fine close up, never under a pixel and a half further out, and wider seen edge-on
-    float hw = max(lawn ? 0.0042 : 0.0065, dc * uGLod.z * 0.75) * (1.0 + 0.9 * (1.0 - abs(dot(face, toCam / dc))));
-    // its lean, and the wind: the gusts the ground shows lay the blades over as they pass
-    vec2 wxz = vec2(rw.x, -rw.z);
+    // its width: its variety's close up, never under a pixel and a half further out, and wider seen edge-on (a tuft's
+    // three blades share the foot: each as wide as a blade of its own, so a tuft ring reads as the rings within it)
+    bool tuftV = position.z > 0.5;
+    float hw = max(KA.z * 0.75 * (lawn ? 0.75 : 1.0) * (young ? 0.6 : 1.0) * grown, dc * uGLod.z * 0.75) * (1.0 + 0.9 * (1.0 - abs(dot(face, toCam / dc))));
+    // its lean, and the wind: the gusts the ground shows lay the blades over as they pass; a tuft's three blades fan out
     float gust = grassGust(wxz, uGrass.x);
-    float lean = (0.12 + 0.3 * s2) * (lawn ? 0.5 : 1.0) + 0.9 * worn;
-    vec3 leanDir = vec3(cos(yaw * 2.3 + 1.0), 0.0, sin(yaw * 2.3 + 1.0));
-    vec3 wind = vec3(${GRASS_WIND[0]}, 0.0, ${-GRASS_WIND[1]}) * (gust * 0.75 - 0.1 + 0.07 * sin(uGrass.x * (2.1 + s1) + s3 * 6.28)) * (lawn ? 0.25 : 1.0);
+    float lean = young ? 0.06 : KA.w * (0.5 + 0.6 * s2) * (lawn ? 0.5 : 1.0) * (head ? 0.4 : 1.0) + 0.9 * worn;
+    #ifdef GRASS_PRESS
+    lean += 1.3 * pr;
+    #endif
+    // (a tuft's three blades: each its own height from its variety's spread, fanned a little)
+    float ly = yaw * 2.3 + 1.0 + (tuftV ? (position.z - 2.0) * 0.5 : 0.0);
+    vec3 leanDir = vec3(cos(ly), 0.0, sin(ly));
+    #ifdef GRASS_PRESS
+    if (pr > 0.004) {
+      vec3 ld = mix(leanDir, vec3(pAway.x, 0.0, pAway.y), min(1.0, 2.5 * pr));
+      float ll = dot(ld, ld);
+      leanDir = ll > 1e-6 ? ld * inversesqrt(ll) : leanDir;
+    }
+    #endif
+    if (tuftV) h *= 0.7 + 0.6 * fract(s1 * (7.0 + position.z * 3.3));
+    vec3 wind = vec3(${GRASS_WIND[0]}, 0.0, ${-GRASS_WIND[1]}) * (gust * 0.75 - 0.1 + 0.07 * sin(uGrass.x * (2.1 + s1) + s3 * 6.28))
+      * uGrass.w * (1.0 - 0.7 * KD.z) * (lawn ? 0.25 : young ? 0.3 : 1.0);
+    #ifdef GRASS_PRESS
+    wind *= 1.0 - pr;
+    #endif
     vec3 tip = (leanDir * lean + wind) * h;
-    float t = position.y;
+    // the strip's four heights: a leaf narrowing to its tip, or a stalk carrying its head
+    int slot = int(position.y + 0.5);
+    float L = KC.w;
+    float T4[4] = float[4](0.0, 0.45, 0.8, 1.0), W4[4] = float[4](1.0, 0.75, 0.38, 0.0);
+    if (head) { T4 = float[4](0.0, 1.0 - L, 1.0 - 0.42 * L, 1.0); W4 = float[4](0.32, 0.24, KD.x, 0.0); }
+    float t = T4[slot], wf = W4[slot];
     vGT = t;
     float bend = min(dot(tip, tip) / (h * h), 0.8);
-    gP = base + across * (position.x * hw * (1.0 - 0.6 * t)) + vec3(0.0, h * t * (1.0 - 0.4 * bend * t), 0.0) + tip * (t * t);
+    gP = base + across * (position.x * hw * wf) + vec3(0.0, h * t * (1.0 - 0.4 * bend * t), 0.0) + tip * (t * t);
     // the normal: mostly the ground's, a little of the face and rounded across the blade, so that the blades are lit
     // as the ground they cover is and read by their colour and their edges, not as dark cards
     gN = normalize(vec3(0.0, 1.0, 0.0) + face * 0.35 + across * (position.x * 0.3));
-    // its colour: the ground's grass, a little of its own, darker at the root, the tips paler in the dry season
-    vec3 green = grassGreen(pch, lawn ? max(lush, 0.85) : lush) * (lawn ? 1.0 : f.b);
+    // its colour: the ground's grass in its variety's tint, a little of its own, darker at the root, the tips paler in
+    // the dry season; new growth fresh and light; a head its own colour, paler when dry
+    vec3 green = grassGreen(pch, lawn ? max(lush, 0.85) : lush) * (lawn ? 1.0 : f.b) * KB.rgb;
+    if (young) green = grassGreen(pch, 1.0) * vec3(1.15, 1.22, 0.8) * (lawn ? 1.0 : f.b);
     green *= 0.8 + 0.4 * s1;
-    green = mix(green, vec3(0.25, 0.2, 0.07) * (lawn ? 1.0 : f.b), (lawn ? 0.12 : 0.3 + 0.45 * dry) * smoothstep(0.82, 1.0, s2));
-    vGCol = green * mix(0.72, 1.3, t) * mix(vec3(1.0), vec3(1.2, 1.1, 0.72), (0.2 + 0.5 * dry) * t * t);
+    if (!young) green = mix(green, vec3(0.25, 0.2, 0.07) * (lawn ? 1.0 : f.b), (lawn ? 0.12 : 0.3 + 0.45 * dry) * smoothstep(0.82, 1.0, s2));
+    vGCol = green * mix(0.72, 1.3, t) * mix(vec3(1.0), vec3(1.2, 1.1, 0.72), (young ? 0.0 : 0.2 + 0.5 * dry) * t * t);
+    if (head && slot >= 2) vGCol = mix(KC.rgb, vec3(0.42, 0.36, 0.24), 0.35 * dry) * (0.85 + 0.3 * s1);
     vGCol *= mix(vec3(1.0), vec3(0.62, 0.56, 0.42), worn);
   }`;
 
@@ -314,10 +465,13 @@ function lightsWithSunCapture(): string {
   return 'vec3 gSun = vec3(0.0); vec3 gSunDir = vec3(0.0, 1.0, 0.0);\n' + chunk.split(call).join(`gSun = directLight.color; gSunDir = directLight.direction;\n${call}`);
 }
 
-function bladeMaterial(common: Record<string, { value: unknown }>, shared: SharedUniforms): THREE.MeshStandardMaterial {
+/** canopy: Quality.grassCanopy (the blades lit as the grass layer they stand in is beyond them: grassGlsl.ts); press:
+ *  the vehicles' press map (Quality.grassPress; grassPress.ts), null for none */
+function bladeMaterial(common: Record<string, { value: unknown }>, shared: SharedUniforms, canopy: number, press: GrassPress | null): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
+  if (press) mat.defines = { GRASS_PRESS: 1 };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, common, streetLightUniforms(shared), { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWearUniforms);
+    Object.assign(sh.uniforms, common, streetLightUniforms(shared), { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, grassWearUniforms, press?.u ?? {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>${BLADE_PARS}`)
       .replace('#include <beginnormal_vertex>', 'grassBlade();\nvec3 objectNormal = gN;')
       .replace('#include <begin_vertex>', 'vec3 transformed = gP;')
@@ -342,50 +496,159 @@ function bladeMaterial(common: Record<string, { value: unknown }>, shared: Share
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (uNight > 0.0) totalEmissiveRadiance += uNight * streetLit(diffuseColor.rgb, streetLight(vGW));`)
       .replace('#include <fog_fragment>', HAZE_FOG.replace(/vHazeW/g, 'vGW'));
+    // (their normals are mostly the ground's, so they would take its sheen too: lit as the grass beyond them is)
+    if (canopy > 0) {
+      sh.fragmentShader = grassCanopyLight(sh.fragmentShader.replace('#include <common>', `#include <common>
+        ${GRASS_GLSL}
+        ${GRASS_CANOPY_GLSL}`).replace('#include <color_fragment>', '#include <color_fragment>\ngrsCanopy = 1.0;'));
+    }
   };
-  mat.customProgramCacheKey = () => 'grass-blade';
+  mat.customProgramCacheKey = () => `grass-blade${canopy > 0 ? '-gc' : ''}${press ? '-gp' : ''}`;
   mat.name = 'grass-blade';
   return mat;
 }
 
-/** A tile's blades: `n` x `n` jittered over a `size` m square, each a strip of five vertices (`fine`) or one triangle. */
-function tileGeometry(n: number, size: number, fine: boolean, seed: number): THREE.InstancedBufferGeometry {
-  let s = seed >>> 0;
-  const rnd = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const V = fine ? 5 : 3, blades = n * n;
-  // across (-1..1), up (0..1)
-  const shape = fine ? [-1, 0, 1, 0, -1, 0.55, 1, 0.55, 0, 1] : [-1, 0, 1, 0, 0, 1];
-  const tris = fine ? [0, 1, 2, 2, 1, 3, 2, 3, 4] : [0, 1, 2];
-  const pos = new Float32Array(blades * V * 3), blade = new Float32Array(blades * V * 4);
-  const index = new Uint16Array(blades * tris.length);
-  for (let b = 0; b < blades; b++) {
-    const i = b % n, j = Math.floor(b / n);
-    const x = ((i + 0.1 + 0.8 * rnd()) / n) * size, z = ((j + 0.1 + 0.8 * rnd()) / n) * size, r = rnd(), sd = rnd();
-    for (let v = 0; v < V; v++) {
-      const k = b * V + v;
-      pos[k * 3] = shape[v * 2]; pos[k * 3 + 1] = shape[v * 2 + 1];
-      blade[k * 4] = x; blade[k * 4 + 1] = z; blade[k * 4 + 2] = r; blade[k * 4 + 3] = sd;
-    }
-    for (let t = 0; t < tris.length; t++) index[b * tris.length + t] = b * V + tris[t];
-  }
+/** a tile made by the grass worker (src/grass/blades.ts) as a ring's geometry: one draw over the tiles the worker lists
+ *  (aTile, an instance each) */
+function tileGeometry(t: BladeTile, cap: number): THREE.InstancedBufferGeometry {
   const geo = new THREE.InstancedBufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aBlade', new THREE.BufferAttribute(blade, 4));
+  geo.setAttribute('position', new THREE.BufferAttribute(t.pos, 3));
+  geo.setAttribute('aBlade', new THREE.BufferAttribute(t.blade, 4));
   // (never read: the normal is the vertex shader's; without one three would compile the material flat-shaded)
-  geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(blades * V * 3), 3, true));
-  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(t.pos.length), 3, true));
+  const tiles = new THREE.InstancedBufferAttribute(new Uint16Array(Math.max(1, cap) * 2), 2);
+  tiles.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aTile', tiles);
+  geo.setIndex(new THREE.BufferAttribute(t.index, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+  geo.instanceCount = 0;
   return geo;
 }
 
-/** A ring of tiles round the camera, drawn as its four quarters (three leaves out the ones out of view). */
+/** the first ring's reach (m); each further ring reaches twice as far */
+const D0 = 2;
+/** candidates a tile is made with, about (its size the power of two nearest that at the ring's density): small tiles
+ *  hug the view and the grass; large ones are fewer instances */
+const PER_TILE = 400;
+/** the new growth's reach (m): its blades are a few centimetres tall, gone in the grass beyond */
+const YOUNG_REACH = 5;
+/** metres a pixel covers at a metre at 1080p, for the rings' making (the shader takes the screen's own each frame) */
+const PX_1080 = (2 * Math.tan(THREE.MathUtils.degToRad(31))) / 1080;
+/** tufts (three blades on one foot) in the rings from this far (m): they cover the ground less than three blades
+ *  apart, which shows as a lighter ring nearer than this; beyond it a blade is a few pixels tall */
+const TUFT_FROM = 8;
+/** the culling's frustum padded by this much (degrees): the worker's lists are a frame old */
+const PAD_DEG = 14;
+/** most plants a kind and model a frame */
+const PLANT_CAP = 2048;
+
+/** a ring as planned: its distances (m), its tile (m) and shape, half its square (m), the blades a m² it is made for
+ *  and its candidates a side a tile, the new growth's */
+interface RingPlan { from: number; to: number; tile: number; shape: BladeShape; half: number; dens: number; n: number; young: boolean }
+
+/** A part of a ring: one draw over the tiles of it the worker lists at least `from` m from the camera, thinned for that
+ *  distance (a ring's square reaches well past its own distance at its corners) */
+interface RingPart {
+  mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
+  tiles: THREE.InstancedBufferAttribute;
+  from: number;
+}
+
+/** A ring of tiles round the camera: three parts by distance, one material and one tile geometry between them. */
 interface Ring {
-  quarters: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>[];
-  /** tile size (m), half the ring's square (m), the grid its middle is snapped to (m) */
-  tile: number; half: number; snap: number;
-  tileAt: THREE.Vector4; fld: THREE.Vector4; hole: THREE.Vector4;
-  /** its square's west and north edges (world x, z) this frame */
+  plan: RingPlan;
+  parts: RingPart[];
+  mat: THREE.MeshStandardMaterial;
+  /** its tiles' candidates, and the indices each takes */
+  count: number; per: number;
+  grid: THREE.Vector4; tileU: THREE.Vector4; fld: THREE.Vector4; fldF: THREE.Vector4; hole: THREE.Vector4;
+  /** its square's west and north corner (world x, z) as the worker's list has it */
   x0: number; z0: number;
+  /** the ring within (its index; -1 none) */
+  inner: number;
+}
+
+/** how much a far blade grows at d (m) from the eye so that it stands MIN_PX pixels tall (on average: a quarter of a
+ *  metre times the height), px being metres a pixel covers at a metre; the density over this, so the cover holds */
+function grow(d: number, px: number, height: number): number {
+  return Math.min(FAR_GROW, Math.max(1, (MIN_PX * d * px) / (0.25 * height)));
+}
+
+/** A field: the ground round the camera and what lies on it, as the blades read it (the near one fine, the far one
+ *  coarse): its three passes' targets and materials, where it was drawn, whether it is due again. */
+class GrassField {
+  readonly ground: THREE.WebGLRenderTarget;
+  readonly on: THREE.WebGLRenderTarget;
+  readonly field: THREE.WebGLRenderTarget;
+  readonly groundMat: THREE.ShaderMaterial;
+  readonly fieldMat: THREE.ShaderMaterial;
+  /** its west and north edges (world x, z), its size (m), its base height */
+  readonly fld = new THREE.Vector4();
+  /** where it was drawn (world x, its base height, z) */
+  readonly fc = new THREE.Vector3(NaN, 0, NaN);
+  readonly cam = new THREE.OrthographicCamera();
+  dirty = true;
+  dirtyAt = 0;
+  lastField = -1e9;
+  /** the classes texture it was drawn with */
+  cls: unknown = null;
+  /** what it holds out (a bit a Kind: what lies on the ground, what stands on it, the buildings) */
+  kinds = 7;
+  /** begun and to be finished next frame (GrassBlades.finishField), round `next` (world x, base height, z) */
+  pending = false;
+  readonly next = new THREE.Vector3();
+
+  /** F: its half-size (m); N: texels a side; sub: samples of what lies on the ground across a texel; above, range:
+   *  where the camera that looks down on what lies on the ground stands over the base, and how far it sees (m) */
+  constructor(readonly F: number, readonly N: number, readonly sub: number, readonly above: number, readonly range: number, readonly margin: number,
+    terrain: TerrainRenderer, shared: SharedUniforms, name: string) {
+    const M = N * sub;
+    const rt = (n: number, o2: THREE.RenderTargetOptions) => new THREE.WebGLRenderTarget(n, n, { generateMipmaps: false, ...o2 });
+    this.ground = rt(N, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    this.field = rt(N, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+    const depth = new THREE.DepthTexture(M, M);
+    depth.minFilter = depth.magFilter = THREE.NearestFilter;
+    this.on = rt(M, { type: THREE.UnsignedByteType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+      depthBuffer: true, depthTexture: depth });
+    this.field.texture.name = name;
+    const t = terrain.u, fld = { value: this.fld };
+    this.groundMat = new THREE.ShaderMaterial({
+      name: 'grass-ground',
+      defines: { GRADE_N: terrain.gradeN, SCULPT: terrain.u.uSculpt.value ? 1 : 0 },
+      uniforms: {
+        uHD: t.uHD, uHR: t.uHR, uDRect: t.uDRect, uRRect: t.uRRect, uDB: t.uDB, uHQ: t.uHQ, uExag: t.uExag,
+        uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uCoastBand: t.uCoastBand, uCoastW: t.uCoastW, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO,
+        uCls: t.uCls, uClsOn: t.uClsOn, uMacC: t.uMacC, uMacG: t.uMacG, uMacGOn: t.uMacGOn, uMacSat: t.uMacSat, uMacWarm: t.uMacWarm,
+        uGrass: shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG, uBed: t.uBed, uBedQ: t.uBedQ, uBedT: t.uBedT,
+      },
+      vertexShader: QUAD_VERT, fragmentShader: GROUND_FRAG, depthTest: false, depthWrite: false,
+    });
+    // (the editor's sculpting compiles in and out of it with the terrain's: TerrainRenderer.setSculpt)
+    terrain.sculptMaterials.push(this.groundMat);
+    this.fieldMat = new THREE.ShaderMaterial({
+      name: 'grass-field', defines: { SUB: sub },
+      uniforms: { uGround: { value: this.ground.texture }, uOn: { value: this.on.texture }, uOnD: { value: depth }, uFld: fld, uOnY: { value: new THREE.Vector2() } },
+      vertexShader: QUAD_VERT, fragmentShader: FIELD_FRAG, depthTest: false, depthWrite: false,
+    });
+  }
+
+  /** due again: the camera has left its middle, or the city under it changed a while ago */
+  due(x: number, z: number, now: number): boolean {
+    const away = Math.max(Math.abs(x - this.fc.x), Math.abs(z - this.fc.z));
+    return !(away < this.margin * 0.8) || (this.dirty && now - this.dirtyAt > 150 && now - this.lastField > DIRTY_MS);
+  }
+
+  /** whether a mesh with this bounding sphere centre (world x, z) and radius is over it */
+  over(x: number, z: number, r: number): boolean {
+    return Math.max(Math.abs(x - this.fc.x), Math.abs(z - this.fc.z)) <= this.F + r;
+  }
+
+  get gpuBytes(): number { return this.N * this.N * (8 + 8 + this.sub * this.sub * (2 + 4)); }
+
+  dispose(): void {
+    for (const t of [this.ground, this.on, this.field]) t.dispose();
+    for (const m of [this.groundMat, this.fieldMat]) m.dispose();
+  }
 }
 
 export class GrassBlades {
@@ -394,188 +657,318 @@ export class GrassBlades {
   /** what the picker must leave out */
   readonly root = new THREE.Group();
   private readonly rings: Ring[] = [];
-  /** pass 1, what lies on the ground (with its depth), and the field */
-  private readonly ground: THREE.WebGLRenderTarget;
-  private readonly on: THREE.WebGLRenderTarget;
-  private readonly field: THREE.WebGLRenderTarget;
-  private readonly groundMat: THREE.ShaderMaterial;
-  private readonly fieldMat: THREE.ShaderMaterial;
+  /** the near field (fine, round the camera while it is near the ground) and the far one (coarse, to the reach) */
+  private readonly near: GrassField;
+  private readonly far: GrassField | null;
   private readonly onPlain: THREE.ShaderMaterial;
   private readonly onLawn: THREE.ShaderMaterial;
   private readonly onTurf: THREE.ShaderMaterial;
+  /** what stands on the ground and the buildings: the plain program, their own windows (STAND_ABOVE, BUILD_ABOVE) */
+  private readonly onStand: THREE.ShaderMaterial;
+  private readonly onBuild: THREE.ShaderMaterial;
+  /** the vehicles' press map (Quality.grassPress; grassPress.ts), null for none */
+  private readonly press: GrassPress | null;
+  /** the groups watched for meshes coming and going within them, by what their meshes are to the field */
+  private readonly watched = new Map<THREE.Object3D, Kind>();
+  /** the instanced meshes stood in for, and their stand-ins: their instances can change in place */
+  private readonly inst = new Map<THREE.InstancedMesh, THREE.InstancedMesh>();
+  private tick = 0;
   private readonly quad: THREE.Mesh;
   private readonly quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  private readonly cam = new THREE.OrthographicCamera();
   /** the stand-ins for what lies on the ground, by the city's mesh they stand in for, in a scene of their own */
   private readonly onScene = new THREE.Scene();
   private readonly standIns = new Map<THREE.Object3D, THREE.Mesh>();
-  private readonly fld = new THREE.Vector4();
-  private readonly u = { uGField: { value: null as THREE.Texture | null }, uGLod: { value: new THREE.Vector4() }, uGClose: { value: new THREE.Vector4(1, 0, 1, 0) } };
-  private readonly R: number;
+  private readonly u = { uGField: { value: null as THREE.Texture | null }, uGFieldF: { value: null as THREE.Texture | null }, uGNear: { value: 1 }, uGLod: { value: new THREE.Vector4() }, uGCov: { value: 10 }, uGNoise: { value: null as THREE.Texture | null }, uGOpt: { value: new THREE.Vector4() },
+    uGKA: { value: GRASS_KINDS.map(() => new THREE.Vector4()) }, uGKB: { value: GRASS_KINDS.map(() => new THREE.Vector4()) },
+    uGKC: { value: GRASS_KINDS.map(() => new THREE.Vector4()) }, uGKD: { value: GRASS_KINDS.map(() => new THREE.Vector4()) } };
+  /** how far the blades reach now (m), and the preset's cap (the field is made for it) */
+  private R: number;
+  private readonly Rmax: number;
+  /** the settings (src/grass/settings.ts), and the blades as this preset draws them */
+  private rec: GrassRec;
+  private b = { density: 0, reach: 0, cover: 0, cov: 0 };
+  /** a frame's lists asked of the worker and not yet back, the last that came, the rings they were for */
+  private asking = false;
+  private lists: Awaited<ReturnType<typeof grassFrame>> = null;
+  private listsKey = '';
+  /** the culling's camera (padded) and its matrix */
+  private readonly cullCam = new THREE.PerspectiveCamera();
+  private readonly vp = new THREE.Matrix4();
+  /** the meshes sent to the worker for their grass, by id */
+  private readonly sent = new Map<THREE.Object3D, number>();
+  private nextMesh = 1;
+  /** the rings' plan they were last made for, and a making under way */
+  private ringKey = '';
+  private making: Promise<void> | null = null;
+  private remake = false;
+  /** the game's own season (?season=wet|dry), for when the settings have none */
+  private readonly season0: number;
+  /** the plants and flowers in the grass (Quality.grassPlants; src/render/grassPlants.ts), made in warm() */
+  private plants: GrassPlants | null = null;
   /** the rings' blade geometry (bytes; shared by each ring's quarters) */
   private geoBytes = 0;
-  /** the field's half-size (m) and texels a side */
-  private readonly F: number;
-  private readonly N: number;
-  private readonly fc = new THREE.Vector3(NaN, 0, NaN);
-  private dirty = true;
-  private dirtyAt = 0;
-  private lastField = -1e9;
   private active = false;
   private enabled = true;
   private readonly clear = new THREE.Color();
   private readonly st = { fields: 0, fieldMs: 0, fieldMsMax: 0, standIns: 0, drawn: 0 };
-  /** the classes texture the field was drawn with (they arrive after the terrain) */
-  private cls: unknown = null;
-  /** something that lies on the ground came or went: its stand-in follows, and the field is drawn again if it was
-   *  within it */
+  /** something on the ground or standing on it came or went (in the scene, or in a group of it that is watched): its
+   *  stand-ins follow, and the field is drawn again if it was within it */
   private readonly onChild = (e: { type: string; child: THREE.Object3D }) => {
-    const c = e.child;
-    if (!BLOCKERS.some((p) => c.name.startsWith(p))) return;
-    if (e.type === 'childadded') this.stand(c, false); else this.unstand(c);
-    this.touched(c);
+    const c = e.child, kind = kindOf(c.name, this.o.q.grassStand);
+    if (kind < 0) return;
+    this.came(c, e.type === 'childadded', kind as Kind);
   };
+  private readonly onSub = (e: { type: string; target: unknown; child: THREE.Object3D }) => {
+    const kind = this.watched.get(e.target as THREE.Object3D);
+    if (kind !== undefined) this.came(e.child, e.type === 'childadded', kind);
+  };
+  private came(c: THREE.Object3D, added: boolean, kind: Kind): void {
+    if (added) { this.stand(c, false, kind); this.watch(c, kind); } else { this.unstand(c); this.unwatch(c); }
+    this.touched(c);
+  }
+  /** a group's meshes may come and go after it came (a layer's batches, a structure's parts): watched, and its groups */
+  private watch(o: THREE.Object3D, kind: Kind): void {
+    if ((o as THREE.Mesh).isMesh || this.watched.has(o)) return;
+    this.watched.set(o, kind);
+    o.addEventListener('childadded', this.onSub);
+    o.addEventListener('childremoved', this.onSub);
+    for (const c of o.children) this.watch(c, kind);
+  }
+  private unwatch(o: THREE.Object3D): void {
+    if (!this.watched.delete(o)) return;
+    o.removeEventListener('childadded', this.onSub);
+    o.removeEventListener('childremoved', this.onSub);
+    for (const c of o.children) this.unwatch(c);
+  }
 
-  /** something on the ground came, went or was first drawn: the field is drawn again if it was within it */
-  private touched(c: THREE.Object3D): void {
+  /** something on the ground came, went or was first drawn: the field is drawn again if it was within it (null: both
+   *  fields, wherever it is) */
+  private touched(c: THREE.Object3D | null): void {
     if (!this.active) return;
-    const sph = (c as THREE.Mesh).geometry?.boundingSphere;
-    if (sph) {
-      const dx = c.position.x + sph.center.x - this.fc.x, dz = c.position.z + sph.center.z - this.fc.z;
-      if (Math.max(Math.abs(dx), Math.abs(dz)) > this.F + sph.radius) return;
+    const sph = c && !(c as THREE.InstancedMesh).isInstancedMesh ? (c as THREE.Mesh).geometry?.boundingSphere : null;
+    for (const f of this.far ? [this.near, this.far] : [this.near]) {
+      if (c && sph && !f.over(c.position.x + sph.center.x, c.position.z + sph.center.z, sph.radius)) continue;
+      f.dirty = true;
+      f.dirtyAt ||= performance.now();
     }
-    this.dirty = true;
-    this.dirtyAt ||= performance.now();
   }
 
   constructor(private readonly o: GrassOptions) {
     const { q } = o;
-    const D = q.grassBlades, R = this.R = q.grassBladeR;
-    // four times D within d0 / 2, D at d0, then falling as 1 / d^2 (Quality.grassNear)
-    const d0 = Math.max(2, q.grassNear);
-    this.F = R + MARGIN;
-    this.N = Math.ceil((2 * this.F) / TEXEL / 16) * 16;
-    const N = this.N, M = N * SUB;
-    const rt = (n: number, o2: THREE.RenderTargetOptions) => new THREE.WebGLRenderTarget(n, n, { generateMipmaps: false, ...o2 });
-    this.ground = rt(N, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
-    this.field = rt(N, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
-    const depth = new THREE.DepthTexture(M, M);
-    depth.minFilter = depth.magFilter = THREE.NearestFilter;
-    this.on = rt(M, { type: THREE.UnsignedByteType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
-      depthBuffer: true, depthTexture: depth });
-    this.field.texture.name = 'grass-field';
-    const t = o.terrain.u;
-    const fld = { value: this.fld };
-    this.groundMat = new THREE.ShaderMaterial({
-      name: 'grass-ground',
-      defines: { GRADE_N: o.terrain.gradeN, SCULPT: o.terrain.u.uSculpt.value ? 1 : 0 },
-      uniforms: {
-        uHD: t.uHD, uHR: t.uHR, uDRect: t.uDRect, uRRect: t.uRRect, uDB: t.uDB, uHQ: t.uHQ, uExag: t.uExag,
-        uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uCoastBand: t.uCoastBand, uCoastW: t.uCoastW, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO,
-        uCls: t.uCls, uClsOn: t.uClsOn, uMacC: t.uMacC, uMacG: t.uMacG, uMacGOn: t.uMacGOn, uMacSat: t.uMacSat, uMacWarm: t.uMacWarm,
-        uGrass: o.shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG, uBed: t.uBed, uBedQ: t.uBedQ, uBedT: t.uBedT,
-      },
-      vertexShader: QUAD_VERT, fragmentShader: GROUND_FRAG, depthTest: false, depthWrite: false,
-    });
-    const onMat = (kind: 'plain' | 'lawn' | 'turf') => new THREE.ShaderMaterial({
+    const R = this.Rmax = this.R = q.grassBladeR;
+    // the near field (half-metre texels) for the blades within NEAR_R; the far one (coarser) to the reach
+    const nF = Math.min(R, NEAR_R) + MARGIN;
+    this.near = new GrassField(nF, Math.ceil((2 * nF) / TEXEL / 16) * 16, SUB, 60, 160, MARGIN, o.terrain, o.shared, 'grass-field');
+    if (R > NEAR_R) {
+      const fF = R + FAR_MARGIN;
+      this.far = new GrassField(fF, Math.min(FAR_N, Math.ceil((2 * fF) / 1.5 / 16) * 16), FAR_SUB, 250, 500, FAR_MARGIN, o.terrain, o.shared, 'grass-field-far');
+    } else this.far = null;
+    // (what stands on the ground and the buildings: the plain program with a window of their own)
+    const onMat = (kind: 'plain' | 'lawn' | 'turf', above = ON_ABOVE) => new THREE.ShaderMaterial({
       name: kind === 'plain' ? 'grass-on' : `grass-on-${kind}`, defines: kind === 'lawn' ? { LAWN: 1 } : kind === 'turf' ? { TURF: 1 } : {}, side: THREE.DoubleSide,
-      uniforms: { uGround: { value: this.ground.texture }, uFld: fld }, vertexShader: ON_VERT, fragmentShader: ON_FRAG,
+      uniforms: { uGround: { value: this.near.ground.texture }, uFld: { value: this.near.fld }, uWin: { value: new THREE.Vector2(ON_BELOW, above) } }, vertexShader: ON_VERT, fragmentShader: ON_FRAG,
     });
-    // (the editor's sculpting compiles in and out of it with the terrain's: TerrainRenderer.setSculpt)
-    o.terrain.sculptMaterials.push(this.groundMat);
     this.onPlain = onMat('plain');
     this.onLawn = onMat('lawn');
     this.onTurf = onMat('turf');
-    this.fieldMat = new THREE.ShaderMaterial({
-      name: 'grass-field',
-      uniforms: { uGround: { value: this.ground.texture }, uOn: { value: this.on.texture }, uOnD: { value: depth }, uFld: fld, uOnY: { value: new THREE.Vector2() } },
-      vertexShader: QUAD_VERT, fragmentShader: FIELD_FRAG, depthTest: false, depthWrite: false,
-    });
-    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.groundMat);
+    this.onStand = onMat('plain', STAND_ABOVE);
+    this.onBuild = onMat('plain', BUILD_ABOVE);
+    // what each field holds out (Quality.grassStand); the far field's blades are a few pixels tall: what stands on the
+    // ground is too small to show in them there
+    this.near.kinds = q.grassStand >= 2 ? 7 : q.grassStand >= 1 ? 3 : 1;
+    if (this.far) this.far.kinds = q.grassStand >= 2 ? 5 : 1;
+    // the vehicles' press map
+    this.press = q.grassPress > 0 ? new GrassPress({ renderer: o.renderer, range: q.grassPress, life: o.life ?? (() => null), game: o.game ?? (() => 0) }) : null;
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.near.groundMat);
     this.quad.frustumCulled = false;
-    this.u.uGField.value = this.field.texture;
+    this.u.uGField.value = this.near.field.texture;
+    this.u.uGFieldF.value = (this.far ?? this.near).field.texture;
     this.onScene.matrixWorldAutoUpdate = false;
 
-    // the rings: tiles of 1, 2, 4, 8 m at 4 D, D, D / 4, D / 16, each square the hole of the next. The density falls as
-    // 1 / d^2 from d0 / 2, so ring k must reach 2^k d0 from the camera (where it falls to the next ring's): its middle is
-    // snapped to the next ring's tiles (so that the hole is whole tiles), up to 0.71 of one of them from the camera,
-    // and its half-size is that much more, rounded to the next ring's tiles. The last reaches the radius.
-    // Close to the camera the density is C times more again (Quality.grassClose; Kobina, 22 Oct 2026: "let's increase it
-    // more the closer we get"), to 0.75 d0 and fading out by 2.25 d0 (3 and 9 m at d0 4: at eye level the nearest
-    // ground in view is about 2.3 m away): the rings that begin inside that carry C times their blades.
-    const C = Math.max(1, q.grassClose), closeTo = d0 * 2.25;
-    this.u.uGClose.value.set(C, d0 * 0.75, closeTo, 0);
-    let prevHalf = 0;
-    for (let k = 0; ; k++) {
-      const tile = 2 ** k, dens = ((4 * D) / 4 ** k) * (prevHalf < closeTo ? C : 1), reach = d0 * tile;
-      const last = reach >= R;
-      const snap = last ? tile : 2 * tile;
-      const half = Math.ceil(((last ? R : reach) + snap * 0.71) / snap) * snap;
-      const across = (2 * half) / tile, W = across / 2;
-      const per = Math.max(1, Math.round(Math.sqrt(dens * tile * tile)));
-      const geo = tileGeometry(per, tile, k === 0, 0x9e3779b9 + k * 7919);
-      for (const a of [...Object.values(geo.attributes), geo.index!]) this.geoBytes += (a.array as ArrayLike<number> & { byteLength: number }).byteLength;
-      // (the shader's density is in units of D: this ring holds dens / D of it)
-      const tileAt = new THREE.Vector4(0, 0, D / dens, 0), fld = new THREE.Vector4(), hole = new THREE.Vector4(0, 0, k ? (2 * prevHalf) / tile : 0, 0);
-      const quarters = [];
-      for (let q = 0; q < 4; q++) {
-        // (each quarter its own geometry object, for its own bounds, over the same buffers)
-        const g = new THREE.InstancedBufferGeometry();
-        for (const [name, attr] of Object.entries(geo.attributes)) g.setAttribute(name, attr);
-        g.setIndex(geo.index);
-        g.instanceCount = W * W;
-        const qx = (q & 1) * W, qz = (q >> 1) * W;
-        g.boundingSphere = new THREE.Sphere(new THREE.Vector3((qx + W / 2) * tile, 0, (qz + W / 2) * tile), 1);
-        const grid = new THREE.Vector4(tile, W, qx, qz);
-        const mat = bladeMaterial({ ...this.u, uGGrid: { value: grid }, uGHole: { value: hole }, uGTile: { value: tileAt }, uGFld: { value: fld } }, o.shared);
-        const mesh = new THREE.Mesh(g, mat);
-        mesh.name = `grass_${k}_${q}`;
-        mesh.matrixAutoUpdate = false;
-        mesh.receiveShadow = true;
-        mesh.castShadow = false;
-        // (the nearest ring first: what it covers is not shaded again by the others or the ground)
-        mesh.renderOrder = -8 + k;
-        mesh.layers.set(o.layer);
-        mesh.visible = false;
-        this.root.add(mesh);
-        quarters.push(mesh);
-      }
-      this.rings.push({ quarters, tile, half, snap, tileAt, fld, hole, x0: 0, z0: 0 });
-      prevHalf = half;
-      if (last) break;
-    }
-    this.u.uGLod.value.set(R, d0, 0, 0);
+    // the settings: the saved ones, or the defaults (src/grass/settings.ts); the rings are made from them in warm()
+    this.season0 = o.shared.uGrass.value.y;
+    this.rec = grassOf(o.settings);
+    this.uniforms();
     // (the ground the blades stand on is shaded darker within their reach: terrain.ts, heroMaterial.ts' lawn)
-    o.shared.uGrass.value.z = R;
+    o.shared.uGrass.value.z = this.R;
     o.scene.add(this.root);
-    for (const ch of o.scene.children) if (BLOCKERS.some((p) => ch.name.startsWith(p))) this.stand(ch, true);
+    for (const ch of o.scene.children) {
+      const kind = kindOf(ch.name, q.grassStand);
+      // (what stands on the ground and the buildings once drawn: a building chunk behind the camera has its index
+      // buffer put up by its first draw, which the field is not to be)
+      if (kind >= 0) { this.stand(ch, kind === 0, kind as Kind); this.watch(ch, kind as Kind); }
+    }
     o.scene.addEventListener('childadded', this.onChild);
     o.scene.addEventListener('childremoved', this.onChild);
+  }
+
+  /** the settings now (the editor's Grass row) */
+  get settings(): GrassRec { return this.rec; }
+
+  /** new settings: the uniforms at once; the rings made again in the grass worker only when their plan changes (the
+   *  density, the reach, the blades a pixel, the new growth), swapped in when they are made */
+  set(rec: GrassRec): void {
+    this.rec = rec;
+    this.uniforms();
+    this.plants?.set(rec);
+    if (this.ready && this.planKey() !== this.ringKey) void this.makeRings();
+  }
+
+  /** the settings as uniforms (capped by the preset), the varieties' table, the wind and the season */
+  private uniforms(): void {
+    const r = this.rec, u = this.u;
+    this.b = bladesFor(r, this.o.q);
+    this.R = this.b.density > 0 ? Math.min(this.b.reach, (this.far ?? this.near).F - 4) : 0;
+    u.uGLod.value.x = this.R;
+    u.uGLod.value.y = this.b.density;
+    u.uGCov.value = this.b.cov;
+    if (this.enabled) this.o.shared.uGrass.value.z = this.R;
+    u.uGOpt.value.set(r.height, r.bumpiness, r.young.on ? Math.min(r.young.density, this.o.q.grassBlades) : 0, YOUNG_REACH);
+    const tot = r.kinds.reduce((a, b) => a + b, 0) || 1;
+    let acc = 0;
+    GRASS_KINDS.forEach((k, i) => {
+      acc += (r.kinds[i] ?? 0) / tot;
+      u.uGKA.value[i].set(k.h[0], k.h[1], k.w, k.lean);
+      u.uGKB.value[i].set(k.tint[0], k.tint[1], k.tint[2], k.head.p);
+      const hc = new THREE.Color().setRGB(k.head.col[0], k.head.col[1], k.head.col[2], THREE.SRGBColorSpace);
+      u.uGKC.value[i].set(hc.r, hc.g, hc.b, k.head.len);
+      // (a variety with no share is never dealt: its upper bound is the one before's)
+      u.uGKD.value[i].set(k.head.w, k.tussock, k.stiff, (r.kinds[i] ?? 0) > 0 ? Math.min(1, acc) : (i ? u.uGKD.value[i - 1].w : 0));
+    });
+    // (rounding: the last dealt variety takes what is left)
+    for (let i = GRASS_KINDS.length - 1; i >= 0; i--) if ((r.kinds[i] ?? 0) > 0) { u.uGKD.value[i].w = 2; break; }
+    const g = this.o.shared.uGrass.value;
+    g.w = r.wind;
+    g.y = r.season ?? this.season0;
+  }
+
+  /** the rings: the first to D0, each further one twice as far, to the reach. Each is made for the most blades a m² it
+   *  may need (the density, or what the blades a pixel allow at its near edge seen from straight above); seen lower it
+   *  draws the first part of its tiles' list (update). Near, seven-vertex blades; to TUFT_FROM one triangle; beyond,
+   *  tufts of three on one foot. And the new growth's ring round the camera */
+  private plan(): RingPlan[] {
+    const out: RingPlan[] = [];
+    const b = this.b;
+    if (this.R <= 0) return out;
+    const make = (from: number, to: number, shape: BladeShape, dens: number, young: boolean) => {
+      const per = shape === 'tuft' ? 3 : 1, V = shape === 'fine' ? 7 : shape === 'tuft' ? 5 : 3;
+      const cand = dens / per;
+      let tile = 2 ** Math.min(4, Math.max(0, Math.round(Math.log2(Math.sqrt(PER_TILE / Math.max(cand, 1e-3))))));
+      while (tile > 1 && cand * tile * tile * V > 60000) tile /= 2;
+      const n = Math.max(1, Math.min(Math.floor(Math.sqrt(60000 / V)), Math.round(Math.sqrt(cand * tile * tile))));
+      out.push({ from, to, tile, shape, half: Math.ceil((to + tile * 0.71) / tile) * tile, dens: (n * n * per) / (tile * tile), n, young });
+    };
+    let from = 0, to = D0;
+    for (;;) {
+      const d = Math.max(from, 0.5), dens = Math.min(b.density, b.cov / (d * PX_1080 * grow(d, PX_1080, this.rec.height)));
+      make(from, Math.min(to, this.R), from < D0 ? 'fine' : from < TUFT_FROM ? 'tri' : 'tuft', dens, false);
+      if (to >= this.R) break;
+      from = to; to *= 2;
+    }
+    const y = this.u.uGOpt.value.z;
+    if (y > 0) make(0, YOUNG_REACH, 'tri', y, true);
+    return out;
+  }
+  private planKey(): string { return JSON.stringify(this.plan()); }
+
+  /** the rings made again from the plan: their tiles in the grass worker, then swapped for the old ones */
+  private async makeRings(): Promise<void> {
+    if (this.making) { this.remake = true; return this.making; }
+    this.making = (async () => {
+      do {
+        this.remake = false;
+        const plan = this.plan(), key = JSON.stringify(plan);
+        const tiles = await grassTiles(plan.map((p, k) => ({ n: p.n, size: p.tile, shape: p.shape, seed: 0x9e3779b9 + k * 7919 + (p.young ? 31 : 0) })));
+        if (this.remake) continue;
+        const rings: Ring[] = [];
+        let bytes = 0, inner = -1;
+        plan.forEach((p, k) => {
+          const W = Math.round((2 * p.half) / p.tile);
+          const geo = tileGeometry(tiles[k], W * W);
+          for (const a of [...Object.values(geo.attributes), geo.index!]) bytes += (a.array as ArrayLike<number> & { byteLength: number }).byteLength;
+          const grid = new THREE.Vector4(p.tile, 0, 0, p.shape === 'tuft' ? 1 : 0), tileU = new THREE.Vector4(0, 0, 1 / p.dens, p.young ? 1 : 0);
+          const fld = new THREE.Vector4(), fldF = new THREE.Vector4(), hole = new THREE.Vector4();
+          const mat = bladeMaterial({ ...this.u, uGGrid: { value: grid }, uGHole: { value: hole }, uGTile: { value: tileU }, uGFld: { value: fld }, uGFldF: { value: fldF } }, this.o.shared, this.o.q.grass > 0 ? this.o.q.grassCanopy : 0, this.press);
+          // its parts: the inner half of its band, the outer half, and the corners past its own distance
+          const froms = [p.from, p.from > 0 ? p.from * Math.SQRT2 : p.to / 2, p.to];
+          const parts = froms.map((from, q) => {
+            // (each part its own list of tiles over the ring's one tile geometry)
+            let g = geo;
+            if (q > 0) {
+              g = new THREE.InstancedBufferGeometry();
+              for (const [name, attr] of Object.entries(geo.attributes)) if (name !== 'aTile') g.setAttribute(name, attr);
+              const t = new THREE.InstancedBufferAttribute(new Uint16Array(W * W * 2), 2);
+              t.setUsage(THREE.DynamicDrawUsage);
+              g.setAttribute('aTile', t);
+              g.setIndex(geo.index);
+              g.boundingSphere = geo.boundingSphere;
+              g.instanceCount = 0;
+              bytes += W * W * 4;
+            }
+            const mesh = new THREE.Mesh(g, mat);
+            mesh.name = `grass_${k}_${q}`;
+            mesh.matrixAutoUpdate = false;
+            mesh.frustumCulled = false;
+            mesh.receiveShadow = true;
+            mesh.castShadow = false;
+            // (the nearest ring first: what it covers is not shaded again by the others or the ground)
+            mesh.renderOrder = -8 + k;
+            mesh.layers.set(this.o.layer);
+            mesh.visible = false;
+            return { mesh, tiles: g.getAttribute('aTile') as THREE.InstancedBufferAttribute, from };
+          });
+          rings.push({ plan: p, parts, mat, count: tiles[k].count, per: tiles[k].per, grid, tileU, fld, fldF, hole, x0: 0, z0: 0, inner: p.young ? -1 : inner });
+          if (!p.young) inner = k;
+        });
+        // the old rings out, the new in; the lists in hand were for the old ones
+        for (const r of this.rings) { for (const q of r.parts) { this.root.remove(q.mesh); q.mesh.geometry.dispose(); } r.mat.dispose(); }
+        this.rings.length = 0;
+        for (const r of rings) { this.rings.push(r); for (const q of r.parts) this.root.add(q.mesh); }
+        memory.add('grass', bytes - this.geoBytes);
+        this.geoBytes = bytes;
+        this.ringKey = key;
+        this.lists = null;
+      } while (this.remake);
+    })();
+    try { await this.making; } finally { this.making = null; }
   }
 
   /** A stand-in for each mesh of `root`: its geometry (the same GPU buffers), a plain material. A mesh that has just
    *  come is stood in for once the frame has drawn it: the streamer puts its vertex buffers up within its budget, but
    *  its index buffer goes up with its first draw, and the field is not to be the draw that sends it (a chunk behind
-   *  the camera: tens of milliseconds on the main thread). */
-  private stand(root: THREE.Object3D, drawn: boolean): void {
+   *  the camera: tens of milliseconds on the main thread). A mesh that may bring grass (a landmark's lawns, a road's
+   *  grass) goes to the grass worker too, for the culling's map of where grass is. `kind`: what its meshes are to the
+   *  field (what lies on the ground, what stands on it, a building). */
+  private stand(root: THREE.Object3D, drawn: boolean, kind: Kind): void {
     root.traverse((ob) => {
       const m = ob as THREE.Mesh;
-      if (!m.isMesh || this.standIns.has(m)) return;
+      if (!m.isMesh || this.standIns.has(m) || !m.geometry?.getAttribute('position')) return;
       const inst = (m as THREE.InstancedMesh).isInstancedMesh;
-      const lawn = !inst && m.name.startsWith('landmark_') && !!m.geometry.getAttribute('aCol');
+      // (a tall model standing on the ground: a pole and what is on it)
+      if (inst && kind === 1) {
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        const b = m.geometry.boundingBox!;
+        if (b.max.y - b.min.y > TALL) return;
+      }
+      const lawn = kind === 0 && !inst && m.name.startsWith('landmark_') && !!m.geometry.getAttribute('aCol');
       // (a road mesh: its grass is told apart by its layer)
-      const turf = !inst && !lawn && this.o.q.roadGrass > 1 && !!m.geometry.getAttribute('aLayer');
+      const turf = kind === 0 && !inst && !lawn && this.o.q.roadGrass > 1 && !!m.geometry.getAttribute('aLayer');
+      const plain = kind === 1 ? this.onStand : kind === 2 ? this.onBuild : this.onPlain;
       let s: THREE.Mesh;
       if (inst) {
-        const src = m as THREE.InstancedMesh, im = new THREE.InstancedMesh(m.geometry, this.onPlain, 0);
+        // (its instances as they are when the field is drawn: drawField; not culled, they spread wide)
+        const src = m as THREE.InstancedMesh, im = new THREE.InstancedMesh(m.geometry, plain, 0);
         im.instanceMatrix = src.instanceMatrix;
         im.count = src.count;
-        im.boundingSphere = src.boundingSphere;
+        im.frustumCulled = false;
+        this.inst.set(src, im);
         s = im;
-      } else s = new THREE.Mesh(m.geometry, lawn ? this.onLawn : turf ? this.onTurf : this.onPlain);
+      } else s = new THREE.Mesh(m.geometry, lawn ? this.onLawn : turf ? this.onTurf : plain);
       s.matrixAutoUpdate = false;
       s.matrixWorldAutoUpdate = false;
       s.userData.drawn = drawn;
+      s.userData.kind = kind;
+      if (lawn || turf) this.sendMesh(m, lawn);
       if (!drawn) {
         // (once: the hook puts back what was there)
         const prev = m.onAfterRender;
@@ -593,12 +986,28 @@ export class GrassBlades {
     this.st.standIns = this.standIns.size;
   }
 
+  /** a lawn's or road's mesh to the grass worker: copies of its positions, triangles and grass marks, and where it
+   *  stands (its grass found there, in the worker) */
+  private sendMesh(m: THREE.Mesh, lawn: boolean): void {
+    const g = m.geometry, pos = g.getAttribute('position') as THREE.BufferAttribute | undefined;
+    const mark = g.getAttribute(lawn ? 'aCol' : 'aLayer') as THREE.BufferAttribute | undefined;
+    if (!pos || !mark || (pos as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute || !(pos.array instanceof Float32Array) || !(mark.array instanceof Uint8Array)) return;
+    const id = this.nextMesh++;
+    this.sent.set(m, id);
+    m.updateMatrixWorld();
+    const idx = g.index?.array;
+    grassMesh(id, pos.array, idx ? (idx instanceof Uint32Array ? idx : Uint32Array.from(idx)) : null, lawn ? null : mark.array, lawn ? mark.array : null, m.matrixWorld.elements);
+  }
+
   private unstand(root: THREE.Object3D): void {
     root.traverse((ob) => {
+      const id = this.sent.get(ob);
+      if (id !== undefined) { grassUnmesh(id); this.sent.delete(ob); }
       const s = this.standIns.get(ob);
       if (!s) return;
       this.onScene.remove(s);
       this.standIns.delete(ob);
+      this.inst.delete(ob as THREE.InstancedMesh);
     });
     this.st.standIns = this.standIns.size;
   }
@@ -606,41 +1015,90 @@ export class GrassBlades {
   /** Compiles the programs and draws each once (on Metal a program's pipeline is built at its first draw): the field
    *  where the camera is, and the blades for a few frames with none of them standing. */
   async warm(): Promise<void> {
+    // the blades' noise from the grass worker, and their rings
+    const nz = new THREE.DataTexture(await grassNoise(), NOISE_SIZE, NOISE_SIZE, THREE.RGBAFormat);
+    nz.wrapS = nz.wrapT = THREE.RepeatWrapping;
+    nz.magFilter = nz.minFilter = THREE.LinearFilter;
+    nz.generateMipmaps = false;
+    nz.needsUpdate = true;
+    this.u.uGNoise.value = nz;
+    memory.add('grass', NOISE_SIZE * NOISE_SIZE * 4);
+    await this.makeRings();
+    // the plants' models from the grass worker (they reach no further than the field)
+    if (this.o.q.grassPlants > 0) {
+      const meshes = await grassPlantMeshes();
+      this.plants = new GrassPlants(meshes, this.u.uGField, this.o.shared, Math.min(this.o.q.grassPlants, this.near.F - 4), this.o.layer, PLANT_CAP, this.press?.u ?? null);
+      this.plants.set(this.rec);
+      this.root.add(this.plants.root);
+      memory.add('grass', this.plants.gpuBytes);
+    }
     const { renderer, scene, camera } = this.o;
     const frame = () => new Promise<void>((res) => requestAnimationFrame(() => res()));
     const target = renderer.getRenderTarget();
+    // (each ring drawn as one tile, none standing: the programs used with the real layout)
+    for (const r of this.rings) for (const q of r.parts) { q.mesh.geometry.instanceCount = 1; q.mesh.visible = true; }
+    this.plants?.warmUp(true);
     renderer.setRenderTarget(this.o.sceneTarget());
     await renderer.compileAsync(this.root, camera, scene).catch(() => {});
     renderer.setRenderTarget(target);
     await frame();
-    // what lies on the ground (plain, instanced, a lawn, a road with its grass) and the two quads, compiled and drawn
-    // once each
+    // what lies on the ground (plain, instanced, a lawn, a road with its grass; each with normals and without: three
+    // compiles a mesh with normals apart, HAS_NORMAL, and the street furniture and landmarks' parts have them) and the
+    // two quads, compiled for the targets they draw into (a program's output differs from the screen's) and drawn once
+    // each
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
     geo.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
     geo.setAttribute('aLayer', new THREE.BufferAttribute(new Uint8Array(3), 1));
+    const geoN = geo.clone();
+    geoN.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
     const warmScene = new THREE.Scene();
-    warmScene.add(new THREE.Mesh(geo, this.onPlain), new THREE.InstancedMesh(geo, this.onPlain, 1), new THREE.Mesh(geo, this.onLawn), new THREE.Mesh(geo, this.onTurf));
+    for (const g of [geo, geoN]) warmScene.add(new THREE.Mesh(g, this.onPlain), new THREE.InstancedMesh(g, this.onPlain, 1), new THREE.Mesh(g, this.onLawn), new THREE.Mesh(g, this.onTurf));
     for (const ob of warmScene.children) ob.frustumCulled = false;
-    await renderer.compileAsync(warmScene, this.cam).catch(() => {});
-    for (const m of [this.groundMat, this.fieldMat]) {
-      this.quad.material = m;
-      await renderer.compileAsync(this.quad, this.quadCam).catch(() => {});
+    const compileFor = (t: THREE.WebGLRenderTarget, ob: THREE.Object3D, c: THREE.Camera) => {
+      renderer.setRenderTarget(t);
+      const p = renderer.compileAsync(ob, c).catch(() => {});
+      renderer.setRenderTarget(target);
+      return p;
+    };
+    await compileFor(this.near.on, warmScene, this.near.cam);
+    for (const f of this.far ? [this.near, this.far] : [this.near]) {
+      for (const [m, t] of [[f.groundMat, f.ground], [f.fieldMat, f.field]] as const) {
+        this.quad.material = m;
+        await compileFor(t, this.quad, this.quadCam);
+      }
     }
     await frame();
-    renderer.setRenderTarget(this.on);
-    renderer.render(warmScene, this.cam);
+    renderer.setRenderTarget(this.near.on);
+    renderer.render(warmScene, this.near.cam);
     renderer.setRenderTarget(target);
     geo.dispose();
+    geoN.dispose();
     await frame();
-    this.drawField(Math.round(camera.position.x / 4) * 4, Math.round(camera.position.z / 4) * 4);
+    // (each field's halves a frame apart, as in flight)
+    this.drawField(this.near, Math.round(camera.position.x / 4) * 4, Math.round(camera.position.z / 4) * 4);
+    await frame();
+    if (this.near.pending) this.finishField(this.near);
+    if (this.far) {
+      await frame();
+      this.drawField(this.far, Math.round(camera.position.x / 16) * 16, Math.round(camera.position.z / 16) * 16);
+      await frame();
+      if (this.far.pending) this.finishField(this.far);
+    }
     this.u.uGLod.value.w = 0;
-    for (const r of this.rings) for (const m of r.quarters) m.visible = true;
     for (let k = 0; k < 4; k++) await frame();
-    for (const r of this.rings) for (const m of r.quarters) m.visible = false;
+    for (const r of this.rings) for (const q of r.parts) { q.mesh.visible = false; q.mesh.geometry.instanceCount = 0; }
+    this.plants?.warmUp(false);
     this.u.uGLod.value.w = 1;
-    this.fc.set(NaN, 0, NaN);
+    this.near.fc.set(NaN, 0, NaN);
+    this.far?.fc.set(NaN, 0, NaN);
     this.ready = true;
+  }
+
+  /** the ground classes (a byte a 10 m cell, rows north to south from y1, the domain's west edge x0) to the grass
+   *  worker: where the culling looks for grass */
+  setClasses(classes: Uint8Array, w: number, h: number, x0: number, y1: number): void {
+    grassClasses(classes, w, h, x0, y1);
   }
 
   /** on and off while running (the profilers' A/B): off, nothing is drawn or done a frame, and the ground under the
@@ -649,124 +1107,271 @@ export class GrassBlades {
     this.enabled = on;
     this.o.shared.uGrass.value.z = on ? this.R : 0;
     if (on) return;
-    for (const r of this.rings) for (const m of r.quarters) m.visible = false;
+    for (const r of this.rings) for (const q of r.parts) q.mesh.visible = false;
+    this.plants?.hide();
+    this.press?.off();
     this.active = false;
-    this.fc.set(NaN, 0, NaN);
+    this.near.fc.set(NaN, 0, NaN);
+    this.far?.fc.set(NaN, 0, NaN);
+    this.near.pending = false;
+    if (this.far) this.far.pending = false;
   }
 
-  /** a frame: whether there are blades at all (the camera within their radius of the ground), the field when the camera
-   *  has left its middle or the city under it has changed, the rings' places. A few uniforms. */
+  /** a frame: whether there are blades at all (the camera within their reach of the ground), the field when the camera
+   *  has left its middle or the city under it has changed; the worker's last lists put in the rings' draws, and the
+   *  next asked for; each ring's share of its blades drawn for the camera's height. A few uniforms and small uploads */
   update(camera: THREE.PerspectiveCamera, agl: number): void {
     if (!this.ready || !this.enabled) return;
-    const on = agl < this.R * 0.9;
+    const on = agl < this.R * 0.9 && this.rings.length > 0;
     if (on !== this.active) {
       this.active = on;
-      for (const r of this.rings) for (const m of r.quarters) m.visible = on;
-      // (back down, the field is drawn afresh: the city may have changed under it while the camera was up)
-      if (!on) this.fc.set(NaN, 0, NaN);
+      if (!on) {
+        for (const r of this.rings) for (const q of r.parts) q.mesh.visible = false;
+        this.plants?.hide();
+        this.press?.off();
+        // (back down, the fields are drawn afresh: the city may have changed under them while the camera was up)
+        this.near.fc.set(NaN, 0, NaN);
+        this.far?.fc.set(NaN, 0, NaN);
+        this.near.pending = false;
+        if (this.far) this.far.pending = false;
+      }
     }
     if (!on) return;
     const p = camera.position;
     const now = performance.now();
-    if (this.o.terrain.u.uCls.value !== this.cls) { this.dirty = true; this.dirtyAt ||= now; }
-    const away = Math.max(Math.abs(p.x - this.fc.x), Math.abs(p.z - this.fc.z));
-    if (!(away < MARGIN * 0.8) || (this.dirty && now - this.dirtyAt > 150 && now - this.lastField > DIRTY_MS)) {
-      // (on a 4 m grid, so that a field drawn again at the same place is the same)
-      this.drawField(Math.round(p.x / 4) * 4, Math.round(p.z / 4) * 4);
-    }
-    // each ring a square round the camera, on the world's grid of its tiles (the tiles' blades stay put), its hole the
-    // ring inside it; each quarter's bounds round the ground under the camera, so three leaves out what is out of view
-    const fx0 = this.fc.x - this.F, fz0 = this.fc.z - this.F;
-    const gy = p.y - agl - this.fc.y;
-    let inner: Ring | null = null;
-    for (const r of this.rings) {
-      r.x0 = Math.round(p.x / r.snap) * r.snap - r.half;
-      r.z0 = Math.round(p.z / r.snap) * r.snap - r.half;
-      r.tileAt.x = r.x0 / r.tile; r.tileAt.y = r.z0 / r.tile;
-      r.fld.set(fx0 - r.x0, fz0 - r.z0, 1 / (2 * this.F), 0);
-      if (inner) { r.hole.x = (inner.x0 - r.x0) / r.tile; r.hole.y = (inner.z0 - r.z0) / r.tile; }
-      const qs = r.half / 2;
-      for (const m of r.quarters) {
-        m.position.set(r.x0, this.fc.y, r.z0);
-        m.updateMatrix();
-        // (a quarter's ground may lie a little above or below the camera's: a slope's worth)
-        m.geometry.boundingSphere!.center.y = gy;
-        m.geometry.boundingSphere!.radius = Math.hypot(qs * 1.42, 2 + 0.15 * r.half);
+    // (an instanced mesh standing in the field whose instances changed in place: the fields that hold its kind drawn
+    // again; a look at the few such meshes, every INST_EVERY frames)
+    if (++this.tick % INST_EVERY === 0) {
+      for (const [src, s] of this.inst) {
+        const d = s.userData;
+        if (!d.drawn || (src.count === d.n && src.instanceMatrix.version === d.v)) continue;
+        const was = d.n ?? 0;
+        d.n = src.count;
+        d.v = src.instanceMatrix.version;
+        if (src.count === 0 && was === 0) continue;
+        for (const f of this.far ? [this.near, this.far] : [this.near]) if (f.kinds & (1 << d.kind)) { f.dirty = true; f.dirtyAt ||= now; }
       }
-      inner = r;
     }
+    // the fields: the near one only while the camera is near the ground (above, every blade reads the far one: its
+    // ground is too far off to show what the near one knows better), each drawn again when the camera has left its middle
+    // or the city under it changed
+    const nearOn = !this.far || agl < NEAR_AGL;
+    for (const f of this.far ? [this.near, this.far] : [this.near]) {
+      if (f === this.near && !nearOn) { f.pending = false; continue; }
+      if (f.pending) { this.finishField(f); continue; }
+      if (this.o.terrain.u.uCls.value !== f.cls) { f.dirty = true; f.dirtyAt ||= now; }
+      // (on a 4 m grid near, 16 m far, so that a field drawn again at the same place is the same)
+      const g = f === this.near ? 4 : 16;
+      if (f.due(p.x, p.z, now)) this.drawField(f, Math.round(p.x / g) * g, Math.round(p.z / g) * g);
+    }
+    if (!nearOn) this.near.fc.set(NaN, 0, NaN);
+    this.u.uGNear.value = nearOn ? 1 : 0;
+    const fN = this.near, fF = this.far ?? this.near;
+    const baseY = nearOn ? fN.fc.y : fF.fc.y;
     // metres a pixel covers at a metre's distance
-    this.u.uGLod.value.z = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / this.o.renderer.getContext().drawingBufferHeight;
+    const px = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / this.o.renderer.getContext().drawingBufferHeight;
+    this.u.uGLod.value.z = px;
+    const fx0 = fN.fc.x - fN.F, fz0 = fN.fc.z - fN.F;
+    // the lists that came: each ring's parts' tiles, its square's corner, the ring within as its hole
+    const L = this.lists;
+    if (L && this.listsKey === this.ringKey) {
+      this.lists = null;
+      this.rings.forEach((r, k) => {
+        r.x0 = L.info[k * 5 + 3]; r.z0 = L.info[k * 5 + 4];
+        r.parts.forEach((q, j) => {
+          const n = L.info[k * 5 + j], t = L.tiles[k * 3 + j];
+          if (n > 0) {
+            (q.tiles.array as Uint16Array).set(t);
+            q.tiles.clearUpdateRanges();
+            q.tiles.addUpdateRange(0, n * 2);
+            q.tiles.needsUpdate = true;
+          }
+          q.mesh.geometry.instanceCount = n;
+          q.mesh.position.set(r.x0, baseY, r.z0);
+          q.mesh.updateMatrix();
+        });
+        if (r.inner >= 0) { const q = this.rings[r.inner]; r.hole.set(q.x0 - r.x0, q.z0 - r.z0, 2 * q.plan.half, 0); } else r.hole.set(0, 0, 0, 0);
+      });
+      this.plants?.apply(L.plants, L.origin);
+    }
+    // each ring's field, and the share of its blades each part may need: the most a m² at the part's near edge from
+    // this height
+    const gy = p.y - agl;
+    for (const r of this.rings) {
+      r.fld.set(fx0 - r.x0, fz0 - r.z0, 1 / (2 * fN.F), fN.fc.y);
+      r.fldF.set(fF.fc.x - fF.F - r.x0, fF.fc.z - fF.F - r.z0, 1 / (2 * fF.F), fF.fc.y);
+      for (const q of r.parts) {
+        // (from the eye to the part's near edge, and the height over it)
+        const d = Math.max(Math.hypot(q.from, agl), 0.5);
+        const need = r.plan.young ? r.plan.dens : Math.min(this.b.density, (this.b.cov * Math.min(1, Math.max(0.03, agl / d))) / (d * px * grow(d, px, this.rec.height)));
+        const share = Math.min(1, need / r.plan.dens);
+        q.mesh.geometry.setDrawRange(0, Math.ceil(share * r.count) * r.per);
+        q.mesh.visible = q.mesh.geometry.instanceCount > 0 && share > 0;
+      }
+    }
+    if (nearOn) this.plants?.place(fx0, fz0, 2 * fN.F, fN.fc.y); else this.plants?.hide();
+    // the vehicles' press map round the camera, on the ground of the field the blades read there
+    if (this.press) {
+      // (where the field is as the blades read it: a field begun is not yet in its texture)
+      const fp = nearOn ? fN : fF;
+      this.press.ground.tex.value = fp.field.texture;
+      this.press.ground.rect.value.set(fp.fc.x - fp.F, fp.fc.z - fp.F, 1 / (2 * fp.F), fp.fc.y);
+      this.press.frame(p.x, p.z);
+    }
+    // the next lists, from this camera (one asked at a time)
+    if (!this.asking) {
+      this.asking = true;
+      const key = this.ringKey;
+      const c = this.cullCam;
+      c.fov = Math.min(170, camera.fov + PAD_DEG); c.aspect = camera.aspect * 1.25; c.near = 0.05; c.far = this.R + 20;
+      c.position.copy(p); c.quaternion.copy(camera.quaternion);
+      c.updateProjectionMatrix(); c.updateMatrixWorld();
+      this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+      const rings = new Float32Array(this.rings.length * 5);
+      let cap = 1;
+      this.rings.forEach((r, k) => { rings.set([r.plan.tile, r.plan.half, r.inner, r.parts[1].from, r.parts[2].from], k * 5); cap = Math.max(cap, Math.round((2 * r.plan.half) / r.plan.tile) ** 2); });
+      const kinds = this.plants?.kindsTable() ?? new Float32Array(0);
+      const vp = new Float32Array(this.vp.elements);
+      void grassFrame({ cam: new Float32Array([p.x, p.y, p.z, gy, this.R, this.plants?.near ?? 0, this.plants?.reach ?? 0]), vp, pvp: vp, rings, cap, kinds, pcap: PLANT_CAP })
+        .then((r) => { this.lists = r; this.listsKey = key; })
+        .catch((e: unknown) => console.warn('grass culling', e))
+        .finally(() => { this.asking = false; });
+    }
   }
 
-  /** The field round (cx, cz) (world x, z): three passes on the GPU. */
-  private drawField(cx: number, cz: number): void {
+  /** A field round (cx, cz) (world x, z): three passes on the GPU. What stands on the ground and the buildings
+   *  (Quality.grassStand) go into it on the next frame, with the third pass (finishField), unless `whole`: no frame pays
+   *  for both halves (in the city they cost about as much as the rest), and the blades read the field as it was until
+   *  it is whole. */
+  private drawField(f: GrassField, cx: number, cz: number, whole = false): void {
     const t0 = performance.now();
     const r = this.o.renderer;
-    const F = this.F, base = this.o.groundAt(cx, -cz);
-    this.fld.set(cx - F, cz - F, 2 * F, base);
+    const F = f.F, base = this.o.groundAt(cx, -cz);
+    f.fld.set(cx - F, cz - F, 2 * F, base);
     const target = r.getRenderTarget(), alpha = r.getClearAlpha();
     r.getClearColor(this.clear);
     // 1. the ground
-    this.quad.material = this.groundMat;
-    r.setRenderTarget(this.ground);
+    this.quad.material = f.groundMat;
+    r.setRenderTarget(f.ground);
     r.render(this.quad, this.quadCam);
     // 2. what lies on it: the stand-ins of the meshes over the field, where their meshes are now, seen from above
-    const cam = this.cam;
-    cam.left = -F; cam.right = F; cam.top = F; cam.bottom = -F; cam.near = 0; cam.far = RANGE;
-    cam.position.set(cx, base + ABOVE, cz);
+    const cam = f.cam;
+    cam.left = -F; cam.right = F; cam.top = F; cam.bottom = -F; cam.near = 0; cam.far = f.range;
+    cam.position.set(cx, base + f.above, cz);
     cam.up.set(0, 0, -1);
-    cam.lookAt(cx, base + ABOVE - 1, cz);
+    cam.lookAt(cx, base + f.above - 1, cz);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+    const later = whole ? 0 : f.kinds & 6;
+    const drawn = this.pick(f, cx, cz, f.kinds & ~later);
+    r.setRenderTarget(f.on);
+    r.setClearColor(0x000000, 0);
+    r.clear(true, true, false);
+    if (drawn) r.render(this.onScene, cam);
+    r.setRenderTarget(target);
+    r.setClearColor(this.clear, alpha);
+    this.st.drawn = drawn;
+    if (later) {
+      f.next.set(cx, base, cz);
+      f.pending = true;
+      this.timed(t0);
+      return;
+    }
+    this.fieldEnd(f, cx, base, cz, t0);
+  }
+
+  /** the field begun last frame: what stands on the ground and the buildings, over what lies on it (the same depth),
+   *  and the third pass */
+  private finishField(f: GrassField): void {
+    const t0 = performance.now();
+    const r = this.o.renderer, { x: cx, y: base, z: cz } = f.next;
+    const drawn = this.pick(f, cx, cz, f.kinds & 6);
+    if (drawn) {
+      const target = r.getRenderTarget(), ac = r.autoClear;
+      r.autoClear = false;
+      r.setRenderTarget(f.on);
+      r.render(this.onScene, f.cam);
+      r.autoClear = ac;
+      r.setRenderTarget(target);
+    }
+    this.st.drawn += drawn;
+    this.fieldEnd(f, cx, base, cz, t0);
+  }
+
+  /** the stand-ins of the kinds in `mask` over the field (its middle cx, cz) shown, as their meshes are now; the
+   *  what-lies-on-the-ground materials set to this field; how many */
+  private pick(f: GrassField, cx: number, cz: number, mask: number): number {
+    for (const m of [this.onPlain, this.onLawn, this.onTurf, this.onStand, this.onBuild]) { m.uniforms.uGround.value = f.ground.texture; m.uniforms.uFld.value = f.fld; }
+    const F = f.F;
     let drawn = 0;
     for (const [src, s] of this.standIns) {
-      if (!s.userData.drawn) { s.visible = false; continue; }
-      const sph = (src as THREE.InstancedMesh).boundingSphere ?? (src as THREE.Mesh).geometry.boundingSphere;
-      const e = src.matrixWorld.elements;
-      s.visible = src.visible && (!sph || Math.max(Math.abs(e[12] + sph.center.x - cx), Math.abs(e[14] + sph.center.z - cz)) < F + sph.radius);
+      if (!s.userData.drawn || !(mask & (1 << s.userData.kind))) { s.visible = false; continue; }
+      const im = src as THREE.InstancedMesh;
+      if (im.isInstancedMesh) {
+        // (an instanced mesh's instances spread wide, and change in place: as they are now, uncull)
+        const si = s as THREE.InstancedMesh;
+        si.instanceMatrix = im.instanceMatrix;
+        si.count = im.count;
+        s.userData.n = im.count;
+        s.userData.v = im.instanceMatrix.version;
+        s.visible = im.count > 0 && shown(src);
+      } else {
+        const sph = (src as THREE.Mesh).geometry.boundingSphere;
+        const e = src.matrixWorld.elements;
+        s.visible = (!sph || Math.max(Math.abs(e[12] + sph.center.x - cx), Math.abs(e[14] + sph.center.z - cz)) < F + sph.radius) && shown(src);
+      }
       if (!s.visible) continue;
       s.matrixWorld.copy(src.matrixWorld);
       drawn++;
     }
-    r.setRenderTarget(this.on);
-    r.setClearColor(0x000000, 0);
-    r.clear(true, true, false);
-    if (drawn) r.render(this.onScene, cam);
-    // 3. the two together
-    (this.fieldMat.uniforms.uOnY.value as THREE.Vector2).set(base + ABOVE, RANGE);
-    this.quad.material = this.fieldMat;
-    r.setRenderTarget(this.field);
+    return drawn;
+  }
+
+  /** 3. the ground and what lies on it together; the field is whole, at (cx, cz) on `base` */
+  private fieldEnd(f: GrassField, cx: number, base: number, cz: number, t0: number): void {
+    const r = this.o.renderer, target = r.getRenderTarget();
+    (f.fieldMat.uniforms.uOnY.value as THREE.Vector2).set(base + f.above, f.range);
+    this.quad.material = f.fieldMat;
+    r.setRenderTarget(f.field);
     r.render(this.quad, this.quadCam);
     r.setRenderTarget(target);
-    r.setClearColor(this.clear, alpha);
-    this.fc.set(cx, base, cz);
-    this.cls = this.o.terrain.u.uCls.value;
-    this.dirty = false;
-    this.dirtyAt = 0;
-    this.lastField = performance.now();
-    const ms = this.lastField - t0;
+    f.fc.set(cx, base, cz);
+    f.pending = false;
+    f.cls = this.o.terrain.u.uCls.value;
+    f.dirty = false;
+    f.dirtyAt = 0;
+    f.lastField = performance.now();
     this.st.fields++;
-    this.st.drawn = drawn;
+    this.timed(t0);
+  }
+
+  /** a field's frame's work took since t0 (ms): its average and the most */
+  private timed(t0: number): void {
+    const ms = performance.now() - t0;
     this.st.fieldMs += (ms - this.st.fieldMs) * 0.2;
     this.st.fieldMsMax = Math.max(this.st.fieldMsMax, ms);
   }
 
-  stats(): { on: boolean; fields: number; fieldMs: number; fieldMsMax: number; standIns: number; drawn: number; texels: number; gpuBytes: number } {
-    return { on: this.active, ...this.st, texels: this.N, gpuBytes: this.gpuBytes };
+  stats(): { on: boolean; fields: number; fieldMs: number; fieldMsMax: number; standIns: number; drawn: number; texels: number; gpuBytes: number; press: { street: number; game: number; frames: number } | null } {
+    return { on: this.active, ...this.st, texels: this.near.N + (this.far?.N ?? 0), gpuBytes: this.gpuBytes, press: this.press ? this.press.st : null };
   }
 
-  /** the ground and the field (half floats), what lies on the ground (two bytes and a 24-bit depth, at SUB x SUB), the
-   *  blades' tiles */
-  get gpuBytes(): number { return this.N * this.N * (8 + 8 + SUB * SUB * (2 + 4)) + this.geoBytes; }
+  /** the fields: the ground and the field (half floats), what lies on the ground (two bytes and a 24-bit depth, at sub x
+   *  sub); the rings' tiles and the plants register themselves as they are made */
+  get gpuBytes(): number { return this.near.gpuBytes + (this.far?.gpuBytes ?? 0); }
 
   dispose(): void {
+    this.plants?.dispose();
+    this.u.uGNoise.value?.dispose();
     this.o.scene.removeEventListener('childadded', this.onChild);
     this.o.scene.removeEventListener('childremoved', this.onChild);
     this.o.scene.remove(this.root);
-    for (const r of this.rings) for (const m of r.quarters) { m.geometry.dispose(); m.material.dispose(); }
-    for (const t of [this.ground, this.on, this.field]) t.dispose();
-    for (const m of [this.groundMat, this.fieldMat, this.onPlain, this.onLawn]) m.dispose();
+    for (const r of this.rings) { for (const q of r.parts) q.mesh.geometry.dispose(); r.mat.dispose(); }
+    this.near.dispose();
+    this.far?.dispose();
+    for (const m of [this.onPlain, this.onLawn, this.onTurf, this.onStand, this.onBuild]) m.dispose();
+    this.press?.dispose();
+    for (const o of [...this.watched.keys()]) this.unwatch(o);
     this.quad.geometry.dispose();
   }
 }

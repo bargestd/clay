@@ -1,0 +1,46 @@
+/* Kobina's ScrubbySlider (src/editor/vendor/scrubby-slider) in the editor's colours: its own theme variables set from
+   Clay's tokens (vendor/sculptor/styles.css), on the wrapper ScrubField draws (src/editor/ui/ScrubField.tsx).
+   Two looks: `--dock`, a row of a Properties pane or dock tab (the label at the left, a share of the row, the field
+   the rest); `--bar`, in a tool's options bar (compact, the label inside the field). */
+.acc-scrub {
+  --scrubby-height: 24px;
+  --scrubby-radius: 5px;
+  --scrubby-bg: var(--sunken);
+  --scrubby-bg-hover: var(--bg);
+  --scrubby-bg-active: var(--sunken);
+  --scrubby-fill: var(--accent-tint-strong);
+  --scrubby-border: var(--border);
+  --scrubby-text: var(--text-strong);
+  --scrubby-muted: var(--muted);
+  --scrubby-suffix: var(--muted);
+  --scrubby-handle: var(--accent);
+  --scrubby-focus: var(--accent);
+  --scrubby-label-color: var(--muted);
+  --scrubby-label-color-active: var(--text-strong);
+  --scrubby-stepper-width: 22px;
+  display: flex;
+  min-width: 0;
+}
+.acc-scrub .scrubby,
+.acc-scrub .scrubby-field {
+  font-family: inherit;
+  font-size: 12px;
+}
+
+/* (the field's own look while typing is white, for a light theme) */
+.acc-scrub .scrubby--editing { background: var(--bg); }
+.acc-scrub .scrubby__input::selection { background: var(--accent-tint-strong); }
+/* a suffix keeps its own leading space (" m" a unit apart, "%" and "×" tight to the number) */
+.acc-scrub .scrubby__suffix { white-space: pre; }
+
+/* a pane's row: the label a fixed share, a long one on two lines (Clay's labels run to "Outer radius (m): silent
+   beyond"); the field the rest */
+.acc-scrub--dock { margin: 3px 0; }
+.acc-scrub--dock .scrubby-field { flex: 1 1 auto; --scrubby-label-width: 42%; }
+.acc-scrub--dock .scrubby-label { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; font-size: 12px; }
+.acc-scrub--dock .scrubby { min-width: 0; }
+
+/* an options bar's field: a fixed width, the label inside */
+.acc-scrub--bar { width: 160px; --scrubby-height: 22px; }
+.acc-scrub--bar .scrubby { width: 100%; min-width: 0; }
+.acc-scrub--bar .scrubby__inset-label { color: var(--muted); }

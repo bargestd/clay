@@ -39,6 +39,7 @@ import { vegAreasModule } from './vegAreas';
 import { settlementsModule } from './settlements';
 import { aquaticModule } from './aquatic';
 import { seaLifeGroupModule, seaLifeModule } from './seaLife';
+import { grassGroupModule, grassModule } from './grass';
 import { fxModule } from './fx';
 import { polesModule } from './poles';
 import { flagsModule } from './flags';
@@ -115,6 +116,8 @@ export function registerAccraModules(): void {
   registerAccra(aquaticModule());
   registerAccra(seaLifeModule());
   registerAccra(seaLifeGroupModule());
+  registerAccra(grassModule());
+  registerAccra(grassGroupModule());
   registerAccra(fxModule());
   registerAccra(polesModule());
   registerAccra(flagsModule());

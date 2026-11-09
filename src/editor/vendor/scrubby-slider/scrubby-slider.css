@@ -1,0 +1,362 @@
+/* ScrubbySlider
+   Theme by setting any of these on .scrubby or any ancestor:
+   --scrubby-height: 28px
+   --scrubby-radius: 8px
+   --scrubby-bg: #fbfbfc
+   --scrubby-bg-hover: #f0f0f3
+   --scrubby-bg-active: #e9e9ed
+   --scrubby-fill: #d6d6dc
+   --scrubby-border: #e2e2e7
+   --scrubby-text: #1d1d1f
+   --scrubby-muted: #8a8a93
+   --scrubby-suffix: #75757e
+   --scrubby-handle: #ffffff
+   --scrubby-focus: #3b82f6
+   --scrubby-ease: cubic-bezier(0.2, 0.8, 0.2, 1)
+   --scrubby-label-cursor: <svg cursor>
+   --scrubby-label-color: #6e6e76
+   --scrubby-label-color-active: #1d1d1f
+   --scrubby-label-width: auto
+*/
+.scrubby {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: var(--scrubby-height, 28px);
+  min-width: 96px;
+  padding: 0 8px;
+  border-radius: var(--scrubby-radius, 8px);
+  border: 1px solid var(--scrubby-border, #e2e2e7);
+  background: var(--scrubby-bg, #fbfbfc);
+  color: var(--scrubby-text, #1d1d1f);
+  font: 500 12.5px/1 ui-sans-serif, -apple-system, "SF Pro Text", "Inter", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: ew-resize;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  outline: none;
+  transition:
+    background-color 160ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    border-color 160ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    box-shadow 160ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.scrubby--hover { background: var(--scrubby-bg-hover, #f0f0f3); }
+
+.scrubby--scrubbing {
+  background: var(--scrubby-bg-active, #e9e9ed);
+  border-color: transparent;
+}
+
+.scrubby:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--scrubby-focus, #3b82f6) 45%, transparent);
+}
+
+.scrubby[data-pointer-focus]:focus-visible { box-shadow: none; }
+
+.scrubby--editing {
+  cursor: text;
+  background: #fff;
+  border-color: var(--scrubby-focus, #3b82f6);
+  box-shadow: 0 0 0 1px var(--scrubby-focus, #3b82f6);
+}
+
+.scrubby--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Progress fill — only visible while scrubbing */
+.scrubby__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+.scrubby__fill::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--scrubby-ratio) * 100%);
+  background: var(--scrubby-fill, #d6d6dc);
+}
+.scrubby--scrubbing .scrubby__fill { opacity: 1; }
+
+/* Icons collapse while scrubbing so the number slides into their place */
+.scrubby__icon,
+.scrubby__trailing {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--scrubby-muted, #8a8a93);
+  overflow: hidden;
+  transition:
+    opacity 160ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    width 200ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    margin 200ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+.scrubby__trailing { margin-left: auto; }
+.scrubby__icon svg,
+.scrubby__trailing svg { width: 14px; height: 14px; flex: none; }
+
+.scrubby--scrubbing .scrubby__icon,
+.scrubby--scrubbing .scrubby__trailing {
+  opacity: 0;
+  width: 0;
+  margin-right: -6px;
+}
+
+.scrubby__value {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+.scrubby__suffix {
+  color: var(--scrubby-suffix, #75757e);
+  margin-left: 1px;
+}
+
+.scrubby__input {
+  all: unset;
+  min-width: 1ch;
+  max-width: 100%;
+  cursor: text;
+  font: inherit;
+  color: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.scrubby__input::selection { background: color-mix(in srgb, var(--scrubby-focus, #3b82f6) 35%, transparent); }
+
+/* The thin white grip that marks the current value */
+.scrubby__handle {
+  position: absolute;
+  top: 50%;
+  left: clamp(4px, calc(var(--scrubby-ratio) * 100%), calc(100% - 7px));
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--scrubby-handle, #ffffff);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.18);
+  transform: translate(-50%, -50%) scaleY(0.4);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 140ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    transform 200ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+.scrubby__handle.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scaleY(1);
+}
+
+/* Tooltip */
+.scrubby__tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--scrubby-text, #1d1d1f);
+  font-weight: 500;
+  font-size: 11.5px;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 4px 14px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 3px);
+  transition: opacity 140ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1)), transform 180ms var(--scrubby-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+  z-index: 10;
+}
+.scrubby__tooltip.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Keep the resize cursor everywhere while dragging, even off the field */
+body.scrubby-is-scrubbing,
+body.scrubby-is-scrubbing * {
+  cursor: ew-resize !important;
+}
+
+/* ---------- Visible labels (labelPosition="inline" | "overline") ---------- */
+.scrubby-field {
+  display: inline-flex;
+  min-width: 0;
+  font: 500 12px/1.2 ui-sans-serif, -apple-system, "SF Pro Text", "Inter", system-ui, sans-serif;
+}
+.scrubby-field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.scrubby-field--overline {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+.scrubby-field > .scrubby {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.scrubby-label {
+  flex: none;
+  width: var(--scrubby-label-width, auto);
+  color: var(--scrubby-label-color, #6e6e76);
+  white-space: nowrap;
+  cursor: var(--scrubby-label-cursor, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 32 32'%3E %3Cg stroke='%23000' stroke-width='1.2' stroke-linejoin='round' fill='%23fff'%3E %3Cpath d='M13.6 17.5V6.2a1.9 1.9 0 0 1 3.8 0v7.6a1.8 1.8 0 0 1 3.6 0v.8a1.8 1.8 0 0 1 3.5.4v.6a1.7 1.7 0 0 1 3.3.6v5.3c0 3.6-2.8 6.5-6.4 6.5h-2.6c-2 0-3.6-.9-4.8-2.5l-3.7-5.2a1.75 1.75 0 0 1 2.7-2.2z'/%3E %3Cpath d='M4 7.5 9.2 3.6v7.8z'/%3E %3Cpath d='M27 7.5 21.8 3.6v7.8z'/%3E %3C/g%3E %3Cg stroke='%23000' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M17.4 14.2v3.6M21 15.2v3M24.5 16.2v2.4'/%3E%3C/g%3E %3C/svg%3E") 12 3, ew-resize);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: color 140ms var(--scrubby-ease, ease);
+}
+.scrubby-field--overline .scrubby-label {
+  align-self: flex-start;
+  font-size: 11px;
+  padding-left: 1px;
+}
+.scrubby-label:hover,
+.scrubby-field--label-scrubbing .scrubby-label {
+  color: var(--scrubby-label-color-active, #1d1d1f);
+}
+.scrubby-field--disabled .scrubby-label {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Keep the hand cursor everywhere while dragging a label */
+body.scrubby-is-label-scrubbing,
+body.scrubby-is-label-scrubbing * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 32 32'%3E %3Cg stroke='%23000' stroke-width='1.2' stroke-linejoin='round' fill='%23fff'%3E %3Cpath d='M13.6 17.5V6.2a1.9 1.9 0 0 1 3.8 0v7.6a1.8 1.8 0 0 1 3.6 0v.8a1.8 1.8 0 0 1 3.5.4v.6a1.7 1.7 0 0 1 3.3.6v5.3c0 3.6-2.8 6.5-6.4 6.5h-2.6c-2 0-3.6-.9-4.8-2.5l-3.7-5.2a1.75 1.75 0 0 1 2.7-2.2z'/%3E %3Cpath d='M4 7.5 9.2 3.6v7.8z'/%3E %3Cpath d='M27 7.5 21.8 3.6v7.8z'/%3E %3C/g%3E %3Cg stroke='%23000' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M17.4 14.2v3.6M21 15.2v3M24.5 16.2v2.4'/%3E%3C/g%3E %3C/svg%3E") 12 3, ew-resize !important;
+}
+
+/* ---------- Inset label (labelPosition="inset") ---------- */
+.scrubby__inset-label {
+  position: relative; /* sit above the fill */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--scrubby-inset-label-color, var(--scrubby-text, #1d1d1f));
+}
+.scrubby--inset .scrubby__value {
+  margin-left: auto;
+  padding-left: 8px;
+  justify-content: flex-end;
+}
+.scrubby--inset .scrubby__trailing { margin-left: 0; }
+.scrubby--inset { min-width: 140px; }
+
+/* ---------- − / + stepper ---------- */
+.scrubby-group {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  height: var(--scrubby-height, 28px);
+}
+.scrubby-group > .scrubby {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: auto;
+}
+.scrubby-group--end > .scrubby {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right-width: 0;
+}
+.scrubby-group--sides > .scrubby {
+  border-radius: 0;
+  border-left-width: 0;
+  border-right-width: 0;
+}
+.scrubby-stepper {
+  display: flex;
+  flex: none;
+  box-sizing: border-box;
+  border: 1px solid var(--scrubby-border, #e2e2e7);
+  background: var(--scrubby-bg, #fbfbfc);
+  overflow: hidden;
+}
+.scrubby-stepper--end {
+  border-left: 0;
+  border-radius: 0 var(--scrubby-radius, 8px) var(--scrubby-radius, 8px) 0;
+}
+.scrubby-stepper--start {
+  border-right: 0;
+  border-radius: var(--scrubby-radius, 8px) 0 0 var(--scrubby-radius, 8px);
+}
+.scrubby-stepper__btn {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: var(--scrubby-stepper-width, 26px);
+  color: var(--scrubby-muted, #8a8a93);
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+/* Dividers between the buttons and the field */
+.scrubby-stepper--end .scrubby-stepper__btn:first-child {
+  box-shadow: inset 1px 0 0 var(--scrubby-border, #e2e2e7);
+}
+.scrubby-stepper--start .scrubby-stepper__btn {
+  box-shadow: inset -1px 0 0 var(--scrubby-border, #e2e2e7);
+}
+
+/* Buttons on both sides: center the value (also overrides inset's right alignment) */
+.scrubby--stepper-sides .scrubby__value {
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 0;
+  justify-content: center;
+}
+.scrubby--stepper-sides .scrubby__trailing { margin-left: 0; }
+/* Without an inset label, center on the whole field, not the leftover space */
+.scrubby--stepper-sides:not(.scrubby--inset) .scrubby__value {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.scrubby-stepper__btn svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.scrubby-stepper__btn:hover:not(:disabled) {
+  background: var(--scrubby-bg-hover, #f0f0f3);
+  color: var(--scrubby-text, #1d1d1f);
+}
+.scrubby-stepper__btn:active:not(:disabled) {
+  background: var(--scrubby-bg-active, #e9e9ed);
+}
+.scrubby-stepper__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.scrubby-field > .scrubby-group {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .scrubby,
+  .scrubby * { transition: none !important; }
+}
