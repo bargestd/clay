@@ -29,10 +29,10 @@
 // them. From the air (above the radius) there is no field, no draw and no work at all.
 import * as THREE from 'three';
 import type { Quality } from '../core/quality';
-import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, TURF_MASK_GLSL, grassCanopyLight, turfMask } from './grassGlsl';
 import { NOISE_SIZE, NOISE_SPAN } from '../grass/noise';
-import { GRASS_KINDS, PLANT_KINDS, bladesFor, grassOf, type GrassRec } from '../grass/settings';
-import { grassClasses, grassFrame, grassMesh, grassNoise, grassPlantMeshes, grassTiles, grassUnmesh } from '../grass/client';
+import { ERASE_ROW, GRASS_KINDS, PATCH_CAP, PATCH_CUM, PATCH_FLOWER, PATCH_PLANT, PATCH_TEX_W, PLANT_KINDS, ROAD_ROW, bladesFor, fullMask, grassOf, growsMask, growsWeights, thinShare, UNDER_TREES_REACH, type GrassPatchIn, type GrassRec } from '../grass/settings';
+import { grassClasses, grassFrame, grassGrows, grassMesh, grassNoise, grassPlantMeshes, grassTiles, grassUnmesh } from '../grass/client';
 import { GrassPlants } from './grassPlants';
 import type { BladeShape, BladeTile } from '../grass/blades';
 import { memory } from '../stream/memory';
@@ -113,10 +113,12 @@ function shown(o: THREE.Object3D | null): boolean {
 }
 /** the roads' grass: road layer 11 (src/gen/roadKinds.ts L.turf) */
 const TURF_LAYER = 11;
-/** the `lawn` finish (src/gen/landmark.ts FIN) */
+/** the `lawn` finish (src/gen/landmark.ts FIN), and `turf`: grass on made ground (a cutting's banks, a planter) */
 const LAWN_FINISH = 14;
-/** a surface counts as lying on the ground from this far below it to this far above it (m) */
-const ON_BELOW = 3, ON_ABOVE = 2.2;
+const MADE_FINISH = 13;
+/** a surface counts as lying on the ground from this far below it to this far above it (m); a lawn or made ground's
+ *  grass (a cutting's banks: up to 6.7 m over the terrain at Achimota) up to MADE_ABOVE */
+const ON_BELOW = 3, ON_ABOVE = 2.2, MADE_ABOVE = 10;
 /** how often (frames) the instanced meshes that stand in the field are looked at for a change of their instances */
 const INST_EVERY = 16;
 /** the camera that looks down on what lies on the ground stands this far above the field's base height (m) and sees
@@ -125,12 +127,52 @@ const ABOVE = 60, RANGE = 160;
 /** how often the field may be drawn again for a change in the city (ms) */
 const DIRTY_MS = 600;
 
+/** a world matrix that leaves positions as they are (the patches' outlines go to the worker in world coordinates) */
+const IDENTITY = new THREE.Matrix4().elements;
+
 /** grass varieties the blade shader knows (src/grass/settings.ts GRASS_KINDS) */
 const N_KINDS = GRASS_KINDS.length;
 
+const CUM_DECL = `float pCum[${N_KINDS}]; for (int i = 0; i < ${N_KINDS}; i++) pCum[i] = uGKD[i].w;`;
+const CUM_READ = Array.from({ length: Math.ceil(N_KINDS / 4) }, (_, t) =>
+  `{ vec4 c = texelFetch(uGPT, ivec2(${PATCH_CUM + t}, sl), 0); ${Array.from({ length: Math.min(4, N_KINDS - 4 * t) }, (_, k) => `pCum[${4 * t + k}] = c.${'xyzw'[k]};`).join(' ')} }`).join('\n        ');
+
 const QUAD_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
+/** the slot textures before any patch has settings of its own (never read: uGPatch is 0) */
+const NO_SLOT = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+NO_SLOT.needsUpdate = true;
+
+/** the varieties' shares added up (uGKD's w; a variety with no share is never dealt: its bound is the one before's; the
+ *  last dealt takes what rounding leaves) */
+function sharesOf(r: GrassRec): number[] {
+  const tot = r.kinds.reduce((a, b) => a + b, 0) || 1;
+  const out: number[] = [];
+  let acc = 0;
+  GRASS_KINDS.forEach((_k, i) => { acc += (r.kinds[i] ?? 0) / tot; out.push((r.kinds[i] ?? 0) > 0 ? Math.min(1, acc) : (i ? out[i - 1] : 0)); });
+  for (let i = GRASS_KINDS.length - 1; i >= 0; i--) if ((r.kinds[i] ?? 0) > 0) { out[i] = 2; break; }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------- the field
+/** the ground classes' cell coordinates of local p (east, north), jittered as the terrain jitters its class borders
+ *  (terrain.ts, the ground classes' four nearest cells): what the ground pass reads its grass from, and the patches
+ *  theirs (uDB: the detail domain, declared before) */
+const CELL_GLSL = /* glsl */ `
+  vec2 grsCellAt(vec2 p) {
+    vec2 gp = vec2(p.x - uDB.x, uDB.w - p.y) * 0.1 - 0.5;
+    return gp + (vec2(grsNoise(p * 0.11), grsNoise(p * 0.11 + 5.7)) - 0.5) * 1.3 + (vec2(grsNoise(p * 0.7 + 1.3), grsNoise(p * 0.7 + 9.1)) - 0.5) * 0.4;
+  }`;
+
+/** the patch slot (pass 0) under local p (east, north), read a metre and a half off by a slow noise, so that a patch's
+ *  outline makes a ragged edge of grass, not a ruled one */
+const SLOT_GLSL = /* glsl */ `
+  int grsSlotAt(sampler2D slots, vec2 p, vec4 fld) {
+    vec2 jo = (vec2(grsNoise(p * 0.6 + 3.1), grsNoise(p * 0.6 + 7.7)) - 0.5) * 3.0;
+    vec2 uv = clamp((vec2(p.x + jo.x, -(p.y + jo.y)) - fld.xy) / fld.z, 0.0, 0.999);
+    return int(texelFetch(slots, ivec2(uv * vec2(textureSize(slots, 0))), 0).r * 255.0 + 0.5);
+  }`;
+
 /** pass 1: the ground's height above the field's base, how much of it is grass, the photograph's brightness, the patch */
 const GROUND_FRAG = /* glsl */ `
   precision highp float;
@@ -148,8 +190,14 @@ const GROUND_FRAG = /* glsl */ `
   uniform vec3 uMacWarm;
   uniform vec4 uGrass;
   uniform vec4 uFld;          // the field's west edge x, north edge z (world), its size (m), its base height
+  uniform float uGrows[10];   // how much of each ground class grows blades (the Grass settings' "grows on")
+  uniform float uGPatch;      // 1 while some patch has settings of its own: this field's slots (pass 0) and their table
+  uniform sampler2D uGSlotHere;
+  uniform sampler2D uGPT;
   varying vec2 vUv;
   ${GRASS_GLSL}
+  ${CELL_GLSL}
+  ${SLOT_GLSL}
   float glum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
   void main() {
     vec2 wp = uFld.xy + vUv * uFld.z;                 // world x, z
@@ -175,8 +223,7 @@ const GROUND_FRAG = /* glsl */ `
       mac = uMacGOn > 0.5 ? texture(uMacG, dUv).rgb : texture(uMacC, dUv).rgb;
       mac = max(mix(vec3(glum(mac)), mac, uMacSat), 0.0) * uMacWarm;
       if (uClsOn > 0.5) {
-        vec2 gp = vec2(p.x - uDB.x, uDB.w - p.y) * 0.1 - 0.5;
-        gp += (vec2(grsNoise(p * 0.11), grsNoise(p * 0.11 + 5.7)) - 0.5) * 1.3 + (vec2(grsNoise(p * 0.7 + 1.3), grsNoise(p * 0.7 + 9.1)) - 0.5) * 0.4;
+        vec2 gp = grsCellAt(p);
         ivec2 i0 = ivec2(floor(gp));
         vec2 f = gp - floor(gp);
         ivec2 mx = textureSize(uCls, 0) - 1;
@@ -187,8 +234,14 @@ const GROUND_FRAG = /* glsl */ `
         c[3] = int(texelFetch(uCls, clamp(i0 + ivec2(1, 1), ivec2(0), mx), 0).r & 15u);
         float w[4];
         w[0] = (1.0 - f.x) * (1.0 - f.y); w[1] = f.x * (1.0 - f.y); w[2] = (1.0 - f.x) * f.y; w[3] = f.x * f.y;
-        for (int k = 0; k < 4; k++) g += c[k] == 2 ? w[k] : (c[k] == 4 ? 0.4 * w[k] : 0.0);
+        for (int k = 0; k < 4; k++) g += w[k] * uGrows[min(c[k], 9)];
       }
+    }
+    // (in a patch: grass everywhere in its outline, as full as its fullness, whatever the ground)
+    if (uGPatch > 0.5) {
+      int sl = grsSlotAt(uGSlotHere, p, uFld);
+      float own = sl > 0 ? texelFetch(uGPT, ivec2(1, sl), 0).w : -1.0;
+      if (own >= 0.0) g = own;
     }
     float lush = grassLush(uGrass.y), pch = grassPatch(p);
     gl_FragColor = vec4(h - uFld.w, g > 0.02 ? grassCover(g, pch, lush) : 0.0, clamp(glum(mac) / 0.15, 0.55, 1.5), pch);
@@ -202,6 +255,7 @@ const ON_VERT = /* glsl */ `
   #endif
   #ifdef TURF
   attribute float aLayer;
+  varying float vSurf;
   #endif
   varying vec3 vW;
   varying float vLawn;
@@ -217,10 +271,15 @@ const ON_VERT = /* glsl */ `
     // (the finish rides in the colour's alpha; a flat polygon's faces carry it plus 128: heroMaterial.ts)
     float f = floor(aCol.a * 255.0 + 0.5);
     f -= f >= 128.0 ? 128.0 : 0.0;
-    vLawn = abs(f - ${LAWN_FINISH.toFixed(1)}) < 0.5 ? 1.0 : 0.0;
+    // (a lawn; the made ground's grass of a cutting's banks or a planter grows wild grass from its surface, as the roads'
+    // grass does)
+    vLawn = abs(f - ${LAWN_FINISH.toFixed(1)}) < 0.5 ? 1.0 : abs(f - ${MADE_FINISH.toFixed(1)}) < 0.5 ? 0.5 : 0.0;
     #endif
     #ifdef TURF
     vLawn = abs(aLayer - ${TURF_LAYER.toFixed(1)}) < 0.5 ? 0.5 : 0.0;
+    // (a surface an edited median's grass may cover: not kerbs, panels, paving and the like: roadMaterial.ts)
+    float la = floor(aLayer + 0.5);
+    vSurf = la <= 4.0 || la == 6.0 || la == 7.0 || la == 8.0 || la == 11.0 || la == 13.0 ? 1.0 : 0.0;
     #endif
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
@@ -230,10 +289,21 @@ const ON_FRAG = /* glsl */ `
   uniform vec2 uWin;
   varying vec3 vW;
   varying float vLawn;
+  #ifdef TURF
+  varying float vSurf;
+  ${TURF_MASK_GLSL}
+  #endif
   void main() {
     float dy = vW.y - (texture(uGround, (vW.xz - uFld.xy) / uFld.z).r + uFld.w);
-    if (dy > uWin.y || dy < -uWin.x) discard;
-    gl_FragColor = vec4(vLawn > 0.25 ? 0.0 : 1.0, vLawn, 0.0, 1.0);
+    // (grass is ground however high it is laid: a lawn or a cutting's bank of made ground up to ${MADE_ABOVE} m over the
+    // terrain; a deck over a field is not)
+    float lawn = vLawn;
+    #ifdef TURF
+    // (the medians edited in the editor: their grass where their outlines are now, none where they were)
+    if (vSurf > 0.5) { float tmk = turfMaskAt(vW.xz); if (tmk >= 0.0) lawn = tmk > 0.5 ? 0.5 : 0.0; }
+    #endif
+    if (dy > (lawn > 0.25 ? max(uWin.y, ${MADE_ABOVE.toFixed(1)}) : uWin.y) || dy < -uWin.x) discard;
+    gl_FragColor = vec4(lawn > 0.25 ? 0.0 : 1.0, lawn, 0.0, 1.0);
   }`;
 
 /** pass 3: the ground and what lies on it, a texel's sixteen samples together */
@@ -245,6 +315,11 @@ const FIELD_FRAG = /* glsl */ `
   uniform highp sampler2D uOnD;
   uniform vec4 uFld;
   uniform vec2 uOnY;          // the height the camera that drew them stands at, the depth it sees
+  uniform float uGPatch;      // 1 while patches have settings of their own: this field's slots (pass 0), their table
+  uniform sampler2D uGSlotHere;
+  uniform sampler2D uGPT;
+  ${GRASS_GLSL}
+  ${SLOT_GLSL}
   void main() {
     ivec2 ij = ivec2(gl_FragCoord.xy);
     vec4 a = texelFetch(uGround, ij, 0);
@@ -265,9 +340,45 @@ const FIELD_FRAG = /* glsl */ `
     // roads' grass: wild grass from its surface, three quarters as dense as the terrain's at its densest (+ 4: its kind)
     if (lawn) a = vec4(ly - uFld.w, 1.0, 1.0, 2.0 + a.a);
     else if (turf) a = vec4(ty - uFld.w, 0.75, 1.0, 4.0 + a.a);
+    // (where a reshaped or moved patch was and is no longer: no grass, a lawn's or the roads' neither)
+    if (uGPatch > 0.5) {
+      vec2 wp = uFld.xy + (vec2(ij) + 0.5) / vec2(textureSize(uGround, 0)) * uFld.z;
+      int sl = grsSlotAt(uGSlotHere, vec2(wp.x, -wp.y), uFld);
+      if (sl > 0 && texelFetch(uGPT, ivec2(1, sl), 0).w < -1.5) a.g = 0.0;
+    }
     if (blocked) a.g = 0.0;
     gl_FragColor = a;
   }`;
+
+/** pass 0, only while some patch has settings or a ground cover of its own (it goes first: the ground pass reads it):
+ *  which patch each texel of the field is in (its slot in the patches' table, 0 none), the patches' outlines
+ *  triangulated (GrassBlades.setPatches) and laid flat over the field, a later one over an earlier */
+const PATCH_VERT = /* glsl */ `
+  attribute float aSlot;
+  uniform vec4 uFld;          // the field's west edge x, north edge z (world), its size (m)
+  varying float vS;
+  void main() {
+    vS = aSlot;
+    gl_Position = vec4((position.xz - uFld.xy) / uFld.z * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+const PATCH_FRAG = /* glsl */ `
+  varying float vS;
+  void main() { gl_FragColor = vec4(vS / 255.0, 0.0, 0.0, 1.0); }`;
+/** the medians' mask (grassGlsl.ts turfMask): their outlines over their rectangle, 1 where a median's grass is now, 0
+ *  where one was picked and is no longer */
+const TURF_VERT = /* glsl */ `
+  attribute float aSlot;
+  uniform vec4 uRect;
+  varying float vK;
+  void main() {
+    vK = aSlot;
+    gl_Position = vec4((position.xz - uRect.xy) / uRect.zw * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+const TURF_FRAG = /* glsl */ `
+  varying float vK;
+  void main() { gl_FragColor = vec4(vK, 1.0, 0.0, 1.0); }`;
+/** its texels a side (RG8: 2 MB; made with the first median edited) */
+const TURF_N = 1024;
 
 // ---------------------------------------------------------------------------------------------- the blades
 const BLADE_PARS = /* glsl */ `
@@ -293,6 +404,12 @@ const BLADE_PARS = /* glsl */ `
   uniform sampler2D uWearTex; // worn by tyres (grassWear.ts): wear in red, round the player
   uniform vec4 uWearRect;     // its west and north edges (world x, z), 1 / its size (m), 1 while there is any
   uniform sampler2D uGNoise;  // the blades' noise (src/grass/noise.ts): r, g 8 m, b 1 m, a 3.2 m, repeating every ${NOISE_SPAN} m
+  uniform float uGPatch;      // 1 while patches have settings of their own (then the two below are read)
+  uniform float uGRoad;       // 1 while the roads' grass has settings of its own (its row: ${ROAD_ROW})
+  uniform sampler2D uGSlot;   // the near field's patch slots (/ 255), and the far field's
+  uniform sampler2D uGSlotF;
+  uniform sampler2D uGPT;     // the patches' table: a row a slot (${PATCH_TEX_W} texels; GrassBlades.slotRow)
+  uniform vec4 uGBound;       // the most any patch or All grass asks: blades a m², cover over a blade's size, height, new growth
   #ifdef GRASS_PRESS
   ${PRESS_PARS}
   #endif
@@ -301,13 +418,14 @@ const BLADE_PARS = /* glsl */ `
   varying float vGT;
   ${GRASS_GLSL}
   vec3 gP; vec3 gN; bool gGone;
-  // how much a far blade grows dp (m) from the eye, to stand ${MIN_PX} pixels tall on average (render/grass.ts grow)
-  float grassGrow(float dp) { return clamp(${MIN_PX.toFixed(1)} * dp * uGLod.z / (0.25 * uGOpt.x), 1.0, ${FAR_GROW.toFixed(1)}); }
+  // how much a far blade grows dp (m) from the eye, to stand ${MIN_PX} pixels tall on average, hgt its height (times)
+  // (render/grass.ts grow)
+  float grassGrow(float dp, float hgt) { return clamp(${MIN_PX.toFixed(1)} * dp * uGLod.z / (0.25 * hgt), 1.0, ${FAR_GROW.toFixed(1)}); }
   // blades a m² dp (m) from the eye, sn the camera's height over it: the density, or fewer where it would cover the
   // ground more layers deep than the cover allows (far blades grown, each covering more); fading out over the reach's
-  // outer fifth by the distance across the ground, dr (src/grass/settings.ts densityAt)
-  float grassDensity(float dp, float sn, float dr) {
-    return min(uGLod.y, uGCov * clamp(sn, 0.03, 1.0) / (max(dp, 0.5) * uGLod.z * grassGrow(dp))) * (1.0 - smoothstep(uGLod.x * 0.8, uGLod.x, dr));
+  // outer fifth by the distance across the ground, dr (src/grass/settings.ts densityAt). dens, cov, hgt: the patch's
+  float grassDensity(float dp, float sn, float dr, float dens, float cov, float hgt) {
+    return min(dens, cov * clamp(sn, 0.03, 1.0) / (max(dp, 0.5) * uGLod.z * grassGrow(dp, hgt))) * (1.0 - smoothstep(uGLod.x * 0.8, uGLod.x, dr));
   }
   void grassBlade() {
     gGone = true; gP = vec3(0.0); gN = vec3(0.0, 1.0, 0.0); vGCol = vec3(0.0); vGT = 0.0;
@@ -327,8 +445,9 @@ const BLADE_PARS = /* glsl */ `
     vec2 dxz = cameraPosition.xz - rw.xz;
     float d = length(dxz);
     bool young = uGTile.w > 0.5;
-    // the most that may stand here (seen from straight above), before anything is looked up
-    float k = (young ? uGOpt.z * (1.0 - smoothstep(uGOpt.w * 0.6, uGOpt.w, d)) : grassDensity(d, 1.0, d)) * uGTile.z * uGLod.w;
+    // the most that may stand here (seen from straight above, in any patch), before anything is looked up
+    float yf = 1.0 - smoothstep(uGOpt.w * 0.6, uGOpt.w, d);
+    float k = (young ? uGBound.w * yf : grassDensity(d, 1.0, d, uGBound.x, uGBound.y, uGBound.z)) * uGTile.z * uGLod.w;
     if (r >= k) return;
     // the near field where it is kept up and holds the root, else the far one
     vec2 uvN = (root - uGFld.xy) * uGFld.z;
@@ -349,13 +468,33 @@ const BLADE_PARS = /* glsl */ `
     if (pr > 0.96) return;
     vec2 pAway = pr > 0.004 ? grassPressAway(rw.xz, pr) : vec2(0.0);
     #endif
-    // as many as stand here, seen from the eye (its distance to this ground, and its height over it)
-    float hy = cameraPosition.y - (f.r + fBase), d3 = sqrt(d * d + hy * hy);
-    if (!young) k = grassDensity(d3, hy / max(d3, 0.5), d) * uGTile.z * uGLod.w;
     // (lawn, road grass or wild grass by the nearest texel: blended, a lawn's edge would grow wild grass; road grass is
     // wild grass standing on its surface)
     float fk = nearF ? texelFetch(uGField, ivec2(uv * vec2(textureSize(uGField, 0))), 0).a : texelFetch(uGFieldF, ivec2(uv * vec2(textureSize(uGFieldF, 0))), 0).a;
     bool turf = fk > 3.5, lawn = !turf && fk > 1.5;
+    // its patch's settings, or the roads' grass's (All grass's elsewhere: the uniforms)
+    float pDens = uGLod.y, pCov = uGCov, pH = uGOpt.x, pBump = uGOpt.y, pYoung = uGOpt.z, pWind = uGrass.w, pDry = uGrass.y;
+    ${CUM_DECL}
+    int sl = 0;
+    if (uGPatch > 0.5) {
+      // (the patch under its root give or take a metre and a quarter, the blade's own: no straight seam where a patch's
+      // outline crosses grass)
+      vec2 jo = (vec2(fract(aBlade.w * 17.31), fract(aBlade.w * 29.17)) - 0.5) * 2.5;
+      vec2 su = clamp(nearF ? (root + jo - uGFld.xy) * uGFld.z : (root + jo - uGFldF.xy) * uGFldF.z, 0.0, 0.999);
+      float sv = nearF ? texelFetch(uGSlot, ivec2(su * vec2(textureSize(uGSlot, 0))), 0).r : texelFetch(uGSlotF, ivec2(su * vec2(textureSize(uGSlotF, 0))), 0).r;
+      sl = int(sv * 255.0 + 0.5);
+    }
+    // (the roads' grass's row where no patch of its own is: a median picked is a patch)
+    if (turf && uGRoad > 0.5 && sl == 0) sl = ${ROAD_ROW};
+    if (sl > 0) {
+      vec4 t0 = texelFetch(uGPT, ivec2(0, sl), 0), t1 = texelFetch(uGPT, ivec2(1, sl), 0);
+      pDens = t0.x; pH = t0.y; pBump = t0.z; pYoung = t0.w; pWind = t1.x; pDry = t1.y; pCov = t1.z;
+      ${CUM_READ}
+    }
+    // as many as stand here, seen from the eye (its distance to this ground, and its height over it)
+    float hy = cameraPosition.y - (f.r + fBase), d3 = sqrt(d * d + hy * hy);
+    k = (young ? pYoung * yf : grassDensity(d3, hy / max(d3, 0.5), d, pDens, pCov, pH)) * uGTile.z * uGLod.w;
+    if (r >= k) return;
     f.a = turf ? fk : lawn ? max(f.a, 2.0) : min(f.a, 1.0);
     float pch = turf ? fk - 4.0 : lawn ? f.a - 2.0 : f.a, dens = f.g;
     float s1 = aBlade.w, s2 = fract(s1 * 91.7 + th * 3.1), s3 = fract(s1 * 47.3 + th * 11.9), s4 = fract(s1 * 13.7 + th * 5.3);
@@ -366,23 +505,23 @@ const BLADE_PARS = /* glsl */ `
     vec2 kp = wxz / 6.0 + (nz.rg - 0.5) * 2.4 + (vec2(s1, s3) - 0.5) * 0.9;
     float ku = grsHash(floor(kp) + vec2(3.7, 1.3));
     int kind = ${N_KINDS - 1};
-    for (int i = 0; i < ${N_KINDS}; i++) if (ku < uGKD[i].w) { kind = i; break; }
+    for (int i = 0; i < ${N_KINDS}; i++) if (ku < pCum[i]) { kind = i; break; }
     if (lawn) kind = ku < 0.5 ? 0 : 1;
     vec4 KA = uGKA[kind], KB = uGKB[kind], KC = uGKC[kind], KD = uGKD[kind];
     // bumpiness: tufts (1 m) and mounds (3 m), the tall grass on their tops, the tussock grasses gathered on them; a
     // lawn is mown
-    float bump = uGOpt.y * (lawn ? 0.12 : 1.0);
+    float bump = pBump * (lawn ? 0.12 : 1.0);
     float tuft = (nz.b - 0.5) * 1.3 + (nz.a - 0.5) * 0.9;
     float gather = young ? 1.0 : mix(1.0, clamp(0.45 + 1.8 * (tuft + 0.25), 0.0, 1.8), bump * KD.y);
     if (r >= k * dens * gather) return;
-    float dry = uGrass.y, lush = grassLush(dry);
+    float dry = pDry, lush = grassLush(dry);
     // its height: its variety's, spread more the bumpier, taller in its green patches, where it is dense, in the rains,
     // and on the tufts
     float h;
-    if (young) h = (0.025 + 0.065 * s2) * sqrt(uGOpt.x);
-    else if (lawn) h = (0.05 + 0.045 * s2) * uGOpt.x;
+    if (young) h = (0.025 + 0.065 * s2) * sqrt(pH);
+    else if (lawn) h = (0.05 + 0.045 * s2) * pH;
     else {
-      h = mix(KA.x, KA.y, mix(0.5, s2, 0.35 + 0.65 * bump)) * uGOpt.x * (0.75 + 0.5 * smoothstep(0.25, 0.8, pch)) * (0.6 + 0.4 * dens) * (0.75 + 0.25 * lush);
+      h = mix(KA.x, KA.y, mix(0.5, s2, 0.35 + 0.65 * bump)) * pH * (0.75 + 0.5 * smoothstep(0.25, 0.8, pch)) * (0.6 + 0.4 * dens) * (0.75 + 0.25 * lush);
       h *= max(0.2, 1.0 + 1.3 * bump * tuft);
       if (turf) h *= 0.8;
     }
@@ -430,7 +569,7 @@ const BLADE_PARS = /* glsl */ `
     #endif
     if (tuftV) h *= 0.7 + 0.6 * fract(s1 * (7.0 + position.z * 3.3));
     vec3 wind = vec3(${GRASS_WIND[0]}, 0.0, ${-GRASS_WIND[1]}) * (gust * 0.75 - 0.1 + 0.07 * sin(uGrass.x * (2.1 + s1) + s3 * 6.28))
-      * uGrass.w * (1.0 - 0.7 * KD.z) * (lawn ? 0.25 : young ? 0.3 : 1.0);
+      * pWind * (1.0 - 0.7 * KD.z) * (lawn ? 0.25 : young ? 0.3 : 1.0);
     #ifdef GRASS_PRESS
     wind *= 1.0 - pr;
     #endif
@@ -552,9 +691,13 @@ interface RingPart {
   mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
   tiles: THREE.InstancedBufferAttribute;
   from: number;
+  /** its tiles are over ground under trees only (the forest floor: fewer of their candidates drawn, none past
+   *  UNDER_TREES_REACH) */
+  thin: boolean;
 }
 
-/** A ring of tiles round the camera: three parts by distance, one material and one tile geometry between them. */
+/** A ring of tiles round the camera: three parts by distance, each on open ground and under trees, one material and one
+ *  tile geometry between them. */
 interface Ring {
   plan: RingPlan;
   parts: RingPart[];
@@ -597,11 +740,15 @@ class GrassField {
   /** begun and to be finished next frame (GrassBlades.finishField), round `next` (world x, base height, z) */
   pending = false;
   readonly next = new THREE.Vector3();
+  /** which patch each texel is in (pass 4), made with the first patch that has settings of its own */
+  slot: THREE.WebGLRenderTarget | null = null;
+  /** its slots as its ground and field passes read them */
+  private readonly slotU = { value: NO_SLOT as THREE.Texture };
 
   /** F: its half-size (m); N: texels a side; sub: samples of what lies on the ground across a texel; above, range:
    *  where the camera that looks down on what lies on the ground stands over the base, and how far it sees (m) */
   constructor(readonly F: number, readonly N: number, readonly sub: number, readonly above: number, readonly range: number, readonly margin: number,
-    terrain: TerrainRenderer, shared: SharedUniforms, name: string) {
+    terrain: TerrainRenderer, shared: SharedUniforms, name: string, grows: { value: number[] }, patchU: Record<'uGPatch' | 'uGPT', { value: unknown }>) {
     const M = N * sub;
     const rt = (n: number, o2: THREE.RenderTargetOptions) => new THREE.WebGLRenderTarget(n, n, { generateMipmaps: false, ...o2 });
     this.ground = rt(N, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
@@ -619,7 +766,8 @@ class GrassField {
         uHD: t.uHD, uHR: t.uHR, uDRect: t.uDRect, uRRect: t.uRRect, uDB: t.uDB, uHQ: t.uHQ, uExag: t.uExag,
         uCoast: t.uCoast, uCoastR: t.uCoastR, uCoastB: t.uCoastB, uCoastBand: t.uCoastBand, uCoastW: t.uCoastW, uGrade: t.uGrade, uGrQ: t.uGrQ, uGrR: t.uGrR, uGrO: t.uGrO,
         uCls: t.uCls, uClsOn: t.uClsOn, uMacC: t.uMacC, uMacG: t.uMacG, uMacGOn: t.uMacGOn, uMacSat: t.uMacSat, uMacWarm: t.uMacWarm,
-        uGrass: shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG, uBed: t.uBed, uBedQ: t.uBedQ, uBedT: t.uBedT,
+        uGrass: shared.uGrass, uFld: fld, uSculpt: t.uSculpt, uScQ: t.uScQ, uScG: t.uScG, uBed: t.uBed, uBedQ: t.uBedQ, uBedT: t.uBedT, uGrows: grows,
+        ...patchU, uGSlotHere: this.slotU,
       },
       vertexShader: QUAD_VERT, fragmentShader: GROUND_FRAG, depthTest: false, depthWrite: false,
     });
@@ -627,7 +775,8 @@ class GrassField {
     terrain.sculptMaterials.push(this.groundMat);
     this.fieldMat = new THREE.ShaderMaterial({
       name: 'grass-field', defines: { SUB: sub },
-      uniforms: { uGround: { value: this.ground.texture }, uOn: { value: this.on.texture }, uOnD: { value: depth }, uFld: fld, uOnY: { value: new THREE.Vector2() } },
+      uniforms: { uGround: { value: this.ground.texture }, uOn: { value: this.on.texture }, uOnD: { value: depth }, uFld: fld, uOnY: { value: new THREE.Vector2() },
+        ...patchU, uGSlotHere: this.slotU },
       vertexShader: QUAD_VERT, fragmentShader: FIELD_FRAG, depthTest: false, depthWrite: false,
     });
   }
@@ -643,10 +792,18 @@ class GrassField {
     return Math.max(Math.abs(x - this.fc.x), Math.abs(z - this.fc.z)) <= this.F + r;
   }
 
-  get gpuBytes(): number { return this.N * this.N * (8 + 8 + this.sub * this.sub * (2 + 4)); }
+  /** its patch slots' target (once: pass 0 draws the patches' outlines into it; its ground pass reads it) */
+  makeSlot(): void {
+    if (this.slot) return;
+    this.slot = new THREE.WebGLRenderTarget(this.N, this.N, { type: THREE.UnsignedByteType, format: THREE.RedFormat, minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+    this.slotU.value = this.slot.texture;
+  }
+
+  get gpuBytes(): number { return this.N * this.N * (8 + 8 + this.sub * this.sub * (2 + 4) + (this.slot ? 1 : 0)); }
 
   dispose(): void {
-    for (const t of [this.ground, this.on, this.field]) t.dispose();
+    for (const t of [this.ground, this.on, this.field, this.slot]) t?.dispose();
     for (const m of [this.groundMat, this.fieldMat]) m.dispose();
   }
 }
@@ -678,9 +835,45 @@ export class GrassBlades {
   /** the stand-ins for what lies on the ground, by the city's mesh they stand in for, in a scene of their own */
   private readonly onScene = new THREE.Scene();
   private readonly standIns = new Map<THREE.Object3D, THREE.Mesh>();
+  /** the patches with settings or a ground cover of their own (a slot each, from 1), their table (a row a slot, row 0
+   *  All grass's, ROAD_ROW the roads' grass's), and their outlines triangulated (pass 0), in a scene of their own */
+  private patches: GrassPatchIn[] = [];
+  private readonly table = new THREE.DataTexture(new Float32Array(PATCH_TEX_W * 4 * (ROAD_ROW + 1)), PATCH_TEX_W, ROAD_ROW + 1, THREE.RGBAFormat, THREE.FloatType);
+  private readonly patchScene = new THREE.Scene();
+  private readonly patchMat = new THREE.ShaderMaterial({ name: 'grass-patch', uniforms: { uFld: { value: new THREE.Vector4() } }, vertexShader: PATCH_VERT,
+    fragmentShader: PATCH_FRAG, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+  private patchMesh: THREE.Mesh | null = null;
+  /** the medians' mask (grassGlsl.ts turfMask) and its program */
+  private turfTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly turfMat = new THREE.ShaderMaterial({ name: 'grass-turf', uniforms: { uRect: { value: new THREE.Vector4() } }, vertexShader: TURF_VERT,
+    fragmentShader: TURF_FRAG, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+  /** what the outlines were made from (their shapes and covers), and the patches with a cover of their own sent to the
+   *  worker as grass (their ids) */
+  private patchKey = '';
+  private readonly patchSent: number[] = [];
+  /** the roads' grass's own settings (null: All grass's), hidden */
+  private road: { rec: GrassRec | null; hidden: boolean } = { rec: null, hidden: false };
+  /** the fields' slot targets made and pass 0 compiled */
+  private slotsReady = false;
+  /** the classes were sent (a "grows on" change goes to the worker from then on) */
+  private classesIn = false;
+  /** what grows on which ground, a weight a class (the ground and slot passes' uGrows), and the culling's mask sent */
+  private readonly grows = { value: new Array(10).fill(0) as number[] };
+  private growsSent = '';
+  /** the share of a ring's candidates its tiles under trees draw (settings.ts thinShare), and how far they reach (m;
+   *  settings.ts UNDER_TREES_REACH, a field so the profilers can switch it) */
+  private thin = 1;
+  underReach = UNDER_TREES_REACH;
+  /** new growth under trees (none: Kobina's "Cut further"; a field so the profilers can switch it) */
+  youngUnderTrees = false;
+  /** the most any patch or All grass asks: blades a m², the cover over a blade's size, height, new growth (the rings
+   *  are made for it, and drawn to it before a blade's patch is known) */
+  private bound = { density: 0, cov: 0, height: 1, young: 0 };
   private readonly u = { uGField: { value: null as THREE.Texture | null }, uGFieldF: { value: null as THREE.Texture | null }, uGNear: { value: 1 }, uGLod: { value: new THREE.Vector4() }, uGCov: { value: 10 }, uGNoise: { value: null as THREE.Texture | null }, uGOpt: { value: new THREE.Vector4() },
     uGKA: { value: GRASS_KINDS.map(() => new THREE.Vector4()) }, uGKB: { value: GRASS_KINDS.map(() => new THREE.Vector4()) },
-    uGKC: { value: GRASS_KINDS.map(() => new THREE.Vector4()) }, uGKD: { value: GRASS_KINDS.map(() => new THREE.Vector4()) } };
+    uGKC: { value: GRASS_KINDS.map(() => new THREE.Vector4()) }, uGKD: { value: GRASS_KINDS.map(() => new THREE.Vector4()) },
+    uGPatch: { value: 0 }, uGSlot: { value: NO_SLOT as THREE.Texture }, uGSlotF: { value: NO_SLOT as THREE.Texture }, uGPT: { value: this.table as THREE.Texture },
+    uGBound: { value: new THREE.Vector4() }, uGRoad: { value: 0 } };
   /** how far the blades reach now (m), and the preset's cap (the field is made for it) */
   private R: number;
   private readonly Rmax: number;
@@ -758,15 +951,17 @@ export class GrassBlades {
     const R = this.Rmax = this.R = q.grassBladeR;
     // the near field (half-metre texels) for the blades within NEAR_R; the far one (coarser) to the reach
     const nF = Math.min(R, NEAR_R) + MARGIN;
-    this.near = new GrassField(nF, Math.ceil((2 * nF) / TEXEL / 16) * 16, SUB, 60, 160, MARGIN, o.terrain, o.shared, 'grass-field');
+    const patchU = { uGPatch: this.u.uGPatch, uGPT: this.u.uGPT };
+    this.near = new GrassField(nF, Math.ceil((2 * nF) / TEXEL / 16) * 16, SUB, 60, 160, MARGIN, o.terrain, o.shared, 'grass-field', this.grows, patchU);
     if (R > NEAR_R) {
       const fF = R + FAR_MARGIN;
-      this.far = new GrassField(fF, Math.min(FAR_N, Math.ceil((2 * fF) / 1.5 / 16) * 16), FAR_SUB, 250, 500, FAR_MARGIN, o.terrain, o.shared, 'grass-field-far');
+      this.far = new GrassField(fF, Math.min(FAR_N, Math.ceil((2 * fF) / 1.5 / 16) * 16), FAR_SUB, 250, 500, FAR_MARGIN, o.terrain, o.shared, 'grass-field-far', this.grows, patchU);
     } else this.far = null;
     // (what stands on the ground and the buildings: the plain program with a window of their own)
     const onMat = (kind: 'plain' | 'lawn' | 'turf', above = ON_ABOVE) => new THREE.ShaderMaterial({
       name: kind === 'plain' ? 'grass-on' : `grass-on-${kind}`, defines: kind === 'lawn' ? { LAWN: 1 } : kind === 'turf' ? { TURF: 1 } : {}, side: THREE.DoubleSide,
-      uniforms: { uGround: { value: this.near.ground.texture }, uFld: { value: this.near.fld }, uWin: { value: new THREE.Vector2(ON_BELOW, above) } }, vertexShader: ON_VERT, fragmentShader: ON_FRAG,
+      uniforms: { uGround: { value: this.near.ground.texture }, uFld: { value: this.near.fld }, uWin: { value: new THREE.Vector2(ON_BELOW, above) }, ...(kind === 'turf' ? turfMask : {}) },
+      vertexShader: ON_VERT, fragmentShader: ON_FRAG,
     });
     this.onPlain = onMat('plain');
     this.onLawn = onMat('lawn');
@@ -784,6 +979,9 @@ export class GrassBlades {
     this.u.uGField.value = this.near.field.texture;
     this.u.uGFieldF.value = (this.far ?? this.near).field.texture;
     this.onScene.matrixWorldAutoUpdate = false;
+    this.table.magFilter = this.table.minFilter = THREE.NearestFilter;
+    this.table.generateMipmaps = false;
+    memory.add('grass', this.table.image.data!.byteLength);
 
     // the settings: the saved ones, or the defaults (src/grass/settings.ts); the rings are made from them in warm()
     this.season0 = o.shared.uGrass.value.y;
@@ -814,32 +1012,235 @@ export class GrassBlades {
     if (this.ready && this.planKey() !== this.ringKey) void this.makeRings();
   }
 
-  /** the settings as uniforms (capped by the preset), the varieties' table, the wind and the season */
+  /** the settings as uniforms (capped by the preset), the varieties' table, the wind and the season; what grows on which
+   *  ground; the patches' table and the bound over them */
   private uniforms(): void {
     const r = this.rec, u = this.u;
     this.b = bladesFor(r, this.o.q);
+    const gw = growsWeights(r.grows);
+    if (gw.some((w, i) => w !== this.grows.value[i])) {
+      this.grows.value = gw;
+      // (the fields are drawn again with them; the culling marks its grass again)
+      for (const f of this.far ? [this.near, this.far] : [this.near]) { f.dirty = true; f.dirtyAt ||= performance.now(); }
+      const m = growsMask(r.grows), f = fullMask(r.grows);
+      if (this.classesIn && `${m},${f}` !== this.growsSent) { grassGrows(m, f); this.growsSent = `${m},${f}`; }
+    }
+    this.thin = thinShare(r.grows, r.season ?? this.season0);
     this.R = this.b.density > 0 ? Math.min(this.b.reach, (this.far ?? this.near).F - 4) : 0;
     u.uGLod.value.x = this.R;
     u.uGLod.value.y = this.b.density;
     u.uGCov.value = this.b.cov;
     if (this.enabled) this.o.shared.uGrass.value.z = this.R;
     u.uGOpt.value.set(r.height, r.bumpiness, r.young.on ? Math.min(r.young.density, this.o.q.grassBlades) : 0, YOUNG_REACH);
-    const tot = r.kinds.reduce((a, b) => a + b, 0) || 1;
-    let acc = 0;
+    const cum = sharesOf(r);
     GRASS_KINDS.forEach((k, i) => {
-      acc += (r.kinds[i] ?? 0) / tot;
       u.uGKA.value[i].set(k.h[0], k.h[1], k.w, k.lean);
       u.uGKB.value[i].set(k.tint[0], k.tint[1], k.tint[2], k.head.p);
       const hc = new THREE.Color().setRGB(k.head.col[0], k.head.col[1], k.head.col[2], THREE.SRGBColorSpace);
       u.uGKC.value[i].set(hc.r, hc.g, hc.b, k.head.len);
-      // (a variety with no share is never dealt: its upper bound is the one before's)
-      u.uGKD.value[i].set(k.head.w, k.tussock, k.stiff, (r.kinds[i] ?? 0) > 0 ? Math.min(1, acc) : (i ? u.uGKD.value[i - 1].w : 0));
+      u.uGKD.value[i].set(k.head.w, k.tussock, k.stiff, cum[i]);
     });
-    // (rounding: the last dealt variety takes what is left)
-    for (let i = GRASS_KINDS.length - 1; i >= 0; i--) if ((r.kinds[i] ?? 0) > 0) { u.uGKD.value[i].w = 2; break; }
     const g = this.o.shared.uGrass.value;
     g.w = r.wind;
     g.y = r.season ?? this.season0;
+    this.fillTable();
+  }
+
+  /** a slot's row of the patches' table (src/grass/settings.ts PATCH_TEX_W): its settings as the preset draws them
+   *  (All grass's reach and cover), none of it if hidden; its own ground cover (null: the ground's) */
+  private slotRow(r: GrassRec, hidden: boolean, out: Float32Array, row: number, cover: number | null = null): void {
+    const q = this.o.q, o = row * PATCH_TEX_W * 4;
+    const b = bladesFor({ ...r, reach: this.rec.reach, cover: this.rec.cover }, q);
+    out.fill(0, o, o + PATCH_TEX_W * 4);
+    out.set([hidden ? 0 : b.density, r.height, r.bumpiness, hidden || !r.young.on ? 0 : Math.min(r.young.density, q.grassBlades)], o);
+    out.set([r.wind, r.season ?? this.season0, b.cov, cover ?? -1], o + 4);
+    out.set(sharesOf(r), o + PATCH_CUM * 4);
+    const p = r.plants, tot = p.mix.reduce((a, c) => a + c, 0) || 1;
+    out.set(PLANT_KINDS.map((_k, i) => (hidden || !p.on ? 0 : (p.density * (p.mix[i] ?? 0)) / tot)), o + PATCH_PLANT * 4);
+    out[o + PATCH_FLOWER * 4] = p.flowers ? 1 : 0;
+  }
+
+  /** the patches' table (row 0 All grass's, a row a patch with settings of its own), and the bound over them: the most
+   *  any asks (the rings are made for it, the worker places the plants for it) */
+  private fillTable(): void {
+    const data = this.table.image.data as Float32Array;
+    this.slotRow(this.rec, false, data, 0);
+    this.patches.forEach((p, i) => this.slotRow(p.rec, p.hidden, data, i + 1, p.hidden ? -2 : p.cover));
+    this.slotRow(this.rec, true, data, ERASE_ROW, -2);
+    const road = this.road.rec !== null || this.road.hidden;
+    this.slotRow(this.road.rec ?? this.rec, this.road.hidden, data, ROAD_ROW);
+    this.u.uGRoad.value = road ? 1 : 0;
+    this.table.needsUpdate = true;
+    const W = PATCH_TEX_W * 4, rows = [...Array(this.patches.length + 1).keys(), ...(road ? [ROAD_ROW] : [])];
+    let density = 0, young = 0, hMin = Infinity, hMax = 0;
+    const most = PLANT_KINDS.map(() => 0);
+    for (const s of rows) {
+      const o = s * W;
+      density = Math.max(density, data[o]);
+      young = Math.max(young, data[o + 3]);
+      if (data[o] > 0) { hMin = Math.min(hMin, data[o + 1]); hMax = Math.max(hMax, data[o + 1]); }
+      most.forEach((m, k) => { most[k] = Math.max(m, data[o + PATCH_PLANT * 4 + k]); });
+    }
+    if (!(hMax > 0)) hMin = hMax = this.rec.height;
+    const cover = Math.min(this.rec.cover, this.o.q.grassCover);
+    this.bound = { density, cov: cover / (1.5 * 0.25 * hMin), height: hMax, young };
+    this.u.uGBound.value.set(density, this.bound.cov, hMax, young);
+    this.plants?.setMost(this.patches.length || road ? most : null);
+  }
+
+  /** the patches with settings or a ground cover of their own, or hidden (the editor's, or world.json's): a slot each,
+   *  their table; their outlines triangulated for pass 0 and the fields drawn again when they change (the first time,
+   *  the slot targets made and pass 0 compiled); those with a ground cover of their own go to the worker as grass */
+  setPatches(list: GrassPatchIn[]): void {
+    if (list.length > PATCH_CAP) console.warn(`grass: ${list.length} patches with settings of their own, ${PATCH_CAP} drawn`);
+    this.patches = list.slice(0, PATCH_CAP);
+    this.fillTable();
+    const key = JSON.stringify(this.patches.map((p) => [p.ring, p.orig, p.cover, p.hidden]));
+    if (key !== this.patchKey) {
+      this.patchKey = key;
+      this.outlines();
+      for (const f of this.far ? [this.near, this.far] : [this.near]) { f.dirty = true; f.dirtyAt = 1; f.lastField = -1e9; }
+    }
+    if (this.patches.length && !this.slotsReady) void this.makeSlots();
+    this.u.uGPatch.value = this.slotsReady && this.patches.length ? 1 : 0;
+    if (this.ready && this.planKey() !== this.ringKey) void this.makeRings();
+  }
+
+  /** what grass is at world (x, z), as the fields have it (a texel read: the editor's click, never a frame): the roads'
+   *  grass (or the made ground's), a lawn, other grass, none; null where no field reaches (the camera above the reach) */
+  groundAt(x: number, z: number): 'road' | 'lawn' | 'grass' | 'none' | null {
+    if (!this.active) return null;
+    for (const f of this.far ? [this.near, this.far] : [this.near]) {
+      if (!Number.isFinite(f.fc.x)) continue;
+      const u = (x - f.fld.x) / f.fld.z, v = (z - f.fld.y) / f.fld.z;
+      if (u <= 0 || v <= 0 || u >= 1 || v >= 1) continue;
+      const px = new Uint16Array(4);
+      this.o.renderer.readRenderTargetPixels(f.field, Math.floor(u * f.N), Math.floor(v * f.N), 1, 1, px);
+      const a = THREE.DataUtils.fromHalfFloat(px[3]), g = THREE.DataUtils.fromHalfFloat(px[1]);
+      return a > 3.5 ? 'road' : a > 1.5 ? 'lawn' : g > 0.02 ? 'grass' : 'none';
+    }
+    return null;
+  }
+
+  /** the roads' grass's own settings (null: All grass's), or hidden (the editor's Road grass row, world.json grassRoad) */
+  setRoad(rec: GrassRec | null, hidden: boolean): void {
+    this.road = { rec, hidden };
+    this.fillTable();
+    if (this.ready && this.planKey() !== this.ringKey) void this.makeRings();
+  }
+
+  /** the patches' outlines as one mesh of triangles, a slot each (pass 0); those with a ground cover of their own to the
+   *  worker as grass (its culling's map), the ones sent before taken back */
+  private outlines(): void {
+    if (this.patchMesh) { this.patchScene.remove(this.patchMesh); this.patchMesh.geometry.dispose(); this.patchMesh = null; }
+    for (const id of this.patchSent) grassUnmesh(id);
+    this.patchSent.length = 0;
+    const pos: number[] = [], slot: number[] = [];
+    const tri = (ring: readonly (readonly [number, number])[], s: number, out?: number[]) => {
+      if (ring.length < 3) return;
+      for (const t of THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), [])) for (const k of t) {
+        const [x, y] = ring[k];
+        pos.push(x, 0, -y);
+        slot.push(s);
+        out?.push(x, 0, -y);
+      }
+    };
+    // (where the patches were picked first, as none; their outlines now over them)
+    for (const p of this.patches) tri(p.orig, ERASE_ROW);
+    this.patches.forEach((p, i) => {
+      const own: number[] = [];
+      tri(p.ring, i + 1, own);
+      if (p.cover > 0 && !p.hidden && own.length) {
+        const id = this.nextMesh++, n = own.length / 3;
+        grassMesh(id, new Float32Array(own), null, new Uint8Array(n).fill(TURF_LAYER), null, IDENTITY);
+        this.patchSent.push(id);
+      }
+    });
+    this.turfOutlines();
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aSlot', new THREE.Float32BufferAttribute(slot, 1));
+    this.patchMesh = new THREE.Mesh(g, this.patchMat);
+    this.patchMesh.frustumCulled = false;
+    this.patchScene.add(this.patchMesh);
+  }
+
+  /** the medians' mask (Kobina, 10 Nov 2026: the median's green strip to follow its outline): the medians edited, their
+   *  outlines as picked as none and their outlines now over them as grass (none if hidden or empty), over their
+   *  rectangle, drawn now; the roads' material and the field's road stand-ins read it (grassGlsl.ts turfMask) */
+  private turfOutlines(): void {
+    const roads = this.patches.filter((p) => p.road);
+    if (!roads.length) { turfMask.uTurfMaskR.value.set(0, 0, 0, 0); return; }
+    const pos: number[] = [], val: number[] = [];
+    const tri = (ring: readonly (readonly [number, number])[], v: number) => {
+      if (ring.length < 3) return;
+      for (const t of THREE.ShapeUtils.triangulateShape(ring.map(([x, y]) => new THREE.Vector2(x, y)), [])) for (const k of t) { const [x, y] = ring[k]; pos.push(x, 0, -y); val.push(v); }
+    };
+    for (const p of roads) tri(p.orig, 0);
+    for (const p of roads) tri(p.ring, p.hidden || p.cover <= 0 ? 0 : 1);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let k = 0; k < pos.length; k += 3) { x0 = Math.min(x0, pos[k]); x1 = Math.max(x1, pos[k]); z0 = Math.min(z0, pos[k + 2]); z1 = Math.max(z1, pos[k + 2]); }
+    if (!pos.length) { turfMask.uTurfMaskR.value.set(0, 0, 0, 0); return; }
+    const pad = 4, rect = new THREE.Vector4(x0 - pad, z0 - pad, x1 - x0 + 2 * pad, z1 - z0 + 2 * pad);
+    if (!this.turfTarget) {
+      this.turfTarget = new THREE.WebGLRenderTarget(TURF_N, TURF_N, { type: THREE.UnsignedByteType, format: THREE.RGFormat, minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false });
+      memory.add('grass', TURF_N * TURF_N * 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aSlot', new THREE.Float32BufferAttribute(val, 1));
+    const mesh = new THREE.Mesh(g, this.turfMat);
+    mesh.frustumCulled = false;
+    (this.turfMat.uniforms.uRect.value as THREE.Vector4).copy(rect);
+    const r = this.o.renderer, target = r.getRenderTarget(), alpha = r.getClearAlpha();
+    r.getClearColor(this.clear);
+    r.setRenderTarget(this.turfTarget);
+    r.setClearColor(0x000000, 0);
+    r.clear(true, false, false);
+    r.render(mesh, this.quadCam);
+    r.setRenderTarget(target);
+    r.setClearColor(this.clear, alpha);
+    g.dispose();
+    turfMask.uTurfMask.value = this.turfTarget.texture;
+    turfMask.uTurfMaskR.value.copy(rect);
+    // (the fields are drawn again by the caller: their road stand-ins read it)
+  }
+
+  /** the fields' slot targets and pass 0's program, once (compiled for the targets it draws into) */
+  private slotsMaking = false;
+  private async makeSlots(): Promise<void> {
+    if (this.slotsMaking) return;
+    this.slotsMaking = true;
+    const r = this.o.renderer, target = r.getRenderTarget();
+    for (const f of this.far ? [this.near, this.far] : [this.near]) { f.makeSlot(); memory.add('grass', f.N * f.N); }
+    const warm = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3))
+      .setAttribute('aSlot', new THREE.Float32BufferAttribute(new Float32Array(3), 1)), this.patchMat);
+    warm.frustumCulled = false;
+    r.setRenderTarget(this.near.slot);
+    await r.compileAsync(warm, this.quadCam).catch(() => {});
+    r.setRenderTarget(target);
+    warm.geometry.dispose();
+    this.u.uGSlot.value = this.near.slot!.texture;
+    this.u.uGSlotF.value = (this.far ?? this.near).slot!.texture;
+    this.slotsReady = true;
+    this.u.uGPatch.value = this.patches.length ? 1 : 0;
+    for (const f of this.far ? [this.near, this.far] : [this.near]) { f.dirty = true; f.dirtyAt = 1; f.lastField = -1e9; }
+  }
+
+  /** pass 0: the patches' outlines over the field (where it is being drawn: its fld) */
+  private drawSlot(f: GrassField): void {
+    if (!f.slot) return;
+    const r = this.o.renderer, target = r.getRenderTarget(), alpha = r.getClearAlpha();
+    r.getClearColor(this.clear);
+    (this.patchMat.uniforms.uFld.value as THREE.Vector4).copy(f.fld);
+    r.setRenderTarget(f.slot);
+    r.setClearColor(0x000000, 0);
+    r.clear(true, false, false);
+    if (this.patchMesh) r.render(this.patchScene, this.quadCam);
+    r.setRenderTarget(target);
+    r.setClearColor(this.clear, alpha);
   }
 
   /** the rings: the first to D0, each further one twice as far, to the reach. Each is made for the most blades a m² it
@@ -848,8 +1249,9 @@ export class GrassBlades {
    *  tufts of three on one foot. And the new growth's ring round the camera */
   private plan(): RingPlan[] {
     const out: RingPlan[] = [];
-    const b = this.b;
-    if (this.R <= 0) return out;
+    // (made for the most any patch or All grass asks)
+    const b = this.bound;
+    if (this.R <= 0 || b.density <= 0) return out;
     const make = (from: number, to: number, shape: BladeShape, dens: number, young: boolean) => {
       const per = shape === 'tuft' ? 3 : 1, V = shape === 'fine' ? 7 : shape === 'tuft' ? 5 : 3;
       const cand = dens / per;
@@ -860,12 +1262,12 @@ export class GrassBlades {
     };
     let from = 0, to = D0;
     for (;;) {
-      const d = Math.max(from, 0.5), dens = Math.min(b.density, b.cov / (d * PX_1080 * grow(d, PX_1080, this.rec.height)));
+      const d = Math.max(from, 0.5), dens = Math.min(b.density, b.cov / (d * PX_1080 * grow(d, PX_1080, b.height)));
       make(from, Math.min(to, this.R), from < D0 ? 'fine' : from < TUFT_FROM ? 'tri' : 'tuft', dens, false);
       if (to >= this.R) break;
       from = to; to *= 2;
     }
-    const y = this.u.uGOpt.value.z;
+    const y = b.young;
     if (y > 0) make(0, YOUNG_REACH, 'tri', y, true);
     return out;
   }
@@ -889,8 +1291,9 @@ export class GrassBlades {
           const grid = new THREE.Vector4(p.tile, 0, 0, p.shape === 'tuft' ? 1 : 0), tileU = new THREE.Vector4(0, 0, 1 / p.dens, p.young ? 1 : 0);
           const fld = new THREE.Vector4(), fldF = new THREE.Vector4(), hole = new THREE.Vector4();
           const mat = bladeMaterial({ ...this.u, uGGrid: { value: grid }, uGHole: { value: hole }, uGTile: { value: tileU }, uGFld: { value: fld }, uGFldF: { value: fldF } }, this.o.shared, this.o.q.grass > 0 ? this.o.q.grassCanopy : 0, this.press);
-          // its parts: the inner half of its band, the outer half, and the corners past its own distance
-          const froms = [p.from, p.from > 0 ? p.from * Math.SQRT2 : p.to / 2, p.to];
+          // its parts: the inner half of its band, the outer half, and the corners past its own distance; each over open
+          // ground and under trees (the worker's lists in that order)
+          const froms = [p.from, p.from > 0 ? p.from * Math.SQRT2 : p.to / 2, p.to].flatMap((f) => [f, f]);
           const parts = froms.map((from, q) => {
             // (each part its own list of tiles over the ring's one tile geometry)
             let g = geo;
@@ -915,7 +1318,7 @@ export class GrassBlades {
             mesh.renderOrder = -8 + k;
             mesh.layers.set(this.o.layer);
             mesh.visible = false;
-            return { mesh, tiles: g.getAttribute('aTile') as THREE.InstancedBufferAttribute, from };
+            return { mesh, tiles: g.getAttribute('aTile') as THREE.InstancedBufferAttribute, from, thin: q % 2 === 1 };
           });
           rings.push({ plan: p, parts, mat, count: tiles[k].count, per: tiles[k].per, grid, tileU, fld, fldF, hole, x0: 0, z0: 0, inner: p.young ? -1 : inner });
           if (!p.young) inner = k;
@@ -1027,8 +1430,10 @@ export class GrassBlades {
     // the plants' models from the grass worker (they reach no further than the field)
     if (this.o.q.grassPlants > 0) {
       const meshes = await grassPlantMeshes();
-      this.plants = new GrassPlants(meshes, this.u.uGField, this.o.shared, Math.min(this.o.q.grassPlants, this.near.F - 4), this.o.layer, PLANT_CAP, this.press?.u ?? null);
+      this.plants = new GrassPlants(meshes, this.u.uGField, this.o.shared, Math.min(this.o.q.grassPlants, this.near.F - 4), this.o.layer, PLANT_CAP, this.press?.u ?? null,
+        { uGPatch: this.u.uGPatch, uGRoad: this.u.uGRoad, uGSlot: this.u.uGSlot, uGPT: this.u.uGPT });
       this.plants.set(this.rec);
+      this.fillTable();
       this.root.add(this.plants.root);
       memory.add('grass', this.plants.gpuBytes);
     }
@@ -1098,7 +1503,12 @@ export class GrassBlades {
   /** the ground classes (a byte a 10 m cell, rows north to south from y1, the domain's west edge x0) to the grass
    *  worker: where the culling looks for grass */
   setClasses(classes: Uint8Array, w: number, h: number, x0: number, y1: number): void {
-    grassClasses(classes, w, h, x0, y1);
+    this.classesIn = true;
+    const m = growsMask(this.rec.grows), f = fullMask(this.rec.grows);
+    this.growsSent = `${m},${f}`;
+    grassClasses(classes, w, h, x0, y1, m, f);
+    // (painted in the editor: the classes texture changed in place, so the fields are drawn again from it)
+    for (const f of this.far ? [this.near, this.far] : [this.near]) { f.dirty = true; f.dirtyAt ||= performance.now(); }
   }
 
   /** on and off while running (the profilers' A/B): off, nothing is drawn or done a frame, and the ground under the
@@ -1177,9 +1587,9 @@ export class GrassBlades {
     if (L && this.listsKey === this.ringKey) {
       this.lists = null;
       this.rings.forEach((r, k) => {
-        r.x0 = L.info[k * 5 + 3]; r.z0 = L.info[k * 5 + 4];
+        r.x0 = L.info[k * 8 + 6]; r.z0 = L.info[k * 8 + 7];
         r.parts.forEach((q, j) => {
-          const n = L.info[k * 5 + j], t = L.tiles[k * 3 + j];
+          const n = L.info[k * 8 + j], t = L.tiles[k * 6 + j];
           if (n > 0) {
             (q.tiles.array as Uint16Array).set(t);
             q.tiles.clearUpdateRanges();
@@ -1203,8 +1613,11 @@ export class GrassBlades {
       for (const q of r.parts) {
         // (from the eye to the part's near edge, and the height over it)
         const d = Math.max(Math.hypot(q.from, agl), 0.5);
-        const need = r.plan.young ? r.plan.dens : Math.min(this.b.density, (this.b.cov * Math.min(1, Math.max(0.03, agl / d))) / (d * px * grow(d, px, this.rec.height)));
-        const share = Math.min(1, need / r.plan.dens);
+        const b = this.bound;
+        const need = r.plan.young ? r.plan.dens : Math.min(b.density, (b.cov * Math.min(1, Math.max(0.03, agl / d))) / (d * px * grow(d, px, b.height)));
+        // (under trees: its own share, thinning from half its reach to none at it, the trunks and leaves hiding it; no new
+        // growth there)
+        const share = Math.min(1, need / r.plan.dens) * (q.thin ? (r.plan.young && !this.youngUnderTrees ? 0 : this.thin * (1 - THREE.MathUtils.smoothstep(q.from, this.underReach * 0.5, this.underReach))) : 1);
         q.mesh.geometry.setDrawRange(0, Math.ceil(share * r.count) * r.per);
         q.mesh.visible = q.mesh.geometry.instanceCount > 0 && share > 0;
       }
@@ -1229,10 +1642,10 @@ export class GrassBlades {
       this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
       const rings = new Float32Array(this.rings.length * 5);
       let cap = 1;
-      this.rings.forEach((r, k) => { rings.set([r.plan.tile, r.plan.half, r.inner, r.parts[1].from, r.parts[2].from], k * 5); cap = Math.max(cap, Math.round((2 * r.plan.half) / r.plan.tile) ** 2); });
+      this.rings.forEach((r, k) => { rings.set([r.plan.tile, r.plan.half, r.inner, r.parts[2].from, r.parts[4].from], k * 5); cap = Math.max(cap, Math.round((2 * r.plan.half) / r.plan.tile) ** 2); });
       const kinds = this.plants?.kindsTable() ?? new Float32Array(0);
       const vp = new Float32Array(this.vp.elements);
-      void grassFrame({ cam: new Float32Array([p.x, p.y, p.z, gy, this.R, this.plants?.near ?? 0, this.plants?.reach ?? 0]), vp, pvp: vp, rings, cap, kinds, pcap: PLANT_CAP })
+      void grassFrame({ cam: new Float32Array([p.x, p.y, p.z, gy, this.R, this.plants?.near ?? 0, this.plants?.reach ?? 0, this.underReach]), vp, pvp: vp, rings, cap, kinds, pcap: PLANT_CAP })
         .then((r) => { this.lists = r; this.listsKey = key; })
         .catch((e: unknown) => console.warn('grass culling', e))
         .finally(() => { this.asking = false; });
@@ -1248,6 +1661,8 @@ export class GrassBlades {
     const r = this.o.renderer;
     const F = f.F, base = this.o.groundAt(cx, -cz);
     f.fld.set(cx - F, cz - F, 2 * F, base);
+    // 0. the patches' outlines (the ground pass reads them: a patch's own ground cover)
+    if (this.slotsReady && this.patches.length) this.drawSlot(f);
     const target = r.getRenderTarget(), alpha = r.getClearAlpha();
     r.getClearColor(this.clear);
     // 1. the ground
@@ -1363,6 +1778,11 @@ export class GrassBlades {
   dispose(): void {
     this.plants?.dispose();
     this.u.uGNoise.value?.dispose();
+    this.table.dispose();
+    this.patchMat.dispose();
+    this.turfMat.dispose();
+    this.turfTarget?.dispose();
+    this.patchMesh?.geometry.dispose();
     this.o.scene.removeEventListener('childadded', this.onChild);
     this.o.scene.removeEventListener('childremoved', this.onChild);
     this.o.scene.remove(this.root);

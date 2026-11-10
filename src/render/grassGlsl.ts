@@ -5,6 +5,23 @@
 // Coordinates are local map metres (x east, y north): vec2(world.x, -world.z).
 import * as THREE from 'three';
 
+/** The medians edited in the editor (Kobina, 10 Nov 2026: "Yes, do it", the median's green strip to follow its
+ *  outline): a mask over their rectangle (src/render/grass.ts draws it from their outlines: r 1 where a median's grass
+ *  is now, 0 where it was picked and is no longer; g 1 inside either), read by the roads' material on its surfaces and by
+ *  the grass field's road stand-ins. Its rectangle: world x, z of its corner and its size (size 0: none edited). */
+export const turfMask = { uTurfMask: { value: null as THREE.Texture | null }, uTurfMaskR: { value: new THREE.Vector4() } };
+export const TURF_MASK_GLSL = /* glsl */ `
+  uniform sampler2D uTurfMask;
+  uniform vec4 uTurfMaskR;
+  // at world (x, z): 1 an edited median's grass, 0 where one was and no longer is, -1 neither
+  float turfMaskAt(vec2 wxz) {
+    if (uTurfMaskR.z <= 0.0) return -1.0;
+    vec2 tm = (wxz - uTurfMaskR.xy) / uTurfMaskR.zw;
+    if (tm.x <= 0.0 || tm.y <= 0.0 || tm.x >= 1.0 || tm.y >= 1.0) return -1.0;
+    vec2 mk = texture(uTurfMask, tm).rg;
+    return mk.g < 0.5 ? -1.0 : mk.r;
+  }`;
+
 /** the wind's direction over the grass (east-north-east, the south-westerly sea breeze's downwind side) */
 export const GRASS_WIND = [0.82, 0.57] as const;
 

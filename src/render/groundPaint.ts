@@ -3,7 +3,9 @@
 // painted class in the high nibble, how strongly its colour replaces the photograph in the low one), in the same texel
 // the terrain's fragment shader fetches already, so painting costs it no fetch. Made only when there is paint (a world
 // with none keeps the one-byte texture): one more byte a cell, on the GPU and here. A block repainted updates its rows
-// of the texture, not the texture.
+// of the texture, not the texture. Over the paint, the grass patches edited (src/grass/settings.ts patchCells: Kobina,
+// 9 Nov 2026, "when I edit the shape path, the grass there doesn't change"): their cells' classes, so the ground's grass
+// colour, its texture and the blades go where a patch's outline is, and not where it was.
 import * as THREE from 'three';
 import { CLASS_FROM, CELL, DRY, WATER_CLASS, cellsPerBlock } from '../gen/groundPaint';
 import { memory } from '../stream/memory';
@@ -30,9 +32,45 @@ export class GroundPaint {
     memory.add('ground', w * h);
   }
   private fresh = true;
+  /** each block's composed paint as last set (a cell the patches leave is made again from it), and the patches' cells
+   *  over it (cell index -> class) */
+  private readonly tiles = new Map<string, Uint8Array | null>();
+  private over = new Map<number, number>();
+
+  /** a cell as the paint and the patches make it (its two bytes) */
+  private compose(o: number, b: number, tile: Uint8Array | null, c: number): [number, number] {
+    const own = this.over.get(o);
+    if (own !== undefined) return [(b & 0xf0) | own, 0];
+    const raw = tile ? tile[c] : 0, s = tile ? tile[c + 1] : 0, cls = raw & 15;
+    // (the pipeline's water takes no paint but a water body's dry layer: DRY)
+    if (s > 0 && ((b & 15) !== WATER_CLASS || (raw & DRY && raw !== 255))) return [s >= CLASS_FROM ? (b & 0xf0) | cls : b, (cls << 4) | Math.max(1, Math.round(s / 17))];
+    return [b, 0];
+  }
+
+  /** the grass patches' cells (cell index -> class) over the paint: the cells they leave made again from the paint */
+  overlay(next: Map<number, number>): void {
+    const was = this.over;
+    this.over = next;
+    const n = this.n, rows = new Map<number, [number, number]>();
+    for (const o of new Set([...was.keys(), ...next.keys()])) {
+      const i = o % this.w, j = Math.floor(o / this.w);
+      // (its block's paint: the block over the cell's middle)
+      const ci = Math.floor((this.x0 + (i + 0.5) * CELL - this.bx0) / (n * CELL)), cj = Math.floor((this.y1 - (j + 0.5) * CELL - this.by0) / (n * CELL));
+      const i0 = Math.round((this.bx0 + ci * n * CELL - this.x0) / CELL), jN = Math.round((this.y1 - (this.by0 + (cj + 1) * n * CELL)) / CELL);
+      const [r, g] = this.compose(o, this.base[o], this.tiles.get(`${ci},${cj}`) ?? null, ((n - 1 - (j - jN)) * n + (i - i0)) * 2);
+      if (this.rg[o * 2] === r && this.rg[o * 2 + 1] === g) continue;
+      this.rg[o * 2] = r;
+      this.rg[o * 2 + 1] = g;
+      const l = rows.get(j);
+      rows.set(j, l ? [Math.min(l[0], i), Math.max(l[1], i)] : [i, i]);
+    }
+    for (const [j, [lo, hi]] of rows) if (!this.fresh) this.texture.addUpdateRange((j * this.w + lo) * 4, (hi - lo + 1) * 4);
+    if (rows.size) this.texture.needsUpdate = true;
+  }
 
   /** a block's composed paint (src/gen/groundPaint.ts composePaint), or none: its cells as the pipeline made them */
   set(key: string, tile: Uint8Array | null): void {
+    this.tiles.set(key, tile);
     const [ci, cj] = key.split(',').map(Number), n = this.n;
     // the block's cells in the grid (rows run south from the grid's north edge)
     const i0 = Math.round((this.bx0 + ci * n * CELL - this.x0) / CELL), jN = Math.round((this.y1 - (this.by0 + (cj + 1) * n * CELL)) / CELL);
@@ -44,15 +82,9 @@ export class GroundPaint {
       for (let ii = 0; ii < n; ii++) {
         const i = i0 + ii;
         if (i < 0 || i >= this.w) continue;
-        const o = j * this.w + i, b = this.base[o];
+        const o = j * this.w + i;
         // (the tile's cells run north from the block's south edge)
-        const c = ((n - 1 - jj) * n + ii) * 2, raw = tile ? tile[c] : 0, s = tile ? tile[c + 1] : 0, cls = raw & 15;
-        let r = b, g = 0;
-        // (the pipeline's water takes no paint but a water body's dry layer: DRY)
-        if (s > 0 && ((b & 15) !== WATER_CLASS || (raw & DRY && raw !== 255))) {
-          if (s >= CLASS_FROM) r = (b & 0xf0) | cls;
-          g = (cls << 4) | Math.max(1, Math.round(s / 17));
-        }
+        const [r, g] = this.compose(o, this.base[o], tile, ((n - 1 - jj) * n + ii) * 2);
         if (this.rg[o * 2] === r && this.rg[o * 2 + 1] === g) continue;
         this.rg[o * 2] = r;
         this.rg[o * 2 + 1] = g;

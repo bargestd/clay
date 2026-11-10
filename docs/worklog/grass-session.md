@@ -484,3 +484,290 @@ second only; terrain's defines without the cuttings' `CUT_DROP`; grass.ts withou
 scratch worktree (tsc clean; the page on its own server: grass drawn, every program linked), then the shared index
 reset for those paths. Left in the tree: other sessions' hunks in the same files, and this session's
 `.claude/launch.json` entry (`accra-grass`: its scratch path is this machine's).
+
+## 9 Nov 2026 (seventh round): grass patches picked and set one by one; grass where there was only paint
+
+Kobina: "now that we have a working grass system, let's work on making grass patches (areas) selectable and
+customisable individually / independently. also check other places where grass is supposed to be that have just
+coloring or painting. one such place is the bottom of the achimota forest." Then, seeing the first cut: "a lot of these
+disjoint patches should be merged, cos there's no space between them."
+
+### Patches (pipeline stage `grasspatches`, editor-only data)
+
+`pipeline/accra_pipeline/grasspatches.py` (in run.py after `ground`): the 10 m ground classes as patches, each a stretch
+of one kind of ground that touches itself (8-connected, bits a cell apart joined by a closing): grass (classes 2 and 4
+together), forest floor (3), wetland (6). Cut only by roads: `ways-edit.json`'s ways at their width, a cell wherever
+they touch, but not the tracks (class 14) and not unpaved roads under 5 m (Achimota Forest has ~30 dirt service roads
+3.6 m wide: with them cutting, its floor was 6 ha pieces; without, one 441 ha patch). Nothing split for size. Bits under
+12 cells join the nearest patch of their kind within 40 m. Every cell of those classes is in one patch.
+Output `public/data/v1/ground/grass_patches.bin` (gzipped; header, kinds, boxes, areas, run starts, runs of (row, first,
+past the last)): 82,740 patches, 862,816 runs, 3.77 MB gzipped (6.6 MB raw), 10 s. Sizes: 79,057 under 1 ha, 5,078
+1-10 ha, 467 10-100 ha, 61 over 100 ha (the largest 92 km² of rural grass). The game never reads it; the editor reads it
+when it opens (`src/editor/grassPatches.ts`: a 64-cell bucket grid of the boxes, a binary search of a row's runs).
+First cut (roads.pkl's every surface, buildings cutting too): 152k patches, mostly scraps between houses, 8 MB of runs;
+then without buildings and with scraps merged: 74k; then Kobina's rule above (no splitting, only real roads).
+
+### Editor (`src/editor/modules/grass.tsx`, `panels/grass.tsx`)
+
+- A click on grass picks its patch: a row under Grass ("Forest floor 441 ha", "Grass 28 ha"; id `grass:<build tag>-<n>`)
+  made as the click lands (`materialise`), outlined on the ground (its cells' outer edges, a FatLine, 64k segments at
+  most). A patch row with its cells under the pointer is found first, so a saved one wins over a rebuilt stage's.
+  Ctrl/⌘ adds to the selection (the editor's rule); a change in the pane goes to every patch picked.
+- A patch follows All grass until one of its settings changes (then `rec` is its own; the pane says which, and "Follow
+  All grass" puts it back). Its pane: All grass's settings less Reach and Far fullness (the levels of detail, the same
+  for all the grass) and less "Grows on" (All grass's alone). Object group: ground, area, blades in view.
+- Saved in world.json `grassPatches` (new `GrassPatchRec`: id, name, kind, runs as base64 u16, box, area, rec or null,
+  hidden) when it has its own settings, is hidden, or was renamed. Its cells go with it, so a rebuilt stage never
+  loses an edit (the kerbs' renumbering trap).
+- Checked in the pane (my tab): pick, outline, the pane's two states, undo/redo (back to following, the game's patch
+  list empties), a second patch picked with Ctrl and a change reaching both (each keeps its own height), the eye,
+  Save into memory and read back (`patchesIn`): the same runs and boxes. Not saved to a file. The pane's scrub fields
+  were not dragged by hand (the change went through the same `setData` path).
+
+### The game (`src/render/grass.ts`, `grassPlants.ts`, `src/grass/settings.ts`)
+
+- `setPatches(list)`: a slot each (up to 255), a table of their settings (`PATCH_TEX_W` 8 float texels a row, row 0
+  All grass's: density, height, bumpiness, new growth, wind, dryness, cover, the varieties' shares, each plant kind's
+  density, flowers). Pass 4 of a field (only while some patch has settings of its own): which patch each texel is in,
+  by the cell the ground pass took most of its grass from (the same jittered borders), from a 192-cell window of the
+  class grid filled on the CPU from the patches' runs. The blades read their slot and, in a patch, its row; the
+  rings are made and drawn for the most any patch asks (`bound`); the worker places plants for the most any patch
+  asks of each kind and the plant shader keeps as many as its patch asks.
+- World.json's patches go to the game at load (`main.ts`: `patchesIn`).
+
+### Grass where there was only paint
+
+- **Forest floor** (Achimota Forest and every wood: 1.85 M cells): the leaf-litter class had no blades. New All grass
+  setting "Grows on": how much of each kind of ground grows blades and plants: grass 100%, sparse 40% (as before),
+  forest floor 35%, wetland 0% (marsh and the mangroves' mud share the class; left to Kobina). The field's ground pass
+  and the patches' pass weigh the classes by it (`uGrows`); the worker's culling marks the classes that grow any.
+- **Made ground's grass on the hand-built sites** (`turf` finish 13: the cuttings' banks, Kempinski's planters): the
+  worker counted it as grass but the field took it for a hard surface. Now wild grass grows from its surface, as on
+  the roads' grass, and grass surfaces count as ground up to 10 m over the terrain (the Achimota Overhead's banks are
+  up to 6.7 m over it; anything else still only to 2.2 m).
+- **Ground painted in the editor**: the worker's map of where grass is took the classes at load only, so grass painted
+  where there was none grew no blades, and the fields were not drawn again from the painted classes. Now the painted
+  classes go to the grass half a second after a stroke settles (`paint.tsx` `toGrass`), and at load when there is
+  paint. Not exercised by a brush stroke in the pane.
+- Not done: the UG Stadium's pitch is a textured mesh (`render` finish) with no blades; giving it the lawn finish in
+  `blender/landmarks/ug_stadium.py` would grow mown blades there (its markings would sit under them).
+
+### The ground under trees drawn apart (the reshape)
+
+The forest floor first cost about what standing in any grass field does, over the 0.5 ms a feature may take: vertex
+work goes with the area of tiles over grass, not with how sparse it is. Each ring part is two draws: tiles in the open
+and tiles under trees only (the forest floor class; first built as "thin ground", the sparse class too, which measured
+no saving: see below). Rust: `full` bits (open ground) beside the any-grass bits, `grass_at` 0/1/2, six lists a ring
+(info 8 floats a ring), and tiles under trees past `cam[7]` (the reach under trees) not listed; a test for it. Draws: up
+to 42 a frame where they were 21 (a part with no tiles is not drawn).
+
+### Cost (High, 1920x1080 at pixel ratio 1, M3 Pro, the Browser pane's Chromium; synchronous renders into the post
+buffer and a 1-px read; Firefox was playing video on the same GPU and the page got 2 frames a second, so single-pass
+A/Bs swung by 1 ms: every number below is the grass's draws drawn 8 more times a frame, interleaved, divided by 9,
+with the grass's update driven by hand between switches)
+
+```
+Perf: grass patches with their own settings; grass on the forest floor and made ground; thin ground's draws
+Scales with: the blades (as before: the reach, the density cap); patches: 255 at most, a table of 32 KB, a window of
+  37 KB, the slot pass N² a field redraw while any has settings of its own
+Achimota Forest, eye level (1400, 2400, 1.7 m, facing east):
+  before: no blades (the layer on/off -0.09 / +0.05 ms, noise)
+  after: the forest floor's grass and plants 0.57 ms a pass (all six-part draws: 0.85 without the thin split)
+Kotoka, eye level (5700, -700, 1.6 m, heading 250): one blade pass 1.20 / 1.25 ms before, 1.25 / 1.24 after (no patches)
+  slots read with patches elsewhere: +0.03 / +0.05 ms a pass
+  a 28 ha patch with its own settings under the camera (the same values): +0.03 / +0.06 ms a pass
+Slot pass per field redraw (only with patches): near 0.07 ms, far 0.10 ms; the window's fill 0.001 ms
+Draws: up to 42 a frame (21 before); +2 programs (the slot pass, compiled when the first patch gets settings)
+GPU memory: +69 kB always (the table 32 kB, the window 37 kB); +0.45 MB with patches (the slot targets: 352² + 576² bytes on High)
+Download: none for the game (grass_patches.bin is the editor's: 3.8 MB from the dev server when the editor opens)
+Per preset: low / medium no blades (nothing); high, ultra as above
+Bench flight: not run (Playwright is out)
+Not measured: the made ground's banks on/off (the change is in the field's shader: no live switch), Ultra, other
+  hardware, a page at full frame rate
+```
+
+The forest floor at 0.57 ms is a little over the 0.5 ms a feature may take; it is the same work as standing in a grass
+field (it replaces nothing, it is new ground), and the woods are where it applies. Cheaper, not measured: the thin
+share's tussock allowance 1.4 -> 1.0 (share 0.36), or the forest floor's own lower density in its patch. Kobina's to
+trade.
+
+### Open
+
+- Not committed (not asked).
+- The brush-stroke path for painted grass not run in the pane.
+- The pane's notes speak of "the N patches picked"; Clay's Properties shows the first picked one's values.
+
+### Made cheaper (same day, Kobina: "Make it cheaper")
+
+Where the forest floor's 0.6 ms went (Achimota, eye level, the grass's draws drawn 8 more times): rings 0-8 m 0.34,
+8-32 m 0.08, 32-128 m 0.08, past 128 m 0.05, new growth 0.08, plants 0.02 ms. Drawn again into a 1-pixel scissor (its
+vertices, next to no pixels): vertices 0.38 ms, pixels 0.23 (nearly all the tall blades within 8 m). Tried first, no gain
+(0.61-0.62 ms after, against 0.57-0.64 before), taken out: rejecting a blade right after the field fetch when even
+1.8 x its ground's grass could not keep it. The candidates were not the cost; the blades that stand were.
+
+What stays:
+- **The ground under trees reaches 32 m** (`UNDER_TREES_REACH`, `GrassBlades.underReach` for the profilers): its parts
+  thin from 16 m to none at 32 m, and the worker lists none past it. The trunks and leaves hide its grass further off,
+  from the ground and from the air. Frames with and without it side by side at the forest pose: the same but for a few
+  tufts far off between trunks (a pixel diff is dominated by the wind's movement).
+- **Its share from the season** (`thinShare(grows, dryness)`: (0.45 + 0.45 x lush) x 1.4 x the forest floor's weight:
+  0.38 at the game's dryness 0.4, was 0.50).
+- **The sparse class back with the open ground** (as before this round): the share on it measured no saving.
+
+```
+Perf: the forest floor's grass (Grows on: forest floor 35%), made cheaper
+Blade indices its draws submit a frame (Achimota pose, deterministic): before ~644 k (share 0.50, no reach), after 332 k
+  (the reach: 486 k -> 332 k; the share: 440 k -> 332 k at the same reach)
+Frame, its grass and plants on/off a pass (the draws 8 more times, divided by 9; Kobina was playing in the pane's front
+  tab, so the GPU was shared and runs swung): before 0.57, 0.64, 0.61, 0.62 ms; after 0.48 (no trees yet), 0.40, 0.56,
+  0.32, 0.64, 0.51 ms (median about 0.5)
+In-session A/B, the reach under trees off against 32 m: +0.26 ms
+Kotoka (open grass), one blade pass: 1.19 / 1.19 ms (1.20 / 1.25 before this round): unchanged
+Not measured cleanly: the forest floor's frame cost on a quiet machine; the remaining 0.23 ms is pixels of the tall
+  blades within 8 m (All grass's height 1.2 x and its tall varieties)
+```
+
+### Cut further (same day, Kobina: "Cut further")
+
+- "Grows on" forest floor 35% -> 30% by default (`defaultGrass`); its share follows (0.38 -> 0.33).
+- No new growth under trees (a few centimetres tall, lost in the leaf litter): the new growth ring's parts under trees
+  are not drawn (`GrassBlades.youngUnderTrees`, false; a field so the profilers can switch it). The pane's hint says so.
+
+```
+Perf: the forest floor's grass, cut further
+Blade indices its draws submit a frame (Achimota pose): 332 k -> 227 k (first build ~644 k)
+Frame, its grass and plants a pass, three states interleaved in one session (off / as it was / now; the draws 8 more
+  times, divided by 9; Kobina's tab in front drawing, so absolute values swing): as it was 0.76, now 0.34 ms; two more
+  runs of now against off: 0.71, 0.38 ms
+Picture: the same view before and after side by side: a little sparser in the middle distance, the tufts, patches,
+  plants and the tall grass near the camera as they were
+Not measured cleanly: the absolute cost on a quiet machine (the pane's front tab was drawing the game throughout)
+```
+
+## 9 Nov 2026 (eighth round): patches as areas with nodes and the gizmo; Road grass
+
+Kobina: "when I select a grass patch, the path that shows is weird and doesn't allow for editing nodes. also I can't
+apply transformations." Then: "I can't edit median grass settings too."
+
+### Patches are areas now
+
+The outline was every outer edge of the patch's 10 m cells, drawn over everything: a staircase, and from the ground a
+line across the view at the horizon. A patch is now an area as the editor's others are (vegetation areas, hedges):
+- Picked, its outline is traced from the stage's cells (`src/editor/grassPatches.ts patchRing`: the boundary's edges
+  anticlockwise round the cells, linked into loops, the largest outer loop kept, Douglas-Peucker by its size: 4 m for a
+  hectare, sqrt(area)/100 for larger, at most 300 nodes). Achimota Forest's floor: 106 nodes.
+- Its points are kept about its place (`data.local`), so the gizmo moves, turns and scales it (`gizmo`: translate,
+  rotate, scale, planar; `preview` sends the outline to the game while it drags). Its path and nodes are the outline
+  tools' (`addOutlineOwner`, `handlePress`, `handleDouble`): drag, double-click on the line for a node, on a node to take
+  it out, Ctrl/Cmd box.
+- Inside its outline its settings are the grass's. New: its own **ground cover** ("Grass everywhere inside", a %):
+  grass grows inside whatever the ground (not on roads, paving, floors, buildings): for a patch moved or drawn out over
+  bare ground. Without it, inside the outline grass grows where the ground classes say.
+- Saved (world.json `grassPatches`) as its outline in local metres when it has settings or a cover of its own, is
+  hidden, renamed, or reshaped (nodes, or moved, turned or scaled from where it was picked). The stage's cells are
+  still what a click on an unpicked patch reads.
+
+The game (`src/render/grass.ts`): pass 0 (before the ground pass) draws the patches' outlines, triangulated, flat over
+each field into its slot target (one mesh, a slot a vertex); the ground pass reads it for a patch's own cover (table
+texel 1.w); the blades read their slot a metre and a quarter off their root at random (no straight seam where an
+outline crosses grass); patches with a cover of their own go to the worker as grass (their triangles, so its culling
+draws tiles there). Gone: the CPU window of cells and the jittered-cell slot pass.
+
+### Road grass
+
+`grass:road` under Grass: the roads' grass (planted medians and islands, the drawn roads' verges, and the cuttings'
+made-ground grass banks, as one), following All grass until changed, then its own (world.json `grassRoad`). A click on
+it picks it before the road it is on (specificity BODY + 1): `GrassBlades.groundAt(x, z)` reads one texel of the field
+on the click (road grass, lawn, grass, none; null when the camera is above the blades' reach). Its row in the table is
+`ROAD_ROW` (255; patches 1..254): the blades take it where their field says road grass, the plants too.
+
+### Checked (Browser pane, my own tab, Kobina's tabs untouched)
+
+- Achimota Forest's floor picked: "Forest Floor 446 Ha", a path of 106 nodes round the forest; a node dragged (the path
+  follows, Save lights); moved 300 m, turned 20 degrees, scaled 0.8 as the gizmo writes it: the outline goes with it.
+- Its own cover 85% and its own settings over bare earth it was moved onto: tall grass there, none on a compound's
+  paved floor; the cover off: that grass gone, the ground's own sparse grass left.
+- A planted median on Liberation Road clicked: Road grass picked (not the road); its own settings (mown, carpet grass):
+  the median changes from tall wild grass to a mown strip (shots in the scratchpad, not in git).
+- Not saved to a file. The gizmo's handles themselves not dragged (the same write path as the hedges').
+
+```
+Perf: patches as outlines, Road grass
+Kotoka, one blade pass (the draws 8 more times, divided): no patches 1.14 / 1.12 / 1.06 ms, Road grass with its own
+  settings 1.08 / 1.04 ms (1.19-1.25 before this round): no change measured
+Pass 0: one draw of the patches' triangles a field redraw (the old slot pass was a full-field quad with four class
+  fetches a texel); the ground pass two fetches a texel while any patch has settings of its own
+Not measured: a field redraw's time with patches (the machine was shared with the pane's front tab)
+```
+
+## 10 Nov 2026 (ninth round): a patch's outline is its grass
+
+Kobina: "when I edit the shape path, the grass there doesn't change. also for median grass the shape no longer
+shows." Then: "I'm not asking for a patch that follows All grass ... do you understand what I want?"
+
+What he wants, said back to him: every grass area is its own object; click it and its outline shows; that outline
+is where its grass is: drag its nodes, move, turn or scale it and the grass goes with it (none left where it no
+longer is); its settings are its own and change nothing else; the same for a median.
+
+### What changed
+
+- **No "follows All grass".** A patch picked gets its own settings (a copy of All grass's; a median's of Road grass's)
+  and a **Fullness** (as picked: how much of its ground grew grass, `patchFill`). Picking changes nothing on screen.
+- **From its first edit** (a setting, its fullness, a node, the gizmo, its eye: `data.edited`, or its place no longer
+  its outline's middle as picked) the patch goes to the game with its outline now and as picked:
+  - pass 0 draws the outline as picked first as the erase row (`ERASE_ROW` 254: none, a lawn's and road grass's too,
+    in the field pass), then its outline now in its own slot; the ground pass makes every texel in it as full as its
+    fullness (whatever the class); the slot read is a metre and a half off by a noise (`SLOT_GLSL`), so its edge is
+    ragged, not ruled;
+  - the ground under it follows too: `GroundPaint.overlay` (src/render/groundPaint.ts) lays the patches' cells over
+    the painted ground (`patchCells`, src/grass/settings.ts: cells where it was picked whose ground grew grass become
+    bare earth; cells in its outline now its kind's grass, by its fullness; water never). So the ground's grass colour
+    and texture (seen from the editor's heights, the grass is mostly the ground's colour) and the blades all go
+    where the outline goes. At load, a world with patches makes the painted ground (as one with paint does).
+- **Outlines smoothed**: the cells' steps cut (edge midpoints, twice) before simplifying (3 m and up): slopes, not
+  10 m stairs.
+- **Medians**: the outline traced from the road's grass triangles is the loop round the point clicked (pieces of
+  grass that touch at a corner were traced into one component, and the largest loop was another median 400 m off).
+- Tried and taken out: a mask texture for the terrain's grass colour: the terrain's fragment shader already uses its
+  16 texture units (the 17th failed to link: the ground drew black); the painted ground carries it instead.
+
+### Checked (Browser pane, my own tab)
+
+- Kotoka "Grass 8.9 ha" picked: outline along the grass in slopes, nothing changed on screen. Its east node dragged
+  in: the wedge cut off is bare earth (no green, no blades), the rest grass. Moved 60 m west, 40 m south: its grass
+  where it is now, the strip it left bare.
+- Liberation Road's median clicked: "Median 2,885 m²", its outline on the median. A node dragged: its blades follow;
+  **the median's green strip does not**: it is the road's surface, painted by the road's material (layer 11), not
+  the ground; changing it is a road edit.
+- Not saved to a file. No console errors.
+
+### Open
+
+- A median's painted grass strip follows its outline only if the road's material reads the patches (not built).
+- The ground follows at 10 m (the ground classes' cells, jittered as the terrain jitters them); the blades at the
+  outline itself.
+- Not measured this round: the frame's work with no patch edited is last round's (the passes only read the slots
+  while a patch is edited); a field redraw with patches.
+- Memory: a world with patches makes the painted ground at load, as a world with paint does: one more byte a cell
+  over the classes (19.7 MB on the GPU, the same on the CPU). This world has visible paint already, so it costs
+  nothing more here; a world with patches and no paint pays it.
+
+### The median's green strip follows its outline (same day, Kobina: "Yes, do it")
+
+- **The medians' mask** (`turfMask`, `TURF_MASK_GLSL` in src/render/grassGlsl.ts): the medians edited (patches of kind 4)
+  drawn by grass.ts over their rectangle into an RG8 1024² target: their outlines as picked as 0, their outlines now
+  as 1 (0 if hidden or empty). The roads' material (roadMaterial.ts) reads it on its surfaces (not kerbs, panels,
+  paving, pitching, tactile paving or ballast): a median's grass where its outline is now, on any of those surfaces
+  (with the surface's vertex tint dropped: a lane's vertex colour turned it magenta), the laterite's bare earth where
+  it was. The grass field's road stand-ins read it too (blades where its outline is, none where it was). The roads'
+  program had 11 of 16 texture units (counted in the page); it now has 12.
+- **Median outlines traced from a grid**: the road meshes meet in T-junctions, so their triangles' outer edges made
+  spurs across the strip; now the median's triangles are laid on a 25 cm grid and its edge traced as the ground's
+  patches are (`patchRing` with its own tolerance and the loop round the click). Liberation Road's: 22 nodes, 37 ms.
+- Checked (my own tab, scripted, frames saved): the median moved 8 m west: green over the inner lane, bare earth
+  where it was. The road itself (lanes, markings, kerbs, traffic) is as it was: the median's grass moved, not the road.
+- Not done: the cuttings' grass banks (kind 5, the sites' made ground) do not follow their outlines (the sites'
+  material would read the mask the same way: it has 7 of 16 units). The mask is one rectangle round all the medians
+  edited: far-apart medians make its texels coarser (1024 across the rectangle).
+- Not measured: the roads' cost with a median edited (one fetch a road pixel inside the rectangle; with none edited
+  one uniform compare).

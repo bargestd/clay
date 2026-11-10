@@ -15,6 +15,8 @@ import type { GrassReply, GrassRequest } from '../grass/client';
 const ready = init().then(() => new Grass());
 const post = (r: GrassReply, t: Transferable[] = []) => (self as unknown as Worker).postMessage(r, t);
 
+/** the ground classes as last sent (kept: another "grows on" marks them again) */
+let classes: { classes: Uint8Array; w: number; h: number; x0: number; y1: number; grows: number; full: number } | null = null;
 /** the lists' buffers, grown as asked */
 let tiles = new Uint16Array(0), info = new Float32Array(0), plants = new Float32Array(0), counts = new Uint32Array(0);
 
@@ -40,7 +42,15 @@ self.onmessage = (ev: MessageEvent<GrassRequest>) => {
           break;
         }
         case 'classes':
-          g.set_classes(m.classes, m.w, m.h, m.x0, m.y1);
+          classes = m;
+          g.set_classes(m.classes, m.w, m.h, m.x0, m.y1, m.grows, m.full);
+          break;
+        case 'grows':
+          // (other classes grow grass: the classes kept, marked again)
+          if (classes && (classes.grows !== m.grows || classes.full !== m.full)) {
+            classes.grows = m.grows; classes.full = m.full;
+            g.set_classes(classes.classes, classes.w, classes.h, classes.x0, classes.y1, m.grows, m.full);
+          }
           break;
         case 'mesh': {
           // its grass, a byte a vertex: a road's grass layer (11), a landmark's lawn or made ground's grass (finishes 14, 13)
@@ -55,18 +65,19 @@ self.onmessage = (ev: MessageEvent<GrassRequest>) => {
           break;
         case 'frame': {
           const nr = m.rings.length / 5, nk = m.kinds.length / 4;
-          if (tiles.length < nr * 3 * m.cap * 2) tiles = new Uint16Array(nr * 3 * m.cap * 2);
-          if (info.length < nr * 5) info = new Float32Array(nr * 5);
+          if (tiles.length < nr * 6 * m.cap * 2) tiles = new Uint16Array(nr * 6 * m.cap * 2);
+          if (info.length < nr * 8) info = new Float32Array(nr * 8);
           if (plants.length < nk * 2 * m.pcap * 4) plants = new Float32Array(nk * 2 * m.pcap * 4);
           if (counts.length < nk * 2) counts = new Uint32Array(nk * 2);
           g.cull(m.cam, m.vp, m.rings, m.cap, tiles, info);
           if (nk) g.plants(m.cam, m.pvp, m.kinds, m.pcap, plants, counts);
-          // (copies the size of this frame's lists, a ring's three parts each, handed over; the worker's own stay for the next)
+          // (copies the size of this frame's lists, a ring's three parts on full and thin ground each, handed over; the
+          // worker's own stay for the next)
           const out: Uint16Array[] = [];
-          for (let r = 0; r < nr; r++) for (let p = 0; p < 3; p++) { const o = (r * 3 + p) * m.cap * 2; out.push(tiles.slice(o, o + info[r * 5 + p] * 2)); }
+          for (let r = 0; r < nr; r++) for (let p = 0; p < 6; p++) { const o = (r * 6 + p) * m.cap * 2; out.push(tiles.slice(o, o + info[r * 8 + p] * 2)); }
           const pl: Float32Array[] = [];
           for (let s = 0; s < nk * 2; s++) pl.push(plants.slice(s * m.pcap * 4, s * m.pcap * 4 + counts[s] * 4));
-          post({ id: m.id, type: 'frame', tiles: out, info: info.slice(0, nr * 5), plants: pl, origin: [Math.floor(m.cam[0] / 4) * 4, Math.floor(m.cam[2] / 4) * 4] },
+          post({ id: m.id, type: 'frame', tiles: out, info: info.slice(0, nr * 8), plants: pl, origin: [Math.floor(m.cam[0] / 4) * 4, Math.floor(m.cam[2] / 4) * 4] },
             [...out.map((a) => a.buffer), ...pl.map((a) => a.buffer)]);
           break;
         }

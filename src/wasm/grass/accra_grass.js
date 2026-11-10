@@ -33,14 +33,16 @@ export class Grass {
     }
     /**
      * The tiles each ring should draw this frame, in three parts by their nearest distance (each part is drawn thinned
-     * for its own nearest distance: a ring's square reaches well past its own distance at its corners).
-     *   cam: camera x, y, z (world), the ground's height under it, the reach (m)
+     * for its own nearest distance: a ring's square reaches well past its own distance at its corners), each part's
+     * tiles in the open and under trees only apart (those under trees are drawn with fewer blades, and only within
+     * their own reach).
+     *   cam: camera x, y, z (world), the ground's height under it, the reach (m); [7] the reach under trees (m)
      *   vp: the view-projection to cull with (padded by the caller), column-major
      *   rings: per ring tile (m), half its square (m), the index of the ring within it (-1: none), and the distances
      *   (m) its second and third parts begin at
-     *   out: per ring and part its tiles (i, j a pair, from its square's west and north corner), at offsets of `cap`
-     *   pairs a part
-     *   info: per ring its three parts' tile counts, then its square's corner (x0, z0)
+     *   out: per ring, part and ground (full, thin) its tiles (i, j a pair, from its square's west and north corner),
+     *   at offsets of `cap` pairs a list
+     *   info: per ring its six lists' tile counts, then its square's corner (x0, z0)
      * @param {Float32Array} cam
      * @param {Float32Array} vp
      * @param {Float32Array} rings
@@ -104,17 +106,21 @@ export class Grass {
     }
     /**
      * the ground classes (a byte a 10 m cell, the class in its low nibble; rows north to south from y1), as the terrain
-     * has them: grass (2) and the sparse class (4) are grass, widened by a cell
+     * has them, which of them grow grass (a bit a class: the Grass settings' "grows on"; grass 2 and the sparse class 4
+     * by default, the forest floor 3 too) and which in the open (all but the forest floor: its tiles are listed apart),
+     * each widened by a cell
      * @param {Uint8Array} classes
      * @param {number} w
      * @param {number} h
      * @param {number} x0
      * @param {number} y1
+     * @param {number} grows
+     * @param {number} full
      */
-    set_classes(classes, w, h, x0, y1) {
+    set_classes(classes, w, h, x0, y1, grows, full) {
         const ptr0 = passArray8ToWasm0(classes, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
-        wasm.grass_set_classes(this.__wbg_ptr, ptr0, len0, w, h, x0, y1);
+        wasm.grass_set_classes(this.__wbg_ptr, ptr0, len0, w, h, x0, y1, grows, full);
     }
 }
 if (Symbol.dispose) Grass.prototype[Symbol.dispose] = Grass.prototype.free;

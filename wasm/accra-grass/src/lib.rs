@@ -1,7 +1,8 @@
 //! The grass's culling and the plants' places, for the grass worker (src/workers/grass.worker.ts). Kobina, 9 Nov 2026:
 //! "Are we culling aggressively? ... are we doing this in wasm?"
 //!
-//! Where the grass is: the pipeline's ground classes (grass, and the sparse class), a bit a 10 m cell, widened by a
+//! Where the grass is: the pipeline's ground classes that grow it (grass, the sparse class, the forest floor: the
+//! Grass settings' "grows on"), a bit a 10 m cell, widened by a
 //! cell (the terrain jitters its class borders by about that); and the lawns and the roads' grass, found once in each
 //! mesh that brings them (a landmark's `lawn` finish, a road's grass layer) as their triangles' boxes, counted in 2 m
 //! cells in blocks of 128 m, so a mesh that leaves takes its own out again.
@@ -20,8 +21,11 @@ const COARSE: f32 = 16.0;
 
 #[wasm_bindgen]
 pub struct Grass {
-    /// the classes' grass, a bit a cell, widened: its cells east and north, the domain's west and north edges (local m)
+    /// the classes' grass, a bit a cell, widened: its cells east and north, the domain's west and north edges (local m);
+    /// and the cells of open ground's grass (all but the ground under trees, the forest floor: its tiles are listed apart,
+    /// drawn with fewer blades and only near)
     cls: Vec<u64>,
+    full: Vec<u64>,
     cw: i32,
     ch: i32,
     cx0: f32,
@@ -89,37 +93,46 @@ fn box_in(pl: &[[f32; 4]; 6], lo: [f32; 3], hi: [f32; 3]) -> bool {
     true
 }
 
+/// a bit raster (w x h) widened by a cell: a cell is set where it or any of its eight neighbours is
+fn widen(raw: &[u64], w: i32, h: i32) -> Vec<u64> {
+    let get = |i: i32, j: i32| -> bool {
+        if i < 0 || j < 0 || i >= w || j >= h { return false; }
+        let k = (j * w + i) as usize;
+        raw[k >> 6] >> (k & 63) & 1 == 1
+    };
+    let mut out = vec![0u64; raw.len()];
+    for j in 0..h {
+        for i in 0..w {
+            let mut any = false;
+            'n: for dj in -1..=1 { for di in -1..=1 { if get(i + di, j + dj) { any = true; break 'n; } } }
+            if any { let k = (j * w + i) as usize; out[k >> 6] |= 1u64 << (k & 63); }
+        }
+    }
+    out
+}
+
 #[wasm_bindgen]
 impl Grass {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Grass {
-        Grass { cls: Vec::new(), cw: 0, ch: 0, cx0: 0.0, cy1: 0.0, extra: HashMap::new(), meshes: HashMap::new(), coarse: HashMap::new() }
+        Grass { cls: Vec::new(), full: Vec::new(), cw: 0, ch: 0, cx0: 0.0, cy1: 0.0, extra: HashMap::new(), meshes: HashMap::new(), coarse: HashMap::new() }
     }
 
     /// the ground classes (a byte a 10 m cell, the class in its low nibble; rows north to south from y1), as the terrain
-    /// has them: grass (2) and the sparse class (4) are grass, widened by a cell
-    pub fn set_classes(&mut self, classes: &[u8], w: u32, h: u32, x0: f32, y1: f32) {
+    /// has them, which of them grow grass (a bit a class: the Grass settings' "grows on"; grass 2 and the sparse class 4
+    /// by default, the forest floor 3 too) and which in the open (all but the forest floor: its tiles are listed apart),
+    /// each widened by a cell
+    pub fn set_classes(&mut self, classes: &[u8], w: u32, h: u32, x0: f32, y1: f32, grows: u32, full: u32) {
         let (w, h) = (w as i32, h as i32);
         let words = ((w * h) as usize).div_ceil(64);
-        let mut raw = vec![0u64; words];
+        let (mut raw, mut rawf) = (vec![0u64; words], vec![0u64; words]);
         for (i, &c) in classes.iter().enumerate().take((w * h) as usize) {
             let k = c & 15;
-            if k == 2 || k == 4 { raw[i >> 6] |= 1u64 << (i & 63); }
+            if grows >> k & 1 == 1 { raw[i >> 6] |= 1u64 << (i & 63); }
+            if full >> k & 1 == 1 { rawf[i >> 6] |= 1u64 << (i & 63); }
         }
-        let get = |v: &Vec<u64>, i: i32, j: i32| -> bool {
-            if i < 0 || j < 0 || i >= w || j >= h { return false; }
-            let k = (j * w + i) as usize;
-            v[k >> 6] >> (k & 63) & 1 == 1
-        };
-        let mut out = vec![0u64; words];
-        for j in 0..h {
-            for i in 0..w {
-                let mut any = false;
-                'n: for dj in -1..=1 { for di in -1..=1 { if get(&raw, i + di, j + dj) { any = true; break 'n; } } }
-                if any { let k = (j * w + i) as usize; out[k >> 6] |= 1u64 << (k & 63); }
-            }
-        }
-        self.cls = out;
+        self.cls = widen(&raw, w, h);
+        self.full = widen(&rawf, w, h);
         self.cw = w;
         self.ch = h;
         self.cx0 = x0;
@@ -179,7 +192,12 @@ impl Grass {
     }
 
     /// whether there is grass anywhere in the box [x0, x1] x [z0, z1] (world x, z)
-    fn grass_in(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> bool {
+    fn grass_in(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> bool { self.grass_at(x0, z0, x1, z1) > 0 }
+
+    /// the grass in the box [x0, x1] x [z0, z1] (world x, z): 0 none, 1 under trees only, 2 in the open (a class that
+    /// grows it there, a lawn, the roads' grass)
+    fn grass_at(&self, x0: f32, z0: f32, x1: f32, z1: f32) -> u8 {
+        let mut thin = false;
         if self.cw > 0 {
             // (local map y is -z)
             let i0 = ((x0 - self.cx0) / 10.0).floor() as i32;
@@ -189,46 +207,51 @@ impl Grass {
             for j in j0.max(0)..=j1.min(self.ch - 1) {
                 for i in i0.max(0)..=i1.min(self.cw - 1) {
                     let k = (j * self.cw + i) as usize;
-                    if self.cls[k >> 6] >> (k & 63) & 1 == 1 { return true; }
+                    if self.full[k >> 6] >> (k & 63) & 1 == 1 { return 2; }
+                    if self.cls[k >> 6] >> (k & 63) & 1 == 1 { thin = true; }
                 }
             }
         } else {
             // (no classes yet: everything may be grass)
-            return true;
+            return 2;
         }
-        if self.extra.is_empty() { return false; }
+        let t = if thin { 1 } else { 0 };
+        if self.extra.is_empty() { return t; }
         // (a large tile asks the coarse cells: a few lookups, not one a 2 m cell)
         if x1 - x0 > 4.0 {
             for cz in (z0 / COARSE).floor() as i32..=(z1 / COARSE).floor() as i32 {
                 for cx in (x0 / COARSE).floor() as i32..=(x1 / COARSE).floor() as i32 {
-                    if self.coarse.get(&(cx, cz)).copied().unwrap_or(0) > 0 { return true; }
+                    if self.coarse.get(&(cx, cz)).copied().unwrap_or(0) > 0 { return 2; }
                 }
             }
-            return false;
+            return t;
         }
         let (g0x, g1x) = ((x0 / CELL).floor() as i32, (x1 / CELL).floor() as i32);
         let (g0z, g1z) = ((z0 / CELL).floor() as i32, (z1 / CELL).floor() as i32);
         for gz in g0z..=g1z {
             for gx in g0x..=g1x {
                 if let Some(blk) = self.extra.get(&(gx.div_euclid(BLOCK), gz.div_euclid(BLOCK))) {
-                    if blk[(gz.rem_euclid(BLOCK) * BLOCK + gx.rem_euclid(BLOCK)) as usize] > 0 { return true; }
+                    if blk[(gz.rem_euclid(BLOCK) * BLOCK + gx.rem_euclid(BLOCK)) as usize] > 0 { return 2; }
                 }
             }
         }
-        false
+        t
     }
 
     /// The tiles each ring should draw this frame, in three parts by their nearest distance (each part is drawn thinned
-    /// for its own nearest distance: a ring's square reaches well past its own distance at its corners).
-    ///   cam: camera x, y, z (world), the ground's height under it, the reach (m)
+    /// for its own nearest distance: a ring's square reaches well past its own distance at its corners), each part's
+    /// tiles in the open and under trees only apart (those under trees are drawn with fewer blades, and only within
+    /// their own reach).
+    ///   cam: camera x, y, z (world), the ground's height under it, the reach (m); [7] the reach under trees (m)
     ///   vp: the view-projection to cull with (padded by the caller), column-major
     ///   rings: per ring tile (m), half its square (m), the index of the ring within it (-1: none), and the distances
     ///   (m) its second and third parts begin at
-    ///   out: per ring and part its tiles (i, j a pair, from its square's west and north corner), at offsets of `cap`
-    ///   pairs a part
-    ///   info: per ring its three parts' tile counts, then its square's corner (x0, z0)
+    ///   out: per ring, part and ground (full, thin) its tiles (i, j a pair, from its square's west and north corner),
+    ///   at offsets of `cap` pairs a list
+    ///   info: per ring its six lists' tile counts, then its square's corner (x0, z0)
     pub fn cull(&self, cam: &[f32], vp: &[f32], rings: &[f32], cap: u32, out: &mut [u16], info: &mut [f32]) {
         let (cx, cz, gy, reach) = (cam[0], cam[2], cam[3], cam[4]);
+        let under_reach = cam.get(7).copied().unwrap_or(f32::INFINITY);
         let pl = planes(vp);
         let nr = rings.len() / 5;
         let mut corners: Vec<(f32, f32, f32)> = Vec::with_capacity(nr);
@@ -243,7 +266,7 @@ impl Grass {
             let (x0, z0, _) = corners[r];
             let hole = if inner >= 0 { let (a, b, h) = corners[inner as usize]; Some((a, b, a + 2.0 * h, b + 2.0 * h)) } else { None };
             let w = (2.0 * half / t).round() as i32;
-            let mut n = [0usize; 3];
+            let mut n = [0usize; 6];
             // (a ring draws its whole square: the ring round it leaves that square out, so a tile past this ring's own
             // distance but inside its square is this ring's to draw, or no one's)
             for j in 0..w {
@@ -259,20 +282,19 @@ impl Grass {
                     // (the ground there: the camera's, give or take a slope's worth; the tallest grass on it)
                     let slack = 2.0 + 0.2 * near;
                     if !box_in(&pl, [tx0, gy - slack, tz0], [tx1, gy + slack + 3.0, tz1]) { continue; }
-                    if !self.grass_in(tx0, tz0, tx1, tz1) { continue; }
-                    let part = if near < d1 { 0 } else if near < d2 { 1 } else { 2 };
+                    let ground = self.grass_at(tx0, tz0, tx1, tz1);
+                    if ground == 0 || (ground == 1 && near >= under_reach) { continue; }
+                    let part = (if near < d1 { 0 } else if near < d2 { 1 } else { 2 }) * 2 + if ground == 1 { 1 } else { 0 };
                     if n[part] >= cap as usize { continue; }
-                    let o = ((r * 3 + part) * cap as usize + n[part]) * 2;
+                    let o = ((r * 6 + part) * cap as usize + n[part]) * 2;
                     out[o] = i as u16;
                     out[o + 1] = j as u16;
                     n[part] += 1;
                 }
             }
-            info[r * 5] = n[0] as f32;
-            info[r * 5 + 1] = n[1] as f32;
-            info[r * 5 + 2] = n[2] as f32;
-            info[r * 5 + 3] = x0;
-            info[r * 5 + 4] = z0;
+            for (p, c) in n.iter().enumerate() { info[r * 8 + p] = *c as f32; }
+            info[r * 8 + 6] = x0;
+            info[r * 8 + 7] = z0;
         }
     }
 
@@ -344,11 +366,22 @@ mod tests {
         // a 4 x 4 cell domain (40 m), grass only in its north-west cell
         let mut cls = vec![0u8; 16];
         cls[0] = 2;
-        g.set_classes(&cls, 4, 4, 0.0, 40.0);
+        g.set_classes(&cls, 4, 4, 0.0, 40.0, 1 << 2 | 1 << 4, 1 << 2);
         assert!(g.grass_in(0.0, -40.0, 5.0, -35.0));
         // (widened by a cell: the cell east of it counts, two cells off does not)
         assert!(g.grass_in(12.0, -38.0, 14.0, -36.0));
         assert!(!g.grass_in(25.0, -15.0, 28.0, -12.0));
+    }
+
+    #[test]
+    fn ground_under_trees_is_told_from_open_grass() {
+        let mut g = Grass::new();
+        // a 6 x 1 cell strip: grass in its first cell, the forest floor in its last
+        let cls = [2u8, 0, 0, 0, 0, 3];
+        g.set_classes(&cls, 6, 1, 0.0, 10.0, 1 << 2 | 1 << 3, 1 << 2);
+        assert_eq!(g.grass_at(1.0, -9.0, 2.0, -8.0), 2);
+        assert_eq!(g.grass_at(55.0, -9.0, 56.0, -8.0), 1);
+        assert_eq!(g.grass_at(31.0, -9.0, 32.0, -8.0), 0);
     }
 
     #[test]
@@ -359,7 +392,7 @@ mod tests {
         g.add_mesh(7, &pos, &[], &[1, 1, 1], &id);
         g.cw = 0;
         // (no classes: everything counts; with an empty class raster only the mesh's cells do)
-        g.set_classes(&[0u8; 4], 2, 2, -1000.0, 1000.0);
+        g.set_classes(&[0u8; 4], 2, 2, -1000.0, 1000.0, 1 << 2 | 1 << 4, 1 << 2);
         assert!(g.grass_in(101.0, 101.0, 102.0, 102.0));
         assert!(!g.grass_in(140.0, 140.0, 141.0, 141.0));
         g.remove_mesh(7);

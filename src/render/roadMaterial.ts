@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { loadKtx2 } from './ktx2';
 import { grainTexture, NOISE_CELLS, wearNoiseTexture } from './wearNoise';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms, wetPatch } from './materials';
-import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, grassCanopyLight } from './grassGlsl';
+import { GRASS_CANOPY_GLSL, GRASS_GLSL, GRASS_WIND, TURF_MASK_GLSL, grassCanopyLight, turfMask } from './grassGlsl';
 
 /** texture-array layers, mirrored in pipeline/accra_pipeline/textures.py LAYERS and src/gen/roads.ts L */
 export const ROAD_LAYERS = ['asphalt', 'asphalt_worn', 'asphalt_light', 'concrete', 'concrete_old', 'pavers', 'laterite', 'gravel', 'concrete_clean', 'laterite_rough', 'ballast'];
@@ -611,7 +611,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
   const gc = grass > 0 ? canopy : 0;
   m.defines = { ...m.defines, ROAD_WEAR: wear, GRASS: grass, GRASS_CANOPY: gc, DIRT_RELIEF: relief };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, streetLightUniforms(shared));
+    Object.assign(sh.uniforms, u, { uNight: shared.uNight, uHaze: shared.uHaze, uGrass: shared.uGrass }, streetLightUniforms(shared), turfMask);
     wetPatch(sh, shared);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
@@ -633,6 +633,7 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
         uniform sampler2DArray uAlbedo;
         uniform sampler2DArray uNormal;
         uniform sampler2DArray uOrm;
+        ${TURF_MASK_GLSL}
         uniform float uTex;
         uniform vec3 uOff[${NL}];
         uniform vec2 uOff2[${NL}];
@@ -680,12 +681,20 @@ export function createRoadMaterial(u: RoadUniforms, shared: SharedUniforms, wear
           bool panel = li == 9;                        // precast retaining-wall panels: the clean concrete scan plus joints
           bool kerb = li == 10;                        // precast kerbstones: the same scan, units and paint drawn here
           bool turf = li == 11;                        // grass on a median island: the laterite scan's grain, in green
+          // (the medians edited in the editor, grassGlsl.ts turfMask: their grass where their outlines are now, on any
+          // road surface but kerbs, panels, paving and the like; bare earth, the laterite's, where they were)
+          {
+            float tmk = turfMaskAt(vRel.xz + uOrigin.xz);
+            if (tmk >= 0.0 && (li <= 4 || li == 6 || li == 7 || li == 8 || li == 11 || li == 13)) turf = tmk > 0.5;
+            // (another surface's vertex colour is its own tint, not the grass's)
+            if (turf && li != 11) diffuseColor.rgb = vec3(1.0);
+          }
           bool pitch = li == 12;                       // stone pitching on a railway bank: the old concrete scan's grain, stones drawn here
           bool tactile = li == 14;                     // blister paving at a dropped kerb: the clean concrete scan, domes drawn here
           bool ballast = li == 15;                     // a railway's ballast: Poly Haven's gravel_stones, the array's eleventh layer
           bool pav = li == 5;                          // block paving: drawn here, each block a patch of the clean concrete scan
           if (panel || kerb || tactile || pav) li = 8;
-          if (turf) li = 6;
+          if (turf || li == 11) li = 6;
           if (pitch) li = 4;
           if (ballast) li = 10;
           if (li == 13) li = 9;                        // rough laterite: its own scan, the array's tenth layer

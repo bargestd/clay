@@ -16,7 +16,7 @@ import type { PowerLinePlace } from '../render/powerLines';
 import type { TunnelPlace } from '../render/tunnels';
 import type { TextLabel } from '../ui/labels';
 import type { FuelEdit } from '../fuel/types';
-import type { GrassRec } from '../grass/settings';
+import type { GrassPatchRec, GrassRec, GrassRoadRec } from '../grass/settings';
 
 /** a building's edit: only what changed */
 export interface BuildingEdit {
@@ -491,6 +491,10 @@ export interface WorldEditsData {
   sealifeAmbient?: SeaLifeAmbientRec;
   /** the grass's settings (the editor's Grass row: src/grass/settings.ts; none: the defaults) */
   grass?: GrassRec;
+  /** the grass patches edited or renamed in the editor (its Grass rows: src/editor/modules/grass.tsx) */
+  grassPatches?: GrassPatchRec[];
+  /** the roads' grass's own settings, or hidden (the editor's Road grass row; none: All grass's) */
+  grassRoad?: GrassRoadRec;
   /** effects placed in the editor (and the smoke of a fishing beach's smokers, marked with its id) */
   fx?: FxPlace[];
   /** sounds placed in the editor (and a fishing beach's surf and crowd, marked with its id) */

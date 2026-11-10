@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { GRASS_GLSL, GRASS_WIND } from './grassGlsl';
 import { HAZE_FOG, HAZE_PARS, STREETLIGHT_GLSL, streetLightUniforms, type SharedUniforms } from './materials';
-import { PLANT_KINDS, type GrassRec } from '../grass/settings';
+import { PATCH_FLOWER, PATCH_PLANT, PLANT_KINDS, ROAD_ROW, type GrassRec } from '../grass/settings';
 import type { PlantMesh } from '../grass/plants';
 import { PRESS_PARS, type PressUniforms } from './grassPress';
 
@@ -27,7 +27,11 @@ const PLANT_PARS = /* glsl */ `
   uniform vec4 uPFld;         // the field's west and north edges from the mesh's origin (x, z), 1 / its size (m), -
   uniform vec4 uPKind;        // -, -, shortest and tallest (m)
   uniform vec4 uPRange;       // -, -, the reach (m), the flowers on (1)
-  uniform vec4 uPInfo;        // the kind's index, the model's height (m), the number of colours, -
+  uniform vec4 uPInfo;        // the kind's index, the model's height (m), the number of colours, its plants a m² where a patch asks most
+  uniform float uGPatch;      // 1 while grass patches have settings of their own (src/render/grass.ts): their slots and table
+  uniform float uGRoad;       // 1 while the roads' grass has settings of its own (its row in the table)
+  uniform sampler2D uGSlot;
+  uniform sampler2D uGPT;
   uniform vec3 uPPal[4];      // its flowers' colours (linear)
   uniform vec4 uGrass;        // time (s), dryness, -, wind
   varying vec3 vPCol;
@@ -41,13 +45,26 @@ const PLANT_PARS = /* glsl */ `
   void grassPlant() {
     pGone = true; pP = vec3(0.0); pN = vec3(0.0, 1.0, 0.0); vPCol = vec3(0.0); vPT = 0.0;
     // flowers off: their petals, eyes and throats are not drawn
-    if (uPRange.w < 0.5 && aCol.a > 0.25) return;
+    if (uGPatch < 0.5 && uGRoad < 0.5 && uPRange.w < 0.5 && aCol.a > 0.25) return;
     vec2 local = aPlant.xy;
     // the field: is the ground grass here after all (not a road or a floor in a grass cell), and its height
     vec2 uv = (local - uPFld.xy) * uPFld.z;
     if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) return;
     vec4 f = textureLod(uGField, uv, 0.0);
     if (f.g < 0.12) return;
+    // its patch's settings (row 0: All grass's): the worker placed this kind for the patch that asks most of it, so
+    // here as many as this one asks; its flowers, wind and season
+    float pWind = uGrass.w, pDry = uGrass.y;
+    if (uGPatch > 0.5 || uGRoad > 0.5) {
+      int sl = uGPatch > 0.5 ? int(texelFetch(uGSlot, ivec2(uv * vec2(textureSize(uGSlot, 0))), 0).r * 255.0 + 0.5) : 0, ki = int(uPInfo.x + 0.5);
+      // (on the roads' grass: its row)
+      if (uGRoad > 0.5 && sl == 0 && texelFetch(uGField, ivec2(uv * vec2(textureSize(uGField, 0))), 0).a > 3.5) sl = ${ROAD_ROW};
+      float kd = texelFetch(uGPT, ivec2(${PATCH_PLANT} + ki / 4, sl), 0)[ki % 4];
+      if (fract(aPlant.z * 13.13 + aPlant.w * 7.77) * uPInfo.w >= kd) return;
+      if (texelFetch(uGPT, ivec2(${PATCH_FLOWER}, sl), 0).x < 0.5 && aCol.a > 0.25) return;
+      vec4 t1 = texelFetch(uGPT, ivec2(1, sl), 0);
+      pWind = t1.x; pDry = t1.y;
+    }
     vec3 wp = (modelMatrix * vec4(local.x, 0.0, local.y, 1.0)).xyz;
     #ifdef GRASS_PRESS
     // none beside a vehicle (src/render/grassPress.ts): a plant is wider than a blade
@@ -67,13 +84,13 @@ const PLANT_PARS = /* glsl */ `
     vec2 wxz = vec2(wp.x, -wp.z);
     float gust = grassGust(wxz, uGrass.x);
     vec2 wd = vec2(${GRASS_WIND[0]}, ${-GRASS_WIND[1]});
-    float sw = aSway * hgt * uGrass.w * (0.05 + 0.1 * gust + 0.025 * sin(uGrass.x * (1.7 + s4) + s3 * 6.28));
+    float sw = aSway * hgt * pWind * (0.05 + 0.1 * gust + 0.025 * sin(uGrass.x * (1.7 + s4) + s3 * 6.28));
     q.xz += wd * sw;
     pP = vec3(local.x, f.r - 0.01, local.y) + q;
     vPT = aSway;
     // its colours: leaves and stems as made, a little of its own; petals in one of its kind's colours, by its seed
     int pi = int(min(floor(s4 * uPInfo.z), uPInfo.z - 1.0));
-    vec3 leafCol = aCol.rgb * (0.85 + 0.3 * s2) * mix(vec3(1.0), vec3(1.15, 1.05, 0.7), 0.4 * uGrass.y * aSway);
+    vec3 leafCol = aCol.rgb * (0.85 + 0.3 * s2) * mix(vec3(1.0), vec3(1.15, 1.05, 0.7), 0.4 * pDry * aSway);
     vPCol = aCol.a > 0.75 ? uPPal[pi] * aCol.r * (0.9 + 0.2 * s3) : aCol.a > 0.25 ? aCol.rgb : leafCol;
   }`;
 
@@ -112,7 +129,7 @@ function plantMaterial(u: Record<string, { value: unknown }>, shared: SharedUnif
 interface Draw {
   mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>;
   list: THREE.InstancedBufferAttribute;
-  range: THREE.Vector4; fld: THREE.Vector4;
+  range: THREE.Vector4; fld: THREE.Vector4; info: THREE.Vector4;
   k: number; near: boolean;
 }
 
@@ -123,12 +140,15 @@ export class GrassPlants {
   readonly near: number;
   private readonly draws: Draw[] = [];
   private rec: GrassRec | null = null;
+  /** each kind's plants a m² where All grass or a patch asks most (GrassBlades: the worker places this many) */
+  private most: number[] | null = null;
   private bytes = 0;
   private ox = 0;
   private oz = 0;
 
+  /** `patch`: the grass patches' slots and table (GrassBlades' uniforms, shared) */
   constructor(meshes: PlantMesh[][], field: { value: THREE.Texture | null }, shared: SharedUniforms, reach: number, layer: number, cap: number,
-    press: PressUniforms | null = null) {
+    press: PressUniforms | null, patch: Record<'uGPatch' | 'uGRoad' | 'uGSlot' | 'uGPT', { value: unknown }>) {
     this.reach = reach;
     this.near = Math.min(10, reach * 0.33);
     meshes.forEach((lods, k) => lods.forEach((m, lod) => {
@@ -149,7 +169,7 @@ export class GrassPlants {
       const info = new THREE.Vector4(k, (kind.h[0] + kind.h[1]) / 2, Math.max(1, kind.flowers.length), 0);
       const pal = [0, 1, 2, 3].map((i) => { const c = new THREE.Color(kind.flowers[Math.min(i, kind.flowers.length - 1)] ?? '#ffffff'); return new THREE.Vector3(c.r, c.g, c.b); });
       const fld = new THREE.Vector4();
-      const mat = plantMaterial({ uGField: field, uPFld: { value: fld }, uPKind: { value: kd }, uPRange: { value: range }, uPInfo: { value: info }, uPPal: { value: pal } }, shared, press);
+      const mat = plantMaterial({ uGField: field, uPFld: { value: fld }, uPKind: { value: kd }, uPRange: { value: range }, uPInfo: { value: info }, uPPal: { value: pal }, ...patch }, shared, press);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = `grassplant_${k}_${lod}`;
       mesh.matrixAutoUpdate = false;
@@ -159,7 +179,7 @@ export class GrassPlants {
       mesh.layers.set(layer);
       mesh.visible = false;
       this.root.add(mesh);
-      this.draws.push({ mesh, list, range, fld, k, near: lod === 0 });
+      this.draws.push({ mesh, list, range, fld, info, k, near: lod === 0 });
     }));
   }
 
@@ -179,8 +199,15 @@ export class GrassPlants {
     const p = this.rec?.plants;
     if (!p) return out;
     const tot = p.mix.reduce((a, b) => a + b, 0) || 1;
-    PLANT_KINDS.forEach((k, i) => out.set([p.on ? (p.density * (p.mix[i] ?? 0)) / tot : 0, k.patch, k.h[1], FILL], i * 4));
+    PLANT_KINDS.forEach((k, i) => out.set([this.most ? this.most[i] : p.on ? (p.density * (p.mix[i] ?? 0)) / tot : 0, k.patch, k.h[1], FILL], i * 4));
     return out;
+  }
+
+  /** each kind's plants a m² where All grass or a patch asks most (null: All grass's alone): the worker places this
+   *  many, the shader keeps as many as each patch asks */
+  setMost(most: number[] | null): void {
+    this.most = most;
+    for (const d of this.draws) d.info.w = most ? most[d.k] : 0;
   }
 
   /** the worker's lists: per kind and model (near, far) its plants, from `origin` (world x, z) */

@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import time
 
-from . import buildings, fetch, ground, heights, lod2, names, openbuildings, osm, overview, pack, plots, roads, sentinel, terrain, traffic, typology, vegetation
+from . import buildings, fetch, grasspatches, ground, heights, lod2, names, openbuildings, osm, overview, pack, plots, roads, sentinel, terrain, traffic, typology, vegetation
 
 STAGES = {
     "fetch": lambda: fetch.main(["all"]),
@@ -22,6 +22,7 @@ STAGES = {
     "roads": roads.run,
     "traffic": traffic.run,         # the lane graph for the traffic and street-life simulation (after roads)
     "ground": ground.run,           # ground classes and Sentinel-2 ground colour (after roads: inpaints their surfaces)
+    "grasspatches": grasspatches.run,  # the grass as patches the editor picks (after ground and roads; editor only)
     "vegetation": vegetation.run,   # M8: every tree and shrub, placed from NDVI, WorldCover and OSM (after ground and roads)
     "pack": pack.run,
 }

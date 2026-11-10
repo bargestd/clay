@@ -11,14 +11,16 @@ export class Grass {
     add_mesh(id: number, pos: Float32Array, index: Uint32Array, mark: Uint8Array, m: Float32Array): void;
     /**
      * The tiles each ring should draw this frame, in three parts by their nearest distance (each part is drawn thinned
-     * for its own nearest distance: a ring's square reaches well past its own distance at its corners).
-     *   cam: camera x, y, z (world), the ground's height under it, the reach (m)
+     * for its own nearest distance: a ring's square reaches well past its own distance at its corners), each part's
+     * tiles in the open and under trees only apart (those under trees are drawn with fewer blades, and only within
+     * their own reach).
+     *   cam: camera x, y, z (world), the ground's height under it, the reach (m); [7] the reach under trees (m)
      *   vp: the view-projection to cull with (padded by the caller), column-major
      *   rings: per ring tile (m), half its square (m), the index of the ring within it (-1: none), and the distances
      *   (m) its second and third parts begin at
-     *   out: per ring and part its tiles (i, j a pair, from its square's west and north corner), at offsets of `cap`
-     *   pairs a part
-     *   info: per ring its three parts' tile counts, then its square's corner (x0, z0)
+     *   out: per ring, part and ground (full, thin) its tiles (i, j a pair, from its square's west and north corner),
+     *   at offsets of `cap` pairs a list
+     *   info: per ring its six lists' tile counts, then its square's corner (x0, z0)
      */
     cull(cam: Float32Array, vp: Float32Array, rings: Float32Array, cap: number, out: Uint16Array, info: Float32Array): void;
     constructor();
@@ -38,9 +40,11 @@ export class Grass {
     remove_mesh(id: number): void;
     /**
      * the ground classes (a byte a 10 m cell, the class in its low nibble; rows north to south from y1), as the terrain
-     * has them: grass (2) and the sparse class (4) are grass, widened by a cell
+     * has them, which of them grow grass (a bit a class: the Grass settings' "grows on"; grass 2 and the sparse class 4
+     * by default, the forest floor 3 too) and which in the open (all but the forest floor: its tiles are listed apart),
+     * each widened by a cell
      */
-    set_classes(classes: Uint8Array, w: number, h: number, x0: number, y1: number): void;
+    set_classes(classes: Uint8Array, w: number, h: number, x0: number, y1: number, grows: number, full: number): void;
 }
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -53,7 +57,7 @@ export interface InitOutput {
     readonly grass_new: () => number;
     readonly grass_plants: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: any, l: number, m: number, n: any) => void;
     readonly grass_remove_mesh: (a: number, b: number) => void;
-    readonly grass_set_classes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly grass_set_classes: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_start: () => void;

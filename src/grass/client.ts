@@ -7,10 +7,13 @@ type Req =
   | { type: 'tiles'; specs: TileSpec[] }
   | { type: 'plants' }
   | { type: 'noise' }
-  | { type: 'classes'; classes: Uint8Array; w: number; h: number; x0: number; y1: number }
+  | { type: 'classes'; classes: Uint8Array; w: number; h: number; x0: number; y1: number; grows: number; full: number }
+  /** which ground classes grow grass, and which grow it full (a bit a class), the classes kept */
+  | { type: 'grows'; grows: number; full: number }
   | { type: 'mesh'; mesh: number; pos: Float32Array; index: Uint32Array | null; layer: Uint8Array | null; col: Uint8Array | null; m: Float32Array }
   | { type: 'unmesh'; mesh: number }
-  /** cam: x, y, z (world), the ground's height under it, the blades' reach, the near plants' reach; vp, pvp: the view
+  /** cam: x, y, z (world), the ground's height under it, the blades' reach, the near plants' reach, the plants' reach,
+   *  the reach under trees; vp, pvp: the view
    *  projections to cull blades and plants with (padded); rings: per ring tile, half, the ring within (-1), and the
    *  distances its second and third parts begin at; cap: most tiles a part; kinds: per plant kind its plants a m², patch size, tallest, fill; pcap: most
    *  plants a kind and model */
@@ -20,8 +23,8 @@ export type GrassReply =
   | { id: number; type: 'tiles'; tiles: BladeTile[] }
   | { id: number; type: 'plants'; plants: PlantMesh[][] }
   | { id: number; type: 'noise'; noise: Uint8Array }
-  /** tiles: per ring and part its tiles (i, j pairs); info: per ring its three parts' counts and its square's corner
-   *  (x0, z0); plants: per kind
+  /** tiles: per ring, part and ground (full, thin) its tiles (i, j pairs); info: per ring its six lists' counts and its
+   *  square's corner (x0, z0); plants: per kind
    *  and model (near, far) its plants (x, z from origin, two seeds); origin: the plants' (world x, z) */
   | { id: number; type: 'frame'; tiles: Uint16Array[]; info: Float32Array; plants: Float32Array[]; origin: [number, number] }
   | { id: number; type: 'error'; message: string };
@@ -71,11 +74,14 @@ export async function grassNoise(): Promise<Uint8Array> {
   return r.type === 'noise' ? r.noise : new Uint8Array(0);
 }
 
-/** the ground classes (a byte a 10 m cell; rows north to south from y1, the domain's west edge x0) */
-export function grassClasses(classes: Uint8Array, w0: number, h: number, x0: number, y1: number): void {
+/** the ground classes (a byte a 10 m cell; rows north to south from y1, the domain's west edge x0), which of them grow
+ *  grass and which grow it full (a bit a class: src/grass/settings.ts growsMask) */
+export function grassClasses(classes: Uint8Array, w0: number, h: number, x0: number, y1: number, grows: number, full: number): void {
   const c = classes.slice();
-  tell({ type: 'classes', classes: c, w: w0, h, x0, y1 }, [c.buffer]);
+  tell({ type: 'classes', classes: c, w: w0, h, x0, y1, grows, full }, [c.buffer]);
 }
+/** other classes grow grass (the classes sent last are kept in the worker) */
+export function grassGrows(grows: number, full: number): void { tell({ type: 'grows', grows, full }); }
 
 /** a mesh that may bring grass (a road's grass layer, a landmark's lawn): copies of its arrays */
 export function grassMesh(mesh: number, pos: Float32Array, index: Uint32Array | null, layer: Uint8Array | null, col: Uint8Array | null, m: ArrayLike<number>): void {

@@ -36,6 +36,7 @@ import { SignalPoles } from './traffic/signalPoles';
 import { HeadEdits } from './traffic/headEdits';
 import type { Vegetation } from './render/vegetation';
 import type { GrassBlades } from './render/grass';
+import { grassOf, patchCells, patchesIn } from './grass/settings';
 import { vegLayer, type VegIndex } from './veg/layer';
 import { EditStore } from './roads/edits';
 import { Structures } from './roads/structures';
@@ -613,11 +614,13 @@ async function main(): Promise<void> {
       tr.setPaint(true, gp.texture);
       // (gpuocean's inland water is made from the painted classes: the editor's water bodies are in them)
       paintedClasses = () => gp.classesNow();
+      classesToGrass?.();
       if (gpuSea?.inland) void gpuSea.refreshInland({ classes: gp.classesNow(), w: gc.w, h: gc.h, data: tdata, levels: editedLevels() }).catch((e: unknown) => console.error('gpuocean inland', e));
       return gp;
     }));
   };
-  if (worldEdits.data.paint?.layers.some((l) => l.visible)) {
+  // (the grass patches edited lie on the painted ground too: src/grass/settings.ts patchCells)
+  if (worldEdits.data.paint?.layers.some((l) => l.visible) || worldEdits.data.grassPatches?.length) {
     (terrainR as TerrainRenderer | null)?.setPaint(true);
     onClasses = () => { paintGround().catch((e: unknown) => console.error('painted ground', e)); };
     if (groundClasses) onClasses();
@@ -1173,8 +1176,21 @@ async function main(): Promise<void> {
       await g.warm();
       memory.add('grass', g.gpuBytes);
       grass = api.grass = g;
-      classesToGrass = () => { const gc = groundClasses, d = tdata.detail.bounds; if (gc) g.setClasses(gc.classes, gc.w, gc.h, d[0], d[3]); };
+      // (the classes as painted in the editor, where there is paint: painted grass grows blades)
+      classesToGrass = () => { const gc = groundClasses, d = tdata.detail.bounds; if (gc) g.setClasses(paintedClasses?.() ?? gc.classes, gc.w, gc.h, d[0], d[3]); };
       classesToGrass();
+      // (the grass patches edited: world.json `grassPatches`, their grass and the ground under them; the roads' grass's
+      // own settings)
+      const saved = (worldEdits.data.grassPatches ?? []).filter((p) => Array.isArray(p.ring) && Array.isArray(p.orig)), patches = patchesIn(saved);
+      g.setPatches(patches);
+      if (patches.length) {
+        void paintGround().then((gp) => {
+          const gc = groundClasses;
+          if (gp && gc) gp.overlay(patchCells(patches, saved.map((p) => p.kind), (o) => gc.classes[o], gp.w, gp.h, gp.x0, gp.y1));
+        }).catch((e: unknown) => console.error('grass patches: the ground', e));
+      }
+      const road = worldEdits.data.grassRoad;
+      if (road) g.setRoad(road.rec ? grassOf(road.rec) : null, !!road.hidden);
       city.arrived('trees');
     }).catch((e: unknown) => console.error('grass', e));
   }

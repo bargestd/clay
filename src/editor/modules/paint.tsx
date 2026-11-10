@@ -73,7 +73,19 @@ function recompose(keys: Iterable<string>): void {
   const ls = layerTiles(list);
   void queue(() => place<Record<string, Uint8Array | null>>({ type: 'paintcompose', keys: list, layers: ls })).then((out) => {
     for (const k in out) ground?.set(k, out[k]);
+    toGrass();
   }).catch((e: unknown) => console.warn('paint', e));
+}
+
+/** the classes as painted to the grass, a moment after the painting settles: grass painted where there was none grows
+ *  blades, and ground painted over grass loses them (its culling's map and its fields: src/render/grass.ts setClasses) */
+let grassAt = 0;
+function toGrass(): void {
+  clearTimeout(grassAt);
+  grassAt = window.setTimeout(() => {
+    const g = host().grass(), gp = ground;
+    if (g && gp) g.setClasses(gp.classesNow(), gp.w, gp.h, gp.x0, gp.y1);
+  }, 500);
 }
 
 // ------------------------------------------------------------------ a stroke
