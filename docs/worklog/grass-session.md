@@ -771,3 +771,14 @@ longer is); its settings are its own and change nothing else; the same for a med
   edited: far-apart medians make its texels coarser (1024 across the rectangle).
 - Not measured: the roads' cost with a median edited (one fetch a road pixel inside the rectangle; with none edited
   one uniform compare).
+
+### Committed (10 Nov 2026, Kobina: "commit")
+
+0871471: the seventh round on (patches from the grasspatches stage, picked with their outlines, nodes and the gizmo, a
+patch's outline as its grass with the ground following through the painted ground, medians traced from the road's
+grass with their green strip following, Grows on and the forest floor, made ground's grass, painted grass to the worker,
+ground under trees drawn apart, Road grass), this session's hunks only, staged in a private index and checked in a
+scratch worktree (tsc clean; on its own server every program linked, a patch reshaped and a median moved). Left in the
+tree: the two `keepShown` lines in src/editor/modules/grass.tsx (src/editor/shown.ts is the editor session's, not
+committed: they go in with it), the cuttings' `uGrX` in grass.ts, other sessions' hunks in main.ts and worldEdits.ts,
+and this session's `.claude/launch.json` entry (its paths are this machine's scratchpad).
